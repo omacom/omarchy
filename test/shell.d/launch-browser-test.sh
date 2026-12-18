@@ -394,6 +394,58 @@ HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewar
 [[ ! -e $prewarm_log ]] || fail "a wrapper standing in for the browser is not kept running" "$(cat "$prewarm_log")"
 pass "only the browser itself, not a wrapper in its place, is kept running hidden"
 
+# Clear-on-exit only runs when the browser exits. Holding a clear-on-exit
+# profile open with --keep-alive-for-test hides that setting from the user.
+# Point the browser check at the fixture path so this can exercise the launch
+# script without touching the host's browsers.
+prewarm_runner="$test_tmp/omarchy-launch-browser-prewarm"
+sed "s#/usr/bin/#$mock_bin/#g" "$ROOT/bin/omarchy-launch-browser-prewarm" >"$prewarm_runner"
+mkdir -p "$XDG_CONFIG_HOME/chromium/Default"
+cat >"$XDG_CONFIG_HOME/chromium/Default/Preferences" <<'EOF'
+{"browser":{"clear_data":{"browsing_history_on_exit":true}}}
+EOF
+rm -f "$prewarm_log"
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewarm_log" \
+  bash "$prewarm_runner"
+[[ ! -e $prewarm_log ]] || fail "a clear-on-exit profile is kept running hidden" "$(cat "$prewarm_log")"
+
+cat >"$XDG_CONFIG_HOME/chromium/Default/Preferences" <<'EOF'
+{"browser":{"clear_data":{"browsing_history_on_exit":false}}}
+EOF
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewarm_log" \
+  bash "$prewarm_runner"
+grep -F -- '--no-startup-window --keep-alive-for-test' "$prewarm_log" >/dev/null ||
+  fail "ordinary profiles still prewarm" "$(cat "$prewarm_log" 2>/dev/null)"
+pass "a profile that clears browsing data on exit is not prewarmed"
+
+prewarm_profile_root() { :; }
+prewarm_clears_data_on_exit() { :; }
+eval "$(sed -n '/^prewarm_profile_root() {/,/^}/p; /^prewarm_clears_data_on_exit() {/,/^}/p' "$ROOT/bin/omarchy-launch-browser-prewarm")"
+[[ $(prewarm_profile_root /usr/bin/google-chrome-stable) == google-chrome ]] ||
+  fail "Chrome prewarm profiles live in the Chrome config directory"
+[[ $(prewarm_profile_root /usr/bin/brave-origin) == BraveSoftware/Brave-Origin ]] ||
+  fail "Brave Origin prewarm profiles live in the Brave Origin config directory"
+if prewarm_profile_root /usr/bin/firefox; then
+  fail "a non-Chromium browser has no prewarm profile directory"
+fi
+
+prewarm_config="$test_tmp/prewarm-config"
+mkdir -p "$prewarm_config/Default" "$prewarm_config/Profile 1" "$prewarm_config/Profile 2"
+cat >"$prewarm_config/Default/Preferences" <<'EOF'
+{"browser":{"clear_data":{"browsing_history":true,"cache_on_exit":false}}}
+EOF
+printf '{' >"$prewarm_config/Profile 1/Preferences"
+cat >"$prewarm_config/Profile 2/Preferences" <<'EOF'
+{"browser":{"clear_data":{"leo_data_on_exit":true,"cookies_on_exit":false}}}
+EOF
+prewarm_clears_data_on_exit "$prewarm_config" ||
+  fail "any profile's clear-data-on-exit setting disables prewarming"
+rm -rf "$prewarm_config/Profile 2"
+if prewarm_clears_data_on_exit "$prewarm_config"; then
+  fail "malformed profiles, unrelated clear-data keys, and false on-exit values do not disable prewarming"
+fi
+pass "prewarm reads clear-on-exit settings across profiles"
+
 # Stopping the service asks the browser to quit: the process that has left the
 # service's cgroup, which behind a vendor wrapper that doesn't pass signals on
 # is the wrapper's child. The fake cgroup.procs lists what stayed in the unit.

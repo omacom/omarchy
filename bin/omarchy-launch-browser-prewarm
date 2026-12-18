@@ -27,12 +27,46 @@ for data_dir in "${data_dirs[@]}"; do
   break
 done
 
+prewarm_profile_root() {
+  case $1 in
+    /usr/bin/chromium) echo chromium ;;
+    /usr/bin/google-chrome-stable) echo google-chrome ;;
+    /usr/bin/brave) echo BraveSoftware/Brave-Browser ;;
+    /usr/bin/brave-origin) echo BraveSoftware/Brave-Origin ;;
+    /usr/bin/microsoft-edge-stable) echo microsoft-edge ;;
+    *) return 1 ;;
+  esac
+}
+
+prewarm_clears_data_on_exit() {
+  local preferences
+
+  for preferences in "$1"/*/Preferences; do
+    [[ -f $preferences ]] || continue
+    if jq -e '
+      try (
+        (.browser.clear_data // {})
+        | if type == "object" then
+            any(to_entries[]; (.key | endswith("_on_exit")) and .value == true)
+          else false end
+      ) catch false
+    ' "$preferences" >/dev/null 2>&1; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Only a Chromium-based browser stays up this way, and only the browser itself:
 # a wrapper in its place may pick a profile the launchers would never reach.
-case $(type -P "$browser") in
-/usr/bin/chromium | /usr/bin/google-chrome-stable | /usr/bin/brave | /usr/bin/brave-origin | /usr/bin/microsoft-edge-stable) ;;
-*) exit 0 ;;
-esac
+browser_path=$(type -P "$browser") || exit 0
+profile_root=$(prewarm_profile_root "$browser_path") || exit 0
+
+# With --keep-alive-for-test, closing the last window never exits the browser,
+# so a profile configured to clear data on exit would never clear it.
+if prewarm_clears_data_on_exit "${XDG_CONFIG_HOME:-$HOME/.config}/$profile_root"; then
+  exit 0
+fi
 
 # Without a window, Chromium exits once startup settles and again whenever its
 # last window closes. --keep-alive-for-test holds it open through both.
