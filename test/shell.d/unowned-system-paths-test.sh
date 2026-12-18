@@ -37,6 +37,10 @@ allowed = {
   # Claude's extension is registered only when the user selects Claude.
   "/usr/share/google-chrome/extensions",
   "/usr/share/microsoft-edge/extensions",
+  # Restored only for retained SDDM setups whose config names these old paths.
+  # Reclaiming them in omarchy-settings would displace restored local assets.
+  "/usr/share/sddm/hyprland.lua",
+  "/usr/share/sddm/themes/omarchy",
   # Static content that belongs in omarchy-settings. It cannot move there in the
   # same release that first ships omarchy-update-system-pkgs-when-conflicted: the
   # upgrade carrying the handler is the one that would hit the conflict, and the

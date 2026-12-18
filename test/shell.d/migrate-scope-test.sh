@@ -18,6 +18,12 @@ printf '%s\n' "$1" >>"$TEST_DISMISSALS"
 SH
 chmod +x "$stub_bin/omarchy-notification-dismiss"
 
+cat >"$stub_bin/systemctl" <<'SH'
+#!/bin/bash
+[[ $* == "is-enabled --quiet sddm.service" && ${TEST_SDDM_ENABLED:-0} == 1 ]]
+SH
+chmod +x "$stub_bin/systemctl"
+
 cat >"$test_root/migrations/100-first.sh" <<'SH'
 [[ $OMARCHY_PATH == "$TEST_EXPECTED_OMARCHY_PATH" ]]
 echo first >>"$TEST_CALLS"
@@ -111,6 +117,19 @@ grep -qx waiting "$deferred_calls" || fail "migration runner started the waiting
 [[ ! -e $deferred_home/.local/state/omarchy/migrations/100-waiting.sh ]] || fail "a waiting migration stays pending"
 [[ ! -s $dismissals ]] || fail "a waiting migration keeps the pending-migrations reminder"
 pass "migration runner defers a migration that exits 75"
+
+cat >"$stub_bin/sudo" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$TEST_CALLS"
+SH
+chmod +x "$stub_bin/sudo"
+touch "$deferred_root/migrations/1795834060.sh"
+TEST_CALLS="$deferred_calls" TEST_SDDM_ENABLED=1 run_migrate "$deferred_home" "$deferred_root" >"$test_tmp/deferred.out"
+grep -qx 'omarchy-system-login --restore-sddm --temporary' "$deferred_calls" ||
+  fail "a deferred migration restores the files for the enabled SDDM greeter"
+[[ ! -e $deferred_home/.local/state/omarchy/migrations/100-waiting.sh ]] || fail "restoring SDDM leaves the migration pending"
+rm "$stub_bin/sudo"
+pass "the migration runner keeps SDDM bootable while a migration is deferred"
 
 stdin_root="$test_tmp/stdin-omarchy"
 stdin_home="$test_tmp/stdin-home"

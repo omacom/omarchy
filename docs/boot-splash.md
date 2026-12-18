@@ -46,6 +46,8 @@ The keyboard layouts come from `layouts`, as at the boot splash (`greeter` expor
 
 Before greetd starts, `omarchy-system-wait-drm` (`etc/systemd/system/greetd.service.d/10-omarchy-wait-drm.conf`) waits for a GPU's own driver to replace simpledrm where it binds late, so neither kind of session starts Hyprland on a card that goes away under it.
 
+The 4.6 login migration keeps SDDM if it finds custom SDDM configuration or a different desktop in SDDM's session state. It restores missing legacy greeter files and reactivates saved local drop-ins under their original names when the original paths are free. If the machine has already switched to greetd, use a terminal or press `Ctrl + Alt + F3` to sign in at a console. Reinstall SDDM if needed with `omarchy pkg add sddm`, then run `sudo omarchy-system-login --restore-sddm` and `sudo systemctl enable --force sddm.service` before rebooting. Restore any third-party theme files from your backup if that theme is missing.
+
 After sleep, `omarchy-system-login-recover` (from drop-ins on systemd's sleep services) restarts the display manager when no session holds a local seat: a greeter or autologin that couldn't start while the sleep froze `user.slice` leaves greetd failed once systemd stops restarting it; SDDM stayed up without either (#19271).
 
 ## The handoff to the desktop

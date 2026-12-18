@@ -1,4 +1,4 @@
-echo "Replace Plymouth with the Omarchy boot splash, and SDDM with greetd's login screen"
+echo "Set up the Omarchy boot splash and migrate stock SDDM installs to greetd"
 
 # omarchy-settings ships the splash, and the login screen greetd runs from
 # below, and can land after the omarchy package carrying this migration.
@@ -11,15 +11,20 @@ fi
 # login screen's daemon. These ship together in the Omarchy package update.
 omarchy-pkg-add sway seatd wlroots0.20 greetd
 
-# greetd takes over as the display manager, signing in whoever SDDM did and
-# keeping its permanent autologin. Enable its alias before disabling SDDM:
-# a failed enable leaves SDDM intact, and a retry after the switch is harmless.
+# greetd takes over only on stock SDDM installs. Enable its alias before
+# disabling SDDM so a failed enable leaves the existing display manager intact.
 # Neither daemon is stopped, so this session keeps working until the next boot.
 if systemctl is-enabled --quiet sddm.service 2>/dev/null; then
-  sudo omarchy-system-login --from-sddm
-  sudo systemctl enable --force greetd.service
-  sudo systemctl disable sddm.service
-  omarchy-state set reboot-required
+  sddm_configuration=$(sudo omarchy-system-login --sddm-configuration)
+  if [[ $sddm_configuration == "stock" ]]; then
+    sudo omarchy-system-login --from-sddm
+    sudo systemctl enable --force greetd.service
+    sudo systemctl disable sddm.service
+    omarchy-state set reboot-required
+  else
+    sudo omarchy-system-login --restore-sddm
+    echo "Keeping SDDM as the display manager because it has a custom configuration or session."
+  fi
 fi
 
 # The login screen and the boot splash take their colors from the theme. A
