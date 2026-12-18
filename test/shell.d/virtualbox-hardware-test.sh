@@ -32,12 +32,12 @@ printf 'pkg-add %s\n' "$*" >>"$CALLS"
 exit "$TEST_PKG_STATUS"
 SH
 
-cat >"$tmp/sudo" <<'SH'
+cat >"$tmp/systemctl" <<'SH'
 #!/bin/bash
-printf 'sudo %s\n' "$*" >>"$CALLS"
+printf 'systemctl %s\n' "$*" >>"$CALLS"
 SH
 
-chmod +x "$tmp"/omarchy-hw-x86 "$tmp"/systemd-detect-virt "$tmp"/pacman "$tmp"/omarchy-pkg-add "$tmp"/sudo
+chmod +x "$tmp"/omarchy-hw-x86 "$tmp"/systemd-detect-virt "$tmp"/pacman "$tmp"/omarchy-pkg-add "$tmp"/systemctl
 
 check_setup() {
   local description=$1 arch=$2 virt=$3 nox=$4 deferred=$5 pkg_status=$6 expected_status=$7
@@ -56,8 +56,8 @@ check_setup() {
 }
 
 install='pkg-add virtualbox-guest-utils'
-enable='sudo systemctl enable vboxservice.service'
-start='sudo systemctl start --no-block vboxservice.service'
+enable='systemctl enable vboxservice.service'
+start='systemctl start --no-block vboxservice.service'
 
 check_setup 'x86 VirtualBox installs and enables guest utilities' x86 oracle 0 0 0 0 "$install" "$enable"
 check_setup 'deferred VirtualBox setup starts the service immediately' x86 oracle 0 1 0 0 "$install" "$enable" "$start"
