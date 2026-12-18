@@ -133,6 +133,7 @@ grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf.omarchy-refresh
 grep -Fxq "cmp -s $ROOT/default/limine/limine.conf /boot/limine.conf.omarchy-refresh.new" "$tmp/sudo.log" || fail "Limine refresh verifies the staged config"
 grep -Fxq 'mv -f /boot/limine.conf.omarchy-refresh.new /boot/limine.conf' "$tmp/sudo.log" || fail "Limine refresh renames the staged config into place"
 grep -Fxq 'limine-update' "$tmp/sudo.log" && grep -Fxq 'limine-snapper-sync' "$tmp/sudo.log" || fail "Limine refresh updates the active loader"
+[[ $(grep -c '^sync -f /boot$' "$tmp/sudo.log") == 3 ]] || fail "Limine refresh flushes the ESP after regenerating entries" "$(<"$tmp/sudo.log")"
 pass "Limine refresh only updates the active loader"
 
 if FAIL_SUDO=all refresh_limine "$tmp/limine.enabled"; then
