@@ -95,6 +95,7 @@ case_dir="$test_tmp/desktop"
 mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
 add_wifi_iface "$case_dir" wlp0s20f3 iwlwifi 0x8086 0x7e40
 add_power_supply "$case_dir" hidpp_battery_0 Battery "" Device
+printf 'Discharging\n' >"$case_dir/ps/hidpp_battery_0/status"
 run_wifi_ps "$case_dir" auto
 [[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
   fail "desktop without a system battery keeps Wi-Fi power save off" "$(<"$iw_log")"
@@ -112,6 +113,35 @@ run_wifi_ps "$case_dir" auto
 [[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
   fail "laptop with any online USB-C/Mains supply keeps Wi-Fi power save off" "$(<"$iw_log")"
 pass "laptop with any online USB-C or Mains supply keeps Wi-Fi power save off"
+
+# Without an adapter device, use the system battery's status.
+case_dir="$test_tmp/no-adapter"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
+add_wifi_iface "$case_dir" wlo1 iwlwifi 0x8086 0xa0f0
+add_power_supply "$case_dir" BAT0 Battery
+for status in Charging Full "Not charging" Unknown Discharging; do
+  printf '%s\n' "$status" >"$case_dir/ps/BAT0/status"
+  expected=off
+  [[ $status != "Discharging" ]] || expected=on
+  run_wifi_ps "$case_dir" auto
+  [[ $(<"$iw_log") == "dev wlo1 set power_save $expected" ]] ||
+    fail "battery-only sysfs with status $status sets Wi-Fi power save $expected" "$(<"$iw_log")"
+done
+pass "battery-only sysfs enables power save only while discharging"
+
+# A second charging battery provides evidence of external power.
+add_power_supply "$case_dir" BAT1 Battery
+printf 'Charging\n' >"$case_dir/ps/BAT1/status"
+run_wifi_ps "$case_dir" auto
+[[ $(<"$iw_log") == "dev wlo1 set power_save off" ]] ||
+  fail "a charging system battery keeps power save off even if another discharges" "$(<"$iw_log")"
+pass "a charging system battery wins over a discharging battery without an adapter"
+
+add_power_supply "$case_dir" AC0 Mains 0
+run_wifi_ps "$case_dir" auto
+[[ $(<"$iw_log") == "dev wlo1 set power_save on" ]] ||
+  fail "a readable offline adapter takes precedence over battery status" "$(<"$iw_log")"
+pass "a readable offline adapter takes precedence over battery status"
 
 # 3. Laptop on battery enables power save strictly on verified radios and skips
 # Intel Wi-Fi 7 (BE200/BE201/BE211), WCN7850, Realtek, and MediaTek.
@@ -149,6 +179,7 @@ pass "battery mode enables power save only on verified low-latency radios and fo
 case_dir="$test_tmp/arl-iwlmld"
 mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules/iwlmld"
 add_power_supply "$case_dir" BAT0 Battery
+printf 'Discharging\n' >"$case_dir/ps/BAT0/status"
 add_wifi_iface "$case_dir" wlp0s20f3 iwlwifi 0x8086 0x7740 phy0
 printf 'HE Iftypes: managed\n' >"$case_dir/phy/phy0"
 run_wifi_ps "$case_dir" auto
@@ -176,6 +207,7 @@ printf 'uuid-ena\n' >"$case_dir/nm/uuid-wlp_enabled"
 printf '3 (enable)\n' >"$case_dir/nm/ps-uuid-ena"
 printf 'uuid-err\n' >"$case_dir/nm/uuid-wlp_err"
 : >"$case_dir/nm/fail-uuid-err"
+printf 'Discharging\n' >"$case_dir/ps/BAT0/status"
 
 run_wifi_ps "$case_dir" auto
 [[ $(<"$iw_log") == "dev wlp_default set power_save on" ]] ||
@@ -188,6 +220,7 @@ mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
 add_power_supply "$case_dir" BAT0 Battery
 add_wifi_iface "$case_dir" wlp0 iwlwifi 0x8086 0x7e40 phy0
 add_wifi_iface "$case_dir" wlp1 iwlwifi 0x8086 0x7e40 phy1
+printf 'Discharging\n' >"$case_dir/ps/BAT0/status"
 run_wifi_ps "$case_dir" auto wlp1
 [[ $(<"$iw_log") == "dev wlp1 set power_save on" ]] ||
   fail "single-interface mode touches only the named interface" "$(<"$iw_log")"
