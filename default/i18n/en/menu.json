@@ -823,6 +823,9 @@
   "install.windows": {
     "label": "Windows"
   },
+  "install.macos": {
+    "label": "macOS"
+  },
   "install.phone": {
     "label": "Phone"
   },
@@ -1197,6 +1200,9 @@
   },
   "remove.windows": {
     "label": "Windows"
+  },
+  "remove.macos": {
+    "label": "macOS"
   },
   "remove.phone": {
     "label": "Phone"
