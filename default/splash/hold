@@ -101,6 +101,15 @@ wait_for_session() {
   done
 }
 
+# logind's main PID, or nothing while it hasn't started. pidof also names the
+# short-lived "(sd-close)" helpers logind forks to close the input devices it
+# probes as it starts, which share its name, and two PIDs match no process.
+logind_pid() {
+  local pid
+  pid=$(systemctl show --value --property MainPID systemd-logind.service 2>/dev/null || true)
+  [[ $pid == 0 ]] || echo "$pid"
+}
+
 # Sourced by boot-splash-hold-test.sh for the functions above.
 [[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
 
@@ -148,11 +157,11 @@ echo "holding ${nodes[*]} for the next compositor"
 # omarchy-splash-hold can start in parallel with systemd-logind so it never
 # delays greetd; wait briefly here (after systemd-notify --ready) if logind
 # is still starting.
-logind=$(pidof systemd-logind || true)
+logind=$(logind_pid)
 wait_i=0
 while [[ -z $logind ]] && (( wait_i < 100 )); do
   sleep 0.05
-  logind=$(pidof systemd-logind || true)
+  logind=$(logind_pid)
   wait_i=$((wait_i + 1))
 done
 [[ -n $logind ]] || exit 0
