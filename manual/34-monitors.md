@@ -43,11 +43,11 @@ If your monitor supports DDC/CI power reporting, Omarchy can poll its power stat
 omarchy toggle monitor-power-guard on
 ```
 
-Turn it off with `omarchy toggle monitor-power-guard off`. The guard only runs while an external display is active and the session is awake. It polls every 5 seconds by default; to check more often, set `MONITOR_POWER_GUARD_INTERVAL=2` in a systemd drop-in for the user service. A failed DDC read is inconclusive unless DDC has worked before and repeated probes fail to reach the monitor; those failures are treated as a power loss. If DDC/CI has never worked for a display, the guard leaves it alone and notifies you once instead of guessing.
+Turn it off with `omarchy toggle monitor-power-guard off`. The guard only runs while an external display is active and the session is awake. It polls every 5 seconds by default; to check more often, set `MONITOR_POWER_GUARD_INTERVAL=2` in a systemd drop-in for the user service. A failed DDC read is inconclusive unless DDC has worked before and the monitor stays unreachable for a sustained window (20 seconds by default, adjustable with `MONITOR_POWER_GUARD_UNREACHABLE_WINDOW`); those failures are treated as a power loss. Timeout fallback also waits through a resume grace period so a waking monitor is not disabled while its DDC bus is still coming up. If DDC/CI has never worked for a display, the guard leaves it alone and notifies you once instead of guessing.
 
-The guard uses the monitor's EDID to recognize it after an outage. On setups where the kernel exposes no EDID, it falls back to the monitor description reported by Hyprland.
+The guard uses the monitor's EDID and Hyprland description to recognize it after an outage. An unreadable EDID or a changed description does not let a replacement monitor inherit the old display's layout or DDC history. A replacement display on the same port is released with the safe layout, even if it has no DDC/CI support.
 
-The guard never disables the last active display. If no other display is active, for example in external-only mode with the laptop panel disabled, it leaves the monitor alone rather than guessing at a fallback. Turning the guard off restores any display it disabled and clears its saved state, even when the monitor is absent or still dark.
+The guard never disables the last active display. If no other display is active, for example in external-only mode with the laptop panel disabled, it leaves the monitor alone rather than guessing at a fallback. Turning the guard off restores any display it disabled; if an enabled display cannot be restored yet, the saved state and opt-in flag stay in place so you can retry. A monitor that is simply absent is released.
 
 This doesn't help a monitor that drops its hotplug signal, because Hyprland already handles that case.
 

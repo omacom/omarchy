@@ -40,6 +40,9 @@ monitors)
 eval)
   lua=${2:-}
   printf 'eval %s\n' "$lua" >>"$FAKE_ACTIONS"
+  if [[ -n ${FAKE_HYPRCTL_NO_APPLY:-} ]]; then
+    exit 1
+  fi
   output=$(sed -n 's/.*output = "\([^"]*\)".*/\1/p' <<<"$lua")
   [[ -n $output ]] || exit 0
   disabled=$(sed -n 's/.*disabled = \([a-z]*\).*/\1/p' <<<"$lua")
@@ -191,7 +194,7 @@ run_guard() {
     MONITOR_POWER_GUARD_CONFIRM_DELAY=0 \
     MONITOR_POWER_GUARD_DDC_TIMEOUT=1 \
     MONITOR_POWER_GUARD_DDC_SLEEP=0.1 \
-    MONITOR_POWER_GUARD_RESUME_GRACE=0 \
+    MONITOR_POWER_GUARD_RESUME_GRACE="${MONITOR_POWER_GUARD_RESUME_GRACE:-0}" \
     MONITOR_POWER_GUARD_LOCK_WAIT=2 \
     PATH="$fake_bin:$ROOT/bin:$PATH" \
     FAKE_MONITORS="$monitors" \
@@ -247,6 +250,23 @@ assert_state_absent() {
 assert_action_contains() {
   local expected=$1
   grep -F "$expected" "$actions" >/dev/null || fail "action log contains: $expected"
+}
+
+backdate_unreachable() {
+  local output=$1 file since identity
+  file="$run/omarchy-monitor-power-guard-unreachable-$output"
+  [[ -s $file ]] || fail "guard recorded the first DDC failure for $output"
+  read -r since identity <"$file"
+  printf '%s %s\n' "$((EPOCHSECONDS - 25))" "$identity" >"$file"
+}
+
+set_description() {
+  local output=$1 description=$2 temporary
+  temporary=$(mktemp "$monitors.tmp.XXXXXX")
+  jq --arg output "$output" --arg description "$description" \
+    'map(if .name == $output then .description = $description else . end)' \
+    "$monitors" >"$temporary"
+  mv -f "$temporary" "$monitors"
 }
 
 assert_flag_present() {
@@ -344,17 +364,40 @@ assert_state_absent
 assert_action_contains 'monitor.powerGuardUnsupported'
 pass "a monitor whose DDC has never worked fails open"
 
-# A monitor that answered DDC before but now times out is the power-loss case.
-# The marker is tied to the EDID, so a replacement cannot inherit it.
+# A monitor that answered DDC before but now times out is the power-loss case,
+# but a few quick timeouts must not move windows off a slow-waking display.
+# The marker is tied to the EDID and description, so a replacement cannot
+# inherit it.
 reset_state
 printf 'VCP D6 SNC x01\n' >"$ddc_sequence"
 run_guard --once >"$guard_log" 2>&1 || fail "guard records a successful DDC read"
+: >"$drm/card1-HDMI-A-1/edid"
 printf 'ERR:timeout\nERR:timeout\nERR:timeout\n' >"$ddc_sequence"
-run_guard --once >"$guard_log" 2>&1 || fail "guard disables a monitor that times out after a successful read"
+run_guard --once >"$guard_log" 2>&1 || fail "guard handles a monitor that times out after a successful read"
+assert_enabled HDMI-A-1
+assert_state_absent
+backdate_unreachable HDMI-A-1
+run_guard --once >"$guard_log" 2>&1 || fail "guard disables a monitor after a sustained timeout"
 assert_disabled HDMI-A-1
 assert_state_exists
 assert_action_contains 'monitor.powerGuardLost'
-pass "a monitor that stops answering after a successful read is disabled"
+pass "a monitor that stops answering is disabled only after sustained timeouts"
+
+# A monitor waking after resume can leave DDC unresponsive for several
+# seconds; timeout fallback must not start its clock inside resume grace.
+reset_state
+printf 'VCP D6 SNC x01\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard records a successful DDC read before resume"
+printf 'ERR:timeout\nERR:timeout\nERR:timeout\n' >"$ddc_sequence"
+MONITOR_POWER_GUARD_RESUME_GRACE=5 run_guard --once >"$guard_log" 2>&1 ||
+  fail "guard honors resume grace for timeout fallback"
+assert_enabled HDMI-A-1
+assert_state_absent
+grep -F 'resume grace is active' "$guard_log" >/dev/null ||
+  fail "resume grace skips timeout fallback"
+[[ ! -e $run/omarchy-monitor-power-guard-unreachable-HDMI-A-1 ]] ||
+  fail "resume grace does not start the timeout clock"
+pass "timeout fallback waits through resume grace"
 
 reset_state
 printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
@@ -442,6 +485,59 @@ assert_enabled HDMI-A-1
 assert_state_absent
 pass "saved recovery runs when every output is disabled"
 
+# A replacement can present a zero-byte EDID. The changed description must
+# still break identity instead of the old saved layout being applied to it.
+reset_state
+printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the zero-EDID replacement test"
+assert_state_exists
+: >"$drm/card1-HDMI-A-1/edid"
+set_description HDMI-A-1 "Replacement Panel TEST"
+printf 'VCP D6 SNC x01\n' >"$ddc_sequence"
+: >"$actions"
+run_guard --once >"$guard_log" 2>&1 || fail "guard releases a zero-EDID replacement"
+assert_enabled HDMI-A-1
+assert_state_absent
+assert_action_contains 'mode = "preferred"'
+if grep -F 'mode = "1920x1080@144"' "$actions" >/dev/null; then
+  fail "a zero-EDID replacement with a new description does not inherit the saved layout"
+fi
+pass "a zero-byte EDID does not make a changed description match the saved state"
+
+# DDC history is also tied to the description, so a replacement whose EDID is
+# unreadable cannot inherit the old monitor's known-DDC marker.
+reset_state
+printf 'VCP D6 SNC x01\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard learns DDC support before the marker identity test"
+: >"$drm/card1-HDMI-A-1/edid"
+set_description HDMI-A-1 "Replacement Panel TEST"
+printf 'ERR:timeout\nERR:timeout\nERR:timeout\n' >"$ddc_sequence"
+: >"$actions"
+run_guard --once >"$guard_log" 2>&1 || fail "guard handles a changed monitor during a timeout"
+assert_enabled HDMI-A-1
+assert_state_absent
+assert_action_contains 'monitor.powerGuardUnsupported'
+if grep -F 'monitor.powerGuardLost' "$actions" >/dev/null; then
+  fail "a changed description with an unreadable EDID does not reuse DDC history"
+fi
+pass "a changed description does not reuse a known-DDC marker with an unreadable EDID"
+
+# A replacement without any DDC path stays disabled forever if the guard only
+# releases suspended state when DDC answers. A readable identity mismatch must
+# release it with the safe layout directly.
+reset_state
+printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the no-DDC replacement test"
+assert_state_exists
+printf 'replacement-edid\n' >"$drm/card1-HDMI-A-1/edid"
+rm -f "$drm/card1-HDMI-A-1/ddc"
+: >"$actions"
+run_guard --once >"$guard_log" 2>&1 || fail "guard releases a replacement without DDC"
+assert_enabled HDMI-A-1
+assert_state_absent
+assert_action_contains 'mode = "preferred"'
+pass "a replacement monitor without DDC is released with the safe layout"
+
 # A reload or manual enable can put a suspended output back without a DDC
 # answer. The guard must put the dark output back out of service and keep the
 # saved state for the real recovery.
@@ -463,9 +559,13 @@ run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the su
 set_output HDMI-A-1 false
 printf 'ERR:timeout\nERR:timeout\n' >"$ddc_sequence"
 run_guard --once >"$guard_log" 2>&1 || fail "guard handles a suspended output that times out"
+assert_enabled HDMI-A-1
+assert_state_exists
+backdate_unreachable HDMI-A-1
+run_guard --once >"$guard_log" 2>&1 || fail "guard reconciles a sustained suspended timeout"
 assert_disabled HDMI-A-1
 assert_state_exists
-pass "a suspended output that times out is disabled again"
+pass "a suspended output that times out is disabled again after sustained failures"
 
 # The fallback display can disappear after the outage. Re-disabling the dark
 # output then would leave the session with no output at all.
@@ -525,6 +625,44 @@ if grep -F 'mode = "1920x1080@144"' "$actions" >/dev/null; then
   fail "off does not apply the old monitor's layout to a replacement"
 fi
 pass "turning the guard off uses the safe layout for a replacement monitor"
+
+reset_state
+run_toggle on >/dev/null 2>&1 || fail "toggle on before the restore-failure test"
+printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the restore-failure test"
+assert_disabled HDMI-A-1
+if FAKE_HYPRCTL_NO_APPLY=1 run_toggle off >/dev/null 2>&1; then
+  fail "toggle off fails when the saved layout cannot be restored"
+fi
+assert_flag_present
+assert_unit_present
+assert_state_exists
+assert_disabled HDMI-A-1
+run_toggle off >"$guard_log" 2>&1 || fail "toggle off retries a failed restore"
+assert_enabled HDMI-A-1
+assert_flag_absent
+assert_unit_absent
+assert_state_absent
+pass "a failed restore keeps the off switch retryable instead of discarding state"
+
+reset_state
+run_toggle on >/dev/null 2>&1 || fail "toggle on before the checkout fallback test"
+assert_unit_present
+assert_unit_runs_checkout
+grep -Fqx '# Managed by omarchy-toggle-monitor-power-guard (checkout fallback)' \
+  "$home/.config/systemd/user/omarchy-hyprland-monitor-power-guard.service" >/dev/null ||
+  fail "checkout fallback unit is marked as managed"
+mkdir -p "$test_tmp/packaged"
+cp "$ROOT/default/systemd/user/omarchy-hyprland-monitor-power-guard.service" \
+  "$test_tmp/packaged/omarchy-hyprland-monitor-power-guard.service"
+OMARCHY_PACKAGED_SYSTEMD_USER_DIR="$test_tmp/packaged" run_toggle off >/dev/null 2>&1 ||
+  fail "toggle off with a packaged unit succeeds"
+assert_unit_absent
+OMARCHY_PACKAGED_SYSTEMD_USER_DIR="$test_tmp/packaged" run_toggle on >/dev/null 2>&1 ||
+  fail "toggle on with a packaged unit succeeds"
+assert_unit_absent
+OMARCHY_PACKAGED_SYSTEMD_USER_DIR="$test_tmp/packaged" run_toggle off >/dev/null 2>&1 || true
+pass "a packaged unit supersedes and removes the checkout fallback"
 
 reset_state
 if FAKE_SYSTEMCTL_FAIL=enable run_toggle on >/dev/null 2>&1; then

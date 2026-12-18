@@ -9,9 +9,10 @@ set -uo pipefail
 readonly FLAG=monitor-power-guard
 readonly SERVICE=omarchy-hyprland-monitor-power-guard.service
 readonly omarchy_path=$OMARCHY_PATH
-readonly packaged_unit=/usr/lib/systemd/user/$SERVICE
+readonly packaged_unit="${OMARCHY_PACKAGED_SYSTEMD_USER_DIR:-/usr/lib/systemd/user}/$SERVICE"
 readonly source_unit="$omarchy_path/default/systemd/user/$SERVICE"
 readonly user_unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$SERVICE"
+readonly fallback_marker='# Managed by omarchy-toggle-monitor-power-guard (checkout fallback)'
 action=${1:-toggle}
 
 if [[ $action != "on" && $action != "off" && $action != "toggle" ]]; then
@@ -32,23 +33,51 @@ enabled() {
   omarchy-toggle-enabled "$FLAG"
 }
 
+is_fallback_unit() {
+  [[ -f $user_unit ]] || return 1
+  grep -Fqx "$fallback_marker" "$user_unit" 2>/dev/null && return 0
+  grep -Fqx "ExecStart=$omarchy_path/bin/omarchy-hyprland-monitor-power-guard" "$user_unit" 2>/dev/null
+}
+
+remove_fallback_unit() {
+  is_fallback_unit || return 0
+  rm -f "$user_unit" || return 1
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+}
+
 install_unit() {
+  local temporary
   # A packaged Omarchy install already owns the unit. Only a source checkout
-  # needs the fallback copy, so the user copy can never shadow a packaged unit
-  # or go stale across updates.
+  # needs the fallback copy; remove an earlier fallback so it can never shadow
+  # the packaged unit or point at an old checkout.
   if [[ -f $packaged_unit ]]; then
-    return 0
+    remove_fallback_unit
+    return
   fi
-  [[ -f $source_unit ]] || return 1
+  [[ -n $omarchy_path && -f $source_unit ]] || return 1
   mkdir -p "$(dirname "$user_unit")" || return 1
-  install -Dm644 "$source_unit" "$user_unit" || return 1
-  # The shipped unit names the packaged path. A checkout has to run its own copy.
-  sed -i "s|^ExecStart=/usr/bin/omarchy-hyprland-monitor-power-guard$|ExecStart=$omarchy_path/bin/omarchy-hyprland-monitor-power-guard|" "$user_unit" || return 1
+  temporary=$(mktemp) || return 1
+  {
+    printf '%s\n' "$fallback_marker"
+    sed "s|^ExecStart=/usr/bin/omarchy-hyprland-monitor-power-guard$|ExecStart=$omarchy_path/bin/omarchy-hyprland-monitor-power-guard|" "$source_unit"
+  } >"$temporary" || {
+    rm -f "$temporary"
+    return 1
+  }
+  install -Dm644 "$temporary" "$user_unit" || {
+    rm -f "$temporary"
+    return 1
+  }
+  rm -f "$temporary"
   systemctl --user daemon-reload >/dev/null 2>&1
 }
 
 remove_unit() {
-  [[ ! -f $packaged_unit && -f $user_unit ]] || return 0
+  if [[ -f $packaged_unit ]]; then
+    remove_fallback_unit
+    return
+  fi
+  [[ -f $user_unit ]] || return 0
   rm -f "$user_unit" || return 1
   systemctl --user daemon-reload >/dev/null 2>&1 || true
 }
@@ -76,10 +105,12 @@ disable() {
     fi
   fi
 
-  # A failed restore must never strand the off switch. The service is stopped,
-  # so this is a best-effort layout restore; clear the flag and unit even when
-  # the monitor is absent or still dark.
-  omarchy-hyprland-monitor-power-guard --restore-all >/dev/null 2>&1 || true
+  # The restore has to finish before the flag and unit go away: otherwise a
+  # display that could not be brought back stays dark with no guard left to
+  # retry. A monitor that is simply absent is not a restore failure.
+  if ! omarchy-hyprland-monitor-power-guard --restore-all >/dev/null 2>&1; then
+    failed
+  fi
 
   if ! systemctl --user disable "$SERVICE" >/dev/null 2>&1; then
     if systemctl --user is-enabled --quiet "$SERVICE" >/dev/null 2>&1; then
@@ -87,7 +118,7 @@ disable() {
     fi
   fi
 
-  remove_unit || true
+  remove_unit || failed
   omarchy-toggle "$FLAG" off >/dev/null || failed
   notify "$(omarchy-i18n monitor.powerGuardDisabled)"
 }
