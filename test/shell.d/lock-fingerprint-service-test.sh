@@ -38,6 +38,10 @@ const state = {
   fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0,
   fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(), idleBlankTimer: timer(),
   wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
+  sessionLock: { secure: true }, enteredPassword: '',
+  faceConfigured: true, faceSuspending: false, faceAuthenticating: false,
+  faceWakeArmed: false, faceWakeConsumed: false,
+  faceWakeTimer: { running: false, starts: 0, start() { this.running = true; this.starts++ } },
   isIdle: true
 }
 state.root = state
@@ -49,7 +53,7 @@ state.idleBlankTimer.idleMs = Number(blankTimer.match(/idleMs: (\d+)/)[1])
 state.idleBlankTimer.resumeMs = Number(blankTimer.match(/resumeMs: (\d+)/)[1])
 state.resumeMs = state.idleBlankTimer.resumeMs
 const context = vm.createContext(state)
-for (const name of ['armBlankTimer', 'armFingerprintRetry', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'runBlank']) {
+for (const name of ['armBlankTimer', 'armFingerprintRetry', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'runBlank', 'queueFaceWake']) {
   const marker = 'function ' + name + '('
   const start = qml.indexOf(marker)
   const signature = qml.slice(start, qml.indexOf('{', start))
@@ -71,15 +75,18 @@ fireBlankTimer()
 assert(state.fingerprintPaused && state.blankProcess.running, 'the countdown blanks and pauses retries once input is idle')
 input(false)
 assert(!state.fingerprintPaused && state.wakeProcess.running, 'compositor-only input wakes the paused reader')
+assertEqual(state.faceWakeTimer.starts, 1, 'the same compositor wake queues a face scan')
 assert(state.fingerprintRetryTimer.running && state.fingerprintRetryTimer.interval === 250, 'compositor-only wake schedules the existing 250 ms retry')
 assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'compositor-only wake arms the normal blank countdown')
 
 const retries = state.fingerprintRetryTimer.restarts
 state.wakeProcess.running = false
+state.faceWakeTimer.running = false
 input(true)
 input(false)
 assertEqual(state.fingerprintRetryTimer.restarts, retries, 'input while lit adds no fingerprint attempts')
 assert(!state.wakeProcess.running, 'input while lit issues no redundant wake command')
+assertEqual(state.faceWakeTimer.starts, 1, 'input while lit does not queue a second face scan')
 
 state.blankProcess.running = false
 fireBlankTimer()
@@ -87,6 +94,19 @@ assert(!state.fingerprintPaused && !state.blankProcess.running, 'the countdown d
 assert(!state.idleBlankTimer.running, 'a deferred blank leaves the countdown stopped')
 input(true)
 assert(state.fingerprintPaused && state.blankProcess.running, 'the idle monitor blanks once the quiet window ends')
+
+input(false)
+state.blankProcess.running = false
+state.faceAuthenticating = true
+input(true)
+fireBlankTimer()
+assert(!state.blankProcess.running && !state.fingerprintPaused, 'the countdown leaves the display lit while a face scan runs')
+input(false)
+input(true)
+assert(!state.blankProcess.running && !state.fingerprintPaused, 'the idle monitor also holds off blanking during a face scan')
+state.faceAuthenticating = false
+input(false)
+input(true)
 
 state.idleBlankTimer.running = false
 state.armBlankTimer(state.resumeMs)
