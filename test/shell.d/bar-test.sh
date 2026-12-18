@@ -787,9 +787,6 @@ import qs.Ui
 
 ShellRoot {
   id: root
-  property bool completed: false
-  property bool testsStarted: false
-
   function fail(message) {
     console.log("RESULT fail " + message)
     Qt.quit()
@@ -835,8 +832,6 @@ ShellRoot {
   }
 
   function runChecks() {
-    if (testsStarted) return
-    testsStarted = true
     if (!checkIcon(audio, "audio")) return
     if (!checkIcon(monitor, "monitor")) return
     if (!checkIcon(power, "battery")) return
@@ -894,30 +889,13 @@ ShellRoot {
     })
   }
 
-  Component.onCompleted: {
-    completed = true
-    Qt.callLater(runChecks)
-  }
+  Component.onCompleted: Qt.callLater(runChecks)
 
-  QtObject {
-    id: testBar
-    property bool vertical: false
-    property int barSize: Style.bar.sizeHorizontal
-    property string fontFamily: Style.font.family
-    property color barForeground: "white"
-    property color urgent: "red"
-    property bool foregroundAnimationEnabled: false
-    function registerClickTarget(target) {}
-    function unregisterClickTarget(target) {}
-    function hideTooltip(target) {}
-    function showTooltip(target, text) {}
-  }
-
-  BarIconButton { id: audio; bar: testBar; text: "\uDB81\uDD81" }
-  BarIconButton { id: monitor; bar: testBar; text: "\uDB80\uDF79" }
-  BarIconButton { id: power; bar: testBar; text: "\uDB80\uDC79" }
-  BarIconButton { id: powerLabelled; bar: testBar; text: "\uDB80\uDC79"; labelText: "100%" }
-  BarIconButton { id: compactStatus; bar: testBar; text: "\uf021"; slotSize: Style.bar.statusSlot }
+  BarIconButton { id: audio; text: "\uDB81\uDD81" }
+  BarIconButton { id: monitor; text: "\uDB80\uDF79" }
+  BarIconButton { id: power; text: "\uDB80\uDC79" }
+  BarIconButton { id: powerLabelled; text: "\uDB80\uDC79"; labelText: "100%" }
+  BarIconButton { id: compactStatus; text: "\uf021"; slotSize: Style.bar.statusSlot }
 }
 QML
 
