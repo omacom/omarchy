@@ -58,6 +58,7 @@ trusted_root_bin="$test_tmp/trusted-root-bin"
 trusted_fprintd="$test_tmp/trusted-fprintd-list"
 password_pam="$test_tmp/omarchy-lock-password"
 fingerprint_pam="$test_tmp/omarchy-lock-fingerprint"
+skip_sleep_lock="$test_tmp/skip-sleep-lock"
 attack_marker="$test_tmp/user-fprintd-list-ran"
 trusted_uid="$test_tmp/trusted-fprintd-list.uid"
 trusted_args="$test_tmp/trusted-fprintd-list.args"
@@ -110,6 +111,7 @@ prepare_helper() {
   awk \
     -v password_pam="$password_pam" \
     -v fingerprint_pam="$fingerprint_pam" \
+    -v skip_sleep_lock="$skip_sleep_lock" \
     -v trusted_root_bin="$trusted_root_bin" \
     -v trusted_fprintd="$trusted_fprintd" \
     -v keep_root_path="$keep_root_path" \
@@ -122,6 +124,7 @@ prepare_helper() {
       line = $0
       gsub("/etc/pam\\.d/omarchy-lock-password", "\"" password_pam "\"", line)
       gsub("/etc/pam\\.d/omarchy-lock-fingerprint", "\"" fingerprint_pam "\"", line)
+      gsub("/etc/omarchy/skip-sleep-lock", "\"" skip_sleep_lock "\"", line)
 
       if (line == "if (( EUID == 0 )); then" && keep_root_path == 0) {
         print "if (( 0 )); then"
@@ -185,6 +188,7 @@ prepare_helper "$unprotected_helper" 0 0
 
 for helper in "$patched_helper" "$absolute_only_helper" "$root_path_only_helper" "$unprotected_helper"; do
   if grep -F '/etc/pam.d/' "$helper" >/dev/null ||
+    grep -F '/etc/omarchy/' "$helper" >/dev/null ||
     grep -F '/usr/bin/fprintd-list' "$helper" >/dev/null ||
     grep -F '/usr/lib/systemd/system-sleep' "$helper" >/dev/null ||
     grep -F '/etc/systemd/system/' "$helper" >/dev/null ||
@@ -195,7 +199,7 @@ for helper in "$patched_helper" "$absolute_only_helper" "$root_path_only_helper"
 done
 
 reset_runtime_files() {
-  rm -f "$password_pam" "$fingerprint_pam" "$trusted_uid" "$trusted_args" "$attack_marker" "$attack_args"
+  rm -f "$password_pam" "$fingerprint_pam" "$skip_sleep_lock" "$trusted_uid" "$trusted_args" "$attack_marker" "$attack_args"
 }
 
 run_as_root() {
@@ -281,3 +285,16 @@ run_as_root "$patched_helper" "a missing fingerprint package clears fingerprint 
 [[ ! -e $fingerprint_pam && ! -e $test_tmp/system-sleep/fprintd-resume && ! -e $test_tmp/fprintd.service.d/10-stop-timeout.conf ]] ||
   fail "a missing fprintd-list removes fingerprint PAM and resume recovery files"
 pass "a missing fprintd-list removes fingerprint authentication and its resume recovery"
+
+reset_runtime_files
+: >"$skip_sleep_lock"
+run_as_root "$patched_helper" "the lock helper removes skip-sleep-lock when configuring PAM"
+[[ ! -e $skip_sleep_lock ]] || fail "the lock helper removes skip-sleep-lock when configuring lock PAM"
+pass "the lock helper removes skip-sleep-lock when configuring lock PAM"
+
+reset_runtime_files
+mkdir "$skip_sleep_lock"
+run_as_root "$patched_helper" "an invalid marker directory does not abort lock PAM setup"
+[[ -d $skip_sleep_lock && -s $password_pam ]] ||
+  fail "the lock helper configures PAM and leaves an invalid marker directory alone"
+pass "an invalid marker directory does not abort lock PAM setup"
