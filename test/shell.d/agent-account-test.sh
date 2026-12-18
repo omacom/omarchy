@@ -174,6 +174,9 @@ cat >"$mock_bin/omarchy-launch-browser" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_BROWSER_LOG"
 printf '%s\n' "$HOME" >>"$OMARCHY_TEST_BROWSER_LOG.home"
+if [[ ${BROWSER:-} == */omarchy-account-browser.* ]]; then
+  stat -c '%a' "$BROWSER" >"$OMARCHY_TEST_BROWSER_MODE"
+fi
 SH
 
 chmod +x "$mock_bin"/*
@@ -187,6 +190,7 @@ export PATH="$pkg_bin:$mock_bin:$ROOT/bin:$PATH"
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_NOTIFICATIONS="$notifications"
 export OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser"
+export OMARCHY_TEST_BROWSER_MODE="$test_tmp/browser-mode"
 export OMARCHY_TEST_EXTENSION_LOG="$test_tmp/extension"
 export OMARCHY_TEST_BAR_LOG="$test_tmp/bar" OMARCHY_TEST_LOGOUTS="$test_tmp/logouts" OMARCHY_TEST_KEYRING="$test_tmp/keyring"
 # A session started by an account launch pins its home through these, and
@@ -322,13 +326,15 @@ grep -qx "default https://auth.openai.com/oauth/authorize" "$OMARCHY_TEST_BROWSE
 [[ ! -e $HOME/.config/omarchy/defaults/agent ]] || fail "a first sign-in leaves an existing default agent alone"
 pass "the first account of a provider signs in to its own home in the normal browser"
 
-OMARCHY_TEST_LOGIN_UUID=acct-2 OMARCHY_TEST_LOGIN_EMAIL=side@example.com \
+XDG_RUNTIME_DIR="" OMARCHY_TEST_LOGIN_UUID=acct-2 OMARCHY_TEST_LOGIN_EMAIL=side@example.com \
   omarchy-agent-account-add codex Side </dev/null >/dev/null
 [[ $(omarchy-agent-account-list codex --json | jq -c '.[0].accounts[1] | {id, email, plan}') == '{"id":"side","email":"side@example.com","plan":"Pro"}' ]] ||
   fail "a Codex account reads its identity from the login's token claims"
 [[ $(readlink "$accounts/codex/side/sessions") == "$HOME/.codex/sessions" ]] || fail "a Codex account shares sessions with the primary"
 grep -qx -- "--private https://auth.openai.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" ||
   fail "a Codex login opens in a private window" "$(cat "$OMARCHY_TEST_BROWSER_LOG")"
+[[ $(cat "$OMARCHY_TEST_BROWSER_MODE") == 700 ]] ||
+  fail "the private browser helper is only accessible to its owner" "$(cat "$OMARCHY_TEST_BROWSER_MODE")"
 [[ $(omarchy-agent-account-exec codex) == "codex home=$accounts/codex/side args=" ]] ||
   fail "an added account becomes the one new sessions use" "$(omarchy-agent-account-exec codex)"
 omarchy-agent-account-use codex main >/dev/null
