@@ -1788,7 +1788,12 @@ Item {
                 // PNG icons upscaled and blurry on HiDPI displays.
                 sourceSize.width: width * Screen.devicePixelRatio
                 sourceSize.height: height * Screen.devicePixelRatio
-                source: row.isApp && root.appLibrary ? root.appLibrary.iconSource(row.appIcon) : ""
+                property bool usingFallback: false
+                readonly property string primarySource: row.isApp && root.appLibrary ? root.appLibrary.iconSource(row.appIcon) : ""
+                readonly property string fallbackSource: row.isApp && root.appLibrary ? root.appLibrary.iconFallbackSource(row.appIcon) : ""
+                source: usingFallback ? fallbackSource : primarySource
+                onPrimarySourceChanged: usingFallback = false
+                onStatusChanged: if (status === Image.Error && !usingFallback && fallbackSource.length > 0) usingFallback = true
                 asynchronous: true
                 anchors.left: parent.left
                 anchors.leftMargin: root.rowReservedBorderLeft + Style.space(8) + (Style.space(36) - width) / 2

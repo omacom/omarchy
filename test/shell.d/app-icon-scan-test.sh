@@ -7,6 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const fs = require('fs')
 const os = require('os')
+const vm = require('vm')
 const { spawnSync } = require('child_process')
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'app-icon-scan-'))
 process.on('exit', () => fs.rmSync(scratch, { recursive: true, force: true }))
@@ -83,7 +84,7 @@ assertEqual(result.status, 0, 'icon scan completes')
 const lines = result.stdout.trim().split('\n')
 const paths = lines.map(line => {
   const separator = line.indexOf('\t')
-  return separator > 0 && /^steam_icon_[0-9]+$/.test(line.slice(0, separator)) ? line.slice(separator + 1) : line
+  return separator > 0 && /^steam_icon_[0-9]+$/.test(line.slice(0, separator)) ? line.slice(separator + 1).split('\t')[0] : line
 })
 const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'steam_icon_2', 'steam_icon_3', 'steam_icon_4', 'steam_icon_5', 'steam_icon_6', 'pngonly', 'name with spaces', 'application-x-executable', 'fallback']
 assertEqual(lines.length, expectedUnique.length, 'scan emits one winning entry per app/device icon and application-x-executable while excluding action and other mimetype icons')
@@ -100,13 +101,16 @@ assertDeepEqual(paths.filter(value => path.basename(value) === 'pngonly.png'), [
 assertDeepEqual(paths.filter(value => path.basename(value) === 'steam_icon_1.png').map(value => value.split('/').at(-3)), ['256x256'], 'PNG-only icons pick their largest size')
 assert(!lines.some(line => line.startsWith('steam_icon_1\t')), 'a large installed Steam icon is not replaced by cache art')
 const cover = path.join(homeCache, '2/library_600x900_2x.jpg')
-assert(lines.includes(`steam_icon_2\t${cover}`), 'a tiny installed Steam icon falls back to the sharpest cached cover')
+const installedTwo = path.join(home, '.local/share/icons/hicolor/48x48/apps/steam_icon_2.png')
+assert(lines.includes(`steam_icon_2\t${cover}\t${installedTwo}`), 'a tiny installed Steam icon falls back to the sharpest cached cover and keeps its installed icon as a secondary fallback')
 const logo = path.join(steamCache, '4/logo_2x.png')
-assert(lines.includes(`steam_icon_4\t${logo}`), 'a tiny Steam icon without cover art falls back to the larger cached logo')
+const installedFour = path.join(home, '.local/share/icons/hicolor/48x48/apps/steam_icon_4.png')
+assert(lines.includes(`steam_icon_4\t${logo}\t${installedFour}`), 'a tiny Steam icon without cover art falls back to the larger cached logo and keeps its installed fallback')
 const coverOnly = path.join(homeCache, '3/library_600x900_2x.jpg')
 assert(lines.includes(`steam_icon_3\t${coverOnly}`), 'a cached cover is emitted even when Steam installed no icon')
 const hashed = path.join(homeCache, '6/hashed/logo_2x.png')
-assert(lines.includes(`steam_icon_6\t${hashed}`), 'cache art inside an app subdirectory is found')
+const installedSix = path.join(home, '.local/share/icons/hicolor/48x48/apps/steam_icon_6.png')
+assert(lines.includes(`steam_icon_6\t${hashed}\t${installedSix}`), 'cache art inside an app subdirectory is found')
 const emptyCache = path.join(homeCache, '5/library_600x900.jpg')
 assert(!lines.some(line => line.includes(emptyCache)), 'a zero-byte cached image does not replace the installed icon')
 assert(paths.includes(path.join(home, '.local/share/icons/hicolor/48x48/apps/steam_icon_5.png')), 'the installed icon stays when cached art is empty')
@@ -114,9 +118,31 @@ assert(paths.includes(path.join(system, 'icons/theme/apps/name with spaces.png')
 assert(paths.includes(path.join(pixmaps, 'fallback.png')), 'scan includes pixmaps fallback')
 const indexBody = qml.split('  function indexIconLine(line) {')[1].split('\n  function desktopEntryScanCommand(')[0].replace(/\n  }\s*$/, '')
 const indexLine = new Function('root', 'line', indexBody)
-const pending = {}
-indexLine({ pendingIconIndex: pending }, `steam_icon_2\t${cover}`)
-assertEqual(pending.steam_icon_2, cover, 'cache fallback lines index under the Steam icon name')
+const indexed = {}
+const fallback = {}
+indexLine({ pendingIconIndex: indexed, pendingIconFallbackIndex: fallback }, `steam_icon_2\t${cover}\t${installedTwo}`)
+assertEqual(indexed.steam_icon_2, cover, 'cache fallback lines index under the Steam icon name')
+assertEqual(fallback.steam_icon_2, installedTwo, 'the installed icon behind a cache fallback is indexed separately')
+indexLine({ pendingIconIndex: indexed, pendingIconFallbackIndex: fallback }, `steam_icon_3\t${coverOnly}`)
+assertEqual(fallback.steam_icon_3, undefined, 'a fallback-only cache cover records no installed icon fallback')
+const fallbackFn = qml.match(/function iconFallbackSource\(icon\) \{[\s\S]*?\n  \}/)[0]
+const fallbackState = {
+  themeRevision: 3,
+  userIconsPath: '/user/icons/',
+  iconIndex: { steam_icon_2: '/cache/2/library.jpg', local: '/cache/local.jpg' },
+  iconFallbackIndex: { steam_icon_2: '/user/icons/steam_icon_2.png', local: '/cache/local-installed.png' }
+}
+const fallbackCtx = {
+  root: fallbackState,
+  Util: { fileUrl: value => 'file://' + value },
+  Quickshell: { iconPath: name => name === 'known' ? 'image://icon/known' : '' }
+}
+vm.runInNewContext(fallbackFn, fallbackCtx)
+assertEqual(fallbackCtx.iconFallbackSource(['missing', 'steam_icon_2']), 'file:///user/icons/steam_icon_2.png?theme=3', 'a covered tiny icon resolves its installed file with the theme revision')
+assertEqual(fallbackCtx.iconFallbackSource('local'), 'file:///cache/local-installed.png', 'installed fallbacks outside the user icon path are not theme-busted')
+assertEqual(fallbackCtx.iconFallbackSource(['known', 'steam_icon_2']), '', 'a primary resolved outside the cache alias has no installed fallback')
+assertEqual(fallbackCtx.iconFallbackSource([{ bad: true }, '/abs/path.png']), '', 'direct paths and invalid candidates resolve no fallback')
+assertEqual(fallbackCtx.iconFallbackSource('steam_icon_3'), '', 'an unindexed icon alias has no fallback')
 const roots = fs.readFileSync(calls, 'utf8').trim().split('\n')
 assertEqual(new Set(roots).size, 7, 'scan visits all icon roots, pixmaps, and both Steam caches')
 assertEqual(roots.length, 7, 'scan visits each root only once')

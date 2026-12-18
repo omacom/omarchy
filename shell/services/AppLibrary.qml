@@ -27,6 +27,10 @@ Item {
   // whenever the app list changes, so newly installed apps get their icon live.
   property var iconIndex: ({})
   property var pendingIconIndex: ({})
+  // Maps a tiny installed icon name to the installed file behind its cached
+  // cover alias, so a corrupt or truncated cache image can fall back to it.
+  property var iconFallbackIndex: ({})
+  property var pendingIconFallbackIndex: ({})
   property bool iconRescanQueued: false
   property bool desktopEntryRescanQueued: false
   property bool deferStartupScans: false
@@ -108,6 +112,27 @@ Item {
       if (resolved.length > 0) return resolved
     }
     return indexedUrl("application-x-executable") || Quickshell.iconPath("application-x-executable", true)
+  }
+
+  // The installed icon behind a cached cover alias is only a fallback for that
+  // resolved alias; mirror iconSource's selection and stop at the candidate the
+  // primary would have chosen.
+  function iconFallbackSource(icon) {
+    var revision = root.themeRevision
+    function fallbackUrl(name) {
+      var path = root.iconFallbackIndex && Object.prototype.hasOwnProperty.call(root.iconFallbackIndex, name) ? root.iconFallbackIndex[name] : ""
+      return path ? Util.fileUrl(path) + (path.indexOf(root.userIconsPath) === 0 ? "?theme=" + revision : "") : ""
+    }
+    var candidates = Array.isArray(icon) ? icon : [icon]
+    for (var i = 0; i < candidates.length; i++) {
+      var value = String(candidates[i] || "")
+      if (value.length === 0) continue
+      if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0 || value.charAt(0) === "/") return ""
+      var indexed = root.iconIndex && Object.prototype.hasOwnProperty.call(root.iconIndex, value) ? root.iconIndex[value] : ""
+      if (indexed) return fallbackUrl(value)
+      if (Quickshell.iconPath(value, true).length > 0) return ""
+    }
+    return ""
   }
 
   // The shell may start before first-install packages have finished placing
@@ -275,7 +300,10 @@ Item {
       '  for (i = 1; i <= count; i++) if (!best_png[order[i]]) print best[order[i]];',
       '  for (i = 1; i <= count; i++) {',
       '    name = order[i];',
-      '    if (best_png[name] && (name in fallback) && best_sz[name] < 128) print name "\\t" fallback[name];',
+      '    if (best_png[name] && (name in fallback) && best_sz[name] < 128) {',
+      '      if (best[name] != "") print name "\\t" fallback[name] "\\t" best[name];',
+      '      else print name "\\t" fallback[name];',
+      '    }',
       '    else if (best_png[name]) print best[name];',
       '  }',
       '  for (i = 1; i <= fallback_count; i++) {',
@@ -296,7 +324,10 @@ Item {
     var separator = value.indexOf("\t")
     if (separator > 0 && /^steam_icon_[0-9]+$/.test(value.slice(0, separator))) {
       name = value.slice(0, separator)
-      value = value.slice(separator + 1)
+      var fields = value.slice(separator + 1).split("\t")
+      value = fields[0]
+      if (fields.length > 1 && fields[1].length > 0 && root.pendingIconFallbackIndex[name] === undefined)
+        root.pendingIconFallbackIndex[name] = fields[1]
     }
     if (name.length > 0 && root.pendingIconIndex[name] === undefined)
       root.pendingIconIndex[name] = value
@@ -364,11 +395,15 @@ Item {
     id: iconIndexScan
     command: ["bash", "-c", root.iconIndexScanCommand()]
     stdout: SplitParser { onRead: function(line) { root.indexIconLine(line) } }
-    onStarted: root.pendingIconIndex = ({})
+    onStarted: {
+      root.pendingIconIndex = ({})
+      root.pendingIconFallbackIndex = ({})
+    }
     // Swapping the property re-evaluates every iconSource() binding, so
     // newly found icons appear without rebuilding the list.
     onExited: {
       root.iconIndex = root.pendingIconIndex
+      root.iconFallbackIndex = root.pendingIconFallbackIndex
       if (root.iconRescanQueued) {
         root.iconRescanQueued = false
         running = true

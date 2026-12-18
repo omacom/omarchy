@@ -788,6 +788,7 @@ PanelWindow {
       width: window.iconSize
       height: window.iconSize
       source: window.dock && appSlot.modelData ? window.dock.iconFor(appSlot.modelData) : ""
+      fallbackSource: window.dock && appSlot.modelData ? window.dock.iconFallbackFor(appSlot.modelData) : ""
       opacity: appSlot.launching ? appSlot.pulse : 1
       transform: Translate {
         x: window.vertical ? 0 : appSlot.displayedShift
@@ -818,6 +819,8 @@ PanelWindow {
     id: appIcon
 
     property url source
+    property url fallbackSource
+    property bool usingFallback: false
 
     function reveal() {
       if (current.status !== Image.Loading && previous.source.toString() !== "") fadeIn.restart()
@@ -825,6 +828,7 @@ PanelWindow {
 
     onSourceChanged: {
       fadeIn.stop()
+      usingFallback = false
       // Set while the current image still holds it, so it comes from the
       // cache. One still loading leaves the icon on screen where it is.
       if (current.status === Image.Ready) previous.source = current.source
@@ -832,6 +836,7 @@ PanelWindow {
       current.source = appIcon.source
       appIcon.reveal()
     }
+    onFallbackSourceChanged: if (usingFallback) current.source = appIcon.fallbackSource
     Component.onCompleted: current.source = appIcon.source
 
     Image {
@@ -852,7 +857,16 @@ PanelWindow {
       asynchronous: true
       smooth: true
       mipmap: true
-      onStatusChanged: appIcon.reveal()
+      onStatusChanged: {
+        if (status === Image.Error && !appIcon.usingFallback && appIcon.fallbackSource.toString() !== "") {
+          appIcon.usingFallback = true
+          previous.source = ""
+          current.opacity = 1
+          current.source = appIcon.fallbackSource
+        } else {
+          appIcon.reveal()
+        }
+      }
     }
 
     NumberAnimation {

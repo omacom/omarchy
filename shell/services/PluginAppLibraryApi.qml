@@ -13,6 +13,7 @@ QtObject {
   property var _entrySubtext: null
   property var _sortedEntries: null
   property var _iconSource: null
+  property var _iconFallbackSource: null
   property var _refreshIcons: null
   property var _launch: null
   property var _remove: null
@@ -31,6 +32,10 @@ QtObject {
 
   function iconSource(icon) {
     return _iconSource ? _iconSource(icon) : ""
+  }
+
+  function iconFallbackSource(icon) {
+    return _iconFallbackSource ? _iconFallbackSource(icon) : ""
   }
 
   function refreshIcons() {

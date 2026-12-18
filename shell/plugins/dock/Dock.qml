@@ -209,6 +209,12 @@ Item {
     return Quickshell.iconPath("application-x-executable", true)
   }
 
+  function iconFallbackFor(item) {
+    var entry = entryFor(item)
+    var candidates = DockModel.iconCandidates(entry ? entry.icon : "", item ? item.key : "")
+    return root.appLibrary ? root.appLibrary.iconFallbackSource(candidates) : ""
+  }
+
   function launch(item) {
     var entry = entryFor(item)
     if (!entry) return
