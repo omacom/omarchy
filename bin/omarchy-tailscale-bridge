@@ -128,6 +128,7 @@ write_ssh_config() {
 # cover machines (server.example.com) on the
 # default ports. It has no fallback to a direct connection like the browsers'.
 write_git_config() {
+  local message hint
   mkdir -p "$(dirname "$GIT_CONF")"
   {
     echo "# Written by omarchy-tailscale-bridge. Changes are overwritten."
@@ -144,8 +145,13 @@ write_git_config() {
   } >"$GIT_CONF.omarchy-tmp"
   mv "$GIT_CONF.omarchy-tmp" "$GIT_CONF"
 
-  if ! git config --global --fixed-value --get-all include.path "$GIT_INCLUDE" >/dev/null; then
-    git config --global --add include.path "$GIT_INCLUDE"
+  if [[ -n $(bridges) ]] &&
+    ! git config --global --fixed-value --get-all include.path "$GIT_INCLUDE" >/dev/null &&
+    ! git config --global --add include.path "$GIT_INCLUDE"; then
+    message=$(omarchy-i18n tailscale.bridgeGitConfigFailed)
+    hint=$(omarchy-i18n tailscale.bridgeGitConfigHint "omarchy tailscale bridge add <tailnet>")
+    printf '%s\n%s\n' "$message" "$hint" >&2
+    notify --body-text "$hint" "$message"
   fi
 }
 
