@@ -75,10 +75,8 @@ function bluetoothSinkMatchesDevice(node, device) {
   var text = nodeText(node)
   if (address !== "" && normalizedAddress(text).indexOf(address) !== -1) return true
 
-  // Audio sinks report the hardware name; a user-set alias is not a reliable
-  // match and can collide with an unrelated local output.
-  var label = String(device.deviceName || "").trim().toLowerCase()
-  if (label === "") label = String(device.name || "").trim().toLowerCase()
+  // Keep the hardware-name-first audio match separate from the display label.
+  var label = String(device.deviceName || device.name || "").trim().toLowerCase()
   return label !== "" && text.indexOf(label) !== -1
 }
 
