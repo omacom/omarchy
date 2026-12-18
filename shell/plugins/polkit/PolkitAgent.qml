@@ -29,6 +29,9 @@ Item {
   // finish tearing down the D-Bus flow.
   property bool dismissed: false
   property bool submitted: false
+  // Enter was pressed before PAM asked for the password; the typed text stays
+  // in the field and is submitted as soon as PAM asks.
+  property bool submitQueued: false
   property bool cancelRevealed: false
   property string currentMessage: ""
   // What a command asked its next prompt to say, as it knows what it's for
@@ -141,6 +144,7 @@ Item {
     failed = false
     errorFlash = false
     submitted = false
+    submitQueued = false
     hideCancel()
     passwordInput.text = ""
   }
@@ -204,6 +208,7 @@ Item {
     // A new request starts fresh even if the previous flow is still tearing down.
     dismissed = false
     submitted = false
+    submitQueued = false
     hideCancel()
     passwordInput.text = ""
     refreshLidState()
@@ -269,7 +274,12 @@ Item {
       return
     }
     var flow = polkitAgent.flow
-    if (!flow || !flow.isResponseRequired) return
+    if (!flow) return
+    if (!flow.isResponseRequired) {
+      submitQueued = passwordInput.text.length > 0
+      return
+    }
+    submitQueued = false
     submitted = true
     errorFlash = false
     flow.submit(passwordInput.text)
@@ -289,6 +299,7 @@ Item {
 
   function triggerFailureFeedback() {
     submitted = false
+    submitQueued = false
     errorFlash = true
     passwordInput.text = ""
     errorTimer.restart()
@@ -391,6 +402,10 @@ Item {
     function onIsResponseRequiredChanged() {
       root.syncFromFlow()
       if (!polkitAgent.flow || !polkitAgent.flow.isResponseRequired) passwordInput.text = ""
+      else if (root.submitQueued && passwordInput.text.length > 0) {
+        Qt.callLater(function() { if (root.submitQueued) root.submitResponse() })
+        return
+      }
       Qt.callLater(root.refocus)
     }
 
@@ -505,6 +520,14 @@ Item {
           width: Style.space(26)
           height: root.fieldHeight
 
+          SequentialAnimation on opacity {
+            running: root.submitQueued && !Style.reduceMotion
+            loops: Animation.Infinite
+            alwaysRunToEnd: true
+            NumberAnimation { to: 0.25; duration: Style.duration(500); easing.type: Easing.InOutQuad }
+            NumberAnimation { to: 1; duration: Style.duration(500); easing.type: Easing.InOutQuad }
+          }
+
           Image {
             id: agentMark
             anchors.centerIn: parent
@@ -514,13 +537,14 @@ Item {
             sourceSize.width: width * 2
             sourceSize.height: height * 2
             fillMode: Image.PreserveAspectFit
-            visible: status === Image.Ready
+            visible: status === Image.Ready && !root.submitQueued
           }
 
           Text {
             anchors.fill: parent
-            visible: !agentMark.visible && !root.requesterPending
-            text: "\uf023"
+            visible: root.submitQueued || (!agentMark.visible && !root.requesterPending)
+            textFormat: Text.PlainText
+            text: root.submitQueued ? "\uf252" : "\uf023"
             color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
             font.family: root.fontFamily
             font.pixelSize: Style.font.iconLarge
@@ -547,8 +571,8 @@ Item {
             echoMode: root.responseVisible ? TextInput.Normal : TextInput.Password
             passwordCharacter: "\u2022"
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
-            cursorVisible: activeFocus && !root.submitted && !root.errorFlash
-            readOnly: root.submitted || root.errorFlash
+            cursorVisible: activeFocus && !root.submitted && !root.submitQueued && !root.errorFlash
+            readOnly: root.submitted || root.submitQueued || root.errorFlash
             enabled: root.dialogVisible
             onAccepted: root.submitResponse()
             onTextEdited: root.hideCancel()
