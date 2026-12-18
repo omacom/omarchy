@@ -622,13 +622,28 @@ capture_output=$(XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="
 [[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture bounds the raw text it reads" "actual size ${#capture_output}"
 pass "clipboard capture bounds the raw text it reads"
 
-capture_output=$(WL_PASTE_IGNORE_TERM=1 WL_PASTE_STALL=text /usr/bin/timeout 5s env XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
-[[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture kills an owner that ignores TERM" "actual size ${#capture_output}"
+capture_status=0
+capture_output=$(WL_PASTE_IGNORE_TERM=1 WL_PASTE_STALL=text /usr/bin/timeout -k 1s 5s \
+  env XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" \
+  bash -c '"$1" || exit 42' _ "$ROOT/shell/plugins/clipboard/capture.sh") || capture_status=$?
+(( capture_status == 42 )) || fail "clipboard capture kills an owner that ignores TERM" "unexpected snapshot status $capture_status"
+[[ -z $capture_output ]] || fail "clipboard capture kills an owner that ignores TERM" "unexpected snapshot: $capture_output"
 pass "clipboard capture kills an owner that ignores TERM"
 
 compact_dir="$TMPDIR/compact"
 mkdir -p "$compact_dir"
 compact_file="$compact_dir/clipboard-history.json"
+
+check_quarantine() {
+  local scenario="$1"
+  local backups=("$compact_file".corrupt.*)
+  (( ${#backups[@]} == 1 )) || fail "$scenario" "expected one quarantine"
+  [[ ! -e $compact_file && -f ${backups[0]} ]] || fail "$scenario"
+  cmp -s "${backups[0]}" "$compact_dir/before" || fail "$scenario" "quarantined history was changed"
+  rm -f "${backups[0]}"
+  pass "$scenario"
+}
+
 python3 - "$compact_file" <<'COMPACT_PY'
 import json
 import sys
@@ -647,11 +662,11 @@ pass "clipboard history compaction bounds oversized legacy history"
 
 printf 'not a history file but longer than the compaction threshold %s' "$(head -c 600000 /dev/zero | tr '\0' 'x')" >"$compact_file"
 cp "$compact_file" "$compact_dir/before"
+printf '%s\n' 'earlier quarantine' >"$compact_file.corrupt"
 "$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
-[[ ! -e $compact_file && -f $compact_file.corrupt ]] || fail "clipboard history compaction quarantines malformed history"
-cmp -s "$compact_file.corrupt" "$compact_dir/before" || fail "clipboard history compaction preserves malformed history for recovery"
-rm -f "$compact_file.corrupt"
-pass "clipboard history compaction quarantines malformed history"
+check_quarantine "clipboard history compaction preserves malformed history for recovery"
+[[ $(<"$compact_file.corrupt") == "earlier quarantine" ]] || fail "clipboard history compaction preserves the earlier quarantine"
+pass "clipboard history compaction preserves the earlier quarantine"
 
 python3 - "$compact_file" <<'COMPACT_PY'
 import json
@@ -760,30 +775,25 @@ pass "clipboard history compaction parses a number split across its input chunk"
 printf '[{"type":"text","text":"ok"}]%s' "$(head -c 600000 /dev/zero | tr '\0' 'x')" >"$compact_file"
 cp "$compact_file" "$compact_dir/before"
 "$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
-[[ ! -e $compact_file && -f $compact_file.corrupt ]] || fail "clipboard history compaction quarantines JSON with trailing data"
-cmp -s "$compact_file.corrupt" "$compact_dir/before" || fail "clipboard history compaction preserves trailing-data history for recovery"
-rm -f "$compact_file.corrupt"
-pass "clipboard history compaction quarantines JSON with trailing data"
+check_quarantine "clipboard history compaction quarantines JSON with trailing data"
 
 python3 - "$compact_file" <<'COMPACT_PY'
 import sys
 with open(sys.argv[1], "w", encoding="utf-8") as stream:
   stream.write('[{"type":"image","path":"/tmp/a.png","gen":' + "9" * 5000 + '}]' + " " * 400000)
 COMPACT_PY
+cp "$compact_file" "$compact_dir/before"
 "$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
-[[ ! -e $compact_file && -f $compact_file.corrupt ]] || fail "clipboard history compaction quarantines valid JSON its bounded parser cannot read"
-rm -f "$compact_file.corrupt"
-pass "clipboard history compaction quarantines valid JSON its bounded parser cannot read"
+check_quarantine "clipboard history compaction quarantines valid JSON its bounded parser cannot read"
 
 python3 - "$compact_file" <<'COMPACT_PY'
 import sys
 with open(sys.argv[1], "w", encoding="utf-8") as stream:
   stream.write('not json ' + "x" * (13 * 1024 * 1024))
 COMPACT_PY
+cp "$compact_file" "$compact_dir/before"
 "$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
-[[ ! -e $compact_file && -f $compact_file.corrupt ]] || fail "clipboard history compaction quarantines oversized malformed history without bricking startup"
-rm -f "$compact_file.corrupt"
-pass "clipboard history compaction quarantines oversized malformed history without bricking startup"
+check_quarantine "clipboard history compaction quarantines oversized malformed history without bricking startup"
 
 # The stall scenarios below rely on the timeout stub shortening capture.sh's
 # 2s read bounds; the outer 4s timeout only guards against them not firing.

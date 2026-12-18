@@ -10,7 +10,7 @@ history_path=${1:-}
 [[ -f $history_path && ! -L $history_path ]] || exit 0
 
 compact_threshold=$((256 * 1024))
-size=$(stat -c %s -- "$history_path" 2>/dev/null) || exit 0
+size=$(stat -c %s -- "$history_path" 2>/dev/null) || exit 1
 (( size > compact_threshold )) || exit 0
 
 python3 - "$history_path" "$size" <<'PY'
@@ -29,6 +29,7 @@ JSON_SPACE = " \t\r\n"
 JS_TRIM = "\t\n\v\f\r                  　﻿"
 CHUNK_SIZE = 1024 * 1024
 RAW_STRING_LIMIT = ENTRY_TEXT_LIMIT * 6
+NUMBER_LIMIT = 4300
 LIST_LIMIT = 10000
 MAX_DEPTH = 200
 STRING_BODY = re.compile(r'[^"\\\x00-\x1f]+')
@@ -136,15 +137,22 @@ class ArrayReader:
       match = NUMBER.match(self.buffer, self.position)
       if match:
         end = match.end()
+        if end - self.position > NUMBER_LIMIT:
+          raise ValueError("number too long")
         if end < len(self.buffer):
-          if self.buffer[end] in " \t\r\n,]}":
+          if self.buffer[end] in JSON_SPACE + ",]}":
             self.position = end
             return match.group(0)
+          # A decimal point or exponent may be split at a chunk boundary.
+          if len(self.buffer) - end > 2 or self.buffer[end:] not in (".", "e", "E", "e+", "e-", "E+", "E-"):
+            raise ValueError("invalid number")
         elif self.eof:
           self.position = end
           return match.group(0)
-      if self.eof:
+      elif self.buffer[self.position:] != "-":
         raise ValueError("invalid number")
+      if self.eof:
+        raise ValueError("unterminated number")
       self.fill()
 
   def parse_literal(self, token, value=False):
@@ -457,15 +465,16 @@ try:
       if len(kept) >= ENTRY_LIMIT:
         full = True
 except ValueError:
-  # Never let in-memory filtering and on-disk history diverge. Quarantine the
-  # unparseable file, then let the shell start with an empty history.
+  # Preserve every quarantined history, and keep the clipboard closed if
+  # the current history could not be moved out of the way.
+  directory = os.path.dirname(path) or "."
+  fd, backup = tempfile.mkstemp(prefix=os.path.basename(path) + ".corrupt.", dir=directory)
+  os.close(fd)
   try:
-    os.replace(path, path + ".corrupt")
+    os.replace(path, backup)
   except OSError:
-    try:
-      os.truncate(path, 0)
-    except OSError:
-      pass
+    os.unlink(backup)
+    raise
   sys.exit(0)
 
 if not changed and len(kept) == count and size <= HISTORY_FILE_LIMIT:
