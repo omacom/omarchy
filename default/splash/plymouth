@@ -76,15 +76,23 @@ wait_ready() {
 }
 
 # What Plymouth's client does without its daemon: run the command on the
-# console and let it prompt, as many times as the tries allow.
+# console and let it prompt, as many times as the tries allow. Route through
+# answer --console when present so TPM2+PIN drives (which have no bare
+# passphrase slot) still unlock via TPM2 or recovery key on the console.
 console() {
-  local command=$1 tries=$2 status
+  local command=$1 tries=$2 status answer_bin=${OMARCHY_SPLASH_ANSWER:-/usr/lib/omarchy-splash/answer} stop_bin=${OMARCHY_SPLASH_STOP:-/usr/lib/omarchy-splash/stop}
 
-  /usr/lib/omarchy-splash/stop
+  [ -x "$stop_bin" ] && "$stop_bin"
   while :; do
     unlocked "$command" && return 0
     # Unquoted on purpose: Plymouth splits the command on spaces.
-    if $command; then
+    if [ -x "$answer_bin" ]; then
+      if "$answer_bin" --console $command; then
+        return 0
+      else
+        status=$?
+      fi
+    elif $command; then
       return 0
     else
       status=$?
@@ -190,8 +198,18 @@ display_message() {
   printf '%s\n' "$text" >"$run/message.new" && mv "$run/message.new" "$run/message"
 }
 
+# Report ready to the encrypt hook when the graphical splash session is running
+# OR when the TPM2-aware console handler is bundled, so boots with splash
+# disabled (or a failed splash) still route through answer --console instead of
+# plain cryptsetup open (which cannot unlock PIN-protected TPM2 tokens).
+ping_splash() {
+  alive "$run/session.pid" && return 0
+  [ -x "${OMARCHY_SPLASH_ANSWER:-/usr/lib/omarchy-splash/answer}" ] \
+    && [ -e "${OMARCHY_TPM2_TOKEN_PLUGIN:-/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so}" ]
+}
+
 case $1 in
-  --ping) alive "$run/session.pid" ;;
+  --ping) ping_splash ;;
   ask-for-password) shift; ask_for_password "$@" ;;
   display-message) shift; display_message "$@" ;;
   quit | --quit) /usr/lib/omarchy-splash/stop ;;

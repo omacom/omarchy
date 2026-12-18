@@ -346,6 +346,16 @@ const discreteOffers = evalOffers([
 assertEqual(discreteOffers[0].shortfall, null, 'a discrete-GPU recipe checks host ram_gib against free RAM')
 assertEqual(discreteOffers[0].facts.memory_gib, 23.3, 'a discrete-GPU offer keeps VRAM memory_gib for display')
 assertDeepEqual(discreteOffers[1].shortfall, { needs: 41, free: 12 }, 'a recipe without ram_gib falls back to memory_gib')
+const unavailable = new Function(fn('showLocalModelUnavailable') + '\nreturn showLocalModelUnavailable')()
+const tooBig = { kind: 'text', available: false }
+assertEqual(unavailable(0, [tooBig, { kind: 'image', available: true }], {}), true, 'an image recipe does not satisfy the local agent picker')
+assertEqual(unavailable(0, [{ kind: 'image', available: true }], {}), true, 'an image-only catalog has no local text models')
+assertEqual(unavailable(0, [], {}), true, 'an empty loaded catalog has no local text models')
+assertEqual(unavailable(0, null, {}), false, 'a catalog still loading does not imply incompatibility')
+assertEqual(unavailable(0, [tooBig, { kind: 'text', available: true }], {}), false, 'an available recipe already added does not imply incompatibility')
+assertEqual(unavailable(1, [tooBig], {}), false, 'an existing local setup takes the place of the incompatibility message')
+assertEqual(unavailable(0, [tooBig], { old: { kind: 'text', fits: true, unit: 'inactive' } }), false,
+  'an installed local model that can still start takes precedence over the latest catalog')
 const builtDiscrete = build(
   { d: { recipe: 'd', kind: 'text', unit: 'inactive' } },
   [],
