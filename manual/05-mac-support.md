@@ -127,6 +127,10 @@ On T2 models, the installer automatically sets up the patched `linux-t2` kernel,
 
 The community is constantly working on the remaining gaps, so if one is a problem for you, join #omarchy-on-other in the [Discord](https://discord.gg/tXFUdasqhY) and see if there's an up-to-date fix.
 
+#### T1 MacBook Pro speakers
+
+On the 13-inch 2016 MacBook Pro with Touch Bar (`MacBookPro13,2`), the built-in speakers can appear in the audio settings even when the stock CS8409 driver leaves them silent. A [community DKMS workaround](https://github.com/omacom/omarchy/discussions/15775) restored speaker playback on Omarchy 4.0.4 with Linux 7.2.5. The unpatched driver [fails to build on Linux 7.3.6](https://github.com/davidjo/snd_hda_macbookpro/issues/241). Follow the [Omarchy CS8409 issue](https://github.com/omacom/omarchy/issues/11619) for updates.
+
 #### iMac Retina 5K (2017)
 
 The 2017 27-inch iMac has no T2 chip, so the installer sets it up like the other Intel Macs. It has these known issues:
