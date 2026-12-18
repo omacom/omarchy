@@ -3,7 +3,7 @@
 # omarchy:summary=Configure the app dock
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
-# omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
+# omarchy:subcommand=visibility [always|first-app|smart|hidden|off] — Keep the dock out always, until a window opens or overlaps it, or only while the pointer is at its edge, or turn it off; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
@@ -21,11 +21,11 @@ Usage: omarchy dock <command> [args...]
 
   position [top|bottom|left|right]     Dock position; prints the current one
                                        when given none
-  visibility [always|first-app|hidden|off]
+  visibility [always|first-app|smart|hidden|off]
                                        When the dock is out: always, until the
-                                       workspace has a window, only while the
-                                       pointer is at its edge, or never; prints
-                                       the setting when given none
+                                       first window opens, until a window overlaps
+                                       the dock, only at the screen edge, or never.
+                                       Prints the setting when given none
   background [auto|glassy|none]        Dock background: glassy stands the
                                        icons on a shelf that blurs what is
                                        behind the dock, none leaves them
@@ -78,7 +78,7 @@ cmd_visibility() {
 
   local visibility="$1"
   (( $# == 1 )) || fail "visibility takes a single value"
-  [[ $visibility =~ ^(always|first-app|hidden|off)$ ]] || fail "visibility must be always, first-app, hidden, or off"
+  [[ $visibility =~ ^(always|first-app|smart|hidden|off)$ ]] || fail "visibility must be always, first-app, smart, hidden, or off"
   commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
   [[ $visibility != "off" ]] || restore_minimized
   sync_glass

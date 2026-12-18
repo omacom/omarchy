@@ -95,7 +95,11 @@ PanelWindow {
     syncRevealFallback()
   }
   onStrictReadyChanged: {
-    if (strictReady) focusConfirmed = true
+    // scaleReady reads focusConfirmed. Defer its update until the
+    // strictReady binding has finished and recheck the current mapping.
+    if (strictReady) Qt.callLater(function() {
+      if (window.strictReady) window.focusConfirmed = true
+    })
     syncRevealFallback()
   }
 

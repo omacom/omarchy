@@ -1,15 +1,16 @@
 import QtQuick
+import "Interactions.js" as Actions
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import "DockModel.js" as DockModel
 
 // An app dock: pinned apps, running apps, and a grid of every app. A floating
 // workspace has no tiles to hand the apps out, so the dock is a place to find
 // them there. Tiled workspaces get it too, unless turned off. It stays out
-// on an empty workspace and hides once there is a window, and it is where
-// minimized windows wait.
+// on an empty workspace by default. Minimized windows wait here too.
 Item {
   id: root
 
@@ -19,6 +20,117 @@ Item {
   readonly property var appLibrary: shell ? shell.appLibrary : null
   readonly property var dockConfig: shell && shell.shellConfig && shell.shellConfig.dock ? shell.shellConfig.dock : ({})
   readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock ? shell.defaultsConfig.dock : ({})
+  readonly property var prefs: Actions.preferences(dockConfig)
+
+  function changeOption(key, value) {
+    if (!shell || !Object.prototype.hasOwnProperty.call(Actions.defaults, key)) return
+    shell.mutateShellConfig(function(config) {
+      config.dock = Object.assign({}, config.dock || {})
+      config.dock[key] = value
+    })
+  }
+
+  readonly property string helper: decodeURIComponent(String(Qt.resolvedUrl("dock_bridge.py")).replace(/^file:\/\//, ""))
+  property var status: ({ apps: {}, partial: [] })
+  readonly property var indicators: visibility === "off" ? [] :
+    (prefs.badges ? ["badges"] : []).concat(prefs.progress ? ["progress"] : [])
+      .concat(prefs.progress && prefs.estimates ? ["estimates"] : [])
+  readonly property string watchMode: indicators.join(" ")
+  onWatchModeChanged: Qt.callLater(startBridge)
+  function startBridge() {
+    if (bridge.running) {
+      if (bridge.mode !== watchMode) bridge.running = false
+      return
+    }
+    root.status = { apps: {}, partial: [] }
+    if (!watchMode) return
+    bridge.mode = watchMode
+    bridge.command = ["/usr/bin/python3", "-I", root.helper, "watch"].concat(indicators)
+    bridge.running = true
+  }
+  Process {
+    id: bridge
+    property string mode: ""
+    stdinEnabled: true
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (line.length > 65536) return
+        try {
+          var data = JSON.parse(line)
+          if (data && data.apps && Array.isArray(data.partial)) root.status = data
+        } catch (error) { console.warn("Invalid dock indicator update") }
+      }
+    }
+    onExited: function(code) {
+      root.status = { apps: {}, partial: [] }
+      if (mode !== root.watchMode) Qt.callLater(root.startBridge)
+      else if (code) console.warn("Dock indicator helper stopped", code)
+    }
+  }
+
+  function openFiles(key, urls) {
+    var files = Actions.localFiles(urls)
+    if (!prefs.fileDrop || !files.length || !root.itemFor(key) || fileOpener.running) return false
+    fileOpener.command = ["/usr/bin/python3", "-I", root.helper, "open", key].concat(files)
+    fileOpener.running = true
+    return true
+  }
+
+  Process {
+    id: fileOpener
+    onExited: function(code) {
+      if (code) Quickshell.execDetached(["omarchy-notification-send", Commons.I18n.t("dock.name"), Commons.I18n.t("dock.dropError")])
+    }
+  }
+
+  function toggleDivider(key) {
+    var keys = prefs.dividers.filter(function(id) { return id !== key })
+    if (keys.length === prefs.dividers.length) keys.push(key)
+    changeOption("dividers", keys)
+  }
+
+  // A floating window can move without a workspace or focus event. Refresh
+  // only when there is a visible floating client and smart hiding needs it.
+  readonly property bool smartMode: root.visibility === "smart"
+  Timer {
+    id: geometryPoll
+    // Poll only for silent moves. Back off after three unchanged samples.
+    property int stable: 0
+    property string previous: ""
+    interval: stable < 3 ? 500 : 1500
+    onRunningChanged: if (!running) { stable = 0; previous = "" }
+    repeat: true
+    running: root.smartMode && Hyprland.toplevels.values.some(function(t) {
+      var info = t.lastIpcObject
+      return !!info && info.floating && !info.hidden && info.mapped !== false && !info.fullscreen && !!t.workspace &&
+        (info.pinned || (t.monitor && t.monitor.activeWorkspace === t.workspace))
+    })
+    onTriggered: {
+      var geometry = Hyprland.toplevels.values.map(function(t) {
+        var c = t.lastIpcObject
+        return c && c.floating && !c.hidden ? [t.address, c.at, c.size].join(",") : ""
+      }).join("|")
+      stable = previous === geometry ? Math.min(3, stable + 1) : 0
+      previous = geometry
+      Hyprland.refreshToplevels()
+    }
+  }
+  Timer {
+    id: checkBounds
+    interval: 140
+    onTriggered: if (root.smartMode) {
+      geometryPoll.stable = 0
+      Hyprland.refreshToplevels()
+    }
+  }
+
+  function cycle(item, direction) {
+    if (!item) return
+    var live = item.windows.filter(function(c) { return c && c.toplevel })
+    var index = Actions.cycleIndex(live, direction)
+    if (index >= 0) bringForward(live[index])
+  }
+
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
@@ -106,10 +218,12 @@ Item {
       if (toplevel.parent && !minimized) continue
       var entry = root.entryForAppId(toplevel.appId)
       windows.push({
+        desktopId: entry ? entry.id : toplevel.appId,
         key: entry ? DockModel.standInKey(entry.id, entry.categories, pinned) : toplevel.appId,
         hasEntry: !!entry && !entry.noDisplay,
         workspaceId: workspace ? workspace.id : -1,
         minimized: minimized,
+        handle: toplevels[i],
         address: toplevels[i].address,
         toplevel: toplevel
       })
@@ -154,6 +268,11 @@ Item {
     }
     if (itemModel.count > keys.length) itemModel.remove(keys.length, itemModel.count - keys.length)
     root.settleLaunches()
+    for (var key in lastMinimized) {
+      var current = itemFor(key)
+      if (!current || !current.windows.some(function(c) { return c.toplevel && Actions.addressOf(c) === lastMinimized[key] }))
+        delete lastMinimized[key]
+    }
   }
 
   // An app launched from the dock pulses its dot until a new window of it
@@ -222,19 +341,46 @@ Item {
     if (entry && root.appLibrary) root.appLibrary.launch(entry.id, entry.name)
   }
 
+  // Session-only addresses, discarded when the window leaves the model.
+  property var lastMinimized: Object.create(null)
+
   function activate(item) {
     if (!item) return
+    var live = item.windows.filter(function(c) { return c && c.toplevel })
+    if (!live.length) {
+      if (!item.windows.length && !root.isLaunching(item.key)) root.launch(item)
+      return
+    }
     var monitor = Hyprland.focusedMonitor
     var workspaceId = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
     var mode = root.appLibrary ? root.appLibrary.dockClickMode(item.key) : ""
-    var index = DockModel.pickClickWindow(mode, item.windows.map(function(window) {
-      return { workspaceId: window.workspaceId, minimized: window.minimized, activated: window.toplevel.activated }
-    }), workspaceId)
-    if (index < 0) {
-      root.launch(item)
-      return
+    if (Actions.agentKey(item.key) || live.some(function(c) { return Actions.agentKey(c.toplevel.appId) }))
+      mode = ""
+    if (prefs.minimize && mode !== "new") {
+      var focused = live.find(function(c) {
+        return c.workspaceId === workspaceId && !c.minimized && c.toplevel.activated
+      })
+      var address = Actions.addressOf(focused)
+      if (address) {
+        lastMinimized[item.key] = address
+        Quickshell.execDetached(["omarchy-hyprland-window-minimize", address])
+        return
+      }
+      var previous = lastMinimized[item.key]
+      if (previous) {
+        delete lastMinimized[item.key]
+        var parked = live.find(function(c) { return c.minimized && Actions.addressOf(c) === previous })
+        if (parked) {
+          root.bringForward(parked)
+          return
+        }
+      }
     }
-    root.bringForward(item.windows[index])
+    var index = DockModel.pickClickWindow(mode, live.map(function(c) {
+      return { workspaceId: c.workspaceId, minimized: c.minimized, activated: c.toplevel.activated }
+    }), workspaceId)
+    if (index < 0) root.launch(item)
+    else root.bringForward(live[index])
   }
 
   property var pendingNoAnimUnsets: []
@@ -266,9 +412,9 @@ Item {
 
   // A minimized window first comes back to the workspace in front of the user.
   function bringForward(window) {
-    var address = String(window.address || "").trim()
-    if (address && address.indexOf("0x") !== 0) address = "0x" + address
-    if (!/^0x[0-9a-f]+$/i.test(address)) {
+    if (!window || !window.toplevel) return
+    var address = Actions.addressOf(window)
+    if (!address) {
       window.toplevel.activate()
       return
     }
@@ -294,8 +440,12 @@ Item {
 
   function quit(item) {
     if (!item) return
-    var windows = item.windows.slice()
-    for (var i = 0; i < windows.length; i++) windows[i].toplevel.close()
+    var current = root.itemFor(item.key)
+    if (!current) return
+    var windows = current.windows.slice()
+    for (var i = 0; i < windows.length; i++) {
+      if (windows[i] && windows[i].toplevel) windows[i].toplevel.close()
+    }
   }
 
   function openApps() {
@@ -400,6 +550,7 @@ Item {
 
   Component.onCompleted: {
     refresh()
+    Qt.callLater(startBridge)
     syncItemModel()
     Util.execDetached("omarchy-dock sync-glass")
   }
@@ -429,6 +580,8 @@ Item {
     target: Hyprland
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
+      if (root.smartMode && ["activewindowv2","openwindow","closewindow","changefloatingmode","movewindowv2","workspacev2",
+          "activespecial","moveworkspacev2","monitoraddedv2","monitorremoved","configreloaded"].indexOf(name) >= 0) checkBounds.restart()
       if (name === "configreloaded") root.refresh()
       // Hyprland's window and workspace lists do not follow fullscreen on
       // their own.
