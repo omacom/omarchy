@@ -69,3 +69,30 @@ layers=$(node -e '
 ' "$service")
 [[ $layers == "Top Overlay Overlay Overlay" ]] || fail "notifications sit below the boot startup cover until reveal finishes" "$layers"
 pass "notifications sit below the boot startup cover until reveal finishes"
+
+# Timed toasts and the relative-time clock pause while the session is locked so
+# warnings (such as low battery) do not expire unseen or trigger hidden relayouts
+# behind the lock screen.
+lock_states=$(node -e '
+  const source = require("node:fs").readFileSync(process.argv[1], "utf8")
+  const lockedExpr = source.match(/readonly property bool sessionLocked: (.+)/)?.[1] || "false"
+  const pausedExpr = source.match(/id: toastCard\n[^]*?\n\s*paused: (.+)/)[1]
+  const tickExpr = source.match(/property double nowTick:[^]*?\n\s*running: (.+)/)[1]
+  const evalLock = (expanded, count, shell) => {
+    const sessionLocked = require("node:vm").runInNewContext(lockedExpr, { shell, service: { shell } })
+    const ctx = { service: { expanded, shell, sessionLocked }, toasts: { count } }
+    return [
+      require("node:vm").runInNewContext(pausedExpr, ctx),
+      require("node:vm").runInNewContext(tickExpr, ctx)
+    ].join(":")
+  }
+  console.log([
+    evalLock(false, 1, { sessionLocked: false }),
+    evalLock(false, 1, { sessionLocked: true }),
+    evalLock(true, 1, { sessionLocked: false }),
+    evalLock(false, 0, { sessionLocked: false }),
+    evalLock(false, 1, null)
+  ].join(" "))
+' "$service")
+[[ $lock_states == "false:true true:false true:true false:false false:true" ]] || fail "toast countdowns and relative-time clock pause while the session is locked" "$lock_states"
+pass "toast countdowns and relative-time clock pause while the session is locked"
