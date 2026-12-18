@@ -481,6 +481,22 @@ import json, runpy, sys
 print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
 `, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
+
+// A search typed on the wrong layout is retyped as the same key presses on the
+// other layouts, read from the real keymap.
+const layoutKeys = (layout, variant) => JSON.parse(require('child_process').execFileSync('python3', ['-I', path.join(root, 'shell/plugins/menu/layout_keys.py'), layout, variant], { encoding: 'utf8' }))
+const usBy = layoutKeys('us,by', ',')
+assertDeepEqual(menu.layoutRetypings('ашкуаўч', usBy), ['firefox'], 'a query typed on the Belarusian layout reads as the Latin keys under it')
+assertDeepEqual(menu.layoutRetypings(',tkfhecm', usBy), ['беларусь'], 'a query typed on the Latin layout reads as the Belarusian keys under it, punctuation keys included')
+assertDeepEqual(menu.layoutRetypings('Ашкуаўч 2ю0', usBy), ['Firefox 2.0'], 'retyping keeps case and spaces, and leaves the keys both layouts type alike')
+assertDeepEqual(menu.layoutRetypings('ашкуfox', usBy), [], 'a query no single layout types is not retyped')
+assertDeepEqual(menu.layoutRetypings('ашкуаўч', layoutKeys('by,us', ',')), ['firefox'], 'the order of the layouts does not matter')
+assertDeepEqual(menu.layoutRetypings('нпўвныі', layoutKeys('us,by', 'dvorak,')), ['firefox'], 'the keys follow the variant: Dvorak fingers typing firefox on the Belarusian layout')
+assertDeepEqual(menu.layoutRetypings('ghbdsn', layoutKeys('us,by,ua', ',,')), ['прівыт', 'привіт'], 'every other layout is tried, in configured order')
+assertDeepEqual(menu.layoutRetypings('𐍆𐌹𐍂𐌴𐍆𐍉𐍇', layoutKeys('us,ancient', ',got')), ['firefox'], 'a letter that is also on the number row reads as its letter key, beyond the BMP too')
+assertDeepEqual(menu.layoutRetypings('firefox', layoutKeys('us', '')), [], 'one layout has nothing to retype between')
+assertDeepEqual(menu.layoutRetypings('ашкуаўч', [usBy[0], null]), [], 'a reader that printed something else retypes nothing')
+assertEqual(menu.matchesQuery({ id: 'apps.firefox', label: 'Firefox' }, menu.layoutRetypings('ашкуаўч', usBy)[0], true), true, 'the retyped query finds the row')
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully
