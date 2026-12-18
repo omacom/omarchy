@@ -21,6 +21,7 @@ Item {
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
+  property bool sessionLockRetryAvailable: false
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
   property bool passwordPamConfigured: false
@@ -99,6 +100,7 @@ Item {
   }
 
   function queueSessionLock() {
+    sessionLockRetryAvailable = true
     pendingSessionLock = true
     if (!sessionLockStabilizeTimer.running) logEvent("lock-pending: screen-stabilizing")
     sessionLockStabilizeTimer.restart()
@@ -119,6 +121,26 @@ Item {
     pendingSessionLock = false
     pendingSessionLockTimer.stop()
     sessionLock.locked = true
+    if (!lockRequested || sessionLock.locked || sessionLock.secure) return
+    if (!sessionLockRetryAvailable) {
+      logEvent("lock-retry-exhausted")
+      return
+    }
+
+    // Suspend waits on this request, so retry once without waiting for new IPC.
+    sessionLockRetryAvailable = false
+    pendingSessionLock = true
+    logEvent("lock-declined: retrying")
+    sessionLockStabilizeTimer.restart()
+  }
+
+  // A lock Quickshell declines leaves the request with nothing in flight, and
+  // every later lock() would report it done, so the next one tries again.
+  function retryStalledLock() {
+    if (!lockRequested || pendingSessionLock || sessionLock.locked || sessionLock.secure) return
+
+    logEvent("lock-stalled: retrying")
+    queueSessionLock()
   }
 
   // ext-session-lock outlives its client, and a restart carries no lock over, so
@@ -992,6 +1014,7 @@ Item {
       // omarchy-system-sleep-lock asks for the lock before every suspend.
       if (root.currentlyLocked()) root.noteSleepRequested()
       if (!root.currentlyLocked() && !root.beginLock()) return "failed"
+      root.retryStalledLock()
       return "ok"
     }
 
