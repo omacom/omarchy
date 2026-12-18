@@ -82,7 +82,7 @@ case $1 in
       printf 'regenerated entry\n' >>"$REFRESH_ESP/limine.conf"
     fi
     ;;
-  limine-snapper-sync) ;;
+  limine-snapper-sync) exit "${SNAPPER_STATUS:-0}" ;;
   sync)
     target=${@: -1}
     [[ $target == "$REFRESH_ESP" || $target == "$REFRESH_ESP"/.limine-refresh.* ]] || exit 1
@@ -210,12 +210,16 @@ grep -qx 'regenerated entry' "$esp/limine.conf" ||
   fail "Limine refresh retries with the new menu when no prior menu exists"
 pass "Limine refresh retries with the new menu when no prior menu exists"
 
-if FAIL_SUDO=limine-snapper-sync refresh_limine "$tmp/limine.enabled"; then
-  fail "Limine refresh returns a failure when snapshot sync fails"
+status=0
+SNAPPER_STATUS=44 refresh_limine "$tmp/limine.enabled" || status=$?
+if (( status != 44 )); then
+  fail "Limine refresh returns the snapshot sync failure status"
 fi
 cmp -s "$template" "$esp/limine.conf" && [[ $(grep -cx 'limine-update' "$tmp/sudo.log") == 1 ]] ||
   fail "Limine refresh keeps the rebuilt menu when snapshot sync fails"
-pass "Limine refresh keeps the rebuilt menu when snapshot sync fails"
+grep -A1 -x 'limine-snapper-sync' "$tmp/sudo.log" | grep -qx 'sync' ||
+  fail "Limine refresh flushes the rebuilt menu when snapshot sync fails"
+pass "Limine refresh keeps and flushes the rebuilt menu when snapshot sync fails"
 
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
 pass "an Apple Silicon Mac boots Limine only once it activated it"

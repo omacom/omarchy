@@ -52,8 +52,10 @@ else
   fi
 
   if sudo limine-update; then
-    sudo limine-snapper-sync
+    snapper_status=0
+    sudo limine-snapper-sync || snapper_status=$?
     sudo sync -f -- "$esp_path"
+    exit "$snapper_status"
   else
     update_status=$?
     if [[ -n $backup ]]; then
