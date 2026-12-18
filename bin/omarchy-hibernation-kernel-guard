@@ -1,0 +1,30 @@
+#!/bin/bash
+
+# omarchy:summary=Pause hibernation when pacman replaces the running kernel
+# omarchy:hidden=true
+
+set -eu
+
+systemd-detect-virt --chroot && exit 0
+
+builtin="usr/lib/modules/$(uname -r)/modules.builtin"
+case ${1:-} in
+  --check-installed)
+    # The update delivering this hook may already have replaced the running kernel.
+    if [[ -f /$builtin ]] && pacman -Qo -- "/$builtin" &>/dev/null; then exit 0; fi
+    ;;
+  "")
+    # ALPM passes every matching path. A second installed kernel is harmless.
+    grep -Fx -- "$builtin" >/dev/null || exit 0
+    ;;
+  *) exit 2 ;;
+esac
+
+dir=/run/systemd/sleep.conf.d
+mkdir -p "$dir"
+stage=$(mktemp "$dir/.omarchy-hibernate.XXXXXX")
+trap 'rm -f -- "$stage"' EXIT
+printf '[Sleep]\nAllowHibernation=no\nAllowHybridSleep=no\nAllowSuspendThenHibernate=no\n' >"$stage"
+chmod 0644 "$stage"
+mv -fT "$stage" "$dir/90-omarchy-kernel-upgrade.conf"
+echo "Hibernation is paused until you reboot into the updated kernel."
