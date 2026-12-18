@@ -525,15 +525,17 @@ Item {
 
     WlSessionLockSurface {
       id: lockSurface
-      // Right-to-left languages read this window mirrored.
-      Binding { target: lockSurface.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
-      Binding { target: lockSurface.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
 
       color: Commons.Color.background
 
       LockView {
         id: lockView
         anchors.fill: parent
+        // Right-to-left languages read this window mirrored. Apply on the root
+        // item directly because WlSessionLockSurface::contentItem is not a
+        // bindable property and Binding warns on every lock.
+        LayoutMirroring.enabled: Commons.I18n.rightToLeft
+        LayoutMirroring.childrenInherit: true
         readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
         backgroundPath: root.backgroundPath
         videoPosterPath: root.videoPosterPath
