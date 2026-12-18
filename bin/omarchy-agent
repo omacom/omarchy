@@ -330,6 +330,13 @@ amp)
     command=(amp --dangerously-allow-all)
   fi
   ;;
+vibe)
+  # --yolo approves every tool call in the interactive session too. Vibe's
+  # --prompt is programmatic only (it exits after one turn), so a prompt goes
+  # to the clipboard below instead.
+  command=(vibe --yolo)
+  prompt_via_clipboard="Mistral Vibe"
+  ;;
 *)
   echo "Unsupported default agent: $agent" >&2
   exit 1

@@ -49,6 +49,7 @@ declare -A links=(
   [mcode]="${MINIMAX_DATA_DIR:-$HOME/.minimax}/AGENTS.md"
   [kilo]="$config/kilo/AGENTS.md"
   [freebuff]="$HOME/.AGENTS.md"
+  [vibe]="${VIBE_HOME:-$HOME/.vibe}/AGENTS.md"
 )
 
 backups=()
