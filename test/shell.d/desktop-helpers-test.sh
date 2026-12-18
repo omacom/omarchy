@@ -15,6 +15,10 @@ cat >"$tmp/bin/fc-list" <<'SH'
 #!/bin/bash
 printf '%s\n' 'B&H <Mono> "Pro" / 1'\''s'
 SH
+cat >"$tmp/bin/fc-conflist" <<SH
+#!/bin/bash
+printf '+ %s: stub\\n' "$ROOT/default/fontconfig/conf.avail/50-omarchy.conf"
+SH
 for cmd in pkill omarchy-restart-shell pgrep omarchy-hook omarchy-notification-send; do
   printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/$cmd"
 done
@@ -40,27 +44,51 @@ grep -Fxq 'font-family = "B&H <Mono> \"Pro\" / 1'\''s"' "$tmp/dots/ghostty.conf"
   fail "omarchy-font-set escapes sed and quote chars in ghostty config" "$(<"$tmp/dots/ghostty.conf")"
 grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=11' "$tmp/dots/foot.ini" ||
   fail "omarchy-font-set escapes sed chars in foot.ini" "$(<"$tmp/dots/foot.ini")"
-grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tmp/home/.config/fontconfig/fonts.conf" ||
+grep -Fq '<family>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</family>' "$tmp/home/.config/fontconfig/fonts.conf" ||
   fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
 
-# Headless, as install sets a language's font, it writes the configs and signals,
-# restarts and notifies nothing.
+# Install can save its first font choice without the new settings or a session.
 mkdir -p "$tmp/headless-bin" "$tmp/headless-home/.config/ghostty" "$tmp/headless-home/.config/kitty"
-printf '#!/bin/bash\necho "Maple Mono NF CN"\n' >"$tmp/headless-bin/fc-list"
+printf '#!/bin/bash\nprintf "%%s\\n" "Maple Mono NF CN" "Adwaita Mono"\n' >"$tmp/headless-bin/fc-list"
+printf '#!/bin/bash\nexit 0\n' >"$tmp/headless-bin/fc-conflist"
 for cmd in pkill omarchy-restart-shell omarchy-hook omarchy-notification-send; do
   printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$cmd" "$tmp/headless-session.log" >"$tmp/headless-bin/$cmd"
 done
 chmod +x "$tmp/headless-bin/"*
 printf 'font-family = "Old"\n' >"$tmp/headless-home/.config/ghostty/config"
 printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
-HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN" ||
+  fail "a fresh headless font set can precede the new settings"
+if HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-font-set" "Adwaita Mono" >/dev/null 2>&1; then
+  fail "a headless font set waits for the new settings before replacing an override"
+fi
 grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
-  grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
-  grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
-  fail "a headless font set writes the terminal configs and the monospace default"
+  grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" ||
+  fail "a headless font set writes the terminal configs"
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
-pass "omarchy-font-set headless writes the font and touches no session"
+pass "omarchy-font-set headless seeds a font before the new settings and preserves it"
+
+cat >"$tmp/fonts-order.conf" <<XML
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include>
+  <include>$tmp/headless-home/.config/fontconfig/fonts.conf</include>
+</fontconfig>
+XML
+monospace_family=$(FONTCONFIG_FILE="$tmp/fonts-order.conf" fc-pattern -c monospace -f '%{family[0]}')
+[[ $monospace_family == "Maple Mono NF CN" ]] ||
+  fail "the chosen font leads monospace after the package default" "$monospace_family"
+pass "the chosen font leads monospace after the package default"
+
+# 48-guessfamily.conf adds monospace after the family's explicit name.
+named_family=$(FONTCONFIG_FILE="$tmp/fonts-order.conf" fc-pattern -c 'Liberation Mono,monospace' -f '%{family[0]}')
+[[ $named_family == "Liberation Mono" ]] ||
+  fail "an explicitly named family leads its monospace fallback" "$named_family"
+pass "an explicitly named family leads its monospace fallback"
 
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
 # beside single-width ones, each once.
