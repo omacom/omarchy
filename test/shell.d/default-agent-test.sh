@@ -1098,6 +1098,13 @@ done
   fail "omarchy-install-ai-cli-agy merges defaults through a symlinked settings file"
 pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"
 
+# Pi is a base package and a valid default agent, so the installer knows it too.
+printf '#!/bin/bash\nexit 0\n' >"$agy_bin/pi"
+chmod +x "$agy_bin/pi"
+OMARCHY_PATH="$ROOT" PATH="$agy_bin:$ROOT/bin:/usr/bin:/bin" "$ROOT/bin/omarchy-install-ai-cli" --check pi ||
+  fail "omarchy-install-ai-cli --check pi reports an installed pi"
+pass "omarchy-install-ai-cli knows the base-installed pi"
+
 # Packaged Bun x64 agents require SSE4.2 + POPCNT (Nehalem). Pre-SSE4.2 CPUs
 # fail cleanly before installing or launching, while Nehalem/Ivy Bridge,
 # non-x86 hosts, non-Bun agents, and user-installed binaries outside /usr/bin
