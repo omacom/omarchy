@@ -40,17 +40,32 @@ assertEqual(power.localizeReading('75-80%', function(v, d) { return '<' + v + '>
 assertEqual(power.localizeReading('13.10W', function(v, d) { return v.toFixed(d).replace('.', ',') }), '13,10W', 'power keeps a reading\'s decimals when localizing')
 assertEqual(power.localizeReading(undefined), '', 'power reads a missing battery field as empty')
 assertEqual(power.modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, true, states), 'On battery', 'power labels battery mode')
-assertEqual(power.modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, false, states), 'Charging', 'power treats external power as newer than stale discharging state')
+assertEqual(power.modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, false, states), 'On battery', 'power trusts discharging state over a stale onBattery flag')
 assert(power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging }, false, states).length > 0, 'power maps battery icons')
 assertEqual(
   power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, false, states),
-  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, false, states),
-  'power shows charging icon when external power is present before battery state refreshes'
+  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, true, states),
+  'power shows the discharging icon while the battery is discharging on AC'
 )
 assertEqual(
-  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging }, true, states),
-  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, true, states),
-  'power shows battery icon when unplugged before battery state refreshes'
+  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, true, states),
+  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, false, states),
+  'power shows the charging icon while the battery state is charging'
+)
+assert(
+  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, true, states) !==
+    power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, true, states),
+  'power charging icon differs from the discharging icon at the same level'
+)
+assertEqual(
+  power.modeLabel({ isPresent: true, percentage: 0.4, state: states.Charging }, true, states),
+  'Charging',
+  'power labels charging from device state when onBattery is still true'
+)
+assertEqual(
+  power.modeLabel({ isPresent: true, percentage: 1, state: states.Charging }, false, states),
+  'Fully charged',
+  'power keeps a full battery labeled fully charged while it reports charging'
 )
 
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, true, 'off'), 'power does not flag stalled charging as threshold when limit is off')
@@ -147,4 +162,123 @@ assertEqual(chart.screen, 1920, 'power totals screen-on time within the window')
 assertEqual(chart.columns[23].change, 10, 'power reports the change against the hour before')
 assertEqual(power.usageChart({ [499 * hour]: { level: 60, used: 5 }, [500 * hour]: { level: 60, used: 15 }, [470 * hour]: { used: 9 } }, now).used, 20, 'power totals the battery used within the window')
 
+JS
+
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const source = fs.readFileSync(root + '/shell/plugins/panels/power/Panel.qml', 'utf8')
+const Model = requireFromRoot('shell/plugins/panels/power/Model.js')
+const Numbers = requireFromRoot('shell/Commons/Numbers.js')
+const strings = JSON.parse(fs.readFileSync(root + '/default/i18n/en/shell.json', 'utf8'))
+const states = { Unknown: 0, Charging: 1, Discharging: 2, FullyCharged: 3, PendingCharge: 4, PendingDischarge: 5 }
+
+// Evaluate the real bindings with synthetic UPower inputs; this checks
+// presentation wiring, not Qt rendering or signal delivery.
+function binding(name) {
+  const match = source.match(new RegExp('^  readonly property \\w+ ' + name + ': (\\{[\\s\\S]*?^  \\}|\\[[\\s\\S]*?^  \\]|[^\\n]+)', 'm'))
+  if (!match) fail('power panel declares the ' + name + ' binding')
+  return match[1].startsWith('{') ? '(function() ' + match[1] + ')()' : match[1]
+}
+
+const panel = {
+  Model,
+  Commons: { I18n: {
+    t: (key, fallback) => key === 'power.holdingAt'
+      ? { arg: reading => strings[key].replace('%1', reading) }
+      : strings[key] || fallback || key,
+    formatNumber: (value, decimals) => Numbers.format(value, decimals, ".", "0")
+  } },
+  Style: { reduceMotion: false },
+  chargeRateFresh: true,
+  activeChargeLimit: 'on',
+  UPowerDeviceState: states,
+  UPower: { displayDevice: null, onBattery: false },
+  batteryInfo: { time: '2:00', rate: '8 W', threshold: '80%' },
+  phraseIndex: 0,
+  opened: true
+}
+panel.root = panel
+const context = vm.createContext(panel)
+const evaluate = expression => vm.runInContext(expression, context)
+for (const name of ['upowerStates', 'batteryIcon', 'modeLabel', 'reading']) {
+  const match = source.match(new RegExp('^  function ' + name + '\\(([^)]*)\\) (\\{[\\s\\S]*?^  \\})', 'm'))
+  if (!match) fail('power panel declares ' + name)
+  panel[name] = evaluate('(function(' + match[1] + ') ' + match[2] + ')')
+}
+for (const name of ['batteryPresent', 'fullyCharged', 'discharging', 'chargeThresholdActive', 'batteryFull', 'batteryFlowIdle', 'batteryFraction', 'charging', 'chargingPhrases', 'onBatteryPhrases', 'activePhrases', 'rotatingPhrases', 'heroStatusText']) {
+  const expression = binding(name)
+  Object.defineProperty(panel, name, { get: () => evaluate(expression) })
+}
+const stats = [...source.matchAll(/InfoPair \{\s+label: ([^\n]+)\n\s+value: ([^\n]+)\n\s+\}/g)]
+const timeRow = stats.find(row => row[1].includes('power.timeLeft'))
+const rateRow = stats.find(row => row[1].includes('power.discharging'))
+if (!timeRow || !rateRow) fail('power panel exposes the time and rate rows')
+const hero = source.match(/id: heroStatus\s+textFormat:[^\n]+\s+text: ([^\n]+)/)
+const pulse = source.match(/SequentialAnimation on opacity \{\s+running: ([^\n]+)/)
+if (!hero || !pulse) fail('power panel exposes the hero text and charging pulse bindings')
+
+function display(state, onBattery, extra = {}) {
+  panel.UPower.onBattery = onBattery
+  panel.UPower.displayDevice = { isPresent: true, percentage: 0.5, changeRate: 1, timeToFull: 120, state, ...extra }
+  return {
+    charging: panel.charging,
+    discharging: panel.discharging,
+    hero: evaluate(hero[1]),
+    timeLabel: evaluate(timeRow[1]),
+    timeValue: evaluate(timeRow[2]),
+    rateLabel: evaluate(rateRow[1]),
+    rateValue: evaluate(rateRow[2]),
+    pulse: evaluate(pulse[1])
+  }
+}
+
+const draining = {
+  charging: false, discharging: true, hero: panel.onBatteryPhrases[0].toUpperCase(),
+  timeLabel: strings['power.timeLeft'], timeValue: '2:00', rateLabel: strings['power.discharging'], rateValue: '8 W', pulse: false
+}
+assertDeepEqual(display(states.Discharging, false), draining, 'discharging on AC drives the on-battery hero, time and rate labels, and no pulse')
+const drainingIcon = panel.batteryIcon()
+assertEqual(panel.modeLabel(), strings['power.onBattery'], 'discharging on AC keeps the mode label on battery')
+assertDeepEqual(display(states.Discharging, true), draining, 'ordinary discharging has the same panel presentation')
+assertEqual(panel.batteryIcon(), drainingIcon, 'discharging on AC has the ordinary discharging icon')
+
+const charging = {
+  charging: true, discharging: false, hero: panel.chargingPhrases[0].toUpperCase(),
+  timeLabel: strings['power.timeToFull'], timeValue: '2:00', rateLabel: strings['power.charging'], rateValue: '8 W', pulse: true
+}
+assertDeepEqual(display(states.Charging, true), charging, 'charging with a stale onBattery flag drives the charging hero, labels, and pulse')
+const chargingIcon = panel.batteryIcon()
+assertEqual(panel.modeLabel(), strings['power.charging'], 'charging with a stale daemon flag keeps the charging mode label')
+assert(chargingIcon !== drainingIcon, 'charging and discharging use different icons at the same percentage')
+assertDeepEqual(display(states.Charging, false), charging, 'ordinary charging has the same panel presentation')
+assertEqual(panel.batteryIcon(), chargingIcon, 'charging with a stale daemon flag has the ordinary charging icon')
+
+for (const state of [states.Unknown, states.PendingCharge, states.PendingDischarge]) {
+  assertDeepEqual(display(state, true), draining, 'state ' + state + ' falls back to onBattery throughout the panel')
+}
+for (const state of [states.Unknown, states.PendingDischarge]) {
+  assertDeepEqual(display(state, false), charging, 'state ' + state + ' keeps the charging presentation on external power')
+}
+assertDeepEqual(display(states.FullyCharged, false, { percentage: 1 }), {
+  charging: false, discharging: false, hero: strings['power.fullyCharged'].toUpperCase(),
+  timeLabel: strings['power.timeToFull'], timeValue: '-', rateLabel: strings['power.charging'], rateValue: '-', pulse: false
+}, 'fully charged presentation stays idle without a pulse')
+assertDeepEqual(display(states.PendingCharge, false), {
+  charging: false, discharging: false, hero: strings['power.holdingAt'].replace('%1', '80%').toUpperCase(),
+  timeLabel: strings['power.chargeLimit'], timeValue: '80%', rateLabel: strings['power.batteryState'], rateValue: strings['power.holding'], pulse: false
+}, 'charge-threshold presentation keeps its holding labels and no pulse')
+panel.chargeRateFresh = false
+assertDeepEqual(display(states.Charging, false, { changeRate: 0, timeToFull: 0 }), charging, 'a stale zero rate keeps the charging presentation while the rate settles')
+assertEqual(panel.batteryIcon(), chargingIcon, 'the charging icon receives the rate freshness guard')
+assertEqual(panel.modeLabel(), strings['power.charging'], 'the mode label receives the rate freshness guard')
+panel.chargeRateFresh = true
+assertEqual(display(states.Charging, false, { changeRate: 0, timeToFull: 0 }).hero, strings['power.holdingAt'].replace('%1', '80%').toUpperCase(), 'a settled zero rate still identifies a held charge')
+panel.activeChargeLimit = 'once'
+assertDeepEqual(display(states.Charging, false, { changeRate: 0, timeToFull: 0 }), charging, 'one-time top-up never shows a stalled charging rate as a hold')
+assertEqual(panel.batteryIcon(), chargingIcon, 'the charging icon respects the top-up mode')
+assertEqual(panel.modeLabel(), strings['power.charging'], 'the mode label respects the top-up mode')
+display(states.Discharging, true, { isPresent: false })
+assert(!panel.batteryPresent && !panel.charging && !panel.discharging, 'an absent battery activates neither flow state')
+assertEqual(panel.heroStatusText, '', 'an absent battery has no flow hero text')
 JS
