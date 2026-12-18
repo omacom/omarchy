@@ -71,10 +71,12 @@ if [[ ${FAIL_SUDO:-} == "cp-partial-backup" && $1 == "cp" && "${@: -1}" == *".ba
   printf 'partial backup\n' >"${@: -1}"
   exit 1
 fi
-# cp-partial truncates the staged copy and fails, modelling a short write
-# to the ESP: the live menu must survive because only the staging file was
-# written.
-if [[ ${FAIL_SUDO:-} == "cp-partial" && $1 == "cp" && "${@: -1}" == *".omarchy-refresh.new" ]]; then
+# cp-partial truncates the staged template copy and fails, modelling a
+# short write to the ESP: the live menu must survive because only the
+# staging file was written. The backup destination also ends in
+# .omarchy-refresh.new, so exclude it here or this case would fail during
+# the backup copy above and never reach the template write.
+if [[ ${FAIL_SUDO:-} == "cp-partial" && $1 == "cp" && "${@: -1}" == *".omarchy-refresh.new" && "${@: -1}" != *".bak.omarchy-refresh.new" ]]; then
   printf 'partial menu\n' >"${@: -1}"
   exit 1
 fi
