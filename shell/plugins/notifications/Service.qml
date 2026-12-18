@@ -691,10 +691,19 @@ Item {
       } else {
         liveKeys[key].row = null
       }
+      // Recorded straight to history, so watchers get it and its close at
+      // once; an ephemeral update that took a waiting card away closes it.
+      if (!Delivery.isEphemeral(row)) {
+        announce(row)
+        retire(key, muted)
+      } else if (rowIndexFor(key) < 0) {
+        retire(key, muted)
+      }
       return
     }
 
     storePut(row)
+    announce(row)
 
     // Only a new card waits while the deck is held; an update changes a card in place.
     if (service.holding() && service.rowIndexFor(key) < 0) {
@@ -915,6 +924,7 @@ Item {
     delete fresh[key]
     // A placeholder (the empty-history notice) was never recorded.
     if (key.indexOf("placeholder") !== 0) storeClose(key, reason)
+    retire(key, reason)
     layoutRevision += 1
   }
 
@@ -1314,6 +1324,35 @@ Item {
     }
   }
 
+  // ------------------------------------------------------------- observers
+  //
+  // A plugin may watch what is recorded here. It is told what the store is
+  // told, plus the transient cards the store skips, and is handed
+  // Store.observable rows only: never a sender's object, an image or a click
+  // command. shell.qml relays these to the plugins that asked.
+  signal posted(var row)
+  signal closed(string key, string reason)
+  // Posted and not yet closed, by key: what a plugin that loads late reads.
+  property var announced: Object.create(null)
+
+  function announce(row) {
+    var seen = Store.observable(row)
+    announced[seen.key] = seen
+    posted(seen)
+  }
+
+  function retire(key, reason) {
+    if (!announced[key]) return
+    delete announced[key]
+    closed(key, String(reason || ""))
+  }
+
+  function observed() {
+    var rows = []
+    for (var key in announced) rows.push(announced[key])
+    return rows.sort(function(a, b) { return a.ts - b.ts })
+  }
+
   // ------------------------------------------------------------- store
   //
   // State, not cache, in ~/.local/state/omarchy/notifications/: live.json (on
@@ -1531,6 +1570,7 @@ Item {
         row.groupKey = Markup.regroup(row)
       }
       if (!reserveLive(row.key)) break
+      if (!replay) announce(row)
       showRow(row)
     }
   }

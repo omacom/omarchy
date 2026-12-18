@@ -461,6 +461,28 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   assert.deepEqual(calls, ['hl.dsp.focus({window = hl.get_window("address:0xa")})'])
 }
 
+{ // A watching plugin gets the stored row's rule and less: no click command,
+  // buttons, link, picture, pid or raw body, and a code only as its placeholder.
+  const argv = ['xdg-open', '/home/u/fixture-file.txt']
+  const row = Store.normalise({ key: 'k1', app: 'Fixture', summary: 'Fixture summary', body: 'fixture body',
+    rawBody: '<b>fixture raw body</b>', execArgv: JSON.stringify(argv), execActions: JSON.stringify([{ label: 'Open', argv }]),
+    link: 'https://example.com/fixture-link', image: '/tmp/fixture-image.png', senderPid: 987654, ts: 1700000000 })
+  // The stored row still carries them, so their absence below is the feed's doing.
+  const stored = Store.sanitiseForPersistence(row)
+  for (const field of ['execArgv', 'execActions', 'link', 'rawBody']) assert.ok(stored[field].includes('fixture'), field)
+  const seen = Store.observable(row), text = JSON.stringify(seen)
+  assert.deepEqual(Object.keys(seen).sort(),
+    ['app', 'appIcon', 'bodyLine', 'bodyRich', 'glyph', 'key', 'source', 'summary', 'transient', 'ts', 'urgency'])
+  for (const leak of ['fixture-file.txt', 'fixture-link', 'fixture-image', '987654', 'fixture raw body']) assert.ok(!text.includes(leak), leak)
+  assert.deepEqual([seen.summary, seen.app, seen.bodyLine], ['Fixture summary', 'Fixture', 'fixture body'])
+
+  const code = Store.observable(Store.normalise({ key: 'k2', app: 'Bank', summary: 'Sign in', body: 'Your verification code is 482913',
+    code: '482913', codes: '482913', appIcon: 'bank', glyph: '\u{f0306}', source: 'bank.example', ts: 1700000000 }))
+  assert.deepEqual([code.summary, code.bodyLine, code.bodyRich], [Store.REDACTED_SUMMARY, Store.REDACTED_BODY, Store.REDACTED_BODY])
+  assert.deepEqual([code.app, code.source, code.appIcon, code.glyph], ['', '', '', ''])
+  for (const leak of ['482913', 'Sign in', 'Bank', 'bank.example']) assert.ok(!JSON.stringify(code).includes(leak), leak)
+}
+
 // Admission, close and replay run for real; only the ListModel, QObject
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
@@ -468,7 +490,7 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
-  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
+  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive', 'announce', 'retire', 'observed']
 
 function newCapacityScope() {
   const toasts = { rows: [],
@@ -485,6 +507,10 @@ function newCapacityScope() {
     notificationWidth: 380,
     held: [], doNotDisturb: false,
     liveEntries: [], historyEntries: [], unsaved: {}, liveLoaded: false,
+    // The two signals a watching plugin is relayed, as the calls they are in QML.
+    announced: Object.create(null), events: [],
+    posted: row => s.events.push(['posted', row.key, row.summary]),
+    closed: (key, reason) => s.events.push(['closed', key, reason]),
     saveTimer: { running: false, start() {} },
     deckDisplayName: '',
     hyprRevision: 0,
@@ -1474,6 +1500,58 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq([s.toasts.count, s.liveCount(), s.held.length], [1, 1, 0])
   assert.equal(s.toasts.get(0).summary, 'Keep me')
   assert.equal(s.dismissBySummary('Update needs your password'), false)
+}
+
+{ // What a watching plugin is told follows the store: an update posts the key
+  // again, a close is told once, a silenced arrival is posted and closed in one
+  // go, and a dropped toast or a history replay says nothing.
+  let s = newCapacityScope()
+  const n = s.fakeNotification(1, 'First words')
+  s.admit(n)
+  const key = s.keyForOriginal(1)
+  n.replace({ summary: 'Second words' })
+  s.drainCallLater()
+  eq(s.events, [['posted', key, 'First words'], ['posted', key, 'Second words']])
+  eq(summaries(s.observed()), ['Second words'])
+  s.finishClose(key, 'dismissed')
+  s.finishClose(key, 'dismissed')
+  s.drainCallLater()
+  eq(s.events.slice(2), [['closed', key, 'dismissed']])
+  eq(s.observed(), [])
+
+  s = newCapacityScope()
+  s.doNotDisturb = true
+  const toast = s.fakeNotification(1, 'Dropped toast')
+  toast.appName = 'notify-send'
+  s.admit(toast)
+  eq(s.events, [], 'quiet drops a toast unrecorded, so nobody is told')
+  s.admit(s.fakeNotification(2, 'Silenced'))
+  eq(s.events.map(e => e[0] + ' ' + e[2]), ['posted Silenced', 'closed silenced'])
+  assert.equal(s.events[0][1], s.events[1][1])
+  eq(s.observed(), [])
+
+  // History holds the quiet update, not the card left on screen: so do watchers,
+  // and that card closing later is not a second close.
+  s = newCapacityScope()
+  const shown = s.fakeNotification(1, 'Shown words')
+  s.admit(shown)
+  const shownKey = s.keyForOriginal(1)
+  s.doNotDisturb = true
+  shown.replace({ summary: 'Quiet words' })
+  s.drainCallLater()
+  s.finishClose(shownKey, 'dismissed')
+  s.drainCallLater()
+  eq(s.events, [['posted', shownKey, 'Shown words'], ['posted', shownKey, 'Quiet words'], ['closed', shownKey, 'silenced']])
+
+  const now = Date.now() / 1000
+  s = newCapacityScope()
+  s.restoreRows([{ key: 'nreplay1', app: 'Fixture', summary: 'Replayed', body: 'r', ts: now, closed_ts: now, closed_reason: 'dismissed' }], true)
+  s.drainCallLater()
+  eq(s.events, [], 'a history replay is not an arrival')
+  s = newCapacityScope()
+  s.restoreRows([{ key: 'nrestore1', app: 'Fixture', summary: 'Restored', body: 'r', ts: now }], false)
+  s.drainCallLater()
+  eq(s.events, [['posted', 'nrestore1', 'Restored']])
 }
 
 console.log('notification logic: passed')
