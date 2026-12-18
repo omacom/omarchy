@@ -26,6 +26,7 @@ Use the `omarchy bar` group to move and manage widgets:
 ```bash
 omarchy bar position [top|bottom|left|right]
 omarchy bar background [opaque|glassy|none|cycle]
+omarchy bar lock [on|off|toggle]                                # Stop drags from moving the bar or its widgets
 omarchy bar move omarchy.clock --section right
 omarchy bar put omarchy.keyboard-layout --after omarchy.clock   # Add a widget
 omarchy bar set omarchy.clock format "dddd h:mm AP"             # A widget's own option (here a 12-hour clock)

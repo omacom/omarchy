@@ -7,6 +7,7 @@
 # omarchy:subcommand=defaults — Restore the default bar and service widgets
 # omarchy:subcommand=position [top|bottom|left|right] — Set the bar position, or print it when given none
 # omarchy:subcommand=background [opaque|glassy|none|cycle] — Set the bar background, or print it when given none
+# omarchy:subcommand=lock [on|off|toggle] — Stop drags from moving the bar or its widgets, or print whether they do when given none
 # omarchy:subcommand=put <id> [placement] — Put a widget on the bar, leaving one already there where it is
 # omarchy:subcommand=move <id> [placement] — Move a widget within or between sections
 # omarchy:subcommand=set <id> <key> <value> [--json] [placement] — Set a per-widget option
@@ -31,6 +32,9 @@ Usage: omarchy bar <command> [args...]
                                        behind the bar blurred, cycle steps
                                        none, glassy, opaque; prints the
                                        current one when given none
+  lock [on|off|toggle]                 Lock the bar so dragging moves neither
+                                       it nor its widgets; prints on or off
+                                       when given none
   put <id> [placement]                 Put a widget on the bar, leaving one
                                        that is already there where it is
   move <id> [placement]                Move a widget within or between sections
@@ -276,6 +280,34 @@ cmd_transparent() {
   fi
 }
 
+# A locked bar ignores drags that would move it or its widgets. Commands still
+# change it; unlocking drops the key so an unlocked shell.json stays as it was.
+cmd_lock() {
+  local locked
+  locked=$(jq -r 'if .bar.locked == true then "on" else "off" end' "$(source_file)")
+  if (( $# == 0 )); then
+    echo "$locked"
+    return
+  fi
+
+  local lock="$1"
+  (( $# == 1 )) || fail "lock takes a single value"
+  [[ $lock =~ ^(on|off|toggle)$ ]] || fail "lock must be on, off, or toggle"
+  if [[ $lock == "toggle" ]]; then
+    if [[ $locked == "on" ]]; then
+      lock="off"
+    else
+      lock="on"
+    fi
+  fi
+
+  if [[ $lock == "on" ]]; then
+    commit "$NORMALIZE | .bar.locked = true"
+  else
+    commit "$NORMALIZE | del(.bar.locked)"
+  fi
+}
+
 # Hyprland blurs behind the bar only while the bar-glassy toggle is on, so it
 # follows the bar background, reloading Hyprland only when it changes. The
 # toggle sits where Hyprland reads it, under XDG_STATE_HOME.
@@ -496,6 +528,9 @@ case "$command" in
     ;;
   background)
     cmd_background "$@"
+    ;;
+  lock)
+    cmd_lock "$@"
     ;;
   # Internal: the shell runs this when it loads a bar background, so one set
   # by editing shell.json gets its blur too.
