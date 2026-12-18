@@ -4,3 +4,4 @@ Comment=Omarchy Hyprland session
 Exec=omarchy-system-session start
 TryExec=omarchy-system-session
 Type=Application
+DesktopNames=Hyprland
