@@ -17,11 +17,14 @@
 
 """Human- and agent-friendly CLI for Bluetooth management via BlueZ."""
 
+import contextlib
+import fcntl
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 USAGE = """\
@@ -253,6 +256,24 @@ def ensure_pairable() -> bool:
         return False
     bt_cmd(["pairable", "on"], timeout=10, check=True)
     return True
+
+
+@contextlib.contextmanager
+def pair_lock():
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    if runtime_dir and os.path.isdir(runtime_dir) and os.access(runtime_dir, os.W_OK):
+        lock_path = os.path.join(runtime_dir, "omarchy-bluetooth-pair.lock")
+    else:
+        lock_path = os.path.join(tempfile.gettempdir(), f"omarchy-bluetooth-pair-{os.getuid()}.lock")
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
 
 
 def wait_powered_off() -> None:
@@ -613,20 +634,21 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
 
     if action == "pair":
         ensure_powered()
-        current, bonded_reported = read_device_state(addr)
-        state = current or dev
-        if not state["paired"] or (bonded_reported and not state["bonded"]):
-            enabled_pairable = ensure_pairable()
-            try:
-                bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
-                after_pair, after_bonded_reported = read_device_state(addr)
-                if not after_pair or not after_pair["paired"]:
-                    raise RuntimeError(f"timed out pairing with {label} ({addr})")
-                if after_bonded_reported and not after_pair["bonded"]:
-                    raise RuntimeError(f"paired with {label} ({addr}) without bonding")
-            finally:
-                if enabled_pairable:
-                    bt_cmd(["pairable", "off"], timeout=10, check=False)
+        with pair_lock():
+            current, bonded_reported = read_device_state(addr)
+            state = current or dev
+            if not state["paired"] or (bonded_reported and not state["bonded"]):
+                enabled_pairable = ensure_pairable()
+                try:
+                    bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
+                    after_pair, after_bonded_reported = read_device_state(addr)
+                    if not after_pair or not after_pair["paired"]:
+                        raise RuntimeError(f"timed out pairing with {label} ({addr})")
+                    if after_bonded_reported and not after_pair["bonded"]:
+                        raise RuntimeError(f"paired with {label} ({addr}) without bonding")
+                finally:
+                    if enabled_pairable:
+                        bt_cmd(["pairable", "off"], timeout=10, check=False)
         bt_cmd(["trust", addr], timeout=10, check=True)
         bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
         updated = read_device_info(addr)
