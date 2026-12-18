@@ -25,6 +25,7 @@
         "kimi": { "enabled": true },
         "cursor": { "enabled": true },
         "grokbot": { "enabled": true },
+        "amp": { "enabled": true },
         "copilot": { "enabled": true },
         "muse": { "enabled": true },
         "agy": { "enabled": true },

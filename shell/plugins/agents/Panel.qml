@@ -1304,6 +1304,7 @@ Panel {
   // sign-in.
   readonly property var desktopApps: ({
     agy: "antigravity",
+    amp: "amp-desktop",
     claude: "com.anthropic.Claude",
     codex: "chatgpt",
     cursor: "cursor",
@@ -1493,6 +1494,7 @@ Panel {
   // which harness to point at it is the user's choice.
   readonly property var harnesses: ({
     agy: "agy",
+    amp: "amp",
     claude: "claude",
     codex: "codex",
     copilot: "copilot",
