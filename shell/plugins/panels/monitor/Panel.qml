@@ -235,7 +235,8 @@ Panel {
     root.reflowingText = false
     if (!root.pendingTextSizeRelease) return
     root.pendingTextSizeRelease = false
-    if (!textSizeRow.pointerInside && textSizeRow.hasCursor) root.cursorActive = false
+    var row = panel.loadedContent ? panel.loadedContent.textSizeRow : null
+    if (row && !row.pointerInside && row.hasCursor) root.cursorActive = false
   }
 
   readonly property var visibleSections: {
@@ -865,6 +866,7 @@ Panel {
       id: keyCatcher
       property alias scrollArea: scrollArea
       property alias layoutMap: layoutMap
+      property alias textSizeRow: textSizeRow
       reorderable: root.rotateMenuName === "" && root.cursorActive && root.focusSection === "layout"
       reorderableSideways: reorderable
       onReorderRequested: function(dy) { root.placeShown(dy < 0 ? "above" : "below") }

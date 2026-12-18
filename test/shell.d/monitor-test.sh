@@ -244,4 +244,12 @@ proc.running = false
 scope.onProcExited(1)
 scope.onProcRunningChanged(false)
 assertEqual(scope.textSizePreviewIndex, -1, 'failed text size update clears preview')
+
+scope.cursorActive = true
+scope.pendingTextSizeRelease = true
+scope.reflowingText = true
+scope.panel = { loadedContent: { textSizeRow: { pointerInside: false, hasCursor: true } } }
+vm.runInContext(extractFn('settleReflow'), scope)
+scope.settleReflow()
+assertEqual(scope.cursorActive, false, 'settled reflow releases a cursor whose pointer left the text-size row')
 JS
