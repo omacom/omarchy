@@ -882,6 +882,9 @@ Item {
     // transparent instead.
     var look = config.background || (config.transparent === false ? "opaque" : "none")
     barLocked = config.locked === true
+    // onPositionChanged stops updating the target once locked; drop a drag
+    // already in flight instead of letting release settle or remove it.
+    if (barLocked && barDragSource) clearBarDrag()
     setRequestedTransparency(look === "none")
     // A bar going clear waits for its text color before dropping its
     // background, so a glassy one stays glassy until then rather than
