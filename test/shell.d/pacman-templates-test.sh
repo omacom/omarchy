@@ -153,6 +153,24 @@ cat >"$SUDO_TEST_ROOT/bin/omarchy-channel-current" <<'STUB'
 echo "${SUDO_TEST_CHANNEL:-unknown}"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-channel-current"
+rm "$SUDO_TEST_ROOT/bin/pacman"
+cat >"$SUDO_TEST_ROOT/bin/pacman" <<'STUB'
+#!/bin/bash
+if [[ $1 == "-Q" ]]; then
+  [[ $2 == "pinta" && ${PINTA:-0} == "1" ]]
+  exit $?
+fi
+printf 'step:pacman %s\n' "$*" >>"$SUDO_TEST_LOG"
+if [[ ${PINTA_PREVIEW_ERROR:-0} == "1" && $1 == "-Syyuup" ]]; then
+  echo "error: failed to synchronize all databases" >&2
+  exit 23
+fi
+if [[ ${PINTA_DEPENDENCY_BREAKS:-0} == "1" && $1 == "-Syyuup" ]]; then
+  echo ":: installing dotnet-runtime (11.0.1.sdk101-1) breaks dependency 'dotnet-runtime-10.0' required by pinta"
+  exit 1
+fi
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/pacman"
 
 refresh() {
   "$SUDO_TEST_ROOT/bin/omarchy-refresh-pacman" "$@" >"$boundary_tmp/output" 2>&1
@@ -202,6 +220,30 @@ PY
   done
 done
 pass "a refresh renders and copies the named channel, or the platform default when the current channel is unknown, then runs the hook and the upgrade"
+
+reset_boundary
+PINTA=1 refresh stable || fail "a refresh with Pinta and an existing .NET 10 provider" "$(cat "$boundary_tmp/output")"
+expected_pacman=$'step:pacman -Syyuup --noconfirm --ignore omarchy-dev,omarchy-settings-dev\nstep:pacman -Suu --noconfirm --ignore omarchy-dev,omarchy-settings-dev'
+[[ $(grep '^step:pacman ' "$SUDO_TEST_LOG") == "$expected_pacman" ]] ||
+  fail "the refresh leaves the existing .NET 10 provider alone" "$(events)"
+pass "a successful preview leaves the existing .NET 10 provider alone"
+
+reset_boundary
+PINTA=1 PINTA_DEPENDENCY_BREAKS=1 refresh edge || fail "a refresh with Pinta's .NET 10 dependency missing" "$(cat "$boundary_tmp/output")"
+expected_pacman=$'step:pacman -Syyuup --noconfirm\nstep:pacman -Suu --noconfirm --needed dotnet-runtime-10.0'
+[[ $(grep '^step:pacman ' "$SUDO_TEST_LOG") == "$expected_pacman" ]] ||
+  fail "the refresh adds .NET 10 when the preview reports Pinta's dependency break" "$(events)"
+pass "the refresh adds .NET 10 only when the preview reports Pinta's dependency break"
+
+reset_boundary
+status=0
+PINTA=1 PINTA_PREVIEW_ERROR=1 refresh edge || status=$?
+(( status == 23 )) || fail "an unrelated preview failure keeps its exit status" "status $status: $(cat "$boundary_tmp/output")"
+grep -Fxq 'error: failed to synchronize all databases' "$boundary_tmp/output" ||
+  fail "an unrelated preview failure keeps its diagnostic" "$(cat "$boundary_tmp/output")"
+[[ $(grep '^step:pacman ' "$SUDO_TEST_LOG") == 'step:pacman -Syyuup --noconfirm' ]] ||
+  fail "an unrelated preview failure prevents the upgrade" "$(events)"
+pass "an unrelated preview failure stops the refresh with its diagnostic and exit status"
 
 for channel in stable rc edge dev; do
   reset_boundary

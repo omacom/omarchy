@@ -69,5 +69,22 @@ if [[ $channel == "stable" || $channel == "rc" ]]; then
   ignore=(--ignore omarchy-dev,omarchy-settings-dev)
 fi
 
-# Reset all package DBs and then update
-omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}"
+if pacman -Q pinta &>/dev/null; then
+  # Preview after syncing the mirror. Only capture output from the preview so
+  # the real transaction cannot lose its output pipe during a session restart.
+  also=()
+  status=0
+  preview=$(LC_ALL=C omarchy-update-pacman -Syyuup --noconfirm "${ignore[@]}" 2>&1) || status=$?
+  if (( status != 0 )); then
+    if grep -Eq "^:: installing dotnet-runtime \([^)]*\) breaks dependency 'dotnet-runtime-10[.]0' required by pinta$" <<<"$preview"; then
+      also=(--needed dotnet-runtime-10.0)
+    else
+      printf '%s\n' "$preview" >&2
+      exit "$status"
+    fi
+  fi
+
+  omarchy-update-pacman -Suu --noconfirm "${ignore[@]}" "${also[@]}"
+else
+  omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}"
+fi
