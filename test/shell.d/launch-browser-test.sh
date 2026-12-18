@@ -293,7 +293,9 @@ pass "web app launcher falls back to Chrome, then Chromium, when the default is 
 # apps included, are open, and leaves it alone when they can't be listed.
 cat >"$mock_bin/systemctl" <<'SH'
 #!/bin/bash
-if [[ $2 == "show" ]]; then
+if [[ $2 == "is-active" ]]; then
+  [[ -z $OMARCHY_TEST_INACTIVE ]]
+elif [[ $2 == "show" ]]; then
   echo "${OMARCHY_TEST_MAINPID:-4242}"
 else
   printf '%s\n' "$*" >>"$OMARCHY_TEST_SYSTEMCTL"
@@ -341,7 +343,10 @@ restart_prewarm '[{"pid": 4242, "class": "chrome-app.hey.com__-Default"}]'
 [[ ! -e $notify_restart_log ]] || fail "an update says nothing about the browser it leaves running"
 restart_prewarm ''
 [[ ! -e $systemctl_log ]] || fail "a hidden browser whose windows can't be listed is left alone"
-restart_prewarm '' 0
+OMARCHY_TEST_INACTIVE=1 restart_prewarm '[{"pid": 777, "class": "brave-browser"}]' 4242 &&
+  fail "a skipped browser restart tells the caller a manual restart is needed"
+[[ ! -e $systemctl_log ]] || fail "an update leaves a browser behind a Wayland proxy alone when the prewarm is inactive"
+OMARCHY_TEST_INACTIVE=1 restart_prewarm '' 0
 [[ $(cat "$systemctl_log" 2>/dev/null) == "--user restart omarchy-browser-prewarm.service" ]] ||
   fail "an update starts the hidden browser when none is running, windows or not"
 pass "an update restarts the hidden browser only while it has no windows open"
