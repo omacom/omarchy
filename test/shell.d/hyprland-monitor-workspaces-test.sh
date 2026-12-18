@@ -299,8 +299,9 @@ LUA
 
 run_lua() {
   local state="$tmpdir/state-$1"
-  mkdir -p "$state/omarchy"
-  ROOT="$ROOT" XDG_STATE_HOME="$state" lua -e "dofile('$tmpdir/fake.lua')" -e "$2"
+  mkdir -p "$state/omarchy" "$state/runtime/hypr/test"
+  ROOT="$ROOT" XDG_STATE_HOME="$state" XDG_RUNTIME_DIR="$state/runtime" HYPRLAND_INSTANCE_SIGNATURE=test \
+    lua -e "dofile('$tmpdir/fake.lua')" -e "$2"
 }
 
 # --- Which monitor owns which block -------------------------------------------
@@ -432,6 +433,41 @@ check(on(3) == nil, "the number Hyprland gave it is left to go away")
 check(shows("eDP-1") >= 1 and shows("eDP-1") <= 10, "the laptop is back on its own, not " .. shows("eDP-1"))
 ' || fail "an unplugged monitor's workspaces come back with it, whatever the connector"
 pass "an unplugged monitor's workspaces come back with it, whatever the connector"
+
+run_lua locked-return '
+plug("HDMI-A-1", 0, "Sceptre", 1)
+plug("DP-3", 1, "ASUS", 11)
+world.focused = "DP-3"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 11)
+world.active_window = "0xa"
+
+-- A monitor that drops its link waking from the lock blank goes and comes back
+-- while the password is typed on the other.
+m.set_session_locked(true)
+unplug("DP-3")
+world.handlers["monitor.removed"]({ name = "DP-3" })
+fire_timers()
+plug("DP-3", 1, "ASUS", 2)
+world.handlers["monitor.added"]({ name = "DP-3" })
+check(on(11) == "DP-3", "the workspace still goes home while locked")
+check(world.focused == "HDMI-A-1", "focus followed the window onto the monitor with no lock surface yet, to " .. world.focused)
+
+m = load_module()
+world.handlers["config.reloaded"]()
+unplug("DP-3")
+world.handlers["monitor.removed"]({ name = "DP-3" })
+fire_timers()
+plug("DP-3", 1, "ASUS", 2)
+world.handlers["monitor.added"]({ name = "DP-3" })
+check(world.focused == "HDMI-A-1", "reloading while locked lost the lock focus guard")
+
+m = load_module()
+m.set_session_locked(false)
+check(world.focused == "DP-3" and world.active_window == "0xa", "the window gets its focus back on unlock")
+' || fail "a monitor coming back while locked leaves focus on the lock it was on"
+pass "a monitor coming back while locked leaves focus on the lock it was on"
 
 run_lua removed-deferred '
 plug("eDP-1", 0, "Panel", 1)

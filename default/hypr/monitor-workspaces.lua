@@ -529,6 +529,48 @@ function M.move_window_to_monitor(direction)
   end, "o.workspaces.move_window_to_monitor(" .. literal(direction) .. ")")
 end
 
+-- Hyprland gives keys to the lock surface on the focused monitor. Keep the
+-- shell's lock hint and deferred focus across Lua reloads in this instance.
+local runtime = os.getenv("XDG_RUNTIME_DIR")
+local signature = os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
+local lock_focus_file = runtime and signature and runtime .. "/hypr/" .. signature .. "/omarchy-lock-focus"
+local lock_focus = lock_focus_file and io.open(lock_focus_file, "r")
+local session_locked = lock_focus ~= nil
+local deferred_focus = nil
+if lock_focus then
+  deferred_focus = lock_focus:read("l")
+  lock_focus:close()
+end
+
+local function save_lock_focus()
+  local file = lock_focus_file and io.open(lock_focus_file, "w")
+  if file then
+    file:write(deferred_focus or "")
+    file:close()
+  end
+end
+
+function M.set_session_locked(locked)
+  if session_locked == locked then
+    return
+  end
+
+  session_locked = locked
+  if session_locked then
+    save_lock_focus()
+    return
+  end
+
+  if lock_focus_file then
+    os.remove(lock_focus_file)
+  end
+  local address = deferred_focus
+  deferred_focus = nil
+  if address and hl.get_window("address:" .. address) then
+    hl.dispatch(hl.dsp.focus({ window = "address:" .. address }))
+  end
+end
+
 -- Put every workspace whose monitor is plugged in back on it, and every monitor
 -- on a workspace of its own. `added` names a monitor that just arrived, which
 -- leaves whatever Hyprland put it on; `gone` one being removed.
@@ -667,7 +709,15 @@ function M.reconcile(added, gone)
   -- Moving a visible workspace home leaves a gap Hyprland fills with anything.
   own_views()
 
-  if changed then
+  if changed and session_locked then
+    if focused_window and deferred_focus ~= focused_window.address then
+      deferred_focus = focused_window.address
+      save_lock_focus()
+    end
+    if focused_name and focused_name ~= gone and hl.get_monitor(focused_name) then
+      hl.dispatch(hl.dsp.focus({ monitor = focused_name }))
+    end
+  elseif changed then
     if focused_window and hl.get_window("address:" .. focused_window.address) then
       hl.dispatch(hl.dsp.focus({ window = "address:" .. focused_window.address }))
     elseif focused_name and focused_name ~= gone and hl.get_monitor(focused_name) then
