@@ -71,6 +71,12 @@ for theme_dir in "$USER_THEMES_PATH" "$OMARCHY_THEMES_PATH"; do
     for theme_path in "$theme_dir"/*; do
       if [[ -d $theme_path || -L $theme_path ]]; then
         sig_dirs+=("$theme_path")
+
+        # A theme without a preview file is shown by its first background, and
+        # one renamed or removed there leaves the theme directory untouched.
+        if [[ -d $theme_path/backgrounds ]]; then
+          sig_dirs+=("$theme_path/backgrounds")
+        fi
       fi
     done
   fi
@@ -78,7 +84,7 @@ done
 
 fast_signature="v2"$'\n'
 if (( ${#sig_dirs[@]} > 0 )); then
-  fast_signature+="$(stat -Lc '%n:%Y' "${sig_dirs[@]}" 2>/dev/null)"$'\n'
+  fast_signature+="$(stat -Lc '%n:%y' "${sig_dirs[@]}" 2>/dev/null)"$'\n'
 fi
 
 if [[ ! -f $fast_signature_file ]] || ! cmp -s "$fast_signature_file" <(printf '%s' "$fast_signature"); then
