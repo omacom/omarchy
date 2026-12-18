@@ -12,15 +12,11 @@ ssh() {
   rc=$?
 
   [[ -t 1 ]] || return $rc
-  _ssh_disarm
+  _ssh_disarm "$rc"
 
-  # Reconnect only when an interactive session drops: ssh exits 255 for
-  # transport failures, but a fast 255 with no established session is a
-  # connect/auth failure, a remote command's own 255 passes through
-  # indistinguishably and must not replay its side effects, and redirected
-  # stdin would feed the remaining piped input to a fresh remote shell.
-  if (( rc != 255 )) || [[ ! -t 0 ]] || ! _ssh_interactive "$@" ||
-    (( SECONDS - started < 30 )); then
+  # Reconnect only after a long-lived interactive session returns 255.
+  # A retry would replay remote commands or send remaining piped input to a fresh shell.
+  if (( rc != 255 || SECONDS - started < 30 )) || [[ ! -t 0 ]] || ! _ssh_interactive "$@"; then
     return $rc
   fi
 
@@ -33,16 +29,21 @@ ssh() {
       sleep 2
       command ssh "$@"
       rc=$?
-      _ssh_disarm
+      _ssh_disarm "$rc"
       (( rc != 255 )) && exit $rc
     done
   )
 }
 
-# Disarm mouse tracking (1000/1002/1003, 1006 encoding), focus reporting
-# (1004), and the alternate screen (1049), and show the cursor again.
+# Reset mouse and focus reporting and show the cursor after every terminal SSH call.
 _ssh_disarm() {
-  printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l\e[?1049l\e[?25h'
+  printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l\e[?25h'
+
+  # A short SSH session can still leave a remote TUI on the alternate screen.
+  # DECSC protects the primary cursor in Ghostty and Herdr; tmux saves it separately.
+  if (( $1 == 255 )); then
+    printf '\e7\e[?1049l'
+  fi
 }
 
 # True for an interactive session: a destination and no remote command. The
