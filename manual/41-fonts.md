@@ -6,6 +6,8 @@ Omarchy uses one monospace font for everything: the terminal, the top bar, and a
 
 Change it under _Appearance > Font_ in the Omarchy menu (`Super + Space`).
 
+Terminal size is per machine, so a laptop and a desktop can share the rest of the config. `omarchy display text size` (and `omarchy font size` for the terminal only) writes overlay files on this computer (`~/.config/ghostty/local`, plus the same idea for Kitty, Foot, and Alacritty). The bar's type scale is `[font] base-size` in `~/.config/omarchy/shell.toml`.
+
 Install other popular programming fonts via _Install > Style > Font_: Cascadia Mono, Meslo LG Mono, Fira Code, Victor Code, Bitstream Vera Mono, Iosevka, and Maple Mono CN are all one click away. They come in their Nerd Font versions, which add the icon glyphs the top bar and terminal rely on. Installing one also switches the whole system to it, and you can switch back any time under _Appearance > Font_.
 
 ## Chinese, Japanese, and Korean
