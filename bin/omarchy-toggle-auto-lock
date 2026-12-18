@@ -1,0 +1,50 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle automatic locking without changing the screensaver or Stay Awake
+# omarchy:args=[toggle|on|off|status]
+# omarchy:examples=omarchy toggle auto-lock | omarchy toggle auto-lock on
+
+set -euo pipefail
+source omarchy-shell-config
+
+action=${1:-toggle}
+case $action in
+  toggle|on|off|status) ;;
+  *) fail "expected toggle, on, off or status" ;;
+esac
+(( $# <= 1 )) || fail "too many arguments"
+
+# Keep the timeout and its saved value in the same atomic config update.
+# A missing timeout inherits the shell default again when enabled.
+exec 9>"${XDG_RUNTIME_DIR:?}/omarchy-auto-lock.lock"
+flock 9
+
+# IdleModel floors nonnegative seconds and falls back to the default for
+# invalid values. Convert only for the state check, keeping the raw setting.
+lock_filter='
+  def disabled:
+    (if type == "string" then trim else . end)
+    | if . == null or . == false or . == "" then true
+      else (tonumber? // -1) | . >= 0 and . < 1 end;
+'
+state=$(jq -rs "$lock_filter"'
+  if length != 1 then error("expected one shell configuration") else .[0] end
+  | if type != "object" or (has("idle") and (.idle | type) != "object")
+    then error("invalid idle configuration")
+    elif (.idle | has("lock") and (.lock | disabled)) then "off"
+    else "on" end
+' "$(source_file)")
+
+if [[ $action == "status" || $action == "$state" ]]; then
+  echo "$state"
+elif [[ $state == "on" ]]; then
+  commit '.idle.lockBeforeToggle = .idle.lock | .idle.lock = 0'
+  echo "off"
+else
+  commit "$lock_filter"'
+    if (.idle.lockBeforeToggle | disabled) then del(.idle.lock)
+    else .idle.lock = .idle.lockBeforeToggle end
+    | del(.idle.lockBeforeToggle)
+  '
+  echo "on"
+fi

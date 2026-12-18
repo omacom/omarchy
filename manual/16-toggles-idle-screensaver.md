@@ -81,7 +81,9 @@ Both numbers are seconds counted from the moment you went idle, not from each ot
 
 If you dismiss the screensaver before the lock deadline, that counts as activity and the pending lock is cancelled. You don't get locked out for glancing at your machine.
 
-To stop locking on idle entirely, `Super + Ctrl + I` (or `omarchy toggle idle`) flips stay awake on, and the coffee cup indicator appears in the top bar. That's the one to hit before a long presentation or a build you want to watch. Hit it again to go back to normal. `omarchy toggle idle status` prints the current state as JSON if you need it from a script.
+To keep the screensaver and turn off automatic locking, run `omarchy toggle auto-lock off`. The screen stays unlocked until you lock it yourself. Run `omarchy toggle auto-lock on` to restore the previous timeout. If you used the default, the shell follows its default again. The setting persists across restarts. Check it with `omarchy toggle auto-lock status`.
+
+To pause both timers, `Super + Ctrl + I` (or `omarchy toggle idle`) flips stay awake on, and the coffee cup indicator appears in the top bar. That's the one to hit before a long presentation or a build you want to watch. Hit it again to go back to normal. `omarchy toggle idle status` prints the current state as JSON if you need it from a script.
 
 This is about locking and the screensaver, not power. Suspend and hibernation have their own setup in [system sleep](37-system-sleep.md).
 
