@@ -112,6 +112,7 @@ omarchy_leaf_platform() {
       hardware/hp/fix-hp-omnibook-5-sleep.sh | \
       hardware/hp/fix-hp-omnibook-ultra-14-speakers.sh | \
       hardware/hp/fix-hp-omnibook-ultra-14-sleep.sh | \
+      hardware/hp/fix-hp-omnibook-x16-speakers.sh | \
       hardware/hp/fix-hp-omnibook-x14-boot.sh | \
       hardware/hp/fix-hp-omnibook-x14-kr1-sleep.sh | \
       hardware/lenovo/fix-lenovo-ideacentre-mini-boot.sh | \
