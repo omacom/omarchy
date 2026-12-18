@@ -77,9 +77,9 @@ applied() {
 : >"$notification_log"
 toggle
 [[ -f $layout_file ]] || fail "workspace layout toggle saves the selected mode"
-[[ $(saved_mode) == "floating" ]] || fail "dwindle cycles to floating" "saved: $(cat "$layout_file")"
-applied floating || fail "floating is applied immediately" "$(cat "$log_file")"
-grep -q "set to floating" "$notification_log" ||
+[[ $(saved_mode) == "monocle" ]] || fail "dwindle cycles to monocle" "saved: $(cat "$layout_file")"
+applied monocle || fail "monocle is applied immediately" "$(cat "$log_file")"
+grep -q "set to monocle" "$notification_log" ||
   fail "the new mode is announced" "$(cat "$notification_log")"
 grep -qx -- "-q omarchy.workspaces refresh" "$notification_log" ||
   fail "the bar is asked to show the new layout" "$(cat "$notification_log")"
@@ -88,7 +88,12 @@ grep -qx -- "-q omarchy.dock refresh" "$notification_log" ||
 if grep -q "could not be saved" "$notification_log"; then
   fail "a saved mode is announced as saved" "$(cat "$notification_log")"
 fi
-pass "dwindle cycles to floating"
+pass "dwindle cycles to monocle"
+
+toggle
+[[ $(saved_mode) == "floating" ]] || fail "monocle cycles to floating" "saved: $(cat "$layout_file")"
+applied floating || fail "floating is applied immediately" "$(cat "$log_file")"
+pass "monocle cycles to floating"
 
 # The saved file is what carries the mode from here: floating is not a tiled
 # layout, so Hyprland could never report it back. It still reports a tiled
@@ -112,7 +117,9 @@ toggle_back back
 toggle_back back
 [[ $(saved_mode) == "floating" ]] || fail "back from scrolling is floating" "saved: $(cat "$layout_file")"
 toggle_back back
-[[ ! -e $layout_file ]] || fail "back from floating is dwindle, the default" "saved: $(cat "$layout_file")"
+[[ $(saved_mode) == "monocle" ]] || fail "back from floating is monocle" "saved: $(cat "$layout_file")"
+toggle_back back
+[[ ! -e $layout_file ]] || fail "back from monocle is dwindle, the default" "saved: $(cat "$layout_file")"
 if toggle_back sideways 2>/dev/null; then
   fail "an unknown direction is refused"
 fi
@@ -135,7 +142,7 @@ pass "a named layout is set directly"
 # Cycling onto the default forgets the workspace's own layout, so it follows a
 # later change of the default too; any other layout is saved as its own.
 printf 'o.workspace_mode({ default = "floating" })\n' >"${layout_file%/*}/default.lua"
-printf 'o.workspace_mode({ workspace = "3", mode = "dwindle" })\n' >"$layout_file"
+printf 'o.workspace_mode({ workspace = "3", mode = "monocle" })\n' >"$layout_file"
 : >"$log_file"
 toggle
 [[ ! -e $layout_file ]] || fail "cycling onto the default forgets the workspace's own layout" "saved: $(cat "$layout_file")"
@@ -177,7 +184,7 @@ printf 'not a directory\n' >"$blocked"
 : >"$log_file"
 : >"$notification_log"
 toggle XDG_STATE_HOME="$blocked" 2>/dev/null
-applied floating || fail "the mode is still applied when it cannot be saved" "$(cat "$log_file")"
+applied monocle || fail "the mode is still applied when it cannot be saved" "$(cat "$log_file")"
 grep -q "could not be saved" "$notification_log" ||
   fail "a mode that could not be saved says so" "$(cat "$notification_log")"
 pass "a mode that applied but could not be saved says so"
@@ -207,9 +214,10 @@ pass "workspace layout toggle ignores broken hyprctl output"
 
 # A state home somewhere else has to work end to end: the shell writes there and
 # Hyprland loads from there. Saving to one place and restoring from another is a
-# mode that silently never comes back. Two presses, past floating and on to
-# scrolling: a tiled layout the probe below reads back as a workspace rule.
+# mode that silently never comes back. Three presses, past monocle and floating
+# on to scrolling: a tiled layout the probe below reads back as a workspace rule.
 state_home="$tmpdir/state"
+toggle XDG_STATE_HOME="$state_home"
 toggle XDG_STATE_HOME="$state_home"
 toggle XDG_STATE_HOME="$state_home"
 [[ -f $state_home/omarchy/workspace-layouts/3.lua ]] ||
@@ -489,6 +497,11 @@ assert(after.floating == false, "a window opened after the mode ended was floate
 o.workspace_mode({ workspace = "3", mode = "scrolling" })
 assert(workspace_rules[#workspace_rules].layout == "scrolling", "scrolling was not applied as a layout")
 assert(workspace_rules[#workspace_rules].workspace == "3")
+
+-- Monocle is a layout like dwindle and scrolling, and has to reach Hyprland as one.
+o.workspace_mode({ workspace = "3", mode = "monocle" })
+assert(workspace_rules[#workspace_rules].layout == "monocle", "monocle was not applied as a layout")
+assert(workspace_rules[#workspace_rules].workspace == "3")
 LUA
 
 # Lua 5.5 exits 0 when a script that failed came in on stdin, so a heredoc piped
@@ -518,3 +531,53 @@ toggle
 grep -q "set to tiling" "$notification_log" && ! grep -q "dwindle" "$notification_log" ||
   fail "the notification calls dwindle tiling" "$(cat "$notification_log")"
 pass "the notification calls dwindle tiling"
+
+# Window cycling in a monocle workspace goes through the layout cycle,
+# because the generic window cycle cannot reach the stacked tiled
+# windows. A saved monocle mode wins over the layout Hyprland reports.
+cycle_window() {
+  local -a cycle_env=()
+  while [[ ${1:-} == *=* ]]; do
+    cycle_env+=("$1")
+    shift
+  done
+  env HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" \
+    HYPRCTL_LOG="$log_file" NOTIFICATION_LOG="$notification_log" \
+    PATH="$stub_dir:$ROOT/bin:$PATH" "${cycle_env[@]}" \
+    "$ROOT/bin/omarchy-hyprland-window-cycle" "$@"
+}
+
+printf 'o.workspace_mode({ workspace = "3", mode = "monocle" })\n' >"$layout_file"
+: >"$log_file"
+cycle_window
+grep -Fxq 'dispatch hl.dsp.layout("cyclenext")' "$log_file" ||
+  fail "a monocle workspace cycles through its layout" "$(cat "$log_file")"
+cycle_window back
+grep -Fxq 'dispatch hl.dsp.layout("cycleprev")' "$log_file" ||
+  fail "a monocle workspace cycles back through its layout" "$(cat "$log_file")"
+pass "window cycling uses the layout cycle in a monocle workspace"
+
+rm -f "$layout_file"
+: >"$log_file"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle
+grep -Fxq 'dispatch hl.dsp.layout("cyclenext")' "$log_file" ||
+  fail "a workspace Hyprland reports as monocle cycles through its layout" "$(cat "$log_file")"
+pass "window cycling uses the layout cycle when Hyprland reports monocle"
+
+: >"$log_file"
+cycle_window HYPRCTL_TILED_LAYOUT=dwindle
+grep -Fxq 'dispatch hl.dsp.window.cycle_next()' "$log_file" ||
+  fail "a dwindle workspace cycles windows generically" "$(cat "$log_file")"
+cycle_window HYPRCTL_TILED_LAYOUT=dwindle back
+grep -Fxq 'dispatch hl.dsp.window.cycle_next({ next = false })' "$log_file" ||
+  fail "a dwindle workspace cycles windows back generically" "$(cat "$log_file")"
+pass "window cycling stays generic outside monocle"
+
+: >"$log_file"
+if cycle_window sideways 2>/dev/null; then
+  fail "an unknown window-cycle direction is refused"
+fi
+if grep -q "^dispatch" "$log_file"; then
+  fail "a refused window-cycle direction dispatches nothing" "$(cat "$log_file")"
+fi
+pass "an unknown window-cycle direction is refused"
