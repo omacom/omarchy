@@ -209,26 +209,27 @@ class Target:
             "center": {"x": x + width // 2, "y": y + height // 2}}
 
   def walk(self, trails: bool = False, offscreen: bool = False):
-    """Yield (path, node, role) for every showing node, depth first, within the node and time budget;
-    with trails, (path, node, role, trail) where trail names the rows and tabs the node sits in."""
-    Atspi = atspi()
+    """Yield (path, node, role) depth first within the node and time budget, including visible
+    descendants of showing web documents. With trails, also yield the names of enclosing rows and tabs."""
+    state_type = atspi().StateType
     deadline = time.monotonic() + MAX_SECONDS
-    stack = [((), self.frame, ())]
+    stack = [((), self.frame, (), False)]
     seen = 0
     while stack:
       if seen >= MAX_NODES or time.monotonic() >= deadline:
         self.complete = False
         return
-      path, node, trail = stack.pop()
+      path, node, trail, in_web_document = stack.pop()
       seen += 1
       states = _safe(node.get_state_set)
-      if path and (states is None or states.contains(Atspi.StateType.DEFUNCT)
-                   or (not offscreen and not states.contains(Atspi.StateType.SHOWING))):
+      if path and not _walkable(states, state_type, in_web_document, offscreen):
         continue
       role = _safe(node.get_role_name) or ""
       yield (path, node, role, trail) if trails else (path, node, role)
       if trails and path and role in ROW_ROLES:
         trail = trail + (f"{role}:{_row_label(node)}",)
+      if not in_web_document and role == "document web":
+        in_web_document = states is not None and states.contains(state_type.SHOWING)
       count = _safe(node.get_child_count, 0) or 0
       if count > 500:
         self.complete, count = False, 500
@@ -236,21 +237,31 @@ class Target:
       for i in range(count):
         child = _safe(lambda: node.get_child_at_index(i))
         if child is not None:
-          children.append((path + (i,), child, trail))
+          children.append((path + (i,), child, trail, in_web_document))
       stack.extend(reversed(children))
 
-  def resolve(self, path):
+  def resolve(self, path, visible_only: bool = False):
     """The node at path and the trail of rows above it, or (None, None)."""
     node, trail = self.frame, ()
+    state_type = atspi().StateType if visible_only else None
+    in_web_document = False
     for depth, i in enumerate(path):
-      if depth:
+      if depth or visible_only:
         role = _safe(node.get_role_name) or ""
-        if role in ROW_ROLES:
+        if depth and role in ROW_ROLES:
           trail += (f"{role}:{_row_label(node)}",)
+        if visible_only and not in_web_document and role == "document web":
+          states = _safe(node.get_state_set)
+          in_web_document = states is not None and states.contains(state_type.SHOWING)
       node = _safe(lambda: node.get_child_at_index(i))
-      if node is None:
+      if node is None or (visible_only and not _walkable(_safe(node.get_state_set), state_type, in_web_document)):
         return None, None
     return node, list(trail)
+
+
+def _walkable(states, state_type, in_web_document: bool, offscreen: bool = False) -> bool:
+  return states is not None and not states.contains(state_type.DEFUNCT) and (
+    offscreen or states.contains(state_type.SHOWING) or (in_web_document and states.contains(state_type.VISIBLE)))
 
 
 def _label(node) -> str:
@@ -875,11 +886,11 @@ def _from_ref(n: int, only: str | None = None):
   if saved.get("stable_id") is not None and window.get("stable_id") != saved["stable_id"]:
     raise NotFound(f"The window those controls belonged to was replaced. Run `{_controls_command(address)}` again.")
   target = Target(window)
-  node, trail = target.resolve(entry["path"]) if target.frame_index == saved.get("frame") else (None, None)
-  states = _safe(node.get_state_set) if node is not None else None
+  node, trail = None, None
+  if target.frame_index == saved.get("frame") and entry["path"]:
+    node, trail = target.resolve(entry["path"], visible_only=True)
   if (node is None or window["pid"] != saved.get("pid") or trail != entry.get("trail")
       or (_safe(node.get_role_name) or "") != entry["role"] or _label(node) != entry["name"]
-      or states is None or not states.contains(atspi().StateType.SHOWING)
       or _twin_value(entry.get("value"), _describe(target, node, entry["role"]).get("value"),
                      _identity(entry["role"], entry["name"], trail), saved["elements"], lambda e: _holds(target, e))):
     raise NotFound(f"Control {n} has changed since it was listed. Run `{_controls_command(address)}` again.")

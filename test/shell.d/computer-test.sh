@@ -194,6 +194,46 @@ for toolkit, masked in (("Chromium", False), ("Qt", True), ("gtk", True)):
   assert cached.masked is masked, toolkit
 a11y._app_for, a11y.ensure_enabled, hypr.clients = real_app_for, real_enabled, real_clients
 
+# Firefox/Zen may mark page content VISIBLE but not SHOWING, unlike the enclosing web document.
+class NotShowing(Tree):
+  def get_state_set(self):
+    return Node(self.name, St.ENABLED, St.SENSITIVE, *self.states).get_state_set()
+
+active_link = NotShowing("link", "Active page link", states=(St.VISIBLE,))
+active_link.get_interfaces = lambda: ["Action"]
+active_page = Tree("document web", "",
+  NotShowing("section", "",
+    NotShowing("heading", "Active page heading", states=(St.VISIBLE,)),
+    active_link,
+    NotShowing("link", "Hidden page link"),
+    NotShowing("link", "Defunct page link", states=(St.VISIBLE, St.DEFUNCT)),
+    states=(St.VISIBLE,)))
+active_pane = Tree("scroll pane", "", Tree("internal frame", "", active_page))
+browser_frame = Tree("frame", "Browser", active_pane,
+  NotShowing("scroll pane", "", Tree("internal frame", "", Tree("document web", "",
+    Tree("heading", "Background page heading"), Tree("link", "Background page link"))), states=(St.VISIBLE,)),
+  NotShowing("push button", "Hidden browser control", states=(St.VISIBLE,)))
+browser_target = fake_target(browser_frame)
+with patch.object(a11y, "Target", return_value=browser_target), \
+     patch.dict(os.environ, XDG_RUNTIME_DIR=os.path.join(os.environ["XDG_RUNTIME_DIR"], "browser")), \
+     patch.object(hypr, "windows", return_value=[browser_target.window]), patch.object(hypr, "may_act"), \
+     patch.multiple(a11y.atspi().Action, get_n_actions=lambda node: 1, get_action_name=lambda node, i: "click"), \
+     patch.object(a11y.atspi().Action, "do_action", return_value=True) as click:
+  page = a11y.read("fake")["text"]
+  assert page == "Active page heading", page
+  listed = a11y.controls("fake")["controls"]
+  assert [e["name"] for e in listed] == ["Active page link"], listed
+  number = str(listed[0]["n"])
+  assert a11y.press(number)["via"] == "action:click"
+  click.assert_called_once_with(active_link, 0)
+  with patch.object(active_pane, "get_state_set", return_value=Node("", St.VISIBLE).get_state_set()):
+    try:
+      a11y.press(number)
+      raise AssertionError("a numbered link in a now-hidden tab should be refused")
+    except NotFound as error:
+      assert "changed since" in str(error), error
+  click.assert_called_once_with(active_link, 0)
+
 # A name is pressed only when the whole window was searched, so an unseen twin cannot exist.
 frame = Tree("frame", "Fake", Tree("push button", "Delete"), Tree("push button", "Keep"))
 a11y.Target = lambda w: fake_target(frame)
