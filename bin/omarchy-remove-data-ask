@@ -1,0 +1,68 @@
+#!/bin/bash
+
+# omarchy:summary=Ask whether an app's user data should be deleted along with the app, keeping it by default
+# omarchy:args=<app name> <path>...
+# omarchy:hidden=true
+
+# For the omarchy-remove-* commands; agents/skills/removers.md has the rule.
+# A package comes back with one install, but what the user made in the app
+# (chats, sessions, saves, worlds, settings) does not, and the default
+# snapshots do not cover /home. So a remover hands those paths here instead of
+# to rm -rf: they stay unless the user says otherwise, asked with the size and
+# the answer defaulted to no.
+
+# -u so an unset HOME is an error rather than a set of rm -rf paths rooted at /.
+set -euo pipefail
+
+if (( $# < 2 )); then
+  echo "Usage: omarchy-remove-data-ask <app name> <path>..." >&2
+  exit 1
+fi
+
+app=$1
+shift
+
+found=()
+shown=""
+for path in "$@"; do
+  # A path built from an empty variable must not turn into / or the whole home.
+  if [[ $path != /* || ${path%/} == "" || ${path%/} == "${HOME%/}" ]]; then
+    echo "Refusing to offer $path for deletion." >&2
+    exit 1
+  fi
+
+  if [[ -e $path || -L $path ]]; then
+    found+=("$path")
+    if [[ $path == "$HOME"/* ]]; then
+      path="~${path#"$HOME"}"
+    fi
+    shown+="${shown:+, }$path"
+  fi
+done
+
+if (( ${#found[@]} > 0 )); then
+  # Without a terminal to ask in, keeping it is the answer -- and gum draws the
+  # prompt on stderr, so a redirected stderr would block on a question nobody
+  # can see.
+  deleted=false
+  if [[ -t 0 && -t 2 ]]; then
+    # du answers non-zero when it cannot read something in there, and pipefail
+    # would turn that into an aborted removal; the size is worth no such thing.
+    size=$(du -shc -- "${found[@]}" 2>/dev/null | tail -1 | cut -f1 || true)
+    # du glues the unit to the number ("1.2G"); write the number with the
+    # language's decimal separator and digits.
+    if [[ $size =~ ^([0-9]+([.,][0-9]+)?)([A-Za-z]*)$ ]] && number=$(omarchy-i18n --number "${BASH_REMATCH[1]/,/.}"); then
+      size="$number${BASH_REMATCH[3]}"
+    fi
+    if gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n remove.deleteData "$app" "$size" "$shown")"; then
+      rm -rf -- "${found[@]}"
+      deleted=true
+    fi
+  fi
+
+  if [[ $deleted == "true" ]]; then
+    echo "Deleted your $app data in $shown."
+  else
+    echo "Kept your $app data in $shown."
+  fi
+fi

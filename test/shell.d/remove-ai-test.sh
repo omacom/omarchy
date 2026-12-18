@@ -40,12 +40,23 @@ export TEST_GUM_LOG="$tmp_dir/gum-log"
 touch "$TEST_GUM_LOG"
 
 export TEST_LOG="$tmp_dir/log"
-export PATH="$tmp_dir/bin:$PATH"
+# The checkout's bin follows the stubs: the removers reach
+# omarchy-remove-data-ask through PATH, and an installed Omarchy may predate it.
+export PATH="$tmp_dir/bin:$ROOT/bin:$PATH"
+
+# script(1) puts a remover on a pty, the only way -t 0 answers true in a test;
+# the stubbed gum then answers the question about the user's data with yes.
+remove_confirmed() {
+  TEST_GUM_STATUS=0 script -qec "'$ROOT/bin/$1'" /dev/null >/dev/null 2>&1
+}
 
 fresh_home() {
   rm -rf "$tmp_dir/home"
   mkdir -p "$tmp_dir/home"
   export HOME="$tmp_dir/home"
+  # Every case starts unasked: several prove gum was never reached by finding
+  # this log empty.
+  : >"$TEST_GUM_LOG"
 }
 
 # The Codex CLI ships in its own package and resolves its runtime out of
@@ -54,8 +65,8 @@ fresh_home
 mkdir -p "$HOME/.config/Codex" "$HOME/.cache/Codex" "$HOME/.cache/codex-runtimes/codex-primary-runtime" "$HOME/.codex"
 "$ROOT/bin/omarchy-remove-ai-chatgpt" >/dev/null
 
-[[ ! -e $HOME/.config/Codex ]] || fail "ChatGPT removal deletes the desktop app's config"
-pass "ChatGPT removal deletes the desktop app's config"
+[[ ! -e $HOME/.cache/Codex ]] || fail "ChatGPT removal deletes the desktop app's cache"
+pass "ChatGPT removal deletes the desktop app's cache"
 
 [[ -d $HOME/.cache/codex-runtimes/codex-primary-runtime ]] || fail "ChatGPT removal keeps the Codex CLI's runtime cache"
 pass "ChatGPT removal keeps the Codex CLI's runtime cache"
@@ -65,16 +76,21 @@ pass "ChatGPT removal keeps the Codex CLI's config"
 
 # The Claude Code CLI ships in its own package and keeps its state in
 # ~/.claude, ~/.claude.json, and ~/.cache/claude-cli-nodejs, so removing the
-# desktop app must not take it.
-fresh_home
-mkdir -p "$HOME/.config/Claude" "$HOME/.cache/Claude" "$HOME/.cache/claude-cli-nodejs" "$HOME/.claude"
-touch "$HOME/.claude.json"
-"$ROOT/bin/omarchy-remove-ai-claude" >/dev/null
+# desktop app must not take it. ~/.config/Claude holds the desktop app's
+# sign-in and its Claude Code sessions, which no reinstall brings back; it
+# goes through omarchy-remove-data-ask like every remover's user data, so
+# these cases stand for all of them.
+seed_claude() {
+  fresh_home
+  mkdir -p "$HOME/.config/Claude/claude-code-sessions" "$HOME/.cache/Claude" "$HOME/.cache/claude-cli-nodejs" "$HOME/.claude"
+  touch "$HOME/.claude.json"
+}
 
-for gone in .config/Claude .cache/Claude; do
-  [[ ! -e $HOME/$gone ]] || fail "Claude removal deletes the desktop app's config and caches" "$gone"
-done
-pass "Claude removal deletes the desktop app's config and caches"
+seed_claude
+"$ROOT/bin/omarchy-remove-ai-claude" </dev/null >/dev/null
+
+[[ ! -e $HOME/.cache/Claude ]] || fail "Claude removal deletes the desktop app's cache"
+pass "Claude removal deletes the desktop app's cache"
 
 for kept in .claude .claude.json .cache/claude-cli-nodejs; do
   [[ -e $HOME/$kept ]] || fail "Claude removal keeps the Claude Code CLI's state" "$kept"
@@ -84,12 +100,39 @@ pass "Claude removal keeps the Claude Code CLI's state"
 grep -qx 'pkill:-x claude-desktop' "$TEST_LOG" || fail "Claude removal quits the running app before deleting its state"
 pass "Claude removal quits the running app before deleting its state"
 
+# Without a terminal there is nobody to ask, so gum must not even be reached.
+[[ -d $HOME/.config/Claude/claude-code-sessions ]] && ! grep -q '^gum:' "$TEST_GUM_LOG" ||
+  fail "Claude removal keeps the user's sessions unasked when there is no terminal"
+pass "Claude removal keeps the user's sessions unasked when there is no terminal"
+
+# On a pty the stubbed gum supplies the answer, "no" unless told otherwise.
+seed_claude
+script -qec "'$ROOT/bin/omarchy-remove-ai-claude'" /dev/null >/dev/null 2>&1
+
+[[ -d $HOME/.config/Claude/claude-code-sessions ]] || fail "Claude removal keeps the user's sessions when the answer is no"
+grep -q '^gum:confirm --default=false ' "$TEST_GUM_LOG" || fail "Claude removal asks with the destructive answer defaulted off"
+pass "Claude removal keeps the user's sessions when the answer is no, the default"
+
+seed_claude
+remove_confirmed omarchy-remove-ai-claude
+
+[[ ! -e $HOME/.config/Claude ]] || fail "Claude removal deletes the user's sessions once confirmed"
+pass "Claude removal deletes the user's sessions once confirmed"
+
+# A path built from an empty variable must never put the whole home on offer.
+seed_claude
+if omarchy-remove-data-ask "Example" "$HOME/.config/Claude" "$HOME/" 2>/dev/null; then
+  fail "Data removal refuses the home directory itself"
+fi
+[[ -d $HOME/.config/Claude ]] || fail "Data removal refuses the home directory itself"
+pass "Data removal refuses the home directory itself"
+
 # LM Studio's models follow a relocatable home, named only by the pointer file.
 fresh_home
 mkdir -p "$tmp_dir/relocated-models/models"
 printf '%s' "$tmp_dir/relocated-models" >"$HOME/.lmstudio-home-pointer"
 mkdir -p "$HOME/.config/LM Studio"
-"$ROOT/bin/omarchy-remove-ai-lm-studio" >/dev/null
+remove_confirmed omarchy-remove-ai-lm-studio
 
 [[ ! -e $tmp_dir/relocated-models ]] || fail "LM Studio removal follows a relocated home pointer"
 pass "LM Studio removal follows a relocated home pointer"
@@ -101,7 +144,7 @@ pass "LM Studio removal deletes its config"
 fresh_home
 printf '%s' "$HOME" >"$HOME/.lmstudio-home-pointer"
 mkdir -p "$HOME/Documents"
-"$ROOT/bin/omarchy-remove-ai-lm-studio" >/dev/null
+remove_confirmed omarchy-remove-ai-lm-studio
 
 [[ -d $HOME/Documents ]] || fail "LM Studio removal refuses a pointer aimed at the home directory"
 pass "LM Studio removal refuses a pointer aimed at the home directory"
@@ -110,7 +153,7 @@ pass "LM Studio removal refuses a pointer aimed at the home directory"
 fresh_home
 mkdir -p "$HOME/.config/t3code" "$HOME/.t3" "$HOME/.grok" "$HOME/.local/share/opencode" "$HOME/.npm"
 touch "$HOME/.claude.json"
-"$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+remove_confirmed omarchy-remove-ai-t3-code
 
 [[ ! -e $HOME/.t3 ]] || fail "T3 Code removal deletes its own data"
 pass "T3 Code removal deletes its own data"
@@ -129,7 +172,7 @@ touch "$HOME/.local/share/t3code/T3-Code.AppImage" "$HOME/.local/share/applicati
   "$HOME/.local/share/applications/com.t3tools.T3Code.desktop" "$HOME/.local/share/icons/com.t3tools.T3Code.desktop.png" \
   "$HOME/.local/share/icons/hicolor/512x512/apps/t3code.png" "$HOME/.local/share/applications/other.desktop"
 ln -s "$HOME/.t3/bin/t3" "$HOME/.local/bin/t3"
-"$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+remove_confirmed omarchy-remove-ai-t3-code
 
 for gone in .local/share/t3code .local/share/applications/t3code.desktop .local/share/applications/com.t3tools.T3Code.desktop \
   .local/share/icons/com.t3tools.T3Code.desktop.png .local/share/icons/hicolor/512x512/apps/t3code.png \
@@ -232,7 +275,7 @@ pass "Perplexity removal refuses to run without HOME"
 # ~/.grok belongs to the Grok CLI that omarchy-default-agent installs.
 fresh_home
 mkdir -p "$HOME/.config/Grok Bot" "$HOME/.grokbot" "$HOME/.grok"
-"$ROOT/bin/omarchy-remove-ai-grok-bot" >/dev/null
+remove_confirmed omarchy-remove-ai-grok-bot
 
 [[ ! -e $HOME/.grokbot ]] || fail "Grok Bot removal deletes its own data"
 pass "Grok Bot removal deletes its own data"
@@ -456,7 +499,7 @@ pass "OpenClaw removal drops a service's restart record with the service, before
 fresh_home
 mkdir -p "$HOME/.config/Antigravity" "$HOME/.cache/antigravity-updater" \
   "$HOME/.gemini/antigravity" "$HOME/.gemini/antigravity-cli" "$HOME/.gemini/config"
-"$ROOT/bin/omarchy-remove-ai-antigravity" >/dev/null
+remove_confirmed omarchy-remove-ai-antigravity
 
 for gone in .config/Antigravity .cache/antigravity-updater; do
   [[ ! -e $HOME/$gone ]] || fail "Antigravity removal deletes the desktop app's config and caches" "$gone"
