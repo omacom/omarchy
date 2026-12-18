@@ -23,5 +23,5 @@ elif [[ ${2:-} == "--" ]]; then
 elif (($# >= 2)); then
   eval exec setsid "$2"
 else
-  exec setsid uwsm-app -- "$WINDOW_PATTERN"
+  exec setsid omarchy-launch-app -- "$WINDOW_PATTERN"
 fi
