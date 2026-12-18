@@ -10,10 +10,10 @@ history_path=${1:-}
 [[ -f $history_path && ! -L $history_path ]] || exit 0
 
 compact_threshold=$((256 * 1024))
-size=$(stat -c %s -- "$history_path" 2>/dev/null) || exit 0
+size=$(stat -c %s -- "$history_path" 2>/dev/null) || exit 1
 (( size > compact_threshold )) || exit 0
 
-python3 - "$history_path" <<'PY'
+python3 - "$history_path" "$size" <<'PY'
 import json
 import math
 import os
@@ -422,8 +422,9 @@ try:
       kept.append(entry)
       if len(kept) >= ENTRY_LIMIT:
         full = True
-except Exception:
-  sys.exit(0)
+except ValueError:
+  # Allow the picker to recover from small malformed files without an unbounded read.
+  sys.exit(int(sys.argv[2]) > 12 * 1024 * 1024)
 
 directory = os.path.dirname(path) or "."
 fd, temporary = tempfile.mkstemp(prefix=".clipboard-history.", dir=directory)
@@ -440,4 +441,5 @@ except Exception:
     os.unlink(temporary)
   except OSError:
     pass
+  raise
 PY

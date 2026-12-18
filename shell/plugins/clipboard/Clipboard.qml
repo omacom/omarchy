@@ -447,10 +447,11 @@ Item {
       "had_history=0\n" +
       "if [[ -f $file ]]; then chmod 600 -- \"$file\"; had_history=1; elif [[ ! -e $file ]]; then printf '[]\\n' >\"$file\"; fi\n" +
       "pkill -f 'wl-paste .*--watch .*/shell/plugins/clipboard/capture\\.sh' || true\n" +
-      "if (( had_history )); then \"$compact\" \"$file\" || true; fi\n" +
+      "if (( had_history )); then \"$compact\" \"$file\" || exit 1; fi\n" +
       "if (( had_history )) && [[ -d $dir ]]; then \"$sweep\" \"$file\" \"$dir\" || true; fi\n",
       "omarchy-clipboard-init", root.historyPath, root.imageDir, root.compactScript, root.sweepScript]
-    onExited: {
+    onExited: function(exitCode) {
+      if (exitCode !== 0) return
       root.historyReady = true
       currentProc.running = true
       textWatchProc.running = true

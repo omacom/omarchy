@@ -222,9 +222,34 @@ assertDeepEqual(
 )
 
 const fs = require('fs')
-const { execFileSync } = require('child_process')
+const { execFileSync, spawnSync } = require('child_process')
 const os = require('os')
 const clipboardQml = fs.readFileSync(path.join(root, 'shell/plugins/clipboard/Clipboard.qml'), 'utf8')
+const startupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipboard-startup-'))
+try {
+  const initProc = clipboardQml.match(/id: initProc\n +command: (\[[\s\S]*?\])\n +onExited: (function\(exitCode\) \{[\s\S]*?\n    \})/)
+  const historyPath = path.join(startupDir, 'history.json')
+  const existingHistory = JSON.stringify([{ type: 'text', text: 'x'.repeat(300 * 1024) }, { type: 'text', text: 'kept' }])
+  fs.writeFileSync(historyPath, existingHistory)
+  fs.writeFileSync(path.join(startupDir, 'pkill'), '#!/bin/bash\nexit 0\n', { mode: 0o700 })
+  const initContext = {
+    root: { historyReady: false, historyPath, imageDir: startupDir, compactScript: '/usr/bin/false', sweepScript: '/usr/bin/true' },
+    currentProc: { running: false },
+    textWatchProc: { running: false },
+    imageWatchProc: { running: false }
+  }
+  const vm = require('vm')
+  const [program, ...args] = vm.runInNewContext(initProc[1], initContext)
+  const result = spawnSync(program, args, { env: { ...process.env, PATH: startupDir + ':' + process.env.PATH } })
+  assertEqual(result.status, 1, 'clipboard startup propagates a failed legacy rewrite')
+  vm.runInNewContext('(' + initProc[2] + ')', initContext)(result.status)
+  assertEqual(initContext.root.historyReady, false, 'clipboard leaves uncompacted disk entries unavailable')
+  assertEqual(initContext.textWatchProc.running, false, 'clipboard does not start saving over uncompacted history')
+  assertEqual(fs.readFileSync(historyPath, 'utf8') === existingHistory, true, 'clipboard preserves history for a later startup retry')
+} finally {
+  fs.rmSync(startupDir, { recursive: true, force: true })
+}
+
 const qmlFns = [
   clipboardQml.match(/function pruneRemovedImages\(previousHistory, nextHistory\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function loadHistory\(raw\) \{[\s\S]*?\n  \}/)[0],
