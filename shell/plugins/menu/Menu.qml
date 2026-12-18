@@ -77,6 +77,10 @@ Item {
   property bool opened: false
   property string mode: "menu"
   readonly property bool dmenuActive: mode === "select" || mode === "input" || mode === "keybindings"
+  readonly property bool organizing: mode === "organize"
+  property var organization: ({ pinned: [], hidden: [] })
+  property bool layoutReadable: false
+  property bool saveFailed: false
   property string dmenuPrompt: ""
   property var dmenuOptions: []
   property string keybindingsRaw: ""
@@ -151,7 +155,7 @@ Item {
   property bool searchDivider: false
   property int layoutSerial: 0
   readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
-  property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
+  property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : root.organizing ? 480 : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
     ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.height - Style.gapsOut * 2)
@@ -199,7 +203,8 @@ Item {
   }
 
   function showsDetail(itemId, detail) {
-    return !!detail && (root.filterText || root.dmenuActive || root.isSnapshotRow(itemId))
+    return !!detail && (root.filterText || root.dmenuActive || root.organizing || root.isSnapshotRow(itemId)
+      || (root.activeMenu === "root" && root.organization.pinned.indexOf(itemId) !== -1))
   }
 
   function rowHeightForDetail(itemId, detail) {
@@ -342,6 +347,7 @@ Item {
     if (root.opened) {
       root.rebuildDisplay()
       if (!root.dmenuActive) {
+        root.loadPinnedApps()
         if (root.filterText.trim()) root.loadProvidersForSearch()
         else root.loadProviderForMenu(root.activeMenu)
       }
@@ -559,7 +565,17 @@ Item {
     root.startProviderForMenu(id)
   }
 
+  function loadPinnedApps() {
+    if (root.organizing || (root.activeMenu === "root" && root.organization.pinned.some(function(id) { return id.startsWith("apps.") })))
+      root.loadProviderForMenu("apps")
+  }
+
   function loadProvidersForSearch() {
+    // Generated provider rows have transient ids, not stable shortcuts.
+    if (root.organizing) {
+      root.loadProviderForMenu("apps")
+      return
+    }
     var active = root.item(root.activeMenu) ? root.activeMenu : "root"
 
     for (var i = 0; i < root.itemOrder.length; i++) {
@@ -597,7 +613,7 @@ Item {
   // submenus are also hidden when none of their descendants are visible;
   // provider-backed menus stay visible because their rows load on demand.
   function isVisible(entry) {
-    return MenuModel.isVisible(root.items, root.itemOrder, root.whenResults, entry)
+    return MenuModel.isVisible(root.items, root.itemOrder, root.whenResults, entry, root.organizing ? null : root.organization)
   }
 
   // Label with the ✓ marker baked in when `checked:` or `disabled:` evaluated
@@ -626,15 +642,12 @@ Item {
     return MenuModel.descriptionTextMatches(query, text)
   }
 
-  // Rows whose `disabled:` evaluated truthy stay listed but dimmed, and the
-  // cursor steps over them.
+  // A disabled action can't run, but its layout can still be edited.
   function isDisabled(entry) {
-    return MenuModel.isDisabled(root.disabledResults, entry)
+    return MenuModel.isDisabled(root.disabledResults, entry, root.organizing)
   }
 
-  // A disabled row earns its place in the submenu it belongs to, where the
-  // list around it is the point. Search is a list of what you can do, so it
-  // leaves them out.
+  // Normal search lists only actions the user can take.
   function matchesQuery(entry, query) {
     return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry))
   }
@@ -644,7 +657,7 @@ Item {
   }
 
   function displayRow(entry, detail, score, section) {
-    return MenuModel.displayRow(root.items, root.itemOrder, root.checkedResults, root.disabledResults, entry, detail, score, section)
+    return MenuModel.displayRow(root.items, root.itemOrder, root.checkedResults, root.disabledResults, entry, detail, score, section, root.organizing)
   }
 
   function rowSelectable(index) {
@@ -754,6 +767,49 @@ Item {
     }
   }
 
+  function toggleOrganizer() {
+    if (root.dmenuActive || root.deleteConfirmOpen) return
+    // Keep the search line under the pointer while the result count changes.
+    panel.freezeCardTop()
+    root.mode = root.organizing ? "menu" : "organize"
+    root.heldModifiers = 0
+    root.disarmPointer()
+    root.selectedIndex = 0
+    root.loadPinnedApps()
+    if (root.organizing) panel.maxRowsHeight = -1
+    if (!root.organizing && root.filterText.trim()) root.loadProvidersForSearch()
+    root.rebuildDisplay()
+    filterInput.forceActiveFocus()
+  }
+
+  function changeLayout(index, operation) {
+    if (!root.organizing || !root.layoutReadable || !root.rowSelectable(index)) return
+    var id = displayModel.get(index).itemId
+    var next = MenuModel.organize(root.organization, id, operation)
+    if (next === root.organization) return
+    root.disarmPointer()
+    root.organization = next
+    root.saveFailed = false
+    layoutFile.setText(JSON.stringify(next, null, 2) + "\n")
+    if (!root.filterText.trim() && next.pinned.indexOf(id) !== -1)
+      root.selectedIndex = next.pinned.indexOf(id)
+    root.rebuildDisplay()
+  }
+
+  // Keep dormant shortcuts editable even when the app is gone or its guard
+  // is false. Only the live menu supplies actions, never the saved file.
+  function organizedRows() {
+    var rows = []
+    var ids = root.organizing ? root.organization.pinned.concat(root.organization.hidden) : root.organization.pinned
+    for (var i = 0; i < ids.length; i++) {
+      var entry = root.item(ids[i])
+      if (!root.organizing && (!entry || entry.providerMenu || !root.isVisible(entry) || root.isDisabled(entry))) continue
+      if (!entry) entry = MenuModel.normalizeItem(ids[i], {})
+      rows.push(root.displayRow(entry, root.parentPathFor(entry.id), i))
+    }
+    return rows
+  }
+
   function rebuildDisplay() {
     if (root.dmenuActive) {
       root.rebuildDmenuDisplay()
@@ -777,12 +833,12 @@ Item {
       for (var i = 0; i < root.itemOrder.length; i++) {
         var entry = root.item(root.itemOrder[i])
         if (!entry || entry.id === "root") continue
-        if (!root.isDescendantOf(entry.id, active)) continue
+        if (root.organizing ? entry.providerMenu : !root.isDescendantOf(entry.id, active)) continue
         if (!root.matchesQuery(entry, query)) continue
 
         var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
         var row = root.displayRow(entry, detail, root.searchScore(entry, query))
-        if (entry.parent === active) currentRows.push(row)
+        if (entry.parent === (root.organizing ? "root" : active)) currentRows.push(row)
         else drilldownRows.push(row)
       }
 
@@ -798,12 +854,16 @@ Item {
         for (var d = 0; d < drilldownRows.length; d++) drilldownRows[d].section = "drilldown"
       }
       rows = currentRows.concat(drilldownRows)
+    } else if (root.organizing) {
+      rows = root.organizedRows()
     } else {
+      if (active === "root" && root.organization.pinned.length) rows = root.organizedRows()
       // A Alt stand-in shows in place of its row, never beside it.
       var altVariants = MenuModel.altVariantIds(root.items, root.itemOrder)
       for (var j = 0; j < root.itemOrder.length; j++) {
         var child = root.item(root.itemOrder[j])
         if (!child || child.parent !== active) continue
+        if (active === "root" && root.organization.pinned.indexOf(child.id) !== -1) continue
         if (altVariants[child.id]) continue
         if (!root.isVisible(child)) continue
         rows.push(root.displayRow(child, child.description, child.order))
@@ -873,7 +933,7 @@ Item {
   }
 
   function setFilter(nextFilter) {
-    panel.freezeCardTop()
+    if (!root.organizing) panel.freezeCardTop()
     root.filterText = nextFilter
     root.selectedIndex = 0
     root.cursorActive = root.mode !== "input"
@@ -901,6 +961,10 @@ Item {
   }
 
   function goBack() {
+    if (root.organizing) {
+      root.toggleOrganizer()
+      return true
+    }
     if (root.activeMenu === "root") return false
 
     if (root.navStack.length > 0) {
@@ -917,6 +981,10 @@ Item {
 
   function activateIndex(index, fromPointer) {
     if (root.deleteConfirmOpen) return
+    if (root.organizing) {
+      root.changeLayout(index, "pin")
+      return
+    }
     if (root.dmenuActive) {
       if (root.mode === "input") {
         root.applyDmenuSelection(root.filterText)
@@ -974,12 +1042,15 @@ Item {
   // The stand-in for a row under the modifier held now: Alt first, then Ctrl.
   function heldVariantFor(id) {
     var entry = root.item(id)
+    if (root.organizing) return null
     if (root.heldModifiers & Qt.AltModifier) {
       var alt = MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, entry, "alt")
-      if (alt) return alt
+      if (alt && root.isVisible(alt)) return alt
     }
-    if (root.heldModifiers & Qt.ControlModifier)
-      return MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, entry, "ctrl")
+    if (root.heldModifiers & Qt.ControlModifier) {
+      var ctrl = MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, entry, "ctrl")
+      if (ctrl && root.isVisible(ctrl)) return ctrl
+    }
     return null
   }
 
@@ -1049,6 +1120,7 @@ Item {
     root.disarmPointer()
     root.evaluateGuards()
     opened = true
+    root.loadPinnedApps()
     rebuildDisplay()
     invalidateVolatileProvider(activeMenu)
     loadProviderForMenu(activeMenu)
@@ -1370,6 +1442,34 @@ Item {
     onFileChanged: reload()
   }
 
+  FileView {
+    id: layoutFile
+    path: Quickshell.env("HOME") + "/.config/omarchy/menu-layout.json"
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: applyLayout(MenuModel.readOrganization(text()))
+    onLoadFailed: function(error) {
+      applyLayout(error === FileViewError.FileNotFound ? { pinned: [], hidden: [] } : null)
+    }
+    onSaveFailed: {
+      root.saveFailed = true
+      reload()
+    }
+
+    function applyLayout(layout) {
+      // Don't overwrite a malformed or unreadable file with an empty list.
+      root.layoutReadable = !!layout
+      if (!layout) return
+      root.organization = layout
+      if (root.opened && !root.dmenuActive) {
+        root.loadPinnedApps()
+        root.rebuildDisplay()
+      }
+    }
+  }
+
   // The language choice and its catalog are watched the same way, so
   // picking a language under Setup retitles the menu with no shell restart.
   FileView {
@@ -1553,11 +1653,20 @@ Item {
             return
           }
 
-          if (event.key === Qt.Key_Delete) {
-            root.requestDeleteSelected()
+          if (event.key === Qt.Key_F2 && !root.dmenuActive) {
+            if (!event.isAutoRepeat) root.toggleOrganizer()
+            event.accepted = true
+          } else if (root.organizing && (event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+            if (!root.filterText.trim()) root.changeLayout(root.selectedIndex, event.key === Qt.Key_Up ? "up" : "down")
+            event.accepted = true
+          } else if (event.key === Qt.Key_Delete) {
+            if (root.organizing) {
+              if (!event.isAutoRepeat) root.changeLayout(root.selectedIndex, "hide")
+            } else root.requestDeleteSelected()
             event.accepted = true
           } else if (event.key === Qt.Key_Escape) {
             if (root.filterText) root.setFilter("")
+            else if (root.organizing) root.toggleOrganizer()
             else root.cancel()
             event.accepted = true
           } else if (Util.editsFilter(event, root.filterText)) {
@@ -1579,6 +1688,10 @@ Item {
             root.select(6)
             event.accepted = true
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || Util.readingKey(event) === Qt.Key_Right) {
+            if (root.organizing && (event.isAutoRepeat || Util.readingKey(event) === Qt.Key_Right)) {
+              event.accepted = true
+              return
+            }
             if (root.dmenuActive) {
               if (root.mode === "input") root.applyDmenuSelection(root.filterText)
               else if (displayModel.count > 0) root.activateIndex(root.cursorActive ? root.selectedIndex : 0)
@@ -1624,7 +1737,7 @@ Item {
 
           PanelActionButton {
             id: backButton
-            visible: root.activeMenu !== "root"
+            visible: !root.organizing && root.activeMenu !== "root"
             enabled: !root.deleteConfirmOpen
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
@@ -1637,11 +1750,39 @@ Item {
             onClicked: root.goBack()
           }
 
+          PanelActionButton {
+            id: organizeButton
+            visible: !root.dmenuActive
+            enabled: !root.deleteConfirmOpen
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            iconText: root.organizing ? "✓" : "󰏫"
+            tooltipText: (root.organizing ? Commons.I18n.t("menu.doneOrganizing") : Commons.I18n.t("menu.organize")) + "  F2"
+            foreground: root.organizing ? root.selectedText : Util.alpha(root.foreground, 0.55)
+            hoverColor: root.selectedText
+            fontFamily: root.fontFamily
+            onClicked: root.toggleOrganizer()
+          }
+
+          Text {
+            id: layoutError
+            visible: root.organizing && (!root.layoutReadable || root.saveFailed)
+            anchors.right: organizeButton.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, parent.width * 0.65)
+            textFormat: Text.PlainText
+            text: Commons.I18n.t("menu.saveFailed")
+            color: Commons.Color.urgent
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            elide: Text.ElideRight
+          }
+
           FilterInput {
             id: filterInput
             anchors.left: backButton.visible ? backButton.right : parent.left
             anchors.leftMargin: backButton.visible ? Style.spacing.sm : 0
-            anchors.right: parent.right
+            anchors.right: layoutError.visible ? layoutError.left : organizeButton.visible ? organizeButton.left : parent.right
             anchors.verticalCenter: parent.verticalCenter
             keyHandler: keyCatcher
             // Input-method commits bypass key handling, so the dialog has to refuse them here.
@@ -1657,7 +1798,8 @@ Item {
             anchors.fill: filterInput
             verticalAlignment: Text.AlignVCenter
             visible: !root.filterText && !filterInput.preeditText
-            text: root.dmenuActive ? (root.dmenuPrompt + "…") : ((root.item(root.activeMenu) ? (root.item(root.activeMenu).title || root.item(root.activeMenu).label) : "Go") + "…")
+            text: root.organizing ? Commons.I18n.t("menu.organize") + "…"
+              : root.dmenuActive ? (root.dmenuPrompt + "…") : ((root.item(root.activeMenu) ? (root.item(root.activeMenu).title || root.item(root.activeMenu).label) : "Go") + "…")
             color: root.foreground
             opacity: 0.58
             font.family: root.fontFamily
@@ -1725,6 +1867,8 @@ Item {
               readonly property bool hasCursor: root.cursorActive && row.index === root.selectedIndex
               readonly property bool isApp: row.kind === "app"
               readonly property bool hasIcon: row.icon.length > 0 || row.isApp
+              readonly property int pinIndex: root.organization.pinned.indexOf(row.itemId)
+              readonly property bool hiddenItem: root.organizing && root.organization.hidden.indexOf(row.itemId) !== -1
 
               width: ListView.view.width
               height: root.rowHeightForDetail(row.itemId, row.detail)
@@ -1801,7 +1945,7 @@ Item {
                 id: contentColumn
                 anchors.left: row.hasIcon ? iconText.right : parent.left
                 anchors.leftMargin: row.hasIcon ? Style.space(6) : root.rowReservedBorderLeft + Style.space(18)
-                anchors.right: row.isApp ? uninstallButton.left : (root.isSnapshotRow(row.itemId) ? parent.right : trail.left)
+                anchors.right: root.organizing ? editControls.left : row.isApp ? uninstallButton.left : (root.isSnapshotRow(row.itemId) ? parent.right : trail.left)
                 anchors.rightMargin: root.isSnapshotRow(row.itemId) ? root.rowReservedBorderRight + Style.space(8) : Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(3)
@@ -1822,8 +1966,10 @@ Item {
                   textFormat: Text.PlainText
                   width: parent.width
                   // A parent path's separator points along the reading direction.
-                  text: Commons.I18n.rightToLeft && row.kind !== "dmenu" ? row.detail.replace(/ › /g, " ‹ ") : row.detail
-                  visible: root.showsDetail(row.itemId, row.detail)
+                  readonly property string status: !root.organizing ? "" : row.hiddenItem ? Commons.I18n.t("menu.hidden")
+                    : row.pinIndex >= 0 ? Commons.I18n.t("menu.pinned") : ""
+                  text: status + (status && row.detail ? " · " : "") + (Commons.I18n.rightToLeft && row.kind !== "dmenu" ? row.detail.replace(/ › /g, " ‹ ") : row.detail)
+                  visible: !!status || root.showsDetail(row.itemId, row.detail)
                   color: root.foreground
                   opacity: root.isSnapshotRow(row.itemId) ? 0.85 : 0.52
                   font.family: root.fontFamily
@@ -1834,6 +1980,7 @@ Item {
 
               Row {
                 id: trail
+                visible: !root.organizing
                 width: Style.space(14)
                 anchors.right: parent.right
                 anchors.rightMargin: root.rowReservedBorderRight + Style.space(8)
@@ -1884,9 +2031,49 @@ Item {
                 }
               }
 
+              Loader {
+                id: editControls
+                active: root.organizing
+                anchors.right: parent.right
+                anchors.rightMargin: root.rowReservedBorderRight + Style.space(8)
+                anchors.verticalCenter: parent.verticalCenter
+                sourceComponent: Row {
+                  spacing: Style.spacing.xs
+                  PanelActionButton {
+                    foreground: row.hasCursor ? root.selectedText : root.foreground
+                    visible: row.pinIndex >= 0 && !root.filterText.trim()
+                    enabled: row.pinIndex > 0
+                    iconText: "↑"
+                    tooltipText: Commons.I18n.t("menu.moveUp") + "  Ctrl+↑"
+                    onClicked: root.changeLayout(row.index, "up")
+                  }
+                  PanelActionButton {
+                    foreground: row.hasCursor ? root.selectedText : root.foreground
+                    visible: row.pinIndex >= 0 && !root.filterText.trim()
+                    enabled: row.pinIndex < root.organization.pinned.length - 1
+                    iconText: "↓"
+                    tooltipText: Commons.I18n.t("menu.moveDown") + "  Ctrl+↓"
+                    onClicked: root.changeLayout(row.index, "down")
+                  }
+                  PanelActionButton {
+                    foreground: row.hasCursor ? root.selectedText : root.foreground
+                    visible: !row.hiddenItem
+                    iconText: row.pinIndex >= 0 ? "󰐄" : "󰐃"
+                    tooltipText: (row.pinIndex >= 0 ? Commons.I18n.t("menu.unpin") : Commons.I18n.t("menu.pin")) + "  Enter"
+                    onClicked: root.changeLayout(row.index, "pin")
+                  }
+                  PanelActionButton {
+                    foreground: row.hasCursor ? root.selectedText : root.foreground
+                    iconText: row.hiddenItem ? "󰈈" : "󰈉"
+                    tooltipText: (row.hiddenItem ? Commons.I18n.t("menu.restore") : Commons.I18n.t("menu.hide")) + "  Del"
+                    onClicked: root.changeLayout(row.index, "hide")
+                  }
+                }
+              }
+
               PanelActionButton {
                 id: uninstallButton
-                visible: row.isApp && !row.disabled && row.hasCursor && rowHover.hovered && !root.deleteConfirmOpen
+                visible: !root.organizing && row.isApp && !row.disabled && row.hasCursor && rowHover.hovered && !root.deleteConfirmOpen
                 anchors.right: parent.right
                 anchors.rightMargin: root.rowReservedBorderRight + Style.space(8)
                 anchors.verticalCenter: parent.verticalCenter
@@ -1942,6 +2129,7 @@ Item {
             visible: displayModel.count === 0 && root.mode !== "input" && !(root.mode === "keybindings" && keybindingsProc.running && !root.keybindingsLoaded)
 
             Text {
+              visible: !root.organizing
               text: "󰈉"
               color: root.selectedText
               opacity: 0.8
@@ -1953,7 +2141,8 @@ Item {
 
             Text {
               textFormat: Text.PlainText
-              text: root.filterText ? Commons.I18n.t("common.noMatchesFor").arg(root.filterText) : Commons.I18n.t("menu.nothingHere")
+              text: root.filterText ? Commons.I18n.t("common.noMatchesFor").arg(root.filterText)
+                : root.organizing ? Commons.I18n.t("menu.findItems") : Commons.I18n.t("menu.nothingHere")
               color: root.foreground
               opacity: 0.7
               font.family: root.fontFamily
