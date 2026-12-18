@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import qs.Commons
 
 // Drags widgets along the real bar through its own pointer handlers, and
@@ -169,6 +170,30 @@ ShellRoot {
     }
   }
 
+  PanelWindow {
+    id: otherSurface
+    visible: false
+    anchors { top: true; left: true; right: true }
+    implicitHeight: 60
+    exclusionMode: ExclusionMode.Ignore
+
+    Item {
+      id: otherSurfaceContent
+      anchors.fill: parent
+    }
+  }
+
+  Component {
+    id: clickTarget
+
+    Item {
+      width: 20
+      height: 16
+      property int presses: 0
+      function triggerPress(button) { presses++ }
+    }
+  }
+
   TestCase {
     id: tc
     name: "bar-drag"
@@ -192,10 +217,35 @@ ShellRoot {
         root.bar.barConfig = Qt.binding(function() { return host.config.bar })
       }, 1200],
 
-      // Two twins in the right section, each marked from inside.
       [function() {
         var a = root.bar.moduleSlots.filter(function(slot) { return slot && slot.moduleName === "test.a" })[0]
         root.surface = a ? root.bar.slotWindow(a) : null
+        if (!root.surface) return
+        otherSurface.screen = root.surface.screen
+        otherSurface.visible = true
+      }, 150],
+      [function() {
+        var slot = root.slotOf("test.a", "left")
+        if (!slot) return
+        var own = clickTarget.createObject(slot.activeItem)
+        var origin = otherSurfaceContent.mapFromItem(own, 0, 0)
+        var foreign = clickTarget.createObject(otherSurfaceContent, { x: origin.x, y: origin.y })
+        var point = slot.mapFromItem(own, own.width / 2, own.height / 2)
+        root.check(root.bar.targetBelongsToWindow(foreign, otherSurface), "the foreign click target belongs to a second window")
+        root.check(Util.itemContainsPoint(foreign, slot, point.x, point.y), "the foreign target overlaps the slot's own target")
+        root.bar.registerClickTarget(own)
+        root.bar.registerClickTarget(foreign)
+        root.bar.pressModuleClickTarget(slot, Qt.LeftButton, point.x, point.y)
+        root.check(own.presses === 1 && foreign.presses === 0, "a forwarded click stays on its own surface despite an overlapping target")
+        root.bar.unregisterClickTarget(foreign)
+        root.bar.unregisterClickTarget(own)
+        foreign.destroy()
+        own.destroy()
+        otherSurface.visible = false
+      }, 50],
+
+      // Two twins in the right section, each marked from inside.
+      [function() {
         root.check(root.surface && root.surface.implicitHeight === root.surface.thickness, "the bar's surface is only as tall as its strip: " + (root.surface ? root.surface.implicitHeight + " against " + root.surface.thickness : "no surface"))
         var twins = root.slotsOf("test.twin")
         root.check(twins.length === 2, "the bar shows both twins")
