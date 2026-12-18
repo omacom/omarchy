@@ -137,7 +137,11 @@ should read from darkest to lightest; light themes should read from lightest to
 darkest. Terminal and editor cursors use `bright_foreground`; there is no
 separate cursor palette key. `selection` is the text-selection background stop
 in that ramp; Omarchy derives `selection_background = selection` and
-`selection_foreground = bright_foreground`. Use
+`selection_foreground = bright_foreground`. `button_background` and
+`button_foreground` hold the Qt Fusion button surface and label: dark themes
+lift the background 15% toward the foreground and use white labels so checked
+buttons remain visible without losing label contrast, while light themes keep
+their background and foreground. Use
 `omarchy dev theme-preview [theme]` to inspect that ramp, including
 `dark_background`, `darker_background`, and a selected-text sample.
 

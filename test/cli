@@ -465,6 +465,8 @@ legacy-bright-foreground={{ bright_fg }}
 legacy-mix={{ mix bg fg 50% }}
 selection-background={{ selection_background }}
 selection-foreground={{ selection_foreground }}
+button-background={{ button_background }}
+button-foreground={{ button_foreground }}
 cursor-alias={{ cursor }}
 EOF
 
@@ -500,6 +502,8 @@ grep -qx 'legacy-bright-foreground=#eeeeee' "$NEXT_THEME/alias-test.txt" || fail
 grep -qx 'legacy-mix=#808080' "$NEXT_THEME/alias-test.txt" || fail "theme template mix helper accepts legacy palette aliases"
 grep -qx 'selection-background=#808080' "$NEXT_THEME/alias-test.txt" || fail "theme template derives selection background from selection"
 grep -qx 'selection-foreground=#eeeeee' "$NEXT_THEME/alias-test.txt" || fail "theme template derives selection foreground from bright_foreground"
+grep -qx 'button-background=#000000' "$NEXT_THEME/alias-test.txt" || fail "a light theme keeps its background on buttons"
+grep -qx 'button-foreground=#ffffff' "$NEXT_THEME/alias-test.txt" || fail "a light theme keeps its foreground on buttons"
 grep -qx 'cursor-alias=#eeeeee' "$NEXT_THEME/alias-test.txt" || fail "theme template derives cursor alias from bright_foreground"
 pass "theme template semantic aliases expose legacy palette helpers"
 

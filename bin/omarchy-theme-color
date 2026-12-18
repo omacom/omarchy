@@ -294,6 +294,25 @@ resolve_theme_colors() {
 
   resolve_theme_mode
   THEME_COLORS[theme_type]="${THEME_COLORS[mode]}"
+
+  # Fusion darkens a button for its checked state, so a button that matches a
+  # dark background barely changes. Lift dark-theme buttons and use white
+  # labels; light themes already have enough separation and keep their palette.
+  if [[ -z ${THEME_COLORS[button_background]} ]]; then
+    if [[ ${THEME_COLORS[mode]} == "light" ]]; then
+      THEME_COLORS[button_background]="${THEME_COLORS[background]}"
+    else
+      mix_color "${THEME_COLORS[background]}" "${THEME_COLORS[foreground]}" 15%
+      THEME_COLORS[button_background]="$REPLY"
+    fi
+  fi
+  if [[ -z ${THEME_COLORS[button_foreground]} ]]; then
+    if [[ ${THEME_COLORS[mode]} == "light" ]]; then
+      THEME_COLORS[button_foreground]="${THEME_COLORS[foreground]}"
+    else
+      THEME_COLORS[button_foreground]="#ffffff"
+    fi
+  fi
 }
 
 parse_colors_file
