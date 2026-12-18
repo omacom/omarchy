@@ -217,6 +217,9 @@ name_field=$(desktop_string_escape "$APP_NAME")
 exec_field=$(desktop_string_escape "$EXEC_COMMAND")
 icon_field=$(desktop_string_escape "$ICON_VALUE")
 
+# The site's notifications look its icon up by hostname, not by the app's name.
+omarchy-webapp-site-icon "$APP_URL" "$ICON_VALUE"
+
 cat >"$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Version=1.0

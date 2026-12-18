@@ -58,12 +58,17 @@ fi
 
 icon_name=$(printf '%s\n' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
 rm -f "${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
-[[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name.png"
+[[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name."{png,svg}
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
   rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
 fi
 
 if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
   omarchy-notification-send -g  "$(omarchy-i18n webapp.removed)" "$APP_NAME"
+fi
+
+# The site's name omarchy-webapp-site-icon gave the removed icon.
+if [[ -n $icon_name && -d $ICON_DIR ]]; then
+  find "$ICON_DIR" -maxdepth 1 -type l \( -lname "$icon_name.png" -o -lname "$icon_name.svg" \) -delete
 fi
 update-desktop-database "$DESKTOP_DIR" &>/dev/null || true
