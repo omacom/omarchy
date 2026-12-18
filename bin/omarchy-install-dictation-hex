@@ -8,10 +8,10 @@ set -e
 echo "Installing Hex dictation..."
 omarchy-pkg-add hex-bin
 # Download the speech model here, with progress, instead of silently on first launch.
-hex model install
+/usr/bin/hex model install
 systemctl --user enable hex.service
 # Launching through the CLI saves this session's display environment for the unit before starting it.
-hex start
+/usr/bin/hex start
 omarchy-dictation-use hex
 omarchy-restart-hyprctl
 omarchy-notification-send -g  "$(omarchy-i18n dictation.hexReady)" "$(omarchy-i18n dictation.hint)" -t 10000
