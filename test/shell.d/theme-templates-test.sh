@@ -79,10 +79,11 @@ yellow = "rgb(220, 200, 80)"
 magenta = "rgba(200, 100, 200, 1)"
 cyan = "0xFF44CCCC"
 button_background = "rgba(48,48,48,1)"
+hyprland_inactive_border = "rgba(584e51aa)"
 EOF
-printf 'accent={{ accent }} background={{ background }} foreground={{ foreground }} red={{ red }} green={{ green }} blue={{ blue }} yellow={{ yellow }} magenta={{ magenta }} cyan={{ cyan }} dark={{ dark_background }} bright={{ bright_red }} button={{ button_background }}\n' >"$rgba_themed/probe.txt.tpl"
+printf 'accent={{ accent }} background={{ background }} foreground={{ foreground }} red={{ red }} green={{ green }} blue={{ blue }} yellow={{ yellow }} magenta={{ magenta }} cyan={{ cyan }} dark={{ dark_background }} bright={{ bright_red }} button={{ button_background }} hypr={{ hypr_gradient hyprland_inactive_border rgba(595959aa) }}\n' >"$rgba_themed/probe.txt.tpl"
 HOME="$rgba_home" XDG_STATE_HOME="$rgba_home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
-rgba_expected='accent=#3264eb background=#202020 foreground=#f0f0f0 red=#ff4444 green=#44cc88 blue=#3264EB yellow=#dcc850 magenta=#c864c8 cyan=#44CCCC dark=#181818 bright=#ff6969 button=#303030'
+rgba_expected='accent=#3264eb background=#202020 foreground=#f0f0f0 red=#ff4444 green=#44cc88 blue=#3264EB yellow=#dcc850 magenta=#c864c8 cyan=#44CCCC dark=#181818 bright=#ff6969 button=#303030 hypr="rgba(584e51aa)"'
 [[ $(<"$rgba_next/probe.txt") == "$rgba_expected" ]] ||
   fail "non-hex palette colors render normalized template values: $(<"$rgba_next/probe.txt")"
 if unresolved=$(grep -R -l '{{' "$rgba_next"); then
@@ -187,10 +188,18 @@ assertSurfaces('mid-dark', midGray, {
   defaultHover: '#817373',
   defaultChecked: '#5f5555'
 })
+const unlitGray = resolve('mode = "dark"\naccent = "#82aaff"\nbackground = "#555555"\nforeground = "#ffffff"\nred = "#ff5555"\n')
+assertEqual(unlitGray.button_background, '#555555', 'a dark mid-gray button skips an unreadable lift')
+assertEqual(unlitGray.button_foreground, '#ffffff', 'a dark mid-gray button keeps its readable light label')
+assert(contrast(unlitGray.button_foreground, unlitGray.button_background) >= 4.5, 'a dark mid-gray button keeps normal label contrast')
 const overrideToml = 'mode = "dark"\naccent = "#ff0000"\nbackground = "#2d353b"\nforeground = "#d3c6aa"\nbutton_alternate_background = "#ffffff"\n'
 const override = resolve(overrideToml)
 assertEqual(override.button_alternate_background, '#ffffff', 'an explicit alternate button background is preserved')
-assertEqual(override.button_foreground, '#000000', 'button label selection checks an explicit alternate background')
+assert(contrast(override.button_foreground, override.button_background) >= 4.5, 'an explicit alternate background keeps the normal button label readable')
+const explicitWhiteAlt = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_alternate_background = "#ffffff"\n')
+assertEqual(explicitWhiteAlt.button_alternate_background, '#ffffff', 'a white explicit alternate background is preserved')
+assertEqual(explicitWhiteAlt.button_foreground, '#e0e0e0', 'a conflicting alternate override does not replace the readable normal label')
+assert(contrast(explicitWhiteAlt.button_foreground, explicitWhiteAlt.button_background) >= 4.5, 'a conflicting alternate override keeps normal label contrast')
 const baselineButton = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\n')
 const invalidOverrides = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "nope"\nbutton_foreground = "not-a-color"\nbutton_alternate_background = "var(--bg)"\nbutton_negative = "var(--red)"\nbutton_positive = "#12"\n')
 for (const key of ['button_background', 'button_foreground', 'button_alternate_background', 'button_negative', 'button_positive']) {
@@ -217,10 +226,14 @@ const alphaOverrideForms = resolve('mode = "dark"\naccent = "#ff0000"\nbackgroun
 for (const [key, expected] of Object.entries({ button_background: '#303030', button_foreground: '#e0e0e0', button_alternate_background: '#ffffff', button_negative: '#ff2222' })) {
   assertEqual(alphaOverrideForms[key], expected, `an #rrggbbaa ${key} override is normalized with alpha ignored`)
 }
-const paletteForms = resolve('mode = "dark"\naccent = "rgb(50, 100, 235)"\nbackground = "0XFF202020"\nforeground = " #f0f0f0 "\nred = "rgba(255, 68, 68, 1)"\ngreen = "#44cc88aa"\nblue = "0xFF3264EB"\n')
+const paletteForms = resolve('mode = "dark"\naccent = "rgb(50, 100, 235)"\nbackground = "0XFF202020"\nforeground = " #f0f0f0 "\nred = "rgba(255, 68, 68, 1)"\ngreen = "#44cc88aa"\nblue = "0xFF3264EB"\nhyprland_active_border = "rgba(33ccffee) rgba(00ff99ee) 45deg"\nhyprland_inactive_border = "rgba(584e51aa)"\n')
 for (const [key, expected] of Object.entries({ accent: '#3264eb', background: '#202020', foreground: '#f0f0f0', red: '#ff4444', green: '#44cc88', blue: '#3264EB' })) {
   assertEqual(paletteForms[key], expected, `a supported ${key} palette form is normalized to #rrggbb`)
 }
+assertEqual(paletteForms.hyprland_active_border, 'rgba(33ccffee) rgba(00ff99ee) 45deg', 'a gradient border spec keeps its raw colors')
+assertEqual(paletteForms.hyprland_inactive_border, 'rgba(584e51aa)', 'a single-stop border keeps its alpha')
+const malformedAlpha = resolve('mode = "dark"\naccent = "rgba(1,2,3,.)"\nbackground = "#000000"\nforeground = "#ffffff"\n')
+assertEqual(malformedAlpha.accent, 'rgba(1,2,3,.)', 'a malformed rgba alpha is not accepted as a color')
 const paletteHex = resolve('mode = "dark"\naccent = "#3264eb"\nbackground = "#202020"\nforeground = "#f0f0f0"\nred = "#ff4444"\ngreen = "#44cc88"\nblue = "#3264EB"\n')
 for (const key of ['dark_background', 'bright_red', 'button_background', 'button_foreground', 'button_negative', 'button_active']) {
   assertEqual(paletteForms[key], paletteHex[key], `${key} derives from the normalized palette rather than raw non-hex input`)
