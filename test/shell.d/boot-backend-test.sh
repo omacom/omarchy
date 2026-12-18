@@ -64,6 +64,13 @@ printf '%s\n' "$*" >>"$SUDO_LOG"
 if [[ ${FAIL_SUDO:-} == "cp-defaults" && $1 == "cp" && "$*" == *"default/limine/limine.conf"* ]]; then
   exit 1
 fi
+# cp-partial-backup truncates the staged backup copy and fails, modelling
+# a short ESP write while backing up: the previous backup must survive
+# because only its staging file was written.
+if [[ ${FAIL_SUDO:-} == "cp-partial-backup" && $1 == "cp" && "${@: -1}" == *".bak.omarchy-refresh.new" ]]; then
+  printf 'partial backup\n' >"${@: -1}"
+  exit 1
+fi
 # cp-partial truncates the staged copy and fails, modelling a short write
 # to the ESP: the live menu must survive because only the staging file was
 # written.
@@ -103,7 +110,9 @@ refresh_limine() {
 refresh_limine "$tmp/inactive"
 [[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves boot files alone before activation" "$(<"$tmp/sudo.log")"
 refresh_limine "$tmp/limine.enabled"
-grep -Fxq 'cp -T /boot/limine.conf /boot/limine.conf.bak' "$tmp/sudo.log" || fail "Limine refresh backs up the existing config"
+grep -Fxq 'cp -T /boot/limine.conf /boot/limine.conf.bak.omarchy-refresh.new' "$tmp/sudo.log" || fail "Limine refresh stages the backup beside the previous backup"
+grep -Fxq 'cmp -s /boot/limine.conf /boot/limine.conf.bak.omarchy-refresh.new' "$tmp/sudo.log" || fail "Limine refresh verifies the staged backup"
+grep -Fxq 'mv -f /boot/limine.conf.bak.omarchy-refresh.new /boot/limine.conf.bak' "$tmp/sudo.log" || fail "Limine refresh renames the staged backup into place"
 grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf.omarchy-refresh.new" "$tmp/sudo.log" || fail "Limine refresh stages the default config beside the live menu"
 grep -Fxq "cmp -s $ROOT/default/limine/limine.conf /boot/limine.conf.omarchy-refresh.new" "$tmp/sudo.log" || fail "Limine refresh verifies the staged config"
 grep -Fxq 'mv -f /boot/limine.conf.omarchy-refresh.new /boot/limine.conf' "$tmp/sudo.log" || fail "Limine refresh renames the staged config into place"
@@ -118,7 +127,9 @@ fi
 pass "Limine refresh stops immediately when sudo is denied"
 
 LIMINE_CONF=missing refresh_limine "$tmp/limine.enabled"
-! grep -q 'limine.conf.bak' "$tmp/sudo.log" && grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf.omarchy-refresh.new" "$tmp/sudo.log" ||
+! grep -Fxq 'cp -T /boot/limine.conf /boot/limine.conf.bak.omarchy-refresh.new' "$tmp/sudo.log" &&
+  ! grep -Fxq 'mv -f /boot/limine.conf.bak.omarchy-refresh.new /boot/limine.conf.bak' "$tmp/sudo.log" &&
+  grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf.omarchy-refresh.new" "$tmp/sudo.log" ||
   fail "Limine refresh restores a missing config without trying to back it up" "$(<"$tmp/sudo.log")"
 pass "Limine refresh restores a missing config"
 
@@ -155,7 +166,8 @@ unset FAIL_SUDO
 if FAIL_SUDO=cp-defaults refresh_limine "$tmp/limine.enabled"; then
   fail "Limine refresh returns a failure when the config copy fails"
 fi
-grep -Fxq 'cp -T /boot/limine.conf /boot/limine.conf.bak' "$tmp/sudo.log" &&
+grep -Fxq 'cp -T /boot/limine.conf /boot/limine.conf.bak.omarchy-refresh.new' "$tmp/sudo.log" &&
+  grep -Fxq 'mv -f /boot/limine.conf.bak.omarchy-refresh.new /boot/limine.conf.bak' "$tmp/sudo.log" &&
   grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf.omarchy-refresh.new" "$tmp/sudo.log" &&
   ! grep -Fxq 'mv -f /boot/limine.conf.omarchy-refresh.new /boot/limine.conf' "$tmp/sudo.log" &&
   ! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
@@ -165,7 +177,8 @@ pass "Limine refresh stops after a failed copy"
 if FAIL_SUDO=cp refresh_limine "$tmp/limine.enabled"; then
   fail "Limine refresh returns a failure when the backup copy fails"
 fi
-grep -Fxq 'cp -T /boot/limine.conf /boot/limine.conf.bak' "$tmp/sudo.log" &&
+grep -Fxq 'cp -T /boot/limine.conf /boot/limine.conf.bak.omarchy-refresh.new' "$tmp/sudo.log" &&
+  ! grep -Fxq 'mv -f /boot/limine.conf.bak.omarchy-refresh.new /boot/limine.conf.bak' "$tmp/sudo.log" &&
   ! grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf.omarchy-refresh.new" "$tmp/sudo.log" &&
   ! grep -Fxq 'mv -f /boot/limine.conf.omarchy-refresh.new /boot/limine.conf' "$tmp/sudo.log" &&
   ! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
@@ -186,6 +199,8 @@ grep -qx 'old menu' "$tmp/esp/limine.conf.bak" ||
   fail "staged Limine refresh backs up the old menu on a real ESP"
 [[ ! -e $tmp/esp/limine.conf.omarchy-refresh.new ]] ||
   fail "staged Limine refresh leaves its staging file behind"
+[[ ! -e $tmp/esp/limine.conf.bak.omarchy-refresh.new ]] ||
+  fail "staged Limine refresh leaves its backup staging file behind"
 pass "Limine refresh stages and renames the template on a real ESP"
 
 printf 'old menu\n' >"$tmp/esp/limine.conf"
@@ -199,6 +214,21 @@ fi
 ! grep -Fxq 'limine-update' "$tmp/sudo.log" ||
   fail "a partial staged copy never rebuilds the loader" "$(<"$tmp/sudo.log")"
 pass "a partial staged copy leaves the live menu unchanged"
+
+printf 'old menu\n' >"$tmp/esp/limine.conf"
+printf 'previous backup\n' >"$tmp/esp/limine.conf.bak"
+if OMARCHY_LIMINE_DEFAULTS="$tmp/limine-defaults" FAIL_SUDO=cp-partial-backup refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when the staged backup copy is partial"
+fi
+[[ $(<"$tmp/esp/limine.conf") == "old menu" ]] ||
+  fail "a partial staged backup copy leaves the live menu unchanged" "$(cat "$tmp/esp/limine.conf")"
+[[ $(<"$tmp/esp/limine.conf.bak") == "previous backup" ]] ||
+  fail "a partial staged backup copy leaves the previous backup unchanged" "$(cat "$tmp/esp/limine.conf.bak")"
+[[ ! -e $tmp/esp/limine.conf.omarchy-refresh.new && ! -e $tmp/esp/limine.conf.bak.omarchy-refresh.new ]] ||
+  fail "a partial staged backup copy cleans up its staging files"
+! grep -Fxq 'limine-update' "$tmp/sudo.log" ||
+  fail "a partial staged backup copy never rebuilds the loader" "$(<"$tmp/sudo.log")"
+pass "a partial staged backup copy leaves the previous backup unchanged"
 unset FAIL_SUDO OMARCHY_LIMINE_DEFAULTS
 
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
