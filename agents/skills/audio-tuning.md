@@ -15,7 +15,7 @@ Always build and test tunings directly through `omarchy-audio-tuning` rather tha
 
 - Wire left and right biquad chains explicitly rather than letting PipeWire duplicate a mono graph; the final limiter is stereo and must track both channels together so bass transients do not shift the stereo image.
 - End every graph in `lsp-plugins-lv2` (`http://lsp-plug.in/plugins/lv2/limiter_stereo`) with `"alr" = 0` and `"boost" = 0` (both default to enabled and cause level-dependent tonal drift), `"th" = 0.891` (`-1.0 dBFS`), and `"g_in"` tuned for clean headroom.
-- Keep the exact node names and pinning properties: `capture.props` must set `node.name = "omarchy_speaker_tuning"` and `media.class = Audio/Sink` (`node.description = "Laptop Speakers"`), and `playback.props` must set `node.name = "omarchy_speaker_tuning_output"`, `node.passive = true`, `target.object = "@SPEAKER_SINK@"`, `node.dont-move = true`, `node.dont-fallback = true`, and `node.linger = true`.
+- Keep the exact node names and pinning properties: `capture.props` must set `node.name = "omarchy_speaker_tuning"`, `media.class = Audio/Sink` and `node.pause-on-idle = false` (`node.description = "Laptop Speakers"`), and `playback.props` must set `node.name = "omarchy_speaker_tuning_output"`, `node.passive = true`, `node.pause-on-idle = false`, `target.object = "@SPEAKER_SINK@"`, `node.dont-move = true`, `node.dont-fallback = true`, and `node.linger = true`.
 - Gate narrowly in `tuning.conf`: prefer `match_sku` (exact DMI `product_sku`, case-insensitive) over `match_dmi`, and use `match_command` when firmware or package preconditions also apply. Leave dots unescaped in `sink_pattern` because it is passed to `awk` as a string.
 
 ## Measuring with a Microphone
