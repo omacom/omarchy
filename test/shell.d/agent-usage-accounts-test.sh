@@ -13,6 +13,37 @@ source "$SHELL_TEST_DIR/agent-usage-helpers.sh"
 
 agent_sandbox
 
+# ------------------------------------------------------------------ copilot
+
+python3 - <<'PY'
+from agent_usage_fixtures import *
+
+sandbox()
+copilot_home = home() / ".copilot"
+copilot_home.mkdir()
+bin_dir = home() / "bin"
+bin_dir.mkdir()
+os.environ["PATH"] = str(bin_dir)
+os.environ["COPILOT_QUOTA_TOKEN"] = "quota-fixture"
+quota = {"quota_snapshots": {"premium_interactions": {"entitlement": 100, "remaining": 75}}}
+
+with FakeHttp({"https://api.github.com/copilot_internal/user": quota}) as http:
+  record = collect("copilot", "--force")
+  expect("a residual Copilot home cannot activate quota after uninstall",
+         (record["ready"], record["limits"], http.count), (False, [], 0), record)
+
+  copilot = bin_dir / "copilot"
+  copilot.touch(mode=0o755)
+  record = collect("copilot", "--force")
+  expect("an installed Copilot with a home still shows quota", record["limits"][0]["percent"], 0.25, record)
+
+  copilot.unlink()
+  copilot_home.rmdir()
+  write_json(config_home() / "omarchy" / "agents" / "copilot.json", {"remote": True})
+  record = collect("copilot", "--force")
+  expect("explicit Copilot quota opt-in works without the CLI or its home", record["limits"][0]["percent"], 0.25, record)
+PY
+
 # ------------------------------------------------------------------- claude
 
 python3 - <<'PY'
