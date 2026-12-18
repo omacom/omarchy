@@ -898,3 +898,73 @@ printf '[]\n' >"$sweep_hist"
 [[ ! -e $sweep_dir/kept.png && ! -e $sweep_dir/kept-kind.png ]] || fail "clipboard orphan sweep removes aged images after history is cleared"
 [[ $(<"$sweep_dir/recent.png") == "recent" ]] || fail "clipboard orphan sweep still preserves recent images on empty history"
 pass "clipboard orphan sweep cleans aged images when history is empty"
+
+# Refocusing target windows and universal paste dispatch after overlay click dismissal.
+cat >"$TMPDIR/bin/hyprctl" <<'EOF'
+#!/bin/bash
+if [[ ${1:-} == "activewindow" && ${2:-} == "-j" ]]; then
+  printf '{"address":"%s"}\n' "${HYPR_ACTIVE_WINDOW:-}"
+  exit 0
+fi
+if [[ ${1:-} == "dispatch" ]]; then
+  if [[ ${2:-} == "o.universal_paste" && ${HYPR_FAIL_UNIVERSAL_PASTE:-0} == "1" ]]; then
+    exit 7
+  fi
+  printf 'dispatch:%s\n' "$2" >>"${EVENT_LOG}"
+  exit 0
+fi
+exit 1
+EOF
+chmod +x "$TMPDIR/bin/hyprctl"
+
+cat >"$TMPDIR/bin/wtype" <<'EOF'
+#!/bin/bash
+printf 'wtype:%s\n' "$*" >>"${EVENT_LOG}"
+EOF
+chmod +x "$TMPDIR/bin/wtype"
+
+event_log="$TMPDIR/refocus-events"
+
+: >"$event_log"
+HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-menu-emoji-insert" --window beef "😀"
+[[ $(<"$TMPDIR/copied-emoji") == "😀" ]] || fail "emoji insert copies emoji with --window"
+[[ $(<"$event_log") == $'dispatch:hl.dsp.focus({ window = "address:0xbeef" })\ndispatch:o.universal_paste' ]] ||
+  fail "emoji insert refocuses target window and dispatches universal paste when focus moved" "$(<"$event_log")"
+pass "emoji insert refocuses target window and dispatches universal paste when focus moved"
+
+: >"$event_log"
+HYPR_ACTIVE_WINDOW="0xbeef" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "😀"
+[[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
+  fail "emoji insert skips refocus when target window is already focused" "$(<"$event_log")"
+pass "emoji insert skips refocus when target window is already focused"
+
+: >"$event_log"
+HYPR_ACTIVE_WINDOW="0xbeef" HYPR_FAIL_UNIVERSAL_PASTE="1" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-menu-emoji-insert" --window 0xBEEF "😀"
+[[ $(<"$event_log") == "wtype:-M shift -k Insert -m shift" ]] ||
+  fail "emoji insert falls back to Shift+Insert when o.universal_paste is unavailable" "$(<"$event_log")"
+pass "emoji insert falls back to Shift+Insert when o.universal_paste is unavailable"
+
+: >"$event_log"
+HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-emoji" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-menu-emoji-insert" --window 'bad;id' "😀"
+[[ $(<"$event_log") == "dispatch:o.universal_paste" ]] ||
+  fail "emoji insert ignores malformed --window address" "$(<"$event_log")"
+pass "emoji insert ignores malformed --window address"
+
+printf '[{"type":"text","text":"hello"}]\n' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
+: >"$event_log"
+HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-text" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --universal --window 0xbeef --history-index 0
+[[ $(<"$event_log") == $'dispatch:hl.dsp.focus({ window = "address:0xbeef" })\ndispatch:o.universal_paste' ]] ||
+  fail "clipboard text paste refocuses target window and dispatches universal paste" "$(<"$event_log")"
+pass "clipboard text paste refocuses target window and dispatches universal paste"
+
+: >"$event_log"
+HYPR_ACTIVE_WINDOW="0xdead" EVENT_LOG="$event_log" WL_COPY_OUT="$TMPDIR/copied-file" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-file" --window 0xbeef image/png "$TMPDIR/image.png"
+[[ $(<"$event_log") == $'dispatch:hl.dsp.focus({ window = "address:0xbeef" })\ndispatch:o.universal_paste' ]] ||
+  fail "clipboard file paste refocuses target window and dispatches universal paste" "$(<"$event_log")"
+pass "clipboard file paste refocuses target window and dispatches universal paste"

@@ -695,6 +695,20 @@ function summonAction(action) {
   return { id: match[1], payload: match[2] || "{}" }
 }
 
+// Identifies the target paste overlay when a menu item opens Emoji or Clipboard
+// History through a wrapper command (e.g. a user extension wrapping the action).
+// Unrelated menu actions return "" so they never hand off a stale target window.
+function overlayTargetForAction(id, action) {
+  var command = String(action || "")
+  var summon = summonAction(command)
+  if (summon) return summon.id === "omarchy.menu" ? "" : summon.id
+  if (id === "trigger.emoji" || /\bomarchy-menu-emoji\b/.test(command) || /\bomarchy\.emojis\b/.test(command))
+    return "omarchy.emojis"
+  if (id === "trigger.clipboard-history" || /\bomarchy-menu-clipboard\b/.test(command) || /\bomarchy\.clipboard\b/.test(command))
+    return "omarchy.clipboard"
+  return ""
+}
+
 
 // Multi-select requests return stable values, without icons, in option order.
 function dmenuValue(option) {
@@ -781,6 +795,7 @@ function applyTranslations(items, catalog) {
 if (typeof module !== "undefined") {
   module.exports = {
     summonAction: summonAction,
+    overlayTargetForAction: overlayTargetForAction,
     guardReaders: GUARD_READERS,
     guardScript: guardScript,
     stripJsonc: stripJsonc,
