@@ -78,23 +78,39 @@ assertEqual(
 
 const fullyCharged = 4
 assert(
-  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 1.0, state: fullyCharged }, false, false, fullyCharged),
+  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 1.0, state: fullyCharged }, false),
   'battery re-arms charge limit once a one-time top-up reaches fully charged'
 )
 assert(
-  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.996, state: charging }, false, false, fullyCharged),
+  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.996, state: charging }, false),
   'battery re-arms charge limit once a one-time top-up rounds to 100%'
 )
 assert(
-  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.88, state: charging }, false, false, fullyCharged),
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.88, state: charging }, false),
   'battery keeps one-time top-up active while still charging below 100%'
 )
 assert(
-  battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.88, state: discharging }, true, false, fullyCharged),
-  'battery re-arms charge limit when unplugged after a one-time top-up'
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.91, state: fullyCharged }, false),
+  'battery keeps one-time top-up active when UPower reports fully charged at 91%'
 )
 assert(
-  !battery.shouldRearmChargeLimit(false, { isPresent: true, percentage: 1.0, state: fullyCharged }, false, false, fullyCharged),
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, state: fullyCharged }, false),
+  'battery keeps one-time top-up active when the percentage is missing'
+)
+assert(
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: Infinity, state: fullyCharged }, false),
+  'battery keeps one-time top-up active when the percentage is not finite'
+)
+assert(
+  !battery.shouldRearmChargeLimit(true, { isPresent: false, percentage: 1 }, false),
+  'battery keeps one-time top-up active when the device is missing'
+)
+assert(
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 1, state: discharging }, true),
+  'battery leaves charge limit re-arm on battery to the unplug debounce'
+)
+assert(
+  !battery.shouldRearmChargeLimit(false, { isPresent: true, percentage: 1.0, state: fullyCharged }, false),
   'battery does not re-arm charge limit when one-time top-up is not active'
 )
 // Usage history: hourly tallies of screen-on and plugged-in seconds.
@@ -130,3 +146,22 @@ assert(battery.shouldSaveUsage(at(1, 3590), 30, { at: at(2, 10), level: 30 }, fa
 assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 40), level: 30 }, true), 'usage saves when forced by power or screen change')
 
 JS
+
+if command -v quickshell >/dev/null && command -v dbus-daemon >/dev/null && command -v bwrap >/dev/null &&
+  python3 -c 'from gi.repository import Gio' 2>/dev/null; then
+  if ! output=$(timeout 20 bwrap --unshare-all --die-with-parent --clearenv \
+    --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
+    --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --tmpfs /sys \
+    --dir /etc \
+    --ro-bind "$ROOT" /project --chdir /project --setenv PATH /usr/bin \
+    /usr/bin/bash -c '
+      printf "fixture:x:%s:%s::/tmp:/bin/bash\n" "$(id -u)" "$(id -g)" >/etc/passwd
+      exec /usr/bin/python3 /project/test/shell.d/fixtures/battery-top-up.py "$@"
+    ' fixture "$@" 2>&1); then
+    fail "battery top-up restores the limit only after sustained unplug" "$output"
+  fi
+  printf '%s\n' "$output"
+  pass "battery top-up restores the limit only after sustained unplug"
+else
+  skip "Quickshell, dbus-daemon, Bubblewrap and Python Gio are needed for the top-up fixture"
+fi
