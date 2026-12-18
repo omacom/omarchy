@@ -13,6 +13,7 @@ trap 'rm -rf "$rtmp"' EXIT
 mkdir -p "$rtmp/bin" "$rtmp/sys" "$rtmp/sleep"
 sed -e "s|/sys/power/|$rtmp/sys/|g" \
   -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
+  -e "s|/etc/pacman.d|$rtmp/pacman.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|/swap/swapfile|$rtmp/swapfile|g" \
   -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
@@ -330,3 +331,29 @@ LC_ALL='' PROMPT_LOG="$rtmp/prompt" SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup ||
 [[ $(<"$rtmp/prompt") == "confirm Use 31Gi on boot drive to make hibernation available?" ]] ||
   fail "hibernation setup reads memory size independently of the user's locale"
 pass "hibernation setup reads memory size independently of the user's locale"
+
+# Exercise the ALPM target list and the transient policy without changing the host.
+sed -e "s|/run/systemd/sleep.conf.d|$rtmp/sleep-policy|g" -e 's|/\$builtin|"$rtmp"/$builtin|g' "$ROOT/bin/omarchy-hibernation-kernel-guard" >"$rtmp/guard"
+printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/systemd-detect-virt"
+chmod +x "$rtmp/bin/systemd-detect-virt"
+guard() { rtmp="$rtmp" PATH="$rtmp/bin:$PATH" bash "$rtmp/guard" "$@"; }
+printf 'usr/lib/modules/other-kernel/modules.builtin\n' | guard
+[[ ! -e $rtmp/sleep-policy ]] || fail "an unrelated kernel upgrade leaves sleep available"
+printf 'usr/lib/modules/%s/modules.builtin\n' "$(uname -r)" | guard
+policy=$rtmp/sleep-policy/90-omarchy-kernel-upgrade.conf
+for mode in Hibernation HybridSleep SuspendThenHibernate; do
+  grep -Fxq "Allow$mode=no" "$policy" || fail "kernel upgrade must disable $mode for this boot"
+done
+pass "only an update touching the running kernel pauses disk-backed sleep"
+rm -f "$policy"
+installed=$rtmp/usr/lib/modules/$(uname -r)/modules.builtin
+mkdir -p "${installed%/*}"
+touch "$installed"
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/pacman"
+chmod +x "$rtmp/bin/pacman"
+guard --check-installed
+[[ ! -e $policy ]] || fail "installing the guard keeps the matching kernel available"
+rm "$installed"
+guard --check-installed
+[[ -e $policy ]] || fail "the first update also pauses hibernation if it already replaced the kernel"
+pass "installing the hook detects an already replaced kernel"

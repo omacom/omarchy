@@ -26,6 +26,9 @@ if swapon --show | grep -q "$SWAP_FILE"; then
   sudo swapoff "$SWAP_FILE"
 fi
 
+sudo rm -f /etc/pacman.d/hooks/90-omarchy-hibernation-kernel.hook \
+  /run/systemd/sleep.conf.d/90-omarchy-kernel-upgrade.conf || exit 1
+
 # Remove what turns the swapfile on only to hibernate
 if [[ -f /etc/systemd/system/omarchy-hibernate-swap.service ]]; then
   sudo systemctl disable omarchy-hibernate-swap.service || exit 1
