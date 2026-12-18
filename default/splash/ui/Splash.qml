@@ -262,6 +262,12 @@ PanelWindow {
     focus: true
     echoMode: TextInput.Password
 
+    // Re-acquire Qt Quick activeFocus if the seat drops and re-adds the
+    // keyboard capability (e.g. suspend/resume or VT switch).
+    onActiveFocusChanged: {
+      if (!activeFocus && window.visible) Qt.callLater(() => forceActiveFocus())
+    }
+
     onTextChanged: {
       if (text === "") return
       window.password.append(text)
