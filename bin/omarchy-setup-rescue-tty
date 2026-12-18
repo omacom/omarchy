@@ -1,0 +1,121 @@
+#!/bin/bash
+
+# omarchy:summary=Configure a dedicated kmscon virtual terminal for the TTY rescue console
+# omarchy:args=[--enable|--disable] [--vt tty6]
+# omarchy:examples=omarchy setup rescue-tty | omarchy setup rescue-tty --enable --vt tty6 | omarchy setup rescue-tty --disable
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+ETC_DIR=${OMARCHY_RESCUE_ETC_DIR:-/etc}
+if [[ -z ${OMARCHY_RESCUE_SUDO+x} ]]; then
+  SUDO_CMD="sudo"
+else
+  SUDO_CMD="$OMARCHY_RESCUE_SUDO"
+fi
+
+action=""
+vt="tty6"
+
+usage() {
+  echo "Usage: omarchy-setup-rescue-tty [--enable|--disable] [--vt tty2..tty9]" >&2
+}
+
+run_priv() {
+  if [[ -n $SUDO_CMD ]]; then
+    "$SUDO_CMD" "$@"
+  else
+    "$@"
+  fi
+}
+
+while (( $# )); do
+  case "$1" in
+    --enable)
+      action="enable"
+      shift
+      ;;
+    --disable)
+      action="disable"
+      shift
+      ;;
+    --vt)
+      vt=${2:?--vt requires a value like tty6}
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage
+      exit 1
+      ;;
+  esac
+done
+
+if [[ ! $vt =~ ^tty[2-9]$ ]]; then
+  echo "Error: rescue VT must be tty2 through tty9 (refusing '$vt' to protect tty1)." >&2
+  exit 1
+fi
+
+if omarchy-cmd-missing kmscon; then
+  echo "Error: kmscon is not installed. Install it first with: omarchy pkg add kmscon" >&2
+  exit 1
+fi
+
+vt_num=${vt#tty}
+unit="kmsconvt@${vt}.service"
+kmscon_conf="$ETC_DIR/kmscon/kmscon.conf"
+profile_hook="$ETC_DIR/profile.d/omarchy-rescue-tty.sh"
+
+if [[ -z $action ]]; then
+  if systemctl is-enabled "$unit" &>/dev/null; then
+    if gum confirm "Disable kmscon rescue console on $vt?"; then
+      action="disable"
+    else
+      exit 0
+    fi
+  else
+    if gum confirm "Enable kmscon AI rescue console on $vt (Ctrl+Alt+F$vt_num)?"; then
+      action="enable"
+    else
+      exit 0
+    fi
+  fi
+fi
+
+if [[ $action == "enable" ]]; then
+  if [[ ! -e $kmscon_conf ]]; then
+    run_priv install -d -m 755 "$ETC_DIR/kmscon"
+    run_priv tee "$kmscon_conf" >/dev/null <<'EOF'
+# Omarchy below-Hyprland DRM/KMS rescue console
+drm
+font-engine=pango
+font-size=0
+term=xterm-256color
+sb-size=10000
+mouse
+palette=base16-dark
+EOF
+  fi
+
+  run_priv install -d -m 755 "$ETC_DIR/profile.d"
+  # omarchy:heredoc-expands paths=none -- vt and vt_num are validated against ^tty[2-9]$
+  run_priv tee "$profile_hook" >/dev/null <<EOF
+# Auto-launch the Omarchy TTY rescue console when logging into $vt
+if [[ \${XDG_VTNR:-} == "$vt_num" && -t 0 && -z \${OMARCHY_RESCUE_ACTIVE:-} ]] && command -v omarchy-system-rescue >/dev/null 2>&1; then
+  export OMARCHY_RESCUE_ACTIVE=1
+  exec omarchy-system-rescue
+fi
+EOF
+  run_priv chmod 644 "$profile_hook"
+
+  run_priv systemctl stop "getty@${vt}.service" 2>/dev/null || true
+  run_priv systemctl enable --now "$unit"
+  echo "Enabled kmscon rescue console on $vt (switch with Ctrl+Alt+F$vt_num)."
+else
+  run_priv systemctl disable --now "$unit" 2>/dev/null || true
+  run_priv rm -f "$profile_hook"
+  echo "Disabled kmscon rescue console on $vt."
+fi
