@@ -16,19 +16,22 @@ if o.shell_succeeds(o.shell_quote(nvidia)) then
   -- GSK_RENDERER with hl.env in your Hyprland config, which loads after this.
   hl.env("GSK_RENDERER", "gl")
 
-  -- On hybrid laptops the display is wired to the iGPU, so forcing NVIDIA's
-  -- VA-API/GLX drivers globally breaks Chromium-based browsers (black video).
-  -- Only apply those when NVIDIA actually drives the display.
-  local nvidia_is_display = o.shell_succeeds(o.shell_quote(nvidia_display))
-  if o.shell_succeeds(o.shell_quote(nvidia_gsp)) then
+  local has_gsp = o.shell_succeeds(o.shell_quote(nvidia_gsp))
+  if has_gsp or o.shell_succeeds(o.shell_quote(nvidia_without_gsp)) then
+    -- libva-nvidia-driver's egl backend is broken on driver 525+ (including the
+    -- 580xx branch for Maxwell/Pascal/Volta), and its direct backend does not
+    -- require GSP firmware.
     hl.env("NVD_BACKEND", "direct")
-    if nvidia_is_display then
-      hl.env("LIBVA_DRIVER_NAME", "nvidia")
-      hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
-    end
-  elseif o.shell_succeeds(o.shell_quote(nvidia_without_gsp)) then
-    hl.env("NVD_BACKEND", "egl")
-    if nvidia_is_display then
+
+    -- On hybrid laptops the display is wired to the iGPU, so forcing NVIDIA's
+    -- VA-API/GLX drivers globally breaks Chromium-based browsers (black video).
+    -- Only apply those when NVIDIA actually drives the display; non-GSP cards
+    -- do not install libva-nvidia-driver by default, so leave LIBVA_DRIVER_NAME
+    -- unset there and let libva auto-detect if installed.
+    if o.shell_succeeds(o.shell_quote(nvidia_display)) then
+      if has_gsp then
+        hl.env("LIBVA_DRIVER_NAME", "nvidia")
+      end
       hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
     end
   end
