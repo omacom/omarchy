@@ -48,6 +48,7 @@ wait).
 | `panel`      | Floating window (e.g. OSD)                     |
 | `overlay`    | Fullscreen overlay (e.g. background picker)    |
 | `menu`       | Summoned menu surface                          |
+| `menu-entries` | Rows added to the menu, from a menu file ([`menu.md`](menu.md#menu-rows-from-plugins)) |
 | `service`    | Headless singleton, no UI                      |
 
 Only one full bar option is active at a time. The built-in `omarchy.bar` is

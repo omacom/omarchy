@@ -12,6 +12,7 @@ const kindEntryPoints = {
   'bar': 'bar',
   'bar-widget': 'barWidget',
   'menu': 'menu',
+  'menu-entries': 'menuEntries',
   'overlay': 'overlay',
   'panel': 'panel',
   'service': 'service'
