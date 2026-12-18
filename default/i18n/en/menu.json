@@ -1562,6 +1562,9 @@
   "update.hardware.trackpad": {
     "label": "Trackpad"
   },
+  "appearance.top-bar.scenes": {
+    "label": "Scenes"
+  },
   "update.hardware.ram-tuning": {
     "label": "RAM Tuning",
     "description": "Retune zram, reclaim, and GPU memory for installed RAM"
