@@ -21,6 +21,7 @@ assertEqual(dock.normalizePosition(undefined), 'bottom', 'dock sits at the botto
 assert(dock.isVertical('right') && !dock.isVertical('top'), 'dock runs vertically on the left and right')
 assertEqual(dock.normalizeVisibility(undefined), 'first-app', 'dock hides once its workspace has a window by default')
 assertEqual(dock.normalizeVisibility('always'), 'always', 'dock accepts a valid visibility')
+assertEqual(dock.normalizeVisibility('empty-workspace'), 'empty-workspace', 'dock accepts empty-workspace mode')
 assertEqual(dock.normalizeVisibility('off'), 'off', 'dock can be turned off')
 assertEqual(dock.normalizeVisibility('sometimes'), 'first-app', 'dock falls back from an unknown visibility')
 assertEqual(dock.normalizeVisibility(undefined, true), 'hidden', 'a config that auto-hid the dock keeps it hidden')
@@ -328,8 +329,10 @@ omarchy_dock visibility always >/dev/null
 jq -e '.dock.visibility == "always"' "$home/.config/omarchy/shell.json" >/dev/null ||
   fail "dock visibility is saved" "$(cat "$home/.config/omarchy/shell.json")"
 [[ $(omarchy_dock visibility) == "always" ]] || fail "dock visibility reads back"
+omarchy_dock visibility empty-workspace >/dev/null
+[[ $(omarchy_dock visibility) == "empty-workspace" ]] || fail "dock visibility reads back empty-workspace"
 if omarchy_dock visibility sometimes 2>/dev/null; then
-  fail "dock visibility rejects anything but always, first-app, hidden, and off"
+  fail "dock visibility rejects an unknown mode"
 fi
 omarchy_dock visibility first-app >/dev/null
 

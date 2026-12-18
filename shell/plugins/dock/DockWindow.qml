@@ -60,21 +60,42 @@ PanelWindow {
     }
     return false
   }
+
+  function specialWorkspaceHasWindows() {
+    var ipc = monitor ? monitor.lastIpcObject : null
+    var special = ipc ? ipc.specialWorkspace : null
+    if (!special || (!special.address && !special.name)) return false
+
+    var toplevels = Hyprland.toplevels.values
+    for (var i = 0; i < toplevels.length; i++) {
+      var toplevelWorkspace = toplevels[i].workspace
+      if (!toplevelWorkspace) continue
+      // Newer Hyprland reports a unique address alongside the display name.
+      var matchesSpecial = special.address ? toplevelWorkspace.address === special.address
+        : toplevelWorkspace.name === special.name
+      if (matchesSpecial) return true
+    }
+    return false
+  }
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
   readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
   readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
-  // A hidden dock waits off screen until the pointer reaches its edge, and
-  // stays while the pointer, a menu, or a drag still needs it. As it comes, the
-  // dock stays out on an empty workspace, where it is the way to start
-  // something, and hides once the workspace has a window. It can also be set to
-  // stay out always or to hide always. A maximized window hides it either way,
-  // so it can still be called up.
-  readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied))
+  // Only on Empty Workspaces keeps the dock tucked while a window is visible.
+  readonly property bool hiddenOnOccupiedWorkspace: !!dock && dock.visibility === "empty-workspace"
+    && (occupied || specialWorkspaceHasWindows())
+  readonly property bool interactionAvailable: shown && !hiddenOnOccupiedWorkspace
+  // An auto-hidden dock waits off screen until the pointer reaches its edge,
+  // and stays out while the pointer, a menu, or a drag still needs it.
+  // In the default First App mode, the dock stays out on an empty workspace
+  // and auto-hides when a window opens. Maximized windows also trigger
+  // auto-hide in modes with edge reveal.
+  readonly property bool autohide: !!dock && !hiddenOnOccupiedWorkspace
+    && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied))
   property bool revealed: false
   readonly property bool menuOpen: menuItem !== null || settingsMenu
-  readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
+  readonly property bool tucked: hiddenOnOccupiedWorkspace || (autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0))
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
@@ -167,7 +188,7 @@ PanelWindow {
 
   function endMove() {
     window.movingDock = false
-    if (!window.dock) return
+    if (!window.dock || window.dock.moveScreen !== window.screen) return
     window.dock.moveEdge = ""
     window.dock.moveScreen = null
   }
@@ -197,8 +218,9 @@ PanelWindow {
     var length = window.vertical ? body.height : body.width
     var depth = window.vertical ? body.width : body.height
     var near = along >= -window.slotSize && along <= length + window.slotSize && across >= -reach && across <= depth + reach
-    if (window.shown && window.autohide && near) window.revealed = true
-    window.insertIndex = window.shown && near ? window.slotIndexAt(point) : -1
+    var canDrop = window.interactionAvailable && near
+    if (canDrop && window.autohide) window.revealed = true
+    window.insertIndex = canDrop ? window.slotIndexAt(point) : -1
   }
 
   function dropExternalDrag(screenX, screenY, key) {
@@ -233,10 +255,12 @@ PanelWindow {
   readonly property bool submenuBefore: submenu.x < menu.x
 
   onWorkspaceIdChanged: if (dock) dock.readMode(workspaceId)
-  onShownChanged: {
-    if (shown) return
+  onInteractionAvailableChanged: {
+    if (interactionAvailable) return
     closeMenu()
     endMove()
+    if (dragging) endDrag()
+    window.insertIndex = -1
     window.revealed = false
   }
   Component.onCompleted: if (dock) dock.readMode(workspaceId)
@@ -570,6 +594,7 @@ PanelWindow {
     MouseArea {
       id: mouse
       anchors.fill: parent
+      enabled: window.interactionAvailable
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
@@ -1035,7 +1060,12 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["always", Commons.I18n.t("dock.visibilityAlways")], ["first-app", Commons.I18n.t("dock.visibilityFirstApp")], ["hidden", Commons.I18n.t("dock.visibilityHidden")]]
+        model: [
+          ["always", Commons.I18n.t("dock.visibilityAlways")],
+          ["first-app", Commons.I18n.t("dock.visibilityFirstApp")],
+          ["empty-workspace", Commons.I18n.t("dock.visibilityEmptyWorkspace")],
+          ["hidden", Commons.I18n.t("dock.visibilityHidden")]
+        ]
 
         delegate: PopupMenuRow {
           required property var modelData

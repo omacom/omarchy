@@ -325,6 +325,7 @@
   "dock.visibility": "Visibility",
   "dock.visibilityAlways": "Always on",
   "dock.visibilityFirstApp": "First app hides",
+  "dock.visibilityEmptyWorkspace": "Only on Empty Workspaces",
   "dock.visibilityHidden": "Always hidden",
   "dropbox.commandFailed": "Dropbox command failed",
   "dropbox.daysAgo": "%1d ago",

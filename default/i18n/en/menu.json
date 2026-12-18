@@ -298,6 +298,9 @@
   "appearance.dock.visibility.first-app": {
     "label": "Hide Dock on App"
   },
+  "appearance.dock.visibility.empty-workspace": {
+    "label": "Only on Empty Workspaces"
+  },
   "appearance.dock.visibility.hidden": {
     "label": "Hide Dock"
   },
