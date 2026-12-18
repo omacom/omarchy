@@ -87,6 +87,32 @@ run_shell() {
   return $status
 }
 
+# Quickshell never removes an instance's runtime dir when the instance exits, so
+# every restart leaves its logs behind and a crash loop fills the runtime tmpfs
+# until nothing in the session can start. The shell's output is in the journal:
+# remove the dir, and the by-shell link to it, of each dead instance of this
+# shell. Quickshell tells the dead from the live by the instance lock, which
+# names an instance only once that instance holds it, so one that is still
+# starting is never listed. Instances of other configs are not listed either.
+# A by-pid link is left: a new instance may own the pid by then.
+prune_dead_instances() {
+  local runtime=$XDG_RUNTIME_DIR/quickshell instances line id
+  local dead_header='^Instance ([[:alnum:]]+) \(dead\):$'
+
+  [[ -d $runtime/by-id ]] || return 0
+
+  # Only the text listing marks dead instances. A second query can miss a live
+  # instance while a launch replaces the config's registry link.
+  instances=$(NO_COLOR=1 quickshell list -p "$OMARCHY_PATH/shell" --any-display --show-dead 2>/dev/null) || return 0
+
+  while IFS= read -r line; do
+    if [[ $line =~ $dead_header ]]; then
+      id=${BASH_REMATCH[1]}
+      rm -rf -- "$runtime/by-id/$id" "$runtime/by-shell/"*"/$id"
+    fi
+  done <<<"$instances"
+}
+
 # A compositor busy reconfiguring outputs can miss a query without being gone,
 # and that is when the shell dies.
 compositor_alive() {
@@ -115,6 +141,10 @@ stop() {
 }
 trap stop HUP INT TERM
 
+# The last shell's runtime dir goes once the launcher is done with it: nothing
+# launches after it to prune it.
+trap prune_dead_instances EXIT
+
 # The startup cover now runs in-process inside omarchy-shell (BackgroundIntro.qml),
 # avoiding a second Qt6/Quickshell process competing for CPU, memory, and Wayland
 # during login while Hyprland holds the adopted boot splash frame via
@@ -138,6 +168,10 @@ attempts=0
 window_started=$SECONDS
 
 while true; do
+  # Ahead of the check below, so a signal that arrives during the prune is seen
+  # before a shell is started.
+  prune_dead_instances
+
   # A signal during the backoff only reaches the trap once the sleep is over.
   (( terminating )) && exit 0
 
