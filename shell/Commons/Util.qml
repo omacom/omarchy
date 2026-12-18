@@ -1,6 +1,7 @@
 pragma Singleton
 import Quickshell
 import QtQuick
+import "ImageProviders.js" as ImageProviders
 
 // Shared utility helpers used across plugins. Pure functions only — no
 // state. Anything stateful belongs on Color, Style, or a service.
@@ -80,6 +81,10 @@ QtObject {
   function fileUrl(path) {
     if (!path) return ""
     return "file://" + String(path).split("/").map(encodeURIComponent).join("/")
+  }
+
+  function loadsOffThread(url) {
+    return ImageProviders.loadsOffThread(url)
   }
 
   function isVideoPath(path) {
