@@ -57,7 +57,7 @@ escape_unit() {
 }
 
 app_id=${1##*/}
-if [[ $app_id == "gtk-launch" ]]; then
+if [[ $app_id == "gtk-launch" || $app_id == "omarchy-launch-desktop-entry" ]]; then
   for arg in "${@:2}"; do
     [[ $arg == "--" || $arg == -* ]] && continue
     [[ -n $arg ]] && app_id=$arg
