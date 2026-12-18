@@ -24,11 +24,13 @@ resized_transform=""
 # its right or below it shifts by however much it grew or shrank, so the
 # monitors that touched it still do. Otherwise a smaller monitor leaves a gap
 # beside it, and a larger one overlaps its neighbour. Shifting sideways and
-# down at once can push two neighbours onto each other, so while any overlap
-# remains, a shifted monitor goes back where it was whenever that spot is free,
-# the overlapping ones first and then any whose return frees the way for them;
-# a gap is better than a pile-up. If overlaps still remain, the monitors keep
-# their old places when those are clear.
+# down at once can push two neighbours onto each other: first, any overlapping
+# monitor stacked below (or beside) a shrunk monitor tucks inside its new far
+# edge when that fits without overlapping or disconnecting a touching neighbour;
+# while any overlap still remains, a shifted monitor goes back where it was
+# whenever that spot is free, the overlapping ones first and then any whose
+# return frees the way for them; a gap is better than a pile-up. If overlaps
+# still remain, the monitors keep their old places when those are clear.
 #
 # Given the MODE, the resized monitor takes its new mode and scale in the same
 # eval as its neighbours move, ordered so no step overlaps: the ones moving away
@@ -52,7 +54,26 @@ if [[ ${1:-} == "--resized" ]]; then
     --argjson nw "${5%x*}" --argjson nh "${5#*x}" --argjson ns "$6" '
     def logical($w; $h; $s; $t): [($w / $s | round), ($h / $s | round)] | if ($t % 2) == 1 then reverse else . end;
     def overlaps($a; $b): $a.x < $b.x + $b.w and $b.x < $a.x + $a.w and $a.y < $b.y + $b.h and $b.y < $a.y + $a.h;
+    def touches($a; $b):
+      (($a.x + $a.w == $b.x or $b.x + $b.w == $a.x) and $a.y < $b.y + $b.h and $b.y < $a.y + $a.h) or
+      (($a.y + $a.h == $b.y or $b.y + $b.h == $a.y) and $a.x < $b.x + $b.w and $b.x < $a.x + $a.w);
     def piled: . as $r | any(range(0; length) as $i | range($i + 1; $r | length) as $j | overlaps($r[$i]; $r[$j]));
+    def tuck($m; $old; $new):
+      . as $r
+      | first(
+          range(0; $r | length) as $i | $r[$i] as $a
+          | select($a.name != $m.name)
+          | (if $a.oy >= $m.y + $old[1] and $a.ox >= $m.x and $a.ox + $a.w <= $m.x + $old[0] and $a.x + $a.w > $m.x + $new[0] and $a.w <= $new[0] then
+              ($a | .x = $m.x + $new[0] - .w)
+            elif $a.ox >= $m.x + $old[0] and $a.oy >= $m.y and $a.oy + $a.h <= $m.y + $old[1] and $a.y + $a.h > $m.y + $new[1] and $a.h <= $new[1] then
+              ($a | .y = $m.y + $new[1] - .h)
+            else null end) as $t
+          | select($t != null)
+          | select(any($r[]; .name != $a.name and overlaps($a; .)))
+          | select(all($r[]; .name == $a.name or (overlaps($t; .) | not)))
+          | select(all($r[]; .name == $a.name or (touches($a; .) | not) or touches($t; .)))
+          | $r | .[$i] = $t | tuck($m; $old; $new)
+        ) // $r;
     def unpile:
       . as $r
       | if ($r | piled | not) then $r else
@@ -73,6 +94,7 @@ if [[ ${1:-} == "--resized" ]]; then
         | {name, ox: .x, oy: .y, w: $size[0], h: $size[1],
            x: (if .name != $name and .x >= $m.x + $old[0] then .x + $new[0] - $old[0] else .x end),
            y: (if .name != $name and .y >= $m.y + $old[1] then .y + $new[1] - $old[1] else .y end)}]
+      | tuck($m; $old; $new)
       | unpile
       | (map(.x = .ox | .y = .oy)) as $old
       | if piled and ($old | piled | not) then $old else . end
