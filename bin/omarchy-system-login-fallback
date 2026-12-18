@@ -1,0 +1,70 @@
+#!/bin/bash
+
+# omarchy:summary=Write a console login notice explaining why the graphical login screen failed
+# omarchy:group=system
+# omarchy:hidden=true
+
+set -euo pipefail
+
+issue_dir=${OMARCHY_LOGIN_FALLBACK_ISSUE_DIR:-/run/issue.d}
+issue_file="$issue_dir/90-omarchy-login-fallback.issue"
+gles_failure_re='with (both|either) GLES ?3\.2 (and|or) (GLES )?3\.0'
+error_pattern='(^|\[)(ERR|CRITICAL)\b|failed|error:|cannot'
+
+query_errors() {
+  local since greeter_uid errors=""
+
+  # A refused restart does not advance the last actual greetd start.
+  if ! since=$(systemctl show --timestamp=us -p ExecMainStartTimestamp --value greetd.service 2>/dev/null) || [[ -z $since ]]; then
+    return 0
+  fi
+
+  if greeter_uid=$(id -u greeter 2>/dev/null) && [[ $greeter_uid =~ ^[0-9]+$ ]]; then
+    errors=$(journalctl -b --since="$since" --no-pager -o cat -n 80 "_UID=$greeter_uid" SYSLOG_IDENTIFIER=omarchy-greeter 2>/dev/null |
+      grep -iE "$error_pattern" |
+      grep -vF 'failed to mkdir() crash report directory' || true)
+  fi
+
+  if [[ -z $errors ]]; then
+    errors=$(journalctl -b --since="$since" --no-pager -o cat -n 1 _SYSTEMD_UNIT=greetd.service SYSLOG_IDENTIFIER=greetd 2>/dev/null || true)
+  fi
+
+  printf '%s' "$errors"
+}
+
+errors=$(query_errors)
+# Hyprland's multiline assertions can leave only their log level in the journal.
+reason=$(grep -vE '^(\[CRITICAL\]|CRITICAL[[:space:]]*\]:)[[:space:]]*$' <<<"$errors" | tail -n 1 || true)
+
+if [[ $reason == *"no renderer"* || $reason == *"Failed to initialize renderer state"* ]]; then
+  gles_line=$(grep -E "$gles_failure_re" <<<"$errors" | tail -n 1 || true)
+  reason=${gles_line:-$reason}
+fi
+
+reason=$(printf '%s' "$reason" | tr -d '\000-\037\177')
+if (( ${#reason} > 160 )); then
+  reason="${reason:0:157}..."
+fi
+# Escape backslashes so agetty does not expand \n, \l, etc. from error text.
+escaped_reason=${reason//\\/\\\\}
+
+mkdir -p "$issue_dir"
+tmp=$(mktemp "$issue_dir/.90-omarchy-login-fallback.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+
+{
+  printf '\n'
+  printf 'Omarchy could not start the graphical login screen (Hyprland).\n'
+  if [[ -n $escaped_reason ]]; then
+    printf 'Last error: %s\n' "$escaped_reason"
+  fi
+  if [[ $reason =~ $gles_failure_re ]]; then
+    printf 'Hint: Hyprland requires a GPU with OpenGL ES 3.0 or newer.\n'
+  fi
+  printf 'Check logs: journalctl -b -t greetd -t omarchy-greeter\n'
+  printf 'Retry: sudo systemctl reset-failed greetd && sudo systemctl start greetd\n'
+  printf '\n'
+} >"$tmp"
+
+chmod 0644 "$tmp"
+mv -f "$tmp" "$issue_file"
