@@ -42,19 +42,17 @@ chmod +x "$launch_shell_bin"
 cat >"$fake_bin/quickshell" <<'SH'
 #!/bin/bash
 
-# The startup cover the launcher starts beside the shell, which it doesn't
-# supervise.
 if [[ $* == *"/startup-cover.qml" ]]; then
   printf '%s\n' "$*" >>"${OMARCHY_TEST_COVER_LOG:-/dev/null}"
-  printf 'image=%s\n' "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"${OMARCHY_TEST_COVER_ENV_LOG:-/dev/null}"
   exit 0
 fi
 
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
-printf 'watcher=%s popup=%s crash-handler-off=%s background=%s\n' \
+printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%s image=%s\n' \
   "${QS_DISABLE_FILE_WATCHER:-unset}" "${QS_NO_RELOAD_POPUP:-unset}" \
-  "${QS_DISABLE_CRASH_HANDLER:-unset}" "${OMARCHY_STARTUP_BACKGROUND:-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
-[[ -z ${OMARCHY_STARTUP_COVER_IMAGE+set} ]] || printf 'image=%s\n' "$OMARCHY_STARTUP_COVER_IMAGE" >>"$OMARCHY_TEST_QS_ENV_LOG"
+  "${QS_DISABLE_CRASH_HANDLER:-unset}" "${QT_QPA_PLATFORMTHEME-unset}" \
+  "${QT_NO_XDG_DESKTOP_PORTAL:-unset}" "${OMARCHY_STARTUP_BACKGROUND:-unset}" \
+  "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
 
 launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
@@ -147,38 +145,22 @@ pass "a shell that exits cleanly is left alone"
 
 # A misspelled variable would leave Quickshell hot-reloading the tree pacman
 # rewrites underneath it, which is what crashes the restart that follows.
-[[ $(<"$qs_env_log") == "watcher=1 popup=1 crash-handler-off=1 "* ]] ||
-  fail "the shell launches with Quickshell's own reloading and crash handler off" "$(<"$qs_env_log")"
-pass "the shell launches with Quickshell's config watcher, reload popup and crash handler off"
-[[ $(<"$qs_env_log") == *"background=$startup_wallpaper" ]] || fail "the shell receives the resolved wallpaper path before startup" "$(<"$qs_env_log")"
+[[ $(<"$qs_env_log") == "watcher=1 popup=1 crash-handler-off=1 theme= portal=1 "* ]] ||
+  fail "the shell launches with Quickshell's own reloading, crash handler, and portal theme off" "$(<"$qs_env_log")"
+pass "the shell launches with Quickshell's config watcher, reload popup, crash handler, and portal stall off"
+[[ $(<"$qs_env_log") == *"background=$startup_wallpaper "* ]] || fail "the shell receives the resolved wallpaper path before startup" "$(<"$qs_env_log")"
 pass "the selected wallpaper can decode as soon as Quickshell starts"
 
-# The startup cover goes in the background, so it gets a moment to show up.
-cover_started() {
-  for _ in {1..10}; do
-    [[ -s $cover_log ]] && return 0
-    sleep 0.05
-  done
-  return 1
-}
+# The startup cover runs in-process inside omarchy-shell rather than spawning
+# a second Quickshell instance.
+[[ ! -s $cover_log ]] || fail "the launcher does not spawn a separate startup-cover process" "$(<"$cover_log")"
+pass "no separate startup-cover Quickshell process is spawned"
 
-# A session's first shell starts with the startup cover. Its intro then marks
-# the session as started, and a shell started again in it has no startup to
-# cover.
-cover_started && grep -Fx -- "-n -p $shell_root/shell/startup-cover.qml" "$cover_log" >/dev/null ||
-  fail "a session's first shell starts with the startup cover" "$(<"$cover_log")"
+# A login with nothing from setup gets no setup picture.
 session_marker="$launch_home/.local/state/omarchy/background-intro.session-id"
-echo test-session >"$session_marker"
-launch_shell '0' || fail "a restarted shell launches"
-cover_started && fail "a restarted shell starts no startup cover" "$(<"$cover_log")"
-rm "$session_marker"
-pass "only a session's first shell starts with the startup cover"
-
-# A login with nothing from setup gets the ordinary cover.
-launch_shell '0' || fail "a first shell launches"
-cover_started && grep -Fx 'image=' "$cover_env_log" >/dev/null ||
-  fail "an ordinary login's cover is shown no picture from setup" "$(<"$cover_env_log")"
-pass "an ordinary login's cover draws the boot logo"
+[[ $(<"$qs_env_log") == *" image=" ]] ||
+  fail "an ordinary login passes no setup picture" "$(<"$qs_env_log")"
+pass "an ordinary login draws the boot logo"
 
 # The first login after first-boot setup covers it with the picture setup left,
 # once: the next login, and a shell started again, get the ordinary cover.
@@ -188,24 +170,24 @@ taken="$launch_runtime/omarchy-setup-cover.png"
 # was on screen: taken, and not shown.
 echo picture >"$setup_cover"
 launch_shell '0' || fail "a first shell launches"
-cover_started && grep -Fx 'image=' "$cover_env_log" >/dev/null && [[ ! -e $setup_cover ]] ||
-  fail "a picture from an earlier boot is taken and not shown" "$(<"$cover_env_log")"
+[[ $(<"$qs_env_log") == *" image=" && ! -e $setup_cover ]] ||
+  fail "a picture from an earlier boot is taken and not shown" "$(<"$qs_env_log")"
 mkdir -p "$provision_run"
 echo picture >"$setup_cover"
 launch_shell '0' || fail "the first shell after setup launches"
-cover_started && grep -Fx "image=$taken" "$cover_env_log" >/dev/null && [[ $(<"$taken") == "picture" ]] ||
-  fail "the first cover after setup shows the picture setup left" "$(<"$cover_env_log")"
+[[ $(<"$qs_env_log") == *" image=$taken" && $(<"$taken") == "picture" ]] ||
+  fail "the first shell after setup receives the picture setup left" "$(<"$qs_env_log")"
 [[ ! -e $setup_cover ]] || fail "the picture is taken by the first login"
-grep -F "image=" "$qs_env_log" >/dev/null && fail "the shell itself is not shown the picture"
 launch_shell '0' || fail "the next first shell launches"
-cover_started && grep -Fx 'image=' "$cover_env_log" >/dev/null ||
-  fail "the next login's cover is the ordinary one" "$(<"$cover_env_log")"
+[[ $(<"$qs_env_log") == *" image=" ]] ||
+  fail "the next login gets the ordinary cover" "$(<"$qs_env_log")"
 echo picture >"$setup_cover"
 echo test-session >"$session_marker"
 launch_shell '0' || fail "a restarted shell launches"
-[[ ! -e $setup_cover ]] || fail "a restarted shell takes the picture too, so no later login shows it"
+[[ ! -e $setup_cover && $(<"$qs_env_log") == *" image=" ]] ||
+  fail "a restarted shell takes the picture without showing it" "$(<"$qs_env_log")"
 rm "$session_marker"
-pass "only the first login after setup covers it with setup's picture"
+pass "only the first login after setup receives setup's picture"
 
 # Qt leaves through _exit(), so no signal is raised at all.
 launch_shell $'255\n0' || fail "a shell that died on a Wayland error is relaunched"

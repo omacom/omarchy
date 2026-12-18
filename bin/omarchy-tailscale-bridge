@@ -1,0 +1,602 @@
+#!/bin/bash
+
+# omarchy:summary=Reach another tailnet's machines over ssh and in the browser while Tailscale stays on this one
+# omarchy:subcommand=add [tailnet] — Bridge a tailnet, signing in to it in the browser
+# omarchy:subcommand=remove <tailnet> — Stop bridging a tailnet and sign the bridge out
+# omarchy:subcommand=list [--json] — List bridged tailnets and whether they're connected
+# omarchy:examples=omarchy tailscale bridge add | omarchy tailscale bridge add example.com | ssh server.example.com.local
+
+# Tailscale puts a computer on one tailnet at a time. A bridge is a second
+# tailscaled for another tailnet, run as the user in userspace-networking mode:
+# it changes no routes or DNS. ssh reaches its machines as
+# <machine>.<tailnet>.local through `connect`, which ssh runs as the
+# ProxyCommand from the config this command writes, over the daemon's socket in
+# the user's own runtime directory. Chromium-based browsers reach the tailnet's
+# websites by their real names (server.example.com, server.tailnet-1234.ts.net)
+# through its localhost SOCKS5 port, by way of the proxy rules this command
+# adds to their flags files. Git reaches https remotes there the same way, from
+# proxy settings its global config includes.
+
+set -euo pipefail
+
+STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/tailscale-bridges"
+SSH_CONF="$HOME/.config/omarchy/ssh/tailscale-bridges.conf"
+SSH_INCLUDE="Include ~/.config/omarchy/ssh/tailscale-bridges.conf"
+GIT_CONF="$HOME/.config/omarchy/git/tailscale-bridges.conf"
+GIT_INCLUDE="~/.config/omarchy/git/tailscale-bridges.conf"
+FIRST_PORT=1055
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+BROWSER_FLAGS=(chromium-flags.conf chrome-flags.conf brave-flags.conf brave-origin-flags.conf)
+PAC_COMMENT="# Websites on bridged tailnets, written by omarchy-tailscale-bridge"
+PAC_FLAG="--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64,"
+
+usage() {
+  echo "Usage: omarchy-tailscale-bridge add [tailnet] | remove <tailnet> | list [--json]"
+}
+
+# Tailnet names are domains ("example.com"), GitHub orgs ("someone.github") or
+# email addresses ("someone@gmail.com"); keep what's valid in a host name.
+slug() {
+  local name="${1,,}"
+  name="${name//[^a-z0-9.-]/-}"
+  echo "${name##[.-]}"
+}
+
+# The bridge itself, and the receiver that saves Taildrop files sent to it.
+units() { echo "omarchy-tailscale-bridge@$1.service" "omarchy-tailscale-bridge-receive@$1.service"; }
+socket() { echo "${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tailscale-bridge-$1.sock"; }
+bridge_tailscale() { tailscale --socket="$(socket "$1")" "${@:2}"; }
+# Bounded, so a daemon stuck on a network change can't hang the panel's list.
+bridge_status() { timeout 5 tailscale --socket="$(socket "$1")" status --json --peers=false 2>/dev/null; }
+
+bridges() {
+  local dir
+  for dir in "$STATE_ROOT"/*/; do
+    [[ -f $dir/env ]] && basename "$dir"
+  done
+}
+
+bridge_port() { sed -n 's/^PORT=//p' "$STATE_ROOT/$1/env"; }
+bridge_tailnet() { sed -n 's/^TAILNET=//p' "$STATE_ROOT/$1/env"; }
+
+# The domains a bridge's websites live under: its MagicDNS suffix, known once
+# signed in, and the tailnet's own name when that's a domain the tailnet uses
+# (example.com), never one an account is named after (someone@gmail.com,
+# someone.github).
+bridge_domains() {
+  sed -n 's/^MAGICDNS=//p' "$STATE_ROOT/$1/env"
+  tailnet_domain "$1"
+}
+
+tailnet_domain() {
+  local tailnet
+  tailnet=$(bridge_tailnet "$1")
+  if [[ $tailnet =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ && $tailnet != *.github ]]; then
+    echo "$tailnet"
+  fi
+}
+
+free_port() {
+  local port=$FIRST_PORT used
+  used=" $(for b in $(bridges); do bridge_port "$b"; done | tr '\n' ' ') "
+  while [[ $used == *" $port "* ]] || ss -Hltn "sport = :$port" | grep -q .; do
+    port=$((port + 1))
+  done
+  echo "$port"
+}
+
+# Running, NeedsLogin, Stopped (no daemon), or whatever tailscaled reports.
+# Without a socket, tailscale spends five seconds retrying before it gives up.
+bridge_state() {
+  local status
+  if [[ -S $(socket "$1") ]] && status=$(bridge_status "$1"); then
+    jq -r '.BackendState // "Unknown"' <<<"$status"
+  else
+    echo "Stopped"
+  fi
+}
+
+write_ssh_config() {
+  mkdir -p "$(dirname "$SSH_CONF")"
+  {
+    echo "# Written by omarchy-tailscale-bridge. Changes are overwritten."
+    local b
+    for b in $(bridges); do
+      echo
+      echo "Host *.$b.local"
+      echo "  ProxyCommand omarchy-tailscale-bridge connect %h %p"
+    done
+  } >"$SSH_CONF"
+
+  # Match all puts the Include back at the top level even when something
+  # later prepends Host blocks above it, which would otherwise scope it.
+  # Written through a symlink, so dotfiles managing it keep the file.
+  local config
+  config=$(readlink -m "$HOME/.ssh/config")
+  if [[ ! -f $config ]] || ! grep -qxF "$SSH_INCLUDE" "$config"; then
+    mkdir -p -m 700 "$(dirname "$config")"
+    {
+      printf 'Match all\n%s\n\n' "$SSH_INCLUDE"
+      [[ -f $config ]] && cat "$config"
+    } >"$config.omarchy-tmp"
+    chmod 600 "$config.omarchy-tmp"
+    mv "$config.omarchy-tmp" "$config"
+  fi
+}
+
+# Git only matches a URL's exact scheme, port and number of subdomains, so these
+# cover machines (server.example.com) on the default ports. It has no fallback
+# to a direct connection like the browsers'.
+write_git_config() {
+  local message hint
+  mkdir -p "$(dirname "$GIT_CONF")"
+  {
+    echo "# Written by omarchy-tailscale-bridge. Changes are overwritten."
+    local b d scheme
+    for b in $(bridges); do
+      for d in $(bridge_domains "$b"); do
+        for scheme in https http; do
+          echo
+          echo "[http \"$scheme://*.$d\"]"
+          echo "  proxy = socks5h://127.0.0.1:$(bridge_port "$b")"
+        done
+      done
+    done
+  } >"$GIT_CONF.omarchy-tmp"
+  mv "$GIT_CONF.omarchy-tmp" "$GIT_CONF"
+
+  if [[ -n $(bridges) ]] &&
+    ! git config --global --fixed-value --get-all include.path "$GIT_INCLUDE" >/dev/null &&
+    ! git config --global --add include.path "$GIT_INCLUDE"; then
+    message=$(omarchy-i18n tailscale.bridgeGitConfigFailed)
+    hint=$(omarchy-i18n tailscale.bridgeGitConfigHint "omarchy tailscale bridge add <tailnet>")
+    printf '%s\n%s\n' "$message" "$hint" >&2
+    notify --body-text "$hint" "$message"
+  fi
+}
+
+# A proxy auto-config script sending each bridge's domains to its port, or
+# straight there while the bridge is down, which works when Tailscale itself is
+# on that tailnet. The longest domain goes first, so dev.example.com's bridge
+# wins over example.com's, as it does for ssh.
+proxy_rules() {
+  local b d
+  echo "function FindProxyForURL(url, host) {"
+  for b in $(bridges); do
+    for d in $(bridge_domains "$b"); do
+      echo "${#d} $d $(bridge_port "$b")"
+    done
+  done | sort -rn | while read -r _ d port; do
+    echo "  if (dnsDomainIs(host, \".$d\")) return \"SOCKS5 127.0.0.1:$port; DIRECT\";"
+  done
+  echo "  return \"DIRECT\";"
+  echo "}"
+}
+
+# Chromium ignores a file:// script, but takes one inline as a data URL. The
+# browser reads its flags when it starts, so a change needs a browser restart.
+write_browser_config() {
+  local file rules=""
+  [[ -n $(bridges) ]] && rules="$PAC_FLAG$(proxy_rules | base64 -w0)"
+
+  for file in "${BROWSER_FLAGS[@]}"; do
+    [[ -f $CONFIG_HOME/$file ]] || continue
+    file=$(readlink -f "$CONFIG_HOME/$file")
+    # Only the line under the comment is ours, never a proxy set by hand.
+    {
+      awk -v comment="$PAC_COMMENT" '$0 == comment { skip = 1; next } skip { skip = 0; next } { print }' "$file"
+      [[ -n $rules ]] && printf '%s\n%s\n' "$PAC_COMMENT" "$rules"
+    } >"$file.omarchy-tmp"
+    mv "$file.omarchy-tmp" "$file"
+  done
+}
+
+write_config() {
+  write_ssh_config
+  write_browser_config
+  write_git_config
+}
+
+# The proxy rules the browsers start with, to tell when they change.
+browser_rules() {
+  local file
+  for file in "${BROWSER_FLAGS[@]}"; do
+    [[ -f $CONFIG_HOME/$file ]] && grep -A1 -x -F -e "$PAC_COMMENT" "$CONFIG_HOME/$file"
+  done | sort -u || true
+}
+
+# A browser only reads its flags when it starts. With no windows open, the
+# hidden prewarmed one simply restarts; with windows open, restarting would
+# take their tabs, so the notification asks first.
+offer_browser_restart() {
+  [[ $1 == "$(browser_rules)" ]] && return
+  if ! omarchy-runs-browser; then
+    omarchy-restart-browser --quiet || true
+  else
+    notify "$(omarchy-i18n tailscale.bridgeRestartBrowser "$2")" "$(omarchy-i18n tailscale.bridgeRestartBrowserHint)" \
+      --action "$(omarchy-i18n tailscale.bridgeRestartBrowserAction)" omarchy-restart-browser --force
+  fi
+}
+
+# Remember the tailnet's MagicDNS suffix once signed in, for the proxy rules.
+record_magicdns() {
+  local suffix="$2" env="$STATE_ROOT/$1/env"
+  [[ -n $suffix ]] || return 0
+  (
+    flock 9
+    sed -i '/^MAGICDNS=/d' "$env"
+    echo "MAGICDNS=$suffix" >>"$env"
+    write_config
+  ) 9>"$STATE_ROOT/.lock"
+}
+
+refresh_shell() {
+  omarchy-shell -q omarchy.tailscale refresh >/dev/null 2>&1 || true
+}
+
+notify() {
+  omarchy-notification-send -g "󰌘" "$@" || true
+}
+
+wait_for_socket() {
+  local sock="$1" pid="${2:-}"
+  for _ in {1..50}; do
+    [[ -S $sock ]] && return 0
+    [[ -n $pid ]] && ! kill -0 "$pid" 2>/dev/null && return 1
+    sleep 0.1
+  done
+  [[ -S $sock ]]
+}
+
+wait_for_auth_url() {
+  local sock="$1" up_pid="$2" url=""
+  for _ in {1..100}; do
+    url=$(timeout 5 tailscale --socket="$sock" status --json --peers=false 2>/dev/null | jq -r '.AuthURL // empty' || true)
+    [[ -n $url ]] && { echo "$url"; return 0; }
+    kill -0 "$up_pid" 2>/dev/null || return 1
+    sleep 0.2
+  done
+  return 1
+}
+
+finish_bridge() {
+  local tailnet="$1" name="$2" rules_before="$3"
+  echo "Bridged $tailnet. Reach its machines as <machine>.$name.local, like: ssh server.$name.local"
+  notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedHint "$name.local")"
+  offer_browser_restart "$rules_before" "$tailnet"
+  refresh_shell
+}
+
+_stage=""
+_stage_pid=""
+_stage_up=""
+
+cleanup_stage() {
+  [[ -n $_stage_up ]] && kill "$_stage_up" 2>/dev/null || true
+  if [[ -n $_stage_pid ]]; then
+    kill "$_stage_pid" 2>/dev/null || true
+    wait "$_stage_pid" 2>/dev/null || true
+  fi
+  [[ -n $_stage ]] && rm -rf "$_stage"
+  _stage="" _stage_pid="" _stage_up=""
+}
+
+# A sign-in that failed or was abandoned in the browser leaves its add waiting
+# on `tailscale up` for up to ten minutes. Starting again supersedes it, and
+# clears any staging directory a killed add left behind.
+supersede_stages() {
+  local dir owner daemon
+  for dir in "$STATE_ROOT"/.staging-*; do
+    [[ -d $dir ]] || continue
+    owner=$(cat "$dir/owner" 2>/dev/null || true)
+    if [[ $owner =~ ^[1-9][0-9]*$ ]] && grep -zEq '(^|/)omarchy-tailscale-bridge$' "/proc/$owner/cmdline" 2>/dev/null; then
+      kill "$owner" 2>/dev/null || true
+      for _ in {1..30}; do
+        kill -0 "$owner" 2>/dev/null || break
+        sleep 0.1
+      done
+      # A signed-in add may still be promoting this state.
+      if kill -0 "$owner" 2>/dev/null; then
+        continue
+      fi
+    fi
+    for daemon in $(pgrep -x tailscaled); do
+      if grep -zFxq -- "--statedir=$dir" "/proc/$daemon/cmdline" 2>/dev/null; then
+        kill "$daemon" 2>/dev/null || true
+      fi
+    done
+    rm -rf "$dir"
+  done
+}
+
+# Bridge a tailnet without knowing its name up front: sign in using a staging
+# userspace tailscaled so the primary Tailscale connection is never touched,
+# then promote the authenticated state into the real bridge directory.
+add_new() {
+  local current_tailnet rules_before status url tailnet magicdns name stage_lock attempt="$$.$SRANDOM"
+  current_tailnet=$(tailscale status --json --peers=false 2>/dev/null | jq -r 'select(.BackendState == "Running") | .CurrentTailnet.Name // empty' || true)
+  rules_before=$(browser_rules)
+
+  mkdir -p "$STATE_ROOT"
+  trap cleanup_stage EXIT
+  trap 'exit 1' INT TERM HUP
+  exec {stage_lock}>"$STATE_ROOT/.staging.lock"
+  flock "$stage_lock"
+  supersede_stages
+  _stage=$(mktemp -d "$STATE_ROOT/.staging-XXXXXX")
+  echo "$$" >"$_stage/owner"
+
+  tailscaled --tun=userspace-networking --statedir="$_stage" --socket="$_stage/tailscaled.sock" --port=0 --no-logs-no-support {stage_lock}>&- >/dev/null 2>&1 &
+  _stage_pid=$!
+  exec {stage_lock}>&-
+  wait_for_socket "$_stage/tailscaled.sock" "$_stage_pid" || { echo "Could not start staging Tailscale bridge daemon." >&2; exit 1; }
+
+  tailscale --socket="$_stage/tailscaled.sock" up --hostname="$(uname -n)-bridge" --accept-dns=false --timeout=10m >/dev/null 2>&1 &
+  _stage_up=$!
+
+  if url=$(wait_for_auth_url "$_stage/tailscaled.sock" "$_stage_up"); then
+    echo "Sign in to bridge a tailnet at $url"
+    notify "$(omarchy-i18n tailscale.bridgeSignInNew)" "$(omarchy-i18n tailscale.bridgeSignInNewHint)"
+    if [[ -n $current_tailnet ]]; then
+      omarchy-launch-browser --private "$url" >/dev/null 2>&1 &
+    else
+      omarchy-launch-browser "$url" >/dev/null 2>&1 &
+    fi
+  fi
+
+  if ! wait "$_stage_up"; then
+    _stage_up=""
+    echo "Signing in to bridge a tailnet didn't finish. Run this again to retry." >&2
+    refresh_shell
+    exit 1
+  fi
+  _stage_up=""
+
+  status=$(timeout 5 tailscale --socket="$_stage/tailscaled.sock" status --json --peers=false 2>/dev/null || true)
+  tailnet=$(jq -r '.CurrentTailnet.Name // empty' <<<"$status")
+  magicdns=$(jq -r '.CurrentTailnet.MagicDNSSuffix // empty' <<<"$status")
+  name=$(slug "$tailnet")
+  [[ -n $name ]] || { echo "Could not determine which tailnet the bridge signed in to." >&2; refresh_shell; exit 1; }
+
+  if [[ -n $current_tailnet && $tailnet == "$current_tailnet" ]]; then
+    echo "Already on $tailnet. Run this again and pick another tailnet to bridge." >&2
+    notify -u critical "$(omarchy-i18n tailscale.bridgeSameTailnet "$tailnet")" "$(omarchy-i18n tailscale.bridgeSignInNewHint)"
+    timeout 5 tailscale --socket="$_stage/tailscaled.sock" logout >/dev/null 2>&1 || true
+    refresh_shell
+    exit 1
+  fi
+
+  kill "$_stage_pid" 2>/dev/null || true
+  wait "$_stage_pid" 2>/dev/null || true
+  _stage_pid=""
+  [[ -f $_stage/tailscaled.state ]] || { echo "Staging bridge did not persist its state." >&2; refresh_shell; exit 1; }
+
+  # A retry can end the sign-in, but once we stop an existing bridge we must
+  # finish replacing its state and bring the service back up.
+  trap ':' INT TERM HUP
+
+  (
+    flock 9
+    if [[ -f $STATE_ROOT/$name/env ]]; then
+      # shellcheck disable=SC2046
+      systemctl --user stop $(units "$name") >/dev/null 2>&1 || true
+      sed -i '/^MAGICDNS=/d; /^ADDED_BY=/d' "$STATE_ROOT/$name/env"
+      printf 'ADDED_BY=%s\n' "$attempt" >>"$STATE_ROOT/$name/env"
+    else
+      mkdir -p "$STATE_ROOT/$name"
+      printf 'TAILNET=%s\nPORT=%s\nADDED_BY=%s\n' "$tailnet" "$(free_port)" "$attempt" >"$STATE_ROOT/$name/env"
+    fi
+    mv "$_stage/tailscaled.state" "$STATE_ROOT/$name/tailscaled.state"
+    [[ -n $magicdns ]] && printf 'MAGICDNS=%s\n' "$magicdns" >>"$STATE_ROOT/$name/env"
+    write_config
+  ) 9>"$STATE_ROOT/.lock"
+
+  # shellcheck disable=SC2046
+  systemctl --user enable --now $(units "$name") || add_failed "$name" "$attempt"
+  wait_for_socket "$(socket "$name")" || true
+  finish_bridge "$tailnet" "$name" "$rules_before"
+}
+
+add() {
+  local tailnet="$1" name account status url attempt="$$.$SRANDOM"
+  name=$(slug "$tailnet")
+  [[ -n $name ]] || { echo "No tailnet given." >&2; exit 1; }
+
+  account=$(tailscale switch --list --json 2>/dev/null | jq -r --arg t "$tailnet" 'first(.[] | select(.tailnet == $t) | .account) // empty' || true)
+
+  local rules_before
+  rules_before=$(browser_rules)
+
+  # Locked so bridges added at the same time can't pick the same port.
+  mkdir -p "$STATE_ROOT"
+  (
+    flock 9
+    if [[ ! -f $STATE_ROOT/$name/env ]]; then
+      mkdir -p "$STATE_ROOT/$name"
+      printf 'TAILNET=%s\nPORT=%s\nADDED_BY=%s\n' "$tailnet" "$(free_port)" "$attempt" >"$STATE_ROOT/$name/env"
+    fi
+    write_config
+  ) 9>"$STATE_ROOT/.lock"
+  # shellcheck disable=SC2046
+  systemctl --user enable --now $(units "$name") || add_failed "$name" "$attempt"
+  wait_for_socket "$(socket "$name")" || true
+
+  status=$(bridge_status "$name" || true)
+  if [[ $(jq -r '"\(.BackendState) \(.CurrentTailnet.Name)"' <<<"$status") == "Running $tailnet" ]]; then
+    record_magicdns "$name" "$(jq -r '.CurrentTailnet.MagicDNSSuffix // empty' <<<"$status")"
+    echo "$tailnet is already bridged. Reach its machines as <machine>.$name.local."
+    offer_browser_restart "$rules_before" "$tailnet"
+    refresh_shell
+    return
+  fi
+
+  # up blocks until someone signs in, so watch for the sign-in page alongside it.
+  bridge_tailscale "$name" up --hostname="$(uname -n)-bridge" --accept-dns=false --timeout=10m >/dev/null 2>&1 &
+  local up=$!
+  refresh_shell
+
+  if url=$(wait_for_auth_url "$(socket "$name")" "$up"); then
+    echo "Sign in to ${account:-$tailnet} at $url"
+    notify "$(omarchy-i18n tailscale.bridgeSignIn "$tailnet")" "$(omarchy-i18n tailscale.bridgeSignInAs "${account:-$tailnet}")"
+    omarchy-launch-browser "$url" >/dev/null 2>&1 &
+  fi
+
+  if ! wait "$up"; then
+    echo "Signing in to $tailnet didn't finish. Run this again to retry." >&2
+    add_failed "$name" "$attempt"
+  fi
+
+  # The browser signs in with whichever account it's on, which can be a
+  # different tailnet. Don't leave the bridge there.
+  local joined
+  status=$(bridge_status "$name" || true)
+  joined=$(jq -r '.CurrentTailnet.Name // empty' <<<"$status")
+  if [[ $joined != "$tailnet" ]]; then
+    echo "That signed in to $joined instead of $tailnet. Run this again and pick ${account:-$tailnet}." >&2
+    notify -u critical "$(omarchy-i18n tailscale.bridgeWrongTailnet "$joined")" "$(omarchy-i18n tailscale.bridgeSignInAs "${account:-$tailnet}")"
+    bridge_tailscale "$name" logout >/dev/null 2>&1 || true
+    add_failed "$name" "$attempt"
+  fi
+
+  record_magicdns "$name" "$(jq -r '.CurrentTailnet.MagicDNSSuffix // empty' <<<"$status")"
+  finish_bridge "$tailnet" "$name" "$rules_before"
+}
+
+# A bridge that never got going is taken back down if this add made it, so
+# the next add starts over instead of finding it half set up. One removed and
+# added again meanwhile belongs to that later add, and stays.
+add_failed() {
+  teardown "$1" "$2"
+  refresh_shell
+  exit 1
+}
+
+teardown() (
+  flock 9
+  if [[ -n ${2:-} ]] && ! grep -qxF "ADDED_BY=$2" "$STATE_ROOT/$1/env" 2>/dev/null; then
+    return 0
+  fi
+
+  if [[ -S $(socket "$1") ]]; then
+    timeout 5 tailscale --socket="$(socket "$1")" logout >/dev/null 2>&1 || true
+  fi
+  # shellcheck disable=SC2046
+  systemctl --user disable --now $(units "$1") >/dev/null 2>&1 || true
+  rm -rf "${STATE_ROOT:?}/$1"
+  write_config
+) 9>"$STATE_ROOT/.lock"
+
+remove() {
+  local name rules_before
+  name=$(slug "$1")
+  if [[ -z $name || ! -d $STATE_ROOT/$name ]]; then
+    echo "$1 isn't bridged." >&2
+    exit 1
+  fi
+
+  rules_before=$(browser_rules)
+  teardown "$name"
+  echo "Stopped bridging $1."
+  offer_browser_restart "$rules_before" "$1"
+  refresh_shell
+}
+
+# For the panel: each bridge with the online machines it reaches.
+bridge_json() {
+  local status='{"BackendState": "Stopped"}'
+  if [[ -S $(socket "$1") ]]; then
+    status=$(timeout 5 tailscale --socket="$(socket "$1")" status --json 2>/dev/null) || status='{"BackendState": "Unknown"}'
+  fi
+  # The tailnet's domain names some machines in public DNS (server.example.com),
+  # which the browsers reach through the bridge like their ts.net names.
+  # Bound concurrency and total lookup time so slow DNS can't hold up the list.
+  local domain web=()
+  domain=$(tailnet_domain "$1")
+  if [[ -n $domain ]]; then
+    mapfile -t web < <(
+      jq -r '(.Peer // {})[] | select(.Online) | .DNSName | split(".")[0] | select(length > 0)' <<<"$status" |
+        timeout -s KILL 2 xargs -r -d '\n' -P 8 -n 1 bash -c '
+          if getent hosts "$2.$1" >/dev/null; then
+            printf "%s\n" "$2"
+          fi
+        ' _ "$domain"
+    )
+  fi
+
+  jq -c --arg tailnet "$(bridge_tailnet "$1")" --arg suffix "$1.local" --arg domain "$domain" \
+    --argjson web "$(jq -nc '$ARGS.positional' --args "${web[@]}")" '{
+    tailnet: $tailnet, suffix: $suffix, state: (.BackendState // "Unknown"),
+    machines: [(.Peer // {}) | to_entries[] | select(.value.Online) | (.value.DNSName | split(".")[0]) as $name | {
+      id: .key, DNSName: .value.DNSName, OS: .value.OS, TaildropTarget: .value.TaildropTarget,
+      WebName: (if ($web | index($name)) then "\($name).\($domain)" else "" end)
+    }]
+  }' <<<"$status"
+}
+
+list() {
+  local b json=false
+  [[ ${1:-} == "--json" ]] && json=true
+
+  for b in $(bridges); do
+    if $json; then
+      bridge_json "$b"
+    else
+      printf '%s\t*.%s.local\t%s\n' "$(bridge_tailnet "$b")" "$b" "$(bridge_state "$b")"
+    fi
+  done | if $json; then jq -sc .; else cat; fi
+}
+
+# The bridge whose suffix a host ends in, the longest one when bridges nest
+# (example.com and dev.example.com).
+bridge_for() {
+  local host="$1" b match=""
+  for b in $(bridges); do
+    if [[ $host == *".$b.local" ]] && ((${#b} > ${#match})); then
+      match=$b
+    fi
+  done
+
+  if [[ -z $match ]]; then
+    echo "No Tailscale bridge for $host. Bridge its tailnet from the Tailscale panel." >&2
+    return 1
+  fi
+  echo "$match"
+}
+
+# ssh's ProxyCommand: dial the machine through its bridge's socket, which only
+# this user can reach.
+connect() {
+  local b
+  b=$(bridge_for "$1") || exit 1
+  exec tailscale --socket="$(socket "$b")" nc "${1%".$b.local"}" "$2"
+}
+
+# For omarchy-tailscale-send: the bridge's tailscaled socket and the machine's
+# name on its own tailnet, tab-separated.
+route() {
+  local b
+  b=$(bridge_for "$1") || exit 1
+  printf '%s\t%s\n' "$(socket "$b")" "${1%".$b.local"}"
+}
+
+case "${1:-}" in
+  add)
+    if (($# == 1)); then
+      add_new
+    elif (($# == 2)); then
+      add "$2"
+    else
+      usage >&2
+      exit 1
+    fi
+    ;;
+  remove) (($# == 2)) || { usage >&2; exit 1; }; remove "$2" ;;
+  list) list "${2:-}" ;;
+  connect) (($# == 3)) || { usage >&2; exit 1; }; connect "$2" "$3" ;;
+  route) (($# == 2)) || { usage >&2; exit 1; }; route "$2" ;;
+  proxy-rules) proxy_rules ;;
+  # For commands that write a browser's flags: put the bridges' rules back.
+  browsers) [[ -z $(bridges) ]] || write_browser_config ;;
+  -h | --help) usage ;;
+  *) usage >&2; exit 1 ;;
+esac
