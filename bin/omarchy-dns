@@ -178,7 +178,8 @@ networkmanager_dns_connection() {
 }
 
 set_connection_dns() {
-  local uuid type
+  local uuid type methods
+  local -a ip_methods dns_options
   local ipv4_dns="${1:-}"
   local ipv6_dns="${2:-}"
 
@@ -186,12 +187,20 @@ set_connection_dns() {
     [[ -n $uuid ]] || continue
     networkmanager_dns_connection "$type" || continue
 
-    nmcli connection modify "$uuid" \
-      ipv4.ignore-auto-dns yes \
-      ipv4.dns "$ipv4_dns" \
-      ipv6.ignore-auto-dns yes \
-      ipv6.dns "$ipv6_dns" \
-      >/dev/null
+    methods=$(nmcli -g ipv4.method,ipv6.method connection show uuid "$uuid")
+    mapfile -t ip_methods <<<"$methods"
+    dns_options=()
+    # Shared methods advertise DNS to downstream clients.
+    case "${ip_methods[0]}" in
+      auto|manual) dns_options+=(ipv4.ignore-auto-dns yes ipv4.dns "$ipv4_dns") ;;
+    esac
+    case "${ip_methods[1]:-}" in
+      auto|dhcp|manual) dns_options+=(ipv6.ignore-auto-dns yes ipv6.dns "$ipv6_dns") ;;
+    esac
+
+    if (( ${#dns_options[@]} )); then
+      nmcli connection modify uuid "$uuid" "${dns_options[@]}" >/dev/null
+    fi
   done < <(nmcli -t -f UUID,TYPE connection show)
 }
 
@@ -202,7 +211,7 @@ clear_connection_dns() {
     [[ -n $uuid ]] || continue
     networkmanager_dns_connection "$type" || continue
 
-    nmcli connection modify "$uuid" \
+    nmcli connection modify uuid "$uuid" \
       ipv4.ignore-auto-dns no \
       ipv4.dns "" \
       ipv6.ignore-auto-dns no \
