@@ -133,3 +133,8 @@ no_bus_status=0
 env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" /usr/bin/python3 "$ROOT/shell/plugins/services/idle/screensaver.py" </dev/null >/dev/null 2>&1 || no_bus_status=$?
 (( no_bus_status == 78 )) || fail "screensaver helper exits 78 without a session bus" "got $no_bus_status"
 pass "screensaver helper exits 78 without a session bus"
+
+require_quickshell "idle inhibit grace runtime test"
+(
+  DBUS_SESSION_BUS_ADDRESS="" run_qml_fixture idle-inhibit "brief ScreenSaver inhibits keep IdleMonitor armed while sustained inhibits reset it" Commons
+)

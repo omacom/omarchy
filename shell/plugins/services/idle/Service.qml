@@ -26,7 +26,8 @@ Item {
   readonly property int firstIdleTimeoutSeconds: IdleModel.firstIdleTimeout(screensaverTimeoutSeconds, lockTimeoutSeconds)
   readonly property int screensaverDelaySeconds: IdleModel.delayAfterFirstIdle(screensaverTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property int lockDelaySeconds: IdleModel.delayAfterFirstIdle(lockTimeoutSeconds, firstIdleTimeoutSeconds)
-  readonly property bool idleEnabled: stayAwakeStateLoaded && !stayAwake && !appInhibited
+  readonly property bool monitorEnabled: stayAwakeStateLoaded && !stayAwake && !sustainedAppInhibit
+  readonly property bool idleEnabled: monitorEnabled && !appInhibited
 
   // A retimed IdleMonitor can reuse its notification's address and never rebind isIdle; pulsing it off sends the pointer through null.
   // While idle that pulse would read as the user coming back, so retiming waits until they have.
@@ -35,7 +36,7 @@ Item {
     if (idleMonitor.isIdle || idleMonitor.timeout === timeout) return
 
     idleMonitor.timeout = timeout
-    if (root.idleEnabled) {
+    if (root.monitorEnabled) {
       root.logEvent("idle-monitor-rearm", "timeout=" + timeout)
       idleMonitorRearmTimer.restart()
     }
@@ -51,10 +52,19 @@ Item {
   property bool screensaverStartedThisCycle: false
   property string lastEvent: "starting"
   property string lastEventAt: ""
-  // Apps holding org.freedesktop.ScreenSaver inhibits. They suppress idle like
-  // stay-awake without writing the user's stay-awake toggle.
+  // Apps holding org.freedesktop.ScreenSaver inhibits. They suppress idle
+  // actions immediately so a genuine inhibit cannot race with a deadline, while
+  // only tearing down IdleMonitor (resetting elapsed idle time) once held
+  // continuously past appInhibitGraceMs.
+  readonly property int appInhibitGraceMs: IdleModel.APP_INHIBIT_GRACE_MS
   property var appInhibitors: []
   readonly property bool appInhibited: appInhibitors.length > 0
+  property bool sustainedAppInhibit: false
+  property bool deferredScreensaver: false
+  property bool deferredLock: false
+
+  onScreensaverEnabledChanged: if (!screensaverEnabled) deferredScreensaver = false
+  onLockEnabledChanged: if (!lockEnabled) deferredLock = false
 
   function secondsFromConfig(value, fallback) {
     return IdleModel.secondsFromConfig(value, fallback)
@@ -93,9 +103,17 @@ Item {
     screensaverTimer.stop()
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
+    root.deferredScreensaver = false
+    root.deferredLock = false
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
     runProcess(lockProcess, "lock", "omarchy-system-lock")
+  }
+
+  function lockAtIdleDeadline() {
+    // A deadline inside the launch grace must not lock a user who is already back.
+    if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
+    else root.lockSystem("lock-timeout")
   }
 
   function startIdleCycle() {
@@ -132,6 +150,8 @@ Item {
     screensaverTimer.stop()
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
+    root.deferredScreensaver = false
+    root.deferredLock = false
 
     if (root.idledThisCycle) runProcess(wakeProcess, "wake", "omarchy-system-wake")
 
@@ -160,17 +180,41 @@ Item {
 
   function handleScreensaverExited() {
     // Closing while the user is active is a dismissal, even inside the launch grace.
-    if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) {
+    if (root.monitorEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) {
       cancelIdleCycle("screensaver-dismissed")
     }
   }
 
   function handleIdleChanged() {
     logEvent("idle-monitor", idleMonitor.isIdle ? "idle" : "active")
+    if (!root.idleTimersEnabled) return
+
+    if (idleMonitor.isIdle) {
+      if (root.idleEnabled) startIdleCycle()
+    } else {
+      handleActiveSignal()
+    }
+  }
+
+  function resumeAfterBriefInhibit() {
     if (!root.idleEnabled || !root.idleTimersEnabled) return
 
-    if (idleMonitor.isIdle) startIdleCycle()
-    else handleActiveSignal()
+    if (root.idledThisCycle) {
+      if (!idleMonitor.isIdle && !(root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running)) {
+        root.userReturned()
+        return
+      }
+      if (root.deferredLock && root.lockEnabled) {
+        root.lockAtIdleDeadline()
+        return
+      }
+      if (root.deferredScreensaver && root.screensaverEnabled) {
+        root.deferredScreensaver = false
+        root.launchScreensaver()
+      }
+    } else if (idleMonitor.isIdle) {
+      startIdleCycle()
+    }
   }
 
   function statusJson() {
@@ -180,6 +224,7 @@ Item {
       stayAwakeStateLoaded: root.stayAwakeStateLoaded,
       stayAwakeStatePath: root.stayAwakeStatePath,
       appInhibitors: root.appInhibitors,
+      sustainedAppInhibit: root.sustainedAppInhibit,
       idle: idleMonitor.isIdle,
       inIdleCycle: root.idledThisCycle,
       screensaverStarted: root.screensaverStartedThisCycle,
@@ -189,6 +234,7 @@ Item {
       lockDelay: root.lockDelaySeconds,
       timers: {
         idleMonitorRearm: idleMonitorRearmTimer.running,
+        appInhibitGrace: appInhibitGraceTimer.running,
         screensaver: screensaverTimer.running,
         lock: lockTimer.running,
         screensaverLaunchGrace: screensaverLaunchGraceTimer.running
@@ -259,11 +305,15 @@ Item {
 
   onAppInhibitedChanged: {
     if (appInhibited) {
-      if (screensaverProcess.running) screensaverProcess.running = false
-      if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
-      cancelIdleCycle("app-inhibit")
+      appInhibitGraceTimer.restart()
     } else {
-      Qt.callLater(root.handleIdleChanged)
+      appInhibitGraceTimer.stop()
+      if (root.sustainedAppInhibit) {
+        root.sustainedAppInhibit = false
+        Qt.callLater(root.handleIdleChanged)
+      } else {
+        Qt.callLater(root.resumeAfterBriefInhibit)
+      }
     }
   }
 
@@ -272,7 +322,7 @@ Item {
 
   IdleMonitor {
     id: idleMonitor
-    enabled: root.idleEnabled && root.idleTimersEnabled && !idleMonitorRearmTimer.running
+    enabled: root.monitorEnabled && root.idleTimersEnabled && !idleMonitorRearmTimer.running
     respectInhibitors: true
     onIsIdleChanged: {
       root.handleIdleChanged()
@@ -287,19 +337,42 @@ Item {
   }
 
   Timer {
+    id: appInhibitGraceTimer
+    interval: root.appInhibitGraceMs
+    repeat: false
+    onTriggered: {
+      if (!root.appInhibited) return
+      root.sustainedAppInhibit = true
+      if (screensaverProcess.running) screensaverProcess.running = false
+      if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
+      cancelIdleCycle("app-inhibit")
+    }
+  }
+
+  Timer {
     id: screensaverTimer
     repeat: false
-    onTriggered: if (root.screensaverEnabled) root.launchScreensaver()
+    onTriggered: {
+      if (!root.idledThisCycle || !root.screensaverEnabled) return
+      if (root.appInhibited) {
+        root.deferredScreensaver = true
+        return
+      }
+      if (root.idleEnabled) root.launchScreensaver()
+    }
   }
 
   Timer {
     id: lockTimer
     repeat: false
     onTriggered: {
-      if (!root.idleEnabled || !root.idledThisCycle || !root.lockEnabled) return
-      // A deadline inside the launch grace must not lock a user who is already back.
-      if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
-      else root.lockSystem("lock-timeout")
+      if (!root.idledThisCycle || !root.lockEnabled) return
+      if (root.appInhibited) {
+        root.deferredLock = true
+        return
+      }
+      if (!root.idleEnabled) return
+      root.lockAtIdleDeadline()
     }
   }
 
@@ -308,7 +381,7 @@ Item {
     interval: 3000
     repeat: false
     onTriggered: {
-      if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) root.userReturned()
+      if (root.monitorEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) root.userReturned()
     }
   }
 
