@@ -94,6 +94,20 @@ browser_policy_low_memory() {
   [[ $total_kib =~ ^[0-9]+$ ]] && (( total_kib > 0 && total_kib <= low_memory_kib ))
 }
 
+# Per-user migrations can reuse a policy an administrator already installed.
+# Callers have already checked or repaired the policy directory and its parents.
+browser_policy_install_file() {
+  local policies=$1
+  local dest=$2
+
+  if [[ -f $dest && ! -L $dest && $(stat -c '%u:%g:%a' "$dest") == "0:0:644" ]] &&
+    cmp -s "$policies" "$dest"; then
+    return 0
+  fi
+
+  as_root install -m 644 -o root -g root -T "$policies" "$dest"
+}
+
 # Links reach the browser through omarchy-browser.desktop, so the browser never
 # sees itself as the default. Hide its check and its button to become one, which
 # would rewrite mimeapps.list behind Omarchy's back.
@@ -101,12 +115,12 @@ browser_policy_install_defaults() {
   local policy_dir=$1
   local policies=${2:-$OMARCHY_PATH/default/chromium/policies/omarchy.json}
 
-  as_root install -m 644 -o root -g root -T "$policies" "$policy_dir/omarchy.json"
+  browser_policy_install_file "$policies" "$policy_dir/omarchy.json"
 
   # Google Chrome ignores --load-extension, so its policy installs the bundled
   # extensions from the CRXs Omarchy ships instead.
   if [[ $policy_dir == "/etc/opt/chrome/policies/managed" ]]; then
-    as_root install -m 644 -o root -g root -T "$OMARCHY_PATH/default/chromium/policies/chrome-extensions.json" "$policy_dir/omarchy-extensions.json"
+    browser_policy_install_file "$OMARCHY_PATH/default/chromium/policies/chrome-extensions.json" "$policy_dir/omarchy-extensions.json"
   fi
 
   # On <=8 GiB machines, enforce Memory Saver in Balanced mode for Chrome,
@@ -114,8 +128,8 @@ browser_policy_install_defaults() {
   # HighEfficiencyModeEnabled and MemorySaverModeSavings mandatory-only, so
   # policies/recommended/ ignores them; per-site exceptions stay editable.
   if browser_policy_low_memory; then
-    as_root install -m 644 -o root -g root -T "$OMARCHY_PATH/default/chromium/policies/omarchy-low-memory.json" "$policy_dir/omarchy-low-memory.json"
-  else
+    browser_policy_install_file "$OMARCHY_PATH/default/chromium/policies/omarchy-low-memory.json" "$policy_dir/omarchy-low-memory.json"
+  elif [[ -e $policy_dir/omarchy-low-memory.json || -L $policy_dir/omarchy-low-memory.json ]]; then
     as_root rm -f "$policy_dir/omarchy-low-memory.json"
   fi
 }
@@ -127,12 +141,21 @@ browser_policy_install_recommended() {
   local managed_dir=$1
   local policies=${2:-$OMARCHY_PATH/default/chromium/policies/omarchy-recommended.json}
   local dir=${managed_dir%/managed}/recommended
+  local non_root_entry
 
   [[ $managed_dir == */managed ]] || return 0
 
-  browser_policy_setup_parent "$dir"
-  browser_policy_purge_dir "$dir"
-  as_root install -m 644 -o root -g root -T "$policies" "$dir/omarchy.json"
+  if ! browser_policy_dir_hardened "$dir" || [[ $(stat -c '%g' "$dir") != "0" ]]; then
+    browser_policy_setup_parent "$dir"
+  fi
+
+  # Start inside the policy directory so find doesn't need access to the caller's cwd.
+  if ! non_root_entry=$(cd -- "$dir" && find . -mindepth 1 -maxdepth 1 ! -user root -printf . -quit) ||
+    [[ -n $non_root_entry ]]; then
+    browser_policy_purge_dir "$dir"
+  fi
+
+  browser_policy_install_file "$policies" "$dir/omarchy.json"
 }
 
 browser_policy_setup_dir() {
