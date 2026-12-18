@@ -130,6 +130,33 @@
   "appearance.top-bar.indicators.clock": {
     "label": "Clock"
   },
+  "appearance.top-bar.indicators.clock.digital": {
+    "label": "Digital"
+  },
+  "appearance.top-bar.indicators.clock.analog": {
+    "label": "Analog"
+  },
+  "appearance.top-bar.indicators.clock.outline": {
+    "label": "Outline"
+  },
+  "appearance.top-bar.indicators.clock.silhouette": {
+    "label": "Silhouette"
+  },
+  "appearance.top-bar.indicators.clock.mundaine-outline": {
+    "label": "Mundaine Outline"
+  },
+  "appearance.top-bar.indicators.clock.mundaine-solid": {
+    "label": "Mundaine Solid"
+  },
+  "appearance.top-bar.indicators.clock.beadwork": {
+    "label": "Beadwork"
+  },
+  "appearance.top-bar.indicators.clock.wanderer": {
+    "label": "Wanderer"
+  },
+  "appearance.top-bar.indicators.clock.pinhole": {
+    "label": "Pinhole"
+  },
   "appearance.top-bar.indicators.clock.sunday-24h": {
     "label": "Sunday 14:30"
   },

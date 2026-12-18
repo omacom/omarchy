@@ -748,6 +748,13 @@ if command -v magick >/dev/null 2>&1; then
   pass "bar-text-color keeps a flat block behind widgets clear"
 fi
 
+if [[ -x /usr/lib/qt6/bin/qmltestrunner ]]; then
+  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunner \
+    -input "$SHELL_TEST_DIR/fixtures/analog-clock" || fail "analog clock rendering"
+else
+  echo "skip - analog clock rendering requires qmltestrunner"
+fi
+
 require_quickshell "fallback bar widgets"
 (
   setup_scratch_shell
