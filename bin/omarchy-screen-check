@@ -142,7 +142,9 @@ ssh -T -o BatchMode=yes -o ControlMaster=no -o ControlPath=none -o ConnectTimeou
   "${key_args[@]}" -- "$machine" 'command -v gliff' >/dev/null 2>"$out" &
 pid=$!
 
-limit=$ANSWER_SECONDS url="" timed_out=0 started=$SECONDS
+# Whole-second boundaries can cut a short SSH timeout almost to zero.
+started_us=${EPOCHREALTIME//[!0-9]/}
+limit=$ANSWER_SECONDS url="" timed_out=0
 while kill -0 "$pid" 2>/dev/null; do
   if (( on_tailnet )) && [[ -z $url ]]; then
     candidate=$(sed -n 's/^# To authenticate, visit: *\(https:\/\/[^[:space:]]*\)[[:space:]]*$/\1/p' "$out" | head -n 1)
@@ -155,9 +157,9 @@ while kill -0 "$pid" 2>/dev/null; do
       limit=$CONFIRM_SECONDS
     fi
   fi
-  if (( SECONDS - started >= limit )); then
-    kill "$pid" 2>/dev/null
-    timed_out=1
+  now_us=${EPOCHREALTIME//[!0-9]/}
+  if (( now_us - started_us >= 10#$limit * 1000000 )); then
+    kill "$pid" 2>/dev/null && timed_out=1
     break
   fi
   sleep 0.2
