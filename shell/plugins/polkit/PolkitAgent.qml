@@ -84,6 +84,7 @@ Item {
   // a password — including immediately when the lid is shut and the clamshell
   // gate skips pam_fprintd — we switch to the password field instead.
   readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
+  readonly property string responseHint: responseRequired ? PolkitModel.responseHint(currentPrompt, currentSupplementary) : ""
   readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + contentMargin * 2
   // Password mode is a wide field; fingerprint mode collapses to a square that
   // just frames the centered sensor icon.
@@ -566,15 +567,22 @@ Item {
           }
 
           Text {
+            readonly property bool showingResponseHint: root.responseHint !== "" && !root.errorFlash && !root.submitted
             textFormat: Text.PlainText
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : I18n.t("polkit.enterPassword"))
+            text: {
+              if (root.errorFlash) return I18n.t("polkit.wrong")
+              if (root.submitted) return I18n.t("polkit.checking")
+              return root.responseHint || I18n.t("polkit.enterPassword")
+            }
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
             opacity: root.errorFlash ? 1 : 0.36
             font.family: root.fontFamily
-            font.pixelSize: Style.font.iconLarge
+            font.pixelSize: showingResponseHint ? Style.font.body : Style.font.iconLarge
+            wrapMode: showingResponseHint ? Text.Wrap : Text.NoWrap
+            maximumLineCount: showingResponseHint ? 2 : 1
             elide: Text.ElideRight
             visible: passwordInput.text.length === 0
           }
