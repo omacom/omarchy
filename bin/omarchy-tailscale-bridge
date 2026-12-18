@@ -124,7 +124,8 @@ write_ssh_config() {
   fi
 }
 
-# Git only matches a URL's exact scheme and port, so these cover remotes on the
+# Git only matches a URL's exact scheme, port and number of subdomains, so these
+# cover machines (server.example.com) on the
 # default ports. It has no fallback to a direct connection like the browsers'.
 write_git_config() {
   mkdir -p "$(dirname "$GIT_CONF")"
@@ -140,7 +141,8 @@ write_git_config() {
         done
       done
     done
-  } >"$GIT_CONF"
+  } >"$GIT_CONF.omarchy-tmp"
+  mv "$GIT_CONF.omarchy-tmp" "$GIT_CONF"
 
   if ! git config --global --fixed-value --get-all include.path "$GIT_INCLUDE" >/dev/null; then
     git config --global --add include.path "$GIT_INCLUDE"
