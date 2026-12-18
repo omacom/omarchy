@@ -288,7 +288,7 @@
   "ownerSetup.tip.colorPicker": "Super + Print 从屏幕任意位置取色",
   "ownerSetup.tip.keybindings": "Super + K 显示所有快捷键",
   "ownerSetup.tip.localSend": "使用 LocalSend 与手机和笔记本共享文件",
-  "ownerSetup.tip.media": "用 Pinta 编辑图片，用 Omacut 剪辑视频，用 LibreOffice 处理文档",
+  "ownerSetup.tip.media": "用 Omacut 剪辑视频，用 Monologue 录摄像头，用 LibreOffice 处理文档",
   "ownerSetup.tip.menu": "Super + Space 打开 Omarchy 菜单，访问应用、设置等",
   "ownerSetup.tip.ocr": "Super + Ctrl + Print 用 OCR 抓取屏幕文字",
   "ownerSetup.tip.reminders": "用 Super + Ctrl + R 设置提醒",

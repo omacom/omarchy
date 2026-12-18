@@ -288,7 +288,7 @@
   "ownerSetup.tip.colorPicker": "Super + Print로 화면 어디서나 색상 고르기",
   "ownerSetup.tip.keybindings": "Super + K로 모든 단축키 보기",
   "ownerSetup.tip.localSend": "LocalSend로 휴대폰과 노트북과 파일 공유",
-  "ownerSetup.tip.media": "Pinta로 이미지 편집, Omacut으로 영상 다듬기, LibreOffice로 문서 작업",
+  "ownerSetup.tip.media": "Omacut으로 동영상 자르기, Monologue로 웹캠 녹화, LibreOffice로 문서 작업",
   "ownerSetup.tip.menu": "Super + Space로 앱, 설정 등이 있는 Omarchy 메뉴 열기",
   "ownerSetup.tip.ocr": "Super + Ctrl + Print로 화면 텍스트를 OCR로 가져오기",
   "ownerSetup.tip.reminders": "Super + Ctrl + R로 리마인더 설정하기",

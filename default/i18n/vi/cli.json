@@ -288,7 +288,7 @@
   "ownerSetup.tip.colorPicker": "Super + Print chọn màu ở bất kỳ đâu trên màn hình",
   "ownerSetup.tip.keybindings": "Super + K hiển thị tất cả phím tắt",
   "ownerSetup.tip.localSend": "Chia sẻ tệp với điện thoại và laptop bằng LocalSend",
-  "ownerSetup.tip.media": "Chỉnh sửa ảnh bằng Pinta, cắt video bằng Omacut, tài liệu bằng LibreOffice",
+  "ownerSetup.tip.media": "Cắt video bằng Omacut, quay webcam bằng Monologue, soạn tài liệu bằng LibreOffice",
   "ownerSetup.tip.menu": "Super + Space mở menu Omarchy cho ứng dụng, cài đặt và nhiều hơn nữa",
   "ownerSetup.tip.ocr": "Super + Ctrl + Print lấy văn bản trên màn hình bằng OCR",
   "ownerSetup.tip.reminders": "Đặt lời nhắc bằng Super + Ctrl + R",

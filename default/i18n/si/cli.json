@@ -290,7 +290,7 @@
   "ownerSetup.tip.colorPicker": "Super + Print තිරයේ ඕනෑම තැනකින් වර්ණයක් තෝරයි",
   "ownerSetup.tip.keybindings": "Super + K සියලුම යතුරු බැඳීම් පෙන්වයි",
   "ownerSetup.tip.localSend": "LocalSend භාවිතයෙන් දුරකථන සහ ලැප්ටොප් සමඟ ගොනු හුවමාරු කරන්න",
-  "ownerSetup.tip.media": "Pinta වලින් රූප සංස්කරණය කරන්න, Omacut වලින් වීඩියෝ කපන්න, LibreOffice වලින් ලේඛන හදන්න",
+  "ownerSetup.tip.media": "Omacut මගින් වීඩියෝ කප්පාදු කරන්න, Monologue මගින් වෙබ්කැම් පටිගත කරන්න, LibreOffice මගින් ලේඛන හදන්න",
   "ownerSetup.tip.menu": "Super + Space යෙදුම්, සැකසුම් සහ තවත් දේ සඳහා Omarchy මෙනුව විවෘත කරයි",
   "ownerSetup.tip.ocr": "Super + Ctrl + Print මගින් OCR සමඟ තිරයේ පෙළ ගන්න",
   "ownerSetup.tip.reminders": "Super + Ctrl + R මගින් මතක්කිරීමක් සකසන්න",
