@@ -97,3 +97,28 @@ function deckMargins(barPosition, thickness, gap) {
     right: (position === "right" ? bar : 0) + edge
   }
 }
+
+// The connected output a `notifications.display` setting names, or "" for none
+// (unset, or not connected right now). `outputs` is [{ name, model, description }]
+// (the connector, the monitor model, Hyprland's description). Connectors change
+// with the cable and the port, so an output can also be named by its model or
+// description; the first match wins, in this order: the connector, the whole
+// description, the model or part of the description. Case is ignored except
+// for the connector.
+function pinnedDisplay(outputs, wanted) {
+  var want = typeof wanted === "string" ? wanted.trim() : ""
+  if (!want || !Array.isArray(outputs)) return ""
+  var lower = want.toLowerCase()
+  var passes = [
+    function(o) { return String(o.name) === want },
+    function(o) { return String(o.description || "").toLowerCase() === lower },
+    function(o) {
+      return String(o.model || "").toLowerCase() === lower
+        || String(o.description || "").toLowerCase().indexOf(lower) >= 0
+    }
+  ]
+  for (var p = 0; p < passes.length; p++)
+    for (var i = 0; i < outputs.length; i++)
+      if (outputs[i] && outputs[i].name && passes[p](outputs[i])) return String(outputs[i].name)
+  return ""
+}
