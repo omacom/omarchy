@@ -8,6 +8,9 @@ tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 
 mkdir -p "$tmp_dir/bin"
+# Keep the host's sleep records and battery state out of every report.
+mkdir -p "$tmp_dir/sleep-run" "$tmp_dir/sleep-state" "$tmp_dir/bat-state"
+export OMARCHY_SLEEP_RUN_DIR="$tmp_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$tmp_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$tmp_dir/bat-state"
 # Apple Silicon: a battery not called BAT*, power_now signed by direction, and
 # the thresholds and cycle count only under the native path.
 mkdir -p "$tmp_dir/power/macsmc-battery"
@@ -233,6 +236,61 @@ printf '9000000\n' >"$hold_dir/power/BAT0/power_now"
 sparse_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
 [[ $sparse_output == "Battery 60%  ·  "$' '"9W" ]] || fail "missing readings drop out of the status line" "$sparse_output"
 pass "battery status leaves out readings it doesn't have"
+
+# The report is parsed in one pass rather than one awk per field. Count the awk
+# invocations to keep it that way, including live power and duration calculations.
+awk_log="$tmp_dir/awk-calls"
+mkdir -p "$tmp_dir/counting-bin"
+real_awk=$(command -v awk)
+cat >"$tmp_dir/counting-bin/awk" <<STUB
+#!/bin/bash
+printf 'awk\n' >>"$awk_log"
+exec "$real_awk" "\$@"
+STUB
+chmod +x "$tmp_dir/counting-bin/awk"
+
+: >"$awk_log"
+OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power" PATH="$tmp_dir/counting-bin:$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-battery-status" --shell >/dev/null
+awk_calls=$(wc -l <"$awk_log")
+(( awk_calls <= 6 )) || fail "the battery report is parsed without one process per field (awk ran $awk_calls times)"
+pass "the battery report is parsed in one pass"
+
+# Fields the single pass has to keep taking from the first line that matches,
+# including the two that only some batteries report.
+cat >"$tmp_dir/bin/upower" <<'STUB'
+#!/bin/bash
+
+if [[ $1 == "-e" ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_BAT0"
+  exit 0
+fi
+
+if [[ $1 == "-i" ]]; then
+  cat <<'INFO'
+  native-path:          BAT0
+  power supply:         yes
+  state:                charging
+  energy-full:          56.7 Wh
+  energy-rate:          7.3 W
+  time to full:         45.0 minutes
+  percentage:           88%
+  charge-start-threshold: 70%
+  charge-end-threshold: 90%
+INFO
+  exit 0
+fi
+
+exit 1
+STUB
+
+threshold_output=$(OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'percentage\t88%' <<<"$threshold_output" >/dev/null || fail "battery status still reads percentage past the threshold lines"
+grep -Fx $'time\t45m' <<<"$threshold_output" >/dev/null || fail "battery status still formats a time given in minutes"
+grep -Fx $'state\tcharging' <<<"$threshold_output" >/dev/null || fail "battery status still reads charging state"
+grep -Fx $'threshold\t70-90%' <<<"$threshold_output" >/dev/null || fail "reported UPower thresholds keep their start/end positions and override sysfs"
+pass "reported UPower thresholds keep their start/end positions and override sysfs"
+pass "battery status reads a report carrying charge thresholds"
 
 # UPower 1.91+ prints hwdb 75/80% thresholds even when disabled (sysfs is 100%).
 # Battery health and charge limit state must reflect reality, not hwdb defaults.
