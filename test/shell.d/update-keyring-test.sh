@@ -356,10 +356,12 @@ pass "update-keyring repopulates an installed Arch keyring with an untrusted key
 
 : >"$log_file"
 KEYRING_TEST_INSTALLED=archlinux-keyring KEYRING_TEST_ARCH_OWNERTRUST=2 run_keyring >"$test_tmp/arch-ownertrust.out"
-grep -Fq "$keys_correct" "$test_tmp/arch-ownertrust.out" &&
-  grep -Fq $'\t--import-ownertrust\t'"$keyrings_dir/archlinux-trusted" "$log_file" ||
-  fail "update-keyring restores ownertrust for an already locally signed Arch master key" "$(cat "$log_file")"
-pass "update-keyring restores ownertrust for an already locally signed Arch master key"
+ownertrust_line=$(grep -nF $'\t--import-ownertrust\t'"$keyrings_dir/archlinux-trusted" "$log_file" | cut -d: -f1 || true)
+updatedb_line=$(grep -nFx $'sudo\tpacman-key\t--updatedb' "$log_file" | cut -d: -f1 || true)
+[[ -n $ownertrust_line && -n $updatedb_line ]] && (( ownertrust_line < updatedb_line )) &&
+  grep -Fq "$keys_correct" "$test_tmp/arch-ownertrust.out" ||
+  fail "update-keyring rebuilds validity after restoring Arch ownertrust" "$(cat "$log_file")"
+pass "update-keyring rebuilds validity after restoring Arch ownertrust"
 
 : >"$log_file"
 KEYRING_TEST_INSTALLED=archlinux-keyring KEYRING_TEST_ARCH_TRUST=- KEYRING_TEST_ARCH_STALE=1 run_keyring >"$test_tmp/arch-stale.out"

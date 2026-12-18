@@ -35,8 +35,10 @@ arch_keys_trusted() {
 
 repopulate_arch_keys() {
   # pacman-key skips importing ownertrust when every master key is already locally signed.
+  # Rebuild validity after importing it, even when GnuPG's automatic trustdb check is disabled.
   sudo pacman-key --populate archlinux &&
-    "${keyring_gpg[@]}" --import-ownertrust "$arch_trusted_file"
+    "${keyring_gpg[@]}" --import-ownertrust "$arch_trusted_file" &&
+    sudo pacman-key --updatedb
 }
 
 # A concurrent gpg startup during a pubring.gpg rename (for example while
