@@ -1,0 +1,93 @@
+#!/bin/bash
+
+# omarchy:summary=Read display power controls or enable or disable a connected display
+# omarchy:args=--state | <on|off> OUTPUT [DESCRIPTION]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+monitor_state() {
+  # A virtual output can have any name. Hyprland reports its output backend.
+  hyprctl monitors all -j | jq -ec '
+    (map({key: (.id | tostring), value: .name}) | from_entries) as $names
+    | map(
+        .mirrorOf = (if (.mirrorOf // "none") == "none" then "none"
+                     else ($names[.mirrorOf | tostring] // .mirrorOf) end)
+        | .physical = (.hardwareDetails.backend == "drm")
+      )
+    | . as $displays
+    | map(. as $display | .canDisable = (
+        .physical and .disabled == false
+        and any($displays[]; .name != $display.name and .physical and .disabled == false and .width > 0 and .height > 0)
+        and (any($displays[]; .disabled == false and .mirrorOf == $display.name) | not)
+      ))
+  '
+}
+
+if (( $# == 1 )) && [[ $1 == "--state" ]]; then
+  monitor_state
+  exit
+fi
+
+if (( $# < 2 || $# > 3 )) || [[ ( $1 != "on" && $1 != "off" ) || ! $2 =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "Usage: omarchy-hyprland-monitor-power --state | <on|off> OUTPUT [DESCRIPTION]" >&2
+  exit 1
+fi
+
+action=$1
+output=$2
+description=${3:-}
+
+report_failure() {
+  omarchy-notification-send "$(omarchy-i18n monitor.powerFailed "$output")"
+  exit 1
+}
+
+# Serialize actions from different bar surfaces before checking the live peers.
+exec {lock}>"${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-monitor-power.lock"
+flock -w 2 "$lock" || report_failure
+
+read_target() {
+  monitor_state | jq -c --arg name "$output" --arg description "$description" '
+    .[] | select(.name == $name and .physical and ($description == "" or .description == $description))'
+}
+
+target=$(read_target) || report_failure
+[[ -n $target ]] || exit 0
+disabled=false
+if [[ $action == "off" ]]; then
+  disabled=true
+fi
+
+if jq -e --argjson disabled "$disabled" '.disabled == $disabled' <<<"$target" >/dev/null; then
+  exit 0
+fi
+if [[ $action == "off" ]] && ! jq -e '.canDisable' <<<"$target" >/dev/null; then
+  report_failure
+fi
+
+internal=$(omarchy-hyprland-monitor-laptop) || report_failure
+if [[ $output == "$internal" ]]; then
+  omarchy-hyprland-monitor-internal "$action" "$internal" || true
+else
+  # Quote the compositor's description as a Lua string. A different display
+  # can take over the same connector while a command waits in the panel queue.
+  lua_description=${description//\\/\\\\}
+  lua_description=${lua_description//\"/\\\"}
+  lua_description=${lua_description//$'\n'/\\n}
+  lua_description=${lua_description//$'\r'/\\r}
+  hyprctl eval "dofile(os.getenv('OMARCHY_PATH') .. '/default/hypr/monitor-power.lua')(\"$output\", $disabled, \"$lua_description\")" >/dev/null || true
+fi
+
+# Confirm the compositor's state even if the command fails: the display may
+# have been unplugged between the eligibility check and the action.
+for (( attempt = 0; attempt < 20; attempt++ )); do
+  if target=$(read_target); then
+    [[ -n $target ]] || exit 0
+    if jq -e --argjson disabled "$disabled" '.disabled == $disabled' <<<"$target" >/dev/null; then
+      exit 0
+    fi
+  fi
+  sleep 0.1
+done
+report_failure
