@@ -7,7 +7,100 @@ set -e
 
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
-DESKTOP_DIR="$HOME/.local/share/applications/"
+DESKTOP_DIR="$HOME/.local/share/applications"
+
+# Remove stale references to deleted launchers from user mimeapps.list files
+# so scheme handlers (such as mailto:) do not stay pinned to removed web apps.
+prune_mimeapps() {
+  local config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+  local data_apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  local id ids=() lists=() list updated
+
+  for id in "$@"; do
+    [[ -n $id && $id != ".desktop" ]] || continue
+    ids+=("$id")
+  done
+  (( ${#ids[@]} > 0 )) || return 0
+
+  lists=("$config_dir/mimeapps.list" "$data_apps_dir/mimeapps.list")
+  shopt -s nullglob
+  lists+=("$config_dir"/*-mimeapps.list "$data_apps_dir"/*-mimeapps.list)
+  shopt -u nullglob
+
+  for list in "${lists[@]}"; do
+    [[ -f $list && -w $list ]] || continue
+    if updated=$(awk -- '
+      function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+      BEGIN {
+        for (i = 2; i < ARGC; i++) {
+          if (ARGV[i] != "") remove_ids[ARGV[i]] = 1
+          delete ARGV[i]
+        }
+        ARGC = 2
+      }
+      {
+        raw = $0
+        sub(/\r$/, "", raw)
+        hdr = trim(raw)
+        if (hdr ~ /^\[/) {
+          section = hdr
+          print $0
+          next
+        }
+        if ((section != "[Default Applications]" && section != "[Added Associations]") || raw !~ /=/) {
+          print $0
+          next
+        }
+        eq = index(raw, "=")
+        key = trim(substr(raw, 1, eq - 1))
+        val = substr(raw, eq + 1)
+        trailing_semi = (val ~ /;[ \t]*$/)
+        count = split(val, items, ";")
+        kept = ""
+        removed = 0
+        for (i = 1; i <= count; i++) {
+          item = trim(items[i])
+          if (item == "") continue
+          if (item in remove_ids) {
+            removed = 1
+          } else {
+            kept = (kept == "" ? item : kept ";" item)
+          }
+        }
+        if (!removed) {
+          print $0
+        } else {
+          changed = 1
+          if (kept != "") {
+            print key "=" kept (trailing_semi ? ";" : "")
+          }
+        }
+      }
+      END { exit (changed ? 0 : 1) }
+    ' "$list" "${ids[@]}"); then
+      # Write through so symlinked dotfiles stay symlinks.
+      if [[ -n $updated ]]; then
+        printf '%s\n' "$updated" >"$list"
+      else
+        : >"$list"
+      fi
+    fi
+  done
+}
+
+# Compute the XDG desktop ID from a launcher path relative to $DESKTOP_DIR
+# (subdirectories join with '-', e.g. foo/Bar.desktop -> foo-Bar.desktop).
+desktop_id_for_path() {
+  local path="$1" apps_dir="${2:-$DESKTOP_DIR}" rel
+  apps_dir="${apps_dir%/}"
+  [[ $(basename "$path") != ".desktop" ]] || return 0
+  rel="${path#"$apps_dir/"}"
+  if [[ $rel != "$path" ]]; then
+    printf '%s\n' "${rel//\//-}"
+  fi
+}
+
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
 
 # Always index the launchers, so removal deletes the file that was found rather
 # than a path rebuilt from the displayed name. Installs predating the name
@@ -57,11 +150,13 @@ if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME ==
 fi
 
 icon_name=$(printf '%s\n' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
-rm -f "${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
+target_desktop="${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
+rm -f "$target_desktop"
 [[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name.png"
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
   rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
 fi
+prune_mimeapps "$(desktop_id_for_path "$target_desktop")"
 
 if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
   omarchy-notification-send -g  "$(omarchy-i18n webapp.removed)" "$APP_NAME"

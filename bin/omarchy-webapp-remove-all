@@ -12,23 +12,33 @@ echo "Scanning for web apps in $APP_DIR..."
 
 webapp_desktop_files=()
 while IFS= read -r -d '' file; do
-  if grep -q "Exec=omarchy-launch-webapp\|Exec=omarchy-webapp-handler" "$file" 2>/dev/null; then
+  if grep -q '^Exec=.*\(omarchy-launch-webapp\|omarchy-webapp-handler\).*' "$file" 2>/dev/null; then
     webapp_desktop_files+=("$file")
   fi
-done < <(find "$APP_DIR" -maxdepth 1 -name "*.desktop" -print0 2>/dev/null)
+done < <(find "$APP_DIR" -name "*.desktop" -print0 2>/dev/null)
 
 if (( ${#webapp_desktop_files[@]} == 0 )); then
   echo "No web apps found."
   exit 0
 fi
 
+source "$(command -v omarchy-webapp-remove)"
+
+app_dir_clean="${APP_DIR%/}"
+removed_ids=()
 for file in "${webapp_desktop_files[@]}"; do
   app_name=$(basename "$file" .desktop)
   icon_name=$(printf '%s\n' "$app_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
   echo "Removing web app: $app_name"
   rm -f "$file"
   rm -f "$ICON_DIR/$icon_name.png" "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
+  desktop_id=$(desktop_id_for_path "$file" "$app_dir_clean")
+  [[ -n $desktop_id ]] && removed_ids+=("$desktop_id")
 done
+
+if (( ${#removed_ids[@]} > 0 )) && [[ $# == 0 || $app_dir_clean == "${XDG_DATA_HOME:-$HOME/.local/share}/applications" || $app_dir_clean == "$HOME/.local/share/applications" ]]; then
+  prune_mimeapps "${removed_ids[@]}"
+fi
 
 if omarchy-cmd-present update-desktop-database; then
   update-desktop-database "$APP_DIR" &>/dev/null || true
