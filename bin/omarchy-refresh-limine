@@ -45,7 +45,15 @@ else
     sudo sync -f "$backup"
   fi
 
-  sudo cp "$OMARCHY_PATH/default/limine/limine.conf" "$conf"
+  # Stage the template beside the live menu and rename it over it, so a
+  # partial copy cannot truncate the menu the next boot reads.
+  staged="$conf.omarchy-refresh.new"
+  trap 'sudo rm -f -- "$staged"' EXIT
+  sudo cp "$OMARCHY_PATH/default/limine/limine.conf" "$staged"
+  sudo sync -f "$staged"
+  sudo cmp -s "$OMARCHY_PATH/default/limine/limine.conf" "$staged"
+  sudo mv -f "$staged" "$conf"
+  sudo sync -f "$esp"
 
   # limine-update rebuilds the UKIs, so a failure part-way through can leave
   # the entries it wrote naming hashes of UKIs that no longer exist.
@@ -56,9 +64,14 @@ else
   if ! sudo limine-update; then
     echo "Limine update failed; restoring the previous config and regenerating its entries" >&2
     if [[ -n $backup ]]; then
-      sudo cp -T "$backup" "$conf"
+      sudo cp -T "$backup" "$staged"
+      sudo sync -f "$staged"
+      sudo cmp -s "$backup" "$staged"
+      sudo mv -f "$staged" "$conf"
+      sudo sync -f "$esp"
     else
       sudo rm -f "$conf"
+      sudo sync -f "$esp"
     fi
     sudo limine-update
     exit 1
