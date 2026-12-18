@@ -87,6 +87,7 @@ Omarchy fires hooks at a handful of moments, and you can hang your own scripts o
 | `pre-refresh-pacman` | After `omarchy refresh pacman` re-syncs the package config, before it updates packages; a channel switch runs it during that same refresh step |
 | `theme-set` | After a theme change (theme name in `$1`) |
 | `font-set` | After a font change (font name in `$1`) |
+| `font-hinting` | After a font hinting change (hinting style in `$1`) |
 | `battery-low` | When the battery gets low (percentage in `$1`) |
 
 Each of those directories already holds a `.sample` file showing the shape of a hook. Drop the `.sample` from the name to put it to work. To install a script you've written elsewhere, use `omarchy hook install post-boot ~/my-hook`, which copies it in and makes it executable.
