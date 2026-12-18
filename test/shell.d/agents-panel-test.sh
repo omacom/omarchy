@@ -33,8 +33,19 @@ assertEqual(signIn.usageNote({providerId: 'grok', usageStatusText: '', limitsSta
 assertEqual(signIn.usageNote({usageStatusText: '', stale: true, authHelpText: 'Endpoint returned 500.'}),
   'Endpoint returned 500.', 'an account whose refresh failed still says why')
 
-// Local history alone feeds the summary; a section needs a subscription to show.
 const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+const spentBody = mainSource.match(/readonly property var spentAgents: \{([^]*?)\n  \}/)[1]
+const spentAgents = new Function('agents', 'resetHistory', 'providerEnabled', 'dataRevision', spentBody)
+const due = Date.now() - 60000
+const history = { record: { claude: { spent: { Weekly: new Date(due).toISOString() } } } }
+const cached = { id: 'claude', limits: [{ label: 'Weekly', percent: 0, resetsAt: '' }], limitsStale: false, limitsFetchedAt: due - 1 }
+const watching = (record, enabled = true) => spentAgents([{ record }], history, () => enabled, 1)
+assertDeepEqual(watching(cached), ['claude'], 'a cached zero from before the deadline keeps the reset check running')
+assertDeepEqual(watching({ ...cached, limitsFetchedAt: due }), [], 'a fresh zero ends the reset check')
+assertDeepEqual(watching({ ...cached, limits: [] }), [], 'signing out stops pending reset checks')
+assertDeepEqual(watching(cached, false), [], 'a disabled agent gets no pending reset checks')
+
+// Local history alone feeds the summary. A section needs a subscription to show.
 const subscribed = new Function(mainSource.match(/function providerHasSubscription\([^]*?\n  \}/)[0] + '\nreturn providerHasSubscription')()
 const historyOnly = { limits: [], accounts: [], balance: null, tierLabel: '', totalPrompts: 1 }
 assertEqual(subscribed(historyOnly), false, 'an agent with only local history gets no section')

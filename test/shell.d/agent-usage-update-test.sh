@@ -134,3 +134,144 @@ pass "update runs its collectors at idle CPU and I/O priority"
 [[ $(<"$IDLE/alert") == *SCHED_OTHER* ]] ||
   fail "update leaves the limit alert at normal priority" "$(<"$IDLE/alert")"
 pass "update leaves the limit alert at normal priority"
+
+# A used-up limit that comes back is announced once, early or not. An account
+# switch, a spent credit, a failed check or a dip to 99% is not a reset.
+RESETS="$TEST_HOME/resets"
+mkdir -p "$RESETS/bin" "$RESETS/state/omarchy/agents/usage"
+cat >"$RESETS/bin/omarchy-notification-send" <<NOTIFY
+#!/bin/bash
+echo "\${@: -2:1} | \${@: -1}" >>"$RESETS/sent"
+NOTIFY
+cat >"$RESETS/bin/systemd-run" <<TIMER
+#!/bin/bash
+echo "\$*" >>"$RESETS/timers"
+TIMER
+chmod +x "$RESETS/bin/"*
+later=$(date -u -d '+3 days' -Iseconds)
+due=$(date -u -d '+2 minutes' -Iseconds)
+
+# percent, resetsAt, account, free resets; "stale" as the fifth drops the
+# credits the way a failed Codex check does.
+reset_round() {
+  local percent="$1" resets_at="$2" account="${3-me}" credits="${4:-0}" extra
+  if [[ ${5:-} == "stale" ]]; then
+    extra='"limitsStale":true'
+  else
+    extra="\"resetCredits\":{\"available\":$credits}"
+  fi
+  printf '{"id":"codex","name":"Codex","accountName":"%s","limits":[{"label":"Weekly (7-day)","percent":%s,"resetsAt":"%s"}],%s}\n' \
+    "$account" "$percent" "$resets_at" "$extra" >"$RESETS/state/omarchy/agents/usage/codex.json"
+  PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+}
+sent() { [[ -f $RESETS/sent ]] && cat "$RESETS/sent"; rm -f "$RESETS/sent"; }
+
+reset_round 1 "$later"
+[[ $(<"$RESETS/timers") == *"--on-calendar=@"*"omarchy-agent-usage-update --limits-only codex" ]] ||
+  fail "a used-up limit gets a check for when it's due" "$(<"$RESETS/timers")"
+pass "a used-up limit gets a check for when it's due"
+
+reset_round 0.01 "$later"
+[[ $(sent) == "Codex is ready again | Weekly (7-day) reset "*" early." ]] ||
+  fail "a limit reset before it was due is announced as early"
+pass "a limit reset before it was due is announced as early"
+
+reset_round 1 "$due"
+reset_round 0 ""
+[[ $(sent) == "Codex is ready again | Weekly (7-day) has reset." ]] ||
+  fail "a limit back when it was due is announced as reset, not early"
+pass "a limit back when it was due is announced as reset, not early"
+
+reset_round 1 "$later" me 1
+[[ $(sent) == "Codex has a new free limit reset | " ]] ||
+  fail "a new free reset credit is announced"
+pass "a new free reset credit is announced"
+
+reset_round 1 "$later" me 1 stale
+reset_round 1 "$later" me 1
+reset_round 0.99 "$later" me 1
+reset_round 0 "$later" me 0
+reset_round 1 "$later" me 0
+reset_round 0 "$later" someone-else 0
+[[ -z $(sent) ]] ||
+  fail "a failed check, a dip to 99%, a spent credit or an account switch is not announced" "$(sent)"
+pass "a failed check, a dip to 99%, a spent credit or an account switch is not announced"
+
+reset_round 1 "$later" someone-else
+reset_round 0 "$later" ""
+[[ $(sent) == "Codex is ready again | "* ]] ||
+  fail "a record that can't name its account still announces the reset"
+pass "a record that can't name its account still announces the reset"
+
+# A state file it can't read is started over rather than breaking every run,
+# and credits first seen after a failed check aren't new.
+printf '{"codex":{"account":"me","spent":{"Weekly (7-day)":7},"credits":"lots"}}' >"$RESETS/state/omarchy/agents/limit-resets.json"
+reset_round 1 "$later" me 0 stale ||
+  fail "a state it can't read doesn't fail the run"
+reset_round 1 "$later" me 2
+reset_round 0.01 "$later" me 2
+[[ $(sent) == "Codex is ready again | "* ]] ||
+  fail "a state it can't read is started over, and known credits aren't announced" "$(sent)"
+pass "a state it can't read is started over, and known credits aren't announced"
+
+# A stale check after a window's old reset time must not announce a reset,
+# and an unset OMARCHY_PATH still schedules the real update command path.
+past=$(date -u -d '-2 minutes' -Iseconds)
+reset_round 1 "$later" me 1
+: >"$RESETS/sent"
+: >"$RESETS/timers"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Weekly (7-day)","percent":1,"resetsAt":"%s"}],"limitsStale":true}\n' "$past" >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+[[ -z $(sent) && ! -s $RESETS/timers ]] ||
+  fail "a stale check past the old reset time must neither notify nor schedule timers"
+reset_round 0 "" me 1
+[[ $(sent) == "Codex is ready again | Weekly (7-day) reset "* ]] ||
+  fail "a fresh check after a stale check still announces the real reset"
+
+# Signed-out empty limits skip timers, boolean percent is ignored, and unset OMARCHY_PATH falls back.
+reset_round 1 "$later" me 1
+: >"$RESETS/timers"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[]}\n' >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+[[ ! -s $RESETS/timers ]] ||
+  fail "a signed-out record with no limits must not schedule timers"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Weekly (7-day)","percent":1,"resetsAt":"%s"}]}\n' "$later" >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" env -u OMARCHY_PATH "$ROOT/bin/omarchy-agent-reset-alert" codex
+[[ ! -s $RESETS/timers ]] ||
+  fail "unset OMARCHY_PATH should skip scheduling timers instead of using a broken path" "$(<"$RESETS/timers")"
+
+# A cached non-stale answer fetched before an elapsed window's reset time
+# (Claude 429 cache) must not announce a reset until a post-reset fetch arrives.
+before_ms=$(( ($(date +%s) - 600) * 1000 ))
+after_ms=$(( ($(date +%s) + 10) * 1000 ))
+past_due=$(date -u -d '-1 minute' -Iseconds)
+printf '{"codex":{"account":"me","spent":{"Weekly (7-day)":"%s"},"credits":0}}\n' "$past_due" >"$RESETS/state/omarchy/agents/limit-resets.json"
+: >"$RESETS/sent"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Weekly (7-day)","percent":0,"resetsAt":""}],"limitsStale":false,"limitsFetchedAt":%s}\n' "$before_ms" >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+[[ -z $(sent) ]] ||
+  fail "a cached response fetched before the reset time must not announce a reset" "$(sent)"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Weekly (7-day)","percent":0,"resetsAt":""}],"limitsStale":false,"limitsFetchedAt":%s}\n' "$after_ms" >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+[[ $(sent) == "Codex is ready again | Weekly (7-day) has reset." ]] ||
+  fail "a fresh check fetched after the reset time should announce the reset" "$(sent)"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Bool Window","percent":true,"resetsAt":"%s"}]}\n' "$later" >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+! jq -e '.codex.spent["Bool Window"]' "$RESETS/state/omarchy/agents/limit-resets.json" >/dev/null ||
+  fail "a boolean percent must not be treated as a 100% limit"
+pass "stale past-due checks, signed-out records, unset OMARCHY_PATH, and boolean values are handled safely"
+
+# A model and the general allowance can share the same weekly label.
+for percent in 1 0.01; do
+  cat >"$RESETS/state/omarchy/agents/usage/codex.json" <<JSON
+{"name":"Codex","accountName":"separate","limits":[
+  {"label":"Weekly (7-day)","percent":1,"resetsAt":"$later"},
+  {"label":"Weekly (7-day)","title":"Model Weekly","percent":$percent,"resetsAt":"$due"}
+]}
+JSON
+  PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+done
+notice=$(sent)
+[[ $notice == "A Codex limit has reset | Model Weekly has reset. Weekly (7-day) is still used up for "* ]] ||
+  fail "a model reset leaves the general weekly allowance exhausted" "$notice"
+pass "a model reset leaves the general weekly allowance exhausted"

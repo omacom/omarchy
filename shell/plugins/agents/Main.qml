@@ -14,7 +14,8 @@ Item {
   property var settings: ({})
 
   readonly property string home: Quickshell.env("HOME") || ""
-  readonly property string usageDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/usage"
+  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents"
+  readonly property string usageDir: stateDir + "/usage"
 
   // ------------------------------------------------------------- discovery
 
@@ -68,6 +69,7 @@ Item {
   // Each record's FileView follows its file on its own; this catches the ones
   // whose watch was lost when an update replaced the file underneath them.
   function reloadRecords() {
+    resetHistory.reload()
     for (var i = 0; i < agents.length; i++)
       if (agents[i]) agents[i].reload()
   }
@@ -151,6 +153,54 @@ Item {
     repeat: true
     triggeredOnStart: true
     onTriggered: root.runUpdate(root.nearLimit ? "limits" : "normal")
+  }
+
+  Agent {
+    id: resetHistory
+    path: root.stateDir + "/limit-resets.json"
+  }
+
+  // Agents with a limit used up until a known time. Their limits alone are
+  // checked every three minutes, so omarchy-agent-reset-alert sees an early
+  // reset quickly; the check when one is due is a systemd timer it sets. A
+  // cap with no reset time only comes back by hand, so it isn't watched.
+  readonly property var spentAgents: {
+    var rev = dataRevision
+    var now = Date.now()
+    var ids = []
+    for (var i = 0; i < agents.length; i++) {
+      var record = agents[i] ? agents[i].record : null
+      var id = String(record && record.id || "")
+      if (id === "" || !providerEnabled(id)) continue
+      var limits = Array.isArray(record.limits) ? record.limits : []
+      // A cached answer can zero an elapsed window and clear its deadline.
+      // Keep checking until the provider measures the limits after that reset.
+      var pending = resetHistory.record && resetHistory.record[id]
+      var fetched = Number(record.limitsFetchedAt)
+      if (limits.length && fetched > 0 && pending && Object.values(pending.spent || {}).some(function(value) {
+        var deadline = Date.parse(value)
+        return fetched < deadline && deadline <= now
+      })) {
+        ids.push(id)
+        continue
+      }
+      for (var j = 0; j < limits.length; j++) {
+        var limit = limits[j] || {}
+        var due = new Date(String(limit.resetsAt || "")).getTime()
+        if (Math.round(Number(limit.percent) * 100) >= 100 && isFinite(due) && due > now) {
+          ids.push(id)
+          break
+        }
+      }
+    }
+    return ids
+  }
+
+  Timer {
+    interval: Math.min(180, root.refreshIntervalSec) * 1000
+    running: root.spentAgents.length > 0 && !root.nearLimit
+    repeat: true
+    onTriggered: root.runUpdate("limits", root.spentAgents)
   }
 
   Process {
