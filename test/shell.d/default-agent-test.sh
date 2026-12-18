@@ -1061,6 +1061,13 @@ omarchy-remove-ai-cli codex
 [[ $(<"$agent_file") == "claude" ]] || fail "removing another agent's CLI keeps the default"
 pass "removing an agent's CLI clears its launcher and a default it held"
 
+printf '%s\n' pi >"$agent_file"
+if omarchy-remove-ai-cli pi 2>/dev/null; then
+  fail "omarchy-remove-ai-cli refuses to remove the base-installed pi"
+fi
+[[ $(<"$agent_file") == "pi" ]] || fail "refusing to remove pi keeps the default agent"
+pass "the base-installed pi cannot be removed through the AI CLI remover"
+
 # A sign-in whose CLI isn't installed here installs it in a terminal and then
 # opens, rather than opening a window that fails.
 : >"$launch_log"
@@ -1099,9 +1106,7 @@ done
 pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"
 
 # Pi is a base package and a valid default agent, so the installer knows it too.
-printf '#!/bin/bash\nexit 0\n' >"$agy_bin/pi"
-chmod +x "$agy_bin/pi"
-OMARCHY_PATH="$ROOT" PATH="$agy_bin:$ROOT/bin:/usr/bin:/bin" "$ROOT/bin/omarchy-install-ai-cli" --check pi ||
+"$ROOT/bin/omarchy-install-ai-cli" --check pi ||
   fail "omarchy-install-ai-cli --check pi reports an installed pi"
 pass "omarchy-install-ai-cli knows the base-installed pi"
 
