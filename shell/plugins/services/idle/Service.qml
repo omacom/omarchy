@@ -18,8 +18,11 @@ Item {
   readonly property int defaultLockSeconds: 300
   readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
     ? shell.shellConfig.idle : (shell && shell.idleConfig ? shell.idleConfig : ({}))
-  readonly property int screensaverTimeoutSeconds: secondsFromConfig(idleConfig.screensaver, defaultScreensaverSeconds)
-  readonly property int lockTimeoutSeconds: secondsFromConfig(idleConfig.lock, defaultLockSeconds)
+  readonly property var batteryService: idleConfig.profiles && shell && typeof shell.firstPartyServiceFor === "function"
+    ? shell.firstPartyServiceFor("omarchy.battery") : null
+  readonly property string profile: batteryService ? batteryService.activePowerProfile : ""
+  readonly property int screensaverTimeoutSeconds: IdleModel.profileSeconds(idleConfig, profile, "screensaver", defaultScreensaverSeconds)
+  readonly property int lockTimeoutSeconds: IdleModel.profileSeconds(idleConfig, profile, "lock", defaultLockSeconds)
   readonly property bool screensaverEnabled: screensaverTimeoutSeconds > 0
   readonly property bool lockEnabled: lockTimeoutSeconds > 0
   readonly property bool idleTimersEnabled: screensaverEnabled || lockEnabled
@@ -48,6 +51,9 @@ Item {
   property bool hasPendingStayAwakePersist: false
   property bool pendingStayAwakePersist: false
   property bool idledThisCycle: false
+  ElapsedTimer { id: cycleTime }
+  onProfileChanged: Qt.callLater(rescheduleProfile)
+
   property bool screensaverStartedThisCycle: false
   property string lastEvent: "starting"
   property string lastEventAt: ""
@@ -55,10 +61,6 @@ Item {
   // stay-awake without writing the user's stay-awake toggle.
   property var appInhibitors: []
   readonly property bool appInhibited: appInhibitors.length > 0
-
-  function secondsFromConfig(value, fallback) {
-    return IdleModel.secondsFromConfig(value, fallback)
-  }
 
   function nowIso() {
     return new Date().toISOString()
@@ -105,6 +107,7 @@ Item {
     }
 
     logEvent("idle-cycle-start", "screensaver=" + root.screensaverTimeoutSeconds + " lock=" + root.lockTimeoutSeconds)
+    cycleTime.restartMs()
     root.idledThisCycle = true
     root.screensaverStartedThisCycle = false
 
@@ -124,6 +127,24 @@ Item {
         lockTimer.interval = root.lockDelaySeconds * 1000
         lockTimer.restart()
       }
+    }
+  }
+
+  function rescheduleProfile() {
+    if (!idledThisCycle || !idleEnabled) return
+    // The monitor fired after the first timeout. Keep that elapsed time
+    // when a power change enables an action or moves its deadline.
+    var elapsed = idleMonitor.timeout * 1000 + cycleTime.elapsedMs()
+    screensaverTimer.stop()
+    lockTimer.stop()
+    if (lockEnabled) {
+      lockTimer.interval = Math.max(1, lockTimeoutSeconds * 1000 - elapsed)
+      lockTimer.restart()
+      if (lockTimeoutSeconds * 1000 <= elapsed) return
+    }
+    if (screensaverEnabled && !screensaverStartedThisCycle) {
+      screensaverTimer.interval = Math.max(1, screensaverTimeoutSeconds * 1000 - elapsed)
+      screensaverTimer.restart()
     }
   }
 
