@@ -77,6 +77,12 @@ assertEqual(weather.shouldUseImperial('', 'nl_NL', 'United States of America'), 
 assertEqual(weather.shouldUseImperial('metric', 'en_US', 'US'), false, 'explicit metric unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('imperial', 'nl_NL', 'NL'), true, 'explicit imperial unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('', 'es_US.UTF-8', ''), true, 'non-English US territory locale reads imperial when no country is known')
+
+// Open-Meteo's freezing drizzle and freezing rain draw the icon wttr.in's do, not plain rain.
+const freezing = weather.currentIcon({ weatherCode: 311 })
+for (const code of [56, 57, 66, 67]) {
+  assertEqual(weather.dayIcon({ openMeteoWeatherCode: code }), freezing, 'weather draws freezing precipitation for Open-Meteo code ' + code)
+}
 JS
 
 # 6. CLI contract for omarchy-weather-location (--country optional, validated, backward compatible).
