@@ -293,6 +293,44 @@ exercise_package_install 0 || fail "Omarchy 4 upgrade goes on when the omarchy p
 ! grep -q omarchy-realtime-repair "$package_calls" && grep -q 'pacman -Syu' "$package_calls" ||
   fail "Omarchy 4 upgrade goes on when the omarchy package has no realtime repair" "$(cat "$package_calls")"
 pass "Omarchy 4 upgrade goes on when the omarchy package has no realtime repair"
+
+# The user's migration runs the repair again with a session bus and a
+# non-realtime PipeWire server. Only the socket's file type is checked.
+python3 -c 'import os, stat, sys; os.mknod(sys.argv[1], stat.S_IFSOCK | 0o600)' "$repair_bin/bus"
+exercise_session_repair() (
+  local pgrep_status=$1
+  export HOME="$repair_bin" XDG_RUNTIME_DIR="$repair_bin" PATH="$ROOT/bin:$PATH"
+  export OMARCHY_PROC_ROOT="$HOME/proc" OMARCHY_REALTIME_REPAIR_PENDING="$HOME/pending"
+  id() { echo 1000; }
+  omarchy-pkg-missing() { return 1; }
+  ps() { echo TS; }
+  pgrep() {
+    [[ $* == "-u $UID -x easyeffects" ]] || return 2
+    return "$pgrep_status"
+  }
+  systemctl() {
+    case $* in
+      *ActiveState*) echo inactive ;;
+      *MainPID*) echo 500 ;;
+      *) echo "$*" >>"$package_calls" ;;
+    esac
+  }
+  : >"$package_calls"
+  source "$ROOT/bin/omarchy-realtime-repair"
+)
+
+reboot_marker="$repair_bin/.local/state/omarchy/reboot-required"
+exercise_session_repair 0
+[[ ! -s $package_calls && -f $reboot_marker ]] ||
+  fail "realtime repair defers the PipeWire restart while EasyEffects is running" "$(cat "$package_calls")"
+rm "$reboot_marker"
+exercise_session_repair 1
+[[ ! -e $reboot_marker ]] && grep -Fq 'try-restart pipewire.service' "$package_calls" ||
+  fail "realtime repair restarts PipeWire immediately without EasyEffects"
+if exercise_session_repair 2 2>/dev/null || [[ -s $package_calls || -e $reboot_marker ]]; then
+  fail "realtime repair stops when it cannot check for EasyEffects"
+fi
+pass "realtime repair defers the PipeWire restart only while EasyEffects is running"
 rm -rf "$package_calls" "$repair_bin" "$package_root_path"
 
 # greetd takes over only once its configuration is written; otherwise SDDM
