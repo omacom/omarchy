@@ -414,8 +414,8 @@ derive_button_colors() {
       }
       return rgb16_hex(OUT_R16, OUT_G16, OUT_B16)
     }
-    function merge90(br, bg, bb, or, og, ob) {
-      return rgb_hex(int(div257(br) * 90 / 100) + int(div257(or) * 10 / 100), int(div257(bg) * 90 / 100) + int(div257(og) * 10 / 100), int(div257(bb) * 90 / 100) + int(div257(ob) * 10 / 100))
+    function merge90(br, bg, bb, ar, ag, ab) {
+      return rgb_hex(int(div257(br) * 90 / 100) + int(div257(ar) * 10 / 100), int(div257(bg) * 90 / 100) + int(div257(ag) * 10 / 100), int(div257(bb) * 90 / 100) + int(div257(ab) * 10 / 100))
     }
     function set_surfaces(surface, outline) {
       fusion_base(surface)
