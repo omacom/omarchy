@@ -41,7 +41,7 @@ LUA
 done
 pass "look and feel applies optional startup settings only when the running compositor supports them"
 
-lua - <<'LUA' || fail "the zoom binding survives reloads until reset"
+env -u OMARCHY_CURSOR_ZOOM lua - <<'LUA' || fail "the zoom binding survives reloads until reset"
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 local getenv = os.getenv
 local env, binds, events = {}, {}, {}
