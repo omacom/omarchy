@@ -24,6 +24,27 @@ while (( $# > 0 )); do
   esac
 done
 
+backlight_path="${OMARCHY_BACKLIGHT_PATH:-/sys/class/backlight}"
+
+# High-range backlights (e.g. 1000-nit Mini-LED and fine-step PWM panels) map
+# linearly to luminance, so linear 5% steps skip the entire low-light range.
+# Use brightnessctl's perceptual curve (-e2.5) once max_brightness >= 1000.
+perceptual_backlight_max() {
+  local max
+  [[ -r $backlight_path/$1/max_brightness ]] || return 1
+  read -r max <"$backlight_path/$1/max_brightness" || return 1
+  [[ $max =~ ^[0-9]+$ ]] && (( max >= 1000 )) || return 1
+  printf '%s\n' "$max"
+}
+
+# Parse raw level from `brightnessctl -m` output ("dev,class,cur,pct%,max").
+parse_brightnessctl_raw() {
+  local line="${1%%$'\n'*}" raw
+  IFS=, read -r _ _ raw _ <<<"$line"
+  [[ $raw =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$raw"
+}
+
 # Parse percentage from `brightnessctl -m` output ("dev,class,cur,pct%,max").
 parse_brightnessctl_percent() {
   local line="${1%%$'\n'*}" pct
@@ -33,10 +54,19 @@ parse_brightnessctl_percent() {
   printf '%s\n' "$pct"
 }
 
+backlight_query() {
+  if [[ -n ${2:-} ]]; then
+    brightnessctl -d "$1" -e2.5 -m 2>/dev/null
+  else
+    brightnessctl -d "$1" -m 2>/dev/null
+  fi
+}
+
 # Get the brightness of the passed display
 backlight_brightness() {
-  local out
-  out=$(brightnessctl -d "$1" -m 2>/dev/null) || return 1
+  local max out
+  max=$(perceptual_backlight_max "$1" || true)
+  out=$(backlight_query "$1" "$max") || return 1
   parse_brightnessctl_percent "$out"
 }
 
@@ -130,8 +160,13 @@ else
   # Current device highlighted
   device="$(omarchy-hw-display)" || exit 1
 
-  # Current brightness percentage
-  current=$(backlight_brightness "$device") || exit 1
+  max_brightness=$(perceptual_backlight_max "$device" || true)
+
+  # Current brightness state (single brightnessctl query)
+  cur_out=$(backlight_query "$device" "$max_brightness") || exit 1
+  current=$(parse_brightnessctl_percent "$cur_out") || exit 1
+
+  orig_step="$step"
 
   # Apply non-uniform step size: 1% steps if at or below 5%, otherwise set an
   # absolute target percentage to avoid raw backlight rounding causing uneven OSD steps.
@@ -157,7 +192,25 @@ else
 
   # Set brightness of the display device and parse the new percentage directly
   # from `-m` output rather than calling brightnessctl a second time.
-  set_out=$(brightnessctl -d "$device" -m set "$step" 2>/dev/null)
+  if [[ -n $max_brightness ]]; then
+    bctl_args=(-d "$device" -e2.5)
+    if [[ ! $step =~ ^0+%?$ ]]; then
+      bctl_args+=(-n 1)
+    fi
+    set_out=$(brightnessctl "${bctl_args[@]}" -m set "$step" 2>/dev/null)
+
+    # Ensure relative steps (+5%, 5%-, +1%, 1%-) never stall on a rounding
+    # plateau at the dark end of the curve while keeping 5%-/1%- >= 1.
+    if old_raw=$(parse_brightnessctl_raw "$cur_out") && new_raw=$(parse_brightnessctl_raw "$set_out"); then
+      if [[ $orig_step =~ ^\+[0-9]*[1-9][0-9]*%?$ ]] && (( new_raw <= old_raw && old_raw < max_brightness )); then
+        set_out=$(brightnessctl -d "$device" -e2.5 -m set "$(( old_raw + 1 ))" 2>/dev/null)
+      elif [[ $orig_step =~ ^[0-9]*[1-9][0-9]*%?-$ ]] && (( new_raw >= old_raw && old_raw > 1 )); then
+        set_out=$(brightnessctl -d "$device" -e2.5 -m set "$(( old_raw - 1 ))" 2>/dev/null)
+      fi
+    fi
+  else
+    set_out=$(brightnessctl -d "$device" -m set "$step" 2>/dev/null)
+  fi
 
   # Show the new brightness in OSD
   if (( !no_osd )); then
