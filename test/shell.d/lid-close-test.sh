@@ -31,10 +31,10 @@ SH
 #!/bin/bash
 exit $passwordless
 SH
-  for command in omarchy-system-lock omarchy-hyprland-monitor-clamshell; do
-    cat >"$mock_bin/$command" <<SH
+  for command in omarchy-system-lock omarchy-hyprland-monitor-clamshell omarchy-shell; do
+    cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
-echo $command >>"\$CALL_LOG"
+echo "${0##*/}${*:+ $*}" >>"$CALL_LOG"
 SH
   done
   chmod +x "$mock_bin"/*
@@ -68,7 +68,9 @@ run_lid_close
   fail "docked lid close does not lock the session" "calls: ${calls[*]}"
 pass "docked lid close does not lock the session"
 
-[[ ${calls[0]} == "omarchy-hyprland-monitor-clamshell" ]] ||
+[[ ${calls[0]} == "omarchy-shell -q lock refreshLid" ]] ||
+  fail "a docked lid close notifies an existing lock" "calls: ${calls[*]}"
+[[ ${calls[1]} == "omarchy-hyprland-monitor-clamshell" ]] ||
   fail "docked lid close reconciles displays" "calls: ${calls[*]}"
 pass "docked lid close reconciles displays"
 
@@ -105,7 +107,7 @@ run_lid_close
   fail "undocked lid close does not lock when passwordless login is active" "calls: ${calls[*]}"
 pass "undocked lid close does not lock when passwordless login is active"
 
-[[ ${calls[0]} == "omarchy-hyprland-monitor-clamshell" ]] ||
+[[ ${calls[1]} == "omarchy-hyprland-monitor-clamshell" ]] ||
   fail "undocked lid close with passwordless login still reconciles displays" "calls: ${calls[*]}"
 pass "undocked lid close with passwordless login still reconciles displays"
 

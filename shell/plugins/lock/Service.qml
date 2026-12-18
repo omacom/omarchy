@@ -25,6 +25,9 @@ Item {
   property bool fingerprintAuthenticating: false
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
+  readonly property bool skipClosedLid: shell?.shellConfig?.lock?.fingerprintLidClosed === "skip"
+  property bool fingerprintLidClosed: false
+  readonly property bool showFingerprint: !fingerprintLidClosed && (fingerprintConfigured || fingerprintUnavailable)
   property int fingerprintUnreachedStreak: 0
   property bool fingerprintAttemptReachedDevice: false
   property bool fingerprintAttemptFastError: false
@@ -161,12 +164,54 @@ Item {
     posterProc.running = true
   }
 
+  // fprintd-list can activate the daemon too. Check before both enrollment
+  // and PAM, including retries. A switch event supersedes a pending reading.
+  function checkFingerprintLid(probe, start) {
+    if (!skipClosedLid) {
+      applyFingerprintLid(false, probe, start)
+      return
+    }
+    lidCheck.probe = lidCheck.probe || probe
+    lidCheck.startAttempt = lidCheck.startAttempt || start
+    if (lidCheck.running) {
+      lidCheck.recheck = true
+    } else {
+      lidCheck.running = true
+    }
+  }
+
+  function applyFingerprintLid(closed, probe, start) {
+    var reopened = fingerprintLidClosed && !closed
+    fingerprintLidClosed = closed
+    if (closed) {
+      // Aborting for a lid close is not a failed match. Preserve the
+      // enrollment and password conversation until the lid opens again.
+      fingerprintRecheckTimer.stop()
+      fingerprintRetryTimer.stop()
+      fingerprintReachTimer.stop()
+      fingerprintAuthenticating = false
+      if (fingerprintPam.active) fingerprintPam.abort()
+      return
+    }
+    if ((probe || reopened) && !fingerprintCheckProc.running) fingerprintCheckProc.running = true
+    if ((start || reopened) && !fingerprintRetryTimer.running) beginFingerprintAttempt()
+  }
+
   function refreshFingerprintStatus() {
-    if (!fingerprintCheckProc.running) fingerprintCheckProc.running = true
+    checkFingerprintLid(true, false)
+  }
+
+  function refreshFingerprintLid() {
+    if (lockRequested && skipClosedLid) checkFingerprintLid(false, false)
+  }
+
+  onSkipClosedLidChanged: {
+    if (lockRequested) refreshFingerprintStatus()
   }
 
   // Only definitive enrollment results may disable authentication.
   function applyFingerprintProbe(text) {
+    if (fingerprintLidClosed) return
     var status = FingerprintModel.classifyProbe(text)
     if (status === "unknown") {
       if (fingerprintConfigured) return
@@ -213,6 +258,10 @@ Item {
     fingerprintResumedAtMs = 0
     fingerprintProbeStreak = 0
     fingerprintPaused = false
+    fingerprintLidClosed = false
+    lidCheck.probe = false
+    lidCheck.startAttempt = false
+    lidCheck.recheck = false
     fingerprintSleptWhilePaused = false
     fingerprintRecheckTimer.stop()
     fingerprintRetryTimer.stop()
@@ -230,6 +279,7 @@ Item {
 
     resetAuthenticationState()
     lockRequested = true
+    noteSleepRequested()
     armBlankTimer()
     logEvent("lock-requested")
     queueSessionLock()
@@ -270,7 +320,7 @@ Item {
     idleBlankTimer.restart()
   }
 
-  function runWake(delayMs) {
+  function runWake(delayMs, lidEvent) {
     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
@@ -279,6 +329,7 @@ Item {
     }
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer(delayMs)
+    if (lidEvent || (fingerprintLidClosed && fingerprintPaused)) refreshFingerprintLid()
     resumeFingerprint()
     nudgeFingerprint()
   }
@@ -305,7 +356,7 @@ Item {
     } else {
       fingerprintRetryTimer.interval = Math.max(FingerprintModel.MATCH_RETRY_MS, fingerprintRetryDueMs - Date.now())
     }
-    if (lockRequested && fingerprintConfigured && !fingerprintAuthenticating) fingerprintRetryTimer.restart()
+    if (lockRequested && fingerprintConfigured && !fingerprintAuthenticating && !fingerprintLidClosed) fingerprintRetryTimer.restart()
   }
 
   // A resume brings no input to wake the lock, so after a lock request the
@@ -313,7 +364,8 @@ Item {
   // then takes both away again if nothing else happens. The idle service
   // repeats the same request without sleeping, so the sleep has to be seen.
   function noteSleepRequested() {
-    if (!lockRequested || !fingerprintPaused) return
+    if (!lockRequested) return
+    // The first request can precede both display blanking and suspend.
     // logind holds a suspend for its inhibitor delay, at most 15 seconds here.
     fingerprintResumeTimer.ticksLeft = 20
     fingerprintResumeTimer.lastTickMs = Date.now()
@@ -322,7 +374,7 @@ Item {
 
   // User activity advances retries without recreating a busy retry loop.
   function nudgeFingerprint() {
-    if (!lockRequested) return
+    if (!lockRequested || fingerprintLidClosed) return
     if (!fingerprintConfigured && fingerprintRecheckTimer.running) {
       var now = Date.now()
       if (FingerprintModel.shouldNudge(now, fingerprintLastNudgeMs, now - FingerprintModel.IDLE_CLEAR_MS, fingerprintRecheckTimer.interval)) {
@@ -360,6 +412,8 @@ Item {
 
   // A suspended PAM conversation may be orphaned by the daemon restart.
   function restartFingerprintAfterSleep() {
+    refreshFingerprintLid()
+    if (fingerprintLidClosed) return
     noteFingerprintResumed()
     if (fingerprintAuthenticating || fingerprintPam.active) {
       if (fingerprintPam.active) fingerprintPam.abort()
@@ -412,9 +466,17 @@ Item {
     runWake()
   }
 
+  function canStartFingerprint() {
+    return lockRequested && sessionLock.secure && fingerprintConfigured && !fingerprintPaused
+      && !fingerprintPam.active && !fingerprintAuthenticating
+  }
+
   function startFingerprint() {
-    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured || fingerprintPaused) return
-    if (fingerprintPam.active || fingerprintAuthenticating) return
+    if (canStartFingerprint()) checkFingerprintLid(false, true)
+  }
+
+  function beginFingerprintAttempt() {
+    if (!canStartFingerprint()) return
 
     fingerprintAuthenticating = true
     fingerprintAttemptReachedDevice = false
@@ -479,7 +541,7 @@ Item {
   }
 
   function handleFingerprintFinished(result) {
-    if (result === PamResult.Success && lockRequested) {
+    if (result === PamResult.Success && lockRequested && fingerprintAuthenticating && !fingerprintLidClosed) {
       // A match after a run of misses is the recovery too; the unlock resets
       // the streak without settling, so log it here or it leaves no trace.
       if (fingerprintUnreachedStreak > 0) logEvent("fingerprint-recovered: streak=" + fingerprintUnreachedStreak)
@@ -540,8 +602,8 @@ Item {
         backgroundVersion: wallpaperRequest.version
         backgroundVersionPrefix: wallpaperRequest.versionPrefix
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
-        fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
-        fingerprintUnavailable: root.fingerprintUnavailable
+        fingerprintConfigured: root.showFingerprint
+        fingerprintUnavailable: !root.fingerprintLidClosed && root.fingerprintUnavailable
         authenticatingPassword: root.authenticatingPassword
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
@@ -579,8 +641,8 @@ Item {
       backgroundVersion: wallpaperRequest.version
       backgroundVersionPrefix: wallpaperRequest.versionPrefix
       wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
-      fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
-      fingerprintUnavailable: root.fingerprintUnavailable
+      fingerprintConfigured: root.showFingerprint
+      fingerprintUnavailable: !root.fingerprintLidClosed && root.fingerprintUnavailable
       authenticatingPassword: false
       failureMessage: ""
       failedAttempts: 0
@@ -758,7 +820,7 @@ Item {
         // A panel blanked before the sleep stays dark through the resume, and
         // opening the lid is no input that would light it.
         root.runWake(idleBlankTimer.resumeMs)
-      } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
+      } else if (slept || !root.lockRequested || --ticksLeft <= 0) {
         stop()
       }
     }
@@ -805,6 +867,27 @@ Item {
       } else {
         root.videoPosterPath = exitCode === 0 ? String(posterOutput.text || "").trim() : ""
       }
+    }
+  }
+
+  Process {
+    id: lidCheck
+    property bool probe: false
+    property bool startAttempt: false
+    property bool recheck: false
+    command: ["omarchy-hw-laptop-closed"]
+    onExited: function(exitCode) {
+      if (recheck && root.skipClosedLid) {
+        recheck = false
+        running = true
+        return
+      }
+      var shouldProbe = probe
+      var shouldStart = startAttempt
+      probe = false
+      startAttempt = false
+      recheck = false
+      if (root.skipClosedLid) root.applyFingerprintLid(exitCode === 0, shouldProbe, shouldStart)
     }
   }
 
@@ -980,7 +1063,8 @@ Item {
   Component.onCompleted: {
     knownScreenCount = realScreenCount()
     refreshBackground()
-    refreshFingerprintStatus()
+    // The host attaches shell after construction. Lock and preview each
+    // check enrollment with the user's lid policy in place.
     checkStrandedLock()
   }
 
@@ -990,7 +1074,10 @@ Item {
     function lock(): string {
       if (!root.passwordPamConfigured) return "missing-pam"
       // omarchy-system-sleep-lock asks for the lock before every suspend.
-      if (root.currentlyLocked()) root.noteSleepRequested()
+      if (root.currentlyLocked()) {
+        root.noteSleepRequested()
+        root.refreshFingerprintLid()
+      }
       if (!root.currentlyLocked() && !root.beginLock()) return "failed"
       return "ok"
     }
@@ -999,9 +1086,14 @@ Item {
       return root.currentlyLocked() ? "true" : "false"
     }
 
+    function refreshLid(): string {
+      root.refreshFingerprintLid()
+      return "ok"
+    }
+
     function wake(): string {
       if (!root.currentlyLocked()) return "unlocked"
-      root.runWake()
+      root.runWake(0, true)
       return "ok"
     }
 

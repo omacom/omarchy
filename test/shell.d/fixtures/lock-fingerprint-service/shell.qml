@@ -34,12 +34,12 @@ ShellRoot {
     throw new Error("Missing resume watch")
   }
 
-  function wakeProcess(service) {
+  function processFor(service, command) {
     var objects = service.data || []
     for (var i = 0; i < objects.length; i++) {
-      if (String(objects[i].command || "").indexOf("omarchy-system-wake") !== -1) return objects[i]
+      if (String(objects[i].command || "").indexOf(command) !== -1) return objects[i]
     }
-    throw new Error("Missing wake process")
+    throw new Error("Missing process: " + command)
   }
 
   function run() {
@@ -48,6 +48,9 @@ ShellRoot {
     var service = component.createObject(host, { omarchyPath: rootPath })
     if (!service) throw new Error(component.errorString())
     try {
+      // The host assigns shell after createObject returns. Its lid policy
+      // cannot protect a probe that already started during construction.
+      check(!processFor(service, "fprintd-list").running, "enrollment waits for the lock service to receive its lid policy")
       var retry = timer(service, 250, false)
       var reach = timer(service, 20000, false)
       var recheck = timer(service, 1000, false)
@@ -208,12 +211,32 @@ ShellRoot {
       service.resumeFingerprint()
       check(retry.running && retry.interval === 250, "a wait that ran out while blank retries at once on wake")
 
+      var wake = processFor(service, "omarchy-system-wake")
+      wake.command = ["true"]
+      // Closing during an active claim cancels both retries and enrollment
+      // checks. Neither a late probe nor a stale PAM result can undo that.
+      service.fingerprintAuthenticating = true
+      service.authenticatingPassword = true
+      reach.start()
+      recheck.start()
+      service.applyFingerprintLid(true, false, false)
+      service.applyFingerprintProbe("Could not activate remote peer")
+      service.handleFingerprintFinished(PamResult.Success)
+      check(service.lockRequested && service.authenticatingPassword, "closing the lid preserves password unlock and rejects a cancelled match")
+      check(!service.showFingerprint && !service.fingerprintAuthenticating && !retry.running && !reach.running && !recheck.running, "closed lid stops fingerprint work and hides the prompt")
+      service.applyFingerprintLid(false, false, false)
+      check(service.showFingerprint && service.fingerprintConfigured, "reopening retains the enrollment")
+      service.authenticatingPassword = false
+
       // The blank countdown would drive the real displays, so it is stopped
       // whenever the resume path arms it.
       var resumeTimer = resumeWatch(service)
       var blankTimer = timer(service, 5000, false)
       retry.stop()
+      service.noteSleepRequested()
+      resumeTimer.triggered()
       service.pauseFingerprint()
+      check(resumeTimer.running, "a lock requested before blanking still watches for a sleep")
       service.noteSleepRequested()
       check(resumeTimer.running, "a lock request while blank watches for a sleep")
       for (var k = 0; k < 20; k++) {
@@ -222,9 +245,6 @@ ShellRoot {
       }
       check(!resumeTimer.running && service.fingerprintPaused && !retry.running, "a repeated lock with no sleep, as the idle service makes, leaves the reader paused")
 
-      // Likewise the wake, stood in for by a command that touches nothing.
-      var wake = wakeProcess(service)
-      wake.command = ["true"]
       service.noteSleepRequested()
       resumeTimer.lastTickMs = Date.now() - 60000
       resumeTimer.triggered()

@@ -17,6 +17,10 @@
 # stays passwordless.
 if omarchy-hw-laptop-closed && ! omarchy-hw-external-monitors && ! omarchy-security-passwordless-login --active; then
   omarchy-system-lock >/dev/null 2>&1 || true
+else
+  # A docked session may already be locked. Let it release the reader
+  # without asking the shell to lock an active session.
+  omarchy-shell -q lock refreshLid
 fi
 
 omarchy-hyprland-monitor-clamshell
