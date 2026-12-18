@@ -7,6 +7,7 @@
 # omarchy:subcommand=defaults — Restore the default bar and service widgets
 # omarchy:subcommand=position [top|bottom|left|right] — Set the bar position, or print it when given none
 # omarchy:subcommand=background [opaque|glassy|none|cycle] — Set the bar background, or print it when given none
+# omarchy:subcommand=mist [auto|off] — Set whether a clear bar gets a mist on busy wallpapers, or print it when given none
 # omarchy:subcommand=put <id> [placement] — Put a widget on the bar, leaving one already there where it is
 # omarchy:subcommand=move <id> [placement] — Move a widget within or between sections
 # omarchy:subcommand=set <id> <key> <value> [--json] [placement] — Set a per-widget option
@@ -31,6 +32,10 @@ Usage: omarchy bar <command> [args...]
                                        behind the bar blurred, cycle steps
                                        none, glassy, opaque; prints the
                                        current one when given none
+  mist [auto|off]                      Mist behind a clear bar: auto lays a
+                                       soft mist behind it on wallpapers too
+                                       busy for its text, off keeps it clear;
+                                       prints the current one when given none
   put <id> [placement]                 Put a widget on the bar, leaving one
                                        that is already there where it is
   move <id> [placement]                Move a widget within or between sections
@@ -257,6 +262,20 @@ cmd_background() {
     commit "$NORMALIZE | .bar.background = \$background | del(.bar.transparent)" --arg background "$previous"
     fail "could not change the blur behind the bar"
   fi
+}
+
+# A clear bar lays a soft mist behind itself on wallpapers too busy for its
+# text (auto), unless the mist is off. Only a clear bar reads it.
+cmd_mist() {
+  if (( $# == 0 )); then
+    jq -r '.bar.mist // "auto"' "$(source_file)"
+    return
+  fi
+
+  local mist="$1"
+  (( $# == 1 )) || fail "mist takes a single value"
+  [[ $mist =~ ^(auto|off)$ ]] || fail "mist must be auto or off"
+  commit "$NORMALIZE | .bar.mist = \$mist" --arg mist "$mist"
 }
 
 # The older on/off form of the background, kept for scripts and dotfiles:
@@ -496,6 +515,9 @@ case "$command" in
     ;;
   background)
     cmd_background "$@"
+    ;;
+  mist)
+    cmd_mist "$@"
     ;;
   # Internal: the shell runs this when it loads a bar background, so one set
   # by editing shell.json gets its blur too.
