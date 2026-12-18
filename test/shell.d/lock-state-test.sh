@@ -39,6 +39,7 @@ function runPasswordPam(events, lockRequested = true) {
     enteredPassword: 'secret',
     pendingPassword: 'secret',
     failedAttempts: 0,
+    failureCount: 0,
     failureMessage: '',
     unlocked: false,
     woke: 0,
@@ -70,6 +71,53 @@ attempt = runPasswordPam([['error', 1]], false)
 assertEqual(attempt.failedAttempts, 0, 'password error after unlock does not increment failedAttempts')
 assertEqual(attempt.pendingPassword, '', 'password error after unlock still scrubs pendingPassword')
 assertEqual(attempt.authenticatingPassword, false, 'password error after unlock clears authenticatingPassword')
+
+// Exercise the real fingerprint PAM message handler: pam_fprintd reports a
+// touch that does not match as an error after its prompt, while an error
+// before the prompt means the reader was never reached and must stay on the
+// unavailable/backoff path instead of reading as a mismatch.
+const fingerprintPamBlock = serviceQml.match(/PamContext \{\s*id: fingerprintPam[\s\S]*?\n  \}/)[0]
+const onPamMessageBody = fingerprintPamBlock.match(/onPamMessage: \{([\s\S]*?)\n    \}/)[1]
+const noteReachedFn = serviceQml.match(/function noteFingerprintReachedDevice\(\) \{[\s\S]*?\n  \}/)[0]
+const mismatchFn = serviceQml.match(/function handleFingerprintMismatch\(\) \{[\s\S]*?\n  \}/)[0]
+
+function runFingerprintPam(messageIsErrors, lockRequested = true) {
+  const ctx = {
+    lockRequested,
+    fingerprintAttemptReachedDevice: false,
+    fingerprintAttemptPromptedAtMs: 0,
+    fingerprintReachTimer: { stop() {} },
+    failureMessage: '',
+    failureCount: 0,
+    woke: 0,
+    I18n: { t: key => key },
+    runWake() { ctx.woke += 1 }
+  }
+  ctx.root = ctx
+  require('vm').runInNewContext(
+    `${noteReachedFn}\n${mismatchFn}\nfunction firePamMessage(messageIsError) {${onPamMessageBody}}`,
+    ctx
+  )
+  for (const isError of messageIsErrors) ctx.firePamMessage(isError)
+  return ctx
+}
+
+let touch = runFingerprintPam([true])
+assertEqual(touch.failureMessage, '', 'a fingerprint error before the prompt is not reported as a mismatch')
+assertEqual(touch.failureCount, 0, 'a fingerprint error before the prompt does not shake the field')
+assertEqual(touch.woke, 0, 'a fingerprint error before the prompt does not wake the display')
+
+touch = runFingerprintPam([false, true])
+assertEqual(touch.failureMessage, 'lock.fingerprintNotRecognized', 'a fingerprint error after the prompt reports a mismatch')
+assertEqual(touch.failureCount, 1, 'a fingerprint mismatch shakes the field')
+assertEqual(touch.woke, 1, 'a fingerprint mismatch wakes the display and restarts the blank countdown')
+
+touch = runFingerprintPam([false, true, false, true])
+assertEqual(touch.failureCount, 2, 'each repeated identical mismatch shakes the field again')
+assertEqual(touch.woke, 2, 'each repeated mismatch keeps the display lit')
+
+touch = runFingerprintPam([false, true], false)
+assertEqual(touch.failureCount + touch.woke, 0, 'a fingerprint mismatch after unlock is ignored')
 // Exercise the real readlinkProc handler, Background.stillCacheEntry/stillPending,
 // and lockWallpaperRequest without stubbing the desktop helpers.
 const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')
