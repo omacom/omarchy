@@ -107,7 +107,7 @@ cat >"$rtmp/bin/findmnt" <<'SH'
 state=$HIBERNATION_TEST_STATE
 case "$2" in
   SOURCE) echo "$SWAP_SOURCE" ;;
-  UUID) echo "$SWAP_UUID" ;;
+  UUID) if [[ ${@: -1} == / ]]; then echo "${ROOT_TEST_UUID:-$SWAP_UUID}"; else echo "$SWAP_UUID"; fi ;;
   FSROOT) [[ -f $state/mounted ]] && cat "$state/mounted" ;;
   *) [[ -f $state/mounted ]] ;;
 esac
@@ -420,6 +420,17 @@ for layout in unrelated ambiguous; do
   [[ -f $rtmp/fs/@/swap/swapfile && $(<"$drop_in") == "$uuid_line" ]] || fail "refusal preserves existing swap and resume"
 done
 pass "unrelated mounts and ambiguous layouts are refused without overwriting swap"
+
+# A matching subvolume name on a different filesystem is not our swap.
+# Exercise the ordinary configured fast path, not only forced migration.
+machine "$uuid_line"
+cp "$rtmp/fstab" "$rtmp/fstab.before"
+if ROOT_TEST_UUID=another-filesystem setup; then
+  fail "configured fast path refuses an @swap mounted from another filesystem"
+fi
+cmp -s "$rtmp/fstab.before" "$rtmp/fstab" && [[ $(<"$drop_in") == "$uuid_line" ]] ||
+  fail "foreign @swap refusal leaves mount and resume configuration unchanged"
+pass "configured fast path verifies swap filesystem ownership"
 
 for result in skip interrupt; do
   legacy_machine

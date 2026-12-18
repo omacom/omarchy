@@ -71,11 +71,15 @@ SWAP_MOUNT="${SWAP_FILE%/swapfile}"
 # A readable swapfile is not enough: old setups may still live below @.
 # Reconcile the mount and fstab on full setup, even when resume already works.
 swap_layout_is_current() {
+  local root_uuid swap_uuid
+  root_uuid=$(findmnt -no UUID /) && [[ -n $root_uuid ]] || return 1
+  swap_uuid=$(findmnt -no UUID -M "$SWAP_MOUNT") || return 1
+  [[ $swap_uuid == "$root_uuid" ]] || return 1
   [[ $(findmnt -no FSROOT -M "$SWAP_MOUNT") == "/$SWAP_SUBVOLUME" ]] &&
-    awk -v mount="$SWAP_MOUNT" '
+    awk -v mount="$SWAP_MOUNT" -v uuid="$root_uuid" '
       $1 !~ /^#/ && $2 == mount && $3 == "btrfs" {
         count++
-        if ($4 ~ /(^|,)subvol=\/?@swap(,|$)/ && $4 !~ /(^|,)(subvolid=|ro(,|$)|noauto(,|$)|nodatacow(,|$))/) valid++
+        if ($1 == "UUID=" uuid && $4 ~ /(^|,)subvol=\/?@swap(,|$)/ && $4 !~ /(^|,)(subvolid=|ro(,|$)|noauto(,|$)|nodatacow(,|$))/) valid++
       }
       END { exit !(count == 1 && valid == 1) }
     ' /etc/fstab
