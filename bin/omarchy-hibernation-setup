@@ -79,7 +79,8 @@ safe_stage_path() {
 install_kernel_guard() {
   local hook=90-omarchy-hibernation-kernel.hook
   sudo mkdir -p /etc/pacman.d/hooks &&
-    install_root_file "$OMARCHY_PATH/default/libalpm/hooks/$hook" "/etc/pacman.d/hooks/$hook" 0644
+    install_root_file "$OMARCHY_PATH/default/libalpm/hooks/$hook" "/etc/pacman.d/hooks/$hook" 0644 &&
+    sudo /usr/bin/omarchy-hibernation-kernel-guard --check-installed
 }
 
 # The swapfile holds the hibernation image and nothing else. Swapping to it is

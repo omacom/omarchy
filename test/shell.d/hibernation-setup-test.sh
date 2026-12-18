@@ -11,8 +11,17 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 rtmp=$(mktemp -d)
 trap 'rm -rf "$rtmp"' EXIT
 mkdir -p "$rtmp/bin" "$rtmp/sys" "$rtmp/sleep"
+policy=$rtmp/sleep-policy/90-omarchy-kernel-upgrade.conf
+installed=$rtmp/usr/lib/modules/$(uname -r)/modules.builtin
+mkdir -p "${installed%/*}"
+touch "$installed"
+sed -e "s|/run/systemd/sleep.conf.d|$rtmp/sleep-policy|g" -e "s|/\$builtin|$rtmp/\$builtin|g" \
+  "$ROOT/bin/omarchy-hibernation-kernel-guard" >"$rtmp/bin/omarchy-hibernation-kernel-guard"
+printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/systemd-detect-virt"
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/pacman"
 sed -e "s|/sys/power/|$rtmp/sys/|g" \
   -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
+  -e "s|/usr/bin/omarchy-hibernation-kernel-guard|$rtmp/bin/omarchy-hibernation-kernel-guard|g" \
   -e "s|/etc/pacman.d|$rtmp/pacman.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|/swap/swapfile|$rtmp/swapfile|g" \
@@ -226,6 +235,8 @@ pass "an ARM computer gets hibernation when its owner asks"
 # Removing hibernation must also drop the resume parameters (Limine's drop-in
 # here, through omarchy-boot-cmdline) and pending rebuild marker so a later setup writes a fresh offset for the new swapfile.
 sed -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
+  -e "s|/etc/pacman.d|$rtmp/pacman.d|g" \
+  -e "s|/run/systemd/sleep.conf.d|$rtmp/sleep-policy|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|SWAP_SUBVOLUME=\"/swap\"|SWAP_SUBVOLUME=\"$rtmp/swap\"|g" \
   -e "s|/etc/systemd/system|$rtmp/systemd|g" \
@@ -235,6 +246,8 @@ printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/gum"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swapoff"
 chmod +x "$rtmp/bin/gum" "$rtmp/bin/swapoff"
 machine "$uuid_line"
+mkdir -p "${policy%/*}"
+touch "$policy"
 mkdir -p "$rtmp/var-lib"
 : >"$rtmp/var-lib/hibernation-resume-rebuild"
 mkdir -p "$rtmp/systemd/systemd-logind.service.d"
@@ -243,6 +256,7 @@ mkdir -p "$rtmp/systemd/systemd-logind.service.d"
 env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
   OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
   bash "$rtmp/remove" >"$rtmp/out" 2>&1 || fail "hibernation remove succeeds" "$(<"$rtmp/out")"
+[[ ! -e $rtmp/pacman.d/hooks/90-omarchy-hibernation-kernel.hook && ! -e $policy ]] || fail "removing hibernation removes its kernel hook and pause"
 [[ ! -e $rtmp/mkinitcpio.conf.d/omarchy_resume.conf && ! -e $drop_in && ! -e $rtmp/var-lib/hibernation-resume-rebuild ]] ||
   fail "hibernation remove deletes resume hook, Limine drop-in, and pending rebuild marker"
 [[ $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
@@ -333,27 +347,23 @@ LC_ALL='' PROMPT_LOG="$rtmp/prompt" SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup ||
 pass "hibernation setup reads memory size independently of the user's locale"
 
 # Exercise the ALPM target list and the transient policy without changing the host.
-sed -e "s|/run/systemd/sleep.conf.d|$rtmp/sleep-policy|g" -e 's|/\$builtin|"$rtmp"/$builtin|g' "$ROOT/bin/omarchy-hibernation-kernel-guard" >"$rtmp/guard"
-printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/systemd-detect-virt"
-chmod +x "$rtmp/bin/systemd-detect-virt"
-guard() { rtmp="$rtmp" PATH="$rtmp/bin:$PATH" bash "$rtmp/guard" "$@"; }
+guard() { PATH="$rtmp/bin:$PATH" "$rtmp/bin/omarchy-hibernation-kernel-guard" "$@"; }
 printf 'usr/lib/modules/other-kernel/modules.builtin\n' | guard
-[[ ! -e $rtmp/sleep-policy ]] || fail "an unrelated kernel upgrade leaves sleep available"
+[[ ! -e $policy ]] || fail "an unrelated kernel upgrade leaves sleep available"
 printf 'usr/lib/modules/%s/modules.builtin\n' "$(uname -r)" | guard
-policy=$rtmp/sleep-policy/90-omarchy-kernel-upgrade.conf
 for mode in Hibernation HybridSleep SuspendThenHibernate; do
   grep -Fxq "Allow$mode=no" "$policy" || fail "kernel upgrade must disable $mode for this boot"
 done
 pass "only an update touching the running kernel pauses disk-backed sleep"
 rm -f "$policy"
-installed=$rtmp/usr/lib/modules/$(uname -r)/modules.builtin
-mkdir -p "${installed%/*}"
-touch "$installed"
-printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/pacman"
-chmod +x "$rtmp/bin/pacman"
 guard --check-installed
 [[ ! -e $policy ]] || fail "installing the guard keeps the matching kernel available"
 rm "$installed"
 guard --check-installed
 [[ -e $policy ]] || fail "the first update also pauses hibernation if it already replaced the kernel"
 pass "installing the hook detects an already replaced kernel"
+rm "$policy"
+machine
+SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setting up hibernation after an update" "$(<"$rtmp/out")"
+[[ -f $policy ]] || fail "setting hibernation up again pauses it until the replaced kernel reboots"
+pass "re-enabling hibernation before reboot restores the kernel pause"

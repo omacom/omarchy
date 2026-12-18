@@ -28,6 +28,7 @@ hibernation_available() {
   OMARCHY_SYS_POWER_PATH="$sys_power" \
     OMARCHY_SWAPS_PATH="$swaps" \
     OMARCHY_RESUME_CONF_PATH="$resume_conf" \
+    OMARCHY_HIBERNATION_PAUSE_FILE="$tmp_dir/kernel-upgrade.conf" \
     OMARCHY_HIBERNATION_SWAP_FILE="$tmp_dir/swapfile" \
     "$ROOT/bin/omarchy-hibernation-available"
 }
@@ -40,6 +41,12 @@ write_swaps '/swap/swapfile                          file            62914556   
 
 hibernation_available || fail "hibernation is available with a resume config and swap the kernel will accept"
 pass "hibernation is available with a resume config and swap the kernel will accept"
+
+touch "$tmp_dir/kernel-upgrade.conf"
+if hibernation_available; then fail "hibernation stays unavailable while the kernel pause is in place"; fi
+rm "$tmp_dir/kernel-upgrade.conf"
+pass "hibernation is unavailable after a kernel upgrade"
+
 
 # The kernel lists "disk" only while it will accept a hibernation request, so a
 # probe that ignores it offers a Hibernate entry that does nothing (#7730).
@@ -124,6 +131,7 @@ SH
 chmod +x "$mock_bin"/*
 hibernation_encrypted() {
   PATH="$mock_bin:$PATH" SWAP_FILE_PATH="$tmp_dir/swapfile" ROOT_SOURCE="$1" \
+    OMARCHY_HIBERNATION_PAUSE_FILE="$tmp_dir/kernel-upgrade.conf" \
     OMARCHY_HIBERNATION_SWAP_FILE="$tmp_dir/swapfile" OMARCHY_FSTAB_PATH="$fstab" \
     "$ROOT/bin/omarchy-hibernation-encrypted"
 }

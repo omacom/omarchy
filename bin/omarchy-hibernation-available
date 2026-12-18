@@ -20,7 +20,7 @@ if [[ $SLEEP_STATES != *" disk "* ]]; then
 fi
 
 # logind cannot hibernate again until this boot's kernel guard expires.
-[[ ! -e /run/systemd/sleep.conf.d/90-omarchy-kernel-upgrade.conf ]] || exit 1
+[[ ! -e ${OMARCHY_HIBERNATION_PAUSE_FILE:-/run/systemd/sleep.conf.d/90-omarchy-kernel-upgrade.conf} ]] || exit 1
 
 # Sum all swap sizes (excluding zram)
 SWAPSIZE_KB=$(awk '!/Filename|zram/ {sum += $3} END {print sum+0}' "$SWAPS_PATH")
