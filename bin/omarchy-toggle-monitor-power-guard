@@ -29,6 +29,17 @@ failed() {
   exit 1
 }
 
+lock_wait=${MONITOR_POWER_GUARD_LOCK_WAIT:-10}
+[[ $lock_wait =~ ^[0-9]+$ ]] || lock_wait=10
+if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+  toggle_lock="$XDG_RUNTIME_DIR/omarchy-monitor-power-guard-toggle.lock"
+else
+  toggle_lock="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitor-power-guard-toggle.lock"
+  mkdir -p "$(dirname "$toggle_lock")" || failed
+fi
+exec 9>"$toggle_lock" || failed
+flock -w "$lock_wait" 9 || failed
+
 enabled() {
   omarchy-toggle-enabled "$FLAG"
 }
@@ -46,7 +57,7 @@ remove_fallback_unit() {
 }
 
 install_unit() {
-  local temporary
+  local temporary exec_start
   # A packaged Omarchy install already owns the unit. Only a source checkout
   # needs the fallback copy; remove an earlier fallback so it can never shadow
   # the packaged unit or point at an old checkout.
@@ -57,9 +68,19 @@ install_unit() {
   [[ -n $omarchy_path && -f $source_unit ]] || return 1
   mkdir -p "$(dirname "$user_unit")" || return 1
   temporary=$(mktemp) || return 1
+  exec_start="$omarchy_path/bin/omarchy-hyprland-monitor-power-guard"
+  exec_start=${exec_start//\\/\\\\}
+  exec_start=${exec_start//\"/\\\"}
+  exec_start=${exec_start//%/%%}
+  exec_start=${exec_start//\$/\$\$}
+  exec_start="ExecStart=\"$exec_start\""
   {
     printf '%s\n' "$fallback_marker"
-    sed "s|^ExecStart=/usr/bin/omarchy-hyprland-monitor-power-guard$|ExecStart=$omarchy_path/bin/omarchy-hyprland-monitor-power-guard|" "$source_unit"
+    awk -v exec_start="$exec_start" '
+      $0 == "ExecStart=/usr/bin/omarchy-hyprland-monitor-power-guard" { print exec_start; replaced = 1; next }
+      { print }
+      END { exit replaced ? 0 : 1 }
+    ' "$source_unit"
   } >"$temporary" || {
     rm -f "$temporary"
     return 1
@@ -109,6 +130,7 @@ disable() {
   # display that could not be brought back stays dark with no guard left to
   # retry. A monitor that is simply absent is not a restore failure.
   if ! omarchy-hyprland-monitor-power-guard --restore-all >/dev/null 2>&1; then
+    systemctl --user start "$SERVICE" >/dev/null 2>&1 || true
     failed
   fi
 

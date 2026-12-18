@@ -35,6 +35,7 @@ set -u
 
 case ${1:-} in
 monitors)
+  [[ -z ${FAKE_HYPRCTL_UNAVAILABLE:-} ]] || exit 1
   cat "$FAKE_MONITORS"
   ;;
 eval)
@@ -190,18 +191,19 @@ run_guard() {
     XDG_RUNTIME_DIR="$run" \
     OMARCHY_DRM_PATH="$drm" \
     MONITOR_POWER_GUARD_STATE_DIR="$state" \
-    MONITOR_POWER_GUARD_INTERVAL=5 \
-    MONITOR_POWER_GUARD_CONFIRM_DELAY=0 \
-    MONITOR_POWER_GUARD_DDC_TIMEOUT=1 \
-    MONITOR_POWER_GUARD_DDC_SLEEP=0.1 \
+    MONITOR_POWER_GUARD_INTERVAL="${MONITOR_POWER_GUARD_INTERVAL:-5}" \
+    MONITOR_POWER_GUARD_CONFIRM_DELAY="${MONITOR_POWER_GUARD_CONFIRM_DELAY:-0}" \
+    MONITOR_POWER_GUARD_DDC_TIMEOUT="${MONITOR_POWER_GUARD_DDC_TIMEOUT:-1}" \
+    MONITOR_POWER_GUARD_DDC_SLEEP="${MONITOR_POWER_GUARD_DDC_SLEEP:-0.1}" \
     MONITOR_POWER_GUARD_RESUME_GRACE="${MONITOR_POWER_GUARD_RESUME_GRACE:-0}" \
-    MONITOR_POWER_GUARD_LOCK_WAIT=2 \
+    MONITOR_POWER_GUARD_LOCK_WAIT="${MONITOR_POWER_GUARD_LOCK_WAIT:-2}" \
     PATH="$fake_bin:$ROOT/bin:$PATH" \
     FAKE_MONITORS="$monitors" \
     FAKE_ACTIONS="$actions" \
     FAKE_DDC_SEQUENCE="$ddc_sequence" \
     FAKE_DDC_COUNTER="$ddc_counter" \
     FAKE_HYPRCTL_FAIL_AFTER_APPLY="${FAKE_HYPRCTL_FAIL_AFTER_APPLY:-}" \
+    FAKE_HYPRCTL_UNAVAILABLE="${FAKE_HYPRCTL_UNAVAILABLE:-}" \
     "$ROOT/bin/omarchy-hyprland-monitor-power-guard" "$@"
 }
 
@@ -209,20 +211,21 @@ run_toggle() {
   HOME="$home" \
     XDG_STATE_HOME="$home/.local/state" \
     XDG_RUNTIME_DIR="$run" \
-    OMARCHY_PATH="$ROOT" \
+    OMARCHY_PATH="${TEST_OMARCHY_PATH:-$ROOT}" \
     OMARCHY_DRM_PATH="$drm" \
     MONITOR_POWER_GUARD_STATE_DIR="$state" \
-    MONITOR_POWER_GUARD_INTERVAL=5 \
-    MONITOR_POWER_GUARD_CONFIRM_DELAY=0 \
-    MONITOR_POWER_GUARD_DDC_TIMEOUT=1 \
-    MONITOR_POWER_GUARD_DDC_SLEEP=0.1 \
-    MONITOR_POWER_GUARD_RESUME_GRACE=0 \
-    MONITOR_POWER_GUARD_LOCK_WAIT=2 \
+    MONITOR_POWER_GUARD_INTERVAL="${MONITOR_POWER_GUARD_INTERVAL:-5}" \
+    MONITOR_POWER_GUARD_CONFIRM_DELAY="${MONITOR_POWER_GUARD_CONFIRM_DELAY:-0}" \
+    MONITOR_POWER_GUARD_DDC_TIMEOUT="${MONITOR_POWER_GUARD_DDC_TIMEOUT:-1}" \
+    MONITOR_POWER_GUARD_DDC_SLEEP="${MONITOR_POWER_GUARD_DDC_SLEEP:-0.1}" \
+    MONITOR_POWER_GUARD_RESUME_GRACE="${MONITOR_POWER_GUARD_RESUME_GRACE:-0}" \
+    MONITOR_POWER_GUARD_LOCK_WAIT="${MONITOR_POWER_GUARD_LOCK_WAIT:-2}" \
     PATH="$fake_bin:$ROOT/bin:$PATH" \
     FAKE_MONITORS="$monitors" \
     FAKE_ACTIONS="$actions" \
     FAKE_DDC_SEQUENCE="$ddc_sequence" \
     FAKE_DDC_COUNTER="$ddc_counter" \
+    FAKE_HYPRCTL_UNAVAILABLE="${FAKE_HYPRCTL_UNAVAILABLE:-}" \
     "$ROOT/bin/omarchy-toggle-monitor-power-guard" "$@"
 }
 
@@ -288,7 +291,7 @@ assert_unit_absent() {
 }
 
 assert_unit_runs_checkout() {
-  grep -Fx "ExecStart=$ROOT/bin/omarchy-hyprland-monitor-power-guard" \
+  grep -Fx "ExecStart=\"$ROOT/bin/omarchy-hyprland-monitor-power-guard\"" \
     "$home/.config/systemd/user/omarchy-hyprland-monitor-power-guard.service" >/dev/null ||
     fail "fallback user unit runs the checkout guard"
 }
@@ -610,16 +613,30 @@ assert_unit_absent
 pass "turning the guard off without saved outputs does not query Hyprland"
 
 reset_state
+run_toggle on >/dev/null 2>&1 || fail "toggle on before the logged-out off test"
+printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the logged-out off test"
+assert_disabled HDMI-A-1
+assert_state_exists
+FAKE_HYPRCTL_UNAVAILABLE=1 run_toggle off >"$guard_log" 2>&1 ||
+  fail "toggle off releases saved state when no desktop is running"
+assert_state_absent
+assert_flag_absent
+assert_unit_absent
+pass "turning the guard off releases saved state when no desktop is running"
+
+reset_state
 run_toggle on >/dev/null 2>&1 || fail "toggle on before the dark-monitor off test"
 printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
 run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the dark-monitor test"
 assert_disabled HDMI-A-1
 printf 'ERR:DDC communication failed\n' >"$ddc_sequence"
-run_toggle off >"$guard_log" 2>&1 || fail "toggle off succeeds when the monitor is dark"
+MONITOR_POWER_GUARD_INTERVAL=bogus MONITOR_POWER_GUARD_DDC_TIMEOUT=bogus MONITOR_POWER_GUARD_LOCK_WAIT=bogus \
+  run_toggle off >"$guard_log" 2>&1 || fail "toggle off succeeds when the monitor is dark and tuning is invalid"
 assert_enabled HDMI-A-1
 assert_state_absent
 assert_flag_absent
-pass "turning the guard off restores a stranded output even without DDC"
+pass "turning the guard off restores a stranded output even without DDC or valid tuning"
 
 # Turning the guard off must not apply the old monitor's layout to a
 # replacement attached to the same output.
@@ -638,12 +655,33 @@ if grep -F 'mode = "1920x1080@144"' "$actions" >/dev/null; then
 fi
 pass "turning the guard off uses the safe layout for a replacement monitor"
 
+# A user can turn the output back on without Hyprland reporting it live.
+# Turning the guard off must restore that saved layout rather than leave it
+# half-enabled.
+reset_state
+run_toggle on >/dev/null 2>&1 || fail "toggle on before the re-enabled restore test"
+printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the re-enabled restore test"
+set_output HDMI-A-1 false
+jq 'map(if .name == "HDMI-A-1" then .dpmsStatus = false | .x = 0 | .y = 0 | .scale = 1 else . end)' \
+  "$monitors" >"$monitors.tmp" && mv "$monitors.tmp" "$monitors"
+: >"$actions"
+run_toggle off >"$guard_log" 2>&1 || fail "toggle off restores a re-enabled output that is not live"
+assert_enabled HDMI-A-1
+assert_action_contains 'position = "1280x0"'
+assert_action_contains 'scale = 1.25'
+jq -e '.[] | select(.name == "HDMI-A-1") | .x == 1280 and .y == 0 and .scale == 1.25 and .dpmsStatus == true' \
+  "$monitors" >/dev/null || fail "off restores a re-enabled output's saved position and scale"
+pass "turning the guard off restores a re-enabled output that is not live"
+
 reset_state
 run_toggle on >/dev/null 2>&1 || fail "toggle on before the monitor-read failure test"
 printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
 run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the monitor-read failure test"
 assert_disabled HDMI-A-1
 mv "$monitors" "$monitors.saved"
+mkdir -p "$run/hypr/test"
+: >"$run/hypr/test/hyprland.lock"
 if run_guard --restore-all >"$guard_log" 2>&1; then
   mv "$monitors.saved" "$monitors"
   fail "--restore-all fails when Hyprland's monitor list cannot be read"
@@ -653,6 +691,7 @@ assert_state_exists
 assert_disabled HDMI-A-1
 printf 'VCP D6 SNC x01\nVCP D6 SNC x01\n' >"$ddc_sequence"
 run_guard --restore-all >"$guard_log" 2>&1 || fail "--restore-all retries after a failed monitor read"
+rm -rf "$run/hypr"
 assert_enabled HDMI-A-1
 assert_state_absent
 run_toggle off >/dev/null 2>&1 || fail "toggle off after a monitor-read failure retry"
@@ -714,6 +753,7 @@ assert_flag_present
 assert_unit_present
 assert_state_exists
 assert_disabled HDMI-A-1
+assert_action_contains "systemctl --user start omarchy-hyprland-monitor-power-guard.service"
 run_toggle off >"$guard_log" 2>&1 || fail "toggle off retries a failed restore"
 assert_enabled HDMI-A-1
 assert_flag_absent
@@ -728,6 +768,16 @@ assert_unit_runs_checkout
 grep -Fqx '# Managed by omarchy-toggle-monitor-power-guard (checkout fallback)' \
   "$home/.config/systemd/user/omarchy-hyprland-monitor-power-guard.service" >/dev/null ||
   fail "checkout fallback unit is marked as managed"
+weird_checkout="$test_tmp/checkout & | space"
+mkdir -p "$weird_checkout/default/systemd/user"
+cp "$ROOT/default/systemd/user/omarchy-hyprland-monitor-power-guard.service" \
+  "$weird_checkout/default/systemd/user/omarchy-hyprland-monitor-power-guard.service"
+TEST_OMARCHY_PATH="$weird_checkout" run_toggle on >/dev/null 2>&1 ||
+  fail "toggle on from a checkout path with shell metacharacters succeeds"
+grep -Fqx "ExecStart=\"$weird_checkout/bin/omarchy-hyprland-monitor-power-guard\"" \
+  "$home/.config/systemd/user/omarchy-hyprland-monitor-power-guard.service" >/dev/null ||
+  fail "fallback unit quotes a checkout path with spaces and metacharacters"
+pass "checkout fallback unit quotes a path with spaces and shell metacharacters"
 mkdir -p "$test_tmp/packaged"
 cp "$ROOT/default/systemd/user/omarchy-hyprland-monitor-power-guard.service" \
   "$test_tmp/packaged/omarchy-hyprland-monitor-power-guard.service"
@@ -755,3 +805,20 @@ if FAKE_SYSTEMCTL_FAIL=stop run_toggle off >/dev/null 2>&1; then
 fi
 assert_flag_present
 pass "failed stop keeps the opt-in flag"
+
+reset_state
+run_toggle on >/dev/null 2>&1 || fail "toggle on before the concurrent toggle test"
+flock "$run/omarchy-monitor-power-guard-toggle.lock" sleep 3 &
+lock_holder=$!
+sleep 0.2
+if run_toggle off >/dev/null 2>&1; then
+  wait "$lock_holder" || true
+  fail "a concurrent toggle waits for the toggle lock and fails when it cannot take it"
+fi
+assert_flag_present
+assert_unit_present
+wait "$lock_holder" || true
+run_toggle off >/dev/null 2>&1 || fail "toggle off succeeds after the concurrent holder releases the lock"
+assert_flag_absent
+assert_unit_absent
+pass "concurrent toggles serialize on the toggle lock"

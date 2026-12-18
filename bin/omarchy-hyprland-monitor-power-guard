@@ -16,13 +16,13 @@
 set -uo pipefail
 umask 077
 
-readonly INTERVAL=${MONITOR_POWER_GUARD_INTERVAL:-5}
-readonly CONFIRM_DELAY=${MONITOR_POWER_GUARD_CONFIRM_DELAY:-0.5}
-readonly DDC_TIMEOUT=${MONITOR_POWER_GUARD_DDC_TIMEOUT:-1}
-readonly DDC_SLEEP=${MONITOR_POWER_GUARD_DDC_SLEEP:-0.1}
-readonly RESUME_GRACE=${MONITOR_POWER_GUARD_RESUME_GRACE:-5}
-readonly UNREACHABLE_WINDOW=${MONITOR_POWER_GUARD_UNREACHABLE_WINDOW:-20}
-readonly LOCK_WAIT=${MONITOR_POWER_GUARD_LOCK_WAIT:-10}
+INTERVAL=${MONITOR_POWER_GUARD_INTERVAL:-5}
+CONFIRM_DELAY=${MONITOR_POWER_GUARD_CONFIRM_DELAY:-0.5}
+DDC_TIMEOUT=${MONITOR_POWER_GUARD_DDC_TIMEOUT:-1}
+DDC_SLEEP=${MONITOR_POWER_GUARD_DDC_SLEEP:-0.1}
+RESUME_GRACE=${MONITOR_POWER_GUARD_RESUME_GRACE:-5}
+UNREACHABLE_WINDOW=${MONITOR_POWER_GUARD_UNREACHABLE_WINDOW:-20}
+LOCK_WAIT=${MONITOR_POWER_GUARD_LOCK_WAIT:-10}
 
 readonly DRM_PATH=${OMARCHY_DRM_PATH:-/sys/class/drm}
 readonly STATE_ROOT=${MONITOR_POWER_GUARD_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitor-power-guard}
@@ -87,6 +87,16 @@ validate_config() {
   is_int "$LOCK_WAIT" || die "MONITOR_POWER_GUARD_LOCK_WAIT must be an integer"
 }
 
+sanitize_restore_config() {
+  is_int "$INTERVAL" && (( INTERVAL >= 1 )) || INTERVAL=5
+  is_number "$CONFIRM_DELAY" || CONFIRM_DELAY=0.5
+  positive_number "$DDC_TIMEOUT" || DDC_TIMEOUT=1
+  positive_number "$DDC_SLEEP" || DDC_SLEEP=0.1
+  is_int "$RESUME_GRACE" || RESUME_GRACE=5
+  is_int "$UNREACHABLE_WINDOW" || UNREACHABLE_WINDOW=20
+  is_int "$LOCK_WAIT" || LOCK_WAIT=10
+}
+
 refresh_signature() {
   local lock
   lock=$(ls -1t "$RUNTIME_DIR"/hypr/*/hyprland.lock 2>/dev/null | head -n 1) || return 1
@@ -110,6 +120,19 @@ load_monitors() {
     sleep 0.2
   done
   MONITORS=
+  return 1
+}
+
+hyprland_running() {
+  local runtime=${XDG_RUNTIME_DIR:-/run/user/$UID} lock signature=${HYPRLAND_INSTANCE_SIGNATURE:-}
+
+  [[ -n $runtime ]] || return 1
+  if [[ -n $signature && -e $runtime/hypr/$signature/hyprland.lock ]]; then
+    return 0
+  fi
+  for lock in "$runtime"/hypr/*/hyprland.lock; do
+    [[ -e $lock ]] && return 0
+  done
   return 1
 }
 
@@ -893,7 +916,7 @@ restore_all() {
     safe_output "$output" || continue
 
     monitor=$(monitor_json "$output" 2>/dev/null) || monitor=""
-    if [[ -n $monitor ]] && jq -e '.disabled == true' <<<"$monitor" >/dev/null 2>&1; then
+    if [[ -n $monitor ]] && { jq -e '.disabled == true' <<<"$monitor" >/dev/null 2>&1 || ! monitor_live "$output"; }; then
       # A replacement monitor on the same port gets the safe layout, and a
       # restore that did not make the output live keeps its saved state.
       if ! restore_layout_for "$output"; then
@@ -1105,20 +1128,34 @@ main() {
       ;;
   esac
 
-  validate_config
+  if [[ $MODE == "restore" ]]; then
+    sanitize_restore_config
+  else
+    validate_config
+  fi
   mkdir -p "$RUNTIME_DIR" "$STATE_ROOT" "$SUSPENDED_DIR" || die "could not create the guard state directory"
 
   exec 9>"$LOCK_FILE" || die "could not open the guard lock"
   flock -w "$LOCK_WAIT" 9 || die "another monitor power guard instance is running"
 
   if [[ $MODE == "restore" ]]; then
-    local file
+    local file has_states=0
     for file in "$SUSPENDED_DIR"/*.json; do
       if [[ -e $file ]]; then
-        load_monitors || die "could not read the Hyprland monitor list"
+        has_states=1
         break
       fi
     done
+    if (( has_states )); then
+      if ! load_monitors; then
+        hyprland_running || {
+          log "no running Hyprland instance; releasing saved monitor state"
+          restore_all || exit 1
+          exit 0
+        }
+        die "could not read the Hyprland monitor list"
+      fi
+    fi
     restore_all || exit 1
     exit 0
   fi
