@@ -309,9 +309,8 @@ Item {
               // Splash.qml), in the display's pixels: 810 of the splash's wide, but no
               // wider than half the screen, each cell of the 81x19 grid a whole number
               // of pixels, on a whole pixel.
-              readonly property var monitor: Hyprland.monitorFor(startupCoverPanel.modelData)
-              readonly property real pixel: startupCoverPanel.splashUnit > 0 ? 1 / monitor.scale : 1
-              readonly property int widest: startupCoverPanel.splashUnit > 0 ? 810 * startupCoverRoot.splashScale(monitor) : 810
+              readonly property real pixel: startupCoverPanel.splashUnit > 0 ? 1 / Hyprland.monitorFor(startupCoverPanel.modelData).scale : 1
+              readonly property int widest: 810 * ((startupCoverPanel.splashUnit || 1) / pixel)
               readonly property int cell: Math.max(1, Math.floor(Math.min(widest, Math.round(parent.width / pixel) / 2) / 81))
 
               x: Math.floor((Math.round(parent.width / pixel) - 81 * cell) / 2) * pixel
