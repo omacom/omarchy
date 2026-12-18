@@ -399,9 +399,14 @@ Panel {
         fontSize: seg.fontSize
         onClicked: seg.picked(modelData.value)
         onHovered: function(isHovered) {
-          if (!isHovered) return
-          seg.hoveredIndex = index
-          seg.chipHovered(true, index)
+          if (isHovered) {
+            if (seg.hoveredIndex === index) return
+            seg.hoveredIndex = index
+            seg.chipHovered(true, index)
+          } else if (seg.hoveredIndex === index) {
+            seg.hoveredIndex = -1
+            seg.chipHovered(false, index)
+          }
         }
       }
     }

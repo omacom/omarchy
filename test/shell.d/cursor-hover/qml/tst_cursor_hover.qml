@@ -10,32 +10,9 @@ Item {
   width: 200
   height: 190
 
-  property point pointerScenePosition: Qt.point(-1, -1)
-  property bool pointerInside: false
-  property var pendingHoverReleases: []
-
-  function flushPendingHoverReleases() {
-    var pending = pendingHoverReleases
-    pendingHoverReleases = []
-    for (var i = 0; i < pending.length; i++) pending[i]()
-  }
-
-  function notePointer(spot) {
-    if (spot.x === pointerScenePosition.x && spot.y === pointerScenePosition.y) return
-    pointerScenePosition = spot
-    flushPendingHoverReleases()
-  }
-
   HoverHandler {
-    onPointChanged: {
-      root.pointerInside = hovered
-      if (hovered) root.notePointer(point.scenePosition)
-    }
-    onHoveredChanged: {
-      root.pointerInside = hovered
-      if (hovered) root.notePointer(point.scenePosition)
-      else root.flushPendingHoverReleases()
-    }
+    onPointChanged: Cursor.trackPointer(point.scenePosition, hovered)
+    onHoveredChanged: Cursor.trackPointer(point.scenePosition, hovered)
   }
 
   QtObject {
@@ -175,7 +152,7 @@ Item {
     y: 0
     width: 70
     height: 20
-    hasCursor: panel.cursorActive && panel.focusSection === "g" && panel.selectedIndex === 0 && !panel.actionFocused
+    hasCursor: panel.cursorActive && panel.focusSection === "g" && panel.selectedIndex === 0
     onHovered: function(isHovered) {
       if (isHovered) {
         panel.cursorActive = true
@@ -183,15 +160,9 @@ Item {
         panel.selectedIndex = 0
         return
       }
-      function release() {
-        if (!panel.cursorActive || panel.focusSection !== "g" || panel.selectedIndex !== 0) return
-        panel.cursorActive = false
-        panel.actionFocused = false
-      }
-      if (Cursor.stationaryLeave(rowG.pointerScenePosition, root.pointerScenePosition, root.pointerInside))
-        root.pendingHoverReleases = root.pendingHoverReleases.concat([release])
-      else
-        release()
+      if (!panel.cursorActive || panel.focusSection !== "g" || panel.selectedIndex !== 0) return
+      panel.cursorActive = false
+      panel.actionFocused = false
     }
 
     MouseArea {
@@ -241,7 +212,7 @@ Item {
       rowD.visible = true
       parentF.visible = true
       rowG.x = 120
-      root.pendingHoverReleases = []
+      Cursor.pendingHoverReleases = []
       mouseMove(root, 150, 180)
     }
 
@@ -319,8 +290,23 @@ Item {
       tryCompare(panel, "focusSection", "g")
       panel.actionFocused = true
       rowG.x = 80
-      rowG.hovered(false)
+      rowG.handleHoverChange(false)
       wait(50)
+      compare(panel.cursorActive, true)
+      compare(panel.actionFocused, true)
+      mouseMove(root, 150, 180)
+      tryCompare(panel, "cursorActive", false)
+      compare(panel.actionFocused, false)
+    }
+
+    function test_stationary_layout_leave_holds_while_pointer_stays_over_row() {
+      mouseMove(root, 160, 10)
+      tryCompare(panel, "focusSection", "g")
+      rowG.x = 140
+      rowG.handleHoverChange(false)
+      wait(50)
+      panel.actionFocused = true
+      mouseMove(root, 155, 10)
       compare(panel.cursorActive, true)
       compare(panel.actionFocused, true)
       mouseMove(root, 150, 180)

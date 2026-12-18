@@ -226,9 +226,16 @@ Panel {
   // While true, hover is not allowed to hijack the keyboard focus section —
   // otherwise h/l on the text-size slider can jump focus to another row.
   property bool reflowingText: false
+  property bool pendingTextSizeRelease: false
   function markReflowing() {
     root.reflowingText = true
     reflowSettle.restart()
+  }
+  function settleReflow() {
+    root.reflowingText = false
+    if (!root.pendingTextSizeRelease) return
+    root.pendingTextSizeRelease = false
+    if (!textSizeRow.pointerInside && textSizeRow.hasCursor) root.cursorActive = false
   }
 
   readonly property var visibleSections: {
@@ -812,7 +819,7 @@ Panel {
     id: reflowSettle
     interval: 300
     repeat: false
-    onTriggered: root.reflowingText = false
+    onTriggered: root.settleReflow()
   }
 
   // Once Style's base-size catches up to the pending choice, drop the preview
@@ -1136,11 +1143,13 @@ Panel {
               onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(textSizeRow)
               onHovered: function(isHovered) {
                 Cursor.applyHover(isHovered, textSizeRow.hasCursor, function() {
+                  root.pendingTextSizeRelease = false
                   root.pointAt("textsize", -1)
                 }, function() {
                   // A text-size change reflows the panel under a stationary
-                  // pointer; keep the keyboard cursor through that move.
-                  if (!root.reflowingText) root.cursorActive = false
+                  // pointer; replay a real leave once the reflow settles.
+                  if (root.reflowingText) root.pendingTextSizeRelease = true
+                  else root.cursorActive = false
                 })
               }
               foreground: root.bar.foreground

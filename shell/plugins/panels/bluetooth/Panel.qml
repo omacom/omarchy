@@ -366,21 +366,6 @@ Panel {
     selectCursor("header", 0, false)
   }
 
-  // Geometry changes can deliver hover events with a stationary pointer.
-  property point lastPointerPosition: Qt.point(-1, -1)
-  property point pointerScenePosition: Qt.point(-1, -1)
-  property bool pointerInsidePanel: false
-  property var pendingHoverReleases: []
-  function emitPendingHoverReleases() {
-    var pending = pendingHoverReleases
-    pendingHoverReleases = []
-    for (var i = 0; i < pending.length; i++) pending[i]()
-  }
-  function notePointer(spot) {
-    if (spot.x === pointerScenePosition.x && spot.y === pointerScenePosition.y) return
-    pointerScenePosition = spot
-    emitPendingHoverReleases()
-  }
   function hoverRow(row, position, action) {
     if (position.x === lastPointerPosition.x && position.y === lastPointerPosition.y) return
     lastPointerPosition = position
@@ -446,9 +431,6 @@ Panel {
       if (adapter !== null && adapter.discovering) owesDiscoveryStop = true
       expandedDiscoveryGroups = ({})
       lastPointerPosition = Qt.point(-1, -1)
-      pointerScenePosition = Qt.point(-1, -1)
-      pointerInsidePanel = false
-      pendingHoverReleases = []
       selectCursor(visibleSections[0] || "header", 0, false)
       cursorActive = false
     }
@@ -676,17 +658,6 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias heroStatus: heroStatus
-      HoverHandler {
-        onPointChanged: {
-          root.pointerInsidePanel = hovered
-          if (hovered) root.notePointer(point.scenePosition)
-        }
-        onHoveredChanged: {
-          root.pointerInsidePanel = hovered
-          if (hovered) root.notePointer(point.scenePosition)
-          else root.emitPendingHoverReleases()
-        }
-      }
       function revealDeviceCursor() { Qt.callLater(deviceListView.revealCursor) }
       implicitHeight: column.implicitHeight
       anchors.fill: parent
@@ -950,17 +921,9 @@ Panel {
 
     hasCursor: rowSelected && !root.actionFocused
     onHovered: function(isHovered) {
-      if (isHovered) return
-      var key = Model.rowKey(row.dev)
-      function release() {
-        if (!key || !root.cursorActive || root.focusedDeviceKey !== key) return
-        root.cursorActive = false
-        root.actionFocused = false
-      }
-      if (Cursor.stationaryLeave(row.pointerScenePosition, root.pointerScenePosition, root.pointerInsidePanel))
-        root.pendingHoverReleases = root.pendingHoverReleases.concat([release])
-      else
-        release()
+      if (isHovered || !row.rowSelected) return
+      root.cursorActive = false
+      root.actionFocused = false
     }
     current: isConnected
     foreground: root.bar.foreground

@@ -23,7 +23,9 @@ BorderSurface {
   id: root
 
   signal hovered(bool isHovered)
+  signal destroying()
   readonly property alias pointerInside: rowHover.hovered
+  property bool alive: true
   readonly property alias pointerScenePosition: rowHover.point.scenePosition
 
   property bool hasCursor: false
@@ -57,10 +59,29 @@ BorderSurface {
   HoverHandler {
     id: rowHover
     enabled: root.hoverEnabled && root.visible && root.enabled
-    onHoveredChanged: root.hovered(hovered)
+    onHoveredChanged: root.handleHoverChange(hovered)
+  }
+
+  function handleHoverChange(isHovered) {
+    if (isHovered) {
+      Cursor.cancelHoverRelease(root)
+      root.hovered(true)
+    } else if (root.alive && root.hoverEnabled && root.visible && root.enabled
+        && Cursor.stationaryLeave(rowHover.point.scenePosition, Cursor.pointerScenePosition, Cursor.pointerInside)) {
+      Cursor.deferHoverRelease(root, function() { root.hovered(false) })
+    } else {
+      Cursor.cancelHoverRelease(root)
+      root.hovered(false)
+    }
   }
 
   // A delegate removed from its model or a panel closing can take the row
-  // away without a pointer leave. Release the cursor it still owns.
-  Component.onDestruction: if (rowHover.hovered) root.hovered(false)
+  // away without a pointer leave. Let panels drop deferred releases tied to
+  // this instance, then release the cursor it still owns.
+  Component.onDestruction: {
+    root.alive = false
+    Cursor.cancelHoverRelease(root)
+    root.destroying()
+    if (rowHover.hovered) root.hovered(false)
+  }
 }

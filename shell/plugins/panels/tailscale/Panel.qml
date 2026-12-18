@@ -1385,7 +1385,7 @@ Panel {
     hasCursor: root.hasStop("accounts", rowIndex, "row")
     onHovered: function(isHovered) {
       Cursor.applyHover(isHovered, root.hasStop("accounts", accountRow.rowIndex, accountRow.bridgeOnly ? "bridge" : "row"), function() {
-        if (bridgeButton.pointerInside || renameButton.pointerInside) return
+        if (bridgeButton.containsMouse || renameButton.containsMouse) return
         root.setAccountCursor(accountRow.rowIndex, accountRow.bridgeOnly ? "bridge" : "row")
       }, function() { root.cursorActive = false })
     }
@@ -1595,7 +1595,7 @@ Panel {
     hasCursor: false
     onHovered: function(isHovered) {
       Cursor.applyHover(isHovered, root.hasStop("peers", peerRow.rowIndex, "copy"), function() {
-        if (sendButton.pointerInside || copyButton.pointerInside) return
+        if (sendButton.containsMouse || copyButton.containsMouse) return
         root.setPeerCursor(peerRow.rowIndex)
       }, function() { root.cursorActive = false })
     }
