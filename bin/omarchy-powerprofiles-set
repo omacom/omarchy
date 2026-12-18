@@ -56,7 +56,20 @@ if [[ -z ${profile:-} ]] || ! profile_available "$profile"; then
   fi
 fi
 
-powerprofilesctl set "$profile" || exit
+set_via_busctl() {
+  local svc path
+  for svc in org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles; do
+    path="/${svc//./\/}"
+    if busctl --timeout=1 --allow-interactive-authorization=no set-property "$svc" "$path" "$svc" ActiveProfile s "$1" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+if ! command -v busctl >/dev/null 2>&1 || ! set_via_busctl "$profile"; then
+  powerprofilesctl set "$profile" || exit
+fi
 
 if [[ -n $requested_profile ]]; then
   printf '%s\n' "$requested_profile" >"$state_file" || exit

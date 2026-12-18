@@ -8,8 +8,38 @@ if [[ ${1:-} != "" && ${1:-} != "--active-state" ]]; then
   exit 1
 fi
 
+with_state="${1:+1}"
+
+list_via_busctl() {
+  local svc path json
+  for svc in org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles; do
+    path="/${svc//./\/}"
+    if [[ -n $with_state ]]; then
+      json=$(busctl -j --timeout=1 call "$svc" "$path" org.freedesktop.DBus.Properties GetAll s "$svc" 2>/dev/null) || continue
+      jq -er '
+        .data[0] as $p |
+        ($p.ActiveProfile.data // "") as $active |
+        ($p.Profiles.data // [])[] | .Profile.data | select(type == "string" and length > 0) |
+        "\(.)\t\(if . == $active then 1 else 0 end)"
+      ' <<<"$json" 2>/dev/null && return 0
+    else
+      json=$(busctl -j --timeout=1 get-property "$svc" "$path" "$svc" Profiles 2>/dev/null) || continue
+      jq -er '(.data // [])[] | .Profile.data | select(type == "string" and length > 0)' \
+        <<<"$json" 2>/dev/null && return 0
+    fi
+  done
+  return 1
+}
+
+if command -v busctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  if out=$(list_via_busctl) && [[ -n $out ]]; then
+    printf '%s\n' "$out"
+    exit 0
+  fi
+fi
+
 powerprofilesctl list 2>/dev/null |
-  awk -v with_state="${1:+1}" '/^\s*[* ]\s*[a-zA-Z0-9-]+:$/ {
+  awk -v with_state="$with_state" '/^\s*[* ]\s*[a-zA-Z0-9-]+:$/ {
     active = ($1 == "*") ? 1 : 0
     gsub(/^[*[:space:]]+|:$/, "")
     print $0 (with_state ? "\t" active : "")
