@@ -82,8 +82,8 @@ function availableScales(scales, width, height) {
 // The obvious resolutions for a display, smallest first so the row reads like a
 // slider: its native one, then the smaller modes with the same shape down to
 // 1080p, so nothing comes out stretched. Odd legacy and tiled modes stay out,
-// and the list stops at a handful. The current resolution always shows, so the
-// panel can mark it.
+// and the list stops at a handful. Advertised UHD stays selectable beside
+// cinema 4K, and the current resolution always shows so the panel can mark it.
 var RESOLUTION_LIMIT = 5
 var RESOLUTION_MIN_HEIGHT = 1080
 
@@ -105,15 +105,17 @@ function resolutionOptions(availableModes, width, height) {
 
   var native = all[0]
   var aspect = native.w / native.h
+  // A display can advertise both cinema and UHD 4K. Keep UHD available after
+  // switching to the wider mode, whose aspect ratio would otherwise hide it.
+  var keepUhd = native.w === 4096 && native.h === 2160 && sizes["3840x2160"]
   var options = all.filter(function(size) {
     return size.h >= RESOLUTION_MIN_HEIGHT && Math.abs(size.w / size.h - aspect) < 0.01
-  }).slice(0, RESOLUTION_LIMIT).map(function(size) { return size.w + "x" + size.h })
+  }).slice(0, keepUhd ? RESOLUTION_LIMIT - 1 : RESOLUTION_LIMIT).map(function(size) { return size.w + "x" + size.h })
+  if (keepUhd) options.push("3840x2160")
 
   var current = Number(width) + "x" + Number(height)
-  if (sizes[current] && options.indexOf(current) < 0) {
-    options.push(current)
-    options.sort(function(a, b) { return sizes[b].w * sizes[b].h - sizes[a].w * sizes[a].h })
-  }
+  if (sizes[current] && options.indexOf(current) < 0) options.push(current)
+  options.sort(function(a, b) { return sizes[b].w * sizes[b].h - sizes[a].w * sizes[a].h })
   return options.reverse()
 }
 
@@ -127,6 +129,7 @@ function resolutionLabel(resolution) {
   if (w >= 6000) return "6K"
   if (w >= 5120 && h >= 2880) return "5K"
   if (w >= 5120 && h >= 2160) return "5K2K"
+  if (w === 4096 && h === 2160) return "DCI 4K"
   if (w >= 3840 && h >= 2160) return "4K"
   return h + "p"
 }
