@@ -93,6 +93,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | `Super + Alt + S` | Move window to full scratchpad |
 | `Super + U` | Show or hide the agent workspace, where agents work out of your way |
 | `Super + the key above Tab` (grave on US layouts) | Toggle Quake console |
+| `Super + Alt + the key above Tab` (grave on US layouts) | Toggle Quake terminal |
 | `Super + Shift + the key above Tab` (grave on US layouts) | Move window to Quake console |
 
 On a touchpad, three- and four-finger swipes switch workspaces, move windows, and open the menu and the Quake console; see [keyboard, mouse, and trackpad](35-keyboard-mouse-trackpad.md) for the gestures.
