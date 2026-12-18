@@ -53,7 +53,7 @@ def check(description, condition, detail=""):
 # "today" is held to the day this run began, so one that straddles local
 # midnight still dates its rows, stats and scans by one day.
 sys.path.insert(0, os.path.join(os.environ["ROOT"], "test", "shell.d"))
-from agent_usage_fixtures import fixture_now, freeze_today  # noqa: E402
+from agent_usage_fixtures import fixture_now, freeze_today, load_collector, pi_auth  # noqa: E402
 
 freeze_today()
 today = collectors.today()
@@ -832,10 +832,16 @@ with contextlib.closing(sqlite3.connect(db.parent / "opencode-v2.db")) as conn:
     ("old", "fireworks-ai", json.dumps({"type": "key", "key": "fw_old"}), 0, 1),
     ("new", "fireworks-ai", json.dumps({"type": "key", "key": "fw_new"}), 1, 2),
     ("or", "openrouter", json.dumps({"type": "oauth", "key": "not-a-key"}), 1, 3),
+    ("ds", "deepseek", json.dumps({"type": "key", "key": "ds_new_opencode"}), 1, 4),
   ])
   conn.commit()
 check("opencode's active credential is the key", collectors.opencode_credential_key("fireworks-ai") == "fw_new")
 check("a credential that isn't a key isn't one", collectors.opencode_credential_key("openrouter") == "")
+
+os.environ.pop("DEEPSEEK_API_KEY", None)
+pi_auth(None, "deepseek", "ds_old_pi")
+check("DeepSeek uses the panel's saved OpenCode key before pi's key",
+      load_collector("deepseek").api_key() == "ds_new_opencode")
 
 (db.parent / "opencode-v2.db").write_bytes(b"not a database at all, just bytes" * 200)
 check("an unreadable database has no key", collectors.opencode_credential_key("fireworks-ai") == "")
