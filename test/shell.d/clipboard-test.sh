@@ -760,26 +760,36 @@ fi
 (( persist_status == 2 )) && [[ ! -e $TMPDIR/persist-out ]] || fail "clipboard persist exits 2 when image file is missing" "status=$persist_status"
 pass "clipboard persist exits 2 when image file is missing"
 
-jq -n --arg text "$(printf 'large block line 1\nlarge block line 2\n')" '[{type:"text", text:"ignored"}, {type:"text", text:$text}]' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
+printf '  Тест\nsecond line\n' >"$TMPDIR/expected-text"
+jq -n --rawfile text "$TMPDIR/expected-text" '[{type:"text", text:"ignored"}, {type:"text", text:$text}]' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
 
-WL_COPY_OUT="$TMPDIR/copied" WTYPE_OUT="$TMPDIR/wtype" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+WL_COPY_OUT="$TMPDIR/copied" WL_COPY_ARGS_OUT="$TMPDIR/copy-args" WTYPE_OUT="$TMPDIR/wtype" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
   "$ROOT/bin/omarchy-clipboard-paste-text" --shift-insert --history-index 1
 
-[[ $(<"$TMPDIR/copied") == "$(printf 'large block line 1\nlarge block line 2')" ]] || fail "clipboard paste helper copies history entry text"
+cmp -s "$TMPDIR/expected-text" "$TMPDIR/copied" || fail "clipboard paste helper copies history entry text"
 pass "clipboard paste helper copies history entry text"
+[[ $(<"$TMPDIR/copy-args") == *"--type text/plain;charset=utf-8"* ]] || fail "clipboard paste helper specifies text/plain UTF-8 MIME type"
+pass "clipboard paste helper specifies text/plain UTF-8 MIME type"
 
 [[ $(<"$TMPDIR/wtype") == "-M shift -k Insert -m shift" ]] || fail "clipboard paste helper pastes history entries with shift insert"
 pass "clipboard paste helper pastes history entries with shift insert"
 
 rm -f "$TMPDIR/wtype"
-WL_COPY_OUT="$TMPDIR/copied" WTYPE_OUT="$TMPDIR/wtype" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+WL_COPY_OUT="$TMPDIR/copied" WL_COPY_ARGS_OUT="$TMPDIR/copy-args" WTYPE_OUT="$TMPDIR/wtype" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
   "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only --history-index 1
 
-[[ $(<"$TMPDIR/copied") == "$(printf 'large block line 1\nlarge block line 2')" ]] || fail "clipboard paste helper copy-only copies history entry text"
+cmp -s "$TMPDIR/expected-text" "$TMPDIR/copied" || fail "clipboard paste helper copy-only copies history entry text"
 pass "clipboard paste helper copy-only copies history entry text"
 
 [[ ! -e "$TMPDIR/wtype" ]] || fail "clipboard paste helper copy-only skips typing"
 pass "clipboard paste helper copy-only skips typing"
+
+rm -f "$TMPDIR/copied" "$TMPDIR/copy-args"
+WL_COPY_OUT="$TMPDIR/copied" WL_COPY_ARGS_OUT="$TMPDIR/copy-args" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only $'  Тест\nsecond line\n'
+cmp -s "$TMPDIR/expected-text" "$TMPDIR/copied" || fail "clipboard paste helper copies direct text"
+[[ $(<"$TMPDIR/copy-args") == *"--type text/plain;charset=utf-8"* ]] || fail "clipboard paste helper specifies text/plain UTF-8 MIME type for direct text"
+pass "clipboard paste helper specifies text/plain UTF-8 MIME type for direct text"
 
 printf 'image-data' >"$TMPDIR/image.png"
 rm -f "$TMPDIR/wtype"
