@@ -14,13 +14,16 @@
 # the user's own runtime directory. Chromium-based browsers reach the tailnet's
 # websites by their real names (server.example.com, server.tailnet-1234.ts.net)
 # through its localhost SOCKS5 port, by way of the proxy rules this command
-# adds to their flags files.
+# adds to their flags files. Git reaches https remotes there the same way, from
+# proxy settings its global config includes.
 
 set -euo pipefail
 
 STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/tailscale-bridges"
 SSH_CONF="$HOME/.config/omarchy/ssh/tailscale-bridges.conf"
 SSH_INCLUDE="Include ~/.config/omarchy/ssh/tailscale-bridges.conf"
+GIT_CONF="$HOME/.config/omarchy/git/tailscale-bridges.conf"
+GIT_INCLUDE="~/.config/omarchy/git/tailscale-bridges.conf"
 FIRST_PORT=1055
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 BROWSER_FLAGS=(chromium-flags.conf chrome-flags.conf brave-flags.conf brave-origin-flags.conf)
@@ -121,6 +124,37 @@ write_ssh_config() {
   fi
 }
 
+# Git only matches a URL's exact scheme, port and number of subdomains, so these
+# cover machines (server.example.com) on the default ports. It has no fallback
+# to a direct connection like the browsers'.
+write_git_config() {
+  local message hint
+  mkdir -p "$(dirname "$GIT_CONF")"
+  {
+    echo "# Written by omarchy-tailscale-bridge. Changes are overwritten."
+    local b d scheme
+    for b in $(bridges); do
+      for d in $(bridge_domains "$b"); do
+        for scheme in https http; do
+          echo
+          echo "[http \"$scheme://*.$d\"]"
+          echo "  proxy = socks5h://127.0.0.1:$(bridge_port "$b")"
+        done
+      done
+    done
+  } >"$GIT_CONF.omarchy-tmp"
+  mv "$GIT_CONF.omarchy-tmp" "$GIT_CONF"
+
+  if [[ -n $(bridges) ]] &&
+    ! git config --global --fixed-value --get-all include.path "$GIT_INCLUDE" >/dev/null &&
+    ! git config --global --add include.path "$GIT_INCLUDE"; then
+    message=$(omarchy-i18n tailscale.bridgeGitConfigFailed)
+    hint=$(omarchy-i18n tailscale.bridgeGitConfigHint "omarchy tailscale bridge add <tailnet>")
+    printf '%s\n%s\n' "$message" "$hint" >&2
+    notify --body-text "$hint" "$message"
+  fi
+}
+
 # A proxy auto-config script sending each bridge's domains to its port, or
 # straight there while the bridge is down, which works when Tailscale itself is
 # on that tailnet. The longest domain goes first, so dev.example.com's bridge
@@ -157,6 +191,12 @@ write_browser_config() {
   done
 }
 
+write_config() {
+  write_ssh_config
+  write_browser_config
+  write_git_config
+}
+
 # The proxy rules the browsers start with, to tell when they change.
 browser_rules() {
   local file
@@ -178,7 +218,7 @@ offer_browser_restart() {
   fi
 }
 
-# Remember the tailnet's MagicDNS suffix once signed in, for the browser rules.
+# Remember the tailnet's MagicDNS suffix once signed in, for the proxy rules.
 record_magicdns() {
   local suffix="$2" env="$STATE_ROOT/$1/env"
   [[ -n $suffix ]] || return 0
@@ -186,7 +226,7 @@ record_magicdns() {
     flock 9
     sed -i '/^MAGICDNS=/d' "$env"
     echo "MAGICDNS=$suffix" >>"$env"
-    write_browser_config
+    write_config
   ) 9>"$STATE_ROOT/.lock"
 }
 
@@ -311,8 +351,7 @@ add_new() {
     fi
     mv "$_stage/tailscaled.state" "$STATE_ROOT/$name/tailscaled.state"
     [[ -n $magicdns ]] && printf 'MAGICDNS=%s\n' "$magicdns" >>"$STATE_ROOT/$name/env"
-    write_ssh_config
-    write_browser_config
+    write_config
   ) 9>"$STATE_ROOT/.lock"
 
   # shellcheck disable=SC2046
@@ -339,8 +378,7 @@ add() {
       mkdir -p "$STATE_ROOT/$name"
       printf 'TAILNET=%s\nPORT=%s\nADDED_BY=%s\n' "$tailnet" "$(free_port)" "$attempt" >"$STATE_ROOT/$name/env"
     fi
-    write_ssh_config
-    write_browser_config
+    write_config
   ) 9>"$STATE_ROOT/.lock"
   # shellcheck disable=SC2046
   systemctl --user enable --now $(units "$name") || add_failed "$name" "$attempt"
@@ -408,8 +446,7 @@ teardown() (
   # shellcheck disable=SC2046
   systemctl --user disable --now $(units "$1") >/dev/null 2>&1 || true
   rm -rf "${STATE_ROOT:?}/$1"
-  write_ssh_config
-  write_browser_config
+  write_config
 ) 9>"$STATE_ROOT/.lock"
 
 remove() {
