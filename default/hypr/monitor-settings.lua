@@ -10,8 +10,8 @@
 --
 -- Applied while the config loads, after hypr/monitors.lua, so a choice made in
 -- the panel wins over a rule written there and a reload settles on it in one
--- go. Applied again when a monitor arrives, skipping one that already runs as
--- saved, so plugging it back in doesn't reconfigure it for nothing.
+-- go. Recheck after a reload or a monitor arrival, skipping monitors already
+-- running as saved.
 --
 -- Setting omarchy_monitor_panel_settings = false in hypr/monitors.lua leaves
 -- that file alone in charge, GDK_SCALE included.
@@ -146,6 +146,11 @@ function M.update_gdk_scale()
 end
 
 M.apply(true)
+
+-- During config load an output leaving Mirror still reports itself as mirrored.
+hl.on("config.reloaded", function()
+  M.apply(false)
+end)
 
 hl.on("hyprland.start", function()
   M.apply(false)
