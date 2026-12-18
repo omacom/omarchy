@@ -24,10 +24,11 @@ Panel {
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
   readonly property bool showPercentage: setting("showPercentage", false) === true
+  readonly property bool showingPercentage: showPercentage || batteryAlert === "urgent"
   // With the percentage shown the button paints a text block wider than an
   // icon, so the open-panel mark takes the painted width instead of the
   // icon-sized fraction of the slot the fallback assumes.
-  readonly property real openPanelIndicatorWidth: showPercentage && !button.vertical ? button.paintedContentWidth : 0
+  readonly property real openPanelIndicatorWidth: showingPercentage && !button.vertical ? button.paintedContentWidth : 0
   readonly property bool batteryPresent: {
     var device = UPower.displayDevice
     return !!(device && device.isPresent)
@@ -133,9 +134,14 @@ Panel {
     return d && d.isPresent && !UPower.onBattery && !root.batteryFlowIdle
   }
 
-  readonly property color batteryFillColor: {
+  readonly property color urgent: root.bar ? root.bar.urgent : Commons.Color.urgent
+  readonly property string batteryAlert: Model.batteryAlertLevel(UPower.displayDevice, root.discharging, upowerStates(), root.chargeRateFresh)
+  readonly property color batteryToneColor: {
+    if (root.batteryAlert === "urgent") return root.urgent
+    if (root.batteryAlert === "warning") return Commons.Color.warning
     return root.bar ? root.bar.foreground : Commons.Color.foreground
   }
+  readonly property color batteryFillColor: root.batteryToneColor
 
   // Cute agent-flavored phrases shown in the hero status line, rotated on a
   // timer so the panel feels alive when current is flowing (either direction).
@@ -465,12 +471,17 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: root.batteryIcon()
-    labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
+    labelText: root.showingPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
+    active: root.batteryAlert !== "none"
+    activeColor: root.batteryAlert === "urgent" ? root.urgent : Commons.Color.warning
     tooltipText: ""
     onPressed: function(b) {
       if (!root.batteryPresent) return
-      if (b === Qt.RightButton) root.togglePercentage()
-      else root.toggle()
+      if (b === Qt.RightButton) {
+        if (root.batteryAlert !== "urgent") root.togglePercentage()
+      } else {
+        root.toggle()
+      }
     }
   }
 
@@ -513,7 +524,7 @@ Panel {
             id: heroIcon
             textFormat: Text.PlainText
             text: root.batteryIcon()
-            color: root.bar.foreground
+            color: root.batteryToneColor
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.display
             anchors.left: parent.left
@@ -561,7 +572,7 @@ Panel {
             textFormat: Text.PlainText
             text: root.reading(root.batteryInfo.percentage)
               || (root.batteryPresent ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : "—")
-            color: root.bar.foreground
+            color: root.batteryToneColor
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.displayLarge
             font.bold: true
