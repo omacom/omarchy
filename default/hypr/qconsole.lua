@@ -25,7 +25,14 @@ local CONSOLE = "special:qconsole"
 -- empty, and is left alone.
 hl.on("workspace.created", function(ws)
   if ws and ws.name == CONSOLE and ws.is_empty then
-    hl.exec_cmd("omarchy-agent --pick", { workspace = CONSOLE .. " silent" })
+    -- Hyprland creates the destination before a moved window arrives. Read
+    -- the same workspace again after the move has finished; an expired
+    -- workspace handle answers nil to its fields.
+    hl.timer(function()
+      if ws.name == CONSOLE and ws.is_empty then
+        hl.exec_cmd("omarchy-agent --pick", { workspace = CONSOLE .. " silent" })
+      end
+    end, { timeout = 1, type = "oneshot" })
   end
 end)
 
