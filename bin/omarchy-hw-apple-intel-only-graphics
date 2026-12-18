@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when the computer is an Intel Mac whose graphics are all Intel
+# omarchy:hidden=true
+
+sys_vendor=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null) || exit 1
+[[ $sys_vendor == Apple* ]] || exit 1
+
+pci_devices=$(lspci -Dn 2>/dev/null) || exit 1
+intel_graphics=0
+
+# Some gmux Macs have both Intel and AMD/NVIDIA GPUs. Finding Intel is
+# not enough: the internal panel can be wired to the discrete GPU.
+while read -r _ pci_class device_id _; do
+  [[ $pci_class == 03[[:xdigit:]][[:xdigit:]]: ]] || continue
+  [[ $device_id == 8086:[[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]] ]] || exit 1
+  intel_graphics=1
+done <<< "$pci_devices"
+
+(( intel_graphics ))
