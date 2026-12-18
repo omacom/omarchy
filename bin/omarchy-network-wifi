@@ -914,14 +914,16 @@ def cmd_connect(args: list[str], as_json: bool) -> int:
             # Check if the scanned network requires credentials so a TTY user gets a prompt.
             nearby = {r["ssid"]: r for r in list_nearby_networks(False, target_iface)}
             sec = nearby.get(ssid, {}).get("security", "open").upper()
-            needs_pw = sec not in ("OPEN", "OWE", "")
+            # nmcli calls an OWE transition-mode network OWE-TM, and neither form takes a passphrase.
+            is_owe = sec in ("OWE", "OWE-TM")
+            needs_pw = sec not in ("OPEN", "") and not is_owe
             if needs_pw and sys.stdin.isatty():
                 pw = getpass.getpass(f"Passphrase for {ssid}: ")
                 connect_psk_via_profile(ssid, pw, hidden, target_iface)
             elif needs_pw:
                 raise UsageError(f"network '{ssid}' requires credentials (pass --password-stdin or --identity)")
             else:
-                connect_open_via_profile(ssid, hidden, target_iface, owe=(sec == "OWE"))
+                connect_open_via_profile(ssid, hidden, target_iface, owe=is_owe)
 
     if as_json:
         print(json.dumps(read_wifi_status(target_iface)))
