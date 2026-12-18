@@ -30,6 +30,10 @@ Panel {
   property int exitNodeIndex: 0
   property int mullvadRegionIndex: 0
   property bool cursorActive: false
+  // Where along its line the cursor is, as in the agent panel: up and down
+  // change lines, left and right step through the line's stops, and only the
+  // stop the cursor is on is lit.
+  property string keyStopName: "row"
   property bool copyMenuOpen: false
   property bool mullvadPickerOpen: false
   property string mullvadQuery: ""
@@ -65,8 +69,8 @@ Panel {
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property bool showConnections: tailscale.installed
-  readonly property bool showAccounts: tailscale.accounts.length > 0
-  readonly property bool showPeers: tailscale.active && !mullvadPickerOpen && filteredPeers.length > 0
+  readonly property bool showAccounts: tailscale.connections.length > 0
+  readonly property bool showPeers: tailscale.machinesShown && !mullvadPickerOpen && filteredPeers.length > 0
   readonly property var recentMullvadRegions: settings.recentMullvadRegions instanceof Array ? settings.recentMullvadRegions : (settings.recentMullvadCountries instanceof Array ? settings.recentMullvadCountries : [])
   readonly property var recentMullvadExitNodes: recentMullvadNodes()
   readonly property var exitNodes: displayExitNodes()
@@ -84,12 +88,28 @@ Panel {
   // Large tailnets: the machine list renders through a virtualized
   // ListView over this filtered view instead of one eager row per peer.
   property string peerQuery: ""
+  // The search field stays out of the way until / or the header's button.
+  property bool searchOpen: false
+
+  function openSearch() {
+    searchOpen = true
+    Qt.callLater(function() { if (peerSearch) peerSearch.forceActiveFocus() })
+  }
+
+  function toggleSearch() {
+    if (!searchOpen) {
+      openSearch()
+      return
+    }
+    searchOpen = false
+    if (panel.loadedContent) panel.loadedContent.forceActiveFocus()
+  }
   readonly property var filteredPeers: {
     var query = peerQuery.trim().toLowerCase()
-    if (query === "") return tailscale.peers
+    if (query === "") return tailscale.machines
     var result = []
-    for (var i = 0; i < tailscale.peers.length; i++) {
-      var p = tailscale.peers[i]
+    for (var i = 0; i < tailscale.machines.length; i++) {
+      var p = tailscale.machines[i]
       var ip = p.TailscaleIPs && p.TailscaleIPs.length > 0 ? String(p.TailscaleIPs[0]) : ""
       var hay = (String(p.DisplayName || "") + " " + String(p.DNSName || "") + " " + ip).toLowerCase()
       if (hay.indexOf(query) !== -1) result.push(p)
@@ -106,6 +126,14 @@ Panel {
   function copyOptionsFor(peer) {
     var options = []
     if (!peer) return options
+    // A bridged machine is reached by its ssh name, and in the browser by its
+    // name in the tailnet's own domain, when it has one, or its ts.net name.
+    if (peer.Bridge) {
+      var names = [peer.HostName, peer.DNSName, peer.WebName, peer.TailnetName]
+      for (var i = 0; i < names.length; i++)
+        if (names[i]) options.push({ kind: "text", label: String(names[i]) })
+      return options
+    }
     var name = String(peer.DisplayName || peer.HostName || "")
     var dns = String(peer.DNSName || "")
     var ipv6 = peer.TailscaleIPv6 && peer.TailscaleIPv6.length > 0 ? String(peer.TailscaleIPv6[0] || "") : ""
@@ -126,10 +154,12 @@ Panel {
     copyIndex = Math.max(0, Math.min(copyOptions.length - 1, copyIndex + delta))
   }
 
-  function copyOption(kind) {
+  function copyOption(option) {
     var peer = copyPeer
+    var kind = option ? String(option.kind || "") : ""
     if (peer) {
-      if (kind === "name") tailscale.copyPeerName(peer)
+      if (kind === "text") tailscale.copyToClipboard(option.label, option.label)
+      else if (kind === "name") tailscale.copyPeerName(peer)
       else if (kind === "dns") tailscale.copyPeerDnsName(peer)
       else if (kind === "ipv6") {
         var ipv6 = peer.TailscaleIPv6 && peer.TailscaleIPv6.length > 0 ? String(peer.TailscaleIPv6[0] || "") : ""
@@ -142,7 +172,7 @@ Panel {
   function copyCurrentOption() {
     clampCopyIndex()
     if (copyOptions.length === 0) return
-    copyOption(copyOptions[copyIndex].kind)
+    copyOption(copyOptions[copyIndex])
   }
 
   function openCopyMenuFor(peer, row) {
@@ -277,8 +307,8 @@ Panel {
   }
 
   function selectedAccount() {
-    if (tailscale.accounts.length === 0) return null
-    return tailscale.accounts[Math.max(0, Math.min(accountIndex, tailscale.accounts.length - 1))]
+    if (tailscale.connections.length === 0) return null
+    return tailscale.connections[Math.max(0, Math.min(accountIndex, tailscale.connections.length - 1))]
   }
 
   function navSections() {
@@ -288,14 +318,59 @@ Panel {
     if (tailscale.accountsAccessDenied) sections.push("auth")
     if (showAccounts) sections.push("accounts")
     if (showExitNodes) sections.push("exitNodes")
+    if (showSearchToggle) sections.push("search")
     if (showPeers) sections.push("peers")
     return sections
+  }
+
+  readonly property bool showSearchToggle: tailscale.installed && tailscale.machinesShown && !mullvadPickerOpen && tailscale.machines.length > 0
+
+  // Bridging the tailnet Tailscale is already on would do nothing.
+  function bridgeButtonShown(account) {
+    return !!account && String(account.tailnet || "") !== "" && (account.selected !== true || tailscale.bridgeFor(account) !== null)
+  }
+
+  // A line's stops, left to right. A connection is the row itself (switch to
+  // it), then its buttons; a bridge-only row has only its stop-bridging button;
+  // a machine is just its buttons.
+  function lineStops(section, index) {
+    if (section === "addAccount") return ["addBridge", "addAccount"]
+    if (section === "accounts") {
+      var account = tailscale.connections[index]
+      if (account && account.bridgeOnly === true) return ["bridge"]
+      var stops = ["row"]
+      if (bridgeButtonShown(account)) stops.push("bridge")
+      stops.push("rename")
+      return stops
+    }
+    if (section === "peers") return tailscale.canSendFiles(filteredPeers[index]) ? ["send", "copy"] : ["copy"]
+    return ["row"]
+  }
+
+  // Arriving on a line lands on what Enter did before there were stops:
+  // switching to a connection, the copy menu for a machine.
+  function landingStop(section) {
+    if (section === "addAccount") return "addAccount"
+    return section === "peers" ? "copy" : "row"
+  }
+
+  function lineIndex(section) {
+    return section === "accounts" ? accountIndex : (section === "peers" ? peerIndex : 0)
+  }
+
+  readonly property string keyStop: {
+    var stops = lineStops(focusSection, lineIndex(focusSection))
+    return stops.indexOf(keyStopName) >= 0 ? keyStopName : stops[0]
+  }
+
+  function hasStop(section, index, stop) {
+    return cursorActive && focusSection === section && lineIndex(section) === index && keyStop === stop
   }
 
   function ensureCursor() {
     if (headerIndex < 0) headerIndex = 0
     if (headerIndex > 0) headerIndex = 0
-    if (accountIndex >= tailscale.accounts.length) accountIndex = Math.max(0, tailscale.accounts.length - 1)
+    if (accountIndex >= tailscale.connections.length) accountIndex = Math.max(0, tailscale.connections.length - 1)
     if (peerIndex >= filteredPeers.length) peerIndex = Math.max(0, filteredPeers.length - 1)
     if (exitNodeIndex >= exitNodes.length) exitNodeIndex = Math.max(0, exitNodes.length - 1)
     if (mullvadRegionIndex >= filteredMullvadRegions.length) mullvadRegionIndex = Math.max(0, filteredMullvadRegions.length - 1)
@@ -306,6 +381,11 @@ Panel {
   function moveCursor(dx, dy) {
     cursorActive = true
     ensureCursor()
+    if (dx !== 0 && dy === 0) {
+      var stops = lineStops(focusSection, lineIndex(focusSection))
+      keyStopName = stops[Math.max(0, Math.min(stops.indexOf(keyStop) + dx, stops.length - 1))]
+      return
+    }
     if (dy !== 0) {
       var sections = navSections()
       var si = sections.indexOf(focusSection)
@@ -315,12 +395,12 @@ Panel {
         else if (focusSection === "peers" && peerIndex > 0) peerIndex--
         else if (si > 0) {
           focusSection = sections[si - 1]
-          if (focusSection === "accounts") accountIndex = Math.max(0, tailscale.accounts.length - 1)
+          if (focusSection === "accounts") accountIndex = Math.max(0, tailscale.connections.length - 1)
           else if (focusSection === "exitNodes") exitNodeIndex = Math.max(0, exitNodes.length - 1)
           else if (focusSection === "peers") peerIndex = Math.max(0, filteredPeers.length - 1)
         }
       } else {
-        if (focusSection === "accounts" && accountIndex < tailscale.accounts.length - 1) accountIndex++
+        if (focusSection === "accounts" && accountIndex < tailscale.connections.length - 1) accountIndex++
         else if (focusSection === "exitNodes" && exitNodeIndex < exitNodes.length - 1) exitNodeIndex++
         else if (focusSection === "peers" && peerIndex < filteredPeers.length - 1) peerIndex++
         else if (si !== -1 && si < sections.length - 1) {
@@ -330,6 +410,7 @@ Panel {
           else if (focusSection === "peers") peerIndex = 0
         }
       }
+      keyStopName = landingStop(focusSection)
     }
     ensureCursor()
     scrollCursorIntoView()
@@ -340,14 +421,20 @@ Panel {
     if (focusSection === "header") {
       tailscale.toggleTailscale()
     } else if (focusSection === "addAccount") {
-      tailscale.addAccount()
+      if (keyStop === "addBridge") tailscale.addBridge()
+      else tailscale.addAccount()
     } else if (focusSection === "auth") {
       tailscale.authorizeTailscaleOperator()
     } else if (focusSection === "accounts") {
       var account = selectedAccount()
-      if (account) tailscale.switchAccount(account.id)
+      if (keyStop === "bridge") tailscale.toggleBridge(account)
+      else if (keyStop === "rename") beginAccountRenameAt(accountIndex)
+      else if (account && !account.bridgeOnly) tailscale.switchAccount(account.id)
+    } else if (focusSection === "search") {
+      toggleSearch()
     } else if (focusSection === "peers") {
-      openSelectedPeerCopyMenu()
+      if (keyStop === "send") sendPeerFile(selectedPeer())
+      else openSelectedPeerCopyMenu()
     } else if (focusSection === "exitNodes") {
       chooseExitNode(selectedExitNode())
     }
@@ -386,10 +473,11 @@ Panel {
     }
   }
 
-  function setPeerCursor(index) {
+  function setPeerCursor(index, stop) {
     cursorActive = true
     focusSection = "peers"
     peerIndex = index
+    keyStopName = stop || landingStop("peers")
     scrollCursorIntoView()
   }
 
@@ -415,10 +503,17 @@ Panel {
     scrollCursorIntoView()
   }
 
-  function setAccountCursor(index) {
+  function setAccountCursor(index, stop) {
     cursorActive = true
     focusSection = "accounts"
     accountIndex = index
+    keyStopName = stop || "row"
+  }
+
+  function setSearchCursor() {
+    cursorActive = true
+    focusSection = "search"
+    keyStopName = "row"
   }
 
   function beginAccountRenameAt(index) {
@@ -426,9 +521,10 @@ Panel {
     if (row) row.beginRename()
   }
 
-  function setAddAccountCursor() {
+  function setAddAccountCursor(stop) {
     cursorActive = true
     focusSection = "addAccount"
+    keyStopName = stop || "addAccount"
   }
 
   function setAuthCursor() {
@@ -460,6 +556,7 @@ Panel {
     editingAccountId = ""
     mullvadPickerOpen = false
     mullvadQuery = ""
+    searchOpen = false
     if (peerSearch && peerSearch.text !== "") {
       // A query must not survive the panel: reopening to a silently filtered
       // list looks like machines are missing.
@@ -487,6 +584,7 @@ Panel {
     target: tailscale
     property string lastAccountId: ""
     function onPeersChanged() { root.ensureCursor() }
+    function onBridgesChanged() { root.ensureCursor() }
     function onAccountsChanged() {
       root.ensureCursor()
       // A refresh that removed the connection being renamed closes the
@@ -589,8 +687,12 @@ Panel {
         else if (t === "n" || t === "N") tailscale.copyPeerName(root.selectedPeer())
         else if (t === "d" || t === "D") tailscale.copyPeerDnsName(root.selectedPeer())
         else if (t === "s" || t === "S") root.sendPeerFile(root.selectedPeer())
-        else if (t === "/" && peerSearch.visible) peerSearch.forceActiveFocus()
+        else if (t === "/" && tailscale.machines.length > 0) root.openSearch()
         else if ((t === "r" || t === "R") && root.focusSection === "accounts") root.beginAccountRenameAt(root.accountIndex)
+        else if (t === "b" || t === "B") {
+          if (root.focusSection === "accounts" && root.bridgeButtonShown(root.selectedAccount())) tailscale.toggleBridge(root.selectedAccount())
+          else tailscale.addBridge()
+        }
       }
 
       ColumnLayout {
@@ -706,26 +808,43 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter
             }
 
-            PanelActionButton {
-              id: addAccountButton
+            Row {
               anchors.right: parent.right
               anchors.rightMargin: Style.space(6)
               anchors.verticalCenter: parent.verticalCenter
-              iconText: "󰐕"
-              tooltipText: Commons.I18n.t("tailscale.addAccount")
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              outlined: true
-              hasCursor: root.cursorActive && root.focusSection === "addAccount"
-              enabled: !tailscale.accountActionBusy
-              onHovered: function(on) { if (on) root.setAddAccountCursor() }
-              onClicked: tailscale.addAccount()
+              spacing: Style.space(6)
+
+              PanelActionButton {
+                id: addBridgeButton
+                iconText: "󰌘"
+                tooltipText: Commons.I18n.t("tailscale.addBridge")
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                outlined: true
+                hasCursor: root.hasStop("addAccount", 0, "addBridge")
+                enabled: !tailscale.addingBridge && tailscale.bridgePendingTailnet === ""
+                onHovered: function(on) { if (on) root.setAddAccountCursor("addBridge") }
+                onClicked: tailscale.addBridge()
+              }
+
+              PanelActionButton {
+                id: addAccountButton
+                iconText: "󰐕"
+                tooltipText: Commons.I18n.t("tailscale.addAccount")
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                outlined: true
+                hasCursor: root.hasStop("addAccount", 0, "addAccount")
+                enabled: !tailscale.accountActionBusy
+                onHovered: function(on) { if (on) root.setAddAccountCursor("addAccount") }
+                onClicked: tailscale.addAccount()
+              }
             }
           }
 
           Flickable {
             id: accountFlick
-            visible: tailscale.accountsAccessDenied || tailscale.accounts.length > 0
+            visible: tailscale.accountsAccessDenied || tailscale.connections.length > 0
             width: parent.width
             height: Math.min(contentHeight, Style.space(160))
             contentWidth: width
@@ -748,7 +867,7 @@ Panel {
 
               Repeater {
                 id: accountRepeater
-                model: tailscale.accounts
+                model: tailscale.connections
                 AccountRow {
                   required property var modelData
                   required property int index
@@ -888,31 +1007,55 @@ Panel {
         }
 
         PanelSeparator {
-          visible: tailscale.installed && tailscale.active && !root.mullvadPickerOpen
+          visible: tailscale.installed && tailscale.machinesShown && !root.mullvadPickerOpen
           Layout.fillWidth: true
           foreground: root.foreground
         }
 
         ColumnLayout {
-          visible: tailscale.installed && tailscale.active && !root.mullvadPickerOpen
+          visible: tailscale.installed && tailscale.machinesShown && !root.mullvadPickerOpen
           Layout.fillWidth: true
           Layout.fillHeight: root.showPeers
           spacing: Style.space(10)
 
-          PanelSectionHeader {
-            text: {
-              if (tailscale.peers.length === 0) return Commons.I18n.t("tailscale.machines")
-              var total = Commons.I18n.formatNumber(tailscale.peers.length)
-              if (root.peerQuery.trim() === "") return Commons.I18n.t("tailscale.machinesCount").arg(total)
-              return Commons.I18n.t("tailscale.machinesFiltered").arg(Commons.I18n.formatNumber(root.filteredPeers.length)).arg(total)
+          Item {
+            Layout.fillWidth: true
+            implicitHeight: Math.max(machinesHeader.implicitHeight, searchToggle.implicitHeight)
+
+            PanelSectionHeader {
+              id: machinesHeader
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+              text: {
+                if (tailscale.machines.length === 0) return Commons.I18n.t("tailscale.machines")
+                var total = Commons.I18n.formatNumber(tailscale.machines.length)
+                if (root.peerQuery.trim() === "") return Commons.I18n.t("tailscale.machinesCount").arg(total)
+                return Commons.I18n.t("tailscale.machinesFiltered").arg(Commons.I18n.formatNumber(root.filteredPeers.length)).arg(total)
+              }
+              foreground: root.foreground
+              fontFamily: root.fontFamily
             }
-            foreground: root.foreground
-            fontFamily: root.fontFamily
+
+            PanelActionButton {
+              id: searchToggle
+              visible: tailscale.machines.length > 0
+              anchors.right: parent.right
+              anchors.rightMargin: Style.space(6)
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: "󰍉"
+              tooltipText: Commons.I18n.t("tailscale.searchMachines")
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              outlined: true
+              hasCursor: root.cursorActive && root.focusSection === "search"
+              onHovered: function(on) { if (on) root.setSearchCursor() }
+              onClicked: root.toggleSearch()
+            }
           }
 
           TextField {
             id: peerSearch
-            visible: tailscale.peers.length > 8
+            visible: root.searchOpen
             Layout.fillWidth: true
             foreground: root.foreground
             placeholderText: Commons.I18n.t("tailscale.searchMachines")
@@ -946,7 +1089,7 @@ Panel {
               }
               if (event.key === Qt.Key_Escape) {
                 if (peerSearch.text !== "") peerSearch.text = ""
-                else keyCatcher.forceActiveFocus()
+                else root.toggleSearch()
                 event.accepted = true
               }
             }
@@ -955,7 +1098,7 @@ Panel {
           Text {
             // Only claim an empty tailnet once a full peer fetch has
             // answered; before that the panel is simply still loading.
-            visible: tailscale.installed && tailscale.active && tailscale.peersLoaded && tailscale.peers.length === 0
+            visible: tailscale.installed && tailscale.machinesShown && tailscale.peersLoaded && tailscale.machines.length === 0
             Layout.fillWidth: true
             text: Commons.I18n.t("tailscale.noMachines")
             textFormat: Text.PlainText
@@ -966,7 +1109,7 @@ Panel {
           }
 
           Text {
-            visible: tailscale.installed && tailscale.active && !tailscale.peersLoaded && tailscale.peers.length === 0
+            visible: tailscale.installed && tailscale.machinesShown && !tailscale.peersLoaded && tailscale.machines.length === 0
             Layout.fillWidth: true
             text: Commons.I18n.t("tailscale.loadingMachines")
             textFormat: Text.PlainText
@@ -977,7 +1120,7 @@ Panel {
           }
 
           Text {
-            visible: tailscale.peers.length > 0 && root.filteredPeers.length === 0
+            visible: tailscale.machines.length > 0 && root.filteredPeers.length === 0
             Layout.fillWidth: true
             text: Commons.I18n.t("tailscale.noMatchingMachines")
             textFormat: Text.PlainText
@@ -1092,7 +1235,7 @@ Panel {
               label: String(modelData.label || "")
               selected: root.copyIndex === index
               onHovered: root.copyIndex = index
-              onChosen: root.copyOption(String(modelData.kind || ""))
+              onChosen: root.copyOption(modelData)
             }
           }
         }
@@ -1190,12 +1333,24 @@ Panel {
     property var account: null
     property int rowIndex: 0
     readonly property bool selectedAccount: account && account.selected === true
-    readonly property bool switchingAccount: account && tailscale.switchingAccountId === String(account.id || "")
-    readonly property bool renaming: account && root.editingAccountId === String(account.id || "")
-    readonly property bool renameInFlight: account && tailscale.renamingAccountId === String(account.id || "")
+    readonly property bool bridgeOnly: account && account.bridgeOnly === true
+    readonly property bool switchingAccount: account && !bridgeOnly && tailscale.switchingAccountId === String(account.id || "")
+    readonly property bool renaming: account && !bridgeOnly && root.editingAccountId === String(account.id || "")
+    readonly property bool renameInFlight: account && !bridgeOnly && tailscale.renamingAccountId === String(account.id || "")
     readonly property string accountText: account ? tailscale.accountLabel(account) : Commons.I18n.t("tailscale.account")
+    readonly property var bridge: tailscale.bridgeFor(account)
+    readonly property bool bridgePending: account && tailscale.bridgePendingTailnet === String(account.tailnet || "")
+    readonly property string bridgeText: {
+      if (bridge && bridge.state === "Running") return ""
+      if (bridge && bridge.state === "NeedsLogin") return Commons.I18n.t("tailscale.bridgeNeedsSignIn")
+      if (bridge || bridgePending) return Commons.I18n.t("tailscale.bridgeConnecting")
+      return ""
+    }
 
-    hasCursor: root.cursorActive && root.focusSection === "accounts" && root.accountIndex === rowIndex
+    // The cursor is somewhere on this line; the row itself is lit only when
+    // it's on the row rather than one of its buttons.
+    readonly property bool cursorHere: root.cursorActive && root.focusSection === "accounts" && root.accountIndex === rowIndex
+    hasCursor: root.hasStop("accounts", rowIndex, "row")
     current: selectedAccount
     foreground: root.foreground
     fill: root.hoverFill
@@ -1206,7 +1361,7 @@ Panel {
     // Enter renames, Escape or clicking away leaves the name as it was —
     // the same contract as the agent panel's account rename.
     function beginRename() {
-      if (!account || switchingAccount || renameInFlight) return
+      if (!account || bridgeOnly || switchingAccount || renameInFlight) return
       root.editingAccountId = String(account.id || "")
       // Seed the draft with the current label: if the field already shows
       // that text, no textChanged fires and a rebuilt row would otherwise
@@ -1245,9 +1400,9 @@ Panel {
       id: accountMouse
       anchors.fill: parent
       hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onEntered: root.setAccountCursor(accountRow.rowIndex)
-      onClicked: if (accountRow.account && !accountRow.renaming && tailscale.switchingAccountId === "" && tailscale.renamingAccountId === "") tailscale.switchAccount(accountRow.account.id)
+      cursorShape: accountRow.bridgeOnly ? Qt.ArrowCursor : Qt.PointingHandCursor
+      onEntered: root.setAccountCursor(accountRow.rowIndex, accountRow.bridgeOnly ? "bridge" : "row")
+      onClicked: if (accountRow.account && !accountRow.bridgeOnly && !accountRow.renaming && tailscale.switchingAccountId === "" && tailscale.renamingAccountId === "") tailscale.switchAccount(accountRow.account.id)
     }
 
     RowLayout {
@@ -1261,7 +1416,9 @@ Panel {
 
       Text {
         id: accountGlyph
-        text: "\ueb01"
+        textFormat: Text.PlainText
+        // A bridged connection shows the bridge in place of the globe.
+        text: accountRow.bridge ? "󰌘" : "\ueb01"
         color: accountRow.selectedAccount || accountRow.switchingAccount ? root.foreground : root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
@@ -1296,27 +1453,62 @@ Panel {
         }
       }
 
-      Text {
-        id: nameLabel
+      ColumnLayout {
         visible: !accountRow.renaming
-        textFormat: Text.PlainText
-        text: accountRow.accountText
-        color: root.foreground
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.body
-        font.bold: accountRow.selectedAccount
-        elide: Text.ElideRight
+        spacing: 0
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignVCenter
+
+        Text {
+          id: nameLabel
+          textFormat: Text.PlainText
+          text: accountRow.accountText
+          color: root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+          font.bold: accountRow.selectedAccount
+          elide: Text.ElideRight
+          Layout.fillWidth: true
+        }
+
+        Text {
+          visible: accountRow.bridgeText !== ""
+          textFormat: Text.PlainText
+          text: accountRow.bridgeText
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          elide: Text.ElideRight
+          Layout.fillWidth: true
+        }
+      }
+
+      // Keeps this tailnet reachable over ssh while Tailscale is on another.
+      PanelActionButton {
+        id: bridgeButton
+        visible: !accountRow.renaming && root.bridgeButtonShown(accountRow.account)
+        readonly property bool hot: accountMouse.containsMouse || accountRow.cursorHere
+        opacity: hot ? 1.0 : 0.0
+        Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
+        // The bridge with a cross through it, to undo the one the row shows.
+        iconText: accountRow.bridge ? "󰌙" : "󰌘"
+        tooltipText: accountRow.bridge ? Commons.I18n.t("tailscale.stopBridging") : Commons.I18n.t("tailscale.bridge")
+        foreground: root.foreground
+        fontFamily: root.fontFamily
+        enabled: hot && !accountRow.bridgePending
+        hasCursor: root.hasStop("accounts", accountRow.rowIndex, "bridge")
+        Layout.alignment: Qt.AlignVCenter
+        onHovered: function(on) { if (on) root.setAccountCursor(accountRow.rowIndex, "bridge") }
+        onClicked: tailscale.toggleBridge(accountRow.account)
       }
 
       PanelActionButton {
         id: renameButton
-        visible: !accountRow.renaming
+        visible: !accountRow.renaming && !accountRow.bridgeOnly
         // Space is reserved even when hidden — revealing the pen on hover
         // must not squeeze the connection name sideways, and hiding it while
         // switching must not shrink the row and shift the panel.
-        readonly property bool hot: !accountRow.switchingAccount && (accountMouse.containsMouse || accountRow.hasCursor)
+        readonly property bool hot: !accountRow.switchingAccount && (accountMouse.containsMouse || accountRow.cursorHere)
         opacity: hot ? 1.0 : 0.0
         Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
         iconText: "󰏫"
@@ -1325,7 +1517,9 @@ Panel {
         fontFamily: root.fontFamily
         // Disabled while invisible so clicks fall through to the row.
         enabled: hot && !tailscale.busy
+        hasCursor: root.hasStop("accounts", accountRow.rowIndex, "rename")
         Layout.alignment: Qt.AlignVCenter
+        onHovered: function(on) { if (on) root.setAccountCursor(accountRow.rowIndex, "rename") }
         onClicked: accountRow.beginRename()
       }
     }
@@ -1342,7 +1536,8 @@ Panel {
       return String(peer.TailscaleIPv6[0] || "")
     }
     readonly property string peerDns: peer ? String(peer.DNSName || "") : ""
-    hasCursor: root.cursorActive && root.focusSection === "peers" && root.peerIndex === rowIndex
+    // Only the machine's buttons are stops, so the row itself is never lit.
+    hasCursor: false
     foreground: root.foreground
 
     implicitHeight: Math.max(peerContent.implicitHeight, copyButton.implicitHeight) + Style.spacing.rowPaddingX
@@ -1373,21 +1568,26 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
-        text: tailscale.osIcon(peer ? peer.OS : "")
+        // A machine reached through a bridge shows the bridge, like its connection.
+        text: peer && peer.Bridge ? "󰌘" : tailscale.osIcon(peer ? peer.OS : "")
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.icon
         Layout.alignment: Qt.AlignVCenter
       }
 
-      ColumnLayout {
-        id: peerContent
+      // A bridged machine's tailnet reads after its name, like a plan after
+      // an agent's: alpha · 37s.dev.
+      Item {
         Layout.fillWidth: true
-        spacing: Style.space(1)
+        implicitHeight: peerContent.implicitHeight
 
         Text {
+          id: peerContent
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          width: Math.min(implicitWidth, parent.width)
           textFormat: Text.PlainText
-          Layout.fillWidth: true
           text: peerRow.peerName
           color: root.foreground
           font.family: root.fontFamily
@@ -1396,14 +1596,13 @@ Panel {
         }
 
         Text {
+          anchors.left: peerContent.right
+          anchors.leftMargin: Style.space(8)
+          anchors.baseline: peerContent.baseline
+          width: Math.max(0, Math.min(implicitWidth, parent.width - x))
+          visible: text !== "" && width > 0
           textFormat: Text.PlainText
-          Layout.fillWidth: true
-          text: {
-            var parts = []
-            if (peerRow.peerIp !== "") parts.push(peerRow.peerIp)
-            if (peerRow.peerDns !== "") parts.push(peerRow.peerDns)
-            return parts.join(" · ")
-          }
+          text: peerRow.peer && peerRow.peer.Bridge ? String(peerRow.peer.Bridge) : ""
           color: root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
@@ -1418,6 +1617,8 @@ Panel {
         tooltipText: Commons.I18n.t("tailscale.sendFiles")
         foreground: root.foreground
         fontFamily: root.fontFamily
+        hasCursor: root.hasStop("peers", peerRow.rowIndex, "send")
+        onHovered: function(on) { if (on) root.setPeerCursor(peerRow.rowIndex, "send") }
         Layout.alignment: Qt.AlignVCenter
         onClicked: root.sendPeerFile(peerRow.peer)
       }
@@ -1429,6 +1630,8 @@ Panel {
         foreground: root.foreground
         fontFamily: root.fontFamily
         enabled: peerRow.peerIp !== "" || peerRow.peerName !== "" || peerRow.peerDns !== "" || peerRow.peerIpv6 !== ""
+        hasCursor: root.hasStop("peers", peerRow.rowIndex, "copy")
+        onHovered: function(on) { if (on) root.setPeerCursor(peerRow.rowIndex, "copy") }
         Layout.alignment: Qt.AlignVCenter
         onClicked: peerRow.openCopyMenu()
       }
