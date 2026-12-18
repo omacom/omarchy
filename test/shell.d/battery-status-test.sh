@@ -581,5 +581,5 @@ sed -i -e '/^  energy:  /d' -e 's/state:                charging/state:         
 rm "$pair_dir/power/BAT0/charge_control_end_threshold"
 pair_unknown=$(OMARCHY_POWER_SUPPLY_PATH="$pair_dir/power" PATH="$pair_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'percentage\t57%' <<<"$pair_unknown" >/dev/null || fail "two batteries without an energy reading keep their combined percentage" "$pair_unknown"
-grep -q $'^time\t' <<<"$pair_unknown" || fail "two batteries without an energy reading keep an estimate of the time left" "$pair_unknown"
+grep -Fx $'time\t4h' <<<"$pair_unknown" >/dev/null || fail "two batteries without an energy reading keep an estimate of the time left" "$pair_unknown"
 pass "battery status counts each battery's own limit and keeps an unknown charge unknown"

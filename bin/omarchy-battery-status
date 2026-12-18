@@ -153,6 +153,8 @@ if (( ${#other_battery_infos[@]} > 0 )); then
     states+="$other_state "
 
     [[ -n $other_energy ]] || energy_known=false
+    # A battery that sits idle has no estimate of its own; the one in use does.
+    [[ -n $upower_hours ]] || upower_hours=$(awk '/time to (empty|full)/ { print ($5 ~ /^minute/ ? $4 / 60 : $4); exit }' <<<"$other_info")
     percentage_sum=$(( percentage_sum + ${other_percentage:-0} ))
     percentage_weighted=$(awk -v sum="$percentage_weighted" -v percentage="${other_percentage:-0}" -v full="${other_full:-0}" 'BEGIN { print sum + percentage * full }')
 
