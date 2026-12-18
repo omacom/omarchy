@@ -338,7 +338,7 @@ Item {
     root.items = mergedMenu.items
     root.itemOrder = mergedMenu.itemOrder
     root.rowsLoaded = true
-    if (!skipGuards && root.defaultMenuSettled && root.userMenuSettled) root.evaluateGuards()
+    if (!skipGuards && root.defaultMenuSettled && root.userMenuSettled) root.requestGuardEvaluation()
     if (root.opened) {
       root.rebuildDisplay()
       if (!root.dmenuActive) {
@@ -1356,7 +1356,7 @@ Item {
     printErrors: false
     onLoaded: { root.defaultMenuItems = MenuModel.keepMenuRows(root.defaultMenuItems, text(), true); root.defaultMenuSettled = true; root.rebuildItemsFromSources() }
     // A user file that loaded first held its evaluation for this one.
-    onLoadFailed: { root.defaultMenuSettled = true; if (root.userMenuSettled) root.evaluateGuards() }
+    onLoadFailed: { root.defaultMenuSettled = true; if (root.userMenuSettled) root.requestGuardEvaluation() }
     onFileChanged: reload()
   }
 
@@ -1396,13 +1396,23 @@ Item {
   //
   // `when:` (visibility) and `checked:` (✓ marker) are bash expressions the
   // shell wasn't allowed to evaluate before the perf rewrite. Now the shell
-  // batches them into one bash subprocess per (re)load so the open path
-  // never has to wait on them.
+  // batches them into one bash subprocess per open (or reload while open) so
+  // the open path never has to wait on them.
 
   property var whenResults: ({})       // id → true|false (allow visibility)
   property var checkedResults: ({})    // id → true|false (show ✓)
   property var disabledResults: ({})   // id → true|false (dim, skip cursor)
   property bool guardsPending: false
+  property bool guardsDirty: false
+
+  // Evaluating guards spawns external processes (pacman, systemctl, flatpak).
+  // Defer while the menu is closed or showing dmenu/keybindings so file-watch
+  // reloads during a package upgrade do not launch them mid-extraction; the
+  // next menu open evaluates the full batch.
+  function requestGuardEvaluation() {
+    if (root.opened && !root.dmenuActive) root.evaluateGuards()
+    else root.guardsDirty = true
+  }
 
   function evaluateGuards() {
     // Process ignores a command change while it is running, and `collected`
@@ -1416,6 +1426,7 @@ Item {
       return
     }
     root.guardsPending = false
+    root.guardsDirty = false
 
     var script = MenuModel.guardScript(root.items)
     if (!script) {
@@ -1441,7 +1452,10 @@ Item {
       // Keep the last complete set rather than let a half-read one through.
       // A signal leaves the exit code at 0, so the status is what tells us.
       if (exitCode !== 0 || exitStatus !== 0) {
-        if (root.guardsPending) Qt.callLater(function() { root.evaluateGuards() })
+        if (root.guardsPending) {
+          root.guardsPending = false
+          Qt.callLater(function() { root.requestGuardEvaluation() })
+        }
         return
       }
 
@@ -1470,7 +1484,10 @@ Item {
       if (root.opened) root.rebuildDisplay()
       // Run the evaluation that had to stand aside. Deferred by a turn so the
       // process is settled before its command is set again.
-      if (root.guardsPending) Qt.callLater(function() { root.evaluateGuards() })
+      if (root.guardsPending) {
+        root.guardsPending = false
+        Qt.callLater(function() { root.requestGuardEvaluation() })
+      }
     }
   }
   OverlayWindow {
