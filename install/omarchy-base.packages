@@ -23,6 +23,7 @@ cups-filters
 cups-pk-helper
 ddcutil
 disktree-bin
+dnsmasq
 docker
 docker-buildx
 docker-compose
@@ -73,6 +74,7 @@ imagemagick
 inetutils
 inotify-tools
 inxi
+iw
 networkmanager
 jq
 kernel-modules-hook
