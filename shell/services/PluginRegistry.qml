@@ -42,13 +42,10 @@ QtObject {
 
   function isSafeEntryPoint(value) {
     if (typeof value !== "string" || value.length === 0) return false
-<<<<<<< HEAD
     if (value.charAt(0) === "/") return false
     if (value.indexOf("..") !== -1 || value.indexOf("\\") !== -1) return false
     if (/[\x00-\x1f]/.test(value)) return false
-=======
     if (value.charAt(0) === "/" || value.charAt(0) === "\\") return false
-    if (value.indexOf("..") !== -1) return false
     // Hardening: allow nested entrypoints like src/widget.qml,
     // but reject traversal, empty segments and backslashes.
     var parts = value.split("/")
@@ -57,7 +54,6 @@ QtObject {
     }
     if (value.indexOf("\\") !== -1) return false
     if (value.indexOf("\\0") !== -1) return false
->>>>>>> 418981473 (Fix: entrypoint writes to plain file, not symlink target)
     return true
 }
 
