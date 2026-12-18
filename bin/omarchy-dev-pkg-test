@@ -121,19 +121,9 @@ for PKG in "${PKGS[@]}"; do
   echo "  PKGBUILD : $PKGBUILD_DIR/PKGBUILD"
   echo
 
-  # omarchy-dev depends on omarchy-settings-dev, which is available as the
-  # sibling archive built above or from a published repository. With -s,
-  # makepkg tries to install it before that archive exists and stops a first
-  # local build when no published copy is available yet. Skip its dependency
-  # check; the single-transaction install below resolves the pair together.
-  makepkg_args=(-s --skipchecksums --noconfirm)
-  if [[ $PKG == "omarchy-dev" ]]; then
-    makepkg_args=(-d "${makepkg_args[@]}")
-  fi
-
   (
     cd "$package_build_dir"
-    OMARCHY_SRC="$CHECKOUT" makepkg "${makepkg_args[@]}" "${MAKEPKG_ARGS[@]}"
+    OMARCHY_SRC="$CHECKOUT" makepkg -s --skipchecksums --noconfirm "${MAKEPKG_ARGS[@]}"
   )
 
   built_pkg=$(ls -t "$package_build_dir"/*.pkg.tar.* 2>/dev/null | grep -v '\.sig$' | head -1)
