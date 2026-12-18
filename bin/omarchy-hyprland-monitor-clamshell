@@ -144,9 +144,14 @@ saved_internal_monitor_value() {
   esac
 
   identity=$(omarchy-hyprland-monitor-identity "$INTERNAL")
-  # The identity is the last field: lines saved before rotation was saved lack
-  # the transform before it.
-  awk -F'\t' -v identity="$identity" -v field="$field" '$NF == identity { print $field; exit }' "$MONITOR_SETTINGS"
+  # The final field holds the literal identity even in rows without rotation.
+  # With no literal row, keep recovering settings written with expanded escapes.
+  if ! identity="$identity" awk -F'\t' -v field="$field" '
+    $NF == ENVIRON["identity"] { print $field; found = 1; exit }
+    END { if (!found) exit 1 }
+  ' "$MONITOR_SETTINGS" && [[ $identity == *\\* ]]; then
+    awk -F'\t' -v identity="$identity" -v field="$field" '$NF == identity { print $field; exit }' "$MONITOR_SETTINGS"
+  fi
 }
 
 configured_monitor_scale() {

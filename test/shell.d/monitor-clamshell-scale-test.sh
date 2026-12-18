@@ -293,4 +293,14 @@ expect_sync "clamshell recovery ignores a switch inside a block comment" off - \
 omarchy_monitor_panel_settings = false
 ]]
 $internal_config"
+
+escaped_identity='GWD ARZOPA u\xddF\x16+[S0001'
+printf '1\teDP-1\t%s\n' "$escaped_identity" >"${settings_file%/*}/workspaces"
+printf '2560x1600@60\t640x1440\t1.6\t%b\n' "$escaped_identity" >"$settings_file"
+expect_sync "clamshell recovery still reads rows saved with expanded escapes" off - \
+  'mode = "2560x1600@60", position = "640x1440", scale = 1.6' <<<"$internal_config"
+
+printf '1920x1200@60\t320x720\t1.25\t0\t%s\n' "$escaped_identity" >>"$settings_file"
+expect_sync "clamshell recovery prefers the row with the literal identity" off - \
+  'mode = "1920x1200@60", position = "320x720", scale = 1.25' <<<"$internal_config"
 rm -f "$settings_file"
