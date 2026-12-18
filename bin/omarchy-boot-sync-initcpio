@@ -112,6 +112,18 @@ case ${1:-} in
   write_state "$(compute_hash)"
   ;;
 --pacman-hook | "")
+  # An omarchy-settings upgrade overwrites /usr/share/plymouth/themes/omarchy/omarchy.plymouth
+  # with ModuleName=script. Where the native TTFX Plymouth module was already
+  # activated on this machine, re-apply it with the saved selection before
+  # computing the initramfs hash so upgrades never turn native animation off.
+  if [[ -f "$ROOT/usr/lib/omarchy/plymouth/ttfx-plymouth.so" &&
+        -f "$ROOT/usr/lib/plymouth/ttfx-plymouth.so" &&
+        -f "$ROOT/usr/share/plymouth/themes/omarchy/omarchy.plymouth" ]] &&
+     ! grep -Fxq 'ModuleName=ttfx-plymouth' "$ROOT/usr/share/plymouth/themes/omarchy/omarchy.plymouth" &&
+     command -v omarchy-plymouth-ttfx-install >/dev/null 2>&1; then
+    omarchy-plymouth-ttfx-install --module "$ROOT/usr/lib/omarchy/plymouth/ttfx-plymouth.so"
+  fi
+
   if ! has_managed_backend || ! has_installed_kernels; then
     exit 0
   fi

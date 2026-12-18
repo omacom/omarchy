@@ -323,6 +323,7 @@
   "plugin.removeTitle": "Remove plugin",
   "plugin.removeWhich": "Remove which plugin?",
   "plugin.replacedByClone": "Original plugin has been replace by clone.",
+  "plymouth.effectPrompt": "Boot logo effect",
   "powerprofiles.balanced": "Balanced",
   "powerprofiles.performance": "Performance",
   "powerprofiles.powerSaver": "Power-saver",

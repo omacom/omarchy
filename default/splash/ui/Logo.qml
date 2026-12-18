@@ -5,10 +5,21 @@ import QtQuick.Shapes
 // the theme's accent to match the shutdown icon (omarchy-theme-logo-colors).
 // Two thirds of the SVG's size puts its 15-unit pixels on a 10px grid (81x19),
 // about the 800px width of Plymouth's logo.png.
+//
+// With the optional Omarchy.Ttfx module (native/ttfx-qml) installed, TTFX plays
+// the wordmark instead (AnimatedLogo.qml). Without the module, or with an
+// effect it can't start, the shape shows.
 Item {
   id: logo
 
   property color color
+  // For TTFX: what the logo is drawn on, error glitch color, and splash phase.
+  property color background: "black"
+  property color errorColor: "#ff4057"
+  property string phase: "splash"
+  property bool failed: false
+  readonly property bool ttfxReady: animated.status === Loader.Ready && !!animated.item && animated.item.ready
+  signal reverseFinished()
 
   width: 810
   height: 190
@@ -35,31 +46,45 @@ Item {
     ]
   }
 
-  Repeater {
-    model: logo.bands
+  Loader {
+    id: animated
+    anchors.centerIn: parent
+    // TTFX's grid: 162 by 20 cells, each 0.51 as wide as it is tall.
+    width: parent.width
+    height: Math.round(parent.width * 20 / (162 * 0.51))
+    Component.onCompleted: setSource("AnimatedLogo.qml", { host: logo })
+  }
 
-    Item {
-      required property var modelData
+  Item {
+    anchors.fill: parent
+    visible: !(animated.status === Loader.Ready && animated.item.ready)
 
-      x: 0
-      y: logo.height * modelData.start / 19
-      width: logo.width
-      height: logo.height * modelData.end / 19 - y
-      clip: true
+    Repeater {
+      model: logo.bands
 
-      Shape {
-        y: -parent.y
+      Item {
+        required property var modelData
+
+        x: 0
+        y: logo.height * modelData.start / 19
         width: logo.width
-        height: logo.height
+        height: logo.height * modelData.end / 19 - y
+        clip: true
 
-        ShapePath {
-          fillColor: modelData.color
-          strokeColor: "transparent"
-          fillRule: ShapePath.OddEvenFill
-          scale: Qt.size(logo.width / 1215, logo.height / 285)
+        Shape {
+          y: -parent.y
+          width: logo.width
+          height: logo.height
 
-          PathSvg {
-            path: logo.wordmarkPath
+          ShapePath {
+            fillColor: modelData.color
+            strokeColor: "transparent"
+            fillRule: ShapePath.OddEvenFill
+            scale: Qt.size(logo.width / 1215, logo.height / 285)
+
+            PathSvg {
+              path: logo.wordmarkPath
+            }
           }
         }
       }

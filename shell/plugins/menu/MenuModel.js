@@ -501,6 +501,7 @@ var GUARD_READERS = [
   "omarchy-hyprland-corners",
   "omarchy-hyprland-window-transparency",
   "omarchy-hyprland-workspace-layout-default",
+  "omarchy-plymouth-playback-set current",
   "omarchy-region",
   "omarchy-shell notifications isDnd",
   "omarchy-toggle-nightlight --status",

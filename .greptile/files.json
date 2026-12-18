@@ -230,6 +230,18 @@
       ]
     },
     {
+      "path": "docs/plymouth-ttfx.md",
+      "description": "Native TTFX Plymouth renderer: transactional activation, effect and playback selectors, and the deactivate-only handoff to the desktop",
+      "scope": [
+        "bin/omarchy-plymouth-*",
+        "default/plymouth/**",
+        "default/hypr/plymouth-handoff.lua",
+        "default/systemd/system/omarchy-plymouth-reap.service",
+        "default/systemd/system/plymouth-quit*.service.d/**",
+        "default/splash/ui/AnimatedLogo.qml"
+      ]
+    },
+    {
       "path": "docs/secure-boot.md",
       "description": "Opt-in x86_64 UEFI Secure Boot trust chain, Type 1 boot layout, kernel lockdown, rollback invariants, and posture checks",
       "scope": [
