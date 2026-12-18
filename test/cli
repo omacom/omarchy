@@ -828,11 +828,19 @@ jq '.theme.font.family = "Inter"' "$ROOT/config/qtengine/config.json" >"$qt_home
 ln -s "$qt_home/dotfiles/qtengine.json" "$qt_home/.config/qtengine/config.json"
 
 jq '.theme.iconTheme = "Yaru-blue"' "$qt_home/dotfiles/qtengine.json" >"$qt_home/dotfiles/qtengine.tmp" && mv "$qt_home/dotfiles/qtengine.tmp" "$qt_home/dotfiles/qtengine.json"
-HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-qt"
+HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" XDG_DATA_HOME="$qt_home/.local/share" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-qt"
 [[ -L $qt_home/.config/qtengine/config.json ]] || fail "qt sync writes through a symlinked config"
+jq -e '.theme.iconTheme == "omarchy-dark" and .theme.font.family == "Inter"' "$qt_home/dotfiles/qtengine.json" >/dev/null ||
+  fail "qt sync changes only the icon theme in the user's config, to omarchy-dark on dark themes"
+[[ -f $qt_home/.local/share/icons/omarchy-dark/index.theme ]] ||
+  fail "qt sync creates the omarchy-dark icon theme on dark themes"
+pass "qt sync changes only the icon theme in the user's config, to omarchy-dark on dark themes"
+
+printf 'mode = "light"\n' >"$qt_home/.local/state/omarchy/current/theme/colors.toml"
+HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" XDG_DATA_HOME="$qt_home/.local/share" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-qt"
 jq -e '.theme.iconTheme == "Adwaita" and .theme.font.family == "Inter"' "$qt_home/dotfiles/qtengine.json" >/dev/null ||
-  fail "qt sync changes only the icon theme in the user's config, to Adwaita"
-pass "qt sync changes only the icon theme in the user's config, to Adwaita"
+  fail "qt sync switches the icon theme to Adwaita on light themes"
+pass "qt sync switches the icon theme to Adwaita on light themes"
 
 cat >"$FAKE_BIN/omarchy-cmd-present" <<'EOF'
 #!/bin/bash

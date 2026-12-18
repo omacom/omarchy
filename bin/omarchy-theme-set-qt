@@ -12,8 +12,52 @@ CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/qtengine/config.json"
 
 [[ -f $CONFIG ]] || exit 0
 
-# The same icons omarchy-theme-set-gnome gives GTK: Adwaita, for every theme.
-icon_theme="Adwaita"
+COLORS_FILE="$HOME/.local/state/omarchy/current/theme/colors.toml"
+
+ensure_dark_icon_theme() {
+  local icon_dir="${XDG_DATA_HOME:-$HOME/.local/share}/icons/omarchy-dark"
+  local index_file="$icon_dir/index.theme"
+  local desired tmp
+
+  IFS= read -r -d '' desired <<'EOF' || true
+[Icon Theme]
+Name=Omarchy Dark
+Comment=Adwaita icons with dark Breeze fallback for Qt apps
+Inherits=Adwaita,breeze-dark,hicolor
+Directories=16x16/actions
+
+[16x16/actions]
+Size=16
+Context=Actions
+Type=Fixed
+EOF
+
+  mkdir -p "$icon_dir/16x16/actions"
+
+  if [[ -f $index_file ]] && cmp -s "$index_file" <(printf '%s' "$desired"); then
+    return 0
+  fi
+
+  tmp=$(mktemp "$icon_dir/.index.theme.XXXXXX")
+  if ! printf '%s' "$desired" >"$tmp" || ! chmod 644 "$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  mv "$tmp" "$index_file"
+}
+
+# omarchy-theme-color resolves mode from colors.toml (`mode = "light"`), a
+# legacy light.mode marker beside it, or background luminance for user themes.
+mode=$(omarchy-theme-color --file "$COLORS_FILE" mode)
+
+# Keep Adwaita icons in common with GTK, but on dark themes inherit breeze-dark
+# before Qt's light breeze fallback so icons Adwaita lacks stay light on dark.
+if [[ $mode == "light" ]]; then
+  icon_theme="Adwaita"
+else
+  ensure_dark_icon_theme
+  icon_theme="omarchy-dark"
+fi
 
 if [[ $(jq -r '.theme.iconTheme // empty' "$CONFIG") == "$icon_theme" ]]; then
   exit 0
