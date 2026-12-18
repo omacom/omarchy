@@ -591,7 +591,7 @@ Item {
       }
     }
 
-    Rectangle {
+    CornerRectangle {
       // Waits for the agent with the mark when its line names it, unless a
       // label is already known.
       visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""

@@ -242,7 +242,7 @@ Item {
         anchors.leftMargin: card.contentLeftInset
         spacing: root.contentSpacing
 
-        Rectangle {
+        CornerRectangle {
           width: parent.width
           height: root.headerHeight
           radius: root.cornerRadius
@@ -289,7 +289,7 @@ Item {
               }
             }
 
-            delegate: Rectangle {
+            delegate: CornerRectangle {
               required property int index
               required property var modelData
 
