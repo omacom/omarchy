@@ -1,8 +1,10 @@
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Services.SystemTray
 import Quickshell.Wayland
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
 import QtQml.Models
@@ -10,6 +12,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "BarModel.js" as BarModel
+import "widgets/TrayModel.js" as TrayModel
 
 Item {
   id: root
@@ -52,6 +55,47 @@ Item {
     layout: { left: [], centerBegin: [], center: [], centerEnd: [], right: [] }
   })
   property var layoutConfig: fallbackBarConfig.layout
+  property bool freeLayout: false
+  property var freePositions: ({})
+  property var freeTrayDrawer: []
+  property string freeCenterLockKey: ""
+  property string freeDragKey: ""
+  property real freeDragRatio: -1
+  property string freePriorityKey: ""
+  readonly property var freeIgnoredIds: ({})
+  readonly property var freeKeyMap: BarModel.freeWidgetKeys(layoutWidgets, freeIgnoredIds)
+  readonly property var freeTrayHiddenIds: {
+    var serial = barConfigSerial
+    var regions = ["left", "centerBegin", "center", "centerEnd", "right"]
+    for (var r = 0; r < regions.length; r++) {
+      var entries = layoutEntries(regions[r])
+      for (var i = 0; i < entries.length; i++) {
+        var id = canonicalWidgetId(entryId(entries[i]))
+        if (id === "omarchy.tray") {
+          var s = entrySettings(entries[i])
+          return Array.isArray(s.hidden) ? s.hidden.map(function(v) { return String(v) }) : []
+        }
+      }
+    }
+    return []
+  }
+  readonly property var freeTrayItems: {
+    if (!freeLayout) return []
+    var values = SystemTray.items.values
+    var hidden = freeTrayHiddenIds
+    var drawer = Array.isArray(freeTrayDrawer) ? freeTrayDrawer : []
+    var out = []
+    for (var i = 0; i < values.length; i++) {
+      var item = values[i]
+      if (!item || item.status === Status.Passive) continue
+      if (TrayModel.ownedByOmarchy(item, layoutConfig)) continue
+      var iid = String(item.id || "")
+      if (hidden.indexOf(iid) !== -1) continue
+      if (drawer.indexOf(iid) !== -1) continue
+      out.push(item)
+    }
+    return out
+  }
   property bool requestedTransparent: false
   property bool useTransparentForeground: false
   property bool transparent: false
@@ -296,6 +340,8 @@ Item {
     api.foregroundAnimationEnabled = Qt.binding(function() { return root.foregroundAnimationEnabled })
     api.traySectionDragActive = Qt.binding(function() { return root.traySectionDragActive })
     api.traySectionPopoutOpen = Qt.binding(function() { return root.traySectionPopoutOpen })
+    api.freeLayout = Qt.binding(function() { return root.freeLayout })
+    api.freeTrayDrawer = Qt.binding(function() { return root.freeTrayDrawer })
     root.syncPluginBarApiObjects(api)
   }
 
@@ -438,7 +484,10 @@ Item {
         return String(requestedId || "") === String(moduleName || "")
           ? root.moduleWidgets(moduleName) : []
       },
-      _run: function(command) { root.run(command) }
+      _run: function(command) { root.run(command) },
+      _setFreeTrayPinned: function(id, pinned) { root.setFreeTrayPinned(id, pinned, moduleName) },
+      _moveTrayItemToBar: function(id, ratio) { root.moveTrayItemToBar(id, ratio) },
+      _reorderTrayDrawerItem: function(fromId, toId, after) { root.reorderTrayDrawerItem(fromId, toId, after) }
     })
     if (!api) return null
     root.bindPluginBarApi(api)
@@ -645,6 +694,8 @@ Item {
     barDragExtent = 0
     barDragKeys = ""
     barDragRemoveArmed = false
+    freeDragKey = ""
+    freeDragRatio = -1
     barDragRegrab.stop()
     barSettle = null
     barSettleAnimation.stop()
@@ -662,16 +713,7 @@ Item {
   }
 
   function windowScreenPoint(scenePoint, window) {
-    var x = scenePoint ? scenePoint.x : 0
-    var y = scenePoint ? scenePoint.y : 0
-    if (!window || !window.screen) return { x: x, y: y }
-
-    if (root.position === "bottom")
-      y += Math.max(0, window.screen.height - window.height)
-    else if (root.position === "right")
-      x += Math.max(0, window.screen.width - window.width)
-
-    return { x: x, y: y }
+    return BarModel.windowScreenPoint(scenePoint, window, position)
   }
 
   function barDragScreenPoint(scenePoint) {
@@ -860,8 +902,35 @@ Item {
     // Each widget keeps its key while it stays in the layout, wherever it
     // moves and whatever its settings, so a config write builds just the
     // widgets it adds (layoutWidgets).
+    // A layout edit from settings or the CLI can change duplicate counts
+    // without touching the saved positions. Writes from writeLayout already
+    // remap these in the same mutation as the edit.
+    var previous = barConfigSerial && !widgetMemo.expected ? freeKeyMap : null
+    var oldPositions = freePositions
+    var oldLock = freeCenterLockKey
+    freeLayout = config.freeLayout === true
+    freePositions = Util.isPlainObject(config.freePositions) ? config.freePositions : ({})
+    freeTrayDrawer = Array.isArray(config.freeTrayDrawer) ? config.freeTrayDrawer.map(function(v) { return String(v) }) : []
+    freeCenterLockKey = typeof config.freeCenterLockKey === "string" ? config.freeCenterLockKey : ""
     layoutConfig = normalizeLayout(config.layout)
     barConfigSerial++
+    if (previous && shell && typeof shell.mutateShellConfig === "function") {
+      var state = { freePositions: freePositions, freeCenterLockKey: freeCenterLockKey }
+      if (BarModel.remapFreeState(state, previous, freeKeyMap) &&
+          oldLock === freeCenterLockKey && JSON.stringify(oldPositions) === JSON.stringify(freePositions)) {
+        freePositions = state.freePositions
+        freeCenterLockKey = state.freeCenterLockKey
+        // Finish applying this config before persisting, and never clobber
+        // a newer edit that arrived in the meantime.
+        Qt.callLater(function() {
+          if (root.barConfig !== config) return
+          root.shell.mutateShellConfig(function(copy) {
+            copy.bar.freePositions = state.freePositions
+            copy.bar.freeCenterLockKey = state.freeCenterLockKey
+          })
+        })
+      }
+    }
   }
 
   // Every widget on the bar, each under a key it keeps wherever it moves
@@ -1135,6 +1204,162 @@ Item {
     }
   }
 
+  function freeHostTraySlot(window) {
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (!slot || !slot.hostsTraySection) continue
+      if (window && !root.sameWindow(root.slotWindow(slot), window)) continue
+      return slot
+    }
+    return null
+  }
+
+  // The drawer covers the screen, while the bar surface is only a strip.
+  // Compare their items in coordinates relative to the same screen.
+  function freeDrawerRect(traySlot) {
+    var item = traySlot ? traySlot.activeItem : null
+    if (!item || !("freeDrawerSceneX" in item) || !(item.freeDrawerWidth > 0 && item.freeDrawerHeight > 0)) return null
+    return { x: item.freeDrawerSceneX, y: item.freeDrawerSceneY, width: item.freeDrawerWidth, height: item.freeDrawerHeight }
+  }
+
+  function slotScreenRect(slot) {
+    var point = windowScreenPoint(slot.mapToItem(null, 0, 0), targetWindow(slot) || slot.window)
+    return { x: point.x, y: point.y, width: slot.width, height: slot.height }
+  }
+
+  function freeTraySectionDrop(point, sourceSlot, traySlot, drawer) {
+    if (!traySlot || sourceSlot.hostsTraySection) return null
+    var inside = BarModel.distanceOutsideRect(point, drawer) === 0
+    if (sourceSlot.isTrayApp) {
+      if (inside || BarModel.distanceOutsideRect(point, slotScreenRect(traySlot)) === 0)
+        return { region: "tray", after: true }
+      return null
+    }
+    if (!inside) return null
+    var candidates = []
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (!slot || slot.region !== "tray" || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      if (!sameWindow(slot.window, traySlot.window)) continue
+      var rect = slotScreenRect(slot)
+      rect.slot = slot
+      rect.region = slot.region
+      candidates.push(rect)
+    }
+    return BarModel.traySectionDropTarget(candidates, drawer, point, vertical, sourceSlot)
+  }
+
+  function freeRatioAtPoint(point, slot) {
+    var span = vertical ? barDragScreen.height : barDragScreen.width
+    var size = vertical ? slot.widgetHeight : slot.widgetWidth
+    var dropStart = vertical ? point.y - barDragOffsetY : point.x - barDragOffsetX
+    var ratio = BarModel.freeDropRatio(dropStart, size, span, Style.space(8))
+    if (freeCenterLockKey === "" && Math.abs(ratio - 0.5) < 0.004) return 0.5
+    return ratio
+  }
+
+  function updateBarDrag(slot, mouse) {
+    var scene = slot.mapToItem(null, mouse.x, mouse.y)
+    var point = barDragScreenPoint(scene)
+    barDragSceneX = scene.x
+    barDragSceneY = scene.y
+    barDragScreenX = point.x
+    barDragScreenY = point.y
+
+    if (!slot.window.useFreeLayout) {
+      var drop = moduleDropAtScene(scene, slot)
+      barDragTarget = drop
+      moveDragRoom(drop)
+      setBarDragRemoveArmed(!drop && moduleRemoveDistance(point) >= barDragRemoveDistance)
+      return
+    }
+
+    var tray = freeHostTraySlot(slot.window)
+    var drawer = freeDrawerRect(tray)
+    barDragTarget = freeTraySectionDrop(point, slot, tray, drawer)
+    var distance = moduleRemoveDistance(point)
+    var fromDrawer = slot.region === "tray"
+    var overBar = distance <= (fromDrawer ? Style.gapsOut + 8 : 0)
+    if (fromDrawer) distance = Math.min(distance, BarModel.distanceOutsideRect(point, drawer))
+    var armed = !barDragTarget && distance >= barDragRemoveDistance
+    var place = !barDragTarget && (overBar || (slot.isTrayApp && !armed))
+    freeDragKey = place ? freeStableKeyForSlot(slot) : ""
+    freeDragRatio = place ? freeRatioAtPoint(point, slot) : -1
+    if (slot.isTrayApp) {
+      barDragRemoveArmed = armed
+    } else {
+      moveDragRoom(barDragTarget)
+      setBarDragRemoveArmed(armed)
+    }
+  }
+
+  function releaseBarDrag(slot, mouse) {
+    if (barDragSource !== slot) return
+    if (slot.window.useFreeLayout) updateBarDrag(slot, mouse)
+    if (slot.isTrayApp && barDragRegion === "tray") {
+      clearBarDrag()
+      moveFreeSlotToTray(slot)
+    } else if (barDragRemoveArmed) removeBarDrag(slot)
+    else if (slot.window.useFreeLayout) settleFreeBarDrag(slot)
+    else settleBarDrag(slot)
+  }
+
+  function freeStableKeyForSlot(slot) {
+    if (!slot) return ""
+    if (slot.isTrayApp) return String(slot.freeKey || "")
+    return freeKeyMap.toStable[slot.widgetKey] || ""
+  }
+
+  function saveFreePosition(freeKey, ratio) {
+    if (!freeKey || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    root.freePriorityKey = freeKey
+    root.shell.mutateShellConfig(function(config) {
+      if (!Util.isPlainObject(config.bar)) config.bar = {}
+      if (!Util.isPlainObject(config.bar.freePositions)) config.bar.freePositions = {}
+      config.bar.freePositions[freeKey] = Math.round(ratio * 10000) / 10000
+    })
+  }
+
+  function settleFreeBarDrag(slot) {
+    if (!slot) {
+      clearBarDrag()
+      return
+    }
+    if (slot.isTrayApp) {
+      var trayKey = String(slot.freeKey || "")
+      var trayRatio = freeDragRatio >= 0 ? freeDragRatio : slot.currentRatio
+      clearBarDrag()
+      saveFreePosition(trayKey, trayRatio)
+      return
+    }
+    if (slot.region === "tray" && barDragTarget) {
+      settleBarDrag(slot)
+      return
+    }
+    if (slot.region === "tray" && freeDragRatio < 0) {
+      clearBarDrag()
+      return
+    }
+    if (slot.region === "tray") {
+      var fromIndex = layoutWidgets.sections.tray.indexOf(slot.widgetKey)
+      landBarDrag({
+        key: slot.widgetKey,
+        from: { region: "tray", index: fromIndex, id: entryId(slot.entry) },
+        to: { region: "left", index: -1 },
+        keys: barDragKeys
+      }, freeDragRatio)
+      return
+    }
+    if (barDragRegion === "tray") {
+      landBarDrag(dragMove())
+      return
+    }
+    var key = freeStableKeyForSlot(slot)
+    var nextRatio = freeDragRatio >= 0 ? freeDragRatio : (slot.currentRatio !== undefined ? slot.currentRatio : 0.5)
+    clearBarDrag()
+    saveFreePosition(key, nextRatio)
+  }
+
   // Lifts a widget off the bar by the point it was pressed at. Its room is the
   // length the section's layout gives it, which is whole pixels. Its panel
   // closes: placed when it opened, it wouldn't follow the widget anywhere.
@@ -1144,13 +1369,23 @@ Item {
     commitBarRemoval()
     var item = sourceSlot.activeItem
     if (item && item.opened === true && typeof item.close === "function") item.close()
-    barDragWindow = targetWindow(sourceSlot.activeItem) || targetWindow(sourceSlot)
+    // mapToItem(null, ...) is relative to the slot's actual window. Its
+    // section still names the thin bar window even inside the drawer.
+    barDragWindow = targetWindow(sourceSlot) || slotWindow(sourceSlot) || sourceSlot.window
     barDragScreen = barDragWindow ? barDragWindow.screen : null
     barDragOffsetX = pressX
     barDragOffsetY = pressY
     captureBarDragGhost(sourceSlot)
     barDragExtent = Math.ceil(vertical ? sourceSlot.widgetHeight : sourceSlot.widgetWidth)
-    startDragRoom(sourceSlot)
+    if (sourceSlot.window.useFreeLayout) {
+      barDragKeys = JSON.stringify(layoutWidgets.sections)
+      freeDragKey = freeStableKeyForSlot(sourceSlot)
+      freePriorityKey = freeDragKey
+      freeDragRatio = sourceSlot.currentRatio !== undefined ? sourceSlot.currentRatio : -1
+      if (!sourceSlot.isTrayApp) startDragRoom(sourceSlot)
+    } else {
+      startDragRoom(sourceSlot)
+    }
     barDragSource = sourceSlot
   }
 
@@ -1311,7 +1546,7 @@ Item {
     if (!landing) return
     var center = null
     try {
-      center = barDragScreenPoint(landing.mapToItem(null, landing.width / 2, landing.height / 2))
+      center = windowScreenPoint(landing.mapToItem(null, landing.width / 2, landing.height / 2), targetWindow(landing) || barDragWindow)
     } catch (e) {
       return
     }
@@ -1347,26 +1582,43 @@ Item {
   // go for yet (onLayoutWidgetsChanged) would put it in the wrong place. Every
   // widget keeps its own instance through the move, the dragged one too,
   // whatever else shares its id (BarModel.layoutWidgets).
-  function landBarDrag(move) {
+  function landBarDrag(move, ratio) {
     clearBarDrag()
-    if (!move || JSON.stringify(layoutWidgets.sections) !== move.keys) return
+    moveLayoutWidget(move, ratio)
+  }
+
+  function moveLayoutWidget(move, ratio) {
+    if (!move || move.from.index < 0 || JSON.stringify(layoutWidgets.sections) !== move.keys) return
     var expected = JSON.parse(move.keys)
     var into = expected[move.to.region]
     var before = move.to.index >= 0 ? into[move.to.index] : null
     expected[move.from.region].splice(move.from.index, 1)
     into.splice(before ? into.indexOf(before) : into.length, 0, move.key)
     writeLayout(expected, function(config) {
-      BarModel.moveEntry(config, move, function(entry) { return Util.normalizeLayoutEntry(entry) })
-    })
+      return BarModel.moveEntry(config, move, function(entry) { return Util.normalizeLayoutEntry(entry) })
+    }, move.key, ratio)
   }
 
   // Writes a layout edit to shell.json. Widgets keep their instances through
   // the write as long as the sections come out as `expected`.
-  function writeLayout(expected, edit) {
+  function writeLayout(expected, edit, droppedKey, ratio) {
     if (!root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    var before = freeKeyMap
+    var after = BarModel.freeWidgetKeys({ sections: expected, entries: layoutWidgets.entries }, freeIgnoredIds)
     widgetMemo.expected = expected
     try {
-      root.shell.mutateShellConfig(edit)
+      root.shell.mutateShellConfig(function(config) {
+        if (!edit(config)) return
+        BarModel.remapFreeState(config.bar, before, after)
+        // A widget from the drawer joins the left section, ahead of any
+        // copies in the center or right sections.
+        var key = after.toStable[droppedKey]
+        if (key && ratio >= 0) {
+          root.freePriorityKey = key
+          if (!Util.isPlainObject(config.bar.freePositions)) config.bar.freePositions = {}
+          config.bar.freePositions[key] = Math.round(ratio * 10000) / 10000
+        }
+      })
     } finally {
       widgetMemo.expected = null
     }
@@ -1401,7 +1653,20 @@ Item {
   // was let go, its slot closing at once (ModuleSlot.removalPending), and
   // its entry leaves the layout once the poof has played.
   function removeBarDrag(sourceSlot) {
-    barRemoval = { key: sourceSlot.widgetKey, region: sourceSlot.region, id: entryId(sourceSlot.entry) }
+    if (sourceSlot && sourceSlot.isTrayApp) {
+      barRemoval = {
+        isTrayApp: true,
+        trayId: String(sourceSlot.trayItem && sourceSlot.trayItem.id || ""),
+        freeKey: String(sourceSlot.freeKey || "")
+      }
+    } else {
+      barRemoval = {
+        isTrayApp: false,
+        key: sourceSlot.widgetKey,
+        region: sourceSlot.region,
+        id: entryId(sourceSlot.entry)
+      }
+    }
     // Up before the drag clears, so the ghost's surface never unmaps
     // between the ghost and the poof.
     playPoof()
@@ -1415,13 +1680,39 @@ Item {
     var removal = barRemoval
     barRemoval = null
     if (!removal) return
+    if (removal.isTrayApp) {
+      if (!root.shell || typeof root.shell.mutateShellConfig !== "function") return
+      root.shell.mutateShellConfig(function(config) {
+        if (!Util.isPlainObject(config.bar)) config.bar = {}
+        if (Util.isPlainObject(config.bar.freePositions) && removal.freeKey)
+          delete config.bar.freePositions[removal.freeKey]
+        if (!removal.trayId || !Util.isPlainObject(config.bar.layout)) return
+        var regions = ["left", "centerBegin", "center", "centerEnd", "right"]
+        for (var r = 0; r < regions.length; r++) {
+          var list = config.bar.layout[regions[r]]
+          if (!Array.isArray(list)) continue
+          for (var i = 0; i < list.length; i++) {
+            var entry = Util.normalizeLayoutEntry(list[i])
+            var cid = entry ? canonicalWidgetId(entry.id) : ""
+            if (cid === "omarchy.tray" || cid === "micro.tray") {
+              var hidden = Array.isArray(entry.hidden) ? entry.hidden.slice() : []
+              if (hidden.indexOf(removal.trayId) === -1) hidden.push(removal.trayId)
+              entry.hidden = hidden
+              list[i] = entry
+              return
+            }
+          }
+        }
+      })
+      return
+    }
     var expected = JSON.parse(JSON.stringify(layoutWidgets.sections))
     var list = expected[removal.region] || []
     var index = list.indexOf(removal.key)
     if (index < 0) return
     list.splice(index, 1)
     writeLayout(expected, function(config) {
-      BarModel.removeEntry(config, { region: removal.region, index: index, id: removal.id }, function(entry) { return Util.normalizeLayoutEntry(entry) })
+      return BarModel.removeEntry(config, { region: removal.region, index: index, id: removal.id }, function(entry) { return Util.normalizeLayoutEntry(entry) })
     })
   }
 
@@ -1455,7 +1746,7 @@ Item {
   }
 
   function isPendingRemoval(key) {
-    return !!barRemoval && barRemoval.key === key
+    return !!barRemoval && (barRemoval.key === key || barRemoval.freeKey === key)
   }
 
   function moduleTargetClickable(target) {
@@ -1469,9 +1760,11 @@ Item {
   }
 
   function moduleClickTargetAt(slot, localX, localY) {
+    var slotWin = targetWindow(slot)
     for (var i = clickTargets.length - 1; i >= 0; i--) {
       var target = clickTargets[i]
       if (!moduleTargetClickable(target)) continue
+      if (targetWindow(target) !== slotWin) continue
 
       if (Util.itemContainsPoint(target, slot, localX, localY)) {
         return target
@@ -1997,6 +2290,9 @@ Item {
 
     readonly property bool centerBesideRight: BarModel.centerBesideRight(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
 
+    // A top cutout has a known height but no published width. Keep this
+    // screen's notch-safe sections, including its inline tray.
+    readonly property bool useFreeLayout: root.freeLayout && !centerBesideRight
     readonly property bool cutoutPending: BarModel.cutoutPending(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
     property bool cutoutWaitOver: false
     onCutoutPendingChanged: if (!cutoutPending) cutoutWaitOver = true
@@ -2282,14 +2578,29 @@ Item {
 
         WidgetPool { id: horizontalPool }
 
-        CenterModules {
+        CenterGestureArea {
           anchors.fill: parent
+          visible: barWindow.useFreeLayout
+        }
+
+        FreeBarCanvas {
+          anchors.fill: parent
+          visible: barWindow.useFreeLayout
+          active: barWindow.useFreeLayout
           window: barWindow
           pool: horizontalPool
-          drawn: !barWindow.centerBesideRight
+        }
+
+        CenterModules {
+          anchors.fill: parent
+          visible: !barWindow.useFreeLayout
+          window: barWindow
+          pool: horizontalPool
+          drawn: !barWindow.centerBesideRight && !barWindow.useFreeLayout
         }
 
         LeftModules {
+          visible: !barWindow.useFreeLayout
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
@@ -2298,6 +2609,7 @@ Item {
         }
 
         RightModules {
+          visible: !barWindow.useFreeLayout
           window: barWindow
           pool: horizontalPool
           id: rightModules
@@ -2332,13 +2644,29 @@ Item {
 
         WidgetPool { id: verticalPool }
 
-        CenterModules {
+        CenterGestureArea {
           anchors.fill: parent
+          visible: barWindow.useFreeLayout
+        }
+
+        FreeBarCanvas {
+          anchors.fill: parent
+          visible: barWindow.useFreeLayout
+          active: barWindow.useFreeLayout
           window: barWindow
           pool: verticalPool
         }
 
+        CenterModules {
+          anchors.fill: parent
+          visible: !barWindow.useFreeLayout
+          window: barWindow
+          pool: verticalPool
+          drawn: !barWindow.useFreeLayout
+        }
+
         LeftModules {
+          visible: !barWindow.useFreeLayout
           window: barWindow
           pool: verticalPool
           anchors.top: parent.top
@@ -2347,6 +2675,7 @@ Item {
         }
 
         RightModules {
+          visible: !barWindow.useFreeLayout
           window: barWindow
           pool: verticalPool
           anchors.bottom: parent.bottom
@@ -3315,7 +3644,7 @@ Item {
       height: root.vertical ? slot.alongLength : slot.widgetHeight
       clip: slot.dragSource || slot.removalPending
 
-      RoomOutline { visible: slot.dragSource }
+      RoomOutline { visible: slot.dragSource && !root.barDragRemoveArmed }
 
       // The whole tray, lit while a drop would land in its drawer section and
       // dark again the moment the pointer takes the widget out, so in and out
@@ -3462,19 +3791,7 @@ Item {
 
         // A drag let go of from elsewhere (onLayoutWidgetsChanged) stays let
         // go of until the button comes up.
-        if (dragging && root.barDragSource === slot) {
-          var scenePoint = slot.mapToItem(null, mouse.x, mouse.y)
-          var screenPoint = root.barDragScreenPoint(scenePoint)
-          root.barDragSceneX = scenePoint.x
-          root.barDragSceneY = scenePoint.y
-          root.barDragScreenX = screenPoint.x
-          root.barDragScreenY = screenPoint.y
-
-          var drop = root.moduleDropAtScene(scenePoint, slot)
-          root.barDragTarget = drop
-          root.moveDragRoom(drop)
-          root.setBarDragRemoveArmed(!drop && root.moduleRemoveDistance(screenPoint) >= root.barDragRemoveDistance)
-        }
+        if (dragging && root.barDragSource === slot) root.updateBarDrag(slot, mouse)
       }
 
       onReleased: function(mouse) {
@@ -3485,8 +3802,7 @@ Item {
 
         if (wasDragging) {
           suppressClick = true
-          if (root.barDragSource === slot && root.barDragRemoveArmed) root.removeBarDrag(slot)
-          else if (root.barDragSource === slot) root.settleBarDrag(slot)
+          root.releaseBarDrag(slot, mouse)
           mouse.accepted = true
         } else {
           root.clearBarDrag()
@@ -3509,6 +3825,1214 @@ Item {
         }
 
         if (!root.pressModuleClickTarget(slot, mouse.button, mouse.x, mouse.y)) mouse.accepted = false
+      }
+    }
+  }
+
+  property var activeFreeTrayItem: null
+  property var activeFreeTrayAnchor: null
+  property bool freeTrayMenuOpen: false
+  property var freeTraySubmenuStack: []
+  readonly property int freeTraySubmenuDepth: freeTraySubmenuStack.length
+  readonly property string freeTrayCurrentTitle: freeTraySubmenuDepth > 0 ? freeTraySubmenuStack[freeTraySubmenuDepth - 1].title : ""
+  readonly property var freeTrayCurrentChildren: freeTraySubmenuDepth > 0
+    ? freeTraySubmenuStack[freeTraySubmenuDepth - 1].opener.children
+    : freeTrayMenuOpener.children
+  property bool freeTrayMenuLevelSettling: false
+
+  QtObject {
+    id: freeTrayMenuController
+    function close() {
+      root.freeTrayMenuOpen = false
+    }
+  }
+
+  Component {
+    id: freeTraySubmenuOpenerComponent
+    QsMenuOpener {}
+  }
+
+  Timer {
+    id: freeTrayMenuLevelSettleTimer
+    interval: 250
+    onTriggered: root.freeTrayMenuLevelSettling = false
+  }
+
+  function settleFreeTrayMenuLevel() {
+    freeTrayMenuLevelSettling = true
+    freeTrayMenuLevelSettleTimer.restart()
+  }
+
+  function resetFreeTrayMenu() {
+    freeTrayMenuLevelSettling = false
+    freeTrayMenuLevelSettleTimer.stop()
+    freeTrayMenuFlick.contentY = 0
+    var openers = freeTraySubmenuStack
+    freeTraySubmenuStack = []
+    for (var i = openers.length - 1; i >= 0; i--) openers[i].opener.destroy()
+  }
+
+  function enterFreeTraySubmenu(entry, title) {
+    var opener = freeTraySubmenuOpenerComponent.createObject(root, { menu: entry })
+    if (!opener) return
+    var stack = freeTraySubmenuStack.slice()
+    stack.push({ opener: opener, title: title })
+    freeTraySubmenuStack = stack
+    settleFreeTrayMenuLevel()
+  }
+
+  function leaveFreeTraySubmenu() {
+    if (freeTraySubmenuStack.length === 0) return
+    var stack = freeTraySubmenuStack.slice()
+    var top = stack.pop()
+    freeTraySubmenuStack = stack
+    top.opener.destroy()
+    settleFreeTrayMenuLevel()
+  }
+
+  function openFreeTrayMenu(item, anchorItem, mouse) {
+    if (!item) return
+    // Like Tray.openTrayMenu, let apps without a D-Bus menu draw their own.
+    if (!item.hasMenu) {
+      Util.execArgv(["omarchy-tray-context-menu", item.id])
+      return
+    }
+    if (!item.menu) {
+      if (anchorItem && anchorItem.QsWindow) {
+        var point = anchorItem.QsWindow.contentItem.mapFromItem(anchorItem, mouse.x, mouse.y)
+        item.display(anchorItem.QsWindow.window, point.x, point.y)
+      }
+      return
+    }
+    resetFreeTrayMenu()
+    activeFreeTrayItem = item
+    activeFreeTrayAnchor = anchorItem
+    freeTrayMenuOpen = true
+  }
+
+  function freeTrayIconIsSymbolic(icon) {
+    var name = String(icon || "").split("?")[0]
+    return name.slice(-9) === "-symbolic"
+  }
+
+  function freeTrayTooltip(item) {
+    if (!item) return ""
+    var iid = String(item.id || "").toLowerCase()
+    var ititle = String(item.title || "").toLowerCase()
+    var itt = String(item.tooltipTitle || "").toLowerCase()
+    if (iid.indexOf("codex") !== -1 || ititle.indexOf("codex") !== -1 || itt.indexOf("codex") !== -1) return ""
+    return item.tooltipTitle || item.title || item.id || ""
+  }
+
+  QsMenuOpener {
+    id: freeTrayMenuOpener
+    menu: root.activeFreeTrayItem ? root.activeFreeTrayItem.menu : null
+  }
+
+  PopupCard {
+    id: freeTrayMenuPopup
+    anchorItem: root.activeFreeTrayAnchor || root
+    owner: freeTrayMenuController
+    bar: root
+    open: root.freeTrayMenuOpen
+    onVisibleChanged: if (!visible) root.resetFreeTrayMenu()
+    padding: Style.space(8)
+    borderColor: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+    contentWidth: freeTrayMenuPopup.fittedContentWidth(Style.space(232))
+    contentHeight: freeTrayMenuPopup.fittedContentHeight(freeTrayMenuHeaderHeight + freeTrayMenuColumn.implicitHeight, Style.space(420))
+
+    readonly property int freeTrayMenuHeaderHeight: freeTrayMenuHeader.visible ? freeTrayMenuHeader.implicitHeight : 0
+
+    Column {
+      id: freeTrayMenuLayout
+      anchors.fill: parent
+      spacing: 0
+
+      Column {
+        id: freeTrayMenuHeader
+        visible: root.freeTraySubmenuDepth > 0
+        width: freeTrayMenuLayout.width
+        spacing: 0
+
+        Item {
+          width: freeTrayMenuHeader.width
+          implicitHeight: Style.space(30)
+
+          Rectangle {
+            anchors.fill: parent
+            radius: Math.max(2, Style.cornerRadius)
+            color: freeTrayBackMouse.containsMouse ? Style.hoverFillFor(root.foreground, root.foreground) : "transparent"
+          }
+
+          Text {
+            id: freeTrayBackGlyph
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(8)
+            textFormat: Text.PlainText
+            text: Commons.I18n.rightToLeft ? "\u203a" : "\u2039"
+            color: root.foreground
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: freeTrayBackGlyph.right
+            anchors.leftMargin: Style.space(8)
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(10)
+            text: root.freeTrayCurrentTitle
+            color: root.foreground
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            font.bold: true
+            elide: Text.ElideRight
+          }
+
+          MouseArea {
+            id: freeTrayBackMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              if (root.freeTrayMenuLevelSettling) return
+              freeTrayMenuFlick.contentY = 0
+              root.leaveFreeTraySubmenu()
+            }
+          }
+        }
+
+        Item {
+          width: freeTrayMenuHeader.width
+          implicitHeight: Style.space(11)
+
+          Rectangle {
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(10)
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(10)
+            anchors.verticalCenter: parent.verticalCenter
+            height: 1
+            color: Commons.Color.popups.border
+            opacity: 0.45
+          }
+        }
+      }
+
+      Flickable {
+        id: freeTrayMenuFlick
+        width: freeTrayMenuLayout.width
+        height: freeTrayMenuLayout.height - freeTrayMenuPopup.freeTrayMenuHeaderHeight
+        contentWidth: width
+        contentHeight: freeTrayMenuColumn.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+        interactive: contentHeight > height
+
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        Column {
+          id: freeTrayMenuColumn
+          width: freeTrayMenuFlick.width
+          spacing: 0
+
+          Repeater {
+            model: root.freeTrayCurrentChildren
+
+            delegate: Item {
+              id: freeMenuRow
+              required property var modelData
+              required property int index
+
+              readonly property string rowText: String(modelData.text || "")
+              readonly property string activeTitle: root.activeFreeTrayItem ? String(root.activeFreeTrayItem.title || root.activeFreeTrayItem.id || "") : ""
+              readonly property bool atRoot: root.freeTraySubmenuDepth === 0
+              readonly property bool rootTitleEntry: atRoot && index === 0 && modelData.hasChildren && rowText.toLowerCase() === activeTitle.toLowerCase()
+              readonly property bool leadingSeparator: atRoot && modelData.isSeparator && index <= 1
+              readonly property bool hiddenRow: rootTitleEntry || leadingSeparator
+
+              visible: !hiddenRow
+              width: freeTrayMenuColumn.width
+              implicitHeight: hiddenRow ? 0 : (modelData.isSeparator ? Style.space(11) : Style.space(30))
+              opacity: modelData.enabled ? 1.0 : 0.45
+
+              Rectangle {
+                visible: freeMenuRow.modelData.isSeparator
+                anchors.left: parent.left
+                anchors.leftMargin: Style.space(10)
+                anchors.right: parent.right
+                anchors.rightMargin: Style.space(10)
+                anchors.verticalCenter: parent.verticalCenter
+                height: 1
+                color: Commons.Color.popups.border
+                opacity: 0.45
+              }
+
+              Rectangle {
+                visible: !freeMenuRow.modelData.isSeparator
+                anchors.fill: parent
+                radius: Math.max(2, Style.cornerRadius)
+                color: freeRowMouse.containsMouse && freeMenuRow.modelData.enabled ? Style.hoverFillFor(root.foreground, root.foreground) : "transparent"
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                visible: !freeMenuRow.modelData.isSeparator && freeMenuRow.modelData.buttonType !== QsMenuButtonType.None
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                width: Style.space(22)
+                horizontalAlignment: Text.AlignHCenter
+                text: freeMenuRow.modelData.checkState === Qt.Checked ? "\uf00c" : ""
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.bodySmall
+              }
+
+              Image {
+                id: freeMenuIcon
+                visible: !freeMenuRow.modelData.isSeparator && String(freeMenuRow.modelData.icon || "") !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: Style.space(24)
+                width: Style.space(16)
+                height: Style.space(16)
+                fillMode: Image.PreserveAspectFit
+                sourceSize.width: width * Screen.devicePixelRatio
+                sourceSize.height: height * Screen.devicePixelRatio
+                source: freeMenuRow.modelData.icon
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                visible: !freeMenuRow.modelData.isSeparator
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: freeMenuIcon.visible ? Style.space(46) : Style.space(28)
+                anchors.right: freeSubmenuGlyph.left
+                anchors.rightMargin: Style.space(8)
+                text: freeMenuRow.rowText
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.bodySmall
+                elide: Text.ElideRight
+              }
+
+              Text {
+                id: freeSubmenuGlyph
+                visible: !freeMenuRow.modelData.isSeparator && freeMenuRow.modelData.hasChildren
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                anchors.rightMargin: Style.space(10)
+                textFormat: Text.PlainText
+                text: Commons.I18n.rightToLeft ? "\u2039" : "\u203a"
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.bodySmall
+              }
+
+              MouseArea {
+                id: freeRowMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: !freeMenuRow.modelData.isSeparator && freeMenuRow.modelData.enabled
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: {
+                  if (root.freeTrayMenuLevelSettling) return
+                  if (freeMenuRow.modelData.hasChildren) {
+                    freeTrayMenuFlick.contentY = 0
+                    root.enterFreeTraySubmenu(freeMenuRow.modelData, freeMenuRow.rowText)
+                  } else {
+                    freeMenuRow.modelData.triggered()
+                    freeTrayMenuController.close()
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  property var freeContextSlot: null
+  property real freeContextLocalX: 0
+  property real freeContextLocalY: 0
+  property bool freeContextMenuOpen: false
+
+  QtObject {
+    id: freeContextMenuController
+    function close() {
+      root.freeContextMenuOpen = false
+    }
+  }
+
+  function openFreeContextMenu(slot, localX, localY) {
+    if (!slot) return
+    hideTooltip(slot.isTrayApp ? slot : slot.activeItem)
+    freeContextSlot = slot
+    freeContextLocalX = localX
+    freeContextLocalY = localY
+    freeContextMenuOpen = true
+  }
+
+  function setFreeTrayPinned(id, pinned, moduleName) {
+    if (!id || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    var trayId = moduleName || "omarchy.tray"
+    root.shell.mutateShellConfig(function(config) {
+      var layout = config.bar && config.bar.layout
+      if (!layout) return
+      for (var r = 0; r < Util.barSections.length; r++) {
+        var list = layout[Util.barSections[r]]
+        if (!Array.isArray(list)) continue
+        for (var i = 0; i < list.length; i++) {
+          if (canonicalWidgetId(entryId(list[i])) !== trayId) continue
+          var entry = Util.normalizeLayoutEntry(list[i])
+          BarModel.setFreeTrayPinned(config.bar, id, pinned, entry)
+          list[i] = entry
+          return
+        }
+      }
+    })
+  }
+
+  function moveTrayItemToBar(id, ratio) {
+    var iid = String(id || "")
+    if (!iid || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    var r = isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0.76
+    var key = "trayapp:" + iid
+    root.freePriorityKey = key
+    root.shell.mutateShellConfig(function(config) {
+      if (!Util.isPlainObject(config.bar)) config.bar = {}
+      BarModel.setFreeTrayPinned(config.bar, iid, true)
+      if (!Util.isPlainObject(config.bar.freePositions)) config.bar.freePositions = {}
+      config.bar.freePositions[key] = Math.round(r * 10000) / 10000
+    })
+  }
+
+  function reorderTrayDrawerItem(fromId, toId, after) {
+    var src = String(fromId || "")
+    var dst = String(toId || "")
+    if (!src || !dst || src === dst || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    root.shell.mutateShellConfig(function(config) {
+      if (!Util.isPlainObject(config.bar)) config.bar = {}
+      var list = Array.isArray(config.bar.freeTrayDrawer) ? config.bar.freeTrayDrawer.map(function(v) { return String(v) }) : []
+      if (list.indexOf(src) === -1) list.push(src)
+      if (list.indexOf(dst) === -1) list.push(dst)
+      list = list.filter(function(v) { return v !== src })
+      var idx = list.indexOf(dst)
+      if (idx === -1) list.push(src)
+      else list.splice(after ? idx + 1 : idx, 0, src)
+      config.bar.freeTrayDrawer = list
+    })
+  }
+
+  function moveFreeSlotToTray(slot) {
+    if (!slot || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    if (slot.isTrayApp) {
+      var iid = String(slot.trayItem && slot.trayItem.id || "")
+      if (!iid) return
+      root.shell.mutateShellConfig(function(config) {
+        if (!Util.isPlainObject(config.bar)) config.bar = {}
+        BarModel.setFreeTrayPinned(config.bar, iid, false)
+      })
+      return
+    }
+    var sections = layoutWidgets.sections
+    var fromList = sections[slot.region] || []
+    var fromIndex = fromList.indexOf(slot.widgetKey)
+    if (fromIndex < 0) return
+    var id = entryId(slot.entry)
+    var move = {
+      key: slot.widgetKey,
+      from: { region: slot.region, index: fromIndex, id: id },
+      to: { region: "tray", index: -1 },
+      keys: JSON.stringify(sections)
+    }
+    moveLayoutWidget(move)
+  }
+
+  function alignFreeSlot(slot, ratio) {
+    if (!slot || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    var key = freeStableKeyForSlot(slot)
+    if (!key) return
+    root.freePriorityKey = key
+    root.shell.mutateShellConfig(function(config) {
+      if (!Util.isPlainObject(config.bar)) config.bar = {}
+      if (!Util.isPlainObject(config.bar.freePositions)) config.bar.freePositions = {}
+      config.bar.freePositions[key] = ratio
+      if (config.bar.freeCenterLockKey === key) config.bar.freeCenterLockKey = ""
+    })
+  }
+
+  function toggleFreeCenterLock(slot) {
+    if (!slot || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    var key = freeStableKeyForSlot(slot)
+    if (!key) return
+    var locking = root.freeCenterLockKey !== key
+    root.freePriorityKey = key
+    root.shell.mutateShellConfig(function(config) {
+      if (!Util.isPlainObject(config.bar)) config.bar = {}
+      if (!Util.isPlainObject(config.bar.freePositions)) config.bar.freePositions = {}
+      if (locking) {
+        config.bar.freeCenterLockKey = key
+        config.bar.freePositions[key] = 0.5
+      } else {
+        config.bar.freeCenterLockKey = ""
+      }
+    })
+  }
+
+  PopupCard {
+    id: freeContextMenuPopup
+    anchorItem: root.freeContextSlot || root
+    owner: freeContextMenuController
+    bar: root
+    open: root.freeContextMenuOpen && !!root.freeContextSlot
+    padding: Style.space(6)
+    borderColor: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+    contentWidth: freeContextMenuPopup.fittedContentWidth(Style.space(220))
+    contentHeight: freeContextMenuPopup.fittedContentHeight(freeCtxCol.implicitHeight, Style.space(360))
+
+    readonly property var targetSlot: root.freeContextSlot
+    readonly property string targetKey: targetSlot ? root.freeStableKeyForSlot(targetSlot) : ""
+    readonly property string targetTitle: {
+      if (!targetSlot) return ""
+      if (targetSlot.isTrayApp && targetSlot.trayItem)
+        return String(targetSlot.trayItem.title || targetSlot.trayItem.tooltipTitle || targetSlot.trayItem.id || "")
+      var cid = root.canonicalWidgetId(targetSlot.moduleName)
+      var meta = root.barWidgetRegistry && typeof root.barWidgetRegistry.metadataFor === "function"
+        ? root.barWidgetRegistry.metadataFor(cid) : null
+      return meta && meta.displayName ? String(meta.displayName) : String(targetSlot.moduleName || "")
+    }
+    readonly property bool targetLocked: targetKey !== "" && root.freeCenterLockKey === targetKey
+    readonly property bool isTrayContainer: !!targetSlot && !targetSlot.isTrayApp && (root.canonicalWidgetId(targetSlot.moduleName) === "omarchy.tray" || targetSlot.hostsTraySection)
+    readonly property bool hasWidgetRightClick: !!targetSlot && !targetSlot.isTrayApp && !isTrayContainer && root.moduleClickTargetAt(targetSlot, root.freeContextLocalX, root.freeContextLocalY) !== null
+
+    component CtxMenuItem: Item {
+      id: ctxItem
+      property string iconGlyph: ""
+      property string labelText: ""
+      property bool checked: false
+      property bool accentText: false
+      signal triggered()
+
+      width: freeCtxCol.width
+      implicitHeight: Style.space(30)
+
+      Rectangle {
+        anchors.fill: parent
+        radius: Math.max(2, Style.cornerRadius)
+        color: ctxMouse.containsMouse ? Style.hoverFillFor(root.foreground, root.foreground) : "transparent"
+      }
+
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.left: parent.left
+        anchors.leftMargin: Style.space(8)
+        width: Style.space(18)
+        horizontalAlignment: Text.AlignHCenter
+        textFormat: Text.PlainText
+        text: ctxItem.iconGlyph
+        color: ctxItem.accentText || ctxItem.checked ? root.urgent : root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.left: parent.left
+        anchors.leftMargin: Style.space(32)
+        anchors.right: ctxCheck.left
+        anchors.rightMargin: Style.space(6)
+        textFormat: Text.PlainText
+        text: ctxItem.labelText
+        color: ctxItem.accentText || ctxItem.checked ? root.urgent : root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        elide: Text.ElideRight
+      }
+
+      Text {
+        id: ctxCheck
+        visible: ctxItem.checked
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: parent.right
+        anchors.rightMargin: Style.space(8)
+        textFormat: Text.PlainText
+        text: "\uf00c"
+        color: root.urgent
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+
+      MouseArea {
+        id: ctxMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+          freeContextMenuController.close()
+          ctxItem.triggered()
+        }
+      }
+    }
+
+    Column {
+      id: freeCtxCol
+      width: parent.width
+      spacing: Style.space(2)
+
+      Text {
+        visible: freeContextMenuPopup.targetTitle !== ""
+        width: parent.width - Style.space(16)
+        x: Style.space(8)
+        bottomPadding: Style.space(4)
+        textFormat: Text.PlainText
+        text: freeContextMenuPopup.targetTitle
+        color: Qt.darker(root.foreground, 1.45)
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
+        elide: Text.ElideRight
+      }
+
+      CtxMenuItem {
+        iconGlyph: "\uf036"
+        labelText: Commons.I18n.t("bar.free.flushLeft")
+        onTriggered: root.alignFreeSlot(freeContextMenuPopup.targetSlot, 0.0)
+      }
+
+      CtxMenuItem {
+        iconGlyph: "\uf037"
+        labelText: Commons.I18n.t("bar.free.center")
+        onTriggered: root.alignFreeSlot(freeContextMenuPopup.targetSlot, 0.5)
+      }
+
+      CtxMenuItem {
+        iconGlyph: "\uf038"
+        labelText: Commons.I18n.t("bar.free.flushRight")
+        onTriggered: root.alignFreeSlot(freeContextMenuPopup.targetSlot, 1.0)
+      }
+
+      CtxMenuItem {
+        iconGlyph: freeContextMenuPopup.targetLocked ? "\uf09c" : "\uf023"
+        labelText: freeContextMenuPopup.targetLocked ? Commons.I18n.t("bar.free.unlockCenter") : Commons.I18n.t("bar.free.lockCenter")
+        checked: freeContextMenuPopup.targetLocked
+        onTriggered: root.toggleFreeCenterLock(freeContextMenuPopup.targetSlot)
+      }
+
+      Item {
+        width: freeCtxCol.width
+        implicitHeight: Style.space(9)
+        Rectangle {
+          anchors.left: parent.left
+          anchors.leftMargin: Style.space(8)
+          anchors.right: parent.right
+          anchors.rightMargin: Style.space(8)
+          anchors.verticalCenter: parent.verticalCenter
+          height: 1
+          color: Commons.Color.popups.border
+          opacity: 0.45
+        }
+      }
+
+      CtxMenuItem {
+        visible: !!freeContextMenuPopup.targetSlot && freeContextMenuPopup.targetSlot.isTrayApp
+        iconGlyph: "\uf0c9"
+        labelText: Commons.I18n.t("bar.free.appMenu")
+        onTriggered: {
+          var s = freeContextMenuPopup.targetSlot
+          if (s && s.trayItem) root.openFreeTrayMenu(s.trayItem, s, { x: root.freeContextLocalX, y: root.freeContextLocalY })
+        }
+      }
+
+      CtxMenuItem {
+        visible: freeContextMenuPopup.isTrayContainer
+        iconGlyph: "\uf013"
+        labelText: Commons.I18n.t("bar.free.manageTray")
+        onTriggered: {
+          var s = freeContextMenuPopup.targetSlot
+          if (s && s.activeItem && "managePopupOpen" in s.activeItem) s.activeItem.managePopupOpen = true
+        }
+      }
+
+      CtxMenuItem {
+        visible: freeContextMenuPopup.hasWidgetRightClick
+        iconGlyph: "\uf245"
+        labelText: Commons.I18n.t("bar.free.widgetAction")
+        onTriggered: {
+          var s = freeContextMenuPopup.targetSlot
+          if (s) root.pressModuleClickTarget(s, Qt.RightButton, root.freeContextLocalX, root.freeContextLocalY)
+        }
+      }
+
+      CtxMenuItem {
+        visible: !!freeContextMenuPopup.targetSlot && !freeContextMenuPopup.isTrayContainer
+        iconGlyph: "\uf01c"
+        labelText: Commons.I18n.t("bar.free.addToTray")
+        onTriggered: root.moveFreeSlotToTray(freeContextMenuPopup.targetSlot)
+      }
+
+      CtxMenuItem {
+        visible: !!freeContextMenuPopup.targetSlot && !freeContextMenuPopup.isTrayContainer
+        iconGlyph: "\uf00d"
+        labelText: Commons.I18n.t("bar.free.removeFromBar")
+        onTriggered: {
+          var s = freeContextMenuPopup.targetSlot
+          if (s) {
+            root.barDragSource = s
+            root.barDragWindow = root.slotWindow(s)
+            root.barDragScreen = root.barDragWindow ? root.barDragWindow.screen : null
+            var pt = s.mapToItem(null, s.width / 2, s.height / 2)
+            var sp = root.barDragScreenPoint(pt)
+            root.barDragScreenX = sp.x
+            root.barDragScreenY = sp.y
+            root.barDragOffsetX = s.width / 2
+            root.barDragOffsetY = s.height / 2
+            root.barDragExtent = Math.ceil(root.vertical ? s.widgetHeight : s.widgetWidth)
+            root.removeBarDrag(s)
+          }
+        }
+      }
+    }
+  }
+
+  component FreeBarCanvas: Item {
+    id: freeBarCanvas
+
+    property bool active: false
+    property var window: null
+    property var pool: null
+    property var freeSlots: []
+
+    readonly property real edgeMargin: Style.space(8)
+    readonly property real itemGap: Style.space(4)
+    readonly property real barSpan: root.vertical ? height : width
+
+    function registerFreeSlot(slot) {
+      if (!slot || freeSlots.indexOf(slot) !== -1) return
+      freeSlots = freeSlots.concat([slot])
+    }
+
+    function unregisterFreeSlot(slot) {
+      freeSlots = freeSlots.filter(function(item) { return item !== slot })
+    }
+
+    readonly property var resolvedPositions: {
+      if (!active || barSpan <= 0) return ({})
+      var items = []
+      for (var i = 0; i < freeSlots.length; i++) {
+        var slot = freeSlots[i]
+        if (!slot || !slot.visible) continue
+        var key = String(slot.freeKey || "")
+        if (!key) continue
+        var ratio = root.freeDragKey === key && root.freeDragRatio >= 0
+          ? root.freeDragRatio
+          : slot.currentRatio
+        items.push({
+          key: key,
+          size: Math.max(0, slot.slotLength),
+          ratio: ratio,
+          order: slot.defaultOrder
+        })
+      }
+      var priority = root.freeDragKey || root.freePriorityKey
+      return BarModel.resolveFreePositions(items, barSpan, edgeMargin, itemGap, priority, root.freeCenterLockKey)
+    }
+
+    readonly property bool draggingHere: freeBarCanvas.active && !!root.barDragSource && root.freeDragKey !== "" && root.sameWindow(root.barDragWindow, freeBarCanvas.window)
+    readonly property bool centerSnapped: draggingHere && root.freeCenterLockKey === "" && Math.abs(root.freeDragRatio - 0.5) < 0.001
+
+    Rectangle {
+      visible: freeBarCanvas.draggingHere && root.freeCenterLockKey === ""
+      z: 90
+      width: root.vertical ? parent.width - Style.space(6) : (freeBarCanvas.centerSnapped ? 2 : 1)
+      height: root.vertical ? (freeBarCanvas.centerSnapped ? 2 : 1) : parent.height - Style.space(6)
+      x: root.vertical ? Style.space(3) : Math.round((parent.width - width) / 2)
+      y: root.vertical ? Math.round((parent.height - height) / 2) : Style.space(3)
+      color: freeBarCanvas.centerSnapped ? Commons.Color.accent : root.barForeground
+      opacity: freeBarCanvas.centerSnapped ? 0.9 : 0.35
+    }
+
+    Repeater {
+      model: ScriptModel {
+        objectProp: "widgetKey"
+        values: freeBarCanvas.active && freeBarCanvas.pool ? root.freeKeyMap.order : []
+      }
+
+      delegate: FreeModuleSlot {
+        required property var modelData
+        required property int index
+        freeCanvas: freeBarCanvas
+        widgetKey: modelData.widgetKey
+        freeKey: modelData.stableKey
+        region: modelData.region
+        defaultRatio: BarModel.defaultFreeRatio(modelData.region, modelData.index, modelData.count)
+        defaultOrder: index
+        pool: freeBarCanvas.pool
+        window: freeBarCanvas.window
+      }
+    }
+
+    Repeater {
+      model: freeBarCanvas.active ? root.freeTrayItems : []
+
+      delegate: FreeTraySlot {
+        required property var modelData
+        required property int index
+        freeCanvas: freeBarCanvas
+        trayItem: modelData
+        defaultOrder: 1000 + index
+        window: freeBarCanvas.window
+      }
+    }
+  }
+
+  component FreeModuleSlot: Item {
+    id: slot
+
+    required property var freeCanvas
+    property string widgetKey: ""
+    property string freeKey: ""
+    property string region: ""
+    property real defaultRatio: 0.5
+    property int defaultOrder: 0
+    property var pool: null
+    property var window: null
+    property var host: null
+
+    readonly property bool isTrayApp: false
+    readonly property var entry: host ? host.entry : null
+    readonly property string moduleName: host ? host.moduleName : ""
+    readonly property var activeItem: host ? host.activeItem : null
+    readonly property bool hovered: moduleHover.hovered
+    readonly property bool dragSource: root.barDragSource === slot
+    readonly property bool removalPending: root.isPendingRemoval(widgetKey)
+    readonly property bool panelOpen: root.activePopout === slot.activeItem
+    readonly property real currentRatio: root.freePositions[freeKey] !== undefined
+      ? Number(root.freePositions[freeKey])
+      : defaultRatio
+    readonly property string fixedEdge: {
+      var r = currentRatio
+      if (r < 0.25) return "start"
+      if (r > 0.75) return "end"
+      return "center"
+    }
+    readonly property real panelIndicatorExtent: {
+      var mark = panelIndicatorItem
+      if (mark) return Math.max(Style.space(10), Math.round((root.vertical ? mark.height : mark.width) * 0.55))
+      var key = root.vertical ? "openPanelIndicatorHeight" : "openPanelIndicatorWidth"
+      var hint = activeItem && key in activeItem ? activeItem[key] : undefined
+      if (hint !== undefined && hint !== null && hint > 0) return Math.round(hint)
+      return Math.max(Style.space(10), Math.round((root.vertical ? slot.widgetHeight : slot.widgetWidth) * 0.55))
+    }
+    readonly property Item panelIndicatorItem: activeItem && "openPanelIndicatorItem" in activeItem ? activeItem.openPanelIndicatorItem : null
+    readonly property real panelIndicatorCenter: {
+      var mark = panelIndicatorItem
+      if (!mark) return (root.vertical ? widgetArea.height : widgetArea.width) / 2
+      var reveal = "revealProgress" in activeItem ? activeItem.revealProgress : 0
+      var point = mark.mapToItem(widgetArea, mark.width / 2, mark.height / 2)
+      return root.vertical ? point.y : point.x
+    }
+    readonly property bool hostsTraySection: region !== "tray" && !!activeItem && "sectionHost" in activeItem
+    readonly property bool traySectionShown: !root.freeLayout && hostsTraySection && root.traySectionDragActive && root.sameWindow(root.barDragWindow, window)
+    readonly property bool trayDropInto: hostsTraySection && root.traySectionDragActive && root.sameWindow(root.barDragWindow, window) && root.barDragRegion === "tray"
+    readonly property var traySectionGeometry: null
+
+    function traySectionNow() {
+      return null
+    }
+
+    function traySectionContains(x, y) {
+      return false
+    }
+
+    readonly property real widgetWidth: host ? host.widgetWidth : 0
+    readonly property real widgetHeight: host ? host.widgetHeight : 0
+    readonly property real slotLength: removalPending ? 0 : (root.vertical ? widgetHeight : widgetWidth)
+    readonly property Item widgetRoom: widgetArea
+    readonly property Item widgetHolder: holder
+    readonly property real resolvedPos: freeCanvas && freeCanvas.resolvedPositions[freeKey] !== undefined
+      ? freeCanvas.resolvedPositions[freeKey]
+      : (freeCanvas ? freeCanvas.edgeMargin : 0)
+
+    visible: !removalPending
+    width: widgetWidth
+    height: widgetHeight
+    x: root.vertical ? Math.round(((freeCanvas ? freeCanvas.width : 0) - width) / 2) : resolvedPos
+    y: root.vertical ? resolvedPos : Math.round(((freeCanvas ? freeCanvas.height : 0) - height) / 2)
+    z: modulePointer.dragging ? 100 : 0
+
+    Behavior on x {
+      enabled: !root.vertical && !slot.dragSource
+      NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+    }
+    Behavior on y {
+      enabled: root.vertical && !slot.dragSource
+      NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+    }
+
+    Component.onCompleted: {
+      if (pool) pool.claim(slot)
+      root.registerModuleSlot(slot)
+      if (freeCanvas) freeCanvas.registerFreeSlot(slot)
+    }
+    Component.onDestruction: {
+      if (root.barDragSource === slot) Qt.callLater(root.clearBarDrag)
+      if (freeCanvas) freeCanvas.unregisterFreeSlot(slot)
+      if (pool) pool.release(slot)
+      root.unregisterModuleSlot(slot)
+    }
+
+    HoverHandler { id: moduleHover }
+
+    Item {
+      id: widgetArea
+      anchors.fill: parent
+      opacity: slot.dragSource ? 0.22 : 1.0
+
+      RoomOutline { visible: slot.dragSource && !root.barDragRemoveArmed }
+
+      DropOutline {
+        visible: slot.trayDropInto
+        length: root.vertical ? parent.height : parent.width
+        dropInto: true
+        color: Util.alpha(Commons.Color.accent, 0.15)
+        x: root.vertical ? Math.round((parent.width - across) / 2) : 0
+        y: root.vertical ? 0 : Math.round((parent.height - across) / 2)
+      }
+
+      Item {
+        id: holder
+        anchors.centerIn: parent
+        width: slot.widgetWidth
+        height: slot.widgetHeight
+      }
+
+      DropOutline {
+        readonly property var section: slot.traySectionGeometry || { x: 0, y: 0, width: 0, height: 0 }
+        visible: slot.traySectionShown && !slot.trayDropInto && !!slot.traySectionGeometry
+        length: root.vertical ? section.height : section.width
+        x: root.vertical ? Math.round((parent.width - across) / 2) : section.x
+        y: root.vertical ? section.y : Math.round((parent.height - across) / 2)
+        z: 40
+      }
+
+      Rectangle {
+        id: freeOpenPanelIndicator
+        readonly property int inset: Style.space(2)
+        visible: opacity > 0
+        opacity: slot.panelOpen && !slot.dragSource ? 0.9 : 0
+        color: Commons.Color.accent
+        radius: Math.min(width, height) / 2
+        width: root.vertical ? Style.space(2) : slot.panelIndicatorExtent
+        height: root.vertical ? slot.panelIndicatorExtent : Style.space(2)
+        x: root.vertical
+          ? (root.position === "left" ? parent.width - width - inset : inset)
+          : Math.floor(slot.panelIndicatorCenter - width / 2)
+        y: root.vertical
+          ? Math.floor(slot.panelIndicatorCenter - height / 2)
+          : (root.position === "top" ? parent.height - height - inset : inset)
+        z: 50
+
+        Behavior on opacity {
+          NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+        }
+      }
+    }
+
+    Loader {
+      id: traySectionLoader
+      readonly property Item host: slot.hostsTraySection ? slot.activeItem.sectionHost : null
+      parent: host || slot
+      active: !!host
+      sourceComponent: traySectionComponent
+    }
+    Binding { target: traySectionLoader.item; property: "window"; value: slot.window }
+    Binding { target: traySectionLoader.item; property: "pool"; value: slot.pool }
+    Binding { target: traySectionLoader.item; property: "fixedEdge"; value: slot.hostsTraySection && slot.activeItem.sectionEdge || "center" }
+
+    MouseArea {
+      id: modulePointer
+
+      property bool dragging: false
+      property bool suppressClick: false
+      property var heldTarget: null
+      property real pressedX: 0
+      property real pressedY: 0
+      readonly property bool canReorder: root.shell && typeof root.shell.mutateShellConfig === "function"
+      readonly property real dragThreshold: Style.space(4)
+
+      anchors.fill: parent
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      enabled: slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0
+      propagateComposedEvents: true
+      cursorShape: moduleHover.hovered && root.moduleClickTargetAt(slot, moduleHover.point.position.x, moduleHover.point.position.y) ? Qt.PointingHandCursor : Qt.ArrowCursor
+
+      onPressed: function(mouse) {
+        if (slot.traySectionContains(mouse.x, mouse.y)) {
+          mouse.accepted = false
+          return
+        }
+        if (mouse.button === Qt.RightButton) {
+          root.finishBarSettle()
+          root.clearBarDrag()
+          root.openFreeContextMenu(slot, mouse.x, mouse.y)
+          mouse.accepted = true
+          return
+        }
+        dragging = false
+        suppressClick = false
+        pressedX = mouse.x
+        pressedY = mouse.y
+        hold(root.moduleClickTargetAt(slot, mouse.x, mouse.y), mouse.button)
+        root.finishBarSettle()
+        root.clearBarDrag()
+      }
+
+      function hold(target, button) {
+        if (heldTarget && heldTarget !== target && "heldButtons" in heldTarget) heldTarget.heldButtons = Qt.NoButton
+        heldTarget = target && "heldButtons" in target ? target : null
+        if (heldTarget) heldTarget.heldButtons = button
+      }
+
+      onPositionChanged: function(mouse) {
+        if (!canReorder || !(mouse.buttons & Qt.LeftButton)) return
+        if (root.freeCenterLockKey !== "" && slot.freeKey === root.freeCenterLockKey) return
+
+        var distance = Math.abs(mouse.x - pressedX) + Math.abs(mouse.y - pressedY)
+        if (distance >= dragThreshold) {
+          if (!dragging) root.beginBarDrag(slot, pressedX, pressedY)
+          dragging = true
+          hold(null)
+          root.hideTooltip(slot.activeItem)
+        }
+
+        if (dragging && root.barDragSource === slot) root.updateBarDrag(slot, mouse)
+      }
+
+      onReleased: function(mouse) {
+        var wasDragging = dragging
+        hold(null)
+        dragging = false
+
+        if (wasDragging) {
+          suppressClick = true
+          root.releaseBarDrag(slot, mouse)
+          mouse.accepted = true
+        } else {
+          root.clearBarDrag()
+          mouse.accepted = false
+        }
+      }
+
+      onCanceled: {
+        dragging = false
+        suppressClick = false
+        hold(null)
+        root.clearBarDrag()
+      }
+
+      onClicked: function(mouse) {
+        if (mouse.button === Qt.RightButton) {
+          mouse.accepted = true
+          return
+        }
+        if (suppressClick) {
+          suppressClick = false
+          mouse.accepted = true
+          return
+        }
+        if (!root.pressModuleClickTarget(slot, mouse.button, mouse.x, mouse.y)) mouse.accepted = false
+      }
+    }
+  }
+
+  component FreeTraySlot: Item {
+    id: slot
+
+    required property var freeCanvas
+    required property var trayItem
+    property int defaultOrder: 1000
+    property var window: null
+
+    readonly property bool isTrayApp: true
+    readonly property bool hostsTraySection: false
+    readonly property string region: "freeTray"
+    readonly property string freeKey: "trayapp:" + String(trayItem && trayItem.id || "")
+    readonly property real defaultRatio: 0.76
+    readonly property real currentRatio: root.freePositions[freeKey] !== undefined
+      ? Number(root.freePositions[freeKey])
+      : defaultRatio
+    readonly property bool removalPending: root.isPendingRemoval(freeKey)
+    readonly property bool dragSource: root.barDragSource === slot
+    readonly property real widgetWidth: visible ? Style.bar.iconSlot : 0
+    readonly property real widgetHeight: visible ? Style.bar.iconSlot : 0
+    readonly property real slotLength: root.vertical ? widgetHeight : widgetWidth
+    readonly property alias activeItem: iconVisual
+    readonly property Item widgetRoom: iconVisual
+    readonly property bool tooltipHovered: visible && opacity > 0 && trayMouse.containsMouse
+    readonly property real resolvedPos: freeCanvas && freeCanvas.resolvedPositions[freeKey] !== undefined
+      ? freeCanvas.resolvedPositions[freeKey]
+      : (freeCanvas ? freeCanvas.edgeMargin : 0)
+
+    visible: !!trayItem && trayItem.status !== Status.Passive && !removalPending
+    width: widgetWidth
+    height: widgetHeight
+    x: root.vertical ? Math.round(((freeCanvas ? freeCanvas.width : 0) - width) / 2) : resolvedPos
+    y: root.vertical ? resolvedPos : Math.round(((freeCanvas ? freeCanvas.height : 0) - height) / 2)
+    z: trayMouse.dragging ? 100 : 0
+
+    Behavior on x {
+      enabled: !root.vertical && !slot.dragSource
+      NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+    }
+    Behavior on y {
+      enabled: root.vertical && !slot.dragSource
+      NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+    }
+
+    Component.onCompleted: if (freeCanvas) freeCanvas.registerFreeSlot(slot)
+    Component.onDestruction: {
+      if (root.barDragSource === slot) Qt.callLater(root.clearBarDrag)
+      if (freeCanvas) freeCanvas.unregisterFreeSlot(slot)
+    }
+
+    Item {
+      id: iconVisual
+      anchors.fill: parent
+      opacity: slot.dragSource ? 0.22 : 1.0
+
+      RoomOutline { visible: slot.dragSource && !root.barDragRemoveArmed }
+
+      Item {
+        x: Math.round((parent.width - width) / 2)
+        y: Math.round((parent.height - height) / 2)
+        width: Style.bar.iconSize
+        height: Style.bar.iconSize
+        readonly property bool symbolic: root.freeTrayIconIsSymbolic(slot.trayItem ? slot.trayItem.icon : "")
+
+        Image {
+          id: freeTrayIconImg
+          anchors.fill: parent
+          fillMode: Image.PreserveAspectFit
+          sourceSize.width: Math.round(Math.min(width, height) * Screen.devicePixelRatio)
+          sourceSize.height: Math.round(Math.min(width, height) * Screen.devicePixelRatio)
+          source: String(slot.trayItem && slot.trayItem.icon || "")
+          visible: !parent.symbolic
+          layer.enabled: parent.symbolic
+        }
+
+        Rectangle {
+          anchors.fill: freeTrayIconImg
+          color: root.barForeground
+          visible: parent.symbolic
+          layer.enabled: parent.symbolic
+          layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: freeTrayIconImg
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
+          }
+        }
+      }
+    }
+
+    MouseArea {
+      id: trayMouse
+
+      property bool dragging: false
+      property bool suppressClick: false
+      property real pressedX: 0
+      property real pressedY: 0
+      readonly property bool canReorder: root.shell && typeof root.shell.mutateShellConfig === "function"
+      readonly property real dragThreshold: Style.space(4)
+
+      anchors.fill: parent
+      acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+      hoverEnabled: true
+      cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+
+      onEntered: {
+        if (dragging) return
+        var tip = root.freeTrayTooltip(slot.trayItem)
+        if (tip && String(tip).trim() !== "") root.showTooltip(slot, tip)
+      }
+      onExited: root.hideTooltip(slot)
+
+      onPressed: function(mouse) {
+        if (mouse.button === Qt.RightButton) {
+          root.hideTooltip(slot)
+          root.finishBarSettle()
+          root.clearBarDrag()
+          root.openFreeContextMenu(slot, mouse.x, mouse.y)
+          mouse.accepted = true
+          return
+        }
+        dragging = false
+        suppressClick = false
+        pressedX = mouse.x
+        pressedY = mouse.y
+        root.finishBarSettle()
+        root.clearBarDrag()
+      }
+
+      onPositionChanged: function(mouse) {
+        if (!canReorder || !(mouse.buttons & Qt.LeftButton)) return
+        if (root.freeCenterLockKey !== "" && slot.freeKey === root.freeCenterLockKey) return
+
+        var distance = Math.abs(mouse.x - pressedX) + Math.abs(mouse.y - pressedY)
+        if (distance >= dragThreshold) {
+          if (!dragging) root.beginBarDrag(slot, pressedX, pressedY)
+          dragging = true
+          root.hideTooltip(slot)
+        }
+
+        if (dragging && root.barDragSource === slot) root.updateBarDrag(slot, mouse)
+      }
+
+      onReleased: function(mouse) {
+        var wasDragging = dragging
+        dragging = false
+        if (wasDragging) {
+          suppressClick = true
+          root.releaseBarDrag(slot, mouse)
+          mouse.accepted = true
+        } else {
+          root.clearBarDrag()
+        }
+      }
+
+      onCanceled: {
+        dragging = false
+        suppressClick = false
+        root.clearBarDrag()
+      }
+
+      onClicked: function(mouse) {
+        root.hideTooltip(slot)
+        if (suppressClick) {
+          suppressClick = false
+          mouse.accepted = true
+          return
+        }
+        if (!slot.trayItem) return
+        if (mouse.button === Qt.RightButton) {
+          mouse.accepted = true
+        } else if (mouse.button === Qt.MiddleButton) {
+          slot.trayItem.secondaryActivate()
+        } else if (slot.trayItem.onlyMenu) {
+          root.openFreeTrayMenu(slot.trayItem, slot, mouse)
+        } else {
+          slot.trayItem.activate()
+        }
+      }
+
+      onWheel: function(wheel) {
+        if (slot.trayItem) slot.trayItem.scroll(wheel.angleDelta.y, false)
       }
     }
   }

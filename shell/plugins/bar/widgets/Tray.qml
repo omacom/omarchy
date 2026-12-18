@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Wayland
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
@@ -13,14 +14,22 @@ BarWidget {
   moduleName: "omarchy.tray"
 
   property bool expanded: false
+  property bool freeDrawerOpen: false
+  readonly property real freeDrawerSceneX: freeDrawerCard.x
+  readonly property real freeDrawerSceneY: freeDrawerCard.y
+  readonly property real freeDrawerWidth: freeDrawerCard.width
+  readonly property real freeDrawerHeight: freeDrawerCard.height
   property bool managePopupOpen: false
   property bool trayMenuOpen: false
   property var activeTrayItem: null
   property var activeTrayAnchor: null
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color barForeground: bar ? bar.barForeground : Commons.Color.foreground
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.bar.active
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property var pinnedIds: settings.pinned instanceof Array ? settings.pinned : []
   readonly property var hiddenIds: settings.hidden instanceof Array ? settings.hidden : []
+  readonly property var drawerList: freeBarMode && Array.isArray(bar.freeTrayDrawer) ? bar.freeTrayDrawer : []
   readonly property var pinnedItems: bucket("pinned")
   readonly property var drawerItems: bucket("drawer")
   readonly property var allItems: bucket("all")
@@ -31,15 +40,14 @@ BarWidget {
   // Bar widgets dragged into the tray section sit in the drawer after the
   // app icons. The bar draws them into sectionHost, and outlines it while a
   // widget is dragged, as it does the center box.
-  property Item sectionHost: null
-  // The part of the tray section the drawer shows, in the tray ({ x, y,
-  // width, height }), or null while it shows none of it. It moves with the
-  // drawer's contents as they slide in and out, and is cut to the drawer as
-  // they are, so the bar's outline of it never reaches past the tray.
-  readonly property var sectionShown: trayContent.item ? trayContent.item.sectionShown : null
+  property Item sectionHost: freeBarMode ? freeDrawerSectionArea : inlineSectionHost
+  property Item inlineSectionHost: null
+  readonly property var sectionShown: freeBarMode ? null : (trayContent.item ? trayContent.item.sectionShown : null)
   readonly property int sectionCount: bar && bar.layoutConfig && Array.isArray(bar.layoutConfig.tray) ? bar.layoutConfig.tray.length : 0
   readonly property real sectionExtent: sectionHost ? (vertical ? sectionHost.implicitHeight : sectionHost.implicitWidth) : 0
-  readonly property bool hasDrawer: allItems.length > 0 || sectionCount > 0 || barDragging
+  readonly property bool freeBarMode: !!root.bar && root.bar.freeLayout === true
+    && (!root.QsWindow.window || root.QsWindow.window.useFreeLayout !== false)
+  readonly property bool hasDrawer: freeBarMode || allItems.length > 0 || sectionCount > 0 || barDragging
   readonly property int drawerExtent: drawerCount * trayItemExtent + Math.max(0, drawerCount - 1) * trayItemGap + sectionExtent
   // A widget being dragged along the bar opens the drawer, to show where it
   // can go, and so does any panel open from the tray or the tray section.
@@ -50,7 +58,7 @@ BarWidget {
   // Expand briskly on hover and collapse slightly faster so the drawer stays crisp.
   readonly property int expandDuration: 200
   readonly property int collapseDuration: 135
-  readonly property bool drawerOpen: expanded || holdOpen
+  readonly property bool drawerOpen: !freeBarMode && (expanded || holdOpen)
   property real revealProgress: 0
   readonly property real revealExtent: drawerExtent * revealProgress
   // The pinned icons sit against the tray's fixed edge with the chevron past
@@ -194,6 +202,7 @@ BarWidget {
   function classifyItem(item) {
     var iid = String(item.id || "")
     if (hiddenIds.indexOf(iid) !== -1) return "hidden"
+    if (freeBarMode) return drawerList.indexOf(iid) === -1 ? "pinned" : "drawer"
     if (pinnedIds.indexOf(iid) !== -1) return "pinned"
     return "drawer"
   }
@@ -204,17 +213,21 @@ BarWidget {
   }
 
   function bucket(category) {
+    if (freeBarMode && category === "pinned") return []
     var values = SystemTray.items.values
     var result = []
     for (var i = 0; i < values.length; i++) {
       var item = values[i]
       if (item.status === Status.Passive) continue
       if (ownedByOmarchy(item)) continue
-      if (category === "all") {
-        result.push(item)
-        continue
-      }
-      if (classifyItem(item) === category) result.push(item)
+      if (category === "all" || classifyItem(item) === category) result.push(item)
+    }
+    if (freeBarMode && category === "drawer" && result.length > 1) {
+      result.sort(function(a, b) {
+        var ia = drawerList.indexOf(String(a && a.id || ""))
+        var ib = drawerList.indexOf(String(b && b.id || ""))
+        return (ia === -1 ? 9999 : ia) - (ib === -1 ? 9999 : ib)
+      })
     }
     return result
   }
@@ -226,6 +239,10 @@ BarWidget {
   }
 
   function togglePin(iid) {
+    if (freeBarMode) {
+      root.bar.setFreeTrayPinned(iid, classifyItem({ id: iid }) !== "pinned")
+      return
+    }
     var p = pinnedIds.slice(), h = hiddenIds.slice()
     var idx = p.indexOf(iid)
     if (idx !== -1) p.splice(idx, 1)
@@ -314,6 +331,7 @@ BarWidget {
         visible: root.hasDrawer
 
         HoverHandler {
+          enabled: !root.freeBarMode
           onHoveredChanged: root.expanded = hovered
         }
 
@@ -323,9 +341,14 @@ BarWidget {
           width: implicitWidth
           height: implicitHeight
           x: root.fixedAtStart ? root.revealExtent : 0
-          text: root.fixedAtStart ? "\uf054" : "\uf053"
+          text: root.freeBarMode ? "" : (root.fixedAtStart ? "\uf054" : "\uf053")
+          iconComponent: root.freeBarMode ? iconsTrayComponent : null
+          active: root.freeBarMode && root.freeDrawerOpen
+          tooltipText: root.freeBarMode ? Commons.I18n.t("tray.iconsTray") : ""
           onPressed: function(button) {
-            if (button === Qt.LeftButton || button === Qt.RightButton) root.managePopupOpen = !root.managePopupOpen
+            if (button === Qt.RightButton) root.managePopupOpen = !root.managePopupOpen
+            else if (root.freeBarMode) root.freeDrawerOpen = !root.freeDrawerOpen
+            else if (button === Qt.LeftButton) root.managePopupOpen = !root.managePopupOpen
           }
         }
 
@@ -404,6 +427,7 @@ BarWidget {
         visible: root.hasDrawer
 
         HoverHandler {
+          enabled: !root.freeBarMode
           onHoveredChanged: root.expanded = hovered
         }
 
@@ -413,10 +437,15 @@ BarWidget {
           width: implicitWidth
           height: implicitHeight
           y: root.fixedAtStart ? root.revealExtent : 0
-          text: root.fixedAtStart ? "\uf054" : "\uf053"
-          textRotation: 90
+          text: root.freeBarMode ? "" : (root.fixedAtStart ? "\uf054" : "\uf053")
+          iconComponent: root.freeBarMode ? iconsTrayComponent : null
+          active: root.freeBarMode && root.freeDrawerOpen
+          tooltipText: root.freeBarMode ? Commons.I18n.t("tray.iconsTray") : ""
+          textRotation: root.freeBarMode ? 0 : 90
           onPressed: function(button) {
-            if (button === Qt.LeftButton || button === Qt.RightButton) root.managePopupOpen = !root.managePopupOpen
+            if (button === Qt.RightButton) root.managePopupOpen = !root.managePopupOpen
+            else if (root.freeBarMode) root.freeDrawerOpen = !root.freeDrawerOpen
+            else if (button === Qt.LeftButton) root.managePopupOpen = !root.managePopupOpen
           }
         }
 
@@ -470,6 +499,268 @@ BarWidget {
         Repeater {
           model: root.pinnedItems
           TrayItem {}
+        }
+      }
+    }
+  }
+
+  Component {
+    id: iconsTrayComponent
+
+    Item {
+      id: trayIconCanvas
+      width: 16
+      height: 16
+      implicitWidth: 16
+      implicitHeight: 16
+
+      readonly property color tileColor: root.freeDrawerOpen ? root.urgent : root.barForeground
+
+      Rectangle {
+        x: 0
+        y: 0
+        width: 6.6
+        height: 6.6
+        radius: 2.0
+        antialiasing: true
+        color: trayIconCanvas.tileColor
+      }
+
+      Rectangle {
+        x: 9.4
+        y: 0
+        width: 6.6
+        height: 6.6
+        radius: 2.0
+        antialiasing: true
+        color: trayIconCanvas.tileColor
+      }
+
+      Rectangle {
+        x: 0
+        y: 9.4
+        width: 6.6
+        height: 6.6
+        radius: 2.0
+        antialiasing: true
+        color: trayIconCanvas.tileColor
+      }
+
+      Rectangle {
+        x: 9.4
+        y: 9.4
+        width: 6.6
+        height: 6.6
+        radius: root.freeDrawerOpen ? 2.0 : 3.3
+        antialiasing: true
+        color: root.freeDrawerOpen ? trayIconCanvas.tileColor : "transparent"
+        border.width: root.freeDrawerOpen ? 0 : 1.7
+        border.color: trayIconCanvas.tileColor
+      }
+    }
+  }
+
+  PanelWindow {
+    id: freeDrawerPopup
+
+    readonly property bool trayPopoutActive: !!root.bar && root.bar.traySectionPopoutOpen === true
+    readonly property bool open: root.freeBarMode && (root.freeDrawerOpen || root.barDragging || trayPopoutActive)
+    readonly property bool takesInput: root.freeBarMode && root.freeDrawerOpen && !trayPopoutActive && !root.trayMenuOpen && !root.managePopupOpen
+    property bool focusPrimed: false
+    readonly property var anchorWindow: root.QsWindow ? root.QsWindow.window : null
+    readonly property var popupScreen: anchorWindow ? anchorWindow.screen : null
+    readonly property int pad: Style.space(6)
+    readonly property real barThickness: !root.bar ? 0
+      : (typeof root.bar.barSizeFor === "function" && popupScreen ? root.bar.barSizeFor(popupScreen.name) : root.bar.barSize)
+    readonly property int cardW: Math.max(Style.space(36), Math.ceil(freeDrawerRow.implicitWidth) + pad * 2 + Border.left(freeDrawerCard.borderSpec) + Border.right(freeDrawerCard.borderSpec))
+    readonly property int cardH: Math.max(Style.bar.iconSlot, Math.ceil(freeDrawerRow.implicitHeight) + pad * 2 + Border.top(freeDrawerCard.borderSpec) + Border.bottom(freeDrawerCard.borderSpec))
+
+    onTrayPopoutActiveChanged: if (trayPopoutActive) root.freeDrawerOpen = false
+
+    Timer {
+      id: freeDrawerFocusPrimeTimer
+      interval: 75
+      onTriggered: if (freeDrawerPopup.takesInput) freeDrawerPopup.focusPrimed = true
+    }
+
+    onTakesInputChanged: {
+      freeDrawerFocusPrimeTimer.stop()
+      focusPrimed = false
+      if (takesInput) {
+        if (backingWindowVisible) freeDrawerFocusPrimeTimer.restart()
+        Qt.callLater(function() {
+          if (freeDrawerPopup.takesInput) freeDrawerKeyCatcher.forceActiveFocus()
+        })
+      }
+    }
+    onBackingWindowVisibleChanged: {
+      if (takesInput && backingWindowVisible) freeDrawerFocusPrimeTimer.restart()
+    }
+
+    TransformWatcher {
+      id: freeDrawerWatcher
+      a: freeDrawerPopup.visible && freeDrawerPopup.anchorWindow ? freeDrawerPopup.anchorWindow.contentItem : null
+      b: freeDrawerPopup.visible ? root : null
+    }
+
+    readonly property point cardOrigin: {
+      const _ = freeDrawerWatcher.transform
+      var win = freeDrawerPopup.anchorWindow
+      if (!win || !win.contentItem || !root.bar) return Qt.point(Style.gapsOut, Style.gapsOut)
+      var margin = Style.gapsOut
+      var pw = cardW
+      var ph = cardH
+      var barT = barThickness
+      var areaW = freeDrawerPopup.width > 0 ? freeDrawerPopup.width : (popupScreen ? popupScreen.width : win.width)
+      var areaH = freeDrawerPopup.height > 0 ? freeDrawerPopup.height : (popupScreen ? popupScreen.height : win.height)
+      var x = win.contentItem.mapFromItem(root, root.width / 2 - pw / 2, 0).x
+      var y = barT + margin
+      if (root.bar.position === "bottom") {
+        y = areaH - barT - ph - margin
+      } else if (root.bar.position === "left") {
+        x = barT + margin
+        y = win.contentItem.mapFromItem(root, 0, root.height / 2 - ph / 2).y
+      } else if (root.bar.position === "right") {
+        x = areaW - barT - pw - margin
+        y = win.contentItem.mapFromItem(root, 0, root.height / 2 - ph / 2).y
+      }
+      x = Math.max(margin, Math.min(x, areaW - pw - margin))
+      y = Math.max(margin, Math.min(y, areaH - ph - margin))
+      return Qt.point(Math.round(x), Math.round(y))
+    }
+
+    screen: popupScreen
+    visible: open || freeDrawerCard.opacity > 0
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "omarchy-tray-drawer"
+    WlrLayershell.layer: takesInput ? WlrLayer.Overlay : WlrLayer.Top
+    WlrLayershell.keyboardFocus: takesInput
+      ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
+      : WlrKeyboardFocus.None
+    anchors {
+      top: true
+      bottom: true
+      left: true
+      right: true
+    }
+    mask: Region {
+      item: freeDrawerPopup.takesInput ? null : freeDrawerCard
+      width: freeDrawerPopup.width
+      height: freeDrawerPopup.height
+    }
+
+    Item {
+      id: freeDrawerKeyCatcher
+      focus: freeDrawerPopup.takesInput
+      Keys.onEscapePressed: root.freeDrawerOpen = false
+    }
+
+    MouseArea {
+      id: freeDrawerDismissArea
+      anchors.fill: parent
+      enabled: freeDrawerPopup.takesInput && !root.barDragging
+      acceptedButtons: Qt.AllButtons
+
+      function inBarRegion(px, py) {
+        var pos = root.bar ? root.bar.position : "top"
+        var t = freeDrawerPopup.barThickness + Style.gapsOut
+        if (pos === "bottom") return py >= freeDrawerPopup.height - t
+        if (pos === "left") return px <= t
+        if (pos === "right") return px >= freeDrawerPopup.width - t
+        return py <= t
+      }
+
+      onPressed: function(mouse) {
+        var bx = mouse.x
+        var by = mouse.y
+        var onBar = inBarRegion(bx, by)
+        root.freeDrawerOpen = false
+        if (onBar && (mouse.button === Qt.LeftButton || mouse.button === Qt.RightButton || mouse.button === Qt.MiddleButton)) {
+          var win = freeDrawerPopup.anchorWindow
+          if (win && win.contentItem && root.bar && root.bar.clickTargets) {
+            var targets = root.bar.clickTargets
+            for (var i = targets.length - 1; i >= 0; i--) {
+              var target = targets[i]
+              if (!target || !target.triggerPress || target.visible === false || target.opacity === 0 || !target.mapToItem) continue
+              if (target === expandIcon) continue
+              if (root.bar.targetBelongsToWindow && !root.bar.targetBelongsToWindow(target, win)) continue
+              if (Util.itemContainsPoint(target, win.contentItem, bx, by)) {
+                target.triggerPress(mouse.button)
+                break
+              }
+            }
+          }
+        }
+        mouse.accepted = true
+      }
+    }
+
+    BorderSurface {
+      id: freeDrawerCard
+      x: freeDrawerPopup.cardOrigin.x
+      y: freeDrawerPopup.cardOrigin.y
+      width: freeDrawerPopup.cardW
+      height: freeDrawerPopup.cardH
+      color: Commons.Color.popups.background
+      borderSpec: Border.localOrSurfaceSpec("popups", "border", Commons.Color.popups.border, Commons.Color.popups.border, Math.max(1, Style.space(2)))
+      padding: freeDrawerPopup.pad
+      radius: Style.cornerRadius
+
+      property real shown: freeDrawerPopup.open ? 1 : 0
+      Behavior on shown {
+        id: freeDrawerShowing
+        NumberAnimation {
+          duration: Style.duration(freeDrawerShowing.targetValue > 0 ? 180 : 120)
+          easing.type: Easing.Bezier
+          easing.bezierCurve: Style.easeOut
+        }
+      }
+      opacity: shown
+      scale: 0.97 + 0.03 * shown
+      transformOrigin: !root.bar || root.bar.position === "top" ? Item.Top
+        : root.bar.position === "bottom" ? Item.Bottom
+        : root.bar.position === "left" ? Item.Left : Item.Right
+
+      MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+      }
+
+      Row {
+        id: freeDrawerRow
+        x: freeDrawerCard.contentLeftInset
+        y: freeDrawerCard.contentTopInset
+        spacing: 0
+
+        Item {
+          id: freeDrawerSectionArea
+          anchors.verticalCenter: parent.verticalCenter
+          implicitWidth: childrenRect.width
+          implicitHeight: childrenRect.height
+        }
+
+        Row {
+          id: freeDrawerTrayIcons
+          visible: root.freeBarMode && root.drawerItems.length > 0
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: root.trayItemGap
+          Repeater {
+            model: root.freeBarMode ? root.drawerItems : []
+            TrayItem { iconTint: root.foreground }
+          }
+        }
+
+        Text {
+          visible: root.freeBarMode && root.sectionCount === 0 && root.drawerItems.length === 0
+          anchors.verticalCenter: parent.verticalCenter
+          padding: Style.space(6)
+          textFormat: Text.PlainText
+          text: Commons.I18n.t("tray.empty")
+          color: Qt.darker(root.foreground, 1.5)
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          font.italic: true
         }
       }
     }
@@ -574,7 +865,7 @@ BarWidget {
                 var slash = id.lastIndexOf("/")
                 return slash !== -1 ? id.substring(slash + 1) : (id || Commons.I18n.t("tray.unknown"))
               }
-              readonly property bool isPinned: root.pinnedIds.indexOf(itemId) !== -1
+              readonly property bool isPinned: root.classifyItem(modelData) === "pinned"
               readonly property bool isHidden: root.hiddenIds.indexOf(itemId) !== -1
 
               TrayIcon {
@@ -900,6 +1191,7 @@ BarWidget {
   component TrayIcon: Item {
     id: trayIconRoot
     required property var icon
+    property color tintColor: root.foreground
     readonly property bool symbolic: root.iconIsSymbolic(icon)
 
     Image {
@@ -920,7 +1212,7 @@ BarWidget {
     // keeps the source's lightness, so a dark fill stayed dark on a dark bar.
     Rectangle {
       anchors.fill: trayIconImage
-      color: root.foreground
+      color: trayIconRoot.tintColor
       visible: trayIconRoot.symbolic
       layer.enabled: trayIconRoot.symbolic
       layer.effect: MultiEffect {
@@ -932,24 +1224,20 @@ BarWidget {
     }
   }
 
-  // The tray section's place in the drawer: the bar parents its widgets here.
-  // Empty, it takes no room.
   component SectionArea: Item {
     id: sectionArea
     implicitWidth: childrenRect.width
     implicitHeight: childrenRect.height
 
-    Component.onCompleted: root.sectionHost = sectionArea
-    // The bar can tear this area down after the widget itself is gone
-    // (a plugin rescan destroys them in its own order), so unregister
-    // only while the widget is still there to unregister from.
-    Component.onDestruction: if (root && root.sectionHost === sectionArea) root.sectionHost = null
+    Component.onCompleted: root.inlineSectionHost = sectionArea
+    Component.onDestruction: if (root && root.inlineSectionHost === sectionArea) root.inlineSectionHost = null
   }
 
   component TrayItem: Item {
     id: trayItemRoot
 
     required property var modelData
+    property color iconTint: root.barForeground
 
     visible: modelData.status !== Status.Passive
     implicitWidth: visible ? root.trayItemExtent : 0
@@ -964,24 +1252,85 @@ BarWidget {
       y: Math.round((parent.height - height) / 2)
       width: Style.bar.iconSize
       height: Style.bar.iconSize
+      opacity: mouseArea.draggingOut ? 0.35 : 1.0
+      tintColor: trayItemRoot.iconTint
       icon: trayItemRoot.modelData.icon
     }
 
     MouseArea {
       id: mouseArea
+      property real pressedX: 0
+      property real pressedY: 0
+      property bool draggingOut: false
+      property bool suppressClick: false
+
       anchors.fill: parent
       acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
       hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
+      cursorShape: draggingOut ? Qt.ClosedHandCursor : Qt.PointingHandCursor
       onEntered: if (root.bar) root.bar.showTooltip(trayItemRoot, root.trayTooltip(modelData))
       onExited: if (root.bar) root.bar.hideTooltip(trayItemRoot)
       onPressed: function(mouse) {
+        draggingOut = false
+        suppressClick = false
+        pressedX = mouse.x
+        pressedY = mouse.y
         if (mouse.button === Qt.RightButton) {
           trayItemRoot.displayMenu(mouse)
           mouse.accepted = true
         }
       }
+      onPositionChanged: function(mouse) {
+        if (!root.freeBarMode || !(mouse.buttons & Qt.LeftButton)) return
+        if (!draggingOut && Math.abs(mouse.x - pressedX) + Math.abs(mouse.y - pressedY) >= Style.space(4)) {
+          draggingOut = true
+          if (root.bar) root.bar.hideTooltip(trayItemRoot)
+        }
+      }
+      onReleased: function(mouse) {
+        if (!draggingOut) return
+        draggingOut = false
+        suppressClick = true
+        var scenePt = trayItemRoot.mapToItem(null, mouse.x, mouse.y)
+        if (scenePt.x < root.freeDrawerSceneX || scenePt.x > root.freeDrawerSceneX + root.freeDrawerWidth
+            || scenePt.y < root.freeDrawerSceneY || scenePt.y > root.freeDrawerSceneY + root.freeDrawerHeight) {
+          var win = freeDrawerPopup.anchorWindow
+          var span = win ? (root.vertical ? win.height : win.width) : 1800
+          var barCoord = root.vertical ? scenePt.y : scenePt.x
+          var ratio = Math.max(0, Math.min(1, (barCoord - Style.space(8)) / Math.max(1, span - Style.space(16) - Style.bar.iconSlot)))
+          if (root.bar && typeof root.bar.moveTrayItemToBar === "function")
+            root.bar.moveTrayItemToBar(trayItemRoot.modelData.id, ratio)
+        } else if (root.bar && typeof root.bar.reorderTrayDrawerItem === "function") {
+          var rowPt = trayItemRoot.mapToItem(freeDrawerTrayIcons, mouse.x, mouse.y)
+          var bestTarget = null
+          var bestDist = 1e9
+          var bestAfter = false
+          var kids = freeDrawerTrayIcons.children
+          for (var i = 0; i < kids.length; i++) {
+            var child = kids[i]
+            if (!child || !child.visible || !child.modelData || child === trayItemRoot) continue
+            var cx = child.x + child.width / 2
+            var dist = Math.abs(rowPt.x - cx)
+            if (dist < bestDist) {
+              bestDist = dist
+              bestTarget = child.modelData.id
+              bestAfter = rowPt.x >= cx
+            }
+          }
+          if (bestTarget) root.bar.reorderTrayDrawerItem(trayItemRoot.modelData.id, bestTarget, bestAfter)
+        }
+        mouse.accepted = true
+      }
+      onCanceled: {
+        draggingOut = false
+        suppressClick = false
+      }
       onClicked: function(mouse) {
+        if (suppressClick) {
+          suppressClick = false
+          mouse.accepted = true
+          return
+        }
         if (mouse.button === Qt.RightButton) {
           mouse.accepted = true
         } else if (mouse.button === Qt.MiddleButton) {
