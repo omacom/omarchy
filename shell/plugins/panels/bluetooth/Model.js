@@ -75,12 +75,11 @@ function bluetoothSinkMatchesDevice(node, device) {
   var text = nodeText(node)
   if (address !== "" && normalizedAddress(text).indexOf(address) !== -1) return true
 
-  var labels = [device.name, device.deviceName]
-  for (var i = 0; i < labels.length; i++) {
-    var label = String(labels[i] || "").trim().toLowerCase()
-    if (label !== "" && text.indexOf(label) !== -1) return true
-  }
-  return false
+  // Audio sinks report the hardware name; a user-set alias is not a reliable
+  // match and can collide with an unrelated local output.
+  var label = String(device.deviceName || "").trim().toLowerCase()
+  if (label === "") label = String(device.name || "").trim().toLowerCase()
+  return label !== "" && text.indexOf(label) !== -1
 }
 
 function sortedByLabel(devices) {

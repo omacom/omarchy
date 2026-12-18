@@ -124,6 +124,19 @@ assert(
   'bluetooth matches audio sinks by the hardware name when an alias differs'
 )
 assert(
+  !bluetooth.bluetoothSinkMatchesDevice(
+    {
+      isSink: true,
+      isStream: false,
+      ready: true,
+      name: 'alsa_output.usb-speaker',
+      properties: { 'device.product.name': 'USB Speaker' }
+    },
+    { address: '11:22:33:44:55:66', name: 'Speaker', deviceName: 'JBL Go 3' }
+  ),
+  'bluetooth does not match an unrelated audio sink by a generic alias'
+)
+assert(
   bluetooth.bluetoothSinkMatchesDevice(
     {
       isSink: true,
