@@ -20,16 +20,18 @@ cat >"$STUB_DIR/omarchy-plugin-list" <<'STUB'
 cat "$FAKE_PLUGINS"
 STUB
 
-for command in omarchy-plugin-enable omarchy-plugin-disable; do
+for command in omarchy-plugin-enable omarchy-plugin-disable omarchy-plugin-remove; do
   cat >"$STUB_DIR/$command" <<'STUB'
 #!/bin/bash
 printf '%s %s\n' "${0##*/}" "$*" >>"$FAKE_CALLS"
 STUB
 done
 
-# Records the rows it was offered, then answers with the pick under test.
+# Records the rows it was offered and how it was asked, then answers with the
+# pick under test.
 cat >"$STUB_DIR/omarchy-menu-select" <<'STUB'
 #!/bin/bash
+printf '%s\n' "$@" >"$FAKE_ARGS"
 cat >"$FAKE_ROWS"
 printf '%s\n' "$FAKE_PICK"
 STUB
@@ -58,10 +60,12 @@ pick() {
     FAKE_PLUGINS="$TMPDIR/plugins.json" \
     FAKE_CALLS="$TMPDIR/calls" \
     FAKE_ROWS="$TMPDIR/rows" \
+    FAKE_ARGS="$TMPDIR/args" \
     FAKE_PICK="$choice" \
     "$ROOT/bin/omarchy-menu-plugin" "$verb" >/dev/null 2>&1
 
   ROWS=$(cat "$TMPDIR/rows")
+  ARGS=$(cat "$TMPDIR/args" 2>/dev/null || true)
   CALLS=$(cat "$TMPDIR/calls")
 }
 
@@ -82,10 +86,23 @@ pass "picker offers the id as subtext on every row"
   || fail "picker acts on the row that was picked, not the one that shares its name" "$CALLS"
 pass "picker acts on the row that was picked, not the one that shares its name"
 
+# Remove deletes in the menu, which asks first, so the pick itself is the
+# delete and nothing opens a terminal.
 pick remove "$(printf 'Clock\ttester.clock')"
-[[ $CALLS == *"omarchy-plugin-remove tester.clock"* ]] \
-  || fail "picker removes the plugin whose row was picked" "$CALLS"
-pass "picker removes the plugin whose row was picked"
+grep -qx -- '--on-delete' <<<"$ARGS" \
+  || fail "remove picker deletes on pick" "$ARGS"
+[[ $CALLS != *"omarchy-plugin-remove"* && $CALLS != *"terminal:"* ]] \
+  || fail "remove picker leaves the removal to the menu" "$CALLS"
+pass "remove picker deletes on pick and leaves the removal to the menu"
+
+# The menu hands a deleted row back as "<name>\t<id>"; the plugin goes by id.
+: >"$TMPDIR/calls"
+HOME="$TMPDIR/home" PATH="$STUB_DIR:$PATH" FAKE_CALLS="$TMPDIR/calls" \
+  "$ROOT/bin/omarchy-menu-plugin" delete "$(printf 'Clock\ttester.clock')" >/dev/null 2>&1 ||
+  fail "delete fails on a plugin it can remove" "$(cat "$TMPDIR/calls")"
+grep -qx 'omarchy-plugin-remove tester.clock --yes' "$TMPDIR/calls" ||
+  fail "delete removes the plugin of the row it was handed" "$(cat "$TMPDIR/calls")"
+pass "delete removes the plugin of the row it was handed"
 
 # Clone offers only first-party plugins that no installed clone points back at,
 # then hands the pick to the clone command, which opens the result in $EDITOR.

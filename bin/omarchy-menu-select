@@ -3,7 +3,7 @@
 # omarchy:summary=Pick one or multiple options from a menu
 # omarchy:group=menu
 # omarchy:name=select
-# omarchy:args=prompt [option...] [-- --multiple --selected <value> --on-change <command-json> --change-key <key> --width <pixels> --maxheight <pixels>]
+# omarchy:args=prompt [option...] [-- --multiple --selected <value> --on-change <command-json> --change-key <key> --on-delete <command-json> --width <pixels> --maxheight <pixels>]
 # omarchy:examples=omarchy menu select Format jpg png|omarchy-menu-select Resolution 4k 1080p 720p -- --width 400
 
 # An option may lead with an icon, as "<glyph><TAB><label>", and may trail a
@@ -17,6 +17,12 @@
 # JSON appended, applies immediately, and needs no Apply row. A successful
 # command may print a JSON array of actual selections to update the checkmarks.
 # --selected takes a returned value (label plus any subtext), and can be repeated.
+
+# --on-delete takes a JSON command array and makes a single-select request a
+# list for removing things, the way the launcher uninstalls an app: Enter or
+# Delete on a row asks in the menu, with Cancel selected, and confirming runs
+# the command on its own with the row's value appended. The request then ends
+# as a cancel.
 
 set -euo pipefail
 
@@ -34,6 +40,7 @@ menu_maxheight=""
 multiple=0
 on_change="[]"
 change_key=""
+on_delete="[]"
 selected=()
 
 while (( $# > 0 )); do
@@ -59,6 +66,14 @@ while (( $# > 0 )); do
           ;;
         --multiple)
           multiple=1
+          ;;
+        --on-delete)
+          shift
+          if (( $# == 0 )); then
+            echo "omarchy-menu-select: --on-delete requires a JSON command array" >&2
+            exit 1
+          fi
+          on_delete="$1"
           ;;
         --selected)
           shift
@@ -122,6 +137,7 @@ payload=$(
     --argjson multiple "$( (( multiple )) && echo true || echo false )" \
     --argjson onChange "$on_change" \
     --arg changeKey "$change_key" \
+    --argjson onDelete "$on_delete" \
     '
       {
         mode: "select",
@@ -131,6 +147,7 @@ payload=$(
         selected: (if length == 0 then [] else split("\u0000")[:-1] end),
         onChange: $onChange,
         changeKey: $changeKey,
+        onDelete: $onDelete,
         selectionFile: $selectionFile,
         doneFile: $doneFile
       }

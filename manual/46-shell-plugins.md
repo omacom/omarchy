@@ -53,11 +53,13 @@ With no id it updates every plugin you added from git. It shows you the diff bef
 
 ### Removing
 
+Pick the plugin under _Remove > Plugin_ in the Omarchy menu, next to the themes, web apps, and TUIs you remove there, or from the terminal:
+
 ```
 omarchy plugin remove acme.weather
 ```
 
-Removal disables the plugin first, then deletes it if it came from git (the repo is still online), or unlinks it if it's a symlink. A hand-made plugin folder with no git repo is moved to a timestamped backup inside the plugins directory instead of being deleted outright.
+Removal disables the plugin first, then deletes it if it came from git (the repo is still online), or unlinks it if it's a symlink. A hand-made plugin folder with no git repo is moved to a timestamped backup inside the plugins directory instead of being deleted outright. From the menu, it asks you to confirm in the menu itself, the way uninstalling an app does, with Cancel selected, and a notification tells you where a backup went.
 
 ## Cloning a built-in to modify it
 
