@@ -16,16 +16,18 @@ fi
 unit=/etc/systemd/system/omarchy-zenbook-a16-nvme-gen3.service
 [[ -e $unit ]] || exit 0
 
+# Leave the cap in place for kernels outside the Omarchy package.
+running=$(uname -r)
+[[ $running == *-omarchy ]] || exit 0
+
 fixed=7.3.8-23
 kernel_pkg=$(pacman -Q linux-omarchy 2>/dev/null) || exit 0
 installed=${kernel_pkg#* }
-running=$(uname -r)
-running=${running%-omarchy}
 if (( $(vercmp "$installed" "$fixed") < 0 )); then
   echo "Waiting for linux-omarchy $fixed with the dma_iova_destroy lazy fix" >&2
   exit 75
 fi
-if (( $(vercmp "$running" "$fixed") < 0 )); then
+if (( $(vercmp "${running%-omarchy}" "$fixed") < 0 )); then
   echo "Waiting for a boot into linux-omarchy $fixed before lifting the NVMe Gen3 cap" >&2
   exit 75
 fi
