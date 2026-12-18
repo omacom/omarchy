@@ -86,6 +86,8 @@ Item {
   property bool keybindingsRefreshPending: false
   property var displayRows: []
   property bool dmenuMultiple: false
+  // A single pick that Tab turns into the multi-select menu (`--allow-multiple`).
+  property bool dmenuAllowMultiple: false
   property var dmenuSelected: []
   // What the last confirmed change applied; a failed change returns the checks here.
   property var dmenuSaved: []
@@ -148,13 +150,16 @@ Item {
   property int rowPeek: Math.round(baseRowHeight * 0.55)
   property int rowSpacing: Style.spacing.xs
   property int dividerHeight: Style.space(17)
+  readonly property bool showsMultipleHint: root.mode === "select" && root.dmenuAllowMultiple
+  property int hintHeight: Math.ceil(Style.font.bodySmall * 1.5)
+  readonly property int hintSpace: root.showsMultipleHint ? root.contentSpacing + root.hintHeight : 0
   property bool searchDivider: false
   property int layoutSerial: 0
   readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
   property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
-    ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.height - Style.gapsOut * 2)
+    ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight) + hintSpace, panel.height - Style.gapsOut * 2)
     : Math.min(contentMargin * 2 + headerHeight + contentSpacing + visibleRowsHeight, panel.height - Style.gapsOut * 2)
 
   function finishRequest(selection) {
@@ -212,7 +217,7 @@ Item {
   // derived from the card height, which this value feeds.
   function availableRowsHeight() {
     var top = panel.cardTop >= 0 ? panel.cardTop : Style.gapsOut
-    var available = panel.height - top - Style.gapsOut - root.contentMargin * 2 - root.headerHeight - root.contentSpacing
+    var available = panel.height - top - Style.gapsOut - root.contentMargin * 2 - root.headerHeight - root.contentSpacing - root.hintSpace
     // The starting menu sets the ceiling along with the offset: drilling into
     // a longer submenu scrolls behind the fold instead of growing the card.
     if (panel.maxRowsHeight >= 0) available = Math.min(available, panel.maxRowsHeight)
@@ -754,6 +759,29 @@ Item {
     }
   }
 
+  // Tab in a menu opened with allowMultiple. The first tick turns the single
+  // pick into the multi-select menu, Apply row and all; every Tab after that
+  // ticks or unticks the row under the cursor.
+  function tickDmenuRow() {
+    if (displayModel.count === 0) return
+    var picked = displayModel.get(root.cursorActive ? root.selectedIndex : 0)
+    if (!picked || picked.itemId === "dmenu.apply") return
+
+    var itemId = picked.itemId
+    var value = MenuModel.dmenuValue(root.dmenuOptions[Number(itemId.substring(6))])
+    root.dmenuSelected = MenuModel.toggleDmenuSelection(root.dmenuSelected, value)
+    root.cursorActive = true
+    if (root.dmenuMultiple) {
+      root.updateDmenuChecks()
+    } else {
+      root.dmenuMultiple = true
+      root.rebuildDisplay()
+      // The Apply row lands on top; keep the cursor on the row just ticked.
+      for (var i = 0; i < displayModel.count; i++)
+        if (displayModel.get(i).itemId === itemId) root.selectedIndex = i
+    }
+  }
+
   function rebuildDisplay() {
     if (root.dmenuActive) {
       root.rebuildDmenuDisplay()
@@ -946,6 +974,9 @@ Item {
             root.updateDmenuChecks()
           }
         }
+      } else if (root.dmenuAllowMultiple) {
+        // Asked for several and picked one: the answer is still an array.
+        root.applyDmenuSelection(JSON.stringify([MenuModel.dmenuValue(root.dmenuOptions[Number(picked.itemId.substring(6))])]))
       } else {
         root.applyDmenuSelection(picked.detail ? picked.label + "\t" + picked.detail : picked.label)
       }
@@ -1065,6 +1096,7 @@ Item {
     dmenuPrompt = String(payload.prompt || (mode === "input" ? Commons.I18n.t("menu.inputPrompt") : Commons.I18n.t("menu.selectPrompt")))
     dmenuOptions = Array.isArray(payload.options) ? payload.options : []
     dmenuMultiple = mode === "select" && payload.multiple === true
+    dmenuAllowMultiple = mode === "select" && !dmenuMultiple && payload.allowMultiple === true
     dmenuOnChange = dmenuMultiple && Array.isArray(payload.onChange)
       && payload.onChange.every(function(arg) { return typeof arg === "string" }) ? payload.onChange : []
     dmenuChangeKey = String(payload.changeKey || JSON.stringify(dmenuOnChange))
@@ -1111,6 +1143,7 @@ Item {
     dmenuPrompt = root.keybindingsTitle()
     dmenuOptions = root.keybindingsOptions
     dmenuMultiple = false
+    dmenuAllowMultiple = false
     dmenuOnChange = []
     dmenuChangeKey = ""
     dmenuSelected = []
@@ -1560,6 +1593,9 @@ Item {
             if (root.filterText) root.setFilter("")
             else root.cancel()
             event.accepted = true
+          } else if (event.key === Qt.Key_Tab && root.showsMultipleHint) {
+            root.tickDmenuRow()
+            event.accepted = true
           } else if (Util.editsFilter(event, root.filterText)) {
             root.setFilter(Util.editedFilter(event, root.filterText))
             event.accepted = true
@@ -1962,6 +1998,21 @@ Item {
               width: Style.space(320)
             }
           }
+        }
+
+        Text {
+          width: parent.width
+          height: root.hintHeight
+          visible: root.showsMultipleHint
+          textFormat: Text.PlainText
+          text: root.dmenuMultiple ? Commons.I18n.t("menu.multipleActiveHint") : Commons.I18n.t("menu.multipleHint")
+          color: root.foreground
+          opacity: 0.52
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          horizontalAlignment: Text.AlignHCenter
+          verticalAlignment: Text.AlignVCenter
+          elide: Text.ElideRight
         }
 
         Item {
