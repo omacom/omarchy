@@ -121,6 +121,41 @@ auth required pam_unix.so
   'polkit detects fingerprint even behind a clamshell gate'
 )
 assert(
+  polkit.fingerprintConfiguredFromPamConfig(`
+# Touch ID (aurora-sep): a fingerprint, or else the password.
+-auth      sufficient   pam_fprintd.so
+auth       include      system-auth
+`),
+  'polkit detects fingerprint with optional -auth PAM prefix'
+)
+assert(
+  polkit.fingerprintConfiguredFromPamConfig(
+    '-auth [success=done default=ignore] /usr/lib/security/pam_fprintd.so timeout=10 # Touch ID\r\n'
+  ),
+  'polkit detects fingerprint with bracketed control, module path, and inline comment'
+)
+assert(
+  polkit.fingerprintConfiguredFromPamConfig(`
+-AUTH sufficient \\\t
+  pam_fprintd.so
+auth include system-auth
+`),
+  'polkit detects fingerprint across PAM backslash line continuations'
+)
+assert(
+  !polkit.fingerprintConfiguredFromPamConfig(`
+# -auth sufficient pam_fprintd.so
+-account sufficient pam_fprintd.so
+auth include system-auth # pam_fprintd.so
+auth optional pam_exec.so /usr/bin/check pam_fprintd.so
+auth sufficient custom_pam_fprintd.so
+auth sufficient pam_fprintd.so.bak
+-auth sufficient \\ # ends this line
+  pam_fprintd.so
+`),
+  'polkit ignores comments, non-auth lines, module arguments, and partial module names'
+)
+assert(
   !polkit.fingerprintConfiguredFromPamConfig(`
 account include system-auth
 auth include system-auth
@@ -136,6 +171,9 @@ const vm = require('vm')
 const agentSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/PolkitAgent.qml'), 'utf8')
 const dialogExpr = agentSource.match(/readonly property bool dialogVisible:\s*([^\n]+)/)[1]
 const labelProgramExpr = agentSource.match(/readonly property string labelProgram:\s*([^\n]+)/)[1]
+const fingerprintModeChangedMatch = agentSource.match(/onFingerprintModeChanged:\s*([^\n]+)/)
+assert(fingerprintModeChangedMatch, 'polkit refocuses when fingerprintMode changes')
+const fingerprintModeChangedBody = fingerprintModeChangedMatch[1]
 const extractFn = (name, required = true) => {
   const m = agentSource.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
   if (!m) {
@@ -201,6 +239,7 @@ const makeScope = () => {
     succeededBody,
     cancelledBody,
     `function onAgentActiveChanged(isActive) { ${activeHandler} }`,
+    `function onFingerprintModeChanged() { ${fingerprintModeChangedBody} }`,
   ].filter(Boolean).join('\n'), scope)
   scope.isDialogVisible = () => vm.runInContext(`(${dialogExpr})`, scope)
   scope.getLabelProgram = () => vm.runInContext(`(${labelProgramExpr})`, scope)
@@ -288,6 +327,16 @@ const makeScope = () => {
   s.cancelRevealed = true
   s.beginFlow()
   assertEqual(s.cancelRevealed, false, 'preempting an active drive prompt with polkit resets cancelRevealed')
+}
+{
+  // When fingerprintMode flips (e.g. errorTimer expires or lid state updates),
+  // keyboard focus must move between keyCatcher and passwordInput so Escape
+  // and password typing keep working.
+  const s = makeScope()
+  let scheduled = null
+  s.Qt = { callLater: fn => { scheduled = fn } }
+  s.onFingerprintModeChanged()
+  assertEqual(scheduled, s.refocus, 'changing fingerprintMode schedules refocus')
 }
 JS
 
