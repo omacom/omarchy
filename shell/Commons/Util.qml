@@ -99,8 +99,12 @@ QtObject {
       "-u", "QT_NO_XDG_DESKTOP_PORTAL",
       "-u", "OMARCHY_CHILD_QT_QPA_PLATFORMTHEME",
       "-u", "OMARCHY_STARTUP_BACKGROUND",
-      "-u", "OMARCHY_STARTUP_COVER_IMAGE"
+      "-u", "OMARCHY_STARTUP_COVER_IMAGE",
+      "-u", "OMARCHY_SHELL_GLYPH_CACHE_LIMIT_APPLIED"
     ]
+    if (Quickshell.env("OMARCHY_SHELL_GLYPH_CACHE_LIMIT_APPLIED") === "1") {
+      prefix.push("-u", "QSG_DISTANCEFIELD_MAX_TEXTURE_SIZE")
+    }
     var savedTheme = Quickshell.env("OMARCHY_CHILD_QT_QPA_PLATFORMTHEME")
     if (savedTheme && savedTheme.length > 0) prefix.push("QT_QPA_PLATFORMTHEME=" + savedTheme)
     else prefix.push("-u", "QT_QPA_PLATFORMTHEME")
