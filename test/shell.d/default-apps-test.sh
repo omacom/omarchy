@@ -15,7 +15,21 @@ terminal_log="$test_tmp/terminal-log"
 notification_log="$test_tmp/notification-log"
 setup_log="$test_tmp/setup-log"
 browser_file="$test_tmp/browser"
-mkdir -p "$mock_bin" "$test_home/.config" "$installed_dir"
+browser_root="$test_tmp/browsers"
+mkdir -p "$mock_bin" "$test_home/.config" "$installed_dir" "$browser_root/firefox" "$browser_root/zen-browser-bin"
+sed -e "s|/usr/lib/firefox/distribution|$browser_root/firefox/distribution|" \
+  -e "s|/opt/zen-browser-bin|$browser_root/zen-browser-bin|" \
+  "$ROOT/bin/omarchy-install-browser" >"$test_tmp/omarchy-install-browser"
+
+cat >"$mock_bin/stat" <<'SH'
+#!/bin/bash
+if [[ $2 == "%U" && $3 == "$OMARCHY_TEST_BROWSER_ROOT/"* ]]; then
+  printf 'root\n'
+else
+  exec /usr/bin/stat "$@"
+fi
+SH
+chmod +x "$mock_bin/stat"
 
 cat >"$mock_bin/omarchy-cmd-missing" <<'SH'
 #!/bin/bash
@@ -63,7 +77,7 @@ cat >"$mock_bin/omarchy-test-installer" <<'SH'
 installer=${0##*/}
 
 if [[ $installer == "omarchy-install-browser" && ${OMARCHY_TEST_REAL_BROWSER_INSTALL:-false} == "true" ]]; then
-  exec "$ROOT/bin/omarchy-install-browser" "$@"
+  exec bash "$OMARCHY_TEST_BROWSER_ROOT/../omarchy-install-browser" "$@"
 fi
 if [[ $installer == "omarchy-install-terminal" && ${OMARCHY_TEST_REAL_TERMINAL_INSTALL:-false} == "true" ]]; then
   exec "$ROOT/bin/omarchy-install-terminal" "$@"
@@ -170,6 +184,7 @@ export OMARCHY_TEST_TERMINAL_LOG="$terminal_log"
 export OMARCHY_TEST_NOTIFICATION_LOG="$notification_log"
 export OMARCHY_TEST_SETUP_LOG="$setup_log"
 export OMARCHY_TEST_BROWSER_FILE="$browser_file"
+export OMARCHY_TEST_BROWSER_ROOT="$browser_root"
 
 assert_missing_opens_installer() {
   local type=$1
@@ -273,12 +288,16 @@ rm -f "$installed_dir/firefox"
 OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install firefox >/dev/null
 [[ $(<"$install_log") == "pkg:firefox" ]] || fail "Firefox browser installer installs the package"
 [[ $(omarchy-default-browser) == "firefox" ]] || fail "Firefox becomes the default after its full installer succeeds"
-grep -Fxq 'sudo:install -d -m 0755 -o root -g root /usr/lib/firefox/distribution' "$setup_log" ||
+grep -Fxq "sudo:install -d -m 0755 -o root -g root $browser_root/firefox/distribution" "$setup_log" ||
   fail "Firefox browser installer creates its distribution directory"
-grep -Fxq 'sudo:find /usr/lib/firefox/distribution -mindepth 1 -maxdepth 1 ! -user root -exec rm -rf -- {} +' "$setup_log" ||
+grep -Fxq "sudo:find $browser_root/firefox/distribution -mindepth 1 -maxdepth 1 ! -user root -exec rm -rf -- {} +" "$setup_log" ||
   fail "Firefox browser installer drops non-root files from its distribution directory"
-grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/policies.json /usr/lib/firefox/distribution/policies.json" "$setup_log" ||
+grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/policies.json $browser_root/firefox/distribution/policies.json" "$setup_log" ||
   fail "Firefox browser installer copies policies.json without following a destination symlink"
+grep -Fxq "sudo:install -d -m 0755 -o root -g root $browser_root/firefox/browser/defaults/preferences" "$setup_log" ||
+  fail "Firefox browser installer creates its preferences directory"
+grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/omarchy.js $browser_root/firefox/browser/defaults/preferences/omarchy.js" "$setup_log" ||
+  fail "Firefox browser installer copies omarchy.js preferences"
 [[ -e $installed_dir/firefox ]] || fail "Firefox browser installer marks firefox installed"
 pass "Firefox browser installer restores the complete Omarchy setup"
 
@@ -288,12 +307,13 @@ rm -f "$installed_dir/zen-browser"
 OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install zen >/dev/null
 [[ $(<"$install_log") == "pkg:zen-browser-bin" ]] || fail "Zen browser installer installs the package"
 [[ $(omarchy-default-browser) == "zen" ]] || fail "Zen becomes the default after its full installer succeeds"
-grep -Fxq 'sudo:install -d -m 0755 -o root -g root /opt/zen-browser/distribution' "$setup_log" ||
-  fail "Zen browser installer creates its distribution directory"
-grep -Fxq 'sudo:find /opt/zen-browser/distribution -mindepth 1 -maxdepth 1 ! -user root -exec rm -rf -- {} +' "$setup_log" ||
-  fail "Zen browser installer drops non-root files from its distribution directory"
-grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/policies.json /opt/zen-browser/distribution/policies.json" "$setup_log" ||
-  fail "Zen browser installer copies policies.json without following a destination symlink"
+if grep -F '/distribution' "$setup_log"; then
+  fail "Zen browser installer leaves the packaged distribution policy alone"
+fi
+grep -Fxq "sudo:install -d -m 0755 -o root -g root $browser_root/zen-browser-bin/browser/defaults/preferences" "$setup_log" ||
+  fail "Zen browser installer creates its preferences directory"
+grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/omarchy.js $browser_root/zen-browser-bin/browser/defaults/preferences/omarchy.js" "$setup_log" ||
+  fail "Zen browser installer copies omarchy.js into the package's preferences directory"
 [[ -e $installed_dir/zen-browser ]] || fail "Zen browser installer marks zen-browser installed"
 pass "Zen browser installer restores the complete Omarchy setup"
 
