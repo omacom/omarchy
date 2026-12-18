@@ -66,7 +66,17 @@ JS
   chmod +x "$stage/bin/omarchy-network-status"
   printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "$NETWORK_TEST_WIFI_LOG"\n' >"$stage/bin/omarchy-network-wifi"
   chmod +x "$stage/bin/omarchy-network-wifi"
-  printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "$NETWORK_TEST_IW_LOG"\nprintf "Connected to aa:bb:cc:dd:ee:ff (on test-wifi)\\n\\tSSID: Guest\\n\\tsignal: -45 dBm\\n\\ttx bitrate: 1200 MBit/s\\n"\n' >"$stage/bin/iw"
+  cat >"$stage/bin/iw" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$NETWORK_TEST_IW_LOG"
+if (( $(wc -l < "$NETWORK_TEST_IW_LOG") == 2 )); then
+  sleep 1.2
+  dbm=-80
+else
+  dbm=-45
+fi
+printf 'Connected to aa:bb:cc:dd:ee:ff (on test-wifi)\n\tSSID: Guest\n\tsignal: %s dBm\n\ttx bitrate: 1200 MBit/s\n' "$dbm"
+SH
   chmod +x "$stage/bin/iw"
   printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "$NETWORK_TEST_BROWSER_LOG"\n' >"$stage/bin/omarchy-network-captive-portal"
   chmod +x "$stage/bin/omarchy-network-captive-portal"
