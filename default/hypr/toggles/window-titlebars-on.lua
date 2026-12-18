@@ -1,0 +1,6 @@
+-- Draw the titlebar every floating window gets on tiled windows too, so a tiled
+-- window can be moved, maximized, minimized, and closed from its bar.
+--
+-- This file is the flag itself: workspace-modes.lua reads it when it sets the
+-- titlebars up, because the plugin only scopes its bars to floating windows
+-- while it is given a workspace tag. Removing the file returns to that default.
