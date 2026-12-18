@@ -1098,6 +1098,10 @@ main() {
   # stops here, with the dispatcher's error naming the package.
   reset_boot_owner || fail "this machine's boot package cannot factory-reset it"
 
+  # Older boot packages have no preflight. Their prepare operation still
+  # checks the writable clone before it changes the boot files.
+  reset_boot_op reset-check "$TOP_MNT/@factory" || fail "$RESET_BOOT_ERROR"
+
   confirm_reset
 
   # The running system's limine-snapper-sync must not rewrite the ESP's
