@@ -86,6 +86,8 @@ def voice_model_installing() -> bool:
   models = (_load_json(local_ai_state_dir() / "status.json") or {}).get("models")
   return isinstance(models, dict) and any(
     isinstance(entry, dict) and entry.get("kind") == "voice" and entry.get("unit") == "installing"
+    # A failed setup keeps its row until it's tried again.
+    and (entry.get("install") or {}).get("phase") != "failed"
     for entry in models.values()
   )
 

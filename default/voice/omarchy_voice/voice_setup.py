@@ -1,5 +1,6 @@
 """Local AI recommendation details and desktop notifications for Voice setup."""
 
+import os
 from pathlib import Path
 import re
 import runpy
@@ -14,7 +15,7 @@ class VoiceUnavailable(Exception):
 
 
 def best_voice(language):
-  """The download size and whether it speaks, or None when the best voice is already installed."""
+  """The download size in GB (None if unknown) and whether it speaks, or None when it's already installed."""
   entry = shutil.which("omarchy-local-ai")
   if entry is None:
     raise VoiceUnavailable("omarchy-local-ai is not installed")
@@ -25,24 +26,28 @@ def best_voice(language):
     recipe_id, *_ = engine["resolve_best"](catalog, engine["machine_profile"](), field="voice", language=language)
     if engine["recipe_installed"](recipe_id):
       return None
-    recipe = catalog.recipes[recipe_id]
-    runtime = catalog.runtimes[recipe["runtime"]]
-    download_gib = recipe.get("download_gib")
-    if download_gib is None:
+  except engine["LocalError"] as exc:
+    raise VoiceUnavailable(str(exc)) from exc
+  recipe = catalog.recipes[recipe_id]
+  speaks = catalog.runtimes[recipe["runtime"]].get("api") != "voice-recognition"
+  download_gib = recipe.get("download_gib")
+  if download_gib is None:
+    try:
       files, _ = engine["build_artifacts"](
         recipe, lock=engine["load_weight_lock"](catalog.root), allow_hf=False,
       )
       download_gib = sum({engine["blob_path"](file): file["size"] for file in files}.values()) / 2**30
-    return download_gib * 2**30 / 10**9, runtime.get("api") != "voice-recognition"
-  except engine["LocalError"] as exc:
-    raise VoiceUnavailable(str(exc)) from exc
+    except engine["LocalError"]:
+      return None, speaks
+  return download_gib * 2**30 / 10**9, speaks
 
 
 def recommended_voice(language):
   try:
-    return best_voice(language)
+    best = best_voice(language)
   except VoiceUnavailable:
     return None
+  return best if best and best[0] is not None else None
 
 
 def notify(summary, body="", *, options=(), actions=()):
@@ -94,6 +99,7 @@ def setup_with_notifications(language):
     result = subprocess.run(
       ["omarchy-voice", "setup", "best", "voice", "--language", language],
       stdin=subprocess.DEVNULL, capture_output=True, text=True,
+      env={**os.environ, "OMARCHY_GRAPHICAL_AUTH": "1"},
     )
   except OSError as exc:
     result = subprocess.CompletedProcess([], 1, "", str(exc))

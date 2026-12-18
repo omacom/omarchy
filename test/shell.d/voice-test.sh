@@ -2963,13 +2963,17 @@ pass "omarchy-voice doctor --json reports missing voice model with zero config"
 
 # The first start sets up the recommended voice in the background, once, or says why it can't
 first_bin="$TMP_ROOT/first-bin"
-mkdir -p "$first_bin"
+mkdir -p "$first_bin" "$HOME/.local/state/omarchy/agent-local"
 export FIRST_LOG="$TMP_ROOT/first-log" FIRST_RELEASE="$TMP_ROOT/first-release"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$FIRST_LOG"\n' >"$first_bin/omarchy-notification-send"
 cat >"$first_bin/omarchy-models" <<'SH'
 #!/bin/bash
 echo "models $*" >>"$FIRST_LOG"
-while [[ ! -e $FIRST_RELEASE ]]; do sleep 0.05; done
+for (( i = 0; i < 200; i++ )); do
+  [[ -e $FIRST_RELEASE ]] && exit 0
+  sleep 0.05
+done
+exit 1
 SH
 printf '#!/bin/bash\necho "{}"\n' >"$first_bin/omarchy-local-ai"
 cat >"$first_bin/agent_local.py" <<'PY'
@@ -2985,6 +2989,9 @@ def resolve_best(*_args, **_kwargs):
   return ("stub",)
 PY
 chmod +x "$first_bin"/omarchy-*
+# A setup that failed earlier leaves this row behind, and must not block another try
+printf '%s\n' '{"models":{"stub":{"kind":"voice","unit":"installing","install":{"phase":"failed"}}}}' \
+  >"$HOME/.local/state/omarchy/agent-local/status.json"
 first_start() {
   OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PATH="$first_bin:$PATH" "$ROOT/bin/omarchy-voice" toggle >/dev/null 2>&1
 }
@@ -3011,6 +3018,7 @@ sleep 0.3
 touch "$FIRST_RELEASE"
 first_installed=$(jq -r '."voice.installed"' "$ROOT/default/i18n/en/cli.json")
 first_log_has "${first_installed//%1/English}" || fail "the finished setup was not announced" "$(cat "$FIRST_LOG")"
+rm "$HOME/.local/state/omarchy/agent-local/status.json"
 pass "the first Voice start installs the recommended voice once, or says why the machine can't run one"
 
 mkdir -p "$HOME/.local/state/omarchy/agent-local"
