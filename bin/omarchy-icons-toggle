@@ -1,0 +1,36 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle between themed and original app icons
+
+CURRENT="$HOME/.local/state/omarchy/current"
+
+# Decide the next set and write it under the same lock omarchy-icons-set and
+# omarchy-theme-set-icons use, so two quick toggles serialize instead of both
+# reading the same current set while a draw is in flight.
+mkdir -p "$CURRENT"
+exec 7>"$CURRENT/.icons.lock"
+flock 7
+
+current=$(omarchy-icons-current --id)
+if [[ $current == "original" ]]; then
+  previous=$(cat "$CURRENT/icons.previous" 2>/dev/null)
+  if [[ -n $previous && $previous != "original" ]] &&
+    (LC_ALL=C; [[ $previous =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]) &&
+    [[ -d $HOME/.config/omarchy/icons/$previous || -d $OMARCHY_PATH/icons/$previous ]]; then
+    target="$previous"
+  else
+    target="papercraft"
+  fi
+else
+  prev_next=$(mktemp "$CURRENT/.icons.previous.XXXXXX")
+  printf '%s\n' "$current" >"$prev_next"
+  mv -f "$prev_next" "$CURRENT/icons.previous"
+  target="original"
+fi
+
+next=$(mktemp "$CURRENT/.icons.name.XXXXXX")
+printf '%s\n' "$target" >"$next"
+mv -f "$next" "$CURRENT/icons.name"
+exec 7>&-
+
+exec omarchy-theme-set-icons
