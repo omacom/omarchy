@@ -4,9 +4,9 @@
 #
 # Content (lists, text fields, editors) sits on background, the color the
 # theme's hues are drawn against in the terminal, and the window chrome around
-# it on dark_background. On dark themes buttons sit 15% toward the foreground
-# so Fusion's checked-state darkening reads clearly; light themes keep the
-# background. Button foreground roles are adjusted toward the label only as far
+# it on dark_background. On dark themes buttons sit up to 15% toward the
+# foreground, stopping where a readable label would be lost, so Fusion's
+# checked-state darkening reads clearly; light themes keep the background. Button foreground roles are adjusted toward the label only as far
 # as needed for 4.5:1 on both button surfaces and Fusion's rendered surfaces,
 # and themes can override any of the derived button_* keys. Selected text uses
 # the background on the accent, which holds its contrast across the themes

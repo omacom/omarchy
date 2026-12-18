@@ -88,40 +88,90 @@ function resolve(toml) {
   assertEqual(result.status, 0, 'the theme resolver reads the button fixture', result.stderr)
   return Object.fromEntries(result.stdout.trim().split('\n').map(line => line.split('\t')))
 }
+const buttonRoles = ['button_foreground', 'button_inactive', 'button_active', 'button_link', 'button_visited', 'button_negative', 'button_neutral', 'button_positive']
+function assertSurfaces(name, colors, surfaces) {
+  for (const role of buttonRoles) {
+    for (const [category, surface] of Object.entries(surfaces)) {
+      assert(contrast(colors[role], surface) >= 4.5, `${name} ${role} keeps 4.5:1 on Fusion's ${category} surface ${surface}`, colors[role])
+    }
+  }
+}
 const colors = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nred = "#ff0000"\nblue = "#0000ff"\n')
-for (const role of ['button_foreground', 'button_inactive', 'button_active', 'button_link', 'button_visited', 'button_negative', 'button_neutral', 'button_positive']) {
+for (const role of buttonRoles) {
   for (const surface of ['button_background', 'button_alternate_background']) {
     assert(contrast(colors[role], colors[surface]) >= 4.5, `${role} keeps 4.5:1 on ${surface}`, colors[role])
   }
 }
-// Surfaces Qt Fusion paints for these fixtures: checked, gradient ends, and
-// hover gradient ends, measured from each fixture's resolved button
-// background. Raw foreground and accents miss these even when the palette stops
-// pass. The background assertions keep these measurements from going stale.
+// Surfaces Qt Fusion paints for these fixtures: checked, gradient ends,
+// hover gradient ends, and default-button highlight merges, measured from
+// each fixture's resolved button background. Raw foreground and accents miss
+// these even when the palette stops pass. The background assertions keep
+// these measurements from going stale.
 const rendered = [
   {
     name: 'dark',
-    background: '#464b4c',
-    surfaces: ['#4c5051', '#64696a', '#525657', '#686d6e', '#555a5b'],
+    background: '#44494b',
+    surfaces: {
+      background: '#44494b',
+      alternate: '#4f5456',
+      hover: '#656b6d',
+      checked: '#4a4e50',
+      defaultHover: '#6b7778',
+      defaultChecked: '#4e5758'
+    },
     colors: resolve('mode = "dark"\naccent = "#7fbbb3"\nbackground = "#2d353b"\nforeground = "#d3c6aa"\nred = "#e67e80"\nyellow = "#dbbc7f"\ngreen = "#a7c080"\nblue = "#7fbbb3"\nmagenta = "#d699b6"\n')
   },
   {
     name: 'light',
     background: '#fafafa',
-    surfaces: ['#e5e5e5', '#ffffff', '#f7f7f7'],
+    surfaces: {
+      background: '#fafafa',
+      alternate: '#ededed',
+      hover: '#ffffff',
+      checked: '#e5e5e5',
+      defaultHover: '#ffffff',
+      defaultChecked: '#dadde4'
+    },
     colors: resolve('mode = "light"\naccent = "#3264eb"\nbackground = "#fafafa"\nforeground = "#212121"\nred = "#c900c4"\nyellow = "#026fde"\ngreen = "#4a2fd0"\nblue = "#3264eb"\nmagenta = "#8a4ad7"\n')
   }
 ]
 for (const fixture of rendered) {
   assertEqual(fixture.colors.button_background, fixture.background, `${fixture.name} fixture keeps its measured button background`)
-  for (const role of ['button_foreground', 'button_inactive', 'button_active', 'button_link', 'button_visited', 'button_negative', 'button_neutral', 'button_positive']) {
-    for (const surface of fixture.surfaces) {
-      assert(contrast(fixture.colors[role], surface) >= 4.5, `${fixture.name} ${role} keeps 4.5:1 on Fusion's rendered button surface ${surface}`, fixture.colors[role])
-    }
-  }
+  assertSurfaces(fixture.name, fixture.colors, fixture.surfaces)
 }
 const gray = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#707070"\nforeground = "#ffffff"\nred = "#ff0000"\n')
 assert(gray.button_foreground === '#000000' && contrast(gray.button_foreground, gray.button_background) >= 4.5, 'a mid-gray lifted button picks a label that stays readable')
+assertSurfaces('mid-gray', gray, {
+  background: '#858585',
+  alternate: '#7d7d7d',
+  hover: '#b0b0b0',
+  checked: '#818181',
+  defaultHover: '#bcafaf',
+  defaultChecked: '#8a8080'
+})
+const midGray = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#4b4b4b"\nforeground = "#ffffff"\nred = "#ff0000"\n')
+assertEqual(midGray.button_background, '#4b4b4b', 'a mid-dark button skips the lift when no label stays readable')
+assertEqual(midGray.button_foreground, '#ffffff', 'a mid-dark button keeps its readable light label')
+assertSurfaces('mid-dark', midGray, {
+  background: '#4b4b4b',
+  alternate: '#565656',
+  hover: '#6d6d6d',
+  checked: '#505050',
+  defaultHover: '#817373',
+  defaultChecked: '#5f5555'
+})
+const overrideToml = 'mode = "dark"\naccent = "#ff0000"\nbackground = "#2d353b"\nforeground = "#d3c6aa"\nbutton_alternate_background = "#ffffff"\n'
+const override = resolve(overrideToml)
+assertEqual(override.button_alternate_background, '#ffffff', 'an explicit alternate button background is preserved')
+assertEqual(override.button_foreground, '#000000', 'button label selection checks an explicit alternate background')
+const invalidBackground = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "rgba(10,20,30,1)"\n')
+assert(/^#[0-9a-f]{6}$/.test(invalidBackground.button_background), 'a non-hex button background override falls back to a derived color', invalidBackground.button_background)
+const queryFile = path.join(scratch, 'query-colors.toml')
+const queryToml = 'mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nred = "#ff0000"\n'
+fs.writeFileSync(queryFile, queryToml)
+const query = spawnSync(path.join(root, 'bin/omarchy-theme-color'), ['--file', queryFile, 'button_foreground'], { encoding: 'utf8' })
+assertEqual(query.status, 0, 'the theme resolver reads a direct button key query', query.stderr)
+assertEqual(query.stdout, `${resolve(queryToml).button_foreground}\n`, 'a direct button key query matches the derived palette')
 const fallbackFile = path.join(scratch, 'fallback-colors.toml')
 fs.writeFileSync(fallbackFile, 'mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\n')
 for (const key of ['button_foreground', 'button_negative']) {

@@ -139,13 +139,19 @@ separate cursor palette key. `selection` is the text-selection background stop
 in that ramp; Omarchy derives `selection_background = selection` and
 `selection_foreground = bright_foreground`. `button_background` and
 `button_foreground` hold the Qt Fusion button surface and label: dark themes
-lift the background 15% toward the foreground so checked buttons remain
-visible, and light themes keep their background. Derived button text targets
-4.5:1 on the button background and `button_alternate_background`, including
-Fusion's rendered hover and checked surfaces. Bundled themes meet that target.
-A third-party palette whose rendered button surface cannot support 4.5:1 with
-either black or white gets the higher-contrast label. Explicit overrides replace
-the derived value and are the theme's responsibility. Use
+search up to 15% toward the foreground for the strongest lift whose label still
+reaches 4.5:1 on every rendered surface, and light themes keep their background.
+Derived button text targets 4.5:1 on the button background,
+`button_alternate_background`, Fusion's hover and checked surfaces, and
+default-button surfaces merged with the theme accent. Bundled themes meet that
+target. A third-party palette whose rendered button surfaces cannot support
+4.5:1 with either black or white keeps the higher-contrast label and the best
+lift available. Derived roles are `button_inactive`, `button_active`,
+`button_link`, `button_visited`, `button_negative`, `button_neutral`, and
+`button_positive`. Explicit overrides for `button_background`,
+`button_foreground`, `button_alternate_background`, or any derived role replace
+the derived value and are the theme's responsibility; non-hex overrides of the
+three base button keys fall back to derived colors. Use
 `omarchy dev theme-preview [theme]` to inspect that ramp, including
 `dark_background`, `darker_background`, and a selected-text sample.
 
