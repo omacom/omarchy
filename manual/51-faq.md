@@ -81,6 +81,18 @@ Printing is set up and running out of the box, but printers on the network don't
 3. If yours isn't in the list, pick _Network Printer > Internet Printing Protocol (ipp)_ and enter its address. The printer's own display or its web page will tell you what that is, usually something like `192.168.1.50` with a queue of `ipp/print`.
 4. Choose _Forward_ and pick a driver. A modern printer works best on the driverless _IPP Everywhere_ profile, and an older one wants the model's own driver.
 
+If _Print Settings_ asks you to unlock printer administration, use a local administrator account on your Omarchy computer, not the printer's own login.
+
+If a discovered network printer fails to add with a CUPS error, make sure the printer is awake and try its direct device URI instead of the discovered entry. In _Add_, choose _Enter URI_ and paste the printer's full address into the _Enter device URI_ field. Prefer a hostname that resolves, such as `printer.local`, over a numeric address that might change.
+
+Keep `ipps://` when it works. If the printer's `ipps://` endpoint fails but you have confirmed that it also offers a working `ipp://` endpoint, you can use the latter on a trusted local network. Plain IPP does not guarantee encryption. If the wizard keeps selecting the failing discovered endpoint, you can add a modern IPP Everywhere printer directly from a terminal:
+
+```bash
+sudo lpadmin -p Office_Printer -E -v ipp://printer.local:631/ipp/print -m everywhere
+```
+
+Replace the example URI with the printer's actual URI and use a name that is not already in _Print Settings_. Reusing a name changes that queue. Once the new queue appears, print a test page to check that it works.
+
 Right-click a printer and choose _Set as Default_ to pick which one your apps reach for first, and _Properties_ to set paper size, duplex and quality.
 
 Printing to a PDF file works without any printer at all.
