@@ -475,11 +475,6 @@ omarchy_dock visibility off >/dev/null
 omarchy_dock visibility first-app >/dev/null
 pass "turning the dock off brings minimized windows back"
 
-require_quickshell "app grid context menu test"
-qml_fixture_scratch
-trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
-run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
-run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons
 (
   cd "$ROOT"
   lua - <<'LUA'
@@ -537,3 +532,9 @@ assert(raises == 1, "dock did not raise a floating window on another workspace")
 LUA
 ) || fail "dock keeps the pointer and focuses the selected window on the active workspace"
 pass "dock keeps the pointer and focuses the selected window on the active workspace"
+
+require_quickshell "app grid context menu test"
+qml_fixture_scratch
+trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
+run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
+run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons
