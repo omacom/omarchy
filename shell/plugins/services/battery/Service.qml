@@ -218,7 +218,7 @@ Item {
 
   Timer {
     interval: 30000
-    running: true
+    running: !!(UPower.displayDevice && UPower.displayDevice.isPresent)
     repeat: true
     triggeredOnStart: true
     onTriggered: {
