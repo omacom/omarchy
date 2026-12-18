@@ -132,6 +132,39 @@ local function resolve(id)
   return workspace or create(id, world.focused)
 end
 
+-- Workspace modes read a window's workspace as an object and alter its
+-- floating state and tags through dispatchers, while the rest of the model
+-- keeps the workspace number as a plain field.
+local function window_object(entry)
+  if not entry then return nil end
+  if entry._object then return entry._object end
+  local object = {}
+  setmetatable(object, {
+    __index = function(_, key)
+      if key == "workspace" then
+        return { id = entry.workspace, name = tostring(entry.workspace) }
+      end
+      if key == "monitor" then
+        local workspace = workspace_numbered(entry.workspace)
+        return monitor_object(workspace and monitor_named(workspace.monitor))
+      end
+      return entry[key]
+    end,
+    __newindex = function(_, key, value)
+      entry[key] = value
+    end,
+  })
+  entry._object = object
+  return object
+end
+
+function has_tag(window, tag)
+  for _, value in ipairs(window.tags or {}) do
+    if value == tag then return true end
+  end
+  return false
+end
+
 hl = {
   on = function(name, handler) world.handlers[name] = handler end,
   dispatch = function(dispatcher)
@@ -165,6 +198,42 @@ hl = {
     local address = selector:match("^address:(.+)$")
     return world.windows[address] and { address = address } or nil
   end,
+  get_windows = function(filter)
+    local list = {}
+    for _, entry in pairs(world.windows) do
+      local matches = true
+      for key, wanted in pairs(filter or {}) do
+        if key == "tag" then
+          matches = matches and has_tag(entry, wanted)
+        elseif key == "workspace" then
+          local id = type(wanted) == "table" and wanted.id or wanted
+          matches = matches and tostring(entry.workspace) == tostring(id)
+        else
+          matches = matches and entry[key] == wanted
+        end
+      end
+      if matches then
+        list[#list + 1] = window_object(entry)
+      end
+    end
+    table.sort(list, function(left, right) return left.address < right.address end)
+    return list
+  end,
+  get_workspace_windows = function(selector)
+    local list = {}
+    for _, entry in pairs(world.windows) do
+      if tostring(entry.workspace) == tostring(selector) then
+        list[#list + 1] = window_object(entry)
+      end
+    end
+    table.sort(list, function(left, right) return left.address < right.address end)
+    return list
+  end,
+  get_config = function(key)
+    if key == "decoration.shadow.enabled" then return true end
+    return nil
+  end,
+  window_rule = function(rule) end,
   dsp = {
     focus = function(spec)
       return function()
@@ -216,8 +285,42 @@ hl = {
       end,
     },
     window = {
+      float = function(spec)
+        return function()
+          spec.window.floating = spec.action == "on"
+        end
+      end,
+      tag = function(spec)
+        return function()
+          local tags = spec.window.tags
+          local name = spec.tag:sub(2)
+          if spec.tag:sub(1, 1) == "+" then
+            if not has_tag(spec.window, name) then tags[#tags + 1] = name end
+          else
+            for index = #tags, 1, -1 do
+              if tags[index] == name then table.remove(tags, index) end
+            end
+          end
+        end
+      end,
+      center = function(spec)
+        return function() end
+      end,
+      resize = function(spec)
+        return function()
+          if type(spec.window) == "table" then
+            spec.window.size = { x = spec.x, y = spec.y }
+          end
+        end
+      end,
       move = function(spec)
         return function()
+          if type(spec.window) == "table" then
+            if spec.x or spec.y then
+              spec.window.at = { x = spec.x or 0, y = spec.y or 0 }
+            end
+            return
+          end
           if spec.monitor then
             local target = monitor_named(spec.monitor)
             if not target then error("Invalid monitor / monitor doesn't exist") end
@@ -254,7 +357,10 @@ function load_module()
 end
 
 function plug(name, id, description, active)
-  world.monitors[#world.monitors + 1] = { name = name, id = id, description = description, active = active }
+  world.monitors[#world.monitors + 1] = {
+    name = name, id = id, description = description, active = active,
+    x = 0, y = 0, width = 1920, height = 1080, scale = 1,
+  }
   if not workspace_numbered(active) then create(active, name) end
 end
 
@@ -273,7 +379,16 @@ end
 
 function window(address, id)
   if not workspace_numbered(id) then create(id, world.focused) end
-  world.windows[address] = { workspace = id }
+  world.windows[address] = {
+    workspace = id,
+    address = address,
+    floating = false,
+    fullscreen = 0,
+    pinned = false,
+    tags = {},
+    at = { x = 0, y = 30 },
+    size = { x = 1280, y = 720 },
+  }
 end
 
 function on(id)
@@ -683,3 +798,45 @@ hl.dispatch(m.move_to_monitor("u"))
 check(world.windows["0xa"].workspace == 11 and world.focused == "DP-1", "a move toward no monitor did something")
 ' || fail "a window moves to the monitor in a direction, and nowhere when there is none"
 pass "a window moves to the monitor in a direction, and nowhere when there is none"
+
+run_lua renumber-mode '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+require("default.hypr.workspace-modes")
+o.workspace_mode({ workspace = "18", mode = "floating" })
+local m = load_module()
+world.handlers["hyprland.start"]()
+
+-- The external monitor uses 17, so the laptop workspace 2 joins at 18.
+world.focused = "DP-1"
+window("0xp", 17)
+world.focused = "eDP-1"
+window("0xa", 2)
+window("0xb", 2)
+
+unplug("eDP-1")
+world.handlers["monitor.removed"]({ name = "eDP-1" })
+fire_timers()
+check(world.windows["0xa"].workspace == 18 and world.windows["0xb"].workspace == 18,
+  "the workspace joined as 18, not " .. world.windows["0xa"].workspace)
+for _, address in ipairs({ "0xa", "0xb" }) do
+  local w = world.windows[address]
+  check(w.floating, address .. " stayed tiled on a floating workspace")
+  check(has_tag(w, "omarchy-mode-floated"), address .. " was not claimed by the floating mode")
+  check(has_tag(w, "omarchy-floating-workspace"), address .. " was not tagged as on a floating workspace")
+end
+
+-- Plugging the panel back in takes the workspace home, where it tiles again.
+plug("eDP-2", 2, "Panel", 1)
+world.handlers["monitor.added"]({ name = "eDP-2" })
+check(world.windows["0xa"].workspace == 2 and world.windows["0xb"].workspace == 2,
+  "the workspace went home as " .. world.windows["0xa"].workspace)
+for _, address in ipairs({ "0xa", "0xb" }) do
+  local w = world.windows[address]
+  check(not w.floating, address .. " stayed floating on a tiled workspace")
+  check(not has_tag(w, "omarchy-mode-floated"), address .. " kept the floating mode claim")
+  check(not has_tag(w, "omarchy-floating-workspace"), address .. " kept the floating workspace tag")
+end
+' || fail "a renumbered workspace applies the mode of the workspace it lands on"
+pass "a renumbered workspace applies the mode of the workspace it lands on"

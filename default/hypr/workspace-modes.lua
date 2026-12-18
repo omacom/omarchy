@@ -443,6 +443,20 @@ function o.workspace_mode(spec)
   sync_open_rules()
 end
 
+-- A workspace moved to another number takes the mode of the number it lands
+-- on: tiled windows carried onto a floating workspace are floated and tagged,
+-- and floating ones carried onto a tiled workspace are tiled again.
+function o.workspace_renumbered(id)
+  if anything_floats() then
+    watch()
+    set_up_floating()
+  end
+
+  if watching then
+    arrange(hl.get_workspace_windows(tostring(id)), hl.get_workspace(id))
+  end
+end
+
 local function theme_colors()
   local colors = {}
   -- omarchy-theme-set writes the current theme under ~/.local/state whatever
