@@ -336,7 +336,8 @@ if cmd[:1] == ["show"]:
     print("\tAlias: dhh-bc")
     print(f"\tPowered: {powered}")
     print("\tDiscoverable: no")
-    print(f"\tPairable: {pairable}")
+    if cmd != ["show"] or os.environ.get("TEST_MISSING_PAIRABLE") != "1":
+        print(f"\tPairable: {pairable}")
     print("\tDiscovering: no")
     raise SystemExit(0)
 
@@ -345,6 +346,8 @@ if cmd[:1] == ["power"] and len(cmd) >= 2:
     raise SystemExit(0)
 
 if cmd[:1] == ["pairable"] and len(cmd) >= 2:
+    if cmd[1] == "off" and os.environ.get("TEST_FAIL_PAIRABLE_RESTORE") == "1":
+        raise SystemExit("mock controller refused to restore pairability")
     write_s("pairable", "yes" if cmd[1] == "on" else "no")
     raise SystemExit(0)
 
@@ -624,6 +627,27 @@ printf 'no\n' >"$BT_STATE_DIR/speaker_bonded"
 printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
 printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
 : >"$BT_STATE_DIR/bt.log"
+status=0
+err=$(TEST_MISSING_PAIRABLE=1 bt_cli pair "JBL Go 3" 2>&1) || status=$?
+if (( status != 1 )) || [[ $err != *"could not read pairability of the default Bluetooth adapter"* ]] ||
+  grep -Eq '^bluetoothctl (--timeout [0-9]+ )?(pair|pairable|trust|connect) ' "$BT_STATE_DIR/bt.log"; then
+  fail "pair leaves Bluetooth alone when the default adapter's pairability is unknown" "$err"
+fi
+pass "bluetooth CLI pair requires a known pairability state on the default adapter"
+
+: >"$BT_STATE_DIR/bt.log"
+status=0
+err=$(TEST_FAIL_PAIRABLE_RESTORE=1 bt_cli pair "JBL Go 3" 2>&1) || status=$?
+if (( status != 1 )) || [[ $err != *"could not restore Bluetooth pairability"* ]] ||
+  grep -Eq '^bluetoothctl (--timeout [0-9]+ )?(trust|connect) ' "$BT_STATE_DIR/bt.log"; then
+  fail "pair reports a failed adapter restore before trusting or connecting" "$err"
+fi
+pass "bluetooth CLI pair reports a failed adapter restore"
+
+printf 'no\n' >"$BT_STATE_DIR/pairable"
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_bonded"
+: >"$BT_STATE_DIR/bt.log"
 out=$(bt_cli pair "JBL Go 3" --json)
 python3 - "$out" "$BT_STATE_DIR/bt.log" <<'PY'
 import json, sys
@@ -674,6 +698,14 @@ grep -qx "bluetoothctl pairable off" "$BT_STATE_DIR/bt.log" || fail "pair restor
 [[ $(cat "$BT_STATE_DIR/pairable") == "no" ]] || fail "pair restores pairable state on bonding failure"
 [[ $(cat "$BT_STATE_DIR/speaker_trusted") == "no" ]] || fail "unbonded device must remain untrusted"
 pass "bluetooth CLI pair rejects non-bonded pairing without trusting or connecting and restores pairable"
+
+out=$(bt_cli connect "JBL Go 3" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["connected"] is True and d["trusted"] is False, d
+PY
+pass "bluetooth CLI connect does not trust a temporary pairing"
 
 # Disconnecting a temporary pair lets BlueZ negotiate a bond.
 : >"$BT_STATE_DIR/bt.log"
