@@ -55,6 +55,9 @@ Item {
   property bool errorFlash: false
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
   property bool fingerprintConfigured: false
+  // An error arrived since the messages were last read: the prompt that
+  // follows a rejection can land first and would otherwise hide it.
+  property bool fingerprintErrorSeen: false
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
@@ -157,6 +160,18 @@ Item {
     failed = !!flow.failed
 
     if (responseRequired) submitted = false
+  }
+
+  // pam_fprintd reports a read it turns down, a finger it does not know or a
+  // scan it could not use, as an error message. The text is in the system's
+  // language, so only the kind is read. The card shakes and pam_fprintd asks
+  // again on its own.
+  function noteFingerprintMessage() {
+    var flow = polkitAgent.flow
+    var errorSeen = fingerprintErrorSeen
+    fingerprintErrorSeen = false
+    if (!flow || String(flow.supplementaryMessage || "") === "") return
+    if (fingerprintMode && (errorSeen || flow.supplementaryIsError)) shakeAnimation.restart()
   }
 
   function queueDrive(device, label) {
@@ -396,7 +411,15 @@ Item {
 
     function onInputPromptChanged() { root.syncFromFlow() }
     function onResponseVisibleChanged() { root.syncFromFlow() }
-    function onSupplementaryMessageChanged() { root.syncFromFlow() }
+    // The message and its kind change one after the other; read them together.
+    function onSupplementaryMessageChanged() {
+      root.syncFromFlow()
+      Qt.callLater(root.noteFingerprintMessage)
+    }
+    function onSupplementaryIsErrorChanged() {
+      if (polkitAgent.flow && polkitAgent.flow.supplementaryIsError) root.fingerprintErrorSeen = true
+      Qt.callLater(root.noteFingerprintMessage)
+    }
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {

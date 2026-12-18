@@ -14,6 +14,8 @@ Item {
   property size wallpaperDecodeSize: Qt.size(0, 0)
   property bool fingerprintConfigured: false
   property bool fingerprintUnavailable: false
+  property bool fingerprintReady: true
+  property int fingerprintRejections: 0
   property bool authenticatingPassword: false
   property string failureMessage: ""
   property int failedAttempts: 0
@@ -82,16 +84,20 @@ Item {
   }
 
   onPasswordTextChanged: syncPasswordText()
-  // Shake on a wrong password, not on initial construction or reset to 0.
-  onFailedAttemptsChanged: {
+  // Shake on a wrong password or a rejected fingerprint, not on initial
+  // construction or reset to 0.
+  function shakeOnFailure(count) {
     if (!viewReady) return
-    if (failedAttempts > 0 && !Style.reduceMotion) {
+    if (count > 0 && !Style.reduceMotion) {
       shakeAnimation.restart()
     } else {
       shakeAnimation.stop()
       shakeTransform.x = 0
     }
   }
+
+  onFailedAttemptsChanged: shakeOnFailure(failedAttempts)
+  onFingerprintRejectionsChanged: shakeOnFailure(fingerprintRejections)
   onInputEnabledChanged: {
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
@@ -257,7 +263,8 @@ Item {
       // enrolled, so the user knows they can touch to unlock instead of typing.
       // Matches hyprlock, which draws its fingerprint icon in the same spot.
       // A reader the shell cannot reach crosses out rather than disappears, so
-      // it stops inviting touches that can never unlock.
+      // it stops inviting touches that can never unlock. The icon shows only
+      // while the reader waits for a finger, so its arrival says when to touch.
       Text {
         id: fingerprintIcon
         objectName: "fingerprintIndicator"
@@ -268,6 +275,8 @@ Item {
         visible: root.fingerprintConfigured
         text: root.fingerprintUnavailable ? "󰺱" : "󰈷"
         color: root.fingerprintUnavailable ? Commons.Color.lock.textError : Commons.Color.lock.placeholder
+        opacity: root.fingerprintUnavailable || root.fingerprintReady ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
         font.family: Style.font.family
         font.pixelSize: Math.round(root.fieldFontSize * 1.1)
         horizontalAlignment: Text.AlignHCenter
