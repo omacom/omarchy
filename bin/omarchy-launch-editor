@@ -14,7 +14,7 @@ case ${1:-} in
 --terminal) inline=true && terminal=true && shift ;;
 esac
 
-terminal_editors="nvim vim vi nano micro hx helix fresh"
+terminal_editors="nvim vim vi nano micro hx helix fresh frn"
 
 if [[ -f $default_editor ]]; then
   read -r editor <"$default_editor"
@@ -43,7 +43,7 @@ plain)
     exec setsid omarchy-launch-app -- "$editor" -- "$@"
   fi
   ;;
-nvim | vim | vi | nano | micro | hx | helix | fresh)
+nvim | vim | vi | nano | micro | hx | helix | fresh | frn)
   if [[ $inline == "true" ]]; then
     exec "$editor" -- "$@"
   else
