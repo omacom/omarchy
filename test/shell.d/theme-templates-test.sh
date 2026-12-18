@@ -81,9 +81,9 @@ cyan = "0xFF44CCCC"
 button_background = "rgba(48,48,48,1)"
 hyprland_inactive_border = "rgba(584e51aa)"
 EOF
-printf 'accent={{ accent }} background={{ background }} foreground={{ foreground }} red={{ red }} green={{ green }} blue={{ blue }} yellow={{ yellow }} magenta={{ magenta }} cyan={{ cyan }} dark={{ dark_background }} bright={{ bright_red }} button={{ button_background }} hypr={{ hypr_gradient hyprland_inactive_border rgba(595959aa) }}\n' >"$rgba_themed/probe.txt.tpl"
+printf 'accent={{ accent }} background={{ background }} foreground={{ foreground }} red={{ red }} green={{ green }} blue={{ blue }} yellow={{ yellow }} magenta={{ magenta }} cyan={{ cyan }} dark={{ dark_background }} bright={{ bright_red }} button={{ button_background }} hypr={{ hypr_gradient hyprland_inactive_border rgba(595959aa) }} start={{ gradient_start missing_border rgba(18446744073709551616,2,3,1) }} {{ gradient_start missing_border rgb(08,09,010) }} {{ gradient_start missing_border rgba(1,2,3,1.2.3) }}\n' >"$rgba_themed/probe.txt.tpl"
 HOME="$rgba_home" XDG_STATE_HOME="$rgba_home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
-rgba_expected='accent=#3264eb background=#202020 foreground=#f0f0f0 red=#ff4444 green=#44cc88 blue=#3264EB yellow=#dcc850 magenta=#c864c8 cyan=#44CCCC dark=#181818 bright=#ff6969 button=#303030 hypr="rgba(584e51aa)"'
+rgba_expected='accent=#3264eb background=#202020 foreground=#f0f0f0 red=#ff4444 green=#44cc88 blue=#3264EB yellow=#dcc850 magenta=#c864c8 cyan=#44CCCC dark=#181818 bright=#ff6969 button=#303030 hypr="rgba(584e51aa)" start=#ff0203 #08090a rgba(1,2,3,1.2.3)'
 [[ $(<"$rgba_next/probe.txt") == "$rgba_expected" ]] ||
   fail "non-hex palette colors render normalized template values: $(<"$rgba_next/probe.txt")"
 if unresolved=$(grep -R -l '{{' "$rgba_next"); then
@@ -234,6 +234,16 @@ assertEqual(paletteForms.hyprland_active_border, 'rgba(33ccffee) rgba(00ff99ee) 
 assertEqual(paletteForms.hyprland_inactive_border, 'rgba(584e51aa)', 'a single-stop border keeps its alpha')
 const malformedAlpha = resolve('mode = "dark"\naccent = "rgba(1,2,3,.)"\nbackground = "#000000"\nforeground = "#ffffff"\n')
 assertEqual(malformedAlpha.accent, 'rgba(1,2,3,.)', 'a malformed rgba alpha is not accepted as a color')
+const vm = require('vm')
+const borderContext = {}
+vm.createContext(borderContext)
+vm.runInContext(fs.readFileSync(path.join(root, 'shell/Commons/BorderGeometry.js'), 'utf8').replace(/^\.pragma library\s*/, ''), borderContext)
+assertEqual(borderContext.canonicalColor('rgba(18446744073709551616,2,3,1)'), '#ff0203', 'BorderGeometry clamps oversized RGB channels')
+assertEqual(borderContext.canonicalColor('rgba(08,09,010,1)'), '#08090a', 'BorderGeometry reads leading-zero channels as decimal')
+assertEqual(borderContext.canonicalColor('rgba(1,2,3,1.2.3)'), 'rgba(1,2,3,1.2.3)', 'BorderGeometry rejects a malformed alpha decimal')
+const hugeDigits = '9'.repeat(309)
+assertEqual(borderContext.canonicalColor(`rgba(${hugeDigits},0,0,1)`), '#ff0000', 'BorderGeometry saturates an overflowing RGB channel')
+assertEqual(borderContext.canonicalColor(`rgba(1,2,3,${hugeDigits})`), '#010203', 'BorderGeometry saturates an overflowing alpha')
 const paletteHex = resolve('mode = "dark"\naccent = "#3264eb"\nbackground = "#202020"\nforeground = "#f0f0f0"\nred = "#ff4444"\ngreen = "#44cc88"\nblue = "#3264EB"\n')
 for (const key of ['dark_background', 'bright_red', 'button_background', 'button_foreground', 'button_negative', 'button_active']) {
   assertEqual(paletteForms[key], paletteHex[key], `${key} derives from the normalized palette rather than raw non-hex input`)
@@ -292,8 +302,13 @@ icon_role() {
 pass "app icon colors fit each theme's palette"
 
 printf 'accent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\nicon_mark = "#123456"\nred = "rgba(247,118,142,1)"\n' >"$test_tmp/chosen.toml"
+printf 'accent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$test_tmp/bad-alpha-bare.toml"
 [[ $(icon_role "$test_tmp/chosen.toml" icon_mark) == "#123456" ]] || fail "a theme chooses its own app icon color"
 [[ $(icon_role "$test_tmp/chosen.toml" icon_red) == "#f7768e" ]] || fail "app icons read a color written as rgba()"
+printf 'accent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\nred = "rgba(18446744073709551616, 2, 3, 1)"\n' >"$test_tmp/clamped.toml"
+[[ $(icon_role "$test_tmp/clamped.toml" icon_red) == "#ff0203" ]] || fail "app icons clamp oversized rgba channels"
+printf 'accent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\nred = "rgba(247,118,142,1.2.3)"\n' >"$test_tmp/bad-alpha.toml"
+[[ $(icon_role "$test_tmp/bad-alpha.toml" icon_red) == "$(icon_role "$test_tmp/bad-alpha-bare.toml" icon_red)" ]] || fail "app icons reject a malformed rgba alpha"
 printf 'accent = "0xff7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$test_tmp/argb.toml"
 [[ $(icon_role "$test_tmp/argb.toml" icon_main) == "#7aa2f7" ]] || fail "app icons read a color written as 0xAARRGGBB"
 printf 'accent = "nope"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$test_tmp/unreadable.toml"

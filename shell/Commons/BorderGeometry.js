@@ -2,7 +2,8 @@
 
 function clamp(value, min, max) {
   var n = Number(value)
-  if (!isFinite(n)) return min
+  if (isNaN(n)) return min
+  if (!isFinite(n)) return n > 0 ? max : min
   return Math.max(min, Math.min(max, n))
 }
 

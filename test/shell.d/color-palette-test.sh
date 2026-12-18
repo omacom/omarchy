@@ -130,6 +130,20 @@ TestCase {
     compare(String(Commons.Color.muted), "#707880")
     compare(String(Commons.Color.splashAccent), "#7aa2f7")
 
+    Commons.Color.loadColors(
+      'foreground = "rgba(1,2,3,1.2.3)"\n' +
+      'background = "rgba(18446744073709551616, 2, 3, 1)"\n' +
+      'accent = "rgb(08,09,010)"\n' +
+      'muted = "rgba(1,2,3,.)"\n'
+    )
+    compare(String(Commons.Color.foreground), "#cacccc")
+    compare(String(Commons.Color.background), "#ff0203")
+    compare(String(Commons.Color.accent), "#08090a")
+    compare(String(Commons.Color.muted), "#cacccc")
+    compare(String(Commons.Color.splashForeground), "#cacccc")
+    compare(String(Commons.Color.splashBackground), "#ff0203")
+    compare(String(Commons.Color.splashAccent), "#08090a")
+
     // Longer hex values are rejected so startup cover matches omarchy-theme-set-splash.
     Commons.Color.loadColors(
       'foreground = "#a9b1d6"\n' +
