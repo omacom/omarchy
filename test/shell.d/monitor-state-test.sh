@@ -13,8 +13,14 @@ trap cleanup EXIT
 
 cat >"$test_bin/hyprctl" <<'EOF'
 #!/bin/bash
-[[ $* == "monitors all -j" ]] || exit 1
-cat "$FAKE_MONITORS"
+case "$*" in
+  "monitors all -j") cat "$FAKE_MONITORS" ;;
+  "-j getoption debug:disable_scale_checks")
+    [[ -n ${FAKE_SCALE_CHECKS_OFF:-} ]] || exit 1
+    printf '{"option": "debug:disable_scale_checks", "bool": true, "set": true }\n'
+    ;;
+  *) exit 1 ;;
+esac
 EOF
 
 cat >"$test_bin/omarchy-brightness-display" <<'EOF'
@@ -134,3 +140,14 @@ monitor_state "$clamshell"
 jq -e 'map(.brightness) == [null, 42]' <<<"${state_lines[7]-}" >/dev/null ||
   fail "monitor state reads each enabled display's brightness" "actual: ${state_lines[7]-<missing>}"
 pass "monitor state reads each enabled display's brightness"
+
+# The panel offers every scale preset only when Hyprland says its scale checks
+# are off; a Hyprland that does not answer keeps them on.
+monitor_state "$extended"
+jq -e 'map(.disableScaleChecks) == [false, false]' <<<"${state_lines[7]-}" >/dev/null ||
+  fail "monitor state keeps the scale checks on when Hyprland does not say" "actual: ${state_lines[7]-<missing>}"
+FAKE_SCALE_CHECKS_OFF=1 monitor_state "$extended"
+assert_line_count "monitor state answers every line with the scale checks off"
+jq -e 'map(.disableScaleChecks) == [true, true]' <<<"${state_lines[7]-}" >/dev/null ||
+  fail "monitor state reports Hyprland's scale checks switched off" "actual: ${state_lines[7]-<missing>}"
+pass "monitor state reports whether Hyprland checks scales"

@@ -54,6 +54,15 @@ assertDeepEqual(
   'monitor keeps presets until display dimensions are known'
 )
 
+// Apple's notched 16" Pro (3456x2234) shares only 2 between its sides, leaving
+// 1x and 2x. With Hyprland's debug:disable_scale_checks it takes any scale, so
+// every preset is offered and matched as it is.
+const presets = ['1', '1.25', '1.6', '2', '3', '4']
+assertDeepEqual(monitor.availableScales(presets, 3456, 2234, true), presets, 'monitor offers every preset without Hyprland scale checks')
+assertEqual(monitor.cleanScale(1.6, 3456, 2234, true), '1.6', 'monitor leaves a preset as asked without scale checks')
+assertEqual(monitor.cleanScale(1.33, 3456, 2234, true), '1.33', 'monitor keeps a scale to 1/120 steps without scale checks')
+assertEqual(monitor.matchingScaleIndex(presets, 1.6, 3456, 2234, true), 2, 'monitor marks the preset in use without scale checks')
+
 // A 6K panel also advertises a tiled half-width mode and legacy sizes.
 const sixK = ['6016x3384@60.00Hz', '3840x2160@60.00Hz', '6016x3384@59.94Hz', '5120x2880@60.00Hz',
   '2560x2880@60.00Hz', '2560x1440@60.00Hz', '1920x1080@60.00Hz', '1280x720@60.00Hz', '1024x768@60.00Hz']
