@@ -4,6 +4,53 @@
 .import "Security.js" as Security
 
 var CRITICAL = 2
+var FLOOD_BURST = 10
+var FLOOD_REFILL_MS = 3000
+
+// The rate-limit bucket a row counts against: critical notifications get their
+// own allowance so a normal flood cannot hide an alert, and browser
+// notifications are bucketed per site.
+function floodKey(row) {
+  var cls = row && Number(row.urgency) === CRITICAL ? "critical" : "normal"
+  var app = String((row && row.app) || "").trim().toLowerCase()
+  var source = String((row && row.source) || "").trim().toLowerCase()
+  return cls + "\n" + app + "\n" + source
+}
+
+// Token bucket per sender, mutated in place with integer tokens.
+function floodAdmit(buckets, key, now, burst, refillMs) {
+  if (!buckets || typeof buckets !== "object"
+      || typeof burst !== "number" || !isFinite(burst) || burst < 1
+      || typeof refillMs !== "number" || !isFinite(refillMs) || refillMs <= 0
+      || typeof now !== "number" || !isFinite(now)) {
+    return true
+  }
+  var k = String(key)
+  for (var other in buckets) {
+    if (other === k || !Object.prototype.hasOwnProperty.call(buckets, other)) continue
+    var b = buckets[other]
+    if (!b || b.tokens + Math.floor(Math.max(0, now - b.at) / refillMs) >= burst)
+      delete buckets[other]
+  }
+  var entry = Object.prototype.hasOwnProperty.call(buckets, k)
+    ? buckets[k] : { tokens: burst, at: now }
+  var earned = Math.floor(Math.max(0, now - entry.at) / refillMs)
+  if (now < entry.at) {
+    entry.at = now
+    earned = 0
+  }
+  if (earned > 0) {
+    entry.tokens = Math.min(burst, entry.tokens + earned)
+    entry.at = entry.tokens === burst ? now : entry.at + earned * refillMs
+  }
+  if (entry.tokens >= 1) {
+    entry.tokens -= 1
+    buckets[k] = entry
+    return true
+  }
+  buckets[k] = entry
+  return false
+}
 
 // Omarchy's own action toasts and bare notify-send critical alerts get through
 // Do Not Disturb. Critical alone is not enough: chat apps send
