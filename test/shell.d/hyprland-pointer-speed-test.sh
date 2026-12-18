@@ -31,7 +31,8 @@ run omarchy-hyprland-pointer-speed fast
 [[ $(run omarchy-hyprland-pointer-speed) == "fast" ]] || fail "fast is reported"
 [[ $(cat "$state_file") == "0.25" ]] || fail "fast is saved as its sensitivity"
 grep -qx 'hyprctl reload' "$tmpdir/commands.log" || fail "a new pointer speed reloads Hyprland"
-grep -q 'Pointer speed: fast' "$tmpdir/commands.log" || fail "a new pointer speed is announced"
+expected_label=$(jq -r '."pointerSpeed.fast"' "$ROOT/default/i18n/en/cli.json")
+grep -qF -- "$expected_label" "$tmpdir/commands.log" || fail "a new pointer speed is announced"
 pass "fast is saved, reloaded and announced"
 
 # A step replaces the one before it.
