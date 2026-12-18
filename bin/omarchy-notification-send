@@ -337,6 +337,7 @@ status=0
 out=""
 
 while ! call_notify; do
+  [[ ${OMARCHY_NOTIFICATION_RETRY:-1} != "0" ]] || break
   is_service_unavailable "$out" || break
 
   if ((!waited_for_restart)) && [[ -f $restart_lock ]] && ! flock -n "$restart_lock" true 2>/dev/null; then

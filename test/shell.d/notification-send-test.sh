@@ -416,6 +416,15 @@ while [[ ! -f $retry_dir/lock-ready ]] && ((SECONDS < lock_deadline)); do
 done
 [[ -f $retry_dir/lock-ready ]] || fail "lock holder acquired the restart lock"
 
+single_err="$retry_dir/single.err"
+single_status=0
+OMARCHY_NOTIFICATION_RETRY=0 send_retry wait-lock "During restart" >/dev/null 2>"$single_err" || single_status=$?
+((single_status == 1)) || fail "single-attempt notification preserves the failure status" "$single_status"
+[[ $(<"$single_err") == "Call failed: The name is not activatable" ]] ||
+  fail "single-attempt notification preserves the D-Bus error" "$(<"$single_err")"
+[[ $(<"$retry_dir/attempts") == "1" ]] || fail "single-attempt notification does not retry ServiceUnknown" "$(<"$retry_dir/attempts")"
+pass "notification wrapper can skip retries during an active restart"
+
 wait_err="$retry_dir/wait.err"
 OMARCHY_TEST_RELEASE_FIFO="$release_fifo" \
   send_retry wait-lock "After restart" "Delivered" >/dev/null 2>"$wait_err" ||
