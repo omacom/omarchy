@@ -202,7 +202,7 @@ class LiveCameraRelay:
             if self.running_input:
                 return
             in_desc = (
-                f"libcamerasrc camera-name={self.camera_name} "
+                "libcamerasrc name=camsrc "
                 f"gamma={self.base_gamma:.3f} contrast={self.base_contrast:.3f} saturation=1.0 ! "
                 f"video/x-raw,width={self.width},height={self.height} ! "
                 f"videoconvert n-threads=4 ! video/x-raw,format=I420 ! "
@@ -212,6 +212,10 @@ class LiveCameraRelay:
                 f"appsink name=sink emit-signals=true max-buffers=1 drop=true sync=false"
             )
             self.input_pipe = Gst.parse_launch(in_desc)
+            # Set the camera name as a property rather than in the description:
+            # parse_launch unescapes backslashes, and the ACPI ids that name
+            # x86 cameras (\_SB_.PC00.LNK1) begin with one.
+            self.input_pipe.get_by_name("camsrc").set_property("camera-name", self.camera_name)
             self.input_bus = self.input_pipe.get_bus()
             self.gamma_elem = self.input_pipe.get_by_name("gamma")
             self.balance_elem = self.input_pipe.get_by_name("balance")

@@ -205,6 +205,38 @@ grep -q "gamma=1.65 contrast=1.1 saturation=1.3" "$MOCK_RELAY_OUT" ||
 grep -q "device=$work/dev/video50" "$MOCK_RELAY_OUT" ||
   fail "relay resolves loopback device dynamically by card_label"
 
+# x86 cameras are named by ACPI ids that begin with a backslash, which
+# GStreamer's pipeline parser would otherwise unescape away.
+grep -v '^CAMERA_NAME=' "$work/config/omarchy/camera-relay.env" >"$work/acpi-relay.env"
+printf 'CAMERA_NAME=%q\n' '\_SB_.PC00.LNK1' >>"$work/acpi-relay.env"
+PATH="$work/bin:$PATH" \
+  XDG_CONFIG_HOME="$work/config" \
+  OMARCHY_CAMERA_RELAY_ENV="$work/acpi-relay.env" \
+  OMARCHY_V4L_VIRTUAL_PATH="$work/v4l" \
+  OMARCHY_DEV_PATH="$work/dev" \
+  OMARCHY_V4L2_RELAYD_BIN="$work/bin/mock-relayd" \
+  "$ROOT/bin/omarchy-camera-relay"
+grep -qF 'camera-name=\\_SB_.PC00.LNK1 ' "$MOCK_RELAY_OUT" ||
+  fail "relay escapes the backslash of an ACPI camera name for v4l2-relayd"
+
+# The daemon runs its input pipeline against a stand-in Gst that records it.
+mkdir -p "$work/pyfake/gi"
+printf 'def require_version(*_):\n    pass\n' >"$work/pyfake/gi/__init__.py"
+cat >"$work/pyfake/gi/repository.py" <<'PY'
+from unittest.mock import MagicMock
+Gst = MagicMock()
+PY
+PYTHONPATH="$work/pyfake" python3 - "$ROOT/bin/omarchy-camera-relay-daemon" <<'PY' || fail "relay daemon passes an ACPI camera name to libcamerasrc unchanged"
+import importlib.machinery, sys, threading, types
+daemon = types.ModuleType("relay_daemon")
+importlib.machinery.SourceFileLoader("relay_daemon", sys.argv[1]).exec_module(daemon)
+relay = object.__new__(daemon.LiveCameraRelay)
+relay.__dict__.update(lock=threading.Lock(), running_input=False, camera_name="\\_SB_.PC00.LNK1", width=1920, height=1080, gamma=1.5, base_gamma=1.5, base_contrast=1.0, contrast=1.0, saturation=1.0, brightness=0.0)
+relay.start_input()
+assert "\\" not in daemon.Gst.parse_launch.call_args.args[0]
+daemon.Gst.parse_launch.return_value.get_by_name.return_value.set_property.assert_any_call("camera-name", "\\_SB_.PC00.LNK1")
+PY
+
 # --wait-ready succeeds when v4l2-ctl reports Video Capture
 PATH="$work/bin:$PATH" \
   XDG_CONFIG_HOME="$work/config" \

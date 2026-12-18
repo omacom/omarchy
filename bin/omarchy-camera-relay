@@ -86,7 +86,9 @@ if ((${#ipa_paths[@]})); then
 fi
 
 if [[ -n ${OMARCHY_V4L2_RELAYD_BIN:-} ]]; then
-  src_opts=("camera-name=${CAMERA_NAME}")
+  # v4l2-relayd parses this description, which unescapes backslashes, and the
+  # ACPI ids that name x86 cameras (\_SB_.PC00.LNK1) begin with one.
+  src_opts=("camera-name=${CAMERA_NAME//\\/\\\\}")
   [[ -n ${GAMMA:-} ]] && src_opts+=("gamma=${GAMMA}")
   [[ -n ${CONTRAST:-} ]] && src_opts+=("contrast=${CONTRAST}")
   [[ -n ${SATURATION:-} ]] && src_opts+=("saturation=${SATURATION}")
