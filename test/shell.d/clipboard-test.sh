@@ -691,7 +691,7 @@ capture_output=$(CLIPBOARD_STATE=sensitive XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_H
 [[ $capture_output == '{"type":"sensitive"}' ]] || fail "clipboard capture signals sensitive watched text without recording it" "actual: $capture_output"
 pass "clipboard capture signals sensitive watched text without recording it"
 
-capture_output=$(printf 'secret' | WL_PASTE_TYPES="text/plain\nx-kde-passwordManagerHint\n" XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
+capture_output=$(WL_PASTE_TYPES="text/plain\nx-kde-passwordManagerHint\n" XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text <"$TMPDIR/secret-payload")
 [[ $capture_output == '{"type":"sensitive"}' ]] || fail "clipboard capture signals watched password manager hint without recording it" "actual: $capture_output"
 pass "clipboard capture signals watched password manager hint without recording it"
 
