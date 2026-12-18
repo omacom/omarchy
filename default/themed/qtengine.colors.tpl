@@ -2,11 +2,12 @@
 # and inactive groups keep inherited kdeglobals colours out. KColorScheme
 # selects an Inactive subgroup instead of falling back to the normal group.
 #
-# Content (lists, text fields, editors, buttons) sits on background, the color
-# the theme's hues are drawn against in the terminal, and the window chrome
-# around it on dark_background. Selected text uses the background on the
-# accent, which holds its contrast across the themes where the foreground does
-# not.
+# Content (lists, text fields, editors) sits on background, the color the
+# theme's hues are drawn against in the terminal, and the window chrome around
+# it on dark_background. Buttons sit 16% toward the foreground so Fusion's
+# checked-state darkening reads clearly. Selected text uses the background on
+# the accent, which holds its contrast across the themes where the foreground
+# does not.
 
 [General]
 ColorScheme=Omarchy
@@ -83,8 +84,8 @@ DecorationFocus={{ accent_rgb }}
 DecorationHover={{ accent_rgb }}
 
 [Colors:Button]
-BackgroundNormal={{ background_rgb }}
-BackgroundAlternate={{ mix_rgb background foreground 6% }}
+BackgroundNormal={{ mix_rgb background foreground 16% }}
+BackgroundAlternate={{ mix_rgb background foreground 22% }}
 ForegroundNormal={{ foreground_rgb }}
 ForegroundInactive={{ mix_rgb foreground background 34% }}
 ForegroundActive={{ accent_rgb }}
@@ -97,8 +98,8 @@ DecorationFocus={{ accent_rgb }}
 DecorationHover={{ accent_rgb }}
 
 [Colors:Button][Inactive]
-BackgroundNormal={{ background_rgb }}
-BackgroundAlternate={{ mix_rgb background foreground 6% }}
+BackgroundNormal={{ mix_rgb background foreground 16% }}
+BackgroundAlternate={{ mix_rgb background foreground 22% }}
 ForegroundNormal={{ foreground_rgb }}
 ForegroundInactive={{ mix_rgb foreground background 34% }}
 ForegroundActive={{ accent_rgb }}
