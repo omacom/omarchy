@@ -691,14 +691,14 @@ stopped='{"last":"big","models":{"big":{"unit":"inactive","sub_state":"dead"}}}'
 : >"$launch_log"
 OMARCHY_TEST_LOCAL_STATUS=$stopped omarchy-agent --local-model big --app-id=org.omarchy.local.big
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == "--app-id=org.omarchy.local.big omarchy-agent --inline --local-model big --app-id=org.omarchy.local.big" ]] ||
+[[ ${launch_args[*]} == "--app-id=org.omarchy.local.big omarchy-agent-suspend-guard omarchy-agent --inline --local-model big --app-id=org.omarchy.local.big" ]] ||
   fail "a stopped local model is opened by rerunning the launch inside its terminal: ${launch_args[*]}"
 
 : >"$launch_log"
 printf '%s\n' "local" >"$agent_file"
 OMARCHY_TEST_LOCAL_STATUS=$stopped omarchy-agent
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == "--app-id=org.omarchy.agent omarchy-agent --inline" ]] ||
+[[ ${launch_args[*]} == "--app-id=org.omarchy.agent omarchy-agent-suspend-guard omarchy-agent --inline" ]] ||
   fail "a default of local with a stopped model starts the one last used: ${launch_args[*]}"
 printf '%s\n' "opencode" >"$agent_file"
 

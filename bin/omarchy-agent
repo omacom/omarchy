@@ -358,7 +358,7 @@ if [[ $use_local == "true" && $local_model != */* ]]; then
     if [[ $inline == "true" ]]; then
       omarchy-models-warmup ${local_model:+"$local_model"} || exit 1
     else
-      exec omarchy-launch-tui --app-id="$app_id" omarchy-agent --inline "${launch_args[@]}"
+      exec omarchy-launch-tui --app-id="$app_id" omarchy-agent-suspend-guard omarchy-agent --inline "${launch_args[@]}"
     fi
   fi
 fi
