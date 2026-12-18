@@ -81,7 +81,7 @@ pass "theme templates render every built-in template"
 # composed over a black, a mid-gray and a white wallpaper, or nothing when it
 # reads at 4.5:1 on all three and keeps the red's hue and saturation.
 error_text_problem() {
-  awk -v error="$1" -v red="$2" -v background="$3" -v alpha="$4" '
+  awk -v error="$1" -v red="$2" -v background="$3" -v alpha="$4" -v check_sat="${5:-1}" '
     function channel(hex, i) { return strtonum("0x" substr(hex, 2 + i * 2, 2)) }
     function over(wall,    i, out) {
       out = "#"
@@ -107,6 +107,7 @@ error_text_problem() {
       return (h * 60 + 360) % 360
     }
     BEGIN {
+      if (error !~ /^#[0-9A-Fa-f]{6}$/) { printf "invalid color %s", error; exit }
       split("0 128 255", walls, " ")
       for (i = 1; i <= 3; i++) {
         surface = over(walls[i])
@@ -120,7 +121,7 @@ error_text_problem() {
       drift = err_h - red_h
       faded = red_s - err_s
       drift = drift < 0 ? -drift : drift
-      if ((drift > 180 ? 360 - drift : drift) > 5 || faded > 0.03 || faded < -0.03) printf "%s is not the hue and saturation of %s", error, red
+      if ((drift > 180 ? 360 - drift : drift) > 5 || (check_sat && (faded > 0.03 || faded < -0.03))) printf "%s is not the hue and saturation of %s", error, red
     }
   '
 }
@@ -150,6 +151,7 @@ for theme in "$ROOT"/themes/*/; do
     card_alpha=$(value background-alpha)
     [[ -n $card_bg ]] || card_bg=$background
     [[ -n $card_alpha ]] || card_alpha=$(color_qml_alpha "$section")
+    [[ -n $card_alpha ]] || fail "Color.qml fallback alpha found for $section"
     if [[ -f $theme/shell.$section.toml ]]; then
       problem=$(error_text_problem "$error" "" "$card_bg" "$card_alpha")
       [[ -z $problem ]] || fail "$section error text reads over any wallpaper on $name ($problem)"
@@ -163,6 +165,30 @@ for theme in "$ROOT"/themes/*/; do
   done
 done
 pass "lock and polkit error text reads at 4.5:1 as the theme's red over any wallpaper"
+
+# When scaling would clip a channel at 255 before reaching 4.5:1, readable
+# stops scaling and mixes toward white instead of shifting the hue, even when
+# foreground is tinted.
+clip_home="$test_tmp/contrast/clip-hue"
+clip_next="$clip_home/.local/state/omarchy/current/next-theme"
+mkdir -p "$clip_next"
+printf 'background = "#333333"\nforeground = "#a9b1d6"\nred = "#cc3300"\n' >"$clip_next/colors.toml"
+HOME="$clip_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+clip_error=$(awk -F ' = ' '$0 == "[lock]" { inside = 1; next } /^\[/ { inside = 0 } inside && $1 ~ /^text-error *$/ { gsub(/"/, "", $2); print $2 }' "$clip_next/shell.toml")
+clip_problem=$(error_text_problem "$clip_error" "#cc3300" "#333333" 1 0)
+[[ -z $clip_problem ]] || fail "readable keeps hue when scaling hits channel ceiling ($clip_problem)"
+pass "readable stops scaling at channel ceiling and mixes toward white without hue drift"
+
+# An omitted or empty red resolves to an empty string so Color.qml falls back
+# to root.urgent instead of receiving a literal template placeholder.
+bare_home="$test_tmp/contrast/bare-red"
+bare_next="$bare_home/.local/state/omarchy/current/next-theme"
+mkdir -p "$bare_next"
+printf 'background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"\n' >"$bare_next/colors.toml"
+HOME="$bare_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+grep -q '^text-error *= ""$' "$bare_next/shell.toml" || fail "omitted red renders empty text-error for Color.qml fallback"
+! grep -q '{{ readable' "$bare_next/shell.toml" || fail "omitted red leaves no literal readable placeholder"
+pass "omitted red falls back cleanly without leaving a literal placeholder"
 
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"

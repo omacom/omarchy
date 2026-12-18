@@ -27,7 +27,7 @@ fi
 declare -A THEME_COLORS
 
 MIX_TOKEN_PATTERN='\{\{[[:space:]]*mix(_strip|_rgb)?[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[0-9]+([.][0-9]+)?%?[[:space:]]*\}\}'
-READABLE_TOKEN_PATTERN='\{\{[[:space:]]*readable[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[0-9]+([.][0-9]+)?[[:space:]]*\}\}'
+READABLE_TOKEN_PATTERN='\{\{[[:space:]]*readable[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[0-9]+([.][0-9]+)?[[:space:]]*\}\}'
 GRADIENT_TOKEN_PATTERN='\{\{[[:space:]]*(hypr_gradient|gradient_start|shell_gradient)[[:space:]]+[^}]+[[:space:]]*\}\}'
 
 # Convert hex color to decimal RGB (e.g., "#1e1e2e" -> "30,30,46")
@@ -204,24 +204,22 @@ add_mix_value() {
 }
 
 # A readable color is the first color, made lighter or darker with its hue
-# kept only as far as it takes to reach the contrast ratio against the third,
-# or moved toward the second when that cannot. One that already reaches it is
-# written back as it is.
+# kept only as far as it takes to reach the contrast ratio against the second.
+# One that already reaches it is written back as it is.
 add_readable_value() {
   local token="$1"
-  local content fn color_key toward_key on_key ratio color toward on
+  local content fn color_key on_key ratio color on
 
   content="${token#\{\{}"
   content="${content%\}\}}"
-  read -r fn color_key toward_key on_key ratio <<<"$content"
+  read -r fn color_key on_key ratio <<<"$content"
 
-  color="${THEME_COLORS[$color_key]:-}"
-  toward="${THEME_COLORS[$toward_key]:-}"
+  [[ -n ${THEME_COLORS[$color_key]+x} ]] || return
+  color="${THEME_COLORS[$color_key]}"
   on="${THEME_COLORS[$on_key]:-}"
 
-  [[ -n $color ]] || return
-  if [[ $color =~ ^#[0-9A-Fa-f]{6}$ && $toward =~ ^#[0-9A-Fa-f]{6}$ && $on =~ ^#[0-9A-Fa-f]{6}$ ]]; then
-    printf 'readable\037%s\037%s\037%s\037%s\037%s\n' "$token" "$color" "$toward" "$on" "$ratio" >>"$mix_table"
+  if [[ $color =~ ^#[0-9A-Fa-f]{6}$ && $on =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+    printf 'readable\037%s\037%s\037%s\037%s\n' "$token" "$color" "$on" "$ratio" >>"$mix_table"
   else
     printf '%s\037%s\n' "$token" "$color" >>"$value_table"
   fi
@@ -426,6 +424,15 @@ render_templates() {
       return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05)
     }
 
+    function max_channel(color,    i, channel, max_c) {
+      max_c = 0
+      for (i = 0; i < 3; i++) {
+        channel = hex_pair_to_int(substr(color, 2), 1 + i * 2)
+        if (channel > max_c) max_c = channel
+      }
+      return max_c
+    }
+
     function scale_color(color, factor,    i, channel, out) {
       out = "#"
       for (i = 0; i < 3; i++) {
@@ -435,18 +442,30 @@ render_templates() {
       return out
     }
 
-    # Scaling every channel alike lightens or darkens a color and keeps its
-    # hue and saturation, so a red stays red. Only a color that clips to its
-    # brightest before it reads is mixed toward the second color instead.
-    function readable(color, toward, on, ratio,    step, lighter, mixed) {
+    # Scaling every channel alike lightens a color while keeping its hue and
+    # saturation, so a red stays red. Stop before any channel clips past 255
+    # (which would shift the hue), then mix from that point toward white. On a
+    # light surface, mixing toward black scales every channel down alike.
+    function readable(color, on, ratio,    step, lighter, max_c, max_factor, start, target, mixed) {
       if (contrast(color, on) >= ratio) return color
-      lighter = luminance(toward) > luminance(on)
-      for (step = 1; step < 100; step++) {
-        mixed = scale_color(color, lighter ? 100 / (100 - step) : (100 - step) / 100)
-        if (contrast(mixed, on) >= ratio) return mixed
+      lighter = contrast("#ffffff", on) >= contrast("#000000", on)
+      start = color
+      if (lighter) {
+        max_c = max_channel(color)
+        if (max_c > 0 && max_c < 255) {
+          max_factor = 255 / max_c
+          for (step = 1; step <= 100; step++) {
+            mixed = scale_color(color, 1 + (max_factor - 1) * step / 100)
+            if (contrast(mixed, on) >= ratio) return mixed
+          }
+          start = mixed
+        }
+        target = "#ffffff"
+      } else {
+        target = "#000000"
       }
       for (step = 1; step <= 100; step++) {
-        mixed = mix_color(color, toward, step / 100)
+        mixed = mix_color(start, target, step / 100)
         if (contrast(mixed, on) >= ratio) return mixed
       }
       return mixed
@@ -480,7 +499,7 @@ render_templates() {
       while ((getline row < mix_table) > 0) {
         split(row, field, "\037")
         if (field[1] == "readable") {
-          values[field[2]] = readable(field[3], field[4], field[5], field[6] + 0)
+          values[field[2]] = readable(field[3], field[4], field[5] + 0)
           continue
         }
         value = mix_color(field[4], field[5], field[6])

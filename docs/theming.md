@@ -167,13 +167,10 @@ percentage:
 {{ mix_rgb color0 color7 50 }}
 ```
 
-`readable` keeps a color legible: it makes the first color lighter or darker,
-keeping its hue, only as far as it takes to reach the contrast ratio against
-the third, and moves it toward the second when that cannot. A color that
-already reaches it comes back unchanged:
+`readable` keeps a color legible against a background: it scales the first color lighter or darker, keeping its hue, only as far as it takes to reach the contrast ratio against the second, and mixes toward white if a lighter color hits its channel ceiling first. A color that already reaches the ratio comes back unchanged:
 
 ```text
-{{ readable red foreground background 4.5 }}
+{{ readable red background 4.5 }}
 ```
 
 ### Gradient helpers
