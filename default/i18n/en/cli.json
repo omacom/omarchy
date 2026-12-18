@@ -284,7 +284,7 @@
   "ownerSetup.tip.colorPicker": "Super + Print picks a color from anywhere on screen",
   "ownerSetup.tip.keybindings": "Super + K shows all the key bindings",
   "ownerSetup.tip.localSend": "Share files with phones and laptops using LocalSend",
-  "ownerSetup.tip.media": "Edit images with Pinta, trim videos with Omacut, docs with LibreOffice",
+  "ownerSetup.tip.media": "Trim videos with Omacut, record webcam with Monologue, docs with LibreOffice",
   "ownerSetup.tip.menu": "Super + Space opens the Omarchy menu for apps, settings, and more",
   "ownerSetup.tip.ocr": "Super + Ctrl + Print grabs text off the screen with OCR",
   "ownerSetup.tip.reminders": "Set a reminder with Super + Ctrl + R",
