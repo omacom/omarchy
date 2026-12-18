@@ -1,7 +1,7 @@
 // Pure date and format math for the clock widget and its calendar panel.
 // Everything here is locale- and Qt-free so it can be unit tested under node
 // (test/shell.d/clock-test.sh); the QML owns month/weekday naming through
-// Qt.locale().
+// Qt.locale(). The calendar systems themselves live in Calendars.js.
 
 var MS_PER_DAY = 86400000
 
@@ -151,26 +151,6 @@ function isoWeek(year, month, day) {
   return Math.ceil(((date.getTime() - yearStart.getTime()) / MS_PER_DAY + 1) / 7)
 }
 
-function dayOfYear(year, month, day) {
-  return Math.round((Date.UTC(year, month, day) - Date.UTC(year, 0, 1)) / MS_PER_DAY) + 1
-}
-
-function daysInYear(year) {
-  return dayOfYear(year, 11, 31)
-}
-
-// Share of the year already behind you: whole days completed over days in
-// the year, so January 1 reads 0% and December 31 reads 100%.
-function yearProgress(year, month, day) {
-  var total = daysInYear(year)
-  if (total <= 0) return 0
-  return Math.max(0, Math.min(1, (dayOfYear(year, month, day) - 1) / total))
-}
-
-function yearProgressPercent(year, month, day) {
-  return Math.round(yearProgress(year, month, day) * 100)
-}
-
 // Memento mori. The default span is a round number rather than anything from
 // an actuarial table: the point of the bar is the reminder, not the
 // arithmetic, and whoever wants a different number can say so.
@@ -228,70 +208,11 @@ function lifeProgressPercent(age, expectancy) {
   return Math.round(lifeProgress(age, expectancy) * 100)
 }
 
-// Always six rows of seven days. A fixed grid keeps the popup exactly the
-// same height in every month, so stepping through the year never makes the
-// panel jump under the pointer.
-//
-// Walked in UTC, where every day is 24 hours long. A local-midnight cursor has
-// to be resolved by the engine in zones that start DST at 00:00 -- Chile every
-// September, Cuba every March -- and V4 resolves the missing midnight backward
-// onto the previous day while V8 resolves it forward, so the local walk repeats
-// a date in the shell and not under the tests. A grid of civil dates never
-// needed a wall clock in the first place.
-function monthGrid(year, month, weekStart, todayKey) {
-  var start = normalizedWeekStart(weekStart, 1)
-  var leading = (new Date(Date.UTC(year, month, 1)).getUTCDay() - start + 7) % 7
-  var cursor = new Date(Date.UTC(year, month, 1 - leading))
-  var today = String(todayKey || "")
-  var weeks = []
-
-  for (var w = 0; w < 6; w++) {
-    var days = []
-    var thursday = null
-    for (var d = 0; d < 7; d++) {
-      var cellYear = cursor.getUTCFullYear()
-      var cellMonth = cursor.getUTCMonth()
-      var cellDay = cursor.getUTCDate()
-      var weekday = cursor.getUTCDay()
-      var key = dateKey(cellYear, cellMonth, cellDay)
-      if (weekday === 4) thursday = { year: cellYear, month: cellMonth, day: cellDay }
-      days.push({
-        key: key,
-        year: cellYear,
-        month: cellMonth,
-        day: cellDay,
-        weekday: weekday,
-        inMonth: cellMonth === month && cellYear === year,
-        weekend: weekday === 0 || weekday === 6,
-        today: key === today
-      })
-      cursor.setUTCDate(cursor.getUTCDate() + 1)
-    }
-    // Number every row by the ISO week owning its Thursday. That is the
-    // definition itself for Monday-start weeks, and the only answer that
-    // stays stable for the other starts, where a row straddles two ISO
-    // weeks but shares all of Monday through Thursday with one of them.
-    var anchor = thursday || days[0]
-    weeks.push({
-      week: isoWeek(anchor.year, anchor.month, anchor.day),
-      days: days
-    })
-  }
-  return weeks
-}
-
 // Milliseconds from nowMs to the next whole step (1000 or 60000), always in
 // (0, step]. Counted on the epoch clock: local wall time repeats an hour when
 // daylight saving ends, and a whole local minute starts on a whole epoch one.
 function msUntilNextTick(nowMs, step) {
   return step - nowMs % step
-}
-
-// UTC for the same reason as the grid: the month is read back off the date, so
-// a first of the month that has no local midnight would step into the wrong one.
-function stepMonth(year, month, delta) {
-  var target = new Date(Date.UTC(year, Number(month) + Number(delta), 1))
-  return { year: target.getUTCFullYear(), month: target.getUTCMonth() }
 }
 
 if (typeof module !== "undefined") {
@@ -304,18 +225,12 @@ if (typeof module !== "undefined") {
     toggledWeekStart: toggledWeekStart,
     weekdayOrder: weekdayOrder,
     isoWeek: isoWeek,
-    dayOfYear: dayOfYear,
-    daysInYear: daysInYear,
-    yearProgress: yearProgress,
-    yearProgressPercent: yearProgressPercent,
     parseAge: parseAge,
     parseBirthYear: parseBirthYear,
     ageFromBirthYear: ageFromBirthYear,
     parseLifeExpectancy: parseLifeExpectancy,
     lifeProgress: lifeProgress,
     lifeProgressPercent: lifeProgressPercent,
-    monthGrid: monthGrid,
-    stepMonth: stepMonth,
     clockFormats: clockFormats,
     clockNeedsSeconds: clockNeedsSeconds,
     clockFormatRing: clockFormatRing,
