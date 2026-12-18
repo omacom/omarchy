@@ -113,7 +113,7 @@ report_unsecured() {
   printf 'omarchy-system-sleep-lock: suspending without a secure lock (%s)\n' \
     "$1" >&2
 
-  omarchy-notification-send -u critical -g 󰌾 \
+  OMARCHY_NOTIFICATION_RETRY=0 omarchy-notification-send -u critical -g 󰌾 \
     "$(omarchy-i18n lock.didNotLock)" \
     "$2" >/dev/null 2>&1 || true
 
