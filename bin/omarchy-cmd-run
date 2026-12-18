@@ -489,6 +489,15 @@ def run_supervisor(cmd: list[str], title: str) -> int:
                                 os.killpg(child_pid, signal.SIGHUP)
                             except ProcessLookupError:
                                 pass
+                            if master_open:
+                                # Drain cleanup output until exit. Closing the master here would send another SIGHUP.
+                                with select.epoll() as shutdown:
+                                    shutdown.register(pidfd, select.EPOLLIN)
+                                    shutdown.register(master_fd, select.EPOLLIN | select.EPOLLET)
+                                    read_more = False
+                                    while not any(fd == pidfd for fd, _ in shutdown.poll(0 if read_more else -1)):
+                                        output, _ = drain_pty(master_fd)
+                                        read_more = bool(output)
                             try:
                                 _, status = os.waitpid(child_pid, 0)
                                 child_exit_code = wait_status_to_code(status)
