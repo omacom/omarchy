@@ -367,3 +367,40 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "opening the scratchpad fits its floating windows to the destination"
+local callback, actions = nil, {}
+local oversized = { mapped = true, floating = true, fullscreen = 0, address = "0x1", at = { x = 1100, y = 0 }, size = { x = 1250, y = 300 } }
+local off_edge = { mapped = true, floating = true, fullscreen = 0, address = "0x2", at = { x = 1800, y = 40 }, size = { x = 400, y = 300 } }
+local fits = { mapped = true, floating = true, fullscreen = 0, address = "0x3", at = { x = 1450, y = 40 }, size = { x = 400, y = 300 } }
+local tiled = { mapped = true, floating = false }
+local fullscreen = { mapped = true, floating = true, fullscreen = 2 }
+local pinned = { mapped = true, floating = true, fullscreen = 0, pinned = true, address = "0x4", at = oversized.at, size = oversized.size }
+hl = {
+  on = function(event, handler) assert(event == "workspace.special_active"); callback = handler end,
+  get_workspace_windows = function(name)
+    assert(name == "special:scratchpad")
+    return { oversized, off_edge, fits, tiled, fullscreen, pinned }
+  end,
+  dispatch = function(action) actions[#actions + 1] = action end,
+  dsp = { window = {
+    resize = function(args) return { kind = "resize", args = args } end,
+    move = function(args) return { kind = "move", args = args } end,
+  } },
+}
+
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/scratchpad.lua")
+local monitor = {
+  x = 1280, y = 0, width = 1280, height = 960, scale = 1.25, transform = 1,
+  reserved = { top = 26, left = 0, right = 0, bottom = 0 },
+}
+callback(nil, monitor)
+callback({ name = "special:qconsole" }, monitor)
+assert(#actions == 0, "only opening the scratchpad adjusts its windows")
+callback({ name = "special:scratchpad" }, monitor)
+assert(#actions == 3, "resize and move the oversized window, move the off-edge window, and leave the rest alone")
+assert(actions[1].kind == "resize" and actions[1].args.window == "address:0x1" and actions[1].args.x == 768 and actions[1].args.y == 300)
+assert(actions[2].kind == "move" and actions[2].args.window == "address:0x1" and actions[2].args.x == 1280 and actions[2].args.y == 26)
+assert(actions[3].kind == "move" and actions[3].args.window == "address:0x2" and actions[3].args.x == 1648 and actions[3].args.y == 40)
+LUA
+pass "opening the scratchpad fits only clipped floating windows to a rotated, scaled monitor"
