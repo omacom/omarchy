@@ -140,7 +140,9 @@ for theme in "$ROOT"/themes/*/; do
   theme_next="$theme_home/.local/state/omarchy/current/next-theme"
   mkdir -p "$theme_next"
   cp "$theme/colors.toml" "$theme_next/colors.toml"
-  cp "$theme"/shell*.toml "$theme_next/" 2>/dev/null || true
+  for override in "$theme"/shell*.toml; do
+    [[ -e $override ]] && cp "$override" "$theme_next/"
+  done
   HOME="$theme_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
   red=$("$ROOT/bin/omarchy-theme-color" --file "$theme/colors.toml" red)
   background=$("$ROOT/bin/omarchy-theme-color" --file "$theme/colors.toml" background)
