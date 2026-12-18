@@ -55,14 +55,15 @@ if is_non_latin(kb_layout:match("^[^,]*"), kb_variant:match("^[^,]*")) then
   table.insert(variants, 1, us_variant)
   kb_layout = table.concat(layouts, ",")
   kb_variant = table.concat(variants, ",")
-  -- Reach the original layout with Left Alt + Right Alt.
-  kb_options = kb_options .. ",grp:alts_toggle"
+  -- Reach the original layout with Left Alt + Right Alt. grp:alt_altgr_toggle
+  -- keeps Right Alt as AltGr, which grp:alts_toggle would turn into Alt_R.
+  kb_options = kb_options .. ",grp:alt_altgr_toggle"
 end
 
 -- Saved selections already include their Latin-leading layout. Keep the
 -- installer's layout-switching shortcut when a non-Latin or multi-layout
 -- Serbian selection remains.
-if not kb_options:find("grp:alts_toggle", 1, true) then
+if not kb_options:find("grp:", 1, true) then
   local layouts = {}
   for layout in (kb_layout .. ","):gmatch("([^,]*),") do
     layouts[#layouts + 1] = layout
@@ -70,12 +71,16 @@ if not kb_options:find("grp:alts_toggle", 1, true) then
   if #layouts > 1 then
     for _, layout in ipairs(layouts) do
       if non_latin_layouts:find(" " .. layout .. " ", 1, true) then
-        kb_options = kb_options .. ",grp:alts_toggle"
+        kb_options = kb_options .. ",grp:alt_altgr_toggle"
         break
       end
     end
   end
 end
+
+-- Dictation reads this instead of hl.get_config("input.kb_options"), which the
+-- keybindings menu's Lua bind scan cannot answer.
+keyboard.alt_altgr_toggle = kb_options:find("grp:alt_altgr_toggle", 1, true) ~= nil
 
 hl.config({
   input = {
