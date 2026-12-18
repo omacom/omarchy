@@ -254,6 +254,19 @@ ShellRoot {
       [function() {
         root.check(root.bar.barLocked === false, "unlocking hot-reloads: " + root.bar.barLocked)
       }, 100],
+      // Locking mid-drag drops it instead of letting release settle or
+      // remove it at the last target onPositionChanged saw before locking.
+      [function() { root.lift(root.slotsOf("test.twin")[1]) }, 180],
+      [function() { root.pointAt(root.slotOf("test.c", "right"), 0.8) }, 180],
+      [function() {
+        host.mutateShellConfig(function(config) { config.bar.locked = true })
+      }, 100],
+      [function() {
+        root.check(root.bar.barDragSource === null, "locking mid-drag clears the drag source: " + root.bar.barDragSource)
+        root.letGo(root.slotOf("test.c", "right"), 0.8)
+        root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.b", "test.twin", "test.twin", "test.c"]), "locking mid-drag leaves the layout untouched: " + JSON.stringify(root.ids("right")))
+        host.mutateShellConfig(function(config) { config.bar.locked = false })
+      }, 250],
       [function() { root.lift(root.slotOf("test.b", "right")) }, 150],
       [function() { root.shown.visible = true }, 180],
       [function() { root.pointAt(root.slotOf("test.c", "right"), 0.8) }, 180],
