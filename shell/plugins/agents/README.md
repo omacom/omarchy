@@ -49,8 +49,7 @@ per local coding model added.
   speed, and context where a subscription shows limits. While it runs, its
   terminal button opens Pi on it (`omarchy agent --local-model`); until
   then the play button is its only one. A model on this machine has a play or pause button to start
-  or stop it (greyed out, saying so, when there isn't the memory to start
-  it), the Tailscale mark to share it on the tailnet while it runs, and an
+  or stop it (greyed out with the reason when the model can't start), the Tailscale mark to share it on the tailnet while it runs, and an
   update button when the catalog has a newer version, and under its name
   the download, load, stop, update, or removal as it goes, an error that
   opens its logs, or why sharing failed. Stopped, it steps back. Delete on

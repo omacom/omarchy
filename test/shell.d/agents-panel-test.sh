@@ -242,7 +242,7 @@ assertDeepEqual(
   'the recommended model sorts at the top even when another model is already installed'
 )
 
-const localMeter = new Function('Commons', 'nowMs', 'downloadRate', fn('phaseProgress') + fn('expectedLoadSeconds') + fn('expectedStopSeconds') + fn('localMeter') + '\nreturn localMeter')(
+const localMeter = new Function('Commons', 'nowMs', 'downloadRate', fn('unfitReasonText') + fn('phaseProgress') + fn('expectedLoadSeconds') + fn('expectedStopSeconds') + fn('localMeter') + '\nreturn localMeter')(
   { I18n: { t: key => key } },
   10000,
   rate => rate > 0 ? Math.round(rate / 1e6) + ' MB/s' : ''
@@ -257,6 +257,12 @@ assertEqual(
   undefined,
   'dependency installation keeps its titled meter'
 )
+
+const stoppedModel = { unit: 'inactive', fits: false }
+const missingGpu = 'No qualcomm-x1 GPU on this machine (found: none)'
+assertEqual(localMeter({ ...stoppedModel, fit_reason: missingGpu }, false).title, missingGpu, 'a stopped model says why it cannot start')
+assertEqual(localMeter({ ...stoppedModel, fit_reason: 'Not enough memory' }, false).title, 'localModels.notEnoughMemory', 'the memory warning is translated')
+assertEqual(localMeter(stoppedModel, false).title, 'localModels.notEnoughMemory', 'an engine without a reason keeps the memory warning')
 
 const localActions = new Function(fn('localActions') + '\nreturn localActions')()
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, true), ['share', 'toggle'], 'a running model can be shared and stopped')
@@ -328,22 +334,6 @@ assertEqual(short('q', 42, { unit: 'active', fits: false }), null, 'a running mo
 assertDeepEqual(short('r', 42, null), { needs: 42, free: 18 }, 'a recipe needing more than is free can\'t be set up')
 assertEqual(short('r', 8, null), null, 'a recipe that fits can be set up')
 assertEqual(short('r', 42, { unit: 'installing' }), null, 'one already being set up goes on')
-
-// A model the engine can't start for a reason other than memory says that
-// reason, not that memory is short.
-const npu = { unit: 'inactive', fits: false, fit_reason: 'No qualcomm-x1 GPU on this machine (found: none)' }
-const lowMemory = { unit: 'inactive', fits: false, fit_reason: 'Not enough memory' }
-assertDeepEqual(short('q', 4, npu), { needs: 4, free: 18, reason: npu.fit_reason }, 'a stopped model carries the engine\'s reason')
-const unfit = new Function('Commons', fn('unfitReason') + fn('memoryShortText') + '\nreturn { unfitReason, memoryShortText }')(
-  { I18n: { t: key => ({ arg: () => ({ arg: () => key }), toString: () => key }), formatNumber: value => String(value) } })
-assertEqual(unfit.memoryShortText(short('q', 4, npu)), npu.fit_reason, 'a model the machine has no device for says so')
-assertEqual(String(unfit.memoryShortText(short('q', 4, lowMemory))), 'localModels.notEnoughMemory', 'a memory shortage is still said in the user\'s language')
-assertEqual(String(unfit.memoryShortText(short('q', 42, { unit: 'inactive', fits: false }))), 'agents.memoryShort', 'without a reason, the memory shortage names what it needs')
-const unfitMeter = new Function('Commons', 'nowMs', 'downloadRate', fn('unfitReason') + fn('phaseProgress') + fn('expectedLoadSeconds') + fn('expectedStopSeconds') + fn('localMeter') + '\nreturn localMeter')(
-  { I18n: { t: key => key } }, 10000, () => '')
-assertEqual(unfitMeter(npu, false).title, npu.fit_reason, 'a stopped model\'s meter says why it can\'t start')
-assertEqual(unfitMeter(lowMemory, false).title, 'localModels.notEnoughMemory', 'a stopped model short of memory says so in the user\'s language')
-assertEqual(unfitMeter({ unit: 'inactive', fits: false }, false).title, 'localModels.notEnoughMemory', 'an engine that gives no reason still reads as short of memory')
 const ownOffersBody = source.match(/readonly property var ownModelOffers: \{([\s\S]*?)\n  \}/)[1]
 const evalOffers = (localRecipes, memoryFreeGib) => new Function(
   'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'Commons',
