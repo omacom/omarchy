@@ -7,7 +7,10 @@ echo "Switch NVIDIA machines on linux-omarchy from DKMS to prebuilt NVIDIA modul
 # replacing the conflicting nvidia-open-dkms in place.
 if omarchy-pkg-present nvidia-open-dkms linux-omarchy &&
   [[ $(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u) == "linux-omarchy" ]]; then
-  if ! grep -qE '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown 2>/dev/null &&
+  if ! omarchy-hw-nvidia-gsp; then
+    # The prebuilt open module only covers Turing and newer.
+    echo "Skipping linux-omarchy-nvidia-open because no Turing-or-newer NVIDIA GPU was detected."
+  elif ! grep -qE '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown 2>/dev/null &&
     ! pacman -Qkk nvidia-open-dkms >/dev/null 2>&1; then
     echo "Keeping locally modified nvidia-open-dkms (Secure Boot lockdown is off)"
   else
