@@ -1,0 +1,33 @@
+#!/bin/bash
+
+# omarchy:summary=Cycle windows on the active workspace, using the layout cycle where the layout needs it
+# omarchy:args=[back]
+
+# Monocle tiled windows all cover the workspace, so the generic window
+# cycle cannot reach them; the layout's own cyclenext/cycleprev messages
+# cycle them instead. Every other layout keeps the window cycle.
+#
+# Going forwards, the newly focused window is raised after the cycle, from
+# in here: as a separate bind, bring_to_top would run before this external
+# command cycles focus (binds dispatch in registration order, but spawning
+# this command returns before it cycles), raising the window being left
+# instead. Going backwards needs no raise — the alter_zorder bind lowers
+# the window being left before this command spawns.
+
+if [[ ${1:-} == "back" ]]; then
+  if [[ $(omarchy-hyprland-workspace-layout-current) == "monocle" ]]; then
+    hyprctl dispatch 'hl.dsp.layout("cycleprev")'
+  else
+    hyprctl dispatch 'hl.dsp.window.cycle_next({ next = false })'
+  fi
+elif [[ -z ${1:-} ]]; then
+  if [[ $(omarchy-hyprland-workspace-layout-current) == "monocle" ]]; then
+    hyprctl dispatch 'hl.dsp.layout("cyclenext")'
+  else
+    hyprctl dispatch 'hl.dsp.window.cycle_next()'
+  fi
+  hyprctl dispatch 'hl.dsp.window.bring_to_top()'
+else
+  echo "Usage: omarchy-hyprland-window-cycle [back]" >&2
+  exit 1
+fi

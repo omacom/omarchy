@@ -1,9 +1,9 @@
 -- Workspace modes for omarchy-hyprland-workspace-layout-toggle.
 --
--- Hyprland has dwindle and scrolling as tiled layouts, but nothing that floats a
--- whole workspace: it reports a workspace's `tiledLayout` and takes an unknown
--- layout name in silence, falling back to dwindle. So floating is applied to the
--- windows themselves.
+-- Hyprland has dwindle, monocle, and scrolling as tiled layouts, but nothing
+-- that floats a whole workspace: it reports a workspace's `tiledLayout` and
+-- takes an unknown layout name in silence, falling back to dwindle. So
+-- floating is applied to the windows themselves.
 --
 -- Ending the mode has to tile the windows the mode floated and only those, so
 -- each one is tagged. The tag lives on the window: it dies with it, follows it

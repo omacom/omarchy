@@ -308,6 +308,7 @@
   "dock.keepInDock": "Keep in Dock",
   "dock.layout": "Layout",
   "dock.layoutFloating": "Floating",
+  "dock.layoutMonocle": "Monocle",
   "dock.layoutScrolling": "Scrolling",
   "dock.layoutTiling": "Tiling",
   "dock.newWindow": "New Window",
