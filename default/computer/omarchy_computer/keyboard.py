@@ -20,14 +20,24 @@ MODIFIERS = {
 
 KEYS = {
   "enter": "Return", "return": "Return",
+  "kp_enter": "KP_Enter", "kp_space": "KP_Space",
   "esc": "Escape", "escape": "Escape",
-  "tab": "Tab", "space": "space",
+  "tab": "Tab", "space": "space", " ": "space", "u0020": "space",
   "backspace": "BackSpace", "delete": "Delete", "del": "Delete", "insert": "Insert",
   "home": "Home", "end": "End",
   "pageup": "Prior", "pgup": "Prior", "pagedown": "Next", "pgdn": "Next",
   "up": "Up", "down": "Down", "left": "Left", "right": "Right",
   "menu": "Menu", "print": "Print",
 }
+
+# Keys that type nothing.
+SILENT = {"Return", "Escape", "Tab", "BackSpace", "Delete", "Insert", "Home", "End", "Prior", "Next", "Up", "Down",
+          "Left", "Right", "Menu", "Print"}
+
+
+def function_key(name: str) -> bool:
+  return name[:1] == "F" and name[1:].isdigit()
+
 
 CONTROL_CHARS = {"\n": 0xFF0D, "\r": 0xFF0D, "\t": 0xFF09}  # Return, Tab
 # Keys no layout gives a symbol (KEY_UNKNOWN and rarities), so pressing one reaches no app as a key.
@@ -308,12 +318,7 @@ def resolve_keys(combos: list) -> list:
     xkb.lib.xkb_keymap_unref(keymap)
 
 
-def send(combos: list, text: str | None = None, window: dict | None = None, ready=None) -> dict:
-  """Press the combos, then type the text, into window (focused first) or the focused one. Everything
-  is resolved and the keyboards made before focusing, so nothing slow sits between focus and keys;
-  ready, if given, is the last check before the first key, and raises to send none."""
-  from . import hypr
-
+def checked_text(text: str | None) -> str | None:
   if text is not None and not text:
     raise Usage("Nothing to type")
   if text:
@@ -321,6 +326,16 @@ def send(combos: list, text: str | None = None, window: dict | None = None, read
     bad = sorted({c for c in text if (ord(c) < 32 or 0x7F <= ord(c) < 0xA0) and c not in CONTROL_CHARS})
     if bad:
       raise Usage(f"Cannot type control characters {', '.join(repr(c) for c in bad)}: use key for keys")
+  return text
+
+
+def send(combos: list, text: str | None = None, window: dict | None = None, ready=None, recheck: int = 0) -> dict:
+  """Press the combos, then type the text, into window (focused first) or the focused one. Everything
+  is resolved and the keyboards made before focusing, so nothing slow sits between focus and keys;
+  ready, if given, is the last check before the first key. With recheck it also runs between batches."""
+  from . import hypr
+
+  text = checked_text(text)
   keys = resolve_keys(combos) if combos else []
   kb = VirtualKeyboard()
   try:
@@ -346,11 +361,80 @@ def send(combos: list, text: str | None = None, window: dict | None = None, read
       hypr.focus(window)
     if ready is not None:
       ready()
-    for keymap, key in plan:
+    for index, (keymap, key) in enumerate(plan):
+      if index and ready is not None and recheck and index % recheck == 0:
+        ready()
       kb.use(keymap)
       kb.tap(*key)
   finally:
     kb.close()
+  result = {}
+  if combos:
+    result["keys"] = combos
+  if text:
+    result["typed"] = len(text)
+  return result
+
+
+# xkb modifier -> Hyprland's name for it, for keys sent to a window without focusing it.
+HYPR_MODS = (("Shift", "SHIFT"), ("Lock", "CAPS"), ("Control", "CTRL"), ("Mod1", "ALT"), ("Mod2", "MOD2"),
+             ("Mod3", "MOD3"), ("Mod4", "SUPER"), ("Mod5", "MOD5"))
+
+
+def window_plan(combos: list, text: str | None, by_sym: dict, by_char: dict, keysym, mod_bits: dict) -> list:
+  """(Hyprland mods, keycode) for each combo, then each character. Hyprland's send_key_state
+  dispatch sends modifiers with layout group 0, regardless of the active group on the seat."""
+  plan = []
+  for combo in combos:
+    mods, name = parse_combo(combo)
+    entry = by_sym.get(keysym(name))
+    if entry is None or entry[2] != 0:
+      raise Usage(f'This keyboard layout has no key "{name}" (in {combo})')
+    code, mask, _ = entry
+    for mod in mods:
+      mask |= mod_bits.get(mod, 0)
+    plan.append((code, mask))
+  for c in text or "":
+    entry = by_sym.get(CONTROL_CHARS[c]) if c in CONTROL_CHARS else by_char.get(c)
+    if entry is None or entry[2] != 0:
+      raise ComputerError(f"This keyboard layout has no key for {c!r}, and a window on the agent's workspace only "
+                          "takes keys the layout has: fill the field with press --text instead")
+    plan.append(entry[:2])
+  return [(" ".join(hy for name, hy in HYPR_MODS if mask & mod_bits.get(name, 0)), code + 8) for code, mask in plan]
+
+
+def resolve_window_keys(combos: list, text: str | None) -> list:
+  xkb = Xkb()
+  keymap = xkb.compile_names(hyprland_layout())
+  try:
+    by_sym, by_char = xkb.table(keymap)
+    bits = {name: xkb.mod_mask(keymap, name) for name, _ in HYPR_MODS}
+    return window_plan(combos, text, by_sym, by_char, xkb.keysym, bits)
+  finally:
+    xkb.lib.xkb_keymap_unref(keymap)
+
+
+def send_to(window: dict, combos: list, text: str | None = None, ready=None) -> dict:
+  """Press the combos, then type the text, into window without focusing it or touching the pointer, as
+  Hyprland's key events addressed to that window. ready can stop each batch before it is sent."""
+  from . import hypr
+
+  text = checked_text(text)
+  plan = resolve_window_keys(combos, text)
+  target = f"address:{window['address']}"
+  def before_batch():
+    if window.get("xwayland"):
+      # Hyprland sends a key addressed to an XWayland window to the focused one instead, when that is XWayland too.
+      active = hypr.query("activewindow")
+      if isinstance(active, dict) and active.get("xwayland") and active.get("address") != window["address"]:
+        raise ComputerError(f"{window['class'] or window['address']} is an XWayland app, and while the person works in "
+                            f"{active.get('class') or 'another'}, also XWayland, its keys would reach theirs: press its controls instead")
+    if ready is not None:
+      ready()
+
+  hypr.dispatch_all([f'hl.dsp.send_key_state({{ mods = "{mods}", key = "code:{code}", state = "{state}", window = "{target}" }})'
+                     for mods, code in plan for state in ("down", "up")],
+                    chunk=64 if ready is not None else 200, ready=before_batch)
   result = {}
   if combos:
     result["keys"] = combos

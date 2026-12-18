@@ -618,6 +618,9 @@
   "setup.default.voice.man": {
     "label": "Man"
   },
+  "setup.default.voice.install": {
+    "label": "Install Voice"
+  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Default Terminal"
@@ -834,6 +837,9 @@
   },
   "install.windows": {
     "label": "Windows"
+  },
+  "install.phone": {
+    "label": "Phone"
   },
   "install.aur": {
     "label": "AUR"
@@ -1207,6 +1213,9 @@
   "remove.windows": {
     "label": "Windows"
   },
+  "remove.phone": {
+    "label": "Phone"
+  },
   "remove.preinstalls": {
     "label": "Preinstalls"
   },
@@ -1509,8 +1518,7 @@
     "title": "Restart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Restart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1568,5 +1576,9 @@
   },
   "update.hardware.trackpad": {
     "label": "Trackpad"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM Tuning",
+    "description": "Retune zram, reclaim, and GPU memory for installed RAM"
   }
 }
