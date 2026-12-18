@@ -70,6 +70,9 @@ SH
 
 cat >"$stub_bin/setpriv" <<'SH'
 #!/bin/bash
+if (( EUID == 0 )); then
+  exec /usr/bin/setpriv "$@"
+fi
 while [[ ${1:-} == --* ]]; do
   case "$1" in
     --reuid|--regid) shift 2 ;;
@@ -89,6 +92,12 @@ if [[ -n ${CREATE_BAD_IDLE:-} ]]; then
 fi
 trap 'exit 0' TERM
 while [[ ${1:-} == --* ]]; do shift; done
+if [[ -n ${LAUNCH_BARRIER:-} ]]; then
+  : >/tmp/omarchy-launch-ready
+  while [[ ! -e /tmp/omarchy-launch-release ]]; do
+    /usr/bin/sleep 0.02
+  done
+fi
 exec "$@"
 SH
 
@@ -652,4 +661,101 @@ SH
     fail "two-UID fallback probe failed after its capability check" "$(<"$namespace_probe_error")"
   fi
   pass "foreign UID fallback state cannot kill a victim and safe fallback works"
+
+  pkexec_error="$test_tmp/pkexec-launch.err"
+  if ! "${namespace_args[@]}" /usr/bin/bash -s -- "$test_tmp" "$test_run_id" \
+    9<"$test_tmp/namespace-fixture.tar" 2>"$pkexec_error" <<'SH'
+set -euo pipefail
+fixture=$1
+run_id=$2
+mount -t tmpfs -o mode=1777 tmpfs /tmp
+mkdir -m 755 "$fixture"
+tar -C "$fixture" -xf /proc/self/fd/9
+exec 9<&-
+mkdir -m 700 /tmp/launch-home
+chown 1000:1000 /tmp/launch-home
+
+# pkexec starts as the caller, then switches all UIDs to root before launching
+# the inhibitor. setpriv's setuid binary reproduces that transition without
+# host privileges; the namespace call adds its root options to the launch.
+rm -f "$fixture/bin/pkexec"
+cp /usr/bin/setpriv "$fixture/bin/pkexec"
+chmod 4755 "$fixture/bin/pkexec"
+launch_helper="$fixture/omarchy/bin/omarchy-update-stay-awake"
+sed -i "s#exec $fixture/bin/pkexec \"\${hold_command\[@\]}\"#exec $fixture/bin/pkexec --reuid=0 --regid=0 --clear-groups -- \"\${hold_command[@]}\"#" \
+  "$launch_helper"
+state=/tmp/omarchy-1000/omarchy-update-stay-awake-$run_id
+launch_helper_pid=""
+cleanup() {
+  set +e
+  if [[ -n $launch_helper_pid ]]; then
+    kill -KILL "$launch_helper_pid" 2>/dev/null
+    wait "$launch_helper_pid" 2>/dev/null
+  fi
+  if [[ -r $state/inhibit-pid ]]; then
+    local inhibitor_pid=""
+    read -r _ inhibitor_pid _ <"$state/inhibit-pid" || true
+    if [[ $inhibitor_pid =~ ^[1-9][0-9]*$ ]]; then
+      kill -KILL "$inhibitor_pid" 2>/dev/null
+    fi
+  fi
+}
+trap cleanup EXIT
+
+run_launch() {
+  local barrier=$1
+  shift
+  setpriv --reuid=1000 --regid=1000 --clear-groups /usr/bin/env -i \
+    HOME=/tmp/launch-home OMARCHY_PATH="$fixture/omarchy" \
+    OMARCHY_TEST_RUN_ID="$run_id" INHIBITOR_LOG=/tmp/launch-home/inhibitors \
+    PATH="$fixture/bin:/usr/bin:/bin" SUDO_COLD=1 LAUNCH_BARRIER="$barrier" \
+    "$fixture/omarchy/bin/omarchy-update-stay-awake" "$@"
+}
+
+run_launch 1 start >/tmp/launch-home/start.log 2>&1 &
+launch_helper_pid=$!
+for _ in {1..100}; do
+  [[ -e /tmp/omarchy-launch-ready ]] && break
+  sleep 0.02
+done
+if [[ ! -e /tmp/omarchy-launch-ready ]]; then
+  cat /tmp/launch-home/start.log >&2 || true
+  echo "non-interactive pkexec launch never reached the root barrier" >&2
+  exit 1
+fi
+sleep 0.2
+: >/tmp/omarchy-launch-release
+finished=0
+for _ in {1..150}; do
+  if [[ ! -e /proc/$launch_helper_pid/stat ]] ||
+    [[ $(awk '{ print $3 }' "/proc/$launch_helper_pid/stat" 2>/dev/null || true) == Z ]]; then
+    finished=1
+    break
+  fi
+  sleep 0.02
+done
+if (( finished == 0 )); then
+  echo "start stayed blocked after its pkexec launcher became root-owned" >&2
+  exit 1
+fi
+helper_status=0
+wait "$launch_helper_pid" || helper_status=$?
+launch_helper_pid=""
+if (( helper_status != 0 )); then
+  cat /tmp/launch-home/start.log >&2 || true
+  exit 1
+fi
+[[ -s $state/inhibit-pid ]]
+read -r _ inhibitor_pid _ <"$state/inhibit-pid"
+kill -0 "$inhibitor_pid"
+run_launch "" stop >/tmp/launch-home/stop.log 2>&1 || {
+  cat /tmp/launch-home/stop.log >&2 || true
+  exit 1
+}
+[[ ! -e $state ]]
+SH
+  then
+    fail "non-interactive pkexec start misclassifies a live root-owned launcher as dead" "$(<"$pkexec_error")"
+  fi
+  pass "non-interactive pkexec start stays live across the root uid transition"
 fi
