@@ -43,6 +43,9 @@ case $1 in
   -v) printf 'sudo -v\n' >>"$TEST_LOG"; exit "${TEST_SUDO_V_FAIL:-0}" ;;
 esac
 printf 'sudo %s\n' "$*" >>"$TEST_LOG"
+if [[ $* == "systemctl disable --now open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service" ]]; then
+  exit 0
+fi
 if [[ $* == "fprintd-delete $TEST_EXPECTED_USER" ]]; then
   (( ${TEST_PRINTS_FAIL:-0} == 0 )) || echo "${TEST_PRINTS_OUTPUT:-delete failed}"
   exit "${TEST_PRINTS_FAIL:-0}"
@@ -121,13 +124,16 @@ run_remove || fail "direct user removal succeeds" "$(cat "$output")"
   fail "only the invoking user's local files are deleted"
 grep -Fxq 'id -un' "$log" || fail "direct user is resolved through id"
 grep -Fq "sudo rm -rf -- $test_tmp/fprint/alice" "$log" || fail "deletion precedes package drop"
-[[ $(tail -n 1 "$log") == 'package fprintd libfprint libfprint-git' ]] || fail "packages drop after deletion"
+packages_to_drop='package fprintd libfprint libfprint-git fprintd-clients fprintd-clients-git open-fprintd python-validity'
+[[ $(tail -n 1 "$log") == "$packages_to_drop" ]] || fail "both backend package sets drop after deletion"
 grep -Fq "alice's local saved fingerprints have been removed" "$output" || fail "success describes local saved files"
 pass "direct user ignores spoofed USER and leaves other accounts alone"
 
 # A match-on-chip reader keeps prints in the device too: fprintd deletes them
 # there before anything else goes.
 [[ $(grep -m1 '^sudo ' "$log") == 'sudo fprintd-delete alice' ]] || fail "fprintd deletes the prints first" "$(cat "$log")"
+grep -Fxq 'sudo systemctl disable --now open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service' "$log" ||
+  fail "removal disables the Validity services after deleting prints"
 ! grep -q 'may' "$output" || fail "a delete that worked warns about nothing" "$(cat "$output")"
 prints_fail=1
 mkdir -p "$test_tmp/fprint/alice"
@@ -149,7 +155,7 @@ pass "prints are deleted in the reader first, and a delete that can't run doesn'
 # local files go and before the packages; a failure is reported, not fatal.
 run_remove || fail "removal on a platform with the hook succeeds" "$(cat "$output")"
 calls=$(grep -E '^(sudo rm|sudo omarchy-lifecycle-dispatch|package )' "$log")
-[[ $calls == "sudo rm -rf -- $test_tmp/fprint/alice"$'\nsudo omarchy-lifecycle-dispatch disable-fingerprint\npackage fprintd libfprint libfprint-git' ]] ||
+[[ $calls == "sudo rm -rf -- $test_tmp/fprint/alice"$'\nsudo omarchy-lifecycle-dispatch disable-fingerprint\n'"$packages_to_drop" ]] ||
   fail "the platform turns its reader off after the local files go and before the packages" "$calls"
 ! grep -q 'may still be turned on' "$output" || fail "a hook that worked warns about nothing" "$(cat "$output")"
 hook_fail=1

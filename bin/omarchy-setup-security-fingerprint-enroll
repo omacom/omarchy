@@ -197,11 +197,28 @@ enroll() {
   emit "step packages"
   # Only events go to stdout: anything a command prints there would be read as one.
   omarchy-hw-fingerprint >&2 || fail no-reader
-  # libfprint-git conflicts with stock libfprint, which --ask 4 replaces in one
-  # transaction. A reader on a vendor's TOD fork keeps that fork instead.
-  libfprint_owner=$(pacman -Qqo /usr/lib/libfprint-2.so.2 2>/dev/null || true)
-  if [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
-    packages=(fprintd usbutils)
+  # Validity readers (e.g. 06cb:009a) use open-fprintd + python-validity from
+  # the AUR, installed by the terminal setup — root here can't run yay, so a
+  # missing driver stops and points there instead of pulling stock fprintd,
+  # which conflicts with fprintd-clients-git the validity stack needs.
+  if omarchy-hw-fingerprint-validity >&2; then
+    if ! pacman -Qq python-validity >/dev/null 2>&1; then
+      echo "python-validity driver missing; run omarchy-security-fingerprint --terminal first" >&2
+      fail platform
+    fi
+    packages=(usbutils)
+    # Enable recovery for future boots/wakes, but don't start the hotfix now:
+    # starting it restarts both daemons and would drop the enroll below with
+    # Remote peer disconnected. Terminal setup does the same split.
+    systemctl enable open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service >&2 || fail packages
+    systemctl start open-fprintd.service python3-validity.service >&2 || fail packages
+  else
+    # libfprint-git conflicts with stock libfprint, which --ask 4 replaces in one
+    # transaction. A reader on a vendor's TOD fork keeps that fork instead.
+    libfprint_owner=$(pacman -Qqo /usr/lib/libfprint-2.so.2 2>/dev/null || true)
+    if [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
+      packages=(fprintd usbutils)
+    fi
   fi
   if omarchy-pkg-missing "${packages[@]}" >&2; then
     pacman -S --needed --noconfirm --ask 4 -- "${packages[@]}" </dev/null >&2 || fail packages
