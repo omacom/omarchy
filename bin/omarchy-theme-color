@@ -180,11 +180,13 @@ derive_button_colors() {
       for (i = 2; i <= 6; i += 2) out = out sprintf("%02x", int(byte(a, i) * (1 - p) + byte(b, i) * p + 0.5))
       return out
     }
-    function minimum(c, surface, alternate, rendered, x, y) {
+    function minimum(c, surface, alternate, bright, dark, x, y) {
       x = ratio(c, surface)
       y = ratio(c, alternate)
       if (y < x) x = y
-      y = ratio(c, rendered)
+      y = ratio(c, bright)
+      if (y < x) x = y
+      y = ratio(c, dark)
       if (y < x) x = y
       return x
     }
@@ -219,52 +221,46 @@ derive_button_colors() {
       }
       return alternate
     }
-    function candidate_min(c, surface, alternate, rendered, x) {
-      x = ratio(c, surface)
-      if (ratio(c, alternate) < x) x = ratio(c, alternate)
-      if (ratio(c, rendered) < x) x = ratio(c, rendered)
-      return x
-    }
-    function readable(color, label, surface, alternate, rendered, i, mixed) {
+    function readable(color, label, surface, alternate, bright, dark, i, mixed) {
       if (!valid(color)) return label
-      if (minimum(color, surface, alternate, rendered) >= target) return color
+      if (minimum(color, surface, alternate, bright, dark) >= target) return color
       for (i = 1; i <= 100; i++) {
         mixed = mix(color, label, i / 100)
-        if (minimum(mixed, surface, alternate, rendered) >= target) return mixed
+        if (minimum(mixed, surface, alternate, bright, dark) >= target) return mixed
       }
       return label
     }
     BEGIN {
       target = 4.6
       surface = valid(button_bg) ? button_bg : (valid(background) ? background : "#000000")
+      bright = fusion_surface(surface, 1)
+      dark = fusion_surface(surface, 0)
       label = button_fg
       if (!valid(label)) {
         raw = valid(foreground) ? foreground : "#ffffff"
         alternate = alternate_for(surface, raw)
-        rendered = fusion_surface(surface, luminance(raw) > luminance(surface))
-        if (candidate_min(raw, surface, alternate, rendered) >= target) {
+        if (minimum(raw, surface, alternate, bright, dark) >= target) {
           label = raw
         } else {
           white_alt = alternate_for(surface, "#ffffff")
-          white_min = candidate_min("#ffffff", surface, white_alt, fusion_surface(surface, luminance("#ffffff") > luminance(surface)))
+          white_min = minimum("#ffffff", surface, white_alt, bright, dark)
           black_alt = alternate_for(surface, "#000000")
-          black_min = candidate_min("#000000", surface, black_alt, fusion_surface(surface, luminance("#000000") > luminance(surface)))
+          black_min = minimum("#000000", surface, black_alt, bright, dark)
           if (white_min >= black_min) label = "#ffffff"
           else label = "#000000"
         }
       }
       alternate = alternate_for(surface, label)
-      rendered = fusion_surface(surface, luminance(label) > luminance(surface))
       inactive = mix(valid(foreground) ? foreground : label, valid(background) ? background : surface, 0.34)
       print "button_foreground\t" label
       print "button_alternate_background\t" alternate
-      print "button_inactive\t" readable(inactive, label, surface, alternate, rendered)
-      print "button_active\t" readable(accent, label, surface, alternate, rendered)
-      print "button_link\t" readable(blue, label, surface, alternate, rendered)
-      print "button_visited\t" readable(magenta, label, surface, alternate, rendered)
-      print "button_negative\t" readable(red, label, surface, alternate, rendered)
-      print "button_neutral\t" readable(yellow, label, surface, alternate, rendered)
-      print "button_positive\t" readable(green, label, surface, alternate, rendered)
+      print "button_inactive\t" readable(inactive, label, surface, alternate, bright, dark)
+      print "button_active\t" readable(accent, label, surface, alternate, bright, dark)
+      print "button_link\t" readable(blue, label, surface, alternate, bright, dark)
+      print "button_visited\t" readable(magenta, label, surface, alternate, bright, dark)
+      print "button_negative\t" readable(red, label, surface, alternate, bright, dark)
+      print "button_neutral\t" readable(yellow, label, surface, alternate, bright, dark)
+      print "button_positive\t" readable(green, label, surface, alternate, bright, dark)
     }')
 }
 
