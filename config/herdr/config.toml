@@ -1,6 +1,8 @@
 # Mirrors the Omarchy tmux config in config/tmux/tmux.conf
 # tmux session -> herdr workspace, tmux window -> herdr tab, tmux pane -> herdr pane
 
+onboarding = false
+
 [theme]
 # tmux ran on the terminal's own palette (bg=default, fg=default, ANSI blue accents)
 name = "terminal"
@@ -96,6 +98,11 @@ tab_bar_right = [{ type = "zoom" }, { type = "hostname" }]
 # the basename of the pane cwd. This is what Hyprland shows in the group bar,
 # and it resolves on the server so remote sessions name the remote host.
 window_title = "{hostname}: {workspace}"
+
+# The local client reports background agents on every connected machine.
+[ui.toast]
+delivery = "system"
+system_command = "/usr/bin/omarchy-agent-notify"
 
 [update]
 # pacman installs and updates herdr. Its own check would tell you to run

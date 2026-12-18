@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Send an Omarchy desktop notification
-# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
+# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--wait] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
 # omarchy:examples=omarchy notification send "Reminder" "5 minutes are up" -g 󰢌
 
 set -euo pipefail
@@ -17,6 +17,7 @@ image=
 expire_timeout=-1
 replaces_id=0
 print_id=0
+wait_for_click=0
 transient=0
 sticky=0
 exec_args=()
@@ -27,7 +28,7 @@ with_args=()
 parsed_option_args=0
 
 usage() {
-  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
+  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--wait] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
 }
 
 # Recognize a known option, in both `--flag value` and `--flag=value` forms.
@@ -111,6 +112,11 @@ while (($# > 0)); do
   if [[ $1 == "-h" || $1 == "--help" ]]; then
     usage 2>&1
     exit 0
+  # Only before the headline. A relayed description of "--wait" must
+  # never turn an ordinary sender into a blocking one.
+  elif [[ $1 == "--wait" ]]; then
+    wait_for_click=1
+    shift
   elif parse_omarchy_option "$@"; then
     shift "$parsed_option_args"
   else
@@ -249,7 +255,11 @@ if ((exec_present)); then
   # NUL-delimit into jq so every byte survives as data: jq's own --args would eat
   # a bare "--", and a newline in an arg must not split the vector.
   exec_argv_json=$(printf '%s\0' "${exec_args[@]}" | jq -Rsc 'split("\u0000")[:-1]')
-  hints+=(omarchy-exec-argv s "$exec_argv_json")
+  if ((wait_for_click)); then
+    hints+=(omarchy-history-exec-argv s "$exec_argv_json")
+  else
+    hints+=(omarchy-exec-argv s "$exec_argv_json")
+  fi
 fi
 
 if ((${#action_labels[@]} > 0)); then
@@ -291,6 +301,46 @@ fi
 if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/bus ]]; then
   unset DBUS_SESSION_BUS_ADDRESS
   export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+fi
+
+# A default action needs a live sender on the same connection until the
+# desktop reports a click or closes the notification.
+if ((wait_for_click)); then
+  if ((${#action_labels[@]})); then
+    echo "--wait cannot be combined with --action" >&2
+    exit 1
+  fi
+  exec /usr/bin/python3 - "$app_name" "$replaces_id" "$app_icon" "$headline" "$description" \
+    "$expire_timeout" "$print_id" "${hints[@]}" <<'PYTHON'
+import sys
+from gi.repository import Gio, GLib
+
+app, replaces, icon, title, body, timeout, print_id = sys.argv[1:8]
+args = iter(sys.argv[8:])
+types = {"s": str, "y": int, "b": lambda value: value == "true"}
+hints = {key: GLib.Variant(kind, types[kind](value)) for key, kind, value in zip(args, args, args)}
+interface = "org.freedesktop.Notifications"
+proxy = Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SESSION, Gio.DBusProxyFlags.NONE,
+                                        None, interface, "/org/freedesktop/Notifications", interface, None)
+loop = GLib.MainLoop()
+
+
+def signal_received(proxy, sender, name, params):
+  if name not in ("ActionInvoked", "NotificationClosed") or params[0] != notification_id:
+    return
+  if name == "ActionInvoked" and params[1] == "default":
+    print("default")
+  loop.quit()
+
+
+proxy.connect("g-signal", signal_received)
+notification_id = proxy.Notify("(susssasa{sv}i)", app, int(replaces), icon, title, body,
+                               ["default", "Open"], hints, int(timeout))
+if print_id == "1":
+  print(notification_id, flush=True)
+proxy.connect("notify::g-name-owner", lambda *_: loop.quit())
+loop.run()
+PYTHON
 fi
 
 # Call org.freedesktop.Notifications.Notify directly — never notify-send. Its

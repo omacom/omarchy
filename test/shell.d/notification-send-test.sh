@@ -68,6 +68,102 @@ pass "notification wrapper issues a Notify call with app, icon, urgency, glyph, 
 [[ -f $tripwire ]] && fail "notification wrapper must never invoke notify-send"
 pass "notification wrapper never invokes notify-send"
 
+# Exercise installed hooks through the real notification helper. Reinstalling
+# must keep both the user's existing hook and a single Omarchy notification.
+(
+  export HOME="$tmpdir" PATH="$tmpdir:$ROOT/bin:$PATH" OMARCHY_TEST_BUSCTL_ARGS="$args_file"
+  unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME HERDR_ENV
+  mkdir "$HOME/.claude"
+  printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"command":"custom"}]}]}}' >"$HOME/.claude/settings.json"
+  omarchy-agent-integrate-notifications claude
+  omarchy-agent-integrate-notifications claude
+  mapfile -t hooks < <(jq -r '.hooks.Stop[].hooks[].command' "$HOME/.claude/settings.json")
+  (( ${#hooks[@]} == 2 )) && [[ ${hooks[0]} == "custom" ]] || fail "agent setup preserves existing hooks without duplicates"
+  read -ra hook <<<"${hooks[1]}"
+  # The most recently used terminal belongs to a different process.
+  cat >"$tmpdir/hyprctl" <<'SH'
+#!/bin/bash
+echo '[{"address":"0x123","pid":0},{"address":"0x456","pid":'"$terminal_pid"'}]'
+SH
+  chmod +x "$tmpdir/hyprctl"
+  export terminal_pid=$BASHPID
+  "${hook[@]}" <<<'{"cwd":"/work/site","last_assistant_message":"Built\n<site>"}'
+  load
+  [[ ${args[11]} == "Claude finished in site" && ${args[12]} == "Built <site>" && $(hint_value omarchy-plain-body) == "true" ]] || fail "completion preview stays plain"
+  [[ $(hint_value omarchy-exec-argv) == *"address:0x456"* ]] || fail "click returns to the originating terminal"
+  [[ ${args[-1]} == "15000" ]] && ! has_hint omarchy-sticky || fail "finished turns expire after 15 seconds"
+  CLAUDE_CONFIG_DIR="$HOME/claude-work" CODEX_HOME="$HOME/codex-work" GROK_HOME="$HOME/grok-work" \
+    omarchy-agent-integrate-notifications claude codex grok
+  jq -e '.hooks.Stop[].hooks[].command == "omarchy-agent-notify claude done"' "$HOME/claude-work/settings.json" >/dev/null ||
+    fail "hooks reach the Claude home selected by the user"
+  cmp "$HOME/.codex/hooks.json" "$HOME/codex-work/hooks.json" || fail "hooks reach the selected and shared Codex homes"
+  cmp "$HOME/.grok/hooks/omarchy.json" "$HOME/grok-work/hooks/omarchy.json" || fail "hooks reach the selected and shared Grok homes"
+  omarchy-agent-notify claude input <<<'{"cwd":"/work/site","tool_input":{"questions":[{"question":"Which port?"}]}}'
+  load
+  [[ ${args[11]} == "Claude needs your input in site" && ${args[12]} == "Which port?" ]] || fail "input preview shows the question"
+  [[ $(hint_value omarchy-sticky) == "true" ]] && ! has_hint transient || fail "questions stay until dismissed"
+  cat >"$tmpdir/hyprctl" <<'SH'
+#!/bin/bash
+echo '[{"address":"0x123","pid":'"$terminal_pid"'},{"address":"0x456","pid":'"$terminal_pid"'}]'
+SH
+  "${hook[@]}" <<<'{"last_assistant_message":"All tests passed."}'
+  load
+  ! has_hint omarchy-exec-argv || fail "a shared terminal PID cannot choose a window"
+  : >"$args_file"
+  printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$@" >"$HOME/metadata"' >"$tmpdir/herdr"
+  chmod +x "$tmpdir/herdr"
+  HERDR_ENV=1 HERDR_PANE_ID=w4:p2 "${hook[@]}" <<<'{"last_assistant_message":"All tests passed."}'
+  grep -Fxq 'notification_finished=All tests passed.' "$tmpdir/metadata" || fail "Herdr receives a preview of the reply"
+  [[ ! -s $args_file ]] || fail "Herdr panes leave delivery to the local Herdr client"
+  conversation=11111111-2222-3333-4444-555555555555
+  logs="$HOME/.gemini/antigravity-cli/brain/$conversation/.system_generated/logs"
+  mkdir -p "$logs"
+  echo '{"type":"PLANNER_RESPONSE","source":"MODEL","status":"DONE","content":"Fixed it.","thinking":"private"}' >"$logs/transcript.jsonl"
+  omarchy-agent-notify agy done <<<"{\"conversationId\":\"$conversation\"}"
+  load
+  [[ ${args[12]} == "Fixed it." ]] || fail "Antigravity previews the final reply"
+  echo '{"type":"GENERIC","content":"tool output"}' >>"$logs/transcript.jsonl"
+  omarchy-agent-notify agy done <<<"{\"conversationId\":\"$conversation\"}"
+  load
+  [[ -z ${args[12]} ]] || fail "Antigravity skips tool output and earlier replies"
+
+  HERDR_ENV=1 HERDR_PANE_ID=w4:p2 omarchy-agent-notify claude input <<<'{"message":"Which port?"}'
+  grep -Fxq 'notification_request=Which port?' "$tmpdir/metadata" || fail "Herdr receives a question"
+
+  cat >"$tmpdir/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_BUSCTL_ARGS"
+echo "${clicked-}"
+SH
+  chmod +x "$tmpdir/omarchy-notification-send"
+  event='{"version":1,"kind":"needs_attention","agent":"claude","workspace":"site","machine":"nyc-a2","preview":"Which port?"}'
+  status=0
+  clicked=default omarchy-agent-notify <<<"$event" || status=$?
+  (( status == 10 )) || fail "click returns activation to the owning Herdr client"
+  grep -Fxq "Claude needs you in site on nyc-a2" "$args_file" || fail "remote machine in title"
+  grep -Fxq "Which port?" "$args_file" || fail "question comes directly from the event"
+  grep -Fxq -- "--sticky" "$args_file" || fail "Herdr questions wait for input"
+  grep -Fxq -- "--wait" "$args_file" || fail "Herdr listens for activation"
+  load
+  [[ ${args[-3]} == "--exec" && ${args[-2]} == "omarchy-hyprland-focus-app" &&
+    ${args[-1]} == "^org[.]omarchy[.]herdr$" ]] || fail "Restored notices can open the Herdr terminal"
+  omarchy-agent-notify <<<'{"version":1,"kind":"finished","agent":"agy","workspace":"h2","machine":null,"preview":null}'
+  grep -Fxq "Antigravity finished in h2" "$args_file" || fail "local completion title"
+  grep -Fxq "15000" "$args_file" || fail "Herdr completions expire"
+  grep -Fxq "Open the terminal to see the result." "$args_file" || fail "missing preview has a fallback"
+  rm "$tmpdir/omarchy-notification-send"
+  : >"$args_file"
+  omarchy-toggle agent-notifications-off on
+  "${hook[@]}" <<<'{}'
+  [[ ! -s $args_file ]] || fail "muted agents stay quiet"
+)
+pass "agent hooks preserve user settings and deliver plain previews until muted"
+
+send "Relayed" "--wait"
+load
+[[ ${args[12]} == "--wait" ]] || fail "a relayed description cannot block the sender"
+if send --wait "Test" --action "Open" true 2>/dev/null; then fail "a waiting sender cannot also install action buttons"; fi
+
 # Replace-in-place: -p prints the returned id, -r reuses it (the display text
 # size toast refreshes one notification instead of stacking a pile).
 returned_id=$(send "Restart Foot" -p)

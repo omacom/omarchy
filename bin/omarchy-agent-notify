@@ -1,0 +1,170 @@
+#!/usr/bin/python3
+# omarchy:summary=Show a coding agent's turn or input request from a JSON hook
+# omarchy:args=[<agent> <done|input|notification>]
+# omarchy:hidden=true
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+from uuid import UUID
+
+names = {
+  "agy": "Antigravity", "claude": "Claude", "codex": "Codex", "copilot": "Copilot",
+  "crush": "Crush", "cursor-agent": "Cursor", "devin": "Devin", "grok": "Grok",
+  "kilo": "Kilo", "kimi": "Kimi", "omp": "Oh My Pi", "opencode": "OpenCode",
+  "pi": "Pi", "qwen": "Qwen",
+}
+
+
+def preview_text(detail, limit=180):
+  body = " ".join((detail or "").replace("\0", "").split())
+  return body[:limit - 1].rstrip() + "…" if len(body) > limit else body
+
+
+def antigravity_reply(conversation):
+  # Stop omits the reply. Read only the final record of this conversation,
+  # never a previous turn, tool output, or the model's thinking field.
+  try:
+    key = UUID(conversation)
+    path = Path.home() / ".gemini/antigravity-cli/brain" / str(key) / ".system_generated/logs/transcript.jsonl"
+    if not path.is_file() or path.resolve() != path:
+      return ""
+    # created_at marks the start of generation. Use the transcript write
+    # time so a lengthy response is still fresh when it finishes.
+    stat = path.stat()
+    if not 0 <= time.time() - stat.st_mtime <= 15:
+      return ""
+    with path.open("rb") as stream:
+      stream.seek(max(0, stat.st_size - 65536))
+      record = json.loads(stream.read(65536).rstrip().rsplit(b"\n", 1)[-1])
+    if (record.get("type") == "PLANNER_RESPONSE" and record.get("source") == "MODEL"
+        and record.get("status") == "DONE" and not record.get("tool_calls")):
+      return record.get("content")
+  except (OSError, ValueError, TypeError, AttributeError):
+    pass
+  return ""
+
+
+def focus_action():
+  # The hook or Herdr client is a descendant of the terminal window.
+  try:
+    clients = json.loads(subprocess.check_output(
+      ["hyprctl", "clients", "-j"], stderr=subprocess.DEVNULL, timeout=1))
+    pid = os.getppid()
+    while pid > 1:
+      windows = [window for window in clients if window.get("pid") == pid]
+      if len(windows) > 1:
+        return []
+      if windows:
+        address = windows[0].get("address", "")
+        if re.fullmatch(r"0x[0-9a-fA-F]+", address):
+          return ["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{address}" }})']
+      stat = Path(f"/proc/{pid}/stat").read_bytes()
+      pid = int(stat.rsplit(b") ", 1)[1].split()[1])
+  except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+    pass
+  return []
+
+
+def notify(agent, event, data):
+  if data.get("agent_id") or data.get("fullyIdle") is False:
+    return
+  if data.get("terminationReason") in ("USER_CANCELED", "ERROR") or data.get("status") in ("aborted", "error"):
+    return
+  notification = data.get("notification_type") or data.get("notificationType")
+  if event == "notification" and notification not in ("permission_prompt", "elicitation_dialog", "question"):
+    return
+
+  if event == "done":
+    detail = data.get("last_assistant_message") or data.get("lastAssistantMessage")
+    if agent == "agy" and not detail:
+      detail = antigravity_reply(data.get("conversationId"))
+  else:
+    tool = data.get("tool_input") or data.get("toolInput") or {}
+    name = data.get("tool_name") or data.get("toolName")
+    if name == "AskUserQuestion" and data.get("hook_event_name") == "PermissionRequest" and agent == "claude":
+      return  # PreToolUse already announced this question.
+    questions = tool.get("questions") or data.get("questions") or []
+    question = questions[0].get("question") if questions else None
+    detail = question or data.get("message") or tool.get("description")
+    if not detail and name:
+      detail = f"Approve {name}?"
+
+  done = event == "done"
+  if os.getenv("HERDR_ENV") == "1":
+    pane = os.getenv("HERDR_PANE_ID")
+    body = preview_text(detail, 80)
+    if pane and body:
+      token = "notification_finished" if done else "notification_request"
+      subprocess.run(["herdr", "pane", "report-metadata", pane, "--source", "omarchy",
+                      "--ttl-ms", "10000", "--token", f"{token}={body}"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
+    return
+
+  folder = Path(data.get("cwd") or os.getcwd()).name
+  show(agent, done, folder, detail, provider=data.get("provider"))
+
+
+def show(agent, done, folder, detail, provider=None, herdr=False, machine=None):
+  lifetime = ["--transient", "-t", "15000"] if done else ["--sticky"]
+  name = names.get(agent, agent.capitalize())
+  request = "needs you" if herdr else "needs your input"
+  title = f"{name} finished" if done else f"{name} {request}"
+  if folder:
+    title += " in " + " ".join(folder.split())
+  if machine and machine != "home":
+    title += " on " + " ".join(machine.split())
+  body = preview_text(detail)
+  if herdr and not body:
+    body = "Open the terminal to see the result." if done else "Open the terminal to respond."
+
+  marks = {"openai": "codex", "openai-codex": "codex", "anthropic": "claude",
+           "google": "agy", "xai": "grok", "fireworks-ai": "fireworks", "github-copilot": "copilot"}
+  logo = marks.get(provider, provider) or ("cursor" if agent == "cursor-agent" else agent)
+  image = subprocess.check_output(["omarchy-agent-logo", logo], text=True, timeout=2).strip()
+  if image.endswith(("/local.svg", "/local-light.svg")):
+    icon = ["-i", f"omarchy-agent-{agent}-logo"]
+  else:
+    icon = ["--image", image]
+  command = ["omarchy-notification-send", "--app-name", "Omarchy Agents", "-g", "󰚩",
+             *icon, *lifetime, "--body-text", body, title]
+  focus = focus_action()
+  if herdr:
+    # Only the client that sent the event knows which pane to select.
+    terminal = ["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"]
+    command.insert(1, "--wait")
+    result = subprocess.run(command + ["--exec", *terminal], stdout=subprocess.PIPE, text=True)
+    if result.stdout.strip() == "default":
+      try:
+        subprocess.run(focus or terminal, timeout=2)
+      except (OSError, subprocess.SubprocessError):
+        pass
+      sys.exit(10)
+  else:
+    subprocess.run(command + (["--exec", *focus] if focus else []), timeout=3)
+
+
+def herdr_notification(data):
+  if data.get("version") != 1 or data.get("kind") not in ("finished", "needs_attention"):
+    return
+  agent = data.get("agent") or "agent"
+  if not re.fullmatch(r"[a-z0-9-]+", agent):
+    return
+  show(agent, data["kind"] == "finished", data.get("workspace"), data.get("preview"),
+       herdr=True, machine=data.get("machine"))
+
+
+# A failed notification must never block a turn or answer a permission prompt.
+try:
+  if subprocess.call(["omarchy-toggle-enabled", "agent-notifications-off"]) != 0:
+    data = json.load(sys.stdin)
+    if len(sys.argv) == 1:
+      herdr_notification(data)
+    else:
+      notify(*sys.argv[1:], data)
+except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
+  pass
