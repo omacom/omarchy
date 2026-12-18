@@ -120,6 +120,28 @@ ShellRoot {
           }
         }
 
+        // The clock and status readout is opt-in: it loads for a known
+        // lock.style while the lock shows, and the plain lock builds none of it.
+        var statusLoader = findByObjectName(view, "lockStatusLoader")
+        root.assertTrue(statusLoader !== null && statusLoader.item === null, "the plain lock loads no status readout")
+
+        if (statusLoader) {
+          view.loadBackground = true
+          var styles = ["clock", "line", "corner"]
+          for (var i = 0; i < styles.length; i++) {
+            view.style = styles[i]
+            root.assertTrue(statusLoader.item !== null, "lock.style " + styles[i] + " loads the status readout")
+          }
+          root.assertTrue(statusLoader.item && statusLoader.item.timeText.length > 0, "the status readout has a time to show")
+
+          view.style = "bogus"
+          root.assertTrue(statusLoader.item === null, "an unknown lock.style falls back to the plain lock")
+
+          view.style = "clock"
+          view.loadBackground = false
+          root.assertTrue(statusLoader.item === null, "the status readout unloads when the lock is not showing")
+        }
+
         view.destroy()
       } catch (error) {
         root.fail("lock fingerprint indicator fixture threw: " + error)
