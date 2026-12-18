@@ -3,18 +3,26 @@ function promptLooksFingerprint(text) {
   return s.indexOf("finger") !== -1 || s.indexOf("fprint") !== -1 || s.indexOf("swipe") !== -1
 }
 
-function fingerprintConfiguredFromPamConfig(raw) {
-  // Fingerprint is available whenever pam_fprintd appears anywhere in the auth
-  // stack — it need not be the first module. A clamshell gate (pam_exec) may
-  // legitimately precede it to skip fingerprint while the lid is closed.
+function pamAuthHasModule(raw, module) {
+  // A module can appear anywhere in the auth stack — it need not be the first.
+  // A clamshell gate (pam_exec) may legitimately precede fingerprint or FIDO2
+  // to skip the reader while the lid is closed.
   var lines = String(raw || "").split("\n")
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i].replace(/^\s+|\s+$/g, "")
     if (!line || line.charAt(0) === "#") continue
     if (!line.match(/^auth\s+/)) continue
-    if (line.indexOf("pam_fprintd.so") !== -1) return true
+    if (line.indexOf(module) !== -1) return true
   }
   return false
+}
+
+function fingerprintConfiguredFromPamConfig(raw) {
+  return pamAuthHasModule(raw, "pam_fprintd.so")
+}
+
+function securityKeyConfiguredFromPamConfig(raw) {
+  return pamAuthHasModule(raw, "pam_u2f.so")
 }
 
 // pkexec's prompt, with its command line between a backtick and a quote. The
@@ -103,6 +111,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     promptLooksFingerprint: promptLooksFingerprint,
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
+    securityKeyConfiguredFromPamConfig: securityKeyConfiguredFromPamConfig,
     singleLine: singleLine,
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,

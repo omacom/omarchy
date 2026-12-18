@@ -55,6 +55,8 @@ Item {
   property bool errorFlash: false
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
   property bool fingerprintConfigured: false
+  // pam_u2f appears in the polkit PAM stack (a security key is enrolled).
+  property bool securityKeyConfigured: false
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
@@ -79,14 +81,16 @@ Item {
     cancelRevealed = false
     pointerGate.reset()
   }
-  // We show one method at a time. Fingerprint owns the dialog while PAM is
-  // waiting on the reader (lid open, sensor enrolled); the moment PAM asks for
-  // a password — including immediately when the lid is shut and the clamshell
+  // We show one method at a time. Fingerprint and security-key modes own the
+  // dialog while PAM waits on the reader or key; the moment PAM asks for a
+  // password — including immediately when the lid is shut and the clamshell
   // gate skips pam_fprintd — we switch to the password field instead.
   readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
+  readonly property bool securityKeyMode: securityKeyConfigured && dialogVisible && !responseRequired && !errorFlash && !fingerprintMode
   readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + contentMargin * 2
   // Password mode is a wide field; fingerprint mode collapses to a square that
-  // just frames the centered sensor icon.
+  // just frames the centered sensor icon. Security-key mode stays wide for its
+  // touch prompt.
   readonly property int cardWidth: fingerprintMode ? cardHeight : Math.min(Style.space(312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
 
   // A pkexec prompt always shows what it runs on a dimmer second line under
@@ -115,6 +119,7 @@ Item {
 
   function loadPamConfig(raw) {
     fingerprintConfigured = PolkitModel.fingerprintConfiguredFromPamConfig(raw)
+    securityKeyConfigured = PolkitModel.securityKeyConfiguredFromPamConfig(raw)
   }
 
   function refreshLidState() {
@@ -248,9 +253,9 @@ Item {
 
   function refocus() {
     if (!dialogVisible) return
-    // In fingerprint mode there is no field to type into — park focus on the
-    // key catcher so Escape still cancels; otherwise focus the password field.
-    if (fingerprintMode) keyCatcher.forceActiveFocus()
+    // In touch modes there is no field to type into — park focus on the key
+    // catcher so Escape still cancels; otherwise focus the password field.
+    if (fingerprintMode || securityKeyMode) keyCatcher.forceActiveFocus()
     else passwordInput.forceActiveFocus()
   }
 
@@ -314,7 +319,7 @@ Item {
     watchChanges: true
     printErrors: false
     onLoaded: root.loadPamConfig(text())
-    onLoadFailed: root.fingerprintConfigured = false
+    onLoadFailed: root.loadPamConfig("")
     onFileChanged: reload()
   }
 
@@ -491,9 +496,22 @@ Item {
         color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
       }
 
+      Text {
+        anchors.centerIn: parent
+        width: parent.width - card.contentLeftInset - card.contentRightInset
+        visible: root.securityKeyMode
+        textFormat: Text.PlainText
+        text: I18n.t("polkit.touchSecurityKey")
+        color: root.accent
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+      }
+
       Row {
         id: cardRow
-        visible: !root.fingerprintMode
+        visible: !root.fingerprintMode && !root.securityKeyMode
         anchors.fill: parent
         anchors.topMargin: card.contentTopInset
         anchors.rightMargin: card.contentRightInset

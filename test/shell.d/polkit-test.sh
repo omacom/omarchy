@@ -128,6 +128,30 @@ auth required pam_unix.so
 `),
   'polkit reports no fingerprint when pam_fprintd is absent'
 )
+assert(
+  polkit.securityKeyConfiguredFromPamConfig(`
+#auth sufficient pam_u2f.so
+account required pam_u2f.so
+auth sufficient pam_u2f.so cue authfile=/etc/fido2/fido2
+auth required pam_unix.so
+`),
+  'polkit detects a security key only in the PAM auth stack'
+)
+assert(
+  polkit.securityKeyConfiguredFromPamConfig(`
+auth [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
+auth sufficient pam_u2f.so cue
+`),
+  'polkit detects a security key behind a clamshell gate'
+)
+assert(
+  !polkit.securityKeyConfiguredFromPamConfig(`
+account include system-auth
+auth include system-auth
+auth required pam_unix.so
+`),
+  'polkit reports no security key when pam_u2f is absent'
+)
 
 // Auth completion, drive unlock completion, and Escape must drop the
 // exclusive-focus overlay immediately instead of holding it behind a timer.
@@ -136,6 +160,26 @@ const vm = require('vm')
 const agentSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/PolkitAgent.qml'), 'utf8')
 const dialogExpr = agentSource.match(/readonly property bool dialogVisible:\s*([^\n]+)/)[1]
 const labelProgramExpr = agentSource.match(/readonly property string labelProgram:\s*([^\n]+)/)[1]
+const fingerprintModeExpr = agentSource.match(/readonly property bool fingerprintMode:\s*([^\n]+)/)[1]
+const securityKeyModeExpr = agentSource.match(/readonly property bool securityKeyMode:\s*([^\n]+)/)[1]
+const cardRowVisibleExpr = agentSource.match(/id:\s*cardRow\s*\n\s*visible:\s*([^\n]+)/)[1]
+const touchModeState = values => {
+  const state = vm.runInNewContext(`(function () {
+    var fingerprintMode = ${fingerprintModeExpr};
+    var securityKeyMode = ${securityKeyModeExpr};
+    return { fingerprintMode: fingerprintMode, securityKeyMode: securityKeyMode };
+  })()`, Object.assign({
+    fingerprintConfigured: false,
+    securityKeyConfigured: false,
+    laptopClosed: false,
+    dialogVisible: true,
+    responseRequired: false,
+    submitted: false,
+    errorFlash: false,
+  }, values))
+  state.cardRowVisible = vm.runInNewContext(`(${cardRowVisibleExpr})`, { root: state })
+  return state
+}
 const extractFn = (name, required = true) => {
   const m = agentSource.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
   if (!m) {
@@ -215,6 +259,20 @@ const makeScope = () => {
   assertEqual(s.cancelledCount, 1, 'cancelling polkit forwards cancellation to the flow')
   s.beginFlow()
   assert(s.isDialogVisible(), 'a subsequent polkit request shows the dialog again')
+}
+{
+  let state = touchModeState({ securityKeyConfigured: true })
+  assert(state.securityKeyMode && !state.fingerprintMode, 'pam_u2f shows security-key touch mode while PAM waits for a touch')
+  assertEqual(state.cardRowVisible, false, 'security-key touch mode hides the password field')
+
+  state = touchModeState({ securityKeyConfigured: true, responseRequired: true })
+  assert(!state.securityKeyMode && state.cardRowVisible, 'password fallback replaces security-key touch mode when PAM asks for a password')
+
+  state = touchModeState({ securityKeyConfigured: true, responseRequired: false, submitted: true })
+  assert(state.securityKeyMode && !state.cardRowVisible, 'security-key touch prompt returns after a PIN submission while PAM waits for the touch')
+
+  state = touchModeState({ securityKeyConfigured: true, fingerprintConfigured: true })
+  assert(state.fingerprintMode && !state.securityKeyMode, 'fingerprint mode owns the dialog when both PAM modules are configured')
 }
 {
   // Quickshell sets isActive before emitting authenticationRequestStarted;
