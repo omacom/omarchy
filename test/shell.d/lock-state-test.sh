@@ -70,6 +70,94 @@ attempt = runPasswordPam([['error', 1]], false)
 assertEqual(attempt.failedAttempts, 0, 'password error after unlock does not increment failedAttempts')
 assertEqual(attempt.pendingPassword, '', 'password error after unlock still scrubs pendingPassword')
 assertEqual(attempt.authenticatingPassword, false, 'password error after unlock clears authenticatingPassword')
+
+// Exercise the real prompt handler: each PAM prompt is answered once, and a
+// prompt repeated within one attempt (pam_himmelblau asking for the Hello PIN
+// again after a wrong one) fails the attempt instead of replaying the secret
+// until the module's retry limit locks the PIN.
+const submitFn = serviceQml.match(/function submitPassword\(value\) \{[\s\S]*?\n  \}/)[0]
+const respondFn = serviceQml.match(/function respondToPasswordPrompt\(\) \{[\s\S]*?\n  \}/)[0]
+const promptHandlers = Array.from(
+  passwordPamBlock.matchAll(/^    (onResponseRequiredChanged|onPamMessage): ([^\n]*\{\n[\s\S]*?^    \}|[^\n]+)/gm),
+  ([, name, body]) => {
+    const handler = /^(function\b|(\([^)]*\)|\w+)\s*=>)/.test(body) ? body : `function() { ${body} }`
+    return `var ${name} = ${handler}`
+  }
+).join('\n')
+
+function runPrompts(messages) {
+  const ctx = {
+    lockRequested: true,
+    authenticatingPassword: false,
+    enteredPassword: 'secret',
+    pendingPassword: '',
+    answeredPrompts: [],
+    failedAttempts: 0,
+    failureMessage: '',
+    woke: 0,
+    responses: [],
+    aborted: 0,
+    I18n: { t: () => ({ arg: v => `Failed (${v})` }), formatNumber: n => String(n) },
+    runWake() { this.woke += 1 }
+  }
+  ctx.passwordPam = {
+    active: false,
+    responseRequired: false,
+    message: '',
+    start() {
+      this.active = true
+      return true
+    },
+    respond: value => ctx.responses.push(value),
+    abort() {
+      ctx.aborted += 1
+      this.active = false
+      // Quickshell clears responseRequired when it aborts the conversation.
+      this.responseRequired = false
+    }
+  }
+  ctx.root = ctx
+  require('vm').runInNewContext(`${handleFailureFn}\n${submitFn}\n${respondFn}\n${promptHandlers}`, ctx)
+  ctx.sendPamMessage = (text, responseRequired) => {
+    if (!ctx.passwordPam.active) return
+
+    // Quickshell emits the property change before the message signal.
+    const responseRequiredChanged = ctx.passwordPam.responseRequired !== responseRequired
+    ctx.passwordPam.message = text
+    ctx.passwordPam.responseRequired = responseRequired
+    if (responseRequiredChanged) ctx.onResponseRequiredChanged?.()
+    ctx.onPamMessage?.()
+  }
+  ctx.submitPassword('secret')
+  for (const [text, responseRequired] of messages) {
+    ctx.sendPamMessage(text, responseRequired)
+  }
+  return ctx
+}
+
+attempt = runPrompts([['Use the Linux Hello PIN for this device.', false], ['PIN: ', true]])
+assertEqual(attempt.responses.length, 1, 'a prompt is answered once')
+assertEqual(attempt.failedAttempts, 0, 'answering a first prompt is not a failure')
+
+attempt = runPrompts([
+  ['Use the Linux Hello PIN for this device.', false], ['PIN: ', true],
+  ['Failed to authenticate with Hello PIN.', false],
+  ['Use the Linux Hello PIN for this device.', false], ['PIN: ', true]
+])
+assertEqual(attempt.responses.length, 1, 'a repeated prompt is not answered with the same secret')
+assertEqual(attempt.failedAttempts, 1, 'a repeated prompt fails the attempt once')
+assertEqual(attempt.aborted, 1, 'a repeated prompt ends the PAM conversation')
+assertEqual(attempt.pendingPassword, '', 'a repeated prompt scrubs pendingPassword')
+
+attempt.submitPassword('next secret')
+attempt.sendPamMessage('PIN: ', true)
+assertEqual(attempt.responses[1], 'next secret', 'a fresh attempt answers a prompt seen in the previous attempt')
+assertEqual(attempt.failedAttempts, 1, 'the new reply leaves the previous failure count alone')
+
+attempt = runPrompts([['Password: ', true], ['PIN: ', true]])
+assertEqual(attempt.responses.length, 2, 'different prompts in one attempt are each answered')
+assertEqual(attempt.failedAttempts, 0, 'different prompts are not a failure')
+
 // Exercise the real readlinkProc handler, Background.stillCacheEntry/stillPending,
 // and lockWallpaperRequest without stubbing the desktop helpers.
 const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')
