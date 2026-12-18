@@ -16,7 +16,7 @@ function category(code, count) {
   var millions = n !== 0 && n % 1000000 === 0
 
   switch (String(code || "")) {
-  case "ja": case "ko": case "zh-CN": case "zh-TW": case "th": case "vi": case "id": case "ms":
+  case "ja": case "ko": case "zh-CN": case "zh-TW": case "th": case "vi": case "id": case "ms": case "my":
     return "other"
   case "hi": case "bn": case "fa": case "si":
     return n <= 1 ? "one" : "other"
