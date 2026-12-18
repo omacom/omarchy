@@ -16,6 +16,11 @@ hl.env("ELECTRON_OZONE_PLATFORM_HINT", "wayland")
 hl.env("OZONE_PLATFORM", "wayland")
 hl.env("XDG_SESSION_TYPE", "wayland")
 
+-- Send GTK 3 apps' Open and Save dialogs through the portal, like GTK 4 and Qt
+-- apps, so they get the file chooser hyprland-portals.conf picks rather than
+-- GTK's own dialog.
+hl.env("GTK_USE_PORTAL", "1")
+
 -- Allow better support for screen sharing (Google Meet, Discord, etc).
 hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
 hl.env("XDG_SESSION_DESKTOP", "Hyprland")
