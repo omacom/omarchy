@@ -41,8 +41,17 @@ trap 'rm -f -- "$tmp"' EXIT
 
 # The clipboard owner streams the copy and can stall without closing its end, so
 # every read is bounded, and a copy cut off at the deadline is dropped, not kept.
+text_raw_limit=$((2 * 1024 * 1024))
+text_char_limit=$((256 * 1024))
+
 read_copy() {
-  timeout 2s "$@" >"$tmp" 2>/dev/null && [[ -s $tmp ]]
+  local limit="$1"
+  shift
+  if (( limit > 0 )); then
+    timeout 2s "$@" 2>/dev/null | head -c "$((limit + 1))" >"$tmp"
+  else
+    timeout 2s "$@" >"$tmp" 2>/dev/null
+  fi && [[ -s $tmp ]]
 }
 
 emit_image() {
@@ -55,7 +64,7 @@ emit_image() {
   [[ $ext =~ ^[A-Za-z0-9]+$ ]] || return 0
 
   tmp=$(mktemp --tmpdir="$IMAGE_DIR" clipboard.XXXXXX) || return 0
-  read_copy "$@" || return
+  read_copy 0 "$@" || return
 
   hash=$(sha256sum "$tmp" | awk '{print $1}')
   file="$IMAGE_DIR/$hash.$ext"
@@ -79,9 +88,13 @@ emit_image() {
 
 emit_text() {
   tmp=$(mktemp --tmpdir="$STATE_DIR" clipboard.XXXXXX) || return 0
-  read_copy "$@" || return
+  read_copy "$text_raw_limit" "$@" || return
 
-  perl -MEncode=decode,FB_CROAK,LEAVE_SRC -MJSON::PP=encode_json -0777 -e '
+  local size
+  size=$(stat -c %s -- "$tmp") || return 1
+  (( size <= text_raw_limit )) || return 1
+
+  TEXT_CHAR_LIMIT=$text_char_limit perl -MEncode=decode,FB_CROAK,LEAVE_SRC -MJSON::PP=encode_json -0777 -e '
     my $raw = <STDIN>;
     exit unless length $raw;
 
@@ -123,6 +136,7 @@ emit_text() {
       $text = undef;
     }
     $text = decode("UTF-8", $raw) unless defined $text;
+    exit 2 if length($text) > $ENV{TEXT_CHAR_LIMIT};
     print "{\"type\":\"text\",\"text\":", encode_json($text), "}\n";
   ' <"$tmp"
 }

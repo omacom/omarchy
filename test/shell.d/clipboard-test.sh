@@ -37,6 +37,42 @@ assertDeepEqual(
 
 assertDeepEqual(clipboard.parseHistory(JSON.stringify([' ', '\n', { type: 'text', text: '\t' }])), [], 'clipboard history parser drops whitespace-only text')
 
+const maxTextLength = 256 * 1024
+assertEqual(clipboard.normalizeEntry('x'.repeat(maxTextLength + 1)), null, 'clipboard normalizeEntry rejects oversized text strings')
+assertEqual(clipboard.normalizeEntry({ type: 'text', text: 'x'.repeat(maxTextLength + 1) }), null, 'clipboard normalizeEntry rejects oversized text entries')
+assert(clipboard.normalizeEntry({'__proto__': null, type: 'text', text: 'x'.repeat(maxTextLength)}).text.length === maxTextLength, 'clipboard normalizeEntry keeps text at the entry limit')
+assertDeepEqual(
+  clipboard.parseHistory(JSON.stringify([
+    { type: 'text', text: 'kept' },
+    { type: 'text', text: 'x'.repeat(maxTextLength + 1) },
+    { type: 'image', path: '/tmp/after.png', mime: 'image/png' }
+  ])),
+  [
+    { type: 'text', text: 'kept' },
+    { type: 'image', path: '/tmp/after.png', mime: 'image/png' }
+  ],
+  'clipboard history parser drops legacy oversized text entries'
+)
+
+const historyTextLimit = 1024 * 1024
+const largeEntries = []
+for (let i = 0; i < 4; i++) largeEntries.push({ type: 'text', text: String(i) + 'y'.repeat(240 * 1024) })
+const boundedAdded = clipboard.addEntry(largeEntries, { type: 'text', text: 'new' + 'y'.repeat(240 * 1024) }, 100)
+assert(
+  boundedAdded.length === 4 && boundedAdded[0].text.startsWith('new') &&
+    boundedAdded.reduce((total, entry) => total + entry.text.length, 0) <= historyTextLimit,
+  'clipboard addEntry bounds total stored text length'
+)
+const boundedParsed = clipboard.parseHistory(JSON.stringify([
+  ...largeEntries,
+  { type: 'text', text: '4' + 'y'.repeat(240 * 1024) }
+]))
+assert(
+  boundedParsed.length === 4 &&
+    boundedParsed.reduce((total, entry) => total + entry.text.length, 0) <= historyTextLimit,
+  'clipboard history parser bounds total stored text length'
+)
+
 const history = [
   { type: 'text', text: 'old' },
   { type: 'text', text: 'new' },
@@ -248,6 +284,14 @@ assertDeepEqual(
   'clipboard merges pre-load captures onto loaded history without data loss'
 )
 assertEqual(savedWrites.length, 1, 'clipboard persists merged pre-load captures once history loads')
+const savedBeforeOversized = savedWrites.length
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'x'.repeat(256 * 1024 + 1) }))
+assertDeepEqual(
+  ctx.history.map(e => e.text || e.path),
+  ['early-copy', 'persisted'],
+  'clipboard ignores oversized watcher text entries'
+)
+assertEqual(savedWrites.length, savedBeforeOversized, 'clipboard does not persist oversized watcher text entries')
 assertDeepEqual(
   removedCalls[0].slice(-2),
   [`${imageDir}/evicted.png`, '101'],
@@ -531,6 +575,40 @@ pass "clipboard capture records normal text events"
 capture_output=$(printf 'closing app copy' | WL_PASTE_TEXT="stale read" XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
 [[ $capture_output == '{"type":"text","text":"closing app copy"}' ]] || fail "clipboard capture records watched text from stdin"
 pass "clipboard capture records watched text from stdin"
+
+capture_output=$(head -c 262145 /dev/zero | tr '\0' 'a' | XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
+[[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture drops watched text past the entry limit" "actual size ${#capture_output}"
+pass "clipboard capture drops watched text past the entry limit"
+
+head -c 2200000 /dev/zero | tr '\0' 'a' >"$TMPDIR/large-text"
+capture_output=$(XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text <"$TMPDIR/large-text")
+[[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture bounds the raw text it reads" "actual size ${#capture_output}"
+pass "clipboard capture bounds the raw text it reads"
+
+compact_dir="$TMPDIR/compact"
+mkdir -p "$compact_dir"
+compact_file="$compact_dir/clipboard-history.json"
+python3 - "$compact_file" <<'COMPACT_PY'
+import json
+import sys
+entries = [{"type": "text", "text": "x" * (700 * 1024)}]
+entries.extend({"type": "text", "text": f"kept-{i}"} for i in range(500))
+entries.append({"type": "image", "path": "/tmp/after.png", "mime": "image/png"})
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  json.dump(entries, stream)
+COMPACT_PY
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+[[ $(stat -c %a "$compact_file") == "600" ]] || fail "clipboard history compaction preserves owner-only mode"
+[[ $(jq 'length' "$compact_file") == 500 ]] || fail "clipboard history compaction keeps entries within the count limit"
+jq -e '.[0].text == "kept-0" and .[499].text == "kept-499" and (all(.[]; .type == "text"))' "$compact_file" >/dev/null ||
+  fail "clipboard history compaction drops oversized entries and keeps newer entries"
+pass "clipboard history compaction bounds oversized legacy history"
+
+printf 'not a history file but longer than the compaction threshold %s' "$(head -c 600000 /dev/zero | tr '\0' 'x')" >"$compact_file"
+cp "$compact_file" "$compact_dir/before"
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+cmp -s "$compact_file" "$compact_dir/before" || fail "clipboard history compaction leaves malformed history untouched"
+pass "clipboard history compaction leaves malformed history untouched"
 
 # The stall scenarios below rely on the timeout stub shortening capture.sh's
 # 2s read bounds; the outer 4s timeout only guards against them not firing.

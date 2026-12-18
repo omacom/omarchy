@@ -30,6 +30,7 @@ Item {
   property string captureScript: root.omarchyPath + "/shell/plugins/clipboard/capture.sh"
   property string persistScript: root.omarchyPath + "/shell/plugins/clipboard/persist.sh"
   property string sweepScript: root.omarchyPath + "/shell/plugins/clipboard/sweep.sh"
+  property string compactScript: root.omarchyPath + "/shell/plugins/clipboard/compact.sh"
   // Shares the [menu] surface tokens — themes that style the menu also
   // style the clipboard. Selected-row colors composed in the
   // singleton so consumers drop them straight into Rectangle bindings.
@@ -112,7 +113,7 @@ Item {
     if (root.historyLoaded) return
     root.historyLoaded = true
 
-    var loaded = ClipboardHistory.parseHistory(raw)
+    var loaded = ClipboardHistory.parseHistory(raw, root.historyLimit)
     var pending = root.pendingEntries
     root.pendingEntries = []
 
@@ -440,14 +441,15 @@ Item {
     id: initProc
     command: ["bash", "-c",
       "umask 077\n" +
-      "file=$1; dir=$2; sweep=$3\n" +
+      "file=$1; dir=$2; compact=$3; sweep=$4\n" +
       "mkdir -p -- \"$(dirname -- \"$file\")\" || true\n" +
       "if [[ -L $file ]]; then rm -f -- \"$file\"; fi\n" +
       "had_history=0\n" +
       "if [[ -f $file ]]; then chmod 600 -- \"$file\"; had_history=1; elif [[ ! -e $file ]]; then printf '[]\\n' >\"$file\"; fi\n" +
       "pkill -f 'wl-paste .*--watch .*/shell/plugins/clipboard/capture\\.sh' || true\n" +
+      "if (( had_history )); then \"$compact\" \"$file\" || true; fi\n" +
       "if (( had_history )) && [[ -d $dir ]]; then \"$sweep\" \"$file\" \"$dir\" || true; fi\n",
-      "omarchy-clipboard-init", root.historyPath, root.imageDir, root.sweepScript]
+      "omarchy-clipboard-init", root.historyPath, root.imageDir, root.compactScript, root.sweepScript]
     onExited: {
       root.historyReady = true
       currentProc.running = true
