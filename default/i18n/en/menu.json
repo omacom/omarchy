@@ -311,6 +311,9 @@
   "appearance.workspace-layout.dwindle": {
     "label": "Tiling"
   },
+  "appearance.workspace-layout.monocle": {
+    "label": "Monocle"
+  },
   "appearance.workspace-layout.floating": {
     "label": "Floating"
   },
