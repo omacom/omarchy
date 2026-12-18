@@ -4,19 +4,22 @@
 # omarchy:hidden=true
 """Collect Grok usage into one display-ready JSON record.
 
-The plan comes from the settings Grok caches from xAI, and the limit from the
-credits endpoint the Grok CLI itself reads for its /usage view, asked with
-each account's own sign-in. Sessions come from the summary Grok keeps beside
-each session, and tokens and prompts from its usage.json, the ledger `grok
-usage` prints: one entry per finished turn, with when it ended and its tokens
-by model. The agents panel only ever reads the JSON this prints.
+Grok 2.x (unified build) reports its plan and limit through `grok usage --json`.
+For older xAI sign-ins, the plan comes from the settings Grok caches from xAI,
+and the limit from the credits endpoint the Grok CLI itself reads for its
+/usage view, asked with each account's own sign-in. Sessions come from the
+summary Grok keeps beside each session, and tokens and prompts from its
+usage.json: one entry per finished turn, with when it ended and its tokens by
+model. The agents panel only ever reads the JSON this prints.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.request
@@ -34,11 +37,13 @@ from collectors import (  # noqa: E402
   cached_scan,
   emit,
   empty_bucket,
+  jwt_claims,
   local_day,
   obj,
   open_json,
   read_json,
   registered_accounts,
+  runtime_env,
   scan_max_age,
   token_count,
 )
@@ -173,12 +178,31 @@ def cached_local_stats(home, max_age):
   return cached_scan(AGENT_ID, [home], max_age, lambda: (local_stats(home), True))
 
 
-# One login per issuer in auth.json; the first is the CLI's own.
-def login(home):
+# One login per issuer in auth.json; unified Grok 2.x writes cursor::session
+# with oidc_issuer https://cursor.com, while older releases write an xAI entry.
+def auth_entries(home):
   auth = read_json(Path(home) / "auth.json")
   if not isinstance(auth, dict):
-    return {}
-  return next((v for v in auth.values() if isinstance(v, dict)), {})
+    return {}, {}
+  cursor = obj(auth.get("cursor::session"))
+  unified = cursor if cursor.get("oidc_issuer") == "https://cursor.com" else {}
+  xai = next(
+    (v for k, v in auth.items() if k != "cursor::session" and isinstance(v, dict) and v.get("oidc_issuer") != "https://cursor.com"),
+    {},
+  )
+  return unified, xai
+
+
+def login(home):
+  unified, xai = auth_entries(home)
+  return unified or xai
+
+
+def entry_email(entry):
+  email = str(entry.get("email") or "").strip()
+  if email:
+    return email
+  return str(jwt_claims(entry.get("key") or entry.get("access_token") or "").get("email") or "").strip()
 
 
 def plan(home):
@@ -244,9 +268,67 @@ def monthly_limit(data):
   }
 
 
-def collect_limits(home, key, force):
-  result = {"limits": [], "usageStatusText": "", "authHelpText": AUTH_HELP, "live": False, "fetchedAtMs": 0}
-  entry = login(home)
+def collect_unified_limits(home, entry, key, force):
+  result = {
+    "limits": [],
+    "plan": "",
+    "email": entry_email(entry),
+    "usageStatusText": "",
+    "authHelpText": AUTH_HELP,
+    "live": False,
+    "fetchedAtMs": 0,
+  }
+  cache = LimitsCache(AGENT_ID, "cursor", str(home), key)
+  fallback, fetched_at = cache.kept()
+  cached_plan = cache.data.get("plan") if isinstance(cache.data.get("plan"), str) else ""
+  result.update(plan=cached_plan, limits=fallback, fetchedAtMs=fetched_at)
+  if cache.fresh(force):
+    result.update(live=True, authHelpText="")
+    return result
+
+  env = runtime_env()
+  env["GROK_HOME"] = str(home)
+  env.pop("OMARCHY_AGENT_GROK_HOME", None)
+  try:
+    response = subprocess.run(
+      ["grok", "usage", "--json"],
+      env=env,
+      stdin=subprocess.DEVNULL,
+      capture_output=True,
+      check=True,
+      timeout=8,
+    )
+    data = obj(json.loads(response.stdout))
+    period = data.get("period")
+    resets_at = parse_time(data.get("resetsAt"))
+    if data.get("status") != "ok" or period not in ("weekly", "monthly") or not resets_at:
+      raise ValueError("no usable allowance")
+    limits = [{
+      "label": period.capitalize(),
+      "percent": max(0.0, min(1.0, amount(data.get("usedPercent")) / 100)),
+      "resetsAt": resets_at.isoformat(),
+    }]
+  except (OSError, subprocess.SubprocessError, TypeError, ValueError):
+    if not result["limits"]:
+      result["usageStatusText"] = "Grok limits unavailable"
+    result["authHelpText"] = "Couldn't read usage from the Grok CLI. Local Grok stats are still shown."
+    return result
+
+  tier = data["plan"] if isinstance(data.get("plan"), str) else ""
+  result.update(plan=tier, limits=limits, live=True, fetchedAtMs=cache.save(limits, plan=tier), authHelpText="")
+  return result
+
+
+def collect_xai_limits(home, entry, key, force):
+  result = {
+    "limits": [],
+    "plan": plan(home),
+    "email": entry_email(entry),
+    "usageStatusText": "",
+    "authHelpText": AUTH_HELP,
+    "live": False,
+    "fetchedAtMs": 0,
+  }
   token = str(entry.get("key") or "")
   if not token:
     result["usageStatusText"] = "Waiting for auth"
@@ -334,23 +416,47 @@ def collect_limits(home, key, force):
   return result
 
 
+def collect_limits(home, fallback_key, force):
+  unified, xai = auth_entries(home)
+  if unified:
+    res = collect_unified_limits(home, unified, cache_key(unified, fallback_key), force)
+    if res["live"] or res["limits"] or not xai:
+      return res
+    # A machine with both sign-ins in auth.json and an older CLI that can't
+    # answer `grok usage --json` falls back to its xAI sign-in, keeping plan,
+    # limits, and identity from that same login.
+    xai_res = collect_xai_limits(home, xai, cache_key(xai, fallback_key), force)
+    if xai_res["live"] or xai_res["limits"]:
+      return xai_res
+    return res
+  return collect_xai_limits(home, xai, cache_key(xai, fallback_key), force)
+
+
 def home_of(account):
   return Path(account.get("home") or (Path.home() / ".grok"))
 
 
 # Keyed by who the home is signed in as, so a home signed in to someone else
 # never shows the last one's numbers.
-def cache_key(home, fallback):
-  user = str(login(home).get("user_id") or "")
-  return re.sub(r"[^A-Za-z0-9_-]", "", user) or fallback
+def cache_key(entry, fallback):
+  user = re.sub(r"[^A-Za-z0-9_-]", "", str(entry.get("user_id") or ""))
+  if user:
+    return user
+  email = entry_email(entry)
+  if email:
+    return f"email:{email}"
+  token = str(entry.get("key") or entry.get("access_token") or "")
+  if token:
+    return "key:" + hashlib.sha256(token.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+  return fallback
 
 
 def account_limits(account, force):
   home = home_of(account)
-  limits = collect_limits(home, cache_key(home, account["id"]), force)
-  email = str(login(home).get("email") or "")
+  limits = collect_limits(home, account["id"], force)
+  email = limits["email"]
   extra = {"email": email} if email else {}
-  return account_entry(account, limits, plan(home), **extra)
+  return account_entry(account, limits, limits["plan"], **extra)
 
 
 def main():
@@ -369,9 +475,9 @@ def main():
     stale, fetched_at = current["stale"], current["fetchedAt"]
   else:
     home = default_home()
-    tier = plan(home)
-    account_name = str(login(home).get("email") or "")
-    limits = collect_limits(home, cache_key(home, "main"), args.force)
+    limits = collect_limits(home, "main", args.force)
+    tier = limits["plan"]
+    account_name = limits["email"]
     stale, fetched_at = not limits["live"] and bool(limits["limits"]), limits["fetchedAtMs"]
 
   # With accounts registered, the primary is ~/.grok by definition.
