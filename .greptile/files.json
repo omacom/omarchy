@@ -287,6 +287,16 @@
         "install/hardware/**",
         "migrations/**"
       ]
+    },
+    {
+      "path": "docs/dictation.md",
+      "description": "Dictation chord ownership registry (o.dictation_keys) and backend shortcut handoff contract",
+      "scope": [
+        "default/hypr/bindings/dictation.lua",
+        "default/hypr/dictation-backend.lua",
+        "default/hypr/omarchy.lua",
+        "bin/omarchy-*dictation*"
+      ]
     }
   ]
 }
