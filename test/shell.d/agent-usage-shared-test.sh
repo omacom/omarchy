@@ -1146,6 +1146,192 @@ check(
   json.dumps([row._asdict() for row in rows]),
 )
 
+# Every collector reads opencode.db through one shared cache, synced from
+# the rows that changed alone: a store left alone isn't read again, and an
+# added, edited or deleted message, a session's parent and a fork still count.
+oc_cache = work / "oc-cache"
+os.environ["XDG_CACHE_HOME"] = str(oc_cache)
+os.environ.pop("OMARCHY_AGENT_USAGE_REFRESH_AT", None)
+cached_db = work / "cached.db"
+os.environ["OPENCODE_DB"] = str(cached_db)
+conn = sqlite3.connect(cached_db)
+conn.execute("CREATE TABLE session (id text PRIMARY KEY, parent_id text, time_created integer NOT NULL)")
+conn.execute("CREATE TABLE message (id text PRIMARY KEY, session_id text NOT NULL, time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL)")
+conn.execute("CREATE TABLE session_v2 (id text PRIMARY KEY, fork_session_id text, time_created integer)")
+conn.execute("CREATE TABLE session_message (id text PRIMARY KEY, session_id text NOT NULL, type text NOT NULL,"
+             " seq integer NOT NULL, time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL)")
+conn.execute("INSERT INTO session VALUES ('ses_c', NULL, ?)", (fork_ms,))
+conn.execute("INSERT INTO session_v2 VALUES ('ses_cf', NULL, ?)", (fork_ms,))
+conn.executemany("INSERT INTO message VALUES (?, 'ses_c', ?, ?, ?)", [("msg_cu", now_ms, now_ms, asked(now_ms)), ("msg_ca", now_ms + 1, now_ms + 1, step("msg_cu", 100, now_ms + 1))])
+conn.executemany("INSERT INTO session_message VALUES (?, 'ses_cf', 'assistant', ?, ?, ?, ?)", [
+  ("v2_cc", 1, fork_ms - 5_000, fork_ms - 5_000, v2("demo", {"input": 200})),
+  ("v2_cn", 2, now_ms, now_ms, v2("demo", {"input": 50})),
+])
+conn.commit()
+conn.close()
+
+
+def oc_scan():
+  rows, complete = collectors.scan_opencode(["demo"], accept_demo)
+  return sorted((row.session, row.input_tokens, row.prompts) for row in rows), complete
+
+
+def cached_scan(scan=oc_scan):
+  # A scan, then one with opencode.db's bytes garbled but its size and mtime
+  # kept, as when opencode wrote nothing: only the cache can answer that.
+  fresh = scan()
+  kept, info = cached_db.read_bytes(), cached_db.stat()
+  cached_db.write_bytes(b"x" * len(kept))
+  os.utime(cached_db, ns=(info.st_atime_ns, info.st_mtime_ns))
+  try:
+    warm = scan()
+  finally:
+    cached_db.write_bytes(kept)
+    os.utime(cached_db, ns=(info.st_atime_ns, info.st_mtime_ns))
+  return fresh, warm
+
+
+def check_cached(description, expected, before=()):
+  after = cached_scan()
+  check(description, all(scan == (expected, True) for scan in (*before, *after)), json.dumps([before, after]))
+
+
+def edit_cached(sql, params=()):
+  stamp = cached_db.stat().st_mtime_ns
+  with contextlib.closing(sqlite3.connect(cached_db)) as conn:
+    conn.execute(sql, params)
+    conn.commit()
+  # mtime's clock is coarse, so two quick writes of one size can share one
+  # until opencode's next write; this one moves it now.
+  os.utime(cached_db, ns=(stamp + 1, stamp + 1))
+
+
+base = [("opencode:ses_c", 100, 1), ("opencode:ses_cf", 50, 1), ("opencode:ses_cf", 200, 1)]
+check_cached("a warm scan of an unchanged opencode store never reads it", base)
+
+edit_cached("INSERT INTO message VALUES ('msg_cb', 'ses_c', ?, ?, ?)", (now_ms + 2, now_ms + 2, step("msg_cu", 300, now_ms + 2)))
+check_cached("an added opencode message counts, and is cached", sorted(base + [("opencode:ses_c", 300, 0)]))
+edit_cached("UPDATE message SET data = ? WHERE id = 'msg_cb'", (step("msg_cu", 3000, now_ms + 2),))
+check_cached("an opencode message edited to another size counts as edited", sorted(base + [("opencode:ses_c", 3000, 0)]))
+edit_cached("UPDATE message SET data = ?, time_updated = time_updated + 1 WHERE id = 'msg_cb'", (step("msg_cu", 4000, now_ms + 2),))
+check_cached("an opencode message edited to the same size counts by its update time", sorted(base + [("opencode:ses_c", 4000, 0)]))
+
+edit_cached("DELETE FROM session_message WHERE id = 'v2_cn'")
+check_cached("a deleted opencode message's tokens and prompt leave the totals", [("opencode:ses_c", 100, 1), ("opencode:ses_c", 4000, 0), ("opencode:ses_cf", 200, 1)])
+
+edit_cached("UPDATE session SET parent_id = 'ses_cf'")
+edit_cached("UPDATE session_v2 SET fork_session_id = 'ses_c'")
+forked = [("opencode:ses_c", 100, 0), ("opencode:ses_c", 4000, 0)]
+check_cached("a session's parent and a fork set later still decide what counts", forked)
+
+
+
+def cached_data(message_id):
+  # The type and size of what each opencode cache keeps of a message's JSON.
+  found = []
+  for index in (oc_cache / "omarchy" / "agent-usage").glob("opencode-index-*.sqlite3"):
+    with contextlib.closing(sqlite3.connect(index)) as conn:
+      found += conn.execute("SELECT typeof(data), length(data) FROM message WHERE id = ?", (message_id,)).fetchall()
+  return found
+
+
+unreadable = b'{"role":"assistant","providerID":"demo","x":"' + b"\xff" * 20_000 + b'"}'
+edit_cached("INSERT INTO message VALUES ('msg_cx', 'ses_c', ?, ?, CAST(? AS TEXT))", (now_ms + 3, now_ms + 3, unreadable))
+check_cached("one opencode message that isn't UTF-8 costs only itself", forked)
+check("an opencode message that can't be read leaves its bytes out of the cache", cached_data("msg_cx") == [("null", None)], json.dumps(cached_data("msg_cx")))
+edit_cached("DELETE FROM message WHERE id = 'msg_cx'")
+
+overflow = step("msg_cu", 123, now_ms + 3).replace('"output": 0', '"output": 1e400')
+edit_cached("INSERT INTO message VALUES ('msg_ch', 'ses_c', ?, ?, ?)", (now_ms + 3, now_ms + 3, overflow))
+check_cached("an overflowing output count keeps an opencode message's input tokens", sorted(forked + [("opencode:ses_c", 123, 0)]))
+edit_cached("DELETE FROM message WHERE id = 'msg_ch'")
+
+indexes = list((oc_cache / "omarchy" / "agent-usage").glob("opencode-index-*.sqlite3"))
+for index in indexes:
+  index.write_bytes(b"not a database at all, just bytes" * 200)
+check_cached("a corrupt opencode cache is rebuilt", forked)
+
+# A page of a warm cache's messages gone bad reads opencode.db instead, and
+# the next scan builds the cache again.
+for index in indexes:
+  with contextlib.closing(sqlite3.connect(index)) as conn:
+    page_size = conn.execute("PRAGMA page_size").fetchone()[0]
+    (root,) = conn.execute("SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = 'message'").fetchone()
+  with open(index, "r+b") as file:
+    file.seek((root - 1) * page_size)
+    file.write(b"\xff" * page_size)
+recovered = oc_scan()
+check_cached("a corrupt page in a warm opencode cache is read around, then rebuilt", forked, [recovered])
+
+# A cache that can't be written to (a read-only file, or a cache directory
+# that isn't one) reads opencode.db directly, and serves it once it can.
+edit_cached("INSERT INTO message VALUES ('msg_cr', 'ses_c', ?, ?, ?)", (now_ms + 4, now_ms + 4, step("msg_cu", 500, now_ms + 4)))
+for index in indexes:
+  index.chmod(0o444)
+read_only = oc_scan()
+# SQLite gave the logs it opened the read-only file's mode.
+for index in indexes:
+  for file in (index, Path(f"{index}-wal"), Path(f"{index}-shm")):
+    if file.exists():
+      file.chmod(0o644)
+(work / "not-a-dir").write_text("")
+os.environ["XDG_CACHE_HOME"] = str(work / "not-a-dir")
+no_dir = oc_scan()
+os.environ["XDG_CACHE_HOME"] = str(oc_cache)
+check_cached("an opencode cache that can't be written reads opencode.db directly", sorted(forked + [("opencode:ses_c", 500, 0)]), [read_only, no_dir])
+
+# opencode.db replaced by another file is read again whole, even where its
+# rows keep the old file's ids, times and sizes.
+replacement = work / "replacement.db"
+replacement.write_bytes(cached_db.read_bytes())
+with contextlib.closing(sqlite3.connect(replacement)) as conn:
+  conn.execute("UPDATE message SET data = ? WHERE id = 'msg_ca'", (step("msg_cu", 200, now_ms + 1),))
+  conn.commit()
+replacement.replace(cached_db)
+check_cached("an opencode store replaced by another file is read again", [("opencode:ses_c", 200, 0), ("opencode:ses_c", 500, 0), ("opencode:ses_c", 4000, 0)])
+
+# A same-size edit that leaves a message's update time shows in no column
+# the sync compares, so --force reads opencode.db whole, and the collectors
+# of one forced refresh read it once.
+def forced_scan():
+  # A scan as --force runs it: through cached_scan, reusing nothing.
+  def scan():
+    rows, complete = oc_scan()
+    return {"rows": rows}, complete
+  stats, complete = collectors.cached_scan("opencode-forced", [cached_db], 0, scan, with_complete=True)
+  return stats["rows"], complete
+
+
+edit_cached("UPDATE message SET data = ? WHERE id = 'msg_ca'", (step("msg_cu", 300, now_ms + 1),))
+alone = forced_scan()
+edit_cached("UPDATE message SET data = ? WHERE id = 'msg_ca'", (step("msg_cu", 400, now_ms + 1),))
+# Later collectors may start more than five minutes into a large refresh.
+os.environ["OMARCHY_AGENT_USAGE_REFRESH_AT"] = str(time.time() - 301)
+refresh = cached_scan(forced_scan)
+os.environ.pop("OMARCHY_AGENT_USAGE_REFRESH_AT")
+rest = [("opencode:ses_c", 500, 0), ("opencode:ses_c", 4000, 0)]
+check(
+  "a forced opencode scan reads opencode.db whole, once per forced refresh",
+  alone == ([("opencode:ses_c", 300, 0), *rest], True) and refresh == (([("opencode:ses_c", 400, 0), *rest], True),) * 2,
+  json.dumps([alone, refresh]),
+)
+
+# A message table without update times is copied whole when opencode.db
+# changes, so a same-size edit to it counts without --force.
+cached_db = work / "legacy.db"
+os.environ["OPENCODE_DB"] = str(cached_db)
+with contextlib.closing(sqlite3.connect(cached_db)) as conn:
+  conn.execute("CREATE TABLE session (id text PRIMARY KEY, parent_id text, time_created integer NOT NULL)")
+  conn.execute("CREATE TABLE message (id text PRIMARY KEY, session_id text NOT NULL, time_created integer NOT NULL, data text NOT NULL)")
+  conn.execute("INSERT INTO session VALUES ('ses_l', NULL, ?)", (fork_ms,))
+  conn.executemany("INSERT INTO message VALUES (?, 'ses_l', ?, ?)", [("msg_lu", now_ms, asked(now_ms)), ("msg_la", now_ms + 1, step("msg_lu", 100, now_ms + 1))])
+  conn.commit()
+oc_scan()
+edit_cached("UPDATE message SET data = ? WHERE id = 'msg_la'", (step("msg_lu", 200, now_ms + 1),))
+check_cached("a same-size edit to an opencode message without an update time counts", [("opencode:ses_l", 200, 1)])
+os.environ["XDG_CACHE_HOME"] = str(work / "cache")
+os.environ.pop("OPENCODE_DB")
+
 # ------------------------------------------------------------- endpoints
 
 # A base URL's host says who bills what it serves: a provider's own host or
