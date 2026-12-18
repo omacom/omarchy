@@ -83,7 +83,7 @@ class LuksTrimTest(unittest.TestCase):
         self.assertTrue(luks_trim.persist_luks2_flags(str(img)))
         self.assertEqual(dump_flags(img), {"allow-discards", "no-read-workqueue"})
 
-        self.assertFalse(luks_trim.persist_luks2_flags(str(img)))
+        self.assertTrue(luks_trim.persist_luks2_flags(str(img)))
         self.assertEqual(dump_flags(img), {"allow-discards", "no-read-workqueue"})
 
         run_cryptsetup(["open", "--test-passphrase", "--key-file", "-", str(img)], b"testpass")
@@ -100,7 +100,7 @@ class LuksTrimTest(unittest.TestCase):
             {"allow-discards", "no-read-workqueue", "no-write-workqueue"},
         )
 
-    def test_skips_when_allow_discards_already_set(self):
+    def test_keeps_flags_when_allow_discards_already_set(self):
         img = self.dir / "already.img"
         make_luks_image(img)
         self.assertTrue(
@@ -108,7 +108,7 @@ class LuksTrimTest(unittest.TestCase):
         )
         self.assertEqual(dump_flags(img), {"allow-discards"})
 
-        self.assertFalse(luks_trim.persist_luks2_flags(str(img)))
+        self.assertTrue(luks_trim.persist_luks2_flags(str(img)))
         self.assertEqual(dump_flags(img), {"allow-discards"})
 
     def test_skips_luks1(self):

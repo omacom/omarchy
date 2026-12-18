@@ -71,8 +71,8 @@ def _check_rc(rc: int, device: str) -> None:
 def persist_luks2_flags(device: str, wanted: int = WANTED_FLAGS) -> bool:
     """Persist activation flags in a LUKS2 header without a passphrase.
 
-    Returns True when flags were written, False when skipped (non-LUKS2,
-    authenticated dm-integrity volume, or allow-discards already persisted).
+    Returns True when the header allows discards, now or from an earlier run,
+    False when skipped (non-LUKS2 or authenticated dm-integrity volume).
     """
     lib = _load_libcryptsetup()
     cd = ctypes.c_void_p()
@@ -96,14 +96,12 @@ def persist_luks2_flags(device: str, wanted: int = WANTED_FLAGS) -> bool:
             device,
         )
         if flags.value & CRYPT_ACTIVATE_ALLOW_DISCARDS:
-            return False
-
-        new_flags = flags.value | wanted
-        if new_flags == flags.value:
-            return False
+            return True
 
         _check_rc(
-            lib.crypt_persistent_flags_set(cd, CRYPT_FLAGS_ACTIVATION, new_flags),
+            lib.crypt_persistent_flags_set(
+                cd, CRYPT_FLAGS_ACTIVATION, flags.value | wanted
+            ),
             device,
         )
         return True
@@ -170,7 +168,7 @@ def main(argv: list[str]) -> int:
     targets = argv if argv else root_crypt_devices()
     for device in targets:
         if persist_luks2_flags(device):
-            print(f"updated {device}")
+            print(f"{device} allows TRIM after a restart")
     return 0
 
 
