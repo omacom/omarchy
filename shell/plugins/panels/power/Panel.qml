@@ -109,6 +109,7 @@ Panel {
     chargeRateFresh = discharging
     if (discharging) chargeRateSettle.stop()
     else chargeRateSettle.restart()
+    if (opened) refreshBatteryInfo()
   }
   Timer {
     id: chargeRateSettle
@@ -239,9 +240,12 @@ Panel {
   }
 
   function refresh() {
-    if (!batteryPresent) return
-
     refreshBatteryInfo()
+    refreshPanelData()
+  }
+
+  function refreshPanelData() {
+    if (!batteryPresent) return
     usage = Model.usageChart(batteryService ? batteryService.usage : null, Math.floor(Date.now() / 1000))
     if (profiles.length === 0 && !profilesProc.running) profilesProc.running = true
   }
@@ -415,7 +419,10 @@ Panel {
     }
   }
 
-  Timer { interval: 5000; running: root.opened; repeat: true; onTriggered: root.refresh() }
+  Timer { interval: 5000; running: root.opened; repeat: true; onTriggered: root.refreshPanelData() }
+  // The helper also reads values without change signals, such as sleep drain.
+  // Read those periodically only while open; power and charge-limit events refresh immediately.
+  Timer { interval: 30000; running: root.opened; repeat: true; onTriggered: root.refreshBatteryInfo() }
 
   // Rotate the status phrase while the panel is open and we're in a
   // rotating state (charging or on battery). The text swap is wrapped in a
