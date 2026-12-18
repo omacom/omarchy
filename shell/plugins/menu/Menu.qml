@@ -84,6 +84,8 @@ Item {
   property var keybindingsOptions: []
   property bool keybindingsLoaded: false
   property bool keybindingsRefreshPending: false
+  property var pinnedKeybindings: []
+  readonly property string pinnedKeybindingsPath: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/keybindings-pinned.json"
   property var displayRows: []
   property bool dmenuMultiple: false
   property var dmenuSelected: []
@@ -267,9 +269,13 @@ Item {
 
     var totals = []
     var total = 0
+    var previousSection = ""
     for (var i = 0; i < rows.length; i++) {
+      var row = rows[i]
       if (i > 0) total += root.rowSpacing
-      total += root.rowHeightForDetail(rows[i].itemId, rows[i].detail)
+      if (row.section === "drilldown" && previousSection !== "drilldown") total += root.dividerHeight
+      total += root.rowHeightForDetail(row.itemId, row.detail)
+      previousSection = row.section
       totals.push(total)
     }
 
@@ -729,6 +735,10 @@ Item {
       })
     }
 
+    if (root.mode === "keybindings") {
+      rows = MenuModel.orderKeybindingsRows(rows, root.pinnedKeybindings)
+    }
+
     root.displayRows = rows
     if (rows.length > 0) displayModel.append(rows)
     layoutSerial += 1
@@ -824,6 +834,10 @@ Item {
           return 0
         })
       }
+    }
+
+    if (root.mode === "keybindings") {
+      rows = MenuModel.orderKeybindingsRows(rows, root.pinnedKeybindings)
     }
 
     root.displayRows = rows
@@ -1092,6 +1106,26 @@ Item {
   function keybindingsTitle() {
     var entry = root.item("learn.keybindings")
     return (entry && entry.label) ? entry.label : "Keybindings"
+  }
+
+  function isKeybindingPinned(label) {
+    return root.pinnedKeybindings.indexOf(MenuModel.keybindingPinKey(label)) !== -1
+  }
+
+  function toggleKeybindingPin(label) {
+    var key = MenuModel.keybindingPinKey(label)
+    if (!key) return
+    root.pinnedKeybindings = MenuModel.togglePinnedKeybinding(root.pinnedKeybindings, key)
+    pinnedKeybindingsFile.setText(JSON.stringify(root.pinnedKeybindings, null, 2) + "\n")
+    root.rebuildDisplay()
+  }
+
+  function toggleSelectedKeybindingPin() {
+    if (root.mode !== "keybindings" || displayModel.count === 0) return
+    var idx = root.cursorActive ? root.selectedIndex : 0
+    if (idx < 0 || idx >= displayModel.count) return
+    var row = displayModel.get(idx)
+    if (row && row.label) root.toggleKeybindingPin(row.label)
   }
 
   function refreshKeybindings() {
@@ -1392,6 +1426,22 @@ Item {
     onFileChanged: reload()
   }
 
+  FileView {
+    id: pinnedKeybindingsFile
+    path: root.pinnedKeybindingsPath
+    printErrors: false
+    onLoaded: {
+      try {
+        var parsed = JSON.parse(text() || "[]")
+        root.pinnedKeybindings = Array.isArray(parsed) ? parsed : []
+      } catch (e) {
+        root.pinnedKeybindings = []
+      }
+      if (root.opened && root.mode === "keybindings") root.rebuildDisplay()
+    }
+    onLoadFailed: root.pinnedKeybindings = []
+  }
+
   // ---------------------------------------------------------------- guards
   //
   // `when:` (visibility) and `checked:` (✓ marker) are bash expressions the
@@ -1555,6 +1605,9 @@ Item {
 
           if (event.key === Qt.Key_Delete) {
             root.requestDeleteSelected()
+            event.accepted = true
+          } else if (event.key === Qt.Key_P && (event.modifiers & Qt.ControlModifier) && root.mode === "keybindings") {
+            root.toggleSelectedKeybindingPin()
             event.accepted = true
           } else if (event.key === Qt.Key_Escape) {
             if (root.filterText) root.setFilter("")
@@ -1724,6 +1777,8 @@ Item {
 
               readonly property bool hasCursor: root.cursorActive && row.index === root.selectedIndex
               readonly property bool isApp: row.kind === "app"
+              readonly property bool isKeybinding: root.mode === "keybindings" && row.kind === "dmenu"
+              readonly property bool isPinnedKeybinding: row.isKeybinding && root.isKeybindingPinned(row.label)
               readonly property bool hasIcon: row.icon.length > 0 || row.isApp
 
               width: ListView.view.width
@@ -1801,7 +1856,7 @@ Item {
                 id: contentColumn
                 anchors.left: row.hasIcon ? iconText.right : parent.left
                 anchors.leftMargin: row.hasIcon ? Style.space(6) : root.rowReservedBorderLeft + Style.space(18)
-                anchors.right: row.isApp ? uninstallButton.left : (root.isSnapshotRow(row.itemId) ? parent.right : trail.left)
+                anchors.right: row.isApp ? uninstallButton.left : (row.isKeybinding ? pinKeybindingButton.left : (root.isSnapshotRow(row.itemId) ? parent.right : trail.left))
                 anchors.rightMargin: root.isSnapshotRow(row.itemId) ? root.rowReservedBorderRight + Style.space(8) : Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(3)
@@ -1896,6 +1951,22 @@ Item {
                 hoverColor: Commons.Color.urgent
                 fontFamily: root.fontFamily
                 onClicked: root.requestDeleteSelected()
+              }
+
+              PanelActionButton {
+                id: pinKeybindingButton
+                visible: row.isKeybinding && (row.isPinnedKeybinding || row.hasCursor || rowHover.hovered)
+                anchors.right: parent.right
+                anchors.rightMargin: root.rowReservedBorderRight + Style.space(8)
+                anchors.verticalCenter: parent.verticalCenter
+                iconText: row.isPinnedKeybinding ? "󰐃" : "󰐄"
+                tooltipText: row.isPinnedKeybinding ? Commons.I18n.t("tray.unpin") : Commons.I18n.t("tray.pin")
+                foreground: row.isPinnedKeybinding
+                  ? (row.hasCursor ? root.selectedText : root.foreground)
+                  : Util.alpha(row.hasCursor ? root.selectedText : root.foreground, 0.55)
+                hoverColor: row.hasCursor ? root.selectedText : root.foreground
+                fontFamily: root.fontFamily
+                onClicked: root.toggleKeybindingPin(row.label)
               }
             }
           }
