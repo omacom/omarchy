@@ -1,0 +1,13 @@
+#!/bin/bash
+
+# omarchy:summary=Offer to turn on TRIM for an encrypted SSD
+# omarchy:hidden=true
+
+# Queued for the login after the update that brings the offer. Failing to reach
+# the notification server keeps it queued for the next login.
+if omarchy-hw-trim-blocked; then
+  omarchy-notification-wait || exit 1
+  exec omarchy-notification-send --sticky -g 󰋊 "$(omarchy-i18n trim.offer)" "$(omarchy-i18n trim.offerBody)" \
+    --action "$(omarchy-i18n trim.offerOpen)" omarchy-launch-floating-terminal-with-presentation omarchy-update-trim \
+    --action "$(omarchy-i18n trim.notNow)" true
+fi
