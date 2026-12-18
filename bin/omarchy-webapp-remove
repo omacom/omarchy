@@ -15,7 +15,7 @@ DESKTOP_DIR="$HOME/.local/share/applications/"
 # the ones a reconstructed path cannot reach.
 WEB_APP_PATHS=()
 while IFS= read -r -d '' file; do
-  if grep -q '^Exec=.*\(omarchy-launch-webapp\|omarchy-webapp-handler\).*' "$file"; then
+  if grep -q '^Exec=.*\(omarchy-launch-webapp\|omarchy-webapp-handler\).*' "$file" 2>/dev/null; then
     WEB_APPS+=("$(basename "${file%.desktop}")")
     WEB_APP_PATHS+=("$file")
   fi
@@ -51,13 +51,23 @@ if [[ -z $APP_NAME ]]; then
 fi
 
 desktop_file=$(path_for_web_app "$APP_NAME")
-if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME == ".." ) ]]; then
-  echo "Invalid web app name: $APP_NAME" >&2
-  exit 1
+if [[ -z $desktop_file ]]; then
+  if [[ $APP_NAME == */* || $APP_NAME == "." || $APP_NAME == ".." ]]; then
+    echo "Invalid web app name: $APP_NAME" >&2
+    exit 1
+  fi
+
+  # A dangling symlink is the only launcher the index cannot read that we remove.
+  desktop_file="$DESKTOP_DIR$APP_NAME.desktop"
+  if [[ ! -L $desktop_file || -e $desktop_file ]]; then
+    [[ ${OMARCHY_REMOVE_IF_PRESENT:-false} == "true" ]] && exit 0
+    echo "Web app not found: $APP_NAME" >&2
+    exit 1
+  fi
 fi
 
 icon_name=$(printf '%s\n' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
-rm -f "${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
+rm -f "$desktop_file"
 [[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name.png"
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
   rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
