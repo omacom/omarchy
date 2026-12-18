@@ -52,6 +52,10 @@ source = source.replace('  id: root', `  id: root
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
   property alias testBarButton: button`)
+if (stage.endsWith('/owe-transition')) {
+  source = source.replace('  id: root', '  id: root\n  property alias testLinkSignal: linkSignalProc')
+  source = source.replace('    id: linkSignalProc\n', '    id: linkSignalProc\n    stdinEnabled: true\n')
+}
 fs.writeFileSync(`${stage}/network/Panel.qml`, source)
 JS
   printf '#!/bin/bash\nexit 0\n' >"$stage/bin/noop"
@@ -70,7 +74,7 @@ JS
 #!/bin/bash
 printf '%s\n' "$*" >> "$NETWORK_TEST_IW_LOG"
 if (( $(wc -l < "$NETWORK_TEST_IW_LOG") == 2 )); then
-  sleep 1.2
+  read -r release || exit 1
   dbm=-80
 else
   dbm=-45
