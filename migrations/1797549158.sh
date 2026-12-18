@@ -13,7 +13,7 @@ if [[ $backends == *systemd-boot* ]]; then
   files+=(/etc/kernel/cmdline "${OMARCHY_BOOT_CMDLINE_DIR:-/etc/cmdline.d}"/*.conf)
 fi
 if [[ $backends == *limine* ]]; then
-  files+=(/etc/default/limine "${OMARCHY_BOOT_LIMINE_DROPINS:-/etc/limine-entry-tool.d}"/*.conf)
+  files+=(/etc/default/limine /etc/limine-entry-tool.conf "${OMARCHY_BOOT_LIMINE_DROPINS:-/etc/limine-entry-tool.d}"/*.conf)
 fi
 for file in "${files[@]}"; do
   if [[ ${file##*/} == asus-ptl-display-backlight.conf ]]; then
