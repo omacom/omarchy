@@ -4,6 +4,16 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+run_node_test <<'JS'
+const { relativeOffsetLabel: relative } = requireFromRoot('shell/plugins/panels/elsewhen/Model.js')
+
+assertEqual(relative(0, 345), '-5:45h', 'a quarter-hour gap reads as hours and minutes, not -5.7h')
+assertEqual(relative(540, 345), '+3:15h', 'a zone ahead keeps its minutes')
+assertEqual(relative(540, 0), '+9h', 'a whole-hour gap has no minutes')
+const persian = { t: (key, english) => key === 'elsewhen.hoursShort' ? '%1 ساعت' : english, fmt: (value) => '۰۱۲۳۴۵۶۷۸۹'[value] }
+assertEqual(relative(0, 345, persian), '-۵:۴۵ ساعت', "the label keeps the language's unit and digits")
+JS
+
 require_quickshell "Elsewhen avatar test"
 require_command magick
 

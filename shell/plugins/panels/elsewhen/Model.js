@@ -294,14 +294,16 @@ function inDaylight(progress) {
   return progress >= daylightStart() && progress < daylightEnd()
 }
 
-// "+9h" or "-3.5h" from the viewer's clock; "" on the viewer's own offset.
+// "+9h" or "-5:45h" from the viewer's clock, like utcOffsetLabel; "" on the
+// viewer's own offset.
 function relativeOffsetLabel(zoneOffsetMinutes, localOffsetMinutes, words) {
-  var diff = Number(zoneOffsetMinutes) - Number(localOffsetMinutes)
+  var diff = Math.round(Number(zoneOffsetMinutes) - Number(localOffsetMinutes))
   if (diff === 0) return ""
-  var hours = diff / 60
-  var text = word(words, "fmt")(Math.round(hours * 10) / 10)
+  var abs = Math.abs(diff)
+  var mins = abs % 60
+  var text = digits(Math.floor(abs / 60) + (mins === 0 ? "" : ":" + pad2(mins)), words)
   var t = word(words, "t")
-  return (diff > 0 ? "+" : "") + fill(t("elsewhen.hoursShort", "%1h"), text)
+  return (diff > 0 ? "+" : "-") + fill(t("elsewhen.hoursShort", "%1h"), text)
 }
 
 // Everything a row needs; `ready` is false until the zone has been probed.
