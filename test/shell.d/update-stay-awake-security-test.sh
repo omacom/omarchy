@@ -122,6 +122,7 @@ esac
 SH
 chmod +x "$stub_bin"/*
 ln -s "$stub_bin/omarchy-toggle-idle" "$mapped_root/bin/omarchy-toggle-idle"
+ln -s "$stub_bin/pkill" "$mapped_root/bin/pkill"
 
 mapped_helper="$mapped_root/bin/omarchy-update-stay-awake"
 cp "$ROOT/bin/omarchy-update-stay-awake" "$mapped_helper"
