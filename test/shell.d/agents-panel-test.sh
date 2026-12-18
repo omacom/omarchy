@@ -8,6 +8,30 @@ run_node_test <<'JS'
 const fs = require('fs')
 const panelSource = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 
+const summaryBody = panelSource.match(/readonly property var summaryPhrases: \{([^]*?)\n  \}/)[1]
+const summary = new Function('usage', 'Commons', 'dayName', summaryBody)
+const phrasesFor = (known, unknown) => summary({
+  enabledProviders: [
+    {modelUsage: Object.fromEntries(Object.entries(known).map(([id, n]) => [id, {inputTokens: n}]))},
+    {modelUsage: {'Droid (unallocated)': {inputTokens: unknown}}, todayTotalTokens: unknown}
+  ],
+  friendlyModelName: id => id,
+  formatTokenCount: String
+}, {I18n: {
+  t: key => ({arg: value => key + ':' + value}),
+  tn: key => ({arg: value => key + ':' + value})
+}}, String)
+const mostUsed = (known, unknown) => phrasesFor(known, unknown).filter(p => p.startsWith('agents.mostlyModel:'))
+assertDeepEqual(mostUsed({}, 100), [], 'unallocated tokens alone cannot identify a model')
+assertDeepEqual(mostUsed({A: 100, B: 80}, 110), [], 'unallocated bucket is never a model')
+assertDeepEqual(mostUsed({A: 100, B: 80}, 20), [], 'unknown tokens could tie the leader')
+assertDeepEqual(mostUsed({A: 100, B: 80}, 21), [], 'unknown tokens could change the leader')
+assertDeepEqual(mostUsed({A: 100, B: 80}, 19), ['agents.mostlyModel:A'], 'known leader remains ahead under any allocation')
+assertDeepEqual(mostUsed({A: 100}, 100), [], 'unknown tokens could belong to a new model')
+assertDeepEqual(mostUsed({A: 100}, 99), ['agents.mostlyModel:A'], 'known leader beats any unseen model')
+assertDeepEqual(mostUsed({A: 100, B: 100}, 0), ['agents.mostlyModel:A'], 'complete attribution retains existing tie behavior')
+assert(phrasesFor({}, 100).includes('agents.tokensToday:100'), 'unallocated usage still contributes to token summary')
+
 const signInFunctions = ['supportsSignIn', 'signedOut', 'needsSignIn', 'usageNote'].map(name => {
   const match = panelSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))
   return match ? match[0] : ''
