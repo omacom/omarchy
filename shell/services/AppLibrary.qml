@@ -128,15 +128,29 @@ Item {
   }
 
   function finishFrecencyLoad(textOrNull) {
+    var saving = frecencyFile.saving
+    if (saving) {
+      frecencyFile.saving = null
+      // A launch during the write belongs to a newer snapshot.
+      if (saving.store !== root.frecencyStore) {
+        if (!frecencySaveTimer.running) frecencySaveTimer.start()
+      } else if (textOrNull === saving.contents) {
+        root.frecencyStore = Frecency.storeMarkFlushed(root.frecencyStore)
+      }
+      return
+    }
     root.frecencyStore = Frecency.storeCompleteLoad(root.frecencyStore, textOrNull)
     if (Frecency.storeCanFlush(root.frecencyStore)) frecencySaveTimer.restart()
   }
 
   function flushFrecency() {
     frecencySaveTimer.stop()
-    if (!Frecency.storeCanFlush(root.frecencyStore)) return
-    root.frecencyStore = Frecency.storeMarkFlushed(root.frecencyStore)
-    frecencyFile.setText(Frecency.serializeState(root.frecencyStore.state))
+    if (!Frecency.storeCanFlush(root.frecencyStore) || frecencyFile.saving) return
+    var contents = Frecency.serializeState(root.frecencyStore.state)
+    frecencyFile.saving = { store: root.frecencyStore, contents: contents }
+    // FileView skips identical text without emitting a completion signal.
+    if (contents === frecencyFile.text()) frecencyFile.reload()
+    else frecencyFile.setText(contents)
   }
 
   function iconSource(icon) {
@@ -456,11 +470,16 @@ Item {
 
   FileView {
     id: frecencyFile
+    property var saving: null
     path: root.frecencyReady ? root.frecencyPath : ""
     atomicWrites: true
     printErrors: false
     onLoaded: root.finishFrecencyLoad(text())
     onLoadFailed: root.finishFrecencyLoad(null)
+    // FileView caches failed writes and can emit saved on a failed atomic
+    // commit. Read back after the writer exits to verify and refresh the cache.
+    onSaved: Qt.callLater(frecencyFile.reload)
+    onSaveFailed: Qt.callLater(frecencyFile.reload)
   }
 
   Timer {
@@ -542,6 +561,13 @@ Item {
   }
 
   Component.onDestruction: {
+    // Finish any in-flight write and its deferred read before the last flush.
+    frecencyFile.waitForJob()
+    if (frecencyFile.saving) {
+      frecencyFile.reload()
+      frecencyFile.waitForJob()
+    }
     root.flushFrecency()
+    frecencyFile.waitForJob()
   }
 }

@@ -977,3 +977,17 @@ function mulberry32(seed) {
   pass(`AppSearch empty-query alphabetical invariant verified over ${ALPHA_CASES} random frecency states`)
 }
 JS
+
+require_quickshell "launcher history recovery"
+qml_fixture_scratch
+history="$QML_FIXTURE_TMP/home/.local/state/omarchy/launcher-frecency.json"
+# A directory in place of the file makes the first write fail even as root.
+mkdir -p "$history"
+run_qml_fixture app-search "the launcher encounters a real save failure" Ui Commons services
+rmdir "$history"
+timeout 10 quickshell kill --pid "$QML_FIXTURE_PID"
+wait "$QML_FIXTURE_PID"
+QML_FIXTURE_PID=""
+jq -e '.entries["app:firefox"].score == 1' "$history" >/dev/null ||
+  fail "shutdown retries the failed save without another launch" "$(cat "$QML_FIXTURE_LOG")"
+pass "shutdown retries the failed save without another launch"
