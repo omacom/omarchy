@@ -267,6 +267,7 @@ try {
         Object: (props) => ({ type: "object", properties: props }),
         String: (opts) => ({ type: "string", ...opts }),
         Number: (opts) => ({ type: "number", ...opts }),
+        Boolean: (opts) => ({ type: "boolean", ...opts }),
         Optional: (inner) => ({ optional: true, ...inner }),
       };
     `,
@@ -294,15 +295,22 @@ try {
     },
   };
   for (const rel of pkg.pi.extensions) {
-    if (!rel.endsWith("web-search.ts")) continue;
+    if (!/(web-search|web-fetch)\.ts$/.test(rel)) continue;
     const ext = await import(pathToFileURL(path.resolve(piDir, rel)).href);
     ext.default(fakePi);
   }
-  const tool = tools.get("web_search");
-  assert.ok(tool, "package.json extensions register the web_search tool");
+  const tool = tools.get("omarchy_search");
+  assert.ok(tool, "package.json extensions register the omarchy_search tool");
+  const fetchTool = tools.get("web_fetch");
+  assert.ok(fetchTool, "package.json extensions keep the web_fetch tool name for existing --tools allowlists");
+  assert.ok(
+    !tools.has("web_search"),
+    "bundled search leaves web_search free so packages like pi-web-access load without a conflict",
+  );
 
   const theme = { fg: (_c, s) => s, bold: (s) => s };
-  assert.match(tool.renderCall({ query: "omarchy", num_results: 3 }, theme).text, /web_search omarchy \(3\)/);
+  assert.match(tool.renderCall({ query: "omarchy", num_results: 3 }, theme).text, /omarchy_search omarchy \(3\)/);
+  assert.match(fetchTool.renderCall({ url: "https://example.test" }, theme).text, /web_fetch https:\/\/example\.test/);
 
   const prevSearx = process.env.SEARXNG_URL;
   try {
