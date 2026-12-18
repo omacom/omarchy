@@ -7,9 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const power = requireFromRoot('shell/plugins/panels/power/Model.js')
 const states = { Charging: 1, Discharging: 2, FullyCharged: 3, PendingCharge: 4 }
-// UPowerDeviceType: the machine's own battery, and what a machine without one
-// promotes to the display device instead.
-const types = { Unknown: 0, Battery: 2, Ups: 3, Mouse: 4, Phone: 8 }
+const types = { Unknown: 0, Battery: 2, Ups: 3, Mouse: 5, Phone: 8 }
 
 assert(power.isMachineBattery({ isPresent: true, type: types.Battery }, types), 'power treats a present battery as the machine battery')
 assert(power.isMachineBattery({ isPresent: true, type: types.Unknown }, types), 'power keeps a battery whose firmware reports no type')
