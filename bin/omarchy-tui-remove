@@ -46,8 +46,12 @@ if [[ -z $APP_NAME ]]; then
 fi
 
 desktop_file=$(path_for_tui "$APP_NAME")
-if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME == ".." ) ]]; then
-  echo "Invalid TUI name: $APP_NAME" >&2
+if [[ -z $desktop_file ]]; then
+  if [[ $APP_NAME == */* || $APP_NAME == "." || $APP_NAME == ".." ]]; then
+    echo "Invalid TUI name: $APP_NAME" >&2
+  else
+    echo "No TUI named $APP_NAME" >&2
+  fi
   exit 1
 fi
 
@@ -64,7 +68,7 @@ safe_icon_name() {
 }
 
 icon_name=$(safe_icon_name "$APP_NAME")
-rm -f "${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
+rm -f -- "$desktop_file"
 rm -f "$ICON_DIR/$icon_name.png"
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
   rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
