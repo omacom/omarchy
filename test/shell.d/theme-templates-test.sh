@@ -164,8 +164,18 @@ const overrideToml = 'mode = "dark"\naccent = "#ff0000"\nbackground = "#2d353b"\
 const override = resolve(overrideToml)
 assertEqual(override.button_alternate_background, '#ffffff', 'an explicit alternate button background is preserved')
 assertEqual(override.button_foreground, '#000000', 'button label selection checks an explicit alternate background')
-const invalidBackground = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "rgba(10,20,30,1)"\n')
-assert(/^#[0-9a-f]{6}$/.test(invalidBackground.button_background), 'a non-hex button background override falls back to a derived color', invalidBackground.button_background)
+const invalidOverrides = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "rgba(10,20,30,1)"\nbutton_foreground = "not-a-color"\nbutton_alternate_background = "rgba(30,20,10,1)"\nbutton_negative = "var(--red)"\nbutton_positive = "#12"\n')
+for (const key of ['button_background', 'button_foreground', 'button_alternate_background', 'button_negative', 'button_positive']) {
+  assert(/^#[0-9a-f]{6}$/.test(invalidOverrides[key]), `a non-hex ${key} override falls back to a derived color`, invalidOverrides[key])
+}
+const explicitOverrides = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "#303030"\nbutton_foreground = "#e0e0e0"\nbutton_alternate_background = "#ffffff"\nbutton_negative = "#ff2222"\n')
+for (const [key, expected] of Object.entries({ button_background: '#303030', button_foreground: '#e0e0e0', button_alternate_background: '#ffffff', button_negative: '#ff2222' })) {
+  assertEqual(explicitOverrides[key], expected, `an explicit ${key} override is preserved`)
+}
+const invalidLight = resolve('mode = "light"\naccent = "#3264eb"\nbackground = "rgba(250,250,250,1)"\nforeground = "#212121"\n')
+for (const key of ['button_background', ...buttonRoles]) {
+  assert(/^#[0-9a-f]{6}$/.test(invalidLight[key]), `a light theme with a non-hex background derives a hex ${key}`, invalidLight[key])
+}
 const queryFile = path.join(scratch, 'query-colors.toml')
 const queryToml = 'mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nred = "#ff0000"\n'
 fs.writeFileSync(queryFile, queryToml)

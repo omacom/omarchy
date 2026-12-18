@@ -161,7 +161,7 @@ derive_button_colors() {
     if [[ -n $value ]]; then
       if [[ -z ${THEME_COLORS[$key]} ]]; then
         THEME_COLORS["$key"]="$value"
-      elif [[ $key =~ ^button_(background|foreground|alternate_background)$ && ! ${THEME_COLORS[$key]} =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+      elif [[ $key =~ ^button_.*$ && ! ${THEME_COLORS[$key]} =~ ^#[0-9A-Fa-f]{6}$ ]]; then
         THEME_COLORS["$key"]="$value"
       fi
     fi
@@ -600,12 +600,12 @@ resolve_theme_colors() {
   THEME_COLORS[theme_type]="${THEME_COLORS[mode]}"
 
   # Lift dark-theme buttons so Fusion's checked state stays visible; light
-  # themes keep their background. Labels and semantic roles derive their
-  # Dark buttons start at the background; derive_button_colors picks the
-  # strongest foreground mix that keeps every rendered surface readable.
+  # themes keep their background. Dark buttons start at the background;
+  # derive_button_colors picks the strongest foreground mix that keeps every
+  # rendered surface readable.
   BUTTON_AUTO=0
   if [[ -z ${THEME_COLORS[button_background]} || ! ${THEME_COLORS[button_background]} =~ ^#[0-9A-Fa-f]{6}$ ]]; then
-    if [[ ${THEME_COLORS[mode]} == "light" ]]; then
+    if [[ ${THEME_COLORS[mode]} == "light" && ${THEME_COLORS[background]} =~ ^#[0-9A-Fa-f]{6}$ ]]; then
       THEME_COLORS[button_background]="${THEME_COLORS[background]}"
     else
       THEME_COLORS[button_background]=""

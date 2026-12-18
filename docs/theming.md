@@ -148,10 +148,9 @@ target. A third-party palette whose rendered button surfaces cannot support
 4.5:1 with either black or white keeps the higher-contrast label and the best
 lift available. Derived roles are `button_inactive`, `button_active`,
 `button_link`, `button_visited`, `button_negative`, `button_neutral`, and
-`button_positive`. Explicit overrides for `button_background`,
-`button_foreground`, `button_alternate_background`, or any derived role replace
-the derived value and are the theme's responsibility; non-hex overrides of the
-three base button keys fall back to derived colors. Use
+`button_positive`. Explicit overrides for any `button_*` key replace the derived
+value and are the theme's responsibility; non-hex button overrides fall back to
+derived colors. Use
 `omarchy dev theme-preview [theme]` to inspect that ramp, including
 `dark_background`, `darker_background`, and a selected-text sample.
 
