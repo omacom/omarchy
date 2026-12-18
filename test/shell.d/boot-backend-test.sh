@@ -80,6 +80,20 @@ if [[ ${FAIL_SUDO:-} == "cp-partial" && $1 == "cp" && "${@: -1}" == *".omarchy-r
   printf 'partial menu\n' >"${@: -1}"
   exit 1
 fi
+# sync-esp fails only the ESP flush after the template rename (the second
+# ESP sync of a run, after the backup publish flush), modelling a flush
+# failure during publish: recovery must restore the previous menu.
+if [[ ${FAIL_SUDO:-} == "sync-esp" && $1 == "sync" && "${@: -1}" != *".omarchy-refresh.new" ]]; then
+  esp_syncs=0
+  while IFS= read -r line; do
+    if [[ $line == "sync -f "* && $line != *"omarchy-refresh"* ]]; then
+      esp_syncs=$((esp_syncs + 1))
+    fi
+  done <"$SUDO_LOG"
+  if (( esp_syncs >= 2 )); then
+    exit 1
+  fi
+fi
 [[ $1 != "-v" && ${FAIL_SUDO:-} != "all" && ${FAIL_SUDO:-} != "$1" ]] || exit 1
 if [[ $1 == "sed" ]]; then
   exec /usr/bin/sed "${@:2}"
@@ -128,6 +142,16 @@ fi
   fail "Limine refresh stops at the first failed authorization" "$(<"$tmp/sudo.log")"
 pass "Limine refresh stops immediately when sudo is denied"
 
+if FAIL_SUDO=findmnt refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when the ESP is not mounted"
+fi
+grep -Fxq 'findmnt --mountpoint /boot' "$tmp/sudo.log" &&
+  ! grep -Eq '^(cp|mv) ' "$tmp/sudo.log" &&
+  ! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
+  fail "Limine refresh refuses to write through an unmounted ESP" "$(<"$tmp/sudo.log")"
+pass "Limine refresh refuses to write through an unmounted ESP"
+unset FAIL_SUDO
+
 LIMINE_CONF=missing refresh_limine "$tmp/limine.enabled"
 ! grep -Fxq 'cp -T /boot/limine.conf /boot/limine.conf.bak.omarchy-refresh.new' "$tmp/sudo.log" &&
   ! grep -Fxq 'mv -f /boot/limine.conf.bak.omarchy-refresh.new /boot/limine.conf.bak' "$tmp/sudo.log" &&
@@ -155,6 +179,16 @@ fi
   grep -Fxq 'mv -f /boot/limine.conf.omarchy-refresh.new /boot/limine.conf' "$tmp/sudo.log" ||
   fail "Limine refresh restores the backup and regenerates entries after a failed update" "$(<"$tmp/sudo.log")"
 pass "Limine refresh regenerates the config after a failed limine-update"
+
+if FAIL_SUDO=sync-esp refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when the publish flush fails"
+fi
+grep -Fxq 'mv -f /boot/limine.conf.omarchy-refresh.new /boot/limine.conf' "$tmp/sudo.log" &&
+  grep -Fxq 'cp -T /boot/limine.conf.bak /boot/limine.conf.omarchy-refresh.new' "$tmp/sudo.log" &&
+  [[ $(grep -c '^mv -f /boot/limine.conf.omarchy-refresh.new /boot/limine.conf$' "$tmp/sudo.log") == 2 ]] &&
+  ! grep -Fxq 'limine-update' "$tmp/sudo.log" ||
+  fail "Limine refresh restores the backup when the publish flush fails" "$(<"$tmp/sudo.log")"
+pass "Limine refresh restores the backup when the publish flush fails"
 
 if FAIL_SUDO=limine-snapper-sync refresh_limine "$tmp/limine.enabled"; then
   fail "Limine refresh returns a failure when limine-snapper-sync fails"
@@ -231,6 +265,19 @@ fi
 ! grep -Fxq 'limine-update' "$tmp/sudo.log" ||
   fail "a partial staged backup copy never rebuilds the loader" "$(<"$tmp/sudo.log")"
 pass "a partial staged backup copy leaves the previous backup unchanged"
+
+printf 'old menu\n' >"$tmp/esp/limine.conf"
+printf 'previous backup\n' >"$tmp/esp/limine.conf.bak"
+if OMARCHY_LIMINE_DEFAULTS="$tmp/limine-defaults" FAIL_SUDO=sync-esp refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when the publish flush fails"
+fi
+[[ $(<"$tmp/esp/limine.conf") == "old menu" ]] ||
+  fail "a failed publish flush restores the previous menu" "$(cat "$tmp/esp/limine.conf")"
+[[ ! -e $tmp/esp/limine.conf.omarchy-refresh.new && ! -e $tmp/esp/limine.conf.bak.omarchy-refresh.new ]] ||
+  fail "a failed publish flush cleans up its staging files"
+! grep -Fxq 'limine-update' "$tmp/sudo.log" ||
+  fail "a failed publish flush never rebuilds the loader" "$(<"$tmp/sudo.log")"
+pass "a failed publish flush restores the previous menu on a real ESP"
 unset FAIL_SUDO OMARCHY_LIMINE_DEFAULTS
 
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
