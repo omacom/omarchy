@@ -160,6 +160,26 @@ check_esp() {
   fi
 }
 
+check_esp_writable() {
+  if [[ ${OMARCHY_BOOT_TEST:-} == "1" && ${OMARCHY_BOOT_CHECK_WRITABLE:-} != "1" ]]; then
+    return 0
+  fi
+  local mp opts status=0
+  local -a mountpoints=("$ESP")
+  [[ $BOOT == "$ESP" ]] || mountpoints+=("$BOOT")
+  for mp in "${mountpoints[@]}"; do
+    opts=$(findmnt -n -o OPTIONS --mountpoint "$mp" 2>/dev/null | tail -n 1) || opts=""
+    if [[ ,$opts, == *,ro,* ]]; then
+      echo "$mp is mounted read-only" >&2
+      status=1
+    elif [[ ,$opts, != *,rw,* ]]; then
+      echo "$mp could not be verified as mounted read-write" >&2
+      status=1
+    fi
+  done
+  return "$status"
+}
+
 # The btrfs top level, where @, its snapshots and the store live side by side.
 # Mounted on its own so this works the same from the live system and from a
 # booted snapshot, whose / is an overlay.
@@ -1285,6 +1305,7 @@ cmd_verify() {
   check_store
   check_esp
   local ns pkgbase kver image file status=0 vroot=/
+  check_esp_writable || status=1
   [[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && vroot=$(live_root)
   ns=$(namespace)
   if [[ $(effective_secure_boot) == "enabled" ]]; then
@@ -1354,6 +1375,21 @@ cmd_verify() {
       [[ -s $file ]] || { echo "$file is missing" >&2; status=1; }
     fi
   done < <(root_kernels "$vroot")
+  if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
+    local preferred live live_file
+    preferred=$(preferred_kernel "$vroot")
+    live=$(current_image "$preferred")
+    if [[ -z $live ]]; then
+      echo "No boot image for ${preferred:-preferred kernel}" >&2
+      status=1
+    else
+      live_file=omarchy-$ns-$live.efi
+      if ! { [[ $(grep -c '^default ' "$ESP/loader/loader.conf" 2>/dev/null || echo 0) == "1" ]] && grep -qxF "default $live_file" "$ESP/loader/loader.conf" 2>/dev/null; }; then
+        echo "$ESP/loader/loader.conf does not cleanly default to $live_file" >&2
+        status=1
+      fi
+    fi
+  fi
   return "$status"
 }
 

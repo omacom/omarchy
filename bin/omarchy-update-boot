@@ -5,10 +5,10 @@
 # omarchy:requires-sudo=true
 
 # Proves that the boot files the package steps left boot the updated system;
-# omarchy update neither finishes nor offers a reboot until this passes. It is
-# the update-verify lifecycle dispatch operation: a no-op where the platform
-# registers no boot package, x86 included, and the platform's own entrypoint
-# says what failed.
+# omarchy update neither finishes nor offers a reboot until this passes. Runs
+# the platform's update-verify lifecycle dispatch entrypoint when registered,
+# and verifies the systemd-boot chain via omarchy-boot-sync on systemd-boot
+# machines. A no-op where neither applies.
 
 set -e
 
@@ -36,4 +36,8 @@ elif (( status != 0 )); then
   exit "$status"
 elif [[ -n $resolved ]]; then
   sudo omarchy-lifecycle-dispatch "$operation"
+fi
+
+if [[ $(omarchy-boot-backend) == "systemd-boot" ]]; then
+  sudo omarchy-boot-sync verify
 fi

@@ -77,6 +77,48 @@ resume_keyring_wkd_sync() {
   fi
 }
 
+# On systemd-boot machines, a FAT error during snapshot creation (or earlier)
+# can leave the ESP or XBOOTLDR mounted read-only. Upgrading the kernel then
+# writes to whichever partition is still writable while loader.conf stays on
+# the old kernel. Refuse to upgrade packages until both partitions are writable.
+check_boot_partitions_writable() {
+  [[ $(omarchy-boot-backend) == "systemd-boot" ]] || return 0
+
+  local esp boot partitions mp opts
+  if [[ -n ${OMARCHY_BOOT_ESP:-} ]]; then
+    esp=$OMARCHY_BOOT_ESP
+    boot=${OMARCHY_BOOT_XBOOTLDR:-$OMARCHY_BOOT_ESP}
+  elif partitions=$(omarchy-boot-partitions) && IFS=$'\t' read -r esp boot <<<"$partitions" && [[ -n $esp && -n $boot ]]; then
+    :
+  else
+    echo -e "\e[31m\nCannot verify that the boot partitions are mounted read-write. Check and repair the filesystem, remount it read-write, and retry 'omarchy update'.\e[0m" >&2
+    return 1
+  fi
+
+  local -a mountpoints=("$esp") readonly_mounts=() unverified_mounts=()
+  [[ $boot == "$esp" ]] || mountpoints+=("$boot")
+
+  for mp in "${mountpoints[@]}"; do
+    opts=$(findmnt -n -o OPTIONS --mountpoint "$mp" 2>/dev/null | tail -n 1) || opts=""
+    if [[ ,$opts, == *,ro,* ]]; then
+      readonly_mounts+=("$mp")
+    elif [[ ,$opts, != *,rw,* ]]; then
+      unverified_mounts+=("$mp")
+    fi
+  done
+
+  if (( ${#readonly_mounts[@]} > 0 || ${#unverified_mounts[@]} > 0 )); then
+    if (( ${#readonly_mounts[@]} > 0 )); then
+      echo -e "\e[31m\nBoot partition mounted read-only: ${readonly_mounts[*]}\e[0m" >&2
+    fi
+    if (( ${#unverified_mounts[@]} > 0 )); then
+      echo -e "\e[31m\nBoot partition could not be verified as mounted read-write: ${unverified_mounts[*]}\e[0m" >&2
+    fi
+    echo -e "\e[31mCheck and repair the filesystem (for example with fsck.vfat), remount it read-write, and retry 'omarchy update'.\e[0m" >&2
+    return 1
+  fi
+}
+
 notify_authorization_lost() {
   echo -e "\e[33m\n$(omarchy-i18n update.authExpired)\e[0m" >&2
   omarchy-notification-send -u critical --sticky --transient \
@@ -210,6 +252,8 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-snapshot create || (($? == 127)) ||
     echo -e "\e[33m$(omarchy-i18n update.noSnapshot)\e[0m" >&2
 
+  check_boot_partitions_writable
+
   omarchy-update-stay-awake start
 
   # Preserve the established development-checkout update ordering.
@@ -274,7 +318,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # The last sudo-capable step: the boot files every package step left, AUR
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
-  if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]]; then
+  if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) || $(omarchy-boot-backend) == "systemd-boot" ]]; then
     ensure_update_authorization
   fi
   boot_verified=1
