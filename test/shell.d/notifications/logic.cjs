@@ -496,6 +496,7 @@ function newCapacityScope() {
     lowDuration: 5000, normalDuration: 8000, maxDuration: 30000,
     Security: S, Delivery, Store, Markup: M,
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
+    NotificationCloseReason: { CloseRequested: 3 },
     Qt: { callLater: f => later.push(f),
       md5: value => require('node:crypto').createHash('md5').update(value).digest('hex') },
     Style: { space: n => n, duration: n => n },
@@ -514,7 +515,7 @@ function newCapacityScope() {
     let tracked = false, destroyed = false
     const signal = () => {
       const listeners = []
-      return { connect: f => listeners.push(f), emit: () => listeners.slice().forEach(f => f()) }
+      return { connect: f => listeners.push(f), emit: reason => listeners.slice().forEach(f => f(reason)) }
     }
     const close = reason => {
       n.closeAttempts++
@@ -1015,7 +1016,17 @@ for (const held of [true, false]) { // A cancelled pending card frees exactly on
   assert.deepEqual(summaries(s.toasts.rows), ['Update after release'])
 }
 
-{ // Sender withdrawal cancels pending cards but leaves an already visible snapshot intact.
+{ // CloseNotification withdraws only the requested card, even when it never expires.
+  const s = newCapacityScope()
+  const critical = s.fakeNotification(1, 'Critical', s.NotificationUrgency.Critical)
+  s.admit(critical, s.fakeNotification(2, 'Other'))
+  critical.closed.emit(s.NotificationCloseReason.CloseRequested)
+  s.drainCallLater()
+  assert.deepEqual(summaries(s.toasts.rows), ['Other'])
+  assert.equal(critical.closeAttempts, 0)
+}
+
+{ // Losing a sender cancels pending cards but leaves an already visible snapshot intact.
   const s = newCapacityScope()
   const withdrawn = s.fakeNotification(1, 'Withdrawn')
   s.handleNotification(withdrawn)
