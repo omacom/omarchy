@@ -4,6 +4,7 @@ import qs.Commons as Commons
 import qs.Commons
 import qs.Ui
 import "state" as StateDir
+import "state/UsbWriteStateModel.js" as WriteStateModel
 
 // Removable USB drives in the bar: a popup lists them, each with safe
 // ejection and a disk-image writer.
@@ -154,7 +155,7 @@ BarWidget {
   // asks for authorization.
   Connections {
     target: StateDir.UsbWriteState
-    function onWriteFinished(ok, output) { root.finishWrite(ok, output) }
+    function onWriteFinished(device, ok, output) { root.finishWrite(device, ok, output) }
   }
 
   function armWrite(drive) {
@@ -187,7 +188,8 @@ BarWidget {
     }
   }
 
-  function finishWrite(ok, output) {
+  function finishWrite(device, ok, output) {
+    if (!WriteStateModel.belongsToWidget(root.writingTo, device)) return
     root.writingTo = ""
     if (ok) root.statusText = Commons.I18n.t("usb.writeDone")
     else root.statusText = Commons.I18n.t("usb.writeFailed")

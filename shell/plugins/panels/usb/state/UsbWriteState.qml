@@ -10,7 +10,7 @@ Singleton {
   id: root
   property bool busy: false
   property string device: ""
-  signal writeFinished(bool ok, string output)
+  signal writeFinished(string target, bool ok, string output)
 
   function start(helper, image, target, serial) {
     if (busy) return false
@@ -24,10 +24,11 @@ Singleton {
   }
 
   function finish(output) {
+    var target = device
     var ok = String(output || "").indexOf("OK") === 0
     busy = false
     device = ""
-    writeFinished(ok, String(output || ""))
+    writeFinished(target, ok, String(output || ""))
     notificationProcess.command = [
       "omarchy-notification-send",
       Commons.I18n.t("usb.title"),
