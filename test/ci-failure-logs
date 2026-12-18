@@ -30,6 +30,34 @@ show_log() {
   echo "::$token::"
   echo "::endgroup::"
 }
+# A finished test closes its output before writing its exit code. Show a first
+# look during the progress poll. The final dump still covers hangs and late failures.
+declare -A previewed_failures=()
+preview_failures() {
+  local report=$1 dest=$2 name
+  local -a names=()
+  [[ $report == *"; failed so far: "* ]] || return 0
+  read -ra names <<<"${report##*; failed so far: }"
+  for name in "${names[@]}"; do
+    [[ $name =~ ^[[:alnum:]_-]+-test\.sh$ ]] || continue
+    [[ -z ${previewed_failures[$name]:-} ]] || continue
+    # Only read the announced run's completed test file. Keep guest data out
+    # of the job log until show_log has suspended workflow commands.
+    if ssh_vm "bash -s -- $name" <<'SH' | head -c 65536 >"$dest"; then
+set -e
+dir=$(sed -n '/^==> test\/shell$/,$ s/^Logging every file to //p' ~/run.log | head -n 1)
+[[ $dir =~ ^/tmp/omarchy-test-shell\.[[:alnum:]]+$ && ! -L $dir ]]
+file="$dir/$1"
+[[ -f $file.code && ! -L $file.code && -f $file.out && ! -L $file.out ]]
+read -r code <"$file.code"
+[[ $code =~ ^[1-9][0-9]*$ ]]
+tail -c 65536 "$file.out"
+SH
+      show_log "test/shell.d/$name failed (latest output)" "$dest"
+      previewed_failures[$name]=1
+    fi
+  done
+}
 # A failed run's evidence in the job log itself, so it can be read even when
 # the artifact upload fails: the CLI suite's output, each shell test file that
 # failed or never finished, and the end of run.log. It reads only the files

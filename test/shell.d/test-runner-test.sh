@@ -78,7 +78,8 @@ pass "failures remain fatal while skips and later test results stay visible"
 
 printf '#!/bin/bash\necho "CLI fixture passed"\n' >"$test_dir/test/cli"
 chmod +x "$test_dir/test/cli"
-run_suite all
+# The VM collects the aggregate run's shell logs from /tmp.
+TMPDIR=/tmp run_suite all
 (( status == 1 )) && [[ $output == *"CLI fixture passed"* && $output == *"Skipped checks in 3 of 5 test files:"* && $output == *$'1 of 2 suites failed:\n  test/shell'* ]] ||
   fail "the aggregate runner preserves shell failures and skip reporting" "$output"
 pass "the aggregate runner preserves shell failures and skip reporting"
@@ -95,6 +96,18 @@ echo "hang detail" >"$out/shell-logs/${run_dir##*/}/e-hung-test.sh.out"
 echo "nested detail" >"$out/shell-logs/omarchy-test-shell.nested/nested-test.sh.out"
 echo 1 >"$out/shell-logs/omarchy-test-shell.nested/nested-test.sh.code"
 source "$ROOT/test/ci-failure-logs"
+# The VM poll reports a completed file while other tests are still running.
+# Run its read command against the same guest-style home and log directory.
+ssh_vm() { HOME="$out" bash -c "$1"; }
+report='2 of 5 test files done; failed so far: d-failed-test.sh'
+{
+  preview_failures "$report" "$test_dir/preview-tail"
+  preview_failures "$report" "$test_dir/preview-tail"
+} >"$test_dir/previews"
+[[ $(grep -c '^failure detail$' "$test_dir/previews") == 1 ]] ||
+  fail "CI shows the first failed assertion once while tests are running"
+pass "CI previews each completed failure once"
+
 printed=$(print_failure_logs "$out" 2>&1)
 [[ $printed == *$'::group::test/cli\n'*"CLI fixture passed"* ]] ||
   fail "a failed CI run prints the CLI suite's output" "$printed"
