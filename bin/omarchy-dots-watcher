@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Start the watcher that saves dots edits as they happen
+# omarchy:hidden=true
+
+# Applies only Omarchy's own service, so other services the user's mise
+# configuration declares stay as they are. Never fails: without the watcher,
+# changes are still saved around Omarchy updates.
+
+if ! omarchy-dots-enabled || ! systemctl --user show-environment &>/dev/null; then
+  exit 0
+fi
+
+if ! mise --cd "$HOME" bootstrap services apply mise-history --yes; then
+  echo "Could not start the dots watcher; changes are still saved around Omarchy updates. Retry with: omarchy dots enable"
+fi
+
+exit 0

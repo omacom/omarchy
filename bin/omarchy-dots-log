@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# omarchy:summary=List the saved versions of your configs
+# omarchy:args=[file]
+
+# Resolve a relative file against the caller's directory before mise --cd
+# moves to $HOME.
+
+if (($#)); then
+  path="${1/#\~/$HOME}"
+  if [[ $path != /* ]]; then
+    path="$PWD/$path"
+  fi
+  exec mise --cd "$HOME" dot history --path "$path"
+else
+  exec mise --cd "$HOME" dot history
+fi
