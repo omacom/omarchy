@@ -9,7 +9,8 @@
 # still exits 0, so its output is checked. systemd-boot: mkinitcpio builds a
 # plain initramfs per kernel, omarchy-boot-sync stores it as a boot image with
 # the command line in effect and publishes the images. Either way a failure
-# exits non-zero.
+# exits non-zero. A Googlebook has neither loader: omarchy-googlebook-boot rebuild owns
+# its initramfs and partition writes, followed by platform verification.
 #
 # --pacman-install / --pacman-remove are the pacman hooks' entry points on
 # systemd-boot machines; --pacman-install reads the hook targets on stdin.
@@ -157,6 +158,19 @@ rebuild_systemd_boot() {
   return "$failed"
 }
 
+# The Googlebook's firmware boots only linux-omarchy, from the initramfs its
+# board tool builds, so other kernels and pre-built initramfs imports have no
+# image to go to. The board tool owns its build, size checks and partition writes.
+rebuild_googlebook() {
+  local -a only=("$@")
+  if ((${#only[@]})) && [[ " ${only[*]} " != *" linux-omarchy "* ]]; then
+    return 0
+  fi
+  omarchy-lifecycle-dispatch --resolve update-verify >/dev/null || return 1
+  omarchy-googlebook-boot rebuild || return 1
+  omarchy-lifecycle-dispatch update-verify
+}
+
 # Kernels whose vmlinuz (or signed aarch64 vmlinuz.efi.signed) changed; nothing
 # (meaning all kernels) when anything else the initramfs is built from changed.
 pacman_kernels() {
@@ -213,11 +227,35 @@ case ${1:-} in
     esac
     shift
   done
+  # Do not hide discovery failure in a for-loop command substitution: an empty
+  # result would otherwise finish successfully without rebuilding anything.
+  backends=$(omarchy-boot-backend --managed) || {
+    echo "Error: could not discover managed boot backends; no images rebuilt" >&2
+    exit 1
+  }
+  [[ -n $backends ]] || { echo "Error: no boot backend discovery result" >&2; exit 1; }
+  for backend in $backends; do
+    case $backend in
+      limine | systemd-boot | none) ;;
+      *) echo "Error: unknown boot backend: $backend" >&2; exit 1 ;;
+    esac
+  done
   status=0
-  for backend in $(omarchy-boot-backend --managed); do
+  for backend in $backends; do
     case $backend in
     limine) rebuild_limine "${kernels[@]}" || status=1 ;;
     systemd-boot) rebuild_systemd_boot "${kernels[@]}" || status=1 ;;
+    none)
+      platform=$(omarchy-hw-platform) || {
+        echo "Error: could not discover the hardware platform; no images rebuilt" >&2
+        exit 1
+      }
+      case $platform in
+        aarch64-googlebook) rebuild_googlebook "${kernels[@]}" || status=1 ;;
+        x86 | aarch64 | aarch64-apple | aarch64-qualcomm | aarch64-n1x | aarch64-gb10) ;;
+        *) echo "Error: unknown hardware platform: $platform" >&2; exit 1 ;;
+      esac
+      ;;
     esac
   done
   if ((status == 0 && ${#kernels[@]} == 0)); then

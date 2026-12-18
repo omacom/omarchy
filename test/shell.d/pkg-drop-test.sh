@@ -254,13 +254,17 @@ pass "flush-packages.sh enables queued services when packages are already instal
 hw_x86_bin="$test_tmp/platform-x86"
 hw_n1x_bin="$test_tmp/platform-n1x"
 hw_qcom_bin="$test_tmp/platform-qcom"
-mkdir -p "$hw_x86_bin" "$hw_n1x_bin" "$hw_qcom_bin"
+hw_googlebook_bin="$test_tmp/platform-googlebook"
+mkdir -p "$hw_x86_bin" "$hw_n1x_bin" "$hw_qcom_bin" "$hw_googlebook_bin"
 printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo x86_64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_x86_bin/uname"
 printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_n1x_bin/uname"
 printf '#!/bin/bash\necho aarch64-n1x\n' >"$hw_n1x_bin/omarchy-hw-platform"
 printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_qcom_bin/uname"
 printf '#!/bin/bash\necho aarch64-qualcomm\n' >"$hw_qcom_bin/omarchy-hw-platform"
-chmod +x "$hw_x86_bin/uname" "$hw_n1x_bin/uname" "$hw_n1x_bin/omarchy-hw-platform" "$hw_qcom_bin/uname" "$hw_qcom_bin/omarchy-hw-platform"
+printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_googlebook_bin/uname"
+printf '#!/bin/bash\necho aarch64-googlebook\n' >"$hw_googlebook_bin/omarchy-hw-platform"
+chmod +x "$hw_x86_bin/uname" "$hw_n1x_bin/uname" "$hw_n1x_bin/omarchy-hw-platform" "$hw_qcom_bin/uname" "$hw_qcom_bin/omarchy-hw-platform" \
+  "$hw_googlebook_bin/uname" "$hw_googlebook_bin/omarchy-hw-platform"
 
 list_hw_executed() {
   local bin_dir=$1
@@ -284,6 +288,7 @@ list_hw_enumerated() {
 hw_x86=$(list_hw_executed "$hw_x86_bin")
 hw_n1x=$(list_hw_executed "$hw_n1x_bin")
 hw_qcom=$(list_hw_executed "$hw_qcom_bin")
+hw_googlebook=$(list_hw_executed "$hw_googlebook_bin")
 hw_enum=$(list_hw_enumerated "$hw_x86_bin")
 
 ! grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_x86" || fail "x86 execution must skip Qualcomm leaves"
@@ -314,6 +319,13 @@ grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_qcom" || fail "Qualcomm exec
 ! grep -qx 'hardware/n1x.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip N1x leaves"
 ! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip AMD leaves"
 ! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip Intel leaves"
+
+grep -qx 'hardware/qualcomm/camera.sh' <<<"$hw_googlebook" || fail "Googlebook execution keeps the shared camera leaf"
+grep -qx 'hardware/googlebook/firmware.sh' <<<"$hw_googlebook" || fail "Googlebook execution keeps its firmware-only extractor leaf"
+! grep -qx 'hardware/googlebook/firmware.sh' <<<"$hw_qcom" || fail "UEFI Snapdragon does not run the Googlebook firmware leaf"
+! grep -Eq 'hardware/qualcomm/(firmware|oem-firmware|hibernation|dtb-uki)\.sh' <<<"$hw_googlebook" || fail "Googlebook execution must not enter held firmware/audio or UEFI leaves"
+! grep -qx 'hardware/samsung/galaxy-book4-edge-14.sh' <<<"$hw_googlebook" || fail "Googlebook execution must skip Snapdragon laptop models"
+! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_googlebook" || fail "Googlebook execution must skip Intel leaves"
 pass "run_logged skips non-matching platform leaves while preserving full image enumeration"
 
 # install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 machines with an AMD GPU.
@@ -385,3 +397,26 @@ PATH="$net_bin:$PATH" TEST_TMP="$test_tmp" TEST_BATCH_FAIL=1 bash -eE "$net_scri
 (( $(grep -c '^disable ' "$test_tmp/net-systemctl") == 8 )) ||
   fail "network.sh falls back to per-unit disable when batch disable fails" "$(cat "$test_tmp/net-systemctl")"
 pass "network.sh batches systemctl disable with per-unit fallback"
+
+# Mica uses its own firmware-only leaf: no OEM provider resolution, board
+# support package, UCM/topology or fingerprint install can be selected here.
+# Package-manager/extractor calls are boundaries; the actual leaf runs.
+(
+  omarchy-hw-aarch64-googlebook() { return "${MICA_STATUS:-0}"; }
+  omarchy-pkg-add() { printf 'packages %s\n' "$*" >>"$test_tmp/mica-calls"; }
+  qcom-firmware-extract() {
+    printf 'extract %s\n' "$*" >>"$test_tmp/mica-calls"
+    return "${EXTRACT_STATUS:-0}"
+  }
+  : >"$test_tmp/mica-calls"
+  source "$ROOT/install/hardware/googlebook/firmware.sh"
+  [[ $(<"$test_tmp/mica-calls") == $'packages linux-firmware-qcom qcom-firmware-extract\nextract --install --no-rebuild' ]] ||
+    fail "Mica installs firmware-only prerequisites and defers its single final board rebuild" "$(cat "$test_tmp/mica-calls")"
+  : >"$test_tmp/mica-calls"
+  MICA_STATUS=1 source "$ROOT/install/hardware/googlebook/firmware.sh"
+  [[ ! -s $test_tmp/mica-calls ]] || fail "the Mica firmware leaf does nothing on other platforms"
+  if EXTRACT_STATUS=1 source "$ROOT/install/hardware/googlebook/firmware.sh"; then
+    fail "a Mica extraction failure must leave hardware setup incomplete"
+  fi
+) || exit 1
+pass "Mica extracts firmware without a support/audio/fingerprint package and propagates failure"

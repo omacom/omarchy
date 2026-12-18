@@ -9,6 +9,20 @@
 # boot images have to be kept current: both while a switch is on trial, when
 # the firmware still starts Limine but systemd-boot is staged next to it.
 
+# Googlebooks always boot Android-format images through Depthcharge. Incidental
+# UEFI tooling or stale boot-store markers cannot make either loader usable.
+# Predicates cannot distinguish "not Mica" from failed discovery. A missing or
+# failing detector must never turn stale UEFI state into a usable boot chain.
+platform=$(omarchy-hw-platform) || {
+  echo "Error: could not discover the hardware platform for boot backend selection" >&2
+  exit 1
+}
+case $platform in
+  aarch64-googlebook) echo none; exit 0 ;;
+  x86 | aarch64 | aarch64-apple | aarch64-qualcomm | aarch64-n1x | aarch64-gb10) ;;
+  *) echo "Error: unknown hardware platform for boot backend selection: $platform" >&2; exit 1 ;;
+esac
+
 state=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state
 phase=$(sed -n 's/^phase=//p' "$state" 2>/dev/null | tail -1)
 limine_gate=${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled}
@@ -19,7 +33,7 @@ limine_gate=${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled}
 # 100). So the marker, as the gate reads it, decides there.
 has_limine() {
   omarchy-cmd-present limine-entry-tool || return 1
-  if omarchy-hw-aarch64-apple; then
+  if [[ $platform == "aarch64-apple" ]]; then
     [[ -e $limine_gate || -L $limine_gate ]]
   else
     return 0
