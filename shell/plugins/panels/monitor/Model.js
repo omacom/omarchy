@@ -124,6 +124,7 @@ function resolutionLabel(resolution) {
   var w = Number(match[1])
   var h = Number(match[2])
   if (h >= 4320) return "8K"
+  if (w >= 7680 && h >= 2160) return "8K2K"
   if (w >= 6000) return "6K"
   if (w >= 5120 && h >= 2880) return "5K"
   if (w >= 5120 && h >= 2160) return "5K2K"
