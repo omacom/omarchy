@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# omarchy:summary=Remove the Proton Mail, Calendar, Drive, Docs, Pass, Lumo, and Meet web apps.
+
+set -e
+
+for app in "Proton Mail" "Proton Calendar" "Proton Drive" "Proton Docs" "Proton Pass" "Proton Lumo" "Proton Meet"; do
+  if [[ -f "$HOME/.local/share/applications/$app.desktop" ]]; then
+    omarchy-webapp-remove "$app"
+  fi
+done
+
+echo ""
+echo "Proton Mail, Calendar, Drive, Docs, Pass, Lumo, and Meet have been removed."

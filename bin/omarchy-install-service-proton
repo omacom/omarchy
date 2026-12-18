@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# omarchy:summary=Install Proton Mail, Calendar, Drive, Docs, Pass, Lumo, and Meet as web apps.
+
+set -e
+
+ICONS="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png"
+
+echo "Installing Proton Mail..."
+omarchy-webapp-install "Proton Mail" "https://mail.proton.me/" "$ICONS/proton-mail.png"
+
+echo "Installing Proton Calendar..."
+omarchy-webapp-install "Proton Calendar" "https://calendar.proton.me/" "$ICONS/proton-calendar.png"
+
+echo "Installing Proton Drive..."
+omarchy-webapp-install "Proton Drive" "https://drive.proton.me/" "$ICONS/proton-drive.png"
+
+echo "Installing Proton Docs..."
+omarchy-webapp-install "Proton Docs" "https://docs.proton.me/" "$ICONS/proton-docs.png"
+
+echo "Installing Proton Pass..."
+omarchy-webapp-install "Proton Pass" "https://pass.proton.me/" "$ICONS/proton-pass.png"
+
+echo "Installing Proton Lumo..."
+omarchy-webapp-install "Proton Lumo" "https://lumo.proton.me/" "$ICONS/proton-lumo.png"
+
+echo "Installing Proton Meet..."
+omarchy-webapp-install "Proton Meet" "https://meet.proton.me/" "$ICONS/proton-meet.png"
+
+echo ""
+echo "You can now find Proton Mail, Calendar, Drive, Docs, Pass, Lumo, and Meet using the app launcher (SUPER + SPACE)"
