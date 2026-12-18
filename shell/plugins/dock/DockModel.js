@@ -32,6 +32,24 @@ function nearestEdge(x, y, width, height, excluded) {
   return best
 }
 
+// Where the dock sits along its edge: at the start (the left, or the top of a
+// side edge), centered, or at the end.
+var ALIGNMENTS = ["start", "center", "end"]
+
+function normalizeAlign(value) {
+  var align = String(value || "").trim().toLowerCase()
+  return ALIGNMENTS.indexOf(align) >= 0 ? align : "center"
+}
+
+// Where something size long starts along an edge length long, gap clear of the
+// end it is aligned to.
+function alignOffset(align, length, size, gap) {
+  var normalized = normalizeAlign(align)
+  if (normalized === "start") return gap
+  if (normalized === "end") return length - size - gap
+  return Math.round((length - size) / 2)
+}
+
 function isVertical(position) {
   var normalized = normalizePosition(position)
   return normalized === "left" || normalized === "right"
@@ -285,6 +303,8 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
+    normalizeAlign: normalizeAlign,
+    alignOffset: alignOffset,
     isVertical: isVertical,
     nearestEdge: nearestEdge,
     normalizeId: normalizeId,

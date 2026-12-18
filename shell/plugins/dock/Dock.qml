@@ -21,6 +21,7 @@ Item {
   readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock ? shell.defaultsConfig.dock : ({})
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
+  readonly property string align: DockModel.normalizeAlign(dockConfig.align)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.

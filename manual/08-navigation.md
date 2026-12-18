@@ -102,7 +102,7 @@ Every workspace has a dock, with your pinned apps, everything that's running, an
 | Right-click an app | Keep it in the dock, take it out, or quit it |
 | Drag an icon along the dock | Move it. Dragging a running app in among the others keeps it there |
 | Drag the apps button toward another edge of the screen | Move the dock there |
-| Right-click the apps button | Set _Position_, _Layout_, _Visibility_, and _Background_ |
+| Right-click the apps button | Set _Position_, _Alignment_, _Layout_, _Visibility_, and _Background_ |
 | Right-click an app on the grid, or press `Delete` | Uninstall it |
 
 A few apps answer a click differently. Files only brings back a window from the workspace you're on and otherwise opens a new one. Terminal and Agent always start another window, though a minimized window comes back first. Apps you keep in the dock are faded while they aren't running.
@@ -112,6 +112,7 @@ The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a term
 | Setting | What it does | In the Omarchy menu | From a terminal |
 | --- | --- | --- | --- |
 | _Position_ | Picks the edge of the screen the dock sits on | _Appearance > Dock > Dock Position_ | `omarchy dock position left` |
+| _Alignment_ | Sits the dock at either end of its edge, or in the middle | | `omarchy dock align start` |
 | _Layout_ | Sets [the default layout](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
 | _Visibility_ | Keeps the dock always on, has the first app hide it, or keeps it always hidden | _Appearance > Dock > Dock Visibility_ | `omarchy dock visibility always` |
 | _Background_ | Keeps the icons _Glassy_ or _Clear_ always | _Appearance > Dock > Dock Background_ | `omarchy dock background glassy` |
