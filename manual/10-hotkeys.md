@@ -246,6 +246,7 @@ These work everywhere, including the terminal. See [clipboard](11-unified-clipbo
 | `Alt + Shift + D` | Download the video on the current page to `~/Videos` |
 | `Alt + Space` | Start/stop dictation (requires _Setup > Defaults > Dictation_) |
 | `Right Alt` | Hold to dictate (requires _Setup > Defaults > Dictation_) |
+| `Super + Ctrl + Alt + A` | Annotate the screen (with Hex as the dictation backend) |
 
 With screenrecordings, the hotkey first asks which audio you want, then starts recording. Hit it again to stop. See [screenshots and recording](14-screenshots-recording.md) for the details.
 
