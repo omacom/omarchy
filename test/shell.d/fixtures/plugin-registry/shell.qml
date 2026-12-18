@@ -482,6 +482,15 @@ ShellRoot {
     root.assertTrue(registry.isEnabled("omarchy.grouped-panel"), "a first-party plugin returns to enabled")
     root.assertDeepEqual(root.config.plugins, [], "re-enabling a first-party plugin adds no redundant entry")
 
+    // A bar plugin can also place its own bar-widget while it is the selected
+    // bar; the shell only compiles that widget when the layout lookup finds it.
+    root.config = {
+      version: 1,
+      bar: { id: "third.bar", layout: { left: [{ id: "third.bar" }], center: [], right: [] } },
+      plugins: []
+    }
+    root.assertTrue(registry.inBar("third.bar"), "inBar sees the selected bar's own widget in the layout")
+
     // A widget's place in the bar is its on/off switch. Loadability must not
     // follow it down, or a plugin that is both widget and menu (omarchy.menu)
     // would be locked out of the shell by taking its button off the bar.
