@@ -1,0 +1,116 @@
+#!/bin/bash
+
+# omarchy:summary=Resolve the Chromium-based browser executable, key, or data directory for web apps
+# omarchy:args=[--key|--data-dir] [browser-override]
+# omarchy:hidden=true
+
+mode="exec"
+case ${1:-} in
+--key)
+  mode="key"
+  shift
+  ;;
+--data-dir)
+  mode="data-dir"
+  shift
+  ;;
+esac
+
+override=${1:-}
+config_file="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-browser"
+
+desktop_for_browser() {
+  case $1 in
+  chromium) echo "chromium.desktop" ;;
+  chrome) echo "google-chrome.desktop" ;;
+  brave) echo "brave-browser.desktop" ;;
+  brave-origin) echo "brave-origin.desktop" ;;
+  edge) echo "microsoft-edge.desktop" ;;
+  *.desktop) echo "$1" ;;
+  *) return 1 ;;
+  esac
+}
+
+key_for_exec() {
+  local base
+  base=$(basename "$1")
+  case $base in
+  chromium) echo "chromium" ;;
+  google-chrome-stable | google-chrome) echo "chrome" ;;
+  brave) echo "brave" ;;
+  brave-origin) echo "brave-origin" ;;
+  microsoft-edge-stable | microsoft-edge) echo "edge" ;;
+  *)
+    printf '%s\n' "$base" \
+      | tr '[:upper:]' '[:lower:]' \
+      | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//'
+    ;;
+  esac
+}
+
+browsers=()
+if [[ -n $override ]]; then
+  desktop=$(desktop_for_browser "$override") || exit 1
+  browsers=("$desktop")
+else
+  configured=""
+  if [[ -r $config_file ]]; then
+    read -r configured <"$config_file" || true
+  fi
+
+  if [[ -n $configured && $configured != "default" ]]; then
+    if desktop=$(desktop_for_browser "$configured"); then
+      browsers+=("$desktop")
+    fi
+  fi
+
+  browser=$(omarchy-cmd-default-browser 2>/dev/null || true)
+  case $browser in
+  chromium* | google-chrome* | brave* | microsoft-edge* | opera* | vivaldi* | helium*)
+    browsers+=("$browser")
+    ;;
+  esac
+
+  # New installs have Chrome; older ones may only have the Chromium they shipped with.
+  browsers+=(google-chrome.desktop chromium.desktop)
+fi
+
+# Read Exec= from the same data dirs omarchy-cmd-default-browser searched, as
+# omarchy-launch-browser does, so a browser it resolved is one this can start.
+IFS=: read -ra data_dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+browser_exec=""
+for browser in "${browsers[@]}"; do
+  for data_dir in "${data_dirs[@]}"; do
+    entry="$data_dir/applications/$browser"
+    [[ -f $entry ]] || continue
+    candidate=""
+    while IFS= read -r line || [[ -n $line ]]; do
+      line=${line%$'\r'}
+      if [[ $line == Exec=* ]]; then
+        candidate=${line#Exec=}
+        candidate=${candidate%% *}
+        break
+      fi
+    done <"$entry"
+    if [[ -n $candidate ]]; then
+      browser_exec=$candidate
+      break 2
+    fi
+  done
+done
+
+[[ -n $browser_exec ]] || exit 1
+
+case $mode in
+exec)
+  printf '%s\n' "$browser_exec"
+  ;;
+key)
+  key_for_exec "$browser_exec"
+  ;;
+data-dir)
+  key=$(key_for_exec "$browser_exec")
+  [[ -n $key ]] || exit 1
+  printf '%s/omarchy/webapps/%s\n' "${XDG_DATA_HOME:-$HOME/.local/share}" "$key"
+  ;;
+esac

@@ -77,7 +77,40 @@ printf '%s\n' \
 pass "process-wide startup flags in the flags file keep the singleton handoff working"
 
 ! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir=/elsewhere https://example.test ||
-  fail "another data directory is left to a browser of its own"
+  fail "another data directory without a running socket is left to a browser of its own"
+
+custom_dir="$test_tmp/custom-webapp-data"
+custom_socket="$custom_dir/SingletonSocket"
+custom_received="$test_tmp/custom-received"
+mkdir -p "$custom_dir"
+python3 - "$custom_socket" "$custom_received" <<'PY' &
+import socket, sys
+server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+server.bind(sys.argv[1])
+server.listen(1)
+connection, _ = server.accept()
+message = b""
+while chunk := connection.recv(4096):
+    message += chunk
+open(sys.argv[2], "wb").write(message)
+connection.sendall(b"ACK")
+connection.close()
+PY
+custom_server=$!
+trap 'kill "$server" "$custom_server" 2>/dev/null || true; rm -rf "$test_tmp"' EXIT
+
+for _ in $(seq 100); do
+  [[ -S $custom_socket ]] && break
+  sleep 0.02
+done
+
+(cd "$test_tmp" && "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir="$custom_dir" --profile-directory=work --app="https://example.test/") ||
+  fail "a running browser in a custom --user-data-dir acknowledges handoff"
+expected_custom=$(printf 'START\0%s\0browser\0--user-data-dir=%s\0--profile-directory=work\0--app=https://example.test/' "$test_tmp" "$custom_dir" | od -c)
+[[ $(od -c <"$custom_received") == "$expected_custom" ]] ||
+  fail "custom --user-data-dir handoff forwards all arguments" "$(od -c <"$custom_received")"
+wait "$custom_server" 2>/dev/null || true
+pass "a running browser in a custom --user-data-dir receives handoff over its own singleton socket"
 mkdir -p "$test_tmp/wrapper"
 printf '#!/bin/bash\nexec /usr/bin/%s --profile-directory=Work "$@"\n' "$browser" >"$test_tmp/wrapper/$browser"
 chmod +x "$test_tmp/wrapper/$browser"

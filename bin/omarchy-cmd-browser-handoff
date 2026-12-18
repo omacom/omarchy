@@ -22,17 +22,35 @@ case $(type -P "$1") in
 esac
 shift
 
-# A data directory from the environment or command line belongs to another
-# browser, and a cold launch (no live socket) can exit before reading flags.
+# A data directory from the environment belongs to another browser. An explicit
+# --user-data-dir argument names its own singleton socket, so check that socket
+# instead of the browser's default profile directory.
 [[ -z ${CHROME_USER_DATA_DIR:-}${CHROME_CONFIG_HOME:-} ]] || exit 1
 
-for arg in "$@"; do
-  [[ $arg == --user-data-dir* ]] && exit 1
+user_data_dir=""
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case ${args[$i]} in
+  --user-data-dir=*)
+    user_data_dir=${args[$i]#--user-data-dir=}
+    [[ -n $user_data_dir ]] || exit 1
+    ;;
+  --user-data-dir)
+    ((i + 1 < ${#args[@]})) || exit 1
+    user_data_dir=${args[$((i + 1))]}
+    [[ -n $user_data_dir ]] || exit 1
+    ((i++))
+    ;;
+  esac
 done
 
 # The socket lives in a /tmp dir, which another user could recreate once a
 # crashed browser's is cleaned away, so only a socket of our own gets the URL.
-socket="$config/$profile/SingletonSocket"
+if [[ -n $user_data_dir ]]; then
+  socket="$user_data_dir/SingletonSocket"
+else
+  socket="$config/$profile/SingletonSocket"
+fi
 [[ -S $socket && -O $socket ]] || exit 1
 
 # The running browser already has the process-wide startup flags from the flags
