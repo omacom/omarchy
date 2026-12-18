@@ -75,6 +75,97 @@ if missing or bad:
 PY
 pass "default bar widget ids resolve to manifests and entry points"
 
+FC_LANG=en ROOT="$ROOT" python3 <<'PY'
+import ctypes
+import ctypes.util
+import os
+from pathlib import Path
+
+lib = ctypes.util.find_library("fontconfig") or "libfontconfig.so.1"
+fc = ctypes.CDLL(lib)
+
+fc.FcConfigCreate.restype = ctypes.c_void_p
+fc.FcConfigParseAndLoadFromMemory.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+fc.FcPatternCreate.restype = ctypes.c_void_p
+fc.FcPatternAddString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
+fc.FcConfigSubstitute.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int]
+fc.FcNameParse.restype = ctypes.c_void_p
+fc.FcNameParse.argtypes = [ctypes.c_char_p]
+fc.FcPatternFormat.restype = ctypes.c_char_p
+fc.FcPatternFormat.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+
+conf = (Path(os.environ["ROOT"]) / "default/fontconfig/conf.avail/50-omarchy.conf").read_bytes()
+cfg = fc.FcConfigCreate()
+assert fc.FcConfigParseAndLoadFromMemory(cfg, conf, 1) == 1, "50-omarchy.conf failed to parse"
+
+def families_for_strings(generic, langs):
+  pattern = fc.FcPatternCreate()
+  fc.FcPatternAddString(pattern, b"family", generic.encode())
+  for lang in langs:
+    fc.FcPatternAddString(pattern, b"lang", lang.encode())
+  fc.FcConfigSubstitute(cfg, pattern, 0)
+  return fc.FcPatternFormat(pattern, b"%{family}").decode().split(",")
+
+def strong_cjk(families):
+  # Index 0 is the Latin replacement, followed by weak alias accepts ending at
+  # the default weak Noto * CJK JP accept; strong appends follow it.
+  jp_accept = next(i for i, f in enumerate(families) if f.startswith("Noto ") and f.endswith(" CJK JP"))
+  return [f for f in families[jp_accept + 1:] if " CJK " in f]
+
+variants = {
+  "zh": "SC", "zh-CN": "SC", "zh-SG": "SC", "zh-Hans": "SC", "zh-Hans-HK": "SC",
+  "zh-TW": "TC", "zh-Hant": "TC", "zh-Hant-TW": "TC",
+  "zh-HK": "HK", "zh-MO": "HK", "zh-Hant-HK": "HK", "zh-Hant-MO": "HK",
+  "yue": "HK", "yue-HK": "HK", "yue-Hant": "HK",
+  "yue-Hans": "SC", "yue-CN": "SC",
+  "ja": "JP", "ja-JP": "JP", "ko": "KR", "ko-KR": "KR",
+}
+faces = {
+  "sans-serif": ("Liberation Sans", "Noto Sans CJK"),
+  "serif": ("Liberation Serif", "Noto Serif CJK"),
+  "monospace": ("JetBrainsMono Nerd Font", "Noto Sans Mono CJK"),
+}
+
+# Secondary CJK language after a non-CJK page language (e.g. Firefox sending
+# lang="en" plus the session's weak "zh-CN") still selects that CJK variant.
+for tag, expected in variants.items():
+  for generic, (latin, cjk_prefix) in faces.items():
+    fams = families_for_strings(generic, ["en", tag])
+    assert fams[0] == latin, f"{generic} ['en', {tag!r}] lost Latin primary: {fams}"
+    assert strong_cjk(fams) == [f"{cjk_prefix} {expected}"], f"{generic} ['en', {tag!r}] -> {fams}"
+
+# An explicit CJK primary language on the page/element wins over a secondary
+# session CJK language.
+for primary, expected in [("ja", "JP"), ("zh-TW", "TC"), ("zh-HK", "HK"), ("zh-CN", "SC"), ("ko", "KR"), ("yue", "HK")]:
+  for secondary in ("zh-CN", "zh-TW", "ja", "ko"):
+    fams = families_for_strings("sans-serif", [primary, secondary])
+    assert strong_cjk(fams) == [f"Noto Sans CJK {expected}"], f"[{primary!r}, {secondary!r}] -> {fams}"
+
+# Non-CJK languages sharing prefixes with ja/ko/zh do not trigger CJK rules.
+for non_cjk in ("fr", "jav", "jam", "kok", "koi", "lzh", "xzh"):
+  fams = families_for_strings("sans-serif", ["en", non_cjk])
+  assert strong_cjk(fams) == [], f"false CJK match for ['en', {non_cjk!r}]: {fams}"
+
+# A bare language set can match more than one territory. Keep the default
+# variants for bare tags and still respect explicit regional tags.
+for tag, expected in [("zh", "SC"), ("zh-Hant", "TC"), ("yue", "HK"), ("zh-Hant-HK", "HK"), ("yue-CN", "SC")]:
+  pattern = fc.FcNameParse(f":lang=en,{tag}".encode())
+  fc.FcPatternAddString(pattern, b"family", b"sans-serif")
+  fc.FcConfigSubstitute(cfg, pattern, 0)
+  fams = fc.FcPatternFormat(pattern, b"%{family}").decode().split(",")
+  assert strong_cjk(fams) == [f"Noto Sans CJK {expected}"], f"en,{tag} -> {fams}"
+
+# LangSet patterns keep non-CJK languages intact while folding bare zh.
+pattern = fc.FcNameParse(b":lang=zh|ur")
+fc.FcPatternAddString(pattern, b"family", b"sans-serif")
+fc.FcConfigSubstitute(cfg, pattern, 0)
+langs = fc.FcPatternFormat(pattern, b"%{lang}").decode()
+fams = fc.FcPatternFormat(pattern, b"%{family}").decode().split(",")
+assert "ur" in langs, f"zh|ur lost Urdu in lang: {langs}"
+assert "Noto Nastaliq Urdu" in fams and "Noto Sans CJK SC" in strong_cjk(fams), f"zh|ur -> {fams}"
+PY
+pass "50-omarchy.conf folds secondary CJK languages without overriding a primary CJK tag"
+
 # The PKGBUILDs live in the omarchy-pkgs checkout, wherever this machine keeps it.
 if find_omarchy_pkgs; then
   ROOT="$ROOT" OMARCHY_PKGS_ROOT="$OMARCHY_PKGS_ROOT" python3 <<'PY'
