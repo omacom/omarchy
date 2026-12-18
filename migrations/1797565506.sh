@@ -8,5 +8,11 @@ if [[ ! -f $OMARCHY_PATH/default/libalpm/hooks/$hook || ! -x /usr/bin/omarchy-hi
   exit 75
 fi
 
-sudo install -Dm644 "$OMARCHY_PATH/default/libalpm/hooks/$hook" "/etc/pacman.d/hooks/$hook" &&
-  sudo /usr/bin/omarchy-hibernation-kernel-guard --check-installed
+hooks=/etc/pacman.d/hooks
+sudo mkdir -p "$hooks"
+stage=$(sudo mktemp -- "$hooks/.$hook.XXXXXX")
+trap 'sudo rm -f -- "$stage"' EXIT
+sudo install -m644 "$OMARCHY_PATH/default/libalpm/hooks/$hook" "$stage"
+sudo mv -fT -- "$stage" "$hooks/$hook"
+trap - EXIT
+sudo /usr/bin/omarchy-hibernation-kernel-guard --check-installed
