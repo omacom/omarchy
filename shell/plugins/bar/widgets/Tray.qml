@@ -652,7 +652,13 @@ BarWidget {
     // flash, and a resize/reposition if the two have different geometry. Wait
     // for the fade to actually finish. Switching to a different tray item
     // still resets immediately, from openTrayMenu() itself.
-    onVisibleChanged: if (!visible) root.resetTrayMenu()
+    onVisibleChanged: {
+      if (!visible && !root.trayMenuOpen) {
+        root.resetTrayMenu()
+        // Release the root opener too, so closed menus stop fetching layout updates.
+        root.activeTrayItem = null
+      }
+    }
     padding: Style.space(8)
     borderColor: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
     contentWidth: trayMenuPopup.fittedContentWidth(Style.space(232))
