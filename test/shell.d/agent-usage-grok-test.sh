@@ -324,4 +324,64 @@ write_json(sessions / "child" / "usage.json", {"turns": [turn(1, 2, 800)]})
 record = grok()
 expect("a fork's copied turns count once, and a subagent's turns as tokens but no prompts",
        [record["totalSessions"], record["totalPrompts"], record["todayPrompts"], record["todayTotalTokens"]], [3, 3, 3, 1540], record)
+
+# ---------------------------------------------------------- unified Grok 2.x
+
+# Unified Grok 2.x signs in under cursor::session (without settings_cache.json)
+# and reports its plan and meter through `grok usage --json`.
+sandbox()
+fake_bin = home() / "fake-grok-bin"
+fake_bin.mkdir()
+old_path = os.environ["PATH"]
+os.environ["PATH"] = f"{fake_bin}:{old_path}"
+
+def write_fake_grok(body):
+  script = fake_bin / "grok"
+  script.write_text("#!/bin/sh\n" + body + "\n")
+  script.chmod(0o755)
+
+write_json(grok_home() / "auth.json", {
+  "cursor::session": {"key": "cursor-tok", "oidc_issuer": "https://cursor.com", "user_id": "cu-1", "email": "u2@example.com"},
+})
+write_fake_grok(f'''
+if [ "$1" = "usage" ] && [ "$2" = "--json" ]; then
+  printf '{{"status":"ok","plan":"Premium","period":"weekly","usedPercent":37.5,"resetsAt":"%s"}}\\n' "{PERIOD_END}"
+  exit 0
+fi
+exit 1
+''')
+with FakeHttp({}):
+  record = collect("grok", "--force")
+expect("unified Grok 2.x reads plan, meter, and identity from grok usage --json without hitting xAI billing",
+       [record["ready"], record["tierLabel"], record["accountName"], record["limits"][0]["label"], record["limits"][0]["percent"], record["limitsStale"]],
+       [True, "Premium", "u2@example.com", "Weekly", 0.375, False], record)
+
+# A later CLI failure keeps the last good unified limits as stale.
+write_fake_grok("exit 1")
+with FakeHttp({}):
+  record = collect("grok", "--force")
+expect("a failed unified probe keeps the cached meter and plan as stale",
+       [record["tierLabel"], record["limits"][0]["percent"], record["limitsStale"], "Couldn't read usage" in record["authHelpText"]],
+       ["Premium", 0.375, True, True], record)
+
+# Mixed auth.json (cursor::session + legacy xAI login) falls back to the xAI
+# sign-in when `grok usage --json` cannot answer (e.g. a 1.x CLI).
+sandbox()
+fake_bin = home() / "fake-grok-bin"
+fake_bin.mkdir()
+os.environ["PATH"] = f"{fake_bin}:{old_path}"
+write_fake_grok("exit 1")
+write_json(grok_home() / "auth.json", {
+  "cursor::session": {"key": "cursor-tok", "oidc_issuer": "https://cursor.com", "user_id": "cu-2"},
+  "https://accounts.x.ai/sign-in": {"key": "legacy-web", "auth_mode": "web_login", "expires_at": iso_in(-3600)},
+  "https://auth.x.ai::old": {"key": "token-side", "user_id": "u-old", "email": "old@example.com", "expires_at": iso_in(-3600)},
+  "https://auth.x.ai::client": {"key": "token-main", "user_id": "u-main", "email": "u-main@example.com", "expires_at": iso_in(6 * 3600)},
+})
+write_json(grok_home() / "settings_cache.json", {"payload": json.dumps({"settings": {"subscription_tier_display": "SuperGrok"}})})
+record = grok()
+expect("mixed auth.json falls back to the freshest xAI OIDC sign-in when grok usage --json fails, ignoring legacy web_login and expired entries",
+       [record["ready"], record["tierLabel"], record["accountName"], record["limits"][0]["percent"], record["limitsStale"]],
+       [True, "SuperGrok", "u-main@example.com", 0.42, False], record)
+
+os.environ["PATH"] = old_path
 PY
