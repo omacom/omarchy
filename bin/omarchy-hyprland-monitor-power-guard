@@ -1112,7 +1112,13 @@ main() {
   flock -w "$LOCK_WAIT" 9 || die "another monitor power guard instance is running"
 
   if [[ $MODE == "restore" ]]; then
-    load_monitors || die "could not read the Hyprland monitor list"
+    local file
+    for file in "$SUSPENDED_DIR"/*.json; do
+      if [[ -e $file ]]; then
+        load_monitors || die "could not read the Hyprland monitor list"
+        break
+      fi
+    done
     restore_all || exit 1
     exit 0
   fi

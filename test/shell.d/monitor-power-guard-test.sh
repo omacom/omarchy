@@ -598,6 +598,18 @@ assert_unit_absent
 pass "turning the guard off succeeds when the monitor is absent"
 
 reset_state
+run_toggle on >/dev/null 2>&1 || fail "toggle on before the TTY off test"
+mv "$monitors" "$monitors.saved"
+if ! run_toggle off >"$guard_log" 2>&1; then
+  mv "$monitors.saved" "$monitors"
+  fail "toggle off with no saved outputs must not require a running Hyprland"
+fi
+mv "$monitors.saved" "$monitors"
+assert_flag_absent
+assert_unit_absent
+pass "turning the guard off without saved outputs does not query Hyprland"
+
+reset_state
 run_toggle on >/dev/null 2>&1 || fail "toggle on before the dark-monitor off test"
 printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
 run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the dark-monitor test"
