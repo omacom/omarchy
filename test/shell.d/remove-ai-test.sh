@@ -248,15 +248,27 @@ ollama_row=$(grep '^  "remove.ai.cli.ollama":' "$ROOT/default/omarchy/omarchy-me
   fail "Ollama removal is offered only where the package is installed" "$ollama_row"
 pass "Ollama removal is offered only where the package is installed"
 
-# OpenClaw's gateway unit and web app launcher are the app's own; the agent
-# state in ~/.openclaw is the user's. systemctl and openclaw are stubbed so the
-# sandbox never reaches the real user manager or a real gateway.
+# Neither the Hermes nor the OpenClaw remover may reach the real user manager.
 cat >"$tmp_dir/bin/systemctl" <<'SCRIPT'
 #!/bin/bash
 printf 'systemctl:%s\n' "$*" >>"$TEST_LOG"
 SCRIPT
 chmod +x "$tmp_dir/bin/systemctl"
 
+# Stub Hermes's Python process sweep so it cannot stop a running gateway.
+# The gum stub declines regardless of the default, so check the actual flags.
+fresh_home
+mkdir -p "$HOME/.hermes" "$tmp_dir/hermes-bin"
+ln -s /usr/bin/true "$tmp_dir/hermes-bin/python3"
+SHELL=/bin/bash PATH="$tmp_dir/hermes-bin:$PATH" TEST_GUM_LOG="$tmp_dir/hermes-gum-log" \
+  script -qec "'$ROOT/bin/omarchy-remove-ai-hermes'" /dev/null >/dev/null 2>&1
+[[ -d $HOME/.hermes ]] || fail "Hermes removal keeps the user's data when the answer is no"
+grep -Eq '^gum:confirm( [^ ]+)* --default=false( |$)' "$tmp_dir/hermes-gum-log" ||
+  fail "Hermes removal defaults to keeping the user's data"
+pass "Hermes removal defaults to keeping the user's data"
+
+# OpenClaw's gateway unit and web app launcher are the app's own; the agent
+# state in ~/.openclaw is the user's.
 # Default openclaw stub: the packaged CLI predates `gateway uninstall`, so the
 # remover has to fall back to its manual systemd path.
 cat >"$tmp_dir/bin/openclaw" <<'SCRIPT'
