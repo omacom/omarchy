@@ -1,0 +1,119 @@
+#!/bin/bash
+
+# omarchy:summary=Raise the MacBookPro14,3 fan floor as the CPU heats up
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# Temperature-driven fan floor for MacBooks on the hwmon applesmc ABI
+# (kernels where applesmc exposes fanN_min/fanN_target/pwmN_enable instead of
+# fanN_output/fanN_manual, which mbpfan does not support).
+#
+# Fail-safe design: the SMC stays in automatic mode (pwmN_enable=2). We only
+# raise each fan's *minimum* speed as the CPU heats up. The SMC still ramps
+# above that on its own, and if this daemon dies the SMC keeps protecting the
+# machine. On exit the stock minimums are restored.
+set -u
+
+CONF=${FAND_TEST_CONF:-/etc/macbook-fand.conf}
+PROFILE=balanced
+INTERVAL=2
+STEP_DOWN=250          # max rpm decrease per interval (avoids fan "hunting")
+STOCK_MIN_1=2160
+STOCK_MIN_2=2000
+
+# Read KEY=value settings without executing the file (the config is plain data,
+# not shell). Only known keys with safe values are accepted; anything else is
+# ignored.
+load_conf() {
+  local line key value
+  [[ -r $CONF ]] || return 0
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%%#*}
+    [[ $line =~ ^[[:space:]]*([A-Z_][A-Z0-9_]*)[[:space:]]*=[[:space:]]*([A-Za-z0-9_.]+)[[:space:]]*$ ]] || continue
+    key=${BASH_REMATCH[1]}
+    value=${BASH_REMATCH[2]}
+    case $key in
+      PROFILE)
+        [[ $value == quiet || $value == balanced || $value == cool ]] && PROFILE=$value
+        ;;
+      INTERVAL)
+        [[ $value =~ ^[0-9]+([.][0-9]+)?$ ]] && INTERVAL=$value
+        ;;
+      LOW|HIGH|STEP_DOWN|STOCK_MIN_1|STOCK_MIN_2)
+        [[ $value =~ ^[0-9]+$ ]] && printf -v "$key" '%s' "$value"
+        ;;
+    esac
+  done < "$CONF"
+}
+load_conf
+
+case "$PROFILE" in
+  quiet)    LOW=${LOW:-68}; HIGH=${HIGH:-92} ;;
+  balanced) LOW=${LOW:-58}; HIGH=${HIGH:-85} ;;
+  cool)     LOW=${LOW:-48}; HIGH=${HIGH:-75} ;;
+  *)        echo "unknown PROFILE=$PROFILE, using balanced" >&2; LOW=58; HIGH=85 ;;
+esac
+
+hwmon_by_name() {
+  local h
+  for h in /sys/class/hwmon/hwmon*; do
+    [[ $(cat "$h/name" 2>/dev/null) == "$1" ]] && { echo "$h"; return 0; }
+  done
+  return 1
+}
+
+# FAND_TEST_SMC / FAND_TEST_CORE: point at fake hwmon dirs for testing only
+SMC=${FAND_TEST_SMC:-$(hwmon_by_name applesmc)} || { echo "applesmc hwmon not found" >&2; exit 1; }
+CORE=${FAND_TEST_CORE:-$(hwmon_by_name coretemp)} || { echo "coretemp hwmon not found" >&2; exit 1; }
+
+PKG=""
+for l in "$CORE"/temp*_label; do
+  [[ $(cat "$l") == Package* ]] && PKG=${l%_label}_input
+done
+[[ -n $PKG ]] || PKG=$CORE/temp1_input
+
+FANS=()
+for f in "$SMC"/fan*_min; do
+  n=${f##*/fan}; n=${n%_min}
+  FANS+=("$n")
+done
+(( ${#FANS[@]} )) || { echo "no fans found under $SMC" >&2; exit 1; }
+
+declare -A MAX CUR STOCK
+for n in "${FANS[@]}"; do
+  MAX[$n]=$(cat "$SMC/fan${n}_max")
+  v="STOCK_MIN_$n"; STOCK[$n]=${!v:-2000}
+  # Start from the fan's current minimum, not the stock value: a previous
+  # instance killed while the floor was raised must be able to bring it down.
+  CUR[$n]=$(cat "$SMC/fan${n}_min" 2>/dev/null || echo "${STOCK[$n]}")
+  # make sure the SMC is in automatic mode for this fan
+  [[ -w $SMC/pwm${n}_enable ]] && echo 2 > "$SMC/pwm${n}_enable"
+done
+
+restore() {
+  for n in "${FANS[@]}"; do
+    echo "${STOCK[$n]}" > "$SMC/fan${n}_min" 2>/dev/null
+  done
+  echo "macbook-fand: restored stock fan minimums"
+  exit 0
+}
+trap restore INT TERM
+
+echo "macbook-fand: profile=$PROFILE low=${LOW}C high=${HIGH}C fans=${FANS[*]} sensor=$PKG"
+
+while :; do
+  t=$(( $(cat "$PKG") / 1000 ))
+  for n in "${FANS[@]}"; do
+    lo=${STOCK[$n]} hi=${MAX[$n]}
+    if   (( t <= LOW ));  then want=$lo
+    elif (( t >= HIGH )); then want=$hi
+    else want=$(( lo + (hi - lo) * (t - LOW) / (HIGH - LOW) ))
+    fi
+    # rise immediately, fall gently
+    if (( want < CUR[$n] - STEP_DOWN )); then want=$(( CUR[$n] - STEP_DOWN )); fi
+    if (( want > CUR[$n] + 50 || want < CUR[$n] - 50 )); then
+      echo "$want" > "$SMC/fan${n}_min" && CUR[$n]=$want
+    fi
+  done
+  sleep "$INTERVAL" & wait $!
+done
