@@ -132,14 +132,9 @@ canonical values are also exposed through their legacy names:
 | `light_foreground` | `light_fg` |
 | `bright_foreground` | `bright_fg` |
 
-The neutral ramp is centered on `background -> bright_foreground`. Dark themes
-should read from darkest to lightest; light themes should read from lightest to
-darkest. Terminal and editor cursors use `bright_foreground`; there is no
-separate cursor palette key. `selection` is the text-selection background stop
-in that ramp; Omarchy derives `selection_background = selection` and
-`selection_foreground = bright_foreground`. Use
-`omarchy dev theme-preview [theme]` to inspect that ramp, including
-`dark_background`, `darker_background`, and a selected-text sample.
+The neutral ramp is centered on `background -> bright_foreground`. Dark themes should read from darkest to lightest; light themes should read from lightest to darkest. Terminal and editor cursors use `bright_foreground`; there is no separate cursor palette key. `selection` is the text-selection background stop in that ramp; Omarchy derives `selection_background = selection` and `selection_foreground = bright_foreground`. `button_background` and `button_foreground` hold the Qt Fusion button surface and label: dark themes search up to 15% toward the foreground for the strongest lift whose label still reaches 4.5:1 on every rendered surface, and light themes keep their background. Supported `rgb()`, `rgba()`, `#rrggbbaa`, and `0xAARRGGBB` inputs are normalized to `#rrggbb` for palette colors and `button_*` overrides, ignoring alpha; numeric channels saturate to 255 without shell overflow, and malformed alpha decimals are rejected consistently by the shell, AWK, QML, and border parsers. A background in any of those forms also drives automatic light/dark detection. Border and gradient specifications such as `hyprland_active_border` and `hyprland_inactive_border` are left raw so their alpha survives, and the optional `splash_*` overrides keep their six-digit hex contract. Unsupported `button_*` overrides fall back to derived colors.
+
+Derived button text targets 4.5:1 on the button background, Fusion's hover and checked surfaces, and default-button surfaces merged with the theme accent, as well as on the derived alternate background. Bundled themes meet that target. A third-party palette whose rendered button surfaces cannot support 4.5:1 with either black or white keeps its background and the higher-contrast label instead of lifting. An explicit `button_alternate_background` override keeps its value; the label and derived roles still prioritize readability on the normal button face. Derived roles are `button_inactive`, `button_active`, `button_link`, `button_visited`, `button_negative`, `button_neutral`, and `button_positive`. Explicit overrides for any `button_*` key replace the derived value and are the theme's responsibility. Use `omarchy dev theme-preview [theme]` to inspect that ramp, including `dark_background`, `darker_background`, and a selected-text sample.
 
 ## Template placeholders
 
