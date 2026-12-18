@@ -43,6 +43,8 @@ if [[ $1 == "-Qqo" ]]; then
   [[ ${1:-} == "--" ]] && shift
   if [[ ${1:-} == */native.desktop ]]; then
     printf 'native-pkg\n'
+  elif [[ ${1:-} == "$XDG_DATA_DIRS/applications/dev.zed.Zed.desktop" ]]; then
+    printf 'zed\n'
   fi
 fi
 SCRIPT
@@ -127,3 +129,49 @@ done
 [[ -f $tmp_dir/data/escaped.desktop ]] || fail "launcher remove leaves files outside applications/ untouched"
 (( ${#lines[@]} == $(wc -l <"$TEST_LOG") )) || fail "rejected desktop IDs do not dispatch removal commands"
 pass "launcher remove rejects traversal and option-shaped desktop IDs"
+
+zed_override="$XDG_DATA_HOME/applications/dev.zed.Zed.desktop"
+cat >"$XDG_DATA_DIRS/applications/dev.zed.Zed.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Zed
+Exec=zeditor %U
+DESKTOP
+cp "$XDG_DATA_DIRS/applications/dev.zed.Zed.desktop" "$zed_override"
+zed_output="$("$ROOT/bin/omarchy-remove-launcher-entry" dev.zed.Zed Zed)"
+[[ -z $zed_output && ! -e $zed_override ]] ||
+  fail "launcher remove only deletes a user-created override of a packaged launcher"
+
+cat >"$zed_override" <<'DESKTOP'
+[Desktop Entry]
+Name=Zed
+X-Omarchy-Package-Override=true
+Exec=env ZED_ALLOW_EMULATED_GPU=1 zeditor %U
+DESKTOP
+cat >"$tmp_dir/bin/sudo" <<'SCRIPT'
+#!/bin/bash
+printf 'sudo:%s\n' "$*" >>"$TEST_LOG"
+exit "${TEST_SUDO_STATUS:-0}"
+SCRIPT
+chmod +x "$tmp_dir/bin/sudo"
+
+zed_output="$("$ROOT/bin/omarchy-remove-launcher-entry" dev.zed.Zed Zed)"
+[[ $zed_output == "terminal" && -f $zed_override ]] ||
+  fail "launcher remove opens a package uninstall terminal for a generated override"
+
+zed_uninstall=""
+for _ in {1..50}; do
+  zed_uninstall="$(sed -n 's/^terminal::\(echo Uninstalling Zed.*\)/\1/p' "$TEST_LOG")"
+  [[ -n $zed_uninstall ]] && break
+  sleep 0.1
+done
+[[ -n $zed_uninstall ]] || fail "launcher remove passes Zed's uninstall command to the terminal"
+
+if TEST_SUDO_STATUS=1 bash -c "$zed_uninstall"; then
+  fail "launcher remove reports an unsuccessful package uninstall"
+fi
+[[ -f $zed_override ]] || fail "launcher remove keeps the generated override when uninstall fails"
+
+bash -c "$zed_uninstall"
+grep -Fxq 'sudo:pacman -Rns zed' "$TEST_LOG" && [[ ! -e $zed_override ]] ||
+  fail "launcher remove deletes a generated override only after uninstalling its owning package"
+pass "launcher remove uninstalls Zed and cleans up only its generated override on success"
