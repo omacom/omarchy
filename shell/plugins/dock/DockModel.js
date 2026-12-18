@@ -37,6 +37,13 @@ function isVertical(position) {
   return normalized === "left" || normalized === "right"
 }
 
+// The special workspace open on a monitor, or "" when none is. The scratchpad
+// is one of these, and it covers the workspace the dock is following.
+function specialWorkspaceName(ipc) {
+  var special = ipc && ipc.specialWorkspace
+  return special && special.name ? String(special.name) : ""
+}
+
 function normalizeId(value) {
   var id = String(value || "").trim()
   if (id.slice(-8) === ".desktop") id = id.slice(0, -8)
@@ -286,6 +293,7 @@ if (typeof module !== "undefined") {
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
     isVertical: isVertical,
+    specialWorkspaceName: specialWorkspaceName,
     nearestEdge: nearestEdge,
     normalizeId: normalizeId,
     pinnedIds: pinnedIds,
