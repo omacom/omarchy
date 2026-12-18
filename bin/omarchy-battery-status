@@ -101,7 +101,14 @@ upower_threshold_enabled=$(awk '/charge-threshold-enabled:/ { print tolower($2);
 upower_threshold_supported=$(awk '/charge-threshold-supported:/ { print tolower($2); exit }' <<<"$battery_info")
 
 sysfs_threshold_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
-sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)
+
+# Check for a stray cap reported by firmware before treating it as active.
+if [[ -n $sysfs_threshold_end ]] && (( sysfs_threshold_end > 0 && sysfs_threshold_end < 100 )); then
+  confirmed_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
+  if [[ -n $confirmed_end ]] && (( confirmed_end > 0 && confirmed_end <= 100 )); then
+    sysfs_threshold_end=$confirmed_end
+  fi
+fi
 
 # Sysfs charge_control_end_threshold is the kernel's ground truth: UPower 1.91+
 # prints hwdb defaults (e.g. 75/80%) in `upower -i` even when ChargeThresholdEnabled
@@ -112,6 +119,8 @@ threshold_end=""
 if [[ -n $sysfs_threshold_end ]]; then
   if (( sysfs_threshold_end > 0 && sysfs_threshold_end < 100 )); then
     threshold_end=$sysfs_threshold_end
+    # A start read can taint the next end sample on the ThinkPad E490.
+    sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)
     if [[ -n $sysfs_threshold_start ]] && (( sysfs_threshold_start > 0 && sysfs_threshold_start < threshold_end )); then
       threshold_start=$sysfs_threshold_start
     fi

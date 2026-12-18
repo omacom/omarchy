@@ -546,6 +546,41 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit disables charge limit"
 pass "omarchy-battery-limit handles status, on, off, once, and toggle"
 
+# Replace the FIFO as soon as its first reader opens it, before returning 95%.
+end_file="$hwdb_dir/power/BAT1/charge_control_end_threshold"
+stray_end_sample() {
+  rm "$end_file"
+  mkfifo "$end_file"
+  printf '%s\n' "$1" >"$end_file.next"
+  (
+    exec 3>"$end_file"
+    mv "$end_file.next" "$end_file"
+    printf '95\n' >&3
+  ) &
+}
+
+# A start read on the affected firmware can spoil another process's end sample.
+# Leave a FIFO with no writer there so an unnecessary start read blocks.
+start_file="$hwdb_dir/power/BAT1/charge_control_start_threshold"
+rm "$start_file"
+mkfifo "$start_file"
+stray_end_sample 100
+stray_out=$(timeout 10 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-status" --shell) ||
+  fail "battery status confirms the stray cap without reading the start threshold"
+rm "$start_file"
+printf '75\n' >"$start_file"
+stray_end_sample 100
+stray_cli=$(timeout 10 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status)
+grep -Fx $'limit_state\toff' <<<"$stray_out" >/dev/null || fail "a single stray 95% reading leaves the panel toggle off" "$stray_out"
+[[ $stray_cli == "off" ]] || fail "a single stray 95% reading leaves battery-limit off" "$stray_cli"
+
+stray_end_sample 80
+manual_out=$(timeout 10 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'limit_state\ton' <<<"$manual_out" >/dev/null || fail "a stable manual cap still enables the panel toggle" "$manual_out"
+grep -Fx $'threshold\t75-80%' <<<"$manual_out" >/dev/null || fail "a stray reading does not hide the actual manual cap" "$manual_out"
+[[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "a stable manual cap still reports on"
+pass "battery limits ignore a stray cap reading and honor a stable cap"
+
 # UPower reports the threshold enabled even when the driver refused its values.
 touch "$hwdb_dir/driver-rejects"
 ! env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on 2>/dev/null || fail "battery-limit on succeeds though the kernel kept charging to 100%"
