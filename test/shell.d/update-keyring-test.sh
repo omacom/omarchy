@@ -19,6 +19,7 @@ mkdir -p "$stub_bin"
 # KEYRING_TEST_WARN=1          pacman prints --needed's notice and another warning
 # KEYRING_TEST_ARCH_TRUST     starting validity of the second Arch master key (default f)
 # KEYRING_TEST_ARCH_OWNERTRUST starting ownertrust of the second Arch master key (default 4)
+# KEYRING_TEST_ARCH_FIX        validity Arch populate leaves behind (default f)
 # KEYRING_TEST_ARCH_STALE=1   populating the old Arch keyring fails until the refresh
 # KEYRING_TEST_ALARM_TRUST     starting validity of the Arch Linux ARM key: f (trusted),
 #                              - (imported by pacman's prompt, untrusted) or empty (absent)
@@ -162,7 +163,7 @@ if [[ $1 == "pacman-key" && $2 == "--populate" && $3 == "archlinux" ]]; then
     exit 1
   fi
   if [[ $(<"$arch_trust_file") != "f" ]]; then
-    printf 'f\n' >"$arch_trust_file"
+    printf '%s\n' "${KEYRING_TEST_ARCH_FIX:-f}" >"$arch_trust_file"
     printf '4\n' >"$arch_ownertrust_file"
   fi
   exit 0
@@ -370,6 +371,16 @@ refresh_line=$(grep -nE $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-k
 (( populate_after_refresh > refresh_line )) && grep -Fq "$keys_correct" "$test_tmp/arch-stale.out" ||
   fail "update-keyring refreshes and retries when the old Arch keyring fails to populate" "$(cat "$log_file")"
 pass "update-keyring refreshes and retries when the old Arch keyring fails to populate"
+
+: >"$log_file"
+if KEYRING_TEST_INSTALLED=archlinux-keyring KEYRING_TEST_ARCH_TRUST=- KEYRING_TEST_ARCH_FIX=- run_keyring >"$test_tmp/arch-still-untrusted.out" 2>&1; then
+  fail "update-keyring fails when Arch master key validity cannot be restored" "$(cat "$test_tmp/arch-still-untrusted.out")"
+fi
+arch_untrusted=$(jq -r '."update.archKeysUntrusted"' "$ROOT/default/i18n/en/cli.json")
+grep -Fxq "$arch_untrusted" "$test_tmp/arch-still-untrusted.out" &&
+  ! grep -Fxq "$keys_correct" "$test_tmp/arch-still-untrusted.out" ||
+  fail "update-keyring reports the unresolved Arch trust failure" "$(cat "$test_tmp/arch-still-untrusted.out")"
+pass "update-keyring fails when Arch master key validity cannot be restored"
 
 # An aarch64 machine keeps Arch Linux ARM's keyring current alongside Arch's.
 : >"$log_file"
