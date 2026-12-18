@@ -36,6 +36,8 @@ ApplicationWindow {
     Material.accent: theme.accent
     Material.background: theme.background
     Material.foreground: theme.foreground
+    font.family: theme.fontFamily
+    font.pixelSize: theme.textSize
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     // Which pane fills the right side: 0 shows the selected item, 1 reads it
@@ -136,7 +138,7 @@ ApplicationWindow {
                         Label {
                             Layout.fillWidth: true
                             text: list.currentIndex >= 0 ? marks.get(list.currentIndex).title : ""
-                            font.pixelSize: 28
+                            font.pixelSize: theme.textSize * 2
                             elide: Text.ElideRight
                         }
                         Label {
@@ -157,7 +159,7 @@ ApplicationWindow {
                     wrapMode: Text.Wrap
                     padding: 64
                     text: list.currentIndex >= 0 ? marks.get(list.currentIndex).note : ""
-                    font.pixelSize: 24
+                    font.pixelSize: theme.textSize * 2
                 }
             }
         }
