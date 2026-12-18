@@ -18,7 +18,7 @@ touch "$installed"
 sed -e "s|/run/systemd/sleep.conf.d|$rtmp/sleep-policy|g" -e "s|/\$builtin|$rtmp/\$builtin|g" \
   "$ROOT/bin/omarchy-hibernation-kernel-guard" >"$rtmp/bin/omarchy-hibernation-kernel-guard"
 printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/systemd-detect-virt"
-printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/pacman"
+printf '#!/bin/bash\nexit "${PACMAN_STATUS:-0}"\n' >"$rtmp/bin/pacman"
 sed -e "s|/sys/power/|$rtmp/sys/|g" \
   -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/usr/bin/omarchy-hibernation-kernel-guard|$rtmp/bin/omarchy-hibernation-kernel-guard|g" \
@@ -35,7 +35,7 @@ for command in omarchy-hw-aarch64-apple omarchy-hw-aarch64 omarchy-sleep-disable
 done
 printf '#!/bin/bash\necho limine\n' >"$rtmp/bin/omarchy-boot-backend"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
-printf '#!/bin/bash\necho "$*" >>"${SYSTEMCTL_LOG:-/dev/null}"\n' >"$rtmp/bin/systemctl"
+printf '#!/bin/bash\necho "$*" >>"${SYSTEMCTL_LOG:-/dev/null}"\nif [[ $1 == disable ]]; then exit "${SYSTEMCTL_DISABLE_STATUS:-0}"; fi\n' >"$rtmp/bin/systemctl"
 printf '#!/bin/bash\n[[ $1 == --show ]] && echo "$SWAP_FILE_PATH"\nexit 0\n' >"$rtmp/bin/swapon"
 printf '#!/bin/bash\nif [[ $1 == inspect-internal ]]; then [[ ${LOOKUP:-} == fail ]] && exit 1; echo 4242; fi\nexit 0\n' >"$rtmp/bin/btrfs"
 printf '#!/bin/bash\n[[ $2 == SOURCE ]] && echo "$SWAP_SOURCE"\n[[ $2 == UUID ]] && echo "$SWAP_UUID"\nexit 0\n' >"$rtmp/bin/findmnt"
@@ -246,17 +246,26 @@ printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/gum"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swapoff"
 chmod +x "$rtmp/bin/gum" "$rtmp/bin/swapoff"
 machine "$uuid_line"
-mkdir -p "${policy%/*}"
-touch "$policy"
+kernel_hook=$rtmp/pacman.d/hooks/90-omarchy-hibernation-kernel.hook
+mkdir -p "${policy%/*}" "${kernel_hook%/*}"
+touch "$policy" "$kernel_hook"
 mkdir -p "$rtmp/var-lib"
 : >"$rtmp/var-lib/hibernation-resume-rebuild"
 mkdir -p "$rtmp/systemd/systemd-logind.service.d"
 : >"$rtmp/systemd/omarchy-hibernate-swap.service"
 : >"$rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf"
-env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
-  OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
-  bash "$rtmp/remove" >"$rtmp/out" 2>&1 || fail "hibernation remove succeeds" "$(<"$rtmp/out")"
-[[ ! -e $rtmp/pacman.d/hooks/90-omarchy-hibernation-kernel.hook && ! -e $policy ]] || fail "removing hibernation removes its kernel hook and pause"
+remove_hibernation() {
+  env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
+    OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
+    bash "$rtmp/remove" >"$rtmp/out" 2>&1
+}
+if SYSTEMCTL_DISABLE_STATUS=1 remove_hibernation; then
+  fail "hibernation remove reports a swap service teardown failure"
+fi
+[[ -e $kernel_hook && -e $policy ]] || fail "failed removal leaves the kernel hook and pause active"
+pass "hibernation stays paused when removal fails"
+remove_hibernation || fail "hibernation remove succeeds" "$(<"$rtmp/out")"
+[[ ! -e $kernel_hook && ! -e $policy ]] || fail "removing hibernation removes its kernel hook and pause"
 [[ ! -e $rtmp/mkinitcpio.conf.d/omarchy_resume.conf && ! -e $drop_in && ! -e $rtmp/var-lib/hibernation-resume-rebuild ]] ||
   fail "hibernation remove deletes resume hook, Limine drop-in, and pending rebuild marker"
 [[ $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
@@ -358,12 +367,11 @@ pass "only an update touching the running kernel pauses disk-backed sleep"
 rm -f "$policy"
 guard --check-installed
 [[ ! -e $policy ]] || fail "installing the guard keeps the matching kernel available"
-rm "$installed"
-guard --check-installed
+PACMAN_STATUS=1 guard --check-installed
 [[ -e $policy ]] || fail "the first update also pauses hibernation if it already replaced the kernel"
 pass "installing the hook detects an already replaced kernel"
 rm "$policy"
 machine
-SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setting up hibernation after an update" "$(<"$rtmp/out")"
+PACMAN_STATUS=1 SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setting up hibernation after an update" "$(<"$rtmp/out")"
 [[ -f $policy ]] || fail "setting hibernation up again pauses it until the replaced kernel reboots"
 pass "re-enabling hibernation before reboot restores the kernel pause"
