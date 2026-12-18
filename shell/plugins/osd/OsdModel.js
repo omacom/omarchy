@@ -50,6 +50,8 @@ function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, r
   var value = hasProgress ? clamp(parsedValue, 0, maxValue) : 0
   var percent = hasProgress ? Math.round(value * 100 / maxValue) : -1
   var parsedDuration = parseInt(rawDuration || "1200", 10)
+  // QML stores the timer interval as a signed 32-bit int.
+  var duration = parsedDuration >= 0 && parsedDuration <= 2147483647 ? parsedDuration : 1200
 
   return {
     iconKey: String(iconName || "").toLowerCase(),
@@ -58,7 +60,7 @@ function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, r
     value: value,
     message: String(rawMessage || (hasProgress ? (rawProgressText || number(percent) + "%") : "")),
     icon: iconFor(iconName, percent, hasProgress ? port : undefined),
-    duration: isNaN(parsedDuration) ? 1200 : Math.max(0, parsedDuration)
+    duration: duration
   }
 }
 
