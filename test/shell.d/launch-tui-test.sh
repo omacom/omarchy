@@ -74,7 +74,16 @@ pass "what the user set for themselves stays as it is"
 # splitting or shell-executing metacharacters such as & and $(...).
 cat >"$test_tmp/bin/hyprctl" <<'STUB'
 #!/bin/bash
-printf '[]\n'
+if [[ $1 == "clients" ]]; then
+  printf '%s\n' "${OMARCHY_TEST_CLIENTS_JSON:-[]}"
+else
+  printf '%s\n' "$*" >>"$OMARCHY_TEST_DISPATCH_LOG"
+  if [[ ${OMARCHY_TEST_FAIL_LUA_EXEC:-0} == 1 && $2 == hl.dsp.exec_cmd* ]]; then
+    echo "dispatcher not found"
+    exit 1
+  fi
+  echo "ok"
+fi
 STUB
 cat >"$test_tmp/bin/omarchy-launch-webapp" <<STUB
 #!/bin/bash
@@ -124,3 +133,75 @@ mapfile -d '' -t app_args <"$test_tmp/launch-app-argv"
 [[ ${#app_args[@]} == 2 && ${app_args[0]} == "--" && ${app_args[1]} == "app;touch $marker" ]] ||
   fail "single-arg launch-or-focus passes the pattern as one argument" "${app_args[*]}"
 pass "single-arg launch-or-focus avoids eval"
+
+require_command lua
+OMARCHY_PATH="$ROOT" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+hl = {}
+require("default.hypr.helpers")
+
+for _, launch in ipairs({
+  { "foot", "foot", "omarchy-launch-app -- foot" },
+  { "foot", "[workspace 4 silent] foot", "[workspace 4 silent] omarchy-launch-app -- foot" },
+  { "notes", "  [float]kitty --class notes", "[float] omarchy-launch-app -- kitty --class notes" },
+}) do
+  local match, command, expected = table.unpack(launch)
+  assert(o.launch(command) == expected, "o.launch wraps " .. command)
+  assert(o.launch_sole(match, command) == ("omarchy-launch-or-focus '%s' '%s'"):format(match, expected),
+    "o.launch_sole wraps " .. command)
+end
+LUA
+pass "Hyprland launch helpers keep exec rules before omarchy-launch-app"
+
+hypr_log="$test_tmp/dispatch"
+setsid_log="$test_tmp/setsid"
+
+cat >"$test_tmp/bin/setsid" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >"$OMARCHY_TEST_SETSID_LOG"
+SH
+
+chmod +x "$test_tmp/bin/setsid"
+
+run_focus_launch() {
+  local clients="$1"
+  shift
+  : >"$hypr_log"
+  rm -f "$setsid_log"
+  PATH="$test_tmp/bin:$PATH" \
+    OMARCHY_TEST_CLIENTS_JSON="$clients" \
+    OMARCHY_TEST_DISPATCH_LOG="$hypr_log" \
+    OMARCHY_TEST_SETSID_LOG="$setsid_log" \
+    OMARCHY_TEST_FAIL_LUA_EXEC="${OMARCHY_TEST_FAIL_LUA_EXEC:-0}" \
+    bash "$ROOT/bin/omarchy-launch-or-focus" "$@"
+}
+
+run_focus_launch '[]' foot 'omarchy-launch-app -- foot'
+[[ -f $setsid_log ]] || fail "plain focus launch still detaches with setsid"
+[[ $(<"$setsid_log") == "omarchy-launch-app -- foot" ]] || fail "plain focus launch keeps the omarchy-launch-app command" "$(<"$setsid_log")"
+grep -F 'exec_cmd' "$hypr_log" >/dev/null && fail "plain focus launch does not go through the Hyprland exec dispatcher" "$(<"$hypr_log")"
+pass "plain focus launch still detaches omarchy-launch-app with setsid"
+
+run_focus_launch '[]' foot '[workspace 4 silent] omarchy-launch-app -- foot'
+[[ ! -e $setsid_log ]] || fail "rule-prefixed focus launch does not execute the bracket as a program" "$(<"$setsid_log")"
+grep -F 'dispatch hl.dsp.exec_cmd("[workspace 4 silent] omarchy-launch-app -- foot")' "$hypr_log" >/dev/null ||
+  fail "rule-prefixed focus launch opens through Hyprland exec" "$(<"$hypr_log")"
+grep -E '^dispatch exec ' "$hypr_log" >/dev/null && fail "rule-prefixed focus launch does not also use the legacy exec dispatcher" "$(<"$hypr_log")"
+pass "rule-prefixed focus launch opens through Hyprland exec"
+
+run_focus_launch '[]' notes '  [float]omarchy-launch-app -- kitty --class notes'
+grep -F 'dispatch hl.dsp.exec_cmd("  [float]omarchy-launch-app -- kitty --class notes")' "$hypr_log" >/dev/null ||
+  fail "a float exec rule still reaches Hyprland" "$(<"$hypr_log")"
+pass "a float exec rule still reaches Hyprland"
+
+OMARCHY_TEST_FAIL_LUA_EXEC=1 run_focus_launch '[]' foot '[workspace 4 silent] omarchy-launch-app -- foot'
+[[ ! -e $setsid_log ]] || fail "legacy exec fallback does not execute the bracket as a program" "$(<"$setsid_log")"
+grep -F 'dispatch exec [workspace 4 silent] omarchy-launch-app -- foot' "$hypr_log" >/dev/null ||
+  fail "rule-prefixed focus launch falls back to the legacy exec dispatcher" "$(<"$hypr_log")"
+pass "rule-prefixed focus launch falls back to the legacy exec dispatcher"
+run_focus_launch '[{"address":"0xabc","class":"foot","title":"shell"}]' foot '[workspace 4 silent] omarchy-launch-app -- foot'
+[[ ! -e $setsid_log ]] || fail "an existing window is focused instead of launched" "$(<"$setsid_log")"
+grep -F 'hl.dsp.focus({ window = "address:0xabc" })' "$hypr_log" >/dev/null ||
+  fail "an existing window is focused" "$(<"$hypr_log")"
+grep -F 'exec_cmd' "$hypr_log" >/dev/null && fail "an existing window does not launch again" "$(<"$hypr_log")"
+pass "an existing window is focused instead of launched"
