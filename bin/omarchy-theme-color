@@ -172,6 +172,7 @@ derive_button_colors() {
     -v button_fg="$button_fg" \
     -v button_alt="$button_alt" \
     -v auto_lift="${BUTTON_AUTO:-0}" \
+    -v mode="${THEME_COLORS[mode]}" \
     -v accent="${THEME_COLORS[accent]}" \
     -v blue="${THEME_COLORS[blue]}" \
     -v magenta="${THEME_COLORS[magenta]}" \
@@ -184,6 +185,24 @@ derive_button_colors() {
     # shading, and dark labels sit on the darkened checked surface. Derive role
     # colors against every rendered surface, not the palette stops, or button
     # text drops below 4.5:1 in real widgets.
+    # Accept the palette color forms consumers may write beyond six-digit hex.
+    function normalize(c, parts, n, i, out, v) {
+      if (c ~ /^#[0-9A-Fa-f]{6}$/) return c
+      if (c ~ /^#[0-9A-Fa-f]{8}$/) return substr(c, 1, 7)
+      if (c ~ /^0x[0-9A-Fa-f]{8}$/) return "#" substr(c, 5, 6)
+      if (c ~ /^[Rr][Gg][Bb][Aa]?\([0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\)$/) return "#" substr(c, index(c, "(") + 1, 6)
+      if (c ~ /^[Rr][Gg][Bb][Aa]?\( *[0-9]+ *, *[0-9]+ *, *[0-9]+ *(, *[0-9.]+ *)?\)$/) {
+        n = split(substr(c, index(c, "(") + 1), parts, /[,)]/)
+        out = "#"
+        for (i = 1; i <= 3; i++) {
+          v = parts[i] + 0
+          if (v > 255) v = 255
+          out = out sprintf("%02x", v)
+        }
+        return out
+      }
+      return c
+    }
     function valid(c) { return c ~ /^#[0-9A-Fa-f]{6}$/ }
     function byte(c, n) { return (index("0123456789abcdef", tolower(substr(c, n, 1))) - 1) * 16 + index("0123456789abcdef", tolower(substr(c, n + 1, 1))) - 1 }
     function linear(n) { n /= 255; return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ^ 2.4 }
@@ -380,7 +399,7 @@ derive_button_colors() {
         EVAL_ALT = alt_for(surface, button_fg)
         return minimum(button_fg, surface, EVAL_ALT)
       }
-      raw = valid(foreground) ? foreground : "#ffffff"
+      raw = valid(foreground) ? foreground : (mode == "light" ? "#000000" : "#ffffff")
       raw_alt = alt_for(surface, raw)
       raw_min = minimum(raw, surface, raw_alt)
       if (raw_min >= target) {
@@ -420,12 +439,23 @@ derive_button_colors() {
       return label
     }
     BEGIN {
+      background = normalize(background)
+      foreground = normalize(foreground)
+      button_bg = normalize(button_bg)
+      button_fg = normalize(button_fg)
+      button_alt = normalize(button_alt)
+      accent = normalize(accent)
+      blue = normalize(blue)
+      magenta = normalize(magenta)
+      red = normalize(red)
+      yellow = normalize(yellow)
+      green = normalize(green)
       target = 4.6
-      bg = valid(background) ? background : "#000000"
-      fg = valid(foreground) ? foreground : "#ffffff"
+      bg = valid(background) ? background : (mode == "light" ? "#ffffff" : "#000000")
+      fg = valid(foreground) ? foreground : (mode == "light" ? "#000000" : "#ffffff")
       if (valid(button_bg)) {
         surface = button_bg
-      } else if (auto_lift) {
+      } else if (auto_lift && mode != "light") {
         surface = choose_surface(bg, fg)
       } else {
         surface = bg

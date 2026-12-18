@@ -173,8 +173,17 @@ for (const [key, expected] of Object.entries({ button_background: '#303030', but
   assertEqual(explicitOverrides[key], expected, `an explicit ${key} override is preserved`)
 }
 const invalidLight = resolve('mode = "light"\naccent = "#3264eb"\nbackground = "rgba(250,250,250,1)"\nforeground = "#212121"\n')
+assertEqual(invalidLight.button_background, '#fafafa', 'a light rgba background normalizes to its hex surface instead of inverting dark')
 for (const key of ['button_background', ...buttonRoles]) {
   assert(/^#[0-9a-f]{6}$/.test(invalidLight[key]), `a light theme with a non-hex background derives a hex ${key}`, invalidLight[key])
+}
+for (const key of buttonRoles) {
+  assert(contrast(invalidLight[key], invalidLight.button_background) >= 4.5, `a light normalized background keeps ${key} readable`, invalidLight[key])
+}
+const lightHexForms = resolve('mode = "light"\naccent = "0xFF3264EB"\nbackground = "0xFFF7F3EE"\nforeground = "rgb(33, 33, 33)"\n')
+assertEqual(lightHexForms.button_background, '#F7F3EE', 'a light 0xAARRGGBB background normalizes to hex')
+for (const key of buttonRoles) {
+  assert(contrast(lightHexForms[key], lightHexForms.button_background) >= 4.5, `normalized light palette roles keep ${key} readable`, lightHexForms[key])
 }
 const queryFile = path.join(scratch, 'query-colors.toml')
 const queryToml = 'mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nred = "#ff0000"\n'
