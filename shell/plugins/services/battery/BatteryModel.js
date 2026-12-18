@@ -1,5 +1,5 @@
 function batteryPercentage(device) {
-  if (!device || !device.isPresent) return -1
+  if (!device || device.ready === false || !device.isPresent) return -1
   return Math.round(Number(device.percentage || 0) * 100)
 }
 
@@ -13,11 +13,15 @@ function shouldWarnLowBattery(device, dischargingState, threshold, alreadyNotifi
   var level = batteryPercentage(device)
   if (level < 0) return { level: level, notify: false, notifiedLowBattery: !!alreadyNotified }
 
-  var low = isDischarging(device, dischargingState) && level <= threshold
+  var discharging = isDischarging(device, dischargingState)
+  var low = discharging && level <= threshold
+  // Keep the latch across 1% fuel-gauge jitter (e.g. 10.4% -> 10.6% -> 10.4%)
+  // while discharging so signal-driven checks do not re-fire duplicate warnings.
+  var stayLatched = !!alreadyNotified && (discharging ? level <= threshold + 1 : level <= threshold)
   return {
     level: level,
     notify: low && !alreadyNotified,
-    notifiedLowBattery: level <= threshold && !!(alreadyNotified || low)
+    notifiedLowBattery: low || stayLatched
   }
 }
 
