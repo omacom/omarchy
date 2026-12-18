@@ -73,6 +73,60 @@ function shownSpan(clipStart, clipLength, start, length) {
   return { start: from, length: to - from }
 }
 
+// Symbolic icons ship a fixed fill (light or dark) that the host is meant
+// to recolor to its foreground; detect them by the freedesktop "-symbolic"
+// name suffix so they can be tinted instead of rendered as-is.
+function iconIsSymbolic(icon) {
+  var name = String(icon || "").split("?")[0]
+  return name.slice(-9) === "-symbolic"
+}
+
+// Inspect an RGBA pixel buffer (4 bytes per pixel) to decide whether a tray
+// icon is a flat monochrome glyph that should be tinted to match the bar or
+// popup foreground. Any saturated pixel (chroma > 28) opts out so full-color
+// logos and monochrome icons with colored status badges stay untouched. A wide
+// luminance spread across opaque pixels (> 0.25) also opts out so two-tone
+// black-and-white badges are not flattened into solid squares.
+function isMonochromePixels(data) {
+  if (!data || !data.length || data.length < 4) return false
+
+  var opaque = 0
+  var strong = 0
+  var opaqueMinLum = 1
+  var opaqueMaxLum = 0
+  var strongMinLum = 1
+  var strongMaxLum = 0
+
+  for (var i = 0; i + 3 < data.length; i += 4) {
+    var a = data[i + 3]
+    if (a < 64) continue
+
+    var r = data[i]
+    var g = data[i + 1]
+    var b = data[i + 2]
+    var maxCh = r > g ? (r > b ? r : b) : (g > b ? g : b)
+    var minCh = r < g ? (r < b ? r : b) : (g < b ? g : b)
+    if (maxCh - minCh > 28) return false
+
+    if (a < 128) continue
+    opaque++
+    var lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+    if (lum < opaqueMinLum) opaqueMinLum = lum
+    if (lum > opaqueMaxLum) opaqueMaxLum = lum
+
+    if (a >= 220) {
+      strong++
+      if (lum < strongMinLum) strongMinLum = lum
+      if (lum > strongMaxLum) strongMaxLum = lum
+    }
+  }
+
+  if (opaque === 0) return false
+  var minLum = strong > 0 ? strongMinLum : opaqueMinLum
+  var maxLum = strong > 0 ? strongMaxLum : opaqueMaxLum
+  return (maxLum - minLum) <= 0.25
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     shownSpan: shownSpan,
@@ -80,6 +134,8 @@ if (typeof module !== "undefined") {
     entryId: entryId,
     layoutHasWidget: layoutHasWidget,
     ownedByOmarchy: ownedByOmarchy,
-    activatesOnDoubleClick: activatesOnDoubleClick
+    activatesOnDoubleClick: activatesOnDoubleClick,
+    iconIsSymbolic: iconIsSymbolic,
+    isMonochromePixels: isMonochromePixels
   }
 }
