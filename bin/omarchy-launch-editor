@@ -24,6 +24,12 @@ fi
 
 # sublime-text-4 ships `subl` on PATH, not `sublime_text`.
 [[ $editor == sublime_text ]] && editor=subl
+# Arch's extra/zed ships `zeditor`; AUR zed-bin ships `zed`.
+if [[ $editor == "zeditor" ]] && omarchy-cmd-missing zeditor && omarchy-cmd-present zed; then
+  editor=zed
+elif [[ $editor == "zed" ]] && omarchy-cmd-missing zed && omarchy-cmd-present zeditor; then
+  editor=zeditor
+fi
 
 omarchy-cmd-present "$editor" || editor="nvim"
 
