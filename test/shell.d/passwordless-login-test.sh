@@ -70,7 +70,20 @@ action=$1
 shift
 case "$action" in
   luksDump)
+    if [[ ${1:-} == "--dump-json-metadata" ]]; then
+      echo '{"keyslots":{'
+      first=1
+      for f in "$SLOTS_DIR"/*; do
+        [[ -f $f ]] || continue
+        (( first )) || echo ','
+        first=0
+        printf '"%s":{"type":"luks2"}' "$(basename "$f")"
+      done
+      echo '},"tokens":{}}'
+      exit 0
+    fi
     echo "LUKS header information"
+    echo "Version:        2"
     echo "Keyslots:"
     for f in "$SLOTS_DIR"/*; do
       [[ -f $f ]] || continue
@@ -284,6 +297,14 @@ run_cmd --active || fail "Always activates passwordless login"
 run_cmd __boot-tick >/dev/null
 run_cmd --active || fail "Always survives boot ticks"
 
+printf 'UUID=11111111-2222-3333-4444-555555555555\nSLOT=2\nDISABLE_SLOT=0\n' >"$FAKE_ROOT/var/lib/omarchy/tpm2"
+if run_cmd 1 >/dev/null 2>&1; then
+  fail "changing passwordless duration refuses an interrupted TPM2 disable"
+fi
+[[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] ||
+  fail "refused duration change leaves Always active without an expiry unit"
+rm -f "$FAKE_ROOT/var/lib/omarchy/tpm2"
+
 # Switching Always -> 1 adds the expiry unit even if the loader is now unmanaged.
 TEST_BOOT_BACKEND=none run_cmd 1 >/dev/null
 [[ -f $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "switching Always to 1 installs expiry unit"
@@ -409,6 +430,25 @@ if run_cmd --active; then
 fi
 [[ ! -e $FAKE_ROOT/var/lib/omarchy/passwordless-login ]] || fail "state file is cleared once slot is confirmed gone"
 pass "missing or replaced keyfile refuses to clear state until the enrolled LUKS slot is revoked"
+
+# 11. Rejects interrupted TPM2 disable cleanly and reconciles stale TPM2 state.
+reset_fixture
+printf 'UUID=11111111-2222-3333-4444-555555555555\nSLOT=2\nDISABLE_SLOT=0\n' >"$FAKE_ROOT/var/lib/omarchy/tpm2"
+disabling_err=$(run_cmd 1 2>&1) && fail "passwordless login refuses to enable while TPM2 disable is incomplete" || true
+[[ $disabling_err == *"omarchy security tpm"* ]] ||
+  fail "interrupted TPM2 disable prints clear guidance" "$disabling_err"
+[[ ! -e $FAKE_ROOT/crypto_keyfile.bin && ! -e $SLOTS_DIR/1 ]] ||
+  fail "interrupted TPM2 disable creates no keyfile or slot"
+
+# Stale /var/lib/omarchy/tpm2 after snapshot rollback is reconciled against the
+# bare-passphrase LUKS2 header so passwordless login enrolls normally.
+reset_fixture
+printf 'UUID=11111111-2222-3333-4444-555555555555\nSLOT=2\n' >"$FAKE_ROOT/var/lib/omarchy/tpm2"
+run_cmd 1 >/dev/null || fail "stale TPM2 state reconciles so passwordless login enables on bare passphrase root"
+[[ ! -e $FAKE_ROOT/var/lib/omarchy/tpm2 ]] ||
+  fail "reconciliation removes stale TPM2 state file"
+[[ -f $SLOTS_DIR/1 ]] || fail "reconciled enable adds keyfile slot via bare passphrase"
+pass "passwordless login rejects incomplete TPM2 disable and reconciles stale TPM2 state"
 
 run_node_test <<'JS'
 const fs = require('fs')

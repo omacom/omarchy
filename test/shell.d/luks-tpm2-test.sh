@@ -13,6 +13,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
+unset XDG_STATE_HOME
 
 # 1. omarchy-hw-tpm2 detection
 hw_root="$test_tmp/hw"
@@ -51,7 +52,8 @@ reset_fixture() {
     "$LUKS_DIR/tokens" \
     "$LOG_DIR"
 
-  touch "$FAKE_ROOT/sys/class/tpmrm/tpmrm0" "$FAKE_ROOT/dev/tpmrm0"
+  mkdir -p "$FAKE_ROOT/usr/lib/cryptsetup"
+  touch "$FAKE_ROOT/sys/class/tpmrm/tpmrm0" "$FAKE_ROOT/dev/tpmrm0" "$FAKE_ROOT/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so"
   printf 'HOOKS=(base udev omarchy-splash modconf kms keyboard keymap consolefont block encrypt filesystems fsck)\n' >"$FAKE_ROOT/etc/mkinitcpio.conf"
   printf '2\n' >"$LUKS_DIR/version"
   printf 'my-disk-passphrase' >"$LUKS_DIR/slots/0"
@@ -386,6 +388,40 @@ if printf 'my-disk-passphrase\0' | TEST_DISPATCH_RC=1 run_cmd enroll --stage-for
 fi
 pass "platform luks-slots check allows x86 (empty output) and skips managed/erroring platforms"
 
+# 2a3. Missing/empty HOOKS, missing TPM2 plugin, and bare enroll without --stage-for fail closed.
+reset_fixture
+rm -f "$FAKE_ROOT/etc/mkinitcpio.conf"
+if printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice 2>/dev/null; then
+  fail "enroll fails closed when mkinitcpio.conf HOOKS are missing"
+fi
+if run_cmd __preflight >/dev/null 2>&1; then
+  fail "__preflight fails closed when mkinitcpio.conf HOOKS are missing"
+fi
+[[ -f $LUKS_DIR/slots/0 && ! -e $LUKS_DIR/slots/1 ]] || fail "missing HOOKS leaves Keyslot 0 untouched"
+
+reset_fixture
+rm -f "$FAKE_ROOT/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so"
+if printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice 2>/dev/null; then
+  fail "enroll fails closed when TPM2 cryptsetup plugin is missing"
+fi
+[[ -f $LUKS_DIR/slots/0 && ! -e $LUKS_DIR/slots/1 ]] || fail "missing plugin leaves Keyslot 0 untouched"
+
+reset_fixture
+if printf 'my-disk-passphrase\0' | run_cmd enroll 2>/dev/null; then
+  fail "enroll refuses to generate and discard a recovery key when --stage-for is omitted"
+fi
+[[ -f $LUKS_DIR/slots/0 && ! -e $LUKS_DIR/slots/1 && ! -e $LUKS_DIR/slots/2 ]] ||
+  fail "bare enroll refusal leaves Keyslot 0 untouched and creates no slots"
+
+# Bare enroll still succeeds when a pre-existing recovery slot is already present.
+printf '%s' "$TEST_RECOVERY_KEY" >"$LUKS_DIR/slots/4"
+printf '    "9":{"type":"systemd-recovery","keyslots":["4"]}\n' >"$LUKS_DIR/tokens/9"
+printf 'my-disk-passphrase\0' | run_cmd enroll ||
+  fail "enroll without --stage-for succeeds when a recovery slot already exists"
+[[ ! -e $LUKS_DIR/slots/0 && -f $LUKS_DIR/slots/4 ]] ||
+  fail "enroll with pre-existing recovery slot preserves it"
+pass "enroll fails closed on missing HOOKS, missing plugin, or unrecorded recovery key"
+
 # 2b. Live verification failure rolls back recovery + TPM2 slots, stages nothing, keeps Keyslot 0.
 reset_fixture
 if printf 'my-disk-passphrase\0' | TEST_TPM2_VERIFY_FAIL=1 run_cmd enroll --stage-for alice 2>/dev/null; then
@@ -602,9 +638,20 @@ out=$(WAYLAND_DISPLAY="wayland-1" TEST_RECOVERY_OVERLAY_REPLY=unknown run_sec)
 
 run_sec >/dev/null || fail "disable before testing a custom state directory"
 : >"$LOG_DIR/shell.log"
+custom_rk="$test_tmp/custom-state/omarchy/disk-recovery-key"
 out=$(WAYLAND_DISPLAY="wayland-1" XDG_STATE_HOME="$test_tmp/custom-state" run_sec)
-[[ $out == *"Recovery key: $(<"$rk_staged")"* && ! -s $LOG_DIR/shell.log ]] ||
-  fail "desktop enable prints the staged key when the overlay would read another state directory" "$out"
+[[ -f $custom_rk && ! -e $rk_staged ]] ||
+  fail "custom XDG_STATE_HOME stages recovery key under XDG_STATE_HOME" "$out"
+grep -qx 'shell summon omarchy.recoverykey' "$LOG_DIR/shell.log" ||
+  fail "custom XDG_STATE_HOME summons omarchy.recoverykey overlay" "$(<"$LOG_DIR/shell.log")"
+[[ $out == *"shown on screen"* && $out != *"Recovery key: "* ]] ||
+  fail "custom XDG_STATE_HOME displays key in overlay when paths match" "$out"
+mkdir -p "${rk_staged%/*}"
+printf '%s\n' "$TEST_RECOVERY_KEY" >"$rk_staged"
+XDG_STATE_HOME="$test_tmp/custom-state" run_sec >/dev/null ||
+  fail "disable with custom XDG_STATE_HOME succeeds"
+[[ ! -e $custom_rk && ! -e $rk_staged ]] ||
+  fail "disable clears staged recovery key from both custom XDG_STATE_HOME and default state dir"
 pass "omarchy-security-tpm handles status, interactive enable/disable, recovery key presentation, and guards"
 
 # 2h. Concurrent __rotate never wipes an active TPM2 slot without a bare passphrase slot,
@@ -712,9 +759,28 @@ chmod +x "$ans_tmp/answer" "$ans_tmp/plymouth"
 cat >"$ans_tmp/bin/cryptsetup" <<'STUB'
 #!/bin/bash
 if [[ $1 == "luksDump" && ${2:-} == "--dump-json-metadata" ]]; then
-  cat <<'DUMP'
+  if [[ ${TEST_PLAIN_VOLUME:-0} == "1" ]]; then
+    printf '{"keyslots":{"0":{"type":"luks2"}},"tokens":{}}\n'
+  elif [[ ${TEST_NO_TPM_TOKEN:-0} == "1" ]]; then
+    cat <<'DUMP'
 {
-  "keyslots":{"1":{"type":"luks2"},"2":{"type":"luks2"}},
+  "keyslots":{
+    "0":{"type":"luks2"},
+    "1":{"type":"luks2"}
+  },
+  "tokens":{
+    "0":{"type":"omarchy-recovery","keyslots":["1"]}
+  }
+}
+DUMP
+  elif [[ ${TEST_HAS_BARE:-0} == "1" ]]; then
+    cat <<'DUMP'
+{
+  "keyslots":{
+    "0":{"type":"luks2"},
+    "1":{"type":"luks2"},
+    "2":{"type":"luks2"}
+  },
   "tokens":{
     "0":{"type":"omarchy-recovery","keyslots":["1"]},
     "1":{"type":"systemd-tpm2","keyslots":["2"],"tpm2-pcrs":[],"tpm2-pin":true},
@@ -722,16 +788,38 @@ if [[ $1 == "luksDump" && ${2:-} == "--dump-json-metadata" ]]; then
   }
 }
 DUMP
+  else
+    cat <<'DUMP'
+{
+  "keyslots":{
+    "1":{"type":"luks2"},
+    "2":{"type":"luks2"}
+  },
+  "tokens":{
+    "0":{"type":"omarchy-recovery","keyslots":["1"]},
+    "1":{"type":"systemd-tpm2","keyslots":["2"],"tpm2-pcrs":[],"tpm2-pin":true},
+    "2":{"type":"omarchy-tpm2","keyslots":["2"]}
+  }
+}
+DUMP
+  fi
   exit 0
 fi
 pw=$(cat)
 echo "$*|$pw" >>"$ANS_LOG"
 if [[ " $* " == *" --token-id=1 "* ]]; then
+  if [[ ${TEST_TPM2_HANG:-0} == "1" ]]; then
+    exec sleep 30
+  fi
+  if [[ -n ${TEST_TPM2_STDERR:-} ]]; then
+    printf '%s\n' "$TEST_TPM2_STDERR" >&2
+  fi
   [[ ${TEST_TPM2_FAIL:-0} == "1" ]] && exit 1
-  [[ $pw == "my-disk-passphrase" || $pw == "ABCD-EFGH-JKMP-NQRS-TUVW-XYZ2" ]] && exit 0
+  [[ $pw == "my-disk-passphrase" || $pw == "ABCD-EFGH-JKMP-NQRS-TUVW-XYZ2" || $pw == "abcd-efgh-jkmp-nqrs-tuvw-xyz2" ]] && exit 0
   exit 1
 fi
-[[ $pw == "K7MP-4XNR-9QWT-6VBC-2HJD-8FZY" ]] && exit 0
+[[ $pw == "K7MP-4XNR-9QWT-6VBC-2HJD-8FZY" || $pw == "abcdefgh-ijklmnop-qrstuvwx-yzabcdef-ghijklmn-opqrstuv-wxyzabcd-efghijkl" ]] && exit 0
+[[ ${TEST_HAS_BARE:-0} == "1" && $pw == "bare-pass-word-with-four-char" ]] && exit 0
 exit 2
 STUB
 chmod +x "$ans_tmp/bin/cryptsetup"
@@ -798,8 +886,237 @@ printf '%s\n' "$TEST_RECOVERY_KEY" | PATH="$ans_tmp/bin:$PATH" OMARCHY_SPLASH_AN
 # Non-TPM2 console fallback strips --key-file=- so cryptsetup prompts on TTY with echo disabled.
 ANS_LOG="$ans_tmp/calls-console-plain.log"
 : >"$ANS_LOG"
-PATH="$ans_tmp/bin:$PATH" OMARCHY_SPLASH_ANSWER="$ans_tmp/answer" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/missing-plugin.so" ANS_LOG="$ANS_LOG" \
+PATH="$ans_tmp/bin:$PATH" OMARCHY_SPLASH_ANSWER="$ans_tmp/answer" TEST_PLAIN_VOLUME=1 ANS_LOG="$ANS_LOG" \
   sh "$ans_tmp/answer" --console cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root </dev/null >/dev/null 2>&1 || true
 grep -q -- 'open --type luks /dev/nvme0n1p2 root' "$ANS_LOG" || fail "non-TPM2 console fallback strips --key-file=-"
 ! grep -q -- '--key-file=-' "$ANS_LOG" || fail "non-TPM2 console fallback does not forward --key-file=-"
 pass "boot splash and console unlock handle TPM2+PIN, fast typo retry, and recovery-key bypass"
+
+# 3c. Lowercase Omarchy recovery key normalizes to uppercase without touching TPM2;
+#     legacy 64-char systemd-recovery stays lowercase; lowercase PIN matching format
+#     falls through to TPM2 without case mutation.
+ANS_LOG="$ans_tmp/calls-rk-lower.log"
+: >"$ANS_LOG"
+( cat "$ans_tmp/run/result" >"$ans_tmp/res-lower" ) &
+rpid=$!
+printf 'k7mp-4xnr-9qwt-6vbc-2hjd-8fzy' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" TEST_TPM2_FAIL=1 \
+  sh "$ans_tmp/answer" 5 cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root
+wait "$rpid"
+[[ $(<"$ans_tmp/res-lower") == ".5 0" && $(wc -l <"$ANS_LOG") == 1 ]] ||
+  fail "lowercase recovery key bypasses TPM2 and unlocks" "$(cat "$ANS_LOG")"
+grep -q -- '--key-slot=1.*|K7MP-4XNR-9QWT-6VBC-2HJD-8FZY$' "$ANS_LOG" ||
+  fail "lowercase recovery key is normalized only for the Omarchy recovery slot" "$(cat "$ANS_LOG")"
+
+ANS_LOG="$ans_tmp/calls-console-rk-lower.log"
+: >"$ANS_LOG"
+printf 'k7mp-4xnr-9qwt-6vbc-2hjd-8fzy\n' | PATH="$ans_tmp/bin:$PATH" OMARCHY_SPLASH_ANSWER="$ans_tmp/answer" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" TEST_TPM2_FAIL=1 \
+  sh "$ans_tmp/plymouth" ask-for-password --number-of-tries=1 --command="cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root" ||
+  fail "console fallback unlocks with lowercase Omarchy recovery key"
+[[ $(wc -l <"$ANS_LOG") == 1 ]] && grep -q -- "|K7MP-4XNR-9QWT-6VBC-2HJD-8FZY$" "$ANS_LOG" ||
+  fail "console lowercase recovery key normalizes without hitting TPM2" "$(cat "$ANS_LOG")"
+
+ANS_LOG="$ans_tmp/calls-sd-rk.log"
+: >"$ANS_LOG"
+( cat "$ans_tmp/run/result" >"$ans_tmp/res-sd" ) &
+rpid=$!
+sd_rk="abcdefgh-ijklmnop-qrstuvwx-yzabcdef-ghijklmn-opqrstuv-wxyzabcd-efghijkl"
+printf '%s' "$sd_rk" | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" TEST_TPM2_FAIL=1 \
+  sh "$ans_tmp/answer" 6 cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root
+wait "$rpid"
+[[ $(<"$ans_tmp/res-sd") == ".6 0" && $(wc -l <"$ANS_LOG") == 1 ]] && grep -q -- "|$sd_rk$" "$ANS_LOG" ||
+  fail "64-char systemd-recovery key stays lowercase and bypasses TPM2" "$(cat "$ANS_LOG")"
+
+ANS_LOG="$ans_tmp/calls-lower-pin.log"
+: >"$ANS_LOG"
+( cat "$ans_tmp/run/result" >"$ans_tmp/res-lpin" ) &
+rpid=$!
+printf 'abcd-efgh-jkmp-nqrs-tuvw-xyz2' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" \
+  sh "$ans_tmp/answer" 7 cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root
+wait "$rpid"
+[[ $(<"$ans_tmp/res-lpin") == ".7 0" ]] && grep -q -- "--token-id=1.*|abcd-efgh-jkmp-nqrs-tuvw-xyz2$" "$ANS_LOG" ||
+  fail "lowercase PIN matching recovery-key format keeps original case on TPM2 fallback" "$(cat "$ANS_LOG")"
+pass "lowercase Omarchy recovery keys normalize to uppercase without altering systemd-recovery keys or PINs"
+
+# 3d. Wedged TPM times out cleanly and console mode surfaces lockout/TPM/timeout hints.
+ANS_LOG="$ans_tmp/calls-timeout.log"
+: >"$ANS_LOG"
+: >"$ans_tmp/res-to"
+( timeout 6 cat "$ans_tmp/run/result" >"$ans_tmp/res-to" ) &
+rpid=$!
+ans_rc=0
+printf 'my-disk-passphrase' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" OMARCHY_TPM2_TIMEOUT=1 TEST_TPM2_HANG=1 ANS_LOG="$ANS_LOG" \
+  timeout 5 sh "$ans_tmp/answer" 8 cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root || ans_rc=$?
+if (( ans_rc == 124 || ans_rc == 137 )); then
+  kill "$rpid" 2>/dev/null || true
+fi
+wait "$rpid" 2>/dev/null || true
+[[ $(<"$ans_tmp/res-to") == ".8 2" ]] || fail "wedged TPM2 attempt times out cleanly in splash mode" "ans_rc=$ans_rc res=$(<"$ans_tmp/res-to")"
+
+timeout_err=$(printf 'my-disk-passphrase\n' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" OMARCHY_TPM2_TIMEOUT=1 TEST_TPM2_HANG=1 ANS_LOG="$ANS_LOG" \
+  timeout 5 sh "$ans_tmp/answer" --console cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root 2>&1) && fail "wedged TPM2 fails in console mode" || true
+[[ $timeout_err == *"timed out"* && $timeout_err == *"recovery key"* ]] ||
+  fail "console timeout prints recovery-key hint" "$timeout_err"
+
+lockout_err=$(printf 'my-disk-passphrase\n' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" TEST_TPM2_FAIL=1 TEST_TPM2_STDERR="TPM is in dictionary attack lock-out mode." ANS_LOG="$ANS_LOG" \
+  sh "$ans_tmp/answer" --console cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root 2>&1) && fail "lockout fails in console mode" || true
+[[ $lockout_err == *"locked out"* && $lockout_err == *"recovery key"* ]] ||
+  fail "console lockout prints recovery-key hint" "$lockout_err"
+
+tpm_err=$(printf 'my-disk-passphrase\n' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" TEST_TPM2_FAIL=1 TEST_TPM2_STDERR="TPM key integrity check failed." ANS_LOG="$ANS_LOG" \
+  sh "$ans_tmp/answer" --console cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root 2>&1) && fail "TPM error fails in console mode" || true
+[[ $tpm_err == *"TPM2 unlock failed"* && $tpm_err == *"recovery key"* ]] ||
+  fail "console TPM error prints recovery-key hint" "$tpm_err"
+
+realistic_pin_stderr=$'ERROR:esys:src/tss2-esys/api/Esys_Unseal.c:304:Esys_Unseal_Finish() Received TPM Error\ntpm:session(1):the authorization HMAC check failed\nBad PIN.\nToken 1 (systemd-tpm2) open failed with -55.'
+pin_err=$(printf 'wrong\n' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" TEST_TPM2_FAIL=1 TEST_TPM2_STDERR="$realistic_pin_stderr" ANS_LOG="$ANS_LOG" \
+  sh "$ans_tmp/answer" --console cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root 2>&1) && fail "wrong PIN fails in console mode" || true
+[[ $pin_err == "No key available with this passphrase." ]] ||
+  fail "plain wrong PIN keeps standard passphrase error" "$pin_err"
+pass "wedged TPM times out cleanly and console mode prints recovery-key hints on lockout, TPM error, and timeout"
+
+# 3e. Mixed TPM2 + bare lowercase 6x4 passphrase falls back to raw bare slot;
+#     disabled/absent TPM in BIOS still normalizes lowercase 24-char recovery keys
+#     without calling TPM2 and prints a recovery-key hint when no bare slot exists.
+ANS_LOG="$ans_tmp/calls-bare-lower.log"
+: >"$ANS_LOG"
+( cat "$ans_tmp/run/result" >"$ans_tmp/res-bare" ) &
+rpid=$!
+printf 'bare-pass-word-with-four-char' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" TEST_HAS_BARE=1 TEST_TPM2_FAIL=1 \
+  sh "$ans_tmp/answer" 9 cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root || true
+wait "$rpid"
+[[ $(<"$ans_tmp/res-bare") == ".9 0" ]] && grep -q -- "|bare-pass-word-with-four-char$" "$ANS_LOG" ||
+  fail "splash mode falls back to raw lowercase 6x4 bare passphrase when has_bare=1" "$(cat "$ANS_LOG")"
+
+ANS_LOG="$ans_tmp/calls-console-bare-lower.log"
+: >"$ANS_LOG"
+printf 'bare-pass-word-with-four-char\n' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" TEST_HAS_BARE=1 TEST_TPM2_FAIL=1 \
+  sh "$ans_tmp/answer" --console cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root ||
+  fail "console mode falls back to raw lowercase 6x4 bare passphrase when has_bare=1"
+grep -q -- "|bare-pass-word-with-four-char$" "$ANS_LOG" ||
+  fail "console mode passes unmodified lowercase bare passphrase to bare slot" "$(cat "$ANS_LOG")"
+
+# Simulate TPM disabled/removed in BIOS (/dev/tpmrm* absent).
+rm -f "$ans_tmp/dev/tpmrm0"
+ANS_LOG="$ans_tmp/calls-notpm-rk.log"
+: >"$ANS_LOG"
+( cat "$ans_tmp/run/result" >"$ans_tmp/res-notpm" ) &
+rpid=$!
+printf 'k7mp-4xnr-9qwt-6vbc-2hjd-8fzy' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" TEST_TPM2_FAIL=1 \
+  sh "$ans_tmp/answer" 10 cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root || true
+wait "$rpid"
+[[ $(<"$ans_tmp/res-notpm") == ".10 0" && $(wc -l <"$ANS_LOG") == 1 ]] && grep -q -- "|K7MP-4XNR-9QWT-6VBC-2HJD-8FZY$" "$ANS_LOG" ||
+  fail "splash mode normalizes lowercase recovery key when TPM is absent in BIOS" "$(cat "$ANS_LOG")"
+! grep -q -- "--token-id=" "$ANS_LOG" || fail "absent TPM never invokes --token-id" "$(cat "$ANS_LOG")"
+
+ANS_LOG="$ans_tmp/calls-console-notpm-rk.log"
+: >"$ANS_LOG"
+printf 'k7mp-4xnr-9qwt-6vbc-2hjd-8fzy\n' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" TEST_TPM2_FAIL=1 \
+  sh "$ans_tmp/answer" --console cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root ||
+  fail "console mode unlocks lowercase recovery key when TPM is absent in BIOS"
+[[ $(wc -l <"$ANS_LOG") == 1 ]] && grep -q -- "|K7MP-4XNR-9QWT-6VBC-2HJD-8FZY$" "$ANS_LOG" ||
+  fail "console absent-TPM recovery key normalizes without calling TPM2" "$(cat "$ANS_LOG")"
+
+notpm_err=$(printf 'my-disk-passphrase\n' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" \
+  sh "$ans_tmp/answer" --console cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root 2>&1) && fail "wrong passphrase fails when TPM is absent" || true
+[[ $notpm_err == *"TPM2 unlock failed"* && $notpm_err == *"recovery key"* ]] ||
+  fail "absent TPM prints recovery-key hint on TPM2-only drive" "$notpm_err"
+
+# Splash mode without any TPM2 token still retries uppercase on a lowercase 24-char recovery key.
+ANS_LOG="$ans_tmp/calls-plain-splash-rk.log"
+: >"$ANS_LOG"
+( cat "$ans_tmp/run/result" >"$ans_tmp/res-plain-rk" ) &
+rpid=$!
+printf 'k7mp-4xnr-9qwt-6vbc-2hjd-8fzy' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" TEST_NO_TPM_TOKEN=1 \
+  sh "$ans_tmp/answer" 11 cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root || true
+wait "$rpid"
+[[ $(<"$ans_tmp/res-plain-rk") == ".11 0" ]] && grep -q -- "|K7MP-4XNR-9QWT-6VBC-2HJD-8FZY$" "$ANS_LOG" ||
+  fail "splash mode retries uppercase 24-char recovery key even when drive has no TPM2 token" "$(cat "$ANS_LOG")"
+
+ANS_LOG="$ans_tmp/calls-console-recovery-only.log"
+: >"$ANS_LOG"
+printf 'k7mp-4xnr-9qwt-6vbc-2hjd-8fzy\n' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/missing-plugin.so" ANS_LOG="$ANS_LOG" TEST_NO_TPM_TOKEN=1 \
+  sh "$ans_tmp/answer" --console cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root ||
+  fail "console unlocks lowercase recovery key even without a TPM2 token or plugin"
+grep -q -- '--key-slot=1.*|K7MP-4XNR-9QWT-6VBC-2HJD-8FZY$' "$ANS_LOG" ||
+  fail "console recovery without a TPM2 token uses the marked key slot" "$(cat "$ANS_LOG")"
+
+touch "$ans_tmp/dev/tpmrm0"
+pass "mixed bare lowercase passphrases and absent-TPM recovery keys unlock cleanly"
+
+# 4. Recovery key overlay requires confirmation before deleting an uncopied key.
+run_node_test <<'JS'
+const fs = require("fs")
+const qml = fs.readFileSync(path.join(root, "shell/plugins/panels/recoverykey/Panel.qml"), "utf8")
+const i18n = JSON.parse(fs.readFileSync(path.join(root, "default/i18n/en/shell.json"), "utf8"))
+
+function extractFn(name) {
+  const m = qml.match(new RegExp(`function ${name}\\(([^)]*)\\) \\{([\\s\\S]*?)\\n  \\}`))
+  assert(m, `Panel.qml defines function ${name}`)
+  return { args: m[1], body: m[2] }
+}
+
+const confirmSavedFn = extractFn("confirmSaved")
+const copyKeyFn = extractFn("copyKey")
+const closeFn = extractFn("close")
+const openFn = extractFn("open")
+
+let finalized = 0
+const noopAnim = { stop() {}, restart() {} }
+const copyProcess = { running: false, command: [] }
+const rootObj = {
+  opened: true,
+  demo: false,
+  recoveryKey: "K7MP-4XNR-9QWT-6VBC-2HJD-8FZY",
+  copied: false,
+  saved: false,
+  pendingSave: false,
+  confirmWithoutCopy: false,
+  veil: 1,
+  keyPath: "/state/omarchy/disk-recovery-key",
+  finalizeSave() { finalized += 1 },
+}
+
+const confirmSaved = new Function("root", "copyProcess", confirmSavedFn.body)
+const copyKey = new Function("root", "copyProcess", copyKeyFn.body)
+const closePanel = new Function("root", "fadeIn", "fadeOut", closeFn.body)
+const openPanel = new Function(
+  "root", "fadeIn", "fadeOut", "Style", "keyFile", "Qt", "keyCatcher", "payloadJson",
+  openFn.body
+)
+
+// First Done click without copying arms confirmation and does NOT delete.
+confirmSaved(rootObj, copyProcess)
+assertEqual(finalized, 0, "first Done click without copying must not delete staged key")
+assertEqual(rootObj.confirmWithoutCopy, true, "first Done click without copying arms confirm state")
+
+// Closing resets confirm state so reopening requires confirmation again.
+closePanel(rootObj, noopAnim, noopAnim)
+assertEqual(rootObj.confirmWithoutCopy, false, "close() resets uncopied confirm state")
+
+// Reopening also resets confirm state.
+rootObj.confirmWithoutCopy = true
+openPanel(rootObj, noopAnim, noopAnim, { duration: () => 0 }, { reload() { rootObj.recoveryKey = "K7MP-4XNR-9QWT-6VBC-2HJD-8FZY" } }, { callLater() {} }, { forceActiveFocus() {} }, "{}")
+assertEqual(rootObj.confirmWithoutCopy, false, "open() resets uncopied confirm state")
+
+// Arming then clicking Copy clears confirm state.
+confirmSaved(rootObj, copyProcess)
+assertEqual(rootObj.confirmWithoutCopy, true, "re-armed confirm state")
+copyKey(rootObj, copyProcess)
+assertEqual(rootObj.confirmWithoutCopy, false, "copyKey() clears armed uncopied confirm state")
+copyProcess.running = false
+
+// Two clicks without copying calls finalizeSave() on the second click.
+confirmSaved(rootObj, copyProcess)
+assertEqual(finalized, 0, "still waiting for second click")
+confirmSaved(rootObj, copyProcess)
+assertEqual(finalized, 1, "second Done click confirms deletion without copying")
+
+// Once copied, a single Done click finishes immediately.
+rootObj.copied = true
+rootObj.confirmWithoutCopy = false
+confirmSaved(rootObj, copyProcess)
+assertEqual(finalized, 2, "copied key finishes on first Done click")
+
+assert(typeof i18n["recoverykey.doneConfirmButton"] === "string" && i18n["recoverykey.doneConfirmButton"].length > 0,
+  "en/shell.json defines recoverykey.doneConfirmButton")
+JS

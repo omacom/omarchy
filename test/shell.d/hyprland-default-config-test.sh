@@ -367,3 +367,50 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# autostart.lua still runs omarchy-provision-first-run when a staged disk
+# recovery key exists after first-run-user completed (both default and custom
+# XDG_STATE_HOME), and skips it once the recovery key is gone.
+auto_tmp=$(mktemp -d)
+trap 'rm -rf "$tmpdir" "$auto_tmp"' EXIT
+mkdir -p "$auto_tmp/home/.local/state/omarchy/done" "$auto_tmp/custom-state/omarchy"
+: >"$auto_tmp/home/.local/state/omarchy/done/first-run-user"
+
+run_autostart() {
+  local xdg_state=${1:-}
+  HOME="$auto_tmp/home" XDG_STATE_HOME="$xdg_state" OMARCHY_PATH="$ROOT" lua - <<'LUA'
+local started = {}
+local on_start
+hl = {
+  on = function(event, fn)
+    if event == "hyprland.start" then on_start = fn end
+  end,
+  exec_cmd = function(cmd) started[#started + 1] = cmd end,
+}
+o = {
+  launch = function(cmd) return "launch:" .. cmd end,
+}
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/autostart.lua")
+assert(on_start, "autostart.lua did not register hyprland.start")
+on_start()
+for _, cmd in ipairs(started) do print(cmd) end
+LUA
+}
+
+cmds=$(run_autostart "")
+if grep -qx "omarchy-provision-first-run" <<<"$cmds"; then
+  fail "autostart skips omarchy-provision-first-run when first-run is done and no recovery key is staged" "$cmds"
+fi
+
+printf 'done\n' >"$auto_tmp/home/.local/state/omarchy/done/first-run-user"
+printf 'K7MP-4XNR-9QWT-6VBC-2HJD-8FZY\n' >"$auto_tmp/home/.local/state/omarchy/disk-recovery-key"
+cmds=$(run_autostart "")
+grep -qx "omarchy-provision-first-run" <<<"$cmds" ||
+  fail "autostart launches omarchy-provision-first-run when a default-state disk recovery key is still staged" "$cmds"
+rm -f "$auto_tmp/home/.local/state/omarchy/disk-recovery-key"
+
+printf 'K7MP-4XNR-9QWT-6VBC-2HJD-8FZY\n' >"$auto_tmp/custom-state/omarchy/disk-recovery-key"
+cmds=$(run_autostart "$auto_tmp/custom-state")
+grep -qx "omarchy-provision-first-run" <<<"$cmds" ||
+  fail "autostart launches omarchy-provision-first-run when an XDG_STATE_HOME disk recovery key is still staged" "$cmds"
+pass "autostart re-launches first-run reminder while a disk recovery key stays staged"

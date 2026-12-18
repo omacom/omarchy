@@ -85,6 +85,7 @@ build() {
   # natively in both generic pre-built UKIs and host-built images without a
   # separate mkinitcpio drop-in or extra rebuild.
   local tpm_dir tpm_drv tpm_bin
+  add_binary timeout
   add_all_modules '/drivers/char/tpm/'
   for tpm_dir in /sys/class/tpm/tpm*; do
     [[ -e $tpm_dir ]] || continue
