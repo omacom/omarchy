@@ -369,7 +369,10 @@ Item {
                 readonly property string fallbackSource: root.appLibrary ? root.appLibrary.iconFallbackSource(cell.modelData.icon) : ""
                 source: usingFallback ? fallbackSource : primarySource
                 onPrimarySourceChanged: usingFallback = false
-                onFallbackSourceChanged: if (status === Image.Error && !usingFallback && fallbackSource.length > 0) usingFallback = true
+                onFallbackSourceChanged: {
+                  if (fallbackSource.length === 0) usingFallback = false
+                  else if (status === Image.Error && !usingFallback) usingFallback = true
+                }
                 onStatusChanged: if (status === Image.Error && !usingFallback && fallbackSource.length > 0) usingFallback = true
                 fillMode: Image.PreserveAspectFit
                 // Loaded with the cell, from Qt's image cache after the first
@@ -491,7 +494,10 @@ Item {
       readonly property string fallbackSource: root.dragEntry && root.appLibrary ? root.appLibrary.iconFallbackSource(root.dragEntry.icon) : ""
       source: usingFallback ? fallbackSource : primarySource
       onPrimarySourceChanged: usingFallback = false
-      onFallbackSourceChanged: if (status === Image.Error && !usingFallback && fallbackSource.length > 0) usingFallback = true
+      onFallbackSourceChanged: {
+        if (fallbackSource.length === 0) usingFallback = false
+        else if (status === Image.Error && !usingFallback) usingFallback = true
+      }
       onStatusChanged: if (status === Image.Error && !usingFallback && fallbackSource.length > 0) usingFallback = true
       fillMode: Image.PreserveAspectFit
       smooth: true

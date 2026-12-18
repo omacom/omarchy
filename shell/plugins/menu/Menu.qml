@@ -1793,7 +1793,10 @@ Item {
                 readonly property string fallbackSource: row.isApp && root.appLibrary ? root.appLibrary.iconFallbackSource(row.appIcon) : ""
                 source: usingFallback ? fallbackSource : primarySource
                 onPrimarySourceChanged: usingFallback = false
-                onFallbackSourceChanged: if (status === Image.Error && !usingFallback && fallbackSource.length > 0) usingFallback = true
+                onFallbackSourceChanged: {
+                  if (fallbackSource.length === 0) usingFallback = false
+                  else if (status === Image.Error && !usingFallback) usingFallback = true
+                }
                 onStatusChanged: if (status === Image.Error && !usingFallback && fallbackSource.length > 0) usingFallback = true
                 asynchronous: true
                 anchors.left: parent.left

@@ -250,7 +250,9 @@ Item {
     // precedence, prefers Adwaita/AdwaitaLegacy/hicolor over unrelated themes
     // within a directory, picks the largest PNG size, and avoids streaming
     // thousands of shadowed duplicates into QML. Steam games with only a tiny
-    // installed icon use cached cover art as "steam_icon_<appid>\t<path>".
+    // installed icon use cached cover art as
+    // "steam_icon_<appid>\t<cover>[\t<installed>]", with the installed path
+    // omitted when only the cache has artwork.
     return [
       'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons");',
       'IFS=":" read -ra xdg_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}";',

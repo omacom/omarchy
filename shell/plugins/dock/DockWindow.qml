@@ -844,8 +844,16 @@ PanelWindow {
       appIcon.reveal()
     }
     onFallbackSourceChanged: {
-      if (usingFallback) current.source = appIcon.fallbackSource
-      else if (current.status === Image.Error && appIcon.fallbackSource.toString() !== "") showFallback()
+      if (appIcon.fallbackSource.toString() === "") {
+        if (usingFallback) {
+          usingFallback = false
+          current.source = appIcon.source
+        }
+      } else if (usingFallback) {
+        current.source = appIcon.fallbackSource
+      } else if (current.status === Image.Error) {
+        showFallback()
+      }
     }
     Component.onCompleted: current.source = appIcon.source
 
