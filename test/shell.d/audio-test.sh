@@ -36,6 +36,20 @@ assertEqual(
   'audio chooses friendly node labels'
 )
 
+const stereoFallback = {
+  ready: true,
+  nickname: 'Stereo',
+  description: 'Built-in Audio Stereo',
+  properties: {
+    'device.profile.name': 'stereo-fallback',
+    'device.profile.description': 'Stereo',
+    'api.alsa.card.name': 'AVS DMIC'
+  }
+}
+assertEqual(audio.nodeLabel(stereoFallback), 'AVS DMIC', 'a generic stereo fallback nickname lets the card identify the device')
+assertEqual(audio.nodeLabel({ ...stereoFallback, nickname: 'Laptop Microphone' }), 'Laptop Microphone', 'stereo fallback preserves a descriptive nickname')
+assertEqual(audio.nodeLabel({ ...stereoFallback, properties: { ...stereoFallback.properties, 'api.alsa.card.name': '' } }), 'Stereo', 'stereo fallback keeps the nickname when the card is unnamed')
+
 const headphones = { ready: true, name: 'bluez_output.airpods', properties: { 'device.product.name': 'AirPods Headphones' } }
 assert(audio.isHeadphones(headphones), 'audio detects headphone devices')
 assertEqual(audio.sinkGlyph(headphones), '󰋋', 'audio uses headphone sink glyph')
