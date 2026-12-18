@@ -47,6 +47,8 @@ done <<<"$OMARCHY_KEYBOARD_LAYOUTS"''', "bash", str(setup.ROOT / "install/provis
     layout = input_settings[1] if len(input_settings) > 1 else mappings.get(keymap, keymap)
     # Composition engines belong in Input Methods, not as duplicate US layouts.
     catalog.setdefault(layout, label)
+  # Arabic is available through XKB on the desktop even without an installer row.
+  catalog.setdefault("ara", "Arabic")
   return catalog
 
 
