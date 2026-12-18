@@ -67,6 +67,7 @@ class InputMethodTest(unittest.TestCase):
         self.assertEqual(keys["Behavior"]["ActiveByDefault"], "False")
         self.assertNotIn("Control+space", keys["Hotkey/TriggerKeys"].values())
         self.assertEqual(set(keys["Hotkey/TriggerKeys"].values()), {"Zenkaku_Hankaku", "Hangul"})
+        self.assertEqual(keys["Hotkey/ActivateKeys"], {"0": "Henkan", "1": "Shift_L"})
         self.assertEqual(keys["Hotkey/AltTriggerKeys"], {"0": "Shift_L"})
 
   def test_positional_engines_stay_on_qwerty_under_other_latin_layouts(self):
@@ -136,11 +137,19 @@ class InputMethodTest(unittest.TestCase):
 
   def test_generated_stock_shortcuts_are_repaired(self):
     path = self.config / "fcitx5/config"
-    setup.atomic_write(path, "[Hotkey/TriggerKeys]\n0=Control+space\n1=Zenkaku_Hankaku\n2=Hangul\n\n[Hotkey/EnumerateGroupForwardKeys]\n0=Super+space\n")
+    setup.atomic_write(path, "[Hotkey/TriggerKeys]\n0=Control+space\n1=Zenkaku_Hankaku\n2=Hangul\n\n[Hotkey/ActivateKeys]\n0=Henkan\n\n[Hotkey/EnumerateGroupForwardKeys]\n0=Super+space\n")
     setup.defaults(self.config, fresh=True)
     config = setup.sections(path.read_text())
     self.assertEqual(config["Hotkey/EnumerateGroupForwardKeys"], {})
+    self.assertEqual(config["Hotkey/ActivateKeys"], {"0": "Henkan", "1": "Shift_L"})
     self.assertNotIn("Control+space", config["Hotkey/TriggerKeys"].values())
+
+  def test_custom_activate_keys_are_preserved_even_when_fresh(self):
+    path = self.config / "fcitx5/config"
+    setup.atomic_write(path, "[Hotkey/ActivateKeys]\n0=Henkan\n1=Super+k\n")
+    setup.defaults(self.config, fresh=True)
+    config = setup.sections(path.read_text())
+    self.assertEqual(config["Hotkey/ActivateKeys"], {"0": "Henkan", "1": "Super+k"})
 
   def test_inherited_hotkeys_keep_fcitx_defaults_except_the_ctrl_space_toggle(self):
     path = self.config / "fcitx5/config"
