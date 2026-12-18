@@ -335,7 +335,9 @@ done
 [[ $(grep -c 'set-colors' "$sig_log") == 1 ]] || fail "Kitty with alternate settings keeps its own colors"
 printf 'current\n' >"$home_dir/.local/state/omarchy/current/theme.generation"
 OMARCHY_KITTY_COLORS_ONLY=1 OMARCHY_TERMINAL_THEME_GENERATION=older reload_terminals
-[[ ! -s $sig_log ]] || fail "a superseded theme skips terminal reloads" "$(cat "$sig_log")"
+[[ ! -s $sig_log ]] || fail "a superseded theme skips its palette update" "$(cat "$sig_log")"
+OMARCHY_KITTY_COLORS_ONLY=0 OMARCHY_TERMINAL_THEME_GENERATION=older reload_terminals
+grep -qx -- '-SIGUSR1 -x kitty' "$sig_log" || fail "a queued full reload still clears old Kitty settings" "$(cat "$sig_log")"
 reload_terminals
 grep -qx -- '-SIGUSR1 -x kitty' "$sig_log" || fail "an explicit restart reloads the full Kitty config"
 echo 'include personal.conf' >>"$kitty_conf"

@@ -6,7 +6,8 @@ if [[ -v OMARCHY_KITTY_COLORS_ONLY ]]; then
   # A slow color request must finish before the next theme paints its colors.
   exec 8>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-terminal-retint.lock"
   flock 8 || exit 1
-  if [[ -n $OMARCHY_TERMINAL_THEME_GENERATION &&
+  # A queued full reload may still need to clear the previous theme's settings.
+  if [[ $OMARCHY_KITTY_COLORS_ONLY == "1" && -n $OMARCHY_TERMINAL_THEME_GENERATION &&
     $(cat "$HOME/.local/state/omarchy/current/theme.generation" 2>/dev/null) != "$OMARCHY_TERMINAL_THEME_GENERATION" ]]; then
     exit 0
   fi
