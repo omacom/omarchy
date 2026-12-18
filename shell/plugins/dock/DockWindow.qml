@@ -119,6 +119,8 @@ PanelWindow {
   // The apps button dragged toward another screen edge moves the dock there,
   // to any edge but the bar's.
   property bool movingDock: false
+  // The app under the pointer, whose name the tooltip shows.
+  property Item nameSlot: null
   // A dock that has just moved stays out a moment, auto-hide or not, so it is
   // seen to have arrived rather than vanishing as it lands.
   property bool holdOpen: false
@@ -703,6 +705,12 @@ PanelWindow {
     property bool dragged: false
     property real pulse: 1
 
+    onHoveredChanged: {
+      if (hovered) window.nameSlot = appSlot
+      else if (window.nameSlot === appSlot) window.nameSlot = null
+    }
+    Component.onDestruction: if (window.nameSlot === appSlot) window.nameSlot = null
+
     // Slots between where the dragged app was and where it would land step
     // aside to make room; the dragged one follows the pointer.
     readonly property real shift: window.insertIndex >= 0 ? (index >= window.insertIndex ? 1 : -1) * window.slotSize / 2
@@ -864,6 +872,39 @@ PanelWindow {
       easing.type: Easing.OutCubic
       onFinished: previous.source = ""
     }
+  }
+
+  // The hovered app's name, inward of the dock, as the bar labels its icons.
+  // The delay only guards the first one against a passing pointer: sliding
+  // along the dock reads each name at once. It gives way to the menus and to
+  // a drag.
+  PanelToolTip {
+    id: nameTip
+
+    readonly property Item slot: window.nameSlot
+
+    parent: slot || window.contentItem
+    text: slot && window.dock ? window.dock.nameFor(slot.modelData) : ""
+    visible: !!slot && text.length > 0 && window.contentShown && !menu.visible && !window.dragging && !window.movingDock
+    delay: nameTipWarm.running ? 0 : 400
+    onVisibleChanged: if (!visible) nameTipWarm.restart()
+
+    x: !slot ? 0
+      : window.position === "left" ? slot.width + window.gap
+      : window.position === "right" ? -width - window.gap
+      : (slot.width - width) / 2
+    y: !slot ? 0
+      : window.position === "top" ? slot.height + window.gap
+      : window.position === "bottom" ? -height - window.gap
+      : (slot.height - height) / 2
+  }
+
+  // How long after a name hides the next one still skips the delay: long
+  // enough to cross to the next app, short enough that coming back later
+  // waits again.
+  Timer {
+    id: nameTipWarm
+    interval: 400
   }
 
   BorderSurface {
