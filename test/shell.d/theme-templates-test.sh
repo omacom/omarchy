@@ -94,6 +94,28 @@ for (const role of ['button_foreground', 'button_inactive', 'button_active', 'bu
     assert(contrast(colors[role], colors[surface]) >= 4.5, `${role} keeps 4.5:1 on ${surface}`, colors[role])
   }
 }
+// Surfaces Qt Fusion paints for these fixtures: checked, gradient ends, and
+// hover gradient ends. Raw foreground and accents miss these even when the
+// palette stops pass.
+const rendered = [
+  {
+    name: 'dark',
+    surfaces: ['#4c5051', '#64696a', '#525657', '#686d6e', '#555a5b'],
+    colors: resolve('mode = "dark"\naccent = "#7fbbb3"\nbackground = "#2d353b"\nforeground = "#d3c6aa"\nred = "#e67e80"\nyellow = "#dbbc7f"\ngreen = "#a7c080"\nblue = "#7fbbb3"\nmagenta = "#d699b6"\n')
+  },
+  {
+    name: 'light',
+    surfaces: ['#e5e5e5', '#ffffff', '#f7f7f7'],
+    colors: resolve('mode = "light"\naccent = "#3264eb"\nbackground = "#fafafa"\nforeground = "#212121"\nred = "#c900c4"\nyellow = "#026fde"\ngreen = "#4a2fd0"\nblue = "#3264eb"\nmagenta = "#8a4ad7"\n')
+  }
+]
+for (const fixture of rendered) {
+  for (const role of ['button_foreground', 'button_inactive', 'button_active', 'button_link', 'button_visited', 'button_negative', 'button_neutral', 'button_positive']) {
+    for (const surface of fixture.surfaces) {
+      assert(contrast(fixture.colors[role], surface) >= 4.5, `${fixture.name} ${role} keeps 4.5:1 on Fusion's rendered button surface ${surface}`, fixture.colors[role])
+    }
+  }
+}
 const gray = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#707070"\nforeground = "#ffffff"\nred = "#ff0000"\n')
 assert(gray.button_foreground === '#000000' && contrast(gray.button_foreground, gray.button_background) >= 4.5, 'a mid-gray lifted button picks a label that stays readable')
 const fallbackFile = path.join(scratch, 'fallback-colors.toml')

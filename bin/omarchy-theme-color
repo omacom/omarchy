@@ -165,10 +165,11 @@ derive_button_colors() {
     -v red="${THEME_COLORS[red]}" \
     -v yellow="${THEME_COLORS[yellow]}" \
     -v green="${THEME_COLORS[green]}" '
-    # Fusion lightens button backgrounds before painting and again on hover,
-    # while dark labels sit on its darkened checked surface. Derive role colors
-    # against those rendered surfaces, not only the palette stops, or button
-    # text drops back below 4.5:1 in real widgets.
+    # Qt Fusion buttonColor() lightens the button background by a gray-derived
+    # factor and drops saturation 25%; gradients then darken and lighten around
+    # that base, and dark labels sit on its darkened checked surface. Derive role
+    # colors against those rendered surfaces, not the palette stops, or button
+    # text drops below 4.5:1 in real widgets.
     function valid(c) { return c ~ /^#[0-9A-Fa-f]{6}$/ }
     function byte(c, n) { return (index("0123456789abcdef", tolower(substr(c, n, 1))) - 1) * 16 + index("0123456789abcdef", tolower(substr(c, n + 1, 1))) - 1 }
     function linear(n) { n /= 255; return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ^ 2.4 }

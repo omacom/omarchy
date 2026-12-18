@@ -144,10 +144,11 @@ visible, and every theme keeps its button label and semantic button text
 (`button_inactive`, `button_active`, `button_link`, `button_visited`,
 `button_negative`, `button_neutral`, and `button_positive`) at 4.5:1 on the
 button background and `button_alternate_background`, including Fusion's
-rendered button surfaces. Light themes keep their background. Any of these
-derived `button_*` keys can be overridden in `colors.toml`. Use
-`omarchy dev theme-preview [theme]` to inspect that ramp, including
-`dark_background`, `darker_background`, and a selected-text sample.
+rendered button surfaces. Light themes keep their background. These guarantees
+apply to derived values; overriding a `button_*` key in `colors.toml` replaces
+that value and is the theme's responsibility. Use `omarchy dev theme-preview [theme]`
+to inspect that ramp, including `dark_background`, `darker_background`, and a
+selected-text sample.
 
 ## Template placeholders
 
