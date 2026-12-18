@@ -127,6 +127,17 @@ function fuzzyMatch(text, pattern) {
   }
   if (pi < n) return -1
 
+  // A single character has no run or gap to track.
+  if (n === 1) {
+    var bestBonus = 0
+    for (var pos = firstIdx; pos >= 0; pos = tLower.indexOf(pLower, pos + 1)) {
+      var before = pos === 0 ? CHAR_WHITE : charClassOf(classText.charAt(pos - 1))
+      bestBonus = Math.max(bestBonus, bonusFor(before, charClassOf(classText.charAt(pos))))
+      if (bestBonus === BONUS_BOUNDARY_WHITE) break
+    }
+    return SCORE_MATCH + bestBonus * BONUS_FIRST_CHAR_MULTIPLIER
+  }
+
   var lastIdx = tLower.lastIndexOf(pLower.charAt(n - 1))
   var width = lastIdx - firstIdx + 1
 
@@ -138,83 +149,56 @@ function fuzzyMatch(text, pattern) {
     prevClass = currClass
   }
 
-  var prevD = new Array(width)
-  var prevG = new Array(width)
-  var prevB = new Array(width)
-  var currD = new Array(width)
-  var currG = new Array(width)
-  var currB = new Array(width)
+  // Consecutive matches stay on the same diagonal (text index minus
+  // pattern index). Only diagonals with room for the whole pattern matter.
+  var diagonals = width - n + 1
+  var best = new Array(diagonals).fill(-Infinity)
+  var runs = []
+  for (var b = BONUS_CONSECUTIVE; b <= BONUS_BOUNDARY_WHITE; b++)
+    runs[b] = new Array(diagonals).fill(-Infinity)
 
-  var p0 = pLower.charCodeAt(0)
-  for (var col = 0; col < width; col++) {
-    if (tLower.charCodeAt(firstIdx + col) === p0) {
-      prevD[col] = SCORE_MATCH + bonus[col] * BONUS_FIRST_CHAR_MULTIPLIER
-      prevB[col] = bonus[col]
-    } else {
-      prevD[col] = -Infinity
-      prevB[col] = 0
-    }
-    if (col === 0) {
-      prevG[0] = -Infinity
-    } else {
-      var fromMatch = prevD[col - 1] + SCORE_GAP_START
-      var fromGap = prevG[col - 1] + SCORE_GAP_EXTENSION
-      prevG[col] = fromMatch > fromGap ? fromMatch : fromGap
-    }
-  }
-
-  for (var row = 1; row < n; row++) {
+  for (var row = 0; row < n; row++) {
     var pc = pLower.charCodeAt(row)
-    for (var c = 0; c < width; c++) {
-      if (c < row) {
-        currD[c] = -Infinity
-        currG[c] = -Infinity
-        currB[c] = 0
-        continue
-      }
-
-      if (tLower.charCodeAt(firstIdx + c) === pc) {
-        var consecScore = -Infinity
-        var runBonus = bonus[c]
-        if (prevD[c - 1] !== -Infinity) {
-          runBonus = BONUS_CONSECUTIVE
-          if (bonus[c] > runBonus) runBonus = bonus[c]
-          if (prevB[c - 1] > runBonus) runBonus = prevB[c - 1]
-          consecScore = prevD[c - 1] + SCORE_MATCH + runBonus
-        }
-
-        var gapScore = prevG[c - 1] !== -Infinity
-          ? prevG[c - 1] + SCORE_MATCH + bonus[c]
-          : -Infinity
-
-        if (consecScore >= gapScore && consecScore !== -Infinity) {
-          currD[c] = consecScore
-          currB[c] = runBonus
-        } else if (gapScore !== -Infinity) {
-          currD[c] = gapScore
-          currB[c] = bonus[c]
-        } else {
-          currD[c] = -Infinity
-          currB[c] = 0
+    var gap = -Infinity
+    for (var d = 0; d < diagonals; d++) {
+      var col = row + d
+      var previous = best[d]
+      if (tLower.charCodeAt(firstIdx + col) !== pc) {
+        if (previous !== -Infinity) {
+          for (var r = BONUS_CONSECUTIVE; r <= BONUS_BOUNDARY_WHITE; r++)
+            runs[r][d] = -Infinity
+          best[d] = -Infinity
         }
       } else {
-        currD[c] = -Infinity
-        currB[c] = 0
+        var start = row === 0 ? bonus[col] * BONUS_FIRST_CHAR_MULTIPLIER : gap + bonus[col]
+        var carry = Math.max(BONUS_CONSECUTIVE, bonus[col])
+        var merged = start + SCORE_MATCH
+        var extended = -Infinity
+
+        // Lower bonuses merge into the current one. A larger bonus can
+        // overtake a better prefix, so keep its score until the next gap.
+        if (previous !== -Infinity) {
+          for (var low = BONUS_CONSECUTIVE; low <= carry; low++) {
+            merged = Math.max(merged, runs[low][d] + SCORE_MATCH + carry)
+            runs[low][d] = -Infinity
+          }
+          for (var high = carry + 1; high <= BONUS_BOUNDARY_WHITE; high++) {
+            runs[high][d] += SCORE_MATCH + high
+            extended = Math.max(extended, runs[high][d])
+          }
+        }
+        runs[carry][d] = merged
+        best[d] = Math.max(merged, extended)
       }
 
-      var gMatch = currD[c - 1] + SCORE_GAP_START
-      var gExt = currG[c - 1] + SCORE_GAP_EXTENSION
-      currG[c] = gMatch > gExt ? gMatch : gExt
+      // A gap resets the run bonus, so only the best previous score matters.
+      gap = Math.max(previous + SCORE_GAP_START, gap + SCORE_GAP_EXTENSION)
     }
-
-    var tmpD = prevD; prevD = currD; currD = tmpD
-    var tmpG = prevG; prevG = currG; currG = tmpG
-    var tmpB = prevB; prevB = currB; currB = tmpB
   }
 
   var bestScore = -Infinity
-  for (var endCol = n - 1; endCol < width; endCol++) {
-    if (prevD[endCol] > bestScore) bestScore = prevD[endCol]
+  for (var i = 0; i < diagonals; i++) {
+    if (best[i] > bestScore) bestScore = best[i]
   }
   if (bestScore === -Infinity) return -1
   return bestScore > 1 ? bestScore : 1

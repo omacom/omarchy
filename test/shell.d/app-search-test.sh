@@ -710,6 +710,10 @@ function mulberry32(seed) {
     return best > 1 ? best : 1
   }
 
+  // Skipping the third character preserves a larger bonus for the final run.
+  assertEqual(fm.fuzzyMatch('acaAaabc', 'acaaabc'), bruteForceFzfV2('acaAaabc', 'acaaabc'),
+    'a lower-scoring prefix can win after a longer consecutive run')
+
   const rng = mulberry32(0xF2F2026)
   const alphabet = ['a', 'b', 'c', 'A', 'B', ' ', '-', '/', '0', '1', '!', 'é']
   const randStr = (minLen, maxLen) => {
