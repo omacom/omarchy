@@ -40,6 +40,7 @@ Item {
   // behind it.
   property string themeRows: ""
   property bool themeMode: false
+  property bool removeThemeMode: false
   property bool themeOpenPending: false
   property string backgroundRows: ""
   property bool backgroundMode: false
@@ -48,8 +49,10 @@ Item {
   property string currentBackgroundPath: ""
   property string initialBackgroundSelection: ""
   property var extraThemeNames: []
+  property bool extraThemesKnown: false
   property var stockThemeNames: []
   property bool stockThemesKnown: false
+  property string deleteRequestTheme: ""
   property bool awaitingDeleteRefresh: false
   property string pendingDeleteTheme: ""
   property string deleteSelectionPath: ""
@@ -77,7 +80,7 @@ Item {
 
   onOpenedChanged: {
     disarmPointer()
-    if (!opened) { layoutSettled = false; renderedFrames = 0; deleteConfirmOpen = false; pendingDeleteTheme = ""; deleteSelectionPath = ""; awaitingDeleteRefresh = false }
+    if (!opened) { layoutSettled = false; renderedFrames = 0; deleteConfirmOpen = false; pendingDeleteTheme = ""; deleteSelectionPath = ""; awaitingDeleteRefresh = false; deleteRequestTheme = "" }
   }
   onDeleteConfirmOpenChanged: disarmPointer()
 
@@ -180,6 +183,7 @@ Item {
     if (index === selectedIndex && immediate !== true) return
 
     selectedIndex = index
+    cancelStaleDeleteRequest()
   }
 
   function selectFromKeyboard(direction) {
@@ -221,6 +225,7 @@ Item {
       var first = ImagePickerModel.nextSelectedIndexForFilter(imageArray, selectedIndex, filterText)
       if (first >= 0) selectedIndex = first
     }
+    cancelStaleDeleteRequest()
   }
 
   function releaseNextDoneFile() {
@@ -242,6 +247,10 @@ Item {
     var path = currentPath()
 
     if (themeMode) {
+      if (removeThemeMode) {
+        root.requestDeleteSelectedTheme()
+        return
+      }
       themeMode = false
       root.opened = false
       if (path) Util.execArgv(["omarchy-theme-set", nameForPath(path)])
@@ -277,6 +286,7 @@ Item {
   function cancel() {
     themeOpenPending = false
     backgroundOpenPending = false
+    deleteRequestTheme = ""
 
     if (requestActive)
       finishDoneFile(doneFile)
@@ -291,6 +301,7 @@ Item {
     requestSerial += 1
     themeOpenPending = false
     backgroundOpenPending = false
+    deleteRequestTheme = ""
 
     if (requestActive)
       finishDoneFile(doneFile)
@@ -313,6 +324,7 @@ Item {
     root.selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, root.filterText)
     root.neighborImagesEnabled = false
     root.imageArray = newImages
+    if (root.deleteRequestTheme) root.cancelStaleDeleteRequest()
     root.imagesLoaded = true
     if (root.backgroundMode && !root.initialBackgroundSelection)
       root.initialBackgroundSelection = root.currentPath()
@@ -327,6 +339,7 @@ Item {
   function openSelector(nextImageDirs, nextImageRows, nextSelectedImage, nextSelectionFile, nextDoneFile, nextShowLabels, nextFilterable) {
     deleteConfirmOpen = false
     pendingDeleteTheme = ""
+    deleteRequestTheme = ""
     deleteSelectionPath = ""
     awaitingDeleteRefresh = false
     if (requestActive && doneFile && doneFile !== nextDoneFile)
@@ -334,6 +347,7 @@ Item {
 
     requestSerial += 1
     themeMode = false
+    removeThemeMode = false
     themeOpenPending = false
     backgroundMode = false
     backgroundOpenPending = false
@@ -431,7 +445,8 @@ Item {
     return ""
   }
 
-  function openThemes() {
+  function openThemes(forRemoval) {
+    removeThemeMode = forRemoval === true
     if (themeRows) {
       openThemeRows()
     } else {
@@ -445,8 +460,10 @@ Item {
   }
 
   function openThemeRows() {
+    var forRemoval = removeThemeMode
     openSelector("", themeRows, currentThemePreview(), "", "", true, true)
     themeMode = true
+    removeThemeMode = forRemoval
   }
 
   function openBackgrounds() {
@@ -510,11 +527,13 @@ Item {
   }
 
   function refreshExtraThemes() {
+    extraThemesKnown = false
     if (extraThemesProc.running) { extraThemesProc.queued = true; return }
     extraThemesProc.running = true
   }
 
   function refreshStockThemes() {
+    stockThemesKnown = false
     if (!stockThemesProc.running) stockThemesProc.running = true
   }
 
@@ -526,16 +545,36 @@ Item {
     return themeMode && !deleteThemeProc.running && !awaitingDeleteRefresh && stockThemesKnown && ImagePickerModel.canDeleteTheme(selectedThemeName(), extraThemeNames, stockThemeNames)
   }
 
-  function requestDeleteSelectedTheme() {
+  function requestDeleteSelectedTheme(deferred) {
+    if (!themeMode || deleteThemeProc.running || awaitingDeleteRefresh) return
+    if (!extraThemesKnown || !stockThemesKnown) {
+      deleteRequestTheme = selectedThemeName()
+      return
+    }
+    deleteRequestTheme = ""
     if (!canDeleteSelectedTheme()) return
     pendingDeleteTheme = selectedThemeName()
-    deleteConfirm.selectedIndex = 1
+    // Enter can arrive as a deferred dialog appears while applying the theme.
+    deleteConfirm.selectedIndex = deferred ? 0 : 1
     deleteConfirmOpen = true
   }
 
   function cancelDeleteTheme() {
     deleteConfirmOpen = false
     pendingDeleteTheme = ""
+  }
+
+  function cancelStaleDeleteRequest() {
+    if (deleteRequestTheme && deleteRequestTheme !== selectedThemeName())
+      deleteRequestTheme = ""
+  }
+
+  function tryPendingDeleteRequest() {
+    if (!deleteRequestTheme || !extraThemesKnown || !stockThemesKnown) return
+    var requestedTheme = deleteRequestTheme
+    deleteRequestTheme = ""
+    if (opened && requestedTheme === selectedThemeName())
+      requestDeleteSelectedTheme(true)
   }
 
   // Removal itself is omarchy-theme-remove's job (including its guards and
@@ -558,10 +597,16 @@ Item {
     if (themeOpenPending) {
       themeOpenPending = false
       if (rows) openThemeRows()
-    } else if (changed && rows && themeMode && opened) {
+    } else if ((changed || awaitingDeleteRefresh) && themeMode && opened) {
       // A theme was added or removed since the rows were last read. Keep the
       // user's place in the carousel rather than jumping back to the current;
       // a just-deleted selection lands on the theme before it.
+      if (!rows) {
+        themeMode = false
+        opened = false
+        awaitingDeleteRefresh = false
+        return
+      }
       selectedImage = deleteSelectionPath || currentPath() || currentThemePreview()
       deleteSelectionPath = ""
       awaitingDeleteRefresh = false
@@ -659,13 +704,15 @@ Item {
     id: extraThemesProc
     property bool queued: false
     command: ["find", root.userThemesPath, "-mindepth", "1", "-maxdepth", "1", "-type", "d", "!", "-xtype", "l", "-printf", "%f\n"]
-    stdout: StdioCollector {
-      onStreamFinished: root.extraThemeNames = ImagePickerModel.parseThemeNames(String(text || ""))
-    }
-    onExited: {
+    stdout: StdioCollector { id: extraThemesOutput }
+    onExited: function(exitCode) {
       if (queued) {
         queued = false
         running = true
+      } else if (exitCode === 0) {
+        root.extraThemeNames = ImagePickerModel.parseThemeNames(extraThemesOutput.text)
+        root.extraThemesKnown = true
+        root.tryPendingDeleteRequest()
       }
     }
   }
@@ -673,12 +720,16 @@ Item {
   Process {
     id: stockThemesProc
     command: ["find", root.omarchyPath + "/themes", "-mindepth", "1", "-maxdepth", "1", "-type", "d", "-printf", "%f\n"]
-    stdout: StdioCollector {
-      onStreamFinished: root.stockThemeNames = ImagePickerModel.parseThemeNames(String(text || ""))
+    stdout: StdioCollector { id: stockThemesOutput }
+    // Wait for the stock list so confirmation can distinguish hiding a
+    // bundled theme from deleting a user-installed theme.
+    onExited: function(exitCode) {
+      if (exitCode === 0) {
+        root.stockThemeNames = ImagePickerModel.parseThemeNames(stockThemesOutput.text)
+        root.stockThemesKnown = true
+        root.tryPendingDeleteRequest()
+      }
     }
-    // Until this lands, stockThemeNames is empty and an override would look
-    // deletable: deletion stays disabled unless the listing succeeded.
-    onExited: function(exitCode) { if (exitCode === 0) root.stockThemesKnown = true }
   }
 
   Process {
@@ -746,7 +797,7 @@ Item {
       try { args = JSON.parse(payload) || {} } catch (e) { args = {} }
     }
     if (args.source === "themes") {
-      openThemes()
+      openThemes(args.action === "remove")
       return
     }
     if (args.source === "backgrounds") {
@@ -887,7 +938,7 @@ Item {
               root.applySelected()
               event.accepted = true
             } else if (event.key === Qt.Key_Delete && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
-              root.requestDeleteSelectedTheme()
+              root.requestDeleteSelectedTheme(false)
               event.accepted = true
             } else if (root.filterable && Util.editsFilter(event, root.filterText)) {
               root.updateFilter(Util.editedFilter(event, root.filterText))
@@ -1023,7 +1074,16 @@ Item {
                 anchors.fill: parent
                 enabled: root.layoutSettled
                 cursorShape: Qt.PointingHandCursor
-                onClicked: item.selected ? root.applySelected() : root.select(item.imageIndex)
+                onClicked: {
+                  if (root.removeThemeMode) {
+                    root.select(item.imageIndex)
+                    root.requestDeleteSelectedTheme()
+                  } else if (item.selected) {
+                    root.applySelected()
+                  } else {
+                    root.select(item.imageIndex)
+                  }
+                }
               }
             }
           }
