@@ -619,21 +619,33 @@ Panel {
     return offers.slice().sort(function(a, b) { return (b.best ? 1 : 0) - (a.best ? 1 : 0) })
   }
 
-  // A model on this machine that the memory free now can't start: one set up
-  // that the engine judged too big, or a recipe needing more than is free,
-  // which isn't set up then, as it couldn't run. What it needs and what's
-  // free, either -1 where unknown; null when it fits, or when it's already
-  // being set up or started from here.
+  // A model on this machine that can't start now: one set up that the engine
+  // judged unable to start, with the engine's reason, or a recipe needing more
+  // than is free, which isn't set up then, as it couldn't run. What it needs
+  // and what's free, either -1 where unknown; null when it fits, or when it's
+  // already being set up or started from here.
   function memoryShort(target, needsGib, model) {
     if (target === settingUpLocal || localSettingUp(model)) return null
     var free = localModelsService ? localModelsService.memoryFreeGib : -1
     var needs = needsGib != null ? Number(needsGib) : -1
     var stopped = !!model && (model.unit === "inactive" || model.unit === "failed")
     if (stopped ? model.fits !== false : (!!model || needs < 0 || free < 0 || needs <= free)) return null
-    return { needs: needs, free: free }
+    var short = { needs: needs, free: free }
+    if (stopped && model.fit_reason) short.reason = String(model.fit_reason)
+    return short
+  }
+
+  // Why the engine judged a model unable to start. Memory is the usual reason
+  // and is said in the user's language; any other, such as no supported GPU,
+  // an NPU this session can't open, or a card too small for the model, is
+  // shown in the engine's own words rather than as a memory shortage.
+  function unfitReason(reason) {
+    reason = String(reason || "")
+    return reason === "" || reason.indexOf("Not enough memory") === 0 ? "" : reason
   }
 
   function memoryShortText(shortfall) {
+    if (unfitReason(shortfall.reason) !== "") return unfitReason(shortfall.reason)
     if (shortfall.needs < 0 || shortfall.free < 0 || shortfall.needs <= shortfall.free) return Commons.I18n.t("localModels.notEnoughMemory")
     return Commons.I18n.t("agents.memoryShort").arg(Commons.I18n.formatNumber(shortfall.needs, 0))
       .arg(Commons.I18n.formatNumber(shortfall.free, shortfall.free < 10 ? 1 : 0))
@@ -747,9 +759,10 @@ Panel {
     if (model.unit === "removing") return timed(Commons.I18n.t("localModels.removingMeter"), Number(model.expected_remove_seconds) || 10)
     if ((model.unit === "installing" && install.phase === "failed") || (["active", "activating", "deactivating"].indexOf(model.unit) < 0 && String(model.error || "") !== ""))
       return { title: String(model.error || "") || Commons.I18n.t("localModels.setupFailed"), value: -1, rate: "", failed: true, logs: true }
-    // Stopped, and too big for the memory free now.
+    // Stopped, and unable to start now: too big for the memory free, or the
+    // engine's other reason.
     if ((model.unit === "inactive" || model.unit === "failed") && model.fits === false)
-      return { title: Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
+      return { title: unfitReason(model.fit_reason) || Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
     if (model.unit === "installing" && install.phase === "dependencies") return timed(Commons.I18n.t("localModels.installingMeter"), 30)
     if (model.unit === "installing") {
       var total = Number(install.total_bytes) || 0
@@ -3398,7 +3411,7 @@ Panel {
           readonly property bool stops: !!section.localState && ["active", "activating"].indexOf(section.localState.unit) >= 0
           readonly property bool blocked: root.localStartBlocked(section.localState)
           iconText: stops ? "󰏤" : "󰐊"
-          tooltipText: blocked ? Commons.I18n.t("localModels.notEnoughMemory")
+          tooltipText: blocked ? (root.unfitReason(section.localState.fit_reason) || Commons.I18n.t("localModels.notEnoughMemory"))
             : stops ? Commons.I18n.t("localModels.stop") : Commons.I18n.t("localModels.start")
           foreground: blocked ? root.dim : root.foreground
           opacity: blocked ? 0.5 : 1
