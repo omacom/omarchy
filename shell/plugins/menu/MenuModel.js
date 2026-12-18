@@ -489,6 +489,7 @@ var GUARD_READERS = [
   "omarchy-bar position",
   "omarchy-boot-backend",
   "omarchy-channel-current",
+  "omarchy-cursor-current",
   "omarchy-default-agent",
   "omarchy-default-browser",
   "omarchy-default-editor",
