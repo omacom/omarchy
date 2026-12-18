@@ -126,6 +126,8 @@ o.bind("SUPER + SHIFT + CTRL + A", "Agent", "omarchy-agent --pick")
 o.bind("SUPER + CTRL + A", "Audio", { panel = "omarchy.audio" })
 o.bind("SUPER + CTRL + B", "Bluetooth", { panel = "omarchy.bluetooth" })
 o.bind("SUPER + CTRL + D", "Display", { panel = "omarchy.monitor" })
+-- Hardware projection keys on many laptops emit Super+P in firmware.
+o.bind("SUPER + P", "Display", { panel = "omarchy.monitor" })
 o.bind("SUPER + CTRL + ALT + D", "Calendar", { panel = "omarchy.clock" })
 o.bind("SUPER + CTRL + ALT + E", "World clock", { panel = "omarchy.elsewhen" })
 o.bind("SUPER + CTRL + N", "Network", { panel = "omarchy.network" })
