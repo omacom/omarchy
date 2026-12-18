@@ -46,6 +46,8 @@ Name the repo `omarchy-[themename]-theme`, and the theme shows correctly as just
 
 So `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, and `omarchy-c++-theme` all install fine.
 
+Reinstalling a theme downloads the replacement before changing the installed copy. If a theme with that name already exists, the installer prints the path to a backup under `$XDG_STATE_HOME/omarchy/theme-backups/`, or `~/.local/state/omarchy/theme-backups/` when unset, containing the previous copy, including local edits. The backup is not listed in the theme picker. To restore it, move the replacement out of `~/.config/omarchy/themes/`, move the backup's `theme` entry into that directory under its original name, then select it again. You can delete the backup once you are satisfied with the replacement.
+
 You can have your theme added to [the extra themes page](https://omarchy.org/themes/) by sending a pull request to [the omarchy-site repo](https://github.com/omacom-io/omarchy-site).
 
 ### What an installed theme can contain
