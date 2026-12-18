@@ -23,6 +23,7 @@ const STUDIO_HTML_PATH = path.join(OMARCHY_PATH, 'default', 'games', 'vibes-stud
 const THEME_CURRENT_DIR = path.join(HOME, '.local', 'state', 'omarchy', 'current');
 const STATE_DIR = process.env.XDG_STATE_HOME || path.join(HOME, '.local', 'state');
 const PREFS_FILE = path.join(STATE_DIR, 'omarchy', 'game-vibes.json');
+const CHATS_DIR = path.join(STATE_DIR, 'omarchy', 'game-vibes', 'chats');
 const LOCAL_MODELS_DIR = path.join(STATE_DIR, 'omarchy', 'agent-local');
 const LOCAL_STATUS_FILE = path.join(LOCAL_MODELS_DIR, 'status.json');
 const NETWORK_MODELS_FILE = path.join(LOCAL_MODELS_DIR, 'network.json');
@@ -71,7 +72,10 @@ let gamesOrigin = '';
 
 // Active SSE clients, per-game agent state, multi-step Undo stacks, and watchers.
 const sseClients = new Set();
-const sessions = new Map();       // gameSlug | '__new__' -> { agent, sessionId, cwd }
+const chatStores = new Map();     // gameSlug | '__new__' -> { active, chats: [chat] }, see loadChatStore
+const MAX_SAVED_CHATS = 10;
+const MAX_SAVED_MESSAGES = 200;
+const MAX_SAVED_TEXT = 20000;
 const snapshots = new Map();      // gameSlug -> Array<Map<relPath, Buffer>> (capped stack)
 const MAX_UNDO_STEPS = 10;
 const activeTurns = new Map();    // key -> { proc, game, stopped }
@@ -695,7 +699,7 @@ function deleteUserGame(slug) {
   try {
     fs.rmSync(dir, { recursive: true, force: true });
     knownUserGames.delete(slug);
-    sessions.delete(slug);
+    forgetChatStore(slug);
     snapshots.delete(slug);
     const reverted = Boolean(isContainedDir(SHIPPED_DIR, slug));
     return { ok: true, reverted };
@@ -748,6 +752,151 @@ function writePrefs(patch) {
   return next;
 }
 
+// Each game keeps its last MAX_SAVED_CHATS vibe chats in
+// $XDG_STATE_HOME/omarchy/game-vibes/chats/<slug>.json: the agent and its
+// session id, so a later turn resumes the agent's own conversation, and the
+// prompts and replies, so the Studio can show the chat again. `active` names
+// the chat the next prompt continues; New chat clears it and keeps the chat
+// in the list. The New Game chat ('__new__') lives in memory until the game it
+// builds appears, and is then saved under that game.
+const CHAT_ID_RE = /^[0-9a-f]{12}$/;
+const SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+
+const chatStoreFile = key => (SLUG_RE.test(key) ? path.join(CHATS_DIR, `${key}.json`) : '');
+const isChatKey = key => key === '__new__' || SLUG_RE.test(key);
+const clipText = text => String(text || '').slice(0, MAX_SAVED_TEXT);
+
+function readSavedChat(raw) {
+  if (!raw || typeof raw !== 'object' || !CHAT_ID_RE.test(raw.id) || !VALID_AGENT_IDS.has(raw.agent)) return null;
+  const cwd = typeof raw.cwd === 'string' && (raw.cwd === VIBES_DIR || raw.cwd.startsWith(VIBES_DIR + path.sep)) ? raw.cwd : null;
+  const sessionId = typeof raw.sessionId === 'string' && SESSION_ID_RE.test(raw.sessionId) && cwd ? raw.sessionId : null;
+  const messages = (Array.isArray(raw.messages) ? raw.messages : []).flatMap(m => {
+    if (m?.role === 'user' && typeof m.text === 'string') return [{ role: 'user', text: clipText(m.text) }];
+    if (m?.role !== 'assistant') return [];
+    const steps = (Array.isArray(m.steps) ? m.steps : [])
+      .filter(s => typeof s?.label === 'string')
+      .map(s => ({ label: s.label, detail: typeof s.detail === 'string' ? s.detail : '', state: s.state === 'error' ? 'error' : 'done' }));
+    return [{
+      role: 'assistant',
+      text: clipText(m.text),
+      error: clipText(m.error),
+      stopped: Boolean(m.stopped),
+      durationMs: Number.isFinite(m.durationMs) ? m.durationMs : 0,
+      steps,
+    }];
+  }).slice(-MAX_SAVED_MESSAGES);
+  return {
+    id: raw.id,
+    agent: raw.agent,
+    model: typeof raw.model === 'string' ? raw.model : '',
+    sessionId,
+    cwd,
+    title: typeof raw.title === 'string' ? raw.title : '',
+    createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : 0,
+    updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0,
+    messages,
+  };
+}
+
+function loadChatStore(key) {
+  if (chatStores.has(key)) return chatStores.get(key);
+  const store = { active: '', chats: [] };
+  const file = chatStoreFile(key);
+  if (file) {
+    try {
+      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      store.chats = (Array.isArray(data?.chats) ? data.chats : []).map(readSavedChat).filter(Boolean).slice(0, MAX_SAVED_CHATS);
+      if (store.chats.some(c => c.id === data.active)) store.active = data.active;
+    } catch {}
+  }
+  chatStores.set(key, store);
+  return store;
+}
+
+function saveChatStore(key) {
+  const file = chatStoreFile(key);
+  const store = chatStores.get(key);
+  if (!file || !store) return;
+  try {
+    if (!store.chats.length) {
+      fs.rmSync(file, { force: true });
+      return;
+    }
+    fs.mkdirSync(CHATS_DIR, { recursive: true, mode: 0o700 });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(store) + '\n', { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch {}
+}
+
+function forgetChatStore(key) {
+  chatStores.delete(key);
+  const file = chatStoreFile(key);
+  if (file) fs.rmSync(file, { force: true });
+}
+
+const activeChatOf = key => {
+  const store = loadChatStore(key);
+  return store.chats.find(c => c.id === store.active) || null;
+};
+
+// Move a chat to the front of its game's list and drop the oldest past the
+// cap, never the active one.
+function touchChat(store, chat) {
+  chat.updatedAt = Date.now();
+  store.chats = [chat, ...store.chats.filter(c => c !== chat)];
+  while (store.chats.length > MAX_SAVED_CHATS) {
+    const drop = store.chats.findLastIndex(c => c.id !== store.active);
+    store.chats.splice(drop, 1);
+  }
+}
+
+function startChat(key, agent, model, prompt) {
+  const store = loadChatStore(key);
+  const now = Date.now();
+  const chat = {
+    id: crypto.randomBytes(6).toString('hex'),
+    agent,
+    model,
+    sessionId: null,
+    cwd: null,
+    title: prompt.replace(/\s+/g, ' ').trim().slice(0, 80),
+    createdAt: now,
+    updatedAt: now,
+    messages: [],
+  };
+  store.active = chat.id;
+  touchChat(store, chat);
+  return chat;
+}
+
+function addChatMessage(key, chat, message) {
+  chat.messages.push(message);
+  if (chat.messages.length > MAX_SAVED_MESSAGES) chat.messages.splice(0, chat.messages.length - MAX_SAVED_MESSAGES);
+  const store = loadChatStore(key);
+  if (store.chats.includes(chat)) touchChat(store, chat);
+  saveChatStore(key);
+}
+
+const chatSummary = chat => ({
+  id: chat.id,
+  agent: chat.agent,
+  model: chat.model,
+  title: chat.title,
+  createdAt: chat.createdAt,
+  updatedAt: chat.updatedAt,
+  prompts: chat.messages.filter(m => m.role === 'user').length,
+});
+
+function chatListing(key) {
+  const store = loadChatStore(key);
+  const active = activeChatOf(key);
+  return {
+    active: active ? { ...chatSummary(active), messages: active.messages } : null,
+    chats: store.chats.map(chatSummary),
+  };
+}
+
 function adoptNewGameTurn(createdSlug) {
   if (!createdSlug || activeTurns.has(createdSlug)) return false;
   let adopted = false;
@@ -758,10 +907,13 @@ function adoptNewGameTurn(createdSlug) {
     activeTurns.set(createdSlug, turn);
     adopted = true;
   }
-  const sess = sessions.get('__new__');
-  if (sess && !sessions.has(createdSlug)) {
-    sessions.delete('__new__');
-    sessions.set(createdSlug, sess);
+  const chat = chatStores.has('__new__') ? activeChatOf('__new__') : null;
+  if (chat) {
+    chatStores.delete('__new__');
+    const store = loadChatStore(createdSlug);
+    store.active = chat.id;
+    touchChat(store, chat);
+    saveChatStore(createdSlug);
     adopted = true;
   }
   return adopted;
@@ -778,7 +930,7 @@ function syncUserGames({ adoptNew = false } = {}) {
   knownUserGames = ready;
 
   let adoptedFromNew = false;
-  if (added.length && (activeTurns.has('__new__') || sessions.has('__new__'))) {
+  if (added.length && (activeTurns.has('__new__') || (chatStores.has('__new__') && activeChatOf('__new__')))) {
     adoptedFromNew = adoptNewGameTurn(added[0]);
   }
   return { added, adoptedFromNew };
@@ -1192,18 +1344,18 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     }
   }
 
-  let sess = sessions.get(targetKey) || { agent, sessionId: null, cwd: null };
-  if (sess.agent !== agent || (sess.cwd && !fs.existsSync(sess.cwd))) {
-    sess = { agent, sessionId: null, cwd: null };
-    sessions.set(targetKey, sess);
-  }
+  // Continue the active chat, or start a new one when there is none or the
+  // agent changed, since one agent cannot resume another's session.
+  let chat = activeChatOf(targetKey);
+  if (chat && (chat.agent !== agent || (chat.cwd && !fs.existsSync(chat.cwd)))) chat = null;
   // Keep a resumed session in the cwd where it started (e.g. a __new__ game
   // session adopted from ~/Games/vibes), since agents like pi and claude scope
   // session lookup by project directory.
-  if (sess.sessionId && sess.cwd) cwd = sess.cwd;
-  const fullPrompt = buildGamePrompt(targetKey, promptText, !sess.sessionId, isNewGame);
+  const resumeId = chat?.sessionId || null;
+  if (resumeId && chat.cwd) cwd = chat.cwd;
+  const fullPrompt = buildGamePrompt(targetKey, promptText, !resumeId, isNewGame);
   const warmupRecipe = agent === 'local' ? getLocalModelWarmupRecipe(requestedModel) : null;
-  const initialSpec = warmupRecipe ? null : buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel);
+  const initialSpec = warmupRecipe ? null : buildAgentCommand(agent, fullPrompt, resumeId, requestedModel);
   if (!warmupRecipe && !initialSpec) {
     if (agent === 'local') {
       const isNetwork = typeof requestedModel === 'string' && requestedModel.includes('/');
@@ -1216,11 +1368,32 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     return { error: `Agent "${agent}" does not support streaming mode yet. Pick Antigravity, Claude Code, Codex, OpenCode, or Pi.` };
   }
 
+  const model = typeof requestedModel === 'string' ? requestedModel : '';
+  if (chat) chat.model = model || chat.model;
+  else chat = startChat(targetKey, agent, model, promptText);
+  addChatMessage(targetKey, chat, { role: 'user', text: clipText(promptText) });
+
   const startedAt = Date.now();
   const turn = { proc: null, game: targetKey, stopped: false };
   activeTurns.set(targetKey, turn);
 
-  broadcast({ type: 'agent:start', game: turn.game, agent, copied, prompt: promptText });
+  // Save the reply once, under the game the turn ends on (a New Game chat
+  // moves to the game it created), whichever way the turn ends.
+  let replySaved = false;
+  const saveReply = ({ text = '', error = '', stopped = false, steps = [] } = {}) => {
+    if (replySaved) return;
+    replySaved = true;
+    addChatMessage(turn.game, chat, {
+      role: 'assistant',
+      text: clipText(text),
+      error: clipText(error),
+      stopped,
+      durationMs: Date.now() - startedAt,
+      steps: steps.map(({ label, detail, state }) => ({ label, detail: detail || '', state: state === 'error' ? 'error' : 'done' })),
+    });
+  };
+
+  broadcast({ type: 'agent:start', game: turn.game, agent, model: chat.model, copied, prompt: promptText, chatId: chat.id });
   if (copied) broadcast({ type: 'games', games: listGames() });
 
   const launchAgentProc = spec => {
@@ -1243,9 +1416,10 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
       sawMsgThinking: false,
       lastAgyStep: -1,
       setSession(id) {
-        sess.sessionId = id;
-        sess.cwd = cwd;
-        sessions.set(turn.game, sess);
+        if (chat.sessionId === id && chat.cwd === cwd) return;
+        chat.sessionId = id;
+        chat.cwd = cwd;
+        saveChatStore(turn.game);
       },
       resetMessage() {
         ctx.sawMsgText = false;
@@ -1354,6 +1528,7 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     proc.on('error', err => {
       errored = true;
       activeTurns.delete(turn.game);
+      saveReply({ error: `Failed to start ${spec.cmd}: ${err.message}` });
       broadcast({ type: 'agent:error', game: turn.game, message: `Failed to start ${spec.cmd}: ${err.message}` });
     });
 
@@ -1369,18 +1544,21 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
       const finalKey = turn.game;
       const renamedFrom = adoptedFromNew && prevKey === '__new__' && finalKey !== '__new__' ? '__new__' : '';
       activeTurns.delete(finalKey);
-      if (sess.sessionId) sessions.set(finalKey, sess);
+      const steps = [...activities.values()];
 
       const games = listGames();
       broadcast({ type: 'games', games, added, ...(renamedFrom ? { from: renamedFrom } : {}) });
 
       const undoDepth = snapshots.get(finalKey)?.length || 0;
       if (turn.stopped) {
+        saveReply({ text: responseText, stopped: true, steps });
         broadcast({ type: 'agent:done', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), stopped: true, canUndo: undoDepth > 0, undoDepth, durationMs: Date.now() - startedAt });
       } else if (code !== 0 && !responseText.trim()) {
         const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
+        saveReply({ error: msg, steps });
         broadcast({ type: 'agent:error', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), message: msg });
       } else {
+        saveReply({ text: responseText, steps });
         broadcast({ type: 'agent:done', game: finalKey, ...(renamedFrom ? { from: renamedFrom } : {}), stopped: false, canUndo: undoDepth > 0, undoDepth, durationMs: Date.now() - startedAt });
       }
     });
@@ -1405,6 +1583,7 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
     warmup.on('error', err => {
       warmErrored = true;
       activeTurns.delete(turn.game);
+      saveReply({ error: `Failed to start local model ${warmupRecipe}: ${err.message}` });
       broadcast({ type: 'agent:activity', game: turn.game, id: 'warmup', label: warmLabel, state: 'error' });
       broadcast({ type: 'agent:error', game: turn.game, message: `Failed to start local model ${warmupRecipe}: ${err.message}` });
     });
@@ -1412,6 +1591,7 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
       if (warmErrored) return;
       if (turn.stopped) {
         activeTurns.delete(turn.game);
+        saveReply({ stopped: true });
         broadcast({ type: 'agent:done', game: turn.game, stopped: true, canUndo: snapshots.has(turn.game), durationMs: Date.now() - startedAt });
         return;
       }
@@ -1419,14 +1599,16 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
         activeTurns.delete(turn.game);
         broadcast({ type: 'agent:activity', game: turn.game, id: 'warmup', label: warmLabel, state: 'error' });
         const msg = warmErr.trim().split('\n').slice(-4).join('\n') || `Local model ${warmupRecipe} failed to start (exit ${code})`;
+        saveReply({ error: msg });
         broadcast({ type: 'agent:error', game: turn.game, message: msg });
         return;
       }
       broadcast({ type: 'agent:activity', game: turn.game, id: 'warmup', label: warmLabel, state: 'done', durationMs: Date.now() - startedAt });
       broadcast({ type: 'agent:status', game: turn.game, status: 'Thinking…' });
-      const spec = buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel);
+      const spec = buildAgentCommand(agent, fullPrompt, resumeId, requestedModel);
       if (!spec) {
         activeTurns.delete(turn.game);
+        saveReply({ error: `Failed to configure local model ${warmupRecipe}` });
         broadcast({ type: 'agent:error', game: turn.game, message: `Failed to configure local model ${warmupRecipe}` });
         return;
       }
@@ -1787,8 +1969,35 @@ const shellServer = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/vibe/reset') {
     const body = await readJsonBody(req).catch(() => ({}));
     const key = body.newGame ? '__new__' : (typeof body.game === 'string' ? body.game : '');
-    sessions.delete(key);
+    if (!isChatKey(key)) return sendJson(res, 400, { error: 'Invalid game' });
+    if (activeTurns.has(key)) return sendJson(res, 409, { error: 'Stop the running agent before starting a new chat' });
+    // The chat stays in the game's list, so it can be picked up again later.
+    if (key === '__new__') {
+      chatStores.delete(key);
+    } else {
+      loadChatStore(key).active = '';
+      saveChatStore(key);
+    }
     return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/chats') {
+    const key = url.searchParams.get('game') || '';
+    if (!SLUG_RE.test(key)) return sendJson(res, 400, { error: 'Invalid game' });
+    return sendJson(res, 200, chatListing(key));
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/vibe/resume') {
+    const body = await readJsonBody(req).catch(() => ({}));
+    const key = typeof body.game === 'string' ? body.game : '';
+    if (!SLUG_RE.test(key)) return sendJson(res, 400, { error: 'Invalid game' });
+    if (activeTurns.has(key)) return sendJson(res, 409, { error: 'Stop the running agent before switching chats' });
+    const store = loadChatStore(key);
+    const chat = store.chats.find(c => c.id === body.chat);
+    if (!chat) return sendJson(res, 404, { error: 'That chat is no longer saved' });
+    store.active = chat.id;
+    saveChatStore(key);
+    return sendJson(res, 200, chatListing(key));
   }
 
   if (req.method === 'POST' && url.pathname === '/api/vibe/undo') {
