@@ -9,7 +9,7 @@ umask 077
 history_path=${1:-}
 [[ -f $history_path && ! -L $history_path ]] || exit 0
 
-compact_threshold=$((512 * 1024))
+compact_threshold=$((256 * 1024))
 size=$(stat -c %s -- "$history_path" 2>/dev/null) || exit 0
 (( size > compact_threshold )) || exit 0
 
@@ -26,28 +26,36 @@ HISTORY_TEXT_LIMIT = 1024 * 1024
 ENTRY_LIMIT = 500
 JSON_SPACE = " \t\r\n"
 JS_TRIM = "\t\n\v\f\r                  　﻿"
-
-def reject_constant(value):
-  raise ValueError("invalid JSON constant: " + value)
+CHUNK_SIZE = 1024 * 1024
+RAW_STRING_LIMIT = ENTRY_TEXT_LIMIT * 6
+LIST_LIMIT = 10000
+MAX_DEPTH = 200
+STRING_BODY = re.compile(r'[^"\\\x00-\x1f]+')
+NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
+NEEDED_FIELDS = frozenset(("type", "kind", "text", "path", "mime", "capturedAt", "inode", "gen"))
+OVERSIZED = object()
 
 class ArrayReader:
   def __init__(self, stream):
     self.stream = stream
-    self.decoder = json.JSONDecoder(parse_constant=reject_constant)
     self.buffer = ""
     self.position = 0
     self.eof = False
 
   def fill(self):
-    chunk = self.stream.read(8 * 1024 * 1024)
+    chunk = self.stream.read(CHUNK_SIZE)
     if not chunk:
       self.eof = True
       return False
-    if self.position:
-      self.buffer = self.buffer[self.position:] + chunk
-      self.position = 0
-    else:
-      self.buffer += chunk
+    self.buffer = self.buffer[self.position:] + chunk
+    self.position = 0
+    return True
+
+  def ensure(self, count):
+    while len(self.buffer) - self.position < count:
+      if not self.fill():
+        return False
     return True
 
   def skip_space(self):
@@ -59,40 +67,231 @@ class ArrayReader:
       if not self.fill():
         return False
 
+  def parse_string(self):
+    if not self.ensure(1) or self.buffer[self.position] != '"':
+      raise ValueError("expected string")
+    self.position += 1
+    collected = []
+    pending = []
+    raw_count = 0
+    oversized = False
+    while True:
+      if self.position == len(self.buffer) and not self.fill():
+        raise ValueError("unterminated string")
+      match = STRING_BODY.match(self.buffer, self.position)
+      if match:
+        body = match.group(0)
+        self.position = match.end()
+        if not oversized:
+          raw_count += len(body)
+          if raw_count > RAW_STRING_LIMIT:
+            oversized = True
+            collected.clear()
+            pending.clear()
+          else:
+            pending.append(body)
+            if len(pending) >= 1024:
+              collected.append("".join(pending))
+              pending.clear()
+        continue
+      char = self.buffer[self.position]
+      if char == '"':
+        self.position += 1
+        if oversized:
+          return OVERSIZED
+        return json.loads('"' + "".join(collected) + "".join(pending) + '"')
+      if char != "\\":
+        raise ValueError("invalid string character")
+      if not self.ensure(2):
+        raise ValueError("unterminated escape")
+      code = self.buffer[self.position + 1]
+      if code == "u":
+        if not self.ensure(6):
+          raise ValueError("unterminated unicode escape")
+        digits = self.buffer[self.position + 2:self.position + 6]
+        if any(digit not in HEX_DIGITS for digit in digits):
+          raise ValueError("invalid unicode escape")
+        length = 6
+      elif code in '"\\/bfnrt':
+        length = 2
+      else:
+        raise ValueError("invalid escape")
+      sequence = self.buffer[self.position:self.position + length]
+      self.position += length
+      if not oversized:
+        raw_count += length
+        if raw_count > RAW_STRING_LIMIT:
+          oversized = True
+          collected.clear()
+          pending.clear()
+        else:
+          pending.append(sequence)
+          if len(pending) >= 1024:
+            collected.append("".join(pending))
+            pending.clear()
+
+  def scan_number(self):
+    while True:
+      match = NUMBER.match(self.buffer, self.position)
+      if match and (match.end() < len(self.buffer) or self.eof):
+        self.position = match.end()
+        return match.group(0)
+      if self.eof:
+        raise ValueError("invalid number")
+      self.fill()
+
+  def parse_literal(self, token, value=False):
+    for expected in token:
+      if not self.ensure(1) or self.buffer[self.position] != expected:
+        raise ValueError("invalid literal")
+      self.position += 1
+    return value
+
+  def array_next(self, first):
+    if not self.skip_space():
+      raise ValueError("unterminated array")
+    if self.buffer[self.position] == "]":
+      self.position += 1
+      return False
+    if not first:
+      if self.buffer[self.position] != ",":
+        raise ValueError("missing array comma")
+      self.position += 1
+      if not self.skip_space():
+        raise ValueError("unterminated array")
+    return True
+
+  def parse_array(self, depth):
+    self.position += 1
+    result = []
+    first = True
+    while self.array_next(first):
+      first = False
+      if isinstance(result, list) and len(result) >= LIST_LIMIT:
+        self.skip_value(depth + 1)
+        result = OVERSIZED
+        continue
+      value = self.parse_value(depth + 1)
+      if isinstance(result, list):
+        result.append(value)
+    return result
+
+  def parse_object(self, depth):
+    self.position += 1
+    result = {}
+    if not self.skip_space():
+      raise ValueError("unterminated object")
+    if self.buffer[self.position] == "}":
+      self.position += 1
+      return result
+    while True:
+      if not self.skip_space():
+        raise ValueError("unterminated object")
+      key = self.parse_string()
+      if not self.skip_space() or self.buffer[self.position] != ":":
+        raise ValueError("missing object colon")
+      self.position += 1
+      if key is not OVERSIZED and key in NEEDED_FIELDS:
+        result[key] = self.parse_value(depth + 1)
+      else:
+        self.skip_value(depth + 1)
+      if not self.skip_space():
+        raise ValueError("unterminated object")
+      char = self.buffer[self.position]
+      if char == "}":
+        self.position += 1
+        return result
+      if char != ",":
+        raise ValueError("missing object comma")
+      self.position += 1
+
+  def parse_value(self, depth):
+    if depth > MAX_DEPTH:
+      raise ValueError("nesting too deep")
+    if not self.skip_space():
+      raise ValueError("unexpected end of input")
+    char = self.buffer[self.position]
+    if char == '"':
+      return self.parse_string()
+    if char == "{":
+      return self.parse_object(depth)
+    if char == "[":
+      return self.parse_array(depth)
+    if char == "t":
+      return self.parse_literal("true", True)
+    if char == "f":
+      return self.parse_literal("false")
+    if char == "n":
+      return self.parse_literal("null")
+    if char == "-" or "0" <= char <= "9":
+      return json.loads(self.scan_number())
+    raise ValueError("invalid value")
+
+  def skip_array(self, depth):
+    self.position += 1
+    first = True
+    while self.array_next(first):
+      first = False
+      self.skip_value(depth + 1)
+
+  def skip_object(self, depth):
+    self.position += 1
+    if not self.skip_space():
+      raise ValueError("unterminated object")
+    if self.buffer[self.position] == "}":
+      self.position += 1
+      return
+    while True:
+      if not self.skip_space() or self.buffer[self.position] != '"':
+        raise ValueError("invalid object key")
+      self.parse_string()
+      if not self.skip_space() or self.buffer[self.position] != ":":
+        raise ValueError("missing object colon")
+      self.position += 1
+      self.skip_value(depth + 1)
+      if not self.skip_space():
+        raise ValueError("unterminated object")
+      char = self.buffer[self.position]
+      if char == "}":
+        self.position += 1
+        return
+      if char != ",":
+        raise ValueError("missing object comma")
+      self.position += 1
+
+  def skip_value(self, depth):
+    if depth > MAX_DEPTH:
+      raise ValueError("nesting too deep")
+    if not self.skip_space():
+      raise ValueError("unexpected end of input")
+    char = self.buffer[self.position]
+    if char == '"':
+      self.parse_string()
+    elif char == "{":
+      self.skip_object(depth)
+    elif char == "[":
+      self.skip_array(depth)
+    elif char == "t":
+      self.parse_literal("true")
+    elif char == "f":
+      self.parse_literal("false")
+    elif char == "n":
+      self.parse_literal("null")
+    elif char == "-" or "0" <= char <= "9":
+      self.scan_number()
+    else:
+      raise ValueError("invalid value")
+
   def items(self):
     if not self.skip_space() or self.buffer[self.position] != "[":
       raise ValueError("not a JSON array")
     self.position += 1
     first = True
-    while True:
-      if not self.skip_space():
-        raise ValueError("unterminated JSON array")
-      if self.buffer[self.position] == "]":
-        self.position += 1
-        if self.skip_space():
-          raise ValueError("trailing data")
-        return
-      if not first:
-        if self.buffer[self.position] != ",":
-          raise ValueError("missing array comma")
-        self.position += 1
-        if not self.skip_space():
-          raise ValueError("unterminated JSON array")
+    while self.array_next(first):
       first = False
-      while True:
-        start = self.position
-        try:
-          value, end = self.decoder.raw_decode(self.buffer, start)
-        except json.JSONDecodeError:
-          if not self.fill():
-            raise
-          continue
-        if end == len(self.buffer) and not self.eof and isinstance(value, (int, float)) and not isinstance(value, bool):
-          if self.fill():
-            continue
-        self.position = end
-        yield value
-        break
+      yield self.parse_value(0)
+    if self.skip_space() or self.position < len(self.buffer):
+      raise ValueError("trailing data")
 
 def js_truthy(value):
   if value is None or value is False:
@@ -131,8 +330,8 @@ def js_string(value):
 def js_coalesce(*values):
   for value in values:
     if js_truthy(value):
-      return js_string(value)
-  return ""
+      return value
+  return None
 
 def js_length(text):
   if text.isascii():
@@ -155,30 +354,47 @@ def normalize(value):
     return {"type": "text", "text": value}, units
   if not isinstance(value, dict):
     return None, 0
-  kind = js_coalesce(value.get("type"), value.get("kind"))
+  kind_value = js_coalesce(value.get("type"), value.get("kind"))
+  if kind_value is OVERSIZED:
+    return None, 0
+  kind = js_string(kind_value) if kind_value is not None else ""
   if kind == "text":
-    text = js_string(value.get("text")) if js_truthy(value.get("text")) else ""
+    raw_text = value.get("text")
+    if raw_text is OVERSIZED:
+      return None, 0
+    text = js_string(raw_text) if js_truthy(raw_text) else ""
     units = text_size(text)
     if units < 0 or not text.strip(JS_TRIM):
       return None, 0
     return {"type": "text", "text": text}, units
   if kind == "image":
     raw_path = value.get("path")
+    if raw_path is OVERSIZED:
+      return None, 0
     path = js_string(raw_path) if js_truthy(raw_path) else ""
     if not path:
       return None, 0
     raw_mime = value.get("mime")
+    if raw_mime is OVERSIZED:
+      return None, 0
     mime = js_string(raw_mime) if js_truthy(raw_mime) else "image/png"
     entry = {"type": "image", "path": path, "mime": mime}
-    if value.get("capturedAt") is not None:
-      entry["capturedAt"] = js_string(value["capturedAt"])
+    captured = value.get("capturedAt")
+    if captured is not None:
+      if captured is OVERSIZED:
+        return None, 0
+      entry["capturedAt"] = js_string(captured)
     inode = value.get("inode")
     if inode is not None:
+      if inode is OVERSIZED:
+        return None, 0
       inode = js_string(inode)
       if re.fullmatch(r"[0-9]+", inode):
         entry["inode"] = inode
     gen = value.get("gen")
     if gen is not None:
+      if gen is OVERSIZED:
+        return None, 0
       gen = js_string(gen)
       if re.fullmatch(r"[0-9]+", gen):
         entry["gen"] = int(gen)

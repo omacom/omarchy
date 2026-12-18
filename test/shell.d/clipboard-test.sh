@@ -624,6 +624,37 @@ pass "clipboard history compaction leaves malformed history untouched"
 python3 - "$compact_file" <<'COMPACT_PY'
 import json
 import sys
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  json.dump([
+    {"type": "text", "text": "x" * (300 * 1024)},
+    {"type": "text", "text": "kept"}
+  ], stream)
+COMPACT_PY
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+[[ $(stat -c %a "$compact_file") == "600" ]] || fail "clipboard history compaction rewrites medium files below the old cutoff with owner-only mode"
+[[ $(jq 'length' "$compact_file") == 1 && $(jq -r '.[0].text' "$compact_file") == "kept" ]] ||
+  fail "clipboard history compaction drops an oversized entry from a history smaller than 512 KiB"
+pass "clipboard history compaction covers oversized entries in medium files"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import sys
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  stream.write('[{"type":"text","text":"')
+  chunk = "a" * (1024 * 1024)
+  for _ in range(32):
+    stream.write(chunk)
+  stream.write('"},{"type":"text","text":"kept"}]')
+COMPACT_PY
+if ! (ulimit -v $((80 * 1024)); "$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"); then
+  fail "clipboard history compaction skips a huge legacy text entry within bounded memory"
+fi
+[[ $(jq 'length' "$compact_file") == 1 && $(jq -r '.[0].text' "$compact_file") == "kept" ]] ||
+  fail "clipboard history compaction skips a huge legacy text entry and keeps following entries"
+pass "clipboard history compaction skips huge legacy text entries without retaining them"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import json
+import sys
 
 entries = [
   {"type": "text", "text": "\u0085"},
