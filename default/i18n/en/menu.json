@@ -454,6 +454,10 @@
   "trigger.hardware.touchscreen-off": {
     "label": "Disable Touchscreen"
   },
+  "trigger.hardware.touch-keyboard": {
+    "label": "Touch Keyboard",
+    "description": "Show or hide the on-screen keyboard"
+  },
   "trigger.reminder.set": {
     "label": "Set one"
   },

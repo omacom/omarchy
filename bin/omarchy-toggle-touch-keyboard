@@ -1,0 +1,143 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle the on-screen touch keyboard for convertibles in tablet mode
+# omarchy:args=[toggle|show|hide]
+# omarchy:examples=omarchy toggle touch-keyboard | omarchy toggle touch-keyboard show
+
+# A convertible folded into tablet mode has no keyboard to reach. Its
+# tablet-mode switch runs `show` and `hide` (default/hypr/bindings/utilities.lua);
+# Trigger > Hardware runs `toggle`. Show starts wvkbd already visible, in the
+# current theme's colors and font, and hide stops it, so nothing runs while
+# the keyboard is away and the next show picks up a theme changed meanwhile.
+# The keyboard floats over the bottom of the screen instead of resizing windows.
+
+set -euo pipefail
+
+action=${1:-toggle}
+case $action in
+  toggle | show | hide) ;;
+  *)
+    echo "Usage: omarchy-toggle-touch-keyboard [toggle|show|hide]" >&2
+    exit 2
+    ;;
+esac
+
+[[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR && -O $XDG_RUNTIME_DIR ]] || {
+  echo "Touch keyboard: run inside your desktop session." >&2
+  exit 1
+}
+
+state="$XDG_RUNTIME_DIR/omarchy-touch-keyboard"
+umask 077
+mkdir -p "$state"
+exec 9>"$state/lock"
+flock -x 9
+
+# The recorded process is the keyboard only while its PID, start time and
+# executable all still match: a PID reused by another program is never signalled.
+pid="" started="" binary=""
+running() {
+  local stat executable
+  local -a fields
+  [[ -f $state/process ]] || return 1
+  read -r pid started binary <"$state/process" || return 1
+  [[ $pid =~ ^[1-9][0-9]*$ && $started =~ ^[0-9]+$ ]] || return 1
+  IFS= read -r stat 2>/dev/null <"/proc/$pid/stat" || return 1
+  read -ra fields <<<"${stat##*) }"
+  [[ ${fields[0]:-} != "Z" && ${fields[19]:-} == $started ]] || return 1
+  executable=$(readlink "/proc/$pid/exe" 2>/dev/null) || return 1
+  # Quoted so a path holding glob characters compares literally.
+  [[ ${executable%" (deleted)"} == "$binary" ]]
+}
+
+hide() {
+  if running; then
+    # wvkbd releases any key still held down when it hides, so hide first.
+    kill -USR1 "$pid" 2>/dev/null || true
+    sleep 0.1
+    if running; then
+      kill -TERM "$pid" 2>/dev/null || true
+    fi
+  fi
+  rm -f "$state/process"
+}
+
+color() {
+  local value
+  value=$(omarchy-theme-color "$1" 2>/dev/null) || true
+  value=${value#\#}
+  if [[ $value =~ ^[0-9a-fA-F]{6}$ ]]; then
+    echo "$value"
+  else
+    echo "$2"
+  fi
+}
+
+show() {
+  running && return 0
+
+  if omarchy-cmd-missing wvkbd-mobintl; then
+    # The tablet-mode switch calls this silently; only a deliberate toggle says why.
+    if [[ $action == "toggle" ]]; then
+      omarchy-notification-send "Touch keyboard" "Install wvkbd to use the touch keyboard."
+    fi
+    return 1
+  fi
+
+  local background keys special pressed text font
+  background=$(color background 1e1e2e)
+  keys=$(color lighter_background 313244)
+  special=$(color dark_background 181825)
+  pressed=$(color accent 89b4fa)
+  text=$(color foreground cdd6f4)
+  font=$(omarchy-font-current 2>/dev/null) || true
+
+  binary=$(readlink -f "$(command -v wvkbd-mobintl)")
+
+  # Heights are logical pixels, for portrait (-H) and landscape (-L).
+  "$binary" -H 300 -L 260 --non-exclusive --wayland-layer overlay --no-popup \
+    --fn "${font:-monospace} 16" \
+    --bg "$background" --fg "$keys" --fg-sp "$special" \
+    --press "$pressed" --press-sp "$pressed" --swipe "$pressed" --swipe-sp "$pressed" \
+    --text "$text" --text-sp "$text" --text-press "$background" --text-press-sp "$background" \
+    >/dev/null 2>&1 </dev/null 9>&- &
+  local child=$! stat executable attempt
+  local -a fields
+  disown
+
+  # Record the keyboard only once the child has become wvkbd: until then a hide
+  # would not recognise it, drop the record and leave the keyboard on screen.
+  for (( attempt = 0; attempt < 40; attempt++ )); do
+    executable=$(readlink "/proc/$child/exe" 2>/dev/null) || break
+    if [[ ${executable%" (deleted)"} == "$binary" ]]; then
+      IFS= read -r stat 2>/dev/null <"/proc/$child/stat" || break
+      read -ra fields <<<"${stat##*) }"
+      printf '%s %s %s\n' "$child" "${fields[19]}" "$binary" >"$state/process"
+      # A keyboard that cannot start (no compositor, a rejected font) exits at once.
+      sleep 0.2
+      if running; then
+        return 0
+      fi
+      break
+    fi
+    sleep 0.025
+  done
+
+  rm -f "$state/process"
+  if [[ $action == "toggle" ]]; then
+    omarchy-notification-send "Touch keyboard" "The touch keyboard could not start."
+  fi
+  return 1
+}
+
+case $action in
+  show) show ;;
+  hide) hide ;;
+  toggle)
+    if running; then
+      hide
+    else
+      show
+    fi
+    ;;
+esac

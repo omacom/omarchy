@@ -1,0 +1,35 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when an input device reports a tablet-mode switch (convertibles and detachables)
+
+# A convertible folded into tablet mode, or a detachable with its keyboard off,
+# reports it through an input switch (SW_TABLET_MODE, bit 1 of the device's
+# switch capabilities, the last word of the bitmap). The device's name differs
+# from one driver to the next ("Intel HID switches", "AMD SFH tablet mode
+# switch", "ThinkPad Extra Buttons", ...), so it is found by capability, never
+# by name. default/hypr/tablet-mode-switches.lua names the same devices for
+# Hyprland's binds.
+
+input_class="${OMARCHY_INPUT_CLASS_PATH:-/sys/class/input}"
+
+shopt -s nullglob
+input_switches=("$input_class"/*/capabilities/sw)
+shopt -u nullglob
+
+found=0
+for switches in "${input_switches[@]}"; do
+  [[ -r $switches ]] || continue
+  read -r -a words <"$switches" || true
+  (( ${#words[@]} )) || continue
+  word=${words[-1]}
+  if [[ $word =~ ^[0-9a-fA-F]+$ ]] && (( 16#$word & 2 )); then
+    found=1
+    break
+  fi
+done
+
+if (( found )); then
+  exit 0
+else
+  exit 1
+fi
