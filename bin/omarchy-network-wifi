@@ -599,8 +599,6 @@ def validate_secret(prop: str, secret: str) -> None:
         raise UsageError("passphrase cannot be empty")
     if "\n" in secret or "\r" in secret:
         raise UsageError("passphrase cannot contain newlines")
-    if secret != secret.strip():
-        raise UsageError("passphrase cannot start or end with whitespace")
     if prop == "wifi-sec.psk":
         is_hex_psk = len(secret) == 64 and all(c in "0123456789abcdefABCDEF" for c in secret)
         if not (8 <= len(secret) <= 63 or is_hex_psk):
@@ -614,7 +612,8 @@ def nm_set_secret_via_edit(
 ) -> None:
     """Write a secret via `nmcli connection edit` stdin so it never appears in /proc argv."""
     validate_secret(prop, secret)
-    script = f"set {prop} {secret}\nsave\nquit\n"
+    # nmcli trims inline values, but its separate value prompt preserves spaces.
+    script = f"set {prop}\n{secret}\nsave\nquit\n"
     proc = run_cmd(["nmcli", "connection", "edit", "uuid", profile_uuid], input_text=script, check=True)
     for stream in (proc.stderr, proc.stdout):
         for line in stream.splitlines():
