@@ -60,6 +60,9 @@ dell-xps-touchpad-haptics
 # Framework 16
 qmk-hid
 
+# HONOR
+acpi_call-dkms
+
 # Razer
 linux-omarchy-openrazer
 openrazer-driver
