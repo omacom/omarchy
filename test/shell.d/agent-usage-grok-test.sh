@@ -223,8 +223,8 @@ signed_in(grok_home())
 side = state_home() / "omarchy" / "agents" / "accounts" / "grok" / "side"
 signed_in(side, token="token-side", user="u-side", tier="SuperGrok")
 registry("grok", [
-  {"id": "main", "label": "Main", "home": "", "primary": True},
-  {"id": "side", "label": "Side", "home": str(side), "primary": False},
+  {"id": "main", "label": "Main", "home": "", "primary": True, "accountId": "u-cursor", "email": "cursor@example.com"},
+  {"id": "side", "label": "Side", "home": str(side), "primary": False, "accountId": "u-side", "email": "side@example.com"},
 ], active="side", threshold=90)
 record = grok()
 expect("every Grok account reports its own plan and credits", {
@@ -238,6 +238,13 @@ expect("every Grok account reports its own plan and credits", {
   "accounts": [{"id": "main", "active": False, "plan": "X Premium+", "percent": 0.42}, {"id": "side", "active": True, "plan": "SuperGrok", "percent": 0.07}],
   "switch": {"threshold": 90},
 }, record)
+
+signed_in(grok_home(), email="")
+signed_in(side, token="token-side", user="u-side", tier="SuperGrok", email="")
+record = grok()
+expect("a sign-in without an email uses the registry email only for the same user",
+       [[a["id"], a["email"]] for a in record["accounts"]],
+       [["main", ""], ["side", "side@example.com"]], record)
 
 # ---------------------------------------------------------- other sign-ins
 
@@ -255,6 +262,14 @@ write_json(grok_home() / "settings_cache.json", {"payload": json.dumps({"setting
 record = grok()
 expect("the freshest usable xAI sign-in supplies the limits and email",
        [[limit["percent"] for limit in record["limits"]], record.get("accountName")], [[0.42], "u-main@example.com"], record)
+
+sandbox()
+signed_in(grok_home(), user="", email="")
+grok()
+signed_in(grok_home(), token="token-side", user="", email="")
+record = grok("--limits-only")
+expect("a new sign-in without a user ID does not reuse another sign-in's limits",
+       [limit["percent"] for limit in record["limits"]], [0.07], record)
 
 # The legacy web login scope the CLI itself skips never shadows the OIDC one.
 sandbox()

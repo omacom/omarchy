@@ -30,6 +30,7 @@ from collectors import (  # noqa: E402
   HttpError,
   LimitsCache,
   account_entry,
+  account_key,
   base_record,
   cached_scan,
   emit,
@@ -265,7 +266,7 @@ def monthly_limit(data):
   }
 
 
-def collect_limits(scope, entry, key, force):
+def collect_limits(scope, entry, force):
   result = {"limits": [], "usageStatusText": "", "authHelpText": AUTH_HELP, "live": False, "fetchedAtMs": 0}
   token = str(entry.get("key") or "")
   if not token:
@@ -274,7 +275,8 @@ def collect_limits(scope, entry, key, force):
 
   # A kept window whose reset has passed starts over empty. Its next reset is
   # xAI's to say, so it stays unknown until a probe answers.
-  cache = LimitsCache(AGENT_ID, key)
+  user = re.sub(r"[^A-Za-z0-9_-]", "", str(entry.get("user_id") or ""))
+  cache = LimitsCache(AGENT_ID, user or f"{scope}:{account_key(token)}")
   fallback, result["fetchedAtMs"] = cache.kept()
 
   if not is_xai_login(scope, entry):
@@ -364,18 +366,15 @@ def home_of(account):
   return Path(account.get("home") or (Path.home() / ".grok"))
 
 
-# Keyed by who the home is signed in as, so a home signed in to someone else
-# never shows the last one's numbers.
-def cache_key(entry, fallback):
-  user = str(entry.get("user_id") or "")
-  return re.sub(r"[^A-Za-z0-9_-]", "", user) or fallback
-
-
 def account_limits(account, force):
   home = home_of(account)
   scope, entry = login(home)
-  limits = collect_limits(scope, entry, cache_key(entry, account["id"]), force)
-  return account_entry(account, limits, plan(home), email=str(entry.get("email") or ""))
+  limits = collect_limits(scope, entry, force)
+  email = str(entry.get("email") or "")
+  user = str(entry.get("user_id") or "")
+  if not email and user and user == account.get("accountId"):
+    email = str(account.get("email") or "")
+  return account_entry(account, limits, plan(home), email=email)
 
 
 def main():
@@ -398,7 +397,7 @@ def main():
     tier = plan(home)
     scope, default_login = login(home)
     account_name = str(default_login.get("email") or "")
-    limits = collect_limits(scope, default_login, cache_key(default_login, "main"), args.force)
+    limits = collect_limits(scope, default_login, args.force)
     stale, fetched_at = not limits["live"] and bool(limits["limits"]), limits["fetchedAtMs"]
 
   # With accounts registered, the primary is ~/.grok by definition.
