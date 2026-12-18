@@ -305,7 +305,7 @@
     "label": "Disable Dock"
   },
   "appearance.workspace-layout": {
-    "label": "Workspace Layout",
+    "label": "Default Layout",
     "title": "Default Workspace Layout"
   },
   "appearance.workspace-layout.dwindle": {
