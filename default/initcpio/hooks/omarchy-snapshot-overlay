@@ -4,34 +4,55 @@
 # Boots a read-only snapper snapshot writable: a tmpfs overlay goes on top, so
 # a snapshot boots like the live system and its changes vanish on reboot.
 # `omarchy-snapshot restore` is what makes a snapshot the system again.
+#
+# Runs as a late hook in a busybox initramfs and as a oneshot unit in a
+# systemd one (see the install hook); both call omarchy_snapshot_overlay.
 
-run_latehook() {
-  local root_mnt=/sysroot
+omarchy_snapshot_rootflags() {
+  if [ -n "${rootflags:-}" ]; then
+    printf '%s' "$rootflags"
+    return
+  fi
+  awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^rootflags=/) { sub(/^rootflags=/, "", $i); print $i; exit } }' /proc/cmdline
+}
+
+omarchy_snapshot_overlay() {
+  local root_mnt=/sysroot work=/run/omarchy-snapshot flags
 
   # mkinitcpio before 41 mounted the root on /new_root, with no /sysroot.
   if [ ! -d "$root_mnt" ] || [ "$(stat -c %D "$root_mnt")" = "$(stat -c %D /)" ]; then
     root_mnt=/new_root
   fi
 
-  case ",${rootflags}," in
+  flags=$(omarchy_snapshot_rootflags)
+  case ",$flags," in
   *,subvol=*/.snapshots/[0-9]*/snapshot,*) ;;
   *) return 0 ;;
   esac
 
   [ "$(btrfs property get -ts "$root_mnt" ro 2>/dev/null)" = "ro=true" ] || return 0
 
-  local work=/run/omarchy-snapshot
   mkdir -p "$work/lower" "$work/rw"
   if ! mount -t tmpfs -o mode=0755 omarchy-snapshot "$work/rw" ||
     ! mkdir -p "$work/rw/upper" "$work/rw/work" ||
     ! mount --move "$root_mnt" "$work/lower"; then
-    err "omarchy-snapshot-overlay: could not prepare the overlay; booting the snapshot read-only"
+    echo "omarchy-snapshot-overlay: could not prepare the overlay; booting the snapshot read-only" >&2
     return 0
   fi
 
   if ! mount -t overlay omarchy-snapshot \
     -o "lowerdir=$work/lower,upperdir=$work/rw/upper,workdir=$work/rw/work" "$root_mnt"; then
-    err "omarchy-snapshot-overlay: overlay mount failed; booting the snapshot read-only"
+    echo "omarchy-snapshot-overlay: overlay mount failed; booting the snapshot read-only" >&2
     mount --move "$work/lower" "$root_mnt"
   fi
 }
+
+run_latehook() {
+  omarchy_snapshot_overlay
+}
+
+# The systemd unit's entry point (the install hook adds it when HOOKS has
+# systemd, where runtime hooks never run).
+case ${1:-} in
+systemd) omarchy_snapshot_overlay ;;
+esac

@@ -5,6 +5,31 @@ build() {
   add_module overlay
   add_binary btrfs
   add_runscript
+
+  # A systemd initramfs never runs mkinitcpio's runtime hooks, so the same
+  # job is installed as a oneshot unit between sysroot.mount and
+  # initrd-root-fs.target.
+  if [[ " ${HOOKS[*]} " == *" systemd "* ]]; then
+    add_file - /usr/lib/systemd/system/omarchy-snapshot-overlay.service 644 <<'UNIT'
+[Unit]
+Description=Boot a read-only Btrfs snapshot writable with a tmpfs overlay
+DefaultDependencies=no
+After=sysroot.mount
+Before=initrd-root-fs.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/hooks/omarchy-snapshot-overlay systemd
+
+[Install]
+WantedBy=initrd-root-fs.target
+UNIT
+    add_symlink \
+      /usr/lib/systemd/system/initrd-root-fs.target.wants/omarchy-snapshot-overlay.service \
+      /usr/lib/systemd/system/omarchy-snapshot-overlay.service
+  fi
 }
 
 help() {

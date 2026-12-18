@@ -259,3 +259,126 @@ omarchy_restore_reboot() {
   sync
   reboot -f
 }
+
+# ── systemd initramfs ────────────────────────────────────────────────────────
+# A systemd initramfs never runs run_hook/run_latehook. The install hook adds
+# one unit before sysroot.mount; it does the recovery an ordinary boot needs and
+# the swap a maintenance boot (omarchy.restore=<tx>) asks for, on the same
+# journal the hooks above use.
+
+# The busybox init provides these; a systemd init does not.
+command -v msg >/dev/null 2>&1 || msg() { echo "$*"; }
+command -v err >/dev/null 2>&1 || err() { echo "$*" >&2; }
+
+omarchy_restore_root() {
+  local root
+  root=$(awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^root=/) { sub(/^root=/, "", $i); print $i; exit } }' /proc/cmdline)
+  [ -n "$root" ] || return 0
+  case $root in
+  UUID=*) printf '/dev/disk/by-uuid/%s\n' "${root#UUID=}" ;;
+  PARTUUID=*) printf '/dev/disk/by-partuuid/%s\n' "${root#PARTUUID=}" ;;
+  LABEL=*) printf '/dev/disk/by-label/%s\n' "${root#LABEL=}" ;;
+  *) printf '%s\n' "$root" ;;
+  esac
+}
+
+omarchy_restore_wait() {
+  local device=$1 tries=0
+  while [ ! -e "$device" ] && [ "$tries" -lt 300 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  [ -e "$device" ]
+}
+
+systemd_run() {
+  local root tx booted oneshot same tries top=/run/omarchy-restore/top
+  root=$(omarchy_restore_root)
+  [ -n "$root" ] || return 0
+  if ! omarchy_restore_wait "$root"; then
+    err "omarchy-restore: $root did not appear"
+    return 0
+  fi
+  tx=$(sed -n 's/.*omarchy\.restore=\([0-9]*\).*/\1/p' /proc/cmdline)
+
+  mkdir -p "$top"
+  # Read-only first: an ordinary boot only looks for a journal.
+  if ! mount -t btrfs -o ro,subvolid=5 "$root" "$top" 2>/dev/null; then
+    return 0
+  fi
+  OMARCHY_RESTORE_JOURNAL=$top/@omarchy-boot/restore/journal
+  if [ ! -f "$OMARCHY_RESTORE_JOURNAL" ]; then
+    umount "$top"
+    return 0
+  fi
+  if ! mount -o remount,rw "$top" 2>/dev/null; then
+    umount "$top"
+    return 0
+  fi
+
+  booted=$(omarchy_restore_booted_entry) || booted=""
+  oneshot=$(omarchy_restore_get ONESHOT)
+  same=$(omarchy_restore_get SAME_IMAGE)
+
+  case $(omarchy_restore_get STATE) in
+  swapping)
+    # Booted on the restored root's own image, the swap can finish here; on
+    # another, the root it replaced goes back.
+    if { [ "$same" = 1 ] || [ "$booted" = "$oneshot" ]; } && omarchy_restore_apply "$top"; then
+      omarchy_restore_set STATE swapped
+    else
+      omarchy_restore_message "Undoing an interrupted snapshot restore..."
+      omarchy_restore_rollback "$top"
+      omarchy_restore_set ERROR "the restore was interrupted, so the system as it was before was put back"
+      omarchy_restore_set STATE failed
+    fi
+    ;;
+  esac
+
+  if [ -n "$tx" ] && [ "$(omarchy_restore_get TX)" = "$tx" ]; then
+    case $(omarchy_restore_get STATE) in
+    pending | swapping)
+      if omarchy_restore_apply "$top"; then
+        omarchy_restore_set STATE swapped
+        if [ "$(omarchy_restore_get SAME_IMAGE)" != 1 ]; then
+          omarchy_restore_oneshot "$(omarchy_restore_get ONESHOT)"
+          sync
+          umount "$top"
+          omarchy_restore_reboot
+        fi
+      else
+        omarchy_restore_rollback "$top"
+        omarchy_restore_set STATE failed
+        sync
+        umount "$top"
+        omarchy_restore_reboot
+      fi
+      ;;
+    esac
+  elif [ -z "$tx" ]; then
+    # A power loss during a restore leaves its journal mid-way, and the next
+    # boot is an ordinary one: finish, undo, or (swapped but unarmed) reboot
+    # into the restored entry, twice at most.
+    case $(omarchy_restore_get STATE) in
+    swapped)
+      tries=$(omarchy_restore_get RECOVER_TRIES)
+      if [ "$same" != 1 ] && [ -n "$oneshot" ] && [ "$booted" != "$oneshot" ] && [ "${tries:-0}" -lt 2 ]; then
+        omarchy_restore_set RECOVER_TRIES $((${tries:-0} + 1))
+        sync
+        umount "$top"
+        omarchy_restore_oneshot "$oneshot"
+        omarchy_restore_reboot
+      fi
+      ;;
+    esac
+  fi
+
+  sync
+  umount "$top"
+}
+
+# The systemd unit's entry point (the install hook adds it when HOOKS has
+# systemd, where runtime hooks never run).
+case ${1:-} in
+systemd) systemd_run ;;
+esac
