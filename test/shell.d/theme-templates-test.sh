@@ -226,8 +226,8 @@ const alphaOverrideForms = resolve('mode = "dark"\naccent = "#ff0000"\nbackgroun
 for (const [key, expected] of Object.entries({ button_background: '#303030', button_foreground: '#e0e0e0', button_alternate_background: '#ffffff', button_negative: '#ff2222' })) {
   assertEqual(alphaOverrideForms[key], expected, `an #rrggbbaa ${key} override is normalized with alpha ignored`)
 }
-const paletteForms = resolve('mode = "dark"\naccent = "rgb(50, 100, 235)"\nbackground = "0XFF202020"\nforeground = " #f0f0f0 "\nred = "rgba(255, 68, 68, 1)"\ngreen = "#44cc88aa"\nblue = "0xFF3264EB"\nhyprland_active_border = "rgba(33ccffee) rgba(00ff99ee) 45deg"\nhyprland_inactive_border = "rgba(584e51aa)"\n')
-for (const [key, expected] of Object.entries({ accent: '#3264eb', background: '#202020', foreground: '#f0f0f0', red: '#ff4444', green: '#44cc88', blue: '#3264EB' })) {
+const paletteForms = resolve('mode = "dark"\naccent = "rgb(50, 100, 235)"\nbackground = "0XFF202020"\nforeground = " #f0f0f0 "\nred = "rgba(255, 68, 68, 1)"\ngreen = "#44cc88aa"\nblue = "0xFF3264EB"\ncyan = "rgba(18446744073709551616, 2, 3, 1)"\norange = "rgba(0000000005, 00255, 0000, 1)"\nhyprland_active_border = "rgba(33ccffee) rgba(00ff99ee) 45deg"\nhyprland_inactive_border = "rgba(584e51aa)"\n')
+for (const [key, expected] of Object.entries({ accent: '#3264eb', background: '#202020', foreground: '#f0f0f0', red: '#ff4444', green: '#44cc88', blue: '#3264EB', cyan: '#ff0203', orange: '#05ff00' })) {
   assertEqual(paletteForms[key], expected, `a supported ${key} palette form is normalized to #rrggbb`)
 }
 assertEqual(paletteForms.hyprland_active_border, 'rgba(33ccffee) rgba(00ff99ee) 45deg', 'a gradient border spec keeps its raw colors')

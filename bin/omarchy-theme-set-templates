@@ -96,7 +96,7 @@ color_to_shell_hex() {
     REPLY="#${color:1:6}"
   elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\(([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?\)$ ]]; then
     REPLY="#${BASH_REMATCH[1]}"
-  elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\(([0-9]+),([0-9]+),([0-9]+)(,[0-9.]+)?\)$ ]]; then
+  elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\(([0-9]+),([0-9]+),([0-9]+)(,([0-9]+([.][0-9]+)?|[.][0-9]+))?\)$ ]]; then
     r=${BASH_REMATCH[1]}
     g=${BASH_REMATCH[2]}
     b=${BASH_REMATCH[3]}
