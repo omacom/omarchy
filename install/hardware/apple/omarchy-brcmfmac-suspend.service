@@ -1,0 +1,18 @@
+[Unit]
+Description=Reset Broadcom Wi-Fi around suspend on affected Apple hardware
+Before=systemd-suspend.service
+StopWhenUnneeded=yes
+ConditionPathExists=/sys/bus/pci/drivers/brcmfmac
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/omarchy-system-suspend-brcmfmac pre
+# ExecStop is skipped when pre fails or times out; ExecStopPost still rebinds.
+ExecStopPost=/usr/bin/omarchy-system-suspend-brcmfmac post
+TimeoutStartSec=10s
+# A missing BCM4350 can need two PCI scans and two firmware probes.
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=systemd-suspend.service
