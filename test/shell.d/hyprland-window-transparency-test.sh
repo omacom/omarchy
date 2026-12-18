@@ -291,3 +291,30 @@ for cmd in omarchy-restart-helix omarchy-restart-opencode omarchy-restart-termin
   done <"$sig_log"
 done
 pass "signal reloaders use exact pkill -x and tolerate absent/exiting processes"
+
+# One Kitty accepts remote colors, another has no socket. Only the latter
+# should lose its zoom to a full reload on a theme change.
+kitty_conf="$home_dir/.config/kitty/kitty.conf"
+kitty_theme="$home_dir/.local/state/omarchy/current/theme/kitty.conf"
+mkdir -p "${kitty_conf%/*}" "${kitty_theme%/*}"
+cp "$ROOT/config/kitty/kitty.conf" "$kitty_conf"
+echo 'foreground #abcdef' >>"$kitty_conf"
+echo 'foreground #123456' >"$kitty_theme"
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$tmpdir/omarchy-kitty-101"
+printf '#!/bin/bash\necho 101 102\n' >"$sig_bin/pgrep"
+printf '#!/bin/bash\necho "$*" >>"$SIG_LOG"\n' >"$sig_bin/kitten"
+chmod +x "$sig_bin/kitten"
+reload_terminals() {
+  : >"$sig_log"
+  HOME="$home_dir" KITTY_CONFIG_DIRECTORY="${kitty_conf%/*}" XDG_RUNTIME_DIR="$tmpdir" SIG_LOG="$sig_log" \
+    PATH="$sig_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-restart-terminal"
+}
+OMARCHY_KITTY_COLORS_ONLY=1 reload_terminals
+grep -Fq "set-colors --all --configured $kitty_theme $kitty_conf" "$sig_log" || fail "Kitty applies personal colors after the theme"
+[[ $(grep SIGUSR1 "$sig_log") == "-SIGUSR1 -x -p 102 kitty" ]] || fail "only the Kitty without a socket reloads"
+reload_terminals
+grep -qx -- '-SIGUSR1 -x kitty' "$sig_log" || fail "an explicit restart reloads the full Kitty config"
+echo 'include personal.conf' >>"$kitty_conf"
+OMARCHY_KITTY_COLORS_ONLY=1 reload_terminals
+grep -qx -- '-SIGUSR1 -x kitty' "$sig_log" || fail "Kitty resolves additional includes itself"
+pass "Kitty preserves zoom for theme colors and reloads other configuration changes"
