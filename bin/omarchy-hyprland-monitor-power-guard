@@ -725,11 +725,15 @@ disable_suspended() {
   probe_power "$bus" "$output" || true
   case $DDC_STATUS in
     on)
-      clear_unreachable "$output"
       restore_output "$output" || true
       return 0
       ;;
     off)
+      if resume_grace_active; then
+        clear_unreachable "$output"
+        log "resume grace is active; leaving $output enabled while its monitor wakes"
+        return 0
+      fi
       clear_unreachable "$output"
       disable_existing "$output"
       return 0
@@ -754,11 +758,15 @@ disable_suspended() {
   probe_power "$bus" "$output" || true
   case $DDC_STATUS in
     on)
-      clear_unreachable "$output"
       restore_output "$output" || true
       return 0
       ;;
     off)
+      if resume_grace_active; then
+        clear_unreachable "$output"
+        log "resume grace is active; keeping $output enabled and its saved state"
+        return 0
+      fi
       clear_unreachable "$output"
       disable_existing "$output"
       return 0
@@ -814,9 +822,13 @@ restore_layout_for() {
 restore_output() {
   local output=$1 other
   restore_layout_for "$output" || return 1
-  clear_unreachable "$output"
 
   if ! ddc_verified_on "$output"; then
+    if resume_grace_active; then
+      log "resume grace is active; keeping $output enabled and its saved state"
+      RESTORE_UNTIL[$output]=$((EPOCHSECONDS + 30))
+      return 1
+    fi
     if [[ $DDC_STATUS == "off" ]]; then
       other=$(other_live_output_count "$output") || other=0
       is_int "$other" || other=0
@@ -922,7 +934,6 @@ check_suspended() {
     if jq -e '.disabled == true' <<<"$monitor" >/dev/null 2>&1; then
       probe_power "$bus" "$output" || true
       if [[ $DDC_STATUS == "on" ]]; then
-        clear_unreachable "$output"
         restore_output "$output" || true
       fi
     else
@@ -1101,7 +1112,7 @@ main() {
   flock -w "$LOCK_WAIT" 9 || die "another monitor power guard instance is running"
 
   if [[ $MODE == "restore" ]]; then
-    load_monitors || true
+    load_monitors || die "could not read the Hyprland monitor list"
     restore_all || exit 1
     exit 0
   fi

@@ -627,6 +627,70 @@ fi
 pass "turning the guard off uses the safe layout for a replacement monitor"
 
 reset_state
+run_toggle on >/dev/null 2>&1 || fail "toggle on before the monitor-read failure test"
+printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the monitor-read failure test"
+assert_disabled HDMI-A-1
+mv "$monitors" "$monitors.saved"
+if run_guard --restore-all >"$guard_log" 2>&1; then
+  mv "$monitors.saved" "$monitors"
+  fail "--restore-all fails when Hyprland's monitor list cannot be read"
+fi
+mv "$monitors.saved" "$monitors"
+assert_state_exists
+assert_disabled HDMI-A-1
+printf 'VCP D6 SNC x01\nVCP D6 SNC x01\n' >"$ddc_sequence"
+run_guard --restore-all >"$guard_log" 2>&1 || fail "--restore-all retries after a failed monitor read"
+assert_enabled HDMI-A-1
+assert_state_absent
+run_toggle off >/dev/null 2>&1 || fail "toggle off after a monitor-read failure retry"
+pass "a failed monitor read keeps saved state for --restore-all to retry"
+
+reset_state
+printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the restore timeout test"
+printf 'VCP D6 SNC x01\nERR:timeout\nERR:timeout\n' >"$ddc_sequence"
+: >"$ddc_counter"
+run_guard --once >"$guard_log" 2>&1 || fail "guard probes a suspended output during a restore timeout"
+assert_enabled HDMI-A-1
+assert_state_exists
+backdate_unreachable HDMI-A-1
+: >"$ddc_counter"
+printf 'VCP D6 SNC x01\nERR:timeout\nERR:timeout\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard disables after a sustained restore timeout"
+assert_disabled HDMI-A-1
+assert_state_exists
+pass "restore verification probes keep the timeout history until it is sustained"
+
+# A monitor that wakes already answering off must wait out resume grace too.
+reset_state
+printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the resume off test"
+set_output HDMI-A-1 false
+printf 'VCP D6 SNC x04\n' >"$ddc_sequence"
+: >"$ddc_counter"
+MONITOR_POWER_GUARD_RESUME_GRACE=5 run_guard --once >"$guard_log" 2>&1 ||
+  fail "guard honors resume grace when an enabled output answers off"
+assert_enabled HDMI-A-1
+assert_state_exists
+grep -F 'resume grace is active' "$guard_log" >/dev/null ||
+  fail "resume grace skips re-disabling an enabled output that answers off"
+pass "resume grace keeps a waking output enabled when DDC answers off"
+
+reset_state
+printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
+run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the restore-off grace test"
+printf 'VCP D6 SNC x01\nVCP D6 SNC x04\n' >"$ddc_sequence"
+: >"$ddc_counter"
+MONITOR_POWER_GUARD_RESUME_GRACE=5 run_guard --once >"$guard_log" 2>&1 ||
+  fail "guard honors resume grace when restore verification answers off"
+assert_enabled HDMI-A-1
+assert_state_exists
+grep -F 'resume grace is active' "$guard_log" >/dev/null ||
+  fail "restore verification honors resume grace when DDC answers off"
+pass "resume grace keeps a restored output enabled when verification answers off"
+
+reset_state
 run_toggle on >/dev/null 2>&1 || fail "toggle on before the restore-failure test"
 printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
 run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the restore-failure test"
