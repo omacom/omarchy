@@ -1,0 +1,17 @@
+#!/bin/bash
+# Carries the hook that unloads the early-loaded NVIDIA driver before a
+# hibernation image is restored (etc/initcpio/hooks/omarchy-nvidia-resume).
+# It needs nothing of its own: rmmod and modprobe come with the base hook's
+# kmod, and the rest are busybox applets.
+
+build() {
+  add_runscript
+}
+
+help() {
+  cat <<HELPEOF
+Unloads the NVIDIA modules right before the resume hook when the swap at
+resume= and resume_offset= holds a hibernation image, so the restore is not
+refused by the early-loaded driver. Goes immediately before resume.
+HELPEOF
+}
