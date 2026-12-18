@@ -431,9 +431,13 @@ if cmd[:1] == ["pair"] and len(cmd) >= 2:
     mac = cmd[1].upper()
     prefix = {"AA:BB:CC:DD:EE:03": "speaker", "AA:BB:CC:DD:EE:04": "beacon"}.get(mac)
     if prefix:
+        if read_s(f"{prefix}_paired", "no") == "yes":
+            write_s(f"{prefix}_connected", "yes")
+            raise SystemExit(0)
         write_s(f"{prefix}_paired", "yes")
         if os.environ.get("TEST_UNBONDED_PAIR") == "1":
             write_s(f"{prefix}_bonded", "no")
+            write_s(f"{prefix}_connected", "yes")
         elif read_s(f"{prefix}_bonded", ""):
             write_s(f"{prefix}_bonded", "yes" if read_s("pairable", "yes") == "yes" else "no")
     raise SystemExit(0)
@@ -478,6 +482,8 @@ if cmd[:1] == ["disconnect"] and len(cmd) >= 2:
     elif mac == "AA:BB:CC:DD:EE:02":
         write_s("mouse_connected", "no")
     elif mac == "AA:BB:CC:DD:EE:03":
+        if read_s("speaker_connected", "no") == "yes" and read_s("speaker_bonded", "") == "no":
+            write_s("speaker_paired", "no")
         write_s("speaker_connected", "no")
     raise SystemExit(0)
 
@@ -526,7 +532,7 @@ chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/rfkill" "$cli_tmp/bin/systemc
 
 bt_cli() {
   PATH="$cli_tmp/bin:$ROOT/bin:$PATH" TEST_STATE_DIR="$BT_STATE_DIR" \
-    XDG_RUNTIME_DIR="$BT_STATE_DIR" \
+    XDG_RUNTIME_DIR="${TEST_RUNTIME_DIR:-$BT_STATE_DIR}" \
     OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 "$ROOT/bin/omarchy-bluetooth" "$@"
 }
 
@@ -602,6 +608,16 @@ grep -q "bluetoothctl trust AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "p
 grep -q "bluetoothctl --timeout 20 connect AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "pair connects device"
 pass "bluetooth CLI pair pairs, trusts, and connects a device resolved by name"
 
+mkdir -m 0777 "$cli_tmp/shared-runtime"
+: >"$BT_STATE_DIR/bt.log"
+status=0
+err=$(TEST_RUNTIME_DIR="$cli_tmp/shared-runtime" bt_cli pair "JBL Go 3" 2>&1) || status=$?
+(( status == 1 )) || fail "pair should reject a writable shared runtime directory" "$err"
+grep -q "requires a user-owned runtime directory" <<<"$err" || fail "pair should report the invalid runtime directory" "$err"
+grep -Eq '^bluetoothctl (trust|--timeout 20 connect)' "$BT_STATE_DIR/bt.log" &&
+  fail "pair should leave the device alone when it cannot acquire a safe lock"
+pass "bluetooth CLI pair requires a private runtime directory for locking"
+
 printf 'no\n' >"$BT_STATE_DIR/pairable"
 printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
 printf 'no\n' >"$BT_STATE_DIR/speaker_bonded"
@@ -659,9 +675,9 @@ grep -qx "bluetoothctl pairable off" "$BT_STATE_DIR/bt.log" || fail "pair restor
 [[ $(cat "$BT_STATE_DIR/speaker_trusted") == "no" ]] || fail "unbonded device must remain untrusted"
 pass "bluetooth CLI pair rejects non-bonded pairing without trusting or connecting and restores pairable"
 
-# Re-pairing a device stuck in Paired: yes, Bonded: no should bond it.
+# Disconnecting a temporary pair lets BlueZ negotiate a bond.
 : >"$BT_STATE_DIR/bt.log"
-out=$(bt_cli pair "JBL Go 3" --json)
+out=$(bt_cli pair "JBL Go 3" --json) || fail "pair should repair a temporary pairing"
 python3 - "$out" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])

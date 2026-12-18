@@ -24,7 +24,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 
 USAGE = """\
@@ -237,8 +236,8 @@ def ensure_powered() -> None:
     run_cmd([power_bin(), "on"], timeout=15, check=True)
 
 
-def default_controller(controllers: list[dict] | None = None) -> dict | None:
-    ctrls = controllers if controllers is not None else read_controllers()
+def default_controller() -> dict | None:
+    ctrls = read_controllers()
     for ctrl in ctrls:
         if ctrl["default"]:
             return ctrl
@@ -260,18 +259,24 @@ def ensure_pairable() -> bool:
 
 @contextlib.contextmanager
 def pair_lock():
-    runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "").strip()
-    if runtime_dir and os.path.isdir(runtime_dir) and os.access(runtime_dir, os.W_OK):
-        lock_path = os.path.join(runtime_dir, "omarchy-bluetooth-pair.lock")
-    else:
-        lock_path = os.path.join(tempfile.gettempdir(), f"omarchy-bluetooth-pair-{os.getuid()}.lock")
-    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    uid = os.getuid()
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{uid}"
+    dir_fd = os.open(runtime_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(dir_fd)
+        if info.st_uid != uid or info.st_mode & 0o022:
+            raise RuntimeError("Bluetooth pairing requires a user-owned runtime directory")
+        fd = os.open(
+            "omarchy-bluetooth-pair.lock",
+            os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW,
+            0o600,
+            dir_fd=dir_fd,
+        )
+    finally:
+        os.close(dir_fd)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+        yield
     finally:
         os.close(fd)
 
@@ -636,8 +641,13 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         ensure_powered()
         with pair_lock():
             current, bonded_reported = read_device_state(addr)
-            state = current or dev
-            if not state["paired"] or (bonded_reported and not state["bonded"]):
+            if current and current["paired"] and bonded_reported and not current["bonded"]:
+                # BlueZ's pair command connects instead when Paired is already set.
+                bt_cmd(["--timeout", "10", "disconnect", addr], timeout=15)
+                current, _ = read_device_state(addr)
+                if current and current["paired"] and not current["bonded"]:
+                    raise RuntimeError(f"forget {label} ({addr}) before trying to pair again")
+            if not current or not current["paired"]:
                 enabled_pairable = ensure_pairable()
                 try:
                     bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
