@@ -146,6 +146,16 @@ done
 [[ $(<"$state/icons/hype.svg") != "shipped" && ! -e $apps/custom-app.svg ]] || fail "a theme supplies the icons' colors and no icons of its own"
 [[ $(<"$state/icons/plain.svg") == "<svg>#"* && -L $apps/plain.svg ]] || fail "a user's icon template lies over the built-in set's"
 [[ $(<"$state/icons/gliff.svg") == "drawn" ]] || fail "a user's finished icon replaces the built-in set's template"
+
+# The Bilibili launcher asks for a namespaced icon. Both theme sets need a
+# template with that exact name, or the launcher falls back to the unthemed
+# packaged PNG; the packaged PNG must exist too.
+icon=$(sed -n 's/^Icon=//p' "$ROOT/applications/Bilibili.desktop")
+for set in papercraft arcade; do
+  [[ -f $ROOT/icons/$set/$icon.svg.tpl ]] || fail "the Bilibili launcher has a $set template for $icon"
+done
+[[ -f $ROOT/applications/icons/$icon.png ]] || fail "the Bilibili launcher has a packaged PNG for $icon"
+pass "the Bilibili launcher uses a namespaced icon with templates in both sets and a packaged PNG"
 [[ $(readlink "$apps/omawrite.svg") == "$state/icons/omawrite.svg" ]] || fail "app icons link over the packaged ones"
 [[ $(<"$apps/omacut.svg") == "mine" ]] || fail "app icons leave an icon the user put there"
 [[ $(readlink "$apps/omacalc.svg") == "$state/icons/omacalc.svg" ]] || fail "app icons replace a dangling link at their name"
