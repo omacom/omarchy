@@ -348,3 +348,19 @@ split_reset 'printf "updated\n" >"$ESP_MNT/EFI/BOOT/BOOTX64.EFI"
   fail "the XBOOTLDR partition gets this system's images back" "$(ls "$test_tmp/xbootldr/EFI/Linux")"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == updated ]] || fail "Windows' fallback loader isn't rewritten"
 pass "a reset that fails beside an XBOOTLDR partition restores both partitions and leaves Windows' files alone"
+
+# efi_entry_for matches lowercase EFI loader paths across locales.
+new_machine
+printf '0003\tsystemd-boot\tFile(\\efi\\systemd\\systemd-bootx64.efi)\n' >"$test_tmp/nvram/entries"
+run_factory_entry() {
+  run_reset 'entry=$(efi_entry_for '\''\EFI\systemd\'\''); [[ $entry == 0003 ]]'
+}
+
+LC_ALL=C run_factory_entry || fail "efi_entry_for finds entry with lowercase loader path in C locale"
+
+if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $tr_locale ]]; then
+  LC_ALL=$tr_locale run_factory_entry || fail "efi_entry_for finds entry with lowercase loader path in Turkish locale"
+  pass "efi_entry_for matches lowercase EFI loader paths in Turkish locale and C"
+else
+  skip "Turkish locale not available for efi_entry_for test"
+fi
