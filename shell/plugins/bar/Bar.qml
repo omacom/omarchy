@@ -42,6 +42,9 @@ Item {
   // killing the entire shell. Hidden panels stay mapped but park off-screen
   // without an exclusion zone; updated by the FileView watcher further down.
   property bool barHidden: false
+  // Mirrors the on-disk `bar.locked` flag so pointer-driven reorder and
+  // removal stay off while the bar is locked. Updated by applyBarConfig.
+  property bool barLocked: false
   readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
   property string home: Quickshell.env("HOME")
   property string stateHome: home + "/.local/state"
@@ -290,6 +293,7 @@ Item {
     api.position = Qt.binding(function() { return root.position })
     api.vertical = Qt.binding(function() { return root.vertical })
     api.barHidden = Qt.binding(function() { return root.barHidden })
+    api.barLocked = Qt.binding(function() { return root.barLocked })
     api.sessionLocked = Qt.binding(function() { return root.sessionLocked })
     api.barSize = Qt.binding(function() { return root.barSize })
     api.transparent = Qt.binding(function() { return root.transparent })
@@ -847,6 +851,10 @@ Item {
     // opaque, glassy or none; a config from before background says
     // transparent instead.
     var look = config.background || (config.transparent === false ? "opaque" : "none")
+    barLocked = config.locked === true
+    // onPositionChanged stops updating the target once locked; drop a drag
+    // already in flight instead of letting release settle or remove it.
+    if (barLocked && barDragSource) clearBarDrag()
     setRequestedTransparency(look === "none")
     // A bar going clear waits for its text color before dropping its
     // background, so a glassy one stays glassy until then rather than
@@ -3450,7 +3458,7 @@ Item {
       }
 
       onPositionChanged: function(mouse) {
-        if (!canReorder || !(mouse.buttons & Qt.LeftButton)) return
+        if (!canReorder || root.barLocked || !(mouse.buttons & Qt.LeftButton)) return
 
         var distance = Math.abs(mouse.x - pressedX) + Math.abs(mouse.y - pressedY)
         if (distance >= dragThreshold) {
