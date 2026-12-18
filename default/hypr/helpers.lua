@@ -191,12 +191,12 @@ function o.bind(keys, description, dispatcher, options)
     dispatcher = hl.dsp.exec_cmd(dispatcher)
   end
 
-  hl.bind(keys, dispatcher, opts)
+  return hl.bind(keys, dispatcher, opts)
 end
 
 function o.rebind(keys, description, dispatcher, options)
   hl.unbind(keys)
-  o.bind(keys, description, dispatcher, options)
+  return o.bind(keys, description, dispatcher, options)
 end
 
 function o.launch(command)

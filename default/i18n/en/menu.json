@@ -223,6 +223,12 @@
   "appearance.windows.one-window-ratio-off": {
     "label": "1-Window Ratio Off"
   },
+  "appearance.windows.snapping-on": {
+    "label": "Window Snapping On"
+  },
+  "appearance.windows.snapping-off": {
+    "label": "Window Snapping Off"
+  },
   "appearance.voice-effect": {
     "label": "Voice Effect"
   },

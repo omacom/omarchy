@@ -36,6 +36,9 @@ local LONE_SHARE = 0.8
 
 local M = {}
 
+-- What window snapping looks for (window-snapping.lua).
+M.WORKSPACE_TAG = WORKSPACE_TAG
+
 local modes = {}
 local default_mode = nil
 local watching = false
