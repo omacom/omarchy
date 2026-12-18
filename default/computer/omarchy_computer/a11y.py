@@ -20,6 +20,8 @@ INTERACTIVE = {
   "slider", "spin button", "toolbar button", "tool bar button",
 }
 TEXT_ROLES = {"entry", "password text", "text", "paragraph", "document text", "terminal", "editbar"}
+# Named by a title, which says what they show, not what they take: read() looks inside whatever it says.
+TITLED_ROLES = {"frame", "window", "document web", "document frame"}
 LABEL_ROLES = {"label", "static", "heading", "caption", "status bar", "tool tip", "notification", "title bar", "paragraph", "text"}
 # Chromium gives text and structure a click action of their own; they are still not controls.
 NOT_CONTROLS = {"document web", "document frame", "heading", "static", "label", "paragraph", "section", "panel", "filler", "image", "list", "form", "table", "row header", "column header", "frame", "window"}
@@ -1281,7 +1283,8 @@ def read(window: str | None = None, limit: int = 20000, *, own: bool = False) ->
     if any(path[: len(h)] == h for h in hidden):
       continue
     if _secret(node, role):
-      hidden.append(path)  # nor anything inside it
+      if role not in TITLED_ROLES:
+        hidden.append(path)  # nor anything inside it
       continue
     count = 0
     if "Text" in _interfaces(node):

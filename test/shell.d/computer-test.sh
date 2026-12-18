@@ -570,6 +570,13 @@ form.children = [Tree("entry", "Note", text="beta"), Tree("entry", "Note", text=
 assert a11y._from_ref(4, only="0xf")[1] is form.children[0]
 hypr.windows = real_windows
 own.unlink()
+# A window or page titled for a password is read, but not a field in it that takes one or sits in a panel named for one, nor a heading naming one.
+policy = Tree("frame", "Reset your password - Browser", Tree("document web", "Reset your password",
+              Tree("paragraph", "", text="Rotate keys yearly."), Tree("heading", "One-time code: 123456"),
+              Tree("panel", "Password", Tree("text", "", text="hunter2")),
+              Tree("password text", "", Tree("static", "s3cret")), Tree("entry", "PIN", text="4821"), text="Your PIN is 4821"))
+a11y.Target = lambda w: fake_target(policy)
+assert a11y.read("fake")["text"] == "Rotate keys yearly.", a11y.read("fake")
 a11y._atspi, a11y.Target, hypr.find = real_atspi, real_target, real_find
 
 # A second layout adds only what the first lacks, on its own group.
