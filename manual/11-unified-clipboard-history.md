@@ -1,12 +1,12 @@
 # Clipboard
 
-Omarchy gives you one set of clipboard hotkeys that work (almost) everywhere, including the terminal, plus a clipboard history that holds both text and images.
+Omarchy uses the same copy and paste hotkeys in its terminals and desktop apps. Clipboard history holds both text and images.
 
 | Hotkey | Function |
 | ------- | ----------- |
-| `Super + A` | Select all |
+| `Super + A` | Select all in apps that support `Ctrl + A` |
 | `Super + C` | Copy |
-| `Super + X` | Cut |
+| `Super + X` | Cut (outside the terminal) |
 | `Super + V` | Paste |
 | `Super + Ctrl + V` | Clipboard history |
 
