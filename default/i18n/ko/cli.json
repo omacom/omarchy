@@ -457,6 +457,8 @@
   "t3code.nightly": "나이틀리",
   "t3code.selectChannel": "어떤 채널에서 T3 Code를 설치할까요?",
   "t3code.stable": "안정",
+  "tailscale.bridgeGitConfigFailed": "Tailscale 브리지용 Git 프록시를 활성화할 수 없습니다",
+  "tailscale.bridgeGitConfigHint": "Git 전역 설정을 수정하고 %1로 다시 시도하세요",
   "tailscale.bridgeRestartBrowser": "%1을 위해 브라우저 다시 시작",
   "tailscale.bridgeRestartBrowserAction": "브라우저 다시 시작",
   "tailscale.bridgeRestartBrowserHint": "시작하면 브리지 웹사이트가 적용됩니다",

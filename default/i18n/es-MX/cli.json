@@ -469,6 +469,8 @@
   "t3code.nightly": "Nocturna",
   "t3code.selectChannel": "¿Desde qué canal instalar T3 Code?",
   "t3code.stable": "Estable",
+  "tailscale.bridgeGitConfigFailed": "No se pudo activar el proxy de Git para los puentes de Tailscale",
+  "tailscale.bridgeGitConfigHint": "Corrige la configuración global de Git y vuelve a intentarlo con %1",
   "tailscale.bridgeRestartBrowser": "Reinicia el navegador para %1",
   "tailscale.bridgeRestartBrowserAction": "Reiniciar navegador",
   "tailscale.bridgeRestartBrowserHint": "Al iniciar, carga los sitios web del puente",

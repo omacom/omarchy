@@ -463,6 +463,8 @@
   "t3code.nightly": "Næturútgáfa",
   "t3code.selectChannel": "Af hvaða rás á að setja upp T3 Code?",
   "t3code.stable": "Stöðug",
+  "tailscale.bridgeGitConfigFailed": "Ekki tókst að virkja Git-milliþjóninn fyrir Tailscale-brýr",
+  "tailscale.bridgeGitConfigHint": "Lagaðu víðværar stillingar Git og reyndu aftur með %1",
   "tailscale.bridgeRestartBrowser": "Endurræstu vafrann fyrir %1",
   "tailscale.bridgeRestartBrowserAction": "Endurræsa vafra",
   "tailscale.bridgeRestartBrowserHint": "Hann nær í vefsíður brúarinnar þegar hann ræsist",

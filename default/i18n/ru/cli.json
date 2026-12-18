@@ -475,6 +475,8 @@
   "t3code.nightly": "Ночная",
   "t3code.selectChannel": "Из какого канала установить T3 Code?",
   "t3code.stable": "Стабильная",
+  "tailscale.bridgeGitConfigFailed": "Не удалось включить прокси Git для мостов Tailscale",
+  "tailscale.bridgeGitConfigHint": "Исправьте глобальную конфигурацию Git и повторите с %1",
   "tailscale.bridgeRestartBrowser": "Перезапустите браузер для %1",
   "tailscale.bridgeRestartBrowserAction": "Перезапустить браузер",
   "tailscale.bridgeRestartBrowserHint": "При запуске он подхватит сайты моста",

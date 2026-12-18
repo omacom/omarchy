@@ -463,6 +463,8 @@
   "t3code.nightly": "Kila usiku",
   "t3code.selectChannel": "Sakinisha T3 Code kutoka chaneli ipi?",
   "t3code.stable": "Thabiti",
+  "tailscale.bridgeGitConfigFailed": "Imeshindwa kuwasha proksi ya Git kwa madaraja ya Tailscale",
+  "tailscale.bridgeGitConfigHint": "Rekebisha usanidi wa jumla wa Git na ujaribu tena kwa %1",
   "tailscale.bridgeRestartBrowser": "Anzisha upya kivinjari kwa %1",
   "tailscale.bridgeRestartBrowserAction": "Anzisha upya kivinjari",
   "tailscale.bridgeRestartBrowserHint": "Hupata tovuti za daraja inapoanza",

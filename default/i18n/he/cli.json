@@ -469,6 +469,8 @@
   "t3code.nightly": "לילי",
   "t3code.selectChannel": "מאיזה ערוץ להתקין את T3 Code?",
   "t3code.stable": "יציב",
+  "tailscale.bridgeGitConfigFailed": "לא ניתן להפעיל את פרוקסי Git עבור גישורי Tailscale",
+  "tailscale.bridgeGitConfigHint": "תקן את התצורה הגלובלית של Git ונסה שוב עם %1",
   "tailscale.bridgeRestartBrowser": "הפעל מחדש את הדפדפן עבור %1",
   "tailscale.bridgeRestartBrowserAction": "הפעל מחדש את הדפדפן",
   "tailscale.bridgeRestartBrowserHint": "עם ההפעלה הוא יטען את אתרי הגישור",

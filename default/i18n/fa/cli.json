@@ -463,6 +463,8 @@
   "t3code.nightly": "شبانه",
   "t3code.selectChannel": "T3 Code از کدام کانال نصب شود؟",
   "t3code.stable": "پایدار",
+  "tailscale.bridgeGitConfigFailed": "فعال‌سازی پروکسی Git برای پل‌های Tailscale نشد",
+  "tailscale.bridgeGitConfigHint": "پیکربندی سراسری Git را اصلاح کنید و با %1 دوباره تلاش کنید",
   "tailscale.bridgeRestartBrowser": "راه‌اندازی مجدد مرورگر برای %1",
   "tailscale.bridgeRestartBrowserAction": "راه‌اندازی مجدد مرورگر",
   "tailscale.bridgeRestartBrowserHint": "هنگام شروع، وب‌سایت‌های پل را بارگذاری می‌کند",

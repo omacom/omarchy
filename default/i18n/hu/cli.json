@@ -463,6 +463,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Melyik csatornáról telepítsem a T3 Code-ot?",
   "t3code.stable": "Stabil",
+  "tailscale.bridgeGitConfigFailed": "Nem sikerült engedélyezni a Git proxyt a Tailscale-hidakhoz",
+  "tailscale.bridgeGitConfigHint": "Javítsd ki a Git globális konfigurációját, és próbáld újra ezzel: %1",
   "tailscale.bridgeRestartBrowser": "Indítsd újra a böngészőt ehhez: %1",
   "tailscale.bridgeRestartBrowserAction": "Böngésző újraindítása",
   "tailscale.bridgeRestartBrowserHint": "Újraindításkor betölti a híd webhelyeit",

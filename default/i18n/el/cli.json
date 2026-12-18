@@ -463,6 +463,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Από ποιο κανάλι να εγκατασταθεί το T3 Code;",
   "t3code.stable": "Σταθερή",
+  "tailscale.bridgeGitConfigFailed": "Δεν ήταν δυνατή η ενεργοποίηση του διακομιστή μεσολάβησης Git για τις γέφυρες Tailscale",
+  "tailscale.bridgeGitConfigHint": "Διορθώστε την καθολική διαμόρφωση του Git και δοκιμάστε ξανά με το %1",
   "tailscale.bridgeRestartBrowser": "Επανεκκίνηση του προγράμματος περιήγησης για το %1",
   "tailscale.bridgeRestartBrowserAction": "Επανεκκίνηση προγράμματος περιήγησης",
   "tailscale.bridgeRestartBrowserHint": "Θα φορτώσει τους ιστότοπους της γέφυρας κατά την εκκίνηση",

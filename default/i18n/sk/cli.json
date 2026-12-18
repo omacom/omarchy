@@ -469,6 +469,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Z ktorého kanála nainštalovať T3 Code?",
   "t3code.stable": "Stabilná",
+  "tailscale.bridgeGitConfigFailed": "Nepodarilo sa zapnúť Git proxy pre premostenia Tailscale",
+  "tailscale.bridgeGitConfigHint": "Opravte globálnu konfiguráciu Gitu a skúste to znova s %1",
   "tailscale.bridgeRestartBrowser": "Reštartujte prehliadač pre %1",
   "tailscale.bridgeRestartBrowserAction": "Reštartovať prehliadač",
   "tailscale.bridgeRestartBrowserHint": "Pri spustení si prevezme webové stránky premostenia",

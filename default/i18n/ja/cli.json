@@ -457,6 +457,8 @@
   "t3code.nightly": "ナイトリー版",
   "t3code.selectChannel": "T3 Code をどのチャンネルからインストールしますか？",
   "t3code.stable": "安定版",
+  "tailscale.bridgeGitConfigFailed": "Tailscaleブリッジ用のGitプロキシを有効にできませんでした",
+  "tailscale.bridgeGitConfigHint": "Gitのグローバル設定を修正し、%1で再試行してください",
   "tailscale.bridgeRestartBrowser": "%1用にブラウザを再起動",
   "tailscale.bridgeRestartBrowserAction": "ブラウザを再起動",
   "tailscale.bridgeRestartBrowserHint": "起動時にブリッジのウェブサイトが反映されます",

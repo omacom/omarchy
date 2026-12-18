@@ -457,6 +457,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Pasang T3 Code daripada saluran mana?",
   "t3code.stable": "Stabil",
+  "tailscale.bridgeGitConfigFailed": "Tidak dapat mendayakan proksi Git untuk jambatan Tailscale",
+  "tailscale.bridgeGitConfigHint": "Betulkan konfigurasi global Git dan cuba semula dengan %1",
   "tailscale.bridgeRestartBrowser": "Mulakan semula pelayar untuk %1",
   "tailscale.bridgeRestartBrowserAction": "Mulakan semula pelayar",
   "tailscale.bridgeRestartBrowserHint": "Ia memuatkan laman web jambatan apabila dimulakan",

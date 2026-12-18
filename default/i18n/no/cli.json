@@ -463,6 +463,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Installer T3 Code fra hvilken kanal?",
   "t3code.stable": "Stabil",
+  "tailscale.bridgeGitConfigFailed": "Kunne ikke aktivere Git-proxyen for Tailscale-broer",
+  "tailscale.bridgeGitConfigHint": "Fiks den globale Git-konfigurasjonen og prøv på nytt med %1",
   "tailscale.bridgeRestartBrowser": "Start nettleseren på nytt for %1",
   "tailscale.bridgeRestartBrowserAction": "Start nettleseren på nytt",
   "tailscale.bridgeRestartBrowserHint": "Den plukker opp Bridge-nettsidene ved oppstart",

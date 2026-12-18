@@ -463,6 +463,8 @@
   "t3code.nightly": "নাইটলি",
   "t3code.selectChannel": "কোন চ্যানেল থেকে T3 Code ইনস্টল করবেন?",
   "t3code.stable": "স্টেবল",
+  "tailscale.bridgeGitConfigFailed": "Tailscale ব্রিজগুলোর জন্য Git প্রক্সি চালু করা যায়নি",
+  "tailscale.bridgeGitConfigHint": "Git-এর গ্লোবাল কনফিগ ঠিক করে %1 দিয়ে আবার চেষ্টা করুন",
   "tailscale.bridgeRestartBrowser": "%1-এর জন্য ব্রাউজার আবার চালু করুন",
   "tailscale.bridgeRestartBrowserAction": "ব্রাউজার আবার চালু করুন",
   "tailscale.bridgeRestartBrowserHint": "চালু হলে এটি ব্রিজের ওয়েবসাইটগুলো পেয়ে যায়",
