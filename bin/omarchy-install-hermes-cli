@@ -472,8 +472,16 @@ fi
 if [[ $runtime_present == "false" ]]; then
   echo "Setting up the Hermes runtime..."
   # npx stops to ask before fetching Playwright for the browser tools, and in
-  # the terminal the menu opens for this nobody is there to say yes.
-  npm_config_yes=true bash /usr/share/hermes-desktop/install.sh --skip-setup --branch main --commit "$release_commit" --force-commit --dir "$runtime" --hermes-home "$HERMES_HOME"
+  # the terminal the menu opens for this nobody is there to say yes. Skip the
+  # optional Computer Use driver when the packaged installer supports it:
+  # upstream's installer leaves cua-driver running with cwd in $HERMES_HOME
+  # (blocking removal) and writes MCP entries and skill links into unrelated
+  # agent configs. Hermes lazy-installs it on demand if Computer Use is enabled.
+  install_args=(--skip-setup --branch main --commit "$release_commit" --force-commit --dir "$runtime" --hermes-home "$HERMES_HOME")
+  if grep -qF -- '--skip-computer-use' /usr/share/hermes-desktop/install.sh; then
+    install_args+=(--skip-computer-use)
+  fi
+  npm_config_yes=true bash /usr/share/hermes-desktop/install.sh "${install_args[@]}"
   if ! runtime_ready; then
     echo "Hermes runtime setup did not complete. Re-run this command after resolving the installer error." >&2
     exit 1
