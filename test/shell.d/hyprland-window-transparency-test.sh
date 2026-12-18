@@ -207,26 +207,34 @@ if command -v script >/dev/null; then
 
   printf '[colors-dark]\nbackground=102030\n' >"$foot_theme/foot.ini"
   mkdir -p "$foot_home/.config/foot"
-  printf '[colors-dark]\nalpha=0.7\n' >"$foot_home/.config/foot/foot.ini"
+  printf '[colors-dark]\nalpha = 0.7\n' >"$foot_home/.config/foot/foot.ini"
   set_foot
   grep -qF $'\e]11;[70]#102030' "$tmpdir/typescript" || fail "running foot terminals take the user's foot.ini alpha when the theme sets none"
-  printf '# omarchy-glass begin\n[colors-dark]\nalpha=0.55\nblur=yes\n# omarchy-glass end\n' >>"$foot_theme/foot.ini"
+  printf '# omarchy-glass begin\n[colors-dark] # theme opacity\nalpha=0.55\nblur=yes\n# omarchy-glass end\n' >>"$foot_theme/foot.ini"
   set_foot
   grep -qF $'\e]11;[55]#102030' "$tmpdir/typescript" || fail "a theme foot.ini alpha still wins over the user's"
   pass "running foot terminals fall back to the user's foot.ini alpha"
 
-  # foot keeps a separate alpha per palette, so an alpha under the palette not
-  # in use must leave running terminals alone. The typescript only grows, so
-  # read the alpha from the latest retint.
+  # The typescript only grows, so read the alpha from the latest retint.
   last_alpha() {
     sed -n 's/.*\x1b]11;\[\([0-9]*\)\].*/\1/p' "$tmpdir/typescript" | tail -n 1
   }
+
+  printf '[colors-dark]\nalpha=invalid\n' >"$foot_theme/foot.ini"
+  set_foot
+  [[ $(last_alpha) == "70" ]] || fail "an invalid theme alpha falls back to the user's alpha (got $(last_alpha))"
+  printf '[colors-dark]\nalpha=0.5 junk\n' >"$foot_theme/foot.ini"
+  set_foot
+  [[ $(last_alpha) == "70" ]] || fail "trailing text invalidates the theme alpha (got $(last_alpha))"
+  printf '[colors-dark\nalpha=0.5\n' >"$foot_theme/foot.ini"
+  set_foot
+  [[ $(last_alpha) == "70" ]] || fail "an unclosed palette header cannot set alpha (got $(last_alpha))"
 
   printf '[colors-dark]\nbackground=102030\n' >"$foot_theme/foot.ini"
   printf '[colors-light]\nalpha=0.1\n' >"$foot_home/.config/foot/foot.ini"
   set_foot
   [[ $(last_alpha) == "100" ]] || fail "an alpha under the inactive palette leaves running foot terminals opaque (got $(last_alpha))"
-  printf '[main]\ninitial-color-theme=light\n\n[colors-light]\nalpha=0.8\n' >"$foot_home/.config/foot/foot.ini"
+  printf 'initial-color-theme = light\n\n[colors-light]\nalpha=0.8\n' >"$foot_home/.config/foot/foot.ini"
   set_foot
   [[ $(last_alpha) == "80" ]] || fail "running foot terminals take the light palette alpha when it is the one in use (got $(last_alpha))"
 
@@ -235,7 +243,7 @@ if command -v script >/dev/null; then
   printf '[colors-dark]\nalpha=0.3\n' >"$foot_home/.config/foot/foot.ini"
   set_foot
   [[ $(last_alpha) == "60" ]] || fail "a theme foot.ini can pick the light palette (got $(last_alpha))"
-  pass "running foot terminals only take alpha from the palette in use"
+  pass "running foot terminals take alpha from the configured startup palette"
 
   # Restore the files the tests below start from.
   printf '[colors-dark]\nbackground=102030\n' >"$foot_theme/foot.ini"

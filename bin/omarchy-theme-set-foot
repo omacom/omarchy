@@ -5,6 +5,7 @@
 
 colors_toml=$HOME/.local/state/omarchy/current/theme/colors.toml
 foot_ini=$HOME/.local/state/omarchy/current/theme/foot.ini
+user_foot_ini=$HOME/.config/foot/foot.ini
 
 [[ -f $colors_toml ]] || exit 0
 
@@ -22,33 +23,34 @@ foot_osc=$(omarchy-theme-osc "$colors_toml")
 # Without one in the theme's foot.ini, a user's foot.ini alpha still reaches
 # running terminals as it does new ones.
 #
-# foot keeps a separate alpha per palette, and only the one in use may reach a
-# running terminal: an alpha under the inactive palette must not change its
-# opacity. foot starts on colors-dark unless [main] sets initial-color-theme,
-# which a theme's foot.ini may do as well as the user's.
+# Resolve alpha for the configured startup palette, which defaults to dark.
 read_ini() {
   awk -v section="$2" -v key="$3" '
+    BEGIN { current = "main" }
+    { sub(/[[:space:]]*(#.*)?$/, "") }
     /^[[:space:]]*\[/ {
       current = $0
-      gsub(/[][[:space:]]/, "", current)
+      sub(/^[[:space:]]*\[/, "", current)
+      if (!sub(/\]$/, "", current)) current = ""
       next
     }
-    current == section && match($0, "^[[:space:]]*" key "[[:space:]]*=") {
-      value = substr($0, RLENGTH + 1)
-      sub(/[[:space:]].*$/, "", value)
-      found = value
+    current == section && match($0, "^[[:space:]]*" key "[[:space:]]*=[[:space:]]*") {
+      found = substr($0, RLENGTH + 1)
     }
-    END { if (found != "") print found }
+    END {
+      if (key == "alpha" && (found !~ /^[-+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$/ || found + 0 < 0 || found + 0 > 1)) exit
+      if (found != "") print found
+    }
   ' "$1" 2>/dev/null
 }
 
-palette=$(read_ini "$HOME/.config/foot/foot.ini" main initial-color-theme)
+palette=$(read_ini "$user_foot_ini" main initial-color-theme)
 [[ -n $palette ]] || palette=$(read_ini "$foot_ini" main initial-color-theme)
 [[ $palette == "light" ]] || palette=dark
 
 alpha=$(read_ini "$foot_ini" "colors-$palette" alpha)
 if [[ -z $alpha ]]; then
-  alpha=$(read_ini "$HOME/.config/foot/foot.ini" "colors-$palette" alpha)
+  alpha=$(read_ini "$user_foot_ini" "colors-$palette" alpha)
 fi
 background=$(omarchy-theme-color --file "$colors_toml" background 2>/dev/null)
 if [[ -n $background ]]; then
