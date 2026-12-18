@@ -1512,8 +1512,8 @@ def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageR
 # model that answered, or a route's name: Claude Code fronts any endpoint
 # ANTHROPIC_BASE_URL names, and a MiniMax Code custom provider any baseURL.
 # Z.ai, Ollama, MiniMax, DeepSeek, Kimi, Alibaba's Model Studio, OpenRouter,
-# Synthetic and Kimchi each document pointing them at their own APIs, so the
-# host says whose tokens those turns are.
+# Experiential Labs, Synthetic and Kimchi each document pointing them at
+# their own APIs, so the host says whose tokens those turns are.
 
 # The hosts a harness is pointed at in place of its own service, by the
 # collector that bills them. A subdomain of one is the same service.
@@ -1534,6 +1534,9 @@ PROVIDER_HOSTS = {
   "alibabacloud.com": "qwen",
   "qwen.ai": "qwen",
   "openrouter.ai": "openrouter",
+  # Experiential Labs' Anthropic- and OpenAI-compatible APIs (/v1/messages,
+  # /v1/chat/completions).
+  "api.experientiallabs.ai": "experiential",
   # Synthetic's Anthropic- and OpenAI-compatible APIs (/anthropic, /openai/v1).
   "api.synthetic.new": "synthetic",
   # Kimchi's gateway in each region (llm.kimchi.dev, llm.eu.kimchi.dev), at

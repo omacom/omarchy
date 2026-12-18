@@ -31,7 +31,20 @@ cat >"$FAKE_OMARCHY/bin/omarchy-agent-usage-update" <<'EOF'
 echo '{"id":"update"}'
 EOF
 
-chmod +x "$FAKE_OMARCHY/bin/"omarchy-agent-usage-*
+mkdir -p "$TEST_HOME/.local/bin"
+
+cat >"$TEST_HOME/.local/bin/omarchy-agent-usage-extra" <<'EOF'
+#!/bin/bash
+echo '{"schemaVersion":1,"id":"extra","name":"Extra Agent","totalPrompts":1}'
+EOF
+
+# Same id as a packaged collector: the package's copy must run, not this one.
+cat >"$TEST_HOME/.local/bin/omarchy-agent-usage-good" <<'EOF'
+#!/bin/bash
+echo '{"id":"good","name":"Shadowed"}'
+EOF
+
+chmod +x "$FAKE_OMARCHY/bin/"omarchy-agent-usage-* "$TEST_HOME/.local/bin/"omarchy-agent-usage-*
 
 usage_dir="$TEST_HOME/.local/state/omarchy/agents/usage"
 
@@ -42,6 +55,14 @@ pass "update reports a failing collector"
 [[ $(jq -r '.name' "$usage_dir/good.json") == "Good Agent" ]] ||
   fail "update writes each collector's record to the usage directory"
 pass "update writes each collector's record to the usage directory"
+
+[[ $(jq -r '.name' "$usage_dir/extra.json") == "Extra Agent" ]] ||
+  fail "update runs a collector kept in ~/.local/bin"
+pass "update runs a collector kept in ~/.local/bin"
+
+[[ $(jq -r '.name' "$usage_dir/good.json") == "Good Agent" ]] ||
+  fail "a packaged collector wins a shared id over ~/.local/bin"
+pass "a packaged collector wins a shared id over ~/.local/bin"
 
 [[ ! -e $usage_dir/noisy.json ]] ||
   fail "update refuses records that are not valid JSON"
