@@ -68,6 +68,17 @@ function chargeThresholdActive(device, onBattery, states, rateFresh, limitState)
   return Number(d.changeRate || 0) <= 0.2 || Number(d.timeToFull || 0) >= 8 * 60 * 60
 }
 
+// Trust the plug signal while the battery catches up. After that, a battery
+// can still be discharging while UPower reports an external power source.
+function drawingFromBattery(device, onBattery, states, plugSettling) {
+  var d = device || {}
+  var s = states || {}
+  if (!d.isPresent) return false
+  if (onBattery) return true
+  if (plugSettling) return false
+  return d.state === s.Discharging
+}
+
 function batteryIcon(device, onBattery, states, rateFresh, limitState) {
   var d = device || {}
   if (!d.isPresent) return ""
@@ -249,6 +260,7 @@ if (typeof module !== "undefined") {
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
     chargeThresholdActive: chargeThresholdActive,
+    drawingFromBattery: drawingFromBattery,
     batteryIcon: batteryIcon,
     modeLabel: modeLabel,
     profileLabel: profileLabel,
