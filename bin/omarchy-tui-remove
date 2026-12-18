@@ -50,6 +50,11 @@ if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME ==
   echo "Invalid TUI name: $APP_NAME" >&2
   exit 1
 fi
+desktop_file="${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
+if [[ ! -f $desktop_file && ! -L $desktop_file ]]; then
+  echo "TUI launcher not found: $APP_NAME" >&2
+  exit 1
+fi
 
 safe_icon_name() {
   local name
@@ -64,7 +69,7 @@ safe_icon_name() {
 }
 
 icon_name=$(safe_icon_name "$APP_NAME")
-rm -f "${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
+rm -f "$desktop_file"
 rm -f "$ICON_DIR/$icon_name.png"
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
   rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
