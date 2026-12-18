@@ -156,17 +156,18 @@ esac
 SH
 
 # agy signs in to the keyring when it can reach one, else to a file in its
-# HOME, opening its page through $BROWSER as the real one does.
+# HOME, opening its page through $BROWSER as the real one does, and writes
+# what agy 1.6 does: the account's email beside its token, no id_token.
 cat >"$mock_bin/agy" <<'SH'
 #!/bin/bash
 [[ $1 == "login" ]] || exit 0
 [[ -n ${BROWSER:-} ]] && "$BROWSER" "https://accounts.google.com/o/oauth2/auth"
 [[ -n ${OMARCHY_TEST_LOGIN_UUID:-} ]] || exit 1
-claims=$(printf '{"sub":"%s","email":"%s"}' "$OMARCHY_TEST_LOGIN_UUID" "${OMARCHY_TEST_LOGIN_EMAIL:-agy@example.com}" | base64 -w0 | tr '+/' '-_' | tr -d '=')
-payload=$(printf '{"auth_method":"consumer","id_token":"h.%s.s","token":{"access_token":"at-%s","refresh_token":"rt-%s"}}' "$claims" "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_UUID")
+payload=$(printf '{"auth_method":"consumer","id_token_email":"%s","token":{"access_token":"at-%s","refresh_token":"rt-%s"}}' "${OMARCHY_TEST_LOGIN_EMAIL:-agy@example.com}" "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_UUID")
+# Like agy 1.6, it saves to a file of its own name, beside the older one.
 if ! printf '%s' "$payload" | secret-tool store --label="Antigravity CLI OAuth" service gemini username antigravity 2>/dev/null; then
   mkdir -p "$HOME/.gemini/antigravity-cli"
-  printf '%s' "$payload" >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+  printf '%s' "$payload" >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified"
 fi
 SH
 
@@ -1187,7 +1188,7 @@ pass "any account can be removed, the primary handing its role on"
     fail "an added Gemini account signs in through a private window opened as the person" "$(cat "$OMARCHY_TEST_BROWSER_LOG" "$OMARCHY_TEST_BROWSER_LOG.home")"
   # Like any added account, it's the one agy uses next.
   grep -q at-g-work "$keyring" && grep -q at-g-work "$live_file" || fail "the added Gemini account is seated in the keyring and agy's file"
-  grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" && [[ ! -e $accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token ]] ||
+  grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" && ! compgen -G "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token*" >/dev/null ||
     fail "Main waits in its own home while Work is seated, and Work's sign-in is kept in one place"
   grep -qx "Gemini now uses Work." "$test_tmp/agy-add" || fail "adding says agy now uses the new account" "$(cat "$test_tmp/agy-add")"
   [[ $(omarchy-agent-account-list agy --json | jq -r '.[0].accounts | map(.label + "=" + .email) | join(",")') == "Main=main@example.com,Work=work@example.com" ]] ||
@@ -1202,7 +1203,8 @@ pass "any account can be removed, the primary handing its role on"
   grep -q at-g-work "$keyring" || fail "a refused duplicate leaves the seated sign-in alone"
   pass "the same Google account isn't added twice"
 
-  # A running agy holds the seated sign-in, so nothing moves under it.
+  # A running agy read its sign-in when it started and keeps it, so the switch
+  # goes ahead, but the account it may still be on can't be removed under it.
   (exec -a agy sleep 30) &
   running=$!
   # Ready once the child runs as agy, not after a guess at how long that takes.
@@ -1211,15 +1213,17 @@ pass "any account can be removed, the primary handing its role on"
     sleep 0.05
   done
   [[ $(tr '\0' ' ' </proc/$running/cmdline) == agy* ]] || fail "the stand-in agy never started"
-  if omarchy-agent-account-use agy main >/dev/null 2>&1; then
-    fail "a running agy holds the Gemini switch back"
-  fi
+  said=$(omarchy-agent-account-use agy main 2>&1) || fail "a running agy doesn't hold a Gemini switch back: $said"
+  [[ $said == *"$(jq -r '."agents.runningKeepTheirs"' "$OMARCHY_PATH/default/i18n/en/cli.json")"* ]] || fail "a switch past a running agy says running sessions keep their account"
+  for gone in main work; do
+    if omarchy-agent-account-remove agy "$gone" </dev/null >/dev/null 2>&1; then
+      fail "no Gemini account is removed while an agy may still use it ($gone)"
+    fi
+  done
   kill "$running" 2>/dev/null; wait "$running" 2>/dev/null || true
-  grep -q at-g-work "$keyring" && [[ $(omarchy-agent-account-state registry agy | jq -r .active) == "work" ]] ||
-    fail "a switch held back by a running agy changes nothing"
-  pass "a running agy holds a Gemini switch back, changing nothing"
+  [[ $(omarchy-agent-account-state registry agy | jq '.accounts | length') == 2 ]] || fail "a refused removal keeps the account"
+  pass "a running agy lets a Gemini switch through, but no removal of an account it may be on"
 
-  omarchy-agent-account-use agy main >/dev/null
   grep -q at-g-main "$keyring" && grep -q at-g-main "$live_file" && grep -q at-g-work "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token" ||
     fail "switching seats Main in the keyring and agy's file, and parks Work in its own home"
   omarchy-agent-account-use agy work >/dev/null
@@ -1248,9 +1252,11 @@ pass "any account can be removed, the primary handing its role on"
     fail "a stopped Gemini switch keeps both sign-ins"
   pass "a keyring that can't be read surely stops a Gemini switch, losing nothing"
 
-  # Both entries for the same account, one with a fresher access token, are
-  # one sign-in: the switch goes ahead and keeps the fresher one.
-  jq -c '.token.access_token = "at-g-work-fresh" | .token.expiry = 4102444800' "$keyring" >"$OMARCHY_TEST_KEYRING.antigravity-unified"
+  # Entries agy's two versions signed in to the same account each, with their
+  # own tokens, are one account: the switch goes ahead and keeps the fresher.
+  jq -c '.token.refresh_token = "rt-g-work-again" | .token.access_token = "at-g-work-fresh" | .token.expiry = 4102444800 | .tier_display_name = "Google AI Ultra"' "$keyring" >"$OMARCHY_TEST_KEYRING.antigravity-unified"
+  [[ $(omarchy-agent-account-list agy --json | jq -r '.[0].accounts[] | select(.active) | .email + " " + .plan') == "work@example.com Ultra" ]] ||
+    fail "both entries for one account read as that account, with the plan agy names" "$(omarchy-agent-account-list agy --json)"
   omarchy-agent-account-use agy main >/dev/null || fail "two entries for the same Gemini account don't stop a switch"
   grep -q at-g-work-fresh "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token" ||
     fail "the fresher of two entries for the same account is the one kept"

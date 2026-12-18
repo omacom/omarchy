@@ -583,8 +583,56 @@ assert_output_contains "theme preview shows ANSI palette strips" "$preview_outpu
 
 mkdir -p "$PI_TMPDIR/.config/omarchy/themes/Walk Handmade Theme"
 cp "$NEXT_THEME/colors.toml" "$PI_TMPDIR/.config/omarchy/themes/Walk Handmade Theme/"
-preview_output=$(OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "Walk Handmade Theme" --no-color --no-osc)
-assert_output_contains "theme preview finds a hand-made theme by its folder name" "$preview_output" "themes/Walk Handmade Theme/colors.toml"
+preview_output=$(TMPDIR="$PI_TMPDIR/missing-preview-tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "Walk Handmade Theme" --no-color --no-osc)
+assert_output_contains "theme preview finds a hand-made theme without a writable TMPDIR" "$preview_output" "themes/Walk Handmade Theme/colors.toml"
+
+legacy_alacritty_dir="$PI_TMPDIR/.config/omarchy/themes/Gruvbox"
+legacy_preview_tmp="$PI_TMPDIR/preview-tmp"
+mkdir -p "$legacy_alacritty_dir" "$legacy_preview_tmp"
+touch "$legacy_alacritty_dir/light.mode"
+cat >"$legacy_alacritty_dir/alacritty.toml" <<'EOF'
+[colors.primary]
+background = "#121314"
+foreground = "#e1e2e3"
+
+[colors.normal]
+black = "#121314"
+red = "#cc241d"
+green = "#98971a"
+yellow = "#d79921"
+blue = "#458588"
+magenta = "#b16286"
+cyan = "#689d6a"
+white = "#e1e2e3"
+EOF
+
+preview_output=$(TMPDIR="$legacy_preview_tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "$legacy_alacritty_dir" --no-color --no-osc)
+assert_output_contains "theme preview converts an alacritty-only theme directory" "$preview_output" "#121314"
+assert_output_contains "theme preview honors an alacritty-only theme's light mode marker" "$preview_output" "Mode:  light"
+
+preview_output=$(TMPDIR="$legacy_preview_tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "Gruvbox" --no-color --no-osc)
+assert_output_contains "theme preview prefers an exact alacritty-only theme name over the bundled normalized theme" "$preview_output" "#e1e2e3"
+
+[[ ! -e $legacy_alacritty_dir/colors.toml && -z $(ls -A "$legacy_preview_tmp") ]] || fail "theme preview leaves an alacritty-only theme and the temp directory as it found them"
+pass "theme preview leaves an alacritty-only theme and the temp directory as it found them"
+
+make_tmpdir THEME_DIR_TMPDIR
+mkdir -p "$THEME_DIR_TMPDIR/.config/omarchy/themes/My Theme"
+
+theme_dir=$(OMARCHY_PATH="$ROOT" HOME="$THEME_DIR_TMPDIR" "$ROOT/bin/omarchy-theme-dir" "Tokyo Night")
+[[ $theme_dir == "$ROOT/themes/tokyo-night" ]] || fail "omarchy-theme-dir resolves display names to bundled directories"
+pass "omarchy-theme-dir resolves display names to bundled directories"
+
+theme_dir=$(OMARCHY_PATH="$ROOT" HOME="$THEME_DIR_TMPDIR" "$ROOT/bin/omarchy-theme-dir" "My Theme")
+[[ $theme_dir == "$THEME_DIR_TMPDIR/.config/omarchy/themes/My Theme" ]] || fail "omarchy-theme-dir preserves exact custom theme directory names"
+pass "omarchy-theme-dir preserves exact custom theme directory names"
+
+for bad_theme in "No Such Theme" ".."; do
+  status=0
+  OMARCHY_PATH="$ROOT" HOME="$THEME_DIR_TMPDIR" "$ROOT/bin/omarchy-theme-dir" "$bad_theme" >/dev/null 2>&1 || status=$?
+  (( status != 0 )) || fail "omarchy-theme-dir rejects unknown or invalid theme '$bad_theme'"
+done
+pass "omarchy-theme-dir rejects unknown and invalid theme names"
 
 tokyo_fg=$(awk -F'"' '/^foreground =/ { print $2; exit }' "$ROOT/themes/tokyo-night/colors.toml")
 tokyo_light_fg=$(awk -F'"' '/^light_foreground =/ { print $2; exit }' "$ROOT/themes/tokyo-night/colors.toml")

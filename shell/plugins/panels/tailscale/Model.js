@@ -134,6 +134,37 @@ function addAccountPlan(userName) {
   }
 }
 
+// Connections shown in the panel: every profile in `tailscale switch --list`,
+// followed by any standalone bridges whose tailnet is not already a profile.
+function connectionRows(accounts, bridges) {
+  var rows = []
+  var seen = {}
+  var list = Array.isArray(accounts) ? accounts : []
+  for (var i = 0; i < list.length; i++) {
+    var account = list[i]
+    if (!account) continue
+    rows.push(account)
+    var tailnet = String(account.tailnet || "")
+    if (tailnet !== "") seen[tailnet] = true
+  }
+  var bridgeList = Array.isArray(bridges) ? bridges : []
+  for (var j = 0; j < bridgeList.length; j++) {
+    var bridge = bridgeList[j]
+    var bridgeTailnet = bridge ? String(bridge.tailnet || "") : ""
+    if (bridgeTailnet === "" || seen[bridgeTailnet]) continue
+    seen[bridgeTailnet] = true
+    rows.push({
+      id: "bridge:" + bridgeTailnet,
+      nickname: "",
+      tailnet: bridgeTailnet,
+      account: "",
+      selected: false,
+      bridgeOnly: true
+    })
+  }
+  return rows
+}
+
 function shellQuote(value) {
   var text = String(value || "")
   if (/^[A-Za-z0-9_@.,:+-]+$/.test(text)) return text
@@ -431,6 +462,7 @@ if (typeof module !== "undefined") {
     accountLabel: accountLabel,
     loginPlan: loginPlan,
     addAccountPlan: addAccountPlan,
+    connectionRows: connectionRows,
     renamePlan: renamePlan,
     hasFileSharing: hasFileSharing,
     isTaildropTarget: isTaildropTarget,
