@@ -1,0 +1,268 @@
+vmvga: clear float and 64/128-bit D3D9 render targets
+
+A D3D9 Clear of an A16B16G16R16F, A32B32G32R32F, R16F, G16R16F, R32F or
+A16B16G16R16 render target did nothing. VMware's D3D9 driver sends it as
+SVGA_3D_CMD_CLEAR (also in the WDDM 1.3 DX mode), and vmvga's clear first
+mirrors the clear into its CPU shadow of the target; the colour packer for
+that only knew normalized formats of up to 4 bytes per pixel, so the shadow
+step failed and the clear was dropped before the native (DXVK) clear ran
+(trace: "D3D9-CLEAR result accel=2 wrote=0").
+
+Visible in Unigine Heaven/Valley in D3D9: the HDR buffer (A16B16G16R16F)
+is cleared to the sky colour every frame; without the clear the sky kept the
+previous frame's value and the scattering passes on top added up to a flat
+grey-white sky.
+
+The packer now writes up to 16 bytes per pixel: normalized channels of any
+width and 16/32-bit float channels (D3DCOLOR / 255 as binary16/binary32).
+guest/d3dtest/cleartest.c checks all of these formats.
+
+diff --git a/hw/display/vmware_vga_3d.c b/hw/display/vmware_vga_3d.c
+index 2de4e65..bc0fbb2 100644
+--- a/hw/display/vmware_vga_3d.c
++++ b/hw/display/vmware_vga_3d.c
+@@ -6337,6 +6337,9 @@ static uint64_t vmsvga3d_bit_mask(uint32_t bits)
+     return (UINT64_C(1) << bits) - 1;
+ }
+ 
++/* Largest pixel the CPU clear handles (A32B32G32R32F). */
++#define VMSVGA3D_CLEAR_PIXEL_MAX 16u
++
+ static uint64_t vmsvga3d_scale_u8(uint32_t value, uint32_t bits)
+ {
+     uint64_t mask = vmsvga3d_bit_mask(bits);
+@@ -6371,14 +6374,14 @@ static void vmsvga3d_store_le(uint8_t *data, uint32_t bytes,
+ }
+ 
+ /*
+- * Fill a clipped rectangle of a shadow image with one packed pixel value.
+- * The first row is built by doubling copies of the first pixel and then
+- * copied to the other rows: the same bytes as a per-pixel store loop,
+- * at memory speed.
++ * Fill a clipped rectangle of a shadow image with one pixel (bytes long,
++ * up to 16 for 128-bit formats).  The first row is built by doubling copies
++ * of the first pixel and then copied to the other rows: the same bytes as a
++ * per-pixel store loop, at memory speed.
+  */
+-static void vmsvga3d_fill_rect(VMSVGA3DSurfaceImage *image,
+-                               const SVGA3dRect *rect, uint32_t bytes,
+-                               uint32_t value)
++static void vmsvga3d_fill_rect_pixel(VMSVGA3DSurfaceImage *image,
++                                     const SVGA3dRect *rect, uint32_t bytes,
++                                     const uint8_t *pixel)
+ {
+     uint8_t *first = image->data + (uint64_t)rect->y * image->pitch +
+                      (uint64_t)rect->x * bytes;
+@@ -6389,7 +6392,7 @@ static void vmsvga3d_fill_rect(VMSVGA3DSurfaceImage *image,
+     if (rect->w == 0 || rect->h == 0) {
+         return;
+     }
+-    vmsvga3d_store_le(first, bytes, value);
++    memcpy(first, pixel, bytes);
+     while (filled < row_bytes) {
+         size_t chunk = MIN(filled, row_bytes - filled);
+ 
+@@ -6401,40 +6404,158 @@ static void vmsvga3d_fill_rect(VMSVGA3DSurfaceImage *image,
+     }
+ }
+ 
+-static bool vmsvga3d_clear_color_value(SVGA3dSurfaceFormat format,
+-                                        uint32_t color, uint32_t *value,
+-                                        uint32_t *bytes)
++/* Same with a packed little-endian value of up to 4 bytes. */
++static void vmsvga3d_fill_rect(VMSVGA3DSurfaceImage *image,
++                               const SVGA3dRect *rect, uint32_t bytes,
++                               uint32_t value)
++{
++    uint8_t pixel[4];
++
++    vmsvga3d_store_le(pixel, MIN(bytes, 4u), value);
++    vmsvga3d_fill_rect_pixel(image, rect, MIN(bytes, 4u), pixel);
++}
++
++/* IEEE binary16 from binary32, round to nearest even. */
++static uint16_t vmsvga3d_float_to_half(float f)
++{
++    uint32_t x;
++    uint32_t sign;
++    uint32_t mant;
++    int32_t exp;
++
++    memcpy(&x, &f, sizeof(x));
++    sign = (x >> 16) & 0x8000u;
++    exp = (int32_t)((x >> 23) & 0xffu);
++    mant = x & 0x7fffffu;
++    if (exp == 0xff) {
++        return (uint16_t)(sign | 0x7c00u | (mant ? 0x200u : 0));
++    }
++    exp -= 127 - 15;
++    if (exp >= 0x1f) {
++        return (uint16_t)(sign | 0x7c00u);
++    }
++    if (exp <= 0) {
++        uint32_t shift;
++        uint32_t half;
++
++        if (exp < -10) {
++            return (uint16_t)sign;
++        }
++        mant |= 0x800000u;
++        shift = (uint32_t)(14 - exp);
++        half = mant >> shift;
++        if ((mant >> (shift - 1)) & 1u &&
++            ((half & 1u) || (mant & ((1u << (shift - 1)) - 1u)))) {
++            half++;
++        }
++        return (uint16_t)(sign | half);
++    }
++    {
++        uint32_t half = sign | ((uint32_t)exp << 10) | (mant >> 13);
++
++        if ((mant & 0x1000u) && ((half & 1u) || (mant & 0xfffu))) {
++            half++; /* may carry into the exponent: still correct */
++        }
++        return (uint16_t)half;
++    }
++}
++
++/* OR bits [shift, shift + bits) of a little-endian pixel with value. */
++static void vmsvga3d_pixel_put_bits(uint8_t *pixel, uint32_t shift,
++                                    uint32_t bits, uint64_t value)
++{
++    uint32_t i;
++
++    for (i = 0; i < bits; i++) {
++        if ((value >> i) & 1u) {
++            pixel[(shift + i) / 8] |= (uint8_t)(1u << ((shift + i) % 8));
++        }
++    }
++}
++
++/*
++ * Convert a D3D9 clear colour (A8R8G8B8) to one pixel of the given colour
++ * format: normalized integer channels of any width, and 16/32-bit float
++ * channels (the D3D9 R16F, G16R16F, A16B16G16R16F, R32F, G32R32F and
++ * A32B32G32R32F render targets), up to 16 bytes per pixel.
++ */
++static bool vmsvga3d_clear_color_pixel(SVGA3dSurfaceFormat format,
++                                       uint32_t color, uint8_t *pixel,
++                                       uint32_t *bytes)
+ {
+     const struct svga3d_surface_desc *desc = svga3dsurface_get_desc(format);
+-    uint64_t packed = 0;
++    bool fp;
++    const uint32_t components[4] = {
++        color & 0xff,          /* blue */
++        (color >> 8) & 0xff,   /* green */
++        (color >> 16) & 0xff,  /* red */
++        (color >> 24) & 0xff,  /* alpha */
++    };
++    const uint32_t depth[4] = {
++        desc->bitDepth.blue, desc->bitDepth.green, desc->bitDepth.red,
++        desc->bitDepth.alpha,
++    };
++    const uint32_t offset[4] = {
++        desc->bitOffset.blue, desc->bitOffset.green, desc->bitOffset.red,
++        desc->bitOffset.alpha,
++    };
++    uint32_t i;
+ 
+     if (desc->format != format || desc->block_size.width != 1 ||
+         desc->block_size.height != 1 || desc->block_size.depth != 1 ||
+-        desc->bytes_per_block == 0 || desc->bytes_per_block > sizeof(*value) ||
++        desc->bytes_per_block == 0 ||
++        desc->bytes_per_block > VMSVGA3D_CLEAR_PIXEL_MAX ||
+         !(desc->block_desc & SVGA3DBLOCKDESC_COLOR) ||
+-        !(desc->block_desc & SVGA3DBLOCKDESC_NORM) ||
+-        (desc->block_desc & (SVGA3DBLOCKDESC_COMPRESSED | SVGA3DBLOCKDESC_FP |
++        (desc->block_desc & (SVGA3DBLOCKDESC_COMPRESSED |
+                              SVGA3DBLOCKDESC_PLANAR_YUV |
+                              SVGA3DBLOCKDESC_2PLANAR_YUV |
+                              SVGA3DBLOCKDESC_3PLANAR_YUV))) {
+         return false;
+     }
++    fp = (desc->block_desc & SVGA3DBLOCKDESC_FP) != 0;
++    if (!fp && !(desc->block_desc & SVGA3DBLOCKDESC_NORM)) {
++        return false;
++    }
+ 
+-#define VMSVGA3D_PACK_CHANNEL(component, channel) do {                        \
+-      uint32_t bits = desc->bitDepth.channel;                                   \
+-      uint32_t shift = desc->bitOffset.channel;                                 \
+-      if (bits > 32 || shift >= 32 || (bits != 0 && bits > 32 - shift)) {      \
+-          return false;                                                            \
+-      };                                                                         \
+-      packed |= vmsvga3d_scale_u8((component), bits) << shift;                  \
+-  } while (0)
+-    VMSVGA3D_PACK_CHANNEL(color & 0xff, blue);
+-    VMSVGA3D_PACK_CHANNEL((color >> 8) & 0xff, green);
+-    VMSVGA3D_PACK_CHANNEL((color >> 16) & 0xff, red);
+-    VMSVGA3D_PACK_CHANNEL((color >> 24) & 0xff, alpha);
+-#undef VMSVGA3D_PACK_CHANNEL
++    memset(pixel, 0, desc->bytes_per_block);
++    for (i = 0; i < 4; i++) {
++        uint32_t bits = depth[i];
++        uint32_t shift = offset[i];
++
++        if (bits == 0) {
++            continue;
++        }
++        if (shift + bits > desc->bytes_per_block * 8) {
++            return false;
++        }
++        if (fp) {
++            float value = components[i] / 255.0f;
++
++            if (shift % 8 != 0) {
++                return false;
++            }
++            if (bits == 16) {
++                uint16_t h = cpu_to_le16(vmsvga3d_float_to_half(value));
++
++                memcpy(pixel + shift / 8, &h, sizeof(h));
++            } else if (bits == 32) {
++                uint32_t f;
++
++                memcpy(&f, &value, sizeof(f));
++                f = cpu_to_le32(f);
++                memcpy(pixel + shift / 8, &f, sizeof(f));
++            } else {
++                return false; /* packed floats (R11G11B10) */
++            }
++        } else {
++            if (bits > 32) {
++                return false;
++            }
++            vmsvga3d_pixel_put_bits(pixel, shift, bits,
++                                    vmsvga3d_scale_u8(components[i], bits));
++        }
++    }
+ 
+-    *value = (uint32_t)packed;
+     *bytes = desc->bytes_per_block;
+     return true;
+ }
+@@ -6447,12 +6568,12 @@ static bool vmsvga3d_clear_color_image(VMSVGA3DSurface *surface,
+                                         bool execute)
+ {
+     SVGA3dRect full_rect;
+-    uint32_t value;
++    uint8_t pixel[VMSVGA3D_CLEAR_PIXEL_MAX];
+     uint32_t bytes;
+     uint32_t i;
+ 
+     if (surface->multisample_count > 1 ||
+-        !vmsvga3d_clear_color_value(surface->format, color, &value, &bytes)) {
++        !vmsvga3d_clear_color_pixel(surface->format, color, pixel, &bytes)) {
+         return false;
+     }
+ 
+@@ -6476,7 +6597,7 @@ static bool vmsvga3d_clear_color_image(VMSVGA3DSurface *surface,
+             continue;
+         }
+ 
+-        vmsvga3d_fill_rect(image, &rect, bytes, value);
++        vmsvga3d_fill_rect_pixel(image, &rect, bytes, pixel);
+     }
+ 
+     return true;

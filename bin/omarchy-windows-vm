@@ -1,10 +1,11 @@
 #!/bin/bash
 
-# omarchy:summary=Install, launch, stop, inspect, or remove the Windows VM
+# omarchy:summary=Install, launch, stop, inspect, configure GPU, or remove the Windows VM
 # omarchy:subcommand=install — Install and configure the Windows VM
 # omarchy:subcommand=launch [-k|--keep-alive] — Start the VM if needed and connect over RDP
 # omarchy:subcommand=stop — Stop the running Windows VM
 # omarchy:subcommand=status — Show the current VM status
+# omarchy:subcommand=gpu [on|off|status] — Configure experimental GPU acceleration
 # omarchy:subcommand=remove — Remove the Windows VM and optionally its data
 # omarchy:requires-sudo=true
 
@@ -31,14 +32,21 @@ fi
 
 RUNTIME_DIR="${OMARCHY_WINDOWS_DIR:-/var/lib/omarchy/windows}"
 COMPOSE_FILE="$RUNTIME_DIR/docker-compose.yml"
+GPU_COMPOSE_FILE="$RUNTIME_DIR/docker-compose.gpu.yml"
 LEGACY_COMPOSE_FILE="$HOME/.config/windows/docker-compose.yml"
 # The guest password lives in the root-owned compose (readable by root and the
 # docker group), but RDP needs it as the user. Keep a private copy here, 0600 in
 # the user's own config, so the plaintext password is never world-readable.
 CREDENTIALS_FILE="$HOME/.config/windows/credentials"
-IMAGE="dockurr/windows"
+# Pin the stock multi-arch image to the same Dockur release the patched GPU
+# image builds on so toggling GPU mode never downgrades Dockur against an
+# existing disk or firmware state.
+IMAGE="dockurr/windows:6.06"
+LEGACY_IMAGE="dockurr/windows"
+GPU_IMAGE="ghcr.io/omacom/omarchy-windows-vm:6.06-1"
 CONTAINER="omarchy-windows"
 VM_LOCK_DIR=/run/lock/omarchy-windows-vm
+KVM_BACKDOOR_HEADER="# Written by omarchy-windows-vm"
 # Removal is the only path that recursively proves there are no bind aliases.
 # Bound every metadata walk so a large or hostile caller tree fails closed
 # instead of hanging a privileged action indefinitely.
@@ -50,11 +58,24 @@ TREE_SCAN_FIND=/usr/bin/find
 # The privileged process must not resolve mount, stat, Docker, or any other
 # helper from a caller-controlled PATH, and validation must not change with an
 # inherited locale. pkexec normally sanitizes both; pin them here as defense in
-# depth for every direct __priv entry as well.
+# depth for every direct __priv entry as well. Test seams for host modprobe and
+# sysfs paths are likewise ignored under root.
 if ((EUID == 0)); then
   export PATH=/usr/bin:/usr/sbin:/bin:/sbin
   export LC_ALL=C.UTF-8
+  MODPROBE_DIR=/etc/modprobe.d
+  SYS_MODULE_DIR=/sys/module
+  DRM_DEVICES_DIR=/sys/class/drm
+  DEV_DRI_DIR=/dev/dri
+  PROC_CMDLINE=/proc/cmdline
+else
+  MODPROBE_DIR="${OMARCHY_MODPROBE_DIR:-/etc/modprobe.d}"
+  SYS_MODULE_DIR="${OMARCHY_SYS_MODULE:-/sys/module}"
+  DRM_DEVICES_DIR="${OMARCHY_DRM_DEVICES:-/sys/class/drm}"
+  DEV_DRI_DIR="${OMARCHY_DEV_DRI:-/dev/dri}"
+  PROC_CMDLINE="${OMARCHY_PROC_CMDLINE:-/proc/cmdline}"
 fi
+KVM_BACKDOOR_CONF="$MODPROBE_DIR/omarchy-kvm-vmware-backdoor.conf"
 
 # --- privilege helpers -------------------------------------------------------
 
@@ -96,13 +117,13 @@ priv_target() {
 priv() {
   local action="$1"
   shift
-  if [[ $action != write_compose && $action != remove ]] && ! docker_needs_sudo; then
+  if [[ $action != write_compose && $action != set_gpu && $action != remove ]] && ! docker_needs_sudo; then
     # Bring-up normally runs directly for a docker-group user, but recreating
-    # the protected bind anchors after reboot (or migrating an old compose)
-    # still needs one privileged invocation.
+    # the protected bind anchors after reboot (or migrating/refreshing compose
+    # files) still needs one privileged invocation.
     if [[ -d $VM_LOCK_DIR && ! -L $VM_LOCK_DIR && -r $VM_LOCK_DIR && -x $VM_LOCK_DIR ]] && {
       [[ $action != up && $action != up_wait ]] || {
-        ! compose_needs_security_migration && mounts_ready >/dev/null 2>&1
+        ! compose_needs_security_migration && ! compose_gpu_needs_refresh && mounts_ready >/dev/null 2>&1
       }
     }; then
       with_vm_lock "__priv_$action" "$@"
@@ -117,7 +138,18 @@ priv() {
   pkexec "$target" __priv "$action" "$@"
 }
 
-dc() { docker-compose -f "$COMPOSE_FILE" "$@"; }
+dc() {
+  local arg is_down=0
+  local -a files=(-f "$COMPOSE_FILE")
+  for arg in "$@"; do
+    [[ $arg == "down" ]] && is_down=1
+  done
+  if ((!is_down)) && [[ -e $GPU_COMPOSE_FILE || -L $GPU_COMPOSE_FILE ]]; then
+    assert_gpu_compose_trusted || return 1
+    files+=(-f "$GPU_COMPOSE_FILE")
+  fi
+  docker-compose "${files[@]}" "$@"
+}
 
 with_vm_lock() {
   local fd rc=0
@@ -149,6 +181,7 @@ valid_disk() { [[ $1 =~ ^[0-9]{1,4}G$ ]]; }
 valid_username() { [[ $1 =~ ^[A-Za-z0-9_-]{1,20}$ ]]; }
 valid_tz() { [[ $1 =~ ^[A-Za-z0-9_/.+-]{1,64}$ ]]; }
 valid_password() { [[ $1 =~ ^[[:print:]]{1,64}$ ]]; }
+valid_gpu() { [[ $1 == "Y" || $1 == "N" ]]; }
 
 # The only privileged sub-actions __priv may dispatch. A bash command name
 # containing a slash is executed as a path, so validating the action here — not
@@ -156,9 +189,301 @@ valid_password() { [[ $1 =~ ^[[:print:]]{1,64}$ ]]; }
 # ../tmp/evil from running an arbitrary file as root.
 valid_priv_action() {
   case "$1" in
-  write_compose | up | up_wait | down | status | remove) return 0 ;;
+  write_compose | set_gpu | up | up_wait | down | status | remove) return 0 ;;
   *) return 1 ;;
   esac
+}
+
+# --- GPU acceleration helpers ------------------------------------------------
+
+# VMware SVGA3D (vmvga) and the KVM VMware backdoor I/O port are x86_64-only,
+# and dockurr/windows rejects GPU acceleration on non-amd64 hosts. The container
+# ships Mesa Vulkan ICDs for AMD (amdgpu/RADV) and Intel (i915/xe/ANV); Dockur's
+# container preflight validates Vulkan 1.3 and required extensions at startup.
+gpu_accel_eligible() {
+  omarchy-hw-x86 || return 1
+  omarchy-hw-vm && return 1
+  if ! kvm_vmware_backdoor_enabled && kvm_is_builtin; then
+    return 1
+  fi
+  local drm_driver target driver_name render_name
+  for drm_driver in "$DRM_DEVICES_DIR"/renderD*/device/driver; do
+    [[ -L $drm_driver ]] || continue
+    target=$(readlink "$drm_driver" 2>/dev/null) || continue
+    driver_name=${target##*/}
+    case "$driver_name" in
+    amdgpu | i915 | xe)
+      render_name=${drm_driver#"$DRM_DEVICES_DIR"/}
+      render_name=${render_name%%/*}
+      [[ -c "$DEV_DRI_DIR/$render_name" ]] && return 0
+      ;;
+    esac
+  done
+  return 1
+}
+
+gpu_accel_enabled() {
+  [[ -f $GPU_COMPOSE_FILE && ! -L $GPU_COMPOSE_FILE ]]
+}
+
+kvm_vmware_backdoor_enabled() {
+  local val
+  [[ -r $SYS_MODULE_DIR/kvm/parameters/enable_vmware_backdoor ]] || return 1
+  val=$(<"$SYS_MODULE_DIR/kvm/parameters/enable_vmware_backdoor") || return 1
+  [[ $val == "Y" || $val == "1" ]]
+}
+
+kvm_is_builtin() {
+  [[ $(modinfo -F filename kvm 2>/dev/null) == "(builtin)" ]]
+}
+
+kvm_backdoor_conf_is_managed() {
+  local first_line=""
+  [[ -f $KVM_BACKDOOR_CONF && ! -L $KVM_BACKDOOR_CONF ]] || return 1
+  IFS= read -r first_line <"$KVM_BACKDOOR_CONF" || return 1
+  [[ $first_line == "$KVM_BACKDOOR_HEADER"* ]]
+}
+
+kvm_vmware_backdoor_configured() {
+  if kvm_backdoor_conf_is_managed; then
+    return 0
+  fi
+  if [[ -f $KVM_BACKDOOR_CONF && ! -L $KVM_BACKDOOR_CONF ]] &&
+    grep -Eq '^[[:space:]]*options[[:space:]]+kvm[[:space:]].*enable_vmware_backdoor=(1|[Yy])([[:space:]]|$)' "$KVM_BACKDOOR_CONF"; then
+    return 0
+  fi
+  if [[ -r $PROC_CMDLINE ]] && grep -Eq '(^|[[:space:]])kvm\.enable_vmware_backdoor=(1|[Yy])([[:space:]]|$)' "$PROC_CMDLINE"; then
+    return 0
+  fi
+  modprobe -c 2>/dev/null | grep -Eq '^options[[:space:]]+kvm[[:space:]].*enable_vmware_backdoor=(1|[Yy])([[:space:]]|$)'
+}
+
+gpu_gbmem_mb_for_ram() {
+  local ram="$1" ram_gb mb
+  if [[ $ram =~ ^([0-9]{1,3})G$ ]]; then
+    ram_gb=$((10#${BASH_REMATCH[1]}))
+    mb=$((ram_gb * 512))
+    if ((mb < 1024)); then
+      mb=1024
+    elif ((mb > 4095)); then
+      mb=4095
+    fi
+    printf '%s\n' "$mb"
+    return 0
+  fi
+  printf '2048\n'
+}
+
+read_compose_ram() {
+  local file="${1:-$COMPOSE_FILE}" ram
+  [[ -r $file ]] || return 1
+  ram=$(sed -n 's/^[[:space:]]*RAM_SIZE:[[:space:]]*"\([0-9]\{1,3\}G\)"[[:space:]]*$/\1/p' "$file" | head -n1)
+  valid_ram "$ram" || return 1
+  printf '%s\n' "$ram"
+}
+
+expected_gpu_gbmem_mb() {
+  local ram
+  ram=$(read_compose_ram "$COMPOSE_FILE" 2>/dev/null) || ram=""
+  gpu_gbmem_mb_for_ram "$ram"
+}
+
+assert_runtime_dir_safe() {
+  if ((EUID == 0)); then
+    [[ $RUNTIME_DIR == /var/lib/omarchy/windows ]] || {
+      echo "omarchy-windows-vm: refusing a non-standard privileged runtime path" >&2
+      return 1
+    }
+    assert_boundary_dir "$RUNTIME_DIR" 0 || {
+      echo "omarchy-windows-vm: unsafe runtime directory: $RUNTIME_DIR" >&2
+      return 1
+    }
+  fi
+}
+
+render_gpu_compose() {
+  local gbmem_mb="$1"
+  # omarchy:heredoc-expands paths=none -- GPU_IMAGE is a hardcoded OCI image
+  # reference and gbmem_mb is a revalidated integer in 1024..4095.
+  cat <<EOF
+services:
+  windows:
+    image: $GPU_IMAGE
+    environment:
+      VGA: "vmvga"
+      GPU: "Y"
+      VGPU: "11"
+      VMPORT: "Y"
+      VMVGA_CAP2_EXTRA: "0x10000"
+      VMVGA_HP_QUEUE: "1"
+      VMVGA_GUESTINFO: "svga.wddm.enableHPQueue=TRUE"
+      VMVGA_GBMEM_MB: "$gbmem_mb"
+      COMMAND: 'reg.exe add "HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" /v "bEnumerateHWBeforeSW" /t REG_DWORD /d 1 /f'
+    devices:
+      - /dev/dri
+EOF
+}
+
+write_gpu_compose_atomically() (
+  local gbmem_mb="$1" tmp="" rc
+  [[ $gbmem_mb =~ ^[0-9]{4}$ ]] && ((10#$gbmem_mb >= 1024 && 10#$gbmem_mb <= 4095)) || exit 1
+  assert_runtime_dir_safe || exit 1
+  cleanup_gpu_writer() {
+    rc=$?
+    trap - EXIT
+    [[ -z $tmp ]] || rm -f -- "$tmp" || true
+    exit "$rc"
+  }
+  trap cleanup_gpu_writer EXIT
+
+  tmp=$(mktemp "$RUNTIME_DIR/.compose-gpu.XXXXXX") || exit 1
+  render_gpu_compose "$gbmem_mb" >"$tmp" || exit 1
+  chmod 0644 "$tmp" || exit 1
+  if ((EUID == 0)); then
+    chown root:root "$tmp" || exit 1
+  fi
+  mv -fT -- "$tmp" "$GPU_COMPOSE_FILE" || exit 1
+  tmp=""
+  trap - EXIT
+)
+
+ensure_gpu_image_present() {
+  if docker image inspect "$GPU_IMAGE" >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "Pulling GPU-accelerated Windows VM image ($GPU_IMAGE)..."
+  docker pull "$GPU_IMAGE"
+}
+
+assert_gpu_compose_file_safe() {
+  local owner expected mode canonical
+  [[ -f $GPU_COMPOSE_FILE && ! -L $GPU_COMPOSE_FILE ]] || return 1
+  canonical=$(realpath -e -- "$GPU_COMPOSE_FILE" 2>/dev/null) || return 1
+  [[ $canonical == "$GPU_COMPOSE_FILE" ]] || return 1
+  owner=$(stat -Lc '%u' "$GPU_COMPOSE_FILE") || return 1
+  mode=$(stat -Lc '%a' "$GPU_COMPOSE_FILE") || return 1
+  expected=$(boundary_owner)
+  [[ $owner == "$expected" ]] && ! ((8#$mode & 022))
+}
+
+gpu_compose_matches_expected() {
+  local expected
+  expected=$(expected_gpu_gbmem_mb)
+  cmp -s "$GPU_COMPOSE_FILE" <(render_gpu_compose "$expected")
+}
+
+assert_gpu_compose_trusted() {
+  assert_gpu_compose_file_safe && gpu_compose_matches_expected
+}
+
+compose_gpu_needs_refresh() {
+  [[ -e $GPU_COMPOSE_FILE || -L $GPU_COMPOSE_FILE ]] || return 1
+  assert_gpu_compose_file_safe || return 1
+  ! gpu_compose_matches_expected
+}
+
+write_kvm_backdoor_conf() {
+  local tmp
+  if ((EUID == 0)); then
+    assert_boundary_dir /etc 0 || return 1
+  fi
+  install -d -m 0755 -- "$MODPROBE_DIR" || return 1
+  if ((EUID == 0)); then
+    assert_boundary_dir "$MODPROBE_DIR" 0 || return 1
+  fi
+  if [[ -e $KVM_BACKDOOR_CONF || -L $KVM_BACKDOOR_CONF ]] && ! kvm_backdoor_conf_is_managed; then
+    echo "omarchy-windows-vm: refusing to overwrite unmanaged $KVM_BACKDOOR_CONF; add 'options kvm enable_vmware_backdoor=1' manually or remove it" >&2
+    return 1
+  fi
+  tmp=$(mktemp "$MODPROBE_DIR/.omarchy-kvm-vmware-backdoor.XXXXXX") || return 1
+  cat >"$tmp" <<'EOF' || { rm -f -- "$tmp"; return 1; }
+# Written by omarchy-windows-vm: required for experimental WDDM 2.0 GPU
+# acceleration in the Windows VM (applies to all KVM guests on this host).
+options kvm enable_vmware_backdoor=1
+EOF
+  chmod 0644 "$tmp" || { rm -f -- "$tmp"; return 1; }
+  if ((EUID == 0)); then
+    chown root:root "$tmp" || { rm -f -- "$tmp"; return 1; }
+  fi
+  mv -fT -- "$tmp" "$KVM_BACKDOOR_CONF" || { rm -f -- "$tmp"; return 1; }
+  KVM_BACKDOOR_CONF_WRITTEN=1
+}
+
+remove_kvm_vmware_backdoor() {
+  if kvm_backdoor_conf_is_managed; then
+    rm -f -- "$KVM_BACKDOOR_CONF"
+  fi
+}
+
+ensure_kvm_vmware_backdoor() {
+  local vendor_mod=""
+  KVM_BACKDOOR_NEEDS_REBOOT=0
+  KVM_BACKDOOR_CONF_WRITTEN=0
+
+  if kvm_vmware_backdoor_enabled; then
+    if ! kvm_vmware_backdoor_configured; then
+      write_kvm_backdoor_conf || return 1
+    fi
+    return 0
+  fi
+
+  if kvm_is_builtin; then
+    echo "omarchy-windows-vm: KVM is built into this kernel without enable_vmware_backdoor=1." >&2
+    echo "Add kvm.enable_vmware_backdoor=1 to the kernel command line with omarchy-boot-cmdline and reboot." >&2
+    return 1
+  fi
+
+  if ! kvm_vmware_backdoor_configured; then
+    write_kvm_backdoor_conf || return 1
+  fi
+
+  if [[ -d $SYS_MODULE_DIR/kvm_amd ]]; then
+    vendor_mod="kvm_amd"
+  elif [[ -d $SYS_MODULE_DIR/kvm_intel ]]; then
+    vendor_mod="kvm_intel"
+  elif grep -qw svm /proc/cpuinfo 2>/dev/null; then
+    vendor_mod="kvm_amd"
+  elif grep -qw vmx /proc/cpuinfo 2>/dev/null; then
+    vendor_mod="kvm_intel"
+  fi
+
+  if [[ ! -d $SYS_MODULE_DIR/kvm ]]; then
+    if [[ -n $vendor_mod ]]; then
+      modprobe "$vendor_mod" 2>/dev/null || true
+    else
+      modprobe kvm 2>/dev/null || true
+    fi
+  else
+    if [[ -n $vendor_mod ]]; then
+      modprobe -r "$vendor_mod" kvm 2>/dev/null || true
+      if [[ ! -d $SYS_MODULE_DIR/kvm || ! -d $SYS_MODULE_DIR/$vendor_mod ]]; then
+        modprobe "$vendor_mod" 2>/dev/null || true
+      fi
+    else
+      modprobe -r kvm 2>/dev/null || true
+      if [[ ! -d $SYS_MODULE_DIR/kvm ]]; then
+        modprobe kvm 2>/dev/null || true
+      fi
+    fi
+  fi
+
+  if ! kvm_vmware_backdoor_enabled; then
+    KVM_BACKDOOR_NEEDS_REBOOT=1
+  fi
+  return 0
+}
+
+kvm_in_initramfs() {
+  grep -qsE '(^|[[:space:](])kvm(_(amd|intel))?([[:space:])]|$)' \
+    /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null
+}
+
+print_gpu_existing_vm_hint() {
+  echo ""
+  echo "Existing Windows VM note:"
+  echo "  Run this once in an elevated PowerShell prompt inside Windows so RDP sessions use the hardware GPU:"
+  echo "    New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services' -Force | Out-Null; Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services' -Name bEnumerateHWBeforeSW -Type DWord -Value 1"
+  echo "  Then restart Windows. VMs created before Dockur 6.06 may also need the VMware SVGA 3D display driver installed."
 }
 
 # --- privileged actions (run as root via pkexec, or directly when sudoless) ---
@@ -757,7 +1082,7 @@ EOF
 # Only these fixed keys are honored; image, container name, devices, caps, and
 # port bindings are hard-coded and never taken from input.
 __priv_write_compose() {
-  local ram cores disk username password tz key value
+  local ram="" cores="" disk="" username="" password="" tz="" gpu="" key value prev_conf=0
 
   while IFS='=' read -r key value; do
     case "$key" in
@@ -767,6 +1092,7 @@ __priv_write_compose() {
     USERNAME) username="$value" ;;
     PASSWORD) password="$value" ;;
     TZ) tz="$value" ;;
+    GPU) gpu="$value" ;;
     esac
   done
 
@@ -776,10 +1102,63 @@ __priv_write_compose() {
   valid_username "$username" || { echo "invalid username: $username" >&2; exit 2; }
   valid_password "$password" || { echo "invalid password" >&2; exit 2; }
   valid_tz "$tz" || tz="UTC"
-  prepare_caller_mounts || exit 2
+  if [[ -n $gpu ]]; then
+    valid_gpu "$gpu" || { echo "invalid GPU setting: $gpu" >&2; exit 2; }
+    if [[ $gpu == "Y" ]]; then
+      if ! omarchy-hw-x86; then
+        echo "omarchy-windows-vm: GPU acceleration is only supported on x86_64 hosts" >&2
+        exit 2
+      fi
+      if [[ ! -d $DEV_DRI_DIR ]]; then
+        echo "omarchy-windows-vm: no GPU render directory found at $DEV_DRI_DIR" >&2
+        exit 2
+      fi
+    fi
+  fi
+
+  # Verify built-in KVM and pull the GPU image before mutating host KVM module
+  # state or the base compose file so a failed pull never leaves KVM backdoor
+  # enabled in the running kernel or compose and credentials out of sync.
+  if [[ $gpu == "Y" ]]; then
+    if ! kvm_vmware_backdoor_enabled && kvm_is_builtin; then
+      echo "omarchy-windows-vm: KVM is built into this kernel without enable_vmware_backdoor=1." >&2
+      echo "Add kvm.enable_vmware_backdoor=1 to the kernel command line with omarchy-boot-cmdline and reboot." >&2
+      exit 2
+    fi
+    if ! ensure_gpu_image_present; then
+      echo "omarchy-windows-vm: failed to pull $GPU_IMAGE" >&2
+      exit 2
+    fi
+    [[ -f $KVM_BACKDOOR_CONF ]] && prev_conf=1
+    ensure_kvm_vmware_backdoor || exit 2
+  fi
+
+  if ! prepare_caller_mounts; then
+    if [[ $gpu == "Y" && $prev_conf == 0 ]]; then remove_kvm_vmware_backdoor; fi
+    exit 2
+  fi
   # Readable by root and the docker group only. Any failure after mounting rolls
   # back just the binds this writer created and leaves an old compose untouched.
-  write_compose_atomically "$ram" "$cores" "$disk" "$username" "$password" "$tz" || exit 2
+  if ! write_compose_atomically "$ram" "$cores" "$disk" "$username" "$password" "$tz"; then
+    if [[ $gpu == "Y" && $prev_conf == 0 ]]; then remove_kvm_vmware_backdoor; fi
+    exit 2
+  fi
+
+  if [[ $gpu == "Y" ]]; then
+    if ! write_gpu_compose_atomically "$(gpu_gbmem_mb_for_ram "$ram")"; then
+      ((prev_conf == 0)) && remove_kvm_vmware_backdoor
+      exit 2
+    fi
+    if ((KVM_BACKDOOR_NEEDS_REBOOT)); then
+      echo "omarchy-windows-vm: reboot required to activate KVM VMware backdoor for GPU acceleration" >&2
+    fi
+    if ((KVM_BACKDOOR_CONF_WRITTEN)) && kvm_in_initramfs; then
+      echo "omarchy-windows-vm: KVM is listed in mkinitcpio; run omarchy-boot-rebuild so the setting persists across reboots" >&2
+    fi
+  elif [[ $gpu == "N" ]]; then
+    rm -f -- "$GPU_COMPOSE_FILE"
+    remove_kvm_vmware_backdoor
+  fi
 }
 
 # Read the host source of a bind mount out of the compose (e.g. /storage).
@@ -819,8 +1198,31 @@ compose_web_protected() {
     $(sed -n 's/^[[:space:]]*PROTECT:[[:space:]]*"Y"[[:space:]]*$/x/p' "$COMPOSE_FILE" | wc -l) == 1 ]]
 }
 
+compose_image_is_legacy() {
+  grep -Eq '^[[:space:]]*image:[[:space:]]*dockurr/windows[[:space:]]*$' "$COMPOSE_FILE"
+}
+
+pin_legacy_compose_image() {
+  local tmp
+  assert_runtime_dir_safe || return 1
+  tmp=$(mktemp "$RUNTIME_DIR/.compose.XXXXXX") || return 1
+  awk -v image="$IMAGE" '
+    /^[[:space:]]*image:[[:space:]]*dockurr\/windows[[:space:]]*$/ { print "    image: " image; next }
+    { print }
+  ' "$COMPOSE_FILE" >"$tmp" || { rm -f "$tmp"; return 1; }
+  chmod 0640 "$tmp" || { rm -f "$tmp"; return 1; }
+  if ((EUID == 0)); then
+    chown root:docker "$tmp" 2>/dev/null || chown root:root "$tmp" || {
+      rm -f "$tmp"
+      return 1
+    }
+  fi
+  mv -fT -- "$tmp" "$COMPOSE_FILE" || { rm -f "$tmp"; return 1; }
+}
+
 rewrite_compose_security() {
   local tmp
+  assert_runtime_dir_safe || return 1
   tmp=$(mktemp "$RUNTIME_DIR/.compose.XXXXXX") || return 1
   awk -v storage="$EXPECTED_STORAGE" -v shared="$EXPECTED_SHARED" '
     /^    environment:$/ { print; print "      PROTECT: \"Y\""; next }
@@ -854,7 +1256,8 @@ assert_compose_trusted() {
 }
 
 assert_mounts_safe() {
-  local storage shared needs_rewrite=0 mounts_prepared=0
+  local ignore_gpu=0 storage shared needs_rewrite=0 mounts_prepared=0
+  [[ ${1:-} == "--ignore-gpu" ]] && ignore_gpu=1
   resolve_caller || return 1
   assert_compose_trusted || {
     echo "omarchy-windows-vm: refusing an untrusted compose file" >&2
@@ -908,27 +1311,148 @@ assert_mounts_safe() {
     echo "omarchy-windows-vm: refusing an unsafe VM mount anchor" >&2
     return 1
   }
+
+  if ((!ignore_gpu)) && [[ -e $GPU_COMPOSE_FILE || -L $GPU_COMPOSE_FILE ]]; then
+    if ! omarchy-hw-x86; then
+      echo "omarchy-windows-vm: refusing GPU override on a non-x86_64 host" >&2
+      return 1
+    fi
+    assert_gpu_compose_file_safe || {
+      echo "omarchy-windows-vm: refusing an untrusted GPU override file" >&2
+      return 1
+    }
+    if ! gpu_compose_matches_expected; then
+      ((EUID == 0)) || {
+        echo "omarchy-windows-vm: GPU configuration needs an authorized update" >&2
+        return 1
+      }
+      write_gpu_compose_atomically "$(expected_gpu_gbmem_mb)" || return 1
+    fi
+    assert_gpu_compose_trusted || {
+      echo "omarchy-windows-vm: refusing an invalid GPU override file" >&2
+      return 1
+    }
+  fi
 }
 
-__priv_up() { assert_mounts_safe && dc up -d; }
+assert_gpu_runtime_ready() {
+  gpu_accel_enabled || return 0
+  if ! kvm_vmware_backdoor_enabled; then
+    echo "omarchy-windows-vm: KVM VMware backdoor is not active; reboot to enable GPU acceleration or run: omarchy windows vm gpu off" >&2
+    return 1
+  fi
+}
+
+__priv_up() { assert_mounts_safe && assert_gpu_runtime_ready && dc up -d; }
 
 __priv_down() { dc down; }
+
+__priv_set_gpu() {
+  local mode="${1:-}" prev_gpu=0 prev_conf=0
+  case "$mode" in
+  on | off) ;;
+  *)
+    echo "omarchy-windows-vm: invalid GPU mode (use on or off)" >&2
+    return 2
+    ;;
+  esac
+
+  assert_runtime_dir_safe || return 1
+
+  if [[ $mode == "off" ]]; then
+    if [[ -e $GPU_COMPOSE_FILE || -L $GPU_COMPOSE_FILE ]] && [[ -f $COMPOSE_FILE ]]; then
+      dc down || {
+        echo "omarchy-windows-vm: could not stop the Windows VM; GPU acceleration was not disabled" >&2
+        return 1
+      }
+    fi
+    rm -f -- "$GPU_COMPOSE_FILE"
+    remove_kvm_vmware_backdoor
+    return 0
+  fi
+
+  omarchy-hw-x86 || {
+    echo "omarchy-windows-vm: GPU acceleration is only supported on x86_64 hosts" >&2
+    return 1
+  }
+  [[ -d $DEV_DRI_DIR ]] || {
+    echo "omarchy-windows-vm: no GPU render directory found at $DEV_DRI_DIR" >&2
+    return 1
+  }
+  resolve_caller || return 1
+  assert_compose_trusted || {
+    echo "omarchy-windows-vm: refusing an untrusted or missing compose file" >&2
+    return 1
+  }
+
+  if ! kvm_vmware_backdoor_enabled && kvm_is_builtin; then
+    echo "omarchy-windows-vm: KVM is built into this kernel without enable_vmware_backdoor=1." >&2
+    echo "Add kvm.enable_vmware_backdoor=1 to the kernel command line with omarchy-boot-cmdline and reboot." >&2
+    return 1
+  fi
+
+  # Pull the GPU image before stopping the VM or reloading KVM so offline or
+  # registry failures leave both the running VM and host KVM state untouched.
+  if ! ensure_gpu_image_present; then
+    echo "omarchy-windows-vm: failed to pull $GPU_IMAGE; keeping previous GPU setting" >&2
+    return 1
+  fi
+
+  [[ -f $GPU_COMPOSE_FILE && ! -L $GPU_COMPOSE_FILE ]] && prev_gpu=1
+  [[ -f $KVM_BACKDOOR_CONF ]] && prev_conf=1
+
+  dc down || {
+    echo "omarchy-windows-vm: could not stop the Windows VM before changing GPU mode" >&2
+    return 1
+  }
+  ensure_kvm_vmware_backdoor || return 1
+  if compose_image_is_legacy; then
+    pin_legacy_compose_image || {
+      ((prev_conf == 0)) && remove_kvm_vmware_backdoor
+      return 1
+    }
+  fi
+  write_gpu_compose_atomically "$(expected_gpu_gbmem_mb)" || {
+    if ((prev_gpu == 0)); then
+      rm -f -- "$GPU_COMPOSE_FILE"
+      ((prev_conf == 0)) && remove_kvm_vmware_backdoor
+    fi
+    return 1
+  }
+
+  if ((KVM_BACKDOOR_NEEDS_REBOOT)); then
+    echo "omarchy-windows-vm: reboot required to activate KVM VMware backdoor for GPU acceleration" >&2
+  fi
+  if ((KVM_BACKDOOR_CONF_WRITTEN)) && kvm_in_initramfs; then
+    echo "omarchy-windows-vm: KVM is listed in mkinitcpio; run omarchy-boot-rebuild so the setting persists across reboots" >&2
+  fi
+}
 
 # Bring the VM up and wait until the guest reports it is ready, all under a
 # single elevation so the readiness poll does not prompt on every iteration.
 __priv_up_wait() {
-  assert_mounts_safe || return 1
-  local status
-  status=$(docker inspect --format='{{.State.Status}}' "$CONTAINER" 2>/dev/null)
+  assert_mounts_safe && assert_gpu_runtime_ready || return 1
+  local status exit_code started_at state count=0
+  status=$(docker inspect --format='{{.State.Status}}' "$CONTAINER" 2>/dev/null || true)
   if [[ $status != "running" ]]; then
     dc up -d || return 1
   fi
 
   # docker logs persists across restarts, so anchor the scan to the current
   # start time; an empty --since would match a stale "started successfully".
-  local started_at count=0
   while true; do
-    started_at=$(docker inspect --format='{{.State.StartedAt}}' "$CONTAINER" 2>/dev/null)
+    state=$(docker inspect --format='{{.State.Status}}|{{.State.ExitCode}}|{{.State.StartedAt}}' "$CONTAINER" 2>/dev/null || true)
+    IFS='|' read -r status exit_code started_at <<<"$state"
+    if [[ $status == "exited" || $status == "dead" ]]; then
+      echo "Windows VM exited unexpectedly (code ${exit_code:-unknown})." >&2
+      if [[ -n $started_at ]]; then
+        docker logs --since "$started_at" "$CONTAINER" 2>&1 | tail -n 10 | tr -cd '\11\12\40-\176' >&2
+      fi
+      if [[ $exit_code == "87" ]] && gpu_accel_enabled; then
+        echo "GPU acceleration preflight failed inside the VM container. Disable it with: omarchy windows vm gpu off" >&2
+      fi
+      return 1
+    fi
     if [[ -n $started_at ]] && docker logs --since "$started_at" "$CONTAINER" 2>&1 | grep -qi "windows started successfully"; then
       return 0
     fi
@@ -949,7 +1473,7 @@ __priv_remove() {
   # Rebuild/verify both pinned binds before deleting through the storage anchor.
   # In particular, a legitimate ~/.windows symlink means deleting only the link
   # from the user side would strand the virtual disk in its external target.
-  assert_mounts_safe || return 1
+  assert_mounts_safe --ignore-gpu || return 1
   [[ $EXPECTED_STORAGE == "$USERS_DIR/$CALLER_UID/storage" ]] || return 1
   [[ $EXPECTED_SHARED == "$USERS_DIR/$CALLER_UID/shared" ]] || return 1
   [[ $(mount_layer_count "$EXPECTED_STORAGE") == 1 &&
@@ -987,8 +1511,9 @@ __priv_remove() {
   # so a storage-unmount failure cannot expose shared data to deletion.
   umount -- "$EXPECTED_SHARED" || return 1
   umount -- "$EXPECTED_STORAGE" || return 1
-  docker rmi "$IMAGE" 2>/dev/null || true
-  rm -f "$COMPOSE_FILE"
+  docker rmi "$GPU_IMAGE" "$IMAGE" "$LEGACY_IMAGE" 2>/dev/null || true
+  rm -f -- "$GPU_COMPOSE_FILE" "$COMPOSE_FILE"
+  remove_kvm_vmware_backdoor
   rmdir -- "$EXPECTED_STORAGE" "$EXPECTED_SHARED" "$CALLER_DATA_ROOT" 2>/dev/null || true
 }
 
@@ -1051,10 +1576,14 @@ available_storage_gb() {
 
 # Feed the collected settings to the elevated writer.
 write_compose() {
-  local ram="$1" cores="$2" disk="$3" username="$4" password="$5" tz="$6"
-  printf 'RAM=%s\nCORES=%s\nDISK=%s\nUSERNAME=%s\nPASSWORD=%s\nTZ=%s\n' \
-    "$ram" "$cores" "$disk" "$username" "$password" "$tz" |
-    priv write_compose
+  local ram="$1" cores="$2" disk="$3" username="$4" password="$5" tz="$6" gpu="${7:-}"
+  {
+    printf 'RAM=%s\nCORES=%s\nDISK=%s\nUSERNAME=%s\nPASSWORD=%s\nTZ=%s\n' \
+      "$ram" "$cores" "$disk" "$username" "$password" "$tz"
+    if [[ -n $gpu ]]; then
+      printf 'GPU=%s\n' "$gpu"
+    fi
+  } | priv write_compose
 }
 
 # Reverse, in the opposite order, the escaping __priv_write_compose applied to
@@ -1309,6 +1838,20 @@ EOF
     PASSWORD_DISPLAY="(default)"
   fi
 
+  local existing_disk=0
+  if compgen -G "$HOME/.windows/*.img" >/dev/null || compgen -G "$HOME/.windows/*.qcow2" >/dev/null; then
+    existing_disk=1
+  fi
+
+  SELECTED_GPU="N"
+  GPU_DISPLAY="Software (2D)"
+  if gpu_accel_eligible; then
+    if gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n windowsVm.gpuConfirm)"; then
+      SELECTED_GPU="Y"
+      GPU_DISPLAY="Hardware (VMware SVGA 3D, experimental)"
+    fi
+  fi
+
   # Display configuration summary
   gum style \
     --border normal \
@@ -1321,6 +1864,7 @@ EOF
     "RAM:       $SELECTED_RAM" \
     "CPU:       $SELECTED_CORES cores" \
     "Disk:      $SELECTED_DISK" \
+    "GPU:       $GPU_DISPLAY" \
     "Username:  $USERNAME" \
     "Password:  $PASSWORD_DISPLAY"
 
@@ -1338,7 +1882,7 @@ EOF
   # sudoless Docker is off). The writer pins the familiar home directories (or
   # their legitimate symlink targets) into root-protected bind anchors.
   write_compose "$SELECTED_RAM" "$SELECTED_CORES" "$SELECTED_DISK" \
-    "$USERNAME" "$PASSWORD" "$tz" || {
+    "$USERNAME" "$PASSWORD" "$tz" "$SELECTED_GPU" || {
     echo "❌ Failed to write the Windows VM configuration."
     exit 1
   }
@@ -1347,39 +1891,56 @@ EOF
     exit 1
   }
 
-  echo ""
-  echo "Starting Windows VM installation..."
-  echo "This will download a Windows 11 image (may take 10-15 minutes)."
-  echo ""
-  echo "Monitor installation progress at: http://127.0.0.1:8006"
-  echo ""
-
-  echo "Starting Windows VM with docker-compose..."
-  if ! priv up; then
-    echo "❌ Failed to start Windows VM!"
-    echo "   Common issues:"
-    echo "   - Docker daemon not running: sudo systemctl start docker"
-    echo "   - Port already in use: check if another VM is running"
-    exit 1
+  if [[ $SELECTED_GPU == "Y" ]] && ((existing_disk)); then
+    print_gpu_existing_vm_hint
   fi
 
-  echo ""
-  echo "Windows VM is starting up!"
-  echo ""
-  echo "Opening browser to monitor installation..."
+  if [[ $SELECTED_GPU == "Y" ]] && ! kvm_vmware_backdoor_enabled; then
+    echo ""
+    echo "Windows VM configuration saved with experimental GPU acceleration."
+    if ((existing_disk)); then
+      echo "Reboot your machine to activate KVM VMware backdoor support, then start the VM:"
+      echo "  omarchy windows vm launch"
+    else
+      echo "Reboot your machine to activate KVM VMware backdoor support, then re-run install to start Windows setup:"
+      echo "  omarchy windows vm install"
+    fi
+    echo ""
+  else
+    echo ""
+    echo "Starting Windows VM installation..."
+    echo "This will download a Windows 11 image (may take 10-15 minutes)."
+    echo ""
+    echo "Monitor installation progress at: http://127.0.0.1:8006"
+    echo ""
 
-  # Open browser to monitor installation
-  sleep 3
-  xdg-open "http://127.0.0.1:8006"
+    echo "Starting Windows VM with docker-compose..."
+    if ! priv up; then
+      echo "❌ Failed to start Windows VM!"
+      echo "   Common issues:"
+      echo "   - Docker daemon not running: sudo systemctl start docker"
+      echo "   - Port already in use: check if another VM is running"
+      exit 1
+    fi
 
-  echo ""
-  echo "Installation is running in the background."
-  echo "You can monitor progress at: http://127.0.0.1:8006"
-  echo ""
-  echo "Once finished, launch 'Windows' via Super + Space"
-  echo ""
-  echo "To stop the VM: omarchy-windows-vm stop"
-  echo ""
+    echo ""
+    echo "Windows VM is starting up!"
+    echo ""
+    echo "Opening browser to monitor installation..."
+
+    # Open browser to monitor installation
+    sleep 3
+    xdg-open "http://127.0.0.1:8006"
+
+    echo ""
+    echo "Installation is running in the background."
+    echo "You can monitor progress at: http://127.0.0.1:8006"
+    echo ""
+    echo "Once finished, launch 'Windows' via Super + Space"
+    echo ""
+    echo "To stop the VM: omarchy-windows-vm stop"
+    echo ""
+  fi
 }
 
 remove_windows() {
@@ -1434,6 +1995,13 @@ launch_windows() {
   fi
   [[ -z $WIN_USER ]] && WIN_USER="docker"
   [[ -z $WIN_PASS ]] && WIN_PASS="admin"
+
+  if gpu_accel_enabled && ! kvm_vmware_backdoor_enabled; then
+    echo "❌ KVM VMware backdoor is not active for GPU acceleration." >&2
+    echo "   Reboot to activate it, or disable GPU acceleration with: omarchy windows vm gpu off" >&2
+    omarchy-notification-send -u critical "Windows VM" "$(omarchy-i18n windowsVm.gpuBackdoorInactive)"
+    exit 1
+  fi
 
   echo "Starting Windows VM (this may prompt for authorization)..."
   if ! priv up_wait; then
@@ -1558,8 +2126,14 @@ status_windows() {
     exit 1
   fi
 
+  local gpu_mode="Software (2D)"
+  if gpu_accel_enabled; then
+    gpu_mode="Hardware (VMware SVGA 3D, experimental)"
+  fi
+
   if [[ -z $CONTAINER_STATUS ]]; then
     echo "Windows VM container not found."
+    echo "GPU: $gpu_mode"
     echo "To start: omarchy-windows-vm launch"
   elif [[ $CONTAINER_STATUS = "running" ]]; then
     gum style \
@@ -1569,6 +2143,7 @@ status_windows() {
       --align left \
       "Windows VM Status: RUNNING" \
       "" \
+      "GPU:           $gpu_mode" \
       "Web interface: http://127.0.0.1:8006" \
       "RDP available: port 3389" \
       "" \
@@ -1576,8 +2151,129 @@ status_windows() {
       "To stop:    omarchy-windows-vm stop"
   else
     echo "Windows VM is stopped (status: $CONTAINER_STATUS)"
+    echo "GPU: $gpu_mode"
     echo "To start: omarchy-windows-vm launch"
   fi
+}
+
+gpu_windows() {
+  local action="${1:-status}"
+  case "$action" in
+  status)
+    migrate_legacy_compose 2>/dev/null || true
+    local host_support="Unsupported (requires x86_64 bare-metal host with AMD or Intel GPU)"
+    if gpu_accel_eligible; then
+      host_support="Supported (experimental)"
+    elif omarchy-hw-x86 && ! omarchy-hw-vm && ! kvm_vmware_backdoor_enabled && kvm_is_builtin; then
+      host_support="Requires kernel parameter kvm.enable_vmware_backdoor=1 (built-in KVM)"
+    fi
+    local vm_mode="Not configured"
+    if [[ -f $COMPOSE_FILE ]]; then
+      if gpu_accel_enabled; then
+        vm_mode="Enabled (VMware SVGA 3D, experimental)"
+      else
+        vm_mode="Disabled (Software 2D)"
+      fi
+    fi
+    local backdoor="Inactive"
+    if kvm_vmware_backdoor_enabled; then
+      backdoor="Active"
+    fi
+    echo "Host GPU support:     $host_support"
+    echo "Windows VM GPU mode:  $vm_mode"
+    echo "KVM VMware backdoor:  $backdoor"
+    ;;
+  on)
+    if ! migrate_legacy_compose; then
+      if [[ ! -f $COMPOSE_FILE ]]; then
+        echo "Windows VM not configured. Please run: omarchy-windows-vm install"
+        exit 1
+      fi
+    fi
+    if omarchy-hw-x86 && ! omarchy-hw-vm && ! kvm_vmware_backdoor_enabled && kvm_is_builtin; then
+      echo "❌ KVM is built into this kernel without enable_vmware_backdoor=1." >&2
+      echo "   Add kvm.enable_vmware_backdoor=1 with omarchy-boot-cmdline, reboot, and re-run this command." >&2
+      exit 1
+    fi
+    if ! gpu_accel_eligible; then
+      echo "❌ Experimental GPU acceleration requires an x86_64 bare-metal host with an AMD or Intel GPU." >&2
+      exit 1
+    fi
+    if gpu_accel_enabled && kvm_vmware_backdoor_enabled && { [[ ! -r $COMPOSE_FILE ]] || ! compose_gpu_needs_refresh; }; then
+      echo "Windows VM GPU acceleration is already enabled."
+      return 0
+    fi
+    if ! docker_needs_sudo; then
+      local running_status
+      running_status=$(docker inspect --format='{{.State.Status}}' "$CONTAINER" 2>/dev/null || true)
+      if [[ $running_status == "running" ]]; then
+        echo "Note: Wait for any in-progress Windows installation to finish before switching GPU mode."
+        if ! gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" --default=false "$(omarchy-i18n windowsVm.confirmGpuStop)"; then
+          echo "Cancelled."
+          exit 1
+        fi
+      fi
+    else
+      echo "Note: If the Windows VM is running, it will be stopped to switch GPU mode."
+      echo "Wait for any in-progress first-time Windows installation to finish first."
+    fi
+    if ! priv set_gpu on; then
+      echo "❌ Failed to enable GPU acceleration." >&2
+      exit 1
+    fi
+    echo "Experimental GPU acceleration enabled (VMware SVGA 3D)."
+    print_gpu_existing_vm_hint
+    if ! kvm_vmware_backdoor_enabled; then
+      echo ""
+      echo "Reboot your machine to activate KVM VMware backdoor support before launching the VM."
+    fi
+    ;;
+  off)
+    if ! migrate_legacy_compose; then
+      if [[ ! -f $COMPOSE_FILE ]]; then
+        echo "Windows VM not configured."
+        exit 1
+      fi
+    fi
+    if [[ ! -e $GPU_COMPOSE_FILE && ! -L $GPU_COMPOSE_FILE && ! -f $KVM_BACKDOOR_CONF ]]; then
+      echo "Windows VM GPU acceleration is already disabled."
+      return 0
+    fi
+    if [[ -e $GPU_COMPOSE_FILE || -L $GPU_COMPOSE_FILE ]]; then
+      if ! docker_needs_sudo; then
+        local running_status
+        running_status=$(docker inspect --format='{{.State.Status}}' "$CONTAINER" 2>/dev/null || true)
+        if [[ $running_status == "running" ]]; then
+          if ! gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" --default=false "$(omarchy-i18n windowsVm.confirmGpuStop)"; then
+            echo "Cancelled."
+            exit 1
+          fi
+        fi
+      else
+        echo "Note: If the Windows VM is running, it will be stopped to switch GPU mode."
+      fi
+    fi
+    if ! priv set_gpu off; then
+      echo "❌ Failed to disable GPU acceleration." >&2
+      exit 1
+    fi
+    echo "Windows VM GPU acceleration disabled (reverted to Software 2D)."
+    if kvm_vmware_backdoor_enabled; then
+      if kvm_vmware_backdoor_configured; then
+        echo "Note: kvm.enable_vmware_backdoor remains enabled by another host configuration."
+      else
+        echo "Note: kvm.enable_vmware_backdoor stays active in the running kernel until reboot."
+        if kvm_in_initramfs; then
+          echo "Note: KVM is listed in mkinitcpio; run omarchy-boot-rebuild before rebooting."
+        fi
+      fi
+    fi
+    ;;
+  *)
+    echo "Usage: omarchy-windows-vm gpu [on|off|status]" >&2
+    exit 1
+    ;;
+  esac
 }
 
 show_usage() {
@@ -1591,12 +2287,15 @@ show_usage() {
   echo "                         --keep-alive, -k   Keep VM running after RDP closes"
   echo "  stop                 Stop the running Windows VM"
   echo "  status               Show current VM status"
+  echo "  gpu [on|off|status]  Configure experimental hardware GPU acceleration"
   echo "  help                 Show this help message"
   echo ""
   echo "Examples:"
   echo "  omarchy-windows-vm install           # Set up Windows VM for first time"
   echo "  omarchy-windows-vm launch            # Connect to VM (auto-stop on exit)"
   echo "  omarchy-windows-vm launch -k         # Connect to VM (keep running)"
+  echo "  omarchy-windows-vm gpu status        # Check GPU acceleration support and state"
+  echo "  omarchy-windows-vm gpu on            # Enable experimental GPU acceleration"
   echo "  omarchy-windows-vm stop              # Shut down the VM"
 }
 
@@ -1629,6 +2328,9 @@ stop | down)
   ;;
 status)
   status_windows
+  ;;
+gpu)
+  gpu_windows "${2:-status}"
   ;;
 help | --help | -h | "")
   show_usage

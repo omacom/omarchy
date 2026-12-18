@@ -127,7 +127,7 @@ grep -q 'PASSWORD: ".*\$\$.*"' "$COMPOSE" || fail "dollar not escaped"
 [[ $(unescape "$(read_compose_value PASSWORD "$COMPOSE")") == "$tricky" ]] || fail "password did not round-trip"
 pass "password with quote, backslash, and dollar round-trips"
 
-for action in write_compose up up_wait down status remove; do
+for action in write_compose set_gpu up up_wait down status remove; do
   valid_priv_action "$action" || fail "known action rejected: $action"
 done
 for action in '/../evil/x' bogus 'up;rm' '' '__priv_up'; do
@@ -537,3 +537,286 @@ df() {
 unset -f df
 [[ $(cat "$df_log") == "$external_storage" ]] || fail "free-space used home filesystem"
 pass "disk-space checks follow the storage symlink target"
+
+# GPU container image version stays locked to containers/windows-vm/VERSION.
+gpu_version=$(tr -d '[:space:]' <"$ROOT/containers/windows-vm/VERSION")
+esc_gpu_version=${gpu_version//./\\.}
+[[ $GPU_IMAGE =~ ^ghcr\.io/omacom/omarchy-windows-vm:${esc_gpu_version}(@sha256:[0-9a-f]{64})?$ ]] ||
+  fail "GPU_IMAGE ($GPU_IMAGE) does not match containers/windows-vm/VERSION ($gpu_version)"
+pass "GPU container image tag matches containers/windows-vm/VERSION"
+
+# Restore the real dc() implementation (the removal tests above stubbed dc/docker).
+unset -f dc docker 2>/dev/null || true
+set -- help
+source "$ROOT/bin/omarchy-windows-vm" >/dev/null 2>&1
+
+# GPU acceleration writer, override trust checks, KVM backdoor lifecycle,
+# eligibility seam, and fast failure on exit 87.
+reset_case
+prepare_user_mount_sources
+fake_modprobe_dir="$TMPDIR/modprobe.d"
+fake_sys_module="$TMPDIR/sys/module"
+fake_drm="$TMPDIR/sys/class/drm"
+fake_dri="$TMPDIR/dev/dri"
+fake_cmdline="$TMPDIR/proc-cmdline"
+mkdir -p "$fake_modprobe_dir" "$fake_sys_module/kvm/parameters" "$fake_drm" "$fake_dri"
+printf 'Y\n' >"$fake_sys_module/kvm/parameters/enable_vmware_backdoor"
+printf 'root=UUID=test quiet\n' >"$fake_cmdline"
+MODPROBE_DIR="$fake_modprobe_dir"
+SYS_MODULE_DIR="$fake_sys_module"
+DRM_DEVICES_DIR="$fake_drm"
+DEV_DRI_DIR="$fake_dri"
+PROC_CMDLINE="$fake_cmdline"
+KVM_BACKDOOR_CONF="$MODPROBE_DIR/omarchy-kvm-vmware-backdoor.conf"
+
+# Reject invalid GPU values, reject GPU=Y on non-x86_64 hosts, and ensure a
+# failed GPU pull during install leaves base compose untouched.
+printf 'RAM=4G\nCORES=2\nDISK=64G\nUSERNAME=ok\nPASSWORD=p\nTZ=UTC\nGPU=1;rm\n' |
+  __priv_write_compose 2>/dev/null && fail "writer accepted malicious GPU value"
+omarchy-hw-x86() { return 1; }
+printf 'RAM=4G\nCORES=2\nDISK=64G\nUSERNAME=ok\nPASSWORD=p\nTZ=UTC\nGPU=Y\n' |
+  __priv_write_compose 2>/dev/null && fail "writer accepted GPU=Y on non-x86_64"
+omarchy-hw-x86() { return 0; }
+modprobe() { return 0; }
+modinfo() { printf '/lib/modules/test/kvm.ko.zst\n'; }
+docker() {
+  case "$1" in
+  image) return 1 ;;
+  pull) return 1 ;;
+  *) return 0 ;;
+  esac
+}
+printf 'RAM=4G\nCORES=2\nDISK=64G\nUSERNAME=ok\nPASSWORD=p\nTZ=UTC\nGPU=Y\n' |
+  __priv_write_compose 2>/dev/null && fail "writer succeeded despite GPU image pull failure"
+[[ ! -e $COMPOSE && ! -e $GPU_COMPOSE_FILE && ! -e $KVM_BACKDOOR_CONF ]] ||
+  fail "failed GPU pull during write_compose left partial state behind"
+pass "writer rejects invalid GPU values, non-x86_64 GPU requests, and failed image pulls without partial state"
+
+# x86_64 GPU=Y emits the override with RAM-scaled VMVGA_GBMEM_MB while leaving
+# base compose mounts and PROTECT intact; omitting GPU leaves the override alone.
+docker() { return 0; }
+printf 'RAM=4G\nCORES=2\nDISK=64G\nUSERNAME=gpuuser\nPASSWORD=pw\nTZ=UTC\nGPU=Y\n' | __priv_write_compose
+[[ -f $GPU_COMPOSE_FILE && ! -L $GPU_COMPOSE_FILE ]] || fail "GPU=Y did not write GPU override"
+[[ $(stat -Lc '%a' "$GPU_COMPOSE_FILE") == 644 ]] || fail "GPU override mode is not 0644"
+grep -q 'VMVGA_GBMEM_MB: "2048"' "$GPU_COMPOSE_FILE" || fail "4G VM did not scale VMVGA_GBMEM_MB to 2048"
+grep -q 'PROTECT: "Y"' "$COMPOSE" || fail "GPU=Y altered base compose protection"
+grep -q -- "- $EXPECTED_STORAGE:/storage" "$COMPOSE" || fail "GPU=Y altered storage mount"
+assert_gpu_compose_trusted || fail "fresh GPU override failed trust verification"
+[[ -f $KVM_BACKDOOR_CONF ]] || fail "GPU=Y did not write KVM backdoor drop-in"
+
+printf 'RAM=16G\nCORES=4\nDISK=64G\nUSERNAME=gpuuser\nPASSWORD=pw\nTZ=UTC\nGPU=Y\n' | __priv_write_compose
+grep -q 'VMVGA_GBMEM_MB: "4095"' "$GPU_COMPOSE_FILE" || fail "16G VM did not clamp VMVGA_GBMEM_MB to 4095"
+
+# Omitting GPU (migration path) leaves existing override untouched; GPU=N removes it.
+printf 'RAM=16G\nCORES=4\nDISK=64G\nUSERNAME=gpuuser\nPASSWORD=pw\nTZ=UTC\n' | __priv_write_compose
+[[ -f $GPU_COMPOSE_FILE ]] || fail "omitted GPU key removed existing GPU override"
+printf 'RAM=16G\nCORES=4\nDISK=64G\nUSERNAME=gpuuser\nPASSWORD=pw\nTZ=UTC\nGPU=N\n' | __priv_write_compose
+[[ ! -e $GPU_COMPOSE_FILE ]] || fail "GPU=N left GPU override behind"
+[[ ! -e $KVM_BACKDOOR_CONF ]] || fail "GPU=N left managed KVM backdoor drop-in behind"
+pass "GPU override scales VRAM by RAM and preserves base security boundary"
+
+# Legacy untagged image: dockurr/windows stays untouched for offline non-GPU
+# launches, and is pinned image-only when enabling GPU acceleration.
+sed -i "s|image: $IMAGE|image: dockurr/windows|" "$COMPOSE_FILE"
+compose_image_is_legacy || fail "legacy untagged image was not detected"
+compose_needs_security_migration && fail "legacy non-GPU untagged image should not force migration on launch"
+pin_legacy_compose_image || fail "pin_legacy_compose_image failed on legacy image"
+grep -q "image: $IMAGE" "$COMPOSE_FILE" || fail "pin_legacy_compose_image did not pin legacy image"
+pass "legacy non-GPU compose stays offline-safe and pins image-only on GPU enable"
+
+# Override trust checks reject symlinked, writable, and tampered override files,
+# stale trusted overrides force elevation in priv(), and dc down ignores them.
+fake_bin="$TMPDIR/gpu-bin"
+mkdir -p "$fake_bin"
+dc_argv_log="$TMPDIR/docker-compose-argv.log"
+cat >"$fake_bin/docker-compose" <<EOF
+#!/bin/bash
+printf '%s\n' "\$*" >"$dc_argv_log"
+EOF
+chmod +x "$fake_bin/docker-compose"
+saved_path=$PATH
+PATH="$fake_bin:$PATH"
+
+printf 'RAM=8G\nCORES=4\nDISK=64G\nUSERNAME=gpuuser\nPASSWORD=pw\nTZ=UTC\nGPU=Y\n' | __priv_write_compose
+dc up -d || fail "trusted GPU override failed dc up"
+[[ $(<"$dc_argv_log") == "-f $COMPOSE_FILE -f $GPU_COMPOSE_FILE up -d" ]] ||
+  fail "dc up did not pass both compose files: $(<"$dc_argv_log")"
+
+# Stale trusted override must bypass the sudoless-Docker fast path and invoke pkexec.
+sed -i 's/VMVGA_GBMEM_MB: "4095"/VMVGA_GBMEM_MB: "2048"/' "$GPU_COMPOSE_FILE"
+compose_gpu_needs_refresh || fail "stale trusted GPU override was not flagged for refresh"
+docker_needs_sudo() { return 1; }
+priv_target() { printf '/usr/bin/omarchy-windows-vm\n'; }
+pkexec_log="$TMPDIR/pkexec-argv.log"
+pkexec() { printf '%s\n' "$*" >"$pkexec_log"; }
+saved_lock_dir=$VM_LOCK_DIR
+VM_LOCK_DIR="$TMPDIR/lock-dir"
+mkdir -p "$VM_LOCK_DIR"
+priv up || fail "priv up failed when routing stale GPU override to pkexec"
+[[ $(<"$pkexec_log") == "/usr/bin/omarchy-windows-vm __priv up" ]] ||
+  fail "stale GPU override did not route sudoless user through pkexec: $(<"$pkexec_log")"
+VM_LOCK_DIR=$saved_lock_dir
+unset -f docker_needs_sudo priv_target pkexec
+
+printf '    privileged: true\n' >>"$GPU_COMPOSE_FILE"
+assert_gpu_compose_trusted 2>/dev/null && fail "tampered GPU override passed trust check"
+dc up -d 2>/dev/null && fail "dc up ran with a tampered GPU override"
+dc --project-name test down || fail "dc down failed when GPU override was tampered"
+[[ $(<"$dc_argv_log") == "-f $COMPOSE_FILE --project-name test down" ]] ||
+  fail "dc down passed the tampered GPU override: $(<"$dc_argv_log")"
+
+write_gpu_compose_atomically 4095
+chmod 0666 "$GPU_COMPOSE_FILE"
+assert_gpu_compose_file_safe 2>/dev/null && fail "world-writable GPU override passed safety check"
+compose_gpu_needs_refresh 2>/dev/null && fail "world-writable GPU override was marked refreshable instead of untrusted"
+rm -f "$GPU_COMPOSE_FILE"
+ln -s "$COMPOSE_FILE" "$GPU_COMPOSE_FILE"
+assert_gpu_compose_file_safe 2>/dev/null && fail "symlink GPU override passed safety check"
+rm -f "$GPU_COMPOSE_FILE" "$KVM_BACKDOOR_CONF"
+pass "GPU override rejects symlinks, writable modes, and tampered content while routing stale overrides through pkexec"
+
+# __priv_set_gpu pulls image before stopping the VM or touching KVM, pins legacy
+# base image, skips down when already off, and toggles cleanly.
+sed -i "s|image: $IMAGE|image: dockurr/windows|" "$COMPOSE_FILE"
+: >"$dc_argv_log"
+docker() {
+  case "$1" in
+  image) return 1 ;;
+  pull) return 1 ;;
+  *) return 0 ;;
+  esac
+}
+__priv_set_gpu on 2>/dev/null && fail "set_gpu on succeeded despite docker pull failure"
+[[ ! -s $dc_argv_log ]] || fail "failed docker pull unexpectedly stopped running VM"
+[[ ! -e $GPU_COMPOSE_FILE ]] || fail "failed docker pull left GPU override behind"
+[[ ! -e $KVM_BACKDOOR_CONF ]] || fail "failed docker pull left KVM backdoor drop-in behind"
+docker() {
+  case "$1" in
+  image) return 0 ;;
+  *) return 0 ;;
+  esac
+}
+__priv_set_gpu on || fail "set_gpu on failed with local image present"
+grep -q "image: $IMAGE" "$COMPOSE_FILE" || fail "set_gpu on did not pin legacy base image"
+[[ -f $GPU_COMPOSE_FILE ]] || fail "set_gpu on did not create GPU override"
+# Failed dc down during set_gpu off must fail closed and keep the GPU override.
+dc() { return 1; }
+__priv_set_gpu off 2>/dev/null && fail "set_gpu off succeeded despite failed dc down"
+[[ -f $GPU_COMPOSE_FILE ]] || fail "failed set_gpu off deleted GPU override"
+unset -f dc
+set -- help
+source "$ROOT/bin/omarchy-windows-vm" >/dev/null 2>&1
+MODPROBE_DIR="$fake_modprobe_dir"
+SYS_MODULE_DIR="$fake_sys_module"
+DRM_DEVICES_DIR="$fake_drm"
+DEV_DRI_DIR="$fake_dri"
+PROC_CMDLINE="$fake_cmdline"
+KVM_BACKDOOR_CONF="$MODPROBE_DIR/omarchy-kvm-vmware-backdoor.conf"
+omarchy-hw-x86() { return 0; }
+modprobe() { return 0; }
+modinfo() { printf '/lib/modules/test/kvm.ko.zst\n'; }
+docker() { return 0; }
+__priv_set_gpu off || fail "set_gpu off failed"
+[[ ! -e $GPU_COMPOSE_FILE ]] || fail "set_gpu off left GPU override behind"
+# Calling set_gpu off when GPU is already off must not stop a running VM.
+: >"$dc_argv_log"
+__priv_set_gpu off || fail "redundant set_gpu off failed"
+[[ ! -s $dc_argv_log ]] || fail "redundant set_gpu off unexpectedly invoked docker-compose down"
+unset -f docker
+PATH=$saved_path
+pass "set_gpu pins legacy base image, fails closed on down failure, skips down when already off, and rolls back failed pulls"
+
+# Managed modprobe write/cleanup never overwrites or deletes a user-authored
+# file, and built-in KVM without backdoor is rejected cleanly.
+printf '# User-managed setting\noptions kvm nested=1\n' >"$KVM_BACKDOOR_CONF"
+remove_kvm_vmware_backdoor
+[[ -f $KVM_BACKDOOR_CONF ]] || fail "remove_kvm_vmware_backdoor deleted a user-authored file"
+write_kvm_backdoor_conf 2>/dev/null && fail "write_kvm_backdoor_conf overwrote a user-authored file"
+grep -q 'options kvm nested=1' "$KVM_BACKDOOR_CONF" || fail "refused write corrupted user-authored file"
+rm -f "$KVM_BACKDOOR_CONF"
+
+printf 'N\n' >"$fake_sys_module/kvm/parameters/enable_vmware_backdoor"
+modinfo() { printf '(builtin)\n'; }
+ensure_kvm_vmware_backdoor 2>/dev/null && fail "built-in KVM with backdoor=N was accepted"
+[[ ! -e $KVM_BACKDOOR_CONF ]] || fail "built-in KVM refusal wrote a useless modprobe drop-in"
+
+# Live reload path runs modprobe -r <vendor> kvm, checks live sysfs parameter,
+# and still prints mkinitcpio rebuild guidance when KVM is in initramfs.
+mkdir -p "$fake_sys_module/kvm_amd"
+modinfo() { printf '/lib/modules/test/kvm.ko.zst\n'; }
+modprobe() {
+  if [[ $1 == "-c" ]]; then
+    return 0
+  elif [[ $1 == "-r" ]]; then
+    rm -rf "$fake_sys_module/kvm_amd" "$fake_sys_module/kvm"
+    return 0
+  fi
+  mkdir -p "$fake_sys_module/kvm/parameters" "$fake_sys_module/kvm_amd"
+  printf 'Y\n' >"$fake_sys_module/kvm/parameters/enable_vmware_backdoor"
+  return 0
+}
+kvm_in_initramfs() { return 0; }
+docker() { return 0; }
+PATH="$fake_bin:$saved_path"
+KVM_BACKDOOR_NEEDS_REBOOT=1
+initramfs_msg_file=$(mktemp)
+__priv_set_gpu on >"$initramfs_msg_file" 2>&1 || fail "set_gpu on with live KVM reload failed"
+initramfs_msg=$(<"$initramfs_msg_file")
+rm -f -- "$initramfs_msg_file"
+[[ $initramfs_msg == *"omarchy-boot-rebuild"* ]] ||
+  fail "successful live KVM reload missed omarchy-boot-rebuild hint: $initramfs_msg"
+((KVM_BACKDOOR_NEEDS_REBOOT == 0)) || fail "live KVM reload unexpectedly asked for reboot"
+[[ -f $KVM_BACKDOOR_CONF ]] || fail "live KVM reload did not persist modprobe drop-in"
+__priv_set_gpu off || fail "cleanup set_gpu off failed"
+PATH=$saved_path
+unset -f modprobe modinfo kvm_in_initramfs docker
+pass "KVM backdoor management protects user drop-ins, handles built-in KVM, and warns on initramfs after live reload"
+
+# Host GPU eligibility inspects kernel driver via /sys/class/drm seam and built-in KVM.
+omarchy-hw-vm() { return 1; }
+modinfo() { printf '/lib/modules/test/kvm.ko.zst\n'; }
+gpu_accel_eligible && fail "host without render nodes reported GPU-eligible"
+mkdir -p "$fake_drm/renderD128/device"
+touch "$fake_dri/renderD128"
+mount --bind /dev/null "$fake_dri/renderD128"
+ln -s /sys/bus/pci/drivers/nvidia "$fake_drm/renderD128/device/driver"
+gpu_accel_eligible && fail "NVIDIA-only render node reported GPU-eligible"
+ln -sfn /sys/bus/pci/drivers/radeon "$fake_drm/renderD128/device/driver"
+gpu_accel_eligible && fail "legacy radeon render node reported GPU-eligible"
+ln -sfn /sys/bus/pci/drivers/amdgpu "$fake_drm/renderD128/device/driver"
+gpu_accel_eligible || fail "amdgpu render node on x86_64 bare-metal rejected"
+ln -sfn /sys/bus/pci/drivers/xe "$fake_drm/renderD128/device/driver"
+gpu_accel_eligible || fail "xe render node on x86_64 bare-metal rejected"
+printf 'N\n' >"$fake_sys_module/kvm/parameters/enable_vmware_backdoor"
+modinfo() { printf '(builtin)\n'; }
+gpu_accel_eligible && fail "built-in KVM without backdoor reported GPU-eligible"
+modinfo() { printf '/lib/modules/test/kvm.ko.zst\n'; }
+omarchy-hw-vm() { return 0; }
+gpu_accel_eligible && fail "VM host reported GPU-eligible"
+omarchy-hw-vm() { return 1; }
+omarchy-hw-x86() { return 1; }
+gpu_accel_eligible && fail "non-x86_64 host reported GPU-eligible"
+umount -- "$fake_dri/renderD128"
+unset -f omarchy-hw-vm omarchy-hw-x86 modinfo
+pass "GPU eligibility filters by x86_64 bare-metal host, modular KVM, and amdgpu/i915/xe render node"
+
+# __priv_up_wait fails fast when the container exits with GPU preflight code 87.
+omarchy-hw-x86() { return 0; }
+printf 'Y\n' >"$fake_sys_module/kvm/parameters/enable_vmware_backdoor"
+write_gpu_compose_atomically "$(expected_gpu_gbmem_mb)"
+dc() { :; }
+docker() {
+  if [[ $1 == "inspect" && $2 == "--format={{.State.Status}}" ]]; then
+    printf 'created\n'
+  elif [[ $1 == "inspect" ]]; then
+    printf 'exited|87|2026-12-07T00:00:00Z\n'
+  elif [[ $1 == "logs" ]]; then
+    printf 'ERROR: no Vulkan 1.3 capable hardware device was found\n'
+  fi
+}
+sleep() { fail "__priv_up_wait slept instead of failing fast on exit 87"; }
+up_wait_err=$(__priv_up_wait 2>&1) && fail "__priv_up_wait succeeded on container exit 87"
+[[ $up_wait_err == *"code 87"* && $up_wait_err == *"omarchy windows vm gpu off"* ]] ||
+  fail "__priv_up_wait exit-87 message missing guidance: $up_wait_err"
+unset -f dc docker sleep omarchy-hw-x86
+pass "__priv_up_wait fails fast on container exit 87 with actionable guidance"

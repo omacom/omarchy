@@ -1,0 +1,64 @@
+diff --git i/hw/display/vmware_vga.c w/hw/display/vmware_vga.c
+index 545da98..5d0c689 100644
+--- i/hw/display/vmware_vga.c
++++ w/hw/display/vmware_vga.c
+@@ -94,6 +94,27 @@
+ #define VMSVGA_SURFACE_MEMORY_SIZE (512U * 1024U * 1024U)
+ #define VMSVGA_MAX_PRIMARY_MEM_SIZE (256U * 1024U * 1024U)
+ #define VMSVGA_GBOBJECT_MEM_SIZE_KB (1024U * 1024U)
++
++static uint32_t vmsvga_gbobject_mem_size_kb(void)
++{
++    static bool parsed = false;
++    static uint32_t cached_kb = VMSVGA_GBOBJECT_MEM_SIZE_KB;
++
++    if (!parsed) {
++        const char *env = getenv("VMVGA_GBMEM_MB");
++        parsed = true;
++        if (env != NULL && env[0] != '\0') {
++            char *end = NULL;
++            unsigned long mb = strtoul(env, &end, 0);
++            if (end != env && *end == '\0' && mb >= 256 && mb <= 8192) {
++                cached_kb = (uint32_t)(mb * 1024UL);
++                fprintf(stderr, "VMVGA: VMVGA_GBMEM_MB=%lu (%u KiB)\n",
++                        mb, cached_kb);
++            }
++        }
++    }
++    return cached_kb;
++}
+ #define VMSVGA_GMR_MAX_IDS 8192U
+ #define VMSVGA_GMR_MAX_DESCRIPTOR_LENGTH 0x100000U
+ #define VMSVGA_GMR_MAX_PAGES 0x100000U
+@@ -9425,14 +9446,14 @@ static uint32_t vmsvga_value_read(void *opaque, uint32_t address)
+     case SVGA_REG_GBOBJECT_MEM_SIZE_KB:
+         /* Guest-backed objects live in guest memory, not BAR1 VRAM.  Keep the
+          * residency budget independent of vgamem_mb. */
+-        ret = VMSVGA_GBOBJECT_MEM_SIZE_KB;
++        ret = vmsvga_gbobject_mem_size_kb();
+         VPRINT("SVGA_REG_GBOBJECT_MEM_SIZE_KB register %u with the return of %u\n",
+                s->index, ret);
+         break;
+     case SVGA_REG_SUGGESTED_GBOBJECT_MEM_SIZE_KB:
+-        /* Legacy form of GBOBJECT_MEM_SIZE_KB.  The 1 GiB value safely fits
+-         * the older 32-bit KB-to-byte conversion and must not track VRAM. */
+-        ret = VMSVGA_GBOBJECT_MEM_SIZE_KB;
++        /* Legacy form of GBOBJECT_MEM_SIZE_KB.  Clamp independently to
++         * 4095 MiB so older 32-bit KB*1024 guest arithmetic never wraps. */
++        ret = MIN(vmsvga_gbobject_mem_size_kb(), 4095U * 1024U);
+         VPRINT("SVGA_REG_SUGGESTED_GBOBJECT_MEM_SIZE_KB register %u with the "
+                "return of %u\n",
+                s->index, ret);
+diff --git i/hw/display/vmware_vga_3d.c w/hw/display/vmware_vga_3d.c
+index 6532834..665d309 100644
+--- i/hw/display/vmware_vga_3d.c
++++ w/hw/display/vmware_vga_3d.c
+@@ -3290,7 +3290,7 @@ static size_t vmsvga3d_gb_surface_memory_size(const struct vmsvga_state_s *s)
+     /* GB surfaces use the advertised guest-backed budget, independently of
+      * the legacy dedicated-memory budget and the BAR1 framebuffer size. */
+     return vmsvga_guest_backed_objects_capable(s)
+-               ? (size_t)VMSVGA_GBOBJECT_MEM_SIZE_KB * 1024U
++               ? (size_t)vmsvga_gbobject_mem_size_kb() * 1024U
+                : vmsvga_surface_memory_size(s);
+ }
+ 

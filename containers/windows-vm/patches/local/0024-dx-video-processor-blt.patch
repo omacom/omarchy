@@ -1,0 +1,2069 @@
+diff --git i/hw/display/include/svga3d_cmd.h w/hw/display/include/svga3d_cmd.h
+index d529de8..7fc00ca 100644
+--- i/hw/display/include/svga3d_cmd.h
++++ w/hw/display/include/svga3d_cmd.h
+@@ -349,6 +349,7 @@ typedef enum {
+    SVGA_3D_CMD_DX_PRED_STAGING_CONVERT_REGION             = 1289,
+    SVGA_3D_CMD_DX_PRED_STAGING_CONVERT                    = 1290,
+    SVGA_3D_CMD_DX_STAGING_BUFFER_COPY                     = 1291,
++   SVGA_3D_CMD_DX_VIDEO_PROCESSOR_BLT                     = 1295,
+ 
+ 
+ 
+diff --git i/hw/display/include/vmware_vga_dxvk.h w/hw/display/include/vmware_vga_dxvk.h
+index 5a19946..392999f 100644
+--- i/hw/display/include/vmware_vga_dxvk.h
++++ w/hw/display/include/vmware_vga_dxvk.h
+@@ -367,6 +367,38 @@ bool vmsvga3d_dxvk_d3d11_present_blt(
+     VMSVGA3DDxvkSurface *destination, uint32_t destination_subresource,
+     uint32_t destination_format, const SVGA3dBox *destination_box,
+     const SVGA3dSize *destination_size);
++
++typedef struct VMSVGA3DDxvkD3D11VideoProcessorBltParams {
++    VMSVGA3DDxvkSurface *source;
++    uint32_t source_subresource;
++    uint32_t source_dxgi_format;
++    SVGA3dBox source_box;
++    SVGA3dSize source_size;
++    uint32_t input_color_space;
++    bool force_opaque_alpha;
++    uint8_t rotation;
++    VMSVGA3DDxvkSurface *destination;
++    uint32_t destination_subresource;
++    uint32_t destination_dxgi_format;
++    /* source_box is the stream source rect clipped to the source surface and
++     * destination_box the stream destination rect clipped to target_box.
++     * source_rect/destination_rect are the unclipped stream rects, which keep
++     * the source-to-destination scale when either side is cropped. */
++    SVGASignedRect source_rect;
++    SVGASignedRect destination_rect;
++    SVGA3dBox destination_box;
++    SVGA3dBox target_box;
++    SVGA3dSize destination_size;
++    uint32_t output_color_space;
++    bool clear_background;
++    bool bg_is_ycbcr;
++    float bg_color[4];
++} VMSVGA3DDxvkD3D11VideoProcessorBltParams;
++
++bool vmsvga3d_dxvk_d3d11_video_processor_blt(
++    VMSVGA3DDxvk *dxvk,
++    const VMSVGA3DDxvkD3D11VideoProcessorBltParams *params,
++    bool *used_shader_pipeline_out);
+ void vmsvga3d_dxvk_d3d11_constant_buffer_context_destroy(
+     VMSVGA3DDxvk *dxvk, uint32_t cid);
+ bool vmsvga3d_dxvk_d3d11_blend_state_define(
+diff --git i/hw/display/vmware_vga_3d.c w/hw/display/vmware_vga_3d.c
+index 31cc0bc..b95963d 100644
+--- i/hw/display/vmware_vga_3d.c
++++ w/hw/display/vmware_vga_3d.c
+@@ -10909,7 +10909,6 @@ static bool vmsvga3d_video_mob_transfer_live(
+     if (levels == 0 || subresource >= surface->mip_count ||
+         image->data == NULL || image->size.depth != 1 ||
+         surface->multisample_count > 1 ||
+-        vmsvga3d_dxvk_d3d11_surface_resident(surface->dxvk_surface) ||
+         !vmsvga3d_video_layout(surface->format, image->size.width,
+                                  image->size.height, image->pitch, &host) ||
+         host.size > image->data_size) {
+@@ -11028,12 +11027,20 @@ static bool vmsvga3d_video_mob_transfer_live(
+         }
+     }
+     if (!readback) {
+-        VMSVGA3DD3D9AccelResult result =
+-            vmsvga3d_d3d9_runtime_upload_surface_image(
+-                s, surface, image, subresource, 0, image->data_size);
+-        if (result == VMSVGA3D_D3D9_ACCEL_FAILED) {
+-            /* The guest update is authoritative in the CPU shadow. */
+-            vmsvga3d_legacy_surface_evict(s, surface);
++        if (vmsvga3d_dxvk_d3d11_surface_resident(surface->dxvk_surface)) {
++            if (!vmsvga3d_dxvk_d3d11_update_subresource(
++                    s->dxvk, surface->dxvk_surface, subresource, NULL,
++                    image->data, image->pitch, image->plane_size)) {
++                return false;
++            }
++        } else {
++            VMSVGA3DD3D9AccelResult result =
++                vmsvga3d_d3d9_runtime_upload_surface_image(
++                    s, surface, image, subresource, 0, image->data_size);
++            if (result == VMSVGA3D_D3D9_ACCEL_FAILED) {
++                /* The guest update is authoritative in the CPU shadow. */
++                vmsvga3d_legacy_surface_evict(s, surface);
++            }
+         }
+         (void)vmsvga3d_surface_changed_live(s, surface->sid, subresource, &box);
+     }
+@@ -19473,6 +19480,7 @@ static const VMSVGA3DCommandInfo vmsvga3d_commands[] = {
+     VMSVGA3D_STALL(SVGA_3D_CMD_DX_SET_INDEX_BUFFER_OFFSET_AND_SIZE),
+     VMSVGA3D_STALL(SVGA_3D_CMD_DX_DEFINE_RASTERIZER_STATE_V2),
+     VMSVGA3D_STALL(SVGA_3D_CMD_DX_STAGING_BUFFER_COPY),
++    VMSVGA3D_STALL(SVGA_3D_CMD_DX_VIDEO_PROCESSOR_BLT),
+     VMSVGA3D_STALL(SVGA_3D_CMD_MAX),
+     VMSVGA3D_STALL(SVGA_3D_CMD_FUTURE_MAX),
+ };
+@@ -19529,6 +19537,7 @@ static bool vmsvga3d_is_dx_command(uint32_t cmd)
+     case SVGA_3D_CMD_DX_BIND_SHADER_IFACE:
+     case SVGA_3D_CMD_DX_PRED_STAGING_COPY ...
+          SVGA_3D_CMD_DX_STAGING_BUFFER_COPY:
++    case SVGA_3D_CMD_DX_VIDEO_PROCESSOR_BLT:
+         return true;
+     default:
+         return false;
+diff --git i/hw/display/vmware_vga_dxvk.c w/hw/display/vmware_vga_dxvk.c
+index df39036..93caef4 100644
+--- i/hw/display/vmware_vga_dxvk.c
++++ w/hw/display/vmware_vga_dxvk.c
+@@ -133,6 +133,23 @@ struct vmsvga3d_dxvk_s {
+     void *d3d11_blit_rasterizer_state;
+     void *d3d11_blit_blend_state;
+     bool d3d11_blitter_initialized;
++    void *d3d11_vp_vs_cb;
++    void *d3d11_vp_ps_cb;
++    void *d3d11_vp_vs;
++    void *d3d11_vp_ps_copy;
++    void *d3d11_vp_ps_nv12_to_rgb;
++    void *d3d11_vp_ps_rgb_to_y;
++    void *d3d11_vp_ps_rgb_to_uv;
++    void *d3d11_vp_sampler_state;
++    void *d3d11_vp_src_copy;
++    uint32_t d3d11_vp_src_copy_width;
++    uint32_t d3d11_vp_src_copy_height;
++    uint32_t d3d11_vp_src_copy_format;
++    void *d3d11_vp_dst_copy;
++    uint32_t d3d11_vp_dst_copy_width;
++    uint32_t d3d11_vp_dst_copy_height;
++    uint32_t d3d11_vp_dst_copy_format;
++    bool d3d11_vp_initialized;
+     VMSVGA3DDxvkRetiredScreenReadback *d3d11_retired_screen_readback;
+     uint64_t d3d11_retired_screen_readback_order;
+     bool ready;
+@@ -732,13 +749,29 @@ struct vmsvga3d_dxvk_surface_s {
+ #define VMSVGA3D_DXVK_D3D11_CPU_ACCESS_WRITE 0x00010000u
+ #define VMSVGA3D_DXVK_D3D11_CPU_ACCESS_READ 0x00020000u
+ #define VMSVGA3D_DXVK_D3D11_MAP_READ 1u
++#define VMSVGA3D_DXVK_D3D11_MAP_WRITE 2u
+ #define VMSVGA3D_DXVK_D3D11_QUERY_EVENT 0u
+ #define VMSVGA3D_DXVK_D3D11_ASYNC_GETDATA_DONOTFLUSH 0x1u
+ #define VMSVGA3D_DXVK_D3D11_MAP_FLAG_DO_NOT_WAIT 0x100000u
+ #define VMSVGA3D_DXVK_D3D11_MAP_WRITE_DISCARD 4u
+ #define VMSVGA3D_DXVK_DXGI_ERROR_WAS_STILL_DRAWING ((int32_t)0x887a000au)
++#define VMSVGA3D_DXVK_D3D11_FILTER_MIN_MAG_MIP_LINEAR 0x15u
+ #define VMSVGA3D_DXVK_D3D11_FILTER_ANISOTROPIC 0x55u
+ #define VMSVGA3D_DXVK_D3D11_TEXTURE_ADDRESS_WRAP 1u
++#define VMSVGA3D_DXVK_D3D11_TEXTURE_ADDRESS_CLAMP 3u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_R16G16B16A16_TYPELESS 9u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_R16G16B16A16_FLOAT 10u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_R10G10B10A2_TYPELESS 23u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_R10G10B10A2_UNORM 24u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_R8G8B8A8_TYPELESS 27u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_R8G8B8A8_UNORM 28u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_R8G8_UNORM 49u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_R8_UNORM 61u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_B8G8R8A8_UNORM 87u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_B8G8R8X8_UNORM 88u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_B8G8R8A8_TYPELESS 90u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_B8G8R8X8_TYPELESS 92u
++#define VMSVGA3D_DXVK_DXGI_FORMAT_NV12 103u
+ #define VMSVGA3D_DXVK_D3D11_COMPARISON_ALWAYS 8u
+ #define VMSVGA3D_DXVK_D3D11_FILL_SOLID 3u
+ #define VMSVGA3D_DXVK_D3D11_CULL_NONE 1u
+@@ -2667,6 +2700,16 @@ void vmsvga3d_dxvk_destroy(VMSVGA3DDxvk *dxvk)
+             &dxvk->d3d11_blit_sampler_state,
+             &dxvk->d3d11_blit_rasterizer_state,
+             &dxvk->d3d11_blit_blend_state,
++            &dxvk->d3d11_vp_vs_cb,
++            &dxvk->d3d11_vp_ps_cb,
++            &dxvk->d3d11_vp_vs,
++            &dxvk->d3d11_vp_ps_copy,
++            &dxvk->d3d11_vp_ps_nv12_to_rgb,
++            &dxvk->d3d11_vp_ps_rgb_to_y,
++            &dxvk->d3d11_vp_ps_rgb_to_uv,
++            &dxvk->d3d11_vp_sampler_state,
++            &dxvk->d3d11_vp_src_copy,
++            &dxvk->d3d11_vp_dst_copy,
+         };
+         uint32_t i;
+ 
+@@ -8170,6 +8213,1353 @@ out:
+     return success;
+ }
+ 
++#if defined(CONFIG_LINUX) && defined(__ELF__)
++typedef struct VMSVGA3DDxvkD3D11VPVSConstants {
++    float src_rect[4];
++    float dst_rect[4];
++    float uv_rot[4];
++    float uv_orig[4];
++} VMSVGA3DDxvkD3D11VPVSConstants;
++
++typedef struct VMSVGA3DDxvkD3D11VPPSConstants {
++    float row0[4];
++    float row1[4];
++    float row2[4];
++    float params[4];
++} VMSVGA3DDxvkD3D11VPPSConstants;
++
++/* Compiled via d3dcompiler_47 (vs_4_0 / ps_4_0) for SVGA_3D_CMD_DX_VIDEO_PROCESSOR_BLT. */
++static const uint8_t vp_vs_dxbc[1008] = {
++    0x44, 0x58, 0x42, 0x43, 0x18, 0x97, 0x33, 0xcb, 0x12, 0xb6, 0x75, 0xa4,
++    0x5a, 0x70, 0x83, 0x72, 0x35, 0xe7, 0xb1, 0x5d, 0x01, 0x00, 0x00, 0x00,
++    0xf0, 0x03, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x34, 0x00, 0x00, 0x00,
++    0x58, 0x01, 0x00, 0x00, 0x8c, 0x01, 0x00, 0x00, 0xe4, 0x01, 0x00, 0x00,
++    0x74, 0x03, 0x00, 0x00, 0x52, 0x44, 0x45, 0x46, 0x1c, 0x01, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x48, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x1c, 0x00, 0x00, 0x00, 0x00, 0x04, 0xfe, 0xff, 0x00, 0x81, 0x00, 0x00,
++    0xf4, 0x00, 0x00, 0x00, 0x3c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x56, 0x50, 0x56, 0x53, 0x43, 0x6f, 0x6e, 0x73, 0x74, 0x00, 0xab, 0xab,
++    0x3c, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x60, 0x00, 0x00, 0x00,
++    0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0xcc, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0xdc, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0xcc, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0xe5, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0xcc, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0xec, 0x00, 0x00, 0x00, 0x30, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0xcc, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x73, 0x72, 0x63, 0x5f, 0x72, 0x65, 0x63, 0x74, 0x00, 0xab, 0xab, 0xab,
++    0x01, 0x00, 0x03, 0x00, 0x01, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x64, 0x73, 0x74, 0x5f, 0x72, 0x65, 0x63, 0x74,
++    0x00, 0x75, 0x76, 0x5f, 0x72, 0x6f, 0x74, 0x00, 0x75, 0x76, 0x5f, 0x6f,
++    0x72, 0x69, 0x67, 0x00, 0x4d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x6f, 0x66,
++    0x74, 0x20, 0x28, 0x52, 0x29, 0x20, 0x48, 0x4c, 0x53, 0x4c, 0x20, 0x53,
++    0x68, 0x61, 0x64, 0x65, 0x72, 0x20, 0x43, 0x6f, 0x6d, 0x70, 0x69, 0x6c,
++    0x65, 0x72, 0x20, 0x31, 0x30, 0x2e, 0x31, 0x00, 0x49, 0x53, 0x47, 0x4e,
++    0x2c, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00,
++    0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x00, 0x00,
++    0x53, 0x56, 0x5f, 0x56, 0x65, 0x72, 0x74, 0x65, 0x78, 0x49, 0x44, 0x00,
++    0x4f, 0x53, 0x47, 0x4e, 0x50, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
++    0x08, 0x00, 0x00, 0x00, 0x38, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x0f, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x03, 0x0c, 0x00, 0x00, 0x53, 0x56, 0x5f, 0x50, 0x6f, 0x73, 0x69, 0x74,
++    0x69, 0x6f, 0x6e, 0x00, 0x54, 0x45, 0x58, 0x43, 0x4f, 0x4f, 0x52, 0x44,
++    0x00, 0xab, 0xab, 0xab, 0x53, 0x48, 0x44, 0x52, 0x88, 0x01, 0x00, 0x00,
++    0x40, 0x00, 0x01, 0x00, 0x62, 0x00, 0x00, 0x00, 0x59, 0x00, 0x00, 0x04,
++    0x46, 0x8e, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00,
++    0x60, 0x00, 0x00, 0x04, 0x12, 0x10, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x06, 0x00, 0x00, 0x00, 0x67, 0x00, 0x00, 0x04, 0xf2, 0x20, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x65, 0x00, 0x00, 0x03,
++    0x32, 0x20, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x68, 0x00, 0x00, 0x02,
++    0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x0a, 0x32, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x06, 0x10, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x02, 0x40, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x37, 0x00, 0x00, 0x0f,
++    0x32, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x02, 0x40, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f,
++    0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x02, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x32, 0x00, 0x00, 0x0b,
++    0x32, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0xe6, 0x8a, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x46, 0x80, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x38, 0x00, 0x00, 0x08, 0xf2, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x46, 0x04, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x86, 0x8d, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x07, 0x32, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0xd6, 0x05, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x86, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x32, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x46, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x46, 0x80, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x32, 0x00, 0x00, 0x0b, 0x32, 0x20, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x46, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0xe6, 0x8a, 0x20, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46, 0x80, 0x20, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x36, 0x00, 0x00, 0x08,
++    0xc2, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x40, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x80, 0x3f, 0x3e, 0x00, 0x00, 0x01, 0x53, 0x54, 0x41, 0x54,
++    0x74, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++};
++static const uint8_t vp_ps_copy_dxbc[896] = {
++    0x44, 0x58, 0x42, 0x43, 0x35, 0x33, 0x9e, 0x85, 0x29, 0xc2, 0xaa, 0x04,
++    0x96, 0x00, 0xf7, 0xf1, 0xd1, 0xb8, 0x8f, 0x7a, 0x01, 0x00, 0x00, 0x00,
++    0x80, 0x03, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x34, 0x00, 0x00, 0x00,
++    0x98, 0x01, 0x00, 0x00, 0xf0, 0x01, 0x00, 0x00, 0x24, 0x02, 0x00, 0x00,
++    0x04, 0x03, 0x00, 0x00, 0x52, 0x44, 0x45, 0x46, 0x5c, 0x01, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x90, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x1c, 0x00, 0x00, 0x00, 0x00, 0x04, 0xff, 0xff, 0x00, 0x81, 0x00, 0x00,
++    0x31, 0x01, 0x00, 0x00, 0x7c, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x81, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00,
++    0x04, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x0d, 0x00, 0x00, 0x00, 0x86, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x00, 0x74, 0x65, 0x78,
++    0x30, 0x00, 0x56, 0x50, 0x50, 0x53, 0x43, 0x6f, 0x6e, 0x73, 0x74, 0x00,
++    0x86, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0xa8, 0x00, 0x00, 0x00,
++    0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x20, 0x01, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x25, 0x01, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x2a, 0x01, 0x00, 0x00, 0x30, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x72, 0x6f, 0x77, 0x30, 0x00, 0xab, 0xab, 0xab, 0x01, 0x00, 0x03, 0x00,
++    0x01, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x72, 0x6f, 0x77, 0x31, 0x00, 0x72, 0x6f, 0x77, 0x32, 0x00, 0x70, 0x61,
++    0x72, 0x61, 0x6d, 0x73, 0x00, 0x4d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x6f,
++    0x66, 0x74, 0x20, 0x28, 0x52, 0x29, 0x20, 0x48, 0x4c, 0x53, 0x4c, 0x20,
++    0x53, 0x68, 0x61, 0x64, 0x65, 0x72, 0x20, 0x43, 0x6f, 0x6d, 0x70, 0x69,
++    0x6c, 0x65, 0x72, 0x20, 0x31, 0x30, 0x2e, 0x31, 0x00, 0xab, 0xab, 0xab,
++    0x49, 0x53, 0x47, 0x4e, 0x50, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
++    0x08, 0x00, 0x00, 0x00, 0x38, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x0f, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x03, 0x03, 0x00, 0x00, 0x53, 0x56, 0x5f, 0x50, 0x6f, 0x73, 0x69, 0x74,
++    0x69, 0x6f, 0x6e, 0x00, 0x54, 0x45, 0x58, 0x43, 0x4f, 0x4f, 0x52, 0x44,
++    0x00, 0xab, 0xab, 0xab, 0x4f, 0x53, 0x47, 0x4e, 0x2c, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x53, 0x56, 0x5f, 0x54,
++    0x61, 0x72, 0x67, 0x65, 0x74, 0x00, 0xab, 0xab, 0x53, 0x48, 0x44, 0x52,
++    0xd8, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x36, 0x00, 0x00, 0x00,
++    0x59, 0x00, 0x00, 0x04, 0x46, 0x8e, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x04, 0x00, 0x00, 0x00, 0x5a, 0x00, 0x00, 0x03, 0x00, 0x60, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x58, 0x18, 0x00, 0x04, 0x00, 0x70, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x55, 0x55, 0x00, 0x00, 0x62, 0x10, 0x00, 0x03,
++    0x32, 0x10, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x65, 0x00, 0x00, 0x03,
++    0xf2, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x68, 0x00, 0x00, 0x02,
++    0x02, 0x00, 0x00, 0x00, 0x45, 0x00, 0x00, 0x09, 0xf2, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x46, 0x10, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x46, 0x7e, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x60, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x12, 0x00, 0x10, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x3a, 0x00, 0x10, 0x80, 0x41, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x40, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f,
++    0x32, 0x00, 0x00, 0x0a, 0x82, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x0a, 0x80, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x0a, 0x00, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3a, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x36, 0x00, 0x00, 0x05, 0x72, 0x20, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x46, 0x02, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x3e, 0x00, 0x00, 0x01, 0x53, 0x54, 0x41, 0x54, 0x74, 0x00, 0x00, 0x00,
++    0x05, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++};
++static const uint8_t vp_ps_nv12_to_rgb_dxbc[1172] = {
++    0x44, 0x58, 0x42, 0x43, 0x56, 0x05, 0x68, 0xe3, 0xe0, 0x71, 0xb9, 0x52,
++    0xb6, 0x35, 0x22, 0xc5, 0xed, 0x68, 0xcd, 0x46, 0x01, 0x00, 0x00, 0x00,
++    0x94, 0x04, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x34, 0x00, 0x00, 0x00,
++    0xc0, 0x01, 0x00, 0x00, 0x18, 0x02, 0x00, 0x00, 0x4c, 0x02, 0x00, 0x00,
++    0x18, 0x04, 0x00, 0x00, 0x52, 0x44, 0x45, 0x46, 0x84, 0x01, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0xb8, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00,
++    0x1c, 0x00, 0x00, 0x00, 0x00, 0x04, 0xff, 0xff, 0x00, 0x81, 0x00, 0x00,
++    0x59, 0x01, 0x00, 0x00, 0x9c, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0xa1, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00,
++    0x04, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x0d, 0x00, 0x00, 0x00, 0xa6, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00,
++    0xff, 0xff, 0xff, 0xff, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x0d, 0x00, 0x00, 0x00, 0xab, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x73, 0x61, 0x6d, 0x70, 0x00, 0x74, 0x65, 0x78, 0x30, 0x00, 0x74, 0x65,
++    0x78, 0x31, 0x00, 0x56, 0x50, 0x50, 0x53, 0x43, 0x6f, 0x6e, 0x73, 0x74,
++    0x00, 0xab, 0xab, 0xab, 0xab, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00,
++    0xd0, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x30, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x10, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x38, 0x01, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x48, 0x01, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x10, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x38, 0x01, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x4d, 0x01, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00,
++    0x10, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x38, 0x01, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x52, 0x01, 0x00, 0x00, 0x30, 0x00, 0x00, 0x00,
++    0x10, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x38, 0x01, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x72, 0x6f, 0x77, 0x30, 0x00, 0xab, 0xab, 0xab,
++    0x01, 0x00, 0x03, 0x00, 0x01, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x72, 0x6f, 0x77, 0x31, 0x00, 0x72, 0x6f, 0x77,
++    0x32, 0x00, 0x70, 0x61, 0x72, 0x61, 0x6d, 0x73, 0x00, 0x4d, 0x69, 0x63,
++    0x72, 0x6f, 0x73, 0x6f, 0x66, 0x74, 0x20, 0x28, 0x52, 0x29, 0x20, 0x48,
++    0x4c, 0x53, 0x4c, 0x20, 0x53, 0x68, 0x61, 0x64, 0x65, 0x72, 0x20, 0x43,
++    0x6f, 0x6d, 0x70, 0x69, 0x6c, 0x65, 0x72, 0x20, 0x31, 0x30, 0x2e, 0x31,
++    0x00, 0xab, 0xab, 0xab, 0x49, 0x53, 0x47, 0x4e, 0x50, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x38, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x03, 0x03, 0x00, 0x00, 0x53, 0x56, 0x5f, 0x50,
++    0x6f, 0x73, 0x69, 0x74, 0x69, 0x6f, 0x6e, 0x00, 0x54, 0x45, 0x58, 0x43,
++    0x4f, 0x4f, 0x52, 0x44, 0x00, 0xab, 0xab, 0xab, 0x4f, 0x53, 0x47, 0x4e,
++    0x2c, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00,
++    0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00,
++    0x53, 0x56, 0x5f, 0x54, 0x61, 0x72, 0x67, 0x65, 0x74, 0x00, 0xab, 0xab,
++    0x53, 0x48, 0x44, 0x52, 0xc4, 0x01, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00,
++    0x71, 0x00, 0x00, 0x00, 0x59, 0x00, 0x00, 0x04, 0x46, 0x8e, 0x20, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x5a, 0x00, 0x00, 0x03,
++    0x00, 0x60, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x58, 0x18, 0x00, 0x04,
++    0x00, 0x70, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x55, 0x55, 0x00, 0x00,
++    0x58, 0x18, 0x00, 0x04, 0x00, 0x70, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x55, 0x55, 0x00, 0x00, 0x62, 0x10, 0x00, 0x03, 0x32, 0x10, 0x10, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x65, 0x00, 0x00, 0x03, 0xf2, 0x20, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x68, 0x00, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00,
++    0x36, 0x00, 0x00, 0x05, 0x82, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x40, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f, 0x45, 0x00, 0x00, 0x09,
++    0xf2, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46, 0x10, 0x10, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x46, 0x7e, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x60, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08,
++    0x12, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x2a, 0x80, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x03, 0x00, 0x00, 0x00, 0x45, 0x00, 0x00, 0x09, 0xf2, 0x00, 0x10, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x46, 0x10, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x46, 0x7e, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x60, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x62, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x06, 0x01, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x56, 0x85, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x10, 0x00, 0x00, 0x08, 0x82, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x46, 0x02, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46, 0x82, 0x20, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x08,
++    0x12, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3a, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x3a, 0x80, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x08, 0x82, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x46, 0x02, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x46, 0x82, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x10, 0x00, 0x00, 0x08, 0x12, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x46, 0x02, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46, 0x82, 0x20, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x08,
++    0x42, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x3a, 0x80, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x08, 0x22, 0x20, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x3a, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x3a, 0x80, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x3e, 0x00, 0x00, 0x01, 0x53, 0x54, 0x41, 0x54, 0x74, 0x00, 0x00, 0x00,
++    0x0c, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++};
++static const uint8_t vp_ps_rgb_to_y_dxbc[900] = {
++    0x44, 0x58, 0x42, 0x43, 0xa9, 0x49, 0x71, 0xd8, 0xc5, 0x8f, 0xbc, 0x43,
++    0x11, 0x02, 0xc0, 0xd5, 0x19, 0xb7, 0x64, 0xcc, 0x01, 0x00, 0x00, 0x00,
++    0x84, 0x03, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x34, 0x00, 0x00, 0x00,
++    0x98, 0x01, 0x00, 0x00, 0xf0, 0x01, 0x00, 0x00, 0x24, 0x02, 0x00, 0x00,
++    0x08, 0x03, 0x00, 0x00, 0x52, 0x44, 0x45, 0x46, 0x5c, 0x01, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x90, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x1c, 0x00, 0x00, 0x00, 0x00, 0x04, 0xff, 0xff, 0x00, 0x81, 0x00, 0x00,
++    0x31, 0x01, 0x00, 0x00, 0x7c, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x81, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00,
++    0x04, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x0d, 0x00, 0x00, 0x00, 0x86, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x00, 0x74, 0x65, 0x78,
++    0x30, 0x00, 0x56, 0x50, 0x50, 0x53, 0x43, 0x6f, 0x6e, 0x73, 0x74, 0x00,
++    0x86, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0xa8, 0x00, 0x00, 0x00,
++    0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x20, 0x01, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x25, 0x01, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x2a, 0x01, 0x00, 0x00, 0x30, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x72, 0x6f, 0x77, 0x30, 0x00, 0xab, 0xab, 0xab, 0x01, 0x00, 0x03, 0x00,
++    0x01, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x72, 0x6f, 0x77, 0x31, 0x00, 0x72, 0x6f, 0x77, 0x32, 0x00, 0x70, 0x61,
++    0x72, 0x61, 0x6d, 0x73, 0x00, 0x4d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x6f,
++    0x66, 0x74, 0x20, 0x28, 0x52, 0x29, 0x20, 0x48, 0x4c, 0x53, 0x4c, 0x20,
++    0x53, 0x68, 0x61, 0x64, 0x65, 0x72, 0x20, 0x43, 0x6f, 0x6d, 0x70, 0x69,
++    0x6c, 0x65, 0x72, 0x20, 0x31, 0x30, 0x2e, 0x31, 0x00, 0xab, 0xab, 0xab,
++    0x49, 0x53, 0x47, 0x4e, 0x50, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
++    0x08, 0x00, 0x00, 0x00, 0x38, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x0f, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x03, 0x03, 0x00, 0x00, 0x53, 0x56, 0x5f, 0x50, 0x6f, 0x73, 0x69, 0x74,
++    0x69, 0x6f, 0x6e, 0x00, 0x54, 0x45, 0x58, 0x43, 0x4f, 0x4f, 0x52, 0x44,
++    0x00, 0xab, 0xab, 0xab, 0x4f, 0x53, 0x47, 0x4e, 0x2c, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x53, 0x56, 0x5f, 0x54,
++    0x61, 0x72, 0x67, 0x65, 0x74, 0x00, 0xab, 0xab, 0x53, 0x48, 0x44, 0x52,
++    0xdc, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x37, 0x00, 0x00, 0x00,
++    0x59, 0x00, 0x00, 0x04, 0x46, 0x8e, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x5a, 0x00, 0x00, 0x03, 0x00, 0x60, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x58, 0x18, 0x00, 0x04, 0x00, 0x70, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x55, 0x55, 0x00, 0x00, 0x62, 0x10, 0x00, 0x03,
++    0x32, 0x10, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x65, 0x00, 0x00, 0x03,
++    0xf2, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x68, 0x00, 0x00, 0x02,
++    0x01, 0x00, 0x00, 0x00, 0x45, 0x00, 0x00, 0x09, 0xf2, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x46, 0x10, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x46, 0x7e, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x60, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x08, 0x12, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x46, 0x02, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x46, 0x82, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x20, 0x00, 0x08, 0x12, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x0a, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3a, 0x80, 0x20, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x36, 0x00, 0x00, 0x08,
++    0xe2, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x40, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x80, 0x3f, 0x3e, 0x00, 0x00, 0x01, 0x53, 0x54, 0x41, 0x54,
++    0x74, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++};
++static const uint8_t vp_ps_rgb_to_uv_dxbc[964] = {
++    0x44, 0x58, 0x42, 0x43, 0x9b, 0x7c, 0x11, 0xb9, 0xb4, 0xbd, 0x6d, 0xac,
++    0x84, 0x80, 0xbe, 0xd0, 0x38, 0xac, 0x6f, 0x50, 0x01, 0x00, 0x00, 0x00,
++    0xc4, 0x03, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x34, 0x00, 0x00, 0x00,
++    0x98, 0x01, 0x00, 0x00, 0xf0, 0x01, 0x00, 0x00, 0x24, 0x02, 0x00, 0x00,
++    0x48, 0x03, 0x00, 0x00, 0x52, 0x44, 0x45, 0x46, 0x5c, 0x01, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x90, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x1c, 0x00, 0x00, 0x00, 0x00, 0x04, 0xff, 0xff, 0x00, 0x81, 0x00, 0x00,
++    0x31, 0x01, 0x00, 0x00, 0x7c, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x81, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00,
++    0x04, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x0d, 0x00, 0x00, 0x00, 0x86, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x00, 0x74, 0x65, 0x78,
++    0x30, 0x00, 0x56, 0x50, 0x50, 0x53, 0x43, 0x6f, 0x6e, 0x73, 0x74, 0x00,
++    0x86, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0xa8, 0x00, 0x00, 0x00,
++    0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x20, 0x01, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x25, 0x01, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x2a, 0x01, 0x00, 0x00, 0x30, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x72, 0x6f, 0x77, 0x30, 0x00, 0xab, 0xab, 0xab, 0x01, 0x00, 0x03, 0x00,
++    0x01, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x72, 0x6f, 0x77, 0x31, 0x00, 0x72, 0x6f, 0x77, 0x32, 0x00, 0x70, 0x61,
++    0x72, 0x61, 0x6d, 0x73, 0x00, 0x4d, 0x69, 0x63, 0x72, 0x6f, 0x73, 0x6f,
++    0x66, 0x74, 0x20, 0x28, 0x52, 0x29, 0x20, 0x48, 0x4c, 0x53, 0x4c, 0x20,
++    0x53, 0x68, 0x61, 0x64, 0x65, 0x72, 0x20, 0x43, 0x6f, 0x6d, 0x70, 0x69,
++    0x6c, 0x65, 0x72, 0x20, 0x31, 0x30, 0x2e, 0x31, 0x00, 0xab, 0xab, 0xab,
++    0x49, 0x53, 0x47, 0x4e, 0x50, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
++    0x08, 0x00, 0x00, 0x00, 0x38, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x0f, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x03, 0x03, 0x00, 0x00, 0x53, 0x56, 0x5f, 0x50, 0x6f, 0x73, 0x69, 0x74,
++    0x69, 0x6f, 0x6e, 0x00, 0x54, 0x45, 0x58, 0x43, 0x4f, 0x4f, 0x52, 0x44,
++    0x00, 0xab, 0xab, 0xab, 0x4f, 0x53, 0x47, 0x4e, 0x2c, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x53, 0x56, 0x5f, 0x54,
++    0x61, 0x72, 0x67, 0x65, 0x74, 0x00, 0xab, 0xab, 0x53, 0x48, 0x44, 0x52,
++    0x1c, 0x01, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00,
++    0x59, 0x00, 0x00, 0x04, 0x46, 0x8e, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x03, 0x00, 0x00, 0x00, 0x5a, 0x00, 0x00, 0x03, 0x00, 0x60, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x58, 0x18, 0x00, 0x04, 0x00, 0x70, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x55, 0x55, 0x00, 0x00, 0x62, 0x10, 0x00, 0x03,
++    0x32, 0x10, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x65, 0x00, 0x00, 0x03,
++    0xf2, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x68, 0x00, 0x00, 0x02,
++    0x01, 0x00, 0x00, 0x00, 0x45, 0x00, 0x00, 0x09, 0xf2, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x46, 0x10, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x46, 0x7e, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x60, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x08, 0x82, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x46, 0x02, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x46, 0x82, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x10, 0x00, 0x00, 0x08, 0x12, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x46, 0x02, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46, 0x82, 0x20, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x08,
++    0x22, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x3a, 0x80, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x02, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x08, 0x12, 0x20, 0x10, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x3a, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x3a, 0x80, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
++    0x36, 0x00, 0x00, 0x08, 0xc2, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x02, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f, 0x3e, 0x00, 0x00, 0x01,
++    0x53, 0x54, 0x41, 0x54, 0x74, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
++    0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++    0x00, 0x00, 0x00, 0x00,
++};
++
++static void vmsvga3d_dxvk_d3d11_vp_reset(VMSVGA3DDxvk *dxvk)
++{
++    void **objects[] = {
++        &dxvk->d3d11_vp_vs_cb,
++        &dxvk->d3d11_vp_ps_cb,
++        &dxvk->d3d11_vp_vs,
++        &dxvk->d3d11_vp_ps_copy,
++        &dxvk->d3d11_vp_ps_nv12_to_rgb,
++        &dxvk->d3d11_vp_ps_rgb_to_y,
++        &dxvk->d3d11_vp_ps_rgb_to_uv,
++        &dxvk->d3d11_vp_sampler_state,
++        &dxvk->d3d11_vp_src_copy,
++        &dxvk->d3d11_vp_dst_copy,
++    };
++    uint32_t i;
++
++    for (i = 0; i < G_N_ELEMENTS(objects); i++) {
++        if (*objects[i] != NULL) {
++            vmsvga3d_dxvk_release(*objects[i], VMSVGA3D_DXVK_IUNKNOWN_RELEASE);
++            *objects[i] = NULL;
++        }
++    }
++    dxvk->d3d11_vp_src_copy_width = 0;
++    dxvk->d3d11_vp_src_copy_height = 0;
++    dxvk->d3d11_vp_src_copy_format = 0;
++    dxvk->d3d11_vp_dst_copy_width = 0;
++    dxvk->d3d11_vp_dst_copy_height = 0;
++    dxvk->d3d11_vp_dst_copy_format = 0;
++    dxvk->d3d11_vp_initialized = false;
++}
++
++static bool vmsvga3d_dxvk_d3d11_vp_init(VMSVGA3DDxvk *dxvk)
++{
++    VMSVGA3DDxvkD3D11CreateBuffer create_buffer = NULL;
++    VMSVGA3DDxvkD3D11CreateShader create_vs = NULL;
++    VMSVGA3DDxvkD3D11CreateShader create_ps = NULL;
++    VMSVGA3DDxvkD3D11CreateSamplerState create_sampler = NULL;
++    VMSVGA3DDxvkD3D11BufferDesc buffer_desc = { 0 };
++    VMSVGA3DD3D10SamplerDesc sampler = { 0 };
++
++    if (dxvk->d3d11_vp_initialized) {
++        return true;
++    }
++
++    if (!vmsvga3d_dxvk_d3d11_blitter_init(dxvk) ||
++        !vmsvga3d_dxvk_get_method(dxvk->d3d11_device,
++            VMSVGA3D_DXVK_ID3D11DEVICE_CREATE_BUFFER,
++            &create_buffer, sizeof(create_buffer)) ||
++        !vmsvga3d_dxvk_get_method(dxvk->d3d11_device,
++            VMSVGA3D_DXVK_ID3D11DEVICE_CREATE_VERTEX_SHADER,
++            &create_vs, sizeof(create_vs)) ||
++        !vmsvga3d_dxvk_get_method(dxvk->d3d11_device,
++            VMSVGA3D_DXVK_ID3D11DEVICE_CREATE_PIXEL_SHADER,
++            &create_ps, sizeof(create_ps)) ||
++        !vmsvga3d_dxvk_get_method(dxvk->d3d11_device,
++            VMSVGA3D_DXVK_ID3D11DEVICE_CREATE_SAMPLER_STATE,
++            &create_sampler, sizeof(create_sampler))) {
++        return false;
++    }
++
++    buffer_desc.byte_width = sizeof(VMSVGA3DDxvkD3D11VPVSConstants);
++    buffer_desc.usage = VMSVGA3D_DXVK_D3D11_USAGE_DYNAMIC;
++    buffer_desc.bind_flags = VMSVGA3D_DXVK_D3D11_BIND_CONSTANT_BUFFER;
++    buffer_desc.cpu_access_flags = VMSVGA3D_DXVK_D3D11_CPU_ACCESS_WRITE;
++    if (!vmsvga3d_dxvk_succeeded(create_buffer(dxvk->d3d11_device, &buffer_desc,
++                                               NULL, &dxvk->d3d11_vp_vs_cb)) ||
++        dxvk->d3d11_vp_vs_cb == NULL) {
++        goto fail;
++    }
++
++    buffer_desc.byte_width = sizeof(VMSVGA3DDxvkD3D11VPPSConstants);
++    if (!vmsvga3d_dxvk_succeeded(create_buffer(dxvk->d3d11_device, &buffer_desc,
++                                               NULL, &dxvk->d3d11_vp_ps_cb)) ||
++        dxvk->d3d11_vp_ps_cb == NULL) {
++        goto fail;
++    }
++
++    if (!vmsvga3d_dxvk_succeeded(create_vs(dxvk->d3d11_device, vp_vs_dxbc,
++            sizeof(vp_vs_dxbc), NULL, &dxvk->d3d11_vp_vs)) ||
++        dxvk->d3d11_vp_vs == NULL ||
++        !vmsvga3d_dxvk_succeeded(create_ps(dxvk->d3d11_device, vp_ps_copy_dxbc,
++            sizeof(vp_ps_copy_dxbc), NULL, &dxvk->d3d11_vp_ps_copy)) ||
++        dxvk->d3d11_vp_ps_copy == NULL ||
++        !vmsvga3d_dxvk_succeeded(create_ps(dxvk->d3d11_device,
++            vp_ps_nv12_to_rgb_dxbc, sizeof(vp_ps_nv12_to_rgb_dxbc), NULL,
++            &dxvk->d3d11_vp_ps_nv12_to_rgb)) ||
++        dxvk->d3d11_vp_ps_nv12_to_rgb == NULL ||
++        !vmsvga3d_dxvk_succeeded(create_ps(dxvk->d3d11_device,
++            vp_ps_rgb_to_y_dxbc, sizeof(vp_ps_rgb_to_y_dxbc), NULL,
++            &dxvk->d3d11_vp_ps_rgb_to_y)) ||
++        dxvk->d3d11_vp_ps_rgb_to_y == NULL ||
++        !vmsvga3d_dxvk_succeeded(create_ps(dxvk->d3d11_device,
++            vp_ps_rgb_to_uv_dxbc, sizeof(vp_ps_rgb_to_uv_dxbc), NULL,
++            &dxvk->d3d11_vp_ps_rgb_to_uv)) ||
++        dxvk->d3d11_vp_ps_rgb_to_uv == NULL) {
++        goto fail;
++    }
++
++    sampler.filter = VMSVGA3D_DXVK_D3D11_FILTER_MIN_MAG_MIP_LINEAR;
++    sampler.address_u = VMSVGA3D_DXVK_D3D11_TEXTURE_ADDRESS_CLAMP;
++    sampler.address_v = VMSVGA3D_DXVK_D3D11_TEXTURE_ADDRESS_CLAMP;
++    sampler.address_w = VMSVGA3D_DXVK_D3D11_TEXTURE_ADDRESS_CLAMP;
++    sampler.max_anisotropy = 1;
++    sampler.comparison_func = VMSVGA3D_DXVK_D3D11_COMPARISON_ALWAYS;
++    sampler.max_lod = 0.0f;
++    if (!vmsvga3d_dxvk_succeeded(create_sampler(dxvk->d3d11_device, &sampler,
++                                                &dxvk->d3d11_vp_sampler_state)) ||
++        dxvk->d3d11_vp_sampler_state == NULL) {
++        goto fail;
++    }
++
++    dxvk->d3d11_vp_initialized = true;
++    return true;
++
++fail:
++    vmsvga3d_dxvk_d3d11_vp_reset(dxvk);
++    return false;
++}
++
++static uint32_t vmsvga3d_dxvk_d3d11_vp_view_format(uint32_t dxgi_format)
++{
++    switch (dxgi_format) {
++    case VMSVGA3D_DXVK_DXGI_FORMAT_R16G16B16A16_TYPELESS:
++        return VMSVGA3D_DXVK_DXGI_FORMAT_R16G16B16A16_FLOAT;
++    case VMSVGA3D_DXVK_DXGI_FORMAT_R10G10B10A2_TYPELESS:
++        return VMSVGA3D_DXVK_DXGI_FORMAT_R10G10B10A2_UNORM;
++    case VMSVGA3D_DXVK_DXGI_FORMAT_R8G8B8A8_TYPELESS:
++        return VMSVGA3D_DXVK_DXGI_FORMAT_R8G8B8A8_UNORM;
++    case VMSVGA3D_DXVK_DXGI_FORMAT_B8G8R8A8_TYPELESS:
++        return VMSVGA3D_DXVK_DXGI_FORMAT_B8G8R8A8_UNORM;
++    case VMSVGA3D_DXVK_DXGI_FORMAT_B8G8R8X8_TYPELESS:
++        return VMSVGA3D_DXVK_DXGI_FORMAT_B8G8R8X8_UNORM;
++    default:
++        return dxgi_format;
++    }
++}
++
++static bool vmsvga3d_dxvk_d3d11_vp_ensure_scratch(
++    VMSVGA3DDxvk *dxvk, uint32_t width, uint32_t height, uint32_t format,
++    uint32_t bind_flags, void **slot, uint32_t *cached_w, uint32_t *cached_h,
++    uint32_t *cached_fmt)
++{
++    VMSVGA3DDxvkD3D11CreateTexture2D create_texture2d = NULL;
++    VMSVGA3DDxvkD3D11Texture2DDesc desc = { 0 };
++    void *created = NULL;
++
++    if (*slot != NULL && *cached_w == width && *cached_h == height &&
++        *cached_fmt == format) {
++        return true;
++    }
++
++    if (*slot != NULL) {
++        vmsvga3d_dxvk_release(*slot, VMSVGA3D_DXVK_IUNKNOWN_RELEASE);
++        *slot = NULL;
++        *cached_w = 0;
++        *cached_h = 0;
++        *cached_fmt = 0;
++    }
++
++    if (!vmsvga3d_dxvk_get_method(dxvk->d3d11_device,
++            VMSVGA3D_DXVK_ID3D11DEVICE_CREATE_TEXTURE2D,
++            &create_texture2d, sizeof(create_texture2d))) {
++        return false;
++    }
++
++    desc.width = width;
++    desc.height = height;
++    desc.mip_levels = 1;
++    desc.array_size = 1;
++    desc.format = format;
++    desc.sample_desc.count = 1;
++    desc.usage = VMSVGA3D_DXVK_D3D11_USAGE_DEFAULT;
++    desc.bind_flags = bind_flags;
++
++    if (!vmsvga3d_dxvk_succeeded(create_texture2d(dxvk->d3d11_device, &desc,
++                                                  NULL, &created)) ||
++        created == NULL) {
++        return false;
++    }
++
++    *slot = created;
++    *cached_w = width;
++    *cached_h = height;
++    *cached_fmt = format;
++    return true;
++}
++
++static void vmsvga3d_dxvk_d3d11_vp_fill_ps_constants(
++    const VMSVGA3DDxvkD3D11VideoProcessorBltParams *params,
++    bool src_is_nv12, bool dst_is_nv12,
++    VMSVGA3DDxvkD3D11VPPSConstants *out)
++{
++    memset(out, 0, sizeof(*out));
++    out->params[0] = params->force_opaque_alpha ? 1.0f : 0.0f;
++
++    if (src_is_nv12 && !dst_is_nv12) {
++        bool bt709 = (params->input_color_space & 0x04u) != 0;
++        bool full_yuv = (params->input_color_space & 0x30u) == 0x20u;
++        bool studio_rgb = (params->output_color_space & 0x02u) != 0;
++        float y_scale = full_yuv ? 1.0f : (255.0f / 219.0f);
++        float c_scale = full_yuv ? 1.0f : (255.0f / 224.0f);
++        float rgb_scale = studio_rgb ? (219.0f / 255.0f) : 1.0f;
++        float rgb_bias = studio_rgb ? (16.0f / 255.0f) : 0.0f;
++
++        out->params[1] = -128.0f / 255.0f;
++        out->params[2] = full_yuv ? 0.0f : (-16.0f / 255.0f);
++
++        if (bt709) {
++            out->row0[0] = y_scale * rgb_scale;
++            out->row0[1] = 0.0f;
++            out->row0[2] = 1.5748f * c_scale * rgb_scale;
++            out->row0[3] = rgb_bias;
++
++            out->row1[0] = y_scale * rgb_scale;
++            out->row1[1] = -0.187324f * c_scale * rgb_scale;
++            out->row1[2] = -0.468124f * c_scale * rgb_scale;
++            out->row1[3] = rgb_bias;
++
++            out->row2[0] = y_scale * rgb_scale;
++            out->row2[1] = 1.8556f * c_scale * rgb_scale;
++            out->row2[2] = 0.0f;
++            out->row2[3] = rgb_bias;
++        } else {
++            out->row0[0] = y_scale * rgb_scale;
++            out->row0[1] = 0.0f;
++            out->row0[2] = 1.402f * c_scale * rgb_scale;
++            out->row0[3] = rgb_bias;
++
++            out->row1[0] = y_scale * rgb_scale;
++            out->row1[1] = -0.344136f * c_scale * rgb_scale;
++            out->row1[2] = -0.714136f * c_scale * rgb_scale;
++            out->row1[3] = rgb_bias;
++
++            out->row2[0] = y_scale * rgb_scale;
++            out->row2[1] = 1.772f * c_scale * rgb_scale;
++            out->row2[2] = 0.0f;
++            out->row2[3] = rgb_bias;
++        }
++    } else if (!src_is_nv12 && dst_is_nv12) {
++        bool bt709 = (params->output_color_space & 0x04u) != 0;
++        bool full_yuv = (params->output_color_space & 0x30u) == 0x20u;
++        float y_s = full_yuv ? 1.0f : (219.0f / 255.0f);
++        float y_o = full_yuv ? 0.0f : (16.0f / 255.0f);
++        float c_s = full_yuv ? 1.0f : (224.0f / 255.0f);
++        float c_o = 128.0f / 255.0f;
++
++        if (bt709) {
++            out->row0[0] = 0.2126f * y_s;
++            out->row0[1] = 0.7152f * y_s;
++            out->row0[2] = 0.0722f * y_s;
++            out->row0[3] = y_o;
++
++            out->row1[0] = -0.114572f * c_s;
++            out->row1[1] = -0.385428f * c_s;
++            out->row1[2] = 0.5f * c_s;
++            out->row1[3] = c_o;
++
++            out->row2[0] = 0.5f * c_s;
++            out->row2[1] = -0.454153f * c_s;
++            out->row2[2] = -0.045847f * c_s;
++            out->row2[3] = c_o;
++        } else {
++            out->row0[0] = 0.299f * y_s;
++            out->row0[1] = 0.587f * y_s;
++            out->row0[2] = 0.114f * y_s;
++            out->row0[3] = y_o;
++
++            out->row1[0] = -0.168736f * c_s;
++            out->row1[1] = -0.331264f * c_s;
++            out->row1[2] = 0.5f * c_s;
++            out->row1[3] = c_o;
++
++            out->row2[0] = 0.5f * c_s;
++            out->row2[1] = -0.418688f * c_s;
++            out->row2[2] = -0.081312f * c_s;
++            out->row2[3] = c_o;
++        }
++    }
++}
++
++static bool vmsvga3d_dxvk_d3d11_vp_box_is_rect(const SVGA3dBox *box,
++                                               const SVGASignedRect *rect)
++{
++    return (int64_t)box->x == rect->left &&
++           (int64_t)box->y == rect->top &&
++           (int64_t)box->x + box->w == rect->right &&
++           (int64_t)box->y + box->h == rect->bottom;
++}
++
++static bool vmsvga3d_dxvk_d3d11_vp_box_is_surface(const SVGA3dBox *box,
++                                                  const SVGA3dSize *size)
++{
++    return box->x == 0 && box->y == 0 &&
++           box->w == size->width && box->h == size->height;
++}
++#endif
++
++bool vmsvga3d_dxvk_d3d11_video_processor_blt(
++    VMSVGA3DDxvk *dxvk,
++    const VMSVGA3DDxvkD3D11VideoProcessorBltParams *params,
++    bool *used_shader_pipeline_out)
++{
++#if defined(CONFIG_LINUX) && defined(__ELF__)
++    VMSVGA3DDxvkD3D11CreateShaderResourceView create_srv = NULL;
++    VMSVGA3DDxvkD3D11CreateRenderTargetView create_rtv = NULL;
++    VMSVGA3DDxvkD3D11CopySubresourceRegion copy_region = NULL;
++    VMSVGA3DDxvkD3D11ClearRenderTargetView clear_rtv = NULL;
++    VMSVGA3DDxvkD3D11ClearView clear_view = NULL;
++    VMSVGA3DDxvkD3D11SetConstantBuffers set_vs_cb = NULL;
++    VMSVGA3DDxvkD3D11SetConstantBuffers set_ps_cb = NULL;
++    VMSVGA3DDxvkD3D11IASetInputLayout set_layout = NULL;
++    VMSVGA3DDxvkD3D11IASetPrimitiveTopology set_topology = NULL;
++    VMSVGA3DDxvkD3D11SetShader set_vs = NULL, set_hs = NULL, set_ds = NULL;
++    VMSVGA3DDxvkD3D11SetShader set_gs = NULL, set_ps = NULL;
++    VMSVGA3DDxvkD3D11SetShaderResources set_ps_srv = NULL;
++    VMSVGA3DDxvkD3D11SetSamplers set_ps_sampler = NULL;
++    VMSVGA3DDxvkD3D11RSSetState set_rs = NULL;
++    VMSVGA3DDxvkD3D11OMSetBlendState set_blend = NULL;
++    VMSVGA3DDxvkD3D11OMSetRenderTargets set_rt = NULL;
++    VMSVGA3DDxvkD3D11RSSetViewports set_viewports = NULL;
++    VMSVGA3DDxvkD3D11Map map = NULL;
++    VMSVGA3DDxvkD3D11Unmap unmap = NULL;
++    VMSVGA3DDxvkD3D11Draw draw = NULL;
++    VMSVGA3DDxvkD3D11MappedSubresource mapped = { 0 };
++    VMSVGA3DDxvkD3D11VPVSConstants vs_consts = { { 0 } };
++    VMSVGA3DDxvkD3D11VPPSConstants ps_consts;
++    VMSVGA3DDxvkD3D11SRVDesc srv_desc = { 0 };
++    VMSVGA3DDxvkD3D11RTVDesc rtv_desc = { 0 };
++    SVGA3dViewport viewport = { 0 };
++    SVGA3dBox target;
++    SVGASignedRect target_rect;
++    SVGASignedRect target_uv_rect;
++    float quad_x0 = 0.0f, quad_x1 = 1.0f, quad_y0 = 0.0f, quad_y1 = 1.0f;
++    float dst_left, dst_top, dst_right, dst_bottom;
++    float blend_factor[4] = { 0, 0, 0, 0 };
++    void *null_srvs[2] = { NULL, NULL };
++    void *null_shader = NULL;
++    void *src_tex = NULL;
++    void *dst_tex = NULL;
++    void *srv0 = NULL;
++    void *srv1 = NULL;
++    void *rtv0 = NULL;
++    void *rtv1 = NULL;
++    bool dst_uses_scratch = false;
++    bool target_is_surface;
++    bool source_cropped;
++    bool overwrites_surface;
++    bool src_is_nv12;
++    bool dst_is_nv12;
++    bool success = false;
++    uint32_t src_view_fmt;
++    uint32_t dst_view_fmt;
++
++    if (used_shader_pipeline_out != NULL) {
++        *used_shader_pipeline_out = false;
++    }
++
++    if (!vmsvga3d_dxvk_ready(dxvk) || params == NULL ||
++        params->destination == NULL || !params->destination->d3d11_resident ||
++        params->destination->d3d11_resource == NULL ||
++        params->destination_size.width == 0 ||
++        params->destination_size.height == 0) {
++        return false;
++    }
++
++    if (params->source != NULL &&
++        (!params->source->d3d11_resident ||
++         params->source->d3d11_resource == NULL ||
++         params->source_size.width == 0 ||
++         params->source_size.height == 0)) {
++        return false;
++    }
++
++    src_is_nv12 = params->source != NULL &&
++                  params->source_dxgi_format == VMSVGA3D_DXVK_DXGI_FORMAT_NV12;
++    dst_is_nv12 =
++        params->destination_dxgi_format == VMSVGA3D_DXVK_DXGI_FORMAT_NV12;
++
++    /* Everything is drawn and cleared inside the output target rect; pixels
++     * outside it must keep their contents. */
++    target = params->target_box;
++    if (target.w == 0 || target.h == 0) {
++        target.x = 0;
++        target.y = 0;
++        target.w = params->destination_size.width;
++        target.h = params->destination_size.height;
++    }
++    target_is_surface = vmsvga3d_dxvk_d3d11_vp_box_is_surface(
++        &target, &params->destination_size);
++    target_rect.left = (int32_t)target.x;
++    target_rect.top = (int32_t)target.y;
++    target_rect.right = (int32_t)(target.x + target.w);
++    target_rect.bottom = (int32_t)(target.y + target.h);
++    target_uv_rect.left = target_rect.left / 2;
++    target_uv_rect.top = target_rect.top / 2;
++    target_uv_rect.right = (target_rect.right + 1) / 2;
++    target_uv_rect.bottom = (target_rect.bottom + 1) / 2;
++    source_cropped = params->source != NULL &&
++        !vmsvga3d_dxvk_d3d11_vp_box_is_rect(&params->source_box,
++                                            &params->source_rect);
++    overwrites_surface = target_is_surface &&
++        (params->clear_background ||
++         (!source_cropped &&
++          vmsvga3d_dxvk_d3d11_vp_box_is_surface(&params->destination_box,
++                                                &params->destination_size)));
++
++    if (!vmsvga3d_dxvk_get_method(dxvk->d3d11_context,
++            VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_COPY_SUBRESOURCE_REGION,
++            &copy_region, sizeof(copy_region))) {
++        return false;
++    }
++
++    /* Fast path: 1:1 unscaled, unrotated, same-format copy/crop (e.g. H.264
++     * 1920x1088 -> 1920x1080 NV12 aperture crop in Windows FrameServer). */
++    if (params->source != NULL &&
++        !params->clear_background &&
++        params->rotation == 0 &&
++        params->source_dxgi_format == params->destination_dxgi_format &&
++        params->source->d3d11_desc.format ==
++            params->destination->d3d11_desc.format &&
++        params->source->d3d11_format_emu == VMSVGA3D_DXVK_EMU_NONE &&
++        params->destination->d3d11_format_emu == VMSVGA3D_DXVK_EMU_NONE &&
++        params->source->d3d11_desc.sample_count <= 1 &&
++        params->destination->d3d11_desc.sample_count <= 1 &&
++        (params->source != params->destination ||
++         params->source_subresource != params->destination_subresource ||
++         params->destination_box.x + params->destination_box.w <=
++             params->source_box.x ||
++         params->source_box.x + params->source_box.w <=
++             params->destination_box.x ||
++         params->destination_box.y + params->destination_box.h <=
++             params->source_box.y ||
++         params->source_box.y + params->source_box.h <=
++             params->destination_box.y) &&
++        params->source_box.w == params->destination_box.w &&
++        params->source_box.h == params->destination_box.h &&
++        params->source_box.w > 0 && params->source_box.h > 0 &&
++        !source_cropped &&
++        vmsvga3d_dxvk_d3d11_vp_box_is_rect(&params->destination_box,
++                                           &params->destination_rect) &&
++        (!dst_is_nv12 ||
++         ((params->source_box.x | params->source_box.y |
++           params->source_box.w | params->source_box.h |
++           params->destination_box.x | params->destination_box.y) & 1u) == 0)) {
++        VMSVGA3DDxvkD3D11Box sbox = {
++            .left = params->source_box.x,
++            .top = params->source_box.y,
++            .front = 0,
++            .right = params->source_box.x + params->source_box.w,
++            .bottom = params->source_box.y + params->source_box.h,
++            .back = 1,
++        };
++        copy_region(dxvk->d3d11_context, params->destination->d3d11_resource,
++                    params->destination_subresource,
++                    params->destination_box.x, params->destination_box.y, 0,
++                    params->source->d3d11_resource, params->source_subresource,
++                    &sbox);
++        return true;
++    }
++
++    if (!vmsvga3d_dxvk_d3d11_vp_init(dxvk)) {
++        return false;
++    }
++
++    if (used_shader_pipeline_out != NULL) {
++        *used_shader_pipeline_out = true;
++    }
++
++#define GET_VP_DEV(slot, fn)     vmsvga3d_dxvk_get_method(dxvk->d3d11_device, (slot), &(fn), sizeof(fn))
++#define GET_VP_CTX(slot, fn)     vmsvga3d_dxvk_get_method(dxvk->d3d11_context, (slot), &(fn), sizeof(fn))
++    if (!GET_VP_DEV(VMSVGA3D_DXVK_ID3D11DEVICE_CREATE_SHADER_RESOURCE_VIEW, create_srv) ||
++        !GET_VP_DEV(VMSVGA3D_DXVK_ID3D11DEVICE_CREATE_RENDERTARGET_VIEW, create_rtv) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_CLEAR_RENDERTARGET_VIEW, clear_rtv) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_OM_SET_RENDER_TARGETS, set_rt) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_VS_SET_CONSTANT_BUFFERS, set_vs_cb) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_PS_SET_CONSTANT_BUFFERS, set_ps_cb) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_IA_SET_INPUT_LAYOUT, set_layout) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_IA_SET_PRIMITIVE_TOPOLOGY, set_topology) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_VS_SET_SHADER, set_vs) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_HS_SET_SHADER, set_hs) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_DS_SET_SHADER, set_ds) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_GS_SET_SHADER, set_gs) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_PS_SET_SHADER_RESOURCES, set_ps_srv) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_PS_SET_SHADER, set_ps) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_PS_SET_SAMPLERS, set_ps_sampler) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_RS_SET_STATE, set_rs) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_OM_SET_BLEND_STATE, set_blend) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_RS_SET_VIEWPORTS, set_viewports) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_MAP, map) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_UNMAP, unmap) ||
++        !GET_VP_CTX(VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_DRAW, draw)) {
++        return false;
++    }
++#undef GET_VP_DEV
++#undef GET_VP_CTX
++
++    /* ClearRenderTargetView ignores the target rect; a partial target needs the
++     * D3D11.1 ClearView rect form so neighbouring content survives. */
++    if (params->clear_background && !target_is_surface &&
++        (!vmsvga3d_dxvk_d3d11_context1_acquire(dxvk) ||
++         dxvk->d3d11_context1 == NULL ||
++         !vmsvga3d_dxvk_get_method(
++             dxvk->d3d11_context1,
++             VMSVGA3D_DXVK_ID3D11DEVICECONTEXT1_CLEAR_VIEW,
++             &clear_view, sizeof(clear_view)))) {
++        return false;
++    }
++
++    /* Prepare destination texture (direct if single-slice RTV-capable, else scratch). */
++    if ((params->destination->d3d11_desc.bind_flags &
++         VMSVGA3D_DXVK_D3D11_BIND_RENDER_TARGET) != 0 &&
++        params->destination_subresource == 0 &&
++        params->destination->d3d11_desc.array_size <= 1 &&
++        params->destination->d3d11_desc.mip_levels <= 1 &&
++        params->destination->d3d11_format_emu == VMSVGA3D_DXVK_EMU_NONE) {
++        dst_tex = params->destination->d3d11_resource;
++    } else {
++        if (!vmsvga3d_dxvk_d3d11_vp_ensure_scratch(
++                dxvk, params->destination_size.width,
++                params->destination_size.height,
++                params->destination->d3d11_desc.format,
++                VMSVGA3D_DXVK_D3D11_BIND_RENDER_TARGET,
++                &dxvk->d3d11_vp_dst_copy,
++                &dxvk->d3d11_vp_dst_copy_width,
++                &dxvk->d3d11_vp_dst_copy_height,
++                &dxvk->d3d11_vp_dst_copy_format)) {
++            goto out;
++        }
++        dst_tex = dxvk->d3d11_vp_dst_copy;
++        dst_uses_scratch = true;
++        /* The whole scratch texture is copied back, so seed it with the
++         * current destination unless this blt overwrites every pixel. */
++        if (!overwrites_surface) {
++            copy_region(dxvk->d3d11_context, dst_tex, 0, 0, 0, 0,
++                        params->destination->d3d11_resource,
++                        params->destination_subresource, NULL);
++        }
++    }
++
++    /* Create destination RTV(s). */
++    rtv_desc.view_dimension = VMSVGA3D_DXVK_D3D11_RTV_DIMENSION_TEXTURE2D;
++    rtv_desc.data[0] = 0;
++    if (dst_is_nv12) {
++        rtv_desc.format = VMSVGA3D_DXVK_DXGI_FORMAT_R8_UNORM;
++        if (!vmsvga3d_dxvk_succeeded(create_rtv(dxvk->d3d11_device, dst_tex,
++                                                &rtv_desc, &rtv0)) ||
++            rtv0 == NULL) {
++            goto out;
++        }
++        rtv_desc.format = VMSVGA3D_DXVK_DXGI_FORMAT_R8G8_UNORM;
++        if (!vmsvga3d_dxvk_succeeded(create_rtv(dxvk->d3d11_device, dst_tex,
++                                                &rtv_desc, &rtv1)) ||
++            rtv1 == NULL) {
++            goto out;
++        }
++    } else {
++        dst_view_fmt = vmsvga3d_dxvk_d3d11_vp_view_format(
++            params->destination_dxgi_format);
++        rtv_desc.format = dst_view_fmt;
++        if (!vmsvga3d_dxvk_succeeded(create_rtv(dxvk->d3d11_device, dst_tex,
++                                                &rtv_desc, &rtv0)) ||
++            rtv0 == NULL) {
++            goto out;
++        }
++    }
++
++    if (params->clear_background) {
++        if (dst_is_nv12) {
++            float y_col[4] = { params->bg_is_ycbcr ? params->bg_color[0]
++                                                   : (16.0f / 255.0f),
++                               0.0f, 0.0f, 1.0f };
++            float uv_col[4] = { params->bg_is_ycbcr ? params->bg_color[1]
++                                                    : (128.0f / 255.0f),
++                                params->bg_is_ycbcr ? params->bg_color[2]
++                                                    : (128.0f / 255.0f),
++                                0.0f, 1.0f };
++            if (target_is_surface) {
++                clear_rtv(dxvk->d3d11_context, rtv0, y_col);
++                clear_rtv(dxvk->d3d11_context, rtv1, uv_col);
++            } else {
++                clear_view(dxvk->d3d11_context1, rtv0, y_col, &target_rect, 1u);
++                clear_view(dxvk->d3d11_context1, rtv1, uv_col,
++                           &target_uv_rect, 1u);
++            }
++        } else {
++            float rgb_col[4] = { params->bg_color[0], params->bg_color[1],
++                                 params->bg_color[2], params->bg_color[3] };
++            if (params->bg_is_ycbcr) {
++                rgb_col[0] = 0.0f;
++                rgb_col[1] = 0.0f;
++                rgb_col[2] = 0.0f;
++                rgb_col[3] = 1.0f;
++            }
++            if (target_is_surface) {
++                clear_rtv(dxvk->d3d11_context, rtv0, rgb_col);
++            } else {
++                clear_view(dxvk->d3d11_context1, rtv0, rgb_col, &target_rect, 1u);
++            }
++        }
++    }
++
++    if (params->source == NULL ||
++        params->source_box.w == 0 || params->source_box.h == 0 ||
++        params->destination_box.w == 0 || params->destination_box.h == 0) {
++        if (dst_uses_scratch) {
++            copy_region(dxvk->d3d11_context, params->destination->d3d11_resource,
++                        params->destination_subresource, 0, 0, 0,
++                        dst_tex, 0, NULL);
++        }
++        success = true;
++        goto out;
++    }
++
++    /* Prepare source texture (avoid SRV+RTV hazard if source == destination). */
++    if (params->source != params->destination &&
++        (params->source->d3d11_desc.bind_flags &
++         VMSVGA3D_DXVK_D3D11_BIND_SHADER_RESOURCE) != 0 &&
++        params->source_subresource == 0 &&
++        params->source->d3d11_desc.array_size <= 1 &&
++        params->source->d3d11_desc.mip_levels <= 1 &&
++        params->source->d3d11_format_emu == VMSVGA3D_DXVK_EMU_NONE) {
++        src_tex = params->source->d3d11_resource;
++    } else {
++        if (!vmsvga3d_dxvk_d3d11_vp_ensure_scratch(
++                dxvk, params->source_size.width, params->source_size.height,
++                params->source->d3d11_desc.format,
++                VMSVGA3D_DXVK_D3D11_BIND_SHADER_RESOURCE,
++                &dxvk->d3d11_vp_src_copy,
++                &dxvk->d3d11_vp_src_copy_width,
++                &dxvk->d3d11_vp_src_copy_height,
++                &dxvk->d3d11_vp_src_copy_format)) {
++            goto out;
++        }
++        src_tex = dxvk->d3d11_vp_src_copy;
++        copy_region(dxvk->d3d11_context, src_tex, 0, 0, 0, 0,
++                    params->source->d3d11_resource, params->source_subresource,
++                    NULL);
++    }
++
++    /* Create source SRV(s). */
++    srv_desc.view_dimension = VMSVGA3D_DXVK_D3D11_SRV_DIMENSION_TEXTURE2D;
++    srv_desc.data[0] = 0;
++    srv_desc.data[1] = 1;
++    if (src_is_nv12) {
++        srv_desc.format = VMSVGA3D_DXVK_DXGI_FORMAT_R8_UNORM;
++        if (!vmsvga3d_dxvk_succeeded(create_srv(dxvk->d3d11_device, src_tex,
++                                                &srv_desc, &srv0)) ||
++            srv0 == NULL) {
++            goto out;
++        }
++        srv_desc.format = VMSVGA3D_DXVK_DXGI_FORMAT_R8G8_UNORM;
++        if (!vmsvga3d_dxvk_succeeded(create_srv(dxvk->d3d11_device, src_tex,
++                                                &srv_desc, &srv1)) ||
++            srv1 == NULL) {
++            goto out;
++        }
++    } else {
++        src_view_fmt = vmsvga3d_dxvk_d3d11_vp_view_format(
++            params->source_dxgi_format);
++        srv_desc.format = src_view_fmt;
++        if (!vmsvga3d_dxvk_succeeded(create_srv(dxvk->d3d11_device, src_tex,
++                                                &srv_desc, &srv0)) ||
++            srv0 == NULL) {
++            goto out;
++        }
++    }
++
++    /* Upload VS constants (src_rect, dst_rect in NDC, rotation basis). */
++    vs_consts.src_rect[0] =
++        (float)params->source_box.x / (float)params->source_size.width;
++    vs_consts.src_rect[1] =
++        (float)params->source_box.y / (float)params->source_size.height;
++    vs_consts.src_rect[2] =
++        (float)params->source_box.w / (float)params->source_size.width;
++    vs_consts.src_rect[3] =
++        (float)params->source_box.h / (float)params->source_size.height;
++
++    /* The quad spans the unclipped destination rect so the stream keeps its
++     * source-to-destination scale; the viewport below is the target rect, so
++     * the rasterizer crops whatever falls outside it.  When the source rect
++     * was clipped to the source surface, shrink the quad to the matching part
++     * of the destination rect.  The VS maps quad position q in [0,1]^2 to
++     * source-rect coordinates uv = uv_orig + q.x * uv_rot.xy + q.y * uv_rot.zw
++     * (see the rotation table below), so invert that per rotation. */
++    if (source_cropped) {
++        float src_w = (float)params->source_rect.right -
++                      (float)params->source_rect.left;
++        float src_h = (float)params->source_rect.bottom -
++                      (float)params->source_rect.top;
++        float u0, u1, v0, v1;
++
++        if (src_w <= 0.0f || src_h <= 0.0f) {
++            goto out;
++        }
++        u0 = ((float)params->source_box.x - (float)params->source_rect.left) /
++             src_w;
++        u1 = ((float)params->source_box.x + (float)params->source_box.w -
++              (float)params->source_rect.left) / src_w;
++        v0 = ((float)params->source_box.y - (float)params->source_rect.top) /
++             src_h;
++        v1 = ((float)params->source_box.y + (float)params->source_box.h -
++              (float)params->source_rect.top) / src_h;
++
++        switch (params->rotation) {
++        case 1: /* u = q.y, v = 1 - q.x */
++            quad_x0 = 1.0f - v1;
++            quad_x1 = 1.0f - v0;
++            quad_y0 = u0;
++            quad_y1 = u1;
++            break;
++        case 2: /* u = 1 - q.x, v = 1 - q.y */
++            quad_x0 = 1.0f - u1;
++            quad_x1 = 1.0f - u0;
++            quad_y0 = 1.0f - v1;
++            quad_y1 = 1.0f - v0;
++            break;
++        case 3: /* u = 1 - q.y, v = q.x */
++            quad_x0 = v0;
++            quad_x1 = v1;
++            quad_y0 = 1.0f - u1;
++            quad_y1 = 1.0f - u0;
++            break;
++        default: /* u = q.x, v = q.y */
++            quad_x0 = u0;
++            quad_x1 = u1;
++            quad_y0 = v0;
++            quad_y1 = v1;
++            break;
++        }
++    }
++
++    {
++        float dst_w = (float)params->destination_rect.right -
++                      (float)params->destination_rect.left;
++        float dst_h = (float)params->destination_rect.bottom -
++                      (float)params->destination_rect.top;
++
++        dst_left = (float)params->destination_rect.left + quad_x0 * dst_w;
++        dst_right = (float)params->destination_rect.left + quad_x1 * dst_w;
++        dst_top = (float)params->destination_rect.top + quad_y0 * dst_h;
++        dst_bottom = (float)params->destination_rect.top + quad_y1 * dst_h;
++    }
++
++    vs_consts.dst_rect[0] =
++        2.0f * ((dst_left - (float)target.x) / (float)target.w) - 1.0f;
++    vs_consts.dst_rect[1] =
++        1.0f - 2.0f * ((dst_top - (float)target.y) / (float)target.h);
++    vs_consts.dst_rect[2] = 2.0f * ((dst_right - dst_left) / (float)target.w);
++    vs_consts.dst_rect[3] = -2.0f * ((dst_bottom - dst_top) / (float)target.h);
++
++    switch (params->rotation) {
++    case 1: /* 90 deg CW */
++        vs_consts.uv_orig[0] = 0.0f;
++        vs_consts.uv_orig[1] = 1.0f;
++        vs_consts.uv_rot[0] = 0.0f;
++        vs_consts.uv_rot[1] = -1.0f;
++        vs_consts.uv_rot[2] = 1.0f;
++        vs_consts.uv_rot[3] = 0.0f;
++        break;
++    case 2: /* 180 deg */
++        vs_consts.uv_orig[0] = 1.0f;
++        vs_consts.uv_orig[1] = 1.0f;
++        vs_consts.uv_rot[0] = -1.0f;
++        vs_consts.uv_rot[1] = 0.0f;
++        vs_consts.uv_rot[2] = 0.0f;
++        vs_consts.uv_rot[3] = -1.0f;
++        break;
++    case 3: /* 270 deg CW */
++        vs_consts.uv_orig[0] = 1.0f;
++        vs_consts.uv_orig[1] = 0.0f;
++        vs_consts.uv_rot[0] = 0.0f;
++        vs_consts.uv_rot[1] = 1.0f;
++        vs_consts.uv_rot[2] = -1.0f;
++        vs_consts.uv_rot[3] = 0.0f;
++        break;
++    default: /* 0 deg */
++        vs_consts.uv_orig[0] = 0.0f;
++        vs_consts.uv_orig[1] = 0.0f;
++        vs_consts.uv_rot[0] = 1.0f;
++        vs_consts.uv_rot[1] = 0.0f;
++        vs_consts.uv_rot[2] = 0.0f;
++        vs_consts.uv_rot[3] = 1.0f;
++        break;
++    }
++
++    if (!vmsvga3d_dxvk_succeeded(map(dxvk->d3d11_context, dxvk->d3d11_vp_vs_cb,
++            0, VMSVGA3D_DXVK_D3D11_MAP_WRITE_DISCARD, 0, &mapped)) ||
++        mapped.data == NULL) {
++        goto out;
++    }
++    memcpy(mapped.data, &vs_consts, sizeof(vs_consts));
++    unmap(dxvk->d3d11_context, dxvk->d3d11_vp_vs_cb, 0);
++
++    vmsvga3d_dxvk_d3d11_vp_fill_ps_constants(params, src_is_nv12, dst_is_nv12,
++                                             &ps_consts);
++    if (!vmsvga3d_dxvk_succeeded(map(dxvk->d3d11_context, dxvk->d3d11_vp_ps_cb,
++            0, VMSVGA3D_DXVK_D3D11_MAP_WRITE_DISCARD, 0, &mapped)) ||
++        mapped.data == NULL) {
++        goto out;
++    }
++    memcpy(mapped.data, &ps_consts, sizeof(ps_consts));
++    unmap(dxvk->d3d11_context, dxvk->d3d11_vp_ps_cb, 0);
++
++    /* Configure common VP pipeline state. */
++    set_ps_srv(dxvk->d3d11_context, 0, 2, null_srvs);
++    set_layout(dxvk->d3d11_context, NULL);
++    set_topology(dxvk->d3d11_context,
++                 VMSVGA3D_DXVK_D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
++    set_vs(dxvk->d3d11_context, dxvk->d3d11_vp_vs, NULL, 0);
++    set_vs_cb(dxvk->d3d11_context, 0, 1, &dxvk->d3d11_vp_vs_cb);
++    set_hs(dxvk->d3d11_context, null_shader, NULL, 0);
++    set_ds(dxvk->d3d11_context, null_shader, NULL, 0);
++    set_gs(dxvk->d3d11_context, null_shader, NULL, 0);
++    set_ps_cb(dxvk->d3d11_context, 0, 1, &dxvk->d3d11_vp_ps_cb);
++    set_ps_sampler(dxvk->d3d11_context, 0, 1, &dxvk->d3d11_vp_sampler_state);
++    set_rs(dxvk->d3d11_context, dxvk->d3d11_blit_rasterizer_state);
++    set_blend(dxvk->d3d11_context, dxvk->d3d11_blit_blend_state,
++              blend_factor, UINT32_MAX);
++
++    viewport.x = (float)target.x;
++    viewport.y = (float)target.y;
++    viewport.width = (float)target.w;
++    viewport.height = (float)target.h;
++    viewport.maxDepth = 1.0f;
++
++    if (!src_is_nv12 && !dst_is_nv12) {
++        set_rt(dxvk->d3d11_context, 1, &rtv0, NULL);
++        set_viewports(dxvk->d3d11_context, 1, &viewport);
++        set_ps(dxvk->d3d11_context, dxvk->d3d11_vp_ps_copy, NULL, 0);
++        set_ps_srv(dxvk->d3d11_context, 0, 1, &srv0);
++        draw(dxvk->d3d11_context, 4, 0);
++    } else if (src_is_nv12 && !dst_is_nv12) {
++        void *srvs[2] = { srv0, srv1 };
++        set_rt(dxvk->d3d11_context, 1, &rtv0, NULL);
++        set_viewports(dxvk->d3d11_context, 1, &viewport);
++        set_ps(dxvk->d3d11_context, dxvk->d3d11_vp_ps_nv12_to_rgb, NULL, 0);
++        set_ps_srv(dxvk->d3d11_context, 0, 2, srvs);
++        draw(dxvk->d3d11_context, 4, 0);
++    } else if (src_is_nv12 && dst_is_nv12) {
++        /* Pass 1: Y plane */
++        set_rt(dxvk->d3d11_context, 1, &rtv0, NULL);
++        set_viewports(dxvk->d3d11_context, 1, &viewport);
++        set_ps(dxvk->d3d11_context, dxvk->d3d11_vp_ps_copy, NULL, 0);
++        set_ps_srv(dxvk->d3d11_context, 0, 1, &srv0);
++        draw(dxvk->d3d11_context, 4, 0);
++
++        /* Pass 2: UV plane (half resolution) */
++        viewport.x = (float)target.x * 0.5f;
++        viewport.y = (float)target.y * 0.5f;
++        viewport.width = (float)target.w * 0.5f;
++        viewport.height = (float)target.h * 0.5f;
++        set_rt(dxvk->d3d11_context, 1, &rtv1, NULL);
++        set_viewports(dxvk->d3d11_context, 1, &viewport);
++        set_ps_srv(dxvk->d3d11_context, 0, 1, &srv1);
++        draw(dxvk->d3d11_context, 4, 0);
++    } else {
++        /* RGB -> NV12: Pass 1 (Y), Pass 2 (UV) */
++        set_rt(dxvk->d3d11_context, 1, &rtv0, NULL);
++        set_viewports(dxvk->d3d11_context, 1, &viewport);
++        set_ps(dxvk->d3d11_context, dxvk->d3d11_vp_ps_rgb_to_y, NULL, 0);
++        set_ps_srv(dxvk->d3d11_context, 0, 1, &srv0);
++        draw(dxvk->d3d11_context, 4, 0);
++
++        viewport.x = (float)target.x * 0.5f;
++        viewport.y = (float)target.y * 0.5f;
++        viewport.width = (float)target.w * 0.5f;
++        viewport.height = (float)target.h * 0.5f;
++        set_rt(dxvk->d3d11_context, 1, &rtv1, NULL);
++        set_viewports(dxvk->d3d11_context, 1, &viewport);
++        set_ps(dxvk->d3d11_context, dxvk->d3d11_vp_ps_rgb_to_uv, NULL, 0);
++        draw(dxvk->d3d11_context, 4, 0);
++    }
++
++    /* Unbind temporary views before any copy-back or subsequent guest command. */
++    set_ps_srv(dxvk->d3d11_context, 0, 2, null_srvs);
++    set_rt(dxvk->d3d11_context, 0, NULL, NULL);
++
++    if (dst_uses_scratch) {
++        copy_region(dxvk->d3d11_context, params->destination->d3d11_resource,
++                    params->destination_subresource, 0, 0, 0,
++                    dst_tex, 0, NULL);
++    }
++
++    success = true;
++
++out:
++    if (srv0 != NULL) {
++        vmsvga3d_dxvk_release(srv0, VMSVGA3D_DXVK_IUNKNOWN_RELEASE);
++    }
++    if (srv1 != NULL) {
++        vmsvga3d_dxvk_release(srv1, VMSVGA3D_DXVK_IUNKNOWN_RELEASE);
++    }
++    if (rtv0 != NULL) {
++        vmsvga3d_dxvk_release(rtv0, VMSVGA3D_DXVK_IUNKNOWN_RELEASE);
++    }
++    if (rtv1 != NULL) {
++        vmsvga3d_dxvk_release(rtv1, VMSVGA3D_DXVK_IUNKNOWN_RELEASE);
++    }
++    return success;
++#else
++    (void)dxvk;
++    (void)params;
++    (void)used_shader_pipeline_out;
++    return false;
++#endif
++}
++
+ static VMSVGA3DDxvkShader *vmsvga3d_dxvk_d3d11_shader_find(
+     VMSVGA3DDxvk *dxvk, uint32_t cid, uint32_t shader_id,
+     VMSVGA3DDxvkShader ***link_out)
+@@ -10944,7 +12334,7 @@ bool vmsvga3d_dxvk_d3d11_update_subresource(
+     const VMSVGA3DD3D10Box *source_box = box;
+     VMSVGA3DDxvkD3D11Box native;
+ 
+-    if (!vmsvga3d_dxvk_ready(dxvk) || surface == NULL || source_box == NULL ||
++    if (!vmsvga3d_dxvk_ready(dxvk) || surface == NULL ||
+         data == NULL || row_pitch == 0 || depth_pitch == 0 ||
+         surface->d3d9_resident) {
+         return false;
+@@ -10954,7 +12344,89 @@ bool vmsvga3d_dxvk_d3d11_update_subresource(
+         return true;
+     }
+ 
+-    if (dxvk->d3d11_context == NULL || surface->d3d11_resource == NULL ||
++    if (dxvk->d3d11_context == NULL || surface->d3d11_resource == NULL) {
++        return false;
++    }
++
++    /* Planar NV12 textures require full-subresource staging upload in DXVK so
++     * both Y (height rows) and UV (height/2 rows) planes update cleanly on
++     * reused surfaces. */
++    if (surface->d3d11_desc.format == VMSVGA3D_DXVK_DXGI_FORMAT_NV12) {
++        VMSVGA3DDxvkD3D11CreateTexture2D create_texture2d = NULL;
++        VMSVGA3DDxvkD3D11CopySubresourceRegion copy_region = NULL;
++        VMSVGA3DDxvkD3D11Map map = NULL;
++        VMSVGA3DDxvkD3D11Unmap unmap = NULL;
++        VMSVGA3DDxvkD3D11Texture2DDesc staging_desc = { 0 };
++        VMSVGA3DDxvkD3D11MappedSubresource mapped = { 0 };
++        const VMSVGA3DD3D10CreateDesc *desc = &surface->d3d11_desc;
++        void *staging = NULL;
++        uint32_t mip;
++        uint32_t w;
++        uint32_t h;
++        uint32_t total_rows;
++        uint32_t y;
++
++        if (source_box != NULL || desc->mip_levels == 0 ||
++            desc->array_size == 0 ||
++            subresource >= (uint64_t)desc->mip_levels * desc->array_size ||
++            !vmsvga3d_dxvk_get_method(dxvk->d3d11_device,
++                VMSVGA3D_DXVK_ID3D11DEVICE_CREATE_TEXTURE2D,
++                &create_texture2d, sizeof(create_texture2d)) ||
++            !vmsvga3d_dxvk_get_method(dxvk->d3d11_context,
++                VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_COPY_SUBRESOURCE_REGION,
++                &copy_region, sizeof(copy_region)) ||
++            !vmsvga3d_dxvk_get_method(dxvk->d3d11_context,
++                VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_MAP,
++                &map, sizeof(map)) ||
++            !vmsvga3d_dxvk_get_method(dxvk->d3d11_context,
++                VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_UNMAP,
++                &unmap, sizeof(unmap))) {
++            return false;
++        }
++
++        mip = subresource % desc->mip_levels;
++        w = MAX(1u, desc->width >> mip);
++        h = MAX(1u, desc->height >> mip);
++        total_rows = h + h / 2u;
++        if (row_pitch < w || (uint64_t)row_pitch * total_rows > depth_pitch) {
++            return false;
++        }
++
++        staging_desc.width = w;
++        staging_desc.height = h;
++        staging_desc.mip_levels = 1;
++        staging_desc.array_size = 1;
++        staging_desc.format = VMSVGA3D_DXVK_DXGI_FORMAT_NV12;
++        staging_desc.sample_desc.count = 1;
++        staging_desc.usage = VMSVGA3D_DXVK_D3D11_USAGE_STAGING;
++        staging_desc.cpu_access_flags = VMSVGA3D_DXVK_D3D11_CPU_ACCESS_WRITE;
++        if (!vmsvga3d_dxvk_succeeded(create_texture2d(dxvk->d3d11_device,
++                &staging_desc, NULL, &staging)) || staging == NULL) {
++            return false;
++        }
++        if (!vmsvga3d_dxvk_succeeded(map(dxvk->d3d11_context, staging, 0,
++                VMSVGA3D_DXVK_D3D11_MAP_WRITE, 0, &mapped)) ||
++            mapped.data == NULL) {
++            vmsvga3d_dxvk_release(staging, VMSVGA3D_DXVK_IUNKNOWN_RELEASE);
++            return false;
++        }
++        if (mapped.row_pitch < w) {
++            unmap(dxvk->d3d11_context, staging, 0);
++            vmsvga3d_dxvk_release(staging, VMSVGA3D_DXVK_IUNKNOWN_RELEASE);
++            return false;
++        }
++        for (y = 0; y < total_rows; y++) {
++            memcpy((uint8_t *)mapped.data + (size_t)y * mapped.row_pitch,
++                   (const uint8_t *)data + (size_t)y * row_pitch, w);
++        }
++        unmap(dxvk->d3d11_context, staging, 0);
++        copy_region(dxvk->d3d11_context, surface->d3d11_resource, subresource,
++                    0, 0, 0, staging, 0, NULL);
++        vmsvga3d_dxvk_release(staging, VMSVGA3D_DXVK_IUNKNOWN_RELEASE);
++        return true;
++    }
++
++    if (source_box == NULL ||
+         !vmsvga3d_dxvk_get_method(
+             dxvk->d3d11_context,
+             VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_UPDATE_SUBRESOURCE,
+diff --git i/hw/display/vmware_vga_vgpu10.c w/hw/display/vmware_vga_vgpu10.c
+index 588abbc..add2ecc 100644
+--- i/hw/display/vmware_vga_vgpu10.c
++++ w/hw/display/vmware_vga_vgpu10.c
+@@ -12268,8 +12268,7 @@ static bool vmsvga3d_d3d10_update_subresource_live(
+     }
+ 
+     image = &surface->mips[command->subResource];
+-    if (vmsvga3d_video_planar(surface->format) &&
+-        !vmsvga3d_dxvk_d3d11_surface_resident(surface->dxvk_surface)) {
++    if (vmsvga3d_video_planar(surface->format)) {
+         return vmsvga3d_video_mob_transfer_live(
+             s, &entry, mob, surface, image, command->subResource,
+             &command->box, false, false);
+@@ -12754,8 +12753,7 @@ static bool vmsvga3d_gb_readback_image_partial_live(
+         return true;
+     }
+ 
+-    if (vmsvga3d_video_planar(surface->format) &&
+-        !vmsvga3d_dxvk_d3d11_surface_resident(surface->dxvk_surface)) {
++    if (vmsvga3d_video_planar(surface->format)) {
+         return vmsvga3d_video_mob_transfer_live(
+             s, &entry, mob, surface, image, subresource, requested_box,
+             true, invert_box);
+@@ -13064,8 +13062,7 @@ static bool vmsvga3d_d3d10_readback_subresource_live(
+     }
+ 
+     image = &surface->mips[command->subResource];
+-    if (vmsvga3d_video_planar(surface->format) &&
+-        !vmsvga3d_dxvk_d3d11_surface_resident(surface->dxvk_surface)) {
++    if (vmsvga3d_video_planar(surface->format)) {
+         return vmsvga3d_video_mob_transfer_live(
+             s, &entry, mob, surface, image, command->subResource,
+             NULL, true, false);
+@@ -15254,6 +15251,47 @@ static void vmsvga3d_d3d10_present_blt_dirty_active_context(
+         MAX(context->shader_resource_max_bound[ps_stage], 1u);
+ }
+ 
++static void vmsvga3d_d3d10_video_processor_blt_dirty_active_context(
++    struct vmsvga_state_s *s)
++{
++    VMSVGA3DDXContext *context;
++    uint32_t cid;
++    uint32_t ps_stage;
++    uint32_t constant_buffer_end;
++
++    vmsvga3d_d3d10_present_blt_dirty_active_context(s);
++
++    if (s == NULL || s->svga3d == NULL) {
++        return;
++    }
++
++    cid = s->svga3d->active_dx_context_id;
++    if (cid == SVGA3D_INVALID_ID || cid >= SVGA3D_MAX_CONTEXT_IDS) {
++        return;
++    }
++
++    context = vmsvga3d_dx_context(s, cid);
++    if (context == NULL) {
++        return;
++    }
++
++    /* The video-processor pipeline also overwrites PS constant buffer slot 0
++     * and up to two PS SRV slots (Y + UV for NV12). */
++    ps_stage = SVGA3D_SHADERTYPE_PS - SVGA3D_SHADERTYPE_MIN;
++    constant_buffer_end =
++        context->constant_buffer_start_slot[ps_stage] +
++        context->constant_buffer_num_buffers[ps_stage];
++    context->constant_buffer_start_slot[ps_stage] = 0;
++    context->constant_buffer_num_buffers[ps_stage] =
++        MAX(constant_buffer_end, 1u);
++    if (s->vgpu_generation == VMSVGA_VGPU_11) {
++        (void)vmsvga3d_dxvk_d3d11_constant_buffer_mark_pending(
++            s->dxvk, ps_stage, 0);
++    }
++    context->shader_resource_max_bound[ps_stage] =
++        MAX(context->shader_resource_max_bound[ps_stage], 2u);
++}
++
+ static VMSVGA3DDxvkSurface *
+ vmsvga3d_d3d10_present_bridge_d3d9_source_live(
+     struct vmsvga_state_s *s, VMSVGA3DSurface *surface)
+@@ -15801,6 +15839,329 @@ present_complete:
+     return true;
+ }
+ 
++typedef struct QEMU_PACKED SVGA3dCmdDXVideoProcessorBltHeader {
++    uint32_t dst_sid;
++    uint32_t dst_resource_dimension;
++    uint32_t dst_mip_slice;
++    uint32_t dst_first_array_slice;
++    uint32_t dst_array_size;
++    uint32_t output_frame;
++    uint8_t has_interlaced_stream;
++    uint8_t bg_is_ycbcr;
++    float bg_color[4];
++    uint32_t output_color_space;
++    uint8_t pad0;
++    int32_t target_left;
++    int32_t target_top;
++    int32_t target_right;
++    int32_t target_bottom;
++    uint8_t reserved[17];
++} SVGA3dCmdDXVideoProcessorBltHeader;
++
++typedef struct QEMU_PACKED SVGA3dCmdDXVideoProcessorBltStream {
++    uint32_t output_index;
++    uint32_t input_frame_or_field;
++    uint32_t src_sid;
++    uint32_t src_resource_dimension;
++    uint32_t src_mip_slice;
++    uint32_t src_first_array_slice;
++    uint32_t src_array_size;
++    uint8_t pad0;
++    int32_t src_left;
++    int32_t src_top;
++    int32_t src_right;
++    int32_t src_bottom;
++    uint8_t pad1;
++    int32_t dst_left;
++    int32_t dst_top;
++    int32_t dst_right;
++    int32_t dst_bottom;
++    uint8_t rotation;
++    uint8_t frame_format;
++    uint32_t input_color_space;
++    uint8_t reserved[20];
++} SVGA3dCmdDXVideoProcessorBltStream;
++
++static void vmsvga3d_d3d10_vp_clip_rect_to_box(
++    int32_t left, int32_t top, int32_t right, int32_t bottom,
++    int32_t min_x, int32_t min_y, int32_t max_x, int32_t max_y,
++    SVGA3dBox *box)
++{
++    int32_t cl = MAX(left, min_x);
++    int32_t ct = MAX(top, min_y);
++    int32_t cr = MIN(right, max_x);
++    int32_t cb = MIN(bottom, max_y);
++
++    memset(box, 0, sizeof(*box));
++    if (cr <= cl || cb <= ct) {
++        return;
++    }
++
++    box->x = (uint32_t)cl;
++    box->y = (uint32_t)ct;
++    box->z = 0;
++    box->w = (uint32_t)(cr - cl);
++    box->h = (uint32_t)(cb - ct);
++    box->d = 1;
++}
++
++static bool vmsvga3d_d3d10_video_processor_blt_live(
++    struct vmsvga_state_s *s, uint32_t cid,
++    const void *payload, uint32_t size)
++{
++    SVGA3dCmdDXVideoProcessorBltHeader hdr;
++    VMSVGA3DSurface *destination;
++    VMSVGA3DSurfaceImage *destination_image;
++    VMSVGA3DD3D10Format destination_format;
++    uint32_t dst_levels;
++    uint32_t dst_subresource;
++    uint32_t num_streams;
++    uint32_t i;
++    SVGA3dBox target_box;
++    VMSVGA3DDXContext *saved_pred_ctx = NULL;
++    uint32_t saved_pred_cid = SVGA3D_INVALID_ID;
++    bool used_shader_pipeline = false;
++    bool success = false;
++
++    QEMU_BUILD_BUG_ON(sizeof(SVGA3dCmdDXVideoProcessorBltHeader) != 0x50);
++    QEMU_BUILD_BUG_ON(sizeof(SVGA3dCmdDXVideoProcessorBltStream) != 0x58);
++    QEMU_BUILD_BUG_ON(offsetof(SVGA3dCmdDXVideoProcessorBltHeader,
++                               target_left) != 0x2f);
++    QEMU_BUILD_BUG_ON(offsetof(SVGA3dCmdDXVideoProcessorBltStream,
++                               src_left) != 0x1d);
++    QEMU_BUILD_BUG_ON(offsetof(SVGA3dCmdDXVideoProcessorBltStream,
++                               dst_left) != 0x2e);
++    QEMU_BUILD_BUG_ON(offsetof(SVGA3dCmdDXVideoProcessorBltStream,
++                               rotation) != 0x3e);
++    QEMU_BUILD_BUG_ON(offsetof(SVGA3dCmdDXVideoProcessorBltStream,
++                               input_color_space) != 0x40);
++
++    if (s == NULL || s->svga3d == NULL || payload == NULL ||
++        size < sizeof(hdr) ||
++        ((size - sizeof(hdr)) % sizeof(SVGA3dCmdDXVideoProcessorBltStream)) != 0 ||
++        !vmsvga3d_dxvk_d3d11_ready(s->dxvk)) {
++        return false;
++    }
++
++    if (cid != SVGA3D_INVALID_ID && vmsvga3d_dx_context(s, cid) == NULL) {
++        return false;
++    }
++
++    memcpy(&hdr, payload, sizeof(hdr));
++    if (hdr.dst_sid >= SVGA3D_MAX_SURFACE_IDS) {
++        return false;
++    }
++
++    destination = s->svga3d->surfaces[hdr.dst_sid];
++    if (destination == NULL || destination->dxvk_surface == NULL ||
++        destination->mips == NULL) {
++        return false;
++    }
++
++    dst_levels = MAX(1u, destination->face[0].numMipLevels);
++    if (hdr.dst_mip_slice >= dst_levels ||
++        hdr.dst_first_array_slice >= MAX(1u, destination->array_elements)) {
++        return false;
++    }
++    dst_subresource = hdr.dst_first_array_slice * dst_levels + hdr.dst_mip_slice;
++    if (dst_subresource >= destination->mip_count) {
++        return false;
++    }
++
++    destination_image = &destination->mips[dst_subresource];
++    if (destination_image->size.width == 0 ||
++        destination_image->size.height == 0 ||
++        destination_image->size.width > (uint32_t)INT32_MAX ||
++        destination_image->size.height > (uint32_t)INT32_MAX) {
++        return false;
++    }
++
++    destination_format = vmsvga3d_d3d10_surface_format(destination->format);
++    if (destination_format.dxgi_format == 0) {
++        return false;
++    }
++
++    vmsvga3d_d3d10_vp_clip_rect_to_box(
++        hdr.target_left, hdr.target_top, hdr.target_right, hdr.target_bottom,
++        0, 0, (int32_t)destination_image->size.width,
++        (int32_t)destination_image->size.height, &target_box);
++    if (target_box.w == 0 || target_box.h == 0) {
++        return true;
++    }
++
++    if (!vmsvga3d_d3d10_copy_surface_materialize_live(
++            s, destination, VMSVGA3D_D3D10_CREATE_TEXTURE)) {
++        return false;
++    }
++
++    if (!vmsvga3d_d3d10_contextless_predicate_suspend(
++            s, &saved_pred_ctx, &saved_pred_cid)) {
++        return false;
++    }
++
++    num_streams = (uint32_t)((size - sizeof(hdr)) /
++                             sizeof(SVGA3dCmdDXVideoProcessorBltStream));
++
++    if (num_streams == 0) {
++        VMSVGA3DDxvkD3D11VideoProcessorBltParams params = { 0 };
++        bool stream_used_shaders = false;
++
++        params.destination = destination->dxvk_surface;
++        params.destination_subresource = dst_subresource;
++        params.destination_dxgi_format = destination_format.dxgi_format;
++        params.target_box = target_box;
++        params.destination_size = destination_image->size;
++        params.output_color_space = hdr.output_color_space;
++        params.clear_background = true;
++        params.bg_is_ycbcr = hdr.bg_is_ycbcr != 0;
++        memcpy(params.bg_color, hdr.bg_color, sizeof(params.bg_color));
++
++        if (!vmsvga3d_dxvk_d3d11_video_processor_blt(
++                s->dxvk, &params, &stream_used_shaders)) {
++            goto out;
++        }
++        used_shader_pipeline |= stream_used_shaders;
++    } else {
++        const uint8_t *stream_bytes = (const uint8_t *)payload + sizeof(hdr);
++
++        for (i = 0; i < num_streams; i++) {
++            SVGA3dCmdDXVideoProcessorBltStream stream;
++            VMSVGA3DSurface *source;
++            VMSVGA3DSurfaceImage *source_image;
++            VMSVGA3DD3D10Format source_format;
++            uint32_t src_levels;
++            uint32_t src_subresource;
++            SVGA3dBox source_box;
++            SVGA3dBox destination_box;
++            SVGASignedRect source_rect;
++            SVGASignedRect destination_rect;
++            VMSVGA3DDxvkD3D11VideoProcessorBltParams params = { 0 };
++            bool stream_used_shaders = false;
++            bool covers_target;
++
++            memcpy(&stream, stream_bytes + i * sizeof(stream), sizeof(stream));
++            if (stream.src_sid >= SVGA3D_MAX_SURFACE_IDS) {
++                goto out;
++            }
++            source = s->svga3d->surfaces[stream.src_sid];
++            if (source == NULL || source->dxvk_surface == NULL ||
++                source->mips == NULL) {
++                goto out;
++            }
++
++            src_levels = MAX(1u, source->face[0].numMipLevels);
++            if (stream.src_mip_slice >= src_levels ||
++                stream.src_first_array_slice >= MAX(1u, source->array_elements)) {
++                goto out;
++            }
++            src_subresource =
++                stream.src_first_array_slice * src_levels + stream.src_mip_slice;
++            if (src_subresource >= source->mip_count) {
++                goto out;
++            }
++
++            source_image = &source->mips[src_subresource];
++            if (source_image->size.width == 0 ||
++                source_image->size.height == 0 ||
++                source_image->size.width > (uint32_t)INT32_MAX ||
++                source_image->size.height > (uint32_t)INT32_MAX) {
++                goto out;
++            }
++
++            source_format = vmsvga3d_d3d10_surface_format(source->format);
++            if (source_format.dxgi_format == 0) {
++                goto out;
++            }
++
++            if (!vmsvga3d_d3d10_copy_surface_materialize_live(
++                    s, source, VMSVGA3D_D3D10_CREATE_TEXTURE)) {
++                goto out;
++            }
++
++            vmsvga3d_d3d10_vp_clip_rect_to_box(
++                stream.src_left, stream.src_top,
++                stream.src_right, stream.src_bottom,
++                0, 0, (int32_t)source_image->size.width,
++                (int32_t)source_image->size.height, &source_box);
++            vmsvga3d_d3d10_vp_clip_rect_to_box(
++                stream.dst_left, stream.dst_top,
++                stream.dst_right, stream.dst_bottom,
++                (int32_t)target_box.x, (int32_t)target_box.y,
++                (int32_t)(target_box.x + target_box.w),
++                (int32_t)(target_box.y + target_box.h), &destination_box);
++
++            source_rect.left = stream.src_left;
++            source_rect.top = stream.src_top;
++            source_rect.right = stream.src_right;
++            source_rect.bottom = stream.src_bottom;
++            destination_rect.left = stream.dst_left;
++            destination_rect.top = stream.dst_top;
++            destination_rect.right = stream.dst_right;
++            destination_rect.bottom = stream.dst_bottom;
++
++            /* A source rect clipped to its surface draws only part of the
++             * destination rect, so it no longer covers the target. */
++            covers_target =
++                source_box.w > 0 && source_box.h > 0 &&
++                (int64_t)source_box.x == source_rect.left &&
++                (int64_t)source_box.y == source_rect.top &&
++                (int64_t)source_box.x + source_box.w == source_rect.right &&
++                (int64_t)source_box.y + source_box.h == source_rect.bottom &&
++                destination_box.x == target_box.x &&
++                destination_box.y == target_box.y &&
++                destination_box.w == target_box.w &&
++                destination_box.h == target_box.h;
++
++            params.source = source->dxvk_surface;
++            params.source_subresource = src_subresource;
++            params.source_dxgi_format = source_format.dxgi_format;
++            params.source_box = source_box;
++            params.source_rect = source_rect;
++            params.source_size = source_image->size;
++            params.input_color_space = stream.input_color_space;
++            params.force_opaque_alpha =
++                vmsvga3d_d3d10_present_blt_source_is_opaque(source->format);
++            params.rotation = stream.rotation;
++            params.destination = destination->dxvk_surface;
++            params.destination_subresource = dst_subresource;
++            params.destination_dxgi_format = destination_format.dxgi_format;
++            params.destination_box = destination_box;
++            params.destination_rect = destination_rect;
++            params.target_box = target_box;
++            params.destination_size = destination_image->size;
++            params.output_color_space = hdr.output_color_space;
++            params.clear_background = (i == 0 && !covers_target);
++            params.bg_is_ycbcr = hdr.bg_is_ycbcr != 0;
++            memcpy(params.bg_color, hdr.bg_color, sizeof(params.bg_color));
++
++            if (!vmsvga3d_dxvk_d3d11_video_processor_blt(
++                    s->dxvk, &params, &stream_used_shaders)) {
++                goto out;
++            }
++            used_shader_pipeline |= stream_used_shaders;
++        }
++    }
++
++    success = true;
++
++out:
++    vmsvga3d_d3d10_contextless_predicate_restore(
++        s, saved_pred_ctx, saved_pred_cid);
++    if (used_shader_pipeline) {
++        vmsvga3d_d3d10_video_processor_blt_dirty_active_context(s);
++    }
++    if (success) {
++        vmsvga3d_d3d10_1d_d24s8_shadow_invalidate(
++            destination, dst_subresource, "video-processor-blt");
++        if (dst_subresource == 0) {
++            destination->d3d11_indirect_args_shadow_authoritative = false;
++        }
++        (void)vmsvga3d_surface_changed_live(
++            s, hdr.dst_sid, dst_subresource, &target_box);
++    }
++    return success;
++}
++
+ typedef enum vmsvga3d_d3d10_query_poll_result_e {
+     VMSVGA3D_D3D10_QUERY_POLL_FAILED = 0,
+     VMSVGA3D_D3D10_QUERY_POLL_PENDING,
+@@ -17101,6 +17462,7 @@ static bool vmsvga3d_d3d10_command_allows_invalid_context(uint32_t cmd)
+     case SVGA_3D_CMD_DX_BIND_ALL_QUERY:
+     case SVGA_3D_CMD_DX_READBACK_ALL_QUERY:
+     case SVGA_3D_CMD_DX_PRESENTBLT:
++    case SVGA_3D_CMD_DX_VIDEO_PROCESSOR_BLT:
+         return true;
+     default:
+         return false;
+@@ -17238,6 +17600,9 @@ static bool vmsvga3d_d3d10_command(struct vmsvga_state_s *s,
+           return vmsvga3d_d3d10_present_blt_live(s, cid, &command);
+       }
+ 
++    case SVGA_3D_CMD_DX_VIDEO_PROCESSOR_BLT:
++        return vmsvga3d_d3d10_video_processor_blt_live(s, cid, payload, size);
++
+     case SVGA_3D_CMD_DX_READBACK_SUBRESOURCE: {
+           SVGA3dCmdDXReadbackSubResource command;
+ 
