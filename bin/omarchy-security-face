@@ -1,0 +1,202 @@
+#!/bin/bash
+
+# omarchy:summary=Configure face authentication for the lock screen
+# omarchy:group=security
+# omarchy:requires-sudo=true
+# omarchy:subcommand=[enroll] — Enroll your face and turn face unlock on for the lock screen
+# omarchy:subcommand=status — Report whether face unlock is on, and what is missing when it is not
+# omarchy:subcommand=disable — Turn face unlock off and remove its PAM file
+# omarchy:subcommand=print-pam — Print the PAM file enroll writes, for review before running it
+# omarchy:examples=omarchy security face status | omarchy security face print-pam
+
+set -euo pipefail
+
+face_pam_file=${OMARCHY_LOCK_FACE_PAM:-/etc/pam.d/omarchy-lock-face}
+
+as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+# Two module styles exist and both are in use. Current howdy builds ship a
+# native module, pam_howdy.so, which takes no argument. The older setup wires
+# pam_python.so to a pam.py shim, and where that shim lands is a packaging
+# decision (Arch under /usr/lib, Debian under /lib). Look for either rather than
+# assuming, and fail closed: a stanza pointing at a file that is not there would
+# break every unlock.
+pam_module_paths() {
+  if [[ -n ${OMARCHY_FACE_PAM_MODULE:-} ]]; then
+    printf '%s\n' "$OMARCHY_FACE_PAM_MODULE"
+    return
+  fi
+
+  printf '%s\n' \
+    /usr/lib/security/pam_howdy.so \
+    /usr/lib64/security/pam_howdy.so \
+    /usr/local/lib/security/pam_howdy.so \
+    /lib/security/pam_howdy.so \
+    /usr/lib/security/howdy/pam.py \
+    /lib/security/howdy/pam.py \
+    /usr/lib64/security/howdy/pam.py \
+    /usr/local/lib/security/howdy/pam.py \
+    /usr/lib/howdy/pam.py
+}
+
+find_pam_module() {
+  local candidate
+  while IFS= read -r candidate; do
+    [[ -r $candidate ]] && { echo "$candidate"; return 0; }
+  done < <(pam_module_paths)
+  return 1
+}
+
+# The lock screen runs this file as one PAM conversation of its own, so it is
+# sufficient rather than required: a face that is not recognised must fall
+# through to the password field, not fail the unlock.
+pam_contents() {
+  local module="$1"
+
+  if [[ "$module" == *.so ]]; then
+    cat <<PAM
+#%PAM-1.0
+auth       sufficient                  $module
+account    include                     system-local-login
+PAM
+    return
+  fi
+
+  cat <<PAM
+#%PAM-1.0
+auth       sufficient                  pam_python.so $module
+account    include                     system-local-login
+PAM
+}
+
+face_command() {
+  if omarchy-cmd-present howdy; then
+    echo howdy
+  elif omarchy-cmd-present chowdy; then
+    echo chowdy
+  else
+    return 1
+  fi
+}
+
+# The PAM file is shared, but the face it enrols belongs to whoever runs the
+# command. Elevated, id -un is root and enroll would record root's face while
+# the lock screen authenticates the desktop user, so resolve the invoking
+# account from sudo instead.
+face_user() {
+  if [[ -n ${SUDO_USER:-} ]]; then
+    echo "$SUDO_USER"
+  else
+    id -un
+  fi
+}
+
+# A visible-light camera works and is what a laptop with no infrared one has,
+# but it matches whoever is in front of the screen far more loosely, so it is
+# worth saying out loud rather than refusing: the user may have chosen it.
+# --camera-only asks the hardware question alone, since an installed stack would
+# otherwise answer yes for any camera at all.
+camera_note() {
+  omarchy-hw-face --camera-only && return 0
+  echo "No infrared camera was found, so a face is matched against a visible-light image. That works, but it is easier to fool than an infrared camera."
+}
+
+describe_state() {
+  if [[ -f $face_pam_file ]]; then
+    echo "Face unlock is on for the lock screen."
+    return 0
+  fi
+
+  if ! face_command >/dev/null; then
+    echo "No face stack is installed."
+    if omarchy-hw-face; then
+      echo
+      echo "howdy builds dlib, so it is in the AUR rather than the Omarchy repos:"
+      echo
+      echo "  omarchy-pkg-aur-install howdy-git"
+      echo
+      echo "Then run 'omarchy security face enroll'."
+    else
+      echo "This machine also has no infrared camera, so there is nothing to enroll with yet."
+    fi
+    return 0
+  fi
+
+  if ! find_pam_module >/dev/null; then
+    echo "$(face_command) is installed but its PAM module was not found. Looked in:"
+    pam_module_paths | sed 's/^/  /'
+    echo
+    echo "Install the package's PAM module, or point OMARCHY_FACE_PAM_MODULE at it."
+    return 0
+  fi
+
+  echo "Face unlock is off. Run 'omarchy security face enroll' to enroll and turn it on."
+  camera_note
+}
+
+cmd_print_pam() {
+  local module
+  if ! module=$(find_pam_module); then
+    echo "No face PAM module found. Looked in:" >&2
+    pam_module_paths | sed 's/^/  /' >&2
+    echo >&2
+    echo "Install the face stack's PAM module, or point OMARCHY_FACE_PAM_MODULE at it." >&2
+    exit 1
+  fi
+  pam_contents "$module"
+}
+
+cmd_disable() {
+  if [[ -f $face_pam_file ]]; then
+    echo "Removing $face_pam_file..."
+    as_root rm -f "$face_pam_file"
+  fi
+  echo "Face unlock is off."
+}
+
+cmd_enroll() {
+  local face module user
+  if (( EUID == 0 )) && [[ -z ${SUDO_USER:-} ]]; then
+    echo "Run 'omarchy security face enroll' as your desktop user, without sudo." >&2
+    exit 1
+  fi
+  user=$(face_user)
+  face=$(face_command) || {
+    describe_state
+    exit 1
+  }
+  module=$(find_pam_module) || {
+    describe_state
+    exit 1
+  }
+
+  # Enrollment is a camera-facing prompt of no fixed length, and the menu opens
+  # it in a terminal presentation window for that reason.
+  as_root "$face" -U "$user" add
+  echo "Writing $face_pam_file..."
+  as_root mkdir -p "$(dirname "$face_pam_file")"
+  pam_contents "$module" | as_root tee "$face_pam_file" >/dev/null
+  as_root chmod 644 "$face_pam_file"
+  echo "Face unlock is on for the lock screen."
+  camera_note
+}
+
+command="${1:-enroll}"
+(($# > 0)) && shift
+
+case "$command" in
+  enroll) cmd_enroll "$@" ;;
+  status) describe_state "$@" ;;
+  off | disable) cmd_disable "$@" ;;
+  print-pam) cmd_print_pam "$@" ;;
+  *)
+    echo "Usage: omarchy security face [enroll|status|disable|print-pam]" >&2
+    exit 1
+    ;;
+esac

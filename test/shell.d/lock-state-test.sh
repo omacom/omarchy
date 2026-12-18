@@ -70,6 +70,21 @@ attempt = runPasswordPam([['error', 1]], false)
 assertEqual(attempt.failedAttempts, 0, 'password error after unlock does not increment failedAttempts')
 assertEqual(attempt.pendingPassword, '', 'password error after unlock still scrubs pendingPassword')
 assertEqual(attempt.authenticatingPassword, false, 'password error after unlock clears authenticatingPassword')
+
+// The biometric conversation points at one PAM file at a time, and the probe's
+// answer is what picks it: fprintd-list output means fingerprint, and the face
+// case names itself so a face-only machine never points at a missing file.
+const biometricProviderBody = serviceQml.match(/function noteBiometricProvider\(text\) \{([\s\S]*?)\n  \}/)[1]
+function providerFor(probeText) {
+  const sandbox = { biometricPamConfig: 'omarchy-lock-fingerprint', String, text: probeText }
+  require('vm').runInNewContext(biometricProviderBody, sandbox)
+  return sandbox.biometricPamConfig
+}
+assertEqual(providerFor(' - #0: right-index-finger'), 'omarchy-lock-fingerprint', 'a finger enrollment keeps the fingerprint PAM file')
+assertEqual(providerFor(' - #0: face'), 'omarchy-lock-face', 'a face enrollment points the conversation at the face PAM file')
+assertEqual(providerFor(' - #0: scarface'), 'omarchy-lock-fingerprint', 'a user name containing face does not select the face PAM file')
+assertEqual(providerFor('fprintd: user scarface\n - #0: right-index-finger'), 'omarchy-lock-fingerprint', 'a header containing face does not select the face PAM file')
+assertEqual(providerFor('no'), 'omarchy-lock-fingerprint', 'an unconfigured probe leaves the fingerprint default')
 // Exercise the real readlinkProc handler, Background.stillCacheEntry/stillPending,
 // and lockWallpaperRequest without stubbing the desktop helpers.
 const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')

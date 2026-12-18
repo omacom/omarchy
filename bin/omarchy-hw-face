@@ -1,0 +1,80 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when this machine can do face authentication
+# omarchy:hidden=true
+
+# Three signals, cheapest first, because "can this machine unlock with a face"
+# is a property of the hardware *or* of what is already installed:
+#
+# 1. A face stack that is installed and has its PAM module is usable as it
+#    stands. howdy on a visible-light webcam matches more loosely than an
+#    infrared one, but a user who installed it chose that, and the row has to
+#    reach them or the setting cannot be turned off from the menu.
+# 2. A V4L2 node that only offers 8-bit greyscale is a Windows Hello style
+#    infrared camera, which is the hardware this is worth doing on. The node's
+#    name cannot be trusted for it: a laptop's IR and colour cameras are
+#    interfaces of one UVC device and often share its name.
+# 3. Failing v4l2-ctl, a node that names itself IR or infrared.
+video4linux_path="${OMARCHY_VIDEO4LINUX_PATH:-/sys/class/video4linux}"
+
+# The stack alone is not enough: a package whose PAM module is missing cannot
+# authenticate anything, and offering the row would send the user into a setup
+# that stops immediately.
+face_pam_module_paths() {
+  if [[ -n ${OMARCHY_FACE_PAM_MODULE:-} ]]; then
+    printf '%s\n' "$OMARCHY_FACE_PAM_MODULE"
+    return
+  fi
+
+  printf '%s\n' \
+    /usr/lib/security/pam_howdy.so \
+    /usr/lib64/security/pam_howdy.so \
+    /usr/local/lib/security/pam_howdy.so \
+    /lib/security/pam_howdy.so \
+    /usr/lib/security/howdy/pam.py \
+    /lib/security/howdy/pam.py \
+    /usr/lib64/security/howdy/pam.py \
+    /usr/local/lib/security/howdy/pam.py \
+    /usr/lib/howdy/pam.py
+}
+
+face_pam_module() {
+  local candidate
+  while IFS= read -r candidate; do
+    [[ -r $candidate ]] && return 0
+  done < <(face_pam_module_paths)
+  return 1
+}
+
+if [[ "${1:-}" != "--camera-only" ]] && { omarchy-cmd-present howdy || omarchy-cmd-present chowdy; } && face_pam_module; then
+  exit 0
+fi
+
+for name_file in "$video4linux_path"/*/name; do
+  [[ -r $name_file ]] || continue
+  name=$(<"$name_file")
+  name=${name,,}
+  # The word has to stand alone: "virtual" (v4l2loopback, used by screen sharing
+  # and OBS) contains "ir" and would otherwise pass on a machine with no camera.
+  [[ $name =~ (^|[^a-z])infrared([^a-z]|$) ]] && exit 0
+  [[ $name =~ (^|[^a-z])ir([^a-z]|$) ]] && exit 0
+done
+
+# Formats, not names, once v4l-utils is there to ask. A fixture path means the
+# caller is answering for the hardware, so the real devices are left alone.
+if [[ -z ${OMARCHY_VIDEO4LINUX_PATH:-} ]] && omarchy-cmd-present v4l2-ctl; then
+  for device in /dev/video*; do
+    [[ -c $device ]] || continue
+    formats=$(v4l2-ctl -d "$device" --list-formats 2>/dev/null)
+    [[ -n $formats ]] || formats=$(v4l2-ctl -d "$device" --list-formats-ext 2>/dev/null)
+    [[ -n $formats ]] || continue
+    # A node with any colour format is a colour camera; greyscale only is the
+    # infrared one. This is how a Windows Hello camera presents itself when the
+    # UVC device gives both of its interfaces the same name.
+    if grep -q "'GREY'" <<<"$formats" && ! grep -Eq "'(YUYV|MJPG|NV12|H264|RGB|BGR|UYVY)'" <<<"$formats"; then
+      exit 0
+    fi
+  done
+fi
+
+exit 1
