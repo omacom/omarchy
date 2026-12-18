@@ -53,6 +53,7 @@ Item {
 
   function open() {
     root.selectedIndex = 0
+    pointerGate.reset()
     if (root.appLibrary) {
       root.appLibrary.refreshIcons()
       root.appLibrary.refreshVersions()
@@ -126,6 +127,7 @@ Item {
   }
 
   function rebuild() {
+    pointerGate.reset()
     root.appsStale = false
     var rows = root.appLibrary ? root.appLibrary.sortedEntries(root.filterText) : []
     root.apps = rows.map(function(row) { return row.entry })
@@ -149,6 +151,7 @@ Item {
 
   function select(delta) {
     if (root.apps.length === 0) return
+    pointerGate.reset()
     root.selectedIndex = Math.max(0, Math.min(root.apps.length - 1, root.selectedIndex + delta))
     grid.positionViewAtIndex(root.selectedIndex, GridView.Contain)
   }
@@ -160,6 +163,8 @@ Item {
     if (root.dock) root.dock.launchEntry(entry)
     else root.appLibrary.launch(entry.id, root.appLibrary.entryName(entry))
   }
+
+  PointerMoveGate { id: pointerGate }
 
   FontMetrics {
     id: labelMetrics
@@ -420,7 +425,11 @@ Item {
               HoverHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 cursorShape: Qt.PointingHandCursor
-                onHoveredChanged: if (hovered && !root.dragging && !root.menuEntry) root.selectedIndex = cell.index
+                // Scene coordinates stay put when cells move beneath the pointer.
+                onPointChanged: {
+                  if (hovered && !root.dragging && !root.menuEntry && pointerGate.moved(panel.contentItem, point.scenePosition))
+                    root.selectedIndex = cell.index
+                }
               }
 
               DragHandler {
