@@ -28,7 +28,7 @@ set -euo pipefail
 
 operations=(
   provision-prepare provision-commit provision-verify
-  reset-prepare reset-verify reset-commit reset-rollback
+  reset-check reset-prepare reset-verify reset-commit reset-rollback
   update-verify update-takeover
   luks-slots
   setup-boot setup-system setup-user

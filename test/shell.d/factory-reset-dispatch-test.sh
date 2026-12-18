@@ -31,7 +31,7 @@ awk '
 lifecycle=$tmp/lifecycle
 mac_boot=$lifecycle/usr/lib/omarchy/mac-boot
 mkdir -p "$mac_boot"
-for operation in reset-prepare reset-verify reset-commit reset-rollback; do
+for operation in reset-check reset-prepare reset-verify reset-commit reset-rollback; do
   cat >"$mac_boot/$operation" <<SH
 #!/bin/bash
 echo "$operation\${*:+ \$*}" >>"$tmp/calls"
@@ -161,6 +161,15 @@ cryptsetup() {
 }
 
 case $MODE in
+  preflight)
+    boot_state() { :; }
+    boot_store() { echo "$TMP/store"; }
+    omarchy-cmd-present() { return 0; }
+    root_is_btrfs_at() { return 0; }
+    root_device() { echo "$TMP/device"; }
+    confirm_reset() { echo confirmation >>"$TMP/calls"; exit 0; }
+    main
+    ;;
   owner) reset_boot_owner && echo "$RESET_BOOT" ;;
   reset)
     trap cleanup EXIT
@@ -392,6 +401,16 @@ grep -q 'reset-commit on aarch64-apple needs omarchy-mac-boot' "$tmp/out" || fai
 rm -rf "$mac_boot"
 mv "$tmp/mac-boot.off" "$mac_boot"
 pass "apple: without the boot package's reset operations, or with only some of them, the reset refuses naming the package"
+
+fixture
+touch "$tmp/reset-check-fail"
+if run preflight apple; then fail "a failed preflight stops before confirmation"; fi
+[[ $(cat "$tmp/calls") == "reset-check $tmp/top/@factory" ]] || fail "preflight checks only the sealed snapshot" "$(cat "$tmp/calls")"
+grep -Fq 'reset-check: the fixture refuses' "$tmp/screen" || fail "the operator sees the package's next step"
+rm "$tmp/reset-check-fail"
+run preflight apple || fail "passing preflight reaches confirmation" "$(cat "$tmp/out")"
+[[ $(tail -1 "$tmp/calls") == confirmation ]] || fail "passing preflight prompts"
+pass "factory compatibility is checked before reset confirmation"
 
 # A registration that left the reset operations optional and got only some of
 # them would mix two boot paths: the reset refuses that too.
