@@ -44,7 +44,7 @@ payload = {
 with FakeHttp({"api.github.com/copilot_internal/user": lambda _request: payload}) as http:
   record = collect("copilot", "--force")
   expect(
-    "Copilot Free uses its SKU and distinct monthly chat and completions meters",
+    "Copilot Free shows both monthly meters and uses 23 chat credits from the balance",
     (
       record["tierLabel"],
       [(limit["title"], round(limit["percent"], 3)) for limit in record["limits"]],
@@ -52,13 +52,6 @@ with FakeHttp({"api.github.com/copilot_internal/user": lambda _request: payload}
     ("Free", [("Chat Monthly", 0.115), ("Completions Monthly", 0.0)]),
     record,
   )
-  expect(
-    "Free chat usage follows the balance fields when credits_used disagrees",
-    round(record["limits"][0]["percent"] * 200),
-    23,
-    record,
-  )
-
   payload["quota_snapshots"].pop("premium_interactions")
   record = collect("copilot", "--force")
   expect(
@@ -99,7 +92,7 @@ with FakeHttp({"api.github.com/copilot_internal/user": lambda _request: payload}
     "quota_snapshots": {
       "premium_interactions": {
         "entitlement": 100,
-        "remaining": 80,
+        "remaining": 79,
         "credits_used": 20,
         "unlimited": False,
       },
@@ -107,7 +100,7 @@ with FakeHttp({"api.github.com/copilot_internal/user": lambda _request: payload}
   })
   record = collect("copilot", "--force")
   expect(
-    "non-Free Copilot accounts keep the existing premium allowance meter",
+    "paid accounts keep the premium meter and prefer credits_used over the balance",
     (record["tierLabel"], [(limit["label"], limit["percent"]) for limit in record["limits"]]),
     ("Pro", [("Monthly allowance", 0.2)]),
     record,

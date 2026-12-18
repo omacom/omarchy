@@ -673,19 +673,12 @@ def snapshot_usage(
   percent_remaining = quota_amount(snapshot.get("percent_remaining"))
   credits_used = quota_amount(snapshot.get("credits_used"))
 
-  used = None
-  if remaining_first:
-    # Free's balance fields match /usage when credits_used differs by one.
+  used = credits_used
+  # Free's balance fields match /usage when credits_used differs by one.
+  if remaining_first or used is None:
     if remaining is not None and entitlement is not None:
       used = max(0.0, entitlement - remaining)
     elif percent_remaining is not None and entitlement is not None:
-      used = entitlement * max(0.0, 100.0 - percent_remaining) / 100.0
-  if used is None:
-    used = credits_used
-  if used is None and entitlement is not None:
-    if remaining is not None:
-      used = max(0.0, entitlement - remaining)
-    elif percent_remaining is not None:
       used = entitlement * max(0.0, 100.0 - percent_remaining) / 100.0
   if not unlimited and (entitlement is None or used is None):
     return None
@@ -889,8 +882,6 @@ def allowance_limits(
     if remote.get("unlimited") or float(remote.get("entitlement") or 0) <= 0:
       allowances = [allowance for allowance in remote.get("allowances") or [] if isinstance(allowance, dict)]
     if not allowances:
-      result["limitsStale"] = bool(remote.get("stale"))
-      result["limitsFetchedAt"] = stamp(remote.get("fetchedAtMs"))
       return result
     # GitHub's own reset date, or none: a kept window that has reset has no
     # known next one.
