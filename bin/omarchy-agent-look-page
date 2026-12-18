@@ -159,19 +159,18 @@ function connect(chromeProcess) {
   };
 }
 
-// Chrome keeps its own sandbox wherever it can start with one. It's up once it
-// answers on the pipe.
-async function launch(sandbox) {
+// Chrome must start with its renderer sandbox enabled. It's up once it answers
+// on the pipe.
+async function launch() {
   const args = ["--headless=new", "--remote-debugging-pipe", `--user-data-dir=${profile}`,
     "--use-angle=gl-egl", "--no-first-run", "--no-default-browser-check", "--hide-scrollbars",
-    "--mute-audio", `--window-size=${width},${height}`, ...(sandbox ? [] : ["--no-sandbox"]), "about:blank"];
+    "--mute-audio", `--window-size=${width},${height}`, "about:blank"];
   child = spawn(chrome, args, { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
   const browser = connect(child);
   try {
     await Promise.race([browser.send("Browser.getVersion"), sleep(10000).then(() => { throw new Error("timeout"); })]);
     return browser;
   } catch {
-    // The next try reuses the profile, so this Chrome has to be gone first.
     await stopChrome();
     return null;
   }
@@ -199,9 +198,11 @@ function keyEvent(name) {
 }
 
 (async () => {
-  const browser = (await launch(true)) || (await launch(false));
+  // Pages passed to this command can be untrusted. Never fall back to running
+  // Chrome without its renderer sandbox when the sandbox cannot start.
+  const browser = await launch();
   if (!browser) {
-    console.log("launch failed: Chrome didn't start");
+    console.log("launch failed: Chrome didn't start with its sandbox enabled");
     await cleanup();
     process.exit(3);
   }
