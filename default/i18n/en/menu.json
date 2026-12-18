@@ -344,6 +344,12 @@
   "trigger.toggle.nightlight-off": {
     "label": "Nightlight Off"
   },
+  "trigger.toggle.middle-scroll-on": {
+    "label": "Middle-Button Scroll On"
+  },
+  "trigger.toggle.middle-scroll-off": {
+    "label": "Middle-Button Scroll Off"
+  },
   "trigger.toggle.screensaver-on": {
     "label": "Screensaver On"
   },
