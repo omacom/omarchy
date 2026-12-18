@@ -643,7 +643,7 @@
   "voice.installOffer": "Telepíti a %1 hangot?",
   "voice.installOfferSpeech": "A hangfunkció %2 GB letöltése után képes hallgatni és beszélni %1 nyelven.",
   "voice.installOfferText": "A hangfunkció %2 GB letöltése után képes felismerni a %1 nyelvet. A válaszok szövegként jelennek meg.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Most nem",
   "voice.replyInterrupted": "Nem tudtam befejezni a választ.",
   "voice.speechUnavailable": "Nincs beszédmodell a %1 nyelvhez.",

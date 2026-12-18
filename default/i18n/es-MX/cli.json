@@ -652,7 +652,7 @@
   "voice.installOffer": "¿Instalar la voz %1?",
   "voice.installOfferSpeech": "La voz puede escuchar y hablar %1 después de una descarga de %2 GB.",
   "voice.installOfferText": "La voz puede escuchar %1 después de una descarga de %2 GB. Las respuestas aparecerán como texto.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Ahora no",
   "voice.replyInterrupted": "No pude terminar la respuesta.",
   "voice.speechUnavailable": "No hay un modelo de voz para %1.",

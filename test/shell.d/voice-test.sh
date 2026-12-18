@@ -1155,7 +1155,7 @@ assert "Background analysis finished." in bg_cli.synthesized
 # Local reply happened BEFORE the background task even finished!
 assert bg_cli.synthesized.index("Switched to workspace 3.") < bg_cli.synthesized.index("Background analysis finished.")
 
-# --- AudioDucker: ducks music streams, skips DSP filter & Omarchy Voice, restores exact volume ---
+# --- AudioDucker: ducks music streams, skips DSP filter & Omavoice, restores exact volume ---
 sample_si = """Sink Input #43
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
@@ -1168,7 +1168,7 @@ Sink Input #999
 Sink Input #1001
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB
-\t\tapplication.name = "Omarchy Voice"
+\t\tapplication.name = "Omavoice"
 """
 parsed_si = parse_sink_inputs(sample_si)
 assert len(parsed_si) == 3 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
@@ -3060,7 +3060,7 @@ if "$ROOT/bin/omarchy-voice" language xx; then
   fail "Voice accepted an unknown language"
 fi
 "$ROOT/bin/omarchy-voice" language auto
-pass "Omarchy Voice follows the desktop language with an English fallback and saves an explicit override"
+pass "Omavoice follows the desktop language with an English fallback and saves an explicit override"
 
 [[ $("$ROOT/bin/omarchy-voice" brain) == local ]] || fail "Voice does not default to best local"
 "$ROOT/bin/omarchy-voice" brain agent claude haiku

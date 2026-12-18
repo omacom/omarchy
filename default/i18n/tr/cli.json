@@ -643,7 +643,7 @@
   "voice.installOffer": "%1 sesini kuralım mı?",
   "voice.installOfferSpeech": "Ses, %2 GB indirmeden sonra %1 dilini duyabilir ve konuşabilir.",
   "voice.installOfferText": "Ses, %2 GB indirmeden sonra %1 dilini duyabilir. Yanıtlar metin olarak görünür.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Şimdi değil",
   "voice.replyInterrupted": "O yanıtı tamamlayamadım.",
   "voice.speechUnavailable": "%1 için konuşma modeli yok.",

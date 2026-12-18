@@ -652,7 +652,7 @@
   "voice.installOffer": "Nainštalovať hlas %1?",
   "voice.installOfferSpeech": "Hlas dokáže počúvať a rozprávať %1 po stiahnutí %2 GB.",
   "voice.installOfferText": "Hlas dokáže počúvať %1 po stiahnutí %2 GB. Odpovede sa zobrazia ako text.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Teraz nie",
   "voice.replyInterrupted": "Túto odpoveď sa nepodarilo dokončiť.",
   "voice.speechUnavailable": "Pre %1 nie je k dispozícii model reči.",

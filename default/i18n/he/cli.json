@@ -652,7 +652,7 @@
   "voice.installOffer": "להתקין את קול %1?",
   "voice.installOfferSpeech": "הקול יכול לשמוע ולדבר %1 אחרי הורדה של %2 GB.",
   "voice.installOfferText": "הקול יכול לשמוע %1 אחרי הורדה של %2 GB. התשובות מופיעות כטקסט.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "לא עכשיו",
   "voice.replyInterrupted": "לא הצלחתי לסיים את התשובה.",
   "voice.speechUnavailable": "אין מודל דיבור ל%1.",

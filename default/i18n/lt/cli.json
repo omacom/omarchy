@@ -652,7 +652,7 @@
   "voice.installOffer": "Įdiegti %1 balsą?",
   "voice.installOfferSpeech": "Balsas gali girdėti ir kalbėti %1 po %2 GB atsisiuntimo.",
   "voice.installOfferText": "Balsas gali girdėti %1 po %2 GB atsisiuntimo. Atsakymai rodomi kaip tekstas.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Ne dabar",
   "voice.replyInterrupted": "Negalėjau užbaigti šio atsakymo.",
   "voice.speechUnavailable": "Nėra %1 kalbos modelio.",

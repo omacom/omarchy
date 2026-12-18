@@ -643,7 +643,7 @@
   "voice.installOffer": "Да се инсталира ли гласът %1?",
   "voice.installOfferSpeech": "Гласът може да чува и говори %1 след изтегляне от %2 GB.",
   "voice.installOfferText": "Гласът може да чува %1 след изтегляне от %2 GB. Отговорите се показват като текст.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Не сега",
   "voice.replyInterrupted": "Не успях да довърша този отговор.",
   "voice.speechUnavailable": "Няма модел за говор за %1.",

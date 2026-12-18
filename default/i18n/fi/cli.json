@@ -643,7 +643,7 @@
   "voice.installOffer": "Asennetaanko %1-ääni?",
   "voice.installOfferSpeech": "Ääni voi kuulla ja puhua %1 %2 Gt:n latauksen jälkeen.",
   "voice.installOfferText": "Ääni voi kuulla %1 %2 Gt:n latauksen jälkeen. Vastaukset näkyvät tekstinä.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Ei nyt",
   "voice.replyInterrupted": "En saanut tuota vastausta valmiiksi.",
   "voice.speechUnavailable": "Kielelle %1 ei ole puhemallia.",

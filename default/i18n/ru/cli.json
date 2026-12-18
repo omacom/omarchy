@@ -661,7 +661,7 @@
   "voice.installOffer": "Установить голос %1?",
   "voice.installOfferSpeech": "После загрузки %2 ГБ голос сможет распознавать и говорить на %1.",
   "voice.installOfferText": "После загрузки %2 ГБ голос сможет распознавать %1. Ответы будут текстом.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Не сейчас",
   "voice.replyInterrupted": "Не удалось закончить ответ.",
   "voice.speechUnavailable": "Для %1 нет речевой модели.",

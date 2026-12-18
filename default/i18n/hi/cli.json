@@ -643,7 +643,7 @@
   "voice.installOffer": "क्या %1 वॉइस इंस्टॉल करें?",
   "voice.installOfferSpeech": "%2 GB डाउनलोड के बाद वॉइस %1 सुन और बोल सकती है।",
   "voice.installOfferText": "%2 GB डाउनलोड के बाद वॉइस %1 सुन सकती है। जवाब टेक्स्ट में आते हैं।",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "अभी नहीं",
   "voice.replyInterrupted": "मैं वह जवाब पूरा नहीं कर पाया।",
   "voice.speechUnavailable": "%1 के लिए कोई स्पीच मॉडल नहीं है।",

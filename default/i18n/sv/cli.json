@@ -643,7 +643,7 @@
   "voice.installOffer": "Installera rösten %1?",
   "voice.installOfferSpeech": "Rösten kan höra och tala %1 efter en nedladdning på %2 GB.",
   "voice.installOfferText": "Rösten kan höra %1 efter en nedladdning på %2 GB. Svar visas som text.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Inte nu",
   "voice.replyInterrupted": "Jag kunde inte avsluta svaret.",
   "voice.speechUnavailable": "Det finns ingen talmodell för %1.",

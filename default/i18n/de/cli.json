@@ -643,7 +643,7 @@
   "voice.installOffer": "Die %1-Stimme installieren?",
   "voice.installOfferSpeech": "Die Stimme kann nach einem %2-GB-Download %1 verstehen und sprechen.",
   "voice.installOfferText": "Die Stimme kann nach einem %2-GB-Download %1 verstehen. Antworten erscheinen als Text.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Nicht jetzt",
   "voice.replyInterrupted": "Ich konnte die Antwort nicht beenden.",
   "voice.speechUnavailable": "Für %1 gibt es kein Sprachmodell.",

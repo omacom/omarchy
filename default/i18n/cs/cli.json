@@ -652,7 +652,7 @@
   "voice.installOffer": "Nainstalovat hlas %1?",
   "voice.installOfferSpeech": "Po stažení %2 GB bude hlas rozumět jazyku %1 a mluvit jím.",
   "voice.installOfferText": "Po stažení %2 GB bude hlas rozumět jazyku %1. Odpovědi se zobrazí jako text.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Teď ne",
   "voice.replyInterrupted": "Tuto odpověď jsem nemohl dokončit.",
   "voice.speechUnavailable": "Pro %1 není k dispozici žádný model řeči.",

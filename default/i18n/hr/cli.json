@@ -652,7 +652,7 @@
   "voice.installOffer": "Instalirati glas %1?",
   "voice.installOfferSpeech": "Glas može slušati i govoriti %1 nakon preuzimanja od %2 GB.",
   "voice.installOfferText": "Glas može slušati %1 nakon preuzimanja od %2 GB. Odgovori se prikazuju kao tekst.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Ne sada",
   "voice.replyInterrupted": "Nisam mogao dovršiti taj odgovor.",
   "voice.speechUnavailable": "Nema govornog modela za %1.",

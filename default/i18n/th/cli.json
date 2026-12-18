@@ -634,7 +634,7 @@
   "voice.installOffer": "ติดตั้งเสียง %1 หรือไม่?",
   "voice.installOfferSpeech": "ระบบเสียงฟังและพูด %1 ได้หลังจากดาวน์โหลด %2 GB",
   "voice.installOfferText": "ระบบเสียงฟัง %1 ได้หลังจากดาวน์โหลด %2 GB คำตอบจะแสดงเป็นข้อความ",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "ไว้ก่อน",
   "voice.replyInterrupted": "ฉันตอบคำตอบนั้นไม่เสร็จ",
   "voice.speechUnavailable": "ไม่มีโมเดลเสียงพูดสำหรับ %1",

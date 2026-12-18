@@ -643,7 +643,7 @@
   "voice.installOffer": "%1 ovozini oʻrnatasizmi?",
   "voice.installOfferSpeech": "Ovoz %2 GB yuklab olingandan soʻng %1ni eshitishi va gapirishi mumkin.",
   "voice.installOfferText": "Ovoz %2 GB yuklab olingandan soʻng %1ni eshitishi mumkin. Javoblar matn koʻrinishida chiqadi.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Hozir emas",
   "voice.replyInterrupted": "Bu javobni tugata olmadim.",
   "voice.speechUnavailable": "%1 uchun nutq modeli mavjud emas.",

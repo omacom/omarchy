@@ -652,7 +652,7 @@
   "voice.installOffer": "Instalați vocea %1?",
   "voice.installOfferSpeech": "Vocea poate auzi și vorbi %1 după o descărcare de %2 GB.",
   "voice.installOfferText": "Vocea poate auzi %1 după o descărcare de %2 GB. Răspunsurile apar ca text.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Nu acum",
   "voice.replyInterrupted": "Nu am putut termina acel răspuns.",
   "voice.speechUnavailable": "Nu există un model de voce pentru %1.",

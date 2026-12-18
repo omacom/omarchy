@@ -643,7 +643,7 @@
   "voice.installOffer": "Να εγκατασταθεί η φωνή %1;",
   "voice.installOfferSpeech": "Η φωνή μπορεί να ακούει και να μιλά %1 μετά από λήψη %2 GB.",
   "voice.installOfferText": "Η φωνή μπορεί να ακούει %1 μετά από λήψη %2 GB. Οι απαντήσεις εμφανίζονται ως κείμενο.",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "Όχι τώρα",
   "voice.replyInterrupted": "Δεν μπόρεσα να ολοκληρώσω αυτή την απάντηση.",
   "voice.speechUnavailable": "Δεν υπάρχει μοντέλο ομιλίας για %1.",

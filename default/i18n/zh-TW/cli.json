@@ -634,7 +634,7 @@
   "voice.installOffer": "要安裝 %1 語音嗎？",
   "voice.installOfferSpeech": "下載 %2 GB 後，語音就能聽懂並說 %1。",
   "voice.installOfferText": "下載 %2 GB 後，語音就能聽懂 %1。回覆會以文字顯示。",
-  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissing": "Omavoice",
   "voice.notNowAction": "先不要",
   "voice.replyInterrupted": "這則回覆沒能說完。",
   "voice.speechUnavailable": "沒有 %1 的語音模型。",
