@@ -30,6 +30,9 @@ return function()
         vibrancy = 0.35,
         vibrancy_darkness = 0.35,
         popups = true,
+        -- Skip low-alpha pixels so Chromium/Electron context-menu drop shadows
+        -- don't turn into a blurred halo, matching the Glassy layer rules.
+        popups_ignorealpha = 0.3,
       },
     },
   })
