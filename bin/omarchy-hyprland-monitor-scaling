@@ -116,56 +116,133 @@ scale_from_current() {
   local width="${2:-}"
   local height="${3:-}"
 
-  awk -v direction="$direction" -v list="${SCALES[*]}" -v width="$width" -v height="$height" '
+  awk -v direction="$direction" -v fallback_list="${SCALES[*]}" -v width="$width" -v height="$height" '
     function gcd(a, b, t) { while (b) { t = a % b; a = b; b = t } return a }
-    function clean(scale,    g, k) {
-      g = gcd(width * 120, height * 120)
-      k = int(scale * 120 + 0.5)
-      if (k > g) k = g
-      while (g % k != 0) k++
-      return k / 120
+    function format_scale(s) {
+      return sprintf("%.4f", s) + 0
     }
-    NR == 1 { scale = $0; found = 1 }
-    END {
-      if (!found) exit 1
+    # Match Panel.qml/Model.js generateScalePresets: clean 1/120 divisors up to
+    # the height-tiered ceiling, spaced evenly while anchoring current_scale.
+    function generate_presets(w, h, current_scale, limit,    max_scale, g, max_k, k, cand_count, min_val, max_val, ideal_step, req_idx, best_dist, dist, i, j, prev, is_req, step, dev, step_cost, req_h, next_h, total_cost, want_req, curr, curr_req, p_idx, p_req) {
+      if (w <= 0 || h <= 0) {
+        return split(fallback_list, presets, " ")
+      }
 
-      preset_count = split(list, presets, " ")
-      for (i = 1; i <= preset_count; i++) {
-        effective = clean(presets[i])
-        key = sprintf("%.8f", effective)
-        distance = presets[i] - effective
-        if (distance < 0) distance = -distance
+      max_scale = 4.0
+      if (h <= 1080) {
+        max_scale = 2.0
+      } else if (h <= 1600) {
+        max_scale = 2.5
+      }
 
-        # Multiple presets can collapse to the same clean scale. Keep only the
-        # closest label so stepping always moves to a distinct effective value.
-        if (!(key in effective_index)) {
-          effective_index[key] = ++n
-          effective_scales[n] = effective
-          scales[n] = presets[i]
-          distances[n] = distance
-        } else {
-          idx = effective_index[key]
-          if (distance < distances[idx]) {
-            scales[idx] = presets[i]
-            distances[idx] = distance
+      g = gcd(int(w * 120 + 0.5), int(h * 120 + 0.5))
+      max_k = int(max_scale * 120 + 0.5)
+      cand_count = 0
+      for (k = 120; k <= max_k; k++) {
+        if (g % k == 0) {
+          candidates[cand_count++] = k / 120
+        }
+      }
+
+      if (cand_count == 0) {
+        return split(fallback_list, presets, " ")
+      }
+      if (cand_count <= limit) {
+        for (i = 0; i < cand_count; i++) {
+          presets[i + 1] = format_scale(candidates[i])
+        }
+        return cand_count
+      }
+
+      min_val = candidates[0]
+      max_val = candidates[cand_count - 1]
+      ideal_step = (max_val - min_val) / (limit - 1)
+
+      req_idx = -1
+      best_dist = 1e9
+      for (i = 0; i < cand_count; i++) {
+        dist = candidates[i] - current_scale
+        if (dist < 0) dist = -dist
+        if (dist < best_dist) {
+          best_dist = dist
+          req_idx = i
+        }
+      }
+      if (best_dist > 0.01) req_idx = -1
+
+      delete dp_set
+      delete dp_cost
+      delete dp_prev
+      delete dp_prev_req
+      dp_set[0, 0, (req_idx == 0 ? 1 : 0)] = 1
+      dp_cost[0, 0, (req_idx == 0 ? 1 : 0)] = 0
+      dp_prev[0, 0, (req_idx == 0 ? 1 : 0)] = -1
+      dp_prev_req[0, 0, (req_idx == 0 ? 1 : 0)] = 0
+
+      for (j = 1; j < limit; j++) {
+        for (i = j; i < cand_count; i++) {
+          if (j == limit - 1 && i != cand_count - 1) continue
+          is_req = (i == req_idx) ? 1 : 0
+
+          for (prev = j - 1; prev < i; prev++) {
+            step = candidates[i] - candidates[prev]
+            dev = step - ideal_step
+            step_cost = dev * dev
+
+            for (req_h = 0; req_h <= 1; req_h++) {
+              if (!((j - 1, prev, req_h) in dp_set)) continue
+              next_h = (req_h == 1 || is_req == 1) ? 1 : 0
+              total_cost = dp_cost[j - 1, prev, req_h] + step_cost
+
+              if (!((j, i, next_h) in dp_set) || total_cost < dp_cost[j, i, next_h]) {
+                dp_set[j, i, next_h] = 1
+                dp_cost[j, i, next_h] = total_cost
+                dp_prev[j, i, next_h] = prev
+                dp_prev_req[j, i, next_h] = req_h
+              }
+            }
           }
         }
       }
 
-      # Snap to the nearest effective scale first. Hyprland reports floating
+      want_req = (req_idx != -1) ? 1 : 0
+      if (!((limit - 1, cand_count - 1, want_req) in dp_set)) want_req = 0
+
+      curr = cand_count - 1
+      curr_req = want_req
+      for (j = limit - 1; j >= 0; j--) {
+        presets[j + 1] = format_scale(candidates[curr])
+        p_idx = dp_prev[j, curr, curr_req]
+        p_req = dp_prev_req[j, curr, curr_req]
+        curr = p_idx
+        curr_req = p_req
+      }
+      return limit
+    }
+    NR == 1 { scale = $0 + 0; found = 1 }
+    END {
+      if (!found) exit 1
+
+      n = generate_presets(width + 0, height + 0, scale, 6)
+
+      # Snap to the nearest generated preset first. Hyprland reports floating
       # point values, so exact comparisons can otherwise get stuck.
       best = 1; best_diff = 1e9
       for (i = 1; i <= n; i++) {
-        diff = scale - effective_scales[i]; if (diff < 0) diff = -diff
+        diff = scale - presets[i]; if (diff < 0) diff = -diff
         if (diff < best_diff) { best_diff = diff; best = i }
       }
 
       if (direction == "next") {
-        print scales[(best < n ? best + 1 : n)]
+        if (scale < presets[1] - 0.01) print presets[1]
+        else if (scale > presets[n] + 0.01) print format_scale(scale)
+        else print presets[(best < n ? best + 1 : n)]
       } else if (direction == "previous") {
-        print scales[(best > 1 ? best - 1 : 1)]
+        if (scale > presets[n] + 0.01) print presets[n]
+        else if (scale < presets[1] - 0.01) print format_scale(scale)
+        else print presets[(best > 1 ? best - 1 : 1)]
       } else {
-        print scales[best]
+        print presets[best]
       }
     }'
 }

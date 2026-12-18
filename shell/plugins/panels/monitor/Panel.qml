@@ -62,7 +62,6 @@ Panel {
   // display's rotate menu from anywhere, which j/k and Enter then walk.
   // Mouse hover on a target updates root state via the components' `hovered`
   // signal so keyboard cursor and pointer share one highlight.
-  readonly property var scalePresets: ["1", "1.25", "1.6", "2", "3", "4"]
   // One entry per display that's on, in Hyprland's order, with the scales its
   // mode can reach and the resolutions it offers. Brightness stays out of it,
   // in brightnessLevels, so a slider moving doesn't rebuild the picker.
@@ -73,7 +72,7 @@ Panel {
       if (!display || !display.name || !display.enabled || !(display.width > 0)) continue
       // Matched here, on the plain arrays: once they're handed through a QML
       // property they're no longer ones Array.isArray accepts.
-      var scales = Model.availableScales(scalePresets, display.width, display.height)
+      var scales = Model.generateScalePresets(display.width, display.height, display.scale, 6)
       var resolutions = Model.resolutionOptions(display.availableModes, display.width, display.height)
       list.push({
         name: display.name,
