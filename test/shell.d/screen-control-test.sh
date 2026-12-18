@@ -189,9 +189,10 @@ run omarchy-screen-check desk >/dev/null
 expect_in "a machine without Gliff is named" "$(log notifications)" "$(msg screen.gliffMissing desk)"
 
 scenario "" 30 1
-started=$SECONDS
+started_us=${EPOCHREALTIME//[!0-9]/}
 expect "a machine that does not answer fails" "$(run omarchy-screen-check desk)" "1"
-(( SECONDS - started <= 4 )) || fail "without a long wait"
+elapsed_us=$(( ${EPOCHREALTIME//[!0-9]/} - started_us ))
+(( elapsed_us >= 1000000 && elapsed_us <= 5000000 )) || fail "wait for the full answer timeout without a long wait"
 expect_in "and is named" "$(log notifications)" "$(msg screen.noAnswer desk)"
 
 banner="# Tailscale SSH requires an additional check.
