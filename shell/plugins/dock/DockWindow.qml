@@ -33,15 +33,7 @@ PanelWindow {
   readonly property int fullscreenMode: currentFullscreenMode()
 
   function currentFullscreenMode() {
-    var mode = 0
-    var toplevels = Hyprland.toplevels.values
-    for (var i = 0; i < toplevels.length; i++) {
-      var toplevel = toplevels[i]
-      if (!toplevel.workspace || toplevel.workspace.id !== workspaceId) continue
-      var ipc = toplevel.lastIpcObject
-      mode = Math.max(mode, ipc && ipc.fullscreen ? ipc.fullscreen : 0)
-    }
-    return mode
+    return DockModel.fullscreenMode(Hyprland.toplevels.values, workspaceId, !!workspace && workspace.hasFullscreen)
   }
 
   // Whether a fullscreen window is over the dock, worked out afresh: asked in
