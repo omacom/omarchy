@@ -38,17 +38,23 @@ else
   fi
   echo "Resetting limine config"
 
+  # Stage both replacements beside the files they replace and rename them
+  # over the live copies, so a partial copy cannot truncate either the
+  # previous backup or the menu the next boot reads.
+  staged="$conf.omarchy-refresh.new"
+  backup_staged="$conf.bak.omarchy-refresh.new"
+  trap 'sudo rm -f -- "$staged" "$backup_staged"' EXIT
+
   backup=""
   if sudo test -f "$conf"; then
     backup="$conf.bak"
-    sudo cp -T "$conf" "$backup"
-    sudo sync -f "$backup"
+    sudo cp -T "$conf" "$backup_staged"
+    sudo sync -f "$backup_staged"
+    sudo cmp -s "$conf" "$backup_staged"
+    sudo mv -f "$backup_staged" "$backup"
+    sudo sync -f "$esp"
   fi
 
-  # Stage the template beside the live menu and rename it over it, so a
-  # partial copy cannot truncate the menu the next boot reads.
-  staged="$conf.omarchy-refresh.new"
-  trap 'sudo rm -f -- "$staged"' EXIT
   sudo cp "$OMARCHY_PATH/default/limine/limine.conf" "$staged"
   sudo sync -f "$staged"
   sudo cmp -s "$OMARCHY_PATH/default/limine/limine.conf" "$staged"
