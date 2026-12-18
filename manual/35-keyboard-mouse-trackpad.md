@@ -75,6 +75,8 @@ Most keyboards remember that lock themselves. ASUS laptops and Apple-style keybo
 
 ## Trackpad gestures
 
+If you installed Omarchy on an Apple Silicon MacBook, press the built-in trackpad to click and hold it down to drag. Requiring a press helps prevent accidental text selections while typing. To enable tapping, open _Setup > Input_ and remove the MacBook trackpad block. Upgrades leave your existing settings alone.
+
 Swipe on the trackpad to move around the desktop:
 
 | Gesture | Action |
