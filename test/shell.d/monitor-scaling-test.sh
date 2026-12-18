@@ -364,6 +364,16 @@ grep -F 'hl.monitor({ output = "HDMI-A-1", position = "4608x72" })' "$eval_out" 
   fail "monitor layout tucks a side screen inside a shrunk screen's new bottom edge" "actual: $(<"$eval_out")"
 pass "monitor layout tucks a side screen inside a shrunk screen's new bottom edge"
 
+# Without a colliding neighbour, a stacked screen keeps its X so it stays
+# connected to a third screen below it.
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-1","x":0,"y":0,"width":2560,"height":1440,"scale":1},{"name":"DP-2","x":512,"y":1440,"width":2560,"height":1600,"scale":1.25},{"name":"DP-3","x":2400,"y":2720,"width":1920,"height":1080,"scale":1}]' \
+  run_layout --resized DP-1 2560x1440 1 2560x1440 1.25
+grep -F 'hl.monitor({ output = "DP-2", position = "512x1152" })' "$eval_out" >/dev/null &&
+  grep -F 'hl.monitor({ output = "DP-3", position = "2400x2432" })' "$eval_out" >/dev/null ||
+  fail "monitor layout does not tuck a stacked screen when nothing overlaps" "actual: $(<"$eval_out")"
+pass "monitor layout does not tuck a stacked screen when nothing overlaps"
+
 # The saved settings are read back on every config load, so a value out of
 # place (here a flag it doesn't know, shifting a connector into the scale)
 # saves nothing.
