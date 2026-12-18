@@ -30,7 +30,7 @@ game)
     studio_args=(--new --agent local --model "${target[1]}")
   elif [[ ${target[0]} == "--agent" ]]; then
     case "${target[1]}" in
-    agy | claude | codex | opencode | pi | local)
+    agy | claude | codex | hermes | opencode | pi | local)
       studio_args=(--new --agent "${target[1]}")
       ;;
     esac
