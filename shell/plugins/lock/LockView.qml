@@ -15,6 +15,13 @@ Item {
   property bool fingerprintConfigured: false
   property bool fingerprintUnavailable: false
   property bool authenticatingPassword: false
+  // A check the view started itself, after the typing paused. The field stays
+  // editable through it, so nothing typed while it runs is lost.
+  property bool autoChecking: false
+  // How many automatic checks have been rejected in this lock. Capped in the
+  // service, which owns the PAM conversation; the view only reads the count.
+  property int autoSubmitFailures: 0
+  property int autoSubmitLimit: 3
   property string failureMessage: ""
   property int failedAttempts: 0
   property bool inputEnabled: true
@@ -38,8 +45,13 @@ Item {
   readonly property real passwordDotScale: dotMetrics.advanceWidth > 0
     ? Math.min(1, (passwordInput.width - 4) / dotMetrics.advanceWidth)
     : 1
-  readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
+  readonly property bool explicitChecking: authenticatingPassword && !autoChecking
+  readonly property bool showPasswordCursor: inputEnabled && !explicitChecking && failureMessage.length === 0
   readonly property bool errorState: failureMessage.length > 0
+  // The service caps the automatic path at three failures so it can never
+  // spend the lock's whole pam_faillock budget (deny=10) on typing pauses.
+  readonly property bool autoSubmitArmed: autoSubmitFailures < autoSubmitLimit
+  readonly property int autoSubmitDelayMs: 900
   readonly property var inputBorderSpec: errorState
     ? Border.surfaceSpec("lock", "border-error", Commons.Color.lock.borderError, root.outlineThickness, "border-alpha")
     : Border.surfaceSpec("lock", "border-active", Commons.Color.lock.borderActive, root.outlineThickness, "border-alpha")
@@ -48,6 +60,7 @@ Item {
   readonly property bool video: Util.isVideoPath(root.backgroundPath)
 
   signal submitPassword(string password)
+  signal autoSubmitPassword(string password)
   signal passwordTextEdited(string password)
   signal clearFailureRequested()
   signal wakeRequested()
@@ -82,6 +95,37 @@ Item {
   }
 
   onPasswordTextChanged: syncPasswordText()
+
+  // The text the last automatic check was started with. Only a longer password
+  // than that one gets another check, so a paused typist cannot spend an
+  // attempt on a prefix that has already been rejected.
+  property string lastAutoSubmitted: ""
+
+  // An Enter pressed while a check was running, held until that check answers.
+  property string pendingExplicitSubmit: ""
+
+  // A pause in typing is what a finished password looks like. Ordinary typing
+  // has no inter-key gap this long, so the check lands right after the last
+  // character of a fluidly typed password.
+  function maybeAutoSubmit() {
+    // Never record while a check is in flight: the service drops a request it
+    // is already busy with, and recording it here would make the restart after
+    // that check skip the very password it matched, so a correct one waits for
+    // Enter. Leaving it unrecorded lets the restart pick it up.
+    if (!inputEnabled || authenticatingPassword || !autoSubmitArmed) return
+    var text = root.passwordText
+    if (text.length === 0 || text.length <= root.lastAutoSubmitted.length) return
+    root.lastAutoSubmitted = text
+    root.autoSubmitPassword(text)
+  }
+
+  Timer {
+    id: autoSubmitTimer
+    interval: root.autoSubmitDelayMs
+    repeat: false
+    onTriggered: root.maybeAutoSubmit()
+  }
+
   // Shake on a wrong password, not on initial construction or reset to 0.
   onFailedAttemptsChanged: {
     if (!viewReady) return
@@ -94,6 +138,22 @@ Item {
   }
   onInputEnabledChanged: {
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
+  }
+
+  // A check that ended may have answered a password the user has since typed
+  // past, and an Enter pressed during it is waiting for exactly this moment.
+  onAuthenticatingPasswordChanged: {
+    if (authenticatingPassword) return
+
+    if (root.pendingExplicitSubmit.length > 0) {
+      var queued = root.pendingExplicitSubmit
+      root.pendingExplicitSubmit = ""
+      root.passwordTextEdited("")
+      root.submitPassword(queued)
+      return
+    }
+
+    autoSubmitTimer.restart()
   }
 
   // A VT switch, which the NVIDIA driver forces around every suspend, takes the
@@ -194,8 +254,8 @@ Item {
         horizontalAlignment: TextInput.AlignHCenter
         activeFocusOnPress: true
         clip: true
-        enabled: root.inputEnabled && !root.authenticatingPassword
-        readOnly: root.authenticatingPassword
+        enabled: root.inputEnabled && !root.explicitChecking
+        readOnly: root.explicitChecking
         echoMode: TextInput.Password
         passwordCharacter: "\u25CF"
         passwordMaskDelay: 0
@@ -214,6 +274,21 @@ Item {
 
         onTextChanged: {
           if (!root.syncingPasswordText) root.passwordTextEdited(text)
+          // A held Enter belongs to the text it was pressed on. Editing or
+          // clearing the field cancels the hold, or the answer would submit the
+          // old password over the correction the user is typing.
+          if (root.pendingExplicitSubmit.length > 0 && text !== root.pendingExplicitSubmit) {
+            root.pendingExplicitSubmit = ""
+          }
+          // Cleared text (Escape, Ctrl+U, a rejected Enter) opens the way for
+          // the next password to be checked again; anything else arms the
+          // pause that decides whether this one is finished.
+          if (text.length === 0) {
+            root.lastAutoSubmitted = ""
+            autoSubmitTimer.stop()
+          } else {
+            autoSubmitTimer.restart()
+          }
           if (text.length > 0) {
             root.wakeRequested()
           }
@@ -221,6 +296,13 @@ Item {
         }
 
         onAccepted: {
+          // A check is already deciding text. Enter waits for it rather than
+          // dropping a password typed while it ran, and runs as soon as it
+          // answers.
+          if (root.authenticatingPassword) {
+            root.pendingExplicitSubmit = root.passwordText
+            return
+          }
           var submitted = root.passwordText
           root.passwordTextEdited("")
           if (submitted.length > 0) root.submitPassword(submitted)

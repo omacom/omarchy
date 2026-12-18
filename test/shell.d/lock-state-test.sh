@@ -32,10 +32,12 @@ const passwordPamBlock = serviceQml.match(/PamContext \{\s*id: passwordPam[\s\S]
 const onCompletedBody = passwordPamBlock.match(/onCompleted: function\(result\) \{([\s\S]*?)\n    \}/)[1]
 const onErrorBody = passwordPamBlock.match(/onError: function\(error\) \{([\s\S]*?)\n    \}/)[1]
 
-function runPasswordPam(events, lockRequested = true) {
+function runPasswordPam(events, lockRequested = true, auto = false) {
   const ctx = {
     lockRequested,
     authenticatingPassword: true,
+    authenticatingAuto: auto,
+    autoSubmitFailures: 0,
     enteredPassword: 'secret',
     pendingPassword: 'secret',
     failedAttempts: 0,
@@ -70,6 +72,17 @@ attempt = runPasswordPam([['error', 1]], false)
 assertEqual(attempt.failedAttempts, 0, 'password error after unlock does not increment failedAttempts')
 assertEqual(attempt.pendingPassword, '', 'password error after unlock still scrubs pendingPassword')
 assertEqual(attempt.authenticatingPassword, false, 'password error after unlock clears authenticatingPassword')
+
+// A check the view started on a typing pause is not a submitted password: it
+// keeps the text, and spends one of the three automatic attempts rather than
+// the attempt counter the user sees or the lock's pam_faillock budget.
+attempt = runPasswordPam([['error', 1]], true, true)
+assertEqual(attempt.enteredPassword, 'secret', 'an automatic failure keeps the typed password')
+assertEqual(attempt.failedAttempts, 0, 'an automatic failure does not increment failedAttempts')
+assertEqual(attempt.failureMessage, '', 'an automatic failure shows no failure line')
+assertEqual(attempt.autoSubmitFailures, 1, 'an automatic failure spends one automatic attempt')
+assertEqual(attempt.authenticatingAuto, false, 'an automatic failure clears authenticatingAuto')
+assertEqual(attempt.pendingPassword, '', 'an automatic failure scrubs pendingPassword')
 // Exercise the real readlinkProc handler, Background.stillCacheEntry/stillPending,
 // and lockWallpaperRequest without stubbing the desktop helpers.
 const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')
