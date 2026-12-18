@@ -421,7 +421,7 @@ run_writer() {
   bash -c '
     set -euo pipefail
     source "$1"
-    SYSTEM_DIR=$2/system CREDENTIAL=loader/credentials/omarchy-splash.cred
+    SYSTEM_DIR=$2/system CREDENTIAL=loader/credentials/omarchy-splash.cred INITRD=loader/credentials/omarchy-colors.cpio
     colors=$(printf "background=#112233\nforeground=#aabbcc\naccent=#445566\nerror=#ff0011")
     staged=""
     eval "$3"
@@ -440,6 +440,34 @@ grep -qx 'background=#112233' "$test_tmp/esp-limine/loader/credentials/omarchy-s
   fail "limine ESP received splash credential"
 grep -qx 'background=#112233' "$test_tmp/esp-sboot/loader/credentials/omarchy-splash.cred" ||
   fail "systemd-boot ESP received splash credential"
+
+# Type 1 entries load the credential from an initrd beside it, which is packed
+# again where omarchy-boot-sync keeps one, and nowhere else.
+sboot_initrd=$test_tmp/esp-sboot/loader/credentials/omarchy-colors.cpio
+[[ ! -e $sboot_initrd ]] || fail "an ESP whose entries name no splash initrd gets none"
+printf 'accent=#778899\n' >"$test_tmp/esp-sboot/loader/credentials/omarchy-splash.cred"
+"$ROOT/bin/omarchy-boot-splash-initrd" "$test_tmp/esp-sboot" ||
+  fail "prepare a splash initrd with the old theme color"
+run_writer '
+  PATH="'"$ROOT"'/bin:$PATH"
+  resolve_esp() { echo "'"$test_tmp"'/esp-sboot"; }
+  stat() { echo msdos; }
+  write_esp_credentials "'"$test_tmp"'/missing" systemd-boot
+' || fail "the splash initrd is packed again"
+[[ $(bsdtar -xOf "$sboot_initrd" .extra/global_credentials/omarchy-splash.cred) == *"accent=#445566"* ]] ||
+  fail "the splash initrd follows the credential" "$(bsdtar -tvf "$sboot_initrd" 2>&1)"
+
+# A theme change can land while omarchy-boot-sync packs the first archive, when
+# its writer finds none to pack again: the run that was packing picks it up.
+rm "$sboot_initrd"
+mkdir "$test_tmp/theme-change"
+printf '#!/bin/bash\n[[ $1 != .omarchy-colors.cpio.* ]] || echo "accent=#778899" >omarchy-splash.cred\n' >"$test_tmp/theme-change/sync"
+chmod +x "$test_tmp/theme-change/sync"
+PATH="$test_tmp/theme-change:$PATH" "$ROOT/bin/omarchy-boot-splash-initrd" "$test_tmp/esp-sboot" ||
+  fail "the splash initrd is packed while the theme changes"
+[[ $(bsdtar -xOf "$sboot_initrd" .extra/global_credentials/omarchy-splash.cred) == "accent=#778899" ]] ||
+  fail "the splash initrd holds a theme change that landed while it was packed" "$(bsdtar -tvf "$sboot_initrd" 2>&1)"
+rm "$sboot_initrd"
 
 : >"$test_tmp/write-count.log"
 run_writer '
