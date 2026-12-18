@@ -1903,7 +1903,6 @@ Item {
                 id: pinButton
                 visible: row.isApp && row.hasCursor && !row.disabled && !!root.dock && !root.deleteConfirmOpen
                 readonly property bool pinned: visible && root.dock.isPinned(row.appId)
-                enabled: !pinned
                 anchors.right: uninstallButton.left
                 anchors.rightMargin: Style.spacing.xs
                 anchors.verticalCenter: parent.verticalCenter
