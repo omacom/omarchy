@@ -179,6 +179,8 @@ const extractFn = (name, required = true) => {
 const sliderBlock = panelSource.match(/PanelSlider\s*\{\s*id:\s*textSizeSlider[\s\S]*?\n\s*\}/)[0]
 const sliderReleaseMatch = sliderBlock.match(/onReleased:\s*(function\([^)]*\)\s*\{[\s\S]*?\})/)
 assert(sliderReleaseMatch, 'textSizeSlider defines an onReleased handler')
+const textSizeRowBlock = panelSource.slice(panelSource.indexOf('id: textSizeRow'))
+const textSizeHover = textSizeRowBlock.match(/^([ ]*)onHovered: (function\([^)]*\) \{[\s\S]*?\n\1\})/m)[2]
 const procBlock = panelSource.match(/Process\s*\{\s*id:\s*textScaleProc[\s\S]*?\n  \}/)[0]
 const runningMatch = procBlock.match(/onRunningChanged:\s*\{([\s\S]*?)\n    \}/)
 const exitedMatch = procBlock.match(/onExited:\s*function\(exitCode\)\s*\{([\s\S]*?)\n    \}/)
@@ -199,10 +201,13 @@ const scope = {
   pendingTextSize: -1,
   reflows: 0,
   Style: { font: { baseSize: 12 } },
+  Cursor: requireFromRoot('shell/Ui/CursorPolicy.js'),
+  textSizeRow: { pointerInside: true, hasCursor: true },
   textScaleProc: proc,
-  markReflowing: () => { scope.reflows += 1 },
+  reflowSettle: { restart: () => { scope.reflows += 1 } },
 }
 scope.root = scope
+scope.panel = { loadedContent: { textSizeRow: scope.textSizeRow } }
 vm.createContext(scope)
 vm.runInContext([
   extractFn('nearestTextStop'),
@@ -210,7 +215,10 @@ vm.runInContext([
   extractFn('setTextSize'),
   extractFn('applyTextSizeStop', false),
   extractFn('adjustTextSize'),
+  extractFn('markReflowing'),
+  extractFn('settleReflow'),
   `var onSliderReleased = ${sliderReleaseMatch[1]}`,
+  `var onTextSizeHover = ${textSizeHover}`,
   `function onProcRunningChanged(running) { ${runningMatch ? runningMatch[1] : ''} }`,
   `function onProcExited(exitCode) { ${exitedMatch ? exitedMatch[1] : ''} }`,
 ].filter(Boolean).join('\n'), scope)
@@ -237,19 +245,18 @@ assertEqual(scope.textSizePreviewIndex, -1, 'preview clears once Style matches t
 
 // Releasing the mouse slider previews the target stop, guards reflow, and clears on failure.
 const reflowsBefore = scope.reflows
+scope.cursorActive = true
 scope.onSliderReleased(4)
 assertEqual(scope.textSizePreviewIndex, 4, 'slider release previews target stop')
 assertEqual(scope.reflows, reflowsBefore + 1, 'slider release arms reflow hover guard')
+scope.textSizeRow.pointerInside = false
+scope.onTextSizeHover(false)
+assert(scope.cursorActive, 'the text-size cursor stays until the reflow settles')
+scope.settleReflow()
+assert(!scope.cursorActive, 'settled reflow releases a cursor whose pointer left the text-size row')
 proc.running = false
 scope.onProcExited(1)
 scope.onProcRunningChanged(false)
 assertEqual(scope.textSizePreviewIndex, -1, 'failed text size update clears preview')
 
-scope.cursorActive = true
-scope.pendingTextSizeRelease = true
-scope.reflowingText = true
-scope.panel = { loadedContent: { textSizeRow: { pointerInside: false, hasCursor: true } } }
-vm.runInContext(extractFn('settleReflow'), scope)
-scope.settleReflow()
-assertEqual(scope.cursorActive, false, 'settled reflow releases a cursor whose pointer left the text-size row')
 JS
