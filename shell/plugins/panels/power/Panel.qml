@@ -462,6 +462,7 @@ Panel {
 
   BarIconButton {
     id: button
+    accessibleName: root.batteryPresent ? I18n.t("accessibility.battery").arg(I18n.formatNumber(root.batteryFraction * 100, 0)) : I18n.t("accessibility.power")
     anchors.fill: parent
     bar: root.bar
     text: root.batteryIcon()
@@ -476,6 +477,7 @@ Panel {
 
   KeyboardPanel {
     id: panel
+    accessibleName: I18n.t("accessibility.power")
     anchorItem: button
     owner: root
     bar: root.bar
@@ -885,6 +887,7 @@ Panel {
 
               ToggleSwitch {
                 id: limitSwitch
+                accessibleName: root.chargeLimitLabel
                 checked: root.chargeLimitEnabled
                 busy: limitProc.running
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
@@ -940,6 +943,7 @@ Panel {
 
                 ToggleSwitch {
                   id: topUpSwitch
+                  accessibleName: Commons.I18n.t("power.topUpOnce")
                   checked: root.toppingUpOnce
                   busy: limitProc.running
                   interactive: false
@@ -1019,6 +1023,7 @@ Panel {
                 horizontalPadding: Style.spacing.controlPaddingX
                 verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
                 bordered: true
+                selectable: true
                 active: root.activeProfile === modelData
                 hasCursor: root.cursorActive && root.focusRow === "profile" && root.profileIndex === index
                 onClicked: root.setProfile(modelData)

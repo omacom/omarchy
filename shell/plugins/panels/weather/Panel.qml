@@ -563,6 +563,7 @@ Panel {
 
   KeyboardPanel {
     id: panel
+    accessibleName: I18n.t("accessibility.weather")
     anchorItem: root.anchorItem
     owner: root.barIdentity
     bar: root.bar
@@ -697,6 +698,7 @@ Panel {
             trailingPadding: locationEditActions.width + Style.space(8)
             enabled: !root.savingLocation
             placeholderText: Commons.I18n.t("weather.searchCity")
+            accessibleName: Commons.I18n.t("weather.searchCity")
             foreground: root.bar.foreground
             font.family: root.bar.fontFamily
 
