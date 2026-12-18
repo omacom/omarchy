@@ -37,4 +37,4 @@ fi
 if [[ $(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null) == "$background" ]]; then
   omarchy-theme-bg-next
 fi
-omarchy-notification-send "$(omarchy-i18n theme.removed)" "$(basename "$background")" || true
+omarchy-notification-send "$(omarchy-i18n theme.backgroundRemoved)" "$(basename "$background")" || true
