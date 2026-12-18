@@ -86,12 +86,9 @@ if [[ $sink == "easyeffects_sink" ]]; then
     fi
   fi
 
-  if [[ -n $linked ]]; then
-    printf '%s\n' "$linked"
-    exit 0
-  fi
+  printf '%s\n' "${linked:-$sink}"
+elif [[ -z $downstream && $sink != effect_input.* && $sink != "omarchy_speaker_tuning" ]]; then
+  # A direct output has no downstream stream. Known filter inputs and sinks
+  # with a stale downstream ID must keep their input levels while unlinked.
+  printf '%s\n' "$sink"
 fi
-
-# Nothing resolvable downstream -- the DSP sink may simply be idle and unlinked.
-# Fall back to the sink itself so callers still have something to act on.
-printf '%s\n' "$sink"
