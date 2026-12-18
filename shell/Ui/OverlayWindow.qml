@@ -157,6 +157,7 @@ PanelWindow {
   visible: shown && !remapping && hasLiveScreen
   anchors { top: true; left: true; bottom: true; right: true }
   color: "transparent"
+  surfaceFormat.opaque: false
   exclusionMode: ExclusionMode.Ignore
   WlrLayershell.layer: shownLayer
   WlrLayershell.keyboardFocus: shownKeyboardFocus
