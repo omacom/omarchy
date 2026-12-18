@@ -17,11 +17,17 @@
 
 """Human- and agent-friendly CLI for Bluetooth management via BlueZ."""
 
+import codecs
+import fcntl
 import json
 import os
+import pty
 import re
+import select
+import struct
 import subprocess
 import sys
+import termios
 import time
 
 USAGE = """\
@@ -42,6 +48,10 @@ Usage: omarchy bluetooth [--json] <command> [args...]
 """
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+BT_PROMPT_RE = re.compile(r"^.*\]>\s*")
+CONFIRM_RE = re.compile(r"\(yes/no\)\s*[:?]")
+PASSKEY_RE = re.compile(r"\[agent\]\s+(?:Passkey|PIN code):\s*([0-9A-Za-z]+)")
+INPUT_PROMPT_RE = re.compile(r"\[agent\]\s+Enter (?:PIN code|passkey\b[^:\n]*):", re.IGNORECASE)
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 SYSTEMCTL = "/usr/bin/systemctl"
@@ -569,6 +579,192 @@ def cmd_scan(args: list[str], as_json: bool) -> int:
     return 0
 
 
+def clean_pty_line(raw_line: str) -> str:
+    visible = raw_line.rstrip("\r").rsplit("\r", 1)[-1]
+    return BT_PROMPT_RE.sub("", strip_ansi(visible)).strip()
+
+
+def pair_with_agent(addr: str, label: str, capability: str, *, as_json: bool) -> str:
+    # One-shot `bluetoothctl pair` runs non-interactively and skips agent
+    # registration, falling back to NoInputNoOutput and dropping the ACL link
+    # before a separate `connect`. Keep pair, trust, and connect in one
+    # interactive PTY session with an agent so SSP DisplayYesNo devices receive
+    # an authenticated link key and connect on the same ACL session.
+    interactive = not as_json and sys.stderr.isatty()
+    env = c_env()
+    env["INPUTRC"] = "/dev/null"
+    master_fd, slave_fd = pty.openpty()
+    try:
+        # Wide PTY prevents GNU readline from wrapping/scrolling long prompts
+        # such as `Authorize service <uuid> (yes/no): ` when TERM is unset.
+        fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 256, 0, 0))
+        proc = subprocess.Popen(
+            ["bluetoothctl", "--agent", capability],
+            stdin=slave_fd,
+            stdout=slave_fd,
+            stderr=slave_fd,
+            env=env,
+            close_fds=True,
+        )
+    except BaseException:
+        os.close(master_fd)
+        os.close(slave_fd)
+        raise
+    os.close(slave_fd)
+
+    def send(cmd: str) -> None:
+        try:
+            os.write(master_fd, (cmd + "\n").encode("utf-8"))
+        except OSError:
+            pass
+
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    buf = ""
+    stage = "wait_agent"
+    deadline = time.monotonic() + 5.0
+    retry_pair_at: float | None = None
+    not_avail_retries = 0
+    last_code = ""
+    exited_early = False
+    try:
+        while True:
+            now = time.monotonic()
+            if retry_pair_at is not None and now >= retry_pair_at:
+                retry_pair_at = None
+                send(f"pair {addr}")
+            remaining = deadline - now
+            if remaining <= 0:
+                break
+            wait = min(0.2, remaining)
+            if retry_pair_at is not None:
+                wait = min(wait, max(0.01, retry_pair_at - now))
+            ready, _, _ = select.select([master_fd], [], [], wait)
+            if not ready:
+                if proc.poll() is not None:
+                    exited_early = True
+                    break
+                continue
+            try:
+                raw = os.read(master_fd, 4096)
+            except OSError:
+                exited_early = True
+                break
+            if not raw:
+                exited_early = True
+                break
+            buf += decoder.decode(raw)
+            *lines, buf = buf.split("\n")
+
+            for raw_line in lines:
+                line = clean_pty_line(raw_line)
+                if not line:
+                    continue
+                if "No default controller available" in line:
+                    raise RuntimeError(line)
+                if stage == "wait_agent":
+                    if "Agent registered" in line:
+                        send(f"pair {addr}")
+                        stage = "pair"
+                        deadline = time.monotonic() + 20.0
+                    elif line.startswith(("Failed to register agent", "Failed to call register agent")):
+                        raise RuntimeError(line)
+                elif stage == "pair":
+                    m = PASSKEY_RE.search(line)
+                    if m:
+                        code = m.group(1)
+                        if interactive:
+                            if code != last_code:
+                                last_code = code
+                                sys.stderr.write(f"Enter passkey {code} on {label} and press Enter\n")
+                                sys.stderr.flush()
+                        elif capability == "DisplayYesNo":
+                            send(f"cancel-pairing {addr}")
+                            stage = "cancelling"
+                            deadline = time.monotonic() + 3.0
+                        else:
+                            stage = "abort"
+                            raise RuntimeError(f"Failed to pair with {label} ({addr}): passkey display requires a terminal")
+                    elif (
+                        "Pairing successful" in line
+                        or "is already paired" in line
+                        or (line.startswith("Failed to pair") and "AlreadyExists" in line)
+                    ):
+                        send(f"trust {addr}")
+                        stage = "trust"
+                        deadline = time.monotonic() + 10.0
+                    elif f"Device {addr} not available" in line:
+                        if not_avail_retries < 4:
+                            not_avail_retries += 1
+                            retry_pair_at = time.monotonic() + 0.25
+                        else:
+                            raise RuntimeError(f"Device {addr} not available")
+                    elif line.startswith("Failed to pair"):
+                        raise RuntimeError(line)
+                elif stage == "cancelling":
+                    if line.startswith("Failed to pair"):
+                        stage = "done"
+                        return "retry_no_io"
+                elif stage == "trust":
+                    if "trust succeeded" in line:
+                        send(f"connect {addr}")
+                        stage = "connect"
+                        deadline = time.monotonic() + 20.0
+                    elif line.startswith("Failed to "):
+                        raise RuntimeError(line)
+                elif stage == "connect":
+                    if "Connection successful" in line or (
+                        line.startswith("Failed to connect") and "AlreadyConnected" in line
+                    ):
+                        stage = "done"
+                        return "ok"
+                    elif line.startswith("Failed to connect"):
+                        raise RuntimeError(line)
+
+            tail = clean_pty_line(buf)
+            if stage in ("pair", "connect") and CONFIRM_RE.search(tail):
+                send("yes")
+                buf = ""
+            elif stage == "pair" and INPUT_PROMPT_RE.search(tail):
+                stage = "abort"
+                raise RuntimeError(f"Failed to pair with {label} ({addr}): PIN/passkey input is not supported")
+
+        if stage == "cancelling":
+            return "retry_no_io"
+        if exited_early:
+            raise RuntimeError(f"bluetoothctl exited unexpectedly while pairing {label} ({addr})")
+        if stage == "wait_agent":
+            raise RuntimeError("timed out registering Bluetooth pairing agent")
+        if stage == "pair":
+            raise RuntimeError(f"timed out pairing with {label} ({addr})")
+        if stage == "trust":
+            raise RuntimeError(f"timed out trusting {label} ({addr})")
+        raise RuntimeError(f"timed out connecting to {label} ({addr})")
+    finally:
+        # Only send `quit` when bluetoothctl is cleanly back at the shell prompt;
+        # on abort or timeout closing master_fd delivers EOF so readline quits
+        # without feeding text into an active PIN/passkey prompt.
+        if stage == "done" and proc.poll() is None:
+            send("quit")
+        os.close(master_fd)
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+
+def pair_and_connect(addr: str, label: str, *, as_json: bool) -> None:
+    if pair_with_agent(addr, label, "DisplayYesNo", as_json=as_json) == "retry_no_io":
+        # Non-interactive passkey request: retry once with NoInputNoOutput so
+        # KeyboardOnly + MITM=0 devices still pair via Just Works from the panel
+        # while MITM=1 devices fail fast.
+        pair_with_agent(addr, label, "NoInputNoOutput", as_json=as_json)
+
+
 def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     pos = strip_double_dash(args)
     if len(pos) != 1:
@@ -586,12 +782,10 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     if action == "pair":
         ensure_powered()
         if not dev["paired"]:
-            bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
-            after_pair = read_device_info(addr)
-            if not after_pair or not after_pair["paired"]:
-                raise RuntimeError(f"timed out pairing with {label} ({addr})")
-        bt_cmd(["trust", addr], timeout=10, check=True)
-        bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
+            pair_and_connect(addr, label, as_json=as_json)
+        else:
+            bt_cmd(["trust", addr], timeout=10, check=True)
+            bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
         updated = read_device_info(addr)
         if not updated or not updated["connected"]:
             raise RuntimeError(f"timed out connecting to {label} ({addr})")
