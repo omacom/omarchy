@@ -68,6 +68,12 @@ else
 fi
 SH
 
+cat >"$stub_bin/pkill" <<'SH'
+#!/bin/bash
+printf 'pkill %s\n' "$*" >>"${SUDO_EVENT_LOG:-/dev/null}"
+exit 99
+SH
+
 cat >"$stub_bin/setpriv" <<'SH'
 #!/bin/bash
 if (( EUID == 0 )); then
@@ -203,6 +209,7 @@ else
   grep -q -- '^sudo -n -b -- ' "$sudo_events" || fail "inhibitor without a terminal did not reuse sudo" "$(<"$sudo_events")"
   ! grep -qx pkexec "$sudo_events" || fail "inhibitor without a terminal asked polkit" "$(<"$sudo_events")"
   ! grep -qx 'sudo -k' "$sudo_events" || fail "inhibitor revoked the caller's authorization" "$(<"$sudo_events")"
+  ! grep -q '^pkill ' "$sudo_events" || fail "inhibitor without a terminal killed a process by name" "$(<"$sudo_events")"
   pass "inhibitor without a terminal reuses a cached authorization instead of polkit"
 
   # With nothing cached it asks through polkit rather than failing.
