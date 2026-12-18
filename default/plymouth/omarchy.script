@@ -3,13 +3,16 @@
 Window.SetBackgroundTopColor(0.101, 0.105, 0.149);
 Window.SetBackgroundBottomColor(0.101, 0.105, 0.149);
 
-# Shutdown and reboot show shutdown.png, the same for every theme, filling the
-# screen. Everything else (boot, resume, updates) shows the theme's logo.png
-# centered on its background color.
+# Shutdown and reboot show the theme's shutdown.png rendered by
+# omarchy-theme-set-splash-icon, falling back to the packaged shutdown.png on
+# black. Everything else (boot, resume, updates) shows logo.png centered on its
+# background color.
 global.shutting_down = (Plymouth.GetMode() == "shutdown" || Plymouth.GetMode() == "reboot");
 
 if (global.shutting_down) {
-  shutdown.image = Image("shutdown.png");
+  # ImageDir is /usr/share/plymouth/themes/omarchy (five levels below /).
+  shutdown.image = Image("../../../../../var/lib/omarchy/login/shutdown.png");
+  if (!shutdown.image) shutdown.image = Image("shutdown.png");
   if (!shutdown.image) global.shutting_down = 0;
 }
 
@@ -242,10 +245,12 @@ fun layout() {
   global.layout_height = Window.GetHeight();
 
   if (global.shutting_down) {
-    # Center at native size so pixel art stays crisp; the window crops the
-    # edges. Only a window larger than the image scales it up, by the smallest
-    # whole factor that covers it.
-    scale = Math.Max(global.layout_width / shutdown.image.GetWidth(), global.layout_height / shutdown.image.GetHeight());
+    # Center at native size so pixel art stays crisp; only a window larger than
+    # a 4K reference canvas scales the icon up, by the smallest whole factor
+    # that covers it. Using the same 3840x2160 reference for both the 180x180
+    # themed icon and the 3840x2160 fallback keeps sizing and alignment
+    # identical in either case.
+    scale = Math.Max(global.layout_width / 3840, global.layout_height / 2160);
     if (scale <= 1) scale = 1;
     else if (scale > Math.Int(scale)) scale = Math.Int(scale) + 1;
     shutdown.width = shutdown.image.GetWidth() * scale;

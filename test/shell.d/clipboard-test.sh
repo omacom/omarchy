@@ -188,24 +188,44 @@ const qmlFns = [
   clipboardQml.match(/function loadHistory\(raw\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function saveHistory\(\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function addClipboardEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function inHistory\(key\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function persistEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function handleWatcherEmpty\(source\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function addClipboardJson\(line\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function confirmClearHistory\(\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
 
 const savedWrites = []
 const removedCalls = []
+const persistRuns = []
 const ctx = {
   history: [],
   historyLoaded: false,
   pendingEntries: [],
+  persistableEntry: null,
+  expectingPersistedKey: '',
+  textWatcherEmpty: false,
+  imageWatcherEmpty: false,
   historyLimit: 2,
   opened: false,
   selectedIndex: 0,
   cursorActive: true,
   clearConfirmOpen: true,
   imageDir,
+  persistScript: '/omarchy/shell/plugins/clipboard/persist.sh',
   ClipboardHistory: clipboard,
   historyFile: { setText(v) { savedWrites.push(JSON.parse(v)) } },
   Quickshell: { execDetached(argv) { removedCalls.push(argv) } },
+  textWatchProc: { running: true },
+  imageWatchProc: { running: true },
+  persistProc: {
+    command: [],
+    payload: '',
+    stdinEnabled: false,
+    busy: false,
+    get running() { return this.busy },
+    set running(v) { persistRuns.push({ command: this.command.slice(), payload: this.payload }) }
+  },
   Qt: { callLater() {} },
   keyCatcher: { forceActiveFocus() {} },
   disarmPointer() {},
@@ -267,6 +287,125 @@ try {
 } finally {
   fs.rmSync(pruneDir, { recursive: true, force: true })
 }
+
+// Clipboard persistence state machine: re-offers the live non-sensitive entry
+// once all running watchers observe an empty clipboard, without looping on its
+// own wl-copy echo or resurrecting entries after sensitive/clear/delete events.
+savedWrites.length = 0
+removedCalls.length = 0
+persistRuns.length = 0
+ctx.history = []
+ctx.historyLimit = 10
+
+// 1. Copy text, close source app (image watcher sees empty before text watcher
+// finishes capturing): waits for both watchers, then restores the new text.
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'older' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, 0, 'clipboard waits for all running watchers before persisting')
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'closing\0app' }))
+assertEqual(persistRuns.length, 0, 'clipboard does not persist while text watcher still has not reported empty')
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+assertEqual(persistRuns.length, 1, 'clipboard persists latest text once both watchers report empty')
+assertEqual(persistRuns[0].payload, JSON.stringify('closing\0app'), 'clipboard persists latest text including NUL bytes')
+
+// 2. Echo from our own wl-copy clears expectingPersistedKey without re-arming,
+// so a subsequent nil event leaves the clipboard empty.
+const runsBeforeEcho = persistRuns.length
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'closing\0app' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, runsBeforeEcho, 'clipboard does not re-persist after an already persisted selection is cleared')
+
+// 3. Re-copying the same text later in a new app re-arms persistence.
+const runsBeforeRecopy = persistRuns.length
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'closing\0app' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, runsBeforeRecopy + 1, 'clipboard re-arms persistence when the same text is copied again later')
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'closing\0app' }))
+
+// 4. Sensitive copy disarms persistence so closing the password manager never
+// resurrects the previous history entry.
+const runsBeforeSensitive = persistRuns.length
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'before-secret' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'sensitive' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, runsBeforeSensitive, 'clipboard does not restore previous entry after a sensitive copy')
+
+// 5. Explicit clear, failed capture disarm, and whitespace-only copies also disarm persistence.
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'before-clear' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'clear' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, runsBeforeSensitive, 'clipboard does not restore previous entry after an explicit clear')
+
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'before-failed-capture' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'disarm' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, runsBeforeSensitive, 'clipboard does not restore previous entry after a failed capture disarm')
+
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'before-spaces' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: '   \n' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, runsBeforeSensitive, 'clipboard does not restore previous entry after a whitespace-only copy')
+
+// 6. Image copy persists when owner closes, and its re-capture echo still
+// updates history with the refreshed on-disk inode and generation.
+const runsBeforeImage = persistRuns.length
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${imageDir}/shot.png`, mime: 'image/png', inode: '10', gen: 1 }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, runsBeforeImage + 1, 'clipboard persists image once both watchers report empty')
+assertDeepEqual(persistRuns[persistRuns.length - 1].command, ['/omarchy/shell/plugins/clipboard/persist.sh', 'image', 'image/png', `${imageDir}/shot.png`], 'clipboard passes image mime and path to persist script')
+ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${imageDir}/shot.png`, mime: 'image/png', inode: '11', gen: 2 }))
+assertEqual(ctx.history[0].inode, '11', 'clipboard updates image inode on its own persisted image echo')
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, runsBeforeImage + 1, 'clipboard does not re-persist image after persisted echo clears')
+
+// 7. An entry deleted before its app closes is not restored, whatever else
+// history still holds.
+const runsBeforeDelete = persistRuns.length
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'kept' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'deleted' }))
+ctx.history = clipboard.removeEntryAt(ctx.history, 0)
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, runsBeforeDelete, 'clipboard does not restore an entry deleted from history')
+
+// 8. Clearing history while a restore is in flight cannot stop a wl-copy that
+// already started, so its echo is dropped instead: the entry stays out of
+// history, is not re-armed, and an image's re-captured file is pruned.
+ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${ctx.imageDir}/cleared.png`, mime: 'image/png', inode: '20', gen: 3 }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(persistRuns.length, runsBeforeDelete + 1, 'clipboard restores an image still in history')
+ctx.confirmClearHistory()
+ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${ctx.imageDir}/cleared.png`, mime: 'image/png', inode: '21', gen: 4 }))
+assertEqual(ctx.history.length, 0, 'clipboard drops the echo of an image cleared during its restore')
+assertEqual(ctx.persistableEntry, null, 'clipboard does not re-arm an image cleared during its restore')
+assertDeepEqual(removedCalls[removedCalls.length - 1].slice(-2), [`${ctx.imageDir}/cleared.png`, '21'], 'clipboard prunes the re-captured file of an image cleared during its restore')
+
+// 9. A restore requested while the previous one is still running is not
+// started, and leaves no echo key behind for a wl-copy that never runs.
+const runsBeforeBusy = persistRuns.length
+ctx.persistProc.busy = true
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'copied-meanwhile' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assert(persistRuns.length === runsBeforeBusy && ctx.expectingPersistedKey === '', 'clipboard starts no second restore while one is still running')
+ctx.persistProc.busy = false
+
+// 10. Single running watcher still persists when the other watcher is down.
+const runsBeforeSolo = persistRuns.length
+ctx.imageWatchProc.running = false
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'solo-watcher' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+assertEqual(persistRuns.length, runsBeforeSolo + 1, 'clipboard persists when all currently running watchers report empty')
+ctx.imageWatchProc.running = true
 
 const utilQml = fs.readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
 const utilCtx = { Style: { touchpadScrollFactor: 2.5 } }
@@ -333,7 +472,7 @@ cat >"$TMPDIR/bin/timeout" <<'SH'
 #!/bin/bash
 args=()
 for arg in "$@"; do
-  [[ $arg == "2s" ]] && arg="0.3s"
+  [[ $arg == "2s" || $arg == "1s" ]] && arg="0.3s"
   args+=("$arg")
 done
 exec /usr/bin/timeout "${args[@]}"
@@ -342,6 +481,7 @@ chmod +x "$TMPDIR/bin/timeout"
 
 cat >"$TMPDIR/bin/wl-copy" <<'SH'
 #!/bin/bash
+[[ -n ${WL_COPY_ARGS_OUT:-} ]] && printf '%s\n' "$*" >"$WL_COPY_ARGS_OUT"
 cat >"$WL_COPY_OUT"
 SH
 
@@ -349,6 +489,7 @@ cat >"$TMPDIR/bin/wl-paste" <<'SH'
 #!/bin/bash
 if [[ $1 == "--list-types" ]]; then
   [[ ${WL_PASTE_STALL:-} == "list-types" ]] && sleep 10
+  [[ ${WL_PASTE_EMPTY:-} == "1" ]] && exit 1
   printf '%b' "${WL_PASTE_TYPES:-text/plain\n}"
 elif [[ $1 == "--type" && $2 == "text" ]]; then
   [[ ${WL_PASTE_STALL:-} == "text" ]] && sleep 10
@@ -430,9 +571,9 @@ for watched_mime in text image/png; do
     capture_status=$?
   fi
   [[ $capture_status -eq 0 ]] || fail "clipboard watched $watched_mime read is bounded when the owner stalls" "capture exited with status $capture_status"
-  [[ -z $capture_output ]] || fail "clipboard watched $watched_mime cut off by a stalled owner emits no entry" "actual: $capture_output"
+  [[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard watched $watched_mime cut off by a stalled owner disarms persistence without emitting an entry" "actual: $capture_output"
   pass "clipboard watched $watched_mime read is bounded when the owner stalls"
-  pass "clipboard watched $watched_mime cut off by a stalled owner emits no entry"
+  pass "clipboard watched $watched_mime cut off by a stalled owner disarms persistence without emitting an entry"
 done
 
 leftover=$(find "$TMPDIR/state/omarchy" -name 'clipboard.*' -print)
@@ -546,16 +687,78 @@ capture_output=$(printf 'escape-data' | XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME
 pass "clipboard capture rejects path traversal in image mime subtype"
 
 capture_output=$(printf 'secret' | CLIPBOARD_STATE=sensitive XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
-[[ -z $capture_output ]] || fail "clipboard capture ignores sensitive watched text"
-pass "clipboard capture ignores sensitive watched text"
+[[ $capture_output == '{"type":"sensitive"}' ]] || fail "clipboard capture signals sensitive watched text without recording it" "actual: $capture_output"
+pass "clipboard capture signals sensitive watched text without recording it"
+
+capture_output=$(printf 'secret' | WL_PASTE_TYPES="text/plain\nx-kde-passwordManagerHint\n" XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
+[[ $capture_output == '{"type":"sensitive"}' ]] || fail "clipboard capture signals watched password manager hint without recording it" "actual: $capture_output"
+pass "clipboard capture signals watched password manager hint without recording it"
+
+capture_output=$(CLIPBOARD_STATE=nil WL_PASTE_STALL="list-types" XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
+[[ $capture_output == '{"type":"empty","source":"text"}' ]] || fail "clipboard capture reports empty watched text without querying types" "actual: $capture_output"
+pass "clipboard capture reports empty watched text without querying types"
+
+capture_output=$(CLIPBOARD_STATE=nil WL_PASTE_STALL="list-types" XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" image/png)
+[[ $capture_output == '{"type":"empty","source":"image"}' ]] || fail "clipboard capture reports empty watched image without querying types" "actual: $capture_output"
+pass "clipboard capture reports empty watched image without querying types"
+
+capture_output=$(CLIPBOARD_STATE=clear XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
+[[ $capture_output == '{"type":"clear"}' ]] || fail "clipboard capture reports explicit watched clear" "actual: $capture_output"
+pass "clipboard capture reports explicit watched clear"
 
 capture_output=$(CLIPBOARD_STATE=sensitive XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh")
 [[ -z $capture_output ]] || fail "clipboard capture ignores sensitive clipboard events"
 pass "clipboard capture ignores sensitive clipboard events"
 
+capture_output=$(CLIPBOARD_STATE=nil XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh")
+[[ -z $capture_output ]] || fail "clipboard capture ignores nil snapshot events"
+pass "clipboard capture ignores nil snapshot events"
+
 capture_output=$(WL_PASTE_TYPES="text/plain\nx-kde-passwordManagerHint\n" XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh")
 [[ -z $capture_output ]] || fail "clipboard capture ignores password manager hint"
 pass "clipboard capture ignores password manager hint"
+
+# persist.sh tests: re-offers text (with explicit text/plain and NUL preservation)
+# or images only when wl-paste --list-types exits 1 (empty), exiting 2 otherwise.
+rm -f "$TMPDIR/persist-out" "$TMPDIR/persist-args"
+printf '%s' '"hello\u0000persist"' | WL_PASTE_EMPTY=1 WL_COPY_OUT="$TMPDIR/persist-out" WL_COPY_ARGS_OUT="$TMPDIR/persist-args" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/shell/plugins/clipboard/persist.sh" text
+[[ $(<"$TMPDIR/persist-args") == "--type text/plain" ]] || fail "clipboard persist sets explicit text/plain mime type" "$(<"$TMPDIR/persist-args")"
+[[ $(od -An -tx1 "$TMPDIR/persist-out" | tr -d ' \n') == "68656c6c6f0070657273697374" ]] || fail "clipboard persist preserves embedded NUL bytes" "$(od -An -tx1 "$TMPDIR/persist-out")"
+pass "clipboard persist restores text with explicit text/plain and NUL bytes when empty"
+
+rm -f "$TMPDIR/persist-out"
+if printf '"skipped"' | WL_COPY_OUT="$TMPDIR/persist-out" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/persist.sh" text; then
+  persist_status=0
+else
+  persist_status=$?
+fi
+(( persist_status == 2 )) && [[ ! -e $TMPDIR/persist-out ]] || fail "clipboard persist skips text and exits 2 when clipboard is non-empty" "status=$persist_status"
+pass "clipboard persist skips text and exits 2 when clipboard is non-empty"
+
+if printf '"stalled"' | WL_PASTE_STALL="list-types" WL_COPY_OUT="$TMPDIR/persist-out" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/persist.sh" text; then
+  persist_status=0
+else
+  persist_status=$?
+fi
+(( persist_status == 2 )) && [[ ! -e $TMPDIR/persist-out ]] || fail "clipboard persist skips text and exits 2 when type check times out" "status=$persist_status"
+pass "clipboard persist skips text and exits 2 when type check times out"
+
+printf 'persist-png-bytes' >"$TMPDIR/persist.png"
+rm -f "$TMPDIR/persist-out" "$TMPDIR/persist-args"
+WL_PASTE_EMPTY=1 WL_COPY_OUT="$TMPDIR/persist-out" WL_COPY_ARGS_OUT="$TMPDIR/persist-args" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/shell/plugins/clipboard/persist.sh" image image/png "$TMPDIR/persist.png"
+[[ $(<"$TMPDIR/persist-args") == "--type image/png" && $(<"$TMPDIR/persist-out") == "persist-png-bytes" ]] || fail "clipboard persist restores image bytes with mime type when empty"
+pass "clipboard persist restores image bytes with mime type when empty"
+
+rm -f "$TMPDIR/persist-out"
+if WL_PASTE_EMPTY=1 WL_COPY_OUT="$TMPDIR/persist-out" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/persist.sh" image image/png "$TMPDIR/missing.png"; then
+  persist_status=0
+else
+  persist_status=$?
+fi
+(( persist_status == 2 )) && [[ ! -e $TMPDIR/persist-out ]] || fail "clipboard persist exits 2 when image file is missing" "status=$persist_status"
+pass "clipboard persist exits 2 when image file is missing"
 
 jq -n --arg text "$(printf 'large block line 1\nlarge block line 2\n')" '[{type:"text", text:"ignored"}, {type:"text", text:$text}]' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
 
