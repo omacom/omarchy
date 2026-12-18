@@ -1,8 +1,8 @@
 -- Backends may supply their own desktop integration without editing the
 -- user's Hyprland config. Recording bindings remain owned by Omarchy.
--- Not in Tiny: the integration may start a process of its own (Superwhisper's
--- shortcut bridge) for a daemon that Tiny keeps off.
-if o.tiny() then
+-- Only full Omarchy runs a dictation daemon; Tiny and Cloud keep it off, and
+-- loading the integration may start a shortcut bridge of its own.
+if not o.mega() then
   return
 end
 

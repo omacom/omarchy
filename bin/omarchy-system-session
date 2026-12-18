@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Manage the Omarchy Hyprland systemd user session
-# omarchy:args=<start|stop|finalize|wait-ready|cleanup-env>
+# omarchy:args=<start|start-cloud|stop|finalize|wait-ready|cleanup-env>
 # omarchy:hidden=true
 
 set -euo pipefail
@@ -16,11 +16,12 @@ readonly SESSION_VARS=(
   HYPRCURSOR_THEME HYPRCURSOR_SIZE XCURSOR_THEME XCURSOR_SIZE DISPLAY
   XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_BACKEND
   XDG_SEAT XDG_VTNR XDG_SESSION_ID XDG_SESSION_CLASS
-  AQ_SPLASH_ADOPT OMARCHY_TINY OMARCHY_TINY_BATTERY
+  AQ_SPLASH_ADOPT AQ_DRM_DEVICES LIBGL_ALWAYS_SOFTWARE HYPRLAND_NO_RT
+  OMARCHY_TINY OMARCHY_TINY_BATTERY OMARCHY_CLOUD OMARCHY_CLOUD_OUTPUT
 )
 
 usage() {
-  echo "Usage: omarchy-system-session <start|stop|finalize|wait-ready|cleanup-env>" >&2
+  echo "Usage: omarchy-system-session <start|start-cloud|stop|finalize|wait-ready|cleanup-env>" >&2
   exit 2
 }
 
@@ -34,7 +35,7 @@ source_env_file() {
   set -eu
 }
 
-load_session_env() {
+load_system_session_env() {
   local f sourced_sys=0
   shopt -s nullglob
   for f in "$SYS_ENV_DIR"/*; do
@@ -44,6 +45,12 @@ load_session_env() {
   if (( !sourced_sys )) && [[ -n ${OMARCHY_PATH:-} ]]; then
     source_env_file "$OMARCHY_PATH/default/uwsm/env.d/10-omarchy"
   fi
+  shopt -u nullglob
+}
+
+load_user_session_env() {
+  local f
+  shopt -s nullglob
   for f in "$CONFIG_HOME/uwsm/env" "$CONFIG_HOME/uwsm/env.d"/* "$CONFIG_HOME/uwsm/env-hyprland" "$CONFIG_HOME/uwsm/env-hyprland.d"/*; do
     source_env_file "$f"
   done
@@ -57,12 +64,25 @@ cmd_start() {
     [[ -n $var ]] && pre_env["$var"]=${!var}
   done < <(compgen -e)
 
-  export XDG_CURRENT_DESKTOP=Hyprland
-  export XDG_SESSION_DESKTOP=Hyprland
-  export XDG_SESSION_TYPE=wayland
-  export XDG_BACKEND=wayland
-
-  load_session_env
+  if [[ $1 == "cloud" ]]; then
+    # The desktop system defaults can activate Tiny for this boot.
+    if [[ -z ${OMARCHY_PATH:-} ]]; then
+      source_env_file /usr/share/omarchy/default/bash/env-bootstrap
+    fi
+    export TERMINAL="${TERMINAL:-xdg-terminal-exec}"
+    export EDITOR="${EDITOR:-omarchy-launch-editor --inline}"
+    export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}"
+    export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-Hyprland}"
+    export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
+    source_env_file "$HOME/.config/uwsm/default"
+  else
+    export XDG_CURRENT_DESKTOP=Hyprland
+    export XDG_SESSION_DESKTOP=Hyprland
+    export XDG_SESSION_TYPE=wayland
+    export XDG_BACKEND=wayland
+    load_system_session_env
+  fi
+  load_user_session_env
 
   local -a import_vars=() cleanup_vars=()
   while IFS= read -r var; do
@@ -79,6 +99,10 @@ cmd_start() {
 
   mkdir -p "$RUNTIME_DIR"
   printf '%s\n' "${cleanup_vars[@]}" >"$CLEANUP_FILE"
+
+  if [[ $1 == "cloud" ]]; then
+    exec omarchy-cloud-headless
+  fi
 
   if (( ${#import_vars[@]} > 0 )); then
     systemctl --user import-environment "${import_vars[@]}"
@@ -148,6 +172,10 @@ cmd_wait_ready() {
 }
 
 cmd_stop() {
+  if [[ -f $RUNTIME_DIR/omarchy-cloud-headless ]]; then
+    systemctl --user restart omarchy-cloud-headless.service
+    return
+  fi
   # An update can replace the logout command before the current session ends.
   systemctl --user stop omarchy-session.target omarchy-hyprland.service \
     'wayland-session@*.target' 'wayland-wm@*.service'
@@ -170,7 +198,8 @@ cmd_cleanup_env() {
 
 (( $# == 1 )) || usage
 case "$1" in
-  start) cmd_start ;;
+  start) cmd_start desktop ;;
+  start-cloud) cmd_start cloud ;;
   stop) cmd_stop ;;
   finalize) cmd_finalize ;;
   wait-ready) cmd_wait_ready ;;

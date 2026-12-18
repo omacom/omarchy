@@ -309,7 +309,7 @@ local function set_selected(value)
   end
 end
 o = {
-  tiny = function() return false end,
+  mega = function() return true end,
   cmd_missing = function(command)
     assert(command == selected)
     return not installed
@@ -352,7 +352,7 @@ push_to_talk() {
 local root = os.getenv("ROOT")
 package.path = root .. "/?.lua;" .. package.path
 o = {
-  tiny = function() return false end,
+  mega = function() return true end,
   cmd_missing = function() return false end,
   bind = function() end,
   bind_hold = function(keys, _, _, _, _, options)
@@ -385,7 +385,7 @@ package.path = root .. "/?.lua;" .. package.path
 package.loaded["default.hypr.paths"] = { config_home = "/config" }
 local selected, available, loaded = "superwhisper", true, {}
 local missing = false
-o = { tiny = function() return false end, cmd_missing = function() return missing end }
+o = { mega = function() return true end, cmd_missing = function() return missing end }
 local real_open, real_dofile = io.open, dofile
 io.open = function(path)
   if path == "/config/omarchy/defaults/dictation" then

@@ -5,9 +5,12 @@
 # omarchy:name=lock
 # omarchy:examples=omarchy system lock
 
+# Omarchy Cloud has no local login screen or console; locking is a no-op.
 # Tiny has no lock screen (it's the shell's), so locking signs out: boot signs
 # in by itself only once, so the login screen then asks for the password.
-if [[ ${OMARCHY_TINY:-} == "1" ]]; then
+if [[ ${OMARCHY_CLOUD:-} == "1" ]]; then
+  exit 0
+elif [[ ${OMARCHY_TINY:-} == "1" ]]; then
   omarchy-system logout
 else
   omarchy-shell lock lock >/dev/null

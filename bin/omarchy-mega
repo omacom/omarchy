@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# omarchy:summary=Check whether this session is full Omarchy (neither Tiny nor Cloud)
+# omarchy:hidden=true
+
+# Succeeds on full Omarchy and fails on Tiny or Cloud. Checks both session
+# environment variables and runtime markers so callers work inside Hyprland
+# and over SSH alike.
+if [[ ${OMARCHY_TINY:-} == "1" || ${OMARCHY_CLOUD:-} == "1" ]]; then
+  exit 1
+fi
+
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
+[[ ! -f $runtime_dir/omarchy-tiny && ! -f $runtime_dir/omarchy-cloud ]]

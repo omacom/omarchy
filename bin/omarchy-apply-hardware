@@ -84,6 +84,8 @@ omarchy_image_lock
 if omarchy_image_manifest_present; then
   omarchy_image_read_manifest
   omarchy_image_defer_hardware
+elif omarchy_image_is_cloud; then
+  echo "Cloud instance: skipping desktop hardware setup"
 else
   OMARCHY_PKG_QUEUE_FILE=$(mktemp)
   OMARCHY_SERVICE_QUEUE_FILE=$(mktemp)
