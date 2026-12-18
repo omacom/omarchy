@@ -142,9 +142,9 @@ in that ramp; Omarchy derives `selection_background = selection` and
 search up to 15% toward the foreground for the strongest lift whose label still
 reaches 4.5:1 on every rendered surface, and light themes keep their background.
 Supported `rgb()`, `rgba()`, `#rrggbbaa`, and `0xAARRGGBB` inputs are normalized
-to `#rrggbb` for palette colors and the three base button overrides; a
+to `#rrggbb` for palette colors and `button_*` overrides, ignoring alpha; a
 background in any of those forms also drives automatic light/dark detection.
-Other `button_*` overrides must be six-digit hex or fall back to derived colors.
+Unsupported `button_*` overrides fall back to derived colors.
 Derived button text targets 4.5:1 on the button background,
 `button_alternate_background`, Fusion's hover and checked surfaces, and
 default-button surfaces merged with the theme accent. Bundled themes meet that
@@ -153,8 +153,8 @@ target. A third-party palette whose rendered button surfaces cannot support
 lift available. Derived roles are `button_inactive`, `button_active`,
 `button_link`, `button_visited`, `button_negative`, `button_neutral`, and
 `button_positive`. Explicit overrides for any `button_*` key replace the derived
-value and are the theme's responsibility; non-hex button overrides fall back to
-derived colors. Use
+value and are the theme's responsibility; unsupported `button_*` values fall
+back to derived colors. Use
 `omarchy dev theme-preview [theme]` to inspect that ramp, including
 `dark_background`, `darker_background`, and a selected-text sample.
 

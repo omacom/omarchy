@@ -76,12 +76,15 @@ fi
 
 declare -A THEME_COLORS
 
-# Mix two hex colors into REPLY. Amount may be a fraction (0.30) or percentage (30%).
+# Mix two colors into REPLY. Amount may be a fraction (0.30) or percentage (30%).
 mix_color() {
-  local start="${1#\#}"
-  local end="${2#\#}"
-  local amount="${3%%%}"
+  local start end amount="${3%%%}"
   local scaled=0 int_part frac_part start_r start_g start_b end_r end_g end_b red green blue
+
+  normalize_color "$1"
+  start="${REPLY#\#}"
+  normalize_color "$2"
+  end="${REPLY#\#}"
 
   [[ $start =~ ^[0-9A-Fa-f]{6}$ ]] || start="000000"
   [[ $end =~ ^[0-9A-Fa-f]{6}$ ]] || end="000000"
@@ -133,18 +136,20 @@ alias_theme_color() {
 }
 
 normalize_color() {
-  local color="$1" r g b
+  local color="$1" candidate r g b
 
   REPLY="$color"
-  if [[ $color =~ ^#[0-9A-Fa-f]{6}$ ]]; then
-    REPLY="$color"
-  elif [[ $color =~ ^#[0-9A-Fa-f]{8}$ ]]; then
-    REPLY="#${color:1:6}"
-  elif [[ $color =~ ^0x[0-9A-Fa-f]{8}$ ]]; then
-    REPLY="#${color:4:6}"
-  elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\(([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?\)$ ]]; then
+  candidate="${color#"${color%%[![:space:]]*}"}"
+  candidate="${candidate%"${candidate##*[![:space:]]}"}"
+  if [[ $candidate =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+    REPLY="$candidate"
+  elif [[ $candidate =~ ^#[0-9A-Fa-f]{8}$ ]]; then
+    REPLY="#${candidate:1:6}"
+  elif [[ $candidate =~ ^0[xX][0-9A-Fa-f]{8}$ ]]; then
+    REPLY="#${candidate:4:6}"
+  elif [[ $candidate =~ ^[Rr][Gg][Bb][Aa]?\(([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?\)$ ]]; then
     REPLY="#${BASH_REMATCH[1]}"
-  elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\([[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*([0-9]+)[[:space:]]*(,[[:space:]]*[0-9.]+[[:space:]]*)?\)$ ]]; then
+  elif [[ $candidate =~ ^[Rr][Gg][Bb][Aa]?\([[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*([0-9]+)[[:space:]]*(,[[:space:]]*[0-9.]+[[:space:]]*)?\)$ ]]; then
     r=$((10#${BASH_REMATCH[1]}))
     g=$((10#${BASH_REMATCH[2]}))
     b=$((10#${BASH_REMATCH[3]}))
@@ -220,9 +225,11 @@ derive_button_colors() {
     # text drops below 4.5:1 in real widgets.
     # Accept the palette color forms consumers may write beyond six-digit hex.
     function normalize(c, parts, n, i, out, v) {
+      sub(/^[ \t]+/, "", c)
+      sub(/[ \t]+$/, "", c)
       if (c ~ /^#[0-9A-Fa-f]{6}$/) return c
       if (c ~ /^#[0-9A-Fa-f]{8}$/) return substr(c, 1, 7)
-      if (c ~ /^0x[0-9A-Fa-f]{8}$/) return "#" substr(c, 5, 6)
+      if (c ~ /^0[xX][0-9A-Fa-f]{8}$/) return "#" substr(c, 5, 6)
       if (c ~ /^[Rr][Gg][Bb][Aa]?\([0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\)$/) return "#" substr(c, index(c, "(") + 1, 6)
       if (c ~ /^[Rr][Gg][Bb][Aa]?\( *[0-9]+ *, *[0-9]+ *, *[0-9]+ *(, *[0-9.]+ *)?\)$/) {
         n = split(substr(c, index(c, "(") + 1), parts, /[,)]/)
@@ -556,7 +563,7 @@ parse_colors_file() {
 }
 
 resolve_theme_colors() {
-  local key button_bg background_hex
+  local key button_bg background_hex color_key color_value
 
   # Accept the complete legacy short-name palette before applying ANSI
   # fallbacks or deriving shades. Canonical names take precedence when a theme
@@ -612,6 +619,11 @@ resolve_theme_colors() {
   [[ ${THEME_COLORS[selection_background]} ]] || THEME_COLORS[selection_background]="${THEME_COLORS[selection]}"
   [[ ${THEME_COLORS[selection_foreground]} ]] || THEME_COLORS[selection_foreground]="${THEME_COLORS[bright_foreground]}"
   [[ ${THEME_COLORS[orange]} ]]               || THEME_COLORS[orange]="${THEME_COLORS[yellow]}"
+  for color_key in "${!THEME_COLORS[@]}"; do
+    color_value="${THEME_COLORS[$color_key]}"
+    normalize_color "$color_value"
+    [[ $REPLY == "$color_value" ]] || THEME_COLORS["$color_key"]="$REPLY"
+  done
   if [[ -z ${THEME_COLORS[brown]} ]]; then mix_color "${THEME_COLORS[orange]}" "#000000" 50%; THEME_COLORS[brown]="$REPLY"; fi
 
   # Auto-derive shades from base accents when not defined and not aliased from colorN

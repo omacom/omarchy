@@ -63,6 +63,33 @@ EOF
   fail "theme templates render values, mixes and gradients as before: $(diff <(printf '%s\n' "$expected") "$next/probe.txt")"
 pass "theme templates render values, mixes and gradients as before"
 
+rgba_home="$test_tmp/rgba-home"
+rgba_next="$rgba_home/.local/state/omarchy/current/next-theme"
+rgba_themed="$rgba_home/.config/omarchy/themed"
+mkdir -p "$rgba_next" "$rgba_themed"
+cat >"$rgba_next/colors.toml" <<'EOF'
+mode = "dark"
+accent = "rgba(50, 100, 235, 0.5)"
+background = "0XFF202020"
+foreground = " #f0f0f0 "
+red = "rgb(255, 68, 68)"
+green = "#44cc88aa"
+blue = "0xFF3264EB"
+yellow = "rgb(220, 200, 80)"
+magenta = "rgba(200, 100, 200, 1)"
+cyan = "0xFF44CCCC"
+button_background = "rgba(48,48,48,1)"
+EOF
+printf 'accent={{ accent }} background={{ background }} foreground={{ foreground }} red={{ red }} green={{ green }} blue={{ blue }} yellow={{ yellow }} magenta={{ magenta }} cyan={{ cyan }} dark={{ dark_background }} bright={{ bright_red }} button={{ button_background }}\n' >"$rgba_themed/probe.txt.tpl"
+HOME="$rgba_home" XDG_STATE_HOME="$rgba_home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+rgba_expected='accent=#3264eb background=#202020 foreground=#f0f0f0 red=#ff4444 green=#44cc88 blue=#3264EB yellow=#dcc850 magenta=#c864c8 cyan=#44CCCC dark=#181818 bright=#ff6969 button=#303030'
+[[ $(<"$rgba_next/probe.txt") == "$rgba_expected" ]] ||
+  fail "non-hex palette colors render normalized template values: $(<"$rgba_next/probe.txt")"
+if unresolved=$(grep -R -l '{{' "$rgba_next"); then
+  fail "non-hex palette colors leave no unresolved template placeholders: $unresolved"
+fi
+pass "theme templates render non-hex palette colors as normalized hex"
+
 run_node_test <<'JS'
 const fs = require('fs')
 const os = require('os')
@@ -164,9 +191,10 @@ const overrideToml = 'mode = "dark"\naccent = "#ff0000"\nbackground = "#2d353b"\
 const override = resolve(overrideToml)
 assertEqual(override.button_alternate_background, '#ffffff', 'an explicit alternate button background is preserved')
 assertEqual(override.button_foreground, '#000000', 'button label selection checks an explicit alternate background')
-const invalidOverrides = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "rgba(10,20,30,1)"\nbutton_foreground = "not-a-color"\nbutton_alternate_background = "rgba(30,20,10,1)"\nbutton_negative = "var(--red)"\nbutton_positive = "#12"\n')
+const baselineButton = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\n')
+const invalidOverrides = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "nope"\nbutton_foreground = "not-a-color"\nbutton_alternate_background = "var(--bg)"\nbutton_negative = "var(--red)"\nbutton_positive = "#12"\n')
 for (const key of ['button_background', 'button_foreground', 'button_alternate_background', 'button_negative', 'button_positive']) {
-  assert(/^#[0-9a-f]{6}$/.test(invalidOverrides[key]), `a non-hex ${key} override falls back to a derived color`, invalidOverrides[key])
+  assertEqual(invalidOverrides[key], baselineButton[key], `an unsupported ${key} override falls back to its derived color`)
 }
 const explicitOverrides = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "#303030"\nbutton_foreground = "#e0e0e0"\nbutton_alternate_background = "#ffffff"\nbutton_negative = "#ff2222"\n')
 for (const [key, expected] of Object.entries({ button_background: '#303030', button_foreground: '#e0e0e0', button_alternate_background: '#ffffff', button_negative: '#ff2222' })) {
@@ -180,10 +208,23 @@ for (const key of ['button_background', ...buttonRoles]) {
 for (const key of buttonRoles) {
   assert(contrast(invalidLight[key], invalidLight.button_background) >= 4.5, `a light normalized background keeps ${key} readable`, invalidLight[key])
 }
-const altOverrideForms = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "rgba(48,48,48,1)"\nbutton_foreground = "rgb(224, 224, 224)"\nbutton_alternate_background = "0xFF303030"\n')
+const altOverrideForms = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "rgba(48,48,48,1)"\nbutton_foreground = "rgb(224, 224, 224)"\nbutton_alternate_background = "0xFF303030"\nbutton_negative = "rgba(255,34,34,1)"\n')
 assertEqual(altOverrideForms.button_background, '#303030', 'an rgba button background override is normalized and honored')
 assertEqual(altOverrideForms.button_foreground, '#e0e0e0', 'an rgb button foreground override is normalized and honored')
 assertEqual(altOverrideForms.button_alternate_background, '#303030', 'a 0xAARRGGBB alternate background override is normalized and honored')
+assertEqual(altOverrideForms.button_negative, '#ff2222', 'an rgba derived button role override is normalized and honored')
+const alphaOverrideForms = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "#303030ff"\nbutton_foreground = "#e0e0e080"\nbutton_alternate_background = "#ffffff00"\nbutton_negative = "#ff2222aa"\n')
+for (const [key, expected] of Object.entries({ button_background: '#303030', button_foreground: '#e0e0e0', button_alternate_background: '#ffffff', button_negative: '#ff2222' })) {
+  assertEqual(alphaOverrideForms[key], expected, `an #rrggbbaa ${key} override is normalized with alpha ignored`)
+}
+const paletteForms = resolve('mode = "dark"\naccent = "rgb(50, 100, 235)"\nbackground = "0XFF202020"\nforeground = " #f0f0f0 "\nred = "rgba(255, 68, 68, 1)"\ngreen = "#44cc88aa"\nblue = "0xFF3264EB"\n')
+for (const [key, expected] of Object.entries({ accent: '#3264eb', background: '#202020', foreground: '#f0f0f0', red: '#ff4444', green: '#44cc88', blue: '#3264EB' })) {
+  assertEqual(paletteForms[key], expected, `a supported ${key} palette form is normalized to #rrggbb`)
+}
+const paletteHex = resolve('mode = "dark"\naccent = "#3264eb"\nbackground = "#202020"\nforeground = "#f0f0f0"\nred = "#ff4444"\ngreen = "#44cc88"\nblue = "#3264EB"\n')
+for (const key of ['dark_background', 'bright_red', 'button_background', 'button_foreground', 'button_negative', 'button_active']) {
+  assertEqual(paletteForms[key], paletteHex[key], `${key} derives from the normalized palette rather than raw non-hex input`)
+}
 const autoLight = resolve('accent = "#3264eb"\nbackground = "rgba(250,250,250,1)"\nforeground = "#212121"\n')
 assertEqual(autoLight.mode, 'light', 'a non-hex light background resolves to light mode')
 assertEqual(autoLight.button_background, '#fafafa', 'a non-hex light background drives automatic light mode')
