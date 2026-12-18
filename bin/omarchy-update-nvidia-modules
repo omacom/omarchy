@@ -1,0 +1,210 @@
+#!/bin/bash
+
+# omarchy:summary=Ensure prebuilt NVIDIA modules cover linux-omarchy when stock NVIDIA packages are installed
+# omarchy:args=[--kernel-migration-plan|--verify-kernel <kernel>]
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+MODULES_DIR="${OMARCHY_KERNEL_MODULES_DIR:-/usr/lib/modules}"
+PENDING_MARKER="${OMARCHY_NVIDIA_REBUILD_MARKER:-/var/lib/omarchy/migrations/linux-omarchy-nvidia-open.rebuild}"
+NVIDIA_MODULES=(nvidia nvidia-modeset nvidia-uvm nvidia-drm)
+
+run_root() {
+  if (( EUID == 0 )); then "$@"
+  else sudo "$@"; fi
+}
+
+any_pkg_ignored() {
+  local pkg pattern
+  local -a patterns=()
+  mapfile -t patterns < <(LC_ALL=C pacman-conf IgnorePkg 2>/dev/null || true)
+  for pkg in "$@"; do
+    for pattern in "${patterns[@]}"; do
+      # shellcheck disable=SC2254
+      [[ -n $pattern ]] && case $pkg in $pattern) return 0 ;; esac
+    done
+  done
+  return 1
+}
+
+has_linux_omarchy_nvidia() {
+  omarchy-pkg-present linux-omarchy-nvidia-open || omarchy-pkg-present linux-omarchy-nvidia-580xx
+}
+
+has_stock_nvidia_open() {
+  ! omarchy-pkg-present nvidia && ! omarchy-pkg-present nvidia-lts &&
+    { omarchy-pkg-present nvidia-open || omarchy-pkg-present nvidia-open-lts; }
+}
+
+has_nvidia_dkms() {
+  local installed
+  installed=$(pacman -Qq 2>/dev/null || true)
+  grep -qE '^nvidia(-.*)?-dkms$' <<<"$installed"
+}
+
+has_other_nvidia_modules() {
+  if omarchy-pkg-present nvidia || omarchy-pkg-present nvidia-lts; then
+    return 0
+  fi
+  local file dir owner
+  for file in "$MODULES_DIR"/*/pkgbase; do
+    [[ -f $file ]] || continue
+    dir=${file%/pkgbase}
+    owner=$(pacman -Qoq -- "$dir/modules.builtin" 2>/dev/null) || continue
+    [[ $owner != "linux-omarchy" ]] && modinfo -k "${dir##*/}" -n nvidia >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
+find_owned_kernel_dir() {
+  local target=$1 file dir owner found=""
+  for file in "$MODULES_DIR"/*/pkgbase; do
+    [[ -f $file ]] || continue
+    dir=${file%/pkgbase}
+    owner=$(pacman -Qoq -- "$dir/modules.builtin" 2>/dev/null) || continue
+    [[ $owner == "$target" ]] || continue
+    if [[ -n $found ]]; then
+      echo "Waiting for a single installed module tree for $target" >&2
+      return 75
+    fi
+    found=$dir
+  done
+  [[ -n $found ]] || return 1
+  printf '%s\n' "$found"
+}
+
+modules_present() {
+  local dir=$1/extramodules module
+  for module in "${NVIDIA_MODULES[@]}"; do
+    [[ -f $dir/$module.ko || -f $dir/$module.ko.zst || -f $dir/$module.ko.xz || -f $dir/$module.ko.gz ]] || return 1
+  done
+}
+
+check_repo_open_ready() {
+  local repo_kernel installed_kernel dep dep_rc=0 dep_err
+  local -a reqs=() check_reqs=()
+  repo_kernel=$(expac -S1 '%v' linux-omarchy 2>/dev/null || true)
+  mapfile -t reqs < <(expac -S1 -l $'\n' '%D' linux-omarchy-nvidia-open 2>/dev/null || true)
+  if [[ -z $repo_kernel ]] || (( ! ${#reqs[@]} )) || [[ -z ${reqs[0]} ]]; then
+    echo "Waiting for linux-omarchy-nvidia-open to reach configured repositories" >&2
+    exit 75
+  fi
+  if omarchy-pkg-present linux-omarchy; then
+    installed_kernel=$(expac -Q '%v' linux-omarchy)
+    if [[ $repo_kernel != "$installed_kernel" ]]; then
+      echo "Waiting for linux-omarchy $installed_kernel to match configured repositories" >&2
+      exit 75
+    fi
+    check_reqs=("${reqs[@]}")
+  else
+    for dep in "${reqs[@]}"; do
+      case $dep in
+        linux-omarchy=*)
+          if [[ ${dep#linux-omarchy=} != "$repo_kernel" ]]; then
+            echo "Waiting for linux-omarchy-nvidia-open matching linux-omarchy $repo_kernel" >&2
+            exit 75
+          fi ;;
+        linux-omarchy | linux-omarchy'<'* | linux-omarchy'>'*) ;;
+        *) check_reqs+=("$dep") ;;
+      esac
+    done
+  fi
+  (( ${#check_reqs[@]} )) || return 0
+  dep_err=$(LC_ALL=C pacman -T "${check_reqs[@]}" 2>&1 >/dev/null) || dep_rc=$?
+  if (( dep_rc == 127 )) && [[ -z $dep_err ]]; then
+    echo "Waiting for linux-omarchy-nvidia-open matching installed packages (${check_reqs[*]})" >&2
+    exit 75
+  elif (( dep_rc != 0 )); then
+    printf '%s\n' "$dep_err" >&2
+    exit "$dep_rc"
+  fi
+}
+
+kernel_migration_plan() {
+  if ! omarchy-hw-x86 || has_linux_omarchy_nvidia || has_nvidia_dkms; then
+    echo "ok"; return 0
+  fi
+  if has_stock_nvidia_open; then
+    if any_pkg_ignored linux-omarchy nvidia-utils linux-omarchy-nvidia-open; then
+      echo "Keeping current kernel: kernel or NVIDIA package is held in IgnorePkg" >&2
+      echo "skip"; return 0
+    fi
+    check_repo_open_ready
+    echo "install-open"; return 0
+  fi
+  if has_other_nvidia_modules; then
+    echo "Installed NVIDIA modules do not cover linux-omarchy; keeping the current kernel" >&2
+    echo "skip"; return 0
+  fi
+  echo "ok"
+}
+
+verify_kernel() {
+  local kernel=${1:-} expected_owner=${2:-} kernel_dir rc=0 release module file
+  [[ -n $kernel ]] || { echo "Usage: omarchy-update-nvidia-modules --verify-kernel <kernel>" >&2; exit 2; }
+  if [[ -z $expected_owner ]] &&
+    ! has_linux_omarchy_nvidia && ! has_nvidia_dkms && ! has_stock_nvidia_open && ! has_other_nvidia_modules; then
+    return 0
+  fi
+  kernel_dir=$(find_owned_kernel_dir "$kernel") || rc=$?
+  (( rc == 75 )) && exit 75
+  (( rc == 0 )) || { echo "Cannot locate installed module tree for $kernel" >&2; exit 1; }
+  release=${kernel_dir##*/}
+  # An interrupted package transaction can leave NVIDIA files on disk before depmod runs.
+  run_root depmod "$release"
+  for module in "${NVIDIA_MODULES[@]}"; do
+    file=$(modinfo -k "$release" -n "$module" 2>/dev/null) || file=""
+    if [[ -z $file || ! -f $file ]]; then
+      echo "$kernel ($release) is missing NVIDIA kernel module $module; keeping the current boot order" >&2
+      exit 1
+    fi
+    if [[ -n $expected_owner && $(pacman -Qoq -- "$file" 2>/dev/null) != "$expected_owner" ]]; then
+      echo "$release does not resolve $module to $expected_owner; check for leftover DKMS modules" >&2
+      exit 1
+    fi
+  done
+}
+
+repair_open() {
+  omarchy-hw-x86 || return 0
+  if [[ -e $PENDING_MARKER ]]; then
+    if ! omarchy-pkg-present linux-omarchy || has_nvidia_dkms ||
+      { ! omarchy-pkg-present linux-omarchy-nvidia-open && ! has_stock_nvidia_open; }; then
+      run_root rm -f "$PENDING_MARKER"; return 0
+    fi
+  else
+    omarchy-pkg-present linux-omarchy && has_stock_nvidia_open &&
+      ! has_nvidia_dkms && ! has_linux_omarchy_nvidia || return 0
+    if any_pkg_ignored linux-omarchy nvidia-utils linux-omarchy-nvidia-open; then
+      echo "Skipping linux-omarchy-nvidia-open: kernel or NVIDIA package is held in IgnorePkg"
+      return 0
+    fi
+  fi
+  local kernel_dir rc=0
+  kernel_dir=$(find_owned_kernel_dir linux-omarchy) || rc=$?
+  (( rc == 75 )) && exit 75
+  if (( rc != 0 )); then
+    [[ -e $PENDING_MARKER ]] && run_root rm -f "$PENDING_MARKER"
+    return 0
+  fi
+  if ! omarchy-pkg-present linux-omarchy-nvidia-open || ! modules_present "$kernel_dir"; then
+    check_repo_open_ready
+    run_root pacman -Sw --noconfirm linux-omarchy-nvidia-open
+    run_root install -Dm644 /dev/null "$PENDING_MARKER"
+    run_root pacman -S --asexplicit --noconfirm linux-omarchy-nvidia-open
+  fi
+  verify_kernel linux-omarchy linux-omarchy-nvidia-open
+  run_root omarchy-boot-rebuild linux-omarchy
+  omarchy-state set reboot-required
+  run_root rm -f "$PENDING_MARKER"
+}
+
+case "${1:-}" in
+  "") repair_open ;;
+  --kernel-migration-plan) kernel_migration_plan ;;
+  --verify-kernel) verify_kernel "${2:-}" ;;
+  -h | --help) echo "Usage: omarchy-update-nvidia-modules [--kernel-migration-plan|--verify-kernel <kernel>]" ;;
+  *) echo "Unknown option: $1" >&2; exit 2 ;;
+esac

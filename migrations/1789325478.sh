@@ -21,7 +21,20 @@ kernel="linux-omarchy"
 # the old kernel installed so it remains available if the new one cannot boot.
 # The new filename and marker also reach users who completed 1789095456.
 [[ ! -e $rebuild_marker ]] || exit 0
-omarchy-pkg-add "$kernel" "$kernel-headers"
+
+# Ensure stock prebuilt NVIDIA systems get matching modules for linux-omarchy,
+# and leave unsupported prebuilt NVIDIA setups on their working kernel.
+pkgs=("$kernel" "$kernel-headers")
+nvidia_plan=$(omarchy-update-nvidia-modules --kernel-migration-plan)
+case $nvidia_plan in
+  skip) exit 0 ;;
+  install-open) pkgs+=(linux-omarchy-nvidia-open) ;;
+  ok) ;;
+  *) exit 1 ;;
+esac
+
+omarchy-pkg-add "${pkgs[@]}"
+omarchy-update-nvidia-modules --verify-kernel "$kernel"
 
 # /etc/default/limine has priority over every drop-in, including old Dell
 # settings and customized package files whose updates landed in a .pacnew.
