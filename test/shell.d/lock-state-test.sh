@@ -24,6 +24,38 @@ assert(
   'lock, isLocked and status decide from the current lock state'
 )
 
+// Exercise the submission gate without acquiring a session lock or starting PAM.
+const submitPasswordFn = serviceQml.match(/function submitPassword\(value\) \{[\s\S]*?\n  \}/)[0]
+function emptySubmission(passwordless, secure) {
+  const starts = []
+  const ctx = {
+    lockRequested: true,
+    authenticatingPassword: false,
+    passwordless,
+    sessionLock: { secure },
+    pendingPassword: 'stale',
+    failureMessage: '',
+    runWake() {},
+    passwordPam: {
+      start() {
+        starts.push(ctx.pendingPassword)
+        return true
+      }
+    },
+    Qt: { callLater() {} },
+    respondToPasswordPrompt() {}
+  }
+  require('vm').runInNewContext(submitPasswordFn, ctx)
+  ctx.submitPassword('')
+  return starts
+}
+
+assertEqual(emptySubmission(false, true).length, 0, 'a protected account rejects an empty submission')
+assertEqual(emptySubmission(true, false).length, 0, 'a passwordless account waits for a secure lock')
+const starts = emptySubmission(true, true)
+assertEqual(starts.length, 1, 'a secure passwordless submission starts PAM exactly once')
+assertEqual(starts[0], '', 'PAM starts with an empty pending password')
+
 // Exercise the real password failure settlement handlers: PAM can emit both
 // onError and onCompleted for a single attempt, which must count once and
 // always scrub pendingPassword.

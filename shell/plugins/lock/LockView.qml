@@ -19,11 +19,12 @@ Item {
   property int failedAttempts: 0
   property bool inputEnabled: true
   property bool loadBackground: true
+  property bool passwordless: false
   property string passwordText: ""
   property bool syncingPasswordText: false
   property bool viewReady: false
 
-  readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
+  readonly property string placeholderText: passwordless ? Commons.I18n.t("lock.pressEnter") : Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
   readonly property int fieldHeight: 67
   readonly property int outlineThickness: 3
@@ -195,7 +196,7 @@ Item {
         activeFocusOnPress: true
         clip: true
         enabled: root.inputEnabled && !root.authenticatingPassword
-        readOnly: root.authenticatingPassword
+        readOnly: root.passwordless || root.authenticatingPassword
         echoMode: TextInput.Password
         passwordCharacter: "\u25CF"
         passwordMaskDelay: 0
@@ -230,6 +231,11 @@ Item {
           root.wakeRequested()
           if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
             event.accepted = true
+            return
+          }
+          if (root.passwordless && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+            event.accepted = true
+            root.submitPassword("")
             return
           }
           if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U)) {

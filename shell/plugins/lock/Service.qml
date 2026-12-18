@@ -23,6 +23,7 @@ Item {
   property bool pendingSessionLock: false
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
+  property bool passwordless: false
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
   property int fingerprintUnreachedStreak: 0
@@ -199,6 +200,7 @@ Item {
   }
 
   function resetAuthenticationState() {
+    passwordless = false
     enteredPassword = ""
     pendingPassword = ""
     failureMessage = ""
@@ -230,6 +232,7 @@ Item {
 
     resetAuthenticationState()
     lockRequested = true
+    passwordStatus.running = true
     armBlankTimer()
     logEvent("lock-requested")
     queueSessionLock()
@@ -375,9 +378,28 @@ Item {
     if (!blankProcess.running) blankProcess.running = true
   }
 
+  // Only an explicit NP for our own account changes the prompt. Login
+  // autostart, a locked password (L), and a failed lookup say nothing about it.
+  function applyPasswordStatus(code, output) {
+    var fields = output.trim().split(/\s+/)
+    if (!lockRequested || authenticatingPassword) return
+    passwordless = code === 0 && fields[0] === userName && fields[1] === "NP"
+    if (passwordless) enteredPassword = ""
+  }
+
+  Process {
+    id: passwordStatus
+    command: ["/usr/bin/timeout", "2s", "/usr/bin/passwd", "--status"]
+    stdout: StdioCollector { id: statusOutput; waitForEnd: true }
+    onExited: (code, status) => root.applyPasswordStatus(code, statusOutput.text)
+  }
+
   function submitPassword(value) {
     var password = String(value || "")
-    if (!lockRequested || authenticatingPassword || password.length === 0) return
+    if (!lockRequested || authenticatingPassword) return
+    if (passwordless) {
+      if (!sessionLock.secure || password.length > 0) return
+    } else if (password.length === 0) return
 
     runWake()
     pendingPassword = password
@@ -394,6 +416,14 @@ Item {
 
   function respondToPasswordPrompt() {
     if (!authenticatingPassword || !passwordPam.active || !passwordPam.responseRequired) return
+    // A password may have been set since locking. If PAM asks for one,
+    // go back to the ordinary prompt without sending an empty response.
+    if (passwordless) {
+      passwordless = false
+      authenticatingPassword = false
+      passwordPam.abort()
+      return
+    }
     passwordPam.respond(pendingPassword)
   }
 
@@ -547,6 +577,7 @@ Item {
         failedAttempts: root.failedAttempts
         inputEnabled: root.lockRequested
         loadBackground: root.locked
+        passwordless: root.passwordless
         passwordText: root.enteredPassword
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
