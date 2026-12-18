@@ -281,6 +281,36 @@ function pickClickWindow(mode, windows, workspaceId) {
   return picked < 0 ? -1 : candidates[picked]
 }
 
+// The app grid can open on a slice of the apps by desktop category:
+// "Game" keeps games only, "!Game" leaves them out, and "Game,!Emulator"
+// combines both. Names follow the desktop-entry spec (Game, Development,
+// AudioVideo, …) and compare without case. An empty spec is every app.
+function categoryFilter(spec) {
+  var filter = { include: [], exclude: [] }
+  var parts = String(spec || "").split(/[\s,;]+/)
+  for (var i = 0; i < parts.length; i++) {
+    var part = parts[i]
+    var exclude = part.charAt(0) === "!"
+    var name = (exclude ? part.slice(1) : part).toLowerCase()
+    if (!/^[a-z0-9_-]+$/.test(name)) continue
+    var list = exclude ? filter.exclude : filter.include
+    if (list.indexOf(name) < 0) list.push(name)
+  }
+  return filter
+}
+
+// Whether an app's categories (a desktop entry's list) pass a categoryFilter.
+function matchesCategories(categories, filter) {
+  if (!filter || (filter.include.length === 0 && filter.exclude.length === 0)) return true
+  var own = []
+  var source = categories || []
+  for (var i = 0; i < (source.length || 0); i++) own.push(String(source[i]).toLowerCase())
+  for (var j = 0; j < filter.exclude.length; j++) if (own.indexOf(filter.exclude[j]) >= 0) return false
+  if (filter.include.length === 0) return true
+  for (var k = 0; k < filter.include.length; k++) if (own.indexOf(filter.include[k]) >= 0) return true
+  return false
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
@@ -302,6 +332,8 @@ if (typeof module !== "undefined") {
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
     pickWindow: pickWindow,
-    pickClickWindow: pickClickWindow
+    pickClickWindow: pickClickWindow,
+    categoryFilter: categoryFilter,
+    matchesCategories: matchesCategories
   }
 }
