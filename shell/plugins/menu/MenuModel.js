@@ -494,6 +494,7 @@ var GUARD_READERS = [
   "omarchy-default-editor",
   "omarchy-default-terminal",
   "omarchy-default-dictation",
+  "omarchy-default-work-surface",
   "omarchy-dns",
   "omarchy-dock background",
   "omarchy-dock position",
