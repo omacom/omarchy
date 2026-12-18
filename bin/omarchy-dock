@@ -5,6 +5,7 @@
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
+# omarchy:subcommand=tooltips [off|name|title] — Show a tooltip when the pointer rests on an app in the dock: its name, or its name with the window title; off by default; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
@@ -32,6 +33,10 @@ Usage: omarchy dock <command> [args...]
                                        clear, and auto is clear until the
                                        workspace has a window; prints the
                                        setting when given none
+  tooltips [off|name|title]            Tooltip over an app in the dock: its name,
+                                       or its name with the window title; off
+                                       unless set; prints the setting when
+                                       given none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
@@ -159,6 +164,19 @@ cmd_background() {
   sync_glass
 }
 
+# The tooltip over an app is off unless chosen.
+cmd_tooltips() {
+  if (( $# == 0 )); then
+    jq -r '.dock.tooltips // "off"' "$(source_file)"
+    return
+  fi
+
+  local tooltips="$1"
+  (( $# == 1 )) || fail "tooltips takes a single value"
+  [[ $tooltips =~ ^(off|name|title)$ ]] || fail "tooltips must be off, name, or title"
+  commit "$NORMALIZE | .dock.tooltips = \$tooltips" --arg tooltips "$tooltips"
+}
+
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
   commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
@@ -172,6 +190,7 @@ case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
+  tooltips) cmd_tooltips "$@" ;;
   sync-glass) sync_glass || fail "could not change the blur behind the dock" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;

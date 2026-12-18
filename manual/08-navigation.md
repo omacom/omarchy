@@ -115,6 +115,7 @@ The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a term
 | _Layout_ | Sets [the default layout](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
 | _Visibility_ | Keeps the dock always on, has the first app hide it, or keeps it always hidden | _Appearance > Dock > Dock Visibility_ | `omarchy dock visibility always` |
 | _Background_ | Keeps the icons _Glassy_ or _Clear_ always | _Appearance > Dock > Dock Background_ | `omarchy dock background glassy` |
+| _Tooltips_ | Shows the app's name, or its name and window title, when the pointer rests on an icon; off by default | | `omarchy dock tooltips name` |
 
 Unless you set a background, the icons stand bare on an empty workspace, and on a glassy shelf that blurs whatever is behind them once the workspace has a window.
 
