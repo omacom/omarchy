@@ -6,6 +6,7 @@
 set -e
 
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+ICON_FILE=""
 
 safe_icon_name() {
   printf '%s\n' "$1" \
@@ -39,14 +40,14 @@ icon_name_from_ref() {
 
 install_user_icon() {
   local source="$1"
-  local name="$2"
   local ext="${source##*.}"
 
   [[ $ext == "$source" ]] && ext="png"
+  ICON_VALUE="$2"
+  ICON_FILE="$ICON_DIR/$ICON_VALUE.$ext"
   mkdir -p "$ICON_DIR"
-  cp "$source" "$ICON_DIR/$name.$ext"
+  cp "$source" "$ICON_FILE"
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
-  printf '%s\n' "$name"
 }
 
 download_icon() {
@@ -150,6 +151,7 @@ if (( $# < 3 )); then
   if fetch_site_icon "$APP_URL" "$ICON_DIR/$ICON_VALUE.png"; then
     gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
     ICON_REF="$ICON_VALUE"
+    ICON_FILE="$ICON_DIR/$ICON_VALUE.png"
   else
     ICON_REF=$(gum input --prompt "$(omarchy-i18n tui.iconPrompt)" --placeholder "$(omarchy-i18n webapp.iconPlaceholder)")
   fi
@@ -182,6 +184,7 @@ if [[ -z $ICON_REF ]]; then
     echo "Error: Failed to download icon."
     exit 1
   fi
+  ICON_FILE="$ICON_DIR/$ICON_VALUE.png"
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
 elif [[ $ICON_REF =~ ^https?:// ]]; then
   ICON_VALUE=$(safe_icon_name "$APP_NAME")
@@ -190,9 +193,10 @@ elif [[ $ICON_REF =~ ^https?:// ]]; then
     echo "Error: Failed to download icon."
     exit 1
   fi
+  ICON_FILE="$ICON_DIR/$ICON_VALUE.png"
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
 elif [[ -f $ICON_REF ]]; then
-  ICON_VALUE=$(install_user_icon "$ICON_REF" "$(safe_icon_name "$APP_NAME")")
+  install_user_icon "$ICON_REF" "$(safe_icon_name "$APP_NAME")"
 else
   # Bundled Omarchy icons are package-owned under /usr/share/icons/hicolor.
   # Accept either "HEY" or the historical "HEY.png" argument form.
@@ -228,6 +232,17 @@ Type=Application
 Icon=$icon_field
 StartupNotify=true
 EOF
+
+# A reinstall can change the icon's extension or switch to a bundled icon, so
+# drop every icon an earlier install left under this app's name, unless the
+# icon was picked by that name and is one of them. Only one extension follows
+# the name, so another app's foo.bar.png is never taken for foo's.
+icon_name=$(safe_icon_name "$APP_NAME")
+if [[ -n $icon_name && ( -n $ICON_FILE || $ICON_VALUE != "$icon_name" ) ]]; then
+  for icon in "$ICON_DIR/$icon_name".*; do
+    [[ $icon == "$ICON_FILE" || ${icon#"$ICON_DIR/$icon_name."} == *.* ]] || rm -f -- "$icon"
+  done
+fi
 
 # Add mime types if provided
 if [[ -n $MIME_TYPES ]]; then
