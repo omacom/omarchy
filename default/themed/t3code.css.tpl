@@ -106,7 +106,10 @@ html, body { font-family: var(--font-sans) !important; }
   box-shadow: none !important;
 }
 
-::-webkit-scrollbar { width: 8px; height: 8px; }
+/* T3 Code keeps a lane of this width clear of its top fade, so widen the
+   variable rather than the scrollbar alone, or the fade covers its edge. */
+:root { --app-scrollbar-width: 8px; }
+::-webkit-scrollbar { width: var(--app-scrollbar-width); height: var(--app-scrollbar-width); }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: {{ muted }}; border-radius: var(--omarchy-radius); }
 ::-webkit-scrollbar-thumb:hover { background: {{ dark_foreground }}; }
