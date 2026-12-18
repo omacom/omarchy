@@ -13,6 +13,7 @@ New collectors build on the shared module, [`shell/plugins/agents/collectors.py`
   - `--force` (a person pressing refresh) reuses nothing.
 - The record is printed on stdout. Diagnostics go to stderr and never carry a credential.
 - A collector never writes to an agent's own files. Credentials are only read, and a token is refreshed only where the agent's own CLI does the same under its lock, never by rewriting another harness's store.
+- A collector gets two minutes. `omarchy-agent-usage-update` stops one that runs longer, along with its process group, writes nothing for it, and leaves its last record in place. `timeout` reports that as status 124, or 137 when it had to kill, so a collector never exits 124 itself.
 
 ## The shared module
 
