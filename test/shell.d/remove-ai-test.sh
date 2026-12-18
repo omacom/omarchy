@@ -106,6 +106,30 @@ mkdir -p "$HOME/Documents"
 [[ -d $HOME/Documents ]] || fail "LM Studio removal refuses a pointer aimed at the home directory"
 pass "LM Studio removal refuses a pointer aimed at the home directory"
 
+# The manager may load its units from a different config root than the remover.
+cat >"$tmp_dir/bin/systemctl" <<'SCRIPT'
+#!/bin/bash
+case "$2" in
+show)
+  case "$3" in
+  --property=FragmentPath) printf '%s\n' "${TEST_T3_UNIT:-}" ;;
+  --property=ActiveState) printf '%s\n' "${TEST_T3_ACTIVE:-inactive}" ;;
+  *) exit 2 ;;
+  esac
+  ;;
+disable)
+  [[ $* == "--user disable --now t3code.service" ]] || exit 2
+  [[ -d $HOME/.t3/runtime && -f $TEST_T3_UNIT ]] || exit 2
+  printf 'disabled\n' >>"$TEST_LOG"
+  [[ ${TEST_T3_STOP_FAIL:-0} == 0 ]] || exit 1
+  rm -f "${TEST_T3_UNIT%/*}/default.target.wants/t3code.service"
+  ;;
+daemon-reload|reset-failed) ;;
+*) exit 2 ;;
+esac
+SCRIPT
+chmod +x "$tmp_dir/bin/systemctl"
+
 # T3 Code bootstraps the agents it drives; their state outlives it.
 fresh_home
 mkdir -p "$HOME/.config/t3code" "$HOME/.t3" "$HOME/.grok" "$HOME/.local/share/opencode" "$HOME/.npm"
@@ -146,6 +170,78 @@ echo "#!/bin/sh" >"$HOME/.local/bin/t3"
 "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
 [[ -f $HOME/.local/bin/t3 ]] || fail "T3 Code removal keeps a t3 the user put there"
 pass "T3 Code removal keeps a t3 the user put there"
+
+# T3 Code's own unit uses the versioned runtime that removal deletes.
+unset XDG_CONFIG_HOME
+
+seed_t3_service() {
+  fresh_home
+  : >"$TEST_LOG"
+  export TEST_T3_UNIT="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/t3code.service"
+  mkdir -p "${TEST_T3_UNIT%/*}/default.target.wants" "$HOME/.t3/"{bin,runtime,userdata}
+  printf '[Unit]\nDescription=T3 Code server\n[Service]\nEnvironment=T3CODE_HOME=%s\nExecStart=%s/runtime/versions/0.1.14/t3 __service-launcher\n[Install]\nWantedBy=default.target\n' \
+    "$1" "$1" >"$TEST_T3_UNIT"
+  ln -s ../t3code.service "${TEST_T3_UNIT%/*}/default.target.wants/t3code.service"
+}
+
+seed_t3_service "$tmp_dir/home/.t3"
+cat >"$HOME/.t3/bin/t3" <<'SCRIPT'
+#!/bin/bash
+[[ -d $HOME/.t3/userdata && -L ${TEST_T3_UNIT%/*}/default.target.wants/t3code.service ]] || exit 2
+printf 't3:%s\n' "$*" >>"$TEST_LOG"
+SCRIPT
+chmod +x "$HOME/.t3/bin/t3"
+"$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+[[ ! -e $TEST_T3_UNIT && ! -L ${TEST_T3_UNIT%/*}/default.target.wants/t3code.service && ! -e $HOME/.t3 ]] ||
+  fail "T3 Code removal takes its background service out of startup before deleting its runtime"
+[[ $(cat "$TEST_LOG") == "$(printf 't3:connect unlink --base-dir %s/.t3\ndisabled\ndrop:t3code-bin t3code-nightly-bin' "$HOME")" ]] ||
+  fail "T3 Code removal unlinks Connect while the service and runtime still exist"
+pass "T3 Code removal unlinks Connect and removes the service before deleting the runtime"
+
+export XDG_CONFIG_HOME="$tmp_dir/config home"
+seed_t3_service "$tmp_dir/home/.t3"
+XDG_CONFIG_HOME="$tmp_dir/remover config" "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null 2>"$tmp_dir/t3-warning"
+[[ ! -e $TEST_T3_UNIT && ! -L ${TEST_T3_UNIT%/*}/default.target.wants/t3code.service && ! -e $HOME/.t3 ]] ||
+  fail "T3 Code removal follows the manager's unit file when the remover uses a different XDG config root"
+grep -q 'deregister it from your T3 Connect account' "$tmp_dir/t3-warning" ||
+  fail "T3 Code removal tells the user how to deregister if the CLI is missing"
+unset XDG_CONFIG_HOME
+pass "T3 Code removal follows the manager's unit file and works without a CLI"
+
+seed_t3_service "$tmp_dir/home/.t3"
+mv "$HOME/.t3" "$tmp_dir/linked-t3-home"
+ln -s "$tmp_dir/linked-t3-home" "$HOME/.t3"
+printf '#!/bin/bash\nprintf "linked-cli\\n" >>"$TEST_LOG"\n' >"$HOME/.t3/bin/t3"
+chmod +x "$HOME/.t3/bin/t3"
+"$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null 2>"$tmp_dir/t3-warning"
+[[ ! -e $TEST_T3_UNIT && ! -L $HOME/.t3 && -d $tmp_dir/linked-t3-home/runtime ]] ||
+  fail "T3 Code removal stops a service using a symlinked home and keeps the link target"
+grep -q 'deregister it from your T3 Connect account' "$tmp_dir/t3-warning" &&
+  ! grep -qx 'linked-cli' "$TEST_LOG" ||
+  fail "T3 Code removal tells the user how to deregister without running the CLI in the linked home"
+pass "T3 Code removal stops a service using a symlinked home and keeps the link target"
+
+seed_t3_service "$tmp_dir/home/.t3"
+rm -f "$TEST_T3_UNIT"
+TEST_T3_ACTIVE=active "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null 2>&1 &&
+  fail "T3 Code removal must stop if its active service has no unit file"
+[[ -d $HOME/.t3/runtime && ! -s $TEST_LOG ]] ||
+  fail "T3 Code removal preserves the runtime when it cannot inspect the active unit"
+pass "T3 Code removal keeps the runtime when its active unit file is missing"
+
+seed_t3_service "$tmp_dir/home/.t3"
+TEST_T3_STOP_FAIL=1 "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null 2>&1 &&
+  fail "T3 Code removal must stop if it cannot stop the service"
+[[ -f $TEST_T3_UNIT && -d $HOME/.t3/runtime ]] ||
+  fail "T3 Code removal keeps the service and runtime when the stop fails"
+pass "T3 Code removal keeps the runtime when it cannot stop the service"
+
+seed_t3_service "$tmp_dir/home/another-t3"
+mkdir -p "$HOME/another-t3/runtime"
+"$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null 2>&1
+[[ -f $TEST_T3_UNIT && -L ${TEST_T3_UNIT%/*}/default.target.wants/t3code.service && -d $HOME/another-t3/runtime ]] ||
+  fail "T3 Code removal does not disable a service for another T3 home"
+pass "T3 Code removal keeps an independent T3 home and service"
 
 # Perplexity's other products (the CLI, Comet) share the perplexity-* prefix;
 # the desktop app owns only its rpc-server runtime and Electron caches. The
