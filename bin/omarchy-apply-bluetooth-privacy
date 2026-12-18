@@ -1,6 +1,7 @@
 #!/bin/bash
 
-# omarchy:summary=Turn on BlueZ device privacy so Bluetooth LE controllers keep their pairing
+# omarchy:summary=Turn on BlueZ device privacy and bounded pairing timeouts
+# omarchy:args=[--check] [--no-restart] [--timeouts-only]
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
 
@@ -14,15 +15,34 @@ set -e
 # distribute the identity key, which is why the same controller works there.
 # `Privacy = device` makes the kernel distribute it.
 #
-# Any explicit setting, off included, is someone's choice and is left alone:
-# migrations run once per user, so replacing an `off` would undo it for the
-# whole machine every time another account updates.
+# BlueZ also defaults PairableTimeout to 0 (indefinitely pairable), which
+# combined with bt-agent -c NoInputNoOutput allows zero-click proximity pairing
+# if Pairable stays enabled at rest (#7889). Set bounded timeouts
+# (PairableTimeout = 60, DiscoverableTimeout = 180) unless already configured.
+#
+# Any explicit setting (including Privacy = off or PairableTimeout = 0) is the
+# administrator's choice and is left alone: migrations run once per user, so
+# overwriting explicit values would undo them on every account's update.
 
 conf=/etc/bluetooth/main.conf
 
 # --no-restart leaves the change for bluetoothd's next start instead of dropping live connections now.
+# --timeouts-only configures PairableTimeout / DiscoverableTimeout without changing Privacy.
+check_only=0
 restart=true
-[[ ${1:-} == --no-restart ]] && restart=false
+timeouts_only=0
+
+for arg in "$@"; do
+  case $arg in
+    --check) check_only=1 ;;
+    --no-restart) restart=false ;;
+    --timeouts-only) timeouts_only=1 ;;
+    *)
+      echo "Usage: omarchy-apply-bluetooth-privacy [--check] [--no-restart] [--timeouts-only]" >&2
+      exit 1
+      ;;
+  esac
+done
 
 as_root() {
   if (( EUID == 0 )); then
@@ -45,7 +65,7 @@ daemon_predates_conf() {
 }
 
 if [[ ! -f $conf ]]; then
-  [[ ${1:-} == --check ]] && exit 1
+  (( check_only )) && exit 1
   echo "No $conf to configure; skipping Bluetooth privacy."
   exit 0
 fi
@@ -61,32 +81,69 @@ current=$(awk '
   END { print value }
 ' "$conf")
 
-# --check answers whether privacy is decided and in effect, so the Xbox menu entry can offer it until then.
-if [[ ${1:-} == --check ]]; then
-  [[ -n $current ]] || exit 1
-  [[ $current == "device" ]] && daemon_predates_conf && exit 1
+has_pairable=$(awk '
+  /^[[:space:]]*\[/ { section = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", section) }
+  section == "[General]" && /^[[:space:]]*PairableTimeout[[:space:]]*=/ { found = 1 }
+  END { print found + 0 }
+' "$conf")
+
+has_discoverable=$(awk '
+  /^[[:space:]]*\[/ { section = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", section) }
+  section == "[General]" && /^[[:space:]]*DiscoverableTimeout[[:space:]]*=/ { found = 1 }
+  END { print found + 0 }
+' "$conf")
+
+# --check answers whether target settings are decided and in effect, so the Xbox menu entry can offer it until then.
+if (( check_only )); then
+  if (( timeouts_only )); then
+    (( has_pairable && has_discoverable )) || exit 1
+  else
+    [[ -n $current ]] && (( has_pairable && has_discoverable )) || exit 1
+  fi
+  daemon_predates_conf && exit 1
   exit 0
 fi
 
-if [[ $current == "off" ]]; then
-  echo "Bluetooth privacy is turned off in $conf; leaving it. Bluetooth LE Xbox controllers won't keep their pairing until it is set to device."
-elif [[ -n $current ]]; then
-  echo "Bluetooth privacy is already set ($current); leaving it."
-  if $restart && [[ $current == "device" ]] && daemon_predates_conf; then
-    as_root systemctl try-restart bluetooth.service
+add_privacy=0
+if (( ! timeouts_only )); then
+  if [[ $current == "off" ]]; then
+    echo "Bluetooth privacy is turned off in $conf; leaving it. Bluetooth LE Xbox controllers won't keep their pairing until it is set to device."
+  elif [[ -n $current ]]; then
+    echo "Bluetooth privacy is already set ($current); leaving it."
+  else
+    echo "Enabling Bluetooth device privacy. Bluetooth LE devices paired before this may need pairing again."
+    add_privacy=1
   fi
-else
-  echo "Enabling Bluetooth device privacy. Bluetooth LE devices paired before this may need pairing again."
+fi
 
-  updated=$(awk '
+add_pairable=$(( ! has_pairable ))
+add_discoverable=$(( ! has_discoverable ))
+
+if (( add_privacy || add_pairable || add_discoverable )); then
+  if (( ! add_privacy )); then
+    echo "Setting bounded BlueZ pairing and discovery timeouts in $conf."
+  fi
+
+  updated=$(awk \
+    -v add_privacy="$add_privacy" \
+    -v add_pairable="$add_pairable" \
+    -v add_discoverable="$add_discoverable" '
     /^[[:space:]]*\[/ { section = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", section) }
-    section == "[General]" && /^[[:space:]]*Privacy[[:space:]]*=/ { next }
     { print }
     section == "[General]" && !added && /^[[:space:]]*\[/ {
-      print "Privacy = device"
+      if (add_privacy) print "Privacy = device"
+      if (add_pairable) print "PairableTimeout = 60"
+      if (add_discoverable) print "DiscoverableTimeout = 180"
       added = 1
     }
-    END { if (!added) printf "\n[General]\nPrivacy = device\n" }
+    END {
+      if (!added) {
+        printf "\n[General]\n"
+        if (add_privacy) printf "Privacy = device\n"
+        if (add_pairable) printf "PairableTimeout = 60\n"
+        if (add_discoverable) printf "DiscoverableTimeout = 180\n"
+      }
+    }
   ' "$conf")
 
   # Write beside the real file and rename, so an interrupted write never
@@ -107,4 +164,6 @@ else
   else
     echo "It takes effect the next time Bluetooth starts, after a reboot at the latest."
   fi
+elif $restart && daemon_predates_conf; then
+  as_root systemctl try-restart bluetooth.service
 fi

@@ -1,4 +1,4 @@
-FIREWALL_RULES_VERSION="1"
+FIREWALL_RULES_VERSION="2"
 FIREWALL_STAMP="${OMARCHY_FIREWALL_STAMP:-/var/lib/omarchy/firewall-rules-version}"
 
 # Turn on Docker protections. ufw-docker refuses to install its after.rules
@@ -37,7 +37,10 @@ EOF
   return "$status"
 }
 
-if [[ ! -f $FIREWALL_STAMP || $(<"$FIREWALL_STAMP") != "$FIREWALL_RULES_VERSION" ]]; then
+current_version=""
+[[ -f $FIREWALL_STAMP ]] && current_version=$(<"$FIREWALL_STAMP")
+
+if [[ -z $current_version ]]; then
   # Allow nothing in, everything out.
   ufw default deny incoming
   ufw default allow outgoing
@@ -46,11 +49,26 @@ if [[ ! -f $FIREWALL_STAMP || $(<"$FIREWALL_STAMP") != "$FIREWALL_RULES_VERSION"
   ufw allow 53317/udp
   ufw allow 53317/tcp
 
-  # Allow Docker containers to use DNS on host.
-  ufw allow in proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 comment 'allow-docker-dns'
-  ufw allow in proto udp from 192.168.0.0/16 to 172.17.0.1 port 53 comment 'allow-docker-dns'
+  # Allow Docker containers to use DNS on host, scoped to Docker bridge
+  # interfaces so weak-host UDP/53 queries arriving on Wi-Fi/Ethernet cannot
+  # reach systemd-resolved's 172.17.0.1 stub.
+  ufw allow in on docker0 proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 comment 'allow-docker-dns'
+  ufw allow in on br-+ proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 comment 'allow-docker-dns'
+  ufw allow in on br-+ proto udp from 192.168.0.0/16 to 172.17.0.1 port 53 comment 'allow-docker-dns'
 
   install_ufw_docker_rules
+
+  mkdir -p "$(dirname "$FIREWALL_STAMP")"
+  printf '%s\n' "$FIREWALL_RULES_VERSION" >"$FIREWALL_STAMP"
+elif [[ $current_version == "1" ]]; then
+  # Upgrade v1 rules (e.g. pre-baked root images or reruns) without resetting
+  # default policies or re-opening LocalSend (53317).
+  ufw --force delete allow in proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 >/dev/null 2>&1 || true
+  ufw --force delete allow in proto udp from 192.168.0.0/16 to 172.17.0.1 port 53 >/dev/null 2>&1 || true
+
+  ufw allow in on docker0 proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 comment 'allow-docker-dns'
+  ufw allow in on br-+ proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 comment 'allow-docker-dns'
+  ufw allow in on br-+ proto udp from 192.168.0.0/16 to 172.17.0.1 port 53 comment 'allow-docker-dns'
 
   mkdir -p "$(dirname "$FIREWALL_STAMP")"
   printf '%s\n' "$FIREWALL_RULES_VERSION" >"$FIREWALL_STAMP"
