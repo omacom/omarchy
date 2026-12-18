@@ -613,7 +613,7 @@ Item {
           }
         }
 
-        Image {
+        ColorManagedImage {
           id: outgoingFrame
           anchors.fill: parent
           source: root.themeBackground ? Util.fileUrl(root.themeBackground) : ""

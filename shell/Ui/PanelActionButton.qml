@@ -78,7 +78,7 @@ BorderSurface {
 
   Behavior on color { ColorAnimation { duration: Style.duration(60) } }
 
-  Image {
+  ColorManagedImage {
     visible: root.iconSource !== ""
     anchors.centerIn: parent
     width: Math.round(root.fontSize * 1.15)

@@ -52,8 +52,7 @@ drain_pending_video_thumbnails() {
 }
 
 # Resolve signatures, index lookups, and thumbnail hashes in one pass instead
-# of forking stat/awk/md5sum per file, and only compute legacy content hashes
-# when cache_dir actually holds unmatched .jpg thumbnails.
+# of forking stat/awk/md5sum per file.
 {
   while IFS= read -r dir; do
     [[ -n $dir && -d $dir ]] || continue
@@ -97,7 +96,6 @@ except OSError:
 
 raw_paths = sys.stdin.buffer.read().split(b"\0")
 entries = []
-matched_jpgs = set()
 
 for raw in raw_paths:
   if not raw:
@@ -111,13 +109,10 @@ for raw in raw_paths:
   h = indexed.get((image, sig))
   if not h:
     h = hashlib.md5(f"{image}\t{sig}".encode("utf-8", "surrogateescape")).hexdigest()
-  jpg_name = f"{h}.jpg"
-  if jpg_name in cached_jpgs:
-    matched_jpgs.add(jpg_name)
   is_video = image.lower().endswith(VIDEO_EXTS)
+  jpg_name = f"{h}.jpg" if is_video else f"{h}-srgb.jpg"
   entries.append((image, is_video, os.path.join(cache_dir, jpg_name), jpg_name))
 
-has_legacy_candidates = bool(cached_jpgs - matched_jpgs)
 pending = []
 resolved = []
 
@@ -129,19 +124,7 @@ for image, is_video, thumbnail, jpg_name in entries:
       pending.append((image, thumbnail))
       resolved.append((image, True, thumbnail))
   else:
-    if jpg_name in cached_jpgs:
-      resolved.append((image, False, thumbnail))
-    else:
-      chosen = image
-      if has_legacy_candidates:
-        try:
-          with open(image, "rb") as f:
-            legacy_name = hashlib.file_digest(f, "md5").hexdigest() + ".jpg"
-          if legacy_name in cached_jpgs:
-            chosen = os.path.join(cache_dir, legacy_name)
-        except OSError:
-          pass
-      resolved.append((image, False, chosen))
+    resolved.append((image, False, thumbnail if jpg_name in cached_jpgs else image))
 
 if pending:
   with open(pending_path, "wb") as pf:
