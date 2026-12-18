@@ -297,6 +297,7 @@ cat >"$stub_dir/git" <<'STUB'
 #!/bin/bash
 : "${GIT_CALLS:=/dev/null}"
 { printf '<%s>' "$@"; printf '\n'; } >>"$GIT_CALLS"
+[[ ${2:-} != "${GIT_FAILS_IN:-none}" ]]
 STUB
 chmod +x "$stub_dir/git"
 
@@ -356,6 +357,17 @@ pulled=$(<"$git_calls")
 [[ $pulled == "<-C><$many/tokyo night><pull>"$'\n'"<-C><$many/zen><pull>" ]] ||
   fail "omarchy-theme-update pulls each clone by its whole path" "got: $pulled"
 pass "omarchy-theme-update pulls each clone by its whole path"
+
+# The terminal the menu opens says Done! or Failed! from the exit status, so a
+# pull that failed has to fail the update even when a later theme pulled fine.
+: >"$git_calls"
+if HOME="$themes_home/many" LC_ALL=C GIT_CALLS="$git_calls" GIT_FAILS_IN="$many/tokyo night" PATH="$ROOT/bin:$stub_dir:$PATH" \
+  "$ROOT/bin/omarchy-theme-update" >/dev/null 2>&1; then
+  fail "omarchy-theme-update fails when a theme fails to pull"
+fi
+[[ $(<"$git_calls") == "$pulled" ]] ||
+  fail "omarchy-theme-update still pulls the themes after one that failed" "got: $(<"$git_calls")"
+pass "omarchy-theme-update fails when a theme fails to pull, after pulling the rest"
 
 # The package set is cached across batches, keyed on the local database
 # directory. Each case gets its own runtime dir and database, and a pacman
