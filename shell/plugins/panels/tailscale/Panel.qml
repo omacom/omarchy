@@ -822,7 +822,7 @@ Panel {
                 fontFamily: root.fontFamily
                 outlined: true
                 hasCursor: root.hasStop("addAccount", 0, "addBridge")
-                enabled: !tailscale.addingBridge && tailscale.bridgePendingTailnet === ""
+                enabled: tailscale.bridgePendingTailnet === ""
                 onHovered: function(on) { if (on) root.setAddAccountCursor("addBridge") }
                 onClicked: tailscale.addBridge()
               }

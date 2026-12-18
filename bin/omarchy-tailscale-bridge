@@ -281,21 +281,54 @@ cleanup_stage() {
   _stage="" _stage_pid="" _stage_up=""
 }
 
+# A sign-in that failed or was abandoned in the browser leaves its add waiting
+# on `tailscale up` for up to ten minutes. Starting again supersedes it, and
+# clears any staging directory a killed add left behind.
+supersede_stages() {
+  local dir owner daemon
+  for dir in "$STATE_ROOT"/.staging-*; do
+    [[ -d $dir ]] || continue
+    owner=$(cat "$dir/owner" 2>/dev/null || true)
+    if [[ $owner =~ ^[1-9][0-9]*$ ]] && grep -zEq '(^|/)omarchy-tailscale-bridge$' "/proc/$owner/cmdline" 2>/dev/null; then
+      kill "$owner" 2>/dev/null || true
+      for _ in {1..30}; do
+        kill -0 "$owner" 2>/dev/null || break
+        sleep 0.1
+      done
+      # A signed-in add may still be promoting this state.
+      if kill -0 "$owner" 2>/dev/null; then
+        continue
+      fi
+    fi
+    for daemon in $(pgrep -x tailscaled); do
+      if grep -zFxq -- "--statedir=$dir" "/proc/$daemon/cmdline" 2>/dev/null; then
+        kill "$daemon" 2>/dev/null || true
+      fi
+    done
+    rm -rf "$dir"
+  done
+}
+
 # Bridge a tailnet without knowing its name up front: sign in using a staging
 # userspace tailscaled so the primary Tailscale connection is never touched,
 # then promote the authenticated state into the real bridge directory.
 add_new() {
-  local current_tailnet rules_before status url tailnet magicdns name attempt="$$.$SRANDOM"
+  local current_tailnet rules_before status url tailnet magicdns name stage_lock attempt="$$.$SRANDOM"
   current_tailnet=$(tailscale status --json --peers=false 2>/dev/null | jq -r 'select(.BackendState == "Running") | .CurrentTailnet.Name // empty' || true)
   rules_before=$(browser_rules)
 
   mkdir -p "$STATE_ROOT"
-  _stage=$(mktemp -d "$STATE_ROOT/.staging-XXXXXX")
-  chmod 700 "$_stage"
   trap cleanup_stage EXIT
+  trap 'exit 1' INT TERM HUP
+  exec {stage_lock}>"$STATE_ROOT/.staging.lock"
+  flock "$stage_lock"
+  supersede_stages
+  _stage=$(mktemp -d "$STATE_ROOT/.staging-XXXXXX")
+  echo "$$" >"$_stage/owner"
 
-  tailscaled --tun=userspace-networking --statedir="$_stage" --socket="$_stage/tailscaled.sock" --port=0 --no-logs-no-support >/dev/null 2>&1 &
+  tailscaled --tun=userspace-networking --statedir="$_stage" --socket="$_stage/tailscaled.sock" --port=0 --no-logs-no-support {stage_lock}>&- >/dev/null 2>&1 &
   _stage_pid=$!
+  exec {stage_lock}>&-
   wait_for_socket "$_stage/tailscaled.sock" "$_stage_pid" || { echo "Could not start staging Tailscale bridge daemon." >&2; exit 1; }
 
   tailscale --socket="$_stage/tailscaled.sock" up --hostname="$(uname -n)-bridge" --accept-dns=false --timeout=10m >/dev/null 2>&1 &
@@ -337,6 +370,10 @@ add_new() {
   wait "$_stage_pid" 2>/dev/null || true
   _stage_pid=""
   [[ -f $_stage/tailscaled.state ]] || { echo "Staging bridge did not persist its state." >&2; refresh_shell; exit 1; }
+
+  # A retry can end the sign-in, but once we stop an existing bridge we must
+  # finish replacing its state and bring the service back up.
+  trap ':' INT TERM HUP
 
   (
     flock 9
