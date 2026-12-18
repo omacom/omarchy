@@ -58,6 +58,10 @@ A theme switch only replaces that file: it never contacts Herdr, touches its `se
 
 The helper holds the theme-switch staging lock while it reads and publishes, so a queued run can't publish an older palette. A palette with unresolved or invalid colors keeps the last good theme and skips without failing the switch.
 
+## Antigravity desktop app
+
+`antigravity.json.tpl` generates the mode, background, foreground and accent seeds for the Antigravity desktop app, and `omarchy-theme-set-antigravity` merges them atomically into `$ANTIGRAVITY_CONFIG_DIR/config.json` (default `~/.gemini/config/config.json`) under `userSettings.themeMode` and `userSettings.customThemeSeeds{Dark,Light}` when that directory exists. Matching Omarchy theme names also select Antigravity's built-in Prism syntax preset unless a theme's own `antigravity.json` specifies `preset`. Antigravity's `language_server` watches `config.json` and retints running windows live without a restart. The helper preserves all other keys and `0600` permissions, holds the theme-switch staging lock while reading and publishing, and skips cleanly on unresolved colors or invalid JSON.
+
 ## What an installed theme may not ship
 
 `themes/<name>/` in this repo is Omarchy's own code and is trusted. So is a theme the user wrote by hand in `~/.config/omarchy/themes/<name>/`: it is their machine and their file, and both stage in full.
