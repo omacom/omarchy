@@ -127,6 +127,8 @@ pass "touchpad disable treats USB device names as data"
 
 HOME="$home_dir" XDG_STATE_HOME="$xdg_decoy" OMARCHY_PATH="$ROOT" MARKER="$marker" lua - <<'LUA'
 local seen = {}
+-- helpers.lua defines o before the toggles load.
+o = {}
 hl = {
   device = function(opts)
     table.insert(seen, opts)
@@ -134,8 +136,9 @@ hl = {
   -- toggles.lua goes on to restore workspace layouts, which looks at the open
   -- windows; these reloads have none. It also loads the saved monitor
   -- settings, which listen for monitors arriving, and asks for the titlebar
-  -- plugin, which every config load does.
+  -- plugin, which every config load does. Glassy reads whether blur was on.
   get_windows = function() return {} end,
+  get_config = function() return false end,
   on = function() end,
   plugin = { load = function() end },
 }
@@ -165,11 +168,14 @@ local poc = os.getenv("POC_NAME")
 local snippet = os.getenv("EVAL_SNIPPET")
 local seen, executed = {}, false
 
+-- helpers.lua defines o before the toggles load.
+o = {}
 hl = {
   device = function(opts)
     table.insert(seen, opts)
   end,
   get_windows = function() return {} end,
+  get_config = function() return false end,
   on = function() end,
   plugin = { load = function() end },
 }
@@ -249,9 +255,12 @@ printf 'elan-touchpad\n' >"$reload_state/touchpad-disabled-name"
 
 HOME="$reload_home" XDG_STATE_HOME="$reload_home/.local/state" OMARCHY_PATH="$ROOT" lua - <<'LUA'
 local disabled = {}
+-- helpers.lua defines o before the toggles load.
+o = {}
 hl = {
   device = function(opts) table.insert(disabled, opts) end,
   get_windows = function() return {} end,
+  get_config = function() return false end,
   on = function() end,
   plugin = { load = function() end },
 }
