@@ -420,11 +420,16 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'windowsForSource', 'windowForSource', 'mostRecent', 'brandsOf', 'wordIn', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
-// A regex property of Service.qml, as source text.
-function property(name) {
-  const m = source.match(new RegExp('property var ' + name + ':\\s*/(.*)/\\s*$', 'm'))
-  if (!m) throw new Error('Service.qml has no regex ' + name)
-  return m[1]
+// Load the browser matching properties from the same QML as the functions.
+function qmlProperty(name) {
+  const m = source.match(new RegExp('^  readonly property var ' + name + ':([^]*?)(?=\\n\\n)', 'm'))
+  if (!m) throw new Error('Service.qml has no property ' + name)
+  return vm.runInNewContext('(' + m[1].trim() + ')')
+}
+const sourceMatching = {
+  browserClasses: qmlProperty('browserClasses'),
+  browserSuffix: qmlProperty('browserSuffix'),
+  genericLabels: qmlProperty('genericLabels'),
 }
 
 function newCapacityScope() {
@@ -451,8 +456,7 @@ function newCapacityScope() {
     },
     Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
     lowDuration: 5000, normalDuration: 8000, maxDuration: 30000,
-    browserClasses: new RegExp(property('browserClasses')), browserSuffix: new RegExp(property('browserSuffix')),
-    genericLabels: { www: 1, app: 1, web: 1, my: 1, m: 1, mail: 1, com: 1, org: 1, net: 1, io: 1, co: 1, dev: 1, ai: 1, so: 1, site: 1, uk: 1 },
+    ...sourceMatching,
     Security: S, Delivery, Store, Markup: M,
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
     Qt: { callLater: f => later.push(f),
@@ -1354,7 +1358,8 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   const windows = [
     { wmClass: 'msedge-cifhbcnohmdccbgoicgdjpfamggdegmo-Default', title: 'Microsoft Teams (PWA) - Chat | Microsoft Teams', address: '0x1', focusOrder: 1 },
     { wmClass: 'microsoft-edge', title: 'Inbox - Outlook - Microsoft\u200b Edge', address: '0x2', focusOrder: 2 },
-    { wmClass: 'microsoft-edge', title: 'Weather - Microsoft\u200b Edge', address: '0x3', focusOrder: 3 }]
+    { wmClass: 'microsoft-edge', title: 'Weather - Microsoft\u200b Edge', address: '0x3', focusOrder: 3 },
+    { wmClass: 'code', title: 'Microsoft Teams notes', address: '0x5', focusOrder: 0 }]
   s.openWindows = () => windows
   assert.equal(s.windowForSource('teams.cloud.microsoft').address, '0x1')
   assert.equal(s.windowForSource('outlook.office.com').address, '0x2')
