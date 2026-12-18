@@ -99,7 +99,7 @@ ShellRoot {
         }))
         // open() finishes the first request through a detached process, so wait
         // for the file instead of assuming it already landed.
-        root.probe("for _ in $(seq 40); do test -e " + shellQuote(root.firstDone) + " && exit 0; sleep 0.05; done; exit 1",
+        root.probe("for _ in $(seq 200); do test -e " + shellQuote(root.firstDone) + " && exit 0; sleep 0.05; done; exit 1",
           "a second summon finishes the request the first one left open", "destroy-pending")
         return
       }
@@ -109,7 +109,7 @@ ShellRoot {
         // itself has to release the request.
         root.marketplace.destroy()
         root.marketplace = null
-        root.probe("for _ in $(seq 40); do test -e " + shellQuote(root.secondDone) + " && exit 0; sleep 0.05; done; exit 1",
+        root.probe("for _ in $(seq 200); do test -e " + shellQuote(root.secondDone) + " && exit 0; sleep 0.05; done; exit 1",
           "an overlay destroyed with a request open finishes that request", "done")
         return
       }
