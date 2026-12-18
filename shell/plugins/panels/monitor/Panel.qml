@@ -24,6 +24,7 @@ Panel {
   property string pendingBrightnessMonitor: ""
   property int pendingBrightnessPercent: 0
   property bool brightnessSetQueued: false
+  readonly property alias autoBrightness: autoBrightness
   property string internalMonitor: ""
   property string externalMonitor: ""
   property string focusedMonitor: ""
@@ -235,6 +236,7 @@ Panel {
     var list = []
     if (segments.length > 1) list.push("displays")
     if (currentBrightness >= 0) list.push("brightness")
+    if (autoBrightness.shown) list.push("automatic-brightness")
     list.push("textsize")
     if (current && current.scales.length > 0) list.push("scale")
     if (current && current.resolutions.length > 0) list.push("resolution")
@@ -250,6 +252,7 @@ Panel {
     if (section === "resolution") return current ? current.resolutions.length : 0
     if (section === "refresh") return current ? current.refreshes.length : 0
     if (section === "mirror") return mirrorModes.length
+    if (section === "automatic-brightness") return 1
     if (section === "layout") return 1
     return 0  // sliders: only the sentinel at -1
   }
@@ -299,6 +302,10 @@ Panel {
   }
 
   function activateCursor() {
+    if (focusSection === "automatic-brightness") {
+      autoBrightness.toggle()
+      return
+    }
     if (focusSection === "mirror" && selectedIndex >= 0 && selectedIndex < mirrorModes.length) {
       setMirror(mirrorModes[selectedIndex] === "mirror")
       return
@@ -368,6 +375,11 @@ Panel {
     target: "omarchy.monitor"
 
     function brightness(percent: string): string { return root.brightnessIpc(percent) }
+    function automaticBrightnessChanged() {
+      var panels = root.bar && typeof root.bar.moduleWidgets === "function"
+        ? root.bar.moduleWidgets(root.moduleName) : [root]
+      for (var i = 0; i < panels.length; i++) panels[i].autoBrightness.refresh()
+    }
     function state(): string { return root.stateIpc() }
     function open() { root.open() }
     function close() { root.close() }
@@ -681,6 +693,11 @@ Panel {
 
   onDisplaysChanged: clampCursor()
   onVisibleSectionsChanged: clampCursor()
+
+  AutoBrightness {
+    id: autoBrightness
+    panelOpen: root.opened
+  }
 
   // Only poll while the panel is open; the bar glyph tracks monitor count via
   // Quickshell.screens, and open-time refresh + Component.onCompleted cover the
@@ -1081,6 +1098,28 @@ Panel {
                 onHoveredChanged: if (hovered) root.pointAt("brightness", -1)
               }
             }
+          }
+
+          PanelSeparator {
+            visible: autoBrightness.shown
+            foreground: root.bar.foreground
+          }
+
+          Toggle {
+            id: automaticBrightnessToggle
+            visible: autoBrightness.shown
+            width: parent.width
+            label: Commons.I18n.t("monitor.automaticBrightness")
+            description: autoBrightness.active ? Commons.I18n.t("monitor.automaticBrightnessActive") : Commons.I18n.t("monitor.automaticBrightnessHint")
+            checked: autoBrightness.enabled
+            enabled: !autoBrightness.busy
+            opacity: enabled ? 1.0 : 0.65
+            hasCursor: root.cursorActive && root.focusSection === "automatic-brightness"
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+            onClicked: autoBrightness.toggle()
+            onHovered: function(isHovered) { if (isHovered) root.pointAt("automatic-brightness", 0) }
+            onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(automaticBrightnessToggle)
           }
 
           // ---------- Text size ----------
