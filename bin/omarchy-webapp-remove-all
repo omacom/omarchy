@@ -4,9 +4,10 @@
 
 set -e
 
-APP_DIR="${1:-$HOME/.local/share/applications}"
-ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
-OLD_ICON_DIR="$HOME/.local/share/applications/icons"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+APP_DIR="${1:-$DATA_HOME/applications}"
+ICON_DIR="$DATA_HOME/icons/hicolor/256x256/apps"
+OLD_ICON_DIR="$DATA_HOME/applications/icons"
 
 echo "Scanning for web apps in $APP_DIR..."
 
@@ -33,5 +34,8 @@ done
 if omarchy-cmd-present update-desktop-database; then
   update-desktop-database "$APP_DIR" &>/dev/null || true
 fi
+
+omarchy-theme-set-icons || true
+gtk-update-icon-cache "$DATA_HOME/icons/hicolor" &>/dev/null || true
 
 echo "Web apps removed successfully."
