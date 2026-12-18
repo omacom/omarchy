@@ -53,8 +53,12 @@ def recommended_voice(language):
   return best if best and best[0] is not None else None
 
 
+# The Omarchy logo in the omarchy icon font.
+OMARCHY_LOGO = "\ue900"
+
+
 def notify(summary, body="", *, options=(), actions=()):
-  command = ["omarchy-notification-send", "-g", "󰍬", "--body-text", body, *options, summary, *actions]
+  command = ["omarchy-notification-send", "-g", OMARCHY_LOGO, "--body-text", body, *options, summary, *actions]
   try:
     return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=3)
   except (OSError, subprocess.TimeoutExpired):
