@@ -68,10 +68,18 @@ PanelWindow {
 
   Logo {
     id: logo
-    anchors.centerIn: parent
-    // Narrower than the logo on a portrait screen at scale 2.
-    width: Math.min(810, parent.width - 80)
-    height: width * 19 / 81
+
+    // 810 wide, but no wider than half the screen, which it nearly filled on
+    // a small panel at scale 2. Each cell of its 81x19 grid is a whole number
+    // of the display's pixels, on a whole pixel, so no seams show between
+    // them. omarchy-splashd sizes its own the same way.
+    readonly property real pixel: 1 / window.devicePixelRatio
+    readonly property int cell: Math.max(1, Math.floor(Math.min(810 * window.devicePixelRatio, Math.round(parent.width / pixel) / 2) / 81))
+
+    x: Math.floor((Math.round(parent.width / pixel) - 81 * cell) / 2) * pixel
+    y: Math.floor((Math.round(parent.height / pixel) - 19 * cell) / 2) * pixel
+    width: 81 * cell * pixel
+    height: 19 * cell * pixel
     color: window.colors.accent
   }
 

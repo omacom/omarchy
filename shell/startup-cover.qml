@@ -176,11 +176,21 @@ ShellRoot {
         Loader {
           id: logo
           active: !root.setupPicture
-          anchors.centerIn: parent
+          // Sized and placed as omarchy-splashd does its own (default/splash/ui/
+          // Splash.qml), in the display's pixels: 810 of the splash's wide, but no
+          // wider than half the screen, each cell of the 81x19 grid a whole number
+          // of pixels, on a whole pixel.
+          readonly property var monitor: Hyprland.monitorFor(cover.modelData)
+          readonly property real pixel: cover.splashUnit > 0 ? 1 / monitor.scale : 1
+          readonly property int widest: cover.splashUnit > 0 ? 810 * root.splashScale(monitor) : 810
+          readonly property int cell: Math.max(1, Math.floor(Math.min(widest, Math.round(parent.width / pixel) / 2) / 81))
+
+          x: Math.floor((Math.round(parent.width / pixel) - 81 * cell) / 2) * pixel
+          y: Math.floor((Math.round(parent.height / pixel) - 19 * cell) / 2) * pixel
           opacity: root.logoOpacity
           layer.enabled: true
-          width: Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
-          height: width * 19 / 81
+          width: 81 * cell * pixel
+          height: 19 * cell * pixel
           source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
           onLoaded: {
             item.color = Qt.binding(() => Commons.Color.splashAccent)
