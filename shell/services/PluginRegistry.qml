@@ -191,13 +191,25 @@ QtObject {
   }
 
   // A bar widget is on when it sits in the bar, whoever shipped it. That is a
-  // different question from isEnabled(), which decides whether the widget's
-  // component is loaded at all — a built-in stays loadable so it can be put
-  // back, and so a plugin that is both a widget and a menu (omarchy.menu)
-  // cannot be locked out of the shell by taking its button off the bar.
+  // different question from whether its component is loaded. A built-in stays
+  // loadable so it can be put back, and a plugin that is both a widget and a
+  // menu (omarchy.menu) cannot be locked out of the shell by taking its button
+  // off the bar. The loader asks barWidgetLoadable().
   function inBar(id) {
     var config = shellConfigProvider ? shellConfigProvider() : null
     return findEntryLocation(config, id).kind === "bar"
+  }
+
+  // A plugin that is also a full bar keeps isEnabled() false while another bar
+  // is selected, so its services and panels stay down. Its own widget still
+  // has to compile once that widget is placed on the bar that is showing.
+  function barWidgetLoadable(id) {
+    if (isEnabled(id)) return true
+    var manifest = installedPlugins[String(id)]
+    if (!manifest || !Array.isArray(manifest.kinds)) return false
+    if (manifest.kinds.indexOf("bar") === -1 || manifest.kinds.indexOf("bar-widget") === -1)
+      return false
+    return inBar(id)
   }
 
   // A manifest's "center" means beside the clock, so it lands in centerEnd, as
