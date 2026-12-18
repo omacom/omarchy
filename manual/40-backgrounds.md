@@ -24,12 +24,12 @@ The lock screen shows a still frame of a video background, the same way it shows
 
 ## Intros and loops
 
-A theme can give a still background two kinds of companion video. Neither shows up in the background picker.
+A theme can give a background companion videos. None of them show up in the background picker.
 
-| | Intro | Loop |
-| --- | --- | --- |
-| What it is | A short video that plays once, then returns to the still | A quiet version of the same picture that keeps moving, shown in the still's place |
-| File for `backgrounds/road.webp` | `backgrounds/intros/road.mp4` | `backgrounds/loops/road.mp4` |
-| When it plays | At boot, when switching to a theme with that background selected, and when choosing that background. Not when refreshing a theme. | All the time, after the intro if there is one. On battery, the still shows instead, and the loop comes back once you plug in. |
+| | Intro | Outro | Loop |
+| --- | --- | --- | --- |
+| What it is | A short video that plays once, then returns to the still (or hands over to a video background's first frame) | A short clip that plays from its background to black before the next background comes in | A quiet version of the same picture that keeps moving, shown in the still's place |
+| File for `backgrounds/road.webp` | `backgrounds/intros/road.mp4` | `backgrounds/outros/road.mp4` | `backgrounds/loops/road.mp4` |
+| When it plays | At boot (still backgrounds only; video backgrounds such as `backgrounds/road.mp4` do not play intros at boot yet), when switching to a theme with that background selected, and when choosing that background. Not when refreshing a theme. | When choosing a different background. Not when switching themes. | All the time, after the intro if there is one. On battery, the still shows instead, and the loop comes back once you plug in. |
 
-Choosing _Appearance > Animations Off_ turns off both intros and loops, and Omarchy does this by default in a virtual machine. To turn off just the intros, run `omarchy theme bg intro toggle`.
+Choosing _Appearance > Animations Off_ turns off intros, outros, and loops, and Omarchy does this by default in a virtual machine. To turn off just the intros, run `omarchy theme bg intro toggle`.
