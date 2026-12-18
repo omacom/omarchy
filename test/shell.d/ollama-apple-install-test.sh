@@ -5,7 +5,6 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command node
-require_command stat
 
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
@@ -18,8 +17,7 @@ ollama_action=$(node -e '
   process.stdout.write(items.find(item => item.id === "install.ai.cli.ollama").action)
 ')
 
-mkdir -p "$tmp_dir/bin" "$tmp_dir/sys"
-ln -s "$(type -P stat)" "$tmp_dir/sys/stat"
+mkdir -p "$tmp_dir/bin"
 cat >"$tmp_dir/bin/omarchy-install-app" <<'SCRIPT'
 #!/bin/bash
 printf '%s\n' "$2"
@@ -32,7 +30,7 @@ assert_ollama_package() {
   [[ -n $extra_bin ]] && path_prefix="$extra_bin:$path_prefix"
 
   local actual
-  actual=$(PATH="$path_prefix:$ROOT/bin:$tmp_dir/sys" /bin/bash -c "$ollama_action") ||
+  actual=$(PATH="$path_prefix:$ROOT/bin" /bin/bash -c "$ollama_action") ||
     fail "$description" "install.ai.cli.ollama exited non-zero"
 
   [[ $actual == "$expected" ]] ||
