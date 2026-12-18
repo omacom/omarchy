@@ -149,9 +149,10 @@ main() {
 
   # A wipe that cannot recreate @home has not wiped anything — the seller's
   # data would survive a "successful" factory reset.
-  log "recreating @home and @log"
+  log "recreating @home, @log, and @tmp"
   recreate_subvolume @home || abort "could not recreate @home"
   recreate_subvolume @log || abort "could not recreate @log"
+  recreate_subvolume @tmp || abort "could not recreate @tmp"
 
   repair_snapshots_dir
 
