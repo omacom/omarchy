@@ -95,7 +95,7 @@ login --from-sddm
 assert_login "SDDM's last user carries over without autologin" alice ""
 
 printf '[Autologin]\nUser=carol\n' >"$tree/etc/sddm.conf.d/autologin.conf"
-login --from-sddm
+login --from-sddm 2>/dev/null
 assert_login "an SDDM user whose account is gone leaves the login screen to nobody in particular" "" ""
 
 new_tree
@@ -139,3 +139,47 @@ printf '[Autologin]\nUser=alice\n' >"$tree/usr/lib/sddm/sddm.conf.d/00-vendor.co
 printf 'User=bob\n' >"$tree/etc/sddm.conf.d/10-headerless.conf"
 login --from-sddm
 assert_login "vendor sddm.conf.d autologin carries over and section resets per file" alice alice
+
+# Accounts from a directory (Entra, LDAP) have names Omarchy's own installer
+# never makes, and are signed in like any other.
+new_tree
+printf 'first.last@example.com:x:600000001:600000001::/home/first.last@example.com:/bin/bash\n' >>"$tree/etc/passwd"
+login first.last@example.com
+assert_login "a directory account's name (a UPN) is accepted" first.last@example.com ""
+
+login --no-autologin
+assert_login "--no-autologin keeps a directory account" first.last@example.com ""
+
+for name in 'a b' 'a"b' '$(id)' 'a;b' '-x' '.hidden'; do
+  if login "$name" 2>/dev/null; then
+    fail "a name greetd's command line can't carry is refused: $name" "$(cat "$config")"
+  fi
+done
+assert_login "names greetd's command line can't carry are refused" first.last@example.com ""
+
+# Asking for the user at the login screen, for machines several people (or
+# directory accounts) sign in to.
+ask_mode() {
+  grep -qx "command = \"$splash/greeter --ask-user\"" "$config"
+}
+login alice --autologin
+login --ask-user
+ask_mode && [[ -z $(autologin_user) ]] || fail "--ask-user asks for the user, without autologin" "$(cat "$config")"
+pass "--ask-user asks for the user, without autologin"
+
+login --no-autologin
+ask_mode || fail "--no-autologin keeps asking for the user" "$(cat "$config")"
+pass "--no-autologin keeps asking for the user"
+
+if login --ask-user --autologin 2>/dev/null; then
+  fail "--ask-user takes no autologin"
+fi
+pass "--ask-user takes no autologin"
+
+login --reset
+assert_login "--reset stops asking for the user" "" ""
+
+printf '[Autologin]\nUser=carol\n' >"$tree/etc/sddm.conf.d/autologin.conf"
+warning=$(login --from-sddm 2>&1 >/dev/null)
+[[ $warning == *"no such user: carol"* ]] || fail "dropping a carried user that is gone says so" "$warning"
+pass "dropping a carried user that is gone says so"
