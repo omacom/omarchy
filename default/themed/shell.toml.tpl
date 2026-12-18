@@ -22,6 +22,31 @@ size-vertical    = 28
 # current Hyprland active-border gradient.
 active-border            = "{{ shell_gradient hyprland_active_border accent }}"
 active-border-foreground = "{{ shell_gradient hyprland_active_border foreground }}"
+# Optional window look keys emitted into the generated hyprland.lua (user
+# looknfeel.lua and Appearance toggles load afterward and still win).
+# rounding                 = 0          # 0..32 px (shell cards and T3 Code follow)
+# rounding-power           = 2.0        # 2.0..10.0 (squircle curve)
+# border-size              = 2          # 0..8 px
+# gaps-in                  = 5          # 0..32 px
+# gaps-out                 = 10         # 0..64 px
+# dim-inactive             = false
+# dim-strength             = 0.1        # 0..0.5
+# shadow-range             = 24         # 0..80 px (0 disables shadow)
+# shadow-power             = 3          # 1..4
+# shadow-sharp             = false
+# shadow-lift              = 6          # 0..32 px offset away from light-angle
+# shadow-alpha             = 0.35       # 0..1
+# light-angle              = 135        # 0..359 deg counterclockwise from right
+# blur-variant             = "none"     # none | kawase | frost | acrylic
+# blur-size                = 6          # 1..20
+# blur-passes              = 2          # 1..6
+# glass-size               = 18         # 4..512 px (for frost)
+# glass-refraction         = 10         # 0..20 px (for frost)
+# acrylic-bulb             = 48         # 4..256 px (for acrylic)
+# acrylic-refraction       = 24         # 0..48 px (for acrylic)
+# acrylic-aberration       = 0.22       # 0..0.25 (for acrylic)
+# acrylic-clarity          = 0.36       # 0..1 (for acrylic)
+# acrylic-tint-alpha       = 0.38       # 0..1 (tinted from theme background)
 
 [controls]
 # Shared state tokens for interactive control chrome (buttons, dropdowns,

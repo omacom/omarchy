@@ -388,3 +388,66 @@ else
   (( status != 124 )) || fail "omarchy-theme-color hangs when --file has no value"
 fi
 pass "omarchy-theme-color fails cleanly when --file lacks a value"
+
+# Themes without [hyprland] visual keys or [motion] leave hyprland.lua untouched.
+default_home="$test_tmp/default-hypr-home"
+default_next="$default_home/.local/state/omarchy/current/next-theme"
+mkdir -p "$default_next"
+printf 'background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"\n' >"$default_next/colors.toml"
+HOME="$default_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+(( $(grep -c '^hl\.config(' "$default_next/hyprland.lua") == 1 )) || fail "default theme writes only the border hl.config block"
+pass "default themes leave hyprland.lua unchanged when no window look keys are set"
+
+# [hyprland] visual keys and [motion] preset in shell*.toml emit validated,
+# clamped Lua into hyprland.lua while rejecting injection.
+look_home="$test_tmp/look-home"
+look_next="$look_home/.local/state/omarchy/current/next-theme"
+mkdir -p "$look_next"
+printf 'background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"\n' >"$look_next/colors.toml"
+cat >"$look_next/shell.hyprland.toml" <<'EOF'
+rounding = 999
+rounding-power = 3.5
+border-size = "os.exit()"
+gaps-in = 4
+shadow-range = 32
+shadow-lift = 8
+shadow-alpha = 0.5
+light-angle = 45
+blur-variant = "acrylic"
+glass-size = 1
+glass-refraction = 12.5
+acrylic-bulb = 1
+acrylic-refraction = 24.5
+acrylic-aberration = 0.9
+acrylic-clarity = 0.36
+acrylic-tint-alpha = 0.5
+EOF
+printf 'preset = "spring"\n' >"$look_next/shell.motion.toml"
+HOME="$look_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+grep -q '^active-border *= "#7aa2f7"$' "$look_next/shell.toml" || fail "shell.hyprland.toml preserves generated active-border"
+grep -q '^active-border-foreground *= "#a9b1d6"$' "$look_next/shell.toml" || fail "shell.hyprland.toml preserves generated active-border-foreground"
+grep -Fxq '    rounding = 32,' "$look_next/hyprland.lua" || fail "rounding clamps to 32"
+grep -Fxq '    rounding_power = 3.5,' "$look_next/hyprland.lua" || fail "rounding-power emits into decoration"
+! grep -q 'os\.exit' "$look_next/hyprland.lua" || fail "Lua injection in border-size is rejected"
+grep -Fxq '      offset = { -6, 6 },' "$look_next/hyprland.lua" || fail "shadow offset follows light-angle"
+grep -Fxq '      color = "rgba(00000080)",' "$look_next/hyprland.lua" || fail "shadow color uses shadow-alpha"
+grep -Fxq 'if not o.software_rendering_defaults() then' "$look_next/hyprland.lua" || fail "blur is guarded against software rendering"
+grep -Fxq '        size = 4,' "$look_next/hyprland.lua" || fail "glass-size clamps to Hyprland minimum 4"
+grep -Fxq '        refraction = 12.5,' "$look_next/hyprland.lua" || fail "glass-refraction allows pixel float up to 20"
+grep -Fxq '        bulb = 4,' "$look_next/hyprland.lua" || fail "acrylic-bulb clamps to Hyprland minimum 4"
+grep -Fxq '        refraction = 24.5,' "$look_next/hyprland.lua" || fail "acrylic-refraction preserves float value"
+grep -Fxq '        aberration = 0.25,' "$look_next/hyprland.lua" || fail "acrylic-aberration clamps to 0.25"
+grep -Fxq '        tint = "rgba(1a1b2680)",' "$look_next/hyprland.lua" || fail "acrylic tint uses theme background"
+grep -Fxq 'hl.curve("theme", { type = "bezier", points = { { 0.34, 1.36 }, { 0.64, 1 } } })' "$look_next/hyprland.lua" || fail "motion preset emits theme curve"
+pass "shell.toml [hyprland] and [motion] emit validated, clamped Lua into hyprland.lua"
+
+# A theme-shipped hyprland.lua is never modified by shell.toml look keys.
+shipped_home="$test_tmp/shipped-hypr"
+shipped_next="$shipped_home/.local/state/omarchy/current/next-theme"
+mkdir -p "$shipped_next"
+printf 'background = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$shipped_next/colors.toml"
+printf '%s\n' '-- custom hyprland' >"$shipped_next/hyprland.lua"
+printf 'rounding = 16\n' >"$shipped_next/shell.hyprland.toml"
+HOME="$shipped_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+[[ $(<"$shipped_next/hyprland.lua") == "-- custom hyprland" ]] || fail "theme-shipped hyprland.lua is left untouched"
+pass "theme-shipped hyprland.lua is never modified by shell.toml look keys"
