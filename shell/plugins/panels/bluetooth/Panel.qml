@@ -366,6 +366,9 @@ Panel {
     selectCursor("header", 0, false)
   }
 
+  // Geometry changes can deliver hover events with a stationary pointer.
+  property point lastPointerPosition: Qt.point(-1, -1)
+
   function hoverRow(row, position, action) {
     if (position.x === lastPointerPosition.x && position.y === lastPointerPosition.y) return
     lastPointerPosition = position
