@@ -17,5 +17,9 @@
 
 [Hotkey/EnumerateGroupBackwardKeys]
 
+# Keep the preedit toggle on Super so Ctrl+Alt+P stays free for apps.
+[Hotkey/TogglePreedit]
+0=Control+Alt+Super+P
+
 [Behavior]
 ActiveByDefault=False
