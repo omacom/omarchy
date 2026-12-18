@@ -293,6 +293,7 @@ Item {
     api.position = Qt.binding(function() { return root.position })
     api.vertical = Qt.binding(function() { return root.vertical })
     api.barHidden = Qt.binding(function() { return root.barHidden })
+    api.barLocked = Qt.binding(function() { return root.barLocked })
     api.sessionLocked = Qt.binding(function() { return root.sessionLocked })
     api.barSize = Qt.binding(function() { return root.barSize })
     api.transparent = Qt.binding(function() { return root.transparent })
