@@ -40,6 +40,7 @@ for arg in "$@"; do
   printf '\t%s' "$arg" >>"$KEYRING_TEST_LOG"
 done
 printf '\n' >>"$KEYRING_TEST_LOG"
+[[ $1 != "-n" ]] || shift
 
 omarchy_key=40DFB630FF42BCFFB047046CF0134EE680CAC571
 omarchy_key2=0C370F6E842C95CE724A651F8421F6BC798B6132
@@ -825,7 +826,7 @@ printf '%s:4:\n%s:4:\n' "$omarchy_key" "$omarchy_key2" >"$keyrings_dir/omarchy-t
 rm -f "$test_tmp/list-calls"
 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring" run_keyring --local >"$test_tmp/local-ok.out" 2>&1 ||
   fail "update-keyring --local succeeds when installed keyrings are already trusted" "$(cat "$test_tmp/local-ok.out")"
-! grep -Eq $'^(wkd\t|sudo\tpacman\t|sudo\tpacman-key\t--populate)' "$log_file" ||
+! grep -Eq $'^(wkd\t|sudo\t(-n\t)?(pacman\t|pacman-key\t--populate))' "$log_file" ||
   fail "update-keyring --local does not repopulate or hit network when already trusted" "$(cat "$log_file")"
 [[ ! -s $test_tmp/local-ok.out ]] ||
   fail "update-keyring --local stays quiet when already trusted" "$(cat "$test_tmp/local-ok.out")"
@@ -835,11 +836,11 @@ pass "update-keyring --local is a quiet offline no-op when installed keyrings ar
 rm -f "$test_tmp/list-calls"
 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring" KEYRING_TEST_ARCH_TRUST=- KEYRING_TEST_OMARCHY2_TRUST=- run_keyring --local >"$test_tmp/local-repair.out" 2>&1 ||
   fail "update-keyring --local repairs untrusted Arch and Omarchy keyrings" "$(cat "$test_tmp/local-repair.out")"
-grep -Fq $'sudo\tpacman-key\t--populate\tarchlinux' "$log_file" ||
+grep -Fq $'sudo\t-n\tpacman-key\t--populate\tarchlinux' "$log_file" ||
   fail "update-keyring --local repopulates untrusted archlinux keyring" "$(cat "$log_file")"
-grep -Fq $'sudo\tpacman-key\t--populate\tomarchy' "$log_file" ||
+grep -Fq $'sudo\t-n\tpacman-key\t--populate\tomarchy' "$log_file" ||
   fail "update-keyring --local repopulates untrusted omarchy keyring" "$(cat "$log_file")"
-! grep -Eq $'^(wkd\t|sudo\tpacman\t)' "$log_file" ||
+! grep -Eq $'^(wkd\t|sudo\t(-n\t)?pacman\t)' "$log_file" ||
   fail "update-keyring --local never runs WKD or pacman sync" "$(cat "$log_file")"
 pass "update-keyring --local repairs untrusted Arch and Omarchy keyrings offline"
 
@@ -847,7 +848,7 @@ pass "update-keyring --local repairs untrusted Arch and Omarchy keyrings offline
 rm -f "$test_tmp/list-calls"
 KEYRING_TEST_PLATFORM=aarch64 KEYRING_TEST_ARM=1 KEYRING_TEST_ALARM_TRUST=- run_keyring --local >"$test_tmp/local-arm.out" 2>&1 ||
   fail "update-keyring --local populates an untrusted Arch Linux ARM keyring on aarch64" "$(cat "$test_tmp/local-arm.out")"
-grep -Fq $'sudo\tpacman-key\t--populate\tarchlinuxarm' "$log_file" ||
+grep -Fq $'sudo\t-n\tpacman-key\t--populate\tarchlinuxarm' "$log_file" ||
   fail "update-keyring --local did not populate archlinuxarm on aarch64" "$(cat "$log_file")"
 pass "update-keyring --local populates an untrusted Arch Linux ARM keyring on aarch64"
 
@@ -875,13 +876,13 @@ pass "update-keyring rejects unknown options with exit 2 before running sudo or 
 rm -f "$test_tmp/list-calls"
 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring" KEYRING_TEST_ARCH_TRUST=- KEYRING_TEST_WKD_TIMER_ACTIVE=1 KEYRING_TEST_WKD_SERVICE_MODE=oneshot-then-done run_keyring --local >"$test_tmp/wkd-local.out" 2>&1 ||
   fail "update-keyring --local succeeds after waiting for wkd-sync oneshot" "$(cat "$test_tmp/wkd-local.out")"
-stop_line=$(grep -m1 -nFx $'sudo\tsystemctl\tstop\tarchlinux-keyring-wkd-sync.timer' "$log_file" | cut -d: -f1 || true)
-populate_line=$(grep -m1 -nFx $'sudo\tpacman-key\t--populate\tarchlinux' "$log_file" | cut -d: -f1 || true)
+stop_line=$(grep -m1 -nFx $'sudo\t-n\tsystemctl\tstop\tarchlinux-keyring-wkd-sync.timer' "$log_file" | cut -d: -f1 || true)
+populate_line=$(grep -m1 -nFx $'sudo\t-n\tpacman-key\t--populate\tarchlinux' "$log_file" | cut -d: -f1 || true)
 start_line=$(grep -m1 -nFx $'sudo\t-n\tsystemctl\tstart\tarchlinux-keyring-wkd-sync.timer' "$log_file" | cut -d: -f1 || true)
 [[ -n $stop_line && -n $populate_line && -n $start_line ]] &&
   (( stop_line < populate_line && populate_line < start_line )) ||
   fail "update-keyring --local pauses wkd-sync timer before keyring access and restarts it on exit" "$(cat "$log_file")"
-! grep -Fq $'sudo\tsystemctl\tstop\tarchlinux-keyring-wkd-sync.service' "$log_file" ||
+! grep -Fq $'sudo\t-n\tsystemctl\tstop\tarchlinux-keyring-wkd-sync.service' "$log_file" ||
   fail "update-keyring waits for an in-flight wkd-sync oneshot instead of killing it" "$(cat "$log_file")"
 (( $(<"$test_tmp/wkd-polls") >= 3 )) ||
   fail "update-keyring polled wkd-sync until activating oneshot and queued job finished" "polls=$(<"$test_tmp/wkd-polls")"
@@ -893,7 +894,7 @@ pass "update-keyring --local pauses active wkd-sync timer, waits for oneshot, an
 rm -f "$test_tmp/list-calls"
 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring" KEYRING_TEST_WKD_TIMER_ACTIVE=0 KEYRING_TEST_WKD_SERVICE_MODE=auto-restart run_keyring --local >"$test_tmp/wkd-autorestart.out" 2>&1 ||
   fail "update-keyring --local cancels queued wkd-sync auto-restart" "$(cat "$test_tmp/wkd-autorestart.out")"
-grep -Fq $'sudo\tsystemctl\tstop\tarchlinux-keyring-wkd-sync.service' "$log_file" ||
+grep -Fq $'sudo\t-n\tsystemctl\tstop\tarchlinux-keyring-wkd-sync.service' "$log_file" ||
   fail "update-keyring stops queued wkd-sync auto-restart" "$(cat "$log_file")"
 ! grep -Fq $'sudo\t-n\tsystemctl\tstart\tarchlinux-keyring-wkd-sync.timer' "$log_file" ||
   fail "update-keyring leaves an already-paused wkd-sync timer stopped" "$(cat "$log_file")"

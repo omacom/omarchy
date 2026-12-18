@@ -12,6 +12,14 @@ set -euo pipefail
 mode="full"
 if (( $# == 1 )) && [[ $1 == "--local" ]]; then
   mode="local"
+
+  # Migrations must never prompt, even when sudo authorization expires mid-run.
+  sudo() {
+    if [[ $1 == "-n" ]]; then
+      shift
+    fi
+    command sudo -n "$@"
+  }
 elif (( $# > 0 )); then
   echo "Unknown option: $*" >&2
   exit 2
