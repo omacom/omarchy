@@ -126,6 +126,27 @@ assertEqual(
 )
 JS
 
+# The weekly pace pointer reads the week's clock from its reset time, and stays
+# off when there is no such clock: no reset time, or one over a week away.
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+const panelRoot = { nowMs: Date.parse('2026-01-05T00:00:00Z') }
+const start = source.indexOf('function resetMsFor')
+const end = source.indexOf('function formatDuration')
+assert(start > 0 && end > start, 'agents panel exposes its weekly clock helpers')
+eval(source.slice(start, end).replaceAll('root.nowMs', 'panelRoot.nowMs'))
+
+const elapsed = (title, days) => weekElapsed({
+  title, resetAt: days === null ? '' : new Date(panelRoot.nowMs + days * 24 * 3600 * 1000).toISOString()
+})
+assertEqual(elapsed('Weekly', 3.5), 0.5, 'half a week left is half a week elapsed')
+assertEqual(elapsed('Opus Weekly', 7), 0, "a model's own weekly row reads the same clock")
+assertEqual(elapsed('Weekly', null), -1, 'no reset time leaves the pointer off')
+assertEqual(elapsed('Weekly', 8), -1, 'a reset over a week away leaves the pointer off')
+assertEqual(elapsed('Session', 0.1), -1, 'a session has no days to point at')
+JS
+
 # The saved order keeps agents where they were put, including ones hidden now.
 run_node_test <<'JS'
 const fs = require('fs')
