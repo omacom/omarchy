@@ -19,6 +19,24 @@ The main file you have to tweak is `colors.toml`. It defines the color set that'
 - The keyboard backlight
 - Several AI tools (Claude, Pi, Hermes, T3 Code, Herdr)
 
+### Background sizes
+
+You can provide different sizes or compositions of a background for ordinary, ultrawide, and portrait screens. Keep one default image directly in `backgrounds/`, then put alternatives in a directory with the same name without the file extension:
+
+```text
+backgrounds/
+  01-landscape.webp
+  01-landscape/
+    ultrawide.webp
+    portrait.png
+```
+
+Only the default appears in the background picker. Omarchy automatically chooses the image that best fits each monitor's shape and resolution. Alternative filenames are up to you: Omarchy reads the dimensions from the files. JPG, JPEG, PNG, WebP, and BMP alternatives are supported; put them directly inside the matching directory.
+
+The default also supplies the picker preview and lock-screen background, and remains usable on older versions of Omarchy. Themes without alternatives work as before.
+
+Alternatives are for still images. A video background, and the intro video of a still, plays the same on every monitor.
+
 ### Light mode
 
 If you're making a light mode theme, set `mode = "light"` at the top of your `colors.toml`. Then it'll automatically be paired with light mode for all the apps. (Dropping an empty file called `light.mode` in the root of your theme works too.)
