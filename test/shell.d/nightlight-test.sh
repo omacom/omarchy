@@ -56,7 +56,7 @@ SH
 chmod +x "$TMPDIR/bin/hyprctl" "$TMPDIR/bin/pgrep" "$TMPDIR/bin/omarchy-shell"
 
 nightlight_cli() {
-  PATH="$TMPDIR/bin:$PATH" \
+  PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
   HYPRSUNSET_STATE="$STATE" \
   OMARCHY_SHELL_LOG="$SHELL_LOG" \
     "$ROOT/bin/omarchy-toggle-nightlight" "$@"
@@ -143,25 +143,27 @@ pass "a freshly started hyprsunset can't undo the toggle with its default"
 
 # Another user's hyprsunset always runs here, for their own Hyprland session;
 # this user's runs only when OWN_HYPRSUNSET=1. Limited by -u, pgrep finds a match
-# only for this user's UID and only when that process exists.
+# only for this user (by name or UID) and only when that process exists.
 LAUNCH_LOG="$TMPDIR/launches"
 rm -f "$TMPDIR/bin/setsid"
 cat >"$TMPDIR/bin/pgrep" <<'SH'
 #!/bin/bash
 while (( $# )); do
   if [[ $1 == "-u" ]]; then
-    [[ $2 == "$TEST_UID" && ${OWN_HYPRSUNSET:-0} == 1 ]]
+    [[ $2 == "$TEST_UID" || $2 == "$USER" ]] && [[ ${OWN_HYPRSUNSET:-0} == 1 ]]
     exit
   fi
   shift
 done
 exit 0
 SH
-cat >"$TMPDIR/bin/uwsm-app" <<'SH'
+for launcher in uwsm-app omarchy-launch-app; do
+  cat >"$TMPDIR/bin/$launcher" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$LAUNCH_LOG"
 SH
-chmod +x "$TMPDIR/bin/pgrep" "$TMPDIR/bin/uwsm-app"
+done
+chmod +x "$TMPDIR/bin/pgrep" "$TMPDIR/bin/uwsm-app" "$TMPDIR/bin/omarchy-launch-app"
 
 wait_for_launch() {
   for _ in {1..20}; do
@@ -211,3 +213,30 @@ OWN_HYPRSUNSET=1 nightlight_service
 sleep 0.2
 [[ ! -e $LAUNCH_LOG && $(<"$STATE") == 4000 ]] || fail "nightlight service leaves a running hyprsunset of this user's alone"
 pass "nightlight service only counts this user's hyprsunset as running"
+
+printf '6500\n' >"$STATE"
+: >"$SHELL_LOG"
+for help_arg in -h --help; do
+  status=0
+  nightlight_cli "$help_arg" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == 0 )) || fail "nightlight $help_arg exits 0" "exit $status"
+  [[ $(<"$TMPDIR/out") == "Usage: omarchy-toggle-nightlight [--status]" ]] ||
+    fail "nightlight $help_arg prints usage to stdout" "$(<"$TMPDIR/out")"
+  [[ ! -s $TMPDIR/err ]] || fail "nightlight $help_arg writes nothing to stderr" "$(<"$TMPDIR/err")"
+  [[ $(<"$STATE") == "6500" && ! -s $SHELL_LOG ]] ||
+    fail "nightlight $help_arg leaves state unchanged"
+done
+pass "nightlight -h and --help print usage without changing state"
+
+for bad_args in "bogus" "--status bogus" "--help bogus"; do
+  read -r -a args <<<"$bad_args"
+  status=0
+  nightlight_cli "${args[@]}" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == 1 )) || fail "nightlight $bad_args exits 1" "exit $status"
+  [[ ! -s $TMPDIR/out ]] || fail "nightlight $bad_args writes nothing to stdout" "$(<"$TMPDIR/out")"
+  [[ $(<"$TMPDIR/err") == "Usage: omarchy-toggle-nightlight [--status]" ]] ||
+    fail "nightlight $bad_args prints usage to stderr" "$(<"$TMPDIR/err")"
+  [[ $(<"$STATE") == "6500" && ! -s $SHELL_LOG ]] ||
+    fail "nightlight $bad_args leaves state unchanged"
+done
+pass "nightlight rejects unsupported and trailing arguments without changing state"
