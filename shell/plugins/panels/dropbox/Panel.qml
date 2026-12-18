@@ -24,6 +24,7 @@ Panel {
   property int fileIndex: 0
   property bool cursorActive: false
   property int phraseIndex: 0
+  property bool editingAppKey: false
   readonly property var syncDisplay: Model.syncDetails(dropbox.statusText, Commons.I18n.formatNumber, Commons.I18n.t)
 
   readonly property var activePhrases: [
@@ -150,6 +151,47 @@ Panel {
   }
   onFileIndexChanged: scrollCursorIntoView()
 
+  // Saves the Dropbox app key into this widget's entry in shell.json, so it
+  // can be set from the panel instead of by editing the file. Changing the
+  // key drops the old authorization: the refresh token belongs to the app it
+  // was granted for.
+  function persistSettings(values) {
+    var entry = { id: root.moduleName }
+    for (var existing in root.settings) if (existing !== "id") entry[existing] = root.settings[existing]
+    for (var key in values) entry[key] = values[key]
+    root.settings = entry
+    if (root.bar && root.bar.shell && typeof root.bar.shell.updateEntryInline === "function")
+      root.bar.shell.updateEntryInline(root.moduleName, entry)
+  }
+
+  function startEditingAppKey() {
+    root.editingAppKey = true
+    Qt.callLater(function() {
+      var field = panel.loadedContent ? panel.loadedContent.appKeyField : null
+      if (!field) return
+      field.text = dropbox.appKey
+      field.selectAll()
+      field.forceActiveFocus()
+    })
+  }
+
+  function cancelEditingAppKey() {
+    root.editingAppKey = false
+    Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
+  }
+
+  function commitAppKey() {
+    var field = panel.loadedContent ? panel.loadedContent.appKeyField : null
+    var next = field ? String(field.text).trim() : ""
+    if (next === "") return
+    if (next !== dropbox.appKey) {
+      if (dropbox.appKey !== "") dropbox.disconnectSpace()
+      root.persistSettings({ appKey: next })
+    }
+    if (field) field.text = ""
+    root.cancelEditingAppKey()
+  }
+
   Service {
     id: dropbox
     panelOpen: root.opened
@@ -173,6 +215,8 @@ Panel {
     function refresh(): string { dropbox.refresh(); return "ok" }
     function login(): string { dropbox.login(); return "ok" }
     function status(): string { return dropbox.statusText }
+    function connectQuota(): string { dropbox.connectSpace(); return "ok" }
+    function disconnectQuota(): string { dropbox.disconnectSpace(); return "ok" }
   }
 
   BarIconButton {
@@ -213,8 +257,10 @@ Panel {
       property alias panelFlick: panelFlick
       property alias hero: hero
       property alias fileColumn: fileColumn
+      property alias appKeyField: appKeyField
       implicitHeight: column.implicitHeight
       anchors.fill: parent
+      blocked: appKeyField.activeFocus
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) { root.cursorActive = true; return }
         root.moveCursor(dx, dy)
@@ -366,6 +412,70 @@ Panel {
               width: parent.width
               spacing: Style.spacing.labelGap
               InfoPair { label: Commons.I18n.t("dropbox.stored"); value: Model.usageText(dropbox.usedBytes, dropbox.quotaBytes, dropbox.quotaKnown, Commons.I18n.t, Commons.I18n.formatNumber) }
+
+              // Where the quota came from, and the way to the real one when
+              // it is only the plan's base allocation.
+              Text {
+                id: quotaNote
+                readonly property bool canConnect: dropbox.spaceApiConfigured && !dropbox.spaceConnected && !dropbox.spaceAuthorizing
+                visible: text !== ""
+                width: parent.width
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                text: Model.quotaNote(dropbox.quotaSource, dropbox.spaceApiConfigured, dropbox.spaceConnected, dropbox.spaceError, Commons.I18n.t, dropbox.spaceFetchedAt, dropbox.spaceAccount, Commons.I18n.formatNumber)
+                color: quotaMouse.containsMouse && canConnect ? root.foreground : root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                font.underline: canConnect
+
+                MouseArea {
+                  id: quotaMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  enabled: quotaNote.canConnect
+                  cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                  onClicked: dropbox.connectSpace()
+                }
+              }
+
+              // The app key lives in the widget's settings; this is the way
+              // to enter it without editing shell.json.
+              TextField {
+                id: appKeyField
+                visible: !dropbox.spaceApiConfigured || root.editingAppKey
+                width: parent.width
+                placeholderText: Commons.I18n.t("dropbox.appKeyPlaceholder", "Dropbox app key (Enter to save)")
+                foreground: root.foreground
+                font.family: root.fontFamily
+                Keys.onPressed: function(event) {
+                  if (event.key === Qt.Key_Escape) {
+                    root.cancelEditingAppKey()
+                    event.accepted = true
+                  } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    root.commitAppKey()
+                    event.accepted = true
+                  }
+                }
+              }
+
+              Text {
+                visible: dropbox.spaceApiConfigured && !root.editingAppKey
+                width: parent.width
+                textFormat: Text.PlainText
+                text: Commons.I18n.t("dropbox.appKeyChange", "Change app key")
+                color: changeKeyMouse.containsMouse ? root.foreground : root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                font.underline: true
+
+                MouseArea {
+                  id: changeKeyMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.startEditingAppKey()
+                }
+              }
             }
           }
 
