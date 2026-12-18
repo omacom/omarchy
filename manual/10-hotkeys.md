@@ -58,6 +58,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | `Super + W` or `Super + Q` | Close window |
 | `Ctrl + Alt + Del` | Close all windows |
 | `Super + M` | Minimize window to the dock |
+| `Super + Alt + M` | Restore the last minimized window to this workspace |
 | `Super + T` | Toggle window between tiling/floating |
 | `Super + J` | Toggle window position (horizontal/vertical) |
 | `Super + O` | Toggle popping window into sticky'n'floating |

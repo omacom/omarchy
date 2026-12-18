@@ -17,18 +17,20 @@ fi
 # Without a dock there is nowhere to bring a window back from.
 [[ $(omarchy-dock visibility) != "off" ]] || exit 0
 
-remember_minimized_from() {
+remember_minimized_window() {
   local address=$1 workspace=$2 clients tag
   if clients=$(hyprctl clients -j); then
     while read -r tag; do
-      [[ $tag =~ ^omarchy-minimized-from-[0-9]+$ && $tag != "omarchy-minimized-from-$workspace" ]] || continue
+      [[ $tag =~ ^omarchy-minimized-(from|at)-[0-9]+$ && $tag != "omarchy-minimized-from-$workspace" ]] || continue
       hyprctl dispatch "hl.dsp.window.tag({ tag = \"-$tag\", window = \"address:$address\" })" >/dev/null
     done < <(jq -r --arg address "$address" '.[] | select(.address == $address) | (.tags // [])[]' <<<"$clients")
   fi
   hyprctl dispatch "hl.dsp.window.tag({ tag = \"+omarchy-minimized-from-$workspace\", window = \"address:$address\" })" >/dev/null
+  # A titlebar can minimize a window that was not focused last.
+  hyprctl dispatch "hl.dsp.window.tag({ tag = \"+omarchy-minimized-at-${EPOCHREALTIME//[^0-9]/}\", window = \"address:$address\" })" >/dev/null
 }
 
-remember_minimized_from "$ADDRESS" "$WORKSPACE"
+remember_minimized_window "$ADDRESS" "$WORKSPACE"
 hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$ADDRESS\" })" >/dev/null
 
 # Return focus to the original workspace without moving the pointer.
