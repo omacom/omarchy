@@ -3899,3 +3899,17 @@ def account_entry(account: dict[str, Any], limits: dict[str, Any], plan: str, **
     "retryAdvised": bool(limits.get("retryAdvised")),
     **extra,
   }
+
+
+# ------------------------------------------------- shared SuperGrok pool
+
+
+# A unified SuperGrok account bills Cursor (as Grok Build), Grok Bot and the
+# Grok CLI against one shared weekly pool. xAI marks its own answers
+# isUnifiedBillingUser; Cursor's dashboard marks the same pool isUnified with
+# a billingBrand naming the brand the bill belongs to.
+def is_shared_grok_pool(unified: Any, billing_brand: Any) -> bool:
+  """Whether a Cursor-dashboard answer marks its usage as the shared
+  SuperGrok pool, which the Grok collector reports. Protobuf JSON leaves a
+  false isUnified and an unset brand out, so a plain account marks nothing."""
+  return unified is True and str(billing_brand or "") == "SAND_BILLING_BRAND_GROK"

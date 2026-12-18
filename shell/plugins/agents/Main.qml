@@ -265,7 +265,36 @@ Item {
   readonly property string orderPath: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/order.json"
   property var providerOrder: []
 
-  readonly property var panelProviders: orderedProviders(accountLines(subscribedProviders).concat(localModelLines.filter(localModelAdded)))
+  readonly property var panelProviders: orderedProviders(
+    preferGrokPool(accountLines(subscribedProviders)).concat(localModelLines.filter(localModelAdded)))
+
+  // Suppress a duplicate only when the replacement is visible in this very
+  // panel, not just because an unrelated or expired Grok login exists.
+  // Records and caches retain their readings, so a failed refresh or a
+  // hidden Grok row cannot take a dashboard account's allowance with it.
+  function preferGrokPool(lines) {
+    var email = function(line) { return String(line.accountName || "").trim().toLowerCase() }
+    // Cursor can report whole seconds while Grok includes fractional seconds.
+    var reset = function(limit) { return Math.floor(Date.parse(limit.resetsAt || "") / 1000) }
+    var grok = lines.filter(function(line) {
+      return line.providerId === "grok" && line.ready === true && email(line) !== ""
+    })
+    return lines.map(function(line) {
+      if ((line.providerId !== "cursor" && line.providerId !== "grokbot") || !email(line)) return line
+      var limits = line.limits.filter(function(limit) {
+        if (limit.sharedGrokPool !== true || !isFinite(reset(limit))) return true
+        return !grok.some(function(other) {
+          if (email(other) !== email(line) || (other.limitsStale && !line.limitsStale)) return false
+          return other.limits.some(function(candidate) {
+            return candidate.sharedGrokPool === true && reset(candidate) === reset(limit)
+          })
+        })
+      })
+      if (limits.length === line.limits.length) return line
+      if (line.providerId === "grokbot" && limits.length === 0) return null
+      return Object.assign({}, line, { limits: limits })
+    }).filter(function(line) { return line !== null })
+  }
 
   // A line for each coding model set up here or running on a paired
   // machine, built by the panel from the local models service.

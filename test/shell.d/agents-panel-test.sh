@@ -51,6 +51,39 @@ for (const name of ['claude', 'codex', 'grok', 'fireworks']) {
 }
 JS
 
+# Deduplicate display rows, not their cached readings.
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+const project = new Function(source.match(/function preferGrokPool\([^]*?\n  \}/)[0] + '\nreturn preferGrokPool')()
+const limit = { label: 'Weekly', percent: 0.43, resetsAt: '2026-12-12T00:00:00Z', sharedGrokPool: true }
+const budget = { label: 'On-demand', percent: 0.25 }
+const grok = { providerId: 'grok', ready: true, accountName: 'ME@example.com', limits: [limit] }
+const cursor = { providerId: 'cursor', accountName: 'me@example.com', limits: [limit, budget] }
+const bot = { providerId: 'grokbot', accountName: 'me@example.com', limits: [limit] }
+
+assertDeepEqual(project([cursor, bot, grok]), [{ ...cursor, limits: [budget] }, grok],
+  'a displayed matching Grok pool wins; Cursor keeps its own budget')
+assertDeepEqual(project([cursor, bot]), [cursor, bot], 'a disabled or absent Grok row cannot hide the dashboard')
+const paused = { ...grok, limits: [] }
+assertDeepEqual(project([cursor, bot, paused]), [cursor, bot, paused], 'an expired Grok login without a reading cannot hide the dashboard')
+for (const other of [
+  { ...grok, accountName: 'another@example.com' },
+  { ...grok, accountName: '' },
+  { ...grok, ready: false },
+  { ...grok, limitsStale: true },
+  { ...grok, limits: [{ ...limit, sharedGrokPool: false }] },
+  { ...grok, limits: [{ ...limit, resetsAt: '2026-12-19T00:00:00Z' }] },
+]) {
+  assertDeepEqual(project([cursor, bot, other]), [cursor, bot, other],
+    'a different, unknown, stale, unmarked or nonmatching Grok pool does not hide a live reading')
+}
+const staleBot = { ...bot, limitsStale: true }
+assertDeepEqual(project([staleBot, grok]), [grok], 'an outage does not prevent deduping a retained reading')
+assertDeepEqual(project([staleBot]), [staleBot], 'a Grok sign-out restores a retained dashboard reading')
+assertDeepEqual(cursor.limits, [limit, budget], 'projection never mutates the source record')
+JS
+
 # The panel reads a window out of a label, and that guess cannot survive a
 # model name — "Opus 5 (1M context)" parses as a one-minute window. A collector
 # that states the title outright is taken at its word.
