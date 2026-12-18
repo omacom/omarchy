@@ -78,7 +78,7 @@ PanelWindow {
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(36 * Style.fontScale)
+  readonly property int iconSize: Math.round(36 * Style.fontScale * (dock ? dock.sizePercent : 100) / 100)
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
   readonly property int iconInset: Style.spacing.md
@@ -95,6 +95,8 @@ PanelWindow {
   // clipped by the window, and the window does not resize as one opens.
   readonly property int submenuRoom: Math.max(Style.space(140), Math.ceil(submenu.widestOf(false))) + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap
   // Icons pop away from the screen edge.
+  readonly property real hoverScale: dock ? dock.hoverScale : 1.15
+
   readonly property int popOrigin: position === "top" ? Item.Top
     : position === "left" ? Item.Left
     : position === "right" ? Item.Right
@@ -578,6 +580,7 @@ PanelWindow {
 
   component AppsSlot: Slot {
     id: appsSlot
+    z: hovered ? 1 : 0
 
     property real displayedShift: window.insertIndex >= 0 ? -window.slotSize / 2 : 0
     property point pressPoint
@@ -660,7 +663,7 @@ PanelWindow {
       y: window.topInset + window.iconInset
       width: window.iconSize
       height: window.iconSize
-      scale: appsSlot.hovered ? 1.15 : 1
+      scale: appsSlot.hovered ? window.hoverScale : 1
       transformOrigin: window.popOrigin
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
@@ -720,7 +723,8 @@ PanelWindow {
       NumberAnimation { duration: Style.duration(150); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
     }
 
-    z: lifted ? 1 : 0
+    // A hovered icon can grow past its neighbours, so it is drawn over them.
+    z: lifted ? 2 : (hovered ? 1 : 0)
 
     // The slot, and the pointer handling in it, stays where it is; only the
     // icon moves. Reading the pointer through a slot that moves with it would
@@ -793,7 +797,7 @@ PanelWindow {
         x: window.vertical ? 0 : appSlot.displayedShift
         y: window.vertical ? appSlot.displayedShift : 0
       }
-      scale: appSlot.lifted || appSlot.hovered ? 1.15 : 1
+      scale: appSlot.lifted || appSlot.hovered ? window.hoverScale : 1
       transformOrigin: window.popOrigin
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }

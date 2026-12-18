@@ -19,6 +19,27 @@ function normalizeVisibility(value, autohide) {
   return autohide === true ? "hidden" : "first-app"
 }
 
+// How big the dock's icons are, as a percent of the default size. Anything
+// unreadable is the default, and the range keeps the dock usable.
+var SIZE_MIN = 50
+var SIZE_MAX = 150
+
+function normalizeSize(value) {
+  var size = Math.round(Number(value))
+  if (!isFinite(size) || value === null || value === undefined || value === "") return 100
+  return Math.max(SIZE_MIN, Math.min(SIZE_MAX, size))
+}
+
+// How much a hovered icon grows, as a percent of its size: 0 to 100, and 15
+// (the dock's own pop) when never chosen.
+var HOVER_ZOOM_DEFAULT = 15
+
+function normalizeHoverZoom(value) {
+  var zoom = Math.round(Number(value))
+  if (!isFinite(zoom) || value === null || value === undefined || value === "") return HOVER_ZOOM_DEFAULT
+  return Math.max(0, Math.min(100, zoom))
+}
+
 // The screen edge a point is closest to, for the dock dragged by its apps
 // button. The bar's edge is left out: the dock would sit on top of the bar.
 function nearestEdge(x, y, width, height, excluded) {
@@ -285,6 +306,8 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
+    normalizeSize: normalizeSize,
+    normalizeHoverZoom: normalizeHoverZoom,
     isVertical: isVertical,
     nearestEdge: nearestEdge,
     normalizeId: normalizeId,
