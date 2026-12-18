@@ -155,6 +155,7 @@ seatd
 signed
 slurp
 socat
+ssh-tpm-agent
 starship
 superwhisper-bin
 sway
@@ -174,7 +175,6 @@ ufw-docker
 unzip
 usage
 uv
-uwsm
 vi
 whois
 wireless-regdb
