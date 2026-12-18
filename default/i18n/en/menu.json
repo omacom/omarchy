@@ -32,6 +32,9 @@
   "system.about": {
     "label": "About"
   },
+  "system.year": {
+    "label": "Your Year"
+  },
   "system.screensaver": {
     "label": "Screensaver"
   },

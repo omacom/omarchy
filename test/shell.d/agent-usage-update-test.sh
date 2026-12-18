@@ -134,3 +134,31 @@ pass "update runs its collectors at idle CPU and I/O priority"
 [[ $(<"$IDLE/alert") == *SCHED_OTHER* ]] ||
   fail "update leaves the limit alert at normal priority" "$(<"$IDLE/alert")"
 pass "update leaves the limit alert at normal priority"
+
+DAYS=$(mktemp -d)
+mkdir -p "$DAYS/bin"
+cat >"$DAYS/bin/omarchy-agent-usage-weekly" <<'SH'
+#!/bin/bash
+echo "{\"ready\":true,\"name\":\"Weekly\",\"activeDates\":$(<"$OMARCHY_TEST_DATES")}"
+SH
+chmod +x "$DAYS/bin/omarchy-agent-usage-weekly"
+days_home=$(mktemp -d)
+echo '["2026-03-01","2026-03-02"]' >"$DAYS/dates"
+HOME="$days_home" OMARCHY_PATH="$DAYS" XDG_STATE_HOME="" OMARCHY_TEST_DATES="$DAYS/dates" \
+  "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null
+echo '["2026-03-09"]' >"$DAYS/dates"
+HOME="$days_home" OMARCHY_PATH="$DAYS" XDG_STATE_HOME="" OMARCHY_TEST_DATES="$DAYS/dates" \
+  "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null
+[[ $(cat "$days_home/.local/state/omarchy/agents/days/weekly" 2>/dev/null) == $'2026-03-01\n2026-03-02\n2026-03-09' ]] ||
+  fail "update keeps every day a refresh saw, after the record drops it" "$(cat "$days_home/.local/state/omarchy/agents/days/weekly" 2>&1)"
+pass "update keeps every day a refresh saw, after the record drops it"
+
+cat >"$DAYS/bin/omarchy-agent-usage-weekly" <<'SH'
+#!/bin/bash
+echo '{"ready":true,"name":"Weekly","scope":"account","activeDates":["2026-04-01"]}'
+SH
+HOME="$days_home" OMARCHY_PATH="$DAYS" XDG_STATE_HOME="" "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null
+! grep -q 2026-04-01 "$days_home/.local/state/omarchy/agents/days/weekly" ||
+  fail "update keeps an account's days, which include other computers, out of this machine's"
+pass "update keeps an account's days out of this machine's"
+rm -rf "$DAYS" "$days_home"

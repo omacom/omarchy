@@ -28,6 +28,12 @@ You start it (or reattach to your existing session) from the app launcher or wit
 
 Omarchy has packaged this as _System > About_ in the Omarchy menu (`Super + Space`).
 
+## Your year in Omarchy
+
+_System > Your Year_ draws the year so far in the terminal, in your current theme: how many days you were at the keyboard and your longest streak, a square for every day of the year, the system updates and packages you took, the screenshots and recordings you made, and the days you worked with an agent. Press `s` to turn it into a card to share. The card opens in the image viewer and lands on the clipboard, ready to paste into a post, and is kept as `~/Pictures/omarchy-2026.png`.
+
+Everything on it is read from your own machine when you ask for it, from the package log, the names Omarchy gave your captures, the boots the journal remembers, and the agents panel. Nothing is tracked along the way or sent anywhere. From a terminal, `omarchy year` opens it in a floating window of its own, the way an update does (`omarchy year --terminal` draws it right there instead), `omarchy year 2025` shows an earlier year, `omarchy year --image` makes the card, and `omarchy year --save card.png` only saves it.
+
 ## Cliamp
 
 [Cliamp](https://www.cliamp.stream/) is a retro terminal music player inspired by Winamp 2.x, complete with built-in radio stations for lo-fi beats. Launch it with `Super + Shift + Alt + M`, or from the Omarchy menu under _Apps_. Press `?` for the full list of keys.
