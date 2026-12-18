@@ -14,9 +14,7 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
     fi
   done
 
-  if omarchy-cmd-present update-desktop-database; then
-    update-desktop-database ~/.local/share/applications &>/dev/null || true
-  fi
+  update-desktop-database ~/.local/share/applications &>/dev/null || true
 
   omarchy-tui-remove-all
 
