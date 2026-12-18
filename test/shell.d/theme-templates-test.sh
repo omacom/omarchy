@@ -77,6 +77,44 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 pass "theme templates render every built-in template"
 
+# Render stock terminal templates for valid, missing, and malformed
+# terminal_opacity declarations: missing/invalid values leave opacity unset
+# instead of writing an explicit directive.
+while IFS='|' read -r name declaration expected; do
+  opacity_home="$test_tmp/opacity-$name"
+  opacity_next="$opacity_home/.local/state/omarchy/current/next-theme"
+  mkdir -p "$opacity_next"
+  cp "$next/colors.toml" "$opacity_next/colors.toml"
+  if [[ -n $declaration ]]; then
+    printf 'terminal_opacity = %s\n' "$declaration" >>"$opacity_next/colors.toml"
+  fi
+  HOME="$opacity_home" XDG_CONFIG_HOME="$opacity_home/.config" XDG_STATE_HOME="$opacity_home/.local/state" \
+    OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/opacity-$name.log"
+  if [[ -n $expected ]]; then
+    grep -qx "opacity = $expected" "$opacity_next/alacritty.toml" || fail "Alacritty opacity for $name"
+    grep -qx "alpha=$expected" "$opacity_next/foot.ini" || fail "Foot opacity for $name"
+    grep -qx "background-opacity = $expected" "$opacity_next/ghostty.conf" || fail "Ghostty opacity for $name"
+    grep -qx "background_opacity $expected" "$opacity_next/kitty.conf" || fail "Kitty opacity for $name"
+  else
+    grep -qx "# opacity is not set by this theme" "$opacity_next/alacritty.toml" || fail "Alacritty omits opacity for $name"
+    grep -qx "# opacity is not set by this theme" "$opacity_next/foot.ini" || fail "Foot omits opacity for $name"
+    grep -qx "# opacity is not set by this theme" "$opacity_next/ghostty.conf" || fail "Ghostty omits opacity for $name"
+    grep -qx "# opacity is not set by this theme" "$opacity_next/kitty.conf" || fail "Kitty omits opacity for $name"
+  fi
+  pass "stock terminal templates handle $name opacity"
+done <<'CASES'
+missing||
+invalid|"invalid"|
+declared|0.8|0.8
+opaque|1.0|1.0
+commented|0.8 # translucent|0.8
+quoted-junk|"0.8 garbage"|
+quoted-hash|"0.8 # not a comment"|
+unquoted-junk|0.8 garbage|
+quoted-comment|'0.8' # translucent|0.8
+comment-quotes|0.8 # "translucent"|0.8
+CASES
+
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
 
