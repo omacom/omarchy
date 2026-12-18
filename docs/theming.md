@@ -212,6 +212,30 @@ The running shell reads `shell.toml` into two QML singletons:
 - `Color` for palette and surface roles like `Commons.Color.menu.border`.
 - `Style` for controls, spacing, font scale, corner radius, and bar sizing.
 
+### Window look and motion
+
+Themes can declare safe Hyprland window look keys under `[hyprland]` and a motion preset under `[motion]` in `shell.toml` (or in partial `shell.hyprland.toml` / `shell.motion.toml` overrides). Because `shell*.toml` is pure data, cloned third-party themes can shape windows, shadows, blur, and motion without shipping executable `hyprland.lua`.
+
+```toml
+[hyprland]
+rounding = 16
+rounding-power = 3.5
+border-size = 1
+shadow-range = 32
+shadow-lift = 6
+shadow-alpha = 0.3
+light-angle = 135
+blur-variant = "acrylic"
+acrylic-aberration = 0.22
+acrylic-clarity = 0.36
+acrylic-tint-alpha = 0.38
+
+[motion]
+preset = "spring" # glide, snap, or spring
+```
+
+`omarchy-theme-set-templates` validates and clamps each value into Hyprland's legal range before emitting it into the generated `hyprland.lua`. The shell's cards and T3 Code follow Hyprland's live `rounding`. Blur stays disabled under software rendering, and user `looknfeel.lua` and Appearance toggles (*Corners*, *No animations*, *Glassy*) load after `hyprland.lua` so they still win. Themes that ship none of these keys leave `hyprland.lua` unchanged.
+
 ### Borders
 
 Shell border tokens accept either a solid color or a gradient in the same key:
