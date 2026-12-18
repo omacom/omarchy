@@ -6,11 +6,13 @@
 
 set -e
 
+current_user=$(id -un)
+
 enable_sudoless_docker() {
   # Ask about the configured groups, not this session's: once enabled it stays
   # enabled for the account even before the reboot that lets this session use it.
   if ! omarchy-sudo-docker --configured; then
-    echo "Sudoless Docker is already enabled: $USER is in the docker group."
+    echo "Sudoless Docker is already enabled: $current_user is in the docker group."
     echo "To disable it again, run: omarchy-security-sudoless-docker --disable"
     return
   fi
@@ -31,7 +33,7 @@ enable_sudoless_docker() {
   echo ""
 
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n docker.enableSudoless)"; then
-    sudo usermod -aG docker "$USER"
+    sudo usermod -aG docker "$current_user"
     # A new docker group membership is only picked up by a fresh session, and in
     # practice logging out or newgrp isn't enough — only a reboot reliably applies
     # it. Record it so a later `omarchy update` still prompts
@@ -56,12 +58,12 @@ disable_sudoless_docker() {
   # sudoless Docker is on for the account even though the running session still
   # needs a prompt, and this command is what turns it back off.
   if omarchy-sudo-docker --configured; then
-    echo "Sudoless Docker is not enabled: $USER is not in the docker group."
+    echo "Sudoless Docker is not enabled: $current_user is not in the docker group."
     return
   fi
 
-  echo "Removing $USER from the docker group..."
-  sudo gpasswd -d "$USER" docker >/dev/null
+  echo "Removing $current_user from the docker group..."
+  sudo gpasswd -d "$current_user" docker >/dev/null
 
   # Group membership is only re-read by a fresh session, and in practice logging
   # out or newgrp isn't enough — only a reboot reliably applies it. Record it so a

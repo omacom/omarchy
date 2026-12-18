@@ -6,6 +6,7 @@
 set -e
 
 echo "Installing gaming performance tools..."
+current_user=$(id -un)
 
 packages=(mangohud gamescope gamemode)
 if omarchy-hw-x86; then
@@ -15,8 +16,8 @@ fi
 omarchy-pkg-add "${packages[@]}"
 
 added_gamemode_group=0
-if ! id -nG "$USER" | grep -qw gamemode; then
-  sudo usermod -aG gamemode "$USER"
+if ! id -nG "$current_user" | grep -qw gamemode; then
+  sudo usermod -aG gamemode "$current_user"
   added_gamemode_group=1
 fi
 
@@ -33,5 +34,5 @@ Combine them in Steam or launcher options, e.g.:
 EOF
 
 if (( added_gamemode_group )); then
-  echo "Added $USER to the gamemode group. Log out and back in for full GameMode priority boosts."
+  echo "Added $current_user to the gamemode group. Log out and back in for full GameMode priority boosts."
 fi
