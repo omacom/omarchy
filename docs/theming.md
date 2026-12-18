@@ -8,7 +8,7 @@ Omarchy themes live under `themes/<name>/` in the source tree (installed at
 
 Beyond `colors.toml` and hand-written config overrides, a first-party theme can ship `backgrounds/` (users overlay their own via `~/.config/omarchy/backgrounds/<name>/`; the active image is the `~/.local/state/omarchy/current/background` symlink), `preview.png` for the theme switcher, `keyboard.rgb`, and a `light.mode` marker file.
 
-The boot splash, with its drive-unlock prompt, the login screen, and the shutdown icon take the theme's `background`, `foreground`, `accent` and `red` (or optional `splash_background`, `splash_foreground`, `splash_accent` and `splash_error` overrides in `colors.toml`), not images it ships ([boot-splash.md](boot-splash.md#colors)). Apple Silicon keeps Plymouth, in Omarchy's default look, for its drive unlock.
+The boot splash, with its drive-unlock prompt, the login screen, the lock screen, and the shutdown icon take the theme's `background`, `foreground`, `accent` and `red` (or optional `splash_background`, `splash_foreground`, `splash_accent` and `splash_error` overrides in `colors.toml`), not images it ships ([boot-splash.md](boot-splash.md#colors)). Apple Silicon keeps Plymouth, in Omarchy's default look, for its drive unlock.
 
 The built-in themes' stills live in [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds), not in this repository, and ship as the `omarchy-themes-backgrounds` package into `/usr/share/omarchy/themes/<name>/backgrounds/`. `omarchy-theme-set` copies that packaged `backgrounds/` (stills, intros and loops) into the theme it stages without overwriting what the theme ships, so a dev-linked checkout gets them too. A theme left with no backgrounds at all, its own or the user's, gets one drawn from its colors: `omarchy-theme-bg-generate` writes `backgrounds/omarchy.png`, the Omarchy mark in the theme's `accent` centered on its `background`.
 
@@ -194,18 +194,15 @@ The helper does not choose the first color unless you use `gradient_start`.
 and bar sizing. The default generated file comes from
 `default/themed/shell.toml.tpl`.
 
-Themes can override the entire generated file by shipping `shell.toml`, or just
-one section by shipping `shell.<section>.toml`. For example,
-`shell.lock.toml` replaces only the `[lock]` section after the default
-`shell.toml` has been generated:
+Themes can override the entire generated file by shipping `shell.toml`, or just one section by shipping `shell.<section>.toml`. For example, `shell.polkit.toml` replaces only the `[polkit]` section after the default `shell.toml` has been generated:
 
 ```toml
-text        = "#ffffff"
-placeholder = "#ffffff"
-border      = "#ffffff"
+text   = "#ffffff"
+border = "#ffffff"
+accent = "#7aa2f7"
 ```
 
-The filename decides the target section, so the `[lock]` header is optional.
+The filename decides the target section, so the `[polkit]` header is optional.
 
 The running shell reads `shell.toml` into two QML singletons:
 
@@ -274,13 +271,12 @@ selected-border = "accent"
 selected-border-width = "1 1 1 4"
 ```
 
-For state-specific surfaces such as lock and polkit, the token name prefixes
-the width key:
+For state-specific surfaces such as polkit, the token name prefixes the width key:
 
 ```toml
-[lock]
-border-active = "rgba(33ccffee) rgba(00ff99ee) 45deg"
-border-active-width-left = 6
+[polkit]
+border-error = "rgba(33ccffee) rgba(00ff99ee) 45deg"
+border-error-width-left = 6
 ```
 
 ### Control borders
@@ -324,13 +320,11 @@ Common shell sections include:
 - `[launcher]`
 - `[menu]`
 - `[polkit]`
-- `[lock]`
 - `[image-picker]`
 - `[spacing]`
 - `[font]`
 
-Clipboard and emojis inherit menu tokens. Popups are used by bar flyouts,
-dropdowns, OSD, and popup cards.
+Clipboard and emojis inherit menu tokens. Popups are used by bar flyouts, dropdowns, OSD, and popup cards. The lock screen does not read `[lock]` from `shell.toml`; it takes `splash_background`, `splash_foreground`, `splash_accent`, and `splash_error` from `colors.toml` (falling back to `background`, `foreground`, `accent`, and `red`) to match the boot splash and login screen.
 
 ## QML border API
 

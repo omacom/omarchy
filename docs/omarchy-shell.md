@@ -242,12 +242,7 @@ text/background palette, exposed to QML as `Commons.Color.foreground` and
 The shell exposes these tokens to QML via three singletons in
 `qs.Commons`:
 
-- `Color` — palette (`foreground`, `background`, `accent`, `urgent`)
-  and per-surface roles (`Commons.Color.bar.*`, `Commons.Color.popups.*`,
-  `Commons.Color.tooltip.*`, `Commons.Color.notifications.*`, `Commons.Color.menu.*`,
-  `Commons.Color.polkit.*`, `Commons.Color.lock.*`, `Commons.Color.imagePicker.*`). Clipboard
-  and emojis share `Commons.Color.menu.*`; the `[launcher]` section is consumed
-  by the launcher outside shell QML.
+- `Color` — palette (`foreground`, `background`, `accent`, `urgent`), splash palette (`splashForeground`, `splashBackground`, `splashAccent`, `splashError`, consumed by the startup cover and lock screen), and per-surface roles (`Commons.Color.bar.*`, `Commons.Color.popups.*`, `Commons.Color.tooltip.*`, `Commons.Color.notifications.*`, `Commons.Color.menu.*`, `Commons.Color.polkit.*`, `Commons.Color.imagePicker.*`). Clipboard and emojis share `Commons.Color.menu.*`; the `[launcher]` section is consumed by the launcher outside shell QML.
 - `Style` — structural tokens (`cornerRadius`), shared interactive
   state tokens/helpers, spacing (`Style.spacing.*` / `Style.space(px)`),
   the type scale (`Style.font.*`), bar dimensions

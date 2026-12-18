@@ -32,11 +32,10 @@ ShellRoot {
     }
   }
 
-  Item { id: host; width: 800; height: 600 }
+  Item { id: host; width: 1280; height: 720 }
 
   TextMetrics {
     id: probe
-    font.family: Style.font.family
   }
 
   Timer {
@@ -51,15 +50,21 @@ ShellRoot {
           return
         }
 
-        var view = component.createObject(host, { width: 800, height: 600, loadBackground: false })
+        var view = component.createObject(host, { width: 1280, height: 720 })
         if (!view) {
           root.fail("LockView failed to instantiate: " + component.errorString())
           return
         }
 
+        var logo = findByObjectName(view, "lockLogo")
+        root.assertTrue(logo !== null && logo.visible, "splash logo is shown in the lock view")
+
+        var inputField = findByObjectName(view, "lockInputField")
+        var eye = findByObjectName(view, "lockPasswordEye")
+        root.assertTrue(inputField !== null && eye !== null, "input field and reveal eye exist in the lock view")
+
         // Long passwords shrink the dots instead of clipping, and keep
-        // shrinking as they grow; the fit itself is checked below against
-        // the narrower width left beside the fingerprint icon.
+        // shrinking as they grow while staying clear of the reveal eye.
         view.passwordText = "x".repeat(6)
         root.assertTrue(view.passwordDotScale === 1, "short passwords keep full-size dots, got scale " + view.passwordDotScale)
 
@@ -70,37 +75,28 @@ ShellRoot {
         view.passwordText = "x".repeat(80)
         root.assertTrue(view.passwordDotScale < longScale, "dots keep shrinking as the password grows, got " + view.passwordDotScale + " vs " + longScale)
 
-        var indicator = view.children ? findByObjectName(view, "fingerprintIndicator") : null
+        var clearWidth = view.fieldWidth - 18 - view.eyeReserve
+        probe.font.family = view.monoFamily
+        probe.font.pixelSize = Math.max(1, Math.floor(view.passwordDotFontSize * view.passwordDotScale))
+        probe.font.letterSpacing = view.passwordDotLetterSpacing * view.passwordDotScale
+        probe.text = "\u25CF".repeat(80)
+        root.assertTrue(probe.advanceWidth <= clearWidth,
+          "80 dots stay clear of the reveal eye, need " + probe.advanceWidth + "px of " + clearWidth)
+
+        var indicator = findByObjectName(view, "fingerprintIndicator")
         root.assertTrue(indicator !== null, "fingerprint indicator exists in the lock view")
 
-        if (indicator) {
+        if (indicator && inputField) {
           view.fingerprintConfigured = false
           root.assertTrue(!indicator.visible, "fingerprint indicator is hidden when no sensor is configured")
 
           view.fingerprintConfigured = true
           root.assertTrue(indicator.visible, "fingerprint indicator is shown when a sensor is configured")
-
-          // The field reserves space for the icon so a long password can never
-          // slide underneath it. The reserve must exceed the icon's own width
-          // (leaving a gap), and the shrunk dots must fit the reserved-clear
-          // area even at extreme lengths.
-          root.assertTrue(view.fingerprintReserve > indicator.width,
-            "reserved space exceeds the icon width, got reserve " + view.fingerprintReserve + " vs icon " + indicator.width)
-
-          view.passwordText = "x".repeat(80)
-          var clearWidth = view.fieldWidth - 2 * view.fingerprintReserve
-          probe.font.pixelSize = Math.max(1, Math.floor(view.passwordDotFontSize * view.passwordDotScale))
-          probe.font.letterSpacing = view.passwordDotLetterSpacing * view.passwordDotScale
-          probe.text = "●".repeat(80)
-          root.assertTrue(probe.advanceWidth <= clearWidth,
-            "80 dots stay clear of the fingerprint icon, need " + probe.advanceWidth + "px of " + clearWidth)
-
-          view.fingerprintConfigured = false
-          root.assertTrue(view.fingerprintReserve === 0, "no space is reserved when no sensor is configured")
+          root.assertTrue(indicator.x >= inputField.x + inputField.width,
+            "fingerprint indicator sits outside the password field so dots never collide with it")
 
           // An unreachable reader must announce itself instead of silently
           // inviting touches that can never unlock.
-          view.fingerprintConfigured = true
           var notice = findByObjectName(view, "fingerprintUnavailableNotice")
           root.assertTrue(notice !== null, "unavailable notice exists in the lock view")
 
@@ -112,13 +108,33 @@ ShellRoot {
             root.assertTrue(notice.visible, "notice appears when the reader is unavailable")
             root.assertTrue(indicator.visible, "icon stays visible when the reader is unavailable")
             root.assertTrue(indicator.text !== workingGlyph, "icon crosses out when the reader is unavailable")
-            root.assertTrue(view.fingerprintReserve > 0, "space stays reserved for the crossed-out icon")
 
             view.fingerprintUnavailable = false
             root.assertTrue(!notice.visible, "notice clears when the reader recovers")
             root.assertTrue(indicator.text === workingGlyph, "icon restores when the reader recovers")
           }
         }
+
+        // Layout switcher stays hidden on single-layout seats and shows for multiple layouts.
+        var layoutIndicator = findByObjectName(view, "lockLayoutIndicator")
+        root.assertTrue(layoutIndicator !== null, "layout indicator exists in the lock view")
+        if (layoutIndicator) {
+          view.layoutCount = 1
+          view.layoutLabel = "US"
+          root.assertTrue(!layoutIndicator.visible, "layout indicator is hidden with a single layout")
+
+          view.layoutCount = 2
+          view.layoutLabel = "DK"
+          root.assertTrue(layoutIndicator.visible, "layout indicator is shown when multiple layouts exist")
+        }
+
+        // Checking state hides the field and shows the splash progress bar.
+        var progressBar = findByObjectName(view, "lockProgressBar")
+        root.assertTrue(progressBar !== null && !progressBar.visible, "progress bar is hidden while idle")
+        view.authenticatingPassword = true
+        root.assertTrue(progressBar !== null && progressBar.visible, "progress bar is shown while checking password")
+        view.authenticatingPassword = false
+        root.assertTrue(progressBar !== null && !progressBar.visible, "progress bar hides when checking ends")
 
         view.destroy()
       } catch (error) {

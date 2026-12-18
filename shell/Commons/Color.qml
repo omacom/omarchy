@@ -31,6 +31,7 @@ QtObject {
   property color splashForeground: _paletteDefaults.foreground
   property color splashBackground: _paletteDefaults.background
   property color splashAccent: _paletteDefaults.accent
+  property color splashError: _paletteDefaults.urgent
   property color urgent: _paletteDefaults.urgent
   // A caution short of urgent: the theme's yellow.
   property color warning: _paletteDefaults.warning
@@ -173,6 +174,7 @@ QtObject {
     splashForeground = named.splash_foreground || foreground
     splashBackground = named.splash_background || background
     splashAccent = named.splash_accent || accent
+    splashError = named.splash_error || nextUrgent
     urgent = nextUrgent
     warning = nextWarning
     muted = named.muted || named.color8 || foreground
