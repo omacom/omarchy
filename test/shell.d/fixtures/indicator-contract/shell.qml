@@ -509,7 +509,7 @@ ShellRoot {
         root.assertTrue(remoteSessionService.refreshes === 1, "Remote Session refresh re-probes the service")
       }
 
-      var passwordlessIndicators = ["PasswordlessLogin", "PasswordlessSudo"]
+      var passwordlessIndicators = ["CapsLock", "PasswordlessLogin", "PasswordlessSudo"]
       for (var p = 0; p < passwordlessIndicators.length; p++) {
         var name = passwordlessIndicators[p]
         var item = root.createIndicator(name)

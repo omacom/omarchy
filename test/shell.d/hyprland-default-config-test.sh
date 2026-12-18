@@ -144,6 +144,10 @@ grep -Fq $'SUPER + SHIFT + Q	Calculator' <<<"$fresh_output" || fail "default app
 grep -Fq $'XF86Calculator	Calculator' <<<"$fresh_output" || fail "default application bindings include the calculator hardware key"
 pass "default application bindings load from package defaults"
 
+utilities_output=$(run_omarchy_bindings "$fresh_home")
+grep -Fq $'XF86ContextualInsert	Emojis' <<<"$utilities_output" || fail "default utility bindings include the Quick Insert hardware key"
+pass "default utility bindings include the Quick Insert hardware key"
+
 removed_home="$tmpdir/removed-home"
 mkdir -p "$removed_home/.local/state/omarchy"
 touch "$removed_home/.local/state/omarchy/preinstalls-removed"
