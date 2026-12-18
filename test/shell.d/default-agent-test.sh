@@ -1348,7 +1348,8 @@ fi
 [[ $(<"$test_tmp/removed-output") == *"agy is no longer installed"* && ! -s $terminal_log && ! -s $launch_log ]] ||
   fail "chooser must report removal without launching or installing"
 mapfile -d '' -t notice <"$notification_history"
-[[ ${notice[2]} == "Could not launch agent" && ${notice[3]} == "agy is no longer installed." ]] ||
+launch_failed=$("$ROOT/bin/omarchy-i18n" agents.launchFailed)
+[[ ${notice[2]} == "$launch_failed" && ${notice[3]} == "$("$ROOT/bin/omarchy-i18n" agents.noLongerInstalled agy)" ]] ||
   fail "chooser should explain the removal to desktop users"
 [[ -z $(run_chooser omarchy-default-agent --list-installed) ]] ||
   fail "chooser must refresh its list when the agent is removed"
@@ -1367,7 +1368,7 @@ if run_chooser "${chooser_launch[@]:2}"; then
   fail "OpenClaw must stop before setup if its CLI disappears"
 fi
 mapfile -d '' -t notice <"$notification_history"
-[[ ${notice[3]} == "openclaw is no longer installed." ]] ||
+[[ ${notice[2]} == "$launch_failed" && ${notice[3]} == "$("$ROOT/bin/omarchy-i18n" agents.noLongerInstalled openclaw)" ]] ||
   fail "OpenClaw should explain why the agent did not start"
 pass "chooser detects real binaries, preserves the project and default, and handles removal"
 
