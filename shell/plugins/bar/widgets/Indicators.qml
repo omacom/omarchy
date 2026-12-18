@@ -202,12 +202,16 @@ BarWidget {
   }
   onFixedAtStartChanged: syncInactiveIndicatorModel()
 
-  // Only the tree for the current orientation exists (see orientationLoader
-  // below); its wrapper keeps the stock sizing expressions, so the root's
-  // implicit size still follows the blocks synchronously rather than waiting
-  // on a positioner's polish.
-  implicitWidth: orientationLoader.item ? orientationLoader.item.implicitWidth : 0
-  implicitHeight: orientationLoader.item ? orientationLoader.item.implicitHeight : 0
+  // Give hidden icons a hover target even with no active icons, without
+  // borrowing space from neighbouring widgets.
+  readonly property real peekLength: {
+    var item = orientationLoader.item
+    if (!item || (root.vertical ? item.implicitHeight : item.implicitWidth) > 0) return 0
+    // Zero theme spacing still needs a pointer target.
+    return Math.min(Style.space(8) || 8, item.inactiveLength)
+  }
+  implicitWidth: orientationLoader.item ? Math.max(orientationLoader.item.implicitWidth, root.vertical ? 0 : peekLength) : 0
+  implicitHeight: orientationLoader.item ? Math.max(orientationLoader.item.implicitHeight, root.vertical ? peekLength : 0) : 0
 
   ShellIpc {
     target: "omarchy.indicators"
@@ -236,26 +240,12 @@ BarWidget {
     sourceComponent: root.vertical ? verticalIndicatorsTree : horizontalIndicatorsTree
   }
 
-  // Where the hidden icons would show: hovering there reveals them, and the
-  // rest of the bar leaves them hidden. Hidden, they take no room, so the zone
-  // reaches past the widget on the side they grow toward. Revealed, it keeps
-  // half that reach: in the centered box the widget slides half its growth
-  // back the other way as the box re-centers, and a zone that stopped at the
-  // widget's edge would lose the pointer that opened it, closing and
-  // reopening in a loop. Below the icons so their mouse areas receive hover;
-  // the icons themselves keep the inactive block revealed while hovered.
+  // Below the icons so their mouse areas receive hover; the icons themselves
+  // keep the inactive block revealed while hovered.
   Item {
     objectName: "hiddenBlockZone"
     z: -1
-
-    readonly property real reach: (orientationLoader.item ? orientationLoader.item.inactiveLength : 0) * (root.revealInactiveIndicators ? 0.5 : 1)
-    readonly property real alongStart: root.fixedAtStart ? 0 : -reach
-    readonly property real alongLength: (root.vertical ? root.implicitHeight : root.implicitWidth) + reach
-
-    x: root.vertical ? 0 : alongStart
-    y: root.vertical ? alongStart : 0
-    width: root.vertical ? root.implicitWidth : alongLength
-    height: root.vertical ? alongLength : root.implicitHeight
+    anchors.fill: parent
 
     HoverHandler {
       onHoveredChanged: root.setIndicatorAreaHovered(hovered)
