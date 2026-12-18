@@ -118,6 +118,16 @@ base-size = 12
 # icon-small    = 11
 # icon          = 14
 # icon-large    = 18
+# Section labels: label-case is normal or upper, label-tracking is letter
+# spacing in em (0 to 0.25), and label-weight runs 300 to 700.
+# label-case     = "normal"
+# label-tracking = 0
+# label-weight   = 700
+
+[motion]
+# How popups, panels and the keyboard cursor move: glide (smooth ease-out),
+# snap (short and crisp), or spring (a slight overshoot).
+# preset = "glide"
 
 [popups]
 # Shared by every bar flyout (dropdowns, OSD, popup cards).

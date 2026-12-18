@@ -37,6 +37,6 @@ BorderSurface {
         : Border.none()))
 
   Behavior on color {
-    ColorAnimation { duration: Style.duration(60) }
+    ColorAnimation { duration: Style.motion.cursor }
   }
 }
