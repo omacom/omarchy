@@ -20,6 +20,7 @@ import fcntl
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.request
@@ -53,6 +54,7 @@ from collectors import (  # noqa: E402
   opencode_db,
   pi_session_roots,
   read_json,
+  runtime_env,
   recent_dates,
   registered_accounts,
   claude_code_usage,
@@ -371,6 +373,15 @@ def oauth_login(claude_dir: Path) -> tuple[str, int, int, str]:
   login = read_json(claude_dir / ".credentials.json").get("claudeAiOauth")
   if not isinstance(login, dict):
     return "", 0, 0, ""
+  # The access token lives about eight hours and only the CLI renews it, so
+  # one that lapsed with a live refresh token is renewed here rather than
+  # waiting for someone to start Claude Code.
+  now_ms = time.time() * 1000
+  if 0 < number(login.get("expiresAt")) <= now_ms < number(login.get("refreshTokenExpiresAt")):
+    renew_login(claude_dir)
+    login = read_json(claude_dir / ".credentials.json").get("claudeAiOauth")
+    if not isinstance(login, dict):
+      return "", 0, 0, ""
   # The profile's tier is asked first, but only one that names a multiplier
   # outranks the credentials'. The subscription still leads the label, so a
   # Team seat keeps reading Team.
@@ -384,6 +395,22 @@ def oauth_login(claude_dir: Path) -> tuple[str, int, int, str]:
     number(login.get("refreshTokenExpiresAt")),
     plan,
   )
+
+
+# `/usage` is answered by the CLI itself, so it spends no tokens, but the CLI
+# renews the saved token before it runs one; `claude auth status` doesn't.
+def renew_login(claude_dir: Path) -> None:
+  env = runtime_env()
+  # The default home stays implicit, so Claude keeps reading ~/.claude.json,
+  # and an inherited CLAUDE_CONFIG_DIR can't send it to another home.
+  if claude_dir == expand_path("~/.claude"):
+    env.pop("CLAUDE_CONFIG_DIR", None)
+  else:
+    env["CLAUDE_CONFIG_DIR"] = str(claude_dir)
+  try:
+    subprocess.run(["claude", "-p", "/usage"], env=env, cwd="/", stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+  except (OSError, subprocess.SubprocessError) as error:
+    warn(f"claude token renewal failed: {error}")
 
 
 # The credentials carry the tier their token was minted with, and an upgrade
