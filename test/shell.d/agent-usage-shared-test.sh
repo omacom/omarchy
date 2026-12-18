@@ -1366,4 +1366,39 @@ check(
   "an account whose check failed with nothing kept has no limits to call stale",
   collectors.account_entry(accounts[1], dict(limits, limits=[]), "")["stale"] is False,
 )
+# dsh writes a log as many small zstd frames, so decoding must hand each
+# compressed byte to the decoder once: feeding it the rest of the log for every
+# frame made a log of thousands of frames take minutes.
+if collectors.zstd is not None:
+  real_zstd = collectors.zstd
+  fed = []
+
+  class CountingDecompressor:
+    def __init__(self):
+      self.real = real_zstd.ZstdDecompressor()
+
+    def decompress(self, data, max_length=-1):
+      fed.append(len(data))
+      return self.real.decompress(data, max_length=max_length)
+
+    def __getattr__(self, name):
+      return getattr(self.real, name)
+
+  class CountingZstd:
+    ZstdError = real_zstd.ZstdError
+    ZstdDecompressor = CountingDecompressor
+    get_frame_size = staticmethod(real_zstd.get_frame_size)
+
+  records = [json.dumps({"n": n}).encode() + b"\n" for n in range(200)]
+  log = b"".join(real_zstd.compress(record) for record in records)
+  collectors.zstd = CountingZstd
+  try:
+    inflated = collectors.dsh_decompress(log)
+  finally:
+    collectors.zstd = real_zstd
+  check(
+    "a log of many zstd frames inflates whole, each compressed byte decoded once",
+    inflated == b"".join(records) and sum(fed) == len(log),
+    f"fed {sum(fed)} bytes of a {len(log)}-byte log",
+  )
 PY

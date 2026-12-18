@@ -3103,11 +3103,21 @@ def dsh_decompress(data: bytes) -> bytes | None:
   Decompressed a bounded piece at a time, so a corrupt or hostile frame that
   inflates without end stops at the cap instead of filling memory.
   """
+  # Each frame is a slice of one memoryview: taking `unused_data` after each
+  # frame copied the rest of the log every time, quadratic in a log of many
+  # small frames.
+  view = memoryview(data)
   chunks: list[bytes] = []
   total = 0
-  while data:
+  offset = 0
+  while offset < len(view):
+    try:
+      size = zstd.get_frame_size(view[offset:])
+    except zstd.ZstdError:
+      # A torn final frame from a crash mid-write.
+      break
     decompressor = zstd.ZstdDecompressor()
-    pending = data
+    pending = view[offset:offset + size]
     try:
       while True:
         chunk = decompressor.decompress(pending, max_length=DSH_MAX_LOG_BYTES - total + 1)
@@ -3122,7 +3132,7 @@ def dsh_decompress(data: bytes) -> bytes | None:
       break
     if not decompressor.eof:
       break
-    data = decompressor.unused_data
+    offset += size
   return b"".join(chunks)
 
 
