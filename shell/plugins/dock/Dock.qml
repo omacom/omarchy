@@ -367,15 +367,22 @@ Item {
   property int modeGeneration: 0
   property int modeProcWorkspace: -1
   property int modeProcGeneration: 0
+  property bool modeProcStale: false
 
   function isFloating(workspaceId) {
     return root.modes[workspaceId] === "floating"
   }
 
-  function readMode(workspaceId) {
-    if (!(workspaceId >= 1) || root.readModes[workspaceId]) return
+  function readMode(workspaceId, force) {
+    if (!(workspaceId >= 1)) return
+    if (!force && root.readModes[workspaceId]) return
     root.readModes[workspaceId] = true
-    root.pendingModes.push(workspaceId)
+    if (modeProc.running && root.modeProcWorkspace === workspaceId) {
+      root.modeProcStale = true
+    }
+    if (root.pendingModes.indexOf(workspaceId) < 0) {
+      root.pendingModes.push(workspaceId)
+    }
     root.readNextMode()
   }
 
@@ -383,6 +390,7 @@ Item {
     if (modeProc.running || root.pendingModes.length === 0) return
     root.modeProcWorkspace = root.pendingModes.shift()
     root.modeProcGeneration = root.modeGeneration
+    root.modeProcStale = false
     modeProc.command = ["omarchy-hyprland-workspace-layout-current", String(root.modeProcWorkspace)]
     modeProc.running = true
   }
@@ -391,6 +399,7 @@ Item {
     root.readModes = ({})
     root.pendingModes = []
     root.modeGeneration++
+    root.modeProcStale = false
     var monitors = Hyprland.monitors.values
     for (var i = 0; i < monitors.length; i++) {
       if (monitors[i].activeWorkspace) root.readMode(monitors[i].activeWorkspace.id)
@@ -412,8 +421,8 @@ Item {
     stdout: StdioCollector {
       onStreamFinished: {
         var mode = text.trim()
-        // A read that started before a refresh may predate the change.
-        if (root.modeProcGeneration !== root.modeGeneration) return
+        // A read that started before a refresh or forced re-read may predate the change.
+        if (root.modeProcGeneration !== root.modeGeneration || root.modeProcStale) return
         // A failed read is tried again the next time it is asked for.
         if (!mode) {
           delete root.readModes[root.modeProcWorkspace]
@@ -437,6 +446,15 @@ Item {
       // their own.
       else if (name === "fullscreen") {
         Hyprland.refreshWorkspaces()
+        Hyprland.refreshToplevels()
+      }
+      // Keep dodge visibility responsive when windows move, resize, change
+      // focus, float/tile, or switch workspaces.
+      else if (root.visibility === "dodge"
+        && (name === "movewindow" || name === "movewindowv2" || name === "resizewindow"
+          || name === "changefloatingmode" || name === "openwindow" || name === "closewindow"
+          || name === "activewindow" || name === "activewindowv2"
+          || name === "workspace" || name === "workspacev2")) {
         Hyprland.refreshToplevels()
       }
     }
