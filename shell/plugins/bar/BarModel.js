@@ -14,6 +14,31 @@ function normalizePosition(value) {
   return /^(top|bottom|left|right)$/.test(next) ? next : "top"
 }
 
+// A widget's popup has its own surface; it must not pin the bar on screen.
+function shouldTuck(autohide, revealed, dragActive, widgetOpen) {
+  return autohide === true && revealed !== true && dragActive !== true && widgetOpen !== true
+}
+
+function widgetPopupOpen(slots, window, sameWindow) {
+  if (!Array.isArray(slots) || !window) return false
+  return slots.some(function(slot) {
+    var item = slot && slot.activeItem
+    var belongsToWindow = slot && (sameWindow
+      ? sameWindow(slot.window, window)
+      : slot.window === window)
+    return belongsToWindow && item &&
+      (("popupOpen" in item && item.popupOpen === true) || ("opened" in item && item.opened === true))
+  })
+}
+
+function shouldTuckAfterDelay(autohide, barHovered, edgeHovered, revealInProgress) {
+  return autohide === true && barHovered !== true && edgeHovered !== true && revealInProgress !== true
+}
+
+function shouldNoteInteraction(autohide, panelWasOpen, panelIsOpen) {
+  return autohide === true && panelWasOpen !== true && panelIsOpen === true
+}
+
 function entrySettings(entry) {
   if (!isPlainObject(entry)) return {}
   var copy = {}
@@ -713,6 +738,10 @@ if (typeof module !== "undefined") {
     popoutAlign: popoutAlign,
     slotEdge: slotEdge,
     sections: sections,
+    shouldTuck: shouldTuck,
+    widgetPopupOpen: widgetPopupOpen,
+    shouldTuckAfterDelay: shouldTuckAfterDelay,
+    shouldNoteInteraction: shouldNoteInteraction,
     normalizePosition: normalizePosition,
     entrySettings: entrySettings,
     entryId: entryId,

@@ -24,25 +24,66 @@ for plugin in \
 done
 
 # The bar and background are actually on screen
-wait_until "bar layer is on screen" 30 layer_on_screen "omarchy-bar"
+wait_until "bar layer is on screen" 30 layer_fully_on_screen "omarchy-bar"
 wait_until "background layer is on screen" 30 layer_on_screen "omarchy-background"
 
 # Hiding parks the bar off-screen without unmapping its layer surface, and
 # revealing brings that same surface back on-screen.
+original_autohide=$(omarchy-bar autohide)
+original_position=$(omarchy-bar position)
 restore_bar_visibility() {
   omarchy-toggle-bar off >/dev/null 2>&1 || true
+  omarchy-bar autohide "$original_autohide" >/dev/null 2>&1 || true
+  omarchy-bar position "$original_position" >/dev/null 2>&1 || true
 }
 trap restore_bar_visibility EXIT
 
 omarchy-toggle-bar on
 wait_until "hidden bar layer stays mapped" 15 layer_present "omarchy-bar"
-wait_until "hidden bar layer parks off screen" 15 layer_off_screen "omarchy-bar"
+wait_until "hidden bar layer parks off screen" 15 layer_bar_parked "omarchy-bar"
 screenshot "success-bar-hidden"
 
 omarchy-toggle-bar off
-wait_until "revealed bar layer returns on screen" 15 layer_on_screen "omarchy-bar"
+wait_until "revealed bar layer returns on screen" 15 layer_fully_on_screen "omarchy-bar"
 screenshot "success-bar-revealed"
+
+# Auto-hide keeps the mapped surface parked, reveals it at the screen edge,
+# and tucks it again after the pointer leaves. Capture both visual states in
+# the disposable VM so the animation is reviewed without touching a live user
+# session.
+omarchy-bar autohide on
+wait_until "auto-hidden bar layer parks off screen" 15 layer_bar_parked "omarchy-bar"
+screenshot "success-bar-autohide-tucked"
+
+monitor=$(hyprctl -j monitors | jq '.[0]')
+monitor_x=$(jq -r '.x' <<<"$monitor")
+monitor_y=$(jq -r '.y' <<<"$monitor")
+monitor_width=$(jq -r '(.width / .scale) | floor' <<<"$monitor")
+monitor_height=$(jq -r '(.height / .scale) | floor' <<<"$monitor")
+bar_position=$(omarchy-bar position)
+if [[ $bar_position == "left" ]]; then
+  cursor_x=$((monitor_x + 1))
+  cursor_y=$((monitor_y + monitor_height / 2))
+elif [[ $bar_position == "right" ]]; then
+  cursor_x=$((monitor_x + monitor_width - 1))
+  cursor_y=$((monitor_y + monitor_height / 2))
+elif [[ $bar_position == "bottom" ]]; then
+  cursor_x=$((monitor_x + monitor_width / 2))
+  cursor_y=$((monitor_y + monitor_height - 1))
+else
+  cursor_x=$((monitor_x + monitor_width / 2))
+  cursor_y=$((monitor_y + 1))
+fi
+hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $cursor_x, y = $cursor_y }))" >/dev/null
+wait_until "auto-hidden bar reveals at the screen edge" 15 layer_fully_on_screen "omarchy-bar"
+screenshot "success-bar-autohide-revealed"
+
+hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((monitor_x + monitor_width / 2)), y = $((monitor_y + monitor_height / 2)) }))" >/dev/null
+wait_until "auto-hidden bar tucks after the pointer leaves" 15 layer_bar_parked "omarchy-bar"
+omarchy-bar autohide off
+wait_until "always-on bar returns after auto-hide" 15 layer_fully_on_screen "omarchy-bar"
 trap - EXIT
+restore_bar_visibility
 
 # Audio stack is up
 wait_until "pipewire is running" 30 wpctl status

@@ -125,8 +125,51 @@ layer_on_screen() {
   ' >/dev/null
 }
 
+# The bar reveals by moving its full layer surface back over the monitor. A
+# positive overlap alone also matches the two-pixel edge left while it is
+# tucked, so bar visibility checks need to cover nearly the full surface.
+layer_fully_on_screen() {
+  local monitors
+  monitors=$(hyprctl -j monitors) || return 1
+
+  hyprctl -j layers | jq -e --arg ns "$1" --argjson monitors "$monitors" '
+    to_entries[]
+    | .key as $name
+    | .value as $levels
+    | ($monitors[] | select(.name == $name)) as $m
+    | (if ($m.transform // 0) % 2 == 1 then $m.height else $m.width end) / $m.scale | round as $width
+    | (if ($m.transform // 0) % 2 == 1 then $m.width else $m.height end) / $m.scale | round as $height
+    | [$levels | .. | objects | select(.namespace? == $ns)][] as $box
+    | [
+        ([0, ([($box.x + $box.w), $width] | min) - ([$box.x, 0] | max)] | max),
+        ([0, ([($box.y + $box.h), $height] | min) - ([$box.y, 0] | max)] | max)
+      ] as $overlap
+    | select($overlap[0] >= ($box.w - 2) and $overlap[1] >= ($box.h - 2))
+  ' >/dev/null
+}
+
 layer_off_screen() {
   ! layer_on_screen "$1"
+}
+
+layer_bar_parked() {
+  local monitors
+  monitors=$(hyprctl -j monitors) || return 1
+
+  hyprctl -j layers | jq -e --arg ns "$1" --argjson monitors "$monitors" '
+    to_entries[]
+    | .key as $name
+    | .value as $levels
+    | ($monitors[] | select(.name == $name)) as $m
+    | (if ($m.transform // 0) % 2 == 1 then $m.height else $m.width end) / $m.scale | round as $width
+    | (if ($m.transform // 0) % 2 == 1 then $m.width else $m.height end) / $m.scale | round as $height
+    | [$levels | .. | objects | select(.namespace? == $ns)][]
+    | [
+        ([0, ([.x + .w, $width] | min) - ([.x, 0] | max)] | max),
+        ([0, ([.y + .h, $height] | min) - ([.y, 0] | max)] | max)
+      ] as $overlap
+    | select($overlap[0] <= 2 or $overlap[1] <= 2)
+  ' >/dev/null
 }
 
 # Close every window matching a class regex, by address so multi-window apps
