@@ -226,6 +226,23 @@ TEST_OLD_SHELL=true next_background
 [[ $(readlink "$state/background") == "$sky" ]] || fail "without the shell, cycling moves on from the link"
 pass "background cycling moves on from a selection that is still being applied"
 
+# Cycling backwards wraps from the first background to the last.
+prev_background() {
+  : >"$log"
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+    /bin/bash "$ROOT/bin/omarchy-theme-bg-prev" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || fail "background cycling backwards completes" "$(cat "$test_tmp/stderr")"
+}
+dune="$state/theme/backgrounds/3-dune.webp"
+printf 'still\n' >"$dune"
+ln -nsf "$sky" "$state/background"
+TEST_OLD_SHELL=true prev_background
+[[ $(readlink "$state/background") == "$dune" ]] || fail "cycling backwards from the first background wraps to the last"
+TEST_OLD_SHELL=true prev_background
+[[ $(readlink "$state/background") == "$road" ]] || fail "cycling backwards steps to the one before"
+rm "$dune"
+ln -nsf "$sky" "$state/background"
+pass "background cycling goes backwards too"
+
 # A playing intro hides the shell's background, so a theme switch to a still
 # without an intro hands the shell its cover to open with the ordinary cut.
 if [[ $(<"$state/theme.name") == alpha ]]; then next_theme=beta; else next_theme=alpha; fi
