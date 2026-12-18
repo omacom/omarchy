@@ -50,6 +50,8 @@ With more than one monitor, every monitor has workspaces 1 through 10 of its own
 
 A monitor keeps its workspaces when you unplug it: they join another screen's, numbered after the ones it already has, and go back under their old numbers when the monitor returns.
 
+Prefer one set of workspace numbers across all screens? Turn off _Setup > Workspaces > Per Monitor Workspaces_, or run `omarchy toggle monitor-workspaces off`. Number keys and the bar then use global workspace IDs, so `Super + 6` goes to workspace 6 wherever it lives, and workspace-to-monitor rules are no longer overridden by Omarchy's automatic reconciliation. Existing workspaces keep their current IDs; disabling does not pack them back into 1–10. Turn it back on with the same menu row or `omarchy toggle monitor-workspaces on`; this restores each monitor's saved block and may renumber workspaces to fit it. Window layouts are still a separate choice, controlled by `Super + L`.
+
 ### Dwindle vs scrolling layout
 
 Omarchy's default layout is called dwindle. It keeps all the windows you open on a single workspace visible at all times, even if it has to shrink them down.
