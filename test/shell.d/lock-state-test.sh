@@ -18,11 +18,40 @@ assert(
   'the lock state is read from the session lock itself, not a cached binding'
 )
 assert(
-  /function lock\(\): string \{[\s\S]*?if \(!root\.currentlyLocked\(\) && !root\.beginLock\(\)\) return "failed"/.test(serviceQml)
+  /function lock\(\): string \{[\s\S]*?else if \(!root\.beginLock\(\)\) return "failed"/.test(serviceQml)
+    && /if \(!root\.authenticatingPassword\) root\.armBlankTimer\(\)/.test(serviceQml)
     && /function isLocked\(\): string \{\s*return root\.currentlyLocked\(\)/.test(serviceQml)
     && /locked: root\.currentlyLocked\(\),/.test(serviceQml),
   'lock, isLocked and status decide from the current lock state'
 )
+
+const lockFn = serviceQml.match(/function lock\(\): string \{[\s\S]*?\n    \}/)[0].replace('function lock(): string', 'function lock()')
+function runLock(locked, authenticating) {
+  const ctx = {
+    passwordPamConfigured: true,
+    authenticatingPassword: authenticating,
+    locked,
+    began: 0,
+    armed: 0,
+    noted: 0,
+    currentlyLocked() { return this.locked },
+    beginLock() { this.began += 1; return true },
+    armBlankTimer() { this.armed += 1 },
+    noteSleepRequested() { this.noted += 1 }
+  }
+  ctx.root = ctx
+  require('vm').runInNewContext(`${lockFn}\nthis.result = lock()`, ctx)
+  return ctx
+}
+let lockedAgain = runLock(true, false)
+assertEqual(lockedAgain.result, 'ok', 'locking an already locked session still succeeds')
+assertEqual(lockedAgain.began, 0, 'locking an already locked session does not start a second lock')
+assertEqual(lockedAgain.armed, 1, 'locking an already locked session re-arms the blank timer')
+lockedAgain = runLock(true, true)
+assertEqual(lockedAgain.armed, 0, 'a password attempt is not blanked by a redundant lock')
+let freshLock = runLock(false, false)
+assertEqual(freshLock.began, 1, 'the first lock still goes through beginLock')
+assertEqual(freshLock.armed, 0, 'the first lock leaves blanking to beginLock')
 
 // Exercise the real password failure settlement handlers: PAM can emit both
 // onError and onCompleted for a single attempt, which must count once and
