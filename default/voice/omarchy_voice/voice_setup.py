@@ -1,6 +1,7 @@
 """Local AI recommendation details and desktop notifications for Voice setup."""
 
-from contextlib import suppress
+import fcntl
+import json
 import os
 from pathlib import Path
 import re
@@ -22,8 +23,9 @@ def best_voice(language):
     raise VoiceUnavailable("omarchy-local-ai is not installed")
   # Use the packaged resolver and pins that `omarchy-models use best voice` uses.
   engine = runpy.run_path(str(Path(entry).resolve().with_name("agent_local.py")))
+  # A broken catalog says nothing about the machine, so its error isn't VoiceUnavailable.
+  catalog = engine["load_catalog"]()
   try:
-    catalog = engine["load_catalog"]()
     recipe_id, *_ = engine["resolve_best"](catalog, engine["machine_profile"](), field="voice", language=language)
     if engine["recipe_installed"](recipe_id):
       return None
@@ -87,22 +89,30 @@ def send_offer(language, recommendation, token):
   ).returncode == 0
 
 
-def replace_setup_notification(summary, body="", *, options=(), actions=()):
-  """Every step of a setup updates one notification, however often Super + D is pressed meanwhile."""
+def replace_setup_notification(summary, body="", *, repeat=False, finished=False, options=(), actions=()):
+  """Every step of a setup updates one notification, however often Super + D is pressed meanwhile.
+
+  `repeat` is such a press: it may come as the setup ends, and must not cover the result."""
   runtime = os.environ.get("XDG_RUNTIME_DIR")
-  id_file = Path(runtime) / "omarchy-voice-setup-notification" if runtime else None
-  try:
-    last = id_file.read_text() if id_file else ""
-  except OSError:
-    last = ""
-  replace = ("-r", last) if last.isascii() and last.isdecimal() else ()
-  notification_id = notify(summary, body, options=("-p", *options, *replace), actions=actions).stdout.strip()
-  if id_file and notification_id.isascii() and notification_id.isdecimal():
-    with suppress(OSError):
-      id_file.write_text(notification_id)
+  if not runtime or not os.path.isdir(runtime):
+    if not repeat:
+      notify(summary, body, options=options, actions=actions)
+    return
+  with (Path(runtime) / "omarchy-voice-setup-notification").open("a+") as record:
+    fcntl.flock(record, fcntl.LOCK_EX)
+    record.seek(0)
+    last, _, state = record.read().partition(" ")
+    if repeat and state == "finished":
+      return
+    replace = ("-r", last) if last.isascii() and last.isdecimal() else ()
+    sent = notify(summary, body, options=("-p", *options, *replace), actions=actions).stdout.strip()
+    if sent.isascii() and sent.isdecimal():
+      last = sent
+    record.truncate(0)
+    record.write(f"{last} {'finished' if finished else 'running'}")
 
 
-def notify_installing(language):
+def notify_installing(language, *, repeat=False):
   try:
     recommendation = recommended_voice(language)
   except Exception:
@@ -111,8 +121,24 @@ def notify_installing(language):
   replace_setup_notification(
     voice_phrase(language, "voice.settingUp"),
     describe_download(language, recommendation) if recommendation else "",
-    options=("--transient", "-t", "30000"),
+    repeat=repeat, options=("--transient", "-t", "30000"),
   )
+
+
+def blocked_start(language, output):
+  """What still keeps a set up Voice from starting: a model that waits for memory or a reboot, or no brain."""
+  try:
+    doctor = subprocess.run(
+      ["omarchy-voice", "doctor", "--json"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+    )
+    report = json.loads(doctor.stdout)
+  except (OSError, subprocess.TimeoutExpired, ValueError):
+    return ""
+  if report["ready"]:
+    return ""
+  if report["speech_ready"] and not report["brain_ready"]:
+    return voice_phrase(language, "voice.brainUnavailable")
+  return output[-1] if output else voice_phrase(language, "voice.speechUnavailable", voice_locale(language).get("name", language))
 
 
 def setup_with_notifications(language):
@@ -126,15 +152,16 @@ def setup_with_notifications(language):
     )
   except OSError as exc:
     result = subprocess.CompletedProcess([], 1, "", str(exc))
-  if result.returncode == 0:
+  output = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", "\n".join((result.stdout, result.stderr))).strip().splitlines()
+  if result.returncode != 0:
+    reason = next((line for line in reversed(output) if line.startswith("Error:")), output[-1] if output else "")
+    replace_setup_notification(voice_phrase(language, "voice.setupFailed"), reason, finished=True, options=("-u", "critical"))
+  elif blocked := blocked_start(language, output):
+    replace_setup_notification(voice_phrase(language, "voice.modelMissing"), blocked, finished=True, options=("--sticky",))
+  else:
     # Setup can succeed while the departing model is still in use.
     replace_setup_notification(
       voice_phrase(language, "voice.ready"), result.stderr.strip() or voice_phrase(language, "voice.readyBody", name),
-      options=("--sticky",), actions=("--exec", "omarchy-voice", "start"),
+      finished=True, options=("--sticky",), actions=("--exec", "omarchy-voice", "start"),
     )
-  else:
-    output = "\n".join((result.stdout, result.stderr))
-    lines = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output).strip().splitlines()
-    reason = next((line for line in reversed(lines) if line.startswith("Error:")), lines[-1] if lines else "")
-    replace_setup_notification(voice_phrase(language, "voice.setupFailed"), reason, options=("-u", "critical"))
   return result.returncode

@@ -438,7 +438,7 @@ def set_up_first_voice() -> None:
     try:
       fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-      notify_installing(candidate)
+      notify_installing(candidate, repeat=True)
       return
     # The installer inherits the lock, so it's held until the download is done. One started
     # elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself.

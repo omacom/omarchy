@@ -2976,6 +2976,11 @@ done
 exit 1
 SH
 printf '#!/bin/bash\necho "{}"\n' >"$first_bin/omarchy-local-ai"
+cat >"$first_bin/omarchy-voice" <<SH
+#!/bin/bash
+[[ \$* == "doctor --json" ]] || exec "$ROOT/bin/omarchy-voice" "\$@"
+echo "{\"ready\":\${FIRST_BRAIN:-true},\"speech_ready\":true,\"brain_ready\":\${FIRST_BRAIN:-true}}"
+SH
 cat >"$first_bin/agent_local.py" <<'PY'
 import os
 from types import SimpleNamespace
@@ -3018,6 +3023,19 @@ sleep 0.3
 touch "$FIRST_RELEASE"
 first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
 first_log_has "$first_ready --exec omarchy-voice start" || fail "the finished setup did not offer to start Voice" "$(cat "$FIRST_LOG")"
+
+# Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
+: >"$FIRST_LOG"
+mkdir "$TMP_ROOT/first-xdg"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_BRAIN=false PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+  fail "setting up a voice without a brain failed"
+grep -Fq -- "$(jq -r '."voice.brainUnavailable"' "$ROOT/default/i18n/en/cli.json")" "$FIRST_LOG" ||
+  fail "a missing brain was not named after setup" "$(cat "$FIRST_LOG")"
+! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready without a brain" "$(cat "$FIRST_LOG")"
+: >"$FIRST_LOG"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 -c \
+  'from omarchy_voice.voice_setup import notify_installing; notify_installing("en", repeat=True)'
+[[ ! -s $FIRST_LOG ]] || fail "a late press covered the finished setup" "$(cat "$FIRST_LOG")"
 rm "$HOME/.local/state/omarchy/agent-local/status.json"
 pass "the first Voice start installs the recommended voice once, or says why the machine can't run one"
 
