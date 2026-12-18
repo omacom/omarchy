@@ -18,6 +18,7 @@
     "aliases": ["agents", "model-usage"],
     "allowMultiple": false,
     "defaults": {
+      "showRemaining": false,
       "providers": {
         "claude": { "enabled": true },
         "codex": { "enabled": true },
