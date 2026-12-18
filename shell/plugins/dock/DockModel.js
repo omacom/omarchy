@@ -281,6 +281,22 @@ function pickClickWindow(mode, windows, workspaceId) {
   return picked < 0 ? -1 : candidates[picked]
 }
 
+// Which running mark an app's slot carries: none when closed, focused while
+// one of its non-minimized windows has focus, minimized when every window is
+// minimized, and open otherwise. Windows are { minimized, activated }.
+function indicatorState(windows) {
+  var list = windows || []
+  if (list.length === 0) return "none"
+  var allMinimized = true
+  for (var i = 0; i < list.length; i++) {
+    if (!list[i].minimized) {
+      allMinimized = false
+      if (list[i].activated) return "focused"
+    }
+  }
+  return allMinimized ? "minimized" : "open"
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
@@ -302,6 +318,7 @@ if (typeof module !== "undefined") {
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
     pickWindow: pickWindow,
-    pickClickWindow: pickClickWindow
+    pickClickWindow: pickClickWindow,
+    indicatorState: indicatorState
   }
 }
