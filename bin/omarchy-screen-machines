@@ -119,13 +119,12 @@ split_words() {
 
 # Read plain Host names from an ssh config file and any files it Includes.
 read_ssh_config_file() {
-  local file="$1" base_dir line key pattern expanded
+  local file="$1" line key pattern expanded
   local -a words=() matches=()
 
   [[ -r $file && -f $file ]] || return 0
   [[ -z ${seen_cfg[$file]:-} ]] || return 0
   seen_cfg[$file]=1
-  base_dir=$(dirname -- "$file")
 
   while IFS= read -r line || [[ -n $line ]]; do
     line="${line%%#*}"
@@ -136,7 +135,7 @@ read_ssh_config_file() {
       split_words "${BASH_REMATCH[3]}"
       for pattern in "${words[@]}"; do
         pattern="${pattern/#\~/$HOME}"
-        [[ $pattern == /* ]] || pattern="$base_dir/$pattern"
+        [[ $pattern == /* ]] || pattern="$HOME/.ssh/$pattern"
         # Globbed, never split: a quoted path may hold spaces.
         mapfile -t matches < <(compgen -G "$pattern")
         for expanded in "${matches[@]}"; do

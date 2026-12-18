@@ -201,6 +201,13 @@ expect "read an included alias" "$(list)" "incbox${TAB}ssh"
 echo 'Host newbox' >"$HOME/.ssh/conf.d/extra.conf"
 expect "included files can change without touching the main config" "$(list)" "newbox${TAB}ssh"
 
+# Even in a subdirectory, relative user includes start at ~/.ssh.
+mkdir -p "$HOME/.ssh/lab hosts" "$HOME/.ssh/conf.d/lab hosts"
+echo 'Include "lab hosts/*.conf"' >"$HOME/.ssh/conf.d/extra.conf"
+echo 'Host nested' >"$HOME/.ssh/lab hosts/node.conf"
+echo 'Host decoy' >"$HOME/.ssh/conf.d/lab hosts/node.conf"
+expect "nested includes use the user SSH directory" "$(list)" "nested${TAB}ssh"
+
 echo 'Host desk
 Match all
   Port 2222' >"$config"
