@@ -224,7 +224,8 @@ Item {
     // Deduplicating in awk keeps SVG ahead of PNG, preserves XDG directory
     // precedence, prefers Adwaita/AdwaitaLegacy/hicolor over unrelated themes
     // within a directory, picks the largest PNG size, and avoids streaming
-    // thousands of shadowed duplicates into QML.
+    // thousands of shadowed duplicates into QML. Steam games with only a tiny
+    // installed icon fall back to cached cover art as "steam_icon_<appid>\t<path>".
     return [
       'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons");',
       'IFS=":" read -ra xdg_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}";',
@@ -235,9 +236,27 @@ Item {
       '    echo;',
       '  done;',
       '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null;',
+      '  steam_caches=("$HOME/.steam/steam/appcache/librarycache" "${XDG_DATA_HOME:-$HOME/.local/share}/Steam/appcache/librarycache");',
+      '  for cache in "${steam_caches[@]}"; do',
+      '    [[ -d $cache ]] || continue;',
+      '    find "$cache" -mindepth 2 -maxdepth 2 -type f \\( -name "library_600x900_2x.jpg" -o -name "library_600x900_2x.png" -o -name "library_600x900.jpg" -o -name "library_600x900.png" -o -name "logo_2x.png" -o -name "logo.png" \\) 2>/dev/null;',
+      '    echo;',
+      '  done;',
       '} | awk \'',
       '!length { dir++; next }',
       '{',
+      '  if ($0 ~ /\\/appcache\\/librarycache\\/[0-9]+\\//) {',
+      '    file = $0; sub(/^.*\\//, "", file);',
+      '    app = $0; sub(/^.*\\/librarycache\\//, "", app); sub(/\\/.*/, "", app);',
+      '    if (app !~ /^[0-9]+$/) next;',
+      '    name = "steam_icon_" app;',
+      '    rank = (file ~ /^library_600x900_2x\\.(jpg|png)$/) ? 0 : (file ~ /^library_600x900\\.(jpg|png)$/) ? 1 : (file == "logo_2x.png") ? 2 : 3;',
+      '    if (!(name in fallback) || rank < fallback_rank[name]) {',
+      '      if (!(name in fallback)) fallback_order[++fallback_count] = name;',
+      '      fallback[name] = $0; fallback_rank[name] = rank;',
+      '    }',
+      '    next;',
+      '  }',
       '  name = $0; sub(/^.*\\//, "", name); sub(/\\.[^.]+$/, "", name);',
       '  if (!length(name)) next;',
       '  is_png = !/\\.svg$/;',
@@ -254,18 +273,31 @@ Item {
       '}',
       'END {',
       '  for (i = 1; i <= count; i++) if (!best_png[order[i]]) print best[order[i]];',
-      '  for (i = 1; i <= count; i++) if (best_png[order[i]]) print best[order[i]];',
+      '  for (i = 1; i <= count; i++) {',
+      '    name = order[i];',
+      '    if (best_png[name] && (name in fallback) && best_sz[name] < 128) print name "\\t" fallback[name];',
+      '    else if (best_png[name]) print best[name];',
+      '  }',
+      '  for (i = 1; i <= fallback_count; i++) {',
+      '    name = fallback_order[i];',
+      '    if (!(name in best)) print name "\\t" fallback[name];',
+      '  }',
       '}\''
     ].join(' ')
   }
 
-  function indexIconLine(path) {
-    var value = String(path || "").trim()
+  function indexIconLine(line) {
+    var value = String(line || "").trim()
     if (value.length === 0) return
     var slash = value.lastIndexOf("/")
     var file = slash >= 0 ? value.slice(slash + 1) : value
     var dot = file.lastIndexOf(".")
     var name = dot > 0 ? file.slice(0, dot) : file
+    var separator = value.indexOf("\t")
+    if (separator > 0 && /^steam_icon_[0-9]+$/.test(value.slice(0, separator))) {
+      name = value.slice(0, separator)
+      value = value.slice(separator + 1)
+    }
     if (name.length > 0 && root.pendingIconIndex[name] === undefined)
       root.pendingIconIndex[name] = value
   }
