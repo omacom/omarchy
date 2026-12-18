@@ -32,8 +32,6 @@
   "learn": {"icon":"󰧑","label":"Learn"},
   "system": {"icon":"","label":"System","aliases":["power-menu"]},
 
-  // Agent
-
   // System
   "system.about": {"icon":"","label":"About","aliases":["about"],"action":"omarchy-launch-about"},
   "system.screensaver": {"icon":"󱄄","label":"Screensaver","action":"omarchy-launch-screensaver force"},
@@ -139,6 +137,7 @@
   "appearance.animations-off": {"icon":"󰗘","label":"Animations Off","when":"! omarchy-hyprland-animations-off","action":"omarchy-toggle-animations"},
 
   // Trigger
+  "trigger.choose-agent": {"icon":"󰚩","label":"Choose Agent","description":"Launch an installed coding agent","provider":"coding-agents"},
   "trigger.toggle": {"icon":"󰔎","label":"Toggle","aliases":["toggle","toggles"]},
   "trigger.toggle.idle-lock-on": {"icon":"","label":"Stay Awake","when":"[[ ! -f ~/.local/state/omarchy/indicators/stay-awake ]]","action":"omarchy-toggle-idle"},
   "trigger.toggle.idle-lock-off": {"icon":"","label":"Allow Sleep","when":"[[ -f ~/.local/state/omarchy/indicators/stay-awake ]]","action":"omarchy-toggle-idle"},

@@ -1,0 +1,194 @@
+#!/usr/bin/python3
+# omarchy:summary=Rank installed coding agents by recent usage
+# omarchy:args=[--rank | --record <agent>]
+# omarchy:hidden=true
+"""Ranks installed coding agents by recent usage and records agent launches.
+
+--record <agent> updates ~/.local/state/omarchy/agents/launch-history.json
+using exponential decay (14-day half-life).
+--rank reads "<label>\\t<id>" rows from stdin and writes them back ordered by
+combined launch frecency and Omarchy usage collector activity, falling back to
+the default agent, signed-in readiness, and input catalog order.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import fcntl
+import json
+import math
+import os
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+HALF_LIFE_DAYS = 14.0
+AGENT_ID_RE = re.compile(r"^[a-z][a-z0-9-]*$")
+
+# Catalog IDs whose usage collector writes under a different provider filename.
+COLLECTOR_ID = {
+  "cursor-agent": "cursor",
+  "dsh": "deepseek",
+  "mcode": "minimax",
+  "ori": "openrouter",
+}
+
+
+def state_root() -> Path:
+  return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "omarchy/agents"
+
+
+def read_json(path: Path) -> Any:
+  try:
+    return json.loads(path.read_text(encoding="utf-8"))
+  except (OSError, ValueError):
+    return None
+
+
+def finite_nonneg(value: Any) -> float:
+  if isinstance(value, bool) or not isinstance(value, (int, float)):
+    return 0.0
+  num = float(value)
+  return num if math.isfinite(num) and num > 0.0 else 0.0
+
+
+def decay(value: float, age_days: float) -> float:
+  if value <= 0.0:
+    return 0.0
+  if age_days <= 0.0:
+    return value
+  if age_days > 3650.0:
+    return 0.0
+  return value * (0.5 ** (age_days / HALF_LIFE_DAYS))
+
+
+def record_launch(agent: str, now: float | None = None) -> int:
+  if not AGENT_ID_RE.match(agent) or agent == "local":
+    return 2
+  now = time.time() if now is None else now
+  root = state_root()
+  history_path = root / "launch-history.json"
+  tmp_path: str | None = None
+  try:
+    root.mkdir(parents=True, exist_ok=True)
+    with open(root / ".launch-history.lock", "a", encoding="utf-8") as lock:
+      fcntl.flock(lock, fcntl.LOCK_EX)
+      raw = read_json(history_path)
+      agents = raw.get("agents") if isinstance(raw, dict) and isinstance(raw.get("agents"), dict) else {}
+      clean: dict[str, dict[str, float]] = {}
+      for key, entry in agents.items():
+        if not isinstance(key, str) or not AGENT_ID_RE.match(key) or not isinstance(entry, dict):
+          continue
+        score = finite_nonneg(entry.get("score"))
+        last = finite_nonneg(entry.get("lastLaunch"))
+        if score > 0.0 and last > 0.0:
+          clean[key] = {"score": round(score, 4), "lastLaunch": int(last)}
+
+      prev = clean.get(agent)
+      prev_score = prev["score"] if prev else 0.0
+      age_days = max(0.0, (now - prev["lastLaunch"]) / 86400.0) if prev else 0.0
+      new_score = decay(prev_score, age_days) + 1.0
+      clean[agent] = {"score": round(new_score, 4), "lastLaunch": int(now)}
+
+      fd, tmp_path = tempfile.mkstemp(dir=root, prefix=".launch-history.")
+      with os.fdopen(fd, "w", encoding="utf-8") as out:
+        json.dump({"version": 1, "agents": clean}, out, indent=2, sort_keys=True)
+        out.write("\n")
+      os.replace(tmp_path, history_path)
+      tmp_path = None
+  except Exception:
+    if tmp_path:
+      try:
+        os.unlink(tmp_path)
+      except OSError:
+        pass
+  return 0
+
+
+def default_agent() -> str:
+  try:
+    return (Path.home() / ".config/omarchy/defaults/agent").read_text(encoding="utf-8").strip()
+  except OSError:
+    return ""
+
+
+def collector_activity(usage_dir: Path, agent: str, today: dt.date) -> tuple[float, bool]:
+  provider = COLLECTOR_ID.get(agent, agent)
+  record = read_json(usage_dir / f"{provider}.json")
+  if not isinstance(record, dict):
+    return 0.0, False
+
+  ready = record.get("ready") is True
+  active_score = 0.0
+  seen_dates: set[dt.date] = set()
+  raw_dates = record.get("activeDates")
+  if isinstance(raw_dates, list):
+    for item in raw_dates:
+      if not isinstance(item, str):
+        continue
+      try:
+        day = dt.date.fromisoformat(item)
+      except ValueError:
+        continue
+      if day in seen_dates:
+        continue
+      seen_dates.add(day)
+      age = max(0, (today - day).days)
+      active_score += decay(1.0, float(age))
+
+  today_sessions = finite_nonneg(record.get("todaySessions"))
+  total_sessions = finite_nonneg(record.get("totalSessions"))
+  score = active_score + math.log1p(today_sessions) * 1.5 + math.log1p(total_sessions) * 0.35
+  return score, ready
+
+
+def rank_rows(lines: list[str], now: float | None = None, today: dt.date | None = None) -> list[str]:
+  now = time.time() if now is None else now
+  today = dt.datetime.fromtimestamp(now).date() if today is None else today
+  root = state_root()
+  usage_dir = root / "usage"
+  raw_history = read_json(root / "launch-history.json")
+  history = raw_history.get("agents") if isinstance(raw_history, dict) and isinstance(raw_history.get("agents"), dict) else {}
+  default = default_agent()
+
+  rows: list[tuple[tuple[float, int, int, int], str]] = []
+  for index, line in enumerate(lines):
+    line = line.rstrip("\r\n")
+    if not line:
+      continue
+    parts = line.split("\t", 1)
+    agent = parts[1] if len(parts) == 2 else parts[0]
+
+    launch_score = 0.0
+    entry = history.get(agent)
+    if isinstance(entry, dict):
+      score = finite_nonneg(entry.get("score"))
+      last = finite_nonneg(entry.get("lastLaunch"))
+      if score > 0.0 and last > 0.0:
+        launch_score = decay(score, max(0.0, (now - last) / 86400.0))
+
+    collector_score, ready = collector_activity(usage_dir, agent, today)
+    relevance = round(launch_score * 1.5 + collector_score, 6)
+    key = (-relevance, 0 if agent == default else 1, 0 if ready else 1, index)
+    rows.append((key, line))
+
+  rows.sort(key=lambda item: item[0])
+  return [line for _, line in rows]
+
+
+def main(argv: list[str]) -> int:
+  if argv == ["--rank"]:
+    for line in rank_rows(sys.stdin.readlines()):
+      print(line)
+    return 0
+  if len(argv) == 2 and argv[0] == "--record":
+    return record_launch(argv[1])
+  print("Usage: omarchy-agent-rank --rank | --record <agent>", file=sys.stderr)
+  return 2
+
+
+if __name__ == "__main__":
+  raise SystemExit(main(sys.argv[1:]))

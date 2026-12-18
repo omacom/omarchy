@@ -6,10 +6,15 @@
 set -euo pipefail
 
 tui=false
+no_install=false
 message=()
 if [[ ${1:-} == "--tui" ]]; then
   tui=true
   shift
+  if [[ ${1:-} == "--no-install" ]]; then
+    no_install=true
+    shift
+  fi
   if [[ ${1:-} == "--message" ]]; then
     message=(--message "${2:?--message needs a value}")
     shift 2
@@ -19,15 +24,20 @@ fi
 # With the package installed and no openclaw command, the package became the
 # seed before this user's OpenClaw moved, as for one installed while waiting
 # for the seed by a route that never ran the migration again. --now sets it up.
-if ! omarchy-cmd-present openclaw && omarchy-pkg-present openclaw; then
-  if [[ $tui == "true" ]]; then
-    # The agent's terminal closes when this exits, so a failure waits to be read.
-    if ! omarchy-install-openclaw-cli --now; then
-      omarchy-show-done 1
-      exit 1
+if ! omarchy-cmd-present openclaw; then
+  if [[ $no_install == "true" ]]; then
+    omarchy-notification-send -u critical "$(omarchy-i18n agents.launchFailed)" "$(omarchy-i18n agents.noLongerInstalled openclaw)"
+    exit 1
+  elif omarchy-pkg-present openclaw; then
+    if [[ $tui == "true" ]]; then
+      # The agent's terminal closes when this exits, so a failure waits to be read.
+      if ! omarchy-install-openclaw-cli --now; then
+        omarchy-show-done 1
+        exit 1
+      fi
+    else
+      exec omarchy-launch-floating-terminal-with-presentation 'omarchy-install-openclaw-cli --now && omarchy-launch-openclaw'
     fi
-  else
-    exec omarchy-launch-floating-terminal-with-presentation 'omarchy-install-openclaw-cli --now && omarchy-launch-openclaw'
   fi
 fi
 
