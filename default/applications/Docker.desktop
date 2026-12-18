@@ -4,5 +4,5 @@ Name=Docker
 Exec=xdg-terminal-exec --app-id=TUI.tile -e omarchy-launch-docker-tui
 Terminal=false
 Type=Application
-Icon=docker
+Icon=omarchy-docker
 StartupNotify=true

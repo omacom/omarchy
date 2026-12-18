@@ -5,5 +5,5 @@ Exec=omarchy-launch-webapp https://youtube.com/
 StartupWMClass=chrome-youtube.com__-Default
 Terminal=false
 Type=Application
-Icon=youtube
+Icon=omarchy-youtube
 StartupNotify=true

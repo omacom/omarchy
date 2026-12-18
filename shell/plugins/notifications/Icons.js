@@ -17,8 +17,8 @@ function unique(names) {
   return out
 }
 
-// app.slack.com -> app.slack.com, slack. The middle label is almost always the
-// name of the thing; the site is never fetched, only named.
+// Try the site names first so an existing local icon wins over the bundled one.
+// app.hey.com can also use the packaged omarchy-hey icon.
 var SITE_PREFIXES = ["www", "app", "web", "my", "m"]
 function siteNames(source) {
   var host = Security.canonicalHostname(String(source || ""))
@@ -27,7 +27,7 @@ function siteNames(source) {
   var names = [host]
   if (labels.length >= 2) names.push(labels[labels.length - 2])
   if (labels.length) names.push(labels[0])
-  return unique(names)
+  return unique(names.concat(names.slice(1).map(function(name) { return "omarchy-" + name })))
 }
 
 // What to look for, in order. A site comes first and its browser last, and a
