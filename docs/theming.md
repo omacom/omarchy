@@ -142,7 +142,9 @@ in that ramp; Omarchy derives `selection_background = selection` and
 search up to 15% toward the foreground for the strongest lift whose label still
 reaches 4.5:1 on every rendered surface, and light themes keep their background.
 Supported `rgb()`, `rgba()`, `#rrggbbaa`, and `0xAARRGGBB` inputs are normalized
-to `#rrggbb` before buttons are derived.
+to `#rrggbb` for palette colors and the three base button overrides; a
+background in any of those forms also drives automatic light/dark detection.
+Other `button_*` overrides must be six-digit hex or fall back to derived colors.
 Derived button text targets 4.5:1 on the button background,
 `button_alternate_background`, Fusion's hover and checked surfaces, and
 default-button surfaces merged with the theme accent. Bundled themes meet that

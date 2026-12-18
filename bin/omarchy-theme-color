@@ -132,6 +132,32 @@ alias_theme_color() {
   [[ ${THEME_COLORS[$key]} ]] || THEME_COLORS[$key]="${THEME_COLORS[$fallback]}"
 }
 
+normalize_color() {
+  local color="$1" r g b
+
+  REPLY="$color"
+  if [[ $color =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+    REPLY="$color"
+  elif [[ $color =~ ^#[0-9A-Fa-f]{8}$ ]]; then
+    REPLY="#${color:1:6}"
+  elif [[ $color =~ ^0x[0-9A-Fa-f]{8}$ ]]; then
+    REPLY="#${color:4:6}"
+  elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\(([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?\)$ ]]; then
+    REPLY="#${BASH_REMATCH[1]}"
+  elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\([[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*([0-9]+)[[:space:]]*(,[[:space:]]*[0-9.]+[[:space:]]*)?\)$ ]]; then
+    r=$((10#${BASH_REMATCH[1]}))
+    g=$((10#${BASH_REMATCH[2]}))
+    b=$((10#${BASH_REMATCH[3]}))
+    (( r > 255 )) && r=255
+    (( g > 255 )) && g=255
+    (( b > 255 )) && b=255
+    printf -v r '%02x' "$r"
+    printf -v g '%02x' "$g"
+    printf -v b '%02x' "$b"
+    REPLY="#$r$g$b"
+  fi
+}
+
 resolve_theme_mode() {
   local bg_hex lum
 
@@ -140,22 +166,29 @@ resolve_theme_mode() {
 
   if [[ -f $COLORS_DIR/light.mode ]]; then
     THEME_COLORS[mode]="light"
-  elif [[ ${THEME_COLORS[background]} =~ ^#[0-9A-Fa-f]{6}$ ]]; then
-    bg_hex="${THEME_COLORS[background]#\#}"
-    lum=$(( 16#${bg_hex:0:2} + 16#${bg_hex:2:2} + 16#${bg_hex:4:2} ))
-    (( lum > 382 )) && THEME_COLORS[mode]="light" || THEME_COLORS[mode]="dark"
   else
-    THEME_COLORS[mode]="dark"
+    normalize_color "${THEME_COLORS[background]}"
+    if [[ $REPLY =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+      bg_hex="${REPLY#\#}"
+      lum=$(( 16#${bg_hex:0:2} + 16#${bg_hex:2:2} + 16#${bg_hex:4:2} ))
+      (( lum > 382 )) && THEME_COLORS[mode]="light" || THEME_COLORS[mode]="dark"
+    else
+      THEME_COLORS[mode]="dark"
+    fi
   fi
 }
 
 derive_button_colors() {
-  local key value button_fg button_alt
+  local key value button_fg button_alt button_bg background_hex
 
-  button_fg="${THEME_COLORS[button_foreground]}"
+  normalize_color "${THEME_COLORS[button_foreground]}"
+  button_fg="$REPLY"
   [[ $button_fg =~ ^#[0-9A-Fa-f]{6}$ ]] || button_fg=""
-  button_alt="${THEME_COLORS[button_alternate_background]}"
+  normalize_color "${THEME_COLORS[button_alternate_background]}"
+  button_alt="$REPLY"
   [[ $button_alt =~ ^#[0-9A-Fa-f]{6}$ ]] || button_alt=""
+  normalize_color "${THEME_COLORS[button_background]}"
+  button_bg="$REPLY"
 
   while IFS=$'\t' read -r key value; do
     if [[ -n $value ]]; then
@@ -168,7 +201,7 @@ derive_button_colors() {
   done < <(awk \
     -v background="${THEME_COLORS[background]}" \
     -v foreground="${THEME_COLORS[foreground]}" \
-    -v button_bg="${THEME_COLORS[button_background]}" \
+    -v button_bg="$button_bg" \
     -v button_fg="$button_fg" \
     -v button_alt="$button_alt" \
     -v auto_lift="${BUTTON_AUTO:-0}" \
@@ -523,7 +556,7 @@ parse_colors_file() {
 }
 
 resolve_theme_colors() {
-  local key
+  local key button_bg background_hex
 
   # Accept the complete legacy short-name palette before applying ANSI
   # fallbacks or deriving shades. Canonical names take precedence when a theme
@@ -634,9 +667,13 @@ resolve_theme_colors() {
   # derive_button_colors picks the strongest foreground mix that keeps every
   # rendered surface readable.
   BUTTON_AUTO=0
-  if [[ -z ${THEME_COLORS[button_background]} || ! ${THEME_COLORS[button_background]} =~ ^#[0-9A-Fa-f]{6}$ ]]; then
-    if [[ ${THEME_COLORS[mode]} == "light" && ${THEME_COLORS[background]} =~ ^#[0-9A-Fa-f]{6}$ ]]; then
-      THEME_COLORS[button_background]="${THEME_COLORS[background]}"
+  normalize_color "${THEME_COLORS[background]}"
+  background_hex="$REPLY"
+  normalize_color "${THEME_COLORS[button_background]}"
+  button_bg="$REPLY"
+  if [[ -z $button_bg || ! $button_bg =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+    if [[ ${THEME_COLORS[mode]} == "light" && $background_hex =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+      THEME_COLORS[button_background]="$background_hex"
     else
       THEME_COLORS[button_background]=""
       BUTTON_AUTO=1

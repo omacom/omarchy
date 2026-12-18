@@ -180,10 +180,15 @@ for (const key of ['button_background', ...buttonRoles]) {
 for (const key of buttonRoles) {
   assert(contrast(invalidLight[key], invalidLight.button_background) >= 4.5, `a light normalized background keeps ${key} readable`, invalidLight[key])
 }
-const lightHexForms = resolve('mode = "light"\naccent = "0xFF3264EB"\nbackground = "0xFFF7F3EE"\nforeground = "rgb(33, 33, 33)"\n')
-assertEqual(lightHexForms.button_background, '#F7F3EE', 'a light 0xAARRGGBB background normalizes to hex')
+const altOverrideForms = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "rgba(48,48,48,1)"\nbutton_foreground = "rgb(224, 224, 224)"\nbutton_alternate_background = "0xFF303030"\n')
+assertEqual(altOverrideForms.button_background, '#303030', 'an rgba button background override is normalized and honored')
+assertEqual(altOverrideForms.button_foreground, '#e0e0e0', 'an rgb button foreground override is normalized and honored')
+assertEqual(altOverrideForms.button_alternate_background, '#303030', 'a 0xAARRGGBB alternate background override is normalized and honored')
+const autoLight = resolve('accent = "#3264eb"\nbackground = "rgba(250,250,250,1)"\nforeground = "#212121"\n')
+assertEqual(autoLight.mode, 'light', 'a non-hex light background resolves to light mode')
+assertEqual(autoLight.button_background, '#fafafa', 'a non-hex light background drives automatic light mode')
 for (const key of buttonRoles) {
-  assert(contrast(lightHexForms[key], lightHexForms.button_background) >= 4.5, `normalized light palette roles keep ${key} readable`, lightHexForms[key])
+  assert(contrast(autoLight[key], autoLight.button_background) >= 4.5, `automatic light mode keeps ${key} readable`, autoLight[key])
 }
 const queryFile = path.join(scratch, 'query-colors.toml')
 const queryToml = 'mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nred = "#ff0000"\n'
