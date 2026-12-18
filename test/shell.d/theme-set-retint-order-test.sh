@@ -310,3 +310,20 @@ wait_logged '^omarchy-theme-set-gnome$' "other apps retint when the switch token
 wait_for_detached_work
 rmdir "$state/theme.generation"
 pass "a switch whose token cannot be written still retints the other apps"
+
+# The switch needs the generated config that was applied, even after its
+# source template is gone.
+cat >"$commands/kitty-retint" <<'STUB'
+#!/bin/bash
+printf 'kitty-colors-only=%s\n' "$OMARCHY_KITTY_COLORS_ONLY" >>"$TEST_LOG"
+STUB
+chmod +x "$commands/kitty-retint"
+ln -sf kitty-retint "$commands/omarchy-restart-terminal"
+ln -sf "$ROOT/bin/omarchy-theme-set-templates" "$commands/omarchy-theme-set-templates"
+OMARCHY_THEME_SKIP_BACKGROUND=1 OMARCHY_THEME_WAIT=1 set_theme alpha
+OMARCHY_THEME_SKIP_BACKGROUND=1 OMARCHY_THEME_WAIT=1 set_theme beta
+grep -qx 'kitty-colors-only=1' "$log" || fail "stock Kitty themes update only colors" "$(cat "$log")"
+printf '\nfont_size 20\n' >>"$state/theme/kitty.conf"
+OMARCHY_THEME_SKIP_BACKGROUND=1 OMARCHY_THEME_WAIT=1 set_theme alpha
+grep -qx 'kitty-colors-only=0' "$log" || fail "a removed Kitty font override needs a full reload" "$(cat "$log")"
+pass "Kitty compares the applied and next generated theme configs"
