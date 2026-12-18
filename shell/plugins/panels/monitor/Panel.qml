@@ -233,10 +233,12 @@ Panel {
   }
   function settleReflow() {
     root.reflowingText = false
-    if (!root.pendingTextSizeRelease) return
-    root.pendingTextSizeRelease = false
     var row = panel.loadedContent ? panel.loadedContent.textSizeRow : null
-    if (row && !row.pointerInside && row.hasCursor) root.cursorActive = false
+    if (root.pendingTextSizeRelease) {
+      root.pendingTextSizeRelease = false
+      if (row && !row.pointerInside && row.hasCursor) root.cursorActive = false
+    }
+    Cursor.flushPendingHoverReleases()
   }
 
   readonly property var visibleSections: {

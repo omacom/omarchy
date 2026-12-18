@@ -39,6 +39,13 @@ QtObject {
     return item.contains(item.mapFromItem(null, spot))
   }
 
+  function hasPendingHoverRelease(owner) {
+    for (var i = 0; i < pendingHoverReleases.length; i++) {
+      if (pendingHoverReleases[i].owner === owner) return true
+    }
+    return false
+  }
+
   function deferHoverRelease(owner, release) {
     var kept = []
     for (var i = 0; i < pendingHoverReleases.length; i++) {

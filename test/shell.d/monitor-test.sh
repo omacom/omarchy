@@ -195,13 +195,16 @@ const proc = {
     if (v) commands.push(this.command.slice())
   },
 }
+let cursorFlushes = 0
 const scope = {
   textSizeStops: [11, 12, 14, 16, 18],
   textSizePreviewIndex: -1,
   pendingTextSize: -1,
   reflows: 0,
   Style: { font: { baseSize: 12 } },
-  Cursor: requireFromRoot('shell/Ui/CursorPolicy.js'),
+  Cursor: Object.assign({}, requireFromRoot('shell/Ui/CursorPolicy.js'), {
+    flushPendingHoverReleases() { cursorFlushes += 1 },
+  }),
   textSizeRow: { pointerInside: true, hasCursor: true },
   textScaleProc: proc,
   reflowSettle: { restart: () => { scope.reflows += 1 } },
@@ -254,6 +257,11 @@ scope.onTextSizeHover(false)
 assert(scope.cursorActive, 'the text-size cursor stays until the reflow settles')
 scope.settleReflow()
 assert(!scope.cursorActive, 'settled reflow releases a cursor whose pointer left the text-size row')
+assertEqual(cursorFlushes, 1, 'settled reflow flushes deferred hover releases')
+scope.markReflowing()
+const reflowsBeforeHeldSettle = cursorFlushes
+scope.settleReflow()
+assertEqual(cursorFlushes, reflowsBeforeHeldSettle + 1, 'settled reflow revisits deferred hover releases while the pointer stayed still')
 proc.running = false
 scope.onProcExited(1)
 scope.onProcRunningChanged(false)

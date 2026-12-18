@@ -232,6 +232,7 @@ Item {
       panel.actionFocused = false
       rowD.visible = true
       parentF.visible = true
+      rowE.x = 0
       rowG.x = 120
       Cursor.pendingHoverReleases = []
       mouseMove(root, 150, 180)
@@ -320,15 +321,39 @@ Item {
       compare(panel.actionFocused, false)
     }
 
+    function test_stationary_layout_leave_keeps_hovered_action_cursor() {
+      mouseMove(root, 90, 130)
+      tryCompare(panel, "actionFocused", true)
+      rowE.x = 110
+      wait(50)
+      tryCompare(actionMouse, "containsMouse", false)
+      compare(panel.cursorActive, true)
+      mouseMove(root, 150, 180)
+      tryCompare(panel, "cursorActive", false)
+      compare(panel.actionFocused, false)
+    }
+
     function test_destroying_row_during_deferred_leave_releases() {
       var row = disposableRow.createObject(root, { x: 120, y: 30 })
       mouseMove(root, 160, 40)
       tryCompare(panel, "focusSection", "disposable")
       row.y = 100
-      tryCompare(row, "pointerInside", false)
-      tryCompare(Cursor.pendingHoverReleases, "length", 1)
+      tryVerify(function() { return Cursor.pendingHoverReleases.length === 1 }, 500)
+      compare(row.pointerInside, true)
       row.destroy()
       tryCompare(panel, "cursorActive", false)
+    }
+
+    function test_flushing_deferred_release_after_layout_move_releases() {
+      mouseMove(root, 160, 10)
+      tryCompare(panel, "focusSection", "g")
+      rowG.x = 80
+      rowG.handleHoverChange(false)
+      tryCompare(Cursor.pendingHoverReleases, "length", 1)
+      compare(panel.cursorActive, true)
+      Cursor.flushPendingHoverReleases()
+      tryCompare(panel, "cursorActive", false)
+      rowG.x = 120
     }
 
     function test_stationary_layout_leave_holds_while_pointer_stays_over_row() {

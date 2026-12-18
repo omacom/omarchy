@@ -21,7 +21,7 @@ BorderSurface {
   id: root
 
   signal hovered(bool isHovered)
-  readonly property alias pointerInside: rowHover.hovered
+  readonly property bool pointerInside: rowHover.hovered || Cursor.hasPendingHoverRelease(root)
   property bool alive: true
   property bool hoverOwned: false
 
