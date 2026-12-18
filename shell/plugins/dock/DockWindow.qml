@@ -63,7 +63,7 @@ PanelWindow {
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
   readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
-  readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
+  readonly property bool present: !!dock && dock.visibility !== "off" && (floating || (dock.workspaces !== "floating" && !!workspace))
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
   // stays while the pointer, a menu, or a drag still needs it. As it comes, the
@@ -912,6 +912,17 @@ PanelWindow {
       }
 
       PopupMenuRow {
+        id: workspacesRow
+        visible: window.settingsMenu
+        text: Commons.I18n.t("dock.workspaces")
+        submenu: true
+        submenuBefore: window.submenuBefore
+        highlighted: window.openSubmenu === "workspaces"
+        onHoveredChanged: if (hovered) window.openSubmenu = "workspaces"
+        onTriggered: window.openSubmenu = "workspaces"
+      }
+
+      PopupMenuRow {
         id: visibilityRow
         visible: window.settingsMenu
         text: Commons.I18n.t("dock.visibility")
@@ -978,6 +989,7 @@ PanelWindow {
     }
     readonly property Item row: window.openSubmenu === "position" ? positionRow
       : window.openSubmenu === "layout" ? layoutRow
+      : window.openSubmenu === "workspaces" ? workspacesRow
       : window.openSubmenu === "visibility" ? visibilityRow
       : window.openSubmenu === "background" ? backgroundRow
       : null
@@ -1029,6 +1041,22 @@ PanelWindow {
           checked: !!window.dock && (window.dock.modes[window.workspaceId] || "dwindle") === modelData[0]
           onTriggered: {
             window.setLayout(modelData[0])
+            window.closeMenu()
+          }
+        }
+      }
+
+      Repeater {
+        model: [["all", Commons.I18n.t("dock.workspacesAll")], ["floating", Commons.I18n.t("dock.workspacesFloating")]]
+
+        delegate: PopupMenuRow {
+          required property var modelData
+
+          visible: window.openSubmenu === "workspaces"
+          text: modelData[1]
+          checked: !!window.dock && window.dock.workspaces === modelData[0]
+          onTriggered: {
+            Util.execDetached("omarchy-dock workspaces " + modelData[0])
             window.closeMenu()
           }
         }
