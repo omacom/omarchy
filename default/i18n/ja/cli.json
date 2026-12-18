@@ -288,7 +288,7 @@
   "ownerSetup.tip.colorPicker": "Super + Print で画面上の色を取得できます",
   "ownerSetup.tip.keybindings": "Super + K で全てのキーバインドを表示します",
   "ownerSetup.tip.localSend": "LocalSend でスマートフォンやノートPCとファイルを共有できます",
-  "ownerSetup.tip.media": "Pinta で画像編集、Omacut で動画トリミング、LibreOffice でドキュメント作成",
+  "ownerSetup.tip.media": "Omacut で動画をトリミング、Monologue でウェブカメラを録画、LibreOffice でドキュメントを作成",
   "ownerSetup.tip.menu": "Super + Space でアプリや設定などの Omarchy メニューを開きます",
   "ownerSetup.tip.ocr": "Super + Ctrl + Print で画面のテキストを OCR で取得",
   "ownerSetup.tip.reminders": "Super + Ctrl + R でリマインダーを設定",
