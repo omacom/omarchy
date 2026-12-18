@@ -510,7 +510,6 @@ Panel {
   // a read still in flight from before cannot write a stale strength.
   property int activeApSignalGeneration: 0
   property int activeApSignalRequest: -1
-  property int linkSignalRequest: -1
   onKindChanged: if (kind !== "wifi") resetActiveApSignal()
 
   // Switching Wi-Fi networks always passes through a non-"wifi" kind (both the
@@ -527,28 +526,28 @@ Panel {
     activeApSignalProc.running = true
   }
 
-  function finishActiveApSignal(raw) {
+  function activeApSignalRequestIsCurrent() {
     if (activeApSignalRequest !== activeApSignalGeneration) {
       // The link changed mid-read and the restarted poll skipped while this
       // one was running; read again now instead of a full interval later.
       if (needsActiveApSignal) activeApSignalPoll.restart()
-      return
+      return false
     }
+    return true
+  }
+
+  function finishActiveApSignal(raw) {
+    if (!activeApSignalRequestIsCurrent()) return
     var strength = Model.parseActiveApSignal(raw)
     if (strength > 0 || !needsActiveApSignal || !wifiDevice || !wifiDevice.name) {
       activeApSignal = strength
       return
     }
-    linkSignalRequest = activeApSignalRequest
     linkSignalProc.running = true
   }
 
   function finishLinkSignal(raw) {
-    if (linkSignalRequest !== activeApSignalGeneration) {
-      if (needsActiveApSignal) activeApSignalPoll.restart()
-      return
-    }
-    activeApSignal = Model.parseIwLinkSignal(raw)
+    if (activeApSignalRequestIsCurrent()) activeApSignal = Model.parseIwLinkSignal(raw)
   }
 
   function copyToClipboard(value) {

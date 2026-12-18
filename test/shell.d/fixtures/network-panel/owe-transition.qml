@@ -111,19 +111,33 @@ ShellRoot {
   function finalChecks() {
     check(panel.activeApSignal === -1 && !panel.testApPoll.running, "final disconnect clears the reading")
     // Reconnect with iwd's cached zero reading; the live iw link fills the gap.
+    iwdTimeout.start()
     NetworkMock.wifi.connected = true
-    iwdReading.start()
+  }
+
+  Connections {
+    target: panel
+    function onSignalStrengthChanged() {
+      if (iwdTimeout.running && panel.signalStrength === 75) {
+        iwdTimeout.stop()
+        Qt.callLater(test.iwdReadingChecks)
+      }
+    }
   }
 
   Timer {
-    id: iwdReading
-    interval: 1000
+    id: iwdTimeout
+    interval: 10000
     onTriggered: {
-      test.check(panel.activeApSignal === 75 && panel.signalStrength === 75, "live iw link fills a zero in-use access point reading (got " + panel.activeApSignal + ")")
-      test.check(panel.icon === Model.wifiIconFor(75), "bar icon follows the live iw link strength")
-      NetworkMock.wifi.connected = false
-      Qt.callLater(test.iwdDisconnectChecks)
+      test.check(false, "live iw link did not fill the zero in-use access point reading (got " + panel.signalStrength + ")")
+      done.start()
     }
+  }
+
+  function iwdReadingChecks() {
+    check(panel.icon === Model.wifiIconFor(75), "bar icon follows the live iw link strength")
+    NetworkMock.wifi.connected = false
+    Qt.callLater(iwdDisconnectChecks)
   }
 
   function iwdDisconnectChecks() {
