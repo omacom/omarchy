@@ -281,6 +281,18 @@ fi
 pass "bar move rejects conflicting target section syntax"
 
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar position bottom
+
+widget_dragging() { HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar widget-dragging "$@"; }
+[[ $(widget_dragging) == "on" ]] || fail "widget dragging defaults to on"
+widget_dragging toggle
+[[ $(widget_dragging) == "off" ]] || fail "toggling the default disables dragging"
+widget_dragging toggle
+[[ $(widget_dragging) == "on" ]] || fail "toggling again enables dragging"
+widget_dragging off
+[[ $(widget_dragging) == "off" ]] || fail "off disables dragging"
+widget_dragging on
+[[ $(widget_dragging) == "on" ]] || fail "on enables dragging"
+pass "widget dragging can be queried, toggled, and explicitly set"
 jq -e '
   .bar.position == "bottom" and
   .plugins == []

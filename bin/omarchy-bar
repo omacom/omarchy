@@ -7,6 +7,7 @@
 # omarchy:subcommand=defaults — Restore the default bar and service widgets
 # omarchy:subcommand=position [top|bottom|left|right] — Set the bar position, or print it when given none
 # omarchy:subcommand=background [opaque|glassy|none|cycle] — Set the bar background, or print it when given none
+# omarchy:subcommand=widget-dragging [on|off|toggle] — Set or toggle widget dragging, or print its current state
 # omarchy:subcommand=put <id> [placement] — Put a widget on the bar, leaving one already there where it is
 # omarchy:subcommand=move <id> [placement] — Move a widget within or between sections
 # omarchy:subcommand=set <id> <key> <value> [--json] [placement] — Set a per-widget option
@@ -31,6 +32,8 @@ Usage: omarchy bar <command> [args...]
                                        behind the bar blurred, cycle steps
                                        none, glassy, opaque; prints the
                                        current one when given none
+  widget-dragging [on|off|toggle]      Set or toggle widget dragging; prints on
+                                       or off when given no argument
   put <id> [placement]                 Put a widget on the bar, leaving one
                                        that is already there where it is
   move <id> [placement]                Move a widget within or between sections
@@ -210,6 +213,20 @@ cmd_defaults() {
     --slurpfile defaults "$DEFAULTS_FILE" \
     --argjson widgets "$optional_widgets"
   sync_glass || fail "could not change the blur behind the bar"
+}
+
+cmd_widget_dragging() {
+  if (( $# == 0 )); then
+    jq -r 'if .bar.widgetDragging == false then "off" else "on" end' "$(source_file)"
+    return
+  fi
+
+  (( $# == 1 )) || fail "widget-dragging takes a single value"
+  case "$1" in
+    on|off) commit "$NORMALIZE | .bar.widgetDragging = (\$state == \"on\")" --arg state "$1" ;;
+    toggle) commit "$NORMALIZE | .bar.widgetDragging |= (. == false)" ;;
+    *) fail "widget-dragging must be on, off, or toggle" ;;
+  esac
 }
 
 cmd_position() {
@@ -490,6 +507,9 @@ case "$command" in
     ;;
   position)
     cmd_position "$@"
+    ;;
+  widget-dragging)
+    cmd_widget_dragging "$@"
     ;;
   transparent)
     cmd_transparent "$@"
