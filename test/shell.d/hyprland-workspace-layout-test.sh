@@ -73,19 +73,25 @@ applied() {
   grep -Fx "eval o.workspace_mode({ workspace = \"3\", mode = \"$1\" })" "$log_file" >/dev/null
 }
 
+# Expected notification wording comes from the catalog, never a literal:
+# a wording change must not fail a test whose behavior is unchanged.
+catalog_text() {
+  "$ROOT/bin/omarchy-i18n" "$1"
+}
+
 # Nothing saved yet, so the cycle starts from the layout Hyprland reports.
 : >"$notification_log"
 toggle
 [[ -f $layout_file ]] || fail "workspace layout toggle saves the selected mode"
 [[ $(saved_mode) == "monocle" ]] || fail "dwindle cycles to monocle" "saved: $(cat "$layout_file")"
 applied monocle || fail "monocle is applied immediately" "$(cat "$log_file")"
-grep -q "set to monocle" "$notification_log" ||
+grep -Fq "$(catalog_text layout.workspaceMonocle)" "$notification_log" ||
   fail "the new mode is announced" "$(cat "$notification_log")"
 grep -qx -- "-q omarchy.workspaces refresh" "$notification_log" ||
   fail "the bar is asked to show the new layout" "$(cat "$notification_log")"
 grep -qx -- "-q omarchy.dock refresh" "$notification_log" ||
   fail "the dock is asked to follow the new layout" "$(cat "$notification_log")"
-if grep -q "could not be saved" "$notification_log"; then
+if grep -Fq "$(catalog_text layout.workspaceMonocleUnsaved)" "$notification_log"; then
   fail "a saved mode is announced as saved" "$(cat "$notification_log")"
 fi
 pass "dwindle cycles to monocle"
@@ -168,9 +174,9 @@ printf 'o.workspace_mode({ workspace = "3", mode = "scrolling" })\n' >"$layout_f
 toggle HYPRCTL_EVAL_FAILS=1
 [[ $(saved_mode) == "scrolling" ]] ||
   fail "a mode that failed to apply is not saved" "saved: $(cat "$layout_file")"
-grep -q "needs a Hyprland reload" "$notification_log" ||
+grep -Fq "$(catalog_text layout.needsReload)" "$notification_log" ||
   fail "a mode that failed to apply says so" "$(cat "$notification_log")"
-if grep -q "set to" "$notification_log"; then
+if grep -Fq "$(catalog_text layout.workspaceTiling)" "$notification_log"; then
   fail "a mode that failed to apply is announced as set" "$(cat "$notification_log")"
 fi
 pass "a mode that failed to apply is neither saved nor announced as set"
@@ -185,7 +191,7 @@ printf 'not a directory\n' >"$blocked"
 : >"$notification_log"
 toggle XDG_STATE_HOME="$blocked" 2>/dev/null
 applied monocle || fail "the mode is still applied when it cannot be saved" "$(cat "$log_file")"
-grep -q "could not be saved" "$notification_log" ||
+grep -Fq "$(catalog_text layout.workspaceMonocleUnsaved)" "$notification_log" ||
   fail "a mode that could not be saved says so" "$(cat "$notification_log")"
 pass "a mode that applied but could not be saved says so"
 
@@ -528,7 +534,7 @@ pass "layout changes replace a single notification"
 printf 'o.workspace_mode({ workspace = "3", mode = "scrolling" })\n' >"$layout_file"
 : >"$notification_log"
 toggle
-grep -q "set to tiling" "$notification_log" && ! grep -q "dwindle" "$notification_log" ||
+grep -Fq "$(catalog_text layout.workspaceTiling)" "$notification_log" ||
   fail "the notification calls dwindle tiling" "$(cat "$notification_log")"
 pass "the notification calls dwindle tiling"
 
@@ -547,14 +553,29 @@ cycle_window() {
     "$ROOT/bin/omarchy-hyprland-window-cycle" "$@"
 }
 
+# The raise must follow the cycle it belongs to: dispatching it first
+# raises the window being left, not the newly selected one.
+dispatched_after() {
+  local first_line second_line
+  first_line=$(grep -n -Fx "$1" "$log_file" | head -n 1 | cut -d: -f1)
+  second_line=$(grep -n -Fx "$2" "$log_file" | head -n 1 | cut -d: -f1)
+  [[ -n $first_line && -n $second_line && $second_line -gt $first_line ]]
+}
+
 printf 'o.workspace_mode({ workspace = "3", mode = "monocle" })\n' >"$layout_file"
 : >"$log_file"
 cycle_window
 grep -Fxq 'dispatch hl.dsp.layout("cyclenext")' "$log_file" ||
   fail "a monocle workspace cycles through its layout" "$(cat "$log_file")"
+dispatched_after 'dispatch hl.dsp.layout("cyclenext")' 'dispatch hl.dsp.window.bring_to_top()' ||
+  fail "the raise follows the monocle cycle" "$(cat "$log_file")"
+: >"$log_file"
 cycle_window back
 grep -Fxq 'dispatch hl.dsp.layout("cycleprev")' "$log_file" ||
   fail "a monocle workspace cycles back through its layout" "$(cat "$log_file")"
+if grep -Fxq 'dispatch hl.dsp.window.bring_to_top()' "$log_file"; then
+  fail "cycling back does not raise" "$(cat "$log_file")"
+fi
 pass "window cycling uses the layout cycle in a monocle workspace"
 
 rm -f "$layout_file"
@@ -562,15 +583,23 @@ rm -f "$layout_file"
 cycle_window HYPRCTL_TILED_LAYOUT=monocle
 grep -Fxq 'dispatch hl.dsp.layout("cyclenext")' "$log_file" ||
   fail "a workspace Hyprland reports as monocle cycles through its layout" "$(cat "$log_file")"
+dispatched_after 'dispatch hl.dsp.layout("cyclenext")' 'dispatch hl.dsp.window.bring_to_top()' ||
+  fail "the raise follows the reported-monocle cycle" "$(cat "$log_file")"
 pass "window cycling uses the layout cycle when Hyprland reports monocle"
 
 : >"$log_file"
 cycle_window HYPRCTL_TILED_LAYOUT=dwindle
 grep -Fxq 'dispatch hl.dsp.window.cycle_next()' "$log_file" ||
   fail "a dwindle workspace cycles windows generically" "$(cat "$log_file")"
+dispatched_after 'dispatch hl.dsp.window.cycle_next()' 'dispatch hl.dsp.window.bring_to_top()' ||
+  fail "the raise follows the generic cycle" "$(cat "$log_file")"
+: >"$log_file"
 cycle_window HYPRCTL_TILED_LAYOUT=dwindle back
 grep -Fxq 'dispatch hl.dsp.window.cycle_next({ next = false })' "$log_file" ||
   fail "a dwindle workspace cycles windows back generically" "$(cat "$log_file")"
+if grep -Fxq 'dispatch hl.dsp.window.bring_to_top()' "$log_file"; then
+  fail "cycling back generically does not raise" "$(cat "$log_file")"
+fi
 pass "window cycling stays generic outside monocle"
 
 : >"$log_file"
