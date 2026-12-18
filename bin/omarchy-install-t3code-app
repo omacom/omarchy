@@ -77,7 +77,7 @@ if [[ $(openssl dgst -sha512 -binary "$download" | base64 -w0) != "$sha512" ]]; 
 fi
 chmod 755 "$download"
 
-# Upstream's entry carries the t3code:// handlers that deep links resolve through.
+# Use upstream's launcher and icons.
 (
   cd "$work"
   "$download" --appimage-extract t3code.desktop >/dev/null
@@ -100,7 +100,7 @@ mkdir -p "$(dirname "$DESKTOP_FILE")"
 sed -e "s|^Exec=.*|Exec=\"$exec_path\" %U\nTryExec=$APPIMAGE|" -e "s|^Name=.*|Name=$name|" \
   -e '/^X-AppImage-Version=/d' "$work/squashfs-root/t3code.desktop" >"$work/t3code.desktop"
 install -Dm755 "$work/t3code.desktop" "$DESKTOP_FILE"
-update-desktop-database "$HOME/.local/share/applications"
+omarchy-t3code-register-links
 
 # The app writes its `t3` launcher on launch. Link it where the packages put
 # `t3` on PATH, unless the user has a `t3` of their own there.
