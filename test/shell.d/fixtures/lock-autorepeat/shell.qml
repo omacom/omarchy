@@ -54,13 +54,16 @@ ShellRoot {
 
         var dropped = [Qt.Key_A, Qt.Key_Z, Qt.Key_0, Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape]
         for (var i = 0; i < dropped.length; i++) {
-          root.assertTrue(view.dropsAutoRepeat(dropped[i]), "auto-repeat of key " + dropped[i] + " is dropped")
+          root.assertTrue(view.dropsKeyPress(dropped[i], Qt.NoModifier, true), "auto-repeat of key " + dropped[i] + " is dropped")
         }
 
         var kept = [Qt.Key_Backspace, Qt.Key_Delete]
         for (var j = 0; j < kept.length; j++) {
-          root.assertTrue(!view.dropsAutoRepeat(kept[j]), "auto-repeat of key " + kept[j] + " still edits the field")
+          root.assertTrue(!view.dropsKeyPress(kept[j], Qt.NoModifier, true), "auto-repeat of key " + kept[j] + " still edits the field")
         }
+
+        root.assertTrue(view.dropsKeyPress(Qt.Key_I, Qt.MetaModifier, false), "Super+I does not type a password character")
+        root.assertTrue(!view.dropsKeyPress(Qt.Key_I, Qt.NoModifier, false), "an unmodified I still types")
 
         view.destroy()
       } catch (error) {
