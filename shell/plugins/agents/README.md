@@ -21,9 +21,9 @@ per local coding model added.
   or accounts to show gets one; local history alone only feeds the hero's
   line. Its mark, name, and plan (the account name or email on hover when known), then a compact line
   per limit window: its meter and the time until it resets (the exact percentage
-  on hover). A model-scoped allowance on the same clock (Claude's Fable weekly
-  limit) is a tick on that window's meter rather than a line of its own; the
-  row's tooltip names it. A lapsed or missing sign-in of an agent the panel
+  on hover). A model-scoped allowance such as Fable Weekly has its own meter.
+  When there is a matching window, the model appears indented underneath it.
+  The fullest visible limit sets the bar icon's warning state. A lapsed or missing sign-in of an agent the panel
   can add (see Adding a subscription; all but Copilot, whose limits are asked
   with `gh`'s sign-in)
   shows a _Sign-in required_ link that signs that account in again from the
@@ -374,9 +374,9 @@ It is the exact complement of the provider collectors: a provider id another col
 ## Interactions
 
 - Bar icon: left = panel, right = launch agent, middle = refresh. It turns
-  urgent when any account new sessions use is at 90% of one of its rows, or
-  a prepaid balance is down to its last 10%. A model-scoped allowance drawn
-  as a tick on a row (Antigravity's Claude/GPT Weekly) never lights it.
+  urgent when any account new sessions use is at 90% of one of its visible
+  rows (including model-scoped allowances), or a prepaid balance is down to
+  its last 10%.
 - Panel: the arrows (or `h`/`j`/`k`/`l`) walk a cursor over everything that
   does something, row by row: the hero's button, each line's star, a local
   model's update, share, and play or pause, sparkles (or make icons once
