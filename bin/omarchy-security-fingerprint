@@ -103,6 +103,9 @@ verify_progress() {
 }
 
 setup_fingerprint() {
+  local user
+  user=$(id -un) || return 1
+
   echo -e "\e[32mSetting up fingerprint scanner for authentication.\n\e[0m"
 
   # Bail before installing anything if there's no reader to talk to.
@@ -197,14 +200,14 @@ setup_fingerprint() {
     duplicate_check=1
   fi
   # The filters only print; the exit status is fprintd's.
-  sudo fprintd-enroll "$USER" | enroll_progress "$again" "$duplicate_check"
+  sudo fprintd-enroll "$user" | enroll_progress "$again" "$duplicate_check"
   enroll_status=${PIPESTATUS[0]}
   if (( enroll_status == 0 )); then
     echo -e "\e[32m\nFingerprint enrolled successfully!\e[0m"
 
     # Verify
     echo -e "\nNow let's verify that it's working correctly. $start\n"
-    fprintd-verify | verify_progress "$again"
+    fprintd-verify "$user" | verify_progress "$again"
     verify_status=${PIPESTATUS[0]}
     if (( verify_status == 0 )); then
       # PAM comes last, once a print is enrolled and verified. Detection only
@@ -213,7 +216,7 @@ setup_fingerprint() {
       # Editing the stacks up front would leave those machines pointing at
       # pam_fprintd with nothing to match.
       omarchy-apply-fingerprint-pam
-      "$OMARCHY_PATH/bin/omarchy-apply-lock"
+      OMARCHY_INSTALL_USER="$user" "$OMARCHY_PATH/bin/omarchy-apply-lock"
       if [[ ! -f /etc/pam.d/omarchy-lock-fingerprint ]]; then
         echo "Fingerprint enrollment succeeded, but lock-screen configuration could not be confirmed. Run omarchy-apply-lock and try again." >&2
         exit 1
