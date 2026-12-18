@@ -5,6 +5,10 @@
 omarchy-install-chromium-copy-url
 omarchy-install-chromium-ytdlp
 
+# /etc/skel copies the shipped flags, which leave the hardware video encoder
+# off; turn it on unless the GPU driver makes it break WebRTC key frames.
+omarchy-install-video-encode
+
 # Its first profile starts on the system title bar, for Omarchy's titlebar when
 # it floats. A lock left in the profile directory by the image build reads as a
 # running browser, so the next login gets the retry.
