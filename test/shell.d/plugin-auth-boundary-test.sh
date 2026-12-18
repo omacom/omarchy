@@ -116,6 +116,57 @@ qml_matches "$shell_qml" 'shellApi\.idleConfig *= *shell\.publicIdleConfigFor\( 
   fail "cloned idle service configuration does not refresh"
 qml_matches "$idle_service" 'shell *&& *shell\.idleConfig *\? *shell\.idleConfig *: *\(\{\}\)' ||
   fail "the idle service does not consume its scoped configuration"
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const source = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const extract = name => source.match(new RegExp(`^  function ${name}\\([^\\n]*\\) \\{[\\s\\S]*?^  \\}`, 'm'))[0]
+const dockClone = { id: 'user.dock', kinds: ['service'], omarchy: { clonedFrom: 'omarchy.dock' } }
+const otherService = { id: 'user.other', kinds: ['service'] }
+const widget = { id: 'user.widget', kinds: ['bar-widget'], omarchy: { clonedFrom: 'omarchy.dock' } }
+const shell = {
+  shellConfig: { dock: { position: 'left', pinned: ['folio'] }, plugins: [] },
+  defaultsConfig: { dock: { pinned: ['omarchy-terminal'] }, idle: {} },
+  pluginRegistry: { installedPlugins: { 'user.dock': dockClone, 'user.other': otherService, 'user.widget': widget } },
+  pluginBarStateFor: () => null,
+  prunePluginApis: () => {},
+}
+const scope = vm.createContext({
+  shell,
+  Util: { isPlainObject: value => !!value && typeof value === 'object' && !Array.isArray(value) },
+  pluginShellApiComponent: { createObject: (_parent, properties) => properties },
+  _pluginShellApis: {}, _pluginShellApiDescriptors: {}, _pluginRegistryApis: {},
+  _pluginBarWidgetRegistryApis: {}, _pluginBarEntryShellApis: {},
+})
+for (const name of ['manifestHasKind', 'pluginShellCapabilityProfile', 'publicBarConfig',
+  'publicIdleConfigFor', 'publicDockConfigFor', 'createScopedPluginShell', 'syncPluginApis']) {
+  vm.runInContext(extract(name), scope)
+  shell[name] = scope[name]
+}
+
+const dock = shell.createScopedPluginShell(dockClone, dockClone.id, true, false)
+assertEqual(dock.shellConfig.dock.position, 'left', 'existing dock clone reads its position through shellConfig.dock')
+assertEqual(dock.shellConfig.dock.pinned[0], 'folio', 'existing dock clone reads its saved pins')
+assertEqual(dock.defaultsConfig.dock.pinned[0], 'omarchy-terminal', 'existing dock clone reads default pins')
+assertEqual(Object.keys(dock.shellConfig).join(','), 'dock', 'current config only exposes the dock section')
+assertEqual(Object.keys(dock.defaultsConfig).join(','), 'dock', 'default config only exposes the dock section')
+dock.shellConfig.dock.pinned.push('local')
+dock.defaultsConfig.dock.pinned.push('local')
+assertEqual(shell.shellConfig.dock.pinned.length, 1, 'current dock settings are detached')
+assertEqual(shell.defaultsConfig.dock.pinned.length, 1, 'default dock settings are detached')
+
+const other = shell.createScopedPluginShell(otherService, otherService.id, true, false)
+const barWidget = shell.createScopedPluginShell(widget, widget.id, true, false)
+assertEqual(other.shellConfig, null, 'other services do not receive current dock settings')
+assertEqual(barWidget.defaultsConfig, null, 'non-service dock claims do not receive default dock settings')
+
+shell.shellConfig = { dock: { position: 'right' } }
+shell.defaultsConfig = { dock: { pinned: ['omarchy-browser'] } }
+shell.syncPluginApis()
+assertEqual(dock.shellConfig.dock.position, 'right', 'existing dock config refreshes on the cached facade')
+assertEqual(dock.defaultsConfig.dock.pinned[0], 'omarchy-browser', 'default dock config refreshes on the cached facade')
+assertEqual(other.shellConfig, null, 'refresh does not expose dock settings to other services')
+JS
 bar_entry_shell=$(sed -n '/^  function pluginShellForBarEntry(/,/^  function pluginShellFor(/p' "$shell_qml")
 tr '\n\r\t' '   ' <<<"$bar_entry_shell" |
   grep -Eq 'var id *= *shell\.pluginRegistry\.resolveEnabledId\( *target *\)[^}]*return shell\.pluginRegistry\.installedPlugins\[id\] *\|\| *null' ||
