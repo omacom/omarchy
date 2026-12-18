@@ -586,14 +586,9 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     if action == "pair":
         ensure_powered()
         if not dev["paired"]:
-            restore_pairable = not read_controller_show()["pairable"]
-            if restore_pairable:
-                bt_cmd(["pairable", "on"], timeout=10, check=True)
-            try:
-                bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
-            finally:
-                if restore_pairable:
-                    bt_cmd(["pairable", "off"], timeout=10, check=True)
+            if not read_controller_show()["pairable"]:
+                raise RuntimeError("Bluetooth adapter is not pairable; enable pairability before pairing")
+            bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
             dev = read_device_info(addr)
             if not dev or not dev["paired"]:
                 raise RuntimeError(f"timed out pairing with {label} ({addr})")

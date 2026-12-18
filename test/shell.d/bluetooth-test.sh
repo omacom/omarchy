@@ -337,10 +337,6 @@ if cmd[:1] == ["show"]:
     print("\tDiscovering: no")
     raise SystemExit(0)
 
-if cmd[:1] == ["pairable"] and len(cmd) >= 2:
-    write_s("pairable", "yes" if cmd[1] == "on" else "no")
-    raise SystemExit(0)
-
 if cmd[:1] == ["power"] and len(cmd) >= 2:
     write_s("powered", "yes" if cmd[1] == "on" else "no")
     raise SystemExit(0)
@@ -567,25 +563,28 @@ pass "bluetooth CLI rejects blank device names before matching"
 
 pair_errors=()
 printf 'no\n' >"$BT_STATE_DIR/pairable"
+: >"$BT_STATE_DIR/bt.log"
+status=0
+out=$(bt_cli pair "JBL Go 3" 2>&1) || status=$?
+if (( status != 1 )) || [[ $out != *"Bluetooth adapter is not pairable"* ]] ||
+  grep -Eq '^bluetoothctl (--timeout [0-9]+ )?(pair|pairable|trust|connect) ' "$BT_STATE_DIR/bt.log"; then
+  pair_errors+=("non-pairable adapter must fail clearly without changing pairability, pairing, trusting, or connecting (exit $status): $out")
+fi
+
+printf 'yes\n' >"$BT_STATE_DIR/pairable"
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+: >"$BT_STATE_DIR/bt.log"
 status=0
 out=$(TEST_NO_BOND=1 bt_cli pair "JBL Go 3" 2>&1) || status=$?
-if (( status != 1 )) || grep -Eq '^bluetoothctl (trust|--timeout 20 connect) ' "$BT_STATE_DIR/bt.log"; then
+if (( status != 1 )) || [[ $out != *"pairing did not save a bond"* ]] ||
+  grep -Eq '^bluetoothctl (--timeout [0-9]+ )?(trust|connect) ' "$BT_STATE_DIR/bt.log"; then
   pair_errors+=("Paired: yes / Bonded: no must fail without trusting or connecting (exit $status): $out")
 fi
-[[ $(<"$BT_STATE_DIR/pairable") == "no" ]] || pair_errors+=("pairability was not restored after an unbonded pairing")
-
-printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
-status=0
-out=$(bt_cli pair "JBL Go 3" --json 2>&1) || status=$?
-if (( status != 0 )) || [[ $(<"$BT_STATE_DIR/speaker_bonded") != "yes" ]]; then
-  pair_errors+=("pairing must enable pairability before pairing to save a bond (exit $status): $out")
-fi
-[[ $(<"$BT_STATE_DIR/pairable") == "no" ]] || pair_errors+=("pairability was not restored after a successful pairing")
-(( ${#pair_errors[@]} == 0 )) || fail "bluetooth CLI requires a bond and temporarily enables pairability" "$(printf '%s\n' "${pair_errors[@]}")"
+(( ${#pair_errors[@]} == 0 )) || fail "bluetooth CLI requires a pairable adapter and a saved bond" "$(printf '%s\n' "${pair_errors[@]}")"
 for property in paired bonded trusted connected; do
   printf 'no\n' >"$BT_STATE_DIR/speaker_$property"
 done
-pass "bluetooth CLI requires a bond and temporarily enables pairability"
+pass "bluetooth CLI requires a pairable adapter and a saved bond"
 
 status=0
 TEST_FAIL_TRUST=1 bt_cli pair "JBL Go 3" >/dev/null 2>&1 || status=$?
