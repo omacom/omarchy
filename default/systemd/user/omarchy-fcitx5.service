@@ -3,8 +3,8 @@ Description=Fcitx5 input methods and XCompose sequences
 # fcitx5 turns the Shift + CapsLock compose sequences in ~/.XCompose into text for
 # Wayland clients.
 #
-# Wait for the compositor to publish WAYLAND_DISPLAY and DISPLAY before
-# starting the input method.
+# Wait for the compositor to publish WAYLAND_DISPLAY before starting the input
+# method.
 After=graphical-session.target
 # The wayland connection dies with the compositor, so follow the session rather
 # than linger against a socket that is gone.
@@ -29,10 +29,17 @@ ConditionPathExists=/usr/bin/fcitx5
 [Service]
 Type=dbus
 BusName=org.fcitx.Fcitx5
+# When Hyprland runs with xwayland:lazy=true and has not forked Xwayland yet,
+# drop DISPLAY so fcitx5 does not wake XWayland at login; envs.lua attaches
+# fcitx5 on xwayland.ready. On restarts after Xwayland is up (or on older
+# Hyprland / eager sessions), DISPLAY stays intact and fcitx5 connects as usual.
 # notificationitem duplicates the tray entry omarchy already renders itself.
 # --replace takes the bus name from a fcitx5 started outside the unit (a user
 # autostart, say), which would otherwise make every restart exit on arrival.
-ExecStart=/usr/bin/fcitx5 --replace --disable notificationitem
+ExecStart=/bin/sh -c 'if [ -n "$$HYPRLAND_INSTANCE_SIGNATURE" ] && hyprctl getoption xwayland:lazy 2>/dev/null | grep -qx "bool: true"; then read -r pid < "%t/hypr/$$HYPRLAND_INSTANCE_SIGNATURE/hyprland.lock" 2>/dev/null && [ -n "$$pid" ] && ! pgrep -P "$$pid" -x Xwayland >/dev/null && unset DISPLAY; fi; exec /usr/bin/fcitx5 --replace --disable notificationitem'
+# Catch the narrow race where Xwayland becomes ready while fcitx5 is still
+# starting (before it owns org.fcitx.Fcitx5 on D-Bus).
+ExecStartPost=-/bin/sh -c 'if [ -n "$$DISPLAY" ] && [ -n "$$HYPRLAND_INSTANCE_SIGNATURE" ]; then read -r pid < "%t/hypr/$$HYPRLAND_INSTANCE_SIGNATURE/hyprland.lock" 2>/dev/null && [ -n "$$pid" ] && pgrep -P "$$pid" -x Xwayland >/dev/null && busctl --user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 OpenX11Connection s "$$DISPLAY"; fi'
 # always, not on-failure: fcitx5 exits 0 when it detects another instance owning
 # its bus name, and a clean exit still leaves the user with no input method.
 Restart=always
