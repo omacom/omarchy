@@ -42,6 +42,18 @@ assertEqual(subscribed({ ...historyOnly, tierLabel: 'X Premium+' }), true, 'a pl
 assertEqual(subscribed({ ...historyOnly, limits: [{ label: 'Weekly', percent: 0.04 }] }), true, 'kept limits earn a section')
 assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), true, 'spend alone earns a section')
 
+const balanceValue = new Function(mainSource.match(/function balanceValue\([^]*?\n  \}/)[0] + '\nreturn balanceValue')()
+const balanceAlarming = new Function(panelSource.match(/function balanceAlarming\([^]*?\n  \}/)[0] + '\nreturn balanceAlarming')()
+assertEqual(balanceAlarming(null), false, 'a missing balance does not alarm')
+assertEqual(balanceAlarming(balanceValue({ remaining: 5.0, funded: 0, spent: 0, currency: 'USD', estimated: false })), false,
+  'a positive prepaid balance without a funded total does not alarm')
+assertEqual(balanceAlarming(balanceValue({ remaining: 0, funded: 0, spent: 0, currency: 'USD', estimated: false })), true,
+  'an exhausted prepaid balance without a funded total still alarms')
+assertEqual(balanceAlarming(balanceValue({ remaining: 5.0, funded: 100.0, spent: 95.0, currency: 'USD', estimated: false })), true,
+  'a funded prepaid balance still alarms in its last ten percent')
+assertEqual(balanceAlarming(balanceValue({ remaining: 25.0, funded: 100.0, spent: 75.0, currency: 'USD', estimated: false })), false,
+  'a funded prepaid balance above ten percent does not alarm')
+
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
 for (const name of ['claude', 'codex', 'grok', 'fireworks']) {
