@@ -129,6 +129,20 @@ ShellRoot {
     return null
   }
 
+  // A widget's MouseArea is a QObject child of the QML item, which reports a
+  // handler as an object rather than a function, so presence is what counts.
+  function isClickArea(node) {
+    return !!node && ("acceptedButtons" in node) && node.onClicked !== undefined
+  }
+
+  function mouseAreaOf(item) {
+    if (!item) return null
+    for (var i = 0; i < item.children.length; i++) {
+      if (isClickArea(item.children[i])) return item.children[i]
+    }
+    return findDescendant(item, function(n) { return n !== item && isClickArea(n) })
+  }
+
   function verifyMediaIdleAndPopup(item, done) {
     var popup = findDescendant(item, function(n) { return ("open" in n) && ("anchorItem" in n) && ("contentWidth" in n) })
     var popupCard = findDescendant(popup, function(n) { return ("shown" in n) && ("opacity" in n) && ("padding" in n) })
@@ -270,6 +284,17 @@ ShellRoot {
       root.assertTrue(darkIcons.indexOf("codex.svg") >= 0 && darkIcons.indexOf("codex-light.svg") < 0, entry.id + " uses the dark-theme Codex icon on dark surfaces")
       root.assertTrue(lightIcons.indexOf("codex-light.svg") >= 0, entry.id + " prefers the light-theme Codex icon on light surfaces")
     }
+    if (entry.id === "omarchy.active-window") {
+      var area = mouseAreaOf(item)
+      root.assertTrue(area !== null, entry.id + " exposes its click area")
+      if (!area) return
+      // A taskbar closes on middle-click only; right-click is not a close
+      // (#7077, #21532). Every other button raises the window.
+      root.assertEqual(area.acceptedButtons & Qt.RightButton, 0, entry.id + " does not take right-click")
+      root.assertTrue((area.acceptedButtons & Qt.MiddleButton) !== 0 && (area.acceptedButtons & Qt.LeftButton) !== 0,
+        entry.id + " takes left and middle clicks")
+    }
+
 
     safeCall(item, "refresh", entry)
     safeCall(item, "close", entry)
