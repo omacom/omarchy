@@ -355,6 +355,23 @@ omarchy-agent-account-use grok side >/dev/null
 omarchy-agent-account-use grok main >/dev/null
 pass "Grok accounts are added and used like the others"
 
+# Unified Grok 2.x writes cursor::session without settings_cache.json; identity
+# reads the Cursor session and does not bleed a stale legacy plan.
+unified_home="$HOME/.local/tmp-unified-grok"
+mkdir -p "$unified_home"
+printf '{"cursor::session":{"key":"t","oidc_issuer":"https://cursor.com","user_id":"cu-99","email":"unified@example.com"}}\n' >"$unified_home/auth.json"
+printf '{"payload":"{\\"settings\\":{\\"subscription_tier_display\\":\\"SuperGrok\\"}}"}\n' >"$unified_home/settings_cache.json"
+[[ $(python3 -c 'import importlib.machinery, importlib.util, json, pathlib, sys
+loader = importlib.machinery.SourceFileLoader("acct", sys.argv[1])
+spec = importlib.util.spec_from_loader("acct", loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)
+print(json.dumps(mod.grok_identity(pathlib.Path(sys.argv[2])), sort_keys=True))' \
+  "$OMARCHY_PATH/bin/omarchy-agent-account-state" "$unified_home") == '{"accountId": "cu-99", "email": "unified@example.com", "org": "", "plan": ""}' ]] ||
+  fail "unified Grok 2.x identity reads cursor::session without stale legacy plan"
+rm -rf "$unified_home"
+pass "unified Grok 2.x identity reads cursor::session cleanly"
+
 # ---------------------------------------------------------------------- routing
 
 claude_account() { jq -r .oauthAccount.accountUuid "$HOME/.claude.json"; }

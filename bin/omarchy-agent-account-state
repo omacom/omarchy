@@ -225,20 +225,29 @@ def identity(provider: str, home: Path) -> dict[str, str]:
   }
 
 
-# Grok keeps one login per issuer in auth.json, and the plan only in the
-# settings it caches from xAI, as a JSON string inside that file.
+# Grok keeps one login per issuer in auth.json. Unified Grok 2.x signs in under
+# cursor::session (without settings_cache.json); older xAI sign-ins keep the
+# plan in settings_cache.json.
 def grok_identity(home: Path) -> dict[str, str]:
   auth = read_json(home / "auth.json") or {}
-  login = next((v for v in auth.values() if isinstance(v, dict)), {}) if isinstance(auth, dict) else {}
-  try:
-    settings = json.loads((read_json(home / "settings_cache.json") or {}).get("payload") or "{}").get("settings") or {}
-  except Exception:
-    settings = {}
+  if not isinstance(auth, dict):
+    auth = {}
+  cursor = auth.get("cursor::session")
+  unified = isinstance(cursor, dict) and cursor.get("oidc_issuer") == "https://cursor.com"
+  login = cursor if unified else next((v for v in auth.values() if isinstance(v, dict)), {})
+  claims = jwt_claims(str(login.get("key") or login.get("access_token") or ""))
+  plan = ""
+  if not unified:
+    try:
+      settings = json.loads((read_json(home / "settings_cache.json") or {}).get("payload") or "{}").get("settings") or {}
+    except Exception:
+      settings = {}
+    plan = str((settings if isinstance(settings, dict) else {}).get("subscription_tier_display") or "")
   return {
-    "accountId": str(login.get("user_id") or ""),
-    "email": str(login.get("email") or ""),
+    "accountId": str(login.get("user_id") or claims.get("sub") or ""),
+    "email": str(login.get("email") or claims.get("email") or ""),
     "org": "",
-    "plan": str((settings if isinstance(settings, dict) else {}).get("subscription_tier_display") or ""),
+    "plan": plan,
   }
 
 

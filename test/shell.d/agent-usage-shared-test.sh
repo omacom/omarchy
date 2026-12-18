@@ -1328,6 +1328,47 @@ check(
 for name in ("CURSOR_API_KEY", "CURSOR_AUTH_PATH"):
   os.environ.pop(name)
 
+# Cursor CLI keyring storage ({"storedIn": "os-secret-store"}) and encrypted
+# editor tokens (cursor-safe-storage:...).
+keyring_bin = work / "keyring-bin"
+keyring_bin.mkdir()
+old_path = os.environ["PATH"]
+os.environ["PATH"] = f"{keyring_bin}:{old_path}"
+keyring_state = work / "keyring-state.json"
+(keyring_bin / "busctl").write_text(f'''#!/usr/bin/python3
+import json, pathlib
+s = json.loads(pathlib.Path({str(keyring_state)!r}).read_text())
+print(json.dumps({{"type": "aoao", "data": [s["unlocked"], s["locked"]]}}))
+''')
+(keyring_bin / "busctl").chmod(0o755)
+(keyring_bin / "secret-tool").write_text(f'''#!/usr/bin/python3
+import json, pathlib
+s = json.loads(pathlib.Path({str(keyring_state)!r}).read_text())
+print(json.dumps(s["secret"]))
+''')
+(keyring_bin / "secret-tool").chmod(0o755)
+
+encrypted_db = work / "encrypted-state.vscdb"
+conn = sqlite3.connect(encrypted_db)
+conn.execute("CREATE TABLE ItemTable (key TEXT, value BLOB)")
+conn.execute("INSERT INTO ItemTable VALUES ('cursorAuth/accessToken', ?)", (b"cursor-safe-storage:opaque-ciphertext",))
+conn.commit()
+conn.close()
+keyring_auth = work / "keyring-auth.json"
+keyring_auth.write_text(json.dumps({"storedIn": "os-secret-store"}))
+keyring_tok = jwt({"sub": "keyring-user", "exp": later})
+keyring_state.write_text(json.dumps({"unlocked": ["/org/freedesktop/secrets/collection/login/1"], "locked": [], "secret": {"accessToken": keyring_tok, "apiKey": "k-key"}}))
+check("Cursor CLI reads its unlocked Secret Service sign-in when auth.json points there",
+      collectors.account_key(collectors.cursor_token(keyring_auth, encrypted_db)) == "keyring-user")
+os.environ["CURSOR_API_KEY"] = "k-key"
+check("CURSOR_API_KEY matches the token traded in Secret Service",
+      collectors.cursor_token(keyring_auth, encrypted_db) == keyring_tok)
+os.environ.pop("CURSOR_API_KEY")
+keyring_state.write_text(json.dumps({"unlocked": [], "locked": ["/org/freedesktop/secrets/collection/login/1"], "secret": {"accessToken": keyring_tok}}))
+check("a locked Secret Service item is never queried and encrypted editor values are skipped",
+      collectors.cursor_token(keyring_auth, encrypted_db) == "")
+os.environ["PATH"] = old_path
+
 deep_header = work / "deep-header.jsonl"
 deep_header.write_text("[" * 200_000 + "\n")
 check("a session header nested deeper than the parser goes names no parent instead of stopping the scan",
