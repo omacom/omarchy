@@ -85,3 +85,33 @@ caller=${out##*caller=}
 [[ $out == "args=up ppid=$caller parent=$caller"$'\n'* ]] ||
   fail "continues measuring cleanly when scan abort fails" "$out"
 pass "ignores scan abort failures without polluting output"
+
+speed_tr_locale=""
+if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -n 1) && [[ -n $found_tr ]]; then
+  speed_tr_locale=$found_tr
+fi
+
+mkdir -p "$net_dir/wifi0/wireless"
+printf 'up\n' > "$net_dir/wifi0/operstate"
+
+check_speed_abort() {
+  local loc=$1
+  : > "$abort_log"
+  LC_ALL="$loc" PATH="$stub_bin:$PATH" OMARCHY_NET_PATH="$net_dir" OMARCHY_IW_BINARY="$stub_bin/iw" \
+    ABORT_LOG="$abort_log" bash -c '"$1" down; echo "caller=$$"' bash "$launcher" >/dev/null 2>&1
+  got_abort=$(<"$abort_log")
+  grep -q "dev wifi0 scan abort" <<<"$got_abort" ||
+    fail "aborts scans on wifi0 under LC_ALL=$loc" "got: $got_abort"
+  grep -q "dev wlP4p1s0 scan abort" <<<"$got_abort" ||
+    fail "aborts scans on wlP4p1s0 under LC_ALL=$loc" "got: $got_abort"
+}
+
+check_speed_abort C
+pass "aborts scans on wifi interfaces containing 'i' in C locale"
+
+if [[ -n $speed_tr_locale ]]; then
+  check_speed_abort "$speed_tr_locale"
+  pass "aborts scans on wifi interfaces containing 'i' in Turkish locale"
+else
+  skip "tr_TR.UTF-8 unavailable; skipping Turkish wifi interface scan-abort test"
+fi

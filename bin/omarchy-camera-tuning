@@ -78,6 +78,7 @@ tuning_match() {
 
 valid_override() {
   local key="$1" val="$2"
+  local LC_ALL=C
   case "$key" in
     gamma|contrast|saturation)
       [[ $val =~ ^[0-9]+(\.[0-9]+)?$ ]] ;;
