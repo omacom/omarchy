@@ -72,6 +72,55 @@ function isMinimizedWorkspace(name) {
   return String(name || "") === MINIMIZED_WORKSPACE
 }
 
+// Mark sizes for a 48px icon, scaled by iconSize/48 and rounded to a whole
+// pixel. Thickness, short, long, fromIcon and fromShelf use the drawn sizes
+// (3, 6, 14, 4, 5). The gap between marks is a fixed 3px at every icon size
+// and is not scaled. On 36px this is thickness 2 (radius half of that, 1),
+// short 5, long 11, gap 3, 3 from the icon, 4 from the shelf. On 48px it is
+// 3, 6, 14, gap 3, 4 from the icon and 5 from the shelf, with radius 1.5.
+function markMetrics(iconSize) {
+  var size = Number(iconSize) || 0
+  function px(reference) {
+    return Math.round(reference * size / 48)
+  }
+  var thickness = px(3)
+  return {
+    thickness: thickness,
+    radius: thickness / 2,
+    short: px(6),
+    long: px(14),
+    gap: 3,
+    fromIcon: px(4),
+    fromShelf: px(5)
+  }
+}
+
+// The marks beside a dock icon: one per window, and no more than three. A
+// focused window comes first, then other open windows, then minimized ones.
+// `focused` is whether any of them is active, which lengthens the first mark.
+// Windows are { minimized, activated }.
+function indicatorMarks(windows) {
+  var focused = []
+  var open = []
+  var minimized = []
+  var anyFocused = false
+  var list = windows || []
+  for (var i = 0; i < list.length; i++) {
+    var window = list[i]
+    if (!window) continue
+    var dim = window.minimized === true
+    if (window.activated === true) {
+      anyFocused = true
+      focused.push({ minimized: dim })
+    } else if (dim) {
+      minimized.push({ minimized: true })
+    } else {
+      open.push({ minimized: false })
+    }
+  }
+  return { focused: anyFocused, marks: focused.concat(open, minimized).slice(0, 3) }
+}
+
 // A terminal app's window carries the app id its launcher gave the terminal,
 // which no desktop entry names as its class. The entry that passes that app id
 // claims it, and so does a terminal entry for the command Omarchy's TUI
@@ -281,6 +330,16 @@ function pickClickWindow(mode, windows, workspaceId) {
   return picked < 0 ? -1 : candidates[picked]
 }
 
+// Shift held with the left button opens another window, as the middle button
+// does. A left click without it focuses or minimizes. The button and modifier
+// values are Qt's, passed in by the slot. The dock's layer has no keyboard
+// focus, so the click's modifiers are empty; shiftHeld is the key the
+// compositor reported on its own.
+function clickLaunches(button, modifiers, leftButton, middleButton, shiftModifier, shiftHeld) {
+  var shift = (Number(modifiers) & Number(shiftModifier)) !== 0 || shiftHeld === true
+  return button === middleButton || (button === leftButton && shift)
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
@@ -291,6 +350,8 @@ if (typeof module !== "undefined") {
     pinnedIds: pinnedIds,
     isDockWindow: isDockWindow,
     isMinimizedWorkspace: isMinimizedWorkspace,
+    indicatorMarks: indicatorMarks,
+    markMetrics: markMetrics,
     claimingEntryId: claimingEntryId,
     webAppEntryId: webAppEntryId,
     iconCandidates: iconCandidates,
@@ -302,6 +363,7 @@ if (typeof module !== "undefined") {
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
     pickWindow: pickWindow,
-    pickClickWindow: pickClickWindow
+    pickClickWindow: pickClickWindow,
+    clickLaunches: clickLaunches
   }
 }
