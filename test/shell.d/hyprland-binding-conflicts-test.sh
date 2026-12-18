@@ -147,6 +147,7 @@ trap 'rm -rf "$tmpdir"' EXIT
 home="$tmpdir/home"
 stub_bin="$tmpdir/bin"
 mkdir -p "$home/.config/omarchy/defaults" "$stub_bin"
+printf 'XKBLAYOUT=us\nXKBVARIANT=\n' > "$home/.config/omarchy/keyboard-layouts"
 printf 'voxtype\n' > "$home/.config/omarchy/defaults/dictation"
 # The dictation keys are bound only once the selected backend is installed.
 printf '#!/bin/bash\nexit 0\n' > "$stub_bin/voxtype"
@@ -187,13 +188,13 @@ pass "press and release bindings on one key do not read as a conflict"
 # Guard the guard: a keysym that lands on an already bound keycode has to be
 # caught, or the check above passes by simply not looking.
 probe=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
-  'o.bind("SUPER + 1", "Conflict probe", "true")' | duplicate_signatures)
+  'o.with_default_bindings(function() o.bind("SUPER + 1", "Conflict probe", "true") end)' | duplicate_signatures)
 grep -Fqx "SUPER+1" <<<"$probe" ||
   fail "the conflict check catches a keysym colliding with a bound keycode"
 
 # Modifier order is cosmetic; Hyprland binds the same chord either way.
 probe=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
-  'o.bind("SUPER + ALT + SHIFT + RIGHT", "Conflict probe", "true")' | duplicate_signatures)
+  'o.with_default_bindings(function() o.bind("SUPER + ALT + SHIFT + RIGHT", "Conflict probe", "true") end)' | duplicate_signatures)
 grep -Fqx "ALT+SHIFT+SUPER+RIGHT" <<<"$probe" ||
   fail "the conflict check ignores modifier order"
 pass "the conflict check catches collisions across keycodes and modifier order"
@@ -211,3 +212,61 @@ rebound=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
 [[ $rebound == $'ALT+SPACE (release)\tALT + SPACE\tDictation on release' ]] ||
   fail "rebinding replaces all bindings for a key and preserves binding options" "$rebound"
 pass "rebinding replaces all bindings for a key and preserves binding options"
+
+# A personal o.bind after Omarchy's defaults replaces a default on the same
+# chord instead of stacking under it, so new defaults never hijack user keys.
+personal=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind("SUPER + SHIFT + T", "Teams", { launch = "teams-for-linux" })' | \
+  awk -F'\t' '$1 == "SHIFT+SUPER+T"')
+[[ $personal == $'SHIFT+SUPER+T\tSUPER + SHIFT + T\tTeams' ]] ||
+  fail "personal o.bind replaces a default binding on the same chord" "$personal"
+
+personal=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind("SHIFT + SUPER + t", "Teams", { launch = "teams-for-linux" })' | \
+  awk -F'\t' '$1 == "SHIFT+SUPER+T"')
+[[ $personal == $'SHIFT+SUPER+T\tSHIFT + SUPER + t\tTeams' ]] ||
+  fail "personal o.bind replaces a default regardless of modifier order or case" "$personal"
+
+personal=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind("SUPER + 1", "Custom workspace", "true")' | \
+  awk -F'\t' '$1 == "SUPER+1"')
+[[ $personal == $'SUPER+1\tSUPER + 1\tCustom workspace' ]] ||
+  fail "personal o.bind replaces a default bound by matching keycode" "$personal"
+
+personal=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind("SUPER + SHIFT + code:61", "Custom slash", "true")' | \
+  awk -F'\t' '$1 == "SHIFT+SUPER+SLASH"')
+[[ $personal == $'SHIFT+SUPER+SLASH\tSUPER + SHIFT + code:61\tCustom slash' ]] ||
+  fail "personal o.bind by keycode replaces a default bound by matching US keysym" "$personal"
+pass "personal o.bind replaces matching default bindings instead of stacking"
+
+stacked=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind("SUPER + SHIFT + T", "First", "true"); o.bind("SUPER + SHIFT + T", "Second", "true")' | \
+  awk -F'\t' '$1 == "SHIFT+SUPER+T"')
+[[ $stacked == $'SHIFT+SUPER+T\tSUPER + SHIFT + T\tFirst\nSHIFT+SUPER+T\tSUPER + SHIFT + T\tSecond' ]] ||
+  fail "multiple personal o.bind calls on a formerly default chord still stack" "$stacked"
+
+held=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind_hold("SUPER + SHIFT + T", "Start", "true", "Stop", "true")' | \
+  awk -F'\t' '$1 == "SHIFT+SUPER+T" || $1 == "SHIFT+SUPER+T (release)"')
+[[ $held == $'SHIFT+SUPER+T\tSUPER + SHIFT + T\tStart\nSHIFT+SUPER+T (release)\tSUPER + SHIFT + T\tStop' ]] ||
+  fail "personal o.bind_hold replaces a default and keeps both press and release" "$held"
+pass "personal bindings still stack with each other after replacing a default"
+
+# On non-US layouts, physical keycodes resolve against the active layout: on
+# German, minus is on code:61 (scaling) while code:20 is ssharp (resize), so a
+# personal SUPER + minus replaces code:61 and leaves code:20 intact.
+de_home="$tmpdir/de-home"
+mkdir -p "$de_home/.config/omarchy"
+printf 'XKBLAYOUT=de\nXKBVARIANT=\n' > "$de_home/.config/omarchy/keyboard-layouts"
+de_minus=$(PATH="$stub_bin:$PATH" list_bindings "$de_home" \
+  'o.bind("SUPER + minus", "Custom minus", "true")' | \
+  awk -F'\t' '$2 == "SUPER + code:20" || $2 == "SUPER + code:61" || $2 == "SUPER + minus"')
+grep -Fq $'\tSUPER + code:20\t' <<<"$de_minus" ||
+  fail "on a German layout, personal SUPER + minus keeps the default SUPER + code:20 bind" "$de_minus"
+if grep -Fq $'\tSUPER + code:61\t' <<<"$de_minus"; then
+  fail "on a German layout, personal SUPER + minus replaces the default SUPER + code:61 bind" "$de_minus"
+fi
+grep -Fq $'\tSUPER + minus\tCustom minus' <<<"$de_minus" ||
+  fail "on a German layout, personal SUPER + minus is registered" "$de_minus"
+pass "non-US layouts resolve physical keycodes against the active keyboard layout"

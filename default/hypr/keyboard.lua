@@ -133,4 +133,78 @@ function keyboard.altgr()
   return keymaps:find("key <RALT>%s*{[^}]*ISO_Level3_Shift") ~= nil
 end
 
+-- X11 keycodes are evdev codes plus 8. Plain US uses this built-in table with
+-- no subprocess; other layouts compile once via xkbcli and cache the result.
+local us_keycode_keysyms = {
+  [10] = "1", [11] = "2", [12] = "3", [13] = "4", [14] = "5",
+  [15] = "6", [16] = "7", [17] = "8", [18] = "9", [19] = "0",
+  [20] = "MINUS", [21] = "EQUAL",
+  [34] = "BRACKETLEFT", [35] = "BRACKETRIGHT",
+  [47] = "SEMICOLON", [48] = "APOSTROPHE", [49] = "GRAVE", [51] = "BACKSLASH",
+  [59] = "COMMA", [60] = "PERIOD", [61] = "SLASH",
+}
+
+local keycode_keysym_cache = {}
+
+function keyboard.keycode_keysyms(layout, variant)
+  layout = (type(layout) == "string" and layout or ""):match("^%s*([^,%s]*)") or ""
+  variant = (type(variant) == "string" and variant or ""):match("^%s*([^,%s]*)") or ""
+  if layout == "" then
+    layout = "us"
+  end
+
+  if layout == "us" and variant == "" then
+    return us_keycode_keysyms
+  end
+
+  local cache_key = layout .. "\0" .. variant
+  if keycode_keysym_cache[cache_key] then
+    return keycode_keysym_cache[cache_key]
+  end
+
+  local map = {}
+  keycode_keysym_cache[cache_key] = map
+
+  if not layout:match("^[%w_]+$") or not variant:match("^[%w_-]*$") then
+    return map
+  end
+
+  local pipe = io.popen("xkbcli compile-keymap --layout " .. layout .. " --variant '" .. variant .. "' </dev/null 2>/dev/null", "r")
+  if not pipe then
+    return map
+  end
+  local keymap = pipe:read("a") or ""
+  pipe:close()
+
+  local keycodes_block = keymap:match("xkb_keycodes[^{]*{(.-)\n};")
+  local symbols_block = keymap:match("xkb_symbols[^{]*{(.-)\n};")
+  if not keycodes_block or not symbols_block then
+    return map
+  end
+
+  local name_to_code = {}
+  for name, code in keycodes_block:gmatch("<([^>]+)>%s*=%s*(%d+)%s*;") do
+    name_to_code[name] = tonumber(code)
+  end
+  for alias, target in keycodes_block:gmatch("alias%s+<([^>]+)>%s*=%s*<([^>]+)>%s*;") do
+    if name_to_code[target] and not name_to_code[alias] then
+      name_to_code[alias] = name_to_code[target]
+    end
+  end
+
+  for name, body in symbols_block:gmatch("key%s+<([^>]+)>%s*(%b{})") do
+    local code = name_to_code[name]
+    if code then
+      local first_sym = body:match("symbols%[Group1%]%s*=%s*%[%s*([^,%]%s]+)")
+        or body:match("symbols%[1%]%s*=%s*%[%s*([^,%]%s]+)")
+        or body:match("%[%s*([^,%]%s]+)")
+      if first_sym and first_sym ~= "NoSymbol" then
+        map[code] = first_sym:upper()
+      end
+    end
+  end
+
+  return map
+end
+
 return keyboard
