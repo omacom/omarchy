@@ -113,6 +113,16 @@ The terminal equivalent is `omarchy tailscale send <machine> [file...]`. Files s
 
 Installing it also adds a web app for the Tailscale admin console.
 
+### Reaching another tailnet
+
+Tailscale is on one tailnet at a time, so reaching work machines from your home tailnet means switching back and forth. A bridge saves you that. Pick the other connection in the Tailscale panel and press `b` (or its bridge button), sign in to it in the browser, and its machines answer over ssh at `<machine>.<tailnet>.local` while Tailscale stays where it is:
+
+```
+ssh server.example.com.local
+```
+
+That covers everything that goes through ssh, like git, rsync, scp, and remote terminals. Its websites open in Chromium, Chrome, and Brave by their own names, like `https://server.example.com` or the machine's `ts.net` name, once the browser restarts after bridging, which Omarchy offers to do for you. While the bridge is down, those sites connect directly, so they still open when Tailscale itself is on that tailnet. The bridge shows up in the other tailnet as a machine of its own, named after this one with `-bridge` on the end, and it starts again at every login until you press `b` once more. That signs it out, which leaves it in the other tailnet's machine list as offline until someone removes it in the admin console. Its machines also show up under Machines in the panel, by the name ssh reaches them at, and Taildrop works with your own devices there both ways: send them files from the panel, and what they send the bridge lands in `~/Downloads` like any other. The terminal equivalent is `omarchy tailscale bridge add|remove|list`.
+
 ## Other VPNs
 
 Tailscale and NordVPN have installers under _Install > Service_ (see [commercial apps and services](22-commercial-apps-services.md)). For a VPN your employer or provider hands you as a config file, you use NetworkManager directly from the terminal. The network panel doesn't list VPN connections, so turning them on and off happens there too.

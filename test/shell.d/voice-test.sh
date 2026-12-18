@@ -143,8 +143,70 @@ from omarchy_voice.engine import (
 )
 from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
 from omarchy_voice.language import voice_phrase
+from omarchy_voice import computer
 
 tmp = Path(sys.argv[1])
+
+with patch.object(computer.Session, "_run", side_effect=[
+  (True, '{"windows":[{"address":"0x1","title":"Fixture","class":"fixture","visible":true,"focused":true}]}'),
+  (True, '{"controls":[{"n":4,"name":"Ready"}]}'),
+  (True, 'Pressed Ready'),
+]) as runner:
+  desktop = computer.Session(computer.request("Use my screen to press Ready"), None, None)
+  other_turn = computer.Session(computer.request("Use my screen to press Ready"), None, None)
+  assert desktop.listings.name != other_turn.listings.name
+  press = {"action": "press", "control": 4, "window": "0x1"}
+  assert not desktop.execute(press)[1] and runner.call_count == 0
+  desktop.execute({"action": "windows"})
+  assert not desktop.execute(press)[1] and runner.call_count == 1
+  desktop.execute({"action": "controls", "window": "0x1"})
+  message, acted = desktop.execute(press)
+  assert acted and runner.call_count == 3 and message.startswith("The press was sent. Control states below were read after the press.")
+  assert not desktop.execute(press)[1] and runner.call_count == 3
+  desktop.listings.cleanup()
+  other_turn.listings.cleanup()
+
+with patch.object(computer.Session, "_run", side_effect=[
+  (True, '{"window":{"address":"0x2"}}'),
+  (True, '{"controls":[{"n":2,"name":"First"}],"truncated":true}'),
+  (True, '{"controls":[{"n":61,"name":"Send"}]}'),
+  (True, 'Pressed Send'),
+]) as runner:
+  desktop = computer.Session(computer.request("Use my computer to open Browser"), lambda app: (app, "omarchy-browser.desktop"), None)
+  assert desktop.execute({"action":"open", "app":"Browser"})[1]
+  runner.assert_called_with("launch", "--json", "--app-id", "omarchy-browser.desktop")
+  controls = {"action":"controls", "window":"0x2"}
+  assert "cut short" in desktop.execute(controls)[0]
+  assert '"n": 61' in desktop.execute({**controls, "find":"Send"})[0]
+  runner.assert_called_with("controls", "--window", "0x2", "--limit", "45", "--own", "--json", "--find=Send")
+  assert not desktop.execute({"action":"press", "window":"0x2", "control":2})[1]
+  assert desktop.execute({"action":"press", "window":"0x2", "control":61, "confirm":True})[1]
+  runner.assert_called_with("press", "61", "--window", "0x2", "--listed", "--confirm")
+  desktop.listings.cleanup()
+
+def stream(*deltas):
+  return io.BytesIO("".join("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n\n" for delta in deltas).encode())
+
+desktop_brain = LocalModelBrain("http://127.0.0.1:12345/v1", "fixture", "")
+progress = []
+planning = stream({"content": "I will work out which control to use."}, {"tool_calls": [{"index": 0, "id": "press",
+                  "function": {"name": "use_computer", "arguments": '{"action":"press"}'}}]})
+with patch.object(desktop_brain, "_open_stream", side_effect=[planning, stream({"content": "Ready."})]), \
+     patch.object(computer.Session, "execute", return_value=("Pressed Ready", True)):
+  assert "".join(desktop_brain.stream_reply("Use my screen to press Ready", [], on_filler=progress.append)) == "Ready."
+  assert len(progress) == 1 and "working" in progress[0]
+
+for acted, cancelled, expected in ((True, False, "I sent the press to the app."), (False, False, ""), (True, True, "")):
+  pending = threading.Event()
+
+  def execute(*_):
+    if cancelled:
+      pending.set()
+    return "Ready is disabled.", acted
+
+  press_turn = stream({"tool_calls": [{"index": 0, "function": {"name": "use_computer", "arguments": '{"action":"press"}'}}]})
+  with patch.object(desktop_brain, "_open_stream", side_effect=[press_turn, stream()]), patch.object(computer.Session, "execute", execute):
+    assert "".join(desktop_brain.stream_reply("Use my screen to press Ready", [], cancel_check=pending.is_set)) == expected
 
 from omarchy_voice.language import voice_phrase
 
@@ -473,14 +535,15 @@ try:
 
   class FakeLocalLLM:
     name = "local:qwen4"
+    _screen_in_history = False
     def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None):
       local_llm_calls.append((user_text, image_jpeg is not None))
       yield "Local LLM explanation ready."
 
   class FakeAgentBrain:
     name = "agent:codex"
-    def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None):
-      agent_calls.append((user_text, image_jpeg is not None))
+    def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None, **kwargs):
+      agent_calls.append((user_text, history, image_jpeg is not None))
       yield "Found two race conditions in auth."
 
   router_ran = []
@@ -528,8 +591,31 @@ try:
   # 4. Coding task -> escalate(target=agent) routes to default agent!
   esc_out = "".join(rb.stream_reply("Audit the auth middleware", [], on_filler=fillers_heard.append))
   assert fillers_heard[-1] == "On it."
-  assert agent_calls[-1] == ("Audit the auth middleware", False)
+  assert agent_calls[-1] == ("Audit the auth middleware", [], False)
   assert esc_out == "Found two race conditions in auth."
+
+  local = LocalModelBrain("http://127.0.0.1:12345/v1", "fixture", "")
+  routed = RoutedVoiceBrain(rb.router_url, rb.router_model, "", agent_brain=FakeAgentBrain(), vision_brain=local)
+  ordinary_history = [{"role": "assistant", "content": "Ordinary turn"}]
+  list(routed.stream_reply("Ask my agent.", ordinary_history))
+  assert agent_calls[-1] == ("Ask my agent.", ordinary_history, False)
+  with patch.object(local, "_open_stream", side_effect=[
+    stream({"tool_calls": [{"index": 0, "id": "read", "function": {"name": "use_computer", "arguments": "{}"}}]}),
+    stream({"content": "The fixture shows an error."}),
+  ]), patch.object(computer.Session, "execute", return_value=("The fixture shows an error.", False)):
+    answer = "".join(routed.stream_reply("Use my screen to read this message.", []))
+  assert answer == "The fixture shows an error."
+  list(routed.stream_reply("Ask my agent.", [{"role": "assistant", "content": answer}]))
+  assert agent_calls[-1] == ("Ask my agent.", [], False)
+
+  agent_only = RoutedVoiceBrain(rb.router_url, rb.router_model, "", agent_brain=FakeAgentBrain(),
+                               screen_capturer=lambda: b"fixture JPEG")
+  answer = "".join(agent_only.stream_reply("What is on my screen?", []))
+  assert agent_calls[-1] == ("What is on screen?", [], True)
+  screen_history = [{"role": "assistant", "content": answer}]
+  for options in ({}, {"text_reply": True}):
+    list(agent_only.stream_reply("Ask my agent.", screen_history, **options))
+    assert agent_calls[-1] == ("Ask my agent.", [], False)
 finally:
   rsrv.shutdown()
   rsrv.server_close()
@@ -1385,6 +1471,7 @@ assert p_lo is not None and 0.70 < p_lo < 0.73 and esc_lo > 0.23, (p_lo, esc_lo)
 gate_cmds = []
 class StubEscalationBrain:
   name = "local:qwen4"
+  _screen_in_history = False
   def stream_reply(self, user_text, history, cancel_check=None, image_jpeg=None):
     yield f"Escalated: {user_text}"
 gate_brain = RoutedVoiceBrain(
@@ -1516,7 +1603,7 @@ lm_brain = LocalModelBrain(
   active_window_fn=lambda: (True, "0x111", "terminal", "shell"),
   focus_waiter=lambda app, prev: lm_events.append(("wait_focus", app, prev)) or focus_ok[0],
 )
-def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False, allow_screen=False):
+def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False, allow_screen=False, allow_computer=False):
   lm_payloads.append((use_tools, allow_dictate))
   return FakeSSEResp(lm_rounds.pop(0))
 lm_brain._open_stream = _fake_open_stream
