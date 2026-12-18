@@ -49,7 +49,7 @@ assert events[hooks[0]] == 'step:omarchy-hook pre-refresh-pacman', events
 assert events[hooks[1]] == 'step:omarchy-hook post-update', events
 transaction = next(i for i, event in enumerate(events) if event.startswith('step:pacman '))
 # The package swap calls pacman itself, so an older release can't strand it.
-swap = next(i for i, event in enumerate(events) if event.startswith('sudo env OMARCHY_UPDATE_PACMAN=1 pacman -S --needed --noconfirm --ask 4 '))
+swap = next(i for i, event in enumerate(events) if event.startswith('step:pacman -S --needed --noconfirm --ask 4 '))
 auth = events.index('sudo true', swap)
 assert hooks[0] < transaction < swap < auth < hooks[1], events
 PY

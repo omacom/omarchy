@@ -176,10 +176,12 @@ if [[ -n $dev_checkout ]]; then
 fi
 
 omarchy-refresh-pacman "$pacman_channel"
-# The refresh can have installed an older release without this tree's helpers,
-# so the swap calls pacman itself. --ask 4 accepts omarchy <-> omarchy-dev
-# replacement prompts without file overwrites.
-sudo env OMARCHY_UPDATE_PACMAN=1 pacman -S --needed --noconfirm --ask 4 "${packages[@]}"
+# Keep the swap out of the desktop session even if the refresh installed a release without omarchy-update-pacman.
+scope=()
+if [[ -d /run/systemd/system && ! -L /run/systemd/system ]]; then
+  scope=(systemd-run --scope --quiet --collect)
+fi
+sudo env OMARCHY_UPDATE_PACMAN=1 "${scope[@]}" pacman -S --needed --noconfirm --ask 4 "${packages[@]}"
 
 if [[ -z $dev_checkout ]]; then
   omarchy-dev-unlink --no-reboot
