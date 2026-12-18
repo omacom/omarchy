@@ -23,4 +23,4 @@ o.transparent_window({ tag = "terminal" })
 o.transparent_window("(omawrite|1[pP]assword|com\\.onepassword\\.OnePassword|org\\.gnome\\.Nautilus|folio)")
 
 -- The transparency hotkey opts otherwise opaque windows in with this tag.
-o.transparent_window({ tag = "transparent" })
+o.window({ tag = "transparent" }, { opacity = o.transparent_opacity })

@@ -291,3 +291,136 @@ for cmd in omarchy-restart-helix omarchy-restart-opencode omarchy-restart-termin
   done <"$sig_log"
 done
 pass "signal reloaders use exact pkill -x and tolerate absent/exiting processes"
+
+# Per-window transparency (SUPER + BACKSPACE, +transparent tag) must override
+# Opaque mode for both plain windows and default-transparent windows like
+# terminals, while preserving Opaque, Transparent, and Glassy defaults.
+if command -v lua >/dev/null; then
+  eval_opacity_rules() {
+    local mode="$1"
+    local rule_state="$tmpdir/rules-$mode"
+    local rule_toggles="$rule_state/omarchy/toggles/hypr"
+    mkdir -p "$rule_toggles"
+    if [[ $mode == "opaque" ]]; then
+      cp "$ROOT/default/hypr/toggles/window-opaque.lua" "$rule_toggles/"
+    elif [[ $mode == "glassy" ]]; then
+      cp "$ROOT/default/hypr/toggles/window-glassy.lua" "$rule_toggles/"
+    fi
+
+    HOME="$home_dir" XDG_CONFIG_HOME="$home_dir/.config" XDG_STATE_HOME="$rule_state" OMARCHY_PATH="$ROOT" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+
+local rules = {}
+local function proxy()
+  return setmetatable({}, {
+    __index = function(self, key)
+      local value = proxy()
+      rawset(self, key, value)
+      return value
+    end,
+    __call = function()
+      return {}
+    end,
+  })
+end
+
+hl = setmetatable({
+  dsp = proxy(),
+  plugin = proxy(),
+  window_rule = function(rule) table.insert(rules, rule) end,
+  workspace_rule = function() end,
+  layer_rule = function() end,
+  bind = function() end,
+  config = function() end,
+  env = function() end,
+  monitor = function() end,
+  gesture = function() end,
+  animation = function() end,
+  curve = function() end,
+  exec_cmd = function() end,
+  dispatch = function() end,
+  on = function() end,
+  timer = function() end,
+  get_config = function() return nil end,
+  get_active_window = function() return nil end,
+}, {
+  __index = function()
+    return function()
+      return {}
+    end
+  end,
+})
+
+require("default.hypr.helpers")
+require("default.hypr.windows")
+require("default.hypr.toggles")
+
+local function class_matches(class, pattern)
+  if pattern == ".*" then
+    return true
+  end
+  if pattern:sub(1, 1) == "(" and pattern:sub(-1) == ")" then
+    for alt in pattern:sub(2, -2):gmatch("[^|]+") do
+      local lua_pat = alt:gsub("%%%.", "%%."):gsub("\\%.", "%%."):gsub("%[pP%]", "[pP]")
+      if class:match("^" .. lua_pat .. "$") then
+        return true
+      end
+    end
+    return false
+  end
+  return class:match("^" .. pattern .. "$") ~= nil
+end
+
+local function eval_window(class, initial_tags)
+  local tags = {}
+  for _, tag in ipairs(initial_tags) do
+    tags[tag] = true
+  end
+  local opacity = "1 1"
+  for _, rule in ipairs(rules) do
+    local match = rule.match or {}
+    local ok = true
+    if match.tag and not tags[match.tag] then
+      ok = false
+    end
+    if match.class and not class_matches(class, match.class) then
+      ok = false
+    end
+    if ok then
+      if type(rule.tag) == "string" and rule.tag:sub(1, 1) == "+" then
+        tags[rule.tag:sub(2)] = true
+      end
+      if rule.opacity then
+        opacity = rule.opacity
+      end
+    end
+  end
+  return opacity
+end
+
+print("plain=" .. eval_window("chromium", {}))
+print("plain_toggled=" .. eval_window("chromium", { "transparent" }))
+print("terminal=" .. eval_window("foot", { "terminal" }))
+print("terminal_toggled=" .. eval_window("foot", { "terminal", "transparent" }))
+print("nautilus=" .. eval_window("org.gnome.Nautilus", {}))
+print("nautilus_toggled=" .. eval_window("org.gnome.Nautilus", { "transparent" }))
+LUA
+  }
+
+  opaque_rules=$(eval_opacity_rules opaque)
+  [[ $opaque_rules == $'plain=1 1\nplain_toggled=0.985 0.96\nterminal=1 1\nterminal_toggled=0.985 0.96\nnautilus=1 1\nnautilus_toggled=0.985 0.96' ]] ||
+    fail "per-window transparency overrides Opaque mode without affecting untoggled windows" "$opaque_rules"
+  pass "per-window transparency overrides Opaque mode for plain and default-transparent windows"
+
+  transparent_rules=$(eval_opacity_rules transparent)
+  [[ $transparent_rules == $'plain=1 1\nplain_toggled=0.985 0.96\nterminal=0.985 0.96\nterminal_toggled=0.985 0.96\nnautilus=0.985 0.96\nnautilus_toggled=0.985 0.96' ]] ||
+    fail "Transparent mode preserves default and toggled window opacity" "$transparent_rules"
+  pass "Transparent mode preserves default and toggled window opacity"
+
+  glassy_rules=$(eval_opacity_rules glassy)
+  [[ $glassy_rules == $'plain=0.75 0.75\nplain_toggled=0.75 0.75\nterminal=0.75 0.75\nterminal_toggled=0.75 0.75\nnautilus=0.75 0.75\nnautilus_toggled=0.75 0.75' ]] ||
+    fail "Glassy mode keeps all windows at 0.75 opacity even when tagged transparent" "$glassy_rules"
+  pass "Glassy mode keeps all windows at 0.75 opacity even when tagged transparent"
+else
+  skip "lua is not installed"
+fi
