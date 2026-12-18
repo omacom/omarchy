@@ -21,6 +21,13 @@ COORDS_PATTERN='^(-?[0-9]+(\.[0-9]+)?),(-?[0-9]+(\.[0-9]+)?)$'
 COUNTRY_PATTERN='^[A-Z]{2}$'
 USAGE="Usage: omarchy-weather-location [--set <name> [lat,lon] [--country <code>]|--clear]"
 
+normalize_country() {
+  local -n _dest=$1
+  local LC_ALL=C
+  _dest=${2^^}
+  [[ $_dest =~ $COUNTRY_PATTERN ]]
+}
+
 case "${1:-}" in
 "")
   name=""
@@ -40,8 +47,7 @@ case "${1:-}" in
     case "$1" in
       --country)
         [[ -n ${2:-} ]] || { echo "$USAGE" >&2; exit 1; }
-        country=${2^^}
-        [[ $country =~ $COUNTRY_PATTERN ]] || { echo "Invalid country: $2 (expected a two-letter ISO 3166-1 code)" >&2; exit 1; }
+        normalize_country country "$2" || { echo "Invalid country: $2 (expected a two-letter ISO 3166-1 code)" >&2; exit 1; }
         shift 2
         ;;
       --*)

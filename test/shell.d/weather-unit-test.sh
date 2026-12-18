@@ -102,6 +102,15 @@ actual=$(jq -c . "$test_tmp/.local/state/omarchy/settings/weather.json")
 [[ $actual == '{"name":"Amsterdam","country":"NL"}' ]] || fail "weather location stores country code for bare name" "$actual"
 pass "weather location stores country code for bare name"
 
+if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $tr_locale ]]; then
+  LC_ALL=$tr_locale weather_location --set "Rome" --country it
+  actual=$(jq -c . "$test_tmp/.local/state/omarchy/settings/weather.json")
+  [[ $actual == '{"name":"Rome","country":"IT"}' ]] || fail "weather location upper-cases ISO country codes under Turkish locale" "$actual"
+  pass "weather location upper-cases ISO country codes under Turkish locale"
+else
+  skip "weather location upper-cases ISO country codes under Turkish locale (no Turkish locale installed)"
+fi
+
 if weather_location --set "Sydney" "-33.8688,151.2093" --country Australia 2>/dev/null; then
   fail "weather location rejects non-ISO country name"
 fi
