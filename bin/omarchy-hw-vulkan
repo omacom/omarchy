@@ -1,6 +1,93 @@
-#!/bin/bash
-
+#!/usr/bin/python3
 # omarchy:summary=Detect whether Vulkan is available.
+"""Exit 0 when the Vulkan loader enumerates a physical device, 1 when it
+finds none or no packaged driver can be probed, and 2 when a packaged
+driver cannot be probed or arguments are invalid.
 
-[[ -d /usr/share/vulkan/icd.d ]] &&
-  find /usr/share/vulkan/icd.d -maxdepth 1 -name "*.json" -print -quit | grep -q .
+An ICD manifest in /usr/share/vulkan/icd.d only proves a driver package is
+installed. The driver can still fail to initialize the GPU — a kernel that
+refuses its ioctls, missing firmware, a render node the process cannot open
+— and the manifest-only check that used to live here passed all of those
+cases. Ask the loader to enumerate real devices instead.
+"""
+
+import ctypes
+import glob
+import os
+import sys
+
+VK_SUCCESS = 0
+VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO = 1
+
+
+class VkInstanceCreateInfo(ctypes.Structure):
+    _fields_ = [
+        ("sType", ctypes.c_uint32),
+        ("pNext", ctypes.c_void_p),
+        ("flags", ctypes.c_uint32),
+        ("pApplicationInfo", ctypes.c_void_p),
+        ("enabledLayerCount", ctypes.c_uint32),
+        ("ppEnabledLayerNames", ctypes.c_void_p),
+        ("enabledExtensionCount", ctypes.c_uint32),
+        ("ppEnabledExtensionNames", ctypes.c_void_p),
+    ]
+
+
+def physical_device_count():
+    """Devices the loader enumerates, or None when the probe fails."""
+    vk = ctypes.CDLL("libvulkan.so.1")
+
+    # Declare the prototypes so ctypes preserves pointer-sized Vulkan handles.
+    vk.vkCreateInstance.restype = ctypes.c_int32
+    vk.vkCreateInstance.argtypes = [
+        ctypes.POINTER(VkInstanceCreateInfo), ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    vk.vkEnumeratePhysicalDevices.restype = ctypes.c_int32
+    vk.vkEnumeratePhysicalDevices.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_void_p)]
+    vk.vkDestroyInstance.restype = None
+    vk.vkDestroyInstance.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+
+    # Null application info selects Vulkan 1.0, which is enough to enumerate.
+    info = VkInstanceCreateInfo(sType=VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO)
+
+    instance = ctypes.c_void_p()
+    if vk.vkCreateInstance(ctypes.byref(info), None, ctypes.byref(instance)) != VK_SUCCESS:
+        return None
+    try:
+        count = ctypes.c_uint32(0)
+        result = vk.vkEnumeratePhysicalDevices(instance, ctypes.byref(count), None)
+        return count.value if result == VK_SUCCESS else None
+    finally:
+        vk.vkDestroyInstance(instance, None)
+
+
+def main(argv, icd_dir="/usr/share/vulkan/icd.d"):
+    if argv:
+        print("Usage: omarchy-hw-vulkan", file=sys.stderr)
+        return 2
+
+    # Drivers and the loader write their own diagnostics to stderr while
+    # enumerating — an expected ioctl refusal included — which is normal
+    # course on hardware a driver cannot use. Only the answer matters here.
+    saved_stderr = os.dup(2)
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(devnull, 2)
+    os.close(devnull)
+    try:
+        count = physical_device_count()
+    except (OSError, AttributeError):
+        # A missing loader or entry point: no Vulkan to ask.
+        count = None
+    finally:
+        os.dup2(saved_stderr, 2)
+        os.close(saved_stderr)
+
+    if count is None:
+        # The loader also searches other locations. Check packaged manifests
+        # only after it fails, to distinguish a broken install from no driver.
+        return 2 if glob.glob(os.path.join(icd_dir, "*.json")) else 1
+    return 0 if count > 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
