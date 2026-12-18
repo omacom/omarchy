@@ -134,6 +134,8 @@ From a terminal, `omarchy device gpu hybrid` does the same. On a machine with on
 
 Xbox controllers just work. Plug one in with a USB cable, or pair it over Bluetooth (`Super + Ctrl + B`).
 
-If a wireless controller keeps flashing after pairing, run _Install > Gaming > Xbox Controllers_ if it's there, then forget the controller and pair it again. Other Bluetooth devices may need pairing again too.
+Running _Install > Gaming > Xbox Controllers_ can turn on Bluetooth device privacy and restart Bluetooth if it's running. If a previously paired Bluetooth Low Energy (LE) device stops connecting after privacy is turned on, forget it and pair it again.
+
+If a wireless controller keeps flashing after pairing, run _Install > Gaming > Xbox Controllers_ if it's there, then forget the controller and pair it again.
 
 If you've installed another kernel or held Omarchy's kernel back from updates, _Install > Gaming > Xbox Controllers_ adds Bluetooth support that only works with [Secure Boot](49-security.md#secure-boot) off. To switch to the signed driver, go back to just Omarchy's kernel, let it update, then run `omarchy install gaming xbox-controllers`.
