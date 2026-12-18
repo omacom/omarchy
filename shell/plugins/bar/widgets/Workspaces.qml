@@ -57,9 +57,15 @@ BarWidget {
     return root.monitor && root.monitor.activeWorkspace ? root.monitor.activeWorkspace.id : -1
   }
 
+  // Shared (global) workspaces ignore the per-monitor blocks: every monitor
+  // shows the same tags 1-10. For setups whose o.workspaces bindings are
+  // global instead of per monitor (see the `global` widget setting).
+  readonly property bool globalWorkspaces: setting("global", false) === true
+
   // Until Hyprland has written the file, the workspace a monitor shows is in
   // its own block.
   readonly property int block: {
+    if (root.globalWorkspaces) return 0
     var block = root.blocks[root.monitorName]
     if (block !== undefined) return block
     var active = root.activeWorkspaceId()
