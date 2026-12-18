@@ -402,8 +402,10 @@ Item {
     // Swapping the property re-evaluates every iconSource() binding, so
     // newly found icons appear without rebuilding the list.
     onExited: {
-      root.iconIndex = root.pendingIconIndex
+      // Publish the fallback map first so a corrupt cover that errors as the
+      // new primary map lands already knows which installed icon to try.
       root.iconFallbackIndex = root.pendingIconFallbackIndex
+      root.iconIndex = root.pendingIconIndex
       if (root.iconRescanQueued) {
         root.iconRescanQueued = false
         running = true

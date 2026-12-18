@@ -826,6 +826,13 @@ PanelWindow {
       if (current.status !== Image.Loading && previous.source.toString() !== "") fadeIn.restart()
     }
 
+    function showFallback() {
+      usingFallback = true
+      previous.source = ""
+      current.opacity = 1
+      current.source = appIcon.fallbackSource
+    }
+
     onSourceChanged: {
       fadeIn.stop()
       usingFallback = false
@@ -836,7 +843,10 @@ PanelWindow {
       current.source = appIcon.source
       appIcon.reveal()
     }
-    onFallbackSourceChanged: if (usingFallback) current.source = appIcon.fallbackSource
+    onFallbackSourceChanged: {
+      if (usingFallback) current.source = appIcon.fallbackSource
+      else if (current.status === Image.Error && appIcon.fallbackSource.toString() !== "") showFallback()
+    }
     Component.onCompleted: current.source = appIcon.source
 
     Image {
@@ -859,10 +869,7 @@ PanelWindow {
       mipmap: true
       onStatusChanged: {
         if (status === Image.Error && !appIcon.usingFallback && appIcon.fallbackSource.toString() !== "") {
-          appIcon.usingFallback = true
-          previous.source = ""
-          current.opacity = 1
-          current.source = appIcon.fallbackSource
+          appIcon.showFallback()
         } else {
           appIcon.reveal()
         }
