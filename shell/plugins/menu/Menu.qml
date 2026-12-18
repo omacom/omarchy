@@ -7,8 +7,6 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "MenuModel.js" as MenuModel
-import "../../services/FuzzyMatch.js" as FuzzyMatch
-import "../../services/Frecency.js" as Frecency
 
 Item {
   id: root
@@ -630,16 +628,10 @@ Item {
   }
 
   function searchOptions() {
-    var fuzzy = !root.appLibrary || root.appLibrary.fuzzySearchEnabled !== false
-    var frecency = (root.appLibrary && root.appLibrary.frecencyEnabled !== false && root.appLibrary.frecencyState) ? root.appLibrary.frecencyState : null
-    return {
-      activeMenu: root.activeMenu,
-      fuzzy: fuzzy,
-      frecency: frecency,
-      now: Math.floor(Date.now() / 1000),
-      fuzzyMatch: FuzzyMatch,
-      frecencyMod: Frecency
-    }
+    var options = root.appLibrary ? root.appLibrary.menuSearchOptions() : ({})
+    options.activeMenu = root.activeMenu
+    options.fuzzyMatch = FuzzyMatch
+    return options
   }
 
   // A disabled row earns its place in the submenu it belongs to, where the
@@ -704,7 +696,7 @@ Item {
     }
     var query = root.filterText.trim()
     var queryFolded = FuzzyMatch.foldDiacritics(query).toLowerCase()
-    var useFuzzy = !root.appLibrary || root.appLibrary.fuzzySearchEnabled !== false
+    var useFuzzy = root.searchOptions().fuzzy !== false
     var optionRows = []
     for (var i = 0; i < root.dmenuOptions.length; i++) {
       // An option is "<label>", "<glyph>\t<label>", or
@@ -1037,7 +1029,7 @@ Item {
 
   function applySelected(id, action) {
     if (!id) { cancel(); return }
-    if (root.appLibrary && root.appLibrary.recordUsage) root.appLibrary.recordUsage("menu:" + id)
+    if (root.appLibrary) root.appLibrary.recordMenuUsage(id)
 
     applySerial = requestSerial
     opened = false

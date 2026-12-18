@@ -4,8 +4,6 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import "AppSearch.js" as AppSearch
-import "FuzzyMatch.js" as FuzzyMatch
-import "Frecency.js" as Frecency
 
 // Shared desktop-application library: the sorted entry list with hidden-entry
 // filtering, the icon fallback index, launch feedback, and entry removal.
@@ -104,6 +102,20 @@ Item {
       fuzzyMatch: FuzzyMatch,
       frecencyMod: Frecency
     })
+  }
+
+  // A menu clone gets the same scores without receiving the launch history.
+  function menuSearchOptions() {
+    var state = root.frecencyEnabled ? root.frecencyState : null
+    var now = Math.floor(Date.now() / 1000)
+    return {
+      fuzzy: root.fuzzySearchEnabled,
+      usageBoost: state ? function(key, limit) { return Frecency.boost(state, key, now, limit) } : null
+    }
+  }
+
+  function recordMenuUsage(id) {
+    if (id) root.recordUsage("menu:" + id)
   }
 
   function recordUsage(key) {

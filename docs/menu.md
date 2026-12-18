@@ -154,7 +154,7 @@ it with `provider:`.
 An empty search shows the current menu in its configured order. Apps stay alphabetical. Typing searches only the current menu’s direct and indirect children. Stronger matches can come from deeper menus, so searching for `icons` finds Appearance → Icons ahead of Apps. Within a match tier, direct children come first, then usage and other tie-breakers decide the order. Opening a submenu clears the search.
 
 Typing in the menu or app launcher filters rows with Junegunn Choi's fzf V2
-Smith-Waterman algorithm (`shell/services/FuzzyMatch.js`), shared between
+Smith-Waterman algorithm (`shell/Commons/FuzzyMatch.js`), shared between
 `MenuModel.js`, `AppSearch.js`, and dmenu select mode:
 
 - **Tiered ranking**: exact, whole-word, prefix, and substring matches always
@@ -167,7 +167,7 @@ Smith-Waterman algorithm (`shell/services/FuzzyMatch.js`), shared between
   Plan`) consistently across fuzzy and substring paths while preserving
   camelCase boundaries. Space-separated terms use AND semantics and are
   deduplicated before matching.
-- **Frecency**: `shell/services/Frecency.js` tracks launches with exponential
+- **Frecency**: `shell/Commons/Frecency.js` tracks launches with exponential
   decay (7-day half-life), persisted atomically to
   `~/.local/state/omarchy/launcher-frecency.json` (entries decayed below `0.01`
   are pruned and the table is capped at 500 entries). Frecency promotes

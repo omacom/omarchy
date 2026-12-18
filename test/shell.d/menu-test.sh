@@ -483,7 +483,7 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
 
 // --- Fuzzy matching, diacritics, frecency, opt-out, and adversarial perf ---
 {
-  const frecency = requireFromRoot('shell/services/Frecency.js')
+  const frecency = requireFromRoot('shell/Commons/Frecency.js')
   const T0 = 1700000000
 
   const fuzzyItems = {
@@ -612,9 +612,10 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
     }
 
     function firstMatch(activeMenu, query, entries) {
+      const usageBoost = (key, limit) => frecency.boost(heavy, key, T0 + 50, limit)
       const rows = entries.map(entry => {
         const row = { path: entry.id }
-        row.score = menu.searchScore(ranked.items, entry, query, { activeMenu, frecency: heavy, now: T0 + 50 }, row)
+        row.score = menu.searchScore(ranked.items, entry, query, { activeMenu, usageBoost }, row)
         return row
       })
       menu.sortSearchRows(rows)

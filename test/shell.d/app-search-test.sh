@@ -76,7 +76,7 @@ const directMatches = search.sortedEntries(entries, 'obs').map(row => search.ent
 assertEqual(directMatches[0], 'OBS Studio', 'direct app-name matching still works')
 
 // --- FuzzyMatch.js ---
-const fm = requireFromRoot('shell/services/FuzzyMatch.js')
+const fm = requireFromRoot('shell/Commons/FuzzyMatch.js')
 
 // Ranking hierarchy: prefix/white-boundary > delimiter-boundary > camelCase > consecutive > scattered subsequence.
 {
@@ -148,7 +148,7 @@ assertEqual(fm.fuzzyMatch('ab', 'abc'), -1, 'fuzzy: pattern longer than text ret
 assertEqual(fm.fuzzyMatch('Firefox', 'xyz'), -1, 'fuzzy: non-subsequence returns -1')
 
 // --- Frecency.js ---
-const frecency = requireFromRoot('shell/services/Frecency.js')
+const frecency = requireFromRoot('shell/Commons/Frecency.js')
 const T0 = 1700000000
 const DAY = 24 * 60 * 60
 

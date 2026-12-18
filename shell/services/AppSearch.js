@@ -1,5 +1,5 @@
-var defaultFuzzyMatch = typeof require === "function" ? require("./FuzzyMatch.js") : null
-var defaultFrecency = typeof require === "function" ? require("./Frecency.js") : null
+var defaultFuzzyMatch = typeof require === "function" ? require("../Commons/FuzzyMatch.js") : null
+var defaultFrecency = typeof require === "function" ? require("../Commons/Frecency.js") : null
 
 function foldText(fmHelper, value) {
   var s = String(value || "")

@@ -1,5 +1,5 @@
-var defaultFuzzyMatch = typeof require === "function" ? require("../../services/FuzzyMatch.js") : null
-var defaultFrecency = typeof require === "function" ? require("../../services/Frecency.js") : null
+var defaultFuzzyMatch = typeof require === "function" ? require("../../Commons/FuzzyMatch.js") : null
+var defaultFrecency = typeof require === "function" ? require("../../Commons/Frecency.js") : null
 var MAX_FRECENCY_BOOST = 120000000
 
 function foldText(fmHelper, value) {
@@ -556,12 +556,14 @@ function searchScore(items, entry, query, options, row) {
   if (entry.important) score -= 1
 
   var frecencyBoost = 0
-  if (options && options.frecency) {
-    var frecencyMod = options.frecencyMod || defaultFrecency
-    if (frecencyMod && typeof frecencyMod.boost === "function") {
-      var key = entry.kind === "app" ? "app:" + entry.appId : "menu:" + entry.id
-      var now = typeof options.now === "number" ? options.now : Math.floor(Date.now() / 1000)
-      frecencyBoost = frecencyMod.boost(options.frecency, key, now, MAX_FRECENCY_BOOST)
+  if (options && (options.usageBoost || options.frecency)) {
+    var key = entry.kind === "app" ? "app:" + entry.appId : "menu:" + entry.id
+    if (options.usageBoost) {
+      frecencyBoost = options.usageBoost(key, MAX_FRECENCY_BOOST)
+    } else {
+      var frecencyMod = options.frecencyMod || defaultFrecency
+      if (frecencyMod && typeof frecencyMod.boost === "function")
+        frecencyBoost = frecencyMod.boost(options.frecency, key, options.now, MAX_FRECENCY_BOOST)
     }
   }
 
