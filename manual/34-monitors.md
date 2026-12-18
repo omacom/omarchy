@@ -79,6 +79,16 @@ Every monitor has workspaces 1 through 10 of its own, so `Super + 1` always mean
 
 You only need the rest of this if you write Hyprland [workspace rules](https://wiki.hypr.land/Configuring/Basics/Workspace-Rules/) or window rules for a specific monitor. Behind the scenes, Hyprland still numbers workspaces across all monitors: your laptop screen (or first monitor) gets 1–10, the next monitor 11–20, and so on, and each monitor keeps its block every time you plug it in. Use those numbers in your rules, so workspace 12 is the second workspace of your second monitor. `~/.local/state/omarchy/monitors/workspaces` lists which block each monitor has.
 
+### Resizing a Parallels virtual machine
+
+After installing Parallels Tools from the Parallels Desktop menu, run `omarchy hyprland parallels on` inside the Omarchy desktop to make the guest follow the VM window size. It starts with your graphical session and applies display changes without rewriting `~/.config/hypr/monitors.lua` or saving each resize to your monitor layout. Neighboring displays move with the resized display's logical bounds so they stay separate. Monitor scaling controls continue to set your preferred scale; when a window size needs rounding to whole logical pixels, that preference is retained for the next compatible size.
+
+This is an opt-in compatibility integration for Parallels Tools' GNOME/KDE-specific Wayland display backend. The display agent runs through XWayland, while clipboard, drag-and-drop, and shared-profile helpers retain their Wayland backend. It is inactive on other hardware and does not install Parallels Tools.
+
+Use `omarchy hyprland parallels status` to check it and `omarchy hyprland parallels off` to stop it and restore the previous Tools startup. A custom `prlcc.desktop` is backed up before enabling the integration and restored when disabling it. If that override is edited while the integration is enabled, disabling leaves the edited file and its backup in place instead of overwriting them.
+
+If startup repeatedly fails, the services stop retrying instead of continuing in the background. After fixing the cause shown by `journalctl --user -u omarchy-parallels.service`, run `omarchy hyprland parallels on` again to retry.
+
 ### Apple displays
 
 If you're using an Apple display, the regular keyboard brightness keys also work automatically when you're focused on it. This is done through the `asdcontrol` command.
