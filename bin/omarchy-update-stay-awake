@@ -305,6 +305,19 @@ process_state() {
   printf '%s\n' "${process_stat%% *}"
 }
 
+launcher_is_running() {
+  local launcher_pid="$1"
+  local running_pid=""
+
+  # pkexec can switch to root before it publishes; kill -0 then returns EPERM
+  # for a live launcher. Bash still tracks its direct child across the UID
+  # change and removes completed jobs without signaling them.
+  while read -r running_pid; do
+    [[ $running_pid == "$launcher_pid" ]] && return 0
+  done < <(jobs -pr)
+  return 1
+}
+
 discard_launched_inhibitor() {
   local inhibit_pid="$1"
   local recorded_start_time="$2"
@@ -532,7 +545,7 @@ start_locked() {
       inhibit_owner="${BASH_REMATCH[3]}"
       process_matches "$inhibit_pid" "$inhibit_start_time" "$inhibit_owner" "$token" && break
     fi
-    if [[ -n $launcher_pid ]] && ! kill -0 "$launcher_pid" 2>/dev/null; then
+    if [[ -n $launcher_pid ]] && ! launcher_is_running "$launcher_pid"; then
       wait "$launcher_pid" || return 1
       echo "The update sleep inhibitor did not start." >&2
       return 1
