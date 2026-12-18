@@ -510,18 +510,18 @@ class AudioCapture:
     cmd.append("-")
 
     frame_bytes = self.frame_samples * 2
-    self._proc = subprocess.Popen(
+    self._proc = proc = subprocess.Popen(
       cmd,
       stdout=subprocess.PIPE,
       stderr=subprocess.DEVNULL,
       bufsize=frame_bytes,
     )
-    assert self._proc.stdout is not None
+    assert proc.stdout is not None
     try:
       while not self._stop.is_set():
         buf = bytearray()
         while len(buf) < frame_bytes and not self._stop.is_set():
-          chunk = self._proc.stdout.read(frame_bytes - len(buf))
+          chunk = proc.stdout.read(frame_bytes - len(buf))
           if not chunk:
             return
           buf.extend(chunk)
