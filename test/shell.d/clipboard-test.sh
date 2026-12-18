@@ -912,10 +912,8 @@ hl = {
   timer = function(callback) callback() end,
 }
 local bindings = {}
-o = {
-  bind = function(keys, _, callback) bindings[keys] = callback end,
-}
-
+require("default.hypr.helpers")
+o.bind = function(keys, _, callback) bindings[keys] = callback end
 require("default.hypr.bindings.clipboard")
 
 local function press(key, tags)

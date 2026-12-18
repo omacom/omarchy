@@ -15,29 +15,12 @@ local function send_shortcut_once(mods, key)
   end
 end
 
--- Lean on the terminal and embedded-terminal tags from
--- default/hypr/apps/terminals.lua so there's one definition of each.
--- Dynamic tags carry a trailing "*".
-local function active_window_has_tag(wanted)
-  local window = hl.get_active_window()
-  if not window then
-    return false
-  end
-
-  for _, tag in ipairs(window.tags or {}) do
-    if tag:gsub("%*$", "") == wanted then
-      return true
-    end
-  end
-
-  return false
-end
-
 local function universal_clipboard_shortcut(default_mods, default_key, terminal_mods, terminal_key, embedded_mods, embedded_key)
   return function()
-    if active_window_has_tag("terminal") then
+    local window = hl.get_active_window()
+    if window and o.has_tag(window, "terminal") then
       send_shortcut_once(terminal_mods, terminal_key)()
-    elseif active_window_has_tag("embedded-terminal") then
+    elseif window and o.has_tag(window, "embedded-terminal") then
       send_shortcut_once(embedded_mods, embedded_key)()
     else
       send_shortcut_once(default_mods, default_key)()
