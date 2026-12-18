@@ -42,11 +42,19 @@ QtObject {
 
   function isSafeEntryPoint(value) {
     if (typeof value !== "string" || value.length === 0) return false
+<<<<<<< HEAD
     if (value.charAt(0) === "/") return false
     if (value.indexOf("..") !== -1 || value.indexOf("\\") !== -1) return false
     if (/[\x00-\x1f]/.test(value)) return false
+=======
+    if (value.charAt(0) === "/" || value.charAt(0) === "\\") return false
+    if (value.indexOf("..") !== -1) return false
+    // Hardening: entryPoint must be a plain filename, no subdirs.
+    if (value.indexOf("/") !== -1 || value.indexOf("\\") !== -1) return false
+    if (value.indexOf("\\0") !== -1) return false
+>>>>>>> 418981473 (Fix: entrypoint writes to plain file, not symlink target)
     return true
-  }
+}
 
   function validateManifest(manifest, sourcePath) {
     if (!Util.isPlainObject(manifest)) {
