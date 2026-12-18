@@ -27,6 +27,7 @@ BorderSurface {
   readonly property alias pointerInside: rowHover.hovered
   property bool alive: true
   readonly property alias pointerScenePosition: rowHover.point.scenePosition
+  property bool hoverOwned: false
 
   property bool hasCursor: false
   // False when the row's click target is disabled, so hover does not claim
@@ -65,12 +66,17 @@ BorderSurface {
   function handleHoverChange(isHovered) {
     if (isHovered) {
       Cursor.cancelHoverRelease(root)
+      root.hoverOwned = true
       root.hovered(true)
     } else if (root.alive && root.hoverEnabled && root.visible && root.enabled
         && Cursor.stationaryLeave(rowHover.point.scenePosition, Cursor.pointerScenePosition, Cursor.pointerInside)) {
-      Cursor.deferHoverRelease(root, function() { root.hovered(false) })
+      Cursor.deferHoverRelease(root, function() {
+        root.hoverOwned = false
+        root.hovered(false)
+      })
     } else {
       Cursor.cancelHoverRelease(root)
+      root.hoverOwned = false
       root.hovered(false)
     }
   }
@@ -81,7 +87,9 @@ BorderSurface {
   Component.onDestruction: {
     root.alive = false
     Cursor.cancelHoverRelease(root)
+    var releaseHover = root.hoverOwned || rowHover.hovered
+    root.hoverOwned = false
     root.destroying()
-    if (rowHover.hovered) root.hovered(false)
+    if (releaseHover) root.hovered(false)
   }
 }

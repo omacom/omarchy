@@ -200,6 +200,27 @@ Item {
     }
   }
 
+  Component {
+    id: disposableRow
+    CursorSurface {
+      id: disposableSurface
+      width: 70
+      height: 20
+      hasCursor: panel.cursorActive && panel.focusSection === "disposable" && panel.selectedIndex === 0
+      onHovered: function(isHovered) {
+        Cursor.applyHover(isHovered, disposableSurface.hasCursor, function() {
+          panel.cursorActive = true
+          panel.focusSection = "disposable"
+          panel.selectedIndex = 0
+        }, function() { panel.cursorActive = false })
+      }
+      MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+      }
+    }
+  }
+
   TestCase {
     name: "CursorHoverRelease"
     when: windowShown
@@ -297,6 +318,17 @@ Item {
       mouseMove(root, 150, 180)
       tryCompare(panel, "cursorActive", false)
       compare(panel.actionFocused, false)
+    }
+
+    function test_destroying_row_during_deferred_leave_releases() {
+      var row = disposableRow.createObject(root, { x: 120, y: 30 })
+      mouseMove(root, 160, 40)
+      tryCompare(panel, "focusSection", "disposable")
+      row.y = 100
+      tryCompare(row, "pointerInside", false)
+      tryCompare(Cursor.pendingHoverReleases, "length", 1)
+      row.destroy()
+      tryCompare(panel, "cursorActive", false)
     }
 
     function test_stationary_layout_leave_holds_while_pointer_stays_over_row() {
