@@ -1511,8 +1511,15 @@ for rollout in sorted((Path(sys.argv[1]) / ".codex" / "sessions").rglob("rollout
   rollout.write_text(rollout.read_text().replace('"output_tokens": 51,', '"output_tokens": 91,').replace('"output_tokens": 103,', '"output_tokens": 143,'))
   os.utime(rollout, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 PY
-run_all "$CODEX_ROUTES_HOME" "$WORK/codex-routes-forced"
-if codex_forced=$(python3 - "$WORK/codex-routes-cells.json" "$WORK/codex-routes-forced" "${collectors[@]}" <<'PY'
+# The all-collector routing check above already covers ownership. This pass
+# checks the reread of the seven collectors with routed billing records.
+routed_collectors=(zai openrouter deepseek kimi qwen minimax ollama)
+mkdir -p "$WORK/codex-routes-forced"
+for cid in "${routed_collectors[@]}"; do
+  run_collector "$CODEX_ROUTES_HOME" "$cid" "$WORK/codex-routes-forced/$cid" &
+done
+wait
+if codex_forced=$(python3 - "$WORK/codex-routes-cells.json" "$WORK/codex-routes-forced" "${routed_collectors[@]}" <<'PY'
 import json
 import re
 import sys
@@ -1520,10 +1527,8 @@ from pathlib import Path
 
 # Z.ai's coding endpoint moved off its host above, so that rollout is nobody's now.
 cells = {cell["tag"]: {**cell, "tokens": cell["tokens"] + 40, "owner": None if cell["tag"] == "zr001" else cell["owner"]} for cell in json.load(open(sys.argv[1]))}
-routed = {"zai", "openrouter", "deepseek", "kimi", "qwen", "minimax", "ollama"}
 for cid in sys.argv[3:]:
-  if cid not in routed:
-    continue
+  seen = set()
   try:
     record = json.loads((Path(sys.argv[2]) / f"{cid}.json").read_text())
   except ValueError:
@@ -1532,8 +1537,13 @@ for cid in sys.argv[3:]:
   for model, bucket in (record.get("modelUsage") or {}).items():
     total = sum(bucket.get(key) or 0 for key in ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"))
     for tag in re.findall(r"zr\d{3}", model):
-      if tag in cells and cells[tag]["owner"] == cid and total != cells[tag]["tokens"]:
-        print(f"{cid} counted {tag} as {total}, expected the rewritten {cells[tag]['tokens']}")
+      if tag in cells and cells[tag]["owner"] == cid:
+        seen.add(tag)
+        if total != cells[tag]["tokens"]:
+          print(f"{cid} counted {tag} as {total}, expected the rewritten {cells[tag]['tokens']}")
+  for tag, cell in cells.items():
+    if cell["owner"] == cid and tag not in seen:
+      print(f"{cid} missed rewritten {tag}")
 PY
 ) && [[ -z $codex_forced ]]; then
   pass "--force rereads a Codex rollout rewritten to the same size and mtime in every collector that bills one"
