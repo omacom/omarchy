@@ -318,6 +318,8 @@ def js_truthy(value):
   return True
 
 def js_string(value):
+  if value is OVERSIZED:
+    return OVERSIZED
   if value is None:
     return "null"
   if value is True:
@@ -379,15 +381,11 @@ def normalize(value):
   if not isinstance(value, dict):
     return None, 0
   kind_value = js_coalesce(value.get("type"), value.get("kind"))
-  if kind_value is OVERSIZED:
-    return None, 0
   kind = js_string(kind_value) if kind_value is not None else ""
   if kind is OVERSIZED:
     return None, 0
   if kind == "text":
     raw_text = value.get("text")
-    if raw_text is OVERSIZED:
-      return None, 0
     text = js_string(raw_text) if js_truthy(raw_text) else ""
     if text is OVERSIZED:
       return None, 0
@@ -397,30 +395,22 @@ def normalize(value):
     return {"type": "text", "text": text}, units
   if kind == "image":
     raw_path = value.get("path")
-    if raw_path is OVERSIZED:
-      return None, 0
     path = js_string(raw_path) if js_truthy(raw_path) else ""
     if path is OVERSIZED or not path:
       return None, 0
     raw_mime = value.get("mime")
-    if raw_mime is OVERSIZED:
-      return None, 0
     mime = js_string(raw_mime) if js_truthy(raw_mime) else "image/png"
     if mime is OVERSIZED:
       return None, 0
     entry = {"type": "image", "path": path, "mime": mime}
     captured = value.get("capturedAt")
     if captured is not None:
-      if captured is OVERSIZED:
-        return None, 0
       captured = js_string(captured)
       if captured is OVERSIZED:
         return None, 0
       entry["capturedAt"] = captured
     inode = value.get("inode")
     if inode is not None:
-      if inode is OVERSIZED:
-        return None, 0
       inode = js_string(inode)
       if inode is OVERSIZED:
         return None, 0
@@ -428,8 +418,6 @@ def normalize(value):
         entry["inode"] = inode
     gen = value.get("gen")
     if gen is not None:
-      if gen is OVERSIZED:
-        return None, 0
       gen = js_string(gen)
       if gen is OVERSIZED:
         return None, 0

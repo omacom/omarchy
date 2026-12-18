@@ -726,6 +726,7 @@ entries = [
   {"type": "text", "text": "ok"},
   {"type": "image", "path": None},
   {"type": ["text", "x" * 1600000], "text": "nested oversized type"},
+  {"type": "text", "text": ["x" * 1600000]},
   {"type": "image", "path": "/tmp/a.png", "mime": "", "inode": "123", "gen": 2.0, "capturedAt": "x"},
   {"type": "image", "path": "/tmp/null.png", "capturedAt": None},
 ]
