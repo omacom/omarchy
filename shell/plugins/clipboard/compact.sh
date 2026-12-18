@@ -24,6 +24,7 @@ import tempfile
 ENTRY_TEXT_LIMIT = 256 * 1024
 HISTORY_TEXT_LIMIT = 1024 * 1024
 ENTRY_LIMIT = 500
+HISTORY_FILE_LIMIT = 12 * 1024 * 1024
 JSON_SPACE = " \t\r\n"
 JS_TRIM = "\t\n\v\f\r                  　﻿"
 CHUNK_SIZE = 1024 * 1024
@@ -402,14 +403,18 @@ def normalize(value):
   return None, 0
 
 path = sys.argv[1]
+size = int(sys.argv[2])
 
 try:
   kept = []
   used = 0
   full = False
+  count = 0
+  changed = False
   with open(path, "r", encoding="utf-8") as stream:
     reader = ArrayReader(stream)
     for value in reader.items():
+      count += 1
       if full:
         continue
       entry, units = normalize(value)
@@ -420,11 +425,15 @@ try:
         continue
       used += units
       kept.append(entry)
+      changed = changed or entry != value
       if len(kept) >= ENTRY_LIMIT:
         full = True
 except ValueError:
   # Allow the picker to recover from small malformed files without an unbounded read.
-  sys.exit(int(sys.argv[2]) > 12 * 1024 * 1024)
+  sys.exit(size > HISTORY_FILE_LIMIT)
+
+if not changed and len(kept) == count and size <= HISTORY_FILE_LIMIT:
+  sys.exit(0)
 
 directory = os.path.dirname(path) or "."
 fd, temporary = tempfile.mkstemp(prefix=".clipboard-history.", dir=directory)

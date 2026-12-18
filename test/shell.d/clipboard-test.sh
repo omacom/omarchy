@@ -662,6 +662,19 @@ COMPACT_PY
 pass "clipboard history compaction covers oversized entries in medium files"
 
 python3 - "$compact_file" <<'COMPACT_PY'
+import json
+import sys
+
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  json.dump([{"type": "text", "text": char * (200 * 1024)} for char in "xy"], stream)
+COMPACT_PY
+before_inode=$(stat -c %i "$compact_file")
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+[[ $(stat -c %i "$compact_file") == "$before_inode" ]] ||
+  fail "clipboard history compaction leaves an already bounded file in place"
+pass "clipboard history compaction leaves an already bounded file in place"
+
+python3 - "$compact_file" <<'COMPACT_PY'
 import sys
 with open(sys.argv[1], "w", encoding="utf-8") as stream:
   stream.write('[{"type":"text","text":"')
