@@ -16,7 +16,7 @@ per local coding model added.
 - **Hero** — the agents robot, and a line that rotates through what the
   token counts add up to across every agent: tokens this week and today, the
   most used model, the busiest day, and today's prompts and sessions. Its
-  corner has + to add a subscription and >_ to start the default agent.
+  corner has + to add a subscription. Right-click the bar icon to start the default agent or open the Agents panel if no default is set.
 - **One line per subscription** — an agent with limits, a balance, a plan,
   or accounts to show gets one; local history alone only feeds the hero's
   line. Its mark, name, and plan (the account name or email on hover when known), then a compact line
