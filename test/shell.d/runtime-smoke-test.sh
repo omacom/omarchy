@@ -552,6 +552,24 @@ wait_source_version "qml-held:js-after"
 [[ -z $(scratch_ipc acme-prompt get) ]] || fail_with_log "the held source reload runs once the prompt closes"
 pass "an open prompt holds a source reload until it closes"
 
+# `omarchy plugin update` holds reloads until its process exits, so a slow
+# validation or a rollback reloads once, after it.
+sleep 60 &
+updater_pid=$!
+engine_reloads=$(grep -c "Reloading configuration" "$SCRATCH_LOG")
+[[ $(scratch_ipc shell holdPluginReloads "$updater_pid") == "ok" ]] || fail_with_log "an update holds plugin reloads"
+sed -i 's/qml-held/qml-update/' "$hot_reload_dir/Overlay.qml"
+sleep 2
+(( $(grep -c "Reloading configuration" "$SCRATCH_LOG") == engine_reloads )) &&
+  [[ $(scratch_ipc acme-hot-reload sourceVersion) == "qml-held:js-after" ]] ||
+  fail_with_log "a running update keeps a source edit from reloading"
+kill "$updater_pid"
+wait "$updater_pid" 2>/dev/null || true
+wait_source_version "qml-update:js-after"
+(( $(grep -c "Reloading configuration" "$SCRATCH_LOG") == engine_reloads + 1 )) ||
+  fail_with_log "the edit reloads once the update has exited"
+pass "an update holds the reload until it exits, then reloads once"
+
 scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
 scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
 pass "shell IPC routes built-in ids to enabled clones"
@@ -560,7 +578,7 @@ pass "shell IPC routes built-in ids to enabled clones"
 # engine still holds its old compiled code, so enabling it reloads then.
 sleep 1
 engine_reloads=$(grep -c "Reloading configuration" "$SCRATCH_LOG")
-sed -i 's/qml-held/qml-stale/' "$hot_reload_dir/Overlay.qml"
+sed -i 's/qml-update/qml-stale/' "$hot_reload_dir/Overlay.qml"
 # Past the source quiet period and an engine reload's start.
 sleep 2
 (( $(grep -c "Reloading configuration" "$SCRATCH_LOG") == engine_reloads )) ||

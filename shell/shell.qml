@@ -84,6 +84,11 @@ ShellRoot {
   // open polkit prompt, so a source edit waits for them. AuthServiceStore
   // calls resumeHeldPluginReload() when any of them changes.
   function flushLocalPluginReload() {
+    if (Object.keys(shell.pluginUpdateHolds).length > 0) {
+      if (!shell.pluginUpdateFlushHeld) console.log("Plugin reload waits for omarchy plugin update")
+      shell.pluginUpdateFlushHeld = true
+      return
+    }
     shell.localPluginQmlReloadPending = PluginReload.flush(
       shell.localPluginQmlReloadPending,
       AuthServiceStore.holdsEngineReload(),
@@ -114,6 +119,49 @@ ShellRoot {
     shell.localPluginQmlReloadPending = true
     localPluginReloadTimer.interval = PluginReload.quietInterval(true)
     localPluginReloadTimer.restart()
+  }
+
+  // `omarchy plugin update` holds every plugin reload until its process exits,
+  // so a slow validation or a rollback ends in one reload, after it.
+  property var pluginUpdateHolds: ({})
+  property bool pluginUpdateFlushHeld: false
+
+  function holdPluginReloadsFor(pid) {
+    pid = String(pid || "")
+    if (!/^[1-9][0-9]*$/.test(pid)) return "invalid pid"
+    var next = ({})
+    for (var p in shell.pluginUpdateHolds) next[p] = shell.pluginUpdateHolds[p]
+    next[pid] = Date.now()
+    shell.pluginUpdateHolds = next
+    return "ok"
+  }
+
+  Timer {
+    interval: 500
+    repeat: true
+    running: Object.keys(shell.pluginUpdateHolds).length > 0
+    onTriggered: {
+      if (pluginUpdateProbe.running) return
+      pluginUpdateProbe.probed = Object.keys(shell.pluginUpdateHolds)
+      pluginUpdateProbe.command = ["bash", "-c", "for p; do [[ -d /proc/$p ]] && echo \"$p\"; done; true", "_"]
+        .concat(pluginUpdateProbe.probed)
+      pluginUpdateProbe.running = true
+    }
+  }
+
+  Process {
+    id: pluginUpdateProbe
+    property var probed: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        shell.pluginUpdateHolds = PluginReload.liveUpdateHolds(shell.pluginUpdateHolds,
+          pluginUpdateProbe.probed, text.split("\n"), Date.now())
+        if (!shell.pluginUpdateFlushHeld || Object.keys(shell.pluginUpdateHolds).length > 0) return
+        shell.pluginUpdateFlushHeld = false
+        localPluginReloadTimer.interval = PluginReload.quietInterval(shell.localPluginQmlReloadPending)
+        localPluginReloadTimer.restart()
+      }
+    }
   }
 
   onShellConfigChanged: {
@@ -2081,6 +2129,11 @@ ShellRoot {
     // the edit: inotifywait does not follow a symlinked plugin directory.
     function reloadPlugins(): void {
       shell.requestPluginSourceReload()
+    }
+
+    // `omarchy plugin update` holds plugin reloads until its process exits.
+    function holdPluginReloads(pid: string): string {
+      return shell.holdPluginReloadsFor(pid)
     }
 
     function reloadConfig(): string {

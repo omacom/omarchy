@@ -250,4 +250,10 @@ pending = reload.flush(pending, false, engine, registry)
 assert(!pending && engineReloads === 1 && registryReloads === 0, 'a released hold runs the queued engine reload once')
 reload.flush(false, true, engine, registry)
 assert(engineReloads === 1 && registryReloads === 1, 'non-source edits only rescan, held or not')
+
+let holds = reload.liveUpdateHolds({ 100: 0, 200: 0, 300: 0 }, ['100', '200'], ['200', ''], 1000)
+assert(!('100' in holds) && '200' in holds, 'an update that is gone drops its hold')
+assert('300' in holds, 'a hold taken after the probe started is kept')
+holds = reload.liveUpdateHolds({ 400: 0 }, ['400'], ['400'], reload.updateHoldLimit)
+assert(!('400' in holds), 'a hold ends after the time limit')
 JS

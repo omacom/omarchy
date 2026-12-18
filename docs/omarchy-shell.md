@@ -134,6 +134,7 @@ or `omarchy.power`. There is no `bar` target.
 | `call <id> <method> <arg>`            | call an already-loaded plugin   |
 | `rescanPlugins`                       | discover added, changed, and removed plugin manifests |
 | `reloadPlugins`                       | queue a shell engine reload to load fresh plugin code |
+| `holdPluginReloads <pid>`             | hold plugin reloads until that process exits; `omarchy plugin update` uses it so an update reloads once |
 | `reloadConfig`                        | reload shell.json               |
 | `applyTheme <colorsB64> <shellB64>`   | push theme colors + shell.toml  |
 | `toggleBarTransparency`               | cycle the bar background from clear to glassy to opaque |
