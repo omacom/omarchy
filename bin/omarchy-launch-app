@@ -1,0 +1,98 @@
+#!/bin/bash
+
+# omarchy:summary=Launch an application in a managed systemd scope under app-graphical.slice
+# omarchy:args=[-p PROPERTY=VALUE]... [--] <command> [args...]
+
+set -euo pipefail
+
+usage() {
+  echo "Usage: omarchy-launch-app [-p PROPERTY=VALUE]... [--] <command> [args...]" >&2
+  exit 2
+}
+
+declare -a properties=()
+
+while (( $# > 0 )); do
+  case "$1" in
+    -p)
+      (( $# >= 2 )) || usage
+      properties+=("--property=$2")
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      usage
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+if (( $# == 0 )) || [[ -z $1 ]]; then
+  echo "omarchy-launch-app: missing command" >&2
+  exit 2
+fi
+
+# Escape a unit-name segment like systemd-escape (pure bash, no fork).
+escape_unit() {
+  local LC_ALL=C input=$1 out="" i ch ord hex
+  for (( i = 0; i < ${#input}; i++ )); do
+    ch=${input:i:1}
+    if [[ $ch =~ ^[A-Za-z0-9:_]$ ]] || { [[ $ch == "." ]] && (( i > 0 )); }; then
+      out+=$ch
+    else
+      printf -v ord '%d' "'$ch"
+      printf -v hex '\\x%02x' "$ord"
+      out+=$hex
+    fi
+  done
+  printf '%s' "$out"
+}
+
+app_id=${1##*/}
+if [[ $app_id == "gtk-launch" ]]; then
+  for arg in "${@:2}"; do
+    [[ $arg == "--" || $arg == -* ]] && continue
+    [[ -n $arg ]] && app_id=$arg
+    break
+  done
+fi
+raw_app_id=${app_id%.desktop}
+app_id=$(escape_unit "$raw_app_id")
+desktop=${XDG_CURRENT_DESKTOP:-Hyprland}
+desktop=$(escape_unit "${desktop%%:*}")
+if (( ${#desktop} > 32 )); then
+  desktop=${desktop:0:32}
+  while [[ $desktop =~ \\(x[0-9a-f]?)?$ ]]; do
+    desktop=${desktop%\\*}
+  done
+  desktop=${desktop:-Hyprland}
+fi
+
+# Keep the full unit name safely within systemd's 255-byte limit even when
+# non-ASCII desktop IDs expand 4x per UTF-8 byte under \xHH escaping.
+max_id_len=$(( 250 - ${#desktop} - ${#$} - 12 ))
+if (( ${#app_id} > max_id_len )); then
+  hash=$(printf '%s' "$raw_app_id" | sha256sum)
+  hash=${hash:0:8}
+  keep=$(( max_id_len - 9 ))
+  trimmed=${app_id:0:keep}
+  while [[ $trimmed =~ \\(x[0-9a-f]?)?$ ]]; do
+    trimmed=${trimmed%\\*}
+  done
+  app_id="${trimmed:+${trimmed}_}${hash}"
+fi
+
+exec systemd-run --user --scope \
+  --unit="app-${desktop}-${app_id:-app}-$$.scope" \
+  --slice=app-graphical.slice \
+  --collect --quiet --same-dir \
+  "${properties[@]}" \
+  -- "$@"
