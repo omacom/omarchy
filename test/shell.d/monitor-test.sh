@@ -107,20 +107,34 @@ assertDeepEqual(
 const desk = [{ name: 'eDP-1', x: 0, y: 0, w: 1280, h: 800 }, { name: 'DP-1', x: 1280, y: 0, w: 3008, h: 1692 }]
 assertDeepEqual(
   monitor.dropDisplay(desk, 'eDP-1', 1000, 1650, 40),
-  [{ name: 'eDP-1', x: 0, y: 1692, w: 1280, h: 800 }, { name: 'DP-1', x: 280, y: 0, w: 3008, h: 1692 }],
-  'monitor drops a display against the nearest side and starts the layout at 0x0'
+  [{ name: 'eDP-1', x: 0, y: 0, w: 1280, h: 800 }, { name: 'DP-1', x: 280, y: -1692, w: 3008, h: 1692 }],
+  'monitor drops a display against the nearest side and keeps the built-in display at 0x0'
 )
 assertDeepEqual(
-  monitor.dropDisplay(desk, 'eDP-1', 2120, 1700, 40).find((r) => r.name === 'eDP-1'),
-  { name: 'eDP-1', x: 864, y: 1692, w: 1280, h: 800 },
+  monitor.dropDisplay(desk, 'eDP-1', 2120, 1700, 40).find((r) => r.name === 'DP-1'),
+  { name: 'DP-1', x: -864, y: -1692, w: 3008, h: 1692 },
   'monitor snaps a dropped display to the center of the one it lands against'
 )
 assertDeepEqual(
   monitor.placeDisplay(desk, 'eDP-1', 'right'),
-  [{ name: 'eDP-1', x: 3008, y: 446, w: 1280, h: 800 }, { name: 'DP-1', x: 0, y: 0, w: 3008, h: 1692 }],
+  [{ name: 'eDP-1', x: 0, y: 0, w: 1280, h: 800 }, { name: 'DP-1', x: -3008, y: -446, w: 3008, h: 1692 }],
   'monitor moves a display to the right of the rest, centered'
 )
 assert(monitor.sameLayout(monitor.normalizeLayout(desk), desk), 'monitor sees an unmoved layout as the same')
+assertDeepEqual(
+  monitor.normalizeLayout([{ name: 'DP-1', x: -100, y: 50, w: 3008, h: 1692 }, { name: 'DP-2', x: 2908, y: 50, w: 1920, h: 1080 }]),
+  [{ name: 'DP-1', x: 0, y: 0, w: 3008, h: 1692 }, { name: 'DP-2', x: 3008, y: 0, w: 1920, h: 1080 }],
+  'monitor starts a desktop layout at 0x0'
+)
+// With the lid closed the externals keep the places they have around the
+// laptop's 0x0, so opening it doesn't land the laptop on one of them.
+const lidClosed = [{ name: 'DP-1', x: -3008, y: -1692, w: 3008, h: 1692 }, { name: 'DP-2', x: 0, y: -1080, w: 1920, h: 1080 }]
+assertDeepEqual(monitor.normalizeLayout(lidClosed, true), lidClosed, 'monitor leaves a lid-closed layout where it is')
+assertDeepEqual(
+  monitor.dropDisplay(lidClosed, 'DP-2', 3200, -1500, 40, true).find((r) => r.name === 'DP-1'),
+  lidClosed[0],
+  'monitor keeps the displays it did not move in place with the lid closed'
+)
 
 assertEqual(
   monitor.displaySpecs({ width: 1920, height: 1200, physicalWidth: 300, physicalHeight: 190, refreshRate: 119.94 }),
