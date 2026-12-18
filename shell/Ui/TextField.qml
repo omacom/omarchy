@@ -10,8 +10,8 @@ import qs.Commons as Commons
 //
 // Defaults bind to qs.Commons.Color so a caller with no theme overrides
 // just works; foreground / accent / selectionTint can be overridden per
-// instance. activeFocus and mouse hover / panel cursor use the same
-// hover-cursor defaults, so text inputs match Button, Toggle, and Dropdown.
+// instance. activeFocus uses the focus tokens while mouse hover and panel
+// cursor use hover-cursor, matching Button, Toggle, and Dropdown.
 //
 // Sizing is driven by font.pixelSize + verticalPadding. The default 30px
 // implicitHeight fits dialog forms; inline callers (wifi's row-embedded
@@ -53,7 +53,7 @@ TextField {
   color: foreground
   selectionColor: selectionTint
   selectedTextColor: foreground
-  placeholderTextColor: Qt.darker(foreground, 1.6)
+  placeholderTextColor: Util.alpha(foreground, 0.55)
 
   readonly property real _trailingPadding: Math.max(horizontalPadding, trailingPadding)
   leftPadding: (LayoutMirroring.enabled ? _trailingPadding : horizontalPadding) + Border.left(_borderSpec)
