@@ -7,6 +7,15 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const power = requireFromRoot('shell/plugins/panels/power/Model.js')
 const states = { Charging: 1, Discharging: 2, FullyCharged: 3, PendingCharge: 4 }
+const types = { Unknown: 0, Battery: 2, Ups: 3, Mouse: 5, Phone: 8 }
+
+assert(power.isMachineBattery({ isPresent: true, type: types.Battery }, types), 'power treats a present battery as the machine battery')
+assert(power.isMachineBattery({ isPresent: true, type: types.Unknown }, types), 'power keeps a battery whose firmware reports no type')
+assert(!power.isMachineBattery({ isPresent: true, type: types.Ups }, types), 'power does not read a UPS as the machine battery')
+assert(!power.isMachineBattery({ isPresent: true, type: types.Mouse }, types), 'power does not read a peripheral battery as the machine battery')
+assert(!power.isMachineBattery({ isPresent: true, type: types.Phone }, types), 'power does not read a phone battery as the machine battery')
+assert(!power.isMachineBattery({ isPresent: false, type: types.Battery }, types), 'power requires a present battery')
+assert(!power.isMachineBattery(null, types), 'power reads a missing display device as no battery')
 
 assertEqual(power.selectProfileIndex(0, 1, ['balanced', 'performance']), 1, 'power advances profile selection')
 assertEqual(power.selectProfileIndex(1, 1, ['balanced', 'performance']), 1, 'power clamps profile selection')
