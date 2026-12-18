@@ -76,6 +76,16 @@ function singleLine(text) {
   return String(text || "").replace(/\s+/g, " ").trim()
 }
 
+// Show control, bidi and zero-width characters as visible escapes (\u202e), for
+// display only. pkexec joins the command line without escaping it, so a command
+// could otherwise render differently from what runs. Tab, CR and LF are left to
+// singleLine(). The raw message stays what promptProgram() and requester.py see.
+function visibleText(text) {
+  return String(text || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u17b4\u17b5\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb]/g, function(c) {
+    return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4)
+  })
+}
+
 // A pkexec prompt names the agent it comes from, when that's known, while
 // the command itself sits on the second line under it. The parts go in
 // through functions, so a $ in a name stays as it is.
@@ -104,6 +114,7 @@ if (typeof module !== "undefined") {
     promptLooksFingerprint: promptLooksFingerprint,
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
     singleLine: singleLine,
+    visibleText: visibleText,
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
     expectedLabel: expectedLabel,

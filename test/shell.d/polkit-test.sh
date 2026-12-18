@@ -97,6 +97,34 @@ assertEqual(
   '',
   'a bare program name cut inside the executable still rejects a different program prefix'
 )
+// The command shown in the prompt carries invisible characters as visible
+// escapes, while the raw program still reaches matching and requester.py.
+const spoofed = "/usr/bin/sh -c echo \u202etxe/ ni\u200bb/ rm\u0007"
+assertEqual(
+  polkit.visibleText(spoofed),
+  '/usr/bin/sh -c echo \\u202etxe/ ni\\u200bb/ rm\\u0007',
+  'polkit shows bidi, zero-width and control characters as escapes'
+)
+for (const c of ['\u200e', '\u200f', '\u061c', '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069', '\u0085', '\u00ad', '\u034f', '\u115f', '\u3164', '\ufe0f', '\uffa0', '\u17b4', '\u17b5', '\ufe00', '\ufff9', '\ufffb', '\u180e', '\u0000', '\u000b', '\u000c', '\u001b']) {
+  const hex = c.charCodeAt(0).toString(16).padStart(4, '0')
+  assertEqual(polkit.visibleText('a' + c + 'b'), 'a\\u' + hex + 'b', 'polkit escapes U+' + hex)
+}
+assertEqual(polkit.visibleText('/usr/bin/true -x "a b" \u00e9\u4e2d'), '/usr/bin/true -x "a b" \u00e9\u4e2d', 'polkit leaves ordinary and non-ASCII text alone')
+assertEqual(polkit.visibleText('a\nb\tc'), 'a\nb\tc', 'polkit leaves line breaks and tabs to singleLine')
+assertEqual(polkit.singleLine(polkit.visibleText('a\ufeffb\u2028c\nd')), 'a\\ufeffb\\u2028c d', 'polkit escapes zero-width and line-separator characters before whitespace is collapsed')
+assertEqual(
+  polkit.promptProgram("Authentication is needed to run `" + spoofed + "' as the super user"),
+  spoofed,
+  'polkit keeps the raw command for matching and requester.py'
+)
+assert(
+  /labelProgram: PolkitModel\.singleLine\(PolkitModel\.visibleText\(PolkitModel\.promptProgram\(currentMessage\)\)\)/.test(require('fs').readFileSync(path.join(root, 'shell/plugins/polkit/PolkitAgent.qml'), 'utf8')),
+  'polkit displays the escaped command'
+)
+assert(
+  /requester\.py", PolkitModel\.promptProgram\(currentMessage\)\]/.test(require('fs').readFileSync(path.join(root, 'shell/plugins/polkit/PolkitAgent.qml'), 'utf8')),
+  'polkit passes the raw command to requester.py'
+)
 assertEqual(polkit.promptProgram(pacman), '/usr/bin/pacman', 'a pkexec prompt names the program it runs, which a label never hides')
 assertEqual(polkit.promptProgram("Authentication is needed to run `/usr/bin/sh -c echo it's' as the super user"), "/usr/bin/sh -c echo it's", 'a command line holding a quote is read up to the quote that closes it')
 assertEqual(JSON.stringify(polkit.parseRequester('claude\tClaude\t0\n')), JSON.stringify({ mark: 'claude', name: 'Claude', light: false }), 'parseRequester reads mark, display name, and light flag')
