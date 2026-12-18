@@ -39,6 +39,19 @@ Item {
   // time.
   readonly property string home: Quickshell.env("HOME")
   readonly property string userIconsPath: (Quickshell.env("XDG_DATA_HOME") || home + "/.local/share") + "/icons/"
+  readonly property string frecencyDir: (Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")) + "/omarchy"
+  readonly property string frecencyPath: frecencyDir + "/launcher-frecency.json"
+  readonly property bool fuzzySearchEnabled: {
+    var launcher = root.shell && root.shell.shellConfig && root.shell.shellConfig.launcher
+    return !launcher || launcher.fuzzy !== false
+  }
+  readonly property bool frecencyEnabled: {
+    var launcher = root.shell && root.shell.shellConfig && root.shell.shellConfig.launcher
+    return !launcher || launcher.frecency !== false
+  }
+  property var frecencyStore: Frecency.emptyStore()
+  readonly property bool frecencyReady: root.frecencyStore.ready
+  readonly property var frecencyState: root.frecencyStore.state
   property int themeRevision: 0
   property string lastLinksRevision: ""
   property bool iconsRevisionInitialized: false
@@ -82,7 +95,62 @@ Item {
   function sortedEntries(query) {
     startDeferredScans()
     var values = DesktopEntries.applications.values || []
-    return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) })
+    return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) }, {
+      fuzzy: root.fuzzySearchEnabled,
+      frecency: root.frecencyEnabled ? root.frecencyState : null,
+      now: Math.floor(Date.now() / 1000),
+      fuzzyMatch: FuzzyMatch,
+      frecencyMod: Frecency
+    })
+  }
+
+  // A menu clone gets the same scores without receiving the launch history.
+  function menuSearchOptions() {
+    var state = root.frecencyEnabled ? root.frecencyState : null
+    var now = Math.floor(Date.now() / 1000)
+    return {
+      fuzzy: root.fuzzySearchEnabled,
+      usageBoost: state ? function(key, limit) { return Frecency.boost(state, key, now, limit) } : null
+    }
+  }
+
+  function recordMenuUsage(id) {
+    if (id) root.recordUsage("menu:" + id)
+  }
+
+  function recordUsage(key) {
+    if (!root.frecencyEnabled) return
+    var k = String(key || "").trim()
+    if (!k) return
+    var now = Math.floor(Date.now() / 1000)
+    root.frecencyStore = Frecency.storeRecord(root.frecencyStore, k, now)
+    if (Frecency.storeCanFlush(root.frecencyStore)) frecencySaveTimer.restart()
+  }
+
+  function finishFrecencyLoad(textOrNull) {
+    var saving = frecencyFile.saving
+    if (saving) {
+      frecencyFile.saving = null
+      // A launch during the write belongs to a newer snapshot.
+      if (saving.store !== root.frecencyStore) {
+        if (!frecencySaveTimer.running) frecencySaveTimer.start()
+      } else if (textOrNull === saving.contents) {
+        root.frecencyStore = Frecency.storeMarkFlushed(root.frecencyStore)
+      }
+      return
+    }
+    root.frecencyStore = Frecency.storeCompleteLoad(root.frecencyStore, textOrNull)
+    if (Frecency.storeCanFlush(root.frecencyStore)) frecencySaveTimer.restart()
+  }
+
+  function flushFrecency() {
+    frecencySaveTimer.stop()
+    if (!Frecency.storeCanFlush(root.frecencyStore) || frecencyFile.saving) return
+    var contents = Frecency.serializeState(root.frecencyStore.state)
+    frecencyFile.saving = { store: root.frecencyStore, contents: contents }
+    // FileView skips identical text without emitting a completion signal.
+    if (contents === frecencyFile.text()) frecencyFile.reload()
+    else frecencyFile.setText(contents)
   }
 
   function iconSource(icon) {
@@ -135,6 +203,7 @@ Item {
   function launch(desktopId, name) {
     var id = String(desktopId || "")
     if (!id) return
+    root.recordUsage("app:" + id)
     root.beginLaunchFeedback(name)
     // A terminal app goes through Omarchy's TUI launcher, which names its
     // terminal window after the command (org.omarchy.nvim), so the dock and
@@ -391,6 +460,35 @@ Item {
     }
   }
 
+  Process {
+    id: frecencyInitProc
+    command: ["mkdir", "-p", root.frecencyDir]
+    onExited: {
+      root.frecencyStore = Frecency.storeMarkReady(root.frecencyStore)
+    }
+  }
+
+  FileView {
+    id: frecencyFile
+    property var saving: null
+    path: root.frecencyReady ? root.frecencyPath : ""
+    atomicWrites: true
+    printErrors: false
+    onLoaded: root.finishFrecencyLoad(text())
+    onLoadFailed: root.finishFrecencyLoad(null)
+    // FileView caches failed writes and can emit saved on a failed atomic
+    // commit. Read back after the writer exits to verify and refresh the cache.
+    onSaved: Qt.callLater(frecencyFile.reload)
+    onSaveFailed: Qt.callLater(frecencyFile.reload)
+  }
+
+  Timer {
+    id: frecencySaveTimer
+    interval: 1500
+    repeat: false
+    onTriggered: root.flushFrecency()
+  }
+
   FileView {
     path: root.omarchyPath + "/default/omarchy/launcher.hides"
     watchChanges: true
@@ -458,6 +556,18 @@ Item {
   }
 
   Component.onCompleted: {
+    frecencyInitProc.running = true
     if (!deferStartupScans) startDeferredScans()
+  }
+
+  Component.onDestruction: {
+    // Finish any in-flight write and its deferred read before the last flush.
+    frecencyFile.waitForJob()
+    if (frecencyFile.saving) {
+      frecencyFile.reload()
+      frecencyFile.waitForJob()
+    }
+    root.flushFrecency()
+    frecencyFile.waitForJob()
   }
 }

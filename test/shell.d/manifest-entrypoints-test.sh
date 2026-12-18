@@ -7,10 +7,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 require_quickshell "manifest entrypoint load test"
 require_command python3
 
-manifest_entries=$(ROOT="$ROOT" python3 <<'PY'
+qml_fixture_scratch
+manifest_entries=$(CLONE_DIR="$QML_FIXTURE_TMP/home/.config/omarchy/plugins/tester.menu" python3 <<'PY'
 import base64
 import json
 import os
+import shutil
 from pathlib import Path
 
 root = Path(os.environ["ROOT"])
@@ -25,8 +27,15 @@ kind_entry_points = {
   "service": "service",
 }
 
-for manifest_path in sorted((root / "shell/plugins").glob("**/manifest.json")) + sorted((root / "shell/plugins").glob("**/*.manifest.json")):
+# A cloned menu must load without any of the built-in plugin's siblings.
+plugins = root / "shell/plugins"
+clone = shutil.copytree(plugins / "menu", Path(os.environ["CLONE_DIR"]))
+manifests = sorted(plugins.glob("**/manifest.json")) + sorted(plugins.glob("**/*.manifest.json"))
+for manifest_path in manifests + [clone / "manifest.json"]:
   manifest = json.loads(manifest_path.read_text())
+  if manifest_path.parent == clone:
+    manifest["omarchy"] = {"clonedFrom": manifest["id"]}
+    manifest["id"] = clone.name
   for kind in manifest.get("kinds", []):
     entry_key = kind_entry_points.get(kind)
     entry_point = manifest.get("entryPoints", {}).get(entry_key)
