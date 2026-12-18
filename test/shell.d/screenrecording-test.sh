@@ -43,25 +43,38 @@ case "$1" in
     printf '\n%s\n' "Metadata Only: Sensor"
     printf '\t%s\n' "/dev/video9"
   fi
+
+  # AMD ISP4 streams NV12 from its output node and also sets I/O MC. An Intel
+  # IPU raw node sets I/O MC too, and must stay hidden.
+  if [[ ${OMARCHY_TEST_AMD_ISP_WEBCAM:-false} == "true" ]]; then
+    printf '\n%s\n' "amd_isp_capture (platform:amd_isp_capture):"
+    printf '\t%s\n' "/dev/video30"
+    printf '\n%s\n' "Intel IPU7 (PCI:0000:00:05.0):"
+    printf '\t%s\n' "/dev/video31"
+  fi
   ;;
 --device)
+  driver_name="uvcvideo"
   case "$2" in
   /dev/video0) device_capability="Video Output" ;;
   /dev/video1) device_capability="Metadata Capture" ;;
   /dev/video7 | /dev/video9) device_capability="Video Output" ;;
   /dev/video20 | /dev/video21) device_capability="Video Capture Multiplanar" ;;
+  /dev/video30) device_capability="Video Capture"; driver_name="amd_isp_capture" ;;
+  /dev/video31) device_capability="Video Capture"; driver_name="intel-ipu7" ;;
   *) device_capability="Video Capture" ;;
   esac
 
   printf '%s\n' \
     "Driver Info:" \
+    $'\tDriver name      : '"$driver_name" \
     $'\tCapabilities     : 0x84a00001' \
     $'\t\tVideo Capture' \
     $'\tDevice Caps      : 0x04200001' \
     $'\t\t'"$device_capability"
 
   case "$2" in
-  /dev/video20 | /dev/video21) printf '%s\n' $'\t\tI/O MC' ;;
+  /dev/video20 | /dev/video21 | /dev/video30 | /dev/video31) printf '%s\n' $'\t\tI/O MC' ;;
   esac
   ;;
 esac
@@ -117,6 +130,14 @@ expected_dual_node="/dev/video42  Built-in Webcam: Integrated Camera
 [[ $dual_node == "$expected_dual_node" ]] ||
   fail "webcam detection falls through to a later capture-capable node in a group" "$dual_node"
 pass "webcam detection falls through to a later capture-capable node in a group"
+
+isp_list=$(OMARCHY_TEST_AMD_ISP_WEBCAM=true omarchy-capture-webcam-list) ||
+  fail "webcam listing exits zero for an AMD ISP4 node"
+printf '%s\n' "$isp_list" | grep -qx '/dev/video30  amd_isp_capture (platform:amd_isp_capture):' ||
+  fail "webcam detection keeps an AMD ISP4 node that streams despite I/O MC" "$isp_list"
+printf '%s\n' "$isp_list" | grep -q '/dev/video31' &&
+  fail "webcam detection still hides an IPU raw node that sets I/O MC" "$isp_list"
+pass "webcam detection keeps AMD ISP4 and hides other I/O MC nodes"
 
 # A video node udev recorded nothing for sends the guard to v4l2-ctl, which is
 # what the stubbed answers below exercise.
