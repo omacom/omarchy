@@ -41,3 +41,5 @@ require("default.hypr.software-rendering")
 
 -- Tiny's lean look, over the theme's.
 tiny.apply()
+
+require("default.hypr.dock")
