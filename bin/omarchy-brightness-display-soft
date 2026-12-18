@@ -1,0 +1,196 @@
+#!/bin/bash
+
+# omarchy:summary=Show or adjust software display brightness via Hyprland screen shader.
+# omarchy:args=[+N%|N%-|N%|reconcile]
+# omarchy:examples=omarchy-brightness-display-soft | omarchy-brightness-display-soft +5% | omarchy-brightness-display-soft 70% | omarchy-brightness-display-soft reconcile
+# omarchy:hidden=true
+
+step="${1:-}"
+
+min_percent=15
+max_percent=100
+
+state_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+shader_dir="$state_root/shaders"
+toggle_file="$state_root/toggles/hypr/software-brightness.lua"
+level_file="$shader_dir/software-brightness.level"
+slot_file="$shader_dir/software-brightness.slot"
+
+current_shader() {
+  hyprctl getoption decoration:screen_shader 2>/dev/null | awk '
+    /^str: / {
+      sub(/^str: /, "")
+      print
+      exit
+    }
+  '
+}
+
+is_owned_shader() {
+  [[ $1 == "$shader_dir/software-brightness-"*.frag ]]
+}
+
+has_foreign_shader() {
+  local active
+  active="$(current_shader)"
+  [[ -z $active || $active == "[[EMPTY]]" ]] && return 1
+  is_owned_shader "$active" && return 1
+  return 0
+}
+
+solo_internal_monitor() {
+  hyprctl monitors -j 2>/dev/null | jq -e '
+    [.[] | select(.disabled != true)] | length == 1 and (.[0].name | test("^(eDP|LVDS|DSI)-"))
+  ' >/dev/null 2>&1
+}
+
+escape_lua_string() {
+  local value="$1"
+  value="${value//\\/\\\\}"
+  value="${value//\"/\\\"}"
+  printf '%s\n' "$value"
+}
+
+active_shader_path() {
+  local slot="a"
+  if [[ -r $slot_file ]]; then
+    read -r slot <"$slot_file" || true
+  fi
+  [[ $slot == "b" ]] || slot="a"
+  printf '%s/software-brightness-%s.frag\n' "$shader_dir" "$slot"
+}
+
+cleanup_state() {
+  rm -f "$toggle_file" "$shader_dir/software-brightness-a.frag" "$shader_dir/software-brightness-b.frag" "$level_file" "$slot_file"
+}
+
+read_level() {
+  local raw="" value=0
+  if [[ -r $level_file ]]; then
+    read -r raw <"$level_file" || true
+    if [[ $raw =~ ^[0-9]+$ ]]; then
+      (( value = 10#$raw ))
+      if (( value >= min_percent && value <= max_percent )); then
+        printf '%s\n' "$value"
+        return 0
+      fi
+    fi
+  fi
+  printf '%s\n' "$max_percent"
+}
+
+acquire_brightness_lock() {
+  [[ ${OMARCHY_BRIGHTNESS_DISPLAY_LOCKED:-0} == "1" ]] && return 0
+  exec {soft_lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
+  flock -w 5 "$soft_lock_fd"
+}
+
+if [[ $step == "reconcile" ]]; then
+  acquire_brightness_lock || exit 0
+  active="$(current_shader)"
+  [[ -f $toggle_file ]] || is_owned_shader "$active" || exit 0
+  has_foreign_shader && exit 0
+
+  if omarchy-hw-display >/dev/null 2>&1; then
+    if is_owned_shader "$active"; then
+      hyprctl eval 'hl.config({ decoration = { screen_shader = "" } })' >/dev/null 2>&1 || true
+    fi
+    cleanup_state
+  elif solo_internal_monitor; then
+    shader_file="$(active_shader_path)"
+    if [[ -f $shader_file ]] && ! is_owned_shader "$active"; then
+      escaped_path="$(escape_lua_string "$shader_file")"
+      hyprctl eval "hl.config({ decoration = { screen_shader = \"$escaped_path\" } })" >/dev/null 2>&1 || true
+    fi
+  else
+    if is_owned_shader "$active"; then
+      hyprctl eval 'hl.config({ decoration = { screen_shader = "" } })' >/dev/null 2>&1 || true
+    fi
+  fi
+  exit 0
+fi
+
+if [[ -z $step ]]; then
+  has_foreign_shader && exit 1
+  read_level
+  exit 0
+fi
+
+acquire_brightness_lock || exit 0
+has_foreign_shader && exit 1
+
+current="$(read_level)"
+
+if [[ $step =~ ^([0-9]+)%$ ]]; then
+  (( target = 10#${BASH_REMATCH[1]} ))
+elif [[ $step =~ ^\+([0-9]+)%$ ]]; then
+  (( amount = 10#${BASH_REMATCH[1]} ))
+  (( target = current + amount ))
+elif [[ $step =~ ^([0-9]+)%-$ ]]; then
+  (( amount = 10#${BASH_REMATCH[1]} ))
+  (( target = current - amount ))
+else
+  exit 1
+fi
+
+(( target < min_percent )) && target=$min_percent
+(( target > max_percent )) && target=$max_percent
+
+if (( target >= max_percent )); then
+  hyprctl eval 'hl.config({ decoration = { screen_shader = "" } })' >/dev/null 2>&1 || exit 1
+  cleanup_state
+else
+  mkdir -p "$shader_dir" "${toggle_file%/*}" || exit 1
+
+  # Alternate filenames so Hyprland reloads the shader on each step without
+  # calling `hyprctl reload` (which resets unrelated runtime toggles).
+  slot="a"
+  if [[ -r $slot_file ]]; then
+    read -r prev_slot <"$slot_file" || true
+    [[ $prev_slot == "a" ]] && slot="b"
+  fi
+
+  shader_file="$shader_dir/software-brightness-$slot.frag"
+  factor="$(awk -v p="$target" 'BEGIN { printf "%.3f", p / 100.0 }')"
+
+  cat >"$shader_file" <<EOF
+#version 300 es
+precision highp float;
+in vec2 v_texcoord;
+uniform sampler2D tex;
+layout(location = 0) out vec4 fragColor;
+
+void main() {
+  vec4 pixColor = texture(tex, v_texcoord);
+  fragColor = vec4(pixColor.rgb * $factor, pixColor.a);
+}
+EOF
+
+  escaped_path="$(escape_lua_string "$shader_file")"
+  escaped_a="$(escape_lua_string "$shader_dir/software-brightness-a.frag")"
+  escaped_b="$(escape_lua_string "$shader_dir/software-brightness-b.frag")"
+
+  hyprctl eval "hl.config({ decoration = { screen_shader = \"$escaped_path\" } })" >/dev/null 2>&1 || exit 1
+  cat >"$toggle_file" <<EOF
+local current = hl.get_config("decoration.screen_shader") or ""
+if current ~= "" and current ~= "[[EMPTY]]" and current ~= "$escaped_a" and current ~= "$escaped_b" then
+  return
+end
+local active = {}
+for _, monitor in ipairs(hl.get_monitors()) do
+  if not monitor.disabled then
+    active[#active + 1] = monitor
+  end
+end
+if #active == 1 then
+  local name = active[1].name or ""
+  if name:match("^eDP%-") or name:match("^LVDS%-") or name:match("^DSI%-") then
+    hl.config({ decoration = { screen_shader = "$escaped_path" } })
+  end
+end
+EOF
+  printf '%s\n' "$slot" >"$slot_file"
+  printf '%s\n' "$target" >"$level_file"
+fi
+
+printf '%s\n' "$target"

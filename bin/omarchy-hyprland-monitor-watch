@@ -22,9 +22,15 @@ unset OMARCHY_MONITOR_WATCH_PGID
 SOCKET="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-monitor-clamshell.lock"
 MODELESS_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-monitor-modeless.lock"
+SOFT_BRIGHTNESS_TOGGLE="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/software-brightness.lua"
 BACKSTOP_SECONDS="${OMARCHY_CLAMSHELL_BACKSTOP_SECONDS:-60}"
 [[ $BACKSTOP_SECONDS =~ ^[1-9][0-9]*$ ]] || BACKSTOP_SECONDS=60
 socket_fd=""
+
+sync_soft_brightness() {
+  [[ -f $SOFT_BRIGHTNESS_TOGGLE ]] || return 0
+  omarchy-brightness-display-soft reconcile
+}
 
 close_fds() {
   if [[ -n ${logind_fd:-} ]]; then
@@ -299,6 +305,7 @@ exec {socket_fd}< <(exec socat -U - "UNIX-CONNECT:$SOCKET")
 
 sync_clamshell_after_monitor_change
 sync_logind_watch
+sync_soft_brightness
 recover_modeless
 
 while true; do
@@ -331,12 +338,14 @@ while true; do
     monitoradded\>\>*|monitoraddedv2\>\>*|monitorremoved\>\>*|monitorremovedv2\>\>*)
       sync_clamshell_after_monitor_change
       sync_logind_watch
+      sync_soft_brightness
       recover_modeless
       ;;
     # A reload while the monitor is unpowered leaves it at 0x0 with no hotplug
     # to notice, same as at boot. Our own recovery reload lands here too, and is
     # a no-op while its loop still holds the pid.
     configreloaded\>\>*)
+      sync_soft_brightness
       recover_modeless
       (( logind_watch_recheck )) && sync_logind_watch
       ;;
