@@ -58,6 +58,8 @@
   "agents.sessionsUse": "%1 sessions now use %2",
   "agents.stayingOn": "Staying on %1.",
   "agents.stayingOnUntil": "Staying on %1. %2 resets in %3.",
+  "agents.reauthAlreadySignedIn": "This Claude sign-in is already in %1. Use that account instead.",
+  "agents.reauthSharedLogin": "%1 shares a Claude sign-in with another account. To restore it, run %2",
   "agents.wrongAccount": "That's %1, not %2. Try again, and sign in as %2.",
   "animations.disabled": "Animations disabled",
   "animations.enabled": "Animations enabled",
