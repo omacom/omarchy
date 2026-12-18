@@ -12,7 +12,7 @@ echo "Installing Xbox controller Bluetooth support..."
 # linux-omarchy ships xpadneo prebuilt and signed, the only kind Secure Boot loads; other kernels, or a prebuilt one behind the kernel, use DKMS.
 # Kernels are the packages owning a modules.builtin, which the tree kernel-modules-hook keeps for the running one is not.
 kernels=$(pacman -Qqo /usr/lib/modules/*/modules.builtin 2>/dev/null | sort -u || true)
-kernel=$(pacman -Q linux-omarchy 2>/dev/null | cut -d' ' -f2)
+kernel=$(pacman -Q linux-omarchy 2>/dev/null | cut -d' ' -f2 || true)
 offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o -m1 'linux-omarchy=[^ ]*' || true)
 # A kernel pinned with IgnorePkg would leave the module package unable to update; case matches as pacman's fnmatch does.
 pinned=false
