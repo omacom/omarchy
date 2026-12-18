@@ -12,9 +12,12 @@ local share = 0.5
 -- a half-width column is worse than the band this replaced.
 local box = 2
 
-local CONSOLE = "special:qconsole"
+local consoles = {
+  ["special:qconsole"] = "omarchy-agent --pick",
+  ["special:qterminal"] = "omarchy-launch-terminal",
+}
 
--- Seed the console with the default agent the first time it opens, rather than
+-- Seed each console the first time it opens, rather than
 -- at boot, so nothing is running until it is wanted. The exec rule has to pin
 -- the workspace itself: Hyprland only tags a spawn with the workspace it came
 -- from while misc.initial_workspace_tracking is on, and looknfeel turns it off.
@@ -24,8 +27,8 @@ local CONSOLE = "special:qconsole"
 -- omarchy-default-agent. A console created by moving a window onto it is not
 -- empty, and is left alone.
 hl.on("workspace.created", function(ws)
-  if ws and ws.name == CONSOLE and ws.is_empty then
-    hl.exec_cmd("omarchy-agent --pick", { workspace = CONSOLE .. " silent" })
+  if ws and consoles[ws.name] and ws.is_empty then
+    hl.exec_cmd(consoles[ws.name], { workspace = ws.name .. " silent" })
   end
 end)
 
@@ -45,16 +48,17 @@ hl.config({
 -- still schedules a monitor and window state refresh, and monitor.focused fires
 -- on every hop between screens. Most of those hops do not change the gaps, so
 -- only write the rule when it actually moves.
-local beside, below = nil, nil
+local gaps = {}
 
-local function cover(side, bottom)
-  if beside == side and below == bottom then
+local function cover(name, side, bottom)
+  local last = gaps[name]
+  if last and last.side == side and last.bottom == bottom then
     return false
   end
-  beside, below = side, bottom
+  gaps[name] = { side = side, bottom = bottom }
 
   hl.workspace_rule({
-    workspace = CONSOLE,
+    workspace = name,
     gaps_in = 0,
     gaps_out = { top = 0, right = side, bottom = bottom, left = side },
 
@@ -71,9 +75,9 @@ end
 -- console into a workspace, and a workspace wants the whole width. Only tiled
 -- windows count: the gaps are what size the panel, and a floating window on top
 -- of the console is not laid out by them.
-local function alone()
+local function alone(name)
   local tiled = 0
-  for _, window in ipairs(hl.get_workspace_windows(CONSOLE)) do
+  for _, window in ipairs(hl.get_workspace_windows(name)) do
     if not window.floating then
       tiled = tiled + 1
     end
@@ -87,7 +91,7 @@ end
 -- console that is no longer half of anything. Gaps are re-applied by the layout
 -- instead, so the console is sized by the area left around it, and that area is
 -- recomputed whenever the monitor it opens on changes.
-local function fit(monitor)
+local function fit(name, monitor)
   -- A monitor handle whose output has gone away answers nil to every field, and
   -- layout changes are exactly when that happens, so this also covers reading
   -- width, height and reserved below.
@@ -111,18 +115,18 @@ local function fit(monitor)
 
   local tall = math.floor(height * share)
   local wide = width
-  if alone() then
+  if alone(name) then
     wide = math.min(width, tall * box)
   end
 
-  return cover(math.floor((width - wide) / 2), math.floor(height - tall))
+  return cover(name, math.floor((width - wide) / 2), math.floor(height - tall))
 end
 
 -- The console keeps the geometry of the output it is open on: a follow_mouse hop
 -- onto another screen must not resize a console that is already showing. While
 -- it is hidden there is nothing to size but the output that will show it next.
-local function console_monitor()
-  local ws = hl.get_workspace(CONSOLE)
+local function console_monitor(name)
+  local ws = hl.get_workspace(name)
   local mon = ws and ws.visible and ws.monitor
 
   if mon and mon.scale and mon.scale > 0 then
@@ -132,8 +136,8 @@ local function console_monitor()
   return hl.get_active_monitor()
 end
 
-local function refit(monitor)
-  if fit(monitor or console_monitor()) then
+local function refit(name, monitor)
+  if fit(name, monitor or console_monitor(name)) then
     -- Land the new gaps in this pass rather than a frame later, so the console
     -- does not visibly resize itself once it has already dropped down.
     hl.exec_scheduled_prop_refresh_immediately()
@@ -144,29 +148,32 @@ end
 -- the console unruled, so it is never seeded without its placement. A reload
 -- runs this again with the console already on screen, so it starts from the
 -- output the console is on rather than whichever one the pointer is over.
-cover(0, 0)
-fit(console_monitor())
+for name in pairs(consoles) do
+  cover(name, 0, 0)
+  fit(name, console_monitor(name))
+end
 
-hl.on("monitor.layout_changed", function()
-  refit()
-end)
+local function refit_all()
+  for name in pairs(consoles) do
+    refit(name)
+  end
+end
 
-hl.on("monitor.focused", function()
-  refit()
-end)
+hl.on("monitor.layout_changed", refit_all)
+hl.on("monitor.focused", refit_all)
 
 -- Special workspaces open on the monitor they are toggled on, not on whichever
 -- output last happened to be focused when the rule was written, so these two
 -- take the monitor they are handed rather than looking one up.
 hl.on("workspace.special_active", function(ws, mon)
-  if ws and ws.name == CONSOLE then
-    refit(mon)
+  if ws and consoles[ws.name] then
+    refit(ws.name, mon)
   end
 end)
 
 hl.on("workspace.move_to_monitor", function(ws, mon)
-  if ws and ws.name == CONSOLE then
-    refit(mon)
+  if ws and consoles[ws.name] then
+    refit(ws.name, mon)
   end
 end)
 
@@ -183,9 +190,11 @@ end)
 -- by workspace.special_active, and every window opened anywhere on the desktop
 -- would otherwise rewrite the rule.
 local function recount()
-  local ws = hl.get_workspace(CONSOLE)
-  if ws and ws.visible then
-    refit()
+  for name in pairs(consoles) do
+    local ws = hl.get_workspace(name)
+    if ws and ws.visible then
+      refit(name)
+    end
   end
 end
 

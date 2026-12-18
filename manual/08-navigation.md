@@ -144,6 +144,8 @@ Finally, there's a half-height Quake console that drops down over whatever works
 
 The first time it opens, it starts your default [agent](32-ai.md), or asks you to pick one if you haven't chosen one yet. While the console holds a single window, it drops down as a centered panel rather than spanning the screen. Put a second app on it and it goes back to the full width, so the two have room to sit side by side.
 
+For a shell, press `Super + Alt + the key above Tab`. This opens your default terminal in a separate Quake console. Toggle it again to hide it and keep your shell session running.
+
 To move a window off either the scratchpad or the console, send it directly to another workspace with something like `Super + Shift + 1`.
 
 ### It takes some getting used to!
