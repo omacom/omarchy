@@ -109,14 +109,14 @@ else
   pixel_height=$((height * 2))
 fi
 
-alpha_range=$(magick -background none "$image_path" -alpha extract -format '%[fx:minima] %[fx:maxima]' info: 2>/dev/null) || {
+alpha_range=$(LC_ALL=C magick -background none "$image_path" -alpha extract -format '%[fx:minima] %[fx:maxima]' info:fd:1 2>/dev/null) || {
   echo "Unable to read logo image: $image_path" >&2
   exit 1
 }
 read -r alpha_min alpha_max <<<"$alpha_range"
 
 use_alpha=false
-if awk -v min="$alpha_min" -v max="$alpha_max" 'BEGIN { exit !(min < 0.999 && max > min) }'; then
+if LC_ALL=C awk -v min="$alpha_min" -v max="$alpha_max" 'BEGIN { exit !(min < 0.999 && max > min) }'; then
   use_alpha=true
 fi
 
