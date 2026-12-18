@@ -42,6 +42,14 @@ Item {
   property var currentAgent: null
   property bool requesterPending: false
   property int requestSerial: 0
+  // The default agent, when it can explain a command without tools, and its
+  // answer. It's only asked when the user presses Tab or clicks the hint.
+  property string explainerName: ""
+  property string explanation: ""
+  property string explainError: ""
+  property bool explaining: false
+  property int explainSerial: 0
+  readonly property bool canExplain: labelProgram !== "" && explainerName !== "" && !requesterPending && !submitted
   readonly property url agentMarkSource: {
     if (!currentAgent) return ""
     var suffix = currentAgent.light && Util.luminance(background) >= 0.5 ? "-light.svg" : ".svg"
@@ -128,6 +136,19 @@ Item {
     // A lookup still running is for a prompt that's gone, not for what comes
     // next, a drive's card included.
     requestSerial++
+    explaining = false
+    explanation = ""
+    explainError = ""
+    if (explainProc.running) explainProc.running = false
+  }
+
+  function explain() {
+    if (!canExplain || explaining || explanation !== "" || explainProc.running) return
+    explaining = true
+    explainError = ""
+    explainSerial = requestSerial
+    explainProc.command = ["omarchy-agent-explain", "--", PolkitModel.promptProgram(currentMessage), currentAgent ? currentAgent.name : "", authorizationLabel(currentMessage)]
+    explainProc.running = true
   }
 
   function resetSnapshot() {
@@ -222,8 +243,10 @@ Item {
   // A lookup that hangs gives the padlock back after a second.
   function findRequester() {
     clearRequester()
+    explainerName = ""
     requesterPending = PolkitModel.promptProgram(currentMessage) !== ""
     if (!requesterPending) return
+    if (!explainCheckProc.running) explainCheckProc.running = true
     requesterTimeout.restart()
     lookUpRequester()
   }
@@ -340,6 +363,43 @@ Item {
     onTriggered: {
       root.requestSerial++
       root.requesterPending = false
+    }
+  }
+
+  Process {
+    id: explainCheckProc
+    command: ["timeout", "-k", "1", "5", "omarchy-agent-explain", "--check"]
+    stdout: StdioCollector { id: explainCheckOut; waitForEnd: true }
+    onExited: function(exitCode) {
+      root.explainerName = exitCode === 0 ? String(explainCheckOut.text || "").trim() : ""
+    }
+  }
+
+  Process {
+    id: explainProc
+    stdout: StdioCollector { id: explainOut; waitForEnd: true }
+    stderr: StdioCollector { id: explainErr; waitForEnd: true }
+    onExited: function(exitCode) {
+      // Stopped because the prompt moved on or closed; nothing to show it in.
+      if (!root.explaining || root.explainSerial !== root.requestSerial) return
+      root.explaining = false
+      var answer = String(explainOut.text || "").trim()
+      if (exitCode === 0 && answer !== "") {
+        root.explanation = answer
+      } else {
+        var lines = String(explainErr.text || "").trim().split("\n")
+        root.explainError = (lines[lines.length - 1] || I18n.t("polkit.explainFailed").arg(root.explainerName)).replace(/\.$/, "")
+      }
+    }
+    // It never started: no answer is coming. Checked after exited has had its
+    // turn, whichever of the two signals comes first.
+    onRunningChanged: {
+      if (running) return
+      Qt.callLater(function() {
+        if (!root.explaining || explainProc.running) return
+        root.explaining = false
+        root.explainError = I18n.t("polkit.explainNoStart").arg(root.explainerName)
+      })
     }
   }
 
@@ -474,6 +534,9 @@ Item {
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             if (root.responseRequired) root.submitResponse()
             event.accepted = true
+          } else if (event.key === Qt.Key_Tab) {
+            root.explain()
+            event.accepted = true
           }
         }
       }
@@ -556,6 +619,9 @@ Item {
               if (event.key === Qt.Key_Escape) {
                 root.cancelRequest()
                 event.accepted = true
+              } else if (event.key === Qt.Key_Tab) {
+                root.explain()
+                event.accepted = true
               }
             }
 
@@ -599,7 +665,9 @@ Item {
       width: {
         var labelWidth = Math.max(labelMetrics.advanceWidth, labelMetrics.boundingRect.width)
         var programWidth = root.labelProgram !== "" ? Math.max(programMetrics.advanceWidth, programMetrics.boundingRect.width) : 0
-        var naturalWidth = Math.ceil(Math.max(labelWidth, programWidth)) + Style.space(24)
+        // Room for the hint and the answer, which wrap.
+        var explainWidth = root.canExplain || root.explanation !== "" ? Style.space(360) : 0
+        var naturalWidth = Math.ceil(Math.max(labelWidth, programWidth, explainWidth)) + Style.space(24)
         return panel.width > 0 ? Math.min(naturalWidth, Math.max(0, panel.width - Style.gapsOut * 2)) : naturalWidth
       }
       height: Math.max(Style.space(28), justificationLines.implicitHeight + Style.space(root.labelProgram !== "" ? 16 : 10))
@@ -648,6 +716,50 @@ Item {
           font.pixelSize: Style.font.bodySmall
           horizontalAlignment: Text.AlignHCenter
           elide: Text.ElideMiddle
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          visible: root.canExplain && root.explanation === ""
+          width: parent.width
+          text: root.explaining ? I18n.t("polkit.asking").arg(root.explainerName)
+            : root.explainError !== "" ? I18n.t("polkit.retryHint").arg(root.explainError)
+            : I18n.t("polkit.askHint").arg(root.explainerName)
+          color: root.explainError !== "" ? Commons.Color.polkit.textError : root.accent
+          opacity: root.explaining ? 0.6 : 1
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          horizontalAlignment: Text.AlignHCenter
+          wrapMode: Text.Wrap
+          maximumLineCount: 2
+          elide: Text.ElideRight
+
+          MouseArea {
+            anchors.fill: parent
+            enabled: !root.explaining
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              root.explain()
+              root.refocus()
+            }
+          }
+        }
+
+        // Labeled as a guess: the command it describes was written by whatever
+        // asked for root.
+        Text {
+          textFormat: Text.PlainText
+          visible: root.explanation !== ""
+          width: parent.width
+          text: I18n.t("polkit.guess").arg(root.explainerName).arg(root.explanation)
+          color: root.foreground
+          opacity: 0.8
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          horizontalAlignment: Text.AlignHCenter
+          wrapMode: Text.Wrap
+          maximumLineCount: 7
+          elide: Text.ElideRight
         }
       }
     }
