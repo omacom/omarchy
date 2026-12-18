@@ -1,6 +1,6 @@
 # Common Tweaks
 
-These are the small changes people most often make to the look of Omarchy. For where the config files live and how they work, see [configuration files](44-dotfiles.md).
+These are the small changes people most often make to Omarchy. For where the config files live and how they work, see [configuration files](44-dotfiles.md).
 
 Occasionally a system update has to restore a config to its original condition. If this happens, your changes aren't lost, but put in a `.bak.<timestamp>` file next to the original.
 
@@ -41,3 +41,15 @@ Omarchy has a handful of settings for when the screen is hard to read or too bus
 - **Dictation instead of typing.** Hold `Right Alt` and talk. See [dictation](15-text-extraction-dictation.md).
 
 Omarchy doesn't come with a screen reader, an on-screen keyboard, or sticky keys.
+
+### Language and region
+
+Omarchy speaks 50 languages, the same set as omarchy.org, and English is the default. To switch, open the Omarchy menu and go to _Setup > Region > Language_, or run `omarchy language <code>` in a terminal (`omarchy language list` shows the codes). The menu, desktop, and Omarchy's own notifications change language immediately, and every app you open afterwards follows too. Apps that were already open switch once you restart them.
+
+![The Omarchy menu switching between English, Catalan, Greek, Polish, and Sinhala](images/language-menu.webp)
+
+To keep the language but write dates, times, numbers, money, units and paper sizes the way another region does (English with European dates and a 24-hour clock, say), pick a region under _Setup > Region > Formats_, where each choice shows a sample, or run `omarchy region formats <code>` (`omarchy region formats list` shows the codes). _Same as language_ goes back to the language's own formats. Like a language switch, it reaches the apps you open afterwards.
+
+Omarchy comes in two editions. The China edition has Omarchy's China mirrors (the servers updates download from), and apps that work in mainland China in place of blocked ones, with their hotkeys. The global edition is everything else. The installer picks the China edition from a mainland China timezone.
+
+To switch, pick _China_ or _Global_ under _Setup > Region > Edition_, or run `omarchy region set cn` or `omarchy region set global`. It adds the edition's apps and hotkeys and updates the system from its mirrors straight away; developer tools such as npm, pip and Go follow after your next restart.

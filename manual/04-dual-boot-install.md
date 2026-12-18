@@ -26,15 +26,15 @@ Suspending BitLocker isn't enough here. (Suspending is what you do before [setti
 
 1. Type `disk management` in the Start menu and select the option for **Create and format hard disk partitions**.
 
-![Searching the Windows start menu for "disk management"](images/dual-boot-1.webp)
+   ![Searching the Windows start menu for "disk management"](images/dual-boot-1.webp)
 
 2. Right-click the Windows partition and choose **Shrink Volume**.
 
-![Right-clicking the C: partition in Disk Management and choosing Shrink Volume](images/dual-boot-2.webp)
+   ![Right-clicking the C: partition in Disk Management and choosing Shrink Volume](images/dual-boot-2.webp)
 
 3. Input the amount you'd like to shrink the volume by. This will be the size of your future Omarchy install, including its boot partition.
 
-![The Shrink dialog with 51200 MB entered as the amount to shrink](images/dual-boot-3.webp)
+   ![The Shrink dialog with 51200 MB entered as the amount to shrink](images/dual-boot-3.webp)
 
 When you're finished, you should see something like this, where the 50GB section is where Omarchy will be installed in this example.
 
