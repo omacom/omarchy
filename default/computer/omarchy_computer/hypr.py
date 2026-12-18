@@ -1,21 +1,64 @@
 import json
+import os
+import socket
 import subprocess
 import time
+from pathlib import Path
 
 from .errors import ComputerError, NotFound
 
+# The agent's own hidden workspace (see workspace.py); nothing here ever brings it on screen.
+AGENT_WORKSPACE = "special:agent"
+# Whether to drive the person's screen. The command line works on the agent's workspace unless given
+# --foreground; called as a library, this drives what the person sees.
+FOREGROUND = True
+# Whether the command line is in the agent's own desktop (desktop.py), where FOREGROUND drives that desktop.
+DESKTOP = False
+# Visible CLI actions can show a target over the person's apps.
+SHOW_ACTIONS = False
+
+
+def _socket_query(path: Path, what: str, deadline: float):
+  response = bytearray()
+  with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+    conn.settimeout(max(0, deadline - time.monotonic()))
+    conn.connect(str(path))
+    conn.settimeout(max(0, deadline - time.monotonic()))
+    conn.sendall(f"j/{what}".encode())
+    while (remaining := deadline - time.monotonic()) > 0:
+      conn.settimeout(remaining)
+      block = conn.recv(65536)
+      if not block:
+        if not response:
+          raise OSError("the compositor closed the socket without replying")
+        return json.loads(response)
+      response.extend(block)
+  raise TimeoutError("the compositor did not finish its reply within five seconds")
+
 
 def query(what: str):
+  runtime, instance = os.environ.get("XDG_RUNTIME_DIR"), os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+  deadline, socket_error = time.monotonic() + 5, None
+  if runtime and instance:
+    try:
+      return _socket_query(Path(runtime) / "hypr" / instance / ".socket.sock", what, deadline)
+    except (OSError, ValueError) as error:
+      socket_error = error
+  remaining = deadline - time.monotonic()
+  if remaining <= 0:
+    raise ComputerError(f"Hyprland is not reachable: {socket_error}")
   try:
-    proc = subprocess.run(["hyprctl", "-j", what], capture_output=True, text=True, timeout=5)
+    proc = subprocess.run(["hyprctl", "-j", what], capture_output=True, timeout=remaining)
+    if proc.returncode != 0:
+      raise OSError((proc.stderr or proc.stdout).decode(errors="replace").strip())
   except (OSError, subprocess.TimeoutExpired) as e:
-    raise ComputerError(f"Hyprland is not reachable: {e}")
-  if proc.returncode != 0:
-    raise ComputerError(f"Hyprland is not reachable: {proc.stderr.strip() or proc.stdout.strip()}")
+    details = f"{socket_error}; hyprctl: {e}" if socket_error else str(e)
+    raise ComputerError(f"Hyprland is not reachable: {details}")
   try:
     return json.loads(proc.stdout)
-  except json.JSONDecodeError:
-    raise ComputerError(f"hyprctl {what} did not answer with JSON: {proc.stdout.strip()[:200]}")
+  except ValueError:
+    text = proc.stdout.decode(errors="replace").strip()[:200]
+    raise ComputerError(f"hyprctl {what} did not answer with JSON: {text}")
 
 
 def dispatch(lua: str, *legacy: str) -> None:
@@ -62,6 +105,20 @@ def active_address() -> str:
   return active.get("address", "") if isinstance(active, dict) else ""
 
 
+def dispatch_all(luas: list, chunk: int = 200, ready=None) -> None:
+  """Run many Lua dispatchers a batch of hyprctl calls at a time, so a run of keys is not a process per key
+  and a long one still fits in one argument."""
+  for start in range(0, len(luas), chunk):
+    part = luas[start : start + chunk]
+    if ready is not None:
+      ready()
+    proc = subprocess.run(["hyprctl", "--batch", " ; ".join(f"dispatch {lua}" for lua in part)],
+                          capture_output=True, text=True, timeout=30)
+    answers = [line for line in proc.stdout.split() if line]
+    if proc.returncode != 0 or len(answers) != len(part) or any(a != "ok" for a in answers):
+      raise ComputerError(f"Hyprland refused a key: {proc.stdout.strip()[:200] or proc.stderr.strip()[:200]}")
+
+
 def describe(c: dict, focused: str, visible: set, scales: dict | None = None) -> dict:
   workspace = c.get("workspace") or {}
   return {
@@ -75,24 +132,30 @@ def describe(c: dict, focused: str, visible: set, scales: dict | None = None) ->
     "height": c["size"][1],
     "focused": c["address"] == focused,
     # A pinned window shows on whatever workspace its monitor is on.
-    "visible": (workspace.get("id") in visible or c.get("pinned", False)) and not c.get("hidden", False),
+    "visible": (_workspace_key(workspace) in visible or c.get("pinned", False)) and not c.get("hidden", False),
     "floating": c.get("floating", False),
     "pinned": c.get("pinned", False),
     "fullscreen": bool(c.get("fullscreen")),
     "xwayland": c.get("xwayland", False),
     "pid": c.get("pid"),
+    "stable_id": c.get("stableId"),
     "scale": (scales or {}).get(c.get("monitor"), 1),
   }
 
 
+def _workspace_key(workspace: dict):
+  # Hyprland 0.57 gives a special workspace a name and an address but no id.
+  return workspace.get("name") or workspace.get("address") or workspace.get("id")
+
+
 def visible_workspaces(mons: list) -> set:
-  ids = set()
+  keys = set()
   for m in mons:
-    ids.add((m.get("activeWorkspace") or {}).get("id"))
-    special = (m.get("specialWorkspace") or {}).get("id")
+    keys.add(_workspace_key(m.get("activeWorkspace") or {}))
+    special = _workspace_key(m.get("specialWorkspace") or {})
     if special:
-      ids.add(special)
-  return ids
+      keys.add(special)
+  return keys
 
 
 def windows() -> list:
@@ -109,6 +172,8 @@ def find(query_text: str | None, windows_list: list | None = None) -> dict:
   """The window --window names: an address, or a class or title, whole or in part (the focused one
   without). A whole match beats a partial one; more than one match lists the candidates."""
   found = windows_list if windows_list is not None else windows()
+  if not query_text and not FOREGROUND:
+    return agent_window(found)
   if not query_text:
     for w in found:
       if w["focused"]:
@@ -136,9 +201,44 @@ def find(query_text: str | None, windows_list: list | None = None) -> dict:
   raise NotFound(f'No window\'s class or title matches "{query_text}"')
 
 
+def agent_window(found: list | None = None) -> dict:
+  """The window on the agent's workspace a command without --window means: the only one there, or the one
+  last listed when there are several."""
+  ours = [w for w in (found if found is not None else windows()) if w["workspace"] == AGENT_WORKSPACE]
+  if not ours:
+    raise NotFound("Nothing is on the agent's workspace: start an app there with omarchy agent computer launch <app>, "
+                   "or pass --foreground to work on the person's screen")
+  if len(ours) == 1:
+    return ours[0]
+  from . import capture
+  try:
+    listed = json.loads(capture.controls_file().read_text()).get("address")
+  except (OSError, ValueError):
+    listed = None
+  for w in ours:
+    if w["address"] == listed:
+      return w
+  raise NotFound(f"{len(ours)} windows are on the agent's workspace; pass one with --window",
+                 candidates=[{k: w[k] for k in ("address", "class", "title", "workspace")} for w in ours])
+
+
+def may_act(window: dict) -> None:
+  """Refuse to act on the person's windows unless the agent was told to work in the foreground."""
+  if FOREGROUND or window.get("workspace") == AGENT_WORKSPACE:
+    return
+  raise ComputerError(f"{window['class'] or window['address']} is on the person's screen, and without --foreground "
+                      "you work only on your own workspace: start your own copy with omarchy agent computer launch, or "
+                      "pass --foreground if the person asked you to work on their screen")
+
+
 def focus(window: dict) -> None:
   """Focus the window and wait until Hyprland says it has, so nothing typed or clicked lands elsewhere."""
   address = window["address"]
+  # Read afresh: the person may have put the agent's workspace away since the window was looked up.
+  window = next((w for w in windows() if w["address"] == address), window)
+  if window.get("workspace") == AGENT_WORKSPACE and not window.get("visible"):
+    raise ComputerError(f"{window['class'] or address} is on the agent's hidden workspace, and focusing it would put "
+                        "that workspace on the person's screen: press its controls, or give key or type its --window")
   if active_address() != address:
     dispatch(f'hl.dsp.focus({{ window = "address:{address}" }})', "focuswindow", f"address:{address}")
   deadline = time.monotonic() + 1.0
