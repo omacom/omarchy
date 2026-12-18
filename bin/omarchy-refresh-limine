@@ -87,8 +87,13 @@ else
       sudo sync -f "$esp"
     fi
     sudo limine-update
+    sudo sync -f "$esp"
     exit 1
   fi
 
+  # Flush the regenerated entries beside the published menu before
+  # reporting success; a snapper sync failure after this keeps the new
+  # config, which already matches the rebuilt UKIs.
+  sudo sync -f "$esp"
   sudo limine-snapper-sync
 fi
