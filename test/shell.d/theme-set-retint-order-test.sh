@@ -64,6 +64,9 @@ fi
 STUB
 cat >"$commands/noop" <<'STUB'
 #!/bin/bash
+if [[ ${TEST_FAIL_THEME_TEMPLATES:-} == "1" && ${0##*/} == "omarchy-theme-set-templates" ]]; then
+  exit 1
+fi
 exit 0
 STUB
 chmod +x "$commands/retint" "$commands/noop"
@@ -117,6 +120,13 @@ switch_theme() {
     TEST_LOG="$log" TEST_TMP="$test_tmp" TEST_STATE="$state" TEST_ROOT="$ROOT" \
     /bin/bash "$ROOT/bin/omarchy-theme-set" "$1" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" ||
     fail "theme selection completes" "$(cat "$test_tmp/stderr")"
+}
+
+switch_theme_with_template_failure() {
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" \
+    TEST_LOG="$log" TEST_TMP="$test_tmp" TEST_STATE="$state" TEST_ROOT="$ROOT" TEST_FAIL_THEME_TEMPLATES=1 \
+    OMARCHY_THEME_SKIP_BACKGROUND=1 \
+    /bin/bash "$ROOT/bin/omarchy-theme-set" "$1" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr"
 }
 
 # The held browser retint has started, so its batch holds the retints.
@@ -310,3 +320,11 @@ wait_logged '^omarchy-theme-set-gnome$' "other apps retint when the switch token
 wait_for_detached_work
 rmdir "$state/theme.generation"
 pass "a switch whose token cannot be written still retints the other apps"
+
+if switch_theme_with_template_failure beta; then
+  fail "a theme switch aborts when template generation fails"
+fi
+[[ $(<"$state/theme.name") == "alpha" ]] || fail "a failed template render keeps the current theme active"
+grep -qF "theme config generation failed; keeping the current theme." "$test_tmp/stderr" ||
+  fail "a failed template render explains why the switch stopped" "$(cat "$test_tmp/stderr")"
+pass "a theme switch keeps its current theme when template rendering fails"

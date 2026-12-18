@@ -171,15 +171,26 @@ shell_gradient_value() {
 
 # The value table holds token, unit separator, value lines for the renderer to
 # substitute. Tokens may contain tabs, so a tab cannot delimit them.
+template_table_write_error() {
+  echo "omarchy-theme-set-templates: failed to write temporary template data; check available space and quota." >&2
+  return 1
+}
+
 add_template_value() {
   local key="$1"
   local value="$2"
 
-  printf '{{ %s }}\037%s\n{{ %s_strip }}\037%s\n' "$key" "$value" "$key" "${value#\#}" >>"$value_table"
+  if ! printf '{{ %s }}\037%s\n{{ %s_strip }}\037%s\n' "$key" "$value" "$key" "${value#\#}" >>"$value_table"; then
+    template_table_write_error
+    return 1
+  fi
 
   if [[ $value =~ ^#[0-9A-Fa-f]{6}$ ]]; then
     hex_to_rgb "$value"
-    printf '{{ %s_rgb }}\037%s\n' "$key" "$REPLY" >>"$value_table"
+    if ! printf '{{ %s_rgb }}\037%s\n' "$key" "$REPLY" >>"$value_table"; then
+      template_table_write_error
+      return 1
+    fi
   fi
 }
 
@@ -196,10 +207,13 @@ add_mix_value() {
   start="${THEME_COLORS[$start_key]:-}"
   end="${THEME_COLORS[$end_key]:-}"
 
-  [[ $start =~ ^#[0-9A-Fa-f]{6}$ && $end =~ ^#[0-9A-Fa-f]{6}$ ]] || return
-  [[ $fn == "mix" || $fn == "mix_strip" || $fn == "mix_rgb" ]] || return
+  [[ $start =~ ^#[0-9A-Fa-f]{6}$ && $end =~ ^#[0-9A-Fa-f]{6}$ ]] || return 0
+  [[ $fn == "mix" || $fn == "mix_strip" || $fn == "mix_rgb" ]] || return 0
 
-  printf 'mix\037%s\037%s\037%s\037%s\037%s\n' "$token" "$fn" "$start" "$end" "$amount" >>"$mix_table"
+  if ! printf 'mix\037%s\037%s\037%s\037%s\037%s\n' "$token" "$fn" "$start" "$end" "$amount" >>"$mix_table"; then
+    template_table_write_error
+    return 1
+  fi
 }
 
 add_gradient_function_value() {
@@ -225,7 +239,10 @@ add_gradient_function_value() {
       ;;
   esac
 
-  printf '%s\037%s\n' "$token" "$REPLY" >>"$value_table"
+  if ! printf '%s\037%s\n' "$token" "$REPLY" >>"$value_table"; then
+    template_table_write_error
+    return 1
+  fi
 }
 
 # Scan every template once for function tokens, instead of a grep per template
@@ -234,16 +251,16 @@ add_function_values() {
   local token
   local -A seen=()
 
-  (( ${#template_files[@]} > 0 )) || return
+  (( ${#template_files[@]} > 0 )) || return 0
 
   while IFS= read -r token; do
     [[ -n ${seen[$token]:-} ]] && continue
     seen[$token]=1
 
     if [[ $token =~ ^$MIX_TOKEN_PATTERN$ ]]; then
-      add_mix_value "$token"
+      add_mix_value "$token" || return 1
     else
-      add_gradient_function_value "$token"
+      add_gradient_function_value "$token" || return 1
     fi
   done < <(grep -hEo "$MIX_TOKEN_PATTERN|$GRADIENT_TOKEN_PATTERN" "${template_files[@]}" 2>/dev/null || true)
 }
@@ -268,20 +285,26 @@ apply_shell_section_override() {
   local override="$1"
   local section tmp body
 
-  [[ -f $NEXT_THEME_DIR/shell.toml ]] || return
-  [[ -f $override ]] || return
+  [[ -f $NEXT_THEME_DIR/shell.toml ]] || return 0
+  [[ -f $override ]] || return 0
 
   section=$(basename "$override")
   section="${section#shell.}"
   section="${section%.toml}"
-  [[ $section =~ ^[A-Za-z0-9_-]+$ ]] || return
+  [[ $section =~ ^[A-Za-z0-9_-]+$ ]] || return 0
 
-  tmp=$(mktemp)
-  body=$(mktemp)
+  tmp=$(mktemp "$NEXT_THEME_DIR/.shell-override.XXXXXX") || return 1
+  body=$(mktemp "$NEXT_THEME_DIR/.shell-override-body.XXXXXX") || {
+    rm -f "$tmp"
+    return 1
+  }
 
-  strip_shell_section_header "$section" "$override" >"$body"
+  if ! strip_shell_section_header "$section" "$override" >"$body"; then
+    rm -f "$tmp" "$body"
+    return 1
+  fi
 
-  awk -v section="$section" -v body="$body" '
+  if ! awk -v section="$section" -v body="$body" '
     function emit_override() {
       if (emitted) return
       print "[" section "]"
@@ -309,10 +332,19 @@ apply_shell_section_override() {
         emit_override()
       }
     }
-  ' "$NEXT_THEME_DIR/shell.toml" >"$tmp"
+  ' "$NEXT_THEME_DIR/shell.toml" >"$tmp"; then
+    rm -f "$tmp" "$body"
+    echo "omarchy-theme-set-templates: failed to apply shell color override; keeping the staged shell config." >&2
+    return 1
+  fi
 
-  mv "$tmp" "$NEXT_THEME_DIR/shell.toml"
+  if ! mv "$tmp" "$NEXT_THEME_DIR/shell.toml"; then
+    rm -f "$tmp" "$body"
+    echo "omarchy-theme-set-templates: failed to install shell color override." >&2
+    return 1
+  fi
   rm "$body"
+  return 0
 }
 
 apply_shell_section_overrides() {
@@ -321,7 +353,7 @@ apply_shell_section_overrides() {
   shopt -s nullglob
   for override in "$NEXT_THEME_DIR"/shell.*.toml; do
     [[ $(basename "$override") != "shell.toml" ]] || continue
-    apply_shell_section_override "$override"
+    apply_shell_section_override "$override" || return 1
   done
 }
 
@@ -337,13 +369,30 @@ render_templates() {
   for tpl in "${template_files[@]}"; do
     filename=${tpl##*/}
     filename=${filename%.tpl}
+    if [[ -f $NEXT_THEME_DIR/$filename || -n ${rendered[$filename]:-} ]]; then
+      continue
+    fi
+
+    # A removed or renamed user template can leave a dangling symlink behind.
+    # Ignore it so the built-in template, if any, can supply the file and a
+    # stale user link cannot stop a migration. Keep errors for missing built-in
+    # inputs and for read errors from paths that still exist.
+    if [[ ! -e $tpl ]]; then
+      if [[ $ICONS_ONLY == "false" && $tpl == "$USER_TEMPLATES_DIR/"* ]]; then
+        echo "omarchy-theme-set-templates: ignoring missing user template $tpl" >&2
+        continue
+      fi
+      echo "omarchy-theme-set-templates: missing built-in template $tpl." >&2
+      return 1
+    fi
+
     if [[ ! -f $NEXT_THEME_DIR/$filename && -z ${rendered[$filename]:-} ]]; then
       rendered[$filename]=1
       pairs+=("$tpl" "$NEXT_THEME_DIR/$filename")
     fi
   done
 
-  (( ${#pairs[@]} > 0 )) || return
+  (( ${#pairs[@]} > 0 )) || return 0
 
   awk -v value_table="$value_table" -v mix_table="$mix_table" '
     function hex_value(char) {
@@ -401,14 +450,20 @@ render_templates() {
       return out line
     }
 
+    function read_error(path) {
+      printf "omarchy-theme-set-templates: failed to read %s: %s\n", path, ERRNO > "/dev/stderr"
+      exit 1
+    }
+
     BEGIN {
-      while ((getline row < value_table) > 0) {
+      while ((status = (getline row < value_table)) > 0) {
         sep = index(row, "\037")
         values[substr(row, 1, sep - 1)] = substr(row, sep + 1)
       }
+      if (status < 0) read_error(value_table)
       close(value_table)
 
-      while ((getline row < mix_table) > 0) {
+      while ((status = (getline row < mix_table)) > 0) {
         split(row, field, "\037")
         value = mix_color(field[4], field[5], field[6])
         if (field[3] == "mix_strip") {
@@ -418,6 +473,7 @@ render_templates() {
         }
         values[field[2]] = value
       }
+      if (status < 0) read_error(mix_table)
       close(mix_table)
 
       for (i = 1; i < ARGC; i += 2) {
@@ -425,7 +481,10 @@ render_templates() {
         output = ARGV[i + 1]
         # RT holds the terminator each line was read with, so a template that
         # ends without a newline renders without one, as sed left it.
-        while ((getline line < template) > 0) printf "%s%s", render(line), RT > output
+        while ((status = (getline line < template)) > 0) {
+          printf "%s%s", render(line), RT > output
+        }
+        if (status < 0) read_error(template)
         close(template)
         close(output)
         # A template with no lines still leaves its output file behind.
@@ -439,8 +498,18 @@ render_templates() {
 
 # Only generate dynamic templates for themes with a colors.toml definition
 if [[ -f $COLORS_FILE ]]; then
-  value_table=$(mktemp)
-  mix_table=$(mktemp)
+  value_table=$(mktemp "$NEXT_THEME_DIR/.template-values.XXXXXX") || {
+    echo "omarchy-theme-set-templates: failed to create temporary template data; check available space and quota." >&2
+    exit 1
+  }
+  mix_table=$(mktemp "$NEXT_THEME_DIR/.template-mixes.XXXXXX") || {
+    echo "omarchy-theme-set-templates: failed to create temporary template data; check available space and quota." >&2
+    rm -f "$value_table"
+    exit 1
+  }
+  # Turn a file-size limit into a write error the renderer can report instead
+  # of letting Bash terminate before it aborts the theme switch.
+  trap ':' XFSZ
   declare -A rendered=()
 
   shopt -s nullglob
@@ -475,16 +544,29 @@ if [[ -f $COLORS_FILE ]]; then
   fi
 
   for key in "${!THEME_COLORS[@]}"; do
-    add_template_value "$key" "${THEME_COLORS[$key]}"
+    if ! add_template_value "$key" "${THEME_COLORS[$key]}"; then
+      rm -f "$value_table" "$mix_table"
+      exit 1
+    fi
   done
 
-  add_function_values
-  render_templates
+  if ! add_function_values; then
+    rm -f "$value_table" "$mix_table"
+    exit 1
+  fi
+  if ! render_templates; then
+    echo "omarchy-theme-set-templates: failed to render themed files; check writable space and quota." >&2
+    rm -f "$value_table" "$mix_table"
+    exit 1
+  fi
 
   rm "$value_table" "$mix_table"
 fi
 
 if [[ $ICONS_ONLY != "true" ]]; then
-  apply_shell_section_overrides
+  if ! apply_shell_section_overrides; then
+    echo "omarchy-theme-set-templates: failed to apply shell color overrides." >&2
+    exit 1
+  fi
   omarchy-theme-set-glass "$NEXT_THEME_DIR"
 fi
