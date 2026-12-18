@@ -394,6 +394,179 @@ HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewar
 [[ ! -e $prewarm_log ]] || fail "a wrapper standing in for the browser is not kept running" "$(cat "$prewarm_log")"
 pass "only the browser itself, not a wrapper in its place, is kept running hidden"
 
+# Prewarming waits until omarchy-shell's tray host is answering on D-Bus so
+# Chromium registers its status icon on its single startup attempt.
+tray_tmp="$test_tmp/prewarm-tray"
+tray_home="$tray_tmp/home"
+tray_usr_bin="$tray_tmp/usr-bin"
+tray_mock_bin="$tray_tmp/mock-bin"
+tray_runtime="$tray_tmp/runtime"
+mkdir -p "$tray_home/.config" "$tray_home/.local/share/applications" "$tray_usr_bin" "$tray_mock_bin" "$tray_runtime"
+
+cat >"$tray_home/.local/share/applications/chromium.desktop" <<'EOF'
+[Desktop Entry]
+Exec=chromium %U
+EOF
+cat >"$tray_home/.local/share/applications/firefox.desktop" <<'EOF'
+[Desktop Entry]
+Exec=firefox %u
+EOF
+cat >"$tray_usr_bin/chromium" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >"$OMARCHY_TEST_PREWARM_LAUNCH"
+SH
+cp "$tray_usr_bin/chromium" "$tray_usr_bin/firefox"
+
+real_sleep=$(type -P sleep)
+cat >"$tray_mock_bin/sleep" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_SLEEP_LOG"
+exec "$OMARCHY_TEST_REAL_SLEEP" "$@"
+SH
+cat >"$tray_mock_bin/busctl" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_BUSCTL_LOG"
+printf '%s\n' "${DBUS_SESSION_BUS_ADDRESS-unset}" >"$OMARCHY_TEST_BUSCTL_ENV"
+printf '%s\n' "${XDG_RUNTIME_DIR-unset}" >"$OMARCHY_TEST_BUSCTL_RUNTIME"
+count=0
+[[ -f $OMARCHY_TEST_BUSCTL_COUNT ]] && read -r count <"$OMARCHY_TEST_BUSCTL_COUNT"
+count=$((count + 1))
+printf '%s\n' "$count" >"$OMARCHY_TEST_BUSCTL_COUNT"
+
+# Real busctl fails instead of falling back to $XDG_RUNTIME_DIR/bus when
+# DBUS_SESSION_BUS_ADDRESS is exported as an empty string.
+if [[ ${DBUS_SESSION_BUS_ADDRESS+set} == set && -z $DBUS_SESSION_BUS_ADDRESS ]]; then
+  echo "Failed to connect to user scope bus via local transport: Invalid argument" >&2
+  exit 1
+fi
+if [[ -z ${DBUS_SESSION_BUS_ADDRESS+set} && ! -S ${XDG_RUNTIME_DIR:-}/bus ]]; then
+  echo "Failed to connect to user scope bus via local transport: No such file or directory" >&2
+  exit 1
+fi
+
+case "${OMARCHY_TEST_BUSCTL_MODE:-ready}" in
+  ready)
+    printf 'b true\n'
+    ;;
+  sequence)
+    if (( count == 1 )); then
+      echo "Failed to get property IsStatusNotifierHostRegistered: org.freedesktop.DBus.Error.ServiceUnknown" >&2
+      exit 1
+    elif (( count == 2 )); then
+      printf 'b false\n'
+    else
+      printf 'b true\n'
+    fi
+    ;;
+  never)
+    echo "Failed to get property IsStatusNotifierHostRegistered: org.freedesktop.DBus.Error.ServiceUnknown" >&2
+    exit 1
+    ;;
+esac
+SH
+chmod +x "$tray_usr_bin/chromium" "$tray_usr_bin/firefox" "$tray_mock_bin/sleep" "$tray_mock_bin/busctl"
+
+tray_launch_log="$tray_tmp/launch"
+tray_busctl_log="$tray_tmp/busctl"
+tray_busctl_env="$tray_tmp/busctl.env"
+tray_busctl_runtime="$tray_tmp/busctl.runtime"
+tray_busctl_count="$tray_tmp/busctl.count"
+tray_sleep_log="$tray_tmp/sleep"
+
+set_prewarm_default_browser() {
+  cat >"$tray_home/.config/mimeapps.list" <<EOF
+[Default Applications]
+x-scheme-handler/http=$1
+EOF
+}
+
+run_prewarm_tray() { # [extra env vars via env ...]
+  rm -f "$tray_launch_log" "$tray_busctl_log" "$tray_busctl_env" "$tray_busctl_runtime" "$tray_busctl_count" "$tray_sleep_log"
+  env \
+    HOME="$tray_home" \
+    XDG_CONFIG_HOME="$tray_home/.config" \
+    XDG_CONFIG_DIRS="$tray_tmp/etc" \
+    XDG_DATA_HOME="$tray_home/.local/share" \
+    XDG_DATA_DIRS="$tray_tmp/system" \
+    XDG_CURRENT_DESKTOP="" \
+    XDG_RUNTIME_DIR="$tray_runtime" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=$tray_runtime/bus" \
+    PATH="$tray_mock_bin:$tray_usr_bin:$ROOT/bin:$PATH" \
+    OMARCHY_PREWARM_BIN_DIR="$tray_usr_bin" \
+    OMARCHY_TEST_PREWARM_LAUNCH="$tray_launch_log" \
+    OMARCHY_TEST_BUSCTL_LOG="$tray_busctl_log" \
+    OMARCHY_TEST_BUSCTL_ENV="$tray_busctl_env" \
+    OMARCHY_TEST_BUSCTL_RUNTIME="$tray_busctl_runtime" \
+    OMARCHY_TEST_BUSCTL_COUNT="$tray_busctl_count" \
+    OMARCHY_TEST_SLEEP_LOG="$tray_sleep_log" \
+    OMARCHY_TEST_REAL_SLEEP="$real_sleep" \
+    "$@" \
+    /bin/bash "$ROOT/bin/omarchy-launch-browser-prewarm"
+}
+
+expected_busctl_args="--user --timeout=1 get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher IsStatusNotifierHostRegistered"
+expected_browser_args="--no-startup-window --keep-alive-for-test"
+
+set_prewarm_default_browser chromium.desktop
+
+run_prewarm_tray OMARCHY_TEST_BUSCTL_MODE=ready
+[[ $(cat "$tray_launch_log" 2>/dev/null) == "$expected_browser_args" ]] ||
+  fail "prewarm launches Chromium immediately when tray host is already registered" "$(cat "$tray_launch_log" 2>/dev/null)"
+[[ $(cat "$tray_busctl_log" 2>/dev/null) == "$expected_busctl_args" ]] ||
+  fail "prewarm queries IsStatusNotifierHostRegistered on StatusNotifierWatcher" "$(cat "$tray_busctl_log" 2>/dev/null)"
+[[ $(cat "$tray_busctl_env" 2>/dev/null) == "unix:path=$tray_runtime/bus" ]] ||
+  fail "prewarm preserves an explicit DBUS_SESSION_BUS_ADDRESS" "$(cat "$tray_busctl_env" 2>/dev/null)"
+[[ ! -e $tray_sleep_log ]] ||
+  fail "prewarm does not sleep when tray host is ready on first check" "$(cat "$tray_sleep_log")"
+pass "prewarm launches immediately without sleeping when the tray host is already registered"
+
+run_prewarm_tray OMARCHY_TEST_BUSCTL_MODE=sequence OMARCHY_PREWARM_TRAY_POLL=0.05 OMARCHY_PREWARM_TRAY_TIMEOUT=5
+[[ $(cat "$tray_launch_log" 2>/dev/null) == "$expected_browser_args" ]] ||
+  fail "prewarm launches Chromium once tray host transitions to registered" "$(cat "$tray_launch_log" 2>/dev/null)"
+busctl_calls=$(wc -l <"$tray_busctl_log")
+sleep_calls=$(wc -l <"$tray_sleep_log")
+(( busctl_calls == 3 && sleep_calls == 2 )) ||
+  fail "prewarm polls through ServiceUnknown and false until true" "busctl=$busctl_calls sleep=$sleep_calls"
+pass "prewarm waits through ServiceUnknown and false until the tray host registers"
+
+run_prewarm_tray OMARCHY_TEST_BUSCTL_MODE=never OMARCHY_PREWARM_TRAY_POLL=0.05 OMARCHY_PREWARM_TRAY_TIMEOUT=2
+[[ $(cat "$tray_launch_log" 2>/dev/null) == "$expected_browser_args" ]] ||
+  fail "prewarm still launches Chromium after tray wait times out" "$(cat "$tray_launch_log" 2>/dev/null)"
+busctl_calls=$(wc -l <"$tray_busctl_log")
+sleep_calls=$(wc -l <"$tray_sleep_log")
+(( busctl_calls >= 2 && sleep_calls >= 1 )) ||
+  fail "prewarm retries before timing out when tray host never appears" "busctl=$busctl_calls sleep=$sleep_calls"
+pass "prewarm still launches the browser when waiting for the tray host times out"
+
+run_prewarm_tray DBUS_SESSION_BUS_ADDRESS="" OMARCHY_TEST_BUSCTL_MODE=never
+[[ $(cat "$tray_launch_log" 2>/dev/null) == "$expected_browser_args" ]] ||
+  fail "prewarm launches Chromium immediately when no session bus exists" "$(cat "$tray_launch_log" 2>/dev/null)"
+[[ ! -e $tray_busctl_log && ! -e $tray_sleep_log ]] ||
+  fail "prewarm skips D-Bus polling when no session bus exists" "busctl=$(cat "$tray_busctl_log" 2>/dev/null)"
+
+python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' "$tray_runtime/bus"
+run_prewarm_tray DBUS_SESSION_BUS_ADDRESS="" OMARCHY_TEST_BUSCTL_MODE=ready OMARCHY_PREWARM_TRAY_TIMEOUT=1 OMARCHY_PREWARM_TRAY_POLL=0.05
+rm -f "$tray_runtime/bus"
+[[ $(cat "$tray_launch_log" 2>/dev/null) == "$expected_browser_args" ]] ||
+  fail "prewarm launches Chromium when session bus socket exists with empty DBUS_SESSION_BUS_ADDRESS" "$(cat "$tray_launch_log" 2>/dev/null)"
+[[ $(cat "$tray_busctl_log" 2>/dev/null) == "$expected_busctl_args" ]] ||
+  fail "prewarm polls D-Bus once when XDG_RUNTIME_DIR/bus socket exists" "$(cat "$tray_busctl_log" 2>/dev/null)"
+[[ $(cat "$tray_busctl_env" 2>/dev/null) == "unset" ]] ||
+  fail "prewarm clears an empty DBUS_SESSION_BUS_ADDRESS before calling busctl" "$(cat "$tray_busctl_env" 2>/dev/null)"
+[[ $(cat "$tray_busctl_runtime" 2>/dev/null) == "$tray_runtime" ]] ||
+  fail "prewarm exports XDG_RUNTIME_DIR for busctl socket discovery" "$(cat "$tray_busctl_runtime" 2>/dev/null)"
+[[ ! -e $tray_sleep_log ]] ||
+  fail "prewarm does not sleep when busctl resolves the runtime socket on first check" "$(cat "$tray_sleep_log")"
+pass "prewarm skips D-Bus polling only when no session bus exists and clears an empty address"
+
+set_prewarm_default_browser firefox.desktop
+run_prewarm_tray OMARCHY_TEST_BUSCTL_MODE=never
+[[ ! -e $tray_launch_log ]] ||
+  fail "prewarm does not launch non-Chromium browsers" "$(cat "$tray_launch_log")"
+[[ ! -e $tray_busctl_log && ! -e $tray_sleep_log ]] ||
+  fail "prewarm does not poll D-Bus for non-Chromium browsers" "busctl=$(cat "$tray_busctl_log" 2>/dev/null)"
+pass "prewarm exits before polling D-Bus for a non-Chromium default browser"
+
 # Stopping the service asks the browser to quit: the process that has left the
 # service's cgroup, which behind a vendor wrapper that doesn't pass signals on
 # is the wrapper's child. The fake cgroup.procs lists what stayed in the unit.
