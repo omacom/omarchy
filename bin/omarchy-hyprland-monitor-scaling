@@ -57,18 +57,44 @@ audit_scale_change() {
     "$grandparent_cmd" >>"$SCALE_LOG"
 }
 
-# Hyprland only accepts scales where the mode divides into whole logical
-# pixels (in 1/120 steps), so clean scales are divisors of gcd(w*120, h*120).
-# Round the requested scale up to the nearest clean value.
-clean_scale() {
-  awk -v scale="$1" -v width="$2" -v height="$3" '
+# Clean scales are divisors of gcd(w*120, h*120). For a step, find the nearest
+# clean preset past the current scale in the requested direction.
+scale_for_request() {
+  awk -v requested="$1" -v current="$2" -v width="$3" -v height="$4" -v list="${SCALES[*]}" '
     function gcd(a, b, t) { while (b) { t = a % b; a = b; b = t } return a }
-    BEGIN {
-      g = gcd(width * 120, height * 120)
+    function clean(scale,    k) {
       k = int(scale * 120 + 0.5)
-      if (k > g) k = g
-      while (g % k != 0) k++
-      printf "%g\n", k / 120
+      if (k > divisor) k = divisor
+      while (divisor % k != 0) k++
+      return k / 120
+    }
+    BEGIN {
+      divisor = gcd(width * 120, height * 120)
+      if (requested != "up" && requested != "down") {
+        printf "%g\n", clean(requested)
+        exit
+      }
+
+      count = split(list, presets, " ")
+      # Half a 1/120 step absorbs Hyprland floating-point readback error.
+      slack = 1 / 240
+      if (requested == "up") {
+        for (i = 1; i <= count; i++) {
+          candidate = clean(presets[i])
+          if (candidate > current + slack) {
+            printf "%g\n", candidate
+            exit
+          }
+        }
+      } else {
+        for (i = count; i >= 1; i--) {
+          candidate = clean(presets[i])
+          if (candidate < current - slack) {
+            printf "%g\n", candidate
+            exit
+          }
+        }
+      }
     }'
 }
 
@@ -77,9 +103,8 @@ normalize_scale() {
 }
 
 set_scale() {
-  local requested_scale="$1"
-  local requested="${2:-$requested_scale}"
-  local monitor_info="$(target_monitor_info)"
+  local requested="$1"
+  local monitor_info="$2"
   local active_monitor="$(echo "$monitor_info" | jq -r '.name')"
   local current_scale="$(echo "$monitor_info" | jq -r '.scale')"
   local width="$(echo "$monitor_info" | jq -r '.width')"
@@ -93,7 +118,12 @@ set_scale() {
     exit 1
   fi
 
-  local new_scale="$(clean_scale "$requested_scale" "$width" "$height")"
+  local new_scale
+  new_scale=$(scale_for_request "$requested" "$current_scale" "$width" "$height") || return 1
+  if [[ -z $new_scale ]]; then
+    audit_scale_change "$requested" "$active_monitor" "$current_scale" "$current_scale"
+    return
+  fi
 
   local mode="${width}x${height}@${refresh_rate}"
 
@@ -111,65 +141,6 @@ set_scale() {
   audit_scale_change "$requested" "$active_monitor" "$current_scale" "$new_scale"
 }
 
-scale_from_current() {
-  local direction="${1:-}"
-  local width="${2:-}"
-  local height="${3:-}"
-
-  awk -v direction="$direction" -v list="${SCALES[*]}" -v width="$width" -v height="$height" '
-    function gcd(a, b, t) { while (b) { t = a % b; a = b; b = t } return a }
-    function clean(scale,    g, k) {
-      g = gcd(width * 120, height * 120)
-      k = int(scale * 120 + 0.5)
-      if (k > g) k = g
-      while (g % k != 0) k++
-      return k / 120
-    }
-    NR == 1 { scale = $0; found = 1 }
-    END {
-      if (!found) exit 1
-
-      preset_count = split(list, presets, " ")
-      for (i = 1; i <= preset_count; i++) {
-        effective = clean(presets[i])
-        key = sprintf("%.8f", effective)
-        distance = presets[i] - effective
-        if (distance < 0) distance = -distance
-
-        # Multiple presets can collapse to the same clean scale. Keep only the
-        # closest label so stepping always moves to a distinct effective value.
-        if (!(key in effective_index)) {
-          effective_index[key] = ++n
-          effective_scales[n] = effective
-          scales[n] = presets[i]
-          distances[n] = distance
-        } else {
-          idx = effective_index[key]
-          if (distance < distances[idx]) {
-            scales[idx] = presets[i]
-            distances[idx] = distance
-          }
-        }
-      }
-
-      # Snap to the nearest effective scale first. Hyprland reports floating
-      # point values, so exact comparisons can otherwise get stuck.
-      best = 1; best_diff = 1e9
-      for (i = 1; i <= n; i++) {
-        diff = scale - effective_scales[i]; if (diff < 0) diff = -diff
-        if (diff < best_diff) { best_diff = diff; best = i }
-      }
-
-      if (direction == "next") {
-        print scales[(best < n ? best + 1 : n)]
-      } else if (direction == "previous") {
-        print scales[(best > 1 ? best - 1 : 1)]
-      } else {
-        print scales[best]
-      }
-    }'
-}
-
 MONITOR_NAME=""
 if [[ ${1:-} == "--monitor" ]]; then
   if [[ -z ${2:-} ]]; then
@@ -180,35 +151,25 @@ if [[ ${1:-} == "--monitor" ]]; then
   shift 2
 fi
 
-if [[ ${1:-} != "-h" && ${1:-} != "--help" ]] && ! target_monitor_info >/dev/null; then
+if [[ ${1:-} != "-h" && ${1:-} != "--help" ]] && ! monitor_info=$(target_monitor_info); then
   echo "No such monitor: ${MONITOR_NAME:-focused}" >&2
   exit 1
 fi
 
 case "${1:-}" in
 "")
-  target_monitor_info | jq -r '.scale' | normalize_scale
+  jq -r '.scale' <<<"$monitor_info" | normalize_scale
   ;;
 -h | --help)
   usage
   ;;
-up)
-  monitor_info=$(target_monitor_info)
-  set_scale "$(echo "$monitor_info" | jq -r '.scale' | scale_from_current next \
-    "$(echo "$monitor_info" | jq -r '.width')" "$(echo "$monitor_info" | jq -r '.height')")" "up"
-  ;;
-down)
-  monitor_info=$(target_monitor_info)
-  set_scale "$(echo "$monitor_info" | jq -r '.scale' | scale_from_current previous \
-    "$(echo "$monitor_info" | jq -r '.width')" "$(echo "$monitor_info" | jq -r '.height')")" "down"
-  ;;
-1 | 1.25 | 1.6 | 2 | 3 | 4)
-  set_scale "$1" "$1"
+up | down | 1 | 1.25 | 1.6 | 2 | 3 | 4)
+  set_scale "$1" "$monitor_info"
   ;;
 *)
   if [[ $1 =~ ^[0-9]+([.][0-9]+)?$ ]] &&
     awk -v scale="$1" 'BEGIN { exit !(scale >= 1 && scale <= 4) }'; then
-    set_scale "$1" "$1"
+    set_scale "$1" "$monitor_info"
   else
     usage >&2
     exit 1
