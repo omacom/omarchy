@@ -1,0 +1,5 @@
+# Keep the Apple Studio Display XDR's USB 3.1 hub awake. About 25 seconds after
+# all of the display's USB devices autosuspend, it drops its DisplayPort tunnel
+# and goes dark, while Thunderbolt stays connected. Keeping this one hub awake
+# is enough; the display's other USB devices can still suspend.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="05ac", ATTR{idProduct}=="8012", ATTR{power/control}="on"
