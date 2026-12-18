@@ -58,15 +58,34 @@ grep -qx "sudo -n /usr/bin/systemctl stop bluetooth.service" "$log" ||
   fail "Tiny stops bluetooth.service at login" "$(cat "$log")"
 pass "Tiny lasts across logins, keeps shell/autostart units off, parks audio on its sockets, and stops Bluetooth"
 
-# off from Tiny reboots into the desktop; from the desktop it doesn't.
+# off disarms future boots but keeps this boot marked Tiny until it really
+# ends. A reboot request is asynchronous and can fail after being queued.
 : >"$log"
 tiny off
-[[ ! -e $state/tiny && ! -e $test_tmp/run/omarchy-tiny ]] || fail "off turns Tiny off"
+[[ ! -e $state/tiny && -f $test_tmp/run/omarchy-tiny ]] || fail "off disarms Tiny without clearing the current boot marker"
 grep -qx "omarchy-system reboot" "$log" || fail "off reboots out of Tiny"
+[[ $(tiny status) == "This session is Tiny" ]] || fail "status remains Tiny while the reboot is pending"
+: >"$log"
+tiny take || fail "a login in the same Tiny runtime stays Tiny"
+[[ ! -s $log ]] || fail "take does not repeat Tiny's service setup"
+: >"$log"
+tiny off
+grep -qx "omarchy-system reboot" "$log" || fail "off can retry a reboot that did not happen"
+
+# A state path that cannot be removed must not trigger a reboot.
+mkdir "$state/tiny"
+: >"$log"
+! tiny off >"$test_tmp/off-error" 2>&1 || fail "off refuses to reboot if it cannot disarm Tiny"
+[[ ! -s $log && -f $test_tmp/run/omarchy-tiny ]] || fail "failed disarm leaves the live boot alone"
+rmdir "$state/tiny"
+
+# The runtime marker disappears with the boot, not with the reboot request.
+rm -f "$test_tmp/run/omarchy-tiny"
+! tiny take || fail "the next boot is the desktop"
 : >"$log"
 tiny off
 ! grep -q "reboot" "$log" || fail "off from the desktop doesn't reboot"
-pass "off reboots out of Tiny, and only out of it"
+pass "off disarms future boots and permits retrying a reboot from Tiny"
 
 # omarchy.tiny on the kernel command line makes that boot Tiny alone.
 echo "root=/dev/mapper/root quiet omarchy.tiny" >"$test_tmp/cmdline"
