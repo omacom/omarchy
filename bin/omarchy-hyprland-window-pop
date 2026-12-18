@@ -8,7 +8,7 @@ height=${2:-900}
 x=${3:-}
 y=${4:-}
 
-read -r pinned addr < <(hyprctl activewindow -j | jq -r '"\(.pinned // false) \(.address // "")"')
+read -r pinned fullscreen addr < <(hyprctl activewindow -j | jq -r '"\(.pinned // false) \(.fullscreen // 0) \(.address // "")"')
 [[ -n $addr ]] || exit 0
 window="address:$addr"
 
@@ -58,16 +58,33 @@ else
     move_lua="hl.dsp.window.center({ window = \"$window\" })"
   fi
 
+  # A maximized or fullscreen window keeps its screen size when floated, so
+  # leave both states first. Unset without a mode doesn't clear maximized.
+  unfullscreen=()
+  if [[ $fullscreen != "0" ]]; then
+    unfullscreen=(
+      "hl.dsp.window.fullscreen({ window = \"$window\", mode = \"maximized\", action = \"unset\" })"
+      "hl.dsp.window.fullscreen({ window = \"$window\", action = \"unset\" })"
+    )
+  fi
+
+  # A floating workspace can float this window itself while fullscreen clears.
+  # Toggle would turn that float back off, so force it on.
   status=0
   hypr_batch \
-    "hl.dsp.window.float({ window = \"$window\", action = \"toggle\" })" \
+    "${unfullscreen[@]}" \
+    "hl.dsp.window.float({ window = \"$window\", action = \"on\" })" \
     "hl.dsp.window.resize({ window = \"$window\", x = $width, y = $height })" \
     "$move_lua" \
     "hl.dsp.window.pin({ window = \"$window\" })" \
     "hl.dsp.window.alter_zorder({ window = \"$window\", mode = \"top\" })" \
     "hl.dsp.window.tag({ window = \"$window\", tag = \"+pop\" })" || status=$?
   if (( status == 1 )); then
-    hypr_dispatch "hl.dsp.window.float({ window = \"$window\", action = \"toggle\" })" togglefloating "$window"
+    if [[ $fullscreen != "0" ]]; then
+      hypr_dispatch "${unfullscreen[0]}" fullscreenstate 0 0 set
+      hypr_dispatch "${unfullscreen[1]}" fullscreenstate 0 0 set
+    fi
+    hypr_dispatch "hl.dsp.window.float({ window = \"$window\", action = \"on\" })" setfloating "$window"
     hypr_dispatch "hl.dsp.window.resize({ window = \"$window\", x = $width, y = $height })" resizeactive exact "$width" "$height" "$window"
 
     if [[ -n $x && -n $y ]]; then
