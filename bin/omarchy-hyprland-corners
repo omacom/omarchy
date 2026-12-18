@@ -1,18 +1,20 @@
 #!/bin/bash
 
-# omarchy:summary=Show or set window corners: theme, sharp, or rounded
-# omarchy:args=[theme|sharp|rounded]
+# omarchy:summary=Show or set window corners: theme, sharp, rounded, or squircle
+# omarchy:args=[theme|sharp|rounded|squircle]
 # omarchy:examples=omarchy hyprland corners | omarchy hyprland corners rounded
 
 TOGGLES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
 
-# Sharp and rounded are toggle files loaded after every theme, so they override
-# the corners of whichever theme is current. Theme removes both.
+# Sharp, rounded and squircle are toggle files loaded after every theme, so they
+# override the corners of whichever theme is current. Theme removes them all.
 if (( $# == 0 )); then
   if [[ -f $TOGGLES_DIR/corners-sharp.lua ]]; then
     echo "sharp"
   elif [[ -f $TOGGLES_DIR/corners-rounded.lua ]]; then
     echo "rounded"
+  elif [[ -f $TOGGLES_DIR/corners-squircle.lua ]]; then
+    echo "squircle"
   else
     echo "theme"
   fi
@@ -23,8 +25,9 @@ case $1 in
   theme) LABEL=$(omarchy-i18n corners.followTheme) ;;
   sharp) LABEL=$(omarchy-i18n corners.sharp) ;;
   rounded) LABEL=$(omarchy-i18n corners.rounded) ;;
+  squircle) LABEL=$(omarchy-i18n corners.squircle) ;;
   *)
-    echo "Usage: omarchy-hyprland-corners [theme|sharp|rounded]" >&2
+    echo "Usage: omarchy-hyprland-corners [theme|sharp|rounded|squircle]" >&2
     exit 1
     ;;
 esac
@@ -33,7 +36,7 @@ esac
 if [[ $1 != "theme" ]]; then
   mkdir -p "$TOGGLES_DIR" && cp "$OMARCHY_PATH/default/hypr/toggles/corners-$1.lua" "$TOGGLES_DIR/corners-$1.lua" || exit 1
 fi
-for mode in sharp rounded; do
+for mode in sharp rounded squircle; do
   [[ $mode == "$1" ]] || rm -f "$TOGGLES_DIR/corners-$mode.lua" || exit 1
 done
 
