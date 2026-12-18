@@ -14,7 +14,7 @@ mkdir -p "$mock_bin" "$runtime_dir"
 
 cat >"$mock_bin/omarchy-hyprland-monitor-focused-apple" <<'SH'
 #!/bin/bash
-exit 1
+[[ ${APPLE_MONITOR:-0} == "1" ]]
 SH
 
 cat >"$mock_bin/omarchy-hyprland-monitor-focused" <<'SH'
@@ -32,6 +32,37 @@ cat >"$mock_bin/brightnessctl" <<'SH'
 printf 'brightnessctl %s\n' "$*" >>"$CALL_LOG"
 if [[ $* == *" -m"* ]]; then
   printf 'mock_backlight,backlight,40,40%%\n'
+fi
+SH
+
+cat >"$mock_bin/sudo" <<'SH'
+#!/bin/bash
+exec "$@"
+SH
+
+cat >"$mock_bin/asdcontrol" <<'SH'
+#!/bin/bash
+printf 'asdcontrol %s\n' "$*" >>"$CALL_LOG"
+
+if [[ ${1:-} == "--detect" ]]; then
+  shift
+  for device in "$@"; do
+    [[ $device == "${ASD_DETECT_MISSING:-}" ]] && continue
+    case "$device" in
+    *hiddev5 | *hiddev10) printf '%s: USB Monitor - SUPPORTED.\n' "$device" ;;
+    *hiddev7) printf '%s: USB Monitor - UNSUPPORTED.\n' "$device" ;;
+    esac
+  done
+elif (( $# == 1 )); then
+  case "$1" in
+  *hiddev5) printf 'BRIGHTNESS=%s\n' "${ASD_BRIGHTNESS_5:-24000}" ;;
+  *hiddev10) printf 'BRIGHTNESS=%s\n' "${ASD_BRIGHTNESS_10:-36000}" ;;
+  *) exit 1 ;;
+  esac
+elif (( $# == 3 )) && [[ $2 == "--" ]]; then
+  [[ ${ASD_WRITE_FAIL_DEVICE:-} != "$1" ]]
+else
+  exit 2
 fi
 SH
 
@@ -65,8 +96,86 @@ grep -qF "$test_tmp/drm/card" "$brightness_display" || fail "omarchy-brightness-
 
 run_brightness() {
   CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
+    OMARCHY_BRIGHTNESS_APPLE_DEV_ROOT="$test_tmp/dev" \
+    OMARCHY_BRIGHTNESS_APPLE_SYS_ROOT="$test_tmp/sys" \
     PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
 }
+
+mkdir -p "$test_tmp/dev/usb"
+touch "$test_tmp/dev/usb/hiddev5" "$test_tmp/dev/usb/hiddev7" "$test_tmp/dev/usb/hiddev10"
+add_usb_hid_node() {
+  local node="$1" usb_device="$test_tmp/sys/devices/$2" vendor="$3" product="$4"
+
+  mkdir -p "$usb_device/$2:1.7" "$test_tmp/sys/class/usbmisc/$node"
+  printf '%s\n' "$vendor" >"$usb_device/idVendor"
+  printf '%s\n' "$product" >"$usb_device/idProduct"
+  ln -s "$usb_device/$2:1.7" "$test_tmp/sys/class/usbmisc/$node/device"
+}
+add_usb_hid_node hiddev5 9-1.4 05ac 1114
+add_usb_hid_node hiddev7 3-1 1050 0407
+add_usb_hid_node hiddev10 1-1.4 05ac 1114
+
+if ! brightness=$(APPLE_MONITOR=1 run_brightness --monitor DP-1); then
+  fail "Apple displays report their group brightness"
+fi
+[[ $brightness == "50" ]] || fail "Apple displays report their group brightness" "actual: $brightness"
+APPLE_MONITOR=1 run_brightness --no-osd --monitor DP-1 +5%
+grep -F "asdcontrol $test_tmp/dev/usb/hiddev5 -- 55%" "$call_log" >/dev/null ||
+  fail "Apple brightness is written to the first display"
+grep -F "asdcontrol $test_tmp/dev/usb/hiddev10 -- 55%" "$call_log" >/dev/null ||
+  fail "Apple brightness is written to the second display"
+if grep -F "asdcontrol $test_tmp/dev/usb/hiddev7 -- 55%" "$call_log" >/dev/null; then
+  fail "unsupported HID devices are excluded from the Apple brightness group"
+fi
+pass "Apple displays share one brightness"
+
+(( $(grep -c '^asdcontrol --detect ' "$call_log") == 1 )) || fail "Apple display detection is cached"
+pass "Apple display detection is cached"
+
+apple_cache="$runtime_dir/omarchy-brightness-display-apple.devices"
+printf '%s\n' "$test_tmp/dev/usb/hiddev10 $test_tmp/dev/usb/hiddev5 $test_tmp/dev/usb/hiddev7" \
+  "$test_tmp/dev/usb/hiddev7" >"$apple_cache"
+brightness=$(APPLE_MONITOR=1 run_brightness --monitor DP-1) || fail "a stale Apple display cache is detected again"
+[[ $brightness == "50" ]] || fail "a stale Apple display cache is detected again" "actual: $brightness"
+grep -Fx "$test_tmp/dev/usb/hiddev7" "$apple_cache" >/dev/null && fail "a stale Apple display cache is replaced"
+pass "a stale Apple display cache is detected again"
+
+printf '%s\n' "$test_tmp/dev/usb/hiddev10 $test_tmp/dev/usb/hiddev5 $test_tmp/dev/usb/hiddev7" \
+  "$test_tmp/dev/sda" >"$apple_cache"
+: >"$call_log"
+APPLE_MONITOR=1 run_brightness --monitor DP-1 >/dev/null
+grep -F "asdcontrol $test_tmp/dev/sda" "$call_log" >/dev/null && fail "a cached path outside the HID nodes is not trusted"
+pass "a cached path outside the HID nodes is not trusted"
+
+if APPLE_MONITOR=1 ASD_WRITE_FAIL_DEVICE="$test_tmp/dev/usb/hiddev10" \
+  run_brightness --no-osd --monitor DP-1 55%; then
+  fail "Apple group brightness reports a partial write failure"
+fi
+pass "Apple group brightness reports a partial write failure"
+
+rm -f "$apple_cache"
+APPLE_MONITOR=1 ASD_DETECT_MISSING="$test_tmp/dev/usb/hiddev10" run_brightness --no-osd --monitor DP-1 40%
+: >"$call_log"
+APPLE_MONITOR=1 run_brightness --no-osd --monitor DP-1 45%
+grep -F "asdcontrol $test_tmp/dev/usb/hiddev10 -- 45%" "$call_log" >/dev/null ||
+  fail "a display that misses detection after a replug gets the next change"
+pass "a display that misses detection after a replug gets the next change"
+
+: >"$call_log"
+APPLE_MONITOR=1 run_brightness --no-osd --monitor DP-1 +010%
+grep -F "asdcontrol $test_tmp/dev/usb/hiddev5 -- 60%" "$call_log" >/dev/null ||
+  fail "a step with a leading zero is a decimal step" "$(grep -- ' -- ' "$call_log")"
+pass "a step with a leading zero is a decimal step"
+
+: >"$call_log"
+APPLE_MONITOR=1 ASD_BRIGHTNESS_5=1800 ASD_BRIGHTNESS_10=1800 run_brightness --no-osd --monitor DP-1 +5%
+grep -F "asdcontrol $test_tmp/dev/usb/hiddev5 -- 4%" "$call_log" >/dev/null ||
+  fail "Apple low brightness uses a one-percent step" "$(grep -- ' -- ' "$call_log")"
+: >"$call_log"
+APPLE_MONITOR=1 ASD_BRIGHTNESS_5=3000 ASD_BRIGHTNESS_10=3000 run_brightness --no-osd --monitor DP-1 5%-
+grep -F "asdcontrol $test_tmp/dev/usb/hiddev5 -- 4%" "$call_log" >/dev/null ||
+  fail "Apple low brightness steps down by one percent" "$(grep -- ' -- ' "$call_log")"
+pass "Apple low brightness uses a one-percent step"
 
 brightness=$(run_brightness --monitor DP-1)
 [[ $brightness == "50" ]] || fail "external brightness is converted to a percentage" "actual: $brightness"
