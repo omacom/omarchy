@@ -8,15 +8,38 @@ function normalizePosition(value) {
   return POSITIONS.indexOf(position) >= 0 ? position : "bottom"
 }
 
-// When the dock is out: always, until the workspace has a window, only while
-// the pointer is at its edge, or never. A config from before this setting said
-// autohide instead, which hid it always.
-var VISIBILITIES = ["always", "first-app", "hidden", "off"]
+// When the dock is out: always, until the workspace has a window, dodging
+// overlapping windows, only while the pointer is at its edge, or never. A
+// config from before this setting said autohide instead, which hid it always.
+var VISIBILITIES = ["always", "first-app", "dodge", "hidden", "off"]
 
 function normalizeVisibility(value, autohide) {
   var visibility = String(value || "").trim().toLowerCase()
   if (VISIBILITIES.indexOf(visibility) >= 0) return visibility
   return autohide === true ? "hidden" : "first-app"
+}
+
+var ALIGNS = ["center", "start", "end"]
+
+function normalizeAlign(value) {
+  var align = String(value || "").trim().toLowerCase()
+  return ALIGNS.indexOf(align) >= 0 ? align : "center"
+}
+
+var ICON_SIZES = { small: 28, medium: 36, large: 44 }
+
+function normalizeIconSize(value) {
+  var size = String(value || "").trim().toLowerCase()
+  return ICON_SIZES[size] ? size : "medium"
+}
+
+function iconPixels(size) {
+  return ICON_SIZES[normalizeIconSize(size)] || 36
+}
+
+function rectsOverlap(a, b) {
+  if (!a || !b) return false
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
 }
 
 // The screen edge a point is closest to, for the dock dragged by its apps
@@ -285,6 +308,10 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
+    normalizeAlign: normalizeAlign,
+    normalizeIconSize: normalizeIconSize,
+    iconPixels: iconPixels,
+    rectsOverlap: rectsOverlap,
     isVertical: isVertical,
     nearestEdge: nearestEdge,
     normalizeId: normalizeId,
