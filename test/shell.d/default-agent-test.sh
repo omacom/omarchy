@@ -181,7 +181,7 @@ mkdir -p "$provider_bin" "$test_tmp/provider-state/omarchy/agents/usage" "$test_
 cat >"$provider_bin/opencode" <<'SH'
 #!/bin/bash
 if [[ $1 == "models" ]]; then
-  printf '%s\n' "openrouter/other" "fireworks-ai/accounts/fireworks/models/kimi-k3" "fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash"
+  printf '%s\n' "openrouter/other" "fireworks-ai/accounts/fireworks/models/kimi-k3" "fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash" "moonshot/kimi-k2.5"
 else
   printf '%s\0' opencode "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"
 fi
@@ -195,6 +195,16 @@ mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash"}'*"opencode --auto --standalone" ]] ||
   fail "agent launcher opens a provider in OpenCode on its most-used model: ${launch_args[*]}"
 pass "agent launcher opens a provider in OpenCode on its most-used model"
+
+# Moonshot is one of the providers with no harness of its own; its panel
+# button must open OpenCode on a Moonshot model, using the record's short id.
+echo '{"modelUsage":{"kimi-k2.5":{"inputTokens":5}}}' >"$test_tmp/provider-state/omarchy/agents/usage/moonshot.json"
+: >"$launch_log"
+PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" omarchy-agent --provider moonshot
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"moonshot/kimi-k2.5"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher opens Moonshot in OpenCode on its model: ${launch_args[*]}"
+pass "agent launcher opens Moonshot in OpenCode on its most-used model"
 
 echo '{"recent":[{"providerID":"openrouter","modelID":"other"},{"providerID":"fireworks-ai","modelID":"accounts/fireworks/models/kimi-k3"}]}' \
   >"$test_tmp/provider-state/opencode/model.json"
