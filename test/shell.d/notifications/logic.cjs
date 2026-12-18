@@ -403,15 +403,23 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
   const library = { iconIndex: {}, themeRevision: 0, userIconsPath: '/user/icons/' }
   const scope = { card: { scene: { shell: { appLibrary: library } } }, root: library,
-    Quickshell: { iconPath: name => ['existing', 'slack', 'application-x-executable'].includes(name) ? 'image://icon/' + name : '' },
+    Quickshell: { iconPath: name => ['existing', 'slack', 'steam_icon_2', 'steam_icon_3', 'application-x-executable'].includes(name) ? 'image://icon/' + name : '' },
     Util: { fileUrl: name => 'file://' + name } }
   vm.createContext(scope)
-  vm.runInContext(fn('entryIcon', toast) + '\n' + fn('iconSource', fs.readFileSync(load.dir + '/../../services/AppLibrary.qml', 'utf8')), scope)
+  vm.runInContext(fn('entryIcon', toast) + '\n' + fn('entryFallback', toast) + '\n' + fn('iconSource', fs.readFileSync(load.dir + '/../../services/AppLibrary.qml', 'utf8')) + '\n' + fn('iconFallbackSource', fs.readFileSync(load.dir + '/../../services/AppLibrary.qml', 'utf8')), scope)
   library.iconSource = scope.iconSource
+  library.iconFallbackSource = scope.iconFallbackSource
   assert.equal(scope.entryIcon('late'), '')
-  library.iconIndex = { late: '/icons/late.png', existing: '/icons/other.png', slack: '/user/icons/hicolor/scalable/apps/slack.svg' }
+  const coverTwo = '/home/user/.steam/steam/appcache/librarycache/2/cover.jpg'
+  const coverThree = '/home/user/.steam/steam/appcache/librarycache/3/cover.jpg'
+  library.iconIndex = { late: '/icons/late.png', existing: '/icons/other.png', slack: '/user/icons/hicolor/scalable/apps/slack.svg', steam_icon_2: coverTwo, steam_icon_3: coverThree }
+  library.iconFallbackIndex = { steam_icon_2: '/icons/48x48/apps/steam_icon_2.png' }
   assert.equal(scope.entryIcon('late'), 'file:///icons/late.png')
   assert.equal(scope.entryIcon('existing'), 'image://icon/existing', 'the active theme still wins for system icons')
+  assert.equal(scope.entryIcon('steam_icon_2'), 'file://' + coverTwo, 'an indexed Steam cover wins when an installed fallback exists')
+  assert.equal(scope.entryIcon('steam_icon_3'), 'file://' + coverThree, 'a cover-only Steam alias also wins over the tiny themed file')
+  assert.equal(scope.entryFallback('steam_icon_2'), 'file:///icons/48x48/apps/steam_icon_2.png', 'an installed fallback is exposed for the cover alias')
+  assert.equal(scope.entryFallback('steam_icon_3'), '', 'a cover-only alias does not invent a generic fallback in Toast')
   assert.equal(scope.entryIcon('slack'), 'file:///user/icons/hicolor/scalable/apps/slack.svg?theme=0', 'user icon sets override cached themed lookup')
   library.themeRevision = 2
   assert.equal(scope.entryIcon('slack'), 'file:///user/icons/hicolor/scalable/apps/slack.svg?theme=2', 'user icon sets bust cache on theme switch')

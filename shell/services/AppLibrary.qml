@@ -27,6 +27,10 @@ Item {
   // whenever the app list changes, so newly installed apps get their icon live.
   property var iconIndex: ({})
   property var pendingIconIndex: ({})
+  // Maps a tiny installed icon name to the installed file behind its cached
+  // cover alias, so a corrupt or truncated cache image can fall back to it.
+  property var iconFallbackIndex: ({})
+  property var pendingIconFallbackIndex: ({})
   property bool iconRescanQueued: false
   property bool desktopEntryRescanQueued: false
   property bool deferStartupScans: false
@@ -108,6 +112,30 @@ Item {
       if (resolved.length > 0) return resolved
     }
     return indexedUrl("application-x-executable") || Quickshell.iconPath("application-x-executable", true)
+  }
+
+  // The installed icon behind a cached cover alias is only a fallback for that
+  // resolved alias; mirror iconSource's selection and stop at the candidate the
+  // primary would have chosen.
+  function iconFallbackSource(icon) {
+    var revision = root.themeRevision
+    function fallbackUrl(name) {
+      var path = root.iconFallbackIndex && Object.prototype.hasOwnProperty.call(root.iconFallbackIndex, name) ? root.iconFallbackIndex[name] : ""
+      return path ? Util.fileUrl(path) + (path.indexOf(root.userIconsPath) === 0 ? "?theme=" + revision : "") : ""
+    }
+    var candidates = Array.isArray(icon) ? icon : [icon]
+    for (var i = 0; i < candidates.length; i++) {
+      var value = String(candidates[i] || "")
+      if (value.length === 0) continue
+      if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0 || value.charAt(0) === "/") return ""
+      var indexed = root.iconIndex && Object.prototype.hasOwnProperty.call(root.iconIndex, value) ? root.iconIndex[value] : ""
+      if (indexed) {
+        return fallbackUrl(value)
+          || (indexed.indexOf("/appcache/librarycache/") >= 0 ? root.iconSource("application-x-executable") : "")
+      }
+      if (Quickshell.iconPath(value, true).length > 0) return ""
+    }
+    return ""
   }
 
   // The shell may start before first-install packages have finished placing
@@ -224,9 +252,12 @@ Item {
     // Deduplicating in awk keeps SVG ahead of PNG, preserves XDG directory
     // precedence, prefers Adwaita/AdwaitaLegacy/hicolor over unrelated themes
     // within a directory, picks the largest PNG size, and avoids streaming
-    // thousands of shadowed duplicates into QML.
+    // thousands of shadowed duplicates into QML. Steam games with only a tiny
+    // installed icon use cached cover art as
+    // "steam_icon_<appid>\t<cover>[\t<installed>]", with the installed path
+    // omitted when only the cache has artwork.
     return [
-      'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons");',
+      'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$HOME/.var/app/com.valvesoftware.Steam/.icons" "$HOME/.var/app/com.valvesoftware.Steam/.local/share/icons");',
       'IFS=":" read -ra xdg_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}";',
       'for d in "${xdg_dirs[@]}"; do [[ -n $d ]] && dirs+=("$d/icons"); done;',
       '{',
@@ -235,9 +266,34 @@ Item {
       '    echo;',
       '  done;',
       '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null;',
+      '  steam_caches=("$HOME/.steam/steam/appcache/librarycache" "${XDG_DATA_HOME:-$HOME/.local/share}/Steam/appcache/librarycache" "$HOME/.var/app/com.valvesoftware.Steam/.steam/steam/appcache/librarycache" "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/appcache/librarycache");',
+      '  seen_caches=();',
+      '  for cache in "${steam_caches[@]}"; do',
+      '    [[ -d $cache ]] || continue;',
+      '    duplicate=;',
+      '    for seen in "${seen_caches[@]}"; do',
+      '      if [[ $cache -ef $seen ]]; then duplicate=1; break; fi',
+      '    done;',
+      '    if [[ -n $duplicate ]]; then continue; fi;',
+      '    seen_caches+=("$cache");',
+      '    find -L "$cache" -mindepth 2 -maxdepth 3 -type f -size +0c \\( -name "library_600x900_2x.jpg" -o -name "library_600x900_2x.png" -o -name "library_600x900.jpg" -o -name "library_600x900.png" -o -name "logo_2x.png" -o -name "logo.png" \\) 2>/dev/null;',
+      '    echo;',
+      '  done;',
       '} | awk \'',
       '!length { dir++; next }',
       '{',
+      '  if ($0 ~ /\\/appcache\\/librarycache\\/[0-9]+\\//) {',
+      '    file = $0; sub(/^.*\\//, "", file);',
+      '    app = $0; sub(/^.*\\/librarycache\\//, "", app); sub(/\\/.*/, "", app);',
+      '    if (app !~ /^[0-9]+$/) next;',
+      '    name = "steam_icon_" app;',
+      '    rank = (file ~ /^library_600x900_2x\\.(jpg|png)$/) ? 0 : (file ~ /^library_600x900\\.(jpg|png)$/) ? 1 : (file == "logo_2x.png") ? 2 : 3;',
+      '    if (!(name in fallback) || rank < fallback_rank[name]) {',
+      '      if (!(name in fallback)) fallback_order[++fallback_count] = name;',
+      '      fallback[name] = $0; fallback_rank[name] = rank;',
+      '    }',
+      '    next;',
+      '  }',
       '  name = $0; sub(/^.*\\//, "", name); sub(/\\.[^.]+$/, "", name);',
       '  if (!length(name)) next;',
       '  is_png = !/\\.svg$/;',
@@ -254,18 +310,37 @@ Item {
       '}',
       'END {',
       '  for (i = 1; i <= count; i++) if (!best_png[order[i]]) print best[order[i]];',
-      '  for (i = 1; i <= count; i++) if (best_png[order[i]]) print best[order[i]];',
+      '  for (i = 1; i <= count; i++) {',
+      '    name = order[i];',
+      '    if (best_png[name] && (name in fallback) && best_sz[name] > 0 && best_sz[name] < 128) {',
+      '      if (best[name] != "") print name "\\t" fallback[name] "\\t" best[name];',
+      '      else print name "\\t" fallback[name];',
+      '    }',
+      '    else if (best_png[name]) print best[name];',
+      '  }',
+      '  for (i = 1; i <= fallback_count; i++) {',
+      '    name = fallback_order[i];',
+      '    if (!(name in best)) print name "\\t" fallback[name];',
+      '  }',
       '}\''
     ].join(' ')
   }
 
-  function indexIconLine(path) {
-    var value = String(path || "").trim()
+  function indexIconLine(line) {
+    var value = String(line || "").trim()
     if (value.length === 0) return
     var slash = value.lastIndexOf("/")
     var file = slash >= 0 ? value.slice(slash + 1) : value
     var dot = file.lastIndexOf(".")
     var name = dot > 0 ? file.slice(0, dot) : file
+    var separator = value.indexOf("\t")
+    if (separator > 0 && /^steam_icon_[0-9]+$/.test(value.slice(0, separator))) {
+      name = value.slice(0, separator)
+      var fields = value.slice(separator + 1).split("\t")
+      value = fields[0]
+      if (fields.length > 1 && fields[1].length > 0 && root.pendingIconFallbackIndex[name] === undefined)
+        root.pendingIconFallbackIndex[name] = fields[1]
+    }
     if (name.length > 0 && root.pendingIconIndex[name] === undefined)
       root.pendingIconIndex[name] = value
   }
@@ -332,10 +407,16 @@ Item {
     id: iconIndexScan
     command: ["bash", "-c", root.iconIndexScanCommand()]
     stdout: SplitParser { onRead: function(line) { root.indexIconLine(line) } }
-    onStarted: root.pendingIconIndex = ({})
+    onStarted: {
+      root.pendingIconIndex = ({})
+      root.pendingIconFallbackIndex = ({})
+    }
     // Swapping the property re-evaluates every iconSource() binding, so
     // newly found icons appear without rebuilding the list.
     onExited: {
+      // Publish the fallback map first so a corrupt cover that errors as the
+      // new primary map lands already knows which installed icon to try.
+      root.iconFallbackIndex = root.pendingIconFallbackIndex
       root.iconIndex = root.pendingIconIndex
       if (root.iconRescanQueued) {
         root.iconRescanQueued = false

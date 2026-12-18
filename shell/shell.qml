@@ -488,6 +488,7 @@ ShellRoot {
       _entrySubtext: function(entry) { return shell.appLibrary.entrySubtext(entry) },
       _sortedEntries: function(query) { return shell.appLibrary.sortedEntries(query) },
       _iconSource: function(icon) { return shell.appLibrary.iconSource(icon) },
+      _iconFallbackSource: function(icon) { return shell.appLibrary.iconFallbackSource(icon) },
       _refreshIcons: function() { shell.appLibrary.refreshIcons() },
       _launch: function(desktopId, name) { shell.appLibrary.launch(desktopId, name) },
       _remove: function(desktopId, name) { shell.appLibrary.remove(desktopId, name) }

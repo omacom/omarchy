@@ -303,14 +303,38 @@ Item {
           var indexed = library && library.iconIndex && Object.prototype.hasOwnProperty.call(library.iconIndex, value)
             ? library.iconIndex[value] : ""
           // User icon sets (Papercraft/Arcade) override Qt's cached themed lookup
-          // and carry ?theme= so they redraw live on theme switches.
-          if (indexed && library.userIconsPath && indexed.indexOf(library.userIconsPath) === 0)
-            return library.iconSource(value)
+          // and carry ?theme= so they redraw live on theme switches. An indexed
+          // icon with an installed fallback or a Steam cache cover path is a
+          // cache alias whose sharp cover must win over the tiny themed file.
+          var userIcon = indexed && library.userIconsPath && indexed.indexOf(library.userIconsPath) === 0
+          var installedFallback = library && library.iconFallbackIndex
+            && Object.prototype.hasOwnProperty.call(library.iconFallbackIndex, value)
+          var cacheCover = indexed && indexed.indexOf("/appcache/librarycache/") >= 0
+          if (indexed && (userIcon || installedFallback || cacheCover)) return library.iconSource(value)
           var themed = Quickshell.iconPath(value, true)
           if (themed) return themed
           // Qt can keep missing an installed icon; the app library's index
           // refreshes on app changes and keeps these icons available live.
           return indexed ? library.iconSource(value) : ""
+        }
+
+        function entryFallback(icon) {
+          var value = String(icon || "")
+          if (!value || value.charAt(0) === "/") return ""
+          var library = card.scene && card.scene.shell ? card.scene.shell.appLibrary : null
+          if (!library || typeof library.iconFallbackSource !== "function") return ""
+          // Toast has its own letter fallback; only a real installed icon belongs
+          // in its image sources, not the generic application icon.
+          if (!library.iconFallbackIndex || !Object.prototype.hasOwnProperty.call(library.iconFallbackIndex, value)) return ""
+          return library.iconFallbackSource(value)
+        }
+
+        function firstWithFallback(names, look, fallbackLook) {
+          for (var i = 0; i < names.length; i++) {
+            var found = look(names[i])
+            if (found) return [found, fallbackLook(names[i])]
+          }
+          return ["", ""]
         }
 
         // Only what the sender handed over and what is installed for its source:
@@ -319,24 +343,22 @@ Item {
         readonly property string sent: /^image:\/\/qsimage\/[0-9]+\/[0-9]+$/.test(String(card.row.image || ""))
                                        ? String(card.row.image) : Security.localImageUrl(card.row.image)
 
-        // Best first: the sender's picture, then the icon theme, then a
-        // desktop entry's icon (Icons.candidates has the names). A file that will not load gives way to the next.
-        function firstOf(names, look) {
-          for (var i = 0; i < names.length; i++) {
-            var found = look(names[i])
-            if (found) return found
-          }
-          return ""
-        }
         readonly property var sources: {
           var appsRevision = DesktopEntries.applications.values.length
           var want = Icons.candidates(card.row)
-          var found = [sent,
-            firstOf(want.themed, function(name) { return thumb.entryIcon(name) }),
-            firstOf(want.entries, function(name) {
+          var themed = thumb.firstWithFallback(want.themed,
+            function(name) { return thumb.entryIcon(name) },
+            function(name) { return thumb.entryFallback(name) })
+          var entries = thumb.firstWithFallback(want.entries,
+            function(name) {
               var entry = DesktopEntries.heuristicLookup(name)
               return entry ? thumb.entryIcon(entry.icon) : ""
-            })]
+            },
+            function(name) {
+              var entry = DesktopEntries.heuristicLookup(name)
+              return entry ? thumb.entryFallback(entry.icon) : ""
+            })
+          var found = [sent, themed[0], themed[1], entries[0], entries[1]]
           return found.filter(function(url, i) { return url && found.indexOf(url) === i })
         }
         readonly property string sourcesKey: sources.join("\n")
