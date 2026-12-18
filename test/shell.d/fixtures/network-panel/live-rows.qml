@@ -13,11 +13,27 @@ import "network" as Network
 ShellRoot {
   id: test
   property bool failed: false
+  property Item dnsCursor: null
+  property int wifiIndexBeforeScan: -1
   function check(ok, message) {
     if (!ok) {
       failed = true
       console.log("RESULT fail " + message)
     }
+  }
+
+  function scrollViewport(item) {
+    var viewport = item ? item.parent : null
+    while (viewport && viewport.objectName !== "keyboard-panel-content-viewport")
+      viewport = viewport.parent
+    return viewport
+  }
+
+  function visibleInScrollViewport(item) {
+    var viewport = scrollViewport(item)
+    if (!viewport || !viewport.interactive) return false
+    var y = item.mapToItem(viewport, 0, 0).y
+    return y >= -1 && y + item.height <= viewport.height + 1
   }
 
   component Net: QtObject {
@@ -181,6 +197,66 @@ ShellRoot {
         cancelBtn.clicked()
         check(panel.passwordSsid === "" && rowMouse.cursorShape === Qt.PointingHandCursor, "clicking Cancel closes the password prompt cleanly")
       }
+      panel.testPopup.contentHeight = Style.space(120)
+      panel.testPopup.open = true
+      home.connected = false
+      cafe.connected = false
+      cafe.known = false
+      guest.known = false
+    },
+    function() {
+      panel.selectedIndex = panel.wifiIndexForSsid("Cafe")
+      panel.focusSection = "wifi"
+      panel.cursorActive = true
+    },
+    function() {
+      panel.focusSection = "dns"
+    },
+    function() {
+      test.wifiIndexBeforeScan = panel.selectedIndex
+      test.dnsCursor = panel.testPopup.scrollCursorItem
+      check(test.dnsCursor && test.dnsCursor.hasCursor && test.visibleInScrollViewport(test.dnsCursor),
+        "the selected DNS control is visible in the constrained viewport before the scan")
+      cafe.known = true
+    },
+    function() {
+      check(panel.selectedIndex !== test.wifiIndexBeforeScan && panel.wifiNetworks[panel.selectedIndex].ssid === "Cafe",
+        "the scan moved the existing Wi-Fi selection to a new row")
+      check(panel.focusSection === "dns" && test.dnsCursor && test.dnsCursor.hasCursor
+        && panel.testPopup.scrollCursorItem === test.dnsCursor && test.visibleInScrollViewport(test.dnsCursor),
+        "the scan keeps the selected DNS control visible")
+      panel.testKeys.moveRequested(0, 1)
+    },
+    function() {
+      var cursor = panel.testPopup.scrollCursorItem
+      check(panel.focusSection === "wifi" && cursor && cursor.hasCursor && test.visibleInScrollViewport(cursor),
+        "moving into the Wi-Fi list reveals its selected control")
+      test.wifiIndexBeforeScan = panel.selectedIndex
+      cafe.known = false
+    },
+    function() {
+      var list = panel.testNetworkList
+      check(panel.selectedIndex !== test.wifiIndexBeforeScan && panel.wifiNetworks[panel.selectedIndex].ssid === "Cafe",
+        "a scan moves the active Wi-Fi selection to a new row")
+      check(list.currentIndex === panel.selectedIndex && test.visibleInScrollViewport(list.currentItem),
+        "the active Wi-Fi row stays in view after the move")
+      test.wifiIndexBeforeScan = panel.selectedIndex
+      guest.signalStrength = 0.45
+    },
+    function() {
+      var list = panel.testNetworkList
+      check(panel.selectedIndex === test.wifiIndexBeforeScan && list.currentIndex === panel.selectedIndex
+        && test.visibleInScrollViewport(list.currentItem), "a scan with unchanged ordering keeps the active Wi-Fi row in view")
+      panel.cursorActive = false
+      test.wifiIndexBeforeScan = panel.selectedIndex
+      test.scrollViewport(list).contentY = 0
+      cafe.known = true
+    },
+    function() {
+      check(panel.selectedIndex !== test.wifiIndexBeforeScan && panel.wifiNetworks[panel.selectedIndex].ssid === "Cafe",
+        "a scan can move the Wi-Fi selection while the cursor is inactive")
+      check(test.scrollViewport(panel.testNetworkList).contentY === 0,
+        "a scan leaves the viewport at the top while the cursor is inactive")
       if (!test.failed) console.log("RESULT pass")
       Qt.quit()
     }
