@@ -93,7 +93,7 @@ def without_ctrl_space(text):
 
 def defaults(config_home, fresh=False):
   changed = False
-  files = ["config", "conf/quickphrase.conf", "conf/wayland.conf", "conf/xcb.conf", "conf/pinyin.conf"]
+  files = ["config", "conf/quickphrase.conf", "conf/wayland.conf", "conf/waylandim.conf", "conf/xcb.conf", "conf/pinyin.conf"]
   for name in files:
     target = config_home / "fcitx5" / name
     original = read(target)
@@ -153,7 +153,7 @@ def activation_default():
 @contextmanager
 def transaction(config_home):
   data_home = Path(os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share"))
-  paths = [config_home / "fcitx5" / name for name in ["profile", "config", "conf/quickphrase.conf", "conf/wayland.conf", "conf/xcb.conf", "conf/pinyin.conf"]]
+  paths = [config_home / "fcitx5" / name for name in ["profile", "config", "conf/quickphrase.conf", "conf/wayland.conf", "conf/waylandim.conf", "conf/xcb.conf", "conf/pinyin.conf"]]
   paths += [font_path(config_home), data_home / "dbus-1/services/org.fcitx.Fcitx5.service"]
   before = {path.resolve(): path.read_text() if path.exists() else None for path in paths}
   try:
