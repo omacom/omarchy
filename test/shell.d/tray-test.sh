@@ -27,6 +27,14 @@ assert(tray.ownedByOmarchy({ id: 'superwhisper' }, { left: [], center: [], right
 assert(!tray.ownedByOmarchy({ id: 'superwhisper' }, { left: [], center: [], right: [] }), 'tray keeps superwhisper when its panel widget is absent')
 assert(tray.ownedByOmarchy({ id: 'dropbox' }, { left: [], center: [], right: [{ id: 'omarchy.tray' }], tray: [{ id: 'omarchy.dropbox' }] }), 'tray suppresses dropbox when its widget is in the tray section')
 
+// Prewarmed Chromium-based browsers register chrome_status_icon_* via
+// background mode, while Electron apps also reuse that id prefix.
+assert(tray.ownedByOmarchy({ id: 'chrome_status_icon_1', tooltipTitle: 'Google Chrome' }, { left: [], center: [], right: [] }), 'tray suppresses prewarmed Google Chrome status icon regardless of layout')
+assert(tray.ownedByOmarchy({ id: 'chrome_status_icon_2', title: 'Chromium' }, { left: [], center: [], right: [] }), 'tray suppresses prewarmed Chromium status icon')
+assert(tray.ownedByOmarchy({ id: 'chrome_status_icon_1', tooltipTitle: 'Brave' }, { left: [], center: [], right: [] }), 'tray suppresses prewarmed Brave status icon')
+assert(!tray.ownedByOmarchy({ id: 'chrome_status_icon_1', title: 'Slack', tooltipTitle: 'Slack' }, { left: [], center: [], right: [] }), 'tray keeps Electron apps that share the chrome_status_icon_ id prefix')
+assert(!tray.ownedByOmarchy({ id: 'chrome_status_icon_1', title: '', tooltipTitle: '' }, { left: [], center: [], right: [] }), 'tray keeps unlabeled chrome_status_icon_ items')
+
 // Wine needs a double-click's second activate to see a double-click; a native
 // app that toggles its window on each activate would close again.
 assert(tray.activatesOnDoubleClick({ id: 'wine-0x200d4-0' }), 'a double-click activates a Wine item again')

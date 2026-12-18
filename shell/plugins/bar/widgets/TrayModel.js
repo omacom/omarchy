@@ -37,11 +37,34 @@ var widgetsForTrayItems = [
   { widget: "superwhisper.panel", item: "superwhisper" }
 ]
 
+// omarchy-browser-prewarm keeps the default Chromium-based browser running with
+// --keep-alive-for-test, which puts it into background mode and registers a
+// chrome_status_icon_* tray item. Match the browser name alongside that id
+// prefix because Electron apps also register chrome_status_icon_* items.
+var prewarmedBrowsers = [
+  "google chrome",
+  "chromium",
+  "brave",
+  "brave origin",
+  "microsoft edge"
+]
+
+function isPrewarmedBrowser(item) {
+  if (!item || text(item.id).indexOf("chrome_status_icon_") !== 0) return false
+  var title = text(item.title).trim()
+  var tooltip = text(item.tooltipTitle).trim()
+  for (var i = 0; i < prewarmedBrowsers.length; i++) {
+    if (title === prewarmedBrowsers[i] || tooltip === prewarmedBrowsers[i]) return true
+  }
+  return false
+}
+
 // LocalSend's item shows no state, offers only Open and Quit, and its primary
 // click is a no-op, so Share > Receive is the whole surface. Hiding it by hand
 // doesn't stick either: LocalSend picks a fresh tray id every launch.
 function ownedByOmarchy(item, layout) {
   if (itemNamed(item, "localsend")) return true
+  if (isPrewarmedBrowser(item)) return true
   for (var i = 0; i < widgetsForTrayItems.length; i++) {
     var owner = widgetsForTrayItems[i]
     if (itemNamed(item, owner.item) && layoutHasWidget(layout, owner.widget)) return true
