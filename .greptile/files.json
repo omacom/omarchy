@@ -287,6 +287,15 @@
         "install/hardware/**",
         "migrations/**"
       ]
+    },
+    {
+      "path": "docs/n1x-platform-audit.md",
+      "description": "NVIDIA N1x (aarch64-n1x) unified memory pools/watermark/64kB mTHP and event-driven DSU L3 IRQ/cpuidle tuning",
+      "scope": [
+        "install/hardware/n1x.sh",
+        "bin/omarchy-n1x-hw-tune",
+        "default/systemd/system/omarchy-n1x-hw-tune.service"
+      ]
     }
   ]
 }
