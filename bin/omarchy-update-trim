@@ -36,7 +36,7 @@ sudo cryptsetup refresh --persistent --allow-discards "${options[@]}" "$mapping"
 sudo mount -o remount,discard=async /
 omarchy-notification-dismiss "$(omarchy-i18n trim.offer)" >/dev/null 2>&1 || true
 
-# Gaps under 1 MB hold next to no space, but an SSD that was never trimmed has
-# so many that trimming each can keep it busy for hours.
+# Small gaps are little of the free space and most of the wait: a full trim of a
+# 2 TB SSD spent 23 of its 24 minutes on 52 GB, in pieces of about 100 KB.
 echo "$(omarchy-i18n trim.trimming)"
 sudo fstrim -v -m 1M /
