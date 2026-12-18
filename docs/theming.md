@@ -80,6 +80,8 @@ What this does not cover: a theme distributed as an archive rather than a git re
 
 ## `colors.toml`
 
+Omarchy resolves the theme mode from the first valid source in order of precedence. It tries `mode`, legacy `theme_type`, a `light.mode` file, then the background brightness. Explicit values are case-insensitive and resolve to `light` or `dark`. Omarchy uses `dark` if none of those sources supply a mode.
+
 `colors.toml` provides the palette keys used by templates. Keys are grouped
 semantic-first: accent/selection/muted, then the backgrounds, then the
 foregrounds, then the named colors:

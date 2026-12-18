@@ -13,6 +13,7 @@ themed="$home/.config/omarchy/themed"
 mkdir -p "$next" "$themed"
 
 cat >"$next/colors.toml" <<'EOF'
+mode = "LIGHT"
 accent = "#ff0000"
 foreground = "#e0e0e0"
 background = "#000000"
@@ -76,6 +77,31 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
   [[ -f $next/$name ]] || fail "every built-in template renders ($name)"
 done
 pass "theme templates render every built-in template"
+
+jq -e '.type == "light"' "$next/vscode-theme.json" >/dev/null ||
+  fail "VS Code theme uses the normalized mode"
+jq -e '.base == "light"' "$next/claude.json" >/dev/null ||
+  fail "Claude theme uses the normalized mode"
+jq -e '.appearance == "light"' "$next/t3code.json" >/dev/null ||
+  fail "T3 Code theme uses the normalized mode"
+pass "app themes render a capitalized mode as the lowercase schema value"
+
+mode_file="$test_tmp/mode/colors.toml"
+mkdir -p "${mode_file%/*}"
+check_mode() {
+  local expected=$1
+  shift
+  printf '%s\n' "$@" >"$mode_file"
+  [[ $("$ROOT/bin/omarchy-theme-color" --file "$mode_file" mode) == "$expected" ]] ||
+    fail "theme mode resolves to $expected" "$*"
+}
+check_mode dark 'mode = "DaRk"' 'theme_type = "light"' 'background = "#ffffff"'
+check_mode dark 'mode = "sepia"' 'theme_type = "DARK"' 'background = "#ffffff"'
+check_mode light 'mode = "unknown"' 'background = "#ffffff"'
+check_mode dark 'mode = "unknown"'
+touch "${mode_file%/*}/light.mode"
+check_mode light 'theme_type = "unknown"' 'background = "#000000"'
+pass "unknown theme modes fall through to the next valid mode source"
 
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
