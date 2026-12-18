@@ -177,8 +177,12 @@ choose_theme_background() {
     done
 
     if (( index != -1 )); then
-      next_index=$(((index + 1) % ${#backgrounds[@]}))
-      CHOSEN_THEME_BACKGROUND="${backgrounds[$next_index]}"
+      if [[ ${OMARCHY_THEME_KEEP_BACKGROUND:-} == "1" ]]; then
+        CHOSEN_THEME_BACKGROUND="${backgrounds[$index]}"
+      else
+        next_index=$(((index + 1) % ${#backgrounds[@]}))
+        CHOSEN_THEME_BACKGROUND="${backgrounds[$next_index]}"
+      fi
     else
       CHOSEN_THEME_BACKGROUND="${backgrounds[0]}"
     fi
