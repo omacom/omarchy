@@ -30,6 +30,22 @@ function siteNames(source) {
   return unique(names)
 }
 
+// Foot passes the launcher's app id. Hooks can name the agent directly.
+// Only a known sender can select one of the Agents panel's bundled marks.
+function agentLogo(row, light) {
+  if (row.appIcon && row.appIcon !== row.app && row.appIcon !== "utilities-terminal") return ""
+  if (String(row.groupKey || "").indexOf("web:") === 0) return ""
+  switch (String(row.app || "").toLowerCase()) {
+  case "org.omarchy.claude": case "claude": case "claude code":
+    return "claude.svg"
+  case "org.omarchy.codex": case "codex":
+    return light ? "codex-light.svg" : "codex.svg"
+  case "org.omarchy.agy": case "agy": case "antigravity": case "antigravity cli":
+    return light ? "agy-light.svg" : "agy.svg"
+  }
+  return ""
+}
+
 // What to look for, in order. A site comes first and its browser last, and a
 // site's names only as exact icon names: a fuzzy desktop-entry match on
 // a domain label is how mail.google.com ends up wearing Google Contacts. The

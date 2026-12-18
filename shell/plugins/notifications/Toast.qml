@@ -319,7 +319,7 @@ Item {
         readonly property string sent: /^image:\/\/qsimage\/[0-9]+\/[0-9]+$/.test(String(card.row.image || ""))
                                        ? String(card.row.image) : Security.localImageUrl(card.row.image)
 
-        // Best first: the sender's picture, then the icon theme, then a
+        // Best first: the sender's picture, the agent logo, the icon theme, then a
         // desktop entry's icon (Icons.candidates has the names). A file that will not load gives way to the next.
         function firstOf(names, look) {
           for (var i = 0; i < names.length; i++) {
@@ -331,7 +331,9 @@ Item {
         readonly property var sources: {
           var appsRevision = DesktopEntries.applications.values.length
           var want = Icons.candidates(card.row)
+          var logo = Icons.agentLogo(card.row, Util.luminance(Commons.Color.notifications.background) >= 0.5)
           var found = [sent,
+            logo ? Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/shell/plugins/agents/assets/" + logo) : "",
             firstOf(want.themed, function(name) { return thumb.entryIcon(name) }),
             firstOf(want.entries, function(name) {
               var entry = DesktopEntries.heuristicLookup(name)
