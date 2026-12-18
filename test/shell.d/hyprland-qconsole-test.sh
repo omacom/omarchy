@@ -233,6 +233,13 @@ written = #rules
 handlers["window.open"]()
 assert(#rules == written, "a window opening elsewhere does not rewrite a hidden console")
 
+-- Nor does a hop between screens of different sizes. The rewrite would
+-- recalculate every monitor and scroll a partly visible focused column into view.
+handlers["monitor.focused"](dell)
+assert(#rules == written, "a hop between screens does not rewrite a hidden console")
+handlers["workspace.special_active"]({ name = "special:qconsole" }, dell)
+assert(#rules == written + 1, "the hidden console is refitted once it opens")
+
 -- A console nothing has opened yet has no workspace to read at all, and is
 -- sized as the console the seed is about to put a single agent into.
 workspace = nil
