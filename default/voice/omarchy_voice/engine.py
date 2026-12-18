@@ -59,7 +59,6 @@ from .client import (
   discover_voice_model,
   ensure_voice_model_running,
   installed_voice_languages,
-  voice_model_installing,
 )
 from .destructive import Confirmation, accepts_answer, display_command, question
 from .language import (
@@ -414,9 +413,6 @@ def offer_voice_install(language: str = "", *, check_best: bool = False) -> None
 def set_up_first_voice() -> None:
   """Install the recommended voice in the background, or say why this machine can't run one."""
   language = voice_language()
-  if voice_model_installing():
-    notify_installing(language)
-    return
   candidates = [language]
   # An explicit language never falls back, so an English model wouldn't start Voice there.
   if not language_code(_load_voice_config().get("language")) and language.split("-")[0] != "en":
@@ -444,7 +440,8 @@ def set_up_first_voice() -> None:
     except BlockingIOError:
       notify_installing(candidate)
       return
-    # The installer inherits the lock, so it's held until the download is done.
+    # The installer inherits the lock, so it's held until the download is done. One started
+    # elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself.
     subprocess.Popen(
       ["omarchy-voice", "language", "--install", candidate],
       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

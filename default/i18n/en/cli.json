@@ -597,6 +597,7 @@
   "boot.notice.restoreFailed.body": "Nothing changed: %1",
   "boot.runningSnapshot.title": "Running snapshot %1",
   "boot.runningSnapshot.body": "Changes made now are discarded at the next reboot. Click to make this snapshot the system.",
+  "models.packagesReason": "Local models need these packages to run",
   "voice.modelMissing": "Omarchy Voice",
   "voice.machineUnsupported": "This machine can't run Omarchy Voice",
   "voice.installOffer": "Install the %1 voice?",

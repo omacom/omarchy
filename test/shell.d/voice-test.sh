@@ -2989,8 +2989,8 @@ def resolve_best(*_args, **_kwargs):
   return ("stub",)
 PY
 chmod +x "$first_bin"/omarchy-*
-# A setup that failed earlier leaves this row behind, and must not block another try
-printf '%s\n' '{"models":{"stub":{"kind":"voice","unit":"installing","install":{"phase":"failed"}}}}' \
+# A setup cut off by a reboot leaves this row behind, and must not block another try
+printf '%s\n' '{"models":{"stub":{"kind":"voice","unit":"installing","install":{"phase":"downloading"}}}}' \
   >"$HOME/.local/state/omarchy/agent-local/status.json"
 first_start() {
   OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PATH="$first_bin:$PATH" "$ROOT/bin/omarchy-voice" toggle >/dev/null 2>&1
