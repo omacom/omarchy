@@ -144,8 +144,14 @@ Item {
     sourceComponent: Item {
       id: startupCoverRoot
 
+      readonly property bool plymouthHandoff: String(plymouthStateFile.text() || "").trim().length > 0
       property real logoOpacity: 1
       property real coverOpacity: 1
+      property string logoPhase: "settled"
+      property bool ttfxActive: false
+      property bool revealing: false
+      property bool reverseDone: false
+      property bool fadeDone: false
       property bool coverGraceElapsed: false
 
       readonly property bool readyToReveal: {
@@ -163,12 +169,45 @@ Item {
         }
       }
 
+      function beginTtfxReverse() {
+        logoPhase = "reverse"
+        ttfxBackdropFade.start()
+        reverseFallback.start()
+        quitFallback.start()
+      }
+
       function startReveal() {
+        if (revealing) return
+        revealing = true
         if (Style.reduceMotion) {
           root.endStartup()
           return
         }
-        startupCoverReveal.start()
+        if (ttfxActive && !root.startupSetupPicture) {
+          beginTtfxReverse()
+        } else {
+          startupCoverReveal.start()
+        }
+      }
+
+      function onLogoReversed() {
+        if (!revealing || reverseDone) return
+        reverseDone = true
+        reverseFallback.stop()
+        maybeFinishReveal()
+      }
+
+      function onFadeFinished() {
+        if (!revealing || fadeDone) return
+        fadeDone = true
+        maybeFinishReveal()
+      }
+
+      function maybeFinishReveal() {
+        if (reverseDone && fadeDone) {
+          quitFallback.stop()
+          root.endStartup()
+        }
       }
 
       readonly property var firmwareSplash: {
@@ -206,12 +245,55 @@ Item {
         printErrors: false
       }
 
+      FileView {
+        id: plymouthStateFile
+        path: "/run/omarchy-plymouth-handoff.state"
+        blockLoading: true
+        watchChanges: false
+        printErrors: false
+      }
+
       // If Hyprland monitor metadata is unavailable (e.g. offscreen tests),
       // do not hold up reveal past a brief grace window.
       Timer {
         interval: 250
         running: !startupCoverRoot.readyToReveal
         onTriggered: startupCoverRoot.coverGraceElapsed = true
+      }
+
+      SequentialAnimation {
+        id: ttfxBackdropFade
+
+        PauseAnimation {
+          duration: Style.duration(60)
+        }
+
+        ScriptAction {
+          script: root.releaseStartupIntro()
+        }
+
+        NumberAnimation {
+          target: startupCoverRoot
+          property: "coverOpacity"
+          to: 0
+          duration: Style.duration(220)
+          easing.type: Easing.OutCubic
+        }
+
+        onFinished: startupCoverRoot.onFadeFinished()
+      }
+
+      Timer {
+        id: reverseFallback
+        interval: 500
+        onTriggered: startupCoverRoot.onLogoReversed()
+      }
+
+      // Hard ceiling so the invisible overlay can never linger and hide the cursor.
+      Timer {
+        id: quitFallback
+        interval: 900
+        onTriggered: root.endStartup()
       }
 
       // Two-stage dissolve through the splash background: the OMARCHY
@@ -301,18 +383,45 @@ Item {
               smooth: false
               cache: false
             }
+          }
+
+          // Sibling above the backdrop so a transparent TTFX logo can dissolve
+          // in reverse directly over the emerging desktop or intro with no
+          // opaque box.
+          Item {
+            anchors.fill: parent
+            opacity: startupCoverRoot.logoOpacity
 
             Loader {
               id: startupCoverLogo
               active: !root.startupSetupPicture
-              anchors.centerIn: parent
-              opacity: startupCoverRoot.logoOpacity
-              layer.enabled: true
-              width: Math.min(810, Math.max(0, parent.width / startupCoverPanel.splashUnit - 80)) * startupCoverPanel.splashUnit
-              height: width * 19 / 81
+              layer.enabled: !startupCoverRoot.ttfxActive
+              // When handing off from Plymouth (ttfx-plymouth.so), match Plymouth's
+              // exact 162x20 geometry (827px container -> integer cellHeight 10*dpr
+              // at y = floor((H - h) * 9 / 20)) so there is zero shift before the
+              // reverse dissolve. On omarchy-splashd boots, keep the 810px centered
+              // geometry.
+              width: startupCoverRoot.plymouthHandoff
+                ? Math.min(827 * startupCoverPanel.splashUnit, Math.max(0, parent.width - 80))
+                : Math.min(810, Math.max(0, parent.width / startupCoverPanel.splashUnit - 80)) * startupCoverPanel.splashUnit
+              height: startupCoverRoot.plymouthHandoff
+                ? Math.min(Math.round(200 * startupCoverPanel.splashUnit), Math.round(width * 20 / (162 * 0.51)))
+                : width * 19 / 81
+              x: Math.round((parent.width - width) / 2)
+              y: startupCoverRoot.plymouthHandoff
+                ? Math.floor((parent.height - height) * 9 / 20)
+                : Math.round((parent.height - height) / 2)
               source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
               onLoaded: {
                 item.color = Qt.binding(() => Commons.Color.splashAccent)
+                item.background = Qt.binding(() => Commons.Color.splashBackground)
+                item.phase = Qt.binding(() => startupCoverRoot.logoPhase)
+                item.reverseDuration = Qt.binding(() => Style.duration(280))
+                if (item.ttfxReady) startupCoverRoot.ttfxActive = true
+                item.ttfxReadyChanged.connect(() => {
+                  if (startupCoverLogo.item && startupCoverLogo.item.ttfxReady) startupCoverRoot.ttfxActive = true
+                })
+                item.reverseFinished.connect(() => startupCoverRoot.onLogoReversed())
               }
             }
           }
