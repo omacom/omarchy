@@ -110,13 +110,12 @@ chmod +x "$fake_bin/quickshell" "$fake_bin/systemd-cat" "$fake_bin/hyprctl" "$fa
 # A bound AF_UNIX socket is the only file that passes -S, and it is what a live
 # compositor leaves in place while it is too busy to answer. Sandboxes that deny
 # the bind get the fixture skipped rather than a failure.
-runtime_dir="$test_tmp/run"
 signature="test-instance"
-mkdir -p "$runtime_dir/hypr/$signature"
+mkdir -p "$launch_runtime/hypr/$signature"
 socket_bound=1
 if command -v python3 >/dev/null; then
   python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' \
-    "$runtime_dir/hypr/$signature/.socket.sock" 2>/dev/null || socket_bound=0
+    "$launch_runtime/hypr/$signature/.socket.sock" 2>/dev/null || socket_bound=0
 else
   socket_bound=0
 fi
@@ -152,7 +151,6 @@ launch_shell() {
   OMARCHY_TEST_HYPRCTL_MISSES="${3:-0}" \
   OMARCHY_TEST_HYPRCTL_SIGNAL_ON_SUCCESS="${5:-0}" \
   OMARCHY_TEST_HYPRCTL_MISS_COUNT="$hyprctl_misses" \
-  XDG_RUNTIME_DIR="$runtime_dir" \
   HYPRLAND_INSTANCE_SIGNATURE="${4:-}" \
     timeout 30 "$launch_shell_bin"
 }
@@ -278,7 +276,7 @@ if (( socket_bound )); then
   OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
   OMARCHY_TEST_HYPRCTL_MISSES=1000 \
   OMARCHY_TEST_HYPRCTL_MISS_COUNT="$hyprctl_misses" \
-  XDG_RUNTIME_DIR="$runtime_dir" \
+  XDG_RUNTIME_DIR="$launch_runtime" \
   HYPRLAND_INSTANCE_SIGNATURE="$signature" \
     "$launch_shell_bin" &
   launch_pid=$!
