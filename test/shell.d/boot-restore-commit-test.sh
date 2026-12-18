@@ -154,12 +154,38 @@ pass "a clean current swapfile cannot hide a legacy hibernation image"
 mkdir -p "$test_tmp/top/@/etc" "$test_tmp/staged/etc/cmdline.d"
 printf 'UUID=root / btrfs subvol=@ 0 0\nUUID=root /swap btrfs subvol=@swap 0 0\n/swap/swapfile none swap noauto,pri=0 0 0\n' >"$test_tmp/top/@/etc/fstab"
 printf 'UUID=snapshot / btrfs subvol=@ 0 0\nUUID=root /swap btrfs subvol=/@/swap,subvolid=257 0 0\n/swap/swapfile none swap defaults 0 0\nother /data ext4 defaults 0 2\n' >"$test_tmp/staged/etc/fstab"
-bash -c '
-  set -euo pipefail
-  source "$1/functions"
-  TOP=$1/top
-  restore_swap_mount "$1/staged"
-' _ "$test_tmp" || fail "restore updates the snapshot swap mount"
+# Use real offline systemctl enablement, not a stub: without the service and
+# its Requires links an older snapshot never switches its noauto swap on.
+live_units=$test_tmp/top/@/etc/systemd/system
+mkdir -p "$live_units/systemd-logind.service.d" "$test_tmp/staged/etc/systemd/system"
+cp "$ROOT/default/systemd/system/omarchy-hibernate-swap.service" "$live_units/"
+cp "$ROOT/default/systemd/system/systemd-logind.service.d/10-omarchy-hibernate-swap.conf" "$live_units/systemd-logind.service.d/"
+printf '[Service]\nEnvironment=KEEP_ME=1\n' >"$test_tmp/staged/etc/systemd/system/local.service"
+restore_mount() {
+  bash -c '
+    set -euo pipefail
+    source "$1/functions"
+    TOP=$1/top
+    restore_swap_mount "$1/staged"
+  ' _ "$test_tmp"
+}
+cp "$test_tmp/staged/etc/fstab" "$test_tmp/fstab.before"
+mv "$live_units/omarchy-hibernate-swap.service" "$test_tmp/hibernate.service"
+if restore_mount 2>"$test_tmp/policy.err"; then
+  fail "a missing live hibernation service must not install an unusable noauto policy"
+fi
+cmp -s "$test_tmp/fstab.before" "$test_tmp/staged/etc/fstab" || fail "failed policy installation leaves fstab unchanged"
+mv "$test_tmp/hibernate.service" "$live_units/omarchy-hibernate-swap.service"
+restore_mount 2>"$test_tmp/policy.err" || fail "restore updates the snapshot swap mount" "$(cat "$test_tmp/policy.err")"
+for unit in systemd-hibernate systemd-hybrid-sleep systemd-suspend-then-hibernate; do
+  link=$test_tmp/staged/etc/systemd/system/$unit.service.requires/omarchy-hibernate-swap.service
+  [[ $(readlink "$link") == /etc/systemd/system/omarchy-hibernate-swap.service ]] || fail "restored $unit requires the hibernation swap service"
+done
+cmp -s "$live_units/omarchy-hibernate-swap.service" "$test_tmp/staged/etc/systemd/system/omarchy-hibernate-swap.service" &&
+  cmp -s "$live_units/systemd-logind.service.d/10-omarchy-hibernate-swap.conf" "$test_tmp/staged/etc/systemd/system/systemd-logind.service.d/10-omarchy-hibernate-swap.conf" &&
+  [[ -f $test_tmp/staged/etc/systemd/system/local.service ]] || fail "restore carries the complete noauto policy without losing other units"
+pass "older snapshots receive the noauto service, all three enablement links and logind settings"
+
 grep -Fxq 'UUID=snapshot / btrfs subvol=@ 0 0' "$test_tmp/staged/etc/fstab" &&
   grep -Fxq 'other /data ext4 defaults 0 2' "$test_tmp/staged/etc/fstab" &&
   grep -Fxq '/swap/swapfile none swap noauto,pri=0 0 0' "$test_tmp/staged/etc/fstab" &&
