@@ -166,6 +166,7 @@ string on a miss.
     "id": "omarchy.bar",
     "position": "top",
     "background": "none",
+    "locked": true,
     "layout": {
       "left":        [ { "id": "omarchy.menu" } ],
       "centerBegin": [ { "id": "omarchy.indicators" } ],
