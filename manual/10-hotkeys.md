@@ -429,7 +429,7 @@ Ghostty is one of the [terminals](25-terminal.md) you can install using _Install
 
 ## Quick Emojis
 
-You can use `Super + Ctrl + E` to show a complete emoji picker that types your pick straight into the app you're in, or you can use these quick access options. Press `Shift + CapsLock`, let go, then type the two keys that follow.
+You can use `Super + Ctrl + E` to show a complete emoji picker that types your pick straight into the app you're in. The picker searches by English and Russian keywords. You can also use these quick access options. Press `Shift + CapsLock`, let go, then type the two keys that follow.
 
 | Hotkey       | EM | Clue       |
 | ------------ | -- | ---------- |
