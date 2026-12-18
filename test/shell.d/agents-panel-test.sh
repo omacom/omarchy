@@ -356,6 +356,27 @@ assertEqual(unavailable(0, [tooBig, { kind: 'text', available: true }], {}), fal
 assertEqual(unavailable(1, [tooBig], {}), false, 'an existing local setup takes the place of the incompatibility message')
 assertEqual(unavailable(0, [tooBig], { old: { kind: 'text', fits: true, unit: 'inactive' } }), false,
   'an installed local model that can still start takes precedence over the latest catalog')
+const buildUnavailable = new Function(fn('buildUnavailableLocalModels') + '\nreturn buildUnavailableLocalModels')()
+assertDeepEqual(buildUnavailable(null), [], 'buildUnavailableLocalModels returns empty list while loading')
+assertDeepEqual(buildUnavailable([{ kind: 'image', available: false, name: 'FLUX' }]), [], 'buildUnavailableLocalModels ignores non-text recipes')
+const deduped = buildUnavailable([
+  { id: 'qwen-gufo', kind: 'text', available: false, name: 'Qwen3.8 27B', vendor: 'qwen', reason: 'runtime gufo can\'t run on amd-gfx803' },
+  { id: 'qwen-tf', kind: 'text', available: false, name: 'Qwen3.8 27B', vendor: 'qwen', reason: 'runtime tensorfold can\'t run on amd-gfx803' },
+  { id: 'big-mem', kind: 'text', available: false, name: 'Big Model', vendor: 'zai', reason: 'needs 32 GiB GPU-addressable memory, this GPU has 4.0' },
+  { id: 'inkling-gufo', kind: 'text', available: false, name: 'Inkling 2 Mini', vendor: 'thinkingmachines', reason: 'runtime gufo can\'t run on amd-gfx803' },
+  { id: 'inkling-llama', kind: 'text', available: false, name: 'Inkling 2 Mini', vendor: 'thinkingmachines', reason: 'needs 15 GiB GPU-addressable memory, this GPU has 4.0' },
+  { id: 'retired-one', kind: 'text', available: false, retired: true, name: 'Old Model', vendor: 'local', reason: 'retired' },
+  { id: 'fitting-one', kind: 'text', available: true, name: 'Fits', vendor: 'local', reason: '' }
+])
+assertDeepEqual(
+  deduped.map(m => [m.name, m.vendor, m.reason]),
+  [
+    ['Inkling 2 Mini', 'thinkingmachines', 'needs 15 GiB GPU-addressable memory, this GPU has 4.0'],
+    ['Big Model', 'zai', 'needs 32 GiB GPU-addressable memory, this GPU has 4.0'],
+    ['Qwen3.8 27B', 'qwen', 'runtime gufo can\'t run on amd-gfx803']
+  ],
+  'buildUnavailableLocalModels deduplicates by name, prefers memory shortfall reasons, sorts closest memory first, and skips retired/available recipes'
+)
 const builtDiscrete = build(
   { d: { recipe: 'd', kind: 'text', unit: 'inactive' } },
   [],
@@ -799,4 +820,46 @@ assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'prov
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
+
+// Unavailable local model tiles are keyboard-reachable so keyboard users can
+// read per-model reasons via tooltips, and the More tile follows when they
+// overflow one grid row.
+const localMoreNav = evalKeyNav({
+  picking: true,
+  addStage: 'pick',
+  addMore: '',
+  addColumns: 4,
+  addGroup: () => [],
+  ownModelOffers: [],
+  unavailableLocalModels: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }, { name: 'E' }]
+})
+assertDeepEqual(
+  localMoreNav.keyRows[1].map(stop => stop.kind + ':' + stop.index),
+  ['unavailableLocal:0', 'unavailableLocal:1', 'unavailableLocal:2', 'moreLocal:0'],
+  'overflowing unavailable local models expose 3 tile stops followed by moreLocal'
+)
+localMoreNav.moveKey(0, 1) // lights hero
+localMoreNav.moveKey(0, 1) // lands on unavailableLocal:0
+assertDeepEqual(localMoreNav.keyTarget, { kind: 'unavailableLocal', index: 0 }, 'Down lands on the first unavailable local model tile')
+localMoreNav.moveKey(1, 0)
+localMoreNav.moveKey(1, 0)
+localMoreNav.moveKey(1, 0)
+assertEqual(localMoreNav.keyTarget.kind, 'moreLocal', 'Right reaches the local models More tile')
+localMoreNav.activateSelection()
+assertEqual(localMoreNav.addMore, 'moreLocalModels', 'activating moreLocal targets the local models More sheet')
+assertEqual(localMoreNav.addStage, 'more', 'activating moreLocal opens the More stage')
+
+const compactLocalNav = evalKeyNav({
+  picking: true,
+  addStage: 'pick',
+  addColumns: 4,
+  addGroup: () => [],
+  ownModelOffers: [],
+  unavailableLocalModels: [{ name: 'A' }, { name: 'B' }, { name: 'C' }]
+})
+assertDeepEqual(
+  compactLocalNav.keyRows[1].map(stop => stop.kind + ':' + stop.index),
+  ['unavailableLocal:0', 'unavailableLocal:1', 'unavailableLocal:2'],
+  'compact unavailable local models expose each tile to keyboard navigation without a More stop'
+)
 JS
