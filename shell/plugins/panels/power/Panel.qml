@@ -494,7 +494,9 @@ Panel {
     readonly property string labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
     readonly property real visualIconSize: Style.bar.iconSize
     readonly property real canvasSize: Math.max(visualIconSize, Style.bar.iconCanvas)
-    readonly property real modifierSize: Math.round(visualIconSize * 0.72)
+    // The lightning bolt is narrow (aspect ~0.54), so give it a taller box to
+    // match the visual weight of the square/wide modifiers (leaf, speedometer, plus).
+    readonly property real modifierSize: Math.round(visualIconSize * (modifierIcon === "󱐋" ? 0.92 : 0.72))
     readonly property real modifierGap: Style.space(2)
     readonly property bool showModifier: modifierIcon !== ""
     readonly property real labelWidthPart: label.visible ? label.implicitWidth + Style.space(6) : 0

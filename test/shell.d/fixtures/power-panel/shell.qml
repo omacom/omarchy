@@ -181,6 +181,7 @@ ShellRoot {
     root.assertEqual(modifierGlyph.text, "󰓅", "performance displays speedometer modifier")
     root.assertTrue(Math.abs(baseGlyph.paintedHeight - balancedBaseHeight) < 0.5,
       "battery glyph keeps full height in performance")
+    var standardModifierHeight = modifierGlyph.paintedHeight
 
     // 4. Charging on AC splits bolt modifier and keeps full battery height
     panel.onBatterySource = false
@@ -191,6 +192,8 @@ ShellRoot {
     root.assertEqual(modifierGlyph.text, "󱐋", "charging displays lightning-bolt modifier")
     root.assertTrue(Math.abs(baseGlyph.paintedHeight - balancedBaseHeight) < 0.5,
       "battery glyph keeps full height while charging")
+    root.assertTrue(modifierGlyph.paintedHeight > standardModifierHeight,
+      "narrow charging bolt renders taller than square/wide modifiers (bolt=" + modifierGlyph.paintedHeight + ", standard=" + standardModifierHeight + ")")
 
     // 5. PendingDischarge on AC triggers chargeThresholdActive and plus modifier
     panel.activeChargeLimit = "on"
