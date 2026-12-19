@@ -1165,6 +1165,16 @@ try:
 except ComputerError as e:
   assert "agent's workspace" in str(e), str(e)
 workspace._runs_program = real_runs_program
+from unittest.mock import patch
+hypr.windows = lambda: [win("0xorigin", workspace="special:agent", pid=43, **{"class": "brave-origin"})]
+with patch.object(workspace.os, "readlink", return_value="/opt/brave-origin-bin/brave"):
+  try:
+    workspace.launch(["brave-origin", "https://example.com"], True, timeout=0.05)
+    raise AssertionError("a second hidden Brave Origin launch should be refused")
+  except ComputerError as e:
+    assert "agent's workspace" in str(e), str(e)
+with patch.object(workspace.os, "readlink", return_value="/opt/brave-bin/brave"):
+  assert workspace._running("brave-origin", agent_only=True) is None
 # Running without a window, as an app resident in the tray, counts too.
 workspace.shutil.which = real_which
 hypr.windows = lambda: []

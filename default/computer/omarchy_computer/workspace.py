@@ -112,7 +112,10 @@ def exec_lua(argv: list, hidden: bool) -> str:
 
 def _runs_program(pid, program: str) -> bool:
   path = shutil.which(program)
-  wanted = {os.path.realpath(path) if path else None, os.path.basename(program)}
+  name = os.path.basename(program)
+  wanted = {os.path.realpath(path) if path else None, name}
+  if name == "brave-origin":
+    wanted.add("/opt/brave-origin-bin/brave")
   try:
     exe = os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)")  # a program upgraded under a running copy
   except (OSError, TypeError):
