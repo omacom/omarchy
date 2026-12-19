@@ -308,7 +308,7 @@ def main():
     saved = setup.values(setup.read(keyboard_path()))
     index = default_index(keyboard_selection(), saved)
     if index:
-      activate_layout(saved["XKBLAYOUT"], saved["XKBVARIANT"], index)
+      activate_layout(saved["XKBLAYOUT"], saved.get("XKBVARIANT", ""), index)
     return
   if sys.argv[1:2] == ["seed-language"] and len(sys.argv) == 3:
     seed_language(sys.argv[2])
