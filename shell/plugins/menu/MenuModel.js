@@ -499,6 +499,7 @@ var GUARD_READERS = [
   "omarchy-dock position",
   "omarchy-dock visibility",
   "omarchy-hyprland-corners",
+  "omarchy-hyprland-pointer-speed",
   "omarchy-hyprland-window-transparency",
   "omarchy-hyprland-workspace-layout-default",
   "omarchy-region",

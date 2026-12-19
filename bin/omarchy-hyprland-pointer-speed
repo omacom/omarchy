@@ -1,0 +1,60 @@
+#!/bin/bash
+
+# omarchy:summary=Show or set the pointer speed: slowest, slow, normal, fast, or fastest
+# omarchy:args=[slowest|slow|normal|fast|fastest]
+# omarchy:examples=omarchy hyprland pointer speed | omarchy hyprland pointer speed fast
+
+# The speed is Hyprland's input sensitivity (-1 to 1, 0 being the default),
+# saved as that number in a state file that default/hypr/pointer-speed.lua
+# applies after hypr/input.lua. So a level picked here wins over the file, and
+# until one is picked normal (no saved file) leaves input.lua in charge.
+STATE_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/input/pointer-speed"
+
+current_level() {
+  local value=""
+  [[ -r $STATE_FILE ]] && read -r value <"$STATE_FILE" || true
+  case $value in
+    -0.5) echo slowest ;;
+    -0.25) echo slow ;;
+    0.25) echo fast ;;
+    0.5) echo fastest ;;
+    *) echo normal ;;
+  esac
+}
+
+if (( $# == 0 )); then
+  current_level
+  exit 0
+fi
+
+case $1 in
+  normal) LABEL=$(omarchy-i18n pointerSpeed.normal) ;;
+  slowest) LABEL=$(omarchy-i18n pointerSpeed.slowest) ;;
+  slow) LABEL=$(omarchy-i18n pointerSpeed.slow) ;;
+  fast) LABEL=$(omarchy-i18n pointerSpeed.fast) ;;
+  fastest) LABEL=$(omarchy-i18n pointerSpeed.fastest) ;;
+  *)
+    echo "Usage: omarchy-hyprland-pointer-speed [slowest|slow|normal|fast|fastest]" >&2
+    exit 1
+    ;;
+esac
+
+# A save that fails leaves the level already chosen in place: normal only drops
+# the file once nothing is in the way, and any other level replaces it with one
+# rename of a complete temporary file.
+if [[ $1 == normal ]]; then
+  rm -f "$STATE_FILE" || exit 1
+else
+  case $1 in
+    slowest) value=-0.5 ;;
+    slow) value=-0.25 ;;
+    fast) value=0.25 ;;
+    fastest) value=0.5 ;;
+  esac
+  mkdir -p "${STATE_FILE%/*}" || exit 1
+  printf '%s\n' "$value" >"$STATE_FILE.tmp" || exit 1
+  mv -f "$STATE_FILE.tmp" "$STATE_FILE" || exit 1
+fi
+
+omarchy-restart-hyprctl
+omarchy-notification-send -g 󰍽 "$LABEL"
