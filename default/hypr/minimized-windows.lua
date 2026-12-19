@@ -13,6 +13,9 @@
 local STORE = "minimized"
 local STORE_WORKSPACE = "special:" .. STORE
 
+-- Leaving a sliding workspace can leave Hyprland drawing the window offset.
+hl.workspace_rule({ workspace = STORE_WORKSPACE, animation = "fade" })
+
 local M = {}
 
 local function in_store(window)
