@@ -1,14 +1,46 @@
 #!/bin/bash
 
 # omarchy:summary=Install the Tailscale mesh VPN service and a web app for the Tailscale Admin Console.
+# omarchy:args=[--login-server <url>]
+# omarchy:examples=omarchy install service tailscale | omarchy install service tailscale --login-server https://headscale.example.com
 # omarchy:requires-sudo=true
+
+# --login-server signs in to a control server of your own, like Headscale,
+# instead of Tailscale's. Its admin console isn't Tailscale's, so the web app
+# for that is left out.
+usage() {
+  echo "Usage: omarchy-install-service-tailscale [--login-server <url>]" >&2
+  exit 1
+}
+
+login_server=""
+if (($# > 0)); then
+  case "$1" in
+    --login-server) (($# == 2)) || usage; login_server="$2" ;;
+    --login-server=*) (($# == 1)) || usage; login_server="${1#--login-server=}" ;;
+    *) usage ;;
+  esac
+  # The scheme in lower case, no trailing slash, and a host to sign in to.
+  login_server="${login_server%/}"
+  scheme="${login_server%%://*}"
+  login_server="${scheme,,}://${login_server#*://}"
+  if [[ ! $login_server =~ ^https?://[^/[:space:]]+[^[:space:]]*$ || $login_server == *[\\\"\']* ]]; then
+    echo "The login server must be a URL, like https://headscale.example.com." >&2
+    exit 1
+  fi
+fi
+
+up_args=(--accept-routes)
+if [[ -n $login_server ]]; then
+  up_args+=(--login-server="$login_server")
+fi
 
 echo -e "\nInstalling Tailscale..."
 omarchy-pkg-add tailscale
 
 echo -e "\nStarting Tailscale..."
 sudo systemctl enable --now tailscaled.service
-sudo tailscale up --accept-routes
+sudo tailscale up "${up_args[@]}"
 
 echo -e "\nAllowing $USER to manage Tailscale..."
 sudo tailscale set --operator="$USER"
@@ -19,4 +51,6 @@ systemctl --user enable --now omarchy-tailscale-receive.service
 echo -e "\nAdding Tailscale to the bar..."
 omarchy-plugin-enable omarchy.tailscale
 
-omarchy-webapp-install "Tailscale" "https://login.tailscale.com/admin/machines" https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/tailscale-light.png
+if [[ -z $login_server ]]; then
+  omarchy-webapp-install "Tailscale" "https://login.tailscale.com/admin/machines" https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/tailscale-light.png
+fi
