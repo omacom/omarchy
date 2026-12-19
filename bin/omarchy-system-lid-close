@@ -19,4 +19,11 @@ if omarchy-hw-laptop-closed && ! omarchy-hw-external-monitors && ! omarchy-secur
   omarchy-system-lock >/dev/null 2>&1 || true
 fi
 
+# Blank Apple T2 Touch Bar OLED immediately on lid close (undocked or docked
+# clamshell) so HandleLidSwitchExternalPower=ignore never leaves it lit inside
+# a closed lid.
+if omarchy-hw-laptop-closed && [[ -d /sys/class/backlight/appletb_backlight ]]; then
+  brightnessctl -d appletb_backlight set 0 >/dev/null 2>&1 || true
+fi
+
 omarchy-hyprland-monitor-clamshell

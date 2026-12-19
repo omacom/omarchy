@@ -50,4 +50,16 @@ high_temp=80
 speed_curve=linear
 always_full_speed=false
 EOF
+
+  # On Apple T2 Macs with a Touch Bar, t2bce_vhci enumerates usb port 6
+  # (05ac:8302, hid-appletb-kbd) before port 7 (05ac:8102, hid-appletb-bl /
+  # appletb_backlight). hid-appletb-kbd logs "error -ENODEV: Failed to get
+  # backlight device" and stays bound without a backlight handle, breaking its
+  # 60s dim / 75s auto-off timer. Rebind hid-appletb-kbd once appletb_backlight
+  # registers so native autodim works at boot and after S3 re-enumeration.
+  mkdir -p /etc/udev/rules.d
+  cat > /etc/udev/rules.d/90-apple-t2-touchbar.rules <<'EOF'
+SUBSYSTEM=="backlight", KERNEL=="appletb_backlight", ACTION=="add", \
+  RUN+="/usr/bin/sh -c 'for dev in /sys/bus/hid/drivers/hid-appletb-kbd/0003:05AC:8302.*; do [ -e \"$$dev\" ] || continue; id=$${dev##*/}; printf \"%%s\" \"$$id\" > /sys/bus/hid/drivers/hid-appletb-kbd/unbind 2>/dev/null || true; printf \"%%s\" \"$$id\" > /sys/bus/hid/drivers/hid-appletb-kbd/bind 2>/dev/null || true; done'"
+EOF
 fi

@@ -11,6 +11,42 @@ fi
 
 direction="${1:-up}"
 
+# Apple T2 Macs expose the Touch Bar OLED under backlight/appletb_backlight
+# (skipped by omarchy-hw-display so brightness keys control the panel).
+# Blank it alongside keyboard LEDs on off, and only restore while the lid is open.
+sync_touchbar_backlight() {
+  [[ -d /sys/class/backlight/appletb_backlight ]] || return 0
+  local tb_saved="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-touchbar"
+  local tb_level tb_max tb_lock_fd
+  exec {tb_lock_fd}>"$tb_saved.lock" || return 0
+  flock "$tb_lock_fd" || { exec {tb_lock_fd}>&-; return 0; }
+
+  if [[ $1 == "off" ]]; then
+    if [[ ! -s $tb_saved ]]; then
+      tb_level="$(brightnessctl -d appletb_backlight get 2>/dev/null || true)"
+      tb_max="$(brightnessctl -d appletb_backlight max 2>/dev/null || echo 2)"
+      # If hid-appletb-kbd already auto-dimmed/off to 0, restore to max on wake.
+      [[ $tb_level =~ ^[1-9][0-9]*$ ]] || tb_level="$tb_max"
+      echo "$tb_level" >"$tb_saved" 2>/dev/null || rm -f "$tb_saved"
+    fi
+    brightnessctl -d appletb_backlight set 0 >/dev/null 2>&1 || true
+  elif [[ $1 == "restore" ]]; then
+    if ! omarchy-hw-laptop-closed; then
+      tb_level=""
+      [[ -f $tb_saved ]] && tb_level="$(<"$tb_saved")"
+      [[ $tb_level =~ ^[1-9][0-9]*$ ]] || tb_level="$(brightnessctl -d appletb_backlight max 2>/dev/null || echo 2)"
+      if brightnessctl -d appletb_backlight set "$tb_level" >/dev/null 2>&1; then
+        rm -f "$tb_saved"
+      fi
+    fi
+  fi
+  exec {tb_lock_fd}>&-
+}
+
+if [[ $direction == "off" || $direction == "restore" ]]; then
+  sync_touchbar_backlight "$direction"
+fi
+
 # Find keyboard backlight device (look for *kbd_backlight* pattern in leds class).
 device=""
 for candidate in /sys/class/leds/*kbd_backlight*; do
@@ -21,6 +57,9 @@ for candidate in /sys/class/leds/*kbd_backlight*; do
 done
 
 if [[ -z $device ]]; then
+  if [[ ( $direction == "off" || $direction == "restore" ) && -d /sys/class/backlight/appletb_backlight ]]; then
+    exit 0
+  fi
   echo "No keyboard backlight device found" >&2
   exit 1
 fi
