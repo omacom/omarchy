@@ -442,6 +442,30 @@ pass "off a virtual console the layout is persisted and checked without loadkeys
   [[ ! -s "$tmp/finish-started" ]] ||
     fail "progress_icon_finish spawns no stty or sed" "$(cat "$tmp/finish-started")"
   pass "progress_icon_finish completes swiftly in bounded frames without spawning helpers"
+
+  # The startup cover redraws the finished icon where kmscon drew it, so its
+  # pixels are measured as kmscon lays out cells: whole ones, centered. A
+  # 1280 x 800 console of 160 x 42 cells (8 x 19) draws it at 520,210.
+  progress_icon_term_size() { echo "42 160"; }
+  progress_icon_cell_size() { echo "8 16"; }
+  progress_icon_layout /dev/null 78
+  [[ $(progress_icon_pixels 1280 800) == "520 210 16 19" ]] ||
+    fail "the icon's pixels on a 1280 x 800 kmscon console" "$(progress_icon_pixels 1280 800)"
+  # At scale 3 a grid row is three half cells, here 28.5 pixels.
+  progress_icon_term_size() { echo "60 200"; }
+  progress_icon_layout /dev/null 78
+  (( ICON_SCALE == 3 )) && [[ $(progress_icon_pixels 2000 1140) == *" 28.5" ]] ||
+    fail "a grid row of three half cells keeps its half pixel" "scale=$ICON_SCALE $(progress_icon_pixels 2000 1140)"
+  ! progress_icon_pixels 100 30 >/dev/null || fail "a console smaller than its grid has no pixels to give"
+  # A 3840 x 2160 console of 45 rows of 47-pixel cells leaves 45 pixels over,
+  # which the size alone would take for a 48th pixel a row: kmscon's own cell
+  # puts the icon where kmscon drew it.
+  progress_icon_term_size() { echo "45 160"; }
+  progress_icon_layout /dev/null 78
+  [[ $(progress_icon_pixels 3840 2160 24 47) == "1560 586 48 47" ]] ||
+    fail "kmscon's cell places the icon on a tall console" "$(progress_icon_pixels 3840 2160 24 47)"
+  ! progress_icon_pixels 3840 2160 24 49 >/dev/null || fail "a cell the console has no room for has no pixels to give"
+  pass "the finished icon's place is measured in kmscon's pixels"
 )
 
 # The steps around the keyboard: the language first boot opens in and applies,
@@ -929,6 +953,131 @@ assert run(build([0xFFFD, *range(0x20, 0x7F), 0x0149, 0x20A7, *spare[:3]]), work
 PYTHON
 pass "the console font draws a logo's dots in glyphs the screen has no other use for"
 
+# Ctrl+C while the greeter waits must stop the animation, restore the terminal,
+# offer a reboot, and continue setup when declined instead of dying on SIGINT.
+greeter=$tmp/greeter
+mkdir -p "$greeter/bin"
+mkfifo "$greeter/tty" "$greeter/redrawn"
+sed -n '/^greeter_screen() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" |
+  sed "s|/dev/tty|$greeter/tty|g" >"$greeter/greeter.sh"
+grep -q '^greeter_screen() {' "$greeter/greeter.sh" ||
+  fail "omarchy-provision-owner defines greeter_screen"
+
+cat >"$greeter/bin/ttfx" <<'SH'
+#!/bin/bash
+redrawing=0
+[[ ! -s $GREETER_DIR/ttfx-pids ]] || redrawing=1
+printf '%s\n' "$$" >>"$GREETER_DIR/ttfx-pids"
+if (( redrawing )); then
+  printf '\n' >"$GREETER_DIR/redrawn"
+fi
+exec sleep 30
+SH
+cat >"$greeter/bin/stty" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "size" ]]; then
+  echo "40 120"
+else
+  printf 'stty %s\n' "$*" >>"$GREETER_DIR/events"
+fi
+SH
+cat >"$greeter/bin/systemctl" <<'SH'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"$GREETER_DIR/events"
+SH
+chmod +x "$greeter/bin/"*
+
+# Not under ||, which would switch off the set -e the greeter runs under.
+set +e
+(
+  set -euo pipefail
+  PATH="$greeter/bin:$PATH"
+  export GREETER_DIR="$greeter"
+  CSI=$'\033[' RESET="${CSI}0m" DIM="${CSI}2m" HIDE_CURSOR="${CSI}?25l" SHOW_CURSOR="${CSI}?25h" CLEAR="${CSI}2J${CSI}H"
+  BRAND_LOGO_PATH="$oem/omarchy-logo.txt" BRAND_LOGO_WIDTH=7 BRAND_LOGO_HEIGHT=1 BRAND_LOGO_SGR="" BRAND_LOGO_COLOR=2 BRAND_SHIMMER=(2)
+  term_cols() { echo 120; }
+  left_padding() { printf ''; }
+  wait_console_stable() { return 0; }
+  # The console sends Ctrl+C to everything on it, so the greeter's own $(...)
+  # dies with it: delivered once the animation is up, from inside the one running.
+  console_signature() {
+    if [[ -s $greeter/ttfx-pids && ! -e $greeter/interrupted ]]; then
+      : >"$greeter/interrupted"
+      kill -INT "$target" "$BASHPID"
+    fi
+    echo "40 120||"
+  }
+  fit_console_font() {
+    echo "fit_console_font" >>"$greeter/events"
+    if [[ -e $greeter/interrupted && ! -e $greeter/repeated ]]; then
+      : >"$greeter/repeated"
+      kill -INT "$target"
+    fi
+  }
+  brand_console_font() { echo "brand_console_font" >>"$greeter/events"; }
+  confirm_reboot() {
+    local first_pid
+    first_pid=$(head -n1 "$greeter/ttfx-pids")
+    ! kill -0 "$first_pid" 2>/dev/null || echo "anim-still-running" >>"$greeter/events"
+    printf 'confirm_reboot trap=%s\n' "$(trap -p INT)" >>"$greeter/events"
+    return 1
+  }
+  source "$greeter/greeter.sh"
+  exec 8<>"$greeter/tty" 9<>"$greeter/redrawn"
+  target=$BASHPID
+  (
+    if IFS= read -r -t 30 -u 9; then
+      printf '\n' >&8
+    else
+      printf 'greeter redraw timed out\n' >>"$greeter/events"
+      kill -TERM "$target"
+    fi
+  ) >/dev/null 2>&1 &
+  driver=$!
+  trap 'kill "$driver" 2>/dev/null || true; wait "$driver" 2>/dev/null || true' EXIT
+  greeter_screen >"$greeter/out"
+  printf 'after_trap=%s\n' "$(trap -p INT)" >>"$greeter/events"
+  wait "$driver"
+  trap - EXIT
+  if IFS= read -r -t 0 -u 8; then
+    printf 'greeter did not read Return\n' >>"$greeter/events"
+    exit 1
+  fi
+)
+greeter_status=$?
+set -e
+
+greeter_pids=()
+if [[ -f $greeter/ttfx-pids ]]; then
+  mapfile -t greeter_pids <"$greeter/ttfx-pids"
+  for pid in "${greeter_pids[@]}"; do
+    if kill -0 "$pid" 2>/dev/null; then
+      printf 'anim-left-running\n' >>"$greeter/events"
+      kill "$pid" 2>/dev/null || true
+    fi
+  done
+fi
+
+(( greeter_status == 0 )) ||
+  fail "Ctrl+C on the greeter does not abort setup when reboot is declined" "status $greeter_status: $(cat "$greeter/events" 2>/dev/null)"
+(( ${#greeter_pids[@]} == 2 )) ||
+  fail "declining a reboot redraws the greeter once after repeated Ctrl+C"
+! grep -qx "anim-left-running" "$greeter/events" ||
+  fail "Return stops the redrawn greeter animation"
+! grep -qx "anim-still-running" "$greeter/events" ||
+  fail "Ctrl+C stops the greeter animation before offering a reboot"
+(( $(grep -cx "confirm_reboot trap=trap -- ':' SIGINT" "$greeter/events") == 1 )) ||
+  fail "repeated Ctrl+C on the greeter offers a reboot once with SIGINT ignored during the prompt" "$(cat "$greeter/events")"
+! grep -q "^systemctl " "$greeter/events" ||
+  fail "declining the reboot offer does not reboot the machine" "$(cat "$greeter/events")"
+(( $(grep -cx "stty sane" "$greeter/events") >= 2 )) ||
+  fail "Ctrl+C and continuing both restore the terminal with stty sane" "$(cat "$greeter/events")"
+grep -qF $'\033[?25h' "$greeter/out" ||
+  fail "Ctrl+C restores the cursor before the reboot prompt"
+grep -qx "after_trap=" "$greeter/events" ||
+  fail "greeter_screen restores the caller's INT trap when leaving" "$(cat "$greeter/events")"
+pass "Ctrl+C on the greeter stops the animation, restores the terminal, offers a reboot, and continues when declined"
+
 source "$ROOT/install/provisioning/console-font.sh"
 status=0
 omarchy_console_font /dev/pts/3 || status=$?
@@ -939,6 +1088,8 @@ pass "console font rejects non-VT paths"
 # takes its keyboard layout and font once, at its start. The password is typed
 # at boot in the layout of the console keymap, so kmscon must type that layout,
 # and setup must have kmscon started again when the keyboard step changes it.
+# A layout with no Latin letters is typed at boot in US, where the console's
+# keymap starts, so kmscon starts there too.
 
 kms=$tmp/kmscon
 mkdir -p "$kms/bin"
@@ -948,8 +1099,19 @@ source "$ROOT/install/provisioning/kmscon.sh"
 [[ $(omarchy_keymap_xkb us) == "us pc105+inet - terminate:ctrl_alt_bksp" ]] || fail "a US keymap types US in kmscon" "$(omarchy_keymap_xkb us)"
 [[ $(omarchy_keymap_xkb de-latin1-nodeadkeys) == "de pc105 nodeadkeys terminate:ctrl_alt_bksp" ]] ||
   fail "kmscon types the layout systemd pairs with a keymap" "$(omarchy_keymap_xkb de-latin1-nodeadkeys)"
-[[ $(omarchy_keymap_xkb ua) == "ua,us - - grp:shifts_toggle,grp_led:scroll" && $(omarchy_keymap_xkb cz) == "cz,us - qwerty, grp:shifts_toggle,grp_led:scroll" ]] ||
-  fail "kmscon types the form's own layout for a keymap systemd lacks" "$(omarchy_keymap_xkb ua) / $(omarchy_keymap_xkb cz)"
+[[ $(omarchy_keymap_xkb cz) == "cz,us - qwerty, grp:shifts_toggle,grp_led:scroll" ]] ||
+  fail "kmscon types the form's own layout for a keymap systemd lacks" "$(omarchy_keymap_xkb cz)"
+[[ $(omarchy_keymap_xkb ua) == "us,ua - - grp:shifts_toggle,grp_led:scroll" &&
+  $(omarchy_keymap_xkb bg-cp1251) == "us,bg - ,phonetic grp:shifts_toggle,grp_led:scroll" ]] ||
+  fail "kmscon starts a non-Latin layout of the form's in US, its variant kept" "$(omarchy_keymap_xkb ua) / $(omarchy_keymap_xkb bg-cp1251)"
+[[ $(omarchy_keymap_xkb ru) == "us,ru pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle,grp_led:scroll" ]] ||
+  fail "kmscon starts systemd's non-Latin layout in US" "$(omarchy_keymap_xkb ru)"
+[[ $(omarchy_keymap_xkb ge) == "us,ge pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" &&
+  $(omarchy_keymap_xkb il) == "us,il pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
+  fail "a non-Latin layout without US or a toggle gains both" "$(omarchy_keymap_xkb ge) / $(omarchy_keymap_xkb il)"
+[[ $(omarchy_keymap_xkb sr-latin) == "rs pc105 latin terminate:ctrl_alt_bksp" &&
+  $(omarchy_keymap_xkb sr-cy) == "us,rs pc105 - terminate:ctrl_alt_bksp,grp:shifts_toggle" ]] ||
+  fail "Serbian Latin stays native while Serbian Cyrillic starts in US" "$(omarchy_keymap_xkb sr-latin) / $(omarchy_keymap_xkb sr-cy)"
 [[ $(bash -c 'source "$1" && omarchy_keymap_xkb de_CH-latin1' bash "$ROOT/install/provisioning/kmscon.sh") == "ch - - -" ]] ||
   fail "kmscon.sh resolves extra keymaps when sourced on its own"
 [[ $(omarchy_keymap_xkb no-such-keymap) == "us - - -" ]] || fail "an unknown keymap types US" "$(omarchy_keymap_xkb no-such-keymap)"
@@ -989,6 +1151,14 @@ grep -qx 'OMARCHY_KMSCON=1' "$kms/env" && grep -qx 'OMARCHY_KMSCON_XKB=de pc105 
 PATH="$kms/bin:$PATH" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
 grep -qx -- '--palette-light-red=247, 118, 142' "$kms/args" || fail "without an OEM colour bright red is Tokyo Night's" "$(cat "$kms/args")"
 pass "kmscon is started under the keymap's layout, in the language's font and an OEM's colour"
+
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=msmdrmfb omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--no-drm' "$kms/args" || fail "msmdrmfb passes --no-drm to kmscon" "$(cat "$kms/args")"
+for fb_name in i915drmfb simpledrmdrmfb; do
+  PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=$fb_name omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+  ! grep -qx -- '--no-drm' "$kms/args" || fail "$fb_name keeps DRM enabled" "$(cat "$kms/args")"
+done
+pass "kmscon falls back to --no-drm on msmdrmfb and keeps DRM on i915drmfb and other framebuffers"
 
 sed -n '/^keyboard_form() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" >"$kms/keyboard.sh"
 cat >"$kms/form.sh" <<SH
@@ -1084,3 +1254,59 @@ status=0
 FONT_BUILD_FAIL=1 omarchy_console_font "$font_tty" || status=$?
 (( status == 1 )) && ! grep -q '^set ' "$FONT_CALLS" || fail "a font that cannot be built fails without applying it"
 pass "console font reports a failed build without calling setfont"
+
+# The cell kmscon logs at each start, its last start's when setup restarted it.
+kmscon_log=$tmp/kmscon.log
+printf '%s\n' "log: kmscon Revision v10.1.0" "font_pango: Using [JetBrainsMono Nerd Font 14] size 14 -> cell size 8x19" \
+  "font_pango: Using [JetBrainsMono Nerd Font 27] size 27 -> cell size 16x36" "terminal: Resized terminal to 160x42" >"$kmscon_log"
+[[ $(omarchy_kmscon_cell_size "$kmscon_log") == "16 36" ]] || fail "kmscon's cell is read from its log" "$(omarchy_kmscon_cell_size "$kmscon_log")"
+[[ -z $(omarchy_kmscon_cell_size "$tmp/no-such-log") ]] || fail "no log, no cell"
+pass "kmscon's cell is read from the last start it logged"
+
+# The owner's first login adopts the picture setup painted, in the boot that
+# ran setup, until its first shell takes it.
+env_home=$tmp/env-home
+mkdir -p "$env_home/.local/state/omarchy"
+adopts() {
+  HOME=$env_home sh -c '. "$1"; echo "${AQ_SPLASH_ADOPT:-}"' sh <(sed 's|/run/omarchy-provision-owner|'"$tmp/provision-run"'|; s|/run/omarchy-splash-hold/adopt|'"$tmp/no-hold"'|' "$ROOT/default/uwsm/env.d/10-omarchy")
+}
+[[ -z $(adopts) ]] || fail "an ordinary login adopts nothing"
+touch "$env_home/.local/state/omarchy/setup-cover.png"
+[[ -z $(adopts) ]] || fail "a picture left from an earlier boot is not adopted"
+mkdir -p "$tmp/provision-run"
+[[ $(adopts) == 1 ]] || fail "the first login after setup adopts the picture setup painted"
+rm "$env_home/.local/state/omarchy/setup-cover.png"
+[[ -z $(adopts) ]] || fail "a later login adopts nothing"
+pass "only the first login after setup adopts the picture setup painted"
+
+# Setup tells the painter where it drew the icon: the console's visible size,
+# the icon's place in kmscon's cells, and whose first login gets the picture.
+# It runs in a subshell so its stubs and the icon's layout stay out of the
+# tests after it.
+(
+  # shellcheck disable=SC1091
+  source "$ROOT/install/provisioning/progress-icon.sh"
+  fb=$tmp/fb0
+  mkdir -p "$fb"
+  source <(sed -n '/^record_finished_icon() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" | sed "s|/sys/class/graphics/fb0|$fb|g")
+  KMSCON_STATE=$tmp/kmscon-state FINISHED_ICON=$tmp/kmscon-state/finished-icon username=owner
+  mkdir -p "$KMSCON_STATE"
+  progress_icon_term_size() { echo "42 160"; }
+  progress_icon_cell_size() { echo "8 16"; }
+  progress_icon_layout /dev/null 78
+  echo "font_pango: Using [JetBrainsMono Nerd Font 14] size 14 -> cell size 8x19" >"$KMSCON_STATE/kmscon.log"
+  # The visible mode, not the framebuffer, which can be allocated taller.
+  echo "U:1280x800p-0" >"$fb/modes"
+  echo "1280,1600" >"$fb/virtual_size"
+  record_finished_icon
+  [[ $(<"$FINISHED_ICON") == "1280 800 520 210 16 19 owner" ]] ||
+    fail "the painter is told where setup drew the icon, and for whom" "$(cat "$FINISHED_ICON" 2>&1)"
+  [[ ! -e $FINISHED_ICON.new ]] || fail "the painter's file is moved into place whole"
+  pass "setup tells the painter where it drew the icon, and for whom"
+
+  # No framebuffer to measure, nothing recorded, and setup carries on.
+  rm -f "$FINISHED_ICON" "$fb/modes" "$fb/virtual_size"
+  ( set -euo pipefail; record_finished_icon ) || fail "a machine without a framebuffer still finishes setup"
+  [[ ! -e $FINISHED_ICON ]] || fail "a machine without a framebuffer records no icon"
+  pass "a machine without a framebuffer records no icon and finishes setup"
+)
