@@ -57,7 +57,7 @@ The display panel draws your screens where they sit: drag one against the side o
 
 For anything the panel doesn't cover, add `hl.monitor` entries to `~/.config/hypr/monitors.lua`. The file ships with commented examples for keeping a monitor off, modes the panel doesn't offer, 10-bit color, and variable refresh rate, and [the Hyprland monitor documentation](https://wiki.hypr.land/Configuring/Basics/Monitors/) has the rest. You can also check out [Hyprmon](https://github.com/erans/hyprmon/), if you'd like a TUI to help you with the positioning of multiple screens.
 
-Omarchy never edits `monitors.lua`, and choices made in the panel take precedence over any rule for the same monitor in it. If you'd rather set your monitors entirely in that file, add `omarchy_monitor_panel_settings = false` to it, and the panel's changes will last only until Hyprland reloads.
+Omarchy never edits `monitors.lua`, and choices made in the panel take precedence over any rule for the same monitor in it. Closing the laptop lid with an external display connected also saves where each monitor sits, if nothing is saved for it yet and `monitors.lua` leaves monitors to Omarchy's defaults, so the arrangement comes back when the lid opens. If you'd rather set your monitors entirely in that file, add `omarchy_monitor_panel_settings = false` to it, and the panel's changes will last only until Hyprland reloads.
 
 ### Moving between screens
 
