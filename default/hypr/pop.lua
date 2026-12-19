@@ -4,15 +4,7 @@
 -- Alt + Tab and the dock focus it out of sight. A popped-out window (Super+O) is centered
 -- again, and any other floating window is moved just far enough to be on screen.
 
-local function tagged(window, wanted)
-  for _, tag in ipairs(window.tags or {}) do
-    if tag == wanted then
-      return true
-    end
-  end
-
-  return false
-end
+require("default.hypr.helpers")
 
 -- The part of the monitor a window can sit in: inside the bar and anything else that
 -- reserves an edge.
@@ -63,8 +55,11 @@ local function keep_on_screen(window, moved_monitor)
 
   local border = hl.get_config("general.border_size") or 0
   local bar = 0
-  if tagged(window, "omarchy-titlebar") and hl.plugin.hyprbars then
-    bar = hl.get_config("plugin.hyprbars.bar_height") or 0
+  if hl.plugin.hyprbars and hl.get_config("plugin.hyprbars.enabled") then
+    local tag = hl.get_config("plugin.hyprbars.workspace_tag")
+    if tag == "" or (tag and o.has_tag(window, tag)) then
+      bar = hl.get_config("plugin.hyprbars.bar_height") or 0
+    end
   end
 
   local x = within(window.at.x, window.size.x, border, border, area.x, area.w)
@@ -83,7 +78,7 @@ hl.on("window.move_to_workspace", function(window, workspace)
   local target = "address:" .. window.address
   local moved_monitor = window.monitor.id ~= workspace.monitor.id
   hl.timer(function()
-    if moved_monitor and tagged(window, "pop") then
+    if moved_monitor and o.has_tag(window, "pop") then
       hl.dispatch(hl.dsp.window.center({ window = target }))
       return
     end

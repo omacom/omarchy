@@ -64,14 +64,17 @@ moved = move({ at = { x = 1080, y = 600 }, size = { x = 2400, y = 1400 } }, port
 assert(moved[1].move.x == 1082 and moved[1].move.y == 712, "a window larger than the screen keeps its top-left corner on it, below the bar")
 
 -- A floating window's titlebar is drawn above it, outside its position.
-hl.plugin.hyprbars, config["plugin.hyprbars.bar_height"] = {}, 30
-moved = move({ tags = { "omarchy-titlebar" }, at = { x = 1500, y = 600 } }, portrait, landscape)
+hl.plugin.hyprbars = {}
+config["plugin.hyprbars.enabled"] = true
+config["plugin.hyprbars.workspace_tag"] = "omarchy-titlebar"
+config["plugin.hyprbars.bar_height"] = 30
+moved = move({ tags = { "omarchy-titlebar*" }, at = { x = 1500, y = 600 } }, portrait, landscape)
 assert(moved[1].move.x == 1500 and moved[1].move.y == 742, "a window with a titlebar lands with the titlebar below the bar")
-moved = move({ tags = { "omarchy-titlebar" }, at = { x = 1500, y = 600 }, floating = false }, portrait, landscape, {
+moved = move({ tags = { "omarchy-titlebar*" }, at = { x = 1500, y = 600 }, floating = false }, portrait, landscape, {
   arrange = function(window) window.floating = true end,
 })
 assert(moved[1] and moved[1].move.y == 742, "a window entering a floating workspace waits for it to float")
-hl.plugin.hyprbars, config["plugin.hyprbars.bar_height"] = nil, nil
+hl.plugin.hyprbars = nil
 
 assert(#move({ at = { x = 2121, y = 2243 } }, portrait, landscape, { special = true }) == 0,
   "minimizing to a store on another monitor preserves the window's position")
