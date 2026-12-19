@@ -35,6 +35,15 @@ assertEqual(
 assertEqual(power.modeLabel({ isPresent: true, percentage: 0.4, state: states.Charging, changeRate: 0 }, false, states, undefined, false), 'Charging', 'power labels charging while the charge rate is not fresh yet')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.5, state: states.Discharging }, false, states), 'power does not flag discharging as threshold')
 assertEqual(power.modeLabel({ isPresent: true, percentage: 1, state: states.FullyCharged }, false, states), 'Fully charged', 'power labels full battery')
+const nearlyFull = { isPresent: true, percentage: 0.99, state: states.FullyCharged }
+assertEqual(power.batteryIcon(nearlyFull, false, states, true, 'on', 0.8), '󰁹', 'power uses the plain battery icon above an active limit at 99%')
+assertEqual(power.modeLabel(nearlyFull, false, states, undefined, true, 'on', 0.8), 'Threshold', 'power reports threshold holding above an active limit at 99%')
+const fullyCharged = { isPresent: true, percentage: 1, state: states.FullyCharged }
+assertEqual(power.batteryIcon(fullyCharged, false, states, true, 'on', 0.8), '󰂅', 'power keeps the full battery icon at 100% after a charge limit is enabled')
+assertEqual(power.modeLabel(fullyCharged, false, states, undefined, true, 'on', 0.8), 'Fully charged', 'power reports fully charged at 100% with a limit enabled')
+for (const [limitState, limitFraction] of [['off', 0.8], ['once', 0.8], ['on', 0]]) {
+  assertEqual(power.batteryIcon(nearlyFull, false, states, true, limitState, limitFraction), '󰂅', 'power keeps the full battery icon without an active numeric limit')
+}
 assertEqual(power.localizeReading('13.1W'), '13.1W', 'power keeps battery readings in English digits by default')
 assertEqual(power.localizeReading('75-80%', function(v, d) { return '<' + v + '>' }), '<75>-<80>%', 'power localizes every number in a battery reading')
 assertEqual(power.localizeReading('13.10W', function(v, d) { return v.toFixed(d).replace('.', ',') }), '13,10W', 'power keeps a reading\'s decimals when localizing')
