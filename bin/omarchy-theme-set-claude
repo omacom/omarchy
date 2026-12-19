@@ -65,9 +65,11 @@ EOF
 # Claude Code watches ~/.claude/themes and hot-reloads the file on change,
 # so running sessions retint without a restart.
 mkdir -p "$(dirname "$CLAUDE_THEME_PATH")"
-tmp=$(mktemp "$CLAUDE_THEME_PATH.XXXXXX")
+# Stage beside the resolved path so a symlinked theme stays linked and the rename stays atomic.
+theme_target=$(readlink -f "$CLAUDE_THEME_PATH")
+tmp=$(mktemp "$theme_target.XXXXXX")
 cp "$CLAUDE_SOURCE_PATH" "$tmp"
-mv "$tmp" "$CLAUDE_THEME_PATH"
+mv "$tmp" "$theme_target"
 
 if (( CLAUDE_ACTIVATE == 1 )); then
   write_setting_theme

@@ -703,6 +703,14 @@ HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$ROOT/bin/omarchy-the
 [[ ! -d $PI_TMPDIR/.claude ]] || fail "claude theme sync avoids the default directory when configured"
 pass "claude theme sync respects CLAUDE_CONFIG_DIR"
 
+mkdir -p "$PI_TMPDIR/dotfiles"
+echo '{}' >"$PI_TMPDIR/dotfiles/omarchy.json"
+ln -sf "$PI_TMPDIR/dotfiles/omarchy.json" "$CLAUDE_TEST_CONFIG/themes/omarchy.json"
+HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$ROOT/bin/omarchy-theme-set-claude"
+[[ -L $CLAUDE_TEST_CONFIG/themes/omarchy.json ]] || fail "claude theme sync keeps a symlinked theme file linked"
+cmp -s "$PI_TMPDIR/.local/state/omarchy/current/theme/claude.json" "$PI_TMPDIR/dotfiles/omarchy.json" || fail "claude theme sync writes through a symlinked theme file"
+pass "claude theme sync writes through a symlinked theme file"
+
 echo '{"model":"keep-me"}' >"$CLAUDE_TEST_CONFIG/settings.json"
 HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$ROOT/bin/omarchy-theme-set-claude" --activate
 jq -e '.theme == "custom:omarchy" and .model == "keep-me"' "$CLAUDE_TEST_CONFIG/settings.json" >/dev/null

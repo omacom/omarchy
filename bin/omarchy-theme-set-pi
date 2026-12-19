@@ -67,9 +67,11 @@ EOF
 }
 
 mkdir -p "$PI_THEME_DIR"
-tmp=$(mktemp "$PI_THEME_PATH.XXXXXX")
+# Stage beside the resolved path so a symlinked theme stays linked and the rename stays atomic.
+theme_target=$(readlink -f "$PI_THEME_PATH")
+tmp=$(mktemp "$theme_target.XXXXXX")
 cp "$PI_SOURCE_PATH" "$tmp"
-mv "$tmp" "$PI_THEME_PATH"
+mv "$tmp" "$theme_target"
 
 if (( PI_ACTIVATE == 1 )); then
   write_setting_theme
