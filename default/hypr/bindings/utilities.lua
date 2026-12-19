@@ -145,13 +145,29 @@ for panel = 1, 9 do
   )
 end
 
+local zoom_env = "OMARCHY_CURSOR_ZOOM"
+
+local function set_zoom(zoom)
+  hl.config({ cursor = { zoom_factor = zoom } })
+end
+
+-- A reload replaces the Lua state, but the compositor keeps its environment.
+hl.on("config.reloaded", function()
+  local zoom = tonumber(os.getenv(zoom_env))
+  if zoom and zoom > 1 then
+    set_zoom(zoom)
+  end
+end)
+
 o.bind("SUPER + CTRL + Z", "Zoom in", function()
-  local zoom = hl.get_config("cursor.zoom_factor") or 1
-  hl.config({ cursor = { zoom_factor = zoom + 1 } })
+  local zoom = (hl.get_config("cursor.zoom_factor") or 1) + 1
+  hl.env(zoom_env, tostring(zoom))
+  set_zoom(zoom)
 end)
 
 o.bind("SUPER + CTRL + ALT + Z", "Reset zoom", function()
-  hl.config({ cursor = { zoom_factor = 1 } })
+  hl.env(zoom_env, "")
+  set_zoom(1)
 end)
 
 o.bind("SUPER + CTRL + L", "Lock system", "omarchy-system-lock")
