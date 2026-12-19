@@ -307,28 +307,21 @@ Item {
       compare(panel.actionFocused, false)
     }
 
-    function test_stationary_layout_leave_keeps_focus_until_pointer_moves() {
+    function test_stationary_layout_leave_releases_when_row_moves_away() {
       mouseMove(root, 160, 10)
       tryCompare(panel, "focusSection", "g")
       panel.actionFocused = true
       rowG.x = 80
       rowG.handleHoverChange(false)
-      wait(50)
-      compare(panel.cursorActive, true)
-      compare(panel.actionFocused, true)
-      mouseMove(root, 150, 180)
       tryCompare(panel, "cursorActive", false)
       compare(panel.actionFocused, false)
     }
 
-    function test_stationary_layout_leave_keeps_hovered_action_cursor() {
+    function test_stationary_layout_leave_releases_hovered_action_cursor() {
       mouseMove(root, 90, 130)
       tryCompare(panel, "actionFocused", true)
       rowE.x = 110
-      wait(50)
       tryCompare(actionMouse, "containsMouse", false)
-      compare(panel.cursorActive, true)
-      mouseMove(root, 150, 180)
       tryCompare(panel, "cursorActive", false)
       compare(panel.actionFocused, false)
     }
@@ -337,23 +330,11 @@ Item {
       var row = disposableRow.createObject(root, { x: 120, y: 30 })
       mouseMove(root, 160, 40)
       tryCompare(panel, "focusSection", "disposable")
-      row.y = 100
+      row.handleHoverChange(false)
       tryVerify(function() { return Cursor.pendingHoverReleases.length === 1 }, 500)
       compare(row.pointerInside, true)
       row.destroy()
       tryCompare(panel, "cursorActive", false)
-    }
-
-    function test_flushing_deferred_release_after_layout_move_releases() {
-      mouseMove(root, 160, 10)
-      tryCompare(panel, "focusSection", "g")
-      rowG.x = 80
-      rowG.handleHoverChange(false)
-      tryCompare(Cursor.pendingHoverReleases, "length", 1)
-      compare(panel.cursorActive, true)
-      Cursor.flushPendingHoverReleases()
-      tryCompare(panel, "cursorActive", false)
-      rowG.x = 120
     }
 
     function test_stationary_layout_leave_holds_while_pointer_stays_over_row() {

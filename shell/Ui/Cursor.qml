@@ -13,6 +13,7 @@ QtObject {
   property point pointerScenePosition: Qt.point(-1, -1)
   property bool pointerInside: false
   property var pendingHoverReleases: []
+  property bool hoverFlushScheduled: false
 
   function applyHover(on, owns, claim, release) {
     Policy.applyHover(on, owns, claim, release)
@@ -46,6 +47,16 @@ QtObject {
     }
     kept.push({ owner: owner, release: release })
     pendingHoverReleases = kept
+    scheduleHoverReleaseFlush()
+  }
+
+  function scheduleHoverReleaseFlush() {
+    if (hoverFlushScheduled) return
+    hoverFlushScheduled = true
+    Qt.callLater(function() {
+      hoverFlushScheduled = false
+      flushPendingHoverReleases()
+    })
   }
 
   function cancelHoverRelease(owner) {
