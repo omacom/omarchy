@@ -511,61 +511,31 @@ assertEqual(
   'bar builds default custom module paths'
 )
 
-// The active-window widget runs once per monitor bar, so its toplevel must match
-// the bar's output rather than expose the global focused window everywhere.
+// Evaluate the widget's bindings with two bar screens and one globally focused window.
 const activeWindowSource = fs.readFileSync(root + '/shell/plugins/bar/widgets/ActiveWindow.qml', 'utf8')
-function evalActiveWindow(state) {
-  const widgetBody = activeWindowSource.slice(activeWindowSource.indexOf('BarWidget {'))
-  const fns = [...widgetBody.matchAll(/^  function (\w+\([\s\S]*?\n  \})/gm)].map(m => m[0])
-  const props = [...widgetBody.matchAll(/^  readonly property \S+ (\w+): ([^\n]+)/gm)]
-  const getters = props.map(([, name, expr]) =>
-    `get ${name}() { with (this) { return (${expr.replace(/\broot\./g, 'this.')}) } }`
-  )
-  const makeWidget = new Function(
-    'ToplevelManager', 'Hyprland', 'QsWindow', 'setting', 'visible', 'opacity', 'mouseArea',
-    `${fns.join('\n')}\nconst root = {\nQsWindow,\n${getters.join(',\n')}\n}\nreturn root`
-  )
-  return makeWidget(
-    { activeToplevel: state.activeToplevel ?? null },
-    { toplevels: state.toplevels === null ? null : { values: state.toplevels } },
-    { window: state.screenName === null ? null : { screen: state.screenName === undefined ? null : { name: state.screenName } } },
-    (_k, d) => d,
-    true,
-    1,
-    { containsMouse: false }
-  )
-}
+const activeWindowGetters = [...activeWindowSource.matchAll(/^  readonly property \S+ (\w+): ([^\n]+)/gm)]
+  .map(([, name, expr]) => `get ${name}() { with (this) { return (${expr}) } }`)
+const makeActiveWindow = new Function('ToplevelManager', 'QsWindow', `
+  const root = { ToplevelManager, QsWindow, ${activeWindowGetters.join(',\n')} }
+  return root
+`)
 
-const focusedWindow = { title: 'nvim', appId: 'Alacritty' }
-const hyprEntry = { wayland: focusedWindow, monitor: { name: 'DP-1' } }
-const dp1Bar = evalActiveWindow({ activeToplevel: focusedWindow, toplevels: [hyprEntry], screenName: 'DP-1' })
-const hdmiBar = evalActiveWindow({ activeToplevel: focusedWindow, toplevels: [hyprEntry], screenName: 'HDMI-A-1' })
-assertEqual(dp1Bar.toplevel, focusedWindow, 'active-window keeps the focused toplevel on its monitor')
-assertEqual(dp1Bar.title, 'nvim', 'active-window shows the focused window title on its monitor')
-assertEqual(hdmiBar.toplevel, null, 'active-window hides the focused toplevel on other monitors')
-assertEqual(hdmiBar.title, '', 'active-window clears the title on other monitors')
+const focusedWindow = { title: 'nvim', HyprlandToplevel: { handle: { monitor: { name: 'DP-1' } } } }
+const toplevelManager = { activeToplevel: focusedWindow }
+const missingScreen = makeActiveWindow(toplevelManager, { window: null })
+const dp1Bar = makeActiveWindow(toplevelManager, { window: { screen: { name: 'DP-1' } } })
+const hdmiBar = makeActiveWindow(toplevelManager, { window: { screen: { name: 'HDMI-A-1' } } })
+assertEqual(dp1Bar.title, 'nvim', 'active-window shows the title on its monitor')
+assertEqual(hdmiBar.title, '', 'active-window hides the title on other monitors')
+assertEqual(missingScreen.toplevel, null, 'active-window hides when the bar has no screen')
 
-// Moving the focused workspace/window to another monitor moves the bar title
-// with it without requiring a new focus event.
-hyprEntry.monitor = { name: 'HDMI-A-1' }
-assertEqual(dp1Bar.toplevel, null, 'moving the focused window off a monitor clears that monitor\'s bar')
-assertEqual(hdmiBar.toplevel, focusedWindow, 'moving the focused window onto a monitor shows it on that monitor\'s bar')
-
-assertEqual(
-  evalActiveWindow({ activeToplevel: focusedWindow, toplevels: [], screenName: 'DP-1' }).toplevel,
-  null,
-  'active-window hides when Hyprland has no monitor mapping for the focused window'
-)
-assertEqual(
-  evalActiveWindow({ activeToplevel: { title: '', appId: 'firefox' }, toplevels: [{ wayland: null }], screenName: 'DP-1' }).toplevel,
-  null,
-  'active-window ignores mismatched entries'
-)
-assertEqual(
-  evalActiveWindow({ activeToplevel: focusedWindow, toplevels: [{ wayland: focusedWindow, monitor: { name: 'DP-1' } }], screenName: null }).toplevel,
-  null,
-  'active-window hides when the bar window has no screen yet'
-)
+focusedWindow.HyprlandToplevel.handle.monitor = { name: 'HDMI-A-1' }
+assertEqual(dp1Bar.toplevel, null, 'moving the focused window clears its old bar')
+assertEqual(hdmiBar.toplevel, focusedWindow, 'moving the focused window updates its new bar')
+focusedWindow.HyprlandToplevel.handle.monitor = null
+assertEqual(dp1Bar.toplevel, null, 'active-window hides when the focused window has no monitor')
+toplevelManager.activeToplevel = null
+assertEqual(dp1Bar.toplevel, null, 'active-window hides when no window is focused')
 JS
 
 put_tmp=$(mktemp -d)
