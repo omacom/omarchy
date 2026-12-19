@@ -236,10 +236,17 @@ assert(
   'multi-term name fuzzy matches retain ranking distinctions without flattening to equal scores'
 )
 
-const pasteQuery = 'e '.repeat(2048) + 'zzzz'
-const pasteStart = Date.now()
-for (let i = 0; i < 200; i++) menu.matchesQuery(mixedEntry, pasteQuery, true)
-assert(Date.now() - pasteStart < 100, 'repeated-term paste queries finish quickly via term deduplication')
+const pasteQuery = 'e '.repeat(2048) + 'thm'
+assertEqual(
+  menu.fuzzyQueryScore(pasteQuery, 'Theme picker'),
+  menu.fuzzyQueryScore('e thm', 'Theme picker'),
+  'repeated-term paste queries deduplicate to the same score as unique terms'
+)
+assert(
+  menu.queryTerms(pasteQuery) === menu.queryTerms(pasteQuery),
+  'queryTerms caches the deduplicated term list across repeated lookups of the same query'
+)
+assertEqual(menu.matchesQuery(mixedEntry, 'e '.repeat(2048) + 'zzzz', true), false, 'repeated-term paste queries still reject unmatched terms')
 
 assertEqual(menu.dmenuMatchScore('Foo', 'Bar', ''), 0, 'dmenu empty query returns 0')
 assertEqual(menu.dmenuMatchScore('Foo', 'Bar', 'zzz'), -1, 'dmenu non-match returns -1')
