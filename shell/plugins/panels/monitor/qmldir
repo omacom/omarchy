@@ -1,0 +1,2 @@
+module qs.plugins.panels.monitor
+singleton ModeTrial 1.0 ModeTrial.qml

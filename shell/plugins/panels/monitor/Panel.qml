@@ -6,6 +6,7 @@ import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
 import "Model.js" as Model
+import "." as Monitor
 
 Panel {
   id: root
@@ -88,6 +89,8 @@ Panel {
         resolutions: resolutions.length > 1 ? resolutions : [],
         refreshes: Model.refreshOptions(display.availableModes, display.width, display.height),
         refreshRate: Number(display.refreshRate) || 0,
+        mode: Model.currentMode(display.availableModes, display.width, display.height, display.refreshRate),
+        scale: display.scale,
         specs: Model.displaySpecs(display, Commons.I18n.formatNumber)
       })
     }
@@ -473,6 +476,7 @@ Panel {
   // started, so a read already under way when a command ended isn't fresh.
   property int actionsDone: 0
   property int readAfterActions: 0
+  property int readModeRevision: 0
   property bool rereadState: false
 
   function runAction(command) {
@@ -525,8 +529,19 @@ Panel {
   }
 
   function setResolution(name, resolution) {
-    runAction(["omarchy-hyprland-monitor-resolution", "--monitor", name, resolution])
+    if (actionBusy || Monitor.ModeTrial.busy) return
+    const display = segmentNamed(name)
+    if (display && display.mode) Monitor.ModeTrial.start(display, resolution)
+    else runAction(["omarchy-hyprland-monitor-resolution", "--monitor", name, resolution])
   }
+
+  function segmentNamed(name) {
+    for (var i = 0; i < segments.length; i++)
+      if (segments[i].name === name) return segments[i]
+    return null
+  }
+
+  readonly property bool keepAsked: Monitor.ModeTrial.asking
 
   function setMirror(enabled) {
     if (enabled === mirrorEnabled) return
@@ -682,6 +697,25 @@ Panel {
   onDisplaysChanged: clampCursor()
   onVisibleSectionsChanged: clampCursor()
 
+  function applyMonitorState(text) {
+    const lines = String(text || "").split("\n")
+    const brightness = String(lines[0] || "").trim()
+    root.brightnessAvailable = brightness !== "unavailable" && brightness !== ""
+    root.brightnessPercent = root.brightnessAvailable ? Math.max(0, Math.min(100, parseInt(brightness, 10))) : 0
+    root.internalMonitor = String(lines[1] || "").trim()
+    root.externalMonitor = String(lines[2] || "").trim()
+    root.internalEnabled = String(lines[3] || "").trim() !== ""
+    root.focusedMonitor = String(lines[5] || "").trim()
+    root.monitorScale = root.normalizeScale(String(lines[6] || "").trim())
+    root.updateDisplays(String(lines[7] || "[]").trim())
+    root.mirrorManaged = String(lines[8] || "").trim() === "on"
+  }
+
+  Connections {
+    target: Monitor.ModeTrial
+    function onStateRead(text) { root.applyMonitorState(text) }
+  }
+
   // Only poll while the panel is open; the bar glyph tracks monitor count via
   // Quickshell.screens, and open-time refresh + Component.onCompleted cover the
   // rest. External brightness changes are reflected whenever the panel is open.
@@ -698,6 +732,7 @@ Panel {
     onRunningChanged: {
       if (running) {
         root.readAfterActions = root.actionsDone
+        root.readModeRevision = Monitor.ModeTrial.revision
       } else if (root.rereadState) {
         root.rereadState = false
         Qt.callLater(root.refresh)
@@ -706,16 +741,12 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var lines = String(text || "").split("\n")
-        var brightness = String(lines[0] || "").trim()
-        root.brightnessAvailable = brightness !== "unavailable" && brightness !== ""
-        root.brightnessPercent = root.brightnessAvailable ? Math.max(0, Math.min(100, parseInt(brightness, 10))) : 0
-        root.internalMonitor = String(lines[1] || "").trim()
-        root.externalMonitor = String(lines[2] || "").trim()
-        root.internalEnabled = String(lines[3] || "").trim() !== ""
-        root.focusedMonitor = String(lines[5] || "").trim()
-        root.monitorScale = root.normalizeScale(String(lines[6] || "").trim())
-        root.updateDisplays(String(lines[7] || "[]").trim())
+        if (root.readModeRevision !== Monitor.ModeTrial.revision) {
+          if (stateProc.running) root.rereadState = true
+          else Qt.callLater(root.refresh)
+          return
+        }
+        root.applyMonitorState(text)
         // A queued move waits for a read that started after the last command;
         // an older one reads again once this process has stopped.
         if (root.awaitingFreshState) {
@@ -730,7 +761,6 @@ Panel {
         }
         // The move has landed once a read after it comes back.
         if (!root.actionBusy) root.pendingRects = null
-        root.mirrorManaged = String(lines[8] || "").trim() === "on"
       }
     }
   }
@@ -850,7 +880,8 @@ Panel {
     owner: root
     bar: root.bar
     open: root.opened
-    focusTarget: panel.loadedContent
+    // Reopened while it's asking, the keys go to the question.
+    focusTarget: root.keepAsked && panel.loadedContent ? panel.loadedContent.keepDialog : panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(860))
 
@@ -858,6 +889,8 @@ Panel {
       id: keyCatcher
       property alias scrollArea: scrollArea
       property alias layoutMap: layoutMap
+      property alias keepDialog: keepDialog
+      blocked: root.keepAsked
       reorderable: root.rotateMenuName === "" && root.cursorActive && root.focusSection === "layout"
       reorderableSideways: reorderable
       onReorderRequested: function(dy) { root.placeShown(dy < 0 ? "above" : "below") }
@@ -1457,6 +1490,33 @@ Panel {
             }
           }
         }
+      }
+
+      ConfirmDialog {
+        id: keepDialog
+        anchors.fill: parent
+        z: 20
+        opened: root.keepAsked
+        onOpenedChanged: {
+          // It starts on Revert: it can come up under an Enter still held from
+          // picking the mode, or pressed blind at a dark screen, and only Keep
+          // must never be an accident.
+          selectedIndex = 0
+          if (opened) forceActiveFocus()
+          else if (root.opened) keyCatcher.forceActiveFocus()
+        }
+        Keys.onPressed: function(event) {
+          handleKey(event)
+          event.accepted = true
+        }
+        message: Commons.I18n.t("monitor.keepMode").arg(Commons.I18n.formatNumber(Monitor.ModeTrial.countdown))
+        cancelText: Commons.I18n.t("monitor.revert")
+        confirmText: Commons.I18n.t("monitor.keep")
+        foreground: root.bar.foreground
+        background: Commons.Color.popups.background
+        fontFamily: root.bar.fontFamily
+        onCanceled: Monitor.ModeTrial.revert()
+        onConfirmed: Monitor.ModeTrial.keep()
       }
     }
   }
