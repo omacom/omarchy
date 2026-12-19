@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Tmux 快捷鍵",
   "Toggle Quake console": "切換 Quake 控制台",
+  "Toggle agent workspace": "切換代理人工作區",
   "Toggle dictation": "切換聽寫",
   "Toggle full screen desktop": "切換全螢幕桌面",
   "Toggle laptop display": "切換筆電螢幕",
