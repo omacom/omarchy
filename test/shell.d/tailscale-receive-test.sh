@@ -158,6 +158,21 @@ receive 1 env
   fail "taildrop receive advances past a broken symlink" "$(ls -la "$downloads")"
 pass "taildrop receive advances past a broken symlink"
 
+# The first nine suffixes fit. The tenth leaves room for one fewer UTF-8 character.
+long_stem=$(printf '界%.0s' {1..83})
+printf 'original' >"$downloads/$long_stem.png"
+for index in {1..9}; do
+  printf 'occupied' >"$downloads/$long_stem-$index.png"
+done
+printf 'delivered' >"$WORKDIR/outbox/$long_stem.png"
+receive 1 env
+
+shortened="$downloads/${long_stem%界}-10.png"
+[[ -f $shortened && $(<"$shortened") == "delivered" && $(<"$downloads/$long_stem.png") == "original" ]] ||
+  fail "taildrop receive fits a numbered UTF-8 filename within the byte limit"
+assert_notification "$shortened"
+pass "taildrop receive fits a numbered UTF-8 filename within the byte limit"
+
 # A clipboard entry keeps its exact bytes and MIME type until the user
 # runs the notification action, even when Taildrop has renamed the transfer.
 clipboard_downloads="$downloads/Taildrop Clipboard"
