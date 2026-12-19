@@ -118,6 +118,14 @@ for command in omarchy-launch-or-focus omarchy-launch-signal; do
     fail "$command focuses then raises the same existing window" "$(cat "$dispatch_log")"
   pass "$command brings an existing window to the front"
 
+  # Raising a tiled window would also move it in the order Alt + Tab walks.
+  rm -f "$dispatch_log"
+  PATH="$mock_bin:$PATH" OMARCHY_TEST_CLIENTS_JSON='[{"address":"0xsignal","class":"signal","floating":false}]' \
+    OMARCHY_TEST_FOCUS_DISPATCH="$dispatch_log" OMARCHY_TEST_LAUNCHED="$test_tmp/launched" \
+    bash "$ROOT/bin/$command" signal
+  ! grep -F 'alter' "$dispatch_log" >/dev/null || fail "$command raises a tiled window" "$(cat "$dispatch_log")"
+  pass "$command only focuses a tiled window"
+
   rm -f "$dispatch_log"
   if PATH="$mock_bin:$PATH" OMARCHY_TEST_CLIENTS_JSON="$clients_json" \
     OMARCHY_TEST_FOCUS_DISPATCH="$dispatch_log" OMARCHY_TEST_DISPATCH_FAILS=1 OMARCHY_TEST_LAUNCHED="$test_tmp/launched" \
