@@ -272,24 +272,27 @@ Item {
       window.toplevel.activate()
       return
     }
-    var target = "window = \"address:" + address + "\""
+    var selector = "\"address:" + address + "\""
+    var target = "window = " + selector
+    // One dispatch restores, focuses and raises, so nothing in between can
+    // move the pointer off the dock.
+    var activation = "function() "
     if (window.minimized) {
       var monitor = Hyprland.focusedMonitor
       var workspace = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
       if (!(workspace >= 1)) return
       // A restored window is simply there again, without animating in.
-      Hyprland.dispatch("hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", " + target + " })")
-      Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + workspace + "\", " + target + " })")
-      scheduleNoAnimUnset(address)
+      activation += "hl.dispatch(hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", " + target + " })); "
+                  + "hl.dispatch(hl.dsp.window.move({ workspace = \"" + workspace + "\", follow = false, " + target + " })); "
     }
-    Hyprland.dispatch("hl.dsp.focus({ " + target + " })")
-    // Raising a tiled window also changes the order cycle_next walks.
-    Hyprland.dispatch(`function()
-      local window = hl.get_window("address:${address}")
-      if window and window.floating then
-        hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
-      end
-    end`)
+    // The shell can restart before Hyprland reloads its helpers. Raising a
+    // tiled window also changes the order cycle_next walks.
+    activation += "if o and o.focus_dock_window then return o.focus_dock_window(" + selector + ") end; "
+                + "hl.dispatch(hl.dsp.focus({ " + target + " })); "
+                + "local window = hl.get_window(" + selector + "); "
+                + "if window and window.floating then hl.dispatch(hl.dsp.window.alter_zorder({ mode = \"top\", window = window })) end end"
+    Hyprland.dispatch(activation)
+    if (window.minimized) scheduleNoAnimUnset(address)
   }
 
   function quit(item) {
