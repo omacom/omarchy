@@ -6,6 +6,9 @@
 mkdir -p ~/.local/share/applications
 launchers=()
 while read -r name; do
+  if [[ $name == "Herdr" ]] && ! omarchy-cmd-present herdr; then
+    continue
+  fi
   launchers+=("$OMARCHY_PATH/applications/$name.desktop")
 done < <(sed -e 's/[[:space:]]*#.*//' -e '/^[[:space:]]*$/d' "$OMARCHY_PATH/default/regions/$(omarchy-region)/applications")
 
