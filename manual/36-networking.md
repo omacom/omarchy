@@ -111,7 +111,7 @@ The panel also browses your machines, and that's where Taildrop, Tailscale's fil
 
 The terminal equivalent is `omarchy tailscale send <machine> [file...]`. Files sent to you land in `~/Downloads` automatically, and the notification announcing an arrival waits until you click it open or dismiss it, so a file that turns up while you're away is still there when you get back.
 
-Installing it also adds a web app for the Tailscale admin console.
+Installing it also adds a web app for the Tailscale admin console. If your tailnet runs on a control server of your own, like [Headscale](https://headscale.net), install from the terminal with `omarchy install service tailscale --login-server https://headscale.example.com` instead: it signs in there and leaves out the admin console web app. Adding an account from the panel (`a`, or its `+` button) asks for the server the same way: type its URL, or leave it empty and press Enter for Tailscale.
 
 ### Reaching another tailnet
 
@@ -122,6 +122,8 @@ ssh server.example.com.local
 ```
 
 That covers everything that goes through ssh, like git, rsync, scp, and remote terminals. Git remotes like `https://server.example.com/app.git` work too, on the standard port. Its websites open in Chromium, Chrome, and Brave by their own names, like `https://server.example.com` or the machine's `ts.net` name, once the browser restarts after bridging, which Omarchy offers to do for you. While the bridge is down, those sites connect directly, so they still open when Tailscale itself is on that tailnet. The bridge shows up in the other tailnet as a machine of its own, named after this one with `-bridge` on the end, and it starts again at every login until you press `b` once more. That signs it out, which leaves it in the other tailnet's machine list as offline until someone removes it in the admin console. Its machines also show up under Machines in the panel, by the name ssh reaches them at, and Taildrop works with your own devices there both ways: send them files from the panel, and what they send the bridge lands in `~/Downloads` like any other. The terminal equivalent is `omarchy tailscale bridge add|remove|list`.
+
+A bridge signs in to the control server its account here uses, so bridging an account on a Headscale server works the same way. To bridge a tailnet on a server of its own that no account here uses yet, type the server's URL when the panel's bridge button asks for it, or name it in the terminal: `omarchy tailscale bridge add --login-server https://headscale.example.com`.
 
 ## Other VPNs
 

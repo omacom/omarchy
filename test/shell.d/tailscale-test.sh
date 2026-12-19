@@ -227,6 +227,20 @@ assertDeepEqual(
 )
 assertEqual(tailscale.addAccountPlan('--evil=1'), null, 'tailscale add-account plan rejects malformed usernames')
 assertEqual(tailscale.addAccountPlan(''), null, 'tailscale add-account plan rejects empty usernames')
+assertDeepEqual(
+  tailscale.addAccountPlan('alice_1', ' hs.example.com/ ').command.slice(-1),
+  ['--login-server=https://hs.example.com'],
+  'tailscale add-account plan signs in to a control server of your own, https by default'
+)
+assertEqual(tailscale.addAccountPlan('alice_1', 'https://hs.example.com --operator=root'), null, 'tailscale add-account plan rejects a login server that is not a URL')
+assertEqual(tailscale.normalizeLoginServer('HTTPS://hs.example.com'), 'https://hs.example.com', 'tailscale lower-cases a typed login server scheme for the bridge')
+assertEqual(tailscale.normalizeLoginServer('https://hs.example.com\\'), null, 'tailscale rejects a login server the bridge env file cannot hold')
+assertDeepEqual(tailscale.addBridgePlan('').command, ['omarchy-tailscale-bridge', 'add'], 'tailscale bridges a new tailnet on Tailscale without a login server')
+assertDeepEqual(
+  tailscale.addBridgePlan('http://10.0.0.5:8080').command,
+  ['omarchy-tailscale-bridge', 'add', '--login-server=http://10.0.0.5:8080'],
+  'tailscale bridges a new tailnet on a control server of your own'
+)
 
 assertDeepEqual(
   tailscale.connectionRows(
@@ -397,8 +411,9 @@ assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'se
 
 // Verify addAccount launches pkexec login, handles dismissed polkit prompts
 // silently, avoids reopening URLs on exit 0, and never falls back to stale URLs.
-const addFn = serviceQml.match(/function addAccount\(\) \{[\s\S]*?\n  \}/)[0]
-const addBridgeFn = serviceQml.match(/function addBridge\(\) \{[\s\S]*?\n  \}/)[0]
+const addFn = serviceQml.match(/function addAccount\(loginServer\) \{[\s\S]*?\n  \}/)[0]
+const addBridgeFn = serviceQml.match(/function addBridge\(loginServer\) \{[\s\S]*?\n  \}/)[0]
+const invalidServerFn = serviceQml.match(/function reportInvalidLoginServer\(\) \{[\s\S]*?\n  \}/)[0]
 const openUrlFn = serviceQml.match(/function openAuthUrlFrom\(text, allowFallback\) \{[\s\S]*?\n  \}/)[0]
 const handleLoginFn = serviceQml.match(/function handleLoginOutput\(data, isError\) \{[\s\S]*?\n  \}/)[0]
 const loginTimeoutBody = serviceQml.match(/id: loginTimeoutTimer[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
@@ -428,6 +443,7 @@ function makeLoginCtx(overrides) {
     _addBridgeOutput: '',
     _addBridgeError: '',
     _restartAddBridge: false,
+    _addBridgeLoginServer: '',
     _lastAccountsRefreshMs: 999999,
     actionStatus: '',
     lastError: '',
@@ -448,7 +464,7 @@ function makeLoginCtx(overrides) {
     delayedRefresh: { restart() { ctx.refreshed += 1 } }
   }, overrides)
   ctx.root = ctx
-  vm.runInNewContext(`${addFn}\n${addBridgeFn}\n${openUrlFn}\n${handleLoginFn}\nfunction onLoginTimeout() {${loginTimeoutBody}}\nfunction onLoginExited(exitCode) {${loginExitedBody}}\nfunction onAddBridgeExited(exitCode) {${addBridgeExitedBody}}`, ctx)
+  vm.runInNewContext(`${addFn}\n${addBridgeFn}\n${invalidServerFn}\n${openUrlFn}\n${handleLoginFn}\nfunction onLoginTimeout() {${loginTimeoutBody}}\nfunction onLoginExited(exitCode) {${loginExitedBody}}\nfunction onAddBridgeExited(exitCode) {${addBridgeExitedBody}}`, ctx)
   return ctx
 }
 
@@ -481,6 +497,23 @@ assertEqual(bridgeAddCtx.lastError, '', 'a superseded bridge sign-in reports no 
 bridgeAddCtx.addBridgeStderr.text = 'Signing in to bridge a tailnet did not finish.'
 bridgeAddCtx.onAddBridgeExited(1)
 assertEqual(bridgeAddCtx.lastError, 'Signing in to bridge a tailnet did not finish.', 'failed addBridge surfaces command error output')
+
+const serverAddCtx = makeLoginCtx({ accounts: [{ id: 'eb10', selected: true }] })
+serverAddCtx.addAccount('not a url')
+assert(!serverAddCtx.loginProcess.running && serverAddCtx.lastError === 'tailscale.loginServerInvalid', 'addAccount refuses a login server that is not a URL')
+serverAddCtx.addAccount('https://hs.example.org')
+assert(serverAddCtx.loginProcess.command.includes('--login-server=https://hs.example.org'), 'addAccount signs in to the typed control server')
+
+const serverBridgeCtx = makeLoginCtx()
+serverBridgeCtx.addBridge('https://hs.example.org')
+serverBridgeCtx.addBridge('https://hs.example.net')
+serverBridgeCtx.addBridgeStderr.text = 'killed'
+serverBridgeCtx.onAddBridgeExited(1)
+assertDeepEqual(
+  serverBridgeCtx.addBridgeProcess.command,
+  ['omarchy-tailscale-bridge', 'add', '--login-server=https://hs.example.net'],
+  'a bridge sign-in started over uses the control server typed last'
+)
 
 const firstAddCtx = makeLoginCtx()
 firstAddCtx.addAccount()
@@ -815,6 +848,7 @@ cat >"$direct_bin/tailscale" <<'SH'
 if [[ $1 == --socket=* ]]; then
   shift
   if [[ $1 == up ]]; then
+    echo "$*" >>"$HOME/up.log"
     if [[ ${STUB_BRIDGE_WAIT_UP:-} == 1 ]]; then
       touch "$HOME/bridge-waiting"
       exec sleep 60
@@ -954,3 +988,43 @@ HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct
   "$ROOT/bin/omarchy-tailscale-bridge" remove 37signals.com >/dev/null
 [[ -z $(git_proxy https://forge.37signals.com/app.git) ]] || fail "bridge remove stops proxying git"
 pass "tailscale bridge proxies git over https only for its own tailnet"
+
+# A tailnet on a control server of its own, like Headscale, signs in there:
+# the one its account on this machine uses, or the one --login-server names.
+cat >"$direct_bin/curl" <<'SH'
+#!/bin/bash
+if [[ $* == *"/localapi/v0/profiles/"* ]]; then
+  echo '[{"ID":"1","NetworkProfile":{"DomainName":"headscale.example.org"},"ControlURL":"https://hs.example.org"},{"ID":"2","NetworkProfile":{"DomainName":"37signals.com"},"ControlURL":"https://controlplane.tailscale.com"}]'
+else
+  exit 22
+fi
+SH
+chmod +x "$direct_bin/curl"
+bridge_add() {
+  : >"$direct_home/up.log"
+  HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+    XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_JOINED="${joined:-other.example}" \
+    "$ROOT/bin/omarchy-tailscale-bridge" add "$@" >/dev/null 2>&1 || true
+}
+bridge_add headscale.example.org
+grep -qF -- '--login-server=https://hs.example.org' "$direct_home/up.log" ||
+  fail "bridging a Headscale account signs in to its own control server" "$(<"$direct_home/up.log")"
+bridge_add 37signals.com
+! grep -qF -- '--login-server' "$direct_home/up.log" ||
+  fail "bridging a Tailscale account signs in to Tailscale" "$(<"$direct_home/up.log")"
+joined=hs.example.net bridge_add --login-server https://hs.example.net/
+grep -qF -- '--login-server=https://hs.example.net' "$direct_home/up.log" ||
+  fail "bridge add --login-server signs a new tailnet in there" "$(<"$direct_home/up.log")"
+grep -qxF 'LOGIN_SERVER=https://hs.example.net' "$direct_home/state/omarchy/tailscale-bridges/hs.example.net/env" ||
+  fail "bridge add keeps the control server for the next sign-in"
+# Naming Tailscale's own server moves a bridge back there, signing it in again.
+joined=hs.example.net bridge_add hs.example.net --login-server HTTPS://controlplane.tailscale.com/
+grep -qF -- '--login-server=https://controlplane.tailscale.com --force-reauth' "$direct_home/up.log" ||
+  fail "bridge add signs in again to move a bridge to another control server" "$(<"$direct_home/up.log")"
+! grep -q '^LOGIN_SERVER=' "$direct_home/state/omarchy/tailscale-bridges/hs.example.net/env" ||
+  fail "a bridge back on Tailscale forgets its old control server"
+bad_status=0
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" PATH="$direct_bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add --login-server 'https://hs.example.net\' >/dev/null 2>&1 || bad_status=$?
+(( bad_status == 1 )) || fail "bridge add refuses a login server the env file can't hold" "exit=$bad_status"
+pass "tailscale bridge signs in to a tailnet's own control server"
