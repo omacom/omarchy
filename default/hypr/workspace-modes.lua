@@ -506,6 +506,10 @@ end
 -- and a tiled, floating or grouped window gone.
 local FELL = { [2048] = true, [4096] = true, [8192] = true, [16384] = true, [32768] = true }
 
+-- The pointer passing over it with focus following the mouse is no pick either;
+-- a click on it is, and before_click handles that.
+local FOLLOWED_MOUSE = 1
+
 -- A window minimized is moved to the store, and Hyprland then focuses the one
 -- under where it was, giving a keybind as the reason.
 local minimizing = false
@@ -526,7 +530,7 @@ local function on_active(window, reason)
 
   -- Focus can pass through on its way to another window, as it does when one
   -- comes back from the dock, and only where it lands counts.
-  local asked = asked_for_focus == window.address or FELL[reason] or minimizing
+  local asked = asked_for_focus == window.address or FELL[reason] or reason == FOLLOWED_MOUSE or minimizing
   hl.timer(function()
     local active = hl.get_active_window()
     if not active or active.address ~= window.address or not maximized_on_floating_workspace(window) then
