@@ -18,6 +18,10 @@ end
 local paths = require("default.hypr.paths")
 local cursor_clipboard_marker = paths.state_home .. "/omarchy/cursor-clipboard"
 local cursor_profiles = paths.config_home .. "/Cursor/User/profiles"
+local cursor_keybindings_valid = require("default.hypr.cursor-clipboard").validator(
+  paths.config_home .. "/Cursor/User/keybindings.json",
+  paths.omarchy_path .. "/default/cursor/clipboard-keybindings.json"
+)
 
 local function cursor_clipboard_enabled(window)
   local marker = io.open(cursor_clipboard_marker, "r")
@@ -42,13 +46,14 @@ local function cursor_clipboard_enabled(window)
 
   local command_line = process:read("*a")
   process:close()
+  if not command_line or command_line == "" then return false end
   for arg in command_line:gmatch("[^%z]+") do
     local flag = arg:match("^[^=]+")
     if flag == "--profile" or flag == "--user-data-dir" then
       return false
     end
   end
-  return command_line ~= ""
+  return cursor_keybindings_valid()
 end
 
 local function universal_clipboard_shortcut(key, cursor_mods)

@@ -18,11 +18,11 @@ _Note that most [coding agents](32-ai.md) will use `Ctrl + V` for pasting images
 
 ### Cursor
 
-Omarchy sets up `Super + C` and `Super + V` for Cursor's editor and integrated terminal when you install Cursor from the menu or update an existing installation. In the terminal, `Ctrl + C` still interrupts a command.
+Omarchy sets up `Super + C` and `Super + V` for Cursor's editor and integrated terminal when you install Cursor from the application menu or Setup → Defaults, or when you update an existing installation. In the terminal, `Ctrl + C` still interrupts a command.
 
 Setup skips users with a custom Profile directory or an existing assignment for `Ctrl + Insert` or `Shift + Insert`. Cursor windows launched with `--profile` or `--user-data-dir` use the standard Omarchy shortcuts. Creating a Profile also switches back to those shortcuts.
 
-Run `omarchy-setup-cursor-clipboard --disable` to restore the standard Omarchy shortcuts and keep the keybindings in Cursor. Run `omarchy-setup-cursor-clipboard` to enable the integration again. After setup, Omarchy leaves subsequent edits to your keybindings in place.
+Run `omarchy-setup-cursor-clipboard --disable` to restore the standard Omarchy shortcuts and keep the keybindings in Cursor. Run `omarchy-setup-cursor-clipboard` to enable the integration again. Omarchy leaves your keybinding edits in place. If either of the two terminal shortcuts is removed or conflicts with another binding, Cursor uses the standard Omarchy shortcuts until both rules work again. Editing unrelated shortcuts keeps the integration active.
 
 ### Clipboard history
 

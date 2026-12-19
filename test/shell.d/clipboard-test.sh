@@ -907,6 +907,10 @@ local window = { class = "cursor", pid = 1, tags = {} }
 local marker_exists = false
 local profiles_exist = false
 local command_line = "/usr/bin/cursor\0"
+local template = assert(io.open(os.getenv("OMARCHY_PATH") .. "/default/cursor/clipboard-keybindings.json"))
+local original_keybindings = template:read("*a")
+template:close()
+local keybindings = original_keybindings
 local open = io.open
 io.open = function(path, mode)
   if path:match("/omarchy/cursor%-clipboard$") then
@@ -914,6 +918,9 @@ io.open = function(path, mode)
   end
   if path:match("/Cursor/User/profiles$") then
     return profiles_exist and { close = function() end } or nil
+  end
+  if path:match("/Cursor/User/keybindings%.json$") then
+    return keybindings and { read = function() return keybindings end, close = function() end } or nil
   end
   if path == "/proc/1/cmdline" then
     return { read = function() return command_line end, close = function() end }
@@ -963,6 +970,34 @@ command_line = "/usr/bin/cursor\0"
 profiles_exist = true
 expect(o.universal_paste, "CTRL", "V")
 profiles_exist = false
+expect(o.universal_paste, "SHIFT", "Insert")
+-- Keep the marker present while simulating edits from Cursor.
+keybindings = original_keybindings:gsub("%[%s*", [[
+[
+  // Rules unrelated to the clipboard must stay valid.
+  {"key":"ctrl+l", "command":"custom.\u0063ommand",
+   "args":["https://a.test//b", {"text":"\"/* text */\uD83D\uDE80",}, false, null, -2.5e+3,],},
+]], 1):gsub("}%s*%]", "}, /* trailing comment */ ]")
+expect(o.universal_paste, "SHIFT", "Insert")
+
+for _, edited in ipairs({
+  original_keybindings:gsub("workbench.action.terminal.paste", "-workbench.action.terminal.paste"),
+  original_keybindings:gsub('"shift%+insert"', '"alt+insert"'),
+  original_keybindings:gsub('(%{%s*"key": "shift%+insert".-})', "/* %1 */"):gsub("},%s*/%*", "} /*"),
+  original_keybindings:gsub("%[%s*", '[{"key":"CTRL + Insert ctrl+x","command":"custom.chord"},', 1),
+  original_keybindings:gsub("%[%s*", '[{"key":"shift+insert","command":"custom.paste"},', 1),
+  original_keybindings:gsub('(%[%s*)', '%1{"key":"a", "args":01},', 1),
+  original_keybindings .. " /* unfinished comment",
+  original_keybindings .. "garbage",
+  "[]",
+}) do
+  keybindings = edited
+  expect(o.universal_paste, "CTRL", "V")
+  expect(bindings["SUPER + C"], "CTRL", "C")
+end
+keybindings = nil
+expect(o.universal_paste, "CTRL", "V")
+keybindings = original_keybindings
 expect(o.universal_paste, "SHIFT", "Insert")
 window = { class = "foot", tags = { "terminal*" } }
 expect(bindings["SUPER + C"], "CTRL SHIFT", "C")
