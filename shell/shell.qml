@@ -1404,7 +1404,9 @@ ShellRoot {
 
   function toggle(pluginId, payloadJson) {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
-    return isPluginOpen(id) ? hide(id) : summon(id, payloadJson)
+    // A disabled panel can still have an open id after its loader is removed.
+    if (isPluginOpen(id) && shell.pluginRegistry.isEnabled(id)) return hide(id)
+    return summon(id, payloadJson)
   }
 
   // Map of pluginId -> Loader, populated by the Instantiator delegate below.
@@ -2239,8 +2241,8 @@ ShellRoot {
       shell.hide(id)
     }
 
-    function toggle(id: string, payloadJson: string): void {
-      shell.toggle(id, payloadJson)
+    function toggle(id: string, payloadJson: string): string {
+      return shell.toggle(id, payloadJson) ? "ok" : "unknown"
     }
 
     // A bar section's panels answer to their position as well as their id, so a

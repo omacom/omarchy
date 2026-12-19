@@ -148,7 +148,9 @@ or `omarchy.power`. There is no `bar` target.
 
 `setPluginEnabled` takes a string; only literal `"true"` enables. Methods
 answer on stdout with exit 0 — `ok` on success, `unknown` or an error
-string on a miss.
+string on a miss. `shell toggle` is the exception: through `omarchy-shell`
+its miss writes `unknown plugin: <id>` to stderr and exits 1, or exits 0
+silently with `-q`.
 
 ## shell.json
 
