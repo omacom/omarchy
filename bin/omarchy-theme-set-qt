@@ -12,8 +12,126 @@ CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/qtengine/config.json"
 
 [[ -f $CONFIG ]] || exit 0
 
-# The same icons omarchy-theme-set-gnome gives GTK: Adwaita, for every theme.
-icon_theme="Adwaita"
+STATE_DIR="$HOME/.local/state/omarchy"
+COLORS_FILE="$STATE_DIR/current/theme/colors.toml"
+ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
+BREEZE_MARKER="# Managed by omarchy-theme-set-qt"
+
+# Theme switches and migrations can both enter this command.
+mkdir -p "$STATE_DIR"
+exec {qt_theme_lock}>"$STATE_DIR/theme-set-qt.lock"
+flock "$qt_theme_lock"
+
+write_icon_theme() {
+  local icon_dir="$1"
+  local desired="$2"
+  local index_file="$icon_dir/index.theme"
+  local tmp
+
+  if [[ -L $icon_dir || -L $index_file ]]; then
+    return 0
+  fi
+
+  mkdir -p "$icon_dir/16x16/actions"
+
+  if [[ -f $index_file ]] && cmp -s "$index_file" <(printf '%s' "$desired"); then
+    return 0
+  fi
+
+  tmp=$(mktemp "$icon_dir/.index.theme.XXXXXX")
+  if ! printf '%s' "$desired" >"$tmp" || ! chmod 644 "$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  mv -T "$tmp" "$index_file"
+}
+
+is_managed_breeze_override() {
+  local breeze_dir="$ICONS_DIR/breeze"
+  local index_file="$breeze_dir/index.theme"
+
+  [[ -d $breeze_dir && ! -L $breeze_dir && -f $index_file && ! -L $index_file ]] &&
+    grep -qxF "$BREEZE_MARKER" "$index_file"
+}
+
+ensure_dark_icon_theme() {
+  local desired
+
+  IFS= read -r -d '' desired <<'EOF' || true
+[Icon Theme]
+Name=Omarchy Dark
+Comment=Adwaita icons with dark Breeze fallback for Qt apps
+Inherits=Adwaita,breeze-dark,hicolor
+Directories=16x16/actions
+
+[16x16/actions]
+Size=16
+Context=Actions
+Type=Fixed
+EOF
+
+  write_icon_theme "$ICONS_DIR/omarchy-dark" "$desired"
+}
+
+# KDE apps such as Krusader pin QIcon::setThemeName("Adwaita"), bypassing
+# omarchy-dark and falling back to qtengine's breeze fallback theme. Override
+# breeze locally on dark themes so that fallback also resolves to breeze-dark,
+# leaving any unmanaged user breeze override untouched.
+ensure_dark_breeze_override() {
+  local breeze_dir="$ICONS_DIR/breeze"
+  local desired
+
+  if [[ -L $breeze_dir || ( -e $breeze_dir && ! -d $breeze_dir ) ]]; then
+    return 0
+  fi
+
+  if [[ -e $breeze_dir/index.theme || -L $breeze_dir/index.theme ]] && ! is_managed_breeze_override; then
+    return 0
+  fi
+
+  IFS= read -r -d '' desired <<EOF || true
+[Icon Theme]
+$BREEZE_MARKER
+Name=Breeze
+Comment=Dark Breeze fallback for Qt and KDE apps on dark themes
+Inherits=breeze-dark,hicolor
+Directories=16x16/actions
+
+[16x16/actions]
+Size=16
+Context=Actions
+Type=Fixed
+EOF
+
+  write_icon_theme "$breeze_dir" "$desired"
+}
+
+remove_dark_breeze_override() {
+  local breeze_dir="$ICONS_DIR/breeze"
+
+  if is_managed_breeze_override; then
+    rm -f "$breeze_dir/index.theme"
+    if [[ ! -L $breeze_dir/16x16 ]]; then
+      rmdir "$breeze_dir/16x16/actions" "$breeze_dir/16x16" 2>/dev/null || true
+    fi
+    rmdir "$breeze_dir" 2>/dev/null || true
+  fi
+}
+
+# omarchy-theme-color resolves mode from colors.toml (`mode = "light"`), a
+# legacy light.mode marker beside it, or background luminance for user themes.
+mode=$(omarchy-theme-color --file "$COLORS_FILE" mode)
+
+# Keep Adwaita icons in common with GTK, but on dark themes inherit breeze-dark
+# before Qt's light breeze fallback so icons Adwaita lacks stay light on dark.
+if [[ $mode == "light" ]]; then
+  remove_dark_breeze_override
+  icon_theme="Adwaita"
+else
+  ensure_dark_icon_theme
+  ensure_dark_breeze_override
+  icon_theme="omarchy-dark"
+fi
 
 if [[ $(jq -r '.theme.iconTheme // empty' "$CONFIG") == "$icon_theme" ]]; then
   exit 0
