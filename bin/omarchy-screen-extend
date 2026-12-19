@@ -1,0 +1,9 @@
+#!/bin/bash
+
+# omarchy:summary=Use another machine's display as one more monitor of this one
+# omarchy:args=[machine] [--stop]
+# omarchy:examples=omarchy screen extend | omarchy screen extend desk | omarchy screen extend desk --stop
+
+# Run it again to give the display back.
+
+exec omarchy-screen-relay toggle extend "$@"

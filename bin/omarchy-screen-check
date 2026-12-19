@@ -1,0 +1,200 @@
+#!/bin/bash
+
+# omarchy:summary=Check that a machine's screen can be used from here, and say why if not
+# omarchy:args=[--ssh-options] <machine>
+# omarchy:hidden=true
+
+# One ssh that asks the machine for gliff. It never waits long: an ordinary
+# answer gets 15 seconds. On Tailscale, SSH can ask for the login to be
+# confirmed in a browser and then waits; a valid Tailscale login page is opened
+# and gets two minutes.
+
+set -uo pipefail
+shopt -u patsub_replacement 2>/dev/null || true
+
+GLYPH=$'\U000f0379'
+ANSWER_SECONDS="${OMARCHY_SCREEN_ANSWER_SECONDS:-15}"
+CONFIRM_SECONDS="${OMARCHY_SCREEN_CONFIRM_SECONDS:-120}"
+[[ $ANSWER_SECONDS =~ ^[0-9]+$ ]] || ANSWER_SECONDS=15
+[[ $CONFIRM_SECONDS =~ ^[0-9]+$ ]] || CONFIRM_SECONDS=120
+
+# --ssh-options prints the options the screen's own ssh to the machine needs,
+# one per line, and connects nowhere.
+print_options=0
+if [[ ${1:-} == "--ssh-options" ]]; then
+  print_options=1
+  shift
+fi
+
+machine="${1:-}"
+
+if (( $# != 1 )) || [[ -z $machine || $machine == -* || ! $machine =~ ^[A-Za-z0-9._:@%+~-]+$ ]]; then
+  echo "Usage: omarchy-screen-check [--ssh-options] <machine>" >&2
+  exit 2
+fi
+
+# Untrusted remote output goes into notifications and stderr: strip escapes and
+# control chars, cap length, and keep a leading '-' from looking like an option.
+sanitize_reason() {
+  local line
+  line=$(printf '%s' "$1" | sed -E 's/\x1b\[[0-9;?]*[ -/]*[@-~]//g; s/\x1b\][^\x07\x1b]*(\x07|\x1b\\)//g' | tr -d '\000-\037\177')
+  line="${line:0:200}"
+  if [[ $line == -* ]]; then
+    line="ssh: $line"
+  fi
+  printf '%s' "$line"
+}
+
+fail() {
+  omarchy-notification-send -g "$GLYPH" -u critical "$1" "${2:-}"
+  echo "omarchy-screen: $1${2:+ ($2)}" >&2
+  exit 1
+}
+
+# Parse resolved SSH settings once.
+ssh_cfg=$(ssh -G -- "$machine" 2>/dev/null || true)
+ssh_opt() {
+  awk -v k="$1" '$1 == k { print tolower($2); exit }' <<<"$ssh_cfg"
+}
+
+target=$(ssh_opt hostname)
+[[ -n $target ]] || target="${machine,,}"
+target="${target%.}"
+proxy_jump=$(ssh_opt proxyjump)
+proxy_cmd=$(ssh_opt proxycommand)
+
+# True when this ssh goes straight to a peer of the tailnet Tailscale is
+# connected to, so WireGuard has already authenticated the machine. An address
+# in Tailscale's range is not enough: with Tailscale stopped it can be anything.
+is_tailnet_host() {
+  local status
+
+  [[ ( -z $proxy_jump || $proxy_jump == "none" ) && ( -z $proxy_cmd || $proxy_cmd == "none" ) ]] || return 1
+  status=$(tailscale status --json 2>/dev/null) || return 1
+  jq -e --arg t "$target" '
+    (.CurrentTailnet.MagicDNSEnabled // false) as $magic
+    | (.MagicDNSSuffix // .CurrentTailnet.MagicDNSSuffix // "" | ascii_downcase | sub("\\.$"; "")) as $suffix
+    | .BackendState == "Running"
+      and any((.Peer // {} | to_entries[] | .value);
+        ((.DNSName // "" | ascii_downcase | sub("\\.$"; "")) as $d
+        | ($d != "" and $d == $t)
+        or ($magic and $d != "" and ($suffix == "" or ($d | endswith("." + $suffix))) and (($d | split(".")[0] // "") == $t))
+        or ((.TailscaleIPs // []) | map(ascii_downcase) | index($t) != null)))
+  ' <<<"$status" >/dev/null 2>&1
+}
+
+# Only open URLs on Tailscale's control plane (or the configured Headscale host).
+valid_tailscale_url() {
+  local u="$1" control_url control_origin
+  local re='^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._/~%+?=&-]+$'
+
+  [[ $u =~ $re ]] || return 1
+  if [[ $u == https://login.tailscale.com/* ]]; then
+    return 0
+  fi
+
+  control_url=$(tailscale debug prefs 2>/dev/null | jq -r '.ControlURL // empty' 2>/dev/null || true)
+  if [[ $control_url =~ ^(https://[A-Za-z0-9.-]+(:[0-9]+)?)(/|$) ]]; then
+    control_origin="${BASH_REMATCH[1]}"
+    if [[ $control_origin != "https://controlplane.tailscale.com" && $u == "$control_origin/"* ]]; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+on_tailnet=0
+if is_tailnet_host; then
+  on_tailnet=1
+fi
+
+# Trust a first-time host key automatically only on the tailnet (where
+# WireGuard already authenticates the peer). Other SSH hosts keep ssh's policy.
+key_args=()
+if (( on_tailnet )) && grep -qx "stricthostkeychecking ask" <<<"$ssh_cfg"; then
+  key_args=(-o StrictHostKeyChecking=accept-new)
+fi
+
+if (( print_options )); then
+  if (( ${#key_args[@]} > 0 )); then
+    printf '%s\n' "${key_args[@]}"
+  fi
+  exit 0
+fi
+
+out=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/omarchy-screen.XXXXXX") || exit 1
+pid=""
+# shellcheck disable=SC2329 # invoked via trap
+cleanup() {
+  if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then
+    kill "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+  fi
+  rm -f "$out"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+ssh -T -o BatchMode=yes -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=8 \
+  -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes -o PermitLocalCommand=no \
+  "${key_args[@]}" -- "$machine" 'command -v gliff' >/dev/null 2>"$out" &
+pid=$!
+
+# Whole-second boundaries can cut a short SSH timeout almost to zero.
+started_us=${EPOCHREALTIME//[!0-9]/}
+limit=$ANSWER_SECONDS url="" timed_out=0
+while kill -0 "$pid" 2>/dev/null; do
+  if (( on_tailnet )) && [[ -z $url ]]; then
+    candidate=$(sed -n 's/^# To authenticate, visit: *\(https:\/\/[^[:space:]]*\)[[:space:]]*$/\1/p' "$out" | head -n 1)
+    if [[ -n $candidate ]] && valid_tailscale_url "$candidate"; then
+      url="$candidate"
+      omarchy-notification-send -g "$GLYPH" \
+        "$(omarchy-i18n screen.confirmLogin "$machine")" \
+        "$(omarchy-i18n screen.confirmLoginHint)"
+      omarchy-launch-browser "$url" >/dev/null 2>&1 || true
+      limit=$CONFIRM_SECONDS
+    fi
+  fi
+  now_us=${EPOCHREALTIME//[!0-9]/}
+  if (( now_us - started_us >= 10#$limit * 1000000 )); then
+    kill "$pid" 2>/dev/null && timed_out=1
+    break
+  fi
+  sleep 0.2
+done
+wait "$pid" 2>/dev/null
+status=$?
+pid=""
+
+if (( timed_out )); then
+  if [[ -n $url ]]; then
+    fail "$(omarchy-i18n screen.notConfirmed "$machine")"
+  else
+    fail "$(omarchy-i18n screen.noAnswer "$machine")"
+  fi
+elif (( status == 255 )); then
+  if grep -qi "host key verification failed" "$out"; then
+    fail "$(omarchy-i18n screen.hostKeyUntrusted "$machine")" \
+      "$(omarchy-i18n screen.hostKeyUntrustedHint "$machine")"
+  elif grep -qi "permission denied" "$out"; then
+    fail "$(omarchy-i18n screen.keyRefused "$machine")" \
+      "$(omarchy-i18n screen.keyRefusedHint)"
+  else
+    raw_reason=$(grep -v '^[[:space:]]*$' "$out" | tail -n 1)
+    fail "$(omarchy-i18n screen.unreachable "$machine")" "$(sanitize_reason "$raw_reason")"
+  fi
+elif (( status != 0 )); then
+  fail "$(omarchy-i18n screen.gliffMissing "$machine")"
+fi
+
+# The machine that was reached last is offered first next time.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/screen"
+(
+  umask 077
+  mkdir -p "$state"
+  tmp=$(mktemp "$state/.last.XXXXXX") || exit 0
+  printf '%s\n' "$machine" >"$tmp" && mv -f "$tmp" "$state/last"
+) 2>/dev/null || true
+exit 0
