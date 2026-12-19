@@ -88,9 +88,41 @@ transcode_picture() {
   esac
 }
 
+audio_discard_indexes() {
+  local input="$1"
+  local -A decoders=()
+  local streams codecs flags name index codec
+  local usable=0
+
+  streams=$(ffprobe -v error -select_streams a \
+    -show_entries stream=index,codec_name -of csv=p=0 -- "$input") || return 1
+  [[ -n $streams ]] || return 0
+
+  codecs=$(ffmpeg -hide_banner -codecs) || return 1
+  while read -r flags name _; do
+    if [[ $flags == D?A* ]]; then
+      decoders[$name]=1
+    fi
+  done <<<"$codecs"
+
+  while IFS=',' read -r index codec; do
+    if [[ -n ${decoders[${codec:-unknown}]:-} ]]; then
+      usable=1
+    else
+      printf '%s\n' "$index"
+    fi
+  done <<<"$streams"
+
+  if (( ! usable )); then
+    echo "No decodable audio track: $input" >&2
+    return 1
+  fi
+}
+
 transcode_video() {
   local input="$1" format="$2" resolution="$3" output="$4"
-  local scale
+  local scale discarded_audio index
+  local -a input_options=()
 
   case "$resolution" in
   4k) scale='scale=-2:2160' ;;
@@ -104,10 +136,18 @@ transcode_video() {
 
   case "$format" in
   mp4)
+    discarded_audio=$(audio_discard_indexes "$input") || return 1
+    # Let FFmpeg select the video and audio from the remaining streams.
+    if [[ -n $discarded_audio ]]; then
+      while read -r index; do
+        input_options+=("-discard:$index" all)
+      done <<<"$discarded_audio"
+    fi
+
     if [[ $resolution == "4k" ]]; then
-      ffmpeg -i "$input" -vf "$scale" -c:v libx265 -preset slow -crf 24 -c:a aac -b:a 192k -movflags +faststart "$output"
+      ffmpeg "${input_options[@]}" -i "$input" -vf "$scale" -c:v libx265 -preset slow -crf 24 -c:a aac -b:a 192k -movflags +faststart "$output"
     else
-      ffmpeg -i "$input" -vf "$scale" -c:v libx264 -preset fast -crf 23 -c:a aac -b:a 192k -movflags +faststart "$output"
+      ffmpeg "${input_options[@]}" -i "$input" -vf "$scale" -c:v libx264 -preset fast -crf 23 -c:a aac -b:a 192k -movflags +faststart "$output"
     fi
     ;;
   gif)
