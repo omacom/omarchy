@@ -198,6 +198,108 @@ class TypingSetupTest(unittest.TestCase):
       self.assertEqual(setter.call_args.args, after)
       self.assertEqual((Path(temporary) / "omarchy/keyboard-layouts").read_text(), "XKBLAYOUT=fr,us\nXKBVARIANT=,intl\n")
 
+  def test_keyboard_save_refreshes_both_alts_for_altgr_before_reload(self):
+    with tempfile.TemporaryDirectory() as temporary:
+      config = Path(temporary)
+      switch_path = config / "omarchy/keyboard-switch"
+      switch_path.parent.mkdir(parents=True)
+      switch_path.write_text("both-alts\n")
+      before = ("Default", "us", [["keyboard-us", ""]])
+      after_pl = ("Default", "pl", [["keyboard-pl", ""]])
+      seen_during_reload = []
+
+      def fake_run(args, **kwargs):
+        if args == ["hyprctl", "reload"]:
+          seen_during_reload.append(switch_path.read_text().strip())
+        return ""
+
+      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", side_effect=[before, after_pl]), patch.object(typing.setup, "run", side_effect=fake_run), patch.object(typing, "keyboard_selection", return_value=["pl", "ru"]), patch.object(typing.setup, "live_set"):
+        typing.save_keyboard(["pl", "ru"])
+      self.assertEqual(seen_during_reload, ["both-alts-altgr"])
+      self.assertEqual(switch_path.read_text(), "both-alts-altgr\n")
+
+      after_us = ("Default", "us", [["keyboard-us", ""]])
+      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", side_effect=[after_pl, after_us]), patch.object(typing.setup, "run", side_effect=fake_run), patch.object(typing, "keyboard_selection", return_value=["us", "ru"]), patch.object(typing.setup, "live_set"):
+        typing.save_keyboard(["us", "ru"])
+      self.assertEqual(seen_during_reload, ["both-alts-altgr", "both-alts"])
+      self.assertEqual(switch_path.read_text(), "both-alts\n")
+
+  def test_keyboard_save_leaves_other_switch_modes_and_missing_file_alone(self):
+    for initial in (None, "alt-shift\n", "caps\n", "none\n"):
+      with self.subTest(initial=initial), tempfile.TemporaryDirectory() as temporary:
+        config = Path(temporary)
+        switch_path = config / "omarchy/keyboard-switch"
+        if initial is not None:
+          switch_path.parent.mkdir(parents=True)
+          switch_path.write_text(initial)
+        before = ("Default", "us", [["keyboard-us", ""]])
+        after = ("Default", "pl", [["keyboard-pl", ""]])
+        with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", side_effect=[before, after]), patch.object(typing.setup, "run", return_value=""), patch.object(typing, "keyboard_selection", return_value=["pl", "ru"]), patch.object(typing.setup, "live_set"):
+          typing.save_keyboard(["pl", "ru"])
+        if initial is None:
+          self.assertFalse(switch_path.exists())
+        else:
+          self.assertEqual(switch_path.read_text(), initial)
+
+  def test_keyboard_save_failure_restores_keyboard_switch(self):
+    with tempfile.TemporaryDirectory() as temporary:
+      config = Path(temporary)
+      switch_path = config / "omarchy/keyboard-switch"
+      switch_path.parent.mkdir(parents=True)
+      switch_path.write_text("both-alts\n")
+      before = ("Default", "us", [["keyboard-us", ""]])
+      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", return_value=before), patch.object(typing.setup, "run", return_value=""), patch.object(typing, "keyboard_selection", return_value=["us"]):
+        with self.assertRaisesRegex(RuntimeError, "override"):
+          typing.save_keyboard(["pl", "ru"])
+      self.assertEqual(switch_path.read_text(), "both-alts\n")
+
+  def test_other_fcitx_group_altgr_is_preserved_when_saving_keyboard_or_inputs(self):
+    with tempfile.TemporaryDirectory() as temporary:
+      config = Path(temporary)
+      switch_path = config / "omarchy/keyboard-switch"
+      switch_path.parent.mkdir(parents=True)
+      switch_path.write_text("both-alts-altgr\n")
+      profile_path = config / "fcitx5/profile"
+      profile_path.parent.mkdir(parents=True)
+      profile_path.write_text(
+        "[Groups/0]\nName=Default\nDefault Layout=us\nDefaultIM=keyboard-us\n\n"
+        "[Groups/0/Items/0]\nName=keyboard-us\nLayout=\n\n"
+        "[Groups/1]\nName=German\nDefault Layout=de\nDefaultIM=keyboard-de\n\n"
+        "[Groups/1/Items/0]\nName=keyboard-de\nLayout=\n\n"
+        "[GroupOrder]\n0=Default\n1=German\n"
+      )
+      before = ("Default", "us", [["keyboard-us", ""]])
+      after = ("Default", "us", [["keyboard-us", ""]])
+      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", side_effect=[before, after]), patch.object(typing.setup, "run", return_value=""), patch.object(typing, "keyboard_selection", return_value=["us", "ru"]), patch.object(typing.setup, "live_set"):
+        typing.save_keyboard(["us", "ru"])
+      self.assertEqual(switch_path.read_text(), "both-alts-altgr\n")
+
+      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", return_value=before), patch.object(typing.setup, "available_methods", return_value=[["mozc", "Mozc"]]), patch.object(typing, "set_inputs"), patch.object(typing.setup, "font_default"), patch.object(typing.setup, "run") as run:
+        typing.save_inputs(["mozc"])
+      self.assertEqual(switch_path.read_text(), "both-alts-altgr\n")
+      run.assert_not_called()
+
+  def test_removing_altgr_from_current_group_does_not_leak_stale_profile_entry(self):
+    with tempfile.TemporaryDirectory() as temporary:
+      config = Path(temporary)
+      switch_path = config / "omarchy/keyboard-switch"
+      switch_path.parent.mkdir(parents=True)
+      switch_path.write_text("both-alts-altgr\n")
+      profile_path = config / "fcitx5/profile"
+      profile_path.parent.mkdir(parents=True)
+      profile_path.write_text(
+        "[Groups/0]\nName=Default\nDefault Layout=de\nDefaultIM=keyboard-de\n\n"
+        "[Groups/0/Items/0]\nName=keyboard-de\nLayout=\n\n"
+        "[Groups/1]\nName=Plain\nDefault Layout=us\nDefaultIM=keyboard-us\n\n"
+        "[Groups/1/Items/0]\nName=keyboard-us\nLayout=\n\n"
+        "[GroupOrder]\n0=Default\n1=Plain\n"
+      )
+      before = ("Default", "de", [["keyboard-de", ""]])
+      after = ("Default", "us", [["keyboard-us", ""]])
+      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", side_effect=[before, after]), patch.object(typing.setup, "run", return_value=""), patch.object(typing, "keyboard_selection", return_value=["us", "ru"]), patch.object(typing.setup, "live_set"):
+        typing.save_keyboard(["us", "ru"])
+      self.assertEqual(switch_path.read_text(), "both-alts\n")
+
 
 if __name__ == "__main__":
   unittest.main()

@@ -493,6 +493,32 @@
   "setup.keyboard.input-methods": {
     "label": "Input Methods"
   },
+  "setup.keyboard.switch": {
+    "label": "Layout Switch",
+    "description": "Shortcut for switching keyboard layouts"
+  },
+  "setup.keyboard.switch.default": {
+    "label": "Omarchy Default",
+    "description": "Super + I, plus Left Alt + Right Alt for non-Latin layouts"
+  },
+  "setup.keyboard.switch.alt-shift": {
+    "label": "Alt + Shift"
+  },
+  "setup.keyboard.switch.ctrl-shift": {
+    "label": "Ctrl + Shift"
+  },
+  "setup.keyboard.switch.both-alts": {
+    "label": "Both Alts",
+    "description": "Left Alt + Right Alt"
+  },
+  "setup.keyboard.switch.caps": {
+    "label": "Caps Lock",
+    "description": "Replaces Shift + Caps Lock compose"
+  },
+  "setup.keyboard.switch.none": {
+    "label": "Super + I Only",
+    "description": "Disables extra modifier toggle"
+  },
   "setup.input": {
     "label": "Input"
   },

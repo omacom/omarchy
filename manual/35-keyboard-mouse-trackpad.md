@@ -6,6 +6,8 @@ Keyboard layouts and input languages are picked from the Omarchy menu (`Super + 
 
 Pick the layouts you type with, such as English and French, under _Setup > Keyboard > Keyboard Inputs_. The choices are the same ones the installer offered. With more than one, press `Super + I` to cycle through them and `Super + Shift + I` to go back, or use the keyboard indicator that appears on the right of the top bar.
 
+To also switch layouts with a familiar modifier key such as `Alt + Shift`, `Ctrl + Shift`, `Both Alts` (`Left Alt + Right Alt`), or `Caps Lock` — or to keep `Super + I` only — pick a shortcut under _Setup > Keyboard > Layout Switch_, or run `omarchy-keyboard-switch` (`omarchy keyboard switch`). Picking `Caps Lock` replaces `Shift + CapsLock` as the compose key.
+
 ## Tuning keyboard, mouse, and trackpad
 
 Hyprland lets you configure all your inputs in great detail. You can change the keyboard repeat to be supersonically fast or make the trackpad use natural scrolling. Here's an example of what to put under _Setup > Input_:
