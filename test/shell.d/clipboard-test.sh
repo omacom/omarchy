@@ -781,6 +781,23 @@ pass "clipboard paste helper copy-only copies history entry text"
 [[ ! -e "$TMPDIR/wtype" ]] || fail "clipboard paste helper copy-only skips typing"
 pass "clipboard paste helper copy-only skips typing"
 
+# Left to guess, wl-copy types text from its content: a text starting with "From " goes out as
+# application/mbox, and terminals then find no text to paste.
+jq -n '[{type:"text", text:"From the docs: a quoted line"}]' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
+rm -f "$TMPDIR/copy-args"
+WL_COPY_OUT="$TMPDIR/copied" WL_COPY_ARGS_OUT="$TMPDIR/copy-args" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only --history-index 0
+[[ $(<"$TMPDIR/copy-args") == "--type text/plain" ]] ||
+  fail "clipboard paste helper copies history text as text/plain" "$(<"$TMPDIR/copy-args")"
+pass "clipboard paste helper copies history text as text/plain"
+
+rm -f "$TMPDIR/copy-args"
+WL_COPY_OUT="$TMPDIR/copied" WL_COPY_ARGS_OUT="$TMPDIR/copy-args" WTYPE_OUT="$TMPDIR/wtype" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only "From the docs: a quoted line"
+[[ $(<"$TMPDIR/copy-args") == "--type text/plain" ]] ||
+  fail "clipboard paste helper copies given text as text/plain" "$(<"$TMPDIR/copy-args")"
+pass "clipboard paste helper copies given text as text/plain"
+
 printf 'image-data' >"$TMPDIR/image.png"
 rm -f "$TMPDIR/wtype"
 WL_COPY_OUT="$TMPDIR/copied" WTYPE_OUT="$TMPDIR/wtype" PATH="$TMPDIR/bin:$PATH" \
