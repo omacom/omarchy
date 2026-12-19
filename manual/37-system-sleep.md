@@ -6,7 +6,7 @@ This chapter covers how your machine saves power: the power profile it runs in, 
 
 A power profile trades performance against battery life. On a laptop, Omarchy remembers your profile separately for plugged in and running on battery, and switches between the two as you plug and unplug. Out of the box that means performance on AC and balanced on battery.
 
-The quickest way to change it is the power panel in the top bar (`Super + Ctrl + P`), which lists the profiles your machine offers. On supported laptops it also sets a charge limit, with a top-up to 100% for when you travel.
+The quickest way to change it is the power panel in the top bar (`Super + Ctrl + P`), which lists the profiles your machine offers. You can also pick one from Trigger > Power Profile in the menu. On supported laptops it also sets a charge limit, with a top-up to 100% for when you travel.
 
 ![The power panel showing battery charge, health, a day of battery history, and the three power profiles](images/power-panel.webp)
 
