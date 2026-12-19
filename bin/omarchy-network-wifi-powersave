@@ -82,7 +82,8 @@ desired_state() {
 profile_allows_auto() {
   local iface=$1 uuid powersave
 
-  uuid=$(nmcli -g GENERAL.CON-UUID dev show "$iface" 2>/dev/null || true)
+  # A failed lookup can hide a profile with an explicit power-save setting.
+  uuid=$(nmcli -g GENERAL.CON-UUID dev show "$iface" 2>/dev/null) || return 1
   [[ -n $uuid && $uuid != "--" ]] || return 0
 
   if ! powersave=$(nmcli -g 802-11-wireless.powersave con show uuid "$uuid" 2>/dev/null); then
