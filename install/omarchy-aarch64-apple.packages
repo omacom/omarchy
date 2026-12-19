@@ -24,3 +24,7 @@ widevine
 # Apple Silicon, whose display and GPU are separate DRM devices, so recording
 # falls back to wf-recorder (omarchy-capture-screenrecording).
 wf-recorder
+
+# OpenCL on the Mac's GPU: Mesa's Rusticl from the same build as mesa-aurora.
+# It adds spirv-llvm-translator; Clang and LLVM already come with Mesa.
+opencl-aurora
