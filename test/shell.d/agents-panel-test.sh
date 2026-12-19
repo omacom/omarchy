@@ -613,6 +613,14 @@ assertEqual(agentRoot.parsedText, '', 'malformed JSON clears parsedText cache')
 // and dataRevision does not bump), finishing an update run must still schedule
 // sync (to pull remote snapshots) and re-arm any advised limits retry.
 const mainSourceForUpdate = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+{
+  const enabled = mainSourceForUpdate.match(/function providerEnabled\(id\) \{[^]*?\n  \}/)[0]
+  const body = mainSourceForUpdate.match(/readonly property bool nearLimit: \{([^]*?)\n  \}/)[1]
+  const check = new Function('agents', 'settings', 'dataRevision', enabled + '\n' + body)
+  const cached = [{record: {id: 'a', accounts: [{}, {}], limits: [{percent: 0.88}]}}]
+  assertEqual(check(cached, {providers: {a: {enabled: false}}}, 1), false, 'disabled stale limits leave normal cadence')
+  assertEqual(check(cached, {}, 2), true, 'enabled providers still trigger an early refresh')
+}
 const finishUpdateSrc = mainSourceForUpdate.match(/function finishUpdate\(\) \{[\s\S]*?\n  \}/)[0]
 const calls = []
 const deferred = []
