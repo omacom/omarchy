@@ -217,10 +217,6 @@ ShellRoot {
     return shell.defaultBarId
   }
   property string failedBarId: ""
-  readonly property bool selectedBarAvailable: {
-    var revision = shell.pluginRegistry.registryRevision
-    return shell.barOptionAvailable(shell.selectedBarId)
-  }
   readonly property string activeBarId: {
     var selected = selectedBarId
     var revision = pluginRegistry.registryRevision
