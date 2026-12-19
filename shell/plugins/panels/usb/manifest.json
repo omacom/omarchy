@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.usb",
+  "name": "USB drives",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Removable USB drives in the bar: eject safely or write a disk image",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "USB drives",
+    "description": "Eject removable drives or write a disk image to them",
+    "category": "System",
+    "allowMultiple": false
+  }
+}

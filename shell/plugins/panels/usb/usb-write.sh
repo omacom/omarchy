@@ -1,0 +1,147 @@
+#!/bin/bash
+#
+# Writes a disk image to a removable drive and verifies it byte-for-byte.
+# Runs as root through pkexec, driven by the omarchy.usb bar widget.
+#
+# Usage: usb-write.sh <image> <device> [expected-serial]
+
+set -euo pipefail
+
+image=${1:?usage: usb-write.sh <image> <device>}
+device=${2:?usage: usb-write.sh <image> <device>}
+
+# Safety rails: whole disks only, and removable ones only.
+if [[ ! $device =~ ^/dev/(sd[a-z]+|mmcblk[0-9]+|nvme[0-9]+n[0-9]+)$ ]]; then
+  echo "FAIL bad-device"
+  exit 1
+fi
+
+base=${device#/dev/}
+# The pattern above already rejects partitions (mmcblk0p1, sdb1), so keep the
+# full disk name: stripping at the first "p" would turn a valid /dev/sdp into
+# /dev/sd and check the wrong drive.
+removable=$(cat "/sys/block/$base/removable" 2>/dev/null || echo 0)
+transport=$(readlink -f "/sys/block/$base/device" 2>/dev/null || echo "")
+# USB sticks and portable SSDs often report removable=0. Accept a drive that
+# is removable or that sits behind a USB bridge, never an internal disk.
+if [[ $removable != 1 && $transport != *"/usb"* ]]; then
+  echo "FAIL not-removable"
+  exit 1
+fi
+
+# The name is only a number the kernel reuses: when a drive is unplugged and
+# another takes the same name, the caller passes the serial it picked and we
+# refuse to write anything else.
+expected_serial=${3:-}
+if [[ -n $expected_serial ]]; then
+  serial=$(lsblk -dn -o SERIAL "$device" 2>/dev/null || echo "")
+  if [[ $serial != "$expected_serial" ]]; then
+    echo "FAIL different-drive"
+    exit 1
+  fi
+fi
+
+if [[ ! -f $image ]]; then
+  echo "FAIL no-image"
+  exit 1
+fi
+
+# Refuse an image larger than the drive before touching anything: dd would
+# destroy the old contents and still fail at the end of the media.
+image_size=$(stat -Lc%s "$image")
+drive_size=$(blockdev --getsize64 "$device" 2>/dev/null || echo 0)
+if (( image_size > drive_size )); then
+  echo "FAIL image-too-big"
+  exit 1
+fi
+
+# One writer across the desktop: the bar has one widget per monitor, so
+# lock the target drive and the single-write flag in the helper.
+# One writer per drive: a second invocation on the same device is refused
+# instead of racing the first.
+exec 8>"/run/lock/usb-write-all.lock"
+if ! flock -n 8; then
+  echo "FAIL busy"
+  exit 1
+fi
+exec 9>"/run/lock/usb-write-${base}.lock"
+if ! flock -n 9; then
+  echo "FAIL busy"
+  exit 1
+fi
+
+# Unmount everything on the drive. A busy mount refuses the write rather
+# than letting dd cut the filesystem out from under its users.
+# Collect mountpoints of the whole disk and every partition below it. Read
+# them from lsblk: findmnt -r escapes spaces in a mountpoint
+# ("/run/media/user/My USB" becomes ".../My\\x20USB") and that spelling does
+# not name the mount, so unmounting by it would fail and abort the write.
+declare -A mount_seen=()
+unmount_source() {
+  local src=$1 mp
+  while IFS= read -r mp; do
+    [[ -n $mp && -z ${mount_seen["$mp"]+x} ]] || continue
+    mount_seen["$mp"]=1
+    umount "$mp" || { echo "FAIL busy-mount $mp"; exit 1; }
+  done < <(lsblk -rno MOUNTPOINTS "$src" 2>/dev/null | awk 'NF')
+}
+unmount_source "$device"
+while IFS= read -r name; do
+  [[ -n $name ]] || continue
+  unmount_source "/dev/$name"
+done < <(lsblk -rno NAME "$device" | tail -n +2)
+
+# A mount that is still there after the attempts above (busy: an application
+# holds a file open) must stop the write. Writing anyway would overwrite the
+# filesystem those applications are still using. lsblk reports the real
+# mountpoints with spaces intact, unlike findmnt raw output.
+still_mounted=""
+check_mounted() {
+  local src=$1 mp
+  while IFS= read -r mp; do
+    [[ -n $mp ]] && still_mounted=$mp
+  done < <(lsblk -rno MOUNTPOINTS "$src" 2>/dev/null | awk 'NF')
+}
+check_mounted "$device"
+while IFS= read -r name; do
+  [[ -n $name ]] || continue
+  check_mounted "/dev/$name"
+done < <(lsblk -rno NAME "$device" | tail -n +2)
+if [[ -n $still_mounted ]]; then
+  echo "FAIL busy-mount $still_mounted"
+  exit 1
+fi
+
+dd if="$image" of="$device" bs=4M conv=fsync status=none
+sync
+
+# Hash the drive back from the media, not from the page cache the write
+# just filled: drop the caches first, then read exactly the image's length.
+size=$image_size
+echo 3 > /proc/sys/vm/drop_caches
+# A normal buffered read is intentional here. O_DIRECT rejects Python's
+# unaligned byte buffers with EINVAL; drop_caches above ensures this read
+# reaches the device without relying on alignment-specific APIs.
+readback=$(python3 - "$device" "$size" <<'PYEOF'
+import hashlib, sys
+dev, size = sys.argv[1], int(sys.argv[2])
+h = hashlib.sha256()
+remaining = size
+with open(dev, "rb", buffering=0) as media:
+    while remaining > 0:
+        chunk = media.read(min(4 * 1024 * 1024, remaining))
+        if not chunk:
+            break
+        h.update(chunk)
+        remaining -= len(chunk)
+print(h.hexdigest())
+PYEOF
+)
+source_sha=$(sha256sum "$image" | cut -d' ' -f1)
+
+if [[ $readback == "$source_sha" ]]; then
+  echo "OK $source_sha"
+else
+  echo "FAIL mismatch"
+  exit 1
+fi
