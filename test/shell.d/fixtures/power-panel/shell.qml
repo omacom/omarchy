@@ -75,6 +75,7 @@ ShellRoot {
 
   QtObject {
     id: mockBar
+    property string position: "top"
     property bool vertical: false
     property bool barHidden: false
     property bool sessionLocked: false
@@ -116,7 +117,6 @@ ShellRoot {
 
       var panel = component.createObject(host, {
         bar: mockBar,
-        pluginConfig: ({}),
         settings: ({})
       })
       if (!panel) {
