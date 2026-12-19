@@ -1,0 +1,20 @@
+[Unit]
+Description=Hold XDG autostart apps until the shell's tray watcher is on the bus
+# After=omarchy-session.target is required: omarchy-session.target Wants= this
+# unit, so without an ordering against it there is a cycle through
+# graphical-session.target. systemd breaks it by dropping this unit's start
+# job, and nothing fails: the wait is just gone.
+After=omarchy-session.target graphical-session.target
+Before=xdg-desktop-autostart.target
+PartOf=omarchy-session.target
+ConditionPathExists=!%t/omarchy-tiny
+
+[Service]
+Type=oneshot
+# Apps that probe the tray once at startup lose their icon if they start before
+# the shell owns org.kde.StatusNotifierWatcher. Without a tray, autostart still
+# proceeds after 10 s.
+ExecStart=-/bin/sh -c '/usr/bin/gdbus wait --session --timeout 10 org.kde.StatusNotifierWatcher || { echo "No tray watcher on the bus (waited up to 10 s); starting autostart apps anyway (to skip: systemctl --user mask omarchy-tray-wait.service)" >&2; exit 1; }'
+TimeoutStartSec=15
+SyslogIdentifier=omarchy-tray-wait
+Slice=session.slice

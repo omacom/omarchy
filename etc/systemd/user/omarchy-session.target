@@ -1,7 +1,7 @@
 [Unit]
 Description=Omarchy graphical session
 Requires=graphical-session-pre.target omarchy-hyprland.service
-Wants=xdg-desktop-autostart.target
+Wants=xdg-desktop-autostart.target omarchy-tray-wait.service
 After=graphical-session-pre.target omarchy-hyprland.service
 BindsTo=graphical-session.target
 Before=graphical-session.target xdg-desktop-autostart.target
