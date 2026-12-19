@@ -967,3 +967,54 @@ jq -e '.currentAllowed == false and .retainedAllowed == false' \
   fail_with_log "cached plugin facades revoke capabilities removed from the manifest"
 }
 pass "manifest reload revokes cached facade capabilities"
+
+# Round-tripping between default and cloned bars (including a plugin reload
+# while the cloned bar is active) must leave the active bar registered on
+# shell.bar rather than clearing it when the outgoing loader deactivates.
+switch_bar_id="acme.switch-bar"
+switch_bar_dir="$SCRATCH_HOME/.config/omarchy/plugins/$switch_bar_id"
+mkdir -p "$switch_bar_dir"
+cp "$SCRATCH_ROOT/shell/plugins/bar/"{Bar.qml,BarModel.js} "$switch_bar_dir/"
+jq --arg id "$switch_bar_id" \
+  '.id = $id | .name = "Switch Bar" | .omarchy.clonedFrom = "omarchy.bar"' \
+  "$SCRATCH_ROOT/shell/plugins/bar/manifest.json" >"$switch_bar_dir/manifest.json"
+
+scratch_ipc shell rescanPlugins >/dev/null
+for _ in {1..80}; do
+  jq -e --arg id "$switch_bar_id" 'any(.[]; .id == $id)' \
+    <<<"$(scratch_ipc shell listPlugins 2>/dev/null || true)" >/dev/null 2>&1 && break
+  sleep 0.1
+done
+
+assert_switched_bar_clock() {
+  local id="$1" geometry plugins matches=0
+  for _ in {1..80}; do
+    plugins=$(scratch_ipc shell listPlugins 2>/dev/null || true)
+    geometry=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+    if jq -e --arg id "$id" 'any(.[]; .id == $id and .active)' <<<"$plugins" >/dev/null 2>&1 &&
+       jq -e 'any(.[]; .id == "omarchy.clock" and .visible and .width > 0)' <<<"$geometry" >/dev/null 2>&1; then
+      matches=$((matches + 1))
+      if (( matches >= 3 )); then
+        return 0
+      fi
+    else
+      matches=0
+    fi
+    if ! kill -0 "$SCRATCH_PID" 2>/dev/null; then
+      fail_with_log "test shell exited while checking $id bar clock"
+    fi
+    sleep 0.1
+  done
+  fail_with_log "$id lost its clock after switching bars ($geometry)"
+}
+
+assert_switched_bar_clock omarchy.bar
+for id in "$switch_bar_id" omarchy.bar "$switch_bar_id"; do
+  [[ $(scratch_ipc shell enablePlugin "$id" '{}') == "ok" ]] || fail_with_log "could not select $id"
+  assert_switched_bar_clock "$id"
+done
+scratch_ipc shell reloadPlugins >/dev/null
+assert_switched_bar_clock "$switch_bar_id"
+[[ $(scratch_ipc shell enablePlugin omarchy.bar '{}') == "ok" ]] || fail_with_log "could not restore default bar"
+assert_switched_bar_clock omarchy.bar
+pass "switching between default and cloned bars across plugin reload preserves shell.bar"
