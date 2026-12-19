@@ -81,12 +81,12 @@ Panel {
 
   function batteryIcon() {
     var device = UPower.displayDevice
-    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, root.chargeThresholdActive)
   }
 
   function modeLabel() {
     var device = UPower.displayDevice
-    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
+    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit, root.chargeThresholdActive)
   }
 
   function profileIcon(name) {
@@ -95,29 +95,97 @@ Panel {
 
   readonly property bool fullyCharged: {
     var device = UPower.displayDevice
-    return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive
+    return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdReported
   }
-  readonly property bool discharging: {
+  // What UPower reports right now, and the power source the panel shows once a
+  // charger dropout just after plug-in has had time to recover (see
+  // Model.unplugSettleDelay). Anything that acts on the power source, rather
+  // than showing it, reads onBatteryReported.
+  readonly property bool onBatteryReported: {
     var device = UPower.displayDevice
     return !!(device && device.isPresent && UPower.onBattery)
   }
+  property bool discharging: false
   // False from the moment external power arrives until the battery has had
   // time to report a charge rate measured with it. Some batteries refresh
   // the rate only every half minute, and until then it reads 0 W.
   property bool chargeRateFresh: true
-  onDischargingChanged: {
-    chargeRateFresh = discharging
-    if (discharging) chargeRateSettle.stop()
-    else chargeRateSettle.restart()
-  }
   Timer {
     id: chargeRateSettle
     interval: 90000
     onTriggered: root.chargeRateFresh = true
   }
-  readonly property bool chargeThresholdActive: {
+  // What the battery reports right now, and the verdict the panel shows once
+  // that reading has settled (see Model.thresholdSettleDelay).
+  readonly property bool chargeThresholdReported: {
     var device = UPower.displayDevice
     return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+  }
+  property bool chargeThresholdActive: false
+  // The last plug-in this widget saw. The battery service sees every plug-in
+  // since the shell started, so a widget created later (one for a screen a
+  // dock brings in along with power) settles from the real plug-in instead of
+  // from its own creation.
+  property real pluggedInAt: 0
+
+  function lastPlugIn() {
+    return Math.max(pluggedInAt, batteryService ? Number(batteryService.pluggedInAt || 0) : 0)
+  }
+
+  function settleThreshold() {
+    if (!chargeThresholdReported) {
+      thresholdSettle.stop()
+      chargeThresholdActive = false
+      return
+    }
+    thresholdSettle.interval = Model.thresholdSettleDelay(Date.now(), lastPlugIn())
+    thresholdSettle.restart()
+  }
+
+  onChargeThresholdReportedChanged: settleThreshold()
+
+  function settlePowerSource() {
+    chargeRateFresh = onBatteryReported
+    if (onBatteryReported) chargeRateSettle.stop()
+    else chargeRateSettle.restart()
+
+    if (!onBatteryReported) {
+      unplugSettle.stop()
+      pluggedInAt = Date.now()
+      discharging = false
+      // Plugging in also changes the reading, and its handler may run first.
+      settleThreshold()
+      return
+    }
+    var delay = Model.unplugSettleDelay(Date.now(), lastPlugIn())
+    if (delay <= 0) {
+      unplugSettle.stop()
+      discharging = true
+      return
+    }
+    unplugSettle.interval = delay
+    unplugSettle.restart()
+  }
+
+  onOnBatteryReportedChanged: settlePowerSource()
+
+  // Starting up shows what UPower reports. Only a plug-in seen since the shell
+  // started holds back an unplug or a charge limit, so a widget created long
+  // after one shows a real limit at once.
+  Component.onCompleted: {
+    discharging = onBatteryReported
+    if (Model.recentlyPluggedIn(Date.now(), lastPlugIn())) settleThreshold()
+    else chargeThresholdActive = chargeThresholdReported
+  }
+
+  Timer {
+    id: unplugSettle
+    onTriggered: root.discharging = root.onBatteryReported
+  }
+
+  Timer {
+    id: thresholdSettle
+    onTriggered: root.chargeThresholdActive = root.chargeThresholdReported
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
@@ -130,7 +198,7 @@ Panel {
 
   readonly property bool charging: {
     var d = UPower.displayDevice
-    return d && d.isPresent && !UPower.onBattery && !root.batteryFlowIdle
+    return d && d.isPresent && !root.discharging && !root.batteryFlowIdle
   }
 
   readonly property color batteryFillColor: {
@@ -284,7 +352,7 @@ Panel {
     activeProfile = profile
     var idx = profiles.indexOf(profile)
     if (idx >= 0) profileIndex = idx
-    actionProc.command = ["omarchy-powerprofiles-set", root.discharging ? "battery" : "ac", profile]
+    actionProc.command = ["omarchy-powerprofiles-set", root.onBatteryReported ? "battery" : "ac", profile]
     actionProc.running = true
   }
 
@@ -371,10 +439,24 @@ Panel {
     }
   }
 
+  // Power changes while the panel is open refresh its details at once.
+  Connections {
+    target: UPower.displayDevice
+    function onStateChanged() { if (root.opened) root.refreshBatteryInfo() }
+  }
+
+  Connections {
+    target: UPower
+    function onOnBatteryChanged() { if (root.opened) root.refreshBatteryInfo() }
+  }
+
   Process {
     id: batteryProc
     command: ["omarchy-battery-status", "--shell"]
-    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateBatteryInfo(text) }
+    // A read asked for while this one runs may have sampled the state before
+    // the change it is for (the charger going in): drop this result, the
+    // queued read replaces it.
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: if (!root.batteryRefreshPending) root.updateBatteryInfo(text) }
     onExited: {
       if (root.batteryRefreshPending) Qt.callLater(root.refreshBatteryInfo)
     }
