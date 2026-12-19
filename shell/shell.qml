@@ -169,6 +169,21 @@ ShellRoot {
     if (failedBarId !== "") failedBarId = ""
     pluginRegistry.registryRevision++
     pluginRegistry.pluginsChanged()
+    shell.reloadStaleLocalPlugins()
+  }
+
+  // Disabled local plugins whose source changed. Enabling one may mount code
+  // this engine compiled before the edit, so it reloads plugins then.
+  property var staleLocalPluginIds: ({})
+
+  function reloadStaleLocalPlugins() {
+    for (var id in shell.staleLocalPluginIds) {
+      if (!shell.pluginRegistry.isEnabled(id)) continue
+      shell.staleLocalPluginIds = ({})
+      shell.localPluginNeedsReload = true
+      localPluginReloadTimer.restart()
+      return
+    }
   }
 
   function applyShellConfig() {
@@ -1791,14 +1806,14 @@ ShellRoot {
 
   // The watcher names a plugin by its folder, which need not be its manifest
   // id (Superwhisper's superwhisper-panel folder holds superwhisper.panel).
-  function localPluginLoaded(dirName) {
+  function localPluginIdForDir(dirName) {
     var dir = String(shell.pluginRegistry.pluginsDir || "").replace(/\/+$/, "") + "/" + dirName
     var installed = shell.pluginRegistry.installedPlugins || ({})
     for (var id in installed) {
       var source = String((installed[id] && installed[id].__sourceDir) || "").replace(/\/+$/, "")
-      if (source === dir) return true
+      if (source === dir) return id
     }
-    return false
+    return ""
   }
 
   // Rescan without closing anything: the syncs after the scan add, update and
@@ -1839,9 +1854,15 @@ ShellRoot {
     target: shell.pluginRegistry
     function onLocalPluginChanged(pluginId) {
       // An edit to a plugin the shell already runs needs its fresh code; a
-      // plugin that just appeared only needs adding.
-      if (shell.localPluginLoaded(pluginId))
+      // plugin that just appeared only needs adding. A disabled plugin runs
+      // nothing, so its edit waits for an enable instead of closing every
+      // panel now.
+      var id = shell.localPluginIdForDir(pluginId)
+      if (id && shell.pluginRegistry.isEnabled(id)) {
         shell.localPluginNeedsReload = true
+      } else if (id) {
+        shell.staleLocalPluginIds[id] = true
+      }
       console.log("Local plugin changed:", pluginId)
       localPluginReloadTimer.restart()
     }

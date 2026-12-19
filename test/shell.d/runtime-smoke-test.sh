@@ -538,6 +538,31 @@ done
 scratch_ipc_quiet shell setPluginEnabled "$reload_widget_id" false >/dev/null
 pass "edited local bar widget live-reloads fresh QML, JS, and unqualified Color"
 
+# A disabled plugin runs nothing, so its edit must not reload every plugin;
+# the widget was compiled from the current reload alias, so enabling it
+# reloads then.
+reload_alias_root="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-plugin-reload-$SCRATCH_PID"
+sleep 1
+alias_generations=$(ls "$reload_alias_root" 2>/dev/null)
+sed -i 's/qml-v2/qml-v3/g' "$reload_widget_dir/BarWidget.qml"
+# Past the watcher's quiet period and a rescan.
+sleep 2
+[[ $(ls "$reload_alias_root" 2>/dev/null) == "$alias_generations" ]] ||
+  fail_with_log "an edit to a disabled plugin reloads every plugin"
+[[ $(scratch_ipc shell setPluginEnabled "$reload_widget_id" true) == "ok" ]] ||
+  fail_with_log "the edited plugin could not be enabled again"
+reload_widget_v3=""
+for _ in {1..80}; do
+  reload_widget_v3=$(scratch_ipc acme-reload-widget version 2>/dev/null || true)
+  [[ $reload_widget_v3 == qml-v3\|* ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while enabling an edited disabled plugin"
+  sleep 0.1
+done
+[[ $reload_widget_v3 == qml-v3\|* ]] ||
+  fail_with_log "enabling an edited disabled plugin loads its fresh code (got '$reload_widget_v3')"
+scratch_ipc_quiet shell setPluginEnabled "$reload_widget_id" false >/dev/null
+pass "a disabled plugin's edit waits for it to be enabled"
+
 [[ $(scratch_ipc shell enablePlugin "$reload_bar_id" '{}') == "ok" ]] ||
   fail_with_log "broken custom bar fixture could not be enabled"
 for _ in {1..80}; do
