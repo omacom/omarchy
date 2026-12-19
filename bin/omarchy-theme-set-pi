@@ -48,29 +48,33 @@ if (( PI_ACTIVATE == 0 )) && [[ ! -d $PI_AGENT_DIR ]]; then
   exit 0
 fi
 
-write_setting_theme() {
-  local tmp
+publish_theme_json() (
+  local target tmp source=${2:-}
 
-  mkdir -p "$PI_AGENT_DIR"
+  # Stage beside the referent so a failed write leaves the live file intact.
+  target=$(realpath -E -- "$1")
+  tmp=$(mktemp "${target%/*}/.omarchy-theme.XXXXXX")
+  trap 'rm -f -- "$tmp"' EXIT
 
-  if [[ -f $PI_SETTINGS_PATH ]]; then
-    tmp=$(mktemp "$PI_SETTINGS_PATH.XXXXXX")
-    jq '.theme = "omarchy-system"' "$PI_SETTINGS_PATH" >"$tmp"
-    mv "$tmp" "$PI_SETTINGS_PATH"
+  if [[ -n $source ]]; then
+    cp -- "$source" "$tmp"
   else
-    cat >"$PI_SETTINGS_PATH" <<EOF
-{
-  "theme": "omarchy-system"
-}
-EOF
+    jq -e '.theme = "omarchy-system"' "$target" >"$tmp"
   fi
-}
+  if [[ -f $target ]]; then
+    chown --reference="$target" -- "$tmp"
+    cp --attributes-only --preserve=mode,xattr -- "$target" "$tmp"
+  fi
+  mv -fT -- "$tmp" "$target"
+)
 
 mkdir -p "$PI_THEME_DIR"
-tmp=$(mktemp "$PI_THEME_PATH.XXXXXX")
-cp "$PI_SOURCE_PATH" "$tmp"
-mv "$tmp" "$PI_THEME_PATH"
+publish_theme_json "$PI_THEME_PATH" "$PI_SOURCE_PATH"
 
 if (( PI_ACTIVATE == 1 )); then
-  write_setting_theme
+  if [[ -f $PI_SETTINGS_PATH ]]; then
+    publish_theme_json "$PI_SETTINGS_PATH"
+  else
+    printf '{"theme":"omarchy-system"}\n' >"$PI_SETTINGS_PATH"
+  fi
 fi
