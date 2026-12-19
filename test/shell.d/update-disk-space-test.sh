@@ -149,3 +149,158 @@ output=$(TEST_DF_INVALID=1 run_update -y)
 [[ -z $output ]] || fail "failed disk-space detection remains silent"
 [[ -f $snapshot_marker ]] || fail "failed disk-space detection does not block the update"
 pass "failed disk-space detection silently continues"
+
+# --- Metered-network confirmation checks ---
+
+metered_bin="$test_tmp/metered-bin"
+metered_home="$test_tmp/metered-home"
+mkdir -p "$metered_bin" "$metered_home"
+
+# Traffic leaves by $TEST_ROUTE_DEV (wlan0 unless a VPN is up), and the main
+# table's defaults are eth0 at metric 600 and wlan0 at 100. With
+# $TEST_V4_EMPTY, IPv4 is unreachable (an IPv6-only link) and the IPv6
+# lookups answer with $TEST_ROUTE6_DEV / $TEST_ROUTE6_DEFAULT instead. Only
+# wlan0 is a NetworkManager link, with metering and profile from the
+# environment. gum prints the box it was handed and answers with $GUM_ANSWER.
+cat >"$metered_bin/ip" <<'STUB'
+#!/bin/bash
+if [[ ${TEST_V4_EMPTY:-0} == "1" ]]; then
+  case "$*" in
+    'route get 1.1.1.1' | '-o route show default') exit 1 ;;
+  esac
+fi
+if [[ $* == "route get 1.1.1.1" ]]; then
+  echo "1.1.1.1 dev ${TEST_ROUTE_DEV:-wlan0} src 192.0.2.10 uid 1000"
+elif [[ $* == "-o route show default" ]]; then
+  echo "default via 198.51.100.1 dev eth0 proto dhcp metric 600"
+  echo "default via 192.0.2.1 dev wlan0 proto dhcp metric 100"
+elif [[ $* == "-6 route get 2001:4860:4860::8888" ]]; then
+  if [[ ${TEST_V6_EMPTY:-0} != "1" ]]; then
+    [[ -n ${TEST_ROUTE6_DEV:-wlan0} ]] && echo "2001:4860:4860::8888 dev ${TEST_ROUTE6_DEV:-wlan0} src 2001:db8::10 uid 1000"
+  fi
+elif [[ $* == "-6 -o route show default" ]]; then
+  if [[ ${TEST_V6_EMPTY:-0} != "1" ]]; then
+    [[ -n ${TEST_ROUTE6_DEFAULT:-wlan0} ]] && echo "default via 2001:db8::1 dev ${TEST_ROUTE6_DEFAULT:-wlan0} proto static metric 100"
+  fi
+fi
+STUB
+cat >"$metered_bin/nmcli" <<'STUB'
+#!/bin/bash
+# usb0 is a second NetworkManager link when $TEST_USB0_UUID names its profile.
+if [[ $5 == "usb0" && -n ${TEST_USB0_UUID:-} ]]; then
+  case $2 in
+    GENERAL.METERED) echo "yes (guessed)" ;;
+    GENERAL.CON-UUID) echo "$TEST_USB0_UUID" ;;
+    GENERAL.CONNECTION) echo "$TEST_USB0_NAME" ;;
+  esac
+  exit 0
+fi
+[[ $5 == "wlan0" ]] || exit 10
+case $2 in
+  GENERAL.METERED) echo "$TEST_METERED" ;;
+  GENERAL.CON-UUID) echo "$TEST_UUID" ;;
+  GENERAL.CONNECTION) echo "$TEST_NAME" ;;
+esac
+STUB
+cat >"$metered_bin/gum" <<'STUB'
+#!/bin/bash
+if [[ $1 == "style" ]]; then
+  printf '%s\n' "$@"
+else
+  [[ $GUM_ANSWER == "yes" ]]
+fi
+STUB
+chmod +x "$metered_bin"/*
+
+remembered="$metered_home/.local/state/omarchy/update-metered-networks"
+catalog="$ROOT/default/i18n/en/cli.json"
+metered_network_template=$(jq -er '."update.meteredNetwork"' "$catalog")
+metered_hint=$(jq -er '."update.meteredHint"' "$catalog")
+metered_remember_failed=$(jq -er '."update.meteredRememberFailed"' "$catalog")
+
+confirm() {
+  HOME="${TEST_HOME:-$metered_home}" PATH="$metered_bin:$ROOT/bin:$PATH" \
+    OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$metered_home/.config/omarchy/language" \
+    TEST_METERED="$1" TEST_UUID="$2" TEST_NAME="$3" GUM_ANSWER="$4" \
+    bash "$ROOT/bin/omarchy-update-confirm" >"$test_tmp/metered-out" 2>&1
+}
+
+confirm_declined() {
+  local status=0
+  confirm "$@" || status=$?
+  (( status == 1 ))
+}
+
+metered_warning_for() {
+  printf '%s' "${metered_network_template//%1/$1}"
+}
+
+warned() {
+  grep -Fq -- "$(metered_warning_for "$1")" "$test_tmp/metered-out" &&
+    grep -Fq -- "$metered_hint" "$test_tmp/metered-out"
+}
+
+warned_at_all() {
+  grep -Fq -- "$metered_hint" "$test_tmp/metered-out" ||
+    grep -Fq -- "$(metered_warning_for "$1")" "$test_tmp/metered-out"
+}
+
+confirm "no (guessed)" home-uuid "Home" yes || fail "an update on an unmetered network is not confirmed"
+! warned_at_all "Home" || fail "an unmetered network warns about data"
+[[ ! -e $remembered ]] || fail "an unmetered network is remembered as acknowledged"
+pass "an unmetered network gets the ordinary prompt"
+
+confirm_declined "yes (guessed)" phone-uuid "Redmi Note 13" no || fail "declining on a hotspot still continues"
+warned "Redmi Note 13" || fail "a hotspot does not warn about data" "$(cat "$test_tmp/metered-out")"
+[[ ! -e $remembered ]] || fail "a declined hotspot is remembered as acknowledged"
+pass "a hotspot warns, and declining it remembers nothing"
+
+confirm "yes (guessed)" phone-uuid "Redmi Note 13" yes || fail "continuing on a hotspot does not continue"
+grep -qx "phone-uuid" "$remembered" || fail "continuing on a hotspot does not remember it"
+pass "continuing on a hotspot remembers that network"
+
+confirm "yes (guessed)" phone-uuid "Redmi Note 13" yes || fail "a remembered hotspot is not confirmed"
+! warned_at_all "Redmi Note 13" || fail "a remembered hotspot warns again"
+(( $(wc -l <"$remembered") == 1 )) || fail "a remembered hotspot is recorded twice"
+pass "a remembered hotspot never warns again"
+
+confirm "yes" friend-uuid "Pixel 8" yes || fail "an explicitly metered network is not confirmed"
+warned "Pixel 8" || fail "a different metered network does not warn" "$(cat "$test_tmp/metered-out")"
+pass "a different metered network still warns once"
+
+confirm_declined "yes (guessed)" colon-uuid 'Cafe\:Upstairs' no || fail "declining an escaped-name hotspot still continues"
+warned "Cafe:Upstairs" || fail "the warning shows nmcli's escaped colons" "$(cat "$test_tmp/metered-out")"
+pass "the warning unescapes the network name"
+
+TEST_ROUTE_DEV=tailscale0 confirm "yes (guessed)" vpn-uuid "Galaxy A54" yes || fail "a hotspot behind a VPN is not confirmed"
+warned "Galaxy A54" || fail "a full-tunnel VPN hides the hotspot underneath it" "$(cat "$test_tmp/metered-out")"
+pass "a hotspot behind a full-tunnel VPN still warns"
+
+# An IPv6-only link has no IPv4 default route; the warning must look at the
+# IPv6 routes instead of skipping the check.
+TEST_V4_EMPTY=1 confirm_declined "yes (guessed)" v6-uuid "Poco X6" no || fail "declining an IPv6-only metered network still continues"
+warned "Poco X6" || fail "an IPv6-only metered network does not warn" "$(cat "$test_tmp/metered-out")"
+pass "an IPv6-only metered network still warns"
+
+TEST_V4_EMPTY=1 confirm "yes (guessed)" v6-uuid "Poco X6" yes || fail "an IPv6-only metered network is not confirmed"
+grep -qx "v6-uuid" "$remembered" || fail "an IPv6-only metered network is not remembered" "$(cat "$remembered" 2>/dev/null)"
+TEST_V4_EMPTY=1 confirm "yes (guessed)" v6-uuid "Poco X6" yes || fail "a remembered IPv6-only network is not confirmed" "$(cat "$test_tmp/metered-out")"
+! warned_at_all "Poco X6" || fail "a remembered IPv6-only network warns again" "$(cat "$test_tmp/metered-out")"
+pass "an IPv6-only metered network is remembered after confirming"
+
+# IPv4 leaves by a hotspot already confirmed, IPv6 by a different metered
+# link: the remembered one must not hide the other.
+TEST_ROUTE6_DEV=usb0 TEST_ROUTE6_DEFAULT=usb0 TEST_USB0_UUID=tether-uuid TEST_USB0_NAME="USB Tether" \
+  confirm_declined "yes (guessed)" phone-uuid "Redmi Note 13" no || fail "declining a second family's metered link still continues"
+warned "USB Tether" || fail "a remembered IPv4 network hides an unremembered IPv6 one" "$(cat "$test_tmp/metered-out")"
+pass "a remembered network does not hide another family's metered link"
+
+readonly_home="$test_tmp/readonly-home"
+mkdir -p "$readonly_home"
+chmod a-w "$readonly_home"
+status=0
+TEST_HOME="$readonly_home" confirm "yes (guessed)" ro-uuid "Phone" yes || status=$?
+chmod u+w "$readonly_home"
+(( status == 0 )) || fail "failing to remember a network cancels the confirmed update" "$(cat "$test_tmp/metered-out")"
+grep -Fq -- "$metered_remember_failed" "$test_tmp/metered-out" || fail "a failed save is not reported" "$(cat "$test_tmp/metered-out")"
+pass "a failed save still continues the update"

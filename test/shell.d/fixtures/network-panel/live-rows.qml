@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Networking
 import qs.Commons
 import qs.Commons as Commons
@@ -38,6 +39,12 @@ ShellRoot {
   property Net home: Net { name: "Home"; known: true; signalStrength: 0.9 }
   property Net cafe: Net { name: "Cafe"; signalStrength: 0.3 }
   property Net guest: Net { name: "Guest"; security: WifiSecurityType.Open; signalStrength: 0.4 }
+  property Net phone: Net { name: "Phone"; signalStrength: 0.7 }
+
+  Process {
+    id: armLateBeacon
+    command: ["touch", Quickshell.env("NETWORK_TEST_LATE_BEACON")]
+  }
 
   Item {
     Network.Panel {
@@ -181,6 +188,24 @@ ShellRoot {
         cancelBtn.clicked()
         check(panel.passwordSsid === "" && rowMouse.cursorShape === Qt.PointingHandCursor, "clicking Cancel closes the password prompt cleanly")
       }
+      // Open the panel so a late scan arrival triggers a fresh beacon read.
+      panel.open()
+    },
+    function() {
+      armLateBeacon.running = true
+    },
+    function() {
+      check(!panel.hotspotSsids["Phone"], "initial open read saw no Phone hotspot yet")
+      NetworkMock.wifi.networks = { values: [home, cafe, guest, phone] }
+    },
+    function() {},
+    function() {},
+    function() {},
+    function() {},
+    function() {
+      var phoneRow = row("Phone")
+      check(phoneRow !== null && phoneRow.hotspot === true, "a hotspot listed by a later scan picks up its chain icon")
+      panel.close()
       if (!test.failed) console.log("RESULT pass")
       Qt.quit()
     }

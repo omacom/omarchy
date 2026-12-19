@@ -395,6 +395,8 @@ Panel {
       // the 100ms window reuses the running timer and re-enables the scanner
       // almost immediately, undoing the deferral #6605 restored.
       scanRestart.stop()
+      scanDone.stop()
+      hotspotScanDelay.stop()
       // Reset throughput tracking so the next open doesn't compute a fake
       // rate from a sample taken minutes ago.
       prevSampleTime = 0
@@ -458,7 +460,10 @@ Panel {
     resetActiveApSignal()
   }
 
-  onWifiNetworkObjectsChanged: syncWifiNetworks()
+  onWifiNetworkObjectsChanged: {
+    syncWifiNetworks()
+    if (opened && wifiDevice) hotspotScanDelay.restart()
+  }
   onWifiStateKeyChanged: Qt.callLater(rebuildWifiRows)
 
   function selectByDelta(delta) {
@@ -719,6 +724,7 @@ Panel {
   // Reads the cached beacons and NetworkManager's metered guess for the Wi-Fi
   // interface. A failed or empty dump leaves every row as ordinary Wi-Fi.
   function scanHotspots() {
+    hotspotScanDelay.stop()
     hotspotRequest++
     if (!wifiDevice || !wifiDevice.name) {
       hotspotSsids = ({})
@@ -1267,6 +1273,15 @@ Panel {
       root.syncWifiNetworks()
       root.scanHotspots()
     }
+  }
+
+  // Coalesce bursts of AP updates from a late or periodic scan into one
+  // cached-beacon read so newly listed hotspots pick up their chain icon.
+  Timer {
+    id: hotspotScanDelay
+    interval: 200
+    repeat: false
+    onTriggered: if (root.opened) root.scanHotspots()
   }
 
   Process {

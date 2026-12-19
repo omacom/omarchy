@@ -514,6 +514,7 @@
   "update.meteredFallback": "This network",
   "update.meteredHint": "Updates can use a lot of data. You won't be asked about this network again.",
   "update.meteredNetwork": "%1 is a mobile hotspot or limited data plan.",
+  "update.meteredRememberFailed": "Couldn't remember this network; you'll be asked about it again next time.",
   "update.continue": "Continue with update?",
   "update.hyprlandReboot": "Hyprland has been updated. Reboot?",
   "update.kernelReboot": "Linux kernel has been updated. Reboot?",

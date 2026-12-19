@@ -81,7 +81,7 @@ fi
 # the update the user just confirmed.
 if [[ -n $metered_uuid ]]; then
   if ! { mkdir -p "${metered_networks%/*}" && printf '%s\n' "$metered_uuid" >>"$metered_networks"; } 2>/dev/null; then
-    echo "Couldn't remember this network; you'll be asked about it again next time."
+    echo "$(omarchy-i18n update.meteredRememberFailed)"
   fi
 fi
 

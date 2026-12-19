@@ -119,7 +119,17 @@ done <"$stage/nmcli.log"
 pass "network keeps Wi-Fi through OWE transition scan churn, reads the in-use access point, and discards stale reads"
 
 stage_panel live-rows
-run_panel "network live rows"
+# Only advertise Phone's hotspot beacon once the fixture arms the marker after
+# the panel's initial open read has already completed without it.
+cat >"$stage/bin/iw" <<'SH'
+#!/bin/bash
+if [[ -f ${NETWORK_TEST_LATE_BEACON:-} ]]; then
+  printf 'BSS aa:bb:cc:dd:ee:ff(on test-wifi)\n\tSSID: Phone\n\tVendor specific: OUI 00:17:f2, data: 06 01 01 03 01 00 00\n'
+fi
+SH
+chmod +x "$stage/bin/iw"
+ln -s noop "$stage/bin/nmcli"
+NETWORK_TEST_LATE_BEACON="$stage/late-beacon" run_panel "network live rows"
 grep -qx "connect --interface test-wifi -- Guest" "$stage/wifi.log" ||
   fail "network panel routes direct connect through omarchy-network-wifi" "$(cat "$stage/wifi.log")"
 grep -qx "disconnect -- test-wifi" "$stage/wifi.log" ||
