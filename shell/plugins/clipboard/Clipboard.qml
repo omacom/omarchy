@@ -163,7 +163,7 @@ Item {
 
     var next = loaded
     for (var i = 0; i < pending.length; i++)
-      next = ClipboardHistory.addEntry(next, pending[i], root.historyLimit)
+      next = ClipboardHistory.addEntry(next, pending[i].entry, root.historyLimit, undefined, pending[i].reReport)
 
     root.history = next
     if (pending.length > 0) {
@@ -178,17 +178,18 @@ Item {
     historyFile.setText(JSON.stringify(root.history.slice(0, root.historyLimit), null, 2) + "\n")
   }
 
-  function addClipboardEntry(entry) {
+  // reReport: the selection is reported again, not copied again (see addEntry).
+  function addClipboardEntry(entry, reReport) {
     var normalized = ClipboardHistory.normalizeEntry(entry)
     if (!normalized) return
 
     if (!root.historyLoaded) {
-      root.pendingEntries = root.pendingEntries.concat([normalized])
+      root.pendingEntries = root.pendingEntries.concat([{ entry: normalized, reReport: !!reReport }])
       return
     }
 
     var previous = root.history
-    var next = ClipboardHistory.addEntry(previous, normalized, root.historyLimit, root.expireMs > 0 ? Date.now() : undefined)
+    var next = ClipboardHistory.addEntry(previous, normalized, root.historyLimit, root.expireMs > 0 ? Date.now() : undefined, !!reReport)
     root.history = next
     root.pruneRemovedImages(previous, next)
     root.saveHistory()
@@ -229,7 +230,8 @@ Item {
     if (entry && !persistProc.running && root.inHistory(ClipboardHistory.entryKey(entry))) root.persistEntry(entry)
   }
 
-  function addClipboardJson(line) {
+  // reReport: a snapshot of the selection at start, not a copy (see addEntry).
+  function addClipboardJson(line, reReport) {
     var raw = String(line || "").trim()
     if (!raw) return
 
@@ -265,7 +267,7 @@ Item {
       return
     }
 
-    root.addClipboardEntry(normalized)
+    root.addClipboardEntry(normalized, isPersistedEcho || reReport)
   }
 
   function requestClearHistory() {
@@ -659,12 +661,15 @@ Item {
     environment: ({ OMARCHY_CLIPBOARD_IMAGE_DIR: root.imageDir })
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.addClipboardJson(text)
+      onStreamFinished: root.addClipboardJson(text, true)
     }
   }
 
   Process {
     id: textWatchProc
+    // wl-paste --watch reports the current selection as soon as it starts.
+    property bool fresh: false
+    onStarted: fresh = true
     command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "text", "--watch", root.captureScript, "text"]
     environment: ({ OMARCHY_CLIPBOARD_IMAGE_DIR: root.imageDir })
     onExited: {
@@ -672,12 +677,19 @@ Item {
       watchRestartTimer.restart()
     }
     stdout: SplitParser {
-      onRead: function(data) { root.addClipboardJson(data) }
+      onRead: function(data) {
+        var fresh = textWatchProc.fresh
+        textWatchProc.fresh = false
+        root.addClipboardJson(data, fresh)
+      }
     }
   }
 
   Process {
     id: imageWatchProc
+    // wl-paste --watch reports the current selection as soon as it starts.
+    property bool fresh: false
+    onStarted: fresh = true
     command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "image/png", "--watch", root.captureScript, "image/png"]
     environment: ({ OMARCHY_CLIPBOARD_IMAGE_DIR: root.imageDir })
     onExited: {
@@ -685,7 +697,11 @@ Item {
       watchRestartTimer.restart()
     }
     stdout: SplitParser {
-      onRead: function(data) { root.addClipboardJson(data) }
+      onRead: function(data) {
+        var fresh = imageWatchProc.fresh
+        imageWatchProc.fresh = false
+        root.addClipboardJson(data, fresh)
+      }
     }
   }
 

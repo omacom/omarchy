@@ -63,7 +63,10 @@ function parseHistory(raw) {
 }
 
 // With `now` (ms), the added entry is dated then: a copy made again starts over.
-function addEntry(history, entry, limit, now) {
+// keepAge: the entry is the same selection reported again (the restore's echo,
+// or the snapshot a start takes), not a new copy, so an entry already in the
+// history keeps the time it was copied.
+function addEntry(history, entry, limit, now, keepAge) {
   var normalized = normalizeEntry(entry)
   if (normalized && now !== undefined) normalized.copiedAt = Number(now)
   var max = limit === undefined || limit === null ? 100 : Number(limit)
@@ -80,6 +83,7 @@ function addEntry(history, entry, limit, now) {
     var existing = normalizeEntry(values[i])
     if (!existing) continue
     if (entryKey(existing) === key) {
+      if (keepAge && existing.copiedAt) normalized.copiedAt = existing.copiedAt
       if (normalized.type === "image" && existing.gen && (!normalized.gen || existing.gen > normalized.gen)) {
         normalized.gen = existing.gen
         if (existing.inode) normalized.inode = existing.inode

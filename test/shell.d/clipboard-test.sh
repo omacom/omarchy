@@ -187,11 +187,11 @@ const qmlFns = [
   clipboardQml.match(/function pruneRemovedImages\(previousHistory, nextHistory\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function loadHistory\(raw\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function saveHistory\(\) \{[\s\S]*?\n  \}/)[0],
-  clipboardQml.match(/function addClipboardEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function addClipboardEntry\(entry, reReport\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function inHistory\(key\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function persistEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function handleWatcherEmpty\(source\) \{[\s\S]*?\n  \}/)[0],
-  clipboardQml.match(/function addClipboardJson\(line\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function addClipboardJson\(line, reReport\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function confirmClearHistory\(\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
 
@@ -460,6 +460,27 @@ assertDeepEqual(positioned, [[4, 1, 0]], 'clipboard rebuildDisplay without prese
 scrollCtx.history = [{ type: 'text', text: 'last' }]; scrollCtx.rebuildDisplay(); flush()
 scrollCtx.removeDisplayIndex(0); flush()
 assert(rows.length === 0 && !scrollCtx.cursorActive && positioned.length === 0, 'clipboard removeDisplayIndex skips positioning on empty list')
+
+// With expiry on, the restore's echo is not a new copy: the entry keeps the
+// time it was copied, so closing the app that copied it does not extend it.
+Object.assign(ctx, { history: [], persistableEntry: null, expectingPersistedKey: '', textWatcherEmpty: false, imageWatcherEmpty: false, expireMs: 60000 })
+ctx.persistProc.busy = false
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'restored' }))
+ctx.history[0].copiedAt = 1000
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'restored' }))
+assertEqual(ctx.history[0].copiedAt, 1000, 'clipboard keeps the age of an entry through its restore echo')
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'restored' }))
+assert(ctx.history[0].copiedAt > 1000, 'clipboard restarts the age of an entry copied again')
+
+// The same holds for a report that arrives before the history has loaded.
+Object.assign(ctx, { history: [], historyLoaded: false, pendingEntries: [] })
+ctx.addClipboardEntry({ type: 'text', text: 'reported' }, true)
+ctx.addClipboardEntry({ type: 'text', text: 'copied' }, false)
+ctx.loadHistory(JSON.stringify([{ type: 'text', text: 'reported', copiedAt: 1000 }, { type: 'text', text: 'copied', copiedAt: 1000 }]))
+assertEqual(ctx.history.find(e => e.text === 'reported').copiedAt, 1000, 'clipboard keeps the age of an entry reported before the history loads')
+assertEqual(ctx.history.find(e => e.text === 'copied').copiedAt, undefined, 'clipboard dates anew an entry copied before the history loads')
 JS
 
 TMPDIR=$(mktemp -d)
@@ -932,6 +953,17 @@ assertEqual(clipboard.expireMinutes({ history: 'memory', expireMinutes: 0 }), 0,
 for (const bad of [-1, 1.5, '30', null, NaN, Infinity])
   assertEqual(clipboard.expireMinutes({ history: 'memory', expireMinutes: bad }), 60, `clipboard expiry ignores ${String(bad)}`)
 
+assertDeepEqual(
+  plain(clipboard.addEntry([{ type: 'text', text: 'again', copiedAt: 1000 }, { type: 'text', text: 'other', copiedAt: 900 }],
+    { type: 'text', text: 'again' }, 10, 5000, true)),
+  [{ type: 'text', text: 'again', copiedAt: 1000 }, { type: 'text', text: 'other', copiedAt: 900 }],
+  'clipboard keeps the age of an entry whose selection is only reported again'
+)
+assertDeepEqual(
+  plain(clipboard.addEntry([{ type: 'text', text: 'other', copiedAt: 900 }], { type: 'text', text: 'first seen' }, 10, 5000, true)),
+  [{ type: 'text', text: 'first seen', copiedAt: 5000 }, { type: 'text', text: 'other', copiedAt: 900 }],
+  'clipboard dates a reported selection that is not in the history yet'
+)
 assertDeepEqual(
   plain(clipboard.addEntry([], { type: 'text', text: 'dated' }, 10, 1000)),
   [{ type: 'text', text: 'dated', copiedAt: 1000 }],

@@ -16,6 +16,8 @@ import Quickshell.Io
 // - "unreadable-start" and "unreadable-start-disk": a shell started with an
 //   unreadable shell.json starts where the history already is, in memory or
 //   on disk, and moves nothing until shell.json reads again.
+// - "re-report": the selection reported when the history starts (a snapshot,
+//   and each watcher's first report) keeps the age of its entry.
 // - "clone": a clone of the plugin, whose shell is the scoped plugin API with
 //   no shellConfig, keeps a history set to memory there.
 ShellRoot {
@@ -108,7 +110,7 @@ ShellRoot {
   Component.onCompleted: {
     var minute = 60000
     seededAt = Date.now()
-    var entries = scenario !== "switch" ? [{ type: "text", text: "kept", copiedAt: seededAt }] : [
+    var entries = scenario !== "switch" ? [{ type: "text", text: "kept", copiedAt: seededAt - 10 * minute }] : [
       { type: "text", text: "expired-on-load", copiedAt: seededAt - 61 * minute },
       { type: "text", text: "expires-soon", copiedAt: seededAt - 60 * minute + 5000 },
       { type: "text", text: "undated" },
@@ -170,11 +172,24 @@ ShellRoot {
           root.check(root.probed(root.memoryHistory) === "missing", "an unreadable shell.json moves no history to memory")
           root.check(JSON.stringify(root.texts()) === JSON.stringify(["kept"]), "the history on disk loads: " + JSON.stringify(root.texts()))
         }
+        if (root.scenario === "re-report") {
+          root.waited = 0
+          root.phase = "reported"
+          return
+        }
         if (root.scenario === "clone") {
           root.check(c.historyPath === root.memoryHistory, "a clone keeps a history set to memory there: " + c.historyPath)
           root.check(root.probed(root.diskHistory) === "missing", "a clone puts no history on disk")
           root.check(JSON.stringify(root.texts()) === JSON.stringify(["kept"]), "a clone loads the history in memory: " + JSON.stringify(root.texts()))
         }
+        root.finish()
+        return
+      case "reported":
+        // The snapshot and the watcher report within a moment of the start.
+        if (++root.waited < 15) return
+        root.check(JSON.stringify(root.texts()) === JSON.stringify(["kept"]), "the reported selection is the entry: " + JSON.stringify(root.texts()))
+        root.check(c.history[0].copiedAt === root.seededAt - 10 * 60000,
+          "the selection reported at start keeps its entry's age: " + (root.seededAt - c.history[0].copiedAt) + " ms old")
         root.finish()
         return
       case "readable-again":
