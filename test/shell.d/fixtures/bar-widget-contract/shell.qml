@@ -385,6 +385,53 @@ ShellRoot {
     function unregisterClickTarget(target) {}
   }
 
+  Component {
+    id: compositeRow
+    Row {
+      spacing: 6
+      Rectangle { width: 19; height: 19; color: "white" }
+      Text { text: "53°C"; font.pixelSize: 14; color: "white" }
+    }
+  }
+
+  Component {
+    id: compositeColumn
+    Column {
+      spacing: 6
+      Rectangle { width: 19; height: 19; color: "white" }
+      Rectangle { width: 12; height: 35; color: "white" }
+    }
+  }
+
+  BarIconButton {
+    id: naturalButton
+    bar: fakeBar
+    iconComponent: fakeBar.vertical ? compositeColumn : compositeRow
+    normalizeIconComponent: false
+  }
+
+  BarIconButton {
+    id: normalizedButton
+    bar: fakeBar
+    iconComponent: naturalButton.iconComponent
+  }
+
+  function assertCompositeSize() {
+    var button = naturalButton
+    var bounds = button.componentSourceBounds
+    var extent = button.vertical ? button.implicitHeight : button.implicitWidth
+    var paintedExtent = button.vertical ? button.componentPaintedHeight : button.componentPaintedWidth
+    var padding = button.vertical ? button.scaledVerticalPadding : button.scaledHorizontalMargin
+    root.assertTrue(bounds.width > 0 && bounds.height > 0, "composite fixture has measurable content")
+    root.assertTrue(Math.abs(button.componentPaintedWidth - bounds.width) < 0.05
+      && Math.abs(button.componentPaintedHeight - bounds.height) < 0.05, "opted-out composite paints at source size")
+    root.assertTrue(Math.abs(button.opticalCenterErrorX) < 0.05
+      && Math.abs(button.opticalCenterErrorY) < 0.05, "opted-out composite stays centered")
+    root.assertTrue(extent >= paintedExtent + padding * 2, "composite and padding fit in its clickable area")
+    root.assertTrue(Math.abs(Math.max(normalizedButton.componentPaintedWidth,
+      normalizedButton.componentPaintedHeight) - Style.bar.iconSize) < 0.05, "default composite still fits one icon")
+  }
+
   Timer {
     interval: 1
     running: true
@@ -395,6 +442,7 @@ ShellRoot {
       for (var i = 0; i < entries.length; i++) root.loadWidget(entries[i])
 
       Qt.callLater(function() {
+        root.assertCompositeSize()
         var mediaItem = null
         for (var j = 0; j < root.createdObjects.length; j++) {
           var item = root.createdObjects[j]
@@ -413,6 +461,7 @@ ShellRoot {
           fakeBar.barSize = Style.bar.sizeVertical
 
           Qt.callLater(function() {
+            root.assertCompositeSize()
             for (var k = 0; k < root.createdObjects.length; k++) {
               var verticalItem = root.createdObjects[k]
               var verticalId = root.createdIds[k]
