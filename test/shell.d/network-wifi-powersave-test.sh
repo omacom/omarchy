@@ -1,0 +1,204 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+if (( EUID == 0 )); then
+  skip "running as root; skipping mocked sysfs checks because root ignores caller overrides"
+  exit 0
+fi
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+
+mock_bin="$test_tmp/bin"
+mkdir -p "$mock_bin"
+
+iw_log="$test_tmp/iw.log"
+
+cat >"$mock_bin/iw" <<'SH'
+#!/bin/bash
+if [[ $1 == "phy" && $3 == "info" ]]; then
+  phy=$2
+  if [[ -f "$TEST_PHY_INFO_DIR/$phy" ]]; then
+    cat "$TEST_PHY_INFO_DIR/$phy"
+    exit 0
+  fi
+  exit 1
+fi
+printf '%s\n' "$*" >>"$TEST_IW_LOG"
+SH
+
+cat >"$mock_bin/nmcli" <<'SH'
+#!/bin/bash
+if [[ $1 == "-g" && $2 == "GENERAL.CON-UUID" && $3 == "dev" && $4 == "show" ]]; then
+  iface=$5
+  if [[ -f "$TEST_NM_DIR/uuid-$iface" ]]; then
+    cat "$TEST_NM_DIR/uuid-$iface"
+  fi
+  exit 0
+fi
+if [[ $1 == "-g" && $2 == "802-11-wireless.powersave" && $3 == "con" && $4 == "show" && $5 == "uuid" ]]; then
+  uuid=$6
+  if [[ -f "$TEST_NM_DIR/fail-$uuid" ]]; then
+    exit 1
+  fi
+  if [[ -f "$TEST_NM_DIR/ps-$uuid" ]]; then
+    cat "$TEST_NM_DIR/ps-$uuid"
+  fi
+  exit 0
+fi
+exit 0
+SH
+
+chmod +x "$mock_bin"/*
+
+add_wifi_iface() {
+  local root=$1 iface=$2 driver=$3 vendor=$4 device=$5 phy=${6:-phy0}
+  local net_dir="$root/net/$iface"
+  local dev_dir="$root/pci/$iface"
+  local drv_dir="$root/drivers/$driver"
+  mkdir -p "$net_dir/wireless" "$net_dir/phy80211" "$dev_dir" "$drv_dir"
+  printf '%s\n' "$vendor" >"$dev_dir/vendor"
+  printf '%s\n' "$device" >"$dev_dir/device"
+  printf '%s\n' "$phy" >"$net_dir/phy80211/name"
+  ln -s "$drv_dir" "$dev_dir/driver"
+  ln -s "$dev_dir" "$net_dir/device"
+}
+
+add_power_supply() {
+  local root=$1 name=$2 type=$3 online=${4:-} scope=${5:-}
+  mkdir -p "$root/ps/$name"
+  printf '%s\n' "$type" >"$root/ps/$name/type"
+  [[ -z $online ]] || printf '%s\n' "$online" >"$root/ps/$name/online"
+  [[ -z $scope ]] || printf '%s\n' "$scope" >"$root/ps/$name/scope"
+}
+
+run_wifi_ps() {
+  local root=$1
+  shift
+  : >"$iw_log"
+  PATH="$mock_bin:$PATH" \
+    TEST_IW_LOG="$iw_log" \
+    TEST_PHY_INFO_DIR="$root/phy" \
+    TEST_NM_DIR="$root/nm" \
+    OMARCHY_NET_PATH="$root/net" \
+    OMARCHY_POWER_SUPPLY_PATH="$root/ps" \
+    OMARCHY_SYS_MODULE_PATH="$root/modules" \
+    OMARCHY_WIFI_POWERSAVE_LOCK="$root/lock" \
+    "$ROOT/bin/omarchy-network-wifi-powersave" "$@"
+}
+
+# 1. Desktop (no system battery, only a Bluetooth mouse Device battery) stays off.
+case_dir="$test_tmp/desktop"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
+add_wifi_iface "$case_dir" wlp0s20f3 iwlwifi 0x8086 0x7e40
+add_power_supply "$case_dir" hidpp_battery_0 Battery "" Device
+run_wifi_ps "$case_dir" auto
+[[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
+  fail "desktop without a system battery keeps Wi-Fi power save off" "$(<"$iw_log")"
+pass "desktop without a system battery keeps Wi-Fi power save off"
+
+# 2. Laptop on AC (including multi-port USB-C with one port offline, one online) stays off.
+case_dir="$test_tmp/ac-usbc"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
+add_wifi_iface "$case_dir" wlp0s20f3 iwlwifi 0x8086 0x7e40
+add_power_supply "$case_dir" BAT0 Battery
+add_power_supply "$case_dir" AC0 Mains 0
+add_power_supply "$case_dir" usbc1 USB 0 System
+add_power_supply "$case_dir" usbc2 USB 1 System
+run_wifi_ps "$case_dir" auto
+[[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
+  fail "laptop with any online USB-C/Mains supply keeps Wi-Fi power save off" "$(<"$iw_log")"
+pass "laptop with any online USB-C or Mains supply keeps Wi-Fi power save off"
+
+# 3. Laptop on battery enables power save strictly on verified radios and skips
+# Intel Wi-Fi 7 (BE200/BE201/BE211), WCN7850, Realtek, and MediaTek.
+case_dir="$test_tmp/battery-allowlist"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
+add_power_supply "$case_dir" BAT0 Battery
+add_power_supply "$case_dir" AC0 Mains 0
+add_wifi_iface "$case_dir" wlp_mtl iwlwifi 0x8086 0x7e40 phy0
+add_wifi_iface "$case_dir" wlp_arl_ax211 iwlwifi 0x8086 0x7740 phy1
+add_wifi_iface "$case_dir" wlp_arl_be201 iwlwifi 0x8086 0x7740 phy2
+add_wifi_iface "$case_dir" wlp_ax210 iwlwifi 0x8086 0x2725 phy3
+add_wifi_iface "$case_dir" wlp_be200 iwlwifi 0x8086 0x272b phy4
+add_wifi_iface "$case_dir" wlp_be211 iwlwifi 0x8086 0xe440 phy5
+add_wifi_iface "$case_dir" wlp_wcn6855 ath11k_pci 0x17cb 0x1103 phy6
+add_wifi_iface "$case_dir" wlp_qcc2072 ath12k_wifi7_pci 0x17cb 0x1112 phy7
+add_wifi_iface "$case_dir" wlp_wcn7850 ath12k_pci 0x17cb 0x1107 phy8
+add_wifi_iface "$case_dir" wlp_rtw rtw89_pci 0x10ec 0xb852 phy9
+add_wifi_iface "$case_dir" wlp_mtk mt7925e 0x14c3 0x7925 phy10
+printf 'HE Iftypes: managed\n' >"$case_dir/phy/phy1"
+printf 'HE Iftypes: managed\nEHT Iftypes: managed\n' >"$case_dir/phy/phy2"
+
+run_wifi_ps "$case_dir" auto
+for expected_iface in wlp_mtl wlp_arl_ax211 wlp_ax210 wlp_wcn6855 wlp_qcc2072; do
+  grep -qxF "dev $expected_iface set power_save on" "$iw_log" ||
+    fail "verified radio $expected_iface enables power save on battery" "$(<"$iw_log")"
+done
+for blocked_iface in wlp_arl_be201 wlp_be200 wlp_be211 wlp_wcn7850 wlp_rtw wlp_mtk; do
+  grep -qxF "dev $blocked_iface set power_save off" "$iw_log" ||
+    fail "unverified/Wi-Fi 7 radio $blocked_iface must be forced off in auto mode" "$(<"$iw_log")"
+done
+pass "battery mode enables power save only on verified low-latency radios and forces others off"
+
+# 5. Arrow Lake CNVi (8086:7740) with iwlmld loaded stays off even when
+# EHT is hidden (e.g. disable_11be=Y on BE201).
+case_dir="$test_tmp/arl-iwlmld"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules/iwlmld"
+add_power_supply "$case_dir" BAT0 Battery
+add_wifi_iface "$case_dir" wlp0s20f3 iwlwifi 0x8086 0x7740 phy0
+printf 'HE Iftypes: managed\n' >"$case_dir/phy/phy0"
+run_wifi_ps "$case_dir" auto
+[[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
+  fail "Arrow Lake CNVi with iwlmld loaded must stay off" "$(<"$iw_log")"
+pass "Arrow Lake CNVi with iwlmld loaded stays off even without EHT"
+
+# 6. Explicit per-connection NetworkManager powersave overrides (and lookup errors)
+# are left untouched by auto mode.
+case_dir="$test_tmp/nm-override"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
+add_power_supply "$case_dir" BAT0 Battery
+add_wifi_iface "$case_dir" wlp_default iwlwifi 0x8086 0x7e40 phy0
+add_wifi_iface "$case_dir" wlp_disabled iwlwifi 0x8086 0x7e40 phy1
+add_wifi_iface "$case_dir" wlp_ignored iwlwifi 0x8086 0x7e40 phy2
+add_wifi_iface "$case_dir" wlp_enabled iwlwifi 0x8086 0x7e40 phy3
+add_wifi_iface "$case_dir" wlp_err iwlwifi 0x8086 0x7e40 phy4
+printf 'uuid-def\n' >"$case_dir/nm/uuid-wlp_default"
+printf 'default\n' >"$case_dir/nm/ps-uuid-def"
+printf 'uuid-dis\n' >"$case_dir/nm/uuid-wlp_disabled"
+printf '2 (disable)\n' >"$case_dir/nm/ps-uuid-dis"
+printf 'uuid-ign\n' >"$case_dir/nm/uuid-wlp_ignored"
+printf '1 (ignore)\n' >"$case_dir/nm/ps-uuid-ign"
+printf 'uuid-ena\n' >"$case_dir/nm/uuid-wlp_enabled"
+printf '3 (enable)\n' >"$case_dir/nm/ps-uuid-ena"
+printf 'uuid-err\n' >"$case_dir/nm/uuid-wlp_err"
+: >"$case_dir/nm/fail-uuid-err"
+
+run_wifi_ps "$case_dir" auto
+[[ $(<"$iw_log") == "dev wlp_default set power_save on" ]] ||
+  fail "auto mode skips connections with explicit powersave overrides or lookup failures" "$(<"$iw_log")"
+pass "auto mode respects explicit NetworkManager per-connection powersave overrides"
+
+# 7. Single-interface mode touches only the requested interface; bad args fail.
+case_dir="$test_tmp/single-iface"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
+add_power_supply "$case_dir" BAT0 Battery
+add_wifi_iface "$case_dir" wlp0 iwlwifi 0x8086 0x7e40 phy0
+add_wifi_iface "$case_dir" wlp1 iwlwifi 0x8086 0x7e40 phy1
+run_wifi_ps "$case_dir" auto wlp1
+[[ $(<"$iw_log") == "dev wlp1 set power_save on" ]] ||
+  fail "single-interface mode touches only the named interface" "$(<"$iw_log")"
+if run_wifi_ps "$case_dir" bogus 2>/dev/null || run_wifi_ps "$case_dir" auto ../wlp1 2>/dev/null; then
+  fail "invalid mode or interface path must be rejected"
+fi
+pass "single-interface targeting and argument validation work"
+
+# 8. NetworkManager dispatcher script is executable and parses cleanly.
+[[ -x $ROOT/etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave ]] ||
+  fail "NM dispatcher script must be executable"
+bash -n "$ROOT/etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave" ||
+  fail "NM dispatcher script must parse cleanly"
+pass "NetworkManager dispatcher script is executable and parses cleanly"
