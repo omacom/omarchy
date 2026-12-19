@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Open the update window, which runs omarchy update with its progress drawn
+
+if ! reply=$(omarchy-shell update open 2>&1 >/dev/null); then
+  if [[ $reply == *"not responding"* ]]; then
+    # A shell that had the request but ran out of time answering may have opened
+    # the window already: that is reported, not started again in a terminal.
+    echo "$reply" >&2
+    exit 1
+  else
+    # Without a shell to draw the window, the update runs in a terminal as before.
+    exec omarchy-launch-floating-terminal-with-presentation omarchy-update
+  fi
+fi
