@@ -131,16 +131,11 @@ pass "shell tests run Lua heredocs as scripts"
 
 # Missing ripgrep must fail base-test.sh consumers and test/cli up front
 # instead of letting negative `rg` guards silently report ok.
-no_rg_path=""
-IFS=: read -ra path_dirs <<<"$PATH"
-for dir in "${path_dirs[@]}"; do
-  [[ -n $dir && ! -x $dir/rg ]] && no_rg_path="${no_rg_path:+$no_rg_path:}$dir"
+no_rg_path="$test_dir/no-rg-bin"
+mkdir -p "$no_rg_path"
+for tool in dirname grep locale; do
+  ln -s "$(type -P "$tool")" "$no_rg_path/$tool"
 done
-if ! PATH="$no_rg_path" command -v dirname >/dev/null 2>&1; then
-  no_rg_path="$test_dir/no-rg-bin"
-  mkdir -p "$no_rg_path"
-  ln -s "$(command -v dirname)" "$no_rg_path/dirname"
-fi
 
 no_rg_shell_status=0
 no_rg_shell_out=$(PATH="$no_rg_path" /bin/bash "$test_dir/test/shell.d/a-pass-test.sh" 2>&1) || no_rg_shell_status=$?
