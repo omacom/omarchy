@@ -24,7 +24,7 @@ packages_arg="${packages_arg% }"
 
 setup_app=""
 if [[ $desktop_id == "cursor" ]]; then
-  # An extension installation failure should still let the installed app open.
+  # A keybinding setup failure should not prevent Cursor from opening.
   setup_app="(omarchy-setup-cursor-clipboard || true) && "
 fi
 

@@ -15,7 +15,9 @@ local function send_shortcut_once(mods, key)
   end
 end
 
-local cursor_clipboard_marker = require("default.hypr.paths").state_home .. "/omarchy/cursor-clipboard"
+local paths = require("default.hypr.paths")
+local cursor_clipboard_marker = paths.state_home .. "/omarchy/cursor-clipboard"
+local cursor_profiles = paths.config_home .. "/Cursor/User/profiles"
 
 local function cursor_clipboard_enabled(window)
   local marker = io.open(cursor_clipboard_marker, "r")
@@ -25,7 +27,14 @@ local function cursor_clipboard_enabled(window)
     return false
   end
 
-  -- A separate profile or extension directory does not share the installation.
+  -- Hyprland cannot identify the Profile selected inside Cursor.
+  local profiles = io.open(cursor_profiles, "r")
+  if profiles then
+    profiles:close()
+    return false
+  end
+
+  -- Explicit Profiles and user data directories can have their own keybindings.
   local process = window.pid and io.open("/proc/" .. window.pid .. "/cmdline", "rb")
   if not process then
     return false
@@ -35,8 +44,7 @@ local function cursor_clipboard_enabled(window)
   process:close()
   for arg in command_line:gmatch("[^%z]+") do
     local flag = arg:match("^[^=]+")
-    if flag == "--disable-extensions" or flag == "--disable-extension"
-        or flag == "--profile" or flag == "--user-data-dir" or flag == "--extensions-dir" then
+    if flag == "--profile" or flag == "--user-data-dir" then
       return false
     end
   end

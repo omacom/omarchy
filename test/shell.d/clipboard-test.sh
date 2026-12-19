@@ -905,11 +905,15 @@ package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 
 local window = { class = "cursor", pid = 1, tags = {} }
 local marker_exists = false
+local profiles_exist = false
 local command_line = "/usr/bin/cursor\0"
 local open = io.open
 io.open = function(path, mode)
   if path:match("/omarchy/cursor%-clipboard$") then
     return marker_exists and { close = function() end } or nil
+  end
+  if path:match("/Cursor/User/profiles$") then
+    return profiles_exist and { close = function() end } or nil
   end
   if path == "/proc/1/cmdline" then
     return { read = function() return command_line end, close = function() end }
@@ -945,12 +949,77 @@ expect(bindings["SUPER + C"], "CTRL", "Insert")
 expect(bindings["SUPER + V"], "SHIFT", "Insert")
 expect(o.universal_paste, "SHIFT", "Insert")
 command_line = "/usr/bin/cursor\0--disable-extensions\0"
+expect(o.universal_paste, "SHIFT", "Insert")
+for _, flag in ipairs({
+  "--profile=Work",
+  "--profile\0Work",
+  "--user-data-dir=/tmp/other-cursor",
+  "--user-data-dir\0/tmp/other-cursor",
+}) do
+  command_line = "/usr/bin/cursor\0" .. flag .. "\0"
+  expect(o.universal_paste, "CTRL", "V")
+end
+command_line = "/usr/bin/cursor\0"
+profiles_exist = true
 expect(o.universal_paste, "CTRL", "V")
-command_line = "/usr/bin/cursor\0--profile=Work\0"
-expect(o.universal_paste, "CTRL", "V")
+profiles_exist = false
+expect(o.universal_paste, "SHIFT", "Insert")
 window = { class = "foot", tags = { "terminal*" } }
 expect(bindings["SUPER + C"], "CTRL SHIFT", "C")
 window = nil
 expect(o.universal_paste, "CTRL", "V")
 LUA
 pass "universal clipboard dispatches the expected shortcuts for Cursor and other surfaces"
+
+export XDG_CONFIG_HOME="$TMPDIR/cursor-config" XDG_STATE_HOME="$TMPDIR/cursor-state"
+cursor_user_dir="$XDG_CONFIG_HOME/Cursor/User"
+cursor_keys="$cursor_user_dir/keybindings.json"
+cursor_marker="$XDG_STATE_HOME/omarchy/cursor-clipboard"
+cursor_setup="$ROOT/bin/omarchy-setup-cursor-clipboard"
+
+mkdir -p "$cursor_user_dir/profiles/work"
+cat >"$cursor_keys" <<'JSONC'
+[
+  // Preserve comments, escaped quotes, and URL strings.
+  {"key": "ctrl+x", "command": "editor.action.cut", "args": {"text": "https://a.test/\"/*x*/",}},
+] // Keep this end-of-file comment.
+JSONC
+cp "$cursor_keys" "$TMPDIR/cursor-original-keybindings"
+cp "$cursor_keys" "$cursor_user_dir/profiles/work/keybindings.json"
+"$cursor_setup"
+cmp "$TMPDIR/cursor-original-keybindings" "$cursor_keys"
+cmp "$TMPDIR/cursor-original-keybindings" "$cursor_user_dir/profiles/work/keybindings.json"
+[[ ! -e $cursor_marker ]] || fail "Cursor setup skips all writes when a Profile exists"
+rm -rf -- "$cursor_user_dir/profiles"
+
+for content in '[{"key":"Shift + Insert", "command":"custom.paste"}]' '[{"key":"ctrl+insert ctrl+k", "command":"custom.chord"}]' '[,]'; do
+  printf '%s\n' "$content" >"$cursor_keys"
+  "$cursor_setup"
+  [[ $(<"$cursor_keys") == "$content" && ! -e $cursor_marker ]] ||
+    fail "Cursor setup preserves conflicting or invalid keybindings"
+done
+
+mv "$TMPDIR/cursor-original-keybindings" "$TMPDIR/cursor-linked-keys"
+rm -- "$cursor_keys"
+ln -s "$TMPDIR/cursor-linked-keys" "$cursor_keys"
+cp "$cursor_keys" "$TMPDIR/cursor-original-keybindings"
+"$cursor_setup"
+[[ -L $cursor_keys && -f $cursor_marker ]] || fail "Cursor setup preserves symlinks and enables routing"
+cmp "$TMPDIR/cursor-original-keybindings" "$TMPDIR/cursor-linked-keys.omarchy-backup"
+rg -Fq 'https://a.test/\"/*x*/' "$cursor_keys" || fail "Cursor JSONC update preserves the original binding"
+rg -Fq '// Keep this end-of-file comment.' "$cursor_keys" || fail "Cursor JSONC update preserves comments"
+rg -Fq 'workbench.action.terminal.copySelection' "$cursor_keys" || fail "Cursor setup adds the copy binding"
+rg -Fq 'workbench.action.terminal.paste' "$cursor_keys" || fail "Cursor setup adds the paste binding"
+
+cp "$cursor_keys" "$TMPDIR/cursor-configured-keybindings"
+"$cursor_setup" --disable
+[[ ! -e $cursor_marker ]] || fail "Disabling Cursor setup removes its routing marker"
+cmp "$TMPDIR/cursor-configured-keybindings" "$cursor_keys"
+"$cursor_setup"
+cmp "$TMPDIR/cursor-configured-keybindings" "$cursor_keys"
+[[ ! -e $TMPDIR/cursor-linked-keys.omarchy-backup.1 ]] || fail "Existing Cursor rules do not require another write"
+[[ -f $cursor_marker ]] || fail "Cursor setup reenables routing with existing rules"
+printf '[]\n' >"$cursor_keys"
+"$cursor_setup"
+[[ $(<"$cursor_keys") == '[]' ]] || fail "Cursor setup preserves later edits"
+pass "Cursor setup respects custom Profiles, conflicts, and later edits"
