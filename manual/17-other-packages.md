@@ -26,6 +26,8 @@ omarchy install flatpak
 
 After that, `flatpak install` works as it does anywhere else, and the apps show up in the Omarchy menu and the apps grid next to everything else. They aren't touched by Omarchy's own updates, so run `flatpak update` yourself now and then. NVIDIA GeForce NOW, under _Install > Gaming_, comes as a Flatpak and sets this up for you.
 
+After updating an NVIDIA driver, reboot before running `flatpak update`. This lets Flatpak install the graphics extension matching the newly loaded driver; a missing extension can leave Flatpak apps using slow software rendering. The updater reminds you when it detects this driver change and Flatpak is installed.
+
 ## AppImages
 
 An AppImage is a single file that is the whole app. There's nothing to install: make it executable and run it.

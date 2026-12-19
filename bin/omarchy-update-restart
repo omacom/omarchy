@@ -22,6 +22,20 @@ confirm_reboot() {
 }
 
 if [[ $mode != "--services-only" ]]; then
+  if omarchy-cmd-present flatpak; then
+    running_nvidia=$(cat /sys/module/nvidia/version 2>/dev/null || true)
+    installed_nvidia=$(pacman -Q nvidia-utils 2>/dev/null || true)
+    installed_nvidia=${installed_nvidia##* }
+    installed_nvidia=${installed_nvidia##*:}
+    installed_nvidia=${installed_nvidia%-*}
+
+    # Flatpak selects its graphics extension for the loaded driver, not the
+    # package just installed. Refresh it only after loading the new driver.
+    if [[ -n $running_nvidia && -n $installed_nvidia && $running_nvidia != "$installed_nvidia" ]]; then
+      echo "$(omarchy-i18n update.flatpakNvidiaReboot "flatpak update")"
+    fi
+  fi
+
   running_kernel=$(uname -r)
   kernel_updated=true
 
