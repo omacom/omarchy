@@ -61,17 +61,18 @@ headless_exec() {
   (
     # Sleep in the kernel until the runner or the compositor exits. The
     # watcher shares the private group, keeping its ID from being reused.
-    waitpid --count 1 "$owner" "$$" 2>/dev/null || {
-      if kill -0 "$owner" 2>/dev/null && kill -0 "$$" 2>/dev/null; then exit 1; fi
-    }
+    waitpid --count 1 "$owner" "$$" || true
+    # Stay alive to finish cleanup if the compositor cannot handle TERM.
+    trap '' TERM
     kill -TERM -- "-$$" 2>/dev/null || true
+    waitpid --exited --timeout 2 "$$" || true
+    kill -KILL -- "-$$" 2>/dev/null || true
   ) &
   exec Hyprland -c "$config"
 }
 
 headless_write_launcher() {
-  # Capture this shell before cat expands the here-document in its child.
-  local outer_wl=$1 owner=$BASHPID launch
+  local outer_wl=$1 owner=$2 launch
   printf -v launch '%s\n%s' "$(declare -f headless_exec)" 'headless_exec "$@"'
   cat >"$HEADLESS_DIR/run-hypr.sh" <<SH
 #!/bin/bash
@@ -147,7 +148,7 @@ hl.config({
 })
 EOF
 
-  headless_write_launcher "$outer_wl"
+  headless_write_launcher "$outer_wl" "$BASHPID"
 
   hyprctl dispatch "hl.dsp.exec_cmd($(jq -Rn --arg c "$HEADLESS_DIR/run-hypr.sh" '$c'), { workspace = \"special:omarchy-test silent\", float = true, no_initial_focus = true, size = \"1920 1080\" })" >/dev/null 2>&1 ||
     headless_fail "could not launch nested Hyprland"

@@ -197,20 +197,19 @@ pass "a compositor test run directly goes to the nested compositor, not the acti
 echo ready >&$ready_fd
 exec sleep 60
 SH
-  (
-    headless_write_launcher "$fake_rt/wayland-1" || exit 1
-    echo ready >&"$ready_fd"
-    exec sleep 60
-  ) &
+  sleep 60 &
   owner=$!
   trap 'kill "$owner" 2>/dev/null || true' EXIT
-  read -r -t 10 -u "$ready_fd" || fail "private launcher was written"
+  headless_write_launcher "$fake_rt/wayland-1" "$owner"
   PATH="$fake_bin:$PATH" "$HEADLESS_DIR/run-hypr.sh" &
   leader=$!
-  trap 'kill "$owner" "$leader" 2>/dev/null || true' EXIT
+  trap 'kill "$owner" 2>/dev/null || true
+    kill -KILL -- "-$leader" "$leader" 2>/dev/null || true' EXIT
   read -r -t 10 -u "$ready_fd" || fail "private test compositor started"
   [[ -s $HEADLESS_DIR/hypr.pid && $(<"$HEADLESS_DIR/hypr.pid") == "$leader" ]] || fail "private test session recorded its leader"
   kill -0 "$leader" || fail "test session survives while its owner lives"
+  # A stopped compositor cannot handle TERM from the watcher.
+  kill -STOP "$leader"
   kill -KILL "$owner"
   wait "$owner" 2>/dev/null || true
   waitpid --exited --timeout 10 "$leader" || fail "orphaned test session stopped with its runner"
