@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# omarchy:summary=Detect whether the computer is an MSI laptop.
+
+[[ $(cat /sys/class/dmi/id/sys_vendor 2>/dev/null) == "Micro-Star International Co., Ltd." ]] && omarchy-hw-laptop
