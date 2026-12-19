@@ -112,6 +112,12 @@ assertEqual([s.step, s.activity].join(','), 'prepare,plugins', 'the step marker 
 assertEqual(JSON.stringify(s.plugins), '{"acme.weather":"done","acme.clock":"done"}', 'each plugin omarchy-plugin-update reports is done')
 assertEqual(s.errors.length, 1, 'a plugin that could not be updated is an error')
 
+// omarchy update goes on when mise or the AUR fails and still exits 0; the
+// notice it prints instead is the hiccup the window reports.
+s = U.create()
+U.feed(s, "\x1b[33m\nSome AUR packages could not be updated. Review the errors above and run 'omarchy update aur pkgs' to retry.\x1b[0m\n\x1b]5150;exit;0\x07")
+assertEqual([s.exit, s.errors.length].join(','), '0,1', 'a failed optional update is an error even when the run exits 0')
+
 // omarchy update prints its headings through omarchy-i18n, so a session in
 // another language gets them translated; the model matches the catalog's strings.
 s = U.create()

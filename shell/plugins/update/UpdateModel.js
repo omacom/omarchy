@@ -27,7 +27,10 @@ var TEXTS = {
   "update.aur": "Update AUR packages",
   // omarchy-update-restart under -y: "<why> Run omarchy-system reboot when ready."
   "update.rebootLater": "%1 Run %2 when ready.",
-  "update.failed": "Something went wrong during the update!"
+  "update.failed": "Something went wrong during the update!",
+  // omarchy update goes on without mise or the AUR and can still exit 0.
+  "update.miseFailed": "Some mise tools could not be updated. Review the errors above and run %1 to retry.",
+  "update.aurFailed": "Some AUR packages could not be updated. Review the errors above and run %1 to retry."
 }
 
 var HEADING_STEPS = [
@@ -58,12 +61,12 @@ function localize(strings) {
   var lookup = function(key) { return (strings && typeof strings[key] === "string" && strings[key]) || TEXTS[key] }
   HEADINGS = HEADING_STEPS.map(function(h) { return [pattern(lookup(h[0])), h[1], h[2]] })
   REBOOT = pattern(lookup("update.rebootLater"))
-  FAILED = pattern(lookup("update.failed"))
+  FAILED = ["update.failed", "update.miseFailed", "update.aurFailed"].map(function(k) { return pattern(lookup(k)) })
 }
 localize(null)
 
 function isError(text) {
-  return /^error:/i.test(text) || /^omarchy-plugin-update: /.test(text) || FAILED.test(text)
+  return /^error:/i.test(text) || /^omarchy-plugin-update: /.test(text) || FAILED.some(function(p) { return p.test(text) })
 }
 
 var ACTIVITIES = [
