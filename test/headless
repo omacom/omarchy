@@ -183,13 +183,15 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     exec "$@"
   fi
 
+  # Non-interactive Bash ignores INT and QUIT for background jobs. Tests
+  # that exercise Ctrl+C must be able to trap these signals in the child.
   status=0
   XDG_RUNTIME_DIR="$HEADLESS_RT" \
   WAYLAND_DISPLAY="$HEADLESS_WL" \
   HYPRLAND_INSTANCE_SIGNATURE="$HEADLESS_SIG" \
   DBUS_SESSION_BUS_ADDRESS="$HEADLESS_DBUS" \
   OMARCHY_TEST_HEADLESS_ACTIVE=1 \
-    "$@" &
+    env --default-signal=INT,QUIT "$@" &
   HEADLESS_CHILD_PID=$!
   wait "$HEADLESS_CHILD_PID" || status=$?
   HEADLESS_CHILD_PID=""
