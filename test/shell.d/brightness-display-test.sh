@@ -30,7 +30,7 @@ printf 'disconnected\n' >"$drm_dir/card1-DP-3/status"
 
 cat >"$mock_bin/omarchy-hyprland-monitor-focused-apple" <<'SH'
 #!/bin/bash
-printf 'omarchy-hyprland-monitor-focused-apple %s\n' "$*" >>"$CALL_LOG"
+[[ ${LOG_APPLE_CHECK:-0} == "1" ]] && printf 'omarchy-hyprland-monitor-focused-apple %s\n' "$*" >>"$CALL_LOG"
 [[ ${APPLE_DISPLAY:-0} == "1" ]]
 SH
 
@@ -42,6 +42,8 @@ SH
 cat >"$mock_bin/omarchy-osd" <<'SH'
 #!/bin/bash
 printf 'omarchy-osd %s\n' "$*" >>"$CALL_LOG"
+[[ ${OSD_FAIL:-0} == "1" ]] && exit 1
+exit 0
 SH
 
 cat >"$mock_bin/omarchy-hyprland-monitor-focused" <<'SH'
@@ -57,11 +59,17 @@ SH
 cat >"$mock_bin/brightnessctl" <<'SH'
 #!/bin/bash
 printf 'brightnessctl %s\n' "$*" >>"$CALL_LOG"
-if [[ $* == *" -m"* ]]; then
+if [[ $* == *" set "* ]]; then
+  [[ -n ${BRIGHTNESSCTL_WRITE_FAIL:-} && $* == "-d $BRIGHTNESSCTL_WRITE_FAIL "* ]] && exit 1
+  if [[ $* == *" -m"* ]]; then
+    pct="${*: -1}"
+    pct="${pct%\%}"
+    [[ $pct =~ ^[0-9]+$ ]] || pct=40
+    printf 'mock_backlight,backlight,%s,%s%%\n' "$pct" "$pct"
+  fi
+elif [[ $* == *" -m"* ]]; then
   [[ -n ${BRIGHTNESSCTL_READ_FAIL:-} && $* == "-d $BRIGHTNESSCTL_READ_FAIL "* ]] && exit 1
   printf 'mock_backlight,backlight,40,40%%\n'
-elif [[ -n ${BRIGHTNESSCTL_WRITE_FAIL:-} && $* == "-d $BRIGHTNESSCTL_WRITE_FAIL set "* ]]; then
-  exit 1
 fi
 SH
 
@@ -83,9 +91,19 @@ SH
 
 chmod +x "$mock_bin"/*
 
+# A copy of the command reads its platform file from a fixture root (none
+# unless a case writes one, whatever the machine running the suite has
+# installed) and its DRM connectors from a fixture directory.
+platform_root="$test_tmp/platform"
+mkdir -p "$platform_root" "$test_tmp/copy"
+brightness_display="$test_tmp/copy/omarchy-brightness-display"
+platform_root_copy "$ROOT/bin/omarchy-brightness-display" "$brightness_display" "$platform_root"
+sed -i "s|/sys/class/drm|$drm_dir|g" "$brightness_display"
+grep -qF "$drm_dir/card" "$brightness_display" || fail "omarchy-brightness-display reads DRM connectors from the fixture"
+
 run_brightness() {
-  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_DRM_PATH="$drm_dir" PATH="$mock_bin:$ROOT/bin:$PATH" \
-    "$ROOT/bin/omarchy-brightness-display" "$@"
+  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
+    PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
 }
 
 brightness=$(run_brightness --monitor DP-1)
@@ -133,16 +151,42 @@ pass "unsupported external monitor has no brightness backend"
 
 rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
 detect_count=$(grep -c ' detect --brief' "$call_log")
+get_count=$(grep -c ' getvcp 10 ' "$call_log")
+if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
+  fail "unreadable DDC brightness is reported"
+fi
+if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
+  fail "cached unreadable DDC brightness is reported"
+fi
+(( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || \
+  fail "unreadable DDC brightness is temporarily cached"
+(( $(grep -c ' getvcp 10 ' "$call_log") == get_count + 1 )) || \
+  fail "cached unreadable DDC brightness is not read again"
+pass "unreadable DDC brightness is temporarily cached"
+
+printf 'unavailable 0\n' >"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+brightness=$(run_brightness --monitor DP-1)
+[[ $brightness == "50" ]] || fail "expired unreadable DDC brightness is retried" "actual: $brightness"
+pass "expired unreadable DDC brightness is retried"
+
+detect_count=$(grep -c ' detect --brief' "$call_log")
 if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
   fail "transient DDC read failure is reported"
 fi
-(( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || \
-  fail "transient DDC read failure is not retried immediately"
 brightness=$(run_brightness --monitor DP-1)
-[[ $brightness == "50" ]] || fail "transient DDC read failure is retried on the next invocation" "actual: $brightness"
-(( $(grep -c ' detect --brief' "$call_log") == detect_count + 2 )) || \
-  fail "transient DDC read failure does not create a negative cache entry"
-pass "transient DDC read failure is retried on the next invocation"
+[[ $brightness == "50" ]] || fail "transient DDC read failure on a known bus is retried on the next invocation" "actual: $brightness"
+(( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || \
+  fail "transient DDC read failure on a known bus detects the bus again"
+pass "transient DDC read failure on a known bus is retried on the next invocation"
+
+printf '7\n' >"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
+  fail "unread DDC bus failure is reported"
+fi
+read -r cached_entry _ <"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+[[ $cached_entry == "unavailable" ]] || fail "a bus never read successfully is temporarily cached" "actual: $cached_entry"
+pass "a bus never read successfully is temporarily cached"
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
 
 printf '7 80 0\n' >"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
 get_count=$(grep -c ' getvcp 10 ' "$call_log")
@@ -167,11 +211,13 @@ grep -F 'brightnessctl -d apple-DP-3-bl -m' "$call_log" >/dev/null || \
 pass "connector backlight reports brightness"
 
 : >"$call_log"
-APPLE_DISPLAY=1 run_brightness --monitor DP-3 +5%
-grep -Fx 'brightnessctl -d apple-DP-3-bl set 45%' "$call_log" >/dev/null || \
+APPLE_DISPLAY=1 LOG_APPLE_CHECK=1 run_brightness --monitor DP-3 +5%
+grep -Fx 'brightnessctl -d apple-DP-3-bl -m set 45%' "$call_log" >/dev/null || \
   fail "connector backlight steps through brightnessctl" "$(cat "$call_log")"
-grep -Fx 'omarchy-osd -i brightness -p 40' "$call_log" >/dev/null || \
-  fail "connector backlight shows the OSD" "$(cat "$call_log")"
+(( $(grep -c '^brightnessctl ' "$call_log") == 2 )) || \
+  fail "connector backlight reads once and parses the updated percentage from set" "$(cat "$call_log")"
+grep -Fx 'omarchy-osd -i brightness -p 45' "$call_log" >/dev/null || \
+  fail "connector backlight shows the updated level in the OSD" "$(cat "$call_log")"
 if grep -E 'omarchy-brightness-display-apple|omarchy-hyprland-monitor-focused-apple|ddcutil' "$call_log"; then
   fail "connector backlight skips the Apple and DDC backends"
 fi
@@ -179,7 +225,7 @@ pass "connector backlight wins over the Apple and DDC backends"
 
 : >"$call_log"
 FOCUSED_MONITOR=DP-3 run_brightness --no-osd 1%-
-grep -Fx 'brightnessctl -d apple-DP-3-bl set 1%-' "$call_log" >/dev/null || \
+grep -Fx 'brightnessctl -d apple-DP-3-bl -m set 1%-' "$call_log" >/dev/null || \
   fail "focused monitor's connector backlight takes precise steps" "$(cat "$call_log")"
 pass "focused monitor's connector backlight takes precise steps"
 
@@ -188,6 +234,17 @@ APPLE_DISPLAY=1 run_brightness --no-osd --monitor DP-1 +5%
 grep -Fx 'omarchy-brightness-display-apple --no-osd +5%' "$call_log" >/dev/null || \
   fail "Apple display without a connector backlight keeps asdcontrol" "$(cat "$call_log")"
 pass "Apple display without a connector backlight keeps asdcontrol"
+
+: >"$call_log"
+if APPLE_DISPLAY=1 OSD_FAIL=1 run_brightness --monitor DP-3 +5% >/dev/null 2>&1; then
+  fail "OSD failure after a connector backlight write is reported"
+fi
+grep -Fx 'brightnessctl -d apple-DP-3-bl -m set 45%' "$call_log" >/dev/null || \
+  fail "OSD failure still wrote the connector backlight" "$(cat "$call_log")"
+if grep -E 'omarchy-brightness-display-apple|ddcutil' "$call_log"; then
+  fail "OSD failure after a connector backlight write never retries another backend" "$(cat "$call_log")"
+fi
+pass "OSD failure after a connector backlight write does not retry another backend"
 
 : >"$call_log"
 APPLE_DISPLAY=1 BRIGHTNESSCTL_WRITE_FAIL=apple-DP-3-bl run_brightness --monitor DP-3 +5%
@@ -225,6 +282,30 @@ grep -Fx 'omarchy-brightness-display-apple --no-osd +5%' "$call_log" >/dev/null 
   fail "connector name shared by two connected cards keeps the other backends" "$(cat "$call_log")"
 pass "connector name shared by two connected cards uses neither backlight"
 
+# If another card's matching status file exists but cannot be read, treat the
+# connector as ambiguous rather than guessing the readable card is unique.
+mkdir -p "$drm_dir/card2-DP-5/apple-DP-5-bl" "$drm_dir/card1-DP-5"
+ln -s ../../../../class/backlight "$drm_dir/card2-DP-5/apple-DP-5-bl/subsystem"
+printf 'connected\n' >"$drm_dir/card2-DP-5/status"
+printf 'connected\n' >"$drm_dir/card1-DP-5/status"
+chmod 000 "$drm_dir/card1-DP-5/status"
+if [[ ! -r "$drm_dir/card1-DP-5/status" ]]; then
+  : >"$call_log"
+  APPLE_DISPLAY=1 run_brightness --no-osd --monitor DP-5 +5%
+  if grep -F 'apple-DP-5-bl' "$call_log"; then
+    chmod 644 "$drm_dir/card1-DP-5/status"
+    fail "unreadable sibling connector status disables the connector backlight"
+  fi
+  grep -Fx 'omarchy-brightness-display-apple --no-osd +5%' "$call_log" >/dev/null || {
+    chmod 644 "$drm_dir/card1-DP-5/status"
+    fail "unreadable sibling connector status falls back to the other backends" "$(cat "$call_log")"
+  }
+  chmod 644 "$drm_dir/card1-DP-5/status"
+  pass "unreadable sibling connector status falls back safely"
+else
+  chmod 644 "$drm_dir/card1-DP-5/status"
+fi
+
 cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
 printf '%s\n' '[
@@ -240,3 +321,60 @@ if PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-hyprland-monitor-focused-apple"; th
   fail "focused non-Apple display is not detected as Apple"
 fi
 pass "named Apple display is detected independently of focus"
+
+# A platform whose display driver has no DDC channel says so: an external
+# monitor whose connector has no ddc node is not probed and never dims the
+# built-in panel in its place.
+mkdir -p "$drm_dir/card2-USB-1" "$drm_dir/card2-eDP-1"
+# The last line needs no newline.
+printf '%s\n%s' '# no DDC channel on the display driver' 'ddc-require-connector-ddc' >"$platform_root/displays.conf"
+: >"$call_log"
+if run_brightness --monitor USB-1 >/dev/null 2>&1; then
+  fail "an external monitor without a ddc node has no brightness backend"
+fi
+if run_brightness --no-osd --monitor USB-1 +5% >/dev/null 2>&1; then
+  fail "setting an external monitor without a ddc node fails"
+fi
+printf 'ddc-require-connector-ddc\r\n' >"$platform_root/displays.conf"
+if run_brightness --monitor USB-1 >/dev/null 2>&1; then
+  fail "a displays.conf saved with CRLF line ends reads the same"
+fi
+printf '%s\n%s' '# no DDC channel on the display driver' 'ddc-require-connector-ddc' >"$platform_root/displays.conf"
+[[ ! -s $call_log ]] || fail "an external monitor without a ddc node probes nothing" "$(<"$call_log")"
+brightness=$(run_brightness --monitor eDP-1)
+(( brightness == 40 )) || fail "the built-in panel still uses the kernel backlight" "actual: $brightness"
+pass "a platform without DDC channels skips DDC for a connector without one"
+
+# Even on a platform without DDC channels, a connector backlight still works,
+# and a failing one fails instead of dimming the built-in panel.
+: >"$call_log"
+brightness=$(run_brightness --monitor DP-3)
+(( brightness == 40 )) || fail "connector backlight works without a ddc node" "actual: $brightness"
+run_brightness --no-osd --monitor DP-3 +5%
+grep -Fx 'brightnessctl -d apple-DP-3-bl -m set 45%' "$call_log" >/dev/null || \
+  fail "connector backlight steps without a ddc node" "$(cat "$call_log")"
+: >"$call_log"
+if BRIGHTNESSCTL_WRITE_FAIL=apple-DP-3-bl run_brightness --no-osd --monitor DP-3 +5% >/dev/null 2>&1; then
+  fail "unwritable connector backlight without DDC fails instead of dimming the panel"
+fi
+if grep -E 'mock_backlight|ddcutil' "$call_log"; then
+  fail "unwritable connector backlight without DDC never probes DDC or dims the built-in panel" "$(cat "$call_log")"
+fi
+pass "connector backlight works without DDC and never falls back to the built-in panel"
+
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/"*
+: >"$drm_dir/card2-USB-1/ddc"
+brightness=$(DDC_CONNECTOR=USB-1 run_brightness --monitor USB-1)
+(( brightness == 50 )) || fail "an external monitor with a ddc node uses DDC" "actual: $brightness"
+pass "a platform without DDC channels still uses DDC where a connector has one"
+
+# Without the directive, every external monitor is probed, ddc node or not.
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/"* "$drm_dir/card2-USB-1/ddc"
+for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
+  printf '%s\n' "$conf" >"$platform_root/displays.conf"
+  rm -f "$runtime_dir/omarchy-brightness-display-ddc/"*
+  brightness=$(DDC_CONNECTOR=USB-1 run_brightness --monitor USB-1)
+  (( brightness == 50 )) || fail "an external monitor is probed without the directive" "conf: $conf, actual: $brightness"
+done
+rm -f "$platform_root/displays.conf"
+pass "every external monitor is probed without the directive"
