@@ -44,3 +44,9 @@ It won't be in the Omarchy menu or the apps grid, and it updates itself or not a
 The quickest way to remove an app is from the apps grid (`Super + Alt + Space`): right-click the app, or select it and press `Delete`. That works whether it came from a package, a Flatpak, or is one of your [web apps](19-web-apps.md).
 
 Most of what you install through the _Install_ menu has a matching entry under _Remove_, and _Remove > Package_ handles anything else.
+
+## Hiding an app
+
+To keep an app installed but out of the apps grid and the menu's _Apps_, add its launcher's name to `~/.config/omarchy/launcher.hides`, one per line, with or without `.desktop` (`btop` for `btop.desktop`). Lines starting with `#` are comments. The change shows up as soon as you save the file, and it is added to the launchers Omarchy already hides, so a package update can't bring a hidden app back.
+
+Find a launcher's name in `/usr/share/applications/` or `~/.local/share/applications/`.
