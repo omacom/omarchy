@@ -54,6 +54,8 @@ Item {
   property var pendingActivation: null
   property var lastActivation: null
 
+  // Quickshell's type metadata leaves GlobalShortcut unresolved for qmllint.
+  // qmllint disable unresolved-type
   GlobalShortcut {
     appid: "omarchy"
     name: "switcher.next"
@@ -74,6 +76,7 @@ Item {
     description: "Go to the window the switcher is on"
     onReleased: if (!root.sticky) root.commit()
   }
+  // qmllint enable unresolved-type
 
   Timer {
     id: revealTimer
