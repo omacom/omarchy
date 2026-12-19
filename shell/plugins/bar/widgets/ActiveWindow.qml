@@ -1,4 +1,6 @@
 import QtQuick
+import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -8,8 +10,30 @@ BarWidget {
   id: root
   moduleName: "omarchy.active-window"
 
+  function hyprlandToplevelFor(waylandToplevel, values) {
+    if (!waylandToplevel || !values) return null
 
-  readonly property var toplevel: ToplevelManager.activeToplevel
+    for (var i = 0; i < values.length; i++) {
+      if (values[i] && values[i].wayland === waylandToplevel) return values[i]
+    }
+
+    return null
+  }
+
+  function activeToplevelForScreen(waylandToplevel, screen, monitor) {
+    if (!waylandToplevel || !screen || !monitor) return null
+    var screenName = String(screen.name || "")
+    var monitorName = String(monitor.name || "")
+    return screenName !== "" && monitorName !== "" && screenName === monitorName ? waylandToplevel : null
+  }
+
+  // Wayland's activeToplevel is compositor-global; match it to Hyprland's
+  // toplevel monitor so non-focused bars hide the title instead of mirroring it.
+  readonly property var activeWayland: ToplevelManager.activeToplevel
+  readonly property var barScreen: QsWindow.window ? QsWindow.window.screen : null
+  readonly property var hyprlandToplevel: hyprlandToplevelFor(activeWayland, Hyprland.toplevels ? Hyprland.toplevels.values : null)
+  readonly property var activeMonitor: hyprlandToplevel ? hyprlandToplevel.monitor : null
+  readonly property var toplevel: activeToplevelForScreen(activeWayland, barScreen, activeMonitor)
   readonly property string title: toplevel ? (toplevel.title || toplevel.appId || "") : ""
   readonly property int maxLabelWidth: Number(setting("maxWidth", 280))
   readonly property bool tooltipHovered: visible && opacity > 0 && mouseArea.containsMouse
