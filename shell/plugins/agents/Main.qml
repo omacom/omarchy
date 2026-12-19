@@ -136,6 +136,7 @@ Item {
     for (var i = 0; i < agents.length; i++) {
       var record = agents[i] ? agents[i].record : null
       if (!record || !Array.isArray(record.accounts) || record.accounts.length < 2) continue
+      if (!providerEnabled(String(record.id || ""))) continue
       var limits = Array.isArray(record.limits) ? record.limits : []
       var threshold = Number(record.accountSwitch && record.accountSwitch.threshold || 95)
       var from = Math.min(0.8, (threshold - 15) / 100)
