@@ -39,6 +39,7 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}"
 declare -A links=(
   [config]="$config/AGENTS.md"
   [claude]="$HOME/.claude/CLAUDE.md"
+  [openzoo]="$HOME/.claude/CLAUDE.md"
   [codex]="$HOME/.codex/AGENTS.md"
   [pi]="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/AGENTS.md"
   [opencode]="${OPENCODE_CONFIG_DIR:-$config/opencode}/AGENTS.md"

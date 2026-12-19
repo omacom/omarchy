@@ -283,6 +283,7 @@ declare -A expected_agents=(
   [devin-cli]="devin"
   [amp]="amp"
   [ampcode]="amp"
+  [openzoo]="openzoo"
   [cursor]="cursor-agent"
   [cursor-agent]="cursor-agent"
   [muse]="muse"
@@ -533,6 +534,7 @@ assert_launch omp omp --auto-approve -- "Review this project"
 assert_launch opencode opencode --auto --prompt "Review this project"
 assert_launch ori ori code --interactive --prompt "Review this project"
 assert_launch claude env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME= claude --permission-mode auto -- "Review this project"
+assert_launch openzoo openzoo claude --permission-mode auto -- "Review this project"
 assert_launch codex env -u CODEX_HOME OMARCHY_AGENT_CODEX_HOME= codex --approve-for-me -- "Review this project"
 assert_launch muse muse --approval-mode never -- "Review this project"
 assert_launch crush crush run "Review this project"
@@ -584,6 +586,7 @@ assert_bypass omp omp --auto-approve
 assert_bypass opencode opencode --auto
 assert_bypass ori ori code
 assert_bypass claude env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME= claude --permission-mode auto
+assert_bypass openzoo openzoo claude --permission-mode auto
 assert_bypass codex env -u CODEX_HOME OMARCHY_AGENT_CODEX_HOME= codex --approve-for-me
 assert_bypass muse muse --approval-mode never
 assert_bypass crush crush --yolo
@@ -1255,10 +1258,10 @@ for noop in omp kimi dsh devin muse openclaw hermes cursor-agent ori local; do
     fail "omarchy-agent-instructions is silent on stderr for no-link harness $noop" "$(<"$test_tmp/instructions.err")"
 done
 
-HOME="$instructions_home" omarchy-agent-instructions codex crush >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
+HOME="$instructions_home" omarchy-agent-instructions codex crush openzoo >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
   fail "omarchy-agent-instructions links valid harnesses" "$(<"$test_tmp/instructions.err")"
-[[ -L $instructions_home/.codex/AGENTS.md && -L $instructions_home/.config/AGENTS.md && ! -s $test_tmp/instructions.err ]] ||
-  fail "omarchy-agent-instructions links codex and shared config harnesses"
+[[ -L $instructions_home/.codex/AGENTS.md && -L $instructions_home/.config/AGENTS.md && -L $instructions_home/.claude/CLAUDE.md && ! -s $test_tmp/instructions.err ]] ||
+  fail "omarchy-agent-instructions links codex, shared config, and openzoo harnesses"
 
 rm -f "$instructions_home/.config/AGENTS.md"
 HOME="$instructions_home" omarchy-agent-instructions >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||

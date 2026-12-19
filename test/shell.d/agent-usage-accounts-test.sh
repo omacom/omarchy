@@ -128,6 +128,33 @@ with FakeHttp(mode="down"):
   record = collect("claude", "--force")
 expect("the record says when its limits are kept from an earlier check",
        [record["limitsStale"], record["limitsFetchedAt"], record["limits"][0]["percent"]], [True, hour_ago, 0.42], record)
+
+# openzoo pays the primary home it launches. A separately registered Claude
+# account is a login of its own: a missing token still waits for auth, and a
+# lapsed one is still expired, so each keeps its sign-in link.
+sandbox()
+agent = home() / ".config" / "omarchy" / "defaults" / "agent"
+agent.parent.mkdir(parents=True, exist_ok=True)
+agent.write_text("openzoo\n")
+accounts = state_home() / "omarchy" / "agents" / "accounts"
+work = accounts / "claude" / "work"
+side = accounts / "claude" / "side"
+side.mkdir(parents=True)
+write_json(side / ".credentials.json", {"claudeAiOauth": {"accessToken": "stale", "expiresAt": 1000, "refreshTokenExpiresAt": 1000}})
+registry("claude", [
+  {"id": "main", "label": "Main", "home": "", "primary": True},
+  {"id": "work", "label": "Work", "home": str(work), "primary": False},
+  {"id": "side", "label": "Side", "home": str(side), "primary": False},
+], active="work")
+record = claude()
+by_id = {account["id"]: account for account in record["accounts"]}
+expect("openzoo still describes the primary home as paid per call",
+       by_id["main"]["usageStatusText"], "Paid per call via openzoo", record)
+expect("a separately registered Claude account missing its token still waits for auth under openzoo",
+       [by_id["work"]["usageStatusText"], "claude auth login" in by_id["work"]["authHelpText"], record["usageStatusText"]],
+       ["Waiting for auth", True, "Waiting for auth"], record)
+expect("a separately registered Claude account with a lapsed sign-in stays expired under openzoo",
+       by_id["side"]["usageStatusText"], "Sign-in expired", record)
 PY
 
 # -------------------------------------------------------------------- codex

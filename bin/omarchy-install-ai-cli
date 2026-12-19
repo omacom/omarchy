@@ -30,6 +30,7 @@ agy) package=antigravity-cli ;;
 muse) package=muse-code ;;
 omp) package=oh-my-pi ;;
 ori) package=openrouter-ori ;;
+openzoo) package=openzoo ;;
 kimi) package=kimi-code ;;
 qwen) package=qwen-code ;;
 dsh) package=deepseek-dsh ;;
