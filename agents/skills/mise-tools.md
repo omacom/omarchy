@@ -10,6 +10,7 @@ Every other tool is a package in omacom/omarchy-pkgs, updated by `omarchy update
 
 - A tool everyone gets goes in `install/omarchy-base.packages` (`uv`, `nodejs`, `playwright-cli`).
 - A coding agent is a package on the fast ring, which publishes each upstream release to every channel within the hour. It is installed explicitly, from _Install > AI > CLI_ or by picking it in the agents panel, through `omarchy-install-ai-cli`, which maps the agent's command to its package. Add a new agent there, under `install.ai.cli` and `remove.ai.cli` in the menu, in `omarchy-default-agent`, and in `omarchy-agent`.
+- `openzoo` is the exception: it is not packaged in omarchy-pkgs. `omarchy-install-ai-cli openzoo` installs it from npm into `${XDG_DATA_HOME:-$HOME/.local/share}/openzoo` and links `~/.local/bin/openzoo`. `omarchy update` does not update it, so refresh it with `npm install --global --prefix "${XDG_DATA_HOME:-$HOME/.local/share}/openzoo" openzoo@latest`.
 - Any other optional CLI goes under _Install > CLI_ and _Remove > CLI_ (GitHub, Hunk, Basecamp, Cloudflare, HEY); gh also comes with _Setup > Git_.
 - A package turns off the tool's own updater, since pacman owns updates.
 
