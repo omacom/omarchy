@@ -163,8 +163,8 @@ assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0, state: sta
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, timeToFull: 120 }, false, states, true, 'on', '80%'), 'power does not treat missing changeRate as stalled charge threshold')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: null, timeToFull: 120 }, false, states, true, 'on', '80%'), 'power does not treat null changeRate as stalled charge threshold')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.5, state: states.Charging, changeRate: 0.1 }, false, states, true, 'on', '80%'), 'power does not flag slow charging below the configured limit as threshold')
-assertEqual(power.batteryIcon({ isPresent: true, percentage: 0.8, state: states.PendingCharge }, false, states, true, 'on', 'balanced', '80%'), '󰂂⁺', 'power shows stepped battery with superscript plus at threshold')
-assertEqual(power.batteryIcon({ isPresent: true, percentage: 0.8, state: states.PendingDischarge }, false, states, true, 'on', 'balanced', '80%'), '󰂂⁺', 'power shows stepped battery with superscript plus at PendingDischarge threshold')
+assertEqual(power.batteryIcon({ isPresent: true, percentage: 0.8, state: states.PendingCharge }, false, states, true, 'on', 'balanced', '80%'), '󰂂󱇬', 'power shows stepped battery with plus modifier at threshold')
+assertEqual(power.batteryIcon({ isPresent: true, percentage: 0.8, state: states.PendingDischarge }, false, states, true, 'on', 'balanced', '80%'), '󰂂󱇬', 'power shows stepped battery with plus modifier at PendingDischarge threshold')
 assertEqual(power.batteryIcon({ isPresent: true, percentage: 1, state: states.FullyCharged }, false, states), '󱟢', 'power shows battery-check glyph when fully charged')
 assertEqual(power.batteryIcon({ isPresent: true, percentage: 0.8, state: states.Discharging }, true, states, true, 'on', 'power-saver', '80%'), '󰂂󰌪', 'power shows leaf modifier in power-saver profile on battery')
 assertEqual(power.batteryIcon({ isPresent: true, percentage: 0.8, state: states.Discharging }, true, states, true, 'on', 'performance', '80%'), '󰂂󰓅', 'power shows speedometer modifier in performance profile on battery')
@@ -182,8 +182,8 @@ assertEqual(
 )
 assertDeepEqual(
   power.batteryIconParts({ isPresent: true, percentage: 0.8, state: states.PendingCharge }, false, states, true, 'on', 'balanced', '80%'),
-  { base: '󰂂', modifier: '⁺' },
-  'power splits charge threshold icon into base battery and superscript plus modifier'
+  { base: '󰂂', modifier: '󱇬' },
+  'power splits charge threshold icon into base battery and plus modifier'
 )
 assertDeepEqual(
   power.batteryIconParts({ isPresent: true, percentage: 0.8, state: states.Discharging }, true, states, true, 'on', 'power-saver', '80%'),

@@ -132,8 +132,8 @@ function batteryIconParts(device, onBattery, states, rateFresh, limitState, prof
   var index = Math.max(0, Math.min(9, Math.floor(d.percentage * 10)))
   var holding = chargeThresholdActive(d, onBattery, states, rateFresh, limitState, threshold)
 
-  // Stepped battery level with superscript plus (U+207A) for charge-limit hold.
-  if (holding) return { base: defaultIcons[index], modifier: "⁺" }
+  // Stepped battery level with md-plus-thick (U+F11EC) for charge-limit hold.
+  if (holding) return { base: defaultIcons[index], modifier: "󱇬" }
   // battery-check (U+F17E2): charged and holding, not actively charging.
   if (d.state === states.FullyCharged) return { base: "󱟢", modifier: "" }
   if (!onBattery) return { base: chargingIcons[index], modifier: "" }
