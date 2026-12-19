@@ -1,0 +1,116 @@
+#!/bin/bash
+
+# omarchy:summary=Apply running-kernel-gated sleep settings for HP OmniBook X 14-kr1xxx
+# omarchy:hidden=true
+
+# Writes runtime sleep and PCIe4 Wi-Fi wakeup settings under /run for the
+# HP OmniBook X Laptop 14-kr1xxx (board 8F46, Snapdragon X2 Plus / Kalambo,
+# device tree hp,omnibook-x14-kr1xxx) only when the currently booted kernel is
+# linux-omarchy >= 7.3.6-23 (which backports Qualcomm's gcc-glymur PCIe GDSC
+# collapse-voting and pipe clock retention fixes; earlier linux-omarchy kernels
+# suffer PS_HOLD resets during s2idle CX collapse).
+#
+# Keeping these drop-ins under /run guarantees that rolling back to
+# Omarchy (previous) or booting an older or alternate kernel on the same root
+# filesystem never leaves s2idle or its udev rules active.
+
+set -euo pipefail
+
+if (( $# > 0 )); then
+  echo "Usage: $(basename "$0")" >&2
+  exit 2
+fi
+
+if systemd-detect-virt --chroot -q 2>/dev/null; then
+  exit 0
+fi
+
+if (( EUID == 0 )); then
+  sleep_conf_dir=/run/systemd/sleep.conf.d
+  udev_rules_dir=/run/udev/rules.d
+  run_udev_dir=/run/udev
+  pci_devices_dir=/sys/bus/pci/devices
+  running_kernel=$(uname -r)
+else
+  sleep_conf_dir=${OMARCHY_HP_OMNIBOOK_X14_KR1_RUNTIME_SLEEP_CONF_DIR:-/run/systemd/sleep.conf.d}
+  udev_rules_dir=${OMARCHY_HP_OMNIBOOK_X14_KR1_RUNTIME_UDEV_RULES_DIR:-/run/udev/rules.d}
+  run_udev_dir=${OMARCHY_HP_OMNIBOOK_X14_KR1_RUN_UDEV_DIR:-/run/udev}
+  pci_devices_dir=${OMARCHY_HP_OMNIBOOK_X14_KR1_PCI_DEVICES_DIR:-/sys/bus/pci/devices}
+  running_kernel=${OMARCHY_HP_OMNIBOOK_X14_KR1_RUNNING_KERNEL:-$(uname -r)}
+fi
+
+if ! omarchy-hw-aarch64-qualcomm || ! omarchy-hw-match-device-tree hp,omnibook-x14-kr1xxx; then
+  exit 0
+fi
+
+sleep_conf="$sleep_conf_dir/60-hp-omnibook-x14-kr1.conf"
+udev_rules="$udev_rules_dir/90-hp-omnibook-x14-kr1-sleep.rules"
+
+kernel_eligible=false
+if [[ $running_kernel == *-omarchy ]]; then
+  running_ver=${running_kernel%-omarchy}
+  if [[ -n $running_ver ]] && (( $(vercmp "$running_ver" 7.3.6-23) >= 0 )); then
+    kernel_eligible=true
+  fi
+fi
+
+if [[ $kernel_eligible != "true" ]]; then
+  had_rules=false
+  if [[ -e $udev_rules ]]; then
+    had_rules=true
+  fi
+  rm -f "$sleep_conf" "$udev_rules"
+  if [[ $had_rules == "true" && -d $run_udev_dir ]]; then
+    udevadm control --reload >/dev/null 2>&1 || true
+  fi
+  exit 0
+fi
+
+mkdir -p "$sleep_conf_dir"
+tmp_sleep=$(mktemp "$sleep_conf_dir/.60-hp-omnibook-x14-kr1.conf.XXXXXX")
+tmp_rules=""
+trap 'rm -f "$tmp_sleep" "$tmp_rules"' EXIT
+
+cat >"$tmp_sleep" <<'CONF'
+# HP OmniBook X 14-kr1xxx (8F46, Kalambo): suspend with s2idle, which reaches
+# the SoC's APSS, CX, and DDR low-power states. PSCI SYSTEM_SUSPEND ("deep",
+# the firmware default) resets the SoC on resume.
+[Sleep]
+MemorySleepMode=s2idle
+CONF
+chmod 0644 "$tmp_sleep"
+mv -f "$tmp_sleep" "$sleep_conf"
+
+mkdir -p "$udev_rules_dir"
+tmp_rules=$(mktemp "$udev_rules_dir/.90-hp-omnibook-x14-kr1-sleep.rules.XXXXXX")
+cat >"$tmp_rules" <<'RULES'
+# Sleep wakeup configuration for the HP OmniBook X 14-kr1xxx
+# (board 8F46, Snapdragon X2 Plus / Kalambo).
+
+# Positive DMI guard so machines without DMI or with another model skip all rules.
+ATTR{[dmi/id]sys_vendor}=="HP", ATTR{[dmi/id]board_name}=="8F46", \
+  ATTR{[dmi/id]product_name}=="HP OmniBook X Laptop 14-kr1*", \
+  GOTO="hp_omnibook_x14_kr1_sleep_start"
+GOTO="hp_omnibook_x14_kr1_sleep_end"
+LABEL="hp_omnibook_x14_kr1_sleep_start"
+
+# Disable wakeup on the PCIe4 Wi-Fi root port (0004:00:00.0) and QCC2072
+# endpoint (0004:01:00.0) so dw_pcie_suspend_noirq() power-cycles WL_EN via
+# pci_pwrctrl across CX collapse instead of setting skip_pwrctrl_off=true
+# (which leaves the Wi-Fi 7 chip unable to start MHI on resume, -110).
+ACTION=="add|bind|change", SUBSYSTEM=="pci", KERNEL=="0004:00:00.0|0004:01:00.0", \
+  ATTR{power/wakeup}="disabled"
+
+LABEL="hp_omnibook_x14_kr1_sleep_end"
+RULES
+chmod 0644 "$tmp_rules"
+mv -f "$tmp_rules" "$udev_rules"
+
+if [[ -d $run_udev_dir ]]; then
+  udevadm control --reload >/dev/null 2>&1 || true
+  for dev in 0004:00:00.0 0004:01:00.0; do
+    if [[ -d $pci_devices_dir/$dev ]]; then
+      udevadm trigger --action=change --sysname-match="$dev" --subsystem-match=pci >/dev/null 2>&1 || true
+    fi
+  done
+fi

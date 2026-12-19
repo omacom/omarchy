@@ -10,9 +10,10 @@ require_quickshell "background video handoff test"
 # outgoing video, and open once it shows the new one, paused on frame zero.
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/services" "$stage/bin"
+mkdir -p "$stage/services" "$stage/bin" "$stage/.local/state/omarchy"
+printf 'video-handoff-test\n' >"$stage/.local/state/omarchy/background-intro.session-id"
 cp "$ROOT/shell/services/BackgroundIntro.qml" "$stage/services/"
-ln -s "$ROOT/shell/Commons" "$stage/Commons"
+ln -s "$ROOT/shell/Commons" "$ROOT/shell/Ui" "$stage/"
 printf 'P6\n1 1\n255\n\377\377\377' >"$stage/cover.ppm"
 printf '{"path":"/media/old.mp4","kind":"video","ready":true,"has_transition":false,"time_pos":4.2}\n' >"$stage/shown"
 printf '{"path":"/media/new.mp4","kind":"video","ready":true,"has_transition":false,"time_pos":0}\n' >"$stage/new"
@@ -34,7 +35,7 @@ ShellRoot {
 
   QtObject { id: background; property bool suspended: true; property bool ready: true }
   BackgroundIntro { id: intro; host: test }
-  Process { id: showNew; command: ["cp", test.dir + "/new", test.dir + "/shown"] }
+  Process { id: showNew; command: ["mv", test.dir + "/new", test.dir + "/shown"] }
 
   Timer { interval: 100; running: true; onTriggered: {
     test.services = ({ "omarchy.background": background })
@@ -54,7 +55,7 @@ ShellRoot {
 }
 QML
 
-output=$(PATH="$stage/bin:$PATH" HOME="$stage" VIDEO_TEST_DIR="$stage" timeout 10 quickshell -p "$stage" --no-color 2>&1) || fail "video handoff fixture exits cleanly" "$output"
+output=$(PATH="$stage/bin:$PATH" HOME="$stage" VIDEO_TEST_DIR="$stage" OMARCHY_SESSION_ID=video-handoff-test OMARCHY_STARTUP_NO_INTRO=1 timeout 10 quickshell -p "$stage" --no-color 2>&1) || fail "video handoff fixture exits cleanly" "$output"
 if rg -q 'ReferenceError|TypeError|Error:|Unable to assign|Binding loop' <<<"$output"; then
   fail "video handoff fixture has no QML errors" "$output"
 fi
