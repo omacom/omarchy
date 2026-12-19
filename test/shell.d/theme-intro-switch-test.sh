@@ -250,6 +250,11 @@ TEST_SELECTED="$road" set_theme "$next_theme"
 [[ $(<"$home/.local/state/omarchy/theme-backgrounds/$previous") == "$road" ]] || fail "a theme switch during an outro remembers the selection, not the black stand-in" "$(<"$home/.local/state/omarchy/theme-backgrounds/$previous")"
 pass "a theme switch during an outro remembers the real selection"
 
+ln -nsf "$ROOT/default/omarchy/black.png" "$state/background"
+TEST_SELECTED="$sky" set_theme "$next_theme"
+[[ $(readlink "$state/background") == "$road" ]] || fail "reselecting the theme during an outro cycles on from the real selection" "$(readlink "$state/background")"
+pass "reselecting the theme during an outro cycles on from the real selection"
+
 # The built-in intros ship only in the omarchy-themes-intros package, so a
 # theme staged from a checkout without them takes them from the installed tree.
 packaged="$test_tmp/packaged"
