@@ -951,6 +951,14 @@ run_qt_sync
   fail "removing managed breeze override does not rewrite matching light qtengine config"
 pass "idempotent light qt sync reconciles managed breeze override without rewriting config"
 
+mkdir -p "$qt_breeze_dir/16x16/actions"
+printf '%s' "$qt_expected_breeze_index" >"$qt_breeze_index"
+printf 'custom icon\n' >"$qt_breeze_dir/16x16/actions/custom.svg"
+run_qt_sync
+[[ ! -e $qt_breeze_index ]] && cmp -s "$qt_breeze_dir/16x16/actions/custom.svg" <(printf 'custom icon\n') ||
+  fail "light qt sync removes its Breeze index and preserves user icons"
+pass "light qt sync removes its Breeze index and preserves user icons"
+
 mkdir -p "$qt_breeze_dir"
 printf '[Icon Theme]\nName=Custom Breeze\n' >"$qt_breeze_index"
 printf 'background = "#1a1b26"\nforeground = "#c0caf5"\n' >"$qt_theme_dir/colors.toml"

@@ -107,8 +107,14 @@ EOF
 }
 
 remove_dark_breeze_override() {
+  local breeze_dir="$ICONS_DIR/breeze"
+
   if is_managed_breeze_override; then
-    rm -rf "$ICONS_DIR/breeze"
+    rm -f "$breeze_dir/index.theme"
+    if [[ ! -L $breeze_dir/16x16 ]]; then
+      rmdir "$breeze_dir/16x16/actions" "$breeze_dir/16x16" 2>/dev/null || true
+    fi
+    rmdir "$breeze_dir" 2>/dev/null || true
   fi
 }
 
