@@ -74,12 +74,12 @@ copy_other_history() {
 }
 
 # Whatever of the history is left at the other location: the file, its images,
-# and text opened from it.
+# and text opened from it, which the open helper writes beside the images.
 clear_other_location() {
   local opened
-  if [[ -n $other_file ]]; then
-    rm -f -- "$other_file"
-    opened="$(dirname -- "$other_file")/clipboard-open"
+  [[ -n $other_file ]] && rm -f -- "$other_file"
+  if [[ -n $other_dir ]]; then
+    opened="$(dirname -- "$other_dir")/clipboard-open"
     if [[ -d $opened && ! -L $opened ]]; then
       rm -f -- "$opened"/clipboard.*.txt
       rmdir -- "$opened" 2>/dev/null || true
