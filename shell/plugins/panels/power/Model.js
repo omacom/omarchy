@@ -49,49 +49,116 @@ function batteryFraction(device) {
   return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
 }
 
+// The band a configured charge limit holds the pack in, as 0..1 fractions, or
+// null when no real limit is configured. The threshold string is the one
+// omarchy-battery-status prints: "75-80%" for a start/end pair, "80%" when only
+// one value is known. An end of 100% is sysfs reporting no limit at all, and a
+// start of 0 is "no start threshold" rather than "holds from empty".
+function chargeHoldBand(threshold) {
+  var match = /(\d+)\s*(?:-\s*(\d+))?\s*%/.exec(String(threshold || ""))
+  if (!match) return null
+
+  var end = Number(match[2] !== undefined ? match[2] : match[1])
+  if (end >= 100) return null
+
+  var start = Number(match[1])
+  return { floor: (start > 0 ? start : end) / 100, end: end / 100 }
+}
+
+function chargeHoldFloor(threshold) {
+  var band = chargeHoldBand(threshold)
+  return band ? band.floor : -1
+}
+
+function finiteReading(value) {
+  if (value === undefined || value === null || value === "") return NaN
+  var n = Number(value)
+  return isFinite(n) ? n : NaN
+}
+
 // rateFresh is false while the charge rate still dates from before external
 // power arrived. A battery that reports its rate every half minute reads
 // "charging at 0 W" until then, which is not a threshold holding it.
-function chargeThresholdActive(device, onBattery, states, rateFresh, limitState) {
+function chargeThresholdActive(device, onBattery, states, rateFresh, limitState, threshold) {
   var d = device || {}
   var s = states || {}
   if (!(d && d.isPresent && !onBattery)) return false
 
   var fraction = batteryFraction(d)
   if (d.state === s.Discharging) return false
-  if (d.state === s.PendingCharge) return true
-  if (d.state === s.FullyCharged && fraction < 0.99) return true
-  if (d.state !== s.Charging || fraction >= 0.99) return false
-  if (rateFresh === false) return false
   if (limitState === "off" || limitState === "once") return false
 
-  return Number(d.changeRate || 0) <= 0.2 || Number(d.timeToFull || 0) >= 8 * 60 * 60
+  var hasThresholdArg = threshold !== undefined
+  var band = hasThresholdArg ? chargeHoldBand(threshold) : null
+  if (hasThresholdArg && !band) return false
+
+  // Firmware and UPower do not agree on one state for a charge-limit hold:
+  // both pending states have been observed while connected to AC.
+  if (d.state === s.PendingCharge || (s.PendingDischarge !== undefined && d.state === s.PendingDischarge)) {
+    return band ? fraction >= band.floor : fraction > 0
+  }
+
+  // A healthy pack reports FullyCharged at the top of whatever band it is held
+  // in; stopping short of full is the limit doing its job.
+  if (d.state === s.FullyCharged) return fraction < 0.99
+
+  // An AC-connected battery in a non-charging, non-discharging state (e.g.
+  // Unknown) is holding its level when a configured charge limit explains it.
+  if (d.state !== s.Charging) {
+    if (band) return fraction >= band.floor
+    return limitState === "on" && fraction > 0
+  }
+
+  if (fraction >= 0.99) return false
+  if (band && fraction < band.end) return false
+  if (rateFresh === false) return false
+
+  // Only use measurements that the driver actually supplied. Treating a
+  // missing rate as zero caused state detection to depend on firmware quirks.
+  var rate = finiteReading(d.changeRate)
+  var timeToFull = finiteReading(d.timeToFull)
+  return (isFinite(rate) && rate <= 0.2) ||
+    (isFinite(timeToFull) && timeToFull >= 8 * 60 * 60)
 }
 
-function batteryIcon(device, onBattery, states, rateFresh, limitState) {
+function batteryIconParts(device, onBattery, states, rateFresh, limitState, profile, threshold) {
   var d = device || {}
-  if (!d.isPresent) return ""
+  if (!d.isPresent) return { base: "", modifier: "" }
 
-  var chargingIcons = ["󰢜", "󰂆", "󰂇", "󰂈", "󰢝", "󰂉", "󰢞", "󰂊", "󰂋", "󰂅"]
   var defaultIcons = ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"]
   var index = Math.max(0, Math.min(9, Math.floor(d.percentage * 10)))
-  var threshold = chargeThresholdActive(d, onBattery, states, rateFresh, limitState)
+  var holding = chargeThresholdActive(d, onBattery, states, rateFresh, limitState, threshold)
 
-  if (threshold) return defaultIcons[index]
-  if (d.state === states.FullyCharged) return "󰂅"
-  if (!onBattery) return chargingIcons[index]
-  return defaultIcons[index]
+  // Stepped battery level with md-plus-thick (U+F11EC) for charge-limit hold.
+  if (holding) return { base: defaultIcons[index], modifier: "󱇬" }
+  // battery-check (U+F17E2): charged and holding, not actively charging.
+  if (d.state === states.FullyCharged) return { base: "󱟢", modifier: "" }
+  // lightning-bolt (U+F140B): actively charging on AC.
+  if (!onBattery) return { base: defaultIcons[index], modifier: "󱐋" }
+
+  var p = String(profile || "").toLowerCase()
+  // leaf (U+F032A): power-saver profile modifier on battery.
+  if (p === "power-saver") return { base: defaultIcons[index], modifier: "󰌪" }
+  // speedometer (U+F04C5): performance profile modifier on battery.
+  if (p === "performance") return { base: defaultIcons[index], modifier: "󰓅" }
+  return { base: defaultIcons[index], modifier: "" }
 }
 
-function modeLabel(device, onBattery, states, tr, rateFresh, limitState) {
+function batteryIcon(device, onBattery, states, rateFresh, limitState, profile, threshold) {
+  var parts = batteryIconParts(device, onBattery, states, rateFresh, limitState, profile, threshold)
+  return parts.base + parts.modifier
+}
+
+function modeLabel(device, onBattery, states, tr, rateFresh, limitState, threshold) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var d = device || {}
+  var s = states || {}
   if (!d.isPresent) return ""
 
   var percentage = d.isPresent ? d.percentage : 0
-  if (chargeThresholdActive(d, onBattery, states, rateFresh, limitState)) return t("power.threshold", "Threshold")
+  if (chargeThresholdActive(d, onBattery, states, rateFresh, limitState, threshold)) return t("power.threshold", "Threshold")
   if (onBattery) return t("power.onBattery", "On battery")
-  if (!onBattery && percentage >= 1) return t("power.fullyCharged", "Fully charged")
+  if (d.state === s.FullyCharged || percentage >= 1) return t("power.fullyCharged", "Fully charged")
   return t("power.charging", "Charging")
 }
 
@@ -248,7 +315,10 @@ if (typeof module !== "undefined") {
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
+    chargeHoldBand: chargeHoldBand,
+    chargeHoldFloor: chargeHoldFloor,
     chargeThresholdActive: chargeThresholdActive,
+    batteryIconParts: batteryIconParts,
     batteryIcon: batteryIcon,
     modeLabel: modeLabel,
     profileLabel: profileLabel,
