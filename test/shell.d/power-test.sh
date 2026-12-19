@@ -5,9 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
-const fs = require('fs')
 const power = requireFromRoot('shell/plugins/panels/power/Model.js')
-const panelSource = fs.readFileSync(root + '/shell/plugins/panels/power/Panel.qml', 'utf8')
 const states = { Charging: 1, Discharging: 2, FullyCharged: 3, PendingCharge: 4, PendingDischarge: 5 }
 
 assertEqual(power.selectProfileIndex(0, 1, ['balanced', 'performance']), 1, 'power advances profile selection')
@@ -205,10 +203,8 @@ assertDeepEqual(
   { base: '󰂂', modifier: '' },
   'power leaves modifier empty in balanced profile'
 )
-assert(/PendingDischarge:\s*UPowerDeviceState\.PendingDischarge/.test(panelSource), 'power maps PendingDischarge UPower state')
-assert(/openPanelIndicatorWidth:.*button\.showModifier/.test(panelSource), 'power drives openPanelIndicatorWidth from button.showModifier')
-assert(/Model\.batteryIconParts\(device,\s*root\.discharging,\s*upowerStates\(\),\s*root\.chargeRateFresh,\s*root\.activeChargeLimit,\s*root\.activeProfile,\s*root\.batteryInfo\.threshold\)/.test(panelSource), 'power passes profile and threshold to batteryIconParts')
-assert(/id:\s*baseGlyph/.test(panelSource) && /id:\s*modifierGlyph/.test(panelSource), 'power renders base battery and modifier as separate OpticalGlyph items')
-assertEqual((panelSource.match(/\{/g) || []).length, (panelSource.match(/\}/g) || []).length, 'power Panel.qml braces are balanced')
 
 JS
+
+require_quickshell "power panel QML behavior test"
+run_qml_fixture power-panel "power panel renders full-size battery modifiers and fits narrow vertical bars" Ui Commons

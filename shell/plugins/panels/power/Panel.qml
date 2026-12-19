@@ -23,13 +23,16 @@ Panel {
   property bool cursorActive: false
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
+  property var batteryDevice: UPower.displayDevice
+  property bool onBatterySource: UPower.onBattery
   readonly property bool showPercentage: setting("showPercentage", false) === true
   // With the percentage or modifier shown the button paints a block wider than a
   // single icon, so the open-panel mark takes the painted width instead of the
   // icon-sized fraction of the slot the fallback assumes.
   readonly property real openPanelIndicatorWidth: (showPercentage || button.showModifier) && !button.vertical ? button.paintedContentWidth : 0
+  readonly property real openPanelIndicatorHeight: button.showModifier && button.vertical ? button.paintedContentHeight : 0
   readonly property bool batteryPresent: {
-    var device = UPower.displayDevice
+    var device = root.batteryDevice
     return !!(device && device.isPresent)
   }
   readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
@@ -83,7 +86,7 @@ Panel {
   }
 
   function batteryIconParts() {
-    var device = UPower.displayDevice
+    var device = root.batteryDevice
     return Model.batteryIconParts(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, root.activeProfile, root.batteryInfo.threshold)
   }
 
@@ -93,7 +96,7 @@ Panel {
   }
 
   function modeLabel() {
-    var device = UPower.displayDevice
+    var device = root.batteryDevice
     return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit, root.batteryInfo.threshold)
   }
 
@@ -102,12 +105,12 @@ Panel {
   }
 
   readonly property bool fullyCharged: {
-    var device = UPower.displayDevice
+    var device = root.batteryDevice
     return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive
   }
   readonly property bool discharging: {
-    var device = UPower.displayDevice
-    return !!(device && device.isPresent && UPower.onBattery)
+    var device = root.batteryDevice
+    return !!(device && device.isPresent && root.onBatterySource)
   }
   // False from the moment external power arrives until the battery has had
   // time to report a charge rate measured with it. Some batteries refresh
@@ -125,7 +128,7 @@ Panel {
     onTriggered: root.chargeRateFresh = true
   }
   readonly property bool chargeThresholdActive: {
-    var device = UPower.displayDevice
+    var device = root.batteryDevice
     return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, root.batteryInfo.threshold)
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
@@ -133,13 +136,13 @@ Panel {
 
   // 0..1 charge level, used by the visual progress bar.
   readonly property real batteryFraction: {
-    var d = UPower.displayDevice
+    var d = root.batteryDevice
     return Model.batteryFraction(d)
   }
 
   readonly property bool charging: {
-    var d = UPower.displayDevice
-    return d && d.isPresent && !UPower.onBattery && !root.batteryFlowIdle
+    var d = root.batteryDevice
+    return d && d.isPresent && !root.onBatterySource && !root.batteryFlowIdle
   }
 
   readonly property color batteryFillColor: {
@@ -495,18 +498,23 @@ Panel {
     readonly property real modifierGap: Style.space(2)
     readonly property bool showModifier: modifierIcon !== ""
     readonly property real labelWidthPart: label.visible ? label.implicitWidth + Style.space(6) : 0
-    readonly property real paintedContentWidth: labelWidthPart + baseGlyph.paintedWidth + (showModifier ? modifierGap + modifierGlyph.paintedWidth : 0)
+    readonly property real paintedContentWidth: vertical
+      ? (showModifier ? Math.max(baseGlyph.paintedWidth, modifierGlyph.paintedWidth) : baseGlyph.paintedWidth)
+      : labelWidthPart + baseGlyph.paintedWidth + (showModifier ? modifierGap + modifierGlyph.paintedWidth : 0)
+    readonly property real paintedContentHeight: vertical
+      ? baseGlyph.paintedHeight + (showModifier ? modifierGap + modifierGlyph.paintedHeight : 0)
+      : canvasSize
 
     hasVisualContent: baseIcon !== "" || labelText !== ""
     fixedWidth: vertical ? -1 : Math.max(Style.bar.iconSlot, Math.round(paintedContentWidth + (Style.bar.iconSlot - visualIconSize)))
-    fixedHeight: vertical ? Style.bar.iconSlot : -1
+    fixedHeight: vertical ? Math.max(Style.bar.iconSlot, Math.round(paintedContentHeight + (Style.bar.iconSlot - visualIconSize))) : -1
 
     Item {
       id: content
       x: (button.width - width) / 2
       y: (button.height - height) / 2
       width: button.paintedContentWidth
-      height: button.canvasSize
+      height: button.paintedContentHeight
       scale: button.pressScale
 
       Text {
@@ -531,10 +539,11 @@ Panel {
 
       OpticalGlyph {
         id: baseGlyph
+        objectName: "batteryBaseGlyph"
         width: button.canvasSize
         height: button.canvasSize
-        x: button.labelWidthPart - (width - paintedWidth) / 2
-        y: 0
+        x: button.vertical ? (content.width - width) / 2 : button.labelWidthPart - (width - paintedWidth) / 2
+        y: button.vertical ? -(height - paintedHeight) / 2 : 0
         text: button.baseIcon
         fontFamily: button.fontFamily
         fontSize: button.fontSize
@@ -544,11 +553,16 @@ Panel {
 
       OpticalGlyph {
         id: modifierGlyph
+        objectName: "batteryModifierGlyph"
         visible: button.showModifier
         width: Math.max(button.modifierSize, 1)
-        height: button.canvasSize
-        x: button.labelWidthPart + baseGlyph.paintedWidth + button.modifierGap - (width - paintedWidth) / 2
-        y: 0
+        height: button.vertical ? Math.max(button.modifierSize, 1) : button.canvasSize
+        x: button.vertical
+          ? (content.width - width) / 2
+          : button.labelWidthPart + baseGlyph.paintedWidth + button.modifierGap - (width - paintedWidth) / 2
+        y: button.vertical
+          ? baseGlyph.paintedHeight + button.modifierGap - (height - paintedHeight) / 2
+          : 0
         text: button.modifierIcon
         fontFamily: button.fontFamily
         fontSize: button.fontSize
