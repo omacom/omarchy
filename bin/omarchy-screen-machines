@@ -218,27 +218,22 @@ all_machines() {
     valid_machine "$alias" || continue
     [[ -n $target ]] || target="${alias,,}"
     target_clean="${target%.}"
-    # Two aliases are one machine only when ssh takes the same way to it:
-    # machines behind one gateway differ by port or jump host.
-    route="$target_clean ${port:-22} ${jump:-none}"
-
     if [[ -n ${is_self[$target_clean]:-} ]]; then
       continue
     fi
     if [[ $FORGES == *" $target_clean "* || $FORGES == *" ${alias,,} "* ]]; then
       continue
     fi
+    # Match a peer's IP and DNS names, but keep distinct ports and jump
+    # hosts even when the gateway itself is on the tailnet.
+    peer="${peer_of[$target_clean]:-}"
+    route="${peer:+tailnet:}${peer:-$target_clean} ${port:-22} ${jump:-none}"
     if [[ -n ${seen_target[$route]:-} ]]; then
       continue
     fi
     seen_target[$route]=1
 
-    # Match a tailnet machine only by its exact IP, exact full DNSName, or exact short name.
-    peer="${peer_of[$target_clean]:-}"
     if [[ -n $peer ]]; then
-      if [[ -n ${covered[$peer]:-} ]]; then
-        continue
-      fi
       covered[$peer]=1
       if [[ ${peer_online[$peer]} == "true" && ${peer_os[$peer]} == "linux" ]]; then
         printf '%s\ttailnet\n' "$alias"
