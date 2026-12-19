@@ -37,6 +37,8 @@ That takes a pixel size between 9 and 20, and moves the Omarchy shell, GTK appli
 
 Monitor brightness is controlled by the dedicated function keys for brightness up/down. Hold `Shift` while pressing them to go to maximum or minimum brightness. The keys control the display you're focused on, so external monitors that speak DDC/CI (the standard for controlling a monitor over its cable) are adjusted the same way as the laptop screen.
 
+On a laptop panel, once the backlight reaches its 1% floor, pressing brightness down again keeps dimming the screen with a gamma filter, down to 30%. Pressing brightness up reverses it before the backlight rises. Because the filter applies to every output, an active external monitor turns this extra range off, and connecting one hands the filter back. It is perceived brightness only: it saves no power and slightly changes color accuracy.
+
 ### Extending and mirroring laptop displays
 
 When you connect an external screen to your laptop, the display is automatically extended. You can change that to mirroring instead with _Extend_ | _Mirror_ in the display panel, _Trigger > Hardware_ in the Omarchy menu, or `Super + Ctrl + Alt + Delete`. This is especially helpful if that external screen is a projector, and you want to show something while working.
