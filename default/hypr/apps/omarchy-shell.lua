@@ -11,6 +11,10 @@ hl.layer_rule({ match = { namespace = "(omarchy-bar|omarchy-agent-action)" }, no
 -- for normal open/close, and skip it for panel handoff.
 hl.layer_rule({ match = { namespace = "^(omarchy-menu|omarchy-image-selector|omarchy-emojis|omarchy-clipboard|omarchy-keyboard-panel|omarchy-osd|omarchy-reminders|omarchy-network-qr|omarchy-dock|omarchy-dock-preview|omarchy-dock-apps|omarchy-voice)$" }, no_anim = true, animation = "none" })
 
+-- Hyprland draws higher-order layers first within the same layer. Keep bar
+-- panels and their dismissal surfaces behind the notification deck.
+hl.layer_rule({ match = { namespace = "^omarchy-keyboard-panel(-dismiss)?$" }, order = 1 })
+
 -- A boot intro hands the desktop between OWE's video layer and the shell's
 -- background layer. The media fades itself, so a compositor fade on either
 -- layer only dips the screen toward the empty desktop during the handoff.
