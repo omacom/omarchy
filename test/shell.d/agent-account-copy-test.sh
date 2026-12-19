@@ -84,6 +84,10 @@ transfer.write_json(grok / "settings_cache.json", {"payload": json.dumps({"setti
 work_home = state.login_home("claude", registry, state.find(registry, "work"))
 work_login = state.oauth(work_home)
 transfer.write_json(work_home / ".credentials.json", {"claudeAiOauth": dict(work_login, expiresAt=1)})
+account_file = state.claude_account_file(work_home)
+config = state.read_json(account_file)
+config["oauthAccount"] = {"accountUuid": "personal", "emailAddress": "personal@example.com"}
+transfer.write_json(account_file, config)
 payload = transfer.export_accounts(["claude", "codex", "grok"])
 transfer.validate(payload)
 encoded = json.dumps(payload)
@@ -93,6 +97,10 @@ assert set(payload["providers"]) == {"claude", "codex", "grok"}
 (root / "payload.json").write_text(encoded)
 
 work = next(a for a in payload["providers"]["claude"]["accounts"] if a["id"] == "work")
+legacy_profile = work["files"][".claude.json"]["oauthAccount"]
+assert legacy_profile["accountUuid"] == work["accountId"] == "work", "legacy receivers compare the exported profile UUID to the account ID"
+assert legacy_profile["emailAddress"] == "work@example.com"
+assert state.read_json(account_file)["oauthAccount"] == config["oauthAccount"], "export must not rewrite the local profile"
 old_cache = os.environ["XDG_CACHE_HOME"]
 work_profile = state.claude_profile_cache(work_login)
 work_profile.unlink()
@@ -439,6 +447,7 @@ else:
   raise AssertionError("must reject imported local settings")
 PY
 pass "account transfer copies all providers, rebuilds homes, preserves settings, and protects existing logins"
+pass "Claude exports carry the verified account UUID for older receivers even when the local profile is stale"
 pass "an expired Claude login keeps its verified identity on a destination with an empty cache"
 pass "Claude account copy reports unverified source and destination logins"
 pass "Claude account copy matches an expired destination login by the exact incoming token"

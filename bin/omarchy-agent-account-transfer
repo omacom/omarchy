@@ -123,6 +123,13 @@ def export_accounts(providers: list[str]) -> dict[str, Any]:
         profile = accounts.claude_oauth_profile(files[".credentials.json"]["claudeAiOauth"])
         if not profile.get("accountId"):
           raise accounts.AccountError(f"Couldn't verify the Claude login for {account['label']}. Refresh it on the source machine before copying.")
+        claude_config = files[".claude.json"]
+        if claude_config["oauthAccount"].get("accountUuid") != profile["accountId"]:
+          claude_config["oauthAccount"] = {
+            "accountUuid": profile["accountId"],
+            "emailAddress": profile.get("email", ""),
+            "organizationName": profile.get("org", ""),
+          }
         extra = {"claudeProfile": profile}
         found = profile
       else:
