@@ -177,3 +177,30 @@ icon_output="$(HOME="$tmp_dir/home" "$ROOT/bin/omarchy-remove-launcher-entry" ic
 [[ -z $icon_output && ! -e $tmp_dir/data/applications/icon-only.desktop ]] ||
   fail "Icon/TryExec-only plugin references remain ordinary user launchers" "$icon_output"
 pass "Icon and TryExec references alone do not trigger plugin removal"
+
+# A launcher running directly out of a symlinked plugin checkout also owns
+# that plugin and must schedule interactive removal before deleting itself.
+mkdir -p "$tmp_dir/src/acme.mail/scripts"
+ln -s "$tmp_dir/src/acme.mail" "$tmp_dir/home/.config/omarchy/plugins/acme.mail"
+cat >"$tmp_dir/data/applications/acme-mail.desktop" <<DESKTOP
+[Desktop Entry]
+Name=Acme Mail
+Exec="$tmp_dir/src/acme.mail/scripts/mailto.sh" %u
+DESKTOP
+
+before_linked_lines=$(wc -l <"$TEST_LOG")
+linked_output="$(HOME="$tmp_dir/home" "$ROOT/bin/omarchy-remove-launcher-entry" acme-mail.desktop "Acme Mail")"
+[[ $linked_output == "terminal" ]] || fail "linked plugin launcher announces a terminal removal" "$linked_output"
+for _ in {1..50}; do
+  (( $(wc -l <"$TEST_LOG") > before_linked_lines )) && break
+  sleep 0.1
+done
+linked_cmd="$(tail -n 1 "$TEST_LOG")"
+linked_cmd="${linked_cmd#terminal::}"
+[[ $linked_cmd == "omarchy-plugin-remove acme.mail && rm -f -- "* ]] ||
+  fail "linked plugin launcher schedules plugin removal" "$linked_cmd"
+[[ -e $tmp_dir/data/applications/acme-mail.desktop ]] || fail "pending confirmation keeps linked launcher intact"
+HOME="$tmp_dir/home" ALLOW_PLUGIN_REMOVAL=yes bash -c "$linked_cmd" ||
+  fail "accepted linked plugin removal failed to clean up its launcher"
+[[ ! -e $tmp_dir/data/applications/acme-mail.desktop ]] || fail "accepted linked plugin removal did not delete its launcher"
+pass "linked plugin launcher schedules plugin removal before deleting the desktop file"
