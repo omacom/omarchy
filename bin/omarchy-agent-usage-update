@@ -76,22 +76,35 @@ export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
 # every core for the whole scan, so they take turns, two at a time.
 max_jobs=2
 
-pids=()
+status=0
+declare -A pids=()
+
+# Count our own jobs. Running jobs | wc for every slot forked several
+# processes per collector. A short job may already have been reaped before
+# wait -n sees it, in which case its saved status is available by PID.
+wait_for_slot() {
+  local completed result=0
+  wait -n -p completed || result=$?
+  if [[ -z ${completed:-} ]]; then
+    for completed in "${!pids[@]}"; do break; done
+    result=0
+    wait "$completed" || result=$?
+  fi
+  (( result == 0 )) || status=1
+  unset 'pids[$completed]'
+}
+
 for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
   [[ -x $collector ]] || continue
   agent="${collector##*/omarchy-agent-usage-}"
   [[ $agent == "update" ]] && continue
   wanted "$agent" || continue
-  # wait -n only frees a slot; each status is read from its own pid below.
-  while (( $(jobs -pr | wc -l) >= max_jobs )); do
-    wait -n
-  done
+  if (( ${#pids[@]} >= max_jobs )); then wait_for_slot; fi
   collect "$collector" "$agent" &
-  pids+=($!)
+  pids[$!]=1
 done
 
-status=0
-for pid in "${pids[@]}"; do
+for pid in "${!pids[@]}"; do
   wait "$pid" || status=1
 done
 
