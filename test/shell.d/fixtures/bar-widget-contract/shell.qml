@@ -280,6 +280,15 @@ ShellRoot {
 
   Item { id: host }
 
+  OpticalGlyph {
+    id: aboveBaseline
+    width: 16
+    height: 16
+    text: "\u00b0"
+    fontFamily: "DejaVu Sans"
+    paintedSize: Style.bar.iconSize
+  }
+
   PanelWindow {
     id: mediaWindow
     visible: true
@@ -395,6 +404,10 @@ ShellRoot {
       for (var i = 0; i < entries.length; i++) root.loadWidget(entries[i])
 
       Qt.callLater(function() {
+        var inkBottom = aboveBaseline.ink.y + aboveBaseline.ink.height
+        root.assertTrue(aboveBaseline.ink.height > 0 && inkBottom < -1,
+          "the degree sign's ink ends above the baseline, got bottom " + inkBottom)
+
         var mediaItem = null
         for (var j = 0; j < root.createdObjects.length; j++) {
           var item = root.createdObjects[j]
