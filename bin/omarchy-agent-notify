@@ -74,6 +74,16 @@ def workspace_event(address, reason):
   if not address or not reason:
     return
   try:
+    # The shell can still hold the previous focus when a turn ends. Hyprland
+    # knows which window has it, and a focused window needs no alert.
+    if reason != "clear":
+      active = json.loads(subprocess.check_output(["hyprctl", "activewindow", "-j"],
+                                                  stderr=subprocess.DEVNULL, timeout=0.5) or b"{}")
+      if isinstance(active, dict) and active.get("address") == address:
+        return
+  except (OSError, ValueError, subprocess.SubprocessError):
+    pass
+  try:
     subprocess.run(["omarchy-shell", "-q", "omarchy.workspaces", "agentEvent", address, reason],
                    stdin=subprocess.DEVNULL, timeout=0.5)
   except (OSError, subprocess.SubprocessError):
