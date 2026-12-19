@@ -390,6 +390,17 @@ Item {
       volatile: true,
       actionFor: function(value) { return "omarchy-launch-floating-terminal-with-presentation omarchy-snapshot boot " + Util.shellQuote(value) }
     },
+    // Videos under ~/Movies: a loose file is a movie, and a file inside a
+    // folder belongs to that folder, so each series becomes its own submenu
+    // (the fifth field). xdg-open hands them to Omaview, which resumes where
+    // the last playback stopped.
+    "movies": {
+      script: "dir=$HOME/Movies; [[ -d $dir ]] || exit 0; { find \"$dir\" -mindepth 2 -type f -print0 | sort -zV; find \"$dir\" -maxdepth 1 -type f -print0 | sort -zV; } | while IFS= read -r -d '' f; do case ${f,,} in *.mkv|*.mp4|*.m4v|*.avi|*.mov|*.webm|*.wmv|*.ts|*.mpg|*.mpeg) ;; *) continue ;; esac; rel=${f#\"$dir\"/}; name=${rel##*/}; group=; [[ $rel == */* ]] && group=${rel%%/*}; printf '%s\\t%s\\t\\t\\t%s\\n' \"${name%.*}\" \"$f\" \"$group\"; done",
+      icon: "\udb80\udf81",
+      groupIcon: "\udb80\ude4b",
+      volatile: true,
+      actionFor: function(value) { return "xdg-open " + Util.shellQuote(value) }
+    },
     // Rows carry a fourth field (the English name) so searching "danish"
     // finds the row labeled with its native name; mergeProviderRows turns
     // it into an alias.
@@ -486,16 +497,30 @@ Item {
       var value = parts[1] || parts[0] || ""
       var current = parts[2] || ""
       if (!label) continue
+      // An optional fifth field names a folder: the row lands in a submenu of
+      // that name under this one, made the first time it is seen.
+      var parentId = menuId
+      if (parts[4]) {
+        parentId = menuId + "." + root.slugify(parts[4])
+        if (!takenIds[parentId]) {
+          takenIds[parentId] = true
+          providerRows.push({
+            id: parentId, parent: menuId, kind: "menu", icon: spec.groupIcon || "", label: parts[4],
+            title: "", target: "", description: "", action: "", provider: "", aliases: [],
+            searchTerms: [], when: "", checked: "", disabled: "", order: 0
+          })
+        }
+      }
       // Distinct values can slugify alike — Fira Code and Fira-Code both give
       // fira-code — and a repeated id is dropped, which would silently lose a
       // row from the list. Nudge it until it is the row's own.
-      var rowId = menuId + "." + root.slugify(value)
+      var rowId = parentId + "." + root.slugify(value)
       while (takenIds[rowId]) rowId += "-"
       takenIds[rowId] = true
 
       providerRows.push({
         id: rowId,
-        parent: menuId,
+        parent: parentId,
         kind: "action",
         icon: (value === current) ? "✓" : (spec.icon || ""),
         label: label,
@@ -506,7 +531,7 @@ Item {
         action: spec.actionFor(value),
         provider: "",
         aliases: [],
-        searchTerms: (parts[3] ? [parts[3]] : []).concat(label !== rawLabel ? [rawLabel] : []),
+        searchTerms: (parts[3] ? [parts[3]] : []).concat(parts[4] ? [parts[4]] : []).concat(label !== rawLabel ? [rawLabel] : []),
         when: "",
         checked: "",
         disabled: "",
