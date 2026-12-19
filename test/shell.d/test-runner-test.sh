@@ -188,32 +188,32 @@ pass "a compositor test run directly goes to the nested compositor, not the acti
 # session should exit. Use a sleeping stand-in instead of a real display.
 (
   source "$ROOT/test/headless"
-  printf '#!/bin/bash\nexec sleep 30\n' >"$fake_bin/Hyprland"
   HEADLESS_DIR="$test_dir/private"
   mkdir -p "$HEADLESS_DIR"/{cfg,rt}
+  mkfifo "$HEADLESS_DIR/ready"
+  exec {ready_fd}<>"$HEADLESS_DIR/ready"
+  cat >"$fake_bin/Hyprland" <<SH
+#!/bin/bash
+echo ready >&$ready_fd
+exec sleep 60
+SH
   (
-    headless_write_launcher "$fake_rt/wayland-1"
-    exec sleep 30
+    headless_write_launcher "$fake_rt/wayland-1" || exit 1
+    echo ready >&"$ready_fd"
+    exec sleep 60
   ) &
   owner=$!
   trap 'kill "$owner" 2>/dev/null || true' EXIT
-  for _ in {1..50}; do
-    [[ -x $HEADLESS_DIR/run-hypr.sh ]] && break
-    sleep 0.02
-  done
+  read -r -t 10 -u "$ready_fd" || fail "private launcher was written"
   PATH="$fake_bin:$PATH" "$HEADLESS_DIR/run-hypr.sh" &
   leader=$!
   trap 'kill "$owner" "$leader" 2>/dev/null || true' EXIT
-  for _ in {1..50}; do
-    [[ -s $HEADLESS_DIR/hypr.pid ]] && break
-    sleep 0.02
-  done
-  [[ -s $HEADLESS_DIR/hypr.pid && $(<"$HEADLESS_DIR/hypr.pid") == "$leader" ]] || fail "private test session started"
-  sleep 0.1
+  read -r -t 10 -u "$ready_fd" || fail "private test compositor started"
+  [[ -s $HEADLESS_DIR/hypr.pid && $(<"$HEADLESS_DIR/hypr.pid") == "$leader" ]] || fail "private test session recorded its leader"
   kill -0 "$leader" || fail "test session survives while its owner lives"
   kill -KILL "$owner"
   wait "$owner" 2>/dev/null || true
-  waitpid --exited --timeout 3 "$leader" || fail "orphaned test session stopped with its runner"
+  waitpid --exited --timeout 10 "$leader" || fail "orphaned test session stopped with its runner"
   wait "$leader" 2>/dev/null || true
   trap - EXIT
 )
