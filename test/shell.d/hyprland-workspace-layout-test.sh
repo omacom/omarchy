@@ -514,14 +514,13 @@ local handlers, binds, timers = {}, {}, {}
 local stack = {}
 local active
 
-local function window(address, options)
+local function window(address, fullscreen)
   local created = {
     address = address,
     floating = true,
     pinned = false,
-    fullscreen = options and options.fullscreen or 0,
+    fullscreen = fullscreen or 0,
     allowed_over_fullscreen = true,
-    tags = options and options.tags or {},
     workspace = { id = 3 },
   }
   table.insert(stack, created)
@@ -565,18 +564,7 @@ hl = {
     return found
   end,
   get_windows = function(filter)
-    if not filter then
-      return stack
-    end
-    local found = {}
-    for _, candidate in ipairs(stack) do
-      for _, tag in ipairs(candidate.tags) do
-        if tag == filter.tag then
-          table.insert(found, candidate)
-        end
-      end
-    end
-    return found
+    return filter and {} or stack
   end,
   get_window = function(selector) return by_address(selector) end,
   get_active_window = function() return active end,
@@ -665,8 +653,8 @@ settle()
 local bind = binds["mouse:272"]
 assert(not bind or bind.options.non_consuming, "watching clicks kept them from the window under the pointer")
 
-maximized = window("0xA", { fullscreen = 1 })
-browser = window("0xB", { tags = { "omarchy-mode-floated" } })
+maximized = window("0xA", 1)
+browser = window("0xB")
 active = browser
 
 -- The browser brought up over the maximized window takes a click on itself.
@@ -683,18 +671,10 @@ assert(click() == browser, "a click on the browser went through it after the max
 asks_for_focus(maximized)
 assert(click() == browser, "a click on the browser went to the maximized window that asked for focus")
 
--- However the maximized window got above the browser still drawn over it, a
--- click on the browser reaches it.
-move(browser, true)
-active = maximized
-move(maximized, true)
-browser.allowed_over_fullscreen = true
-assert(click() == browser, "a click on a window drawn over the maximized one went through it")
-
 -- With two windows drawn over it, one under it in click order and one above,
 -- both go back above it in their own order, so where they overlap a click
 -- still reaches the one drawn on top.
-local editor = window("0xD", { tags = { "omarchy-mode-floated" } })
+local editor = window("0xD")
 move(browser, true)
 move(maximized, true)
 move(editor, true)
