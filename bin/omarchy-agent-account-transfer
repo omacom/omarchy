@@ -328,7 +328,7 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
       homes = [login_home(provider, registry, a) for a in registry["accounts"]]
       if token_profiles:
         for account, home in zip(registry["accounts"], homes):
-          if accounts.has_login(home) and not destination_id(home):
+          if accounts.oauth(home) and not destination_id(home):
             raise accounts.AccountError(f"Couldn't verify the Claude login for {account['label']}. Refresh it on the destination machine before copying.")
         was_empty = not any(saved_credentials(provider, home) for home in homes)
       else:
