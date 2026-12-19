@@ -1,0 +1,3 @@
+# Only the built-in Qualcomm UART controller needs a board address.
+ACTION=="add", SUBSYSTEM=="bluetooth", ENV{DEVTYPE}=="host", DRIVERS=="hci_uart_qca", \
+  TAG+="systemd", ENV{SYSTEMD_WANTS}+="omarchy-galaxy-book4-edge-15-bluetooth@%k.service"

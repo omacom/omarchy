@@ -108,6 +108,39 @@ PATH="$mock_bin:$PATH" bash "$bluetooth_shutdown"
 [[ $(<"$unload_log") == "-r btusb btmtk" ]] || fail "initialized controllers still get the normal teardown"
 pass "the shutdown hook unloads both modules when all btusb controllers are initialized"
 
+(
+  galaxy="$tmpdir/galaxy"
+  mkdir -p "$galaxy/bin" "$galaxy/hci2/device"
+  ln -s /drivers/hci_uart_qca "$galaxy/hci2/device/driver"
+  sed "s|/sys/class/bluetooth/|$galaxy/|" "$ROOT/bin/omarchy-hw-galaxy-book4-edge-15-bluetooth" >"$galaxy/setup"
+  export PATH="$galaxy/bin:$PATH" GALAXY="$galaxy"
+  printf '#!/bin/bash\n[[ $1 == samsung,galaxy-book4-edge-15 ]]\n' >"$galaxy/bin/omarchy-hw-match-device-tree"
+  printf '#!/bin/bash\necho 11223344556677889900aabbccddeeff\n' >"$galaxy/bin/systemd-id128"
+  cat >"$galaxy/bin/btmgmt" <<'SH'
+#!/bin/bash
+if [[ $* == "--index 2 config" ]]; then
+  # No configuration until the firmware finishes loading.
+  if [[ ! -e $GALAXY/ready ]]; then
+    touch "$GALAXY/ready"
+    exit 0
+  fi
+  printf 'hci2:\tUnconfigured controller\n\tsupported options: public-address\n\tmissing options: %s \n' "$MISSING"
+elif [[ $* == "--index 2 info" ]]; then
+  printf 'hci2:\tPrimary controller\n'
+else
+  echo "$*" >>"$GALAXY/writes"
+fi
+SH
+  chmod +x "$galaxy/bin/"*
+  MISSING=public-address bash "$galaxy/setup" hci2
+  MISSING="" bash "$galaxy/setup" hci2
+  ln -sfn /drivers/btusb "$galaxy/hci2/device/driver"
+  MISSING=public-address bash "$galaxy/setup" hci2
+  [[ $(<"$galaxy/writes") == "--index 2 public-addr 02:11:22:33:44:55" ]] ||
+    fail "only a missing address on the built-in controller should be set" "$(<"$galaxy/writes")"
+  pass "the Galaxy Book waits for firmware and only sets a missing UART Bluetooth address"
+)
+
 wait_drm_src="$ROOT/bin/omarchy-system-wait-drm"
 wait_drm="$tmpdir/omarchy-system-wait-drm"
 simplefb_dir="$tmpdir/simple-framebuffer"
