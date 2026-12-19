@@ -23,6 +23,7 @@ cat >"$QML_FIXTURE_TMP/bin/wl-paste" <<'SH'
 reports=$CLIPBOARD_STUB/reports
 case " $* " in
   *" --watch "*)
+    echo watch >>"$CLIPBOARD_STUB/watch.log"
     if [[ -e $reports && " $* " == *" --type text "* ]]; then
       while [[ $1 != --watch ]]; do shift; done
       shift
@@ -56,7 +57,7 @@ display=${WAYLAND_DISPLAY:-}
 # the old links and put new ones inside the repository.
 reset_clipboard_state() {
   rm -rf -- "$state" "$runtime/omarchy" "$QML_FIXTURE_TMP/clipboard-storage"
-  rm -f -- "$stub/live" "$stub/wl-copy.log" "$stub/init.log" "$stub/slow-init" "$stub/fail-init" "$stub/reports"
+  rm -f -- "$stub/live" "$stub/wl-copy.log" "$stub/init.log" "$stub/slow-init" "$stub/fail-init" "$stub/reports" "$stub/watch.log"
   mkdir -p "$state" "$runtime/omarchy/clipboard/images"
   printf 'png' >"$runtime/omarchy/clipboard/images/pic.png"
 }
@@ -97,3 +98,9 @@ printf 'kept' >"$stub/live"
 printf '1' >"$stub/reports"
 CLIPBOARD_SCENARIO=re-report CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
   run_qml_fixture clipboard-storage "the selection reported at start keeps its entry's age" Ui Commons
+
+# A switch whose move fails while the history is running: the watchers it
+# stopped stay stopped.
+reset_clipboard_state
+CLIPBOARD_SCENARIO=failed-switch CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+  run_qml_fixture clipboard-storage "clipboard history records nothing after a switch it could not finish" Ui Commons

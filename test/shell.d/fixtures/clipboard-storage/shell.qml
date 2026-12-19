@@ -12,7 +12,8 @@ import Quickshell.Io
 //   held while it was unreadable applies once it reads again; and a switch made
 //   while the history is still being moved is applied after it.
 // - "failed-move": a move to disk that init.sh cannot finish leaves the history
-//   in memory and records nothing.
+//   in memory and records nothing; "failed-switch" does the same for a switch
+//   made while the history runs, whose stopped watchers must not come back.
 // - "unreadable-start" and "unreadable-start-disk": a shell started with an
 //   unreadable shell.json starts where the history already is, in memory or
 //   on disk, and moves nothing until shell.json reads again.
@@ -59,6 +60,7 @@ ShellRoot {
     probeProc.nextPhase = nextPhase
     probeProc.command = ["bash", "-c",
       "while read -r target; do echo \"init $target\"; done < \"$CLIPBOARD_STUB/init.log\"; " +
+      "echo \"watches $(wc -l < \"$CLIPBOARD_STUB/watch.log\" 2>/dev/null || echo 0)\"; " +
       "for f in \"$@\"; do if [[ -e $f ]]; then stat -c '%n %a' -- \"$f\"; else echo \"$f missing\"; fi; done",
       "probe", diskHistory, diskImages + "/pic.png", memoryHistory, memoryImages + "/pic.png"]
     phase = "probing"
@@ -70,6 +72,12 @@ ShellRoot {
     for (var i = 0; i < lines.length; i++)
       if (lines[i].indexOf(path + " ") === 0) return lines[i].slice(path.length + 1)
     return "unknown"
+  }
+
+  // How many times a watcher had started at the last probe.
+  function watchStarts() {
+    var line = probeProc.output.split("\n").filter(function(l) { return l.indexOf("watches ") === 0 })[0]
+    return line ? Number(line.slice(8)) : -1
   }
 
   // The targets init.sh had been run with at the last probe.
@@ -97,6 +105,7 @@ ShellRoot {
   FileView { id: liveFile; path: root.stub + "/live"; atomicWrites: true }
   // blockLoading makes reload() and text() read the file as it is now.
   FileView { id: copyLog; path: root.stub + "/wl-copy.log"; blockLoading: true; printErrors: false }
+  FileView { id: failFile; path: root.stub + "/fail-init"; atomicWrites: true }
   FileView { id: slowFile; path: root.stub + "/slow-init"; atomicWrites: true }
 
   Process {
@@ -172,6 +181,13 @@ ShellRoot {
           root.check(root.probed(root.memoryHistory) === "missing", "an unreadable shell.json moves no history to memory")
           root.check(JSON.stringify(root.texts()) === JSON.stringify(["kept"]), "the history on disk loads: " + JSON.stringify(root.texts()))
         }
+        if (root.scenario === "failed-switch") {
+          root.check(root.watchStarts() === 2, "both watchers start with the history: " + root.watchStarts())
+          failFile.setText("1")
+          fakeShell.shellConfig = root.diskConfig
+          root.phase = "switch-failing"
+          return
+        }
         if (root.scenario === "re-report") {
           root.waited = 0
           root.phase = "reported"
@@ -190,6 +206,22 @@ ShellRoot {
         root.check(JSON.stringify(root.texts()) === JSON.stringify(["kept"]), "the reported selection is the entry: " + JSON.stringify(root.texts()))
         root.check(c.history[0].copiedAt === root.seededAt - 10 * 60000,
           "the selection reported at start keeps its entry's age: " + (root.seededAt - c.history[0].copiedAt) + " ms old")
+        root.finish()
+        return
+      case "switch-failing":
+        if (!c.historyReady || c.loadedHistoryPath !== "" || c.historyPath !== root.diskHistory) return
+        // Longer than the watchers' restart delay.
+        root.waited = 0
+        root.phase = "switch-failed"
+        return
+      case "switch-failed":
+        if (++root.waited < 25) return
+        root.probe("switch-failed-files")
+        return
+      case "switch-failed-files":
+        root.check(root.watchStarts() === 2, "no watcher comes back after a failed switch: " + root.watchStarts() + " starts")
+        root.check(c.history.length === 0, "a failed switch records nothing: " + JSON.stringify(c.history))
+        root.check(root.probed(root.memoryHistory) !== "missing", "a failed switch leaves the history in memory")
         root.finish()
         return
       case "readable-again":

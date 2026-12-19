@@ -742,8 +742,9 @@ Item {
     repeat: false
     onTriggered: {
       // While initProc runs (a switch between disk and memory) it starts them
-      // itself; with no place to keep history, they stay off.
-      if (!root.historyReady || !root.historyPath) return
+      // itself; with no history loaded (no runtime directory, or a move that
+      // failed), they stay off.
+      if (!root.historyReady || !root.loadedHistoryPath) return
       if (!textWatchProc.running) textWatchProc.running = true
       if (!imageWatchProc.running) imageWatchProc.running = true
     }
