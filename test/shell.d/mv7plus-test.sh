@@ -54,6 +54,24 @@ assert ctl.encode_value("u16x100", 50.0, 0.0, 36.0) == struct.pack(">H", 3600)
 assert ctl.encode_value("i16", -150, -100, 100) == struct.pack(">h", -100)
 assert ctl.encode_value("i16", 40, -100, 100) == struct.pack(">h", 40)
 assert ctl.decode_value("i16", struct.pack(">h", -60)) == -60
+assert ctl.encode_value("rgb", "#B2FF33", 0, 0) == bytes([0x00, 0xB2, 0xFF, 0x33])
+assert ctl.encode_value("rgb", "112233", 0, 0) == bytes([0x00, 0x11, 0x22, 0x33])
+assert ctl.decode_value("rgb", bytes([0x00, 0x11, 0x22, 0x33])) == "#112233"
+
+# Page-0x0C lock command framing and response parsing for LED registers.
+led_req = ctl.build_packet(seq=2, hdr=0x03, cmd=ctl.CMD_GET_LOCK, payload=bytes([ctl.LED_PAGE, 0x00, 0xA4]))
+assert len(led_req) == 64 and led_req[10:16] == ctl.CMD_GET_LOCK + bytes([0x0C, 0x00, 0xA4])
+led_res = ctl.build_packet(seq=2, hdr=0x03, cmd=ctl.RES_GET_LOCK, payload=bytes([ctl.LED_PAGE, 0x00, 0xA2, 0x00, 0xB2, 0xFF, 0x33]))
+assert ctl.parse_response(led_res, ctl.RES_GET_FEAT) is None
+assert ctl.parse_response(led_res, ctl.RES_GET_LOCK) == (0x0C, (0x00, 0xA2), bytes([0x00, 0xB2, 0xFF, 0x33]))
+
+# Derived LED mode distinguishes blackout (solid + custom #000000) from solid.
+assert ctl.derive_led_mode({"led_behavior": 0}) == "live"
+assert ctl.derive_led_mode({"led_behavior": 1}) == "pulsing"
+assert ctl.derive_led_mode({"led_behavior": 2, "led_solid_theme": 0, "led_solid_color": "#000000"}) == "solid"
+assert ctl.derive_led_mode({"led_behavior": 2, "led_solid_theme": 1, "led_solid_color": "#112233"}) == "solid"
+assert ctl.derive_led_mode({"led_behavior": 2, "led_solid_theme": 1, "led_solid_color": "#000000"}) == "off"
+assert ctl.derive_led_mode({}) is None
 
 # Sysfs hidraw discovery matches only Shure MV7+ (14ed:1019), not original MV7 (14ed:1012).
 with tempfile.TemporaryDirectory() as tmp:
@@ -87,9 +105,11 @@ class SilentMic(ctl.MV7Plus):
         self.seq = 1
     def get_feat(self, pfx, feat):
         return None
+    def get_led(self, sub):
+        return None
 
 silent = SilentMic()
-for fn in (lambda: silent.read_one("mute"), lambda: silent.read_all(require_complete=True)):
+for fn in (lambda: silent.read_one("mute"), lambda: silent.read_all(require_complete=True), lambda: silent.read_led_all(require_any=True)):
     raised = False
     try:
         fn()
@@ -104,9 +124,17 @@ initial_values = {
     "reverb_output": 0, "reverb_type": 0, "reverb_intensity": 0,
     "reverb_monitor": 0, "mic_level": 100, "playback_level": 100,
 }
+initial_led_values = {
+    "led_behavior": 0, "led_brightness": 4, "led_live_theme": 0,
+    "led_solid_theme": 0, "led_solid_color": "#b2ff33", "led_pulsing_color": "#b2ff33",
+}
 shared_store = {}
 for name, pfx, f0, f1, fmt, mn, mx in ctl.FEATURES:
     shared_store[(pfx, (f0, f1))] = ctl.encode_value(fmt, initial_values[name], mn, mx)
+shared_led_store = {}
+for name, sub, fmt, mn, mx in ctl.LED_FEATURES:
+    shared_led_store[sub] = ctl.encode_value(fmt, initial_led_values[name], mn, mx)
+pulsing_theme_writes = []
 
 class FakeMic(ctl.MV7Plus):
     def __init__(self, path):
@@ -118,6 +146,14 @@ class FakeMic(ctl.MV7Plus):
         return shared_store.get((pfx, feat))
     def set_feat(self, pfx, feat, val):
         shared_store[(pfx, feat)] = val
+    def get_led(self, sub):
+        assert sub != ctl.LED_SUB_PULSING_THEME, "must never GET write-only pulsing theme (0xA6)"
+        return shared_led_store.get(sub)
+    def set_led(self, sub, val):
+        if sub == ctl.LED_SUB_PULSING_THEME:
+            pulsing_theme_writes.append(val[0])
+            return
+        shared_led_store[sub] = val
 
 fake = FakeMic("/dev/hidraw9")
 assert fake.toggle_named("mute") == {"mute": 1}
@@ -181,11 +217,45 @@ with tempfile.TemporaryDirectory() as lock_tmp:
         assert invoke(["monitor", "playback", "40"])[:2] == (0, "40%")
         assert invoke(["monitor"])[:2] == (0, "mic 75%, playback 40%")
 
-        # Presets return full confirmed state.
+        # LED touch-bar subcommands: blackout, restore-from-off, palette, brightness, and colors.
+        assert invoke(["led"])[:2] == (0, "live (default, brightness med)")
+        rc, out, _ = invoke(["--json", "led", "off"])
+        assert rc == 0
+        led_st = json.loads(out)["state"]
+        assert led_st["led_mode"] == "off" and led_st["led_brightness"] == 3
+        assert led_st["led_solid_theme"] == 1 and led_st["led_solid_color"] == "#000000"
+        assert invoke(["led"])[:2] == (0, "off (brightness low)")
+
+        # Leaving blackout into solid restores Shure default so the strip is visible again.
+        rc, out, _ = invoke(["--json", "led", "mode", "solid"])
+        assert rc == 0
+        led_st = json.loads(out)["state"]
+        assert led_st["led_mode"] == "solid" and led_st["led_solid_theme"] == 0
+
+        assert invoke(["led", "color", "#89B4FA"])[:2] == (0, "solid (#89b4fa, brightness low)")
+        assert invoke(["led", "brightness", "max"])[:2] == (0, "max")
+        assert invoke(["led", "color", "solid", "shure"])[:2] == (0, "solid (shure, brightness max)")
+
+        assert invoke(["led", "mode", "pulsing"])[:2] == (0, "pulsing (shure, brightness max)")
+        assert invoke(["led", "color", "#a6e3a1"])[:2] == (0, "pulsing (#a6e3a1, brightness max)")
+        assert pulsing_theme_writes[-1] == 1
+        assert invoke(["led", "color", "pulsing", "shure"])[:2] == (0, "pulsing (shure, brightness max)")
+        assert pulsing_theme_writes[-1] == 0
+        assert ctl.decode_value("rgb", shared_led_store[0xA3]) == "#b2ff33"
+
+        assert invoke(["led", "mode", "live"])[:2] == (0, "live (default, brightness max)")
+        assert invoke(["led", "palette", "seaside"])[:2] == (0, "seaside")
+        assert invoke(["led", "theme", "space"])[:2] == (0, "space")
+        assert invoke(["led"])[:2] == (0, "live (space, brightness max)")
+
+        # Presets: neutral preserves LED state; factory resets DSP and LED defaults.
         rc, out, _ = invoke(["--json", "preset", "neutral"])
-        assert rc == 0 and json.loads(out)["state"]["auto_level"] == 0
+        neutral_st = json.loads(out)["state"]
+        assert rc == 0 and neutral_st["auto_level"] == 0
+        assert neutral_st["led_mode"] == "live" and neutral_st["led_live_theme"] == 2 and neutral_st["led_brightness"] == 6
         rc, out, _ = invoke(["preset", "factory"])
         assert rc == 0 and "Mode:            auto" in out and "mic 100%, playback 100%" in out
+        assert "LED:             live (default, brightness med)" in out
 
         # Usage, range, overflow, and arity errors exit 2.
         for bad_argv in (
@@ -196,6 +266,13 @@ with tempfile.TemporaryDirectory() as lock_tmp:
             ["hpf", "75", "extra"],
             ["status", "--json", "extra"],
             ["reverb", "type", "hall", "extra"],
+            ["led", "bogus"],
+            ["led", "off", "extra"],
+            ["led", "mode", "rainbow"],
+            ["led", "brightness", "ultra"],
+            ["led", "palette", "custom"],
+            ["led", "color", "notacolor"],
+            ["led", "color", "solid"],
             ["preset"],
         ):
             rc, _, _ = invoke(bad_argv)
@@ -227,6 +304,16 @@ with tempfile.TemporaryDirectory() as lock_tmp:
         assert rc == 1 and "mute" in err
         rc, out, _ = invoke(["--json", "status"])
         assert rc == 0 and json.loads(out)["state"]["mute"] is None
+
+        # Firmware without LED replies still serves DSP status cleanly while `led` fails.
+        class NoLedMic(FakeMic):
+            def get_led(self, sub):
+                return None
+        ctl.MV7Plus = NoLedMic
+        rc, out, _ = invoke(["status"])
+        assert rc == 0 and "LED:             unknown" in out
+        rc, _, _ = invoke(["led"])
+        assert rc == 1
     finally:
         ctl.find_mv7plus = orig_find
         ctl.MV7Plus = orig_cls
@@ -298,6 +385,48 @@ assertDeepEqual(execLog[2].args, ['reverb', 'on'], 'reverb output write preserve
 sandbox.finishExec(JSON.stringify({ connected: true, state: { reverb_output: 1 } }))
 assertDeepEqual(execLog[3].args, ['reverb', 'type', 'hall'], 'reverb type does not collide with reverb output')
 sandbox.finishExec(JSON.stringify({ connected: true, state: { reverb_type: 1 } }))
+
+// Batched LED updates broadcast once and pending led_mode / led_color writes
+// shield all led_* fields from earlier readbacks without blocking brightness.
+let monABroadcasts = 0
+const origSyncA = monA.syncFromStore.bind(monA)
+monA.syncFromStore = (st) => { monABroadcasts++; origSyncA(st) }
+sandbox.setOptimisticBatch({ ledMode: 'solid', ledSolidTheme: 1, ledSolidColor: '#89b4fa', ledSolidFollowTheme: true })
+assertEqual(monABroadcasts, 1, 'setOptimisticBatch broadcasts once across monitors')
+assertEqual(monB.synced.ledSolidColor, '#89b4fa', 'monitor B reflects batched LED state')
+
+sandbox.enqueue(['led', 'mode', 'solid'], monA)
+sandbox.enqueue(['led', 'color', 'solid', '#89b4fa'], monA)
+sandbox.enqueue(['led', 'color', 'pulsing', '#a6e3a1'], monA)
+sandbox.enqueue(['led', 'brightness', 'high'], monB)
+sandbox.finishExec(JSON.stringify({
+  connected: true,
+  state: { led_mode: 'solid', led_solid_theme: 0, led_solid_color: '#b2ff33', led_pulsing_color: '#b2ff33', led_brightness: 4 }
+}))
+assertEqual(monA.synced.ledSolidColor, '#89b4fa', 'pending led color solid shields optimistic color from earlier led mode readback')
+assertEqual(monA.synced.ledSolidTheme, 1, 'pending led color solid shields solid theme from earlier readback')
+assertDeepEqual(execLog[execLog.length - 1].args, ['led', 'color', 'solid', '#89b4fa'], 'pulsing color write does not evict queued solid color write')
+sandbox.finishExec(JSON.stringify({
+  connected: true,
+  state: { led_mode: 'solid', led_solid_theme: 1, led_solid_color: '#89b4fa', led_pulsing_color: '#b2ff33', led_brightness: 4 }
+}))
+assertEqual(monA.synced.ledSolidColor, '#89b4fa', 'confirmed led color solid merges cleanly')
+assertDeepEqual(execLog[execLog.length - 1].args, ['led', 'color', 'pulsing', '#a6e3a1'], 'queued pulsing color write executes after solid color write')
+sandbox.finishExec(JSON.stringify({
+  connected: true,
+  state: { led_mode: 'solid', led_solid_theme: 1, led_solid_color: '#89b4fa', led_pulsing_color: '#a6e3a1', led_brightness: 4 }
+}))
+assertEqual(monA.synced.ledPulsingColor, '#a6e3a1', 'confirmed led color pulsing merges cleanly')
+sandbox.finishExec(JSON.stringify({ connected: true, state: { led_brightness: 5 } }))
+assertEqual(monB.synced.ledBrightness, 5, 'queued led brightness executes and confirms')
+
+// Permission error before LED readback must not mark LED state as loaded.
+sandbox.markDisconnected()
+assertEqual(monA.synced.ledStateLoaded, false, 'markDisconnected resets ledStateLoaded')
+sandbox.applySnapshot(JSON.stringify({ connected: true, error: 'permission' }))
+assertEqual(monA.synced.ledStateLoaded, false, 'permission error snapshot does not mark LED state loaded')
+sandbox.applySnapshot(JSON.stringify({ connected: true, state: { led_solid_theme: 1, led_solid_color: '#89b4fa' } }))
+assertEqual(monA.synced.ledStateLoaded, true, 'snapshot with LED fields marks LED state loaded')
 
 // Unregistering leader hands off cleanly to remaining monitor and restarts
 // detection if the MV7+ is present on PipeWire while not yet confirmed.
