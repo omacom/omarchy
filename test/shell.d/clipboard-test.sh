@@ -898,3 +898,81 @@ printf '[]\n' >"$sweep_hist"
 [[ ! -e $sweep_dir/kept.png && ! -e $sweep_dir/kept-kind.png ]] || fail "clipboard orphan sweep removes aged images after history is cleared"
 [[ $(<"$sweep_dir/recent.png") == "recent" ]] || fail "clipboard orphan sweep still preserves recent images on empty history"
 pass "clipboard orphan sweep cleans aged images when history is empty"
+
+# --history-file points the helpers at a history kept elsewhere (in memory), and
+# text opened from it is written beside that history, not under the state dir.
+mkdir -p "$TMPDIR/memory"
+jq -n '[{type:"text", text:"memory first"}, {type:"text", text:"memory second"}]' >"$TMPDIR/memory/history.json"
+
+WL_COPY_OUT="$TMPDIR/copied" WTYPE_OUT="$TMPDIR/wtype" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only --history-file "$TMPDIR/memory/history.json" --history-index 1
+[[ $(<"$TMPDIR/copied") == "memory second" ]] || fail "clipboard paste helper reads the history file it is given"
+pass "clipboard paste helper reads the history file it is given"
+
+EDITOR_PATH_OUT="$TMPDIR/editor-path" EDITOR_TEXT_OUT="$TMPDIR/editor-text" HOME="$TMPDIR/home" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-open" --history-file "$TMPDIR/memory/history.json" --history-index 0
+[[ $(<"$TMPDIR/editor-text") == "memory first" ]] || fail "clipboard open helper reads the history file it is given"
+pass "clipboard open helper reads the history file it is given"
+[[ $(<"$TMPDIR/editor-path") == "$TMPDIR"/memory/clipboard-open/clipboard.*.txt ]] || fail "clipboard open helper writes text beside the history file it is given" "$(<"$TMPDIR/editor-path")"
+pass "clipboard open helper writes text beside the history file it is given"
+
+run_node_test <<'JS'
+const clipboard = requireFromRoot('shell/plugins/clipboard/ClipboardHistory.js')
+const minute = 60000
+const plain = value => JSON.parse(JSON.stringify(value))
+
+assertEqual(clipboard.historyInMemory({}), false, 'clipboard history is on disk by default')
+assertEqual(clipboard.historyInMemory({ history: 'memory' }), true, 'clipboard history goes to memory when asked')
+assertEqual(clipboard.historyInMemory({ history: 'Memory' }), false, 'clipboard history storage takes only the documented spelling')
+assertEqual(clipboard.expireMinutes({}), 0, 'clipboard history on disk does not expire by default')
+assertEqual(clipboard.expireMinutes({ history: 'memory' }), 60, 'clipboard history in memory expires after 60 minutes by default')
+assertEqual(clipboard.expireMinutes({ expireMinutes: 15 }), 15, 'clipboard expiry can be set on disk')
+assertEqual(clipboard.expireMinutes({ history: 'memory', expireMinutes: 0 }), 0, 'clipboard expiry can be turned off in memory')
+for (const bad of [-1, 1.5, '30', null, NaN, Infinity])
+  assertEqual(clipboard.expireMinutes({ history: 'memory', expireMinutes: bad }), 60, `clipboard expiry ignores ${String(bad)}`)
+
+assertDeepEqual(
+  plain(clipboard.addEntry([], { type: 'text', text: 'dated' }, 10, 1000)),
+  [{ type: 'text', text: 'dated', copiedAt: 1000 }],
+  'clipboard dates an entry when given the time'
+)
+assertDeepEqual(
+  plain(clipboard.addEntry([{ type: 'text', text: 'again', copiedAt: 1000 }], { type: 'text', text: 'again' }, 10, 5000)),
+  [{ type: 'text', text: 'again', copiedAt: 5000 }],
+  'clipboard restarts the expiry of a text copied again'
+)
+assertDeepEqual(
+  plain(clipboard.parseHistory(JSON.stringify([{ type: 'text', text: 'kept', copiedAt: 1234 }, { type: 'text', text: 'bad', copiedAt: 'soon' }]))),
+  [{ type: 'text', text: 'kept', copiedAt: 1234 }, { type: 'text', text: 'bad' }],
+  'clipboard keeps valid copy times through a reload'
+)
+
+const now = 100 * minute
+const history = [
+  { type: 'text', text: 'fresh', copiedAt: now - minute },
+  { type: 'text', text: 'boundary', copiedAt: now - 30 * minute },
+  { type: 'text', text: 'old', copiedAt: now - 31 * minute },
+  { type: 'text', text: 'future', copiedAt: now + minute },
+  { type: 'text', text: 'undated' }
+]
+assertDeepEqual(
+  plain(clipboard.unexpiredEntries(history, now, 30 * minute)),
+  [{ type: 'text', text: 'fresh', copiedAt: now - minute }, { type: 'text', text: 'undated', copiedAt: now }],
+  'clipboard expiry drops entries at or past the limit and from a clock that moved back, and dates undated ones'
+)
+assertEqual(history[4].copiedAt, undefined, 'clipboard expiry does not change the history it reads')
+assertEqual(clipboard.unexpiredEntries(history, now, 0).length, 5, 'clipboard expiry off keeps every entry')
+
+assertEqual(clipboard.nextExpiryDelay(history.slice(0, 1), now, 30 * minute), 29 * minute, 'clipboard schedules the next expiry')
+assertEqual(clipboard.nextExpiryDelay([{ type: 'text', text: 'undated' }], now, 30 * minute), -1, 'clipboard schedules nothing for undated entries')
+assertEqual(clipboard.nextExpiryDelay(history.slice(0, 1), now, 0), -1, 'clipboard schedules nothing with expiry off')
+
+assertDeepEqual(
+  clipboard.removedTexts(
+    [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }, { type: 'image', path: '/x.png', mime: 'image/png' }],
+    [{ type: 'text', text: 'a' }]
+  ),
+  ['b'],
+  'clipboard lists only the texts that left the history'
+)
+JS

@@ -1,0 +1,59 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+require_quickshell "clipboard history storage"
+qml_fixture_scratch
+
+# The plugin's own runtime directory and clipboard tools are stand-ins, so the
+# fixture neither reads the session's clipboard nor touches its history, and
+# pkill cannot reach the session's watchers.
+stub="$QML_FIXTURE_TMP/stub"
+runtime="$QML_FIXTURE_TMP/run"
+state="$QML_FIXTURE_TMP/home/.local/state/omarchy"
+mkdir -p "$stub"
+mkdir -m 700 "$runtime"
+
+cat >"$QML_FIXTURE_TMP/bin/wl-paste" <<'SH'
+#!/bin/bash
+case " $* " in
+  *" --watch "*) exec sleep 600 ;;
+  *" --list-types "*) exit 1 ;;
+  *) cat -- "$CLIPBOARD_STUB/live" 2>/dev/null ;;
+esac
+SH
+cat >"$QML_FIXTURE_TMP/bin/wl-copy" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$CLIPBOARD_STUB/wl-copy.log"
+SH
+printf '#!/bin/bash\nexit 1\n' >"$QML_FIXTURE_TMP/bin/pkill"
+cat >"$stub/init-logged" <<SH
+#!/bin/bash
+printf '%s\n' "\$1" >>"$stub/init.log"
+[[ -s "$stub/slow-init" ]] && sleep 1.5
+exec "$ROOT/shell/plugins/clipboard/init.sh" "\$@"
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/wl-paste" "$QML_FIXTURE_TMP/bin/wl-copy" "$QML_FIXTURE_TMP/bin/pkill" "$stub/init-logged"
+
+display=${WAYLAND_DISPLAY:-}
+[[ $display == /* ]] || display="${XDG_RUNTIME_DIR:-/run/user/$UID}/$display"
+
+# Each scenario starts from a history in memory and an empty disk. The fixture's
+# config directory goes too: linking Ui and Commons into it again would follow
+# the old links and put new ones inside the repository.
+reset_clipboard_state() {
+  rm -rf -- "$state" "$runtime/omarchy" "$QML_FIXTURE_TMP/clipboard-storage"
+  rm -f -- "$stub/live" "$stub/wl-copy.log" "$stub/init.log" "$stub/slow-init"
+  mkdir -p "$state" "$runtime/omarchy/clipboard/images"
+  printf 'png' >"$runtime/omarchy/clipboard/images/pic.png"
+}
+
+reset_clipboard_state
+CLIPBOARD_SCENARIO=switch CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+  run_qml_fixture clipboard-storage "clipboard history in memory expires and moves to disk and back" Ui Commons
+
+reset_clipboard_state
+CLIPBOARD_SCENARIO=hold CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+  run_qml_fixture clipboard-storage "clipboard history in memory stays there while shell.json is unreadable or rewritten" Ui Commons
