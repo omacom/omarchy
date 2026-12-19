@@ -28,6 +28,8 @@ _Note that most [coding agents](32-ai.md) will use `Ctrl + V` for pasting images
 | `Delete` | Remove it from the history |
 | `Shift + Delete` | Clear the whole history |
 
+When you pick an image with `Return` in a terminal, Omarchy pastes its file path so apps like OpenCode can attach the image. The path stays on the clipboard without adding a text entry to the history.
+
 ![The clipboard history listing recent copies with a preview of the selected one](images/clipboard-history.webp)
 
 You can also search the history just by starting to type:
