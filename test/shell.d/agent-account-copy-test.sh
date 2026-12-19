@@ -17,6 +17,7 @@ chmod +x "$test_tmp/bin"/*
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_ROOT="$test_tmp"
 export OMARCHY_TEST_REFRESH="$test_tmp/refresh"
+export XDG_CACHE_HOME="$test_tmp/cache"
 export PATH="$test_tmp/bin:$ROOT/bin:$PATH"
 unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME
 
@@ -42,7 +43,10 @@ def claude(home, uuid, token):
   existing = state.read_json(account_file) or {}
   existing["oauthAccount"] = {"accountUuid": uuid, "emailAddress": uuid + "@example.com"}
   transfer.write_json(account_file, existing)
-  transfer.write_json(home / ".credentials.json", {"claudeAiOauth": {"accessToken": token, "refreshToken": "fake-refresh", "subscriptionType": "max"}})
+  login = {"accessToken": token, "refreshToken": "fake-refresh", "subscriptionType": "max"}
+  transfer.write_json(home / ".credentials.json", {"claudeAiOauth": login})
+  profile_cache = Path(os.environ["XDG_CACHE_HOME"]) / "omarchy" / "agent-usage" / "claude-profiles"
+  transfer.write_json(profile_cache / f"{state.claude_token_key(login)}.json", {"accountId": uuid, "email": uuid + "@example.com"})
 
 # Invalid and oversized bundles fail before executing code or writing logins.
 for raw, message in [(b'{"token":"fake-do-not-echo"', "invalid receiver bundle"), (b"x" * (transfer.MAX_BUNDLE + 1), "receiver bundle is too large")]:
@@ -77,6 +81,13 @@ transfer.write_json(codex / "auth.json", {"tokens": {"account_id": "codex-main",
 grok = state.primary_home("grok")
 transfer.write_json(grok / "auth.json", {"issuer": {"user_id": "grok-main", "email": "grok@example.com", "access_token": "fake-grok"}})
 transfer.write_json(grok / "settings_cache.json", {"payload": json.dumps({"settings": {"subscription_tier_display": "SuperGrok"}})})
+work_home = state.login_home("claude", registry, state.find(registry, "work"))
+work_login = state.oauth(work_home)
+transfer.write_json(work_home / ".credentials.json", {"claudeAiOauth": dict(work_login, expiresAt=1)})
+account_file = state.claude_account_file(work_home)
+config = state.read_json(account_file)
+config["oauthAccount"] = {"accountUuid": "personal", "emailAddress": "personal@example.com"}
+transfer.write_json(account_file, config)
 payload = transfer.export_accounts(["claude", "codex", "grok"])
 transfer.validate(payload)
 encoded = json.dumps(payload)
@@ -84,6 +95,67 @@ assert str(Path.home()) not in encoded, "source paths must not be exported"
 assert "SOURCE_SETTINGS_SENTINEL" not in encoded, "only account metadata is exported"
 assert set(payload["providers"]) == {"claude", "codex", "grok"}
 (root / "payload.json").write_text(encoded)
+
+work = next(a for a in payload["providers"]["claude"]["accounts"] if a["id"] == "work")
+legacy_profile = work["files"][".claude.json"]["oauthAccount"]
+assert legacy_profile["accountUuid"] == work["accountId"] == "work", "legacy receivers compare the exported profile UUID to the account ID"
+assert legacy_profile["emailAddress"] == "work@example.com"
+assert state.read_json(account_file)["oauthAccount"] == config["oauthAccount"], "export must not rewrite the local profile"
+old_cache = os.environ["XDG_CACHE_HOME"]
+work_profile = state.claude_profile_cache(work_login)
+work_profile.unlink()
+try:
+  transfer.export_accounts(["claude"])
+except state.AccountError as error:
+  assert "Work" in str(error) and "source machine" in str(error)
+else:
+  raise AssertionError("export must report an unverified Claude login instead of skipping it")
+state.save_claude_profile(work_login, work["claudeProfile"])
+
+machine("older-source-destination")
+os.environ["XDG_CACHE_HOME"] = str(root / "older-source-cache")
+legacy_work = {key: value for key, value in work.items() if key != "claudeProfile"}
+try:
+  transfer.import_provider("claude", {"accounts": [legacy_work], "active": "work", "threshold": 90}, False)
+except state.AccountError as error:
+  assert "Work" in str(error) and "source machine" in str(error)
+else:
+  raise AssertionError("an expired legacy transfer must ask for a source login refresh")
+assert not state.registry_path("claude").exists()
+
+machine("unverified-destination")
+os.environ["XDG_CACHE_HOME"] = str(root / "unverified-cache")
+primary = state.primary_home("claude")
+local_login = dict(work_login, accessToken="fake-expired-destination", expiresAt=1)
+transfer.write_json(primary / ".credentials.json", {"claudeAiOauth": local_login})
+try:
+  transfer.import_provider("claude", {"accounts": [work], "active": "work", "threshold": 90}, False)
+except state.AccountError as error:
+  assert "Main" in str(error) and "destination machine" in str(error)
+else:
+  raise AssertionError("an unverified destination login must not get a duplicate account")
+assert not state.registry_path("claude").exists()
+assert state.oauth(primary) == local_login
+
+machine("matching-destination")
+os.environ["XDG_CACHE_HOME"] = str(root / "matching-cache")
+primary = state.primary_home("claude")
+for name, data in work["files"].items():
+  transfer.write_json(transfer.file_path("claude", primary, name), data)
+incoming = {"accounts": [work], "active": "work", "threshold": 90}
+assert "kept" in transfer.import_provider("claude", incoming, False)[0]
+assert state.identity("claude", primary, fetch=False)["accountId"] == "work", "the matching login keeps the carried profile"
+state.claude_profile_cache(state.oauth(primary)).unlink()
+assert "copied" in transfer.import_provider("claude", incoming, True)[0]
+assert len(state.load("claude")["accounts"]) == 1
+
+machine("cold-destination")
+os.environ["XDG_CACHE_HOME"] = str(root / "cold-cache")
+incoming = {"accounts": [work], "active": "work", "threshold": 90}
+transfer.import_provider("claude", incoming, False)
+registry = state.load("claude")
+assert state.identity("claude", state.login_home("claude", registry, state.find(registry, "work")))["accountId"] == "work"
+os.environ["XDG_CACHE_HOME"] = old_cache
 
 machine("destination")
 transfer.write_json(Path.home() / ".claude.json", {"mcpServers": {"local": "destination-settings"}, "projects": {"local": {"trusted": True}}})
@@ -375,6 +447,10 @@ else:
   raise AssertionError("must reject imported local settings")
 PY
 pass "account transfer copies all providers, rebuilds homes, preserves settings, and protects existing logins"
+pass "Claude exports carry the verified account UUID for older receivers even when the local profile is stale"
+pass "an expired Claude login keeps its verified identity on a destination with an empty cache"
+pass "Claude account copy reports unverified source and destination logins"
+pass "Claude account copy matches an expired destination login by the exact incoming token"
 
 cat >"$test_tmp/bin/ssh" <<'SH'
 #!/bin/bash
