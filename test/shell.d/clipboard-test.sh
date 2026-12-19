@@ -1045,7 +1045,17 @@ pass "clipboard expiry keeps clipboard text off command lines"
 init_bin="$TMPDIR/init-bin"
 mkdir -p "$init_bin"
 printf '#!/bin/bash\nexit 1\n' >"$init_bin/pkill"
-chmod +x "$init_bin/pkill"
+# A copy that runs out of room part way: it leaves a partial file and fails.
+real_cp=$(command -v cp)
+cat >"$init_bin/cp" <<SH
+#!/bin/bash
+if [[ \${@: -2:1} == */partial.png ]]; then
+  printf 'par' >"\${@: -1}"
+  exit 1
+fi
+exec "$real_cp" "\$@"
+SH
+chmod +x "$init_bin/pkill" "$init_bin/cp"
 # The disk layout when XDG_STATE_HOME is not ~/.local/state: the history stays
 # under the home, while images and opened text follow XDG_STATE_HOME.
 init_case() {
@@ -1078,6 +1088,14 @@ status=0; init_run "$root" 2>/dev/null || status=$?
 init_source_intact "$root" || fail "clipboard history move keeps the source when an image copy fails"
 [[ ! -e $root/mem/history.json ]] || fail "clipboard history move leaves no history here when an image copy fails"
 pass "clipboard history move keeps the source when an image copy fails"
+
+root=$(init_case partial)
+printf 'png' >"$root/state/omarchy/clipboard-images/partial.png"
+status=0; init_run "$root" 2>/dev/null || status=$?
+[[ $status == 3 ]] || fail "clipboard history move reports an image copy that ran out of room" "exit $status"
+init_source_intact "$root" || fail "clipboard history move keeps the source when an image copy runs out of room"
+[[ ! -e $root/mem/images/partial.png ]] || fail "clipboard history move removes an image it copied only in part"
+pass "clipboard history move removes an image it copied only in part"
 
 root=$(init_case history-fail)
 mkdir -p "$root/mem/history.json.init-tmp"

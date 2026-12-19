@@ -45,8 +45,9 @@ copy_other_images() {
   for image in "$other_dir"/* "$other_dir"/.gen; do
     [[ -f $image && ! -L $image ]] || continue
     name=${image##*/}
-    cp -- "$image" "$dir/$name" || return 1
+    # Listed before the copy: one that runs out of room leaves part of a file.
     copied+=("$dir/$name")
+    cp -- "$image" "$dir/$name" || return 1
     [[ $name == .gen ]] || listing+="$dir/$name"$'\t'"$(stat -c %i -- "$dir/$name")"$'\n'
   done
 }
