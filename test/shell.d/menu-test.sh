@@ -186,7 +186,12 @@ assert(
 )
 assert(menu.fuzzyTextScore('tp', 'Theme picker') < menu.fuzzyTextScore('tp', 'setup'), 'word-start acronym ranks ahead of scattered mid-word match')
 assert(menu.fuzzyTextScore('lo', 'LibreOffice') < menu.fuzzyTextScore('lo', 'Clock'), 'camelCase boundary ranks ahead of mid-word match')
+assert(menu.fuzzyTextScore('f2', 'foo2bar') < menu.fuzzyTextScore('f2', 'foo12bar'), 'letter-to-digit transition receives a boundary bonus')
 assert(menu.fuzzyTextScore('øp', 'Økonomi Plan') < menu.fuzzyTextScore('øp', 'xøxxxxpx'), 'Unicode word starts receive word-boundary bonuses')
+assertEqual(menu.foldDiacritics('Café Økonomi Straße Łódź'), 'Cafe Okonomi Strase Lodz', 'foldDiacritics folds Latin and Nordic diacritics 1:1 preserving case')
+assert(menu.fuzzyMatches('cafe', 'Café'), 'fuzzyMatches folds diacritics')
+assert(menu.fuzzyTextScore('oknm', 'Økonomi Plan') >= 1, 'fuzzyTextScore folds diacritics')
+assertDeepEqual(menu.queryTerms('thm  pick  THM  pick'), ['thm', 'pick'], 'queryTerms deduplicates repeated terms')
 assert(menu.fuzzyQueryScore('thm pick', 'Theme picker') >= 1, 'fuzzy query score matches multiple terms')
 assertEqual(menu.fuzzyQueryScore('thm zzz', 'Theme picker'), -1, 'fuzzy query score rejects queries with missing terms')
 assertEqual(menu.fuzzyMixedScore(['thm'], 'Theme', 'Colors'), -1, 'fuzzyMixedScore short-circuits single-term queries')
@@ -210,11 +215,13 @@ const mixedItems = {
 }
 assert(menu.searchScore(mixedItems, mixedEntry, 'appearance') < menu.searchScore(mixedItems, mixedEntry, 'thm'), 'exact description matches score higher than fuzzy label matches')
 assert(menu.matchesQuery(mixedEntry, 'thm colors', true), 'menu matches multi-term queries across name and description')
+assert(!menu.matchesQuery(appDescEntry, 'appr', true), 'menu keeps description prose whole-word-only to prevent fuzzy false positives')
+const splitAliasEntry = { id: 'test.split', parent: 'root', label: 'Alpha', aliases: ['foo', 'bar'], kind: 'action', order: 4 }
+assert(!menu.matchesQuery(splitAliasEntry, 'fbr', true), 'menu matches structured fields individually instead of stitching across separate aliases')
 assert(menu.searchScore(mixedItems, mixedEntry, 'thm pick') < menu.searchScore(mixedItems, aliasFuzzyEntry, 'thm pick'), 'pure label fuzzy matches score ahead of alias-only fuzzy matches')
 assert(menu.searchScore(mixedItems, mixedEntry, 'thm pick') < menu.searchScore(mixedItems, appMixedEntry, 'thm colors'), 'pure label fuzzy matches stay ahead of mixed app+important fuzzy matches')
 assert(menu.searchScore(mixedItems, aliasFuzzyEntry, 'thm pick') < menu.searchScore(mixedItems, appMixedEntry, 'thm colors'), 'pure alias fuzzy matches stay ahead of mixed app+important fuzzy matches')
-assert(menu.searchScore(mixedItems, mixedEntry, 'thm colors') < menu.searchScore(mixedItems, appDescEntry, 'appr'), 'mixed fuzzy matches stay ahead of pure description app+important fuzzy matches')
-assert(menu.searchScore(mixedItems, mixedEntry, 'appr') < menu.searchScore(mixedItems, appDescEntry, 'zzz'), 'pure description fuzzy matches score ahead of unmatched fallback')
+assert(menu.searchScore(mixedItems, mixedEntry, 'thm colors') < menu.searchScore(mixedItems, appDescEntry, 'zzz'), 'mixed name-and-description fuzzy matches stay ahead of unmatched fallback')
 const worseMixedEntry = { id: 'test.worse_mixed', parent: 'root', label: 'Theme picker', description: 'Appearance and extra miscellaneous words with colors', kind: 'action', order: 0 }
 const comparisonMixedItems = { 'test.mixed': mixedEntry, 'test.worse_mixed': worseMixedEntry }
 assert(
@@ -228,6 +235,11 @@ assert(
   menu.searchScore(comparisonNameItems, betterNameEntry, 'alp brv chr') < menu.searchScore(comparisonNameItems, worseNameEntry, 'alp brv chr'),
   'multi-term name fuzzy matches retain ranking distinctions without flattening to equal scores'
 )
+
+const pasteQuery = 'e '.repeat(2048) + 'zzzz'
+const pasteStart = Date.now()
+for (let i = 0; i < 200; i++) menu.matchesQuery(mixedEntry, pasteQuery, true)
+assert(Date.now() - pasteStart < 100, 'repeated-term paste queries finish quickly via term deduplication')
 
 assertEqual(menu.dmenuMatchScore('Foo', 'Bar', ''), 0, 'dmenu empty query returns 0')
 assertEqual(menu.dmenuMatchScore('Foo', 'Bar', 'zzz'), -1, 'dmenu non-match returns -1')
@@ -527,6 +539,30 @@ assertDeepEqual(
   },
   'keybindings record parser keeps tabs inside command arguments and skips blank lines'
 )
+
+// Keybindings mode (Super + K) feeds parsed options into rebuildDmenuDisplay(),
+// which ranks rows via dmenuMatchScore(label, '', query).
+const keybindingOptions = menu.parseKeybindingsRecords(
+  'SUPER + W / SUPER + Q               → Close window\tlua\thl.dsp.close()\n'
+  + 'SUPER SHIFT + W                     → Close all windows\texec\tomarchy-hyprland-window-close-all\n'
+  + 'SUPER + K                           → Keybindings\tlua\thl.dsp.global("omarchy:menu.learn.keybindings")\n'
+  + 'SUPER + 3                           → Skift til arbejdsområde 3\tworkspace\t3\n'
+).options
+const [kbCloseWindow, kbCloseAll, kbKeybindings, kbWorkspaceDa] = keybindingOptions
+assertEqual(menu.dmenuMatchScore(kbCloseWindow, '', 'close window'), 20, 'keybindings exact substring matches in the substring tier')
+assert(menu.dmenuMatchScore(kbCloseWindow, '', 'window close') >= 40, 'keybindings matches out-of-order multi-term queries')
+assert(menu.dmenuMatchScore(kbCloseWindow, '', 'clse') >= 40, 'keybindings matches in-order fuzzy queries')
+assert(menu.dmenuMatchScore(kbCloseWindow, '', 'super w close') >= 40, 'keybindings matches terms across chord and description')
+assert(menu.dmenuMatchScore(kbWorkspaceDa, '', 'arbejdsomrade') >= 0, 'keybindings folds diacritics in translated descriptions')
+assert(
+  menu.dmenuMatchScore(kbCloseWindow, '', 'close window') < menu.dmenuMatchScore(kbCloseWindow, '', 'window close'),
+  'keybindings ranks exact substring matches ahead of out-of-order fuzzy matches'
+)
+assert(
+  menu.dmenuMatchScore(kbCloseWindow, '', 'clse') < menu.dmenuMatchScore(kbCloseAll, '', 'clse'),
+  'keybindings ranks tighter fuzzy matches ahead of longer rows'
+)
+assertEqual(menu.dmenuMatchScore(kbKeybindings, '', 'clse'), -1, 'keybindings rejects non-matching fuzzy queries')
 
 // Every glyph the menu draws in the Omarchy font is one the font carries. The
 // ranges come from the font itself, so a new glyph needs no edit here.

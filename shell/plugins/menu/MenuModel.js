@@ -367,55 +367,123 @@ function snapshotTitleParts(title) {
   return [match[1], match[2].slice(separator + 3) + " · " + match[2].slice(0, separator)]
 }
 
-function rawNameSearchText(entry) {
-  if (!entry) return ""
-  var aliases = []
-  var values = (Array.isArray(entry.aliases) ? entry.aliases : []).concat(Array.isArray(entry.searchTerms) ? entry.searchTerms : [])
-  for (var i = 0; i < values.length; i++) aliases.push(searchableToken(values[i]))
-  return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ")
+var DIACRITIC_FOLD = {
+  "\u00f8": "o", "\u00d8": "O",
+  "\u0142": "l", "\u0141": "L",
+  "\u0111": "d", "\u0110": "D",
+  "\u00df": "s",
+  "\u00e6": "a", "\u00c6": "A"
+}
+
+function foldDiacritics(str) {
+  var s = str == null ? "" : String(str)
+  if (!/[^\x00-\x7f]/.test(s)) return s
+  if (typeof s.normalize === "function") {
+    s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  }
+  return s.replace(/[\u00f8\u00d8\u0142\u0141\u0111\u0110\u00df\u00e6\u00c6]/g, function(ch) {
+    return DIACRITIC_FOLD[ch] || ch
+  })
+}
+
+function entryMetaFields(entry) {
+  if (!entry) return []
+  var fields = []
+  if (entry.snapshotTitle) fields.push(String(entry.snapshotTitle))
+  var leaf = searchableToken(leafIdFor(entry.id))
+  if (leaf) fields.push(leaf)
+  var extras = (Array.isArray(entry.aliases) ? entry.aliases : []).concat(Array.isArray(entry.searchTerms) ? entry.searchTerms : [])
+  for (var i = 0; i < extras.length; i++) {
+    var token = searchableToken(extras[i])
+    if (token) fields.push(token)
+  }
+  return fields
+}
+
+function entryNameFields(entry) {
+  if (!entry) return []
+  var fields = []
+  if (entry.label) fields.push(String(entry.label))
+  return fields.concat(entryMetaFields(entry))
 }
 
 function nameSearchText(entry) {
-  return rawNameSearchText(entry).toLowerCase()
+  return foldDiacritics(entryNameFields(entry).join(" ")).toLowerCase()
 }
 
+var _lastQueryRaw = null
+var _lastQueryTerms = null
+
 function queryTerms(query) {
-  var trimmed = String(query || "").toLowerCase().trim()
-  return trimmed ? trimmed.split(/\s+/) : []
+  var raw = query == null ? "" : String(query)
+  if (raw === _lastQueryRaw) return _lastQueryTerms
+  var trimmed = foldDiacritics(raw).toLowerCase().trim()
+  if (!trimmed) {
+    _lastQueryRaw = raw
+    _lastQueryTerms = []
+    return _lastQueryTerms
+  }
+  var parts = trimmed.split(/\s+/)
+  var seen = Object.create(null)
+  var out = []
+  for (var i = 0; i < parts.length; i++) {
+    var term = parts[i]
+    if (!term || seen[term]) continue
+    seen[term] = true
+    out.push(term)
+  }
+  _lastQueryRaw = raw
+  _lastQueryTerms = out
+  return out
+}
+
+function wordSetFor(foldedLowerText) {
+  var set = Object.create(null)
+  var words = String(foldedLowerText || "").split(/\s+/)
+  var count = 0
+  for (var i = 0; i < words.length; i++) {
+    if (words[i]) {
+      set[words[i]] = true
+      count += 1
+    }
+  }
+  return { words: set, count: count }
 }
 
 function termInSearchWords(term, text) {
-  var words = String(text || "").toLowerCase().split(/\s+/)
+  var needle = foldDiacritics(term).toLowerCase()
+  if (!needle) return false
+  var words = foldDiacritics(text).toLowerCase().split(/\s+/)
   for (var i = 0; i < words.length; i++) {
-    if (words[i] === term) return true
+    if (words[i] === needle) return true
   }
   return false
 }
 
 function termPrefixesWord(term, text) {
-  if (!term) return false
-  var words = String(text || "").toLowerCase().split(/\s+/)
+  var needle = foldDiacritics(term).toLowerCase()
+  if (!needle) return false
+  var words = foldDiacritics(text).toLowerCase().split(/\s+/)
   for (var i = 0; i < words.length; i++) {
-    if (words[i].indexOf(term) === 0) return true
+    if (words[i].indexOf(needle) === 0) return true
   }
   return false
 }
 
 function descriptionTextMatches(query, text) {
   var terms = queryTerms(query)
+  if (terms.length === 0) return true
+  var wordInfo = wordSetFor(foldDiacritics(text).toLowerCase())
   for (var i = 0; i < terms.length; i++) {
-    if (!termInSearchWords(terms[i], text)) return false
+    if (!wordInfo.words[terms[i]]) return false
   }
   return true
 }
 
-// Fast zero-allocation subsequence check used by `matchesQuery` and as a
-// pre-check in `fuzzyTextScore` before allocating DP buffers.
-function fuzzyMatches(term, text) {
-  var needle = String(term || "").toLowerCase()
-  if (!needle) return true
-  var haystack = String(text || "").toLowerCase()
+// Fast zero-allocation subsequence check on pre-folded lowercase strings.
+function fuzzyMatchesFolded(needle, haystack) {
   var nLen = needle.length
+  if (nLen === 0) return true
   if (nLen > haystack.length) return false
   var pos = -1
   for (var i = 0; i < nLen; i++) {
@@ -425,95 +493,198 @@ function fuzzyMatches(term, text) {
   return true
 }
 
-// Return a lower-is-better score when every character in `term` appears in
-// order in `text`, or -1 when no subsequence exists. Finds the optimal
-// alignment via O(|term| * |text|) dynamic programming, rewarding consecutive
-// runs, word-start boundaries (start, delimiters, and camelCase transitions),
-// and tighter/earlier spans.
+function fuzzyMatches(term, text) {
+  var needle = foldDiacritics(term).toLowerCase()
+  if (!needle) return true
+  return fuzzyMatchesFolded(needle, foldDiacritics(text).toLowerCase())
+}
+
+// fzf V2 affine-gap Smith-Waterman constants.
+var FZF_SCORE_MATCH = 16
+var FZF_SCORE_GAP_START = -3
+var FZF_SCORE_GAP_EXT = -1
+var FZF_BONUS_BOUNDARY_WHITE = 10
+var FZF_BONUS_BOUNDARY_DELIM = 9
+var FZF_BONUS_BOUNDARY = 8
+var FZF_BONUS_NON_WORD = 8
+var FZF_BONUS_CAMEL_123 = 7
+var FZF_BONUS_CONSECUTIVE = 4
+var FZF_BONUS_FIRST_MULT = 2
+var FZF_CARRY_LEVELS = [
+  FZF_BONUS_CONSECUTIVE,
+  FZF_BONUS_CAMEL_123,
+  FZF_BONUS_BOUNDARY,
+  FZF_BONUS_BOUNDARY_DELIM,
+  FZF_BONUS_BOUNDARY_WHITE
+]
+
+var CHAR_WHITE = 0
+var CHAR_NON_WORD = 1
+var CHAR_DELIM = 2
+var CHAR_LOWER = 3
+var CHAR_UPPER = 4
+var CHAR_NUMBER = 5
+
+function charClassOf(ch) {
+  var code = ch.charCodeAt(0)
+  if (code >= 97 && code <= 122) return CHAR_LOWER
+  if (code >= 65 && code <= 90) return CHAR_UPPER
+  if (code >= 48 && code <= 57) return CHAR_NUMBER
+  if (code === 32 || (code >= 9 && code <= 13)) return CHAR_WHITE
+  if (
+    ch === "/" || ch === "," || ch === ":" || ch === ";" ||
+    ch === "|" || ch === "-" || ch === "_" || ch === "."
+  ) return CHAR_DELIM
+  if (/\s/.test(ch)) return CHAR_WHITE
+  var lower = ch.toLowerCase()
+  var upper = ch.toUpperCase()
+  if (lower !== upper) return ch === upper ? CHAR_UPPER : CHAR_LOWER
+  return CHAR_NON_WORD
+}
+
+function fzfBonusFor(prevClass, currClass) {
+  if (currClass > CHAR_NON_WORD) {
+    if (prevClass === CHAR_WHITE) return FZF_BONUS_BOUNDARY_WHITE
+    if (prevClass === CHAR_DELIM) return FZF_BONUS_BOUNDARY_DELIM
+    if (prevClass === CHAR_NON_WORD) return FZF_BONUS_BOUNDARY
+  }
+  if ((prevClass === CHAR_LOWER && currClass === CHAR_UPPER) ||
+      (prevClass !== CHAR_NUMBER && currClass === CHAR_NUMBER)) {
+    return FZF_BONUS_CAMEL_123
+  }
+  if (currClass === CHAR_NON_WORD || currClass === CHAR_DELIM) return FZF_BONUS_NON_WORD
+  if (currClass === CHAR_WHITE) return FZF_BONUS_BOUNDARY_WHITE
+  return 0
+}
+
+function carryIndexFor(bonus) {
+  if (bonus >= FZF_BONUS_BOUNDARY_WHITE) return 4
+  if (bonus >= FZF_BONUS_BOUNDARY_DELIM) return 3
+  if (bonus >= FZF_BONUS_BOUNDARY) return 2
+  if (bonus >= FZF_BONUS_CAMEL_123) return 1
+  return 0
+}
+
+// Return a strictly positive lower-is-better score when every character in
+// `term` appears in order in `text`, 0 when `term` is empty, or -1 on no match.
+// Uses fzf V2 affine-gap Smith-Waterman over the bounded [firstIdx..lastIdx]
+// window, inverted monotonically against the theoretical per-length optimum
+// with a bounded (< 0.5) length tie-breaker so shorter targets win exact ties
+// without ever inverting a 1-point alignment difference.
 function fuzzyTextScore(term, text) {
-  var needle = String(term || "").toLowerCase()
-  if (!needle) return 0
-  var raw = String(text || "")
-  var haystack = raw.toLowerCase()
-  var nLen = needle.length
-  var hLen = haystack.length
-  if (nLen > hLen || !fuzzyMatches(needle, haystack)) return -1
+  var needle = foldDiacritics(term).toLowerCase()
+  var n = needle.length
+  if (n === 0) return 0
+  var folded = foldDiacritics(text)
+  var haystack = folded.toLowerCase()
+  var m = haystack.length
+  if (m === 0 || n > m) return -1
+  var classText = folded.length === m ? folded : haystack
 
-  var wordStart = new Array(hLen)
-  for (var w = 0; w < hLen; w++) {
-    var rc = raw.charAt(w)
-    if (/[\s._:/\\-]/.test(rc)) {
-      wordStart[w] = false
-    } else if (w === 0) {
-      wordStart[w] = true
-    } else {
-      var prev = haystack.charAt(w - 1)
-      wordStart[w] = /[\s._:/\\-]/.test(prev) || (/[a-z0-9]/.test(raw.charAt(w - 1)) && /[A-Z]/.test(rc))
+  // Fast O(m) subsequence pre-scan finds firstIdx with zero DP allocations.
+  var firstIdx = -1
+  var pi = 0
+  var pChar = needle.charCodeAt(0)
+  for (var j = 0; j < m; j++) {
+    if (haystack.charCodeAt(j) === pChar) {
+      if (pi === 0) firstIdx = j
+      pi += 1
+      if (pi === n) break
+      pChar = needle.charCodeAt(pi)
     }
   }
+  if (pi < n) return -1
 
-  // Reusable double buffers track the minimum alignment score ending at each
-  // haystack index without per-character allocations.
-  var dp = new Array(hLen)
-  var nextDp = new Array(hLen)
-  var ch0 = needle.charAt(0)
-  for (var j = 0; j < hLen; j++) {
-    if (haystack.charAt(j) === ch0) {
-      dp[j] = (j === 0 ? -6 : (wordStart[j] ? -5 : 0)) + 0.5 * j
-    } else {
-      dp[j] = Infinity
+  var maxPossible = FZF_BONUS_BOUNDARY_WHITE + (FZF_SCORE_MATCH + FZF_BONUS_BOUNDARY_WHITE) * n
+  var lengthTieBreak = 0.5 * (m - n) / (20 + (m - n))
+
+  // Single-character fast path: no gaps or consecutive runs to track.
+  if (n === 1) {
+    var bestBonus = 0
+    for (var pos = firstIdx; pos >= 0; pos = haystack.indexOf(needle, pos + 1)) {
+      var prev = pos === 0 ? CHAR_WHITE : charClassOf(classText.charAt(pos - 1))
+      var b = fzfBonusFor(prev, charClassOf(classText.charAt(pos)))
+      if (b > bestBonus) bestBonus = b
+      if (bestBonus === FZF_BONUS_BOUNDARY_WHITE) break
     }
+    var singleScore = FZF_SCORE_MATCH + bestBonus * FZF_BONUS_FIRST_MULT
+    return 1 + (maxPossible - singleScore) + lengthTieBreak
   }
 
-  for (var i = 1; i < nLen; i++) {
-    var ch = needle.charAt(i)
-    var runningGapMin = Infinity
-    var runningWordMin = Infinity
+  var lastIdx = haystack.lastIndexOf(needle.charAt(n - 1))
+  var width = lastIdx - firstIdx + 1
+  var bonus = new Array(width)
+  var prevClass = firstIdx === 0 ? CHAR_WHITE : charClassOf(classText.charAt(firstIdx - 1))
+  for (var k = 0; k < width; k++) {
+    var currClass = charClassOf(classText.charAt(firstIdx + k))
+    bonus[k] = fzfBonusFor(prevClass, currClass)
+    prevClass = currClass
+  }
 
-    for (var k = 0; k < hLen; k++) {
-      if (k > 1 && dp[k - 2] !== Infinity) {
-        var p = k - 2
-        var gapVal = dp[p] - 2 * p
-        if (gapVal < runningGapMin) runningGapMin = gapVal
-        var wordVal = dp[p] - 0.5 * p
-        if (wordVal < runningWordMin) runningWordMin = wordVal
-      }
+  // Consecutive matches share a diagonal (col - row); track best scores per
+  // discrete inherited bonus level on each reachable diagonal.
+  var diagonals = width - n + 1
+  var best = new Array(diagonals)
+  var runs = new Array(FZF_CARRY_LEVELS.length)
+  for (var lv = 0; lv < FZF_CARRY_LEVELS.length; lv++) {
+    runs[lv] = new Array(diagonals)
+    for (var di = 0; di < diagonals; di++) runs[lv][di] = -Infinity
+  }
+  for (var d0 = 0; d0 < diagonals; d0++) best[d0] = -Infinity
 
-      if (haystack.charAt(k) === ch) {
-        var best = Infinity
-        if (k > 0 && dp[k - 1] !== Infinity) {
-          best = dp[k - 1] - 5
+  for (var row = 0; row < n; row++) {
+    var pc = needle.charCodeAt(row)
+    var gap = -Infinity
+    for (var d = 0; d < diagonals; d++) {
+      var col = row + d
+      var previous = best[d]
+      if (haystack.charCodeAt(firstIdx + col) !== pc) {
+        if (previous !== -Infinity) {
+          for (var c = 0; c < FZF_CARRY_LEVELS.length; c++) runs[c][d] = -Infinity
+          best[d] = -Infinity
         }
-        if (wordStart[k] && runningWordMin !== Infinity) {
-          var wordJump = runningWordMin + 0.5 * k + 0.5 - 5
-          if (wordJump < best) best = wordJump
-        }
-        if (runningGapMin !== Infinity) {
-          var gapJump = runningGapMin + 2 * k - 2
-          if (gapJump < best) best = gapJump
-        }
-        nextDp[k] = best
       } else {
-        nextDp[k] = Infinity
+        var colBonus = bonus[col]
+        var start = row === 0 ? colBonus * FZF_BONUS_FIRST_MULT : gap + colBonus
+        var carryIdx = carryIndexFor(colBonus)
+        var carryBonus = FZF_CARRY_LEVELS[carryIdx]
+        var merged = start + FZF_SCORE_MATCH
+        var extended = -Infinity
+
+        if (previous !== -Infinity) {
+          for (var low = 0; low <= carryIdx; low++) {
+            var lowVal = runs[low][d]
+            if (lowVal !== -Infinity) {
+              var cand = lowVal + FZF_SCORE_MATCH + carryBonus
+              if (cand > merged) merged = cand
+              runs[low][d] = -Infinity
+            }
+          }
+          for (var high = carryIdx + 1; high < FZF_CARRY_LEVELS.length; high++) {
+            var highVal = runs[high][d]
+            if (highVal !== -Infinity) {
+              var ext = highVal + FZF_SCORE_MATCH + FZF_CARRY_LEVELS[high]
+              runs[high][d] = ext
+              if (ext > extended) extended = ext
+            }
+          }
+        }
+        runs[carryIdx][d] = merged
+        best[d] = merged > extended ? merged : extended
       }
-    }
-    var tmp = dp
-    dp = nextDp
-    nextDp = tmp
-  }
 
-  var minScore = Infinity
-  for (var m = 0; m < hLen; m++) {
-    if (dp[m] !== Infinity) {
-      // Baseline 1 + 6 * nLen guarantees every valid alignment stays strictly
-      // positive (>= nLen >= 1) without clamping away ranking distinctions.
-      var candidate = 1 + 6 * nLen + dp[m] + 0.25 * Math.max(0, m - nLen + 1) + 0.05 * hLen
-      if (candidate < minScore) minScore = candidate
+      var gapStart = previous + FZF_SCORE_GAP_START
+      var gapExt = gap + FZF_SCORE_GAP_EXT
+      gap = gapStart > gapExt ? gapStart : gapExt
     }
   }
 
-  if (minScore === Infinity) return -1
-  return Math.max(1, minScore)
+  var bestRaw = -Infinity
+  for (var f = 0; f < diagonals; f++) {
+    if (best[f] > bestRaw) bestRaw = best[f]
+  }
+  if (bestRaw === -Infinity) return -1
+  return 1 + (maxPossible - bestRaw) + lengthTieBreak
 }
 
 function fuzzyTermsScore(terms, text) {
@@ -530,9 +701,28 @@ function fuzzyQueryScore(query, text) {
   return fuzzyTermsScore(queryTerms(query), text)
 }
 
-// Score multi-term queries whose terms split across a primary field (name/label)
-// and a secondary field (description/detail). Returns -1 unless at least one
-// term matched each field and every term matched somewhere.
+function fuzzyFieldsTermScore(term, fields) {
+  var best = -1
+  for (var i = 0; i < fields.length; i++) {
+    var s = fuzzyTextScore(term, fields[i])
+    if (s >= 0 && (best < 0 || s < best)) best = s
+  }
+  return best
+}
+
+function fuzzyFieldsTermsScore(terms, fields) {
+  var score = 0
+  for (var i = 0; i < terms.length; i++) {
+    var termScore = fuzzyFieldsTermScore(terms[i], fields)
+    if (termScore < 0) return -1
+    score += termScore
+  }
+  return score
+}
+
+// Score multi-term queries whose terms split across a primary field (label)
+// and a secondary field (detail). Returns -1 unless at least one term matched
+// each field and every term matched somewhere.
 function fuzzyMixedScore(terms, primaryText, secondaryText) {
   if (terms.length < 2) return -1
   var score = 0
@@ -556,6 +746,32 @@ function fuzzyMixedScore(terms, primaryText, secondaryText) {
   return (hasPrimary && hasSecondary) ? score : -1
 }
 
+// Score multi-term menu queries whose terms split across structured name fields
+// (fuzzy) and description words (whole-word only, avoiding prose false matches).
+function fuzzyNameAndDescriptionScore(terms, nameFields, foldedDescriptionText) {
+  if (terms.length < 2 || !foldedDescriptionText) return -1
+  var wordInfo = wordSetFor(foldedDescriptionText)
+  var descPenalty = 10 + 0.5 * wordInfo.count / (20 + wordInfo.count)
+  var score = 0
+  var hasName = false
+  var hasDescription = false
+  for (var i = 0; i < terms.length; i++) {
+    var sName = fuzzyFieldsTermScore(terms[i], nameFields)
+    if (sName >= 0) {
+      score += sName
+      hasName = true
+      continue
+    }
+    if (wordInfo.words[terms[i]]) {
+      score += descPenalty
+      hasDescription = true
+      continue
+    }
+    return -1
+  }
+  return (hasName && hasDescription) ? score : -1
+}
+
 // Monotonically compress any non-negative fuzzy score into [0, span) so fuzzy
 // tiers never collide with neighboring tiers even after app/important boosts.
 function fuzzyOffset(raw, span) {
@@ -567,27 +783,50 @@ function matchesQuery(entry, query, visible) {
   if (!entry || entry.id === "root") return false
   if (!visible) return false
 
-  var nameText = nameSearchText(entry)
-  var descriptionText = String(entry.description || "").toLowerCase()
   var terms = queryTerms(query)
+  if (terms.length === 0) return true
+
+  var nameFields = entryNameFields(entry)
+  var foldedFields = new Array(nameFields.length)
+  for (var f = 0; f < nameFields.length; f++) {
+    foldedFields[f] = foldDiacritics(nameFields[f]).toLowerCase()
+  }
+  var descriptionText = foldDiacritics(entry.description || "").toLowerCase()
+  var descriptionWords = null
 
   for (var i = 0; i < terms.length; i++) {
-    if (fuzzyMatches(terms[i], nameText)) continue
-    if (fuzzyMatches(terms[i], descriptionText)) continue
+    var term = terms[i]
+    var matched = false
+    for (var j = 0; j < foldedFields.length; j++) {
+      if (fuzzyMatchesFolded(term, foldedFields[j])) {
+        matched = true
+        break
+      }
+    }
+    if (matched) continue
+    if (descriptionText) {
+      if (descriptionWords === null) descriptionWords = wordSetFor(descriptionText).words
+      if (descriptionWords[term]) continue
+    }
     return false
   }
 
   return true
 }
 
+function anyFieldContains(fields, needle) {
+  for (var i = 0; i < fields.length; i++) {
+    if (foldDiacritics(fields[i]).toLowerCase().indexOf(needle) >= 0) return true
+  }
+  return false
+}
+
 function searchScore(items, entry, query) {
-  var needle = String(query || "").toLowerCase().trim()
+  var needle = foldDiacritics(String(query || "").trim()).toLowerCase()
   var rawLabel = String(entry.label || "")
-  var label = rawLabel.toLowerCase()
-  var rawNameText = rawNameSearchText(entry)
-  var nameText = rawNameText.toLowerCase()
-  var rawDescriptionText = String(entry.description || "")
-  var descriptionText = rawDescriptionText.toLowerCase()
+  var label = foldDiacritics(rawLabel).toLowerCase()
+  var nameFields = entryNameFields(entry)
+  var descriptionText = foldDiacritics(entry.description || "").toLowerCase()
   var score = 150
 
   if (label === needle) score = entry.parent === "root" ? 2 : 0
@@ -600,33 +839,27 @@ function searchScore(items, entry, query) {
   // Just under a label prefix, so "vi" still puts Vim above Document Viewer.
   else if (entry.kind === "app" && termPrefixesWord(needle, label)) score = 12
   else if (label.indexOf(needle) >= 0) score = 30
-  else if (nameText.indexOf(needle) >= 0) score = 40
+  else if (anyFieldContains(nameFields, needle)) score = 40
   else if (descriptionTextMatches(needle, descriptionText)) score = 60
   else {
     // Fuzzy tiers sit strictly behind every exact tier (0-60) with 20-point
     // spacing and a 9-point compressed band, so even with app (-5) and
     // important (-1) boosts no tier can ever invert another:
     //   70..79: pure label fuzzy match
-    //   90..99: pure name/alias/id fuzzy match
-    //  110..119: mixed name + description multi-term fuzzy match
-    //  130..139: pure description fuzzy match
+    //   90..99: pure structured name/alias/id fuzzy match (per-field)
+    //  110..119: mixed structured name (fuzzy) + description (whole-word)
     //  150: unmatched fallback
     var terms = queryTerms(needle)
     var labelFuzzy = fuzzyTermsScore(terms, rawLabel)
     if (labelFuzzy >= 0) {
       score = 70 + fuzzyOffset(labelFuzzy, 9)
     } else {
-      var nameFuzzy = fuzzyTermsScore(terms, rawNameText)
+      var nameFuzzy = fuzzyFieldsTermsScore(terms, nameFields)
       if (nameFuzzy >= 0) {
         score = 90 + fuzzyOffset(nameFuzzy, 9)
       } else {
-        var mixedFuzzy = fuzzyMixedScore(terms, rawNameText, rawDescriptionText)
-        if (mixedFuzzy >= 0) {
-          score = 110 + fuzzyOffset(mixedFuzzy, 9)
-        } else {
-          var descFuzzy = fuzzyTermsScore(terms, rawDescriptionText)
-          if (descFuzzy >= 0) score = 130 + fuzzyOffset(descFuzzy, 9)
-        }
+        var mixedFuzzy = fuzzyNameAndDescriptionScore(terms, nameFields, descriptionText)
+        if (mixedFuzzy >= 0) score = 110 + fuzzyOffset(mixedFuzzy, 9)
       }
     }
   }
@@ -644,16 +877,16 @@ function searchScore(items, entry, query) {
   return score * 10000000 + depthFor(items, entry.id) * 100000 + (opensMenu ? 0 : 50000) + entry.order
 }
 
-// Match and rank dmenu options with exact tiers ahead of fuzzy tiers.
-// Returns 0 when query is empty (preserving original order), -1 on no match.
+// Match and rank dmenu and keybindings options with exact tiers ahead of fuzzy
+// tiers. Returns 0 when query is empty (preserving original order), -1 on miss.
 function dmenuMatchScore(label, detail, query) {
-  var needle = String(query || "").toLowerCase().trim()
+  var needle = foldDiacritics(String(query || "").trim()).toLowerCase()
   if (!needle) return 0
 
   var rawLabel = String(label || "")
-  var lowerLabel = rawLabel.toLowerCase()
+  var lowerLabel = foldDiacritics(rawLabel).toLowerCase()
   var rawDetail = String(detail || "")
-  var lowerDetail = rawDetail.toLowerCase()
+  var lowerDetail = foldDiacritics(rawDetail).toLowerCase()
 
   if (lowerLabel === needle) return 0
   if (lowerLabel.indexOf(needle) === 0) return 10
@@ -1030,6 +1263,8 @@ if (typeof module !== "undefined") {
     leafIdFor: leafIdFor,
     snapshotTitleParts: snapshotTitleParts,
     nameSearchText: nameSearchText,
+    foldDiacritics: foldDiacritics,
+    queryTerms: queryTerms,
     termInSearchWords: termInSearchWords,
     descriptionTextMatches: descriptionTextMatches,
     fuzzyMatches: fuzzyMatches,
