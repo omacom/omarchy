@@ -1063,3 +1063,20 @@ init_run "$root"
 pass "clipboard history move carries the history and its images, and clears the place it left"
 [[ ! -e $root/state/omarchy/clipboard-open ]] || fail "clipboard history move removes text opened from the place it left"
 pass "clipboard history move removes text opened from the place it left"
+
+# Only a clone of the clipboard plugin is given the clipboard section.
+run_node_test <<'JS'
+const fs = require('fs')
+const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const source = shellQml.match(/function publicClipboardConfigFor\(manifest\) \{[\s\S]*?\n  \}/)[0]
+const ctx = {
+  Util: { isPlainObject: value => !!value && typeof value === 'object' && !Array.isArray(value) },
+  shell: { shellConfig: { version: 1, clipboard: { history: 'memory', expireMinutes: 30 } } }
+}
+require('vm').runInNewContext(source + '\nresult = { clone: publicClipboardConfigFor({ omarchy: { clonedFrom: "omarchy.clipboard" } }), other: publicClipboardConfigFor({ omarchy: { clonedFrom: "omarchy.idle" } }), plain: publicClipboardConfigFor({}) }', ctx)
+assertDeepEqual(JSON.parse(JSON.stringify(ctx.result.clone)), { history: 'memory', expireMinutes: 30 }, 'a clone of the clipboard plugin gets the clipboard section')
+assertDeepEqual(JSON.parse(JSON.stringify(ctx.result.other)), {}, 'a clone of another plugin does not get the clipboard section')
+assertDeepEqual(JSON.parse(JSON.stringify(ctx.result.plain)), {}, 'a plugin that is no clone does not get the clipboard section')
+ctx.result.clone.history = 'disk'
+assertEqual(ctx.shell.shellConfig.clipboard.history, 'memory', 'a clone gets a copy of the clipboard section, not the shell config')
+JS

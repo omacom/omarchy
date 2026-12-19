@@ -13,6 +13,8 @@ import Quickshell.Io
 //   while the history is still being moved is applied after it.
 // - "failed-move": a move to disk that init.sh cannot finish leaves the history
 //   in memory and records nothing.
+// - "clone": a clone of the plugin, whose shell is the scoped plugin API with
+//   no shellConfig, keeps a history set to memory there.
 ShellRoot {
   id: root
 
@@ -76,6 +78,13 @@ ShellRoot {
     property bool userConfigUnreadable: false
   }
 
+  // The scoped API a cloned plugin gets: its section, and no shellConfig.
+  QtObject {
+    id: cloneShell
+    property var clipboardConfig: ({ history: "memory" })
+    property bool userConfigUnreadable: false
+  }
+
   FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); atomicWrites: true }
   FileView { id: seedFile; path: root.memoryHistory; atomicWrites: true; onSaved: root.start() }
   FileView { id: liveFile; path: root.stub + "/live"; atomicWrites: true }
@@ -110,7 +119,7 @@ ShellRoot {
     if (comp.status !== Component.Ready) { check(false, "Clipboard.qml loads: " + comp.errorString()); finish(); return }
     clipboard = comp.createObject(root, { omarchyPath: path, initScript: root.stub + "/init-logged" })
     // The shell's Loader hands `shell` over after the plugin is created.
-    clipboard.shell = fakeShell
+    clipboard.shell = scenario === "clone" ? cloneShell : fakeShell
     phase = simpleScenario ? "started" : "memory-start"
     poll.start()
   }
@@ -138,6 +147,11 @@ ShellRoot {
             "a failed move records nothing: " + JSON.stringify({ path: c.loadedHistoryPath, history: c.history }))
           root.check(root.probed(root.memoryHistory) !== "missing", "a failed move leaves the history in memory")
           root.check(root.probed(root.diskHistory) === "missing", "a failed move puts nothing on disk")
+        }
+        if (root.scenario === "clone") {
+          root.check(c.historyPath === root.memoryHistory, "a clone keeps a history set to memory there: " + c.historyPath)
+          root.check(root.probed(root.diskHistory) === "missing", "a clone puts no history on disk")
+          root.check(JSON.stringify(root.texts()) === JSON.stringify(["kept"]), "a clone loads the history in memory: " + JSON.stringify(root.texts()))
         }
         root.finish()
         return

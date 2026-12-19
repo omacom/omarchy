@@ -64,3 +64,7 @@ reset_clipboard_state
 printf '1' >"$stub/fail-init"
 CLIPBOARD_SCENARIO=failed-move CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
   run_qml_fixture clipboard-storage "clipboard history records nothing after a move it could not finish" Ui Commons
+
+reset_clipboard_state
+CLIPBOARD_SCENARIO=clone CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+  run_qml_fixture clipboard-storage "a clone of the clipboard plugin keeps a history set to memory there" Ui Commons

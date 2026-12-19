@@ -29,9 +29,11 @@ Item {
 
   // The `clipboard` section of shell.json, read live: `history` is "disk" (the
   // default) or "memory", and `expireMinutes` how long an entry stays after it
-  // was copied (unset: never on disk, 60 in memory; 0: never).
+  // was copied (unset: never on disk, 60 in memory; 0: never). A clone gets
+  // the section from its scoped shell as clipboardConfig.
   readonly property var clipboardConfig: root.shell && root.shell.shellConfig && Util.isPlainObject(root.shell.shellConfig.clipboard)
-    ? root.shell.shellConfig.clipboard : ({})
+    ? root.shell.shellConfig.clipboard
+    : (root.shell && Util.isPlainObject(root.shell.clipboardConfig) ? root.shell.clipboardConfig : ({}))
   readonly property bool configuredInMemory: ClipboardHistory.historyInMemory(root.clipboardConfig)
   // Where the history is kept now: set from configuredInMemory when the history
   // starts, and after that only through modeSwitchTimer, so a shell.json that

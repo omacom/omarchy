@@ -116,6 +116,12 @@ qml_matches "$shell_qml" 'shellApi\.idleConfig *= *shell\.publicIdleConfigFor\( 
   fail "cloned idle service configuration does not refresh"
 qml_matches "$idle_service" 'shell *&& *shell\.idleConfig *\? *shell\.idleConfig *: *\(\{\}\)' ||
   fail "the idle service does not consume its scoped configuration"
+qml_matches "$shell_qml" 'clipboardConfig: *shell\.publicClipboardConfigFor\( *manifest *\)' ||
+  fail "cloned clipboard plugins do not receive their configured storage"
+qml_matches "$shell_qml" 'shellApi\.clipboardConfig *= *shell\.publicClipboardConfigFor\( *shellManifest *\)' ||
+  fail "cloned clipboard configuration does not refresh"
+qml_matches "$shell_qml" 'shellApi\.userConfigUnreadable *= *shell\.userConfigUnreadable' ||
+  fail "plugin facades do not learn that shell.json is unreadable"
 bar_entry_shell=$(sed -n '/^  function pluginShellForBarEntry(/,/^  function pluginShellFor(/p' "$shell_qml")
 tr '\n\r\t' '   ' <<<"$bar_entry_shell" |
   grep -Eq 'var id *= *shell\.pluginRegistry\.resolveEnabledId\( *target *\)[^}]*return shell\.pluginRegistry\.installedPlugins\[id\] *\|\| *null' ||
