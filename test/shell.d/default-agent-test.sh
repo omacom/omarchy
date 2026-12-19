@@ -169,8 +169,19 @@ omarchy-agent --local-model test-model >"$test_tmp/local-output" 2>&1 ||
 mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == *"--extension /overlays/pi-local.config"* ]] ||
   fail "agent launcher points pi at the local model's overlay: ${launch_args[*]}"
-rm "$mock_bin/omarchy-models"
 pass "agent launcher opens a local model without a default"
+
+: >"$launch_log"
+omarchy-agent --agent opencode --local-model test-model
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *"OPENCODE_CONFIG=/overlays/opencode-local.config"*'OPENCODE_CONFIG_CONTENT={"model":"omarchy-local/test-model"}'*"opencode --auto --standalone" ]] ||
+  fail "an explicit OpenCode launch uses the local model's overlay: ${launch_args[*]}"
+rm "$mock_bin/omarchy-models"
+pass "an explicit OpenCode launch opens the requested local model"
+
+if omarchy-agent --check --agent opencode --local-model test-model --provider fireworks 2>/dev/null; then
+  fail "a paid provider cannot override the requested local model"
+fi
 
 # A provider with no harness of its own opens in OpenCode on the model its
 # usage record has used most, under the id OpenCode lists it by rather than the
