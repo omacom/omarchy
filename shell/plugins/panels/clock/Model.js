@@ -33,12 +33,13 @@ var CLOCK_FORMATS = [
 
 // Vertical bars have room for a few stacked lines and nothing else, so the
 // ring stays short. AM/PM costs a fourth line, which is why only the plain
-// time carries it here.
+// time carries it here, and why the stack with seconds stays on 24 hours.
 var VERTICAL_CLOCK_FORMATS = [
   "HH\n—\nmm",
   "h\n—\nmm\nAP",
   "dd\nMMM\n'W'ww\n''yy",
-  "HH\nmm"
+  "HH\nmm",
+  "HH\nmm\nss"
 ]
 
 // Whether a format prints seconds, so the widget can tick once a second only

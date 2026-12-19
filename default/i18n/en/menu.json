@@ -172,6 +172,9 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
+  "appearance.top-bar.indicators.clock.stacked-seconds": {
+    "label": "14 30 05"
+  },
   "appearance.top-bar.position.top": {
     "label": "Top Bar"
   },
