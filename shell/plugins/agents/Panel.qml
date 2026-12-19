@@ -734,6 +734,12 @@ Panel {
     })
   }
 
+  function unfitReasonText(reason) {
+    reason = String(reason || "")
+    if (reason !== "" && reason.indexOf("Not enough memory") !== 0) return reason
+    return Commons.I18n.t("localModels.notEnoughMemory")
+  }
+
   // What a model on this machine is doing, as a meter: its title, how far
   // along (by the download's bytes, or by time against what that took last
   // time), and the download's speed. Failed, the title says why, and the
@@ -747,9 +753,10 @@ Panel {
     if (model.unit === "removing") return timed(Commons.I18n.t("localModels.removingMeter"), Number(model.expected_remove_seconds) || 10)
     if ((model.unit === "installing" && install.phase === "failed") || (["active", "activating", "deactivating"].indexOf(model.unit) < 0 && String(model.error || "") !== ""))
       return { title: String(model.error || "") || Commons.I18n.t("localModels.setupFailed"), value: -1, rate: "", failed: true, logs: true }
-    // Stopped, and too big for the memory free now.
+    // Stopped, and unable to start now: too big for the memory free, or the
+    // engine's other reason.
     if ((model.unit === "inactive" || model.unit === "failed") && model.fits === false)
-      return { title: Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
+      return { title: unfitReasonText(model.fit_reason), value: -1, rate: "", failed: true }
     if (model.unit === "installing" && install.phase === "dependencies") return timed(Commons.I18n.t("localModels.installingMeter"), 30)
     if (model.unit === "installing") {
       var total = Number(install.total_bytes) || 0
@@ -3398,7 +3405,7 @@ Panel {
           readonly property bool stops: !!section.localState && ["active", "activating"].indexOf(section.localState.unit) >= 0
           readonly property bool blocked: root.localStartBlocked(section.localState)
           iconText: stops ? "󰏤" : "󰐊"
-          tooltipText: blocked ? Commons.I18n.t("localModels.notEnoughMemory")
+          tooltipText: blocked ? root.unfitReasonText(section.localState.fit_reason)
             : stops ? Commons.I18n.t("localModels.stop") : Commons.I18n.t("localModels.start")
           foreground: blocked ? root.dim : root.foreground
           opacity: blocked ? 0.5 : 1

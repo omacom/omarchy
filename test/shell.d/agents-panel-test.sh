@@ -242,7 +242,7 @@ assertDeepEqual(
   'the recommended model sorts at the top even when another model is already installed'
 )
 
-const localMeter = new Function('Commons', 'nowMs', 'downloadRate', fn('phaseProgress') + fn('expectedLoadSeconds') + fn('expectedStopSeconds') + fn('localMeter') + '\nreturn localMeter')(
+const localMeter = new Function('Commons', 'nowMs', 'downloadRate', fn('unfitReasonText') + fn('phaseProgress') + fn('expectedLoadSeconds') + fn('expectedStopSeconds') + fn('localMeter') + '\nreturn localMeter')(
   { I18n: { t: key => key } },
   10000,
   rate => rate > 0 ? Math.round(rate / 1e6) + ' MB/s' : ''
@@ -257,6 +257,12 @@ assertEqual(
   undefined,
   'dependency installation keeps its titled meter'
 )
+
+const stoppedModel = { unit: 'inactive', fits: false }
+const missingGpu = 'No qualcomm-x1 GPU on this machine (found: none)'
+assertEqual(localMeter({ ...stoppedModel, fit_reason: missingGpu }, false).title, missingGpu, 'a stopped model says why it cannot start')
+assertEqual(localMeter({ ...stoppedModel, fit_reason: 'Not enough memory' }, false).title, 'localModels.notEnoughMemory', 'the memory warning is translated')
+assertEqual(localMeter(stoppedModel, false).title, 'localModels.notEnoughMemory', 'an engine without a reason keeps the memory warning')
 
 const localActions = new Function(fn('localActions') + '\nreturn localActions')()
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, true), ['share', 'toggle'], 'a running model can be shared and stopped')
