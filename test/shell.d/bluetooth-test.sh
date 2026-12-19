@@ -282,6 +282,7 @@ trap 'rm -rf "$device_tmp" "$cli_tmp"' EXIT
 mkdir -p "$cli_tmp/bin" "$cli_tmp/state"
 BT_STATE_DIR="$cli_tmp/state"
 printf 'yes\n' >"$BT_STATE_DIR/powered"
+printf 'yes\n' >"$BT_STATE_DIR/pairable"
 printf 'active\n' >"$BT_STATE_DIR/bt_service"
 printf 'yes\n' >"$BT_STATE_DIR/airpods_connected"
 printf 'no\n' >"$BT_STATE_DIR/mouse_connected"
@@ -295,6 +296,7 @@ cat >"$cli_tmp/bin/bluetoothctl" <<'PY'
 #!/usr/bin/python3
 import os
 import sys
+import time
 
 state = os.environ["TEST_STATE_DIR"]
 args = sys.argv[1:]
@@ -328,17 +330,25 @@ if cmd == ["list"]:
 
 if cmd[:1] == ["show"]:
     powered = read_s("powered", "yes")
+    pairable = read_s("pairable", "yes")
     print("Controller 50:2E:66:58:2A:60 (public)")
     print("\tName: dhh-bc")
     print("\tAlias: dhh-bc")
     print(f"\tPowered: {powered}")
     print("\tDiscoverable: no")
-    print("\tPairable: yes")
+    if cmd != ["show"] or os.environ.get("TEST_MISSING_PAIRABLE") != "1":
+        print(f"\tPairable: {pairable}")
     print("\tDiscovering: no")
     raise SystemExit(0)
 
 if cmd[:1] == ["power"] and len(cmd) >= 2:
     write_s("powered", "yes" if cmd[1] == "on" else "no")
+    raise SystemExit(0)
+
+if cmd[:1] == ["pairable"] and len(cmd) >= 2:
+    if cmd[1] == "off" and os.environ.get("TEST_FAIL_PAIRABLE_RESTORE") == "1":
+        raise SystemExit("mock controller refused to restore pairability")
+    write_s("pairable", "yes" if cmd[1] == "on" else "no")
     raise SystemExit(0)
 
 if cmd[:1] == ["devices"]:
@@ -391,15 +401,21 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
         print("\tAlias: JBL Go 3")
         print("\tIcon: audio-card")
         print(f"\tPaired: {read_s('speaker_paired', 'no')}")
+        speaker_bonded = read_s("speaker_bonded", "")
+        if speaker_bonded:
+            print(f"\tBonded: {speaker_bonded}")
         print(f"\tTrusted: {read_s('speaker_trusted', 'no')}")
         print(f"\tConnected: {read_s('speaker_connected', 'no')}")
         raise SystemExit(0)
     if mac == "AA:BB:CC:DD:EE:04":
         print("Device AA:BB:CC:DD:EE:04 (random)")
         print("\tAlias: AA-BB-CC-DD-EE-04")
-        print("\tPaired: no")
-        print("\tTrusted: no")
-        print("\tConnected: no")
+        print(f"\tPaired: {read_s('beacon_paired', 'no')}")
+        beacon_bonded = read_s("beacon_bonded", "")
+        if beacon_bonded:
+            print(f"\tBonded: {beacon_bonded}")
+        print(f"\tTrusted: {read_s('beacon_trusted', 'no')}")
+        print(f"\tConnected: {read_s('beacon_connected', 'no')}")
         raise SystemExit(0)
     print(f"Device {mac} not available")
     raise SystemExit(1)
@@ -412,16 +428,32 @@ if cmd[:2] == ["scan", "on"]:
     raise SystemExit(0)
 
 if cmd[:1] == ["pair"] and len(cmd) >= 2:
-    if cmd[1].upper() == "AA:BB:CC:DD:EE:03":
-        write_s("speaker_paired", "yes")
+    delay = float(os.environ.get("TEST_PAIR_DELAY", "0") or "0")
+    if delay > 0:
+        time.sleep(delay)
+    mac = cmd[1].upper()
+    prefix = {"AA:BB:CC:DD:EE:03": "speaker", "AA:BB:CC:DD:EE:04": "beacon"}.get(mac)
+    if prefix:
+        if read_s(f"{prefix}_paired", "no") == "yes":
+            write_s(f"{prefix}_connected", "yes")
+            raise SystemExit(0)
+        write_s(f"{prefix}_paired", "yes")
+        if os.environ.get("TEST_UNBONDED_PAIR") == "1":
+            write_s(f"{prefix}_bonded", "no")
+            write_s(f"{prefix}_connected", "yes")
+        elif read_s(f"{prefix}_bonded", ""):
+            write_s(f"{prefix}_bonded", "yes" if read_s("pairable", "yes") == "yes" else "no")
     raise SystemExit(0)
 
 if cmd[:1] == ["trust"] and len(cmd) >= 2:
     if os.environ.get("TEST_FAIL_TRUST") == "1":
         print("Failed to set trust: org.bluez.Error.Failed")
         raise SystemExit(1)
-    if cmd[1].upper() == "AA:BB:CC:DD:EE:03":
+    mac = cmd[1].upper()
+    if mac == "AA:BB:CC:DD:EE:03":
         write_s("speaker_trusted", "yes")
+    elif mac == "AA:BB:CC:DD:EE:04":
+        write_s("beacon_trusted", "yes")
     raise SystemExit(0)
 
 if cmd[:1] == ["untrust"] and len(cmd) >= 2:
@@ -442,6 +474,8 @@ if cmd[:1] == ["connect"] and len(cmd) >= 2:
         write_s("mouse_connected", "yes")
     elif mac == "AA:BB:CC:DD:EE:03":
         write_s("speaker_connected", "yes")
+    elif mac == "AA:BB:CC:DD:EE:04":
+        write_s("beacon_connected", "yes")
     raise SystemExit(0)
 
 if cmd[:1] == ["disconnect"] and len(cmd) >= 2:
@@ -451,6 +485,8 @@ if cmd[:1] == ["disconnect"] and len(cmd) >= 2:
     elif mac == "AA:BB:CC:DD:EE:02":
         write_s("mouse_connected", "no")
     elif mac == "AA:BB:CC:DD:EE:03":
+        if read_s("speaker_connected", "no") == "yes" and read_s("speaker_bonded", "") == "no":
+            write_s("speaker_paired", "no")
         write_s("speaker_connected", "no")
     raise SystemExit(0)
 
@@ -499,6 +535,7 @@ chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/rfkill" "$cli_tmp/bin/systemc
 
 bt_cli() {
   PATH="$cli_tmp/bin:$ROOT/bin:$PATH" TEST_STATE_DIR="$BT_STATE_DIR" \
+    XDG_RUNTIME_DIR="${TEST_RUNTIME_DIR:-$BT_STATE_DIR}" \
     OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 "$ROOT/bin/omarchy-bluetooth" "$@"
 }
 
@@ -573,6 +610,161 @@ PY
 grep -q "bluetoothctl trust AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "pair trusts device"
 grep -q "bluetoothctl --timeout 20 connect AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "pair connects device"
 pass "bluetooth CLI pair pairs, trusts, and connects a device resolved by name"
+
+mkdir -m 0777 "$cli_tmp/shared-runtime"
+: >"$BT_STATE_DIR/bt.log"
+status=0
+err=$(TEST_RUNTIME_DIR="$cli_tmp/shared-runtime" bt_cli pair "JBL Go 3" 2>&1) || status=$?
+(( status == 1 )) || fail "pair should reject a writable shared runtime directory" "$err"
+grep -q "requires a user-owned runtime directory" <<<"$err" || fail "pair should report the invalid runtime directory" "$err"
+grep -Eq '^bluetoothctl (trust|--timeout 20 connect)' "$BT_STATE_DIR/bt.log" &&
+  fail "pair should leave the device alone when it cannot acquire a safe lock"
+pass "bluetooth CLI pair requires a private runtime directory for locking"
+
+printf 'no\n' >"$BT_STATE_DIR/pairable"
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_bonded"
+printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
+printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
+: >"$BT_STATE_DIR/bt.log"
+status=0
+err=$(TEST_MISSING_PAIRABLE=1 bt_cli pair "JBL Go 3" 2>&1) || status=$?
+if (( status != 1 )) || [[ $err != *"could not read pairability of the default Bluetooth adapter"* ]] ||
+  grep -Eq '^bluetoothctl (--timeout [0-9]+ )?(pair|pairable|trust|connect) ' "$BT_STATE_DIR/bt.log"; then
+  fail "pair leaves Bluetooth alone when the default adapter's pairability is unknown" "$err"
+fi
+pass "bluetooth CLI pair requires a known pairability state on the default adapter"
+
+: >"$BT_STATE_DIR/bt.log"
+status=0
+err=$(TEST_FAIL_PAIRABLE_RESTORE=1 bt_cli pair "JBL Go 3" 2>&1) || status=$?
+if (( status != 1 )) || [[ $err != *"could not restore Bluetooth pairability"* ]] ||
+  grep -Eq '^bluetoothctl (--timeout [0-9]+ )?(trust|connect) ' "$BT_STATE_DIR/bt.log"; then
+  fail "pair reports a failed adapter restore before trusting or connecting" "$err"
+fi
+pass "bluetooth CLI pair reports a failed adapter restore"
+
+printf 'no\n' >"$BT_STATE_DIR/pairable"
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_bonded"
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli pair "JBL Go 3" --json)
+python3 - "$out" "$BT_STATE_DIR/bt.log" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["bonded"] is True and d["trusted"] is True and d["connected"] is True, d
+lines = [line.strip() for line in open(sys.argv[2], encoding="utf-8")]
+on_idx = lines.index("bluetoothctl pairable on")
+pair_idx = lines.index("bluetoothctl --timeout 20 pair AA:BB:CC:DD:EE:03")
+off_idx = lines.index("bluetoothctl pairable off")
+assert on_idx < pair_idx < off_idx, lines
+PY
+[[ $(cat "$BT_STATE_DIR/pairable") == "no" ]] || fail "pair restores pairable off after enabling it"
+pass "bluetooth CLI pair temporarily enables pairable mode when controller is not pairable"
+
+printf 'yes\n' >"$BT_STATE_DIR/pairable"
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_bonded"
+printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
+printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli pair "JBL Go 3" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["bonded"] is True and d["trusted"] is True and d["connected"] is True, d
+PY
+grep -q "bluetoothctl pairable off" "$BT_STATE_DIR/bt.log" &&
+  fail "pair should not disable pairable when controller started pairable" "$(cat "$BT_STATE_DIR/bt.log")"
+[[ $(cat "$BT_STATE_DIR/pairable") == "yes" ]] || fail "pair keeps controller pairable when already pairable"
+pass "bluetooth CLI pair leaves pairable enabled when controller started pairable"
+
+printf 'no\n' >"$BT_STATE_DIR/pairable"
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_bonded"
+printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
+printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
+: >"$BT_STATE_DIR/bt.log"
+status=0
+err=$(TEST_UNBONDED_PAIR=1 bt_cli pair "JBL Go 3" 2>&1) || status=$?
+(( status == 1 )) || fail "pair should fail when BlueZ pairs without bonding" "got $status: $err"
+grep -q "without bonding" <<<"$err" || fail "pair should report bonding failure" "$err"
+grep -q "bluetoothctl trust AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" &&
+  fail "pair must not trust an unbonded device" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -q "bluetoothctl --timeout 20 connect AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" &&
+  fail "pair must not connect an unbonded device" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "bluetoothctl pairable on" "$BT_STATE_DIR/bt.log" || fail "pair enables pairable before pairing"
+grep -qx "bluetoothctl pairable off" "$BT_STATE_DIR/bt.log" || fail "pair restores pairable off on bonding failure"
+[[ $(cat "$BT_STATE_DIR/pairable") == "no" ]] || fail "pair restores pairable state on bonding failure"
+[[ $(cat "$BT_STATE_DIR/speaker_trusted") == "no" ]] || fail "unbonded device must remain untrusted"
+pass "bluetooth CLI pair rejects non-bonded pairing without trusting or connecting and restores pairable"
+
+out=$(bt_cli connect "JBL Go 3" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["connected"] is True and d["trusted"] is False, d
+PY
+pass "bluetooth CLI connect does not trust a temporary pairing"
+
+# Disconnecting a temporary pair lets BlueZ negotiate a bond.
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli pair "JBL Go 3" --json) || fail "pair should repair a temporary pairing"
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["bonded"] is True and d["trusted"] is True and d["connected"] is True, d
+PY
+grep -qx "bluetoothctl --timeout 20 pair AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" ||
+  fail "pair retries pairing when device is paired without bonding" "$(cat "$BT_STATE_DIR/bt.log")"
+[[ $(cat "$BT_STATE_DIR/pairable") == "no" ]] || fail "re-pair restores pairable off"
+pass "bluetooth CLI pair re-pairs a device that was paired without bonding"
+
+printf 'no\n' >"$BT_STATE_DIR/pairable"
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_bonded"
+printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
+printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
+printf 'no\n' >"$BT_STATE_DIR/beacon_paired"
+printf 'no\n' >"$BT_STATE_DIR/beacon_bonded"
+printf 'no\n' >"$BT_STATE_DIR/beacon_trusted"
+printf 'no\n' >"$BT_STATE_DIR/beacon_connected"
+: >"$BT_STATE_DIR/bt.log"
+TEST_PAIR_DELAY=0.25 bt_cli pair "JBL Go 3" --json >"$BT_STATE_DIR/pair1.out" 2>"$BT_STATE_DIR/pair1.err" &
+pid1=$!
+TEST_PAIR_DELAY=0.25 bt_cli pair "AA:BB:CC:DD:EE:04" --json >"$BT_STATE_DIR/pair2.out" 2>"$BT_STATE_DIR/pair2.err" &
+pid2=$!
+status1=0
+wait "$pid1" || status1=$?
+status2=0
+wait "$pid2" || status2=$?
+(( status1 == 0 )) || fail "first overlapping pair should succeed" "$(cat "$BT_STATE_DIR/pair1.err")"
+(( status2 == 0 )) || fail "second overlapping pair should succeed" "$(cat "$BT_STATE_DIR/pair2.err")"
+python3 - "$BT_STATE_DIR/pair1.out" "$BT_STATE_DIR/pair2.out" "$BT_STATE_DIR/bt.log" <<'PY'
+import json, sys
+for path in sys.argv[1:3]:
+    d = json.loads(open(path, encoding="utf-8").read())
+    assert d["paired"] is True and d["bonded"] is True and d["trusted"] is True and d["connected"] is True, d
+events = [
+    line.strip()
+    for line in open(sys.argv[3], encoding="utf-8")
+    if line.strip().startswith(("bluetoothctl pairable ", "bluetoothctl --timeout 20 pair "))
+]
+assert len(events) == 6, events
+assert events[0] == "bluetoothctl pairable on", events
+assert events[2] == "bluetoothctl pairable off", events
+assert events[3] == "bluetoothctl pairable on", events
+assert events[5] == "bluetoothctl pairable off", events
+assert {events[1], events[4]} == {
+    "bluetoothctl --timeout 20 pair AA:BB:CC:DD:EE:03",
+    "bluetoothctl --timeout 20 pair AA:BB:CC:DD:EE:04",
+}, events
+PY
+[[ $(cat "$BT_STATE_DIR/pairable") == "no" ]] || fail "overlapping pairs restore pairable off"
+pass "bluetooth CLI pair serializes overlapping pair commands without disabling pairable mid-pair"
+
+printf 'yes\n' >"$BT_STATE_DIR/pairable"
+rm -f "$BT_STATE_DIR/speaker_bonded" "$BT_STATE_DIR"/beacon_* "$BT_STATE_DIR"/pair[12].*
 
 out=$(bt_cli untrust "JBL Go 3" --json)
 python3 - "$out" <<'PY'
