@@ -447,7 +447,7 @@ rm -f "$brave_flags"
 mkdir -p "$test_tmp/etc"
 printf '%s\n' "--user-data-dir=$test_tmp/custom profile" >"$test_tmp/etc/brave-flags.conf"
 run_prewarm
-[[ ! -e $prewarm_log ]] || fail "a custom Brave data directory from /etc is prewarmed"
+[[ -e $prewarm_log ]] || fail "a flags file Brave does not read disables prewarming"
 rm -f "$test_tmp/etc/brave-flags.conf"
 run_prewarm CHROME_USER_DATA_DIR="$test_tmp/custom profile"
 [[ ! -e $prewarm_log ]] || fail "a data directory from the environment is prewarmed"
@@ -455,6 +455,10 @@ run_prewarm CHROME_CONFIG_HOME="$test_tmp/custom config"
 [[ ! -e $prewarm_log ]] || fail "a config directory from the environment is prewarmed"
 
 printf '[Desktop Entry]\nExec=chromium %%U\n' >"$XDG_DATA_HOME/applications/prewarm.desktop"
+printf '%s\n' "--user-data-dir=$test_tmp/custom profile" >"$test_tmp/etc/chromium-flags.conf"
+run_prewarm
+[[ ! -e $prewarm_log ]] || fail "a custom Chromium data directory from /etc is prewarmed"
+rm -f "$test_tmp/etc/chromium-flags.conf"
 run_prewarm CHROMIUM_USER_FLAGS='--user-data-dir="/example/custom profile"'
 [[ ! -e $prewarm_log ]] || fail "a data directory supplied in Chromium's environment flags is prewarmed"
 
