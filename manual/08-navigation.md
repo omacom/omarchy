@@ -120,6 +120,8 @@ Unless you set a background, the icons stand bare on an empty workspace, and on 
 
 To turn the dock off, use _Appearance > Dock > Dock Visibility > Disable Dock_ or `omarchy dock visibility off`.
 
+Changing dock position slides it out through the old screen edge and back in through the selected edge. Auto-hide uses a 250 ms reveal and 170 ms dismissal. All motion respects the shared animation toggle.
+
 ### Grouping windows
 
 A group is several windows sharing one tile, like tabs. You group windows using `Super + G`. Once you're in a group, every window you start while that's active will belong to the group. You can move between these grouped windows using `Super + Ctrl + Arrow Left/Right` or `Super + Alt + 1/2/3/4` to go directly to grouped windows in order.
