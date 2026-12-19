@@ -375,3 +375,139 @@ machine
 PACMAN_STATUS=1 SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setting up hibernation after an update" "$(<"$rtmp/out")"
 [[ -f $policy ]] || fail "setting hibernation up again pauses it until the replaced kernel reboots"
 pass "re-enabling hibernation before reboot restores the kernel pause"
+
+# Resume entries on Limine, from a fixture limine.conf. The image is checked by
+# lsinitcpio in reality; the stub reports what each fixture UKI holds. LoaderInfo
+# is what the boot loader that started this boot writes about itself. The
+# running command line, the probe's stamp and the lock stay in the scratch
+# directory too.
+esp=$rtmp/esp
+efivars=$rtmp/efivars
+mkdir -p "$esp/EFI/Linux" "$efivars"
+export OMARCHY_PROC_CMDLINE=$rtmp/proc-cmdline OMARCHY_HIBERNATION_ONESHOT_STAMP=$rtmp/oneshot-ok OMARCHY_HIBERNATION_RESUME_LOCK=$rtmp/resume.lock
+echo "quiet splash" >"$OMARCHY_PROC_CMDLINE"
+efivar() { { printf '\x07\x00\x00\x00'; printf '%s' "$2" | iconv -f UTF-8 -t UTF-16LE; printf '\x00\x00'; } >"$efivars/$1-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"; }
+efivar LoaderInfo "Limine 12.11.3"
+cat >"$esp/limine.conf" <<'CONF'
+/+Omarchy
+  //linux-omarchy
+  comment: Kernel version: 7.3.6-18-omarchy
+  path: boot():/EFI/Linux/live-new.efi#abc
+  //linux-old
+  comment: Kernel version: 7.3.6-17-omarchy
+  path: boot():/EFI/Linux/live-old.efi#abc
+  //Snapshots
+     ///2026-12-16 21:28:03
+     ////linux-omarchy
+     comment: Kernel version: 7.3.6-17-omarchy
+     path: boot():/EFI/Linux/snap-old.efi#abc
+     ///2026-12-10 08:00:00
+     ////linux-omarchy
+     comment: Kernel version: 7.3.6-17-omarchy
+     path: boot():/EFI/Linux/snap-older.efi#abc
+CONF
+cp "$esp/limine.conf" "$rtmp/limine.conf.full"
+touch "$esp"/EFI/Linux/{live-new,live-old,snap-old,snap-older}.efi
+cat >"$rtmp/bin/lsinitcpio" <<'SH'
+#!/bin/bash
+case ${2##*/} in
+  live-new.efi) echo "==> Kernel: 7.3.6-18-omarchy" ;;
+  *) echo "==> Kernel: 7.3.6-17-omarchy" ;;
+esac
+[[ -z ${IMAGE_CMDLINE:-} ]] || echo "==> Command line: $IMAGE_CMDLINE"
+[[ -n ${NO_RESUME:-} ]] || echo "  udev resume"
+SH
+printf '#!/bin/bash\n[[ -n ${FAKE_UNAME:-} ]] && echo "$FAKE_UNAME" || exec /usr/bin/uname "$@"\n' >"$rtmp/bin/uname"
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/logger"
+chmod +x "$rtmp/bin/lsinitcpio" "$rtmp/bin/uname" "$rtmp/bin/logger"
+entry() {
+  env PATH="$rtmp/bin:$ROOT/bin:$PATH" OMARCHY_LIMINE_ESP="$esp" OMARCHY_EFIVARS_DIR="$efivars" \
+    "$ROOT/bin/omarchy-hibernation-resume-entry" "$@"
+}
+live=Omarchy/linux-old
+snapshot="Omarchy/Snapshots/2026-12-16 21:28:03/linux-omarchy"
+
+[[ $(entry find 7.3.6-17-omarchy) == "$live" ]] || fail "a live entry for the running kernel wins over snapshots" "$(entry find 7.3.6-17-omarchy)"
+sed -i '/live-old.efi/s/.*/  path: boot():\/EFI\/Linux\/gone.efi#abc/' "$esp/limine.conf"
+[[ $(entry find 7.3.6-17-omarchy) == "$snapshot" ]] || fail "the newest snapshot is chosen when no live entry has the kernel" "$(entry find 7.3.6-17-omarchy)"
+if NO_RESUME=1 entry find 7.3.6-17-omarchy >/dev/null; then fail "an image without the resume hook is not an entry that can resume"; fi
+if entry find 7.3.6-99-omarchy >/dev/null; then fail "only an exact kernel match qualifies"; fi
+efivar LoaderInfo "systemd-boot 258"
+if entry find 7.3.6-17-omarchy >/dev/null; then fail "no entry is offered when systemd-boot started the machine"; fi
+rm "$efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+if entry find 7.3.6-17-omarchy >/dev/null; then fail "no entry is offered without EFI boot loader information"; fi
+efivar LoaderInfo "Limine 12.11.3"
+[[ $(entry next-kernel) == 7.3.6-18-omarchy ]] || fail "the next boot loads the first kernel entry" "$(entry next-kernel)"
+pass "resume entry selection: live over snapshot, newest first, exact kernel, resume hook, started by Limine"
+
+# An entry must look for the image where this boot does: a snapshot from before
+# the swapfile was made again carries a stale resume_offset.
+older="Omarchy/Snapshots/2026-12-10 08:00:00/linux-omarchy"
+cp "$esp/limine.conf" "$rtmp/limine.conf.saved"
+echo "quiet resume=/dev/mapper/root resume_offset=100 splash" >"$OMARCHY_PROC_CMDLINE"
+sed -i -e '/snap-old.efi/a\     cmdline: quiet resume=/dev/mapper/root resume_offset=99' \
+  -e '/snap-older.efi/a\     cmdline: resume_offset=100 quiet resume=/dev/mapper/root' "$esp/limine.conf"
+[[ $(entry find 7.3.6-17-omarchy) == "$older" ]] || fail "an entry with another resume_offset is skipped" "$(entry find 7.3.6-17-omarchy)"
+sed -i '/snap-old.efi/{n;d}' "$esp/limine.conf"
+[[ $(IMAGE_CMDLINE="resume=/dev/mapper/root resume_offset=100" entry find 7.3.6-17-omarchy) == "$snapshot" ]] ||
+  fail "without a cmdline line the image's own command line counts"
+[[ $(IMAGE_CMDLINE="quiet" entry find 7.3.6-17-omarchy) == "$older" ]] ||
+  fail "an image whose command line has no resume parameters is skipped"
+echo "resume=/dev/mapper/root resume_offset=100 quiet resume=/dev/mapper/root resume_offset=100" >"$OMARCHY_PROC_CMDLINE"
+[[ $(IMAGE_CMDLINE="resume=/dev/mapper/root resume_offset=100" entry find 7.3.6-17-omarchy) == "$snapshot" ]] ||
+  fail "a parameter repeated on this boot's command line still matches"
+echo "quiet splash" >"$OMARCHY_PROC_CMDLINE"
+[[ $(IMAGE_CMDLINE="quiet" entry find 7.3.6-17-omarchy) == "$snapshot" ]] ||
+  fail "a boot without resume= compares nothing"
+cp "$rtmp/limine.conf.saved" "$esp/limine.conf"
+pass "resume entry selection: the entry's resume parameters match this boot's"
+
+# The one-shot variable: attributes, then the entry as UTF-16LE with a NUL.
+oneshot=$efivars/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+entry set Ab || fail "setting the one-shot entry"
+[[ $(od -An -tx1 -v "$oneshot" | tr -d ' \n') == 07000000410062000000 ]] ||
+  fail "the one-shot variable is attributes, UTF-16LE and a NUL" "$(od -An -tx1 -v "$oneshot")"
+[[ $(entry pending) == Ab ]] || fail "the pending one-shot reads back" "$(entry pending)"
+entry clear
+[[ ! -e $oneshot && -z $(entry pending) ]] || fail "clearing removes the one-shot variable"
+pass "the one-shot entry round-trips through set, pending and clear"
+
+# A probe leaves nothing pending, reports a write that fails, never touches
+# another tool's one-shot, and writes once per boot.
+printf '#!/bin/bash\n[[ -n ${DD_FAIL:-} ]] && exit 1\nexec /usr/bin/dd "$@"\n' >"$rtmp/bin/dd"
+chmod +x "$rtmp/bin/dd"
+stamp=$OMARCHY_HIBERNATION_ONESHOT_STAMP
+if DD_FAIL=1 entry probe Ab; then fail "a probe reports a one-shot that cannot be written"; fi
+[[ ! -e $oneshot && ! -e $stamp ]] || fail "a failed probe leaves no one-shot and no stamp behind"
+entry probe Ab || fail "a probe succeeds when the one-shot can be written"
+[[ ! -e $oneshot && -e $stamp ]] || fail "a probe leaves no one-shot behind and records its success"
+DD_FAIL=1 entry probe Ab || fail "a probe that succeeded this boot is not repeated"
+rm -f "$stamp"
+entry set omarchy-restore
+DD_FAIL=1 entry probe Ab || fail "a probe leaves another tool's pending one-shot alone"
+[[ $(entry pending) == omarchy-restore ]] || fail "a probe keeps another tool's one-shot" "$(entry pending)"
+entry clear
+# The sleep hook holds the lock while it finds and sets the entry.
+flock "$OMARCHY_HIBERNATION_RESUME_LOCK" bash -c 'touch "$1"; sleep 1' _ "$rtmp/locked" &
+until [[ -e $rtmp/locked ]]; do sleep 0.05; done
+start=${EPOCHREALTIME/./}
+entry probe Ab || fail "a probe waits for the lock and then succeeds"
+(( ${EPOCHREALTIME/./} - start > 500000 )) || fail "a probe waits while the lock is held"
+wait
+rm -f "$stamp"
+pass "probing the one-shot entry leaves nothing behind, respects a pending one, runs once per boot and waits for the lock"
+
+# A BootNext other than this boot's entry (a boot-switch trial of systemd-boot)
+# means the next boot is not Limine, so no one-shot is offered; BootNext equal to
+# BootCurrent, or none, is no obstacle.
+bootvar() { { printf '\x07\x00\x00\x00'; printf "$(printf '\\x%02x\\x%02x' $(($2 & 255)) $(($2 >> 8)))"; } >"$efivars/$1-8be4df61-93ca-11d2-aa0d-00e098032b8c"; }
+bootvar BootCurrent 1
+bootvar BootNext 1
+[[ $(entry find 7.3.6-17-omarchy) == "$snapshot" ]] || fail "a BootNext equal to BootCurrent leaves the entry offered"
+bootvar BootNext 2
+if entry find 7.3.6-17-omarchy >/dev/null; then fail "no entry is offered while another boot entry is next"; fi
+if entry set Ab; then fail "no one-shot is written while another boot entry is next"; fi
+rm "$efivars/BootNext-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+[[ $(entry find 7.3.6-17-omarchy) == "$snapshot" ]] || fail "without BootNext the entry is offered"
+rm "$efivars/BootCurrent-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+pass "a pending BootNext for another entry withholds the Limine one-shot"
