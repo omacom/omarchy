@@ -24,11 +24,13 @@ printf '#!/bin/bash\nexit "${PACMAN_STATUS:-0}"\n' >"$rtmp/bin/pacman"
 sed -e "s|/sys/power/|$rtmp/sys/|g" \
   -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/usr/bin/omarchy-hibernation-kernel-guard|$rtmp/bin/omarchy-hibernation-kernel-guard|g" \
+  -e "s|/usr/bin/omarchy-hibernation-kernel-reconcile|$rtmp/bin/omarchy-hibernation-kernel-reconcile|g" \
   -e "s|/etc/pacman.d|$rtmp/pacman.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|/swap/swapfile|$rtmp/swapfile|g" \
   -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
   -e "s|/etc/systemd/system|$rtmp/systemd|g" \
+  -e "s|/etc/default/limine|$rtmp/default-limine|g" \
   -e "s|/var/lib/omarchy|$rtmp/var-lib|g" \
   "$ROOT/bin/omarchy-hibernation-setup" >"$rtmp/setup"
 
@@ -99,6 +101,7 @@ setup() {
   env PATH="$rtmp/bin:$ROOT/bin:$PATH" SYSTEMCTL_LOG="$rtmp/systemctl" SWAP_FILE_PATH="$rtmp/swapfile" SWAP_SOURCE="$SWAP_SOURCE" SWAP_UUID="${SWAP_UUID-$uuid}" \
     OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
     DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" REBUILD_RESULT="${REBUILD_RESULT:-ok}" \
+    OMARCHY_HIBERNATION_PAUSE_FILE="$policy" OMARCHY_HIBERNATION_SLEEP_HOOK="$rtmp/sleep/omarchy-hibernation-resume-kernel" OMARCHY_LIMINE_ESP="$rtmp/esp" OMARCHY_EFIVARS_DIR="$rtmp/efivars" \
     bash "$rtmp/setup" "$@" >"$rtmp/out" 2>&1
 }
 
@@ -150,7 +153,10 @@ rm -rf "$rtmp/systemd" && mkdir -p "$rtmp/systemd" && : >"$rtmp/systemctl"
 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "setup converts an always-on swapfile" "$(<"$rtmp/out")"
 grep -Fqx "$rtmp/swapfile none swap noauto,pri=0 0 0" "$rtmp/fstab" &&
   [[ -f $rtmp/systemd/omarchy-hibernate-swap.service && -f $rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf ]] &&
-  grep -Fqx "enable omarchy-hibernate-swap.service" "$rtmp/systemctl" ||
+  grep -Fqx "enable omarchy-hibernate-swap.service" "$rtmp/systemctl" &&
+  grep -Fqx "enable --now omarchy-hibernation-reconcile.path" "$rtmp/systemctl" &&
+  [[ -f $rtmp/systemd/omarchy-hibernation-reconcile.path && -f $rtmp/systemd/omarchy-hibernation-reconcile.service &&
+    -f $rtmp/pacman.d/hooks/95-omarchy-hibernation-resume.hook && -x $rtmp/sleep/omarchy-hibernation-resume-kernel ]] ||
   fail "setup keeps an always-on swapfile for hibernation alone" "$(cat "$rtmp/fstab" "$rtmp/systemctl" "$rtmp/out")"
 pass "setup keeps an always-on swapfile for hibernation alone"
 
@@ -242,6 +248,7 @@ sed -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|SWAP_SUBVOLUME=\"/swap\"|SWAP_SUBVOLUME=\"$rtmp/swap\"|g" \
   -e "s|/etc/systemd/system|$rtmp/systemd|g" \
+  -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
   -e "s|/var/lib/omarchy|$rtmp/var-lib|g" \
   "$ROOT/bin/omarchy-hibernation-remove" >"$rtmp/remove"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/gum"
@@ -250,7 +257,10 @@ chmod +x "$rtmp/bin/gum" "$rtmp/bin/swapoff"
 machine "$uuid_line"
 kernel_hook=$rtmp/pacman.d/hooks/90-omarchy-hibernation-kernel.hook
 mkdir -p "${policy%/*}" "${kernel_hook%/*}"
-touch "$policy" "$kernel_hook"
+touch "$policy" "$kernel_hook" "${kernel_hook%/*}/95-omarchy-hibernation-resume.hook"
+mkdir -p "$rtmp/sleep" "$rtmp/systemd/omarchy-hibernation-reconcile.path.d"
+touch "$rtmp/sleep/omarchy-hibernation-resume-kernel" "$rtmp/systemd/omarchy-hibernation-reconcile.path" \
+  "$rtmp/systemd/omarchy-hibernation-reconcile.service" "$rtmp/systemd/omarchy-hibernation-reconcile.path.d/esp.conf"
 mkdir -p "$rtmp/var-lib"
 : >"$rtmp/var-lib/hibernation-resume-rebuild"
 mkdir -p "$rtmp/systemd/systemd-logind.service.d"
@@ -268,6 +278,10 @@ fi
 pass "hibernation stays paused when removal fails"
 remove_hibernation || fail "hibernation remove succeeds" "$(<"$rtmp/out")"
 [[ ! -e $kernel_hook && ! -e $policy ]] || fail "removing hibernation removes its kernel hook and pause"
+[[ ! -e ${kernel_hook%/*}/95-omarchy-hibernation-resume.hook && ! -e $rtmp/sleep/omarchy-hibernation-resume-kernel &&
+  ! -e $rtmp/systemd/omarchy-hibernation-reconcile.path && ! -e $rtmp/systemd/omarchy-hibernation-reconcile.service &&
+  ! -e $rtmp/systemd/omarchy-hibernation-reconcile.path.d ]] ||
+  fail "removing hibernation removes the resume hook, sleep hook and path unit"
 [[ ! -e $rtmp/mkinitcpio.conf.d/omarchy_resume.conf && ! -e $drop_in && ! -e $rtmp/var-lib/hibernation-resume-rebuild ]] ||
   fail "hibernation remove deletes resume hook, Limine drop-in, and pending rebuild marker"
 [[ $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
