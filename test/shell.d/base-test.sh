@@ -69,6 +69,9 @@ require_command() {
   command -v "$command" >/dev/null || fail "required command is available: $command"
 }
 
+# Negative `rg` guards treat command-not-found as no match; fail closed here.
+require_command rg
+
 # WAYLAND_DISPLAY proves the variable was inherited, not that the compositor
 # answers. Sandboxes pass the environment through while blocking
 # $XDG_RUNTIME_DIR, so Quickshell clears a bare variable check and then aborts
