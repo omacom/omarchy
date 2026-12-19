@@ -499,8 +499,29 @@ if [[ $THEME_HEADLESS != "1" && $OMARCHY_THEME_SKIP_BACKGROUND != "1" ]]; then
   fi
 fi
 
+# Only the stock Kitty template is safe to repaint. Switching to or from a
+# custom kitty.conf can also change the font, padding or other settings.
+kitty_colors_only=0
+if [[ ! -f $NEXT_THEME_PATH/kitty.conf && ! -f $HOME/.config/omarchy/themed/kitty.conf.tpl &&
+      ! -f $USER_THEMES_PATH/$PREVIOUS_THEME_NAME/kitty.conf && ! -f $OMARCHY_THEMES_PATH/$PREVIOUS_THEME_NAME/kitty.conf ]]; then
+  kitty_colors_only=1
+fi
+
 # Generate dynamic configs
 omarchy-theme-set-templates
+
+# The previous template or theme may have been deleted since it was applied.
+# Compare the generated files with just the stock palette values elided.
+if (( kitty_colors_only )) && ! awk '
+  /^[[:space:]]*(#|$)/ { next }
+  NF == 2 && $2 ~ /^#[[:xdigit:]]{6}$/ &&
+    $1 ~ /^(foreground|background|selection_foreground|selection_background|cursor|cursor_text_color|active_border_color|active_tab_background|color([0-9]|1[0-5]))$/ { $0 = $1 }
+  FILENAME == ARGV[1] { previous[++count] = $0; next }
+  $0 != previous[++line] { exit 1 }
+  END { if (line != count) exit 1 }
+' "$CURRENT_THEME_PATH/kitty.conf" "$NEXT_THEME_PATH/kitty.conf" 2>/dev/null; then
+  kitty_colors_only=0
+fi
 
 # Replacing the theme's still can cancel an active OWE intro even before the
 # background link changes. Present its cover before replacing either path.
@@ -643,7 +664,8 @@ if [[ $THEME_HEADLESS != "1" ]]; then
   if [[ -z $THEME_INTRO_TOKEN ]]; then
     visible_theme_commands+=(omarchy-restart-hyprctl)
   fi
-  run_parallel "${visible_theme_commands[@]}"
+  OMARCHY_KITTY_COLORS_ONLY=$kitty_colors_only OMARCHY_TERMINAL_THEME_GENERATION=$APPLIED_THEME_GENERATION \
+    run_parallel "${visible_theme_commands[@]}"
 
   # A switch from the theme picker, the menu or a script returns once what is
   # on screen has changed and leaves the rest running behind it, with its

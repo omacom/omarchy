@@ -2,13 +2,93 @@
 
 # omarchy:summary=Reload supported terminal emulators after config changes
 
+if [[ -v OMARCHY_KITTY_COLORS_ONLY ]]; then
+  # A slow color request must finish before the next theme paints its colors.
+  exec 8>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-terminal-retint.lock"
+  flock 8 || exit 1
+  # A queued full reload may still need to clear the previous theme's settings.
+  if [[ $OMARCHY_KITTY_COLORS_ONLY == "1" && -n $OMARCHY_TERMINAL_THEME_GENERATION &&
+    $(cat "$HOME/.local/state/omarchy/current/theme.generation" 2>/dev/null) != "$OMARCHY_TERMINAL_THEME_GENERATION" ]]; then
+    exit 0
+  fi
+fi
+
 if [[ -f ~/.config/alacritty/alacritty.toml ]]; then
   touch ~/.config/alacritty/alacritty.toml
 fi
 
-# pkill exits 1 when a terminal is not running: nothing to reload, not a failure.
-pkill -SIGUSR1 -x kitty
-(( $? <= 1 )) || exit $?
+kitty_conf="${KITTY_CONFIG_DIRECTORY:-${XDG_CONFIG_HOME:-$HOME/.config}/kitty}/kitty.conf"
+kitty_theme="$HOME/.local/state/omarchy/current/theme/kitty.conf"
+
+# set-colors ignores includes. Pass the theme first and personal overrides
+# second only when that matches the include order in the user's config.
+kitty_includes_theme_first() {
+  local key value first=true
+  while read -r key value || [[ -n $key ]]; do
+    [[ -z $key || $key == \#* ]] && continue
+    if [[ $first == "true" ]]; then
+      [[ $key == "include" && $value == "~/.local/state/omarchy/current/theme/kitty.conf" ]] || return 1
+      first=false
+    elif [[ $key == *include ]]; then
+      return 1
+    fi
+  done <"$kitty_conf"
+  [[ $first == "false" ]]
+}
+
+# Let Kitty reload itself when it started with a different config or override.
+kitty_uses_session_config() {
+  local pid=$1 entry instance_home="" instance_xdg_config="" instance_kitty_config=""
+  local -a args=()
+  mapfile -d '' -t args 2>/dev/null <"/proc/$pid/cmdline" || return 1
+  (( ${#args[@]} > 0 )) || return 1
+  set -- "${args[@]:1}"
+  # The first positional argument starts the child command and its options.
+  while (( $# )); do
+    case ${1%%=*} in
+      -c*|-o*|--config|--override) return 1 ;;
+      --) break ;;
+      --class|--app-id|--os-window-tag|--name|-T|--title|-d|--working-directory|--directory|--instance-group|--listen-on|--start-as|--position)
+        if [[ $1 != *=* ]]; then
+          (( $# > 1 )) || return 1
+          shift
+        fi
+        ;;
+      -1|--single-instance|--hold|--detach|--wait-for-single-instance-window-close) ;;
+      -*) return 1 ;;
+      *) break ;;
+    esac
+    shift
+  done
+
+  while IFS= read -r -d '' entry; do
+    case $entry in
+      HOME=*) instance_home=${entry#*=} ;;
+      XDG_CONFIG_HOME=*) instance_xdg_config=${entry#*=} ;;
+      KITTY_CONFIG_DIRECTORY=*) instance_kitty_config=${entry#*=} ;;
+    esac
+  done 2>/dev/null <"/proc/$pid/environ" || return 1
+
+  [[ $instance_home == "$HOME" &&
+    "${instance_kitty_config:-${instance_xdg_config:-$instance_home/.config}/kitty}/kitty.conf" == "$kitty_conf" ]]
+}
+
+# A full reload resets interactive font zoom. Fall back per instance when
+# remote control is unavailable, and always reload on an explicit restart.
+if [[ $OMARCHY_KITTY_COLORS_ONLY == "1" && -n $XDG_RUNTIME_DIR && -f $kitty_conf && -f $kitty_theme ]] && kitty_includes_theme_first; then
+  for pid in $(pgrep -u "$UID" -x kitty); do
+    sock="$XDG_RUNTIME_DIR/omarchy-kitty-$pid"
+    if [[ -S $sock ]] && kitty_uses_session_config "$pid" &&
+      kitten @ --to "unix:$sock" set-colors --all --configured "$kitty_theme" "$kitty_conf" 2>/dev/null; then
+      continue
+    fi
+    pkill -SIGUSR1 -x -p "$pid" kitty
+    (( $? <= 1 )) || exit 1
+  done
+else
+  pkill -SIGUSR1 -x kitty
+  (( $? <= 1 )) || exit 1
+fi
 
 # Ghostty's SSH helper also runs as ghostty, but only the GUI handles reloads.
 pkill -SIGUSR2 --require-handler -x ghostty

@@ -291,3 +291,56 @@ for cmd in omarchy-restart-helix omarchy-restart-opencode omarchy-restart-termin
   done <"$sig_log"
 done
 pass "signal reloaders use exact pkill -x and tolerate absent/exiting processes"
+
+# Only a socketed Kitty using the session config can accept remote colors.
+kitty_conf="$home_dir/.config/kitty/kitty.conf"
+kitty_theme="$home_dir/.local/state/omarchy/current/theme/kitty.conf"
+mkdir -p "${kitty_conf%/*}" "${kitty_theme%/*}"
+cp "$ROOT/config/kitty/kitty.conf" "$kitty_conf"
+echo 'foreground #abcdef' >>"$kitty_conf"
+echo 'foreground #123456' >"$kitty_theme"
+cat >"$tmpdir/kitty-instance.sh" <<'FIXTURE'
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$1/omarchy-kitty-$$"
+read -r <"$1/kitty-instance-hold"
+FIXTURE
+mkfifo "$tmpdir/kitty-instance-hold"
+HOME="$home_dir" KITTY_CONFIG_DIRECTORY="${kitty_conf%/*}" bash "$tmpdir/kitty-instance.sh" "$tmpdir" -c &
+session_kitty=$!
+HOME="$home_dir" KITTY_CONFIG_DIRECTORY="${kitty_conf%/*}" bash -o errexit "$tmpdir/kitty-instance.sh" "$tmpdir" &
+overridden_kitty=$!
+HOME="$home_dir" KITTY_CONFIG_DIRECTORY="$home_dir/alternate-kitty" bash "$tmpdir/kitty-instance.sh" "$tmpdir" &
+alternate_kitty=$!
+bg_pids+=("$session_kitty" "$overridden_kitty" "$alternate_kitty")
+for pid in "$session_kitty" "$overridden_kitty" "$alternate_kitty"; do
+  for attempt in {1..100}; do
+    [[ -S $tmpdir/omarchy-kitty-$pid ]] && break
+    sleep 0.02
+  done
+  [[ -S $tmpdir/omarchy-kitty-$pid ]] || fail "Kitty fixture $pid has a socket"
+done
+printf '#!/bin/bash\nprintf "%%s\\n" %s %s %s %s\n' "$session_kitty" "$overridden_kitty" "$alternate_kitty" "$$" >"$sig_bin/pgrep"
+printf '#!/bin/bash\necho "$*" >>"$SIG_LOG"\n' >"$sig_bin/kitten"
+chmod +x "$sig_bin/kitten"
+reload_terminals() {
+  : >"$sig_log"
+  HOME="$home_dir" KITTY_CONFIG_DIRECTORY="${kitty_conf%/*}" XDG_RUNTIME_DIR="$tmpdir" SIG_LOG="$sig_log" \
+    PATH="$sig_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-restart-terminal"
+}
+OMARCHY_KITTY_COLORS_ONLY=1 reload_terminals
+grep -Fxq -- "@ --to unix:$tmpdir/omarchy-kitty-$session_kitty set-colors --all --configured $kitty_theme $kitty_conf" "$sig_log" ||
+  fail "the session Kitty applies personal colors after the theme" "$(cat "$sig_log")"
+for pid in "$overridden_kitty" "$alternate_kitty" "$$"; do
+  grep -qx -- "-SIGUSR1 -x -p $pid kitty" "$sig_log" || fail "Kitty $pid needs a full reload"
+done
+[[ $(grep -c 'set-colors' "$sig_log") == 1 ]] || fail "Kitty with alternate settings keeps its own colors"
+printf 'current\n' >"$home_dir/.local/state/omarchy/current/theme.generation"
+OMARCHY_KITTY_COLORS_ONLY=1 OMARCHY_TERMINAL_THEME_GENERATION=older reload_terminals
+[[ ! -s $sig_log ]] || fail "a superseded theme skips its palette update" "$(cat "$sig_log")"
+OMARCHY_KITTY_COLORS_ONLY=0 OMARCHY_TERMINAL_THEME_GENERATION=older reload_terminals
+grep -qx -- '-SIGUSR1 -x kitty' "$sig_log" || fail "a queued full reload still clears old Kitty settings" "$(cat "$sig_log")"
+reload_terminals
+grep -qx -- '-SIGUSR1 -x kitty' "$sig_log" || fail "an explicit restart reloads the full Kitty config"
+echo 'include personal.conf' >>"$kitty_conf"
+OMARCHY_KITTY_COLORS_ONLY=1 reload_terminals
+grep -qx -- '-SIGUSR1 -x kitty' "$sig_log" || fail "Kitty resolves additional includes itself"
+pass "Kitty preserves zoom for theme colors and reloads other configuration changes"
