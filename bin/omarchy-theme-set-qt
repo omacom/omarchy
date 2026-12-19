@@ -12,9 +12,15 @@ CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/qtengine/config.json"
 
 [[ -f $CONFIG ]] || exit 0
 
-COLORS_FILE="$HOME/.local/state/omarchy/current/theme/colors.toml"
+STATE_DIR="$HOME/.local/state/omarchy"
+COLORS_FILE="$STATE_DIR/current/theme/colors.toml"
 ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
 BREEZE_MARKER="# Managed by omarchy-theme-set-qt"
+
+# Theme switches and migrations can both enter this command.
+mkdir -p "$STATE_DIR"
+exec {qt_theme_lock}>"$STATE_DIR/theme-set-qt.lock"
+flock "$qt_theme_lock"
 
 write_icon_theme() {
   local icon_dir="$1"
@@ -22,17 +28,7 @@ write_icon_theme() {
   local index_file="$icon_dir/index.theme"
   local tmp
 
-  if [[ ! -d $icon_dir ]]; then
-    mkdir -p "$ICONS_DIR"
-    tmp=$(mktemp -d "$ICONS_DIR/.icon-theme.XXXXXX")
-    if ! mkdir -p "$tmp/16x16/actions" ||
-      ! printf '%s' "$desired" >"$tmp/index.theme" ||
-      ! chmod 755 "$tmp" "$tmp/16x16" "$tmp/16x16/actions" ||
-      ! chmod 644 "$tmp/index.theme" ||
-      ! mv -T "$tmp" "$icon_dir"; then
-      rm -rf "$tmp"
-      return 1
-    fi
+  if [[ -L $icon_dir || -L $index_file ]]; then
     return 0
   fi
 
@@ -47,7 +43,7 @@ write_icon_theme() {
     rm -f "$tmp"
     return 1
   fi
-  mv "$tmp" "$index_file"
+  mv -T "$tmp" "$index_file"
 }
 
 is_managed_breeze_override() {
@@ -85,7 +81,11 @@ ensure_dark_breeze_override() {
   local breeze_dir="$ICONS_DIR/breeze"
   local desired
 
-  if [[ -e $breeze_dir || -L $breeze_dir ]] && ! is_managed_breeze_override; then
+  if [[ -L $breeze_dir || ( -e $breeze_dir && ! -d $breeze_dir ) ]]; then
+    return 0
+  fi
+
+  if [[ -e $breeze_dir/index.theme || -L $breeze_dir/index.theme ]] && ! is_managed_breeze_override; then
     return 0
   fi
 

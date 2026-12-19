@@ -959,6 +959,13 @@ run_qt_sync
   fail "light qt sync removes its Breeze index and preserves user icons"
 pass "light qt sync removes its Breeze index and preserves user icons"
 
+printf 'mode = "dark"\n' >"$qt_theme_dir/colors.toml"
+run_qt_sync
+cmp -s "$qt_breeze_index" <(printf '%s' "$qt_expected_breeze_index") &&
+  cmp -s "$qt_breeze_dir/16x16/actions/custom.svg" <(printf 'custom icon\n') ||
+  fail "dark qt sync restores its Breeze index alongside user icons"
+pass "dark qt sync restores its Breeze index alongside user icons"
+
 mkdir -p "$qt_breeze_dir"
 printf '[Icon Theme]\nName=Custom Breeze\n' >"$qt_breeze_index"
 printf 'background = "#1a1b26"\nforeground = "#c0caf5"\n' >"$qt_theme_dir/colors.toml"
