@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Rebuild the boot images after an initramfs, kernel or command line change
-# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove
+# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] [--verify-limine] | --prebuilt | --pacman-install | --pacman-remove
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -10,6 +10,10 @@
 # plain initramfs per kernel, omarchy-boot-sync stores it as a boot image with
 # the command line in effect and publishes the images. Either way a failure
 # exits non-zero.
+#
+# --verify-limine requires evidence that Limine completed every image it
+# started. Image provisioning and its recovery migration use this before
+# marking the machine's boot image rebuilt.
 #
 # --pacman-install / --pacman-remove are the pacman hooks' entry points on
 # systemd-boot machines; --pacman-install reads the hook targets on stdin.
@@ -32,6 +36,7 @@ REBUILD_LOCK=${OMARCHY_BOOT_REBUILD_LOCK:-/run/omarchy-boot-rebuild.lock}
 PACMAN_LOCK=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck}
 PACMAN_LOCAL_DB=${OMARCHY_PACMAN_LOCAL_DB:-/var/lib/pacman/local}
 DEFER_ON_PACMAN=0
+VERIFY_LIMINE=0
 declare -A PREBUILT=()
 
 with_rebuild_lock() {
@@ -66,9 +71,21 @@ installed_kernels() {
 
 rebuild_limine() {
   local log status=0
-  log=$(mktemp)
+  log=$(mktemp) || return 1
   limine-mkinitcpio "$@" 2>&1 | tee "$log" || status=$?
-  if grep -q 'mkinitcpio failed for kernel' "$log"; then
+  if ((VERIFY_LIMINE)); then
+    # Limine can exit zero after a partial build or a failed entry update.
+    if ! sed 's/\x1b\[[0-9;]*m//g' "$log" | awk '
+      /^((==> )?(ERROR|Error|error)([^[:alnum:]_]|$)|Failed to |Command failed:|The file: |Invalid .*initrd=|Repeated hash mismatches|Kernel name: |FAT32 boot partition not found|Exception in thread |[^ ]+: line [0-9]+: +[0-9]+ )/ { failed = 1 }
+      /^Building UKI (fallback )?for / { uki++ }
+      /^Building (fallback )?initramfs for / { initramfs++ }
+      /^==> Unified kernel image generation successful/ { built_uki++ }
+      /^==> Initcpio image generation successful/ { built_initramfs++ }
+      END { exit (failed || uki + initramfs == 0 || built_uki < uki || built_initramfs < initramfs + uki) }
+    '; then
+      status=1
+    fi
+  elif grep -q 'mkinitcpio failed for kernel' "$log"; then
     status=1
   fi
   rm -f "$log"
@@ -209,6 +226,7 @@ case ${1:-} in
       PREBUILT[${2%%=*}]=${2#*=}
       shift
       ;;
+    --verify-limine) VERIFY_LIMINE=1 ;;
     *) kernels+=("$1") ;;
     esac
     shift
