@@ -984,3 +984,95 @@ sync_tight_esp >/dev/null || fail "sync runs once switch is active"
 ! grep -q '^snapshot-1	' "$test_tmp/store/entries" ||
   fail "once active, snapshot publishing returns to MAX_SNAPSHOTS" "$(cat "$test_tmp/store/entries")"
 pass "unfinished switch keeps recovery_snapshot published past MAX_SNAPSHOTS until active"
+
+# Non-Secure-Boot UKI verify checks loader.conf default (including beside an
+# XBOOTLDR partition) and rejects read-only boot partitions.
+verify_boot() {
+  env PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_BOOT_TEST=1 \
+    OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+    OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
+    OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
+    "$@" bash "$ROOT/bin/omarchy-boot-sync" verify
+}
+
+new_machine
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr"
+sync_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr"
+verify_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" >/dev/null ||
+  fail "non-Secure-Boot verify passes when UKI and loader.conf default match"
+
+printf 'default %s\n' "$(file_of stale)" >"$test_tmp/esp/loader/loader.conf"
+status=0
+out=$(verify_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" 2>&1) || status=$?
+(( status != 0 )) && [[ $out == *"loader.conf does not cleanly default to $(file_of live)"* ]] ||
+  fail "non-Secure-Boot verify catches a stale loader.conf default" "status=$status out=$out"
+
+verify_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" OMARCHY_BOOT_DEFER_DEFAULT=1 >/dev/null ||
+  fail "non-Secure-Boot verify skips loader.conf check when default is deferred"
+
+printf 'default %s\ndefault %s\n' "$(file_of stale)" "$(file_of live)" >"$test_tmp/esp/loader/loader.conf"
+status=0
+out=$(verify_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" 2>&1) || status=$?
+(( status != 0 )) && [[ $out == *"loader.conf does not cleanly default to $(file_of live)"* ]] ||
+  fail "non-Secure-Boot verify rejects duplicate default lines in loader.conf" "status=$status out=$out"
+
+rm -f "$test_tmp/esp/loader/loader.conf"
+status=0
+out=$(verify_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" 2>&1) || status=$?
+(( status != 0 )) && [[ $out == *"loader.conf does not cleanly default to $(file_of live)"* ]] ||
+  fail "non-Secure-Boot verify rejects a missing loader.conf" "status=$status out=$out"
+pass "non-Secure-Boot verify catches a missing, duplicate, or stale loader.conf default"
+
+printf 'default %s\n' "$(file_of live)" >"$test_tmp/esp/loader/loader.conf"
+cat >"$test_tmp/bin/findmnt" <<'SH'
+#!/bin/bash
+mp=""
+while (( $# )); do
+  if [[ $1 == "--mountpoint" ]]; then
+    mp=${2:-}
+    shift 2
+    continue
+  fi
+  shift
+done
+if [[ $mp == "$TEST_ESP" ]]; then
+  printf '%s\n' "$FINDMNT_ESP_OPTS"
+elif [[ $mp == "$TEST_BOOT" ]]; then
+  printf '%s\n' "$FINDMNT_BOOT_OPTS"
+else
+  exit 1
+fi
+SH
+chmod +x "$test_tmp/bin/findmnt"
+
+verify_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" OMARCHY_BOOT_CHECK_WRITABLE=1 \
+  TEST_ESP="$test_tmp/esp" TEST_BOOT="$test_tmp/xbootldr" \
+  FINDMNT_ESP_OPTS="rw,relatime,fmask=0077,dmask=0077,errors=remount-ro" \
+  FINDMNT_BOOT_OPTS="rw,relatime,fmask=0077,dmask=0077,errors=remount-ro" >/dev/null ||
+  fail "verify accepts rw mounts whose options include errors=remount-ro"
+
+status=0
+out=$(verify_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" OMARCHY_BOOT_CHECK_WRITABLE=1 \
+  TEST_ESP="$test_tmp/esp" TEST_BOOT="$test_tmp/xbootldr" \
+  FINDMNT_ESP_OPTS="ro,relatime,fmask=0077,dmask=0077,errors=remount-ro" \
+  FINDMNT_BOOT_OPTS="rw,relatime,fmask=0077,dmask=0077,errors=remount-ro" 2>&1) || status=$?
+(( status != 0 )) && [[ $out == *"$test_tmp/esp is mounted read-only"* ]] ||
+  fail "verify rejects a read-only ESP" "status=$status out=$out"
+
+status=0
+out=$(verify_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" OMARCHY_BOOT_CHECK_WRITABLE=1 \
+  TEST_ESP="$test_tmp/esp" TEST_BOOT="$test_tmp/xbootldr" \
+  FINDMNT_ESP_OPTS="rw,relatime,ro,fmask=0077,dmask=0077,errors=remount-ro" \
+  FINDMNT_BOOT_OPTS="rw,relatime,fmask=0077,dmask=0077,errors=remount-ro" 2>&1) || status=$?
+(( status != 0 )) && [[ $out == *"$test_tmp/esp is mounted read-only"* ]] ||
+  fail "verify rejects a superblock remount-ro ESP" "status=$status out=$out"
+
+status=0
+out=$(verify_boot env OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr" OMARCHY_BOOT_CHECK_WRITABLE=1 \
+  TEST_ESP="$test_tmp/esp" TEST_BOOT="$test_tmp/xbootldr" \
+  FINDMNT_ESP_OPTS="rw,relatime,fmask=0077,dmask=0077,errors=remount-ro" \
+  FINDMNT_BOOT_OPTS="ro,relatime,fmask=0077,dmask=0077,errors=remount-ro" 2>&1) || status=$?
+(( status != 0 )) && [[ $out == *"$test_tmp/xbootldr is mounted read-only"* ]] ||
+  fail "verify rejects a read-only XBOOTLDR partition" "status=$status out=$out"
+pass "verify rejects read-only ESP or XBOOTLDR partitions while accepting errors=remount-ro on rw mounts"
