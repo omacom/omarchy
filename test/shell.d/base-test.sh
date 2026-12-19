@@ -23,6 +23,10 @@ export OMARCHY_PATH=$ROOT
 # this at a file of their own.
 export OMARCHY_LANGUAGE_FILE=$ROOT/test/.no-language
 
+# An SSH or agent shell can come without a UTF-8 locale, where bash counts and
+# quotes the symbols in titles and logos byte by byte.
+[[ $(locale charmap 2>/dev/null) == "UTF-8" ]] || export LC_ALL=C.UTF-8
+
 # Tests point HOME at a scratch directory, but a desktop session also exports
 # the XDG base directories, which would keep pointing at the real home: a
 # migration under test would then edit or delete the user's own files. Unset,
@@ -125,6 +129,14 @@ require_quickshell() {
   fi
   require_command jq
 }
+
+# A compositor test run directly from a desktop session starts over inside
+# test/headless's hidden nested Hyprland, as ./test/shell runs it, so it never
+# opens windows on the desktop someone is using.
+if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} != "1" && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" && $0 == *-test.sh ]] &&
+   grep -qE '^(require_compositor|require_quickshell)([[:space:]]|$)' "$0" && compositor_reachable; then
+  exec "$ROOT/test/headless" bash "$0" "$@"
+fi
 
 QML_FIXTURE_TMP=""
 QML_FIXTURE_PID=""
@@ -236,6 +248,15 @@ run_qml_fixture() {
   pass "$description"
 }
 
+# The shell runs some commands under `bash -lc`, and a login shell resets PATH
+# and OMARCHY_PATH from /etc/omarchy.conf, which would put the session's
+# checkout and its real commands ahead of the stubs in <dir>. Stub bash there
+# too, without the login.
+stub_login_shell() {
+  printf '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n' >"$1/bash"
+  chmod +x "$1/bash"
+}
+
 # A second Omarchy shell on a scratch copy of this checkout's shell/, with a
 # scratch HOME, for tests that drive or time the real shell. setup_scratch_shell
 # builds it and sets SCRATCH_ROOT (its OMARCHY_PATH), SCRATCH_HOME, SCRATCH_BIN
@@ -278,11 +299,7 @@ setup_scratch_shell() {
     printf '#!/bin/bash\nexit 0\n' >"$SCRATCH_BIN/$name"
     chmod +x "$SCRATCH_BIN/$name"
   done
-  # The shell runs some commands under `bash -lc`, and a login shell resets
-  # PATH and OMARCHY_PATH from /etc/omarchy.conf, which would put the
-  # session's checkout and its real commands back ahead of these stubs.
-  printf '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n' >"$SCRATCH_BIN/bash"
-  chmod +x "$SCRATCH_BIN/bash"
+  stub_login_shell "$SCRATCH_BIN"
 }
 
 # An empty scratch HOME, for a cold start: a launch writes session state (the

@@ -1,48 +1,75 @@
-# Kom godt i gang
+# Installation af Omarchy
 
-Omarchy installeres ved hjælp af en ISO. Du kan vælge mellem en installation på hele disken, som overtager hele drevet, eller en installation i ledig plads, som lægger Omarchy i den ikke-allokerede plads på et drev — det er sådan, du dual-booter ved siden af Windows eller et andet OS (se [installation med dual boot](50-dual-boot-install.md) — bemærk, at du først skal slå BitLocker fra i Windows). Uanset hvad er installationen som standard med fuld kryptering, og valget med hele disken vil slette det valgte drev, så sørg for at tage en backup, før du bruger et eksisterende drev!
+På en Apple Silicon Mac installerer du i stedet fra macOS, uden ISO eller USB-nøgle. Se [Omarchy til Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
-På en Apple Silicon Mac installerer du i stedet fra macOS, uden nogen ISO eller USB-nøgle. Se [Omarchy til Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+På andre understøttede maskiner installeres Omarchy fra en USB-nøgle på under et minut på de hurtigste moderne maskiner og højst 5 minutter selv på en ældre computer. Installationen er altid fuldt krypteret, og en installation på hele disken sletter det valgte drev, så sørg for at tage en backup, før du bruger et eksisterende drev!
 
-[Download Omarchy ISO'en](https://omarchy.org/) først, læg den på en USB-nøgle (brug [Rufus](https://rufus.ie/) på Windows, [balenaEtcher](https://etcher.balena.io/) på Mac eller [caligula](https://github.com/ifd3f/caligula) på Linux), og boot fra nøglen.
+1. [Download Omarchy-ISO'en](https://omarchy.org/) til din maskine (se [hvilken ISO](#which-iso) nedenfor).
+2. Læg den på en USB-nøgle. Brug [Rufus](https://rufus.ie/) på Windows, [balenaEtcher](https://etcher.balena.io/) på Mac eller [caligula](https://github.com/ifd3f/caligula) på Linux.
+3. Slå **Secure Boot** fra i dine UEFI-indstillinger (den firmware-skærm, som ældre pc'er kalder BIOS), men lad **TPM 2.0** være slået til. Omarchy understøtter Secure Boot, men selve USB-nøglen kan bare ikke starte med det slået til endnu, så du [sætter det op](49-security.md#secure-boot), når Omarchy er installeret.
+4. Start op fra nøglen.
+5. Besvar konfigurationsspørgsmålene, og bekræft dem sådan her:
 
-Slå **Secure Boot** fra i dine UEFI-indstillinger, før du booter fra USB-nøglen, men lad **TPM 2.0** være slået til. Du kan [opsætte Secure Boot](48-security.md#secure-boot), når Omarchy er installeret.
+![Installationsprogrammets oversigtstabel over dine svar, med Ja og "Nej, ret det" nedenunder](images/install-config.webp)
 
-Besvar derefter konfigurationsspørgsmålene, og bekræft dem sådan her:
+6. Vælg et drev til din installation, og læn dig tilbage og se installationsshowet køre.
 
- ![install-config](images/install-config.webp)
-
-Vælg derefter et drev til din installation, og læn dig tilbage og se installationsshowet køre. Det kan være færdigt på under et minut på de hurtigste moderne maskiner, men det bør ikke tage mere end 5 minutter selv på en ældre computer.
-
- ![install-done](images/install-done.webp)
+![Installationsprogrammet, der melder, at Omarchy blev installeret på 2.51 sekunder, med en Genstart nu-knap](images/install-done.webp)
 
 Nu er du klar til Omarchy!
 
+Er du ikke klar til at installere? Tryk på `Space` på installationsprogrammets velkomstskærm for at prøve hele Omarchy-skrivebordet uden at røre dine diske. Din maskines hardware og drivere sættes op til sessionen, så du kan teste Wi-Fi, lyd, temaer og apps for alvor.
+
+### Hvilken ISO
+
+Der findes tre ISO'er, så vælg den, der passer til din maskine:
+
+- **x86** til pc'er med en Intel- eller AMD-processor.
+- **ARM** til NVIDIA DGX Spark, RTX Spark-bærbare fra ASUS og Dell og Raspberry Pi 4.
+- **Snapdragon** til bærbare med en Qualcomm Snapdragon-processor.
+
+I Fastlandskina skal du i stedet downloade Kina-udgavens ISO'er fra [omarchy.cn](https://omarchy.cn/).
+
+### Hele disken eller dual boot
+
+Installationsprogrammet tilbyder to slags installation:
+
+- En **installation på hele disken** overtager hele drevet og sletter det.
+- En **installation i ledig plads** lægger Omarchy i den ikke-allokerede plads på et drev. Det er sådan, du dual booter ved siden af Windows eller et andet OS. Du skal først slå BitLocker fra i Windows. Se [dual-boot-installation](04-dual-boot-install.md).
+
 ### Brug et kablet eller 2.4ghz-tastatur!
 
-Krypteringen af hele disken lader dig ikke indtaste adgangskoden fra et Bluetooth-tastatur ved opstart. Ligesom du ikke kan bruge et Bluetooth-tastatur til at komme ind i BIOS på en PC. Du skal bruge et tastatur, der enten bruger en 2.4ghz-dongle eller et kabel (hvilket alligevel er meget rarere med hensyn til forsinkelse!). Jeg elsker personligt [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Krypteringen af hele disken lader dig ikke indtaste adgangskoden fra et Bluetooth-tastatur ved opstart, ligesom du ikke kan bruge et Bluetooth-tastatur til at komme ind i BIOS på en pc. Du skal bruge et tastatur, der enten bruger en 2.4ghz-dongle eller et kabel (hvilket alligevel er meget rarere, når det gælder forsinkelse!). Jeg er personligt vild med [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Installation til en anden ejer
 
-Hvis du sætter en maskine op til en anden — et familiemedlem, en ny medarbejder, en køber — bør du ikke besvare de personlige spørgsmål på deres vegne. Tryk på `Ctrl + C` på installatørens allerførste skærm (tastaturvalget), og Omarchy vil i stedet tilbyde at klargøre maskinen til en anden ejer. Systemet installeres med det samme, men al den personlige opsætning — tastaturlayout, brugernavn, adgangskode — udskydes, til maskinen booter første gang. Drevet er stadig krypteret, og den adgangskode, den nye ejer vælger ved den første boot, bliver også krypteringsadgangskoden. (En maskine, du allerede har brugt, kan også overdrages uden en geninstallation — se [nulstilling af computeren](48-security.md).)
+Hvis du sætter en maskine op til en anden (et familiemedlem, en ny medarbejder, en køber), skal du ikke besvare de personlige spørgsmål på deres vegne. Tryk på `Ctrl + C` på installationsprogrammets allerførste skærm (tastaturvalget), og Omarchy vil i stedet tilbyde at forberede maskinen til en anden ejer.
 
-### Installationer uden opsyn
+Systemet installeres med det samme, men hele den personlige opsætning (tastaturlayout, brugernavn, adgangskode) udskydes, indtil maskinen starter for første gang. Drevet er stadig krypteret, og den adgangskode, den nye ejer vælger ved den første opstart, bliver også krypteringsadgangskoden.
 
-ISO'en kan også installere helt af sig selv — intet tastatur, ingen guide — når den får sin konfiguration på et andet drev. Det er måden at behandle Omarchy som et basisimage til VM'er og maskinparker på. Se [installationer uden opsyn](51-unattended-installs.md).
+En maskine, du allerede har brugt, kan også overdrages uden en geninstallation. Se [nulstilling af computeren](49-security.md).
+
+### Uovervågede installationer
+
+ISO'en kan også installere helt af sig selv, uden tastatur og uden guide, når den får sin konfiguration på et andet drev. Det er måden at behandle Omarchy som et basisimage til VM'er og maskinparker på. Se [uovervågede installationer](06-unattended-installs.md).
 
 ### Kryptering
 
-Omarchy installeres altid med kryptering. Det er det sikre, ansvarlige valg for enhver computer, der overhovedet kan blive væk eller stjålet. Du vil ikke have, at nogen med adgang til din hardware kan få fat i dine data!
+Der er ingen mulighed for at installere uden kryptering. Det er det sikre, ansvarlige valg for enhver computer, der overhovedet kan blive væk eller stjålet. Du har ikke lyst til, at nogen med adgang til din hardware skal kunne få fat i dine data!
 
-Til en maskine, der skal boote, uden at nogen er der til at indtaste diskadgangskoden, som en fjernmaskine eller en, du har overladt til en agent, skal du i stedet slå [login uden adgangskode](48-security.md#passwordless-login) til.
+Til en maskine, der skal starte op, uden at nogen er der til at indtaste diskadgangskoden, som en fjernmaskine eller en, du har overladt til en agent, skal du i stedet slå [login uden adgangskode](49-security.md#passwordless-login) til.
 
 ### Sprog
 
-Omarchy taler 50 sprog — det samme sæt som omarchy.org — og engelsk er standarden. For at skifte skal du åbne Omarchy-menuen og gå til _Opsætning > Region > Sprog_, eller køre `omarchy language <code>` i en terminal (`omarchy language list` viser koderne). Menuen, skrivebordet og Omarchys egne notifikationer skifter sprog med det samme, og alle programmer, du åbner bagefter, følger også med. Programmer, der allerede var åbne, skifter, når du genstarter dem.
+Omarchy taler 50 sprog, det samme sæt som omarchy.org, og engelsk er standarden. For at skifte skal du åbne Omarchy-menuen og gå til _Opsætning > Region > Sprog_ eller køre `omarchy language <code>` i en terminal (`omarchy language list` viser koderne). Menuen, skrivebordet og Omarchys egne notifikationer skifter sprog med det samme, og alle apps, du åbner bagefter, følger også med. Apps, der allerede var åbne, skifter, når du genstarter dem.
 
-For at beholde sproget, men skrive datoer, tidspunkter, tal, penge, enheder og papirstørrelser, som en anden region gør (f.eks. engelsk med europæiske datoer og 24-timers ur), skal du vælge en region under _Opsætning > Region > Formater_, hvor hvert valg viser et eksempel, eller køre `omarchy region formats <code>` (`omarchy region formats list` viser koderne). _Samme som sprog_ går tilbage til sprogets egne formater. Som ved et sprogskift når det frem til de programmer, du åbner bagefter.
+![Omarchy-menuen, der skifter mellem engelsk, catalansk, græsk, polsk og singalesisk](images/language-menu.webp)
 
-Omarchy fås i to udgaver. Kina-udgaven har Omarchys Kina-spejle og programmer, der virker i Fastlandskina, i stedet for blokerede programmer, med deres genvejstaster; den globale udgave er alt det andet. Installatøren vælger Kina-udgaven ud fra en tidszone i Fastlandskina. For at skifte skal du vælge _Kina_ eller _Global_ under _Opsætning > Region > Udgave_, eller køre `omarchy region set cn` eller `omarchy region set global`. Det tilføjer udgavens programmer og genvejstaster og opdaterer systemet fra dens spejle med det samme; udviklerværktøjer som npm, pip og Go følger efter din næste genstart.
+For at beholde sproget, men skrive datoer, tider, tal, penge, enheder og papirstørrelser, som en anden region gør det (engelsk med europæiske datoer og 24-timers ur, for eksempel), skal du vælge en region under _Opsætning > Region > Formater_, hvor hvert valg viser et eksempel, eller køre `omarchy region formats <code>` (`omarchy region formats list` viser koderne). _Samme som sprog_ går tilbage til sprogets egne formater. Ligesom et sprogskift når det frem til de apps, du åbner bagefter.
+
+Omarchy findes i to udgaver. Kina-udgaven har Omarchys Kina-spejle (de servere, opdateringer downloades fra) og apps, der virker i Fastlandskina i stedet for blokerede, med deres genvejstaster. Den globale udgave er alt det andet. Installationsprogrammet vælger Kina-udgaven ud fra en fastlandskinesisk tidszone.
+
+For at skifte skal du vælge _Kina_ eller _Global_ under _Opsætning > Region > Udgave_ eller køre `omarchy region set cn` eller `omarchy region set global`. Det tilføjer udgavens apps og genvejstaster og opdaterer systemet fra dens spejle med det samme; udviklerværktøjer som npm, pip og Go følger efter din næste genstart.
 
 ### Hjælp, hvis du sidder fast
 

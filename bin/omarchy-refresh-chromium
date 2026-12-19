@@ -4,6 +4,7 @@
 
 # Refresh the Chromium configuration
 omarchy-refresh-config chromium-flags.conf
+omarchy-tailscale-bridge browsers
 
 # Install/refresh the native messaging hosts used by the bundled extensions
 omarchy-install-chromium-copy-url
