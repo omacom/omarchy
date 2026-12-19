@@ -148,6 +148,10 @@ other = [{"corked": False, "mute": False, "properties": {"application.name": "Br
 assert not otm.is_other_audio_playing(own + corked + muted + notif, own_mpv_pid=100)
 assert otm.is_other_audio_playing(own + other, own_mpv_pid=100)
 assert not otm.is_other_audio_playing(own + other, own_mpv_pid=100, ignore_apps=["brave"])
+
+# Perceptual fade curve compensates for mpv cubic volume scaling
+mid_fade = otm.ThemeMusicDaemon._perceptual_step(0.0, 50.0, 0.25)
+assert 30.0 < mid_fade < 35.0, mid_fade
 PY
 pass "theme music config precedence, overlays, cloned-theme safety, and auto-pause filters work"
 
@@ -232,7 +236,18 @@ PY
   run_music status --json | grep -q '"state": "paused"' || fail "pause switches daemon to paused state"
   run_music pause >/dev/null
   run_music status --json | grep -q '"state": "playing"' || fail "second pause resumes playback"
+
+  # Hot-swap to a second theme reuses the live mpv daemon without restarting it
+  cp "$wav_file" "$home/.config/omarchy/music/ipc-test-2.wav"
+  pid_before=$(run_music status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["playback"]["pid"])')
+  run_music play ipc-test-2 >/dev/null
+  status_swapped=$(run_music status --json)
+  pid_after=$(printf '%s' "$status_swapped" | python3 -c 'import json,sys; print(json.load(sys.stdin)["playback"]["pid"])')
+  [[ $pid_before == "$pid_after" ]] || fail "theme switch hot-swaps inside running daemon (before=$pid_before after=$pid_after)"
+  printf '%s' "$status_swapped" | grep -q '"theme": "ipc-test-2"' || fail "hot-swap updates active theme"
+  printf '%s' "$status_swapped" | grep -q '"track": "ipc-test-2.wav"' || fail "hot-swap loads new theme track"
+
   run_music stop --fade 0.1 -q
   run_music status --json | grep -q '"playback": null' || fail "stop terminates daemon cleanly"
-  pass "headless mpv IPC play, pause, resume, and stop work cleanly"
+  pass "headless mpv IPC play, hot-swap, pause, resume, and stop work cleanly"
 fi

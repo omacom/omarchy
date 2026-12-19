@@ -44,7 +44,7 @@ if [[ ! -f $runtime_pid ]]; then
 fi
 
 if [[ ${1:-} == "--boot" ]]; then
-  omarchy-theme-music play --boot --quiet
+  exec omarchy-theme-music play --boot --quiet
 else
-  omarchy-theme-music play --quiet
+  exec omarchy-theme-music play --quiet
 fi

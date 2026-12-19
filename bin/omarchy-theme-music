@@ -25,6 +25,7 @@ import argparse
 import fcntl
 import json
 import os
+import random
 import re
 import shutil
 import signal
@@ -66,8 +67,8 @@ DEFAULTS: dict[str, Any] = {
     "enabled": True,
     "volume": 50,           # mpv uses cubic scaling: 50 ≈ -18 dB soft background
     "duration": 0.0,        # seconds; 0 = indefinite loop
-    "fade_in": 2.0,         # seconds
-    "fade_out": 3.0,        # seconds
+    "fade_in": 0.6,         # seconds (perceptual cube-root curve)
+    "fade_out": 2.0,        # seconds
     "auto_pause": True,     # pause when another app plays audio
     "pause_delay": 0.6,     # seconds other audio must play before pausing
     "resume_delay": 1.5,    # seconds of silence before fading back in
@@ -92,8 +93,8 @@ DEFAULT_CONFIG_TEMPLATE = """\
 #
 # volume = 50          # 0-100 (mpv uses cubic scaling; ~45-55 is soft background)
 # duration = 0         # Seconds to play; 0 = loop indefinitely (or e.g. "30s", "2m")
-# fade_in = 2.0        # Smooth fade-in duration (seconds)
-# fade_out = 3.0       # Smooth fade-out duration (seconds)
+# fade_in = 0.6        # Smooth fade-in duration (seconds)
+# fade_out = 2.0       # Smooth fade-out duration (seconds)
 # auto_pause = true    # Auto-pause when other apps play audio, resume when silent
 # pause_delay = 0.6    # Seconds other audio must play before pausing
 # resume_delay = 1.5   # Seconds of silence before fading back in
@@ -644,7 +645,7 @@ class MpvClient:
                     return True
                 except OSError:
                     pass
-            time.sleep(0.05)
+            time.sleep(0.015)
         return False
 
     def close(self) -> None:
@@ -656,7 +657,7 @@ class MpvClient:
                     pass
                 self._sock = None
 
-    def command(self, *args: Any) -> Any:
+    def _command_raw(self, *args: Any) -> dict[str, Any] | None:
         with self._lock:
             if self._sock is None:
                 return None
@@ -676,7 +677,7 @@ class MpvClient:
                         except json.JSONDecodeError:
                             continue
                         if resp.get("request_id") == rid:
-                            return resp.get("data")
+                            return resp
                     chunk = self._sock.recv(4096)
                     if not chunk:
                         return None
@@ -684,6 +685,14 @@ class MpvClient:
             except OSError:
                 return None
         return None
+
+    def command(self, *args: Any) -> Any:
+        resp = self._command_raw(*args)
+        return resp.get("data") if isinstance(resp, dict) else None
+
+    def command_ok(self, *args: Any) -> bool:
+        resp = self._command_raw(*args)
+        return isinstance(resp, dict) and resp.get("error") == "success"
 
     def set_volume(self, vol: float) -> None:
         self.command("set_property", "volume", max(0.0, min(100.0, float(vol))))
@@ -693,6 +702,18 @@ class MpvClient:
 
     def get_property(self, prop: str) -> Any:
         return self.command("get_property", prop)
+
+    def load_tracks(self, tracks: list[Path], shuffle: bool = False) -> bool:
+        if not tracks:
+            return False
+        ordered = list(tracks)
+        if shuffle and len(ordered) > 1:
+            random.shuffle(ordered)
+        if not self.command_ok("loadfile", str(ordered[0]), "replace"):
+            return False
+        for extra in ordered[1:]:
+            self.command("loadfile", str(extra), "append")
+        return True
 
     def next_track(self) -> None:
         self.command("playlist-next", "force")
@@ -724,8 +745,9 @@ class ThemeMusicDaemon:
         self.auto_paused: bool = False
         self.user_paused: bool = False
         self.stop_event = threading.Event()
-        self.stop_fade: float = 0.4
+        self.stop_fade: float = 0.25
         self._state_lock = threading.Lock()
+        self._fade_gen: int = 0
         self._audio_event = threading.Event()
 
         self.mpv_proc: subprocess.Popen[bytes] | None = None
@@ -771,22 +793,47 @@ class ThemeMusicDaemon:
         except OSError:
             pass
 
-    def _fade_volume(self, start: float, end: float, duration: float, interruptible: bool = True) -> None:
+    @staticmethod
+    def _perceptual_step(start: float, end: float, frac: float) -> float:
+        """Interpolate linearly in amplitude to compensate for mpv's cubic volume scale."""
+        s3 = max(0.0, start) ** 3
+        e3 = max(0.0, end) ** 3
+        val = max(0.0, s3 + (e3 - s3) * frac)
+        return val ** (1.0 / 3.0)
+
+    def _fade_volume(
+        self,
+        start: float,
+        end: float,
+        duration: float,
+        interruptible: bool = True,
+        expected_gen: int | None = None,
+    ) -> None:
         if self.mpv is None:
             return
         if duration <= 0.05 or abs(end - start) < 0.25:
+            if expected_gen is not None and self._fade_gen != expected_gen:
+                return
             self.current_volume = end
             self.mpv.set_volume(end)
             return
-        steps = max(4, min(60, int(duration * 25)))
+        steps = max(4, min(60, int(duration * 30)))
         step_sleep = duration / steps
         for i in range(1, steps + 1):
             if interruptible and self.stop_event.is_set():
                 return
-            vol = start + (end - start) * (i / steps)
+            if expected_gen is not None and self._fade_gen != expected_gen:
+                return
+            vol = self._perceptual_step(start, end, i / steps)
             self.current_volume = vol
             self.mpv.set_volume(vol)
             time.sleep(step_sleep)
+
+    def _fade_in_async(self, target: float, duration: float, gen: int) -> None:
+        self._fade_volume(0.0, target, duration, interruptible=True, expected_gen=gen)
+        with self._state_lock:
+            if self._fade_gen == gen:
+                self._write_state()
 
     def _start_mpv(self, start_paused: bool) -> bool:
         MPV_SOCK.unlink(missing_ok=True)
@@ -893,26 +940,80 @@ class ThemeMusicDaemon:
         if cmd == "status":
             with self._state_lock:
                 return {"ok": True, "state": self._state_dict()}
+        if cmd == "switch":
+            new_theme = str(req.get("theme") or "")
+            new_tracks = [Path(p) for p in (req.get("tracks") or [])]
+            new_source = str(req.get("source") or "none")
+            new_cfg = req.get("cfg") if isinstance(req.get("cfg"), dict) else {}
+            force_restart = bool(req.get("force", False))
+            if not new_tracks or self.mpv is None or (self.mpv_proc and self.mpv_proc.poll() is not None):
+                return {"ok": False}
+            with self._state_lock:
+                if (
+                    not force_restart
+                    and self.theme_slug == new_theme
+                    and [str(p) for p in self.tracks] == [str(p) for p in new_tracks]
+                    and not self.user_paused
+                ):
+                    return {"ok": True, "reused": True}
+                self._fade_gen += 1
+                gen = self._fade_gen
+                if not self.user_paused and not self.auto_paused and self.current_volume > 0.5:
+                    self._fade_volume(self.current_volume, 0.0, 0.15, interruptible=False)
+                self.theme_slug = new_theme
+                self.tracks = new_tracks
+                self.source = new_source
+                self.cfg = new_cfg
+                self.target_volume = float(new_cfg.get("volume", self.target_volume))
+                self.duration = float(new_cfg.get("duration", self.duration))
+                self.fade_in = float(new_cfg.get("fade_in", self.fade_in))
+                self.fade_out = float(new_cfg.get("fade_out", self.fade_out))
+                self.auto_pause_enabled = bool(new_cfg.get("auto_pause", self.auto_pause_enabled))
+                self.pause_delay = float(new_cfg.get("pause_delay", self.pause_delay))
+                self.resume_delay = float(new_cfg.get("resume_delay", self.resume_delay))
+                self.ignore_apps = list(new_cfg.get("ignore_apps") or [])
+                self.active_elapsed = 0.0
+                self.user_paused = False
+                self.current_volume = 0.0
+                self.mpv.set_volume(0.0)
+                if not self.mpv.load_tracks(self.tracks, shuffle=bool(new_cfg.get("shuffle", True))):
+                    return {"ok": False}
+                blocked = self._other_audio_active()
+                self.auto_paused = blocked
+                self.mpv.set_pause(blocked)
+                self._write_state()
+                if not blocked:
+                    eff_fade_in = min(self.fade_in, self.duration / 2.0) if self.duration > 0 else self.fade_in
+                    threading.Thread(
+                        target=self._fade_in_async,
+                        args=(self.target_volume, eff_fade_in, gen),
+                        daemon=True,
+                    ).start()
+                self._audio_event.set()
+                return {"ok": True, "switched": True}
         if cmd == "stop":
-            self.stop_fade = max(0.0, float(req.get("fade", 0.4)))
+            self._fade_gen += 1
+            self.stop_fade = max(0.0, float(req.get("fade", 0.25)))
             self.stop_event.set()
             self._audio_event.set()
             return {"ok": True}
         if cmd == "pause_toggle":
             with self._state_lock:
+                self._fade_gen += 1
                 self.user_paused = not self.user_paused
                 if self.mpv is not None:
                     if self.user_paused:
-                        self._fade_volume(self.current_volume, 0.0, 0.35, interruptible=False)
+                        self._fade_volume(self.current_volume, 0.0, 0.25, interruptible=False)
                         self.mpv.set_pause(True)
                     elif not self.auto_paused:
                         self.mpv.set_pause(False)
-                        self._fade_volume(0.0, self.target_volume, min(self.fade_in, 0.8), interruptible=True)
+                        self._fade_volume(0.0, self.target_volume, min(self.fade_in, 0.6), interruptible=True)
                 self._write_state()
                 return {"ok": True, "user_paused": self.user_paused}
         if cmd == "set_volume":
             vol = max(0.0, min(100.0, float(req.get("volume", self.target_volume))))
             with self._state_lock:
+                self._fade_gen += 1
                 self.target_volume = vol
                 if not self.user_paused and not self.auto_paused and self.mpv is not None:
                     self.current_volume = vol
@@ -929,12 +1030,13 @@ class ThemeMusicDaemon:
         if cmd == "set_auto_pause":
             enabled = bool(req.get("enabled", True))
             with self._state_lock:
+                self._fade_gen += 1
                 self.auto_pause_enabled = enabled
                 if not enabled and self.auto_paused and self.mpv is not None:
                     self.auto_paused = False
                     if not self.user_paused:
                         self.mpv.set_pause(False)
-                        self._fade_volume(0.0, self.target_volume, min(self.fade_in, 1.0), interruptible=True)
+                        self._fade_volume(0.0, self.target_volume, min(self.fade_in, 0.8), interruptible=True)
                 self._write_state()
             return {"ok": True, "auto_pause": enabled}
         if cmd == "set_duration":
@@ -957,7 +1059,8 @@ class ThemeMusicDaemon:
         PID_FILE.write_text(f"{os.getpid()}\n", encoding="utf-8")
 
         def handle_signal(_signum: int, _frame: Any) -> None:
-            self.stop_fade = 0.3
+            self._fade_gen += 1
+            self.stop_fade = 0.25
             self.stop_event.set()
             self._audio_event.set()
 
@@ -981,7 +1084,7 @@ class ThemeMusicDaemon:
                 self._write_state()
                 fade_start_t = time.monotonic()
                 eff_fade_in = min(self.fade_in, self.duration / 2.0) if self.duration > 0 else self.fade_in
-                self._fade_volume(0.0, self.target_volume, eff_fade_in, interruptible=True)
+                self._fade_volume(0.0, self.target_volume, eff_fade_in, interruptible=True, expected_gen=self._fade_gen)
                 self.active_elapsed += time.monotonic() - fade_start_t
                 self._write_state()
 
@@ -1009,6 +1112,7 @@ class ThemeMusicDaemon:
                         eff_fade_out = min(self.fade_out, self.duration / 2.0)
                         remaining = self.duration - self.active_elapsed
                         if remaining <= eff_fade_out and not self.user_paused and not self.auto_paused:
+                            self._fade_gen += 1
                             self._fade_volume(self.current_volume, 0.0, max(0.2, remaining), interruptible=False)
                             break
 
@@ -1019,9 +1123,10 @@ class ThemeMusicDaemon:
                             if other_audio_since is None:
                                 other_audio_since = now
                             if not self.auto_paused and (now - other_audio_since) >= self.pause_delay:
+                                self._fade_gen += 1
                                 self.auto_paused = True
                                 if not self.user_paused and self.mpv is not None:
-                                    self._fade_volume(self.current_volume, 0.0, 0.4, interruptible=False)
+                                    self._fade_volume(self.current_volume, 0.0, 0.3, interruptible=False)
                                     self.mpv.set_pause(True)
                                 self._write_state()
                         else:
@@ -1030,12 +1135,13 @@ class ThemeMusicDaemon:
                                 if quiet_since is None:
                                     quiet_since = now
                                 if (now - quiet_since) >= self.resume_delay:
+                                    self._fade_gen += 1
                                     self.auto_paused = False
                                     quiet_since = None
                                     if not self.user_paused and self.mpv is not None:
                                         self.mpv.set_pause(False)
                                         self._fade_volume(
-                                            0.0, self.target_volume, min(self.fade_in, 1.2), interruptible=True
+                                            0.0, self.target_volume, min(self.fade_in, 0.8), interruptible=True
                                         )
                                     self._write_state()
 
@@ -1080,23 +1186,43 @@ class ThemeMusicDaemon:
             path.unlink(missing_ok=True)
 
 
-def spawn_daemon(theme_slug: str) -> bool:
+def spawn_daemon(theme_slug: str, force: bool = False) -> bool:
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     with LOCK_FILE.open("w") as lockf:
         fcntl.flock(lockf.fileno(), fcntl.LOCK_EX)
-        stop_running_daemon(fade=0.4)
 
         if not is_globally_enabled():
+            stop_running_daemon(fade=0.25)
             return False
 
         raw_fallback = str(load_raw_config().get("fallback") or "").strip()
         tracks, source = resolve_tracks_with_source(theme_slug, raw_fallback)
         if not tracks:
+            stop_running_daemon(fade=0.25)
             return False
 
         cfg = effective_config(theme_slug, source=source)
         if not cfg["enabled"]:
+            stop_running_daemon(fade=0.25)
             return False
+
+        # Hot-swap playlist inside the already-running mpv daemon for instant switches.
+        if read_daemon_pid() is not None:
+            resp = send_control(
+                {
+                    "cmd": "switch",
+                    "theme": theme_slug,
+                    "tracks": [str(p) for p in tracks],
+                    "source": source,
+                    "cfg": cfg,
+                    "force": force,
+                },
+                timeout=1.5,
+            )
+            if isinstance(resp, dict) and resp.get("ok"):
+                return True
+
+        stop_running_daemon(fade=0.2)
 
         script_path = Path(__file__).resolve()
         with LOG_FILE.open("ab") as logf:
@@ -1146,7 +1272,7 @@ def cmd_play(args: argparse.Namespace) -> int:
     if args.force and not is_globally_enabled():
         set_globally_enabled(True)
 
-    started = spawn_daemon(theme)
+    started = spawn_daemon(theme, force=bool(args.force))
     if not started and not args.quiet:
         if not is_globally_enabled():
             print("Theme music is disabled. Run `omarchy theme music enable` to enable.")
@@ -1309,7 +1435,7 @@ def cmd_reset(args: argparse.Namespace) -> int:
     bundled = resolve_theme_bundled(theme)
     if theme == current_theme_slug():
         if is_globally_enabled():
-            started = spawn_daemon(theme)
+            started = spawn_daemon(theme, force=True)
             if started:
                 print(f"Restored default theme music for '{theme}' ({len(bundled)} track(s)).")
             else:
