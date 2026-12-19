@@ -11,7 +11,7 @@ if [[ -n $WINDOW_ADDRESS ]]; then
   hyprctl dispatch "hl.dsp.focus({ window = \"address:$WINDOW_ADDRESS\" })" >/dev/null 2>&1 || hyprctl dispatch focuswindow "address:$WINDOW_ADDRESS"
   hyprctl dispatch "hl.dsp.window.alter_zorder({ mode = \"top\", window = \"address:$WINDOW_ADDRESS\" })" >/dev/null 2>&1 || hyprctl dispatch alterzorder "top,address:$WINDOW_ADDRESS"
 elif [[ -x /usr/bin/signal-desktop ]]; then
-  exec setsid uwsm-app -- /usr/bin/signal-desktop
+  exec setsid omarchy-launch-app -- /usr/bin/signal-desktop
 else
   exec omarchy-launch-floating-terminal-with-presentation omarchy-install-service-signal
 fi

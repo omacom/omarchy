@@ -19,10 +19,11 @@ if [[ ${1:-} == "--install" ]]; then
   install=1
 fi
 
-# When invoked as a Limine pre-hook, only boot image builds need the device tree
-# list refreshed. limine-install only copies the EFI loader and
-# limine-snapper-sync only updates snapshot entries.
-if (( ! install )) && [[ -n ${HOOK_CALLER:-} && $HOOK_CALLER != "limine-mkinitcpio-install" ]]; then
+# When invoked as a boot pre-hook, only boot image builds
+# (limine-mkinitcpio-install and omarchy-boot-rebuild) need the device tree list
+# refreshed. limine-install only copies the EFI loader and limine-snapper-sync
+# only updates snapshot entries.
+if (( ! install )) && [[ -n ${HOOK_CALLER:-} && $HOOK_CALLER != "limine-mkinitcpio-install" && $HOOK_CALLER != "omarchy-boot-rebuild" ]]; then
   exit 0
 fi
 
