@@ -224,9 +224,11 @@ if mkdir "$test_tmp/locales" && localedef --no-archive -i tr_TR -f UTF-8 "$test_
     grep -Fxq "Iceberg Indigo" <<<"$listed" || fail "the ASCII theme label is capitalized under Turkish" "$listed"
     set_theme "Iceberg Indigo" >/dev/null || fail "the listed name selects its theme under Turkish" "$(cat "$test_tmp/stderr")"
     [[ $(omarchy-theme-current) == "Iceberg Indigo" ]] || fail "the current theme label is capitalized under Turkish"
+    [[ $(omarchy-theme-dir "Iceberg Indigo") == "$themes/iceberg-indigo" ]] || fail "the listed name finds its theme directory under Turkish"
     omarchy-dev-theme-preview "Iceberg Indigo" --no-color --no-osc >/dev/null || fail "the listed name previews its theme under Turkish"
     set_theme tokyo-night >/dev/null || fail "another theme can be selected before removal" "$(cat "$test_tmp/stderr")"
-    omarchy-theme-remove "Iceberg Indigo" >/dev/null || fail "the listed name removes its theme under Turkish"
+    DBUS_SESSION_BUS_ADDRESS= XDG_RUNTIME_DIR="$test_tmp" omarchy-theme-remove "Iceberg Indigo" >"$test_tmp/remove.log" 2>&1 ||
+      fail "the listed name removes its theme under Turkish" "$(cat "$test_tmp/remove.log")"
     [[ ! -e $themes/iceberg-indigo ]] || fail "the theme folder with the ASCII name was removed"
   )
   pass "the listed theme name works under Turkish"

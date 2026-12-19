@@ -19,7 +19,7 @@ fi
 # A folder of exactly the given name wins, so a hand-made "My Theme" or "Gruvbox" is reachable;
 # otherwise the name omarchy-theme-list shows (Tokyo Night) is turned back into its folder (tokyo-night).
 if [[ ! -d $HOME/.config/omarchy/themes/$theme && ! -d $OMARCHY_PATH/themes/$theme ]]; then
-  theme=$(tr '[:upper:]' '[:lower:]' <<< "$theme" | tr ' ' '-')
+  theme=$(LC_ALL=C tr '[:upper:]' '[:lower:]' <<< "$theme" | tr ' ' '-')
 fi
 
 if [[ -d $HOME/.config/omarchy/themes/$theme ]]; then
