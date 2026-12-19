@@ -6,5 +6,5 @@ file="$HOME/.config/hypr/autostart.lua"
 entry='o.launch_on_start("sunshine")'
 
 if [[ -f $file ]] && grep -Fxq "$entry" "$file" && systemctl --user is-enabled --quiet app-dev.lizardbyte.app.Sunshine.service; then
-  sed -i "\|^$entry$|d" "$file"
+  sed --follow-symlinks -i '\|^o\.launch_on_start("sunshine")$|d' "$file"
 fi

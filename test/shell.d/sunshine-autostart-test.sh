@@ -50,7 +50,7 @@ LUA
 }
 
 uses_alias() {
-  grep -Eq '^systemctl --user (enable|disable) --now sunshine(\.service)?$' "$OMARCHY_TEST_LOG"
+  grep -Eq '^systemctl --user (enable|start|disable)( --now)? sunshine(\.service)?$' "$OMARCHY_TEST_LOG"
 }
 
 reset_home
@@ -64,9 +64,10 @@ for _ in {1..50}; do
 done
 grep -q '^omarchy-launch-webapp ' "$OMARCHY_TEST_LOG" || fail "Sunshine installer opens the admin web app"
 
-grep -Fxq "systemctl --user enable --now $unit" "$OMARCHY_TEST_LOG" || fail "Sunshine installer enables the canonical user unit"
+grep -Fxq "systemctl --user enable $unit" "$OMARCHY_TEST_LOG" || fail "Sunshine installer enables the canonical user unit"
+grep -Fxq "systemctl --user start $unit" "$OMARCHY_TEST_LOG" || fail "Sunshine installer starts the canonical user unit"
 if uses_alias; then
-  fail "Sunshine installer does not enable the sunshine alias"
+  fail "Sunshine installer does not enable or start the sunshine alias"
 fi
 pass "Sunshine installer enables the canonical user unit"
 grep -Fq 'o.launch_on_start("my-service")' "$autostart" || fail "Sunshine installer leaves other autostart entries"
@@ -81,10 +82,10 @@ OMARCHY_TEST_ENABLE_STATUS=1
 if HOME="$home" bash "$ROOT/bin/omarchy-install-service-sunshine" >"$test_tmp/output" 2>&1; then
   fail "Sunshine installer fails when the unit cannot be enabled"
 fi
-grep -Fxq "systemctl --user enable --now $unit" "$OMARCHY_TEST_LOG" || fail "Sunshine installer tries to enable the canonical user unit"
+grep -Fxq "systemctl --user enable $unit" "$OMARCHY_TEST_LOG" || fail "Sunshine installer tries to enable the canonical user unit"
 grep -Fxq "$entry" "$autostart" || fail "Sunshine installer keeps the legacy launcher when enable fails"
-if grep -Eq '^(sudo|omarchy-cmd-missing|omarchy-webapp-install|omarchy-launch-webapp) ' "$OMARCHY_TEST_LOG"; then
-  fail "Sunshine installer skips firewall and web-app setup when enable fails"
+if grep -Eq '^(systemctl --user start|sudo|omarchy-cmd-missing|omarchy-webapp-install|omarchy-launch-webapp) ' "$OMARCHY_TEST_LOG"; then
+  fail "Sunshine installer skips startup, firewall and web-app setup when enable fails"
 fi
 if grep -Fq 'Sunshine has been installed' "$test_tmp/output"; then
   fail "Sunshine installer does not report success when enable fails"
