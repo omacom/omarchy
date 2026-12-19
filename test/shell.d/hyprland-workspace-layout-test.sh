@@ -911,6 +911,14 @@ emit("window.active", maximized, 16384)
 settle()
 assert(steam.allowed_over_fullscreen, "focus falling to the maximized window as another closed hid the window over it")
 
+-- Nor is the pointer moving onto it, which focus following the mouse gives the
+-- focus to; 1 is Hyprland's reason for that.
+click(steam)
+active = maximized
+emit("window.active", maximized, 1)
+settle()
+assert(steam.allowed_over_fullscreen, "the pointer passing over the maximized window hid the window over it")
+
 -- A maximized window another app sends for, as the browser is when a link is
 -- opened from a chat, long after it last had the focus, comes forward as the
 -- user asked.
