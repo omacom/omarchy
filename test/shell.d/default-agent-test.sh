@@ -1101,6 +1101,73 @@ done
   fail "omarchy-install-ai-cli-agy merges defaults through a symlinked settings file"
 pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"
 
+# openzoo ships on npm rather than as a curated package, so its installer puts
+# it in a user-owned prefix and links it into ~/.local/bin, where --check finds
+# it and Remove AI CLI can undo it.
+openzoo_home="$test_tmp/openzoo-home"
+openzoo_bin="$test_tmp/openzoo-bin"
+openzoo_npm_log="$test_tmp/openzoo-npm.log"
+openzoo_pkg_log="$test_tmp/openzoo-pkg.log"
+mkdir -p "$openzoo_home/.local/bin" "$openzoo_bin"
+cat >"$openzoo_bin/npm" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$OMARCHY_TEST_NPM_LOG"
+prefix=
+while (( $# )); do
+  if [[ $1 == --prefix ]]; then
+    prefix=$2
+    shift 2
+  else
+    shift
+  fi
+done
+[[ -n $prefix ]] || exit 1
+mkdir -p "$prefix/bin"
+printf '#!/bin/bash\necho openzoo\n' >"$prefix/bin/openzoo"
+chmod +x "$prefix/bin/openzoo"
+SH
+cat >"$openzoo_bin/omarchy-pkg-present" <<'SH'
+#!/bin/bash
+[[ $1 != openzoo ]]
+SH
+cat >"$openzoo_bin/omarchy-pkg-add-curated" <<'SH'
+#!/bin/bash
+echo "$*" >>"$OMARCHY_TEST_PKG_LOG"
+exit 1
+SH
+chmod +x "$openzoo_bin/npm" "$openzoo_bin/omarchy-pkg-present" "$openzoo_bin/omarchy-pkg-add-curated"
+env -u XDG_DATA_HOME HOME="$openzoo_home" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_NPM_LOG="$openzoo_npm_log" OMARCHY_TEST_PKG_LOG="$openzoo_pkg_log" \
+  PATH="$openzoo_home/.local/bin:$openzoo_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-install-ai-cli" openzoo >/dev/null ||
+  fail "omarchy-install-ai-cli openzoo installs from npm"
+[[ -L $openzoo_home/.local/bin/openzoo ]] ||
+  fail "openzoo links its command into ~/.local/bin"
+[[ $(readlink "$openzoo_home/.local/bin/openzoo") == "$openzoo_home/.local/share/openzoo/bin/openzoo" ]] ||
+  fail "openzoo links to its user-owned prefix" "$(readlink "$openzoo_home/.local/bin/openzoo")"
+[[ ! -e $openzoo_pkg_log ]] ||
+  fail "openzoo installs from npm rather than the curated package repo"
+mapfile -d '' -t npm_args <"$openzoo_npm_log"
+[[ ${npm_args[*]} == *"--prefix $openzoo_home/.local/share/openzoo"*"openzoo@latest"* ]] ||
+  fail "openzoo npm install targets the user-owned prefix" "${npm_args[*]}"
+[[ $("$openzoo_home/.local/bin/openzoo") == "openzoo" ]] ||
+  fail "the linked openzoo command runs"
+env -u XDG_DATA_HOME HOME="$openzoo_home" OMARCHY_PATH="$ROOT" \
+  PATH="$openzoo_home/.local/bin:$openzoo_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-install-ai-cli" --check openzoo ||
+  fail "omarchy-install-ai-cli --check finds the user-owned openzoo"
+mkdir -p "$openzoo_home/.config/omarchy/defaults"
+printf '%s\n' openzoo >"$openzoo_home/.config/omarchy/defaults/agent"
+env -u XDG_DATA_HOME HOME="$openzoo_home" OMARCHY_PATH="$ROOT" \
+  PATH="$openzoo_home/.local/bin:$openzoo_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-remove-ai-cli" openzoo >/dev/null ||
+  fail "omarchy-remove-ai-cli removes the user-owned openzoo"
+[[ ! -e $openzoo_home/.local/bin/openzoo && ! -d $openzoo_home/.local/share/openzoo ]] ||
+  fail "removing openzoo clears its link and user-owned prefix"
+[[ ! -e $openzoo_home/.config/omarchy/defaults/agent ]] ||
+  fail "removing the default openzoo clears the default"
+pass "openzoo installs from npm into a user-owned prefix and removes cleanly"
+
 # Packaged Bun x64 agents require SSE4.2 + POPCNT (Nehalem). Pre-SSE4.2 CPUs
 # fail cleanly before installing or launching, while Nehalem/Ivy Bridge,
 # non-x86 hosts, non-Bun agents, and user-installed binaries outside /usr/bin

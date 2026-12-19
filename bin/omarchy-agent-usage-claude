@@ -635,17 +635,18 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
   # nothing else set hides the whole section and explains nothing — and keep
   # showing the last numbers, resetting elapsed windows to zero.
   if access_token == "":
-    result["limits"] = fallback
     # pay_per_call is the account being checked, not the default agent: the
     # primary home under openzoo never signs in to Anthropic, and each call
-    # is paid over x402 through the local proxy. A registered Claude account
-    # missing its token is still waiting for a sign-in, which is what keeps
-    # its sign-in link.
+    # is paid over x402 through the local proxy. It has no subscription limits
+    # to show, so healthy pay-as-you-go keeps the status and help empty and
+    # drops any old Anthropic limits that would make a signed-out home look
+    # switchable. A registered Claude account missing its token is still
+    # waiting for a sign-in, which is what keeps its sign-in link.
     if pay_per_call:
-      result["usageStatusText"] = "Paid per call via openzoo"
-      result["authHelpText"] = "No Anthropic sign-in: openzoo pays each call over x402 from a local wallet. Spend shows in the openzoo bar widget."
-    else:
-      result["usageStatusText"] = "Waiting for auth"
+      result["authHelpText"] = ""
+      return result
+    result["limits"] = fallback
+    result["usageStatusText"] = "Waiting for auth"
     return result
   if expires_at_ms > 0 and expires_at_ms <= time.time() * 1000:
     result["limits"] = fallback
