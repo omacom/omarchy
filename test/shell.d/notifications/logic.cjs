@@ -468,7 +468,7 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
-  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
+  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive', 'currentHistory', 'replayHistory']
 
 function newCapacityScope() {
   const toasts = { rows: [],
@@ -1474,6 +1474,91 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq([s.toasts.count, s.liveCount(), s.held.length], [1, 1, 0])
   assert.equal(s.toasts.get(0).summary, 'Keep me')
   assert.equal(s.dismissBySummary('Update needs your password'), false)
+}
+
+{ // A replay holds on to the archived row it showed, even across another replay.
+  const s = newCapacityScope()
+  s.replayCount = 6
+  const now = Date.now() / 1000
+  const old = Store.closedEntry({ key: 'history', originalId: 7, summary: 'Old', ts: now - 2 }, 'expired', now - 1)
+  s.historyEntries = [old]
+  s.replayHistory()
+  s.replayHistory()
+  s.drainCallLater()
+  assert.equal(s.toasts.count, 2)
+  s.finishClose(s.toasts.get(0).key, 'dismissed')
+  assert.equal(s.historyEntries.length, 0, 'dismissal forgets the replayed row')
+  assert.equal(s.unsaved.history, true)
+
+  // Another closing can reuse the key while the second copy is still shown.
+  const newer = Store.closedEntry({ ...old, summary: 'New', ts: now }, 'expired', now)
+  s.historyEntries = [newer]
+  const fresh = s.fakeNotification(7, 'Fresh sender')
+  s.admit(fresh)
+  s.dismissBySummary('Old')
+  s.finishLeaving()
+  eq(s.historyEntries, [newer])
+  assert.equal(fresh.dismissals, 0)
+  assert.equal(s.toasts.get(0).summary, 'Fresh sender')
+}
+
+{ // A live duplicate that takes over a replay is archived when it closes.
+  const s = newCapacityScope()
+  const copy = id => Object.assign(s.fakeNotification(id, 'Duplicate'), { body: 'Same message', actions: [] })
+  s.doNotDisturb = true
+  s.admit(copy(1))
+  const key = s.historyEntries[0].key
+  s.doNotDisturb = false
+  s.restoreRows(s.historyEntries, true)
+  s.drainCallLater()
+  s.admit(copy(2))
+  eq(s.toasts.rows.map(row => [row.key, row.originalId]), [[key, 2]])
+  s.finishClose(key, 'dismissed')
+  eq(s.historyEntries.map(row => [row.key, row.originalId, row.closed_reason]), [[key, 2, 'dismissed']],
+    'the replacement is archived as a live notification')
+}
+
+for (const argv of [[], ['test-action', 'a b']]) { // Clicking a replay forgets it with either action path.
+  const s = newCapacityScope()
+  const calls = []
+  s.Util = { execArgv: value => calls.push(value) }
+  s.windowForPid = () => null
+  s.windowForSource = () => null
+  s.historyEntries = [Store.closedEntry({ key: 'history', app: 'Signal', summary: 'Click me',
+    execArgv: JSON.stringify(argv) }, 'expired', Date.now() / 1000)]
+  s.restoreRows(s.historyEntries, true)
+  s.drainCallLater()
+  s.activate('history', true)
+  s.drainCallLater()
+  eq(calls, [argv.length ? argv : ['omarchy-hyprland-focus-app', 'Signal']])
+  eq(s.historyEntries, [])
+}
+
+for (const reason of ['expired', 'closed']) { // Unacknowledged replays stay in history.
+  const s = newCapacityScope()
+  const row = Store.closedEntry({ key: 'history', summary: 'Keep me' }, 'expired', Date.now() / 1000)
+  s.historyEntries = [row]
+  s.restoreRows(s.historyEntries, true)
+  s.drainCallLater()
+  s.finishClose('history', reason)
+  eq(s.historyEntries, [row])
+  assert.equal(s.unsaved.history, undefined)
+}
+
+{ // Dismiss-all forgets a replay while archiving both original and restart-restored cards.
+  const s = newCapacityScope()
+  const now = Date.now() / 1000
+  const archived = Store.closedEntry({ key: 'history', summary: 'Replayed' }, 'expired', now)
+  const restored = Store.persistable({ key: 'restart', summary: 'From before restart' })
+  s.historyEntries = [archived]
+  s.liveEntries = [restored]
+  s.restoreRows(s.liveEntries, false)
+  s.restoreRows(s.historyEntries, true)
+  s.admit(s.fakeNotification(7, 'Live'))
+  s.clearAll('dismissed', true)
+  s.drainCallLater()
+  eq(s.historyEntries.map(row => row.summary + ':' + row.closed_reason).sort(),
+    ['From before restart:dismissed', 'Live:dismissed'])
 }
 
 console.log('notification logic: passed')
