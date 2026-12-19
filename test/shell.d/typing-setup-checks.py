@@ -217,8 +217,13 @@ class TypingSetupTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as temporary:
       before = ("Default", "us", [["keyboard-us", ""], ["mozc", "jp"]])
       after = ("Default", "fr", [["keyboard-fr", ""], ["mozc", "jp"]])
-      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", side_effect=[before, after]), patch.object(typing.setup, "run", return_value=""), patch.object(typing, "keyboard_selection", return_value=["fr", "us:intl"]), patch.object(typing.setup, "live_set") as setter:
+      path = Path(temporary) / "omarchy/keyboard-layouts"
+      path.parent.mkdir()
+      path.write_text("XKBLAYOUT=us,fr\nXKBVARIANT=intl,\n")
+      devices = '{"keyboards":[{"name":"main","layout":"fr,us","variant":",intl","active_layout_index":1}]}'
+      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", side_effect=[before, after]), patch.object(typing.setup, "run", return_value=devices) as run, patch.object(typing, "keyboard_selection", return_value=["fr", "us:intl"]), patch.object(typing.setup, "live_set") as setter:
         typing.save_keyboard(["fr", "us:intl"])
+        run.assert_called_with(["hyprctl", "switchxkblayout", "--", "main", "0"])
       self.assertEqual(setter.call_args.args, after)
       self.assertEqual((Path(temporary) / "omarchy/keyboard-layouts").read_text(), "XKBLAYOUT=fr,us\nXKBVARIANT=,intl\n")
 

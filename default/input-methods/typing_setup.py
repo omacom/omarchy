@@ -237,6 +237,8 @@ def save_keyboard(selected):
   index = expected.index(selected[0])
   path = keyboard_path()
   original = setup.read(path) if path.exists() else None
+  saved = setup.values(original or "")
+  previous = saved.get("XKBDEFAULT") or xkb_choice(saved.get("XKBLAYOUT", ""), saved.get("XKBVARIANT", ""))
   group, old_layout, before = setup.live_group()
   group_changed = False
   previous_errors = setup.run(["hyprctl", "configerrors"])
@@ -267,7 +269,8 @@ def save_keyboard(selected):
     setup.live_set(group, group_layout, after)
     if setup.live_group() != (group, group_layout, after):
       raise RuntimeError("Fcitx did not retain the keyboard selection")
-    if index or setup.values(original or "").get("XKBDEFAULT"):
+    # Hyprland can keep the old numeric index even when its layout changed.
+    if len(expected) > 1 and (index or previous != selected[0]):
       activate_layout(layouts, variants, index)
   except BaseException:
     if original is None:
