@@ -114,7 +114,7 @@ say() {
 }
 
 # A signed-in agent gets a launcher of its own beside Agent, drawn by the
-# icon set: Claude Code, Codex, or Grok Build, whatever the default agent is.
+# icon set: Claude Code, Codex, or Grok Build CLI, whatever the default agent is.
 install_launcher() {
   omarchy-agent-launcher "$harness"
 }
