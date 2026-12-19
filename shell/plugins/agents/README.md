@@ -23,7 +23,9 @@ per local coding model added.
   per limit window: its meter and the time until it resets (the exact percentage
   on hover). A model-scoped allowance on the same clock (Claude's Fable weekly
   limit) is a tick on that window's meter rather than a line of its own; the
-  row's tooltip names it. A lapsed or missing sign-in of an agent the panel
+  row's tooltip names it. A weekly meter is cut into seven days, with a pointer
+  under it at how much of the week has passed: fill short of the pointer is
+  under an even pace, fill beyond it is over. A lapsed or missing sign-in of an agent the panel
   can add (see Adding a subscription; all but Copilot, whose limits are asked
   with `gh`'s sign-in)
   shows a _Sign-in required_ link that signs that account in again from the
