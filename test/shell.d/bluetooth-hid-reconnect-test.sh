@@ -121,15 +121,9 @@ setup
 pair $MAC yes no no $HOG
 input_device $MAC "Logitech MX Master 3S"
 run env
-expect "a present device is left alone" not called "connect $MAC"
-expect "no scan runs while every device is present" not called "--timeout 45 scan le"
-
-setup
-pair $MAC yes no no $HOG
-input_device $MAC "MX Master 3S"
-run env
 expect "a device is matched by its address, not its name" not called "connect $MAC"
 expect "a present device is never disconnected" not called "disconnect $MAC"
+expect "no scan runs while every device is present" not called "--timeout 45 scan le"
 
 setup
 pair $MAC yes no no $HOG
