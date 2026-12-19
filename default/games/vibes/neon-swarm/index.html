@@ -203,18 +203,23 @@ addEventListener('resize', () => {
 // Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
 // frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
 const ACTIONS = {
-  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-  action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
+  left: ['ArrowLeft', 'a'], right: ['ArrowRight', 'd'], up: ['ArrowUp', 'w'], down: ['ArrowDown', 's'],
+  action: ['Space', 'Enter'], pause: ['Escape', 'p'], leave: ['q'], mute: ['m'], help: ['/', '?'],
 };
-const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+const keyBinding = event => {
+  const key = event.key.toLowerCase();
+  return /^[a-z/?]$/.test(key) ? key : event.code;
+};
+const _held = new Map(), _pressed = new Set(), _stepPressed = new Set();
 let _inStep = false;
-const isHeld = action => ACTIONS[action].some(code => _held.has(code));
-const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+const isHeld = action => [..._held.values()].some(key => ACTIONS[action].includes(key));
+const wasPressed = action => ACTIONS[action].some(key => (_inStep ? _stepPressed : _pressed).has(key));
 addEventListener('keydown', event => {
-  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
-  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
-  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
-  _held.add(event.code);
+  const key = (event.repeat && _held.get(event.code)) || keyBinding(event);
+  if (Object.values(ACTIONS).flat().includes(key)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(key));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(key); _stepPressed.add(key); }
+  _held.set(event.code, key);
   _unlockSound();
 });
 addEventListener('keyup', event => _held.delete(event.code));
@@ -281,7 +286,7 @@ let _helpFrom = 'title';
 //   update(dt)         every fixed step while playing: input, movement, rules
 //   draw(dt, alpha)    optional, every frame in every state: animation and effects that change no rules
 //   resized()          optional, at load and when the window changes: fit the camera
-//   screenInput(code)  optional, keys on the title and end screens; return true to keep a key from starting
+//   screenInput(key)  optional, keys on the title and end screens; return true to keep a key from starting
 //   score              what the HUD shows; set it as the game goes
 //   random()           use instead of Math.random(), so #seed=1 plays the same round every time
 //   endRound(won, { title, detail })   call when the round is lost (false) or won (true)
@@ -783,7 +788,7 @@ function frame() {
   } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
     history.back();                                      // back to Game Vibes, which opened the game
   } else if (state === 'title' || state === 'over' || state === 'won') {
-    const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
+    const kept = typeof screenInput === 'function' && [..._pressed].some(key => screenInput(key));
     if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
   } else if (state === 'paused') {
     if (wasPressed('pause')) show('playing');
