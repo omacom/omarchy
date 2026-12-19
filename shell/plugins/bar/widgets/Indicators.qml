@@ -8,8 +8,13 @@ BarWidget {
 
   readonly property var defaultIndicatorEntries: [ "PasswordlessSudo", "PasswordlessLogin", "ScreenRecording", "RemoteSession", "Reminder", "NightLight", "Dnd", "StayAwake" ]
   readonly property var indicatorEntries: indicatorEntriesFromSettings(settings)
+  property var configuredEntries: []
+  property string configuredEntriesJson: ""
   property var activeIndicatorIds: []
   property var indicatorActiveStates: ({})
+  property var indicatorRevealableStates: ({})
+  property var indicatorWidths: ({})
+  property var indicatorHeights: ({})
   property bool indicatorAreaHovered: false
   property var hoveredIndicatorItems: []
   readonly property bool indicatorItemHovered: hoveredIndicatorItems.length > 0
@@ -17,26 +22,48 @@ BarWidget {
   // frame where the widget moves under a still pointer, doesn't flicker them.
   property bool hoverRevealHeld: false
   readonly property bool alwaysShowIndicators: setting("alwaysShow", false) === true
-  // The tray's drawer already hides them until hovered, and an empty widget
-  // there would leave no room to hover for a second reveal.
-  readonly property bool revealInactiveIndicators: alwaysShowIndicators || inTraySection || hoverRevealHeld
+  // Always-show and tray-drawer widgets never collapse inactive icons, so they
+  // stay in a fixed canonical order and toggle in place without shuffling.
+  readonly property bool fixedOrderMode: alwaysShowIndicators || inTraySection
+  readonly property bool revealInactiveIndicators: fixedOrderMode || hoverRevealHeld
   // The active block sits against the widget's fixed edge, and everything that
   // grows the widget (revealed inactive icons, newly active ones) goes on its
   // far side, so the icons already showing keep their click targets. A
   // centered widget grows both ways and keeps the end-fixed arrangement.
   readonly property bool fixedAtStart: fixedEdge === "start"
 
+  // While hovered in auto-hide mode, freeze slot order and membership so
+  // clicking an indicator updates it in place instead of jumping out from
+  // under the pointer. The new active/inactive partition is committed when
+  // hover ends and the inactive icons collapse.
+  property bool layoutFrozen: false
+  property var displayOrder: []
+  property var frozenVisibleIds: ({})
+  property var frozenPreActiveIds: []
+  property real frozenInactiveExtent: 0
+
+  // Computed synchronously by recomputeLayout() so implicit size and click
+  // targets update on the same turn without waiting for a Row/Column polish.
+  property var slotVisibleMap: ({})
+  property var slotOffsetMap: ({})
+  property real visibleExtent: 0
+  property real visibleCrossExtent: 0
+  property real hiddenRevealableExtent: 0
+  property int layoutRevision: 0
+
+  // Smooth 140ms unhover collapse: hold the widget extent steady during the
+  // fade/glide so GridLayout doesn't ceil-jitter the anchored icons, fade
+  // inactive icons out in place, and glide newly active icons toward the fixed
+  // edge before shrinking to the compacted width on finish.
+  property bool collapsing: false
+  property real collapseProgress: 0
+  property real collapseStartExtent: 0
+  property var collapseVisibleMap: ({})
+  property var collapseStartDists: ({})
+  property var collapseEndDists: ({})
+  readonly property real effectiveExtent: collapsing ? collapseStartExtent : visibleExtent
+
   signal refreshRequested()
-
-  ListModel { id: activeIndicatorModel }
-
-  // The inactive indicators in the order they show. Facing the other way, the
-  // widget mirrors them along with its blocks, so they read outward from the
-  // active block as they do from the other side. Turned around by moves, so no
-  // indicator is built again.
-  ListModel { id: inactiveIndicatorModel }
-  property string inactiveIndicatorJson: ""
-  property bool inactiveIndicatorsMirrored: false
 
   function entryId(entry) {
     if (typeof entry === "string") return entry
@@ -63,6 +90,7 @@ BarWidget {
     else if (settings.indicators && typeof settings.indicators.length === "number" && settings.indicators.length > 0) source = settings.indicators
 
     var result = []
+    var seen = {}
     for (var i = 0; i < source.length; i++) {
       var item = source[i]
       if (typeof item !== "string" && item !== null && typeof item === "object") {
@@ -72,7 +100,10 @@ BarWidget {
         }
       }
       var id = entryId(item)
-      if (id !== "") result.push(item)
+      if (id !== "" && !seen[id]) {
+        seen[id] = true
+        result.push(item)
+      }
     }
     return result
   }
@@ -83,6 +114,8 @@ BarWidget {
   }
 
   function setIndicatorItemHovered(hovered, item) {
+    var had = hoveredIndicatorItems.indexOf(item) !== -1
+    if (hovered === had) return
     var items = hoveredIndicatorItems.filter(function(hoveredItem) { return hoveredItem !== item })
     if (hovered) items.push(item)
     hoveredIndicatorItems = items
@@ -99,115 +132,360 @@ BarWidget {
   }
 
   function hasIndicatorId(id) {
-    for (var i = 0; i < indicatorEntries.length; i++) {
-      if (entryId(indicatorEntries[i]) === id) return true
+    for (var i = 0; i < configuredEntries.length; i++) {
+      if (entryId(configuredEntries[i]) === id) return true
     }
     return false
   }
 
-  function entryForId(id) {
-    for (var i = 0; i < indicatorEntries.length; i++) {
-      var entry = indicatorEntries[i]
-      if (entryId(entry) === id) return entry
-    }
-
-    return { id: id }
+  function isActive(id) {
+    return indicatorActiveStates[id] === true
   }
 
-  function activeModelIndex(id) {
-    for (var i = 0; i < activeIndicatorModel.count; i++) {
-      if (activeIndicatorModel.get(i).activeId === id) return i
-    }
-    return -1
+  function isRevealable(id) {
+    return indicatorRevealableStates[id] === true
   }
 
-  function copyActiveStates() {
-    var states = {}
-    for (var id in indicatorActiveStates) {
-      if (indicatorActiveStates[id] === true) states[id] = true
-    }
-    return states
+  function indicatorAlongExtent(id) {
+    return Number((vertical ? indicatorHeights[id] : indicatorWidths[id]) || 0)
+  }
+
+  function indicatorCrossExtent(id) {
+    return Number((vertical ? indicatorWidths[id] : indicatorHeights[id]) || 0)
+  }
+
+  function isSlotVisible(id, revision) {
+    void revision
+    return slotVisibleMap[id] === true
+  }
+
+  function slotOffset(id, revision) {
+    void revision
+    return Number(slotOffsetMap[id] || 0)
+  }
+
+  function copyMap(source) {
+    var copy = {}
+    for (var key in source) copy[key] = source[key]
+    return copy
   }
 
   function orderedActiveIds(states, preferredOrder) {
     var ids = []
-
     for (var i = 0; i < preferredOrder.length; i++) {
       var id = preferredOrder[i]
       if (ids.indexOf(id) === -1 && hasIndicatorId(id) && states[id] === true) ids.push(id)
     }
-
     return ids
   }
 
-  function syncActiveIndicatorModel() {
-    for (var i = activeIndicatorModel.count - 1; i >= 0; i--) {
-      if (activeIndicatorIds.indexOf(activeIndicatorModel.get(i).activeId) === -1)
-        activeIndicatorModel.remove(i)
+  function desiredIndicatorOrder() {
+    var canonical = []
+    for (var i = 0; i < configuredEntries.length; i++) {
+      var id = entryId(configuredEntries[i])
+      if (id !== "") canonical.push(id)
     }
 
-    for (var j = 0; j < activeIndicatorIds.length; j++) {
-      var id = activeIndicatorIds[j]
-      var index = activeModelIndex(id)
-      if (index === -1) activeIndicatorModel.insert(j, { activeId: id })
-      else if (index !== j) activeIndicatorModel.move(index, j, 1)
+    if (fixedOrderMode) {
+      return fixedAtStart ? canonical.slice().reverse() : canonical
     }
+
+    var active = orderedActiveIds(indicatorActiveStates, activeIndicatorIds)
+    for (var a = 0; a < canonical.length; a++) {
+      var candidate = canonical[a]
+      if (isActive(candidate) && active.indexOf(candidate) === -1) {
+        if (fixedAtStart) active.push(candidate)
+        else active.unshift(candidate)
+      }
+    }
+
+    var inactiveRevealable = []
+    var inactiveHidden = []
+    for (var j = 0; j < canonical.length; j++) {
+      var itemId = canonical[j]
+      if (active.indexOf(itemId) !== -1) continue
+      if (isRevealable(itemId)) inactiveRevealable.push(itemId)
+      else inactiveHidden.push(itemId)
+    }
+
+    if (fixedAtStart) {
+      return active.concat(inactiveRevealable.slice().reverse(), inactiveHidden.slice().reverse())
+    }
+    return inactiveHidden.concat(inactiveRevealable, active)
+  }
+
+  function computeHiddenRevealableExtent() {
+    var total = 0
+    for (var i = 0; i < configuredEntries.length; i++) {
+      var id = entryId(configuredEntries[i])
+      if (!isActive(id) && isRevealable(id)) {
+        total += indicatorAlongExtent(id)
+      }
+    }
+    return total
+  }
+
+  function recomputeLayout() {
+    var order = layoutFrozen ? displayOrder : desiredIndicatorOrder()
+    if (!layoutFrozen) displayOrder = order
+
+    var nextVisible = {}
+    var nextOffsets = {}
+    var offset = 0
+    var maxCross = 0
+
+    for (var i = 0; i < order.length; i++) {
+      var id = order[i]
+      var shown = fixedOrderMode
+        ? (isRevealable(id) || isActive(id))
+        : (layoutFrozen ? (frozenVisibleIds[id] === true || isActive(id)) : isActive(id))
+      nextVisible[id] = shown
+      nextOffsets[id] = offset
+      if (shown) {
+        offset += indicatorAlongExtent(id)
+        var cross = indicatorCrossExtent(id)
+        if (cross > maxCross) maxCross = cross
+      }
+    }
+
+    slotVisibleMap = nextVisible
+    slotOffsetMap = nextOffsets
+    visibleExtent = offset
+    visibleCrossExtent = maxCross
+    hiddenRevealableExtent = computeHiddenRevealableExtent()
+    layoutRevision++
+  }
+
+  function syncConfiguredEntries() {
+    var entries = indicatorEntries
+    var json = JSON.stringify(entries)
+    if (json !== configuredEntriesJson) {
+      configuredEntriesJson = json
+      configuredEntries = entries
+      activeIndicatorIds = orderedActiveIds(indicatorActiveStates, activeIndicatorIds)
+      if (layoutFrozen) {
+        displayOrder = desiredIndicatorOrder()
+        var visible = {}
+        for (var i = 0; i < configuredEntries.length; i++) {
+          var id = entryId(configuredEntries[i])
+          if (isActive(id) || isRevealable(id)) visible[id] = true
+        }
+        frozenVisibleIds = visible
+      }
+      recomputeLayout()
+    }
+  }
+
+  function cancelCollapse() {
+    if (!collapsing && !collapseAnim.running) return
+    collapseAnim.stop()
+    collapsing = false
+    collapseProgress = 0
+    collapseVisibleMap = ({})
+    collapseStartDists = ({})
+    collapseEndDists = ({})
+  }
+
+  function animatedSlotOffset(id, progress) {
+    var startDist = collapseStartDists[id]
+    if (startDist === undefined) return slotOffset(id, layoutRevision)
+    var endDist = collapseEndDists[id]
+    if (endDist === undefined) endDist = startDist
+    var dist = startDist + (endDist - startDist) * progress
+    return fixedAtStart ? dist : (effectiveExtent - dist)
+  }
+
+  function freezeLayout() {
+    cancelCollapse()
+    if (layoutFrozen || fixedOrderMode) return
+
+    displayOrder = desiredIndicatorOrder()
+    frozenPreActiveIds = activeIndicatorIds.slice()
+
+    var visible = {}
+    for (var i = 0; i < configuredEntries.length; i++) {
+      var id = entryId(configuredEntries[i])
+      if (isActive(id) || isRevealable(id)) visible[id] = true
+    }
+    frozenVisibleIds = visible
+    frozenInactiveExtent = computeHiddenRevealableExtent()
+    layoutFrozen = true
+    recomputeLayout()
+  }
+
+  function unfreezeAndCommitLayout() {
+    if (!layoutFrozen) return
+
+    var prevExtent = visibleExtent
+    var prevOffsets = slotOffsetMap
+    var prevVisible = slotVisibleMap
+
+    var kept = orderedActiveIds(indicatorActiveStates, frozenPreActiveIds)
+    var newlyActive = []
+    for (var i = 0; i < displayOrder.length; i++) {
+      var id = displayOrder[i]
+      if (hasIndicatorId(id) && isActive(id) && kept.indexOf(id) === -1) newlyActive.push(id)
+    }
+    // Keep pre-existing active indicators anchored to the fixed edge and place
+    // newly activated ones on the far side in the exact visual order they held.
+    activeIndicatorIds = fixedAtStart ? kept.concat(newlyActive) : newlyActive.concat(kept)
+
+    layoutFrozen = false
+    frozenVisibleIds = ({})
+    frozenPreActiveIds = []
+    frozenInactiveExtent = 0
+    recomputeLayout()
+
+    var duration = Style.duration(140)
+    if (duration <= 0 || fixedOrderMode) return
+
+    var startDists = {}
+    var endDists = {}
+    var visMap = {}
+    var anyChange = prevExtent !== visibleExtent
+    for (var j = 0; j < configuredEntries.length; j++) {
+      var itemId = entryId(configuredEntries[j])
+      var wasVis = prevVisible[itemId] === true
+      var nowVis = slotVisibleMap[itemId] === true
+      if (!wasVis && !nowVis) continue
+      visMap[itemId] = true
+      var startOff = Number(prevOffsets[itemId] || 0)
+      var endOff = Number(slotOffsetMap[itemId] || 0)
+      var startDist = fixedAtStart ? startOff : (prevExtent - startOff)
+      var endDist = nowVis ? (fixedAtStart ? endOff : (visibleExtent - endOff)) : startDist
+      startDists[itemId] = startDist
+      endDists[itemId] = endDist
+      if (wasVis !== nowVis || startDist !== endDist) anyChange = true
+    }
+
+    if (!anyChange) return
+
+    collapseAnim.stop()
+    collapseStartExtent = prevExtent
+    collapseVisibleMap = visMap
+    collapseStartDists = startDists
+    collapseEndDists = endDists
+    collapseProgress = 0
+    collapsing = true
+    collapseAnim.restart()
+  }
+
+  function setIndicatorMeta(id, revealable, natWidth, natHeight) {
+    if (id === "") return
+
+    var revealChanged = indicatorRevealableStates[id] !== revealable
+    var widthWasUnset = indicatorWidths[id] === undefined
+    var widthChanged = indicatorWidths[id] !== natWidth
+    var heightChanged = indicatorHeights[id] !== natHeight
+    if (!revealChanged && !widthChanged && !heightChanged) return
+
+    if (revealChanged) {
+      var nextReveal = copyMap(indicatorRevealableStates)
+      nextReveal[id] = revealable
+      indicatorRevealableStates = nextReveal
+    }
+    if (widthChanged) {
+      var nextWidths = copyMap(indicatorWidths)
+      nextWidths[id] = natWidth
+      indicatorWidths = nextWidths
+    }
+    if (heightChanged) {
+      var nextHeights = copyMap(indicatorHeights)
+      nextHeights[id] = natHeight
+      indicatorHeights = nextHeights
+    }
+
+    if (layoutFrozen) {
+      if (revealable && !frozenVisibleIds[id]) {
+        var nextFrozen = copyMap(frozenVisibleIds)
+        nextFrozen[id] = true
+        frozenVisibleIds = nextFrozen
+      }
+      if (widthWasUnset || revealChanged) {
+        frozenInactiveExtent = computeHiddenRevealableExtent()
+      }
+    }
+
+    recomputeLayout()
   }
 
   function setIndicatorActive(entry, active) {
     var id = entryId(entry)
     if (id === "") return
 
-    var states = copyActiveStates()
+    var wasActive = indicatorActiveStates[id] === true
+    if (wasActive === active) return
+    if (collapsing) cancelCollapse()
+
+    var states = copyMap(indicatorActiveStates)
     if (active) states[id] = true
     else delete states[id]
-
     indicatorActiveStates = states
 
-    var ids = orderedActiveIds(states, activeIndicatorIds)
-    // Newcomers go on the side of the active block away from the fixed edge.
-    // The other side would shove everything already showing sideways.
-    if (active && ids.indexOf(id) === -1 && hasIndicatorId(id)) {
-      if (fixedAtStart) ids.push(id)
-      else ids.unshift(id)
-    }
-    activeIndicatorIds = ids
-    syncActiveIndicatorModel()
-  }
+    if (!layoutFrozen) {
+      var ids = orderedActiveIds(states, activeIndicatorIds)
+      // Newcomers go on the side of the active block away from the fixed edge.
+      // The other side would shove everything already showing sideways.
+      if (active && ids.indexOf(id) === -1 && hasIndicatorId(id)) {
+        if (fixedAtStart) ids.push(id)
+        else ids.unshift(id)
+      }
+      activeIndicatorIds = ids
+    } else if (active && !frozenVisibleIds[id] && hasIndicatorId(id)) {
+      // An active-only icon arriving mid-hover goes beyond all existing slots
+      // on the non-fixed edge and joins frozenVisibleIds so neither its arrival
+      // nor a subsequent deactivation during the same hover shifts click targets.
+      var nextOrder = displayOrder.filter(function(itemId) { return itemId !== id })
+      if (fixedAtStart) nextOrder.push(id)
+      else nextOrder.unshift(id)
+      displayOrder = nextOrder
 
-  function syncActiveIndicatorOrder() {
-    activeIndicatorIds = orderedActiveIds(indicatorActiveStates, activeIndicatorIds)
-    syncActiveIndicatorModel()
-  }
-
-  function syncInactiveIndicatorModel() {
-    var json = JSON.stringify(indicatorEntries)
-    if (json !== inactiveIndicatorJson) {
-      inactiveIndicatorJson = json
-      inactiveIndicatorModel.clear()
-      inactiveIndicatorsMirrored = false
-      for (var i = 0; i < indicatorEntries.length; i++)
-        inactiveIndicatorModel.append({ entryJson: JSON.stringify(indicatorEntries[i]) })
+      var nextFrozen = copyMap(frozenVisibleIds)
+      nextFrozen[id] = true
+      frozenVisibleIds = nextFrozen
     }
-    if (inactiveIndicatorsMirrored === fixedAtStart) return
-    for (var j = 1; j < inactiveIndicatorModel.count; j++) inactiveIndicatorModel.move(j, 0, 1)
-    inactiveIndicatorsMirrored = fixedAtStart
+
+    recomputeLayout()
   }
 
   function refresh() { root.refreshRequested() }
 
-  onIndicatorEntriesChanged: {
-    syncActiveIndicatorOrder()
-    syncInactiveIndicatorModel()
+  onHoverRevealHeldChanged: {
+    if (hoverRevealHeld) {
+      if (!fixedOrderMode) freezeLayout()
+    } else {
+      unfreezeAndCommitLayout()
+    }
   }
-  onFixedAtStartChanged: syncInactiveIndicatorModel()
 
-  // Only the tree for the current orientation exists (see orientationLoader
-  // below); its wrapper keeps the stock sizing expressions, so the root's
-  // implicit size still follows the blocks synchronously rather than waiting
-  // on a positioner's polish.
-  implicitWidth: orientationLoader.item ? orientationLoader.item.implicitWidth : 0
-  implicitHeight: orientationLoader.item ? orientationLoader.item.implicitHeight : 0
+  onFixedOrderModeChanged: {
+    cancelCollapse()
+    if (fixedOrderMode) {
+      if (layoutFrozen) unfreezeAndCommitLayout()
+      else recomputeLayout()
+    } else {
+      if (hoverRevealHeld) freezeLayout()
+      else recomputeLayout()
+    }
+  }
+
+  onFixedAtStartChanged: {
+    cancelCollapse()
+    if (layoutFrozen) displayOrder = displayOrder.slice().reverse()
+    recomputeLayout()
+  }
+
+  onVerticalChanged: {
+    cancelCollapse()
+    recomputeLayout()
+  }
+  onIndicatorEntriesChanged: {
+    cancelCollapse()
+    syncConfiguredEntries()
+  }
+
+  implicitWidth: root.vertical ? Math.max(visibleCrossExtent, root.barSize) : effectiveExtent
+  implicitHeight: root.vertical ? effectiveExtent : Math.max(visibleCrossExtent, root.barSize)
 
   ShellIpc {
     target: "omarchy.indicators"
@@ -223,17 +501,28 @@ BarWidget {
     onTriggered: if (!root.indicatorAreaHovered && !root.indicatorItemHovered) root.hoverRevealHeld = false
   }
 
-  Component.onCompleted: {
-    syncInactiveIndicatorModel()
-    root.refreshRequested()
+  NumberAnimation {
+    id: collapseAnim
+    target: root
+    property: "collapseProgress"
+    from: 0
+    to: 1
+    duration: Style.duration(140)
+    easing.type: Easing.Bezier
+    easing.bezierCurve: Style.easeOut
+    onFinished: {
+      root.collapsing = false
+      root.collapseProgress = 0
+      root.collapseVisibleMap = ({})
+      root.collapseStartDists = ({})
+      root.collapseEndDists = ({})
+    }
   }
 
-  // Instantiating both orientation trees and toggling `visible` doubled every
-  // indicator per bar (and every process an indicator spawns, once per
-  // monitor). Load only the tree that matches the bar orientation instead.
-  Loader {
-    id: orientationLoader
-    sourceComponent: root.vertical ? verticalIndicatorsTree : horizontalIndicatorsTree
+  Component.onCompleted: {
+    syncConfiguredEntries()
+    if (hoverRevealHeld && !fixedOrderMode) freezeLayout()
+    root.refreshRequested()
   }
 
   // Where the hidden icons would show: hovering there reveals them, and the
@@ -248,7 +537,10 @@ BarWidget {
     objectName: "hiddenBlockZone"
     z: -1
 
-    readonly property real reach: (orientationLoader.item ? orientationLoader.item.inactiveLength : 0) * (root.revealInactiveIndicators ? 0.5 : 1)
+    readonly property real inactiveLength: root.fixedOrderMode
+      ? 0
+      : (root.layoutFrozen ? root.frozenInactiveExtent : root.hiddenRevealableExtent)
+    readonly property real reach: inactiveLength * ((root.revealInactiveIndicators || root.collapsing) ? 0.5 : 1)
     readonly property real alongStart: root.fixedAtStart ? 0 : -reach
     readonly property real alongLength: (root.vertical ? root.implicitHeight : root.implicitWidth) + reach
 
@@ -262,214 +554,17 @@ BarWidget {
     }
   }
 
-  // The two blocks are placed by hand rather than by a Row or Column: a
-  // Column cannot reverse its order, and the inactive area has to go on
-  // whichever side is away from the fixed edge.
-  Component {
-    id: horizontalIndicatorsTree
+  Item {
+    id: indicatorTrack
+    anchors.fill: parent
 
-    Item {
-      readonly property real inactiveLength: inactiveHorizontalBlock.implicitWidth
+    Repeater {
+      model: root.configuredEntries
 
-      implicitWidth: activeHorizontalBlock.implicitWidth + inactiveHorizontalArea.implicitWidth
-      implicitHeight: Math.max(activeHorizontalBlock.implicitHeight, inactiveHorizontalArea.implicitHeight)
-      width: implicitWidth
-      height: implicitHeight
-
-      Item {
-        id: inactiveHorizontalArea
-
-        x: root.fixedAtStart ? activeHorizontalBlock.width : 0
-        implicitWidth: root.revealInactiveIndicators ? inactiveHorizontalBlock.implicitWidth : 0
-        implicitHeight: Math.max(inactiveHorizontalBlock.implicitHeight, root.barSize)
-        width: implicitWidth
-        height: implicitHeight
-        clip: true
-
-        IndicatorBlock {
-          id: inactiveHorizontalBlock
-          anchors.verticalCenter: parent.verticalCenter
-          indicatorsModule: root
-          indicatorModel: inactiveIndicatorModel
-          indicatorBlock: "inactive"
-          horizontal: true
-          reportActiveState: !root.vertical
-        }
-      }
-
-      ActiveIndicatorBlock {
-        id: activeHorizontalBlock
-        x: root.fixedAtStart ? 0 : inactiveHorizontalArea.width
+      IndicatorLoader {
+        required property var modelData
         indicatorsModule: root
-        indicatorModel: activeIndicatorModel
-        horizontal: true
-        reportActiveState: !root.vertical
-      }
-    }
-  }
-
-  Component {
-    id: verticalIndicatorsTree
-
-    Item {
-      readonly property real inactiveLength: inactiveVerticalBlock.implicitHeight
-
-      implicitWidth: Math.max(activeVerticalBlock.implicitWidth, inactiveVerticalArea.implicitWidth)
-      implicitHeight: activeVerticalBlock.implicitHeight + inactiveVerticalArea.implicitHeight
-      width: implicitWidth
-      height: implicitHeight
-
-      Item {
-        id: inactiveVerticalArea
-
-        y: root.fixedAtStart ? activeVerticalBlock.height : 0
-        implicitWidth: Math.max(inactiveVerticalBlock.implicitWidth, root.barSize)
-        implicitHeight: root.revealInactiveIndicators ? inactiveVerticalBlock.implicitHeight : 0
-        width: implicitWidth
-        height: implicitHeight
-        clip: true
-
-        IndicatorBlock {
-          id: inactiveVerticalBlock
-          anchors.horizontalCenter: parent.horizontalCenter
-          indicatorsModule: root
-          indicatorModel: inactiveIndicatorModel
-          indicatorBlock: "inactive"
-          horizontal: false
-          reportActiveState: root.vertical
-        }
-      }
-
-      ActiveIndicatorBlock {
-        id: activeVerticalBlock
-        y: root.fixedAtStart ? 0 : inactiveVerticalArea.height
-        indicatorsModule: root
-        indicatorModel: activeIndicatorModel
-        horizontal: false
-        reportActiveState: root.vertical
-      }
-    }
-  }
-
-  component ActiveIndicatorBlock: Item {
-    id: activeIndicatorBlockRoot
-
-    property var indicatorModel: null
-    property var indicatorsModule: null
-    property bool horizontal: true
-    property bool reportActiveState: false
-
-    implicitWidth: blockLoader.item ? blockLoader.item.implicitWidth : 0
-    implicitHeight: blockLoader.item ? blockLoader.item.implicitHeight : 0
-    width: implicitWidth
-    height: implicitHeight
-
-    Loader {
-      id: blockLoader
-
-      anchors.centerIn: parent
-      sourceComponent: activeIndicatorBlockRoot.horizontal ? horizontalActiveIndicatorBlock : verticalActiveIndicatorBlock
-    }
-
-    Component {
-      id: horizontalActiveIndicatorBlock
-
-      Row {
-        spacing: 0
-
-        Repeater {
-          model: activeIndicatorBlockRoot.indicatorModel
-
-          IndicatorLoader {
-            required property string activeId
-            indicatorsModule: activeIndicatorBlockRoot.indicatorsModule
-            entry: activeIndicatorBlockRoot.indicatorsModule.entryForId(activeId)
-            indicatorBlock: "active"
-            reportActiveState: activeIndicatorBlockRoot.reportActiveState
-          }
-        }
-      }
-    }
-
-    Component {
-      id: verticalActiveIndicatorBlock
-
-      Column {
-        spacing: 0
-
-        Repeater {
-          model: activeIndicatorBlockRoot.indicatorModel
-
-          IndicatorLoader {
-            required property string activeId
-            indicatorsModule: activeIndicatorBlockRoot.indicatorsModule
-            entry: activeIndicatorBlockRoot.indicatorsModule.entryForId(activeId)
-            indicatorBlock: "active"
-            reportActiveState: activeIndicatorBlockRoot.reportActiveState
-          }
-        }
-      }
-    }
-  }
-
-  component IndicatorBlock: Item {
-    id: indicatorBlockRoot
-
-    property var indicatorModel: null
-    property var indicatorsModule: null
-    property string indicatorBlock: "active"
-    property bool horizontal: true
-    property bool reportActiveState: false
-
-    implicitWidth: blockLoader.item ? blockLoader.item.implicitWidth : 0
-    implicitHeight: blockLoader.item ? blockLoader.item.implicitHeight : 0
-    width: implicitWidth
-    height: implicitHeight
-
-    Loader {
-      id: blockLoader
-
-      anchors.centerIn: parent
-      sourceComponent: indicatorBlockRoot.horizontal ? horizontalIndicatorBlock : verticalIndicatorBlock
-    }
-
-    Component {
-      id: horizontalIndicatorBlock
-
-      Row {
-        spacing: 0
-
-        Repeater {
-          model: indicatorBlockRoot.indicatorModel
-
-          IndicatorLoader {
-            required property string entryJson
-            indicatorsModule: indicatorBlockRoot.indicatorsModule
-            entry: JSON.parse(entryJson)
-            indicatorBlock: indicatorBlockRoot.indicatorBlock
-            reportActiveState: indicatorBlockRoot.reportActiveState
-          }
-        }
-      }
-    }
-
-    Component {
-      id: verticalIndicatorBlock
-
-      Column {
-        spacing: 0
-
-        Repeater {
-          model: indicatorBlockRoot.indicatorModel
-
-          IndicatorLoader {
-            required property string entryJson
-            indicatorsModule: indicatorBlockRoot.indicatorsModule
-            entry: JSON.parse(entryJson)
-            indicatorBlock: indicatorBlockRoot.indicatorBlock
-            reportActiveState: indicatorBlockRoot.reportActiveState
-          }
-        }
+        entry: modelData
       }
     }
   }
@@ -479,30 +574,48 @@ BarWidget {
 
     required property var entry
     property var indicatorsModule: null
-    required property string indicatorBlock
-    property bool reportActiveState: false
-    property bool activeStateObserved: false
     readonly property string indicatorId: root.entryId(entry)
     readonly property var indicatorSettings: root.entrySettings(entry)
     readonly property var barRef: root.bar
+    readonly property bool slotShown: root.collapsing
+      ? (root.collapseVisibleMap[indicatorId] === true)
+      : root.isSlotVisible(indicatorId, root.layoutRevision)
+    readonly property real naturalWidth: indicatorSource.item ? indicatorSource.item.implicitWidth : 0
+    readonly property real naturalHeight: indicatorSource.item ? indicatorSource.item.implicitHeight : 0
 
-    implicitWidth: indicatorSource.item && indicatorSource.item.visible ? indicatorSource.item.implicitWidth : 0
-    implicitHeight: indicatorSource.item && indicatorSource.item.visible ? indicatorSource.item.implicitHeight : 0
+    visible: slotShown
+    z: root.isActive(indicatorId) ? 1 : 0
+    x: root.vertical
+      ? (root.width - width) / 2
+      : (root.collapsing ? root.animatedSlotOffset(indicatorId, root.collapseProgress) : root.slotOffset(indicatorId, root.layoutRevision))
+    y: root.vertical
+      ? (root.collapsing ? root.animatedSlotOffset(indicatorId, root.collapseProgress) : root.slotOffset(indicatorId, root.layoutRevision))
+      : (root.height - height) / 2
+    implicitWidth: slotShown ? naturalWidth : 0
+    implicitHeight: slotShown ? naturalHeight : 0
     width: implicitWidth
     height: implicitHeight
+
     onEntryChanged: {
-      activeStateObserved = false
       injectProps()
+      syncMeta()
       syncActiveState()
     }
-    onIndicatorBlockChanged: injectProps()
     onIndicatorSettingsChanged: injectProps()
     onIndicatorsModuleChanged: {
       injectProps()
+      syncMeta()
       syncActiveState()
     }
-    onReportActiveStateChanged: syncActiveState()
     onBarRefChanged: injectProps()
+    onNaturalWidthChanged: syncMeta()
+    onNaturalHeightChanged: syncMeta()
+    onSlotShownChanged: {
+      if (!slotShown && indicatorSource.item) root.setIndicatorItemHovered(false, indicatorSource.item)
+    }
+    Component.onDestruction: {
+      if (indicatorSource.item) root.setIndicatorItemHovered(false, indicatorSource.item)
+    }
 
     Loader {
       id: indicatorSource
@@ -514,6 +627,7 @@ BarWidget {
         : ""
       onLoaded: {
         indicatorSlot.injectProps()
+        indicatorSlot.syncMeta()
         indicatorSlot.syncActiveState()
       }
       onStatusChanged: if (status === Loader.Error) console.warn("Indicator loader error", indicatorSlot.indicatorId, source)
@@ -523,6 +637,11 @@ BarWidget {
       target: indicatorSource.item
       ignoreUnknownSignals: true
       function onActiveChanged() { indicatorSlot.syncActiveState() }
+      function onRevealWhenInactiveChanged() { indicatorSlot.syncMeta() }
+      function onInteractiveChanged() {
+        if (indicatorSource.item && !indicatorSource.item.interactive)
+          root.setIndicatorItemHovered(false, indicatorSource.item)
+      }
     }
 
     function injectProps() {
@@ -531,20 +650,20 @@ BarWidget {
       if ("bar" in target) target.bar = root.bar
       if ("moduleName" in target) target.moduleName = indicatorId
       if ("settings" in target) target.settings = indicatorSettings
-      if ("indicatorBlock" in target) target.indicatorBlock = indicatorBlock
+      if ("indicatorBlock" in target) target.indicatorBlock = "unified"
       if ("indicatorHost" in target) target.indicatorHost = root
-      if ("activeOverride" in target) target.activeOverride = indicatorBlock === "active" ? true : null
+      if ("activeOverride" in target) target.activeOverride = null
+    }
+
+    function syncMeta() {
+      if (!indicatorSource.item) return
+      var revealable = indicatorSource.item.revealWhenInactive !== false
+      root.setIndicatorMeta(indicatorId, revealable, naturalWidth, naturalHeight)
     }
 
     function syncActiveState() {
-      if (!reportActiveState || !indicatorsModule || !indicatorsModule.setIndicatorActive) return
-
+      if (!indicatorsModule || !indicatorsModule.setIndicatorActive) return
       var active = !!indicatorSource.item && indicatorSource.item.active === true
-      if (indicatorBlock === "active") {
-        if (active) activeStateObserved = true
-        else if (!activeStateObserved) return
-      }
-
       indicatorsModule.setIndicatorActive(entry, active)
     }
   }
