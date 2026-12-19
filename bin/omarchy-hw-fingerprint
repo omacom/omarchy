@@ -31,6 +31,32 @@ if [[ -r $platform_readers ]]; then
   done <"$platform_readers"
 fi
 
+# ChromeOS fingerprint MCUs on Dell XPS 13 DX13267 (google,mica) expose
+# /dev/cros_fp through the kernel's cros_ec_dev misc driver. Because the kernel
+# binds the USB interface, the libusb-oriented scan below skips it. Gate this
+# strictly to exact DT compatible "google,mica" (NUL-delimited) so unsupported
+# x86 Chromebooks and other boards are never prompted for fingerprint setup.
+cros_fp_modalias=/sys/class/misc/cros_fp/device/modalias
+dt_compatible_path=/proc/device-tree/compatible
+dt_compatible_fallback=/sys/firmware/devicetree/base/compatible
+
+has_dt_compatible() {
+  local wanted=$1 path record
+  for path in "$dt_compatible_path" "$dt_compatible_fallback"; do
+    [[ -r $path ]] || continue
+    while IFS= read -r -d '' record || [[ -n $record ]]; do
+      [[ $record == "$wanted" ]] && return 0
+    done <"$path"
+    return 1
+  done
+  return 1
+}
+
+if [[ -r $cros_fp_modalias && $(<"$cros_fp_modalias") == "platform:cros-ec-dev" ]] &&
+  has_dt_compatible "google,mica"; then
+  exit 0
+fi
+
 # libfprint drives every reader it supports from userspace over libusb, so a
 # real reader sits there with no kernel driver bound to any of its interfaces.
 # The other things these vendors build — Synaptics webcam bridges (usbio-bridge
