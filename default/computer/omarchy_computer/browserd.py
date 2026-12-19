@@ -28,7 +28,7 @@ from pathlib import Path
 from . import hypr, workspace
 from .errors import ComputerError
 
-BINARIES = ("chromium", "google-chrome-stable", "google-chrome", "brave")
+BINARIES = ("chromium", "google-chrome-stable", "google-chrome", "brave", "brave-origin")
 CLASS = "omarchy-browser"
 
 
