@@ -32,6 +32,12 @@ Panel {
     var device = UPower.displayDevice
     return !!(device && device.isPresent)
   }
+  readonly property bool needsInitialChargeLimit: root.batteryPresent && !root.discharging
+    && UPower.displayDevice.state === UPowerDeviceState.FullyCharged
+    && root.batteryInfo.limit_supported === undefined
+  onNeedsInitialChargeLimitChanged: if (needsInitialChargeLimit) Qt.callLater(root.refreshBatteryInfo)
+  Component.onCompleted: if (needsInitialChargeLimit) Qt.callLater(root.refreshBatteryInfo)
+
   readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
   readonly property bool chargeLimitEnabled: root.activeChargeLimit === "on" || root.activeChargeLimit === "once"
   readonly property real chargeLimitFraction: Model.chargeLimitFraction(root.batteryInfo)
