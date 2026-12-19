@@ -22,6 +22,7 @@ hl.on("hyprland.start", function()
   end
 
   hl.exec_cmd("omarchy-hyprland-software-rendering")
+  hl.exec_cmd('/usr/bin/python3 -I "$OMARCHY_PATH/default/hypr/xsettings.py"')
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
   if

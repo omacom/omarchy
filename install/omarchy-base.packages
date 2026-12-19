@@ -186,6 +186,7 @@ xdg-desktop-portal-hyprland
 xdg-terminal-exec
 xdg-user-dirs
 xorg-xrandr
+xsettingsd
 yay
 yt-dlp
 zbar
