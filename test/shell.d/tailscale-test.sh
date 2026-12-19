@@ -427,6 +427,7 @@ function makeLoginCtx(overrides) {
     _preLoginAuthUrl: '',
     _addBridgeOutput: '',
     _addBridgeError: '',
+    _restartAddBridge: false,
     _lastAccountsRefreshMs: 999999,
     actionStatus: '',
     lastError: '',
@@ -470,9 +471,13 @@ assertDeepEqual(
 const bridgeAddCtx = makeLoginCtx()
 bridgeAddCtx.addBridge()
 assert(bridgeAddCtx.addBridgeProcess.running, 'addBridge starts the tracked addBridgeProcess')
-bridgeAddCtx.actionStatus = ''
+bridgeAddCtx.lastError = ''
 bridgeAddCtx.addBridge()
-assertEqual(bridgeAddCtx.actionStatus, '', 'addBridge ignores duplicate clicks while a bridge sign-in is already running')
+assert(!bridgeAddCtx.addBridgeProcess.running, 'clicking again while a bridge sign-in waits stops the stale attempt')
+bridgeAddCtx.addBridgeStderr.text = 'killed'
+bridgeAddCtx.onAddBridgeExited(1)
+assert(bridgeAddCtx.addBridgeProcess.running, 'a superseded bridge sign-in starts over once the stale attempt exits')
+assertEqual(bridgeAddCtx.lastError, '', 'a superseded bridge sign-in reports no error')
 bridgeAddCtx.addBridgeStderr.text = 'Signing in to bridge a tailnet did not finish.'
 bridgeAddCtx.onAddBridgeExited(1)
 assertEqual(bridgeAddCtx.lastError, 'Signing in to bridge a tailnet did not finish.', 'failed addBridge surfaces command error output')
@@ -682,6 +687,9 @@ OMARCHY_PATH="$ROOT" HOME="$send_dir" PATH="$send_dir/bin:$ROOT/bin" \
 [[ ! -e $send_dir/chooser.called ]] || fail "tailscale send skips the file chooser when tailscale CLI is missing"
 pass "tailscale send refuses cleanly when the tailscale CLI is missing"
 
+# Bridges write to the global git config, which must be the fixtures' own.
+unset GIT_CONFIG_GLOBAL
+
 # A bridge's ssh ProxyCommand dials the machine name, without the bridge
 # suffix, through the socket of the bridge with the longest suffix the host
 # ends in.
@@ -807,6 +815,10 @@ cat >"$direct_bin/tailscale" <<'SH'
 if [[ $1 == --socket=* ]]; then
   shift
   if [[ $1 == up ]]; then
+    if [[ ${STUB_BRIDGE_WAIT_UP:-} == 1 ]]; then
+      touch "$HOME/bridge-waiting"
+      exec sleep 60
+    fi
     sleep 0.3
     exit "${STUB_BRIDGE_UP_EXIT:-0}"
   elif [[ $1 == status ]]; then
@@ -825,6 +837,10 @@ SH
 cat >"$direct_bin/systemctl" <<'SH'
 #!/bin/bash
 echo "$*" >>"$HOME/systemctl.log"
+if [[ $1 == --user && $2 == stop && ${STUB_BRIDGE_PAUSE_STOP:-} == 1 ]]; then
+  touch "$HOME/bridge-stopped"
+  while [[ ! -e $HOME/bridge-retry-sent ]]; do sleep 0.05; done
+fi
 if [[ $1 == --user && $2 == enable ]]; then
   unit="${4#omarchy-tailscale-bridge@}"
   unit="${unit%.service}"
@@ -850,6 +866,8 @@ printf '#!/bin/bash\n' >"$direct_bin/omarchy-restart-browser"
 printf '#!/bin/bash\necho "$*"\n' >"$direct_bin/omarchy-i18n"
 chmod +x "$direct_bin"/*
 
+# A concurrent Git config write must not prevent the bridge from starting.
+: >"$direct_home/.gitconfig.lock"
 HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
   XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
   "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null
@@ -865,11 +883,50 @@ grep -qF -- '--private https://login.tailscale.com/a/bridge-new' "$direct_home/b
 grep -qF 'omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
   fail "direct bridge add enables the real bridge service"
 pass "direct bridge add discovers tailnet, promotes state, and starts bridge without touching primary tailnet"
+rm "$direct_home/.gitconfig.lock"
+
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_WAIT_UP=1 \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null &
+waiting_add_pid=$!
+for _ in {1..200}; do
+  [[ -e $direct_home/bridge-waiting ]] && break
+  sleep 0.05
+done
+[[ -e $direct_home/bridge-waiting ]] || fail "first bridge sign-in reached its auth wait"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_JOINED="retry.example" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null
+if kill -0 "$waiting_add_pid" 2>/dev/null; then
+  kill -TERM "$waiting_add_pid"
+  fail "a new bridge add stops the abandoned sign-in"
+fi
+if wait "$waiting_add_pid"; then
+  fail "the abandoned sign-in exits unsuccessfully"
+fi
+[[ -f $direct_home/state/omarchy/tailscale-bridges/retry.example/tailscaled.state ]] ||
+  fail "the replacement sign-in promotes its own state"
+if compgen -G "$direct_home/state/omarchy/tailscale-bridges/.staging-*" >/dev/null; then
+  fail "retrying a bridge sign-in cleans up its staging directories"
+fi
+pass "direct bridge add supersedes an abandoned sign-in"
 
 prev_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
+: >"$direct_home/systemctl.log"
 HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
-  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
-  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_PAUSE_STOP=1 \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null &
+bridge_add_pid=$!
+for _ in {1..200}; do
+  [[ -e $direct_home/bridge-stopped ]] && break
+  sleep 0.05
+done
+kill -TERM "$bridge_add_pid" 2>/dev/null || true
+touch "$direct_home/bridge-retry-sent"
+[[ -e $direct_home/bridge-stopped ]] || fail "bridge replacement reached service stop before the retry"
+wait "$bridge_add_pid" || fail "a retry during promotion lets bridge replacement finish"
+grep -qF -- '--user enable --now omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
+  fail "a retry during promotion brings the existing bridge back up"
 next_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
 [[ -n $next_added_by && $next_added_by != "$prev_added_by" ]] ||
   fail "direct bridge add updates ADDED_BY when replacing an existing bridge" "$prev_added_by -> $next_added_by"
@@ -883,3 +940,17 @@ HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct
 [[ -f $direct_home/bridge-logged-out ]] || fail "direct bridge add logs out the staging bridge when signing into the active tailnet"
 [[ ! -d $direct_home/state/omarchy/tailscale-bridges/dhh.github ]] || fail "direct bridge add leaves no bridge directory for the active tailnet"
 pass "direct bridge add rejects bridging the currently active tailnet"
+
+# Git doesn't read the ssh or browser config, so https remotes need the proxy
+# from its own, gone again with the bridge.
+git_proxy() {
+  HOME="$direct_home" XDG_CONFIG_HOME="$direct_home/config" git config --global --includes --get-urlmatch http.proxy "$1" || true
+}
+[[ $(git_proxy https://forge.37signals.com/app.git) == "socks5h://127.0.0.1:"* ]] || fail "bridge add proxies git for the tailnet's domain"
+[[ $(git_proxy https://forge.tail9999.ts.net/app.git) == "socks5h://127.0.0.1:"* ]] || fail "bridge add proxies git for the MagicDNS suffix"
+[[ -z $(git_proxy https://github.com/app.git) ]] || fail "bridge add leaves git's other remotes alone"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" remove 37signals.com >/dev/null
+[[ -z $(git_proxy https://forge.37signals.com/app.git) ]] || fail "bridge remove stops proxying git"
+pass "tailscale bridge proxies git over https only for its own tailnet"
