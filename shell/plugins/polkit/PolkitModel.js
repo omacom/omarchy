@@ -42,9 +42,14 @@ function matchesProgram(shown, want) {
   var clean = want.replace(/^\.\//, "")
   var bare = "/" + clean
   if (shown.slice(-bare.length) === bare && shown.slice(0, shown.length - bare.length).indexOf(" ") === -1) return true
+  if (shown.length !== 80 || shown.indexOf(" ... ") !== 38) return false
+  var head = shown.slice(0, 38)
+  var tail = shown.slice(-37)
+  if (bare.length < 37 || tail !== bare.slice(-37)) return false
   var wantExe = "/" + clean.split(" ")[0]
-  var shownExe = shown.split(" ")[0]
-  return shown.length === 80 && shown.indexOf(" ... ") === 38 && shownExe.slice(-wantExe.length) === wantExe && shown.slice(-37) === bare.slice(-37)
+  if (head.indexOf(" ") !== -1) return head.split(" ")[0].slice(-wantExe.length) === wantExe
+  var lastSlash = head.lastIndexOf("/")
+  return lastSlash !== -1 && wantExe.indexOf(head.slice(lastSlash)) === 0
 }
 
 // A label a command asked for its next prompt (omarchy.polkit expect), when
@@ -65,28 +70,40 @@ function parseRequester(text) {
   return { mark: mark, name: name, light: parts[2] === "1" }
 }
 
-// A pkexec prompt names the agent it comes from, when that's known. The parts
-// go in through functions, so a $ in a command line stays as it is.
+// Collapse line breaks and runs of whitespace so a multi-line command or
+// message always fits on a single line in the pill above the password card.
+function singleLine(text) {
+  return String(text || "").replace(/\s+/g, " ").trim()
+}
+
+// A pkexec prompt names the agent it comes from, when that's known, while
+// the command itself sits on the second line under it. The parts go in
+// through functions, so a $ in a name stays as it is.
 function authorizationLabel(message, tr, agentName) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var text = String(message || "")
   var match = text.match(pkexecPrompt)
   if (match) {
-    var name = String(agentName || "").trim()
+    var name = singleLine(agentName)
     if (name !== "")
-      return t("polkit.authorizeAgentRunning", "Authorize %1 to run '%2'").replace("%1", function() { return name }).replace("%2", function() { return match[1] })
-    return t("polkit.authorizeRunning", "Authorize running '%1'").replace("%1", function() { return match[1] })
+      return t("polkit.authorizeAgentCommand", "Authorize %1 to run command").replace("%1", function() { return name })
+    return t("polkit.authorizeCommand", "Authorize running command")
   }
+  var clean = singleLine(text)
   // udisks formatting a drive, named as udisks names it.
-  match = text.match(/^Authentication is required to format (.+)$/i)
+  match = clean.match(/^Authentication is required to format (.+)$/i)
   if (match) return t("polkit.authorizeFormatting", "Authorize formatting of %1").replace("%1", function() { return match[1] })
-  return text
+  // Fingerprint setup policy message, translated through the shell catalog.
+  if (clean === "Set up fingerprint authentication")
+    return t("fingerprint.authorize", "Set up fingerprint authentication")
+  return clean
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
     promptLooksFingerprint: promptLooksFingerprint,
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
+    singleLine: singleLine,
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
     expectedLabel: expectedLabel,
