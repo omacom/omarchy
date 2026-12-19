@@ -11,12 +11,26 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 rtmp=$(mktemp -d)
 trap 'rm -rf "$rtmp"' EXIT
 mkdir -p "$rtmp/bin" "$rtmp/sys" "$rtmp/sleep"
+policy=$rtmp/sleep-policy/90-omarchy-kernel-upgrade.conf
+installed=$rtmp/usr/lib/modules/$(uname -r)/modules.builtin
+mkdir -p "${installed%/*}"
+touch "$installed"
+sed -e "s|/run/systemd/sleep.conf.d|$rtmp/sleep-policy|g" -e "s|/\$builtin|$rtmp/\$builtin|g" \
+  "$ROOT/bin/omarchy-hibernation-kernel-guard" >"$rtmp/bin/omarchy-hibernation-kernel-guard"
+sed -e "s|/\$builtin|$rtmp/\$builtin|g" \
+  "$ROOT/bin/omarchy-hibernation-kernel-reconcile" >"$rtmp/bin/omarchy-hibernation-kernel-reconcile"
+printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/systemd-detect-virt"
+printf '#!/bin/bash\nexit "${PACMAN_STATUS:-0}"\n' >"$rtmp/bin/pacman"
 sed -e "s|/sys/power/|$rtmp/sys/|g" \
   -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
+  -e "s|/usr/bin/omarchy-hibernation-kernel-guard|$rtmp/bin/omarchy-hibernation-kernel-guard|g" \
+  -e "s|/usr/bin/omarchy-hibernation-kernel-reconcile|$rtmp/bin/omarchy-hibernation-kernel-reconcile|g" \
+  -e "s|/etc/pacman.d|$rtmp/pacman.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|/swap/swapfile|$rtmp/swapfile|g" \
   -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
   -e "s|/etc/systemd/system|$rtmp/systemd|g" \
+  -e "s|/etc/default/limine|$rtmp/default-limine|g" \
   -e "s|/var/lib/omarchy|$rtmp/var-lib|g" \
   "$ROOT/bin/omarchy-hibernation-setup" >"$rtmp/setup"
 
@@ -25,7 +39,7 @@ for command in omarchy-hw-aarch64-apple omarchy-hw-aarch64 omarchy-sleep-disable
 done
 printf '#!/bin/bash\necho limine\n' >"$rtmp/bin/omarchy-boot-backend"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
-printf '#!/bin/bash\necho "$*" >>"${SYSTEMCTL_LOG:-/dev/null}"\n' >"$rtmp/bin/systemctl"
+printf '#!/bin/bash\necho "$*" >>"${SYSTEMCTL_LOG:-/dev/null}"\nif [[ $1 == disable ]]; then exit "${SYSTEMCTL_DISABLE_STATUS:-0}"; fi\n' >"$rtmp/bin/systemctl"
 printf '#!/bin/bash\n[[ $1 == --show ]] && echo "$SWAP_FILE_PATH"\nexit 0\n' >"$rtmp/bin/swapon"
 printf '#!/bin/bash\nif [[ $1 == inspect-internal ]]; then [[ ${LOOKUP:-} == fail ]] && exit 1; echo 4242; fi\nexit 0\n' >"$rtmp/bin/btrfs"
 printf '#!/bin/bash\n[[ $2 == SOURCE ]] && echo "$SWAP_SOURCE"\n[[ $2 == UUID ]] && echo "$SWAP_UUID"\nexit 0\n' >"$rtmp/bin/findmnt"
@@ -87,6 +101,7 @@ setup() {
   env PATH="$rtmp/bin:$ROOT/bin:$PATH" SYSTEMCTL_LOG="$rtmp/systemctl" SWAP_FILE_PATH="$rtmp/swapfile" SWAP_SOURCE="$SWAP_SOURCE" SWAP_UUID="${SWAP_UUID-$uuid}" \
     OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
     DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" REBUILD_RESULT="${REBUILD_RESULT:-ok}" \
+    OMARCHY_HIBERNATION_PAUSE_FILE="$policy" OMARCHY_HIBERNATION_SLEEP_HOOK="$rtmp/sleep/omarchy-hibernation-resume-kernel" OMARCHY_LIMINE_ESP="$rtmp/esp" OMARCHY_EFIVARS_DIR="$rtmp/efivars" \
     bash "$rtmp/setup" "$@" >"$rtmp/out" 2>&1
 }
 
@@ -138,7 +153,10 @@ rm -rf "$rtmp/systemd" && mkdir -p "$rtmp/systemd" && : >"$rtmp/systemctl"
 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "setup converts an always-on swapfile" "$(<"$rtmp/out")"
 grep -Fqx "$rtmp/swapfile none swap noauto,pri=0 0 0" "$rtmp/fstab" &&
   [[ -f $rtmp/systemd/omarchy-hibernate-swap.service && -f $rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf ]] &&
-  grep -Fqx "enable omarchy-hibernate-swap.service" "$rtmp/systemctl" ||
+  grep -Fqx "enable omarchy-hibernate-swap.service" "$rtmp/systemctl" &&
+  grep -Fqx "enable --now omarchy-hibernation-reconcile.path" "$rtmp/systemctl" &&
+  [[ -f $rtmp/systemd/omarchy-hibernation-reconcile.path && -f $rtmp/systemd/omarchy-hibernation-reconcile.service &&
+    -f $rtmp/pacman.d/hooks/95-omarchy-hibernation-resume.hook && -x $rtmp/sleep/omarchy-hibernation-resume-kernel ]] ||
   fail "setup keeps an always-on swapfile for hibernation alone" "$(cat "$rtmp/fstab" "$rtmp/systemctl" "$rtmp/out")"
 pass "setup keeps an always-on swapfile for hibernation alone"
 
@@ -225,23 +243,45 @@ pass "an ARM computer gets hibernation when its owner asks"
 # Removing hibernation must also drop the resume parameters (Limine's drop-in
 # here, through omarchy-boot-cmdline) and pending rebuild marker so a later setup writes a fresh offset for the new swapfile.
 sed -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
+  -e "s|/etc/pacman.d|$rtmp/pacman.d|g" \
+  -e "s|/run/systemd/sleep.conf.d|$rtmp/sleep-policy|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|SWAP_SUBVOLUME=\"/swap\"|SWAP_SUBVOLUME=\"$rtmp/swap\"|g" \
   -e "s|/etc/systemd/system|$rtmp/systemd|g" \
+  -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
   -e "s|/var/lib/omarchy|$rtmp/var-lib|g" \
   "$ROOT/bin/omarchy-hibernation-remove" >"$rtmp/remove"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/gum"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swapoff"
 chmod +x "$rtmp/bin/gum" "$rtmp/bin/swapoff"
 machine "$uuid_line"
+kernel_hook=$rtmp/pacman.d/hooks/90-omarchy-hibernation-kernel.hook
+mkdir -p "${policy%/*}" "${kernel_hook%/*}"
+touch "$policy" "$kernel_hook" "${kernel_hook%/*}/95-omarchy-hibernation-resume.hook"
+mkdir -p "$rtmp/sleep" "$rtmp/systemd/omarchy-hibernation-reconcile.path.d"
+touch "$rtmp/sleep/omarchy-hibernation-resume-kernel" "$rtmp/systemd/omarchy-hibernation-reconcile.path" \
+  "$rtmp/systemd/omarchy-hibernation-reconcile.service" "$rtmp/systemd/omarchy-hibernation-reconcile.path.d/esp.conf"
 mkdir -p "$rtmp/var-lib"
 : >"$rtmp/var-lib/hibernation-resume-rebuild"
 mkdir -p "$rtmp/systemd/systemd-logind.service.d"
 : >"$rtmp/systemd/omarchy-hibernate-swap.service"
 : >"$rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf"
-env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
-  OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
-  bash "$rtmp/remove" >"$rtmp/out" 2>&1 || fail "hibernation remove succeeds" "$(<"$rtmp/out")"
+remove_hibernation() {
+  env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
+    OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
+    bash "$rtmp/remove" >"$rtmp/out" 2>&1
+}
+if SYSTEMCTL_DISABLE_STATUS=1 remove_hibernation; then
+  fail "hibernation remove reports a swap service teardown failure"
+fi
+[[ -e $kernel_hook && -e $policy ]] || fail "failed removal leaves the kernel hook and pause active"
+pass "hibernation stays paused when removal fails"
+remove_hibernation || fail "hibernation remove succeeds" "$(<"$rtmp/out")"
+[[ ! -e $kernel_hook && ! -e $policy ]] || fail "removing hibernation removes its kernel hook and pause"
+[[ ! -e ${kernel_hook%/*}/95-omarchy-hibernation-resume.hook && ! -e $rtmp/sleep/omarchy-hibernation-resume-kernel &&
+  ! -e $rtmp/systemd/omarchy-hibernation-reconcile.path && ! -e $rtmp/systemd/omarchy-hibernation-reconcile.service &&
+  ! -e $rtmp/systemd/omarchy-hibernation-reconcile.path.d ]] ||
+  fail "removing hibernation removes the resume hook, sleep hook and path unit"
 [[ ! -e $rtmp/mkinitcpio.conf.d/omarchy_resume.conf && ! -e $drop_in && ! -e $rtmp/var-lib/hibernation-resume-rebuild ]] ||
   fail "hibernation remove deletes resume hook, Limine drop-in, and pending rebuild marker"
 [[ $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
@@ -330,3 +370,294 @@ LC_ALL='' PROMPT_LOG="$rtmp/prompt" SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup ||
 [[ $(<"$rtmp/prompt") == "confirm Use 31Gi on boot drive to make hibernation available?" ]] ||
   fail "hibernation setup reads memory size independently of the user's locale"
 pass "hibernation setup reads memory size independently of the user's locale"
+
+# Exercise the ALPM target list and the transient policy without changing the host.
+guard() { PATH="$rtmp/bin:$PATH" "$rtmp/bin/omarchy-hibernation-kernel-guard" "$@"; }
+printf 'usr/lib/modules/other-kernel/modules.builtin\n' | guard
+[[ ! -e $policy ]] || fail "an unrelated kernel upgrade leaves sleep available"
+printf 'usr/lib/modules/%s/modules.builtin\n' "$(uname -r)" | guard
+for mode in Hibernation HybridSleep SuspendThenHibernate; do
+  grep -Fxq "Allow$mode=no" "$policy" || fail "kernel upgrade must disable $mode for this boot"
+done
+pass "only an update touching the running kernel pauses disk-backed sleep"
+rm -f "$policy"
+guard --check-installed
+[[ ! -e $policy ]] || fail "installing the guard keeps the matching kernel available"
+PACMAN_STATUS=1 guard --check-installed
+[[ -e $policy ]] || fail "the first update also pauses hibernation if it already replaced the kernel"
+pass "installing the hook detects an already replaced kernel"
+rm "$policy"
+machine
+PACMAN_STATUS=1 SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setting up hibernation after an update" "$(<"$rtmp/out")"
+[[ -f $policy ]] || fail "setting hibernation up again pauses it until the replaced kernel reboots"
+pass "re-enabling hibernation before reboot restores the kernel pause"
+
+# Resume entries on Limine, from a fixture limine.conf. The image is checked by
+# lsinitcpio in reality; the stub reports what each fixture UKI holds. LoaderInfo
+# is what the boot loader that started this boot writes about itself. The
+# running command line, the probe's stamp and the lock stay in the scratch
+# directory too.
+esp=$rtmp/esp
+efivars=$rtmp/efivars
+mkdir -p "$esp/EFI/Linux" "$efivars"
+export OMARCHY_PROC_CMDLINE=$rtmp/proc-cmdline OMARCHY_HIBERNATION_ONESHOT_STAMP=$rtmp/oneshot-ok OMARCHY_HIBERNATION_RESUME_LOCK=$rtmp/resume.lock
+echo "quiet splash" >"$OMARCHY_PROC_CMDLINE"
+efivar() { { printf '\x07\x00\x00\x00'; printf '%s' "$2" | iconv -f UTF-8 -t UTF-16LE; printf '\x00\x00'; } >"$efivars/$1-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"; }
+efivar LoaderInfo "Limine 12.11.3"
+cat >"$esp/limine.conf" <<'CONF'
+/+Omarchy
+  //linux-omarchy
+  comment: Kernel version: 7.3.6-18-omarchy
+  path: boot():/EFI/Linux/live-new.efi#abc
+  //linux-old
+  comment: Kernel version: 7.3.6-17-omarchy
+  path: boot():/EFI/Linux/live-old.efi#abc
+  //Snapshots
+     ///2026-12-16 21:28:03
+     ////linux-omarchy
+     comment: Kernel version: 7.3.6-17-omarchy
+     path: boot():/EFI/Linux/snap-old.efi#abc
+     ///2026-12-10 08:00:00
+     ////linux-omarchy
+     comment: Kernel version: 7.3.6-17-omarchy
+     path: boot():/EFI/Linux/snap-older.efi#abc
+CONF
+cp "$esp/limine.conf" "$rtmp/limine.conf.full"
+touch "$esp"/EFI/Linux/{live-new,live-old,snap-old,snap-older}.efi
+cat >"$rtmp/bin/lsinitcpio" <<'SH'
+#!/bin/bash
+case ${2##*/} in
+  live-new.efi) echo "==> Kernel: 7.3.6-18-omarchy" ;;
+  *) echo "==> Kernel: 7.3.6-17-omarchy" ;;
+esac
+[[ -z ${IMAGE_CMDLINE:-} ]] || echo "==> Command line: $IMAGE_CMDLINE"
+[[ -n ${NO_RESUME:-} ]] || echo "  udev resume"
+SH
+printf '#!/bin/bash\n[[ -n ${FAKE_UNAME:-} ]] && echo "$FAKE_UNAME" || exec /usr/bin/uname "$@"\n' >"$rtmp/bin/uname"
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/logger"
+chmod +x "$rtmp/bin/lsinitcpio" "$rtmp/bin/uname" "$rtmp/bin/logger"
+entry() {
+  env PATH="$rtmp/bin:$ROOT/bin:$PATH" OMARCHY_LIMINE_ESP="$esp" OMARCHY_EFIVARS_DIR="$efivars" \
+    "$ROOT/bin/omarchy-hibernation-resume-entry" "$@"
+}
+live=Omarchy/linux-old
+snapshot="Omarchy/Snapshots/2026-12-16 21:28:03/linux-omarchy"
+
+[[ $(entry find 7.3.6-17-omarchy) == "$live" ]] || fail "a live entry for the running kernel wins over snapshots" "$(entry find 7.3.6-17-omarchy)"
+sed -i '/live-old.efi/s/.*/  path: boot():\/EFI\/Linux\/gone.efi#abc/' "$esp/limine.conf"
+[[ $(entry find 7.3.6-17-omarchy) == "$snapshot" ]] || fail "the newest snapshot is chosen when no live entry has the kernel" "$(entry find 7.3.6-17-omarchy)"
+if NO_RESUME=1 entry find 7.3.6-17-omarchy >/dev/null; then fail "an image without the resume hook is not an entry that can resume"; fi
+if entry find 7.3.6-99-omarchy >/dev/null; then fail "only an exact kernel match qualifies"; fi
+efivar LoaderInfo "systemd-boot 258"
+if entry find 7.3.6-17-omarchy >/dev/null; then fail "no entry is offered when systemd-boot started the machine"; fi
+rm "$efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+if entry find 7.3.6-17-omarchy >/dev/null; then fail "no entry is offered without EFI boot loader information"; fi
+efivar LoaderInfo "Limine 12.11.3"
+[[ $(entry next-kernel) == 7.3.6-18-omarchy ]] || fail "the next boot loads the first kernel entry" "$(entry next-kernel)"
+pass "resume entry selection: live over snapshot, newest first, exact kernel, resume hook, started by Limine"
+
+# An entry must look for the image where this boot does: a snapshot from before
+# the swapfile was made again carries a stale resume_offset.
+older="Omarchy/Snapshots/2026-12-10 08:00:00/linux-omarchy"
+cp "$esp/limine.conf" "$rtmp/limine.conf.saved"
+echo "quiet resume=/dev/mapper/root resume_offset=100 splash" >"$OMARCHY_PROC_CMDLINE"
+sed -i -e '/snap-old.efi/a\     cmdline: quiet resume=/dev/mapper/root resume_offset=99' \
+  -e '/snap-older.efi/a\     cmdline: resume_offset=100 quiet resume=/dev/mapper/root' "$esp/limine.conf"
+[[ $(entry find 7.3.6-17-omarchy) == "$older" ]] || fail "an entry with another resume_offset is skipped" "$(entry find 7.3.6-17-omarchy)"
+sed -i '/snap-old.efi/{n;d}' "$esp/limine.conf"
+[[ $(IMAGE_CMDLINE="resume=/dev/mapper/root resume_offset=100" entry find 7.3.6-17-omarchy) == "$snapshot" ]] ||
+  fail "without a cmdline line the image's own command line counts"
+[[ $(IMAGE_CMDLINE="quiet" entry find 7.3.6-17-omarchy) == "$older" ]] ||
+  fail "an image whose command line has no resume parameters is skipped"
+echo "resume=/dev/mapper/root resume_offset=100 quiet resume=/dev/mapper/root resume_offset=100" >"$OMARCHY_PROC_CMDLINE"
+[[ $(IMAGE_CMDLINE="resume=/dev/mapper/root resume_offset=100" entry find 7.3.6-17-omarchy) == "$snapshot" ]] ||
+  fail "a parameter repeated on this boot's command line still matches"
+echo "quiet splash" >"$OMARCHY_PROC_CMDLINE"
+[[ $(IMAGE_CMDLINE="quiet" entry find 7.3.6-17-omarchy) == "$snapshot" ]] ||
+  fail "a boot without resume= compares nothing"
+cp "$rtmp/limine.conf.saved" "$esp/limine.conf"
+pass "resume entry selection: the entry's resume parameters match this boot's"
+
+# The one-shot variable: attributes, then the entry as UTF-16LE with a NUL.
+oneshot=$efivars/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+entry set Ab || fail "setting the one-shot entry"
+[[ $(od -An -tx1 -v "$oneshot" | tr -d ' \n') == 07000000410062000000 ]] ||
+  fail "the one-shot variable is attributes, UTF-16LE and a NUL" "$(od -An -tx1 -v "$oneshot")"
+[[ $(entry pending) == Ab ]] || fail "the pending one-shot reads back" "$(entry pending)"
+entry clear
+[[ ! -e $oneshot && -z $(entry pending) ]] || fail "clearing removes the one-shot variable"
+pass "the one-shot entry round-trips through set, pending and clear"
+
+# A probe leaves nothing pending, reports a write that fails, never touches
+# another tool's one-shot, and writes once per boot.
+printf '#!/bin/bash\n[[ -n ${DD_FAIL:-} ]] && exit 1\nexec /usr/bin/dd "$@"\n' >"$rtmp/bin/dd"
+chmod +x "$rtmp/bin/dd"
+stamp=$OMARCHY_HIBERNATION_ONESHOT_STAMP
+if DD_FAIL=1 entry probe Ab; then fail "a probe reports a one-shot that cannot be written"; fi
+[[ ! -e $oneshot && ! -e $stamp ]] || fail "a failed probe leaves no one-shot and no stamp behind"
+entry probe Ab || fail "a probe succeeds when the one-shot can be written"
+[[ ! -e $oneshot && -e $stamp ]] || fail "a probe leaves no one-shot behind and records its success"
+DD_FAIL=1 entry probe Ab || fail "a probe that succeeded this boot is not repeated"
+rm -f "$stamp"
+entry set omarchy-restore
+DD_FAIL=1 entry probe Ab || fail "a probe leaves another tool's pending one-shot alone"
+[[ $(entry pending) == omarchy-restore ]] || fail "a probe keeps another tool's one-shot" "$(entry pending)"
+entry clear
+# The sleep hook holds the lock while it finds and sets the entry.
+flock "$OMARCHY_HIBERNATION_RESUME_LOCK" bash -c 'touch "$1"; sleep 1' _ "$rtmp/locked" &
+until [[ -e $rtmp/locked ]]; do sleep 0.05; done
+start=${EPOCHREALTIME/./}
+entry probe Ab || fail "a probe waits for the lock and then succeeds"
+(( ${EPOCHREALTIME/./} - start > 500000 )) || fail "a probe waits while the lock is held"
+wait
+rm -f "$stamp"
+pass "probing the one-shot entry leaves nothing behind, respects a pending one, runs once per boot and waits for the lock"
+
+# A BootNext other than this boot's entry (a boot-switch trial of systemd-boot)
+# means the next boot is not Limine, so no one-shot is offered; BootNext equal to
+# BootCurrent, or none, is no obstacle.
+bootvar() { { printf '\x07\x00\x00\x00'; printf "$(printf '\\x%02x\\x%02x' $(($2 & 255)) $(($2 >> 8)))"; } >"$efivars/$1-8be4df61-93ca-11d2-aa0d-00e098032b8c"; }
+bootvar BootCurrent 1
+bootvar BootNext 1
+[[ $(entry find 7.3.6-17-omarchy) == "$snapshot" ]] || fail "a BootNext equal to BootCurrent leaves the entry offered"
+bootvar BootNext 2
+if entry find 7.3.6-17-omarchy >/dev/null; then fail "no entry is offered while another boot entry is next"; fi
+if entry set Ab; then fail "no one-shot is written while another boot entry is next"; fi
+rm "$efivars/BootNext-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+[[ $(entry find 7.3.6-17-omarchy) == "$snapshot" ]] || fail "without BootNext the entry is offered"
+rm "$efivars/BootCurrent-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+pass "a pending BootNext for another entry withholds the Limine one-shot"
+
+# The sleep hook, run through the real entry command against the fixture.
+sleep_hook=$rtmp/resume-sleep-hook
+marker=$rtmp/resume-oneshot-marker
+sed -e "s|^marker=.*|marker=$marker|" -e "s|^lock=.*|lock=$OMARCHY_HIBERNATION_RESUME_LOCK|" -e "s|^entry_command=.*|entry_command=$ROOT/bin/omarchy-hibernation-resume-entry|" \
+  -e "s|^guard_command=.*|guard_command=$rtmp/bin/omarchy-hibernation-kernel-guard|" \
+  "$ROOT/default/systemd/system-sleep/omarchy-hibernation-resume-kernel" >"$sleep_hook"
+hook() {
+  env PATH="$rtmp/bin:$ROOT/bin:$PATH" OMARCHY_LIMINE_ESP="$esp" OMARCHY_EFIVARS_DIR="$efivars" FAKE_UNAME="${RUNNING:-7.3.6-17-omarchy}" \
+    SYSTEMD_SLEEP_ACTION="${2:-}" bash "$sleep_hook" "$1" suspend
+}
+for action in hibernate hybrid-sleep; do
+  hook pre "$action"
+  [[ $(entry pending) == "$snapshot" && $(<"$marker") == "$snapshot" ]] || fail "$action sets the one-shot when the next kernel differs" "$(entry pending)"
+  hook post "$action"
+  [[ -z $(entry pending) && ! -e $marker ]] || fail "waking without a reboot clears the one-shot we set after $action"
+done
+hook pre suspend
+[[ -z $(entry pending) && ! -e $marker ]] || fail "plain suspend sets no one-shot"
+RUNNING=7.3.6-18-omarchy hook pre hibernate
+[[ -z $(entry pending) && ! -e $marker ]] || fail "no one-shot when the next boot loads the running kernel"
+# Another tool's one-shot (omarchy-boot-sync's restore boot) is never ours to clear.
+entry set omarchy-restore
+hook post hibernate
+[[ $(entry pending) == omarchy-restore ]] || fail "post leaves a one-shot it did not set" "$(entry pending)"
+hook pre hibernate
+entry set omarchy-restore
+hook post hibernate
+[[ $(entry pending) == omarchy-restore && ! -e $marker ]] || fail "post leaves a one-shot that replaced ours" "$(entry pending)"
+entry clear
+pass "the sleep hook sets the one-shot for hibernate and hybrid-sleep and clears only its own"
+
+# A one-shot that can't be written can't veto this hibernation, so once the
+# running kernel is replaced the hook pauses the later ones.
+rm -f "$policy"
+DD_FAIL=1 hook pre hibernate
+[[ -z $(entry pending) && ! -e $marker ]] || fail "a failed one-shot leaves nothing set and no marker"
+grep -Fxq "AllowHibernation=no" "$policy" || fail "a one-shot that fails to write pauses hibernation for later sleeps"
+rm -f "$policy"
+hook pre hibernate
+[[ ! -e $policy ]] || fail "a one-shot that is written does not pause hibernation"
+hook post hibernate
+# No entry at sleep time (it went without a config change, or BootNext was set by hand).
+RUNNING=7.3.6-99-omarchy hook pre hibernate
+[[ -z $(entry pending) && ! -e $marker ]] || fail "no entry leaves nothing set and no marker"
+grep -Fxq "AllowHibernation=no" "$policy" || fail "no entry at hibernate time pauses hibernation for later sleeps"
+rm -f "$policy"
+# A non-default kernel that is still installed can be picked at boot by hand.
+for running in 7.3.6-99-omarchy 7.3.6-17-omarchy; do
+  mkdir -p "$rtmp/usr/lib/modules/$running"
+  touch "$rtmp/usr/lib/modules/$running/modules.builtin"
+done
+RUNNING=7.3.6-99-omarchy hook pre hibernate
+[[ ! -e $policy ]] || fail "no entry for an installed non-default kernel keeps hibernation"
+DD_FAIL=1 hook pre hibernate
+[[ ! -e $policy && -z $(entry pending) ]] || fail "a failed one-shot for an installed kernel keeps hibernation"
+rm -rf "$rtmp/usr/lib/modules/7.3.6-99-omarchy" "$rtmp/usr/lib/modules/7.3.6-17-omarchy"
+pass "the sleep hook pauses hibernation when the one-shot cannot be written or no entry is found, once the kernel is replaced"
+
+# Reconcile's probe holds the lock while it sets and clears the variable.
+rm -f "$rtmp/locked"
+flock "$OMARCHY_HIBERNATION_RESUME_LOCK" bash -c 'touch "$1"; sleep 1' _ "$rtmp/locked" &
+until [[ -e $rtmp/locked ]]; do sleep 0.05; done
+start=${EPOCHREALTIME/./}
+hook pre hibernate
+(( ${EPOCHREALTIME/./} - start > 500000 )) || fail "the sleep hook waits while the probe holds the lock"
+wait
+[[ $(entry pending) == "$snapshot" ]] || fail "the sleep hook sets the one-shot once the lock is free"
+hook post hibernate
+pass "the sleep hook waits for the probe's lock"
+
+# Reconcile moves the pause both ways, as entries come and go without a transaction.
+mkdir -p "$rtmp/sleep" "${policy%/*}"
+cp "$sleep_hook" "$rtmp/sleep/omarchy-hibernation-resume-kernel"
+chmod +x "$rtmp/sleep/omarchy-hibernation-resume-kernel"
+reconcile() {
+  env PATH="$rtmp/bin:$ROOT/bin:$PATH" OMARCHY_LIMINE_ESP="$esp" OMARCHY_EFIVARS_DIR="$efivars" \
+    OMARCHY_HIBERNATION_PAUSE_FILE="$policy" OMARCHY_HIBERNATION_SLEEP_HOOK="$rtmp/sleep/omarchy-hibernation-resume-kernel" \
+    "$@" "$rtmp/bin/omarchy-hibernation-kernel-reconcile" >"$rtmp/out" 2>&1
+}
+rm -f "$policy"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ ! -e $policy ]] && [[ $(<"$rtmp/out") == "Hibernation stays available"* ]] ||
+  fail "a qualifying entry says hibernation stays available even when the pause was already lifted" "out: $(<"$rtmp/out")"
+touch "$policy"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ ! -e $policy ]] && [[ $(<"$rtmp/out") == "Hibernation stays available"* ]] || fail "a qualifying entry lifts the pause" "policy: $(ls $policy 2>&1) out: $(<"$rtmp/out")"
+# The entries rotate away.
+printf '/+Omarchy\n  //linux-omarchy\n  comment: Kernel version: 7.3.6-18-omarchy\n  path: boot():/EFI/Linux/live-new.efi#abc\n' >"$esp/limine.conf"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+grep -Fxq "AllowHibernation=no" "$policy" || fail "the pause returns when the last entry for the running kernel is gone"
+cp "$rtmp/limine.conf.full" "$esp/limine.conf"
+# Without the sleep hook nothing would point the next boot at the entry.
+chmod -x "$rtmp/sleep/omarchy-hibernation-resume-kernel"
+rm -f "$policy"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ -e $policy ]] || fail "hibernation stays paused when the sleep hook is not installed"
+chmod +x "$rtmp/sleep/omarchy-hibernation-resume-kernel"
+rm -f "$policy"
+efivar LoaderInfo "systemd-boot 258"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ -e $policy ]] || fail "hibernation stays paused when Limine did not start this boot"
+efivar LoaderInfo "Limine 12.11.3"
+# A one-shot that can't be written can't be relied on, and the pause says so.
+# The probe ran above; this is a new boot as far as it knows.
+rm -f "$policy" "$stamp"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1 DD_FAIL=1
+[[ -e $policy && $(<"$rtmp/out") != *"stays available"* ]] || fail "hibernation stays paused when the one-shot cannot be written" "out: $(<"$rtmp/out")"
+rm -f "$policy"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ ! -e $policy && ! -e $efivars/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f ]] || fail "a working one-shot lifts the pause and leaves nothing pending"
+# A boot-switch trial puts another loader's entry in BootNext.
+bootvar BootCurrent 1
+bootvar BootNext 2
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ -e $policy ]] || fail "hibernation stays paused while another loader's entry is next"
+rm -f "$policy"
+bootvar BootNext 1
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ ! -e $policy ]] || fail "a BootNext equal to this boot leaves hibernation available"
+rm -f "$efivars"/Boot{Current,Next}-8be4df61-93ca-11d2-aa0d-00e098032b8c
+# Kernel still owned by its package (a reinstall, or a rebuild with the same
+# release): the pause is left as the guard set it, and nothing is probed.
+running_builtin=$rtmp/usr/lib/modules/7.3.6-17-omarchy/modules.builtin
+mkdir -p "${running_builtin%/*}"
+touch "$running_builtin" "$policy"
+rm -f "$stamp"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=0
+[[ -e $policy && ! -e $stamp ]] || fail "an installed running kernel leaves the pause as it is"
+rm -f "$policy"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=0
+[[ ! -e $policy ]] || fail "an installed running kernel is left alone"
+rm -f "$running_builtin"
+pass "reconcile pauses and resumes hibernation as entries for the replaced kernel come and go"
