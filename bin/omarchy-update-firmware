@@ -21,13 +21,49 @@ run_as_root() {
   fi
 }
 
+fwupd_shim_disabled() {
+  local daemon_started
+  daemon_started=$(LC_ALL=C systemctl show -p ExecMainStartTimestamp --value --timestamp=us+utc fwupd.service) || return 1
+  # Read the writable override first, using the same key-file parser as fwupd.
+  run_as_root /usr/bin/python -I -c '
+import os
+import sys
+from datetime import UTC, datetime
+
+from gi.repository import GLib
+
+daemon_started = sys.argv[1]
+for path in sys.argv[2:]:
+    config = GLib.KeyFile()
+    try:
+        config.load_from_file(path, GLib.KeyFileFlags.NONE)
+        value = config.get_string("uefi_capsule", "DisableShimForSecureBoot")
+    except GLib.Error as error:
+        if (error.matches(GLib.file_error_quark(), GLib.FileError.NOENT)
+                or error.matches(GLib.key_file_error_quark(), GLib.KeyFileError.GROUP_NOT_FOUND)
+                or error.matches(GLib.key_file_error_quark(), GLib.KeyFileError.KEY_NOT_FOUND)):
+            continue
+        sys.exit(1)
+    if value.lower() != "true":
+        sys.exit(1)
+    # The capsule plugin applies this setting when it enumerates devices.
+    if daemon_started:
+        started = datetime.strptime(daemon_started, "%a %Y-%m-%d %H:%M:%S.%f UTC").replace(tzinfo=UTC)
+        sys.exit(os.stat(path).st_ctime >= started.timestamp())
+    sys.exit(0)
+sys.exit(1)
+' "$daemon_started" "${TEST_ROOT}/var/etc/fwupd/fwupd.conf" "${TEST_ROOT}/etc/fwupd/fwupd.conf"
+}
+
 if omarchy-cmd-missing fwupdmgr; then
   omarchy-pkg-add fwupd
 fi
 
 if [[ -f $BOOT_STATE ]] && [[ $(awk -F= '$1 == "secure_boot" { v = $2 } END { print v }' "$BOOT_STATE") == "enabled" ]]; then
   omarchy-pkg-add fwupd-efi-omarchy-signed
-  run_as_root fwupdmgr modify-config -y uefi_capsule DisableShimForSecureBoot true
+  if ! fwupd_shim_disabled; then
+    run_as_root fwupdmgr modify-config -y uefi_capsule DisableShimForSecureBoot true
+  fi
 fi
 
 fwupdmgr refresh --force
