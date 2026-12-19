@@ -8,9 +8,10 @@
 # followed. Watchers left by a previous shell are reaped. The other location is
 # where the history is kept in the other mode (disk or memory): a history found
 # there moves here with its images, and nothing of it stays behind, so switching
-# modes carries the history over and leaves no copy in the place given up. An
-# empty <history-file> means no history is kept: the other location is only
-# cleared.
+# modes carries the history over and leaves no copy in the place given up. A
+# move that cannot finish (a full disk or tmpfs) leaves the source as it was and
+# exits 3. An empty <history-file> means no history is kept: the other location
+# is only cleared.
 
 set -o pipefail
 umask 077
@@ -30,36 +31,46 @@ fi
 
 pkill -f 'wl-paste .*--watch .*/shell/plugins/clipboard/capture\.sh' || true
 
-# Moves the other location's images here and prints "path<TAB>inode" for each,
-# since a move across filesystems changes the inode the prune check relies on.
-move_other_images() {
+# Copies the other location's images here and lists "path<TAB>inode" for each in
+# $listing, since a copy across filesystems changes the inode the prune check
+# relies on. Globals, not output: the caller removes $copied when anything fails.
+# The source is removed only once everything is here, so a full disk or tmpfs
+# never loses the history: a failed copy removes what it made here and fails.
+copied=()
+listing=""
+copy_other_images() {
   local image name
   [[ -d $other_dir && ! -L $other_dir ]] || return 0
+  mkdir -p -- "$dir" || return 1
   for image in "$other_dir"/* "$other_dir"/.gen; do
     [[ -f $image && ! -L $image ]] || continue
     name=${image##*/}
-    mv -f -- "$image" "$dir/$name" || continue
-    [[ $name == .gen ]] || printf '%s\t%s\n' "$dir/$name" "$(stat -c %i -- "$dir/$name")"
+    cp -- "$image" "$dir/$name" || return 1
+    copied+=("$dir/$name")
+    [[ $name == .gen ]] || listing+="$dir/$name"$'\t'"$(stat -c %i -- "$dir/$name")"$'\n'
   done
 }
 
-move_other_history() {
+# The history is written beside its final name (jq and cp both fail on a full
+# disk) and then renamed over it; one that does not parse is copied as it is.
+copy_other_history() {
   local inodes
-  mkdir -p -- "$(dirname -- "$file")" "$dir" || return
-  if [[ -L $file ]]; then rm -f -- "$file"; fi
-  inodes=$(move_other_images | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}') || inodes='{}'
-  if jq --arg from "$other_dir/" --arg to "$dir/" --argjson inodes "$inodes" '
-      if type == "array" then
-        map(if type == "object" and .type == "image" and (.path | type == "string") and (.path | startswith($from))
-            then .path = $to + (.path | ltrimstr($from)) | .inode = ($inodes[.path] // .inode)
-            else . end)
-      else . end
-    ' "$other_file" >"$file.init-tmp" 2>/dev/null; then
-    mv -f -- "$file.init-tmp" "$file"
+  mkdir -p -- "$(dirname -- "$file")" || return 1
+  copy_other_images || return 1
+  inodes=$(printf '%s' "$listing" | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}') || inodes='{}'
+  if jq empty "$other_file" 2>/dev/null; then
+    jq --arg from "$other_dir/" --arg to "$dir/" --argjson inodes "$inodes" '
+        if type == "array" then
+          map(if type == "object" and .type == "image" and (.path | type == "string") and (.path | startswith($from))
+              then .path = $to + (.path | ltrimstr($from)) | .inode = ($inodes[.path] // .inode)
+              else . end)
+        else . end
+      ' "$other_file" >"$file.init-tmp" 2>/dev/null || return 1
   else
-    rm -f -- "$file.init-tmp"
-    mv -f -- "$other_file" "$file"
+    cp -- "$other_file" "$file.init-tmp" 2>/dev/null || return 1
   fi
+  if [[ -L $file ]]; then rm -f -- "$file"; fi
+  mv -f -- "$file.init-tmp" "$file"
 }
 
 # Whatever of the history is left at the other location: the file, its images,
@@ -81,7 +92,12 @@ clear_other_location() {
 }
 
 if [[ -n $file && -n $other_file && -f $other_file && ! -L $other_file ]]; then
-  move_other_history
+  if ! copy_other_history; then
+    [[ -d $file.init-tmp ]] || rm -f -- "$file.init-tmp"
+    rm -f -- "${copied[@]}"
+    echo "init.sh: could not move the clipboard history from $other_file to $file; it was left where it was" >&2
+    exit 3
+  fi
 fi
 clear_other_location
 

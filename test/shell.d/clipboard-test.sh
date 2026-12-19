@@ -201,6 +201,7 @@ const persistRuns = []
 const ctx = {
   history: [],
   historyLoaded: false,
+  loadedHistoryPath: '/state/clipboard-history.json',
   pendingEntries: [],
   persistableEntry: null,
   expectingPersistedKey: '',
@@ -1005,3 +1006,58 @@ PATH="$expire_bin:$PATH" "$ROOT/shell/plugins/clipboard/clear-expired.sh" <<<'["
 pass "clipboard expiry empties the live clipboard only when its text expired"
 ! grep -q 'secret\|other text' "$TMPDIR/expire-argv" || fail "clipboard expiry puts clipboard text on a command line" "$(<"$TMPDIR/expire-argv")"
 pass "clipboard expiry keeps clipboard text off command lines"
+
+# init.sh moves a history from the other mode's place only whole: when a copy
+# fails, the source stays as it was, nothing is left half-copied here, and it
+# exits 3. pkill is stubbed so the session's own watchers are left alone.
+init_bin="$TMPDIR/init-bin"
+mkdir -p "$init_bin"
+printf '#!/bin/bash\nexit 1\n' >"$init_bin/pkill"
+chmod +x "$init_bin/pkill"
+# The disk layout when XDG_STATE_HOME is not ~/.local/state: the history stays
+# under the home, while images and opened text follow XDG_STATE_HOME.
+init_case() {
+  local root="$TMPDIR/init-$1"
+  mkdir -p "$root/home/omarchy" "$root/state/omarchy/clipboard-images" "$root/state/omarchy/clipboard-open" "$root/mem"
+  printf 'png' >"$root/state/omarchy/clipboard-images/pic.png"
+  jq -n --arg path "$root/state/omarchy/clipboard-images/pic.png" \
+    '[{type:"text", text:"kept"}, {type:"image", mime:"image/png", path:$path}]' >"$root/home/omarchy/clipboard-history.json"
+  printf 'opened' >"$root/state/omarchy/clipboard-open/clipboard.abc123.txt"
+  printf '%s\n' "$root"
+}
+init_run() {
+  local root=$1
+  PATH="$init_bin:$PATH" "$ROOT/shell/plugins/clipboard/init.sh" "$root/mem/history.json" "$root/mem/images" \
+    "$ROOT/shell/plugins/clipboard/sweep.sh" "$root/home/omarchy/clipboard-history.json" "$root/state/omarchy/clipboard-images"
+}
+init_source_intact() {
+  local root=$1
+  [[ $(jq -r '.[0].text' "$root/home/omarchy/clipboard-history.json") == "kept" &&
+     $(<"$root/state/omarchy/clipboard-images/pic.png") == "png" ]]
+}
+
+# An image that cannot be written here (a link into a folder that does not
+# exist), after the folder itself was made.
+root=$(init_case images-fail)
+mkdir -p "$root/mem/images"
+ln -s "$root/missing/pic.png" "$root/mem/images/pic.png"
+status=0; init_run "$root" 2>/dev/null || status=$?
+[[ $status == 3 ]] || fail "clipboard history move reports a failed image copy" "exit $status"
+init_source_intact "$root" || fail "clipboard history move keeps the source when an image copy fails"
+[[ ! -e $root/mem/history.json ]] || fail "clipboard history move leaves no history here when an image copy fails"
+pass "clipboard history move keeps the source when an image copy fails"
+
+root=$(init_case history-fail)
+mkdir -p "$root/mem/history.json.init-tmp"
+status=0; init_run "$root" 2>/dev/null || status=$?
+[[ $status == 3 ]] || fail "clipboard history move reports a failed history copy" "exit $status"
+init_source_intact "$root" || fail "clipboard history move keeps the source when the history copy fails"
+[[ ! -e $root/mem/history.json && ! -e $root/mem/images/pic.png ]] || fail "clipboard history move leaves nothing half-copied here"
+pass "clipboard history move keeps the source when the history copy fails"
+
+root=$(init_case moved)
+init_run "$root"
+[[ $(jq -r '.[1].path' "$root/mem/history.json") == "$root/mem/images/pic.png" && $(<"$root/mem/images/pic.png") == "png" ]] ||
+  fail "clipboard history move carries the history and its images"
+[[ ! -e $root/home/omarchy/clipboard-history.json && ! -e $root/state/omarchy/clipboard-images ]] || fail "clipboard history move clears the place it left"
+pass "clipboard history move carries the history and its images, and clears the place it left"

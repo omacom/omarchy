@@ -205,7 +205,9 @@ Rules:
    systemd-logind removes when the user's last session ends (at shutdown, with
    lingering enabled), and is never saved under the home directory. Switching
    moves the history and its images to the new place and removes them from the
-   old one. A `shell.json` that cannot be parsed never switches it.
+   old one; a move that cannot finish (a full disk or tmpfs) leaves the history
+   where it was, and nothing is recorded until the shell restarts. A
+   `shell.json` that cannot be parsed never switches it.
    `clipboard.expireMinutes` drops an entry that many minutes after it was
    copied, and empties the clipboard if it still holds that text; `0` keeps
    entries until the history limit pushes them out. Unset, entries in memory

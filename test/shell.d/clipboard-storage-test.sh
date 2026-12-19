@@ -33,6 +33,7 @@ cat >"$stub/init-logged" <<SH
 #!/bin/bash
 printf '%s\n' "\$1" >>"$stub/init.log"
 [[ -s "$stub/slow-init" ]] && sleep 1.5
+[[ -s "$stub/fail-init" ]] && exit 3
 exec "$ROOT/shell/plugins/clipboard/init.sh" "\$@"
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/wl-paste" "$QML_FIXTURE_TMP/bin/wl-copy" "$QML_FIXTURE_TMP/bin/pkill" "$stub/init-logged"
@@ -45,7 +46,7 @@ display=${WAYLAND_DISPLAY:-}
 # the old links and put new ones inside the repository.
 reset_clipboard_state() {
   rm -rf -- "$state" "$runtime/omarchy" "$QML_FIXTURE_TMP/clipboard-storage"
-  rm -f -- "$stub/live" "$stub/wl-copy.log" "$stub/init.log" "$stub/slow-init"
+  rm -f -- "$stub/live" "$stub/wl-copy.log" "$stub/init.log" "$stub/slow-init" "$stub/fail-init"
   mkdir -p "$state" "$runtime/omarchy/clipboard/images"
   printf 'png' >"$runtime/omarchy/clipboard/images/pic.png"
 }
@@ -57,3 +58,9 @@ CLIPBOARD_SCENARIO=switch CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYL
 reset_clipboard_state
 CLIPBOARD_SCENARIO=hold CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
   run_qml_fixture clipboard-storage "clipboard history in memory stays there while shell.json is unreadable or rewritten" Ui Commons
+
+# init.sh exits 3 when a move cannot finish (its own test covers why).
+reset_clipboard_state
+printf '1' >"$stub/fail-init"
+CLIPBOARD_SCENARIO=failed-move CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+  run_qml_fixture clipboard-storage "clipboard history records nothing after a move it could not finish" Ui Commons

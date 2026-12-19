@@ -11,6 +11,8 @@ import Quickshell.Io
 //   while being rewritten, never moves a history in memory to disk; a switch
 //   held while it was unreadable applies once it reads again; and a switch made
 //   while the history is still being moved is applied after it.
+// - "failed-move": a move to disk that init.sh cannot finish leaves the history
+//   in memory and records nothing.
 ShellRoot {
   id: root
 
@@ -31,6 +33,7 @@ ShellRoot {
   property int ticks: 0
   property int waited: 0
   property real seededAt: 0
+  readonly property bool simpleScenario: scenario !== "switch" && scenario !== "hold"
 
   function check(cond, msg) { if (!cond) failures.push(String(msg)) }
 
@@ -69,7 +72,7 @@ ShellRoot {
 
   QtObject {
     id: fakeShell
-    property var shellConfig: root.memoryConfig
+    property var shellConfig: root.scenario === "failed-move" ? root.diskConfig : root.memoryConfig
     property bool userConfigUnreadable: false
   }
 
@@ -91,7 +94,7 @@ ShellRoot {
   Component.onCompleted: {
     var minute = 60000
     seededAt = Date.now()
-    var entries = scenario === "hold" ? [{ type: "text", text: "kept", copiedAt: seededAt }] : [
+    var entries = scenario !== "switch" ? [{ type: "text", text: "kept", copiedAt: seededAt }] : [
       { type: "text", text: "expired-on-load", copiedAt: seededAt - 61 * minute },
       { type: "text", text: "expires-soon", copiedAt: seededAt - 60 * minute + 5000 },
       { type: "text", text: "undated" },
@@ -108,7 +111,7 @@ ShellRoot {
     clipboard = comp.createObject(root, { omarchyPath: path, initScript: root.stub + "/init-logged" })
     // The shell's Loader hands `shell` over after the plugin is created.
     clipboard.shell = fakeShell
-    phase = "memory-start"
+    phase = simpleScenario ? "started" : "memory-start"
     poll.start()
   }
 
@@ -125,6 +128,19 @@ ShellRoot {
       }
       var c = root.clipboard
       switch (root.phase) {
+      case "started":
+        if (!c.historyLoaded) return
+        root.probe("started-files")
+        return
+      case "started-files":
+        if (root.scenario === "failed-move") {
+          root.check(c.historyLoaded && c.history.length === 0 && c.loadedHistoryPath === "",
+            "a failed move records nothing: " + JSON.stringify({ path: c.loadedHistoryPath, history: c.history }))
+          root.check(root.probed(root.memoryHistory) !== "missing", "a failed move leaves the history in memory")
+          root.check(root.probed(root.diskHistory) === "missing", "a failed move puts nothing on disk")
+        }
+        root.finish()
+        return
       case "memory-start":
         if (!c.historyLoaded) return
         root.probe("memory-started")

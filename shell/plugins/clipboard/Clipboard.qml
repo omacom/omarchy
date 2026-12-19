@@ -170,7 +170,7 @@ Item {
   }
 
   function saveHistory() {
-    if (!root.historyLoaded) return
+    if (!root.historyLoaded || !root.loadedHistoryPath) return
     historyFile.setText(JSON.stringify(root.history.slice(0, root.historyLimit), null, 2) + "\n")
   }
 
@@ -600,12 +600,21 @@ Item {
   // shell exits, however it exits, so no further lifecycle management.
   Process {
     id: initProc
-    onExited: {
+    onExited: function(exitCode) {
       if (root.preparedHistoryPath !== root.historyPath) {
         Qt.callLater(root.startHistory)
         return
       }
       root.historyReady = true
+      // A move init.sh could not finish (a full disk or tmpfs) left the history
+      // where it was. Recording here would start a second one, which the next
+      // move would overwrite, so nothing is recorded until the next start.
+      if (exitCode === 3) {
+        console.warn("clipboard: could not move the history to " + root.historyPath + "; it was left where it was, and nothing is recorded until the shell restarts")
+        root.loadedHistoryPath = ""
+        root.loadHistory("[]")
+        return
+      }
       root.loadedHistoryPath = root.historyPath
       // In memory with no runtime directory, nothing is recorded.
       if (!root.historyPath) {
