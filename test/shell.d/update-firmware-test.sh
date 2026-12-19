@@ -113,3 +113,30 @@ grep -Fq 'fwupdmgr refresh --force' "$test_tmp/log" ||
 grep -Fq 'sudo fwupdmgr update' "$test_tmp/log" ||
   fail "SB runs sudo fwupdmgr update" "$(cat "$test_tmp/log")"
 pass "Secure Boot installs signed helper and disables shim via fwupdmgr"
+
+system_config="$r2/etc/fwupd/fwupd.conf"
+local_config="$r2/var/etc/fwupd/fwupd.conf"
+mkdir -p "${system_config%/*}" "${local_config%/*}"
+
+printf '[uefi_capsule]\nDisableShimForSecureBoot=true\n' >"$local_config"
+run_fw "$r2" env || fail "configured SB run exits 0"
+if grep -Fq 'modify-config' "$test_tmp/log"; then
+  fail "already-configured Secure Boot must not call modify-config" "$(cat "$test_tmp/log")"
+fi
+grep -Fxq 'fwupdmgr refresh --force' "$test_tmp/log" || fail "configured SB refreshes metadata"
+grep -Fxq 'sudo fwupdmgr update' "$test_tmp/log" || fail "configured SB updates firmware"
+pass "already-configured Secure Boot skips the daemon restart and still checks for firmware updates"
+
+printf '[uefi_capsule]\nDisableShimForSecureBoot=true\n' >"$system_config"
+printf '[another_section]\nDisableShimForSecureBoot=false\n' >"$local_config"
+run_fw "$r2" env || fail "SB with a system setting exits 0"
+if grep -Fq 'modify-config' "$test_tmp/log"; then
+  fail "local settings in another section must not mask the system setting" "$(cat "$test_tmp/log")"
+fi
+pass "Secure Boot falls back to the system setting when the local key is missing"
+
+printf '[uefi_capsule]\nDisableShimForSecureBoot=false\n' >"$local_config"
+run_fw "$r2" env || fail "SB with a disabled local setting exits 0"
+grep -Fxq 'sudo fwupdmgr modify-config -y uefi_capsule DisableShimForSecureBoot true' "$test_tmp/log" ||
+  fail "SB applies the setting when the local override disables it" "$(cat "$test_tmp/log")"
+pass "Secure Boot reapplies the setting when the local override is false"
