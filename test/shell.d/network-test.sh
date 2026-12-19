@@ -9,6 +9,23 @@ const fs = require('fs')
 const network = requireFromRoot('shell/plugins/panels/network/Model.js')
 const panelSource = fs.readFileSync(root + '/shell/plugins/panels/network/Panel.qml', 'utf8')
 
+const failedHandler = panelSource.match(/function onConnectionFailed\(reason\) \{([\s\S]*?)\n {6}\}/)
+assert(failedHandler, 'network has a connection failure handler')
+let failedActions = 0
+const failureRoot = {
+  actionKind: 'connect', actionSsid: 'MixedAuth',
+  networkForSsid: ssid => ({ ssid }),
+  failNetworkAction: () => { failedActions++ },
+  shouldRepromptPassphrase: () => false
+}
+const handleFailure = new Function('root', 'row', 'wifiAction', 'reason', failedHandler[1])
+const failureAction = { running: true, connectionFailureReason: -1 }
+handleFailure(failureRoot, { net: { ssid: 'MixedAuth' } }, failureAction, 1)
+assertEqual(failedActions, 0, 'network keeps a CLI connect active during an intermediate band failure')
+assertEqual(failureAction.connectionFailureReason, 1, 'network retains the failure reason for the final CLI result')
+handleFailure(failureRoot, { net: { ssid: 'MixedAuth' } }, { running: false }, 1)
+assertEqual(failedActions, 1, 'network handles the final failure after the CLI exits')
+
 // scannerEnabled lives on a shared WifiDevice with no reference counting, so
 // the panel has to own what it enabled. Run the helper's own JavaScript against
 // stand-in devices: the two invariants it carries are that a closed panel never
@@ -645,6 +662,13 @@ if stripped[:2] == ["connection", "modify"]:
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "up"]:
+    if os.environ.get("TEST_FAIL_ALL_APS") == "1":
+        sys.stderr.write("Error: Connection activation failed: AP unavailable\n")
+        raise SystemExit(4)
+    if os.environ.get("TEST_FAIL_FIRST_UP") == "1" and not read_s("first_up_failed", ""):
+        write_s("first_up_failed", "yes")
+        sys.stderr.write("Error: Connection activation failed: AP unavailable\n")
+        raise SystemExit(4)
     if os.environ.get("TEST_SLEEP_UP"):
         import time
         time.sleep(float(os.environ["TEST_SLEEP_UP"]))
@@ -872,7 +896,28 @@ grep -q "ssid OpenNet .*802-11-wireless.band bg" "$NET_STATE_DIR/nmcli.log" ||
   fail "2.4 GHz should be selected when no faster band is visible" "$(cat "$NET_STATE_DIR/nmcli.log")"
 grep -q "connection modify uuid .* 802-11-wireless.band $" "$NET_STATE_DIR/nmcli.log" ||
   fail "2.4 GHz preference must be cleared after connecting" "$(cat "$NET_STATE_DIR/nmcli.log")"
-pass "wifi CLI connect prefers 6, then 5, then 2.4 GHz without saving a band restriction"
+: >"$NET_STATE_DIR/nmcli.log"
+printf 'fallback-secret\n' | TEST_FAIL_FIRST_UP=1 wifi_cli connect MixedAuth --password-stdin >/dev/null
+python3 - "$NET_STATE_DIR/nmcli.log" <<'PY'
+import pathlib, sys
+lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
+ups = [i for i, line in enumerate(lines) if "connection up uuid" in line]
+clears = [i for i, line in enumerate(lines) if "802-11-wireless.band " in line and line.endswith("802-11-wireless.band ")]
+assert len(ups) == 2 and any(ups[0] < i < ups[1] for i in clears), lines
+assert not any("connection delete" in line for line in lines), lines
+PY
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+printf 'fallback-secret\n' | TEST_FAIL_ALL_APS=1 wifi_cli connect MixedAuth --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed automatic retry should exit 1" "got $status"
+python3 - "$NET_STATE_DIR/nmcli.log" <<'PY'
+import pathlib, sys
+lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
+assert sum("connection up uuid" in line for line in lines) == 2, lines
+assert any("connection delete uuid" in line for line in lines), lines
+assert not any("connection.autoconnect yes" in line for line in lines), lines
+PY
+pass "wifi CLI connect prefers 6, then 5, then 2.4 GHz and retries automatically after a preferred-band failure"
 
 # 6. Wi-Fi enterprise connect: succeeds without interactive edit save prompt, rolls back on failure
 : >"$NET_STATE_DIR/nmcli.log"
