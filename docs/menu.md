@@ -185,6 +185,11 @@ renders under the label, filters with it, and comes back as
 how the pickers behind menu actions (`omarchy-menu-plugin`,
 `omarchy-menu-timezone`, ...) present lists without owning any UI.
 
+Use `--heading=<text>` to group the options that follow it. Headings have a separator line. You cannot select or return a heading. Search hides a heading when none of its options match.
+
+```bash
+omarchy-menu-select "Start in" --heading=Repositories api web --heading=Folders notes
+```
 
 Pass `-- --multiple` to `omarchy-menu-select` for a multi-select request. Repeat `--selected <value>` to preselect returned values (labels plus any subtext, without icons). Clicking or pressing Enter toggles an option without closing the menu; Apply returns a JSON array in option order, including `[]` when all choices are deselected. Cancellation still exits 1. Selections survive filtering.
 
