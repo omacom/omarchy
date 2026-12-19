@@ -241,11 +241,19 @@ grep -Fq "Couldn't read Hyprland's GL renderer" "$log" || fail "an unreadable re
 pass "a GPU or unreadable renderer leaves the session alone"
 
 # Replays the order hyprland.lua loads things in: Omarchy's defaults, the
-# software-rendering defaults, then a saved toggle. Prints the final
+# software-rendering defaults, then the saved toggles. Prints the final
 # animations, blur and shadow settings.
 run_config() {
-  HOME="$test_tmp/home" XDG_RUNTIME_DIR="$runtime" HYPRLAND_INSTANCE_SIGNATURE="$signature" OMARCHY_PATH="$ROOT" \
-    TOGGLE="${1:-}" lua - <<'LUA'
+  local state_home toggle
+  state_home=$(mktemp -d "$test_tmp/state.XXXXXX")
+  local toggles_dir="$state_home/omarchy/toggles/hypr"
+  mkdir -p "$toggles_dir"
+  for toggle in "$@"; do
+    cp "$ROOT/default/hypr/toggles/$toggle.lua" "$toggles_dir/"
+  done
+
+  HOME="$test_tmp/home" XDG_STATE_HOME="$state_home" XDG_RUNTIME_DIR="$runtime" \
+    HYPRLAND_INSTANCE_SIGNATURE="$signature" OMARCHY_PATH="$ROOT" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 local values = {}
 local function merge(target, source)
@@ -259,6 +267,8 @@ local function merge(target, source)
   end
 end
 hl = setmetatable({
+  get_windows = function() return {} end,
+  plugin = { load = function() end },
   config = function(config) merge(values, config) end,
   get_config = function(key)
     local value = values
@@ -272,9 +282,7 @@ hl = setmetatable({
 require("default.hypr.helpers")
 hl.config({ animations = { enabled = true }, decoration = { blur = { enabled = false }, shadow = { enabled = false } } })
 require("default.hypr.software-rendering")
-if os.getenv("TOGGLE") ~= "" then
-  dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/toggles/" .. os.getenv("TOGGLE") .. ".lua")
-end
+require("default.hypr.toggles")
 print(string.format("animations=%s blur=%s shadow=%s", tostring(values.animations.enabled),
   tostring(values.decoration.blur.enabled), tostring(values.decoration.shadow.enabled)))
 LUA
@@ -289,9 +297,11 @@ expect_config() {
 
 reset_session
 expect_config "animations=true blur=false shadow=false" "a GPU session keeps Omarchy's defaults"
-expect_config "animations=true blur=true shadow=false" "a GPU session keeps the Glassy bar's blur" bar-glassy
-expect_config "animations=true blur=true shadow=false" "a GPU session keeps Glassy windows' blur" window-glassy
-pass "a GPU session is unchanged, Glassy toggles included"
+for toggle in bar-glassy dock-glassy window-glassy; do
+  expect_config "animations=true blur=true shadow=false" "a GPU session keeps $toggle blur" "$toggle"
+  expect_config "animations=false blur=false shadow=false" "Animations Off wins over $toggle" no-animations "$toggle"
+done
+pass "Glassy toggles in a GPU session respect the Animations Off flag"
 
 printf 'llvmpipe\n' >"$marker"
 expect_config "animations=false blur=false shadow=false" "a CPU session turns off animations, blur and shadows"

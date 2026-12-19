@@ -275,6 +275,9 @@ announce_oom() {
       [[ -n $exe ]] || exe=unknown
       [[ -n $signal ]] || signal=unknown
 
+      # CMake handles failed try_run probes itself and continues configuring.
+      [[ $exe =~ ^/(.*/)?CMakeFiles/(CMakeScratch/TryCompile-[^/]+|CMakeTmp)/([^/]+/)?cmTC_[[:xdigit:]]{5}$ ]] && continue
+
       # A process can set its own comm to anything prctl takes, slashes included,
       # and a crash with no recorded executable falls back to it. The mute below
       # turns this name into a path, so keep it one component: a crash must not
