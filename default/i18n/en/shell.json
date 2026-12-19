@@ -27,6 +27,8 @@
   "agents.durationDaysHours": "%1d %2h",
   "agents.durationHoursMinutes": "%1h %2m",
   "agents.durationMinutes": "%1m",
+  "agents.paceAtReset": "~%1% at reset",
+  "agents.paceEarly": "100% ~%1 early",
   "agents.durationNow": "now",
   "agents.freeResets": {
     "one": "%1 free reset",
