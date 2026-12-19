@@ -7,10 +7,16 @@ if ! omarchy-hw-apple-uart-bluetooth; then
   exit 0
 fi
 
-if [[ ! -e /etc/systemd/system/omarchy-bluetooth-hid-reconnect.service ]]; then
+service=omarchy-bluetooth-hid-reconnect.service
+state=$(systemctl is-enabled "$service" 2>/dev/null || true)
+case $state in
+  disabled | masked | masked-runtime) exit 0 ;;
+esac
+
+if [[ ! -e /etc/systemd/system/$service ]]; then
   sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
     source "$OMARCHY_PATH/install/hardware/apple/fix-uart-bluetooth-reconnect.sh"
   '
 fi
 
-sudo systemctl start omarchy-bluetooth-hid-reconnect.service
+sudo systemctl start "$service"
