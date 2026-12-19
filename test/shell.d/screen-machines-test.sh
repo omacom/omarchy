@@ -164,6 +164,17 @@ expect "--pick prints the name chosen in the menu" "$(list --pick Control)" "des
 [[ $(<"$WORKDIR/menu") == *"laptop${TAB}tailnet"* ]] || fail "--pick offers each machine with its source"
 pass "--pick offers each machine with its source"
 
+cat >>"$HOME/.ssh/config" <<'CONFIG'
+Host forwarded
+  HostName 100.64.0.3
+  Port 2222
+Host forwarded-again
+  HostName lap.tail1234.ts.net
+  Port 2222
+CONFIG
+expect "a tailnet gateway keeps distinct ports and folds equivalent IP and DNS routes" \
+  "$(list | grep '^forwarded')" "forwarded${TAB}tailnet"
+
 touch "$WORKDIR/no-tailscale"
 mv "$HOME/.ssh/config" "$HOME/.ssh/config.off"
 status=0
