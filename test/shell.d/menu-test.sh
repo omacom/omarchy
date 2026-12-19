@@ -481,6 +481,95 @@ import json, runpy, sys
 print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
 `, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
+
+// A pending selection, and the callback that made it, belong to the request
+// that started them. Two menus can share an onChange command - a wizard opened
+// on the same step, or no changeKey at all, where the command is the key - so
+// keying on the command alone lets the second menu inherit the first one's
+// checkmark and be overwritten when that request's callback exits.
+const menuQml = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
+const requestedSelectionBody = /function requestedSelection\(\) \{([\s\S]*?)\n    \}/.exec(menuQml)[1]
+const selectionExitedBody = /onExited: function\(exitCode\) \{([\s\S]*?)\n    \}\n  \}/.exec(menuQml)[1]
+
+function selectionProc(overrides) {
+  return Object.assign({
+    queue: [], running: false, serial: 0, changeKey: '', selected: [], collected: '',
+    root: {
+      requestSerial: 0, dmenuChangeKey: '', dmenuSelected: [], dmenuSaved: [],
+      dmenuActive: true, dmenuOnChange: ['apply', '--set'], dmenuOptions: ['a', 'b'],
+      updateDmenuChecks: function() {}
+    },
+    MenuModel: { dmenuSelections: function(options, values) { return values.slice() } },
+    startNext: function() {}
+  }, overrides)
+}
+
+function requestedSelection(proc) {
+  return new Function(`
+    with (this) {
+      var requested = function() { ${requestedSelectionBody} }
+      return requested()
+    }
+  `).call(proc)
+}
+
+function selectionExited(proc, exitCode) {
+  new Function('exitCode', `
+    with (this) {
+      var exited = function(exitCode) { ${selectionExitedBody} }
+      exited(exitCode)
+    }
+  `).call(proc, exitCode)
+}
+
+const reopenedRoot = {
+  requestSerial: 2, dmenuChangeKey: 'typing:input', dmenuSelected: ['b'], dmenuSaved: ['b'],
+  dmenuActive: true, dmenuOnChange: ['apply', '--set'], dmenuOptions: ['a', 'b'],
+  updateDmenuChecks: function() {}
+}
+
+assertDeepEqual(
+  requestedSelection(selectionProc({
+    queue: [{ serial: 1, key: 'typing:input', selected: ['a'] }],
+    root: Object.assign({}, reopenedRoot)
+  })),
+  ['b'],
+  'a menu re-opened on the same change key does not inherit a queued selection from the previous request'
+)
+
+assertDeepEqual(
+  requestedSelection(selectionProc({
+    running: true, serial: 1, changeKey: 'typing:input', selected: ['a'],
+    root: Object.assign({}, reopenedRoot)
+  })),
+  ['b'],
+  "a menu re-opened while the previous request's callback runs keeps its own selection"
+)
+
+assertDeepEqual(
+  requestedSelection(selectionProc({
+    running: true, serial: 2, changeKey: 'typing:input', selected: ['a'],
+    root: Object.assign({}, reopenedRoot)
+  })),
+  ['a'],
+  'a callback still running for this request keeps its selection on screen'
+)
+
+const staleExit = selectionProc({ serial: 1, changeKey: 'typing:input', selected: ['a'], root: Object.assign({}, reopenedRoot) })
+selectionExited(staleExit, 0)
+assertDeepEqual(
+  staleExit.root.dmenuSelected,
+  ['b'],
+  'a callback that outlives its request does not rewrite the checks of the menu that replaced it'
+)
+
+const currentExit = selectionProc({ serial: 2, changeKey: 'typing:input', selected: ['a'], root: Object.assign({}, reopenedRoot) })
+selectionExited(currentExit, 0)
+assertDeepEqual(
+  currentExit.root.dmenuSelected,
+  ['a'],
+  'the callback of the open request still applies its selection'
+)
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully

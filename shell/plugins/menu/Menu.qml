@@ -1211,11 +1211,15 @@ Item {
     property var queue: []
     property string collected: ""
 
+    // A pending selection belongs to the request that made it: two menus can
+    // share an onChange command - a wizard re-opened on the same step, or no
+    // changeKey at all, where the command is the key - and the second one must
+    // not open with the first one's checkmark still waiting on a callback.
     function requestedSelection() {
       for (var i = queue.length - 1; i >= 0; i--) {
-        if (queue[i].key === root.dmenuChangeKey) return queue[i].selected
+        if (queue[i].serial === root.requestSerial && queue[i].key === root.dmenuChangeKey) return queue[i].selected
       }
-      if (running && changeKey === root.dmenuChangeKey) return selected
+      if (running && serial === root.requestSerial && changeKey === root.dmenuChangeKey) return selected
       return root.dmenuSelected
     }
 
@@ -1245,7 +1249,7 @@ Item {
       onStreamFinished: selectionProc.collected = text
     }
     onExited: function(exitCode) {
-      if (changeKey === root.dmenuChangeKey && root.dmenuActive && root.dmenuOnChange.length > 0) {
+      if (serial === root.requestSerial && changeKey === root.dmenuChangeKey && root.dmenuActive && root.dmenuOnChange.length > 0) {
         if (exitCode === 0) {
           var applied = selected
           if (collected.trim()) {
