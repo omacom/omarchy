@@ -53,6 +53,45 @@ headless_fail() {
   exit 1
 }
 
+# This runs as the leader of a fresh session. The host compositor launches
+# it, so the runner's EXIT trap alone cannot cover an interrupted test job.
+headless_exec() {
+  local owner=$1 pid_file=$2 config=$3
+  echo "$$" >"$pid_file" || exit 1
+  (
+    # Sleep in the kernel until the runner or the compositor exits. The
+    # watcher shares the private group, keeping its ID from being reused.
+    waitpid --count 1 "$owner" "$$" || true
+    # Stay alive to finish cleanup if the compositor cannot handle TERM.
+    trap '' TERM
+    kill -TERM -- "-$$" 2>/dev/null || true
+    waitpid --exited --timeout 2 "$$" || true
+    kill -KILL -- "-$$" 2>/dev/null || true
+  ) &
+  exec Hyprland -c "$config"
+}
+
+headless_write_launcher() {
+  local outer_wl=$1 owner=$2 launch
+  printf -v launch '%s\n%s' "$(declare -f headless_exec)" 'headless_exec "$@"'
+  cat >"$HEADLESS_DIR/run-hypr.sh" <<SH
+#!/bin/bash
+export XDG_RUNTIME_DIR=$(printf '%q' "$HEADLESS_DIR/rt")
+export WAYLAND_DISPLAY=$(printf '%q' "$outer_wl")
+unset HYPRLAND_INSTANCE_SIGNATURE DISPLAY
+export HYPRLAND_NO_CRASHREPORTER=1
+export HYPRLAND_NO_SD_NOTIFY=1
+export HYPRLAND_NO_SD_VARS=1
+export HYPRLAND_NO_RT=1
+ulimit -c 0
+exec setsid /bin/bash -c $(printf '%q' "$launch") _ "$owner" \
+  $(printf '%q' "$HEADLESS_DIR/hypr.pid") \
+  $(printf '%q' "$HEADLESS_DIR/cfg/hyprland.lua") \
+  >$(printf '%q' "$HEADLESS_DIR/hypr.log") 2>&1
+SH
+  chmod +x "$HEADLESS_DIR/run-hypr.sh"
+}
+
 headless_start() {
   HEADLESS_CALLER="${1:-test/headless}"
   [[ ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" ]] || return 0
@@ -69,8 +108,9 @@ headless_start() {
   fi
   if ! command -v Hyprland >/dev/null 2>&1 ||
      ! command -v hyprctl >/dev/null 2>&1 ||
+     ! command -v waitpid >/dev/null 2>&1 ||
      ! command -v jq >/dev/null 2>&1; then
-    headless_fail "Hyprland, hyprctl, and jq are required to isolate compositor tests"
+    headless_fail "Hyprland, hyprctl, waitpid, and jq are required to isolate compositor tests"
   fi
 
   # Hyprland can briefly miss a query while reconfiguring outputs; retry to
@@ -108,22 +148,7 @@ hl.config({
 })
 EOF
 
-  cat >"$HEADLESS_DIR/run-hypr.sh" <<SH
-#!/bin/bash
-export XDG_RUNTIME_DIR=$(printf '%q' "$HEADLESS_DIR/rt")
-export WAYLAND_DISPLAY=$(printf '%q' "$outer_wl")
-unset HYPRLAND_INSTANCE_SIGNATURE DISPLAY
-export HYPRLAND_NO_CRASHREPORTER=1
-export HYPRLAND_NO_SD_NOTIFY=1
-export HYPRLAND_NO_SD_VARS=1
-export HYPRLAND_NO_RT=1
-ulimit -c 0
-exec setsid /bin/bash -c 'echo \$\$ >"\$1"; exec Hyprland -c "\$2"' _ \
-  $(printf '%q' "$HEADLESS_DIR/hypr.pid") \
-  $(printf '%q' "$HEADLESS_DIR/cfg/hyprland.lua") \
-  >$(printf '%q' "$HEADLESS_DIR/hypr.log") 2>&1
-SH
-  chmod +x "$HEADLESS_DIR/run-hypr.sh"
+  headless_write_launcher "$outer_wl" "$BASHPID"
 
   hyprctl dispatch "hl.dsp.exec_cmd($(jq -Rn --arg c "$HEADLESS_DIR/run-hypr.sh" '$c'), { workspace = \"special:omarchy-test silent\", float = true, no_initial_focus = true, size = \"1920 1080\" })" >/dev/null 2>&1 ||
     headless_fail "could not launch nested Hyprland"
