@@ -541,7 +541,7 @@ Item {
   function centerBoxFor(window) {
     for (var i = 0; i < centerBoxes.length; i++) {
       var box = centerBoxes[i]
-      if (box && box.active && root.sameWindow(box.window, window)) return box
+      if (box && box.active && box.enabled && root.sameWindow(box.window, window)) return box
     }
     return null
   }
@@ -590,7 +590,7 @@ Item {
         y: Math.round(point.y),
         width: Math.round(slot.width),
         height: Math.round(slot.height),
-        visible: slot.visible === true && slot.width > 0 && slot.height > 0,
+        visible: BarModel.isDrawnSlot(slot),
         itemVisible: slot.activeItem.visible === true,
         itemWidth: Math.round(slot.activeItem.implicitWidth || 0),
         itemHeight: Math.round(slot.activeItem.implicitHeight || 0)
@@ -898,7 +898,7 @@ Item {
           if (!slot || slot.region !== regions[r] || slot.moduleName !== id) continue
           if (window && !sameWindow(slotWindow(slot), window)) continue
           var item = slot.activeItem
-          if (!item || item.visible !== true || slot.visible !== true || slot.width <= 0 || slot.height <= 0) continue
+          if (!item || item.visible !== true || !BarModel.isDrawnSlot(slot)) continue
           if (typeof item.open !== "function" || typeof item.close !== "function" || item.opened === undefined) continue
           slots.push(slot)
           break
@@ -1087,7 +1087,7 @@ Item {
     var candidates = []
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (!slot || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
       if (sourceWindow && !root.sameWindow(root.slotWindow(slot), sourceWindow)) continue
       if (slot.region === "tray" && !intoTraySection) continue
       if (intoTraySection && slot.hostsTraySection) traySlot = slot
@@ -1213,7 +1213,7 @@ Item {
     var drawn = {}
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0 && sameWindow(slotWindow(slot), window)) drawn[slot.widgetKey] = true
+      if (slot && slot.enabled && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0 && sameWindow(slotWindow(slot), window)) drawn[slot.widgetKey] = true
     }
     return drawn
   }
@@ -1580,7 +1580,7 @@ Item {
     var screen = null
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (!slot || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
       // Widgets in the tray's drawer are covered by the tray's own slot
       // while it is open, and clipped away while it is shut.
       if (slot.region === "tray") continue
@@ -1861,7 +1861,7 @@ Item {
   function drawn() {
     return panels.instances.every(panel => panel.presented) &&
       (layoutWidgets.keys.length === 0 ||
-        moduleSlots.some(slot => slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
+        moduleSlots.some(slot => slot && slot.enabled && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
   }
 
   Variants {
@@ -2294,9 +2294,12 @@ Item {
           pool: horizontalPool
           drawn: !barWindow.centerBesideRight
           notchSpan: barWindow.notchSpan
+          leftEnd: leftModules.x + leftModules.width + Style.space(4)
+          rightStart: rightModules.x - Style.space(4)
         }
 
         LeftModules {
+          id: leftModules
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
@@ -2640,6 +2643,8 @@ Item {
     // A display notch's width in the middle of the bar, which the center
     // sections split around.
     property real notchSpan: 0
+    property real leftEnd: 0
+    property real rightStart: width
 
     CenterGestureArea { anchors.fill: parent }
 
@@ -2649,6 +2654,8 @@ Item {
       pool: centerRoot.pool
       active: centerRoot.drawn
       notchSpan: centerRoot.notchSpan
+      leftEnd: centerRoot.leftEnd
+      rightStart: centerRoot.rightStart
     }
   }
 
@@ -2670,16 +2677,24 @@ Item {
     property bool active: true
     property bool besideRight: false
     property real notchSpan: 0
+    property real leftEnd: 0
+    property real rightStart: width
     // Around a notch, the room each side keeps clear of its edge.
     readonly property bool aroundNotch: !root.vertical && !besideRight && notchSpan > 0
     readonly property real notchStart: Math.round((width - notchSpan) / 2) - Style.space(4)
     readonly property real notchEnd: Math.round((width + notchSpan) / 2) + Style.space(4)
+
+    // Keep measuring crowded sections. Making a list invisible releases its
+    // widgets, shrinking it to zero and making it fit again on the next frame.
+    readonly property var fit: aroundNotch ? BarModel.notchFit(notchStart - leftEnd, rightStart - notchEnd, beginList.width, centerBox.width, endList.width) : null
 
     implicitWidth: root.vertical ? root.barSize : beginList.width + centerBox.width + endList.width
     implicitHeight: root.vertical ? beginList.height + centerBox.height + endList.height : root.barSize
 
     ModuleList {
       id: beginList
+      enabled: !sections.fit || sections.fit.begin
+      opacity: enabled ? 1 : 0
       keys: sections.active ? root.layoutWidgets.sections.centerBegin : []
       window: sections.active ? sections.window : null
       pool: sections.pool
@@ -2691,6 +2706,8 @@ Item {
 
     ModuleList {
       id: endList
+      enabled: !sections.fit || sections.fit.end
+      opacity: enabled ? 1 : 0
       keys: sections.active ? root.layoutWidgets.sections.centerEnd : []
       window: sections.active ? sections.window : null
       pool: sections.pool
@@ -2702,6 +2719,8 @@ Item {
 
     CenterBox {
       id: centerBox
+      enabled: !sections.fit || sections.fit.box
+      opacity: enabled ? 1 : 0
       window: sections.window
       pool: sections.pool
       active: sections.active

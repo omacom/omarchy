@@ -45,6 +45,11 @@ assertEqual(bar.notchSpan(wide, 'top', 'DP-1', 2560, 1440, 1, mode(2560, 1440), 
 assertEqual(bar.notchSpan(wide, 'top', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 2000), 185, 'an override wider than the screen falls back to the described width')
 assertEqual(bar.notchSpan(wide, 'bottom', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 0), 0, 'a bottom bar has no notch to split around')
 
+assertDeepEqual(bar.notchFit(40, 100, 40, 80, 20), { begin: true, box: true, end: true }, 'an exact fit keeps all sections')
+assertDeepEqual(bar.notchFit(39, 99, 40, 80, 20), { begin: false, box: true, end: false }, 'the clock stays when only its neighbours overflow')
+assertDeepEqual(bar.notchFit(40, 79, 40, 80, 20), { begin: true, box: false, end: false }, 'a crowded right side leaves the left side alone')
+assertEqual(bar.pickDrawnSlot([{ ...drawn, enabled: false }, drawn]), drawn, 'a crowded copy cannot steal a panel from a visible one')
+
 // The bar drops its input under a real fullscreen window on its workspace, so
 // the window gets the clicks along the edge; a maximized one keeps the bar.
 const output = { x: 0, y: 0, width: 1280, height: 800 }

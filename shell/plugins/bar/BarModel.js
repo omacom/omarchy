@@ -94,7 +94,7 @@ function customModulePath(entry, home, configDir) {
 // open-panel mark, or be found again by switchPanelFrom — and fall back to
 // an undrawn one only when nothing is on screen.
 function isDrawnSlot(slot) {
-  return !!slot && slot.visible === true && slot.width > 0 && slot.height > 0
+  return !!slot && slot.visible === true && slot.enabled !== false && slot.width > 0 && slot.height > 0
 }
 
 function pickDrawnSlot(slots) {
@@ -656,6 +656,16 @@ function notchSpan(cutouts, position, screenName, logicalWidth, logicalHeight, d
   return match.panel.cutoutWidth > 0 ? Math.ceil(match.panel.cutoutWidth * match.scale) : 0
 }
 
+// A crowded section yields to the outer widgets on its own side, never
+// crossing into the cutout. Keep the clock box if only centerEnd won't fit.
+function notchFit(leftRoom, rightRoom, beginWidth, boxWidth, endWidth) {
+  return {
+    begin: beginWidth <= leftRoom,
+    box: boxWidth <= rightRoom,
+    end: boxWidth + endWidth <= rightRoom
+  }
+}
+
 // A cutout of unknown width covers the middle of a top bar, so that bar draws
 // its center sections beside the right one. One of known width splits them
 // around it instead (notchSpan).
@@ -718,6 +728,7 @@ if (typeof module !== "undefined") {
     fullscreenOn: fullscreenOn,
     centerBesideRight: centerBesideRight,
     notchSpan: notchSpan,
+    notchFit: notchFit,
     cutoutPending: cutoutPending,
     cutoutTop: cutoutTop,
     isDrawnSlot: isDrawnSlot,
