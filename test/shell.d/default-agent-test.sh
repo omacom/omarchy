@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DATA_DIR
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -1096,3 +1097,183 @@ done
 [[ -L $test_tmp/agy-linked/.gemini/antigravity-cli/settings.json && $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-linked/dotfiles/agy-settings.json") == '[["/work"],"always"]' ]] ||
   fail "omarchy-install-ai-cli-agy merges defaults through a symlinked settings file"
 pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"
+
+# Packaged Bun x64 agents require SSE4.2 + POPCNT (Nehalem). Pre-SSE4.2 CPUs
+# fail cleanly before installing or launching, while Nehalem/Ivy Bridge,
+# non-x86 hosts, non-Bun agents, and user-installed binaries outside /usr/bin
+# continue working unchanged.
+cpu_tmp="$test_tmp/cpu-check"
+penryn="$cpu_tmp/cpuinfo-penryn"
+ivybridge="$cpu_tmp/cpuinfo-ivybridge"
+haswell="$cpu_tmp/cpuinfo-haswell"
+x86_bin="$cpu_tmp/x86-bin"
+arm_bin="$cpu_tmp/arm-bin"
+cpu_mock="$cpu_tmp/mock-bin"
+cpu_home="$cpu_tmp/home"
+cpu_pkg_log="$cpu_tmp/pkg.log"
+cpu_term_log="$cpu_tmp/term.log"
+mkdir -p "$x86_bin" "$arm_bin" "$cpu_mock" "$cpu_home"
+
+printf '#!/bin/bash\nexit 0\n' >"$x86_bin/omarchy-hw-x86"
+printf '#!/bin/bash\nexit 1\n' >"$arm_bin/omarchy-hw-x86"
+chmod +x "$x86_bin/omarchy-hw-x86" "$arm_bin/omarchy-hw-x86"
+
+cat >"$penryn" <<'CPU'
+processor	: 0
+model name	: Intel(R) Core(TM)2 Duo CPU     L9400  @ 1.86GHz
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx lm constant_tsc arch_perfmon pebs bts rep_good nopl cpuid aperfmperf pni dtes64 monitor ds_cpl vmx smx est tm2 ssse3 cx16 xtpr pdcm sse4_1 xsave lahf_lm pti tpr_shadow vnmi flexpriority vpid dtherm ida
+CPU
+
+cat >"$ivybridge" <<'CPU'
+processor	: 0
+model name	: Intel(R) Core(TM) i5-3210M CPU @ 2.50GHz
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx rdtscp lm constant_tsc arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm
+CPU
+
+cat >"$haswell" <<'CPU'
+processor	: 0
+model name	: Intel(R) Core(TM) i7-4770 CPU @ 3.40GHz
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc avx f16c rdrand sse4_1 sse4_2 popcnt avx2 bmi1 bmi2
+CPU
+
+bun_agents=(pi local claude opencode omp kilo freebuff amp ori)
+
+for agent in "${bun_agents[@]}"; do
+  err=$(PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" 2>&1) &&
+    fail "Penryn must reject $agent"
+  [[ $err == *"SSE4.2 and POPCNT"* ]] || fail "Penryn error for $agent should mention SSE4.2 and POPCNT" "$err"
+done
+for agent in codex copilot openclaw; do
+  PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "Penryn must allow non-Bun agent $agent"
+done
+pass "Penryn (SSE4.1 only) rejects packaged Bun agents and allows non-Bun agents"
+
+for agent in "${bun_agents[@]}"; do
+  PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$ivybridge" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "Ivy Bridge (SSE4.2 + POPCNT) must allow $agent"
+  PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$haswell" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "Haswell+ must allow $agent"
+  PATH="$arm_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "non-x86 host must allow $agent"
+done
+pass "Ivy Bridge, Haswell+, and non-x86 hosts allow all packaged Bun agents"
+
+printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_pkg_log" >"$cpu_mock/omarchy-pkg-add-curated"
+printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_term_log" >"$cpu_mock/omarchy-launch-floating-terminal-with-presentation"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-launcher"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-account-dispatch"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-instructions"
+printf '#!/bin/bash\nexit 1\n' >"$cpu_mock/omarchy-pkg-present"
+chmod +x "$cpu_mock"/*
+
+run_penryn() {
+  HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$penryn" \
+    PATH="$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$@"
+}
+
+err=$(run_penryn "$ROOT/bin/omarchy-install-ai-cli" claude 2>&1) &&
+  fail "omarchy-install-ai-cli claude must fail on Penryn"
+[[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-install-ai-cli claude error mismatch" "$err"
+[[ ! -s $cpu_pkg_log ]] || fail "omarchy-install-ai-cli must not call omarchy-pkg-add-curated on unsupported CPU"
+
+err=$(run_penryn "$ROOT/bin/omarchy-default-agent" --select claude 2>&1) &&
+  fail "omarchy-default-agent --select claude must fail on Penryn"
+[[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-default-agent --select claude error mismatch" "$err"
+[[ ! -s $cpu_term_log ]] || fail "omarchy-default-agent must not open floating terminal on unsupported CPU"
+
+err=$(run_penryn "$ROOT/bin/omarchy-agent" --agent opencode 2>&1) &&
+  fail "omarchy-agent --agent opencode must fail on Penryn"
+[[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-agent --agent opencode error mismatch" "$err"
+[[ ! -s $cpu_term_log ]] || fail "omarchy-agent must not open floating terminal on unsupported CPU"
+pass "install-ai-cli, default-agent, and agent fail cleanly on Penryn without installing"
+
+cpu_user_bin="$cpu_home/.local/bin"
+mkdir -p "$cpu_user_bin"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_user_bin/claude"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_user_bin/pi"
+chmod +x "$cpu_user_bin/claude" "$cpu_user_bin/pi"
+
+run_penryn_user() {
+  HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$penryn" \
+    PATH="$cpu_user_bin:$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$@"
+}
+
+run_penryn_user "$ROOT/bin/omarchy-install-ai-cli" --check claude ||
+  fail "user-installed claude in ~/.local/bin must pass --check on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-default-agent" --installed pi ||
+  fail "user-installed pi in ~/.local/bin must pass --installed on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-default-agent" --select claude ||
+  fail "user-installed claude in ~/.local/bin must pass --select on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-default-agent" --select pi ||
+  fail "user-installed pi in ~/.local/bin must pass --select on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-agent" --check --agent claude ||
+  fail "user-installed claude in ~/.local/bin must pass omarchy-agent --check on Penryn"
+pass "user-installed binaries outside /usr/bin are allowed on pre-SSE4.2 CPUs"
+
+# Pi is a base package, so selection cannot install it when it is missing.
+ln -s "$(command -v awk)" "$cpu_mock/awk"
+ln -s "$(command -v grep)" "$cpu_mock/grep"
+err=$(HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
+  PATH="$x86_bin:$cpu_mock:$ROOT/bin" "$ROOT/bin/omarchy-default-agent" pi 2>&1) &&
+  fail "selecting missing Pi should fail without installing"
+[[ $err == "Pi is not installed" && ! -s $cpu_term_log ]] ||
+  fail "selecting missing Pi should explain why without opening a terminal" "$err"
+pass "missing Pi never opens an installation terminal"
+
+# omarchy-agent-instructions refuses unknown harness names (including the
+# internal ~/.config/AGENTS.md target name and empty strings) without creating
+# links or opening the editor, while accepting every known harness, including
+# those that need no link of their own.
+instructions_home="$test_tmp/instructions-home"
+mkdir -p "$instructions_home"
+editor_log="$test_tmp/instructions-editor"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$editor_log" >"$mock_bin/omarchy-launch-editor"
+chmod +x "$mock_bin/omarchy-launch-editor"
+
+for bad in unknownharness config ""; do
+  if HOME="$instructions_home" omarchy-agent-instructions "$bad" >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err"; then
+    fail "omarchy-agent-instructions refuses unknown harness '$bad'"
+  fi
+  grep -Fq "Unknown harness: $bad" "$test_tmp/instructions.err" ||
+    fail "omarchy-agent-instructions names rejected harness '$bad'" "$(<"$test_tmp/instructions.err")"
+done
+
+: >"$editor_log"
+if HOME="$instructions_home" omarchy-agent-instructions --edit codex unknownharness >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err"; then
+  fail "omarchy-agent-instructions refuses mixed valid and unknown harnesses"
+fi
+grep -Fq "Unknown harness: unknownharness" "$test_tmp/instructions.err" ||
+  fail "omarchy-agent-instructions names unknown harness in mixed args" "$(<"$test_tmp/instructions.err")"
+[[ ! -e $instructions_home/.agents/AGENTS.md && ! -e $instructions_home/.codex/AGENTS.md && ! -s $editor_log ]] ||
+  fail "omarchy-agent-instructions creates nothing and opens no editor when any harness is unknown"
+
+for noop in omp kimi dsh devin muse openclaw hermes cursor-agent ori local; do
+  HOME="$instructions_home" omarchy-agent-instructions "$noop" >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
+    fail "omarchy-agent-instructions accepts no-link harness $noop" "$(<"$test_tmp/instructions.err")"
+  [[ ! -s $test_tmp/instructions.err ]] ||
+    fail "omarchy-agent-instructions is silent on stderr for no-link harness $noop" "$(<"$test_tmp/instructions.err")"
+done
+
+HOME="$instructions_home" omarchy-agent-instructions codex crush >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
+  fail "omarchy-agent-instructions links valid harnesses" "$(<"$test_tmp/instructions.err")"
+[[ -L $instructions_home/.codex/AGENTS.md && -L $instructions_home/.config/AGENTS.md && ! -s $test_tmp/instructions.err ]] ||
+  fail "omarchy-agent-instructions links codex and shared config harnesses"
+
+rm -f "$instructions_home/.config/AGENTS.md"
+HOME="$instructions_home" omarchy-agent-instructions >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
+  fail "omarchy-agent-instructions unnamed run succeeds" "$(<"$test_tmp/instructions.err")"
+[[ -L $instructions_home/.config/AGENTS.md && ! -s $test_tmp/instructions.err ]] ||
+  fail "omarchy-agent-instructions unnamed run still links ~/.config/AGENTS.md"
+
+instructions_existing_home="$test_tmp/instructions-existing-home"
+mkdir -p "$instructions_existing_home/.codex" "$instructions_existing_home/.config"
+printf '%s\n' 'Existing Codex instructions' >"$instructions_existing_home/.codex/AGENTS.md"
+printf '%s\n' 'Existing shared config instructions' >"$instructions_existing_home/.config/AGENTS.md"
+HOME="$instructions_existing_home" omarchy-agent-instructions >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
+  fail "omarchy-agent-instructions links existing instructions" "$(<"$test_tmp/instructions.err")"
+[[ $(<"$instructions_existing_home/.agents/AGENTS.md") == 'Existing Codex instructions' && $(<"$instructions_existing_home/.config/AGENTS.md.bak") == 'Existing shared config instructions' ]] ||
+  fail "omarchy-agent-instructions preserves which file supplies existing shared instructions"
+
+rm "$mock_bin/omarchy-launch-editor"
+pass "omarchy-agent-instructions refuses unknown harnesses and accepts every known one"
