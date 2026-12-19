@@ -12,6 +12,17 @@ require_command jq
 require_command lua
 require_command python3
 
+# fastfetch's native description can carry the readable model in parentheses.
+(
+  fastfetch() { printf '%s\n' "$HOST_DESCRIPTION"; }
+  export -f fastfetch
+  export HOST_DESCRIPTION="21H5CTO1WW (ThinkPad L14 Gen 4)"
+  [[ $(omarchy-branding-about-host) == "$HOST_DESCRIPTION" ]] || fail "About retains a fitting host version"
+  HOST_DESCRIPTION=$(printf '界%.0s' {1..25})
+  [[ $(omarchy-branding-about-host) == "$(printf '界%.0s' {1..23})…" ]] || fail "About shortens wide host text by display columns"
+)
+pass "About preserves fitting host descriptions and shortens overflowing ones"
+
 jq empty "$ROOT/config/omarchy/shell.json"
 pass "default shell.json is valid JSON"
 
