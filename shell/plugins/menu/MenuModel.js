@@ -710,6 +710,10 @@ function dmenuSelections(options, selected, preserveOrder) {
   })
 }
 
+function makeDefaultSelection(selected, value) {
+  return [value].concat(selected.filter(function(item) { return item !== value }))
+}
+
 function toggleDmenuSelection(selected, value) {
   return selected.indexOf(value) === -1 ? selected.concat([value])
     : selected.filter(function(item) { return item !== value })
@@ -814,6 +818,7 @@ if (typeof module !== "undefined") {
     searchScore: searchScore,
     dmenuValue: dmenuValue,
     dmenuSelections: dmenuSelections,
+    makeDefaultSelection: makeDefaultSelection,
     toggleDmenuSelection: toggleDmenuSelection,
     parseKeybindingsRecords: parseKeybindingsRecords,
     displayRow: displayRow,

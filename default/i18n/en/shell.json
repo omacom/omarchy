@@ -428,12 +428,14 @@
   "media.playPause": "Play/pause",
   "media.previous": "Previous",
   "media.source": "Source",
+  "menu.defaultLayout": "Default",
   "menu.inputPrompt": "Input",
   "menu.nothingHere": "Nothing here yet",
   "menu.powerProfileBalanced": "balanced",
   "menu.powerProfilePerformance": "performance",
   "menu.powerProfilePowerSaver": "power-saver",
   "menu.selectPrompt": "Select",
+  "menu.setDefaultLayout": "Ctrl+D  Set default",
   "menu.selectedCount": {
     "one": "%1 selected",
     "other": "%1 selected"

@@ -90,6 +90,7 @@ Item {
   // What the last confirmed change applied; a failed change returns the checks here.
   property var dmenuSaved: []
   property string dmenuChangeKey: ""
+  readonly property bool layoutPicker: mode === "select" && dmenuChangeKey === "typing:keyboard" && dmenuOnChange.length > 0
   property var dmenuOnChange: []
   property string selectionFile: ""
   property string doneFile: ""
@@ -915,7 +916,7 @@ Item {
     return true
   }
 
-  function activateIndex(index, fromPointer) {
+  function activateIndex(index, fromPointer, makeDefault) {
     if (root.deleteConfirmOpen) return
     if (root.dmenuActive) {
       if (root.mode === "input") {
@@ -938,7 +939,9 @@ Item {
           root.applyDmenuSelection(JSON.stringify(MenuModel.dmenuSelections(root.dmenuOptions, root.dmenuSelected)))
         } else {
           var value = MenuModel.dmenuValue(root.dmenuOptions[Number(picked.itemId.substring(6))])
-          var selected = MenuModel.toggleDmenuSelection(selectionProc.requestedSelection(), value)
+          var current = selectionProc.requestedSelection()
+          if (makeDefault && current[0] === value) return
+          var selected = makeDefault ? MenuModel.makeDefaultSelection(current, value) : MenuModel.toggleDmenuSelection(current, value)
           if (root.dmenuOnChange.length > 0) {
             selectionProc.enqueue(selected)
           } else {
@@ -1553,7 +1556,10 @@ Item {
             return
           }
 
-          if (event.key === Qt.Key_Delete) {
+          if (root.layoutPicker && event.key === Qt.Key_D && event.modifiers === Qt.ControlModifier) {
+            if (!event.isAutoRepeat) root.activateIndex(root.cursorActive ? root.selectedIndex : 0, null, true)
+            event.accepted = true
+          } else if (event.key === Qt.Key_Delete) {
             root.requestDeleteSelected()
             event.accepted = true
           } else if (event.key === Qt.Key_Escape) {
@@ -1637,11 +1643,26 @@ Item {
             onClicked: root.goBack()
           }
 
+          Text {
+            id: defaultHint
+            visible: root.layoutPicker
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, parent.width / 2)
+            text: Commons.I18n.t("menu.setDefaultLayout")
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+            color: root.foreground
+            opacity: 0.7
+            elide: Text.ElideRight
+          }
+
           FilterInput {
             id: filterInput
             anchors.left: backButton.visible ? backButton.right : parent.left
             anchors.leftMargin: backButton.visible ? Style.spacing.sm : 0
-            anchors.right: parent.right
+            anchors.right: defaultHint.visible ? defaultHint.left : parent.right
+            anchors.rightMargin: defaultHint.visible ? Style.spacing.sm : 0
             anchors.verticalCenter: parent.verticalCenter
             keyHandler: keyCatcher
             // Input-method commits bypass key handling, so the dialog has to refuse them here.
@@ -1834,7 +1855,7 @@ Item {
 
               Row {
                 id: trail
-                width: Style.space(14)
+                width: defaultLabel.visible ? defaultLabel.width : Style.space(14)
                 anchors.right: parent.right
                 anchors.rightMargin: root.rowReservedBorderRight + Style.space(8)
                 y: contentColumn.y + labelText.y + (labelText.height - height) / 2
@@ -1842,10 +1863,12 @@ Item {
 
                 Text {
                   textFormat: Text.PlainText
-                  visible: false
-                  text: row.childCount
+                  id: defaultLabel
+                  visible: root.layoutPicker && root.dmenuSelected.length > 0
+                    && root.dmenuSelected[0] === MenuModel.dmenuValue(root.dmenuOptions[Number(row.itemId.substring(6))])
+                  text: Commons.I18n.t("menu.defaultLayout")
                   color: root.foreground
-                  opacity: 0.45
+                  opacity: 0.8
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body
                   anchors.verticalCenter: parent.verticalCenter
