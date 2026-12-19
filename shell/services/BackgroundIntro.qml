@@ -581,6 +581,31 @@ Item {
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       WlrLayershell.namespace: "omarchy-background"
+      // This screen in device pixels. A window being mapped passes through a
+      // placeholder size and scale first, so it is measured only once the
+      // window fills its screen, and kept while hidden until the screen
+      // geometry changes. The size is set before the
+      // flag that lets the image load: the other way round, the image starts
+      // on the old size and decodes twice.
+      property size screenPixels: Qt.size(0, 0)
+      property bool measured: false
+      function measure() {
+        // Qt and the compositor can round a centered output one pixel apart.
+        if (width <= 0 || height <= 0 || Math.abs(width - modelData.width) > 1 || Math.abs(height - modelData.height) > 1) return
+        screenPixels = Qt.size(Util.devicePixels(modelData.width, devicePixelRatio), Util.devicePixels(modelData.height, devicePixelRatio))
+        measured = true
+      }
+      onWidthChanged: measure()
+      onHeightChanged: measure()
+      onDevicePixelRatioChanged: measure()
+
+      Connections {
+        target: panel.modelData
+        function onGeometryChanged() {
+          if (!panel.visible) panel.measured = false
+          panel.measure()
+        }
+      }
 
       Rectangle {
         anchors.fill: parent
@@ -616,12 +641,15 @@ Item {
         Image {
           id: outgoingFrame
           anchors.fill: parent
-          source: root.themeBackground ? Util.fileUrl(root.themeBackground) : ""
+          source: root.themeBackground && panel.measured ? Util.fileUrl(root.themeBackground) : ""
+          // At the window's own fractional scale, as the wallpaper under it is
+          // decoded, so the cover is exactly as sharp. The screen's scale is a
+          // whole number on Wayland (2 at 1.5).
           sourceSize: {
-            var w = Math.ceil((parent.width || modelData.width) * modelData.devicePixelRatio)
-            var h = Math.ceil((parent.height || modelData.height) * modelData.devicePixelRatio)
+            var w = panel.screenPixels.width
+            var h = panel.screenPixels.height
             var native = root.themeNativeSize
-            return native && (native.width < w || native.height < h) ? Qt.size(native.width, native.height) : Qt.size(w, h)
+            return native && native.width > 0 && (native.width < w || native.height < h) ? Qt.size(native.width, native.height) : Qt.size(w, h)
           }
           fillMode: Image.PreserveAspectCrop
           // Start decoding while the remaining theme configs render.

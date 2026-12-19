@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
@@ -504,19 +505,26 @@ Item {
       // the window's size and the wallpaper's native size so nothing is ever
       // decoded at native size first, and a wallpaper smaller than the screen
       // is decoded at its own size rather than scaled up to cover the screen.
-      readonly property real effectiveWidth: width > 0 ? width : (modelData && modelData.width > 0 ? modelData.width : 0)
-      readonly property real effectiveHeight: height > 0 ? height : (modelData && modelData.height > 0 ? modelData.height : 0)
-      readonly property real effectiveDpr: (screen && screen.devicePixelRatio > 0) ? screen.devicePixelRatio : (modelData && modelData.devicePixelRatio > 0 ? modelData.devicePixelRatio : 1)
-      readonly property bool sized: effectiveWidth > 0 && effectiveHeight > 0
-      readonly property int decodeWidth: sized ? Math.ceil(effectiveWidth * effectiveDpr) : 0
-      readonly property int decodeHeight: sized ? Math.ceil(effectiveHeight * effectiveDpr) : 0
+      // The output mode stays stable as Qt delivers new geometry and scale
+      // separately. Before Hyprland reports it, wait for a configured window.
+      readonly property size decodePixels: {
+        if (screenPixels.width > 0) return screenPixels
+        if (width <= 0 || height <= 0 || Math.abs(width - screen.width) > 1 || Math.abs(height - screen.height) > 1) return Qt.size(0, 0)
+        return Qt.size(Util.devicePixels(screen.width, devicePixelRatio), Util.devicePixels(screen.height, devicePixelRatio))
+      }
+      readonly property var monitor: Hyprland.monitorFor(modelData)
+      readonly property size screenPixels: {
+        if (!monitor || monitor.width <= 0 || monitor.height <= 0) return Qt.size(0, 0)
+        var rotated = monitor.lastIpcObject && monitor.lastIpcObject.transform % 2 === 1
+        return rotated ? Qt.size(monitor.height, monitor.width) : Qt.size(monitor.width, monitor.height)
+      }
 
       function decodeSize(path) {
-        if (!sized || !path) return Qt.size(0, 0)
+        if (decodePixels.width <= 0 || !path) return Qt.size(0, 0)
         var native = root.nativeSizes[path]
         if (native === undefined) return Qt.size(0, 0)
-        if (native.width > 0 && (native.width < decodeWidth || native.height < decodeHeight)) return Qt.size(native.width, native.height)
-        return Qt.size(decodeWidth, decodeHeight)
+        if (native.width > 0 && (native.width < decodePixels.width || native.height < decodePixels.height)) return Qt.size(native.width, native.height)
+        return decodePixels
       }
 
       function maybeStartReveal() {
