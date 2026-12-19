@@ -1824,9 +1824,20 @@ Item {
 
   // Refresh the snapshots that decide whether fullscreen covers each bar,
   // including focus-only scrolling changes and special-workspace toggles.
+  // A focused window changing its title also emits activewindowv2. Keep
+  // focus changes immediate, but don't refresh fullscreen geometry for each
+  // spinner frame. Any unrelated event ends the run, including a close.
+  property string lastFocusAddress: ""
   Connections {
     target: Hyprland
     function onRawEvent(event) {
+      if (event && event.name === "activewindowv2") {
+        var address = String(event.data || "")
+        if (address && address === root.lastFocusAddress) return
+        root.lastFocusAddress = address
+      } else if (!event || (event.name !== "activewindow" && event.name !== "windowtitle" && event.name !== "windowtitlev2")) {
+        root.lastFocusAddress = ""
+      }
       var name = event ? String(event.name) : ""
       if (name === "fullscreen" || name === "activewindowv2" || name === "moveworkspacev2") {
         Hyprland.refreshToplevels()
