@@ -196,12 +196,17 @@ assertDeepEqual(
   'power splits performance icon into base battery and speedometer modifier'
 )
 assertDeepEqual(
+  power.batteryIconParts({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 1.0 }, false, states, true, 'off', 'balanced', ''),
+  { base: '󰂂', modifier: '󱐋' },
+  'power splits charging icon into base battery and lightning-bolt modifier'
+)
+assertDeepEqual(
   power.batteryIconParts({ isPresent: true, percentage: 0.8, state: states.Discharging }, true, states, true, 'on', 'balanced', '80%'),
   { base: '󰂂', modifier: '' },
   'power leaves modifier empty in balanced profile'
 )
 assert(/PendingDischarge:\s*UPowerDeviceState\.PendingDischarge/.test(panelSource), 'power maps PendingDischarge UPower state')
-assert(/hasModifier:.*hasProfileModifier.*chargeThresholdActive/.test(panelSource), 'power includes charge threshold in modifier check')
+assert(/openPanelIndicatorWidth:.*button\.showModifier/.test(panelSource), 'power drives openPanelIndicatorWidth from button.showModifier')
 assert(/Model\.batteryIconParts\(device,\s*root\.discharging,\s*upowerStates\(\),\s*root\.chargeRateFresh,\s*root\.activeChargeLimit,\s*root\.activeProfile,\s*root\.batteryInfo\.threshold\)/.test(panelSource), 'power passes profile and threshold to batteryIconParts')
 assert(/id:\s*baseGlyph/.test(panelSource) && /id:\s*modifierGlyph/.test(panelSource), 'power renders base battery and modifier as separate OpticalGlyph items')
 assertEqual((panelSource.match(/\{/g) || []).length, (panelSource.match(/\}/g) || []).length, 'power Panel.qml braces are balanced')

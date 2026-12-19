@@ -24,12 +24,10 @@ Panel {
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
   readonly property bool showPercentage: setting("showPercentage", false) === true
-  readonly property bool hasProfileModifier: root.discharging && (root.activeProfile === "power-saver" || root.activeProfile === "performance")
-  readonly property bool hasModifier: root.hasProfileModifier || root.chargeThresholdActive
-  // With the percentage or modifier shown the button paints a text block wider than an
-  // icon, so the open-panel mark takes the painted width instead of the
+  // With the percentage or modifier shown the button paints a block wider than a
+  // single icon, so the open-panel mark takes the painted width instead of the
   // icon-sized fraction of the slot the fallback assumes.
-  readonly property real openPanelIndicatorWidth: (showPercentage || root.hasModifier) && !button.vertical ? button.paintedContentWidth : 0
+  readonly property real openPanelIndicatorWidth: (showPercentage || button.showModifier) && !button.vertical ? button.paintedContentWidth : 0
   readonly property bool batteryPresent: {
     var device = UPower.displayDevice
     return !!(device && device.isPresent)
@@ -495,7 +493,7 @@ Panel {
     readonly property real canvasSize: Math.max(visualIconSize, Style.bar.iconCanvas)
     readonly property real modifierSize: Math.round(visualIconSize * 0.72)
     readonly property real modifierGap: Style.space(2)
-    readonly property bool showModifier: modifierIcon !== "" && !vertical
+    readonly property bool showModifier: modifierIcon !== ""
     readonly property real labelWidthPart: label.visible ? label.implicitWidth + Style.space(6) : 0
     readonly property real paintedContentWidth: labelWidthPart + baseGlyph.paintedWidth + (showModifier ? modifierGap + modifierGlyph.paintedWidth : 0)
 

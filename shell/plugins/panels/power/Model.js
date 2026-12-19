@@ -125,9 +125,6 @@ function batteryIconParts(device, onBattery, states, rateFresh, limitState, prof
   var d = device || {}
   if (!d.isPresent) return { base: "", modifier: "" }
 
-  // battery_charging_10..100 — the MDI charging series; its codepoints are
-  // scattered across the font, so the literals below are the ordered set.
-  var chargingIcons = ["󰢜", "󰂆", "󰂇", "󰂈", "󰢝", "󰂉", "󰢞", "󰂊", "󰂋", "󰂅"]
   var defaultIcons = ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"]
   var index = Math.max(0, Math.min(9, Math.floor(d.percentage * 10)))
   var holding = chargeThresholdActive(d, onBattery, states, rateFresh, limitState, threshold)
@@ -136,7 +133,8 @@ function batteryIconParts(device, onBattery, states, rateFresh, limitState, prof
   if (holding) return { base: defaultIcons[index], modifier: "󱇬" }
   // battery-check (U+F17E2): charged and holding, not actively charging.
   if (d.state === states.FullyCharged) return { base: "󱟢", modifier: "" }
-  if (!onBattery) return { base: chargingIcons[index], modifier: "" }
+  // lightning-bolt (U+F140B): actively charging on AC.
+  if (!onBattery) return { base: defaultIcons[index], modifier: "󱐋" }
 
   var p = String(profile || "").toLowerCase()
   // leaf (U+F032A): power-saver profile modifier on battery.
