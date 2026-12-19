@@ -675,6 +675,8 @@
   "tailscale.addAccountFailed": "Could not add Tailscale account",
   "tailscale.addBridge": "Bridge another tailnet",
   "tailscale.addingAccount": "Adding Tailscale account…",
+  "tailscale.loginServer": "Server URL, or empty for Tailscale",
+  "tailscale.loginServerInvalid": "That server isn't a URL, like https://headscale.example.com",
   "tailscale.addingBridge": "Starting Tailscale bridge…",
   "tailscale.authorizationFailed": "Tailscale authorization failed",
   "tailscale.authorizeDevice": "Authorize this device",

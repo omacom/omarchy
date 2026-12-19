@@ -227,6 +227,20 @@ assertDeepEqual(
 )
 assertEqual(tailscale.addAccountPlan('--evil=1'), null, 'tailscale add-account plan rejects malformed usernames')
 assertEqual(tailscale.addAccountPlan(''), null, 'tailscale add-account plan rejects empty usernames')
+assertDeepEqual(
+  tailscale.addAccountPlan('alice_1', ' hs.example.com/ ').command.slice(-1),
+  ['--login-server=https://hs.example.com'],
+  'tailscale add-account plan signs in to a control server of your own, https by default'
+)
+assertEqual(tailscale.addAccountPlan('alice_1', 'https://hs.example.com --operator=root'), null, 'tailscale add-account plan rejects a login server that is not a URL')
+assertEqual(tailscale.normalizeLoginServer('HTTPS://hs.example.com'), 'https://hs.example.com', 'tailscale lower-cases a typed login server scheme for the bridge')
+assertEqual(tailscale.normalizeLoginServer('https://hs.example.com\\'), null, 'tailscale rejects a login server the bridge env file cannot hold')
+assertDeepEqual(tailscale.addBridgePlan('').command, ['omarchy-tailscale-bridge', 'add'], 'tailscale bridges a new tailnet on Tailscale without a login server')
+assertDeepEqual(
+  tailscale.addBridgePlan('http://10.0.0.5:8080').command,
+  ['omarchy-tailscale-bridge', 'add', '--login-server=http://10.0.0.5:8080'],
+  'tailscale bridges a new tailnet on a control server of your own'
+)
 
 assertDeepEqual(
   tailscale.connectionRows(
@@ -397,8 +411,9 @@ assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'se
 
 // Verify addAccount launches pkexec login, handles dismissed polkit prompts
 // silently, avoids reopening URLs on exit 0, and never falls back to stale URLs.
-const addFn = serviceQml.match(/function addAccount\(\) \{[\s\S]*?\n  \}/)[0]
-const addBridgeFn = serviceQml.match(/function addBridge\(\) \{[\s\S]*?\n  \}/)[0]
+const addFn = serviceQml.match(/function addAccount\(loginServer\) \{[\s\S]*?\n  \}/)[0]
+const addBridgeFn = serviceQml.match(/function addBridge\(loginServer\) \{[\s\S]*?\n  \}/)[0]
+const invalidServerFn = serviceQml.match(/function reportInvalidLoginServer\(\) \{[\s\S]*?\n  \}/)[0]
 const openUrlFn = serviceQml.match(/function openAuthUrlFrom\(text, allowFallback\) \{[\s\S]*?\n  \}/)[0]
 const handleLoginFn = serviceQml.match(/function handleLoginOutput\(data, isError\) \{[\s\S]*?\n  \}/)[0]
 const loginTimeoutBody = serviceQml.match(/id: loginTimeoutTimer[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
@@ -428,6 +443,7 @@ function makeLoginCtx(overrides) {
     _addBridgeOutput: '',
     _addBridgeError: '',
     _restartAddBridge: false,
+    _addBridgeLoginServer: '',
     _lastAccountsRefreshMs: 999999,
     actionStatus: '',
     lastError: '',
@@ -448,7 +464,7 @@ function makeLoginCtx(overrides) {
     delayedRefresh: { restart() { ctx.refreshed += 1 } }
   }, overrides)
   ctx.root = ctx
-  vm.runInNewContext(`${addFn}\n${addBridgeFn}\n${openUrlFn}\n${handleLoginFn}\nfunction onLoginTimeout() {${loginTimeoutBody}}\nfunction onLoginExited(exitCode) {${loginExitedBody}}\nfunction onAddBridgeExited(exitCode) {${addBridgeExitedBody}}`, ctx)
+  vm.runInNewContext(`${addFn}\n${addBridgeFn}\n${invalidServerFn}\n${openUrlFn}\n${handleLoginFn}\nfunction onLoginTimeout() {${loginTimeoutBody}}\nfunction onLoginExited(exitCode) {${loginExitedBody}}\nfunction onAddBridgeExited(exitCode) {${addBridgeExitedBody}}`, ctx)
   return ctx
 }
 
@@ -481,6 +497,23 @@ assertEqual(bridgeAddCtx.lastError, '', 'a superseded bridge sign-in reports no 
 bridgeAddCtx.addBridgeStderr.text = 'Signing in to bridge a tailnet did not finish.'
 bridgeAddCtx.onAddBridgeExited(1)
 assertEqual(bridgeAddCtx.lastError, 'Signing in to bridge a tailnet did not finish.', 'failed addBridge surfaces command error output')
+
+const serverAddCtx = makeLoginCtx({ accounts: [{ id: 'eb10', selected: true }] })
+serverAddCtx.addAccount('not a url')
+assert(!serverAddCtx.loginProcess.running && serverAddCtx.lastError === 'tailscale.loginServerInvalid', 'addAccount refuses a login server that is not a URL')
+serverAddCtx.addAccount('https://hs.example.org')
+assert(serverAddCtx.loginProcess.command.includes('--login-server=https://hs.example.org'), 'addAccount signs in to the typed control server')
+
+const serverBridgeCtx = makeLoginCtx()
+serverBridgeCtx.addBridge('https://hs.example.org')
+serverBridgeCtx.addBridge('https://hs.example.net')
+serverBridgeCtx.addBridgeStderr.text = 'killed'
+serverBridgeCtx.onAddBridgeExited(1)
+assertDeepEqual(
+  serverBridgeCtx.addBridgeProcess.command,
+  ['omarchy-tailscale-bridge', 'add', '--login-server=https://hs.example.net'],
+  'a bridge sign-in started over uses the control server typed last'
+)
 
 const firstAddCtx = makeLoginCtx()
 firstAddCtx.addAccount()

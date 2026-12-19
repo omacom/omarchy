@@ -55,6 +55,8 @@ Item {
 
   readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 30, 5, 3600)
   readonly property bool loginStarting: loginProcess.running && !_loginUrlOpened
+  // A sign-in still waiting in the browser, which adding an account reopens.
+  readonly property bool signInWaiting: loginProcess.running
   readonly property bool accountActionBusy: loginStarting || switchProcess.running || renameProcess.running || exitNodeProcess.running || operatorProcess.running
   readonly property bool busy: whichProcess.running || statusProcess.running || mullvadExitNodesProcess.running || accountsProcess.running || actionProcess.running || accountActionBusy
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
@@ -86,6 +88,7 @@ Item {
   property string _addBridgeOutput: ""
   property string _addBridgeError: ""
   property bool _restartAddBridge: false
+  property string _addBridgeLoginServer: ""
   // Change signatures for the big arrays. A 4k-machine tailnet makes every
   // status poll rebuild thousands of delegate rows if the arrays are
   // reassigned unconditionally, so only publish an array whose content
@@ -428,7 +431,8 @@ Item {
     if (needsLogin) loginTimeoutTimer.restart()
   }
 
-  function addAccount() {
+  // loginServer, when given, is a control server of your own, like Headscale.
+  function addAccount(loginServer) {
     if (!installed || accountActionBusy) return
     if (loginProcess.running) {
       if (needsLogin && authUrl !== "") {
@@ -437,7 +441,11 @@ Item {
       }
       return
     }
-    var plan = Model.addAccountPlan(userName)
+    if (Model.normalizeLoginServer(loginServer) === null) {
+      reportInvalidLoginServer()
+      return
+    }
+    var plan = Model.addAccountPlan(userName, loginServer)
     if (!plan) return
     _desired = -1
     _loginOutput = ""
@@ -455,18 +463,31 @@ Item {
   // Clicking again while a sign-in is still waiting starts it over: a sign-in
   // that failed in the browser would otherwise hold the button for the ten
   // minutes `tailscale up` waits.
-  function addBridge() {
+  function addBridge(loginServer) {
     if (!installed || bridgePendingTailnet !== "") return
+    var plan = Model.addBridgePlan(loginServer)
+    if (!plan) {
+      reportInvalidLoginServer()
+      return
+    }
+    _addBridgeLoginServer = String(loginServer || "")
     if (addBridgeProcess.running) {
       _restartAddBridge = true
       addBridgeProcess.running = false
       return
     }
+    addBridgeProcess.command = plan.command
     _addBridgeOutput = ""
     _addBridgeError = ""
     actionStatus = I18n.t("tailscale.addingBridge")
     actionStatusTimer.restart()
     addBridgeProcess.running = true
+  }
+
+  function reportInvalidLoginServer() {
+    lastError = I18n.t("tailscale.loginServerInvalid")
+    actionStatus = lastError
+    actionStatusTimer.restart()
   }
 
   function bridgeFor(account) {
@@ -740,7 +761,7 @@ Item {
       if (root._restartAddBridge) {
         root._restartAddBridge = false
         if (exitCode !== 0) {
-          root.addBridge()
+          root.addBridge(root._addBridgeLoginServer)
           return
         }
       }

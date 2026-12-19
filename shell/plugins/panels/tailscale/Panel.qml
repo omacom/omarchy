@@ -20,6 +20,7 @@ Panel {
   readonly property Item mullvadSearch: panel.loadedContent ? panel.loadedContent.mullvadSearch : null
   readonly property var mullvadRegionList: panel.loadedContent ? panel.loadedContent.mullvadRegionList : null
   readonly property Item peerSearch: panel.loadedContent ? panel.loadedContent.peerSearch : null
+  readonly property Item loginServerField: panel.loadedContent ? panel.loadedContent.loginServerField : null
   readonly property Item peerList: panel.loadedContent ? panel.loadedContent.peerList : null
   readonly property var sharedCopyPopup: panel.loadedContent ? panel.loadedContent.sharedCopyPopup : null
 
@@ -90,6 +91,38 @@ Panel {
   property string peerQuery: ""
   // The search field stays out of the way until / or the header's button.
   property bool searchOpen: false
+
+  // Adding an account or bridging a new tailnet first asks for its control
+  // server: empty signs in to Tailscale, a URL to one of your own, like
+  // Headscale. "account" or "bridge" while asking, "" otherwise.
+  property string loginServerPromptFor: ""
+
+  function beginAddConnection(kind) {
+    if (kind === "account") {
+      if (!tailscale.installed || tailscale.accountActionBusy) return
+      // A sign-in already waiting just reopens its page.
+      if (tailscale.signInWaiting) {
+        tailscale.addAccount()
+        return
+      }
+    } else if (!tailscale.installed || tailscale.bridgePendingTailnet !== "") {
+      return
+    }
+    loginServerPromptFor = kind
+    if (loginServerField) loginServerField.text = ""
+    Qt.callLater(function() { if (loginServerField) loginServerField.forceActiveFocus() })
+  }
+
+  function finishAddConnection(go) {
+    var kind = loginServerPromptFor
+    if (kind === "") return
+    var server = loginServerField ? loginServerField.text.trim() : ""
+    loginServerPromptFor = ""
+    if (panel.loadedContent) panel.loadedContent.forceActiveFocus()
+    if (!go) return
+    if (kind === "account") tailscale.addAccount(server)
+    else tailscale.addBridge(server)
+  }
 
   function openSearch() {
     searchOpen = true
@@ -421,8 +454,8 @@ Panel {
     if (focusSection === "header") {
       tailscale.toggleTailscale()
     } else if (focusSection === "addAccount") {
-      if (keyStop === "addBridge") tailscale.addBridge()
-      else tailscale.addAccount()
+      if (keyStop === "addBridge") beginAddConnection("bridge")
+      else beginAddConnection("account")
     } else if (focusSection === "auth") {
       tailscale.authorizeTailscaleOperator()
     } else if (focusSection === "accounts") {
@@ -554,6 +587,7 @@ Panel {
     // An unfinished rename or picker must not survive the panel: reopening
     // would land on a surprise input box instead of the list.
     editingAccountId = ""
+    loginServerPromptFor = ""
     mullvadPickerOpen = false
     mullvadQuery = ""
     searchOpen = false
@@ -668,6 +702,7 @@ Panel {
       property alias mullvadSearch: mullvadSearch
       property alias mullvadRegionList: mullvadRegionList
       property alias peerSearch: peerSearch
+      property alias loginServerField: loginServerField
       property alias peerList: peerList
       property alias sharedCopyPopup: sharedCopyPopup
       implicitHeight: column.implicitHeight
@@ -682,7 +717,7 @@ Panel {
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) {
         if (t === "t" || t === "T") tailscale.toggleTailscale()
-        else if (t === "a" || t === "A") tailscale.addAccount()
+        else if (t === "a" || t === "A") root.beginAddConnection("account")
         else if (t === "c" || t === "C") tailscale.copyPeerIp(root.selectedPeer())
         else if (t === "n" || t === "N") tailscale.copyPeerName(root.selectedPeer())
         else if (t === "d" || t === "D") tailscale.copyPeerDnsName(root.selectedPeer())
@@ -691,7 +726,7 @@ Panel {
         else if ((t === "r" || t === "R") && root.focusSection === "accounts") root.beginAccountRenameAt(root.accountIndex)
         else if (t === "b" || t === "B") {
           if (root.focusSection === "accounts" && root.bridgeButtonShown(root.selectedAccount())) tailscale.toggleBridge(root.selectedAccount())
-          else tailscale.addBridge()
+          else root.beginAddConnection("bridge")
         }
       }
 
@@ -824,7 +859,7 @@ Panel {
                 hasCursor: root.hasStop("addAccount", 0, "addBridge")
                 enabled: tailscale.bridgePendingTailnet === ""
                 onHovered: function(on) { if (on) root.setAddAccountCursor("addBridge") }
-                onClicked: tailscale.addBridge()
+                onClicked: root.beginAddConnection("bridge")
               }
 
               PanelActionButton {
@@ -837,8 +872,34 @@ Panel {
                 hasCursor: root.hasStop("addAccount", 0, "addAccount")
                 enabled: !tailscale.accountActionBusy
                 onHovered: function(on) { if (on) root.setAddAccountCursor("addAccount") }
-                onClicked: tailscale.addAccount()
+                onClicked: root.beginAddConnection("account")
               }
+            }
+          }
+
+          TextField {
+            id: loginServerField
+            visible: root.loginServerPromptFor !== ""
+            width: parent.width
+            foreground: root.foreground
+            placeholderText: Commons.I18n.t("tailscale.loginServer")
+            inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
+            // Clicking away leaves without adding anything, like Escape.
+            onActiveFocusChanged: if (!activeFocus && root.loginServerPromptFor !== "") root.finishAddConnection(false)
+            // Return is taken here rather than through onAccepted, which would
+            // let it reach the panel and also activate whatever the keyboard
+            // cursor is on.
+            Keys.onReturnPressed: function(event) {
+              root.finishAddConnection(true)
+              event.accepted = true
+            }
+            Keys.onEnterPressed: function(event) {
+              root.finishAddConnection(true)
+              event.accepted = true
+            }
+            Keys.onEscapePressed: function(event) {
+              root.finishAddConnection(false)
+              event.accepted = true
             }
           }
 
