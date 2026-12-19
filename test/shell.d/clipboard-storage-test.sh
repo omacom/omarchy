@@ -68,3 +68,14 @@ CLIPBOARD_SCENARIO=failed-move CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime"
 reset_clipboard_state
 CLIPBOARD_SCENARIO=clone CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
   run_qml_fixture clipboard-storage "a clone of the clipboard plugin keeps a history set to memory there" Ui Commons
+
+reset_clipboard_state
+printf '[{"type":"text","text":"on disk"}]\n' >"$state/clipboard-history.json"
+CLIPBOARD_SCENARIO=unreadable-start CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+  run_qml_fixture clipboard-storage "a shell started with an unreadable shell.json keeps a history in memory there" Ui Commons
+
+# The disk scenario seeds its own history on disk: none is left in memory.
+reset_clipboard_state
+rm -rf -- "$runtime/omarchy"
+CLIPBOARD_SCENARIO=unreadable-start-disk CLIPBOARD_STUB="$stub" XDG_RUNTIME_DIR="$runtime" WAYLAND_DISPLAY="$display" \
+  run_qml_fixture clipboard-storage "a shell started with an unreadable shell.json keeps a history on disk there" Ui Commons

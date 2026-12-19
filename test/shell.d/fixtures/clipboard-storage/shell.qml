@@ -13,6 +13,9 @@ import Quickshell.Io
 //   while the history is still being moved is applied after it.
 // - "failed-move": a move to disk that init.sh cannot finish leaves the history
 //   in memory and records nothing.
+// - "unreadable-start" and "unreadable-start-disk": a shell started with an
+//   unreadable shell.json starts where the history already is, in memory or
+//   on disk, and moves nothing until shell.json reads again.
 // - "clone": a clone of the plugin, whose shell is the scoped plugin API with
 //   no shellConfig, keeps a history set to memory there.
 ShellRoot {
@@ -36,6 +39,7 @@ ShellRoot {
   property int waited: 0
   property real seededAt: 0
   readonly property bool simpleScenario: scenario !== "switch" && scenario !== "hold"
+  readonly property bool startsUnreadable: scenario.indexOf("unreadable-start") === 0
 
   function check(cond, msg) { if (!cond) failures.push(String(msg)) }
 
@@ -74,8 +78,9 @@ ShellRoot {
 
   QtObject {
     id: fakeShell
-    property var shellConfig: root.scenario === "failed-move" ? root.diskConfig : root.memoryConfig
-    property bool userConfigUnreadable: false
+    property var shellConfig: root.scenario === "failed-move" ? root.diskConfig
+      : root.startsUnreadable ? ({ version: 1 }) : root.memoryConfig
+    property bool userConfigUnreadable: root.startsUnreadable
   }
 
   // The scoped API a cloned plugin gets: its section, and no shellConfig.
@@ -86,7 +91,7 @@ ShellRoot {
   }
 
   FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); atomicWrites: true }
-  FileView { id: seedFile; path: root.memoryHistory; atomicWrites: true; onSaved: root.start() }
+  FileView { id: seedFile; path: root.scenario === "unreadable-start-disk" ? root.diskHistory : root.memoryHistory; atomicWrites: true; onSaved: root.start() }
   FileView { id: liveFile; path: root.stub + "/live"; atomicWrites: true }
   // blockLoading makes reload() and text() read the file as it is now.
   FileView { id: copyLog; path: root.stub + "/wl-copy.log"; blockLoading: true; printErrors: false }
@@ -148,11 +153,37 @@ ShellRoot {
           root.check(root.probed(root.memoryHistory) !== "missing", "a failed move leaves the history in memory")
           root.check(root.probed(root.diskHistory) === "missing", "a failed move puts nothing on disk")
         }
+        if (root.scenario === "unreadable-start") {
+          root.check(c.historyPath === root.memoryHistory, "an unreadable shell.json starts where the history is, in memory: " + c.historyPath)
+          // A history on disk as well (left by an older setup) is not moved into memory over this one.
+          root.check(root.probed(root.diskHistory) !== "missing", "an unreadable shell.json moves no history between places")
+          root.check(JSON.stringify(root.texts()) === JSON.stringify(["kept"]), "the history in memory loads: " + JSON.stringify(root.texts()))
+          // Read again, still asking for memory: nothing moves.
+          fakeShell.shellConfig = root.memoryConfig
+          fakeShell.userConfigUnreadable = false
+          root.waited = 0
+          root.phase = "readable-again"
+          return
+        }
+        if (root.scenario === "unreadable-start-disk") {
+          root.check(c.historyPath === root.diskHistory, "an unreadable shell.json starts where the history is, on disk: " + c.historyPath)
+          root.check(root.probed(root.memoryHistory) === "missing", "an unreadable shell.json moves no history to memory")
+          root.check(JSON.stringify(root.texts()) === JSON.stringify(["kept"]), "the history on disk loads: " + JSON.stringify(root.texts()))
+        }
         if (root.scenario === "clone") {
           root.check(c.historyPath === root.memoryHistory, "a clone keeps a history set to memory there: " + c.historyPath)
           root.check(root.probed(root.diskHistory) === "missing", "a clone puts no history on disk")
           root.check(JSON.stringify(root.texts()) === JSON.stringify(["kept"]), "a clone loads the history in memory: " + JSON.stringify(root.texts()))
         }
+        root.finish()
+        return
+      case "readable-again":
+        if (++root.waited < 15) return
+        root.probe("readable-files")
+        return
+      case "readable-files":
+        root.check(root.initTargets().length === 1, "a shell.json that reads again as memory moves nothing: " + JSON.stringify(root.initTargets()))
+        root.check(c.historyPath === root.memoryHistory, "the history stays in memory")
         root.finish()
         return
       case "memory-start":

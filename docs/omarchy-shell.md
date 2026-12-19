@@ -207,7 +207,8 @@ Rules:
    moves the history and its images to the new place and removes them from the
    old one; a move that cannot finish (a full disk or tmpfs) leaves the history
    where it was, and nothing is recorded until the shell restarts. A
-   `shell.json` that cannot be parsed never switches it.
+   `shell.json` that cannot be parsed never switches it, and a shell started
+   with one keeps the history where it already is.
    `clipboard.expireMinutes` drops an entry that many minutes after it was
    copied, and empties the clipboard if it still holds that text; `0` keeps
    entries until the history limit pushes them out. Unset, entries in memory

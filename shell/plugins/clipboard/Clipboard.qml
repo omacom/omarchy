@@ -35,6 +35,8 @@ Item {
     ? root.shell.shellConfig.clipboard
     : (root.shell && Util.isPlainObject(root.shell.clipboardConfig) ? root.shell.clipboardConfig : ({}))
   readonly property bool configuredInMemory: ClipboardHistory.historyInMemory(root.clipboardConfig)
+  // shell.json does not parse, and so reads as defaults.
+  readonly property bool configUnreadable: !!(root.shell && root.shell.userConfigUnreadable)
   // Where the history is kept now: set from configuredInMemory when the history
   // starts, and after that only through modeSwitchTimer, so a shell.json that
   // reads as defaults for a moment (being rewritten, or unparseable) never
@@ -454,12 +456,31 @@ Item {
   // The history starts once the shell has handed over its config (the Loader
   // sets `shell` after creating the plugin), so it is prepared where shell.json
   // says from the first run. Without a shell, it starts on the defaults.
+  // While shell.json is unreadable, its defaults say nothing about where the
+  // history belongs: it starts where one already is, in memory if neither has
+  // one, and moves nothing until shell.json reads again.
   function beginHistory() {
-    if (root.historyStarted) return
+    if (root.historyStarted || locateProc.running) return
     shellWaitTimer.stop()
+    if (root.configUnreadable) {
+      locateProc.command = ["bash", "-c", "if [[ -n $1 && -f $1 ]]; then echo memory; elif [[ -f $2 ]]; then echo disk; else echo memory; fi",
+        "locate", root.memoryHistoryPath, root.diskHistoryPath]
+      locateProc.running = true
+      return
+    }
     root.historyStarted = true
     root.historyInMemory = root.configuredInMemory
     root.startHistory()
+  }
+
+  Process {
+    id: locateProc
+    stdout: StdioCollector { id: locateOutput }
+    onExited: {
+      root.historyStarted = true
+      root.historyInMemory = locateOutput.text.trim() !== "disk"
+      root.startHistory(true)
+    }
   }
 
   onShellChanged: if (root.shell) Qt.callLater(root.beginHistory)
@@ -471,7 +492,8 @@ Item {
     onTriggered: root.beginHistory()
   }
 
-  function startHistory() {
+  // keepOther: prepare only this place, and leave a history in the other alone.
+  function startHistory(keepOther) {
     if (initProc.running) return
     root.historyReady = false
     root.historyLoaded = false
@@ -480,9 +502,9 @@ Item {
     textWatchProc.running = false
     imageWatchProc.running = false
     root.preparedHistoryPath = root.historyPath
-    initProc.command = [root.initScript, root.historyPath, root.imageDir, root.sweepScript,
+    initProc.command = [root.initScript, root.historyPath, root.imageDir, root.sweepScript].concat(keepOther ? [] : [
       root.historyInMemory ? root.diskHistoryPath : root.memoryHistoryPath,
-      root.historyInMemory ? root.diskImageDir : root.memoryImageDir]
+      root.historyInMemory ? root.diskImageDir : root.memoryImageDir])
     initProc.running = true
   }
 
@@ -491,13 +513,14 @@ Item {
   // Every reload of shell.json is checked, not just a change of mode, so a mode
   // held while the file was unreadable is applied once it reads again.
   onClipboardConfigChanged: modeSwitchTimer.restart()
+  onConfigUnreadableChanged: modeSwitchTimer.restart()
 
   Timer {
     id: modeSwitchTimer
     interval: 1000
     repeat: false
     onTriggered: {
-      if (root.shell && root.shell.userConfigUnreadable) return
+      if (root.configUnreadable) return
       if (!root.historyStarted || root.historyInMemory === root.configuredInMemory) return
       root.historyInMemory = root.configuredInMemory
       root.startHistory()
