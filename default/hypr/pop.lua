@@ -47,8 +47,8 @@ local function within(position, length, before, after, start, room)
   return math.max(start + before, math.min(position, start + room - length - after))
 end
 
--- Hyprland's position and size leave out the border all around, and the titlebar a
--- floating workspace draws above the window.
+-- Hyprland's position and size leave out the border all around, and the titlebar
+-- drawn above a floating window.
 local function keep_on_screen(window, moved_monitor)
   if not (window.floating and (window.fullscreen or 0) == 0 and window.monitor and window.at and window.size) then
     return
@@ -63,7 +63,7 @@ local function keep_on_screen(window, moved_monitor)
 
   local border = hl.get_config("general.border_size") or 0
   local bar = 0
-  if tagged(window, "omarchy-floating-workspace") and hl.plugin.hyprbars then
+  if tagged(window, "omarchy-titlebar") and hl.plugin.hyprbars then
     bar = hl.get_config("plugin.hyprbars.bar_height") or 0
   end
 
@@ -89,7 +89,7 @@ hl.on("window.move_to_workspace", function(window, workspace)
     end
 
     -- Workspace modes arrange on their own deferred handler; let the destination
-    -- apply its floating state and titlebar tag before measuring the window.
+    -- apply its floating state before measuring the window.
     hl.timer(function()
       local landed = hl.get_window(target)
       if landed then
