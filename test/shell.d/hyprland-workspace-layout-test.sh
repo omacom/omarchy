@@ -587,6 +587,8 @@ hl = {
   dispatch = function(action)
     if action.zorder then
       move(by_address(action.window), action.zorder == "top")
+    elseif action.tag and action.tag:find("^%+omarchy%-chooser%-of%-") then
+      table.insert(by_address(action.window).tags, action.tag:sub(2))
     end
   end,
   dsp = {
@@ -857,6 +859,25 @@ local unowned_chooser = open("0x11", { class = "folio-chooser", pid = 4 })
 click(maximized)
 assert(not unowned_chooser.allowed_over_fullscreen, "a chooser without an owner stayed above the maximized window")
 close(unowned_chooser)
+
+-- A reload starts this side afresh, but a chooser open across it still belongs
+-- to the maximized window that opened it.
+click(maximized)
+local kept_chooser = open("0x16", { class = "folio-chooser", pid = 4 })
+handlers, binds = {}, {}
+for name in pairs(package.loaded) do
+  if name:find("^default%.hypr") then
+    package.loaded[name] = nil
+  end
+end
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+require("default.hypr.helpers")
+require("default.hypr.workspace-layouts")
+o.workspace_mode({ workspace = "3", mode = "floating" })
+settle()
+click(maximized)
+assert(kept_chooser.allowed_over_fullscreen, "a reload hid the file chooser of the maximized window behind it")
+close(kept_chooser)
 
 -- So does a dialog of its own process.
 maximized.pid = 1

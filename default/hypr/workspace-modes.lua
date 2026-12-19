@@ -25,6 +25,7 @@ local FLOATED_TAG = "omarchy-mode-floated"
 local WORKSPACE_TAG = "omarchy-floating-workspace"
 local OPENED_TAG = "omarchy-mode-opened"
 local OPEN_RULE = "omarchy-floating-open-"
+local CHOOSER_TAG = "omarchy-chooser-of-"
 local LAST_WORKSPACE = 2147483647
 local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 local TITLEBAR_TAG = "omarchy-titlebar"
@@ -502,6 +503,21 @@ local function record_chooser(window)
     owner = chooser_owner[owner]
   end
   chooser_owner[window.address] = owner ~= window.address and owner or nil
+
+  -- A reload forgets the table; the tag lives on the chooser.
+  if chooser_owner[window.address] then
+    hl.dispatch(hl.dsp.window.tag({ tag = "+" .. CHOOSER_TAG .. owner, window = "address:" .. window.address }))
+  end
+end
+
+local function recall_choosers()
+  for _, window in ipairs(hl.get_windows()) do
+    for _, tag in ipairs(window.tags or {}) do
+      if tag:sub(1, #CHOOSER_TAG) == CHOOSER_TAG then
+        chooser_owner[window.address] = tag:sub(#CHOOSER_TAG + 1)
+      end
+    end
+  end
 end
 
 local function forget_window(window)
@@ -625,6 +641,7 @@ local function watch()
 
   local active = hl.get_active_window()
   focused = active and active.address
+  recall_choosers()
 
   hl.on("window.open", function(window)
     record_chooser(window)
