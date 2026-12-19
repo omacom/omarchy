@@ -106,6 +106,20 @@ toggle
 applied dwindle || fail "dwindle is applied immediately" "$(cat "$log_file")"
 pass "scrolling cycles back to dwindle"
 
+# A saved floating workspace must cycle to the real default under Turkish collation.
+if mkdir "$tmpdir/locales" && localedef --no-archive -i tr_TR -f UTF-8 "$tmpdir/locales/tr_TR.UTF-8"; then
+  printf 'o.workspace_mode({ default = "scrolling" })\n' >"${layout_file%/*}/default.lua"
+  printf 'o.workspace_mode({ workspace = "3", mode = "floating" })\n' >"$layout_file"
+  : >"$log_file"
+  toggle LOCPATH="$tmpdir/locales" LC_ALL=tr_TR.UTF-8 HYPRCTL_TILED_LAYOUT=dwindle
+  [[ ! -e $layout_file ]] || fail "floating cycles to the saved scrolling default under Turkish"
+  applied scrolling || fail "the saved default is applied under Turkish" "$(cat "$log_file")"
+  rm "${layout_file%/*}/default.lua"
+  pass "floating cycles to the saved scrolling default under Turkish"
+else
+  skip "cannot generate the Turkish locale"
+fi
+
 # Super + Alt + L walks the same cycle the other way.
 toggle_back back
 [[ $(saved_mode) == "scrolling" ]] || fail "back from dwindle is scrolling" "saved: $(cat "$layout_file")"
