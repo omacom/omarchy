@@ -123,6 +123,14 @@ ssh server.example.com.local
 
 That covers everything that goes through ssh, like git, rsync, scp, and remote terminals. Git remotes like `https://server.example.com/app.git` work too, on the standard port. Its websites open in Chromium, Chrome, and Brave by their own names, like `https://server.example.com` or the machine's `ts.net` name, once the browser restarts after bridging, which Omarchy offers to do for you. While the bridge is down, those sites connect directly, so they still open when Tailscale itself is on that tailnet. The bridge shows up in the other tailnet as a machine of its own, named after this one with `-bridge` on the end, and it starts again at every login until you press `b` once more. That signs it out, which leaves it in the other tailnet's machine list as offline until someone removes it in the admin console. Its machines also show up under Machines in the panel, by the name ssh reaches them at, and Taildrop works with your own devices there both ways: send them files from the panel, and what they send the bridge lands in `~/Downloads` like any other. The terminal equivalent is `omarchy tailscale bridge add|remove|list`.
 
+## Using another machine's screen
+
+Gliff, Omarchy's remote desktop, puts another Omarchy machine's desktop in a window on this one. Pick _Trigger > Share > Screen_ in the Omarchy menu, or run `omarchy screen control`, and choose the machine. Your keyboard, pointer, and clipboard work on it, and `Shift + Escape` hands the keyboard back. Picking a machine that already has a window goes to that window instead of opening a second one.
+
+The list shows the Linux machines online on your [tailnet](#tailscale) and the hosts in `~/.ssh/config`, with the one you used last on top. The other machine needs _Setup > Security > SSH > Allow SSH Logins_ with this machine's key authorized, since everything goes over SSH. When something is in the way, a notification says what: the key was refused, the host key isn't trusted yet, the machine doesn't answer, or Gliff isn't on it. If Tailscale SSH asks you to confirm the login, its page opens in your browser and the connection continues once you do.
+
+`omarchy screen control <machine> --private` gives you a screen of its own on that machine rather than the one in use. Add `--fullscreen` and this whole display becomes one more monitor of that machine.
+
 ## Other VPNs
 
 Tailscale and NordVPN have installers under _Install > Service_ (see [commercial apps and services](22-commercial-apps-services.md)). For a VPN your employer or provider hands you as a config file, you use NetworkManager directly from the terminal. The network panel doesn't list VPN connections, so turning them on and off happens there too.

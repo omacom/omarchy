@@ -475,6 +475,10 @@
   "trigger.share.receive": {
     "label": "Receive"
   },
+  "trigger.share.screen": {
+    "label": "Screen",
+    "description": "Use another machine's desktop from here"
+  },
   "trigger.tests.network-speedtest": {
     "label": "Network Speed Test"
   },

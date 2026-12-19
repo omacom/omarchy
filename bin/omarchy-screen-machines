@@ -1,0 +1,304 @@
+#!/bin/bash
+
+# omarchy:summary=List the machines whose screen can be used from here
+# omarchy:args=[--pick <prompt>]
+# omarchy:hidden=true
+
+# Prints one machine per line as "<name><TAB><source>": the Linux machines
+# online on the tailnet, then the other hosts named in ~/.ssh/config. <name> is
+# what ssh is given. A host in ssh config that is a tailnet machine goes by its
+# ssh name, and is left out while Tailscale says it is offline. The machine
+# that was reached last comes first.
+#
+# --pick shows the list in the menu and prints the name chosen.
+
+set -uo pipefail
+
+GLYPH=$'\U000f0379'
+SSH_CONFIG="$HOME/.ssh/config"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/screen"
+
+# Hosts that take ssh for git, never a desktop.
+FORGES=" github.com gitlab.com bitbucket.org codeberg.org git.sr.ht ssh.dev.azure.com "
+
+valid_machine() {
+  [[ -n $1 && $1 != -* && $1 =~ ^[A-Za-z0-9._:@%+~-]+$ ]]
+}
+
+declare -A peer_of=() peer_online=() peer_os=() peer_address=() covered=() seen_target=() is_self=() seen_peer=()
+peers=()
+
+read_tailnet() {
+  local status kind key name dns ips online os magic ip ip_list=()
+
+  omarchy-runs-tailscale 2>/dev/null || return 0
+  status=$(tailscale status --json 2>/dev/null) || return 0
+
+  while IFS=$'\x1f' read -r kind key name dns ips online os magic; do
+    [[ -n $key ]] || continue
+    if [[ $kind == "self" ]]; then
+      [[ -n $name ]] && is_self[$name]=1
+      [[ -n $dns ]] && is_self[$dns]=1
+      IFS=, read -ra ip_list <<<"$ips"
+      for ip in "${ip_list[@]}"; do
+        [[ -n $ip ]] && is_self[$ip]=1
+      done
+    else
+      [[ -z ${seen_peer[$key]:-} ]] || continue
+      seen_peer[$key]=1
+      peers+=("$key")
+      peer_online[$key]="$online"
+      peer_os[$key]="$os"
+      [[ -n $name && -z ${peer_of[$name]:-} ]] && peer_of[$name]="$key"
+      [[ -n $dns ]] && peer_of[$dns]="$key"
+      IFS=, read -ra ip_list <<<"$ips"
+      for ip in "${ip_list[@]}"; do
+        [[ -n $ip ]] && peer_of[$ip]="$key"
+      done
+      # Without MagicDNS only the address reaches the machine. Shared peers
+      # outside our MagicDNS suffix use their full DNS name or IP.
+      if [[ $magic == "true" && -n $name ]]; then
+        peer_address[$key]="$name"
+      elif [[ $magic == "true" && -n $dns ]]; then
+        peer_address[$key]="$dns"
+      else
+        peer_address[$key]="${ip_list[0]:-}"
+      fi
+    fi
+  done < <(jq -r '
+    (.CurrentTailnet.MagicDNSEnabled // false) as $magic
+    | (.MagicDNSSuffix // .CurrentTailnet.MagicDNSSuffix // "" | ascii_downcase | sub("\\.$"; "")) as $suffix
+    | def norm_dns: ((.DNSName // "") | ascii_downcase | sub("\\.$"; ""));
+      def short_name:
+        norm_dns as $d
+        | if $d != "" then
+            if ($suffix != "" and ($d | endswith("." + $suffix))) then
+              ($d | split(".")[0] // "")
+            elif ($suffix == "") then
+              ($d | split(".")[0] // "")
+            else
+              ""
+            end
+          else
+            ((.HostName // "") | ascii_downcase)
+          end;
+      def peer_key($idx):
+        ((.ID // .NodeID // "") | tostring) as $id
+        | if $id != "" then $id else (norm_dns + ":" + ((.HostName // "") | ascii_downcase) + ":" + ($idx | tostring)) end;
+    (.Self // {} | ["self", "self", short_name, norm_dns, ((.TailscaleIPs // []) | join(",")), "", "", ""]),
+    ((.Peer // {} | to_entries)[] | .key as $k | .value
+      | ["peer", peer_key($k), short_name, norm_dns, ((.TailscaleIPs // []) | join(",")),
+         (.Online // false | tostring), (.OS // "" | ascii_downcase), ($magic | tostring)])
+    | join("\u001f")' <<<"$status" 2>/dev/null)
+}
+
+# Splits an ssh_config argument list into words, as ssh does: double quotes
+# group words with spaces and are removed. Leaves them in "words".
+split_words() {
+  local line="$1" word="" quoted=0 have=0 ch i
+  words=()
+  for (( i = 0; i < ${#line}; i++ )); do
+    ch="${line:i:1}"
+    if [[ $ch == '"' ]]; then
+      quoted=$((1 - quoted))
+      have=1
+    elif (( ! quoted )) && [[ $ch == [[:space:]] ]]; then
+      if (( have )); then
+        words+=("$word")
+      fi
+      word="" have=0
+    else
+      word+="$ch"
+      have=1
+    fi
+  done
+  if (( have )); then
+    words+=("$word")
+  fi
+}
+
+# Read plain Host names from an ssh config file and any files it Includes.
+read_ssh_config_file() {
+  local file="$1" line key pattern expanded
+  local -a words=() matches=()
+
+  [[ -r $file && -f $file ]] || return 0
+  [[ -z ${seen_cfg[$file]:-} ]] || return 0
+  seen_cfg[$file]=1
+
+  while IFS= read -r line || [[ -n $line ]]; do
+    line="${line%%#*}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    [[ -n $line ]] || continue
+
+    if [[ $line =~ ^([Ii][Nn][Cc][Ll][Uu][Dd][Ee])([[:space:]]+|=)(.*)$ ]]; then
+      split_words "${BASH_REMATCH[3]}"
+      for pattern in "${words[@]}"; do
+        pattern="${pattern/#\~/$HOME}"
+        [[ $pattern == /* ]] || pattern="$HOME/.ssh/$pattern"
+        # Globbed, never split: a quoted path may hold spaces.
+        mapfile -t matches < <(compgen -G "$pattern")
+        for expanded in "${matches[@]}"; do
+          [[ -r $expanded && -f $expanded ]] && read_ssh_config_file "$expanded"
+        done
+      done
+    elif [[ $line =~ ^([Hh][Oo][Ss][Tt])([[:space:]]+|=)(.*)$ ]]; then
+      split_words "${BASH_REMATCH[3]}"
+      for key in "${words[@]}"; do
+        if [[ $key != *[*?!]* ]] && valid_machine "$key"; then
+          printf '%s\n' "$key"
+        fi
+      done
+    fi
+  done <"$file"
+}
+
+ssh_aliases() {
+  local -A seen_cfg=()
+  read_ssh_config_file "$SSH_CONFIG"
+}
+
+# Where ssh goes for an alias: "<hostname> <port> <proxyjump>".
+ssh_route() {
+  ssh -G -F "$SSH_CONFIG" -- "$1" 2>/dev/null | awk '
+    $1 == "hostname" { host = tolower($2) }
+    $1 == "port" { port = $2 }
+    $1 == "proxyjump" { jump = tolower($2) }
+    END { if (host == "") exit 1; print host, port, jump }'
+}
+
+# Only cache routes determined by this file alone. Includes, Match conditions,
+# DNS canonicalization and environment expansion can change between picks.
+route_cache_key() {
+  [[ -n ${XDG_RUNTIME_DIR:-} && -O $XDG_RUNTIME_DIR && -f $SSH_CONFIG && -r $SSH_CONFIG ]] || return 1
+  LC_ALL=C grep -Eiq '^[[:space:]]*(include|match|canonicalizehostname)[[:space:]=]|\$\{' "$SSH_CONFIG"
+  (( $? == 1 )) || return 1
+  sha256sum <"$SSH_CONFIG"
+}
+
+ssh_routes() {
+  local alias route key saved tmp cache="${XDG_RUNTIME_DIR:-}/omarchy-screen-routes"
+  local -a rows=()
+
+  if key=$(route_cache_key) && [[ -f $cache && -O $cache && ! -L $cache ]]; then
+    # Read the key and rows from one open file even if another picker replaces it.
+    if { IFS= read -r saved && [[ $saved == "$key" ]] && cat; } <"$cache"; then
+      return
+    fi
+  fi
+
+  while IFS= read -r alias; do
+    valid_machine "$alias" || continue
+    route=$(ssh_route "$alias") || key=""
+    rows+=("$alias $route")
+  done < <(ssh_aliases)
+
+  (( ${#rows[@]} )) || return 0
+  printf '%s\n' "${rows[@]}"
+
+  # Publish only complete results for a config that stayed the same.
+  if [[ -n $key && $(route_cache_key) == "$key" ]] && tmp=$(mktemp "$cache.XXXXXX"); then
+    if ! printf '%s\n' "$key" "${rows[@]}" >"$tmp" || ! mv -fT "$tmp" "$cache"; then
+      rm -f "$tmp"
+    fi
+  fi
+}
+
+all_machines() {
+  local alias target target_clean port jump route peer key addr ssh_rows=()
+
+  is_self[localhost]=1
+  is_self[127.0.0.1]=1
+  is_self[::1]=1
+  is_self[$(hostname | tr '[:upper:]' '[:lower:]')]=1
+
+  read_tailnet
+
+  while read -r alias target port jump; do
+    valid_machine "$alias" || continue
+    [[ -n $target ]] || target="${alias,,}"
+    target_clean="${target%.}"
+    if [[ -n ${is_self[$target_clean]:-} ]]; then
+      continue
+    fi
+    if [[ $FORGES == *" $target_clean "* || $FORGES == *" ${alias,,} "* ]]; then
+      continue
+    fi
+    # Match a peer's IP and DNS names, but keep distinct ports and jump
+    # hosts even when the gateway itself is on the tailnet.
+    peer="${peer_of[$target_clean]:-}"
+    route="${peer:+tailnet:}${peer:-$target_clean} ${port:-22} ${jump:-none}"
+    if [[ -n ${seen_target[$route]:-} ]]; then
+      continue
+    fi
+    seen_target[$route]=1
+
+    if [[ -n $peer ]]; then
+      covered[$peer]=1
+      if [[ ${peer_online[$peer]} == "true" && ${peer_os[$peer]} == "linux" ]]; then
+        printf '%s\ttailnet\n' "$alias"
+      fi
+    else
+      ssh_rows+=("$alias")
+    fi
+  done < <(ssh_routes)
+
+  for key in "${peers[@]}"; do
+    addr="${peer_address[$key]:-}"
+    if [[ -z ${covered[$key]:-} && -n $addr && ${peer_online[$key]} == "true" && ${peer_os[$key]} == "linux" ]] && valid_machine "$addr"; then
+      printf '%s\ttailnet\n' "$addr"
+    fi
+  done
+
+  for addr in "${ssh_rows[@]}"; do
+    printf '%s\tssh\n' "$addr"
+  done
+}
+
+# The machine reached last time comes first.
+list_machines() {
+  local last=""
+
+  if [[ -r $STATE/last ]]; then
+    read -r last <"$STATE/last" || true
+  fi
+  all_machines | LAST="$last" awk -F '\t' '
+    $1 == ENVIRON["LAST"] { print; next }
+    { rest = rest $0 "\n" }
+    END { printf "%s", rest }'
+}
+
+pick_machine() {
+  local prompt="$1" name source choice options=()
+
+  while IFS=$'\t' read -r name source; do
+    [[ -n $name ]] || continue
+    options+=("$GLYPH"$'\t'"$name"$'\t'"$source")
+  done < <(list_machines)
+
+  if (( ${#options[@]} == 0 )); then
+    omarchy-notification-send -g "$GLYPH" "$(omarchy-i18n screen.noMachines)" \
+      "$(omarchy-i18n screen.noMachinesHint)"
+    exit 1
+  fi
+
+  choice=$(omarchy-menu-select "$prompt" "${options[@]}") || exit 1
+  [[ -n $choice ]] || exit 1
+  printf '%s\n' "${choice%%$'\t'*}"
+}
+
+case "${1:-}" in
+"")
+  list_machines
+  ;;
+--pick)
+  pick_machine "${2:?a prompt is needed}"
+  ;;
+-h | --help)
+  echo "Usage: omarchy-screen-machines [--pick <prompt>]"
+  ;;
+*)
+  echo "omarchy-screen-machines: unknown option '$1'. Try --help." >&2
+  exit 2
+  ;;
+esac

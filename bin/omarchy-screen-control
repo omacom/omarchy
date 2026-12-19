@@ -1,0 +1,129 @@
+#!/bin/bash
+
+# omarchy:summary=Use another machine's desktop from here, as if sitting at it
+# omarchy:args=[machine] [--private] [--fullscreen]
+# omarchy:examples=omarchy screen control | omarchy screen control desk | omarchy screen control desk --private --fullscreen
+
+# Opens Gliff (Remote Omarchy) on the machine: its live desktop in a window,
+# driven by this keyboard and pointer, with a shared clipboard. Shift+Escape
+# hands the keyboard back to this machine. If a window already shows the
+# machine it is focused instead: a second Gliff would start a second session.
+#
+# --private asks for a screen of its own on that machine instead of mirroring
+# the one in use. With --fullscreen too, this display becomes one more monitor
+# of that machine.
+
+set -uo pipefail
+shopt -u patsub_replacement 2>/dev/null || true
+
+GLYPH=$'\U000f0379'
+
+machine="" saw_machine=0 private=0 fullscreen=0
+
+usage() {
+  echo "Usage: omarchy-screen-control [machine] [--private] [--fullscreen]"
+}
+
+fail() {
+  omarchy-notification-send -g "$GLYPH" -u critical "$1" "${2:-}"
+  echo "omarchy-screen: $1${2:+ ($2)}" >&2
+  exit 1
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+  --private) private=1 ;;
+  --fullscreen) fullscreen=1 ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  -*)
+    usage >&2
+    exit 2
+    ;;
+  *)
+    if (( saw_machine )) || [[ -z $1 ]]; then
+      usage >&2
+      exit 2
+    fi
+    machine="$1"
+    saw_machine=1
+    ;;
+  esac
+  shift
+done
+
+if (( ! saw_machine )); then
+  machine=$(omarchy-screen-machines --pick "$(omarchy-i18n screen.controlTitle)") || exit 0
+fi
+
+if [[ -z $machine || $machine == -* || ! $machine =~ ^[A-Za-z0-9._:@%+~-]+$ ]]; then
+  usage >&2
+  exit 2
+fi
+
+# The Gliff window holding a session with the machine, found through the ssh
+# each session runs, so a tab in the background counts too. Only a window
+# started for the same kind of screen counts: a private one runs
+# `gliff --headless`, a mirrored one does not.
+window_showing() {
+  local machine="$1" private="$2" uid pattern pid parent headless address=""
+  uid=$(id -u)
+  pattern="^ssh .* -- $(printf '%s' "$machine" | sed 's/[][\.*^$+?(){}|]/\\&/g') gliff-server --stdio"
+
+  while read -r pid; do
+    [[ -n $pid ]] || continue
+    parent=$(ps -o ppid= -p "$pid" | tr -d ' ')
+    [[ -n $parent ]] || continue
+    if [[ " $(ps -o args= -p "$parent") " == *" --headless "* ]]; then
+      headless=1
+    else
+      headless=0
+    fi
+    (( headless == private )) || continue
+
+    address=$(hyprctl clients -j | jq -r --argjson pid "$parent" \
+      'first(.[] | select(.class == "gliff" and .pid == $pid) | .address) // empty')
+    [[ -n $address ]] && break
+  done < <(pgrep -u "$uid" -f -- "$pattern")
+
+  printf '%s' "$address"
+}
+
+make_fullscreen() {
+  local address="$1"
+  # Nobody types on a machine that is being a screen: keep it awake.
+  hyprctl dispatch "hl.dsp.window.fullscreen({ mode = \"fullscreen\", action = \"set\", window = \"address:$address\" })" >/dev/null
+  hyprctl dispatch "hl.dsp.window.tag({ tag = \"+noidle\", window = \"address:$address\" })" >/dev/null
+}
+
+address=$(window_showing "$machine" "$private")
+
+if [[ -n $address ]]; then
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })" >/dev/null
+  if (( fullscreen )); then
+    make_fullscreen "$address"
+  fi
+else
+  omarchy-screen-check "$machine" || exit 1
+
+  args=()
+  if (( private )); then
+    args+=(--headless)
+  fi
+
+  setsid omarchy-launch-app -- gliff "${args[@]}" -- "$machine" >/dev/null 2>&1 &
+
+  if (( fullscreen )); then
+    for _ in {1..50}; do
+      address=$(window_showing "$machine" "$private")
+      [[ -n $address ]] && break
+      sleep 0.2
+    done
+
+    if [[ -n $address ]]; then
+      make_fullscreen "$address"
+    fi
+  fi
+fi
