@@ -68,8 +68,13 @@ clients)
   ;;
 dispatch) printf '%s\n' "\$2" >>"$LOG/dispatch" ;;
 monitors)
-  if [[ -e "$WORK/screen-made" ]]; then
-    echo '[{"name":"eDP-1"},{"name":"gliff-1"},{"name":"gliff-2"}]'
+  if [[ -e "$WORK/missing-snapshot" && ! -e "$WORK/screen-made" ]]; then
+    exit 1
+  fi
+  if [[ -e "$WORK/screen-made" && -e "$WORK/extra-screen" ]]; then
+    echo '[{"name":"gliff-1"},{"name":"gliff-2"},{"name":"gliff-3"}]'
+  elif [[ -e "$WORK/screen-made" ]]; then
+    echo '[{"name":"eDP-1"},{"name":"gliff-1"},{"name":"gliff-2"},{"name":"gliff-preview"}]'
   else
     echo '[{"name":"eDP-1"},{"name":"gliff-1"}]'
   fi
@@ -388,6 +393,21 @@ notes=$(cat "$LOG/notifications")
 [[ $notes == *"$(msg screen.stopped desk)"* || $notes == *"$(msg screen.ended desk)"* ]] || fail "expected a stop or close notification" "$notes"
 pass "and notifies the user"
 assert_equal "and leaves no temp file" "$(ls -A "$WORK/run")" ""
+
+# A failed initial monitor query gives no evidence that an output is ours.
+touch "$WORK/missing-snapshot"
+stub gliff-server <<STUB
+touch "$WORK/screen-made"
+echo "server-hello"
+exit 1
+STUB
+run_with_status 0
+assert_equal "a crash without an initial monitor list leaves existing outputs alone" "$(cat "$LOG/output" 2>/dev/null)" ""
+rm -f "$WORK/missing-snapshot" "$WORK/screen-made"
+touch "$WORK/extra-screen"
+run_with_status 0
+assert_equal "two new Gliff outputs cannot be attributed to one server" "$(cat "$LOG/output" 2>/dev/null)" ""
+rm -f "$WORK/extra-screen" "$WORK/screen-made"
 
 # Restore gliff-server stub.
 stub gliff-server <<STUB

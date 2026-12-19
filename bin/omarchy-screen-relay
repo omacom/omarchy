@@ -162,23 +162,24 @@ viewing() {
 }
 
 screens() {
-  hyprctl monitors all -j 2>/dev/null | jq -r '.[].name' 2>/dev/null
+  hyprctl monitors all -j 2>/dev/null | jq -ce '
+    select(type == "array" and all(.[]; .name | type == "string" and length > 0))
+    | map(.name)' 2>/dev/null
 }
 
-# A gliff-server that was killed or crashed leaves its screen behind. Any gliff-N
-# that was not there before ($1) is taken away, unless another gliff-server
-# is running and may be the one it belongs to.
+# A crashed server can leave one gliff-N behind. Leave the screens alone
+# if either snapshot failed, more than one appeared or another server is up.
 remove_left_screens() {
-  local before="$1" name uid
-  uid=$(id -u)
+  local before="$1" after name status=0
+  [[ -n $before ]] || return 0
+  after=$(screens) || return 0
+  name=$(jq -er --argjson before "$before" '
+    . - $before | map(select(test("^gliff-[0-9]+$"))) | select(length == 1) | .[0]
+  ' <<<"$after") || return 0
 
-  pgrep -u "$uid" -x gliff-server >/dev/null 2>&1 && return 0
-
-  while IFS= read -r name; do
-    if [[ $name == gliff-* ]] && ! grep -qxF -- "$name" <<<"$before"; then
-      hyprctl output remove "$name" >/dev/null 2>&1
-    fi
-  done < <(screens)
+  pgrep -u "$UID" -x gliff-server >/dev/null 2>&1 || status=$?
+  (( status == 1 )) || return 0
+  hyprctl output remove "$name" >/dev/null 2>&1
 }
 
 unit_state() {
@@ -295,7 +296,7 @@ session() {
     return 0
   fi
 
-  screens_before=$(screens)
+  screens_before=$(screens) || screens_before=""
 
   coproc SERVER { exec "${server[@]}"; }
   # Bash forgets these once the coprocess ends, and closes them in subshells;
