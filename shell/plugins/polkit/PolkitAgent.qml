@@ -455,6 +455,8 @@ Item {
       radius: root.cornerRadius
       anchors.centerIn: parent
       anchors.horizontalCenterOffset: root.shakeOffset
+      // Make room above the card when the justification would otherwise leave the screen.
+      anchors.verticalCenterOffset: Math.max(0, justificationChip.height + justificationChip.anchors.bottomMargin - (parent.height - height) / 2)
       color: root.background
       borderSpec: root.borderSpec
       padding: root.contentMargin
@@ -592,6 +594,7 @@ Item {
     }
 
     Rectangle {
+      id: justificationChip
       // Waits for the agent with the mark when its line names it, unless a
       // label is already known.
       visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
