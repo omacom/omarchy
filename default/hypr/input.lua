@@ -13,6 +13,9 @@ local vconsole = keyboard.selected()
 
 local function is_non_latin(layout, variant)
   local v = variant or ""
+  if layout == "us" then
+    return non_latin_us_variants:find(" " .. v .. " ", 1, true) ~= nil
+  end
   if layout == "rs" and v:match("^latin") and not v:match("^latinunicode") then
     return false
   end
@@ -103,6 +106,14 @@ hl.config({
     mouse_move_enables_dpms = true,
   },
 })
+
+-- Restore the typing group once at login. A config reload should respect
+-- any layout switch the user made during the session.
+if vconsole.XKBDEFAULT then
+  hl.on("hyprland.start", function()
+    hl.exec_cmd('/usr/bin/python3 "$OMARCHY_PATH/default/input-methods/typing_setup.py" restore-keyboard')
+  end)
+end
 
 -- Scroll nicely in the terminal. TUIs launched under their own app-id
 -- (org.omarchy.agent in the console, org.omarchy.btop, TUI.float, ...) no longer

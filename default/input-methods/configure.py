@@ -19,6 +19,8 @@ CONTROLLER = ["busctl", "--user", "call", "org.fcitx.Fcitx5", "/controller", "or
 
 
 def is_non_latin(layout, variant=""):
+  if layout == "us":
+    return variant in ("chr", "rus")
   return layout in NON_LATIN and not (layout == "rs" and variant.startswith("latin") and not variant.startswith("latinunicode"))
 
 

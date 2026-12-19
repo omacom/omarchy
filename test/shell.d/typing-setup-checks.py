@@ -166,6 +166,19 @@ class TypingSetupTest(unittest.TestCase):
       typing.apply_selection("input", {"catalog": {"mozc": "Japanese"}}, [])
       self.assertEqual(save.call_args.args, ([], None))
 
+  def test_non_latin_default_preserves_shortcuts_and_switching_order(self):
+    self.assertEqual(typing.keyboard_values(["ru", "pt"]), ("pt,ru", ","))
+    self.assertEqual(typing.keyboard_values(["ru", "us:dvorak"]), ("us,ru", "dvorak,"))
+    self.assertEqual(typing.keyboard_values(["us:rus", "us:chr"]), ("us,us,us", ",rus,chr"))
+    with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}):
+      group = ("Default", "pt", [["keyboard-pt", ""]])
+      with patch.object(typing.setup, "live_group", return_value=group), patch.object(typing.setup, "live_set"), patch.object(typing.setup, "run", return_value=""), patch.object(typing, "keyboard_selection", return_value=["pt", "ru", "ua"]), patch.object(typing, "activate_layout") as activate:
+        typing.save_keyboard(["ru", "ua", "pt"])
+        activate.assert_called_once_with("pt,ru,ua", ",,", 1)
+        self.assertEqual(typing.picker_selection(), ["ru", "ua", "pt"])
+      with patch.object(typing, "keyboard_selection", return_value=["fr", "ru"]):
+        self.assertEqual(typing.picker_selection(), ["fr", "ru"])
+
   def test_keyboard_checks_reflect_normalized_selection(self):
     with patch.object(typing, "save_keyboard"), patch.object(typing, "keyboard_selection", return_value=["us", "ru"]), patch("builtins.print") as output:
       typing.apply_selection("keyboard", {"catalog": {"us": "English", "ru": "Russian"}}, ["Russian"])
