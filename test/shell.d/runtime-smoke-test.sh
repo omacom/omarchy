@@ -944,6 +944,22 @@ if grep -q 'Binding loop detected for property "activeBarId"' "$SCRATCH_LOG"; th
 fi
 pass "configured replacement bar avoids transiently mounting omarchy.bar on startup"
 
+# The first scan can load the bar before inotify has registered its directory.
+printf -v startup_bar_inode '%x' "$(stat -c %i "$startup_bar_dir")"
+startup_bar_watched() {
+  local pid
+  for pid in $(pgrep -P "$SCRATCH_PID" -x inotifywait); do
+    grep -qsF " ino:$startup_bar_inode " "/proc/$pid/fdinfo/"* && return 0
+  done
+  return 1
+}
+
+for _ in {1..80}; do
+  startup_bar_watched && break
+  sleep 0.1
+done
+startup_bar_watched || fail_with_log "plugin watcher is ready before editing the replacement bar"
+
 jq '.name = "After Reload"' "$startup_bar_dir/manifest.json" >"$startup_bar_dir/manifest.json.tmp"
 mv "$startup_bar_dir/manifest.json.tmp" "$startup_bar_dir/manifest.json"
 for _ in {1..80}; do
