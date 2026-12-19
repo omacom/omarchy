@@ -120,6 +120,19 @@ Unless you set a background, the icons stand bare on an empty workspace, and on 
 
 To turn the dock off, use _Appearance > Dock > Dock Visibility > Disable Dock_ or `omarchy dock visibility off`.
 
+Two more settings live only in the `dock` block of `~/.config/omarchy/shell.json`. `iconSize` sets how big the icons are, from 24 to 64 (36 unless you set it), and grows with the font size like the rest of the dock. `reveal` set to `instant` has a hidden dock appear and go at once instead of sliding in and out from its edge:
+
+```json
+{
+  "dock": {
+    "iconSize": 48,
+    "reveal": "instant"
+  }
+}
+```
+
+Save the file and the dock picks them up right away.
+
 ### Grouping windows
 
 A group is several windows sharing one tile, like tabs. You group windows using `Super + G`. Once you're in a group, every window you start while that's active will belong to the group. You can move between these grouped windows using `Super + Ctrl + Arrow Left/Right` or `Super + Alt + 1/2/3/4` to go directly to grouped windows in order.
