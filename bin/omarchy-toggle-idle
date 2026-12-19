@@ -14,9 +14,9 @@ stay_awake_enabled() {
 
 print_status() {
   if stay_awake_enabled; then
-    printf '{"enabled":true,"class":"enabled","tooltip":"Allow Idle Lock & Screensaver"}\n'
+    printf '{"enabled":false,"class":"disabled","tooltip":"Allow Idle Lock & Screensaver"}\n'
   else
-    printf '{"enabled":false,"class":"disabled","tooltip":"Stay Awake"}\n'
+    printf '{"enabled":true,"class":"enabled","tooltip":"Stay Awake"}\n'
   fi
 }
 
