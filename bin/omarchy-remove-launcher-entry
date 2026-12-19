@@ -91,7 +91,7 @@ if [[ $exec_line =~ (^|[[:space:]])(\$TERMINAL|xdg-terminal-exec)[[:space:]].*-e
 fi
 
 plugin_owner_for_desktop() {
-  local plugins_dir commands command resolved_command entry resolved_entry plugin_id candidate dir
+  local plugins_dir commands command entry resolved_entry plugin_id candidate dir
   plugins_dir="$HOME/.config/omarchy/plugins"
 
   [[ -d $plugins_dir ]] || return 1
@@ -108,15 +108,14 @@ plugin_owner_for_desktop() {
       command=${command%%[[:space:]]*}
     fi
     [[ $command == /* && $command != */../* && $command != */.. ]] || continue
-    resolved_command="$(readlink -f "$command" 2>/dev/null || true)"
 
-    for entry in "$plugins_dir"/*; do
-      [[ -e $entry || -L $entry ]] || continue
-      plugin_id=${entry##*/}
-      [[ $plugin_id =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && $plugin_id != *..* ]] || continue
-      resolved_entry="$(readlink -f "$entry" 2>/dev/null || true)"
-      for candidate in "$command" "$resolved_command"; do
-        [[ -n $candidate ]] || continue
+    for candidate in "$command" "$(readlink -f "$command" 2>/dev/null || true)"; do
+      [[ -n $candidate ]] || continue
+      for entry in "$plugins_dir"/*; do
+        [[ -e $entry || -L $entry ]] || continue
+        plugin_id=${entry##*/}
+        [[ $plugin_id =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && $plugin_id != *..* ]] || continue
+        resolved_entry="$(readlink -f "$entry" 2>/dev/null || true)"
         for dir in "$entry" "$resolved_entry"; do
           [[ -n $dir && $dir != "/" ]] || continue
           case "$candidate" in

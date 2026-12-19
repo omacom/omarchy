@@ -204,3 +204,27 @@ HOME="$tmp_dir/home" ALLOW_PLUGIN_REMOVAL=yes bash -c "$linked_cmd" ||
   fail "accepted linked plugin removal failed to clean up its launcher"
 [[ ! -e $tmp_dir/data/applications/acme-mail.desktop ]] || fail "accepted linked plugin removal did not delete its launcher"
 pass "linked plugin launcher schedules plugin removal before deleting the desktop file"
+
+# An executable inside a plugin whose symlink resolves to an earlier-sorting
+# dependency plugin must still resolve ownership to the launcher's own plugin.
+mkdir -p "$tmp_dir/home/.config/omarchy/plugins/aaa.dep/bin"
+touch "$tmp_dir/home/.config/omarchy/plugins/aaa.dep/bin/helper"
+ln -s "$tmp_dir/home/.config/omarchy/plugins/aaa.dep/bin/helper" "$tmp_dir/home/.config/omarchy/plugins/omamail/scripts/via-dep"
+cat >"$tmp_dir/data/applications/omamail-dep.desktop" <<DESKTOP
+[Desktop Entry]
+Name=Omamail Via Dep
+Exec="$tmp_dir/home/.config/omarchy/plugins/omamail/scripts/via-dep" %u
+DESKTOP
+
+before_dep_lines=$(wc -l <"$TEST_LOG")
+dep_output="$(HOME="$tmp_dir/home" "$ROOT/bin/omarchy-remove-launcher-entry" omamail-dep.desktop "Omamail Via Dep")"
+[[ $dep_output == "terminal" ]] || fail "launcher whose executable links to a dependency schedules terminal removal" "$dep_output"
+for _ in {1..50}; do
+  (( $(wc -l <"$TEST_LOG") > before_dep_lines )) && break
+  sleep 0.1
+done
+dep_cmd="$(tail -n 1 "$TEST_LOG")"
+dep_cmd="${dep_cmd#terminal::}"
+[[ $dep_cmd == "omarchy-plugin-remove omamail && rm -f -- "* ]] ||
+  fail "launcher prefers its own plugin over an earlier-sorting symlinked dependency" "$dep_cmd"
+pass "launcher prefers its own plugin over a symlinked dependency"
