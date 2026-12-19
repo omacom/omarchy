@@ -149,6 +149,17 @@ expect(
 )
 check_scan_cache(adapter)
 
+fresh_home("up")
+collect("stencil", "--force")
+write_mode("down")
+record = collect("stencil", "--force")
+expect(
+  "a failed refresh keeps the last limits stale and still explains why",
+  (bool(record["limits"]), record["limitsStale"], record["usageStatusText"], record["authHelpText"]),
+  (True, True, "", "Couldn't reach Stencil's usage service. Retrying shortly."),
+  record,
+)
+
 # ------------------------------------------------------------- local stats
 
 fresh_home("up")

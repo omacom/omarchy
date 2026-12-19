@@ -325,6 +325,13 @@ def collect_limits(omp_bin: str | None, force: bool, in_use: bool) -> dict[str, 
         result.update(usageStatusText=LIMITS_UNAVAILABLE, authHelpText=MISSING_HELP)
       else:
         result.update(usageStatusText=LIMITS_UNAVAILABLE, authHelpText=FAILED_HELP)
+    elif not empty and error != "refused":
+      # Kept limits are stale: explain why they stopped updating, without a status line.
+      result["authHelpText"] = {
+        "signed-out": AUTH_HELP,
+        "unreachable": UNREACHABLE_HELP,
+        "missing": MISSING_HELP,
+      }.get(error, FAILED_HELP)
     return result
 
   if cache is None:
