@@ -107,10 +107,11 @@ local function cascade_offset()
 end
 
 -- The part of a monitor windows have to themselves, in the layout's own
--- coordinates.
+-- coordinates. Round like Hyprland so tiles at a fractionally scaled edge
+-- still fit inside it.
 local function usable_area(monitor)
-  local width = math.floor(monitor.width / monitor.scale)
-  local height = math.floor(monitor.height / monitor.scale)
+  local width = math.floor(monitor.width / monitor.scale + 0.5)
+  local height = math.floor(monitor.height / monitor.scale + 0.5)
 
   if (monitor.transform or 0) % 2 == 1 then
     width, height = height, width

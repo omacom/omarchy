@@ -400,8 +400,14 @@ for _ in {1..50}; do
   sleep 0.1
 done
 (( $(text_color_count) > before_enable )) || fail_with_log "transparent bar samples the wallpaper when turned on"
-sleep 0.2
-before=$(text_color_count)
+# Turning transparent moves the widgets, and the bar samples again once they
+# come to rest. Wait until a second passes without a sample.
+before=-1
+for _ in {1..10}; do
+  (( $(text_color_count) == before )) && break
+  before=$(text_color_count)
+  sleep 1
+done
 
 printf '{}' >"$state_dir/unrelated.tmp"
 mv "$state_dir/unrelated.tmp" "$state_dir/unrelated.json"
