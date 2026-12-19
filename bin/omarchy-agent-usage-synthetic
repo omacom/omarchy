@@ -6,10 +6,10 @@
 
 Local stats come from pi/omp sessions and opencode messages that ran on the
 synthetic provider, and from Claude Code, MiniMax Code and Codex sessions sent
-to Synthetic's API. The account's allowances (the rolling five-hour request
-limit, the weekly credits, search and free tool calls) come from Synthetic's
-documented GET https://api.synthetic.new/v2/quotas, which doesn't count
-against them. The agents panel only ever reads the JSON this prints.
+to Synthetic's API. The rolling five-hour limit, weekly allowance, search and
+free tool calls come from Synthetic's documented GET
+https://api.synthetic.new/v2/quotas, which doesn't count against them. The
+agents panel only ever reads the JSON this prints.
 """
 
 import argparse
@@ -202,12 +202,15 @@ def parse_quotas(payload):
   if remaining is not None and maximum is not None and maximum > 0:
     percent = 1.0 if rolling.get("limited") is True else max(0.0, min(1.0, 1.0 - remaining / maximum))
     limits.append({"label": "Rolling (5h)", "percent": percent, "resetsAt": ""})
-  weekly = finite(obj(payload.get("weeklyTokenLimit")).get("percentRemaining"))
-  if weekly is not None:
-    limits.append({"label": "Weekly credits", "percent": max(0.0, min(1.0, 1.0 - weekly / 100.0)), "resetsAt": ""})
+  # Both fields describe the weekly allowance. Octofriend prefers the plan.
+  for field, label in (("planWeeklyLimit", "Weekly plan"), ("weeklyTokenLimit", "Weekly credits")):
+    remaining = finite(obj(payload.get(field)).get("percentRemaining"))
+    if remaining is not None:
+      limits.append({"label": label, "percent": max(0.0, min(1.0, 1.0 - remaining / 100.0)), "resetsAt": ""})
+      break
 
-  # The documented bucket. Accounts on the credit system still receive it, at
-  # zero, so it stands in only when neither of those parsed.
+  # The documented bucket. Accounts on the credit system or a weekly plan
+  # still receive it, at zero, so it stands in only when none of those parsed.
   if not limits:
     window = request_window("Subscription requests", payload.get("subscription"))
     if window:
