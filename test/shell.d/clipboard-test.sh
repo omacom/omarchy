@@ -976,3 +976,32 @@ assertDeepEqual(
   'clipboard lists only the texts that left the history'
 )
 JS
+
+# clear-expired.sh empties the live clipboard only when it holds an expired text,
+# and neither the live text nor the expired ones reach a command line, where
+# other users could read them.
+expire_bin="$TMPDIR/expire-bin"
+mkdir -p "$expire_bin"
+real_jq=$(command -v jq)
+cat >"$expire_bin/jq" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$TMPDIR/expire-argv"
+exec "$real_jq" "\$@"
+SH
+cat >"$expire_bin/wl-paste" <<SH
+#!/bin/bash
+printf '%s' "live secret"
+SH
+cat >"$expire_bin/wl-copy" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$TMPDIR/expire-copy"
+SH
+chmod +x "$expire_bin/jq" "$expire_bin/wl-paste" "$expire_bin/wl-copy"
+
+PATH="$expire_bin:$PATH" "$ROOT/shell/plugins/clipboard/clear-expired.sh" <<<'["other text"]'
+[[ ! -e $TMPDIR/expire-copy ]] || fail "clipboard expiry leaves a live clipboard that did not expire"
+PATH="$expire_bin:$PATH" "$ROOT/shell/plugins/clipboard/clear-expired.sh" <<<'["live secret"]'
+[[ $(<"$TMPDIR/expire-copy") == "--clear" ]] || fail "clipboard expiry empties a live clipboard that expired"
+pass "clipboard expiry empties the live clipboard only when its text expired"
+! grep -q 'secret\|other text' "$TMPDIR/expire-argv" || fail "clipboard expiry puts clipboard text on a command line" "$(<"$TMPDIR/expire-argv")"
+pass "clipboard expiry keeps clipboard text off command lines"
