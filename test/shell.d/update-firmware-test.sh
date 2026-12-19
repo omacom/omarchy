@@ -38,6 +38,11 @@ printf 'sudo %s\n' "$*" >>"$TEST_LOG"
 exec "$@"
 SH
 
+cat >"$stub_bin/systemctl" <<'SH'
+#!/bin/bash
+printf '%s\n' "${TEST_FWUPD_STARTED_AT:-}"
+SH
+
 cat >"$stub_bin/install" <<'SH'
 #!/bin/bash
 printf 'install %s\n' "$*" >>"$TEST_LOG"
@@ -140,3 +145,10 @@ run_fw "$r2" env || fail "SB with a disabled local setting exits 0"
 grep -Fxq 'sudo fwupdmgr modify-config -y uefi_capsule DisableShimForSecureBoot true' "$test_tmp/log" ||
   fail "SB applies the setting when the local override disables it" "$(cat "$test_tmp/log")"
 pass "Secure Boot reapplies the setting when the local override is false"
+
+printf '[uefi_capsule]\nDisableShimForSecureBoot=true\n' >"$local_config"
+run_fw "$r2" env TEST_FWUPD_STARTED_AT="Sat 2000-01-01 00:00:00.000000 UTC" ||
+  fail "SB with a newer saved setting exits 0"
+grep -Fxq 'sudo fwupdmgr modify-config -y uefi_capsule DisableShimForSecureBoot true' "$test_tmp/log" ||
+  fail "SB restarts fwupd if the saved setting changed since the daemon started" "$(cat "$test_tmp/log")"
+pass "Secure Boot applies the saved setting after a deferred fwupd restart"

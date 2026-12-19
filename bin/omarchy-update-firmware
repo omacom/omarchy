@@ -22,13 +22,18 @@ run_as_root() {
 }
 
 fwupd_shim_disabled() {
+  local daemon_started
+  daemon_started=$(LC_ALL=C systemctl show -p ExecMainStartTimestamp --value --timestamp=us+utc fwupd.service) || return 1
   # Read the writable override first, using the same key-file parser as fwupd.
   run_as_root /usr/bin/python -I -c '
+import os
 import sys
+from datetime import UTC, datetime
 
 from gi.repository import GLib
 
-for path in sys.argv[1:]:
+daemon_started = sys.argv[1]
+for path in sys.argv[2:]:
     config = GLib.KeyFile()
     try:
         config.load_from_file(path, GLib.KeyFileFlags.NONE)
@@ -39,9 +44,15 @@ for path in sys.argv[1:]:
                 or error.matches(GLib.key_file_error_quark(), GLib.KeyFileError.KEY_NOT_FOUND)):
             continue
         sys.exit(1)
-    sys.exit(value.lower() != "true")
+    if value.lower() != "true":
+        sys.exit(1)
+    # The capsule plugin applies this setting when it enumerates devices.
+    if daemon_started:
+        started = datetime.strptime(daemon_started, "%a %Y-%m-%d %H:%M:%S.%f UTC").replace(tzinfo=UTC)
+        sys.exit(os.stat(path).st_ctime >= started.timestamp())
+    sys.exit(0)
 sys.exit(1)
-' "${TEST_ROOT}/var/etc/fwupd/fwupd.conf" "${TEST_ROOT}/etc/fwupd/fwupd.conf"
+' "$daemon_started" "${TEST_ROOT}/var/etc/fwupd/fwupd.conf" "${TEST_ROOT}/etc/fwupd/fwupd.conf"
 }
 
 if omarchy-cmd-missing fwupdmgr; then
