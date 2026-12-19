@@ -103,6 +103,11 @@ assert(!power.isLowS0ix({ sleep_mode: 's2idle', sleep_s0ix: '97%' }), 'power doe
 assert(!power.isLowS0ix({ sleep_mode: 'deep', sleep_s0ix: '0%' }), 'power ignores S0ix outside s2idle')
 
 assertDeepEqual(
+  power.moveFocus('profile', 1, 0, -1, false, false, 3, true),
+  { focusRow: 'fast', profileIndex: 1 },
+  'power can reach fast charging without charge limit support'
+)
+assertDeepEqual(
   power.moveFocus('profile', 1, 0, -1, true, false, 3),
   { focusRow: 'limit', profileIndex: 1 },
   'power moves keyboard focus up from profile row to charge limit toggle'

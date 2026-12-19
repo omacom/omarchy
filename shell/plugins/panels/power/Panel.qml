@@ -34,6 +34,8 @@ Panel {
   }
   readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
   readonly property bool chargeLimitEnabled: root.activeChargeLimit === "on" || root.activeChargeLimit === "once"
+  readonly property bool fastChargeEnabled: batteryInfo.fast_charge === "on"
+  readonly property bool showFastCharge: fastChargeEnabled || (batteryInfo.fast_charge === "off" && !chargeLimitEnabled)
   readonly property real chargeLimitFraction: Model.chargeLimitFraction(root.batteryInfo)
   readonly property string chargeLimitLabel: Model.chargeLimitLabel(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
   readonly property bool showTopUpButton: root.chargeLimitSupported && root.chargeLimitEnabled
@@ -60,13 +62,18 @@ Panel {
       dy,
       chargeLimitSupported,
       showTopUpButton,
-      profiles.length
+      profiles.length,
+      showFastCharge
     )
     focusRow = next.focusRow
     profileIndex = next.profileIndex
   }
 
   function activateCursor() {
+    if (focusRow === "fast") {
+      toggleFastCharge()
+      return
+    }
     if (focusRow === "limit" && chargeLimitSupported) {
       toggleChargeLimit()
       return
@@ -255,7 +262,7 @@ Panel {
     if (!limitProc.running && next.limit_state) {
       activeChargeLimit = next.limit_state
     }
-    if (next.limit_supported !== "1" && focusRow !== "profile") {
+    if (focusRow === "fast" ? !showFastCharge : !chargeLimitSupported) {
       focusRow = "profile"
     } else if (focusRow === "topup" && !chargeLimitEnabled) {
       focusRow = "limit"
@@ -288,8 +295,23 @@ Panel {
     actionProc.running = true
   }
 
+  function toggleFastCharge() {
+    if (!showFastCharge || fastProc.running || limitProc.running) return
+    const device = batteryInfo.charge_device
+    if (!device || !/^[a-zA-Z0-9_-]+$/.test(device)) return
+    chargeLimitError = ""
+    fastProc.mode = fastChargeEnabled ? "Standard" : "Fast"
+    fastProc.command = ["/usr/bin/pkexec", "/usr/bin/tee", "/sys/class/power_supply/" + device + "/charge_types"]
+    fastProc.stdinEnabled = true
+    fastProc.running = true
+  }
+
   function setChargeLimit(mode) {
-    if (!mode || limitProc.running || !chargeLimitSupported) return
+    if (!mode || limitProc.running || fastProc.running || !chargeLimitSupported) return
+    if (fastChargeEnabled && mode !== "off") {
+      chargeLimitError = Commons.I18n.t("power.disableFastCharge")
+      return
+    }
     chargeLimitError = ""
     activeChargeLimit = mode
     if (mode === "off" && focusRow === "topup") focusRow = "limit"
@@ -400,6 +422,19 @@ Panel {
         if (root.batteryService) root.batteryService.refreshPowerProfile()
         else if (!profilesProc.running) profilesProc.running = true
       }
+    }
+  }
+
+  Process {
+    id: fastProc
+    property string mode
+    onStarted: {
+      write(mode + "\n")
+      stdinEnabled = false
+    }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) root.chargeLimitError = Commons.I18n.t("power.fastChargeFailed")
+      root.refreshBatteryInfo()
     }
   }
 
@@ -848,19 +883,19 @@ Panel {
           }
         }
 
-        // ---------- Battery saver: charge limit toggle (+ contextual one-time top-up) ----------
+        // ---------- Charge limit, one-time top-up and fast charging ----------
         PanelSeparator {
-          visible: root.chargeLimitSupported
+          visible: root.chargeLimitSupported || root.showFastCharge
           foreground: root.bar.foreground
         }
 
         Column {
-          visible: root.chargeLimitSupported
+          visible: root.chargeLimitSupported || root.showFastCharge
           width: parent.width
           spacing: Style.space(10)
 
           PanelSectionHeader {
-            text: Commons.I18n.t("power.batterySaver")
+            text: root.showFastCharge ? Commons.I18n.t("power.chargingSection") : Commons.I18n.t("power.batterySaver")
             foreground: root.bar.foreground
             fontFamily: root.bar.fontFamily
           }
@@ -872,6 +907,7 @@ Panel {
 
             Item {
               width: parent.width
+              visible: root.chargeLimitSupported
               implicitHeight: limitLabel.implicitHeight
 
               InfoLabel {
@@ -886,7 +922,7 @@ Panel {
               ToggleSwitch {
                 id: limitSwitch
                 checked: root.chargeLimitEnabled
-                busy: limitProc.running
+                busy: limitProc.running || fastProc.running
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                 cursorPad: Style.space(3)
                 hasCursor: root.cursorActive && root.focusRow === "limit"
@@ -941,7 +977,7 @@ Panel {
                 ToggleSwitch {
                   id: topUpSwitch
                   checked: root.toppingUpOnce
-                  busy: limitProc.running
+                  busy: limitProc.running || fastProc.running
                   interactive: false
                   cursorRing: true
                   trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
@@ -964,6 +1000,40 @@ Panel {
                   }
                   onClicked: root.toggleTopUpOnce()
                 }
+              }
+            }
+
+            Item {
+              visible: root.showFastCharge
+              width: parent.width
+              implicitHeight: fastLabel.implicitHeight
+
+              InfoLabel {
+                id: fastLabel
+                text: Commons.I18n.t("power.fastCharge")
+                elide: Text.ElideRight
+                anchors.left: parent.left
+                anchors.right: fastSwitch.left
+                anchors.rightMargin: Style.space(8)
+              }
+
+              ToggleSwitch {
+                id: fastSwitch
+                checked: root.fastChargeEnabled
+                busy: fastProc.running || limitProc.running
+                trackHeight: Math.round(fastLabel.font.pixelSize * 1.2)
+                cursorPad: Style.space(3)
+                hasCursor: root.cursorActive && root.focusRow === "fast"
+                foreground: root.bar.foreground
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                onHovered: function(h) {
+                  if (h) {
+                    root.cursorActive = true
+                    root.focusRow = "fast"
+                  }
+                }
+                onToggled: root.toggleFastCharge()
               }
             }
           }

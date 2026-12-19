@@ -174,10 +174,11 @@ function formatStandbyRemaining(batteryInfo, tr, fmt) {
   return t("power.durationDaysHours", "%1d %2h").replace("%1", f(days)).replace("%2", f(remHours))
 }
 
-function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount) {
+function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount, hasFastCharge) {
   var rows = []
   if (hasLimit) rows.push("limit")
   if (hasLimit && hasTopUp) rows.push("topup")
+  if (hasFastCharge) rows.push("fast")
   rows.push("profile")
 
   var rowIdx = rows.indexOf(focusRow)

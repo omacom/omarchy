@@ -252,6 +252,16 @@ if [[ $shell_output == "true" ]]; then
     fi
   fi
 
+  # The driver brackets the active type. Leave other policies (e.g. Long_Life)
+  # alone, even when the hardware also advertises Fast and Standard.
+  if [[ $native_path =~ ^[a-zA-Z0-9_-]+$ && -r $battery_path/charge_types ]] && read -r types <"$battery_path/charge_types"; then
+    if [[ " $types " == *" [Fast] "* && " $types " == *" Standard "* ]]; then
+      printf 'fast_charge\ton\ncharge_device\t%s\n' "$native_path"
+    elif [[ " $types " == *" [Standard] "* && " $types " == *" Fast "* ]]; then
+      printf 'fast_charge\toff\ncharge_device\t%s\n' "$native_path"
+    fi
+  fi
+
   # Charge limit control metadata for the power panel.
   limit_supported=0
   if [[ $upower_threshold_supported == "yes" || -r $battery_path/charge_control_end_threshold ]]; then
