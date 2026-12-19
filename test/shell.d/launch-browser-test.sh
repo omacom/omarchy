@@ -396,7 +396,8 @@ pass "only the browser itself, not a wrapper in its place, is kept running hidde
 
 # Point the executable checks at fixtures while exercising the full entry point.
 prewarm_runner="$test_tmp/omarchy-launch-browser-prewarm"
-sed "s#/usr/bin/#$mock_bin/#g" "$ROOT/bin/omarchy-launch-browser-prewarm" >"$prewarm_runner"
+sed -e "s#/usr/bin/#$mock_bin/#g" -e "s#/etc/#$test_tmp/etc/#g" \
+  "$ROOT/bin/omarchy-launch-browser-prewarm" >"$prewarm_runner"
 run_prewarm() {
   rm -f "$prewarm_log"
   env -u CHROME_USER_DATA_DIR -u CHROME_CONFIG_HOME -u CHROME_USER_FLAGS \
@@ -443,6 +444,11 @@ printf '%s\n' "--user-data-dir=$test_tmp/custom profile" >>"$brave_flags"
 run_prewarm
 [[ ! -e $prewarm_log ]] || fail "a custom Brave data directory is prewarmed"
 rm -f "$brave_flags"
+mkdir -p "$test_tmp/etc"
+printf '%s\n' "--user-data-dir=$test_tmp/custom profile" >"$test_tmp/etc/brave-flags.conf"
+run_prewarm
+[[ ! -e $prewarm_log ]] || fail "a custom Brave data directory from /etc is prewarmed"
+rm -f "$test_tmp/etc/brave-flags.conf"
 run_prewarm CHROME_USER_DATA_DIR="$test_tmp/custom profile"
 [[ ! -e $prewarm_log ]] || fail "a data directory from the environment is prewarmed"
 run_prewarm CHROME_CONFIG_HOME="$test_tmp/custom config"
