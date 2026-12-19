@@ -362,9 +362,19 @@ Panel {
       : 0
 
     signal picked(string value)
-    signal chipHovered(int index)
+    signal chipHovered(bool isHovered, int index)
+
+    property int hoveredIndex: -1
 
     spacing: Style.spacing.sm
+
+    HoverHandler {
+      onHoveredChanged: if (!hovered && seg.hoveredIndex >= 0) {
+        var index = seg.hoveredIndex
+        seg.hoveredIndex = -1
+        seg.chipHovered(false, index)
+      }
+    }
 
     Repeater {
       model: seg.options
@@ -388,7 +398,16 @@ Panel {
         fontFamily: root.fontFamily
         fontSize: seg.fontSize
         onClicked: seg.picked(modelData.value)
-        onHovered: function(isHovered) { if (isHovered) seg.chipHovered(index) }
+        onHovered: function(isHovered) {
+          if (isHovered) {
+            if (seg.hoveredIndex === index) return
+            seg.hoveredIndex = index
+            seg.chipHovered(true, index)
+          } else if (seg.hoveredIndex === index) {
+            seg.hoveredIndex = -1
+            seg.chipHovered(false, index)
+          }
+        }
       }
     }
   }
@@ -439,13 +458,14 @@ Panel {
       width: row.controlWidth
     }
 
-    HoverHandler {
-      id: rowHover
-      onHoveredChanged: if (hovered) root.setCursor(row.rowKey)
+    onHovered: function(isHovered) {
+      Cursor.applyHover(isHovered, row.hasCursor, function() {
+        root.setCursor(row.rowKey)
+      }, function() { root.cursorActive = false })
     }
 
     PanelToolTip {
-      visible: row.hint !== "" && rowHover.hovered
+      visible: row.hint !== "" && row.pointerInside
       text: row.hint
       fontFamily: root.fontFamily
     }
@@ -538,7 +558,13 @@ Panel {
       accent: root.accent
       fontFamily: root.fontFamily
       hasCursor: dropRow.hasCursor
-      onHovered: function(h) { if (h) root.setCursor(dropRow.rowKey) }
+      onHovered: function(h) {
+        Cursor.applyHover(h, dropRow.hasCursor, function() {
+          root.setCursor(dropRow.rowKey)
+        }, function() {
+          if (!dropRow.pointerInside) root.cursorActive = false
+        })
+      }
       onChanged: function(v) { dropRow.picked(v) }
       onPopupOpenChanged: {
         if (!popupOpen && root.opened && panel.loadedContent) panel.loadedContent.forceActiveFocus()
@@ -657,8 +683,10 @@ Panel {
       }
     }
 
-    HoverHandler {
-      onHoveredChanged: if (hovered) root.setCursor(block.rowKey)
+    onHovered: function(isHovered) {
+      Cursor.applyHover(isHovered, block.hasCursor, function() {
+        root.setCursor(block.rowKey)
+      }, function() { root.cursorActive = false })
     }
   }
 
@@ -745,7 +773,11 @@ Panel {
                 hasCursor: root.cursorActive && root.cursorRow === "mute"
                 foreground: root.foreground
                 accent: root.accent
-                onHovered: function(isHovered) { if (isHovered) root.setCursor("mute") }
+                onHovered: function(isHovered) {
+                  Cursor.applyHover(isHovered, liveSwitch.hasCursor, function() {
+                    root.setCursor("mute")
+                  }, function() { root.cursorActive = false })
+                }
                 onToggled: root.toggleMute()
 
                 PanelToolTip {
@@ -790,7 +822,11 @@ Panel {
                 { value: "manual", label: Commons.I18n.t("mv7plus.modeManual") }
               ]
               onPicked: function(v) { root.setBool("autoLevel", "auto_level", v === "auto") }
-              onChipHovered: root.setCursor("mode")
+              onChipHovered: function(isHovered, index) {
+                Cursor.applyHover(isHovered, root.cursorActive && root.cursorRow === "mode", function() {
+                  root.setCursor("mode")
+                }, function() { root.cursorActive = false })
+              }
             }
 
             SliderBlock {
@@ -986,9 +1022,10 @@ Panel {
                   fontFamily: root.fontFamily
                   onClicked: root.applyPreset(modelData.name)
                   onHovered: function(isHovered) {
-                    if (!isHovered) return
-                    root.presetIndex = index
-                    root.setCursor("presets")
+                    Cursor.applyHover(isHovered, root.cursorActive && root.cursorRow === "presets" && root.presetIndex === index, function() {
+                      root.presetIndex = index
+                      root.setCursor("presets")
+                    }, function() { root.cursorActive = false })
                   }
                 }
               }

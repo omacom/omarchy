@@ -368,6 +368,7 @@ Panel {
 
   // Geometry changes can deliver hover events with a stationary pointer.
   property point lastPointerPosition: Qt.point(-1, -1)
+
   function hoverRow(row, position, action) {
     if (position.x === lastPointerPosition.x && position.y === lastPointerPosition.y) return
     lastPointerPosition = position
@@ -713,7 +714,11 @@ Panel {
             foreground: root.bar.foreground
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            onHovered: function(on) { if (on) root.setHeaderCursor() }
+            onHovered: function(on) {
+              Cursor.applyHover(on, powerSwitch.hasCursor, function() {
+                root.setHeaderCursor()
+              }, function() { root.cursorActive = false })
+            }
             onToggled: root.toggleBluetooth()
 
             PanelToolTip {
@@ -918,6 +923,9 @@ Panel {
     readonly property bool showForgetButton: forgetAvailable && (rowMouse.containsMouse || rowSelected)
 
     hasCursor: rowSelected && !root.actionFocused
+    onHovered: function(isHovered) {
+      if (!isHovered && row.hasCursor) root.cursorActive = false
+    }
     current: isConnected
     foreground: root.bar.foreground
     fill: root.hoverFill
@@ -1046,6 +1054,11 @@ Panel {
         hasCursor: row.rowSelected && root.actionFocused
         HoverHandler {
           onPointChanged: if (hovered) root.hoverRow(row, forgetBtn.mapToGlobal(point.position.x, point.position.y), true)
+        }
+        onHovered: function(isHovered) {
+          if (isHovered || !forgetBtn.hasCursor) return
+          root.actionFocused = false
+          if (!row.pointerInside) root.cursorActive = false
         }
         onClicked: {
           root.cursorActive = true
