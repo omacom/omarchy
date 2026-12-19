@@ -72,11 +72,13 @@ power_on() {
 # in Powered: no state.
 power_off() {
   local -a ids=()
-  local id device
+  local id device switches
 
+  # A failed listing can still print some controllers. Never block from a partial list.
+  switches=$(LC_ALL=C rfkill --raw --noheadings --output ID,DEVICE list bluetooth) || return 1
   while read -r id device; do
     [[ $id =~ ^[0-9]+$ && $device == hci* ]] && ids+=("$id")
-  done < <(LC_ALL=C rfkill --raw --noheadings --output ID,DEVICE list bluetooth 2>/dev/null)
+  done <<<"$switches"
 
   if (( ${#ids[@]} > 0 )); then
     rfkill block "${ids[@]}"

@@ -155,7 +155,7 @@ cat >"$mock_bin/rfkill" <<'SH'
 printf 'rfkill %s\n' "$*" >>"$BLUETOOTHCTL_LOG"
 if [[ $* == *"list bluetooth"* ]]; then
   [[ -n ${RFKILL_LIST:-} ]] && printf '%s\n' "$RFKILL_LIST"
-  exit 0
+  exit "${RFKILL_LIST_STATUS:-0}"
 fi
 # Lifting the block is normally all it takes: AutoEnable is left at its default,
 # so bluetoothd powers the adapter up on its own. RFKILL_INERT stands in for the
@@ -269,6 +269,15 @@ grep -qx "rfkill block 5 6" "$platform_off_log" ||
 grep -qx "rfkill block bluetooth" "$platform_off_log" &&
   fail "bluetooth does not block platform ACPI rfkill switches" "$(cat "$platform_off_log")"
 pass "bluetooth blocks only hci* rfkill switches and leaves platform switches alone"
+
+for listing in "" "5 hci0"; do
+  : >"$device_tmp/log"
+  PATH="$mock_bin:$PATH" BLUETOOTHCTL_LOG="$device_tmp/log" RFKILL_LIST="$listing" RFKILL_LIST_STATUS=1 \
+    "$ROOT/bin/omarchy-bluetooth-power" off && fail "bluetooth reports a failed rfkill listing"
+  grep -q '^rfkill block ' "$device_tmp/log" &&
+    fail "bluetooth leaves switches alone after a failed listing" "$(cat "$device_tmp/log")"
+done
+pass "bluetooth refuses to block from a failed or partial rfkill listing"
 
 platform_on_log=$(RFKILL_LIST=$'0 tpacpi_bluetooth_sw\n5 hci0' bluetooth_power no on)
 grep -qx "rfkill unblock bluetooth" "$platform_on_log" ||
