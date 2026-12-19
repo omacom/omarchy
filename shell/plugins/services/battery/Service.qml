@@ -95,6 +95,9 @@ Item {
   }
 
   function checkBattery() {
+    // UPower fills the device in one property at a time; a check against a
+    // half-read device would clear the warned flag kept across shell reloads.
+    if (!UPower.displayDevice.ready) return
     var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery)
     persisted.notifiedLowBattery = state.notifiedLowBattery
     if (state.notify) sendLowBatteryWarning(state.level)
@@ -216,15 +219,14 @@ Item {
     function screen(state: string): void { root.setScreenOn(state !== "off") }
   }
 
+  // Usage history tallies time, so it still ticks. The low-battery check runs
+  // on the display device's changes instead (below).
   Timer {
     interval: 30000
     running: true
     repeat: true
     triggeredOnStart: true
-    onTriggered: {
-      root.checkBattery()
-      root.recordUsage(false)
-    }
+    onTriggered: root.recordUsage(false)
   }
 
   Connections {
@@ -246,16 +248,25 @@ Item {
     }
   }
 
+  // The display device emits a change for every value the low-battery check
+  // reads, so the warning goes out as the level crosses the threshold.
   Connections {
     target: UPower.displayDevice
-    function onStateChanged() { root.checkTopUpOnceRearm() }
+    function onStateChanged() {
+      root.checkBattery()
+      root.checkTopUpOnceRearm()
+    }
     function onPercentageChanged() {
+      root.checkBattery()
       root.checkTopUpOnceRearm()
       root.recordUsage(false)
     }
+    function onIsPresentChanged() { root.checkBattery() }
+    function onReadyChanged() { root.checkBattery() }
   }
 
   Component.onCompleted: {
+    root.checkBattery()
     root.refreshPowerProfile()
     root.checkTopUpOnceRearm()
   }
