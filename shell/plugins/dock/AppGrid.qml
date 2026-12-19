@@ -276,9 +276,9 @@ Item {
             root.select(-1)
           } else if (Util.readingKey(event) === Qt.Key_Right) {
             root.select(1)
-          } else if (event.key === Qt.Key_Up) {
+          } else if (Util.verticalKey(event) === Qt.Key_Up) {
             root.select(-root.columns)
-          } else if (event.key === Qt.Key_Down) {
+          } else if (Util.verticalKey(event) === Qt.Key_Down) {
             root.select(root.columns)
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             root.launch(root.selectedIndex)

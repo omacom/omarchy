@@ -211,10 +211,10 @@ Item {
           } else if (Util.readingKey(event) === Qt.Key_Right) {
             root.select(1)
             event.accepted = true
-          } else if (event.key === Qt.Key_Up) {
+          } else if (Util.verticalKey(event) === Qt.Key_Up) {
             root.selectRow(-1)
             event.accepted = true
-          } else if (event.key === Qt.Key_Down) {
+          } else if (Util.verticalKey(event) === Qt.Key_Down) {
             root.selectRow(1)
             event.accepted = true
           } else if (event.key === Qt.Key_PageUp) {
