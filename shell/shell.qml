@@ -11,6 +11,7 @@ import qs.Commons as Commons
 import "plugins/bar"
 import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
+import "services/PluginReload.js" as PluginReload
 
 ShellRoot {
   id: shell
@@ -105,12 +106,61 @@ ShellRoot {
   Timer {
     id: localPluginReloadTimer
     interval: 150
+    onTriggered: shell.flushLocalPluginReload()
+  }
+
+  function flushLocalPluginReload() {
+    if (Object.keys(shell.pluginUpdateHolds).length > 0) {
+      if (!shell.pluginUpdateFlushHeld) console.log("Plugin reload waits for omarchy plugin update")
+      shell.pluginUpdateFlushHeld = true
+      return
+    }
+    if (shell.localPluginNeedsReload) {
+      shell.localPluginNeedsReload = false
+      shell.reloadPlugins()
+    } else {
+      shell.rescanPlugins()
+    }
+  }
+
+  // `omarchy plugin update` holds every plugin reload until its process exits,
+  // so code that fails validation never runs and a rollback ends in one reload.
+  property var pluginUpdateHolds: ({})
+  property bool pluginUpdateFlushHeld: false
+
+  function holdPluginReloadsFor(pid) {
+    pid = String(pid || "")
+    if (!/^[1-9][0-9]*$/.test(pid)) return "invalid pid"
+    var next = ({})
+    for (var p in shell.pluginUpdateHolds) next[p] = shell.pluginUpdateHolds[p]
+    next[pid] = Date.now()
+    shell.pluginUpdateHolds = next
+    return "ok"
+  }
+
+  Timer {
+    interval: 500
+    repeat: true
+    running: Object.keys(shell.pluginUpdateHolds).length > 0
     onTriggered: {
-      if (shell.localPluginNeedsReload) {
-        shell.localPluginNeedsReload = false
-        shell.reloadPlugins()
-      } else {
-        shell.rescanPlugins()
+      if (pluginUpdateProbe.running) return
+      pluginUpdateProbe.probed = Object.keys(shell.pluginUpdateHolds)
+      pluginUpdateProbe.command = ["bash", "-c", "for p; do [[ -d /proc/$p ]] && echo \"$p\"; done; true", "_"]
+        .concat(pluginUpdateProbe.probed)
+      pluginUpdateProbe.running = true
+    }
+  }
+
+  Process {
+    id: pluginUpdateProbe
+    property var probed: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        shell.pluginUpdateHolds = PluginReload.liveUpdateHolds(shell.pluginUpdateHolds,
+          pluginUpdateProbe.probed, text.split("\n"), Date.now())
+        if (!shell.pluginUpdateFlushHeld || Object.keys(shell.pluginUpdateHolds).length > 0) return
+        shell.pluginUpdateFlushHeld = false
+        localPluginReloadTimer.restart()
       }
     }
   }
@@ -2127,7 +2177,13 @@ ShellRoot {
 
     // Rebuilds every plugin from fresh code, for an update that kept its manifest.
     function reloadPlugins(): void {
-      shell.reloadPlugins()
+      shell.localPluginNeedsReload = true
+      shell.flushLocalPluginReload()
+    }
+
+    // `omarchy plugin update` holds plugin reloads until its process exits.
+    function holdPluginReloads(pid: string): string {
+      return shell.holdPluginReloadsFor(pid)
     }
 
     function reloadConfig(): string {
