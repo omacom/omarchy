@@ -134,3 +134,16 @@ pass "update runs its collectors at idle CPU and I/O priority"
 [[ $(<"$IDLE/alert") == *SCHED_OTHER* ]] ||
   fail "update leaves the limit alert at normal priority" "$(<"$IDLE/alert")"
 pass "update leaves the limit alert at normal priority"
+
+# A fast batch can finish before wait -n. Keep every status, including 127.
+mkdir -p "$TEST_HOME/fast/bin"
+for n in {1..12}; do
+  script="$TEST_HOME/fast/bin/omarchy-agent-usage-$n"
+  printf '%s\n' '#!/bin/bash' 'echo "{}"' >"$script"
+  chmod +x "$script"
+done
+printf '%s\n' '#!/bin/bash' 'exit 127' >"$TEST_HOME/fast/bin/omarchy-agent-usage-2"
+HOME="$TEST_HOME" OMARCHY_PATH="$TEST_HOME/fast" XDG_STATE_HOME="" \
+  "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null && fail "update loses a fast failed collector"
+[[ -s $usage_dir/12.json ]] || fail "update dropped later collectors after a fast failure"
+pass "update accounts for fast jobs and runs the rest after failure"
