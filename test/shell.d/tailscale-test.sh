@@ -21,6 +21,19 @@ assertDeepEqual(
 assertEqual(tailscale.cleanDnsName('work.tailnet.ts.net.'), 'work.tailnet.ts.net', 'tailscale strips trailing DNS dot')
 assertEqual(tailscale.displayHostName('localhost', 'work.tailnet.ts.net.'), 'work', 'tailscale falls back from localhost to short DNS name')
 
+// Bridged machines are named the way ssh reaches them, from their MagicDNS
+// name rather than their host name, and never offer an unreachable IP.
+const bridged = tailscale.bridgePeers([{ tailnet: 'example.com', suffix: 'example.com.local', machines: [
+  { id: 'n1', DNSName: 'dhh-nyc-a2.tail1234.ts.net.', OS: 'linux', TaildropTarget: 1 },
+  { id: 'n2', DNSName: '', OS: 'linux' }
+] }])
+assertEqual(bridged.length, 1, 'bridged machines without a MagicDNS name are skipped')
+assertEqual(bridged[0].DisplayName, 'dhh-nyc-a2', 'bridged machine is named by its MagicDNS label')
+assertEqual(bridged[0].TailnetName, 'dhh-nyc-a2.tail1234.ts.net', 'bridged machine keeps its ts.net name for the browser')
+assertEqual(bridged[0].DNSName, 'dhh-nyc-a2.example.com.local', 'bridged machine DNS name is its ssh name through the bridge')
+assertDeepEqual(bridged[0].TailscaleIPs, [], 'bridged machine offers no Tailscale IP')
+assert(tailscale.isTaildropTarget(bridged[0], ''), 'bridged machine the bridge can send to takes files')
+
 const status = tailscale.parseStatus(JSON.stringify({
   BackendState: 'Running',
   AuthURL: '',
@@ -195,15 +208,39 @@ assertDeepEqual(
   { authUrl: 'https://login.tailscale.com/a/existing', command: [] },
   'tailscale reuses the daemon authorization URL without replacing node identity'
 )
-assertDeepEqual(
-  tailscale.loginPlan(true, ''),
-  { authUrl: '', command: ['tailscale', 'up'] },
-  'tailscale requests a login URL when the daemon has not supplied one'
+const reauthPlan = tailscale.loginPlan(true, '')
+assertEqual(reauthPlan.authUrl, '', 'tailscale requests a login URL when the daemon has not supplied one')
+assert(
+  reauthPlan.command[0] === 'bash' && reauthPlan.command[1] === '-c' && reauthPlan.command[2].includes('/localapi/v0/login-interactive'),
+  'tailscale uses the LocalAPI to re-authenticate without clobbering saved flags'
 )
 assertDeepEqual(
   tailscale.loginPlan(false, 'https://login.tailscale.com/a/stale'),
   { authUrl: '', command: ['tailscale', 'up'] },
   'tailscale ignores stale authorization URLs outside the login state'
+)
+
+assertDeepEqual(
+  tailscale.addAccountPlan('alice_1'),
+  { command: ['pkexec', 'tailscale', 'login', '--operator=alice_1', '--accept-routes', '--timeout=5m'] },
+  'tailscale builds a privileged add-account login command with operator authorization'
+)
+assertEqual(tailscale.addAccountPlan('--evil=1'), null, 'tailscale add-account plan rejects malformed usernames')
+assertEqual(tailscale.addAccountPlan(''), null, 'tailscale add-account plan rejects empty usernames')
+
+assertDeepEqual(
+  tailscale.connectionRows(
+    [{ id: 'db1b', tailnet: 'dhh.github', selected: true }],
+    [
+      { tailnet: 'dhh.github', state: 'Running' },
+      { tailnet: '37signals.com', state: 'Running' }
+    ]
+  ),
+  [
+    { id: 'db1b', tailnet: 'dhh.github', selected: true },
+    { id: 'bridge:37signals.com', nickname: '', tailnet: '37signals.com', account: '', selected: false, bridgeOnly: true }
+  ],
+  'tailscale appends standalone bridges to the connections list without duplicating existing accounts'
 )
 
 assertDeepEqual(
@@ -269,7 +306,7 @@ const vm = require('vm')
 
 // Verify Mullvad region search accepts typing "j" and "k" while Down/Up still move selection.
 const panelQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Panel.qml'), 'utf8')
-const mullvadKeyBody = panelQml.match(/id: mullvadSearch[\s\S]*?Keys\.onPressed: function\(event\) \{([\s\S]*?)\n                  \}/)[1]
+const mullvadKeyBody = panelQml.match(/id: mullvadSearch[\s\S]*?Keys\.onPressed: function\(event\) \{([\s\S]*?)\n                \}/)[1]
 const keyCtx = {
   moves: [],
   activated: 0,
@@ -329,6 +366,7 @@ function makeServiceCtx(overrides) {
     statusProcess: { running: false, command: [] },
     mullvadExitNodesProcess: { running: false, command: [] },
     accountsProcess: { running: false, command: [] },
+    bridgesProcess: { running: false },
     operatorProcess: { running: false, command: [] },
     pollWatchdog: { running: false, start() { this.running = true } }
   }, overrides)
@@ -341,12 +379,14 @@ idleCtx.refreshStatusAndAccounts(false, false)
 assert(idleCtx.statusProcess.running && idleCtx.statusProcess.command.includes('--peers=false'), 'idle tailscale poll runs light status')
 assert(!idleCtx.mullvadExitNodesProcess.running, 'idle tailscale poll skips exit-node list while panel is closed')
 assert(!idleCtx.accountsProcess.running, 'idle tailscale poll skips account list while panel is closed')
+assert(!idleCtx.bridgesProcess.running, 'idle tailscale poll skips bridge list while panel is closed')
 
 const openCtx = makeServiceCtx({ peersWanted: true })
 openCtx.refreshStatusAndAccounts(false, false)
 assert(openCtx.statusProcess.running && !openCtx.statusProcess.command.includes('--peers=false'), 'open tailscale panel polls full peers')
 assert(openCtx.mullvadExitNodesProcess.running, 'open tailscale panel fetches Mullvad exit nodes')
 assert(openCtx.accountsProcess.running, 'open tailscale panel fetches account list')
+assert(openCtx.bridgesProcess.running, 'open tailscale panel fetches bridge list')
 
 const badUserCtx = makeServiceCtx({ userName: '--evil=1' })
 badUserCtx.authorizeTailscaleOperator()
@@ -354,4 +394,563 @@ assert(!badUserCtx.operatorProcess.running, 'tailscale operator auth rejects mal
 const goodUserCtx = makeServiceCtx({ userName: 'alice_1' })
 goodUserCtx.authorizeTailscaleOperator()
 assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'set', '--operator=alice_1'], 'tailscale operator auth accepts valid username')
+
+// Verify addAccount launches pkexec login, handles dismissed polkit prompts
+// silently, avoids reopening URLs on exit 0, and never falls back to stale URLs.
+const addFn = serviceQml.match(/function addAccount\(\) \{[\s\S]*?\n  \}/)[0]
+const addBridgeFn = serviceQml.match(/function addBridge\(\) \{[\s\S]*?\n  \}/)[0]
+const openUrlFn = serviceQml.match(/function openAuthUrlFrom\(text, allowFallback\) \{[\s\S]*?\n  \}/)[0]
+const handleLoginFn = serviceQml.match(/function handleLoginOutput\(data, isError\) \{[\s\S]*?\n  \}/)[0]
+const loginTimeoutBody = serviceQml.match(/id: loginTimeoutTimer[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
+const loginExitedBody = serviceQml.match(/id: loginProcess[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+const addBridgeExitedBody = serviceQml.match(/id: addBridgeProcess[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+function makeLoginCtx(overrides) {
+  const openedUrls = []
+  const detached = []
+  const ctx = Object.assign({
+    installed: true,
+    accountActionBusy: false,
+    accounts: [],
+    accountsAccessDenied: false,
+    running: false,
+    needsLogin: false,
+    authUrl: '',
+    userName: 'dhh',
+    bridgePendingTailnet: '',
+    _desired: -1,
+    _loginOutput: '',
+    _loginError: '',
+    _addingAccount: false,
+    _addAccountPrivate: false,
+    _loginInProgress: false,
+    _loginUrlOpened: false,
+    _preLoginAuthUrl: '',
+    _addBridgeOutput: '',
+    _addBridgeError: '',
+    _restartAddBridge: false,
+    _lastAccountsRefreshMs: 999999,
+    actionStatus: '',
+    lastError: '',
+    openedUrls,
+    detached,
+    refreshed: 0,
+    Model: tailscale,
+    I18n: { t: k => k },
+    Util: { execArgv: argv => openedUrls.push(argv) },
+    Quickshell: { execDetached: argv => detached.push(argv) },
+    elideStatus: s => String(s || '').trim(),
+    loginProcess: { running: false, command: [] },
+    addBridgeProcess: { running: false, starts: 0 },
+    addBridgeStdout: { text: '' },
+    addBridgeStderr: { text: '' },
+    loginTimeoutTimer: { stop() {} },
+    actionStatusTimer: { restart() {} },
+    delayedRefresh: { restart() { ctx.refreshed += 1 } }
+  }, overrides)
+  ctx.root = ctx
+  vm.runInNewContext(`${addFn}\n${addBridgeFn}\n${openUrlFn}\n${handleLoginFn}\nfunction onLoginTimeout() {${loginTimeoutBody}}\nfunction onLoginExited(exitCode) {${loginExitedBody}}\nfunction onAddBridgeExited(exitCode) {${addBridgeExitedBody}}`, ctx)
+  return ctx
+}
+
+const addCtx = makeLoginCtx({ accounts: [{ id: 'eb10', selected: true }] })
+addCtx.addAccount()
+assert(addCtx.loginProcess.running && addCtx._addingAccount && addCtx._loginInProgress, 'addAccount starts privileged login process')
+assert(addCtx._addAccountPrivate, 'adding another account uses a private browser window so existing Tailscale cookies are not reused')
+assertDeepEqual(
+  addCtx.loginProcess.command,
+  ['pkexec', 'tailscale', 'login', '--operator=dhh', '--accept-routes', '--timeout=5m'],
+  'addAccount runs pkexec tailscale login with operator flag'
+)
+addCtx.openAuthUrlFrom('https://login.tailscale.com/a/new-acct', false)
+assertDeepEqual(
+  addCtx.openedUrls,
+  [['omarchy-launch-browser', '--private', 'https://login.tailscale.com/a/new-acct']],
+  'adding another account opens the login URL in a private browser window'
+)
+
+const bridgeAddCtx = makeLoginCtx()
+bridgeAddCtx.addBridge()
+assert(bridgeAddCtx.addBridgeProcess.running, 'addBridge starts the tracked addBridgeProcess')
+bridgeAddCtx.lastError = ''
+bridgeAddCtx.addBridge()
+assert(!bridgeAddCtx.addBridgeProcess.running, 'clicking again while a bridge sign-in waits stops the stale attempt')
+bridgeAddCtx.addBridgeStderr.text = 'killed'
+bridgeAddCtx.onAddBridgeExited(1)
+assert(bridgeAddCtx.addBridgeProcess.running, 'a superseded bridge sign-in starts over once the stale attempt exits')
+assertEqual(bridgeAddCtx.lastError, '', 'a superseded bridge sign-in reports no error')
+bridgeAddCtx.addBridgeStderr.text = 'Signing in to bridge a tailnet did not finish.'
+bridgeAddCtx.onAddBridgeExited(1)
+assertEqual(bridgeAddCtx.lastError, 'Signing in to bridge a tailnet did not finish.', 'failed addBridge surfaces command error output')
+
+const firstAddCtx = makeLoginCtx()
+firstAddCtx.addAccount()
+assert(!firstAddCtx._addAccountPrivate, 'adding the first account uses the normal browser window')
+firstAddCtx.openAuthUrlFrom('https://login.tailscale.com/a/first-acct', false)
+assertDeepEqual(
+  firstAddCtx.openedUrls,
+  [['omarchy-launch-browser', 'https://login.tailscale.com/a/first-acct']],
+  'adding the first account opens the login URL in the normal browser window'
+)
+
+const cancelCtx = makeLoginCtx({ _addingAccount: true, _loginInProgress: true, actionStatus: 'tailscale.addingAccount' })
+cancelCtx.onLoginExited(126)
+assertEqual(cancelCtx.lastError, '', 'dismissed polkit dialog on addAccount does not set an error')
+assertEqual(cancelCtx.actionStatus, '', 'dismissed polkit dialog clears actionStatus')
+assertEqual(cancelCtx.openedUrls.length, 0, 'dismissed polkit dialog does not open a browser')
+
+const failCtx = makeLoginCtx({ _addingAccount: true, _loginInProgress: true, authUrl: 'https://login.tailscale.com/a/stale' })
+failCtx.onLoginExited(127)
+assertEqual(failCtx.openedUrls.length, 0, 'failed addAccount does not fall back to a stale authUrl')
+assertEqual(failCtx.lastError, 'tailscale.addAccountFailed', 'failed addAccount reports an error')
+
+const okCtx = makeLoginCtx({
+  _addingAccount: true,
+  _loginUrlOpened: false,
+  _loginError: 'To authenticate, visit:\n\thttps://login.tailscale.com/a/already-done\n'
+})
+okCtx.onLoginExited(0)
+assertEqual(okCtx.openedUrls.length, 0, 'completed addAccount does not reopen the login URL on exit 0')
+assertEqual(okCtx._lastAccountsRefreshMs, 0, 'completed addAccount invalidates the accounts cache')
+assertEqual(okCtx.refreshed, 1, 'completed addAccount schedules a refresh')
+
+const reopenCtx = makeLoginCtx({
+  loginProcess: { running: true, command: [] },
+  _loginUrlOpened: true,
+  needsLogin: true,
+  authUrl: 'https://login.tailscale.com/a/pending'
+})
+reopenCtx.addAccount()
+assertDeepEqual(reopenCtx.openedUrls, [['omarchy-launch-browser', 'https://login.tailscale.com/a/pending']], 'clicking addAccount while a login URL is pending reopens the browser')
+
+const reauthExitCtx = makeLoginCtx({
+  _loginInProgress: true,
+  _loginUrlOpened: false,
+  _loginOutput: 'https://login.tailscale.com/a/reauth-exit\n'
+})
+reauthExitCtx.onLoginExited(0)
+assertDeepEqual(
+  reauthExitCtx.openedUrls,
+  [['omarchy-launch-browser', 'https://login.tailscale.com/a/reauth-exit']],
+  're-authenticating opens the login URL if it arrived right as the process exited'
+)
+
+const reauthAlreadyOpenedCtx = makeLoginCtx({
+  _loginInProgress: false,
+  _loginUrlOpened: true,
+  _loginOutput: 'https://login.tailscale.com/a/already-opened\n'
+})
+reauthAlreadyOpenedCtx.onLoginExited(0)
+assertEqual(reauthAlreadyOpenedCtx.openedUrls.length, 0, 're-authenticating does not reopen a URL already opened from stdout')
+
+const reauthTimeoutCtx = makeLoginCtx({
+  _loginInProgress: true,
+  _loginUrlOpened: false
+})
+reauthTimeoutCtx.onLoginExited(1)
+assertEqual(reauthTimeoutCtx.lastError, 'tailscale.loginLinkUnavailable', 're-authenticating without a URL reports login link unavailable')
+
+const lateUrlCtx = makeLoginCtx({
+  _loginInProgress: true,
+  _loginUrlOpened: false,
+  loginProcess: { running: true, command: [] }
+})
+lateUrlCtx.onLoginTimeout()
+assertEqual(lateUrlCtx.actionStatus, 'tailscale.loginLinkUnavailable', 'login timeout reports that the login link is not available yet')
+assert(lateUrlCtx._loginInProgress, 'login timeout keeps accepting a late URL while loginProcess is still running')
+lateUrlCtx.handleLoginOutput('https://login.tailscale.com/a/late-link', false)
+assertDeepEqual(
+  lateUrlCtx.openedUrls,
+  [['omarchy-launch-browser', 'https://login.tailscale.com/a/late-link']],
+  'a login URL arriving after the timeout still opens the browser'
+)
+
+// Run the interactive login LocalAPI script end to end against a mock Unix-socket tailscaled.
+const http = require('http')
+const { spawn } = require('child_process')
+
+function runLocalApiPlan(handler) {
+  return new Promise((resolve, reject) => {
+    const sockDir = stubFs.mkdtempSync(stubPath.join(stubOs.tmpdir(), 'ts-sock-'))
+    const sockPath = stubPath.join(sockDir, 'tailscaled.sock')
+    const requests = []
+    const server = http.createServer((req, res) => {
+      let body = ''
+      req.setEncoding('utf8')
+      req.on('data', chunk => { body += chunk })
+      req.on('end', () => {
+        requests.push({ method: req.method, url: req.url, body })
+        handler(req, res, body, requests)
+      })
+    })
+    const cleanup = () => {
+      server.close()
+      stubFs.rmSync(sockDir, { recursive: true, force: true })
+    }
+    server.on('error', err => { cleanup(); reject(err) })
+    server.listen(sockPath, () => {
+      const plan = tailscale.loginPlan(true, '')
+      const child = spawn(plan.command[0], plan.command.slice(1), {
+        env: Object.assign({}, process.env, { TAILSCALE_SOCKET: sockPath })
+      })
+      let stdout = ''
+      let stderr = ''
+      child.stdout.setEncoding('utf8')
+      child.stderr.setEncoding('utf8')
+      child.stdout.on('data', d => { stdout += d })
+      child.stderr.on('data', d => { stderr += d })
+      child.on('error', err => { cleanup(); reject(err) })
+      child.on('close', status => {
+        cleanup()
+        resolve({ status, stdout, stderr, requests })
+      })
+    })
+  })
+}
+
+;(async () => {
+  let statusCalls = 0
+  const okRun = await runLocalApiPlan((req, res) => {
+    if (req.method === 'PATCH' && req.url === '/localapi/v0/prefs') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ControlURL: 'https://controlplane.tailscale.com', RouteAll: true }))
+    } else if (req.method === 'POST' && req.url === '/localapi/v0/login-interactive') {
+      res.writeHead(204)
+      res.end()
+    } else if (req.method === 'GET' && req.url === '/localapi/v0/status') {
+      statusCalls += 1
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({
+        BackendState: 'NeedsLogin',
+        AuthURL: statusCalls < 2 ? '' : 'https://login.tailscale.com/a/fresh123'
+      }))
+    } else {
+      res.writeHead(404)
+      res.end('not found')
+    }
+  })
+  assertEqual(okRun.status, 0, 'LocalAPI interactive login succeeds end to end')
+  assertEqual(okRun.stdout.trim(), 'https://login.tailscale.com/a/fresh123', 'LocalAPI interactive login prints only the AuthURL without leaking ControlURL')
+  assertDeepEqual(
+    JSON.parse(okRun.requests[0].body),
+    { WantRunning: true, WantRunningSet: true, LoggedOut: false, LoggedOutSet: true },
+    'LocalAPI interactive login enables WantRunning and clears LoggedOut without touching other prefs'
+  )
+  assertEqual(okRun.requests[1].method + ' ' + okRun.requests[1].url, 'POST /localapi/v0/login-interactive', 'LocalAPI interactive login calls /localapi/v0/login-interactive')
+
+  const runningRun = await runLocalApiPlan((req, res) => {
+    if (req.method === 'PATCH' && req.url === '/localapi/v0/prefs') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end('{}')
+    } else if (req.method === 'POST' && req.url === '/localapi/v0/login-interactive') {
+      res.writeHead(204)
+      res.end()
+    } else if (req.method === 'GET' && req.url === '/localapi/v0/status') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ BackendState: 'Running', AuthURL: '' }))
+    }
+  })
+  assertEqual(runningRun.status, 0, 'LocalAPI interactive login exits cleanly if daemon is already Running')
+  assertEqual(runningRun.stdout.trim(), '', 'LocalAPI interactive login prints no URL when already Running')
+
+  const deniedRun = await runLocalApiPlan((req, res) => {
+    res.writeHead(403, { 'Content-Type': 'text/plain' })
+    res.end('Access denied: prefs write access denied')
+  })
+  assertEqual(deniedRun.status, 1, 'LocalAPI interactive login fails when prefs write is denied')
+  assert(deniedRun.stderr.includes('Access denied: prefs write access denied'), 'LocalAPI interactive login surfaces daemon access denied errors')
+  assertEqual(deniedRun.requests.length, 1, 'LocalAPI interactive login stops before login-interactive when prefs PATCH is denied')
+})().catch(err => {
+  console.error(err)
+  process.exit(1)
+})
 JS
+
+send_dir=$(mktemp -d)
+cleanup_send_dir() { rm -rf "$send_dir"; }
+trap cleanup_send_dir EXIT
+
+mkdir -p "$send_dir/bin"
+echo "#!/bin/bash" >"$send_dir/bin/omarchy-notification-send"
+
+cat >"$send_dir/bin/omarchy-file-select" <<SH
+#!/bin/bash
+: >"$send_dir/chooser.called"
+SH
+
+chmod +x "$send_dir/bin/omarchy-notification-send" "$send_dir/bin/omarchy-file-select"
+
+send_status=0
+OMARCHY_PATH="$ROOT" HOME="$send_dir" PATH="$send_dir/bin:$ROOT/bin" \
+  "$ROOT/bin/omarchy-tailscale-send" dhh-fd.tailnet.ts.net || send_status=$?
+
+(( send_status == 1 )) || fail "tailscale send exits 1 when tailscale CLI is missing" "exit=$send_status"
+[[ ! -e $send_dir/chooser.called ]] || fail "tailscale send skips the file chooser when tailscale CLI is missing"
+pass "tailscale send refuses cleanly when the tailscale CLI is missing"
+
+# Bridges write to the global git config, which must be the fixtures' own.
+unset GIT_CONFIG_GLOBAL
+
+# A bridge's ssh ProxyCommand dials the machine name, without the bridge
+# suffix, through the socket of the bridge with the longest suffix the host
+# ends in.
+bridge_state="$send_dir/state/omarchy/tailscale-bridges"
+mkdir -p "$bridge_state/example.com" "$bridge_state/work.example.com"
+printf 'TAILNET=example.com\nPORT=1055\n' >"$bridge_state/example.com/env"
+printf 'TAILNET=work.example.com\nPORT=1056\n' >"$bridge_state/work.example.com/env"
+bridge_bin="$send_dir/bridge-bin"
+mkdir -p "$bridge_bin"
+cat >"$bridge_bin/tailscale" <<'SH'
+#!/bin/bash
+if [[ $* == "switch --list --json" ]]; then
+  echo '[]'
+else
+  echo "$*"
+fi
+SH
+chmod +x "$bridge_bin/tailscale"
+
+bridge_connect() {
+  XDG_STATE_HOME="$send_dir/state" XDG_RUNTIME_DIR="$send_dir/rt" PATH="$bridge_bin:$PATH" "$ROOT/bin/omarchy-tailscale-bridge" connect "$@"
+}
+
+[[ $(bridge_connect ops.example.com.local 22) == "--socket=$send_dir/rt/omarchy-tailscale-bridge-example.com.sock nc ops 22" ]] || fail "bridge connect dials the machine on its bridge"
+[[ $(bridge_connect ops.work.example.com.local 22) == "--socket=$send_dir/rt/omarchy-tailscale-bridge-work.example.com.sock nc ops 22" ]] || fail "bridge connect picks the longest matching bridge"
+! bridge_connect ops.other.local 22 2>/dev/null || fail "bridge connect refuses a host no bridge serves"
+route=$(XDG_STATE_HOME="$send_dir/state" XDG_RUNTIME_DIR="$send_dir/rt" "$ROOT/bin/omarchy-tailscale-bridge" route ops.work.example.com.local)
+[[ $route == "$send_dir/rt/omarchy-tailscale-bridge-work.example.com.sock"$'\t'"ops" ]] || fail "bridge route names the bridge socket and machine" "$route"
+pass "tailscale bridge connect routes each host to its own bridge"
+
+# Browsers get each bridge's MagicDNS suffix and, when it's a domain, its
+# tailnet's name, but never the mail domain or GitHub name an account is
+# named after.
+mkdir -p "$bridge_state/someone-gmail.com" "$bridge_state/someone.github"
+echo "MAGICDNS=tail1234.ts.net" >>"$bridge_state/example.com/env"
+printf 'TAILNET=someone@gmail.com\nPORT=1057\nMAGICDNS=tail5678.ts.net\n' >"$bridge_state/someone-gmail.com/env"
+printf 'TAILNET=someone.github\nPORT=1058\n' >"$bridge_state/someone.github/env"
+rules=$(XDG_STATE_HOME="$send_dir/state" "$ROOT/bin/omarchy-tailscale-bridge" proxy-rules)
+proxy_for() {
+  RULES="$rules" node -e '
+    const dnsDomainIs = (host, domain) => host.endsWith(domain)
+    eval(process.env.RULES)
+    console.log(FindProxyForURL("https://" + process.argv[1] + "/", process.argv[1]))
+  ' "$1"
+}
+[[ $(proxy_for server.example.com) == "SOCKS5 127.0.0.1:1055; DIRECT" ]] || fail "bridge proxy rules route the tailnet's domain" "$rules"
+[[ $(proxy_for server.work.example.com) == "SOCKS5 127.0.0.1:1056; DIRECT" ]] || fail "bridge proxy rules pick the longest matching domain" "$rules"
+[[ $(proxy_for server.tail1234.ts.net) == "SOCKS5 127.0.0.1:1055; DIRECT" ]] || fail "bridge proxy rules route the MagicDNS suffix" "$rules"
+[[ $(proxy_for server.tail5678.ts.net) == "SOCKS5 127.0.0.1:1057; DIRECT" ]] || fail "bridge proxy rules route an email tailnet's MagicDNS suffix" "$rules"
+[[ $(proxy_for mail.gmail.com) == "DIRECT" && $(proxy_for someone.github) == "DIRECT" ]] || fail "bridge proxy rules leave account names alone" "$rules"
+pass "tailscale bridge proxy rules route only each tailnet's own domains"
+
+# The rules replace only their own line in a browser's flags, never a proxy
+# someone set by hand.
+mkdir -p "$send_dir/config"
+printf -- '--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64,bWluZQ==\n' >"$send_dir/config/chrome-flags.conf"
+for _ in 1 2; do
+  XDG_STATE_HOME="$send_dir/state" XDG_CONFIG_HOME="$send_dir/config" "$ROOT/bin/omarchy-tailscale-bridge" browsers
+done
+flags=$(<"$send_dir/config/chrome-flags.conf")
+[[ $flags == *'base64,bWluZQ=='* ]] || fail "bridge browser rules keep a proxy set by hand" "$flags"
+(($(grep -c 'omarchy-tailscale-bridge' <<<"$flags") == 1)) || fail "bridge browser rules are written once" "$flags"
+pass "tailscale bridge browser rules leave other proxy flags alone"
+
+fresh_home="$send_dir/fresh-home"
+mkdir -p "$fresh_home"
+cat >"$bridge_bin/systemctl" <<'SH'
+#!/bin/bash
+if [[ $1 == --user && $2 == enable ]]; then
+  : >"$HOME/bridge-start-attempted"
+fi
+exit 1
+SH
+printf '#!/bin/bash\n' >"$bridge_bin/omarchy-shell"
+chmod +x "$bridge_bin/systemctl" "$bridge_bin/omarchy-shell"
+
+HOME="$fresh_home" XDG_STATE_HOME="$fresh_home/state" XDG_CONFIG_HOME="$fresh_home/config" \
+  XDG_RUNTIME_DIR="$fresh_home/run" PATH="$bridge_bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add work.example.com || true
+[[ -f $fresh_home/bridge-start-attempted && -f $fresh_home/.ssh/config ]] ||
+  fail "bridge add writes SSH config and reaches service startup on a fresh home"
+pass "bridge add writes SSH config and reaches service startup on a fresh home"
+
+# Direct `omarchy-tailscale-bridge add` (no tailnet argument) signs in via a
+# staging userspace daemon, promotes the authenticated state without a second
+# sign-in, and never touches the primary tailnet.
+direct_home="$send_dir/direct-bridge"
+direct_bin="$send_dir/direct-bridge-bin"
+mkdir -p "$direct_home/config" "$direct_home/run" "$direct_bin"
+cat >"$direct_bin/tailscaled" <<'SH'
+#!/bin/bash
+sock=""
+statedir=""
+for arg in "$@"; do
+  case "$arg" in
+    --socket=*) sock="${arg#--socket=}" ;;
+    --statedir=*) statedir="${arg#--statedir=}" ;;
+  esac
+done
+python3 - "$sock" "$statedir" <<'PY' &
+import os, signal, socket, sys, time
+sock_path, statedir = sys.argv[1], sys.argv[2]
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(sock_path)
+s.listen(1)
+with open(os.path.join(statedir, "tailscaled.state"), "w") as f:
+    f.write('{"_machinekey":"c3RhZ2Vk"}')
+stop = False
+def handler(*_):
+    global stop
+    stop = True
+signal.signal(signal.SIGTERM, handler)
+while not stop:
+    time.sleep(0.05)
+s.close()
+PY
+child=$!
+trap 'kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; exit 0' TERM INT
+wait "$child"
+SH
+cat >"$direct_bin/tailscale" <<'SH'
+#!/bin/bash
+if [[ $1 == --socket=* ]]; then
+  shift
+  if [[ $1 == up ]]; then
+    if [[ ${STUB_BRIDGE_WAIT_UP:-} == 1 ]]; then
+      touch "$HOME/bridge-waiting"
+      exec sleep 60
+    fi
+    sleep 0.3
+    exit "${STUB_BRIDGE_UP_EXIT:-0}"
+  elif [[ $1 == status ]]; then
+    printf '{"BackendState":"Running","AuthURL":"https://login.tailscale.com/a/bridge-new","CurrentTailnet":{"Name":"%s","MagicDNSSuffix":"tail9999.ts.net"}}\n' "${STUB_BRIDGE_JOINED:-37signals.com}"
+    exit 0
+  elif [[ $1 == logout ]]; then
+    : >"$HOME/bridge-logged-out"
+    exit 0
+  fi
+elif [[ $1 == status ]]; then
+  echo '{"BackendState":"Running","CurrentTailnet":{"Name":"dhh.github"}}'
+  exit 0
+fi
+exit 0
+SH
+cat >"$direct_bin/systemctl" <<'SH'
+#!/bin/bash
+echo "$*" >>"$HOME/systemctl.log"
+if [[ $1 == --user && $2 == stop && ${STUB_BRIDGE_PAUSE_STOP:-} == 1 ]]; then
+  touch "$HOME/bridge-stopped"
+  while [[ ! -e $HOME/bridge-retry-sent ]]; do sleep 0.05; done
+fi
+if [[ $1 == --user && $2 == enable ]]; then
+  unit="${4#omarchy-tailscale-bridge@}"
+  unit="${unit%.service}"
+  python3 - "$XDG_RUNTIME_DIR/omarchy-tailscale-bridge-$unit.sock" <<'PY'
+import os, socket, sys
+try: os.unlink(sys.argv[1])
+except FileNotFoundError: pass
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(sys.argv[1])
+s.close()
+PY
+fi
+exit 0
+SH
+cat >"$direct_bin/omarchy-launch-browser" <<'SH'
+#!/bin/bash
+echo "$*" >>"$HOME/browser.log"
+SH
+printf '#!/bin/bash\n' >"$direct_bin/omarchy-shell"
+printf '#!/bin/bash\n' >"$direct_bin/omarchy-notification-send"
+printf '#!/bin/bash\nexit 1\n' >"$direct_bin/omarchy-runs-browser"
+printf '#!/bin/bash\n' >"$direct_bin/omarchy-restart-browser"
+printf '#!/bin/bash\necho "$*"\n' >"$direct_bin/omarchy-i18n"
+chmod +x "$direct_bin"/*
+
+# A concurrent Git config write must not prevent the bridge from starting.
+: >"$direct_home/.gitconfig.lock"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null
+
+[[ -f $direct_home/state/omarchy/tailscale-bridges/37signals.com/tailscaled.state ]] ||
+  fail "direct bridge add promotes staged tailscaled.state into the bridge directory"
+grep -qxF 'TAILNET=37signals.com' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env" ||
+  fail "direct bridge add records the discovered tailnet name in env"
+grep -qxF 'MAGICDNS=tail9999.ts.net' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env" ||
+  fail "direct bridge add records the discovered MagicDNS suffix in env"
+grep -qF -- '--private https://login.tailscale.com/a/bridge-new' "$direct_home/browser.log" ||
+  fail "direct bridge add opens a private browser window when already signed into a primary tailnet"
+grep -qF 'omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
+  fail "direct bridge add enables the real bridge service"
+pass "direct bridge add discovers tailnet, promotes state, and starts bridge without touching primary tailnet"
+rm "$direct_home/.gitconfig.lock"
+
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_WAIT_UP=1 \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null &
+waiting_add_pid=$!
+for _ in {1..200}; do
+  [[ -e $direct_home/bridge-waiting ]] && break
+  sleep 0.05
+done
+[[ -e $direct_home/bridge-waiting ]] || fail "first bridge sign-in reached its auth wait"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_JOINED="retry.example" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null
+if kill -0 "$waiting_add_pid" 2>/dev/null; then
+  kill -TERM "$waiting_add_pid"
+  fail "a new bridge add stops the abandoned sign-in"
+fi
+if wait "$waiting_add_pid"; then
+  fail "the abandoned sign-in exits unsuccessfully"
+fi
+[[ -f $direct_home/state/omarchy/tailscale-bridges/retry.example/tailscaled.state ]] ||
+  fail "the replacement sign-in promotes its own state"
+if compgen -G "$direct_home/state/omarchy/tailscale-bridges/.staging-*" >/dev/null; then
+  fail "retrying a bridge sign-in cleans up its staging directories"
+fi
+pass "direct bridge add supersedes an abandoned sign-in"
+
+prev_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
+: >"$direct_home/systemctl.log"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_PAUSE_STOP=1 \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null &
+bridge_add_pid=$!
+for _ in {1..200}; do
+  [[ -e $direct_home/bridge-stopped ]] && break
+  sleep 0.05
+done
+kill -TERM "$bridge_add_pid" 2>/dev/null || true
+touch "$direct_home/bridge-retry-sent"
+[[ -e $direct_home/bridge-stopped ]] || fail "bridge replacement reached service stop before the retry"
+wait "$bridge_add_pid" || fail "a retry during promotion lets bridge replacement finish"
+grep -qF -- '--user enable --now omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
+  fail "a retry during promotion brings the existing bridge back up"
+next_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
+[[ -n $next_added_by && $next_added_by != "$prev_added_by" ]] ||
+  fail "direct bridge add updates ADDED_BY when replacing an existing bridge" "$prev_added_by -> $next_added_by"
+pass "direct bridge add updates ADDED_BY when replacing an existing bridge"
+
+same_status=0
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_JOINED="dhh.github" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null 2>&1 || same_status=$?
+(( same_status == 1 )) || fail "direct bridge add refuses bridging the tailnet already active" "exit=$same_status"
+[[ -f $direct_home/bridge-logged-out ]] || fail "direct bridge add logs out the staging bridge when signing into the active tailnet"
+[[ ! -d $direct_home/state/omarchy/tailscale-bridges/dhh.github ]] || fail "direct bridge add leaves no bridge directory for the active tailnet"
+pass "direct bridge add rejects bridging the currently active tailnet"
+
+# Git doesn't read the ssh or browser config, so https remotes need the proxy
+# from its own, gone again with the bridge.
+git_proxy() {
+  HOME="$direct_home" XDG_CONFIG_HOME="$direct_home/config" git config --global --includes --get-urlmatch http.proxy "$1" || true
+}
+[[ $(git_proxy https://forge.37signals.com/app.git) == "socks5h://127.0.0.1:"* ]] || fail "bridge add proxies git for the tailnet's domain"
+[[ $(git_proxy https://forge.tail9999.ts.net/app.git) == "socks5h://127.0.0.1:"* ]] || fail "bridge add proxies git for the MagicDNS suffix"
+[[ -z $(git_proxy https://github.com/app.git) ]] || fail "bridge add leaves git's other remotes alone"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" remove 37signals.com >/dev/null
+[[ -z $(git_proxy https://forge.37signals.com/app.git) ]] || fail "bridge remove stops proxying git"
+pass "tailscale bridge proxies git over https only for its own tailnet"

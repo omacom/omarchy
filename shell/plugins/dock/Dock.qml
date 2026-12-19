@@ -264,8 +264,7 @@ Item {
     onTriggered: root.flushNoAnimUnsets()
   }
 
-  // A window the dock brings forward lands on top of the others, focused; a
-  // minimized one first comes back to the workspace in front of the user.
+  // A minimized window first comes back to the workspace in front of the user.
   function bringForward(window) {
     var address = String(window.address || "").trim()
     if (address && address.indexOf("0x") !== 0) address = "0x" + address
@@ -284,7 +283,13 @@ Item {
       scheduleNoAnimUnset(address)
     }
     Hyprland.dispatch("hl.dsp.focus({ " + target + " })")
-    Hyprland.dispatch("hl.dsp.window.alter_zorder({ mode = \"top\", " + target + " })")
+    // Raising a tiled window also changes the order cycle_next walks.
+    Hyprland.dispatch(`function()
+      local window = hl.get_window("address:${address}")
+      if window and window.floating then
+        hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
+      end
+    end`)
   }
 
   function quit(item) {
@@ -316,7 +321,8 @@ Item {
   // From a screen's dock, or from the focused screen when there is none.
   function toggleApps(window) {
     if (!root.launcher) {
-      appGrid.toggle()
+      if (appGrid.opened) appGrid.close()
+      else root.openApps()
       return
     }
     // Without a dock to hang from, the launcher still learns which screen to
@@ -330,6 +336,12 @@ Item {
   // Using the dock for anything else puts the launcher away.
   function closeApps() {
     if (root.launcher && root.appsOpen) root.shell.hide(root.launcher)
+    else if (appGrid.opened) appGrid.close()
+  }
+
+  function openApps() {
+    if (root.shell) root.shell.hide("omarchy.menu")
+    appGrid.open()
   }
 
   readonly property var pinnedKeys: root.pendingPins || DockModel.pinnedIds(root.dockConfig, root.defaultDockConfig)

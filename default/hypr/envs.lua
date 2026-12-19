@@ -1,8 +1,7 @@
 local paths = require("default.hypr.paths")
-local require_optional = require("default.hypr.require_optional")
 
--- GUM environment variables for styling purposes.
-require_optional.module("omarchy.current.theme.gum_env")
+-- Gum styling in ANSI palette colors, so it follows the terminal's theme.
+require("default.hypr.gum")
 
 -- Cursor size.
 hl.env("XCURSOR_SIZE", "24")
