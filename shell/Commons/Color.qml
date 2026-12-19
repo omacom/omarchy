@@ -36,6 +36,9 @@ QtObject {
   property color warning: _paletteDefaults.warning
   property color muted: _paletteDefaults.muted
 
+  // Named syntax colors; replace the whole object on theme loads to refresh bindings.
+  property var syntax: ({})
+
   // Flat dictionary of "section.key" -> raw string from shell.toml.
   // Reassigning this whole property is what makes surface bindings below
   // re-evaluate when the theme swaps; mutating it in place would not.
@@ -176,6 +179,12 @@ QtObject {
     urgent = nextUrgent
     warning = nextWarning
     muted = named.muted || named.color8 || foreground
+    var syntaxColors = {}
+    var syntaxNames = ["red", "green", "yellow", "blue", "magenta", "cyan"]
+    for (var s = 0; s < syntaxNames.length; s++) {
+      if (named[syntaxNames[s]]) syntaxColors[syntaxNames[s]] = named[syntaxNames[s]]
+    }
+    syntax = syntaxColors
   }
 
   // Last theme-supplied and user-supplied shell.toml dicts, kept separate so
