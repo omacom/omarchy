@@ -429,16 +429,8 @@ local function restore_maximized(window)
   hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "set", window = window }))
 end
 
--- An app asking for focus is not the user bringing its window forward. Electron
--- apps take focus back right after the browser opens a link from them, and
--- maximizing them again would hide the browser behind them. Hyprland marks a
--- window urgent just before it gives it the focus its app asked for, and never
--- for focus the user moves.
---
--- Hyprland marks a window urgent as it grants it focus on request, and does the
--- same when another app sends for it, as the browser is when a link is opened
--- from a chat, and that one the user did ask for. So only a window that has the
--- focus, or had it moments ago, is taking it back.
+-- An app can take focus back right after opening a browser link. Suppress
+-- maximize restoration on urgent activation for recently focused windows.
 local asked_for_focus = nil
 local focused, lost_focus = nil, {}
 local TAKING_BACK = 3
@@ -540,9 +532,8 @@ local function watch()
         end
       end, { type = "oneshot", timeout = 1 })
     end
+    track_focus(window)
   end)
-
-  hl.on("window.active", track_focus)
 end
 
 function o.workspace_mode(spec)
