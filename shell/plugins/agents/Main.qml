@@ -794,7 +794,10 @@ Item {
   // Device-scoped stats add up across machines; account-scoped stats
   // (Fireworks' billing API) are replicas of the same upstream truth on
   // every synced device, so the widest value wins — summing them would
-  // double every token per machine.
+  // double every token per machine. A collector whose account history has
+  // no row for today yet (OpenRouter's /activity) fills today from this
+  // machine's own sessions and says so with todayScope, so today's numbers
+  // add up like device stats while the rest of the record still merges.
   function combineNumber(additive, current, value) {
     return additive ? numberValue(current) + numberValue(value) : Math.max(numberValue(current), numberValue(value))
   }
@@ -804,8 +807,18 @@ Item {
     for (var key in source) target[key] = combineNumber(additive, target[key], source[key])
   }
 
+  // A snapshot's today* fields carry no date of their own, so a machine that
+  // last synced yesterday still describes yesterday in them; only a snapshot
+  // written today may feed them. Its recentDays are dated and merge as usual.
+  function snapshotWrittenOn(snapshot, today) {
+    if (!snapshot.updatedAt) return true
+    var at = new Date(snapshot.updatedAt)
+    return isNaN(at.getTime()) || dateString(at) === today
+  }
+
   function aggregateSnapshots(snapshots) {
     var dates = recentDateStrings()
+    var today = dates[dates.length - 1]
     var devices = {}
     var providers = {}
 
@@ -823,6 +836,8 @@ Item {
         todaySessions: 0,
         todayTotalTokens: 0,
         todayTokensByModel: ({}),
+        todayFallback: { todayPrompts: 0, todaySessions: 0, todayTotalTokens: 0, todayTokensByModel: ({}), bar: 0 },
+        accountToday: false,
         recentByDay: recentByDay,
         totalPrompts: 0,
         totalSessions: 0,
@@ -837,6 +852,7 @@ Item {
     for (var i = 0; i < snapshots.length; i++) {
       var snapshot = snapshots[i]
       var device = safeDeviceId(snapshot.deviceId || "device")
+      var current = snapshotWrittenOn(snapshot, today)
       devices[device] = true
       var snapshotProviders = snapshot.providers || {}
       for (var providerId in snapshotProviders) {
@@ -850,9 +866,24 @@ Item {
         // count prompts, so a missing value reads as true.
         acc.hasPromptStats = acc.hasPromptStats || stats.hasPromptStats !== false
         var additive = String(stats.scope || "device") !== "account"
-        acc.todayPrompts = combineNumber(additive, acc.todayPrompts, stats.todayPrompts)
-        acc.todaySessions = combineNumber(additive, acc.todaySessions, stats.todaySessions)
-        acc.todayTotalTokens = combineNumber(additive, acc.todayTotalTokens, stats.todayTotalTokens)
+        var todayAdditive = String(stats.todayScope || stats.scope || "device") !== "account"
+        var fallback = !additive && todayAdditive
+        var recent = Array.isArray(stats.recentDays) ? stats.recentDays : []
+        var lastDay = recent[recent.length - 1] || {}
+        var fallbackToday = fallback && lastDay.date === today
+        var accountToday = !todayAdditive && lastDay.date === today
+          && (stats.todayScope === "account" || numberValue(lastDay.messageCount) > 0)
+        // Hybrid records date their counters with the usage row, even if another
+        // refresh wrote the snapshot after midnight or from a different zone.
+        var currentDay = fallback || stats.todayScope === "account" ? lastDay.date === today : current || accountToday
+        if (currentDay) {
+          acc.accountToday = acc.accountToday || accountToday
+          var daily = fallback ? acc.todayFallback : acc
+          daily.todayPrompts = combineNumber(todayAdditive, daily.todayPrompts, stats.todayPrompts)
+          daily.todaySessions = combineNumber(todayAdditive, daily.todaySessions, stats.todaySessions)
+          daily.todayTotalTokens = combineNumber(todayAdditive, daily.todayTotalTokens, stats.todayTotalTokens)
+          combineObjectNumbers(todayAdditive, daily.todayTokensByModel, stats.todayTokensByModel || {})
+        }
         acc.totalPrompts = combineNumber(additive, acc.totalPrompts, stats.totalPrompts)
         acc.totalSessions = combineNumber(additive, acc.totalSessions, stats.totalSessions)
         // Active days overlap between machines, so union the dates rather than
@@ -861,13 +892,13 @@ Item {
         var activeDates = Array.isArray(stats.activeDates) ? stats.activeDates : []
         for (var ad = 0; ad < activeDates.length; ad++) acc.activeDates[String(activeDates[ad])] = true
         acc.activeDays = Math.max(acc.activeDays, numberValue(stats.activeDays))
-        combineObjectNumbers(additive, acc.todayTokensByModel, stats.todayTokensByModel || {})
 
-        var recent = Array.isArray(stats.recentDays) ? stats.recentDays : []
         for (var r = 0; r < recent.length; r++) {
           var day = recent[r] || {}
           var date = String(day.date || "")
-          if (acc.recentByDay[date] !== undefined)
+          if (date === today && fallbackToday)
+            acc.todayFallback.bar += numberValue(day.messageCount)
+          else if (acc.recentByDay[date] !== undefined)
             acc.recentByDay[date] = combineNumber(additive, acc.recentByDay[date], day.messageCount)
         }
 
@@ -883,6 +914,14 @@ Item {
     var outProviders = {}
     for (var id in providers) {
       var acc = providers[id]
+      // A completed account row already includes the sessions in the fallback.
+      if (!acc.accountToday) {
+        acc.todayPrompts += acc.todayFallback.todayPrompts
+        acc.todaySessions += acc.todayFallback.todaySessions
+        acc.todayTotalTokens += acc.todayFallback.todayTotalTokens
+        combineObjectNumbers(true, acc.todayTokensByModel, acc.todayFallback.todayTokensByModel)
+        acc.recentByDay[today] += acc.todayFallback.bar
+      }
       var recentDays = []
       for (var di = 0; di < dates.length; di++) recentDays.push({ date: dates[di], messageCount: acc.recentByDay[dates[di]] || 0 })
       var providerDevices = Object.keys(acc.devices).sort()
@@ -926,6 +965,7 @@ Item {
       hasLocalStats: record.hasLocalStats !== false,
       hasPromptStats: record.hasPromptStats !== false,
       scope: String(record.scope || "device"),
+      todayScope: String(record.todayScope || ""),
       todayPrompts: numberValue(record.todayPrompts),
       todaySessions: numberValue(record.todaySessions),
       todayTotalTokens: numberValue(record.todayTotalTokens),
