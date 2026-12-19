@@ -4,11 +4,91 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
   id: root
   moduleName: "omarchy.workspaces"
+
+  // Unread events belong to windows. Derive the dot from the workspace's
+  // current members so moving a window carries its event to the new number.
+  readonly property bool agentDots: setting("agentDots", false) === true
+  property var unreadAgents: ({})
+  readonly property var agentPriority: ["", "running", "done", "failed", "plan", "question", "permission"]
+  onAgentDotsChanged: if (!agentDots) unreadAgents = ({})
+
+  function windowKey(address) {
+    return String(address || "").toLowerCase().replace(/^0x/, "")
+  }
+
+  function forgetAgent(address) {
+    var key = root.windowKey(address)
+    if (!root.unreadAgents[key]) return
+    var next = Object.assign({}, root.unreadAgents)
+    delete next[key]
+    root.unreadAgents = next
+  }
+
+  function noteAgent(address, reason) {
+    if (!root.agentDots) return
+    var key = root.windowKey(address)
+    if (!/^[0-9a-f]{1,16}$/.test(key)) return
+    if (reason === "clear") return root.forgetAgent(key)
+    if (reason === "input") reason = "question"
+    if (root.agentPriority.indexOf(reason) < 2 || root.unreadAgents[key] === reason) return
+    var active = Hyprland.activeToplevel
+    if (active && root.windowKey(active.address) === key) return
+    if (!Hyprland.toplevels.values.some(function(w) { return root.windowKey(w.address) === key })) return
+    var next = Object.assign({}, root.unreadAgents)
+    next[key] = reason
+    root.unreadAgents = next
+  }
+
+  // A new turn shows that the result was seen, also when focus never left
+  // the window. Clear the result once the agent's title reports work again.
+  function noteTitle(data) {
+    var text = String(data || "")
+    var comma = text.indexOf(",")
+    var key = root.windowKey(text.slice(0, comma))
+    var event = root.unreadAgents[key]
+    if (comma < 0 || (event !== "done" && event !== "failed")) return
+    var window = Hyprland.toplevels.values.find(function(w) { return root.windowKey(w.address) === key })
+    if (window && root.agentRunning({ wayland: window.wayland, title: text.slice(comma + 1) })) root.forgetAgent(key)
+  }
+
+  // A spinner can stop for a prompt or an interruption. Only the agent's
+  // completion event can mark a result unread. Exclude static ✳ and ◆ titles.
+  function agentRunning(window) {
+    if (!window.wayland || !/^org\.omarchy\.(agent|codex|claude|agy)$/.test(window.wayland.appId)) return false
+    var title = window.title || ""
+    return /^[\u2801-\u28ff◐◓◑◒✢✶✻✽·•*] /.test(title)
+      || /^codex \| (Working|Thinking|Running|Executing|Reviewing|Compacting)( \||$)/i.test(title)
+  }
+
+  function agentStatus(windows) {
+    var best = 0
+    for (var i = 0; i < windows.length; i++) {
+      var w = windows[i]
+      var event = root.unreadAgents[root.windowKey(w.address)]
+      if (event) best = Math.max(best, root.agentPriority.indexOf(event))
+      else if (!best && root.agentRunning(w)) best = 1
+    }
+    return root.agentPriority[best]
+  }
+
+  // Keep each hue recognisable even when the theme uses a different accent.
+  function agentColor(status) {
+    var light = (root.bar ? root.bar.background : Commons.Color.background).hslLightness > 0.5
+    switch (status) {
+    case "permission": return light ? "#b85100" : "#ffa034"
+    case "question": return light ? "#1565c0" : "#56b5ff"
+    case "plan": return light ? "#7838b9" : "#bc88ff"
+    case "failed": return light ? "#c82136" : "#ff6070"
+    case "done": return light ? "#388128" : "#9ece6a"
+    default: return light ? "#666666" : "#989898"
+    }
+  }
 
   // Every monitor has workspaces 1-10 of its own, which Hyprland numbers in a
   // block of ten per monitor: 1-10, 11-20, and so on (see
@@ -197,6 +277,9 @@ BarWidget {
     target: Hyprland
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
+      if (root.agentDots && (name === "activewindowv2" || name === "closewindow"))
+        root.forgetAgent(event.data)
+      if (root.agentDots && name === "windowtitlev2") root.noteTitle(event.data)
       if (name === "configreloaded") root.refresh()
       // Quickshell credits every workspace switch to the focused monitor, as
       // the event doesn't say which one switched, and misses the workspace a
@@ -237,6 +320,11 @@ BarWidget {
     target: "omarchy.workspaces"
 
     function refresh(): void { root.broadcast("refresh") }
+
+    function agentEvent(address: string, reason: string): void {
+      var widgets = root.bar ? root.bar.moduleWidgets(root.moduleName) : [root]
+      for (var i = 0; i < widgets.length; i++) widgets[i].noteAgent(address, reason)
+    }
   }
 
   readonly property real trailingGap: root.vertical ? 0 : Style.spaceReal(1.5)
@@ -281,6 +369,18 @@ BarWidget {
           else root.focusWorkspace(modelData)
         }
         onWheelMoved: function(delta) { root.scrollWorkspaces(delta) }
+
+        readonly property string agent: root.agentDots && workspace ? root.agentStatus(workspace.toplevels.values) : ""
+        Rectangle {
+          visible: parent.agent !== ""
+          width: Style.spaceReal(4)
+          height: width
+          radius: width / 2
+          anchors.horizontalCenter: parent.horizontalCenter
+          anchors.bottom: parent.bottom
+          anchors.bottomMargin: Style.spaceReal(3)
+          color: root.agentColor(parent.agent)
+        }
       }
     }
   }

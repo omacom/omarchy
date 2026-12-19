@@ -83,9 +83,15 @@ pass "notification wrapper never invokes notify-send"
   # The most recently used terminal belongs to a different process.
   cat >"$tmpdir/hyprctl" <<'SH'
 #!/bin/bash
+if [[ $1 == activewindow ]]; then cat "$HOME/active-window" 2>/dev/null || echo '{}'; exit; fi
 echo '[{"address":"0x123","pid":0},{"address":"0x456","pid":'"$terminal_pid"'}]'
 SH
   chmod +x "$tmpdir/hyprctl"
+  cat >"$tmpdir/omarchy-shell" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$HOME/workspace-events"
+SH
+  chmod +x "$tmpdir/omarchy-shell"
   export terminal_pid=$BASHPID
   "${hook[@]}" <<<'{"cwd":"/work/site","last_assistant_message":"Built\n<site>"}'
   load
@@ -102,6 +108,18 @@ SH
   load
   [[ ${args[11]} == "Claude needs your input in site" && ${args[12]} == "Which port?" ]] || fail "input preview shows the question"
   [[ $(hint_value omarchy-sticky) == "true" ]] && ! has_hint transient || fail "questions stay until dismissed"
+  omarchy-agent-notify claude input <<<'{"hook_event_name":"PermissionRequest","tool_name":"ExitPlanMode"}'
+  omarchy-agent-notify claude input <<<'{"hook_event_name":"PermissionRequest","tool_name":"Bash"}'
+  omarchy-agent-notify codex input <<<'{"hook_event_name":"PermissionRequest","tool_name":"Bash"}'
+  omarchy-agent-notify codex done <<<'{"last_assistant_message":null}'
+  omarchy-agent-notify codex done <<<'{"last_assistant_message":"<proposed_plan>Review</proposed_plan>"}'
+  omarchy-agent-notify agy done <<<'{"terminationReason":"ERROR"}'
+  omarchy-agent-notify claude done <<<'{"status":"interrupted"}'
+  # Hyprland's focus decides even when the shell still holds an older one.
+  echo '{"address":"0x456"}' >"$HOME/active-window"
+  omarchy-agent-notify claude done <<<'{"last_assistant_message":"Seen"}'
+  omarchy-agent-notify claude done <<<'{"status":"interrupted"}'
+  rm "$HOME/active-window"
   cat >"$tmpdir/hyprctl" <<'SH'
 #!/bin/bash
 echo '[{"address":"0x123","pid":'"$terminal_pid"'},{"address":"0x456","pid":'"$terminal_pid"'}]'
@@ -109,6 +127,9 @@ SH
   "${hook[@]}" <<<'{"last_assistant_message":"All tests passed."}'
   load
   ! has_hint omarchy-exec-argv || fail "a shared terminal PID cannot choose a window"
+  expected=$(printf -- '-q omarchy.workspaces agentEvent 0x456 %s\n' done question plan permission plan failed clear clear)
+  [[ $(<"$HOME/workspace-events") == "$expected" ]] ||
+    fail "only confirmed events reach the originating window, without preview text" "$(cat "$HOME/workspace-events")"
   : >"$args_file"
   printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$@" >"$HOME/metadata"' >"$tmpdir/herdr"
   chmod +x "$tmpdir/herdr"

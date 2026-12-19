@@ -806,6 +806,41 @@ pass "titlebars follow the theme when XDG_STATE_HOME points elsewhere"
 run_node_test <<'JS'
 const source = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/widgets/Workspaces.qml'), 'utf8')
 
+// Exercise the same window membership changes that a workspace delegate sees.
+const windows = ['a', 'b', 'c', 'd', 'e', 'f'].map(address =>
+  ({ address, title: '◆ Antigravity', wayland: { appId: 'org.omarchy.agent' } }))
+const dots = { agentDots: true, unreadAgents: {}, Hyprland: { toplevels: { values: windows } } }
+dots.root = dots
+dots.agentPriority = JSON.parse(source.match(/property var agentPriority: (.*)/)[1])
+require('vm').runInNewContext(source.match(/  function (?:windowKey|forgetAgent|noteAgent|noteTitle|agentRunning|agentStatus)\([^]*?\n  }/g).join('\n'), dots)
+const status = () => dots.agentStatus(windows)
+assertEqual(status(), '', 'the static agent launcher title is idle')
+windows[0].title = '⠇ Working'
+assertEqual(status(), 'running', 'a spinner signals work')
+windows[0].title = 'codex | Ready | site'
+assertEqual(status(), '', 'an idle title alone does not signal completion')
+windows[0].title = '◐ Working'
+for (const [i, event] of ['done', 'failed', 'plan', 'question', 'permission'].entries())
+  dots.noteAgent('0x' + windows[i+1].address, event)
+assertEqual(dots.agentStatus(windows.slice(0, 2)), 'done', 'a moved window takes its result with it')
+for (const [i, expected] of ['permission', 'question', 'plan', 'failed', 'done'].entries()) {
+  assertEqual(status(), expected, 'highest remaining event is ' + expected)
+  dots.Hyprland.activeToplevel = windows[5-i]
+  dots.forgetAgent(dots.Hyprland.activeToplevel.address)
+}
+assertEqual(status(), 'running', 'work is visible again after all alerts clear')
+dots.Hyprland.activeToplevel = windows[0]
+dots.noteAgent('a', 'done')
+dots.noteAgent('dead', 'permission')
+assertDeepEqual(dots.unreadAgents, {}, 'focused and unknown windows never get an alert')
+dots.noteAgent('b', 'done')
+dots.noteAgent('c', 'question')
+dots.noteTitle('b,codex | Ready | site')
+assertEqual(dots.unreadAgents.b, 'done', 'an idle title keeps an unseen result')
+dots.noteTitle('b,⠇ Working, again')
+dots.noteTitle('c,⠇ Working')
+assertDeepEqual(dots.unreadAgents, { c: 'question' }, 'a new turn clears a result but not a pending decision')
+
 // Run the widget's own cache logic against a fake Hyprland and process.
 function body(pattern) {
   const match = source.match(pattern)

@@ -49,7 +49,7 @@ def antigravity_reply(conversation):
   return ""
 
 
-def focus_action():
+def terminal_address():
   # The hook or Herdr client is a descendant of the terminal window.
   try:
     clients = json.loads(subprocess.check_output(
@@ -58,22 +58,64 @@ def focus_action():
     while pid > 1:
       windows = [window for window in clients if window.get("pid") == pid]
       if len(windows) > 1:
-        return []
+        return None
       if windows:
         address = windows[0].get("address", "")
         if re.fullmatch(r"0x[0-9a-fA-F]+", address):
-          return ["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{address}" }})']
+          return address
       stat = Path(f"/proc/{pid}/stat").read_bytes()
       pid = int(stat.rsplit(b") ", 1)[1].split()[1])
   except (OSError, ValueError, IndexError, subprocess.SubprocessError):
     pass
-  return []
+  return None
+
+
+def workspace_event(address, reason):
+  if not address or not reason:
+    return
+  try:
+    # The shell can still hold the previous focus when a turn ends. Hyprland
+    # knows which window has it, and a focused window needs no alert.
+    if reason != "clear":
+      active = json.loads(subprocess.check_output(["hyprctl", "activewindow", "-j"],
+                                                  stderr=subprocess.DEVNULL, timeout=0.5) or b"{}")
+      if isinstance(active, dict) and active.get("address") == address:
+        return
+  except (OSError, ValueError, subprocess.SubprocessError):
+    pass
+  try:
+    subprocess.run(["omarchy-shell", "-q", "omarchy.workspaces", "agentEvent", address, reason],
+                   stdin=subprocess.DEVNULL, timeout=0.5)
+  except (OSError, subprocess.SubprocessError):
+    pass  # A missing widget must never prevent notification delivery.
+
+
+def input_reason(agent, data, name, notification, question):
+  hook = data.get("hook_event_name") or data.get("hookEventName")
+  if name in ("ExitPlanMode", "exit_plan_mode"):
+    return "plan"
+  if (question or name in ("AskUserQuestion", "request_user_input", "request_user_input_async", "ask_question")
+      or notification in ("question", "elicitation_dialog")):
+    return "question"
+  if hook == "PermissionRequest" and agent == "codex":
+    return None  # The automatic reviewer can still approve this without a prompt.
+  if hook == "PermissionRequest" or notification == "permission_prompt":
+    return "permission"
+  return "input"
 
 
 def notify(agent, event, data):
-  if data.get("agent_id") or data.get("fullyIdle") is False:
+  if data.get("agent_id") or data.get("is_subagent") or data.get("fullyIdle") is False:
     return
-  if data.get("terminationReason") in ("USER_CANCELED", "ERROR") or data.get("status") in ("aborted", "error"):
+  stop = data.get("terminationReason")
+  status = data.get("status")
+  cancelled = stop == "USER_CANCELED" or status in ("aborted", "cancelled", "interrupted")
+  failed = (stop in ("ERROR", "MAX_INVOCATIONS", "MAX_FORCED_INVOCATIONS", "MAX_TOKEN_BUDGET_EXCEEDED")
+            or status in ("error", "failed") or data.get("hook_event_name") == "StopFailure"
+            or (agent == "agy" and (data.get("error") or stop == "TERMINAL_CUSTOM_HOOK")))
+  if cancelled or failed:
+    if os.getenv("HERDR_ENV") != "1":
+      workspace_event(terminal_address(), "clear" if cancelled else "failed")
     return
   notification = data.get("notification_type") or data.get("notificationType")
   if event == "notification" and notification not in ("permission_prompt", "elicitation_dialog", "question"):
@@ -81,6 +123,13 @@ def notify(agent, event, data):
 
   if event == "done":
     detail = data.get("last_assistant_message") or data.get("lastAssistantMessage")
+    reason = "done"
+    if agent == "codex":
+      # An empty Stop can precede a separate plan decision.
+      if not (detail or "").strip() and ("last_assistant_message" in data or "lastAssistantMessage" in data):
+        reason = None
+      elif isinstance(detail, str) and re.fullmatch(r"\s*<proposed_plan>.*</proposed_plan>\s*", detail, re.S):
+        reason = "plan"
     if agent == "agy" and not detail:
       detail = antigravity_reply(data.get("conversationId"))
   else:
@@ -90,6 +139,7 @@ def notify(agent, event, data):
       return  # PreToolUse already announced this question.
     questions = tool.get("questions") or data.get("questions") or []
     question = questions[0].get("question") if questions else None
+    reason = input_reason(agent, data, name, notification, question)
     detail = question or data.get("message") or tool.get("description")
     if not detail and name:
       detail = f"Approve {name}?"
@@ -106,10 +156,10 @@ def notify(agent, event, data):
     return
 
   folder = Path(data.get("cwd") or os.getcwd()).name
-  show(agent, done, folder, detail, provider=data.get("provider"))
+  show(agent, done, folder, detail, reason, provider=data.get("provider"))
 
 
-def show(agent, done, folder, detail, provider=None, herdr=False, machine=None):
+def show(agent, done, folder, detail, reason, provider=None, herdr=False, machine=None):
   lifetime = ["--transient", "-t", "15000"] if done else ["--sticky"]
   name = names.get(agent, agent.capitalize())
   request = "needs you" if herdr else "needs your input"
@@ -132,7 +182,9 @@ def show(agent, done, folder, detail, provider=None, herdr=False, machine=None):
     icon = ["--image", image]
   command = ["omarchy-notification-send", "--app-name", "Omarchy Agents", "-g", "󰚩",
              *icon, *lifetime, "--body-text", body, title]
-  focus = focus_action()
+  address = terminal_address()
+  workspace_event(address, reason)
+  focus = ["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{address}" }})'] if address else []
   if herdr:
     # Only the client that sent the event knows which pane to select.
     terminal = ["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"]
@@ -154,7 +206,8 @@ def herdr_notification(data):
   agent = data.get("agent") or "agent"
   if not re.fullmatch(r"[a-z0-9-]+", agent):
     return
-  show(agent, data["kind"] == "finished", data.get("workspace"), data.get("preview"),
+  done = data["kind"] == "finished"
+  show(agent, done, data.get("workspace"), data.get("preview"), "done" if done else "input",
        herdr=True, machine=data.get("machine"))
 
 
