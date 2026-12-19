@@ -9,6 +9,23 @@ const fs = require('fs')
 const network = requireFromRoot('shell/plugins/panels/network/Model.js')
 const panelSource = fs.readFileSync(root + '/shell/plugins/panels/network/Panel.qml', 'utf8')
 
+const failedHandler = panelSource.match(/function onConnectionFailed\(reason\) \{([\s\S]*?)\n {6}\}/)
+assert(failedHandler, 'network has a connection failure handler')
+let failedActions = 0
+const failureRoot = {
+  actionKind: 'connect', actionSsid: 'MixedAuth',
+  networkForSsid: ssid => ({ ssid }),
+  failNetworkAction: () => { failedActions++ },
+  shouldRepromptPassphrase: () => false
+}
+const handleFailure = new Function('root', 'row', 'wifiAction', 'reason', failedHandler[1])
+const failureAction = { running: true, connectionFailureReason: -1 }
+handleFailure(failureRoot, { net: { ssid: 'MixedAuth' } }, failureAction, 1)
+assertEqual(failedActions, 0, 'network keeps a CLI connect active during an intermediate band failure')
+assertEqual(failureAction.connectionFailureReason, 1, 'network retains the failure reason for the final CLI result')
+handleFailure(failureRoot, { net: { ssid: 'MixedAuth' } }, { running: false }, 1)
+assertEqual(failedActions, 1, 'network handles the final failure after the CLI exits')
+
 // scannerEnabled lives on a shared WifiDevice with no reference counting, so
 // the panel has to own what it enabled. Run the helper's own JavaScript against
 // stand-in devices: the two invariants it carries are that a closed panel never
@@ -522,8 +539,8 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
         print(r"Cafe\:2\\4:WPA2:2437 MHz")
         print("OpenNet:--:2412 MHz")
         print("SixOnly:WPA3:6455 MHz")
-        print("MixedPin:WPA3:6135 MHz")
-        print("MixedPin:WPA2:5200 MHz")
+        print("MixedAuth:WPA3:6135 MHz")
+        print("MixedAuth:WPA2:5200 MHz")
         print("-dash-net:WPA2:5180 MHz")
     else:
         print("*:Quattro:74:WPA2 WPA3:6135 MHz")
@@ -562,7 +579,6 @@ if stripped[:2] == ["connection", "show"]:
                 "11111111-1111-1111-1111-111111111111": ("Quattro", "wlan0"),
                 "33333333-3333-3333-3333-333333333333": ("Cafe:2\\4", ""),
                 "66666666-6666-6666-6666-666666666666": ("SixOnly", ""),
-                "77777777-7777-7777-7777-777777777777": ("MixedPin", ""),
                 "88888888-8888-8888-8888-888888888888": ("Quattro", "wlan1"),
                 "99999999-9999-9999-9999-999999999999": ("Office-5G", ""),
             }
@@ -570,12 +586,13 @@ if stripped[:2] == ["connection", "show"]:
             print(ssid_val)
             print(iface_val)
             raise SystemExit(0)
-        if field == "802-11-wireless-security.key-mgmt,802-11-wireless.band":
-            print("wpa-psk")
-            print("a" if uid == "77777777-7777-7777-7777-777777777777" else "")
-            raise SystemExit(0)
         if field == "802-11-wireless-security.key-mgmt":
-            print("wpa-psk")
+            if uid == "66666666-6666-6666-6666-666666666666" and os.environ.get("TEST_SAVED_SIXONLY_SAE") == "1":
+                print("sae")
+            elif uid == "66666666-6666-6666-6666-666666666666" and os.environ.get("TEST_SAVED_SIXONLY_EMPTY") == "1":
+                print("")
+            else:
+                print("wpa-psk")
             raise SystemExit(0)
         if field == "802-11-wireless.band":
             if uid == "55555555-5555-5555-5555-555555555555":
@@ -600,8 +617,6 @@ if stripped[:2] == ["connection", "show"]:
     print(r"Cafe\:2\\4:33333333-3333-3333-3333-333333333333:802-11-wireless:--:yes")
     if os.environ.get("TEST_SAVED_SIXONLY") == "1":
         print("SixOnly:66666666-6666-6666-6666-666666666666:802-11-wireless:--:no")
-    if os.environ.get("TEST_SAVED_MIXEDPIN") == "1":
-        print("MixedPin:77777777-7777-7777-7777-777777777777:802-11-wireless:--:yes")
     if os.environ.get("TEST_DUAL_WIFI") == "1":
         print("Quattro-wlan1:88888888-8888-8888-8888-888888888888:802-11-wireless:--:no")
     if os.environ.get("TEST_OFFICE_CONFLICT") == "1":
@@ -647,6 +662,13 @@ if stripped[:2] == ["connection", "modify"]:
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "up"]:
+    if os.environ.get("TEST_FAIL_ALL_APS") == "1":
+        sys.stderr.write("Error: Connection activation failed: AP unavailable\n")
+        raise SystemExit(4)
+    if os.environ.get("TEST_FAIL_FIRST_UP") == "1" and not read_s("first_up_failed", ""):
+        write_s("first_up_failed", "yes")
+        sys.stderr.write("Error: Connection activation failed: AP unavailable\n")
+        raise SystemExit(4)
     if os.environ.get("TEST_SLEEP_UP"):
         import time
         time.sleep(float(os.environ["TEST_SLEEP_UP"]))
@@ -800,13 +822,17 @@ assert {p["ssid"] for p in json.loads(sys.argv[1])} == {"Quattro", "Cafe:2\\4"}
 PY
 pass "wifi CLI list/scan deduplicates bands, unescapes SSIDs, and lists known profiles"
 
-# 5. Wi-Fi PSK connect: secret stays off argv, WPA3 selects sae, upgrades saved wpa-psk -> sae
+# 5. Wi-Fi PSK connect: secret stays off argv and saved security policies are preserved
 : >"$NET_STATE_DIR/nmcli.log"
 : >"$NET_STATE_DIR/nmcli_stdin.log"
 printf 'top-secret-psk\n' | wifi_cli connect SixOnly --password-stdin --json >/dev/null
 grep -q "top-secret-psk" "$NET_STATE_DIR/nmcli.log" && fail "wifi PSK secret leaked into nmcli argv"
 grep -q "connection.autoconnect no" "$NET_STATE_DIR/nmcli.log" || fail "new PSK profile must disable autoconnect until secret is saved"
-grep -q "wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" || fail "WPA3-only SSID should use sae"
+grep -q "wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" || fail "WPA3-only SSID must reject WPA2 downgrade"
+grep -q "ssid SixOnly .*802-11-wireless.band 6GHz" "$NET_STATE_DIR/nmcli.log" ||
+  fail "new profiles should prefer 6 GHz when available" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection modify uuid .* 802-11-wireless.band $" "$NET_STATE_DIR/nmcli.log" ||
+  fail "new profiles must clear the temporary band restriction after connecting" "$(cat "$NET_STATE_DIR/nmcli.log")"
 grep -q "set wifi-sec.psk top-secret-psk" "$NET_STATE_DIR/nmcli_stdin.log" || fail "PSK written via stdin"
 grep -q "set connection.autoconnect yes" "$NET_STATE_DIR/nmcli_stdin.log" && fail "autoconnect must not be set inside nmcli connection edit (triggers interactive save prompt)"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" || fail "autoconnect must be enabled via connection modify after connection up"
@@ -826,29 +852,72 @@ grep -Fxq "connection modify uuid 88888888-8888-8888-8888-888888888888 connectio
 
 : >"$NET_STATE_DIR/nmcli.log"
 printf 'upgraded-psk\n' | TEST_SAVED_SIXONLY=1 wifi_cli connect SixOnly --password-stdin --json >/dev/null
-grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" ||
-  fail "saved WPA2 profile should upgrade key-mgmt to sae for WPA3-only AP" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection up uuid 66666666-6666-6666-6666-666666666666" "$NET_STATE_DIR/nmcli.log" ||
+  fail "saved WPA2/WPA3-compatible profiles should be reused" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" &&
+  fail "saved profiles should retain WPA2/WPA3-compatible key management" "$(cat "$NET_STATE_DIR/nmcli.log")"
 grep -Fxq "connection modify uuid 66666666-6666-6666-6666-666666666666 connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" ||
   fail "connecting with an updated PSK must enable autoconnect on the reused profile"
 
 : >"$NET_STATE_DIR/nmcli.log"
-printf 'pinned-psk\n' | TEST_SAVED_MIXEDPIN=1 wifi_cli connect MixedPin --password-stdin --json >/dev/null
-grep -q "wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" &&
-  fail "5 GHz-pinned WPA2 profile must not switch to sae due to 6 GHz WPA3 AP" "$(cat "$NET_STATE_DIR/nmcli.log")"
+printf 'sae-profile-psk\n' | TEST_SAVED_SIXONLY=1 TEST_SAVED_SIXONLY_SAE=1 wifi_cli connect SixOnly --password-stdin --json >/dev/null
+grep -q "connection up uuid 66666666-6666-6666-6666-666666666666" "$NET_STATE_DIR/nmcli.log" ||
+  fail "saved SAE-only profiles should be reused" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt" "$NET_STATE_DIR/nmcli.log" &&
+  fail "saved SAE-only profiles must retain their security policy" "$(cat "$NET_STATE_DIR/nmcli.log")"
 
 : >"$NET_STATE_DIR/nmcli.log"
 status=0
-printf 'wrong-psk-value\n' | TEST_SAVED_SIXONLY=1 TEST_FAIL_UP=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
+printf 'wrong-psk-value\n' | TEST_SAVED_SIXONLY=1 TEST_SAVED_SIXONLY_EMPTY=1 TEST_FAIL_UP=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "failed saved-profile PSK update should exit 1" "got $status"
-grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt wpa-psk" "$NET_STATE_DIR/nmcli.log" ||
-  fail "failed saved-profile security change should roll back key-mgmt" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" ||
+  fail "profiles without key management should be initialized before activation" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 remove 802-11-wireless-security" "$NET_STATE_DIR/nmcli.log" ||
+  fail "failed initialization should restore an unsecured saved profile" "$(cat "$NET_STATE_DIR/nmcli.log")"
 grep -q "connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" && fail "failed saved-profile activation must keep autoconnect disabled"
-pass "wifi CLI connect keeps PSK off argv, respects pinned band security, and rolls back failed upgrades"
+pass "wifi CLI connect keeps PSK off argv, preserves saved security, and rolls back failed initialization"
 
 : >"$NET_STATE_DIR/nmcli.log"
 printf 'dash-secret\n' | wifi_cli connect --password-stdin -- -dash-net >/dev/null
 grep -q "ssid -dash-net" "$NET_STATE_DIR/nmcli.log" || fail "wifi connect handles leading-dash SSID after --"
-pass "wifi CLI connect supports SSIDs starting with a dash after --"
+grep -q "ssid -dash-net .*802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
+  fail "new profiles prefer 5 GHz when the SSID is available there" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection modify uuid .* 802-11-wireless.band $" "$NET_STATE_DIR/nmcli.log" ||
+  fail "5 GHz preference must be cleared after connecting" "$(cat "$NET_STATE_DIR/nmcli.log")"
+
+: >"$NET_STATE_DIR/nmcli.log"
+printf 'mixed-auth-secret\n' | wifi_cli connect MixedAuth --password-stdin >/dev/null
+grep -q "ssid MixedAuth .*wifi-sec.key-mgmt wpa-psk .*802-11-wireless.band 6GHz" "$NET_STATE_DIR/nmcli.log" ||
+  fail "WPA2/WPA3-compatible profiles should prefer 6 GHz and retain lower-band fallback" "$(cat "$NET_STATE_DIR/nmcli.log")"
+
+: >"$NET_STATE_DIR/nmcli.log"
+wifi_cli connect OpenNet >/dev/null
+grep -q "ssid OpenNet .*802-11-wireless.band bg" "$NET_STATE_DIR/nmcli.log" ||
+  fail "2.4 GHz should be selected when no faster band is visible" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection modify uuid .* 802-11-wireless.band $" "$NET_STATE_DIR/nmcli.log" ||
+  fail "2.4 GHz preference must be cleared after connecting" "$(cat "$NET_STATE_DIR/nmcli.log")"
+: >"$NET_STATE_DIR/nmcli.log"
+printf 'fallback-secret\n' | TEST_FAIL_FIRST_UP=1 wifi_cli connect MixedAuth --password-stdin >/dev/null
+python3 - "$NET_STATE_DIR/nmcli.log" <<'PY'
+import pathlib, sys
+lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
+ups = [i for i, line in enumerate(lines) if "connection up uuid" in line]
+clears = [i for i, line in enumerate(lines) if "802-11-wireless.band " in line and line.endswith("802-11-wireless.band ")]
+assert len(ups) == 2 and any(ups[0] < i < ups[1] for i in clears), lines
+assert not any("connection delete" in line for line in lines), lines
+PY
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+printf 'fallback-secret\n' | TEST_FAIL_ALL_APS=1 wifi_cli connect MixedAuth --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed automatic retry should exit 1" "got $status"
+python3 - "$NET_STATE_DIR/nmcli.log" <<'PY'
+import pathlib, sys
+lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
+assert sum("connection up uuid" in line for line in lines) == 2, lines
+assert any("connection delete uuid" in line for line in lines), lines
+assert not any("connection.autoconnect yes" in line for line in lines), lines
+PY
+pass "wifi CLI connect prefers 6, then 5, then 2.4 GHz and retries automatically after a preferred-band failure"
 
 # 6. Wi-Fi enterprise connect: succeeds without interactive edit save prompt, rolls back on failure
 : >"$NET_STATE_DIR/nmcli.log"

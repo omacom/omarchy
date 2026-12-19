@@ -997,6 +997,7 @@ Panel {
   }
 
   function runWifiCli(ssid, command, secret) {
+    wifiAction.connectionFailureReason = -1
     wifiAction.targetSsid = ssid
     wifiAction.sendSecret = secret !== undefined
     wifiAction.secret = secret !== undefined ? secret : ""
@@ -1049,6 +1050,7 @@ Panel {
     property string secret: ""
     property bool sendSecret: false
     property bool timedOut: false
+    property int connectionFailureReason: -1
     stdinEnabled: true
     stderr: StdioCollector { id: wifiActionStderr; waitForEnd: true }
     onStarted: {
@@ -1073,7 +1075,7 @@ Panel {
         // Give NetworkManager's own connectionFailed signal a short head start
         // so specific reasons (Wrong password, reprompt) win over a generic fallback.
         wifiActionFailDelay.failedSsid = ssid
-        wifiActionFailDelay.failedReason = errText.indexOf("Secrets were required") >= 0
+        wifiActionFailDelay.failedReason = connectionFailureReason !== -1 ? connectionFailureReason : errText.indexOf("Secrets were required") >= 0
           ? root.connectionFailReasons.NoSecrets
           : -1
         wifiActionFailDelay.restart()
@@ -1297,11 +1299,11 @@ Panel {
 
   Timer {
     id: actionTimeout
-    // Must outlast both NetworkManager's 25s supplicant timeout and
-    // omarchy-network-wifi's 28s nmcli wait + cleanup so the CLI settles and
+    // Must outlast the preferred-band attempt, automatic retry (28s each),
+    // and cleanup in omarchy-network-wifi so the CLI settles and
     // rolls back on its own; if this fires while wifiAction is still running,
     // signal SIGTERM and wait for cleanup to exit before releasing the action.
-    interval: 35000
+    interval: 70000
     repeat: false
     onTriggered: {
       if (!root.actionKind) return
@@ -2050,6 +2052,11 @@ Panel {
         // the connect started from this panel. Checked before
         // failNetworkAction, which clears the action state.
         var ours = root.actionKind === "connect" && root.actionSsid === (row.net.ssid || "")
+        // The CLI may retry on another band; its exit settles the whole action.
+        if (ours && wifiAction.running) {
+          wifiAction.connectionFailureReason = reason
+          return
+        }
         root.failNetworkAction(root.networkForSsid(row.net.ssid), reason)
         if (ours && root.shouldRepromptPassphrase(reason, row.requiresCredentials)) root.openPasswordPrompt(row.net.ssid)
       }
