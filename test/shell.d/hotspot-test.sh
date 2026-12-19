@@ -134,13 +134,15 @@ fi
 if [[ ${1:-} == "phy" ]]; then
   case ${2:-} in
     phy0)
-      printf '%s\n' 'Wiphy phy0' '  Band 1:' '  Band 2:' '    * AP'
+      # Band 3 is 60 GHz (nl80211_band + 1); must not be reported as 6 GHz.
+      printf '%s\n' 'Wiphy phy0' '  Band 1:' '  Band 2:' '  Band 3:' '    * AP'
       ;;
     phy1)
-      printf '%s\n' 'Wiphy phy1' '  Band 3:' '    * AP'
+      # Band 4 is 6 GHz (nl80211_band + 1).
+      printf '%s\n' 'Wiphy phy1' '  Band 4:' '    * AP'
       ;;
     '')
-      printf '%s\n' 'Wiphy phy0' '  Band 1:' '  Band 2:' '    * AP' 'Wiphy phy1' '  Band 3:' '    * AP'
+      printf '%s\n' 'Wiphy phy0' '  Band 1:' '  Band 2:' '  Band 3:' '    * AP' 'Wiphy phy1' '  Band 4:' '    * AP'
       ;;
     *) exit 1 ;;
   esac
@@ -317,6 +319,16 @@ if (( EUID != 0 )); then
   [[ $same_log != *"connection up omarchy-hotspot"* ]] || fail "an unchanged save does not restart the hotspot" "$same_log"
   pass "saving nothing the hotspot runs on leaves its clients connected"
   unset SSID_STATE
+
+  # Band 4 (6 GHz) on phy1 is reported as 6 GHz and accepted by apply, whereas
+  # Band 3 (60 GHz) on phy0 was rejected above.
+  : >"$NMCLI_LOG"
+  band6_status_out=$(SAVED_INTERFACE=wlan1 PATH="$STUB_BIN:$PATH" OMARCHY_PATH="$ROOT" bash "$ROOT/bin/omarchy-hotspot" status 2>/dev/null)
+  grep -qx $'ap_bands\t6' <<<"$band6_status_out" || fail "Band 4 reports 6 GHz in status" "$band6_status_out"
+  printf '%s\n' savedpassword | SAVED_INTERFACE=wlan1 PATH="$STUB_BIN:$PATH" OMARCHY_PATH="$ROOT" bash "$ROOT/bin/omarchy-hotspot" apply Shared 6 >"$TEST_TMP/band6-ok.out" 2>"$TEST_TMP/band6-ok.err" ||
+    fail "apply accepts 6 GHz on a Band 4 adapter" "$(<"$TEST_TMP/band6-ok.err")"
+  grep -Fq ' 802-11-wireless.band 6GHz ' "$NMCLI_LOG" || fail "apply writes NetworkManager's 6GHz band for a Band 4 adapter" "$(<"$NMCLI_LOG")"
+  pass "Band 4 enables 6 GHz hotspots while Band 3 (60 GHz) is ignored"
 else
   skip "running as root; apply would take the host hotspot lock"
   # Stand in for the profile apply would have saved; later tests read it.

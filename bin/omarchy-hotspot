@@ -130,9 +130,11 @@ ap_capable() {
 }
 
 # Bands the selected interface's PHY reports, comma-separated ("2.4,5").
-# `iw phy <phy> info` only exposes band presence, not per-band AP support, so this
-# over-approximates; an AP that fails on a reported band surfaces the real
-# NetworkManager reason instead of a silent fallback.
+# `iw phy <phy> info` numbers bands from nl80211_band + 1 (Band 1 = 2.4 GHz,
+# Band 2 = 5 GHz, Band 3 = 60 GHz, Band 4 = 6 GHz) and only exposes band
+# presence, not per-band AP support, so this over-approximates; an AP that
+# fails on a reported band surfaces the real NetworkManager reason instead of
+# a silent fallback.
 ap_bands() {
   local phy
   phy=$(phy_for_iface "$1") || return 0
@@ -141,7 +143,7 @@ ap_bands() {
     $1 == "Wiphy" { selected = ($2 == phy) }
     selected && /^[[:space:]]*Band 1:[[:space:]]*$/ { out = emit(out, "2.4") }
     selected && /^[[:space:]]*Band 2:[[:space:]]*$/ { out = emit(out, "5") }
-    selected && /^[[:space:]]*Band 3:[[:space:]]*$/ { out = emit(out, "6") }
+    selected && /^[[:space:]]*Band 4:[[:space:]]*$/ { out = emit(out, "6") }
     function emit(acc, band) {
       if (seen[band]) return acc
       seen[band] = 1
