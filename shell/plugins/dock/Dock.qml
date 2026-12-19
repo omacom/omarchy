@@ -317,6 +317,17 @@ Item {
   // A launcher loaded on demand reads closed for a moment between loading and
   // being opened, so only one still closed after that lets the dock go.
   onAppsOpenChanged: if (!appsOpen) Qt.callLater(function() { if (!root.appsOpen) root.appsScreen = null })
+  // Switching launchers puts away the one that was showing, which appsOpen and
+  // closeApps no longer follow.
+  property string shownLauncher: ""
+  onLauncherChanged: switchLauncher()
+
+  function switchLauncher() {
+    if (root.shownLauncher) {
+      if (root.shell && root.shell.isPluginOpen(root.shownLauncher)) root.shell.hide(root.shownLauncher)
+    } else if (appGrid.opened) appGrid.close()
+    root.shownLauncher = root.launcher
+  }
 
   // From a screen's dock, or from the focused screen when there is none.
   function toggleApps(window) {
@@ -436,6 +447,7 @@ Item {
   }
 
   Component.onCompleted: {
+    shownLauncher = launcher
     refresh()
     syncItemModel()
     Util.execDetached("omarchy-dock sync-glass")

@@ -268,6 +268,15 @@ vm.runInNewContext(['openApps', 'closeApps'].map(name =>
 appsCtx.openApps()
 assert(appGrid.opened && hidden[0] === 'omarchy.menu', 'opening the app grid hides the root menu')
 
+// Switching launchers puts the one that was open away.
+const switchCtx = { appGrid, root: { shownLauncher: '', launcher: 'acme.start-menu', shell: { isPluginOpen: id => id === 'acme.start-menu', hide(id) { hidden.push(id) } } } }
+vm.runInNewContext(dockQml.match(/function switchLauncher\(\) \{[\s\S]*?\n  \}/)[0], switchCtx)
+switchCtx.switchLauncher()
+assert(!appGrid.opened, 'switching from the grid to a launcher closes the grid')
+switchCtx.root.launcher = ''
+switchCtx.switchLauncher()
+assert(hidden.at(-1) === 'acme.start-menu' && switchCtx.root.shownLauncher === '', 'switching from a launcher to the grid hides the launcher')
+
 const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
 const scopedHide = shellQml.match(/_hide: (function\(requestedId\) \{[\s\S]*?\n      \}),/)[1]
 const hideCtx = {
