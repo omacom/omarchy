@@ -95,13 +95,44 @@ fi
 
 step="$1"
 
-# The battery service counts screen-on time for the power panel's usage history.
+# Some gmux panels stay lit with DPMS off. Save the raw brightness so an explicit wake can restore it.
+gmux_backlight=/sys/class/backlight/gmux_backlight
+gmux_saved="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-brightness-display-gmux"
+lock_file="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
+gmux_locked=0
+
+if [[ $step == "off" || $step == "on" ]]; then
+  # The battery service counts screen-on time for the power panel's usage history.
+  omarchy-shell -q battery screen "$step" >/dev/null 2>&1 &
+  # Only gmux blank and wake need to wait for an in-flight brightness change.
+  if [[ -d $gmux_backlight ]] && exec {lock_fd}>"$lock_file" && flock "$lock_fd"; then
+    gmux_locked=1
+  fi
+else
+  # Drop overlapping brightness key events so hardware key repeat does not glitch the OSD.
+  exec {lock_fd}>"$lock_file"
+  flock -n "$lock_fd" || exit 0
+fi
+
 if [[ $step == "off" ]]; then
-  omarchy-shell -q battery screen off >/dev/null 2>&1 &
   hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })' >/dev/null 2>&1
+  if (( gmux_locked )); then
+    # Keep the first saved level across repeated blanks and zero only after saving it.
+    if [[ ! -f $gmux_saved || ! -s $gmux_saved ]]; then
+      level=$(<"$gmux_backlight/brightness") && [[ $level =~ ^[1-9][0-9]*$ ]] || exit 0
+      printf '%s\n' "$level" >"$gmux_saved" || exit 0
+    fi
+    brightnessctl -d gmux_backlight set 0 >/dev/null
+  fi
   exit 0
 elif [[ $step == "on" ]]; then
-  omarchy-shell -q battery screen on >/dev/null 2>&1 &
+  # Restore before the early exit below: Hyprland's key_press_enables_dpms has
+  # usually lit the panel already by the time the wake runs.
+  if (( gmux_locked )) && [[ -f $gmux_saved && -s $gmux_saved ]]; then
+    # Keep the saved level when the restore fails so the next wake retries.
+    brightnessctl -d gmux_backlight set "$(<"$gmux_saved")" >/dev/null && rm -f "$gmux_saved"
+  fi
+
   # Skip the dispatch when every active display is already lit: a redundant
   # DPMS enable right after system resume forces another modeset, which blanks
   # the panel for a beat (visible flash at the unlock screen).
@@ -109,11 +140,6 @@ elif [[ $step == "on" ]]; then
   hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })' >/dev/null 2>&1
   exit 0
 fi
-
-# Drop overlapping brightness key events so concurrent invocations do not race.
-# Hardware key repeat present on some devices can otherwise glitch OSD rendering.
-exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
-flock -n "$lock_fd" || exit 0
 
 if use_apple_display; then
   if (( no_osd )); then
