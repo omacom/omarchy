@@ -22,6 +22,12 @@ read -r -d '' -a package_list <<<"$packages" || true
 printf -v packages_arg '%q ' "${package_list[@]}"
 packages_arg="${packages_arg% }"
 
+setup_app=""
+if [[ $desktop_id == "cursor" ]]; then
+  # A keybinding setup failure should not prevent Cursor from opening.
+  setup_app="(omarchy-setup-cursor-clipboard || true) && "
+fi
+
 # The subshell keeps & from backgrounding the package installation too.
 exec omarchy-launch-floating-terminal-with-presentation \
-  "echo ${install_message}; omarchy-pkg-add-curated ${packages_arg} && (setsid omarchy-launch-app -- gtk-launch ${desktop_id_arg} >/dev/null 2>&1 &)"
+  "echo ${install_message}; omarchy-pkg-add-curated ${packages_arg} && ${setup_app}(setsid omarchy-launch-app -- gtk-launch ${desktop_id_arg} >/dev/null 2>&1 &)"

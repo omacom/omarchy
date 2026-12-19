@@ -1,0 +1,12 @@
+[
+  {
+    "key": "ctrl+insert",
+    "command": "workbench.action.terminal.copySelection",
+    "when": "terminalFocus"
+  },
+  {
+    "key": "shift+insert",
+    "command": "workbench.action.terminal.paste",
+    "when": "terminalFocus"
+  }
+]

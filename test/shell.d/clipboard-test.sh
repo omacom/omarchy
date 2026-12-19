@@ -898,3 +898,163 @@ printf '[]\n' >"$sweep_hist"
 [[ ! -e $sweep_dir/kept.png && ! -e $sweep_dir/kept-kind.png ]] || fail "clipboard orphan sweep removes aged images after history is cleared"
 [[ $(<"$sweep_dir/recent.png") == "recent" ]] || fail "clipboard orphan sweep still preserves recent images on empty history"
 pass "clipboard orphan sweep cleans aged images when history is empty"
+
+require_command lua
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "universal clipboard routes Cursor only when its keybindings are enabled"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+
+local window = { class = "cursor", pid = 1, tags = {} }
+local marker_exists = false
+local profiles_exist = false
+local command_line = "/usr/bin/cursor\0"
+local template = assert(io.open(os.getenv("OMARCHY_PATH") .. "/default/cursor/clipboard-keybindings.json"))
+local original_keybindings = template:read("*a")
+template:close()
+local keybindings = original_keybindings
+local open = io.open
+io.open = function(path, mode)
+  if path:match("/omarchy/cursor%-clipboard$") then
+    return marker_exists and { close = function() end } or nil
+  end
+  if path:match("/Cursor/User/profiles$") then
+    return profiles_exist and { close = function() end } or nil
+  end
+  if path:match("/Cursor/User/keybindings%.json$") then
+    return keybindings and { read = function() return keybindings end, close = function() end } or nil
+  end
+  if path == "/proc/1/cmdline" then
+    return { read = function() return command_line end, close = function() end }
+  end
+  return open(path, mode)
+end
+
+local sent = {}
+hl = {
+  dispatch = function(event) sent[#sent + 1] = event end,
+  dsp = { send_key_state = function(event) return event end },
+  get_active_window = function() return window end,
+  timer = function(callback) callback() end,
+}
+local bindings = {}
+require("default.hypr.helpers")
+o.bind = function(keys, _, callback) bindings[keys] = callback end
+require("default.hypr.bindings.clipboard")
+
+local function expect(callback, mods, key)
+  sent = {}
+  callback()
+  assert(#sent == 2)
+  assert(sent[1].state == "down" and sent[2].state == "up")
+  for _, event in ipairs(sent) do
+    assert(event.mods == mods and event.key == key)
+  end
+end
+
+expect(bindings["SUPER + C"], "CTRL", "C")
+marker_exists = true
+expect(bindings["SUPER + C"], "CTRL", "Insert")
+expect(bindings["SUPER + V"], "SHIFT", "Insert")
+expect(o.universal_paste, "SHIFT", "Insert")
+command_line = "/usr/bin/cursor\0--disable-extensions\0"
+expect(o.universal_paste, "SHIFT", "Insert")
+for _, flag in ipairs({
+  "--profile=Work",
+  "--profile\0Work",
+  "--user-data-dir=/tmp/other-cursor",
+  "--user-data-dir\0/tmp/other-cursor",
+}) do
+  command_line = "/usr/bin/cursor\0" .. flag .. "\0"
+  expect(o.universal_paste, "CTRL", "V")
+end
+command_line = "/usr/bin/cursor\0"
+profiles_exist = true
+expect(o.universal_paste, "CTRL", "V")
+profiles_exist = false
+expect(o.universal_paste, "SHIFT", "Insert")
+-- Keep the marker present while simulating edits from Cursor.
+keybindings = original_keybindings:gsub("%[%s*", [[
+[
+  // Rules unrelated to the clipboard must stay valid.
+  {"key":"ctrl+l", "command":"custom.\u0063ommand",
+   "args":["https://a.test//b", {"text":"\"/* text */\uD83D\uDE80",}, false, null, -2.5e+3,],},
+]], 1):gsub("}%s*%]", "}, /* trailing comment */ ]")
+expect(o.universal_paste, "SHIFT", "Insert")
+
+for _, edited in ipairs({
+  original_keybindings:gsub("workbench.action.terminal.paste", "-workbench.action.terminal.paste"),
+  original_keybindings:gsub('"shift%+insert"', '"alt+insert"'),
+  original_keybindings:gsub('(%{%s*"key": "shift%+insert".-})', "/* %1 */"):gsub("},%s*/%*", "} /*"),
+  original_keybindings:gsub("%[%s*", '[{"key":"CTRL + Insert ctrl+x","command":"custom.chord"},', 1),
+  original_keybindings:gsub("%[%s*", '[{"key":"shift+insert","command":"custom.paste"},', 1),
+  original_keybindings:gsub('(%[%s*)', '%1{"key":"a", "args":01},', 1),
+  original_keybindings .. " /* unfinished comment",
+  original_keybindings .. "garbage",
+  "[]",
+}) do
+  keybindings = edited
+  expect(o.universal_paste, "CTRL", "V")
+  expect(bindings["SUPER + C"], "CTRL", "C")
+end
+keybindings = nil
+expect(o.universal_paste, "CTRL", "V")
+keybindings = original_keybindings
+expect(o.universal_paste, "SHIFT", "Insert")
+window = { class = "foot", tags = { "terminal*" } }
+expect(bindings["SUPER + C"], "CTRL SHIFT", "C")
+window = nil
+expect(o.universal_paste, "CTRL", "V")
+LUA
+pass "universal clipboard dispatches the expected shortcuts for Cursor and other surfaces"
+
+export XDG_CONFIG_HOME="$TMPDIR/cursor-config" XDG_STATE_HOME="$TMPDIR/cursor-state"
+cursor_user_dir="$XDG_CONFIG_HOME/Cursor/User"
+cursor_keys="$cursor_user_dir/keybindings.json"
+cursor_marker="$XDG_STATE_HOME/omarchy/cursor-clipboard"
+cursor_setup="$ROOT/bin/omarchy-setup-cursor-clipboard"
+
+mkdir -p "$cursor_user_dir/profiles/work"
+cat >"$cursor_keys" <<'JSONC'
+[
+  // Preserve comments, escaped quotes, and URL strings.
+  {"key": "ctrl+x", "command": "editor.action.cut", "args": {"text": "https://a.test/\"/*x*/",}},
+] // Keep this end-of-file comment.
+JSONC
+cp "$cursor_keys" "$TMPDIR/cursor-original-keybindings"
+cp "$cursor_keys" "$cursor_user_dir/profiles/work/keybindings.json"
+"$cursor_setup"
+cmp "$TMPDIR/cursor-original-keybindings" "$cursor_keys"
+cmp "$TMPDIR/cursor-original-keybindings" "$cursor_user_dir/profiles/work/keybindings.json"
+[[ ! -e $cursor_marker ]] || fail "Cursor setup skips all writes when a Profile exists"
+rm -rf -- "$cursor_user_dir/profiles"
+
+for content in '[{"key":"Shift + Insert", "command":"custom.paste"}]' '[{"key":"ctrl+insert ctrl+k", "command":"custom.chord"}]' '[,]'; do
+  printf '%s\n' "$content" >"$cursor_keys"
+  "$cursor_setup"
+  [[ $(<"$cursor_keys") == "$content" && ! -e $cursor_marker ]] ||
+    fail "Cursor setup preserves conflicting or invalid keybindings"
+done
+
+mv "$TMPDIR/cursor-original-keybindings" "$TMPDIR/cursor-linked-keys"
+rm -- "$cursor_keys"
+ln -s "$TMPDIR/cursor-linked-keys" "$cursor_keys"
+cp "$cursor_keys" "$TMPDIR/cursor-original-keybindings"
+"$cursor_setup"
+[[ -L $cursor_keys && -f $cursor_marker ]] || fail "Cursor setup preserves symlinks and enables routing"
+cmp "$TMPDIR/cursor-original-keybindings" "$TMPDIR/cursor-linked-keys.omarchy-backup"
+rg -Fq 'https://a.test/\"/*x*/' "$cursor_keys" || fail "Cursor JSONC update preserves the original binding"
+rg -Fq '// Keep this end-of-file comment.' "$cursor_keys" || fail "Cursor JSONC update preserves comments"
+rg -Fq 'workbench.action.terminal.copySelection' "$cursor_keys" || fail "Cursor setup adds the copy binding"
+rg -Fq 'workbench.action.terminal.paste' "$cursor_keys" || fail "Cursor setup adds the paste binding"
+
+cp "$cursor_keys" "$TMPDIR/cursor-configured-keybindings"
+"$cursor_setup" --disable
+[[ ! -e $cursor_marker ]] || fail "Disabling Cursor setup removes its routing marker"
+cmp "$TMPDIR/cursor-configured-keybindings" "$cursor_keys"
+"$cursor_setup"
+cmp "$TMPDIR/cursor-configured-keybindings" "$cursor_keys"
+[[ ! -e $TMPDIR/cursor-linked-keys.omarchy-backup.1 ]] || fail "Existing Cursor rules do not require another write"
+[[ -f $cursor_marker ]] || fail "Cursor setup reenables routing with existing rules"
+printf '[]\n' >"$cursor_keys"
+"$cursor_setup"
+[[ $(<"$cursor_keys") == '[]' ]] || fail "Cursor setup preserves later edits"
+pass "Cursor setup respects custom Profiles, conflicts, and later edits"

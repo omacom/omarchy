@@ -55,6 +55,9 @@ if omarchy-cmd-missing "$editor"; then
     emacs) omarchy-install-editor-emacs ;;
     nvim) echo "Installing $name..."; omarchy-pkg-add neovim ;;
     esac || exit 1
+    if [[ $selection == "cursor" ]]; then
+      omarchy-setup-cursor-clipboard || true
+    fi
   fi
 fi
 
