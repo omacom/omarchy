@@ -656,3 +656,19 @@ chmod +x "$usage_dir/bin/systemctl"
 s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"
+
+# Reconnect the charger during the last interval, after the first battery sample.
+cat >"$usage_dir/bin/sleep" <<'STUB'
+#!/bin/bash
+echo 1 >"$OMARCHY_POWER_SUPPLY_PATH/AC/online"
+echo Charging >"$OMARCHY_POWER_SUPPLY_PATH/BAT0/status"
+echo 30000000 >"$OMARCHY_POWER_SUPPLY_PATH/BAT0/power_now"
+STUB
+chmod +x "$usage_dir/bin/sleep"
+ac_usage=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --light-seconds 1 --skip-heavy --skip-sleep --yes)
+grep -q 'external power was detected' <<<"$ac_usage" || fail "battery-usage checks power at the final sample" "$ac_usage"
+grep -q 'Light load.*unmeasured' <<<"$ac_usage" || fail "battery-usage discards a load interrupted by charging" "$ac_usage"
+if grep -q 'from full' <<<"$ac_usage"; then
+  fail "battery-usage does not estimate runtime from charging watts" "$ac_usage"
+fi
+pass "omarchy-battery-usage discards a load interrupted by charging"

@@ -406,13 +406,16 @@ measure_load_phase() {
   start_us=$(read_uptime_us)
 
   local samples=()
-  local ac_seen=false
+  PHASE_AC_WARNING=false
   local elapsed=0
   local p_uw live_w phase_state
 
-  while (( elapsed < duration_s )); do
+  # Check the source for every sample, including the one after the last sleep.
+  # Charging watts can look like draw, and AC also skews the energy delta.
+  while true; do
     if is_on_external_power; then
-      ac_seen=true
+      PHASE_AC_WARNING=true
+      break
     fi
 
     if p_uw=$(read_battery_power_uw) && (( p_uw > 0 )); then
@@ -422,6 +425,10 @@ measure_load_phase() {
       fi
     else
       live_w=""
+    fi
+
+    if (( elapsed >= duration_s )); then
+      break
     fi
 
     if (( elapsed < settle_s )); then
@@ -446,13 +453,13 @@ measure_load_phase() {
     elapsed=$(( elapsed + step ))
   done
 
-  if p_uw=$(read_battery_power_uw) && (( p_uw > 0 )); then
-    live_w=$(awk -v uw="$p_uw" 'BEGIN { printf "%.2f", uw / 1000000 }')
-    samples+=("$live_w")
-  fi
-
   if [[ -t 1 ]]; then
     printf '\r\033[K'
+  fi
+
+  if [[ $PHASE_AC_WARNING == "true" ]]; then
+    PHASE_WATTS=0
+    return 0
   fi
 
   local end_energy end_now_uwh end_full_uwh end_us
@@ -460,7 +467,6 @@ measure_load_phase() {
   IFS=$'\t' read -r end_now_uwh end_full_uwh <<<"$end_energy"
   end_us=$(read_uptime_us)
 
-  PHASE_AC_WARNING=$ac_seen
   if (( ${#samples[@]} > 0 )); then
     PHASE_WATTS=$(printf '%s\n' "${samples[@]}" | median_number)
   else
