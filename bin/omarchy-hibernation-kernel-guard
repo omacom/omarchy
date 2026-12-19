@@ -17,6 +17,9 @@ case ${1:-} in
     # ALPM passes every matching path. A second installed kernel is harmless.
     grep -Fx -- "$builtin" >/dev/null || exit 0
     ;;
+  --pause)
+    # The caller has already decided hibernation can't resume the image.
+    ;;
   *) exit 2 ;;
 esac
 

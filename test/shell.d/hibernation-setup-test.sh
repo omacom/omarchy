@@ -511,3 +511,73 @@ rm "$efivars/BootNext-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 [[ $(entry find 7.3.6-17-omarchy) == "$snapshot" ]] || fail "without BootNext the entry is offered"
 rm "$efivars/BootCurrent-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 pass "a pending BootNext for another entry withholds the Limine one-shot"
+
+# The sleep hook, run through the real entry command against the fixture.
+sleep_hook=$rtmp/resume-sleep-hook
+marker=$rtmp/resume-oneshot-marker
+sed -e "s|^marker=.*|marker=$marker|" -e "s|^lock=.*|lock=$OMARCHY_HIBERNATION_RESUME_LOCK|" -e "s|^entry_command=.*|entry_command=$ROOT/bin/omarchy-hibernation-resume-entry|" \
+  -e "s|^guard_command=.*|guard_command=$rtmp/bin/omarchy-hibernation-kernel-guard|" \
+  "$ROOT/default/systemd/system-sleep/omarchy-hibernation-resume-kernel" >"$sleep_hook"
+hook() {
+  env PATH="$rtmp/bin:$ROOT/bin:$PATH" OMARCHY_LIMINE_ESP="$esp" OMARCHY_EFIVARS_DIR="$efivars" FAKE_UNAME="${RUNNING:-7.3.6-17-omarchy}" \
+    SYSTEMD_SLEEP_ACTION="${2:-}" bash "$sleep_hook" "$1" suspend
+}
+for action in hibernate hybrid-sleep; do
+  hook pre "$action"
+  [[ $(entry pending) == "$snapshot" && $(<"$marker") == "$snapshot" ]] || fail "$action sets the one-shot when the next kernel differs" "$(entry pending)"
+  hook post "$action"
+  [[ -z $(entry pending) && ! -e $marker ]] || fail "waking without a reboot clears the one-shot we set after $action"
+done
+hook pre suspend
+[[ -z $(entry pending) && ! -e $marker ]] || fail "plain suspend sets no one-shot"
+RUNNING=7.3.6-18-omarchy hook pre hibernate
+[[ -z $(entry pending) && ! -e $marker ]] || fail "no one-shot when the next boot loads the running kernel"
+# Another tool's one-shot (omarchy-boot-sync's restore boot) is never ours to clear.
+entry set omarchy-restore
+hook post hibernate
+[[ $(entry pending) == omarchy-restore ]] || fail "post leaves a one-shot it did not set" "$(entry pending)"
+hook pre hibernate
+entry set omarchy-restore
+hook post hibernate
+[[ $(entry pending) == omarchy-restore && ! -e $marker ]] || fail "post leaves a one-shot that replaced ours" "$(entry pending)"
+entry clear
+pass "the sleep hook sets the one-shot for hibernate and hybrid-sleep and clears only its own"
+
+# A one-shot that can't be written can't veto this hibernation, so once the
+# running kernel is replaced the hook pauses the later ones.
+rm -f "$policy"
+DD_FAIL=1 hook pre hibernate
+[[ -z $(entry pending) && ! -e $marker ]] || fail "a failed one-shot leaves nothing set and no marker"
+grep -Fxq "AllowHibernation=no" "$policy" || fail "a one-shot that fails to write pauses hibernation for later sleeps"
+rm -f "$policy"
+hook pre hibernate
+[[ ! -e $policy ]] || fail "a one-shot that is written does not pause hibernation"
+hook post hibernate
+# No entry at sleep time (it went without a config change, or BootNext was set by hand).
+RUNNING=7.3.6-99-omarchy hook pre hibernate
+[[ -z $(entry pending) && ! -e $marker ]] || fail "no entry leaves nothing set and no marker"
+grep -Fxq "AllowHibernation=no" "$policy" || fail "no entry at hibernate time pauses hibernation for later sleeps"
+rm -f "$policy"
+# A non-default kernel that is still installed can be picked at boot by hand.
+for running in 7.3.6-99-omarchy 7.3.6-17-omarchy; do
+  mkdir -p "$rtmp/usr/lib/modules/$running"
+  touch "$rtmp/usr/lib/modules/$running/modules.builtin"
+done
+RUNNING=7.3.6-99-omarchy hook pre hibernate
+[[ ! -e $policy ]] || fail "no entry for an installed non-default kernel keeps hibernation"
+DD_FAIL=1 hook pre hibernate
+[[ ! -e $policy && -z $(entry pending) ]] || fail "a failed one-shot for an installed kernel keeps hibernation"
+rm -rf "$rtmp/usr/lib/modules/7.3.6-99-omarchy" "$rtmp/usr/lib/modules/7.3.6-17-omarchy"
+pass "the sleep hook pauses hibernation when the one-shot cannot be written or no entry is found, once the kernel is replaced"
+
+# Reconcile's probe holds the lock while it sets and clears the variable.
+rm -f "$rtmp/locked"
+flock "$OMARCHY_HIBERNATION_RESUME_LOCK" bash -c 'touch "$1"; sleep 1' _ "$rtmp/locked" &
+until [[ -e $rtmp/locked ]]; do sleep 0.05; done
+start=${EPOCHREALTIME/./}
+hook pre hibernate
+(( ${EPOCHREALTIME/./} - start > 500000 )) || fail "the sleep hook waits while the probe holds the lock"
+wait
+[[ $(entry pending) == "$snapshot" ]] || fail "the sleep hook sets the one-shot once the lock is free"
+hook post hibernate
+pass "the sleep hook waits for the probe's lock"
