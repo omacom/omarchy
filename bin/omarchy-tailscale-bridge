@@ -93,6 +93,13 @@ profile_login_server() {
   custom_login_server "$url"
 }
 
+# The control server a signed-in bridge is on, as its own tailscaled reports it,
+# or nothing when it can't say. What the bridge is on beats any saved guess.
+bridge_control_url() {
+  timeout 5 tailscale --socket="$(socket "$1")" debug prefs 2>/dev/null |
+    jq -r '.ControlURL // empty' 2>/dev/null || true
+}
+
 # tailscale up's flags for a bridge, signing in to the given control server.
 # tailscaled refuses to move signed-in state to another server unless told to
 # sign in again.
@@ -464,23 +471,6 @@ add() {
   name=$(slug "$tailnet")
   [[ -n $name ]] || { echo "No tailnet given." >&2; exit 1; }
 
-  # Named, else the one this bridge signed in to before, else its account's.
-  # Naming another server than the one the bridge is on signs it in again.
-  local saved="" reauth=""
-  if [[ -f $STATE_ROOT/$name/env ]]; then
-    saved=$(bridge_login_server "$name")
-  fi
-  if [[ -n $login_server ]]; then
-    if [[ -f $STATE_ROOT/$name/tailscaled.state && $(custom_login_server "$login_server") != "$saved" ]]; then
-      reauth="reauth"
-    fi
-  else
-    login_server="$saved"
-  fi
-  if [[ -z $login_server ]]; then
-    login_server=$(profile_login_server "$tailnet")
-  fi
-
   account=$(tailscale switch --list --json 2>/dev/null | jq -r --arg t "$tailnet" 'first(.[] | select(.tailnet == $t) | .account) // empty' || true)
 
   local rules_before
@@ -499,6 +489,29 @@ add() {
   # shellcheck disable=SC2046
   systemctl --user enable --now $(units "$name") || add_failed "$name" "$attempt"
   wait_for_socket "$(socket "$name")" || true
+
+  # The server a signed-in bridge is on: what its tailscaled says, else what was
+  # saved, where nothing means Tailscale's own. Naming another one signs it in
+  # again. A bridge never signed in takes the server its account here uses.
+  local signed_in="" current="" reauth=""
+  if [[ -f $STATE_ROOT/$name/tailscaled.state ]]; then
+    signed_in=1
+    current=$(bridge_control_url "$name")
+    if [[ -n $current ]]; then
+      current=$(custom_login_server "$current")
+    else
+      current=$(bridge_login_server "$name")
+    fi
+  fi
+  if [[ -n $login_server ]]; then
+    if [[ -n $signed_in && $(custom_login_server "$login_server") != "$current" ]]; then
+      reauth="reauth"
+    fi
+  elif [[ -n $signed_in ]]; then
+    login_server="$current"
+  else
+    login_server=$(profile_login_server "$tailnet")
+  fi
 
   status=$(bridge_status "$name" || true)
   if [[ -z $reauth && $(jq -r '"\(.BackendState) \(.CurrentTailnet.Name)"' <<<"$status") == "Running $tailnet" ]]; then

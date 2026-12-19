@@ -861,6 +861,9 @@ if [[ $1 == --socket=* ]]; then
   elif [[ $1 == logout ]]; then
     : >"$HOME/bridge-logged-out"
     exit 0
+  elif [[ $1 == debug && $2 == prefs ]]; then
+    printf '{"ControlURL":"%s"}\n' "${STUB_BRIDGE_CONTROL:-}"
+    exit 0
   fi
 elif [[ $1 == status ]]; then
   echo '{"BackendState":"Running","CurrentTailnet":{"Name":"dhh.github"}}'
@@ -1023,6 +1026,23 @@ grep -qF -- '--login-server=https://controlplane.tailscale.com --force-reauth' "
   fail "bridge add signs in again to move a bridge to another control server" "$(<"$direct_home/up.log")"
 ! grep -q '^LOGIN_SERVER=' "$direct_home/state/omarchy/tailscale-bridges/hs.example.net/env" ||
   fail "a bridge back on Tailscale forgets its old control server"
+# The server a bridge is on is what its own tailscaled says, not a profile that
+# happens to share the tailnet's name: a Tailscale bridge stays on Tailscale,
+# and naming the Headscale server then signs it in again.
+lookalike="$direct_home/state/omarchy/tailscale-bridges/headscale.example.org"
+rm -rf "$lookalike"
+mkdir -p "$lookalike"
+printf 'TAILNET=headscale.example.org\nPORT=1077\n' >"$lookalike/env"
+echo '{}' >"$lookalike/tailscaled.state"
+STUB_BRIDGE_CONTROL=https://controlplane.tailscale.com joined=headscale.example.org bridge_add headscale.example.org
+! grep -q '^LOGIN_SERVER=' "$lookalike/env" ||
+  fail "a bridge on Tailscale isn't saved with a lookalike profile's server" "$(<"$lookalike/env")"
+STUB_BRIDGE_CONTROL=https://controlplane.tailscale.com joined=headscale.example.org bridge_add headscale.example.org --login-server https://hs.example.org
+grep -qF -- '--login-server=https://hs.example.org --force-reauth' "$direct_home/up.log" ||
+  fail "naming another server than the one a bridge is on signs it in again" "$(<"$direct_home/up.log")"
+STUB_BRIDGE_CONTROL=https://hs.example.org joined=headscale.example.org bridge_add headscale.example.org --login-server https://hs.example.org
+[[ ! -s $direct_home/up.log ]] ||
+  fail "naming the server a bridge is already on leaves it signed in" "$(<"$direct_home/up.log")"
 bad_status=0
 HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" PATH="$direct_bin:$PATH" \
   "$ROOT/bin/omarchy-tailscale-bridge" add --login-server 'https://hs.example.net\' >/dev/null 2>&1 || bad_status=$?
