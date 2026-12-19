@@ -56,7 +56,8 @@ while (( $# > 0 )); do
     echo
     echo "Sets up the OpenSSH server, opens the SSH port in the UFW firewall,"
     echo "and authorizes an SSH key (from GitHub, pasted, or passed via --key)."
-    echo "Running it again authorizes another key."
+    echo "Running it again authorizes another key. Keys from GitHub stay in step"
+    echo "with the account: ones deleted there are removed (omarchy security ssh sync)."
     echo
     echo "Passing --key or --gh-keys skips the prompts, so the command can run"
     echo "unattended from a script or a fresh machine's first login."
@@ -136,34 +137,6 @@ authorize_key() {
   fi
 }
 
-authorize_keys_from_github() {
-  local username="$1" keys added=0
-
-  if ! valid_github_user "$username"; then
-    echo -e "\e[31mInvalid GitHub username '$username'.\e[0m" >&2
-    exit 1
-  fi
-
-  echo "Fetching keys from https://github.com/$username.keys..."
-  if ! keys=$(curl -fsSL "https://github.com/$username.keys") || [[ -z $keys ]]; then
-    echo -e "\e[31mCould not fetch any SSH keys for GitHub user '$username'.\e[0m" >&2
-    exit 1
-  fi
-
-  while IFS= read -r key; do
-    key="${key%$'\r'}"
-    [[ -z $key ]] && continue
-    if authorize_key "$key"; then
-      added=$((added + 1))
-    fi
-  done <<<"$keys"
-
-  if (( added == 0 )); then
-    echo -e "\e[31mNo valid SSH keys found for GitHub user '$username'.\e[0m" >&2
-    exit 1
-  fi
-}
-
 prompt_for_github_user() {
   local username
 
@@ -173,7 +146,7 @@ prompt_for_github_user() {
     exit 1
   fi
 
-  authorize_keys_from_github "$username"
+  omarchy-security-ssh-sync "$username"
 }
 
 authorize_pasted_key() {
@@ -239,7 +212,7 @@ setup_sshd() {
   if [[ -n $KEY ]]; then
     authorize_key "$KEY" || exit 1
   elif [[ -n $GITHUB_USER ]]; then
-    authorize_keys_from_github "$GITHUB_USER"
+    omarchy-security-ssh-sync "$GITHUB_USER"
   else
     from_github=$(omarchy-i18n sshd.keyFromGithub)
     paste_key=$(omarchy-i18n sshd.keyPaste)

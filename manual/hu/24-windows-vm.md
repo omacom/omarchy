@@ -1,32 +1,32 @@
 # Windows VM
 
-Ha van egy Windows-program, amire feltétlenül szükséged van, mint például a Microsoft Office, futtathatod a Windows 11-et egy virtuális gépben (VM) közvetlenül az Omarchy asztalodon. Hétköznapi alkalmazásokhoz készült: nincs GPU passthrough, így játékra vagy videóvágásra nem alkalmas. Csak x86_64 gépeken érhető el.
+Ha van egy Windows-program, amelyre feltétlenül szükséged van, például a Microsoft Office, a Windows 11-et virtuális gépben (VM) futtathatod közvetlenül az Omarchy asztalodon. Hétköznapi alkalmazásokhoz való: nincs GPU passthrough, ezért játékra és videószerkesztésre nem alkalmas. Elérhető x86_64 és aarch64 gépeken (aarch64-en a Windows 11 on Arm telepítésével, beleértve az Omarchy-t futtató Apple Silicon Mac gépeket is).
 
 ## Telepítés
 
-Mielőtt elkezded, ellenőrizz két dolgot:
+Mielőtt elkezdenéd, ellenőrizz két dolgot:
 
-- **Virtualizáció.** A gépednek szüksége van a KVM-re, a Linuxba beépített virtualizációra, amelyet a legtöbb gép támogat. Néha ki van kapcsolva a BIOS-ban, és a telepítő szólni fog, ha így van.
-- **Lemezterület.** Annyira van szükséged, amennyit a Windowsnak adsz, plusz körülbelül 10GB magának az image-nek.
+- **Virtualizáció.** A gépednek szüksége van a KVM-re, a Linuxba beépített virtualizációra, amelyet a legtöbb gép támogat. x86_64-en ez néha ki van kapcsolva a BIOS-ban; aarch64-en a Linuxnak hypervisor módhoz (EL2) való hozzáféréssel kell elindulnia. A telepítő szólni fog, ha a KVM nem érhető el.
+- **Lemezterület.** Annyira van szükséged, amennyit a Windowsnak adsz, plusz körülbelül 10GB-ra magának a lemezképnek.
 
 Ezután:
 
-1. Válaszd az _Install > Windows_ elemet az Omarchy menüből (`Super + Space`).
-2. Add meg, mennyi RAM-ot, hány CPU-magot és mennyi lemezterületet adsz át neki (64GB vagy több az ésszerű minimum).
-3. Válassz egy Windows felhasználónevet és jelszót. Ha üresen hagyod őket, `docker` / `admin` lesz az eredmény.
-4. Várj a letöltésre. 10-15 perc normális, és a folyamatot követheted a böngészőben a `http://127.0.0.1:8006` címen. A böngésző ugyanazt a felhasználónevet és jelszót kéri, mielőtt megnyitná a konzolt.
+1. Válaszd az _Install > Windows_ lehetőséget az Omarchy menüből (`Super + Space`).
+2. Add meg, mennyi RAM-ot, hány CPU-magot és mennyi lemezterületet adsz át neki (ésszerű minimum a 64GB vagy több).
+3. Válassz egy Windows-felhasználónevet és -jelszót. Ha üresen hagyod őket, a `docker` / `admin` párost kapod.
+4. Várd meg a letöltést. A 10-15 perc normális, a folyamatot pedig a böngészőben követheted a `http://127.0.0.1:8006` címen. A böngésző ugyanazt a felhasználónevet és jelszót kéri, mielőtt megnyitná a konzolt.
 
-![Windows asztal nyitott Outlookkal, ablakban futva az Omarchy felületén](images/windows-vm.webp)
+![Windows-asztal az Outlookkal megnyitva, egy ablakban futva az Omarchy-n](images/windows-vm.webp)
 
 ## Használat
 
-Miután települt, indítsd el a _Windows_ elemet az Omarchy menüből (`Super + Space`). Ez elindítja a VM-et, ha még nem fut, és teljes képernyőn csatlakozik hozzá RDP-n keresztül, ami a Windows saját távoli asztal protokollja. Hidegindításkor adj neki 15-30 másodpercet.
+Ha telepítve van, indítsd el a _Windows_ elemet az Omarchy menüből (`Super + Space`). Ez elindítja a VM-et, ha még nem fut, és teljes képernyőn kapcsolódik hozzá RDP-n, a Windows saját távoli asztali protokollján keresztül. Hidegindításkor adj neki 15-30 másodpercet.
 
-A munkamenet átviszi a hangot, a mikrofonodat és egy megosztott vágólapot, így a szöveg másolása Linux és Windows között egyszerűen működik. A felbontás követi az ablakodat, és az Omarchy átadja a kijelződ méretezését, így HiDPI képernyőn sem lesz homályos katyvasz.
+A munkamenet átviszi a hangot, a mikrofonodat és egy megosztott vágólapot, így a szöveg másolása Linux és Windows között egyszerűen működik. A felbontás követi az ablakodat, az Omarchy pedig átadja a kijelződ méretezését, így HiDPI képernyőn sem lesz belőle homályos katyvasz.
 
-Amikor bezárod az ablakot, a VM automatikusan leáll. Ha inkább futva hagynád, mondjuk dolgozik ott bent valami, ehelyett a `omarchy windows vm launch --keep-alive` paranccsal indítsd el.
+Amikor bezárod az ablakot, a VM automatikusan leáll. Ha inkább futva hagynád, mondjuk valami dolgozik benne a háttérben, akkor helyette az `omarchy windows vm launch --keep-alive` paranccsal indítsd el.
 
-A többi vezérlő ugyanennél a parancsnál található:
+A többi vezérlés ugyanezen a parancson érhető el:
 
 ```bash
 omarchy windows vm status    # is it running?
@@ -36,22 +36,22 @@ omarchy windows vm launch    # start and connect
 
 ## Fájlok megosztása
 
-A home könyvtáradban lévő `~/Windows` könyvtár automatikusan meg van osztva a VM-mel. Oda tegyél fájlokat, ha azt akarod, hogy a Windows hozzáférjen. A VM saját virtuális lemeze a `~/.windows` alatt található.
+A home könyvtáradban lévő `~/Windows` könyvtár automatikusan meg van osztva a VM-mel. Tégy oda fájlokat, ha azt akarod, hogy a Windows hozzájuk férjen. A VM saját virtuális lemeze a `~/.windows` alatt található.
 
-A Windows semmi máshoz nem fér hozzá a fájlrendszereden, így biztonságban vagy a Windows oldalán lévő bármilyen csúnyaságtól. A hálózatodon semmi sem érheti el a Windowst sem: a portjai csak localhoston válaszolnak, és a 8006-os porton lévő webes konzol a Windows felhasználónevet és jelszót kéri, így egy másik helyi fiók nem tudja vezérelni a VM-et.
+A Windows semmi máshoz nem fér hozzá a fájlrendszereden, így biztonságban vagy mindenféle windowsos undokságtól. A hálózatodon semmi sem érheti el a Windowst sem: a portjai csak localhoston válaszolnak, a 8006-os porton lévő webes konzol pedig kéri a Windows-felhasználónevet és -jelszót, így egy másik helyi fiók nem tudja vezérelni a VM-et.
 
-Mindkét mappa lehet symlink saját tulajdonú könyvtárakra, ami hasznos, ha a virtuális lemezt egy nagyobb meghajtón akarod tartani. A telepítő azon a fájlrendszeren méri a szabad helyet, amely ténylegesen a `~/.windows` mappát tartalmazza. Tartsd a kettőt külön könyvtárként, és ne tedd egyiket a másikba: az eltávolítás kiüríti a lemezkönyvtárat, és megtartja a megosztottat, és az Omarchy nem hajlandó semmit eltávolítani, ha nem tudja megkülönböztetni a kettőt.
+Mindkét mappa lehet symlink a saját könyvtáraidra, ami hasznos, ha a virtuális lemezt egy nagyobb meghajtón akarod tartani. A telepítő azon a fájlrendszeren méri a szabad helyet, amelyen a `~/.windows` ténylegesen található. Tartsd a kettőt külön könyvtárként, és ne tedd egyiket a másikba: az eltávolítás kiüríti a lemezt tartalmazó könyvtárat, a megosztottat pedig meghagyja, az Omarchy pedig nem hajlandó bármit is eltávolítani, ha nem tudja megkülönböztetni a kettőt.
 
 ## Licencelés
 
-A telepített verzió a Windows 11 Pro, aktiválatlanul. Saját licenckulcsra lesz szükséged a zárt funkciók használatához.
+A telepített verzió a Windows 11 Pro, aktiválatlanul. A saját licenckulcsodra lesz szükséged a licenchez kötött funkciók használatához.
 
-Ha ezt a számítógépet Windowsszal szállították, az OEM kulcs az Omarchy telepítése után is ott van a firmware-ben. Írasd ki a `omarchy windows key` paranccsal. Ez a kulcs ehhez a géphez kötött. Aktiválni fogja az erre a hardverre újratelepített Windowst, de a VM-et általában nem.
+Ha ez a számítógép Windowsszal érkezett, az OEM-kulcs az Omarchy telepítése után is ott marad a firmware-ben. Az `omarchy windows key` paranccsal írathatod ki. Ez a kulcs ehhez a géphez kötődik. Aktiválni fogja az erre a hardverre újratelepített Windowst, de a VM-et általában nem fogja aktiválni.
 
 ## Módosítás vagy eltávolítás
 
-Ha később módosítanád az erőforrás-kiosztást, futtasd terminálban a `omarchy windows vm install` parancsot, amely a válaszaid alapján újraírja a VM konfigurációját.
+Az erőforrás-kiosztás későbbi módosításához futtasd terminálban az `omarchy windows vm install` parancsot, amely a válaszaid alapján újraírja a VM konfigurációját.
 
-A VM Docker Compose fájlja a `/var/lib/omarchy/windows/docker-compose.yml` helyen található, és a root tulajdonában van, így egy a te nevedben futó folyamat nem tudja újraírni. Ha kézzel kell szerkesztened (például egy USB eszköz csatlakoztatásához), a `sudo` segítségével szerkeszd, és nézd meg az összes lehetőséget [a Dockur Windows projekt oldalán](https://github.com/dockur/windows).
+A VM Docker Compose fájlja a `/var/lib/omarchy/windows/docker-compose.yml` helyen található, és a root tulajdona, így egy a nevedben futó folyamat nem tudja átírni. Ha kézzel kell szerkesztened (például egy USB-eszköz csatlakoztatásához), `sudo` használatával szerkeszd, az összes lehetőséget pedig lásd [a Dockur Windows projekt](https://github.com/dockur/windows) oldalán.
 
-Ha az egésztől meg akarsz szabadulni, használd az _Remove > Windows_ elemet az Omarchy menüből. Ez törli a VM lemezét a `~/.windows` mappában, és mindent, ami a Windowsba telepítve van, ezért előbb másolj ki a VM-ből mindent, amire szükséged van. A megosztott `~/Windows` mappád érintetlen marad.
+Ha meg akarsz szabadulni az egésztől, használd a _Remove > Windows_ lehetőséget az Omarchy menüből. Ez törli a VM lemezét a `~/.windows` alatt és mindent, ami a Windowsban telepítve van, ezért előbb másolj ki a VM-ből mindent, amire szükséged van. A megosztott `~/Windows` mappádat békén hagyja.

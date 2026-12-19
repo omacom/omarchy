@@ -16,7 +16,7 @@ _herdr_split() {
 # Usage: _herdr_tab_rename <name>
 _herdr_tab_rename() {
   mkdir -p "${_herdr_tab_state%/*}"
-  echo "$1" >"$_herdr_tab_state"
+  echo "$1" >|"$_herdr_tab_state"
   herdr tab rename "$HERDR_TAB_ID" "$1" >/dev/null
 }
 
@@ -60,7 +60,10 @@ fi
 # Create a Herdr Dev Layout with editor, ai, and terminal
 # Usage: hdl <c|cx|codex|other_ai> [<second_ai>]
 hdl() {
-  [[ -z $1 ]] && { echo "Usage: hdl <c|cx|codex|other_ai> [<second_ai>]"; return 1; }
+  if [[ -z ${1:-} ]] || (( $# > 2 )); then
+    echo "Usage: hdl <c|cx|codex|other_ai> [<second_ai>]"
+    return 1
+  fi
   [[ -z $HERDR_PANE_ID ]] && { echo "You must start herdr to use hdl."; return 1; }
 
   local current_dir="${PWD}"
@@ -99,6 +102,14 @@ hds() {
   [[ -n $1 ]] && { echo "Usage: hds"; return 1; }
   [[ -z $HERDR_PANE_ID ]] && { echo "You must start herdr to use hds."; return 1; }
 
+  local -a missing
+  omarchy-cmd-missing hunk && missing+=(hunk)
+  omarchy-cmd-missing opencode && missing+=(opencode)
+  if (( ${#missing[@]} )); then
+    echo "hds needs ${missing[*]}. Install Hunk from Install > CLI > Hunk and OpenCode from Install > AI > CLI > OpenCode."
+    return 1
+  fi
+
   local current_dir="${PWD}"
   local editor_pane diff_pane terminal_pane opencode_pane
 
@@ -118,7 +129,10 @@ hds() {
 # Create multiple hdl tabs with one per subdirectory in the current directory
 # Usage: hdlm <c|cx|codex|other_ai> [<second_ai>]
 hdlm() {
-  [[ -z $1 ]] && { echo "Usage: hdlm <c|cx|codex|other_ai> [<second_ai>]"; return 1; }
+  if [[ -z ${1:-} ]] || (( $# > 2 )); then
+    echo "Usage: hdlm <c|cx|codex|other_ai> [<second_ai>]"
+    return 1
+  fi
   [[ -z $HERDR_PANE_ID ]] && { echo "You must start herdr to use hdlm."; return 1; }
 
   local ai="$1"
