@@ -1,10 +1,10 @@
 #!/bin/bash
 
 # omarchy:summary=Reach another tailnet's machines over ssh and in the browser while Tailscale stays on this one
-# omarchy:subcommand=add [tailnet] — Bridge a tailnet, signing in to it in the browser
+# omarchy:subcommand=add [tailnet] [--login-server <url>] — Bridge a tailnet, signing in to it in the browser
 # omarchy:subcommand=remove <tailnet> — Stop bridging a tailnet and sign the bridge out
 # omarchy:subcommand=list [--json] — List bridged tailnets and whether they're connected
-# omarchy:examples=omarchy tailscale bridge add | omarchy tailscale bridge add example.com | ssh server.example.com.local
+# omarchy:examples=omarchy tailscale bridge add | omarchy tailscale bridge add example.com | omarchy tailscale bridge add --login-server https://headscale.example.com | ssh server.example.com.local
 
 # Tailscale puts a computer on one tailnet at a time. A bridge is a second
 # tailscaled for another tailnet, run as the user in userspace-networking mode:
@@ -16,6 +16,9 @@
 # through its localhost SOCKS5 port, by way of the proxy rules this command
 # adds to their flags files. Git reaches https remotes there the same way, from
 # proxy settings its global config includes.
+#
+# A tailnet on a control server of its own, like Headscale, signs in there: the
+# one its account on this machine uses, or the one --login-server names.
 
 set -euo pipefail
 
@@ -29,9 +32,10 @@ CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 BROWSER_FLAGS=(chromium-flags.conf chrome-flags.conf brave-flags.conf brave-origin-flags.conf)
 PAC_COMMENT="# Websites on bridged tailnets, written by omarchy-tailscale-bridge"
 PAC_FLAG="--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64,"
+TAILSCALE_SOCKET=/var/run/tailscale/tailscaled.sock
 
 usage() {
-  echo "Usage: omarchy-tailscale-bridge add [tailnet] | remove <tailnet> | list [--json]"
+  echo "Usage: omarchy-tailscale-bridge add [tailnet] [--login-server <url>] | remove <tailnet> | list [--json]"
 }
 
 # Tailnet names are domains ("example.com"), GitHub orgs ("someone.github") or
@@ -58,6 +62,61 @@ bridges() {
 
 bridge_port() { sed -n 's/^PORT=//p' "$STATE_ROOT/$1/env"; }
 bridge_tailnet() { sed -n 's/^TAILNET=//p' "$STATE_ROOT/$1/env"; }
+bridge_login_server() { sed -n 's/^LOGIN_SERVER=//p' "$STATE_ROOT/$1/env" 2>/dev/null || true; }
+
+# A control server other than Tailscale's own, or nothing when it's Tailscale's.
+custom_login_server() {
+  local url="${1%/}"
+  if [[ -n $url && ${url,,} != "https://controlplane.tailscale.com" && ${url,,} != "https://login.tailscale.com" ]]; then
+    echo "$url"
+  fi
+}
+
+# A login server as given, with its scheme in lower case and no trailing slash,
+# or nothing when it isn't an http(s) URL with a host. Quotes and backslashes
+# are refused too: the URL is saved in the env file systemd reads.
+normalize_login_server() {
+  local url="${1%/}" scheme
+  scheme="${url%%://*}"
+  url="${scheme,,}://${url#*://}"
+  if [[ $url =~ ^https?://[^/[:space:]]+[^[:space:]]*$ && $url != *[\\\"\']* ]]; then
+    echo "$url"
+  fi
+}
+
+# The control server this machine's account on a tailnet signs in to, from the
+# profiles tailscaled keeps, so bridging a Headscale account signs in there.
+profile_login_server() {
+  local url
+  url=$(curl -fsS --max-time 5 --unix-socket "$TAILSCALE_SOCKET" "http://local-tailscaled.sock/localapi/v0/profiles/" 2>/dev/null |
+    jq -r --arg tailnet "$1" 'first(.[] | select(.NetworkProfile.DomainName == $tailnet) | .ControlURL) // empty' 2>/dev/null || true)
+  custom_login_server "$url"
+}
+
+# tailscale up's flags for a bridge, signing in to the given control server.
+# tailscaled refuses to move signed-in state to another server unless told to
+# sign in again.
+up_args() {
+  local args=(--hostname="$(uname -n)-bridge" --accept-dns=false --timeout=10m)
+  if [[ -n $1 ]]; then
+    args+=(--login-server="$1")
+  fi
+  if [[ ${2:-} == "reauth" ]]; then
+    args+=(--force-reauth)
+  fi
+  printf '%s\n' "${args[@]}"
+}
+
+# Keep a control server of its own in the bridge's env, so adding it again
+# signs in to the same one; Tailscale's own needs no line.
+record_login_server() {
+  local env="$STATE_ROOT/$1/env" server
+  server=$(custom_login_server "$2")
+  sed -i '/^LOGIN_SERVER=/d' "$env"
+  if [[ -n $server ]]; then
+    echo "LOGIN_SERVER=$server" >>"$env"
+  fi
+}
 
 # The domains a bridge's websites live under: its MagicDNS suffix, known once
 # signed in, and the tailnet's own name when that's a domain the tailnet uses
@@ -313,7 +372,7 @@ supersede_stages() {
 # userspace tailscaled so the primary Tailscale connection is never touched,
 # then promote the authenticated state into the real bridge directory.
 add_new() {
-  local current_tailnet rules_before status url tailnet magicdns name stage_lock attempt="$$.$SRANDOM"
+  local login_server="$1" current_tailnet rules_before status url tailnet magicdns name stage_lock attempt="$$.$SRANDOM"
   current_tailnet=$(tailscale status --json --peers=false 2>/dev/null | jq -r 'select(.BackendState == "Running") | .CurrentTailnet.Name // empty' || true)
   rules_before=$(browser_rules)
 
@@ -331,7 +390,9 @@ add_new() {
   exec {stage_lock}>&-
   wait_for_socket "$_stage/tailscaled.sock" "$_stage_pid" || { echo "Could not start staging Tailscale bridge daemon." >&2; exit 1; }
 
-  tailscale --socket="$_stage/tailscaled.sock" up --hostname="$(uname -n)-bridge" --accept-dns=false --timeout=10m >/dev/null 2>&1 &
+  local up_flags
+  mapfile -t up_flags < <(up_args "$login_server")
+  tailscale --socket="$_stage/tailscaled.sock" up "${up_flags[@]}" >/dev/null 2>&1 &
   _stage_up=$!
 
   if url=$(wait_for_auth_url "$_stage/tailscaled.sock" "$_stage_up"); then
@@ -388,6 +449,7 @@ add_new() {
     fi
     mv "$_stage/tailscaled.state" "$STATE_ROOT/$name/tailscaled.state"
     [[ -n $magicdns ]] && printf 'MAGICDNS=%s\n' "$magicdns" >>"$STATE_ROOT/$name/env"
+    record_login_server "$name" "$login_server"
     write_config
   ) 9>"$STATE_ROOT/.lock"
 
@@ -398,9 +460,26 @@ add_new() {
 }
 
 add() {
-  local tailnet="$1" name account status url attempt="$$.$SRANDOM"
+  local tailnet="$1" login_server="$2" name account status url attempt="$$.$SRANDOM"
   name=$(slug "$tailnet")
   [[ -n $name ]] || { echo "No tailnet given." >&2; exit 1; }
+
+  # Named, else the one this bridge signed in to before, else its account's.
+  # Naming another server than the one the bridge is on signs it in again.
+  local saved="" reauth=""
+  if [[ -f $STATE_ROOT/$name/env ]]; then
+    saved=$(bridge_login_server "$name")
+  fi
+  if [[ -n $login_server ]]; then
+    if [[ -f $STATE_ROOT/$name/tailscaled.state && $(custom_login_server "$login_server") != "$saved" ]]; then
+      reauth="reauth"
+    fi
+  else
+    login_server="$saved"
+  fi
+  if [[ -z $login_server ]]; then
+    login_server=$(profile_login_server "$tailnet")
+  fi
 
   account=$(tailscale switch --list --json 2>/dev/null | jq -r --arg t "$tailnet" 'first(.[] | select(.tailnet == $t) | .account) // empty' || true)
 
@@ -422,7 +501,8 @@ add() {
   wait_for_socket "$(socket "$name")" || true
 
   status=$(bridge_status "$name" || true)
-  if [[ $(jq -r '"\(.BackendState) \(.CurrentTailnet.Name)"' <<<"$status") == "Running $tailnet" ]]; then
+  if [[ -z $reauth && $(jq -r '"\(.BackendState) \(.CurrentTailnet.Name)"' <<<"$status") == "Running $tailnet" ]]; then
+    ( flock 9; record_login_server "$name" "$login_server" ) 9>"$STATE_ROOT/.lock"
     record_magicdns "$name" "$(jq -r '.CurrentTailnet.MagicDNSSuffix // empty' <<<"$status")"
     echo "$tailnet is already bridged. Reach its machines as <machine>.$name.local."
     offer_browser_restart "$rules_before" "$tailnet"
@@ -431,7 +511,9 @@ add() {
   fi
 
   # up blocks until someone signs in, so watch for the sign-in page alongside it.
-  bridge_tailscale "$name" up --hostname="$(uname -n)-bridge" --accept-dns=false --timeout=10m >/dev/null 2>&1 &
+  local up_flags
+  mapfile -t up_flags < <(up_args "$login_server" "$reauth")
+  bridge_tailscale "$name" up "${up_flags[@]}" >/dev/null 2>&1 &
   local up=$!
   refresh_shell
 
@@ -458,6 +540,7 @@ add() {
     add_failed "$name" "$attempt"
   fi
 
+  ( flock 9; record_login_server "$name" "$login_server" ) 9>"$STATE_ROOT/.lock"
   record_magicdns "$name" "$(jq -r '.CurrentTailnet.MagicDNSSuffix // empty' <<<"$status")"
   finish_bridge "$tailnet" "$name" "$rules_before"
 }
@@ -581,13 +664,38 @@ route() {
 
 case "${1:-}" in
   add)
-    if (($# == 1)); then
-      add_new
-    elif (($# == 2)); then
-      add "$2"
+    shift
+    tailnet="" tailnet_given=false login_server="" server_given=false
+    while (($# > 0)); do
+      case "$1" in
+        --login-server)
+          (($# > 1)) || { usage >&2; exit 1; }
+          login_server="$2" server_given=true
+          shift 2
+          ;;
+        --login-server=*) login_server="${1#--login-server=}" server_given=true; shift ;;
+        -*) usage >&2; exit 1 ;;
+        *)
+          if $tailnet_given; then
+            usage >&2
+            exit 1
+          fi
+          tailnet="$1" tailnet_given=true
+          shift
+          ;;
+      esac
+    done
+    if $server_given; then
+      login_server=$(normalize_login_server "$login_server")
+      if [[ -z $login_server ]]; then
+        echo "The login server must be a URL, like https://headscale.example.com." >&2
+        exit 1
+      fi
+    fi
+    if $tailnet_given; then
+      add "$tailnet" "$login_server"
     else
-      usage >&2
-      exit 1
+      add_new "$login_server"
     fi
     ;;
   remove) (($# == 2)) || { usage >&2; exit 1; }; remove "$2" ;;

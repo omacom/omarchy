@@ -815,6 +815,7 @@ cat >"$direct_bin/tailscale" <<'SH'
 if [[ $1 == --socket=* ]]; then
   shift
   if [[ $1 == up ]]; then
+    echo "$*" >>"$HOME/up.log"
     if [[ ${STUB_BRIDGE_WAIT_UP:-} == 1 ]]; then
       touch "$HOME/bridge-waiting"
       exec sleep 60
@@ -954,3 +955,43 @@ HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct
   "$ROOT/bin/omarchy-tailscale-bridge" remove 37signals.com >/dev/null
 [[ -z $(git_proxy https://forge.37signals.com/app.git) ]] || fail "bridge remove stops proxying git"
 pass "tailscale bridge proxies git over https only for its own tailnet"
+
+# A tailnet on a control server of its own, like Headscale, signs in there:
+# the one its account on this machine uses, or the one --login-server names.
+cat >"$direct_bin/curl" <<'SH'
+#!/bin/bash
+if [[ $* == *"/localapi/v0/profiles/"* ]]; then
+  echo '[{"ID":"1","NetworkProfile":{"DomainName":"headscale.example.org"},"ControlURL":"https://hs.example.org"},{"ID":"2","NetworkProfile":{"DomainName":"37signals.com"},"ControlURL":"https://controlplane.tailscale.com"}]'
+else
+  exit 22
+fi
+SH
+chmod +x "$direct_bin/curl"
+bridge_add() {
+  : >"$direct_home/up.log"
+  HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+    XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_JOINED="${joined:-other.example}" \
+    "$ROOT/bin/omarchy-tailscale-bridge" add "$@" >/dev/null 2>&1 || true
+}
+bridge_add headscale.example.org
+grep -qF -- '--login-server=https://hs.example.org' "$direct_home/up.log" ||
+  fail "bridging a Headscale account signs in to its own control server" "$(<"$direct_home/up.log")"
+bridge_add 37signals.com
+! grep -qF -- '--login-server' "$direct_home/up.log" ||
+  fail "bridging a Tailscale account signs in to Tailscale" "$(<"$direct_home/up.log")"
+joined=hs.example.net bridge_add --login-server https://hs.example.net/
+grep -qF -- '--login-server=https://hs.example.net' "$direct_home/up.log" ||
+  fail "bridge add --login-server signs a new tailnet in there" "$(<"$direct_home/up.log")"
+grep -qxF 'LOGIN_SERVER=https://hs.example.net' "$direct_home/state/omarchy/tailscale-bridges/hs.example.net/env" ||
+  fail "bridge add keeps the control server for the next sign-in"
+# Naming Tailscale's own server moves a bridge back there, signing it in again.
+joined=hs.example.net bridge_add hs.example.net --login-server HTTPS://controlplane.tailscale.com/
+grep -qF -- '--login-server=https://controlplane.tailscale.com --force-reauth' "$direct_home/up.log" ||
+  fail "bridge add signs in again to move a bridge to another control server" "$(<"$direct_home/up.log")"
+! grep -q '^LOGIN_SERVER=' "$direct_home/state/omarchy/tailscale-bridges/hs.example.net/env" ||
+  fail "a bridge back on Tailscale forgets its old control server"
+bad_status=0
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" PATH="$direct_bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add --login-server 'https://hs.example.net\' >/dev/null 2>&1 || bad_status=$?
+(( bad_status == 1 )) || fail "bridge add refuses a login server the env file can't hold" "exit=$bad_status"
+pass "tailscale bridge signs in to a tailnet's own control server"
