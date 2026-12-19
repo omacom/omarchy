@@ -6,7 +6,7 @@ Keyboard layouts and input languages are picked from the Omarchy menu (`Super + 
 
 Pick the layouts you type with, such as English and French, under _Setup > Keyboard > Keyboard Inputs_. The choices are the same ones the installer offered. With more than one, press `Super + I` to cycle through them and `Super + Shift + I` to go back, or use the keyboard indicator that appears on the right of the top bar.
 
-Highlight a layout and press `Ctrl + D` to make it the default at login. This also enables it if it was unchecked. Omarchy keeps a Latin layout first for desktop shortcuts, so some layouts cannot be the default.
+Highlight a layout and press `Ctrl + Enter` to make it the default at login. This also enables it if it was unchecked. Omarchy keeps a Latin layout first for desktop shortcuts, so some layouts cannot be the default.
 
 ## Tuning keyboard, mouse, and trackpad
 

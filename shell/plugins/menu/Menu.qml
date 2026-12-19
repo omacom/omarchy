@@ -1557,7 +1557,8 @@ Item {
             return
           }
 
-          if (root.layoutPicker && event.key === Qt.Key_D && event.modifiers === Qt.ControlModifier) {
+          var enterPressed = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+          if (root.layoutPicker && enterPressed && (event.modifiers & ~Qt.KeypadModifier) === Qt.ControlModifier) {
             if (!event.isAutoRepeat) root.activateIndex(root.cursorActive ? root.selectedIndex : 0, null, true)
             event.accepted = true
           } else if (event.key === Qt.Key_Delete) {
@@ -1585,7 +1586,7 @@ Item {
           } else if (event.key === Qt.Key_PageDown) {
             root.select(6)
             event.accepted = true
-          } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || Util.readingKey(event) === Qt.Key_Right) {
+          } else if (enterPressed || Util.readingKey(event) === Qt.Key_Right) {
             if (root.dmenuActive) {
               if (root.mode === "input") root.applyDmenuSelection(root.filterText)
               else if (displayModel.count > 0) root.activateIndex(root.cursorActive ? root.selectedIndex : 0)
