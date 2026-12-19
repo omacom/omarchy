@@ -96,10 +96,13 @@ NETWORK_TEST_PORTAL_IFACE=eth1 run_panel "network multi-NIC portal"
 pass "network panel surfaces sign-in when a second link reports portal under global Limited state"
 
 stage_panel owe-transition
-# Answers in call order: 57, then a slow stale 11, then 33. Never touches the
-# host's NetworkManager.
+ln -s noop "$stage/bin/iw"
+# Answers the in-use access point read in call order: 57, then a slow stale
+# 11, then 33. Other reads (the hotspot check's profile and metering) get
+# nothing and stay out of the log. Never touches the host's NetworkManager.
 cat >"$stage/bin/nmcli" <<'SH'
 #!/bin/bash
+[[ $* == *"device wifi list"* ]] || exit 0
 printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
 count=$(wc -l < "$NETWORK_TEST_NMCLI_LOG")
 case $count in
