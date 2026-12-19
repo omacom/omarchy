@@ -1,0 +1,50 @@
+#!/bin/bash
+
+# omarchy:summary=Apply the current theme background music
+# omarchy:hidden=true
+
+# Fast path: when no music daemon is running and neither the active theme nor
+# user overlays/fallback supply any music, return without starting Python.
+runtime_pid="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-music/daemon.pid"
+toggle_off="$HOME/.local/state/omarchy/toggles/theme-music-off"
+current_theme_name="$HOME/.local/state/omarchy/current/theme.name"
+current_theme_music="$HOME/.local/state/omarchy/current/theme/music"
+user_music_dir="$HOME/.config/omarchy/music"
+config_file="$HOME/.config/omarchy/theme-music.toml"
+
+if [[ -f $toggle_off && ! -f $runtime_pid ]]; then
+  exit 0
+fi
+
+if [[ ! -f $runtime_pid ]]; then
+  has_music=0
+
+  if [[ -d $current_theme_music ]]; then
+    shopt -s nullglob
+    bundled=("$current_theme_music"/*)
+    shopt -u nullglob
+    (( ${#bundled[@]} > 0 )) && has_music=1
+  fi
+
+  if (( has_music == 0 )) && [[ -f $current_theme_name && -d $user_music_dir ]]; then
+    theme=$(<"$current_theme_name")
+    shopt -s nullglob
+    overlays=("$user_music_dir/$theme"/* "$user_music_dir/$theme".*)
+    shopt -u nullglob
+    (( ${#overlays[@]} > 0 )) && has_music=1
+  fi
+
+  if (( has_music == 0 )) && [[ -f $config_file ]] && grep -Eq '^[[:space:]]*fallback[[:space:]]*=[[:space:]]*"[^"]+"' "$config_file"; then
+    has_music=1
+  fi
+
+  if (( has_music == 0 )); then
+    exit 0
+  fi
+fi
+
+if [[ ${1:-} == "--boot" ]]; then
+  omarchy-theme-music play --boot --quiet
+else
+  omarchy-theme-music play --quiet
+fi

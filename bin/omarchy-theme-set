@@ -580,6 +580,7 @@ other_theme_commands=(
   omarchy-theme-set-retroarch
   omarchy-theme-set-keyboard
   omarchy-theme-set-fcitx5
+  omarchy-theme-set-music
 )
 
 theme_still_current() {

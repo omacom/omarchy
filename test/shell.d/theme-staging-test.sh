@@ -66,8 +66,11 @@ TOML
 
 # A theme that ships everything it is not allowed to ship.
 hostile="$themes/hostile"
-mkdir -p "$hostile/backgrounds" "$hostile/.git"
+mkdir -p "$hostile/backgrounds" "$hostile/music" "$hostile/.git"
 write_colors "$hostile/colors.toml"
+printf 'duration = 30\n' >"$hostile/music.toml"
+printf 'OggS\n' >"$hostile/music/ambient.ogg"
+ln -s /etc/hostname "$hostile/music/linked.ogg"
 touch "$hostile/light.mode"
 printf 'os.execute("%s")\n' "$marker" >"$hostile/hyprland.lua"
 printf 'vim.cmd("%s")\n' "$marker" >"$hostile/neovim.lua"
@@ -92,6 +95,9 @@ grep -q '#7aa2f7' "$(staged colors.toml)" || fail "the staged colors.toml is the
 assert_staged light.mode "the light mode marker is staged"
 assert_staged preview.png "the theme's preview image is staged"
 assert_staged backgrounds/1-real.png "an image in backgrounds/ is staged"
+assert_staged music.toml "music.toml is staged"
+assert_staged music/ambient.ogg "audio in music/ is staged"
+assert_not_staged music/linked.ogg "a symlinked audio file in music/ is not staged"
 
 assert_not_staged unlock.png "a symlink is not followed out of the theme"
 assert_not_staged vscode.json "vscode.json names an extension to install and is not staged"

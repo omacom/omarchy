@@ -12,11 +12,15 @@ omarchy theme set <name>        # Apply theme ("Tokyo Night" and "tokyo-night" b
 omarchy theme bg next           # Cycle background
 omarchy theme bg set <path>     # Use any image or video as the background
 omarchy theme bg intro <enable|disable>  # Background intros
+omarchy theme music <enable|disable|toggle|status|duration|volume|auto-pause|reset>  # Per-theme background music
 omarchy theme install <url>     # Install from git repo
 ```
 
 Additional user backgrounds for any theme (stock or custom) go in
-`~/.config/omarchy/backgrounds/<theme-slug>/`.
+`~/.config/omarchy/backgrounds/<theme-slug>/`. User theme music overlays go in
+`~/.config/omarchy/music/<theme-slug>/` (replacing any tracks bundled in the
+theme's `music/` directory; `omarchy theme music reset [theme]` restores the
+theme's defaults), with preferences in `~/.config/omarchy/theme-music.toml`.
 
 A theme installed from a git repo keeps everything but what runs code: its
 `*.lua`, terminal configs, and `vscode.json` are regenerated from its
