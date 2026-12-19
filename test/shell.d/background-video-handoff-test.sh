@@ -31,11 +31,26 @@ ShellRoot {
   id: test
   property var services: ({})
   readonly property string dir: Quickshell.env("VIDEO_TEST_DIR")
+  readonly property bool openedSelectedVideo: openDeadline.running && intro.themeToken === ""
+  onOpenedSelectedVideoChanged: {
+    if (openedSelectedVideo) finish(true)
+  }
+  function finish(opened) {
+    console.log("OPENED " + opened)
+    Qt.quit()
+  }
   function firstPartyServiceFor(id) { return services[id] || null }
 
   QtObject { id: background; property bool suspended: true; property bool ready: true }
   BackgroundIntro { id: intro; host: test }
-  Process { id: showNew; command: ["mv", test.dir + "/new", test.dir + "/shown"] }
+  Process {
+    id: showNew
+    command: ["mv", test.dir + "/new", test.dir + "/shown"]
+    onExited: function(exitCode) {
+      if (exitCode === 0) openDeadline.start()
+      else test.finish(false)
+    }
+  }
 
   Timer { interval: 100; running: true; onTriggered: {
     test.services = ({ "omarchy.background": background })
@@ -46,12 +61,9 @@ ShellRoot {
   Timer { id: held; interval: 500; onTriggered: {
     console.log("HELD " + (intro.themeToken === "switch"))
     showNew.running = true
-    opened.start()
   } }
-  Timer { id: opened; interval: 600; onTriggered: {
-    console.log("OPENED " + (intro.themeToken === ""))
-    Qt.quit()
-  } }
+  // Leave room for worker scheduling without waiting for the production fallback.
+  Timer { id: openDeadline; interval: 4000; onTriggered: test.finish(false) }
 }
 QML
 
