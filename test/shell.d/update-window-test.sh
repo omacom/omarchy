@@ -284,7 +284,8 @@ rm -rf "$mock"
 pass 'an unreachable AUR is no answer'
 
 # A development checkout behind its upstream is the update the bar's icon
-# announced, so the preview lists it instead of passing for up to date.
+# announced, so the preview lists it instead of passing for up to date. One
+# whose upstream cannot be reached is no answer either.
 mock=$(mktemp -d)
 printf '#!/bin/bash\nexit 2\n' >"$mock/checkupdates"
 printf '#!/bin/bash\nexit 1\n' >"$mock/pacman"
@@ -298,6 +299,10 @@ commit "$mock/upstream" two
 output=$(HOME=$mock OMARCHY_PATH="$mock/checkout" PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
 expected=$'checkout\tomarchy-dev-checkout\t'$(git -C "$mock/upstream" rev-parse --short=7 HEAD~1)$'\t'$(git -C "$mock/upstream" rev-parse --short=7 HEAD)$'\t'
 [[ $output == "$expected" ]] || fail 'a checkout behind its upstream is listed' "expected $expected, got $output"
+git -C "$mock/checkout" pull -q --ff-only
+git -C "$mock/checkout" remote set-url origin "$mock/gone"
+output=$(HOME=$mock OMARCHY_PATH="$mock/checkout" PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
+[[ $output == "unknown" ]] || fail 'a checkout behind its upstream is listed' "an upstream it cannot reach is no answer: $output"
 output=$(HOME=$mock OMARCHY_PATH=/usr/share/omarchy PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
 [[ -z $output ]] || fail 'a checkout behind its upstream is listed' "a packaged install has no checkout to list: $output"
 rm -rf "$mock"
