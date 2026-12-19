@@ -562,10 +562,95 @@ ShellRoot {
                     notificationService.doNotDisturb = true
                     Qt.callLater(function() {
                       root.assertTrue(visibleOrder() === "ScreenRecording,Reminder,NightLight,Dnd,StayAwake", "deferred reorder: alwaysShow keeps fixed canonical order, got " + visibleOrder())
-                      finish()
+                      checkActiveOnlyNewcomers(["end", "start"], finish)
                     })
                   })
                 })
+              })
+            })
+          })
+        })
+      })
+    })
+  }
+
+  // Active-only indicators that turn on during hover must appear strictly on
+  // the far non-fixed edge and join frozenVisibleIds so neither a second
+  // newcomer nor a deactivation during the same hover shifts existing slots.
+  function checkActiveOnlyNewcomers(edges, done) {
+    if (edges.length === 0) {
+      done()
+      return
+    }
+    var edge = edges[0]
+    var label = "active-only newcomers (" + edge + ")"
+    var ids = ["PasswordlessSudo", "RemoteSession", "Dnd"]
+    notificationService.doNotDisturb = true
+    remoteSessionService.active = false
+    mockBar.vertical = false
+
+    var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/bar/widgets/Indicators.qml")
+    var tray = component.createObject(root)
+    if (!tray) {
+      fail(label + ": Indicators failed to instantiate: " + component.errorString())
+      done()
+      return
+    }
+    tray.fixedEdge = edge
+    tray.bar = mockBar
+    tray.moduleName = "omarchy.indicators"
+    tray.settings = { items: ids }
+
+    function visibleOrder() {
+      var placed = []
+      for (var i = 0; i < ids.length; i++) {
+        var slot = root.indicatorSlot(tray, ids[i])
+        if (slot && slot.visible) placed.push({ id: ids[i], x: slot.x })
+      }
+      placed.sort(function(a, b) { return a.x - b.x })
+      return placed.map(function(item) { return item.id }).join(",")
+    }
+
+    function distFromFixed(slot) {
+      return edge === "start" ? slot.x : (tray.implicitWidth - slot.x)
+    }
+
+    Qt.callLater(function() {
+      tray.hoverRevealHeld = true
+      Qt.callLater(function() {
+        var sudoSlot = root.indicatorSlot(tray, "PasswordlessSudo")
+        var remoteSlot = root.indicatorSlot(tray, "RemoteSession")
+        var dndSlot = root.indicatorSlot(tray, "Dnd")
+        var dndDist = distFromFixed(dndSlot)
+
+        tray.setIndicatorActive("PasswordlessSudo", true)
+        Qt.callLater(function() {
+          var expectedFirst = edge === "start" ? "Dnd,PasswordlessSudo" : "PasswordlessSudo,Dnd"
+          root.assertTrue(visibleOrder() === expectedFirst, label + ": first newcomer lands on far edge, expected " + expectedFirst + ", got " + visibleOrder())
+          root.assertTrue(distFromFixed(dndSlot) === dndDist, label + ": first newcomer keeps Dnd anchored")
+          var sudoDist = distFromFixed(sudoSlot)
+
+          remoteSessionService.active = true
+          Qt.callLater(function() {
+            var expectedSecond = edge === "start" ? "Dnd,PasswordlessSudo,RemoteSession" : "RemoteSession,PasswordlessSudo,Dnd"
+            root.assertTrue(visibleOrder() === expectedSecond, label + ": second newcomer lands beyond first without inserting between icons, expected " + expectedSecond + ", got " + visibleOrder())
+            root.assertTrue(distFromFixed(sudoSlot) === sudoDist, label + ": second newcomer keeps first newcomer click target steady")
+            root.assertTrue(distFromFixed(dndSlot) === dndDist, label + ": second newcomer keeps Dnd anchored")
+            var remoteDist = distFromFixed(remoteSlot)
+
+            tray.setIndicatorActive("PasswordlessSudo", false)
+            Qt.callLater(function() {
+              root.assertTrue(sudoSlot && sudoSlot.visible, label + ": deactivated newcomer stays in place until hover ends")
+              root.assertTrue(distFromFixed(remoteSlot) === remoteDist, label + ": deactivating first newcomer keeps second newcomer steady")
+              root.assertTrue(distFromFixed(dndSlot) === dndDist, label + ": deactivating first newcomer keeps Dnd steady")
+
+              tray.hoverRevealHeld = false
+              root.after(240, function() {
+                var expectedCollapsed = edge === "start" ? "Dnd,RemoteSession" : "RemoteSession,Dnd"
+                root.assertTrue(visibleOrder() === expectedCollapsed, label + ": deactivated newcomer collapses on leave, expected " + expectedCollapsed + ", got " + visibleOrder())
+                remoteSessionService.active = false
+                tray.destroy()
+                checkActiveOnlyNewcomers(edges.slice(1), done)
               })
             })
           })

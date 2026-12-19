@@ -431,6 +431,18 @@ BarWidget {
         else ids.unshift(id)
       }
       activeIndicatorIds = ids
+    } else if (active && !frozenVisibleIds[id] && hasIndicatorId(id)) {
+      // An active-only icon arriving mid-hover goes beyond all existing slots
+      // on the non-fixed edge and joins frozenVisibleIds so neither its arrival
+      // nor a subsequent deactivation during the same hover shifts click targets.
+      var nextOrder = displayOrder.filter(function(itemId) { return itemId !== id })
+      if (fixedAtStart) nextOrder.push(id)
+      else nextOrder.unshift(id)
+      displayOrder = nextOrder
+
+      var nextFrozen = copyMap(frozenVisibleIds)
+      nextFrozen[id] = true
+      frozenVisibleIds = nextFrozen
     }
 
     recomputeLayout()
