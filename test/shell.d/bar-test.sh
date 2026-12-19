@@ -13,6 +13,27 @@ run_node_test <<'JS'
 const fs = require('fs')
 const bar = requireFromRoot('shell/plugins/bar/BarModel.js')
 
+{
+  const qml = fs.readFileSync(root + '/shell/plugins/bar/Bar.qml', 'utf8')
+  const method = qml.match(/function onRawEvent\(event\) \{[^]*?\n    \}/)[0]
+  let clients = 0, spaces = 0
+  const onEvent = new Function('root', 'Hyprland', method + '\nreturn onRawEvent')({}, {
+    refreshToplevels() { clients++ }, refreshWorkspaces() { spaces++ }
+  })
+  for (let i = 0; i < 100; i++) {
+    onEvent({name: 'windowtitlev2', data: 'a,' + i})
+    onEvent({name: 'activewindow', data: 'app,' + i})
+    onEvent({name: 'activewindowv2', data: 'a'})
+  }
+  assertDeepEqual([clients, spaces], [1, 1], 'changing titles keep the focus snapshot')
+  onEvent({name: 'activewindowv2', data: 'b'})
+  onEvent({name: 'fullscreen'})
+  onEvent({name: 'activewindowv2', data: 'b'})
+  onEvent({name: 'closewindow', data: 'b'})
+  onEvent({name: 'activewindowv2', data: 'b'})
+  assertDeepEqual([clients, spaces], [5, 5], 'focus, fullscreen and reused addresses still refresh')
+}
+
 // A widget's slot can be on the bar without being drawn (hidden by the
 // widget, or folded away by a drag), so panel routing has to pick the one
 // that is actually on screen, whichever registered first.
