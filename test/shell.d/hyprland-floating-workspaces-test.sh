@@ -812,7 +812,7 @@ const windows = ['a', 'b', 'c', 'd', 'e', 'f'].map(address =>
 const dots = { agentDots: true, unreadAgents: {}, Hyprland: { toplevels: { values: windows } } }
 dots.root = dots
 dots.agentPriority = JSON.parse(source.match(/property var agentPriority: (.*)/)[1])
-require('vm').runInNewContext(source.match(/  function (?:windowKey|forgetAgent|noteAgent|agentRunning|agentStatus)\([^]*?\n  }/g).join('\n'), dots)
+require('vm').runInNewContext(source.match(/  function (?:windowKey|forgetAgent|noteAgent|noteTitle|agentRunning|agentStatus)\([^]*?\n  }/g).join('\n'), dots)
 const status = () => dots.agentStatus(windows)
 assertEqual(status(), '', 'the static agent launcher title is idle')
 windows[0].title = '⠇ Working'
@@ -833,6 +833,13 @@ dots.Hyprland.activeToplevel = windows[0]
 dots.noteAgent('a', 'done')
 dots.noteAgent('dead', 'permission')
 assertDeepEqual(dots.unreadAgents, {}, 'focused and unknown windows never get an alert')
+dots.noteAgent('b', 'done')
+dots.noteAgent('c', 'question')
+dots.noteTitle('b,codex | Ready | site')
+assertEqual(dots.unreadAgents.b, 'done', 'an idle title keeps an unseen result')
+dots.noteTitle('b,⠇ Working, again')
+dots.noteTitle('c,⠇ Working')
+assertDeepEqual(dots.unreadAgents, { c: 'question' }, 'a new turn clears a result but not a pending decision')
 
 // Run the widget's own cache logic against a fake Hyprland and process.
 function body(pattern) {

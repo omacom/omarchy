@@ -45,6 +45,18 @@ BarWidget {
     root.unreadAgents = next
   }
 
+  // A new turn shows that the result was seen, also when focus never left
+  // the window. Clear the result once the agent's title reports work again.
+  function noteTitle(data) {
+    var text = String(data || "")
+    var comma = text.indexOf(",")
+    var key = root.windowKey(text.slice(0, comma))
+    var event = root.unreadAgents[key]
+    if (comma < 0 || (event !== "done" && event !== "failed")) return
+    var window = Hyprland.toplevels.values.find(function(w) { return root.windowKey(w.address) === key })
+    if (window && root.agentRunning({ wayland: window.wayland, title: text.slice(comma + 1) })) root.forgetAgent(key)
+  }
+
   // A spinner can stop for a prompt or an interruption. Only the agent's
   // completion event can mark a result unread. Exclude static ✳ and ◆ titles.
   function agentRunning(window) {
@@ -267,6 +279,7 @@ BarWidget {
       var name = event ? String(event.name) : ""
       if (root.agentDots && (name === "activewindowv2" || name === "closewindow"))
         root.forgetAgent(event.data)
+      if (root.agentDots && name === "windowtitlev2") root.noteTitle(event.data)
       if (name === "configreloaded") root.refresh()
       // Quickshell credits every workspace switch to the focused monitor, as
       // the event doesn't say which one switched, and misses the workspace a
