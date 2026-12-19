@@ -379,7 +379,7 @@ alsa_pcms() {
 # The drivers behind the sound cards, as /proc/asound/cards names them.
 alsa_drivers() {
   [[ -r $proc/asound/cards ]] || return 0
-  sed -nE 's/^ *[0-9]+ \[[^]]*\]: ([^ ]+) - .*/\1/p' "$proc/asound/cards" | sort -u | paste -sd, -
+  sed -nE 's/^ *[0-9]+ \[[^]]*\]: ([^ ]+) - .*/\1/p' "$proc/asound/cards" | LC_ALL=C sort -u | paste -sd, -
 }
 
 # The card numbers and ALSA IDs (from sysfs or /proc/asound/cards) behind the
