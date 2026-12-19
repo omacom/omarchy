@@ -704,7 +704,6 @@ ShellRoot {
       barConfig: shell.publicBarConfig(),
       idleConfig: shell.publicIdleConfigFor(manifest),
       clipboardConfig: shell.publicClipboardConfigFor(manifest),
-      userConfigUnreadable: shell.userConfigUnreadable,
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
       },
@@ -974,7 +973,6 @@ ShellRoot {
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
       shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
-      shellApi.userConfigUnreadable = shell.userConfigUnreadable
       shellApi.clipboardConfig = shell.publicClipboardConfigFor(shellManifest)
     }
     for (var entryKey in _pluginBarEntryShellApis)

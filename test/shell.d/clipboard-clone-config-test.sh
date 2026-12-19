@@ -1,0 +1,127 @@
+#!/bin/bash
+# omarchy:exclusive
+# A full shell on llvmpipe beside a busy pool can miss its IPC deadline or be the OOM killer's pick.
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+require_quickshell "clipboard settings for cloned plugins"
+
+fail_with_log() {
+  local description="$1"
+  sed -n '1,240p' "$SCRATCH_LOG" >&2
+  fail "$description"
+}
+
+setup_scratch_shell
+
+# Two probes in the place of built-in overlays, each reporting what the real
+# shell hands its scoped API: a clone of the clipboard plugin, and a clone of
+# another plugin, which must not see the clipboard settings.
+write_probe() {
+  local id=$1 source=$2 target=$3
+  local dir="$SCRATCH_HOME/.config/omarchy/plugins/$id"
+  mkdir -p "$dir"
+  cat >"$dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$id",
+  "name": "Probe $id",
+  "version": "1.0.0",
+  "kinds": ["overlay"],
+  "keepLoaded": true,
+  "entryPoints": {"overlay": "Overlay.qml"},
+  "omarchy": {"clonedFrom": "$source"}
+}
+JSON
+  cat >"$dir/Overlay.qml" <<QML
+import QtQuick
+import Quickshell.Io
+
+Item {
+  id: root
+  property var shell: null
+
+  function open(payloadJson) {}
+  function close() {}
+
+  IpcHandler {
+    target: "$target"
+    function config(): string {
+      if (!root.shell) return ""
+      return JSON.stringify({ clipboard: root.shell.clipboardConfig })
+    }
+  }
+}
+QML
+}
+write_probe acme.clipboard-probe omarchy.clipboard acme-clipboard-probe
+write_probe acme.emojis-probe omarchy.emojis acme-emojis-probe
+
+start_scratch_shell
+wait_scratch_shell
+
+for _ in {1..80}; do
+  jq -e 'length > 0' <<<"$(scratch_ipc shell listPlugins 2>/dev/null || true)" >/dev/null 2>&1 && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited before plugins were listed"
+  sleep 0.1
+done
+
+# Elsewhen writes the whole config back once on a first run; an edit made
+# before that would be overwritten.
+config="$SCRATCH_HOME/.config/omarchy/shell.json"
+for _ in {1..300}; do
+  jq -e 'any(.bar.layout[][]; .id? == "omarchy.elsewhen" and .cities? != null)' "$config" >/dev/null 2>&1 && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited before Elsewhen saved its cities"
+  sleep 0.1
+done
+
+# Disk only: the scratch shell shares the session's runtime directory.
+set_clipboard() {
+  jq --argjson section "$1" '.clipboard = $section' "$config" >"$config.tmp"
+  mv "$config.tmp" "$config"
+}
+set_clipboard '{"history":"disk","expireMinutes":7}'
+
+for id in acme.clipboard-probe acme.emojis-probe; do
+  [[ $(scratch_ipc shell setPluginEnabled "$id" true) == "ok" ]] || fail_with_log "$id could not be enabled"
+done
+
+# Waits until probe <target> reports what jq filter <expected> accepts.
+probe_reports() {
+  local target=$1 expected=$2 report=""
+  for _ in {1..80}; do
+    report=$(scratch_ipc "$target" config 2>/dev/null || true)
+    jq -e "$expected" <<<"$report" >/dev/null 2>&1 && return 0
+    kill -0 "$SCRATCH_PID" 2>/dev/null || break
+    sleep 0.1
+  done
+  printf 'last report from %s: %s\n' "$target" "$report" >&2
+  return 1
+}
+
+probe_reports acme-clipboard-probe '.clipboard == {"history":"disk","expireMinutes":7}' ||
+  fail_with_log "a clone of the clipboard plugin receives the clipboard settings"
+pass "a clone of the clipboard plugin receives the clipboard settings"
+probe_reports acme-emojis-probe '.clipboard == {}' ||
+  fail_with_log "a clone of another plugin does not receive the clipboard settings"
+pass "a clone of another plugin does not receive the clipboard settings"
+
+set_clipboard '{"history":"disk","expireMinutes":9}'
+probe_reports acme-clipboard-probe '.clipboard.expireMinutes == 9' ||
+  fail_with_log "a clone's clipboard settings follow shell.json"
+pass "a clone's clipboard settings follow shell.json"
+
+# An unreadable shell.json disables the clone (plugins are enabled there) and
+# the built-in takes over; once it reads again, the clone is back with its section.
+cp "$config" "$SCRATCH_DIR/good.json"
+sed -i '$ d' "$config"
+for _ in {1..80}; do
+  [[ $(scratch_ipc acme-clipboard-probe config 2>/dev/null || true) != *clipboard* ]] && break
+  sleep 0.1
+done
+cp "$SCRATCH_DIR/good.json" "$config"
+probe_reports acme-clipboard-probe '.clipboard.expireMinutes == 9' ||
+  fail_with_log "a clone gets its clipboard settings again once shell.json reads again"
+pass "a clone gets its clipboard settings again once shell.json reads again"

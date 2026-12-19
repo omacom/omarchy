@@ -35,7 +35,8 @@ Item {
     ? root.shell.shellConfig.clipboard
     : (root.shell && Util.isPlainObject(root.shell.clipboardConfig) ? root.shell.clipboardConfig : ({}))
   readonly property bool configuredInMemory: ClipboardHistory.historyInMemory(root.clipboardConfig)
-  // shell.json does not parse, and so reads as defaults.
+  // shell.json does not parse, and so reads as defaults. A clone never sees
+  // this: plugins are enabled in shell.json, so the built-in replaces it.
   readonly property bool configUnreadable: !!(root.shell && root.shell.userConfigUnreadable)
   // Where the history is kept now: set from configuredInMemory when the history
   // starts, and after that only through modeSwitchTimer, so a shell.json that

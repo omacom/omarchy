@@ -17,7 +17,6 @@ QtObject {
   property var barConfig: ({})
   property var idleConfig: ({})
   property var clipboardConfig: ({})
-  property bool userConfigUnreadable: false
   property bool sessionLocked: false
 
   property var _serviceLookup: null
