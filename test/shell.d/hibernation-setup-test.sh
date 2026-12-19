@@ -17,6 +17,8 @@ mkdir -p "${installed%/*}"
 touch "$installed"
 sed -e "s|/run/systemd/sleep.conf.d|$rtmp/sleep-policy|g" -e "s|/\$builtin|$rtmp/\$builtin|g" \
   "$ROOT/bin/omarchy-hibernation-kernel-guard" >"$rtmp/bin/omarchy-hibernation-kernel-guard"
+sed -e "s|/\$builtin|$rtmp/\$builtin|g" \
+  "$ROOT/bin/omarchy-hibernation-kernel-reconcile" >"$rtmp/bin/omarchy-hibernation-kernel-reconcile"
 printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/systemd-detect-virt"
 printf '#!/bin/bash\nexit "${PACMAN_STATUS:-0}"\n' >"$rtmp/bin/pacman"
 sed -e "s|/sys/power/|$rtmp/sys/|g" \
@@ -581,3 +583,67 @@ wait
 [[ $(entry pending) == "$snapshot" ]] || fail "the sleep hook sets the one-shot once the lock is free"
 hook post hibernate
 pass "the sleep hook waits for the probe's lock"
+
+# Reconcile moves the pause both ways, as entries come and go without a transaction.
+mkdir -p "$rtmp/sleep" "${policy%/*}"
+cp "$sleep_hook" "$rtmp/sleep/omarchy-hibernation-resume-kernel"
+chmod +x "$rtmp/sleep/omarchy-hibernation-resume-kernel"
+reconcile() {
+  env PATH="$rtmp/bin:$ROOT/bin:$PATH" OMARCHY_LIMINE_ESP="$esp" OMARCHY_EFIVARS_DIR="$efivars" \
+    OMARCHY_HIBERNATION_PAUSE_FILE="$policy" OMARCHY_HIBERNATION_SLEEP_HOOK="$rtmp/sleep/omarchy-hibernation-resume-kernel" \
+    "$@" "$rtmp/bin/omarchy-hibernation-kernel-reconcile" >"$rtmp/out" 2>&1
+}
+rm -f "$policy"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ ! -e $policy ]] && [[ $(<"$rtmp/out") == "Hibernation stays available"* ]] ||
+  fail "a qualifying entry says hibernation stays available even when the pause was already lifted" "out: $(<"$rtmp/out")"
+touch "$policy"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ ! -e $policy ]] && [[ $(<"$rtmp/out") == "Hibernation stays available"* ]] || fail "a qualifying entry lifts the pause" "policy: $(ls $policy 2>&1) out: $(<"$rtmp/out")"
+# The entries rotate away.
+printf '/+Omarchy\n  //linux-omarchy\n  comment: Kernel version: 7.3.6-18-omarchy\n  path: boot():/EFI/Linux/live-new.efi#abc\n' >"$esp/limine.conf"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+grep -Fxq "AllowHibernation=no" "$policy" || fail "the pause returns when the last entry for the running kernel is gone"
+cp "$rtmp/limine.conf.full" "$esp/limine.conf"
+# Without the sleep hook nothing would point the next boot at the entry.
+chmod -x "$rtmp/sleep/omarchy-hibernation-resume-kernel"
+rm -f "$policy"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ -e $policy ]] || fail "hibernation stays paused when the sleep hook is not installed"
+chmod +x "$rtmp/sleep/omarchy-hibernation-resume-kernel"
+rm -f "$policy"
+efivar LoaderInfo "systemd-boot 258"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ -e $policy ]] || fail "hibernation stays paused when Limine did not start this boot"
+efivar LoaderInfo "Limine 12.11.3"
+# A one-shot that can't be written can't be relied on, and the pause says so.
+# The probe ran above; this is a new boot as far as it knows.
+rm -f "$policy" "$stamp"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1 DD_FAIL=1
+[[ -e $policy && $(<"$rtmp/out") != *"stays available"* ]] || fail "hibernation stays paused when the one-shot cannot be written" "out: $(<"$rtmp/out")"
+rm -f "$policy"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ ! -e $policy && ! -e $efivars/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f ]] || fail "a working one-shot lifts the pause and leaves nothing pending"
+# A boot-switch trial puts another loader's entry in BootNext.
+bootvar BootCurrent 1
+bootvar BootNext 2
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ -e $policy ]] || fail "hibernation stays paused while another loader's entry is next"
+rm -f "$policy"
+bootvar BootNext 1
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=1
+[[ ! -e $policy ]] || fail "a BootNext equal to this boot leaves hibernation available"
+rm -f "$efivars"/Boot{Current,Next}-8be4df61-93ca-11d2-aa0d-00e098032b8c
+# Kernel still owned by its package (a reinstall, or a rebuild with the same
+# release): the pause is left as the guard set it, and nothing is probed.
+running_builtin=$rtmp/usr/lib/modules/7.3.6-17-omarchy/modules.builtin
+mkdir -p "${running_builtin%/*}"
+touch "$running_builtin" "$policy"
+rm -f "$stamp"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=0
+[[ -e $policy && ! -e $stamp ]] || fail "an installed running kernel leaves the pause as it is"
+rm -f "$policy"
+reconcile FAKE_UNAME=7.3.6-17-omarchy PACMAN_STATUS=0
+[[ ! -e $policy ]] || fail "an installed running kernel is left alone"
+rm -f "$running_builtin"
+pass "reconcile pauses and resumes hibernation as entries for the replaced kernel come and go"

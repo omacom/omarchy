@@ -1,0 +1,37 @@
+#!/bin/bash
+
+# omarchy:summary=Pause or resume hibernation to match whether a boot entry can still resume the running kernel
+# omarchy:hidden=true
+
+# Once pacman has replaced the running kernel, hibernation is available only
+# while a boot entry still boots that kernel with the resume hook, and the sleep
+# hook that points the next boot at it is installed. Entries come and go without
+# a transaction (limine-snapper-sync rotates its snapshot entries), so this runs
+# after every transaction and whenever the boot loader's config changes, and
+# moves the pause in either direction.
+
+set -u
+
+systemd-detect-virt --chroot && exit 0
+
+builtin="usr/lib/modules/$(uname -r)/modules.builtin"
+pause=${OMARCHY_HIBERNATION_PAUSE_FILE:-/run/systemd/sleep.conf.d/90-omarchy-kernel-upgrade.conf}
+sleep_hook=${OMARCHY_HIBERNATION_SLEEP_HOOK:-/usr/lib/systemd/system-sleep/omarchy-hibernation-resume-kernel}
+
+# Same test as omarchy-hibernation-kernel-guard --check-installed. A running
+# kernel still installed needs no entry; a pause the guard wrote stands, since a
+# rebuild with the same release can't resume the image either.
+if [[ -f /$builtin ]] && pacman -Qo -- "/$builtin" &>/dev/null; then exit 0; fi
+
+# The entry must exist, and the one-shot must be writable: the sleep hook can't
+# stop a hibernation whose one-shot fails to write (a full firmware store), so
+# that is settled here, while the pause can still be written.
+if [[ -x $sleep_hook ]] && entry=$(omarchy-hibernation-resume-entry find "$(uname -r)") &&
+  omarchy-hibernation-resume-entry probe "$entry"; then
+  # Always say so: the path unit may already have lifted the pause mid-transaction,
+  # and the guard's "paused" message must not be the last word the user sees.
+  rm -f -- "$pause"
+  echo "Hibernation stays available: a boot entry still has the running kernel, and it resumes through that entry."
+elif [[ ! -e $pause ]]; then
+  omarchy-hibernation-kernel-guard --pause
+fi
