@@ -10,6 +10,13 @@ const polkit = requireFromRoot('shell/plugins/polkit/PolkitModel.js')
 assert(polkit.promptLooksFingerprint('Swipe your finger'), 'polkit detects fingerprint prompts')
 assert(polkit.promptLooksFingerprint('fprintd verification'), 'polkit detects fprint prompts')
 assert(!polkit.promptLooksFingerprint('Password:'), 'polkit ignores password prompts')
+for (const cue of ['Please touch the device.', 'Please touch the FIDO authenticator.'])
+  assert(polkit.promptLooksSecurityKey(cue), `polkit detects the security key cue "${cue}"`)
+assert(!polkit.promptLooksSecurityKey('Place your finger on the fingerprint reader'), 'a fingerprint prompt is not a security key cue')
+assert(polkit.securityKeyConfiguredFromPamConfig('#%PAM-1.0\nauth sufficient pam_u2f.so cue\nauth include system-auth'), 'polkit detects a security key in a PAM config')
+assert(!polkit.securityKeyConfiguredFromPamConfig('# auth sufficient pam_u2f.so cue'), 'polkit ignores a commented-out security key')
+assert(polkit.promptLooksPin('Please enter the PIN: '), 'polkit detects a security key PIN prompt')
+assert(!polkit.promptLooksPin('Password: '), 'a password prompt is not a PIN prompt')
 
 assertEqual(
   polkit.authorizationLabel("Authentication is needed to run `/usr/bin/true' as the super user"),
@@ -128,6 +135,21 @@ auth required pam_unix.so
 `),
   'polkit reports no fingerprint when pam_fprintd is absent'
 )
+assert(
+  !polkit.securityKeyConfiguredFromPamConfig(`
+account required pam_u2f.so
+auth include system-auth
+`),
+  'polkit looks for a security key only in the PAM auth stack'
+)
+assert(
+  polkit.securityKeyConfiguredFromPamConfig(`
+auth [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
+auth sufficient pam_u2f.so cue
+auth required pam_unix.so
+`),
+  'polkit detects a security key behind a clamshell gate'
+)
 
 // Auth completion, drive unlock completion, and Escape must drop the
 // exclusive-focus overlay immediately instead of holding it behind a timer.
@@ -144,6 +166,7 @@ const extractFn = (name, required = true) => {
   }
   return m[0]
 }
+const agentProperty = name => agentSource.match(new RegExp(`readonly property \\w+ ${name}:\\s*([^\\n]+)`))[1]
 const activeHandler = agentSource.match(/onIsActiveChanged:\s*\{([\s\S]*?)\n    \}/)[1]
 const succeededBody = agentSource.match(/function onAuthenticationSucceeded\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 const cancelledBody = agentSource.match(/function onAuthenticationRequestCancelled\(\)\s*\{([\s\S]*?)\n    \}/)[0]
@@ -288,6 +311,77 @@ const makeScope = () => {
   s.cancelRevealed = true
   s.beginFlow()
   assertEqual(s.cancelRevealed, false, 'preempting an active drive prompt with polkit resets cancelRevealed')
+}
+{
+  // A security key takes the dialog the way a fingerprint reader does: the
+  // key icon and no password field while PAM waits for a touch, after a PIN
+  // too, and the password field the moment PAM asks for a password.
+  const makeTouchScope = values => {
+    const s = makeScope()
+    Object.assign(s, {
+      fingerprintConfigured: false,
+      securityKeyConfigured: true,
+      laptopClosed: false,
+      submitted: false,
+      responseRequired: false,
+      currentPrompt: '',
+      keyCatcher: { forceActiveFocus: () => {} },
+      driveDevice: '',
+    }, values)
+    for (const name of ['dialogVisible', 'fingerprintReady', 'securityKeyCued', 'securityKeyMode', 'touchMode']) {
+      const expr = agentProperty(name)
+      Object.defineProperty(s, name, { get: () => vm.runInContext(`(${expr})`, s) })
+    }
+    const flow = s.polkitAgent.flow
+    flow.submitted = []
+    flow.submit = text => { flow.submitted.push(text) }
+    vm.runInContext([extractFn('submitResponse'), extractFn('onSupplementaryMessageChanged')].join('\n'), s)
+    // PAM moves on: set what the flow now shows and signal it as Quickshell does.
+    s.pam = ({ prompt = '', supplementary = '', responseRequired = false }) => {
+      Object.assign(flow, { inputPrompt: prompt, supplementaryMessage: supplementary, isResponseRequired: responseRequired })
+      if (supplementary !== s.currentSupplementary) s.onSupplementaryMessageChanged()
+      else s.syncFromFlow()
+    }
+    s.type = text => {
+      s.passwordInput.text = text
+      s.submitResponse()
+    }
+    return s
+  }
+  const touchCue = 'Please touch the device.'
+
+  let s = makeTouchScope({})
+  assert(s.touchMode && s.securityKeyMode, 'a security key without a reader shows the key from the start')
+
+  s = makeTouchScope({})
+  s.pam({ prompt: 'Password: ', responseRequired: true })
+  assert(!s.touchMode, 'the password field replaces the key when PAM asks for a password')
+  s.type('hunter2')
+  assert(s.submitted && !s.touchMode, 'a submitted password stays on "Checking..." instead of bringing the key back')
+
+  s = makeTouchScope({})
+  s.pam({ prompt: 'Please enter the PIN: ', responseRequired: true })
+  assert(!s.touchMode, 'a PIN prompt shows the field')
+  s.type('123456')
+  assert(s.submitted && !s.touchMode, 'a submitted PIN waits on "Checking..." until the key cues')
+  s.pam({ supplementary: touchCue })
+  assert(!s.submitted && s.touchMode && s.securityKeyMode, 'the key comes back after a PIN once pam_u2f cues for the touch')
+  assertEqual(s.passwordInput.text, '', 'the key taking over leaves nothing in the hidden field')
+
+  // On a later attempt the cue is unchanged, so no change is signaled after the PIN.
+  s.pam({ prompt: 'Please enter the PIN: ', supplementary: touchCue, responseRequired: true })
+  assert(!s.touchMode, 'a second PIN prompt shows the field again')
+  s.type('123456')
+  s.pam({ supplementary: touchCue })
+  assert(!s.submitted && s.touchMode, 'the key comes back after a second PIN though its cue did not change')
+
+  s = makeTouchScope({ fingerprintConfigured: true })
+  assert(s.touchMode && !s.securityKeyMode, 'with both enrolled, the fingerprint shows until pam_u2f cues')
+  s.pam({ supplementary: touchCue })
+  assert(s.touchMode && s.securityKeyMode, 'with both enrolled, the key shows once pam_u2f cues for its touch')
+
+  s = makeTouchScope({ fingerprintConfigured: true, laptopClosed: true })
+  assert(s.touchMode && s.securityKeyMode, 'with the lid shut, the key shows from the start though a reader is enrolled')
 }
 JS
 
