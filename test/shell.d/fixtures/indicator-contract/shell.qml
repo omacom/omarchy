@@ -171,7 +171,7 @@ ShellRoot {
         root.assertTrue(tray.implicitWidth > 0, "inactive indicator tray expands on hover")
         tray.setIndicatorAreaHovered(false)
 
-        root.after(200, function() {
+        root.after(340, function() {
           root.assertTrue(tray.implicitWidth === 0, "inactive indicator tray collapses after hover")
           tray.destroy()
           root.checkFixedEdges([["start", false], ["end", false], ["start", true], ["end", true]])
@@ -180,12 +180,12 @@ ShellRoot {
     })
   }
 
-  function indicatorSlot(item, block, id) {
+  function indicatorSlot(item, id) {
     if (!item) return null
-    if (item.indicatorBlock === block && item.indicatorId === id) return item
+    if (item.indicatorId === id && typeof item.slotShown === "boolean") return item
     var children = item.children || []
     for (var i = 0; i < children.length; i++) {
-      var found = indicatorSlot(children[i], block, id)
+      var found = indicatorSlot(children[i], id)
       if (found) return found
     }
     return null
@@ -223,7 +223,9 @@ ShellRoot {
 
   function checkInactiveOrders(cases) {
     if (cases.length === 0) {
-      checkTraySection(writeResult)
+      checkTraySection(function() {
+        checkDeferredReorder(writeResult)
+      })
       return
     }
     checkInactiveOrder(cases[0], function() {
@@ -287,7 +289,7 @@ ShellRoot {
     tray.setIndicatorAreaHovered(true)
 
     function slots() {
-      return ids.map(function(id) { return root.indicatorSlot(tray, "inactive", id) })
+      return ids.map(function(id) { return root.indicatorSlot(tray, id) })
     }
 
     function order(found) {
@@ -394,8 +396,8 @@ ShellRoot {
 
       Qt.callLater(function() {
         root.layOut(tray)
-        var nightLight = root.indicatorSlot(tray, "active", "NightLight")
-        root.assertTrue(!!nightLight, label + ": Night Light shows in the active block")
+        var nightLight = root.indicatorSlot(tray, "NightLight")
+        root.assertTrue(!!nightLight && nightLight.visible, label + ": Night Light shows while active")
         if (!nightLight) {
           finish()
           return
@@ -409,7 +411,7 @@ ShellRoot {
 
         Qt.callLater(function() {
           root.layOut(tray)
-          var stayAwake = root.indicatorSlot(tray, "inactive", "StayAwake")
+          var stayAwake = root.indicatorSlot(tray, "StayAwake")
           var revealedDistance = distance(nightLight)
           if (hiddenZone && stayAwake) {
             var revealedAt = fromEdge(span(stayAwake))
@@ -437,16 +439,134 @@ ShellRoot {
           } else {
             root.hoverIndicator(nightLight, false)
           }
-          idleService.setIdleEnabled(false)
+          root.after(340, function() {
+            idleService.setIdleEnabled(false)
+            Qt.callLater(function() {
+              var actual = tray.activeIndicatorIds.join(",")
+              root.assertTrue(actual === awayFromEdge, label + ": a newly active icon lands away from the fixed edge, expected " + awayFromEdge + ", got " + actual)
+              tray.settings = { items: ["RemoteSession", "NightLight"] }
+              remoteSessionService.active = true
+              Qt.callLater(function() {
+                var remoteSlot = root.indicatorSlot(tray, "RemoteSession")
+                if (remoteSlot) {
+                  root.hoverIndicator(remoteSlot, true)
+                  remoteSessionService.active = false
+                  root.after(200, function() {
+                    root.assertTrue(!tray.indicatorItemHovered, label + ": disabling a hovered non-revealable icon releases its hold")
+                    finish()
+                  })
+                } else {
+                  root.fail(label + ": Remote Session slot missing")
+                  finish()
+                }
+              })
+            })
+          })
+        })
+      })
+    })
+  }
 
-          Qt.callLater(function() {
-            var actual = tray.activeIndicatorIds.join(",")
-            root.assertTrue(actual === awayFromEdge, label + ": a newly active icon lands away from the fixed edge, expected " + awayFromEdge + ", got " + actual)
-            root.hoverIndicator(nightLight, true)
-            nightlightService.setNightlight(false)
-            root.after(200, function() {
-              root.assertTrue(!tray.indicatorItemHovered, label + ": removing a hovered active icon releases its hold")
-              finish()
+  // Toggling an indicator while hovered updates it in place rather than
+  // moving its click target out from under the pointer. Only once hover ends
+  // does it glide into the active/inactive partition for the next hover.
+  function checkDeferredReorder(done) {
+    var ids = ["ScreenRecording", "Reminder", "NightLight", "Dnd", "StayAwake"]
+    notificationService.doNotDisturb = false
+    remoteSessionService.active = false
+    nightlightService.setNightlight(false)
+    idleService.setIdleEnabled(false)
+    mockBar.vertical = false
+
+    var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/bar/widgets/Indicators.qml")
+    var tray = component.createObject(root)
+    if (!tray) {
+      fail("deferred reorder: Indicators failed to instantiate: " + component.errorString())
+      done()
+      return
+    }
+    tray.fixedEdge = "end"
+    tray.bar = mockBar
+    tray.moduleName = "omarchy.indicators"
+    tray.settings = { items: ids }
+
+    function visibleOrder() {
+      var placed = []
+      for (var i = 0; i < ids.length; i++) {
+        var slot = root.indicatorSlot(tray, ids[i])
+        if (slot && slot.visible) placed.push({ id: ids[i], x: slot.x })
+      }
+      placed.sort(function(a, b) { return a.x - b.x })
+      return placed.map(function(item) { return item.id }).join(",")
+    }
+
+    function finish() {
+      idleService.setIdleEnabled(true)
+      nightlightService.setNightlight(false)
+      notificationService.doNotDisturb = false
+      tray.destroy()
+      done()
+    }
+
+    Qt.callLater(function() {
+      root.assertTrue(visibleOrder() === "StayAwake", "deferred reorder: starts collapsed to active E, got " + visibleOrder())
+      tray.hoverRevealHeld = true
+
+      Qt.callLater(function() {
+        root.assertTrue(visibleOrder() === "ScreenRecording,Reminder,NightLight,Dnd,StayAwake", "deferred reorder: hover reveals abcdE, got " + visibleOrder())
+        var nlSlot = root.indicatorSlot(tray, "NightLight")
+        var staySlot = root.indicatorSlot(tray, "StayAwake")
+        var nlHoveredX = nlSlot ? nlSlot.x : -1
+        var stayHoveredX = staySlot ? staySlot.x : -1
+
+        nightlightService.setNightlight(true)
+        Qt.callLater(function() {
+          root.assertTrue(visibleOrder() === "ScreenRecording,Reminder,NightLight,Dnd,StayAwake", "deferred reorder: toggling c on stays abCdE while hovered, got " + visibleOrder())
+          root.assertTrue(nlSlot && nlSlot.x === nlHoveredX, "deferred reorder: toggled icon stays at x=" + nlHoveredX + ", got " + (nlSlot ? nlSlot.x : -1))
+
+          // Leaving triggers the 140ms glide while keeping widget extent steady
+          // so anchored icons don't wobble on GridLayout ceil-rounding.
+          tray.hoverRevealHeld = false
+          if (tray.collapsing) {
+            root.assertTrue(tray.implicitWidth === 105, "deferred reorder: width holds steady during collapse glide, got " + tray.implicitWidth)
+            root.assertTrue(staySlot && staySlot.x === stayHoveredX, "deferred reorder: anchored icon holds x during collapse glide")
+            var midX = tray.animatedSlotOffset("NightLight", 0.5)
+            root.assertTrue(midX > nlHoveredX && midX < stayHoveredX, "deferred reorder: newly active icon glides toward fixed edge, midX=" + midX)
+          }
+
+          root.after(240, function() {
+            root.assertTrue(!tray.collapsing, "deferred reorder: collapse glide finishes")
+            root.assertTrue(visibleOrder() === "NightLight,StayAwake", "deferred reorder: collapses to CE, got " + visibleOrder())
+
+            tray.hoverRevealHeld = true
+            Qt.callLater(function() {
+              root.assertTrue(visibleOrder() === "ScreenRecording,Reminder,Dnd,NightLight,StayAwake", "deferred reorder: next hover shows abdCE, got " + visibleOrder())
+              var nlActiveX = nlSlot ? nlSlot.x : -1
+
+              nightlightService.setNightlight(false)
+              Qt.callLater(function() {
+                root.assertTrue(visibleOrder() === "ScreenRecording,Reminder,Dnd,NightLight,StayAwake", "deferred reorder: toggling C off stays abdcE while hovered, got " + visibleOrder())
+                root.assertTrue(nlSlot && nlSlot.x === nlActiveX, "deferred reorder: deactivated icon stays at x=" + nlActiveX + ", got " + (nlSlot ? nlSlot.x : -1))
+
+                tray.hoverRevealHeld = false
+                root.after(240, function() {
+                  root.assertTrue(visibleOrder() === "StayAwake", "deferred reorder: collapses back to E, got " + visibleOrder())
+
+                  tray.hoverRevealHeld = true
+                  Qt.callLater(function() {
+                    root.assertTrue(visibleOrder() === "ScreenRecording,Reminder,NightLight,Dnd,StayAwake", "deferred reorder: re-hover restores abcdE, got " + visibleOrder())
+                    tray.hoverRevealHeld = false
+                    tray.cancelCollapse()
+
+                    tray.settings = { items: ids, alwaysShow: true }
+                    notificationService.doNotDisturb = true
+                    Qt.callLater(function() {
+                      root.assertTrue(visibleOrder() === "ScreenRecording,Reminder,NightLight,Dnd,StayAwake", "deferred reorder: alwaysShow keeps fixed canonical order, got " + visibleOrder())
+                      finish()
+                    })
+                  })
+                })
+              })
             })
           })
         })
