@@ -38,6 +38,9 @@ assertEqual(power.modeLabel({ isPresent: true, percentage: 1, state: states.Full
 const nearlyFull = { isPresent: true, percentage: 0.99, state: states.FullyCharged }
 assertEqual(power.batteryIcon(nearlyFull, false, states, true, 'on', 0.8), '󰁹', 'power uses the plain battery icon above an active limit at 99%')
 assertEqual(power.modeLabel(nearlyFull, false, states, undefined, true, 'on', 0.8), 'Threshold', 'power reports threshold holding above an active limit at 99%')
+const fullyCharged = { isPresent: true, percentage: 1, state: states.FullyCharged }
+assertEqual(power.batteryIcon(fullyCharged, false, states, true, 'on', 0.8), '󰂅', 'power keeps the full battery icon at 100% after a charge limit is enabled')
+assertEqual(power.modeLabel(fullyCharged, false, states, undefined, true, 'on', 0.8), 'Fully charged', 'power reports fully charged at 100% with a limit enabled')
 for (const [limitState, limitFraction] of [['off', 0.8], ['once', 0.8], ['on', 0]]) {
   assertEqual(power.batteryIcon(nearlyFull, false, states, true, limitState, limitFraction), '󰂅', 'power keeps the full battery icon without an active numeric limit')
 }
