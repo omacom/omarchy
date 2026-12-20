@@ -4,6 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+# Cached blur is the path Hyprland uses once a surface asks for xray.
 grep -q 'xray = true' "$ROOT/default/hypr/glass.lua" ||
   fail "Glassy windows sample the cached blur"
 pass "Glassy windows sample the cached blur"
