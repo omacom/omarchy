@@ -21,7 +21,17 @@ QtObject {
 
   readonly property string language: languageCode(languageFile.text)
   readonly property var localeSettings: parseCatalog(registryFile.text)[root.language] || ({})
-  readonly property string formatLocale: localeSettings.formatLocale || "en-US"
+  readonly property string formatLocale: regionFormatLocale() || localeSettings.formatLocale || "en-US"
+
+  // Setup > Region > Formats writes LC_TIME apart from the interface language.
+  // Dates follow that locale when it is set, so a Spanish format is not stuck
+  // on English day and month names.
+  function regionFormatLocale() {
+    var lc = String(Quickshell.env("LC_TIME") || "")
+    lc = lc.replace(/\..*$/, "").replace("_", "-")
+    if (!lc || lc === "C" || lc === "POSIX") return ""
+    return lc
+  }
   // From the registry: how numbers are written and which way text runs.
   readonly property string decimal: localeSettings.decimal || "."
   readonly property string zeroDigit: localeSettings.zeroDigit || "0"

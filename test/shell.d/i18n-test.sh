@@ -507,6 +507,9 @@ assert_bash_equal "$(omarchy-region-formats)" "en-DK" "omarchy-region-formats re
 : >"$SESSION_ENV_LOG"
 omarchy-region-formats default </dev/null
 [[ ! -e $region_env ]] && pass "following the language removes the formats" || fail "following the language removes the formats"
+grep -F 'Quickshell.env("LC_TIME")' "$ROOT/shell/Commons/I18n.qml" >/dev/null ||
+  fail "shell dates follow Region > Formats through LC_TIME"
+pass "shell dates follow Region > Formats through LC_TIME"
 assert_bash_equal "$(grep -c 'hl.env("LC_[A-Z]*", "", true)' "$SESSION_ENV_LOG")" "5" "following the language clears the formats in the running session"
 assert_bash_equal "$(omarchy-region-formats)" "default" "omarchy-region-formats reports formats that follow the language"
 if omarchy-region-formats en-ZZ </dev/null 2>/dev/null; then
