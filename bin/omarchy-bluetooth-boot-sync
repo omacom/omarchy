@@ -5,13 +5,22 @@
 # omarchy:requires-sudo=true
 
 # Auto-discovers paired, trusted, unblocked Bluetooth HID devices (keyboards
-# and mice) from BlueZ's state directory and seals their bonds to TPM 2.0
-# (PCR 7) at /boot/omarchy/bt-hid.cred.
+# and mice) from BlueZ's state directory and seals their bonds to TPM 2.0 at
+# /boot/omarchy/bt-hid.cred.
 #
-# Only exports bonds when UEFI Secure Boot is actively enforced and the system
-# booted a signed unified kernel image (systemd-stub sets StubImageIdentifier),
-# so PCR 7 binds unsealing to firmware-verified early-boot code rather than an
-# unsigned boot environment or loose initramfs.
+# Only exports bonds when UEFI Secure Boot is actively enforced (SecureBoot=1,
+# SetupMode=0) and early-boot code is cryptographically bound by TPM PCRs:
+# - Signed UKI (systemd-stub sets StubImageIdentifier): PCR 7 binds unsealing
+#   to firmware Secure Boot policy and the signing certificate that verified
+#   the unified kernel + initramfs + cmdline image (systemd-stub ignores
+#   external cmdline overrides under Secure Boot).
+# - Type 1 Secure Boot (separate signed kernel + locally built initramfs, as
+#   published by omarchy-boot-sync): PCR 7 + PCR 9 + PCR 12 binds unsealing to
+#   the Secure Boot verified kernel plus the exact measured initramfs (PCR 9)
+#   and kernel command line (PCR 12).
+# If Secure Boot is disabled or required PCR measurements are unavailable, any
+# existing /boot/omarchy/bt-hid.cred is removed so bond keys never lose LUKS
+# protection.
 
 set -euo pipefail
 
@@ -21,7 +30,7 @@ CRED_FILE="$CRED_DIR/bt-hid.cred"
 STAMP_DIR=${OMARCHY_BT_BOOT_STAMP_DIR:-/var/lib/omarchy/bluetooth-early}
 STAMP_FILE="$STAMP_DIR/last-sync.sha256"
 TPM_DEV=${OMARCHY_BT_BOOT_TPM_DEV:-/dev/tpmrm0}
-PCR7_FILE=${OMARCHY_BT_BOOT_PCR7_FILE:-/sys/class/tpm/tpm0/pcr-sha256/7}
+PCR_DIR=${OMARCHY_BT_BOOT_PCR_DIR:-/sys/class/tpm/tpm0/pcr-sha256}
 EFIVARS_DIR=${OMARCHY_BT_BOOT_EFIVARS_DIR:-/sys/firmware/efi/efivars}
 CREDS_CMD=${OMARCHY_BT_BOOT_CREDS_CMD:-systemd-creds}
 SKIP_MOUNT_CHECK=${OMARCHY_BT_BOOT_SKIP_MOUNT_CHECK:-0}
@@ -32,6 +41,7 @@ readonly HID_UUID_RE='(00001812|00001124)-0000-1000-8000-00805f9b34fb'
 readonly MAC_RE='^[0-9A-F]{2}(:[0-9A-F]{2}){5}$'
 readonly EFI_GLOBAL_GUID='8be4df61-93ca-11d2-aa0d-00e098032b8c'
 readonly SYSTEMD_STUB_GUID='4a67b082-0a4c-41cf-b6c7-440b29bb8c4f'
+readonly ZERO_PCR='0000000000000000000000000000000000000000000000000000000000000000'
 
 cleanup_cred() {
   rm -f "$CRED_FILE" "$STAMP_FILE"
@@ -46,10 +56,12 @@ efivar_bool() {
   printf '%s\n' "$val"
 }
 
-verified_uki_boot() {
-  [[ $(efivar_bool SecureBoot 2>/dev/null || true) == "1" ]] &&
-    [[ $(efivar_bool SetupMode 2>/dev/null || true) == "0" ]] &&
-    [[ -r "$EFIVARS_DIR/StubImageIdentifier-$SYSTEMD_STUB_GUID" ]]
+read_measured_pcr() {
+  local pcr=$1 val
+  [[ -r "$PCR_DIR/$pcr" ]] || return 1
+  val=$(tr -d '[:space:]' <"$PCR_DIR/$pcr")
+  [[ ${#val} == 64 && $val =~ ^[0-9A-Fa-f]{64}$ && ${val,,} != "$ZERO_PCR" ]] || return 1
+  printf '%s\n' "${val,,}"
 }
 
 if (( SKIP_ROOT_CHECK == 0 && EUID != 0 )); then
@@ -61,9 +73,32 @@ if (( SKIP_MOUNT_CHECK == 0 )); then
   mountpoint -q /boot || exit 0
 fi
 
-if [[ ! -e $TPM_DEV ]] || ! verified_uki_boot || ! command -v "$CREDS_CMD" >/dev/null 2>&1; then
+if [[ ! -e $TPM_DEV ]] || ! command -v "$CREDS_CMD" >/dev/null 2>&1; then
   cleanup_cred
   exit 0
+fi
+
+if [[ $(efivar_bool SecureBoot 2>/dev/null || true) != "1" ]] ||
+  [[ $(efivar_bool SetupMode 2>/dev/null || true) != "0" ]]; then
+  cleanup_cred
+  exit 0
+fi
+
+if ! pcr7=$(read_measured_pcr 7); then
+  cleanup_cred
+  exit 0
+fi
+
+if [[ -r "$EFIVARS_DIR/StubImageIdentifier-$SYSTEMD_STUB_GUID" ]]; then
+  tpm2_pcrs="7"
+  pcr_state="mode=uki pcr7=$pcr7"
+else
+  if ! pcr9=$(read_measured_pcr 9) || ! pcr12=$(read_measured_pcr 12); then
+    cleanup_cred
+    exit 0
+  fi
+  tpm2_pcrs="7+9+12"
+  pcr_state="mode=type1 pcr7=$pcr7 pcr9=$pcr9 pcr12=$pcr12"
 fi
 
 shopt -s nullglob
@@ -110,14 +145,9 @@ if (( ${#files[@]} == 0 )); then
   exit 0
 fi
 
-pcr7=""
-if [[ -r $PCR7_FILE ]]; then
-  pcr7=$(<"$PCR7_FILE")
-fi
-
 mapfile -t sorted_inputs < <(printf '%s\n' "${fingerprint_inputs[@]}" | LC_ALL=C sort)
 new_sha=$({
-  printf 'pcr7=%s\n' "$pcr7"
+  printf '%s\n' "$pcr_state"
   for f in "${sorted_inputs[@]}"; do
     printf '=== %s ===\n' "$f"
     cat "$f"
@@ -135,8 +165,8 @@ tmp_cred=$(mktemp "$CRED_DIR/.bt-hid.cred.XXXXXX")
 trap 'rm -f "$tmp_cred"' EXIT
 
 if ! tar -C "$BT_STATE" -cf - -- "${files[@]}" |
-  "$CREDS_CMD" encrypt --with-key=tpm2 --tpm2-pcrs=7 --name=omarchy-bluetooth-early - "$tmp_cred"; then
-  echo "omarchy-bluetooth-boot-sync: TPM2 PCR 7 seal failed" >&2
+  "$CREDS_CMD" encrypt --with-key=tpm2 --tpm2-pcrs="$tpm2_pcrs" --name=omarchy-bluetooth-early - "$tmp_cred"; then
+  echo "omarchy-bluetooth-boot-sync: TPM2 PCR $tpm2_pcrs seal failed" >&2
   exit 1
 fi
 

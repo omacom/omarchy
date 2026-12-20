@@ -3,21 +3,26 @@
 #
 # Bundles the minimal Bluetooth runtime needed to connect paired Bluetooth HID
 # devices (keyboards and mice) during initramfs using the TPM2-sealed
-# credential stored outside the UKI at /boot/omarchy/bt-hid.cred.
+# credential stored outside the boot image at /boot/omarchy/bt-hid.cred.
 #
-# Zero overhead for machines without paired Bluetooth HID devices: when
-# /boot/omarchy/bt-hid.cred is absent, build() adds nothing to the image.
+# Zero overhead on machines without Bluetooth hardware or TPM 2.0: build()
+# adds nothing unless both /dev/tpmrm0 and at least one hci* adapter exist.
+# Bundling on Bluetooth+TPM2 hardware avoids needing a boot-image rebuild when
+# the user pairs their first Bluetooth keyboard or mouse.
 
 build() {
   local root="" esp_partuuid hci module file
-  local -a files
+  local -a files hcis
   if (( EUID != 0 )); then
     root=${OMARCHY_BT_EARLY_TEST_ROOT:-}
   fi
 
-  local cred_file="$root/boot/omarchy/bt-hid.cred"
+  [[ -e $root/dev/tpmrm0 ]] || return 0
 
-  [[ -s $cred_file ]] || return 0
+  shopt -s nullglob
+  hcis=("$root"/sys/class/bluetooth/hci*)
+  shopt -u nullglob
+  (( ${#hcis[@]} > 0 )) || return 0
 
   mapfile -t files < <(omarchy_bluetooth_early_files)
   for file in "${files[@]}"; do
@@ -40,7 +45,7 @@ build() {
   map add_module vfat fat nls_iso8859-1 nls_utf8
 
   # Adapter driver + HID transports + firmware.
-  for hci in "$root"/sys/class/bluetooth/hci*; do
+  for hci in "${hcis[@]}"; do
     [[ -e $hci/device/driver/module ]] || continue
     module=$(readlink -f "$hci/device/driver/module")
     add_module "${module##*/}"
@@ -105,6 +110,6 @@ help() {
 Reads TPM2-sealed Bluetooth HID bonds from /boot/omarchy/bt-hid.cred during
 initramfs so paired Bluetooth keyboards and mice work at the disk unlock prompt
 and stay warm for instant reconnection when Hyprland loads. Adds nothing to the
-image when no Bluetooth HID devices are synced to /boot.
+image on systems without Bluetooth hardware or TPM 2.0.
 HELPEOF
 }

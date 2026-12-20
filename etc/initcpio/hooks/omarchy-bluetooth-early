@@ -124,7 +124,9 @@ omarchy_bluetooth_early_stop() {
     done
     kill -9 "$pid" 2>/dev/null || true
   done
-  killall -q bluetoothd dbus-daemon 2>/dev/null || true
+  if [ -f "$state/bluetoothd.pid" ] || [ -f "$state/dbus.pid" ]; then
+    killall -q bluetoothd dbus-daemon 2>/dev/null || true
+  fi
   rm -rf /var/lib/bluetooth "$state"
   omarchy_bluetooth_early_log "stopped" >>/run/omarchy-bluetooth-early/log
 }
