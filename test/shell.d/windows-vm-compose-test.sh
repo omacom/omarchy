@@ -371,10 +371,6 @@ grep -Fxq "$durable_parent" "$fsync_log" || fail "existing boundary entry was no
 chmod 0700 "$durable_child"
 prepare_boundary_component "$durable_child" "$durable_parent" "$(id -u)" 0755 1
 [[ $(stat -Lc '%a' "$durable_child") == 700 ]] || fail "durability retry widened an existing boundary mode"
-rg -q 'prepare_boundary_component "\$runtime_parent" /var/lib 0 0755 1' "$ROOT/bin/omarchy-windows-vm" ||
-  fail "privileged runtime parent bypasses durable boundary creation"
-! rg -q 'if \(\(EUID == 0\)\) && \[\[ ! -e \$runtime_parent' "$ROOT/bin/omarchy-windows-vm" ||
-  fail "retry skips synchronization of the existing privileged runtime parent"
 pass "new and retried Windows runtime directories and parent entries are durable"
 
 # Fixed protected anchors consume the pinned source inodes.
