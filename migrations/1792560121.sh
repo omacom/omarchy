@@ -3,7 +3,7 @@ echo "Keep selections of bundled backgrounds replaced by responsive SVGs"
 current_dir="$HOME/.local/state/omarchy/current"
 staged_backgrounds="$current_dir/theme/backgrounds"
 active_theme=$(cat "$current_dir/theme.name" 2>/dev/null || true)
-packaged_themes="${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}"
+packaged_themes="${OMARCHY_PACKAGED_THEMES_PATH:-$OMARCHY_PATH/themes}"
 
 # Only these exact bundled files were replaced. Existing user-theme files and
 # external backgrounds are preserved; an old staged file must match its former
