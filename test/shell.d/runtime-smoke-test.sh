@@ -999,6 +999,127 @@ pass "a bar change is saved again once shell.json is fixed"
 # Run the replacement-bar probes last: switching bar loaders can transiently
 # leave bar-aware panels without a visual host, which should not add noise to
 # the default-bar assertions above.
+
+# A keepLoaded plugin that ships both a service and a bar widget sharing a
+# .pragma library module must keep both on the same URL across plugin reloads
+# so their shared state never splits into two module instances.
+keep_shared_id="acme.keep-shared"
+keep_shared_dir="$SCRATCH_HOME/.config/omarchy/plugins/$keep_shared_id"
+mkdir -p "$keep_shared_dir"
+cat >"$keep_shared_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$keep_shared_id",
+  "name": "Keep Shared",
+  "version": "1.0.0",
+  "kinds": ["service", "bar-widget"],
+  "keepLoaded": true,
+  "entryPoints": {"service": "Service.qml", "barWidget": "Widget.qml"},
+  "barWidget": {"defaultSection": "right"}
+}
+JSON
+cat >"$keep_shared_dir/SharedState.js" <<'JS'
+.pragma library
+var count = 0
+JS
+cat >"$keep_shared_dir/Service.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+import "SharedState.js" as SharedState
+
+Item {
+  IpcHandler {
+    target: "acme-keep-shared-svc"
+
+    function bump(): string {
+      SharedState.count += 1
+      return String(SharedState.count)
+    }
+
+    function get(): string {
+      return String(SharedState.count)
+    }
+  }
+}
+QML
+cat >"$keep_shared_dir/Widget.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+import "SharedState.js" as SharedState
+
+Item {
+  implicitWidth: 16
+  implicitHeight: 16
+
+  IpcHandler {
+    target: "acme-keep-shared-widget"
+
+    function get(): string {
+      return String(SharedState.count)
+    }
+  }
+}
+QML
+scratch_ipc_quiet shell rescanPlugins >/dev/null
+keep_shared_listed=0
+for _ in {1..80}; do
+  if jq -e --arg id "$keep_shared_id" 'any(.[]; .id == $id)' \
+      <<<"$(scratch_ipc shell listPlugins 2>/dev/null || echo '[]')" >/dev/null 2>&1; then
+    keep_shared_listed=1
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while scanning keepLoaded shared-state fixture"
+  sleep 0.1
+done
+(( keep_shared_listed )) || fail_with_log "rescan discovered keepLoaded shared-state fixture"
+[[ $(scratch_ipc shell enablePlugin "$keep_shared_id" '{}') == "ok" ]] ||
+  fail_with_log "keepLoaded shared-state fixture could not be enabled"
+keep_shared_ready=0
+for _ in {1..80}; do
+  if [[ $(scratch_ipc acme-keep-shared-svc get 2>/dev/null || true) == "0" ]] &&
+     [[ $(scratch_ipc acme-keep-shared-widget get 2>/dev/null || true) == "0" ]]; then
+    keep_shared_ready=1
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while mounting keepLoaded shared-state fixture"
+  sleep 0.1
+done
+(( keep_shared_ready )) || fail_with_log "keepLoaded shared-state service and widget mounted"
+[[ $(scratch_ipc acme-keep-shared-svc bump) == "1" ]] || fail_with_log "keepLoaded shared-state bump 1 failed"
+[[ $(scratch_ipc acme-keep-shared-svc bump) == "2" ]] || fail_with_log "keepLoaded shared-state bump 2 failed"
+[[ $(scratch_ipc acme-keep-shared-widget get) == "2" ]] ||
+  fail_with_log "keepLoaded widget initially shares pragma library state with service"
+keep_shared_alias_root="${XDG_RUNTIME_DIR:-$SCRATCH_DIR}/omarchy-plugin-reload-$SCRATCH_PID"
+keep_shared_prev_alias=$(find "$keep_shared_alias_root" -maxdepth 1 -mindepth 1 -type d -name 'r*' 2>/dev/null | head -n 1 || true)
+scratch_ipc_quiet shell reloadPlugins >/dev/null
+keep_shared_reloaded=0
+for _ in {1..80}; do
+  keep_shared_cur_alias=$(find "$keep_shared_alias_root" -maxdepth 1 -mindepth 1 -type d -name 'r*' 2>/dev/null | head -n 1 || true)
+  if [[ -n $keep_shared_cur_alias && $keep_shared_cur_alias != "$keep_shared_prev_alias" ]] &&
+     { [[ -z $keep_shared_prev_alias ]] || [[ ! -e $keep_shared_prev_alias ]]; }; then
+    keep_shared_reloaded=1
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while waiting for reload generation bump"
+  sleep 0.1
+done
+(( keep_shared_reloaded )) || fail_with_log "reloadPlugins advanced the reload alias generation"
+keep_shared_after=""
+for _ in {1..80}; do
+  svc_val=$(scratch_ipc acme-keep-shared-svc get 2>/dev/null || true)
+  wid_val=$(scratch_ipc acme-keep-shared-widget get 2>/dev/null || true)
+  if [[ -n $svc_val && -n $wid_val ]]; then
+    keep_shared_after="$svc_val:$wid_val"
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while checking keepLoaded shared state after reload"
+  sleep 0.1
+done
+[[ $keep_shared_after == "2:2" ]] ||
+  fail_with_log "keepLoaded service and bar widget keep shared pragma library state across reload (got '$keep_shared_after')"
+pass "keepLoaded service and bar widget keep shared pragma library state across reload"
+scratch_ipc_quiet shell setPluginEnabled "$keep_shared_id" false >/dev/null
+
 [[ $(scratch_ipc shell setPluginEnabled "$media_clone_id" true) == "ok" ]] ||
   fail_with_log "media clone fixture could not be enabled"
 clone_widget_probe=""
