@@ -203,8 +203,8 @@ chmod +x "$missing_bin/future-backend"
 dictation_output=$(PATH="$missing_bin" run_omarchy_bindings "$dictation_home")
 for binding in \
   $'ALT + SPACE\tToggle dictation' \
-  $'ALT + Alt_R\tStart dictation (push-to-talk)' \
-  $'ALT + Alt_R\tStop dictation (push-to-talk)'; do
+  $'code:108\tStart dictation (push-to-talk)' \
+  $'code:108\tStop dictation (push-to-talk)'; do
   grep -Fq "$binding" <<<"$dictation_output" || fail "dictation bindings load for any selected backend" "$binding"
 done
 pass "dictation bindings require an installed selection without hardcoding backends"

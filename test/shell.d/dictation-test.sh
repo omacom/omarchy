@@ -331,7 +331,7 @@ local function binds(keys, command)
 end
 assert(#bindings == 3, "any installed backend receives Alt + Space and Right Alt, and nothing else")
 assert(binds("ALT + SPACE", "omarchy-dictation toggle"), "Alt + Space toggles dictation")
-assert(binds("ALT + Alt_R", "omarchy-dictation start") and binds("ALT + Alt_R", "omarchy-dictation stop"),
+assert(binds("code:108", "omarchy-dictation start") and binds("code:108", "omarchy-dictation stop"),
   "Right Alt starts dictation on press and stops it on release")
 assert(o.dictation_installed(), "personal dictation keys see the installed backend")
 bindings, installed = {}, false
@@ -363,13 +363,13 @@ o = {
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 LUA
 }
-[[ $(push_to_talk us) == "ALT + Alt_R" ]] || fail "US keeps the instant Right Alt hold" "$(push_to_talk us)"
-[[ $(push_to_talk dk) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "a leading AltGr layout holds AltGr alone to dictate" "$(push_to_talk dk)"
-[[ $(push_to_talk us,se) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "AltGr behind US keeps typing @" "$(push_to_talk us,se)"
-[[ $(push_to_talk us intl) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "US International keeps AltGr for typing" "$(push_to_talk us intl)"
+[[ $(push_to_talk us) == "code:108" ]] || fail "US keeps the instant Right Alt hold" "$(push_to_talk us)"
+[[ $(push_to_talk dk) == $'code:108 hold\nISO_Level3_Shift hold' ]] || fail "a leading AltGr layout holds AltGr alone to dictate" "$(push_to_talk dk)"
+[[ $(push_to_talk us,se) == $'code:108 hold\nISO_Level3_Shift hold' ]] || fail "AltGr behind US keeps typing @" "$(push_to_talk us,se)"
+[[ $(push_to_talk us intl) == $'code:108 hold\nISO_Level3_Shift hold' ]] || fail "US International keeps AltGr for typing" "$(push_to_talk us intl)"
 mkdir -p "$XDG_CONFIG_HOME/fcitx5"
 printf '[Groups/0/Items/0]\nName=keyboard-us\n[Groups/0/Items/1]\nName=keyboard-se\n' > "$XDG_CONFIG_HOME/fcitx5/profile"
-[[ $(push_to_talk us) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "Fcitx Swedish keeps AltGr for typing" "$(push_to_talk us)"
+[[ $(push_to_talk us) == $'code:108 hold\nISO_Level3_Shift hold' ]] || fail "Fcitx Swedish keeps AltGr for typing" "$(push_to_talk us)"
 rm -r "$XDG_CONFIG_HOME/fcitx5" "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
 pass "Right Alt records at once on US and once held alone where it is AltGr"
 

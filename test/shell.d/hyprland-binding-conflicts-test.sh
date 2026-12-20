@@ -86,6 +86,7 @@ local keycode_keysyms = {
   [34] = "BRACKETLEFT", [35] = "BRACKETRIGHT",
   [47] = "SEMICOLON", [48] = "APOSTROPHE", [49] = "GRAVE", [51] = "BACKSLASH",
   [59] = "COMMA", [60] = "PERIOD", [61] = "SLASH",
+  [108] = "ALT_R",
 }
 
 local function signature(binding)
@@ -178,9 +179,9 @@ pass "allowed duplicate chords are still stacked on purpose"
 
 # The press and release halves of a push-to-talk key are separate binds, not a
 # collision.
-(( $(grep -c $'^ALT+ALT_R\t' <<<"$bindings") == 1 )) ||
+(( $(grep -c $'^ALT_R\t' <<<"$bindings") == 1 )) ||
   fail "press and release bindings on one key do not read as a conflict"
-(( $(grep -c $'^ALT+ALT_R (release)\t' <<<"$bindings") == 1 )) ||
+(( $(grep -c $'^ALT_R (release)\t' <<<"$bindings") == 1 )) ||
   fail "release bindings keep their own signature"
 pass "press and release bindings on one key do not read as a conflict"
 
