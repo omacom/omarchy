@@ -172,14 +172,15 @@ ShellRoot {
     shell.reloadStaleLocalPlugins()
   }
 
-  // Disabled local plugins whose source changed. Enabling one may mount code
-  // this engine compiled before the edit, so it reloads plugins then.
-  property var staleLocalPluginIds: ({})
+  // Disabled local plugin directories whose source changed. Tracking the folder
+  // rather than the manifest ID survives a manifest ID rename while disabled.
+  property var staleLocalPluginDirs: ({})
 
   function reloadStaleLocalPlugins() {
-    for (var id in shell.staleLocalPluginIds) {
-      if (!shell.pluginRegistry.isEnabled(id)) continue
-      shell.staleLocalPluginIds = ({})
+    for (var dirName in shell.staleLocalPluginDirs) {
+      var id = shell.localPluginIdForDir(dirName)
+      if (!id || !shell.pluginRegistry.isEnabled(id)) continue
+      shell.staleLocalPluginDirs = ({})
       shell.localPluginNeedsReload = true
       localPluginReloadTimer.restart()
       return
@@ -1834,6 +1835,7 @@ ShellRoot {
       shell.pluginReloadPending = true
       return
     }
+    shell.staleLocalPluginDirs = ({})
     shell.pluginReloading = true
     shell.unloadPanels()
     shell.unloadPluginServices()
@@ -1861,7 +1863,7 @@ ShellRoot {
       if (id && shell.pluginRegistry.isEnabled(id)) {
         shell.localPluginNeedsReload = true
       } else if (id) {
-        shell.staleLocalPluginIds[id] = true
+        shell.staleLocalPluginDirs[pluginId] = true
       }
       console.log("Local plugin changed:", pluginId)
       localPluginReloadTimer.restart()

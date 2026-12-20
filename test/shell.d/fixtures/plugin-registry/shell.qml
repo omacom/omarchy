@@ -202,7 +202,16 @@ ShellRoot {
     root.assertEqual(
       registry.entryPointUrl(keepLoadedServiceManifest, "barWidget"),
       "file://" + registry.pluginsDir + "/third.keep-service/Widget.qml",
-      "entryPointUrl keeps all entry points of a keepLoaded local plugin on its real path so shared pragma library state does not split"
+      "entryPointUrl keeps all entry points of a keepLoaded local plugin with a service on its real path so shared pragma library state does not split"
+    )
+    var keepLoadedPanelManifest = manifest("third.keep-panel", ["panel"], { panel: "Panel.qml" })
+    keepLoadedPanelManifest.keepLoaded = true
+    keepLoadedPanelManifest.__isFirstParty = false
+    keepLoadedPanelManifest.__sourceDir = registry.pluginsDir + "/third.keep-panel"
+    root.assertEqual(
+      registry.entryPointUrl(keepLoadedPanelManifest, "panel"),
+      "file:///run/user/test/omarchy-plugin-reload-1/r1/third.keep-panel/Panel.qml",
+      "entryPointUrl maps UI-only keepLoaded local plugins through the active reload alias so edits hot-reload"
     )
     root.assertEqual(
       registry.entryPointUrl(registry.installedPlugins["omarchy.first-widget"], "barWidget"),
