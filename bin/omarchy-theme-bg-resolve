@@ -303,25 +303,7 @@ bound_svg_target() {
   '
 }
 
-# Videos are selectable wallpapers, not SVG resources. Exclude them from
-# both the cache lookup and the copy fallback on another filesystem.
-svg_assets() {
-  find . -regextype posix-extended \( -path './intros' -o -path './loops' \) -prune -o \
-    ! -iregex '.*\.(mp4|m4v|mov|webm|mkv|avi)' \( "$@" \)
-}
-
-# Staging recreates files and timestamps. Hash relative names and contents,
-# not inodes or times. Record symlink targets without following them outside
-# the theme.
-sibling_digest() (
-  cd -- "$1" || exit 1
-  set -o pipefail
-  {
-    svg_assets -type f ! -samefile "$2" -print0 |
-      LC_ALL=C sort -z | xargs -0 -r md5sum --zero -- || exit 1
-    svg_assets -type l -printf '%P\t%l\0' | LC_ALL=C sort -z
-  } | md5sum
-)
+source "$OMARCHY_PATH/default/bash/svg-assets"
 
 # Bound a cache directory by entry count as well as age. Deletes the oldest
 # files past the cap, newest kept. Runs after the age prune so a just-written
@@ -361,7 +343,7 @@ rasterize_svg() {
   local target_w=${BASH_REMATCH[1]} target_h=${BASH_REMATCH[2]}
 
   content_digest=$(md5sum <"$svg") || return 1
-  siblings=$(sibling_digest "$BG_DIR" "$svg") || return 1
+  siblings=$(svg_asset_digest "$BG_DIR" "$svg") || return 1
   cache_key=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "svg-root-v6:${svg##*/}" "$content_digest" "${SCREEN_W}x${SCREEN_H}" "$FILL" "$FILL_COLOR" "$SVG_LAYOUT" "$MAX_SVG_RENDER_DIMENSION" "$MAX_SVG_RENDER_PIXELS" "$siblings" | md5sum)
   cache_key=${cache_key%% *}
   cache_file="$cache_dir/$cache_key.png"
