@@ -134,15 +134,20 @@ index_loaded=false
 # place leaves the directory untouched. One find per directory keeps it cheap.
 for dir in "${image_dirs[@]}"; do
   [[ -d $dir ]] || continue
-  files=$(find -L "$dir" -maxdepth 1 -type f -printf '%f:%s:%T@\n' 2>/dev/null)
+  files=$(find -L "$dir" -maxdepth 1 -type f -readable -printf '%f:%s:%T@\n' 2>/dev/null)
   rows_fast_signature+="$dir"$'\n'"$files"$'\n'
   if [[ $files == *.[sS][vV][gG]:* ]]; then
-    svg_digests["$dir"]=$(bash "$OMARCHY_PATH/default/bash/svg-assets" "$dir") || exit 1
-    rows_fast_signature+="svg:${svg_digests[$dir]}"$'\n'
+    if svg_digests["$dir"]=$(bash "$OMARCHY_PATH/default/bash/svg-assets" "$dir"); then
+      rows_fast_signature+="svg:${svg_digests[$dir]}"$'\n'
+    else
+      # The directory may have changed during the scan. Keep independent
+      # rows usable and retry the SVGs on the next open.
+      rows_cacheable=false
+    fi
   fi
 done
 
-if [[ -f $rows_cache_file && -f $rows_fast_signature_file ]] && cmp -s "$rows_fast_signature_file" <(printf '%s' "$rows_fast_signature"); then
+if [[ $rows_cacheable == true && -f $rows_cache_file && -f $rows_fast_signature_file ]] && cmp -s "$rows_fast_signature_file" <(printf '%s' "$rows_fast_signature"); then
   rows=$(<"$rows_cache_file")
   rows_cache_hit=true
 else
@@ -154,12 +159,13 @@ else
         image=${entry%$'\t'*}
         image_signature=${entry##*$'\t'}
         if [[ ${image,,} == *.svg ]]; then
+          [[ -n ${svg_digests[$dir]} ]] || continue
           image_signature+=":${svg_digests[$dir]}"
         fi
         image_files+=("$image")
         image_sigs["$image"]="$image_signature"
         rows_signature+="$image:$image_signature"$'\n'
-      done < <(find -L "$dir" -maxdepth 1 -type f \
+      done < <(find -L "$dir" -maxdepth 1 -type f -readable \
         ! -name '*@*' \
         \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.bmp' -o -iname '*.webp' -o -iname '*.svg' \
            -o -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.avi' \) \
@@ -287,7 +293,7 @@ drain_pending_thumbnails() {
   fi
 }
 
-if [[ $rows_cache_hit != true && -f $rows_cache_file && -f $rows_signature_file ]] && cmp -s "$rows_signature_file" <(printf '%s' "$rows_signature"); then
+if [[ $rows_cache_hit != true && $rows_cacheable == true && -f $rows_cache_file && -f $rows_signature_file ]] && cmp -s "$rows_signature_file" <(printf '%s' "$rows_signature"); then
   rows=$(<"$rows_cache_file")
   printf '%s' "$rows_fast_signature" >"$rows_fast_signature_file"
 elif [[ $rows_cache_hit != true ]]; then

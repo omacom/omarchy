@@ -28,7 +28,7 @@ drain_pending_raster_thumbnails() {
 {
   while IFS= read -r dir; do
     [[ -n $dir && -d $dir ]] || continue
-    find -L "$dir" -maxdepth 1 -type f \
+    find -L "$dir" -maxdepth 1 -type f -readable \
       ! -name '*@*' \
       \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.bmp' -o -iname '*.webp' -o -iname '*.svg' \
          -o -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.avi' \) \
@@ -86,7 +86,12 @@ for raw in raw_paths:
     directory = os.path.dirname(image)
     if directory not in svg_digests:
       helper = os.path.join(os.environ["OMARCHY_PATH"], "default/bash/svg-assets")
-      svg_digests[directory] = subprocess.check_output(["bash", helper, directory], text=True).strip()
+      try:
+        svg_digests[directory] = subprocess.check_output(["bash", helper, directory], text=True).strip()
+      except subprocess.CalledProcessError:
+        svg_digests[directory] = None
+    if not svg_digests[directory]:
+      continue
     sig += ":" + svg_digests[directory]
   h = indexed.get((image, sig))
   if not h:
