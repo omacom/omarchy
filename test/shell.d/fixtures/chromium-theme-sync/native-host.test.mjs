@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
-const host = join(root, 'bin/omarchy-browser-theme-host');
+const host = join(root, 'bin/omarchy-chromium-theme-sync-host');
 const LIMIT = 1024 * 1024;
 const source = 'background = "#112233"\nforeground = "#ddeeff"\naccent = "#445566"\n';
 const colors = { accent: '#445566', background: '#112233', foreground: '#ddeeff' };
@@ -187,7 +187,7 @@ test('the worker and native host keep the same fixed palette schema', async () =
   const context = vm.createContext({ URL });
   vm.runInContext(source, context);
   const script = 'import runpy,json; print(json.dumps(runpy.run_path(__import__("sys").argv[1])["COLOR_KEYS"]))';
-  const child = spawn('/usr/bin/python', ['-c', script, join(root, 'default/chromium/theme-sync-host.py')]);
+  const child = spawn('/usr/bin/python', ['-c', script, host]);
   let output = '';
   child.stdout.on('data', chunk => { output += chunk; });
   assert.deepEqual(await once(child, 'close'), [0, null]);

@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix="omarchy-browser-theme-sync-") as direct
   host_dir = profile / "NativeMessagingHosts"
   host_dir.mkdir(parents=True)
   manifest = json.loads((root / "default/chromium/native-messaging-hosts/com.omarchy.theme.json").read_text())
-  manifest["path"] = str(root / "bin/omarchy-browser-theme-host")
+  manifest["path"] = str(root / "bin/omarchy-chromium-theme-sync-host")
   (host_dir / "com.omarchy.theme.json").write_text(json.dumps(manifest))
   server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
   server.daemon_threads = True

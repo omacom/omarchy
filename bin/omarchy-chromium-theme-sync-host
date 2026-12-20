@@ -1,3 +1,8 @@
+#!/usr/bin/python3 -I
+
+# omarchy:summary=Native messaging host: stream the current theme palette to the Theme Sync Chromium extension
+# omarchy:hidden=true
+
 """Read-only, bounded native messaging and Linux inotify in one process."""
 
 import ctypes
