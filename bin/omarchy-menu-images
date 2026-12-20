@@ -134,7 +134,7 @@ index_loaded=false
 # place leaves the directory untouched. One find per directory keeps it cheap.
 for dir in "${image_dirs[@]}"; do
   [[ -d $dir ]] || continue
-  files=$(find -L "$dir" -maxdepth 1 -type f -readable -printf '%f:%s:%T@\n' 2>/dev/null)
+  files=$(find -L "$dir" -maxdepth 1 -type f ! -name '*@*' -readable -printf '%f:%s:%T@\n' 2>/dev/null)
   rows_fast_signature+="$dir"$'\n'"$files"$'\n'
   if [[ $files == *.[sS][vV][gG]:* ]]; then
     if svg_digests["$dir"]=$(bash "$OMARCHY_PATH/default/bash/svg-assets" "$dir"); then
