@@ -39,7 +39,8 @@ const state = {
   fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0,
   fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
   fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), idleBlankTimer: timer(),
-  wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
+  wakeProcess: { running: false }, blankProcess: { running: false }, keyboardBlankProcess: { running: false },
+  blankOnLock: true, fingerprintPam: { active: false },
   isIdle: true
 }
 state.root = state
@@ -71,6 +72,7 @@ function input(idle) {
 state.armBlankTimer()
 fireBlankTimer()
 assert(state.fingerprintPaused && state.blankProcess.running, 'the countdown blanks and pauses retries once input is idle')
+assert(state.keyboardBlankProcess.running, 'default lock blanking preserves keyboard brightness behaviour')
 input(false)
 assert(!state.fingerprintPaused && state.wakeProcess.running, 'compositor-only input wakes the paused reader')
 assert(state.fingerprintRetryTimer.running && state.fingerprintRetryTimer.interval === 250, 'compositor-only wake schedules the existing 250 ms retry')
@@ -106,6 +108,18 @@ state.wakeProcess.running = false
 input(false)
 assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unlocking cannot resume fingerprint')
 assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
+
+// runBlank is shared by the five-second timer and the lock idle monitor. Its
+// display action defaults on for old configs, while keyboard dimming remains.
+for (const [config, expected] of [[{}, true], [{ blankOnLock: true }, true], [{ blankOnLock: false }, false]]) {
+  state.blankOnLock = config.blankOnLock !== false
+  state.blankProcess.running = false
+  state.keyboardBlankProcess.running = false
+  state.pauseFingerprint = function() {}
+  vm.runInContext('root.runBlank()', context)
+  assertEqual(state.blankProcess.running, expected, `blankOnLock ${JSON.stringify(config)} controls display blanking`)
+  assert(state.keyboardBlankProcess.running, `blankOnLock ${JSON.stringify(config)} keeps keyboard brightness behaviour`)
+}
 JS
 
 # Exercise the real PAM message and idle-blank handlers from Service.qml:

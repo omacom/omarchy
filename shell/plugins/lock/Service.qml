@@ -18,6 +18,10 @@ Item {
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
+  readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
+    ? shell.shellConfig.idle : ({})
+  // Missing settings keep the existing display blanking behaviour.
+  readonly property bool blankOnLock: idleConfig.blankOnLock !== false
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
@@ -398,7 +402,8 @@ Item {
 
   function runBlank() {
     pauseFingerprint()
-    if (!blankProcess.running) blankProcess.running = true
+    if (!keyboardBlankProcess.running) keyboardBlankProcess.running = true
+    if (root.blankOnLock && !blankProcess.running) blankProcess.running = true
   }
 
   function submitPassword(value) {
@@ -948,7 +953,12 @@ Item {
 
   Process {
     id: blankProcess
-    command: ["bash", "-c", "omarchy-brightness-keyboard off; omarchy-brightness-display off"]
+    command: ["omarchy-brightness-display", "off"]
+  }
+
+  Process {
+    id: keyboardBlankProcess
+    command: ["omarchy-brightness-keyboard", "off"]
   }
 
   Timer {
