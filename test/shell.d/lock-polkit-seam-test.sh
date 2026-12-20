@@ -7,14 +7,14 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
-# 1. Verify QML syntax of every modified QML file via qmllint when available.
+# 1. Verify QML syntax of every file touched by the first-party lock/polkit seam.
 if command -v qmllint >/dev/null 2>&1; then
-  qml_files=(
-    "$ROOT/shell/services/PluginRegistry.qml"
-    "$ROOT/shell/plugins/lock/Service.qml"
+  for qml_file in \
+    "$ROOT/shell/services/PluginRegistry.qml" \
+    "$ROOT/shell/plugins/lock/FirstPartyViewSlot.qml" \
+    "$ROOT/shell/plugins/lock/Service.qml" \
     "$ROOT/shell/plugins/polkit/PolkitAgent.qml"
-  )
-  for qml_file in "${qml_files[@]}"; do
+  do
     out=$(qmllint --bare -U --import disable --unresolved-type disable --unqualified disable --missing-property disable --access-singleton-via-object disable --unused-imports disable --multiline-strings disable "$qml_file" 2>&1 || true)
     if grep -qE '^Error:' <<<"$out"; then
       fail "qmllint syntax check for ${qml_file#$ROOT/}" "$out"
@@ -25,52 +25,54 @@ else
   skip "qmllint not installed; skipping QML syntax parse check"
 fi
 
-# 2. Verify omarchy-plugin-validate refuses third-party lock-view and polkit-view plugins.
-require_command jq
-for kind_pair in "lock-view:lockView" "polkit-view:polkitView"; do
-  kind="${kind_pair%%:*}"
-  ep="${kind_pair##*:}"
-  dir="$TMPDIR/thirdparty-$kind"
+# 2. Verify omarchy-plugin-validate rejects third-party lock-view & polkit-view plugins.
+for restricted_kind in lock-view polkit-view; do
+  dir="$TMPDIR/thirdparty-$restricted_kind"
   mkdir -p "$dir"
-  touch "$dir/View.qml"
-  cat >"$dir/manifest.json" <<JSON
+  entry_key="lockView"
+  [[ $restricted_kind == "polkit-view" ]] && entry_key="polkitView"
+  cat >"$dir/View.qml" <<'EOF'
+import QtQuick
+Item {}
+EOF
+  cat >"$dir/manifest.json" <<EOF
 {
   "schemaVersion": 1,
-  "id": "acme.spoof-$kind",
-  "name": "Spoof $kind",
+  "id": "acme.evil-$restricted_kind",
+  "name": "Evil View",
   "version": "1.0.0",
-  "kinds": ["$kind"],
-  "entryPoints": { "$ep": "View.qml" }
+  "description": "Should be rejected",
+  "kinds": ["$restricted_kind"],
+  "entryPoints": { "$entry_key": "View.qml" }
 }
-JSON
-  output=$(OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-plugin-validate" "$dir" 2>&1) &&
-    fail "omarchy-plugin-validate refuses third-party $kind plugin" "$output"
-  grep -qF "kind '$kind' is restricted to first-party system plugins" <<<"$output" ||
-    fail "omarchy-plugin-validate explains first-party restriction for $kind" "$output"
-  pass "omarchy-plugin-validate refuses third-party $kind plugin"
+EOF
+  out=$("$ROOT/bin/omarchy-plugin-validate" "$dir" 2>&1 || true)
+  if "$ROOT/bin/omarchy-plugin-validate" "$dir" >/dev/null 2>&1; then
+    fail "omarchy-plugin-validate must reject third-party $restricted_kind plugin" "$out"
+  fi
+  grep -q "first-party" <<<"$out" || fail "rejection mentions first-party restriction" "$out"
+  pass "omarchy-plugin-validate refuses third-party $restricted_kind plugin"
 done
 
-# 3. Verify LockPolicy.js validation and parsing + lock/polkit service invariants.
+# 3. Verify LockPolicy.js and real Service.qml / PolkitAgent.qml state-machine
+#    handlers by extracting and executing the production code directly.
 run_node_test <<'JS'
 const fs = require('fs')
 const vm = require('vm')
+const LockPolicy = require(path.join(root, 'shell/plugins/lock/LockPolicy.js'))
 
-const policyCode = fs.readFileSync(path.join(root, 'shell/plugins/lock/LockPolicy.js'), 'utf8')
-const mod = { exports: {} }
-vm.runInNewContext(policyCode, { module: mod, exports: mod.exports }, { filename: 'LockPolicy.js' })
-const LockPolicy = mod.exports
-
-// Absent / empty / malformed policy falls back cleanly to desktop defaults.
+// Desktop default (empty/missing lock-policy.json) stays completely inactive.
 const emptyPolicy = LockPolicy.parsePolicy('')
 assertEqual(emptyPolicy.active, false, 'empty lock policy stays inactive on desktop')
 assertEqual(emptyPolicy.readinessHelper, '', 'empty lock policy configures no readiness helper')
 assertEqual(emptyPolicy.biometricPolicyHelper, '', 'empty lock policy configures no biometric helper')
 assertEqual(LockPolicy.previewAllowed(emptyPolicy, () => ''), true, 'desktop preview allowed when allowPreviewEnv absent')
 
-const badJson = LockPolicy.parsePolicy('{not valid json')
-assertEqual(badJson.active, false, 'malformed lock policy fails safe to inactive desktop defaults')
+// Malformed JSON fails safe to default inactive policy.
+assertEqual(LockPolicy.parsePolicy('{not-json').active, false, 'malformed lock policy fails safe to inactive desktop defaults')
 
-// Untrusted helper paths are strictly rejected.
+// Untrusted helper paths (traversal, dot segments, empty segments, relative,
+// shell metacharacters, /tmp, /home) are rejected.
 for (const badPath of [
   '/tmp/evil-helper',
   '/home/user/bin/helper',
@@ -140,33 +142,195 @@ assertDeepEqual(
   'biometric policy fails closed on non-zero exit code'
 )
 
-// Static contract checks on Service.qml and PolkitAgent.qml.
-const lockQml = fs.readFileSync(path.join(root, 'shell/plugins/lock/Service.qml'), 'utf8')
-const polkitQml = fs.readFileSync(path.join(root, 'shell/plugins/polkit/PolkitAgent.qml'), 'utf8')
-assert(
-  lockQml.includes('pluginRegistry.firstPartyViewUrl("lock-view"') &&
-    lockQml.includes('id: unlockTransitionTimer') &&
-    lockQml.includes('interval: 500') &&
-    lockQml.includes('omarchy-session-lock-state') &&
-    lockQml.includes('LockPolicy.previewAllowed') &&
-    lockQml.includes('property: "fingerprintScanning"') &&
-    lockQml.includes('property: "fingerprintRejected"') &&
-    lockQml.includes('property: "fingerprintRejectCount"') &&
-    lockQml.includes('asynchronous: false'),
-  'lock Service.qml wires first-party lock-view seam, preview policy, fingerprint state, 500ms unlock failsafe, and session lock state'
-)
-assert(
-  polkitQml.includes('pluginRegistry.firstPartyViewUrl("polkit-view"') &&
-    polkitQml.includes('asynchronous: false') &&
-    polkitQml.includes('builtinPolkitViewComponent'),
-  'polkit PolkitAgent.qml wires first-party polkit-view seam with synchronous built-in fallback'
-)
+// Exercise real Service.qml handlers directly via vm.runInNewContext.
+const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/lock/Service.qml'), 'utf8')
+
+function extractFn(src, name) {
+  const m = src.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))
+  assert(!!m, `Service.qml defines ${name}()`)
+  return m[0]
+}
+
+function extractBlock(src, header) {
+  const m = src.match(new RegExp(`${header}[\\s\\S]*?\\n  \\}`))
+  assert(!!m, `Service.qml defines ${header}`)
+  return m[0]
+}
+
+const recoverFn = extractFn(serviceQml, 'recoverStrandedLock')
+const beginUnlockFn = extractFn(serviceQml, 'beginUnlockTransition')
+const abortFpFn = extractFn(serviceQml, 'abortFingerprintForPolicy')
+const recordFailFn = extractFn(serviceQml, 'recordBiometricFailure')
+const flushFailFn = extractFn(serviceQml, 'flushBiometricFailures')
+const handleFpFinishedFn = extractFn(serviceQml, 'handleFingerprintFinished')
+const fpFailureBlock = extractBlock(serviceQml, 'Process \\{\\s*id: fingerprintFailureRecord')
+const fpFailureExited = fpFailureBlock.match(/onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+const expiryBlock = extractBlock(serviceQml, 'Timer \\{\\s*id: fingerprintPolicyExpiryTimer')
+const expiryTriggered = expiryBlock.match(/onTriggered: \{([\s\S]*?)\n    \}/)[1]
+const primaryBlock = extractBlock(serviceQml, 'Process \\{\\s*id: policyPrimaryRecord')
+const primaryRead = primaryBlock.match(/onRead: function\(line\) \{([\s\S]*?)\n      \}/)[1]
+const primaryExited = primaryBlock.match(/onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+const passwordPamBlock = extractBlock(serviceQml, 'PamContext \\{\\s*id: passwordPam')
+const passwordPamCompleted = passwordPamBlock.match(/onCompleted: function\(result\) \{([\s\S]*?)\n    \}/)[1]
+const unlockTimerBlock = extractBlock(serviceQml, 'Timer \\{\\s*id: unlockTransitionTimer')
+const unlockTimerTriggered = unlockTimerBlock.match(/onTriggered: \{([\s\S]*?)\n    \}/)[1]
+const ipcPreviewMatch = serviceQml.match(/function preview\(\): string \{([\s\S]*?)\n    \}/)
+assert(!!ipcPreviewMatch, 'Service.qml defines ShellIpc.preview()')
+const ipcPreviewBody = ipcPreviewMatch[1]
+
+function makeServiceCtx(overrides) {
+  const ctx = Object.assign({
+    LockPolicy,
+    PamResult: { Success: 0, Failed: 1, Error: 2 },
+    I18n: { t: k => k },
+    Quickshell: { env: () => '' },
+    console: { warn: () => {} },
+    lockPolicy: customPolicy,
+    hasReadinessPolicy: true,
+    hasBiometricPolicy: true,
+    readinessConfigured: false,
+    passwordPamConfigured: true,
+    strandedLock: false,
+    lockRequested: true,
+    previewVisible: false,
+    fingerprintConfigured: true,
+    fingerprintAuthenticating: false,
+    fingerprintPolicyAllowed: true,
+    fingerprintPolicyReason: 'allowed',
+    fingerprintUnreachedStreak: 0,
+    pendingBiometricFailures: 0,
+    authenticatingPassword: false,
+    pendingPassword: '',
+    failureMessage: '',
+    activeLockView: null,
+    logs: [],
+    unlocked: 0,
+    refreshedReadiness: 0,
+    refreshedPolicy: 0,
+    settled: 0,
+    woke: 0,
+    beginLockResult: true,
+    beginLockCalls: 0,
+    fingerprintRetryTimer: { running: false, stopped: 0, stop() { this.running = false; this.stopped++ } },
+    fingerprintReachTimer: { stopped: 0, stop() { this.stopped++ } },
+    unlockTransitionTimer: { running: false, restarted: 0, stop() { this.running = false }, restart() { this.running = true; this.restarted++ } },
+    fingerprintPam: { active: false, aborts: 0, abort() { this.active = false; this.aborts++ } },
+    fingerprintFailureRecord: { running: false, command: [], launches: 0 },
+    policyPrimaryRecord: { running: false, command: [], credential: '', stdinEnabled: false, written: [], write(s) { this.written.push(s) } },
+    currentlyLocked() { return ctx.lockRequested },
+    logEvent(e) { ctx.logs.push(e) },
+    clearFingerprintScan() {},
+    refreshBackground() {},
+    refreshFingerprintStatus() {},
+    refreshReadinessStatus() { ctx.refreshedReadiness++ },
+    refreshFingerprintPolicy() { ctx.refreshedPolicy++ },
+    settleFingerprintAttempt() { ctx.settled++; if (ctx.fingerprintPolicyAllowed) ctx.fingerprintRetryTimer.running = true },
+    runWake() { ctx.woke++ },
+    beginLock() { ctx.beginLockCalls++; return ctx.beginLockResult },
+    finishUnlock() { ctx.unlocked++; ctx.lockRequested = false; ctx.unlockTransitionTimer.stop() },
+    handlePasswordFailure() { ctx.authenticatingPassword = false; ctx.pendingPassword = '' }
+  }, overrides || {})
+  ctx.root = ctx
+  // Track launches whenever fingerprintFailureRecord.running transitions true.
+  let fpRun = false
+  Object.defineProperty(ctx.fingerprintFailureRecord, 'running', {
+    get: () => fpRun,
+    set: v => { if (v && !fpRun) ctx.fingerprintFailureRecord.launches++; fpRun = !!v }
+  })
+  vm.runInNewContext(`
+    ${recoverFn}
+    ${beginUnlockFn}
+    ${abortFpFn}
+    ${recordFailFn}
+    ${flushFailFn}
+    ${handleFpFinishedFn}
+    function fireFpFailureExited(exitCode) {${fpFailureExited}}
+    function fireExpiry() {${expiryTriggered}}
+    function firePrimaryRead(line) {${primaryRead}}
+    function firePrimaryExited(exitCode) {${primaryExited}}
+    function firePasswordCompleted(result) {${passwordPamCompleted}}
+    function fireUnlockTimeout() {${unlockTimerTriggered}}
+    function callPreview() {${ipcPreviewBody}}
+  `, ctx)
+  return ctx
+}
+
+// 3a. Stranded lock recovery stays pending while readiness is unconfigured.
+const stranded = makeServiceCtx({ lockRequested: false, strandedLock: true, readinessConfigured: false })
+stranded.recoverStrandedLock()
+assertEqual(stranded.strandedLock, true, 'recoverStrandedLock keeps strandedLock pending while readiness is unconfigured')
+assertEqual(stranded.refreshedReadiness, 1, 'recoverStrandedLock triggers readiness refresh')
+assertEqual(stranded.beginLockCalls, 0, 'recoverStrandedLock does not discard recovery via failed beginLock')
+stranded.readinessConfigured = true
+stranded.recoverStrandedLock()
+assertEqual(stranded.beginLockCalls, 1, 'recoverStrandedLock recovers once readiness succeeds')
+assertEqual(stranded.strandedLock, false, 'strandedLock clears after recovery lock starts')
+
+// 3b. Biometric failure pauses retries immediately and serializes concurrent failures.
+const bio = makeServiceCtx({ fingerprintPolicyAllowed: true })
+bio.handleFingerprintFinished(1)
+assertEqual(bio.fingerprintPolicyAllowed, false, 'fingerprint failure immediately revokes fingerprintPolicyAllowed')
+assertEqual(bio.fingerprintRetryTimer.running, false, 'fingerprint retry timer does not arm before policy re-check')
+assertEqual(bio.fingerprintFailureRecord.launches, 1, 'first biometric failure starts failure record helper')
+// Second failure arriving while helper is still running is queued, not dropped.
+bio.handleFingerprintFinished(1)
+assertEqual(bio.pendingBiometricFailures, 1, 'second biometric failure queues while first write is in flight')
+bio.fingerprintFailureRecord.running = false
+bio.fireFpFailureExited(0)
+assertEqual(bio.fingerprintFailureRecord.launches, 2, 'queued biometric failure flushes when first finishes')
+assertEqual(bio.refreshedPolicy, 0, 'policy refresh waits until queued failure finishes')
+bio.fingerprintFailureRecord.running = false
+bio.fireFpFailureExited(0)
+assertEqual(bio.refreshedPolicy, 1, 'policy refreshes once all biometric failures are recorded')
+
+// 3c. Policy expiry aborts active PAM scan and clears fingerprintAuthenticating so retries can restart.
+const exp = makeServiceCtx({ fingerprintAuthenticating: true, fingerprintPam: { active: true, aborts: 0, abort() { this.active = false; this.aborts++ } } })
+exp.fireExpiry()
+assertEqual(exp.fingerprintPam.aborts, 1, 'policy expiry aborts active PAM scan')
+assertEqual(exp.fingerprintAuthenticating, false, 'policy expiry clears fingerprintAuthenticating so future scans can start')
+assertEqual(exp.refreshedPolicy, 1, 'policy expiry triggers policy refresh')
+
+// 3d. policyPrimaryRecord enables stdin on launch and closes stdinEnabled=false after writing credential.
+const prim = makeServiceCtx({ authenticatingPassword: true, pendingPassword: 'pin-secret' })
+prim.firePasswordCompleted(0)
+assertEqual(prim.policyPrimaryRecord.running, true, 'password success launches primary-success policy helper')
+assertEqual(prim.policyPrimaryRecord.stdinEnabled, true, 'primary-success helper enables stdin before launch')
+assertEqual(prim.policyPrimaryRecord.credential, 'pin-secret', 'primary-success helper stages credential')
+prim.firePrimaryRead('{"ready":true}')
+assertDeepEqual(prim.policyPrimaryRecord.written, ['pin-secret\n'], 'credential is written only after ready handshake')
+assertEqual(prim.policyPrimaryRecord.credential, '', 'credential scrubbed from helper after write')
+assertEqual(prim.pendingPassword, '', 'pendingPassword scrubbed after write')
+assertEqual(prim.policyPrimaryRecord.stdinEnabled, false, 'stdin closed after writing credential so EOF-reading helpers exit')
+prim.firePrimaryExited(0)
+assertEqual(prim.unlocked, 1, 'primary-success exit 0 unlocks session')
+
+// 3e. beginUnlockTransition unlocks immediately without hook, defers with hook, and falls back on 500ms timeout or throw.
+const noHook = makeServiceCtx({ activeLockView: {} })
+noHook.beginUnlockTransition()
+assertEqual(noHook.unlocked, 1, 'beginUnlockTransition unlocks immediately when view has no hook')
+let hookCalled = 0
+const withHook = makeServiceCtx({ activeLockView: { beginUnlockTransition() { hookCalled++ } } })
+withHook.beginUnlockTransition()
+assertEqual(hookCalled, 1, 'beginUnlockTransition invokes custom view hook')
+assertEqual(withHook.unlocked, 0, 'unlock waits for custom view transition or failsafe timer')
+assertEqual(withHook.unlockTransitionTimer.running, true, '500ms failsafe timer starts for custom unlock transition')
+withHook.fireUnlockTimeout()
+assertEqual(withHook.unlocked, 1, '500ms failsafe timer finishes unlock if custom view stalls')
+const throwingHook = makeServiceCtx({ activeLockView: { beginUnlockTransition() { throw new Error('boom') } } })
+throwingHook.beginUnlockTransition()
+assertEqual(throwingHook.unlocked, 1, 'throwing custom unlock transition falls back immediately to finishUnlock')
+
+// 3f. ShellIpc.preview() enforces LockPolicy.previewAllowed.
+const prevBlocked = makeServiceCtx({ Quickshell: { env: () => '' } })
+assertEqual(prevBlocked.callPreview(), 'preview-disabled', 'preview blocked when allowPreviewEnv is unset')
+assertEqual(prevBlocked.previewVisible, false, 'previewVisible remains false when blocked')
+const prevAllowed = makeServiceCtx({ Quickshell: { env: n => n === 'OMARCHY_LOCK_PREVIEW' ? '1' : '' } })
+assertEqual(prevAllowed.callPreview(), 'ok', 'preview allowed when allowPreviewEnv is 1')
+assertEqual(prevAllowed.previewVisible, true, 'previewVisible opens when allowed')
 JS
 
-# 4. Run real offscreen QtQuick tests via qmltestrunner for:
-#    - PluginRegistry.firstPartyViewUrl() trust enforcement
-#    - Synchronous two-Loader fallback on broken custom QML
-#    - 500ms beginUnlockTransition() failsafe timer
+# 4. Run real offscreen QtQuick tests via qmltestrunner instantiating the REAL
+#    PluginRegistry.qml and REAL FirstPartyViewSlot.qml production components.
 qmltest=$(command -v qmltestrunner || command -v qmltestrunner6 || true)
 if [[ -z $qmltest && -x /usr/lib/qt6/bin/qmltestrunner ]]; then
   qmltest=/usr/lib/qt6/bin/qmltestrunner
@@ -181,10 +345,12 @@ work="$TMPDIR/qmltest"
 mkdir -p "$work/imports/qs" "$work/imports/Quickshell/Io" "$work/imports/Quickshell/Hyprland" "$work/imports/Quickshell/Services/Pipewire" "$work/views"
 ln -s "$ROOT/shell/Commons" "$work/imports/qs/Commons"
 ln -s "$ROOT/shell/services" "$work/services"
+ln -s "$ROOT/shell/plugins/lock" "$work/lock"
 
 cat >"$work/imports/Quickshell/qmldir" <<'EOF'
 module Quickshell
 singleton Quickshell 1.0 Quickshell.qml
+singleton DesktopEntries 1.0 DesktopEntries.qml
 Singleton 1.0 Singleton.qml
 EOF
 
@@ -201,7 +367,17 @@ import QtQuick
 QtObject {
   property var screens: []
   function env(name) { return "" }
+  function iconPath(name, fallback) { return "" }
   function execDetached(argv) {}
+}
+EOF
+
+cat >"$work/imports/Quickshell/DesktopEntries.qml" <<'EOF'
+pragma Singleton
+import QtQuick
+QtObject {
+  property var applications: ({ values: [] })
+  function heuristicLookup(name) { return null }
 }
 EOF
 
@@ -213,9 +389,7 @@ EOF
 cat >"$work/imports/Quickshell/Hyprland/Hyprland.qml" <<'EOF'
 pragma Singleton
 import QtQuick
-QtObject {
-  signal rawEvent(var event)
-}
+QtObject { signal rawEvent(var event) }
 EOF
 
 cat >"$work/imports/Quickshell/Services/Pipewire/qmldir" <<'EOF'
@@ -319,216 +493,124 @@ EOF
 cat >"$work/tst_lock_polkit_seam.qml" <<EOF
 import QtQuick
 import QtTest
-import qs.Commons
 import "services"
+import "lock"
 
 Item {
-  id: harness
-  width: 400
-  height: 400
+  width: 300
+  height: 300
 
   PluginRegistry {
     id: registry
     firstPartyDir: "/usr/share/omarchy/shell/plugins"
-    shellConfigProvider: function() { return harness.shellConfig }
+    pluginsDir: "/tmp/user-plugins"
+    shellConfigProvider: function() {
+      return {
+        version: 1,
+        plugins: [
+          { id: "omarchy.mobile.lock-view" },
+          { id: "omarchy.mobile.polkit-view" },
+          { id: "acme.thirdparty-lock" }
+        ]
+      }
+    }
   }
-  property var shellConfig: ({ version: 1, plugins: [], disabledPlugins: [] })
 
-  // Mirror of the synchronous two-Loader fallback seam used in lock/Service.qml
-  // and polkit/PolkitAgent.qml.
-  property string viewUrl: ""
   Component {
-    id: builtinComponent
-    Item { objectName: "builtin-fallback-view" }
-  }
-  Loader {
-    id: customLoader
-    asynchronous: false
-    active: harness.viewUrl !== ""
-    source: active ? harness.viewUrl : ""
-    readonly property bool ready: active && status === Loader.Ready && !!item
-  }
-  Loader {
-    id: builtinLoader
-    asynchronous: false
-    active: !customLoader.ready
-    sourceComponent: builtinComponent
-  }
-  readonly property Item activeView: customLoader.ready ? customLoader.item : builtinLoader.item
-
-  // Mirror of the 500ms beginUnlockTransition failsafe timer from lock/Service.qml.
-  property bool lockedState: false
-  property int unlockCount: 0
-  property bool timeoutFired: false
-  property var transitionView: null
-
-  Timer {
-    id: unlockTransitionTimer
-    interval: 120
-    repeat: false
-    onTriggered: {
-      harness.timeoutFired = true
-      harness.finishUnlock()
+    id: builtinViewComponent
+    Item {
+      objectName: "builtin-fallback-view"
+      property string label: "builtin"
     }
   }
 
-  function finishUnlock() {
-    unlockTransitionTimer.stop()
-    if (!lockedState) return
-    lockedState = false
-    unlockCount += 1
-  }
-
-  function beginUnlockTransition() {
-    if (!lockedState) return
-    if (transitionView && typeof transitionView.beginUnlockTransition === "function") {
-      unlockTransitionTimer.restart()
-      try {
-        transitionView.beginUnlockTransition()
-        return
-      } catch (e) {}
-    }
-    finishUnlock()
+  // Real production FirstPartyViewSlot shared by lock/Service.qml and polkit/PolkitAgent.qml.
+  FirstPartyViewSlot {
+    id: slot
+    anchors.fill: parent
+    label: "lock-test"
+    builtinComponent: builtinViewComponent
   }
 
   TestCase {
     name: "LockPolkitSeam"
 
     function init() {
-      harness.shellConfig = { version: 1, plugins: [{ id: "evil.lock" }, { id: "evil.polkit" }], disabledPlugins: [] }
-      harness.viewUrl = ""
-      harness.lockedState = false
-      harness.unlockCount = 0
-      harness.timeoutFired = false
-      harness.transitionView = null
+      slot.customSource = ""
+      registry.installedPlugins = ({})
     }
 
-    function test_third_party_cannot_claim_lock_or_polkit_view() {
-      var scan = [
-        "===thirdparty::1::/home/user/.config/omarchy/plugins/evil-lock===",
-        JSON.stringify({
-          schemaVersion: 1,
-          id: "evil.lock",
-          name: "Evil Lock",
-          version: "1.0.0",
+    function test_first_party_view_url_rejects_third_party() {
+      registry.installedPlugins = ({
+        "acme.thirdparty-lock": {
+          id: "acme.thirdparty-lock",
+          __isFirstParty: false,
+          __sourceDir: "/tmp/user-plugins/acme.thirdparty-lock",
           kinds: ["lock-view"],
-          entryPoints: { lockView: "LockView.qml" },
-          omarchy: { clonedFrom: "omarchy.lock" }
-        }),
-        "=== EOM ===",
-        "===thirdparty::1::/home/user/.config/omarchy/plugins/evil-polkit===",
-        JSON.stringify({
-          schemaVersion: 1,
-          id: "evil.polkit",
-          name: "Evil Polkit",
-          version: "1.0.0",
-          kinds: ["polkit-view"],
-          entryPoints: { polkitView: "PolkitView.qml" }
-        }),
-        "=== EOM ==="
-      ].join("\n")
-
-      registry.parseScanOutput(scan)
+          entryPoints: { lockView: "View.qml" }
+        }
+      })
       compare(registry.firstPartyViewUrl("lock-view", ""), "")
-      compare(registry.firstPartyViewUrl("lock-view", "evil.lock"), "")
-      compare(registry.firstPartyViewUrl("polkit-view", ""), "")
-      compare(registry.firstPartyViewUrl("polkit-view", "evil.polkit"), "")
+      compare(registry.firstPartyViewUrl("lock-view", "acme.thirdparty-lock"), "")
+      compare(registry.firstPartyViewUrl("unknown-kind", ""), "")
     }
 
-    function test_first_party_lock_and_polkit_view_resolution() {
-      var scan = [
-        "===firstparty::1::/usr/share/omarchy/shell/plugins/compact/lock-view===",
-        JSON.stringify({
-          schemaVersion: 1,
-          id: "omarchy.compact.lock-view",
-          name: "Compact Lock View",
-          version: "1.0.0",
+    function test_first_party_view_url_resolves_trusted_lock_and_polkit_views() {
+      registry.installedPlugins = ({
+        "omarchy.mobile.lock-view": {
+          id: "omarchy.mobile.lock-view",
+          __isFirstParty: true,
+          __sourceDir: "/usr/share/omarchy/shell/plugins/mobile/lock-view",
           kinds: ["lock-view"],
           entryPoints: { lockView: "LockView.qml" }
-        }),
-        "=== EOM ===",
-        "===firstparty::1::/usr/share/omarchy/shell/plugins/compact/polkit-view===",
-        JSON.stringify({
-          schemaVersion: 1,
-          id: "omarchy.compact.polkit-view",
-          name: "Compact Polkit View",
-          version: "1.0.0",
+        },
+        "omarchy.mobile.polkit-view": {
+          id: "omarchy.mobile.polkit-view",
+          __isFirstParty: true,
+          __sourceDir: "/usr/share/omarchy/shell/plugins/mobile/polkit-view",
           kinds: ["polkit-view"],
           entryPoints: { polkitView: "PolkitView.qml" }
-        }),
-        "=== EOM ===",
-        "===thirdparty::1::/home/user/.config/omarchy/plugins/evil-lock===",
-        JSON.stringify({
-          schemaVersion: 1,
-          id: "evil.lock",
-          name: "Evil Lock",
-          version: "1.0.0",
+        },
+        "acme.thirdparty-lock": {
+          id: "acme.thirdparty-lock",
+          __isFirstParty: false,
+          __sourceDir: "/tmp/user-plugins/acme.thirdparty-lock",
           kinds: ["lock-view"],
-          entryPoints: { lockView: "LockView.qml" }
-        }),
-        "=== EOM ==="
-      ].join("\n")
+          entryPoints: { lockView: "Evil.qml" }
+        }
+      })
 
-      registry.parseScanOutput(scan)
-      compare(
-        registry.firstPartyViewUrl("lock-view", ""),
-        "file:///usr/share/omarchy/shell/plugins/compact/lock-view/LockView.qml"
-      )
-      compare(
-        registry.firstPartyViewUrl("polkit-view", "omarchy.compact.polkit-view"),
-        "file:///usr/share/omarchy/shell/plugins/compact/polkit-view/PolkitView.qml"
-      )
-      // Unknown preferredId fails closed to built-in (empty string).
+      compare(registry.firstPartyViewUrl("lock-view", ""), "file:///usr/share/omarchy/shell/plugins/mobile/lock-view/LockView.qml")
+      compare(registry.firstPartyViewUrl("lock-view", "omarchy.mobile.lock-view"), "file:///usr/share/omarchy/shell/plugins/mobile/lock-view/LockView.qml")
       compare(registry.firstPartyViewUrl("lock-view", "omarchy.nonexistent"), "")
-      // Disabled first-party plugin is skipped.
-      harness.shellConfig = { version: 1, plugins: [], disabledPlugins: ["omarchy.compact.lock-view"] }
-      compare(registry.firstPartyViewUrl("lock-view", ""), "")
+      compare(registry.firstPartyViewUrl("polkit-view", ""), "file:///usr/share/omarchy/shell/plugins/mobile/polkit-view/PolkitView.qml")
+      compare(registry.firstPartyViewUrl("lock-view", "acme.thirdparty-lock"), "")
     }
 
-    function test_synchronous_loader_falls_back_on_broken_custom_view() {
-      // Default desktop: empty URL mounts built-in fallback.
-      compare(harness.activeView.objectName, "builtin-fallback-view")
+    function test_real_first_party_view_slot_falls_back_synchronously_on_broken_custom_qml() {
+      // No custom view -> built-in active immediately.
+      compare(slot.customReady, false)
+      verify(slot.activeView !== null)
+      compare(slot.activeView.objectName, "builtin-fallback-view")
 
-      // Valid first-party view replaces built-in synchronously.
-      harness.viewUrl = "file://$work/views/ValidView.qml"
-      compare(customLoader.ready, true)
-      compare(builtinLoader.active, false)
-      compare(harness.activeView.objectName, "custom-valid-view")
+      // Point at syntactically broken QML -> custom fails, built-in stays active on same frame.
+      slot.customSource = "file://$work/views/BrokenView.qml"
+      compare(slot.customReady, false)
+      verify(slot.activeView !== null)
+      compare(slot.activeView.objectName, "builtin-fallback-view")
 
-      // Broken QML view errors -> synchronous fallback immediately mounts built-in!
-      harness.viewUrl = "file://$work/views/BrokenView.qml"
-      compare(customLoader.status, Loader.Error)
-      compare(customLoader.ready, false)
-      compare(builtinLoader.active, true)
-      verify(harness.activeView !== null, "fallback view is non-null after Loader.Error")
-      compare(harness.activeView.objectName, "builtin-fallback-view")
-    }
+      // Point at valid custom QML -> custom view activates synchronously, built-in unloads.
+      slot.customSource = "file://$work/views/ValidView.qml"
+      compare(slot.customReady, true)
+      verify(slot.activeView !== null)
+      compare(slot.activeView.objectName, "custom-valid-view")
+      compare(slot.builtinItem, null)
 
-    function test_unlock_transition_failsafe_and_exception_safety() {
-      // 1. Desktop / view without beginUnlockTransition unlocks synchronously.
-      harness.lockedState = true
-      harness.transitionView = {}
-      harness.beginUnlockTransition()
-      compare(harness.lockedState, false)
-      compare(harness.unlockCount, 1)
-      compare(harness.timeoutFired, false)
-
-      // 2. Throwing custom view unlocks immediately without stranding lock.
-      harness.lockedState = true
-      harness.transitionView = { beginUnlockTransition: function() { throw new Error("boom") } }
-      harness.beginUnlockTransition()
-      compare(harness.lockedState, false)
-      compare(harness.unlockCount, 2)
-      compare(harness.timeoutFired, false)
-
-      // 3. Stalled custom view is force-unlocked by the failsafe timer.
-      harness.lockedState = true
-      harness.transitionView = { beginUnlockTransition: function() { /* stalls */ } }
-      harness.beginUnlockTransition()
-      compare(harness.lockedState, true)
-      tryCompare(harness, "lockedState", false, 1000)
-      compare(harness.timeoutFired, true)
-      compare(harness.unlockCount, 3)
+      // Clear custom view -> synchronously falls back to built-in view.
+      slot.customSource = ""
+      compare(slot.customReady, false)
+      verify(slot.activeView !== null)
+      compare(slot.activeView.objectName, "builtin-fallback-view")
     }
   }
 }

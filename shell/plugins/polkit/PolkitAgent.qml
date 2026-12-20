@@ -7,6 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "PolkitModel.js" as PolkitModel
+import "../lock" as Lock
 import "../lock/LockPolicy.js" as LockPolicy
 
 Item {
@@ -463,7 +464,7 @@ Item {
     exclusionMode: ExclusionMode.Ignore
 
     HoverHandler {
-      enabled: !customPolkitViewLoader.ready
+      enabled: !polkitViewSlot.customReady
       onPointChanged: {
         if (hovered && !root.cancelRevealed && pointerGate.moved(panel.contentItem, point.position)) {
           root.cancelRevealed = true
@@ -752,65 +753,46 @@ Item {
       }
     }
 
-    Loader {
-      id: customPolkitViewLoader
+    Lock.FirstPartyViewSlot {
+      id: polkitViewSlot
       anchors.fill: parent
-      asynchronous: false
-      active: root.customPolkitViewUrl !== ""
-      source: active ? root.customPolkitViewUrl : ""
-      readonly property bool ready: active && status === Loader.Ready && !!item
-      onItemChanged: {
-        root.activePolkitView = ready ? item : builtinPolkitViewLoader.item
+      label: "polkit"
+      customSource: root.customPolkitViewUrl
+      builtinComponent: builtinPolkitViewComponent
+      Component.onCompleted: root.activePolkitView = activeView
+      onActiveViewChanged: {
+        root.activePolkitView = activeView
         if (root.dialogVisible) Qt.callLater(root.refocus)
       }
-      onStatusChanged: {
-        if (status === Loader.Error) {
-          console.warn("omarchy polkit: first-party polkit-view failed to load, falling back to built-in dialog:", source)
-        }
-      }
 
-      Binding { target: customPolkitViewLoader.item; property: "shell"; value: root.shell; when: customPolkitViewLoader.ready && ("shell" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "dialogVisible"; value: root.dialogVisible; when: customPolkitViewLoader.ready && ("dialogVisible" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "currentMessage"; value: root.currentMessage; when: customPolkitViewLoader.ready && ("currentMessage" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "authorizationLabelText"; value: root.authorizationLabel(root.currentMessage); when: customPolkitViewLoader.ready && ("authorizationLabelText" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "labelProgram"; value: root.labelProgram; when: customPolkitViewLoader.ready && ("labelProgram" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "currentPrompt"; value: root.currentPrompt; when: customPolkitViewLoader.ready && ("currentPrompt" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "currentSupplementary"; value: root.currentSupplementary; when: customPolkitViewLoader.ready && ("currentSupplementary" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "responseRequired"; value: root.responseRequired; when: customPolkitViewLoader.ready && ("responseRequired" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "responseVisible"; value: root.responseVisible; when: customPolkitViewLoader.ready && ("responseVisible" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "submitted"; value: root.submitted; when: customPolkitViewLoader.ready && ("submitted" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "failed"; value: root.failed; when: customPolkitViewLoader.ready && ("failed" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "errorFlash"; value: root.errorFlash; when: customPolkitViewLoader.ready && ("errorFlash" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "fingerprintMode"; value: root.fingerprintMode; when: customPolkitViewLoader.ready && ("fingerprintMode" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "fontFamily"; value: root.fontFamily; when: customPolkitViewLoader.ready && ("fontFamily" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "accent"; value: root.accent; when: customPolkitViewLoader.ready && ("accent" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "background"; value: root.background; when: customPolkitViewLoader.ready && ("background" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "foreground"; value: root.foreground; when: customPolkitViewLoader.ready && ("foreground" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "border"; value: root.border; when: customPolkitViewLoader.ready && ("border" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "borderError"; value: root.borderError; when: customPolkitViewLoader.ready && ("borderError" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "scrim"; value: root.scrim; when: customPolkitViewLoader.ready && ("scrim" in customPolkitViewLoader.item) }
-      Binding { target: customPolkitViewLoader.item; property: "cornerRadius"; value: root.cornerRadius; when: customPolkitViewLoader.ready && ("cornerRadius" in customPolkitViewLoader.item) }
+      Binding { target: polkitViewSlot.customItem; property: "shell"; value: root.shell; when: polkitViewSlot.customReady && ("shell" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "dialogVisible"; value: root.dialogVisible; when: polkitViewSlot.customReady && ("dialogVisible" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "currentMessage"; value: root.currentMessage; when: polkitViewSlot.customReady && ("currentMessage" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "authorizationLabelText"; value: root.authorizationLabel(root.currentMessage); when: polkitViewSlot.customReady && ("authorizationLabelText" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "labelProgram"; value: root.labelProgram; when: polkitViewSlot.customReady && ("labelProgram" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "currentPrompt"; value: root.currentPrompt; when: polkitViewSlot.customReady && ("currentPrompt" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "currentSupplementary"; value: root.currentSupplementary; when: polkitViewSlot.customReady && ("currentSupplementary" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "responseRequired"; value: root.responseRequired; when: polkitViewSlot.customReady && ("responseRequired" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "responseVisible"; value: root.responseVisible; when: polkitViewSlot.customReady && ("responseVisible" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "submitted"; value: root.submitted; when: polkitViewSlot.customReady && ("submitted" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "failed"; value: root.failed; when: polkitViewSlot.customReady && ("failed" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "errorFlash"; value: root.errorFlash; when: polkitViewSlot.customReady && ("errorFlash" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "fingerprintMode"; value: root.fingerprintMode; when: polkitViewSlot.customReady && ("fingerprintMode" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "fontFamily"; value: root.fontFamily; when: polkitViewSlot.customReady && ("fontFamily" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "accent"; value: root.accent; when: polkitViewSlot.customReady && ("accent" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "background"; value: root.background; when: polkitViewSlot.customReady && ("background" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "foreground"; value: root.foreground; when: polkitViewSlot.customReady && ("foreground" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "border"; value: root.border; when: polkitViewSlot.customReady && ("border" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "borderError"; value: root.borderError; when: polkitViewSlot.customReady && ("borderError" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "scrim"; value: root.scrim; when: polkitViewSlot.customReady && ("scrim" in polkitViewSlot.customItem) }
+      Binding { target: polkitViewSlot.customItem; property: "cornerRadius"; value: root.cornerRadius; when: polkitViewSlot.customReady && ("cornerRadius" in polkitViewSlot.customItem) }
 
       Connections {
-        target: customPolkitViewLoader.ready ? customPolkitViewLoader.item : null
+        target: polkitViewSlot.customItem
         ignoreUnknownSignals: true
         function onSubmitRequested(response) { root.submitResponse(response) }
         function onCancelRequested() { root.cancelRequest() }
         function onRefocusRequested() { root.refocus() }
-      }
-    }
-
-    Loader {
-      id: builtinPolkitViewLoader
-      anchors.fill: parent
-      asynchronous: false
-      active: !customPolkitViewLoader.ready
-      sourceComponent: builtinPolkitViewComponent
-      onItemChanged: {
-        if (!customPolkitViewLoader.ready) {
-          root.activePolkitView = item
-          if (root.dialogVisible) Qt.callLater(root.refocus)
-        }
       }
     }
   }
