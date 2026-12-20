@@ -47,9 +47,8 @@ EOF
 touchid_socket="${OMARCHY_TOUCHID_REARM_SOCKET:-/run/aurora-touchid-rearm.sock}"
 touchid_sudoers="${OMARCHY_TOUCHID_SUDOERS:-/etc/sudoers.d/omarchy-touchid-rearm}"
 if [[ -S $touchid_socket || -f /usr/lib/security/pam_aurora_touchid.so || -f /usr/lib64/security/pam_aurora_touchid.so ]]; then
-  as_root tee "$touchid_sudoers" >/dev/null <<EOF
-$target_user ALL=(root) NOPASSWD: /usr/bin/omarchy-touchid-rearm
-EOF
+  printf '%s ALL=(root) NOPASSWD: /usr/bin/omarchy-touchid-rearm\n' "$target_user" |
+    as_root tee "$touchid_sudoers" >/dev/null
   as_root chmod 440 "$touchid_sudoers"
 fi
 
