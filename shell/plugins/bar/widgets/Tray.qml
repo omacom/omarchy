@@ -222,8 +222,6 @@ BarWidget {
     registeredTrayProbe.running = true
   }
 
-  Component.onCompleted: refreshRegisteredTrayItems()
-
   Connections {
     target: SystemTray.items
     function onValuesChanged() { root.refreshRegisteredTrayItems() }
@@ -294,7 +292,10 @@ BarWidget {
   implicitWidth: root.vertical ? root.barSize : trayContent.implicitWidth
   implicitHeight: root.vertical ? trayContent.implicitHeight : root.barSize
 
-  Component.onCompleted: revealProgress = drawerOpen ? 1 : 0
+  Component.onCompleted: {
+    revealProgress = drawerOpen ? 1 : 0
+    refreshRegisteredTrayItems()
+  }
 
   onDrawerOpenChanged: {
     revealAnimation.stop()
