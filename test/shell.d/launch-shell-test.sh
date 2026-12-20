@@ -151,6 +151,13 @@ pass "the shell launches with Quickshell's config watcher, reload popup, crash h
 [[ $(<"$qs_env_log") == *"background=$startup_wallpaper "* ]] || fail "the shell receives the resolved wallpaper path before startup" "$(<"$qs_env_log")"
 pass "the selected wallpaper can decode as soon as Quickshell starts"
 
+# omarchy-cursor-set keeps the cursor launcher apps inherit, so the shell
+# records it on every start, a login's included, not only after a cursor pick.
+XCURSOR_THEME=Bibata-Tokyo-Night launch_shell '0' || fail "a launch with a cursor theme succeeds"
+[[ $(<"$launch_home/.local/state/omarchy/current/cursor.shell") == "Bibata-Tokyo-Night" ]] ||
+  fail "the shell records the cursor theme it starts with"
+pass "the shell records the cursor its apps inherit"
+
 # The startup cover runs in-process inside omarchy-shell rather than spawning
 # a second Quickshell instance.
 [[ ! -s $cover_log ]] || fail "the launcher does not spawn a separate startup-cover process" "$(<"$cover_log")"

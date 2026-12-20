@@ -25,8 +25,8 @@ STATE_FILE="$CURRENT/cursor.name"
 # Present while the cursor is the current theme's own Bibata cursor, so a
 # theme switch moves it to the new theme's (see omarchy-theme-set-cursor).
 FOLLOW_FILE="$CURRENT/cursor.follows-theme"
-# The cursor the shell last started with, which apps opened from the launcher
-# still inherit until the shell restarts.
+# The cursor the running shell started with, which apps opened from the
+# launcher inherit; omarchy-launch-shell records it at every start.
 SHELL_CURSOR_FILE="$CURRENT/cursor.shell"
 HYPR_CURSOR_FILE="$CURRENT/cursor.lua"
 
@@ -221,7 +221,6 @@ if command -v hyprctl >/dev/null 2>&1; then
     hyprctl eval "hl.env(\"XCURSOR_SIZE\", \"$size\", true)" >/dev/null 2>&1 || true
     if [[ $theme_switch == "false" ]]; then
       omarchy-restart-shell >/dev/null 2>&1 || true
-      printf '%s\n' "$theme" >"$SHELL_CURSOR_FILE"
     fi
   fi
 fi

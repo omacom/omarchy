@@ -349,6 +349,8 @@ run_theme_switch() {
 
 printf 'rose-pine\n' >"$state/theme.name"
 run_cursor_set Bibata-Rose-Pine >/dev/null
+# What omarchy-launch-shell records when the restarted shell comes up.
+printf 'Bibata-Rose-Pine\n' >"$state/cursor.shell"
 [[ -e $state/cursor.follows-theme ]] || fail "picking the current theme's cursor marks it to follow the theme"
 
 run_theme_switch tokyo-night

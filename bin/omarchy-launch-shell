@@ -63,6 +63,11 @@ run_shell() {
     setup_picture=""
   fi
 
+  # Apps opened from the launcher inherit the shell's XCURSOR_THEME, so record
+  # it for omarchy-cursor-set, which keeps that cursor when it clears the ones
+  # it drew. Every start records it, after a login or a crash as after a pick.
+  { printf '%s\n' "${XCURSOR_THEME:-}" >"$HOME/.local/state/omarchy/current/cursor.shell"; } 2>/dev/null || true
+
   OMARCHY_STARTUP_BACKGROUND="$startup_background" \
     OMARCHY_STARTUP_COVER_IMAGE="$cover_image" \
     OMARCHY_STARTUP_NO_INTRO="$no_intro" \
