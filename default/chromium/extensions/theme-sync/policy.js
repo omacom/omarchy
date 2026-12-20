@@ -11,18 +11,22 @@ globalThis.ThemeSyncPolicy = (() => {
   function origin(url) {
     try {
       const parsed = new URL(url);
-      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+      // A `*` in a host name is a wildcard in a permission pattern. A pattern
+      // also covers the same host name with a dot at its end, so only the name
+      // with no such dot can get an approval.
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password ||
+          parsed.hostname.includes('*') || parsed.hostname.endsWith('.')) return null;
       return parsed.origin;
     } catch {
       return null;
     }
   }
 
-  function pattern(url) {
-    const parsed = new URL(url);
-    // Chromium host grants span ports. The separate exact-origin approval is
-    // checked again for every response and broadcast, including localhost.
-    return `${parsed.protocol}//${parsed.hostname}/*`;
+  // The browser permission and the content script of one origin. The port is
+  // always in the pattern: a pattern with no port covers each port of the host.
+  function pattern(origin) {
+    const parsed = new URL(origin);
+    return `${parsed.protocol}//${parsed.hostname}:${parsed.port || (parsed.protocol === 'https:' ? 443 : 80)}/*`;
   }
 
   function palette(message) {

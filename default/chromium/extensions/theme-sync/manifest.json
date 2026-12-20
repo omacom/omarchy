@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Omarchy Theme Sync",
-  "version": "2.0",
-  "minimum_chrome_version": "123",
+  "version": "2.1",
+  "minimum_chrome_version": "140",
   "description": "Share desktop colors only with sites you approve using the toolbar. Click again to stop sharing.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAq+dVUGv1qYr7foaO13NDQ2cE9qeucF0eWxUgTbbL0qAcDhkNdb2PiQawsGq/lAaZ9xrhYFr6PdnBpUjhM8GD69ujP11pmHP6e9yulVbmOHjfyYJrh2r8JD345tU+aZtWv8MNdyr8z/Q8J70NX75IiVljSatXM8z8nSg4gS34xrcu7TEA2n0mMr2MqricOwf9SqAfwzeZ55JKdq6bVupsAsrVrqtgaxion5/E3dSlIfWgbioIYiMuJhuaA6r7cWBfop3VCnerJ4YJKujNoDiMI19oce78MGCrIq4c7mbTDS/J6PoYcXQPdsWdk2bgLm+I8sMpmE9MwwOR14AtjA6aHQIDAQAB",
   "permissions": [
@@ -14,6 +14,7 @@
     "contextMenus"
   ],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "incognito": "not_allowed",
   "action": {
     "default_title": "Share desktop colors with this site",
     "default_icon": "icon.png"
@@ -24,6 +25,6 @@
     "128": "icon.png"
   },
   "background": {
-    "service_worker": "background-2.js"
+    "service_worker": "background-3.js"
   }
 }

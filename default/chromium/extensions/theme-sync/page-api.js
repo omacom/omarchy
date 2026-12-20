@@ -1,8 +1,9 @@
 // Main world. Exposes window.omarchy to page scripts.
 //
-// Every accessor reads the live DOM rather than caching a payload, so this is
-// immune to the injection-order race between the isolated and main worlds: there
-// is no first message to miss, only <html> to look at whenever the page asks.
+// Each accessor reads the live DOM and keeps no copy of the palette, so this
+// script has no first message to miss. It installs the API only while the root
+// element has data-omarchy-sharing. If the page removed the attribute, the
+// isolated script writes it again and asks the worker for this script again.
 //
 // The API is read-only. A page can observe the palette, but it cannot set or
 // install desktop themes through this extension.
@@ -47,15 +48,21 @@
       return () => document.removeEventListener('omarchythemechange', listener);
     },
   });
+  // Writable, so a site script that sets its own window.omarchy later still works.
   Object.defineProperty(window, 'omarchy', {
     configurable: true,
     enumerable: false,
+    writable: true,
     value: api,
   });
   const revoke = () => {
     if (document.documentElement?.dataset.omarchySharing === 'true') return;
-    if (window.omarchy === api) delete window.omarchy;
     document.removeEventListener('omarchythemechange', revoke);
+    if (window.omarchy !== api) return;
+    delete window.omarchy;
+    // A page listener that is older than this one ran first and still saw the
+    // API. Send the event again, now that the API is gone.
+    document.dispatchEvent(new Event('omarchythemechange'));
   };
   document.addEventListener('omarchythemechange', revoke);
   // The authorized main-world injection can arrive after the isolated script's
