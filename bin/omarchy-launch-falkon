@@ -1,0 +1,13 @@
+#!/bin/bash
+
+# omarchy:summary=Launch Falkon with a Qt style that does not collide with qtengine
+# omarchy:args=[falkon-args...]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Falkon ships its own ProxyStyle. Under qtengine that symbol collision
+# overflows the stack during QApplication startup. Fusion is enough for
+# Falkon to open while the rest of the session keeps qtengine.
+export QT_STYLE_OVERRIDE=Fusion
+exec falkon "$@"
