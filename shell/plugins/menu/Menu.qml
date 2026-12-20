@@ -362,9 +362,11 @@ Item {
     },
     // Every XCursor theme on disk, plus the ones omarchy-cursor-set downloads
     // on first pick. Labels read Bibata-Modern-Ice as "Bibata Modern Ice"; the
-    // theme's own name stays searchable.
+    // theme's own name stays searchable. The fifth field is a PNG of the
+    // theme's own arrow, shown in place of the glyph; a theme still to be
+    // downloaded has none and keeps the glyph.
     "cursors": {
-      script: "current=$(omarchy-cursor-current 2>/dev/null); omarchy-cursor-list 2>/dev/null | while read -r c; do [[ -z $c ]] && continue; printf '%s\\t%s\\t%s\\n' \"$c\" \"$c\" \"$current\"; done",
+      script: "current=$(omarchy-cursor-current 2>/dev/null); omarchy-cursor-list 2>/dev/null | while read -r c; do [[ -z $c ]] && continue; preview=$(omarchy-cursor-preview \"$c\" 2>/dev/null) || preview=; printf '%s\\t%s\\t%s\\t\\t%s\\n' \"$c\" \"$c\" \"$current\" \"$preview\"; done",
       icon: "󰇀",
       volatile: true,
       labelFor: function(value) { return value.replace(/[-_]+/g, " ") },
@@ -495,6 +497,7 @@ Item {
       var label = spec.labelFor ? spec.labelFor(titleParts[0]) : titleParts[0]
       var value = parts[1] || parts[0] || ""
       var current = parts[2] || ""
+      var iconImage = parts[4] || ""
       if (!label) continue
       // Distinct values can slugify alike — Fira Code and Fira-Code both give
       // fira-code — and a repeated id is dropped, which would silently lose a
@@ -507,8 +510,11 @@ Item {
         id: rowId,
         parent: menuId,
         kind: "action",
-        icon: (value === current) ? "✓" : (spec.icon || ""),
-        label: label,
+        // A row with a picture keeps it and marks the current pick the way
+        // checked rows do, after the label.
+        icon: (value === current && !iconImage) ? "✓" : (spec.icon || ""),
+        iconImage: iconImage,
+        label: (value === current && iconImage) ? label + " ✓" : label,
         title: "",
         target: "",
         description: titleParts[1],
@@ -702,7 +708,7 @@ Item {
     if (root.dmenuMultiple && root.dmenuOnChange.length === 0) {
       rows.push({
         itemId: "dmenu.apply", disabled: false, kind: "dmenu", icon: "", iconFont: "",
-        appIcon: "", appId: "", label: Commons.I18n.t("common.apply"), target: "",
+        appIcon: "", appId: "", iconImage: "", label: Commons.I18n.t("common.apply"), target: "",
         detail: Commons.I18n.tn("menu.selectedCount", root.dmenuSelected.length).arg(Commons.I18n.formatNumber(root.dmenuSelected.length)), path: "", childCount: 0,
         action: "", provider: "", score: -1, section: ""
       })
@@ -727,6 +733,7 @@ Item {
         iconFont: "",
         appIcon: "",
         appId: "",
+        iconImage: "",
         label: label,
         target: "",
         detail: detail,
@@ -1724,6 +1731,7 @@ Item {
               required property string iconFont
               required property string appIcon
               required property string appId
+              required property string iconImage
               required property string label
               required property string target
               required property string detail
@@ -1734,7 +1742,10 @@ Item {
 
               readonly property bool hasCursor: root.cursorActive && row.index === root.selectedIndex
               readonly property bool isApp: row.kind === "app"
-              readonly property bool hasIcon: row.icon.length > 0 || row.isApp
+              // A picture instead of a glyph: an app's icon, or a provider's
+              // preview such as a cursor theme's own arrow.
+              readonly property bool hasImage: row.isApp || row.iconImage.length > 0
+              readonly property bool hasIcon: row.icon.length > 0 || row.hasImage
 
               width: ListView.view.width
               height: root.rowHeightForDetail(row.itemId, row.detail)
@@ -1762,7 +1773,7 @@ Item {
               Text {
                 id: iconText
                 textFormat: Text.PlainText
-                visible: row.hasIcon && !row.isApp
+                visible: row.hasIcon && !row.hasImage
                 readonly property string glyphFont: row.altVariant ? row.altVariant.iconFont : row.iconFont
                 text: row.altVariant ? row.altVariant.icon : row.icon
                 color: row.hasCursor ? root.selectedText : root.foreground
@@ -1790,7 +1801,7 @@ Item {
 
               Image {
                 id: appIconImage
-                visible: row.isApp
+                visible: row.hasImage
                 width: Style.font.iconLarge
                 height: Style.font.iconLarge
                 fillMode: Image.PreserveAspectFit
@@ -1798,7 +1809,11 @@ Item {
                 // PNG icons upscaled and blurry on HiDPI displays.
                 sourceSize.width: width * Screen.devicePixelRatio
                 sourceSize.height: height * Screen.devicePixelRatio
-                source: row.isApp && root.appLibrary ? root.appLibrary.iconSource(row.appIcon) : ""
+                source: row.isApp
+                  ? (root.appLibrary ? root.appLibrary.iconSource(row.appIcon) : "")
+                  : (row.iconImage.length > 0 ? "file://" + encodeURI(row.iconImage) : "")
+                // A preview is redrawn in place when its theme changes on disk.
+                cache: row.isApp
                 asynchronous: true
                 anchors.left: parent.left
                 anchors.leftMargin: root.rowReservedBorderLeft + Style.space(8) + (Style.space(36) - width) / 2

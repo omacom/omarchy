@@ -129,8 +129,8 @@ can point a submenu at an existing provider but cannot declare a new one:
   `Menu.qml`. The contract is one tab-delimited line per row:
   `label\tvalue\tcurrent`, with an optional fourth field that becomes a search-only
   term for the row (the languages provider passes each language's English name, so
-  searching "danish" finds the row labeled "Dansk", without making "danish" a routable command). The row whose value equals `current` gets the ✓
-  icon, and selection runs the spec's `actionFor(value)`. Row ids are
+  searching "danish" finds the row labeled "Dansk", without making "danish" a routable command), and an optional fifth field, the path of an image to show in place of the glyph (the cursors provider passes a PNG of each theme's own arrow from `omarchy-cursor-preview`). The row whose value equals `current` gets the ✓
+  icon, or a ✓ after its label when it shows an image, and selection runs the spec's `actionFor(value)`. Row ids are
   `<menuId>.<slugify(value)>`, with a `-` appended on collision so two values
   that slugify alike cannot silently drop a row.
 

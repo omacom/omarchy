@@ -1,0 +1,106 @@
+#!/bin/bash
+
+# omarchy:summary=Print a PNG preview of a cursor theme's pointer
+# omarchy:args=<theme>
+# omarchy:examples=omarchy cursor preview Bibata-Modern-Ice
+
+# Xcursor files are a format nothing else on the system decodes (ImageMagick
+# and Qt included), so draw the theme's arrow once into a cached PNG the menu
+# can show, and print its path. A cache that is newer than the cursor file is
+# reused without decoding anything. A theme that is not on disk, or has no
+# arrow of its own, prints nothing and exits 1.
+
+set -euo pipefail
+
+theme="${1:-}"
+if [[ -z $theme || $theme == -h || $theme == --help ]]; then
+  echo "Usage: omarchy-cursor-preview <theme>" >&2
+  [[ -n $theme ]] && exit 0 || exit 1
+fi
+
+ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/cursor-previews"
+safe_name=${theme//[^A-Za-z0-9._-]/_}
+
+# The same search order omarchy-cursor-list uses, and the names a theme gives
+# its everyday pointer.
+pointer_of() {
+  local base name candidate
+  for base in "$ICONS_DIR" "$HOME/.icons" /usr/share/icons; do
+    for name in left_ptr default arrow top_left_arrow; do
+      candidate="$base/$1/cursors/$name"
+      if [[ -f $candidate ]]; then
+        readlink -f "$candidate"
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
+source_file=$(pointer_of "$theme") || exit 1
+preview="$CACHE_DIR/$safe_name.png"
+if [[ -s $preview && $preview -nt $source_file ]]; then
+  printf '%s\n' "$preview"
+  exit 0
+fi
+
+mkdir -p "$CACHE_DIR"
+tmp=$(mktemp "$CACHE_DIR/.preview.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+
+python3 -I - "$source_file" "$tmp" <<'PY'
+import struct, sys, zlib
+
+IMAGE = 0xFFFD0002
+WANT = 48  # sharp at 2x on a ~24px row icon; Qt scales it down elsewhere
+
+src, out = sys.argv[1], sys.argv[2]
+data = open(src, "rb").read()
+if data[:4] != b"Xcur":
+    sys.exit(1)
+header, _version, ntoc = struct.unpack_from("<III", data, 4)
+toc = [struct.unpack_from("<III", data, header + 12 * i) for i in range(ntoc)]
+sizes = sorted({size for kind, size, _ in toc if kind == IMAGE})
+if not sizes:
+    sys.exit(1)
+# The smallest size at least WANT, or the largest there is.
+size = next((s for s in sizes if s >= WANT), sizes[-1])
+pos = next(p for kind, s, p in toc if kind == IMAGE and s == size)
+_, _, _, _, width, height, _, _, _ = struct.unpack_from("<9I", data, pos)
+pixels = data[pos + 36 : pos + 36 + width * height * 4]
+
+# Premultiplied little-endian ARGB (bytes B G R A) to straight RGBA.
+rgba = bytearray(width * height * 4)
+for i in range(width * height):
+    b, g, r, a = pixels[4 * i : 4 * i + 4]
+    if a:
+        rgba[4 * i : 4 * i + 4] = (min(255, r * 255 // a), min(255, g * 255 // a), min(255, b * 255 // a), a)
+
+# Crop the transparent margin around the hotspot, then centre the arrow on a
+# square canvas so every theme fills its icon slot alike.
+rows = [y for y in range(height) if any(rgba[(y * width + x) * 4 + 3] for x in range(width))]
+cols = [x for x in range(width) if any(rgba[(y * width + x) * 4 + 3] for y in rows)]
+if not rows:
+    sys.exit(1)
+x0, x1, y0, y1 = cols[0], cols[-1] + 1, rows[0], rows[-1] + 1
+side = max(x1 - x0, y1 - y0)
+ox, oy = (side - (x1 - x0)) // 2, (side - (y1 - y0)) // 2
+canvas = bytearray(side * side * 4)
+for y in range(y0, y1):
+    start = ((y - y0 + oy) * side + ox) * 4
+    canvas[start : start + (x1 - x0) * 4] = rgba[(y * width + x0) * 4 : (y * width + x1) * 4]
+
+def chunk(tag, body):
+    return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
+
+raw = b"".join(b"\0" + bytes(canvas[y * side * 4 : (y + 1) * side * 4]) for y in range(side))
+with open(out, "wb") as f:
+    f.write(b"\x89PNG\r\n\x1a\n")
+    f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0)))
+    f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
+    f.write(chunk(b"IEND", b""))
+PY
+
+mv -f "$tmp" "$preview"
+printf '%s\n' "$preview"

@@ -180,6 +180,7 @@ assertDeepEqual(
     iconFont: '',
     appIcon: '',
     appId: '',
+    iconImage: '',
     label: 'Theme picker',
     target: 'style.theme',
     detail: 'Style',

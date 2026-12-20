@@ -461,6 +461,7 @@ function displayRow(items, itemOrder, checkedResults, disabledResults, entry, de
     iconFont: entry.iconFont || "",
     appIcon: entry.appIcon || "",
     appId: entry.appId || "",
+    iconImage: entry.iconImage || "",
     label: labelFor(entry, checkedResults, disabledResults),
     target: target,
     detail: detail || "",

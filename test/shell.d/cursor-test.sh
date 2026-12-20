@@ -186,3 +186,58 @@ pass "cursor list scans installed themes"
 grep -qx 'macOS' <<<"$(HOME="$list_home" "$ROOT/bin/omarchy-cursor-list")" ||
   fail "cursor list offers downloadable themes that are not installed yet"
 pass "cursor list offers downloadable themes"
+
+# A two-size Xcursor file: a 4x4 arrow at nominal size 24 with a transparent
+# margin, and a 2x2 one at size 8. Pixels are premultiplied ARGB.
+preview_home="$test_tmp/preview-home"
+mkdir -p "$preview_home/.local/share/icons/Tiny/cursors"
+python3 -I - "$preview_home/.local/share/icons/Tiny/cursors/left_ptr" <<'PY'
+import struct, sys
+def image(size, w, h, pixels):
+  return struct.pack("<9I", 36, 0xFFFD0002, size, 1, w, h, 0, 0, 0) + b"".join(struct.pack("<I", p) for p in pixels)
+# Half-transparent red (premultiplied 0x80800000) in the middle two columns of
+# the top two rows; the rest of the 4x4 is clear.
+big = image(24, 4, 4, [0, 0x80800000, 0x80800000, 0] * 2 + [0] * 8)
+small = image(8, 2, 2, [0xFF0000FF] * 4)
+toc_end = 16 + 12 * 2
+data = b"Xcur" + struct.pack("<III", 16, 0x10000, 2)
+data += struct.pack("<III", 0xFFFD0002, 8, toc_end) + struct.pack("<III", 0xFFFD0002, 24, toc_end + len(small))
+open(sys.argv[1], "wb").write(data + small + big)
+PY
+ln -s left_ptr "$preview_home/.local/share/icons/Tiny/cursors/default"
+
+run_preview() {
+  HOME="$preview_home" XDG_CACHE_HOME="$preview_home/.cache" "$ROOT/bin/omarchy-cursor-preview" "$@"
+}
+
+preview=$(run_preview Tiny)
+[[ $preview == "$preview_home/.cache/omarchy/cursor-previews/Tiny.png" && -s $preview ]] ||
+  fail "cursor preview prints the cached PNG it drew" "$preview"
+pixels=$(python3 -I - "$preview" <<'PY'
+import struct, sys, zlib
+data = open(sys.argv[1], "rb").read()
+assert data[:8] == b"\x89PNG\r\n\x1a\n"
+w, h = struct.unpack(">II", data[16:24])
+idat, pos = b"", 8
+while pos < len(data):
+  n, tag = struct.unpack(">I4s", data[pos:pos + 8])
+  if tag == b"IDAT": idat += data[pos + 8:pos + 8 + n]
+  pos += 12 + n
+raw = zlib.decompress(idat)
+print(w, h, raw[1:5].hex())
+PY
+)
+[[ $pixels == "2 2 ff000080" ]] ||
+  fail "cursor preview draws the largest size cropped to its ink, unpremultiplied" "$pixels"
+pass "cursor preview draws a theme's arrow as a PNG"
+
+touch -d '1 hour ago' "$preview_home/.local/share/icons/Tiny/cursors/left_ptr"
+printf 'kept' >"$preview"
+[[ $(run_preview Tiny) == "$preview" && $(<"$preview") == "kept" ]] ||
+  fail "cursor preview reuses a cache newer than the theme"
+pass "cursor preview reuses its cache"
+
+if run_preview Missing >/dev/null 2>&1; then
+  fail "cursor preview fails for a theme not on disk"
+fi
+pass "cursor preview skips themes not on disk"
