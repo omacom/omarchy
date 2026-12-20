@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "تنظیم RAM",
     "description": "بازتنظیم zram، بازیابی حافظه و حافظه GPU بر اساس RAM نصب‌شده"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

@@ -35,6 +35,7 @@ from .audio import (
   pcm_rms,
   soft_preamp_pcm,
 )
+from . import computer
 from .brain import (
   DefaultAgentBrain,
   LocalModelBrain,
@@ -74,6 +75,7 @@ VAD_THRESHOLD = 0.50
 MIN_SPEECH_FRAMES = 3
 MIN_SILENCE_SECS = 0.55
 PREVIEW_SILENCE_FRAMES = 7
+COMPUTER_PREVIEW_SPEECH_FRAMES = 48
 MAX_SILENCE_SECS = 1.35
 BARGE_IN_FRAMES = 4
 SPEAKER_BARGE_IN_FRAMES = 5
@@ -1188,7 +1190,7 @@ class VoiceEngine:
     target = self._run_turn if prepared is None else partial(self._run_turn, prepared=prepared)
     self._spawn_turn(target, (pcm_bytes,), wait_timeout=0.8)
 
-  def _start_preview(self, pcm: bytes) -> VoiceTurnPreview | None:
+  def _start_preview(self, pcm: bytes, *, computer_only: bool = False) -> VoiceTurnPreview | None:
     endpoint = getattr(self.client, "endpoint", None)
     if self.recognition_notice or self.language.split("-")[0] != "en" or endpoint is None or endpoint.remote or not self.client.has_turn:
       return None
@@ -1207,6 +1209,8 @@ class VoiceEngine:
 
     def accept_text(text: str) -> bool:
       if _is_session_stop_phrase(text) or _VOICE_SWITCH_RE.match(text):
+        return False
+      if computer_only and not computer.request(text):
         return False
       if self.reflex_fn is try_local_reflex and try_local_reflex(text, history=history, match_only=True) is not None:
         return False
@@ -1771,6 +1775,7 @@ class VoiceEngine:
     silence_frames = 0
     smart_turn_incomplete = False
     prepared: VoiceTurnPreview | None = None
+    partial_computer: VoiceTurnPreview | None = None
     barge_in_frames = 0
     was_gated = False
     was_active_turn = False
@@ -1815,6 +1820,9 @@ class VoiceEngine:
             if prepared is not None:
               prepared.cancel()
               prepared = None
+            if partial_computer is not None:
+              partial_computer.cancel()
+              partial_computer = None
             self.client.reset_vad()
           last_activity = now
           continue
@@ -1889,6 +1897,11 @@ class VoiceEngine:
             self.overlay.update(active=True, phase="listening")
           speech_frames += 1
           speech_buf.extend(frame)
+          if speech_frames == COMPUTER_PREVIEW_SPEECH_FRAMES:
+            partial_computer = self._start_preview(bytes(speech_buf), computer_only=True)
+          if partial_computer is not None and speech_frames == 2 * COMPUTER_PREVIEW_SPEECH_FRAMES:
+            partial_computer.cancel()
+            partial_computer = None
           silence_frames = 0
           smart_turn_incomplete = False
           if len(speech_buf) >= int(MAX_UTTERANCE_SECS * SAMPLE_RATE * 2):
@@ -1899,7 +1912,8 @@ class VoiceEngine:
             silence_frames = 0
             smart_turn_incomplete = False
             self.client.reset_vad()
-            self._start_turn(utterance)
+            self._start_turn(utterance, partial_computer)
+            partial_computer = None
             if self.once:
               self._wait_once_turn(frames)
               break
@@ -1909,7 +1923,8 @@ class VoiceEngine:
           # Start private work while the normal endpoint is still gathering silence.
           if silence_frames == PREVIEW_SILENCE_FRAMES < min_silence_frames and speech_frames >= MIN_SPEECH_FRAMES:
             preview_pcm = bytes(speech_buf) + bytes(FRAME_SAMPLES * 2 * (min_silence_frames - silence_frames))
-            prepared = self._start_preview(preview_pcm)
+            if partial_computer is None or not partial_computer.busy:
+              prepared = self._start_preview(preview_pcm)
           turn_complete = False
           if silence_frames >= min_silence_frames and getattr(self.client, "has_turn", False):
             # Poll Smart Turn every 4 silence frames (~128ms) so HTTP inference never stalls capture.
@@ -1939,11 +1954,10 @@ class VoiceEngine:
             self.client.reset_vad()
             last_activity = time.monotonic()
             if had_enough_speech:
-              if prepared is None:
-                self._start_turn(utterance)
-              else:
-                self._start_turn(utterance, prepared)
-                prepared = None
+              if prepared is not None and partial_computer is not None:
+                partial_computer.cancel()
+              self._start_turn(utterance, prepared or partial_computer)
+              prepared = partial_computer = None
               if self.once:
                 self._wait_once_turn(frames)
                 break
@@ -1974,6 +1988,8 @@ class VoiceEngine:
     finally:
       if prepared is not None:
         prepared.cancel()
+      if partial_computer is not None:
+        partial_computer.cancel()
       self.cancel_bg_tasks()
       self._cancel_active_turn()
       if self._stop_event.is_set() and hasattr(self.client, "abort_all"):

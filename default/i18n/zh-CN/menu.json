@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "RAM 调优",
     "description": "根据已安装 RAM 重新调优 zram、内存回收和 GPU 内存"
+  },
+  "install.phone": {
+    "label": "手机"
+  },
+  "remove.phone": {
+    "label": "手机"
   }
 }

@@ -14,6 +14,9 @@ copy_boundary_file bin/omarchy-update-aur-pkgs
 rm "$SUDO_TEST_ROOT/bin/pacman"
 cat >"$SUDO_TEST_ROOT/bin/pacman" <<'STUB'
 #!/bin/bash
+if [[ ${1:-} == "-Q" ]]; then
+  exit 1
+fi
 if [[ $* == "-Qmi" ]]; then
   printf 'Name            : example-aur\nPackager        : Unknown Packager\nInstall Reason  : Explicitly installed\nValidated By    : None\n'
   exit 0
