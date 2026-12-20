@@ -75,7 +75,11 @@ Panel {
   readonly property string wifiStateKey: Model.wifiStateKey(wifiNetworkObjects)
   readonly property var connectedWifiNetwork: findConnectedWifiNetwork()
   property var wifiNetworks: []
-  property bool scanning: false
+  // True while NetworkManager is actually scanning for us (scanProc waits for
+  // the scan to finish) or a refused scan is about to be retried.
+  readonly property bool scanning: scanProc.running || scanRetry.running
+  property real lastScanAt: 0
+  property int scanAttempts: 0
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
@@ -360,7 +364,9 @@ Panel {
   // what makes the SUPER+CTRL+W keybind land here with navigation ready.
   onOpenedChanged: {
     if (opened) {
-      refresh(!(wifiDevice && wifiDevice.scannerEnabled))
+      // Every open scans, unless one finished a moment ago; cached rows show
+      // straight away either way.
+      refresh(Date.now() - lastScanAt > 4000)
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
       focusSection = hasCaptivePortal ? "portal" : (wifiNetworks.length > 0 ? "wifi" : "dns")
@@ -678,7 +684,10 @@ Panel {
     // reaches here from action completion, timeouts and construction.
     if (opened && wifiDevice) {
       if (scanWifi) {
-        scanning = true
+        // Ask NetworkManager for a fresh scan right away. The scanner itself
+        // is (re)enabled a frame later so the open animation isn't stalled by
+        // the AP flood.
+        startScan()
         setScannerEnabled(false)
         scanRestart.start()
       } else {
@@ -686,6 +695,18 @@ Panel {
       }
     }
     syncWifiNetworks()
+  }
+
+  function startScan() {
+    if (!wifiDevice || !Networking.wifiEnabled || scanProc.running || scanRetry.running) return
+    scanAttempts = 0
+    runScan()
+  }
+
+  function runScan() {
+    if (!wifiDevice) return
+    scanProc.command = ["nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "ifname", wifiDevice.name, "--rescan", "yes"]
+    scanProc.running = true
   }
 
   function formatHeaderSpeed(mbps) {
@@ -795,7 +816,6 @@ Panel {
   function syncWifiNetworks() {
     rebuildWifiRows()
     wifiStationAvailable = !!wifiDevice
-    scanning = false
   }
 
   function rebuildWifiRows() {
@@ -1174,16 +1194,39 @@ Panel {
     onTriggered: {
       if (root.opened && root.wifiDevice) {
         root.setScannerEnabled(true)
-        scanDone.start()
       }
     }
   }
 
+  // `nmcli device wifi list --rescan yes` returns once NetworkManager has
+  // finished the scan, so its lifetime is the real "scanning" state.
+  // Quickshell's WifiDevice exposes no scan-complete signal. NM refuses a scan
+  // right after another one or mid-activation; retry once quietly.
+  Process {
+    id: scanProc
+    onExited: function(exitCode) {
+      if (exitCode !== 0 && root.scanAttempts < 1 && Networking.wifiEnabled) {
+        root.scanAttempts++
+        scanRetry.start()
+        return
+      }
+      root.lastScanAt = Date.now()
+      root.syncWifiNetworks()
+    }
+  }
+
   Timer {
-    id: scanDone
+    id: scanRetry
     interval: 1500
     repeat: false
-    onTriggered: root.syncWifiNetworks()
+    onTriggered: root.runScan()
+  }
+
+  Timer {
+    id: scanWatchdog
+    interval: 12000
+    running: scanProc.running
+    onTriggered: scanProc.signal(15)
   }
 
   Process {

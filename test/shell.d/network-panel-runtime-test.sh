@@ -115,6 +115,23 @@ while IFS= read -r args; do
 done <"$stage/nmcli.log"
 pass "network keeps Wi-Fi through OWE transition scan churn, reads the in-use access point, and discards stale reads"
 
+stage_panel scan-state
+# A scan takes about a second, like NetworkManager's. Never touches the host's
+# NetworkManager.
+cat >"$stage/bin/nmcli" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
+[[ $* == *"--rescan yes"* ]] && sleep 1
+exit 0
+SH
+chmod +x "$stage/bin/nmcli"
+run_panel "network scan state"
+[[ $(grep -c -- "--rescan yes" "$stage/nmcli.log") == 1 ]] ||
+  fail "opening and quickly reopening the panel asks NetworkManager for exactly one scan" "$(cat "$stage/nmcli.log")"
+grep -qx -- "-t -f SSID device wifi list ifname test-wifi --rescan yes" "$stage/nmcli.log" ||
+  fail "the scan is a rescan on the Wi-Fi device" "$(cat "$stage/nmcli.log")"
+pass "network panel shows the scanning header for the length of a real NetworkManager scan and skips a rescan right after one"
+
 stage_panel live-rows
 run_panel "network live rows"
 grep -qx "connect --interface test-wifi -- Guest" "$stage/wifi.log" ||
