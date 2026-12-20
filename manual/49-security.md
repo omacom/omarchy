@@ -33,6 +33,18 @@ Some machines have to start with nobody there to type the disk password: a remot
 
 While it's on, the encryption no longer protects the machine against someone who takes it: the key travels with it. Turn it on only for as long as you need it. (For hands-off installs of such machines, see [unattended installs](06-unattended-installs.md).)
 
+## USB and Thunderbolt protection
+
+Omarchy blocks unfamiliar USB and Thunderbolt/USB4 PCIe devices while the screen is locked by default. Devices already in use keep working. Unlocking automatically allows devices connected while locked; a device left by an attacker can therefore reach its driver after you unlock. Keep an existing keyboard or authentication method available: a newly connected keyboard cannot unlock the screen.
+
+_Setup > Security > USB & Thunderbolt_ can also require approval for devices connected while unlocked. Choose **Always allow** to remember a device across connections and reboots, or **Keep blocked**. Devices already awaiting approval before locking remain blocked after unlocking. Devices admitted automatically on unlock are trusted until reboot, even if disconnected and reconnected.
+
+Manage saved approvals under _USB Devices_ or _Thunderbolt Devices_ in the same menu. Forgetting a USB approval blocks that device if connected. Forgetting a Thunderbolt approval affects future connections; safely disconnect the device to end current access without interrupting mounted storage. Secure Thunderbolt reconnection requires its saved key; a device without one may need unlocking or explicit approval after reconnection.
+
+Boot input works normally. This is not boot-time protection: firmware can authorize Thunderbolt devices before Linux starts, and a controller in firmware security mode `none` cannot be blocked by this policy. Omarchy reports those limitations. No firmware boot allowlists are changed by enabling this feature.
+
+Disable the protection under _Remove > Security > USB & Thunderbolt_; updates preserve that choice. Existing independently managed policies are preserved. If a Thunderbolt setup or removal fails and automatic restoration cannot finish, run `sudo /usr/bin/omarchy-thunderbolt-lock-admin recover` before trying again.
+
 ## SSH keys
 
 Every computer with a TPM, the security chip built into most laptops since 2016, can have an SSH key of its own, bound to that chip. Nothing secret is ever copied between your computers, and losing a laptop means removing one key. Run `omarchy security ssh key` to see this computer's public key. The first time, it creates one.

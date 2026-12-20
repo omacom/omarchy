@@ -5,6 +5,7 @@ for required_file in \
   /etc/systemd/user/omarchy-thunderbolt-lock-watch.path \
   /etc/systemd/user/omarchy-thunderbolt-lock-notify.service \
   /etc/systemd/system/omarchy-usb-lock.service \
+  /etc/systemd/system/bolt.service.d/omarchy-lock.conf \
   /etc/systemd/system/omarchy-thunderbolt-lock.service; do
   if [[ ! -f $required_file ]]; then
     echo "Waiting for the omarchy-settings package that ships $required_file" >&2
@@ -17,7 +18,7 @@ if [[ ! -x /usr/bin/omarchy-usb-lock-admin || ! -x /usr/bin/omarchy-thunderbolt-
 fi
 
 # The rules directory is private to root and polkitd.
-sudo -v || exit 1
+sudo true || exit 1
 for rule in 40-omarchy-usb-lock.rules 40-omarchy-thunderbolt-lock.rules; do
   if ! sudo /usr/bin/test -f "/etc/polkit-1/rules.d/$rule"; then
     echo "Waiting for the omarchy-settings package that ships $rule" >&2
@@ -26,9 +27,27 @@ for rule in 40-omarchy-usb-lock.rules 40-omarchy-thunderbolt-lock.rules; do
 done
 
 omarchy-pkg-add usbguard
-systemctl --user daemon-reload
-systemctl --user enable --now omarchy-usb-lock-watch.service omarchy-thunderbolt-lock-watch.path omarchy-thunderbolt-lock-notify.service
-systemctl --user is-active --quiet omarchy-usb-lock-watch.service
+watchers=(omarchy-usb-lock-watch.service omarchy-thunderbolt-lock-watch.path omarchy-thunderbolt-lock-notify.service)
+if systemctl --user daemon-reload; then
+  systemctl --user enable "${watchers[@]}"
+  # A TTY update may share a manager with a desktop. Check the environment
+  # the units actually see, not the terminal that launched the update.
+  if systemctl --user is-active --quiet graphical-session.target &&
+    systemctl --user show-environment | grep '^WAYLAND_DISPLAY=.' >/dev/null; then
+    systemctl --user start "${watchers[@]}"
+    systemctl --user is-active --quiet omarchy-usb-lock-watch.service
+  fi
+elif [[ -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/systemd/private ]]; then
+  echo "Could not reload the running user service manager" >&2
+  exit 1
+else
+  # No user manager yet. Arrange the same activation at graphical login.
+  wants_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/graphical-session.target.wants"
+  mkdir -p "$wants_dir"
+  for unit in "${watchers[@]}"; do
+    ln -sfn "/etc/systemd/user/$unit" "$wants_dir/$unit"
+  done
+fi
 sudo /usr/bin/omarchy-usb-lock-admin defaults
 # An update can still be running the previous shell. The updater restarts it
 # after migrations; a current shell can apply its actual state immediately.

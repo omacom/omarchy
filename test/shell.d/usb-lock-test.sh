@@ -369,6 +369,14 @@ finish('off')
 assert(state.usbApplied !== 'lock' && state.usbPolicyProc.running, 'an in-flight disabled reply cannot acknowledge a newer enablement')
 finish('locked')
 assert(state.usbApplied === 'lock', 'setup refresh applies protection without another screen lock')
+state.currentlyLocked = () => false
+state.strandedLockResolved = false
+state.refresh()
+assert(!state.usbPolicyProc.running && state.usbTarget === '', 'refresh cannot release a frozen policy during lock discovery')
+state.strandedLockResolved = true
+state.strandedLock = true
+state.refresh()
+assert(state.usbInFlight === 'lock' && state.usbPolicyProc.running, 'refresh protects a stranded session before recovery')
 JS
 
 # Run the actual setup command: installation overlaps a lock, then setup must
