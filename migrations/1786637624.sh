@@ -10,12 +10,7 @@ pi_dir="$HOME/.pi/agent"
 # before activation, without changing the running desktop during an upgrade.
 if [[ -d $claude_dir && ! -f $current_theme/claude.json ]] ||
   [[ -d $pi_dir && ! -f $current_theme/pi.json ]]; then
-  OMARCHY_THEME_HEADLESS=1 omarchy-theme-refresh
-fi
-if [[ -d $claude_dir && ! -f $current_theme/claude.json ]] ||
-  [[ -d $pi_dir && ! -f $current_theme/pi.json ]]; then
-  echo "Terminal AI palettes are missing; select a theme and rerun omarchy-migrate." >&2
-  exit 1
+  OMARCHY_THEME_HEADLESS=1 omarchy-theme-refresh || echo "Could not refresh terminal AI palettes." >&2
 fi
 
 # These are optional defaults, not prerequisites for other migrations. Leave
@@ -39,6 +34,6 @@ fi
 if [[ -d $pi_dir ]]; then
   activate_default pi
   if omarchy-done check theme-activate-pi; then
-    rm -f "$pi_dir/extensions/omarchy-system-theme.ts"
+    rm -f "$pi_dir/extensions/omarchy-system-theme.ts" || echo "Could not remove the old Pi theme extension." >&2
   fi
 fi
