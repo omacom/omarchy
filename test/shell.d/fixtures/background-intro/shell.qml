@@ -17,7 +17,7 @@ ShellRoot {
   property var failures: []
   property bool revealed: false
   property bool resultWritten: false
-  property string cachePhase: "idle"
+  property string cachePhase: "restart"
 
   function fail(message) {
     failures.push(String(message))
@@ -102,7 +102,7 @@ ShellRoot {
   QtObject {
     id: fakeBgService
     property bool suspended: false
-    property bool ready: true
+    property bool ready: false
     property var nativeSizes: ({})
     property string displayedBackground: ""
   }
@@ -128,7 +128,26 @@ ShellRoot {
         settleTimer.start()
       }
     }
-    onCoverPresented: root.checkCachePhase()
+    onCoverPresented: {
+      if (root.cachePhase === "restart" && themeBackground && themeCoverStatus("") === "ready") {
+        root.cachePhase = "capturing"
+        capture.running = true
+      } else {
+        root.checkCachePhase()
+      }
+    }
+  }
+
+  // The desktop has not loaded yet; only the restart cover can supply pixels.
+  Process {
+    id: capture
+    command: ["grim", "-o", Quickshell.screens[0].name, Quickshell.env("OMARCHY_QML_TEST_COVER")]
+    onExited: function(exitCode) {
+      root.assertTrue(exitCode === 0, "the restart cover could not be captured")
+      root.cachePhase = "idle"
+      fakeBgService.ready = true
+      startTimer.start()
+    }
   }
 
   Process {
@@ -151,7 +170,6 @@ ShellRoot {
   Timer {
     id: startTimer
     interval: 50
-    running: true
     repeat: false
     onTriggered: {
       intro.prepareTheme("", "tok-fail", "", "")
