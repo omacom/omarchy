@@ -361,12 +361,13 @@ Item {
       actionFor: function(value) { return "omarchy-font-set " + Util.shellQuote(value) }
     },
     // Every XCursor theme on disk, plus the ones omarchy-cursor-set downloads
-    // on first pick. Labels read Bibata-Modern-Ice as "Bibata Modern Ice"; the
-    // theme's own name stays searchable. The fifth field is a PNG of the
-    // theme's own arrow, shown in place of the glyph; a theme still to be
-    // downloaded has none and keeps the glyph.
+    // or draws on first pick: Bibata in each Omarchy theme's colors. Labels
+    // read Bibata-Tokyo-Night as "Bibata Tokyo Night"; the theme's own name
+    // stays searchable. The fifth field is a PNG of the cursor's own arrow,
+    // shown in place of the glyph; a themed cursor's is drawn from its colors
+    // before the cursor is, and one still to be downloaded keeps the glyph.
     "cursors": {
-      script: "current=$(omarchy-cursor-current 2>/dev/null); omarchy-cursor-list 2>/dev/null | while read -r c; do [[ -z $c ]] && continue; preview=$(omarchy-cursor-preview \"$c\" 2>/dev/null) || preview=; printf '%s\\t%s\\t%s\\t\\t%s\\n' \"$c\" \"$c\" \"$current\" \"$preview\"; done",
+      script: "current=$(omarchy-cursor-current 2>/dev/null); declare -A colors; while IFS=$'\\t' read -r n c _; do colors[$n]=$c; done < <(omarchy-cursor-bibata-list 2>/dev/null); omarchy-cursor-list 2>/dev/null | while read -r c; do [[ -z $c ]] && continue; preview=$(omarchy-cursor-preview \"$c\" ${colors[$c]:+\"${colors[$c]}\"} 2>/dev/null) || preview=; printf '%s\\t%s\\t%s\\t\\t%s\\n' \"$c\" \"$c\" \"$current\" \"$preview\"; done",
       icon: "󰇀",
       volatile: true,
       labelFor: function(value) { return value.replace(/[-_]+/g, " ") },

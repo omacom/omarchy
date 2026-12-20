@@ -41,5 +41,9 @@ esac
     done
   done
 
-  $installed_only || printf '%s\n' "${DOWNLOADABLE[@]}"
+  if [[ $installed_only == "false" ]]; then
+    printf '%s\n' "${DOWNLOADABLE[@]}"
+    # Bibata in each theme's colors, drawn on first pick.
+    omarchy-cursor-bibata-list | cut -f1
+  fi
 } | sort -fu

@@ -1,0 +1,44 @@
+#!/bin/bash
+
+# omarchy:summary=Keep a themed Bibata cursor matching the current theme
+# omarchy:hidden=true
+
+# omarchy-theme-set runs this on every switch. Bibata-Omarchy, while it is the
+# cursor in use, is redrawn in the new theme's colors and Hyprland loads it
+# again. A theme's own Bibata cursor that matched the theme being left (Bibata
+# Tokyo Night under Tokyo Night) moves to the new theme's own (Bibata Rose
+# Pine under Rose Pine); omarchy-cursor-set marks that case when it is picked.
+# Any other cursor, Bibata Nord kept under another theme included, stays.
+
+set -euo pipefail
+
+CURRENT="$HOME/.local/state/omarchy/current"
+
+# Quick switches start runs that overlap. One at a time, with the cursor and
+# theme read once the lock is held, so the last run lands on the current theme.
+mkdir -p "$CURRENT"
+exec 7>"$CURRENT/.cursor-follow.lock"
+flock 7
+
+cursor=$(omarchy-cursor-current 2>/dev/null || true)
+
+if [[ $cursor == "Bibata-Omarchy" ]]; then
+  omarchy-cursor-draw "$cursor" "$CURRENT/theme/colors.toml"
+
+  # Hyprland draws the pointer, and most apps ask it for theirs, so loading the
+  # theme again there recolors them all; the name, the environment and GTK's
+  # setting stay as they were. Hyprland skips a setcursor that names the theme
+  # and size it already has, so step the size away and back to make it reload.
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    size="${XCURSOR_SIZE:-24}"
+    hyprctl setcursor "$cursor" "$((size + 1))" >/dev/null 2>&1 || true
+    hyprctl setcursor "$cursor" "$size" >/dev/null 2>&1 || true
+  fi
+elif [[ -e $CURRENT/cursor.follows-theme ]]; then
+  folder=$(cat "$CURRENT/theme.name" 2>/dev/null || true)
+  next=$(omarchy-cursor-bibata-list | awk -F '\t' -v folder="$folder" '$3 != "" && $3 == folder { name = $1 } END { print name }')
+  # A theme without colors of its own has no cursor to move to; keep this one.
+  if [[ -n $next && $next != "$cursor" ]]; then
+    omarchy-cursor-set --theme-switch "$next"
+  fi
+fi

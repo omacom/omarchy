@@ -547,11 +547,13 @@ fi
 flock -u 9
 
 # What the user is looking at: the terminals and the programs drawn inside
-# them, Omarchy's app icons in the dock, Tiny's background, plus the window borders when no intro
-# is playing. These run as soon as the theme is in place, alongside the
-# wallpaper and bar transition, so the dock's icons fade with the palette.
+# them, Omarchy's app icons in the dock, Tiny's background, the pointer when
+# it is Bibata-Omarchy, plus the window borders when no intro is playing.
+# These run as soon as the theme is in place, alongside the wallpaper and bar
+# transition, so the dock's icons fade with the palette.
 visible_theme_commands=(
   omarchy-theme-set-icons
+  omarchy-theme-set-cursor
   omarchy-restart-terminal
   omarchy-theme-set-foot
   omarchy-theme-set-tmux

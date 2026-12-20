@@ -10,6 +10,9 @@
 set -euo pipefail
 
 # Themes downloaded on first use; omarchy-cursor-list offers the same set.
+# The themed Bibata cursors omarchy-cursor-bibata-list names (Bibata-Omarchy,
+# Bibata-Tokyo-Night, ...) are drawn rather than downloaded: Bibata Classic in
+# a theme's colors, by omarchy-cursor-draw.
 BIBATA_BASE_URL="https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7"
 MACOS_CURSOR_URL="https://github.com/ful1e5/apple_cursor/releases/download/v2.0.1/macOS.tar.xz"
 MACOS_CURSOR_SHA256="9c6e5e13b068ce51a9e90a9abd6ce232ec7d25d4ceb05aa8ac76efbb99c76762"
@@ -19,6 +22,12 @@ ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
 # lives in state, not in the user's ~/.config/hypr files.
 CURRENT="$HOME/.local/state/omarchy/current"
 STATE_FILE="$CURRENT/cursor.name"
+# Present while the cursor is the current theme's own Bibata cursor, so a
+# theme switch moves it to the new theme's (see omarchy-theme-set-cursor).
+FOLLOW_FILE="$CURRENT/cursor.follows-theme"
+# The cursor the shell last started with, which apps opened from the launcher
+# still inherit until the shell restarts.
+SHELL_CURSOR_FILE="$CURRENT/cursor.shell"
 HYPR_CURSOR_FILE="$CURRENT/cursor.lua"
 
 usage() {
@@ -115,6 +124,16 @@ lua_escape() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
 
+# --theme-switch is omarchy-theme-set-cursor moving a matching cursor to the
+# new theme's. A switch is animating the shell and reloads Hyprland itself, so
+# this neither restarts the shell nor reloads Hyprland, and it keeps the cursor
+# it replaces drawn for the apps launched under the old name.
+theme_switch=false
+if [[ ${1:-} == "--theme-switch" ]]; then
+  theme_switch=true
+  shift
+fi
+
 theme="${1:-}"
 
 case "$theme" in
@@ -128,7 +147,14 @@ case "$theme" in
     ;;
 esac
 
-if is_bibata "$theme"; then
+themed=$(omarchy-cursor-bibata-list | awk -F '\t' -v name="$theme" '$1 == name { line = $2 "\t" $3 } END { print line }')
+themed_colors=${themed%%$'\t'*}
+themed_folder=${themed#*$'\t'}
+
+if [[ -n $themed_colors ]]; then
+  ensure_bibata Bibata-Modern-Classic || download_failed Bibata-Modern-Classic
+  omarchy-cursor-draw "$theme" "$themed_colors"
+elif is_bibata "$theme"; then
   ensure_bibata "$theme" || download_failed "$theme"
 elif [[ $theme == macOS ]]; then
   ensure_macos || download_failed "$theme"
@@ -144,6 +170,11 @@ lua_theme=$(lua_escape "$theme")
 
 mkdir -p "$CURRENT" "$ICONS_DIR/default"
 printf '%s\n' "$theme" >"$STATE_FILE"
+if [[ -n $themed_folder && $themed_folder == "$(cat "$CURRENT/theme.name" 2>/dev/null)" ]]; then
+  : >"$FOLLOW_FILE"
+else
+  rm -f "$FOLLOW_FILE"
+fi
 
 cat >"$ICONS_DIR/default/index.theme" <<EOF
 [Icon Theme]
@@ -167,9 +198,16 @@ if command -v gsettings >/dev/null 2>&1 && [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]
 fi
 
 if command -v hyprctl >/dev/null 2>&1; then
-  omarchy-restart-hyprctl >/dev/null
+  if [[ $theme_switch == "false" ]]; then
+    omarchy-restart-hyprctl >/dev/null
+  fi
   # With enable_hyprcursor=false, Hyprland's cursor manager loads this name
-  # from the XCursor theme path and applies it immediately.
+  # from the XCursor theme path and applies it immediately. It skips a name and
+  # size it already has, and a themed cursor picked again may have been redrawn
+  # since, so step the size away first to make it reload.
+  if [[ -n $themed_colors ]]; then
+    hyprctl setcursor "$theme" "$((size + 1))" >/dev/null
+  fi
   hyprctl setcursor "$theme" "$size" >/dev/null
 
   # The reload gives Hyprland the new XCURSOR_* values, but apps opened from
@@ -181,8 +219,28 @@ if command -v hyprctl >/dev/null 2>&1; then
   if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
     hyprctl eval "hl.env(\"XCURSOR_THEME\", \"$lua_theme\", true)" >/dev/null 2>&1 || true
     hyprctl eval "hl.env(\"XCURSOR_SIZE\", \"$size\", true)" >/dev/null 2>&1 || true
-    omarchy-restart-shell >/dev/null 2>&1 || true
+    if [[ $theme_switch == "false" ]]; then
+      omarchy-restart-shell >/dev/null 2>&1 || true
+      printf '%s\n' "$theme" >"$SHELL_CURSOR_FILE"
+    fi
   fi
 fi
+
+# A drawn cursor is 28 MB and takes a second and a half to draw again, so only
+# the one in use is kept; picking another theme's cursor later redraws it. The
+# stamp omarchy-cursor-draw leaves marks the ones it drew. A theme switch
+# leaves the shell running with the name it started with, so that one stays too.
+keep="$ICONS_DIR/$theme"
+if [[ $theme_switch == "true" && -s $SHELL_CURSOR_FILE ]]; then
+  keep_shell="$ICONS_DIR/$(<"$SHELL_CURSOR_FILE")"
+else
+  keep_shell="$keep"
+fi
+for dir in "$ICONS_DIR"/Bibata-*/; do
+  dir=${dir%/}
+  if [[ -f $dir/.omarchy-stamp && $dir != "$keep" && $dir != "$keep_shell" ]]; then
+    rm -rf "$dir"
+  fi
+done
 
 omarchy-hook cursor-set "$theme" 2>/dev/null || true

@@ -1,0 +1,191 @@
+#!/bin/bash
+
+# omarchy:summary=Draw Bibata Modern Classic in an Omarchy theme's colors
+# omarchy:args=<cursor-name> <colors.toml> | --arrow <colors.toml> <file>
+# omarchy:hidden=true
+
+# The themed Bibata cursors are Bibata-Modern-Classic recolored: the theme's
+# accent fills each cursor, the outline is whichever of its background and
+# brightest foreground stands further from the accent, and the busy wheel and
+# badges take the theme's own red, yellow, green and blue. Bibata's build
+# recolors only the fill and outline of its SVGs, so this recolors the Classic
+# theme's finished XCursor images instead, every size and animation frame, in
+# about a second and a half.
+#
+# omarchy-cursor-draw <cursor-name> <colors.toml> installs the whole theme as
+# <cursor-name> beside the other icons, or redraws it there, and does nothing
+# when it is already drawn in those colors. --arrow draws only the everyday
+# pointer into <file>, which is all omarchy-cursor-preview needs to show a
+# themed cursor that has not been drawn yet.
+
+set -euo pipefail
+
+BASE="Bibata-Modern-Classic"
+ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
+# Bump when the recoloring changes, so a theme drawn the old way is redrawn.
+VERSION=1
+
+usage() {
+  echo "Usage: omarchy-cursor-draw <cursor-name> <colors.toml> | --arrow <colors.toml> <file>" >&2
+  exit 1
+}
+
+(( $# == 2 || $# == 3 )) || usage
+
+base_dir=""
+for dir in "$ICONS_DIR/$BASE" "$HOME/.icons/$BASE" "/usr/share/icons/$BASE"; do
+  if [[ -d $dir/cursors ]]; then
+    base_dir="$dir"
+    break
+  fi
+done
+if [[ -z $base_dir ]]; then
+  echo "$BASE is not installed, so no themed cursor can be drawn." >&2
+  exit 1
+fi
+
+recolor() {
+  python3 -I - "$@" <<'PY'
+import colorsys, os, re, struct, sys
+
+src, dst, colors_path = sys.argv[1:4]
+colors = dict(re.findall(r'^\s*([a-z_]+)\s*=\s*"#([0-9a-fA-F]{6})"', open(colors_path).read(), re.M))
+
+def rgb(*keys):
+    for key in keys:
+        if key in colors:
+            h = colors[key]
+            return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    sys.exit("colors.toml has none of: " + ", ".join(keys))
+
+def lum(c):
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+def mix(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+
+fill = rgb("accent", "blue")
+outline = max((rgb("background"), rgb("bright_foreground", "foreground")), key=lambda c: abs(lum(c) - lum(fill)))
+
+# Bibata paints its busy wheel and badges in four hues, shaded around these
+# flat colours; each hue takes the theme's colour of that name.
+families = [
+    (15, (0xC0, 0x40, 0x1D), rgb("red", "accent")),
+    (42, (0xCA, 0x93, 0x0F), rgb("yellow", "accent")),
+    (90, (0x65, 0x95, 0x34), rgb("green", "accent")),
+    (200, (0x28, 0x80, 0xAE), rgb("blue", "accent")),
+]
+
+def recolor(px):
+    b, g, r, a = px
+    if a == 0:
+        return px
+    # Premultiplied BGRA to straight RGB.
+    r, g, b = min(255, r * 255 // a), min(255, g * 255 // a), min(255, b * 255 // a)
+    # Classic is black filled and white outlined, antialiased between: its
+    # lightness says how far a pixel is from the fill to the outline.
+    out = mix(fill, outline, lum((r, g, b)) / 255)
+    chroma = max(r, g, b) - min(r, g, b)
+    if chroma > 24:
+        hue = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)[0] * 360
+        _, ref, target = min(families, key=lambda f: min(abs(hue - f[0]), 360 - abs(hue - f[0])))
+        # Edges blend the hue into the fill or outline; the paler the pixel,
+        # the less of the theme colour. Bibata's shading by brightness carries over.
+        weight = min(1.0, chroma / (max(ref) - min(ref)))
+        scale = min(1.4, max(0.6, max(r, g, b) / max(ref)))
+        out = mix(out, tuple(min(255, c * scale) for c in target), weight)
+    out = [int(round(c * a / 255)) for c in out]
+    return bytes((out[2], out[1], out[0], a))
+
+cache = {}
+def convert(data):
+    if data[:4] != b"Xcur":
+        return data
+    header, _, ntoc = struct.unpack_from("<III", data, 4)
+    out = bytearray(data)
+    for i in range(ntoc):
+        kind, _, pos = struct.unpack_from("<III", data, header + 12 * i)
+        if kind != 0xFFFD0002:
+            continue
+        width, height = struct.unpack_from("<II", data, pos + 16)
+        start = pos + 36
+        end = start + width * height * 4
+        pixels = data[start:end]
+        chunks = []
+        for j in range(0, len(pixels), 4):
+            p = pixels[j:j + 4]
+            c = cache.get(p)
+            if c is None:
+                c = cache[p] = recolor(p)
+            chunks.append(c)
+        out[start:end] = b"".join(chunks)
+    return bytes(out)
+
+if os.path.isfile(src):
+    with open(src, "rb") as f:
+        data = f.read()
+    with open(dst, "wb") as f:
+        f.write(convert(data))
+    sys.exit()
+
+os.makedirs(dst)
+for name in os.listdir(src):
+    s, d = os.path.join(src, name), os.path.join(dst, name)
+    if os.path.islink(s):
+        os.symlink(os.readlink(s), d)
+    elif os.path.isfile(s):
+        with open(s, "rb") as f:
+            data = f.read()
+        with open(d, "wb") as f:
+            f.write(convert(data))
+PY
+}
+
+if [[ $1 == "--arrow" ]]; then
+  (( $# == 3 )) || usage
+  recolor "$(readlink -f "$base_dir/cursors/left_ptr")" "$3" "$2"
+  exit 0
+fi
+
+(( $# == 2 )) || usage
+name="$1"
+colors="$2"
+dest="$ICONS_DIR/$name"
+if [[ ! $name =~ ^Bibata-[A-Za-z0-9_-]+$ || ! -r $colors ]]; then
+  echo "omarchy-cursor-draw: no theme colors at $colors for $name" >&2
+  exit 1
+fi
+
+# Quick theme switches start runs that overlap. One at a time per cursor, with
+# the colors read once the lock is held, so the last run draws what is current.
+mkdir -p "$ICONS_DIR"
+exec 7>"$ICONS_DIR/.$name.lock"
+flock 7
+
+stamp="$VERSION $base_dir $(sha256sum <"$colors")"
+if [[ -d $dest/cursors && -r $dest/.omarchy-stamp && $(<"$dest/.omarchy-stamp") == "$stamp" ]]; then
+  exit 0
+fi
+
+# Draw beside the icons and swap the finished cursors in with one rename, so an
+# app loading a cursor mid-switch gets the old one or the new, never a missing
+# or half-written file. A dot directory is never taken for a theme.
+scratch=$(mktemp -d "$ICONS_DIR/.omarchy-cursor.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+recolor "$base_dir/cursors" "$scratch/cursors" "$colors"
+
+mkdir -p "$dest"
+cat >"$dest/index.theme" <<THEME
+[Icon Theme]
+Name=$name
+Comment=Bibata Modern Classic in Omarchy theme colors
+Inherits="hicolor"
+THEME
+if [[ -d $dest/cursors ]]; then
+  mv --exchange --no-target-directory "$scratch/cursors" "$dest/cursors"
+else
+  mv "$scratch/cursors" "$dest/cursors"
+fi
+# The stamp also marks the directory as drawn here, so omarchy-cursor-set may
+# remove it again when another cursor is picked.
+printf '%s\n' "$stamp" >"$dest/.omarchy-stamp"

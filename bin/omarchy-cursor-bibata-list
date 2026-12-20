@@ -1,0 +1,42 @@
+#!/bin/bash
+
+# omarchy:summary=List the Bibata cursors drawn in Omarchy theme colors
+# omarchy:hidden=true
+
+# One line per themed cursor, tab separated: its name, the colors.toml it is
+# drawn from, and the theme folder that is from (empty for Bibata-Omarchy,
+# which follows whichever theme is current). Every installed
+# theme also has a cursor of its own, Bibata-Tokyo-Night for tokyo-night, which
+# the menu shows as "Bibata Tokyo Night". omarchy-cursor-draw draws them.
+
+CURRENT="$HOME/.local/state/omarchy/current"
+
+if [[ -r $CURRENT/theme/colors.toml ]]; then
+  printf 'Bibata-Omarchy\t%s\t\n' "$CURRENT/theme/colors.toml"
+fi
+
+while read -r folder; do
+  # The name becomes a directory and a cursor setting; keep it plain.
+  [[ $folder =~ ^[A-Za-z0-9_-]+$ ]] || continue
+
+  colors=""
+  for dir in "$HOME/.config/omarchy/themes/$folder" "$OMARCHY_PATH/themes/$folder"; do
+    if [[ -r $dir/colors.toml ]]; then
+      colors="$dir/colors.toml"
+      break
+    fi
+  done
+  [[ -n $colors ]] || continue
+
+  IFS=- read -ra words <<<"$folder"
+  name="Bibata"
+  for word in "${words[@]}"; do
+    name+="-${word^}"
+  done
+
+  # Bibata's own themes and the one that follows the theme keep their names.
+  case "$name" in
+    Bibata-Omarchy | Bibata-Modern-* | Bibata-Original-*) continue ;;
+  esac
+  printf '%s\t%s\t%s\n' "$name" "$colors" "$folder"
+done < <(omarchy-theme-list --folders)

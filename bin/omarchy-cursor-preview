@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Print a PNG preview of a cursor theme's pointer
-# omarchy:args=<theme>
+# omarchy:args=<theme> [<colors.toml>]
 # omarchy:examples=omarchy cursor preview Bibata-Modern-Ice
 
 # Xcursor files are a format nothing else on the system decodes (ImageMagick
@@ -9,12 +9,18 @@
 # can show, and print its path. A cache that is newer than the cursor file is
 # reused without decoding anything. A theme that is not on disk, or has no
 # arrow of its own, prints nothing and exits 1.
+#
+# Given the colors.toml a themed Bibata cursor is drawn from (see
+# omarchy-cursor-bibata-list), the arrow is drawn in those colors even before
+# the cursor itself is, and the cache follows the colors: Bibata-Omarchy's
+# preview changes with the theme.
 
 set -euo pipefail
 
 theme="${1:-}"
+colors="${2:-}"
 if [[ -z $theme || $theme == -h || $theme == --help ]]; then
-  echo "Usage: omarchy-cursor-preview <theme>" >&2
+  echo "Usage: omarchy-cursor-preview <theme> [<colors.toml>]" >&2
   [[ -n $theme ]] && exit 0 || exit 1
 fi
 
@@ -38,16 +44,34 @@ pointer_of() {
   return 1
 }
 
-source_file=$(pointer_of "$theme") || exit 1
-preview="$CACHE_DIR/$safe_name.png"
-if [[ -s $preview && $preview -nt $source_file ]]; then
-  printf '%s\n' "$preview"
-  exit 0
+themed=false
+if [[ -n $colors && -r $colors ]] && classic=$(pointer_of Bibata-Modern-Classic); then
+  themed=true
+  key=$({ cat "$colors"; stat -c %Y "$classic"; } | sha256sum)
+  preview="$CACHE_DIR/$safe_name.${key:0:12}.png"
+  if [[ -s $preview ]]; then
+    printf '%s\n' "$preview"
+    exit 0
+  fi
+else
+  source_file=$(pointer_of "$theme") || exit 1
+  preview="$CACHE_DIR/$safe_name.png"
+  if [[ -s $preview && $preview -nt $source_file ]]; then
+    printf '%s\n' "$preview"
+    exit 0
+  fi
 fi
 
 mkdir -p "$CACHE_DIR"
 tmp=$(mktemp "$CACHE_DIR/.preview.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
+arrow=""
+trap 'rm -f "$tmp" "$arrow"' EXIT
+
+if [[ $themed == "true" ]]; then
+  arrow=$(mktemp "$CACHE_DIR/.arrow.XXXXXX")
+  omarchy-cursor-draw --arrow "$colors" "$arrow"
+  source_file="$arrow"
+fi
 
 python3 -I - "$source_file" "$tmp" <<'PY'
 import struct, sys, zlib
@@ -102,5 +126,9 @@ with open(out, "wb") as f:
     f.write(chunk(b"IEND", b""))
 PY
 
+if [[ $themed == "true" ]]; then
+  # The previews this cursor had in other colors.
+  rm -f "$CACHE_DIR/$safe_name".*.png
+fi
 mv -f "$tmp" "$preview"
 printf '%s\n' "$preview"

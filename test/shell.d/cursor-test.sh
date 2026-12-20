@@ -41,6 +41,7 @@ fi
 '
 
 write_stub sha256sum '#!/bin/bash
+[[ ${1:-} == "--check" ]] || exec /usr/bin/sha256sum "$@"
 cat >"$CURSOR_TEST_CHECKSUM"
 '
 
@@ -97,9 +98,10 @@ run_cursor_set() {
   CURSOR_TEST_CHECKSUM="$checksum_file" \
   DBUS_SESSION_BUS_ADDRESS=test \
   HYPRLAND_INSTANCE_SIGNATURE=test \
+  OMARCHY_PATH="${CURSOR_TEST_OMARCHY:-$test_tmp/no-omarchy}" \
   HOME="$test_home" \
   XDG_DATA_HOME="$test_home/.local/share" \
-  PATH="$stub_bin:/usr/bin" \
+  PATH="$stub_bin:$ROOT/bin:/usr/bin" \
     "$ROOT/bin/omarchy-cursor-set" "$@"
 }
 
@@ -241,3 +243,128 @@ if run_preview Missing >/dev/null 2>&1; then
   fail "cursor preview fails for a theme not on disk"
 fi
 pass "cursor preview skips themes not on disk"
+
+# The themed Bibata cursors are Bibata-Modern-Classic redrawn in theme colors.
+themed_home="$test_tmp/themed-home"
+classic="$themed_home/.local/share/icons/Bibata-Modern-Classic/cursors"
+mkdir -p "$classic" "$themed_home/.local/state/omarchy/current/theme"
+# Classic's black fill, white outline and the red of its busy wheel, opaque.
+python3 -I - "$classic/left_ptr" <<'PY'
+import struct, sys
+pixels = [0xFF000000, 0xFFFFFFFF, 0xFFC0401D]
+image = struct.pack("<9I", 36, 0xFFFD0002, 24, 1, 3, 1, 0, 0, 0) + b"".join(struct.pack("<I", p) for p in pixels)
+open(sys.argv[1], "wb").write(b"Xcur" + struct.pack("<III", 16, 0x10000, 1) + struct.pack("<III", 0xFFFD0002, 24, 28) + image)
+PY
+ln -s left_ptr "$classic/default"
+theme_colors="$themed_home/.local/state/omarchy/current/theme/colors.toml"
+cat >"$theme_colors" <<'EOF2'
+accent = "#7aa2f7"
+background = "#1a1b26"
+bright_foreground = "#c0caf5"
+red = "#f7768e"
+EOF2
+
+run_themed() {
+  local command="$1"
+  shift
+  env -u HYPRLAND_INSTANCE_SIGNATURE HOME="$themed_home" XDG_DATA_HOME="$themed_home/.local/share" \
+    OMARCHY_PATH="$themed_home/omarchy" PATH="$ROOT/bin:/usr/bin" "$ROOT/bin/$command" "$@"
+}
+
+run_themed omarchy-theme-set-cursor
+[[ ! -e $themed_home/.local/share/icons/Bibata-Omarchy ]] ||
+  fail "the theme-following cursor is not drawn while another cursor is in use"
+pass "the theme-following cursor waits until it is picked"
+
+run_themed omarchy-cursor-draw Bibata-Tokyo-Night "$theme_colors"
+themed="$themed_home/.local/share/icons/Bibata-Tokyo-Night"
+pixels=$(python3 -I - "$themed/cursors/left_ptr" <<'PY'
+import struct, sys
+data = open(sys.argv[1], "rb").read()
+pos = struct.unpack_from("<I", data, 16 + 8)[0]
+print(" ".join("#%02x%02x%02x" % (r, g, b) for b, g, r, a in struct.iter_unpack("<4B", data[pos + 36:pos + 48])))
+PY
+)
+[[ $pixels == "#7aa2f7 #1a1b26 #f7768e" ]] ||
+  fail "a themed cursor fills with the accent, outlines in the contrasting end, and paints red in the theme's red" "$pixels"
+[[ $(readlink "$themed/cursors/default") == "left_ptr" ]] ||
+  fail "a themed cursor keeps Bibata's aliases"
+pass "a themed cursor redraws Bibata Classic in the theme's colors"
+
+mkdir -p "$themed_home/omarchy/themes/rose-pine" "$themed_home/omarchy/themes/modern-ice" "$themed_home/omarchy/themes/no-colors"
+cp "$theme_colors" "$themed_home/omarchy/themes/rose-pine/"
+cp "$theme_colors" "$themed_home/omarchy/themes/modern-ice/"
+names=$(run_themed omarchy-cursor-bibata-list | cut -f1)
+[[ $names == $'Bibata-Omarchy\nBibata-Rose-Pine' ]] ||
+  fail "each theme with colors gets a cursor named after it, never one of Bibata's own names" "$names"
+pass "every theme gets a themed cursor"
+
+# Picking one draws it from Bibata Classic, which is downloaded first.
+mkdir -p "$test_home/.local/state/omarchy/current/theme"
+cp "$theme_colors" "$test_home/.local/state/omarchy/current/theme/"
+: >"$log_file"
+if CURSOR_TEST_CURL_FAIL=1 OMARCHY_PATH="$themed_home/omarchy" PATH="$stub_bin:$ROOT/bin:/usr/bin" \
+  CURSOR_TEST_LOG="$log_file" HOME="$test_home" XDG_DATA_HOME="$test_home/.local/share" \
+  "$ROOT/bin/omarchy-cursor-set" Bibata-Omarchy >/dev/null 2>&1; then
+  fail "picking a themed cursor fails when Bibata Classic cannot be downloaded"
+fi
+grep -Fq 'releases/download/v2.0.7/Bibata-Modern-Classic.tar.xz' "$log_file" ||
+  fail "picking a themed cursor downloads Bibata Classic to draw it from" "$(cat "$log_file")"
+pass "picking a themed cursor fetches its base"
+
+# Only the themed cursor in use is kept; a theme the user installed is not touched.
+mkdir -p "$icons_dir/Bibata-Nord/cursors" "$icons_dir/Bibata-Custom/cursors"
+: >"$icons_dir/Bibata-Nord/.omarchy-stamp"
+run_cursor_set macOS >/dev/null
+[[ ! -e $icons_dir/Bibata-Nord && -d $icons_dir/Bibata-Custom ]] ||
+  fail "picking another cursor removes drawn themed cursors and nothing else" "$(ls "$icons_dir")"
+pass "picking another cursor clears drawn themed cursors"
+
+# A themed cursor's preview is drawn from its colors before the cursor is, and
+# follows them when they change.
+preview_cache="$themed_home/.cache"
+first=$(XDG_CACHE_HOME="$preview_cache" run_themed omarchy-cursor-preview Bibata-Rose-Pine "$theme_colors")
+[[ -s $first && ! -e $themed_home/.local/share/icons/Bibata-Rose-Pine ]] ||
+  fail "a themed cursor has a preview before it is drawn" "$first"
+sed -i 's/7aa2f7/ff8800/' "$theme_colors"
+second=$(XDG_CACHE_HOME="$preview_cache" run_themed omarchy-cursor-preview Bibata-Rose-Pine "$theme_colors")
+[[ -s $second && $second != "$first" && ! -e $first ]] ||
+  fail "a themed cursor's preview is redrawn when its colors change" "$first -> $second"
+pass "themed cursors preview in their own colors"
+
+# A theme's own cursor picked under that theme follows theme switches.
+export CURSOR_TEST_OMARCHY="$themed_home/omarchy"
+mkdir -p "$themed_home/omarchy/themes/tokyo-night"
+cp "$theme_colors" "$themed_home/omarchy/themes/tokyo-night/"
+cp -r "$themed_home/.local/share/icons/Bibata-Modern-Classic" "$icons_dir/"
+state="$test_home/.local/state/omarchy/current"
+
+run_theme_switch() {
+  printf '%s\n' "$1" >"$state/theme.name"
+  : >"$log_file"
+  CURSOR_TEST_LOG="$log_file" HYPRLAND_INSTANCE_SIGNATURE=test OMARCHY_PATH="$CURSOR_TEST_OMARCHY" \
+    HOME="$test_home" XDG_DATA_HOME="$test_home/.local/share" PATH="$stub_bin:$ROOT/bin:/usr/bin" \
+    "$ROOT/bin/omarchy-theme-set-cursor"
+}
+
+printf 'rose-pine\n' >"$state/theme.name"
+run_cursor_set Bibata-Rose-Pine >/dev/null
+[[ -e $state/cursor.follows-theme ]] || fail "picking the current theme's cursor marks it to follow the theme"
+
+run_theme_switch tokyo-night
+[[ $(<"$state/cursor.name") == "Bibata-Tokyo-Night" && -d $icons_dir/Bibata-Tokyo-Night/cursors ]] ||
+  fail "a theme switch moves a matching cursor to the new theme's" "$(<"$state/cursor.name")"
+if grep -q -e 'restart-shell' -e $'^hyprctl\treload' "$log_file"; then
+  fail "following a theme switch leaves the shell and Hyprland to the switch" "$(cat "$log_file")"
+fi
+[[ -d $icons_dir/Bibata-Rose-Pine ]] ||
+  fail "following a theme switch keeps the cursor the shell was started with"
+pass "a matching themed cursor follows theme switches"
+
+run_cursor_set Bibata-Rose-Pine >/dev/null
+[[ ! -e $state/cursor.follows-theme ]] || fail "picking another theme's cursor stops following"
+run_theme_switch tokyo-night
+[[ $(<"$state/cursor.name") == "Bibata-Rose-Pine" ]] ||
+  fail "a theme switch leaves a cursor that did not match the theme" "$(<"$state/cursor.name")"
+pass "another theme's cursor stays through theme switches"
+unset CURSOR_TEST_OMARCHY
