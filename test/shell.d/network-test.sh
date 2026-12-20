@@ -670,6 +670,9 @@ if stripped[:2] == ["connection", "up"]:
     if os.environ.get("TEST_FAIL_UP_PINNED") == "1" and read_s("chan_pin", ""):
         sys.stderr.write("Error: Connection activation failed: timeout\n")
         raise SystemExit(4)
+    if os.environ.get("TEST_FAIL_UP_SECRETS") == "1" and read_s("chan_pin", ""):
+        sys.stderr.write("Error: Connection activation failed: (7) Secrets were required, but not provided.\n")
+        raise SystemExit(4)
     if os.environ.get("TEST_FAIL_UP") == "1":
         sys.stderr.write("Error: Connection activation failed: Secrets were required\n")
         raise SystemExit(4)
@@ -1150,3 +1153,21 @@ TEST_WIFI_CACHE=$cache_5g TEST_FAIL_UP_PINNED=1 TEST_RESTORE_FAIL=always pin_cli
 (( pin_rc != 0 && $(pin_count "connection up") == 1 )) || fail "no unpinned fallback runs while the profile is still pinned" "rc=$pin_rc $(pin_log)"
 grep -q "could not restore profile" "$cli_tmp/pin_err" || fail "the failed restore is reported when the join also failed" "$(cat "$cli_tmp/pin_err")"
 pass "a failing restore is retried once, reported, and blocks the unpinned fallback"
+
+# A wrong passphrase is not retried unpinned, and the profile is still restored.
+TEST_WIFI_CACHE=$cache_5g TEST_FAIL_UP_SECRETS=1 pin_cli "" ""
+(( pin_rc != 0 && $(pin_count "connection up") == 1 )) || fail "wrong secrets are not retried" "rc=$pin_rc $(pin_log)"
+(( $(pin_clears) >= 1 )) && [[ -z $(<"$NET_STATE_DIR/chan_pin") && -z $(<"$NET_STATE_DIR/band_pin") ]] ||
+  fail "wrong secrets still unpin the profile" "$(pin_log)"
+pass "a wrong-secrets failure is not retried and still unpins"
+
+# The passphrase path pins after the secret is saved and unpins afterwards.
+TEST_WIFI_CACHE=$cache_5g pin_cli "" "" --password-stdin <<<"correct horse"
+(( pin_rc == 0 )) || fail "passphrase connect succeeds" "$(cat "$cli_tmp/pin_err")"
+edit_line=$(grep -n "connection edit" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+pin_line=$(grep -n "802-11-wireless.channel 36$" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+up_line=$(grep -n "connection up" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+clear_line=$(grep -n "802-11-wireless.channel  802-11-wireless.band" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+[[ -n $edit_line && -n $pin_line && -n $up_line && -n $clear_line ]] && (( edit_line < pin_line && pin_line < up_line && up_line < clear_line )) ||
+  fail "passphrase connect saves, pins, ups, then unpins" "$(pin_log)"
+pass "the passphrase path pins after saving the secret and unpins afterwards"
