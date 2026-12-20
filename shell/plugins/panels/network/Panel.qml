@@ -1934,13 +1934,14 @@ Panel {
           fontFamily: root.panelFontFamily
         }
 
-        Row {
+        Grid {
           id: dnsRow
           width: parent.width
-          spacing: Style.space(6)
+          columns: width < Style.space(340) && root.dnsProviders.length > 3 ? 2 : Math.max(1, root.dnsProviders.length)
+          columnSpacing: Style.space(6)
+          rowSpacing: Style.space(6)
 
-          readonly property int count: root.dnsProviders.length
-          readonly property real cellWidth: (width - spacing * (count - 1)) / count
+          readonly property real cellWidth: (width - columnSpacing * (columns - 1)) / columns
 
           Repeater {
             model: root.dnsProviders
@@ -2121,7 +2122,7 @@ Panel {
     readonly property bool canForget: root.canForgetNetwork(net)
     readonly property bool isSelected: root.focusSection === "wifi" && root.selectedIndex === index
     readonly property bool forgetFocused: isSelected && root.wifiActionFocused && canForget
-    readonly property bool forgetVisible: canForget && (!requiresCredentials || forgetFocused || rightMouse.containsMouse)
+    readonly property bool forgetVisible: canForget && (panel.isSheet || !requiresCredentials || forgetFocused || rightMouse.containsMouse)
 
     hasCursor: root.cursorActive && isSelected && !root.wifiActionFocused
     current: isConnected
@@ -2225,7 +2226,9 @@ Panel {
       anchors.top: parent.top
       anchors.leftMargin: Style.space(10)
       anchors.rightMargin: Style.space(10)
-      implicitHeight: Math.max(networkIcon.implicitHeight, networkInfo.implicitHeight, rightAction.implicitHeight) + Style.spacing.rowPaddingX
+      implicitHeight: Math.max(
+        panel.isSheet ? Style.spacing.popupRowHeight : 0,
+        Math.max(networkIcon.implicitHeight, networkInfo.implicitHeight, rightAction.implicitHeight) + Style.spacing.rowPaddingX)
 
       Text {
         id: networkIcon
@@ -2240,13 +2243,13 @@ Panel {
       }
 
       // The right edge shows a lock for networks that require credentials and
-      // reveals Forget on hover. Known passwordless networks show Forget
-      // directly rather than reserving an invisible or misleading target.
+      // reveals Forget on hover. Known passwordless networks — and all known
+      // networks in touch sheet mode — show Forget directly without hover.
       Item {
         id: rightAction
         visible: row.requiresCredentials || row.canForget
-        width: Style.space(22)
-        implicitHeight: lockIndicator.implicitHeight
+        width: panel.isSheet ? Math.max(Style.space(40), Style.spacing.controlHeight) : Style.space(22)
+        implicitHeight: panel.isSheet ? Math.max(Style.space(40), Style.spacing.controlHeight) : lockIndicator.implicitHeight
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
 
@@ -2284,7 +2287,7 @@ Panel {
         }
 
         PanelToolTip {
-          visible: rightMouse.containsMouse || row.forgetFocused
+          visible: !panel.isSheet && (rightMouse.containsMouse || row.forgetFocused)
           text: Commons.I18n.t("network.forgetNetwork")
           fontFamily: root.panelFontFamily
         }

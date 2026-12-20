@@ -17,6 +17,8 @@ Item {
   readonly property color onScrimDim: Qt.rgba(1, 1, 1, 0.6)
   readonly property color onScrimUrgent: "#ff6b6b"
   readonly property color tone: ctl.phase === "failed" ? onScrimUrgent : Commons.Color.accent
+  readonly property bool compactLayout: Style.isCompact
+    || (view.width > 0 && view.height > 0 && Math.min(view.width, view.height) < 600)
 
   readonly property string retryText: {
     switch (ctl.hint) {
@@ -128,7 +130,7 @@ Item {
 
   Column {
     anchors.centerIn: parent
-    spacing: Style.space(28)
+    spacing: view.compactLayout ? Style.space(20) : Style.space(28)
 
     Item {
       id: stage
@@ -136,7 +138,9 @@ Item {
       readonly property int bandCount: 14
 
       anchors.horizontalCenter: parent.horizontalCenter
-      width: Style.space(264)
+      width: view.compactLayout && view.width > 0 && view.height > 0
+        ? Math.min(Style.space(264), Math.max(Style.space(128), Math.floor(Math.min(view.width - Style.space(64), view.height - Style.space(180)))))
+        : Style.space(264)
       height: width
 
     Item {
@@ -248,7 +252,7 @@ Item {
     Text {
       textFormat: Text.PlainText
       anchors.horizontalCenter: parent.horizontalCenter
-      width: Math.min(view.width - Style.space(48), Style.space(520))
+      width: Math.max(0, Math.min(view.width - Style.space(48), Style.space(520)))
       // Hold the line's height while it is empty, so the print never shifts.
       text: view.statusText !== "" ? view.statusText : " "
       opacity: { const _ = view.frame; return view.noise > 0 && Math.random() < 0.5 ? 0.3 : 1 }
@@ -257,6 +261,66 @@ Item {
       font.pixelSize: Style.font.heading
       horizontalAlignment: Text.AlignHCenter
       wrapMode: Text.Wrap
+    }
+
+    // Touch-friendly action buttons for compact devices without a keyboard
+    // (Escape/Enter remain available on all form factors). Hidden on desktop.
+    Row {
+      id: compactActions
+      visible: view.compactLayout && view.ctl.phase !== "done"
+      anchors.horizontalCenter: parent.horizontalCenter
+      spacing: Style.space(12)
+
+      Rectangle {
+        visible: view.ctl.phase === "failed"
+        width: Math.max(Style.space(112), retryLabel.implicitWidth + Style.space(32))
+        height: Style.spacing.controlHeight
+        radius: Style.cornerRadius
+        color: Qt.rgba(1, 1, 1, 0.14)
+        border.width: Math.max(1, Style.space(1))
+        border.color: view.tone
+
+        Text {
+          id: retryLabel
+          anchors.centerIn: parent
+          textFormat: Text.PlainText
+          text: Commons.I18n.t("fingerprint.tryAgain")
+          color: "white"
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: view.ctl.begin()
+        }
+      }
+
+      Rectangle {
+        width: Math.max(Style.space(112), cancelLabel.implicitWidth + Style.space(32))
+        height: Style.spacing.controlHeight
+        radius: Style.cornerRadius
+        color: Qt.rgba(1, 1, 1, 0.08)
+        border.width: Math.max(1, Style.space(1))
+        border.color: Qt.rgba(1, 1, 1, 0.3)
+
+        Text {
+          id: cancelLabel
+          anchors.centerIn: parent
+          textFormat: Text.PlainText
+          text: Commons.I18n.t("common.cancel")
+          color: "white"
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: view.closeRequested()
+        }
+      }
     }
   }
 }

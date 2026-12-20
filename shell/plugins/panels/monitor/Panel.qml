@@ -1419,7 +1419,7 @@ Panel {
       BorderSurface {
         id: rotateMenu
         visible: root.rotateMenuName !== ""
-        width: Math.max(Style.space(140), rotateColumn.implicitWidth) + padding * 2
+        width: Math.min(parent.width, Math.max(Style.space(140), rotateColumn.implicitWidth) + padding * 2)
         height: rotateColumn.implicitHeight + padding * 2
         x: Math.max(0, Math.min(root.rotateMenuX, parent.width - width))
         y: Math.max(0, Math.min(root.rotateMenuY, parent.height - height))
