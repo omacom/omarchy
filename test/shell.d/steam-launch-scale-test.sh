@@ -1,0 +1,44 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+
+stub_bin="$test_tmp/bin"
+mkdir -p "$stub_bin" "$test_tmp/home/.local/share/applications"
+
+cat >"$stub_bin/hyprctl" <<'SH'
+#!/bin/bash
+printf '%s\n' "${MONITORS_JSON:-[]}"
+SH
+cat >"$stub_bin/steam" <<'SH'
+#!/bin/bash
+printf 'GDK_SCALE=%s\n' "${GDK_SCALE-}"
+printf 'ARGS=%s\n' "$*"
+SH
+chmod +x "$stub_bin"/* "$ROOT/bin/omarchy-launch-steam" "$ROOT/bin/omarchy-steam-desktop"
+
+run_steam() {
+  HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH" MONITORS_JSON="$1" \
+    omarchy-launch-steam -silent
+}
+
+[[ $(run_steam '[{"name":"eDP-1","scale":1,"disabled":false}]') == $'GDK_SCALE=1\nARGS=-silent' ]] ||
+  fail "Steam on a 1x display launches at GDK_SCALE=1" "$(run_steam '[{"name":"eDP-1","scale":1,"disabled":false}]')"
+pass "Steam on a 1x display launches at GDK_SCALE=1"
+
+[[ $(run_steam '[{"name":"eDP-1","scale":1.6,"disabled":false}]') == $'GDK_SCALE=2\nARGS=-silent' ]] ||
+  fail "Steam on a 1.6x display launches at GDK_SCALE=2" "$(run_steam '[{"name":"eDP-1","scale":1.6,"disabled":false}]')"
+pass "Steam on a 1.6x display launches at GDK_SCALE=2"
+
+[[ $(run_steam '[{"name":"eDP-1","scale":2,"disabled":false},{"name":"HDMI-A-1","scale":1,"disabled":false}]') == $'GDK_SCALE=1\nARGS=-silent' ]] ||
+  fail "Steam follows the lowest connected monitor scale" "$(run_steam '[{"name":"eDP-1","scale":2,"disabled":false},{"name":"HDMI-A-1","scale":1,"disabled":false}]')"
+pass "Steam follows the lowest connected monitor scale"
+
+HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH" omarchy-steam-desktop
+grep -qx 'Exec=omarchy-launch-steam %U' "$test_tmp/home/.local/share/applications/steam.desktop" ||
+  fail "the Steam launcher uses the scaled wrapper" "$(cat "$test_tmp/home/.local/share/applications/steam.desktop")"
+pass "the Steam launcher uses the scaled wrapper"
