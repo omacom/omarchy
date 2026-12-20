@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# omarchy:summary=Show Okular in Opens with for PDF files
+# omarchy:hidden=true
+
+set -euo pipefail
+
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+dest="$data_home/applications/okularApplication_pdf.desktop"
+mkdir -p "$data_home/applications"
+
+src=""
+for dir in /usr/local/share/applications /usr/share/applications; do
+  if [[ -f $dir/okularApplication_pdf.desktop ]]; then
+    src="$dir/okularApplication_pdf.desktop"
+    break
+  fi
+done
+
+[[ -n $src ]] || exit 0
+
+# Folio hides desktop entries marked NoDisplay, so Okular's PDF handler never
+# appears in Opens with. Keep the packaged entry and drop only that flag.
+awk '
+  BEGIN { seen = 0 }
+  /^NoDisplay=/ { next }
+  { print }
+' "$src" >"$dest"
