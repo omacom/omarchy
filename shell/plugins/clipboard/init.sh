@@ -10,8 +10,9 @@
 # there moves here with its images, and nothing of it stays behind, so switching
 # modes carries the history over and leaves no copy in the place given up. A
 # move that cannot finish (a full disk or tmpfs) leaves the source as it was and
-# exits 3. An empty <history-file> means no history is kept: the other location
-# is only cleared.
+# exits 3. An empty <history-file> means there is no place to keep a history
+# (memory with no runtime directory): like a move that cannot be made, the other
+# location stays as it was.
 
 set -o pipefail
 umask 077
@@ -100,9 +101,8 @@ if [[ -n $file && -n $other_file && -f $other_file && ! -L $other_file ]]; then
     exit 3
   fi
 fi
-clear_other_location
-
 [[ -n $file ]] || exit 0
+clear_other_location
 
 mkdir -p -- "$(dirname -- "$file")" || true
 if [[ -L $file ]]; then rm -f -- "$file"; fi

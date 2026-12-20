@@ -646,7 +646,7 @@ Item {
       root.loadedHistoryPath = root.historyPath
       // In memory with no runtime directory, nothing is recorded.
       if (!root.historyPath) {
-        console.warn("clipboard: history is set to memory but XDG_RUNTIME_DIR is not an absolute path; keeping no history")
+        console.warn("clipboard: history is set to memory but XDG_RUNTIME_DIR is not an absolute path; keeping no history, and leaving any on disk as it is")
         root.loadHistory("[]")
         return
       }

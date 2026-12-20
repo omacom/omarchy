@@ -206,7 +206,9 @@ Rules:
    lingering enabled), and is never saved under the home directory. Switching
    moves the history and its images to the new place and removes them from the
    old one; a move that cannot finish (a full disk or tmpfs) leaves the history
-   where it was, and nothing is recorded until the shell restarts. A
+   where it was, and nothing is recorded until the shell restarts. In memory
+   with no usable `$XDG_RUNTIME_DIR`, no history is kept, and one on disk is
+   left as it is. A
    `shell.json` that cannot be parsed never switches it, and a shell started
    with one keeps the history where it already is.
    `clipboard.expireMinutes` drops an entry that many minutes after it was

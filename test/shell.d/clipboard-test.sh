@@ -1114,6 +1114,16 @@ pass "clipboard history move carries the history and its images, and clears the 
 [[ ! -e $root/state/omarchy/clipboard-open ]] || fail "clipboard history move removes text opened from the place it left"
 pass "clipboard history move removes text opened from the place it left"
 
+# No place to keep a history (memory with no runtime directory) is a move that
+# cannot be made: the history on disk stays as it was.
+root=$(init_case no-runtime)
+PATH="$init_bin:$PATH" "$ROOT/shell/plugins/clipboard/init.sh" "" "" "$ROOT/shell/plugins/clipboard/sweep.sh" \
+  "$root/home/omarchy/clipboard-history.json" "$root/state/omarchy/clipboard-images" ||
+  fail "clipboard init with no place to keep a history succeeds"
+init_source_intact "$root" && [[ -e $root/state/omarchy/clipboard-open/clipboard.abc123.txt ]] ||
+  fail "clipboard init with no place to keep a history leaves the history on disk"
+pass "clipboard init with no place to keep a history leaves the history on disk"
+
 # Only a clone of the clipboard plugin is given the clipboard section.
 run_node_test <<'JS'
 const fs = require('fs')
