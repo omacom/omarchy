@@ -396,7 +396,9 @@ mark_signed snap_signed
 add_image snap_unsigned linux-omarchy 7.0
 add_snapshot "$test_tmp/top/@" 12 snap_signed
 add_snapshot "$test_tmp/top/@" 13 snap_unsigned
-run_sb_sync sync >/dev/null
+(umask 077; run_sb_sync sync) >/dev/null
+[[ $(stat -c %a "$test_tmp/store/entries") == 644 ]] ||
+  fail "Type 1 sync writes entries world-readable regardless of umask" "$(stat -c %a "$test_tmp/store/entries")"
 [[ -s $test_tmp/esp/loader/entries/omarchy-$ns-snap_signed-snapshot-12.conf ]] || fail "signed snapshot Type 1 entry published"
 [[ ! -e $test_tmp/esp/loader/entries/omarchy-$ns-snap_unsigned-snapshot-13.conf ]] || fail "unsigned snapshot omitted"
 pass "signed snapshots publish as Type 1 entries and unsigned snapshots are omitted"
