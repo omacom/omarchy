@@ -77,7 +77,6 @@ for _ in {1..300}; do
   sleep 0.1
 done
 
-# Disk only: the scratch shell shares the session's runtime directory.
 set_clipboard() {
   jq --argjson section "$1" '.clipboard = $section' "$config" >"$config.tmp"
   mv "$config.tmp" "$config"
@@ -117,10 +116,15 @@ pass "a clone's clipboard settings follow shell.json"
 # the built-in takes over; once it reads again, the clone is back with its section.
 cp "$config" "$SCRATCH_DIR/good.json"
 sed -i '$ d' "$config"
+handed_back='any(.[]; .id == "acme.clipboard-probe" and .enabled == false) and any(.[]; .id == "omarchy.clipboard" and .enabled == true)'
 for _ in {1..80}; do
-  [[ $(scratch_ipc acme-clipboard-probe config 2>/dev/null || true) != *clipboard* ]] && break
+  jq -e "$handed_back" <<<"$(scratch_ipc shell listPlugins 2>/dev/null || true)" >/dev/null 2>&1 && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || break
   sleep 0.1
 done
+jq -e "$handed_back" <<<"$(scratch_ipc shell listPlugins 2>/dev/null || true)" >/dev/null 2>&1 ||
+  fail_with_log "an unreadable shell.json disables the clone and enables the built-in clipboard"
+pass "an unreadable shell.json disables the clone and enables the built-in clipboard"
 cp "$SCRATCH_DIR/good.json" "$config"
 probe_reports acme-clipboard-probe '.clipboard.expireMinutes == 9' ||
   fail_with_log "a clone gets its clipboard settings again once shell.json reads again"
