@@ -69,6 +69,34 @@
       ]
     },
     {
+      "path": "docs/rootless-docker.md",
+      "description": "Per-user Docker setup, authenticated Windows boundary, workload preflight and journaled transfer and recovery",
+      "scope": [
+        "default/docker/**",
+        "default/systemd/system/docker.socket.d/**",
+        "default/systemd/user-environment-generators/60-omarchy-rootless-docker",
+        "config/docker/**",
+        "install/**/docker.sh",
+        "install/helpers/rootless-docker.sh",
+        "install/user/first-run/enable-user-units.sh",
+        "bin/omarchy-migrate",
+        "bin/omarchy-*docker*",
+        "bin/omarchy-windows-vm",
+        "test/shell.d/*docker*"
+      ]
+    },
+    {
+      "path": "docs/once.md",
+      "description": "Rootless ONCE packaging, loopback proxy, backups, legacy managers and user-service lifecycle",
+      "scope": [
+        "bin/omarchy-*once",
+        "default/once/**",
+        "default/systemd/user/omarchy-once.service",
+        "default/docker/rootless/migrate.sh",
+        "test/shell.d/once-rootless-test.sh"
+      ]
+    },
+    {
       "path": "docs/passwordless-sudo.md",
       "description": "Grant lifecycle and package ownership for passwordless sudo",
       "scope": [

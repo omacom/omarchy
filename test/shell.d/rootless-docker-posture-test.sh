@@ -192,6 +192,61 @@ rm "$home/.local/state/omarchy/rootless-docker/enabled"
   fail "the API endpoint stays unchanged before migration completes"
 pass "the Docker endpoint activates only after rootless setup completes"
 
+(
+  export OMARCHY_INSTALL="$test_dir/install" OMARCHY_INSTALL_USER=alice
+  mkdir -p "$OMARCHY_INSTALL/helpers"
+  printf 'rootless_docker_ensure_subids() { echo "subids:$1"; }\n' >"$OMARCHY_INSTALL/helpers/rootless-docker.sh"
+  install() { echo "${!#}"; }
+
+  OMARCHY_FIRST_INSTALL=0 OMARCHY_UPGRADE=1 source "$ROOT/install/config/docker.sh" >"$test_dir/upgrade"
+  [[ ! -s $test_dir/upgrade ]] || fail "upgrade setup must leave rootful workloads pending"
+  OMARCHY_FIRST_INSTALL=1 OMARCHY_UPGRADE=0 source "$ROOT/install/config/docker.sh" >"$test_dir/new"
+  grep -Fxq 'subids:alice' "$test_dir/new" || fail "fresh Docker setup initializes the account"
+  grep -Fxq /var/lib/omarchy/rootless-docker/enabled "$test_dir/new" || fail "fresh Docker setup initializes the machine"
+)
+pass "only fresh setup publishes machine readiness without migrating the rootful store"
+
+first_run() (
+  export HOME="$home"
+  systemctl() { printf '%s\n' "$*"; }
+  omarchy-input-method() { :; }
+  omarchy-hook-install() { :; }
+  source "$ROOT/install/user/first-run/enable-user-units.sh"
+)
+first_run >"$test_dir/uninitialized"
+if grep -Fq docker.service "$test_dir/uninitialized"; then
+  fail "first login must not enable or start Docker for an uninitialized account"
+fi
+touch "$home/.local/state/omarchy/rootless-docker/enabled"
+first_run >"$test_dir/initialized"
+grep -Fxq -- '--user enable --no-reload docker.service' "$test_dir/initialized" || fail "initialized user enables Docker"
+grep -Fxq -- '--user start docker.service' "$test_dir/initialized" || fail "initialized user starts Docker"
+pass "first login starts Docker only for an initialized account"
+
+(
+  export HOME="$home" XDG_RUNTIME_DIR="$test_dir/runtime" OMARCHY_PATH="$test_dir/client"
+  export DOCKER_CONTEXT=remote DOCKER_HOST=tcp://remote:2375
+  mkdir -p "$OMARCHY_PATH/default/docker/rootless" "$test_dir/bin" "$test_dir/machine"
+  sed "s|/var/lib/omarchy/rootless-docker|$test_dir/machine|g" "$ROOT/default/docker/rootless/client.sh" >"$OMARCHY_PATH/default/docker/rootless/client.sh"
+  for cmd in docker lazydocker sudo; do
+    printf '#!/bin/bash\nprintf "%%s|%%s|%%s|%%s\\n" "${0##*/}" "$DOCKER_HOST" "${DOCKER_CONTEXT:-}" "$*"\n' >"$test_dir/bin/$cmd"
+  done
+  chmod +x "$test_dir/bin/"*
+  export PATH="$test_dir/bin:$PATH"
+  tui="$ROOT/bin/omarchy-launch-docker-tui"
+  dbs="$ROOT/bin/omarchy-install-docker-dbs"
+  [[ $("$tui") == "lazydocker|unix://$XDG_RUNTIME_DIR/docker.sock||" ]] || fail "TUI selects the local user daemon"
+  [[ $("$dbs" Redis) == *"docker|unix://$XDG_RUNTIME_DIR/docker.sock||run "* ]] || fail "database installer selects the local user daemon"
+  rm "$home/.local/state/omarchy/rootless-docker/enabled"
+  [[ $("$tui") == "sudo|unix:///run/docker.sock||/usr/bin/env DOCKER_HOST=unix:///run/docker.sock /usr/bin/lazydocker" ]] || fail "pending TUI authenticates"
+  [[ $("$dbs" Redis) == *"sudo|unix:///run/docker.sock||/usr/bin/docker --host unix:///run/docker.sock run "* ]] || fail "pending database installer authenticates"
+  touch "$test_dir/machine/migration-owner"
+  if "$dbs" Redis; then fail "database installer must not create workloads in a claimed store"; fi
+  touch "$test_dir/machine/enabled"
+  if "$tui"; then fail "uninitialized accounts must not open the recovery store"; fi
+)
+pass "Docker clients retain authenticated preflight access without adopting a claimed store"
+
 listener_verifier="$ROOT/default/docker/rootless/rootful-listeners.py"
 python3 - "$listener_verifier" <<'PY'
 import importlib.util

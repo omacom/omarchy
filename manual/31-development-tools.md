@@ -32,11 +32,13 @@ Mise only manages the runtimes you set up from _Install > Development_ or with `
 
 [Docker](https://www.docker.com/) hardly needs any introduction. It allows you to run isolated containers, and Omarchy installs everything needed to run it well, including Docker itself and [Docker Compose](https://docs.docker.com/compose/).
 
-On the command line you run Docker with `sudo`: `sudo docker ps`, `sudo docker compose up`. The graphical tools that talk to Docker, like the [Windows VM](24-windows-vm.md), ask for authorization when they need it.
+Development containers run in a rootless Docker daemon owned by your account. Plain `docker`, `docker compose`, `docker buildx`, and the `d` alias use it without `sudo` or membership in the root-equivalent `docker` group. If you install Lazydocker, `Super + Shift + D` opens it on the same daemon. The [Windows VM](24-windows-vm.md) needs hardware access and uses a separate system daemon behind an authorization prompt.
 
-That's because by default your user is *not* in the `docker` group. That group is effectively passwordless root: anything in it can `docker run -v /:/host` and take over the machine, so a single rogue script or dependency running as you would otherwise be one command away from root.
+For projects that mount `/var/run/docker.sock`, use `${XDG_RUNTIME_DIR}/docker.sock` as the host source and keep the path the application expects inside its container. `DOCKER_HOST` selects the client endpoint but doesn't rewrite Compose mounts. Give only trusted applications access: the socket lets them act as your account. Test an actual container operation, not just the application's health check.
 
-If you want the convenience of running Docker without `sudo` and understand the tradeoff, enable it from _Setup > Security > Sudoless Docker_ (or run `omarchy security sudoless docker`), which adds you to the `docker` group after a warning. Then plain `docker` and the `d` alias work without `sudo`.
+On upgrade, Omarchy moves compatible running or never-started containers and their private named volumes together. It leaves the system copies stopped for recovery. If any workload needs manual handling, like a Compose project with its own network, Omarchy leaves the transfer pending without holding up other updates. Even Compose's default network has service names and aliases that the plain Docker bridge can't reproduce.
+
+Use `sudo docker ps -a` to inspect the old store. Before cutover, Lazydocker and the database installer also ask for authorization to use it. Back up the project and its volumes, use its original Compose file to migrate it explicitly, and verify the data and service connections before retiring the old project. Run `omarchy-migrate` again to finish. If a transfer was interrupted after a destination might have started, inspect both stores before starting either copy.
 
 You can set up the common databases for local development in Docker using _Install > Development > Docker DB_ in the Omarchy menu.
 

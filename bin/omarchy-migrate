@@ -31,6 +31,13 @@ done
 OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 STATE_DIR="${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}"
 MIGRATIONS_DIR="$OMARCHY_PATH/migrations"
+DOCKER_TRANSFER="$OMARCHY_PATH/default/docker/rootless/migrate.sh"
+
+# Workload transfer is independent of the ordered system repairs. Its own
+# verified account marker, never a timestamp or a skel file, closes this job.
+docker_transfer_pending() {
+  [[ -f $DOCKER_TRANSFER && ! -f $HOME/.local/state/omarchy/rootless-docker/enabled ]]
+}
 
 migration_entries() {
   [[ -d $MIGRATIONS_DIR ]] || return 0
@@ -53,6 +60,9 @@ pending_migrations() {
       printf '%s\n' "$name"
     fi
   done < <(migration_entries)
+  if docker_transfer_pending; then
+    echo "rootless-docker"
+  fi
 }
 
 if [[ $mode == "pending" ]]; then
@@ -116,6 +126,18 @@ while IFS=$'\t' read -r name file marker <&3; do
     touch "$marker"
   fi
 done 3< <(migration_entries)
+
+# A legacy ONCE deployment or an unsupported Compose project can need manual
+# work indefinitely. Retry after all ordered repairs, including future ones.
+if (( ! deferred )) && docker_transfer_pending; then
+  status=0
+  OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$DOCKER_TRANSFER" || status=$?
+  if (( status == 75 )); then
+    deferred=1
+  elif (( status != 0 )); then
+    exit "$status"
+  fi
+fi
 
 # Clear a login-time notification the user left sitting there and then resolved
 # by running migrations some other way. The substring matches both the current

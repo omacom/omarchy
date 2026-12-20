@@ -1368,6 +1368,10 @@ def validate(container):
         raise ValueError(f"{name}: custom health start intervals require an explicit configuration")
     host = container["HostConfig"]
     if host.get("NetworkMode") not in ("default", "bridge"):
+        if labels.get("com.docker.compose.project"):
+            raise ValueError(f"{name}: migrate the project with its original Compose file and verify its "
+                             "volumes and service aliases before retiring the rootful project; even a "
+                             "Compose default network is not Docker's stock bridge")
         raise ValueError(f"{name}: custom networking requires its original Compose definition")
     # Connecting another network does not update HostConfig.NetworkMode.
     # Only the stock bridge attachment can be recreated without losing intent.
@@ -2322,7 +2326,8 @@ def migrate(container, source_nofile):
         destination_may_have_run = False
         try:
             owned_target = inspect(TARGET, "container", created_id or name)
-            if not target_owned(planned, owned_target, intent):
+            if ((created_id and owned_target.get("Id") != created_id) or
+                    not target_owned(planned, owned_target, intent)):
                 destination_may_have_run = True
                 raise RuntimeError("rootless destination ownership changed")
             if not target_never_started(owned_target):
@@ -2332,8 +2337,13 @@ def migrate(container, source_nofile):
             if exists("container", name):
                 destination_may_have_run = True
                 raise RuntimeError("rootless destination name was replaced")
+            # Forget only the proven-removed, never-started container before
+            # restoring the source. Its volumes and event window survive retry.
+            if "destination" in intent:
+                del intent["destination"]
+                persist_migration_intent(container, intent)
         except subprocess.CalledProcessError:
-            if exists("container", name):
+            if created_id is not None or exists("container", name):
                 destination_may_have_run = True
                 recovery_failed = True
                 print(f"{name}: destination identity was replaced; retained both stores for review", file=sys.stderr)

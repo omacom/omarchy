@@ -112,6 +112,28 @@ grep -qx waiting "$deferred_calls" || fail "migration runner started the waiting
 [[ ! -s $dismissals ]] || fail "a waiting migration keeps the pending-migrations reminder"
 pass "migration runner defers a migration that exits 75"
 
+# Manual workload intervention must not indefinitely hold unrelated repairs.
+docker_root="$test_tmp/docker-omarchy"
+docker_home="$test_tmp/docker-home"
+mkdir -p "$docker_root/migrations" "$docker_root/default/docker/rootless" "$docker_home"
+cat >"$docker_root/default/docker/rootless/migrate.sh" <<'SH'
+echo transfer >>"$TEST_CALLS"
+exit 75
+SH
+: >"$dismissals"
+TEST_CALLS="$test_tmp/docker-calls" run_migrate "$docker_home" "$docker_root"
+printf 'echo repair >>"$TEST_CALLS"\n' >"$docker_root/migrations/300-repair.sh"
+TEST_CALLS="$test_tmp/docker-calls" run_migrate "$docker_home" "$docker_root"
+[[ $(<"$test_tmp/docker-calls") == $'transfer\nrepair\ntransfer' ]] || fail "new repairs run before retrying blocked workloads"
+[[ $(run_migrate "$docker_home" "$docker_root" --pending) == "rootless-docker" ]] || fail "the blocked transfer remains pending"
+[[ ! -s $dismissals ]] || fail "blocked workloads keep the pending reminder"
+mkdir -p "$docker_home/.local/state/omarchy/rootless-docker"
+touch "$docker_home/.local/state/omarchy/rootless-docker/enabled"
+if run_migrate "$docker_home" "$docker_root" --pending; then
+  fail "initialized accounts do not reenter workload transfer"
+fi
+pass "workload transfer stays visible and retryable without blocking future repairs"
+
 stdin_root="$test_tmp/stdin-omarchy"
 stdin_home="$test_tmp/stdin-home"
 stdin_calls="$test_tmp/stdin-calls"

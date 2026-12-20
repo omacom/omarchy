@@ -1,18 +1,6 @@
 echo "Move development containers to rootless Docker"
 
-# Preserve legacy ONCE managers, including those using a replacement package.
-# Pacman resolves provides: the rootless once package also provides once-bin.
-if ! once_provider=$(pacman -Qq once-bin 2>/dev/null); then
-  pacman -Qq >/dev/null
-  once_provider=""
-fi
-if [[ -n $once_provider && $once_provider != "once" ]] ||
-  systemctl is-active --quiet once-background.service ||
-  systemctl is-enabled --quiet once-background.service; then
-  echo "Legacy ONCE is installed or enabled. Export and verify its applications before migrating engines." >&2
-  echo "The existing ONCE service and Docker data were left unchanged; migration remains pending." >&2
-  exit 1
-fi
+bash "$OMARCHY_PATH/default/once/check-legacy.sh"
 
 migration_uid=$(id -u)
 migration_user=$(id -un)
@@ -90,7 +78,6 @@ systemctl --user daemon-reload
 if systemctl --user is-failed --quiet docker.service; then
   systemctl --user reset-failed docker.service
 fi
-systemctl --user enable docker.service
 if (( target_was_active == 0 )); then
   systemctl --user start docker.service
 fi
@@ -103,16 +90,20 @@ if ! /usr/bin/docker --host "$target_host" info >/dev/null; then
   exit 1
 fi
 
+enable_rootless_docker() {
+  systemctl --user enable docker.service
+  export DOCKER_HOST="$target_host"
+  systemctl --user set-environment DOCKER_HOST="$DOCKER_HOST"
+  dbus-update-activation-environment --systemd DOCKER_HOST
+  install -m 0600 /dev/null "$rootless_state/enabled"
+}
+
 # Completion of the shared rootful-store migration is machine-wide. Later
 # accounts only need their own rootless daemon and marker; they must never
 # inspect or claim the retained recovery copies owned by the first account.
 if (( machine_migration_complete == 1 )); then
   remove_legacy_docker_group
-  touch "$rootless_state/enabled"
-  chmod 0600 "$rootless_state/enabled"
-  export DOCKER_HOST="$target_host"
-  systemctl --user set-environment DOCKER_HOST="$DOCKER_HOST"
-  dbus-update-activation-environment --systemd DOCKER_HOST
+  enable_rootless_docker
   echo "Rootless Docker is ready for $migration_user. The machine-wide rootful recovery store was left untouched."
   exit 0
 fi
@@ -183,22 +174,11 @@ verify_rootful_socket_unit() {
   fi
 }
 
-# Load the packaged socket policy and prevent new unprivileged rootful clients
-# before taking the source inventory. Existing accepted connections are closed
-# by the daemon restart after every workload has been safely quiesced below.
-restrict_rootful_socket
+# Inspect through the verified endpoint before changing the live socket, group
+# or Windows VM. A rejected project must keep its existing access and lifecycle.
 verify_rootful_socket_unit
 verify_rootful_listeners
 sudo /usr/bin/docker --host "$source_host" info >/dev/null
-remove_legacy_docker_group
-
-# Migrate any legacy user-side definition, pin its data into the protected root
-# anchors, and rewrite the credential-bearing Compose file to root:root 0600.
-# An existing managed VM is recreated through dockerd's own mount namespace
-# while its running or stopped lifecycle is preserved.
-if omarchy-hw-x86; then
-  /usr/bin/omarchy-windows-vm __migration-secure
-fi
 
 # A killed runtime-limit probe is journaled before it starts and uses a bounded,
 # auto-removing container. Clear any such verified probe before taking the
@@ -206,27 +186,36 @@ fi
 /usr/bin/python3 "$migrator" --cleanup-probes
 docker_inventory=$(sudo /usr/bin/docker --host "$source_host" ps -a --no-trunc --format '{{.ID}} {{.Names}}' | sort)
 container_names=()
-windows_id=""
 while read -r container_id container_name; do
-  [[ -n $container_id ]] || continue
-  if [[ $container_name == "omarchy-windows" ]]; then
-    windows_id="$container_id"
-  else
-    container_names+=("$container_name")
-  fi
+  [[ -n $container_id && $container_name != "omarchy-windows" ]] || continue
+  container_names+=("$container_name")
 done <<<"$docker_inventory"
-
-# A container is exempt from rootless transfer only when its immutable runtime
-# identity matches the Windows VM Omarchy manages through authenticated actions.
-if [[ -n $windows_id ]]; then
-  /usr/bin/python3 "$migrator" --check-windows "$windows_id"
-fi
 
 if (( ${#container_names[@]} )); then
   if ! /usr/bin/python3 "$migrator" --check "${container_names[@]}"; then
-    echo "Rootful Docker and its data have been retained. This migration remains pending." >&2
-    exit 1
+    echo "Rootful Docker and its data have been retained. Resolve the workload above and rerun omarchy-migrate." >&2
+    exit 75
   fi
+fi
+
+# Prevent new unprivileged clients. The daemon restart below revokes accepted
+# connections only after we have quiesced and journaled the complete batch.
+restrict_rootful_socket
+verify_rootful_listeners
+remove_legacy_docker_group
+
+# Securing a legacy VM can recreate it with a new ID. No other member of the
+# inventory may change, and a name alone never establishes the VM exemption.
+/usr/bin/omarchy-windows-vm __migration-secure
+secured_inventory=$(sudo /usr/bin/docker --host "$source_host" ps -a --no-trunc --format '{{.ID}} {{.Names}}' | sort)
+if [[ $(sed '/ omarchy-windows$/d' <<<"$secured_inventory") != "$(sed '/ omarchy-windows$/d' <<<"$docker_inventory")" ]]; then
+  echo "Rootful Docker containers changed after preflight. Review the inventory and rerun omarchy-migrate." >&2
+  exit 1
+fi
+docker_inventory=$secured_inventory
+windows_id=$(awk '$2 == "omarchy-windows" {print $1}' <<<"$docker_inventory")
+if [[ -n $windows_id ]]; then
+  /usr/bin/python3 "$migrator" --check-windows "$windows_id"
 fi
 
 # The rootful store is machine-wide. Claim it only after this account proves it
@@ -355,11 +344,6 @@ try:
 finally:
     os.close(directory)
 PY
-touch "$rootless_state/enabled"
-chmod 0600 "$rootless_state/enabled"
-
-export DOCKER_HOST="$target_host"
-systemctl --user set-environment DOCKER_HOST="$DOCKER_HOST"
-dbus-update-activation-environment --systemd DOCKER_HOST
+enable_rootless_docker
 
 echo "Rootless Docker is ready. Rootful development containers remain stopped as recovery copies; Windows stays on authenticated rootful Docker."

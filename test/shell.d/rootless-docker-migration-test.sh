@@ -1016,6 +1016,18 @@ for networks in ({"bridge": {}, "project": {}}, {"project": {}}, {}):
         raise AssertionError(f"unsupported networks passed: {networks}")
 print("ok - privileged, device, host-path, logging, custom-network and unknown settings fail closed")
 
+compose = copy.deepcopy(container)
+compose["Config"]["Labels"]["com.docker.compose.project"] = "project"
+compose["HostConfig"]["NetworkMode"] = "project_default"
+compose["NetworkSettings"]["Networks"] = {"project_default": {"Aliases": ["worker"]}}
+try:
+    migration.validate(compose)
+except ValueError as error:
+    assert "Compose" in str(error) and "aliases" in str(error)
+else:
+    raise AssertionError("a Compose project lost its service discovery on the stock bridge")
+print("ok - Compose default networks require explicit transfer with service aliases intact")
+
 records = {}
 for index, (field, value) in enumerate((
         ("Privileged", True), ("Runtime", "nvidia"),
@@ -1908,10 +1920,12 @@ def pin_run(*args, **kwargs):
     global pin_source_image, pin_target_image, pin_transfer_tag
     pin_events.append(args)
     if args[:2] == (migration.SOURCE, "update"):
-        current_pinned_source["HostConfig"]["RestartPolicy"] = {"Name": "no", "MaximumRetryCount": 0}
+        current_pinned_source["HostConfig"]["RestartPolicy"] = {"Name": args[2].split("=")[1], "MaximumRetryCount": 0}
+    elif args[:2] == (migration.SOURCE, "start"):
+        current_pinned_source["State"].update(Status="running", Running=True, StartedAt="restored")
     elif args[:2] == (migration.SOURCE, "stop"):
         current_pinned_source["State"] = {
-            "Status": "exited", "Running": False, "StartedAt": "start",
+            "Status": "exited", "Running": False, "StartedAt": current_pinned_source["State"]["StartedAt"],
             "FinishedAt": "pinned-stop", "ExitCode": 0,
         }
     elif args[:2] == (migration.SOURCE, "commit"):
@@ -1924,7 +1938,7 @@ def pin_run(*args, **kwargs):
     elif args[:3] == (migration.SOURCE, "image", "rm"):
         pin_source_image = None
     elif args[:3] == (migration.TARGET, "image", "rm"):
-        if pin_target_image is not None and args[3] == pin_transfer_tag:
+        if pinned_target is not None and args[3] == pin_transfer_tag:
             pin_target_image["RepoTags"] = []
         else:
             pin_target_image = None
@@ -2008,7 +2022,8 @@ with tempfile.TemporaryDirectory() as directory:
     def pin_event_window(source, intent, targets):
         pin_events.append(("event-window-begin",))
         intent = copy.deepcopy(intent)
-        intent["volume_event"] = {"name": "marker", "since": "time"}
+        if intent.get("volume_event") is None:
+            intent["volume_event"] = {"name": migration.volume_event_marker_name(intent), "since": "time"}
         return intent
     migration.ensure_volume_event_window = pin_event_window
     migration.verify_volume_event_window = lambda source, intent, window, targets, allowed=None: (
@@ -2016,7 +2031,37 @@ with tempfile.TemporaryDirectory() as directory:
     )
     migration.remove_volume_event_marker = lambda source, intent: pin_events.append(("event-window-remove",))
     migration.record_completion = lambda source, state, running, verified: None
-    migration.migrate(pinned_source, source_nofile)
+    real_persist = migration.persist_migration_intent
+    interrupted = []
+    def interrupt_before_first_start(source, intent):
+        saved = real_persist(source, intent)
+        if "destination" in saved and not interrupted:
+            interrupted.append(copy.deepcopy(saved))
+            raise KeyboardInterrupt
+        return saved
+
+    migration.persist_migration_intent = interrupt_before_first_start
+    try:
+        migration.migrate(pinned_source, source_nofile)
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError("cancelled destination was reported as complete")
+    finally:
+        migration.persist_migration_intent = real_persist
+    assert pinned_target is None and current_pinned_source["State"]["Running"]
+    retained = migration.migration_intent(current_pinned_source)
+    assert retained["restore_started"] and "destination" not in retained
+    assert retained["volume_event"] == interrupted[0]["volume_event"]
+    assert retained["volumes"] == interrupted[0]["volumes"]
+    assert ("event-window-remove",) not in pin_events
+    pin_events.clear()
+    migration.quiesce(current_pinned_source, source_nofile)
+    migration.migrate(current_pinned_source, source_nofile)
+    assert pinned_target["State"]["Running"] and not current_pinned_source["State"]["Running"]
+    assert not migration.intent_path(pinned_source["Id"]).exists()
+    assert not any(event[:3] == (migration.TARGET, "volume", "create") for event in pin_events)
+    print("ok - cancellation after saving a destination preserves volume history and allows a fresh quiesce and transfer")
 migration.remove_volume_event_marker = original_pin_remove_event_marker
 
 create_indexes = [index for index, event in enumerate(pin_events)
