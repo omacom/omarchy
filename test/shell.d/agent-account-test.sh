@@ -156,12 +156,19 @@ esac
 SH
 
 # agy signs in to the keyring when it can reach one, else to a file in its
-# HOME, opening its page through $BROWSER as the real one does, and writes
+# HOME, opening its page through xdg-open as the real one does, and writes
 # what agy 1.6 does: the account's email beside its token, no id_token.
+cat >"$mock_bin/xdg-open" <<'SH'
+#!/bin/bash
+printf 'unexpected xdg-open %s\n' "$*" >>"$OMARCHY_TEST_BROWSER_LOG"
+exit 1
+SH
+
 cat >"$mock_bin/agy" <<'SH'
 #!/bin/bash
 [[ $1 == "login" ]] || exit 0
-[[ -n ${BROWSER:-} ]] && "$BROWSER" "https://accounts.google.com/o/oauth2/auth"
+# Real agy invokes xdg-open directly rather than $BROWSER.
+[[ ${DBUS_SESSION_BUS_ADDRESS:-} == "disabled:" ]] && xdg-open "https://accounts.google.com/o/oauth2/auth"
 [[ -n ${OMARCHY_TEST_LOGIN_UUID:-} ]] || exit 1
 payload=$(printf '{"auth_method":"consumer","id_token_email":"%s","token":{"access_token":"at-%s","refresh_token":"rt-%s"}}' "${OMARCHY_TEST_LOGIN_EMAIL:-agy@example.com}" "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_UUID")
 # Like agy 1.6, it saves to a file of its own name, beside the older one.
