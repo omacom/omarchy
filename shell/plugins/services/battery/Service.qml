@@ -146,7 +146,7 @@ Item {
 
   function checkTopUpOnceRearm() {
     if (!topUpOnce) return
-    if (BatteryModel.shouldRearmChargeLimit(topUpOnce, UPower.displayDevice, UPower.onBattery, UPower.onBattery, UPowerDeviceState.FullyCharged))
+    if (BatteryModel.shouldRearmChargeLimit(topUpOnce, UPower.displayDevice, UPower.onBattery, lastOnBattery, UPowerDeviceState.FullyCharged))
       rearmChargeLimit()
   }
 
