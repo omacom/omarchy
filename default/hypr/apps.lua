@@ -21,6 +21,7 @@ local modules = {
   "scrcpy",
   "screenshot-selection",
   "steam",
+  "superwhisper",
   "system",
   "telegram",
   "terminals",
