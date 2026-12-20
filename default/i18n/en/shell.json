@@ -420,7 +420,7 @@
   "lock.checking": "Checking…",
   "lock.enterPassword": "Enter Password",
   "lock.fingerprintUnavailable": "Fingerprint reader unavailable",
-  "lock.usbPolicyFailedBody": "The screen lock still works. USB/Thunderbolt policy will retry; check the services before relying on it.",
+  "lock.usbPolicyFailedBody": "The screen lock still works. Check the USB and Thunderbolt services before relying on device protection.",
   "lock.usbPolicyFailedTitle": "Device lock policy could not be applied",
   "media.mediaSource": "Media source",
   "media.next": "Next",

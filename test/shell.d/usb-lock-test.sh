@@ -366,6 +366,12 @@ assert(state.retry && state.usbFailureNotice.running && state.usbApplied !== 'lo
 state.startUsbPolicy()
 finish('locked')
 assert(state.usbApplied === 'lock' && !state.usbFailureReported, 'successful retry acknowledges the current lock')
+for (const exitCode of [126, 127]) {
+  state.retry = false
+  state.requestUsbPolicy('lock')
+  finish('', exitCode)
+  assert(!state.retry && state.usbApplied !== 'lock', 'authorization failure leaves protection unconfirmed without polling again')
+}
 state.requestUsbPolicy('unlock')
 finish('off')
 assert(state.usbApplied === 'unlock', 'disabled protection never obstructs ordinary locking')

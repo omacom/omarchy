@@ -1034,8 +1034,9 @@ Item {
       }
       // Serialize rapid lock/unlock requests. A late completion cannot cancel
       // a newer lock or authorize devices on a recovered, still-locked screen.
+      // pkexec returns 126 or 127 when it cannot authorize the command.
       if (root.usbTarget !== root.usbInFlight) Qt.callLater(root.startUsbPolicy)
-      else if (root.usbApplied !== root.usbTarget) usbPolicyRetry.restart()
+      else if (root.usbApplied !== root.usbTarget && exitCode !== 126 && exitCode !== 127) usbPolicyRetry.restart()
     }
   }
 
