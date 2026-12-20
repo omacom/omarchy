@@ -163,8 +163,9 @@ request_quit() {
   local dir=$1 grace=30
 
   # A shell that cannot answer ping cannot answer IPC quit either. Keep
-  # the normal teardown grace for a responsive shell with a large bar.
-  if ! OMARCHY_PATH="${dir%/shell}" OMARCHY_SHELL_IPC_TIMEOUT=0.5s omarchy-shell shell ping >/dev/null 2>&1; then
+  # the normal grace when a deleted worktree prevents the IPC probe.
+  if [[ -f $dir/shell.qml ]] &&
+    ! OMARCHY_PATH="${dir%/shell}" OMARCHY_SHELL_IPC_TIMEOUT=0.5s omarchy-shell shell ping >/dev/null 2>&1; then
     grace=1
   fi
 
