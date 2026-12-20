@@ -499,11 +499,18 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
+      Flickable {
+        id: powerScroll
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: column.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+
       Column {
         id: column
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
+        width: powerScroll.width
         spacing: Style.space(14)
 
         // ---------- Hero: battery icon · title/status · percentage ----------
@@ -1045,6 +1052,7 @@ Panel {
             }
           }
         }
+      }
       }
     }
   }

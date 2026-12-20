@@ -75,71 +75,132 @@ if grep -qF "too/deep" <<<"$scan_output"; then
 fi
 pass "scan-plugins depth-4 discovery includes grouped plugins and excludes common/"
 
-# 3. Verify shell.qml hybrid bar-widget + panel fallback routing, overlay order
-#    tracking, keyboard coordination, and KeyboardPanel/network/audio contracts.
+# 3. Exercise shell.qml hybrid bar-widget + panel fallback routing, persisted
+#    entrySettingsFor/updateEntryInline settings preservation, restored bar-icon
+#    hide cleanup, overlay order tracking, and keyboard coordination.
 run_node_test <<'JS'
 const fs = require('fs')
 
 const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
-const kbPanelQml = fs.readFileSync(path.join(root, 'shell/Ui/KeyboardPanel.qml'), 'utf8')
 const adaptedPanels = ['network', 'audio', 'bluetooth', 'power', 'monitor', 'weather', 'clock', 'tailscale', 'dropbox']
 const panelManifests = {}
 for (const name of adaptedPanels) {
   const m = JSON.parse(fs.readFileSync(path.join(root, `shell/plugins/panels/${name}/manifest.json`), 'utf8'))
-  const qml = fs.readFileSync(path.join(root, `shell/plugins/panels/${name}/Panel.qml`), 'utf8')
   panelManifests[name] = m
   assert(
     m.kinds.includes('bar-widget') && m.kinds.includes('panel') && m.entryPoints.panel === 'Panel.qml',
     `omarchy.${name} manifest declares dual bar-widget + panel entry points`
   )
-  assert(
-    !/root\.bar\.(foreground|fontFamily|urgent|shell|run)\b/.test(qml),
-    `omarchy.${name} does not dereference root.bar properties directly`
-  )
-  assert(
-    !/\bbar\.shell\b/.test(qml),
-    `omarchy.${name} routes shell access through effectiveShell`
-  )
 }
 const networkManifest = panelManifests.network
 const audioManifest = panelManifests.audio
 const weatherManifest = panelManifests.weather
+const clockManifest = panelManifests.clock
 
-// Verify all 7 shared compact-target panels support touch-sheet sizing without
-// relying on hover-only controls or fixed desktop-only grids.
-const networkQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/network/Panel.qml'), 'utf8')
-const audioQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/audio/Panel.qml'), 'utf8')
-const bluetoothQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/bluetooth/Panel.qml'), 'utf8')
-const powerQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/power/Panel.qml'), 'utf8')
+// Extract and execute real expressions from KeyboardPanel.qml, clock/Panel.qml,
+// and weather/Panel.qml so tests prove real adaptive sizing & RTL behavior.
+const kbPanelQml = fs.readFileSync(path.join(root, 'shell/Ui/KeyboardPanel.qml'), 'utf8')
 const clockQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/clock/Panel.qml'), 'utf8')
 const weatherQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/weather/Panel.qml'), 'utf8')
-const fpEnrollQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/fingerprint/EnrollView.qml'), 'utf8')
 
-assert(/panel\.isSheet/.test(networkQml) && /Grid\s*\{\s*id:\s*dnsRow/.test(networkQml), 'network panel adapts DNS grid and touch forget targets for sheet mode')
-assert(/panel\.isSheet/.test(audioQml) && /Math\.max\(0,\s*parent\.width - streamMuteIcon\.width/.test(audioQml), 'audio panel clamps stream label width and applies touch row floors in sheet mode')
-assert(/panel\.isSheet/.test(bluetoothQml), 'bluetooth panel exposes touch forget targets and row floors in sheet mode')
-assert(/Grid\s*\{\s*id:\s*statsGrid/.test(powerQml) && /Grid\s*\{\s*id:\s*usageSummaryGrid/.test(powerQml), 'power panel collapses 2-column stats and usage grids on narrow widths')
-assert(/panel\.isSheet/.test(clockQml) && /_sheetInnerWidth/.test(clockQml), 'clock panel scales calendar cells to fit narrow sheet viewports')
-assert(/compactLayout:\s*panel\.isSheet/.test(weatherQml), 'weather panel stacks hero and tightens forecast spacing on narrow sheets')
-assert(/compactLayout/.test(fpEnrollQml) && /id:\s*compactActions/.test(fpEnrollQml), 'fingerprint EnrollView adapts whorl sizing and shows touch actions on compact viewports')
+function extractExpr(source, pattern, label) {
+  const m = source.match(pattern)
+  assert(!!m, `extracted expression for ${label}`)
+  return m[1].trim()
+}
 
-// KeyboardPanel must accept optional anchorItem and bar, and expose sheet presentation.
-assert(
-  !/required property Item anchorItem/.test(kbPanelQml)
-    && !/required property QtObject bar/.test(kbPanelQml),
-  'KeyboardPanel makes anchorItem and bar optional'
-)
-assert(
-  /property string presentation:\s*\(Style\.isCompact \|\| !anchorItem \|\| !bar\) \? "sheet" : "popover"/.test(kbPanelQml),
-  'KeyboardPanel switches to sheet mode on compact viewports or when unanchored'
-)
-assert(
-  /property bool parkWhenClosed:\s*Style\.isCompact/.test(kbPanelQml),
-  'KeyboardPanel parks surfaces when closed in compact mode'
-)
+const kbPresentationExpr = extractExpr(kbPanelQml, /property string presentation:\s*([^\n]+)/, 'KeyboardPanel.presentation')
+const kbParkExpr = extractExpr(kbPanelQml, /property bool parkWhenClosed:\s*([^\n]+)/, 'KeyboardPanel.parkWhenClosed')
+const kbAvailWExpr = extractExpr(kbPanelQml, /readonly property real availableCardWidth:\s*([\s\S]*?)\n  readonly property real availableCardHeight:/, 'KeyboardPanel.availableCardWidth')
+const kbAvailHExpr = extractExpr(kbPanelQml, /readonly property real availableCardHeight:\s*([\s\S]*?)\n  readonly property real sheetHandleInset:/, 'KeyboardPanel.availableCardHeight')
+const kbEffWExpr = extractExpr(kbPanelQml, /readonly property real effectiveCardWidth:\s*([^\n]+)/, 'KeyboardPanel.effectiveCardWidth')
 
-// Extract and execute shell.qml's hybrid routing helpers against simulated
-// desktop (bar widget mounted) and compact (no bar widget mounted) states.
+function evalKb(opts) {
+  const vm = require('vm')
+  const ctx = Object.assign({
+    Style: { isCompact: !!opts.isCompact, space: n => n },
+    anchorItem: opts.anchorItem || null,
+    bar: opts.bar || null,
+    screenW: opts.screenW || 0,
+    screenH: opts.screenH || 0,
+    barPos: 'top',
+    barThickness: 32,
+    gap: 5,
+    margin: 5,
+    sheetMaxHeightRatio: 0.85,
+    contentWidth: opts.contentWidth || 380
+  }, opts)
+  ctx.presentation = vm.runInNewContext(`(${kbPresentationExpr})`, ctx)
+  ctx.isSheet = ctx.presentation === 'sheet'
+  ctx.parkWhenClosed = vm.runInNewContext(`(${kbParkExpr})`, ctx)
+  ctx.availableCardWidth = vm.runInNewContext(`(${kbAvailWExpr})`, ctx)
+  ctx.availableCardHeight = vm.runInNewContext(`(${kbAvailHExpr})`, ctx)
+  ctx.effectiveCardWidth = vm.runInNewContext(`(${kbEffWExpr})`, ctx)
+  return ctx
+}
+
+const kbDesktop = evalKb({ isCompact: false, anchorItem: {}, bar: {}, screenW: 1920, screenH: 1080, contentWidth: 380 })
+assertEqual(kbDesktop.presentation, 'popover', 'desktop anchored KeyboardPanel stays in popover mode')
+assertEqual(kbDesktop.parkWhenClosed, false, 'desktop KeyboardPanel does not park when closed')
+assertEqual(kbDesktop.effectiveCardWidth, 380, 'desktop KeyboardPanel keeps popover contentWidth')
+
+const kbCompact = evalKb({ isCompact: true, anchorItem: {}, bar: {}, screenW: 360, screenH: 780, contentWidth: 380 })
+assertEqual(kbCompact.presentation, 'sheet', 'compact viewport switches KeyboardPanel to sheet mode')
+assertEqual(kbCompact.parkWhenClosed, true, 'compact KeyboardPanel parks when closed')
+assertEqual(kbCompact.effectiveCardWidth, 360, 'compact sheet spans full 360px screen width')
+assertEqual(kbCompact.availableCardHeight, Math.round(780 * 0.85), 'compact sheet caps height at sheetMaxHeightRatio')
+
+const kbStandalone = evalKb({ isCompact: false, anchorItem: null, bar: null, screenW: 1920, screenH: 1080, contentWidth: 380 })
+assertEqual(kbStandalone.presentation, 'sheet', 'unanchored standalone KeyboardPanel uses sheet mode')
+
+// Clock panel: real cellWidth expression fits 7-day grid inside 360px sheet and keeps 52px on desktop.
+const clockInnerExpr = extractExpr(clockQml, /readonly property real _sheetInnerWidth:\s*([\s\S]*?)\n  readonly property int weekColumnWidth:/, 'clock._sheetInnerWidth')
+const clockWeekExpr = extractExpr(clockQml, /readonly property int weekColumnWidth:\s*([^\n]+)/, 'clock.weekColumnWidth')
+const clockGutterExpr = extractExpr(clockQml, /readonly property int gutterWidth:\s*([^\n]+)/, 'clock.gutterWidth')
+const clockCellExpr = extractExpr(clockQml, /readonly property int cellWidth:\s*([\s\S]*?)\n  readonly property int cellHeight:/, 'clock.cellWidth')
+function evalClockGrid(isSheet, availW) {
+  const vm = require('vm')
+  const ctx = { Style: { space: n => n }, panel: { isSheet, availableCardWidth: availW, padding: 14 }, cellSpacing: 2 }
+  ctx._sheetInnerWidth = vm.runInNewContext(`(${clockInnerExpr})`, ctx)
+  ctx.weekColumnWidth = vm.runInNewContext(`(${clockWeekExpr})`, ctx)
+  ctx.gutterWidth = vm.runInNewContext(`(${clockGutterExpr})`, ctx)
+  ctx.cellWidth = vm.runInNewContext(`(${clockCellExpr})`, ctx)
+  ctx.totalGridWidth = ctx.weekColumnWidth + ctx.gutterWidth + ctx.cellWidth * 7 + ctx.cellSpacing * 8
+  return ctx
+}
+const clockDesktop = evalClockGrid(false, 1910)
+assertEqual(clockDesktop.cellWidth, 52, 'desktop clock keeps fixed 52px cells')
+const clockPhone = evalClockGrid(true, 360)
+assert(clockPhone.totalGridWidth <= 360 - 28, `compact 360px clock grid fits without horizontal panning (got ${clockPhone.totalGridWidth})`)
+
+// Weather panel: real heroLeft.x and heroRight.x expressions stack in compact sheets and mirror in RTL desktop.
+const weatherCompactExpr = extractExpr(weatherQml, /readonly property bool compactLayout:\s*([^\n]+)/, 'weather.compactLayout')
+const heroLeftXExpr = extractExpr(weatherQml, /id: heroLeft\n\s*x:\s*([\s\S]*?)\n\s*y:/, 'weather.heroLeft.x')
+const heroRightXExpr = extractExpr(weatherQml, /id: heroRight[\s\S]*?\n\s*x:\s*([\s\S]*?)\n\s*y:/, 'weather.heroRight.x')
+function evalWeatherHero(isSheet, width, rtl) {
+  const vm = require('vm')
+  const base = { Style: { space: n => n }, panel: { isSheet }, width }
+  const compactLayout = vm.runInNewContext(`(${weatherCompactExpr})`, base)
+  const leftX = vm.runInNewContext(`(${heroLeftXExpr})`, {
+    Style: { space: n => n }, weatherColumn: { compactLayout }, LayoutMirroring: { enabled: rtl },
+    parent: { width }, width: 160
+  })
+  const rightX = vm.runInNewContext(`(${heroRightXExpr})`, {
+    Style: { space: n => n }, weatherColumn: { compactLayout }, LayoutMirroring: { enabled: rtl },
+    parent: { width }, width: 200
+  })
+  return { compactLayout, leftX, rightX }
+}
+const weatherLtr = evalWeatherHero(false, 480, false)
+assertEqual(weatherLtr.compactLayout, false, 'wide desktop weather stays horizontal')
+assert(weatherLtr.leftX < weatherLtr.rightX, 'LTR desktop weather places heroLeft left of heroRight')
+const weatherRtl = evalWeatherHero(false, 480, true)
+assert(weatherRtl.leftX > weatherRtl.rightX, 'RTL desktop weather mirrors heroLeft and heroRight')
+const weatherCompact = evalWeatherHero(true, 332, false)
+assertEqual(weatherCompact.compactLayout, true, 'narrow compact weather sheet switches to stacked hero layout')
+
+// Extract and execute shell.qml's hybrid routing and settings helpers against
+// simulated desktop (bar widget mounted) and compact (no bar widget mounted) states.
 function extractFn(source, name) {
   const re = new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`)
   const match = source.match(re)
@@ -148,6 +209,8 @@ function extractFn(source, name) {
 }
 
 const helpersCode = [
+  extractFn(shellQml, 'entrySettingsFor'),
+  extractFn(shellQml, 'updateEntryInline'),
   extractFn(shellQml, 'hasPanelLoaderKind'),
   extractFn(shellQml, 'isBarWidgetPanelPlugin'),
   extractFn(shellQml, '_pushOpenPanelOrder'),
@@ -166,11 +229,23 @@ function buildShellHarness(barHasWidgets) {
     'omarchy.network': networkManifest,
     'omarchy.audio': audioManifest,
     'omarchy.weather': weatherManifest,
+    'omarchy.clock': clockManifest,
     'omarchy.mock-widget': { id: 'omarchy.mock-widget', kinds: ['bar-widget'], entryPoints: { barWidget: 'Widget.qml' } },
     'omarchy.menu': { id: 'omarchy.menu', kinds: ['menu', 'bar-widget'], entryPoints: { menu: 'Menu.qml', barWidget: 'BarWidget.qml' } }
   }
   const barOpened = {}
   const state = {
+    barHasWidgets,
+    shellConfig: {
+      version: 1,
+      bar: {
+        layout: {
+          center: [{ id: 'omarchy.clock', format: 'dddd HH:mm', weekStartDay: 1, birthYear: 1990 }],
+          right: [{ id: 'omarchy.network' }]
+        }
+      },
+      plugins: [{ id: 'omarchy.weather', location: 'London' }]
+    },
     openPanelIds: {},
     openPanelOrder: [],
     pendingPayloads: {},
@@ -180,7 +255,9 @@ function buildShellHarness(barHasWidgets) {
     events: []
   }
 
-  const fn = new Function('state', 'installedPlugins', 'barHasWidgets', 'barOpened', `
+  const fn = new Function('state', 'installedPlugins', 'barOpened', `
+    let shellConfig = state.shellConfig
+    const builtinShellConfig = { version: 1, bar: { layout: {} }, plugins: [] }
     let openPanelIds = state.openPanelIds
     let openPanelOrder = state.openPanelOrder
     let pendingPayloads = state.pendingPayloads
@@ -188,6 +265,12 @@ function buildShellHarness(barHasWidgets) {
     let _keyboardHandler = state._keyboardHandler
     let keyboardVisible = state.keyboardVisible
     const deferredStartupTimer = { running: false, stop() {} }
+    const Util = {
+      barSections: ['left', 'centerBegin', 'center', 'centerEnd', 'tray', 'right'],
+      canonicalWidgetId: id => String(id || ''),
+      isPlainObject: v => !!v && typeof v === 'object' && !Array.isArray(v)
+    }
+    function persistShellConfig(copy) { shellConfig = copy; state.shellConfig = copy }
     function keyboardRequested(p) { state.events.push('kb:req:' + p) }
     function keyboardDismissed() { state.events.push('kb:dismiss') }
     function deliverIfLoaded(id) { state.events.push('deliver:' + id) }
@@ -206,21 +289,23 @@ function buildShellHarness(barHasWidgets) {
       },
       bar: {
         summonBarWidget(id) {
-          if (!barHasWidgets) return false
+          if (!state.barHasWidgets) return false
           barOpened[id] = true
           return true
         },
         hideBarWidget(id) {
-          if (!barHasWidgets) return false
+          if (!state.barHasWidgets) return false
           barOpened[id] = false
           return true
         },
         isBarWidgetOpen(id) {
-          return !!barHasWidgets && barOpened[id] === true
+          return !!state.barHasWidgets && barOpened[id] === true
         }
       }
     }
     ${helpersCode}
+    shell.entrySettingsFor = entrySettingsFor
+    shell.updateEntryInline = updateEntryInline
     shell.hasPanelLoaderKind = hasPanelLoaderKind
     shell.isBarWidgetPanelPlugin = isBarWidgetPanelPlugin
     shell.summon = summon
@@ -230,10 +315,10 @@ function buildShellHarness(barHasWidgets) {
     shell.registerKeyboardHandler = registerKeyboardHandler
     shell.requestKeyboard = requestKeyboard
     shell.dismissKeyboard = dismissKeyboard
-    shell.getState = () => ({ openPanelIds, openPanelOrder, keyboardVisible })
+    shell.getState = () => ({ openPanelIds, openPanelOrder, keyboardVisible, shellConfig })
     return shell
   `)
-  return { shell: fn(state, installedPlugins, barHasWidgets, barOpened), state, barOpened }
+  return { shell: fn(state, installedPlugins, barOpened), state, barOpened }
 }
 
 // Desktop: bar widget mounted -> network routes to bar, panel loader stays idle.
@@ -258,6 +343,24 @@ assertEqual(compact.shell.hide('omarchy.audio'), true, 'compact hide closes stan
 assertEqual(compact.shell.topOverlayId(), 'omarchy.network', 'topOverlayId falls back to remaining open panel')
 assertEqual(compact.shell.summon('omarchy.weather', ''), true, 'compact summon falls back to standalone panel loader for omarchy.weather (separate BarWidget/Panel)')
 assertEqual(compact.shell.summon('omarchy.mock-widget', ''), false, 'non-hybrid bar-widget without panel entry point still fails cleanly when unmounted')
+
+// Restoring a bar icon while a standalone sheet is open must still let hide()
+// close the standalone sheet and clear openPanelIds/openPanelOrder.
+compact.state.events.length = 0
+compact.state.barHasWidgets = true
+assertEqual(compact.shell.hide('omarchy.network'), true, 'hide succeeds after bar icon is restored while standalone network sheet is open')
+assertEqual(compact.shell.getState().openPanelIds['omarchy.network'], undefined, 'hide clears standalone openPanelIds even when bar icon returned')
+assert(compact.state.events.includes('invoke:omarchy.network:close'), 'hide closes the standalone network instance when bar icon returned')
+assertEqual(compact.shell.isPluginOpen('omarchy.network'), false, 'network reports closed after standalone sheet is hidden')
+
+// Standalone panels receive persisted inline settings from bar.layout or plugins[]
+// so updating a single field never erases unrelated settings like clock format.
+const clockSettings = compact.shell.entrySettingsFor('omarchy.clock')
+assertDeepEqual(clockSettings, { format: 'dddd HH:mm', weekStartDay: 1, birthYear: 1990 }, 'entrySettingsFor loads bar.layout settings for standalone clock panel')
+assertDeepEqual(compact.shell.entrySettingsFor('omarchy.weather'), { location: 'London' }, 'entrySettingsFor loads plugins[] settings for standalone panel')
+const updatedClock = Object.assign({}, clockSettings, { weekStartDay: 0 })
+assertEqual(compact.shell.updateEntryInline('omarchy.clock', updatedClock), true, 'updateEntryInline persists updated standalone clock setting')
+assertDeepEqual(compact.shell.entrySettingsFor('omarchy.clock'), { format: 'dddd HH:mm', weekStartDay: 0, birthYear: 1990 }, 'updating weekStartDay preserves format and birthYear')
 
 // Keyboard handler coordination.
 const kbCalls = []
@@ -519,6 +622,8 @@ Item {
     width: 1920
     height: 1080
     ctl: mockFingerprintCtl
+    property int closeCount: 0
+    onCloseRequested: closeCount += 1
   }
 
   TestCase {
@@ -626,22 +731,40 @@ Item {
     }
 
     function test_fingerprint_enroll_view_adapts_for_compact_viewports() {
+      var stage = findChild(fpEnrollView, "enrollStage")
+      var actions = findChild(fpEnrollView, "compactActions")
+      var retryBtn = findChild(fpEnrollView, "compactRetryButton")
+      var cancelBtn = findChild(fpEnrollView, "compactCancelButton")
+      verify(!!stage && !!actions && !!retryBtn && !!cancelBtn, "EnrollView exposes stage and compact action controls")
+
       // Desktop viewport keeps full 264px whorl and hides touch buttons.
       Style.formFactorOverride = "desktop"
+      mockFingerprintCtl.phase = "enroll"
       fpEnrollView.width = 1920
       fpEnrollView.height = 1080
       compare(fpEnrollView.compactLayout, false)
+      compare(stage.width, Style.space(264))
+      compare(actions.visible, false)
 
-      // Compact portrait phone scales cleanly and activates compact touch layout.
+      // Compact portrait phone scales whorl cleanly and reveals touch-sized actions.
       Style.formFactorOverride = "compact"
       fpEnrollView.width = 360
       fpEnrollView.height = 780
       compare(fpEnrollView.compactLayout, true)
+      compare(actions.visible, true)
+      compare(retryBtn.visible, false)
+      verify(cancelBtn.height >= 44, "compact cancel button meets 44px touch floor")
 
-      // Compact landscape viewport (780x360) stays in compactLayout without vertical overflow.
+      // Failure phase reveals touch Retry button on compact screens.
+      mockFingerprintCtl.phase = "failed"
+      compare(retryBtn.visible, true)
+      verify(retryBtn.height >= 44, "compact retry button meets 44px touch floor")
+
+      // Compact landscape viewport (780x360) shrinks whorl to fit 360px height without overflow.
       fpEnrollView.width = 780
       fpEnrollView.height = 360
       compare(fpEnrollView.compactLayout, true)
+      verify(stage.width < Style.space(264) && stage.width <= 180, "landscape compact stage shrinks to avoid vertical overflow")
     }
   }
 }

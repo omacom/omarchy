@@ -609,7 +609,9 @@ Panel {
 
         Row {
           id: heroLeft
-          x: weatherColumn.compactLayout ? Math.round((parent.width - width) / 2) : Style.space(16)
+          x: weatherColumn.compactLayout
+            ? Math.round((parent.width - width) / 2)
+            : (LayoutMirroring.enabled ? Math.max(0, parent.width - width - Style.space(16)) : Style.space(16))
           y: weatherColumn.compactLayout ? 0 : Math.round((parent.height - height) / 2)
           spacing: weatherColumn.compactLayout ? Style.space(12) : Style.space(16)
 
@@ -661,7 +663,9 @@ Panel {
           width: weatherColumn.compactLayout
             ? parent.width
             : Math.max(Style.space(190), weatherStats.implicitWidth)
-          x: weatherColumn.compactLayout ? 0 : Math.max(0, parent.width - width - Style.space(20))
+          x: weatherColumn.compactLayout
+            ? 0
+            : (LayoutMirroring.enabled ? Style.space(20) : Math.max(0, parent.width - width - Style.space(20)))
           y: weatherColumn.compactLayout ? heroLeft.height + Style.space(10) : Math.round((parent.height - height) / 2)
           spacing: Style.space(12)
 

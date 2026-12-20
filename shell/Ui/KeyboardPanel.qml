@@ -579,7 +579,7 @@ PanelWindow {
 
     Behavior on y {
       enabled: root.isSheet && !sheetDragArea.pressed
-      NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
+      NumberAnimation { duration: Style.duration(160); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
     }
 
     // The card fades in as it grows out of the bar from just under full size,

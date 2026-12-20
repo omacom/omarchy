@@ -1281,6 +1281,40 @@ ShellRoot {
     }
   }
 
+  // Read inline settings for a bar layout entry or top-level plugin entry from
+  // shellConfig (mirroring updateEntryInline). Used to supply persisted
+  // settings when a hybrid bar-widget + panel plugin opens standalone.
+  function entrySettingsFor(moduleName) {
+    var stripped = Util.canonicalWidgetId(moduleName)
+    var cfg = shellConfig || builtinShellConfig
+    if (!Util.isPlainObject(cfg)) return ({})
+    var layout = Util.isPlainObject(cfg.bar) && Util.isPlainObject(cfg.bar.layout) ? cfg.bar.layout : null
+    if (layout) {
+      var sections = Util.barSections
+      for (var s = 0; s < sections.length; s++) {
+        var arr = layout[sections[s]] || []
+        for (var i = 0; i < arr.length; i++) {
+          var item = arr[i]
+          if (Util.isPlainObject(item) && Util.canonicalWidgetId(item.id) === stripped) {
+            var out = ({})
+            for (var k in item) if (k !== "id") out[k] = item[k]
+            return out
+          }
+        }
+      }
+    }
+    var plugins = Array.isArray(cfg.plugins) ? cfg.plugins : []
+    for (var j = 0; j < plugins.length; j++) {
+      var entry = plugins[j]
+      if (Util.isPlainObject(entry) && Util.canonicalWidgetId(entry.id) === stripped) {
+        var pout = ({})
+        for (var pk in entry) if (pk !== "id") pout[pk] = entry[pk]
+        return pout
+      }
+    }
+    return ({})
+  }
+
   // Writes inline settings to a bar layout entry or top-level plugin entry in
   // shell.json. moduleName is the entry id; settings is the merged plugin
   // state. Returns true if anything actually changed. Compute the proposed
@@ -1469,7 +1503,17 @@ ShellRoot {
     if (shell.isBarWidgetPanelPlugin(id)) {
       var summoned = shell.bar && typeof shell.bar.summonBarWidget === "function"
         && shell.bar.summonBarWidget(id)
-      if (summoned === true) return true
+      if (summoned === true) {
+        // Close any lingering standalone sheet if the bar widget returned.
+        if (openPanelIds[id]) {
+          invokeIfLoaded(id, "close", null)
+          _removeOpenPanelOrder(id)
+          var cleaned = ({})
+          for (var ck in openPanelIds) if (ck !== id) cleaned[ck] = openPanelIds[ck]
+          openPanelIds = cleaned
+        }
+        return true
+      }
       if (!shell.hasPanelLoaderKind(id)) {
         console.warn("summon: no live bar widget for:", id)
         return false
@@ -1498,14 +1542,21 @@ ShellRoot {
   function hide(pluginId) {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     if (!id) return false
+    var loader = panelLoaders[id]
+    var standaloneActive = openPanelIds[id] === true
+      || (loader && loader.item && loader.item.opened === true)
     if (shell.isBarWidgetPanelPlugin(id)) {
       var hidden = shell.bar && typeof shell.bar.hideBarWidget === "function"
         && shell.bar.hideBarWidget(id)
-      if (hidden === true) return true
+      if (hidden === true && !standaloneActive) return true
       if (!shell.hasPanelLoaderKind(id)) {
+        if (hidden === true) return true
         console.warn("hide: no live bar widget for:", id)
         return false
       }
+      // If a standalone instance was open (e.g. its bar icon was restored
+      // while the standalone sheet was visible), close the standalone instance
+      // and clear openPanelIds/openPanelOrder as well.
     }
     invokeIfLoaded(id, "close", null)
     _removeOpenPanelOrder(id)
@@ -1691,6 +1742,7 @@ ShellRoot {
           if ("manifest" in item) item.manifest = shell.publicPluginManifest(panelEntry.manifest)
           if ("barWidgetRegistry" in item) item.barWidgetRegistry = shell.pluginBarWidgetRegistryFor(panelEntry.manifest)
           if ("pluginRegistry" in item) item.pluginRegistry = shell.pluginRegistryFor(panelEntry.manifest)
+          if ("settings" in item) item.settings = Qt.binding(function() { return shell.entrySettingsFor(panelEntry.pluginId) })
           // Plugins that pair a panel UI with a service entry read shared
           // state off `service`. Hand them the matching singleton if one was
           // loaded.
