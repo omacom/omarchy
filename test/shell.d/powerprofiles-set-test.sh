@@ -60,6 +60,12 @@ pass "power profile persists only successful selections"
 [[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "saving the battery preference on AC leaves the active profile unchanged"
 pass "power profile stores the inactive source preference without applying it"
 
+if "$ROOT/bin/omarchy-powerprofiles-set" battery "performance balanced" 2>/dev/null; then
+  fail "inactive preference rejects multiple profile names"
+fi
+[[ $(<"$tmp_dir/state/battery") == "performance" ]] || fail "invalid selection preserves the battery preference"
+pass "inactive preference accepts a single available profile name"
+
 "$ROOT/bin/omarchy-powerprofiles-set" ac
 [[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "battery preference does not replace AC preference"
 pass "power profile keeps AC and battery preferences separate"
