@@ -139,6 +139,9 @@ JS
     *) fail "unexpected removal operation: $*" ;;
     esac
   }
+  fault=none
+  if remove_lab --yes --keep-keys >"$task_tmp/removal-output" 2>&1; then fail "unknown removal option was accepted"; fi
+  [[ -f $task_tmp/domain && -f $task_tmp/remove-running && -f $KEY ]] || fail "bad removal arguments changed the running Lab"
   for fault in list active undefine pool pool-start vol-list "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL" "$previous" "$next"; do
     if [[ $fault == pool ]]; then touch "$task_tmp/remove-running"; fi
     if remove_lab --yes >"$task_tmp/removal-output" 2>&1; then fail "removal succeeded despite failed $fault"; fi
@@ -154,12 +157,15 @@ JS
     esac
   done
   fault=none
-  remove_lab --yes --keep-key >/dev/null
+  remove_lab --keep-key --yes >/dev/null
   [[ ! -e $task_tmp/domain && ! -e $IMAGES/$OVERLAY_VOL && ! -e $IMAGES/$BASE_VOL && ! -e $IMAGES/$CIDATA_VOL && -f $IMAGES/cached.iso ]] ||
     fail "retry did not remove exactly the Lab VM and its disks"
   [[ ! -e $IMAGES/$previous && ! -e $IMAGES/$next && -f $IMAGES/other.previous.qcow2 ]] || fail "incorrect promotion disk cleanup"
   [[ ! -e $DESKTOP_FILE && ! -e $STATE_DIR && -f $task_tmp/disabled ]] || fail "successful removal left local installation state"
   [[ $(<"$KEY") == "private fixture key" && -f $KEY.pub && ! -e $KNOWN_HOSTS ]] || fail "rebuild removal lost the checkpoint SSH identity"
+  remove_lab --yes --keep-key >/dev/null
+  OMARCHY_LAB_FORCE=1 remove_lab --keep-key >/dev/null
+  [[ -f $KEY && -f $KEY.pub ]] || fail "repeated removal ignored --keep-key"
 )
 pass "failed removal keeps local state for retry; rebuild cleans up without losing checkpoint SSH identity"
 

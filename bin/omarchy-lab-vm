@@ -1312,12 +1312,16 @@ remove_lab_disks() {
 }
 
 remove_lab() (
+  local domains active option yes=0 keep_key=0
+  for option in "$@"; do
+    case $option in
+      --yes) yes=1 ;;
+      --keep-key) keep_key=1 ;;
+      *) echo "Unknown removal option: $option" >&2; return 2 ;;
+    esac
+  done
   lab_operation_lock || return 1
-  local domains active yes=0 keep_key=0
-  if [[ ${2:-} == "--keep-key" ]]; then keep_key=1; fi
-  if [[ ${1:-} == "--yes" || ${OMARCHY_LAB_FORCE:-0} == 1 ]]; then
-    yes=1
-  fi
+  [[ ${OMARCHY_LAB_FORCE:-0} == "1" ]] && yes=1
   if ((yes == 0)); then
     if is_tty; then
       if ! gum confirm --default=false "Remove the Omarchy Lab VM and delete its disks?"; then
@@ -1749,18 +1753,19 @@ push_lab() {
     "${user}@${ip}:${dst}/"
 }
 
-screenshot_lab() {
-  local ppm png
-  mkdir -p "$SCREEN_DIR"
-  ppm="${SCREEN_DIR}/$(date +%Y%m%d-%H%M%S).ppm"
-  png="${ppm%.ppm}.png"
-  if ! run_virsh screenshot "$NAME" "$ppm" >/dev/null || ! magick "$ppm" "$png"; then
-    rm -f "$ppm"
-    return 1
-  fi
-  rm -f "$ppm"
+screenshot_lab() (
+  local work png
+  mkdir -p "$SCREEN_DIR" || return 1
+  work=$(mktemp -d "$SCREEN_DIR/.capture.XXXXXXXX") || return 1
+  trap 'rm -rf -- "$work"' EXIT
+  # The artifact list scans recursively for PNG and PPM files. Keep both
+  # intermediates out of that list until the complete PNG can be renamed.
+  run_virsh screenshot "$NAME" "$work/source" >/dev/null || return 1
+  magick "$work/source" png:- >"$work/converted" || return 1
+  png="$SCREEN_DIR/$(date +%Y%m%d-%H%M%S)-${work##*.}.png"
+  mv -T -- "$work/converted" "$png" || return 1
   printf '%s\n' "$png"
-}
+)
 
 send_key_lab() {
   run_virsh send-key "$NAME" "$@"
@@ -1778,7 +1783,7 @@ show_usage() {
 usage: omarchy lab vm <command>
 
   install         create the gold image, overlay, SSH, and launcher
-  remove [--yes]  delete the VM and its disks
+  remove [--yes] [--keep-key]  delete the VM and its disks, optionally retaining the SSH key
   launch          start the VM and attach virt-viewer
   aspect [RATIO]  pick or apply 16:9, 16:10, 3:2, 4:3, 21:9, or 32:9
   stop            shut the guest down
