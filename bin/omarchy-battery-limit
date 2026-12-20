@@ -45,8 +45,14 @@ supported_batteries=()
 for path in "${battery_paths[@]}"; do
   [[ -n $path ]] || continue
   [[ $(upower_prop "$path" PowerSupply || true) == "true" ]] || continue
-  [[ $(upower_prop "$path" ChargeThresholdSupported || true) == "true" ]] || continue
-  supported_batteries+=("$path")
+  native=$(upower_prop "$path" NativePath || true)
+  # UPower can sample the battery before a vendor extension registers the
+  # threshold files. A readable sysfs end threshold is enough to treat the
+  # limit as supported.
+  if [[ $(upower_prop "$path" ChargeThresholdSupported || true) == "true" ]] ||
+    [[ -n $native && -r $power_supply_path/$native/charge_control_end_threshold ]]; then
+    supported_batteries+=("$path")
+  fi
 done
 
 # The kernel's end threshold is the ground truth where it exists: UPower reports
