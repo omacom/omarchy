@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# omarchy:summary=Read and change the registry of Claude, Codex, and Grok subscription accounts
+# omarchy:summary=Read and change the registry of Claude, Codex, Grok, and Gemini subscription accounts
 # omarchy:args=<registry|home|homes|list|refresh|begin|register|relogin|recover|use|rename|remove|threshold|link|alert> [provider] [args...]
 # omarchy:hidden=true
 """The account registry behind `omarchy agent account`.
@@ -19,6 +19,12 @@ display-safe identity. Tokens never enter it and never leave this process.
 Claude sessions all start in ~/.claude, which holds the login of the seated
 account; every other Claude login waits in its own home. Switching moves the
 chosen login into ~/.claude, and running sessions follow on their next message.
+
+Gemini (agy) has one sign-in per machine, in the keyring and
+~/.gemini/antigravity-cli, and no way to start it elsewhere, so every account
+but the seated one waits in a home of its own laid out as a HOME, and switching
+moves the chosen sign-in into place. A running agy reads its sign-in only when
+it starts, so it keeps the account it started on until it's restarted.
 """
 
 from __future__ import annotations
@@ -64,18 +70,36 @@ PROVIDERS = {
     "shared_files": ["config.toml", "AGENTS.md", "settings.json", "lsp.json", "pager.toml", "sandbox.toml", "trusted_folders.toml", "statusline.sh", "worktrees.db"],
     "carried_keys": [],
   },
+  # agy has no home of its own to point elsewhere: an added account signs in
+  # and is probed with HOME set to its home and the keyring out of reach,
+  # where agy keeps its sign-in in a file instead.
+  "agy": {
+    "name": "Gemini",
+    "home_env": "HOME",
+    "shared_dirs": [],
+    "shared_files": [],
+    "carried_keys": [],
+  },
 }
 
 DEFAULT_THRESHOLD = 95
 # Ids an account can't take because something else already answers to them:
 # `use next` cycles, a provider name is read as the provider when it comes
 # first, and the menu's Add Account row is `.add`.
-RESERVED_IDS = {"next", "add", "claude", "codex", "grok", "primary"}
+RESERVED_IDS = {"next", "add", "claude", "codex", "grok", "agy", "gemini", "primary"}
 LOGIN_RECEIPT = ".omarchy-login.json"
 
-# Providers whose running sessions follow a switch: Claude Code re-reads its
-# credentials when the file changes, while Codex keeps the account it started as.
-SEATED = {"claude"}
+# Providers with one place sessions read their login from, which a switch
+# moves logins in and out of. Claude Code re-reads its credentials when the
+# file changes, so running sessions follow; agy can't start anywhere else.
+SEATED = {"claude", "agy"}
+
+# Where agy keeps its sign-in beneath a HOME, and the keyring entries it keeps
+# it in when there is one: older releases use the first, newer the second.
+AGY_TOKEN = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"
+# agy 1.6 saves to a file of its own name, and still reads the older one.
+AGY_TOKENS = (AGY_TOKEN, AGY_TOKEN.with_name("antigravity-oauth-token-unified"))
+AGY_KEYRING_USERS = ("antigravity", "antigravity-unified")
 
 
 class AccountError(Exception):
@@ -107,6 +131,8 @@ def usage_record_path(provider: str) -> Path:
 # those are how an added account is selected, so honoring them here would make
 # whichever account launched this command look like the primary.
 def primary_home(provider: str) -> Path:
+  if provider == "agy":
+    return Path.home()
   return Path.home() / f".{provider}"
 
 
@@ -183,6 +209,9 @@ def identity(provider: str, home: Path) -> dict[str, str]:
   if provider == "grok":
     return grok_identity(home)
 
+  if provider == "agy":
+    return agy_identity(home)
+
   auth = read_json(home / "auth.json") or {}
   tokens = auth.get("tokens") or {}
   claims = jwt_claims(str(tokens.get("id_token") or ""))
@@ -210,6 +239,36 @@ def grok_identity(home: Path) -> dict[str, str]:
     "email": str(login.get("email") or ""),
     "org": "",
     "plan": str((settings if isinstance(settings, dict) else {}).get("subscription_tier_display") or ""),
+  }
+
+
+# The id token in agy's sign-in names the Google account; its tier is the plan.
+def agy_identity(home: Path) -> dict[str, str]:
+  try:
+    return agy_account(agy_read(home))
+  except AccountError:
+    return agy_account("")
+
+
+# Who a sign-in is for. agy writes the account's email beside its token, and
+# the plan as tier_display_name; older sign-ins carried an id_token instead.
+def agy_account(raw: str) -> dict[str, str]:
+  try:
+    data = json.loads(raw or "{}")
+  except ValueError:
+    data = {}
+  if not isinstance(data, dict):
+    data = {}
+  claims = jwt_claims(str(data.get("id_token") or ""))
+  email = str(data.get("id_token_email") or claims.get("email") or "")
+  tier = str(data.get("user_tier") or data.get("tier_display_name") or "")
+  return {
+    # The email, which every sign-in carries, so an older one with an
+    # id_token and a newer one for the same account match.
+    "accountId": email.lower() or str(claims.get("sub") or ""),
+    "email": email,
+    "org": "",
+    "plan": tier[len("Google AI "):] if tier.startswith("Google AI ") else tier,
   }
 
 
@@ -404,7 +463,7 @@ def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
     raise AccountError(f"{pending} is not a pending {PROVIDERS[provider]['name']} login")
 
   found = identity(provider, pending)
-  if not found["accountId"] or (provider == "claude" and not (read_json(pending / ".credentials.json") or {}).get("claudeAiOauth")):
+  if not found["accountId"] or (provider in SEATED and not has_login(provider, pending)):
     shutil.rmtree(pending, ignore_errors=True)
     raise AccountError(tr("omarchy-i18n agents.loginUnfinished", "The login didn't finish, so no account was added."))
 
@@ -460,7 +519,7 @@ def recover_home(provider: str, home: Path) -> dict[str, Any] | None:
     return None
   # Claude writes its identity and credentials separately. An identity
   # alone does not mean the OAuth exchange finished.
-  if provider == "claude" and not (read_json(home / ".credentials.json") or {}).get("claudeAiOauth"):
+  if provider in SEATED and not has_login(provider, home):
     return None
   if home.parent == root / ".pending":
     try:
@@ -585,6 +644,12 @@ def use(provider: str, target: str) -> tuple[dict[str, Any], dict[str, Any], dic
     # Every caller is a person choosing, so nothing is said about how full it is.
     registry["held"] = account["id"]
     followed = follow(provider, registry, account)
+    if provider == "agy" and not followed["seated"]:
+      # agy can't start as any account but the seated one, so a switch that
+      # couldn't move the sign-in changes nothing.
+      if followed["holders"]:
+        raise AccountError(f"A running Gemini session was started as {label_of(account)}. Quit it first, then switch.")
+      raise AccountError(f"{label_of(account)} isn't signed in. Sign it in again first.")
     if provider in SEATED:
       if not followed["seated"]:
         prepare_store(provider, account)
@@ -618,6 +683,8 @@ def home_users(provider: str, home: Path) -> list[int]:
 # found by the program they run instead.
 def primary_users(provider: str) -> list[int]:
   wanted = f"{PROVIDERS[provider]['home_env']}=".encode()
+  # Every process has a HOME: an agy uses the seated sign-in when it's ours.
+  own_home = f"HOME={Path.home()}".encode()
   users = []
   for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
     pid = int(cmdline.parent.name)
@@ -630,7 +697,10 @@ def primary_users(provider: str) -> list[int]:
       continue
     if not any(arg and Path(arg.decode(errors="replace")).stem == provider for arg in args):
       continue
-    if any(entry.startswith(wanted) and len(entry) > len(wanted) for entry in entries):
+    if provider == "agy":
+      if any(entry.startswith(wanted) and entry != own_home for entry in entries):
+        continue
+    elif any(entry.startswith(wanted) and len(entry) > len(wanted) for entry in entries):
       continue
     users.append(pid)
   return users
@@ -652,8 +722,160 @@ def oauth(home: Path) -> dict[str, Any]:
   return login if isinstance(login, dict) else {}
 
 
-def has_login(home: Path) -> bool:
-  return bool(oauth(home))
+# agy's sign-in, as the text it wrote. The primary home's is in the keyring
+# when there is one, else in its file; any other home's is only ever a file.
+#
+# A keyring that can't be asked is no answer that it's empty, and two entries
+# holding different sign-ins leave no telling which agy uses: either stops a
+# move, so no sign-in is overwritten before it's been kept.
+def agy_read(home: Path) -> str:
+  if home == primary_home("agy"):
+    found = [text for text in (agy_keyring_lookup(u) for u in AGY_KEYRING_USERS) if text]
+    if found:
+      return agy_pick(found)
+  found = []
+  for name in AGY_TOKENS:
+    try:
+      found.append((home / name).read_text(encoding="utf-8").strip())
+    except OSError:
+      pass
+  return agy_pick([text for text in found if text]) if any(found) else ""
+
+
+# agy's versions each keep an entry (and a file), and each its own sign-in,
+# for the same account: the one with a refresh token that lasts longest is
+# used. Only entries for different accounts leave no telling which agy runs as.
+def agy_pick(found: list[str]) -> str:
+  if len({agy_account(text)["accountId"] or agy_refresh_token(text) for text in found}) > 1:
+    raise AccountError("agy holds two different Gemini sign-ins. Run `agy login` to sign in once, then try again.")
+  return max(found, key=lambda text: (bool(agy_refresh_token(text)), agy_expiry(text)))
+
+
+# When a sign-in's access token lapses, as seconds since the epoch (0 when
+# it doesn't say): agy writes a number or an ISO time.
+def agy_expiry(raw: str) -> float:
+  try:
+    data = json.loads(raw)
+  except ValueError:
+    return 0.0
+  token = data.get("token") if isinstance(data, dict) else None
+  value = (token if isinstance(token, dict) else data).get("expiry") if isinstance(data, dict) else None
+  if isinstance(value, (int, float)) and not isinstance(value, bool):
+    return float(value) / 1000 if value > 1e12 else float(value)
+  try:
+    return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+  except (TypeError, ValueError):
+    return 0.0
+
+
+def agy_refresh_token(raw: str) -> str:
+  try:
+    data = json.loads(raw)
+  except ValueError:
+    return ""
+  token = data.get("token") if isinstance(data, dict) else None
+  return str((token if isinstance(token, dict) else data).get("refresh_token") or "") if isinstance(data, dict) else ""
+
+
+# Into the primary home, the sign-in replaces whichever keyring entries agy
+# keeps (both, when it keeps none yet), and its file too, which agy falls back
+# on. Every entry is read back, so a keyring that quietly refused is caught.
+def agy_write(home: Path, raw: str) -> None:
+  if home == primary_home("agy"):
+    kept = [u for u in AGY_KEYRING_USERS if agy_keyring_has(u)]
+    for username in kept or AGY_KEYRING_USERS:
+      stored = subprocess.run(["secret-tool", "store", "--label=Antigravity CLI OAuth", "service", "gemini", "username", username], input=raw, capture_output=True, text=True, timeout=5, check=False)
+      read = subprocess.run(["secret-tool", "lookup", "service", "gemini", "username", username], capture_output=True, text=True, timeout=5, check=False)
+      if stored.returncode != 0 or read.stdout.strip() != raw.strip():
+        raise AccountError("Couldn't store the Gemini sign-in in the keyring.")
+  # Likewise every file agy keeps, or the one both its versions read.
+  (home / AGY_TOKEN).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+  for name in [n for n in AGY_TOKENS if (home / n).exists()] or [AGY_TOKEN]:
+    write_private(home / name, raw)
+
+
+# An entry's text, or None when the keyring doesn't hold it. A keyring that
+# couldn't be asked is an error, never an empty slot.
+def agy_keyring_lookup(username: str) -> str | None:
+  try:
+    found = subprocess.run(["secret-tool", "lookup", "service", "gemini", "username", username], capture_output=True, text=True, timeout=5, check=False)
+  except (OSError, subprocess.SubprocessError):
+    raise AccountError("Couldn't check the keyring for Gemini's sign-in.")
+  if found.returncode == 0:
+    return found.stdout.strip()
+  if found.stderr.strip():
+    raise AccountError("Couldn't check the keyring for Gemini's sign-in.")
+  return None
+
+
+def agy_keyring_has(username: str) -> bool:
+  return agy_keyring_lookup(username) is not None
+
+
+# Every entry is checked before anything goes, so a keyring that can't be
+# asked leaves the sign-in whole, and checked again after, so one that kept it
+# fails the removal.
+def agy_clear(home: Path) -> None:
+  if home == primary_home("agy"):
+    kept = [u for u in AGY_KEYRING_USERS if agy_keyring_has(u)]
+    for username in kept:
+      subprocess.run(["secret-tool", "clear", "service", "gemini", "username", username], capture_output=True, timeout=5, check=False)
+      if agy_keyring_has(username):
+        raise AccountError("Couldn't clear Gemini's sign-in from the keyring.")
+  for name in AGY_TOKENS:
+    (home / name).unlink(missing_ok=True)
+
+
+# A seated provider's login, taken whole so it can be put back as it was:
+# Claude's is its credentials and the profile beside them, agy's its sign-in.
+def take_login(provider: str, home: Path) -> Any:
+  if provider == "agy":
+    return agy_read(home) or None
+  if not has_login(provider, home):
+    return None
+  return (home / ".credentials.json").read_text(encoding="utf-8"), account_config(claude_account_file(home)).get("oauthAccount")
+
+
+def put_seated(provider: str, home: Path, login: Any) -> None:
+  if provider == "agy":
+    agy_write(home, login)
+  else:
+    put_login(home, *login)
+
+
+# What says two homes hold the same login: Claude's whole token, agy's refresh
+# token, which outlives the access tokens it mints.
+def login_key(provider: str, home: Path) -> Any:
+  if provider == "agy":
+    return agy_refresh_token(agy_read(home))
+  return oauth(home)
+
+
+def has_login(provider: str, home: Path) -> bool:
+  return bool(login_key(provider, home))
+
+
+# Drops a store's copy of a login that's been seated, never the primary's.
+def drop_copy(provider: str, home: Path) -> None:
+  if provider == "agy":
+    for name in AGY_TOKENS:
+      (home / name).unlink(missing_ok=True)
+  else:
+    (home / ".credentials.json").unlink(missing_ok=True)
+
+
+# Claude's own lock directories around a move. agy has none: it reads its
+# sign-in once, at start, and never writes it over one that has changed.
+def seat_locks(provider: str, homes: list[Path]) -> LockDirs:
+  return LockDirs(claude_locks(homes) if provider == "claude" else [])
+
+
+def seat_blockers(provider: str, source: Path) -> list[int]:
+  if provider != "agy":
+    return home_users(provider, source)
+  # Every process has a HOME, so the primary home's are never counted: an
+  # agy running there keeps its own sign-in and lets the switch go ahead.
+  return [] if source == primary_home(provider) else home_users(provider, source)
 
 
 # An account's own home, ready to hold its login or start a session in. The
@@ -753,79 +975,78 @@ def put_login(home: Path, credentials: str, profile: Any) -> None:
   write_private(path, json.dumps(config, indent=2))
 
 
-# Swaps the target's login into ~/.claude under Claude's locks, so no session
-# refreshes mid-move. Returns the processes holding the target's home, which block it.
+# Swaps the target's login into the primary home under the provider's locks,
+# so no session refreshes mid-move. Returns the processes that block it.
 def seat(provider: str, registry: dict[str, Any], target: dict[str, Any]) -> list[int]:
   if provider not in SEATED or registry["seated"] == target["id"]:
     return []
   source = store_home(provider, target)
   primary = primary_home(provider)
-  users = home_users(provider, source)
-  if users or not has_login(source):
+  users = seat_blockers(provider, source)
+  if users or not has_login(provider, source):
     return users
   current = find(registry, registry["seated"])
   park = prepare_store(provider, current)
-  with LockDirs(claude_locks([primary, source, park])):
-    # A session may have started there while the locks were awaited.
-    users = home_users(provider, source)
+  with seat_locks(provider, [primary, source, park]):
+    # A session may have started while the locks were awaited.
+    users = seat_blockers(provider, source)
     if users:
       return users
-    seated_credentials = (primary / ".credentials.json").read_text(encoding="utf-8") if has_login(primary) else ""
-    seated_profile = account_config(claude_account_file(primary)).get("oauthAccount")
-    credentials = (source / ".credentials.json").read_text(encoding="utf-8")
-    profile = account_config(claude_account_file(source)).get("oauthAccount")
-    if seated_credentials:
-      put_login(park, seated_credentials, seated_profile)
+    seated = take_login(provider, primary)
+    login = take_login(provider, source)
+    if seated:
+      put_seated(provider, park, seated)
     try:
-      put_login(primary, credentials, profile)
+      put_seated(provider, primary, login)
     except BaseException:
-      # Half a move would leave ~/.claude's token and profile naming two
-      # different accounts. The parked copy is cleared by the next settle.
-      if seated_credentials:
-        put_login(primary, seated_credentials, seated_profile)
+      # Half a move would leave the primary naming two different accounts.
+      # The parked copy is cleared by the next settle.
+      if seated:
+        put_seated(provider, primary, seated)
       raise
-    users = home_users(provider, source)
+    users = seat_blockers(provider, source)
     if users:
-      if seated_credentials:
-        put_login(primary, seated_credentials, seated_profile)
+      if seated:
+        put_seated(provider, primary, seated)
       return users
     registry["seated"] = target["id"]
     save(provider, registry)
-    # Only now that ~/.claude has it: a login is kept in one place, since a
-    # refresh token works once and a copy left here would die at the next one.
-    (source / ".credentials.json").unlink(missing_ok=True)
+    # Only now that the primary has it: a login is kept in one place, since a
+    # Claude refresh token works once and a copy left here would die at the next one.
+    drop_copy(provider, source)
   return []
 
 
-# A move cut short leaves ~/.claude's very token in some home as well: that
+# A move cut short leaves the primary's very login in some home as well: that
 # account is seated, the copy goes, and ~/.claude takes its profile again.
 def settle(provider: str, registry: dict[str, Any]) -> None:
   if provider not in SEATED:
     return
   primary = primary_home(provider)
-  login = oauth(primary)
-  holder = next((a for a in registry["accounts"] if login and oauth(store_home(provider, a)) == login), None)
+  login = login_key(provider, primary)
+  holder = next((a for a in registry["accounts"] if login and login_key(provider, store_home(provider, a)) == login), None)
   if holder is None:
     return
   store = store_home(provider, holder)
-  profile = account_config(claude_account_file(store)).get("oauthAccount")
-  path = claude_account_file(primary)
-  config = account_config(path)
-  if isinstance(profile, dict) and (config.get("oauthAccount") or {}).get("accountUuid") != profile.get("accountUuid"):
-    with LockDirs(claude_locks([])):
-      config = account_config(path)
-      config["oauthAccount"] = profile
-      write_private(path, json.dumps(config, indent=2))
+  if provider == "claude":
+    profile = account_config(claude_account_file(store)).get("oauthAccount")
+    path = claude_account_file(primary)
+    config = account_config(path)
+    if isinstance(profile, dict) and (config.get("oauthAccount") or {}).get("accountUuid") != profile.get("accountUuid"):
+      with LockDirs(claude_locks([])):
+        config = account_config(path)
+        config["oauthAccount"] = profile
+        write_private(path, json.dumps(config, indent=2))
   # Saved before the copy goes, since the copy is the only other record of
-  # whose token ~/.claude holds, and the command that called this may fail.
+  # whose login the primary holds, and the command that called this may fail.
   if registry["seated"] != holder["id"]:
     registry["seated"] = holder["id"]
     save(provider, registry)
   if not home_in_use(provider, store):
-    (store / ".credentials.json").unlink(missing_ok=True)
+    drop_copy(provider, store)
 
 
-# A Claude account signed in again in a scratch home, installed where its login
+# A seated account signed in again in a scratch home, installed where its login
 # lives under the same locks as a move, and only if it's the same account.
 def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
   pending = pending.resolve()
@@ -833,7 +1054,7 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
     raise AccountError(f"{pending} is not a pending {PROVIDERS[provider]['name']} login")
   try:
     found = identity(provider, pending)
-    if not found["accountId"] or not has_login(pending):
+    if not found["accountId"] or not has_login(provider, pending):
       raise AccountError(tr("omarchy-i18n agents.signInFailed", "The %1 sign-in didn't finish.", PROVIDERS[provider]["name"]))
     with Locked(provider) as registry:
       settle(provider, registry)
@@ -845,8 +1066,8 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
       home = login_home(provider, registry, account)
       if home != primary_home(provider):
         prepare_store(provider, account)
-      with LockDirs(claude_locks([home])):
-        put_login(home, (pending / ".credentials.json").read_text(encoding="utf-8"), account_config(claude_account_file(pending)).get("oauthAccount"))
+      with seat_locks(provider, [home]):
+        put_seated(provider, home, take_login(provider, pending))
       account.update(identity(provider, home))
       return dict(account)
   finally:
@@ -859,7 +1080,9 @@ def follow(provider: str, registry: dict[str, Any], account: dict[str, Any]) -> 
   before = registry["seated"]
   holders = seat(provider, registry, account)
   running = label_of(find(registry, registry["seated"]))
-  return {"seated": registry["seated"] == account["id"], "moved": registry["seated"] != before, "holders": holders, "running": running}
+  # agy sessions already running keep the account they started on.
+  staying = provider == "agy" and registry["seated"] != before and bool(primary_users(provider))
+  return {"seated": registry["seated"] == account["id"], "moved": registry["seated"] != before, "holders": holders, "running": running, "staying": staying}
 
 
 def refuse_in_use(provider: str, home: Path, account: dict[str, Any]) -> None:
@@ -882,7 +1105,11 @@ LOGIN_FILES = {"codex": ["auth.json"], "grok": ["auth.json", "settings_cache.jso
 # Signs a home out here without logging out, which would revoke the sign-in
 # everywhere else it's used too.
 def forget_login(provider: str, home: Path) -> None:
-  if provider == "claude":
+  if provider == "agy":
+    if home == primary_home(provider) and primary_users(provider):
+      raise AccountError("A running Gemini session uses this sign-in. Quit it first, then remove the account.")
+    agy_clear(home)
+  elif provider == "claude":
     with LockDirs(claude_locks([home])):
       # Read first: an account file that can't be read stops this before the
       # credentials go.
@@ -939,6 +1166,10 @@ def remove(provider: str, target: str) -> dict[str, Any]:
     if not account:
       raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
     others = [a for a in registry["accounts"] if a["id"] != account["id"]]
+    # A running agy stays on whichever account it started on, which may be
+    # this one, seated or not, and would go on using it.
+    if provider == "agy" and others and primary_users(provider):
+      raise AccountError(f"A running Gemini session may still use {label_of(account)}. Quit every agy first, then remove it.")
     if not others:
       # The only account is the primary, its login in the primary home.
       home = primary_home(provider)
@@ -1241,7 +1472,7 @@ def alert(provider: str, now: dt.datetime | None = None) -> None:
 
 def provider_arg(args: list[str]) -> str:
   if not args or args[0] not in PROVIDERS:
-    raise AccountError("Name a provider: claude, codex, or grok")
+    raise AccountError("Name a provider: claude, codex, grok, or agy")
   return args[0]
 
 
@@ -1288,7 +1519,10 @@ def main(argv: list[str]) -> int:
       if registry:
         registry = normalized(provider, registry)
         account = active(registry)
-        if provider in SEATED:
+        # agy only ever starts as the seated account, in the person's own HOME.
+        if provider == "agy":
+          pass
+        elif provider in SEATED:
           if account["id"] != registry["seated"]:
             print(store_home(provider, account))
         elif not account.get("primary"):

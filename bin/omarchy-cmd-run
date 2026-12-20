@@ -97,19 +97,6 @@ class OutputDetector:
         return False
 
 
-def load_gum_theme_env(env: dict[str, str]) -> None:
-    """Mirror omarchy-restart-gum without spawning bash/awk."""
-    home = env.get("HOME") or os.path.expanduser("~")
-    gum_env_path = os.path.join(home, ".local", "state", "omarchy", "current", "theme", "gum_env.lua")
-    try:
-        with open(gum_env_path, encoding="utf-8") as fh:
-            text = fh.read()
-    except OSError:
-        return
-    for key, value in re.findall(r'hl\.env\("([A-Z0-9_]+)", "([^"]+)"\)', text):
-        env[key] = value
-
-
 def build_child_env() -> dict[str, str]:
     env = os.environ.copy()
     if env.get("NO_COLOR") == "1" and env.get("PAGER") == "cat":
@@ -120,7 +107,6 @@ def build_child_env() -> dict[str, str]:
     if not env.get("TERM") or env.get("TERM") == "dumb":
         env["TERM"] = "xterm-256color"
     env.setdefault("COLORTERM", "truecolor")
-    load_gum_theme_env(env)
     return env
 
 
