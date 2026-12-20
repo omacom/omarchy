@@ -351,12 +351,17 @@ omarchy-agent-account-dispatch "$harness"
 
 # Your main browser is almost certainly signed in to the account you already
 # have, and a login would quietly reuse it. The CLIs open their login page
-# through $BROWSER, so this points it at a private window instead.
-private_browser() {
+# through $BROWSER, so this points it at a private window instead. Google lets
+# you pick an account in your normal browser, so agy skips --private while
+# still restoring HOME and D-Bus for the isolated login.
+login_browser() {
+  local flags=()
+  [[ $provider == "agy" ]] || flags=(--private)
   browser=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/omarchy-account-browser.XXXXXX") || fail "$(omarchy-i18n agents.homeFailed)"
   # A login run with HOME pointed elsewhere (agy's) still opens the person's
   # own browser, on their own desktop session.
-  printf '#!/bin/bash\nexport HOME=%q DBUS_SESSION_BUS_ADDRESS=%q\nexec omarchy-launch-browser --private "$1"\n' "$HOME" "${DBUS_SESSION_BUS_ADDRESS:-}" >"$browser" || fail "$(omarchy-i18n agents.homeFailed)"
+  printf '#!/bin/bash\nexport HOME=%q DBUS_SESSION_BUS_ADDRESS=%q\nexec omarchy-launch-browser%s "$1"\n' \
+    "$HOME" "${DBUS_SESSION_BUS_ADDRESS:-}" "${flags:+ ${flags[*]}}" >"$browser" || fail "$(omarchy-i18n agents.homeFailed)"
   chmod +x "$browser" || fail "$(omarchy-i18n agents.homeFailed)"
 }
 
@@ -469,9 +474,13 @@ if [[ -n $reauth ]]; then
   if [[ $(cut -f4 <<<"$found") == "1" ]]; then
     say "$(omarchy-i18n agents.signInAgainBrowser "$name")"
     interruptible "${where[@]}" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
+  elif [[ $provider == "agy" ]]; then
+    say "$(omarchy-i18n agents.signInAgainBrowser "$name")"
+    login_browser
+    interruptible "${where[@]}" BROWSER="$browser" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
   else
     say "$(omarchy-i18n agents.signInAgainPrivate)"
-    private_browser
+    login_browser
     interruptible "${where[@]}" BROWSER="$browser" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
   fi
   if [[ $provider == "claude" || $provider == "agy" ]]; then
@@ -510,7 +519,19 @@ else
     label=$(gum input --placeholder "Work" --prompt "Name this $name account: ") || exit 130
   fi
 
-  if [[ $events == "true" ]]; then
+  if [[ $provider == "agy" ]]; then
+    if [[ $events == "true" ]]; then
+      say "$(omarchy-i18n agents.signInBrowser "$name")"
+    else
+      cat <<EOF
+
+Sign in as the account you're adding in the browser window that opens.
+
+Don't log out of the $name CLI to do this: logging out revokes the saved sign-in.
+
+EOF
+    fi
+  elif [[ $events == "true" ]]; then
     say "$(omarchy-i18n agents.signInPrivate)"
   else
     cat <<EOF
@@ -525,7 +546,7 @@ EOF
 
   home=$(omarchy-agent-account-state begin "$provider" "$label" "$$") || fail "$(omarchy-i18n agents.homeFailed)"
 
-  private_browser
+  login_browser
   interruptible env BROWSER="$browser" "$home_env=$home" "${isolate[@]}" "${login_command[@]}" 2>&1
 
   if account=$(omarchy-agent-account-state register "$provider" "$label" "$home" 2>&1); then
