@@ -42,12 +42,6 @@ read_sysfs_int() {
   printf '%s\n' "$val"
 }
 
-write_sysfs_val() {
-  local path=$1 val=$2
-  [[ -f $path && ! -L $path && -w $path ]] || return 1
-  printf '%s\n' "$val" >"$path"
-}
-
 upower_prop() {
   local path=$1 prop=$2 raw
   raw=$(busctl get-property org.freedesktop.UPower "$path" org.freedesktop.UPower.Device "$prop" 2>/dev/null) || return 1
@@ -196,67 +190,55 @@ effective_state() {
   fi
 }
 
-apply_sysfs_threshold() {
-  local want=$1 dir end_file start_file has_start cur_end cur_start actual
+# The path etc/sudoers.d/omarchy-battery-limit names. Elevate through the
+# packaged helper when sysfs threshold nodes are root-owned so desktop panel
+# toggles work without running omarchy-battery-limit itself as root (keeping
+# user state files like top-up-once under the caller's account).
+local_writer=$OMARCHY_PATH/bin/omarchy-battery-limit-write
+writer=/usr/bin/omarchy-battery-limit-write
+[[ -x $writer ]] || writer=$local_writer
+
+writer_is_passwordless() {
+  sudo -n -l -l "$writer" "$1" 2>/dev/null | grep -q '!authenticate'
+}
+
+sysfs_needs_elevation() {
+  local dir end_file start_file
+  (( EUID == 0 )) && return 1
   for dir in "${sysfs_supplies[@]}"; do
     end_file=$dir/charge_control_end_threshold
     start_file=$dir/charge_control_start_threshold
-    if [[ ! -f $end_file || -L $end_file ]]; then
-      echo "Charge threshold node missing or invalid on ${dir##*/}." >&2
-      exit 1
-    fi
     if [[ ! -w $end_file ]]; then
-      echo "Cannot write charge threshold to $end_file (permission denied)." >&2
-      exit 1
+      return 0
     fi
-
-    has_start=false
-    if [[ -f $start_file && ! -L $start_file && -r $start_file && -w $start_file ]]; then
-      has_start=true
+    if [[ -f $start_file && ! -L $start_file && -r $start_file && ! -w $start_file ]]; then
+      return 0
     fi
+  done
+  return 1
+}
 
-    if [[ $want == "true" ]]; then
-      cur_end=$(read_sysfs_int "$end_file" || printf '100\n')
-      cur_start=$(read_sysfs_int "$start_file" || printf '0\n')
-      if [[ $has_start == "true" ]]; then
-        # Lower start before lowering end (or when current start >= target end),
-        # and raise end before raising start, so drivers enforcing start < end
-        # (e.g. qcom_battmgr) never reject writes with EINVAL.
-        if (( cur_start >= default_end_threshold || default_end_threshold < cur_end )); then
-          write_sysfs_val "$start_file" "$default_start_threshold" || {
-            echo "Failed to write start threshold to $start_file." >&2
-            exit 1
-          }
-          write_sysfs_val "$end_file" "$default_end_threshold" || {
-            echo "Failed to write end threshold to $end_file." >&2
-            exit 1
-          }
-        else
-          write_sysfs_val "$end_file" "$default_end_threshold" || {
-            echo "Failed to write end threshold to $end_file." >&2
-            exit 1
-          }
-          write_sysfs_val "$start_file" "$default_start_threshold" || {
-            echo "Failed to write start threshold to $start_file." >&2
-            exit 1
-          }
-        fi
-      else
-        write_sysfs_val "$end_file" "$default_end_threshold" || {
-          echo "Failed to write end threshold to $end_file." >&2
-          exit 1
-        }
-      fi
+apply_sysfs_threshold() {
+  local want=$1 mode dir actual
+  if [[ $want == "true" ]]; then
+    mode=on
+  else
+    mode=off
+  fi
+
+  if sysfs_needs_elevation; then
+    if writer_is_passwordless "$mode"; then
+      sudo -n "$writer" "$mode"
+    elif [[ -t 0 ]]; then
+      sudo "$writer" "$mode"
     else
-      write_sysfs_val "$end_file" 100 || {
-        echo "Failed to write end threshold to $end_file." >&2
-        exit 1
-      }
-      if [[ $has_start == "true" ]]; then
-        write_sysfs_val "$start_file" 0 2>/dev/null || true
-      fi
+      pkexec "$writer" "$mode"
     fi
+  else
+    "$local_writer" "$mode"
+  fi
 
+  for dir in "${sysfs_supplies[@]}"; do
     actual=$(sysfs_threshold_enabled "$dir") || actual=""
     if [[ $actual != "$want" ]]; then
       echo "Charge threshold ($want) did not take effect on ${dir##*/}." >&2

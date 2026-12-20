@@ -1,0 +1,4 @@
+# Toggling the battery charge limit from the power panel runs without a
+# terminal. Only the two fixed arguments (`on` and `off`) are granted; the
+# helper always pins /sys/class/power_supply when running as root.
+%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-battery-limit-write on, /usr/bin/omarchy-battery-limit-write off

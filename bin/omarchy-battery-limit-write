@@ -1,0 +1,168 @@
+#!/bin/bash
+
+# omarchy:summary=Write hardware battery charge-limit thresholds to sysfs power_supply nodes
+# omarchy:args=<on|off>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# When running as root (directly or via etc/sudoers.d/omarchy-battery-limit),
+# pin PATH to system directories and anchor power_supply_path at the kernel
+# sysfs mount so caller environment variables cannot redirect privileged writes.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+  power_supply_path=/sys/class/power_supply
+else
+  power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
+fi
+
+default_end_threshold=80
+default_start_threshold=75
+
+usage() {
+  echo "Usage: omarchy-battery-limit-write <on|off>" >&2
+  exit 2
+}
+
+(( $# == 1 )) || usage
+case "$1" in
+  on) want=true ;;
+  off) want=false ;;
+  *) usage ;;
+esac
+
+read_sysfs_str() {
+  local path=$1 val
+  [[ -f $path && ! -L $path && -r $path ]] || return 1
+  read -r val <"$path" || return 1
+  printf '%s\n' "$val"
+}
+
+read_sysfs_int() {
+  local val
+  val=$(read_sysfs_str "$1") || return 1
+  [[ $val =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$val"
+}
+
+write_sysfs_val() {
+  local path=$1 val=$2
+  [[ -f $path && ! -L $path && -w $path ]] || return 1
+  printf '%s\n' "$val" >"$path"
+}
+
+sysfs_threshold_enabled() {
+  local dir=$1 sysfs_end
+  sysfs_end=$(read_sysfs_int "$dir/charge_control_end_threshold") || return 1
+  if (( sysfs_end > 0 && sysfs_end < 100 )); then
+    printf 'true\n'
+  else
+    printf 'false\n'
+  fi
+}
+
+sysfs_bat_thresholds=()
+sysfs_usb_thresholds=()
+sysfs_other_thresholds=()
+
+if [[ -d $power_supply_path ]]; then
+  shopt -s nullglob
+  for dir in "$power_supply_path"/*; do
+    [[ -d $dir ]] || continue
+    scope=$(read_sysfs_str "$dir/scope" || true)
+    [[ $scope == "Device" ]] && continue
+    supply_type=$(read_sysfs_str "$dir/type" || true)
+    if [[ $supply_type == "Battery" ]]; then
+      present=$(read_sysfs_str "$dir/present" || true)
+      [[ $present == "0" ]] && continue
+    fi
+    if val=$(read_sysfs_int "$dir/charge_control_end_threshold") && (( val <= 100 )); then
+      case "$supply_type" in
+        Battery) sysfs_bat_thresholds+=("$dir") ;;
+        USB | USB_*) sysfs_usb_thresholds+=("$dir") ;;
+        Mains | Wireless) sysfs_other_thresholds+=("$dir") ;;
+      esac
+    fi
+  done
+  shopt -u nullglob
+fi
+
+sysfs_supplies=()
+if (( ${#sysfs_bat_thresholds[@]} > 0 )); then
+  sysfs_supplies=("${sysfs_bat_thresholds[@]}")
+elif (( ${#sysfs_usb_thresholds[@]} > 0 )); then
+  sysfs_supplies=("${sysfs_usb_thresholds[@]}")
+elif (( ${#sysfs_other_thresholds[@]} > 0 )); then
+  sysfs_supplies=("${sysfs_other_thresholds[@]}")
+fi
+
+if (( ${#sysfs_supplies[@]} == 0 )); then
+  echo "Battery charge limit is not supported on this machine." >&2
+  exit 1
+fi
+
+for dir in "${sysfs_supplies[@]}"; do
+  end_file=$dir/charge_control_end_threshold
+  start_file=$dir/charge_control_start_threshold
+  if [[ ! -f $end_file || -L $end_file ]]; then
+    echo "Charge threshold node missing or invalid on ${dir##*/}." >&2
+    exit 1
+  fi
+  if [[ ! -w $end_file ]]; then
+    echo "Cannot write charge threshold to $end_file (permission denied)." >&2
+    exit 1
+  fi
+
+  has_start=false
+  if [[ -f $start_file && ! -L $start_file && -r $start_file && -w $start_file ]]; then
+    has_start=true
+  fi
+
+  if [[ $want == "true" ]]; then
+    cur_end=$(read_sysfs_int "$end_file" || printf '100\n')
+    cur_start=$(read_sysfs_int "$start_file" || printf '0\n')
+    if [[ $has_start == "true" ]]; then
+      # Lower start before lowering end (or when current start >= target end),
+      # and raise end before raising start, so drivers enforcing start < end
+      # (e.g. qcom_battmgr) never reject writes with EINVAL.
+      if (( cur_start >= default_end_threshold || default_end_threshold < cur_end )); then
+        write_sysfs_val "$start_file" "$default_start_threshold" || {
+          echo "Failed to write start threshold to $start_file." >&2
+          exit 1
+        }
+        write_sysfs_val "$end_file" "$default_end_threshold" || {
+          echo "Failed to write end threshold to $end_file." >&2
+          exit 1
+        }
+      else
+        write_sysfs_val "$end_file" "$default_end_threshold" || {
+          echo "Failed to write end threshold to $end_file." >&2
+          exit 1
+        }
+        write_sysfs_val "$start_file" "$default_start_threshold" || {
+          echo "Failed to write start threshold to $start_file." >&2
+          exit 1
+        }
+      fi
+    else
+      write_sysfs_val "$end_file" "$default_end_threshold" || {
+        echo "Failed to write end threshold to $end_file." >&2
+        exit 1
+      }
+    fi
+  else
+    write_sysfs_val "$end_file" 100 || {
+      echo "Failed to write end threshold to $end_file." >&2
+      exit 1
+    }
+    if [[ $has_start == "true" ]]; then
+      write_sysfs_val "$start_file" 0 2>/dev/null || true
+    fi
+  fi
+
+  actual=$(sysfs_threshold_enabled "$dir") || actual=""
+  if [[ $actual != "$want" ]]; then
+    echo "Charge threshold ($want) did not take effect on ${dir##*/}." >&2
+    exit 1
+  fi
+done

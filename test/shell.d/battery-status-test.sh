@@ -697,18 +697,110 @@ grep -Fx $'bypass_state\ton' <<<"$edge_shell" >/dev/null || fail "charging_enabl
 ! env "${edge_env[@]}" "$ROOT/bin/omarchy-battery-limit" on 2>/dev/null || fail "battery-limit refuses to write through symlinked or Device-scoped thresholds"
 [[ $(<"$pmic_dir/outside-threshold") == "100" ]] || fail "symlink target remains untouched"
 
-# Read-only threshold file still reports status cleanly and fails on write.
-mkdir -p "$pmic_dir/ro/qcom-battmgr-bat"
+# Paired start/end write ordering must maintain start < end after every write
+# so drivers enforcing that invariant (e.g. qcom_battmgr) never return EINVAL.
+verify_write_order() {
+  local init_start=$1 init_end=$2 mode=$3 expected_seq=$4 label=$5
+  local trace_log=$pmic_dir/order-$label.trace
+  printf '%s\n' "$init_start" >"$pmic_dir/qcom/qcom-battmgr-bat/charge_control_start_threshold"
+  printf '%s\n' "$init_end" >"$pmic_dir/qcom/qcom-battmgr-bat/charge_control_end_threshold"
+  OMARCHY_POWER_SUPPLY_PATH="$pmic_dir/qcom" bash -x "$ROOT/bin/omarchy-battery-limit-write" "$mode" 2>"$trace_log"
+  python3 - "$trace_log" "$init_start" "$init_end" "$expected_seq" "$label" <<'PY' || fail "write ordering failed for $label" "$(cat "$trace_log")"
+import re, sys
+trace_path, start, end, expected_csv, label = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5]
+writes = []
+for line in open(trace_path, encoding="utf-8", errors="replace"):
+    m = re.search(r"\bwrite_sysfs_val\s+\S+/(charge_control_(?:start|end)_threshold)\s+([0-9]+)\b", line)
+    if not m:
+        continue
+    node, val = m.group(1), int(m.group(2))
+    writes.append(f"{node}={val}")
+    if node == "charge_control_start_threshold":
+        start = val
+    else:
+        end = val
+    assert start < end, f"{label}: invariant start < end violated after {node}={val} (start={start}, end={end})"
+expected = expected_csv.split(",")
+assert writes == expected, f"{label}: expected writes {expected}, got {writes}"
+PY
+}
+
+# Starting pair above target end (85/90 -> 75/80): start must be lowered first.
+verify_write_order 85 90 on "charge_control_start_threshold=75,charge_control_end_threshold=80" "lower-from-85-90"
+# Starting pair below target end (55/60 -> 75/80): end must be raised first.
+verify_write_order 55 60 on "charge_control_end_threshold=80,charge_control_start_threshold=75" "raise-from-55-60"
+# Turning limit off (75/80 -> 0/100): end must be raised before resetting start.
+verify_write_order 75 80 off "charge_control_end_threshold=100,charge_control_start_threshold=0" "disable-from-75-80"
+pass "omarchy-battery-limit-write preserves start < end write ordering in both directions"
+
+# Desktop elevation path: root-owned (non-writable) sysfs threshold nodes
+# elevate through sudo -n (when sudoers grants !authenticate) or pkexec, while
+# keeping user state files (top-up-once) under the caller's state directory.
+mkdir -p "$pmic_dir/ro/qcom-battmgr-bat" "$pmic_dir/ro-stubs"
 printf 'Battery\n' >"$pmic_dir/ro/qcom-battmgr-bat/type"
+printf '0\n' >"$pmic_dir/ro/qcom-battmgr-bat/charge_control_start_threshold"
 printf '100\n' >"$pmic_dir/ro/qcom-battmgr-bat/charge_control_end_threshold"
-chmod 0444 "$pmic_dir/ro/qcom-battmgr-bat/charge_control_end_threshold"
-ro_env=(OMARCHY_POWER_SUPPLY_PATH="$pmic_dir/ro" OMARCHY_BATTERY_STATE_DIR="$pmic_dir/ro-state" PATH="$pmic_dir/bin:$PATH")
-[[ $(env "${ro_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "read-only threshold still reports status"
-if (( EUID != 0 )); then
-  ! env "${ro_env[@]}" "$ROOT/bin/omarchy-battery-limit" on 2>/dev/null || fail "read-only threshold fails cleanly on write"
+chmod 0444 "$pmic_dir/ro/qcom-battmgr-bat/charge_control_start_threshold" "$pmic_dir/ro/qcom-battmgr-bat/charge_control_end_threshold"
+
+elevate_log=$pmic_dir/elevate.log
+cat >"$pmic_dir/ro-stubs/sudo" <<'STUB'
+#!/bin/bash
+if [[ $1 == "-n" && $2 == "-l" ]]; then
+  [[ -n ${TEST_SUDO_GRANT:-} ]] && echo "    Options: !authenticate"
+  exit 0
 fi
-chmod 0644 "$pmic_dir/ro/qcom-battmgr-bat/charge_control_end_threshold"
-pass "omarchy-battery-limit handles charging_enabled bypass, rejects symlinks and peripherals, and guards read-only nodes"
+flag=""
+if [[ $1 == "-n" ]]; then flag=" -n"; shift; fi
+echo "sudo$flag $(basename "$1") $2" >>"$ELEVATE_LOG"
+chmod 0644 "$OMARCHY_POWER_SUPPLY_PATH"/qcom-battmgr-bat/charge_control_*_threshold
+rc=0
+"$OMARCHY_PATH/bin/$(basename "$1")" "${@:2}" || rc=$?
+chmod 0444 "$OMARCHY_POWER_SUPPLY_PATH"/qcom-battmgr-bat/charge_control_*_threshold
+exit "$rc"
+STUB
+cat >"$pmic_dir/ro-stubs/pkexec" <<'STUB'
+#!/bin/bash
+echo "pkexec $(basename "$1") $2" >>"$ELEVATE_LOG"
+if [[ -n ${TEST_PKEXEC_CANCEL:-} ]]; then
+  exit 126
+fi
+chmod 0644 "$OMARCHY_POWER_SUPPLY_PATH"/qcom-battmgr-bat/charge_control_*_threshold
+rc=0
+"$OMARCHY_PATH/bin/$(basename "$1")" "${@:2}" || rc=$?
+chmod 0444 "$OMARCHY_POWER_SUPPLY_PATH"/qcom-battmgr-bat/charge_control_*_threshold
+exit "$rc"
+STUB
+chmod +x "$pmic_dir/ro-stubs/sudo" "$pmic_dir/ro-stubs/pkexec"
+
+ro_env=(OMARCHY_PATH="$ROOT" OMARCHY_POWER_SUPPLY_PATH="$pmic_dir/ro" OMARCHY_BATTERY_STATE_DIR="$pmic_dir/ro-state" ELEVATE_LOG="$elevate_log" PATH="$pmic_dir/ro-stubs:$pmic_dir/bin:$PATH")
+[[ $(env "${ro_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "read-only threshold still reports status"
+
+if (( EUID != 0 )); then
+  : >"$elevate_log"
+  env "${ro_env[@]}" TEST_SUDO_GRANT=1 "$ROOT/bin/omarchy-battery-limit" on </dev/null
+  [[ $(<"$elevate_log") == "sudo -n omarchy-battery-limit-write on" ]] || fail "passwordless sudoers grant uses sudo -n without prompting" "$(cat "$elevate_log")"
+  [[ $(<"$pmic_dir/ro/qcom-battmgr-bat/charge_control_end_threshold") == "80" ]] || fail "elevated sudo -n write updates end threshold to 80"
+  [[ $(<"$pmic_dir/ro/qcom-battmgr-bat/charge_control_start_threshold") == "75" ]] || fail "elevated sudo -n write updates start threshold to 75"
+
+  : >"$elevate_log"
+  env "${ro_env[@]}" "$ROOT/bin/omarchy-battery-limit" once </dev/null
+  [[ $(<"$elevate_log") == "pkexec omarchy-battery-limit-write off" ]] || fail "without sudoers grant, non-interactive desktop toggle falls back to pkexec" "$(cat "$elevate_log")"
+  [[ $(<"$pmic_dir/ro/qcom-battmgr-bat/charge_control_end_threshold") == "100" ]] || fail "pkexec fallback raises end threshold to 100"
+  [[ -f $pmic_dir/ro-state/top-up-once ]] || fail "top-up-once stays under the user's state directory"
+
+  rm -f "$pmic_dir/ro-state/top-up-once"
+  : >"$elevate_log"
+  ! env "${ro_env[@]}" TEST_PKEXEC_CANCEL=1 "$ROOT/bin/omarchy-battery-limit" once </dev/null 2>/dev/null || fail "cancelled pkexec fails cleanly"
+  [[ ! -e $pmic_dir/ro-state/top-up-once ]] || fail "cancelled pkexec does not write top-up-once"
+fi
+chmod 0644 "$pmic_dir/ro/qcom-battmgr-bat/charge_control_start_threshold" "$pmic_dir/ro/qcom-battmgr-bat/charge_control_end_threshold"
+
+# Validate sudoers drop-in syntax and helper argument bounds.
+! "$ROOT/bin/omarchy-battery-limit-write" bogus >/dev/null 2>&1 || fail "omarchy-battery-limit-write rejects invalid arguments"
+if command -v visudo >/dev/null 2>&1; then
+  visudo -cf "$ROOT/etc/sudoers.d/omarchy-battery-limit" >/dev/null || fail "etc/sudoers.d/omarchy-battery-limit passes visudo"
+fi
+pass "omarchy-battery-limit handles charging_enabled bypass, rejects symlinks and peripherals, and elevates desktop sysfs writes"
 
 # omarchy-battery-usage soak wizard: heavy load, light load, deep sleep, and standby from full.
 usage_dir=$(mktemp -d)
