@@ -13,3 +13,10 @@ hl.layer_rule({
   blur = true,
   ignore_alpha = 0.3,
 })
+
+-- The bar, dock and notification layers stay mapped, so live blur behind them
+-- runs on every frame. Transient layers keep live blur.
+hl.layer_rule({
+  match = { namespace = "^omarchy-(bar|dock|notifications)$" },
+  xray = true,
+})
