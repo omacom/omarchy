@@ -288,11 +288,13 @@ sed -e 's/wait_seconds=60/wait_seconds=0.2/' -e 's/wait_seconds=30/wait_seconds=
 chmod +x "$watchdog_bin"
 cat >"$fake_bin/omarchy-shell" <<'SH'
 #!/bin/bash
-[[ ${OMARCHY_TEST_IPC_HEALTHY:-0} == 1 ]]
+[[ ${OMARCHY_TEST_IPC_HEALTHY:-0} == 1 ]] || exit 1
+echo ping >&3
 SH
 cat >"$fake_bin/systemd-run" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_RECOVERY_LOG"
+echo recovery >&3
 SH
 chmod +x "$fake_bin/omarchy-shell" "$fake_bin/systemd-run"
 export OMARCHY_TEST_RECOVERY_LOG="$test_tmp/recovery.log"
@@ -308,11 +310,24 @@ pass "closing the shell heartbeat pipe does not request recovery"
 [[ ! -s $OMARCHY_TEST_RECOVERY_LOG ]] || fail "watchdog restarts a shell that sends heartbeats"
 pass "heartbeats keep the watchdog asleep without IPC probes"
 
-sleep 0.35 | PATH="$fake_bin:$PATH" OMARCHY_TEST_IPC_HEALTHY=1 "$watchdog_bin"
+# Keep stdin open until the probe or recovery stub reports the observed
+# action on a separate pipe. EOF before the first timeout means shutdown.
+await_watchdog() {
+  local healthy=$1 expected=$2 event input pid
+  coproc WATCHDOG { PATH="$fake_bin:$PATH" OMARCHY_TEST_IPC_HEALTHY=$healthy "$watchdog_bin" 3>&1; }
+  pid=$WATCHDOG_PID
+  input=${WATCHDOG[1]}
+  IFS= read -r -t 10 event <&"${WATCHDOG[0]}" || event=timeout
+  exec {input}>&-
+  wait "$pid"
+  [[ $event == "$expected" ]] || fail "expected watchdog $expected, got $event"
+}
+
+await_watchdog 1 ping
 [[ ! -s $OMARCHY_TEST_RECOVERY_LOG ]] || fail "watchdog restarts a shell whose IPC still responds"
 pass "a delayed heartbeat alone does not restart the shell"
 
-sleep 0.35 | PATH="$fake_bin:$PATH" "$watchdog_bin"
+await_watchdog 0 recovery
 [[ $(wc -l <"$OMARCHY_TEST_RECOVERY_LOG") == 1 ]] || fail "watchdog does not request exactly one recovery"
 grep -Fx -- "--user --collect --unit=omarchy-shell-watchdog-recovery $ROOT/bin/omarchy-restart-shell" \
   "$OMARCHY_TEST_RECOVERY_LOG" >/dev/null || fail "watchdog does not recover outside the shell's process tree"
