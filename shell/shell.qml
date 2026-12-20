@@ -101,6 +101,7 @@ ShellRoot {
   property bool pluginReloadPending: false
   property bool localPluginNeedsReload: false
   property bool sessionLocked: false
+  onSessionLockedChanged: Commons.OsdState.setSessionLocked(sessionLocked)
   property string _sessionLockPublisherId: ""
 
   Timer {
