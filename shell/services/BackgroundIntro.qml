@@ -569,12 +569,15 @@ Item {
       id: panel
       required property var modelData
       readonly property var frame: root.themeFrames[modelData.name]
-      // A restart has no frozen desktop frame yet. Resolve the canonical still
-      // for this output, including any responsive SVG or aspect variant.
-      readonly property bool resolveStill: !frame && !!root.themeBackground
-        && ((root.cover && !root.themeToken) || /\.svg$/i.test(root.themeBackground))
-      readonly property int coverImageStatus: resolveStill && coverResolver.ready && !coverResolver.resolvedPath
-        ? Image.Error : resolvedFrame.status
+      readonly property bool resolveCover: !frame && root.themeBackground !== "" &&
+        ((root.cover && !root.themeToken) || /\.svg$/i.test(root.themeBackground))
+      readonly property var wallpaper: frame || coverResolver
+      readonly property int coverImageStatus: {
+        if (frame) return resolvedFrame.status
+        if (!resolveCover) return plainFrame.status
+        if (!coverResolver.ready) return Image.Loading
+        return coverResolver.resolvedPath ? resolvedFrame.status : Image.Error
+      }
       property int coverFrames: 0
       onFrameChanged: coverFrames = 0
       onCoverImageStatusChanged: coverFrames = 0
@@ -593,6 +596,15 @@ Item {
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       WlrLayershell.namespace: "omarchy-background"
+
+      // A restart can need a cover before the desktop has a resolved frame.
+      BackgroundResolver {
+        id: coverResolver
+        canonicalPath: panel.resolveCover ? root.themeBackground : ""
+        screenWidth: panel.modelData.width
+        screenHeight: panel.modelData.height
+        devicePixelRatio: panel.modelData.devicePixelRatio
+      }
 
       Rectangle {
         anchors.fill: parent
@@ -625,39 +637,36 @@ Item {
           }
         }
 
-        BackgroundResolver {
-          id: coverResolver
-          canonicalPath: panel.resolveStill ? root.themeBackground : ""
-          screenWidth: panel.modelData.width
-          screenHeight: panel.modelData.height
-          devicePixelRatio: panel.modelData.devicePixelRatio
+        Image {
+          id: plainFrame
+          anchors.fill: parent
+          source: !panel.frame && !panel.resolveCover && root.themeBackground ? Util.fileUrl(root.themeBackground) : ""
+          sourceSize: {
+            var w = Math.ceil((parent.width || modelData.width) * modelData.devicePixelRatio)
+            var h = Math.ceil((parent.height || modelData.height) * modelData.devicePixelRatio)
+            var native = root.themeNativeSize
+            return native && (native.width < w || native.height < h) ? Qt.size(native.width, native.height) : Qt.size(w, h)
+          }
+          fillMode: Image.PreserveAspectCrop
+          asynchronous: true
+          cache: false
         }
 
         WallpaperImage {
           id: resolvedFrame
           anchors.fill: parent
-          readonly property var settings: panel.frame || coverResolver
-          visible: path !== ""
-          path: panel.frame ? panel.frame.path : panel.resolveStill
-            ? (coverResolver.ready ? coverResolver.resolvedPath : "") : root.themeBackground
-          sourceVersion: panel.frame ? panel.frame.version : 0
-          fill: settings.fill
-          backdrop: settings.backdrop
-          fillColor: settings.fillColor
-          focalX: settings.focalX
-          focalY: settings.focalY
-          responsiveRaster: settings.responsiveRaster
-          // One-shot transition snapshots are unlinked once settled.
-          cache: !!panel.frame
-          decodeSize: {
-            if (panel.frame) return panel.frame.decodeSize
-            const w = Math.ceil((parent.width || modelData.width) * modelData.devicePixelRatio)
-            const h = Math.ceil((parent.height || modelData.height) * modelData.devicePixelRatio)
-            const native = panel.resolveStill ? null : root.themeNativeSize
-            return native && (native.width < w || native.height < h) ? Qt.size(native.width, native.height) : Qt.size(w, h)
-          }
+          visible: !!panel.frame || (panel.resolveCover && coverResolver.ready)
+          path: panel.frame ? panel.frame.path : (panel.resolveCover && coverResolver.ready ? coverResolver.resolvedPath : "")
+          sourceVersion: panel.frame ? panel.frame.version : coverResolver.resolveVersion
+          fill: panel.wallpaper.fill
+          backdrop: panel.wallpaper.backdrop
+          fillColor: panel.wallpaper.fillColor
+          focalX: panel.wallpaper.focalX
+          focalY: panel.wallpaper.focalY
+          responsiveRaster: panel.wallpaper.responsiveRaster
+          decodeSize: panel.frame ? panel.frame.decodeSize : Qt.size(0, 0)
           useSourceSizeCap: true
-          constrainDecode: true
+          constrainDecode: !!panel.frame
         }
 
         EdgeMist {

@@ -81,7 +81,9 @@ bgdir = os.path.join(theme, "backgrounds")
 # A dev-linked built-in theme takes its artwork from the installed package.
 builtins = os.path.join(os.environ["OMARCHY_PATH"], "themes")
 if os.path.dirname(os.path.realpath(theme)) == os.path.realpath(builtins) and not os.path.isdir(bgdir):
-  packaged = os.environ.get("OMARCHY_PACKAGED_THEMES_PATH", builtins)
+  packaged = os.environ.get("OMARCHY_PACKAGED_THEMES_PATH") or subprocess.check_output(
+    ["omarchy-theme-dir", "--packaged-root"], text=True
+  ).rstrip("\n")
   bgdir = os.path.join(packaged, os.path.basename(os.path.realpath(theme)), "backgrounds")
 render_directory = tempfile.TemporaryDirectory(prefix="look-backgrounds-")
 names = [name for name in os.listdir(bgdir)
@@ -102,11 +104,10 @@ if not images:
 preview_image = None
 for name in images:
   image = os.path.abspath(os.path.join(bgdir, name))
+  is_svg = name.lower().endswith(".svg")
   try:
-    # Constrain the raster before allocation, not after reading its pixels.
-    # Keep the SVG's aspect and base directory for linked image resources.
-    vector = name.lower().endswith(".svg")
-    if vector:
+    # Bound the raster before allocation and resolve linked images relative to the SVG.
+    if is_svg:
       rendered = os.path.join(render_directory.name, name + ".png")
       subprocess.run(
         ["rsvg-convert", "--width", "1920", "--height", "1080", "--keep-aspect-ratio", "-o", rendered, image],
@@ -126,7 +127,7 @@ for name in images:
     continue
   if preview_image is None:
     preview_image = image
-  if not vector and (w < 1920 or h < 1080):
+  if not is_svg and (w < 1920 or h < 1080):
     problems.append(f"backgrounds/{name} is {w}x{h}, under 1920x1080, so it will look blurry")
   if mode == "dark" and mean > 0.65:
     problems.append(f"backgrounds/{name} is bright (mean {mean:.2f}) for a dark theme; light text on it will be hard to read")
