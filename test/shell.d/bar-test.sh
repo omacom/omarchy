@@ -49,6 +49,22 @@ assertDeepEqual(bar.notchFit(40, 100, 40, 80, 20), { begin: true, box: true, end
 assertDeepEqual(bar.notchFit(39, 99, 40, 80, 20), { begin: false, box: true, end: false }, 'the clock stays when only its neighbours overflow')
 assertDeepEqual(bar.notchFit(40, 79, 40, 80, 20), { begin: true, box: false, end: false }, 'a crowded right side leaves the left side alone')
 assertEqual(bar.pickDrawnSlot([{ ...drawn, enabled: false }, drawn]), drawn, 'a crowded copy cannot steal a panel from a visible one')
+assertEqual(
+  bar.pickPanelSlot([
+    { slot: { ...drawn, id: 'crowded', enabled: false }, screenName: 'eDP-1', opened: false },
+    { slot: { ...drawn, id: 'external' }, screenName: 'DP-1', opened: false }
+  ], 'eDP-1').id,
+  'external',
+  'pickPanelSlot skips a crowded disabled copy on the focused screen in favour of a drawn copy'
+)
+assertEqual(
+  bar.pickPanelSlot([
+    { slot: { ...drawn, id: 'crowded-open', enabled: false }, screenName: 'eDP-1', opened: true },
+    { slot: { ...drawn, id: 'external' }, screenName: 'DP-1', opened: false }
+  ], 'eDP-1').id,
+  'crowded-open',
+  'pickPanelSlot still reaches an already open panel even if crowding later disabled its slot'
+)
 
 // The bar drops its input under a real fullscreen window on its workspace, so
 // the window gets the clicks along the edge; a maximized one keeps the bar.
@@ -218,6 +234,21 @@ assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 330 }, false), { r
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 150 }, false, null, 150), { region: 'centerBegin', after: true }, 'across a notch, a drop at its left edge starts an empty centerBegin')
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 326 }, false, null, 150), { slot: boxClock, after: false }, 'a notch drop near the start of the box lands before its clock')
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 410 }, false), { region: 'centerEnd', after: false }, 'beside the box with centerEnd empty, a drop starts centerEnd')
+// Crowded center neighbours stay out of reach so drops cannot land in hidden sections.
+const trayRight = dropRow({ id: 'tray' }, 'right', 430, 40)
+const notchBegin = dropRow(indicatorsSlot, 'centerBegin', 110, 40)
+const notchEnd = dropRow(weatherSlot, 'centerEnd', 400, 25)
+assertDeepEqual(bar.centerDropTarget([menu, clock, trayRight], box, { x: 410 }, false, null, 150, true, false), { slot: trayRight.slot, after: false }, 'a drop past the box skips a crowded centerEnd and lands on the right section')
+assertDeepEqual(bar.centerDropTarget([menu, notchBegin, clock], box, { x: 410 }, false, null, 150, true, false), { slot: menuSlot, after: true }, 'a hidden centerEnd never bounces a drop across the notch into a visible centerBegin widget')
+assertDeepEqual(bar.centerDropTarget([menu, clock, notchEnd, trayRight], box, { x: 140 }, false, null, 150, false, true), { slot: menuSlot, after: true }, 'a drop left of the notch skips a crowded centerBegin and never jumps to a visible centerEnd widget')
+assertDeepEqual(bar.centerDropTarget([clock, notchEnd], box, { x: 140 }, false, null, 150, false, true), null, 'a hidden centerBegin with no left widgets does not jump across the notch to centerEnd')
+assertDeepEqual(bar.centerDropTarget([notchBegin, clock], box, { x: 410 }, false, null, 150, true, false), null, 'a hidden centerEnd with no right widgets does not jump across the notch to centerBegin')
+assertDeepEqual(bar.centerDropTarget([menu, clock, trayRight], box, { x: 320 }, false, null, 150, false, true), { slot: boxClock, after: false }, 'in the notch gap with centerBegin hidden, a drop near the box lands before its clock')
+assertEqual(bar.centerDropTarget([clock], box, { x: 410 }, false, null, 150, false, false), null, 'off the box with both neighbours hidden and no outer widgets, no drop lands')
+assertDeepEqual(bar.centerDropTarget([clock], box, { x: 350 }, false, null, 150, false, false), { slot: boxClock, after: false }, 'over the box with both neighbours hidden, a drop still lands in the box')
+assertDeepEqual(bar.centerDropTarget([menu, notchBegin, trayRight], box, { x: 360 }, false, null, 150, true, false, false), { slot: trayRight.slot, after: false }, 'when the center box is hidden, a drop over its span lands on the right section rather than in the hidden box')
+assertEqual(bar.centerDropTarget([notchBegin], box, { x: 420 }, false, null, 150, true, false, false), null, 'when the center box is hidden, a drop on the right side never crosses the notch into centerBegin')
+assertDeepEqual(bar.centerDropTarget([menu, notchBegin, trayRight], box, { x: 145 }, false, null, 150, true, false, false), { slot: indicatorsSlot, after: true }, 'when only the right side is crowded out, drops left of the notch still reach centerBegin')
 // The box grows to take in a widget dropped from outside; over the room it
 // has opened, the drop still lands in the box.
 const grown = { x: 320, y: 0, width: 100, height: 26 }

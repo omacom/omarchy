@@ -545,12 +545,14 @@ Item {
     centerBoxes = centerBoxes.filter(function(item) { return item !== box })
   }
 
-  // The center box drawn on a bar surface. Each surface declares one in the
-  // middle of the bar and one beside the right section, and draws one of them.
+  // The center box on a bar surface. Each surface declares one in the middle
+  // of the bar and one beside the right section, and activates one of them.
+  // Kept even while crowding hides it so drop targeting still knows the notch
+  // boundary between the two sides.
   function centerBoxFor(window) {
     for (var i = 0; i < centerBoxes.length; i++) {
       var box = centerBoxes[i]
-      if (box && box.active && box.enabled && root.sameWindow(box.window, window)) return box
+      if (box && box.active && root.sameWindow(box.window, window)) return box
     }
     return null
   }
@@ -923,11 +925,22 @@ Item {
   // Nth panel icon the user can see rather than the Nth layout entry.
   // One-based, because it exists for hotkeys; anything else lands on no slot.
   //
-  // Counting any bar surface is enough: every monitor lays its bar out from the
-  // one layout, and summoning the id routes through pickPanelSlot, which opens
-  // the focused monitor's copy whichever surface was counted.
+  // Count the focused monitor's bar when it has one, since notch crowding can
+  // hide center sections on that screen alone; fall back to any bar surface
+  // when the focused monitor has no bar of its own.
+  function focusedBarWindow() {
+    var focused = focusedScreenName()
+    if (!focused) return null
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      var win = slotWindow(slot)
+      if (win && win.screen && String(win.screen.name || "") === focused) return win
+    }
+    return null
+  }
+
   function panelWidgetIdAt(region, index) {
-    var slots = panelNavigationSlots(String(region || ""), null)
+    var slots = panelNavigationSlots(String(region || ""), focusedBarWindow())
     var slot = slots[Math.round(Number(index)) - 1]
     return slot ? String(slot.moduleName || "") : ""
   }
@@ -1124,7 +1137,17 @@ Item {
     if (drawer) return drawer
     var onBar = candidates.filter(function(row) { return row.region !== "tray" })
     var box = sourceWindow ? root.centerBoxFor(sourceWindow) : null
-    return BarModel.centerDropTarget(onBar, root.centerBoxDropRect(box), scenePoint, root.vertical, sourceSlot, root.centerBeginEdge(box))
+    return BarModel.centerDropTarget(
+      onBar,
+      root.centerBoxDropRect(box),
+      scenePoint,
+      root.vertical,
+      sourceSlot,
+      root.centerBeginEdge(box),
+      box ? box.allowBegin : true,
+      box ? box.allowEnd : true,
+      box ? box.enabled : true
+    )
   }
 
   // Where a drop lands in the tray's drawer section on a bar surface, in
@@ -2692,10 +2715,41 @@ Item {
     readonly property bool aroundNotch: !root.vertical && !besideRight && notchSpan > 0
     readonly property real notchStart: Math.round((width - notchSpan) / 2) - Style.space(4)
     readonly property real notchEnd: Math.round((width + notchSpan) / 2) + Style.space(4)
+    readonly property bool dragHere: active && !!root.barDragSource && root.sameWindow(root.barDragWindow, window)
 
     // Keep measuring crowded sections. Making a list invisible releases its
     // widgets, shrinking it to zero and making it fit again on the next frame.
-    readonly property var fit: aroundNotch ? BarModel.notchFit(notchStart - leftEnd, rightStart - notchEnd, beginList.width, centerBox.width, endList.width) : null
+    // Hold the fit steady while a drag is opening spacers on this bar so a
+    // spacer cannot hide its own section and yank the drop target out from
+    // under the pointer.
+    readonly property var liveFit: aroundNotch ? BarModel.notchFit(notchStart - leftEnd, rightStart - notchEnd, beginList.width, centerBox.width, endList.width) : null
+    property var fit: null
+
+    function sameFit(a, b) {
+      if (a === b) return true
+      if (!a || !b) return false
+      return a.begin === b.begin && a.box === b.box && a.end === b.end
+    }
+
+    function syncFit(force) {
+      if (!force && aroundNotch && dragHere && fit !== null) return
+      var next = liveFit
+      if (!sameFit(fit, next)) {
+        fit = next
+        if (dragHere) root.clearBarDrag()
+      }
+    }
+
+    Component.onCompleted: syncFit(true)
+    onAroundNotchChanged: syncFit(true)
+    onWidthChanged: syncFit(true)
+    onNotchSpanChanged: {
+      syncFit(true)
+      root.noteWidgetsMoved()
+    }
+    onDragHereChanged: syncFit(false)
+    onLiveFitChanged: syncFit(false)
+    onFitChanged: root.noteWidgetsMoved()
 
     implicitWidth: root.vertical ? root.barSize : beginList.width + centerBox.width + endList.width
     implicitHeight: root.vertical ? beginList.height + centerBox.height + endList.height : root.barSize
@@ -2735,6 +2789,8 @@ Item {
       active: sections.active
       fixedEdge: sections.besideRight ? "end" : (sections.aroundNotch ? "start" : "center")
       beginGap: sections.aroundNotch ? sections.notchEnd - sections.notchStart : 0
+      allowBegin: beginList.enabled
+      allowEnd: endList.enabled
       crossSize: root.vertical ? sections.width : sections.height
       x: root.vertical ? 0 : (sections.besideRight ? beginList.width : (sections.aroundNotch ? sections.notchEnd : Math.round((sections.width - width) / 2)))
       y: root.vertical ? Math.round((sections.height - height) / 2) : 0
@@ -2757,6 +2813,9 @@ Item {
     // How far before the box centerBegin's inner end is, across a display
     // notch, or 0 where centerBegin meets the box.
     property real beginGap: 0
+    // False when crowding hides the neighbouring section, keeping drops out of it.
+    property bool allowBegin: true
+    property bool allowEnd: true
     // The bar's thickness: the least length along the bar a drop into the
     // box reaches.
     property real crossSize: 0
@@ -2784,7 +2843,7 @@ Item {
     }
 
     DropOutline {
-      visible: box.dragHere
+      visible: box.dragHere && box.enabled
       length: box.extent
       dropInto: box.dropInto
       x: root.vertical ? Math.round((box.width - across) / 2) : 0
