@@ -15,6 +15,8 @@ Item {
   property var viewScreen: null
   property var preparedBackground: null
   readonly property var resolution: preparedBackground || backgroundResolver
+  property string backgroundVersionPrefix: "v"
+  property size wallpaperDecodeSize: Qt.size(0, 0)
   property bool fingerprintConfigured: false
   property bool fingerprintUnavailable: false
   property bool authenticatingPassword: false
@@ -24,6 +26,7 @@ Item {
   property bool loadBackground: true
   property string passwordText: ""
   property bool syncingPasswordText: false
+  property bool viewReady: false
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -84,6 +87,16 @@ Item {
   }
 
   onPasswordTextChanged: syncPasswordText()
+  // Shake on a wrong password, not on initial construction or reset to 0.
+  onFailedAttemptsChanged: {
+    if (!viewReady) return
+    if (failedAttempts > 0 && !Style.reduceMotion) {
+      shakeAnimation.restart()
+    } else {
+      shakeAnimation.stop()
+      shakeTransform.x = 0
+    }
+  }
   onInputEnabledChanged: {
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
@@ -93,6 +106,7 @@ Item {
   // when the keyboard returns, so typing went nowhere until the field was clicked.
   Window.onActiveFocusItemChanged: Qt.callLater(restorePasswordFocus)
   Component.onCompleted: {
+    viewReady = true
     syncPasswordText()
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
@@ -136,10 +150,17 @@ Item {
       fillColor: root.resolution.fillColor
       focalX: root.resolution.focalX
       focalY: root.resolution.focalY
-      rasterScale: root.resolution.rasterScale
+      responsiveRaster: root.resolution.responsiveRaster
+      versionPrefix: root.backgroundVersionPrefix
+      // Decode only once sized, at the lock's own size: an unsized first
+      // request decoded the file at its native resolution, then again once
+      // sized. That size is what the lock service keeps decoded ahead of the
+      // lock, so the first frame has the wallpaper.
       cached: true
       constrainDecode: true
-      decodeSize: Qt.size(Math.round(width * Screen.devicePixelRatio), Math.round(height * Screen.devicePixelRatio))
+      decodeSize: root.wallpaperDecodeSize.width > 0 && root.wallpaperDecodeSize.height > 0
+        ? root.wallpaperDecodeSize
+        : Qt.size(Math.round(width * Screen.devicePixelRatio), Math.round(height * Screen.devicePixelRatio))
       // The blur MultiEffect needs a texture provider; a composed Item only
       // becomes one through a layer.
       layer.enabled: !video
@@ -172,6 +193,21 @@ Item {
       borderSpec: root.inputBorderSpec
       radius: Style.cornerRadius
       clip: true
+
+      transform: Translate {
+        id: shakeTransform
+
+        // A head shaking no: four swings that die down, 250ms in all.
+        SequentialAnimation on x {
+          id: shakeAnimation
+          running: false
+          NumberAnimation { to: -14; duration: Style.duration(45); easing.type: Easing.OutQuad }
+          NumberAnimation { to: 12; duration: Style.duration(65); easing.type: Easing.InOutSine }
+          NumberAnimation { to: -8; duration: Style.duration(55); easing.type: Easing.InOutSine }
+          NumberAnimation { to: 4; duration: Style.duration(45); easing.type: Easing.InOutSine }
+          NumberAnimation { to: 0; duration: Style.duration(40); easing.type: Easing.OutQuad }
+        }
+      }
 
       TextInput {
         id: passwordInput

@@ -12,6 +12,7 @@ Item {
   id: root
 
   property var shell: null
+  property var publishSessionLocked: null
   property string omarchyPath: ""
 
   readonly property string home: Quickshell.env("HOME")
@@ -64,6 +65,13 @@ Item {
   property bool strandedLockResolved: false
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
+  readonly property bool sessionLocked: locked || strandedLock
+  function syncSessionLocked() {
+    if (typeof publishSessionLocked === "function") publishSessionLocked(currentlyLocked() || strandedLock)
+  }
+  onSessionLockedChanged: syncSessionLocked()
+  onLockRequestedChanged: syncSessionLocked()
+  onPublishSessionLockedChanged: syncSessionLocked()
 
   // Decisions read the lock state afresh. A property binding that missed a change
   // notification once reported locked after an unlock, and a lock request before
@@ -245,19 +253,33 @@ Item {
     resetAuthenticationState()
     idleBlankTimer.stop()
     sessionLock.locked = false
+    syncSessionLocked()
     logEvent("unlocked")
     runWake()
   }
 
   function armBlankTimer(delayMs) {
-    idleBlankTimer.interval = delayMs || idleBlankTimer.idleMs
-    idleBlankTimer.armedAt = Date.now()
+    var now = Date.now()
+    var targetMs = delayMs || idleBlankTimer.idleMs
+    if (idleBlankTimer.running && idleBlankTimer.armedAt > 0) {
+      var elapsedMs = now - idleBlankTimer.armedAt
+      if (elapsedMs > idleBlankTimer.interval + 2000) targetMs = Math.max(targetMs, idleBlankTimer.resumeMs)
+      else if (elapsedMs >= 0 && idleBlankTimer.interval - elapsedMs > targetMs) return
+    }
+    idleBlankTimer.interval = targetMs
+    idleBlankTimer.armedAt = now
     idleBlankTimer.restart()
   }
 
-  function runWake() {
+  function runWake(delayMs) {
+    if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
+        && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
+      fingerprintResumeTimer.stop()
+      fingerprintSleptWhilePaused = true
+      delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
+    }
     if (!wakeProcess.running) wakeProcess.running = true
-    if (lockRequested) armBlankTimer()
+    if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
     nudgeFingerprint()
   }
@@ -376,12 +398,16 @@ Item {
     passwordPam.respond(pendingPassword)
   }
 
+  // onError and onCompleted can both fire; settle each password attempt once
+  // and always clear pendingPassword even if the lock was already dismissed.
   function handlePasswordFailure() {
-    if (!lockRequested) return
+    if (!authenticatingPassword) return
 
     authenticatingPassword = false
-    enteredPassword = ""
     pendingPassword = ""
+    if (!lockRequested) return
+
+    enteredPassword = ""
     failedAttempts += 1
     failureMessage = I18n.t("lock.authenticationFailed").arg(I18n.formatNumber(failedAttempts))
     runWake()
@@ -510,10 +536,13 @@ Item {
         id: lockView
         anchors.fill: parent
         viewScreen: lockSurface.screen
-        preparedBackground: root.preloadedBackground(lockSurface.screen)
+        preparedBackground: wallpaperRequest.resolution || root.preloadedBackground(lockSurface.screen)
+        readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
         backgroundPath: root.backgroundPath
         videoPosterPath: root.videoPosterPath
-        backgroundVersion: root.backgroundVersion
+        backgroundVersion: wallpaperRequest.version
+        backgroundVersionPrefix: wallpaperRequest.versionPrefix
+        wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
         authenticatingPassword: root.authenticatingPassword
@@ -548,10 +577,13 @@ Item {
     LockView {
       anchors.fill: parent
       viewScreen: previewWindow.screen
-      preparedBackground: root.preloadedBackground(previewWindow.screen)
+      preparedBackground: wallpaperRequest.resolution || root.preloadedBackground(previewWindow.screen)
+      readonly property var wallpaperRequest: root.lockWallpaperRequest(previewWindow.screen, width, height)
       backgroundPath: root.backgroundPath
       videoPosterPath: root.videoPosterPath
-      backgroundVersion: root.backgroundVersion
+      backgroundVersion: wallpaperRequest.version
+      backgroundVersionPrefix: wallpaperRequest.versionPrefix
+      wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
       authenticatingPassword: false
@@ -578,12 +610,19 @@ Item {
     onPamMessage: root.respondToPasswordPrompt()
 
     onCompleted: function(result) {
-      root.authenticatingPassword = false
-      root.pendingPassword = ""
-
-      if (!root.lockRequested) return
-      if (result === PamResult.Success) root.finishUnlock()
-      else root.handlePasswordFailure()
+      if (!root.authenticatingPassword) return
+      if (!root.lockRequested) {
+        root.authenticatingPassword = false
+        root.pendingPassword = ""
+        return
+      }
+      if (result === PamResult.Success) {
+        root.authenticatingPassword = false
+        root.pendingPassword = ""
+        root.finishUnlock()
+      } else {
+        root.handlePasswordFailure()
+      }
     }
 
     onError: function(error) {
@@ -609,9 +648,16 @@ Item {
     }
   }
 
-  // Resolve and decode each screen's actual variant before locking. The lock
-  // view consumes this same resolution and cached URL/size/fill, so neither
-  // metadata resolution nor a cold image decode holds up its first frame.
+  // The desktop background service already decodes and caches still wallpapers
+  // per output at physical screen size. Sharing that cache entry per output
+  // avoids decoding the wallpaper twice at startup and on theme changes, and
+  // avoids holding a second copy in RAM. Video posters, in-place overwrites,
+  // outputs without a desktop panel, and sessions without the background
+  // service keep the hidden preload so suspend-after-lock still draws frame 1.
+  readonly property var backgroundService: {
+    var _ = root.shell ? root.shell.services : null
+    return root.shell ? root.shell.serviceFor("omarchy.background") : null
+  }
   readonly property string lockWallpaperPath: videoBackground ? videoPosterPath : backgroundPath
 
   function preloadedBackground(screen) {
@@ -623,6 +669,48 @@ Item {
     return null
   }
 
+  Connections {
+    target: root.backgroundService
+    function onDisplayedBackgroundChanged() {
+      root.refreshBackground()
+    }
+  }
+
+  function desktopStillEntry(screen) {
+    if (!screen || videoBackground || !backgroundPath) return null
+    if (!backgroundService || typeof backgroundService.stillCacheEntry !== "function") return null
+    return backgroundService.stillCacheEntry(screen, backgroundPath, backgroundSignature)
+  }
+
+  function desktopStillPending(screen) {
+    if (!screen || lockRequested || previewVisible || videoBackground || !backgroundPath) return false
+    if (!backgroundService || typeof backgroundService.stillPending !== "function") return false
+    if (readlinkProc.running) return true
+    return backgroundService.stillPending(screen, backgroundPath, backgroundSignature)
+  }
+
+  function lockWallpaperRequest(screen, fallbackWidth, fallbackHeight) {
+    var entry = desktopStillEntry(screen)
+    if (entry) {
+      return {
+        resolution: entry.resolution,
+        version: entry.version,
+        versionPrefix: "v",
+        width: entry.width,
+        height: entry.height,
+        shared: true
+      }
+    }
+    return {
+      resolution: null,
+      version: backgroundVersion,
+      versionPrefix: "lockv",
+      width: Math.round(fallbackWidth * (screen?.devicePixelRatio || 1)),
+      height: Math.round(fallbackHeight * (screen?.devicePixelRatio || 1)),
+      shared: false
+    }
+  }
+
   Variants {
     id: preloadVariants
     model: Quickshell.screens
@@ -630,6 +718,9 @@ Item {
     Item {
       id: preload
       required property var modelData
+      // Skip the hidden preload on outputs where the desktop background panel
+      // already owns this still (or is probing its native dimensions at startup).
+      readonly property bool desktopOwnsOutput: root.desktopStillEntry(modelData) !== null || root.desktopStillPending(modelData)
       property alias resolution: preloadResolver
       visible: false
       width: modelData.width
@@ -637,7 +728,7 @@ Item {
 
       BackgroundResolver {
         id: preloadResolver
-        canonicalPath: root.lockWallpaperPath
+        canonicalPath: preload.desktopOwnsOutput ? "" : root.lockWallpaperPath
         screenWidth: preload.modelData.width
         screenHeight: preload.modelData.height
         devicePixelRatio: preload.modelData.devicePixelRatio
@@ -654,12 +745,13 @@ Item {
           }
         }
         version: root.backgroundVersion
+        versionPrefix: "lockv"
         fill: preloadResolver.fill
         backdrop: preloadResolver.backdrop
         fillColor: preloadResolver.fillColor
         focalX: preloadResolver.focalX
         focalY: preloadResolver.focalY
-        rasterScale: preloadResolver.rasterScale
+        responsiveRaster: preloadResolver.responsiveRaster
         cached: true
         constrainDecode: true
         decodeSize: Qt.size(Math.round(preload.width * preload.modelData.devicePixelRatio), Math.round(preload.height * preload.modelData.devicePixelRatio))
@@ -708,9 +800,7 @@ Item {
         root.fingerprintSleptWhilePaused = true
         // A panel blanked before the sleep stays dark through the resume, and
         // opening the lid is no input that would light it.
-        if (!wakeProcess.running) wakeProcess.running = true
-        root.resumeFingerprint()
-        root.armBlankTimer(idleBlankTimer.resumeMs)
+        root.runWake(idleBlankTimer.resumeMs)
       } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
         stop()
       }
@@ -726,7 +816,7 @@ Item {
 
   Process {
     id: readlinkProc
-    command: ["bash", "-c", "path=$(readlink -f -- \"$1\") && printf '%s\\n%s\\n' \"$path\" \"$(stat -Lc %Y:%s -- \"$path\" 2>/dev/null)\"", "_", root.currentBackgroundLink]
+    command: ["bash", "-c", "path=$(readlink -f -- \"$1\") && printf '%s\\n%s\\n' \"$path\" \"$(stat -Lc '%y:%s:%i' -- \"$path\" 2>/dev/null)\"", "_", root.currentBackgroundLink]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
@@ -822,6 +912,11 @@ Item {
         root.armBlankTimer(resumeMs)
         return
       }
+      // Blank only once input is idle, so the next input, even a locked
+      // binding that never reaches the lock view, is an idle-to-active
+      // transition that wakes the reader. lockIdleMonitor blanks when the
+      // quiet window ends.
+      if (!lockIdleMonitor.isIdle) return
       // Only a password check in flight should hold the display up. The
       // fingerprint PAM stays armed for the whole lock, so gating on
       // `authenticating` here would keep the panel lit until unlock.
@@ -829,17 +924,23 @@ Item {
     }
   }
 
-  // Hyprland lights the panel for any key, but a bound key like volume never
-  // reaches the lock surface, so nothing re-arms the blank and the lock stays
-  // lit. Blank once input has been quiet for the run-up and no countdown is
-  // pending, so the resume run-up is left alone.
+  // Hyprland lights the panel for any key, but a bound key like volume or
+  // power never reaches the lock surface, so nothing re-arms the blank or
+  // resumes the paused reader. Blank once input has been quiet for the run-up
+  // and no countdown is pending, so the resume run-up is left alone; input
+  // after a blank wakes the reader through the usual wake path.
   IdleMonitor {
     id: lockIdleMonitor
     enabled: root.lockRequested
     timeout: idleBlankTimer.idleMs / 1000
     respectInhibitors: false
     onIsIdleChanged: {
-      if (isIdle && root.lockRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
+      if (!root.lockRequested) return
+      if (isIdle) {
+        if (!root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
+      } else if (root.fingerprintPaused) {
+        root.runWake()
+      }
     }
   }
 
@@ -939,6 +1040,12 @@ Item {
 
     function isLocked(): string {
       return root.currentlyLocked() ? "true" : "false"
+    }
+
+    function wake(): string {
+      if (!root.currentlyLocked()) return "unlocked"
+      root.runWake()
+      return "ok"
     }
 
     function status(): string {
