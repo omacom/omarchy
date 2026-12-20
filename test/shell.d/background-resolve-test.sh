@@ -226,6 +226,10 @@ cat >"$backgrounds/5-responsive.svg" <<'SVG'
 </svg>
 SVG
 ln -nsf "$backgrounds/5-responsive.svg" "$state/background"
+# Even the copy fallback must render the readable image, not fall back to a
+# solid color because another asset or subdirectory cannot be opened.
+touch "$backgrounds/private.txt"
+chmod 000 "$backgrounds/private.txt"
 
 output=$(resolve --fields --screen 200x200)
 rendered=$(fields_value path "$output")
