@@ -826,6 +826,7 @@ render_secure_boot_entries() {
 
   printf '%s
 ' "${entries[@]}" | sort >"$STORE/entries.new"
+  chmod 0644 "$STORE/entries.new"
   mv -f "$STORE/entries.new" "$STORE/entries"
 
   # Update restore journal / one-shot and loader.conf BEFORE deleting old entries
@@ -1055,6 +1056,7 @@ cmd_sync() {
   else
     : >"$STORE/entries.new"
   fi
+  chmod 0644 "$STORE/entries.new"
   mv -f "$STORE/entries.new" "$STORE/entries"
 
   # The restored root's entry is profile 0 of its image or not, depending on

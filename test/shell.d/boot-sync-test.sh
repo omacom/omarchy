@@ -984,3 +984,11 @@ sync_tight_esp >/dev/null || fail "sync runs once switch is active"
 ! grep -q '^snapshot-1	' "$test_tmp/store/entries" ||
   fail "once active, snapshot publishing returns to MAX_SNAPSHOTS" "$(cat "$test_tmp/store/entries")"
 pass "unfinished switch keeps recovery_snapshot published past MAX_SNAPSHOTS until active"
+
+# A hardened umask must not make the boot store's entries unreadable to the
+# user-run snapshot commands that parse it.
+new_machine
+(umask 077; sync_boot)
+[[ $(stat -c %a "$test_tmp/store/entries") == 644 ]] ||
+  fail "sync writes entries world-readable regardless of umask" "$(stat -c %a "$test_tmp/store/entries")"
+pass "sync publishes entries readable by the user-run snapshot commands"
