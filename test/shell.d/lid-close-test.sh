@@ -114,22 +114,23 @@ pass "undocked lid close does not lock when passwordless login is active"
   fail "undocked lid close with passwordless login still reconciles displays" "calls: ${calls[*]}"
 pass "undocked lid close with passwordless login still reconciles displays"
 
-# On Apple T2 Macs with a Touch Bar, lid close blanks appletb_backlight through
-# the shared omarchy-brightness-keyboard lock path (both undocked and docked),
-# while a replayed open-lid event never blanks it.
+# On Apple T2 Macs with a Touch Bar, lid close blanks appletb_backlight and
+# internal keyboard LEDs through the shared omarchy-brightness-keyboard lock
+# path with --if-lid-closed (both undocked and docked), while a replayed
+# open-lid event never invokes it.
 setup_scenario touchbar_undocked 0 1
 mkdir -p "$backlight_dir/appletb_backlight"
 run_lid_close
 
-[[ ${calls[0]} == "omarchy-system-lock" && ${calls[1]} == "omarchy-brightness-keyboard off" && ${calls[2]} == "omarchy-hyprland-monitor-clamshell" ]] ||
-  fail "undocked lid close blanks Touch Bar through omarchy-brightness-keyboard off" "calls: ${calls[*]}"
-pass "undocked lid close blanks Touch Bar through omarchy-brightness-keyboard off"
+[[ ${calls[0]} == "omarchy-system-lock" && ${calls[1]} == "omarchy-brightness-keyboard --if-lid-closed off" && ${calls[2]} == "omarchy-hyprland-monitor-clamshell" ]] ||
+  fail "undocked lid close blanks Touch Bar through omarchy-brightness-keyboard --if-lid-closed off" "calls: ${calls[*]}"
+pass "undocked lid close blanks Touch Bar through omarchy-brightness-keyboard --if-lid-closed off"
 
 setup_scenario touchbar_docked 0 0
 mkdir -p "$backlight_dir/appletb_backlight"
 run_lid_close
 
-[[ ${calls[*]} != *omarchy-system-lock* && ${calls[0]} == "omarchy-brightness-keyboard off" && ${calls[1]} == "omarchy-hyprland-monitor-clamshell" ]] ||
+[[ ${calls[*]} != *omarchy-system-lock* && ${calls[0]} == "omarchy-brightness-keyboard --if-lid-closed off" && ${calls[1]} == "omarchy-hyprland-monitor-clamshell" ]] ||
   fail "docked lid close blanks Touch Bar without locking the session" "calls: ${calls[*]}"
 pass "docked lid close blanks Touch Bar without locking the session"
 
