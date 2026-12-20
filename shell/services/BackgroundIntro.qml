@@ -569,7 +569,15 @@ Item {
       id: panel
       required property var modelData
       readonly property var frame: root.themeFrames[modelData.name]
-      readonly property int coverImageStatus: frame ? resolvedFrame.status : plainFrame.status
+      readonly property bool resolveCover: !frame && root.themeBackground !== "" &&
+        ((root.cover && !root.themeToken) || /\.svg$/i.test(root.themeBackground))
+      readonly property var wallpaper: frame || coverResolver
+      readonly property int coverImageStatus: {
+        if (frame) return resolvedFrame.status
+        if (!resolveCover) return plainFrame.status
+        if (!coverResolver.ready) return Image.Loading
+        return coverResolver.resolvedPath ? resolvedFrame.status : Image.Error
+      }
       property int coverFrames: 0
       onFrameChanged: coverFrames = 0
       onCoverImageStatusChanged: coverFrames = 0
@@ -588,6 +596,15 @@ Item {
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       WlrLayershell.namespace: "omarchy-background"
+
+      // A restart can need a cover before the desktop has a resolved frame.
+      BackgroundResolver {
+        id: coverResolver
+        canonicalPath: panel.resolveCover ? root.themeBackground : ""
+        screenWidth: panel.modelData.width
+        screenHeight: panel.modelData.height
+        devicePixelRatio: panel.modelData.devicePixelRatio
+      }
 
       Rectangle {
         anchors.fill: parent
@@ -623,7 +640,7 @@ Item {
         Image {
           id: plainFrame
           anchors.fill: parent
-          source: !panel.frame && root.themeBackground ? Util.fileUrl(root.themeBackground) : ""
+          source: !panel.frame && !panel.resolveCover && root.themeBackground ? Util.fileUrl(root.themeBackground) : ""
           sourceSize: {
             var w = Math.ceil((parent.width || modelData.width) * modelData.devicePixelRatio)
             var h = Math.ceil((parent.height || modelData.height) * modelData.devicePixelRatio)
@@ -638,18 +655,18 @@ Item {
         WallpaperImage {
           id: resolvedFrame
           anchors.fill: parent
-          visible: !!panel.frame
-          path: panel.frame ? panel.frame.path : ""
-          sourceVersion: panel.frame ? panel.frame.version : 0
-          fill: panel.frame ? panel.frame.fill : "crop"
-          backdrop: panel.frame ? panel.frame.backdrop : "solid"
-          fillColor: panel.frame ? panel.frame.fillColor : Commons.Color.background
-          focalX: panel.frame ? panel.frame.focalX : 0.5
-          focalY: panel.frame ? panel.frame.focalY : 0.5
-          responsiveRaster: panel.frame ? panel.frame.responsiveRaster : false
+          visible: !!panel.frame || (panel.resolveCover && coverResolver.ready)
+          path: panel.frame ? panel.frame.path : (panel.resolveCover && coverResolver.ready ? coverResolver.resolvedPath : "")
+          sourceVersion: panel.frame ? panel.frame.version : coverResolver.resolveVersion
+          fill: panel.wallpaper.fill
+          backdrop: panel.wallpaper.backdrop
+          fillColor: panel.wallpaper.fillColor
+          focalX: panel.wallpaper.focalX
+          focalY: panel.wallpaper.focalY
+          responsiveRaster: panel.wallpaper.responsiveRaster
           decodeSize: panel.frame ? panel.frame.decodeSize : Qt.size(0, 0)
           useSourceSizeCap: true
-          constrainDecode: true
+          constrainDecode: !!panel.frame
         }
 
         EdgeMist {

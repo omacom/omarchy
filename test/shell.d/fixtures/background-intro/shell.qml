@@ -14,6 +14,7 @@ ShellRoot {
   readonly property string resultPath: Quickshell.env("OMARCHY_QML_TEST_RESULT")
   readonly property string snapshotPath: Quickshell.env("OMARCHY_QML_TEST_SNAPSHOT")
   readonly property string snapshotNextPath: Quickshell.env("OMARCHY_QML_TEST_SNAPSHOT_NEXT")
+  readonly property string svgPath: Quickshell.env("OMARCHY_QML_TEST_SVG")
   property var failures: []
   property bool revealed: false
   property bool resultWritten: false
@@ -95,6 +96,13 @@ ShellRoot {
       var reloadStatus = intro.themeCoverStatus("tok-cache-3")
       if (reloadStatus === "loading") return
       assertTrue(reloadStatus === "error", "unlinked cover snapshot must not be served from pixmap cache (got " + reloadStatus + ")")
+      cachePhase = "svg"
+      intro.prepareTheme(svgPath, "tok-svg", "", "", {})
+      Qt.callLater(checkCachePhase)
+    } else if (cachePhase === "svg") {
+      var svgStatus = intro.themeCoverStatus("tok-svg")
+      if (svgStatus === "loading") return
+      assertTrue(svgStatus === "ready", "SVG cover without a desktop frame must become ready (got " + svgStatus + ")")
       writeResult()
     }
   }
@@ -128,7 +136,7 @@ ShellRoot {
         settleTimer.start()
       }
     }
-    onCoverPresented: root.checkCachePhase()
+    onCoverPresented: Qt.callLater(root.checkCachePhase)
   }
 
   Process {

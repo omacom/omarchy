@@ -272,12 +272,28 @@ cover_snapshot_next="$QML_FIXTURE_TMP/previous-2.ppm"
 printf 'P6\n4 4\n255\n' >"$cover_snapshot"
 dd if=/dev/zero bs=48 count=1 status=none >>"$cover_snapshot"
 cp "$cover_snapshot" "$cover_snapshot_next"
+mkdir -p "$QML_FIXTURE_TMP/backgrounds"
+cover_svg="$QML_FIXTURE_TMP/backgrounds/cover.svg"
+cat >"$cover_svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100">
+  <rect width="100%" height="100%" fill="#26364b"/>
+  <rect x="90%" width="10%" height="100%" fill="#e7b450"/>
+</svg>
+SVG
+printf '[cover]\nsvg_layout = "responsive"\n' >"$QML_FIXTURE_TMP/backgrounds/backgrounds.toml"
 
 OMARCHY_SESSION_ID=framepoll-test-session \
 OMARCHY_QML_TEST_OWE_LOG="$owe_poll_log" \
 OMARCHY_QML_TEST_SNAPSHOT="$cover_snapshot" \
 OMARCHY_QML_TEST_SNAPSHOT_NEXT="$cover_snapshot_next" \
+OMARCHY_QML_TEST_SVG="$cover_svg" \
   run_qml_fixture background-intro "BackgroundIntro stops framePoll after persistent owe failures and does not cache cover snapshots" services Commons Ui
+
+raster=$(find "$QML_FIXTURE_TMP/home/.cache/omarchy/background-renders" -maxdepth 1 -name '*.png' -print -quit)
+[[ -n $raster && -s $raster ]] || fail "the cover resolves the SVG to a raster when no desktop frame exists"
+read -r width height < <(magick identify -format '%w %h\n' "$raster")
+(( width > 1 && height > 1 )) || fail "the cover renders the SVG instead of using the solid fallback"
+pass "the cover resolves the SVG to a raster when no desktop frame exists"
 
 poll_count=$(grep -c '^render-status$' "$owe_poll_log" || true)
 (( poll_count == 5 )) || fail "BackgroundIntro stops polling owe after 5 consecutive failures" "expected 5, got $poll_count"
