@@ -170,6 +170,15 @@ else
 
     (( target < 1 )) && target=1
     step="$target%"
+    # Keep a lit panel on and make progress when a percentage rounds back.
+    if [[ $before_raw =~ ^[0-9]+$ && $max_raw =~ ^[1-9][0-9]*$ ]]; then
+      raw_target=$(( (target * max_raw + 50) / 100 ))
+      if (( before_raw > 0 && raw_target == 0 )); then
+        step=1
+      elif (( target > 1 && raw_target >= before_raw && before_raw > 1 )); then
+        step=$(( before_raw - 1 ))
+      fi
+    fi
   fi
 
   # Set brightness of the display device and parse the new state directly

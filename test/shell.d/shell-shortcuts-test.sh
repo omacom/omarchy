@@ -111,6 +111,9 @@ assertEqual(brightnessKeyTarget('raise', 0, 15), '1', 'brightness up moves off r
 assertEqual(brightnessKeyTarget('raise', 5, 9), '6', 'brightness up advances on a coarse backlight above zero')
 assertEqual(brightnessKeyTarget('raise', 0, 1000), '1%', 'brightness up keeps the normal near-dark step')
 assertEqual(brightnessKeyTarget('raise', 15, 15), '100%', 'brightness up stops at full brightness')
+assertEqual(brightnessKeyTarget('lower', 1, 15), '1', 'a 15-step panel stays lit at minimum')
+assertEqual(brightnessKeyTarget('lower', 9, 9), '8', 'a 9-step panel dims at maximum')
+assertEqual(brightnessKeyTarget('lower', 2, 50), '1', 'a 50-step panel dims past a rounded step')
 assertEqual(brightnessKeyTarget('lower', 1, 1000), '1%', 'brightness down keeps its existing percentage floor')
 JS
 

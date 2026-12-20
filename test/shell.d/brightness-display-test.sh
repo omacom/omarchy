@@ -235,6 +235,8 @@ if [[ $args == *" set "* ]]; then
   arg=${args##* set }
   if [[ $arg == "+1" ]]; then
     raw=$(( raw + 1 ))
+  elif [[ $arg =~ ^[0-9]+$ ]]; then
+    raw=$arg
   elif [[ $arg == *% ]]; then
     target=${arg%\%}
     raw=$(( (target * max + 50) / 100 ))
@@ -274,3 +276,12 @@ printf '1000\n' >"$max_file"
 run_mock_backlight +5%
 [[ $(<"$state_file") == "10" ]] || fail "1000-step panel still jumps to 1% from raw 0 on +5%" "actual: $(<"$state_file")"
 pass "internal brightness-up escapes low-resolution rounding without slowing high-resolution panels"
+
+for row in "15 1 1" "9 9 8" "50 2 1" "1000 20 10"; do
+  read -r max level expected <<<"$row"
+  echo "$max" >"$max_file"
+  echo "$level" >"$state_file"
+  run_mock_backlight 5%-
+  [[ $(<"$state_file") == "$expected" ]] || fail "lowering $level of $max should yield $expected" "actual: $(<"$state_file")"
+done
+pass "brightness down preserves a lit panel without stalling above the minimum"
