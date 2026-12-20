@@ -1,5 +1,6 @@
 """Local AI recommendation details and desktop notifications for Voice setup."""
 
+from contextlib import suppress
 import fcntl
 import json
 import os
@@ -93,12 +94,14 @@ def replace_setup_notification(summary, body="", *, repeat=False, finished=False
   """Every step of a setup updates one notification, however often Super + D is pressed meanwhile.
 
   `repeat` is such a press: it may come as the setup ends, and must not cover the result."""
-  runtime = os.environ.get("XDG_RUNTIME_DIR")
-  if not runtime or not os.path.isdir(runtime):
+  try:
+    record = (Path(os.environ["XDG_RUNTIME_DIR"]) / "omarchy-voice-setup-notification").open("a+")
+  except (KeyError, OSError):
+    # Setup matters more than keeping to one notification.
     if not repeat:
       notify(summary, body, options=options, actions=actions)
     return
-  with (Path(runtime) / "omarchy-voice-setup-notification").open("a+") as record:
+  with record:
     fcntl.flock(record, fcntl.LOCK_EX)
     record.seek(0)
     last, _, state = record.read().partition(" ")
@@ -108,8 +111,10 @@ def replace_setup_notification(summary, body="", *, repeat=False, finished=False
     sent = notify(summary, body, options=("-p", *options, *replace), actions=actions).stdout.strip()
     if sent.isascii() and sent.isdecimal():
       last = sent
-    record.truncate(0)
-    record.write(f"{last} {'finished' if finished else 'running'}")
+    with suppress(OSError):
+      record.truncate(0)
+      record.write(f"{last} {'finished' if finished else 'running'}")
+      record.flush()
 
 
 def notify_installing(language, *, repeat=False):
@@ -133,7 +138,9 @@ def blocked_start(language, output):
     )
     report = json.loads(doctor.stdout)
   except (OSError, subprocess.TimeoutExpired, ValueError):
-    return ""
+    return "Error: omarchy voice doctor failed"
+  if report["voice_model"] and report["voice_model"]["fit_reason"]:
+    return report["voice_model"]["fit_reason"]
   if report["ready"]:
     return ""
   if report["speech_ready"] and not report["brain_ready"]:

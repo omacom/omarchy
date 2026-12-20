@@ -2978,9 +2978,14 @@ SH
 printf '#!/bin/bash\necho "{}"\n' >"$first_bin/omarchy-local-ai"
 cat >"$first_bin/omarchy-voice" <<SH
 #!/bin/bash
-[[ \$* == "doctor --json" ]] || exec "$ROOT/bin/omarchy-voice" "\$@"
-echo "{\"ready\":\${FIRST_BRAIN:-true},\"speech_ready\":true,\"brain_ready\":\${FIRST_BRAIN:-true}}"
+[[ \$* == "doctor --json" && -n \${FIRST_DOCTOR:-} ]] || exec "$ROOT/bin/omarchy-voice" "\$@"
+echo "\$FIRST_DOCTOR"
 SH
+printf '#!/bin/bash\n' | tee "$first_bin/pw-record" >"$first_bin/pw-play"
+first_status() {
+  printf '{"models":{"stub":{"kind":"voice","endpoint":"http://127.0.0.1:11435/v1",%s},"brain":{"kind":"text","unit":"active","endpoint":"http://127.0.0.1:11437/v1"}}}\n' "$1" \
+    >"$HOME/.local/state/omarchy/agent-local/status.json"
+}
 cat >"$first_bin/agent_local.py" <<'PY'
 import os
 from types import SimpleNamespace
@@ -2993,7 +2998,7 @@ def resolve_best(*_args, **_kwargs):
   if os.environ.get("FIRST_UNSUPPORTED"): raise LocalError("No recommended recipe fits this machine: stub: needs 10 GiB RAM")
   return ("stub",)
 PY
-chmod +x "$first_bin"/omarchy-*
+chmod +x "$first_bin"/omarchy-* "$first_bin"/pw-*
 # A setup cut off by a reboot leaves this row behind, and must not block another try
 printf '%s\n' '{"models":{"stub":{"kind":"voice","unit":"installing","install":{"phase":"downloading"}}}}' \
   >"$HOME/.local/state/omarchy/agent-local/status.json"
@@ -3020,6 +3025,7 @@ first_log_has "models use best voice --language en" || fail "the first start did
 first_start && fail "Voice started while its model was still installing"
 sleep 0.3
 [[ $(grep -c '^models use' "$FIRST_LOG") == 1 ]] || fail "a second press started a second setup" "$(cat "$FIRST_LOG")"
+first_status '"unit":"active","fits":true'
 touch "$FIRST_RELEASE"
 first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
 first_log_has "$first_ready --exec omarchy-voice start" || fail "the finished setup did not offer to start Voice" "$(cat "$FIRST_LOG")"
@@ -3027,7 +3033,7 @@ first_log_has "$first_ready --exec omarchy-voice start" || fail "the finished se
 # Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
 : >"$FIRST_LOG"
 mkdir "$TMP_ROOT/first-xdg"
-XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_BRAIN=false PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR='{"ready":false,"speech_ready":true,"brain_ready":false,"voice_model":null}' PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
   fail "setting up a voice without a brain failed"
 grep -Fq -- "$(jq -r '."voice.brainUnavailable"' "$ROOT/default/i18n/en/cli.json")" "$FIRST_LOG" ||
   fail "a missing brain was not named after setup" "$(cat "$FIRST_LOG")"
@@ -3036,6 +3042,16 @@ grep -Fq -- "$(jq -r '."voice.brainUnavailable"' "$ROOT/default/i18n/en/cli.json
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 -c \
   'from omarchy_voice.voice_setup import notify_installing; notify_installing("en", repeat=True)'
 [[ ! -s $FIRST_LOG ]] || fail "a late press covered the finished setup" "$(cat "$FIRST_LOG")"
+
+# Nor when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup
+: >"$FIRST_LOG"
+first_status '"unit":"inactive","fits":false,"fit_reason":"Needs 2 GiB more memory"'
+XDG_RUNTIME_DIR="$TMP_ROOT/no-such-dir" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+  fail "setup stopped without a notification record"
+grep -Fq "Needs 2 GiB more memory" "$FIRST_LOG" || fail "a model waiting for memory was not explained" "$(cat "$FIRST_LOG")"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR=broken PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+  fail "setup failed when readiness could not be checked"
+! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready when it could not start" "$(cat "$FIRST_LOG")"
 rm "$HOME/.local/state/omarchy/agent-local/status.json"
 pass "the first Voice start installs the recommended voice once, or says why the machine can't run one"
 

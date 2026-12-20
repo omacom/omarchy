@@ -2206,6 +2206,13 @@ def collect_doctor_report() -> dict:
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
   brain_ready = bool(local_text or local_picks or cloud_ready or default_agent)
 
+  # An installed model can still have to wait for memory or a reboot before it starts.
+  fit_reason = ""
+  if voice_model is not None and not voice_model.remote and voice_model.unit != "active":
+    entry = (status.get("models") or {}).get(voice_model.recipe) or {}
+    if entry.get("fits") is False:
+      fit_reason = str(entry.get("fit_reason") or "It doesn't fit in memory right now")
+
   return {
     "language": language,
     "runtime_dir": str(runtime_dir()),
@@ -2214,6 +2221,7 @@ def collect_doctor_report() -> dict:
         "recipe": voice_model.recipe,
         "endpoint": voice_model.endpoint,
         "unit": voice_model.unit,
+        "fit_reason": fit_reason,
         "remote": voice_model.remote,
         "host": voice_model.host,
       }
