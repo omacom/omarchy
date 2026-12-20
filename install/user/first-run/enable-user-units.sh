@@ -40,7 +40,7 @@ stage_user_unit() {
 stage_user_unit omarchy-wifi-recover.service
 
 # Enable one at a time without reloading on every call: given a list, systemctl
-# enables none of it when it cannot find one unit, while 7 separate reloads
+# enables none of it when it cannot find one unit, while 8 separate reloads
 # stall the user manager during first-login startup.
 units=(
   bt-agent.service
@@ -49,8 +49,10 @@ units=(
   omarchy-sleep-lock.service
   omarchy-wifi-recover.service
   omarchy-migrate-notify.service
+  omarchy-boot-notify.service
   omarchy-fcitx5.service
   omarchy-crash-watch.service
+  omarchy-clock-resync.timer
 )
 
 failed=0

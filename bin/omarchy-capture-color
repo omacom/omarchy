@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# omarchy:summary=Pick a color from the screen and copy it to the clipboard
+
+pkill -x hyprpicker || exec hyprpicker -a
