@@ -13,8 +13,12 @@ Item {
   property color fillColor: "black"
   property real focalX: 0.5
   property real focalY: 0.5
-  property real rasterScale: 1
-  // Versioned callers may opt into caching because the version is in the URL.
+  property bool responsiveRaster: false
+  // Query parameter name for cache-busting so lock-only overwrites (?lockv=)
+  // never collide with the desktop background cache (?v=).
+  property string versionPrefix: "v"
+  // Unversioned images cache by path. A caller whose version changes with every
+  // new file, as the lock's does, may cache too: the version is in the URL.
   property bool cached: version === 0
   property bool constrainDecode: false
   property size decodeSize: Qt.size(0, 0)
@@ -24,7 +28,9 @@ Item {
   // The file behind path could not be loaded, as when it was deleted.
   readonly property bool failed: current ? current.failed : false
   readonly property bool video: Util.isVideoPath(path)
-  readonly property url imageUrl: path && !video ? Util.fileUrl(path) + (version ? "?v=" + version : "") : ""
+  // Cache-bust images selected in a running lock session, so a theme switch
+  // that replaces the file behind an unchanged path shows the new pixels.
+  readonly property url imageUrl: path && !video ? Util.fileUrl(path) + (version || versionPrefix !== "v" ? "?" + versionPrefix + "=" + version : "") : ""
 
   Loader {
     id: imageLoader
@@ -45,8 +51,8 @@ Item {
       fillColor: root.fillColor
       focalX: root.focalX
       focalY: root.focalY
-      rasterScale: root.rasterScale
-      sourceVersion: root.version
+      responsiveRaster: root.responsiveRaster
+      sourceUrl: root.imageUrl
       useSourceSizeCap: root.constrainDecode || root.version > 0
       constrainDecode: root.constrainDecode
       decodeSize: root.decodeSize
