@@ -250,6 +250,12 @@ second=$(fields_value path "$(resolve --fields --screen 200x200)")
 [[ $(fields_value path "$(resolve --fields --screen 200x200)") == "$second" ]] || fail "unchanged nested assets reuse their render"
 pass "nested SVG image assets render, invalidate on edits and reuse unchanged caches"
 
+for video in clip.mp4 reel.m4v cut.mov assets/clip.WeBM film.mkv clip.avi; do
+  printf 'changed video\n' >"$backgrounds/$video"
+done
+[[ $(fields_value path "$(resolve --fields --screen 200x200)") == "$second" ]] || fail "video wallpapers must not invalidate a cached SVG render"
+pass "videos beside an SVG or in its asset tree do not invalidate its render"
+
 # Force the same fallback as a theme on a different filesystem from the cache.
 mkdir -p "$test_tmp/no-hardlinks"
 printf '#!/bin/bash\nexit 1\n' >"$test_tmp/no-hardlinks/ln"

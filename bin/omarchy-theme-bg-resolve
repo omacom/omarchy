@@ -303,16 +303,23 @@ bound_svg_target() {
   '
 }
 
+# Videos are selectable wallpapers, not SVG resources. Exclude them from
+# both the cache lookup and the copy fallback on another filesystem.
+svg_assets() {
+  find . -regextype posix-extended \( -path './intros' -o -path './loops' \) -prune -o \
+    ! -iregex '.*\.(mp4|m4v|mov|webm|mkv|avi)' \( "$@" \)
+}
+
 # Staging recreates files and timestamps. Hash relative names and contents,
 # not inodes or times. Record symlink targets without following them outside
-# the theme, and leave out the intro and loop videos, never SVG resources.
+# the theme.
 sibling_digest() (
   cd -- "$1" || exit 1
   set -o pipefail
   {
-    find . \( -path './intros' -o -path './loops' \) -prune -o -type f ! -samefile "$2" -print0 |
+    svg_assets -type f ! -samefile "$2" -print0 |
       LC_ALL=C sort -z | xargs -0 -r md5sum --zero -- || exit 1
-    find . -type l -printf '%P\t%l\0' | LC_ALL=C sort -z
+    svg_assets -type l -printf '%P\t%l\0' | LC_ALL=C sort -z
   } | md5sum
 )
 
@@ -382,9 +389,9 @@ rasterize_svg() {
       return 1
     }
     asset_dir=$(dirname "$svg")
-    while IFS= read -r -d '' asset; do
-      case $asset in "$svg") continue ;; esac
-      relative=${asset#"$asset_dir"/}
+    while IFS= read -r -d '' relative; do
+      asset="$asset_dir/$relative"
+      [[ $asset == "$svg" ]] && continue
       destination="$render_work/$relative"
       if ! mkdir -p -- "$(dirname "$destination")" ||
         ! { ln -- "$asset" "$destination" 2>/dev/null || cp -P --reflink=auto -- "$asset" "$destination"; }; then
@@ -392,7 +399,7 @@ rasterize_svg() {
         rm -f -- "$render_tmp"
         return 1
       fi
-    done < <(find "$asset_dir" -path "$render_work" -prune -o \( -type f -o -type l \) -print0)
+    done < <(cd -- "$asset_dir" && svg_assets -samefile "$render_work" -prune -o \( -type f -o -type l \) -printf '%P\0')
     render_source="$render_work/$(basename "$svg")"
     # Parse the root as XML: quoting, whitespace, missing viewport attributes,
     # and child attributes must not change which viewport gets rewritten.

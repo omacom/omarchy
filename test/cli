@@ -657,6 +657,10 @@ theme_dir=$(OMARCHY_PATH="$ROOT" HOME="$THEME_DIR_TMPDIR" "$ROOT/bin/omarchy-the
 [[ $theme_dir == "$ROOT/themes/tokyo-night" ]] || fail "omarchy-theme-dir resolves display names to bundled directories"
 pass "omarchy-theme-dir resolves display names to bundled directories"
 
+packaged_root=$(env -u OMARCHY_PACKAGED_THEMES_PATH OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-dir" --packaged-root)
+[[ $packaged_root == "/usr/share/omarchy/themes" ]] || fail "a dev-linked lookup finds installed artwork without an inherited package root" "$packaged_root"
+pass "a dev-linked lookup finds installed artwork without an inherited package root"
+
 theme_dir=$(OMARCHY_PATH="$ROOT" HOME="$THEME_DIR_TMPDIR" "$ROOT/bin/omarchy-theme-dir" "My Theme")
 [[ $theme_dir == "$THEME_DIR_TMPDIR/.config/omarchy/themes/My Theme" ]] || fail "omarchy-theme-dir preserves exact custom theme directory names"
 pass "omarchy-theme-dir preserves exact custom theme directory names"
