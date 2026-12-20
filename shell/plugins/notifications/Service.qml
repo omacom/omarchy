@@ -246,8 +246,9 @@ Item {
     id: collapseGrace
     interval: 120
     onTriggered: {
-      // The keyboard holds the deck open while the pointer passes through.
-      if (service.keyboardMode) return
+      // The keyboard holds the deck open while the pointer passes through,
+      // and so does a card being dragged past the deck's edge.
+      if (service.keyboardMode || service.swipeLive) return
       service.commit(function() { service.expanded = false; service.openDeck = "" })
       service.releaseHeld()
     }
@@ -256,7 +257,7 @@ Item {
   // New cards wait while the deck is held open, so nothing moves mid-read.
   property var held: []
 
-  function holding() { return (pointerIn || keyboardMode) && expanded }
+  function holding() { return (pointerIn || keyboardMode || swipeLive) && expanded }
 
   function releaseHeld() {
     if (!held.length) return
@@ -292,7 +293,7 @@ Item {
   // The deck stays open briefly after pointer exit. Keep the front buttons
   // in place through that grace period so the bottom edge cannot retreat.
   function showActions(front, deckOpen, hovered) {
-    return deckOpen && (pointerIn || keyboardMode) ? hovered : front
+    return deckOpen && (pointerIn || keyboardMode || swipeLive) ? hovered : front
   }
 
   // ------------------------------------------------------------- keyboard
@@ -506,6 +507,119 @@ Item {
     notePointerClose(x, y)
     activate(key)
     return "activated"
+  }
+
+  // A card dragged sideways with the button held, or swiped with two
+  // fingers, follows toward the screen edge. Let go far enough out, or while
+  // still moving fast, it is thrown off the edge; otherwise it slides back.
+  // Only the card the gesture started on moves, and the deck holds still
+  // (holding()) until it is over. `source` keeps a drag and a swipe from
+  // ending each other.
+  property string swipeKey: ""
+  property real swipeDx: 0
+  property bool swipeLive: false
+  property string swipeSource: ""
+  property real swipeReach: Infinity
+  property var swipeSamples: []
+  property var flung: ({})            // key -> { vx }: thrown off the edge at that speed
+  // The longest a toss takes (Gesture.TOSS_LONGEST, and a frame to spare):
+  // the thrown card keeps its row until it is off the screen.
+  readonly property int tossDuration: 300
+
+  // `reach` is how far the pointer can go before the screen edge stops it.
+  function swipeBegin(source, x, y, reach) {
+    if (swipeLive) return ""
+    var key = cardAt(x, y)
+    if (!key) return ""
+    stopKeyboard()
+    swipeKey = key
+    swipeDx = 0
+    swipeSource = source
+    swipeReach = reach === undefined ? Infinity : reach
+    swipeSamples = [{ t: Date.now(), x: 0 }]
+    swipeLive = true
+    return key
+  }
+
+  // How far the hand has gone sideways since it picked the card up. The card
+  // goes with it toward the screen edge and gives a little the other way.
+  function swipeMove(source, dx) {
+    if (!swipeLive || source !== swipeSource) return
+    swipeDx = Gesture.resist(dx)
+    swipeSamples = Gesture.keepSamples(swipeSamples, { t: Date.now(), x: dx })
+  }
+
+  // `at` is when the gesture really stopped, when that was before now.
+  function swipeEnd(source, cancelled, at) {
+    if (!swipeLive || source !== swipeSource) return "none"
+    var key = swipeKey
+    var place = placements[key]
+    var width = place && place.width ? place.width : notificationWidth
+    var now = at || Date.now()
+    var speed = Gesture.velocity(swipeSamples, now)
+    swipeLive = false
+    var result = "returned"
+    if (!cancelled && rowIndexFor(key) >= 0 && !leaving[key]
+        && Gesture.thrown(swipeDx, speed, width, swipeReach)) {
+      fling(key, speed)
+      result = "thrown"
+    }
+    swipeKey = ""
+    swipeDx = 0
+    swipeSource = ""
+    swipeSamples = []
+    if (!pointerIn && !keyboardMode) collapseGrace.restart()
+    return result
+  }
+
+  // It goes on from where it was let go, at the speed it was let go, while
+  // the others close the gap behind it.
+  function fling(key, vx) {
+    var next = {}
+    for (var k in flung) next[k] = flung[k]
+    next[key] = { vx: Number(vx || 0) }
+    flung = next
+    closeToast(key, "dismissed")
+  }
+
+  // A two-finger swipe arrives as sideways scrolling; `dx` runs along the
+  // fingers. It ends when they lift (ScrollEnd) or, from a tilt wheel that
+  // sends no end, once the events stop. True when the event was a swipe's.
+  property bool wheelSwipe: false
+  property real wheelTravel: 0
+  property double wheelLast: 0
+
+  Timer {
+    id: wheelQuiet
+    interval: 150
+    onTriggered: service.wheelSwipeEnd(service.wheelLast)
+  }
+
+  function swipeWheel(x, y, dx, dy, phase) {
+    // Momentum only follows a lift that already ended the swipe.
+    if (phase === Qt.ScrollMomentum) return wheelSwipe
+    if (phase === Qt.ScrollEnd) {
+      if (!wheelSwipe) return false
+      wheelSwipeEnd()
+      return true
+    }
+    if (!wheelSwipe) {
+      if (!Gesture.sideways(dx, dy) || !swipeBegin("wheel", x, y)) return false
+      wheelSwipe = true
+      wheelTravel = 0
+    }
+    wheelTravel += dx
+    wheelLast = Date.now()
+    swipeMove("wheel", wheelTravel)
+    wheelQuiet.restart()
+    return true
+  }
+
+  function wheelSwipeEnd(at) {
+    wheelQuiet.stop()
+    if (!wheelSwipe) return "none"
+    wheelSwipe = false
+    return swipeEnd("wheel", false, at)
   }
 
   // Fed target sizes, never mid-animation ones, so layout moves on events.
@@ -927,11 +1041,17 @@ Item {
       if (!next[keys[j]] || gone[keys[j]] || !from) continue
       // Under the cards closing in, so the one taking its place covers it on
       // the way up. Its text goes first, or it would read through them; the
-      // last card keeps its words, with nothing to cover it.
-      gone[keys[j]] = { y: from.y - travel, scale: from.scale, opacity: 0,
+      // last card keeps its words, with nothing to cover it. A card thrown
+      // off the edge stays on top and in its place, and the card carries
+      // itself out sideways, fading (Toast.toss), which takes a little longer.
+      var thrown = !!flung[keys[j]]
+      gone[keys[j]] = { y: thrown ? from.y : from.y - travel, scale: from.scale,
+                        opacity: thrown ? from.opacity : 0,
                         height: from.height, width: from.width,
-                        z: 0, front: staying === 0, hidden: place ? place.hidden === true : true,
-                        leaving: true, until: Date.now() + Style.duration(leaveDuration) }
+                        z: thrown ? 2000 : 0, front: thrown || staying === 0,
+                        hidden: place ? place.hidden === true : true,
+                        leaving: true,
+                        until: Date.now() + Style.duration(thrown ? tossDuration : leaveDuration) }
     }
     departures = gone
     leaving = next
@@ -957,9 +1077,14 @@ Item {
     if (waiting) departureDeadline.restart()
   }
 
+  // The scene's clock is not a thrown card's: it leaves on its own deadline.
   function finishLeaving() {
-    var keys = Object.keys(leaving)
-    for (var i = 0; i < keys.length; i++) finishClose(keys[i], leaving[keys[i]])
+    var keys = Object.keys(leaving), now = Date.now()
+    for (var i = 0; i < keys.length; i++) {
+      var gone = departures[keys[i]]
+      if (flung[keys[i]] && gone && gone.until > now) continue
+      finishClose(keys[i], leaving[keys[i]])
+    }
   }
 
   function unmarkLeaving(key) {
@@ -968,6 +1093,11 @@ Item {
     for (var g in departures) if (g !== key) stay[g] = departures[g]
     leaving = rest
     departures = stay
+    if (flung[key]) {
+      var still = {}
+      for (var f in flung) if (f !== key) still[f] = flung[f]
+      flung = still
+    }
   }
 
   function finishClose(key, reason) {
@@ -1841,7 +1971,9 @@ Item {
           // Every click on the deck, under the cards, which take none of their
           // own, and under their buttons and links, which take theirs first.
           // It goes to the card that is, or is about to be, under the pointer.
-          // Declared before the cards so it sits under them.
+          // Declared before the cards so it sits under them, and never at a
+          // negative z: under the deck itself the swipe handler would take
+          // the press first and the click would never arrive.
           MouseArea {
             id: clickArea
             anchors.fill: parent
@@ -1867,6 +1999,36 @@ Item {
             }
           }
 
+          // Click, hold and drag a card sideways, or flick it, to throw it off
+          // the screen edge. Past the drag threshold it takes the press from
+          // the click area and the card's buttons, so letting go is not also
+          // a click.
+          DragHandler {
+            id: swipeDrag
+            target: null
+            yAxis.enabled: false
+            acceptedButtons: Qt.LeftButton
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            cursorShape: Qt.ClosedHandCursor
+            onActiveChanged: {
+              if (!active) return
+              var at = centroid.pressPosition
+              // The pointer stops at the screen edge, past the deck's margin.
+              if (service.swipeBegin("drag", at.x, at.y, deck.width + surface.margins.right - at.x))
+                follow()  // already past the threshold: catch up, not jump at the next move
+            }
+            // Sideways only: the card never leaves the deck's surface.
+            onCentroidChanged: if (active) follow()
+            function follow() {
+              service.swipeMove("drag", centroid.position.x - centroid.pressPosition.x)
+            }
+            onGrabChanged: function(transition, point) {
+              if (transition !== PointerDevice.UngrabExclusive && transition !== PointerDevice.CancelGrabExclusive) return
+              service.swipeEnd("drag", transition === PointerDevice.CancelGrabExclusive)
+              deck.rehover()
+            }
+          }
+
           // One hover region over the whole deck, so crossing between cards does
           // not flicker it shut. It accepts no buttons; clicks reach the cards'
           // buttons and links, and the click area under the cards.
@@ -1878,7 +2040,9 @@ Item {
             hoverEnabled: true
             acceptedButtons: Qt.NoButton
             propagateComposedEvents: true
-            cursorShape: containsMouse && !service.keyboardMode && service.hoverKey !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
+            cursorShape: service.swipeLive && service.swipeSource === "drag" ? Qt.ClosedHandCursor
+                       : containsMouse && !service.keyboardMode && service.hoverKey !== "" ? Qt.PointingHandCursor
+                       : Qt.ArrowCursor
 
             // The cards cannot see hover under this region, so they are told.
             // Like a click, hover goes by where the cards are going.
@@ -1886,6 +2050,19 @@ Item {
               service.hoverX = x
               service.hoverY = y
               service.hoverKey = service.cardAt(x, y)
+            }
+
+            // A two-finger swipe on a trackpad, or a tilt wheel, throws a card
+            // the way a drag does. Qt says when the deltas come inverted
+            // (natural scrolling), so the card follows the fingers either way.
+            onWheel: function(wheel) {
+              var touch = wheel.pixelDelta.x !== 0 || wheel.pixelDelta.y !== 0
+              var dx = touch ? wheel.pixelDelta.x * Style.touchpadScrollFactor : wheel.angleDelta.x / 120 * Style.space(48)
+              var dy = touch ? wheel.pixelDelta.y * Style.touchpadScrollFactor : wheel.angleDelta.y / 120 * Style.space(48)
+              var along = wheel.inverted ? 1 : -1
+              var swiping = service.wheelSwipe
+              wheel.accepted = service.swipeWheel(wheel.x, wheel.y, along * dx, along * dy, wheel.phase)
+              if (swiping && !service.wheelSwipe) deck.rehover()
             }
 
             // Cards move under a still pointer after a dismissal: re-hit-test
@@ -1948,7 +2125,11 @@ Item {
               maxWidth: surface.maxCardWidth
               place: service.placements[model.key]
                      || ({ y: 0, scale: 1, opacity: 0, z: 1, front: false, hidden: true })
-              hovered: service.keyboardMode ? service.keyboardKey === model.key : service.hoverKey === model.key
+              // A card in hand is the only one hovered, wherever the pointer
+              // has carried it: the cards it passes over do not light up.
+              hovered: service.keyboardMode ? service.keyboardKey === model.key
+                     : service.swipeLive    ? service.swipeKey === model.key
+                     :                        service.hoverKey === model.key
               showActions: service.showActions(place.front, expanded, hovered)
               selected: service.keyboardMode && service.keyboardKey === model.key
               actions: service.actionsOf(model.key, service.refsRevision)
@@ -1978,6 +2159,9 @@ Item {
               sole: toasts.count === 1
               paused: service.expanded
 
+              dragX: service.swipeKey === model.key ? service.swipeDx : 0
+              following: service.swipeLive && service.swipeKey === model.key
+              toss: service.flung[model.key] || null
               closePressed: service.closePressKey === model.key
 
               drawnWidth: service.at(model.key, "width") || targetWidth

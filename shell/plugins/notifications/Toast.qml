@@ -75,6 +75,57 @@ Item {
 
   readonly property bool closeHot: hovered && hoverX >= 0 && closeHitAt(hoverX, hoverY)
 
+  // ------------------------------------------------------------ swiping
+  //
+  // Held by the pointer or two fingers, the card goes sideways with the hand
+  // (dragX, from the deck), and only sideways, so it never leaves the deck's
+  // surface to be cut off. It fades as it goes. Let go short of throwing, it
+  // slides home; thrown (toss: the speed it was let go at), it carries on off
+  // the screen edge at that speed, fading out, while the cards below close
+  // the gap.
+  property real dragX: 0
+  property bool following: false
+  property var toss: null                      // { vx } in px/s, once thrown
+
+  // Where it is drawn, off its place: set by the hand, or by the slide home
+  // and the toss, never bound, so each takes over from wherever it is.
+  property real swipeX: 0
+  readonly property real tossOut: width + Style.space(32)
+
+  onFollowingChanged: {
+    if (following) {
+      home.stop()
+      swipeX = dragX
+    } else if (!thrown.running && !toss) {
+      home.restart()
+    }
+  }
+  onDragXChanged: if (following) swipeX = dragX
+  onTossChanged: {
+    if (!toss) return
+    home.stop()
+    var plan = Gesture.tossPlan(swipeX, Number(toss.vx || 0), tossOut, Style.duration)
+    thrown.from = swipeX
+    thrown.to = plan.x
+    thrown.duration = plan.duration
+    thrown.restart()
+  }
+
+  NumberAnimation {
+    id: home
+    target: card; property: "swipeX"; to: 0
+    duration: Style.duration(220)
+    easing.type: Easing.Bezier
+    easing.bezierCurve: Style.easeOut
+  }
+
+  // OutQuad rather than Style.easeOut: it starts at twice its average speed,
+  // which Gesture.tossPlan times to the speed the hand let go at, so the card
+  // keeps its momentum instead of jumping ahead of the throw.
+  NumberAnimation { id: thrown; target: card; property: "swipeX"; easing.type: Easing.OutQuad }
+
+  transform: Translate { x: card.swipeX }
+
   // Nothing while it is fresh, then minutes, then the clock time, then
   // "yesterday", then the day.
   function ago() {
@@ -263,7 +314,7 @@ Item {
   y: scene ? scene.at(row.key, "y") : 0
   z: place.z
   scale: scene ? scene.at(row.key, "scale") : 1
-  opacity: place.hidden ? 0 : (scene ? scene.at(row.key, "opacity") : 1)
+  opacity: place.hidden ? 0 : (scene ? scene.at(row.key, "opacity") : 1) * Gesture.fadeFor(swipeX, tossOut)
   transformOrigin: Item.Top
 
   // `visible` is deliberately unbound: anything derived from layout output

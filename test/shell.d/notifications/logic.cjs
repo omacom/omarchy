@@ -392,10 +392,14 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 }
 
 { // Leaving the bottom edge must not hide actions until the deck collapses.
-  const s = runIn({ pointerIn: false, keyboardMode: false }, 'showActions')
+  const s = runIn({ pointerIn: false, keyboardMode: false, swipeLive: false }, 'showActions')
   assert.equal(s.showActions(true, true, false), true)
   s.keyboardMode = true
   assert.equal(s.showActions(true, true, false), false)
+  assert.equal(s.showActions(false, true, true), true)
+  // A card dragged past the deck's edge keeps its buttons, as under the pointer.
+  s.keyboardMode = false
+  s.swipeLive = true
   assert.equal(s.showActions(false, true, true), true)
 }
 
@@ -481,7 +485,7 @@ function newCapacityScope() {
   const later = []
   const s = {
     toasts, refs: {}, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
-    maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, layoutRevision: 0,
+    maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, flung: {}, layoutRevision: 0,
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
     held: [], doNotDisturb: false,
@@ -1535,6 +1539,57 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.ok(!Gesture.inZone(null, 0, 0))
 }
 
+{ // A swipe goes toward the edge freely and gives only a little the other way.
+  assert.equal(Gesture.resist(120), 120)
+  assert.ok(Gesture.resist(-10) < 0 && Gesture.resist(-10) > -10)
+  assert.ok(Gesture.resist(-10000) > -24.001, 'the wrong way stops short')
+  // Speed comes from the last stretch only, and a held pointer has none.
+  const samples = [{ t: 0, x: 0 }, { t: 50, x: 10 }, { t: 100, x: 60 }, { t: 150, x: 110 }]
+  assert.equal(Gesture.velocity(samples, 150), 1000)
+  assert.equal(Gesture.velocity(samples, 400), 0, 'held still before letting go')
+  assert.equal(Gesture.velocity([{ t: 0, x: 0 }], 0), 0)
+  assert.equal(Gesture.velocity([{ t: 0, x: 0 }, { t: 1, x: 12 }], 1), 0, 'one event a millisecond after the press is no flick')
+  let kept = []
+  for (let t = 0; t <= 500; t += 10) kept = Gesture.keepSamples(kept, { t, x: t })
+  assert.ok(kept.length <= 13 && kept[kept.length - 1].t === 500, 'only the recent stretch is kept')
+  assert.equal(Gesture.velocity(kept, 500), 1000)
+  // Thrown far enough out or flicked outward; neither a slow nudge nor a
+  // flick the wrong way.
+  assert.ok(Gesture.thrown(152, 0, 380))
+  assert.ok(!Gesture.thrown(140, 100, 380))
+  assert.ok(Gesture.thrown(20, 900, 380))
+  assert.ok(!Gesture.thrown(8, 900, 380), 'a twitch is not a flick')
+  assert.ok(!Gesture.thrown(-120, -2000, 380))
+  // Grabbed near the screen edge, most of the way there is far enough.
+  assert.ok(Gesture.thrown(45, 0, 380, 60))
+  assert.ok(!Gesture.thrown(20, 0, 380, 10), 'never less than the floor')
+  assert.ok(!Gesture.thrown(100, 0, 0))
+  // A card on its way out fades with the distance, gone where a toss ends.
+  assert.equal(Gesture.fadeFor(0, 412), 1)
+  assert.equal(Gesture.fadeFor(-20, 412), 1, 'pulled the wrong way, it stays whole')
+  assert.equal(Gesture.fadeFor(206, 412), 0.5)
+  assert.equal(Gesture.fadeFor(412, 412), 0)
+  assert.equal(Gesture.fadeFor(900, 412), 0)
+}
+
+{ // Thrown, it leaves at the speed it was let go: a hard throw goes quicker
+  // than a soft one, both within bounds.
+  const hard = Gesture.tossPlan(100, 3000, 412)
+  const soft = Gesture.tossPlan(100, 600, 412)
+  assert.equal(hard.x, 412)
+  assert.ok(hard.duration < soft.duration)
+  assert.ok(hard.duration >= 160 && soft.duration <= 280)
+  assert.ok(Math.abs(hard.duration - 2000 * 312 / 3000) < 0.001, 'starts at the speed it was let go')
+  assert.equal(Object.keys(hard).sort().join(), 'duration,x', 'sideways only')
+  assert.equal(Gesture.tossPlan(100, 3000, 412, () => 0).duration, 0, 'reduced motion: gone at once')
+  assert.equal(Gesture.tossPlan(500, 3000, 412).x, 500, 'already past the edge')
+  // Clearly sideways scrolling is a swipe; down, or diagonal, is not.
+  assert.ok(Gesture.sideways(10, 2))
+  assert.ok(!Gesture.sideways(10, 9))
+  assert.ok(!Gesture.sideways(0, 0))
+  assert.ok(!Gesture.sideways(0, 12))
+}
+
 { // Within a moment of the pointer closing a card, a click at the same spot
   // is guarded; elsewhere or later it is not.
   const last = { x: 100, y: 20, at: 1000 }
@@ -1548,11 +1603,15 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
 // close corners where the cards say they are.
 function pointerScope(count = 3) {
   const s = newCapacityScope()
-  runIn(s, 'cardAt', 'pointerPress', 'notePointerClose', 'guardedAt', 'pointerGuarded', 'pointerClick')
+  runIn(s, 'cardAt', 'pointerPress', 'notePointerClose', 'guardedAt', 'pointerGuarded', 'pointerClick', 'swipeBegin', 'swipeMove', 'swipeEnd', 'fling',
+    'swipeWheel', 'wheelSwipeEnd')
   Object.assign(s, { Gesture, clickGuard: 450, clickGuardRadius: 24, lastPointerClose: null, hoverX: -1, hoverY: -1,
-    pointerPressed: null, closePressKey: '',
-    pointerIn: true, keyboardMode: false, stopKeyboard: () => {} })
-  Object.assign(s.Qt, { LeftButton: 1, RightButton: 2, MiddleButton: 4 })
+    swipeKey: '', swipeDx: 0, swipeLive: false, swipeSource: '', swipeReach: Infinity, swipeSamples: [],
+    tossDuration: 300, pointerPressed: null, closePressKey: '',
+    wheelSwipe: false, wheelTravel: 0, wheelLast: 0, pointerIn: true, keyboardMode: false,
+    collapseGrace: { restarts: 0, restart() { this.restarts++ } }, wheelQuiet: { restart() {}, stop() {} },
+    stopKeyboard: () => {} })
+  Object.assign(s.Qt, { LeftButton: 1, RightButton: 2, MiddleButton: 4, ScrollBegin: 1, ScrollUpdate: 2, ScrollEnd: 3, ScrollMomentum: 4 })
   s.admit(...Array.from({ length: count }, (_, i) => s.fakeNotification(i + 1, 'Card ' + (i + 1))))
   // Rows are newest first; lay them out open, 60 tall with a 6 gap, 380 wide
   // unless cardWidths says otherwise, right-aligned in a deck as wide as the
@@ -1673,6 +1732,81 @@ function pointerScope(count = 3) {
   assert.equal(s.pointerGuarded(), false)
   assert.equal(s.click(100, 30, 4), 'dismissed')
   assert.equal(s.leaving[second], 'dismissed')
+}
+
+{ // A card dragged out far enough is thrown: it leaves at its own height,
+  // on top, while one let go short slides back and stays.
+  const s = pointerScope(2)
+  const [first, second] = s.toasts.rows.map(row => row.key)
+  s.snapshot = () => Object.fromEntries(Object.entries(s.placements).map(([k, p]) => [k, { ...p, scale: 1, opacity: 1 }]))
+  assert.equal(s.swipeBegin('drag', 200, 30, 190), first)
+  s.swipeMove('drag', 60)
+  assert.equal(s.swipeDx, 60)
+  assert.equal(s.swipeEnd('wheel', false), 'none', 'a swipe does not end a drag')
+  s.swipeSamples = [{ t: 0, x: 0 }, { t: 1, x: 60 }]    // long since stopped
+  assert.equal(s.swipeEnd('drag', false), 'returned')
+  assert.equal(s.leaving[first], undefined)
+  eq([s.swipeKey, s.swipeDx, s.swipeLive], ['', 0, false])
+
+  s.swipeBegin('drag', 200, 30, 190)
+  const now = Date.now()
+  s.swipeSamples = [{ t: now - 40, x: 100 }, { t: now, x: 160 }]
+  s.swipeDx = 160
+  assert.equal(s.swipeEnd('drag', false, now), 'thrown')
+  assert.equal(s.leaving[first], 'dismissed')
+  eq(s.flung[first], { vx: 1500 }, 'thrown at the speed it was let go')
+  eq([s.departures[first].y, s.departures[first].opacity, s.departures[first].z], [0, 1, 2000])
+  assert.ok(s.departures[first].until >= now + 300, 'it keeps its row while it flies out')
+  // An ordinary close still rises and fades under the others.
+  s.closeToast(second, 'dismissed')
+  eq([s.departures[second].y, s.departures[second].opacity, s.departures[second].z], [0 - 24, 0, 0])
+  // The scene's clock finishes the ordinary close; the thrown card goes on its own.
+  s.finishLeaving()
+  eq([Object.keys(s.flung), s.toasts.count], [[first], 1])
+  s.finishDeparted(Date.now() + 1000)
+  eq([s.flung, s.toasts.count], [{}, 0])
+}
+
+{ // A flick throws a card that has not gone far; a cancelled drag never does,
+  // and the wrong way only gives a little.
+  const s = pointerScope(1)
+  const [only] = s.toasts.rows.map(row => row.key)
+  s.swipeBegin('drag', 200, 30, 190)
+  s.swipeMove('drag', -200)
+  assert.ok(s.swipeDx > -25 && s.swipeDx < 0)
+  assert.equal(s.swipeEnd('drag', false), 'returned')
+  s.swipeBegin('drag', 200, 30, 190)
+  s.swipeMove('drag', 200)
+  assert.equal(s.swipeEnd('drag', true), 'returned', 'cancelled')
+  s.swipeBegin('drag', 200, 30, 190)
+  const now = Date.now()
+  s.swipeSamples = [{ t: now - 60, x: 0 }, { t: now - 30, x: 15 }, { t: now, x: 30 }]
+  s.swipeDx = 30
+  assert.equal(s.swipeEnd('drag', false), 'thrown')
+  assert.equal(s.leaving[only], 'dismissed')
+  assert.equal(s.swipeBegin('drag', 200, 30, 190), '', 'a leaving card cannot be picked up')
+  assert.equal(s.swipeBegin('drag', 200, 500, 190), '', 'nor can empty space')
+}
+
+{ // Two fingers across a card swipe it; scrolling down, or a stray momentum
+  // event, is left alone, and lifting the fingers decides.
+  const s = pointerScope(2)
+  const [first] = s.toasts.rows.map(row => row.key)
+  assert.equal(s.swipeWheel(200, 30, 0, 12, s.Qt.ScrollUpdate), false, 'scrolling down is not a swipe')
+  assert.equal(s.swipeWheel(200, 30, 0, 0, s.Qt.ScrollBegin), false)
+  assert.equal(s.swipeWheel(200, 30, 0, 0, s.Qt.ScrollMomentum), false)
+  assert.equal(s.swipeWheel(200, 30, 20, 2, s.Qt.ScrollUpdate), true)
+  assert.equal(s.swipeKey, first)
+  assert.equal(s.swipeBegin('drag', 200, 30, 190), '', 'a drag cannot start mid-swipe')
+  for (let i = 0; i < 7; i++) s.swipeWheel(200, 30, 20, 30, s.Qt.ScrollUpdate)
+  assert.equal(s.swipeDx, 160, 'once started, it keeps going whatever the fingers drift')
+  assert.equal(s.swipeWheel(200, 30, 0, 0, s.Qt.ScrollEnd), true)
+  assert.equal(s.leaving[first], 'dismissed')
+  assert.equal(s.wheelSwipe, false)
+  assert.equal(s.swipeWheel(200, 30, 0, 0, s.Qt.ScrollEnd), false)
+  // A tilt wheel sends no end: the swipe settles when the events stop.
+  s.swipeWheel(200, 30, 30, 0, s.Qt.NoScrollPhase)
+  assert.equal(s.wheelSwipeEnd(Date.now() - 1000), 'returned')
 }
 
 console.log('notification logic: passed')
