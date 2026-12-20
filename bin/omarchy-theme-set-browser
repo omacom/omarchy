@@ -35,13 +35,20 @@ file_is_canonical() {
 # Skip the privileged policy write and browser refreshes entirely when every
 # existing managed color.json is already canonical. The writer only touches
 # directories that exist, so a browser installed since then has no color.json
-# yet and takes the write.
+# yet and takes the write. Chrome is the exception: a managed directory can
+# exist for the bundled extensions alone, and writing color.json there would
+# lock every profile to one machine-wide colour.
+CHROME_POLICY_DIR="${OMARCHY_CHROME_POLICY_DIR:-/etc/opt/chrome/policies/managed}"
 expected_json='{"BrowserThemeColor": "'$THEME_HEX_COLOR'", "BrowserColorScheme": "device"}'
 saw_any=false
 all_unchanged=true
 for dir in "${POLICY_DIRS[@]}"; do
   [[ -d $dir && ! -L $dir ]] || continue
   saw_any=true
+
+  if [[ $dir == "$CHROME_POLICY_DIR" && ! -e $dir/color.json ]]; then
+    continue
+  fi
 
   if ! file_is_canonical "$dir/color.json"; then
     all_unchanged=false

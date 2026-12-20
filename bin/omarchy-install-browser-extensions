@@ -138,7 +138,11 @@ else
   if [[ $browser == "chrome" ]]; then
     if ! chrome_policy_current; then
       browser_policy_setup_dir "$chrome_policy_dir"
-      omarchy-theme-set-browser
+      # Creating the directory for the extension policy must not start theming
+      # a Chrome install that never had a managed colour.
+      if [[ -f $chrome_policy_dir/color.json ]]; then
+        omarchy-theme-set-browser
+      fi
 
       # The theme command only refreshes Chrome when the color changed, so ask a
       # running Chrome to load the new extension policy either way.

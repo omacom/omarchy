@@ -94,6 +94,21 @@ if [[ ! -e $CALL_LOG ]]; then
 fi
 pass "setter invokes the privileged writer when no managed dirs exist"
 
+# Chrome can have a managed directory for the bundled extensions without a
+# colour policy. Theme set must leave that install's profile colours alone.
+chrome_policy="$TMPDIR/chrome-policies"
+mkdir -p "$chrome_policy"
+printf '{}\n' >"$chrome_policy/omarchy-extensions.json"
+rm -f "$CALL_LOG"
+HOME="$TMPDIR" PATH="$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+  OMARCHY_BROWSER_POLICY_DIRS="$chrome_policy" OMARCHY_CHROME_POLICY_DIR="$chrome_policy" \
+  CALL_LOG="$CALL_LOG" \
+  bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
+if [[ -e $CALL_LOG ]]; then
+  fail "setter wrote a Chrome colour policy for an extensions-only managed directory"
+fi
+pass "setter leaves Chrome profile colours alone when no colour policy exists"
+
 # Refreshes go to exactly the running browsers. ps is stubbed with a process
 # table; each browser command logs its refresh.
 browser_bin="$TMPDIR/browser-bin"
