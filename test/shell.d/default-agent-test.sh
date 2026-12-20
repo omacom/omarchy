@@ -605,6 +605,25 @@ assert_bypass amp amp --dangerously-allow-all
 [[ ! -s $clipboard_log && ! -s $notification_history ]] || fail "Freebuff launcher leaves the clipboard alone without a prompt"
 pass "agent launcher skips permission prompts for every supported agent"
 
+# Codex reads its options before the resume subcommand, so the model and
+# effort must land ahead of it.
+assert_model() {
+  local agent=$1
+  shift
+
+  printf '%s\n' "$agent" >"$agent_file"
+  omarchy-agent --model m1 --effort low "${launch_flags[@]}"
+  assert_launched "$agent" "takes a model and effort" "$@"
+}
+
+launch_flags=(--prompt "Diagnose")
+assert_model claude env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME= claude --permission-mode auto --model m1 --effort low -- "Diagnose"
+assert_model agy agy --dangerously-skip-permissions --model m1 --effort low --prompt-interactive "Diagnose"
+assert_model pi pi "Diagnose"
+launch_flags=(--continue)
+assert_model codex env -u CODEX_HOME OMARCHY_AGENT_CODEX_HOME= codex --approve-for-me --model m1 -c model_reasoning_effort=low resume --last
+pass "agent launcher passes a model and effort to the agents that take them"
+
 printf '%s\n' "opencode" >"$agent_file"
 omarchy-agent
 mapfile -d '' -t launch_args <"$launch_log"
