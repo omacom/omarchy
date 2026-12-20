@@ -629,6 +629,7 @@ Item {
     // Replacements reuse the same slot, including before its first insertion.
     var known = keyForOriginal(notification.id)
     var row = Store.snapshot(notification, known, NotificationUrgency)
+    row = Store.identifyAnonymousSender(row, senderComm(row.senderPid))
     // So does an identical copy under a new id: it takes over the card it
     // repeats, and the copy it supersedes is closed at its sender.
     var key = known || keyForDuplicate(row, notification) || nextKey()

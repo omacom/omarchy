@@ -150,6 +150,20 @@ function normalise(row) {
   return out
 }
 
+// herdr 0.8 posts through a bare notify-send, so the toast has no app name or
+// icon and quiet mode treats it as throwaway. The sender pid still names the
+// process, which is enough to give the card Herdr's identity.
+function identifyAnonymousSender(row, comm) {
+  if (!row || row.app !== "notify-send") return row
+  var name = String(comm || "").replace(/\s+$/, "")
+  if (name !== "herdr" && name !== "herdr-core") return row
+  row.app = "Herdr"
+  row.source = "Herdr"
+  if (!row.appIcon) row.appIcon = "herdr"
+  row.groupKey = Markup.regroup(row)
+  return row
+}
+
 function restored(entry) {
   if (!entry || !entry.key) return null
   var row = normalise(entry)
