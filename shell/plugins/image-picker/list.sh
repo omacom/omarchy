@@ -83,7 +83,8 @@ for raw in raw_paths:
   sig = f"{st.st_size}:{int(st.st_mtime)}"
   if image.lower().endswith(".svg"):
     import subprocess
-    directory = os.path.dirname(image)
+    original = os.path.realpath(image)
+    directory = os.path.dirname(original)
     if directory not in svg_digests:
       helper = os.path.join(os.environ["OMARCHY_PATH"], "default/bash/svg-assets")
       try:
@@ -92,7 +93,7 @@ for raw in raw_paths:
         svg_digests[directory] = None
     if not svg_digests[directory]:
       continue
-    sig += ":" + svg_digests[directory]
+    sig += ":" + svg_digests[directory] + ":" + os.path.basename(original)
   h = indexed.get((image, sig))
   if not h:
     h = hashlib.md5(f"{image}\t{sig}".encode("utf-8", "surrogateescape")).hexdigest()
