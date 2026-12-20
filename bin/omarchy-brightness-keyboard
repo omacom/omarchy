@@ -80,7 +80,7 @@ if [[ $direction == "off" || $direction == "restore" ]]; then
         [[ -s $saved ]] && brightnessctl -d "$device" set 0 >/dev/null
       fi
     fi
-  elif ! omarchy-hw-laptop-closed; then
+  elif (( ! has_touchbar )) || ! omarchy-hw-laptop-closed; then
     if (( has_touchbar )); then
       tb_saved="$runtime_dir/omarchy-brightness-touchbar"
       if [[ -f $tb_saved ]]; then
