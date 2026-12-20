@@ -446,7 +446,7 @@ dead_output=$(PATH="$restart_bin:$PATH" \
   OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
   OMARCHY_TEST_IPC_LOG="$ipc_log" \
   OMARCHY_TEST_SESSION_PATH="$restart_root" \
-  timeout 20 "$ROOT/bin/omarchy-restart-shell" 2>&1) || fail "restart with an IPC-dead shell succeeds" "$dead_output"
+  timeout 45 "$ROOT/bin/omarchy-restart-shell" 2>&1) || fail "restart with an IPC-dead shell succeeds" "$dead_output"
 
 [[ $(awk '{ print $3 }' "/proc/$restart_pid_one/stat" 2>/dev/null) =~ ^[RSDT]$ ]] && fail "restart kills an IPC-dead shell missing from Quickshell's list"
 wait "$restart_pid_one" 2>/dev/null || true

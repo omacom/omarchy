@@ -165,16 +165,29 @@ omarchy_shell_pids() {
   done
 }
 
+# An IPC-dead shell never answers Quickshell's kill, so waiting on that
+# client only delays the signal fallback. Kill those processes first.
+if ! OMARCHY_PATH="$session_omarchy_path" OMARCHY_SHELL_IPC_TIMEOUT=0.5s omarchy-shell shell ping >/dev/null 2>&1; then
+  for pid in $(omarchy_shell_pids); do
+    (( pid > 1 )) || continue
+    kill -KILL "$pid" 2>/dev/null || true
+  done
+fi
+
 # By pid, not path: Quickshell refuses a path whose config is gone.
 while timeout 30 quickshell kill -p "$CONFIG_DIR" --any-display >/dev/null 2>&1; do :; done
 while IFS= read -r pid; do
   timeout 30 quickshell kill --pid "$pid" >/dev/null 2>&1
 done < <(omarchy_shell_pids)
 
-deadline=$((SECONDS + 30))
-while (( SECONDS < deadline )) && [[ -n $(omarchy_shell_pids) ]]; do
-  sleep 0.1
-done
+# An IPC-dead shell never leaves Quickshell's list, because it never entered
+# it. Waiting for that list to clear only delays the signal fallback.
+if [[ -n $(quickshell list -a -j 2>/dev/null) ]]; then
+  deadline=$((SECONDS + 30))
+  while (( SECONDS < deadline )) && [[ -n $(omarchy_shell_pids) ]]; do
+    sleep 0.1
+  done
+fi
 
 # A frozen shell never answers those kills, and the fresh one refuses to start
 # beside it. Its launcher stands down first, or it relaunches what is killed.
