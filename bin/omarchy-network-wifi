@@ -669,21 +669,44 @@ def cached_channel(ssid: str, iface: str) -> tuple[int, str] | None:
     return (best[1], best[2]) if best else None
 
 
+def restore_profile_pin(con_uuid: str, old_band: str) -> bool:
+    """Clear the temporary channel pin and put the band back. Tries twice; True once it took."""
+    # An empty channel clears it; `0` is rejected while a band is set.
+    cmd = ["nmcli", "connection", "modify", "uuid", con_uuid,
+           "802-11-wireless.channel", "", "802-11-wireless.band", old_band]
+    # Phone hotspots change channel between sessions: never leave the pin behind, even on SIGTERM.
+    prev_handler = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    try:
+        for _ in range(2):
+            try:
+                if run_cmd(cmd, timeout=3).returncode == 0:
+                    return True
+            except RuntimeError:
+                pass
+        return False
+    finally:
+        signal.signal(signal.SIGTERM, prev_handler)
+
+
 def activate_profile(con_uuid: str, ssid: str, hidden: bool, iface: str) -> None:
     """Bring a profile up. Pins it to the channel NetworkManager's scan cache already knows
     for the one activation, so the supplicant probes one channel instead of scanning them
-    all, then restores the profile. A failed pinned attempt is retried unpinned."""
+    all, then restores the profile. A failed pinned attempt is retried unpinned, but only
+    once the profile is known to be unpinned again."""
     up = ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", iface]
     pin: tuple[int, str] | None = None
     old_band = ""
     if not hidden:
         props = run_cmd(
-            ["nmcli", "-e", "no", "-g", "802-11-wireless.band,802-11-wireless.hidden", "connection", "show", "uuid", con_uuid]
+            ["nmcli", "-e", "no", "-g", "802-11-wireless.band,802-11-wireless.channel,802-11-wireless.hidden",
+             "connection", "show", "uuid", con_uuid]
         ).stdout.splitlines()
-        old_band = props[0].strip() if props else ""
-        profile_hidden = len(props) > 1 and props[1].strip() == "yes"
-        if not profile_hidden:
-            pin = cached_channel(ssid, iface)
+        if len(props) >= 3:
+            old_band = props[0].strip()
+            # A channel the user fixed is already a single-channel join, and restoring
+            # it exactly is not worth the risk: leave such profiles alone.
+            if props[1].strip() in ("", "0") and props[2].strip() != "yes":
+                pin = cached_channel(ssid, iface)
         # A band the user pinned that excludes the cached channel wins.
         if pin and old_band not in ("", pin[1]):
             pin = None
@@ -692,6 +715,8 @@ def activate_profile(con_uuid: str, ssid: str, hidden: bool, iface: str) -> None
         return
 
     channel, band = pin
+    failure: RuntimeError | None = None
+    restored = False
     try:
         try:
             run_cmd(
@@ -700,24 +725,20 @@ def activate_profile(con_uuid: str, ssid: str, hidden: bool, iface: str) -> None
                 check=True,
             )
             run_cmd(["nmcli", "--wait", "8", *up[3:]], check=True, timeout=10)
-            return
-        finally:
-            # Phone hotspots change channel between sessions: never leave the pin behind.
-            # An empty channel clears it; `0` is rejected while a band is set.
-            prev_handler = signal.signal(signal.SIGTERM, signal.SIG_IGN)
-            try:
-                run_cmd(
-                    ["nmcli", "connection", "modify", "uuid", con_uuid,
-                     "802-11-wireless.channel", "", "802-11-wireless.band", old_band],
-                    timeout=3,
-                )
-            except Exception:
-                pass
-            finally:
-                signal.signal(signal.SIGTERM, prev_handler)
-    except RuntimeError as exc:
-        if "Secrets were required" in str(exc):
-            raise
+        except RuntimeError as exc:
+            failure = exc
+    finally:
+        restored = restore_profile_pin(con_uuid, old_band)
+        if not restored:
+            sys.stderr.write(
+                f"omarchy-network-wifi: could not restore profile {con_uuid} after pinning it to channel "
+                f"{channel}; fix it with: nmcli connection modify uuid {con_uuid} "
+                f"802-11-wireless.channel \"\" 802-11-wireless.band \"{old_band}\"\n"
+            )
+    if failure is None:
+        return
+    if not restored or "Secrets were required" in str(failure):
+        raise failure
     # The pinned attempt failed (the AP may have moved channel): do it the old way.
     run_cmd(up, check=True, timeout=30)
 
