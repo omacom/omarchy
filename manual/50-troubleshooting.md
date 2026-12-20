@@ -144,6 +144,20 @@ On some laptops, Omarchy automatically applies a speaker tuning that corrects th
 
 Not all hardware sleeps well. You can hide suspend with `omarchy toggle suspend` and remove hibernation with `omarchy hibernation remove`. See [power, sleep and hibernation](37-system-sleep.md).
 
+### My Crucial P5 Plus SSD disappears after suspend
+
+If a Crucial P5 Plus NVMe drive is missing after your machine wakes, a full shutdown and power-on may bring it back. With Omarchy managing systemd-boot or Limine, you can try disabling NVMe Autonomous Power State Transition (APST). This changes the idle power policy for all NVMe drives and can increase idle power use. PCIe link power management is separate.
+
+```bash
+sudo omarchy-boot-cmdline set crucial-p5-plus nvme_core.default_ps_max_latency_us=0 && sudo omarchy-boot-rebuild
+```
+
+Reboot after the rebuild succeeds, then check whether the drive stays available after suspend. If the setting doesn't help, remove it, rebuild, and reboot again:
+
+```bash
+sudo omarchy-boot-cmdline unset crucial-p5-plus && sudo omarchy-boot-rebuild
+```
+
 ### The camera on my Intel Mac doesn't show up
 
 Its firmware is downloaded once the Mac has been online. See [the FaceTime HD camera](05-mac-support.md#the-facetime-hd-camera).
