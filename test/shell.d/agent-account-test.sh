@@ -1204,6 +1204,14 @@ pass "any account can be removed, the primary handing its role on"
     fail "agy still starts in the person's own HOME, and no keyring entry agy doesn't use appears"
   pass "an added Gemini account signs in through the normal browser and becomes the one agy uses"
 
+  : >"$OMARCHY_TEST_BROWSER_LOG"
+  : >"$OMARCHY_TEST_BROWSER_LOG.home"
+  OMARCHY_TEST_LOGIN_UUID=g-main OMARCHY_TEST_LOGIN_EMAIL=main@example.com omarchy-agent-account-add --reauth :primary agy </dev/null >/dev/null
+  grep -qx -- "https://accounts.google.com/o/oauth2/auth" "$OMARCHY_TEST_BROWSER_LOG" && grep -qx "$HOME" "$OMARCHY_TEST_BROWSER_LOG.home" ||
+    fail "renewing the primary Gemini account signs in through the normal browser opened as the person" "$(cat "$OMARCHY_TEST_BROWSER_LOG" "$OMARCHY_TEST_BROWSER_LOG.home")"
+  grep -q at-g-work "$keyring" || fail "renewing the primary Gemini account leaves the seated account alone"
+  pass "renewing the primary Gemini account opens the normal browser"
+
   if OMARCHY_TEST_LOGIN_UUID=g-work OMARCHY_TEST_LOGIN_EMAIL=work@example.com omarchy-agent-account-add agy Again </dev/null >/dev/null 2>&1; then
     fail "the same Google account isn't added twice"
   fi
