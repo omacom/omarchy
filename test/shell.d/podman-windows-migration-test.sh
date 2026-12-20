@@ -9,6 +9,7 @@ import importlib.util
 import os
 from pathlib import Path
 import stat
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -20,7 +21,9 @@ w = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(w)
 
 with tempfile.TemporaryDirectory() as temporary:
-    home = Path(temporary)
+    home = Path(temporary) / 'user'
+    home.mkdir()
+    w.COMPOSE = Path(temporary) / 'runtime/docker-compose.yml'
     (home / '.windows').mkdir()
     (home / 'Windows').mkdir()
     (home / '.windows/disk.img').write_text('existing Windows disk')
@@ -105,17 +108,40 @@ with tempfile.TemporaryDirectory() as temporary:
     changed = copy.deepcopy(document)
     changed['services']['windows']['environment']['PASSWORD'] = '${PASSWORD}'
     rejected(config=changed)
-    try:
-        w.yaml.load('services: {}\nservices: {}\n', Loader=w.UniqueLoader)
-    except ValueError:
-        pass
-    else:
-        raise AssertionError('duplicate compose keys were accepted')
-    print('ok - only the managed compose schema is accepted, without interpolation or duplicate keys')
+    print('ok - only the managed compose schema is accepted, without interpolation')
 
     # Exercise root-file trust with simulated metadata; no privileged writes.
     compose = home / 'compose.yml'
-    compose.write_text(w.yaml.safe_dump(document))
+    managed = f'''services:
+  windows:
+    image: dockurr/windows
+    container_name: omarchy-windows
+    environment:
+      VERSION: "11"
+      RAM_SIZE: "4G"
+      CPU_CORES: "2"
+      DISK_SIZE: "64G"
+      USERNAME: "omarchy"
+      PASSWORD: "secret$$value"
+      PROTECT: "Y"
+      TZ: "UTC"
+      ARGUMENTS: "-rtc base=localtime,clock=host,driftfix=slew"
+    devices:
+      - /dev/kvm
+      - /dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    ports:
+      - 127.0.0.1:8006:8006
+      - 127.0.0.1:3389:3389/tcp
+      - 127.0.0.1:3389:3389/udp
+    volumes:
+      - {paths[0]}:/storage
+      - {paths[1]}:/shared
+    restart: "no"
+    stop_grace_period: 2m
+'''
+    compose.write_text(managed)
     original_stat = Path.stat
     parents = set(compose.parents)
     root_directory = SimpleNamespace(st_uid=0, st_mode=stat.S_IFDIR | 0o755)
@@ -125,6 +151,19 @@ with tempfile.TemporaryDirectory() as temporary:
         for uid, mode in ((0, 0o600), (0, 0o640)):
             with patch.object(w.os, 'fstat', return_value=SimpleNamespace(st_uid=uid, st_mode=stat.S_IFREG | mode)):
                 assert w.trusted_compose(compose) == document
+        with patch.object(w.os, 'fstat', return_value=SimpleNamespace(st_uid=0, st_mode=stat.S_IFREG | 0o600)):
+            for invalid in ('services: {}\nservices: {}\n', managed + '    image: other\n',
+                            'services: !ruby/object:Object {}\n', 'services: [\n',
+                            'services: &s {}\nother: *s\n', managed + '---\nservices: {}\n'):
+                compose.write_text(invalid)
+                try:
+                    w.trusted_compose(compose)
+                except (ValueError, subprocess.CalledProcessError):
+                    pass
+                else:
+                    raise AssertionError('invalid or ambiguous YAML was accepted')
+            compose.write_text(managed)
+        print('ok - trusted YAML accepts managed credentials and rejects duplicate keys, tags, aliases and extra documents')
         for uid, mode in ((os.getuid(), 0o600), (0, 0o666), (0, 0o644)):
             with patch.object(w.os, 'fstat', return_value=SimpleNamespace(st_uid=uid, st_mode=stat.S_IFREG | mode)):
                 try:
@@ -152,10 +191,16 @@ with tempfile.TemporaryDirectory() as temporary:
         current['HostConfig']['Binds'] = [f'{path}:{target}:rw' for path, target in zip(anchors, ('/storage', '/shared'))]
         for mount, anchor in zip(current['Mounts'], anchors):
             mount['Source'] = str(anchor)
-        with patch.object(w.os.path, 'ismount', return_value=True), patch.object(Path, 'samefile', return_value=True):
-            w.validate(current, image, config, account)
-        with patch.object(w.os.path, 'ismount', return_value=True), patch.object(Path, 'samefile', return_value=False):
+        for anchor in anchors:
+            anchor.mkdir(parents=True)
+        rejected(current, config)
+        with patch.object(w, 'anchor_mounted', return_value=True):
             rejected(current, config)
+            with patch.object(Path, 'samefile', return_value=True):
+                w.validate(current, image, config, account)
+        anchors[0].rmdir()
+        anchors[0].symlink_to(paths[0])
+        rejected(current, config)
     print('ok - both protected anchor layouts require the original user disk/shared inodes')
 
     network = {'Driver': 'bridge', 'Internal': False, 'Options': {},

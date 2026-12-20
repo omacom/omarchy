@@ -66,6 +66,8 @@ if [[ -n $docker_provider && $docker_provider != "podman-docker" ]]; then
   docker_inventory=$(sudo docker --host unix:///var/run/docker.sock ps -a --no-trunc --format '{{.ID}} {{.Names}}' | sort)
   docker_names=$(printf '%s\n' "$docker_inventory" | awk '{print $2}')
   if printf '%s\n' "$docker_names" | grep -qx omarchy-windows; then
+    # Older installations may not yet have the base Ruby/Psych YAML reader.
+    omarchy-pkg-add ruby
     sudo python3 "$OMARCHY_PATH/default/podman/migrate-windows.py" --check "$USER"
   fi
   mapfile -t container_names < <(printf '%s\n' "$docker_names" | sed '/^omarchy-windows$/d; /^$/d')
@@ -89,6 +91,19 @@ systemctl --user enable podman-restart.service
 if [[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]; then
   install -Dm644 "$OMARCHY_PATH/applications/io.podman_desktop.PodmanDesktop.desktop" "$HOME/.local/share/applications/io.podman_desktop.PodmanDesktop.desktop"
   install -Dm644 "$OMARCHY_PATH/applications/Podman TUI.desktop" "$HOME/.local/share/applications/Podman TUI.desktop"
+fi
+
+# The old TUI wrapper is gone even when Docker stays. Retire only the two
+# shipped launcher versions (authenticated wrapper and direct Lazydocker).
+docker_launcher="$HOME/.local/share/applications/Docker.desktop"
+if [[ -f $docker_launcher && ! -L $docker_launcher ]]; then
+  digest=$(sha256sum <"$docker_launcher")
+  case ${digest%% *} in
+    40547b625a95c2d6c1109bd4228ccbb1fd4df28c317e2ef5331c59ed4395aa63 | \
+    a7a03e04d0070ac7a65d922847cf57e0c4fc0c7a7c80f36666f3ffb1c08d8c64)
+      rm -- "$docker_launcher"
+      ;;
+  esac
 fi
 
 # Only the initial read-only check can select a side-by-side installation.
@@ -200,7 +215,6 @@ if sudo test -f /var/lib/omarchy/windows/docker-compose.yml; then
   sudo chmod 0600 /var/lib/omarchy/windows/docker-compose.yml
 fi
 
-rm -f "$HOME/.local/share/applications/Docker.desktop"
 if [[ -f $HOME/.local/share/applications/windows-vm.desktop ]]; then
   sed -i -e 's/Windows VM via Docker/Windows VM via Podman/' \
     -e 's/^Exec=uwsm app -- omarchy-windows-vm launch$/Exec=omarchy-launch-app -- omarchy-windows-vm launch/' \

@@ -6,7 +6,7 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/base-test.sh"
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
 mkdir -p "$test_dir/bin"
-export TEST_LOG="$test_dir/calls" TEST_PROVIDER=missing TEST_DB_FAIL=0
+export TEST_LOG="$test_dir/calls" TEST_PROVIDER=missing TEST_DB_FAIL=0 XDG_RUNTIME_DIR="$test_dir/runtime"
 cat >"$test_dir/bin/pacman" <<'SH'
 #!/bin/bash
 [[ $TEST_DB_FAIL == 0 ]] || exit 1
@@ -19,6 +19,10 @@ for command in systemctl omarchy-pkg-add omarchy-pkg-drop dbus-update-activation
   cat >"$test_dir/bin/$command" <<'SH'
 #!/bin/bash
 echo "${0##*/} $*" >>"$TEST_LOG"
+case "${0##*/} $*" in
+  "systemctl --user show-environment") printf '%s\n' "${MANAGER_ENV:-}" ;;
+  "omarchy-pkg-drop podman-docker") exit "${DROP_STATUS:-0}" ;;
+esac
 SH
 done
 chmod +x "$test_dir/bin/"*
@@ -41,9 +45,22 @@ for variable in DOCKER_HOST DOCKER_CONTEXT; do
   env "$variable=custom" "$ROOT/bin/omarchy-install-docker-compat" >"$test_dir/output" 2>&1
   ! grep -q '^dbus-update' "$TEST_LOG" || fail "explicit $variable overwritten"
 done
-"$ROOT/bin/omarchy-remove-docker-compat" >"$test_dir/output" 2>&1
+managed="DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock"
+for MANAGER_ENV in '' 'DOCKER_HOST=ssh://remote' "$managed.other"; do
+  : >"$TEST_LOG"
+  MANAGER_ENV="$MANAGER_ENV" DOCKER_HOST="${managed#*=}" "$ROOT/bin/omarchy-remove-docker-compat" >"$test_dir/output" 2>&1
+  ! grep -Eq 'unset-environment|dbus-update' "$TEST_LOG" || fail "removal changed an unmanaged activation endpoint"
+done
+: >"$TEST_LOG"
+! MANAGER_ENV="$managed" DROP_STATUS=1 "$ROOT/bin/omarchy-remove-docker-compat" >"$test_dir/output" 2>&1 ||
+  fail "compatibility removal hid a package failure"
+! grep -Eq 'unset-environment|dbus-update' "$TEST_LOG" || fail "failed package removal changed the activation endpoint"
+: >"$TEST_LOG"
+MANAGER_ENV="$managed" "$ROOT/bin/omarchy-remove-docker-compat" >"$test_dir/output" 2>&1
 grep -q '^omarchy-pkg-drop podman-docker$' "$TEST_LOG" || fail "optional removal targets wrong package"
-pass "optional compatibility preserves real engines and configured endpoints"
+grep -Fxq 'dbus-update-activation-environment DOCKER_HOST=' "$TEST_LOG" || fail "D-Bus retains the removed default"
+grep -Fxq "systemctl --user unset-environment $managed DOCKER_HOST=" "$TEST_LOG" || fail "lingering manager retains the removed default"
+pass "compatibility removal clears only the managed endpoint in D-Bus and the lingering user manager"
 
 # Repair must retain the installed engine even if defaults include its shim.
 cat >"$test_dir/bin/omarchy-pkg-defaults" <<'SH'
@@ -99,9 +116,30 @@ SH
   printf '#!/bin/bash\ncase "$*" in "-T "*) exit 127 ;; "-Qq"*) echo docker ;; *) exit 1 ;; esac\n' >"$test_dir/bin/pacman"
   chmod +x "$test_dir/bin/"*
   : >"$TEST_LOG"
+  launcher="$HOME/.local/share/applications/Docker.desktop"
+  mkdir -p "$(dirname "$launcher")"
+  cat >"$launcher" <<'DESKTOP'
+[Desktop Entry]
+Version=1.0
+Name=Docker
+Exec=xdg-terminal-exec --app-id=TUI.tile -e omarchy-launch-docker-tui
+Terminal=false
+Type=Application
+Icon=docker
+StartupNotify=true
+DESKTOP
+  cp "$launcher" "$test_dir/stock"
   bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1 || fail "a Compose project network blocked the update" "$(<"$test_dir/output")"
+  [[ ! -e $launcher ]] || fail "retaining Docker left a launcher for the removed TUI wrapper"
   grep -q 'project-db:' "$test_dir/output" && grep -q 'omarchy migrate docker' "$test_dir/output" ||
     fail "side-by-side setup identifies the project and how to finish migration"
+  sed 's/Name=Docker/Name=My project/' "$test_dir/stock" >"$launcher"
+  bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1
+  grep -qx 'Name=My project' "$launcher" || fail "migration removed a customized Docker launcher"
+  ln -sf "$test_dir/stock" "$launcher"
+  bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1
+  [[ -L $launcher && -f $test_dir/stock ]] || fail "migration removed a symlink-managed Docker launcher"
+  pass "retaining Docker retires the obsolete stock launcher but preserves custom files and symlinks"
   ! bash "$test_dir/migrate" >"$test_dir/output" 2>&1 || fail "manual transfer reports success with an unsupported network"
   ! FAIL_INSPECT=1 bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1 || fail "failed inspection was treated as a network blocker"
   ! grep -Eq '^unexpected |podman-docker|dbus-update' "$TEST_LOG" || fail "blocked migration touched Docker workloads or API" "$(<"$TEST_LOG")"

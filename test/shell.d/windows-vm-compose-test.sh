@@ -436,7 +436,7 @@ import tempfile
 
 provider = shutil.which('podman-compose')
 if provider is None:
-    print('ok - podman-compose unavailable; skipping real frontend argument ordering')
+    print('ok - podman-compose unavailable; real frontend argument ordering not checked # SKIP')
 else:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -600,6 +600,36 @@ grep -q 'PROTECT: "Y"' "$COMPOSE" || fail "web console is not password protected
 [[ ! -L $HOME/.windows && ! -L $HOME/Windows ]] || fail "fresh sources stay real directories"
 [[ $(stat -Lc '%d:%i' "$HOME/.windows") == $(stat -Lc '%d:%i' "$EXPECTED_STORAGE") ]] || fail "storage bind did not pin source"
 [[ $(stat -Lc '%d:%i' "$HOME/Windows") == $(stat -Lc '%d:%i' "$EXPECTED_SHARED") ]] || fail "shared bind did not pin source"
+
+# Use the real, same-device bind mounts above. They commonly fool ismount(),
+# which compares the directory's device number with its parent's.
+python3 -B - "$EXPECTED_STORAGE" "$EXPECTED_SHARED" <<'PY'
+import importlib.util
+import os
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+
+spec = importlib.util.spec_from_file_location('windows', Path(os.environ['ROOT']) / 'default/podman/migrate-windows.py')
+w = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(w)
+anchors = tuple(map(Path, sys.argv[1:]))
+assert all(anchor.stat().st_dev == anchor.parent.stat().st_dev for anchor in anchors)
+account = SimpleNamespace(pw_uid=os.getuid(), pw_dir=os.environ['HOME'])
+container = {'State': {'Running': True}, 'Mounts': [
+    {'Type': 'bind', 'Source': str(path), 'Destination': target, 'RW': True, 'Propagation': 'rprivate'}
+    for path, target in zip(anchors, ('/storage', '/shared'))]}
+w.validate_mounts(container, anchors, account)
+for mount, other in zip(container['Mounts'], reversed(anchors)):
+    mount['Source'] = str(other)
+try:
+    w.validate_mounts(container, anchors[::-1], account)
+except ValueError:
+    pass
+else:
+    raise AssertionError('swapped storage and shared bind mounts were accepted')
+PY
+pass "Windows transfer recognizes same-device bind mounts and rejects the wrong disk"
 [[ $(stat -Lc '%a' "$EXPECTED_STORAGE") == 700 && $(stat -Lc '%a' "$EXPECTED_SHARED") == 700 ]] || fail "mount leaves are not private"
 grep -q -- '- /:/' "$COMPOSE" && fail "compose contains host-root bind"
 pass "writer emits fixed anchors bound to exact private source inodes"

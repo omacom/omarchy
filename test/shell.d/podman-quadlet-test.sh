@@ -72,4 +72,6 @@ if [[ -x $generator ]]; then
   [[ $(grep -c '^ExecStart=.*--publish 127.0.0.1:' "$test_dir/generated") == 6 ]] || fail "database exposed beyond localhost"
   ! grep -q '^After=podman-user-wait-network-online' "$test_dir/generated" || fail "database waits for an inactive network target"
   pass "all six definitions generate rootless database services"
+else
+  skip "Quadlet generator unavailable; generated database services not checked"
 fi

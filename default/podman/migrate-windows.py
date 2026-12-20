@@ -10,8 +10,6 @@ import stat
 import subprocess
 import sys
 
-import yaml
-
 sys.dont_write_bytecode = True
 
 
@@ -21,23 +19,6 @@ IMAGES = {'dockurr/windows', 'dockurr/windows:latest', 'docker.io/dockurr/window
 PORTS = {'8006/tcp': [{'HostIp': '127.0.0.1', 'HostPort': '8006'}],
          '3389/tcp': [{'HostIp': '127.0.0.1', 'HostPort': '3389'}],
          '3389/udp': [{'HostIp': '127.0.0.1', 'HostPort': '3389'}]}
-
-
-class UniqueLoader(yaml.SafeLoader):
-    pass
-
-
-def unique_mapping(loader, node):
-    result = {}
-    for key_node, value_node in node.value:
-        key = loader.construct_object(key_node)
-        if not isinstance(key, str) or key in result:
-            raise ValueError('duplicate or unsupported configuration key')
-        result[key] = loader.construct_object(value_node)
-    return result
-
-
-UniqueLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, unique_mapping)
 
 
 def docker(*arguments):
@@ -62,7 +43,12 @@ def trusted_compose(path):
         info = os.fstat(source.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o027:
             raise ValueError('managed compose must be root-owned and private')
-        return yaml.load(source, Loader=UniqueLoader)
+        # The base Ruby package ships Psych. Pass the already opened file, not
+        # a path to reopen, and keep credentials out of argv and diagnostics.
+        parser = Path(__file__).with_name('read-windows-compose.rb')
+        result = subprocess.run(['/usr/bin/ruby', '--disable-gems', parser], stdin=source,
+                                env={'LANG': 'C.UTF-8'}, capture_output=True, check=True)
+        return json.loads(result.stdout)
 
 
 def compose_settings(document, account):
@@ -105,6 +91,17 @@ def compose_settings(document, account):
     raise ValueError('Windows compose uses custom disk or shared-folder paths')
 
 
+def anchor_mounted(path):
+    # Unlike os.path.ismount, util-linux sees bind mounts on the same device.
+    # Only status 32 means "not mounted"; an inspection error must not allow
+    # the stopped-VM exception for an empty anchor.
+    result = subprocess.run(['/usr/bin/mountpoint', '--quiet', '--nofollow', '--', path])
+    if result.returncode == 32:
+        return False
+    result.check_returncode()
+    return True
+
+
 def validate_mounts(container, paths, account):
     mounts = container.get('Mounts') or []
     if len(mounts) != 2:
@@ -120,10 +117,14 @@ def validate_mounts(container, paths, account):
             raise ValueError('Windows container mounts do not match its managed configuration')
         if not familiar.is_dir() or familiar.stat().st_uid != account.pw_uid:
             raise ValueError('Windows disk/shared directory is missing or belongs to another user')
-        if source == familiar or os.path.ismount(source):
+        if source == familiar:
+            continue
+        if source.resolve(strict=True) != source:
+            raise ValueError('Windows mount anchor must not be a symlink')
+        if anchor_mounted(source):
             if not source.samefile(familiar):
                 raise ValueError('Windows mount anchor points at different data')
-        elif (container['State']['Running'] or not source.is_dir() or source.is_symlink() or
+        elif (container['State']['Running'] or not source.is_dir() or
               source.stat().st_uid != 0 or any(source.iterdir())):
             # An empty root-owned anchor may remain after reboot; the launcher
             # recreates that known mount from the familiar user directory.
@@ -232,7 +233,7 @@ if __name__ == '__main__':
         if account.pw_uid == 0:
             raise ValueError('Windows handover requires the desktop user')
         handover(account, stop=sys.argv[1] == '--stop')
-    except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError, yaml.YAMLError):
+    except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError):
         # Configuration, engine errors and environment values may contain the
         # Windows password. Never print their contents or command arguments.
         print('omarchy-windows: managed Windows handover could not be verified or stopped cleanly; Docker was retained for explicit review', file=sys.stderr)
