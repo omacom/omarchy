@@ -43,7 +43,7 @@ EOF
 # prints "Joined IBSS", neither of which is a dead radio.
 cat >"$tmp_dir/bin/iw" <<'EOF'
 #!/bin/bash
-if [[ ${IW_FAIL:-0} == "1" ]]; then
+if [[ ${IW_FAIL:-0} == "1" || ${IW_FAIL:-0} == "$2" ]]; then
   exit 1
 fi
 if [[ $3 == "info" ]]; then
@@ -71,13 +71,13 @@ cat >"$tmp_dir/bin/sudo" <<'EOF'
 #!/bin/bash
 printf 'sudo %s\n' "$*" >>"$CALLS"
 if [[ $1 == "-n" && $2 == "-l" ]]; then
-  if [[ ${GRANT_FAIL:-0} == "1" ]]; then
+  if [[ ${GRANT_FAIL:-0} == "1" || $4 != "/usr/bin/omarchy-restart-wifi" || $5 != "--interface" || -z $6 ]]; then
     exit 1
   fi
   printf '!authenticate\n'
   exit 0
 fi
-if [[ ${RESTART_FAIL:-0} == "69" ]]; then
+if [[ ${RESTART_FAIL:-0} == "69" || ${RESTART_FAIL:-0} == "124" ]]; then
   rm -rf -- "$OMARCHY_WIFI_NET_ROOT/${@: -1}"
 fi
 exit "${RESTART_FAIL:-0}"
@@ -212,13 +212,14 @@ fi
 pass "wifi recover leaves a down NetworkManager alone"
 NMCLI_RC=0
 
-# NM listed no wifi device but the phy is still in sysfs.
+# A station brought down outside NetworkManager is still visible to iw,
+# but has no association. Only a failed kernel query justifies recovery.
 add_phy
-NM_STATUS=""
-if ! run_check >/dev/null; then
-  fail "wifi recover treats a phy NM cannot see as wedged"
-fi
-pass "wifi recover treats a phy NM cannot see as wedged"
+NM_STATUS="" IW_CONNECTED=0 IW_FAIL=0 run_loop 3
+[[ ! -s $tmp_dir/calls ]] || fail "reloaded an intentionally down unlisted station" "$(cat "$tmp_dir/calls")"
+NM_STATUS="" IW_FAIL=1 run_loop 2
+(( $(restart_count) == 1 )) || fail "unresponsive unlisted station was ignored" "$(cat "$tmp_dir/calls")"
+pass "an unlisted station must stop answering before recovery"
 
 NM_STATUS=$'wlp9s0:wifi:connecting\n' IW_CONNECTED=0
 if run_check >/dev/null; then
@@ -365,6 +366,19 @@ grep -Fq "$(omarchy-i18n wifiRecovery.unloadedBody)" "$tmp_dir/calls" ||
   fail "missing adapter needs driver recovery instructions, not another interface restart" "$(cat "$tmp_dir/calls")"
 add_phy
 pass "wifi recover reports a driver that stayed unloaded before losing the adapter"
+
+RESTART_FAIL=124 NM_STATUS='wlp9s0:wifi:connected' IW_CONNECTED=0 run_loop 4
+(( $(grep -c '^notify -u critical ' "$tmp_dir/calls") == 1 )) &&
+  grep -Fq "$(omarchy-i18n wifiRecovery.missingBody wlp9s0)" "$tmp_dir/calls" ||
+  fail "timed-out restart lost its missing adapter warning" "$(cat "$tmp_dir/calls")"
+add_phy
+pass "a timeout that leaves the adapter missing is reported immediately"
+
+MAX_RELOADS=1 RESTART_FAIL=75 NM_STATUS='wlp9s0:wifi:connected' IW_CONNECTED=0 run_loop 3
+(( $(restart_count) == 2 )) && ! grep -q '^notify ' "$tmp_dir/calls" ||
+  fail "a busy restart lock consumed the adapter's only attempt" "$(cat "$tmp_dir/calls")"
+pass "a busy restart lock does not consume a reload attempt"
+
 # Staged ~/.config unit must not shadow a later packaged copy.
 # Unstage runs only in the daemon path, not --check/ONCE.
 mkdir -p "$tmp_dir/home/.config/systemd/user/graphical-session.target.wants" "$tmp_dir/lib"
@@ -420,12 +434,12 @@ pass "wifi recover leaves a customized staged unit alone"
 
 
 add_phy wlan1
-NM_STATUS='wlp9s0:wifi:unavailable' IW_CONNECTED=0 run_once
+NM_STATUS='wlp9s0:wifi:unavailable' IW_CONNECTED=0 IW_FAIL=wlan1 run_once
 [[ $(restart_count) == "1" ]] || fail "missing second adapter was hidden"
 grep -qx 'sudo -n /usr/bin/omarchy-restart-wifi --interface wlan1' "$tmp_dir/calls" || fail "recovery did not target the missing adapter"
 ! grep -q -- '--interface wlp9s0' "$tmp_dir/calls" || fail "healthy adapter was recovered"
 printf '1\n' >"$tmp_dir/net/wlan1/phy80211/rfkill0/soft"
-NM_STATUS='wlp9s0:wifi:connected' IW_CONNECTED=1 run_once
+NM_STATUS='wlp9s0:wifi:connected' IW_CONNECTED=1 IW_FAIL=wlan1 run_once
 [[ $(restart_count) == "0" ]] || fail "missing blocked adapter was recovered"
 pass "missing adapters are compared individually and blocked siblings remain untouched"
 
@@ -472,6 +486,6 @@ pass "each adapter must fail its own consecutive confirmation polls"
 CONFIRM_CASE=joined
 printf 0 >"$POLL_FILE"
 MAX_RELOADS=1 run_loop 4
-[[ $(grep -c -- '--interface wlan0$' "$tmp_dir/calls") == 1 ]] || fail "the first adapter did not respect its retry limit"
-[[ $(grep -c -- '--interface wlan1$' "$tmp_dir/calls") == 1 ]] || fail "the first adapter exhausted the second adapter's retry budget"
+(( $(grep -c '^sudo -n /usr/bin/omarchy-restart-wifi --interface wlan0$' "$tmp_dir/calls") == 1 )) || fail "the first adapter did not respect its retry limit"
+(( $(grep -c '^sudo -n /usr/bin/omarchy-restart-wifi --interface wlan1$' "$tmp_dir/calls") == 1 )) || fail "the first adapter exhausted the second adapter's retry budget"
 pass "a later wedge on a second adapter gets its own reload budget"

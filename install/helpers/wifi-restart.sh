@@ -1,12 +1,32 @@
 #!/bin/bash
 
+wifi_load_driver() {
+  local driver=$1
+
+  if ! modprobe -- "$driver"; then
+    # Give a just-torn-down PCI device a moment to accept firmware again.
+    sleep 1
+    if ! modprobe -- "$driver"; then
+      echo "omarchy-restart-wifi: $driver left unloaded; run: sudo modprobe -- $driver" >&2
+      return 69
+    fi
+  fi
+}
+
+wifi_restore_on_interrupt() {
+  trap - HUP INT TERM
+  echo "omarchy-restart-wifi: interrupted during reload; restoring $1" >&2
+  wifi_load_driver "$1" || exit 69
+  exit 1
+}
+
 # Shared restart implementation. The privileged entry point supplies the fixed
 # sysfs root; unprivileged tests source this with a fixture tree and stub tools.
 wifi_restart() {
   local target="" iface driver seen=" " reload_failed=0 nm_failed=0 other state
   local -a unload=()
   if (( $# != 0 )); then
-    [[ $# == "2" && $1 == "--interface" && $2 =~ ^[[:alnum:]_][[:alnum:]_.:-]{0,63}$ ]] || return 64
+    (( $# == 2 )) && [[ $1 == "--interface" && $2 =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$ ]] || return 64
     target=$2
     iface="$NET_ROOT/$target"
     [[ -d $iface/wireless || -d $iface/phy80211 ]] || return 1
@@ -59,23 +79,17 @@ wifi_restart() {
 
     # The root entry point sets PATH. Nested sudo would restore secure_path.
     echo "Reloading ${unload[*]}..."
+    # The watcher's timeout can interrupt modprobe after the interface has
+    # disappeared. Restore by module name under the same lock, not by sysfs.
+    trap 'wifi_restore_on_interrupt "$driver"' HUP INT TERM
     if ! modprobe -r -- "${unload[@]}"; then
       reload_failed=1
-      continue
+    elif ! wifi_load_driver "$driver"; then
+      reload_failed=1
+      trap - HUP INT TERM
+      if [[ -n $target ]]; then return 69; fi
     fi
-    if ! modprobe -- "$driver"; then
-      # A PCI device that has just been torn down needs a moment before it
-      # will take firmware again; an instant retry asks the same question.
-      sleep 1
-      if modprobe -- "$driver"; then
-        : # retry recovered the radio
-      else
-        reload_failed=1
-        echo "omarchy-restart-wifi: $driver left unloaded; run: sudo modprobe $driver" >&2
-        # The watcher cannot find this interface again while its driver is gone.
-        if [[ -n $target ]]; then return 69; fi
-      fi
-    fi
+    trap - HUP INT TERM
   done
 
   nm_failed=0

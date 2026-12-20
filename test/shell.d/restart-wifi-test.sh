@@ -58,10 +58,17 @@ add_iface() {
 run_restart() {
   : >"$tmp_dir/calls"
   set +e
+  # Match the protected interpreter and allow TERM even if the surrounding
+  # test runner ignores it. Only signal this fixture's shell, never its parent.
   CALLS="$tmp_dir/calls" LSMOD_FILE="$tmp_dir/lsmod" \
     OMARCHY_WIFI_NET_ROOT="$tmp_dir/net" \
     PATH="$tmp_dir/bin:$PATH" \
-    bash -c 'source "$ROOT/install/helpers/wifi-restart.sh"; NET_ROOT=$OMARCHY_WIFI_NET_ROOT; wifi_restart "$@"' bash "$@" >/dev/null
+    env --default-signal=TERM /bin/bash -pc '
+      source "$ROOT/install/helpers/wifi-restart.sh"
+      NET_ROOT=$OMARCHY_WIFI_NET_ROOT
+      export RESTART_PID=$BASHPID
+      wifi_restart "$@"
+    ' bash "$@" >/dev/null
   echo $? >"$tmp_dir/rc"
   set -e
 }
@@ -197,6 +204,23 @@ run_restart
 (( $(grep -c 'modprobe -- iwlwifi' "$tmp_dir/calls" || true) >= 2 )) ||
   fail "wifi retries a failed insert" "$(cat "$tmp_dir/calls")"
 pass "wifi reports a failed driver insert"
+
+# Deliver the timeout signal in the gap after removal, without racing a timer.
+# The helper must still reinsert by name when there is no interface to find.
+cat >"$tmp_dir/bin/modprobe" <<'EOF'
+#!/bin/bash
+printf 'modprobe %s\n' "$*" >>"$CALLS"
+if [[ $1 == "-r" ]]; then
+  mv "$OMARCHY_WIFI_NET_ROOT/wlp9s0" "$OMARCHY_WIFI_NET_ROOT/../removed"
+  kill -TERM "$RESTART_PID"
+elif [[ $* == "-- iwlwifi" ]]; then
+  mv "$OMARCHY_WIFI_NET_ROOT/../removed" "$OMARCHY_WIFI_NET_ROOT/wlp9s0"
+fi
+EOF
+run_restart --interface wlp9s0
+[[ -d $tmp_dir/net/wlp9s0 && $(<"$tmp_dir/rc") == "1" ]] ||
+  fail "interrupted reload did not restore the removed adapter and report interruption" "status=$(<"$tmp_dir/rc"): $(cat "$tmp_dir/calls")"
+pass "interrupted restart restores the driver before exiting"
 
 # iwlmei pins iwlwifi on Intel platforms that ship the management engine
 # interface, and modprobe -r fails while it is loaded.

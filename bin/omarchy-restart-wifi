@@ -20,7 +20,13 @@ else
   export PATH=/usr/bin:/usr/sbin:/bin:/sbin LC_ALL=C.UTF-8
   NET_ROOT=/sys/class/net
   exec 9>>/run/omarchy-restart-wifi.lock
-  flock -w 90 9 || exit 1
+  if (( $# )); then
+    # A watcher must not spend its restart timeout waiting on another
+    # session's lock and then start unloading with only seconds left.
+    flock -n 9 || exit 75
+  else
+    flock -w 90 9 || exit 1
+  fi
   source /usr/share/omarchy/install/helpers/wifi-restart.sh
   wifi_restart "$@"
 fi

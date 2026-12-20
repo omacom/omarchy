@@ -665,6 +665,7 @@
     "other": "The radio driver was reloaded %1 times without recovering. Run: omarchy restart wifi"
   },
   "wifiRecovery.failedTitle": "Wi-Fi did not come back",
+  "wifiRecovery.missingBody": "Wi-Fi adapter %1 is still missing after the reload. Reboot or check journalctl --user -u omarchy-wifi-recover.",
   "wifiRecovery.reloadedBody": "The radio firmware wedged and the driver was reloaded.",
   "wifiRecovery.reloadedTitle": "Wi-Fi radio reloaded",
   "wifiRecovery.unloadedBody": "The Wi-Fi driver failed to load. Reboot or run the modprobe command shown by journalctl --user -u omarchy-wifi-recover.",
