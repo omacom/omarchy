@@ -31,7 +31,8 @@ if [[ $action == "autodetect" ]]; then
 fi
 state_file="$state_dir/$action"
 
-mapfile -t profiles < <(omarchy-powerprofiles-list)
+listing=$(omarchy-powerprofiles-list) || exit 1
+mapfile -t profiles <<<"$listing"
 
 profile_available() {
   [[ " ${profiles[*]} " == *" $1 "* ]]

@@ -21,6 +21,11 @@ mkdir -p "$state_dir"
 exec {lock_fd}>"$state_dir/.lock"
 flock "$lock_fd"
 
+listing=$(omarchy-powerprofiles-list --active-state) || {
+  echo "No power profiles available." >&2
+  exit 1
+}
+
 profiles=()
 active_index=-1
 while IFS=$'\t' read -r name active; do
@@ -29,12 +34,7 @@ while IFS=$'\t' read -r name active; do
     active_index=${#profiles[@]}
   fi
   profiles+=("$name")
-done < <(omarchy-powerprofiles-list --active-state)
-
-if (( ${#profiles[@]} == 0 )); then
-  echo "No power profiles available." >&2
-  exit 1
-fi
+done <<<"$listing"
 
 if (( active_index < 0 )); then
   next_index=0
