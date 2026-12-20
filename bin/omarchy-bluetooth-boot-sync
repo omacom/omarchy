@@ -34,6 +34,7 @@ SIG_FILE="$CRED_DIR/bt-hid.sig.json"
 STAMP_DIR=${OMARCHY_BT_BOOT_STAMP_DIR:-/var/lib/omarchy/bluetooth-early}
 STAMP_FILE="$STAMP_DIR/last-sync.sha256"
 SIG_STAMP_FILE="$STAMP_DIR/last-sig.sha256"
+INITRD_CACHE_FILE="$STAMP_DIR/initrd-digests.json"
 PCR_PRIV_KEY="$STAMP_DIR/pcr-private.pem"
 PCR_PUB_KEY="$STAMP_DIR/pcr-public.pem"
 TPM_DEV=${OMARCHY_BT_BOOT_TPM_DEV:-/dev/tpmrm0}
@@ -51,7 +52,7 @@ readonly SYSTEMD_STUB_GUID='4a67b082-0a4c-41cf-b6c7-440b29bb8c4f'
 readonly ZERO_PCR='0000000000000000000000000000000000000000000000000000000000000000'
 
 cleanup_cred() {
-  rm -f "$CRED_FILE" "$SIG_FILE" "$STAMP_FILE" "$SIG_STAMP_FILE"
+  rm -f "$CRED_FILE" "$SIG_FILE" "$STAMP_FILE" "$SIG_STAMP_FILE" "$INITRD_CACHE_FILE"
   rmdir --ignore-fail-on-non-empty "$CRED_DIR" 2>/dev/null || true
 }
 
@@ -94,55 +95,117 @@ ensure_pcr_signing_key() {
   mv -f "$tmp_pub" "$PCR_PUB_KEY"
 }
 
-write_type1_pcr_signatures() {
-  local pcr7=$1 pcr9=$2 pcr12=$3 tmp_sig
+sync_type1_pcr_signatures() {
+  local pub_sha=$1 pcr7=$2 pcr9=$3 pcr12=$4 tmp_sig
   tmp_sig=$(mktemp "$CRED_DIR/.bt-hid.sig.XXXXXX")
-  if ! python3 - "$PCR_PRIV_KEY" "$PCR_PUB_KEY" "$BOOT_DIR" "$pcr7" "$pcr9" "$pcr12" "$tmp_sig" <<'PY'
+  if ! python3 - "$PCR_PRIV_KEY" "$PCR_PUB_KEY" "$BOOT_DIR" "$pub_sha" "$pcr7" "$pcr9" "$pcr12" \
+    "$SIG_FILE" "$SIG_STAMP_FILE" "$INITRD_CACHE_FILE" "$tmp_sig" <<'PY'
 import base64, glob, hashlib, json, os, struct, subprocess, sys
 
-priv_path, pub_path, boot_dir, pcr7_hex, pcr9_hex, pcr12_hex, out_path = sys.argv[1:8]
+(
+    priv_path, pub_path, boot_dir, pub_sha, pcr7_hex, pcr9_hex, pcr12_hex,
+    sig_file, sig_stamp_file, cache_file, tmp_sig,
+) = sys.argv[1:12]
 boot_real = os.path.realpath(boot_dir)
 
-def extend_from_zero(data: bytes) -> str:
-    return hashlib.sha256(b"\x00" * 32 + hashlib.sha256(data).digest()).hexdigest()
+def extend_from_zero_digest(digest: bytes) -> str:
+    return hashlib.sha256(b"\x00" * 32 + digest).hexdigest()
 
-def file_pcr9(path: str) -> str:
+def extend_from_zero(data: bytes) -> str:
+    return extend_from_zero_digest(hashlib.sha256(data).digest())
+
+def sha256_file(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
         while chunk := f.read(1024 * 1024):
             h.update(chunk)
-    return hashlib.sha256(b"\x00" * 32 + h.digest()).hexdigest()
+    return h.hexdigest()
 
-# Always authorize the running (PCR 7, PCR 9, PCR 12) tuple, plus every
-# currently published Omarchy Type 1 entry on /boot (live and previous images)
-# so kernel/initramfs/cmdline updates and rollbacks unseal on the next boot.
+try:
+    with open(cache_file, "r", encoding="utf-8") as f:
+        prev_cache = json.load(f)
+    if not isinstance(prev_cache, dict):
+        prev_cache = {}
+except (OSError, ValueError):
+    prev_cache = {}
+
+# Hash each unique initramfs image at most once (reusing cached digests when
+# size and mtime_ns are unchanged) across both the stamp check and signing.
+initrd_digests = {}
+next_cache = {}
+stamp = hashlib.sha256()
+stamp.update(f"pub={pub_sha} pcr7={pcr7_hex} pcr9={pcr9_hex} pcr12={pcr12_hex}\n".encode())
+
 tuples = {(pcr7_hex, pcr9_hex, pcr12_hex)}
 entries_dir = os.path.join(boot_real, "loader", "entries")
 for conf in sorted(glob.glob(os.path.join(entries_dir, "omarchy-*.conf"))):
-    initrd_rel = None
-    options = None
     try:
         with open(conf, "r", encoding="utf-8", errors="ignore") as f:
-            for line in f:
-                parts = line.strip().split(None, 1)
-                if len(parts) != 2:
-                    continue
-                if parts[0] == "initrd" and initrd_rel is None:
-                    initrd_rel = parts[1].lstrip("/")
-                elif parts[0] == "options" and options is None:
-                    options = parts[1].strip()
+            raw = f.read()
     except OSError:
         continue
+    initrd_rel = None
+    options = None
+    for line in raw.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) != 2:
+            continue
+        if parts[0] == "initrd" and initrd_rel is None:
+            initrd_rel = parts[1].lstrip("/")
+        elif parts[0] == "options" and options is None:
+            options = parts[1].strip()
+
+    stamp.update(f"=== {conf} ===\n{raw}\n".encode())
     if not initrd_rel:
         continue
     initrd_path = os.path.realpath(os.path.join(boot_real, initrd_rel))
     if not (initrd_path.startswith(boot_real + os.sep) and os.path.isfile(initrd_path)):
         continue
-    entry_pcr9 = file_pcr9(initrd_path)
+
+    if initrd_path not in initrd_digests:
+        st = os.stat(initrd_path)
+        cached = prev_cache.get(initrd_path)
+        if (
+            isinstance(cached, dict)
+            and cached.get("size") == st.st_size
+            and cached.get("mtime_ns") == st.st_mtime_ns
+            and isinstance(cached.get("sha256"), str)
+            and len(cached["sha256"]) == 64
+        ):
+            digest_hex = cached["sha256"]
+        else:
+            digest_hex = sha256_file(initrd_path)
+        initrd_digests[initrd_path] = digest_hex
+        next_cache[initrd_path] = {
+            "size": st.st_size,
+            "mtime_ns": st.st_mtime_ns,
+            "sha256": digest_hex,
+        }
+
+    digest_hex = initrd_digests[initrd_path]
+    stamp.update(f"{initrd_path}={digest_hex}\n".encode())
+
+    entry_pcr9 = extend_from_zero_digest(bytes.fromhex(digest_hex))
     tuples.add((pcr7_hex, entry_pcr9, pcr12_hex))
     if options:
         entry_pcr12 = extend_from_zero((options + "\x00").encode("utf-16le"))
         tuples.add((pcr7_hex, entry_pcr9, entry_pcr12))
+
+if next_cache != prev_cache:
+    tmp_cache = cache_file + ".tmp"
+    with open(tmp_cache, "w", encoding="utf-8") as f:
+        json.dump(next_cache, f, separators=(",", ":"))
+    os.replace(tmp_cache, cache_file)
+
+new_sig_sha = stamp.hexdigest()
+try:
+    old_sig_sha = open(sig_stamp_file, "r", encoding="utf-8").read().strip()
+except OSError:
+    old_sig_sha = ""
+
+if os.path.isfile(sig_file) and os.path.getsize(sig_file) > 0 and old_sig_sha == new_sig_sha:
+    os.unlink(tmp_sig)
+    sys.exit(0)
 
 pcrs = [7, 9, 12]
 bitmap = bytearray(3)
@@ -172,15 +235,17 @@ for t7, t9, t12 in sorted(tuples):
         "sig": base64.b64encode(sig_raw).decode("ascii"),
     })
 
-with open(out_path, "w", encoding="utf-8") as f:
+with open(tmp_sig, "w", encoding="utf-8") as f:
     json.dump({"sha256": signed}, f, separators=(",", ":"))
     f.write("\n")
+os.replace(tmp_sig, sig_file)
+with open(sig_stamp_file, "w", encoding="utf-8") as f:
+    f.write(new_sig_sha + "\n")
 PY
   then
     rm -f "$tmp_sig"
     return 1
   fi
-  mv -f "$tmp_sig" "$SIG_FILE"
   sync "$SIG_FILE" 2>/dev/null || true
 }
 
@@ -275,7 +340,7 @@ cred_policy_state=""
 if [[ $boot_mode == "uki" ]]; then
   seal_args=(--with-key=tpm2 --tpm2-pcrs=7)
   cred_policy_state="mode=uki pcr7=$pcr7"
-  rm -f "$SIG_FILE" "$SIG_STAMP_FILE"
+  rm -f "$SIG_FILE" "$SIG_STAMP_FILE" "$INITRD_CACHE_FILE"
 else
   ensure_pcr_signing_key || {
     echo "omarchy-bluetooth-boot-sync: failed to initialize PCR signing key" >&2
@@ -318,30 +383,8 @@ if [[ ! -s $CRED_FILE || ! -f $STAMP_FILE || $(<"$STAMP_FILE") != "$new_cred_sha
 fi
 
 if [[ $boot_mode == "type1" ]]; then
-  boot_real=$(realpath -e "$BOOT_DIR" 2>/dev/null || printf '%s' "$BOOT_DIR")
-  shopt -s nullglob
-  type1_confs=("$boot_real"/loader/entries/omarchy-*.conf)
-  shopt -u nullglob
-  new_sig_sha=$({
-    printf 'pub=%s pcr7=%s pcr9=%s pcr12=%s\n' "$pub_sha" "$pcr7" "$pcr9" "$pcr12"
-    for conf in "${type1_confs[@]}"; do
-      printf '=== %s ===\n' "$conf"
-      cat "$conf"
-      initrd_rel=$(awk '$1 == "initrd" { sub(/^\//, "", $2); print $2; exit }' "$conf")
-      if [[ -n $initrd_rel ]]; then
-        initrd_real=$(realpath -e "$boot_real/$initrd_rel" 2>/dev/null || true)
-        if [[ -n $initrd_real && $initrd_real == "$boot_real"/* && -f $initrd_real ]]; then
-          sha256sum "$initrd_real" | awk '{print $1}'
-        fi
-      fi
-    done
-  } | sha256sum | awk '{print $1}')
-
-  if [[ ! -s $SIG_FILE || ! -f $SIG_STAMP_FILE || $(<"$SIG_STAMP_FILE") != "$new_sig_sha" ]]; then
-    if ! write_type1_pcr_signatures "$pcr7" "$pcr9" "$pcr12"; then
-      echo "omarchy-bluetooth-boot-sync: failed to sign Type 1 PCR policy" >&2
-      exit 1
-    fi
-    printf '%s\n' "$new_sig_sha" >"$SIG_STAMP_FILE"
+  if ! sync_type1_pcr_signatures "$pub_sha" "$pcr7" "$pcr9" "$pcr12"; then
+    echo "omarchy-bluetooth-boot-sync: failed to sign Type 1 PCR policy" >&2
+    exit 1
   fi
 fi
