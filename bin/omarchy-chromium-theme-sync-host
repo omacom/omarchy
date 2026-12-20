@@ -3,7 +3,12 @@
 # omarchy:summary=Native messaging host: stream the current theme palette to the Theme Sync Chromium extension
 # omarchy:hidden=true
 
-"""Read-only, bounded native messaging and Linux inotify in one process."""
+# A read-only host. It sends the palette at the start and after each theme
+# change, and it ignores what the browser sends. One event loop owns stdin,
+# stdout and the inotify watch, so the host needs no child process, no lock and
+# no temporary file. A browser starts it with the browser's own environment: it
+# uses nothing from Omarchy's, and Python's isolated mode keeps PYTHON*
+# variables and the user's site directory out of its imports.
 
 import ctypes
 import json
@@ -16,10 +21,8 @@ import stat
 import struct
 import sys
 import time
-import tomllib
 
 
-MAX_MESSAGE_BYTES = 1024 * 1024
 MAX_PALETTE_BYTES = 64 * 1024
 COLOR_KEYS = (
   "accent", "background", "dark_background", "darker_background", "lighter_background",
@@ -28,8 +31,51 @@ COLOR_KEYS = (
   "yellow", "blue", "magenta", "cyan", "orange", "brown", "bright_red", "bright_green",
   "bright_yellow", "bright_blue", "bright_magenta", "bright_cyan",
 )
-HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
+HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+QUOTE = re.compile("[\"']")
+# omarchy-theme-color ignores a line whose key or value has another character.
+KEY = re.compile(r"[A-Za-z0-9_-]+")
+VALUE = re.compile(r"[A-Za-z0-9#(),._+/% -]*")
+# The characters that the shell trims from a value with no quotes. They are the
+# space class of a UTF-8 locale, which Omarchy uses. str.strip() uses a
+# different set.
+SPACE = " \t\n\v\f\r\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u2028\u2029\u205f\u3000"
+
+# The palette follows omarchy-theme-color, so a page gets the colors that the
+# desktop shows. A key takes the first value that is set among its own name and
+# these other names.
+ALIASES = {
+  "background": ("bg", "color0"), "foreground": ("fg", "color7"),
+  "dark_background": ("dark_bg",), "darker_background": ("darker_bg",),
+  "lighter_background": ("lighter_bg",), "dark_foreground": ("dark_fg", "color8"),
+  "light_foreground": ("light_fg",), "bright_foreground": ("bright_fg", "color15"),
+  "accent": ("color4", "blue"), "muted": ("color8",),
+  "selection": ("selection_background", "color8"),
+  "red": ("color1",), "green": ("color2",), "yellow": ("color3",),
+  "blue": ("color4",), "magenta": ("color5", "purple"), "cyan": ("color6",),
+  "bright_red": ("color9",), "bright_green": ("color10",), "bright_yellow": ("color11",),
+  "bright_blue": ("color12",), "bright_magenta": ("color13", "bright_purple"),
+  "bright_cyan": ("color14",),
+}
+# A key that is still unset takes the color of another key, in this order.
+FALLBACKS = (
+  ("light_foreground", "foreground"), ("bright_foreground", "foreground"),
+  ("lighter_background", "background"), ("dark_foreground", "foreground"),
+  ("muted", "dark_foreground"), ("selection", "background"),
+  ("selection_background", "selection"), ("selection_foreground", "bright_foreground"),
+  ("orange", "yellow"),
+)
+# A shade that is still unset is a mix of another key with black or white.
+SHADES = (
+  ("brown", "orange", 0, 50), ("dark_background", "background", 0, 25),
+  ("darker_background", "background", 0, 50), ("bright_red", "red", 255, 20),
+  ("bright_yellow", "yellow", 255, 20), ("bright_green", "green", 255, 20),
+  ("bright_cyan", "cyan", 255, 20), ("bright_blue", "blue", 255, 20),
+  ("bright_magenta", "magenta", 255, 20),
+)
+
 IN_CLOSE_WRITE = 0x8
+IN_MOVED_FROM = 0x40
 IN_MOVED_TO = 0x80
 IN_CREATE = 0x100
 IN_DELETE = 0x200
@@ -37,67 +83,96 @@ IN_DELETE_SELF = 0x400
 IN_MOVE_SELF = 0x800
 IN_IGNORED = 0x8000
 IN_Q_OVERFLOW = 0x4000
-WATCH_EVENTS = IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_DELETE | IN_DELETE_SELF | IN_MOVE_SELF
+WATCH_EVENTS = (IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE |
+  IN_DELETE_SELF | IN_MOVE_SELF)
 
 
-def palette_message(state):
-  theme = state / "theme"
-  source = {}
+def shade(digits, target, percent):
+  channels = (int(digits[i:i + 2], 16) for i in (0, 2, 4))
+  return "#" + "".join(f"{(value * (100 - percent) + target * percent + 50) // 100:02x}" for value in channels)
+
+
+def read_palette(path):
+  # The source must be a regular file. The host examines the type before the
+  # open. An open of a different file type can block, or it can change the
+  # state of a device. The file can change after that check. The flags then
+  # keep the open from blocking, and the second check refuses the file. The
+  # byte cap also applies when a regular file grows during the read.
   try:
-    # Opening a FIFO must never block the browser. Only regular source files
-    # qualify; the byte cap also applies when a regular file grows while read.
-    fd = os.open(theme / "colors.toml", os.O_RDONLY | os.O_NONBLOCK)
+    if not stat.S_ISREG(os.stat(path).st_mode):
+      return b""
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
     try:
-      if stat.S_ISREG(os.fstat(fd).st_mode):
-        with os.fdopen(fd, "rb", closefd=False) as file:
-          data = file.read(MAX_PALETTE_BYTES + 1)
-        if len(data) <= MAX_PALETTE_BYTES:
-          source = tomllib.loads(data.decode("utf-8"))
+      if not stat.S_ISREG(os.fstat(fd).st_mode):
+        return b""
+      with os.fdopen(fd, "rb", closefd=False) as file:
+        data = file.read(MAX_PALETTE_BYTES + 1)
     finally:
       os.close(fd)
-  except (OSError, ValueError, RecursionError):
-    pass
+  except OSError:
+    return b""
+  return data if len(data) <= MAX_PALETTE_BYTES else b""
 
-  # No nested tables, arbitrary identifiers, theme names, or CSS expressions
-  # cross the native boundary. Legacy aliases resolve to the same fixed schema.
-  aliases = {
-    "background": ("bg", "color0"), "foreground": ("fg", "color7"),
-    "dark_background": ("dark_bg",), "darker_background": ("darker_bg",),
-    "lighter_background": ("lighter_bg",), "dark_foreground": ("dark_fg", "color8"),
-    "light_foreground": ("light_fg",), "bright_foreground": ("bright_fg", "color15"),
-    "magenta": ("purple", "color5"), "bright_magenta": ("bright_purple", "color13"),
-    "red": ("color1",), "green": ("color2",), "yellow": ("color3",),
-    "blue": ("color4",), "cyan": ("color6",), "muted": ("color8",),
-    "bright_red": ("color9",), "bright_green": ("color10",),
-    "bright_yellow": ("color11",), "bright_blue": ("color12",), "bright_cyan": ("color14",),
-  }
+
+def palette_message(theme):
+  # Read the lines as omarchy-theme-color reads them, not as TOML. The two then
+  # agree on a file that is not valid TOML, and no file can make the parse slow.
+  # The key is the text before the first "=", without quotes and spaces. The
+  # value is the text after the first quote, up to the next quote if there is
+  # one. A value with no quote loses the spaces at its two ends. A later line
+  # replaces an earlier one. A line does not count if its key or its value has a
+  # character that omarchy-theme-color refuses. A last line with no newline also
+  # does not count. The shell drops each NUL byte, and it drops an "=" that is
+  # the last character and the only "=" of the value. A file that is not valid
+  # UTF-8 can give a different result on the desktop.
+  source = {}
+  data = read_palette(theme / "colors.toml")
+  for line in data.replace(b"\0", b"").decode("utf-8", "replace").split("\n")[:-1]:
+    key, _, value = line.partition("=")
+    key = QUOTE.sub("", key).replace(" ", "")
+    if value.endswith("=") and value.count("=") == 1:
+      value = value[:-1]
+    quoted = QUOTE.split(value, maxsplit=2)
+    value = quoted[1] if len(quoted) > 1 else value.strip(SPACE)
+    if KEY.fullmatch(key) and VALUE.fullmatch(value):
+      source[key] = value
+
   colors = {}
   for key in COLOR_KEYS:
-    for candidate in (key, *aliases.get(key, ())):
-      value = source.get(candidate)
-      if isinstance(value, str) and HEX_COLOR.fullmatch(value):
-        colors[key] = value.lower()
-        break
+    colors[key] = next((source[name] for name in (key, *ALIASES.get(key, ())) if source.get(name)), "")
+  for key, fallback in FALLBACKS:
+    colors[key] = colors[key] or colors[fallback]
+  # Omarchy has no cursor key of its own: the cursor is the bright foreground.
+  colors["cursor"] = colors["bright_foreground"]
+  for key, base, target, percent in SHADES:
+    # The desktop makes a shade also from a base that has no "#".
+    digits = colors[base].removeprefix("#")
+    if not colors[key] and HEX_COLOR.fullmatch("#" + digits):
+      colors[key] = shade(digits, target, percent)
 
-  # Match omarchy-theme-color's precedence and RGB-sum threshold, while
-  # accepting only the two public modes rather than exporting arbitrary text.
-  mode = next((source.get(key) for key in ("mode", "theme_type") if source.get(key) in ("dark", "light")), None)
-  if mode is None:
+  # The precedence and the RGB-sum threshold of omarchy-theme-color. The desktop
+  # is light only if the mode is the word "light", so the host exports no other
+  # text.
+  mode = source.get("mode") or source.get("theme_type")
+  if not mode:
+    background = colors["background"]
     if (theme / "light.mode").is_file():
       mode = "light"
-    elif "background" in colors:
-      background = colors["background"]
-      mode = "light" if sum(int(background[i:i + 2], 16) for i in (1, 3, 5)) > 382 else "dark"
-    else:
-      mode = "dark"
-  return {"type": "palette", "mode": mode, "colors": colors}
+    elif HEX_COLOR.fullmatch(background) and sum(int(background[i:i + 2], 16) for i in (1, 3, 5)) > 382:
+      mode = "light"
+  # No arbitrary identifiers, theme names, or CSS expressions cross the native
+  # boundary. Only the fixed schema does, as six-digit hex. The host leaves out
+  # a key whose value on the desktop is not such a color. It also leaves out a
+  # shade whose base is not 6 hex digits after one optional "#", where the
+  # desktop shows a fixed dark color.
+  return {"type": "palette", "mode": "light" if mode == "light" else "dark",
+    "colors": {key: value.lower() for key, value in colors.items() if HEX_COLOR.fullmatch(value)}}
 
 
 def emit(message):
-  payload = json.dumps(message, ensure_ascii=True, separators=(",", ":")).encode("ascii")
-  if 0 < len(payload) <= MAX_MESSAGE_BYTES:
-    sys.stdout.buffer.write(struct.pack("<I", len(payload)) + payload)
-    sys.stdout.buffer.flush()
+  payload = json.dumps(message, separators=(",", ":")).encode("ascii")
+  sys.stdout.buffer.write(struct.pack("<I", len(payload)) + payload)
+  sys.stdout.buffer.flush()
 
 
 class Watcher:
@@ -116,6 +191,7 @@ class Watcher:
     try:
       self.parent = self.add(state)
       self.theme = None
+      self.arrived = False
       self.watch_theme()
     except BaseException:
       self.close()
@@ -154,6 +230,9 @@ class Watcher:
           raise OSError("Theme state directory was replaced")
         if name == "theme":
           self.watch_theme()
+          # After an event for the name theme, the directory counts as arrived
+          # if it is in place. A removal cancels an arrival that came before it.
+          self.arrived = self.theme is not None
           relevant = True
       elif descriptor == self.theme:
         if mask & (IN_DELETE_SELF | IN_MOVE_SELF | IN_IGNORED):
@@ -168,55 +247,50 @@ class Watcher:
     os.close(self.fd)
 
 
-def shutdown(*_):
-  raise SystemExit(0)
-
-
 def main():
   state = Path.home() / ".local/state/omarchy/current"
   state.mkdir(parents=True, exist_ok=True)
-  signal.signal(signal.SIGTERM, shutdown)
-  signal.signal(signal.SIGINT, shutdown)
+  # A signal ends the host immediately. A handler in Python runs only between
+  # two instructions, so a signal that comes just before the wait stays unseen
+  # until the next event.
+  signal.signal(signal.SIGINT, signal.SIG_DFL)
   watcher = Watcher(state)
-  pending = bytearray()
   deadline = None
+  sent = None
   try:
     with selectors.DefaultSelector() as selector:
       os.set_blocking(sys.stdin.fileno(), False)
-      selector.register(sys.stdin, selectors.EVENT_READ, "request")
+      selector.register(sys.stdin, selectors.EVENT_READ, "browser")
       selector.register(watcher.fd, selectors.EVENT_READ, "theme")
-      emit(palette_message(state))
+      # A theme switch removes the files of the directory, then the directory,
+      # then moves the new one in. A page must not get the empty palette of
+      # that time. So the host sends nothing while colors.toml is gone, at the
+      # start too.
+      if (state / "theme/colors.toml").is_file():
+        sent = palette_message(state / "theme")
+        emit(sent)
       while True:
         timeout = None if deadline is None else max(0, deadline - time.monotonic())
         for key, _ in selector.select(timeout):
           if key.data == "theme":
             if watcher.changed():
               deadline = time.monotonic() + 0.2
-          else:
-            data = os.read(sys.stdin.fileno(), 65536)
-            if not data:
-              return
-            pending.extend(data)
-            while len(pending) >= 4:
-              length, = struct.unpack_from("<I", pending)
-              if not 0 < length <= MAX_MESSAGE_BYTES:
-                return
-              if len(pending) < length + 4:
-                break
-              payload = bytes(pending[4:length + 4])
-              del pending[:length + 4]
-              try:
-                if b"\0" in payload:
-                  return
-                request = json.loads(payload.decode("utf-8"), parse_constant=lambda _: None)
-                if not isinstance(request, dict):
-                  return
-              except (ValueError, RecursionError):
-                return
-              emit(palette_message(state))
+          elif not os.read(sys.stdin.fileno(), 65536):
+            # The browser closed the port. The extension sends no message, so
+            # the host reads the input only to find its end.
+            return
         if deadline is not None and time.monotonic() >= deadline:
-          emit(palette_message(state))
           deadline = None
+          # A directory with no colors.toml counts only after it arrived, not
+          # while it goes away. A new theme with no palette then removes the
+          # colors of the theme before it.
+          if watcher.arrived or (state / "theme/colors.toml").is_file():
+            watcher.arrived = False
+            message = palette_message(state / "theme")
+            # A write that changes no color is no theme change for a page.
+            if message != sent:
+              sent = message
+              emit(message)
   finally:
     watcher.close()
 
