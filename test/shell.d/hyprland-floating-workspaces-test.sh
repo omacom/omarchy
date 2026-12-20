@@ -245,6 +245,8 @@ function window(address, workspace, options)
     monitor = monitor,
     at = options.at or { x = 0, y = 30 },
     size = options.size or { x = 2560, y = 1410 },
+    minSize = options.minSize,
+    maxSize = options.maxSize,
   }
   table.insert(all, created)
   return created
@@ -410,6 +412,21 @@ assert(#s.rules == 0, "window rules were added with nothing floating")
   fail "nothing changes for a session where no workspace floats"
 fi
 pass "nothing changes for a session where no workspace floats"
+
+# A fixed-size splash cannot be resized or maximized, so it keeps no titlebar.
+if ! run_lua '
+local splash = window("0x1", 1, { floating = true, tags = { "omarchy-titlebar" }, minSize = { x = 320, y = 220 }, maxSize = { x = 320, y = 220 } })
+local dialog = window("0x2", 1, { floating = true, tags = { "omarchy-titlebar" }, minSize = { x = 200, y = 100 }, maxSize = { x = 800, y = 600 } })
+require("default.hypr.workspace-layouts")
+assert(not has_tag(splash, "omarchy-titlebar"), "a fixed-size splash kept its titlebar")
+assert(has_tag(dialog, "omarchy-titlebar"), "a resizable floating window lost its titlebar")
+local opened = window("0x3", 1, { floating = true, tags = { "omarchy-titlebar" }, minSize = { 300, 200 }, maxSize = { 300, 200 } })
+state().subscriptions["window.open"][#state().subscriptions["window.open"]](opened)
+assert(not has_tag(opened, "omarchy-titlebar"), "a fixed-size window that opened later kept its titlebar")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a fixed-size splash keeps no titlebar"
+fi
+pass "a fixed-size splash keeps no titlebar"
 
 # A floating default floats every regular workspace without a mode of its own,
 # and leaves special workspaces and those with their own layout alone.

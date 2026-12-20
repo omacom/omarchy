@@ -547,6 +547,37 @@ local function titlebars()
   hl.window_rule({ match = { class = "^WebcamOverlay-(small|medium|large)$" }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = "^Hermes$", title = "^Hermes HUD$" }, ["hyprbars:no_bar"] = true })
 
+  -- A splash or other fixed-size window cannot be resized or maximized, and a
+  -- frameless one asked for no decorations. The tile and maximize buttons on a
+  -- titlebar do nothing for it, so leave the window bare.
+  local function size_pair(value)
+    if type(value) ~= "table" then
+      return nil
+    end
+    local x = value.x or value[1]
+    local y = value.y or value[2]
+    if x and y then
+      return x, y
+    end
+  end
+
+  local function fixed_size(window)
+    local min_x, min_y = size_pair(window.minSize or window.min_size)
+    local max_x, max_y = size_pair(window.maxSize or window.max_size)
+    return min_x and max_x and min_x == max_x and min_y == max_y
+  end
+
+  local function hide_fixed_size_titlebar(window)
+    if window and fixed_size(window) then
+      hl.dispatch(hl.dsp.window.tag({ tag = "-" .. TITLEBAR_TAG, window = window }))
+    end
+  end
+
+  hl.on("window.open", hide_fixed_size_titlebar)
+  for _, window in ipairs(hl.get_windows()) do
+    hide_fixed_size_titlebar(window)
+  end
+
   -- The titlebars draw each shape themselves, in one frame with one stroke. The
   -- icon is the text a plugin from before the shapes shows in its place. A
   -- button has no face of its own: one in the bar's color is a second layer of
