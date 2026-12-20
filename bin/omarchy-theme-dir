@@ -1,13 +1,18 @@
 #!/bin/bash
 
 # omarchy:summary=Print the directory holding a theme, preferring a user-installed copy
-# omarchy:args=<theme-name>
+# omarchy:args=<theme-name> | --packaged-root
 # omarchy:examples=omarchy theme dir tokyo-night
 
 theme="${1:-}"
 
+if [[ $theme == "--packaged-root" ]]; then
+  printf '%s\n' "${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}"
+  exit 0
+fi
+
 if [[ -z $theme ]]; then
-  echo "Usage: omarchy-theme-dir <theme-name>" >&2
+  echo "Usage: omarchy-theme-dir <theme-name> | --packaged-root" >&2
   exit 1
 fi
 
