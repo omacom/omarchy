@@ -154,6 +154,9 @@ assertEqual(dock.pickClickWindow('workspace', foot, 4), 2, 'a click on a workspa
 assertEqual(dock.pickClickWindow('workspace', foot, 3), 1, 'a click on a workspace app restores a minimized one rather than leaving for another workspace')
 assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a click on a workspace app opens another when none is on this workspace')
 
+assert(dock.isLauncher({ kinds: ['menu'] }) && dock.isLauncher({ kinds: ['bar-widget', 'panel'] }), 'dock hands the apps button to a menu or panel plugin')
+assert(!dock.isLauncher({ kinds: ['bar-widget'] }) && !dock.isLauncher(undefined), 'dock keeps the apps button from a plugin the shell cannot open')
+
 const fs = require('fs')
 const vm = require('vm')
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
@@ -264,6 +267,15 @@ vm.runInNewContext(['openApps', 'closeApps'].map(name =>
   dockQml.match(new RegExp(`function ${name}\\(\\) \\{[\\s\\S]*?\\n  \\}`))[0]).join('\n'), appsCtx)
 appsCtx.openApps()
 assert(appGrid.opened && hidden[0] === 'omarchy.menu', 'opening the app grid hides the root menu')
+
+// Switching launchers puts the one that was open away.
+const switchCtx = { appGrid, root: { shownLauncher: '', launcher: 'acme.start-menu', shell: { isPluginOpen: id => id === 'acme.start-menu', hide(id) { hidden.push(id) } } } }
+vm.runInNewContext(dockQml.match(/function switchLauncher\(\) \{[\s\S]*?\n  \}/)[0], switchCtx)
+switchCtx.switchLauncher()
+assert(!appGrid.opened, 'switching from the grid to a launcher closes the grid')
+switchCtx.root.launcher = ''
+switchCtx.switchLauncher()
+assert(hidden.at(-1) === 'acme.start-menu' && switchCtx.root.shownLauncher === '', 'switching from a launcher to the grid hides the launcher')
 
 const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
 const scopedHide = shellQml.match(/_hide: (function\(requestedId\) \{[\s\S]*?\n      \}),/)[1]
@@ -422,6 +434,20 @@ jq -e --slurpfile defaults "$ROOT/config/omarchy/shell.json" '.dock == $defaults
   fail "dock refresh restores position, visibility, and pins"
 compgen -G "$home/.config/omarchy/shell.json.bak.*" >/dev/null || fail "dock refresh backs up the previous shell.json"
 pass "dock settings and pins are restored through omarchy-refresh-dock"
+
+[[ $(omarchy_dock launcher) == "grid" ]] || fail "the apps button opens the grid by default"
+before_position=$(omarchy_dock position)
+omarchy_dock launcher acme.start-menu >/dev/null
+jq -e --arg pos "$before_position" '.dock.launcher == "acme.start-menu" and .dock.position == $pos' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock launcher is saved" "$(cat "$home/.config/omarchy/shell.json")"
+[[ $(omarchy_dock launcher) == "acme.start-menu" ]] || fail "dock launcher reads back"
+if omarchy_dock launcher '../start menu' 2>/dev/null; then
+  fail "dock launcher takes only a plugin id"
+fi
+omarchy_dock launcher grid >/dev/null
+jq -e '.dock | has("launcher") | not' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock launcher grid puts the grid back" "$(cat "$home/.config/omarchy/shell.json")"
+pass "dock launcher is set through omarchy-dock launcher"
 
 # Minimizing moves a window to the dock's hidden workspace without following
 # it, then focuses the workspace it left, so the next window opens there and
