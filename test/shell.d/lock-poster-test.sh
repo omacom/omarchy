@@ -16,7 +16,7 @@ ln -s "$ROOT/shell/Commons" "$work/config/Commons"
 
 # Offscreen rendering exercises the real QML bindings without taking a lock
 # or connecting to the user's compositor.
-HOME="$work/home" XDG_RUNTIME_DIR="$work/runtime" \
+HOME="$work/home" XDG_RUNTIME_DIR="$work/runtime" PATH="$ROOT/bin:$PATH" \
   OMARCHY_PATH="$ROOT" QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= \
   QT_STYLE_OVERRIDE= QT_QUICK_BACKEND=software \
   timeout 15 quickshell -p "$work/config" --no-color >"$work/log" 2>&1 || {
@@ -53,7 +53,7 @@ while depth:
     if source[end]=='{':depth+=1
     if source[end]=='}':depth-=1
     end+=1
-prefix='import QtQuick\nimport Quickshell\nimport qs.Ui\nItem {\n  id: root\n  property string lockWallpaperPath: Quickshell.env("LOCK_CANONICAL")\n  property int backgroundVersion: 0\n  property alias instances: preloadVariants.instances\n'
+prefix='import QtQuick\nimport Quickshell\nimport qs.Ui\nItem {\n  id: root\n  property string lockWallpaperPath: Quickshell.env("LOCK_CANONICAL")\n  property int backgroundVersion: 0\n  property alias instances: preloadVariants.instances\n  function desktopStillEntry(screen) { return null }\n  function desktopStillPending(screen) { return false }\n'
 Path(sys.argv[2]).write_text(prefix+source[start:end]+'\n}\n')
 PY
 printf 'P3\n1 1\n255\n0 180 80\n' >"$stage/canonical.ppm"

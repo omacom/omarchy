@@ -62,6 +62,8 @@ vm.runInContext(blockAfter(backgroundQml, 'function transitionBackground(', 'tra
 outgoing.transitionBackground('/snapshots/canonical.svg', '/snapshots/new.png', '/new/art.svg', false, true)
 assertEqual(outgoing.displayedBackground, '/old/art.svg', 'theme snapshots leave the per-panel base source intact during reveal')
 assertEqual(outgoing.displayedVersion, 3, 'arming a theme transition never requests a fresh decode of the outgoing wallpaper')
+outgoing.transitionBackground('', '/old/art.svg', '/old/art.svg', true, true)
+assert(outgoing.displayedVersion > 3, 'a forced overwrite at the same path invalidates the shared wallpaper URL')
 
 const decode = vm.createContext({
   sized: true, decodeWidth: 3840, decodeHeight: 2160,
@@ -469,9 +471,25 @@ while (( $# )); do
 done
 STUB
   chmod +x "$task_tmp/bin/omarchy-menu-images"
-  HOME="$task_tmp/home" OMARCHY_PATH="$task_tmp/source" PATH="$task_tmp/bin:$PATH" SELECTED_LOG="$task_tmp/selected" bash "$ROOT/bin/omarchy-theme-switcher"
+  HOME="$task_tmp/home" OMARCHY_PATH="$task_tmp/source" PATH="$task_tmp/bin:$ROOT/bin:$PATH" SELECTED_LOG="$task_tmp/selected" bash "$ROOT/bin/omarchy-theme-switcher"
   [[ $(<"$task_tmp/selected") == "$task_tmp/home/.cache/omarchy/theme-selector/previews/zeta.svg" ]] || fail "the picker loses its current SVG theme selection"
   pass "the theme picker selects the current SVG preview"
+)
+
+# A source theme with an SVG template and no finished image is selectable.
+(
+  task_tmp=$(mktemp -d)
+  trap 'rm -rf "$task_tmp"' EXIT
+  theme="$task_tmp/home/.config/omarchy/themes/template-only"
+  mkdir -p "$theme/backgrounds" "$task_tmp/source/themes"
+  printf 'background = "#123456"\naccent = "#abcdef"\n' >"$theme/colors.toml"
+  printf '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="{{ accent }}"/></svg>\n' >"$theme/backgrounds/art.svg.tpl"
+  rows=$(HOME="$task_tmp/home" XDG_CACHE_HOME="$task_tmp/cache" OMARCHY_PATH="$task_tmp/source" \
+    PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows)
+  preview="$task_tmp/cache/omarchy/theme-selector/previews/template-only.svg"
+  grep -q 'template-only.svg' <<<"$rows" || fail "a template-only theme cannot be picked"
+  grep -q 'fill="#123456"' "$preview" && grep -q 'fill="#abcdef"' "$preview" || fail "the fallback preview uses the theme palette"
+  pass "a template-only theme has a selectable preview before activation"
 )
 
 # Responsive background sampling.
@@ -554,7 +572,7 @@ function productionFunction(name) {
   return source.slice(start, source.indexOf('\n  }', start) + 4)
 }
 const context = vm.createContext({
-  useTransparentForeground: true, screenForegrounds: { square: '#ffffff', wide: '#000000' },
+  useTransparentForeground: true, panels: {instances: []},
   barForeground: '#aaaaaa', shell: null, pluginBarApis: {}, pluginBarApiScreens: {},
   pluginBarApiComponent: { createObject(parent, properties) { return properties } },
   targetWindow(item) { return { screen: item.screen } },
@@ -567,6 +585,7 @@ for (const name of ['foregroundForScreen', 'foregroundForItem', 'pluginBarApiFor
   vm.runInContext(productionFunction(name), context)
 }
 const square = { name: 'square' }, wide = { name: 'wide' }
+context.panels.instances = [{screen: square, textColor: '#ffffff'}, {screen: wide, textColor: '#000000'}]
 assertEqual(context.foregroundForItem({screen: square}), '#ffffff', 'square widget gets its light foreground')
 assertEqual(context.foregroundForItem({screen: wide}), '#000000', 'wide widget gets its dark foreground')
 context.useTransparentForeground = false
@@ -614,14 +633,32 @@ JS
 
   # The bounded canvas must shrink native center/tile geometry too. Without
   # that ratio, centering crops a different part of a HiDPI wallpaper.
-  magick -size 1000x2000 xc:black -fill white -draw 'rectangle 0,0 999,599' "$backgrounds/native.png"
+  magick -size 2000x2000 xc:black -fill white -draw 'rectangle 0,0 1999,599' "$backgrounds/native.png"
   printf '[defaults]\nfill = "center"\nfill_color = "#000000"\n' >"$backgrounds/backgrounds.toml"
   result=$(HOME="$home" PATH="$ROOT/bin:$PATH" omarchy-bar-text-color top 60 '#ffffff' '#000000' \
     --background "$backgrounds/native.png" --screen 4000x2000 --scale 2)
   [[ $result == "#000000" ]] || fail "bounded HiDPI sampling keeps the native center framing" "got $result"
   pass "bounded HiDPI sampling keeps the native center framing"
 
-  for flag in --background --screen --scale; do
+  # Scaling twice would sample the dark middle instead of the white edge.
+  cat >"$backgrounds/scale.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+  <rect width="100%" height="100%" fill="black"/>
+  <rect width="100%" height="20" fill="white"/>
+  <rect y="80" width="100%" height="20" fill="white"/>
+</svg>
+SVG
+  for fill in center tile; do
+    printf '[defaults]\nfill = "%s"\nsvg_layout = "responsive"\n' "$fill" >"$backgrounds/backgrounds.toml"
+    edge=top
+    [[ $fill != "tile" ]] || edge=bottom
+    result=$(HOME="$home" PATH="$ROOT/bin:$PATH" omarchy-bar-text-color "$edge" 16 '#ffffff' '#000000' \
+      --background "$backgrounds/scale.svg" --screen 200x100 --scale 2)
+    [[ $result == "#000000" ]] || fail "$fill scales a physical SVG twice at 2x" "$result"
+  done
+  pass "responsive center and tile sample the visible edge at 2x"
+
+  for flag in --background --screen --scale --spans; do
     rc=0
     HOME="$home" PATH="$ROOT/bin:$PATH" timeout 2 bash "$ROOT/bin/omarchy-bar-text-color" top 10 '#ffffff' '#000000' "$flag" >/dev/null || rc=$?
     (( rc != 124 )) || fail "missing $flag value must not hang"
@@ -633,18 +670,27 @@ JS
   require_command magick
   test_tmp=$(mktemp -d)
   trap 'rm -rf "$test_tmp"' EXIT
-  # Metadata and logo variants do not count as wallpapers. The SVG photo must
-  # still be rendered with its relative image before judging or previewing it.
-  mkdir -p "$test_tmp/linked/backgrounds/tiles"
-  cp "$ROOT/themes/kanagawa/colors.toml" "$test_tmp/linked/colors.toml"
-  cp "$ROOT/themes/kanagawa/backgrounds/1-kanagawa.jpg" "$test_tmp/linked/backgrounds/tiles/photo.jpg"
-  printf '[defaults]\nfill = "fit"\n' >"$test_tmp/linked/backgrounds/backgrounds.toml"
-  printf '<svg xmlns="http://www.w3.org/2000/svg" width="5120" height="1440"/>\n' >"$test_tmp/linked/backgrounds/omarchy@32x9.svg"
-  cat >"$test_tmp/linked/backgrounds/photo@32x9.svg" <<'SVG'
-  <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="5120" height="1440">
-    <image xlink:href="tiles/photo.jpg" width="5120" height="1440" preserveAspectRatio="none"/>
-  </svg>
+  theme="$test_tmp/linked"
+  mkdir -p "$theme/backgrounds/tiles"
+  cp "$ROOT/themes/kanagawa/colors.toml" "$theme/colors.toml"
+  magick -size 192x108 gradient:'#111111-#555555' "$theme/backgrounds/tiles/photo.png"
+  printf '[defaults]\nfill = "fit"\n' >"$theme/backgrounds/backgrounds.toml"
+  touch "$theme/backgrounds/photo@32x9.webp" "$theme/backgrounds/omarchy@32x9.svg"
+  cat >"$theme/backgrounds/photo.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="1080">
+  <image xlink:href="tiles/photo.png" width="1920" height="1080"/>
+</svg>
 SVG
-  output=$(PATH="/usr/bin:$PATH" "$ROOT/bin/omarchy-agent-look-theme" "$test_tmp/linked" --out "$test_tmp/preview.png") || fail "linked wallpaper renders independently of metadata and the logo" "$output"
-  pass "the theme check renders SVG wallpaper tiles relative to the source"
+  printf 'not a finished image\n' >"$theme/backgrounds/other.svg.tpl"
+  preview_theme() {
+    local output
+    output=$(OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:/usr/bin:$PATH" omarchy-agent-look-theme "$theme" --out "$test_tmp/preview.png") || fail "theme preview renders relative image references" "$output"
+    [[ $output == *"backgrounds: 1 (photo.svg)"* ]] || fail "preview only counts selectable images" "$output"
+  }
+  preview_theme
+  rm "$theme/backgrounds/other.svg.tpl"
+  mv "$theme/backgrounds/photo.svg" "$theme/backgrounds/photo.svg.tpl"
+  preview_theme
+  [[ ! -e $theme/backgrounds/photo.svg ]] || fail "preview leaves source templates untouched"
+  pass "theme checks ignore variants and render template-only backgrounds away from the source"
 )

@@ -19,13 +19,9 @@ Item {
   property color fillColor: Commons.Color.background
   property real focalX: 0.5
   property real focalY: 0.5
-  property real rasterScale: 1
-  // Pad and Tile use native image dimensions. Responsive SVG rasters contain
-  // physical pixels, so draw the whole padded or tiled surface in logical units.
-  readonly property real naturalScale: fill === "center" || fill === "tile" ? rasterScale : 1
-  // Lock cache-busting: appended as ?v= when > 0 so Image reloads a changed
-  // background mid-session without a path change.
+  property bool responsiveRaster: false
   property int sourceVersion: 0
+  property url sourceUrl: renderPath ? Util.fileUrl(renderPath) + (sourceVersion > 0 ? "?v=" + sourceVersion : "") : ""
   // Lock parity: decode at the view's physical pixel size instead of the
   // image's natural size.
   property bool useSourceSizeCap: false
@@ -76,7 +72,7 @@ Item {
 
     Image {
       anchors.fill: parent
-      source: root.blurBackdropActive && root.decodeReady ? Util.fileUrl(root.renderPath) + (root.sourceVersion > 0 ? "?v=" + root.sourceVersion : "") : ""
+      source: root.blurBackdropActive && root.decodeReady ? root.sourceUrl : ""
       sourceSize.width: root.useSourceSizeCap ? image.physWidth : 0
       sourceSize.height: root.useSourceSizeCap ? image.physHeight : 0
       fillMode: Image.PreserveAspectCrop
@@ -110,9 +106,11 @@ Item {
         naturalAspect = implicitWidth / implicitHeight
     }
 
-    source: root.renderPath && root.decodeReady ? Util.fileUrl(root.renderPath) + (root.sourceVersion > 0 ? "?v=" + root.sourceVersion : "") : ""
+    source: root.renderPath && root.decodeReady ? root.sourceUrl : ""
     fillMode: {
-      if (root.manualCrop) return Image.Stretch
+      // A responsive SVG is already a complete physical viewport. Draw it
+      // once across the logical surface, including for center and tile.
+      if (root.responsiveRaster || root.manualCrop) return Image.Stretch
       if (root.fill === "fit") return Image.PreserveAspectFit
       if (root.fill === "center") return Image.Pad
       if (root.fill === "tile") return Image.Tile
@@ -138,12 +136,8 @@ Item {
       return image.physHeight
     }
 
-    width: coverReady ? implicitWidth * coverScale : root.width * root.naturalScale
-    height: coverReady ? implicitHeight * coverScale : root.height * root.naturalScale
-    transform: Scale {
-      xScale: 1 / root.naturalScale
-      yScale: 1 / root.naturalScale
-    }
+    width: coverReady ? implicitWidth * coverScale : root.width
+    height: coverReady ? implicitHeight * coverScale : root.height
     x: coverReady ? -(width - root.width) * Util.clamp(root.focalX, 0, 1) : 0
     y: coverReady ? -(height - root.height) * Util.clamp(root.focalY, 0, 1) : 0
   }

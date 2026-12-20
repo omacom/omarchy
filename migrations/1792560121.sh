@@ -3,6 +3,7 @@ echo "Keep selections of bundled backgrounds replaced by responsive SVGs"
 current_dir="$HOME/.local/state/omarchy/current"
 staged_backgrounds="$current_dir/theme/backgrounds"
 active_theme=$(cat "$current_dir/theme.name" 2>/dev/null || true)
+packaged_themes="${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}"
 
 # Only these exact bundled files were replaced. Existing user-theme files and
 # external backgrounds are preserved; an old staged file must match its former
@@ -24,7 +25,6 @@ replacement_svg() {
   matte-black/omarchy.webp) original_digest=b867ba75dc29b073f43e22170a48a8f80365939b16481a54541184ab13d98cec ;;
   miasma/omarchy.webp) original_digest=5081d894e997352ec6d0e3085a6bedf41e45b2a0f13d43df58ffb634dac69d5a ;;
   nord/omarchy.webp) original_digest=877160694eb975f33d7fc25e542e248c48994540f46eba928a48c22c2e0ffe60 ;;
-  osaka-jade/omarchy.webp) original_digest=c3d1300d8fe70de7ad98e6a12e5e3d179d862e2a944b534a3bc83dbc7f079a4e ;;
   retro-82/omarchy.webp) original_digest=08fbd2db38c5fac9ea15de7f449db0bf0e70cf5c77fe02ed016834d545c4e872 ;;
   ristretto/omarchy.webp) original_digest=d2db907ffc0655c73bbfb29e7d17796341d8d3bdfad72d7a3c3b408b1e996582 ;;
   rose-pine/omarchy.webp) original_digest=16822b99638ea53c1e115a3b1ccde7e9a1d1125f9f00621afba31d8f947cff5a ;;
@@ -33,18 +33,25 @@ replacement_svg() {
   white/omarchy.webp) original_digest=4f59ff985e0bf7d1518a3e0de6d2757cb6a2cbd5fb0fd2c4918853cee5f8fad7 ;;
   *) return 1 ;;
   esac
-  source_dir="$OMARCHY_PATH/themes/$theme/backgrounds"
+  source_dir="$packaged_themes/$theme/backgrounds"
   user_dir="$HOME/.config/omarchy/themes/$theme/backgrounds"
-  [[ ${background%/*} == "$staged_backgrounds" || ${background%/*} == "$source_dir" ]] || return 1
+  [[ ${background%/*} == "$staged_backgrounds" || ${background%/*} == "$source_dir" || ${background%/*} == "$OMARCHY_PATH/themes/$theme/backgrounds" ]] || return 1
   [[ ! -L $user_dir && ! -e $user_dir/$name && ! -L $user_dir/$name && ! -e $user_dir/${name%.webp}.svg && ! -L $user_dir/${name%.webp}.svg ]] || return 1
-  [[ ! -e $source_dir/$name && -f $source_dir/${name%.webp}.svg ]] || return 1
   if [[ ${background%/*} != "$staged_backgrounds" || $theme == "$active_theme" ]]; then
     if [[ -e $background ]]; then
       [[ $(sha256sum <"$background") == "$original_digest  -" ]] || return 1
     fi
   fi
   SVG_SOURCE="$source_dir/${name%.webp}.svg"
-  SVG_REPLACEMENT="${background%.webp}.svg"
+  if [[ ! -f $SVG_SOURCE || -e $source_dir/$name || ! -f $source_dir/backgrounds.toml ]]; then
+    echo "Waiting for omarchy-themes-backgrounds to replace $theme/$name"
+    exit 75
+  fi
+  if [[ ${background%/*} == "$staged_backgrounds" ]]; then
+    SVG_REPLACEMENT="${background%.webp}.svg"
+  else
+    SVG_REPLACEMENT="$SVG_SOURCE"
+  fi
 }
 
 stage_replacement() {
@@ -59,7 +66,7 @@ stage_replacement() {
     if [[ ! -e $metadata && ! -L $metadata ]]; then
       metadata_source="$HOME/.config/omarchy/themes/$1/backgrounds/backgrounds.toml"
       if [[ ! -f $metadata_source ]]; then
-        metadata_source="$OMARCHY_PATH/themes/$1/backgrounds/backgrounds.toml"
+        metadata_source="$packaged_themes/$1/backgrounds/backgrounds.toml"
       fi
       if [[ -f $metadata_source ]]; then
         cp "$metadata_source" "$metadata"
@@ -74,6 +81,11 @@ if [[ -L $current_background ]]; then
   if replacement_svg "$active_theme" "$background"; then
     stage_replacement "$active_theme"
     ln -sfn "$SVG_REPLACEMENT" "$current_background"
+    # Only the verified bundled file in the active staging area is obsolete.
+    # Do not leave a second picker entry until the next theme switch.
+    if [[ ${background%/*} == "$staged_backgrounds" && -f $background && ! -L $background ]]; then
+      rm -- "$background"
+    fi
     omarchy-shell -q background set "$SVG_REPLACEMENT" || true
   fi
 fi
