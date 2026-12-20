@@ -1,5 +1,9 @@
 echo "Enable USB and Thunderbolt protection while locked, preserving explicit opt-outs and independent policies"
 
+# Only the shared machine-wide opt-out skips this migration. An existing USB
+# setup still needs this user's watchers, even with independently managed Bolt.
+[[ ! -e /etc/omarchy/usb-lock.disabled ]] || exit 0
+
 for required_file in \
   /etc/systemd/user/omarchy-usb-lock-watch.service \
   /etc/systemd/user/omarchy-thunderbolt-lock-watch.path \
