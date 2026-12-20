@@ -88,10 +88,6 @@ case "\$device" in
           read -r -t 10 <&"$release_fd" || exit 1
         fi
         printf '%s\n' "\$val" >"$state_dir/tb_level"
-        if [[ \${PAUSE_AFTER_TB_OFF:-} == "1" && \$val == "0" ]]; then
-          printf 'tb-blanked\n' >&"$events_fd"
-          read -r -t 10 <&"$release_fd" || exit 1
-        fi
         ;;
     esac
     ;;
@@ -99,7 +95,13 @@ case "\$device" in
     case "\$op" in
       get) cat "$state_dir/kbd_level" ;;
       max) printf '3\n' ;;
-      set) printf '%s\n' "\$val" >"$state_dir/kbd_level" ;;
+      set)
+        if [[ \${PAUSE_KEYBOARD_OFF:-} == "1" && \$val == "0" ]]; then
+          printf 'keyboard-blanking\n' >&"$events_fd"
+          read -r -t 10 <&"$release_fd" || exit 1
+        fi
+        printf '%s\n' "\$val" >"$state_dir/kbd_level"
+        ;;
     esac
     ;;
 esac
@@ -247,10 +249,10 @@ printf '2\n' >"$state_dir/tb_level"
 printf '3\n' >"$state_dir/kbd_level"
 printf 'open\n' >"$state_dir/lid"
 rm -f "$tb_saved" "$kbd_saved"
-PAUSE_AFTER_TB_OFF=1 run_kbd off &
+PAUSE_KEYBOARD_OFF=1 run_kbd off &
 pid_off=$!
-read -r -t 10 event <&"$events_fd" && [[ $event == "tb-blanked" ]] ||
-  fail "off pauses after blanking Touch Bar before keyboard LEDs"
+read -r -t 10 event <&"$events_fd" && [[ $event == "keyboard-blanking" ]] ||
+  fail "off reaches the keyboard LED write after blanking the Touch Bar"
 WATCH_LOCK=restore run_kbd restore &
 pid_restore=$!
 read -r -t 10 event <&"$events_fd" && [[ $event == "restore-blocked" ]] ||
@@ -262,3 +264,13 @@ wait "$pid_restore"
 [[ $(<"$state_dir/tb_level") == "2" && ! -e $tb_saved && $(<"$state_dir/kbd_level") == "3" && ! -e $kbd_saved ]] ||
   fail "overlapping blank and wake keep Touch Bar and keyboard LEDs in sync" "tb=$(<"$state_dir/tb_level") kbd=$(<"$state_dir/kbd_level")"
 pass "overlapping blank and wake keep Touch Bar and keyboard LEDs in sync"
+
+rmdir "$backlight_dir/appletb_backlight"
+printf 'closed\n' >"$state_dir/lid"
+run_kbd off
+[[ $(<"$state_dir/kbd_level") == "0" && $(<"$kbd_saved") == "3" ]] ||
+  fail "keyboard-only blank saves the keyboard brightness"
+run_kbd restore
+[[ $(<"$state_dir/kbd_level") == "3" && ! -e $kbd_saved ]] ||
+  fail "keyboard-only wake restores the keyboard brightness with the lid closed"
+pass "keyboard-only wake restores the keyboard brightness with the lid closed"
