@@ -557,6 +557,7 @@ Item {
 
           ListView {
             id: list
+            objectName: "emojiGrid"
             anchors.fill: parent
             anchors.topMargin: Style.spacing.sm
             anchors.bottomMargin: Style.spacing.sm
@@ -564,6 +565,19 @@ Item {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             onContentYChanged: root.updateActiveFromScroll()
+
+            WheelHandler {
+              acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+              target: null
+              onWheel: function(event) {
+                var delta = event.pixelDelta.y * Style.touchpadScrollFactor || event.angleDelta.y / 120 * root.cellSize * 3
+                if (delta === 0) return
+                gate.reset()
+                var bottom = list.originY + Math.max(0, list.contentHeight - list.height)
+                list.contentY = Math.max(list.originY, Math.min(bottom, list.contentY - delta))
+                event.accepted = true
+              }
+            }
 
             section.property: "sec"
             section.criteria: ViewSection.FullString
