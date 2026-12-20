@@ -8,7 +8,14 @@ set -e
 applications="$HOME/.local/share/applications"
 
 echo "Installing scrcpy..."
-omarchy-pkg-add scrcpy omarchy-android-control
+omarchy-pkg-add scrcpy
+# Edge can ship Phone before omarchy-android-control is published. Mirroring
+# still works with scrcpy alone; agent control waits for that package.
+if pacman -Si -- omarchy-android-control &>/dev/null; then
+  omarchy-pkg-add omarchy-android-control
+else
+  echo "omarchy-android-control is not in the package repos yet; Phone mirroring still works."
+fi
 
 # Entries named like scrcpy's own replace them in the app launcher: one opens
 # the phone without a terminal, and its console variant is hidden.
