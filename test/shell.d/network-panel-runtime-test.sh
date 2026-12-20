@@ -31,6 +31,7 @@ let source = fs.readFileSync(`${root}/shell/plugins/panels/network/Panel.qml`, '
 // and expose private IDs in the disposable copy, never in production code.
 source = source.replace('import Quickshell.Networking', 'import Quickshell.Networking\nimport "../mocks"')
 source = source.replace(/\bNetworking\./g, 'NetworkMock.')
+source = source.replace('target: Networking\n', 'target: NetworkMock\n')
 // The panel's content is built lazily, so its private IDs are exposed from
 // the content root and mirrored on the panel once the test builds it.
 source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
@@ -38,6 +39,8 @@ source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
       property alias testTitle: heroSsid
       property alias testBandRow: bandRow
       property alias testNetworkList: networkList
+      property alias testWifiState: wifiState
+      property alias testWifiStateAction: wifiStateAction
 `)
 source = source.replace('  id: root', `  id: root
   function testEnsureContent() { return panel.ensureContent() }
@@ -45,10 +48,13 @@ source = source.replace('  id: root', `  id: root
   readonly property Item testButton: panel.loadedContent ? panel.loadedContent.testButton : null
   readonly property Item testBandRow: panel.loadedContent ? panel.loadedContent.testBandRow : null
   readonly property Item testNetworkList: panel.loadedContent ? panel.loadedContent.testNetworkList : null
+  readonly property Item testWifiState: panel.loadedContent ? panel.loadedContent.testWifiState : null
+  readonly property Item testWifiStateAction: panel.loadedContent ? panel.loadedContent.testWifiStateAction : null
   readonly property Item testKeys: panel.loadedContent
   readonly property Item testMeta: panel.loadedContent ? panel.loadedContent.heroMeta : null
   readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
   property alias testPoll: connectivityPoll
+  property alias testRadioOnScan: radioOnScan
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
   property alias testBarButton: button`)
@@ -114,6 +120,12 @@ while IFS= read -r args; do
   [[ $args == "-t -f IN-USE,SIGNAL device wifi list ifname test-wifi --rescan no" ]] || fail "in-use access point read never rescans" "$args"
 done <"$stage/nmcli.log"
 pass "network keeps Wi-Fi through OWE transition scan churn, reads the in-use access point, and discards stale reads"
+
+stage_panel empty-states
+run_panel "network empty states"
+grep -qx "on" "$stage/wifi.log" ||
+  fail "the Wi-Fi is off action turns the radio on through omarchy-network-wifi" "$(cat "$stage/wifi.log" 2>/dev/null || true)"
+pass "network list area says Wi-Fi is off, looking, or no networks found, each with its action, and rescans when the radio comes back"
 
 stage_panel live-rows
 run_panel "network live rows"
