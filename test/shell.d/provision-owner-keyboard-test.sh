@@ -1096,11 +1096,15 @@ mkdir -p "$kms/bin"
 source "$ROOT/install/provisioning/setup-form.sh"
 source "$ROOT/install/provisioning/kmscon.sh"
 
-[[ $(omarchy_keymap_xkb us) == "us pc105+inet - terminate:ctrl_alt_bksp" ]] || fail "a US keymap types US in kmscon" "$(omarchy_keymap_xkb us)"
+read -r _ us_layout us_model us_variant us_options _ < <(grep -m1 '^us[[:blank:]]' "$model_map") ||
+  fail "systemd provides an XKB mapping for the US keymap"
+us_mapping=$(omarchy_keymap_xkb us)
+[[ $us_layout == "us" && $us_mapping == "us $us_model $us_variant $us_options" ]] ||
+  fail "a US keymap uses systemd's US mapping in kmscon" "$us_mapping"
 [[ $(omarchy_keymap_xkb de-latin1-nodeadkeys) == "de pc105 nodeadkeys terminate:ctrl_alt_bksp" ]] ||
   fail "kmscon types the layout systemd pairs with a keymap" "$(omarchy_keymap_xkb de-latin1-nodeadkeys)"
 [[ $(omarchy_keymap_xkb cz) == "cz,us - qwerty, grp:shifts_toggle,grp_led:scroll" ]] ||
-  fail "kmscon types the form's own layout for a keymap systemd lacks" "$(omarchy_keymap_xkb cz)"
+  fail "kmscon uses the form's Czech QWERTY layout" "$(omarchy_keymap_xkb cz)"
 [[ $(omarchy_keymap_xkb ua) == "us,ua - - grp:shifts_toggle,grp_led:scroll" &&
   $(omarchy_keymap_xkb bg-cp1251) == "us,bg - ,phonetic grp:shifts_toggle,grp_led:scroll" ]] ||
   fail "kmscon starts a non-Latin layout of the form's in US, its variant kept" "$(omarchy_keymap_xkb ua) / $(omarchy_keymap_xkb bg-cp1251)"
