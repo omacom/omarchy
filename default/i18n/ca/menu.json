@@ -938,8 +938,7 @@
     "title": "Reinicia"
   },
   "update.hardware": {
-    "label": "Maquinari",
-    "title": "Reinicia"
+    "label": "Maquinari"
   },
   "update.firmware": {
     "label": "Microprogramari"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Home"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Cervell de veu"
+  },
+  "setup.default.voice.install": {
+    "label": "Instal·la la veu"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Ajust de RAM",
+    "description": "Reajusta zram, la recuperació i la memòria GPU segons la RAM instal·lada"
+  },
+  "install.phone": {
+    "label": "Telèfon"
+  },
+  "remove.phone": {
+    "label": "Telèfon"
   }
 }

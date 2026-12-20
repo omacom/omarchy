@@ -938,8 +938,7 @@
     "title": "Restartovat"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Restartovat"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Muž"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "Nainstalovat hlas"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Ladění RAM",
+    "description": "Znovu nastavit zram, reclaim a paměť GPU podle nainstalované RAM"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }

@@ -7,8 +7,11 @@
 # omarchy:subcommand=stop — Stop an active voice session
 # omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
 # omarchy:subcommand=voice [woman|man|<name>|--list] — Show or set the preferred voice (built-in, server, or ~/.config/omarchy/voice/voices/<name>)
+# omarchy:subcommand=brain [local|agent <cli> [model]|api <provider> <model>|key <provider>|--list] — Choose the model that answers Voice
 # omarchy:subcommand=effect [halo|ribbons|<name>|--list] — Show or set the Voice HUD visual effect
-# omarchy:subcommand=say [--voice <name>] <text...> — Speak text aloud using the active local voice model
+# omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
+# omarchy:subcommand=confirm-destructive-actions [on|off] — Show or change voice command confirmation
+# omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
 # omarchy:subcommand=doctor [--json] — Check audio, omarchy-models voice server, and brain readiness
@@ -115,12 +118,7 @@ start_session() {
   mkdir -p -- "$VOICE_RUNTIME_DIR"
   chmod 0700 "$VOICE_RUNTIME_DIR"
 
-  if ! run_py doctor --json >/dev/null 2>&1; then
-    if [[ -t 0 && -t 1 ]]; then
-      echo "No voice model is set up yet. Run: omarchy models use best voice" >&2
-    else
-      omarchy-notification-send "$(omarchy-i18n voice.modelMissing)" "$(omarchy-i18n voice.modelMissingBody)" >/dev/null 2>&1 || true
-    fi
+  if ! run_py doctor --for-start >&2; then
     return 1
   fi
 
@@ -223,13 +221,19 @@ effect)
     omarchy-shell -q voice setEffect "$1" >/dev/null 2>&1 || true
   fi
   ;;
+brain)
+  run_py brain "$@"
+  ;;
+language)
+  run_py language "$@"
+  ;;
 stop)
   acquire_cli_lock
   stop_session
   ;;
 say)
   (( $# > 0 )) || {
-    echo "Usage: omarchy voice say [--voice <name>] <text...>" >&2
+    echo "Usage: omarchy voice say [--voice <name>] [--language <code>] <text...>" >&2
     exit 2
   }
   run_py say "$@"
@@ -239,19 +243,30 @@ status)
   ;;
 setup)
   if (( $# > 0 )); then
-    exec omarchy-models use "$@"
+    omarchy-models use "$@"
   else
-    exec omarchy-models use best voice
+    language=$(run_py language)
+    if [[ $language == "en" ]]; then
+      omarchy-models use best voice
+    else
+      omarchy-models use best voice --language "$language"
+    fi
+  fi
+  if ! run_py language --clean-up; then
+    omarchy-i18n voice.cleanupDeferred >&2
   fi
   ;;
 doctor)
   run_py doctor "$@"
   ;;
+confirm-destructive-actions)
+  run_py confirm-destructive-actions "$@"
+  ;;
 -h | --help)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|once|voice|effect|say|status|setup|doctor>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|once|voice|brain|effect|language|say|status|setup|doctor|confirm-destructive-actions>" >&2
   exit 2
   ;;
 esac

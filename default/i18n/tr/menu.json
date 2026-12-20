@@ -938,8 +938,7 @@
     "title": "Yeniden Başlat"
   },
   "update.hardware": {
-    "label": "Donanım",
-    "title": "Yeniden Başlat"
+    "label": "Donanım"
   },
   "update.firmware": {
     "label": "Bellenim"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Erkek"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "Ses Kur"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM Ayarı",
+    "description": "Takılı RAM için zram, bellek geri kazanımı ve GPU belleğini yeniden ayarla"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }

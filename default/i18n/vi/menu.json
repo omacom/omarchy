@@ -938,8 +938,7 @@
     "title": "Khởi động lại"
   },
   "update.hardware": {
-    "label": "Phần cứng",
-    "title": "Khởi động lại"
+    "label": "Phần cứng"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Nam"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "Cài đặt giọng nói"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Tinh chỉnh RAM",
+    "description": "Tinh chỉnh lại zram, bộ nhớ thu hồi và bộ nhớ GPU theo RAM đã lắp"
+  },
+  "install.phone": {
+    "label": "Điện thoại"
+  },
+  "remove.phone": {
+    "label": "Điện thoại"
   }
 }
