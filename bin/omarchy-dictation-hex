@@ -49,7 +49,30 @@ stop() {
   text=$(hex dictation stop --print 2>"${error:-/dev/stderr}")
   result=$?
   if (( result == 0 )); then
+    # Paste uses the clipboard as a transit buffer. Put back whatever the
+    # user had copied so dictation does not replace the live selection.
+    saved=""
+    mime=""
+    if command -v wl-paste >/dev/null 2>&1; then
+      mime=$(wl-paste --list-types 2>/dev/null | head -n 1 || true)
+      if [[ -n $mime ]]; then
+        saved=$(mktemp 2>/dev/null) || saved=""
+        if [[ -n $saved ]]; then
+          wl-paste --type "$mime" >"$saved" 2>/dev/null || {
+            rm -f "$saved"
+            saved=""
+          }
+        fi
+      fi
+    fi
     omarchy-clipboard-paste-text --universal "$text"
+    sleep 0.2
+    if [[ -n $saved ]]; then
+      wl-copy --type "$mime" <"$saved" 2>/dev/null || true
+      rm -f "$saved"
+    elif command -v wl-copy >/dev/null 2>&1; then
+      wl-copy --clear >/dev/null 2>&1 || true
+    fi
   elif (( result == no_speech || result == not_running )) || hex_idle; then
     # Nothing heard, Hex not running, or Hex confirms nothing is recording.
     result=0

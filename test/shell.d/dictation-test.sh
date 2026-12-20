@@ -92,6 +92,12 @@ printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
 exit "${SETUP_EXIT:-0}"
 SH
 done
+for command in wl-paste wl-copy; do
+  cat > "$test_tmp/bin/$command" <<'SH'
+#!/bin/bash
+exit 1
+SH
+done
 cat > "$test_tmp/bin/systemctl" <<'SH'
 #!/bin/bash
 if [[ $* == "--user is-active --quiet superwhisper.service" ]]; then
