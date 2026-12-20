@@ -126,25 +126,37 @@ rows_cacheable=true
 rows_cache_hit=false
 image_files=()
 declare -A image_sigs=()
-declare -A svg_digests=()
+declare -A svg_digests=() svg_signatures=()
 declare -A index_hashes=()
 index_loaded=false
 
+# The theme switcher links previews into a common directory. Relative artwork
+# belongs to each original SVG, not the directory holding the preview links.
+# Scan each source tree once and keep the link path as the selectable row.
+index_svg_previews() {
+  local image original directory
+  while IFS= read -r -d '' image; do
+    original=$image
+    if [[ -L $image ]]; then
+      original=$(readlink -e -- "$image") || { rows_cacheable=false; continue; }
+    fi
+    directory=${original%/*}
+    if [[ ! -v 'svg_digests[$directory]' ]]; then
+      svg_digests["$directory"]=$(bash "$OMARCHY_PATH/default/bash/svg-assets" "$directory") || rows_cacheable=false
+    fi
+    [[ -n ${svg_digests[$directory]} ]] || continue
+    svg_signatures["$image"]="${svg_digests[$directory]}:${original##*/}"
+    rows_fast_signature+="$image:${svg_signatures[$image]}"$'\n'
+  done < <(find -L "$1" -maxdepth 1 -type f ! -name '*@*' -iname '*.svg' -readable -print0 2>/dev/null)
+}
+
 # Each file's size and mtime, not just the directory's: overwriting an image in
-# place leaves the directory untouched. One find per directory keeps it cheap.
+# place leaves the directory untouched. Raster-only directories need one scan.
 for dir in "${image_dirs[@]}"; do
   [[ -d $dir ]] || continue
   files=$(find -L "$dir" -maxdepth 1 -type f ! -name '*@*' -readable -printf '%f:%s:%T@\n' 2>/dev/null)
   rows_fast_signature+="$dir"$'\n'"$files"$'\n'
-  if [[ $files == *.[sS][vV][gG]:* ]]; then
-    if svg_digests["$dir"]=$(bash "$OMARCHY_PATH/default/bash/svg-assets" "$dir"); then
-      rows_fast_signature+="svg:${svg_digests[$dir]}"$'\n'
-    else
-      # The directory may have changed during the scan. Keep independent
-      # rows usable and retry the SVGs on the next open.
-      rows_cacheable=false
-    fi
-  fi
+  if [[ $files == *.[sS][vV][gG]:* ]]; then index_svg_previews "$dir"; fi
 done
 
 if [[ $rows_cacheable == true && -f $rows_cache_file && -f $rows_fast_signature_file ]] && cmp -s "$rows_fast_signature_file" <(printf '%s' "$rows_fast_signature"); then
@@ -159,8 +171,8 @@ else
         image=${entry%$'\t'*}
         image_signature=${entry##*$'\t'}
         if [[ ${image,,} == *.svg ]]; then
-          [[ -n ${svg_digests[$dir]} ]] || continue
-          image_signature+=":${svg_digests[$dir]}"
+          [[ -n ${svg_signatures[$image]} ]] || continue
+          image_signature+=":${svg_signatures[$image]}"
         fi
         image_files+=("$image")
         image_sigs["$image"]="$image_signature"
