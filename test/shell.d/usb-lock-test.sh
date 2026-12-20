@@ -17,7 +17,7 @@ echo 0 >"$USB_LOCK_SYSFS/usb1/authorized_default"
 echo 0 >"$USB_LOCK_SYSFS/1-1/authorized"
 calls=$scratch/calls
 device_inventory_file=$scratch/devices
-active=1 failure="" manual=0 limited=0
+active=1 enabled=0 failure="" manual=0 limited=0
 
 usbguard() {
   if [[ $1 == "append-rule" ]]; then
@@ -52,9 +52,16 @@ systemctl() {
     (( manual ))
   elif [[ $1 == "is-active" ]]; then
     (( active ))
+  elif [[ $1 == "is-enabled" ]]; then
+    (( enabled ))
+  elif [[ $1 == "is-failed" ]]; then
+    (( limited ))
   elif [[ $1 == "show" ]]; then
     echo 0123456789abcdef0123456789abcdef
   elif [[ $1 == "enable" ]]; then
+    enabled=1
+    if [[ $failure == "enable" ]]; then active=0 limited=1; return 1; fi
+    (( ! limited )) || return 1
     active=1
   elif [[ $1 == "reset-failed" ]]; then
     limited=0
@@ -65,6 +72,7 @@ systemctl() {
     cp "$USB_LOCK_DIR/rules.conf" "$scratch/loaded"
   elif [[ $1 == "disable" ]]; then
     [[ $failure != "stop" ]] || return 1
+    enabled=0
     active=0
   fi
 }
@@ -214,8 +222,12 @@ manual=1
 usb_lock_defaults >/dev/null || fail "manual policy preservation must succeed"
 [[ ! -e $USB_LOCK_ENABLED ]] || fail "defaults replaced a manual USBGuard"
 manual=0
+failure=enable
+if usb_lock_defaults >/dev/null; then fail "failed initial start must fail default setup"; fi
+failure=""
 usb_lock_defaults >/dev/null || fail "default setup must enable lock protection"
 [[ -e $USB_LOCK_ENABLED && ! -e $USB_LOCK_APPROVAL ]] || fail "default mode must protect only while locked"
+(( active )) || fail "default setup retry must start USBGuard after an initial failure"
 pass "defaults enable lock protection and preserve opt-outs and manual policy"
 
 # Enabling optional approval trusts current input. Later unlock refreshes must

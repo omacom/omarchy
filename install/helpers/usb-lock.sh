@@ -235,6 +235,9 @@ usb_lock_enable() {
   rm -f "$USB_LOCK_DISABLED" || return 1
   if [[ $start == "now" ]]; then
     systemctl daemon-reload || return 1
+    if systemctl is-failed --quiet "$USB_LOCK_SERVICE"; then
+      systemctl reset-failed "$USB_LOCK_SERVICE" || return 1
+    fi
     systemctl enable --now "$USB_LOCK_SERVICE" || return 1
     usb_lock_wait_ready
   else
@@ -243,15 +246,21 @@ usb_lock_enable() {
 }
 
 usb_lock_defaults() {
+  local start=${1:-now}
+
   # Per-user migrations must preserve the machine-wide explicit opt-out and
   # optional mode. An independently managed USBGuard service stays untouched.
-  [[ ! -e $USB_LOCK_DISABLED && ! -e $USB_LOCK_ENABLED ]] || return 0
+  [[ ! -e $USB_LOCK_DISABLED ]] || return 0
   if systemctl is-enabled --quiet usbguard.service || systemctl is-active --quiet usbguard.service ||
     systemctl is-enabled --quiet usbguard-dbus.service || systemctl is-active --quiet usbguard-dbus.service; then
     echo "Existing USBGuard policy preserved; Omarchy USB defaults were not enabled."
     return 0
   fi
-  usb_lock_enable "${1:-now}"
+  # An earlier attempt may have written the marker before the unit started.
+  if [[ -e $USB_LOCK_ENABLED ]] && systemctl is-enabled --quiet "$USB_LOCK_SERVICE"; then
+    if [[ $start == "later" ]] || usb_lock_wait_ready; then return 0; fi
+  fi
+  usb_lock_enable "$start"
 }
 
 usb_lock_reset_root() {
