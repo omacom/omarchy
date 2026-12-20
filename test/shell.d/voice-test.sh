@@ -3046,7 +3046,8 @@ XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" PATH="$fi
 # Nor when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup
 : >"$FIRST_LOG"
 first_status '"unit":"inactive","fits":false,"fit_reason":"Needs 2 GiB more memory"'
-XDG_RUNTIME_DIR="$TMP_ROOT/no-such-dir" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+mkdir -p "$TMP_ROOT/first-blocked/omarchy-voice-setup-notification"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-blocked" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
   fail "setup stopped without a notification record"
 grep -Fq "Needs 2 GiB more memory" "$FIRST_LOG" || fail "a model waiting for memory was not explained" "$(cat "$FIRST_LOG")"
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR=broken PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||

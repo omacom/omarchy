@@ -95,8 +95,8 @@ def replace_setup_notification(summary, body="", *, repeat=False, finished=False
 
   `repeat` is such a press: it may come as the setup ends, and must not cover the result."""
   try:
-    record = (Path(os.environ["XDG_RUNTIME_DIR"]) / "omarchy-voice-setup-notification").open("a+")
-  except (KeyError, OSError):
+    record = Path(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent", "omarchy-voice-setup-notification").open("a+")
+  except OSError:
     # Setup matters more than keeping to one notification.
     if not repeat:
       notify(summary, body, options=options, actions=actions)
