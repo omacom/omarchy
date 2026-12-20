@@ -6,6 +6,8 @@ The Omarchy ISO can install itself with nobody at the keyboard. You give it its 
 
 This makes Omarchy great as a base image for disposable dev environments: create a VM in Proxmox or with Packer, boot it, type the disk password once it restarts, SSH in. The `cidata` label isn't Omarchy's invention. It's the one cloud-init, the standard tool for configuring cloud machines, uses for its `NoCloud` drives, so all the common virtualization tooling already knows how to attach such a drive.
 
+On an Omarchy host, _Install > Lab_ sets up a disposable guest for you using `cidata`. See [Lab VM](52-lab-vm.md).
+
 ## The configuration files
 
 The files are exactly what the installer's own wizard writes, so the easiest way to get a starting set is to run one interactive install (in a VM, say) and copy what it wrote into `/root`:

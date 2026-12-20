@@ -166,7 +166,7 @@ rebuild_gold() (
   export OMARCHY_LAB_CORES=$cores
   export OMARCHY_LAB_RAM="${memory_gib}G"
   export OMARCHY_LAB_PASSWORD=${OMARCHY_LAB_PASSWORD:-$PASSWORD_DEFAULT}
-  remove_lab --yes --keep-key >&2
+  remove_lab --yes --keep-key >&2 || return 1
   install_lab --yes >&2
   if $json; then gold_status_json | jq '. + {rebuilt:true}'; else echo "Rebuilt the Lab from the newest ISO."; fi
 )

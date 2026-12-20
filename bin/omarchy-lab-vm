@@ -1283,7 +1283,7 @@ install_lab() (
 
 remove_lab() (
   lab_operation_lock || return 1
-  local pool yes=0 keep_key=0
+  local pool domains active volumes volume row yes=0 keep_key=0
   if [[ ${2:-} == "--keep-key" ]]; then keep_key=1; fi
   if [[ ${1:-} == "--yes" || ${OMARCHY_LAB_FORCE:-0} == 1 ]]; then
     yes=1
@@ -1300,22 +1300,38 @@ remove_lab() (
     fi
   fi
 
-  disable_lab_controls
+  # A failed query is not evidence that an earlier attempt deleted a resource.
+  pool=$(find_pool) || {
+    echo "No libvirt pool for $IMAGES" >&2
+    return 1
+  }
+  run_virsh pool-refresh "$pool" >/dev/null || return 1
+  volumes=$(run_virsh vol-list --pool "$pool") || return 1
+  domains=$(run_virsh list --all --name) || return 1
   close_viewers
-  if domain_running; then
-    stop_guest
-  fi
-  if have_domain; then
+  if grep -Fx -- "$NAME" <<<"$domains" >/dev/null; then
+    if domain_running; then
+      stop_guest || return 1
+    fi
+    # Undefining an active guest leaves it running against the same disks.
+    active=$(run_virsh list --name) || return 1
+    if grep -Fx -- "$NAME" <<<"$active" >/dev/null; then
+      echo "Cannot remove $NAME while it is still active." >&2
+      return 1
+    fi
     run_virsh undefine "$NAME" --nvram --tpm >/dev/null 2>&1 ||
       run_virsh undefine "$NAME" --nvram >/dev/null 2>&1 ||
-      run_virsh undefine "$NAME" >/dev/null 2>&1 || true
+      run_virsh undefine "$NAME" >/dev/null || return 1
   fi
-  if pool=$(find_pool); then
-    run_virsh vol-delete --pool "$pool" "$OVERLAY_VOL" >/dev/null 2>&1 || true
-    sudo chmod u+w "$IMAGES/$BASE_VOL" 2>/dev/null || true
-    run_virsh vol-delete --pool "$pool" "$BASE_VOL" >/dev/null 2>&1 || true
-    run_virsh vol-delete --pool "$pool" "$CIDATA_VOL" >/dev/null 2>&1 || true
-  fi
+  for volume in "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL"; do
+    while read -r row; do
+      [[ $row == *[[:space:]]"$IMAGES/$volume" ]] || continue
+      run_virsh vol-delete --pool "$pool" "$volume" >/dev/null || return 1
+      break
+    done <<<"$volumes"
+  done
+
+  disable_lab_controls
   rm -f "$DESKTOP_FILE"
   rm -rf "$STATE_DIR"
   if (( keep_key == 0 )); then

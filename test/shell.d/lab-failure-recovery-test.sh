@@ -71,19 +71,54 @@ pass "gold status reports a compatible ISO and works without a checkpoint direct
 
 (
   source "$ROOT/bin/omarchy-lab-vm"
-  mkdir -p "$(dirname "$KEY")"
+  IMAGES="$task_tmp/removal images"
+  mkdir -p "$(dirname "$KEY")" "$(dirname "$DESKTOP_FILE")" "$STATE_DIR" "$IMAGES"
   printf 'private fixture key\n' >"$KEY"
-  touch "$KEY.pub" "$KNOWN_HOSTS"
-  disable_lab_controls() { :; }
+  touch "$KEY.pub" "$KNOWN_HOSTS" "$CONFIG_FILE" "$DESKTOP_FILE" "$task_tmp/domain"
+  touch "$IMAGES/$OVERLAY_VOL" "$IMAGES/$BASE_VOL" "$IMAGES/$CIDATA_VOL" "$IMAGES/cached.iso"
+  disable_lab_controls() { touch "$task_tmp/disabled"; }
   close_viewers() { :; }
-  domain_running() { return 1; }
-  have_domain() { return 1; }
-  find_pool() { return 1; }
   update-desktop-database() { :; }
+  sudo() { fail "removal unexpectedly invoked sudo"; }
+  find_pool() { [[ $fault != pool ]] && echo fixture; }
+  run_virsh() {
+    local file
+    case $1 in
+    pool-refresh) return 0 ;;
+    vol-list)
+      [[ $fault != vol-list ]] || return 1
+      printf ' Name   Path\n--------------\n'
+      for file in "$IMAGES"/*; do printf ' %-32s   %s\n' "${file##*/}" "$file"; done ;;
+    list)
+      [[ $fault != list ]] || return 1
+      if [[ $2 == --all && -f $task_tmp/domain || $2 == --name && $fault == active ]]; then echo "$NAME"; fi ;;
+    undefine)
+      [[ $fault != undefine ]] || return 1
+      rm "$task_tmp/domain" ;;
+    vol-delete)
+      [[ $fault != "$4" ]] || return 1
+      rm "$IMAGES/$4" ;;
+    *) fail "unexpected removal operation: $*" ;;
+    esac
+  }
+  for fault in pool vol-list list active undefine "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL"; do
+    if remove_lab --yes >"$task_tmp/removal-output" 2>&1; then fail "removal succeeded despite failed $fault"; fi
+    [[ -f $DESKTOP_FILE && -f $CONFIG_FILE && -f $KEY && -f $KNOWN_HOSTS && ! -e $task_tmp/disabled ]] ||
+      fail "failed $fault discarded the removal entry point, settings or SSH identity"
+    case $fault in
+    "$OVERLAY_VOL" | "$BASE_VOL" | "$CIDATA_VOL") [[ -f $IMAGES/$fault ]] || fail "lost failed volume $fault" ;;
+    *) [[ -f $task_tmp/domain && -f $IMAGES/$OVERLAY_VOL && -f $IMAGES/$BASE_VOL && -f $IMAGES/$CIDATA_VOL ]] ||
+      fail "failed $fault removed the guest or its disks" ;;
+    esac
+  done
+  fault=none
   remove_lab --yes --keep-key >/dev/null
+  [[ ! -e $task_tmp/domain && ! -e $IMAGES/$OVERLAY_VOL && ! -e $IMAGES/$BASE_VOL && ! -e $IMAGES/$CIDATA_VOL && -f $IMAGES/cached.iso ]] ||
+    fail "retry did not remove exactly the Lab VM and its disks"
+  [[ ! -e $DESKTOP_FILE && ! -e $STATE_DIR && -f $task_tmp/disabled ]] || fail "successful removal left local installation state"
   [[ $(<"$KEY") == "private fixture key" && -f $KEY.pub && ! -e $KNOWN_HOSTS ]] || fail "rebuild removal lost the checkpoint SSH identity"
 )
-pass "rebuild removal preserves the SSH key and retires stale host keys"
+pass "failed removal keeps local state for retry; rebuild cleans up without losing checkpoint SSH identity"
 
 for fault in ssh preparation update; do
   (

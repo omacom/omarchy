@@ -299,8 +299,11 @@ fi
     else fail "unexpected mocked rebuild query: $*"
     fi
   }
-  remove_lab() { [[ $1 == "--yes" ]]; }
+  remove_lab() { return 1; }
   install_lab() { printf '%s\n' "$OMARCHY_LAB_USER $OMARCHY_LAB_DISK $OMARCHY_LAB_CORES $OMARCHY_LAB_RAM" >"$test_tmp/rebuild-values"; }
+  if rebuild_gold --yes >/dev/null; then fail "rebuild reported success after failed removal"; fi
+  [[ ! -e $test_tmp/rebuild-values ]] || fail "rebuild installed over a failed removal"
+  remove_lab() { [[ $1 == "--yes" ]]; }
   rebuild_gold --yes >/dev/null
 )
 [[ $(<"$test_tmp/rebuild-values") == "agent 32G 6 8G" ]] || fail "gold rebuild preserves current VM sizing and user"
