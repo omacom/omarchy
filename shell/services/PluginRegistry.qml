@@ -157,12 +157,14 @@ QtObject {
       console.warn("PluginRegistry: entry point escapes sourceDir: " + resolved)
       return ""
     }
-    // keepLoaded plugins survive hot-reload, so keep all of their entry points
-    // on their real sourceDir path rather than a per-reload alias that later
-    // reloads prune (and that would split shared .pragma library state between
-    // a retained service and its bar widget or panel).
+    // keepLoaded services survive hot-reload, so keep all entry points of a
+    // plugin with a keepLoaded service on its real sourceDir path rather than
+    // a per-reload alias that later reloads prune (and that would split shared
+    // .pragma library state between the retained service and its UI). UI-only
+    // keepLoaded plugins (panel/overlay without a service) still use the fresh
+    // reload alias so edits hot-reload cleanly.
     if (!manifest.__isFirstParty && reloadAliasDir && isWithinDir(base, pluginsDir)
-        && manifest.keepLoaded !== true) {
+        && !(manifest.keepLoaded === true && manifest.entryPoints && manifest.entryPoints.service)) {
       var pluginsBase = String(pluginsDir || "").replace(/\/+$/, "")
       resolved = reloadAliasDir + resolved.slice(pluginsBase.length)
     }
