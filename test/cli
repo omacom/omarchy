@@ -159,6 +159,13 @@ output=$("$CLI" hw asus)
 assert_output_contains "partial hardware prefix renders matching commands" "$output" "omarchy hw asus rog"
 assert_output_contains "partial hardware prefix includes nested match" "$output" "omarchy hw asus zenbook ux5406aa"
 
+output=$("$CLI" theme bg --help)
+assert_output_contains "prefix --help renders matching commands" "$output" "omarchy theme bg next"
+assert_output_contains "prefix --help includes bg set" "$output" "omarchy theme bg set"
+
+output=$("$CLI" theme bg -h)
+assert_output_contains "prefix -h renders matching commands" "$output" "omarchy theme bg next"
+
 # omarchy-agent takes only flags, so a word after it names the account
 # commands rather than reaching the agent launcher.
 output=$("$CLI" agent account)
@@ -167,6 +174,11 @@ output=$("$CLI" agent account --help)
 assert_output_contains "a family under a flags-only command renders its help" "$output" "omarchy agent account add"
 output=$("$CLI" agent --help)
 assert_output_contains "the flags-only command keeps its own help" "$output" "omarchy agent [--inline] [--pick]"
+
+status=0
+output=$("$CLI" agent look theme "$ROOT/themes/tokyo-night" --out 2>&1) || status=$?
+(( status == 2 )) || fail "theme preview with a missing output filename exits 2"
+assert_output_contains "theme preview with a missing output filename prints usage" "$output" "Usage: omarchy agent look theme"
 
 output=$("$CLI" menu --help)
 assert_output_contains "menu group includes share fallback route" "$output" "omarchy menu share"
@@ -236,6 +248,15 @@ if [[ $output == *"omarchy update perform"* ]]; then
   fail "hidden update perform compatibility wrapper is not shown"
 fi
 pass "hidden update perform compatibility wrapper is not shown"
+
+make_tmpdir LEGACY_SPLASH_HOME
+legacy_hook_dir="$LEGACY_SPLASH_HOME/.config/omarchy/hooks/theme-set.d"
+mkdir -p "$legacy_hook_dir"
+printf '%s\n' 'set -e' 'omarchy plymouth set "#1e1411" "#bdb09d" "missing logo.png"' \
+  'echo "Legacy hook continued"' >"$legacy_hook_dir/legacy-splash"
+output=$(HOME="$LEGACY_SPLASH_HOME" omarchy-hook theme-set test 2>&1)
+assert_output_contains "legacy splash command lets the hook continue" "$output" "Legacy hook continued"
+assert_output_contains "legacy splash command gives migration guidance" "$output" "colors.toml"
 
 # These three are install-time plumbing the ISO and install leaves call, so
 # they stay out of the listing a user browses -- while still routing, because
@@ -562,8 +583,56 @@ assert_output_contains "theme preview shows ANSI palette strips" "$preview_outpu
 
 mkdir -p "$PI_TMPDIR/.config/omarchy/themes/Walk Handmade Theme"
 cp "$NEXT_THEME/colors.toml" "$PI_TMPDIR/.config/omarchy/themes/Walk Handmade Theme/"
-preview_output=$(OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "Walk Handmade Theme" --no-color --no-osc)
-assert_output_contains "theme preview finds a hand-made theme by its folder name" "$preview_output" "themes/Walk Handmade Theme/colors.toml"
+preview_output=$(TMPDIR="$PI_TMPDIR/missing-preview-tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "Walk Handmade Theme" --no-color --no-osc)
+assert_output_contains "theme preview finds a hand-made theme without a writable TMPDIR" "$preview_output" "themes/Walk Handmade Theme/colors.toml"
+
+legacy_alacritty_dir="$PI_TMPDIR/.config/omarchy/themes/Gruvbox"
+legacy_preview_tmp="$PI_TMPDIR/preview-tmp"
+mkdir -p "$legacy_alacritty_dir" "$legacy_preview_tmp"
+touch "$legacy_alacritty_dir/light.mode"
+cat >"$legacy_alacritty_dir/alacritty.toml" <<'EOF'
+[colors.primary]
+background = "#121314"
+foreground = "#e1e2e3"
+
+[colors.normal]
+black = "#121314"
+red = "#cc241d"
+green = "#98971a"
+yellow = "#d79921"
+blue = "#458588"
+magenta = "#b16286"
+cyan = "#689d6a"
+white = "#e1e2e3"
+EOF
+
+preview_output=$(TMPDIR="$legacy_preview_tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "$legacy_alacritty_dir" --no-color --no-osc)
+assert_output_contains "theme preview converts an alacritty-only theme directory" "$preview_output" "#121314"
+assert_output_contains "theme preview honors an alacritty-only theme's light mode marker" "$preview_output" "Mode:  light"
+
+preview_output=$(TMPDIR="$legacy_preview_tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "Gruvbox" --no-color --no-osc)
+assert_output_contains "theme preview prefers an exact alacritty-only theme name over the bundled normalized theme" "$preview_output" "#e1e2e3"
+
+[[ ! -e $legacy_alacritty_dir/colors.toml && -z $(ls -A "$legacy_preview_tmp") ]] || fail "theme preview leaves an alacritty-only theme and the temp directory as it found them"
+pass "theme preview leaves an alacritty-only theme and the temp directory as it found them"
+
+make_tmpdir THEME_DIR_TMPDIR
+mkdir -p "$THEME_DIR_TMPDIR/.config/omarchy/themes/My Theme"
+
+theme_dir=$(OMARCHY_PATH="$ROOT" HOME="$THEME_DIR_TMPDIR" "$ROOT/bin/omarchy-theme-dir" "Tokyo Night")
+[[ $theme_dir == "$ROOT/themes/tokyo-night" ]] || fail "omarchy-theme-dir resolves display names to bundled directories"
+pass "omarchy-theme-dir resolves display names to bundled directories"
+
+theme_dir=$(OMARCHY_PATH="$ROOT" HOME="$THEME_DIR_TMPDIR" "$ROOT/bin/omarchy-theme-dir" "My Theme")
+[[ $theme_dir == "$THEME_DIR_TMPDIR/.config/omarchy/themes/My Theme" ]] || fail "omarchy-theme-dir preserves exact custom theme directory names"
+pass "omarchy-theme-dir preserves exact custom theme directory names"
+
+for bad_theme in "No Such Theme" ".."; do
+  status=0
+  OMARCHY_PATH="$ROOT" HOME="$THEME_DIR_TMPDIR" "$ROOT/bin/omarchy-theme-dir" "$bad_theme" >/dev/null 2>&1 || status=$?
+  (( status != 0 )) || fail "omarchy-theme-dir rejects unknown or invalid theme '$bad_theme'"
+done
+pass "omarchy-theme-dir rejects unknown and invalid theme names"
 
 tokyo_fg=$(awk -F'"' '/^foreground =/ { print $2; exit }' "$ROOT/themes/tokyo-night/colors.toml")
 tokyo_light_fg=$(awk -F'"' '/^light_foreground =/ { print $2; exit }' "$ROOT/themes/tokyo-night/colors.toml")
@@ -907,6 +976,53 @@ assert_output_contains "a bare subcommand gets its own row and summary" "$output
 output=$("$TMPDIR/omarchy" subcmd 2>&1) || true
 [[ $output != *"subcmd-ran"* ]] || fail "subcommands make a bare invocation show help"
 pass "subcommands make a bare invocation show help"
+
+# A top-level | separates alternatives; bare dispatch runs when any alternative
+# consists solely of optional [...] (or [...]...) groups, while pipes inside
+# () or <> stay part of their enclosing alternative.
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Optional first alternative test\n'
+  printf '# omarchy:args=[--check] [--yes] | status | revert\n'
+  printf 'echo optalt-ran\n'
+} >"$TMPDIR/omarchy-optalt"
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Repeated optional alternative test\n'
+  printf '# omarchy:args=[--item VAL]... [NAME...] | --other\n'
+  printf 'echo optrepeat-ran\n'
+} >"$TMPDIR/omarchy-optrepeat"
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Required alternatives test\n'
+  printf '# omarchy:args=status | set <name>\n'
+  printf 'echo reqalt-ran\n'
+} >"$TMPDIR/omarchy-reqalt"
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Required grouped alternatives test\n'
+  printf '# omarchy:args=[--file <path>] (--all | <key> [fallback])\n'
+  printf 'echo reqgroup-ran\n'
+} >"$TMPDIR/omarchy-reqgroup"
+chmod +x "$TMPDIR/omarchy-optalt" "$TMPDIR/omarchy-optrepeat" "$TMPDIR/omarchy-reqalt" "$TMPDIR/omarchy-reqgroup"
+
+output=$("$TMPDIR/omarchy" optalt)
+assert_output_contains "bare dispatch runs when an alternative is all optional" "$output" "optalt-ran"
+
+output=$("$TMPDIR/omarchy" optrepeat)
+assert_output_contains "bare dispatch runs when an alternative uses repeated optional groups" "$output" "optrepeat-ran"
+
+status=0
+output=$("$TMPDIR/omarchy" reqalt 2>&1) || status=$?
+(( status == 1 )) || fail "bare command where every alternative requires args exits 1"
+[[ $output != *"reqalt-ran"* ]] || fail "bare command where every alternative requires args does not run"
+assert_output_contains "bare command where every alternative requires args renders help" "$output" "Usage:"
+
+status=0
+output=$("$TMPDIR/omarchy" reqgroup 2>&1) || status=$?
+(( status == 1 )) || fail "bare command with required parenthesized alternatives exits 1"
+[[ $output != *"reqgroup-ran"* ]] || fail "bare command with required parenthesized alternatives does not run"
+assert_output_contains "bare command with required parenthesized alternatives renders help" "$output" "Usage:"
 
 # A trailing --help must render help even when the route only partially
 # resolves, leaving unresolved words ahead of the flag (e.g. `update aur --help`

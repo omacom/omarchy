@@ -95,6 +95,7 @@ omarchy_leaf_platform() {
       hardware/acer/fix-acer-aspire-16-ai-boot.sh | \
       hardware/asus/fix-asus-zenbook-a16-speakers.sh | \
       hardware/asus/fix-asus-zenbook-a16-boot.sh | \
+      hardware/asus/fix-asus-zenbook-a16-nvme.sh | \
       hardware/asus/fix-asus-zenbook-a16-firmware.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-audio.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-boot.sh | \
@@ -112,6 +113,7 @@ omarchy_leaf_platform() {
       hardware/hp/fix-hp-omnibook-ultra-14-speakers.sh | \
       hardware/hp/fix-hp-omnibook-ultra-14-sleep.sh | \
       hardware/hp/fix-hp-omnibook-x14-boot.sh | \
+      hardware/hp/fix-hp-omnibook-x14-kr1-sleep.sh | \
       hardware/lenovo/fix-lenovo-ideacentre-mini-boot.sh | \
       hardware/lenovo/yoga-slim7x.sh | \
       hardware/lenovo/thinkpad-t14s-camera.sh | \
