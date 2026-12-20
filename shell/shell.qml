@@ -1381,6 +1381,7 @@ ShellRoot {
       if (!hidden) console.warn("hide: no live bar widget for:", id)
       return hidden === true
     }
+    delete pendingPayloads[id]
     invokeIfLoaded(id, "close", null)
     if (!openPanelIds[id]) return true
     var next = ({})
@@ -1393,16 +1394,16 @@ ShellRoot {
     var ids = Object.keys(openPanelIds)
     for (var i = 0; i < ids.length; i++) shell.hide(ids[i])
 
-    var plugins = shell.pluginRegistry.installedPlugins
-    for (var id in plugins) {
-      if (!shell.isBarWidgetPanelPlugin(id)) continue
-      if (shell.isPluginOpen(id)) {
-        shell.hide(id)
-      } else if (shell.bar && typeof shell.bar.moduleWidgets === "function") {
-        // Widgets such as the tray expose close() without open()/opened.
-        var widgets = shell.bar.moduleWidgets(id)
-        for (var w = 0; w < widgets.length; w++) {
-          if (widgets[w] && typeof widgets[w].close === "function") widgets[w].close()
+    if (shell.bar && typeof shell.bar.closePopouts === "function") {
+      shell.bar.closePopouts()
+    } else if (shell.bar) {
+      var plugins = shell.pluginRegistry.installedPlugins
+      for (var id in plugins) {
+        if (!shell.isBarWidgetPanelPlugin(id)) continue
+        try {
+          if (shell.isPluginOpen(id)) shell.hide(id)
+        } catch (error) {
+          console.warn("bar widget " + id + " close() threw:", error)
         }
       }
     }

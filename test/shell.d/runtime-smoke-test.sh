@@ -26,8 +26,8 @@ cat >"$hot_reload_dir/manifest.json" <<JSON
   "id": "$hot_reload_id",
   "name": "Before Hot Reload",
   "version": "1.0.0",
-  "kinds": ["overlay"],
-  "entryPoints": {"overlay": "Overlay.qml"},
+  "kinds": ["overlay", "service"],
+  "entryPoints": {"overlay": "Overlay.qml", "service": "Service.qml"},
   "omarchy": {"clonedFrom": "omarchy.emojis"}
 }
 JSON
@@ -35,8 +35,30 @@ cat >"$hot_reload_dir/Overlay.qml" <<'QML'
 import QtQuick
 
 Item {
-  function open(payloadJson) {}
+  property var service: null
+  function open(payloadJson) { service.delivered += JSON.parse(payloadJson).tag || "" }
   function close() {}
+}
+QML
+cat >"$hot_reload_dir/Service.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  id: root
+  property var shell: null
+  property string delivered: ""
+
+  IpcHandler {
+    target: "acme-hot-reload"
+    function replacePendingSummon(): bool {
+      var id = "acme.hot-reload"
+      return root.shell.summon(id, '{"tag":"cancelled"}')
+        && root.shell.hide(id)
+        && root.shell.summon(id, '{"tag":"current"}')
+    }
+    function payloads(): string { return root.delivered }
+  }
 }
 QML
 
@@ -442,6 +464,17 @@ pass "installed plugin changes reload without an explicit rescan"
 
 [[ $(scratch_ipc shell setPluginEnabled "$hot_reload_id" true) == "ok" ]] ||
   fail_with_log "installed plugin could not be enabled"
+[[ $(scratch_ipc acme-hot-reload replacePendingSummon) == "true" ]] ||
+  fail_with_log "plugin can replace a pending summon"
+delivered=""
+for _ in {1..50}; do
+  delivered=$(scratch_ipc acme-hot-reload payloads)
+  [[ -z $delivered ]] || break
+  sleep 0.1
+done
+[[ $delivered == "current" ]] ||
+  fail_with_log "hiding a loading panel cancels its queued open (got $delivered)"
+pass "hiding a loading panel cancels its queued open"
 [[ $(scratch_ipc shell summon omarchy.emojis "{}") == "ok" ]] ||
   fail_with_log "calls to a cloned source id do not reach its enabled clone"
 scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
