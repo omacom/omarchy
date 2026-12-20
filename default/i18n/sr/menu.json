@@ -1538,7 +1538,7 @@
     "label": "Ореол помрачења"
   },
   "setup.default.voice": {
-    "label": "Глас",
+    "label": "Omavoice",
     "title": "Подразумевани глас"
   },
   "setup.default.voice.woman": {

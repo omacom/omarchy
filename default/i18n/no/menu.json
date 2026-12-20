@@ -1538,7 +1538,7 @@
     "label": "Formørkelseshalo"
   },
   "setup.default.voice": {
-    "label": "Stemme",
+    "label": "Omavoice",
     "title": "Standardstemme"
   },
   "setup.default.voice.woman": {

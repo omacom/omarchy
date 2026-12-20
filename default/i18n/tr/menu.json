@@ -1538,7 +1538,7 @@
     "label": "Tutulma Halesi"
   },
   "setup.default.voice": {
-    "label": "Ses",
+    "label": "Omavoice",
     "title": "Varsayılan Ses"
   },
   "setup.default.voice.woman": {

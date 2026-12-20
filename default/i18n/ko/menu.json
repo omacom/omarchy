@@ -1538,7 +1538,7 @@
     "label": "이클립스 헤일로"
   },
   "setup.default.voice": {
-    "label": "음성",
+    "label": "Omavoice",
     "title": "기본 음성"
   },
   "setup.default.voice.woman": {

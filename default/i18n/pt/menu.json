@@ -1538,7 +1538,7 @@
     "label": "Halo do eclipse"
   },
   "setup.default.voice": {
-    "label": "Voz",
+    "label": "Omavoice",
     "title": "Voz predefinida"
   },
   "setup.default.voice.woman": {

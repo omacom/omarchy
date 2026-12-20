@@ -1538,7 +1538,7 @@
     "label": "Užtemimo aureolė"
   },
   "setup.default.voice": {
-    "label": "Balsas",
+    "label": "Omavoice",
     "title": "Numatytasis balsas"
   },
   "setup.default.voice.woman": {

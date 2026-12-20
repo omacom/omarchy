@@ -1538,7 +1538,7 @@
     "label": "Hào quang nhật thực"
   },
   "setup.default.voice": {
-    "label": "Giọng nói",
+    "label": "Omavoice",
     "title": "Giọng mặc định"
   },
   "setup.default.voice.woman": {

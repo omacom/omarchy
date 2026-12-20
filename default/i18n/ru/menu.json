@@ -1538,7 +1538,7 @@
     "label": "Ореол затмения"
   },
   "setup.default.voice": {
-    "label": "Голос",
+    "label": "Omavoice",
     "title": "Голос по умолчанию"
   },
   "setup.default.voice.woman": {

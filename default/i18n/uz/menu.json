@@ -1538,7 +1538,7 @@
     "label": "Tutilish halqasi"
   },
   "setup.default.voice": {
-    "label": "Ovoz",
+    "label": "Omavoice",
     "title": "Standart ovoz"
   },
   "setup.default.voice.woman": {

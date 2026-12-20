@@ -1538,7 +1538,7 @@
     "label": "日蚀光环"
   },
   "setup.default.voice": {
-    "label": "语音",
+    "label": "Omavoice",
     "title": "默认语音"
   },
   "setup.default.voice.woman": {

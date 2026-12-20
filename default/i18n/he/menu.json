@@ -1538,7 +1538,7 @@
     "label": "הילת ליקוי"
   },
   "setup.default.voice": {
-    "label": "קול",
+    "label": "Omavoice",
     "title": "קול ברירת מחדל"
   },
   "setup.default.voice.woman": {
