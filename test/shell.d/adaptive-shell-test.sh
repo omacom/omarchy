@@ -211,6 +211,7 @@ function extractFn(source, name) {
 const helpersCode = [
   extractFn(shellQml, 'entrySettingsFor'),
   extractFn(shellQml, 'updateEntryInline'),
+  extractFn(shellQml, 'syncPanelSettings'),
   extractFn(shellQml, 'hasPanelLoaderKind'),
   extractFn(shellQml, 'isBarWidgetPanelPlugin'),
   extractFn(shellQml, '_pushOpenPanelOrder'),
@@ -306,6 +307,7 @@ function buildShellHarness(barHasWidgets) {
     ${helpersCode}
     shell.entrySettingsFor = entrySettingsFor
     shell.updateEntryInline = updateEntryInline
+    shell.syncPanelSettings = syncPanelSettings
     shell.hasPanelLoaderKind = hasPanelLoaderKind
     shell.isBarWidgetPanelPlugin = isBarWidgetPanelPlugin
     shell.summon = summon
@@ -361,6 +363,12 @@ assertDeepEqual(compact.shell.entrySettingsFor('omarchy.weather'), { location: '
 const updatedClock = Object.assign({}, clockSettings, { weekStartDay: 0 })
 assertEqual(compact.shell.updateEntryInline('omarchy.clock', updatedClock), true, 'updateEntryInline persists updated standalone clock setting')
 assertDeepEqual(compact.shell.entrySettingsFor('omarchy.clock'), { format: 'dddd HH:mm', weekStartDay: 0, birthYear: 1990 }, 'updating weekStartDay preserves format and birthYear')
+// Even after a standalone panel imperatively reassigns item.settings,
+// syncPanelSettings() refreshes it after external shellConfig changes.
+const mockStandaloneClock = { settings: { weekStartDay: 0 } }
+compact.state.panelLoaders['omarchy.clock'] = { item: mockStandaloneClock }
+compact.shell.syncPanelSettings('omarchy.clock')
+assertDeepEqual(mockStandaloneClock.settings, { format: 'dddd HH:mm', weekStartDay: 0, birthYear: 1990 }, 'syncPanelSettings refreshes standalone panel settings after local reassignment')
 
 // Keyboard handler coordination.
 const kbCalls = []
