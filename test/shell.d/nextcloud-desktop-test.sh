@@ -1,0 +1,40 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+
+export HOME="$test_tmp/home"
+export XDG_DATA_HOME="$test_tmp/share"
+mkdir -p "$HOME" "$XDG_DATA_HOME" "$test_tmp/apps"
+
+src="$test_tmp/apps/com.nextcloud.desktopclient.nextcloud.desktop"
+cat >"$src" <<'EOF'
+[Desktop Entry]
+Name=Nextcloud
+Exec=nextcloud
+Icon=Nextcloud
+Type=Application
+EOF
+
+# Point the helper at the fixture desktop file by shadowing the system paths
+# through a patched copy.
+helper="$test_tmp/omarchy-nextcloud-desktop"
+sed "s|/usr/local/share/applications|$test_tmp/apps|g; s|/usr/share/applications|$test_tmp/apps|g" \
+  "$ROOT/bin/omarchy-nextcloud-desktop" >"$helper"
+chmod +x "$helper"
+
+"$helper"
+dest="$XDG_DATA_HOME/applications/com.nextcloud.desktopclient.nextcloud.desktop"
+[[ -f $dest ]] || fail "the Nextcloud desktop override is written under XDG_DATA_HOME"
+grep -Fx 'Exec=env QT_QPA_PLATFORMTHEME=gtk3 nextcloud' "$dest" >/dev/null ||
+  fail "the Nextcloud launcher starts with the GTK platform theme"
+pass "Nextcloud starts with a platform theme that reports a dark colour scheme"
+
+"$helper"
+[[ $(grep -c 'QT_QPA_PLATFORMTHEME=gtk3' "$dest") -eq 1 ]] ||
+  fail "rewriting the Nextcloud launcher does not stack the platform theme"
+pass "rewriting the Nextcloud launcher keeps a single GTK platform theme"
