@@ -336,7 +336,7 @@ const state = {
   usbTarget: '', usbApplied: '', usbInFlight: '', usbFailureReported: false,
   usbGeneration: 0, usbInFlightGeneration: 0,
   omarchyPath: '/test', usbPolicyProc: {running: false}, usbPolicyOutput: {text: ''},
-  usbPolicyRetry: {restart() {state.retry = true}}, usbFailureNotice: {running: false},
+  usbPolicyRetry: {restart() {state.retry = true}, stop() {state.retry = false}}, usbFailureNotice: {running: false},
   Qt: {callLater(fn) {deferred.push(fn)}}, logEvent() {}
 }
 state.root = state
@@ -367,7 +367,9 @@ state.startUsbPolicy()
 finish('locked')
 assert(state.usbApplied === 'lock' && !state.usbFailureReported, 'successful retry acknowledges the current lock')
 for (const exitCode of [126, 127]) {
-  state.retry = false
+  state.requestUsbPolicy('lock')
+  finish('', 1)
+  assert(state.retry, 'service failure schedules a retry')
   state.requestUsbPolicy('lock')
   finish('', exitCode)
   assert(!state.retry && state.usbApplied !== 'lock', 'authorization failure leaves protection unconfirmed without polling again')

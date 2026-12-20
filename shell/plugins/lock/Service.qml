@@ -79,6 +79,7 @@ Item {
 
   function startUsbPolicy() {
     if (usbPolicyProc.running || usbTarget === "" || usbApplied === usbTarget) return
+    usbPolicyRetry.stop()
     usbInFlight = usbTarget
     usbInFlightGeneration = usbGeneration
     usbPolicyProc.command = [omarchyPath + "/bin/omarchy-usb-lock-session", usbInFlight]
@@ -1034,7 +1035,7 @@ Item {
       }
       // Serialize rapid lock/unlock requests. A late completion cannot cancel
       // a newer lock or authorize devices on a recovered, still-locked screen.
-      // pkexec returns 126 or 127 when it cannot authorize the command.
+      // Do not retry pkexec authorization and execution failures.
       if (root.usbTarget !== root.usbInFlight) Qt.callLater(root.startUsbPolicy)
       else if (root.usbApplied !== root.usbTarget && exitCode !== 126 && exitCode !== 127) usbPolicyRetry.restart()
     }
