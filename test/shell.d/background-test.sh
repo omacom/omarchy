@@ -517,6 +517,26 @@ STUB
   grep -q 'template-only.svg' <<<"$rows" || fail "a template-only theme cannot be picked"
   grep -q 'fill="#123456"' "$preview" && grep -q 'fill="#abcdef"' "$preview" || fail "the fallback preview uses the theme palette"
   pass "a template-only theme has a selectable preview before activation"
+
+  # The switcher links finished SVG previews into its cache. Only a nested
+  # asset changes between opens; neither the link nor the SVG is rewritten.
+  mkdir -p "$theme/assets"
+  cat >"$theme/preview.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">
+  <image width="32" height="32" href="assets/photo.png"/>
+</svg>
+SVG
+  export HOME="$task_tmp/home" XDG_CACHE_HOME="$task_tmp/cache" OMARCHY_PATH="$task_tmp/source" PATH="$ROOT/bin:$PATH"
+  for color in red blue; do
+    magick -size 32x32 "xc:$color" -strip "PNG24:$theme/assets/photo.png"
+    touch -d '2020-01-01' "$theme/assets/photo.png"
+    rows=$(omarchy-theme-switcher --print-rows)
+    [[ $rows == "$preview"$'\t'*.jpg ]] || fail "a linked SVG lost its selectable preview" "$rows"
+    [[ $("$ROOT/shell/plugins/image-picker/list.sh" "${preview%/*}") == "$rows" ]] || fail "pickers disagree on the linked SVG preview"
+    pixel=$(magick "${rows#*$'\t'}" -gravity center -crop 1x1+0+0 -fuzz 5% -fill black +opaque "$color" -fill white -opaque "$color" -format '%[fx:mean]' info:)
+    [[ $pixel == 1 ]] || fail "linked theme preview did not render the current $color asset"
+  done
+  pass "reopening the theme picker refreshes relative assets of linked SVGs"
 )
 
 # Responsive background sampling.

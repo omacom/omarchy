@@ -2,7 +2,9 @@
 
 render_svg_thumbnail() (
   set -o pipefail
-  timeout --kill-after=2 30 rsvg-convert --width 1536 --height 864 --keep-aspect-ratio -- "$1" |
+  local original=$1
+  if [[ -L $original ]]; then original=$(readlink -e -- "$original") || return 1; fi
+  timeout --kill-after=2 30 rsvg-convert --width 1536 --height 864 --keep-aspect-ratio -- "$original" |
     env VIPS_CONCURRENCY=1 timeout --kill-after=2 30 vipsthumbnail stdin --size 1536x864 --smartcrop=centre --path "$2[Q=82,strip]"
 )
 
