@@ -7,7 +7,7 @@ Item {
   id: root
 
   required property string omarchyPath
-  property bool enabled: false
+  enabled: false
   property var screenNames: Quickshell.screens.map(function(screen) { return screen.name })
   property var recoveryState: OutputRecovery.initialState()
 

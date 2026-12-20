@@ -217,6 +217,8 @@ pass "a compositor too busy to answer is not mistaken for one that is gone"
 : >"$logger_log"
 
 PATH="$fake_bin:$PATH" \
+HOME="$launch_home" \
+XDG_RUNTIME_DIR="$launch_runtime" \
 OMARCHY_PATH="$shell_root" \
 OMARCHY_TEST_QS_LOG="$qs_log" \
 OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
@@ -246,6 +248,8 @@ pass "a signal during backoff stops the supervisor before it relaunches"
 rm -f "$qs_terminated"
 
 PATH="$fake_bin:$PATH" \
+HOME="$launch_home" \
+XDG_RUNTIME_DIR="$launch_runtime" \
 OMARCHY_PATH="$shell_root" \
 OMARCHY_TEST_QS_LOG="$qs_log" \
 OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
@@ -340,8 +344,6 @@ for (let i = 0; i < 100; i++) state = recovery.update(state, ['DP-3'])
 assert(!state.pending, 'a healthy new shell does not enter a recovery loop')
 JS
 
-trap 'qml_fixture_cleanup; cleanup' EXIT
-mkdir -p "$test_tmp/bin"
 cat >"$test_tmp/bin/omarchy-hyprland-session-locked" <<'SH'
 #!/bin/bash
 exit "$OMARCHY_TEST_LOCK_STATUS"
@@ -386,6 +388,7 @@ pass "a failed restart remains retryable"
 
 require_quickshell "output recovery timer runtime"
 qml_fixture_scratch
+trap 'qml_fixture_cleanup; cleanup' EXIT
 cp "$test_tmp/bin/systemd-run" "$QML_FIXTURE_TMP/bin/systemd-run"
 cp "$test_tmp/bin/logger" "$QML_FIXTURE_TMP/bin/logger"
 cat >"$QML_FIXTURE_TMP/bin/omarchy-hyprland-session-locked" <<'SH'
