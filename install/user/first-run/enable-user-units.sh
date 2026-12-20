@@ -24,7 +24,7 @@ stage_user_unit() {
   local config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
   local staged="$config_home/systemd/user/$name"
   if [[ -f /usr/lib/systemd/user/$name ]]; then
-    if [[ -f $staged ]] && cmp -s "$staged" "/usr/lib/systemd/user/$name"; then
+    if [[ -f $staged ]] && { cmp -s "$staged" "/usr/lib/systemd/user/$name" || cmp -s "$staged" "$src"; }; then
       rm -f "$staged"
     fi
     return 0

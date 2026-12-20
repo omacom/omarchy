@@ -242,7 +242,7 @@ try_reload() {
       if (( rc == 69 )) && [[ ! -v 'gave_up_this_wedge[$dev]' ]]; then
         gave_up_this_wedge[$dev]=1
         omarchy-notification-send -u critical -g "$WIFI_GLYPH" "$(omarchy-i18n wifiRecovery.failedTitle)" \
-          "$(omarchy-i18n --count "$((count + 1))" wifiRecovery.failedBody "$((count + 1))")" || true
+          "$(omarchy-i18n wifiRecovery.unloadedBody)" || true
       fi
       continue
     fi

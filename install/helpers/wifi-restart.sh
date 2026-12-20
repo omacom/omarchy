@@ -90,7 +90,7 @@ wifi_restart() {
   rfkill list wifi || return $?
   if [[ -z $target ]]; then
     local hard_blocks
-    hard_blocks=$(rfkill --raw --noheadings --output HARD list wifi) || return $?
+    hard_blocks=$(LC_ALL=C rfkill --raw --noheadings --output HARD list wifi) || return $?
     if grep -qx "blocked" <<<"$hard_blocks"; then
       echo "Wi-Fi is still hardware-blocked; software unblock cannot clear this state." >&2
       return 1

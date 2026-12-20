@@ -88,6 +88,9 @@ cat >"$tmp_dir/bin/omarchy-notification-send" <<'EOF'
 printf 'notify %s\n' "$*" >>"$CALLS"
 EOF
 
+# Unit staging must not reload the user's real service manager.
+printf '#!/bin/bash\nexit 0\n' >"$tmp_dir/bin/systemctl"
+export PATH="$ROOT/bin:$PATH"
 chmod +x "$tmp_dir/bin"/*
 
 add_phy() {
@@ -324,7 +327,7 @@ pass "wifi recover toasts once per wedge episode"
 MAX_RELOADS=2 NM_STATUS=$'wlp9s0:wifi:connected\n' IW_CONNECTED=0 run_loop 6
 (( $(restart_count) == 2 )) ||
   fail "wifi recover stops reloading after the cap" "$(cat "$tmp_dir/calls")"
-(( $(grep -c 'notify .*did not come back' "$tmp_dir/calls") == 1 )) ||
+(( $(grep -c '^notify -u critical ' "$tmp_dir/calls") == 1 )) ||
   fail "wifi recover says once that it gave up" "$(cat "$tmp_dir/calls")"
 grep -q 'gave up after 2 reloads' "$tmp_dir/err" ||
   fail "wifi recover logs that it gave up" "$(cat "$tmp_dir/err")"
@@ -358,6 +361,8 @@ RESTART_FAIL=69 NM_STATUS=$'wlp9s0:wifi:connected\n' IW_CONNECTED=0 run_loop 4
 [[ ! -d "$tmp_dir/net/wlp9s0" ]] || fail "terminal failure did not remove the fixture adapter"
 (( $(grep -c '^notify -u critical' "$tmp_dir/calls") == 1 )) ||
   fail "missing adapter was not reported immediately" "$(cat "$tmp_dir/calls")"
+grep -Fq "$(omarchy-i18n wifiRecovery.unloadedBody)" "$tmp_dir/calls" ||
+  fail "missing adapter needs driver recovery instructions, not another interface restart" "$(cat "$tmp_dir/calls")"
 add_phy
 pass "wifi recover reports a driver that stayed unloaded before losing the adapter"
 # Staged ~/.config unit must not shadow a later packaged copy.

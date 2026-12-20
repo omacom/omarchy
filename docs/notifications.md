@@ -219,7 +219,7 @@ Everything goes through the same sender contract, so the pieces are small:
   after `graphical-session.target`) waits for the server, then sends a
   critical toast whose click opens a terminal running `omarchy-migrate`,
   falling back to printing in the terminal if the hand-off fails.
-- **Wi-Fi recover** — `omarchy-wifi-recover` sends one low-urgency toast per wedge episode after it reloads the radio driver. The wording is "reloaded", not "recovered": the reload is not proof the phy came back.
+- **Wi-Fi recover** — `omarchy-wifi-recover` sends one toast per adapter after reloading its driver, not a promise that the radio recovered. It sends a critical notice when it gives up, or immediately if the driver stays unloaded. In that case, reboot or use the `modprobe` command logged by `journalctl --user -u omarchy-wifi-recover`.
 
 ## Reminders
 
