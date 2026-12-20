@@ -933,8 +933,7 @@ Item {
     if (!focused) return null
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      var win = slotWindow(slot)
-      if (win && win.screen && String(win.screen.name || "") === focused) return win
+      if (slotScreenName(slot) === focused) return slotWindow(slot)
     }
     return null
   }
