@@ -1,9 +1,13 @@
 local keyboard = require("default.hypr.keyboard")
 
 function o.toggle_window_split()
+  local workspace = hl.get_active_special_workspace() or hl.get_active_workspace()
+  if not workspace or workspace.tiled_layout ~= "dwindle" then
+    return
+  end
+
   local window = hl.get_active_window()
-  local workspace = window and window.workspace
-  if not workspace or workspace.tiled_layout ~= "dwindle" or window.floating or window.fullscreen ~= 0 then
+  if not window or window.workspace ~= workspace or window.floating or window.fullscreen ~= 0 then
     return
   end
 

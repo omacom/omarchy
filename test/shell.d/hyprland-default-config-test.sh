@@ -51,7 +51,7 @@ local function dispatcher_tree()
   })
 end
 
-local split, focused, tiles
+local split, focused, tiles, special_workspace
 local workspace = { tiled_layout = "dwindle" }
 local dispatched = 0
 local dsp = dispatcher_tree()
@@ -67,6 +67,8 @@ o = setmetatable({
 }, { __index = dispatcher_tree })
 hl = {
   dsp = dsp,
+  get_active_workspace = function() return workspace end,
+  get_active_special_workspace = function() return special_workspace end,
   get_active_window = function() return focused end,
   get_windows = function(filters)
     assert(filters.workspace == workspace and filters.floating == false)
@@ -75,6 +77,7 @@ hl = {
   dispatch = function(action) return action() end,
 }
 require("default.hypr.bindings.tiling")
+assert(assert(load("return " .. o.bind_expressions[split]))() == split, "menu does not replay Super+J")
 
 split()
 focused = { workspace = workspace, fullscreen = 0 }
@@ -88,6 +91,13 @@ workspace.tiled_layout = "scrolling"
 split()
 assert(dispatched == 0, "dispatched without a valid split")
 workspace.tiled_layout = "dwindle"
+special_workspace = { tiled_layout = "scrolling" }
+split()
+assert(dispatched == 0, "dispatched into scrolling scratchpad with focus underneath")
+special_workspace.tiled_layout = "dwindle"
+split()
+assert(dispatched == 0, "dispatched into a different Dwindle workspace")
+special_workspace = nil
 split()
 assert(dispatched == 1, "did not toggle the valid split")
 LUA
