@@ -16,6 +16,8 @@ mkdir -p "$mock_bin"
 
 printf '#!/bin/bash\nexit 1\n' >"$mock_bin/pgrep"
 chmod +x "$mock_bin/pgrep"
+printf '#!/bin/bash\n' >"$mock_bin/omarchy-session-firefox-quit"
+chmod +x "$mock_bin/omarchy-session-firefox-quit"
 
 export HOME="$test_tmp/home"
 export PATH="$mock_bin:$PATH"

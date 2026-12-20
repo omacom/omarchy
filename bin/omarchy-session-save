@@ -290,3 +290,6 @@ printf '%s\n' "${launches[@]}" | jq -s \
     active: [$monitors[] | {monitor: .name, workspace: (.activeWorkspace.name | tostring)}],
     focused: ([$monitors[] | select(.focused) | .name] | first)
   }' >"$state_dir/windows.json.tmp" && mv "$state_dir/windows.json.tmp" "$state_dir/windows.json"
+
+# Firefox keeps every window only when it quits as a whole, not when closed one by one.
+omarchy-session-firefox-quit
