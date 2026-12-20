@@ -29,6 +29,7 @@ test_home="$test_tmp/home"
 mkdir -p "$mock_bin" "$test_home/.local/share/applications" "$test_tmp/system/applications"
 # Keep the launcher away from the running browser's singleton socket, which it
 # would otherwise hand these test URLs to, and from the host's own browsers.
+unset CHROME_USER_DATA_DIR CHROME_CONFIG_HOME CHROMIUM_USER_FLAGS
 export XDG_CONFIG_HOME="$test_home/.config" XDG_CONFIG_DIRS="$test_tmp/etc"
 export XDG_DATA_HOME="$test_home/.local/share" XDG_DATA_DIRS="$test_tmp/system"
 
@@ -155,7 +156,16 @@ launch() {
 launch "https://example.test/a--private-b"
 [[ ! -e $help_log ]] || fail "an ordinary launch doesn't probe the browser's flags"
 grep -F 'https://example.test/a--private-b' "$launch_log" >/dev/null || fail "an ordinary launch leaves its arguments alone"
+! grep -F -- '--setenv=' "$launch_log" >/dev/null || fail "an ordinary launch passes no --setenv overrides"
 pass "an ordinary launch doesn't probe the browser's flags"
+
+rm -f "$launch_log"
+CHROMIUM_USER_FLAGS="--incognito" CHROME_USER_DATA_DIR="$test_tmp/profile" launch "https://example.test/env"
+grep -F -- '--setenv=CHROMIUM_USER_FLAGS' "$launch_log" >/dev/null ||
+  fail "fallback launch forwards CHROMIUM_USER_FLAGS across systemd-run" "$(cat "$launch_log")"
+grep -F -- '--setenv=CHROME_USER_DATA_DIR' "$launch_log" >/dev/null ||
+  fail "fallback launch forwards CHROME_USER_DATA_DIR across systemd-run" "$(cat "$launch_log")"
+pass "fallback launch forwards browser environment overrides across systemd-run"
 
 launch --private
 [[ -s $help_log ]] || fail "a private launch probes the browser's private flag"
