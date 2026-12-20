@@ -54,6 +54,12 @@ recover() {
   omarchy-hyprland-monitor-external-active && return 0
   omarchy-hyprland-toggle-enabled $TOGGLE || return 0
 
+  # HDMI monitors can drop HPD for about a second while they wake from DPMS.
+  # Wait and look again so that handshake does not turn the laptop panel back
+  # on and erase the saved Laptop Display Off choice.
+  sleep "${OMARCHY_MONITOR_RECOVER_WAIT:-3}"
+  omarchy-hyprland-monitor-external-active && return 0
+
   omarchy-hyprland-toggle $TOGGLE off
   wake
 }
