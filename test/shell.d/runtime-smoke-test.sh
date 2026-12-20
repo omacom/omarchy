@@ -230,9 +230,17 @@ Item {
 
   property var shell: null
   property var barConfig: ({})
+  property bool trayPopupVisible: true
+  property QtObject trayWidget: QtObject {
+    function close() { root.trayPopupVisible = false }
+  }
+
+  function moduleWidgets(id) { return id === "omarchy.tray" ? [trayWidget] : [] }
 
   IpcHandler {
     target: "acme-review-bar"
+
+    function trayVisible(): string { return root.trayPopupVisible ? "visible" : "closed" }
 
     function probeVictim(): string {
       var genericFactory = root.shell
@@ -875,6 +883,13 @@ jq -e '.genericFactory == false and .entryFacade == false and .victimServiceReac
   printf 'Replacement-bar service probe: %s\n' "$review_probe" >&2
   fail_with_log "replacement bar cannot recover another plugin's live service"
 }
+
+[[ $(scratch_ipc acme-review-bar trayVisible) == "visible" ]] ||
+  fail_with_log "replacement bar starts with its tray popup visible"
+scratch_ipc shell hideAll >/dev/null
+[[ $(scratch_ipc acme-review-bar trayVisible) == "closed" ]] ||
+  fail_with_log "close-all dismisses tray popups in replacement bars"
+pass "close-all dismisses tray popups in replacement bars"
 
 media_proxy_probe=$(scratch_ipc acme-review-bar probeMediaProxy)
 jq -e '.reachable == true and .enabled == true' <<<"$media_proxy_probe" >/dev/null || {

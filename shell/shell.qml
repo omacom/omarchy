@@ -1400,10 +1400,22 @@ ShellRoot {
       var plugins = shell.pluginRegistry.installedPlugins
       for (var id in plugins) {
         if (!shell.isBarWidgetPanelPlugin(id)) continue
-        try {
-          if (shell.isPluginOpen(id)) shell.hide(id)
-        } catch (error) {
-          console.warn("bar widget " + id + " close() threw:", error)
+        var widgets = typeof shell.bar.moduleWidgets === "function" ? shell.bar.moduleWidgets(id) : []
+        if (!widgets.length) {
+          try {
+            if (shell.isPluginOpen(id)) shell.hide(id)
+          } catch (error) {
+            console.warn("bar widget " + id + " close() threw:", error)
+          }
+          continue
+        }
+        for (var j = 0; j < widgets.length; j++) {
+          var widget = widgets[j]
+          try {
+            if (widget && widget.opened !== false && typeof widget.close === "function") widget.close()
+          } catch (error) {
+            console.warn("bar widget " + id + " close() threw:", error)
+          }
         }
       }
     }
