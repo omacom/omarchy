@@ -94,7 +94,7 @@ for policy_dir in "${POLICY_DIRS[@]}"; do
   dest=$policy_dir/color.json
   # Chrome can have a managed directory for the bundled extensions without
   # Omarchy owning its theme. Leave that install's profile colours alone.
-  if [[ $policy_dir == "${OMARCHY_CHROME_POLICY_DIR:-/etc/opt/chrome/policies/managed}" && ! -e $dest ]]; then
+  if [[ $policy_dir == "/etc/opt/chrome/policies/managed" && ! -e $dest ]]; then
     continue
   fi
   staged=$(mktemp) || {

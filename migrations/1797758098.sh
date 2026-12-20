@@ -1,6 +1,6 @@
 echo "Leave Chrome profile colours alone when Omarchy only installed the bundled extensions"
 
-chrome_policy_dir="${OMARCHY_CHROME_POLICY_DIR:-/etc/opt/chrome/policies/managed}"
+chrome_policy_dir=/etc/opt/chrome/policies/managed
 color_json="$chrome_policy_dir/color.json"
 extensions_json="$chrome_policy_dir/omarchy-extensions.json"
 

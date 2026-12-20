@@ -249,6 +249,18 @@ SH
   [[ ! -e $etc/opt/chrome ]] ||
     fail "root omarchy-theme-set-browser-policy does not create a policy root for a browser that is not installed"
 
+  chrome_policy="$etc/opt/chrome/policies/managed"
+  mkdir -p "$chrome_policy"
+  as_root "$etc" "$ROOT/bin/omarchy-theme-set-browser-policy" 1c2027 ||
+    fail "the writer handles an extensions-only Chrome install"
+  [[ ! -e $chrome_policy/color.json ]] ||
+    fail "the writer leaves an extensions-only Chrome install unthemed"
+  printf '{"BrowserThemeColor": "#ff0000"}\n' >"$chrome_policy/color.json"
+  as_root "$etc" "$ROOT/bin/omarchy-theme-set-browser-policy" 1c2027 ||
+    fail "the writer handles a themed Chrome install"
+  [[ $(jq -r .BrowserThemeColor "$chrome_policy/color.json") == "#1c2027" ]] ||
+    fail "the writer updates an existing Chrome colour policy"
+
   pass "root helpers resolve system tools from a trusted PATH and honor no caller overrides"
 else
   skip "no unprivileged user and mount namespace; skipping the root trusted-PATH probes"
