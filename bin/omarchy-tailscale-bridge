@@ -337,11 +337,7 @@ add_new() {
   if url=$(wait_for_auth_url "$_stage/tailscaled.sock" "$_stage_up"); then
     echo "Sign in to bridge a tailnet at $url"
     notify "$(omarchy-i18n tailscale.bridgeSignInNew)" "$(omarchy-i18n tailscale.bridgeSignInNewHint)"
-    if [[ -n $current_tailnet ]]; then
-      omarchy-launch-browser --private "$url" >/dev/null 2>&1 &
-    else
-      omarchy-launch-browser "$url" >/dev/null 2>&1 &
-    fi
+    omarchy-launch-browser "$url" >/dev/null 2>&1 &
   fi
 
   if ! wait "$_stage_up"; then
