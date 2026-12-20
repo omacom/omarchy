@@ -484,8 +484,10 @@ STUB
   mkdir -p "$theme/backgrounds" "$task_tmp/source/themes"
   printf 'background = "#123456"\naccent = "#abcdef"\n' >"$theme/colors.toml"
   printf '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="{{ accent }}"/></svg>\n' >"$theme/backgrounds/art.svg.tpl"
+  # Keep the capture pipe open in the lazy thumbnail worker even after it
+  # redirects stdout, so cleanup cannot race publication into this cache.
   rows=$(HOME="$task_tmp/home" XDG_CACHE_HOME="$task_tmp/cache" OMARCHY_PATH="$task_tmp/source" \
-    PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows)
+    PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows 3>&1)
   preview="$task_tmp/cache/omarchy/theme-selector/previews/template-only.svg"
   grep -q 'template-only.svg' <<<"$rows" || fail "a template-only theme cannot be picked"
   grep -q 'fill="#123456"' "$preview" && grep -q 'fill="#abcdef"' "$preview" || fail "the fallback preview uses the theme palette"
