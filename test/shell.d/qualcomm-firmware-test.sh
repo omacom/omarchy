@@ -28,10 +28,10 @@ check_root() {
   fi
 }
 
+check_root 0 1 'nvme0n1 nvme' blocked "partial lsblk"
 check_root 0 0 'sdb usb' blocked USB-C
 check_root 1 0 'nvme0n1 nvme' blocked "failed findmnt with output"
 root_device="" check_root 0 0 'nvme0n1 nvme' blocked "empty findmnt"
-check_root 0 1 'nvme0n1 nvme' blocked "partial lsblk"
 check_root 0 0 '' blocked "empty lsblk"
 check_root 0 0 'nvme0n1 nvme' clear NVMe
 check_root 0 0 $'sda usb\nsdb usb' blocked "mixed USB controllers"
