@@ -131,7 +131,7 @@ run_loop() {
   : >"$tmp_dir/err"
   CALLS="$tmp_dir/calls" run_with_env \
     env OMARCHY_WIFI_RECOVER_POLL=0 OMARCHY_WIFI_RECOVER_CONFIRM=2 \
-    OMARCHY_WIFI_RECOVER_COOLDOWN=0 OMARCHY_WIFI_RECOVER_MAX_POLLS=$max \
+    OMARCHY_WIFI_RECOVER_COOLDOWN="${COOLDOWN:-0}" OMARCHY_WIFI_RECOVER_MAX_POLLS=$max \
     OMARCHY_WIFI_RECOVER_MAX_RELOADS="${MAX_RELOADS:-0}" \
     "$ROOT/bin/omarchy-wifi-recover" >/dev/null 2>"$tmp_dir/err"
 }
@@ -391,7 +391,7 @@ HOME="$tmp_dir/home" XDG_CONFIG_HOME="$tmp_dir/home/.config" \
   OMARCHY_WIFI_NET_ROOT="$tmp_dir/net" RADIO=disabled \
   OMARCHY_WIFI_RECOVER_POLL=0 OMARCHY_WIFI_RECOVER_MAX_POLLS=1 \
   PATH="$tmp_dir/bin:$PATH" \
-  "$ROOT/bin/omarchy-wifi-recover" >/dev/null || true
+  "$ROOT/bin/omarchy-wifi-recover" >/dev/null
 [[ ! -e $tmp_dir/home/.config/systemd/user/omarchy-wifi-recover.service ]] ||
   fail "wifi recover removes a staged unit once the packaged one exists"
 [[ $(readlink "$tmp_dir/home/.config/systemd/user/graphical-session.target.wants/omarchy-wifi-recover.service") == "$tmp_dir/lib/omarchy-wifi-recover.service" ]] ||
@@ -413,7 +413,7 @@ HOME="$tmp_dir/revised" XDG_CONFIG_HOME="$tmp_dir/revised/.config" \
   OMARCHY_WIFI_NET_ROOT="$tmp_dir/net" RADIO=disabled \
   OMARCHY_WIFI_RECOVER_POLL=0 OMARCHY_WIFI_RECOVER_MAX_POLLS=1 \
   PATH="$tmp_dir/bin:$PATH" \
-  "$ROOT/bin/omarchy-wifi-recover" >/dev/null || true
+  "$ROOT/bin/omarchy-wifi-recover" >/dev/null
 [[ ! -e $tmp_dir/revised/.config/systemd/user/omarchy-wifi-recover.service ]] ||
   fail "wifi recover unstages a stock copy after the packaged unit is revised"
 pass "wifi recover unstages a stock copy after the packaged unit is revised"
@@ -427,7 +427,7 @@ HOME="$tmp_dir/custom" XDG_CONFIG_HOME="$tmp_dir/custom/.config" \
   OMARCHY_WIFI_NET_ROOT="$tmp_dir/net" RADIO=disabled \
   OMARCHY_WIFI_RECOVER_POLL=0 OMARCHY_WIFI_RECOVER_MAX_POLLS=1 \
   PATH="$tmp_dir/bin:$PATH" \
-  "$ROOT/bin/omarchy-wifi-recover" >/dev/null || true
+  "$ROOT/bin/omarchy-wifi-recover" >/dev/null
 [[ $(<"$tmp_dir/custom/.config/systemd/user/omarchy-wifi-recover.service") == "customized" ]] ||
   fail "wifi recover leaves a customized staged unit alone"
 pass "wifi recover leaves a customized staged unit alone"
@@ -489,3 +489,41 @@ MAX_RELOADS=1 run_loop 4
 (( $(grep -c '^sudo -n /usr/bin/omarchy-restart-wifi --interface wlan0$' "$tmp_dir/calls") == 1 )) || fail "the first adapter did not respect its retry limit"
 (( $(grep -c '^sudo -n /usr/bin/omarchy-restart-wifi --interface wlan1$' "$tmp_dir/calls") == 1 )) || fail "the first adapter exhausted the second adapter's retry budget"
 pass "a later wedge on a second adapter gets its own reload budget"
+
+# A reload can make the radio temporarily responsive without restoring the
+# association. Neither reconnecting nor waiting for firmware proves success.
+rm -rf "$tmp_dir/net/wlan1"
+cat >"$tmp_dir/bin/nmcli" <<'STUB'
+#!/bin/bash
+if [[ $1 == "radio" ]]; then
+  echo enabled
+else
+  poll=$(($(<"$POLL_FILE") + 1))
+  printf '%s' "$poll" >"$POLL_FILE"
+  case $poll in
+    3) echo 'wlan0:wifi:connecting' ;;
+    6) echo 'wlan0:wifi:unavailable' ;;
+    *) echo 'wlan0:wifi:connected' ;;
+  esac
+fi
+STUB
+cat >"$tmp_dir/bin/iw" <<'STUB'
+#!/bin/bash
+if [[ $3 == "info" ]]; then
+  echo 'type managed'
+elif (( $(<"$POLL_FILE") == 9 )); then
+  echo 'Connected to aa:bb'
+else
+  echo 'Not connected.'
+fi
+STUB
+printf 0 >"$POLL_FILE"
+COOLDOWN=120 run_loop 8
+(( $(restart_count) == 1 )) ||
+  fail "reconnecting erased the cooldown before a link came back" "$(cat "$tmp_dir/calls")"
+printf 0 >"$POLL_FILE"
+MAX_RELOADS=1 run_loop 11
+(( $(restart_count) == 2 && $(grep -c '^notify -u critical ' "$tmp_dir/calls") == 1 &&
+   $(grep -c '^notify -g ' "$tmp_dir/calls") == 2 )) ||
+  fail "retry and notification budgets must reset only after a confirmed link" "$(cat "$tmp_dir/calls")"
+pass "reconnecting preserves the cooldown and retry cap until the link is up"

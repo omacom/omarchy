@@ -153,7 +153,13 @@ looks_wedged() {
         if [[ -z $type ]]; then
           kernel_responsive "$dev" || wedged_devices+=("$dev")
         elif [[ $type == "managed" ]]; then
-          kernel_link_up "$dev" || wedged_devices+=("$dev")
+          if kernel_link_up "$dev"; then
+            # A new station association, not merely a responsive driver or a
+            # connecting poll, ends this adapter's recovery episode.
+            unset 'last_reload[$dev]' 'reloads_this_wedge[$dev]' 'notified_this_wedge[$dev]' 'gave_up_this_wedge[$dev]'
+          else
+            wedged_devices+=("$dev")
+          fi
         fi
         ;;
       unavailable)
@@ -188,12 +194,7 @@ wifi_wedged() {
     done
   fi
 
-  # A healthy poll ends only this adapter's episode.
-  for dev in "${!wedge_streaks[@]}"; do
-    if [[ ! -v 'next_streaks[$dev]' ]]; then
-      unset 'last_reload[$dev]' 'reloads_this_wedge[$dev]' 'notified_this_wedge[$dev]' 'gave_up_this_wedge[$dev]'
-    fi
-  done
+  # An inconclusive poll breaks the streak, but not the cooldown or budget.
   wedge_streaks=()
   for dev in "${!next_streaks[@]}"; do wedge_streaks[$dev]=${next_streaks[$dev]}; done
   wedged_devices=("${confirmed[@]}")

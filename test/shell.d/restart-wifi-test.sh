@@ -49,9 +49,10 @@ chmod +x "$tmp_dir/bin"/*
 
 add_iface() {
   local name=$1
-  local driver=$2
+  local driver=$2 module=${3:-$2}
 
-  mkdir -p "$tmp_dir/net/$name/wireless" "$tmp_dir/net/$name/device" "$tmp_dir/drivers/$driver"
+  mkdir -p "$tmp_dir/net/$name/wireless" "$tmp_dir/net/$name/device" "$tmp_dir/drivers/$driver" "$tmp_dir/modules/$module/holders"
+  ln -sfn "$tmp_dir/modules/$module" "$tmp_dir/drivers/$driver/module"
   ln -sfn "$tmp_dir/drivers/$driver" "$tmp_dir/net/$name/device/driver"
 }
 
@@ -136,6 +137,56 @@ grep -qx 'modprobe -- rtw89_8852be' "$tmp_dir/calls" ||
 grep -q iwlwifi "$tmp_dir/calls" &&
   fail "wifi does not touch iwlwifi on a Realtek radio" "$(cat "$tmp_dir/calls")"
 pass "wifi reloads a wedged rtw89 radio"
+
+rm -rf "$tmp_dir/net" "$tmp_dir/drivers"
+add_iface wlan0 ath12k_wifi7_pci ath12k_wifi7
+run_restart --interface wlan0
+grep -qx 'modprobe -r -- ath12k_wifi7' "$tmp_dir/calls" &&
+  grep -qx 'modprobe -- ath12k_wifi7' "$tmp_dir/calls" ||
+  fail "targeted restart must use the loadable Qualcomm module" "$(cat "$tmp_dir/calls")"
+add_iface wlan1 ath12k_wifi7_ahb ath12k_wifi7
+run_restart --interface wlan0
+[[ $(<"$tmp_dir/rc") == "1" && ! -s $tmp_dir/calls ]] ||
+  fail "distinct driver names hid another radio on the same module" "$(cat "$tmp_dir/calls")"
+run_restart
+(( $(grep -cx 'modprobe -r -- ath12k_wifi7' "$tmp_dir/calls") == 1 )) &&
+  (( $(grep -cx 'modprobe -- ath12k_wifi7' "$tmp_dir/calls") == 1 )) ||
+  fail "manual restart must reload the shared Qualcomm module only once" "$(cat "$tmp_dir/calls")"
+pass "the module, not the driver name, determines reload and sibling protection"
+
+rm -rf "$tmp_dir/net" "$tmp_dir/drivers"
+add_iface wlan0 brcmfmac
+holders="$tmp_dir/modules/brcmfmac/holders"
+mkdir "$holders/brcmfmac_wcc"
+run_restart --interface wlan0
+grep -qx 'modprobe -r -- brcmfmac_wcc brcmfmac' "$tmp_dir/calls" &&
+  grep -qx 'modprobe -- brcmfmac' "$tmp_dir/calls" ||
+  fail "Broadcom reload must release the vendor module first" "$(cat "$tmp_dir/calls")"
+mkdir "$holders/brcmfmac_cyw"
+run_restart --interface wlan0
+[[ $(<"$tmp_dir/rc") == "1" && ! -s $tmp_dir/calls ]] ||
+  fail "Broadcom reload must not detach a chip from a shared core" "$(cat "$tmp_dir/calls")"
+pass "Broadcom reload releases wcc only when no other module holds the core"
+
+# The core can become busy between checking its holders and unloading it.
+rmdir "$holders/brcmfmac_cyw"
+mv "$tmp_dir/bin/modprobe" "$tmp_dir/modprobe"
+cat >"$tmp_dir/bin/modprobe" <<'EOF'
+#!/bin/bash
+holder="$OMARCHY_WIFI_NET_ROOT/wlan0/device/driver/module/holders/brcmfmac_wcc"
+if [[ $1 == "-r" ]]; then
+  rmdir "$holder"
+  exit 1
+elif [[ $* == "-- brcmfmac_wcc" ]]; then
+  mkdir "$holder"
+fi
+EOF
+chmod +x "$tmp_dir/bin/modprobe"
+run_restart --interface wlan0
+[[ $(<"$tmp_dir/rc") == "1" && -d $holders/brcmfmac_wcc ]] ||
+  fail "a failed core removal must restore the Broadcom vendor module"
+mv "$tmp_dir/modprobe" "$tmp_dir/bin/modprobe"
+pass "a partial Broadcom unload restores the chip driver"
 
 # Two virtual interfaces on one phy must not unload the driver twice.
 printf 'iwlmvm 1 0\niwlwifi 1 1\n' >"$tmp_dir/lsmod"
