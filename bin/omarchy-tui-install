@@ -22,6 +22,10 @@ safe_icon_name() {
 }
 
 require_plain_name() {
+  if [[ -z $1 ]]; then
+    echo "App name cannot be empty" >&2
+    exit 1
+  fi
   if [[ $1 == */* || $1 == "." || $1 == ".." ]]; then
     echo "App name cannot contain '/' or be '.'/'..': $1" >&2
     exit 1
