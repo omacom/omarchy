@@ -53,6 +53,10 @@ omarchy_bluetooth_early_start() {
     return 1
   fi
   chmod 0600 "$state/bond.cred"
+  if [ -r "$esp_mnt/omarchy/bt-hid.sig.json" ]; then
+    cp "$esp_mnt/omarchy/bt-hid.sig.json" "$state/bond.sig.json" 2>/dev/null || true
+    chmod 0600 "$state/bond.sig.json" 2>/dev/null || true
+  fi
   umount "$esp_mnt" 2>/dev/null || true
   rmdir "$esp_mnt" 2>/dev/null || true
   omarchy_bluetooth_early_log "loaded bt-hid.cred from ESP"
@@ -67,10 +71,14 @@ omarchy_bluetooth_early_start() {
   if ! (
     umask 077
     mkdir -p /var/lib/bluetooth &&
-      systemd-creds decrypt --name=omarchy-bluetooth-early "$state/bond.cred" "$state/bond.tar" &&
+      if [ -r "$state/bond.sig.json" ]; then
+        systemd-creds decrypt --tpm2-signature="$state/bond.sig.json" --name=omarchy-bluetooth-early "$state/bond.cred" "$state/bond.tar"
+      else
+        systemd-creds decrypt --name=omarchy-bluetooth-early "$state/bond.cred" "$state/bond.tar"
+      fi &&
       tar -xf "$state/bond.tar" -C /var/lib/bluetooth
     rc=$?
-    rm -f "$state/bond.tar" "$state/bond.cred"
+    rm -f "$state/bond.tar" "$state/bond.cred" "$state/bond.sig.json"
     exit "$rc"
   ); then
     omarchy_bluetooth_early_log "TPM did not unseal bt-hid.cred"

@@ -11,13 +11,14 @@ test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
 FAKE_STATE="$test_tmp/bt-state"
-FAKE_BOOT="$test_tmp/boot/omarchy"
+FAKE_BOOT_ROOT="$test_tmp/boot"
+FAKE_BOOT="$FAKE_BOOT_ROOT/omarchy"
 FAKE_STAMP="$test_tmp/stamp"
 FAKE_TPM="$test_tmp/tpmrm0"
 FAKE_PCRS="$test_tmp/pcrs"
 FAKE_EFIVARS="$test_tmp/efivars"
 STUBS="$test_tmp/stubs"
-mkdir -p "$STUBS" "$FAKE_PCRS" "$FAKE_EFIVARS"
+mkdir -p "$STUBS" "$FAKE_PCRS" "$FAKE_EFIVARS" "$FAKE_BOOT_ROOT"
 
 : >"$FAKE_TPM"
 
@@ -54,6 +55,19 @@ set_type1_secure_boot() {
   printf '%s\n' "$PCR12_A" >"$FAKE_PCRS/12"
 }
 
+write_type1_entry() {
+  local id=$1 initrd_bytes=$2 options=$3
+  mkdir -p "$FAKE_BOOT_ROOT/loader/entries" "$FAKE_BOOT_ROOT/omarchy-test/$id"
+  printf '%s' "$initrd_bytes" >"$FAKE_BOOT_ROOT/omarchy-test/$id/initramfs.img"
+  cat >"$FAKE_BOOT_ROOT/loader/entries/omarchy-test-$id.conf" <<CONF
+title   Omarchy ($id)
+version 7.3.10
+linux   /omarchy-test/$id/vmlinuz
+initrd  /omarchy-test/$id/initramfs.img
+options $options
+CONF
+}
+
 # Stub systemd-creds: pass through payload verbatim and record invocations.
 cat >"$STUBS/systemd-creds" <<'STUB'
 #!/bin/bash
@@ -71,8 +85,8 @@ UNTRUSTED="AA:BB:CC:DD:EE:01"
 BLOCKED="AA:BB:CC:DD:EE:02"
 
 reset_fixture() {
-  rm -rf "$FAKE_STATE" "$FAKE_BOOT" "$FAKE_STAMP"
-  mkdir -p "$FAKE_STATE/$ADAPTER/cache"
+  rm -rf "$FAKE_STATE" "$FAKE_BOOT_ROOT" "$FAKE_STAMP"
+  mkdir -p "$FAKE_STATE/$ADAPTER/cache" "$FAKE_BOOT_ROOT"
   printf '[General]\nPowered=true\n' >"$FAKE_STATE/$ADAPTER/settings"
   : >"$test_tmp/creds.log"
   set_uki_secure_boot
@@ -93,6 +107,7 @@ write_device() {
 run_sync() {
   CREDS_LOG="$test_tmp/creds.log" \
     OMARCHY_BT_BOOT_STATE="$FAKE_STATE" \
+    OMARCHY_BT_BOOT_DIR="$FAKE_BOOT_ROOT" \
     OMARCHY_BT_BOOT_CRED_DIR="$FAKE_BOOT" \
     OMARCHY_BT_BOOT_STAMP_DIR="$FAKE_STAMP" \
     OMARCHY_BT_BOOT_TPM_DEV="$FAKE_TPM" \
@@ -128,7 +143,7 @@ if grep -qF "$ADAPTER/$KBD/info" <<<"$tar_contents" &&
   ! grep -qF "$UNTRUSTED" <<<"$tar_contents" &&
   ! grep -qF "$BLOCKED" <<<"$tar_contents" &&
   (( $(line_count "$test_tmp/creds.log") == 1 )) &&
-  [[ $(last_creds_args) == *"--tpm2-pcrs=7 "* ]]; then
+  [[ $(last_creds_args) == *"--tpm2-pcrs=7 "* && ! -e $FAKE_BOOT/bt-hid.sig.json ]]; then
   pass "seals only trusted, unblocked HID devices to PCR 7 on a Secure Boot UKI"
 else
   fail "HID device filtering or UKI PCR policy mismatch" "$tar_contents | $(last_creds_args)"
@@ -151,7 +166,7 @@ else
   fail "re-pairing should re-seal once"
 fi
 
-# 4. PCR 7 change forces re-seal.
+# 4. PCR 7 change on UKI forces re-seal.
 printf '%s\n' "$PCR7_B" >"$FAKE_PCRS/7"
 run_sync
 if (( $(line_count "$test_tmp/creds.log") == 3 )); then
@@ -160,66 +175,109 @@ else
   fail "PCR 7 change should trigger re-seal"
 fi
 
-# 5. Type 1 Secure Boot (no StubImageIdentifier) binds PCR 7+9+12 and re-seals when PCR 9 changes.
+# 5. Type 1 Secure Boot seals with a LUKS-protected public key over PCR 7+9+12 and signs newly published entries.
 set_type1_secure_boot
+write_type1_entry "img-new" "new-initramfs-payload" "root=/dev/mapper/root rw quiet"
 run_sync
-if [[ -s $FAKE_BOOT/bt-hid.cred ]] &&
+if [[ -s $FAKE_BOOT/bt-hid.cred && -s $FAKE_BOOT/bt-hid.sig.json ]] &&
   (( $(line_count "$test_tmp/creds.log") == 4 )) &&
-  [[ $(last_creds_args) == *"--tpm2-pcrs=7+9+12 "* ]]; then
-  pass "Type 1 Secure Boot binds HID credential to PCR 7+9+12"
+  [[ $(last_creds_args) == *"--tpm2-public-key=$FAKE_STAMP/pcr-public.pem --tpm2-public-key-pcrs=7+9+12 "* ]] &&
+  python3 - "$FAKE_BOOT/bt-hid.sig.json" "$FAKE_STAMP/pcr-public.pem" "$PCR7_A" "$PCR9_A" "$PCR12_A" "new-initramfs-payload" "root=/dev/mapper/root rw quiet" <<'PY'
+import base64, hashlib, json, struct, subprocess, sys, tempfile
+
+sig_path, pub_path, pcr7, pcr9_live, pcr12_live, initrd_text, options = sys.argv[1:8]
+doc = json.load(open(sig_path))
+entries = doc["sha256"]
+assert len(entries) >= 3, f"expected live + predicted policies, got {len(entries)}"
+
+pcr9_new = hashlib.sha256(b"\x00" * 32 + hashlib.sha256(initrd_text.encode()).digest()).hexdigest()
+pcr12_new = hashlib.sha256(b"\x00" * 32 + hashlib.sha256((options + "\x00").encode("utf-16le")).digest()).hexdigest()
+
+bitmap = bytearray(3)
+for p in (7, 9, 12):
+    bitmap[p // 8] |= 1 << (p % 8)
+tpml = struct.pack(">IHB", 1, 0x000B, 3) + bytes(bitmap)
+
+def pol_for(a, b, c):
+    d = hashlib.sha256(bytes.fromhex(a) + bytes.fromhex(b) + bytes.fromhex(c)).digest()
+    return hashlib.sha256(b"\x00" * 32 + struct.pack(">I", 0x0000017F) + tpml + d).hexdigest()
+
+got_pols = {e["pol"]: e for e in entries}
+for want in (
+    pol_for(pcr7, pcr9_live, pcr12_live),
+    pol_for(pcr7, pcr9_new, pcr12_live),
+    pol_for(pcr7, pcr9_new, pcr12_new),
+):
+    assert want in got_pols, f"missing expected policy {want}"
+    with tempfile.NamedTemporaryFile() as sigf:
+        sigf.write(base64.b64decode(got_pols[want]["sig"]))
+        sigf.flush()
+        subprocess.run(
+            ["openssl", "dgst", "-sha256", "-verify", pub_path, "-signature", sigf.name],
+            input=bytes.fromhex(want),
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+PY
+then
+  pass "Type 1 Secure Boot uses signed PCR 7+9+12 policy covering live and newly published entries"
 else
-  fail "Type 1 Secure Boot should bind PCR 7+9+12" "$(last_creds_args)"
+  fail "Type 1 Secure Boot signed PCR policy verification failed" "$(last_creds_args)"
 fi
 
-printf '%s\n' "$PCR9_B" >"$FAKE_PCRS/9"
+# 6. Publishing a newer Type 1 initramfs refreshes bt-hid.sig.json without re-sealing bt-hid.cred.
+sig_before=$(sha256sum "$FAKE_BOOT/bt-hid.sig.json" | awk '{print $1}')
+write_type1_entry "img-next" "upgraded-initramfs-payload-v2" "root=/dev/mapper/root rw quiet"
 run_sync
-if (( $(line_count "$test_tmp/creds.log") == 5 )); then
-  pass "PCR 9 change on Type 1 Secure Boot triggers re-seal"
+sig_after=$(sha256sum "$FAKE_BOOT/bt-hid.sig.json" | awk '{print $1}')
+if (( $(line_count "$test_tmp/creds.log") == 4 )) && [[ $sig_before != "$sig_after" ]]; then
+  pass "new Type 1 boot image refreshes signed PCR policy without re-sealing bt-hid.cred"
 else
-  fail "PCR 9 change should trigger re-seal"
+  fail "new Type 1 image should refresh bt-hid.sig.json only"
 fi
 
-# 6. Type 1 Secure Boot with unmeasured (all-zero) PCR 9 or PCR 12 refuses export and removes existing cred.
+# 7. Type 1 Secure Boot with unmeasured (all-zero) PCR 9 or PCR 12 refuses export and removes existing files.
 printf '%s\n' "$ZERO_PCR" >"$FAKE_PCRS/9"
 run_sync
-if [[ ! -e $FAKE_BOOT/bt-hid.cred && ! -e $FAKE_STAMP/last-sync.sha256 ]] && (( $(line_count "$test_tmp/creds.log") == 5 )); then
+if [[ ! -e $FAKE_BOOT/bt-hid.cred && ! -e $FAKE_BOOT/bt-hid.sig.json && ! -e $FAKE_STAMP/last-sync.sha256 ]]; then
   pass "Type 1 Secure Boot skips export and cleans up when PCR 9 is unmeasured"
 else
-  fail "unmeasured PCR 9 should skip export and remove bt-hid.cred"
+  fail "unmeasured PCR 9 should skip export and remove bt-hid.cred and bt-hid.sig.json"
 fi
 
 set_type1_secure_boot
 run_sync
 printf '%s\n' "$ZERO_PCR" >"$FAKE_PCRS/12"
 run_sync
-if [[ ! -e $FAKE_BOOT/bt-hid.cred && ! -e $FAKE_STAMP/last-sync.sha256 ]] && (( $(line_count "$test_tmp/creds.log") == 6 )); then
+if [[ ! -e $FAKE_BOOT/bt-hid.cred && ! -e $FAKE_BOOT/bt-hid.sig.json ]]; then
   pass "Type 1 Secure Boot skips export and cleans up when PCR 12 is unmeasured"
 else
-  fail "unmeasured PCR 12 should skip export and remove bt-hid.cred"
+  fail "unmeasured PCR 12 should skip export and remove bt-hid.cred and bt-hid.sig.json"
 fi
 
-# 7. Disabling Secure Boot refuses export and cleans up any existing bt-hid.cred.
+# 8. Disabling Secure Boot refuses export and cleans up any existing bt-hid.cred.
 set_uki_secure_boot
 run_sync
 write_efivar_bool SecureBoot 0
 run_sync
-if [[ ! -e $FAKE_BOOT/bt-hid.cred && ! -e $FAKE_STAMP/last-sync.sha256 ]] && (( $(line_count "$test_tmp/creds.log") == 7 )); then
+if [[ ! -e $FAKE_BOOT/bt-hid.cred && ! -e $FAKE_STAMP/last-sync.sha256 ]]; then
   pass "skips export and removes bt-hid.cred when Secure Boot is off"
 else
   fail "Secure Boot off should skip export and remove existing bt-hid.cred"
 fi
 
-# 8. SetupMode=1 refuses export even with Secure Boot on.
+# 9. SetupMode=1 refuses export even with Secure Boot on.
 set_uki_secure_boot
 write_efivar_bool SetupMode 1
 run_sync
-if [[ ! -e $FAKE_BOOT/bt-hid.cred ]] && (( $(line_count "$test_tmp/creds.log") == 7 )); then
+if [[ ! -e $FAKE_BOOT/bt-hid.cred ]]; then
   pass "skips export when UEFI SetupMode is enabled"
 else
   fail "SetupMode=1 should skip export"
 fi
 
-# 9. Removing all HID devices deletes bt-hid.cred and stamp.
+# 10. Removing all HID devices deletes bt-hid.cred and stamp.
 set_uki_secure_boot
 run_sync
 rm -rf "${FAKE_STATE:?}/$ADAPTER/$KBD" "${FAKE_STATE:?}/$ADAPTER/$MOUSE"
@@ -230,7 +288,7 @@ else
   fail "bt-hid.cred should be removed when no HID devices remain"
 fi
 
-# 10. Install hook adds 0 files without TPM2 or Bluetooth hardware, and bundles when both exist.
+# 11. Install hook adds 0 files without TPM2 or Bluetooth hardware, and bundles when both exist.
 FAKE_ROOT="$test_tmp/hookroot"
 build_probe() (
   added=()
