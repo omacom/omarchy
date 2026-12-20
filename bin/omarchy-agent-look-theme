@@ -78,15 +78,27 @@ if mode == "dark" and luminance(bg) > 0.2:
     problems.append(f"mode is dark but background {bg} is light")
 
 bgdir = os.path.join(theme, "backgrounds")
-images = sorted(
-  name for name in os.listdir(bgdir)
-  if name != "backgrounds.toml" and not name.startswith(("omarchy.", "omarchy@"))
-  and os.path.isfile(os.path.join(bgdir, name))
-) if os.path.isdir(bgdir) else []
+# A dev-linked built-in theme takes its artwork from the installed package.
+builtins = os.path.join(os.environ["OMARCHY_PATH"], "themes")
+if os.path.dirname(os.path.realpath(theme)) == os.path.realpath(builtins) and not os.path.isdir(bgdir):
+  packaged = os.environ.get("OMARCHY_PACKAGED_THEMES_PATH", "/usr/share/omarchy/themes")
+  bgdir = os.path.join(packaged, os.path.basename(os.path.realpath(theme)), "backgrounds")
+render_directory = tempfile.TemporaryDirectory(prefix="look-backgrounds-")
+names = [name for name in os.listdir(bgdir)
+         if "@" not in name and not name.startswith("omarchy.")
+         and os.path.isfile(os.path.join(bgdir, name))] if os.path.isdir(bgdir) else []
+images = sorted(name for name in names if name.lower().endswith((".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg")))
+# A template isn't an image. When no finished background is available, render
+# a private copy with the same palette and sibling resources as theme staging.
+if not images and any(name.endswith(".svg.tpl") for name in names) and os.path.isfile(path):
+  stage = render_directory.name
+  subprocess.run(["cp", "-r", "--reflink=auto", "--", bgdir, stage], check=True)
+  subprocess.run(["omarchy-theme-set-templates", "--backgrounds", theme, stage], check=True)
+  bgdir = os.path.join(stage, "backgrounds")
+  images = sorted(name[:-4] for name in names if name.endswith(".svg.tpl"))
 if not images:
   problems.append("no backgrounds (besides omarchy.*) in backgrounds/")
 
-render_directory = tempfile.TemporaryDirectory(prefix="look-backgrounds-")
 preview_image = None
 for name in images:
   image = os.path.abspath(os.path.join(bgdir, name))

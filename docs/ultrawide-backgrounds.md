@@ -2,6 +2,7 @@
 
 Each built-in still background has a same-stem `@32x9.svg` variant for a 5120×1440 display. The aspect-ratio resolver selects it automatically on a 32:9 screen; the background picker and current-background link continue to identify the canonical image.
 
+The original stills, variants and side panels ship together in [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds). Paths in the provenance manifest refer to the installed layout under `/usr/share/omarchy/`, including when the shell runs from a development checkout.
 ## Original artwork
 
 The SVG references its source raster directly, centers its complete composition, and scales it proportionally to the canvas height. All 98 composition source rasters are byte unchanged. Normal display resampling applies.

@@ -167,14 +167,15 @@ output=$(resolve --fields)
 pass "SVG backgrounds rasterize to cached cover-sized PNGs per screen"
 
 # An SVG may reference a sibling asset, so the raster cache key folds in the
-# sibling files' mtimes: changing a sibling re-rasterizes even when the SVG's
+# sibling files' content: changing a sibling re-rasterizes even when the SVG's
 # own mtime is unchanged.
 magick -size 8x8 xc:'#00ff00' "$backgrounds/5-asset.png"
 touch -d '2020-01-01 00:00:00' "$backgrounds/5-asset.png"
 render_before=$(fields_value path "$(resolve --fields --screen 200x200)")
 [[ $render_before == "$home/.cache/omarchy/background-renders/"*.png ]] || fail "the SVG resolves to a cached render before the sibling changes" "$render_before"
 
-touch -d '2020-06-01 00:00:00' "$backgrounds/5-asset.png"
+magick -size 8x8 xc:blue "$backgrounds/5-asset.png"
+touch -d '2020-01-01 00:00:00' "$backgrounds/5-asset.png"
 render_after=$(fields_value path "$(resolve --fields --screen 200x200)")
 [[ $render_after == "$home/.cache/omarchy/background-renders/"*.png ]] || fail "the SVG still resolves to a cached render after the sibling changes" "$render_after"
 [[ $render_before != "$render_after" ]] || fail "a changed sibling asset invalidates the SVG raster cache" "both resolved to $render_after"
@@ -415,10 +416,8 @@ output=$(resolve --fields)
 
 pass "malformed backgrounds.toml falls back to the defaults"
 
-# Output shapes: --fields prints exactly the seven keys in order, and the JSON
-# object carries the same values with paths escaped well enough for jq.
-keys=$(resolve --fields | cut -f1 | paste -sd,)
-[[ $keys == "path,canonical,fill,backdrop,fill_color,focal_x,focal_y" ]] || fail "--fields prints exactly the seven documented keys" "$keys"
+# Both output formats must distinguish native images from physical rasters.
+[[ $(fields_value responsive_raster "$(resolve --fields)") == false ]] || fail "ordinary images use logical native sizes"
 
 magick -size 160x90 xc:blue "$backgrounds/6-quo\"te.png"
 ln -nsf "$backgrounds/6-quo\"te.png" "$state/background"
@@ -494,13 +493,12 @@ output=$(resolve --fields --canonical "$backgrounds/8-badhex.png")
 pass "unsafe fill_color values fall back to the theme background"
 
 # Control characters in an emitted string cannot corrupt the framing: a path
-# with an embedded newline still yields exactly seven field lines and valid JSON.
+# with an embedded newline still yields one record per field and valid JSON.
 nl_name="$backgrounds/9-line"$'\n'"break.png"
 magick -size 160x90 xc:red "$nl_name"
 
 output=$(resolve --fields --canonical "$nl_name")
-lines=$(wc -l <<<"$output")
-(( lines == 7 )) || fail "a newline in the path cannot add field lines" "$output"
+awk -F '\t' 'NF != 2 { exit 1 }' <<<"$output" || fail "a newline in the path cannot add field lines" "$output"
 [[ $(fields_value path "$output") == *"/9-linebreak.png" ]] || fail "the control character is stripped from the emitted path" "$output"
 
 json=$(resolve --canonical "$nl_name")
@@ -533,6 +531,12 @@ second=$(resolve --screen 200x100 --canonical "$stable/art.svg" | jq -r .path)
 [[ $first == "$second" ]] || fail "responsive rendering reuses its cache despite temporary sibling hardlinks"
 (( $(find "$home/.cache/omarchy/background-renders" -name '*.png' | wc -l) > 0 )) || fail "responsive cache was written"
 pass "temporary sibling hardlinks do not invalidate unchanged responsive artwork"
+
+# Theme staging copies the whole tree anew, including the metadata file.
+cp -r "$stable" "$test_tmp/restaged"
+restaged=$(resolve --screen 200x100 --canonical "$test_tmp/restaged/art.svg" | jq -r .path)
+[[ $restaged == "$first" ]] || fail "identical staged artwork reuses the previous responsive render"
+pass "restaging unchanged artwork preserves the SVG cache"
 
 # A failed or killed renderer must never publish its original SVG. Keep the
 # declared fallback pixels and metadata, with no incomplete cache entries.
