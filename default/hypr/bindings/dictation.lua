@@ -33,9 +33,10 @@ end
 if o.dictation_installed() then
   o.bind("ALT + SPACE", "Toggle dictation", "omarchy-dictation toggle")
   -- A modifier's mask changes between its press and release. Match the keysym
-  -- independently of that mask.
+  -- independently of that mask. Hyprland 0.57 no longer matches ALT + Alt_R
+  -- while another key is held, so bind the physical Right Alt keycode.
   local hold = { ignore_mods = true }
-  local keys = { "ALT + Alt_R" }
+  local keys = { "code:108" }
 
   -- Where Right Alt types characters as AltGr, it records only once held alone
   -- past the repeat delay, which any other key cancels. Hyprland resolves binds
