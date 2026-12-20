@@ -348,8 +348,9 @@ usb_lock_require_approval() {
   fi
 }
 
-usb_lock_approve() {
+usb_lock_approve() (
   local choice=$1 id=$2 expected=$3 generation=$4 current portable rules destination
+  local consent policy allowed
   [[ $choice == "always" || $choice == "session" ]] || return 64
   [[ $id =~ ^[0-9]+$ && $generation =~ ^[0-9a-f]{32}$ && $expected == "block "* && $expected != *$'\n'* ]] || return 64
   (( ${#expected} <= 16384 )) || return 64
@@ -358,26 +359,60 @@ usb_lock_approve() {
   grep -Fqx -- "$id: $expected" <<<"$current" || return 1
   portable=$(usb_lock_portable_rule "$expected") || return 1
   usbguard-rule-parser "$portable" >/dev/null || return 1
-  # Apply the full connection-specific rule first. A vanished or replaced
-  # device must not leave a portable grant for a later connection.
-  [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]] || return 1
-  usbguard allow-device "$expected" || return 1
-  current=$(usbguard list-devices --allowed) || return 1
-  grep -Fqx -- "$id: allow ${expected#block }" <<<"$current" || return 1
-  [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]] || return 1
+  # Write and validate both candidates before granting access. Keep each on
+  # its destination filesystem, with the old inode available for rollback.
   if [[ $choice == "always" ]]; then
     install -d -m 700 "$USB_LOCK_TRUST" || return 1
     destination=$USB_LOCK_TRUST/approved.conf
   else
     destination=$USB_LOCK_DIR/approved.conf
   fi
+  consent=$(mktemp -d "${destination%/*}/.approval.XXXXXX") || return 1
+  trap 'rm -rf -- "$consent"' EXIT
+  policy=$(mktemp -d "$USB_LOCK_DIR/.policy.XXXXXX") || return 1
+  trap 'rm -rf -- "$consent" "$policy"' EXIT
+  if [[ -e $destination ]]; then ln -- "$destination" "$consent/previous" || return 1; fi
+  ln -- "$USB_LOCK_DIR/rules.conf" "$policy/previous" || return 1
   { if [[ -e $destination ]]; then cat "$destination" || return 1; fi; printf '%s\n' "$portable"; } |
-    usb_lock_save_rules "$destination" || return 1
+    usb_lock_save_rules "$consent/next" || return 1
   rules=$(usb_lock_rules) || return 1
-  printf '# approval\n%s\n' "$rules" | usb_lock_write_policy || return 1
-  # Update the live daemon without changing its invocation/device identifiers.
-  usbguard append-rule --temporary "$portable" >/dev/null
-}
+  printf '# approval\n%s\n%s\n' "$rules" "$portable" | USB_LOCK_DIR="$policy" usb_lock_write_policy || return 1
+
+  # Recheck the exact connection after staging. Never publish a portable
+  # grant if the device disappeared or the daemon was replaced.
+  allowed="allow ${expected#block }"
+  current=$(usbguard list-devices --blocked) || return 1
+  grep -Fqx -- "$id: $expected" <<<"$current" || return 1
+  [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]] || return 1
+  if usbguard allow-device "$expected" &&
+    current=$(usbguard list-devices --allowed) &&
+    grep -Fqx -- "$id: $allowed" <<<"$current" &&
+    [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]] &&
+    mv -fT -- "$consent/next" "$destination" &&
+    mv -fT -- "$policy/rules.conf" "$USB_LOCK_DIR/rules.conf" &&
+    usbguard append-rule --temporary "$portable" >/dev/null; then
+    return 0
+  fi
+
+  # A late publish failure must leave the device available for another review.
+  # Never block a new connection using a recycled numeric ID.
+  if [[ ! -e $policy/rules.conf ]]; then
+    mv -fT -- "$policy/previous" "$USB_LOCK_DIR/rules.conf"
+  fi
+  if [[ ! -e $consent/next ]]; then
+    if [[ -e $consent/previous ]]; then
+      mv -fT -- "$consent/previous" "$destination"
+    else
+      rm -f -- "$destination"
+    fi
+  fi
+  if usb_lock_require_approval && current=$(usbguard list-devices --allowed) &&
+    grep -Fqx -- "$id: $allowed" <<<"$current" &&
+    [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]]; then
+    usbguard block-device "$allowed"
+  fi
+  return 1
+)
 
 usb_lock_list_approved() {
   local rules rule token

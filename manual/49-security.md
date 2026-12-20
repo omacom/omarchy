@@ -37,7 +37,7 @@ While it's on, the encryption no longer protects the machine against someone who
 
 Omarchy blocks unfamiliar USB and Thunderbolt/USB4 PCIe devices while the screen is locked by default. Devices already in use keep working. Unlocking automatically allows new devices Omarchy detected while locked; a device left by an attacker can therefore reach its driver after you unlock. Keep an existing keyboard or authentication method available: a newly connected keyboard cannot unlock the screen.
 
-_Setup > Security > USB & Thunderbolt_ can also require approval for devices first detected while unlocked. Choose **Always allow** to remember a device across connections and reboots, or **Keep blocked**. Devices already awaiting approval before locking remain blocked after unlocking. Devices admitted automatically on unlock are trusted until reboot, even if disconnected and reconnected.
+_Setup > Security > USB & Thunderbolt_ can also require approval for devices first detected while unlocked. Choose **Always allow** to remember a device across connections and reboots, or **Keep blocked**. For any USB device, **Allow until reboot** lets you use it for this boot without saving permanent approval. Devices already awaiting approval before locking remain blocked after unlocking. Devices admitted automatically on unlock are trusted until reboot, even if disconnected and reconnected.
 
 Some Thunderbolt docks hide their USB ports until the dock itself is allowed. If Omarchy first sees a USB device after you unlock, it can't tell when you plugged it in. In approval mode, open the notification or _Setup > Security > USB Devices_ and choose **Allow until reboot** to use that USB device without saving permanent approval. Other devices stay blocked until you review them.
 

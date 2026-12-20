@@ -21,18 +21,18 @@ active=1 enabled=0 failure="" manual=0 limited=0
 
 usbguard() {
   if [[ $1 == "append-rule" ]]; then
-    [[ $# == 3 && $2 == "--temporary" ]] || return 1
+    [[ $# == 3 && $2 == "--temporary" && $failure != "append" ]] || return 1
     usbguard-rule-parser "$3" >/dev/null || return 1
     echo 20
     return
-  elif [[ $1 == "allow-device" ]]; then
-    local line
+  elif [[ $1 == "allow-device" || $1 == "block-device" ]]; then
+    local line target=${1%-device}
     if [[ $failure == "replaced" ]]; then
       sed -i 's/Dock keyboard/Replacement/' "$device_inventory_file"
     fi
     while IFS= read -r line; do
       if [[ ${line#*: } == "$2" ]]; then
-        printf '%s: allow %s\n' "${line%%:*}" "${2#block }"
+        printf '%s: %s %s\n' "${line%%:*}" "$target" "${2#* }"
       else
         printf '%s\n' "$line"
       fi
@@ -297,6 +297,33 @@ generation=0123456789abcdef0123456789abcdef
 pass "late dock USB needs explicit temporary approval, bound to one live identity until forgotten or reboot"
 
 rule='block id 4444:4444 name "Later unlocked arrival"'
+for choice in always session; do
+  (
+    cp "$device_inventory_file" "$scratch/consent-devices"
+    device_inventory_file=$scratch/consent-devices
+    USB_LOCK_DIR=$scratch/consent-$choice
+    USB_LOCK_TRUST=$scratch/trust-$choice
+    mkdir -p "$USB_LOCK_DIR" "$USB_LOCK_TRUST"
+    runtime_policy="$USB_LOCK_DIR/rules.conf"
+    printf '# approval\nallow id 1111:1111\n' >"$runtime_policy"
+    printf 'allow id 1111:1111\n' >"$USB_LOCK_TRUST/approved.conf"
+    mv() {
+      if [[ $failure == "save" && ${!#} == */approved.conf ]]; then return 1; fi
+      if [[ $failure == "policy" && ${!#} == "$runtime_policy" ]]; then return 1; fi
+      command mv "$@"
+    }
+    for failure in save policy append; do
+      if usb_lock_approve "$choice" 4 "$rule" "$generation"; then fail "accepted failed $choice $failure"; fi
+      grep -Fqx "4: $rule" <<<"$(usbguard list-devices --blocked)" || fail "$failure lost the blocked device"
+      [[ $(usb_lock_rules) == 'allow id 1111:1111' && $(<"$USB_LOCK_DIR/rules.conf") == $'# approval\nallow id 1111:1111' ]] ||
+        fail "$failure changed saved consent or the restart policy"
+    done
+    failure=""
+    usb_lock_approve "$choice" 4 "$rule" "$generation" || fail "cannot retry $choice approval after a write failure"
+    grep -Fqx "4: allow ${rule#block }" <<<"$(usbguard list-devices --allowed)" || fail "retry did not authorize the reviewed device"
+  )
+done
+pass "failed permanent and temporary approvals retain policy and permit retry on the same connection"
 if usb_lock_approve always 4 "$rule" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; then fail "a stale daemon invocation must reject approval"; fi
 if usb_lock_approve always 3 "$rule" "$generation"; then fail "a mismatched device snapshot must reject approval"; fi
 manual=1
