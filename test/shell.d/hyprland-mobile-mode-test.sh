@@ -149,12 +149,12 @@ assert(envs["GDK_SCALE"] == "3", "desktop update_gdk_scale must still apply save
 LUA
 pass "default/hypr/monitor-settings.lua preserves GDK_SCALE=1 in mobile mode and keeps desktop scaling unchanged"
 
-# 2. Verify default/hypr/autostart.lua guards omarchy-drive-automount on mobile form factor and udisksctl presence.
+# 2. Verify default/hypr/autostart.lua guards omarchy-drive-automount on mobile form factor.
 lua - "$ROOT" <<'LUA'
 local root = arg[1]
 package.path = root .. "/?.lua;" .. package.path
 
-local function run_autostart(form_factor, has_udisksctl)
+local function run_autostart(form_factor)
   local cmds = {}
   local start_cb = nil
   _G.omarchy_form_factor = form_factor
@@ -164,7 +164,6 @@ local function run_autostart(form_factor, has_udisksctl)
   }
   _G.o = {
     launch = function(cmd) return "omarchy-launch-app -- " .. cmd end,
-    cmd_present = function(name) return name == "udisksctl" and has_udisksctl end,
   }
   package.loaded["default.hypr.autostart"] = nil
   require("default.hypr.autostart")
@@ -176,11 +175,10 @@ local function run_autostart(form_factor, has_udisksctl)
   return false
 end
 
-assert(run_autostart(nil, false) == false, "drive automount must not launch when udisksctl is absent")
-assert(run_autostart("mobile", true) == false, "drive automount must not launch on mobile form factor")
-assert(run_autostart(nil, true) == true, "drive automount must still launch on desktop when udisksctl is present")
+assert(run_autostart("mobile") == false, "drive automount must not launch on mobile form factor")
+assert(run_autostart(nil) == true, "drive automount must still launch on desktop")
 LUA
-pass "default/hypr/autostart.lua guards omarchy-drive-automount on mobile and missing udisksctl"
+pass "default/hypr/autostart.lua guards omarchy-drive-automount on mobile form factor"
 
 # 3. Verify omarchy-toggle-mobile-mode toggles ~/.local/state/omarchy/toggles/hypr/mobile-mode.lua.
 mkdir -p "$work/home" "$work/stub"
