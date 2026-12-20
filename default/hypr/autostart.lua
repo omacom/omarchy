@@ -43,7 +43,7 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("sleep 1.5 && omarchy-powerprofiles-init")
   hl.exec_cmd("omarchy-provision-next-boot; sleep 2 && systemctl --user start omarchy-browser-prewarm.service")
   -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
-  if _G.omarchy_form_factor ~= "mobile" and o.cmd_present("udisksctl") then
+  if _G.omarchy_form_factor ~= "mobile" then
     hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
   end
 
