@@ -60,6 +60,7 @@ omarchy_leaf_platform() {
       hardware/asus/fix-asus-ptl-b9406-display.sh | \
       hardware/asus/fix-asus-ptl-b9406-touchpad.sh | \
       hardware/asus/fix-z13-touchpad.sh | \
+      hardware/asus/fix-asus-pro-ws-w890e-sage-se-poweroff.sh | \
       hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh | \
       hardware/hp/fix-hp-zbook-ultra-g3a-display.sh | \
       hardware/lenovo/fix-yoga-pro7-bass-speakers.sh | \
