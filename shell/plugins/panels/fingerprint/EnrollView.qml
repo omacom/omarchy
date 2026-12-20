@@ -134,6 +134,7 @@ Item {
 
     Item {
       id: stage
+      objectName: "enrollStage"
 
       readonly property int bandCount: 14
 
@@ -267,11 +268,13 @@ Item {
     // (Escape/Enter remain available on all form factors). Hidden on desktop.
     Row {
       id: compactActions
+      objectName: "compactActions"
       visible: view.compactLayout && view.ctl.phase !== "done"
       anchors.horizontalCenter: parent.horizontalCenter
       spacing: Style.space(12)
 
       Rectangle {
+        objectName: "compactRetryButton"
         visible: view.ctl.phase === "failed"
         width: Math.max(Style.space(112), retryLabel.implicitWidth + Style.space(32))
         height: Style.spacing.controlHeight
@@ -298,6 +301,7 @@ Item {
       }
 
       Rectangle {
+        objectName: "compactCancelButton"
         width: Math.max(Style.space(112), cancelLabel.implicitWidth + Style.space(32))
         height: Style.spacing.controlHeight
         radius: Style.cornerRadius
