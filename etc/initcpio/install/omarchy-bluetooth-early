@@ -16,12 +16,8 @@ build() {
   fi
 
   local cred_file="$root/boot/omarchy/bt-hid.cred"
-  local marker="$root/var/lib/omarchy/bluetooth-early-in-uki"
 
-  if [[ ! -s $cred_file ]]; then
-    rm -f "$marker" 2>/dev/null || true
-    return 0
-  fi
+  [[ -s $cred_file ]] || return 0
 
   mapfile -t files < <(omarchy_bluetooth_early_files)
   for file in "${files[@]}"; do
@@ -82,9 +78,6 @@ AutoEnable=true
 CONF
 
   add_runscript
-
-  mkdir -p "${marker%/*}" 2>/dev/null || true
-  : >"$marker" 2>/dev/null || true
 }
 
 omarchy_bluetooth_early_files() {

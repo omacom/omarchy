@@ -6,10 +6,12 @@
 
 # Auto-discovers paired, trusted, unblocked Bluetooth HID devices (keyboards
 # and mice) from BlueZ's state directory and seals their bonds to TPM 2.0
-# (PCR 7) at /boot/omarchy/bt-hid.cred. Keeping the credential outside the UKI
-# avoids rebuilding the boot image whenever a device is paired, re-paired, or
-# forgotten; a one-time rebuild happens only when a user first pairs a HID
-# device on a machine whose running boot image does not yet carry the hook.
+# (PCR 7) at /boot/omarchy/bt-hid.cred.
+#
+# Only exports bonds when UEFI Secure Boot is actively enforced and the system
+# booted a signed unified kernel image (systemd-stub sets StubImageIdentifier),
+# so PCR 7 binds unsealing to firmware-verified early-boot code rather than an
+# unsigned boot environment or loose initramfs.
 
 set -euo pipefail
 
@@ -18,27 +20,50 @@ CRED_DIR=${OMARCHY_BT_BOOT_CRED_DIR:-/boot/omarchy}
 CRED_FILE="$CRED_DIR/bt-hid.cred"
 STAMP_DIR=${OMARCHY_BT_BOOT_STAMP_DIR:-/var/lib/omarchy/bluetooth-early}
 STAMP_FILE="$STAMP_DIR/last-sync.sha256"
-UKI_MARKER=${OMARCHY_BT_BOOT_UKI_MARKER:-/var/lib/omarchy/bluetooth-early-in-uki}
 TPM_DEV=${OMARCHY_BT_BOOT_TPM_DEV:-/dev/tpmrm0}
 PCR7_FILE=${OMARCHY_BT_BOOT_PCR7_FILE:-/sys/class/tpm/tpm0/pcr-sha256/7}
-PACMAN_LOCK=${OMARCHY_BT_BOOT_PACMAN_LOCK:-/var/lib/pacman/db.lck}
+EFIVARS_DIR=${OMARCHY_BT_BOOT_EFIVARS_DIR:-/sys/firmware/efi/efivars}
 CREDS_CMD=${OMARCHY_BT_BOOT_CREDS_CMD:-systemd-creds}
-REBUILD_CMD=${OMARCHY_BT_BOOT_REBUILD_CMD:-omarchy-boot-rebuild}
 SKIP_MOUNT_CHECK=${OMARCHY_BT_BOOT_SKIP_MOUNT_CHECK:-0}
 SKIP_ROOT_CHECK=${OMARCHY_BT_BOOT_SKIP_ROOT_CHECK:-0}
 
 # HID UUIDs: BLE HID-over-GATT (0x1812) and Classic BR/EDR HID (0x1124).
 readonly HID_UUID_RE='(00001812|00001124)-0000-1000-8000-00805f9b34fb'
 readonly MAC_RE='^[0-9A-F]{2}(:[0-9A-F]{2}){5}$'
+readonly EFI_GLOBAL_GUID='8be4df61-93ca-11d2-aa0d-00e098032b8c'
+readonly SYSTEMD_STUB_GUID='4a67b082-0a4c-41cf-b6c7-440b29bb8c4f'
+
+cleanup_cred() {
+  rm -f "$CRED_FILE" "$STAMP_FILE"
+  rmdir --ignore-fail-on-non-empty "$CRED_DIR" 2>/dev/null || true
+}
+
+efivar_bool() {
+  local path="$EFIVARS_DIR/$1-$EFI_GLOBAL_GUID" val
+  [[ -r $path ]] || return 1
+  val=$(od -An -t u1 -j 4 -N 1 "$path" 2>/dev/null | tr -d '[:space:]') || return 1
+  [[ $val == "0" || $val == "1" ]] || return 1
+  printf '%s\n' "$val"
+}
+
+verified_uki_boot() {
+  [[ $(efivar_bool SecureBoot 2>/dev/null || true) == "1" ]] &&
+    [[ $(efivar_bool SetupMode 2>/dev/null || true) == "0" ]] &&
+    [[ -r "$EFIVARS_DIR/StubImageIdentifier-$SYSTEMD_STUB_GUID" ]]
+}
 
 if (( SKIP_ROOT_CHECK == 0 && EUID != 0 )); then
   echo "omarchy-bluetooth-boot-sync must run as root" >&2
   exit 1
 fi
 
-[[ -e $TPM_DEV ]] || exit 0
 if (( SKIP_MOUNT_CHECK == 0 )); then
   mountpoint -q /boot || exit 0
+fi
+
+if [[ ! -e $TPM_DEV ]] || ! verified_uki_boot || ! command -v "$CREDS_CMD" >/dev/null 2>&1; then
+  cleanup_cred
+  exit 0
 fi
 
 shopt -s nullglob
@@ -81,8 +106,7 @@ done
 shopt -u nullglob
 
 if (( ${#files[@]} == 0 )); then
-  rm -f "$CRED_FILE" "$STAMP_FILE"
-  rmdir --ignore-fail-on-non-empty "$CRED_DIR" 2>/dev/null || true
+  cleanup_cred
   exit 0
 fi
 
@@ -100,40 +124,29 @@ new_sha=$({
   done
 } | sha256sum | awk '{print $1}')
 
-need_seal=1
 if [[ -s $CRED_FILE && -f $STAMP_FILE && $(<"$STAMP_FILE") == "$new_sha" ]]; then
-  need_seal=0
+  exit 0
 fi
 
-if (( need_seal )); then
-  mkdir -p "$CRED_DIR" "$STAMP_DIR"
-  chmod 0700 "$STAMP_DIR"
+mkdir -p "$CRED_DIR" "$STAMP_DIR"
+chmod 0700 "$STAMP_DIR"
 
-  tmp_cred=$(mktemp "$CRED_DIR/.bt-hid.cred.XXXXXX")
-  trap 'rm -f "$tmp_cred"' EXIT
+tmp_cred=$(mktemp "$CRED_DIR/.bt-hid.cred.XXXXXX")
+trap 'rm -f "$tmp_cred"' EXIT
 
-  if ! tar -C "$BT_STATE" -cf - -- "${files[@]}" |
-    "$CREDS_CMD" encrypt --with-key=tpm2 --tpm2-pcrs=7 --name=omarchy-bluetooth-early - "$tmp_cred"; then
-    echo "omarchy-bluetooth-boot-sync: TPM2 PCR 7 seal failed" >&2
-    exit 1
-  fi
-
-  if [[ ! -s $tmp_cred ]]; then
-    echo "omarchy-bluetooth-boot-sync: empty credential" >&2
-    exit 1
-  fi
-
-  mv -f "$tmp_cred" "$CRED_FILE"
-  trap - EXIT
-
-  printf '%s\n' "$new_sha" >"$STAMP_FILE"
-  sync "$CRED_FILE" 2>/dev/null || true
+if ! tar -C "$BT_STATE" -cf - -- "${files[@]}" |
+  "$CREDS_CMD" encrypt --with-key=tpm2 --tpm2-pcrs=7 --name=omarchy-bluetooth-early - "$tmp_cred"; then
+  echo "omarchy-bluetooth-boot-sync: TPM2 PCR 7 seal failed" >&2
+  exit 1
 fi
 
-# When a user pairs their first Bluetooth HID device, the current boot image
-# may have been built before bt-hid.cred existed (so the gated install hook
-# skipped bundling Bluetooth). Trigger one rebuild so the device works on the
-# very next reboot; subsequent key updates never rebuild the image.
-if [[ ! -f $UKI_MARKER && ! -e $PACMAN_LOCK ]]; then
-  "$REBUILD_CMD" || true
+if [[ ! -s $tmp_cred ]]; then
+  echo "omarchy-bluetooth-boot-sync: empty credential" >&2
+  exit 1
 fi
+
+mv -f "$tmp_cred" "$CRED_FILE"
+trap - EXIT
+
+printf '%s\n' "$new_sha" >"$STAMP_FILE"
+sync "$CRED_FILE" 2>/dev/null || true
