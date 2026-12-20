@@ -14,6 +14,7 @@ ConfirmDialog 1.0 ConfirmDialog.qml
 HeroButton 1.0 HeroButton.qml
 CursorSurface 1.0 CursorSurface.qml
 Dropdown 1.0 Dropdown.qml
+EdgeMist 1.0 EdgeMist.qml
 FilterInput 1.0 FilterInput.qml
 IconContentBounds 1.0 IconContentBounds.qml
 KeyboardPanel 1.0 KeyboardPanel.qml
@@ -41,4 +42,5 @@ TextField 1.0 TextField.qml
 Toggle 1.0 Toggle.qml
 ToggleSwitch 1.0 ToggleSwitch.qml
 WallpaperImage 1.0 WallpaperImage.qml
+WheelScroll 1.0 WheelScroll.qml
 WidgetButton 1.0 WidgetButton.qml
