@@ -6,15 +6,17 @@
 # omarchy:subcommand=off — Disable the charge limit and allow full charging
 # omarchy:subcommand=once — Charge to 100% once, then re-enable the limit automatically
 # omarchy:subcommand=toggle — Toggle the battery charge limit on or off
+# omarchy:subcommand=restore — Re-enable a saved charge limit after reboot
 
 set -euo pipefail
 
 state_dir="${OMARCHY_BATTERY_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/battery}"
 once_file="$state_dir/top-up-once"
+limit_file="$state_dir/limit-enabled"
 power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
 
 usage() {
-  echo "Usage: omarchy-battery-limit [status [--shell]|on|off|once|toggle]" >&2
+  echo "Usage: omarchy-battery-limit [status [--shell]|on|off|once|toggle|restore]" >&2
   exit 2
 }
 
@@ -143,11 +145,13 @@ case "$action" in
   on)
     apply_threshold true
     rm -f "$once_file"
+    mkdir -p "$state_dir"
+    printf 'on\n' >"$limit_file"
     notify_shell
     ;;
   off)
     apply_threshold false
-    rm -f "$once_file"
+    rm -f "$once_file" "$limit_file"
     notify_shell
     ;;
   once)
@@ -160,11 +164,21 @@ case "$action" in
     cur=$(effective_state)
     if [[ $cur == "on" || $cur == "once" ]]; then
       apply_threshold false
-      rm -f "$once_file"
+      rm -f "$once_file" "$limit_file"
     else
       apply_threshold true
       rm -f "$once_file"
+      mkdir -p "$state_dir"
+      printf 'on\n' >"$limit_file"
     fi
+    notify_shell
+    ;;
+  restore)
+    # Some batteries, including T2 MacBooks, come back from reboot with the
+    # kernel threshold cleared while the user still wants the limit on.
+    [[ -f $limit_file ]] || exit 0
+    [[ $(effective_state) == "off" ]] || exit 0
+    apply_threshold true
     notify_shell
     ;;
   *)

@@ -138,9 +138,18 @@ Item {
     checkTopUpOnceRearm()
   }
 
+  property bool chargeLimitRestored: false
+
   function rearmChargeLimit() {
     if (chargeLimitProcess.running) return
     chargeLimitProcess.command = ["omarchy-battery-limit", "on"]
+    chargeLimitProcess.running = true
+  }
+
+  function restoreChargeLimit() {
+    if (chargeLimitProcess.running) return
+    chargeLimitRestored = true
+    chargeLimitProcess.command = ["omarchy-battery-limit", "restore"]
     chargeLimitProcess.running = true
   }
 
@@ -224,6 +233,7 @@ Item {
     onTriggered: {
       root.checkBattery()
       root.recordUsage(false)
+      if (!root.chargeLimitRestored) root.restoreChargeLimit()
     }
   }
 
