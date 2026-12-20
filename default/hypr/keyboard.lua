@@ -88,11 +88,9 @@ function keyboard.key(keysym)
   return keysym
 end
 
--- Whether Right Alt is AltGr on any layout the user types with: one in
--- Hyprland's list, or a Fcitx 5 keyboard-* entry, which switches layouts while
--- Hyprland stays on its first. XKB itself says what each layout puts on Right
--- Alt, so no list of AltGr layouts has to be kept up to date.
-function keyboard.altgr()
+-- Right Alt can type as AltGr or be assigned another role, such as Hangul.
+-- Check both compositor layouts and Fcitx keyboard layouts before binding it.
+function keyboard.right_alt_roles()
   local paths = require("default.hypr.paths")
   local selected = keyboard.selected()
   local variants, layouts = {}, {}
@@ -123,14 +121,23 @@ function keyboard.altgr()
     end
   end
   if #commands == 0 then
-    return false
+    return false, false
   end
   local pipe = io.popen(table.concat(commands, "; "), "r")
   local keymaps = pipe and pipe:read("a") or ""
   if pipe then
     pipe:close()
   end
-  return keymaps:find("key <RALT>%s*{[^}]*ISO_Level3_Shift") ~= nil
+  local altgr, reassigned = false, false
+  for definition in keymaps:gmatch("key <RALT>%s*{([^}]*)}") do
+    if definition:find("ISO_Level3_Shift", 1, true) then
+      altgr = true
+    elseif not definition:find("%f[%w_]Alt_R%f[^%w_]") then
+      reassigned = true
+    end
+  end
+
+  return altgr, reassigned
 end
 
 return keyboard
