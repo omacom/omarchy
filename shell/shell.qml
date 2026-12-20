@@ -1398,6 +1398,19 @@ ShellRoot {
         && shell.isPluginOpen(pluginId)) ids.push(pluginId)
     }
     for (var i = 0; i < ids.length; i++) shell.hide(ids[i])
+    // Bar widgets without the open()/opened contract (e.g. the system
+    // tray, which exposes managePopupOpen/trayMenuOpen instead) are missed
+    // by isPluginOpen()/findPanelWidget(); close every live instance of
+    // those through its close(), which is a no-op while already closed.
+    if (shell.bar && typeof shell.bar.moduleWidgets === "function") {
+      for (var pluginId in plugins) {
+        if (ids.indexOf(pluginId) !== -1 || !shell.isBarWidgetPanelPlugin(pluginId)) continue
+        var widgets = shell.bar.moduleWidgets(pluginId)
+        for (var w = 0; w < widgets.length; w++) {
+          if (widgets[w] && typeof widgets[w].close === "function") widgets[w].close()
+        }
+      }
+    }
     // The apps grid is owned by the dock service, not a summoned panel.
     var dock = shell.firstPartyServiceFor("omarchy.dock")
     if (dock && typeof dock.closeApps === "function") dock.closeApps()

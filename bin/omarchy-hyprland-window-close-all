@@ -3,7 +3,9 @@
 # omarchy:summary=Close all open windows
 # omarchy:args=[--wait]
 
-omarchy-shell -q shell hideAll
+# Bound overlay dismissal so a stuck shell cannot consume the caller's 2s
+# shutdown deadline (omarchy-system) before window closure runs.
+OMARCHY_SHELL_IPC_TIMEOUT=1s omarchy-shell -q shell hideAll
 
 clients=$(hyprctl clients -j) || exit 1
 
