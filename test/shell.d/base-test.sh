@@ -312,6 +312,12 @@ setup_scratch_shell() {
   for entry in "$outer_runtime"/* "$outer_runtime"/.[!.]*; do
     [[ -e $entry || -L $entry ]] || continue
     [[ ${entry##*/} == omarchy ]] && continue
+    # libpulse refuses a pulse/ directory that is itself a symlink.
+    if [[ ${entry##*/} == pulse && -d $entry && ! -L $entry ]]; then
+      mkdir -m 700 "$SCRATCH_RUNTIME/pulse"
+      [[ -e $entry/native ]] && ln -s "$entry/native" "$SCRATCH_RUNTIME/pulse/native"
+      continue
+    fi
     ln -s "$entry" "$SCRATCH_RUNTIME/${entry##*/}"
   done
 }

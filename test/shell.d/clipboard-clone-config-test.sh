@@ -59,6 +59,14 @@ QML
 write_probe acme.clipboard-probe omarchy.clipboard acme-clipboard-probe
 write_probe acme.emojis-probe omarchy.emojis acme-emojis-probe
 
+# The scratch shell's own runtime directory still reaches the session's audio
+# server, which libpulse finds only through a real pulse/ directory.
+if command -v pactl >/dev/null && timeout 5 pactl info >/dev/null 2>&1; then
+  XDG_RUNTIME_DIR="$SCRATCH_RUNTIME" timeout 5 pactl info >/dev/null 2>&1 ||
+    fail "a scratch shell reaches the audio server of the session it runs in"
+  pass "a scratch shell reaches the audio server of the session it runs in"
+fi
+
 # A clipboard history kept in memory where the scratch shell was started. The
 # scratch shell keeps its history on disk, and a shell on disk moves a history
 # it finds in memory to disk, so sharing the runtime directory would take this
