@@ -21,16 +21,21 @@ if [[ ! -x /usr/bin/omarchy-usb-lock-admin || ! -x /usr/bin/omarchy-thunderbolt-
   exit 75
 fi
 
-# The rules directory is private to root and polkitd.
-sudo true || exit 1
-for rule in 40-omarchy-usb-lock.rules 40-omarchy-thunderbolt-lock.rules; do
-  if ! sudo /usr/bin/test -f "/etc/polkit-1/rules.d/$rule"; then
-    echo "Waiting for the omarchy-settings package that ships $rule" >&2
-    exit 75
-  fi
-done
+# Machine-wide setup runs from an administrator's migration. Every user
+# still needs the watcher links for their own graphical session.
+if (( EUID == 0 )) || [[ " $(id -Gn) " == *" wheel "* ]]; then
+  # The rules directory is private to root and polkitd.
+  sudo true || exit 1
+  for rule in 40-omarchy-usb-lock.rules 40-omarchy-thunderbolt-lock.rules; do
+    if ! sudo /usr/bin/test -f "/etc/polkit-1/rules.d/$rule"; then
+      echo "Waiting for the omarchy-settings package that ships $rule" >&2
+      exit 75
+    fi
+  done
+  omarchy-pkg-add usbguard
+  sudo /usr/bin/omarchy-usb-lock-admin defaults
+fi
 
-omarchy-pkg-add usbguard
 watchers=(omarchy-usb-lock-watch.service omarchy-thunderbolt-lock-watch.path omarchy-thunderbolt-lock-notify.service)
 if systemctl --user daemon-reload; then
   systemctl --user enable "${watchers[@]}"
@@ -38,8 +43,11 @@ if systemctl --user daemon-reload; then
   # the units actually see, not the terminal that launched the update.
   if systemctl --user is-active --quiet graphical-session.target &&
     systemctl --user show-environment | grep '^WAYLAND_DISPLAY=.' >/dev/null; then
-    systemctl --user start "${watchers[@]}"
-    systemctl --user is-active --quiet omarchy-usb-lock-watch.service
+    for unit in "${watchers[@]}"; do
+      if ! systemctl --user start "$unit"; then
+        echo "Could not start $unit. It is enabled for the next graphical login." >&2
+      fi
+    done
   fi
 elif [[ -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/systemd/private ]]; then
   echo "Could not reload the running user service manager" >&2
@@ -52,7 +60,6 @@ else
     ln -sfn "/etc/systemd/user/$unit" "$wants_dir/$unit"
   done
 fi
-sudo /usr/bin/omarchy-usb-lock-admin defaults
 # An update can still be running the previous shell. The updater restarts it
 # after migrations; a current shell can apply its actual state immediately.
 omarchy-shell -q lock refreshUsbPolicy >/dev/null 2>&1 || true
