@@ -1,11 +1,10 @@
-"""Change one theme setting while preserving unrelated TOML and dotfile links."""
-
-import copy
+"""Set a terminal app's theme without replacing dotfile links or unrelated settings."""
 import datetime
 import json
 import math
 from pathlib import Path
 import sys
+import tempfile
 import tomllib
 
 
@@ -112,16 +111,9 @@ def equivalent(left, right):
     return left == right
 
 
-def activate(path, table, theme, setting_key="theme"):
-    source = path.read_text() if path.exists() else ""
-    document = tomllib.loads(source)
-    expected = copy.deepcopy(document)
-    section = expected.setdefault(table, {})
-    if not isinstance(section, dict):
-        raise ValueError(f"{table} must be a TOML table")
-    section[setting_key] = theme
-    if equivalent(document, expected):
-        return
+def edit_toml(source, expected, table, setting_key):
+    section = expected[table]
+    theme = section[setting_key]
     context = ()
     insertion = 0
     replacement = None
@@ -149,13 +141,62 @@ def activate(path, table, theme, setting_key="theme"):
         candidate = source[:insertion] + separator + f"{key} = {inline(theme)}\n" + source[insertion:]
     if not equivalent(tomllib.loads(candidate), expected):
         raise ValueError("candidate would change unrelated TOML settings")
-    if candidate != source:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(candidate)
+    return candidate
+
+
+def unique_object(pairs):
+    # JSON parsers normally discard earlier values for duplicate keys. Do not
+    # normalize an ambiguous settings file just to add a theme.
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return obj
+
+
+def activate(mode, path, theme, table=None, key="theme"):
+    if mode not in ("--default", "--activate"):
+        raise ValueError("expected --default or --activate")
+    if path.is_symlink():
+        path = path.resolve(strict=True)
+    if path.exists() and not path.is_file():
+        raise ValueError("not a regular file")
+    source = path.read_text(encoding="utf-8") if path.exists() else ""
+    if table:
+        document = tomllib.loads(source)
+        section = document.setdefault(table, {})
+    else:
+        section = json.loads(source, object_pairs_hook=unique_object) if source.strip() else {}
+    if not isinstance(section, dict):
+        raise ValueError("expected a settings object")
+    if key in section:
+        if not isinstance(section[key], str):
+            raise ValueError(f"expected a string for {key}")
+        if mode == "--default" or section[key] == theme:
+            return
+
+    section[key] = theme
+    if table:
+        candidate = edit_toml(source, document, table, key)
+    else:
+        candidate = json.dumps(section, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+
+    # Stage beside the resolved target: a failed write cannot truncate settings
+    # and the final rename never detaches a symlink from its dotfiles repository.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    staged = Path(tmp.name)
+    try:
+        with tmp:
+            tmp.write(candidate)
+        if path.exists():
+            staged.chmod(path.stat().st_mode)
+        staged.replace(path)
+    finally:
+        staged.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
     try:
-        activate(Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "theme")
+        activate(sys.argv[1], Path(sys.argv[2]), *sys.argv[3:])
     except (OSError, ValueError) as error:
-        sys.exit(f"Theme activation failed; original configuration preserved: {error}")
+        sys.exit(f"Could not set theme in {sys.argv[2]}: {error}")

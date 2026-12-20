@@ -14,11 +14,11 @@ if [[ ! -s $HOME/.local/state/omarchy/current/theme.name ]]; then
   fi
 fi
 
-# Terminal applications follow Omarchy by default while remaining free to use
-# a different theme after installation.
+# A malformed optional app config must not abort provisioning. Only a successful
+# setup is marked done; retrying never overrides an existing theme choice.
 for app in codex grok pi claude; do
   if ! omarchy-done check "theme-activate-$app"; then
-    "omarchy-theme-set-$app" --activate
+    "omarchy-theme-set-$app" --default || echo "Skipping $app theme; retry with omarchy-theme-set-$app --default." >&2
   fi
 done
 omarchy-theme-set-fcitx5 --activate

@@ -18,19 +18,27 @@ if [[ -d $claude_dir && ! -f $current_theme/claude.json ]] ||
   exit 1
 fi
 
-# Activate once; later theme switches preserve explicit application choices.
-if [[ -d $codex_dir || -f ${CODEX_CONFIG_PATH:-$codex_dir/config.toml} ]] && ! omarchy-done check theme-activate-codex; then
-  omarchy-theme-set-codex --activate
+# These are optional defaults, not prerequisites for other migrations. Leave
+# unreadable settings untouched and unmarked so setup can retry after a repair.
+activate_default() {
+  local app=$1
+  if ! omarchy-done check "theme-activate-$app"; then
+    "omarchy-theme-set-$app" --default || echo "Skipping $app theme; retry with omarchy-theme-set-$app --default." >&2
+  fi
+}
+
+if [[ -d $codex_dir || -f ${CODEX_CONFIG_PATH:-$codex_dir/config.toml} ]]; then
+  activate_default codex
 fi
-if [[ -d $grok_dir || -f ${GROK_CONFIG_PATH:-$grok_dir/config.toml} ]] && ! omarchy-done check theme-activate-grok; then
-  omarchy-theme-set-grok --activate
+if [[ -d $grok_dir || -f ${GROK_CONFIG_PATH:-$grok_dir/config.toml} ]]; then
+  activate_default grok
 fi
-if [[ -d $claude_dir ]] && ! omarchy-done check theme-activate-claude; then
-  omarchy-theme-set-claude --activate
+if [[ -d $claude_dir ]]; then
+  activate_default claude
 fi
 if [[ -d $pi_dir ]]; then
-  if ! omarchy-done check theme-activate-pi; then
-    omarchy-theme-set-pi --activate
+  activate_default pi
+  if omarchy-done check theme-activate-pi; then
+    rm -f "$pi_dir/extensions/omarchy-system-theme.ts"
   fi
-  rm -f "$pi_dir/extensions/omarchy-system-theme.ts"
 fi
