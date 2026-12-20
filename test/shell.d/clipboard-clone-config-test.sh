@@ -59,6 +59,17 @@ QML
 write_probe acme.clipboard-probe omarchy.clipboard acme-clipboard-probe
 write_probe acme.emojis-probe omarchy.emojis acme-emojis-probe
 
+# A clipboard history kept in memory where the scratch shell was started. The
+# scratch shell keeps its history on disk, and a shell on disk moves a history
+# it finds in memory to disk, so sharing the runtime directory would take this
+# one. Seeded only in test/headless's runtime directory, never a session's.
+outer_history=""
+if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} == "1" && ${XDG_RUNTIME_DIR:-} == /* ]]; then
+  outer_history="$XDG_RUNTIME_DIR/omarchy/clipboard/history.json"
+  mkdir -p "${outer_history%/*}"
+  printf '[{"type":"text","text":"outer"}]\n' >"$outer_history"
+fi
+
 start_scratch_shell
 wait_scratch_shell
 
@@ -76,6 +87,18 @@ for _ in {1..300}; do
   kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited before Elsewhen saved its cities"
   sleep 0.1
 done
+
+if [[ -n $outer_history ]]; then
+  for _ in {1..300}; do
+    [[ -e $SCRATCH_HOME/.local/state/omarchy/clipboard-history.json ]] && break
+    sleep 0.1
+  done
+  [[ -e $SCRATCH_HOME/.local/state/omarchy/clipboard-history.json ]] ||
+    fail_with_log "the scratch shell's clipboard prepares its history"
+  [[ $(jq -r '.[0].text' "$outer_history" 2>/dev/null) == "outer" ]] ||
+    fail_with_log "a scratch shell leaves the clipboard history of the session it runs in alone"
+  pass "a scratch shell leaves the clipboard history of the session it runs in alone"
+fi
 
 set_clipboard() {
   jq --argjson section "$1" '.clipboard = $section' "$config" >"$config.tmp"

@@ -366,7 +366,7 @@ text_color_count() {
 }
 
 bar_background() {
-  HOME="$SCRATCH_HOME" OMARCHY_PATH="$SCRATCH_ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar" background "$@"
+  HOME="$SCRATCH_HOME" OMARCHY_PATH="$SCRATCH_ROOT" XDG_RUNTIME_DIR="$SCRATCH_RUNTIME" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar" background "$@"
 }
 
 # Elsewhen saves its first-run cities once its probe returns, and that save
@@ -689,7 +689,7 @@ if grep -q 'Binding loop detected for property "hints"\|Binding loop detected fo
 fi
 pass "shell start has no platform FileView binding loops"
 
-HOME="$SCRATCH_HOME" OMARCHY_PATH="$SCRATCH_ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-plugin-disable" omarchy.audio
+HOME="$SCRATCH_HOME" OMARCHY_PATH="$SCRATCH_ROOT" XDG_RUNTIME_DIR="$SCRATCH_RUNTIME" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-plugin-disable" omarchy.audio
 
 for _ in {1..80}; do
   shell_config=$(scratch_ipc shell listShellConfig 2>/dev/null || true)
@@ -724,7 +724,7 @@ pass "bar remove reloads shell config and updates bar layout"
 # bar where it is, so putting one the defaults already carry (as
 # omarchy.keyboard-layout is, in right) can never move it into center.
 bar_put() {
-  HOME="$SCRATCH_HOME" OMARCHY_PATH="$SCRATCH_ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar" put "$@"
+  HOME="$SCRATCH_HOME" OMARCHY_PATH="$SCRATCH_ROOT" XDG_RUNTIME_DIR="$SCRATCH_RUNTIME" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar" put "$@"
 }
 
 center_ids() {
