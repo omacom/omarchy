@@ -172,7 +172,7 @@ ShellRoot {
       var homeDelegate = panel.testNetworkList.itemAtIndex(panel.wifiIndexForSsid("Home"))
       var homeRow = findDescendant(homeDelegate, function(item) { return item.isPasswordOpen !== undefined })
       var rowMouse = homeRow ? findDescendant(homeRow, function(item) { return item.acceptedButtons === Qt.LeftButton }) : null
-      var cancelBtn = homeRow ? findDescendant(homeRow, function(item) { return item.iconText === "✕" }) : null
+      var cancelBtn = homeRow ? findDescendant(homeRow, function(item) { return item.iconText === "✕" && item.visible }) : null
       check(homeRow !== null && rowMouse !== null && cancelBtn !== null, "open password row exposes header click area and cancel button")
       if (homeRow && rowMouse && cancelBtn) {
         check(rowMouse.cursorShape === Qt.ArrowCursor, "open password row header shows arrow cursor")

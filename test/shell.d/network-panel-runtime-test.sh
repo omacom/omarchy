@@ -51,7 +51,12 @@ source = source.replace('  id: root', `  id: root
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
-  property alias testBarButton: button`)
+  property alias testBarButton: button
+  property alias testWifiAction: wifiAction
+  property int testCloseCalls: 0`)
+// Count the panel's own close calls without opening a real window.
+if (!source.includes('else root.close()')) throw new Error('close hook target missing')
+source = source.replace('else root.close()', 'else { root.testCloseCalls++; root.close() }')
 fs.writeFileSync(`${stage}/network/Panel.qml`, source)
 JS
   printf '#!/bin/bash\nexit 0\n' >"$stage/bin/noop"
@@ -126,3 +131,36 @@ grep -qx "connect --interface test-wifi -- Cafe" "$stage/wifi.log" ||
 grep -q "Home" "$stage/wifi.log" &&
   fail "network panel does not spawn omarchy-network-wifi for an already-connected SSID" "$(cat "$stage/wifi.log")"
 pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
+
+stage_panel cancel-connect
+# A connect that holds until SIGTERM, as the real CLI does while NetworkManager
+# works; it logs its arguments once its trap is installed, and "term" when
+# signalled. Never touches the host's NetworkManager.
+cat >"$stage/bin/omarchy-network-wifi" <<'SH'
+#!/bin/bash
+sleep 30 &
+hold=$!
+trap 'printf "term %s\n" "$*" >> "$NETWORK_TEST_WIFI_LOG"; kill "$hold" 2>/dev/null; exit 143' TERM
+printf '%s\n' "$*" >> "$NETWORK_TEST_WIFI_LOG"
+wait "$hold"
+SH
+chmod +x "$stage/bin/omarchy-network-wifi"
+run_panel "network cancel connect"
+mapfile -t wifi_log <"$stage/wifi.log"
+expected=(
+  "connect --interface test-wifi -- Guest"
+  "term connect --interface test-wifi -- Guest"
+  "connect --interface test-wifi -- Guest"
+  "term connect --interface test-wifi -- Guest"
+  "connect --interface test-wifi -- Guest"
+  "term connect --interface test-wifi -- Guest"
+  "connect --interface test-wifi -- Cafe"
+  "term connect --interface test-wifi -- Cafe"
+  "connect --interface test-wifi -- Guest"
+  "term connect --interface test-wifi -- Guest"
+  "connect --interface test-wifi -- Cafe"
+  "term connect --interface test-wifi -- Cafe"
+)
+[[ ${wifi_log[*]} == "${expected[*]}" ]] ||
+  fail "cancel stops each connect with SIGTERM, and a switch connects only after the first has stopped" "$(cat "$stage/wifi.log")"
+pass "network connects cancel on Esc and the cancel button, and switching networks mid-connect queues the new connect"

@@ -113,10 +113,14 @@ Panel {
     WifiClientFailed: ConnectionFailReason.WifiClientFailed
   })
 
-  // True while any wifi action is mid-flight. Rows
-  // disable themselves on this so clicks on the other rows don't silently
-  // no-op against runNetworkAction's serialized guard.
+  // True while any wifi action is mid-flight. Disconnect and forget rows
+  // disable themselves on this, since runNetworkAction runs one action at a
+  // time; a connect in flight can still be cancelled or switched away from.
   readonly property bool busy: actionKind !== ""
+  // The user cancelled the connect in flight; it is winding down.
+  property bool cancelRequested: false
+  // A network picked while another was connecting, joined once that stops.
+  property string queuedSsid: ""
   // Connecting to one network while another is up drops the first before the
   // second comes in, and in between the panel would fall back to its
   // disconnected layout: stats, band row and header gone, then back. Through
@@ -128,7 +132,15 @@ Panel {
   // place, disabled, so the name beside them doesn't reflow twice.
   property bool switchHeldQr: false
   property bool switchHeldSpeed: false
-  onActionKindChanged: if (actionKind !== "connect") switchingNetwork = false
+  onActionKindChanged: {
+    if (actionKind !== "connect") switchingNetwork = false
+    if (actionKind !== "") return
+    cancelRequested = false
+    if (queuedSsid === "") return
+    var next = queuedSsid
+    queuedSsid = ""
+    Qt.callLater(function() { root.startConnectTo(next) })
+  }
 
   // Index into `wifiNetworks` for keyboard navigation. -1 = no selection.
   property int selectedIndex: -1
@@ -469,9 +481,13 @@ Panel {
   // connected → disconnect, credentials-required/unknown → prompt,
   // passwordless/known → connect.
   function activateSelected() {
-    if (busy || selectedIndex < 0 || selectedIndex >= wifiNetworks.length) return
+    if (selectedIndex < 0 || selectedIndex >= wifiNetworks.length) return
     var net = wifiNetworks[selectedIndex]
     if (!net) return
+    if (busy) {
+      if (actionKind === "connect" && net.ssid !== actionSsid && !net.connected) switchTo(net.ssid)
+      return
+    }
     if (wifiActionFocused && canForgetNetwork(net)) { forget(net); return }
     // Only act on a row that still resolves. disconnect() falls back to
     // connectedWifiNetwork when handed null, so a row left stale by scan churn
@@ -943,6 +959,38 @@ Panel {
     actionTimeout.restart()
   }
 
+  // Stop the connect in flight. SIGTERM makes omarchy-network-wifi bring down
+  // the activation it started and roll back its profile changes, then exit;
+  // the action ends as "Cancelled" once it has.
+  function cancelConnect() {
+    if (actionKind !== "connect" || cancelRequested) return
+    cancelRequested = true
+    actionTimeout.stop()
+    wifiActionFailDelay.stop()
+    if (wifiAction.running) {
+      wifiAction.timedOut = true
+      wifiAction.signal(15)
+      actionCancelFallback.restart()
+    } else {
+      finishActionTimeout()
+    }
+  }
+
+  // Cancel the connect in flight and join `ssid` once it has stopped. The CLI
+  // takes its own activation down before it exits, so the new connect never
+  // races a teardown of itself.
+  function switchTo(ssid) {
+    queuedSsid = ssid
+    cancelConnect()
+  }
+
+  function startConnectTo(ssid) {
+    var net = networkForSsid(ssid)
+    if (!net || net.connected) return
+    if (requiresCredentials(net.security) && !net.known) { openPasswordPrompt(ssid); return }
+    connectDirectly(ssid)
+  }
+
   function clearNetworkAction() {
     actionTimeout.stop()
     actionCancelFallback.stop()
@@ -958,6 +1006,9 @@ Panel {
 
   function failNetworkAction(network, reason) {
     if (!network || actionKind === "" || actionSsid !== (network.name || "")) return
+    // A cancel settles when the CLI exits, so a queued connect never starts
+    // while it still runs.
+    if (cancelRequested) return
     actionTimeout.stop()
     actionCancelFallback.stop()
     wifiActionFailDelay.stop()
@@ -1284,7 +1335,8 @@ Panel {
   function finishActionTimeout() {
     if (!root.actionKind) return
     var reason
-    if (root.actionKind === "connect") reason = Commons.I18n.t("network.timedOutConnecting")
+    if (root.actionKind === "connect")
+      reason = root.cancelRequested ? Commons.I18n.t("network.cancelled") : Commons.I18n.t("network.timedOutConnecting")
     else if (root.actionKind === "disconnect") reason = Commons.I18n.t("network.timedOutDisconnecting")
     else reason = Commons.I18n.t("network.timedOutForgetting")
     root.failureSsid = root.actionSsid
@@ -1462,7 +1514,11 @@ Panel {
           else root.activateSelected()
         }
       }
-      onCloseRequested: root.close()
+      onCloseRequested: {
+        // Esc stops a connect in flight before it closes the panel.
+        if (root.actionKind === "connect") root.cancelConnect()
+        else root.close()
+      }
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) {
         if (t === "r" || t === "R") root.refresh()
@@ -2034,6 +2090,7 @@ Panel {
     // Gate on the matching *Kind/*Reason being non-empty so a hidden-SSID
     // row (ssid == "") doesn't match the "" defaults of actionSsid etc.
     readonly property bool isBusy: root.actionKind !== "" && root.actionSsid === (net ? net.ssid : "")
+    readonly property bool isConnecting: isBusy && root.actionKind === "connect"
     readonly property bool isFailed: root.failureReason !== "" && root.failureSsid === (net ? net.ssid : "")
     readonly property bool isPasswordOpen: root.passwordSsid !== "" && root.passwordSsid === (net ? net.ssid : "")
 
@@ -2049,7 +2106,7 @@ Panel {
         // Background auto-connect retries fire this too; only reprompt for
         // the connect started from this panel. Checked before
         // failNetworkAction, which clears the action state.
-        var ours = root.actionKind === "connect" && root.actionSsid === (row.net.ssid || "")
+        var ours = root.actionKind === "connect" && !root.cancelRequested && root.actionSsid === (row.net.ssid || "")
         root.failNetworkAction(root.networkForSsid(row.net.ssid), reason)
         if (ours && root.shouldRepromptPassphrase(reason, row.requiresCredentials)) root.openPasswordPrompt(row.net.ssid)
       }
@@ -2093,7 +2150,7 @@ Panel {
       hoverEnabled: true
       acceptedButtons: Qt.LeftButton
       cursorShape: row.isPasswordOpen ? Qt.ArrowCursor : Qt.PointingHandCursor
-      enabled: !root.busy
+      enabled: !root.busy || root.actionKind === "connect"
 
       // Move the cursor here when the mouse enters; mouse leaving doesn't
       // clear it (so the cursor stays where the mouse last was and
@@ -2108,6 +2165,12 @@ Panel {
         root.focusSection = "wifi"
         root.selectedIndex = row.index
         root.wifiActionFocused = false
+        if (root.actionKind === "connect") {
+          // Another network was picked mid-connect: the current attempt stops
+          // and this one starts once it has. Its own row has the Cancel button.
+          if (!row.isConnecting && !row.isConnected) root.switchTo(row.net.ssid)
+          return
+        }
         if (row.isPasswordOpen) return
         if (row.isConnected) {
           root.disconnectRow(row.net.ssid)
@@ -2147,7 +2210,7 @@ Panel {
       // directly rather than reserving an invisible or misleading target.
       Item {
         id: rightAction
-        visible: row.requiresCredentials || row.canForget
+        visible: row.requiresCredentials || row.canForget || row.isConnecting
         width: Style.space(22)
         implicitHeight: lockIndicator.implicitHeight
         anchors.right: parent.right
@@ -2156,7 +2219,7 @@ Panel {
         Text {
           id: lockIndicator
           textFormat: Text.PlainText
-          visible: row.requiresCredentials || row.forgetVisible
+          visible: (row.requiresCredentials || row.forgetVisible) && !row.isConnecting
           width: parent.width
           anchors.verticalCenter: parent.verticalCenter
           horizontalAlignment: Text.AlignHCenter
@@ -2187,9 +2250,21 @@ Panel {
         }
 
         PanelToolTip {
-          visible: rightMouse.containsMouse || row.forgetFocused
+          visible: (rightMouse.containsMouse || row.forgetFocused) && !row.isConnecting
           text: Commons.I18n.t("network.forgetNetwork")
           fontFamily: root.bar.fontFamily
+        }
+
+        PanelActionButton {
+          anchors.centerIn: parent
+          visible: row.isConnecting
+          enabled: !root.cancelRequested
+          iconText: "✕"
+          fontSize: Style.font.bodySmall
+          tooltipText: Commons.I18n.t("network.cancelConnect")
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          onClicked: root.cancelConnect()
         }
       }
 
@@ -2220,7 +2295,6 @@ Panel {
           // so rows without status keep a tight one-line look.
           text: row.statusText
           visible: row.statusText !== ""
-          height: visible ? implicitHeight : 0
           color: row.statusColor
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.caption
