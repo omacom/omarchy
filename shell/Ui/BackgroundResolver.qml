@@ -28,7 +28,7 @@ Item {
   property color fillColor: Commons.Color.background
   property real focalX: 0.5
   property real focalY: 0.5
-  property real rasterScale: 1
+  property bool responsiveRaster: false
   // True once the current inputs have a published resolution (a fallback
   // counts: it means the resolution settled, not that an image exists).
   property bool ready: false
@@ -81,7 +81,9 @@ Item {
       resolvePending = true
       return
     }
-    startResolve()
+    // A single switch updates the path, version and screen bindings together.
+    // Resolve the settled request once, rather than launching stale renders.
+    Qt.callLater(startResolve)
   }
 
   function startResolve() {
@@ -110,7 +112,7 @@ Item {
     fillColor = Commons.Color.background
     focalX = 0.5
     focalY = 0.5
-    rasterScale = 1
+    responsiveRaster = false
     usedFallback = true
     ready = true
     resolveVersion += 1
@@ -144,7 +146,7 @@ Item {
     fillColor = parseFillColor(meta.fill_color)
     focalX = isFinite(Number(meta.focal_x)) ? Util.clamp(meta.focal_x, 0, 1) : 0.5
     focalY = isFinite(Number(meta.focal_y)) ? Util.clamp(meta.focal_y, 0, 1) : 0.5
-    rasterScale = meta.responsive_raster === true ? Math.max(1, devicePixelRatio) : 1
+    responsiveRaster = meta.responsive_raster === true
     usedFallback = false
     ready = true
     resolveVersion += 1

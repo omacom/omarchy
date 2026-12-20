@@ -274,7 +274,7 @@ resolve_fill_color() {
 FILL_COLOR=$(resolve_fill_color "$FILL_COLOR_SPEC")
 
 # An SVG selected for a known screen is rasterized once per
-# path/mtime/screen/fill/fill_color/svg_layout combination and served from the
+# content/screen/fill/fill_color/svg_layout combination and served from the
 # cache. A responsive SVG receives the screen itself as its viewport; other
 # SVGs retain their intrinsic aspect ratio and the normal fill behavior.
 bound_svg_target() {
@@ -303,16 +303,18 @@ bound_svg_target() {
   '
 }
 
-# Digest the asset tree, excluding the SVG itself. Hardlink staging changes
-# ctime/link counts, so use stable file identity and nanosecond modification time.
-sibling_digest() {
-  local dir="$1" self="$2" file
-  while IFS= read -r -d '' file; do
-    case $file in "$self") continue ;; esac
-    printf '%s\0%s\0' "${file#"$dir"/}" "$(stat -c '%y:%s:%i' -- "$file" 2>/dev/null)"
-  done < <(find "$dir" \( -type f -o -type l \) -print0 | sort -z) |
-    md5sum | cut -d ' ' -f 1
-}
+# Staging recreates files and timestamps. Hash relative names and contents,
+# not inodes or times. Record symlink targets without following them outside
+# the theme, and leave out the intro and loop videos, never SVG resources.
+sibling_digest() (
+  cd -- "$1" || exit 1
+  set -o pipefail
+  {
+    find . \( -path './intros' -o -path './loops' \) -prune -o -type f ! -samefile "$2" -print0 |
+      LC_ALL=C sort -z | xargs -0 -r md5sum --zero -- || exit 1
+    find . -type l -printf '%P\t%l\0' | LC_ALL=C sort -z
+  } | md5sum
+)
 
 # Bound a cache directory by entry count as well as age. Deletes the oldest
 # files past the cap, newest kept. Runs after the age prune so a just-written
@@ -352,9 +354,8 @@ rasterize_svg() {
   local target_w=${BASH_REMATCH[1]} target_h=${BASH_REMATCH[2]}
 
   content_digest=$(md5sum <"$svg") || return 1
-  siblings=$(sibling_digest "$(dirname "$svg")" "$svg")
-  # Rebuild older renders which did not preserve nested asset paths.
-  cache_key=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "svg-root-v5:$svg" "$content_digest" "${SCREEN_W}x${SCREEN_H}" "$FILL" "$FILL_COLOR" "$SVG_LAYOUT" "$MAX_SVG_RENDER_DIMENSION" "$MAX_SVG_RENDER_PIXELS" "$siblings" | md5sum)
+  siblings=$(sibling_digest "$BG_DIR" "$svg") || return 1
+  cache_key=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "svg-root-v6:${svg##*/}" "$content_digest" "${SCREEN_W}x${SCREEN_H}" "$FILL" "$FILL_COLOR" "$SVG_LAYOUT" "$MAX_SVG_RENDER_DIMENSION" "$MAX_SVG_RENDER_PIXELS" "$siblings" | md5sum)
   cache_key=${cache_key%% *}
   cache_file="$cache_dir/$cache_key.png"
 
@@ -461,7 +462,7 @@ fi
 # Edge backdrops preserve a fitted composition over the dominant colour around
 # the resolved asset's perimeter. Sampling happens after per-screen variant
 # selection and SVG rasterization, so each monitor measures the pixels it will
-# actually display. The result is cached by path, precise file identity, and alpha fallback;
+# actually display. The result is cached by image content and alpha fallback;
 # an unreadable or mixed-edge image simply keeps the declared fill_color.
 sample_edge_color() {
   local image="$1"
@@ -471,11 +472,11 @@ sample_edge_color() {
   if [[ -n $SCREEN && ${SELECTED,,} == *.svg ]]; then
     # Generated raster paths already hash the SVG, relative assets and viewport.
     # Their timestamps are touched for eviction, not because pixels changed.
-    identity="content-keyed-svg"
+    identity="svg:${image##*/}"
   else
-    identity=$(stat -Lc '%d:%i:%s:%y:%z' "$image" 2>/dev/null) || return 1
+    identity=$(md5sum <"$image") || return 1
   fi
-  cache_key=$(printf '%s\t%s\t%s' "$image" "$identity" "$FILL_COLOR" | md5sum)
+  cache_key=$(printf '%s\t%s' "$identity" "$FILL_COLOR" | md5sum)
   cache_key=${cache_key%% *}
   cache_file="$cache_dir/$cache_key"
 
@@ -539,6 +540,7 @@ if [[ $OUTPUT == "fields" ]]; then
   printf 'fill_color\t%s\n' "$(strip_controls "$FILL_COLOR")"
   printf 'focal_x\t%s\n' "$FOCAL_X"
   printf 'focal_y\t%s\n' "$FOCAL_Y"
+  printf 'responsive_raster\t%s\n' "$RESPONSIVE_RASTER"
 else
   printf '{"path":"%s","canonical":"%s","fill":"%s","backdrop":"%s","fill_color":"%s","focal_x":%s,"focal_y":%s,"responsive_raster":%s}\n' \
     "$(json_escape "$RESOLVED")" "$(json_escape "$CANONICAL")" "$FILL" "$BACKDROP" \
