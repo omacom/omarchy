@@ -101,11 +101,18 @@ EOF
   chmod 600 "$USB_LOCK_DIR/daemon.conf"
 }
 
-usb_lock_rules() {
+# Keep explicit per-boot approvals separately from automatic lock snapshots
+# so they can be forgotten without offering to revoke ordinary boot input.
+usb_lock_explicit_rules() {
   local file
-  for file in "$USB_LOCK_TRUST/approved.conf" "$USB_LOCK_DIR/session.conf"; do
+  for file in "$USB_LOCK_TRUST/approved.conf" "$USB_LOCK_DIR/approved.conf"; do
     if [[ -f $file ]]; then cat "$file" || return 1; fi
   done
+}
+
+usb_lock_rules() {
+  usb_lock_explicit_rules || return 1
+  if [[ -f $USB_LOCK_DIR/session.conf ]]; then cat "$USB_LOCK_DIR/session.conf"; fi
 }
 
 usb_lock_capture() {
@@ -182,6 +189,9 @@ usb_lock_change() {
   else
     # Both modes retain unlock admission until reboot, even while a device is
     # disconnected. Repeated unlocks must not approve later optional arrivals.
+    # A controller behind a blocked PCIe tunnel can enumerate only after Bolt
+    # authorizes it. Those USB children have no verifiable pre-unlock identity:
+    # review them individually rather than admitting a second inventory.
     if [[ $first == "# locked" || ( -e $USB_LOCK_APPROVAL && $first != "# approval" ) ]]; then
       if ! systemctl is-active --quiet "$USB_LOCK_SERVICE"; then
         systemctl reset-failed "$USB_LOCK_SERVICE" || return 1
@@ -320,7 +330,8 @@ usb_lock_disable() {
   usb_lock_restore_defaults || return 1
   install -Dm644 /dev/null "$USB_LOCK_DISABLED" || return 1
   rm -f "$USB_LOCK_ENABLED" || return 1
-  rm -f "$USB_LOCK_APPROVAL" "$USB_LOCK_DIR/rules.conf" "$USB_LOCK_DIR/daemon.conf" "$USB_LOCK_DIR/session.conf" "$USB_LOCK_DIR/denied-before-lock.conf"
+  rm -f "$USB_LOCK_APPROVAL" "$USB_LOCK_DIR/rules.conf" "$USB_LOCK_DIR/daemon.conf" \
+    "$USB_LOCK_DIR/session.conf" "$USB_LOCK_DIR/approved.conf" "$USB_LOCK_DIR/denied-before-lock.conf"
 }
 
 usb_lock_require_approval() {
@@ -339,32 +350,38 @@ usb_lock_require_approval() {
 
 usb_lock_approve() {
   local choice=$1 id=$2 expected=$3 generation=$4 current portable rules destination
-  [[ $choice == "always" ]] || return 64
-  [[ $id =~ ^[0-9]+$ && $generation =~ ^[0-9a-f]{32}$ && $expected == "block "* ]] || return 64
+  [[ $choice == "always" || $choice == "session" ]] || return 64
+  [[ $id =~ ^[0-9]+$ && $generation =~ ^[0-9a-f]{32}$ && $expected == "block "* && $expected != *$'\n'* ]] || return 64
   (( ${#expected} <= 16384 )) || return 64
   usb_lock_require_approval || return 1
-  [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]] || return 1
   current=$(usbguard list-devices --blocked) || return 1
   grep -Fqx -- "$id: $expected" <<<"$current" || return 1
   portable=$(usb_lock_portable_rule "$expected") || return 1
   usbguard-rule-parser "$portable" >/dev/null || return 1
-  install -d -m 700 "$USB_LOCK_TRUST" || return 1
-  destination=$USB_LOCK_TRUST/approved.conf
+  # Apply the full connection-specific rule first. A vanished or replaced
+  # device must not leave a portable grant for a later connection.
+  [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]] || return 1
+  usbguard allow-device "$expected" || return 1
+  current=$(usbguard list-devices --allowed) || return 1
+  grep -Fqx -- "$id: allow ${expected#block }" <<<"$current" || return 1
+  [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]] || return 1
+  if [[ $choice == "always" ]]; then
+    install -d -m 700 "$USB_LOCK_TRUST" || return 1
+    destination=$USB_LOCK_TRUST/approved.conf
+  else
+    destination=$USB_LOCK_DIR/approved.conf
+  fi
   { if [[ -e $destination ]]; then cat "$destination" || return 1; fi; printf '%s\n' "$portable"; } |
     usb_lock_save_rules "$destination" || return 1
   rules=$(usb_lock_rules) || return 1
   printf '# approval\n%s\n' "$rules" | usb_lock_write_policy || return 1
   # Update the live daemon without changing its invocation/device identifiers.
-  usbguard append-rule --temporary "$portable" >/dev/null || return 1
-  usbguard allow-device "$expected" || return 1
-  current=$(usbguard list-devices --allowed) || return 1
-  grep -Fqx -- "$id: allow ${expected#block }" <<<"$current"
+  usbguard append-rule --temporary "$portable" >/dev/null
 }
 
 usb_lock_list_approved() {
   local rules rule token
-  [[ -e $USB_LOCK_TRUST/approved.conf ]] || return 0
-  rules=$(cat "$USB_LOCK_TRUST/approved.conf") || return 1
+  rules=$(usb_lock_explicit_rules | sort -u) || return 1
   while IFS= read -r rule; do
     [[ -n $rule ]] || continue
     token=$(printf '%s' "$rule" | sha256sum) || return 1
@@ -386,7 +403,7 @@ usb_lock_without_rule() {
 }
 
 usb_lock_forget() {
-  local token=$1 inventory line rule="" rules session=""
+  local token=$1 inventory line rule="" rules session="" file
   [[ $token =~ ^[0-9a-f]{64}$ ]] || return 64
   usb_lock_require_approval recover || return 1
   inventory=$(usb_lock_list_approved) || return 1
@@ -404,6 +421,8 @@ usb_lock_forget() {
   systemctl reset-failed "$USB_LOCK_SERVICE" || return 1
   systemctl restart "$USB_LOCK_SERVICE" || return 1
   usb_lock_wait_ready || return 1
-  rules=$(cat "$USB_LOCK_TRUST/approved.conf") || return 1
-  usb_lock_without_rule "$rule" <<<"$rules" | usb_lock_save_rules "$USB_LOCK_TRUST/approved.conf"
+  for file in "$USB_LOCK_DIR/approved.conf" "$USB_LOCK_TRUST/approved.conf"; do
+    [[ -f $file ]] || continue
+    usb_lock_without_rule "$rule" <"$file" | usb_lock_save_rules "$file" || return 1
+  done
 }

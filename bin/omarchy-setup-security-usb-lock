@@ -5,7 +5,8 @@
 
 set -euo pipefail
 echo "USB and Thunderbolt protection while locked is on by default. Boot input works normally."
-echo "Unlocking automatically allows devices plugged in while locked, in either mode."
+echo "Unlocking automatically allows new devices visible at unlock, in either mode."
+echo "In approval mode, USB devices first detected after a dock unlocks need separate approval."
 echo "A malicious device left connected can therefore attack when you unlock."
 echo "Keep an existing keyboard available: a new keyboard cannot unlock the screen."
 echo
@@ -17,7 +18,7 @@ case "$mode" in
   *) exit 0 ;;
 esac
 omarchy-shell lock status >/dev/null
-omarchy-pkg-add usbguard
+omarchy-pkg-add usbguard bolt
 # Start the packaged watcher before enabling the approval mode. A missing UI
 # must not leave USBGuard denying new devices without a way to review them.
 systemctl --user daemon-reload

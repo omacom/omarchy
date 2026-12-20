@@ -32,7 +32,7 @@ if (( EUID == 0 )) || [[ " $(id -Gn) " == *" wheel "* ]]; then
       exit 75
     fi
   done
-  omarchy-pkg-add usbguard
+  omarchy-pkg-add usbguard bolt
   sudo /usr/bin/omarchy-usb-lock-admin defaults
 fi
 

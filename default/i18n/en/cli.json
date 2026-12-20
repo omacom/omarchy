@@ -147,6 +147,7 @@
   "deviceProtection.disable": "Disable USB and Thunderbolt protection?",
   "deviceProtection.locked": "While locked (default)",
   "deviceProtection.title": "USB and Thunderbolt protection",
+  "devices.allowUntilReboot": "Allow until reboot",
   "devices.alwaysAllow": "Always allow",
   "devices.forgetApproved": "Forget an approved device",
   "devices.keepBlocked": "Keep blocked",

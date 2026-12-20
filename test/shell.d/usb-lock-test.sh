@@ -27,6 +27,9 @@ usbguard() {
     return
   elif [[ $1 == "allow-device" ]]; then
     local line
+    if [[ $failure == "replaced" ]]; then
+      sed -i 's/Dock keyboard/Replacement/' "$device_inventory_file"
+    fi
     while IFS= read -r line; do
       if [[ ${line#*: } == "$2" ]]; then
         printf '%s: allow %s\n' "${line%%:*}" "${2#block }"
@@ -251,6 +254,48 @@ usb_lock_change unlock >/dev/null
 pass "optional unlocked protection admits locked arrivals only and preserves earlier denials"
 
 generation=0123456789abcdef0123456789abcdef
+# The dock controller appeared only after the PCIe tunnel opened. There is
+# no evidence its children were connected before the unlock inventory.
+(
+  USB_LOCK_DIR=$scratch/dock-runtime
+  device_inventory_file=$scratch/dock-devices
+  usb_lock_prepare
+  printf '2: block id 2222:2222 name "Already denied"\n' >"$device_inventory_file"
+  usb_lock_change unlock >/dev/null
+  usb_lock_change lock >/dev/null
+  usb_lock_change unlock >/dev/null
+  dock='block id 5555:5555 name "Dock keyboard" via-port "4-1"'
+  printf '5: %s\n6: block id 6666:6666 name "Other port"\n' "$dock" >>"$device_inventory_file"
+  usb_lock_change unlock >/dev/null
+  if grep -Eq 'Dock keyboard|Other port|Already denied' "$scratch/loaded"; then fail "late discovery widened unlocked approval"; fi
+  if usb_lock_approve session 5 "$dock" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; then fail "temporary approval accepted a stale generation"; fi
+  failure=replaced
+  if usb_lock_approve session 5 "$dock" "$generation"; then fail "temporary approval accepted a replacement"; fi
+  [[ -z $(usb_lock_list_approved) ]] || fail "a replaced device left a reusable grant"
+  failure=""
+  sed -i 's/Replacement/Dock keyboard/' "$device_inventory_file"
+  usb_lock_approve session 5 "$dock" "$generation" || fail "cannot temporarily allow the selected USB child"
+  [[ ! -e $USB_LOCK_TRUST/approved.conf ]] || fail "temporary USB approval wrote permanent consent"
+  grep -Fqx '5: allow id 5555:5555 name "Dock keyboard" via-port "4-1"' "$device_inventory_file" || fail "selected USB device stayed blocked"
+  inventory=$(usb_lock_list_approved)
+  token=${inventory%%$'\t'*}
+  sed -i '/Dock keyboard/d' "$device_inventory_file"
+  usb_lock_change lock >/dev/null
+  grep -Fqx 'allow id 5555:5555 name "Dock keyboard"' "$scratch/loaded" || fail "temporary USB approval lost on disconnect and lock"
+  if grep -Eq 'Other port|Already denied' "$scratch/loaded"; then fail "temporary approval included another device"; fi
+  if usb_lock_approve session 6 'block id 6666:6666 name "Other port"' "$generation"; then fail "temporary approval during a lock"; fi
+  usb_lock_change unlock >/dev/null
+  (
+    USB_LOCK_DIR=$scratch/next-boot
+    usb_lock_prepare
+    [[ -z $(usb_lock_list_approved) && -z $(usb_lock_rules) ]] || fail "temporary approval survived fresh boot state"
+  )
+  usb_lock_forget "$token" || fail "temporary approval cannot be forgotten"
+  usb_lock_change lock >/dev/null
+  if grep -q 'Dock keyboard' "$scratch/loaded"; then fail "forgotten temporary approval returned"; fi
+)
+pass "late dock USB needs explicit temporary approval, bound to one live identity until forgotten or reboot"
+
 rule='block id 4444:4444 name "Later unlocked arrival"'
 if usb_lock_approve always 4 "$rule" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; then fail "a stale daemon invocation must reject approval"; fi
 if usb_lock_approve always 3 "$rule" "$generation"; then fail "a mismatched device snapshot must reject approval"; fi
@@ -265,10 +310,10 @@ grep -Fqx 'allow id 4444:4444 name "Later unlocked arrival"' "$USB_LOCK_TRUST/ap
 usb_lock_change lock >/dev/null
 if usb_lock_approve always 2 'block id 2222:2222 name "Already denied"' "$generation"; then fail "locked policy must reject interactive approvals"; fi
 usb_lock_change unlock >/dev/null
-if usb_lock_approve session 2 'block id 2222:2222 name "Already denied"' "$generation"; then fail "manual temporary approval must no longer be accepted"; fi
+if usb_lock_approve unknown 2 'block id 2222:2222 name "Already denied"' "$generation"; then fail "unknown approval choices must be rejected"; fi
 grep -q 'Arrived while locked' "$USB_LOCK_DIR/session.conf" || fail "automatic unlock allowance must survive daemon restarts"
 ! grep -q 'Arrived while locked' "$USB_LOCK_TRUST/approved.conf" || fail "automatic unlock allowance became permanent"
-pass "explicit approvals are permanent; automatic allowances stay temporary"
+pass "Always allow saves permanent consent; automatic allowances stay temporary"
 
 approved='allow id 4444:4444 name "Later unlocked arrival"'
 token=$(printf '%s' "$approved" | sha256sum)

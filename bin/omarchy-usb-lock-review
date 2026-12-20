@@ -63,9 +63,10 @@ id=${BASH_REMATCH[1]} rule=${BASH_REMATCH[2]}
 echo "Device names and identities can be forged. Approve only a device you recognize."
 choice=$(gum choose --label-delimiter $'\t' \
     "$(omarchy-i18n devices.alwaysAllow)"$'\talways' \
+    "$(omarchy-i18n devices.allowUntilReboot)"$'\tsession' \
     "$(omarchy-i18n devices.keepBlocked)"$'\tblocked') || exit 0
-[[ $choice == "always" ]] || exit 0
-if sudo /usr/bin/omarchy-usb-lock-approve always "$id" "$rule" "$generation"; then
+[[ $choice == "always" || $choice == "session" ]] || exit 0
+if sudo /usr/bin/omarchy-usb-lock-approve "$choice" "$id" "$rule" "$generation"; then
   echo "USB device approved."
 else
   echo "Approval was not confirmed. The device or screen policy may have changed. Open USB Devices to review again." >&2
