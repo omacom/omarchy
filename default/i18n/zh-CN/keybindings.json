@@ -1,7 +1,6 @@
 {
   "Activity": "活动",
   "Agent": "智能体",
-  "Agent dialogue": "智能体对话",
   "Agents": "智能体",
   "Amap": "Amap",
   "Apps": "应用",
@@ -112,6 +111,7 @@
   "Next workspace": "下一个工作区",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy 菜单",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "打开通知历史",
   "Passwords": "密码",

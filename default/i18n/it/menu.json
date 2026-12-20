@@ -1538,7 +1538,7 @@
     "label": "Alone dell'eclissi"
   },
   "setup.default.voice": {
-    "label": "Voce",
+    "label": "Omavoice",
     "title": "Voce predefinita"
   },
   "setup.default.voice.woman": {

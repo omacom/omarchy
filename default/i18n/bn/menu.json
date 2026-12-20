@@ -1538,7 +1538,7 @@
     "label": "গ্রহণের প্রভা"
   },
   "setup.default.voice": {
-    "label": "ভয়েস",
+    "label": "Omavoice",
     "title": "ডিফল্ট ভয়েস"
   },
   "setup.default.voice.woman": {

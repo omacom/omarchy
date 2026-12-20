@@ -1538,7 +1538,7 @@
     "label": "Halo pomrčine"
   },
   "setup.default.voice": {
-    "label": "Glas",
+    "label": "Omavoice",
     "title": "Zadani glas"
   },
   "setup.default.voice.woman": {

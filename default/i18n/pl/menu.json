@@ -1538,7 +1538,7 @@
     "label": "Halo zaćmienia"
   },
   "setup.default.voice": {
-    "label": "Głos",
+    "label": "Omavoice",
     "title": "Domyślny głos"
   },
   "setup.default.voice.woman": {

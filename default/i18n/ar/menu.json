@@ -1538,7 +1538,7 @@
     "label": "هالة الكسوف"
   },
   "setup.default.voice": {
-    "label": "الصوت",
+    "label": "Omavoice",
     "title": "الصوت الافتراضي"
   },
   "setup.default.voice.woman": {

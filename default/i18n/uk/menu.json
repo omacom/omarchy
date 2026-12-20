@@ -1538,7 +1538,7 @@
     "label": "Ореол затемнення"
   },
   "setup.default.voice": {
-    "label": "Голос",
+    "label": "Omavoice",
     "title": "Типовий голос"
   },
   "setup.default.voice.woman": {

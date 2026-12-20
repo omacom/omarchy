@@ -1538,7 +1538,7 @@
     "label": "Ореол на затъмнение"
   },
   "setup.default.voice": {
-    "label": "Глас",
+    "label": "Omavoice",
     "title": "Глас по подразбиране"
   },
   "setup.default.voice.woman": {

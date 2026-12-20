@@ -1538,7 +1538,7 @@
     "label": "エクリプスヘイロー"
   },
   "setup.default.voice": {
-    "label": "音声",
+    "label": "Omavoice",
     "title": "デフォルトの音声"
   },
   "setup.default.voice.woman": {

@@ -1538,7 +1538,7 @@
     "label": "Άλως έκλειψης"
   },
   "setup.default.voice": {
-    "label": "Φωνή",
+    "label": "Omavoice",
     "title": "Προεπιλεγμένη φωνή"
   },
   "setup.default.voice.woman": {

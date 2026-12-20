@@ -1538,7 +1538,7 @@
     "label": "Fogyatkozási fénykör"
   },
   "setup.default.voice": {
-    "label": "Hang",
+    "label": "Omavoice",
     "title": "Alapértelmezett hang"
   },
   "setup.default.voice.woman": {

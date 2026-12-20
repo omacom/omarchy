@@ -1538,7 +1538,7 @@
     "label": "Förmörkelsehalo"
   },
   "setup.default.voice": {
-    "label": "Röst",
+    "label": "Omavoice",
     "title": "Standardröst"
   },
   "setup.default.voice.woman": {

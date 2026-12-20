@@ -1,7 +1,6 @@
 {
   "Activity": "ක්‍රියාකාරකම්",
   "Agent": "ඒජන්ට්",
-  "Agent dialogue": "ඒජන්ට් සංවාදය",
   "Agents": "ඒජන්ට්වරු",
   "Amap": "Amap",
   "Apps": "යෙදුම්",
@@ -112,6 +111,7 @@
   "Next workspace": "ඊළඟ වැඩබිම",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy මෙනුව",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "දැනුම්දීම් ඉතිහාසය විවෘත කරන්න",
   "Passwords": "මුරපද",

@@ -1538,7 +1538,7 @@
     "label": "Finsternis-Halo"
   },
   "setup.default.voice": {
-    "label": "Stimme",
+    "label": "Omavoice",
     "title": "Standardstimme"
   },
   "setup.default.voice.woman": {

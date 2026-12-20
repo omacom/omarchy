@@ -1538,7 +1538,7 @@
     "label": "Halo mrka"
   },
   "setup.default.voice": {
-    "label": "Glas",
+    "label": "Omavoice",
     "title": "Privzeti glas"
   },
   "setup.default.voice.woman": {

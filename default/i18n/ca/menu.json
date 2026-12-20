@@ -1538,7 +1538,7 @@
     "label": "Halo d'eclipsi"
   },
   "setup.default.voice": {
-    "label": "Veu",
+    "label": "Omavoice",
     "title": "Veu predeterminada"
   },
   "setup.default.voice.woman": {

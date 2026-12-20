@@ -134,7 +134,7 @@ def brain_choices() -> dict[str, BrainPreference]:
 def choose_brain(current: BrainPreference) -> BrainPreference | None:
   choices = brain_choices()
   selected = [label for label, item in choices.items() if (item.route, item.provider) == (current.route, current.provider)]
-  command = ["omarchy-menu-select", "Voice Brain", *choices]
+  command = ["omarchy-menu-select", "Omavoice Brain", *choices]
   if selected:
     command.extend(["--", "--selected", selected[0]])
   result = subprocess.run(command, capture_output=True, text=True)

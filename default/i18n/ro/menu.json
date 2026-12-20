@@ -1538,7 +1538,7 @@
     "label": "Halo de eclipsă"
   },
   "setup.default.voice": {
-    "label": "Voce",
+    "label": "Omavoice",
     "title": "Voce implicită"
   },
   "setup.default.voice.woman": {

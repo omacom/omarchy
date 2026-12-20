@@ -1538,7 +1538,7 @@
     "label": "هالهٔ کسوف"
   },
   "setup.default.voice": {
-    "label": "صدا",
+    "label": "Omavoice",
     "title": "صدای پیش‌فرض"
   },
   "setup.default.voice.woman": {

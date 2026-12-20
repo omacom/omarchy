@@ -1538,7 +1538,7 @@
     "label": "Halo zatmění"
   },
   "setup.default.voice": {
-    "label": "Hlas",
+    "label": "Omavoice",
     "title": "Výchozí hlas"
   },
   "setup.default.voice.woman": {
