@@ -62,9 +62,15 @@ elif omarchy-hw-nvidia; then
 options nvidia_drm modeset=1
 EOF
 
-  # Configure mkinitcpio for early loading
+  # Configure mkinitcpio for early loading. On a hybrid laptop the iGPU has to
+  # bind first, or NVIDIA claims /dev/dri/renderD128 and default VA-API misses
+  # the display GPU.
   mkdir -p /etc/mkinitcpio.conf.d
-  cat > /etc/mkinitcpio.conf.d/nvidia.conf <<'EOF'
-MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)
-EOF
+  nvidia_modules="nvidia nvidia_modeset nvidia_uvm nvidia_drm"
+  igpu_modules=""
+  if omarchy-hw-hybrid-gpu; then
+    omarchy-hw-pci --class 03 8086:* && igpu_modules+="i915 "
+    omarchy-hw-pci --class 03 1002:* && igpu_modules+="amdgpu "
+  fi
+  printf 'MODULES+=(%s%s)\n' "$igpu_modules" "$nvidia_modules" >/etc/mkinitcpio.conf.d/nvidia.conf
 fi
