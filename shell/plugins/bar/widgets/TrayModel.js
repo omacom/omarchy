@@ -58,6 +58,31 @@ function activatesOnDoubleClick(item) {
   return !!item && !item.onlyMenu && String(item.id || "").indexOf("wine-") === 0
 }
 
+// Quickshell can keep a StatusNotifierItem after the watcher has already
+// dropped it, which happens when an app with two tray items on one connection
+// exits and only the last unregister is signalled. An item whose id or title
+// is absent from the watcher's current list is stale.
+function itemStillRegistered(item, registered) {
+  if (!registered || registered.length === 0) return true
+  var id = String(item && item.id || "")
+  var title = String(item && (item.title || item.tooltipTitle) || "")
+  for (var i = 0; i < registered.length; i++) {
+    var entry = String(registered[i] || "")
+    if (id && entry.indexOf(id) !== -1) return true
+    if (title && entry.toLowerCase().indexOf(title.toLowerCase()) !== -1) return true
+  }
+  return false
+}
+
+function parseRegisteredItems(text) {
+  var matches = String(text || "").match(/"[^"]+"/g) || []
+  var items = []
+  for (var i = 0; i < matches.length; i++) {
+    items.push(matches[i].slice(1, -1))
+  }
+  return items
+}
+
 // The stretch of the tray section, from `start` and `length` long along the
 // bar, that the drawer's clip, from `clipStart` and `clipLength` long, shows:
 // { start, length }, or null while it shows none of it. An empty section
@@ -80,6 +105,8 @@ if (typeof module !== "undefined") {
     entryId: entryId,
     layoutHasWidget: layoutHasWidget,
     ownedByOmarchy: ownedByOmarchy,
-    activatesOnDoubleClick: activatesOnDoubleClick
+    activatesOnDoubleClick: activatesOnDoubleClick,
+    itemStillRegistered: itemStillRegistered,
+    parseRegisteredItems: parseRegisteredItems
   }
 }

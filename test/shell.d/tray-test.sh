@@ -33,6 +33,11 @@ assert(tray.activatesOnDoubleClick({ id: 'wine-0x200d4-0' }), 'a double-click ac
 assert(!tray.activatesOnDoubleClick({ id: 'qbittorrent' }), 'a double-click activates a native item once')
 assert(!tray.activatesOnDoubleClick({ id: 'wine-0x200d4-0', onlyMenu: true }), 'a double-click on a menu-only Wine item activates nothing more')
 
+assert(tray.itemStillRegistered({ id: 'epistles' }, []), 'an unread watcher list keeps every tray item')
+assert(tray.itemStillRegistered({ id: 'epistles' }, [':1.42/org/ayatana/NotificationItem/epistles']), 'a registered tray item stays visible')
+assert(!tray.itemStillRegistered({ id: 'epistles' }, [':1.7/org/ayatana/NotificationItem/dropbox']), 'a tray item the watcher already dropped is hidden')
+assertDeepEqual(tray.parseRegisteredItems('as 2 ":1.42/org/ayatana/NotificationItem/main" ":1.42/org/ayatana/NotificationItem/calendar"'), [':1.42/org/ayatana/NotificationItem/main', ':1.42/org/ayatana/NotificationItem/calendar'], 'the watcher list parser reads every registered item')
+
 // The bar outlines as much of the tray section as the sliding drawer shows,
 // never past the drawer.
 assertDeepEqual(tray.shownSpan(0, 100, 20, 30), { start: 20, length: 30 }, 'a section inside the open drawer shows whole')

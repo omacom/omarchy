@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Io
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
@@ -203,12 +204,48 @@ BarWidget {
     return TrayModel.ownedByOmarchy(item, layout)
   }
 
+  property var registeredTrayItems: []
+
+  Process {
+    id: registeredTrayProbe
+    command: ["busctl", "--user", "get-property", "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher", "RegisteredStatusNotifierItems"]
+    running: true
+    stdout: StdioCollector {
+      id: registeredTrayOutput
+      waitForEnd: true
+    }
+    onExited: function(exitCode) {
+      if (exitCode === 0) root.registeredTrayItems = TrayModel.parseRegisteredItems(registeredTrayOutput.text)
+    }
+  }
+
+  Timer {
+    interval: 2000
+    running: true
+    repeat: true
+    onTriggered: registeredTrayProbe.running = true
+  }
+
   function bucket(category) {
     var values = SystemTray.items.values
+    var registered = root.registeredTrayItems
+    // If none of the live items match the watcher list, the ids are a
+    // different shape and hiding them would empty the tray.
+    if (registered.length > 0) {
+      var matched = false
+      for (var j = 0; j < values.length; j++) {
+        if (TrayModel.itemStillRegistered(values[j], registered)) {
+          matched = true
+          break
+        }
+      }
+      if (!matched) registered = []
+    }
     var result = []
     for (var i = 0; i < values.length; i++) {
       var item = values[i]
       if (item.status === Status.Passive) continue
+      if (!TrayModel.itemStillRegistered(item, registered)) continue
       if (ownedByOmarchy(item)) continue
       if (category === "all") {
         result.push(item)
