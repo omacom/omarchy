@@ -149,18 +149,24 @@ looks_wedged() {
     rfkill_blocked "$dev" && continue
     case $state in
       connected*)
-        type=$(iface_type "$dev")
-        if [[ -z $type ]]; then
-          kernel_responsive "$dev" || wedged_devices+=("$dev")
-        elif [[ $type == "managed" ]]; then
-          if kernel_link_up "$dev"; then
-            # A new station association, not merely a responsive driver or a
-            # connecting poll, ends this adapter's recovery episode.
-            unset 'last_reload[$dev]' 'reloads_this_wedge[$dev]' 'notified_this_wedge[$dev]' 'gave_up_this_wedge[$dev]'
-          else
-            wedged_devices+=("$dev")
-          fi
-        fi
+        type=$(iface_type "$dev") || type=""
+        case $type in
+          "")
+            kernel_responsive "$dev" || wedged_devices+=("$dev")
+            continue
+            ;;
+          managed)
+            if ! kernel_link_up "$dev"; then
+              wedged_devices+=("$dev")
+              continue
+            fi
+            ;;
+          AP | IBSS | mesh | "mesh point") ;;
+          *) continue ;;
+        esac
+        # Connected non-stations have no station link to check. A successful
+        # type query confirms recovery only once NM reports them connected.
+        unset 'last_reload[$dev]' 'reloads_this_wedge[$dev]' 'notified_this_wedge[$dev]' 'gave_up_this_wedge[$dev]'
         ;;
       unavailable)
         kernel_responsive "$dev" || wedged_devices+=("$dev")

@@ -527,3 +527,20 @@ MAX_RELOADS=1 run_loop 11
    $(grep -c '^notify -g ' "$tmp_dir/calls") == 2 )) ||
   fail "retry and notification budgets must reset only after a confirmed link" "$(cat "$tmp_dir/calls")"
 pass "reconnecting preserves the cooldown and retry cap until the link is up"
+
+# The same two hangs, but only a connected AP/IBSS/mesh type query proves
+# recovery at poll 9. The responsive but unavailable poll 6 must not count.
+cat >"$tmp_dir/bin/iw" <<'STUB'
+#!/bin/bash
+case $(<"$POLL_FILE") in
+  3 | 6 | 9) printf 'type %s\n' "$IW_TYPE" ;;
+  *) exit 1 ;;
+esac
+STUB
+for type in AP IBSS "mesh point"; do
+  printf 0 >"$POLL_FILE"
+  IW_TYPE="$type" MAX_RELOADS=1 run_loop 11
+  (( $(restart_count) == 2 && $(grep -c '^notify -g ' "$tmp_dir/calls") == 2 )) ||
+    fail "a recovered $type must get a new retry budget" "$(cat "$tmp_dir/calls")"
+done
+pass "a confirmed hotspot, ad-hoc or mesh recovery resets its own episode"
