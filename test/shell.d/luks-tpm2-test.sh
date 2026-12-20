@@ -543,16 +543,19 @@ pass "interrupted disable resumes after the TPM2 slot is gone"
 
 # Keep the disable state when the staged file cannot be removed.
 reset_fixture
+export XDG_STATE_HOME="$test_tmp/staged-cleanup-state"
+custom_rk="$XDG_STATE_HOME/omarchy/disk-recovery-key"
 printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice || fail "enroll before testing staged key cleanup"
-chmod 500 "${rk_staged%/*}"
+chmod 500 "${custom_rk%/*}"
 rc=0
 printf 'my-disk-passphrase\0' | run_cmd disable --clear-staged-for alice 2>/dev/null || rc=$?
-chmod 700 "${rk_staged%/*}"
+chmod 700 "${custom_rk%/*}"
 (( rc != 0 )) && run_cmd --disabling || fail "a failed staged key removal leaves disable retryable"
-[[ -f $rk_staged ]] || fail "the fixture must retain the staged file when removal fails"
+[[ -f $custom_rk ]] || fail "the fixture must retain the staged file when removal fails"
 printf 'my-disk-passphrase\0' | run_cmd disable --clear-staged-for alice || fail "retry after staged key removal failed"
-[[ ! -e $rk_staged ]] || fail "retry removes the staged key"
-pass "disable retries a failed staged recovery key removal"
+[[ ! -e $custom_rk ]] || fail "retry removes the staged key"
+unset XDG_STATE_HOME
+pass "disable retries a failed staged recovery key removal with a custom state directory"
 
 # 2g. omarchy-security-tpm interactive enable/disable and status
 SEC_SCRIPT="$ROOT/bin/omarchy-security-tpm"

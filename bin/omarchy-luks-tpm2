@@ -386,7 +386,7 @@ clear_staged_recovery_key_for_user() {
     for d in "$dir" "$default_dir"; do
       dst="${d}/disk-recovery-key"
       if [[ -f $dst && ! -L $dst ]]; then
-        rm -f -- "$dst" && sync -f "$d"
+        rm -f -- "$dst" && sync -f "$d" || return 1
       fi
     done
     return
@@ -405,7 +405,7 @@ clear_staged_recovery_key_for_user() {
       [ -n "$dir" ] || continue
       dst="$dir/disk-recovery-key"
       if [ -f "$dst" ] && [ ! -L "$dst" ]; then
-        rm -f -- "$dst" && sync -f "$dir"
+        rm -f -- "$dst" && sync -f "$dir" || exit 1
       fi
     done
   ' _ "$dir" "$default_dir"
