@@ -22,12 +22,13 @@ case $(type -P "$1") in
 esac
 shift
 
-# A data directory from the environment or command line belongs to another
-# browser, and a cold launch (no live socket) can exit before reading flags.
+# A data directory or wrapper env flags belong to another launch, and a cold
+# launch (no live socket) can exit before reading flags.
 [[ -z ${CHROME_USER_DATA_DIR:-}${CHROME_CONFIG_HOME:-} ]] || exit 1
+[[ $profile != "chromium" || -z ${CHROMIUM_USER_FLAGS:-} ]] || exit 1
 
 for arg in "$@"; do
-  [[ $arg == --user-data-dir* ]] && exit 1
+  [[ $arg == --user-data-dir* || $arg == -user-data-dir* ]] && exit 1
 done
 
 # The socket lives in a /tmp dir, which another user could recreate once a
@@ -37,11 +38,14 @@ socket="$config/$profile/SingletonSocket"
 
 # The running browser already has the process-wide startup flags from the flags
 # file. Any other flag there may be meant for each launch, so leave those to
-# the launcher.
+# the launcher. Only whole-line comments are skipped: browser wrappers do not
+# treat mid-line # as a comment, so stripping from # would hide later flags.
 for file in "/etc/$flags" "$config/$flags"; do
   [[ -r $file ]] || continue
   while IFS= read -r line || [[ -n $line ]]; do
-    read -ra words <<<"${line%%#*}"
+    line=${line%$'\r'}
+    [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+    read -ra words <<<"$line"
     for word in "${words[@]}"; do
       case $word in
       --ozone-platform=* | --ozone-platform-hint=* | --password-store=* | \

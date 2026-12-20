@@ -24,6 +24,7 @@ fi
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+unset CHROME_USER_DATA_DIR CHROME_CONFIG_HOME CHROMIUM_USER_FLAGS
 export XDG_CONFIG_HOME="$test_tmp/config"
 socket="$XDG_CONFIG_HOME/$profile/SingletonSocket"
 received="$test_tmp/received"
@@ -78,6 +79,8 @@ pass "process-wide startup flags in the flags file keep the singleton handoff wo
 
 ! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir=/elsewhere https://example.test ||
   fail "another data directory is left to a browser of its own"
+! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" -user-data-dir=/elsewhere https://example.test ||
+  fail "a single-dash data directory is left to a browser of its own"
 mkdir -p "$test_tmp/wrapper"
 printf '#!/bin/bash\nexec /usr/bin/%s --profile-directory=Work "$@"\n' "$browser" >"$test_tmp/wrapper/$browser"
 chmod +x "$test_tmp/wrapper/$browser"
@@ -85,10 +88,18 @@ chmod +x "$test_tmp/wrapper/$browser"
   fail "a wrapper standing in for the browser is left to run"
 ! CHROME_USER_DATA_DIR=/elsewhere "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" https://example.test ||
   fail "a data directory from the environment is left to a browser of its own"
+if [[ $browser == "chromium" ]]; then
+  ! CHROMIUM_USER_FLAGS="--incognito" "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" https://example.test ||
+    fail "CHROMIUM_USER_FLAGS is left to the launcher"
+fi
 
 # The handoff forwards no flags file, so any flag beyond process-wide startup
 # flags, which may be meant for each launch, needs the launcher.
-for flag in '--new-window' '--enable-features=A --profile-directory="Profile 1"'; do
+for flag in \
+  '--new-window' \
+  '--enable-features=A --profile-directory="Profile 1"' \
+  '--proxy-pac-url=https://example.test/a#b --incognito' \
+  '--load-extension="/tmp/A#B" --new-window'; do
   cp "$ROOT/config/$flags_name" "$flags_file"
   echo "$flag" >>"$flags_file"
   ! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" https://example.test ||
