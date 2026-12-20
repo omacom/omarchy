@@ -771,7 +771,7 @@ Item {
 
   Connections {
     target: root.backgroundService
-    function onDisplayedBackgroundChanged() {
+    function onDisplayedVersionChanged() {
       root.refreshBackground()
     }
   }

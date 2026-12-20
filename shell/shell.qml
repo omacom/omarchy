@@ -2090,7 +2090,7 @@ ShellRoot {
       var background = shell.firstPartyServiceFor("omarchy.background")
       if (background && typeof background.setPendingTheme === "function" && typeof background.applyPendingTheme === "function") {
         background.setPendingTheme(colorsB64, shellB64)
-        background.applyPendingTheme()
+        background.applyPendingTheme(true)
         return "ok"
       }
       var colorsRaw = ""

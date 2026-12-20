@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# Videos are selectable wallpapers, not SVG resources. Exclude them from
+# both cache lookups and the responsive renderer's copy fallback.
+svg_assets() {
+  find . -regextype posix-extended \( -path './intros' -o -path './loops' \) -prune -o \
+    ! -iregex '.*\.(mp4|m4v|mov|webm|mkv|avi)' \( "$@" \)
+}
+
+# Staging recreates files and timestamps. Hash relative names and contents,
+# recording symlink targets without following links outside the theme. Include
+# the SVGs themselves so one digest serves every preview in this directory.
+svg_asset_digest() (
+  cd -- "$1" || exit 1
+  set -o pipefail
+  local -a exclude=()
+  # The wallpaper renderer already hashes its selected source separately.
+  [[ -z ${2:-} ]] || exclude=(! -samefile "$2")
+  {
+    svg_assets -type f "${exclude[@]}" -print0 | LC_ALL=C sort -z | xargs -0 -r md5sum --zero -- || exit 1
+    svg_assets -type l -printf '%P\t%l\0' | LC_ALL=C sort -z
+  } | md5sum
+)
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  digest=$(svg_asset_digest "$1") || exit 1
+  printf '%s\n' "${digest%% *}"
+fi

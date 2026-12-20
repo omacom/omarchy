@@ -65,6 +65,27 @@ assertEqual(outgoing.displayedVersion, 3, 'arming a theme transition never reque
 outgoing.transitionBackground('', '/old/art.svg', '/old/art.svg', true, true)
 assert(outgoing.displayedVersion > 3, 'a forced overwrite at the same path invalidates the shared wallpaper URL')
 
+const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const refresh = vm.createContext({
+  currentBackground: '/theme/art.svg', displayedBackground: '/theme/art.svg', displayedVersion: 1,
+  incomingBackground: '', backgroundVersion: 1, isVideo: () => false,
+  Util: { decodeBase64: value => value }, Commons: { Color: { loadColors() {}, loadShell() {} } },
+  Style: { scheduleRefresh() {} }, pendingThemeFallbackTimer: { restart() {}, stop() {} },
+  requestNativeSize(path, force) { if (force) refresh.probed = path }
+})
+refresh.shell = { firstPartyServiceFor: () => refresh }
+for (const name of ['setPendingTheme', 'applyPendingTheme'])
+  vm.runInContext(blockAfter(backgroundQml, 'function ' + name, name) + '\n}', refresh)
+vm.runInContext(blockAfter(shellQml, 'function applyTheme(', 'apply theme IPC').replaceAll(': string', '') + '\n}', refresh)
+refresh.applyTheme('palette', 'shell')
+assertEqual(refresh.probed, '/theme/art.svg', 'refresh updates the file signature shared with the lock screen')
+assertEqual(refresh.displayedVersion, 2, 'refresh invalidates the selected still even when its path is unchanged')
+assertEqual(refresh.incomingBackground, '', 'refresh does not start a wallpaper reveal')
+refresh.incomingBackground = '/snapshot.png'
+refresh.finishingTransition = false
+refresh.applyTheme('palette', 'shell')
+assertEqual(refresh.displayedVersion, 2, 'refresh during a reveal leaves the outgoing frame intact')
+
 const decode = vm.createContext({
   sized: true, decodeWidth: 3840, decodeHeight: 2160,
   root: { nativeSizes: { '/small.png': { width: 640, height: 480 }, '/large.png': { width: 7680, height: 4320 } } },
@@ -482,6 +503,10 @@ STUB
   trap 'rm -rf "$task_tmp"' EXIT
   theme="$task_tmp/home/.config/omarchy/themes/template-only"
   mkdir -p "$theme/backgrounds" "$task_tmp/source/themes"
+  for helper in default/bash/svg-assets shell/plugins/image-picker/thumbnail.sh; do
+    mkdir -p "$task_tmp/source/${helper%/*}"
+    ln -s "$ROOT/$helper" "$task_tmp/source/$helper"
+  done
   printf 'background = "#123456"\naccent = "#abcdef"\n' >"$theme/colors.toml"
   printf '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="{{ accent }}"/></svg>\n' >"$theme/backgrounds/art.svg.tpl"
   # Keep the capture pipe open in the lazy thumbnail worker even after it

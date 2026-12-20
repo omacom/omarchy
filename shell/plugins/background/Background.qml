@@ -215,7 +215,7 @@ Item {
     pendingThemeFallbackTimer.restart()
   }
 
-  function applyPendingTheme() {
+  function applyPendingTheme(refreshStill) {
     // Background polling can advance backgroundVersion while a theme switch is
     // pending; the latest theme payload should still apply.
     if (pendingThemeVersion < 0) return
@@ -228,6 +228,14 @@ Item {
     pendingThemeVersion = -1
     pendingColorsRaw = ""
     pendingShellRaw = ""
+
+    // A palette-only refresh can also replace the file or its framing in
+    // place. An active reveal will invalidate the base when it finishes;
+    // don't reload the outgoing frame underneath it.
+    if (refreshStill && currentBackground && !isVideo(currentBackground)) {
+      requestNativeSize(currentBackground, true)
+      if (!incomingBackground || finishingTransition) displayedVersion += 1
+    }
   }
 
   function transitionBackgroundWithTheme(fromPath, path, finalPath, colorsB64, shellB64) {
