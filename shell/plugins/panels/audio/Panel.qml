@@ -161,10 +161,12 @@ Panel {
 
   function resolveVolumeSink() {
     volumeSinkGeneration++
-    // A hardware output is its own volume sink, as omarchy-audio-output-sink
-    // reports without looking further, so only a DSP sink needs the script.
-    if (sink && String(sink.name).indexOf("alsa_output.") === 0) {
-      volumeSinkName = String(sink.name)
+    // A hardware output (ALSA or Bluetooth) is its own volume sink, as
+    // omarchy-audio-output-sink reports without looking further, so only a DSP
+    // sink needs the script.
+    var name = sink ? String(sink.name) : ""
+    if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) {
+      volumeSinkName = name
       return
     }
     if (volumeSinkProc.running) {
@@ -463,10 +465,9 @@ Panel {
   function outputIcon(volume) {
     // Match the old Waybar pulseaudio glyph set. The Material Design speaker
     // icons render visually smaller in JetBrainsMono Nerd Font.
-    if (!sink || !sink.audio) return ""
-    if (isHeadphones(sink)) return "󰋋"
-    if (outputMuted) return ""
+    if (!volumeSink || !volumeSink.audio || outputMuted) return ""
     var v = volume === undefined ? outputVolume : volume
+    if (v > 0 && Model.isHeadphones(volumeSink, PulseAudio.portFor(volumeSink))) return "󰋋"
     if (v >= 0.67) return ""
     if (v >= 0.34) return ""
     if (v > 0) return ""
@@ -567,12 +568,12 @@ Panel {
     return Model.nodeProps(node)
   }
 
-  function isHeadphones(node) {
-    return Model.isHeadphones(node)
+  function sinkLabel(node) {
+    return Model.sinkLabel(node, PulseAudio.portFor(node), Commons.I18n.t)
   }
 
   function sinkGlyph(node) {
-    return Model.sinkGlyph(node)
+    return Model.sinkGlyph(node, PulseAudio.portFor(node))
   }
 
   function sourceGlyph(node) {
@@ -830,7 +831,7 @@ Panel {
             Column {
               id: heroLabels
               anchors.left: heroIcon.right
-              anchors.leftMargin: Style.space(14)
+              anchors.leftMargin: Style.heroTitleInset(heroIcon.width)
               anchors.right: parent.right
               anchors.rightMargin: powerSwitch.width + Style.space(12)
               anchors.verticalCenter: parent.verticalCenter
@@ -1025,9 +1026,12 @@ Panel {
                   onRightClicked: root.toggleInputMute()
                 }
 
+                // Inset like the slider's track, so the meter starts and
+                // ends where the track does rather than under the knob's overhang.
                 Rectangle {
                   visible: root.inputLevelShown
-                  width: parent.width
+                  x: inputSlider.knobSize / 2
+                  width: parent.width - inputSlider.knobSize
                   height: Math.max(Style.space(5), Style.spacing.xs)
                   color: Util.alpha(root.bar.foreground, 0.18)
                   opacity: root.inputMuted ? 0.35 : 1.0
@@ -1138,7 +1142,7 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
-        text: root.nodeLabel(sinkRow.node)
+        text: root.sinkLabel(sinkRow.node)
         color: root.bar.foreground
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.body

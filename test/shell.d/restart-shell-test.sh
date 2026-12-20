@@ -5,8 +5,11 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
+export HOME="$test_tmp/home"
+mkdir -p "$HOME"
 restart_pid_one=""
 restart_pid_two=""
+restart_pid_three=""
 restart_launcher_pid=""
 
 cleanup() {
@@ -15,6 +18,7 @@ cleanup() {
     while read -r pid; do kill "$pid" 2>/dev/null || true; done <"$test_tmp/supervisors"
   fi
   [[ -n $restart_pid_one ]] && kill "$restart_pid_one" 2>/dev/null || true
+  [[ -n $restart_pid_three ]] && kill "$restart_pid_three" 2>/dev/null || true
   [[ -n $restart_pid_two ]] && kill "$restart_pid_two" 2>/dev/null || true
   rm -rf "$test_tmp"
 }
@@ -28,7 +32,19 @@ restart_env_log="$test_tmp/restart-env.log"
 dispatch_log="$test_tmp/dispatch.log"
 ipc_log="$test_tmp/ipc.log"
 runtime_dir="$test_tmp/runtime"
-mkdir -p "$restart_root/shell" "$restart_bin" "$runtime_dir"
+mkdir -p "$restart_root/shell" "$restart_bin" "$runtime_dir/hypr/restart-test"
+# Leave an unrelated, newer socket alongside the selected instance's socket.
+python3 - "$runtime_dir" <<'PYTHON'
+import os
+import socket
+import sys
+
+runtime = sys.argv[1]
+for display in ("wayland-1", "wayland-2"):
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(f"{runtime}/{display}")
+os.utime(f"{runtime}/wayland-1", (1, 1))
+PYTHON
 touch "$restart_root/shell/shell.qml"
 # The IPC wrapper requires a Wayland display before reaching the stub client.
 export WAYLAND_DISPLAY=wayland-test
@@ -74,6 +90,21 @@ SH
 cat >"$restart_bin/quickshell" <<'SH'
 #!/bin/bash
 
+# The startup cover, which the launcher starts beside a session's first shell,
+# and the restart cover, which a restart holds over the desktop: this fake
+# ignores both, but records restart-cover launches so a test can tell whether
+# one was started.
+if [[ $* == *"/restart-cover.qml"* ]]; then
+  printf '%s display=%s runtime=%s platform=%s crash_handler=%s\n' \
+    "$*" \
+    "${WAYLAND_DISPLAY:-unset}" \
+    "${XDG_RUNTIME_DIR:-unset}" \
+    "${QT_QPA_PLATFORM:-unset}" \
+    "${QS_DISABLE_CRASH_HANDLER:-unset}" >>"${OMARCHY_TEST_COVER_LOG:-/dev/null}"
+  exit 0
+fi
+[[ $* == *"/startup-cover.qml" ]] && exit 0
+
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
 
 # Other configs' instances, one "<config dir> <pid>" per line.
@@ -81,43 +112,44 @@ strays=${OMARCHY_TEST_QS_STRAYS:-/nonexistent}
 
 case " $* " in
   *' list '*)
-    if [[ ${OMARCHY_TEST_QS_HANG:-0} == 1 ]]; then
-      pid=$(head -n 1 "$OMARCHY_TEST_QS_STATE")
-      {
-        if [[ $pid != 303 ]] && kill -0 "$pid" 2>/dev/null; then
-          jq -nc --arg config "$OMARCHY_TEST_SESSION_PATH/shell/shell.qml" --argjson pid "$pid" '[{config_path:$config,pid:$pid}]'
-        fi
-        if [[ ${OMARCHY_TEST_QS_SUPERVISED:-0} == 1 && -s $strays ]]; then
-          jq -R -s -c 'split("\n") | map(select(length > 0) | split(" ") | {config_path: (.[0] + "/shell.qml"), pid: (.[1] | tonumber)})' "$strays"
-        fi
-      } | jq -sc 'add // []'
-      exit 0
-    fi
-    [[ -f $strays ]] && jq -R -s -c 'split("\n") | map(select(length > 0) | split(" ") | {config_path: (.[0] + "/shell.qml"), pid: (.[1] | tonumber)})' "$strays"
-    ;;
-  *' kill -p '*)
-    [[ ${OMARCHY_TEST_QS_HANG:-0} != 1 || $3 != "$OMARCHY_TEST_SESSION_PATH/shell" ]] || exec sleep 30
-    if [[ $3 != "$OMARCHY_TEST_SESSION_PATH/shell" ]]; then
-      pid=$(awk -v dir="$3" '$1 == dir { print $2; exit }' "$strays" 2>/dev/null)
-      [[ $pid =~ ^[0-9]+$ ]] || exit 1
-      if [[ ${OMARCHY_TEST_QS_SUPERVISED:-0} == 1 ]]; then
-        sleep 2.2
-        kill "$pid" 2>/dev/null
-        : >"$strays"
-        exit 124
+    # Like Quickshell, list only instances still running.
+    {
+      if [[ ${OMARCHY_TEST_QS_HANG:-0} == 1 ]]; then
+        pid=$(head -n 1 "$OMARCHY_TEST_QS_STATE")
+        [[ $pid == 303 ]] || printf '%s %s\n' "$OMARCHY_TEST_SESSION_PATH/shell" "$pid"
       fi
-      # The instance outlasts the client's timeout and exits a moment later.
-      (
-        sleep 0.5
-        kill "$pid" 2>/dev/null
-        awk -v dir="$3" '$1 != dir' "$strays" >"$strays.next"
-        mv "$strays.next" "$strays"
-      ) &
+      [[ ! -f $strays ]] || cat "$strays"
+    } | while read -r dir pid _; do
+      [[ $(awk '{ print $3 }' "/proc/$pid/stat" 2>/dev/null) =~ ^[RSDT]$ ]] && printf '%s %s\n' "$dir" "$pid"
+    done | jq -R -s -c 'split("\n") | map(select(length > 0) | split(" ") | {config_path: (.[0] + "/shell.qml"), pid: (.[1] | tonumber)})'
+    ;;
+  *' kill --pid '*)
+    awk -v pid="$3" '$2 == pid { found = 1 } END { exit !found }' "$strays" 2>/dev/null || exit 1
+    # A frozen instance never answers.
+    awk -v pid="$3" '$2 == pid && $3 == "frozen" { found = 1 } END { exit !found }' "$strays" && exit 124
+    if [[ ${OMARCHY_TEST_QS_SUPERVISED:-0} == 1 ]]; then
+      sleep 2.2
+      kill "$3" 2>/dev/null
+      : >"$strays"
       exit 124
     fi
+    # The instance outlasts the client's timeout and exits a moment later.
+    # Several exit together, so each rewrite of the list holds a lock.
+    (
+      sleep 0.5
+      kill "$3" 2>/dev/null
+      flock 9
+      awk -v pid="$3" '$2 != pid' "$strays" >"$strays.next"
+      mv "$strays.next" "$strays"
+    ) 9>"$strays.lock" &
+    exit 124
+    ;;
+  *' kill -p '*)
+    [[ $3 == "$OMARCHY_TEST_SESSION_PATH/shell" ]] || exit 1
+    [[ ${OMARCHY_TEST_QS_HANG:-0} != 1 ]] || exec sleep 30
 
     pid=$(head -n 1 "$OMARCHY_TEST_QS_STATE")
-    [[ $pid =~ ^[0-9]+$ ]] || exit 1
+    [[ $pid =~ ^[0-9]+$ && $pid != 303 ]] || exit 1
     kill "$pid" 2>/dev/null
     while kill -0 "$pid" 2>/dev/null; do sleep 0.01; done
     awk 'NR > 1' "$OMARCHY_TEST_QS_STATE" >"$OMARCHY_TEST_QS_STATE.next"
@@ -139,7 +171,14 @@ SH
 cat >"$restart_bin/hyprctl" <<'SH'
 #!/bin/bash
 
-if [[ ${1:-} == "-j" && ${2:-} == "monitors" ]]; then
+if [[ ${1:-} == "instances" && ${2:-} == "-j" ]]; then
+  if [[ -S $XDG_RUNTIME_DIR/wayland-1 ]]; then
+    printf '[{"instance":"other-session","wl_socket":"wayland-2"},{"instance":"%s","wl_socket":"wayland-1"}]\n' \
+      "${HYPRLAND_INSTANCE_SIGNATURE:-restart-test}"
+  else
+    printf '[]\n'
+  fi
+elif [[ ${1:-} == "-j" && ${2:-} == "monitors" ]]; then
   [[ ${OMARCHY_TEST_COMPOSITOR_HANG:-0} != 1 ]] || exec sleep 30
   # Hyprland reports an active session lock as a reason the monitor cannot hand
   # a client the whole screen, not as a workspace.
@@ -175,6 +214,7 @@ cat >"$restart_bin/systemctl" <<'SH'
 
 if [[ ${1:-} == "--user" && ${2:-} == "show-environment" ]]; then
   printf 'OMARCHY_PATH=%s\n' "$OMARCHY_TEST_SESSION_PATH"
+  [[ -n ${OMARCHY_TEST_SESSION_RUNTIME_DIR:-} ]] && printf 'XDG_RUNTIME_DIR=%s\n' "$OMARCHY_TEST_SESSION_RUNTIME_DIR"
 elif [[ ${1:-} == "--user" && ${2:-} == "try-restart" ]]; then
   [[ ${OMARCHY_TEST_QS_SUPERVISED:-0} != 1 ]] || touch "$OMARCHY_TEST_SUPERVISORS.invites"
   exit 0
@@ -271,6 +311,22 @@ locked_error=$(PATH="$restart_bin:$PATH" \
 [[ ! -s $restart_log ]] || fail "locked restart does not stop or launch Quickshell"
 pass "restart preserves the shell while its lock is active"
 
+: >"$restart_log"
+: >"$dispatch_log"
+touch "$runtime_dir/omarchy-tiny"
+PATH="$restart_bin:$PATH" \
+OMARCHY_PATH="$restart_root" \
+XDG_RUNTIME_DIR="$runtime_dir" \
+OMARCHY_TEST_QS_STATE="$restart_state" \
+OMARCHY_TEST_QS_LOG="$restart_log" \
+OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+OMARCHY_TEST_IPC_LOG="$ipc_log" \
+OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  "$ROOT/bin/omarchy-restart-shell" || fail "restart succeeds in Tiny"
+rm -f "$runtime_dir/omarchy-tiny"
+[[ ! -s $restart_log && ! -s $dispatch_log ]] || fail "restart in Tiny neither stops nor launches a shell"
+pass "restart leaves Tiny without a shell"
+
 # A LOCK session without an active locker — dead shell or a launcher
 # relaunch holding no lock — is the failsafe: restart must proceed,
 # re-acquire the session lock, and wait for it to report secure.
@@ -346,7 +402,13 @@ sleep 30 &
 restart_pid_one=$!
 sleep 30 &
 restart_pid_two=$!
-printf '%s %s\n%s %s\n' "$worktree_root/shell" "$restart_pid_one" "$other_root/shell" "$restart_pid_two" >"$test_tmp/strays"
+# A worktree deleted under its running shell: only the shell's environment
+# still names the tree.
+deleted_root="$test_tmp/deleted-worktree"
+OMARCHY_PATH="$deleted_root" sleep 30 &
+restart_pid_three=$!
+printf '%s %s\n%s %s\n%s %s\n' "$worktree_root/shell" "$restart_pid_one" "$other_root/shell" "$restart_pid_two" \
+  "$deleted_root/shell" "$restart_pid_three" >"$test_tmp/strays"
 printf '303\n' >"$restart_state"
 rm -f "$restart_state.locked" "$test_tmp/notification-checks"
 : >"$restart_log"
@@ -367,19 +429,24 @@ if kill -0 "$restart_pid_one" 2>/dev/null; then
   fail "restart stops a worktree's shell" "$(cat "$restart_log")"
 fi
 ! grep -q "^$worktree_root/shell " "$test_tmp/strays.at-launch" || fail "restart waits for a slow worktree shell to exit before launching"
+if kill -0 "$restart_pid_three" 2>/dev/null; then
+  fail "restart stops the shell of a deleted worktree" "$(cat "$restart_log")"
+fi
 kill -0 "$restart_pid_two" 2>/dev/null || fail "restart leaves a Quickshell config outside Omarchy running"
-wait "$restart_pid_one" 2>/dev/null || true
+wait "$restart_pid_one" "$restart_pid_three" 2>/dev/null || true
 restart_pid_one=""
+restart_pid_three=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart with a worktree shell leaves one fresh session shell"
 pass "restart stops a worktree's shell and leaves other Quickshell configs alone"
 
 # A blocked GUI thread cannot process Quickshell's IPC quit. Use a real child
 # as the stuck instance, so success requires the command to signal it.
 restart_hung="$test_tmp/restart-hung"
-sed -e 's/grace=30/grace=0.2/' -e 's/grace=1/grace=0.2/' \
+sed -e 's/grace=1/grace=0.2/' -e 's/wait_for_shells 5/wait_for_shells 2/' -e 's/SECONDS + 60/SECONDS + 2/' \
   "$ROOT/bin/omarchy-restart-shell" >"$restart_hung"
 chmod +x "$restart_hung"
-bash -c 'trap "" TERM; exec sleep 30' &
+: >"$restart_log"
+(trap '' TERM; exec sleep 30) &
 restart_pid_one=$!
 printf '%s\n' "$restart_pid_one" >"$restart_state"
 rm -f "$restart_state.locked"
@@ -396,8 +463,11 @@ OMARCHY_TEST_SESSION_PATH="$restart_root" \
 OMARCHY_TEST_QS_HANG=1 \
   timeout 10 "$restart_hung" || fail "restart recovers a shell that never answers IPC quit"
 
-! kill -0 "$restart_pid_one" 2>/dev/null || fail "restart left the unresponsive shell alive"
-wait "$restart_pid_one" 2>/dev/null || true
+[[ $(awk '{ print $3 }' "/proc/$restart_pid_one/stat" 2>/dev/null) =~ ^[RSDT]$ ]] &&
+  fail "restart left the unresponsive shell alive" "$(cat "$restart_log")"
+hung_status=0
+wait "$restart_pid_one" 2>/dev/null || hung_status=$?
+(( hung_status == 137 )) || fail "the hung shell was not killed (status $hung_status)"
 restart_pid_one=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart did not replace the unresponsive shell"
 kill -0 "$restart_pid_two" 2>/dev/null || fail "recovering a hung shell stopped an unrelated config"
@@ -406,7 +476,7 @@ pass "restart signals an unresponsive shell and leaves unrelated configs alone"
 # A compositor stuck in a display commit cannot report whether its lock is
 # held. Recovery must return an error without killing clients or waiting forever.
 : >"$restart_log"
-if PATH="$restart_bin:$PATH" OMARCHY_PATH="$restart_root" \
+if PATH="$restart_bin:$PATH" OMARCHY_PATH="$restart_root" XDG_RUNTIME_DIR="$runtime_dir" \
   OMARCHY_TEST_SESSION_PATH="$restart_root" OMARCHY_TEST_COMPOSITOR_HANG=1 \
   OMARCHY_TEST_QS_LOG="$restart_log" \
   timeout 5 "$ROOT/bin/omarchy-restart-shell" >"$test_tmp/compositor-hang.out" 2>&1; then
@@ -425,9 +495,6 @@ cat >"$restart_bin/logger" <<'SH'
 exit 0
 SH
 chmod +x "$restart_bin/logger"
-sed -e 's/^    grace=1$/    grace=0.2/' -e 's/SECONDS + 30/SECONDS + 3/g' \
-  "$ROOT/bin/omarchy-restart-shell" >"$test_tmp/restart-race"
-chmod +x "$test_tmp/restart-race"
 kill "$restart_pid_two" 2>/dev/null || true
 wait "$restart_pid_two" 2>/dev/null || true
 sleep 30 &
@@ -453,7 +520,7 @@ for _ in {1..100}; do
   sleep 0.05
 done
 [[ -s $restart_state ]] || fail "the real supervisor starts the hung instance"
-supervised timeout 12 "$test_tmp/restart-race" || fail "restart coordinates supervision while another checkout stops"
+supervised timeout 12 "$restart_hung" || fail "restart coordinates supervision while another checkout stops"
 wait "$restart_launcher_pid" || fail "the stopped supervisor exits cleanly"
 restart_launcher_pid=""
 wait "$restart_pid_two" 2>/dev/null || true
@@ -461,3 +528,158 @@ restart_pid_two=""
 [[ $(<"$restart_state") == 303 && -s $dispatch_log ]] || fail "restart did not dispatch a fresh shell after cleanup"
 [[ -f $test_tmp/supervisors.invites ]] || fail "restart skipped invitation restoration after the forced stop"
 pass "restart stops the supervisor before a slow second checkout and completes restoration"
+
+# A frozen shell never answers the IPC kill, and the fresh shell cannot start
+# beside it, so the restart kills it, with a signal it cannot ignore.
+(trap '' TERM; exec sleep 60) >/dev/null 2>&1 &
+restart_pid_one=$!
+disown "$restart_pid_one"
+printf '%s %s frozen\n' "$worktree_root/shell" "$restart_pid_one" >"$test_tmp/strays"
+printf '303\n' >"$restart_state"
+: >"$dispatch_log"
+
+frozen_output=$(PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_STRAYS="$test_tmp/strays" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  timeout 10 "$restart_hung" 2>&1) || fail "restart with a frozen shell succeeds" "$frozen_output"
+
+[[ $(awk '{ print $3 }' "/proc/$restart_pid_one/stat" 2>/dev/null) =~ ^[RSDT]$ ]] && fail "restart kills a shell that ignores the IPC kill"
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+grep -F 'hl.dsp.exec_cmd("omarchy-launch-shell")' "$dispatch_log" >/dev/null || fail "restart launches a fresh shell after killing a frozen one"
+pass "restart kills a frozen shell that ignores the IPC kill"
+
+restart_with_test_display() {
+  local runtime=$1 deadline=$2
+  shift 2
+
+  env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE "$@" \
+    PATH="$restart_bin:$PATH" \
+    OMARCHY_PATH="$restart_root" \
+    XDG_RUNTIME_DIR="$runtime" \
+    OMARCHY_TEST_QS_STATE="$restart_state" \
+    OMARCHY_TEST_QS_LOG="$restart_log" \
+    OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+    OMARCHY_TEST_COVER_LOG="$cover_log" \
+    OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+    OMARCHY_TEST_IPC_LOG="$ipc_log" \
+    OMARCHY_TEST_SESSION_PATH="$restart_root" \
+    timeout "$deadline" "$restart_hung"
+}
+
+# SSH callers inherit neither a display nor a Hyprland signature.
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+rm -f "$restart_state.locked"
+cover_log="$test_tmp/restart-cover.log"
+: >"$cover_log"
+: >"$restart_log"
+
+restart_with_test_display "$runtime_dir" 5 || fail "restart from a displayless caller succeeds"
+
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+[[ $(<"$restart_state") == 303 ]] || fail "restart without WAYLAND_DISPLAY still brings up a fresh shell"
+[[ $(grep -c '/restart-cover.qml' "$cover_log") == 1 ]] || fail "restart over SSH still holds the cover" "$(cat "$cover_log")"
+grep -F ' display=wayland-1' "$cover_log" >/dev/null || fail "the SSH cover renders on the session's recovered display" "$(cat "$cover_log")"
+pass "restart over SSH recovers the display and keeps holding the cover"
+
+# Without a display, the restart should reach the launch and report its readiness failure.
+runtime_dir_headless="$test_tmp/runtime-headless"
+mkdir -p "$runtime_dir_headless"
+: >"$cover_log"
+: >"$dispatch_log"
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+
+headless_status=0
+headless_output=$(restart_with_test_display "$runtime_dir_headless" 10 WAYLAND_DISPLAY=wayland-missing 2>&1) || headless_status=$?
+
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+(( headless_status == 1 )) || fail "headless restart reports a readiness error (status $headless_status)" "$headless_output"
+[[ $headless_output == *"Omarchy shell did not become ready after restart."* ]] || fail "headless restart reports why it failed" "$headless_output"
+grep -F 'hl.dsp.exec_cmd("omarchy-launch-shell")' "$dispatch_log" >/dev/null || fail "headless restart dispatches the shell launch"
+[[ ! -s $cover_log ]] || fail "restart with no display does not start the restart cover" "$(cat "$cover_log")"
+pass "restart with no display skips the cover and still dispatches the shell launch"
+
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+: >"$cover_log"
+: >"$restart_log"
+
+restart_with_test_display "$runtime_dir" 5 "WAYLAND_DISPLAY=$runtime_dir/wayland-2" || fail "restart with a display succeeds"
+
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+[[ $(grep -c '/restart-cover.qml' "$cover_log") == 1 ]] || fail "restart with a display still starts the restart cover"
+grep -F " display=$runtime_dir/wayland-2" "$cover_log" >/dev/null || fail "an explicit WAYLAND_DISPLAY reaches the cover untouched" "$(cat "$cover_log")"
+pass "restart in a session keeps holding the restart cover"
+
+# Non-PAM SSH callers (such as Tailscale SSH) also leave XDG_RUNTIME_DIR unset.
+# The restart must recover and export XDG_RUNTIME_DIR before launching the cover,
+# or libwayland-client cannot resolve the relative WAYLAND_DISPLAY and Qt aborts.
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+: >"$cover_log"
+: >"$restart_log"
+
+env -u XDG_RUNTIME_DIR -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATFORM -u QS_DISABLE_CRASH_HANDLER \
+  PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+  OMARCHY_TEST_COVER_LOG="$cover_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  OMARCHY_TEST_SESSION_RUNTIME_DIR="$runtime_dir" \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "restart without XDG_RUNTIME_DIR succeeds"
+
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+[[ $(<"$restart_state") == 303 ]] || fail "restart without XDG_RUNTIME_DIR still brings up a fresh shell"
+[[ $(grep -c '/restart-cover.qml' "$cover_log") == 1 ]] || fail "restart without XDG_RUNTIME_DIR still holds the cover" "$(cat "$cover_log")"
+grep -F " display=wayland-1 runtime=$runtime_dir platform=wayland crash_handler=1" "$cover_log" >/dev/null ||
+  fail "the restart cover receives exported XDG_RUNTIME_DIR, Wayland platform, and disabled crash handler" "$(cat "$cover_log")"
+pass "restart without XDG_RUNTIME_DIR exports the runtime dir for the cover"
+
+# If XDG_RUNTIME_DIR cannot be resolved to an existing directory, skip the cover
+# even if WAYLAND_DISPLAY points to an absolute socket.
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+: >"$cover_log"
+: >"$restart_log"
+
+env -u XDG_RUNTIME_DIR -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE \
+  WAYLAND_DISPLAY="$runtime_dir/wayland-2" \
+  PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+  OMARCHY_TEST_COVER_LOG="$cover_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  OMARCHY_TEST_SESSION_RUNTIME_DIR="$test_tmp/missing-runtime" \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "restart with missing runtime dir succeeds"
+
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+[[ $(<"$restart_state") == 303 ]] || fail "restart with missing runtime dir still brings up a fresh shell"
+[[ ! -s $cover_log ]] || fail "restart skips the cover when XDG_RUNTIME_DIR cannot be resolved" "$(cat "$cover_log")"
+pass "restart skips the cover when XDG_RUNTIME_DIR does not exist"
