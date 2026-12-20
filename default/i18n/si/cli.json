@@ -652,7 +652,6 @@
   "voice.ready": "Omavoice සූදානම්",
   "voice.readyBody": "%1 වලින් අපූරු දෙයක් කියන්න",
   "voice.replyInterrupted": "එම පිළිතුර අවසන් කිරීමට නොහැකි විය.",
-  "voice.settingUp": "Omavoice සූදානම් කරමින්…",
   "voice.setupFailed": "Omavoice සූදානම් කිරීමට නොහැකි විය",
   "voice.speechUnavailable": "%1 සඳහා කථන ආකෘතියක් නොමැත.",
   "voice.stopPhrases": "නවත්වන්න",

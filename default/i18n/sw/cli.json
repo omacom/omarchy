@@ -652,7 +652,6 @@
   "voice.ready": "Omavoice iko tayari",
   "voice.readyBody": "Sema jambo zuri kwa %1",
   "voice.replyInterrupted": "Sikuweza kumaliza jibu hilo.",
-  "voice.settingUp": "Inaandaa Omavoice…",
   "voice.setupFailed": "Imeshindwa kuandaa Omavoice",
   "voice.speechUnavailable": "Hakuna modeli ya usemi kwa %1.",
   "voice.stopPhrases": "acha",

@@ -670,7 +670,6 @@
   "voice.ready": "Omavoice готовий",
   "voice.readyBody": "Скажіть щось круте мовою %1",
   "voice.replyInterrupted": "Не вдалося завершити цю відповідь.",
-  "voice.settingUp": "Omavoice готується…",
   "voice.setupFailed": "Не вдалося підготувати Omavoice",
   "voice.speechUnavailable": "Немає моделі мовлення для %1.",
   "voice.stopPhrases": "стоп",

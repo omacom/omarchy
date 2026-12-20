@@ -652,7 +652,6 @@
   "voice.ready": "Omavoice தயார்",
   "voice.readyBody": "%1 இல் அசத்தலாக ஏதாவது சொல்லுங்கள்",
   "voice.replyInterrupted": "அந்தப் பதிலை முடிக்க முடியவில்லை.",
-  "voice.settingUp": "Omavoice தயாராகிறது…",
   "voice.setupFailed": "Omavoice ஐத் தயாராக்க முடியவில்லை",
   "voice.speechUnavailable": "%1 க்கான பேச்சு மாதிரி எதுவும் இல்லை.",
   "voice.stopPhrases": "நிறுத்து",

@@ -661,7 +661,6 @@
   "voice.ready": "Omavoice ir gatavs",
   "voice.readyBody": "Pasaki kaut ko foršu %1",
   "voice.replyInterrupted": "Es nevarēju pabeigt šo atbildi.",
-  "voice.settingUp": "Omavoice gatavojas…",
   "voice.setupFailed": "Neizdevās sagatavot Omavoice",
   "voice.speechUnavailable": "Valodai %1 nav runas modeļa.",
   "voice.stopPhrases": "beidz",

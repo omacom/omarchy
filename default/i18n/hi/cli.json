@@ -652,7 +652,6 @@
   "voice.ready": "Omavoice तैयार है",
   "voice.readyBody": "%1 में कुछ बढ़िया बोलिए",
   "voice.replyInterrupted": "मैं वह जवाब पूरा नहीं कर पाया।",
-  "voice.settingUp": "Omavoice तैयार हो रहा है…",
   "voice.setupFailed": "Omavoice तैयार नहीं हो पाया",
   "voice.speechUnavailable": "%1 के लिए कोई स्पीच मॉडल नहीं है।",
   "voice.stopPhrases": "रुको",

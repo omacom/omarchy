@@ -670,7 +670,6 @@
   "voice.ready": "Omavoice готов",
   "voice.readyBody": "Скажите что-нибудь классное на %1",
   "voice.replyInterrupted": "Не удалось закончить ответ.",
-  "voice.settingUp": "Подготовка Omavoice…",
   "voice.setupFailed": "Не удалось подготовить Omavoice",
   "voice.speechUnavailable": "Для %1 нет речевой модели.",
   "voice.stopPhrases": "стоп",

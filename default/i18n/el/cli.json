@@ -652,7 +652,6 @@
   "voice.ready": "Το Omavoice είναι έτοιμο",
   "voice.readyBody": "Πείτε κάτι ωραίο στα %1",
   "voice.replyInterrupted": "Δεν μπόρεσα να ολοκληρώσω αυτή την απάντηση.",
-  "voice.settingUp": "Προετοιμασία του Omavoice…",
   "voice.setupFailed": "Δεν ήταν δυνατή η προετοιμασία του Omavoice",
   "voice.speechUnavailable": "Δεν υπάρχει μοντέλο ομιλίας για %1.",
   "voice.stopPhrases": "σταμάτα",

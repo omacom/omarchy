@@ -661,7 +661,6 @@
   "voice.ready": "Omavoice este gata",
   "voice.readyBody": "Spune ceva mișto în %1",
   "voice.replyInterrupted": "Nu am putut termina acel răspuns.",
-  "voice.settingUp": "Se pregătește Omavoice…",
   "voice.setupFailed": "Nu s-a putut pregăti Omavoice",
   "voice.speechUnavailable": "Nu există un model de voce pentru %1.",
   "voice.stopPhrases": "stop",

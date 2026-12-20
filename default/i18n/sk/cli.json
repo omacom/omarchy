@@ -661,7 +661,6 @@
   "voice.ready": "Omavoice je pripravený",
   "voice.readyBody": "Povedzte niečo super v jazyku %1",
   "voice.replyInterrupted": "Túto odpoveď sa nepodarilo dokončiť.",
-  "voice.settingUp": "Pripravuje sa Omavoice…",
   "voice.setupFailed": "Omavoice sa nepodarilo pripraviť",
   "voice.speechUnavailable": "Pre %1 nie je k dispozícii model reči.",
   "voice.stopPhrases": "prestaň",

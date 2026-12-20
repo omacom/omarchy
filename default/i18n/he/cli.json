@@ -661,7 +661,6 @@
   "voice.ready": "Omavoice מוכן",
   "voice.readyBody": "אמור משהו מגניב ב%1",
   "voice.replyInterrupted": "לא הצלחתי לסיים את התשובה.",
-  "voice.settingUp": "מכין את Omavoice…",
   "voice.setupFailed": "לא הצלחנו להכין את Omavoice",
   "voice.speechUnavailable": "אין מודל דיבור ל%1.",
   "voice.stopPhrases": "עצור",

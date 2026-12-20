@@ -652,7 +652,6 @@
   "voice.ready": "Omavoice är redo",
   "voice.readyBody": "Säg något coolt på %1",
   "voice.replyInterrupted": "Jag kunde inte avsluta svaret.",
-  "voice.settingUp": "Förbereder Omavoice…",
   "voice.setupFailed": "Kunde inte göra Omavoice redo",
   "voice.speechUnavailable": "Det finns ingen talmodell för %1.",
   "voice.stopPhrases": "stopp|sluta",

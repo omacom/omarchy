@@ -688,7 +688,6 @@
   "voice.ready": "Omavoice جاهز",
   "voice.readyBody": "قل شيئًا رائعًا بـ %1",
   "voice.replyInterrupted": "لم أستطع إكمال ذلك الرد.",
-  "voice.settingUp": "جارٍ تجهيز Omavoice…",
   "voice.setupFailed": "تعذر تجهيز Omavoice",
   "voice.speechUnavailable": "لا يتوفر نموذج كلام لـ %1.",
   "voice.stopPhrases": "توقف",

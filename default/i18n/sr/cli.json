@@ -661,7 +661,6 @@
   "voice.ready": "Omavoice је спреман",
   "voice.readyBody": "Реци нешто кул на %1",
   "voice.replyInterrupted": "Нисам успео да завршим тај одговор.",
-  "voice.settingUp": "Omavoice се припрема…",
   "voice.setupFailed": "Припрема Omavoice није успела",
   "voice.speechUnavailable": "Не постоји модел говора за %1.",
   "voice.stopPhrases": "стоп",

@@ -652,7 +652,6 @@
   "voice.ready": "Omavoice er klar",
   "voice.readyBody": "Sig noget sejt på %1",
   "voice.replyInterrupted": "Jeg kunne ikke gøre det svar færdigt.",
-  "voice.settingUp": "Gør Omavoice klar…",
   "voice.setupFailed": "Kunne ikke gøre Omavoice klar",
   "voice.speechUnavailable": "Der findes ingen talemodel for %1.",
   "voice.stopPhrases": "stop",

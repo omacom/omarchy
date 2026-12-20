@@ -670,7 +670,6 @@
   "voice.ready": "Omavoice je pripravljen",
   "voice.readyBody": "Recite kaj kul v %1",
   "voice.replyInterrupted": "Tega odgovora nisem mogel končati.",
-  "voice.settingUp": "Pripravljam Omavoice…",
   "voice.setupFailed": "Omavoice ni bilo mogoče pripraviti",
   "voice.speechUnavailable": "Govorni model za %1 ni na voljo.",
   "voice.stopPhrases": "ustavi",

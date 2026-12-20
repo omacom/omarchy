@@ -643,7 +643,6 @@
   "voice.ready": "Omavoice 준비 완료",
   "voice.readyBody": "%1로 멋진 말을 해보세요",
   "voice.replyInterrupted": "답변을 끝까지 마치지 못했어요.",
-  "voice.settingUp": "Omavoice를 준비 중…",
   "voice.setupFailed": "Omavoice를 준비할 수 없었어요",
   "voice.speechUnavailable": "%1용 음성 모델이 없어요.",
   "voice.stopPhrases": "그만|멈춰|정지",

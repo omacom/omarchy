@@ -652,7 +652,6 @@
   "voice.ready": "Az Omavoice készen áll",
   "voice.readyBody": "Mondjon valami menőt %1 nyelven",
   "voice.replyInterrupted": "Nem tudtam befejezni a választ.",
-  "voice.settingUp": "Az Omavoice előkészítése…",
   "voice.setupFailed": "Nem sikerült előkészíteni az Omavoice-t",
   "voice.speechUnavailable": "Nincs beszédmodell a %1 nyelvhez.",
   "voice.stopPhrases": "állj",

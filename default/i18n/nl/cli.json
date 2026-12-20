@@ -652,7 +652,6 @@
   "voice.ready": "Omavoice is klaar",
   "voice.readyBody": "Zeg iets cools in %1",
   "voice.replyInterrupted": "Ik kon dat antwoord niet afmaken.",
-  "voice.settingUp": "Omavoice klaarmaken…",
   "voice.setupFailed": "Omavoice klaarmaken mislukt",
   "voice.speechUnavailable": "Er is geen spraakmodel voor %1.",
   "voice.stopPhrases": "stop|stoppen|hou op",
