@@ -74,26 +74,62 @@ pass "gold status reports a compatible ISO and works without a checkpoint direct
   IMAGES="$task_tmp/removal images"
   mkdir -p "$(dirname "$KEY")" "$(dirname "$DESKTOP_FILE")" "$STATE_DIR" "$IMAGES"
   printf 'private fixture key\n' >"$KEY"
-  touch "$KEY.pub" "$KNOWN_HOSTS" "$CONFIG_FILE" "$DESKTOP_FILE" "$task_tmp/domain"
+  touch "$KEY.pub" "$KNOWN_HOSTS" "$IMAGES/cached.iso"
+  (
+    is_tty() { return 0; }
+    prompt_or_default() {
+      INSTALL_USER=fixture INSTALL_PASSWORD=fixture INSTALL_HOSTNAME=fixture INSTALL_TIMEZONE=UTC INSTALL_KEYBOARD=us
+      INSTALL_DISK=48G INSTALL_RAM=4G INSTALL_CORES=2
+    }
+    check_space() { :; }
+    close_viewers() { :; }
+    gum() { :; }
+    ensure_hypervisor() { :; }
+    ensure_pool() { echo fixture; }
+    ensure_ssh_key() { :; }
+    ensure_iso() { echo "$IMAGES/cached.iso"; }
+    run_virsh() { :; }
+    sudo() { :; }
+    install_cidata() { :; }
+    virt_install_args() { printf 'fixture\0'; }
+    run_virt_install() { touch "$task_tmp/domain"; return 1; }
+    ensure_viewer() { fail "failed installation opened the viewer"; }
+    if install_lab --yes >"$task_tmp/install-output"; then fail "failed domain creation reported success"; fi
+    [[ -e $task_tmp/domain && ! -e $DESKTOP_FILE && $(guest_user) == fixture ]] || fail "interrupted setup lost its recovery state"
+    if [[ -f $ROOT/default/omarchy/omarchy-menu.jsonc ]]; then
+      run_node_test <<'JS'
+const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
+const items = menu.parseMenuJsonc(require('fs').readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8'))
+const lab = items.filter(item => ['install.lab', 'remove.lab'].includes(item.id))
+const guards = menu.guardScript(Object.fromEntries(lab.map(item => [item.id, item])))
+const answers = require('child_process').execFileSync('bash', ['-c', guards], { encoding: 'utf8', env: { ...process.env, XDG_RUNTIME_DIR: '' } })
+assertDeepEqual(answers.trim().split('\n').sort(), ['install.lab:d:1', 'remove.lab:w:1'], 'interrupted setup offers Remove rather than Install without a launcher')
+JS
+    fi
+  )
+  touch "$DESKTOP_FILE" "$task_tmp/remove-running"
   previous="${BASE_VOL%.qcow2}.previous.qcow2" next="${BASE_VOL%.qcow2}.next.qcow2"
-  touch "$IMAGES/$OVERLAY_VOL" "$IMAGES/$BASE_VOL" "$IMAGES/$CIDATA_VOL" "$IMAGES/cached.iso"
+  touch "$IMAGES/$OVERLAY_VOL" "$IMAGES/$BASE_VOL" "$IMAGES/$CIDATA_VOL"
   touch "$IMAGES/$previous" "$IMAGES/$next" "$IMAGES/other.previous.qcow2"
   disable_lab_controls() { touch "$task_tmp/disabled"; }
   close_viewers() { :; }
   update-desktop-database() { :; }
   sudo() { fail "removal unexpectedly invoked sudo"; }
   find_pool() { [[ $fault != pool ]] && echo fixture; }
+  stop_guest() { rm "$task_tmp/remove-running"; }
   run_virsh() {
     local file
     case $1 in
-    pool-refresh) return 0 ;;
+    pool-list) if [[ ! -f $task_tmp/pool-running ]]; then echo fixture; fi ;;
+    pool-start) [[ $fault != pool-start && $2 == fixture ]] && touch "$task_tmp/pool-running" ;;
+    pool-refresh) [[ -e $task_tmp/pool-running ]] ;;
     vol-list)
       [[ $fault != vol-list ]] || return 1
       printf ' Name   Path\n--------------\n'
       for file in "$IMAGES"/*; do printf ' %-32s   %s\n' "${file##*/}" "$file"; done ;;
     list)
       [[ $fault != list ]] || return 1
-      if [[ $2 == --all && -f $task_tmp/domain || $2 == --name && $fault == active ]]; then echo "$NAME"; fi ;;
+      if [[ $2 == --all && -f $task_tmp/domain || $2 == --name && $fault == active || $2 == --state-running && -f $task_tmp/remove-running ]]; then echo "$NAME"; fi ;;
     undefine)
       [[ $fault != undefine ]] || return 1
       rm "$task_tmp/domain" ;;
@@ -103,11 +139,15 @@ pass "gold status reports a compatible ISO and works without a checkpoint direct
     *) fail "unexpected removal operation: $*" ;;
     esac
   }
-  for fault in pool vol-list list active undefine "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL" "$previous" "$next"; do
+  for fault in list active undefine pool pool-start vol-list "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL" "$previous" "$next"; do
+    if [[ $fault == pool ]]; then touch "$task_tmp/remove-running"; fi
     if remove_lab --yes >"$task_tmp/removal-output" 2>&1; then fail "removal succeeded despite failed $fault"; fi
     [[ -f $DESKTOP_FILE && -f $CONFIG_FILE && -f $KEY && -f $KNOWN_HOSTS && ! -e $task_tmp/disabled ]] ||
       fail "failed $fault discarded the removal entry point, settings or SSH identity"
     case $fault in
+    pool | pool-start | vol-list)
+      [[ ! -e $task_tmp/domain && ! -e $task_tmp/remove-running && -f $IMAGES/$OVERLAY_VOL && -f $IMAGES/$BASE_VOL ]] ||
+        fail "failed $fault stranded a guest or lost disks without a usable pool" ;;
     "$OVERLAY_VOL" | "$BASE_VOL" | "$CIDATA_VOL" | "$previous" | "$next") [[ -f $IMAGES/$fault ]] || fail "lost failed volume $fault" ;;
     *) [[ -f $task_tmp/domain && -f $IMAGES/$OVERLAY_VOL && -f $IMAGES/$BASE_VOL && -f $IMAGES/$CIDATA_VOL ]] ||
       fail "failed $fault removed the guest or its disks" ;;
