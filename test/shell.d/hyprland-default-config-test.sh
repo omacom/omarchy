@@ -288,8 +288,14 @@ hl = {
     window = {
       tag = function(spec) return { kind = "tag", tag = spec.tag, window = spec.window } end,
       fullscreen = function(spec) return { kind = "fullscreen", mode = spec.mode, action = spec.action, window = spec.window } end,
+      move = function(spec) return { kind = "move", workspace = spec.workspace, window = spec.window } end,
     },
   },
+  get_windows = function()
+    return {
+      { class = "steam", fullscreen = 2, workspace = { id = 11 } },
+    }
+  end,
 }
 require("default.hypr.helpers")
 require("default.hypr.apps.steam")
@@ -319,6 +325,9 @@ assert(#check({ class = "foot", pid = game_pid, floating = false, fullscreen = 0
 assert(#check({ class = "steam", pid = game_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "steam client should be ignored")
 assert(#check({ class = "steam_app_battlenet", pid = game_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "battle.net should be ignored")
 assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "non-Steam window should be ignored")
+
+local proton = check({ class = "steam_app_1426210", pid = game_pid, floating = true, fullscreen = 2, tags = {}, workspace = { id = 1 } })
+assert(#proton == 1 and proton[1].kind == "move" and proton[1].workspace == "11", "proton game should join Big Picture's workspace")
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"
 
