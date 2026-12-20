@@ -10,10 +10,49 @@ if [[ ${1:-} == "--no-osd" ]]; then
 fi
 
 direction="${1:-up}"
+backlight_path="${OMARCHY_BACKLIGHT_PATH:-/sys/class/backlight}"
+leds_path="${OMARCHY_LEDS_PATH:-/sys/class/leds}"
+
+# Apple T2 Macs expose the Touch Bar OLED under backlight/appletb_backlight
+# (skipped by omarchy-hw-display so brightness keys control the panel).
+# Blank it alongside keyboard LEDs on off, and restore a prior blank's saved
+# level only while the lid is open.
+sync_touchbar_backlight() {
+  [[ -e $backlight_path/appletb_backlight ]] || return 0
+
+  local tb_saved="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-touchbar"
+  local tb_level tb_lock_fd
+  exec {tb_lock_fd}>"$tb_saved.lock" || return 1
+  flock "$tb_lock_fd" || { exec {tb_lock_fd}>&-; return 1; }
+
+  if [[ $1 == "off" ]]; then
+    if [[ ! -s $tb_saved ]]; then
+      tb_level="$(brightnessctl -d appletb_backlight get 2>/dev/null || true)"
+      if [[ $tb_level =~ ^[0-9]+$ ]] && ! printf '%s\n' "$tb_level" >"$tb_saved"; then
+        rm -f "$tb_saved"
+      fi
+    fi
+    # Never blank a level there is no record of to restore.
+    [[ -s $tb_saved ]] && brightnessctl -d appletb_backlight set 0 >/dev/null 2>&1
+  elif [[ $1 == "restore" ]]; then
+    if ! omarchy-hw-laptop-closed && [[ -f $tb_saved ]]; then
+      tb_level="$(<"$tb_saved")"
+      if [[ ! $tb_level =~ ^[0-9]+$ ]] || brightnessctl -d appletb_backlight set "$tb_level" >/dev/null 2>&1; then
+        rm -f "$tb_saved"
+      fi
+    fi
+  fi
+
+  exec {tb_lock_fd}>&-
+}
+
+if [[ $direction == "off" || $direction == "restore" ]]; then
+  sync_touchbar_backlight "$direction"
+fi
 
 # Find keyboard backlight device (look for *kbd_backlight* pattern in leds class).
 device=""
-for candidate in /sys/class/leds/*kbd_backlight*; do
+for candidate in "$leds_path"/*kbd_backlight*; do
   if [[ -e $candidate ]]; then
     device="$(basename "$candidate")"
     break
@@ -21,6 +60,9 @@ for candidate in /sys/class/leds/*kbd_backlight*; do
 done
 
 if [[ -z $device ]]; then
+  if [[ ( $direction == "off" || $direction == "restore" ) && -e $backlight_path/appletb_backlight ]]; then
+    exit 0
+  fi
   echo "No keyboard backlight device found" >&2
   exit 1
 fi
