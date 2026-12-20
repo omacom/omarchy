@@ -7,6 +7,7 @@ QtObject {
   required property var device
   required property bool onBattery
   required property var states
+  required property string limitState
   // Some batteries take more than one poll to report their first charge rate.
   property int settleInterval: 90000
 
@@ -20,14 +21,14 @@ QtObject {
   readonly property real fraction: Model.batteryFraction(device)
   readonly property bool atHeldCharge: heldCharge >= 0 && Math.abs(fraction - heldCharge) < 0.01
   readonly property bool rateFresh: !settle.running
-  readonly property bool holding: Model.chargeThresholdActive(device, onBattery, states, rateFresh, atHeldCharge)
+  readonly property bool holding: Model.chargeThresholdActive(device, onBattery, states, rateFresh, limitState, atHeldCharge)
 
   function rememberHold() {
     if (holding && !atHeldCharge) heldCharge = fraction
   }
 
   function clearHoldOnCharging() {
-    if (!updatedChargingTelemetry || !charging || Model.chargeThresholdActive(device, onBattery, states, true)) return
+    if (!updatedChargingTelemetry || !charging || Model.chargeThresholdActive(device, onBattery, states, true, limitState)) return
     heldCharge = -1
     settlingCharge = -1
   }
@@ -75,6 +76,10 @@ QtObject {
     resetChargeEvidence()
     if (!onBattery && batteryPresent) startSettling(!charging)
   }
+
+  // A top-up or disabled limit releases the previous hold even before
+  // UPower reports a new rate or percentage.
+  onLimitStateChanged: if (limitState === "off" || limitState === "once") heldCharge = -1
 
   onDeviceChanged: resetChargeEvidence()
   onBatteryPresentChanged: if (!batteryPresent) resetChargeEvidence()

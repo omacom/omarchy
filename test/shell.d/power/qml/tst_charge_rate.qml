@@ -25,6 +25,7 @@ TestCase {
     Power.ChargeRate {
       onBattery: false
       states: test.states
+      limitState: "on"
       settleInterval: 300
     }
   }
@@ -101,6 +102,24 @@ TestCase {
     battery.changeRate = 29
     tryCompare(chargeRate, "holding", false)
     verify(!chargeRate.atHeldCharge)
+  }
+
+  function test_limitOverrideReleasesHold_data() {
+    return [{ tag: "limit disabled", mode: "off" }, { tag: "top up", mode: "once" }]
+  }
+
+  function test_limitOverrideReleasesHold(data) {
+    battery.state = states.PendingCharge
+    tryCompare(chargeRate, "atHeldCharge", true)
+    battery.state = states.Charging
+    verify(chargeRate.holding)
+    chargeRate.limitState = data.mode
+    verify(!chargeRate.holding)
+    verify(!chargeRate.atHeldCharge)
+    battery.state = states.Discharging
+    battery.state = states.Charging
+    tryCompare(chargeRate, "rateFresh", true)
+    verify(!chargeRate.holding)
   }
 
   function test_lateEstimateReleasesHoldAfterNewRate() {
