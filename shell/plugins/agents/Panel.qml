@@ -138,6 +138,25 @@ Panel {
     bar.shell.updateEntryInline(moduleName, next)
   }
 
+  // The favorite: the line(s) the bar icon watches, chosen per provider with
+  // its own heart, independent of the default agent. With no favorite, the
+  // bar icon falls back to watching every line, as it did before.
+  function isFavorite(p) {
+    if (!p || p.localModel) return false
+    var s = settings && settings.providers ? settings.providers[p.providerId] : null
+    return !!s && s.favorite === true
+  }
+
+  function setFavorite(id, fav) {
+    if (!bar || !bar.shell || id === "") return
+    var current = settings && settings.providers ? settings.providers[id] : null
+    if (current && (current.favorite === true) === fav) return
+    var next = JSON.parse(JSON.stringify(settings || {}))
+    if (!next.providers) next.providers = {}
+    next.providers[id] = Object.assign({}, next.providers[id] || {}, { favorite: fav })
+    bar.shell.updateEntryInline(moduleName, next)
+  }
+
   property bool cursorActive: false
 
   // Countdowns and "last updated" ages read this instead of Date.now() so the
@@ -181,6 +200,8 @@ Panel {
           line.push({ kind: "providerRemove", index: p })
         if (defaultIdFor(providers[p]) !== "" && !starred(providers[p], providers[p].account || null))
           line.push({ kind: "providerStar", index: p })
+        if (!providers[p].localModel)
+          line.push({ kind: "providerFavorite", index: p })
         var stop = lineStop(p)
         var actions = localLineActions(providers[p])
         for (var a = 0; a < actions.length; a++)
@@ -275,7 +296,7 @@ Panel {
   // The agent a cursor stop belongs to, or -1.
   function lineOf(target) {
     if (!target) return -1
-    if (["provider", "providerSignin", "providerLaunch", "providerStar", "providerRemove", "makeToggle", "providerDesktop",
+    if (["provider", "providerSignin", "providerLaunch", "providerStar", "providerFavorite", "providerRemove", "makeToggle", "providerDesktop",
          "localUpdate", "localShare", "localToggle", "localLogs"].indexOf(target.kind) >= 0 || target.kind.indexOf("make:") === 0) return target.index
     return -1
   }
@@ -386,19 +407,28 @@ Panel {
       panelFlick.contentY = Math.min(panelFlick.contentHeight - panelFlick.height, top + item.height + margin - panelFlick.height)
   }
 
-  // The bar icon lights up when any account new sessions use is nearly out,
-  // a prepaid balance is down to its last 10%, or monthly spend is near its cap.
-  readonly property bool alarming: {
-    for (var i = 0; i < providers.length; i++) {
+  // The bar icon lights up when a favorite is nearly out: a rate-limit
+  // window fills, a prepaid balance is down to its last 10%, or monthly
+  // spend is near its cap. Favorited lines own the icon; other lines'
+  // trouble is only visible in the panel itself. With nothing favorited, any
+  // in-use provider can light it, as before.
+  function alarmingLines(list) {
+    var focus = []
+    for (var i = 0; i < list.length; i++)
+      if (isFavorite(list[i])) focus.push(list[i])
+    if (focus.length === 0) focus = list
+    for (var j = 0; j < focus.length; j++) {
       // An account not in use limits nothing until it's switched to.
-      if (providers[i].account && providers[i].account.active !== true) continue
-      var window = bindingWindow(providers[i])
+      if (focus[j].account && focus[j].account.active !== true) continue
+      var window = bindingWindow(focus[j])
       if (window && window.percent >= 0.9) return true
-      if (balanceAlarming(providers[i].balance)) return true
-      if (spendAlarming(providers[i].spend)) return true
+      if (balanceAlarming(focus[j].balance)) return true
+      if (spendAlarming(focus[j].spend)) return true
     }
     return false
   }
+
+  readonly property bool alarming: alarmingLines(providers)
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }
   function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
@@ -1370,6 +1400,7 @@ Panel {
     else if (target.kind === "reopenSignIn") reopenSignIn()
     else if (target.kind === "providerLaunch") runLine(providers[target.index])
     else if (target.kind === "providerStar") makeDefault(providers[target.index], providers[target.index].account || null)
+    else if (target.kind === "providerFavorite") { var fp = providers[target.index]; setFavorite(fp.providerId, !isFavorite(fp)) }
     else if (target.kind === "providerRemove") deleteSelected()
     else if (target.kind === "makeToggle") openMakes(target.index)
     else if (target.kind === "providerDesktop") launchDesktop(providers[target.index])
@@ -3454,6 +3485,28 @@ Panel {
           hasCursor: root.hasKey("localUpdate", section.providerIndex)
           onHovered: function(isHovered) { if (isHovered) root.hoverAt("localUpdate", section.providerIndex) }
           onClicked: if (!section.updating) root.runLocalAction(section.local, "update")
+        }
+
+        // The favorite's heart is filled: this provider is the one the bar
+        // icon watches. Another line's heart makes it the favorite instead.
+        // Shows filled at rest so the favorite stays identifiable without
+        // hovering; a heart appears on every other line when it's hovered.
+        PanelActionButton {
+          outlined: true
+          id: sectionFavorite
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !section.local && section.localActions.length === 0
+          readonly property bool on: root.isFavorite(section.provider)
+          readonly property bool shown: on || section.engaged
+          opacity: shown ? 1 : 0
+          enabled: shown
+          iconText: on ? "󰋑" : "󰋕"
+          tooltipText: on ? Commons.I18n.t("agents.favorite.clear") : Commons.I18n.t("agents.favorite.set")
+          foreground: on ? Commons.Color.accent : root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("providerFavorite", section.providerIndex)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerFavorite", section.providerIndex) }
+          onClicked: root.setFavorite(section.provider.providerId, !on)
         }
 
         // The default's star is filled: the default agent, and with several

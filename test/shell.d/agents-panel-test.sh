@@ -799,4 +799,36 @@ assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'prov
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
+
+// The favorite decision table: favorited lines own the bar icon's alarm.
+// A favorite whose balance or window alarms lights the icon; a non-favorited
+// line's trouble does not; with no favorite, any line can light it, as before.
+const alarmFns = ['alarmingLines', 'isFavorite', 'balanceAlarming', 'spendAlarming'].map(name => {
+  const match = source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))
+  return match ? match[0] : ''
+}).join('\n')
+assert(alarmFns.includes('function alarmingLines'), 'the alarm decision table is extracted from the panel')
+const alarm = new Function('settings', 'bindingWindow', alarmFns + '\nreturn { alarmingLines, isFavorite }')(
+  { providers: { zai: { favorite: true } } },
+  p => p.window || null
+)
+const prepaidEmpty = { providerId: 'openrouter', balance: { remaining: 0.0, funded: 115.0 } }
+const zaiHealthy = { providerId: 'zai', window: { percent: 0.001 } }
+const zaiFull = { providerId: 'zai', window: { percent: 0.95 } }
+assert(alarm.alarmingLines([prepaidEmpty]), 'with no favorite, any line lights the icon, as before')
+assert(!alarm.alarmingLines([zaiHealthy, prepaidEmpty]), 'a favorite keeps an unused provider from lighting the icon')
+assert(alarm.alarmingLines([zaiFull, prepaidEmpty]), 'the favorite\'s own nearly-out window lights the icon')
+const inactiveFavorite = { providerId: 'zai', account: { active: false }, window: { percent: 0.95 } }
+assert(!alarm.alarmingLines([inactiveFavorite, prepaidEmpty]), 'an account not in use alarms nothing, favorite or not')
+assert(alarm.isFavorite({ providerId: 'zai' }), 'isFavorite reads the provider settings entry')
+assert(!alarm.isFavorite({ providerId: 'claude' }), 'an unfavorited provider is not a favorite')
+assert(!alarm.isFavorite({ localModel: {} }), 'a local model line cannot be a favorite')
+
+// The heart button and its keyboard stop follow the same wiring as the other controls.
+const favoriteStopBlock = source.match(/line\.push\(\{ kind: "providerStar", index: p \}\)[\s\S]*?var stop = lineStop/)[0]
+assert(favoriteStopBlock.includes('providerFavorite'), 'every non-local provider line gains a favorite keyboard stop')
+assert(source.includes('target.kind === "providerFavorite"'), 'activating the favorite stop toggles it')
+const favoriteButtonBlock = source.match(/id: sectionFavorite[\s\S]*?\n        \}/)[0]
+assert(favoriteButtonBlock.includes('hasCursor: root.hasKey("providerFavorite", section.providerIndex)'), 'sectionFavorite draws the keyboard cursor ring')
+assert(favoriteButtonBlock.includes('root.hoverAt("providerFavorite", section.providerIndex)'), 'sectionFavorite syncs hover with the keyboard cursor')
 JS
