@@ -40,7 +40,7 @@ fi
 # real reader sits there with no kernel driver bound to any of its interfaces.
 # The other things these vendors build — Synaptics webcam bridges (usbio-bridge
 # on the Dell XPS 14), touchpads and touchscreens (usbhid), cameras (uvcvideo)
-# — all bind one. Only the vendor-ID guess needs this; a device that names
+# — all bind one. The USB ID matches need this; a device that names
 # itself a fingerprint reader is trusted outright.
 has_kernel_driver() {
   local intf driver

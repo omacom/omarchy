@@ -4,10 +4,11 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-detector="$ROOT/bin/omarchy-hw-fingerprint"
-
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
+
+detector="$test_tmp/omarchy-hw-fingerprint"
+platform_root_copy "$ROOT/bin/omarchy-hw-fingerprint" "$detector" "$test_tmp/no-platform"
 
 make_usb_dev() {
   local dir="$1" vid="$2" pid="$3" driver="${4:-}"
