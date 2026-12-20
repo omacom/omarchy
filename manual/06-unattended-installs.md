@@ -38,17 +38,23 @@ When `tailscale_authkey` is present, the machine joins your tailnet on first boo
 
 ## Building the cidata drive
 
-Any filesystem with the right label works. A tiny ISO is the easy way. Before running these commands, put `user_configuration.json` and at least one of `user_credentials.json` and `defer-provisioning` in your working directory. Start in a directory without an existing `cidata/` so the new image contains only the files you select.
+Any filesystem with the right label works. A tiny ISO is the easy way. Put `user_configuration.json`, at least one of `user_credentials.json` and `defer-provisioning`, and any optional files you want to include in your working directory.
 
 ```bash
-mkdir cidata
-cp user_configuration.json cidata/
-for file in user_credentials.json defer-provisioning authorized_keys tailscale_authkey; do
-  if [[ -f $file ]]; then
-    cp "$file" cidata/
+(
+  if [[ ! -f user_configuration.json || ( ! -f user_credentials.json && ! -f defer-provisioning ) ]]; then
+    printf '%s\n' 'Provide user_configuration.json and at least one of user_credentials.json and defer-provisioning.' >&2
+    exit 1
   fi
-done
-genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
+
+  files=(user_configuration.json)
+  for file in user_credentials.json defer-provisioning authorized_keys tailscale_authkey; do
+    if [[ -f $file ]]; then
+      files+=("$file")
+    fi
+  done
+  genisoimage -output cidata.iso -volid cidata -joliet -rock -f "${files[@]}"
+)
 ```
 
 Then attach it to the VM alongside the Omarchy ISO. Here's a full Proxmox example:
