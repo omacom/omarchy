@@ -127,10 +127,15 @@ apply_resource_profile() {
   full) requested_cpus=$full_cpus; requested_gib=$full_gib ;;
   custom)
     custom=true
-    requested_cpus=${1:-0}
-    requested_gib=${2:-0}
-    [[ $requested_cpus =~ ^[0-9]+$ && $requested_gib =~ ^[0-9]+$ ]] || lab_fail "custom needs numeric CPU and GiB values"
-    shift 2 || true
+    # Strip zero padding before Bash arithmetic and JSON number conversion.
+    if [[ ${1:-}:${2:-} =~ ^0*([1-9][0-9]*):0*([1-9][0-9]*)$ ]]; then
+      requested_cpus=${BASH_REMATCH[1]}
+      requested_gib=${BASH_REMATCH[2]}
+    else
+      lab_fail "custom needs positive decimal CPU and GiB values"
+      return 1
+    fi
+    shift 2
     ;;
   *) lab_fail "profile must be light, balanced, performance, full, or custom" ;;
   esac
@@ -138,24 +143,19 @@ apply_resource_profile() {
     case $1 in
     --no-reboot) no_reboot=true ;;
     --json) json=true ;;
-    *) lab_fail "unknown option: $1" ;;
+    *) lab_fail "unknown option: $1"; return 1 ;;
     esac
     shift
   done
-  if ((requested_cpus < 1)); then
-    requested_cpus=1
-  fi
-  if ((requested_gib < 1)); then
-    requested_gib=1
-  fi
-  if ((requested_cpus > safe_cpus)); then
+  # Reject oversized decimal strings before machine-integer overflow can wrap them.
+  if ((${#requested_cpus} > ${#safe_cpus} || requested_cpus > safe_cpus)); then
     if $custom; then
       lab_fail "CPU request exceeds the safe Lab limit of $safe_cpus cores"
       return 1
     fi
     requested_cpus=$safe_cpus
   fi
-  if ((requested_gib > safe_gib)); then
+  if ((${#requested_gib} > ${#safe_gib} || requested_gib > safe_gib)); then
     if $custom; then
       lab_fail "memory request exceeds the safe Lab limit of $safe_gib GiB"
       return 1

@@ -147,7 +147,7 @@ create_checkpoint() (
 
 restore_checkpoint() (
   lab_operation_lock || return 1
-  local name=${1:-} yes=0 json=false was_running=false pool image size result
+  local name=${1:-} yes=0 json=false was_running=false pool volumes image size result
   [[ -n $name ]] || lab_fail "usage: omarchy lab checkpoint restore NAME [--yes] [--json]"
   shift || true
   while (($#)); do
@@ -167,15 +167,16 @@ restore_checkpoint() (
     lab_fail "checkpoint network metadata is invalid; the current overlay was preserved"
     return 1
   }
-  confirm_destructive "$yes" "Restore checkpoint $name and discard the current Lab overlay?" || return 0
-  require_lab
-  pool=$(find_pool) || lab_fail "no libvirt pool owns $IMAGES"
+  confirm_destructive "$yes" "Restore checkpoint $name and discard the current Lab overlay?" || return 1
+  require_lab || return 1
+  pool=$(find_pool) || { lab_fail "no libvirt pool owns $IMAGES"; return 1; }
+  volumes=$(list_lab_volumes "$pool") || return 1
   domain_running && was_running=true
   $was_running && stop_guest
   size=$(qemu-img info --output=json "$image" | jq -r '."virtual-size"')
   echo "Restoring checkpoint $name ..." >&2
-  run_virsh vol-delete --pool "$pool" "$OVERLAY_VOL" >/dev/null
-  run_virsh vol-create-as "$pool" "$OVERLAY_VOL" "$size" --format qcow2 >/dev/null
+  delete_listed_volumes "$pool" "$volumes" "$OVERLAY_VOL" || return 1
+  run_virsh vol-create-as "$pool" "$OVERLAY_VOL" "$size" --format qcow2 >/dev/null || return 1
   run_virsh vol-upload "$OVERLAY_VOL" "$image" --pool "$pool" --sparse
   run_virsh pool-refresh "$pool" >/dev/null
   restore_checkpoint_network "$(checkpoint_metadata "$name")" || return 1
@@ -236,7 +237,7 @@ delete_checkpoint() (
   safe_name "$name" || lab_fail "invalid checkpoint name: $name"
   image=$(checkpoint_image "$name")
   metadata=$(checkpoint_metadata "$name")
-  confirm_destructive "$yes" "Delete checkpoint $name?" || return 0
+  confirm_destructive "$yes" "Delete checkpoint $name?" || return 1
   lab_operation_lock || return 1
   [[ -f $image && -f $metadata ]] || lab_fail "checkpoint does not exist: $name"
   bytes=$(( $(stat -c %b "$image") * 512 ))

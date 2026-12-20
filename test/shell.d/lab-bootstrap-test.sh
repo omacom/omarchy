@@ -147,14 +147,28 @@ pass 'display repair cannot hang on a sudo prompt or swallow asset upload failur
   find_pool() { echo test-pool; }
   domain_running() { return 1; }
   restore_gold_network() { :; }
-  run_virsh() { :; }
+  run_virsh() {
+    case $1 in
+    pool-refresh) : ;;
+    vol-list) if [[ -e $test_tmp/overlay ]]; then printf ' %s   %s/%s\n' "$OVERLAY_VOL" "$IMAGES" "$OVERLAY_VOL"; fi ;;
+    vol-delete) [[ -e $test_tmp/overlay && ! -e $test_tmp/blocked ]] && rm "$test_tmp/overlay" ;;
+    vol-create-as) touch "$test_tmp/overlay" ;;
+    start) [[ -e $test_tmp/overlay ]] ;;
+    *) fail "unexpected reset operation: $*" ;;
+    esac
+  }
   CONFIG_FILE="$test_tmp/no-config"
   KNOWN_HOSTS="$test_tmp/no-known-hosts"
   wait_ssh() { echo ssh >>"$test_tmp/reset-calls"; }
   wait_hypr() { echo hypr >>"$test_tmp/reset-calls"; }
   ensure_guest_display_resize() { echo repair >>"$test_tmp/reset-calls"; }
   guest_ip() { echo 192.0.2.2; }
+  touch "$test_tmp/overlay" "$test_tmp/blocked"
+  if reset_lab >"$test_tmp/reset-output"; then fail 'reset ignored a refused overlay deletion'; fi
+  [[ ! -e $test_tmp/reset-calls ]] || fail 'reset started a guest after failed deletion'
+  rm "$test_tmp/overlay" "$test_tmp/blocked"
   reset_lab >"$test_tmp/reset-output"
+  [[ -e $test_tmp/overlay ]] || fail 'reset did not repair a missing overlay'
   [[ $(paste -sd ' ' "$test_tmp/reset-calls") == 'ssh hypr repair' ]] || fail 'reset must repair the restored guest'
   ensure_guest_display_resize() { return 8; }
   if reset_lab >"$test_tmp/reset-output"; then fail 'reset ignored failed display repair'; fi

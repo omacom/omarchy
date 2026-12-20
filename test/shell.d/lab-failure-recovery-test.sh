@@ -75,7 +75,9 @@ pass "gold status reports a compatible ISO and works without a checkpoint direct
   mkdir -p "$(dirname "$KEY")" "$(dirname "$DESKTOP_FILE")" "$STATE_DIR" "$IMAGES"
   printf 'private fixture key\n' >"$KEY"
   touch "$KEY.pub" "$KNOWN_HOSTS" "$CONFIG_FILE" "$DESKTOP_FILE" "$task_tmp/domain"
+  previous="${BASE_VOL%.qcow2}.previous.qcow2" next="${BASE_VOL%.qcow2}.next.qcow2"
   touch "$IMAGES/$OVERLAY_VOL" "$IMAGES/$BASE_VOL" "$IMAGES/$CIDATA_VOL" "$IMAGES/cached.iso"
+  touch "$IMAGES/$previous" "$IMAGES/$next" "$IMAGES/other.previous.qcow2"
   disable_lab_controls() { touch "$task_tmp/disabled"; }
   close_viewers() { :; }
   update-desktop-database() { :; }
@@ -101,12 +103,12 @@ pass "gold status reports a compatible ISO and works without a checkpoint direct
     *) fail "unexpected removal operation: $*" ;;
     esac
   }
-  for fault in pool vol-list list active undefine "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL"; do
+  for fault in pool vol-list list active undefine "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL" "$previous" "$next"; do
     if remove_lab --yes >"$task_tmp/removal-output" 2>&1; then fail "removal succeeded despite failed $fault"; fi
     [[ -f $DESKTOP_FILE && -f $CONFIG_FILE && -f $KEY && -f $KNOWN_HOSTS && ! -e $task_tmp/disabled ]] ||
       fail "failed $fault discarded the removal entry point, settings or SSH identity"
     case $fault in
-    "$OVERLAY_VOL" | "$BASE_VOL" | "$CIDATA_VOL") [[ -f $IMAGES/$fault ]] || fail "lost failed volume $fault" ;;
+    "$OVERLAY_VOL" | "$BASE_VOL" | "$CIDATA_VOL" | "$previous" | "$next") [[ -f $IMAGES/$fault ]] || fail "lost failed volume $fault" ;;
     *) [[ -f $task_tmp/domain && -f $IMAGES/$OVERLAY_VOL && -f $IMAGES/$BASE_VOL && -f $IMAGES/$CIDATA_VOL ]] ||
       fail "failed $fault removed the guest or its disks" ;;
     esac
@@ -115,6 +117,7 @@ pass "gold status reports a compatible ISO and works without a checkpoint direct
   remove_lab --yes --keep-key >/dev/null
   [[ ! -e $task_tmp/domain && ! -e $IMAGES/$OVERLAY_VOL && ! -e $IMAGES/$BASE_VOL && ! -e $IMAGES/$CIDATA_VOL && -f $IMAGES/cached.iso ]] ||
     fail "retry did not remove exactly the Lab VM and its disks"
+  [[ ! -e $IMAGES/$previous && ! -e $IMAGES/$next && -f $IMAGES/other.previous.qcow2 ]] || fail "incorrect promotion disk cleanup"
   [[ ! -e $DESKTOP_FILE && ! -e $STATE_DIR && -f $task_tmp/disabled ]] || fail "successful removal left local installation state"
   [[ $(<"$KEY") == "private fixture key" && -f $KEY.pub && ! -e $KNOWN_HOSTS ]] || fail "rebuild removal lost the checkpoint SSH identity"
 )
@@ -180,6 +183,7 @@ pass "failed network switches preserve the boot network, guest profile and both 
     vol-upload) cp "$3" "$task_tmp/restored-disk" ;;
     update-device) sed -n "s/.*<source network='\([^']*\)'.*/\1/p" >"$task_tmp/network-source" ;;
     start) touch "$task_tmp/running" ;;
+    vol-list) printf ' %s   %s/%s\n' "$OVERLAY_VOL" "$IMAGES" "$OVERLAY_VOL" ;;
     vol-delete | vol-create-as | pool-refresh) : ;;
     *) fail "unexpected checkpoint command: $*" ;;
     esac
@@ -187,6 +191,9 @@ pass "failed network switches preserve the boot network, guest profile and both 
   create_checkpoint network --json >/dev/null
   jq -e '.network == {sourceNetwork:"omarchy-lab-isolated",link:"up"}' "$CHECKPOINT_DIR/network.json" >/dev/null || fail "checkpoint lost its network source"
   printf 'default\n' >"$task_tmp/network-source"
+  if restore_checkpoint network --json </dev/null >/dev/null 2>&1; then fail "refused restore reported success"; fi
+  if delete_checkpoint network --json </dev/null >/dev/null 2>&1; then fail "refused deletion reported success"; fi
+  [[ -e $task_tmp/running && ! -e $task_tmp/restored-disk && -f $CHECKPOINT_DIR/network.qcow2 ]] || fail "refusal changed guest or checkpoint"
   restore_checkpoint network --yes --json >/dev/null
   [[ $(<"$task_tmp/restored-disk") == "checkpoint disk" && $(<"$task_tmp/network-source") == "omarchy-lab-isolated" ]] || fail "restore did not restore matching disk and network"
 )

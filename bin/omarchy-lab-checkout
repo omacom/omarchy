@@ -256,7 +256,7 @@ deploy_branch() {
   temp_dir=$(mktemp -d) || return 1
   source="$temp_dir/checkout"
   mkdir -p "$source" || return 1
-  if ! git -C "$repository" archive "refs/heads/$branch" | tar -xf - -C "$source"; then
+  if ! git -C "$repository" archive "$commit" | tar -xf - -C "$source"; then
     rm -rf -- "$temp_dir"
     lab_fail "could not materialize local branch: $branch"
     return

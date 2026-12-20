@@ -88,7 +88,7 @@ capture_screenshot() {
     shift
   done
   require_running_lab
-  path=$(screenshot_lab)
+  path=$(screenshot_lab) || return 1
   if $copy; then
     printf '%s' "$path" | wl-copy
   fi

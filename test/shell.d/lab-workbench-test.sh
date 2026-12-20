@@ -92,6 +92,11 @@ pass "resource profiles stay workload-based and expand the VM ceiling safely"
     esac
   }
 
+  for request in '' '4' '0 8' '8 00' '1.5 8' '18446744073709551617 8'; do
+    read -ra values <<<"$request"
+    if set_resource_profile custom "${values[@]}" >/dev/null 2>&1; then fail "invalid custom resources accepted: $request"; fi
+  done
+  ((mock_stops == 0)) || fail "invalid custom resources stopped the guest"
   set_resource_profile performance --json >/dev/null
   ((mock_max_cpus == 8 && mock_cpus == 8 && mock_max_kib == 16777216 && mock_kib == 16777216)) || fail "performance removes stale 64-GiB boot memory"
   ((mock_stops == 1 && mock_starts == 1)) || fail "resource repair power-cycles the running guest"
@@ -105,6 +110,9 @@ pass "resource profiles stay workload-based and expand the VM ceiling safely"
   set_resource_profile performance --json >/dev/null
   ((mock_stops == 3 && mock_starts == 3 && mock_waits == 2)) || fail "offline resource changes restart without waiting for SSH"
   [[ $mock_link == "down" ]] || fail "resource changes preserve the saved offline link"
+  set_resource_profile custom 08 010 --json >/dev/null
+  ((mock_cpus == 8 && mock_kib == 10485760)) || fail "custom resources did not interpret zero-padded decimals"
+  jq -e '.cpus == 8 and .memoryGiB == 10' "$RESOURCE_FILE" >/dev/null || fail "custom values were not saved as decimal numbers"
 )
 pass "profile changes shrink boot allocations and preserve growth and deferred changes"
 
@@ -216,6 +224,18 @@ jq -e --arg commit "$updated_feature_commit" '.sourceKind == "branch" and .branc
 pass "branch sync rematerializes the latest commit"
 
 mkdir -p "$test_tmp/state/artifacts/screens"
+(
+  source "$ROOT/bin/omarchy-lab-capture"
+  SCREEN_DIR="$test_tmp/state/artifacts/screens"
+  require_running_lab() { :; }
+  run_virsh() { printf 'P3\n1 1\n255\n255 0 0\n' >"$3"; }
+  path=$(capture_screenshot)
+  [[ $(magick identify -format '%m %wx%h' "$path") == 'PNG 1x1' ]] || fail "capture did not produce a PNG"
+  magick() { return 1; }
+  if capture_screenshot --json >"$test_tmp/failed-capture"; then fail "failed conversion reported success"; fi
+  [[ ! -s $test_tmp/failed-capture ]] || fail "failed conversion reported an artifact"
+)
+pass "screenshot capture returns only converted PNGs"
 magick -size 2x2 xc:red "$test_tmp/before.png"
 magick -size 2x2 xc:blue "$test_tmp/after.png"
 comparison=$(

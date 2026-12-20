@@ -44,7 +44,16 @@ printf 'branch commit\n' >"$repository/marker"
 git -C "$repository" -c user.name=Fixture -c user.email=fixture@example.test commit -qam branch
 branch_commit=$(git -C "$repository" rev-parse HEAD)
 git -C "$repository" switch -q main
+# Move the branch after resolution but before Git reads the archive source.
+git() {
+  if [[ ${3:-} == "archive" ]]; then
+    command git -C "$repository" update-ref refs/heads/feature/portable "$source_commit"
+  fi
+  command git "$@"
+}
 deploy_source --branch feature/portable --repository "$repository" --destination "$destination" --no-reboot --json >"$test_tmp/branch.json"
+unset -f git
+[[ $(jq -r .commit "$DEPLOYMENT_FILE") == "$branch_commit" ]]
 [[ $(git -C "$destination" rev-parse HEAD) == "$branch_commit" ]]
 [[ $(cat "$destination/marker") == "branch commit" ]]
 [[ $(git -C "$destination" rev-parse guest-original) == "$recovery_commit" ]]

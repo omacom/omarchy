@@ -1281,9 +1281,27 @@ install_lab() (
   trap - INT
 )
 
+list_lab_volumes() {
+  run_virsh pool-refresh "$1" >/dev/null || return 1
+  run_virsh vol-list --pool "$1"
+}
+
+# A failed inventory is not evidence that an earlier attempt deleted a disk.
+delete_listed_volumes() {
+  local pool=$1 volumes=$2 volume row
+  shift 2
+  for volume in "$@"; do
+    while read -r row; do
+      [[ $row == *[[:space:]]"$IMAGES/$volume" ]] || continue
+      run_virsh vol-delete --pool "$pool" "$volume" >/dev/null || return 1
+      break
+    done <<<"$volumes"
+  done
+}
+
 remove_lab() (
   lab_operation_lock || return 1
-  local pool domains active volumes volume row yes=0 keep_key=0
+  local pool domains active volumes yes=0 keep_key=0
   if [[ ${2:-} == "--keep-key" ]]; then keep_key=1; fi
   if [[ ${1:-} == "--yes" || ${OMARCHY_LAB_FORCE:-0} == 1 ]]; then
     yes=1
@@ -1300,13 +1318,11 @@ remove_lab() (
     fi
   fi
 
-  # A failed query is not evidence that an earlier attempt deleted a resource.
   pool=$(find_pool) || {
     echo "No libvirt pool for $IMAGES" >&2
     return 1
   }
-  run_virsh pool-refresh "$pool" >/dev/null || return 1
-  volumes=$(run_virsh vol-list --pool "$pool") || return 1
+  volumes=$(list_lab_volumes "$pool") || return 1
   domains=$(run_virsh list --all --name) || return 1
   close_viewers
   if grep -Fx -- "$NAME" <<<"$domains" >/dev/null; then
@@ -1323,13 +1339,8 @@ remove_lab() (
       run_virsh undefine "$NAME" --nvram >/dev/null 2>&1 ||
       run_virsh undefine "$NAME" >/dev/null || return 1
   fi
-  for volume in "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL"; do
-    while read -r row; do
-      [[ $row == *[[:space:]]"$IMAGES/$volume" ]] || continue
-      run_virsh vol-delete --pool "$pool" "$volume" >/dev/null || return 1
-      break
-    done <<<"$volumes"
-  done
+  delete_listed_volumes "$pool" "$volumes" "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL" \
+    "${BASE_VOL%.qcow2}.previous.qcow2" "${BASE_VOL%.qcow2}.next.qcow2" || return 1
 
   disable_lab_controls
   rm -f "$DESKTOP_FILE"
@@ -1659,7 +1670,7 @@ restore_gold_network() {
 
 reset_lab() (
   lab_operation_lock || return 1
-  local pool
+  local pool volumes
   if ! is_tty; then
     launch_lifecycle_terminal "$OMARCHY_PATH/bin/omarchy-lab-vm" reset
     return
@@ -1673,19 +1684,20 @@ reset_lab() (
     echo "No libvirt pool for $IMAGES" >&2
     return 1
   }
+  volumes=$(list_lab_volumes "$pool") || return 1
   if domain_running; then
-    run_virsh destroy "$NAME" 2>/dev/null || true
-    wait_off
+    run_virsh destroy "$NAME" || return 1
+    wait_off || return 1
   fi
   restore_gold_network || return 1
-  run_virsh vol-delete --pool "$pool" "$OVERLAY_VOL"
+  delete_listed_volumes "$pool" "$volumes" "$OVERLAY_VOL" || return 1
   local size=$DISK_DEFAULT
   if [[ -f $CONFIG_FILE ]]; then
     size=$(sed -n 's/^DISK=//p' "$CONFIG_FILE" | head -1)
   fi
   [[ -n $size ]] || size=$DISK_DEFAULT
   run_virsh vol-create-as "$pool" "$OVERLAY_VOL" "$size" --format qcow2 \
-    --backing-vol "$BASE_VOL" --backing-vol-format qcow2 >/dev/null
+    --backing-vol "$BASE_VOL" --backing-vol-format qcow2 >/dev/null || return 1
   sudo chown libvirt-qemu:libvirt-qemu "$IMAGES/$OVERLAY_VOL"
   rm -f "$KNOWN_HOSTS"
   lab_with_operation_lock run_virsh start "$NAME"
@@ -1732,15 +1744,13 @@ screenshot_lab() {
   local ppm png
   mkdir -p "$SCREEN_DIR"
   ppm="${SCREEN_DIR}/$(date +%Y%m%d-%H%M%S).ppm"
-  run_virsh screenshot "$NAME" "$ppm" >/dev/null
-  if omarchy-cmd-present magick; then
-    png="${ppm%.ppm}.png"
-    magick "$ppm" "$png"
+  png="${ppm%.ppm}.png"
+  if ! run_virsh screenshot "$NAME" "$ppm" >/dev/null || ! magick "$ppm" "$png"; then
     rm -f "$ppm"
-    printf '%s\n' "$png"
-  else
-    printf '%s\n' "$ppm"
+    return 1
   fi
+  rm -f "$ppm"
+  printf '%s\n' "$png"
 }
 
 send_key_lab() {
