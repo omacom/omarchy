@@ -46,6 +46,9 @@ run_node_test <<'JS'
 const osd = requireFromRoot('shell/plugins/osd/OsdModel.js')
 assertEqual(osd.stateForShow('', 'Hi', '', '100', '', '-500').duration, 1200, 'a negative OSD duration falls back to the default')
 assertEqual(osd.stateForShow('', 'Hi', '', '100', '', '2147483648').duration, 1200, 'an overflowing OSD duration falls back to the default')
+for (const malformed of ['-0.5', '0.5', '0oops']) {
+  assertEqual(osd.stateForShow('', 'Hi', '', '100', '', malformed).duration, 1200, 'a malformed OSD duration falls back to the default')
+}
 assertEqual(osd.stateForShow('', 'Hi', '', '100', '', '0').duration, 0, 'a zero OSD duration stays sticky')
 assertEqual(osd.stateForShow('', 'Hi', '', '100', '', '2500').duration, 2500, 'a positive OSD duration is kept')
 JS
