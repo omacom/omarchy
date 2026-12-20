@@ -1,0 +1,49 @@
+#!/bin/bash
+
+# omarchy:summary=Re-arm Touch ID after a successful lock-screen password
+# omarchy:hidden=true
+
+# The lock screen runs PAM as the session user, so pam_aurora_touchid cannot
+# reach the root-only re-arm socket. After a correct password this helper
+# talks to that socket as root. The service checks the password again.
+
+set -euo pipefail
+
+socket="${OMARCHY_TOUCHID_REARM_SOCKET:-/run/aurora-touchid-rearm.sock}"
+user="${OMARCHY_TOUCHID_REARM_USER:-${USER:-$(id -un)}}"
+
+if [[ ! -S $socket ]]; then
+  exit 0
+fi
+
+if (( EUID != 0 )); then
+  exec sudo -n "$0" "$@"
+fi
+
+# sudo can succeed in a test shim without becoming root. Stop there rather
+# than asking again.
+if (( EUID != 0 )); then
+  exit 0
+fi
+
+password=$(cat)
+[[ -n $password ]] || exit 0
+
+OMARCHY_TOUCHID_REARM_SOCKET="$socket" OMARCHY_TOUCHID_REARM_USER="$user" OMARCHY_TOUCHID_REARM_PASSWORD="$password" python3 - <<'PY'
+import os, socket
+
+path = os.environ["OMARCHY_TOUCHID_REARM_SOCKET"]
+user = os.environ["OMARCHY_TOUCHID_REARM_USER"]
+password = os.environ["OMARCHY_TOUCHID_REARM_PASSWORD"]
+req = b"AURORA-REARM-1\n" + user.encode() + b"\0" + password.encode() + b"\0"
+req += b"service=omarchy-lock-password\0host=local\0"
+sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+sock.settimeout(10)
+try:
+    sock.connect(path)
+    sock.sendall(req)
+    sock.shutdown(socket.SHUT_WR)
+    sock.recv(128)
+finally:
+    sock.close()
+PY
