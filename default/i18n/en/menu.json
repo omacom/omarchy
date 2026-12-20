@@ -493,6 +493,12 @@
   "setup.keyboard.input-methods": {
     "label": "Input Methods"
   },
+  "setup.keyboard.hyperkey-on": {
+    "label": "Hyper Key On"
+  },
+  "setup.keyboard.hyperkey-off": {
+    "label": "Hyper Key Off"
+  },
   "setup.input": {
     "label": "Input"
   },

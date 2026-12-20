@@ -55,6 +55,17 @@ hl.config({
 })
 ```
 
+### The Hyper key
+
+Turn on _Setup > Keyboard > Hyper Key On_ in the Omarchy menu, or run `omarchy toggle hyperkey`, and Caps Lock becomes the Hyper key. Holding it is the same as holding `Super + Ctrl + Alt + Shift`, a combination Omarchy leaves to you: only `Hyper + C` is taken, for screen recording without audio, so the rest is free for your own hotkeys. Add them under _Setup > Keyboard > Keybindings_, where `HYPER` stands for all four modifiers:
+
+```lua
+o.bind("HYPER + B", "Browser", "omarchy-launch-browser")
+o.bind("HYPER + O", "Obsidian", o.launch_sole("obsidian", "obsidian"))
+```
+
+Tapping Caps Lock on its own sends Escape, and `Shift + CapsLock` stays the compose key. Caps Lock itself is gone while the Hyper key is on, so turn it off under _Setup > Keyboard > Hyper Key Off_ to get it back. If Caps Lock was on when you turned the Hyper key on, one press of the key turns it off. To keep a tap from sending Escape, set `omarchy_hyperkey_escape = false` near the top of `~/.config/hypr/hyprland.lua`.
+
 ### Using Alt as Super
 
 On some keyboards, it's not convenient to use the Windows or Cmd key as Super. You can swap it with Alt using this change:

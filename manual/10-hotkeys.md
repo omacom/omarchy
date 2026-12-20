@@ -15,6 +15,8 @@ Every hotkey sits on a plane, set by its modifiers, and each plane has one job. 
 | `Super + Ctrl + key` | Panels and system menus | `Super + Ctrl + A` audio, `Super + Ctrl + N` network, `Super + Ctrl + C` capture menu |
 | `Super + Ctrl + Alt + key` | Quick actions and notices | `Super + Ctrl + Alt + T` show time, `Super + Ctrl + Alt + B` battery, `Super + Ctrl + Alt + C` screenshot |
 
+`Super + Ctrl + Alt + Shift` is yours. Omarchy only puts screen recording without audio there (`Super + Shift + Ctrl + Alt + C`), and with the [Hyper key](35-keyboard-mouse-trackpad.md#the-hyper-key) on, Caps Lock holds all four in one key.
+
 Adding `Alt` to a hotkey gives you a variant of the same thing, never something unrelated:
 
 - `Super + Shift + B` opens the browser; `Super + Shift + Alt + B` opens a private window

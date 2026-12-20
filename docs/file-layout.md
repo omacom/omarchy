@@ -98,7 +98,7 @@ config/**                      ──►  omarchy-settings    /etc/skel/.config/
 etc/fastfetch/config.jsonc     ──►  omarchy-settings    /etc/fastfetch/config.jsonc
 etc/xdg/kitty/kitty.conf       ──►  omarchy-settings    /etc/xdg/kitty/kitty.conf
 etc/xkb/{rules/evdev,symbols/omarchy}
-                               ──►  omarchy-settings    /etc/xkb/                    (Shift + Caps Lock compose option)
+                               ──►  omarchy-settings    /etc/xkb/                    (Shift + Caps Lock compose and Hyper key options)
 
 applications/*.desktop         ──►  omarchy-settings    /etc/skel/.local/share/applications/
                                                         /usr/share/omarchy/applications/
