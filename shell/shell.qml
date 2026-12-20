@@ -1390,22 +1390,17 @@ ShellRoot {
   }
 
   function hideAll() {
-    var ids = []
-    for (var id in openPanelIds) ids.push(id)
-    var plugins = shell.pluginRegistry.installedPlugins
-    for (var pluginId in plugins) {
-      if (shell.isBarWidgetPanelPlugin(pluginId) && ids.indexOf(pluginId) === -1
-        && shell.isPluginOpen(pluginId)) ids.push(pluginId)
-    }
+    var ids = Object.keys(openPanelIds)
     for (var i = 0; i < ids.length; i++) shell.hide(ids[i])
-    // Bar widgets without the open()/opened contract (e.g. the system
-    // tray, which exposes managePopupOpen/trayMenuOpen instead) are missed
-    // by isPluginOpen()/findPanelWidget(); close every live instance of
-    // those through its close(), which is a no-op while already closed.
-    if (shell.bar && typeof shell.bar.moduleWidgets === "function") {
-      for (var pluginId in plugins) {
-        if (ids.indexOf(pluginId) !== -1 || !shell.isBarWidgetPanelPlugin(pluginId)) continue
-        var widgets = shell.bar.moduleWidgets(pluginId)
+
+    var plugins = shell.pluginRegistry.installedPlugins
+    for (var id in plugins) {
+      if (!shell.isBarWidgetPanelPlugin(id)) continue
+      if (shell.isPluginOpen(id)) {
+        shell.hide(id)
+      } else if (shell.bar && typeof shell.bar.moduleWidgets === "function") {
+        // Widgets such as the tray expose close() without open()/opened.
+        var widgets = shell.bar.moduleWidgets(id)
         for (var w = 0; w < widgets.length; w++) {
           if (widgets[w] && typeof widgets[w].close === "function") widgets[w].close()
         }
