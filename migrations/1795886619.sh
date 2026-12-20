@@ -4,6 +4,7 @@ command -v gnome-keyring-daemon >/dev/null 2>&1 || exit 0
 
 service="gnome-keyring-daemon.service"
 socket="gnome-keyring-daemon.socket"
+runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$UID}"
 present_units=()
 active_units=()
 masked_units=()
@@ -12,7 +13,7 @@ cleanup() {
   local unit
   for unit in "${masked_units[@]}"; do
     systemctl --user unmask --runtime "$unit" >/dev/null 2>&1 || true
-    rm -f "${XDG_RUNTIME_DIR:-/run/user/$UID}/systemd/user/$unit" 2>/dev/null || true
+    rm -f "$runtime_dir/systemd/user/$unit" "$runtime_dir/omarchy-keyring-repair.$unit.mask" 2>/dev/null || true
   done
 
   systemctl --user daemon-reload >/dev/null 2>&1 || true
@@ -35,11 +36,16 @@ if systemctl --user show-environment >/dev/null 2>&1; then
   trap 'exit 1' INT TERM
   trap cleanup EXIT
 
-  # Stopping alone allows D-Bus/socket reactivation mid-repair, so mask both runtime units first.
+  # Mask the packaged systemd units during repair; track our own masks so pre-existing runtime masks stay intact.
   for unit in "${present_units[@]}"; do
     unit_state=$(systemctl --user is-enabled "$unit" 2>/dev/null || true)
-    if [[ $unit_state != "masked" ]]; then
+    marker="$runtime_dir/omarchy-keyring-repair.$unit.mask"
+    if [[ $unit_state == "masked-runtime" && -f $marker ]]; then
+      masked_units+=("$unit")
+    elif [[ $unit_state != "masked" && $unit_state != "masked-runtime" ]]; then
+      : > "$marker"
       if ! systemctl --user mask --runtime "$unit" >/dev/null 2>&1; then
+        rm -f "$marker"
         echo "Failed to mask $unit before keyring repair" >&2
         exit 1
       fi
