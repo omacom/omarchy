@@ -211,6 +211,8 @@ try_reload() {
   local dev count now rc body recovered=1
 
   for dev in "${wedged_devices[@]}"; do
+    # Reloading one interface can remove another on the same radio.
+    [[ -d $NET_ROOT/$dev ]] || continue
     count=${reloads_this_wedge[$dev]:-0}
     if (( MAX_RELOADS > 0 && count >= MAX_RELOADS )); then
       if [[ ! -v 'gave_up_this_wedge[$dev]' ]]; then
