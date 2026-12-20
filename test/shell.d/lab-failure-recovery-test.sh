@@ -85,16 +85,31 @@ pass "gold status reports a compatible ISO and works without a checkpoint direct
     close_viewers() { :; }
     gum() { :; }
     ensure_hypervisor() { :; }
-    ensure_pool() { echo fixture; }
     ensure_ssh_key() { :; }
     ensure_iso() { echo "$IMAGES/cached.iso"; }
-    run_virsh() { :; }
+    run_virsh() {
+      case $1 in
+        pool-list) [[ $fault != "pool-list" ]] && echo fixture ;;
+        pool-dumpxml) printf '<path>%s</path>\n' "$IMAGES" ;;
+        pool-start) [[ $fault != "pool-start" && $2 == "fixture" ]] && touch "$task_tmp/install-pool" ;;
+        pool-refresh) [[ $fault != "pool-refresh" && -e $task_tmp/install-pool ]] ;;
+        list | vol-delete | vol-create-as) : ;;
+        *) fail "unexpected install operation: $*" ;;
+      esac
+    }
     sudo() { :; }
     install_cidata() { :; }
     virt_install_args() { printf 'fixture\0'; }
     run_virt_install() { touch "$task_tmp/domain"; return 1; }
     ensure_viewer() { fail "failed installation opened the viewer"; }
+    for fault in pool-list pool-start pool-refresh; do
+      if install_lab --yes >"$task_tmp/install-output"; then fail "install ignored failed $fault"; fi
+      [[ ! -e $task_tmp/domain && ! -e $CONFIG_FILE ]] || fail "install changed the guest after failed $fault"
+    done
+    rm -f "$task_tmp/install-pool"
+    fault=none
     if install_lab --yes >"$task_tmp/install-output"; then fail "failed domain creation reported success"; fi
+    [[ -e $task_tmp/install-pool ]] || fail "install did not activate the existing pool"
     [[ -e $task_tmp/domain && ! -e $DESKTOP_FILE && $(guest_user) == fixture ]] || fail "interrupted setup lost its recovery state"
     if [[ -f $ROOT/default/omarchy/omarchy-menu.jsonc ]]; then
       run_node_test <<'JS'
@@ -122,7 +137,7 @@ JS
     case $1 in
     pool-list) if [[ ! -f $task_tmp/pool-running ]]; then echo fixture; fi ;;
     pool-start) [[ $fault != pool-start && $2 == fixture ]] && touch "$task_tmp/pool-running" ;;
-    pool-refresh) [[ -e $task_tmp/pool-running ]] ;;
+    pool-refresh) [[ $fault != "pool-refresh" && -e $task_tmp/pool-running ]] ;;
     vol-list)
       [[ $fault != vol-list ]] || return 1
       printf ' Name   Path\n--------------\n'
@@ -134,6 +149,7 @@ JS
       [[ $fault != undefine ]] || return 1
       rm "$task_tmp/domain" ;;
     vol-delete)
+      [[ ! -e $task_tmp/domain ]] || fail "deleted a disk before undefining the guest"
       [[ $fault != "$4" ]] || return 1
       rm "$IMAGES/$4" ;;
     *) fail "unexpected removal operation: $*" ;;
@@ -142,15 +158,14 @@ JS
   fault=none
   if remove_lab --yes --keep-keys >"$task_tmp/removal-output" 2>&1; then fail "unknown removal option was accepted"; fi
   [[ -f $task_tmp/domain && -f $task_tmp/remove-running && -f $KEY ]] || fail "bad removal arguments changed the running Lab"
-  for fault in list active undefine pool pool-start vol-list "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL" "$previous" "$next"; do
-    if [[ $fault == pool ]]; then touch "$task_tmp/remove-running"; fi
+  for fault in list pool pool-start pool-refresh vol-list active undefine "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL" "$previous" "$next"; do
     if remove_lab --yes >"$task_tmp/removal-output" 2>&1; then fail "removal succeeded despite failed $fault"; fi
     [[ -f $DESKTOP_FILE && -f $CONFIG_FILE && -f $KEY && -f $KNOWN_HOSTS && ! -e $task_tmp/disabled ]] ||
       fail "failed $fault discarded the removal entry point, settings or SSH identity"
     case $fault in
-    pool | pool-start | vol-list)
-      [[ ! -e $task_tmp/domain && ! -e $task_tmp/remove-running && -f $IMAGES/$OVERLAY_VOL && -f $IMAGES/$BASE_VOL ]] ||
-        fail "failed $fault stranded a guest or lost disks without a usable pool" ;;
+    pool | pool-start | pool-refresh | vol-list)
+      [[ -f $task_tmp/domain && -f $task_tmp/remove-running && -f $IMAGES/$OVERLAY_VOL && -f $IMAGES/$BASE_VOL ]] ||
+        fail "failed $fault disturbed the running guest or its disks" ;;
     "$OVERLAY_VOL" | "$BASE_VOL" | "$CIDATA_VOL" | "$previous" | "$next") [[ -f $IMAGES/$fault ]] || fail "lost failed volume $fault" ;;
     *) [[ -f $task_tmp/domain && -f $IMAGES/$OVERLAY_VOL && -f $IMAGES/$BASE_VOL && -f $IMAGES/$CIDATA_VOL ]] ||
       fail "failed $fault removed the guest or its disks" ;;

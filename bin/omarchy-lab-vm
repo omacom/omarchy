@@ -320,31 +320,37 @@ wait_hypr() {
   done
 }
 
+# Only a complete search can establish that a new pool is needed.
 find_pool() {
-  local p path
-  while read -r p; do
+  local pools p path
+  pools=$(run_virsh pool-list --all --name) || return 2
+  while IFS= read -r p; do
     [[ -n $p ]] || continue
-    path=$(run_virsh pool-dumpxml "$p" 2>/dev/null | sed -n 's|.*<path>\(.*\)</path>.*|\1|p' | head -1)
+    path=$(run_virsh pool-dumpxml "$p" | sed -n 's|.*<path>\(.*\)</path>.*|\1|p' | head -1) || return 2
     if [[ $path == "$IMAGES" ]]; then
       printf '%s\n' "$p"
       return 0
     fi
-  done < <(run_virsh pool-list --all --name)
+  done <<<"$pools"
   return 1
 }
 
 ensure_pool() {
-  local pool
+  local pool inactive
   if pool=$(find_pool); then
-    printf '%s\n' "$pool"
-    return 0
+    inactive=$(run_virsh pool-list --inactive --name) || return 1
+    if grep -Fx -- "$pool" <<<"$inactive" >/dev/null; then
+      run_virsh pool-start "$pool" >/dev/null || return 1
+    fi
+  else
+    (( $? == 1 )) && [[ ${1:-} == "--create" ]] || return 1
+    pool=images
+    sudo mkdir -p "$IMAGES" || return 1
+    run_virsh pool-define-as "$pool" dir --target "$IMAGES" >/dev/null || return 1
+    run_virsh pool-start "$pool" >/dev/null || return 1
+    run_virsh pool-autostart "$pool" >/dev/null || true
   fi
-  sudo mkdir -p "$IMAGES"
-  run_virsh pool-define-as images dir --target "$IMAGES"
-  run_virsh pool-build images >/dev/null || true
-  run_virsh pool-start images >/dev/null || true
-  run_virsh pool-autostart images >/dev/null || true
-  printf 'images\n'
+  printf '%s\n' "$pool"
 }
 
 latest_iso_version() {
@@ -1221,8 +1227,7 @@ install_lab() (
   fi
 
   ensure_hypervisor || return 1
-  pool=$(ensure_pool)
-  pool=${pool##*$'\n'}
+  pool=$(ensure_pool --create) || return 1
   ensure_ssh_key
   iso=$(ensure_iso)
   iso=${iso##*$'\n'}
@@ -1230,7 +1235,7 @@ install_lab() (
     echo "Could not find the Omarchy ISO at: $iso" >&2
     return 1
   fi
-  run_virsh pool-refresh "$pool" >/dev/null
+  run_virsh pool-refresh "$pool" >/dev/null || return 1
 
   if have_domain; then
     echo "Domain $NAME already exists. To remove it and its disks: omarchy lab vm remove" >&2
@@ -1299,20 +1304,8 @@ delete_listed_volumes() {
   done
 }
 
-remove_lab_disks() {
-  local pool inactive volumes
-  pool=$(find_pool) || return 1
-  inactive=$(run_virsh pool-list --inactive --name) || return 1
-  if grep -Fx -- "$pool" <<<"$inactive" >/dev/null; then
-    run_virsh pool-start "$pool" >/dev/null || return 1
-  fi
-  volumes=$(list_lab_volumes "$pool") || return 1
-  delete_listed_volumes "$pool" "$volumes" "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL" \
-    "${BASE_VOL%.qcow2}.previous.qcow2" "${BASE_VOL%.qcow2}.next.qcow2"
-}
-
 remove_lab() (
-  local domains active option yes=0 keep_key=0
+  local domains active pool volumes option yes=0 keep_key=0
   for option in "$@"; do
     case $option in
       --yes) yes=1 ;;
@@ -1335,6 +1328,12 @@ remove_lab() (
   fi
 
   domains=$(run_virsh list --all --name) || return 1
+  # Undefine can destroy NVRAM and TPM state. Prove the disk inventory is
+  # accessible before disturbing the guest, but delete only after undefine.
+  if ! pool=$(ensure_pool) || ! volumes=$(list_lab_volumes "$pool"); then
+    echo "Cannot inventory Lab disks in $IMAGES. Check the libvirt pool and retry." >&2
+    return 1
+  fi
   close_viewers
   if grep -Fx -- "$NAME" <<<"$domains" >/dev/null; then
     if domain_running; then
@@ -1350,7 +1349,8 @@ remove_lab() (
       run_virsh undefine "$NAME" --nvram >/dev/null 2>&1 ||
       run_virsh undefine "$NAME" >/dev/null || return 1
   fi
-  if ! remove_lab_disks; then
+  if ! delete_listed_volumes "$pool" "$volumes" "$OVERLAY_VOL" "$BASE_VOL" "$CIDATA_VOL" \
+    "${BASE_VOL%.qcow2}.previous.qcow2" "${BASE_VOL%.qcow2}.next.qcow2"; then
     echo "Lab disk cleanup is incomplete. Check the libvirt pool for $IMAGES and retry: omarchy lab vm remove" >&2
     return 1
   fi

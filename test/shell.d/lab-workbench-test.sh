@@ -231,7 +231,15 @@ mkdir -p "$test_tmp/state/artifacts/screens"
   run_virsh() { printf 'P3\n1 1\n255\n255 0 0\n' >"$3"; }
   path=$(capture_screenshot)
   [[ $(magick identify -format '%m %wx%h' "$path") == 'PNG 1x1' ]] || fail "capture did not produce a PNG"
-  magick() { printf 'truncated output'; return 1; }
+  magick() {
+    local output=${!#}
+    if [[ $output == "png:-" || $output == "-" ]]; then
+      printf 'truncated output'
+    else
+      printf 'truncated output' >"${output#png:}"
+    fi
+    return 1
+  }
   if capture_screenshot --json >"$test_tmp/failed-capture"; then fail "failed conversion reported success"; fi
   [[ ! -s $test_tmp/failed-capture ]] || fail "failed conversion reported an artifact"
   [[ $(find "$SCREEN_DIR" -type f) == "$path" ]] || fail "failed conversion left a partial screenshot"
