@@ -3025,6 +3025,7 @@ first_log_has "$(jq -r '."voice.machineUnsupported"' "$ROOT/default/i18n/en/cli.
 : >"$FIRST_LOG"
 first_start && fail "Voice started before its model was installed"
 first_log_has "models use best voice --language en" || fail "the first start did not set up a voice" "$(cat "$FIRST_LOG")"
+first_log_has "osd -i $(printf '\U000f01da') -p 50 -d 8000" || fail "the download's progress was not on the OSD" "$(cat "$FIRST_LOG")"
 first_start && fail "Voice started while its model was still installing"
 # The first installer holds the lock until it's released below, so count launches here instead of waiting for a stray one
 second_launches=$(OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 - <<'PY'
@@ -3041,11 +3042,19 @@ PY
 first_status '"unit":"active","fits":true'
 touch "$FIRST_RELEASE"
 first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
-first_log_has "osd -i $(printf '\U000f01da') -p 50 -d 8000" || fail "the download's progress was not on the OSD" "$(cat "$FIRST_LOG")"
 first_start_action=$(jq -r '."voice.startAction"' "$ROOT/default/i18n/en/cli.json")
 first_log_has "$first_ready --action $first_start_action omarchy-voice start" && ! grep -Fq -- "--exec" "$FIRST_LOG" ||
   fail "the finished setup did not offer to start talking" "$(cat "$FIRST_LOG")"
 first_log_has "osd -q osd close" || fail "the download's progress stayed on the OSD" "$(cat "$FIRST_LOG")"
+
+# A setup that failed earlier keeps its row, and must not hold the bar at nothing
+failed_percent=$(PYTHONPATH="$ROOT/default/voice" python3 -c '
+from omarchy_voice.voice_setup import download_percent
+print(download_percent({"models": {
+  "old": {"kind": "voice", "unit": "installing", "install": {"phase": "failed"}},
+  "new": {"kind": "voice", "unit": "installing", "install": {"phase": "downloading", "done_bytes": 3, "total_bytes": 4}},
+}}), download_percent({"models": {"old": {"kind": "voice", "unit": "installing", "install": {"phase": "failed"}}}}))')
+[[ $failed_percent == "75 None" ]] || fail "a failed setup's row hid the download's progress" "$failed_percent"
 
 # Without a brain, Voice can't start yet, so it isn't called ready
 : >"$FIRST_LOG"

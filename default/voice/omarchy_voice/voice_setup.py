@@ -94,21 +94,27 @@ def send_offer(language, recommendation, token):
 DOWNLOAD_GLYPH = "\U000f01da"
 
 
-def download_percent():
-  """How far the voice model download has got, from omarchy-local-ai's status, or None before it starts."""
-  try:
-    models = json.loads((local_ai_state_dir() / "status.json").read_text()).get("models") or {}
-  except (OSError, ValueError, AttributeError):
-    return None
-  for entry in models.values():
+def download_percent(status=None):
+  """How far the voice model download has got, from omarchy-local-ai's status, or None before it starts.
+
+  A failed setup keeps its row, so only one still under way counts."""
+  if status is None:
+    try:
+      status = json.loads((local_ai_state_dir() / "status.json").read_text())
+    except (OSError, ValueError):
+      return None
+  models = status.get("models") if isinstance(status, dict) else None
+  percent = None
+  for entry in (models or {}).values():
     if not isinstance(entry, dict) or entry.get("kind") != "voice" or entry.get("unit") != "installing":
       continue
     install = entry.get("install") or {}
     done, total = install.get("done_bytes"), install.get("total_bytes")
     if install.get("phase") == "downloading" and isinstance(done, int) and isinstance(total, int) and total > 0:
       return min(100, done * 100 // total)
-    return 0
-  return None
+    if install.get("phase") != "failed":
+      percent = 0
+  return percent
 
 
 def show_progress(percent):
@@ -135,7 +141,8 @@ def run_with_progress(command, env):
   process = subprocess.Popen(
     command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
   )
-  shown, shown_at = 0, time.monotonic()
+  status_path = local_ai_state_dir() / "status.json"
+  shown, shown_at, seen, percent = 0, time.monotonic(), None, None
   show_progress(0)
   try:
     while True:
@@ -143,9 +150,13 @@ def run_with_progress(command, env):
         stdout, stderr = process.communicate(timeout=0.25)
         break
       except subprocess.TimeoutExpired:
-        percent = download_percent() or 0
-        if percent > shown or time.monotonic() - shown_at >= 4:
-          shown, shown_at = max(shown, percent), time.monotonic()
+        # omarchy-local-ai rewrites its status twice a second while downloading, so read it only when it changed.
+        with suppress(OSError):
+          stamp = status_path.stat().st_mtime_ns
+          if stamp != seen:
+            seen, percent = stamp, download_percent()
+        if (percent or 0) > shown or time.monotonic() - shown_at >= 4:
+          shown, shown_at = max(shown, percent or 0), time.monotonic()
           show_progress(shown)
   finally:
     close_progress()
