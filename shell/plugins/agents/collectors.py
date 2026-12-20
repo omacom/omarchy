@@ -685,6 +685,7 @@ def pi_session_roots() -> list[Path]:
   whatever was written before the move. A `sessionDir` in an agent tree's
   settings.json moves its sessions too and is read the same way; a relative
   one resolves against the cwd pi started in, which can't be known here.
+  A Tiny Fleet's workers keep their sessions under the fleet's state.
   """
   agent_dirs: list[Path] = []
   for base in (Path.home() / ".pi", Path.home() / ".omp"):
@@ -706,6 +707,7 @@ def pi_session_roots() -> list[Path]:
         roots.append(configured_root)
   if os.environ.get("PI_CODING_AGENT_SESSION_DIR", "").strip():
     roots.append(Path(os.environ["PI_CODING_AGENT_SESSION_DIR"].strip()).expanduser())
+  roots.append(Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state")) / "omarchy" / "fleet" / "sessions")
   return canonical_roots(roots)
 
 

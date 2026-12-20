@@ -20,6 +20,7 @@ WORK="$WORK" python3 - <<'PY'
 import contextlib
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import time
@@ -561,9 +562,15 @@ check(
     (home / ".omp" / "profiles" / "work" / "agent" / "sessions").resolve(),
     (moved / "sessions").resolve(),
     alone.resolve(),
+    (Path(os.environ.get("XDG_STATE_HOME") or (home / ".local" / "state")) / "omarchy" / "fleet" / "sessions").resolve(),
   ],
   "\n".join(map(str, roots)),
 )
+fleet_sessions = Path(os.environ.get("XDG_STATE_HOME") or (home / ".local" / "state")) / "omarchy" / "fleet" / "sessions"
+write_session(fleet_sessions / "worker.jsonl", [reply("fleetdemo", 70, "w1")])
+fleet_rows, _ = collectors.scan_pi_sessions(r'"provider"\s*:\s*"fleetdemo"', lambda provider, model, entry: True)
+check("a Tiny Fleet worker's session counts with pi's", [row.input_tokens for row in fleet_rows] == [70], repr(fleet_rows))
+shutil.rmtree(fleet_sessions.parent)
 os.environ["PI_CODING_AGENT_DIR"] = str(home / ".pi" / "agent")
 check("an override that aliases a default root is read once", collectors.pi_session_roots().count(sessions.resolve()) == 1)
 os.environ.pop("PI_CODING_AGENT_DIR")
