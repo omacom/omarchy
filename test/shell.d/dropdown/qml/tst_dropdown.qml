@@ -321,18 +321,13 @@ Item {
       var moved = []
       slider.moved.connect(function(v) { moved.push(v) })
 
-      // Horizontal wheel must be ignored rather than decrementing the slider.
+      // Wheel events belong to the panel scroll, not the slider value.
       mouseWheel(slider, slider.width / 2, slider.height / 2, 120, 0)
       mouseWheel(slider, slider.width / 2, slider.height / 2, -120, 0)
-      compare(slider.liveValue, 5)
-      compare(moved, [])
-
-      // Vertical wheel still increments and decrements by step.
       mouseWheel(slider, slider.width / 2, slider.height / 2, 0, 120)
-      compare(slider.liveValue, 6)
       mouseWheel(slider, slider.width / 2, slider.height / 2, 0, -120)
       compare(slider.liveValue, 5)
-      compare(moved, [6, 5])
+      compare(moved, [])
     }
 
     function test_wheel_scroll_horizontal_passthrough() {
