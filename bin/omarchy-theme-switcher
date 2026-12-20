@@ -13,7 +13,7 @@ fi
 
 USER_THEMES_PATH="$HOME/.config/omarchy/themes"
 OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
-packaged_themes="${OMARCHY_PACKAGED_THEMES_PATH:-$OMARCHY_THEMES_PATH}"
+packaged_themes="${OMARCHY_PACKAGED_THEMES_PATH:-$(omarchy-theme-dir --packaged-root)}"
 theme_dirs=("$USER_THEMES_PATH" "$OMARCHY_THEMES_PATH")
 [[ $packaged_themes == "$OMARCHY_THEMES_PATH" ]] || theme_dirs+=("$packaged_themes")
 CACHE_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/theme-selector"
