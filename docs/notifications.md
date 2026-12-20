@@ -209,6 +209,7 @@ The `notifications` IPC target also answers `ping` (used by `omarchy-notificatio
 Everything goes through the same sender contract, so the pieces are small:
 
 - **Low battery** — `omarchy-battery-low` sends a normal toast that expires after 30 seconds (paused, like any card, while the deck is open) and runs the `battery-low` hook. Not critical: a critical toast never expires and comes back on every shell start, so the warning would outlive the charger going in. As an `omarchy-action` toast it still gets through Do Not Disturb.
+- **Low storage** — `shell/plugins/notifications/storage.py` runs as one persistent Python watcher inside the notification service, checking `/` and any separate `/home` or `$HOME` filesystem (deduplicating Btrfs subvolumes and skipping read-only or pseudo-filesystems via `/proc/self/mountinfo`) every 30 seconds, or every 10 seconds while low. The service delivers a transient normal toast directly in-process below 5 GiB (or 10% on partitions under 50 GiB) and upgrades it to a transient critical toast below 1 GiB (or 2%), with hysteresis before rearming and silent dismissal on recovery. Clicking the toast opens Files on the affected mount.
 - **Crash capture** — `omarchy-crash-watch` follows the systemd-coredump
   journal stream and announces each crashed program (deduped per minute) as a
   critical toast whose click runs `omarchy-agent-crash` (via `--exec`, so a

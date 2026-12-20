@@ -207,6 +207,8 @@ Item {
     if (!liveKeys[key]) return
     delete liveKeys[key]
     held = held.filter(function(heldKey) { return heldKey !== key })
+    if (service.pendingStorageAlerts && !service.destroying && Object.keys(service.pendingStorageAlerts).length > 0)
+      Qt.callLater(service.flushPendingStorageAlerts)
   }
 
   // One clock the cards' relative times hang off, rather than a timer per card.
@@ -1515,7 +1517,12 @@ Item {
 
   Component.onCompleted: storePrepare.running = true
   // A reload or a clean exit inside the save delay still writes.
-  Component.onDestruction: flushStore(true)
+  property bool destroying: false
+  Component.onDestruction: {
+    destroying = true
+    storageRestartTimer.stop()
+    flushStore(true)
+  }
 
   function restoreRows(rows, replay) {
     // Restore is oldest first; history is newest first. Both insert at zero.
@@ -1546,6 +1553,110 @@ Item {
     persistenceSupported: true
 
     onNotification: function(notification) { service.handleNotification(notification) }
+  }
+
+  property var storageAlertKeys: Object.create(null)
+  property var pendingStorageAlerts: Object.create(null)
+  property int storageRestartCount: 0
+
+  function formatStorageBytes(bytes) {
+    var value = Math.max(0, Number(bytes) || 0)
+    var mib = Math.round(value / 1048576)
+    if (mib >= 1024)
+      return I18n.t("notifications.storageGiB").arg(I18n.formatNumber(value / 1073741824, 1))
+    return I18n.t("notifications.storageMiB").arg(I18n.formatNumber(mib, 0))
+  }
+
+  function dismissStorageAlert(mount) {
+    delete pendingStorageAlerts[mount]
+    var key = storageAlertKeys[mount]
+    delete storageAlertKeys[mount]
+    if (!key || !liveKeys[key]) return
+    liveKeys[key].row = null
+    closeToast(key, "dismissed")
+  }
+
+  function dismissAllStorageAlerts() {
+    var mounts = Object.keys(storageAlertKeys)
+    pendingStorageAlerts = Object.create(null)
+    for (var i = 0; i < mounts.length; i++)
+      dismissStorageAlert(mounts[i])
+  }
+
+  function flushPendingStorageAlerts() {
+    if (destroying) return
+    var mounts = Object.keys(pendingStorageAlerts)
+    for (var i = 0; i < mounts.length; i++) {
+      if (liveCount() >= maxLiveNotifications) return
+      var alert = pendingStorageAlerts[mounts[i]]
+      delete pendingStorageAlerts[mounts[i]]
+      if (alert) handleStorageAlert(alert)
+    }
+  }
+
+  function handleStorageAlert(alert) {
+    if (!alert || typeof alert.mount !== "string" || !alert.mount) return
+    if (alert.level === "") {
+      dismissStorageAlert(alert.mount)
+      return
+    }
+    if (alert.level !== "low" && alert.level !== "critical") return
+    var critical = alert.level === "critical"
+    var available = formatStorageBytes(alert.freeBytes)
+    var urgency = critical ? NotificationUrgency.Critical : NotificationUrgency.Normal
+    var existing = storageAlertKeys[alert.mount]
+    var key = (existing && liveKeys[existing]) ? existing : nextKey()
+    if (key !== existing) {
+      if (!reserveLive(key)) {
+        pendingStorageAlerts[alert.mount] = alert
+        return
+      }
+      storageAlertKeys[alert.mount] = key
+    }
+    delete pendingStorageAlerts[alert.mount]
+    var row = Store.normalise({
+      key: key,
+      app: "omarchy-action",
+      appIcon: "drive-harddisk",
+      summary: critical ? I18n.t("notifications.storageCritical") : I18n.t("notifications.storageLow"),
+      body: I18n.t("notifications.storageFree").arg(available).arg(alert.mount),
+      plainBody: true,
+      transient: true,
+      execArgv: JSON.stringify(["omarchy-launch-app", "--", "folio", alert.mount]),
+      urgency: urgency,
+      ts: Date.now() / 1000
+    })
+    row.groupKey = Markup.regroup(row)
+    row.duration = durationFor(urgency, 0)
+    deliver(key, row)
+  }
+
+  Timer {
+    id: storageRestartTimer
+    interval: 5000
+    repeat: false
+    onTriggered: if (!service.destroying) storageWatcher.running = true
+  }
+
+  Process {
+    id: storageWatcher
+    command: ["/usr/bin/python3", "-S", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/notifications/storage.py"]
+    running: true
+    onExited: {
+      if (service.destroying) return
+      service.dismissAllStorageAlerts()
+      if (service.storageRestartCount >= 5) return
+      service.storageRestartCount += 1
+      storageRestartTimer.restart()
+    }
+    stdout: SplitParser {
+      onRead: function(line) {
+        var alert
+        try { alert = JSON.parse(line) } catch (e) { return }
+        service.storageRestartCount = 0
+        service.handleStorageAlert(alert)
+      }
+    }
   }
 
   // ------------------------------------------------------------- history replay

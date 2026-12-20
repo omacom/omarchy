@@ -69,3 +69,93 @@ layers=$(node -e '
 ' "$service")
 [[ $layers == "Top Overlay Overlay Overlay" ]] || fail "notifications sit below the boot startup cover until reveal finishes" "$layers"
 pass "notifications sit below the boot startup cover until reveal finishes"
+
+python3 - "$ROOT/shell/plugins/notifications/storage.py" <<'PY' || fail "storage warnings escalate, rearm after recovery, and deduplicate mounts"
+import json, os, runpy, sys, tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
+
+mod = runpy.run_path(sys.argv[1])
+watch = mod["watch"]
+monitored_mounts = mod["monitored_mounts"]
+level = mod["level"]
+
+def stat_entry(total_mib, free_mib, flags=0):
+  return SimpleNamespace(f_blocks=total_mib, f_bavail=free_mib, f_frsize=1024**2, f_flag=flags)
+
+# Standard >=50 GiB disk: warns <5 GiB, escalates <1 GiB, dismisses on downgrade/recovery, rearms after 1 GiB recovery.
+total_100g = 100 * 1024
+readings = [
+  stat_entry(total_100g, n)
+  for n in (5120, 5100, 5200, 4900, 800, 1100, 900, 3000, 600, 7000, 4800)
+]
+with patch.dict(watch.__globals__, {"monitored_mounts": lambda: ["/"], "wait_interval": lambda s: True}), \
+     patch("os.statvfs", side_effect=readings), \
+     patch("builtins.print") as output:
+  try:
+    watch()
+  except StopIteration:
+    pass
+  events = [json.loads(call.args[0]) for call in output.call_args_list]
+  assert [(e["mount"], e["level"]) for e in events] == [
+    ("/", "low"), ("/", "critical"), ("/", ""), ("/", "critical"), ("/", ""), ("/", "low")
+  ], events
+
+# Small partition (<50 GiB): 10% low (2 GiB), 2% critical (409.6 MiB), 2% hysteresis (409.6 MiB).
+total_20g = 20 * 1024**3
+assert level(3 * 1024**3, total_20g, "") == ""
+assert level(int(1.9 * 1024**3), total_20g, "") == "low"
+assert level(int(2.2 * 1024**3), total_20g, "low") == "low"
+assert level(int(2.5 * 1024**3), total_20g, "low") == ""
+assert level(int(0.3 * 1024**3), total_20g, "low") == "critical"
+assert level(int(0.6 * 1024**3), total_20g, "critical") == "critical"
+assert level(int(0.9 * 1024**3), total_20g, "critical") == "low"
+
+# Transient statvfs OSError and read-only superblock (ST_RDONLY) are handled safely.
+st_rdonly = getattr(os, "ST_RDONLY", 1)
+err_readings = [stat_entry(total_100g, 4000), OSError("transient"), stat_entry(total_100g, 4000, st_rdonly)]
+with patch.dict(watch.__globals__, {"monitored_mounts": lambda: ["/"], "wait_interval": lambda s: True}), \
+     patch("os.statvfs", side_effect=err_readings), \
+     patch("builtins.print") as output:
+  try:
+    watch()
+  except StopIteration:
+    pass
+  events = [json.loads(call.args[0]) for call in output.call_args_list]
+  assert [(e["mount"], e["level"]) for e in events] == [("/", "low"), ("/", "")], events
+
+# Unavailable mountinfo falls back conservatively to root only, and BrokenPipeError exits cleanly.
+with patch.dict(watch.__globals__, {"monitored_mounts": lambda: None, "wait_interval": lambda s: True}), \
+     patch("os.statvfs", side_effect=[stat_entry(total_100g, 4000)]), \
+     patch("builtins.print", side_effect=BrokenPipeError):
+  watch()
+
+# Mount deduplication: Btrfs subvolumes collapse to /, separate /home & symlinked $HOME stay distinct,
+# octal-escaped paths decode, and ro superblocks / pseudo-filesystems (tmpfs) are skipped.
+with tempfile.TemporaryDirectory() as tmp:
+  mi_btrfs = os.path.join(tmp, "mountinfo.btrfs")
+  with open(mi_btrfs, "w") as f:
+    f.write("35 2 0:32 /@ / rw,noatime - btrfs /dev/mapper/root rw\n")
+    f.write("60 35 0:32 /@home /home rw,noatime - btrfs /dev/mapper/root rw\n")
+  with patch("os.path.isdir", return_value=True), patch("os.path.realpath", side_effect=lambda p: p):
+    assert monitored_mounts(mi_btrfs, home="/home/test") == ["/"]
+
+  mi_sep = os.path.join(tmp, "mountinfo.sep")
+  with open(mi_sep, "w") as f:
+    f.write("35 2 259:2 / / rw,noatime - ext4 /dev/nvme0n1p2 rw\n")
+    f.write("60 35 259:3 / /home rw,noatime - ext4 /dev/nvme0n1p3 rw\n")
+    f.write("61 35 259:4 / /mnt/my\\040data rw,noatime - ext4 /dev/nvme0n1p4 rw\n")
+  with patch("os.path.isdir", return_value=True), \
+       patch("os.path.realpath", side_effect=lambda p: "/mnt/my data/user" if p == "/home/user" else p):
+    assert monitored_mounts(mi_sep, home="/home/user") == ["/", "/home", "/mnt/my data"]
+
+  mi_ro = os.path.join(tmp, "mountinfo.ro")
+  with open(mi_ro, "w") as f:
+    f.write("35 2 259:2 / / rw,noatime - ext4 /dev/nvme0n1p2 ro\n")
+    f.write("60 35 0:50 / /home rw,noatime - tmpfs tmpfs rw\n")
+  with patch("os.path.isdir", return_value=True), patch("os.path.realpath", side_effect=lambda p: p):
+    assert monitored_mounts(mi_ro, home="/home/test") == []
+
+  assert monitored_mounts(os.path.join(tmp, "missing"), home="/home/test") is None
+PY
+pass "storage warnings escalate, rearm after recovery, and deduplicate mounts"
