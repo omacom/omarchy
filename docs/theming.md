@@ -451,7 +451,7 @@ A theme may ship optional background audio in `music/` (`.ogg`, `.opus`, `.mp3`,
 
 Users can override any theme's music by placing tracks in `~/.config/omarchy/music/<theme-slug>/` (or a single `~/.config/omarchy/music/<theme-slug>.<ext>` file). A user overlay replaces the theme's bundled tracks; `omarchy theme music reset [theme]` removes the user overlay and per-theme overrides in `~/.config/omarchy/theme-music.toml` to restore the theme's bundled defaults.
 
-`omarchy-theme-set-music` runs as part of `omarchy-theme-set` (and on session start with `--boot`), returning immediately in bash when no daemon is running and no music exists for the theme. Playback is managed by `omarchy-theme-music` via headless `mpv` with smooth fades, optional timed duration, a global toggle (`~/.local/state/omarchy/toggles/theme-music-off`, bound to `Super+Ctrl+Alt+M` and exposed under _Trigger > Toggle_), and automatic pause/resume via `pactl` when another application plays audio.
+`omarchy-theme-set-music` runs as part of `omarchy-theme-set` (and on session start with `--boot`), returning immediately in bash when no daemon is running and no music exists for the theme. Playback is managed by `omarchy-theme-music` via headless `mpv` with smooth fades, optional timed duration, a global toggle (`~/.local/state/omarchy/toggles/theme-music-off`, bound to `Super+Ctrl+M` and exposed under _Trigger > Toggle_), and automatic pause/resume via `pactl` when another application plays audio.
 
 ## Adding or overriding theme files
 

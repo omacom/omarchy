@@ -22,19 +22,11 @@ run_dir="$test_tmp/run"
 calls="$test_tmp/calls.log"
 mkdir -p "$home/.local/state/omarchy/current/theme/music" "$home/.config/omarchy/themes" "$stub_bin" "$run_dir"
 
-# Stub notifications and i18n so tests never touch the host desktop.
+# Stub notifications and pactl so tests never touch the host desktop;
+# let the real omarchy-i18n resolve strings from the catalog.
 cat >"$stub_bin/omarchy-notification-send" <<SH
 #!/bin/bash
 printf 'notify %s\n' "\$*" >>"$calls"
-SH
-cat >"$stub_bin/omarchy-i18n" <<'SH'
-#!/bin/bash
-case "$1" in
-  theme.music) echo "Theme Music" ;;
-  common.enabled) echo "Enabled" ;;
-  common.disabled) echo "Disabled" ;;
-  *) echo "$1" ;;
-esac
 SH
 cat >"$stub_bin/pactl" <<'SH'
 #!/bin/bash
@@ -48,7 +40,7 @@ if [[ $1 == "subscribe" ]]; then
 fi
 exit 0
 SH
-chmod +x "$stub_bin/omarchy-notification-send" "$stub_bin/omarchy-i18n" "$stub_bin/pactl"
+chmod +x "$stub_bin/omarchy-notification-send" "$stub_bin/pactl"
 
 # Keep real mpv headless and silent on CI machines without audio hardware.
 if command -v mpv >/dev/null 2>&1; then
@@ -71,6 +63,7 @@ HOME="$home" OMARCHY_PATH="$ROOT" OMARCHY_PACKAGED_THEMES_PATH="$test_tmp/packag
   XDG_RUNTIME_DIR="$run_dir" python3 - "$ROOT/bin/omarchy-theme-music" "$home" <<'PY'
 import importlib.machinery
 import importlib.util
+import os
 from pathlib import Path
 import sys
 
@@ -152,21 +145,48 @@ assert not otm.is_other_audio_playing(own + other, own_mpv_pid=100, ignore_apps=
 # Perceptual fade curve compensates for mpv cubic volume scaling
 mid_fade = otm.ThemeMusicDaemon._perceptual_step(0.0, 50.0, 0.25)
 assert 30.0 < mid_fade < 35.0, mid_fade
+
+# Exact custom theme folder names with spaces/capitals are preserved and resolved
+handmade = home / ".config" / "omarchy" / "music" / "Walk Handmade Theme"
+handmade.mkdir(parents=True)
+(handmade / "glade.ogg").write_bytes(b"OggS")
+h_tracks, h_src = otm.resolve_tracks_with_source("Walk Handmade Theme")
+assert h_src == "user" and [t.name for t in h_tracks] == ["glade.ogg"]
+
+# Per-theme fallback and play_on_boot settings apply
+fb_dir = home / ".config" / "omarchy" / "music" / "calm"
+fb_dir.mkdir(parents=True)
+(fb_dir / "rain.ogg").write_bytes(b"OggS")
+otm.update_config_key("fallback", "calm", theme_slug="plain-theme")
+otm.update_config_key("play_on_boot", False, theme_slug="plain-theme")
+fb_tracks, fb_src, fb_cfg = otm._resolve_theme_playback("plain-theme")
+assert fb_src == "fallback" and [t.name for t in fb_tracks] == ["rain.ogg"]
+assert fb_cfg["play_on_boot"] is False
+
+# Foreign PID in daemon.pid is never accepted as our daemon
+otm.ensure_runtime_dir()
+otm.PID_FILE.write_text(f"{os.getpid()}\n", encoding="utf-8")
+assert otm.read_daemon_pid() is None
+otm.PID_FILE.unlink(missing_ok=True)
 PY
-pass "theme music config precedence, overlays, cloned-theme safety, and auto-pause filters work"
+pass "theme music config precedence, overlays, cloned-theme safety, PID checks, and auto-pause filters work"
 
 # 2. CLI toggle / enable / disable and reset workflow
 printf 'shire\n' >"$home/.local/state/omarchy/current/theme.name"
 cp "$home/.config/omarchy/themes/shire/music/theme.ogg" "$home/.local/state/omarchy/current/theme/music/theme.ogg"
 cp "$home/.config/omarchy/themes/shire/music.toml" "$home/.local/state/omarchy/current/theme/music.toml"
 
-run_music disable >/dev/null
-[[ -f $home/.local/state/omarchy/toggles/theme-music-off ]] || fail "disable creates theme-music-off toggle file"
-grep -q 'notify Theme Music Disabled' "$calls" || fail "disable notifies via omarchy-notification-send"
+i18n_title=$(OMARCHY_PATH="$ROOT" LC_ALL=C "$ROOT/bin/omarchy-i18n" theme.music)
+i18n_enabled=$(OMARCHY_PATH="$ROOT" LC_ALL=C "$ROOT/bin/omarchy-i18n" common.enabled)
+i18n_disabled=$(OMARCHY_PATH="$ROOT" LC_ALL=C "$ROOT/bin/omarchy-i18n" common.disabled)
 
-run_music enable >/dev/null
+LC_ALL=C run_music disable >/dev/null
+[[ -f $home/.local/state/omarchy/toggles/theme-music-off ]] || fail "disable creates theme-music-off toggle file"
+grep -Fq "notify $i18n_title $i18n_disabled" "$calls" || fail "disable notifies via omarchy-notification-send"
+
+LC_ALL=C run_music enable >/dev/null
 [[ ! -f $home/.local/state/omarchy/toggles/theme-music-off ]] || fail "enable removes theme-music-off toggle file"
-grep -q 'notify Theme Music Enabled' "$calls" || fail "enable notifies via omarchy-notification-send"
+grep -Fq "notify $i18n_title $i18n_enabled" "$calls" || fail "enable notifies via omarchy-notification-send"
 
 # User overlay replaces bundled shire track, and reset restores theme default
 mkdir -p "$home/.config/omarchy/music/shire"
@@ -205,7 +225,25 @@ touch "$fast_home/.local/state/omarchy/current/theme/music/pad.ogg"
 HOME="$fast_home" XDG_RUNTIME_DIR="$fast_run" PATH="$fast_bin:$ROOT/bin:$PATH" \
   bash "$ROOT/bin/omarchy-theme-set-music"
 grep -q '^music play --quiet$' "$fast_calls" || fail "omarchy-theme-set-music triggers playback when bundled music exists"
-pass "omarchy-theme-set-music fast-path skips silent themes and launches when music exists"
+
+# Single-quoted TOML fallback and exact/slug overlay names also pass the bash fast path
+rm -rf "$fast_home/.local/state/omarchy/current/theme/music"
+: >"$fast_calls"
+mkdir -p "$fast_home/.config/omarchy"
+printf "fallback = 'ambient'\n" >"$fast_home/.config/omarchy/theme-music.toml"
+HOME="$fast_home" XDG_RUNTIME_DIR="$fast_run" PATH="$fast_bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-theme-set-music"
+grep -q '^music play --quiet$' "$fast_calls" || fail "omarchy-theme-set-music recognizes single-quoted TOML fallback"
+
+rm -f "$fast_home/.config/omarchy/theme-music.toml"
+: >"$fast_calls"
+printf 'Walk Handmade Theme\n' >"$fast_home/.local/state/omarchy/current/theme.name"
+mkdir -p "$fast_home/.config/omarchy/music/walk-handmade-theme"
+touch "$fast_home/.config/omarchy/music/walk-handmade-theme/pad.ogg"
+HOME="$fast_home" XDG_RUNTIME_DIR="$fast_run" PATH="$fast_bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-theme-set-music"
+grep -q '^music play --quiet$' "$fast_calls" || fail "omarchy-theme-set-music matches normalized slug overlay for spaced theme names"
+pass "omarchy-theme-set-music fast-path skips silent themes and launches for bundled, overlay, and fallback music"
 
 # 4. Headless mpv IPC lifecycle test (silent --ao=null)
 if command -v mpv >/dev/null 2>&1; then
@@ -247,7 +285,30 @@ PY
   printf '%s' "$status_swapped" | grep -q '"theme": "ipc-test-2"' || fail "hot-swap updates active theme"
   printf '%s' "$status_swapped" | grep -q '"track": "ipc-test-2.wav"' || fail "hot-swap loads new theme track"
 
+  # Refreshing the same theme applies changed config settings without restarting daemon
+  run_music volume 25 --theme ipc-test-2 >/dev/null
+  # Global volume change must not override the per-theme override on the running daemon
+  run_music volume 60 >/dev/null
+  live_vol=$(run_music status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["playback"]["volume"])')
+  [[ $live_vol == "25" ]] || fail "global volume change preserves per-theme override on live daemon (got $live_vol)"
+
+  # Direct config edit + refresh updates live daemon without restarting PID
+  python3 - "$home/.config/omarchy/theme-music.toml" <<'PY'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+p.write_text(p.read_text(encoding="utf-8").replace("volume = 25", "volume = 33"), encoding="utf-8")
+PY
+  run_music play ipc-test-2 >/dev/null
+  status_refreshed=$(run_music status --json)
+  pid_refreshed=$(printf '%s' "$status_refreshed" | python3 -c 'import json,sys; print(json.load(sys.stdin)["playback"]["pid"])')
+  vol_refreshed=$(printf '%s' "$status_refreshed" | python3 -c 'import json,sys; print(json.load(sys.stdin)["playback"]["volume"])')
+  [[ $pid_refreshed == "$pid_after" ]] || fail "refresh keeps running daemon alive"
+  [[ $vol_refreshed == "33" ]] || fail "refresh applies updated volume to running daemon (got $vol_refreshed)"
+
   run_music stop --fade 0.1 -q
   run_music status --json | grep -q '"playback": null' || fail "stop terminates daemon cleanly"
-  pass "headless mpv IPC play, hot-swap, pause, resume, and stop work cleanly"
+  pass "headless mpv IPC play, hot-swap, refresh, pause, resume, and stop work cleanly"
+else
+  skip "mpv not installed; skipping headless mpv IPC lifecycle tests"
 fi

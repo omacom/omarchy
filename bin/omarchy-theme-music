@@ -22,6 +22,7 @@ automatic pause/resume via PipeWire/PulseAudio (`pactl`) when other media plays.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import json
 import os
@@ -30,18 +31,20 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import threading
 import time
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 USER_MUSIC_DIR = Path.home() / ".config" / "omarchy" / "music"
 CONFIG_FILE = Path.home() / ".config" / "omarchy" / "theme-music.toml"
 USER_THEMES_DIR = Path.home() / ".config" / "omarchy" / "themes"
-OMARCHY_THEMES_DIR = Path(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")) / "themes"
+OMARCHY_THEMES_DIR = Path(os.environ["OMARCHY_PATH"]) / "themes"
 PACKAGED_THEMES_DIR = Path(os.environ.get("OMARCHY_PACKAGED_THEMES_PATH", "/usr/share/omarchy/themes"))
 
 STATE_DIR = Path.home() / ".local" / "state" / "omarchy"
@@ -49,7 +52,15 @@ CURRENT_THEME_DIR = STATE_DIR / "current" / "theme"
 CURRENT_THEME_FILE = STATE_DIR / "current" / "theme.name"
 TOGGLE_OFF_FILE = STATE_DIR / "toggles" / "theme-music-off"
 
-RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "omarchy-theme-music"
+
+def _default_runtime_dir() -> Path:
+    xdg = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    if xdg:
+        return Path(xdg) / "omarchy-theme-music"
+    return Path(f"/tmp/omarchy-theme-music-{os.getuid()}")
+
+
+RUNTIME_DIR = _default_runtime_dir()
 PID_FILE = RUNTIME_DIR / "daemon.pid"
 MPV_SOCK = RUNTIME_DIR / "mpv.sock"
 CTRL_SOCK = RUNTIME_DIR / "ctrl.sock"
@@ -114,18 +125,44 @@ DEFAULT_CONFIG_TEMPLATE = """\
 """
 
 
+def clean_theme_name(name: str) -> str:
+    cleaned = re.sub(r"<[^>]+>", "", name).strip()
+    if not cleaned or "/" in cleaned or cleaned in (".", ".."):
+        return ""
+    return cleaned
+
+
 def normalize_slug(name: str) -> str:
-    slug = re.sub(r"<[^>]+>", "", name).strip().lower().replace(" ", "-")
+    cleaned = clean_theme_name(name)
+    if not cleaned:
+        return ""
+    slug = cleaned.lower().replace(" ", "-")
     if not slug or "/" in slug or slug in (".", ".."):
         return ""
     return slug
 
 
-def current_theme_slug() -> str:
+def theme_lookup_names(name: str) -> list[str]:
+    """Return exact theme name followed by normalized slug (deduped)."""
+    names: list[str] = []
+    exact = clean_theme_name(name)
+    if exact:
+        names.append(exact)
+    slug = normalize_slug(name)
+    if slug and slug not in names:
+        names.append(slug)
+    return names
+
+
+def current_theme_name() -> str:
     try:
-        return normalize_slug(CURRENT_THEME_FILE.read_text(encoding="utf-8"))
+        return clean_theme_name(CURRENT_THEME_FILE.read_text(encoding="utf-8"))
     except OSError:
         return ""
+
+
+def current_theme_slug() -> str:
+    return normalize_slug(current_theme_name())
 
 
 def is_globally_enabled() -> bool:
@@ -203,25 +240,25 @@ def theme_came_from_repo(theme_dir: Path) -> bool:
     return not theme_dir.is_symlink() and (theme_dir / ".git").is_dir()
 
 
-def find_theme_dirs(theme_slug: str) -> list[tuple[Path, bool]]:
+def find_theme_dirs(theme_name: str) -> list[tuple[Path, bool]]:
     """Return candidate theme directories in precedence order as (path, untrusted_repo)."""
     dirs: list[tuple[Path, bool]] = []
-    if not theme_slug:
+    names = theme_lookup_names(theme_name)
+    if not names:
         return dirs
 
-    if theme_slug == current_theme_slug() and CURRENT_THEME_DIR.is_dir():
+    cur_names = set(theme_lookup_names(current_theme_name()))
+    if any(n in cur_names for n in names) and CURRENT_THEME_DIR.is_dir():
         # Staged by omarchy-theme-set with symlinks already stripped for repo themes.
         dirs.append((CURRENT_THEME_DIR, False))
 
-    for candidate in (
-        USER_THEMES_DIR / theme_slug,
-        OMARCHY_THEMES_DIR / theme_slug,
-        PACKAGED_THEMES_DIR / theme_slug,
-    ):
-        if candidate.is_dir():
-            untrusted = candidate.parent == USER_THEMES_DIR and theme_came_from_repo(candidate)
-            if not any(existing == candidate for existing, _ in dirs):
-                dirs.append((candidate, untrusted))
+    for base_dir in (USER_THEMES_DIR, OMARCHY_THEMES_DIR, PACKAGED_THEMES_DIR):
+        for name in names:
+            candidate = base_dir / name
+            if candidate.is_dir():
+                untrusted = base_dir == USER_THEMES_DIR and theme_came_from_repo(candidate)
+                if not any(existing == candidate for existing, _ in dirs):
+                    dirs.append((candidate, untrusted))
     return dirs
 
 
@@ -277,7 +314,12 @@ def effective_config(theme_slug: str = "", source: str = "") -> dict[str, Any]:
     if theme_slug:
         themes_tbl = raw.get("themes")
         if isinstance(themes_tbl, dict):
-            override = themes_tbl.get(theme_slug)
+            override = None
+            for lookup in theme_lookup_names(theme_slug):
+                cand = themes_tbl.get(lookup)
+                if isinstance(cand, dict):
+                    override = cand
+                    break
             if isinstance(override, dict):
                 for k, v in override.items():
                     if k in DEFAULTS:
@@ -349,9 +391,13 @@ def update_config_key(key: str, value: Any, theme_slug: str | None = None) -> No
         CONFIG_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return
 
-    # Per-theme table: [themes.<slug>] (or [themes."<slug>"])
-    section_header = f"[themes.{theme_slug}]"
-    section_re = re.compile(rf'^\[themes\.("{re.escape(theme_slug)}"|{re.escape(theme_slug)})\]\s*(?:#.*)?$')
+    # Per-theme table: [themes.<slug>] (or [themes."<name>"])
+    bare_key = bool(re.fullmatch(r"[A-Za-z0-9_-]+", theme_slug))
+    section_header = f"[themes.{theme_slug}]" if bare_key else f"[themes.{json.dumps(theme_slug)}]"
+    lookup_alts = "|".join(
+        f'"{re.escape(n)}"|{re.escape(n)}' for n in theme_lookup_names(theme_slug)
+    )
+    section_re = re.compile(rf"^\[themes\.({lookup_alts})\]\s*(?:#.*)?$")
     key_re = re.compile(rf"^(\s*{re.escape(key)}\s*=\s*)([^#]*?)(\s*(?:#.*)?)$")
 
     sec_start = None
@@ -390,7 +436,12 @@ def remove_theme_config_section(theme_slug: str) -> bool:
     if not CONFIG_FILE.exists():
         return False
     lines = CONFIG_FILE.read_text(encoding="utf-8").splitlines()
-    section_re = re.compile(rf'^\[themes\.("{re.escape(theme_slug)}"|{re.escape(theme_slug)})\]\s*(?:#.*)?$')
+    lookup_alts = "|".join(
+        f'"{re.escape(n)}"|{re.escape(n)}' for n in theme_lookup_names(theme_slug)
+    )
+    if not lookup_alts:
+        return False
+    section_re = re.compile(rf"^\[themes\.({lookup_alts})\]\s*(?:#.*)?$")
 
     sec_start = None
     sec_end = len(lines)
@@ -433,18 +484,20 @@ def collect_audio_from_dir(directory: Path, reject_symlinks: bool = False) -> li
     return tracks
 
 
-def resolve_user_overlay(theme_slug: str) -> list[Path]:
-    """Find user-supplied overlay tracks under ~/.config/omarchy/music/<slug>."""
-    if not theme_slug or not USER_MUSIC_DIR.is_dir():
+def resolve_user_overlay(theme_name: str) -> list[Path]:
+    """Find user-supplied overlay tracks under ~/.config/omarchy/music/<theme>."""
+    names = theme_lookup_names(theme_name)
+    if not names or not USER_MUSIC_DIR.is_dir():
         return []
-    theme_dir = USER_MUSIC_DIR / theme_slug
-    tracks = collect_audio_from_dir(theme_dir)
-    if tracks:
-        return tracks
-    for ext in sorted(AUDIO_EXTENSIONS):
-        candidate = USER_MUSIC_DIR / f"{theme_slug}{ext}"
-        if is_audio_file(candidate):
-            return [candidate]
+    for name in names:
+        theme_dir = USER_MUSIC_DIR / name
+        tracks = collect_audio_from_dir(theme_dir)
+        if tracks:
+            return tracks
+        for ext in sorted(AUDIO_EXTENSIONS):
+            candidate = USER_MUSIC_DIR / f"{name}{ext}"
+            if is_audio_file(candidate):
+                return [candidate]
     return []
 
 
@@ -495,6 +548,50 @@ def resolve_tracks(theme_slug: str, fallback: str = "") -> list[Path]:
     return tracks
 
 
+def is_safe_runtime_dir() -> bool:
+    """Return True iff RUNTIME_DIR is a real directory owned by the current user."""
+    try:
+        st = os.lstat(RUNTIME_DIR)
+    except OSError:
+        return False
+    if not stat.S_ISDIR(st.st_mode):
+        return False
+    if st.st_uid != os.getuid():
+        return False
+    if st.st_mode & 0o022:
+        try:
+            os.chmod(RUNTIME_DIR, 0o700)
+        except OSError:
+            return False
+    return True
+
+
+def ensure_runtime_dir() -> bool:
+    """Create RUNTIME_DIR with 0700 permissions and verify ownership/non-symlink."""
+    try:
+        os.makedirs(RUNTIME_DIR, mode=0o700, exist_ok=True)
+    except OSError:
+        return False
+    return is_safe_runtime_dir()
+
+
+@contextlib.contextmanager
+def control_lock() -> Iterator[None]:
+    """Serialize daemon start, stop, switch, and toggle operations."""
+    if not ensure_runtime_dir():
+        raise RuntimeError(f"Unsafe runtime directory: {RUNTIME_DIR}")
+    flags = os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW
+    fd = os.open(str(LOCK_FILE), flags, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
 def pid_alive(pid: int) -> bool:
     if pid <= 0:
         return False
@@ -505,16 +602,43 @@ def pid_alive(pid: int) -> bool:
         return False
 
 
-def read_daemon_pid() -> int | None:
+def is_our_daemon_pid(pid: int) -> bool:
+    """Verify pid is alive, owned by the current user, and is our _daemon process."""
+    if not pid_alive(pid):
+        return False
+    proc_dir = Path(f"/proc/{pid}")
     try:
+        st = proc_dir.stat()
+        if st.st_uid != os.getuid():
+            return False
+        raw = (proc_dir / "cmdline").read_bytes()
+    except OSError:
+        return False
+    parts = [p.decode("utf-8", errors="replace") for p in raw.split(b"\0") if p]
+    return "_daemon" in parts and any("omarchy-theme-music" in p for p in parts)
+
+
+def read_daemon_pid() -> int | None:
+    if not is_safe_runtime_dir():
+        return None
+    try:
+        st = os.lstat(PID_FILE)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+            return None
         pid = int(PID_FILE.read_text(encoding="utf-8").strip())
-        return pid if pid_alive(pid) else None
+        return pid if is_our_daemon_pid(pid) else None
     except (OSError, ValueError):
         return None
 
 
 def send_control(payload: dict[str, Any], timeout: float = 2.5) -> dict[str, Any] | None:
-    if not CTRL_SOCK.exists():
+    if not is_safe_runtime_dir() or not CTRL_SOCK.exists():
+        return None
+    try:
+        st = os.lstat(CTRL_SOCK)
+        if not stat.S_ISSOCK(st.st_mode) or st.st_uid != os.getuid():
+            return None
+    except OSError:
         return None
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
@@ -534,38 +658,46 @@ def send_control(payload: dict[str, Any], timeout: float = 2.5) -> dict[str, Any
         return None
 
 
+def _unlink_runtime_files() -> None:
+    if not is_safe_runtime_dir():
+        return
+    for stale in (PID_FILE, CTRL_SOCK, MPV_SOCK, STATE_FILE):
+        try:
+            stale.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def stop_running_daemon(fade: float = 0.4) -> bool:
     """Ask any running daemon to fade out and exit; force-kill if unresponsive."""
     pid = read_daemon_pid()
     if pid is None:
-        for stale in (PID_FILE, CTRL_SOCK, MPV_SOCK, STATE_FILE):
-            stale.unlink(missing_ok=True)
+        _unlink_runtime_files()
         return False
 
     send_control({"cmd": "stop", "fade": fade}, timeout=max(2.0, fade + 1.5))
 
     deadline = time.monotonic() + max(2.0, fade + 1.5)
     while time.monotonic() < deadline:
-        if not pid_alive(pid):
+        if not is_our_daemon_pid(pid):
             break
-        time.sleep(0.05)
+        time.sleep(0.03)
 
-    if pid_alive(pid):
+    if is_our_daemon_pid(pid):
         try:
             os.kill(pid, signal.SIGTERM)
         except OSError:
             pass
         deadline2 = time.monotonic() + 1.0
-        while time.monotonic() < deadline2 and pid_alive(pid):
-            time.sleep(0.05)
-        if pid_alive(pid):
+        while time.monotonic() < deadline2 and is_our_daemon_pid(pid):
+            time.sleep(0.03)
+        if is_our_daemon_pid(pid):
             try:
                 os.kill(pid, signal.SIGKILL)
             except OSError:
                 pass
 
-    for stale in (PID_FILE, CTRL_SOCK, MPV_SOCK, STATE_FILE):
-        stale.unlink(missing_ok=True)
+    _unlink_runtime_files()
     return True
 
 
@@ -741,7 +873,8 @@ class ThemeMusicDaemon:
         self.resume_delay: float = float(cfg["resume_delay"])
         self.ignore_apps: list[str] = list(cfg.get("ignore_apps") or [])
 
-        self.active_elapsed: float = 0.0
+        self._elapsed_accum: float = 0.0
+        self._play_started_mono: float | None = None
         self.auto_paused: bool = False
         self.user_paused: bool = False
         self.stop_event = threading.Event()
@@ -749,11 +882,30 @@ class ThemeMusicDaemon:
         self._state_lock = threading.Lock()
         self._fade_gen: int = 0
         self._audio_event = threading.Event()
+        self._pactl_dirty: bool = False
+        self._other_playing: bool = False
 
         self.mpv_proc: subprocess.Popen[bytes] | None = None
         self.mpv: MpvClient | None = None
         self.pactl_proc: subprocess.Popen[str] | None = None
         self.ctrl_sock: socket.socket | None = None
+
+    def _current_elapsed(self, now: float | None = None) -> float:
+        elapsed = self._elapsed_accum
+        if self._play_started_mono is not None:
+            t = time.monotonic() if now is None else now
+            elapsed += max(0.0, t - self._play_started_mono)
+        return elapsed
+
+    def _sync_elapsed_clock(self, now: float | None = None) -> None:
+        """Keep _elapsed_accum / _play_started_mono aligned with playing vs paused state."""
+        t = time.monotonic() if now is None else now
+        is_playing = not self.user_paused and not self.auto_paused
+        if is_playing and self._play_started_mono is None:
+            self._play_started_mono = t
+        elif not is_playing and self._play_started_mono is not None:
+            self._elapsed_accum += max(0.0, t - self._play_started_mono)
+            self._play_started_mono = None
 
     def _current_track_name(self) -> str:
         if self.mpv is not None:
@@ -778,7 +930,7 @@ class ThemeMusicDaemon:
             "track": self._current_track_name(),
             "tracks_count": len(self.tracks),
             "volume": int(round(self.target_volume)),
-            "elapsed": round(self.active_elapsed, 1),
+            "elapsed": round(self._current_elapsed(), 1),
             "duration": self.duration,
             "auto_pause": self.auto_pause_enabled,
             "auto_paused": self.auto_paused,
@@ -872,6 +1024,19 @@ class ThemeMusicDaemon:
             return False
         return True
 
+    def _start_mpv_exit_watcher(self) -> None:
+        proc = self.mpv_proc
+        if proc is None:
+            return
+
+        def watch_mpv() -> None:
+            try:
+                proc.wait()
+            finally:
+                self._audio_event.set()
+
+        threading.Thread(target=watch_mpv, daemon=True).start()
+
     def _start_pactl_watcher(self) -> None:
         def watcher() -> None:
             while not self.stop_event.is_set():
@@ -883,11 +1048,15 @@ class ThemeMusicDaemon:
                         text=True,
                     )
                     self.pactl_proc = proc
+                    # Re-check sink-inputs once after (re)connecting to pactl subscribe.
+                    self._pactl_dirty = True
+                    self._audio_event.set()
                     assert proc.stdout is not None
                     for line in proc.stdout:
                         if self.stop_event.is_set():
                             break
                         if "sink-input" in line:
+                            self._pactl_dirty = True
                             self._audio_event.set()
                     proc.wait()
                 except OSError:
@@ -935,6 +1104,17 @@ class ThemeMusicDaemon:
         t = threading.Thread(target=serve, daemon=True)
         t.start()
 
+    def _apply_cfg_fields(self, new_cfg: dict[str, Any]) -> None:
+        self.cfg = new_cfg
+        self.target_volume = float(new_cfg.get("volume", self.target_volume))
+        self.duration = float(new_cfg.get("duration", self.duration))
+        self.fade_in = float(new_cfg.get("fade_in", self.fade_in))
+        self.fade_out = float(new_cfg.get("fade_out", self.fade_out))
+        self.auto_pause_enabled = bool(new_cfg.get("auto_pause", self.auto_pause_enabled))
+        self.pause_delay = float(new_cfg.get("pause_delay", self.pause_delay))
+        self.resume_delay = float(new_cfg.get("resume_delay", self.resume_delay))
+        self.ignore_apps = list(new_cfg.get("ignore_apps") or [])
+
     def _handle_control(self, req: dict[str, Any]) -> dict[str, Any]:
         cmd = req.get("cmd")
         if cmd == "status":
@@ -955,6 +1135,30 @@ class ThemeMusicDaemon:
                     and [str(p) for p in self.tracks] == [str(p) for p in new_tracks]
                     and not self.user_paused
                 ):
+                    old_vol = self.target_volume
+                    old_auto = self.auto_pause_enabled
+                    old_ignore = list(self.ignore_apps)
+                    self.source = new_source
+                    self._apply_cfg_fields(new_cfg)
+                    if not self.auto_paused and abs(self.target_volume - old_vol) >= 0.25:
+                        self._fade_gen += 1
+                        self.current_volume = self.target_volume
+                        self.mpv.set_volume(self.target_volume)
+                    if not self.auto_pause_enabled and self.auto_paused:
+                        self._fade_gen += 1
+                        gen = self._fade_gen
+                        self.auto_paused = False
+                        self._sync_elapsed_clock()
+                        self.mpv.set_pause(False)
+                        threading.Thread(
+                            target=self._fade_in_async,
+                            args=(self.target_volume, min(self.fade_in, 0.8), gen),
+                            daemon=True,
+                        ).start()
+                    if self.auto_pause_enabled != old_auto or self.ignore_apps != old_ignore:
+                        self._pactl_dirty = True
+                    self._write_state()
+                    self._audio_event.set()
                     return {"ok": True, "reused": True}
                 self._fade_gen += 1
                 gen = self._fade_gen
@@ -963,23 +1167,18 @@ class ThemeMusicDaemon:
                 self.theme_slug = new_theme
                 self.tracks = new_tracks
                 self.source = new_source
-                self.cfg = new_cfg
-                self.target_volume = float(new_cfg.get("volume", self.target_volume))
-                self.duration = float(new_cfg.get("duration", self.duration))
-                self.fade_in = float(new_cfg.get("fade_in", self.fade_in))
-                self.fade_out = float(new_cfg.get("fade_out", self.fade_out))
-                self.auto_pause_enabled = bool(new_cfg.get("auto_pause", self.auto_pause_enabled))
-                self.pause_delay = float(new_cfg.get("pause_delay", self.pause_delay))
-                self.resume_delay = float(new_cfg.get("resume_delay", self.resume_delay))
-                self.ignore_apps = list(new_cfg.get("ignore_apps") or [])
-                self.active_elapsed = 0.0
+                self._apply_cfg_fields(new_cfg)
+                self._elapsed_accum = 0.0
+                self._play_started_mono = None
                 self.user_paused = False
                 self.current_volume = 0.0
                 self.mpv.set_volume(0.0)
                 if not self.mpv.load_tracks(self.tracks, shuffle=bool(new_cfg.get("shuffle", True))):
                     return {"ok": False}
                 blocked = self._other_audio_active()
+                self._other_playing = blocked
                 self.auto_paused = blocked
+                self._sync_elapsed_clock()
                 self.mpv.set_pause(blocked)
                 self._write_state()
                 if not blocked:
@@ -989,6 +1188,7 @@ class ThemeMusicDaemon:
                         args=(self.target_volume, eff_fade_in, gen),
                         daemon=True,
                     ).start()
+                self._pactl_dirty = True
                 self._audio_event.set()
                 return {"ok": True, "switched": True}
         if cmd == "stop":
@@ -1001,6 +1201,7 @@ class ThemeMusicDaemon:
             with self._state_lock:
                 self._fade_gen += 1
                 self.user_paused = not self.user_paused
+                self._sync_elapsed_clock()
                 if self.mpv is not None:
                     if self.user_paused:
                         self._fade_volume(self.current_volume, 0.0, 0.25, interruptible=False)
@@ -1009,6 +1210,7 @@ class ThemeMusicDaemon:
                         self.mpv.set_pause(False)
                         self._fade_volume(0.0, self.target_volume, min(self.fade_in, 0.6), interruptible=True)
                 self._write_state()
+                self._audio_event.set()
                 return {"ok": True, "user_paused": self.user_paused}
         if cmd == "set_volume":
             vol = max(0.0, min(100.0, float(req.get("volume", self.target_volume))))
@@ -1030,20 +1232,30 @@ class ThemeMusicDaemon:
         if cmd == "set_auto_pause":
             enabled = bool(req.get("enabled", True))
             with self._state_lock:
-                self._fade_gen += 1
                 self.auto_pause_enabled = enabled
                 if not enabled and self.auto_paused and self.mpv is not None:
                     self.auto_paused = False
+                    self._sync_elapsed_clock()
                     if not self.user_paused:
+                        self._fade_gen += 1
+                        gen = self._fade_gen
                         self.mpv.set_pause(False)
-                        self._fade_volume(0.0, self.target_volume, min(self.fade_in, 0.8), interruptible=True)
+                        threading.Thread(
+                            target=self._fade_in_async,
+                            args=(self.target_volume, min(self.fade_in, 0.8), gen),
+                            daemon=True,
+                        ).start()
+                elif enabled:
+                    self._pactl_dirty = True
                 self._write_state()
+                self._audio_event.set()
             return {"ok": True, "auto_pause": enabled}
         if cmd == "set_duration":
             dur = max(0.0, float(req.get("duration", self.duration)))
             with self._state_lock:
                 self.duration = dur
                 self._write_state()
+                self._audio_event.set()
             return {"ok": True, "duration": dur}
         return {"ok": False, "error": f"unknown command: {cmd}"}
 
@@ -1055,7 +1267,10 @@ class ThemeMusicDaemon:
         return is_other_audio_playing(sink_inputs, mpv_pid, self.ignore_apps)
 
     def run(self) -> int:
-        RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+        if not ensure_runtime_dir():
+            return 1
+        if not is_globally_enabled():
+            return 0
         PID_FILE.write_text(f"{os.getpid()}\n", encoding="utf-8")
 
         def handle_signal(_signum: int, _frame: Any) -> None:
@@ -1068,63 +1283,60 @@ class ThemeMusicDaemon:
         signal.signal(signal.SIGINT, handle_signal)
 
         initially_blocked = self._other_audio_active()
+        self._other_playing = initially_blocked
         if not self._start_mpv(start_paused=initially_blocked):
             self._cleanup()
             return 1
 
+        self._start_mpv_exit_watcher()
         self._start_control_server()
         self._start_pactl_watcher()
 
         try:
+            if not is_globally_enabled():
+                return 0
             if initially_blocked:
                 self.auto_paused = True
                 self.current_volume = 0.0
+                self._sync_elapsed_clock()
                 self._write_state()
             else:
+                self._sync_elapsed_clock()
                 self._write_state()
-                fade_start_t = time.monotonic()
                 eff_fade_in = min(self.fade_in, self.duration / 2.0) if self.duration > 0 else self.fade_in
                 self._fade_volume(0.0, self.target_volume, eff_fade_in, interruptible=True, expected_gen=self._fade_gen)
-                self.active_elapsed += time.monotonic() - fade_start_t
                 self._write_state()
 
-            last_tick = time.monotonic()
-            other_audio_since: float | None = last_tick if initially_blocked else None
+            other_audio_since: float | None = time.monotonic() if initially_blocked else None
             quiet_since: float | None = None
-            last_state_write = last_tick
 
             while not self.stop_event.is_set():
                 if self.mpv_proc is not None and self.mpv_proc.poll() is not None:
                     break
 
-                self._audio_event.wait(timeout=0.35)
-                self._audio_event.clear()
-
-                now = time.monotonic()
-                dt = now - last_tick
-                last_tick = now
-
                 with self._state_lock:
-                    if not self.user_paused and not self.auto_paused:
-                        self.active_elapsed += dt
+                    now = time.monotonic()
 
-                    if self.duration > 0:
+                    if self.duration > 0 and not self.user_paused and not self.auto_paused:
                         eff_fade_out = min(self.fade_out, self.duration / 2.0)
-                        remaining = self.duration - self.active_elapsed
-                        if remaining <= eff_fade_out and not self.user_paused and not self.auto_paused:
+                        remaining = self.duration - self._current_elapsed(now)
+                        if remaining <= eff_fade_out:
                             self._fade_gen += 1
                             self._fade_volume(self.current_volume, 0.0, max(0.2, remaining), interruptible=False)
                             break
 
                     if self.auto_pause_enabled:
-                        other_playing = self._other_audio_active()
-                        if other_playing:
+                        if self._pactl_dirty:
+                            self._pactl_dirty = False
+                            self._other_playing = self._other_audio_active()
+                        if self._other_playing:
                             quiet_since = None
                             if other_audio_since is None:
                                 other_audio_since = now
                             if not self.auto_paused and (now - other_audio_since) >= self.pause_delay:
                                 self._fade_gen += 1
                                 self.auto_paused = True
+                                self._sync_elapsed_clock(now)
                                 if not self.user_paused and self.mpv is not None:
                                     self._fade_volume(self.current_volume, 0.0, 0.3, interruptible=False)
                                     self.mpv.set_pause(True)
@@ -1138,16 +1350,33 @@ class ThemeMusicDaemon:
                                     self._fade_gen += 1
                                     self.auto_paused = False
                                     quiet_since = None
+                                    self._sync_elapsed_clock(now)
                                     if not self.user_paused and self.mpv is not None:
                                         self.mpv.set_pause(False)
                                         self._fade_volume(
                                             0.0, self.target_volume, min(self.fade_in, 0.8), interruptible=True
                                         )
                                     self._write_state()
+                    else:
+                        self._pactl_dirty = False
+                        self._other_playing = False
+                        other_audio_since = None
+                        quiet_since = None
 
-                    if (now - last_state_write) >= 1.0:
-                        self._write_state()
-                        last_state_write = now
+                    deadlines: list[float] = []
+                    if self.auto_pause_enabled:
+                        if self._other_playing and not self.auto_paused and other_audio_since is not None:
+                            deadlines.append(max(0.0, self.pause_delay - (now - other_audio_since)))
+                        elif not self._other_playing and self.auto_paused and quiet_since is not None:
+                            deadlines.append(max(0.0, self.resume_delay - (now - quiet_since)))
+                    if self.duration > 0 and not self.user_paused and not self.auto_paused:
+                        eff_fade_out = min(self.fade_out, self.duration / 2.0)
+                        remaining = self.duration - self._current_elapsed(now)
+                        deadlines.append(max(0.0, remaining - eff_fade_out))
+                    wait_timeout: float | None = min(deadlines) if deadlines else None
+
+                self._audio_event.wait(timeout=wait_timeout)
+                self._audio_event.clear()
 
             if self.stop_event.is_set() and not self.user_paused and not self.auto_paused:
                 self._fade_volume(self.current_volume, 0.0, self.stop_fade, interruptible=False)
@@ -1186,55 +1415,89 @@ class ThemeMusicDaemon:
             path.unlink(missing_ok=True)
 
 
-def spawn_daemon(theme_slug: str, force: bool = False) -> bool:
-    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    with LOCK_FILE.open("w") as lockf:
-        fcntl.flock(lockf.fileno(), fcntl.LOCK_EX)
+def _resolve_theme_playback(theme: str) -> tuple[list[Path], str, dict[str, Any]]:
+    """Resolve tracks, source, and effective config, honoring per-theme fallback."""
+    if not theme:
+        return [], "none", effective_config()
+    pre_cfg = effective_config(theme)
+    tracks, source = resolve_tracks_with_source(theme, pre_cfg["fallback"])
+    cfg = effective_config(theme, source=source)
+    return tracks, source, cfg
 
-        if not is_globally_enabled():
-            stop_running_daemon(fade=0.25)
-            return False
 
-        raw_fallback = str(load_raw_config().get("fallback") or "").strip()
-        tracks, source = resolve_tracks_with_source(theme_slug, raw_fallback)
-        if not tracks:
-            stop_running_daemon(fade=0.25)
-            return False
+def _spawn_daemon_locked(theme: str, *, boot: bool = False, force: bool = False) -> tuple[bool, str]:
+    """Start or hot-swap the daemon while caller holds control_lock()."""
+    if not theme:
+        stop_running_daemon(fade=0.25)
+        return False, ""
 
-        cfg = effective_config(theme_slug, source=source)
-        if not cfg["enabled"]:
-            stop_running_daemon(fade=0.25)
-            return False
+    if not is_globally_enabled():
+        stop_running_daemon(fade=0.25)
+        return False, theme
 
-        # Hot-swap playlist inside the already-running mpv daemon for instant switches.
-        if read_daemon_pid() is not None:
-            resp = send_control(
-                {
-                    "cmd": "switch",
-                    "theme": theme_slug,
-                    "tracks": [str(p) for p in tracks],
-                    "source": source,
-                    "cfg": cfg,
-                    "force": force,
-                },
-                timeout=1.5,
-            )
-            if isinstance(resp, dict) and resp.get("ok"):
-                return True
+    tracks, source, cfg = _resolve_theme_playback(theme)
+    if boot and not cfg["play_on_boot"]:
+        return False, theme
+    if not tracks or not cfg["enabled"]:
+        stop_running_daemon(fade=0.25)
+        return False, theme
 
-        stop_running_daemon(fade=0.2)
+    # Hot-swap playlist inside the already-running mpv daemon for instant switches.
+    if read_daemon_pid() is not None:
+        resp = send_control(
+            {
+                "cmd": "switch",
+                "theme": theme,
+                "tracks": [str(p) for p in tracks],
+                "source": source,
+                "cfg": cfg,
+                "force": force,
+            },
+            timeout=1.5,
+        )
+        if isinstance(resp, dict) and resp.get("ok"):
+            return True, theme
 
-        script_path = Path(__file__).resolve()
-        with LOG_FILE.open("ab") as logf:
-            subprocess.Popen(
-                [sys.executable, str(script_path), "_daemon", theme_slug],
-                stdin=subprocess.DEVNULL,
-                stdout=logf,
-                stderr=logf,
-                start_new_session=True,
-                close_fds=True,
-            )
-        return True
+    stop_running_daemon(fade=0.2)
+
+    script_path = Path(__file__).resolve()
+    with LOG_FILE.open("ab") as logf:
+        proc = subprocess.Popen(
+            [sys.executable, str(script_path), "_daemon", theme],
+            stdin=subprocess.DEVNULL,
+            stdout=logf,
+            stderr=logf,
+            start_new_session=True,
+            close_fds=True,
+        )
+
+    # Record PID immediately and wait for the control socket so concurrent
+    # stop/disable/play callers cannot race past a starting child.
+    try:
+        PID_FILE.write_text(f"{proc.pid}\n", encoding="utf-8")
+    except OSError:
+        pass
+
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if CTRL_SOCK.exists():
+            break
+        if proc.poll() is not None:
+            _unlink_runtime_files()
+            return False, theme
+        time.sleep(0.02)
+    return True, theme
+
+
+def spawn_daemon(theme_arg: str | None = None, *, boot: bool = False, force: bool = False) -> bool:
+    with control_lock():
+        # Re-read current theme under lock when following the active desktop theme
+        # so overlapping theme switches never revert playback to an older theme.
+        theme = clean_theme_name(theme_arg) if theme_arg else current_theme_name()
+        if force and not is_globally_enabled():
+            set_globally_enabled(True)
+        started, _ = _spawn_daemon_locked(theme, boot=boot, force=force)
+        return started
 
 
 def format_duration(seconds: float) -> str:
@@ -1259,27 +1522,31 @@ def format_source(source: str) -> str:
 
 
 def cmd_play(args: argparse.Namespace) -> int:
-    if args.boot:
-        cfg = effective_config()
-        if not cfg["play_on_boot"]:
-            return 0
-    theme = normalize_slug(args.theme) if args.theme else current_theme_slug()
-    if not theme:
+    explicit_theme = clean_theme_name(args.theme) if args.theme else None
+    if args.theme and not explicit_theme:
         if not args.quiet:
-            print("Could not determine current theme.", file=sys.stderr)
+            print("Invalid theme name.", file=sys.stderr)
         return 1
 
-    if args.force and not is_globally_enabled():
-        set_globally_enabled(True)
+    with control_lock():
+        theme = explicit_theme if explicit_theme is not None else current_theme_name()
+        if not theme:
+            if not args.quiet:
+                print("Could not determine current theme.", file=sys.stderr)
+            return 1
 
-    started = spawn_daemon(theme, force=bool(args.force))
+        if args.force and not is_globally_enabled():
+            set_globally_enabled(True)
+
+        started, _ = _spawn_daemon_locked(theme, boot=bool(args.boot), force=bool(args.force))
+
     if not started and not args.quiet:
         if not is_globally_enabled():
             print("Theme music is disabled. Run `omarchy theme music enable` to enable.")
         else:
-            raw_fallback = str(load_raw_config().get("fallback") or "").strip()
-            tracks, source = resolve_tracks_with_source(theme, raw_fallback)
-            cfg = effective_config(theme, source=source)
+            tracks, _source, cfg = _resolve_theme_playback(theme)
+            if args.boot and not cfg["play_on_boot"]:
+                return 0
             if tracks and not cfg["enabled"]:
                 print(f"Theme music is disabled for '{theme}'.")
             else:
@@ -1292,16 +1559,18 @@ def cmd_play(args: argparse.Namespace) -> int:
 
 
 def cmd_stop(args: argparse.Namespace) -> int:
-    stopped = stop_running_daemon(fade=args.fade)
+    with control_lock():
+        stopped = stop_running_daemon(fade=args.fade)
     if not args.quiet:
         print("Stopped theme music." if stopped else "Theme music is not playing.")
     return 0
 
 
 def cmd_enable(args: argparse.Namespace) -> int:
-    set_globally_enabled(True)
-    theme = current_theme_slug()
-    started = spawn_daemon(theme) if theme else False
+    with control_lock():
+        set_globally_enabled(True)
+        theme = current_theme_name()
+        started, _ = _spawn_daemon_locked(theme) if theme else (False, "")
     if not args.quiet:
         notify(i18n("omarchy-i18n theme.music", "Theme Music"), i18n("omarchy-i18n common.enabled", "Enabled"))
         if started:
@@ -1312,8 +1581,9 @@ def cmd_enable(args: argparse.Namespace) -> int:
 
 
 def cmd_disable(args: argparse.Namespace) -> int:
-    set_globally_enabled(False)
-    stop_running_daemon(fade=0.4)
+    with control_lock():
+        set_globally_enabled(False)
+        stop_running_daemon(fade=0.4)
     if not args.quiet:
         notify(i18n("omarchy-i18n theme.music", "Theme Music"), i18n("omarchy-i18n common.disabled", "Disabled"))
         print("Theme music disabled.")
@@ -1321,9 +1591,27 @@ def cmd_disable(args: argparse.Namespace) -> int:
 
 
 def cmd_toggle(args: argparse.Namespace) -> int:
-    if is_globally_enabled():
-        return cmd_disable(args)
-    return cmd_enable(args)
+    with control_lock():
+        turning_off = is_globally_enabled()
+        set_globally_enabled(not turning_off)
+        if turning_off:
+            stop_running_daemon(fade=0.4)
+            theme = ""
+            started = False
+        else:
+            theme = current_theme_name()
+            started, _ = _spawn_daemon_locked(theme) if theme else (False, "")
+    if not args.quiet:
+        if turning_off:
+            notify(i18n("omarchy-i18n theme.music", "Theme Music"), i18n("omarchy-i18n common.disabled", "Disabled"))
+            print("Theme music disabled.")
+        else:
+            notify(i18n("omarchy-i18n theme.music", "Theme Music"), i18n("omarchy-i18n common.enabled", "Enabled"))
+            if started:
+                print(f"Theme music enabled (playing {theme}).")
+            else:
+                print("Theme music enabled (no tracks for current theme).")
+    return 0
 
 
 def cmd_pause(_args: argparse.Namespace) -> int:
@@ -1347,21 +1635,28 @@ def cmd_next(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _sync_live_setting(cmd: str, key: str) -> None:
+    """Recompute the running theme's effective value before pushing a live update."""
+    resp = send_control({"cmd": "status"})
+    if not (resp and resp.get("ok")):
+        return
+    state = resp.get("state") or {}
+    running_theme = str(state.get("theme") or "")
+    running_source = str(state.get("source") or "")
+    eff = effective_config(running_theme, source=running_source)
+    send_control({"cmd": cmd, key: eff[key] if key in eff else eff["auto_pause"]})
+
+
 def cmd_duration(args: argparse.Namespace) -> int:
     try:
         secs = parse_duration(args.value)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    theme = normalize_slug(args.theme) if args.theme else None
+    theme = clean_theme_name(args.theme) if args.theme else None
     stored: int | float = int(secs) if secs.is_integer() else secs
     update_config_key("duration", stored, theme_slug=theme)
-
-    resp = send_control({"cmd": "status"})
-    if resp and resp.get("ok"):
-        running_theme = resp["state"].get("theme")
-        if theme is None or theme == running_theme:
-            send_control({"cmd": "set_duration", "duration": secs})
+    _sync_live_setting("set_duration", "duration")
 
     scope = f"theme '{theme}'" if theme else "all themes (default)"
     print(f"Set duration for {scope} to {format_duration(secs)}.")
@@ -1370,14 +1665,9 @@ def cmd_duration(args: argparse.Namespace) -> int:
 
 def cmd_volume(args: argparse.Namespace) -> int:
     vol = max(0, min(100, args.level))
-    theme = normalize_slug(args.theme) if args.theme else None
+    theme = clean_theme_name(args.theme) if args.theme else None
     update_config_key("volume", vol, theme_slug=theme)
-
-    resp = send_control({"cmd": "status"})
-    if resp and resp.get("ok"):
-        running_theme = resp["state"].get("theme")
-        if theme is None or theme == running_theme:
-            send_control({"cmd": "set_volume", "volume": vol})
+    _sync_live_setting("set_volume", "volume")
 
     scope = f"theme '{theme}'" if theme else "all themes (default)"
     print(f"Set volume for {scope} to {vol}%.")
@@ -1394,32 +1684,33 @@ def cmd_auto_pause(args: argparse.Namespace) -> int:
         enabled = not cfg["auto_pause"]
 
     update_config_key("auto_pause", enabled)
-    send_control({"cmd": "set_auto_pause", "enabled": enabled})
+    _sync_live_setting("set_auto_pause", "enabled")
     state = "enabled" if enabled else "disabled"
     print(f"Auto-pause on other media {state}.")
     return 0
 
 
 def cmd_reset(args: argparse.Namespace) -> int:
-    theme = normalize_slug(args.theme) if args.theme else current_theme_slug()
+    theme = clean_theme_name(args.theme) if args.theme else current_theme_name()
     if not theme:
         print("Could not determine theme to reset.", file=sys.stderr)
         return 1
 
     removed_paths: list[str] = []
-    overlay_dir = USER_MUSIC_DIR / theme
-    if overlay_dir.is_dir() and not overlay_dir.is_symlink():
-        shutil.rmtree(overlay_dir)
-        removed_paths.append(str(overlay_dir))
-    elif overlay_dir.is_symlink():
-        overlay_dir.unlink()
-        removed_paths.append(str(overlay_dir))
+    for name in theme_lookup_names(theme):
+        overlay_dir = USER_MUSIC_DIR / name
+        if overlay_dir.is_dir() and not overlay_dir.is_symlink():
+            shutil.rmtree(overlay_dir)
+            removed_paths.append(str(overlay_dir))
+        elif overlay_dir.is_symlink():
+            overlay_dir.unlink()
+            removed_paths.append(str(overlay_dir))
 
-    for ext in sorted(AUDIO_EXTENSIONS):
-        candidate = USER_MUSIC_DIR / f"{theme}{ext}"
-        if candidate.exists() or candidate.is_symlink():
-            candidate.unlink()
-            removed_paths.append(str(candidate))
+        for ext in sorted(AUDIO_EXTENSIONS):
+            candidate = USER_MUSIC_DIR / f"{name}{ext}"
+            if candidate.exists() or candidate.is_symlink():
+                candidate.unlink()
+                removed_paths.append(str(candidate))
 
     removed_cfg = remove_theme_config_section(theme)
 
@@ -1433,7 +1724,8 @@ def cmd_reset(args: argparse.Namespace) -> int:
         print(f"Removed [themes.{theme}] override from {CONFIG_FILE}")
 
     bundled = resolve_theme_bundled(theme)
-    if theme == current_theme_slug():
+    cur_names = set(theme_lookup_names(current_theme_name()))
+    if any(n in cur_names for n in theme_lookup_names(theme)):
         if is_globally_enabled():
             started = spawn_daemon(theme, force=True)
             if started:
@@ -1449,10 +1741,8 @@ def cmd_reset(args: argparse.Namespace) -> int:
 
 def cmd_status(args: argparse.Namespace) -> int:
     enabled = is_globally_enabled()
-    theme = current_theme_slug()
-    raw_fallback = str(load_raw_config().get("fallback") or "").strip()
-    tracks, source = resolve_tracks_with_source(theme, raw_fallback) if theme else ([], "none")
-    cfg = effective_config(theme, source=source)
+    theme = current_theme_name()
+    tracks, source, cfg = _resolve_theme_playback(theme)
 
     live = None
     if read_daemon_pid() is not None:
@@ -1525,7 +1815,7 @@ def cmd_dir(_args: argparse.Namespace) -> int:
             f"Drop files like {USER_MUSIC_DIR}/tokyo-night.ogg or {USER_MUSIC_DIR}/tokyo-night/*.ogg"
         )
 
-    theme = current_theme_slug()
+    theme = current_theme_name()
     if theme:
         bundled = resolve_theme_bundled(theme)
         if bundled:
@@ -1534,13 +1824,9 @@ def cmd_dir(_args: argparse.Namespace) -> int:
 
 
 def cmd_daemon(args: argparse.Namespace) -> int:
-    theme = normalize_slug(args.theme)
-    raw_fallback = str(load_raw_config().get("fallback") or "").strip()
-    tracks, source = resolve_tracks_with_source(theme, raw_fallback)
-    if not tracks:
-        return 0
-    cfg = effective_config(theme, source=source)
-    if not cfg["enabled"]:
+    theme = clean_theme_name(args.theme)
+    tracks, source, cfg = _resolve_theme_playback(theme)
+    if not tracks or not cfg["enabled"]:
         return 0
     return ThemeMusicDaemon(theme, tracks, source, cfg).run()
 
