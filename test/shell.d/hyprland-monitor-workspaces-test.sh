@@ -171,6 +171,8 @@ hl = {
         if spec.monitor then
           world.focused = spec.monitor
         elseif spec.window then
+          -- Hyprland 0.57.2 segfaults in rawWindowFocus when no monitor is active.
+          assert(world.focused, "focused a window while no monitor was active")
           local window = world.windows[spec.window:match("^address:(.+)$")]
           world.active_window = spec.window:match("^address:(.+)$")
           world.focused = workspace_numbered(window.workspace).monitor
@@ -683,3 +685,23 @@ hl.dispatch(m.move_to_monitor("u"))
 check(world.windows["0xa"].workspace == 11 and world.focused == "DP-1", "a move toward no monitor did something")
 ' || fail "a window moves to the monitor in a direction, and nowhere when there is none"
 pass "a window moves to the monitor in a direction, and nowhere when there is none"
+
+run_lua lid_close_no_monitor '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.active_window = "0xa"
+
+-- Lid close drops the laptop panel. Hyprland can report no active monitor
+-- while the previously focused window is still around, and a config reload
+-- then reconciles workspaces.
+unplug("eDP-1")
+world.focused = nil
+world.handlers["config.reloaded"]()
+check(world.focused == nil or monitor_named(world.focused), "reconcile focused a monitor that is gone")
+check(world.windows["0xa"], "the laptop window disappeared during reconcile")
+' || fail "lid close does not refocus a window while no monitor is active"
+pass "lid close does not refocus a window while no monitor is active"

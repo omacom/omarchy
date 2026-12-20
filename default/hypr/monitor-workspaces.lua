@@ -668,7 +668,10 @@ function M.reconcile(added, gone)
   own_views()
 
   if changed then
-    if focused_window and hl.get_window("address:" .. focused_window.address) then
+    -- Closing the lid can leave no active monitor while a window is still
+    -- focused. Focusing that window then crashes Hyprland, so wait until a
+    -- monitor is active again.
+    if focused_monitor and focused_window and hl.get_window("address:" .. focused_window.address) then
       hl.dispatch(hl.dsp.focus({ window = "address:" .. focused_window.address }))
     elseif focused_name and focused_name ~= gone and hl.get_monitor(focused_name) then
       hl.dispatch(hl.dsp.focus({ monitor = focused_name }))
