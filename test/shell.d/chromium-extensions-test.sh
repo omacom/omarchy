@@ -23,6 +23,7 @@ extension_id() {
 # would orphan the same things, so the ids that shipped stay pinned here.
 declare -A shipped_id=(
   [copy-url]=bgpiichlckmfanooecilcjemknkcpngb
+  [theme-sync]=ppnnomfimbfcofidkfmghapellfbgklc
   [whatsapp-slim]=amhpgjbcfakkmkeojmoaoiochhifohdi
   [yt-dlp]=dedjgknigfeelejglamclffonmophnfl
 )
@@ -181,6 +182,34 @@ repair brave-origin || fail "a commented-out --load-extension switch can be repa
   fail "the repair leaves the comment alone" "$(<"$flags_file")"
 [[ $(sed -n 2p "$flags_file") == "--load-extension=$(sed -n 's/^--load-extension=//p' "$ROOT/config/chromium-flags.conf")" ]] ||
   fail "the repair adds a live --load-extension switch" "$(<"$flags_file")"
+
+# A migration that ships a new extension adds that one alone. A bundled
+# extension that the user removed from the flags file then does not return.
+shipped=/usr/share/omarchy/default/chromium/extensions
+printf -- '--load-extension=%s/copy-url\n' "$shipped" >"$flags_file"
+repair --only theme-sync brave-origin || fail "one bundled extension can be added alone"
+[[ $(<"$flags_file") == "--load-extension=$shipped/copy-url,$shipped/theme-sync" ]] ||
+  fail "--only adds the named extension and no other" "$(<"$flags_file")"
+repair --only copy-url brave-origin || fail "--only accepts an extension that the flags file loads"
+[[ $(<"$flags_file") == "--load-extension=$shipped/copy-url,$shipped/theme-sync" ]] ||
+  fail "--only adds no extension that the flags file loads" "$(<"$flags_file")"
+# A part of a name is no name, and an empty name must not add each extension.
+for name in sync ""; do
+  if repair --only "$name" brave-origin 2>/dev/null; then
+    fail "--only refuses a name that is no bundled extension" "name: '$name'"
+  fi
+done
+
+# The browser uses only its last switch. So --only adds no second switch to a
+# file that names one where the repair cannot read it. The launcher of Edge
+# passes a switch in a comment line, and a new switch would remove its
+# extensions. The command names the path that it did not add.
+edge_flags=$home/.config/microsoft-edge-stable-flags.conf
+printf -- '# -load-extension=/home/me/a,%s/copy-url\n' "$shipped" >"$edge_flags"
+unread=$(<"$edge_flags")
+notice=$(repair --only theme-sync edge 2>&1 >/dev/null) || fail "--only accepts a flags file whose switch it cannot read"
+[[ $(<"$edge_flags") == "$unread" ]] || fail "--only adds no second --load-extension switch" "$(<"$edge_flags")"
+[[ $notice == *"add $shipped/theme-sync to the active"* ]] || fail "--only names the path that it did not add" "$notice"
 pass "switching to a browser repairs the bundled extensions it lacks and keeps the user's own"
 
 # --- WhatsApp Slim ---

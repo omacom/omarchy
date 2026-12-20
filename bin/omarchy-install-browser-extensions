@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Install Omarchy's bundled extensions in a Chromium-based browser, or check they are current
-# omarchy:args=[--check] <chromium|chrome|brave|brave-origin|edge>
+# omarchy:args=[--check] [--only <extension>] <chromium|chrome|brave|brave-origin|edge>
 # omarchy:examples=omarchy install browser extensions chromium | omarchy install browser extensions --check chrome
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
@@ -12,6 +12,13 @@
 # signed CRXs through its managed policy, and each profile registers native
 # hosts that must admit the extensions' ids. A new extension or new ids leave
 # those copies behind. Only Chrome's policy needs root.
+#
+# --only adds one bundled extension to a flags file that exists, and no other.
+# A migration that ships a new extension uses it, so an extension that the user
+# removed from the file does not return. It adds no second switch to a file
+# that names --load-extension where the repair cannot read it. A flags file
+# that is absent gets the full default. Chrome's policy always lists every
+# extension.
 
 set -euo pipefail
 
@@ -23,6 +30,16 @@ if [[ ${1:-} == "--check" ]]; then
   shift
 fi
 
+only=""
+if [[ ${1:-} == "--only" ]]; then
+  only=${2:-}
+  if [[ -n $only ]]; then
+    shift 2
+  else
+    set --
+  fi
+fi
+
 flags=""
 case ${1:-} in
 chrome) profile=google-chrome ;;
@@ -31,7 +48,7 @@ brave) profile=BraveSoftware/Brave-Browser; flags=brave-flags.conf ;;
 brave-origin) profile=BraveSoftware/Brave-Origin; flags=brave-origin-flags.conf ;;
 edge) profile=microsoft-edge; flags=microsoft-edge-stable-flags.conf ;;
 *)
-  echo "Usage: omarchy-install-browser-extensions [--check] <chromium|chrome|brave|brave-origin|edge>" >&2
+  echo "Usage: omarchy-install-browser-extensions [--check] [--only <extension>] <chromium|chrome|brave|brave-origin|edge>" >&2
   exit 1
   ;;
 esac
@@ -41,6 +58,14 @@ chrome_policy_dir=/etc/opt/chrome/policies/managed
 host_dir=$HOME/.config/$profile/NativeMessagingHosts
 flags_file=$HOME/.config/$flags
 shipped_extensions=$(sed -n 's/^--load-extension=//p' "$OMARCHY_PATH/config/chromium-flags.conf")
+
+if [[ -n $only ]]; then
+  shipped_extensions=$(tr ',' '\n' <<<"$shipped_extensions" | only=$only awk -F/ '$NF == ENVIRON["only"]')
+  if [[ -z $shipped_extensions ]]; then
+    echo "Omarchy bundles no extension with the name $only" >&2
+    exit 1
+  fi
+fi
 
 chrome_policy_current() {
   browser_policy_dir_hardened "$chrome_policy_dir" &&
@@ -119,6 +144,12 @@ repair_flags() {
     END { exit !target }
   ' "$flags_file" "$flags_file"); then
     printf '%s\n' "$repaired" >"$flags_file"
+  elif [[ -n $only ]] && grep -Fq -- '-load-extension=' "$flags_file"; then
+    # The browser uses its last switch only. A launcher with different rules can
+    # read a live switch where this scan reads a comment. A new last switch
+    # with one extension then removes each extension of that switch.
+    echo "Omarchy did not add $only to $flags_file. The file names --load-extension, but not as a switch that Omarchy can extend." >&2
+    echo "To load $only, add $missing to the active --load-extension switch. If there is none, add the line --load-extension=$missing" >&2
   else
     [[ -z $(tail -c1 "$flags_file") ]] || echo >>"$flags_file"
     echo "--load-extension=$missing" >>"$flags_file"
