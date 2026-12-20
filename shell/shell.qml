@@ -486,7 +486,7 @@ ShellRoot {
     return shell.manifestHasKind(manifest, "bar")
   }
 
-  // A clone of the idle or lock plugin sees that plugin's own settings.
+  // A clone of the idle, lock or nightlight plugin sees that plugin's own settings.
   function publicConfigFor(manifest, name) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     if (!metadata || String(metadata.clonedFrom || "") !== "omarchy." + name) return ({})
@@ -760,6 +760,7 @@ ShellRoot {
       barConfig: shell.publicBarConfig(),
       idleConfig: shell.publicConfigFor(manifest, "idle"),
       lockConfig: shell.publicConfigFor(manifest, "lock"),
+      nightlightConfig: shell.publicConfigFor(manifest, "nightlight"),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
       },
@@ -1030,6 +1031,7 @@ ShellRoot {
       shellApi.barConfig = shell.publicBarConfig()
       shellApi.idleConfig = shell.publicConfigFor(shellManifest, "idle")
       shellApi.lockConfig = shell.publicConfigFor(shellManifest, "lock")
+      shellApi.nightlightConfig = shell.publicConfigFor(shellManifest, "nightlight")
     }
     for (var entryKey in _pluginBarEntryShellApis)
       _pluginBarEntryShellApis[entryKey].barConfig = shell.publicBarConfig()
