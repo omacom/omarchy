@@ -1,0 +1,15 @@
+[Unit]
+Description=Sync TPM-sealed Bluetooth HID bonds to /boot for early boot
+ConditionPathExists=/dev/tpmrm0
+ConditionPathIsMountPoint=/boot
+After=local-fs.target bluetooth.service
+Before=shutdown.target reboot.target halt.target kexec.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/omarchy-bluetooth-boot-sync
+ExecStop=/usr/bin/omarchy-bluetooth-boot-sync
+
+[Install]
+WantedBy=multi-user.target
