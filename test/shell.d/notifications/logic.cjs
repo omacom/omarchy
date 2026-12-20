@@ -264,6 +264,14 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   // An anonymous sender names no app, so its glyph is not covered by the logo.
   same(Icons.candidates(snap({ appName: 'omarchy-action', summary: 'Reminder', hints: { 'omarchy-glyph': '\u{f088c}' } })), { themed: [], entries: [] })
   same(Icons.candidates(snap({ appName: 'notify-send', appIcon: 'dialog-information', summary: 'Hi' })).themed, ['dialog-information'])
+  const herdr = Store.identifyAnonymousSender(snap({ appName: 'notify-send', summary: 'agent finished' }), 'herdr\n')
+  assert.equal(herdr.app, 'Herdr')
+  assert.equal(herdr.appIcon, 'herdr')
+  assert.equal(Delivery.isEphemeral(herdr), false)
+  same(Icons.candidates(herdr).themed.includes('herdr'), true)
+  const other = Store.identifyAnonymousSender(snap({ appName: 'notify-send', summary: 'Hi' }), 'bash')
+  assert.equal(other.app, 'notify-send')
+  assert.equal(Delivery.isEphemeral(other), true)
   assert.equal(Icons.slug('  Google Chrome!! '), 'google-chrome')
   assert.equal(Icons.slug('../../etc/passwd'), 'etc-passwd')
   // One-colour icons go by their freedesktop name, as a theme name or a file.

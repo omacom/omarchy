@@ -602,6 +602,18 @@ Item {
     return -1
   }
 
+  function senderComm(pid) {
+    if (!(pid > 0)) return ""
+    try {
+      var xhr = new XMLHttpRequest()
+      xhr.open("GET", "file:///proc/" + pid + "/comm", false)
+      xhr.send()
+      return String(xhr.responseText || "").replace(/\s+$/, "")
+    } catch (e) {
+      return ""
+    }
+  }
+
   // id 0 means "a new notification", not "replace the one with id 0".
   function keyForOriginal(id) {
     if (!id) return ""
