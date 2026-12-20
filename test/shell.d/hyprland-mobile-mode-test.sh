@@ -1,5 +1,7 @@
 #!/bin/bash
 # Host tests for default/hypr/modes/mobile.lua, drive-automount autostart guard, and omarchy-toggle-mobile-mode.
+set -euo pipefail
+
 source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
 require_command lua
@@ -30,7 +32,10 @@ _G.hl = {
   env = function(k, v) envs[k] = v end,
   animation = function(tbl) anims[tbl.leaf] = tbl end,
   unbind = function(k) unbinds[k] = true end,
-  layer_rule = function(pat, opts) layer_rules[pat] = opts end,
+  layer_rule = function(rule)
+    assert(type(rule) == "table" and type(rule.match) == "table", "hl.layer_rule expects a single rule table with match")
+    layer_rules[rule.match.namespace] = rule
+  end,
   window_rule = function(rule) window_rules[#window_rules + 1] = rule end,
   get_active_monitor = function() return active_mon end,
   on = function(ev, fn) listeners[ev] = fn end,
@@ -49,7 +54,8 @@ assert(cfg.cursor.hide_on_touch == true)
 assert(envs["GDK_SCALE"] == "1", "expected GDK_SCALE=1")
 assert(anims["windows"].enabled == false and anims["layersIn"].enabled == true)
 assert(unbinds["switch:on:Lid Switch"] and unbinds["XF86TouchpadToggle"])
-assert(layer_rules["^omarchy-mobile-"].no_anim == true)
+assert(layer_rules["^omarchy-mobile-.*"] and layer_rules["^omarchy-mobile-.*"].no_anim == true and layer_rules["^omarchy-mobile-.*"].animation == "none")
+assert(_G.omarchy_mobile_mode == true, "mobile mode must mark _G.omarchy_mobile_mode")
 
 -- Verify floating dialogs are clamped inside a 360x780 logical compact display.
 local lw, lh = M.logical_size(active_mon)
@@ -106,6 +112,42 @@ require("default.hypr.modes.mobile")
 assert(configs[1].misc.disable_watchdog_warning == nil, "must omit disable_watchdog_warning when unsupported")
 LUA
 pass "default/hypr/modes/mobile.lua configures scrolling mode, touch settings, and dynamic dialog clamping"
+
+# 1b. Verify default/hypr/monitor-settings.lua preserves GDK_SCALE=1 when mobile mode is active.
+mkdir -p "$work/mon-home/.local/state/omarchy/monitors"
+printf '1080x2340@60\t0x0\t3\t0\tDSI-1\n' > "$work/mon-home/.local/state/omarchy/monitors/settings"
+HOME="$work/mon-home" XDG_STATE_HOME="$work/mon-home/.local/state" lua - "$ROOT" <<'LUA'
+local root = arg[1]
+package.path = root .. "/?.lua;" .. package.path
+
+local envs = {}
+_G.omarchy_mobile_mode = true
+_G.o = {
+  workspaces = {
+    identities = function() return { ["DSI-1"] = "DSI-1" } end,
+  },
+}
+_G.hl = {
+  get_monitors = function()
+    return { { name = "DSI-1", scale = 3, is_mirror = false } }
+  end,
+  monitor = function() end,
+  env = function(k, v) envs[k] = v end,
+  on = function() end,
+}
+
+package.loaded["default.hypr.monitor-settings"] = nil
+local ms = require("default.hypr.monitor-settings")
+assert(envs["GDK_SCALE"] == "1", "startup monitor-settings must keep GDK_SCALE=1 in mobile mode (got " .. tostring(envs["GDK_SCALE"]) .. ")")
+ms.update_gdk_scale()
+assert(envs["GDK_SCALE"] == "1", "update_gdk_scale must keep GDK_SCALE=1 in mobile mode")
+
+_G.omarchy_mobile_mode = false
+_G.omarchy_form_factor = nil
+ms.update_gdk_scale()
+assert(envs["GDK_SCALE"] == "3", "desktop update_gdk_scale must still apply saved monitor scale")
+LUA
+pass "default/hypr/monitor-settings.lua preserves GDK_SCALE=1 in mobile mode and keeps desktop scaling unchanged"
 
 # 2. Verify default/hypr/autostart.lua guards omarchy-drive-automount on mobile form factor and udisksctl presence.
 lua - "$ROOT" <<'LUA'
