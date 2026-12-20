@@ -341,21 +341,27 @@ const recovery = {}
 vm.createContext(recovery)
 vm.runInContext(fs.readFileSync(path.join(root, 'shell/services/OutputRecovery.js'), 'utf8'), recovery)
 
-let state = recovery.update(recovery.initialState(), [''])
+const dp = { name: 'DP-3', width: 1920, height: 1080 }
+const hdmi = { ...dp, name: 'HDMI-A-1' }
+const fallback = { ...dp, name: 'FALLBACK' }
+const unnamed = { ...dp, name: '' }
+let state = recovery.update(recovery.initialState(), [unnamed])
 assert(!state.pending && !state.connected, 'a nameless startup screen does not arm recovery')
-state = recovery.update(state, ['DP-3'])
+state = recovery.update(state, [dp])
 assert(!state.pending && state.connected, 'the first real output does not need recovery')
-state = recovery.update(state, [''])
-assert(state.pending && !state.connected, 'a nameless placeholder arms recovery after real output loss')
-state = recovery.update(state, ['DP-3'])
+state = recovery.update(state, [fallback])
+assert(state.pending && !state.connected, 'FALLBACK arms recovery without starting the reconnect timer')
+state = recovery.update(state, [{ ...dp, width: 0, height: 0 }])
+assert(state.pending && !state.connected, 'a named zero-sized output cannot start the reconnect timer')
+state = recovery.update(state, [dp])
 assert(state.pending && state.connected, 'a returned output retains the recovery request')
-state = recovery.update(state, [])
+state = recovery.update(state, [unnamed])
 assert(state.pending && !state.connected, 'another output loss postpones pending recovery')
-state = recovery.update(recovery.initialState(), ['DP-3', 'HDMI-A-1'])
-state = recovery.update(state, ['HDMI-A-1'])
+state = recovery.update(recovery.initialState(), [dp, hdmi])
+state = recovery.update(state, [hdmi])
 assert(!state.pending && state.connected, 'removing one of several outputs does not arm recovery')
-state = recovery.update(recovery.initialState(), ['DP-3'])
-for (let i = 0; i < 100; i++) state = recovery.update(state, ['DP-3'])
+state = recovery.update(recovery.initialState(), [dp])
+for (let i = 0; i < 100; i++) state = recovery.update(state, [dp])
 assert(!state.pending, 'a healthy new shell does not enter a recovery loop')
 JS
 

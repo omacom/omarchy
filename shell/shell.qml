@@ -90,6 +90,7 @@ ShellRoot {
 
   property ShellOutputRecovery outputRecovery: ShellOutputRecovery {
     omarchyPath: shell.omarchyPath
+    sessionLocked: shell.sessionLocked
     enabled: Quickshell.env("OMARCHY_SHELL_WATCHDOG") === "1"
   }
 

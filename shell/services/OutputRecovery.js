@@ -1,11 +1,13 @@
-// Qt may retain a nameless placeholder when the last Wayland output vanishes.
-// Only a loss after seeing a real output arms recovery.
+// Qt can expose both a nameless placeholder and Hyprland's FALLBACK output.
+// Neither means the user has a display again.
 function initialState() {
   return { seen: false, pending: false, connected: false }
 }
 
-function update(state, names) {
-  var connected = names.some(function(name) { return String(name || "").trim().length > 0 })
+function update(state, screens) {
+  var connected = screens.some(function(screen) {
+    return screen.name && screen.name !== "FALLBACK" && screen.width > 0 && screen.height > 0
+  })
   return {
     seen: state.seen || connected,
     pending: state.pending || (state.seen && !connected),

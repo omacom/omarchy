@@ -8,12 +8,15 @@ ShellRoot {
   property int phase: 0
   property real connectedAt: 0
   property bool finished: false
+  readonly property var realOutput: ({ name: "DP-3", width: 1920, height: 1080 })
+  readonly property var fallbackOutput: ({ name: "FALLBACK", width: 1920, height: 1080 })
 
   ShellOutputRecovery {
     id: recovery
     omarchyPath: Quickshell.env("OMARCHY_PATH")
     enabled: true
-    screenNames: []
+    sessionLocked: false
+    screens: []
   }
 
   FileView {
@@ -31,8 +34,8 @@ ShellRoot {
   FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT") }
 
   Component.onCompleted: {
-    recovery.screenNames = ["DP-3"]
-    recovery.screenNames = [""]
+    recovery.screens = [root.realOutput]
+    recovery.screens = [root.fallbackOutput]
   }
 
   Timer {
@@ -50,7 +53,7 @@ ShellRoot {
       } else if (root.phase === 1) {
         root.phase = 2
         root.connectedAt = Date.now()
-        recovery.screenNames = ["DP-3"]
+        recovery.screens = [root.realOutput]
         stop()
       }
     }
