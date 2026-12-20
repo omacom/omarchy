@@ -79,7 +79,7 @@ OUT
     "name": "alsa_output.headphones",
     "description": "Studio\\DAC Headphones",
     "ports": [{"name": "analog-output-headphones", "availability": "available"}],
-    "volume": {"front-left": {"value_percent": "70%"}}
+    "volume": {"front-left": {"value_percent": "9%"}, "front-right": {"value_percent": "70%"}}
   }
 ]
 OUT
@@ -91,7 +91,7 @@ OUT
     echo "${SINK_VOLUME:-Volume: front-left: 32768 /  50% / -18.06 dB}"
     ;;
   "get-sink-mute "*)
-    echo "Mute: no"
+    echo "Mute: ${SINK_MUTE:-no}"
     ;;
   "list sinks short")
     printf '1\talsa_output.speakers\tPipeWire\ts32le 2ch 48000Hz\tRUNNING\n'
@@ -138,6 +138,19 @@ grep -qx 'C pactl get-sink-mute alsa_output.headphones' "$CALLS" ||
 grep -Fxq 'omarchy-osd -i volume-medium -m Studio\DAC Headphones' "$CALLS" ||
   fail 'audio-output-switch preserves backslashes in sink descriptions' "$(calls)"
 pass 'audio-output-switch reads pactl outputs in the C locale'
+
+stereo='Volume: front-left: 0 / 0% / -inf dB, front-right: 52428 / 80% / -5.81 dB'
+for level in "$stereo" "unavailable"; do
+  : >"$CALLS"
+  SINK_VOLUME="$level" omarchy-audio-output-switch
+  grep -q '^omarchy-osd -i volume-high ' "$CALLS" ||
+    fail 'audio-output-switch shows the loudest channel from the volume or listing' "$(calls)"
+done
+: >"$CALLS"
+SINK_VOLUME="$stereo" SINK_MUTE=yes omarchy-audio-output-switch
+grep -q '^omarchy-osd -i volume-muted ' "$CALLS" ||
+  fail 'audio-output-switch respects mute even with a loud channel' "$(calls)"
+pass 'audio-output-switch shows the loudest channel unless muted'
 
 : >"$CALLS"
 LC_ALL=en_US.UTF-8 omarchy-audio-output-volume +5 2>/dev/null || true
