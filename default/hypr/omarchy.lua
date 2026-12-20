@@ -45,7 +45,8 @@ require("default.hypr.workspace-modes").titlebars()
 require("default.hypr.software-rendering")
 
 -- Adaptive single-column mobile windowing when running on a mobile form factor.
-if _G.omarchy_form_factor == "mobile" then
+_G.omarchy_mobile_mode = _G.omarchy_form_factor == "mobile"
+if _G.omarchy_mobile_mode then
   require("default.hypr.modes.mobile")
 end
 

@@ -122,6 +122,7 @@ hl.config({
 })
 
 -- Avoid GTK 2x doubling on top of mobile integer compositor scaling.
+_G.omarchy_mobile_mode = true
 if hl.env then
   hl.env("GDK_SCALE", "1")
 end
@@ -142,7 +143,7 @@ if o and o.window then
 end
 
 if hl.layer_rule then
-  hl.layer_rule("^omarchy-mobile-", { no_anim = true })
+  hl.layer_rule({ match = { namespace = "^omarchy-mobile-.*" }, no_anim = true, animation = "none" })
 end
 
 -- 3. Unbind laptop-only hardware keys when running in mobile mode.
