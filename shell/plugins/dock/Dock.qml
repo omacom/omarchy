@@ -21,8 +21,15 @@ Item {
   readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock ? shell.defaultsConfig.dock : ({})
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
-  readonly property bool tiling: dockConfig.tiling !== false
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
+  // Auto unless set to glassy or none, or turned on or off as the
+  // backdrop it used to be.
+  readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
+  // Hyprland blurs behind the dock only while its toggle follows a dock that is
+  // turned on and may show its shelf, so whatever wrote shell.json, the shell
+  // brings it along, from its first start onwards.
+  readonly property bool blurred: background !== "none" && visibility !== "off"
+  onBlurredChanged: Util.execDetached("omarchy-dock sync-glass")
 
   // A dock being dragged by its apps button: the screen it is on, the edge it
   // would land on, and its size, for the outline that previews the move.
@@ -38,8 +45,13 @@ Item {
   property var order: []
 
   // A reorder shows at once rather than when the saved config comes back.
+  // Pins saved from outside the dock in another order, such as a reset to the
+  // defaults, take over from the session's order.
   property var pendingPins: null
-  onDockConfigChanged: pendingPins = null
+  onDockConfigChanged: {
+    if (!pendingPins && !DockModel.orderKeepsPins(order, DockModel.pinnedIds(dockConfig, defaultDockConfig))) order = []
+    pendingPins = null
+  }
 
   // Entries that can claim a terminal app's window: those run in a terminal,
   // and those that hand the terminal an app id of their own.
@@ -54,10 +66,23 @@ Item {
     return out
   }
 
+  // Entries that name a web app's window, which can claim that app's other
+  // windows.
+  readonly property var webAppEntries: {
+    var values = DesktopEntries.applications.values
+    var out = []
+    for (var i = 0; i < values.length; i++) {
+      var entry = values[i]
+      if (String(entry.startupClass || "").indexOf("chrome-") === 0)
+        out.push({ id: entry.id, startupClass: entry.startupClass })
+    }
+    return out
+  }
+
   function entryForAppId(appId) {
     var entry = DesktopEntries.heuristicLookup(appId)
     if (entry) return entry
-    var id = DockModel.claimingEntryId(appId, root.terminalEntries)
+    var id = DockModel.claimingEntryId(appId, root.terminalEntries) || DockModel.webAppEntryId(appId, root.webAppEntries)
     return id ? DesktopEntries.byId(id) : null
   }
 
@@ -132,7 +157,7 @@ Item {
   }
 
   // An app launched from the dock pulses its dot until a new window of it
-  // shows up, or for ten seconds if none does.
+  // shows up, a bar panel opens, or ten seconds pass.
   property var launches: ({})
   readonly property int launchTimeout: 10000
 
@@ -161,14 +186,27 @@ Item {
     onTriggered: root.settleLaunches()
   }
 
+  Connections {
+    target: root.shell ? root.shell.bar : null
+    ignoreUnknownSignals: true
+    function onActivePopoutChanged() {
+      if (root.shell.bar.activePopout && Object.keys(root.launches).length > 0) root.launches = ({})
+    }
+  }
+
   function entryFor(item) {
     return item ? DesktopEntries.byId(item.key) : null
   }
 
   function iconFor(item) {
     var entry = entryFor(item)
-    var icon = entry && entry.icon ? entry.icon : (item ? item.key : "")
-    return root.appLibrary ? root.appLibrary.iconSource(icon) : Quickshell.iconPath(icon, true)
+    var candidates = DockModel.iconCandidates(entry ? entry.icon : "", item ? item.key : "")
+    if (root.appLibrary) return root.appLibrary.iconSource(candidates)
+    for (var i = 0; i < candidates.length; i++) {
+      var themed = Quickshell.iconPath(candidates[i], true)
+      if (themed.length > 0) return themed
+    }
+    return Quickshell.iconPath("application-x-executable", true)
   }
 
   function launch(item) {
@@ -226,8 +264,7 @@ Item {
     onTriggered: root.flushNoAnimUnsets()
   }
 
-  // A window the dock brings forward lands on top of the others, focused; a
-  // minimized one first comes back to the workspace in front of the user.
+  // A minimized window first comes back to the workspace in front of the user.
   function bringForward(window) {
     var address = String(window.address || "").trim()
     if (address && address.indexOf("0x") !== 0) address = "0x" + address
@@ -246,7 +283,13 @@ Item {
       scheduleNoAnimUnset(address)
     }
     Hyprland.dispatch("hl.dsp.focus({ " + target + " })")
-    Hyprland.dispatch("hl.dsp.window.alter_zorder({ mode = \"top\", " + target + " })")
+    // Raising a tiled window also changes the order cycle_next walks.
+    Hyprland.dispatch(`function()
+      local window = hl.get_window("address:${address}")
+      if window and window.floating then
+        hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
+      end
+    end`)
   }
 
   function quit(item) {
@@ -256,20 +299,21 @@ Item {
   }
 
   property bool appGridRequested: false
-  property string pendingAppGridAction: ""
+  property bool pendingAppGridOpen: false
 
-  function invokeAppGrid(action) {
+  function openApps() {
+    if (root.shell) root.shell.hide("omarchy.menu")
     if (appGridLoader.item) {
-      if (action === "open") appGridLoader.item.open()
-      else if (action === "toggle") appGridLoader.item.toggle()
+      appGridLoader.item.open()
     } else {
-      root.pendingAppGridAction = action
+      root.pendingAppGridOpen = true
       root.appGridRequested = true
     }
   }
 
-  function openApps() {
-    root.invokeAppGrid("open")
+  function closeApps() {
+    root.pendingAppGridOpen = false
+    if (appGridLoader.item && appGridLoader.item.opened) appGridLoader.item.close()
   }
 
   readonly property var pinnedKeys: root.pendingPins || DockModel.pinnedIds(root.dockConfig, root.defaultDockConfig)
@@ -366,6 +410,7 @@ Item {
   Component.onCompleted: {
     refresh()
     syncItemModel()
+    Util.execDetached("omarchy-dock sync-glass")
   }
 
   Process {
@@ -408,7 +453,10 @@ Item {
 
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
-    function apps(): void { root.invokeAppGrid("toggle") }
+    function apps(): void {
+      if ((appGridLoader.item && appGridLoader.item.opened) || root.pendingAppGridOpen) root.closeApps()
+      else root.openApps()
+    }
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and
@@ -478,11 +526,9 @@ Item {
       }
     }
     onLoaded: {
-      if (!root.pendingAppGridAction) return
-      var action = root.pendingAppGridAction
-      root.pendingAppGridAction = ""
-      if (action === "open") item.open()
-      else if (action === "toggle") item.toggle()
+      if (!root.pendingAppGridOpen) return
+      root.pendingAppGridOpen = false
+      item.open()
     }
   }
 }

@@ -226,8 +226,10 @@ const panelHost = {
   openPanelIds: {},
   pendingPayloads: {},
   panelLoaders: {},
+  deferredStartupTimer: { running: false },
   console,
   shell: {
+    startupDeferring: false,
     pluginRegistry: {
       installedPlugins: { 'omarchy.emojis': {}, 'omarchy.reminders': {} },
       resolveEnabledId(id) { return id },
