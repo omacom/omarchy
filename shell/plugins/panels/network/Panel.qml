@@ -75,11 +75,8 @@ Panel {
   readonly property string wifiStateKey: Model.wifiStateKey(wifiNetworkObjects)
   readonly property var connectedWifiNetwork: findConnectedWifiNetwork()
   property var wifiNetworks: []
-  // True while NetworkManager is actually scanning for us (scanProc waits for
-  // the scan to finish) or a refused scan is about to be retried.
-  readonly property bool scanning: scanProc.running || scanRetry.running
+  readonly property bool scanning: scanProc.running
   property real lastScanAt: 0
-  property int scanAttempts: 0
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
@@ -379,6 +376,7 @@ Panel {
       // the 100ms window reuses the running timer and re-enables the scanner
       // almost immediately, undoing the deferral #6605 restored.
       scanRestart.stop()
+      scanProc.running = false
       // Reset throughput tracking so the next open doesn't compute a fake
       // rate from a sample taken minutes ago.
       prevSampleTime = 0
@@ -698,13 +696,7 @@ Panel {
   }
 
   function startScan() {
-    if (!wifiDevice || !Networking.wifiEnabled || scanProc.running || scanRetry.running) return
-    scanAttempts = 0
-    runScan()
-  }
-
-  function runScan() {
-    if (!wifiDevice) return
+    if (!wifiDevice || !Networking.wifiEnabled || scanProc.running) return
     scanProc.command = ["nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "ifname", wifiDevice.name, "--rescan", "yes"]
     scanProc.running = true
   }
@@ -1198,35 +1190,14 @@ Panel {
     }
   }
 
-  // `nmcli device wifi list --rescan yes` returns once NetworkManager has
-  // finished the scan, so its lifetime is the real "scanning" state.
-  // Quickshell's WifiDevice exposes no scan-complete signal. NM refuses a scan
-  // right after another one or mid-activation; retry once quietly.
+  // nmcli waits for updated scan results and handles retries and its timeout.
   Process {
     id: scanProc
-    onExited: function(exitCode) {
-      if (exitCode !== 0 && root.scanAttempts < 1 && Networking.wifiEnabled) {
-        root.scanAttempts++
-        scanRetry.start()
-        return
-      }
-      root.lastScanAt = Date.now()
+    onExited: function(exitCode, exitStatus) {
+      if (!root.opened) return
+      if (exitCode === 0 && exitStatus === 0) root.lastScanAt = Date.now()
       root.syncWifiNetworks()
     }
-  }
-
-  Timer {
-    id: scanRetry
-    interval: 1500
-    repeat: false
-    onTriggered: root.runScan()
-  }
-
-  Timer {
-    id: scanWatchdog
-    interval: 12000
-    running: scanProc.running
-    onTriggered: scanProc.signal(15)
   }
 
   Process {

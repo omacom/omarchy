@@ -121,16 +121,17 @@ stage_panel scan-state
 cat >"$stage/bin/nmcli" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
-[[ $* == *"--rescan yes"* ]] && sleep 1
-exit 0
+if [[ $* == *"--rescan yes"* ]]; then
+  exec sleep 1
+fi
 SH
 chmod +x "$stage/bin/nmcli"
 run_panel "network scan state"
-[[ $(grep -c -- "--rescan yes" "$stage/nmcli.log") == 1 ]] ||
-  fail "opening and quickly reopening the panel asks NetworkManager for exactly one scan" "$(cat "$stage/nmcli.log")"
+[[ $(grep -c -- "--rescan yes" "$stage/nmcli.log") == 2 ]] ||
+  fail "opening and the explicitly requested refresh are the only scans" "$(cat "$stage/nmcli.log")"
 grep -qx -- "-t -f SSID device wifi list ifname test-wifi --rescan yes" "$stage/nmcli.log" ||
   fail "the scan is a rescan on the Wi-Fi device" "$(cat "$stage/nmcli.log")"
-pass "network panel shows the scanning header for the length of a real NetworkManager scan and skips a rescan right after one"
+pass "network panel tracks the scan process, skips an immediate rescan, and cancels scanning before the speed test"
 
 stage_panel live-rows
 run_panel "network live rows"

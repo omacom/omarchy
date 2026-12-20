@@ -13,6 +13,7 @@ ShellRoot {
   id: test
   property bool failed: false
   property real finishedAt: 0
+  property string summonedPlugin: ""
   function check(ok, message) {
     if (!ok) {
       failed = true
@@ -50,6 +51,9 @@ ShellRoot {
         property bool vertical: false
         property bool foregroundAnimationEnabled: false
         property var activePopout: null
+        property QtObject shell: QtObject {
+          function summon(plugin, payload) { test.summonedPlugin = plugin }
+        }
         function requestPopout(owner) { activePopout = owner }
         function releasePopout(owner) { activePopout = null }
         function registerClickTarget(target) {}
@@ -119,6 +123,27 @@ ShellRoot {
     interval: 300
     onTriggered: {
       test.check(!panel.scanning && panel.lastScanAt === test.finishedAt, "reopening right after a scan does not scan again")
+      panel.refresh(true)
+      speedTest.start()
+    }
+  }
+
+  Timer {
+    id: speedTest
+    interval: 150
+    onTriggered: {
+      test.check(panel.scanning && test.headerShown(), "a scan is in progress before launching the speed test")
+      panel.summonSpeedTest()
+      scanStopped.start()
+    }
+  }
+
+  Timer {
+    id: scanStopped
+    interval: 300
+    onTriggered: {
+      test.check(test.summonedPlugin === "omarchy.speedtest" && !panel.opened, "the speed test replaces the network panel")
+      test.check(!panel.scanning && panel.lastScanAt === test.finishedAt, "closing cancels the scan without marking it complete")
       if (!test.failed) console.log("RESULT pass")
       Qt.quit()
     }
