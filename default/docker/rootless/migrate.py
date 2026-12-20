@@ -2422,7 +2422,13 @@ def main():
         raise ValueError("Run the migration as the desktop user; the destination is always rootless")
     os.environ.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
     if sys.argv[1:] == ["--check-target-policy"]:
-        validate_target_policy()
+        # Only the standalone preflight can defer a policy mismatch. Once
+        # cutover starts, a changed policy must still fail and trigger recovery.
+        try:
+            validate_target_policy()
+        except ValueError as error:
+            print(f"Rootless Docker transfer remains pending: {error}", file=sys.stderr)
+            sys.exit(os.EX_TEMPFAIL)
         print("rootless Docker target policy verified")
         return
     if sys.argv[1:] == ["--cleanup-probes"]:

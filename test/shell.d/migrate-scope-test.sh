@@ -116,14 +116,51 @@ pass "migration runner defers a migration that exits 75"
 docker_root="$test_tmp/docker-omarchy"
 docker_home="$test_tmp/docker-home"
 mkdir -p "$docker_root/migrations" "$docker_root/default/docker/rootless" "$docker_home"
-cat >"$docker_root/default/docker/rootless/migrate.sh" <<'SH'
-echo transfer >>"$TEST_CALLS"
-exit 75
-SH
+# Exercise the real preflight, isolating the runtime lock and substituting only
+# the system boundary and the active daemon's live inspection data.
+sed 's|^export XDG_RUNTIME_DIR=.*|export XDG_RUNTIME_DIR="$HOME"|' \
+  "$ROOT/default/docker/rootless/migrate.sh" >"$docker_root/default/docker/rootless/migrate.sh"
+ln -s "$ROOT/config" "$docker_root/config"
+ln -s "$ROOT/default/once" "$docker_root/default/once"
+cat >"$docker_root/default/docker/rootless/migrate.py" <<'PY'
+import importlib.util
+import os
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("transfer", Path(os.environ["ROOT"]) / "default/docker/rootless/migrate.py")
+transfer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(transfer)
+transfer.target_daemon_policy = lambda: ({"init": True}, None, None, None, None, ())
+transfer.daemon_security = lambda engine: ["name=rootless", "name=cgroupns", "name=seccomp,profile=builtin"]
+with open(os.environ["TEST_CALLS"], "a") as log:
+    print("transfer", file=log)
+transfer.main()
+PY
 : >"$dismissals"
-TEST_CALLS="$test_tmp/docker-calls" run_migrate "$docker_home" "$docker_root"
-printf 'echo repair >>"$TEST_CALLS"\n' >"$docker_root/migrations/300-repair.sh"
-TEST_CALLS="$test_tmp/docker-calls" run_migrate "$docker_home" "$docker_root"
+(
+  pacman() { [[ $1 == "-Qq" ]] || return 127; }
+  omarchy-pkg-add() { :; }
+  systemctl() {
+    case "$*" in
+      "is-active --quiet once-background.service"|"is-enabled --quiet once-background.service") return 1 ;;
+      "--user show-environment"|"--user is-active --quiet docker.service") return 0 ;;
+      *) echo "unexpected service change: $*" >>"$TEST_CALLS"; return 1 ;;
+    esac
+  }
+  sudo() {
+    case "$1" in
+      /usr/bin/bash) return 0 ;;
+      /usr/bin/test) return 1 ;;
+      *) echo "unexpected privileged operation: $*" >>"$TEST_CALLS"; return 1 ;;
+    esac
+  }
+  export -f pacman omarchy-pkg-add systemctl sudo
+  TEST_CALLS="$test_tmp/docker-calls" run_migrate "$docker_home" "$docker_root" 2>"$test_tmp/docker-reason"
+  grep -Fq 'custom daemon defaults' "$test_tmp/docker-reason" || fail "a blocked transfer must explain the incompatible policy"
+  grep -Fq 'rerun omarchy-migrate' "$test_tmp/docker-reason" || fail "a blocked transfer must show how to retry"
+  printf 'echo repair >>"$TEST_CALLS"\n' >"$docker_root/migrations/300-repair.sh"
+  TEST_CALLS="$test_tmp/docker-calls" run_migrate "$docker_home" "$docker_root"
+)
 [[ $(<"$test_tmp/docker-calls") == $'transfer\nrepair\ntransfer' ]] || fail "new repairs run before retrying blocked workloads"
 [[ $(run_migrate "$docker_home" "$docker_root" --pending) == "rootless-docker" ]] || fail "the blocked transfer remains pending"
 [[ ! -s $dismissals ]] || fail "blocked workloads keep the pending reminder"

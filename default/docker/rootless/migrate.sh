@@ -59,15 +59,27 @@ if [[ ! -e $HOME/.config/docker/daemon.json ]]; then
   install -m 0644 "$OMARCHY_PATH/config/docker/daemon.json" "$HOME/.config/docker/daemon.json"
 fi
 
+check_target_policy() {
+  local status=0
+  /usr/bin/python3 "$migrator" --check-target-policy || status=$?
+  (( status )) || return 0
+
+  if (( target_was_active )); then
+    echo "The active rootless daemon and its workloads were left running." >&2
+  else
+    systemctl --user stop docker.service || return 1
+  fi
+  if (( status == 75 )); then
+    echo "Rootful Docker is unchanged. Restore Omarchy's rootless daemon policy and rerun omarchy-migrate." >&2
+  fi
+  return "$status"
+}
+
 # An active rootless daemon can already host unrelated development workloads.
 # Prove its live policy before touching the unit when this account will migrate
 # the shared rootful store; a rejected migration must not restart those apps.
 if (( target_was_active == 1 && machine_migration_complete == 0 )); then
-  if ! /usr/bin/python3 "$migrator" --check-target-policy; then
-    echo "The active rootless Docker daemon is customized or changed. Its workloads were left running." >&2
-    echo "Restore Omarchy's rootless daemon policy or migrate the rootful containers explicitly, then rerun." >&2
-    exit 1
-  fi
+  check_target_policy
 fi
 
 systemctl --user daemon-reload
@@ -111,13 +123,7 @@ fi
 # Recheck after any start and before the first rootful source operation. If this
 # invocation started an incompatible daemon, restore its original inactive
 # lifecycle rather than leaving an unexpected user service behind.
-if ! /usr/bin/python3 "$migrator" --check-target-policy; then
-  if (( target_was_active == 0 )); then
-    systemctl --user stop docker.service >/dev/null 2>&1 || true
-  fi
-  echo "Rootless Docker does not match Omarchy's safe migration policy. Rootful Docker has not been changed." >&2
-  exit 1
-fi
+check_target_policy
 
 sudo /usr/bin/systemctl daemon-reload
 sudo /usr/bin/systemctl start docker.socket docker.service
