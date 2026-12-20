@@ -16,6 +16,25 @@ runtime_dir="$tmpdir/run"
 state_dir="$tmpdir/state"
 call_log="$tmpdir/calls"
 mkdir -p "$mock_bin" "$backlight_dir/appletb_backlight" "$leds_dir" "$runtime_dir" "$state_dir"
+mkfifo "$tmpdir/events" "$tmpdir/release-restore"
+exec {events_fd}<>"$tmpdir/events"
+exec {release_fd}<>"$tmpdir/release-restore"
+
+real_flock=$(command -v flock)
+cat >"$mock_bin/flock" <<SH
+#!/bin/bash
+if [[ \${WATCH_CLOSE_LOCK:-} == "1" ]]; then
+  if "$real_flock" -n -E 99 "\$@"; then
+    printf 'close-acquired\n' >&"$events_fd"
+    exit 0
+  elif (( \$? == 99 )); then
+    printf 'close-blocked\n' >&"$events_fd"
+  else
+    exit 1
+  fi
+fi
+exec "$real_flock" "\$@"
+SH
 
 printf '2\n' >"$state_dir/tb_level"
 printf 'open\n' >"$state_dir/lid"
@@ -61,8 +80,9 @@ if [[ \$device == "appletb_backlight" ]]; then
     get) cat "$state_dir/tb_level" ;;
     max) printf '2\n' ;;
     set)
-      if [[ -n \${MOCK_RESTORE_DELAY:-} && \$val != "0" ]]; then
-        sleep "\$MOCK_RESTORE_DELAY"
+      if [[ \${PAUSE_RESTORE:-} == "1" && \$val != "0" ]]; then
+        printf 'restore-writing\n' >&"$events_fd"
+        read -r -t 10 <&"$release_fd" || exit 1
       fi
       printf '%s\n' "\$val" >"$state_dir/tb_level"
       ;;
@@ -143,13 +163,18 @@ pass "docked lid close stays dark across wake-while-closed and restores on lid o
 printf '2\n' >"$state_dir/tb_level"
 printf 'open\n' >"$state_dir/lid"
 run_kbd off
-MOCK_RESTORE_DELAY="0.15" run_kbd restore &
+PAUSE_RESTORE=1 run_kbd restore &
 pid_wake=$!
-sleep 0.03
+read -r -t 10 event <&"$events_fd" && [[ $event == "restore-writing" ]] ||
+  fail "restore reaches the Touch Bar write"
 printf 'closed\n' >"$state_dir/lid"
-run_lid_close &
+WATCH_CLOSE_LOCK=1 run_lid_close &
 pid_close=$!
-wait "$pid_wake" "$pid_close"
+read -r -t 10 event <&"$events_fd" && [[ $event == "close-blocked" ]] ||
+  fail "lid close waits on the in-flight restore lock"
+printf 'release\n' >&"$release_fd"
+wait "$pid_wake"
+wait "$pid_close"
 
 [[ $(<"$state_dir/tb_level") == "0" && $(<"$runtime_dir/omarchy-brightness-touchbar") == "2" ]] ||
   fail "in-flight wake cannot overwrite lid-close blanking" "level=$(<"$state_dir/tb_level") saved=$(cat "$runtime_dir/omarchy-brightness-touchbar" 2>/dev/null || echo missing)"
