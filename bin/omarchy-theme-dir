@@ -7,7 +7,7 @@
 theme="${1:-}"
 
 if [[ $theme == "--packaged-root" ]]; then
-  printf '%s\n' "${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}"
+  printf '%s\n' "${OMARCHY_PACKAGED_THEMES_PATH:-$OMARCHY_PATH/themes}"
   exit 0
 fi
 
