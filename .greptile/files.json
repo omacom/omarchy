@@ -137,6 +137,19 @@
       ]
     },
     {
+      "path": "docs/browser-theme-sync.md",
+      "description": "Theme Sync browser extension: site approval, native host, page APIs and how the extension reaches each browser",
+      "scope": [
+        "default/chromium/extensions/theme-sync/**",
+        "default/chromium/native-messaging-hosts/com.omarchy.theme.json",
+        "bin/omarchy-chromium-theme-sync-host",
+        "bin/omarchy-install-chromium-theme-sync",
+        "test/browser-theme-sync",
+        "test/shell.d/chromium-theme-sync-test.sh",
+        "test/shell.d/fixtures/chromium-theme-sync/**"
+      ]
+    },
+    {
       "path": "docs/i18n.md",
       "description": "Catalogs, plural and number rules, translation sync and the translator brief",
       "scope": [

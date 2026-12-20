@@ -22,7 +22,7 @@ Run it with no argument and it tells you the current default. This sets the defa
 
 ## Copy URL and Download Video
 
-The Chromium-family browsers (Chromium itself, Chrome, Edge, Brave, and Brave Origin) come with three Omarchy extensions: two that reach out of the browser and into the rest of your system, and one that tidies up WhatsApp.
+The Chromium-family browsers (Chromium itself, Chrome, Edge, Brave, and Brave Origin) come with four Omarchy extensions: two that reach out of the browser and into the rest of your system, one that tidies up WhatsApp, and one that shares your desktop colors with websites.
 
 **Copy URL** puts the current tab's address on your clipboard with `Alt + Shift + L`. That's faster than clicking into the address bar and copying, and because it goes through the system clipboard rather than the browser's, you get an Omarchy notification confirming it and the URL is immediately available in [clipboard history](11-unified-clipboard-history.md) and every other app. There's a toolbar button too, if you prefer clicking.
 
@@ -31,6 +31,16 @@ The Chromium-family browsers (Chromium itself, Chrome, Edge, Brave, and Brave Or
 Both extensions talk to Omarchy through a small helper that gets installed for you along with the browser. That's the piece that lets a web page's video end up in your home directory and a URL end up in your clipboard history, which a normal extension can't do on its own.
 
 **WhatsApp Slim** makes WhatsApp Web follow your system theme and collapses its chat list when the window is narrow.
+
+**Theme Sync** shares your desktop colors with the websites that you approve. No site gets your colors before you approve it. A site that supports Theme Sync then uses your colors, and it follows each theme change.
+
+To share your colors with a site, open the site. Click **Omarchy Theme Sync** in the extensions menu of the browser. Accept the permission prompt of the browser. The entry shows **ON** while the site has your colors. To stop, click the entry again. To stop on all sites, click **More options** next to the entry. This control shows 3 dots. Then select **Stop sharing on all sites**.
+
+The prompt says **Read and change your data** on the site. The browser uses these words for each site permission. Theme Sync only writes your colors and the light or dark mode to the page. On a page that the browser shows in place of the site, such as an error page, the first click can keep the approval. Click again to stop.
+
+A site keeps the colors that it got. A private window cannot share. An `http:` site has no encryption, so each party on the network can read your colors. The approval stays valid when you move to a different network. Approve an `http:` site only if its address is `localhost` or `127.0.0.1`. On a computer with more than one user, a different user can serve a page at such an address.
+
+If **Omarchy Theme Sync** is not in the extensions menu after an update, close all browser windows and web apps. Then select _Update > Process > Browser_ in the Omarchy menu.
 
 These are Chromium-family only. Firefox and Zen don't get them.
 
