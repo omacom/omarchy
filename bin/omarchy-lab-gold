@@ -21,8 +21,8 @@ volume_info_json() {
 gold_status_json() {
   local pool base overlay previous previous_path metadata='{}' current_version="" iso="" checkpoints
   local -a iso_filter
-  require_lab
-  pool=$(find_pool) || lab_fail "no libvirt pool owns $IMAGES"
+  require_lab || return 1
+  pool=$(find_pool) || { lab_fail "no libvirt pool owns $IMAGES"; return 1; }
   base=$(volume_info_json "$pool" "$BASE_VOL" "$IMAGES/$BASE_VOL")
   overlay=$(volume_info_json "$pool" "$OVERLAY_VOL" "$IMAGES/$OVERLAY_VOL")
   previous_path="$IMAGES/${BASE_VOL%.qcow2}.previous.qcow2"
@@ -57,7 +57,7 @@ gold_status_json() {
 show_gold_status() {
   local output
   [[ $# == 0 || ($# == 1 && $1 == "--json") ]] || lab_fail "usage: omarchy lab gold status [--json]"
-  output=$(gold_status_json)
+  output=$(LAB_VIRSH_READ_ONLY=true gold_status_json)
   if [[ ${1:-} == "--json" ]]; then
     printf '%s\n' "$output"
   else

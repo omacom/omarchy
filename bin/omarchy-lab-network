@@ -22,10 +22,10 @@ interface_source() {
 
 network_status_json() {
   local mac source link=down mode=offline ip="" link_output
-  require_lab
-  mac=$(lab_mac)
-  [[ -n $mac ]] || lab_fail "Lab has no libvirt network interface"
-  source=$(interface_source)
+  require_lab || return 1
+  mac=$(lab_mac) || return 1
+  [[ -n $mac ]] || { lab_fail "Lab has no libvirt network interface"; return 1; }
+  source=$(interface_source) || return 1
   if domain_running; then
     link_output=$(run_virsh domif-getlink "$NAME" "$mac" 2>/dev/null) || return 1
     ip=$(guest_ip || true)
@@ -46,7 +46,7 @@ network_status_json() {
 show_network_status() {
   local output
   [[ $# == 0 || ($# == 1 && $1 == "--json") ]] || lab_fail "usage: omarchy lab network status [--json]"
-  output=$(network_status_json)
+  output=$(LAB_VIRSH_READ_ONLY=true network_status_json)
   if [[ ${1:-} == "--json" ]]; then
     printf '%s\n' "$output"
   else

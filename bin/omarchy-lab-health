@@ -151,7 +151,7 @@ health_human() {
 main() {
   local output
   [[ $# == 0 || ($# == 1 && $1 == "--json") ]] || lab_fail "usage: omarchy lab health [--json]"
-  output=$(health_json)
+  output=$(LAB_VIRSH_READ_ONLY=true health_json)
   if [[ ${1:-} == "--json" ]]; then
     printf '%s\n' "$output"
   else

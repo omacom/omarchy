@@ -13,7 +13,7 @@ resource_status_json() {
   local total_memory_gib total_cpus balanced_cpus balanced_memory_gib performance_cpus performance_memory_gib
   local full_cpus full_memory_gib safe_cpus safe_memory_gib inactive_xml
   local light_cpus light_memory_gib expected_cpus expected_memory_gib configured_memory_gib
-  require_lab
+  require_lab || return 1
   maximum_cpus=$(run_virsh vcpucount "$NAME" --maximum --config 2>/dev/null | head -1)
   configured_cpus=$(run_virsh vcpucount "$NAME" --active --config 2>/dev/null | head -1)
   live_cpus=$configured_cpus
@@ -94,7 +94,7 @@ resource_status_json() {
 show_resource_status() {
   local output
   [[ $# == 0 || ($# == 1 && $1 == "--json") ]] || lab_fail "usage: omarchy lab resource status [--json]"
-  output=$(resource_status_json)
+  output=$(LAB_VIRSH_READ_ONLY=true resource_status_json)
   if [[ ${1:-} == "--json" ]]; then
     printf '%s\n' "$output"
   else

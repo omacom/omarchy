@@ -214,6 +214,39 @@ pass "branch deployment propagates copy, dev-link, metadata, and reboot failures
 )
 pass "health polling uses one bounded read-only SSH probe"
 
+(
+  export HOME="$test_tmp/observer" PATH="$test_tmp/observer/bin:$PATH"
+  export OMARCHY_LAB_CONNECT=test:///default OMARCHY_LAB_NAME=test
+  mkdir -p "$HOME/bin"
+  cat >"$HOME/bin/virsh" <<'SH'
+#!/bin/bash
+if [[ $1 != "--readonly" ]]; then
+  echo "$*" >>"$HOME/auth"
+  exit 1
+fi
+case $4 in
+  list) if [[ $5 == "--all" && -f $HOME/guest ]]; then echo test; fi ;;
+  domstate) [[ -f $HOME/guest ]] && echo running ;;
+  vcpucount) echo 2 ;;
+  dominfo) echo 'Max memory: 2097152 KiB' ;;
+esac
+SH
+  chmod +x "$HOME/bin/virsh"
+  for tool in sudo sg; do ln -s virsh "$HOME/bin/$tool"; done
+  printf '#!/bin/bash\necho "[]"\n' >"$HOME/bin/hyprctl"
+  chmod +x "$HOME/bin/hyprctl"
+  "$ROOT/bin/omarchy-lab-viewer" status --json | jq -e '.installed == false' >/dev/null
+  "$ROOT/bin/omarchy-lab-health" --json | jq -e '.domain.state == "not-installed"' >/dev/null
+  for tool in network resource gold; do
+    if "$ROOT/bin/omarchy-lab-$tool" status --json >/dev/null 2>&1; then fail "$tool accepted an absent guest"; fi
+  done
+  touch "$HOME/guest"
+  "$ROOT/bin/omarchy-lab-viewer" status --json | jq -e '.installed and .domainRunning' >/dev/null
+  "$ROOT/bin/omarchy-lab-health" --json | jq -e '.domain.running and .domain.vcpus == 2' >/dev/null
+  [[ ! -s $HOME/auth ]] || fail "opening Lab Controls requested management access" "$(cat "$HOME/auth")"
+)
+pass "Lab status works without management access before and after guest installation"
+
 for source_network in default omarchy-lab-isolated; do
   (
     source "$ROOT/bin/omarchy-lab-network"
