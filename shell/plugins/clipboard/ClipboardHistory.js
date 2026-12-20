@@ -143,7 +143,9 @@ function decodeFileUri(uri) {
 function filePaths(entry) {
   if (!entry || entry.type !== "text") return []
 
-  var lines = String(entry.text || "").split(/\r?\n/)
+  var text = String(entry.text || "")
+  if (text.indexOf("file://") < 0) return []
+  var lines = text.split(/\r?\n/)
   var paths = []
   for (var i = 0; i < lines.length; i++) {
     var path = decodeFileUri(lines[i])
