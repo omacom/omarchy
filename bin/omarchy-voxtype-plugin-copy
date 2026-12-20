@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# omarchy:summary=Copy the packaged Voxtype settings plugin into the user plugin folder
+# omarchy:hidden=true
+
+# Voxtype installs its settings plugin as a symlink into /usr/share. Quickshell's
+# QML scanner resolves that link and warns that the module sits outside the
+# config folder, and plugin validate rejects the symlink.
+
+src="${OMARCHY_VOXTYPE_PLUGIN_SRC:-/usr/share/voxtype/omarchy-plugin/io.voxtype.settings}"
+dest_root="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
+dest="$dest_root/io.voxtype.settings"
+
+[[ -d $src ]] || exit 0
+
+mkdir -p "$dest_root"
+
+if [[ -L $dest ]]; then
+  rm -f "$dest"
+elif [[ -d $dest ]]; then
+  exit 0
+elif [[ -e $dest ]]; then
+  exit 0
+fi
+
+cp -a "$src" "$dest"
+# A copied tree must not keep links back into the package.
+find "$dest" -type l -delete

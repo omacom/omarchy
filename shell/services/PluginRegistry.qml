@@ -797,7 +797,7 @@ QtObject {
   }
 
   function ensureUserDir() {
-    initProcess.command = ["mkdir", "-p", registry.pluginsDir]
+    initProcess.command = ["bash", "-c", "mkdir -p \"$1\"; \"$2/bin/omarchy-voxtype-plugin-copy\"", "plugin-dir", registry.pluginsDir, registry.omarchyPath]
     initProcess.running = true
   }
 
