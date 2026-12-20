@@ -4,10 +4,20 @@ echo "Focus an open Obsidian vault from the application menu"
 # open vault on another workspace. A user launcher focuses that window.
 system_desktop=/usr/share/applications/obsidian.desktop
 user_desktop="$HOME/.local/share/applications/obsidian.desktop"
-shipped="$OMARCHY_PATH/applications/Obsidian.desktop"
 
-[[ -f $system_desktop && -f $shipped ]] || exit 0
+[[ -f $system_desktop ]] || exit 0
 [[ -f $user_desktop ]] && grep -q '^Exec=omarchy-launch-or-focus ' "$user_desktop" && exit 0
 
 mkdir -p "$HOME/.local/share/applications"
-cp "$shipped" "$user_desktop"
+cat >"$user_desktop" <<'EOF'
+[Desktop Entry]
+Version=1.0
+Name=Obsidian
+Comment=Open or focus your Obsidian vault
+Exec=omarchy-launch-or-focus md.obsidian.Obsidian -- obsidian
+Icon=obsidian
+Terminal=false
+Type=Application
+StartupWMClass=md.obsidian.Obsidian
+Categories=Office;
+EOF
