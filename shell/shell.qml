@@ -130,6 +130,7 @@ ShellRoot {
   onShellConfigChanged: {
     if (failedBarId !== "") failedBarId = ""
     syncFormFactorOverride()
+    syncPanelSettings()
     pluginRegistry.registryRevision++
     pluginRegistry.pluginsChanged()
   }
@@ -1612,11 +1613,32 @@ ShellRoot {
     openPanelOrder = []
   }
 
+  // Push fresh persisted inline settings from shellConfig into loaded
+  // standalone panels. Assigning imperatively (instead of a one-shot
+  // Qt.binding) survives panels like omarchy.clock that update `root.settings`
+  // locally before calling updateEntryInline().
+  function syncPanelSettings(pluginId) {
+    if (pluginId) {
+      var loader = panelLoaders[pluginId]
+      if (loader && loader.item && "settings" in loader.item) {
+        loader.item.settings = shell.entrySettingsFor(pluginId)
+      }
+      return
+    }
+    for (var id in panelLoaders) {
+      var l = panelLoaders[id]
+      if (l && l.item && "settings" in l.item) {
+        l.item.settings = shell.entrySettingsFor(id)
+      }
+    }
+  }
+
   function deliverIfLoaded(pluginId) {
     var loader = panelLoaders[pluginId]
     if (!loader || !loader.item) return
     var queue = pendingPayloads[pluginId]
     if (!Array.isArray(queue) || queue.length === 0) return
+    shell.syncPanelSettings(pluginId)
     if (typeof loader.item.open === "function") {
       for (var i = 0; i < queue.length; i++) {
         try { loader.item.open(queue[i]) } catch (e) {
@@ -1685,6 +1707,8 @@ ShellRoot {
           if ("shell" in loader.item) loader.item.shell = shell.pluginShellFor(next.manifest)
           if ("manifest" in loader.item) loader.item.manifest = shell.publicPluginManifest(next.manifest)
           if ("service" in loader.item) loader.item.service = shell.serviceFor(row.pluginId)
+          if ("moduleName" in loader.item) loader.item.moduleName = row.pluginId
+          if ("settings" in loader.item) loader.item.settings = shell.entrySettingsFor(row.pluginId)
         }
         delete wanted[row.pluginId]
       } else {
@@ -1742,7 +1766,8 @@ ShellRoot {
           if ("manifest" in item) item.manifest = shell.publicPluginManifest(panelEntry.manifest)
           if ("barWidgetRegistry" in item) item.barWidgetRegistry = shell.pluginBarWidgetRegistryFor(panelEntry.manifest)
           if ("pluginRegistry" in item) item.pluginRegistry = shell.pluginRegistryFor(panelEntry.manifest)
-          if ("settings" in item) item.settings = Qt.binding(function() { return shell.entrySettingsFor(panelEntry.pluginId) })
+          if ("moduleName" in item) item.moduleName = panelEntry.pluginId
+          if ("settings" in item) item.settings = shell.entrySettingsFor(panelEntry.pluginId)
           // Plugins that pair a panel UI with a service entry read shared
           // state off `service`. Hand them the matching singleton if one was
           // loaded.
