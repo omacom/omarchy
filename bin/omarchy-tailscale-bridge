@@ -261,18 +261,16 @@ wait_for_auth_url() {
 
 finish_bridge() {
   local tailnet="$1" name="$2" rules_before="$3"
+  local action=()
   echo "Bridged $tailnet. Reach its machines as <machine>.$name.local, like: ssh server.$name.local"
   if [[ $rules_before != "$(browser_rules)" ]]; then
     if ! omarchy-runs-browser; then
       omarchy-restart-browser --quiet || true
-      notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedHint "$name.local")"
     else
-      notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedRestartBrowserHint "$name.local")" \
-        --action "$(omarchy-i18n tailscale.bridgeRestartBrowserAction)" omarchy-restart-browser --force
+      action=(--action "$(omarchy-i18n tailscale.bridgeRestartBrowserForWebAction)" omarchy-restart-browser --force)
     fi
-  else
-    notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedHint "$name.local")"
   fi
+  notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedHint "$name.local")" "${action[@]}"
   refresh_shell
 }
 
