@@ -388,3 +388,29 @@ else
   (( status != 124 )) || fail "omarchy-theme-color hangs when --file has no value"
 fi
 pass "omarchy-theme-color fails cleanly when --file lacks a value"
+
+# A partial shell.<section>.toml replaces the keys it names and keeps the
+# section's others, with or without the section's header.
+merge_home="$test_tmp/merge-home"
+merge_next="$merge_home/.local/state/omarchy/current/next-theme"
+mkdir -p "$merge_next"
+printf 'background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"\n' >"$merge_next/colors.toml"
+printf '[hyprland]\nactive-border = "#ffffff"\n' >"$merge_next/shell.hyprland.toml"
+printf 'text = "#ffffff"\n' >"$merge_next/shell.lock.toml"
+printf 'text = "#ffffff"\n[bar]\nbackground = "#000000"\n' >"$merge_next/shell.tooltip.toml"
+printf 'text = "#ffffff"\n' >"$merge_next/shell.image-picker.toml"
+HOME="$merge_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+
+shell_section() {
+  awk -v section="[$1]" '$0 == section { on = 1; next } /^\[/ { on = 0 } on && /^[a-z]/ { sub(/ +=/, " ="); print }' "$merge_next/shell.toml"
+}
+
+[[ $(shell_section hyprland) == $'active-border-foreground = "#a9b1d6"\nactive-border = "#ffffff"' ]] ||
+  fail "a partial shell section replaces the keys it names and keeps the others" "$(shell_section hyprland)"
+[[ $(shell_section lock | grep -c '^text =') == 1 && $(shell_section lock | grep -c .) == 11 ]] ||
+  fail "a partial shell section replaces the keys it names and keeps the others" "$(shell_section lock)"
+[[ $(shell_section tooltip | grep -c '^background =') == 1 && $(shell_section tooltip | grep '^text =') == 'text = "#ffffff"' ]] ||
+  fail "a partial shell section keeps the keys only another section's header names" "$(shell_section tooltip)"
+[[ $(shell_section image-picker | grep '^text =') == 'text = "#ffffff"' && $(shell_section image-picker | grep -c .) == 5 ]] ||
+  fail "a partial shell section merges into the last section" "$(shell_section image-picker)"
+pass "a partial shell section replaces the keys it names and keeps the others"

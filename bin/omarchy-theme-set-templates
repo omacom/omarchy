@@ -282,12 +282,28 @@ apply_shell_section_override() {
   strip_shell_section_header "$section" "$override" >"$body"
 
   awk -v section="$section" -v body="$body" '
-    function emit_override() {
-      if (emitted) return
-      print "[" section "]"
-      while ((getline line < body) > 0) print line
-      close(body)
+    function key_of(line,    eq, k) {
+      if (line !~ /^[[:space:]]*[A-Za-z0-9_-]+[[:space:]]*=/) return ""
+      eq = index(line, "=")
+      k = substr(line, 1, eq - 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+      return k
+    }
+
+    function emit_override(    i) {
+      if (!emitted) for (i = 1; i <= n_override; i++) print override_lines[i]
       emitted = 1
+      for (; blanks > 0; blanks--) print ""
+    }
+
+    BEGIN {
+      while ((getline line < body) > 0) {
+        override_lines[++n_override] = line
+        if (line ~ /^[[:space:]]*\[/) foreign = 1
+        k = foreign ? "" : key_of(line)
+        if (k != "") override_keys[k] = 1
+      }
+      close(body)
     }
 
     /^[[:space:]]*\[[^]]+\][[:space:]]*($|#)/ {
@@ -297,15 +313,32 @@ apply_shell_section_override() {
       }
       if ($0 ~ "^[[:space:]]*\\[" section "\\][[:space:]]*($|#)") {
         in_section = 1
+        seen = 1
+        print
         next
       }
     }
 
-    !in_section { print }
+    in_section {
+      if ($0 ~ /^[[:space:]]*$/) {
+        blanks++
+        next
+      }
+      k = key_of($0)
+      if (k != "" && (k in override_keys)) next
+      for (; blanks > 0; blanks--) print ""
+      print
+      next
+    }
+
+    { print }
 
     END {
-      if (in_section || !emitted) {
+      if (in_section) {
+        emit_override()
+      } else if (!seen) {
         if (NR > 0) print ""
+        print "[" section "]"
         emit_override()
       }
     }

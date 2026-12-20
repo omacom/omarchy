@@ -194,10 +194,7 @@ The helper does not choose the first color unless you use `gradient_start`.
 and bar sizing. The default generated file comes from
 `default/themed/shell.toml.tpl`.
 
-Themes can override the entire generated file by shipping `shell.toml`, or just
-one section by shipping `shell.<section>.toml`. For example,
-`shell.lock.toml` replaces only the `[lock]` section after the default
-`shell.toml` has been generated:
+Themes can override the entire generated file by shipping `shell.toml`, or just one section by shipping `shell.<section>.toml`. Its keys replace the same keys of that section after the default `shell.toml` has been generated, and the section's other keys stay as generated. For example, `shell.lock.toml` changes only these three keys of `[lock]`:
 
 ```toml
 text        = "#ffffff"
