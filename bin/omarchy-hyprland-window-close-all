@@ -3,6 +3,8 @@
 # omarchy:summary=Close all open windows
 # omarchy:args=[--wait]
 
+omarchy-shell -q shell hideAll
+
 clients=$(hyprctl clients -j) || exit 1
 
 # Capture the owning processes before their windows disappear. Window closure

@@ -1389,6 +1389,20 @@ ShellRoot {
     return true
   }
 
+  function hideAll() {
+    var ids = []
+    for (var id in openPanelIds) ids.push(id)
+    var plugins = shell.pluginRegistry.installedPlugins
+    for (var pluginId in plugins) {
+      if (shell.isBarWidgetPanelPlugin(pluginId) && ids.indexOf(pluginId) === -1
+        && shell.isPluginOpen(pluginId)) ids.push(pluginId)
+    }
+    for (var i = 0; i < ids.length; i++) shell.hide(ids[i])
+    // The apps grid is owned by the dock service, not a summoned panel.
+    var dock = shell.firstPartyServiceFor("omarchy.dock")
+    if (dock && typeof dock.closeApps === "function") dock.closeApps()
+  }
+
   function isPluginOpen(pluginId) {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     if (shell.isBarWidgetPanelPlugin(id)) {
@@ -2237,6 +2251,10 @@ ShellRoot {
 
     function hide(id: string): void {
       shell.hide(id)
+    }
+
+    function hideAll(): void {
+      shell.hideAll()
     }
 
     function toggle(id: string, payloadJson: string): void {
