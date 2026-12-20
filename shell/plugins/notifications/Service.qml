@@ -1517,7 +1517,9 @@ Item {
   // A reload or a clean exit inside the save delay still writes.
   Component.onDestruction: flushStore(true)
 
+  // The keys it put on screen (or held for the deck to show), in order.
   function restoreRows(rows, replay) {
+    var shown = []
     // Restore is oldest first; history is newest first. Both insert at zero.
     for (var i = replay ? rows.length - 1 : 0;
          replay ? i >= 0 : i < rows.length; i += replay ? -1 : 1) {
@@ -1532,7 +1534,9 @@ Item {
       }
       if (!reserveLive(row.key)) break
       showRow(row)
+      shown.push(row.key)
     }
+    return shown
   }
 
   // ------------------------------------------------------------- server
@@ -1552,22 +1556,48 @@ Item {
   //
   // The last few come back as restored rows: no live sender, a short grace.
   readonly property int replayCount: 6
+  // The cards the last replay brought back, by key: the bell puts away just
+  // these, never news that arrived while they were up.
+  property var replayed: ({})
 
   function replayHistory() {
     var rows = currentHistory().slice(0, replayCount)
     // Replaying nothing at all looks like a dead keybinding, so say so.
-    if (rows.length === 0) showPlaceholder(I18n.t("notifications.noneRecent"))
-    else restoreRows(rows, true)
+    var shown = rows.length === 0 ? [showPlaceholder(I18n.t("notifications.noneRecent"))]
+                                  : restoreRows(rows, true)
+    var next = {}
+    for (var i = 0; i < shown.length; i++) if (shown[i]) next[shown[i]] = true
+    replayed = next
+  }
+
+  // The replayed cards still on screen, past any already on their way out.
+  function replayedUp() {
+    return Object.keys(replayed).filter(function(key) { return liveKeys[key] && !leaving[key] })
+  }
+
+  // The bell: the last few notifications come back, or, while the ones it
+  // brought back are still up, go away again. Without the second half, every
+  // click would stack another copy of the same cards.
+  function toggleRecent() {
+    var up = replayedUp()
+    if (up.length === 0) {
+      replayHistory()
+      return "shown"
+    }
+    replayed = ({})
+    closeToasts(up, "dismissed")
+    return "hidden"
   }
 
   function showPlaceholder(summary) {
     var key = "placeholder" + nextKey()
-    if (!reserveLive(key)) return
+    if (!reserveLive(key)) return ""
     var row = Store.normalise({ key: key, app: "omarchy-action", summary: summary, glyph: "\u{f009a}",
                                 urgency: NotificationUrgency.Low, ts: Date.now() / 1000 })
     row.duration = lowDuration
     row.restored = true
     showRow(row)
+    return key
   }
 
   // ------------------------------------------------------------- IPC
@@ -1639,6 +1669,9 @@ Item {
 
     // Put the last few back on screen.
     function showHistory(): string { service.replayHistory(); return "ok" }
+
+    // What the bar's bell does: show the last few, or put away the ones it showed.
+    function toggleHistory(): string { return service.toggleRecent() }
 
     // Take cards off the screen by summary substring, used by the first-run
     // notifications once their action has been clicked.

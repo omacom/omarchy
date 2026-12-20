@@ -30,8 +30,13 @@ ShellRoot {
   QtObject {
     id: notificationService
     property bool doNotDisturb: false
+    property int recentToggles: 0
     function setDoNotDisturb(value) {
       doNotDisturb = !!value
+    }
+    function toggleRecent() {
+      recentToggles += 1
+      return "shown"
     }
   }
 
@@ -472,8 +477,13 @@ ShellRoot {
         dnd.moduleName = "Dnd"
         root.injectBar(dnd)
         notificationService.doNotDisturb = false
+        notificationService.recentToggles = 0
         dnd.triggerPress(Qt.LeftButton)
-        root.assertTrue(notificationService.doNotDisturb === true, "DND left click toggles notification service")
+        root.assertTrue(notificationService.recentToggles === 1, "the bell's left click brings back recent notifications")
+        root.assertTrue(notificationService.doNotDisturb === false, "the bell's left click leaves Do Not Disturb alone")
+        dnd.triggerPress(Qt.RightButton)
+        root.assertTrue(notificationService.doNotDisturb === true, "the bell's right click silences notifications")
+        root.assertTrue(notificationService.recentToggles === 1, "the bell's right click brings nothing back")
       }
 
       var nightLight = root.createIndicator("NightLight")

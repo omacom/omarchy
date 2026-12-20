@@ -467,6 +467,7 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
+  'currentHistory', 'replayHistory', 'replayedUp', 'toggleRecent', 'showPlaceholder',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -483,7 +484,7 @@ function newCapacityScope() {
     maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, layoutRevision: 0,
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
-    held: [], doNotDisturb: false,
+    held: [], doNotDisturb: false, replayCount: 6, replayed: {}, I18n: { t: key => key },
     liveEntries: [], historyEntries: [], unsaved: {}, liveLoaded: false,
     saveTimer: { running: false, start() {} },
     deckDisplayName: '',
@@ -1149,6 +1150,41 @@ for (const replay of [false, true]) { // Replay and startup restore share held r
   s.drainCallLater()
   assert.deepEqual(summaries(s.toasts.rows), ['Latest replay'])
   assert.equal(s.liveCount(), 1)
+}
+
+{ // The bell brings the last few back, and a second click puts away just those.
+  const s = newCapacityScope()
+  const now = Date.now() / 1000
+  s.historyEntries = Array.from({ length: 8 }, (_, i) =>
+    ({ key: 'old-' + i, summary: 'Old ' + i, ts: now - 60 - i, closed_ts: now - 60 - i, closed_reason: 'expired' }))
+  const settle = () => { for (const key of Object.keys(s.leaving)) s.finishClose(key, s.leaving[key]) }
+  assert.equal(s.toggleRecent(), 'shown')
+  s.drainCallLater()
+  assert.deepEqual(summaries(s.toasts.rows), ['Old 0', 'Old 1', 'Old 2', 'Old 3', 'Old 4', 'Old 5'])
+  // News that arrived while they were up is not the bell's to put away.
+  s.handleNotification(s.fakeNotification(1, 'Fresh'))
+  s.drainCallLater()
+  assert.equal(s.toggleRecent(), 'hidden')
+  settle()
+  assert.deepEqual(summaries(s.toasts.rows), ['Fresh'])
+  // Put away, they come back on the next click: the same six, not a copy on top.
+  assert.equal(s.toggleRecent(), 'shown')
+  s.drainCallLater()
+  assert.equal(s.toasts.count, 7)
+  assert.equal(new Set(summaries(s.toasts.rows)).size, 7)
+  assert.equal(s.currentHistory().length, 8, 'putting them away does not duplicate history')
+  // Ones that went by themselves leave nothing to put away: a click shows them again.
+  for (const key of Object.keys(s.replayed)) s.finishClose(key, 'expired')
+  assert.equal(s.replayedUp().length, 0)
+  assert.equal(s.toggleRecent(), 'shown')
+}
+
+{ // With nothing in history the bell says so, and a second click takes that away too.
+  const s = newCapacityScope()
+  assert.equal(s.toggleRecent(), 'shown')
+  s.drainCallLater()
+  assert.deepEqual(summaries(s.toasts.rows), ['notifications.noneRecent'])
+  assert.equal(s.toggleRecent(), 'hidden')
 }
 
 { // A restarted server may allocate an ID that persisted rows carried last session.
