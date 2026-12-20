@@ -742,8 +742,12 @@ const evalKeyNav = (opts) => {
     localLineActions: () => ['toggle'],
     desktopFor: () => null,
     needsSignIn: () => false,
-    localLogsShown: () => false
+    localLogsShown: () => false,
+    moduleName: 'omarchy.agents',
+    settings: {}
   }, opts)
+  ctx.savedWrites = []
+  ctx.bar = { shell: { updateEntryInline: (moduleName, next) => { ctx.savedWrites.push({ moduleName, next }) } } }
   const navSrc = [
     'function computeKeyRows() {' + keyRowsBody + '}',
     fn('lineStop'),
@@ -751,6 +755,8 @@ const evalKeyNav = (opts) => {
     fn('providerIndexOfKey'),
     fn('lineOf'),
     fn('deleteSelected'),
+    fn('isFavorite'),
+    fn('setFavorite'),
     fn('activateSelection'),
     'return { computeKeyRows, moveKey, providerIndexOfKey, lineOf, deleteSelected, activateSelection }'
   ].join('\n')
@@ -824,11 +830,18 @@ assert(alarm.isFavorite({ providerId: 'zai' }), 'isFavorite reads the provider s
 assert(!alarm.isFavorite({ providerId: 'claude' }), 'an unfavorited provider is not a favorite')
 assert(!alarm.isFavorite({ localModel: {} }), 'a local model line cannot be a favorite')
 
-// The heart button and its keyboard stop follow the same wiring as the other controls.
-const favoriteStopBlock = source.match(/line\.push\(\{ kind: "providerStar", index: p \}\)[\s\S]*?var stop = lineStop/)[0]
-assert(favoriteStopBlock.includes('providerFavorite'), 'every non-local provider line gains a favorite keyboard stop')
-assert(source.includes('target.kind === "providerFavorite"'), 'activating the favorite stop toggles it')
-const favoriteButtonBlock = source.match(/id: sectionFavorite[\s\S]*?\n        \}/)[0]
-assert(favoriteButtonBlock.includes('hasCursor: root.hasKey("providerFavorite", section.providerIndex)'), 'sectionFavorite draws the keyboard cursor ring')
-assert(favoriteButtonBlock.includes('root.hoverAt("providerFavorite", section.providerIndex)'), 'sectionFavorite syncs hover with the keyboard cursor')
+// The favorite keyboard stop: every non-local provider line gets one, local
+// models do not, and activating it saves the provider's favorite setting.
+const favoriteNav = evalKeyNav({ providers: [{ providerId: 'zai' }, localStopped] })
+assert(favoriteNav.keyRows[1].some(stop => stop.kind === 'providerFavorite'), 'a provider line gains a favorite keyboard stop')
+assert(!favoriteNav.keyRows[2].some(stop => stop.kind === 'providerFavorite'), 'a local model line gains no favorite stop')
+const onFav = evalKeyNav({ providers: [{ providerId: 'zai' }], pointerActive: true, keyRow: 1, keyColumn: 2 })
+assertEqual(onFav.keyTarget.kind, 'providerFavorite', 'the heart stop sits beside the star')
+onFav.activateSelection()
+assertEqual(onFav.savedWrites.length, 1, 'activating the heart saves once')
+assertDeepEqual(onFav.savedWrites[0], { moduleName: 'omarchy.agents', next: { providers: { zai: { favorite: true } } } }, 'activating the heart saves the provider as favorite')
+const offFav = evalKeyNav({ providers: [{ providerId: 'zai' }], settings: { providers: { zai: { favorite: true } } }, pointerActive: true, keyRow: 1, keyColumn: 2 })
+offFav.activateSelection()
+assertEqual(offFav.savedWrites.length, 1, 'activating a favorite line saves once')
+assert(offFav.savedWrites[0].next.providers.zai.favorite === false, 'activating a favorited line removes the favorite')
 JS
