@@ -44,12 +44,19 @@ if [[ -z $base_dir ]]; then
   exit 1
 fi
 
+# recolor <source> <destination> <colors.toml>
+#
+# The palette goes through omarchy-theme-color, so a theme written with the
+# older names it still accepts (bg, fg, color0..15) draws the same as any other.
 recolor() {
-  python3 -I - "$@" <<'PY'
+  local palette
+  palette=$(omarchy-theme-color --file "$3" --all) || return 1
+  python3 -I - "$1" "$2" "$palette" <<'PY'
 import colorsys, os, re, struct, sys
 
-src, dst, colors_path = sys.argv[1:4]
-colors = dict(re.findall(r'^\s*([a-z_]+)\s*=\s*"#([0-9a-fA-F]{6})"', open(colors_path).read(), re.M))
+src, dst, palette = sys.argv[1:4]
+# omarchy-theme-color --all: one resolved "key<TAB>#rrggbb" per line.
+colors = dict(re.findall(r'^([a-z0-9_]+)\t#([0-9a-fA-F]{6})$', palette, re.M))
 
 def rgb(*keys):
     for key in keys:

@@ -291,6 +291,24 @@ PY
   fail "a themed cursor keeps Bibata's aliases"
 pass "a themed cursor redraws Bibata Classic in the theme's colors"
 
+# A theme written with the older palette names omarchy-theme-color still
+# resolves draws too, in the colors that resolver gives it.
+old_colors="$themed_home/old-colors.toml"
+printf 'bg = "#101010"\nfg = "#e0e0e0"\ncolor1 = "#ff0000"\ncolor4 = "#3366ff"\n' >"$old_colors"
+run_themed omarchy-cursor-draw Bibata-Old "$old_colors" ||
+  fail "a theme with the older palette names can draw a cursor"
+fill=$(python3 -I - "$themed_home/.local/share/icons/Bibata-Old/cursors/left_ptr" <<'PY2'
+import struct, sys
+data = open(sys.argv[1], "rb").read()
+pos = struct.unpack_from("<I", data, 16 + 8)[0]
+b, g, r, a = data[pos + 36:pos + 40]
+print("#%02x%02x%02x" % (r, g, b))
+PY2
+)
+[[ $fill == "$(run_themed omarchy-theme-color --file "$old_colors" accent)" ]] ||
+  fail "an older palette's cursor is filled with its resolved accent" "$fill"
+pass "themes with older palette names get themed cursors"
+
 mkdir -p "$themed_home/omarchy/themes/rose-pine" "$themed_home/omarchy/themes/modern-ice" "$themed_home/omarchy/themes/no-colors"
 cp "$theme_colors" "$themed_home/omarchy/themes/rose-pine/"
 cp "$theme_colors" "$themed_home/omarchy/themes/modern-ice/"
