@@ -40,6 +40,8 @@ EOF
 for command in omarchy-notification-send omarchy-bar omarchy-shell; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>"$FAKE/commands.log"\n' "$command" >"$stub_dir/$command"
 done
+# -p prints the notification's id, or nothing where it was dropped (NOTIFY_ID=).
+printf '[[ $1 == -p ]] && echo "${NOTIFY_ID-7}"\nexit 0\n' >>"$stub_dir/omarchy-notification-send"
 chmod +x "$stub_dir"/*
 
 run() {
@@ -241,6 +243,8 @@ function window(address, workspace, options)
     tags = options.tags or {},
     workspace = { id = workspace },
     monitor = monitor,
+    at = options.at or { x = 0, y = 30 },
+    size = options.size or { x = 2560, y = 1410 },
   }
   table.insert(all, created)
   return created
@@ -288,6 +292,9 @@ hl = {
     local target = action.window
     if action.kind == "place" then
       placed[target.address] = true
+      if action.relative == false then
+        target[action.geometry] = { x = action.x, y = action.y }
+      end
     elseif action.kind == "fullscreen" then
       if action.mode == "maximized" then
         target.fullscreen = action.action == "unset" and 0 or 1
@@ -314,9 +321,9 @@ hl = {
     window = {
       float = function(spec) return spec end,
       tag = function(spec) return spec end,
-      resize = function(spec) spec.kind = "place" return spec end,
+      resize = function(spec) spec.kind = "place" spec.geometry = "size" return spec end,
       center = function(spec) spec.kind = "place" return spec end,
-      move = function(spec) spec.kind = "place" return spec end,
+      move = function(spec) spec.kind = "place" spec.geometry = "at" return spec end,
       fullscreen = function(spec) spec.kind = "fullscreen" return spec end,
     },
   },
@@ -514,6 +521,32 @@ assert(open_rule().enabled == false, "the open rule still applies after the work
 fi
 pass "windows the open rule floats tile again when the workspace stops floating"
 
+# A workspace floated with windows on it keeps them where they were tiled, so
+# none lands on another. A window that had the workspace to itself, and one
+# scrolled out of view, have no spot to keep and take the mode's own size.
+rm -f "$modes_dir"/*.lua
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local left = window("0x1", 1, { at = { x = 0, y = 26 }, size = { x = 720, y = 784 } })
+local right = window("0x2", 1, { at = { x = 720, y = 26 }, size = { x = 720, y = 784 } })
+local scrolled_away = window("0x3", 1, { at = { x = 721, y = 26 }, size = { x = 720, y = 784 } })
+local alone = window("0x4", 2, { at = { x = 0, y = 26 }, size = { x = 1440, y = 784 } })
+local monitor = left.monitor
+monitor.width, monitor.height, monitor.scale = 1920, 1080, 1.3333333730697632
+monitor.reserved.top = 26
+o.workspace_mode({ workspace = "1", mode = "floating" })
+o.workspace_mode({ workspace = "2", mode = "floating" })
+
+assert(left.floating and right.floating, "the tiled windows were not floated")
+assert(left.at.x == 10 and left.size.x == 700, "a window at the bottom edge lost its tiled spot")
+assert(right.at.x == 730 and right.size.x == 700, "a window at the right edge lost its tiled spot")
+assert(scrolled_away.size.x == 921, "a window scrolled out of view kept a spot nobody can see")
+assert(alone.size.x == 921, "a window alone on its workspace floated at the size of the whole screen")
+'; then
+  fail "a workspace floated all at once keeps its windows where they were tiled"
+fi
+pass "a workspace floated all at once keeps its windows where they were tiled"
+
 # A maximized window on a floating workspace comes back to its own size when
 # another window opens there, and one on a tiled workspace is left maximized.
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
@@ -682,9 +715,10 @@ assert(s.plugin_loads == 1, "the titlebar plugin was not loaded with a workspace
 local bar = s.titlebar_config
 assert(bar, "the titlebars were not configured once loaded")
 assert(bar.bar_color == "rgb(223344)", "titlebars do not stand out from the window background: " .. tostring(bar.bar_color))
-assert(bar.inactive_button_color == "rgb(223344)", "titlebar buttons do not match the titlebar")
+assert(bar.inactive_button_color == nil, "an unfocused titlebar button draws a face over the titlebar")
 for _, button in ipairs(s.buttons) do
-  assert(button.bg_color == "rgb(223344)", "a titlebar button does not match the titlebar")
+  assert(button.bg_color == "rgba(00000000)", "a titlebar button draws a face over the titlebar")
+  assert(button.shape and button.icon, "a titlebar button is not drawn as a shape, with text for a plugin that draws none")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
@@ -728,12 +762,14 @@ chmod +x "$tmpdir/down/hyprctl"
 run env PATH="$tmpdir/down:$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-window-tile 0xabc || true
 [[ ! -s $fake/commands.log ]] ||
   fail "a tile that failed keeps the hint for one that works" "$(cat "$fake/commands.log")"
+# A hint that was dropped (Tiny shows no notifications) waits for one shown.
+run env NOTIFY_ID= omarchy-hyprland-window-tile 0xabc
 run omarchy-hyprland-window-tile 0xabc
 run omarchy-hyprland-window-tile 0xabc
-[[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "off", window = "address:0xabc" })' "$fake/hyprctl.log") == 2 ]] ||
+[[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "off", window = "address:0xabc" })' "$fake/hyprctl.log") == 3 ]] ||
   fail "the tile button tiles its window" "$(cat "$fake/hyprctl.log")"
-[[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 1 ]] ||
-  fail "the tile button's hint shows once" "$(cat "$fake/commands.log")"
+[[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 2 ]] ||
+  fail "the tile button's hint shows once, after one that was dropped" "$(cat "$fake/commands.log")"
 pass "the tile button tiles its window and explains the way back once"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 

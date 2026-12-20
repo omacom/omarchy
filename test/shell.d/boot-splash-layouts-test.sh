@@ -30,8 +30,11 @@ assert_layouts "a Latin layout with US keeps its order, without its layout short
 assert_layouts "a non-Latin layout starts in US, its own after it" "XKBLAYOUT=us,il" $'XKBLAYOUT=il\n'
 assert_layouts "a non-Latin layout's US moves to the front with its variant" $'XKBLAYOUT=us,ua,de\nXKBVARIANT=intl,,nodeadkeys' \
   $'XKBLAYOUT=ua,us,de\nXKBVARIANT=,intl,nodeadkeys\n'
-assert_layouts "Serbian Latin starts in US, as kmscon does" $'XKBLAYOUT=us,rs\nXKBVARIANT=,latin\nXKBOPTIONS=terminate:ctrl_alt_bksp' \
+assert_layouts "Serbian Latin starts in itself, with US after it" $'XKBLAYOUT=rs,us\nXKBVARIANT=latin,\nXKBOPTIONS=terminate:ctrl_alt_bksp' \
   $'XKBLAYOUT=rs\nXKBVARIANT=latin\nXKBOPTIONS=terminate:ctrl_alt_bksp,grp:shifts_toggle\n'
+assert_layouts "Serbian Latin Unicode still starts in US" $'XKBLAYOUT=us,rs\nXKBVARIANT=,latinunicode' \
+  $'XKBLAYOUT=rs\nXKBVARIANT=latinunicode\n'
+assert_layouts "Serbian Cyrillic still starts in US" "XKBLAYOUT=us,rs" $'XKBLAYOUT=rs\n'
 assert_layouts "a Cherokee US is no US to start a non-Latin layout in" $'XKBLAYOUT=us,ru,us\nXKBVARIANT=,,chr' $'XKBLAYOUT=ru,us\nXKBVARIANT=,chr\n'
 assert_layouts "several Latin layouts keep their order, US last" "XKBLAYOUT=de,fr,ru,us" $'XKBLAYOUT=de,fr,ru\n'
 assert_layouts "a console keymap with no XKB layout stays the console's" "KEYMAP=de-latin1" $'KEYMAP=de-latin1\nXKBMODEL=pc105\n'

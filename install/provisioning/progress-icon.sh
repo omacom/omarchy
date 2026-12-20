@@ -13,6 +13,7 @@
 #   progress_icon_static                     clear and draw the trace so far
 #   progress_icon_frame <pm> [status] [tip]  ease toward pm and draw one frame
 #   progress_icon_finish                     ease to the end and draw it solid
+#   progress_icon_pixels <w> <h> [<cw> <ch>] where the solid icon is, in pixels
 #
 # Frames go to stdout; the caller points that at the console.
 
@@ -26,6 +27,7 @@ PROGRESS_ICON_ESCAPE=$'\033''\[[0-9;?]*[A-Za-z]'
 # paints the full stroke width, starting at the bottom middle of the outer ring.
 ICON_WIDTH=30
 ICON_COLUMN=2
+ICON_SCALE=1
 ICON_HEIGHT=15
 ICON_TOP=1
 ICON_LEFT=1
@@ -43,6 +45,24 @@ ICON_TEXT_LIMIT=78
 ICON_DISPLAY_PM=0
 ICON_TARGET_PM=0
 declare -a ICON_ORDER=() ICON_TRACE=() ICON_FILL=()
+# Omarchy's icon on its 15 x 15 grid, a row a line.
+ICON_MASK=(
+  111111111111111
+  100000010000001
+  101111110001101
+  101000000000101
+  101000000000101
+  101000000000101
+  101000000000101
+  111000000000101
+  101000000000101
+  101000000000101
+  101000000000101
+  101000000000101
+  101111111111101
+  100000010000001
+  111111110111111
+)
 
 # Read the actual character dimensions instead of assuming an 8 x 16 font.
 # Desktop terminals expose pixels in their window size. A Linux VT leaves those
@@ -129,24 +149,8 @@ progress_icon_pixel() {
 
 progress_icon_build() {
   local scale="$1" x y row
-  local -a mask=(
-    111111111111111
-    100000010000001
-    101111110001101
-    101000000000101
-    101000000000101
-    101000000000101
-    101000000000101
-    111000000000101
-    101000000000101
-    101000000000101
-    101000000000101
-    101000000000101
-    101111111111101
-    100000010000001
-    111111110111111
-  )
   progress_icon_column "$scale"
+  ICON_SCALE=$scale
   ICON_WIDTH=$((15 * ICON_COLUMN))
   ICON_HEIGHT=$(((15 * scale + 1) / 2))
   ICON_ORDER=() ICON_TRACE=() ICON_FILL=()
@@ -172,7 +176,7 @@ progress_icon_build() {
   progress_icon_segment "$scale" 14 14 9 14
   ICON_STEPS=${#ICON_ORDER[@]}
   for ((y=0; y<15 * scale; y++)); do
-    row=${mask[y / scale]}
+    row=${ICON_MASK[y / scale]}
     for ((x=0; x<ICON_WIDTH; x++)); do
       ICON_FILL[y * ICON_WIDTH + x]=${row:x * 15 / ICON_WIDTH:1}
     done
@@ -316,6 +320,27 @@ progress_icon_layout() {
   ICON_TEXT_WIDTH=$((cols - 2))
   (( ICON_TEXT_WIDTH > ICON_TEXT_LIMIT )) && ICON_TEXT_WIDTH=$ICON_TEXT_LIMIT
   return 0
+}
+
+# Print "<x> <y> <column> <row>": where the last layout put the icon on a
+# <width> x <height> pixel console of <cw> x <ch> pixel cells, and the size of
+# one square of its 15 x 15 grid. kmscon fills the screen with whole cells and
+# centers them. Without the cell, it is taken from that: right only while the
+# space left over is less than the rows, which a tall screen's isn't.
+progress_icon_pixels() {
+  local width=$1 height=$2 cell_width=${3:-} cell_height=${4:-} rows cols half row
+  read -r rows cols <<<"$ICON_SIZE"
+  (( rows > 0 && cols > 0 && width >= cols && height >= rows )) || return 1
+  [[ $cell_width =~ ^[1-9][0-9]*$ ]] || cell_width=$((width / cols))
+  [[ $cell_height =~ ^[1-9][0-9]*$ ]] || cell_height=$((height / rows))
+  (( cols * cell_width <= width && rows * cell_height <= height )) || return 1
+  half=$((ICON_SCALE * cell_height))
+  row=$((half / 2))
+  (( half % 2 )) && row+=".5"
+  printf '%d %d %d %s\n' \
+    "$(( (width - cols * cell_width) / 2 + (ICON_LEFT - 1) * cell_width ))" \
+    "$(( (height - rows * cell_height) / 2 + (ICON_TOP - 1) * cell_height ))" \
+    "$((ICON_COLUMN * cell_width))" "$row"
 }
 
 progress_icon_static() {
