@@ -15,6 +15,7 @@ agy_dir=${AGY_DIR:-$HOME/.gemini/antigravity-cli}
 mkdir -p "$agy_dir"
 
 defaults='{"altScreenMode": "default"}'
+# A missing key is filled in; an existing always or default choice stays.
 settings="$agy_dir/settings.json"
 if [[ ! -e $settings && ! -L $settings ]]; then
   jq -n "$defaults" >"$settings"
