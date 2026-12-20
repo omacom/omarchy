@@ -12,6 +12,8 @@ set -euo pipefail
 state_dir="${OMARCHY_BATTERY_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/battery}"
 once_file="$state_dir/top-up-once"
 power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
+default_end_threshold=80
+default_start_threshold=75
 
 usage() {
   echo "Usage: omarchy-battery-limit [status [--shell]|on|off|once|toggle]" >&2
@@ -26,6 +28,26 @@ elif (( $# > 1 )); then
   usage
 fi
 
+read_sysfs_str() {
+  local path=$1 val
+  [[ -f $path && ! -L $path && -r $path ]] || return 1
+  read -r val <"$path" || return 1
+  printf '%s\n' "$val"
+}
+
+read_sysfs_int() {
+  local val
+  val=$(read_sysfs_str "$1") || return 1
+  [[ $val =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$val"
+}
+
+write_sysfs_val() {
+  local path=$1 val=$2
+  [[ -f $path && ! -L $path && -w $path ]] || return 1
+  printf '%s\n' "$val" >"$path"
+}
+
 upower_prop() {
   local path=$1 prop=$2 raw
   raw=$(busctl get-property org.freedesktop.UPower "$path" org.freedesktop.UPower.Device "$prop" 2>/dev/null) || return 1
@@ -36,7 +58,7 @@ upower_prop() {
   printf '%s\n' "$raw"
 }
 
-# Enumerate all present system batteries that support hardware charge limits.
+# Enumerate all present system batteries that support hardware charge limits via UPower.
 mapfile -t battery_paths < <(
   busctl --no-pager tree --list org.freedesktop.UPower 2>/dev/null | grep '/org/freedesktop/UPower/devices/battery_' || true
 )
@@ -49,6 +71,68 @@ for path in "${battery_paths[@]}"; do
   supported_batteries+=("$path")
 done
 
+# Collect ordered system power_supply directories for sysfs charge-limit
+# fallback (e.g. Qualcomm qcom-battmgr-bat or split-PMIC USB chargers like
+# max77759-charger when UPower does not expose ChargeThresholdSupported) and
+# hardware bypass-charging detection.
+sysfs_bat_dirs=()
+sysfs_usb_dirs=()
+sysfs_other_dirs=()
+if [[ -d $power_supply_path ]]; then
+  shopt -s nullglob
+  for dir in "$power_supply_path"/*; do
+    [[ -d $dir ]] || continue
+    scope=$(read_sysfs_str "$dir/scope" || true)
+    [[ $scope == "Device" ]] && continue
+    supply_type=$(read_sysfs_str "$dir/type" || true)
+    case "$supply_type" in
+      Battery)
+        present=$(read_sysfs_str "$dir/present" || true)
+        [[ $present == "0" ]] && continue
+        sysfs_bat_dirs+=("$dir")
+        ;;
+      USB | USB_*)
+        sysfs_usb_dirs+=("$dir")
+        ;;
+      Mains | Wireless)
+        sysfs_other_dirs+=("$dir")
+        ;;
+    esac
+  done
+  shopt -u nullglob
+fi
+
+sysfs_supplies=()
+if (( ${#supported_batteries[@]} == 0 )); then
+  sysfs_bat_thresholds=()
+  sysfs_usb_thresholds=()
+  sysfs_other_thresholds=()
+
+  for dir in "${sysfs_bat_dirs[@]}"; do
+    if val=$(read_sysfs_int "$dir/charge_control_end_threshold") && (( val <= 100 )); then
+      sysfs_bat_thresholds+=("$dir")
+    fi
+  done
+  for dir in "${sysfs_usb_dirs[@]}"; do
+    if val=$(read_sysfs_int "$dir/charge_control_end_threshold") && (( val <= 100 )); then
+      sysfs_usb_thresholds+=("$dir")
+    fi
+  done
+  for dir in "${sysfs_other_dirs[@]}"; do
+    if val=$(read_sysfs_int "$dir/charge_control_end_threshold") && (( val <= 100 )); then
+      sysfs_other_thresholds+=("$dir")
+    fi
+  done
+
+  if (( ${#sysfs_bat_thresholds[@]} > 0 )); then
+    sysfs_supplies=("${sysfs_bat_thresholds[@]}")
+  elif (( ${#sysfs_usb_thresholds[@]} > 0 )); then
+    sysfs_supplies=("${sysfs_usb_thresholds[@]}")
+  elif (( ${#sysfs_other_thresholds[@]} > 0 )); then
+    sysfs_supplies=("${sysfs_other_thresholds[@]}")
+  fi
+fi
+
 # The kernel's end threshold is the ground truth where it exists: UPower reports
 # a threshold as enabled even when the driver refused the values it wrote (it
 # pairs a start read from sysfs with the hwdb end, which can leave start above
@@ -58,8 +142,7 @@ threshold_enabled() {
   native=$(upower_prop "$path" NativePath || true)
   end_file=$power_supply_path/$native/charge_control_end_threshold
 
-  if [[ -n $native && -r $end_file ]]; then
-    sysfs_end=$(<"$end_file")
+  if [[ -n $native ]] && sysfs_end=$(read_sysfs_int "$end_file"); then
     if (( sysfs_end > 0 && sysfs_end < 100 )); then
       printf 'true\n'
     else
@@ -70,20 +153,39 @@ threshold_enabled() {
   fi
 }
 
+sysfs_threshold_enabled() {
+  local dir=$1 sysfs_end
+  sysfs_end=$(read_sysfs_int "$dir/charge_control_end_threshold") || return 1
+  if (( sysfs_end > 0 && sysfs_end < 100 )); then
+    printf 'true\n'
+  else
+    printf 'false\n'
+  fi
+}
+
 effective_state() {
-  if (( ${#supported_batteries[@]} == 0 )); then
+  local enabled_count=0 total=0 path dir
+
+  if (( ${#supported_batteries[@]} > 0 )); then
+    total=${#supported_batteries[@]}
+    for path in "${supported_batteries[@]}"; do
+      if [[ $(threshold_enabled "$path") == "true" ]]; then
+        (( ++enabled_count ))
+      fi
+    done
+  elif (( ${#sysfs_supplies[@]} > 0 )); then
+    total=${#sysfs_supplies[@]}
+    for dir in "${sysfs_supplies[@]}"; do
+      if [[ $(sysfs_threshold_enabled "$dir" || true) == "true" ]]; then
+        (( ++enabled_count ))
+      fi
+    done
+  else
     printf 'unsupported\n'
     return 0
   fi
 
-  local enabled_count=0 path
-  for path in "${supported_batteries[@]}"; do
-    if [[ $(threshold_enabled "$path") == "true" ]]; then
-      (( ++enabled_count ))
-    fi
-  done
-
-  if (( enabled_count == ${#supported_batteries[@]} )); then
+  if (( enabled_count == total )); then
     printf 'on\n'
   elif (( enabled_count > 0 )); then
     printf 'mixed\n'
@@ -94,19 +196,152 @@ effective_state() {
   fi
 }
 
+apply_sysfs_threshold() {
+  local want=$1 dir end_file start_file has_start cur_end cur_start actual
+  for dir in "${sysfs_supplies[@]}"; do
+    end_file=$dir/charge_control_end_threshold
+    start_file=$dir/charge_control_start_threshold
+    if [[ ! -f $end_file || -L $end_file ]]; then
+      echo "Charge threshold node missing or invalid on ${dir##*/}." >&2
+      exit 1
+    fi
+    if [[ ! -w $end_file ]]; then
+      echo "Cannot write charge threshold to $end_file (permission denied)." >&2
+      exit 1
+    fi
+
+    has_start=false
+    if [[ -f $start_file && ! -L $start_file && -r $start_file && -w $start_file ]]; then
+      has_start=true
+    fi
+
+    if [[ $want == "true" ]]; then
+      cur_end=$(read_sysfs_int "$end_file" || printf '100\n')
+      cur_start=$(read_sysfs_int "$start_file" || printf '0\n')
+      if [[ $has_start == "true" ]]; then
+        # Lower start before lowering end (or when current start >= target end),
+        # and raise end before raising start, so drivers enforcing start < end
+        # (e.g. qcom_battmgr) never reject writes with EINVAL.
+        if (( cur_start >= default_end_threshold || default_end_threshold < cur_end )); then
+          write_sysfs_val "$start_file" "$default_start_threshold" || {
+            echo "Failed to write start threshold to $start_file." >&2
+            exit 1
+          }
+          write_sysfs_val "$end_file" "$default_end_threshold" || {
+            echo "Failed to write end threshold to $end_file." >&2
+            exit 1
+          }
+        else
+          write_sysfs_val "$end_file" "$default_end_threshold" || {
+            echo "Failed to write end threshold to $end_file." >&2
+            exit 1
+          }
+          write_sysfs_val "$start_file" "$default_start_threshold" || {
+            echo "Failed to write start threshold to $start_file." >&2
+            exit 1
+          }
+        fi
+      else
+        write_sysfs_val "$end_file" "$default_end_threshold" || {
+          echo "Failed to write end threshold to $end_file." >&2
+          exit 1
+        }
+      fi
+    else
+      write_sysfs_val "$end_file" 100 || {
+        echo "Failed to write end threshold to $end_file." >&2
+        exit 1
+      }
+      if [[ $has_start == "true" ]]; then
+        write_sysfs_val "$start_file" 0 2>/dev/null || true
+      fi
+    fi
+
+    actual=$(sysfs_threshold_enabled "$dir") || actual=""
+    if [[ $actual != "$want" ]]; then
+      echo "Charge threshold ($want) did not take effect on ${dir##*/}." >&2
+      exit 1
+    fi
+  done
+}
+
 apply_threshold() {
   local want=$1 path actual
-  if (( ${#supported_batteries[@]} == 0 )); then
+  if (( ${#supported_batteries[@]} > 0 )); then
+    for path in "${supported_batteries[@]}"; do
+      busctl call org.freedesktop.UPower "$path" org.freedesktop.UPower.Device EnableChargeThreshold b "$want" >/dev/null
+      actual=$(threshold_enabled "$path") || actual=""
+      if [[ $actual != "$want" ]]; then
+        echo "Charge threshold ($want) did not take effect on $path." >&2
+        exit 1
+      fi
+    done
+  elif (( ${#sysfs_supplies[@]} > 0 )); then
+    apply_sysfs_threshold "$want"
+  else
     echo "Battery charge limit is not supported on this machine." >&2
     exit 1
   fi
+}
 
-  for path in "${supported_batteries[@]}"; do
-    busctl call org.freedesktop.UPower "$path" org.freedesktop.UPower.Device EnableChargeThreshold b "$want" >/dev/null
-    actual=$(threshold_enabled "$path") || actual=""
-    if [[ $actual != "$want" ]]; then
-      echo "Charge threshold ($want) did not take effect on $path." >&2
-      exit 1
+# Detect hardware bypass charging capability and state across system power
+# supplies, preferring the mainline charge_behaviour (inhibit-charge) ABI over
+# vendor PMIC fallbacks (input_suspend, charging_enabled).
+bypass_supported=0
+bypass_state=""
+bypass_kind=""
+bypass_supply=""
+detect_bypass() {
+  local ordered=("${sysfs_bat_dirs[@]}" "${sysfs_usb_dirs[@]}" "${sysfs_other_dirs[@]}")
+  local dir raw tok val
+
+  for dir in "${ordered[@]}"; do
+    raw=$(read_sysfs_str "$dir/charge_behaviour" || true)
+    [[ -n $raw ]] || continue
+    for tok in $raw; do
+      if [[ $tok == "[inhibit-charge]" ]]; then
+        bypass_supported=1
+        bypass_state="on"
+        bypass_kind="charge_behaviour"
+        bypass_supply=${dir##*/}
+        return 0
+      elif [[ $tok == "inhibit-charge" ]]; then
+        bypass_supported=1
+        bypass_state="off"
+        bypass_kind="charge_behaviour"
+        bypass_supply=${dir##*/}
+        return 0
+      fi
+    done
+  done
+
+  for dir in "${ordered[@]}"; do
+    val=$(read_sysfs_str "$dir/input_suspend" || true)
+    if [[ $val == "0" || $val == "1" ]]; then
+      bypass_supported=1
+      if [[ $val == "1" ]]; then
+        bypass_state="on"
+      else
+        bypass_state="off"
+      fi
+      bypass_kind="input_suspend"
+      bypass_supply=${dir##*/}
+      return 0
+    fi
+  done
+
+  for dir in "${ordered[@]}"; do
+    val=$(read_sysfs_str "$dir/charging_enabled" || true)
+    if [[ $val == "0" || $val == "1" ]]; then
+      bypass_supported=1
+      if [[ $val == "0" ]]; then
+        bypass_state="on"
+      else
+        bypass_state="off"
+      fi
+      bypass_kind="charging_enabled"
+      bypass_supply=${dir##*/}
+      return 0
     fi
   done
 }
@@ -133,8 +368,37 @@ case "$action" in
         fi
         [[ -n $end_val ]] && printf 'end\t%s\n' "$end_val"
         [[ -n $start_val ]] && printf 'start\t%s\n' "$start_val"
+      elif (( ${#sysfs_supplies[@]} > 0 )); then
+        first=${sysfs_supplies[0]}
+        cur_end=$(read_sysfs_int "$first/charge_control_end_threshold" || true)
+        cur_start=$(read_sysfs_int "$first/charge_control_start_threshold" || true)
+        if [[ -n $cur_end ]] && (( cur_end > 0 && cur_end < 100 )); then
+          end_val=$cur_end
+        else
+          end_val=$default_end_threshold
+        fi
+        start_val=""
+        if [[ -f $first/charge_control_start_threshold && ! -L $first/charge_control_start_threshold ]]; then
+          if [[ -n $cur_start ]] && (( cur_start > 0 && cur_start < end_val )); then
+            start_val=$cur_start
+          else
+            start_val=$default_start_threshold
+          fi
+        fi
+        printf 'supported\t1\n'
+        printf 'mode\tthreshold\n'
+        printf 'end\t%s\n' "$end_val"
+        [[ -n $start_val ]] && printf 'start\t%s\n' "$start_val"
+        printf 'supply\t%s\n' "${first##*/}"
       else
         printf 'supported\t0\n'
+      fi
+      detect_bypass
+      printf 'bypass_supported\t%s\n' "$bypass_supported"
+      if (( bypass_supported == 1 )); then
+        printf 'bypass_state\t%s\n' "$bypass_state"
+        printf 'bypass_kind\t%s\n' "$bypass_kind"
+        printf 'bypass_supply\t%s\n' "$bypass_supply"
       fi
     else
       printf '%s\n' "$cur"

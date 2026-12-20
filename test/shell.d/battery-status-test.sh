@@ -559,9 +559,160 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "firmware-only limit follows UPower's enabled flag"
 pass "omarchy-battery-limit follows UPower for firmware-only limits"
 
+# Phone PMIC direct sysfs fallback: Qualcomm qcom-battmgr-bat without UPower
+# ChargeThresholdSupported, paired start/end thresholds, and charge_behaviour
+# bypass charging detection.
+pmic_dir=$(mktemp -d)
+trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$pmic_dir"' EXIT
+mkdir -p "$pmic_dir/bin" "$pmic_dir/qcom/qcom-battmgr-bat" "$pmic_dir/qcom/qcom-battmgr-usb"
+printf 'Battery\n' >"$pmic_dir/qcom/qcom-battmgr-bat/type"
+printf '1\n' >"$pmic_dir/qcom/qcom-battmgr-bat/present"
+printf '0\n' >"$pmic_dir/qcom/qcom-battmgr-bat/charge_control_start_threshold"
+printf '100\n' >"$pmic_dir/qcom/qcom-battmgr-bat/charge_control_end_threshold"
+printf '[auto] inhibit-charge force-discharge\n' >"$pmic_dir/qcom/qcom-battmgr-bat/charge_behaviour"
+printf 'USB\n' >"$pmic_dir/qcom/qcom-battmgr-usb/type"
+printf '1\n' >"$pmic_dir/qcom/qcom-battmgr-usb/online"
+cat >"$pmic_dir/bin/busctl" <<'STUB'
+#!/bin/bash
+if [[ $* == *"tree --list org.freedesktop.UPower"* ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_qcom_battmgr_bat"
+  exit 0
+fi
+if [[ $1 == "get-property" ]]; then
+  case "$5" in
+    PowerSupply) echo "b true" ;;
+    ChargeThresholdSupported) echo "b false" ;;
+  esac
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$pmic_dir/bin/busctl"
+
+qcom_env=(OMARCHY_POWER_SUPPLY_PATH="$pmic_dir/qcom" OMARCHY_BATTERY_STATE_DIR="$pmic_dir/qcom-state" PATH="$pmic_dir/bin:$PATH")
+[[ $(env "${qcom_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "qcom_battmgr sysfs fallback starts off"
+qcom_shell=$(env "${qcom_env[@]}" "$ROOT/bin/omarchy-battery-limit" status --shell)
+grep -Fx $'supported\t1' <<<"$qcom_shell" >/dev/null || fail "qcom_battmgr reports supported=1 via sysfs fallback" "$qcom_shell"
+grep -Fx $'mode\tthreshold' <<<"$qcom_shell" >/dev/null || fail "qcom_battmgr reports threshold mode" "$qcom_shell"
+grep -Fx $'end\t80' <<<"$qcom_shell" >/dev/null || fail "qcom_battmgr reports default target end=80 when off" "$qcom_shell"
+grep -Fx $'start\t75' <<<"$qcom_shell" >/dev/null || fail "qcom_battmgr reports default target start=75 when off" "$qcom_shell"
+grep -Fx $'supply\tqcom-battmgr-bat' <<<"$qcom_shell" >/dev/null || fail "qcom_battmgr reports control supply name" "$qcom_shell"
+grep -Fx $'bypass_supported\t1' <<<"$qcom_shell" >/dev/null || fail "qcom_battmgr detects charge_behaviour bypass support" "$qcom_shell"
+grep -Fx $'bypass_state\toff' <<<"$qcom_shell" >/dev/null || fail "qcom_battmgr reports bypass_state=off when [auto] is active" "$qcom_shell"
+grep -Fx $'bypass_kind\tcharge_behaviour' <<<"$qcom_shell" >/dev/null || fail "qcom_battmgr reports charge_behaviour bypass kind" "$qcom_shell"
+grep -Fx $'bypass_supply\tqcom-battmgr-bat' <<<"$qcom_shell" >/dev/null || fail "qcom_battmgr reports bypass supply name" "$qcom_shell"
+
+env "${qcom_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
+[[ $(env "${qcom_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "qcom_battmgr sysfs on enables charge limit"
+[[ $(<"$pmic_dir/qcom/qcom-battmgr-bat/charge_control_start_threshold") == "75" ]] || fail "qcom_battmgr on writes start threshold 75"
+[[ $(<"$pmic_dir/qcom/qcom-battmgr-bat/charge_control_end_threshold") == "80" ]] || fail "qcom_battmgr on writes end threshold 80"
+
+# Active bypass charging via [inhibit-charge] is reported in status --shell.
+printf 'auto [inhibit-charge] force-discharge\n' >"$pmic_dir/qcom/qcom-battmgr-bat/charge_behaviour"
+qcom_bypass=$(env "${qcom_env[@]}" "$ROOT/bin/omarchy-battery-limit" status --shell)
+grep -Fx $'bypass_state\ton' <<<"$qcom_bypass" >/dev/null || fail "active [inhibit-charge] reports bypass_state=on" "$qcom_bypass"
+
+env "${qcom_env[@]}" "$ROOT/bin/omarchy-battery-limit" once
+[[ $(env "${qcom_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "once" ]] || fail "qcom_battmgr sysfs once sets top-up-once state"
+[[ $(<"$pmic_dir/qcom/qcom-battmgr-bat/charge_control_end_threshold") == "100" ]] || fail "qcom_battmgr once raises end threshold to 100"
+[[ $(<"$pmic_dir/qcom/qcom-battmgr-bat/charge_control_start_threshold") == "0" ]] || fail "qcom_battmgr once resets start threshold to 0"
+
+env "${qcom_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
+[[ $(env "${qcom_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "qcom_battmgr toggle clears top-up-once to off"
+env "${qcom_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
+[[ $(env "${qcom_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "qcom_battmgr toggle enables limit from off"
+pass "omarchy-battery-limit supports qcom_battmgr sysfs thresholds and charge_behaviour bypass detection"
+
+# Split-PMIC phone layout: Battery fuel gauge (no threshold) + USB charger
+# supply (e.g. max77759-charger) exposing charge_control_end_threshold.
+mkdir -p "$pmic_dir/split/max170xx_battery" "$pmic_dir/split/max77759-charger"
+printf 'Battery\n' >"$pmic_dir/split/max170xx_battery/type"
+printf '1\n' >"$pmic_dir/split/max170xx_battery/present"
+printf 'USB\n' >"$pmic_dir/split/max77759-charger/type"
+printf '1\n' >"$pmic_dir/split/max77759-charger/online"
+printf '100\n' >"$pmic_dir/split/max77759-charger/charge_control_end_threshold"
+printf '0\n' >"$pmic_dir/split/max77759-charger/input_suspend"
+
+split_env=(OMARCHY_POWER_SUPPLY_PATH="$pmic_dir/split" OMARCHY_BATTERY_STATE_DIR="$pmic_dir/split-state" PATH="$pmic_dir/bin:$PATH")
+split_shell=$(env "${split_env[@]}" "$ROOT/bin/omarchy-battery-limit" status --shell)
+grep -Fx $'state\toff' <<<"$split_shell" >/dev/null || fail "split-PMIC starts off" "$split_shell"
+grep -Fx $'supported\t1' <<<"$split_shell" >/dev/null || fail "split-PMIC detects USB charger threshold support" "$split_shell"
+grep -Fx $'supply\tmax77759-charger' <<<"$split_shell" >/dev/null || fail "split-PMIC reports USB charger control supply" "$split_shell"
+grep -Fx $'bypass_supported\t1' <<<"$split_shell" >/dev/null || fail "split-PMIC detects input_suspend bypass support" "$split_shell"
+grep -Fx $'bypass_kind\tinput_suspend' <<<"$split_shell" >/dev/null || fail "split-PMIC reports input_suspend bypass kind" "$split_shell"
+grep -Fx $'bypass_state\toff' <<<"$split_shell" >/dev/null || fail "input_suspend=0 reports bypass_state=off" "$split_shell"
+
+env "${split_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
+[[ $(<"$pmic_dir/split/max77759-charger/charge_control_end_threshold") == "80" ]] || fail "split-PMIC on writes 80 to USB charger supply"
+printf '1\n' >"$pmic_dir/split/max77759-charger/input_suspend"
+grep -Fx $'bypass_state\ton' <<<"$(env "${split_env[@]}" "$ROOT/bin/omarchy-battery-limit" status --shell)" >/dev/null || fail "input_suspend=1 reports bypass_state=on"
+
+# omarchy-battery-status --shell also picks up split-PMIC USB charger limits.
+cat >"$pmic_dir/bin/upower" <<'STUB'
+#!/bin/bash
+if [[ $1 == "-e" ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_max170xx_battery"
+  exit 0
+fi
+if [[ $1 == "-i" ]]; then
+  cat <<'INFO'
+  native-path:          max170xx_battery
+  power supply:         yes
+  state:                charging
+  energy:               14.0 Wh
+  energy-full:          18.0 Wh
+  energy-rate:          4.0 W
+  percentage:           78%
+INFO
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$pmic_dir/bin/upower"
+split_status=$(OMARCHY_POWER_SUPPLY_PATH="$pmic_dir/split" OMARCHY_SLEEP_RUN_DIR="$pmic_dir/no-run" OMARCHY_SLEEP_STATE_DIR="$pmic_dir/no-state" OMARCHY_BATTERY_STATE_DIR="$pmic_dir/split-state" PATH="$pmic_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'limit_supported\t1' <<<"$split_status" >/dev/null || fail "battery-status reports limit_supported=1 on split-PMIC USB charger" "$split_status"
+grep -Fx $'limit_state\ton' <<<"$split_status" >/dev/null || fail "battery-status reports limit_state=on on split-PMIC USB charger" "$split_status"
+grep -Fx $'threshold\t80%' <<<"$split_status" >/dev/null || fail "battery-status reports split-PMIC threshold" "$split_status"
+pass "omarchy-battery-limit and omarchy-battery-status support split-PMIC USB charger supplies"
+
+# Bypass-only PMIC (charging_enabled without charge_control_end_threshold),
+# peripheral Device-scoped exclusion, and symlinked sysfs attribute guard.
+mkdir -p "$pmic_dir/edge/pmic-bat" "$pmic_dir/edge/hidpp_mouse"
+printf 'Battery\n' >"$pmic_dir/edge/pmic-bat/type"
+printf '1\n' >"$pmic_dir/edge/pmic-bat/present"
+printf '0\n' >"$pmic_dir/edge/pmic-bat/charging_enabled"
+printf '100\n' >"$pmic_dir/outside-threshold"
+ln -s "$pmic_dir/outside-threshold" "$pmic_dir/edge/pmic-bat/charge_control_end_threshold"
+printf 'Battery\n' >"$pmic_dir/edge/hidpp_mouse/type"
+printf 'Device\n' >"$pmic_dir/edge/hidpp_mouse/scope"
+printf '100\n' >"$pmic_dir/edge/hidpp_mouse/charge_control_end_threshold"
+
+edge_env=(OMARCHY_POWER_SUPPLY_PATH="$pmic_dir/edge" OMARCHY_BATTERY_STATE_DIR="$pmic_dir/edge-state" PATH="$pmic_dir/bin:$PATH")
+edge_shell=$(env "${edge_env[@]}" "$ROOT/bin/omarchy-battery-limit" status --shell)
+grep -Fx $'state\tunsupported' <<<"$edge_shell" >/dev/null || fail "symlinked and Device-scoped thresholds remain unsupported" "$edge_shell"
+grep -Fx $'supported\t0' <<<"$edge_shell" >/dev/null || fail "symlinked and Device-scoped thresholds report supported=0" "$edge_shell"
+grep -Fx $'bypass_supported\t1' <<<"$edge_shell" >/dev/null || fail "charging_enabled bypass is detected even when threshold is unsupported" "$edge_shell"
+grep -Fx $'bypass_kind\tcharging_enabled' <<<"$edge_shell" >/dev/null || fail "charging_enabled reports correct bypass_kind" "$edge_shell"
+grep -Fx $'bypass_state\ton' <<<"$edge_shell" >/dev/null || fail "charging_enabled=0 reports bypass_state=on" "$edge_shell"
+! env "${edge_env[@]}" "$ROOT/bin/omarchy-battery-limit" on 2>/dev/null || fail "battery-limit refuses to write through symlinked or Device-scoped thresholds"
+[[ $(<"$pmic_dir/outside-threshold") == "100" ]] || fail "symlink target remains untouched"
+
+# Read-only threshold file still reports status cleanly and fails on write.
+mkdir -p "$pmic_dir/ro/qcom-battmgr-bat"
+printf 'Battery\n' >"$pmic_dir/ro/qcom-battmgr-bat/type"
+printf '100\n' >"$pmic_dir/ro/qcom-battmgr-bat/charge_control_end_threshold"
+chmod 0444 "$pmic_dir/ro/qcom-battmgr-bat/charge_control_end_threshold"
+ro_env=(OMARCHY_POWER_SUPPLY_PATH="$pmic_dir/ro" OMARCHY_BATTERY_STATE_DIR="$pmic_dir/ro-state" PATH="$pmic_dir/bin:$PATH")
+[[ $(env "${ro_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "read-only threshold still reports status"
+if (( EUID != 0 )); then
+  ! env "${ro_env[@]}" "$ROOT/bin/omarchy-battery-limit" on 2>/dev/null || fail "read-only threshold fails cleanly on write"
+fi
+chmod 0644 "$pmic_dir/ro/qcom-battmgr-bat/charge_control_end_threshold"
+pass "omarchy-battery-limit handles charging_enabled bypass, rejects symlinks and peripherals, and guards read-only nodes"
+
 # omarchy-battery-usage soak wizard: heavy load, light load, deep sleep, and standby from full.
 usage_dir=$(mktemp -d)
-trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$usage_dir"' EXIT
+trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$pmic_dir" "$usage_dir"' EXIT
 mkdir -p "$usage_dir/bin" "$usage_dir/power/BAT0" "$usage_dir/power/AC" "$usage_dir/suspend_stats" "$usage_dir/cpuidle" "$usage_dir/dmi"
 printf 'Battery\n' >"$usage_dir/power/BAT0/type"
 printf '1\n' >"$usage_dir/power/BAT0/present"
