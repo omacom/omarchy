@@ -8,4 +8,9 @@ extensions_json="$chrome_policy_dir/omarchy-extensions.json"
 # machine-wide BrowserThemeColor. That locks Customize Chrome for every profile.
 [[ -f $color_json && -f $extensions_json ]] || exit 0
 
-sudo rm -f "$color_json"
+if ! sudo -n true 2>/dev/null; then
+  echo "Waiting for sudo authorization. Run omarchy update to apply this migration."
+  exit 75
+fi
+
+sudo -n rm -f "$color_json"
