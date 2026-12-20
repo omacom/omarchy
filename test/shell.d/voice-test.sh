@@ -3023,8 +3023,18 @@ first_log_has "$(jq -r '."voice.machineUnsupported"' "$ROOT/default/i18n/en/cli.
 first_start && fail "Voice started before its model was installed"
 first_log_has "models use best voice --language en" || fail "the first start did not set up a voice" "$(cat "$FIRST_LOG")"
 first_start && fail "Voice started while its model was still installing"
-sleep 0.3
-[[ $(grep -c '^models use' "$FIRST_LOG") == 1 ]] || fail "a second press started a second setup" "$(cat "$FIRST_LOG")"
+# The first installer holds the lock until it's released below, so count launches here instead of waiting for a stray one
+second_launches=$(OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 - <<'PY'
+import subprocess
+from types import SimpleNamespace
+from omarchy_voice import engine
+launches = []
+engine.subprocess = SimpleNamespace(Popen=lambda command, **_: launches.append(command), DEVNULL=subprocess.DEVNULL)
+engine.set_up_first_voice()
+print(len(launches))
+PY
+)
+[[ $second_launches == 0 ]] || fail "a second press started a second setup" "$second_launches"
 first_status '"unit":"active","fits":true'
 touch "$FIRST_RELEASE"
 first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
