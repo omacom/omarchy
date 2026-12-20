@@ -110,6 +110,17 @@
       ]
     },
     {
+      "path": "docs/polkit-lock-boundary.md",
+      "description": "Polkit cancellation during session locking, authentication service boundaries and fingerprint reader readiness",
+      "scope": [
+        "shell/plugins/lock/**",
+        "shell/plugins/polkit/**",
+        "shell/services/AuthServiceStore.js",
+        "test/shell.d/polkit*",
+        "test/shell.d/lock-*"
+      ]
+    },
+    {
       "path": "docs/menu.md",
       "description": "Menu schema, guards, providers and select/input modes",
       "scope": [
