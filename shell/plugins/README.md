@@ -38,6 +38,7 @@ User-installed plugins live alongside these conceptually but on disk under
 | Night light   | `omarchy.nightlight`      | `service`               | `services/nightlight/Service.qml`     |
 | System update | `omarchy.system-update`   | `service`, `bar-widget` | `services/system-update/Service.qml`, `services/system-update/BarWidget.qml` |
 | Remote session | `omarchy.remote-session` | `service`               | `services/remote-session/Service.qml` |
+| Privacy        | `omarchy.privacy`        | `service`               | `services/privacy/Service.qml`        |
 | Lock screen   | `omarchy.lock`            | `service`               | `lock/Service.qml`                    |
 | Fingerprint   | `omarchy.fingerprint`     | `panel`                 | `panels/fingerprint/Panel.qml`        |
 | OSD           | `omarchy.osd`             | `panel`                 | `osd/Osd.qml`                         |

@@ -47,6 +47,21 @@
             "description": "Warning while someone is connected through gliff"
           },
           {
+            "value": "CameraPrivacy",
+            "label": "Camera privacy",
+            "description": "Live camera usage indicator and software kill toggle"
+          },
+          {
+            "value": "MicrophonePrivacy",
+            "label": "Microphone privacy",
+            "description": "Live microphone usage indicator and software kill toggle"
+          },
+          {
+            "value": "LocationPrivacy",
+            "label": "Location privacy",
+            "description": "Indicator while an application is using location services"
+          },
+          {
             "value": "Reminder",
             "label": "Reminder",
             "description": "Queued reminder status"

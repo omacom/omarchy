@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.privacy",
+  "name": "Privacy Indicators",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Tracks active camera, microphone, and location access and software sensor kill switches for bar indicators.",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Service.qml"
+  }
+}

@@ -63,11 +63,34 @@ ShellRoot {
   }
 
   QtObject {
+    id: privacyService
+    property bool cameraActive: false
+    property bool micActive: false
+    property bool gpsActive: false
+    property bool cameraBlocked: false
+    property bool micBlocked: false
+    property var cameraUsers: []
+    property var micUsers: []
+    property var gpsUsers: []
+    property int refreshes: 0
+    function refresh() {
+      refreshes++
+    }
+    function toggleCameraBlock() {
+      cameraBlocked = !cameraBlocked
+    }
+    function toggleMicBlock() {
+      micBlocked = !micBlocked
+    }
+  }
+
+  QtObject {
     id: mockShell
     function firstPartyServiceFor(id) {
       if (id === "omarchy.notifications") return notificationService
       if (id === "omarchy.idle") return idleService
       if (id === "omarchy.nightlight") return nightlightService
+      if (id === "omarchy.privacy") return privacyService
       if (id === "omarchy.remote-session") return remoteSessionService
       return null
     }
@@ -507,6 +530,58 @@ ShellRoot {
         root.assertTrue(remoteSession.tooltipText === "Remote session from 10.0.0.5", "Remote Session tooltip names the connected peer")
         indicatorHost.refreshRequested()
         root.assertTrue(remoteSessionService.refreshes === 1, "Remote Session refresh re-probes the service")
+      }
+
+      var cameraPrivacy = root.createIndicator("CameraPrivacy")
+      if (cameraPrivacy) {
+        cameraPrivacy.moduleName = "CameraPrivacy"
+        root.injectBar(cameraPrivacy)
+        root.assertTrue(cameraPrivacy.active === false, "Camera Privacy starts inactive when idle")
+        root.assertTrue(cameraPrivacy.revealWhenInactive === true, "Camera Privacy reveals on hover to allow quick blocking")
+        cameraPrivacy.triggerPress(Qt.LeftButton)
+        root.assertTrue(privacyService.cameraBlocked === true, "Camera Privacy left click toggles camera kill switch")
+        root.assertTrue(cameraPrivacy.active === true, "Camera Privacy activates while camera is blocked")
+        root.assertTrue(cameraPrivacy.tooltipText === Commons.I18n.t("bar.allowCamera"), "Camera Privacy blocked tooltip offers to restore access")
+        cameraPrivacy.triggerPress(Qt.LeftButton)
+        root.assertTrue(privacyService.cameraBlocked === false, "Camera Privacy second click restores camera access")
+        privacyService.cameraActive = true
+        privacyService.cameraUsers = ["Firefox"]
+        root.assertTrue(cameraPrivacy.active === true, "Camera Privacy activates while camera is in use")
+        root.assertTrue(cameraPrivacy.tooltipText === Commons.I18n.t("bar.cameraInUseBy").arg("Firefox"), "Camera Privacy tooltip names the active client")
+        privacyService.cameraActive = false
+        privacyService.cameraUsers = []
+      }
+
+      var micPrivacy = root.createIndicator("MicrophonePrivacy")
+      if (micPrivacy) {
+        micPrivacy.moduleName = "MicrophonePrivacy"
+        root.injectBar(micPrivacy)
+        root.assertTrue(micPrivacy.active === false, "Microphone Privacy starts inactive when idle")
+        micPrivacy.triggerPress(Qt.LeftButton)
+        root.assertTrue(privacyService.micBlocked === true, "Microphone Privacy left click toggles microphone kill switch")
+        root.assertTrue(micPrivacy.tooltipText === Commons.I18n.t("bar.allowMicrophone"), "Microphone Privacy blocked tooltip offers to restore access")
+        micPrivacy.triggerPress(Qt.LeftButton)
+        privacyService.micActive = true
+        privacyService.micUsers = ["OBS"]
+        root.assertTrue(micPrivacy.active === true, "Microphone Privacy activates while microphone is in use")
+        root.assertTrue(micPrivacy.tooltipText === Commons.I18n.t("bar.microphoneInUseBy").arg("OBS"), "Microphone Privacy tooltip names the active client")
+        privacyService.micActive = false
+        privacyService.micUsers = []
+      }
+
+      var locationPrivacy = root.createIndicator("LocationPrivacy")
+      if (locationPrivacy) {
+        locationPrivacy.moduleName = "LocationPrivacy"
+        root.injectBar(locationPrivacy)
+        root.assertTrue(locationPrivacy.revealWhenInactive === false, "Location Privacy stays hidden when inactive")
+        root.assertTrue(locationPrivacy.pressable === false, "Location Privacy is not pressable")
+        root.assertTrue(locationPrivacy.belongsInBlock === false && locationPrivacy.visible === false, "Location Privacy stays hidden in the inactive block even while revealed")
+        privacyService.gpsActive = true
+        privacyService.gpsUsers = ["geoclue"]
+        root.assertTrue(locationPrivacy.active === true, "Location Privacy activates while location is in use")
+        root.assertTrue(locationPrivacy.tooltipText === Commons.I18n.t("bar.locationInUseBy").arg("geoclue"), "Location Privacy tooltip names the active location client")
+        privacyService.gpsActive = false
+        privacyService.gpsUsers = []
       }
 
       var passwordlessIndicators = ["PasswordlessLogin", "PasswordlessSudo"]

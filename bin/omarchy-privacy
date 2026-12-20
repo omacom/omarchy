@@ -1,0 +1,1042 @@
+#!/usr/bin/python3
+# omarchy:summary=Monitor camera, microphone, and location privacy indicators and toggle software sensor kills
+# omarchy:group=privacy
+# omarchy:subcommand=status [--json] — Show current camera, microphone, and location privacy state
+# omarchy:subcommand=watch [--once] [--no-pipewire] — Stream NDJSON privacy updates via kernel inotify without idle polling
+# omarchy:subcommand=block <camera|microphone> — Block camera or microphone access across apps via WirePlumber
+# omarchy:subcommand=allow <camera|microphone> — Restore camera or microphone access across apps via WirePlumber
+# omarchy:subcommand=toggle <camera|microphone> — Toggle software camera or microphone privacy kill switch
+# omarchy:subcommand=sync — Re-apply persisted privacy kill switches to WirePlumber PermissionStore
+# omarchy:examples=omarchy privacy status | omarchy privacy status --json | omarchy privacy toggle microphone | omarchy privacy block camera
+"""Kernel inotify, PipeWire, and GeoClue2 privacy monitor and WirePlumber kill controller.
+
+Monitors:
+  - Camera hardware nodes (/dev/video*, /dev/media*, /dev/v4l-subdev*) via Linux
+    inotify OPEN/CLOSE events cross-checked against /proc/<pid>/fd so idle
+    WirePlumber/PipeWire device holds do not falsely light the indicator.
+  - Microphone capture nodes (/dev/snd/pcmC*D*c) via inotify OPEN/CLOSE and
+    /proc holders, plus active PipeWire Stream/Input/Audio capture streams.
+  - Location / GPS active state via GeoClue2 Manager.InUse (never reading or
+    emitting raw coordinates).
+
+Controls:
+  - Persists global camera and microphone kill switches in
+    ${XDG_STATE_HOME:-~/.local/state}/omarchy/privacy/kill.json (0600) and
+    mirrors them into org.freedesktop.impl.portal.PermissionStore under table
+    "omarchy-privacy", entries "camera" / "microphone", app "all"
+    (["blocked"] or ["allowed"]), enforced live by WirePlumber script
+    60-omarchy-privacy-kill.lua (with default source mute fallback via wpctl).
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import ctypes.util
+import errno
+import json
+import os
+from pathlib import Path
+import re
+import select
+import shlex
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import time
+from typing import Any
+
+PRIVACY_TABLE = "omarchy-privacy"
+PERMISSION_STORE_SERVICE = "org.freedesktop.impl.portal.PermissionStore"
+PERMISSION_STORE_PATH = "/org/freedesktop/impl/portal/PermissionStore"
+GEOCLUE_SERVICE = "org.freedesktop.GeoClue2"
+GEOCLUE_MANAGER_PATH = "/org/freedesktop/GeoClue2/Manager"
+GEOCLUE_MANAGER_IFACE = "org.freedesktop.GeoClue2.Manager"
+GEOCLUE_SYSTEM_PATHS = (
+    Path("/usr/share/dbus-1/system-services/org.freedesktop.GeoClue2.service"),
+    Path("/etc/dbus-1/system.d/org.freedesktop.GeoClue2.conf"),
+    Path("/usr/share/dbus-1/system.d/org.freedesktop.GeoClue2.conf"),
+)
+
+PIPEWIRE_DAEMONS = frozenset({"pipewire", "wireplumber", "pipewire-pulse"})
+VALID_SENSORS = ("camera", "microphone")
+
+# Linux inotify and prctl constants
+IN_CLOSE_WRITE = 0x00000008
+IN_CLOSE_NOWRITE = 0x00000010
+IN_OPEN = 0x00000020
+IN_MOVED_TO = 0x00000080
+IN_CREATE = 0x00000100
+IN_DELETE = 0x00000200
+IN_NONBLOCK = 0x00000800
+IN_CLOEXEC = 0x00080000
+INOTIFY_EVENT_HDR = struct.Struct("iIII")
+PR_SET_PDEATHSIG = 1
+
+CAMERA_DEV_RE = re.compile(r"^(?:video|media|v4l-subdev)[0-9]+$")
+MIC_DEV_RE = re.compile(r"^pcmC[0-9]+D[0-9]+c$")
+GEOCLUE_IN_USE_RE = re.compile(r"""['"]InUse['"]\s*:\s*<(true|false)>""", re.IGNORECASE)
+
+
+def default_state_dir() -> Path:
+    env_dir = os.environ.get("OMARCHY_PRIVACY_STATE_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir)
+    xdg = os.environ.get("XDG_STATE_HOME", "").strip()
+    base = Path(xdg) if xdg else Path.home() / ".local/state"
+    return base / "omarchy/privacy"
+
+
+def default_runtime_file() -> Path | None:
+    env_path = os.environ.get("OMARCHY_PRIVACY_RUNTIME_FILE", "").strip()
+    if env_path:
+        return Path(env_path)
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    if not runtime_dir:
+        return None
+    return Path(runtime_dir) / "omarchy-privacy.json"
+
+
+def _refuse_symlink(path: Path) -> None:
+    if path.is_symlink():
+        raise OSError(errno.ELOOP, f"refusing symlink path: {path}")
+    if path.parent.exists() and path.parent.is_symlink():
+        raise OSError(errno.ELOOP, f"refusing symlink directory: {path.parent}")
+
+
+def atomic_write_json(path: Path, payload: dict[str, Any], mode: int = 0o600) -> None:
+    _refuse_symlink(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, sort_keys=True, separators=(",", ":"))
+            fh.write("\n")
+        _refuse_symlink(path)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def read_kill_state(state_dir: Path) -> dict[str, Any]:
+    path = state_dir / "kill.json"
+    default = {
+        "camera": False,
+        "microphone": False,
+        "micMutedByPrivacy": False,
+    }
+    try:
+        if state_dir.is_symlink() or path.is_symlink() or not path.is_file():
+            return default
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return default
+        return {
+            "camera": bool(data.get("camera", False)),
+            "microphone": bool(data.get("microphone", False)),
+            "micMutedByPrivacy": bool(data.get("micMutedByPrivacy", False)),
+        }
+    except (OSError, ValueError):
+        return default
+
+
+def write_kill_state(state_dir: Path, state: dict[str, Any]) -> None:
+    atomic_write_json(
+        state_dir / "kill.json",
+        {
+            "camera": bool(state.get("camera", False)),
+            "microphone": bool(state.get("microphone", False)),
+            "micMutedByPrivacy": bool(state.get("micMutedByPrivacy", False)),
+        },
+        mode=0o600,
+    )
+
+
+def discover_device_nodes(dev_root: Path) -> list[tuple[str, Path]]:
+    """Return [('camera'|'microphone', Path), ...] under dev_root."""
+    nodes: list[tuple[str, Path]] = []
+    if dev_root.is_dir():
+        try:
+            for entry in sorted(dev_root.iterdir(), key=lambda p: p.name):
+                if CAMERA_DEV_RE.match(entry.name):
+                    nodes.append(("camera", entry))
+        except OSError:
+            pass
+    snd_dir = dev_root / "snd"
+    if snd_dir.is_dir():
+        try:
+            for entry in sorted(snd_dir.iterdir(), key=lambda p: p.name):
+                if MIC_DEV_RE.match(entry.name):
+                    nodes.append(("microphone", entry))
+        except OSError:
+            pass
+    return nodes
+
+
+def process_name_for_pid(proc_root: Path, pid: int) -> str:
+    comm_path = proc_root / str(pid) / "comm"
+    try:
+        return comm_path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def scan_proc_holders(proc_root: Path, watched_paths: set[str]) -> list[tuple[int, str, str]]:
+    """Return [(pid, comm, target_path)] for every open fd pointing to watched_paths."""
+    if not watched_paths or not proc_root.is_dir():
+        return []
+    found: list[tuple[int, str, str]] = []
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError:
+        return []
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        fd_dir = entry / "fd"
+        try:
+            fds = list(fd_dir.iterdir())
+        except OSError:
+            continue
+        comm: str | None = None
+        for fd_link in fds:
+            try:
+                target = os.readlink(fd_link)
+            except OSError:
+                continue
+            if target.endswith(" (deleted)"):
+                target = target[: -len(" (deleted)")]
+            if target in watched_paths:
+                if comm is None:
+                    comm = process_name_for_pid(proc_root, pid)
+                found.append((pid, comm, target))
+    return found
+
+
+def parse_pipewire_capture_streams(raw_json: str) -> tuple[list[str], list[str]]:
+    """Parse pw-dump JSON and return (camera_clients, mic_clients) for running capture streams."""
+    if not raw_json.strip():
+        return [], []
+    try:
+        objects = json.loads(raw_json)
+    except ValueError:
+        return [], []
+    if not isinstance(objects, list):
+        return [], []
+
+    camera_clients: set[str] = set()
+    mic_clients: set[str] = set()
+    for obj in objects:
+        if not isinstance(obj, dict):
+            continue
+        if obj.get("type") != "PipeWire:Interface:Node":
+            continue
+        info = obj.get("info")
+        if not isinstance(info, dict):
+            continue
+        state = str(info.get("state", "")).lower()
+        if state != "running":
+            continue
+        props = info.get("props")
+        if not isinstance(props, dict):
+            continue
+        media_class = str(props.get("media.class", ""))
+        if not (
+            media_class.startswith("Stream/Input/Audio")
+            or media_class.startswith("Stream/Input/Video")
+        ):
+            continue
+        app = (
+            str(props.get("pipewire.access.portal.app_id") or "").strip()
+            or str(props.get("application.name") or "").strip()
+            or str(props.get("application.process.binary") or "").strip()
+            or str(props.get("node.name") or "").strip()
+        )
+        if not app:
+            app = "unknown"
+        if media_class.startswith("Stream/Input/Video"):
+            camera_clients.add(app)
+        else:
+            mic_clients.add(app)
+    return sorted(camera_clients), sorted(mic_clients)
+
+
+def resolve_users(
+    holding: list[str],
+    streams: list[str],
+    *,
+    daemons: frozenset[str] = PIPEWIRE_DAEMONS,
+    idle_daemon_counts: bool,
+) -> list[str]:
+    """Combine /proc device holders with PipeWire capture stream clients.
+
+    WirePlumber keeps cameras open even when no client is filming, so
+    idle_daemon_counts=False for cameras: only direct V4L2 apps or active
+    PipeWire Stream/Input/Video streams light the camera indicator.
+    PipeWire opens a capture PCM only to capture, so idle_daemon_counts=True
+    for microphones while named streams replace the generic daemon name.
+    """
+    direct = [n for n in holding if n and n not in daemons]
+    has_daemon = any(n in daemons for n in holding)
+    result = list(direct)
+    if streams:
+        result.extend(streams)
+    elif has_daemon and idle_daemon_counts:
+        result.extend(n for n in holding if n in daemons)
+    return sorted(set(result))
+
+
+def query_pipewire_streams(pw_dump_cmd: list[str] | None = None) -> tuple[list[str], list[str]]:
+    cmd = pw_dump_cmd
+    if cmd is None:
+        pw = shutil.which("pw-dump")
+        if not pw:
+            return [], []
+        cmd = [pw]
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return [], []
+    if proc.returncode != 0:
+        return [], []
+    return parse_pipewire_capture_streams(proc.stdout)
+
+
+def geoclue_installed() -> bool:
+    return any(p.exists() for p in GEOCLUE_SYSTEM_PATHS)
+
+
+def parse_geoclue_monitor_line(line: str) -> bool | None:
+    """Extract GeoClue2 Manager.InUse boolean transitions from gdbus monitor output."""
+    match = GEOCLUE_IN_USE_RE.search(line)
+    if not match:
+        return None
+    return match.group(1).lower() == "true"
+
+
+def query_geoclue_in_use(geoclue_cmd: list[str] | None = None) -> bool:
+    """Return True if GeoClue2 Manager.InUse is true (never reads coordinates)."""
+    if geoclue_cmd is not None:
+        cmd = geoclue_cmd
+    else:
+        if not geoclue_installed():
+            return False
+        busctl = shutil.which("busctl")
+        if not busctl:
+            return False
+        cmd = [
+            busctl,
+            "get-property",
+            GEOCLUE_SERVICE,
+            GEOCLUE_MANAGER_PATH,
+            GEOCLUE_MANAGER_IFACE,
+            "InUse",
+        ]
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if proc.returncode != 0:
+        return False
+    out = proc.stdout.strip().lower()
+    return out in ("b true", "true", "1") or out.endswith(" true")
+
+
+def mirror_permission_store(
+    sensor: str,
+    blocked: bool,
+    permission_store_cmd: list[str] | None = None,
+) -> bool:
+    """Mirror global kill switch into org.freedesktop.impl.portal.PermissionStore."""
+    value = "blocked" if blocked else "allowed"
+    if permission_store_cmd is not None:
+        cmd = [*permission_store_cmd, PRIVACY_TABLE, sensor, "all", value]
+    else:
+        busctl = shutil.which("busctl")
+        gdbus = shutil.which("gdbus")
+        if busctl:
+            cmd = [
+                busctl,
+                "--user",
+                "call",
+                PERMISSION_STORE_SERVICE,
+                PERMISSION_STORE_PATH,
+                PERMISSION_STORE_SERVICE,
+                "SetPermission",
+                "sbssas",
+                PRIVACY_TABLE,
+                "true",
+                sensor,
+                "all",
+                "1",
+                value,
+            ]
+        elif gdbus:
+            cmd = [
+                gdbus,
+                "call",
+                "--session",
+                "--dest",
+                PERMISSION_STORE_SERVICE,
+                "--object-path",
+                PERMISSION_STORE_PATH,
+                "--method",
+                f"{PERMISSION_STORE_SERVICE}.SetPermission",
+                PRIVACY_TABLE,
+                "true",
+                sensor,
+                "all",
+                f"['{value}']",
+            ]
+        else:
+            return False
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=3.0,
+            check=False,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def apply_wpctl_mic_mute(
+    blocked: bool,
+    state: dict[str, Any],
+    wpctl_cmd: list[str] | None = None,
+) -> None:
+    """Mute default audio source when mic kill is engaged; unmute only if we muted it."""
+    cmd_base = wpctl_cmd
+    if cmd_base is None:
+        wpctl = shutil.which("wpctl")
+        if not wpctl:
+            return
+        cmd_base = [wpctl]
+    if blocked:
+        try:
+            proc = subprocess.run(
+                [*cmd_base, "set-mute", "@DEFAULT_AUDIO_SOURCE@", "1"],
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+                check=False,
+            )
+            if proc.returncode == 0:
+                state["micMutedByPrivacy"] = True
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    elif state.get("micMutedByPrivacy"):
+        try:
+            subprocess.run(
+                [*cmd_base, "set-mute", "@DEFAULT_AUDIO_SOURCE@", "0"],
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        state["micMutedByPrivacy"] = False
+
+
+def notify_shell() -> None:
+    shell_bin = shutil.which("omarchy-shell")
+    if not shell_bin:
+        return
+    try:
+        subprocess.run(
+            [shell_bin, "-q", "omarchy.privacy", "refresh"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=1.5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def _make_pdeathsig_preexec() -> Any:
+    if not sys.platform.startswith("linux"):
+        return None
+
+    def _set_pdeathsig() -> None:
+        try:
+            libc_name = ctypes.util.find_library("c") or "libc.so.6"
+            libc = ctypes.CDLL(libc_name)
+            libc.prctl(PR_SET_PDEATHSIG, signal.SIGTERM)
+        except OSError:
+            pass
+
+    return _set_pdeathsig
+
+
+class LinuxInotify:
+    """Thin ctypes wrapper around Linux inotify_init1/inotify_add_watch.
+
+    Gracefully reports active=False on non-Linux hosts.
+    """
+
+    def __init__(self) -> None:
+        self.fd: int = -1
+        self.wd_to_path: dict[int, Path] = {}
+        self.path_to_wd: dict[Path, int] = {}
+        self._libc: Any = None
+        if not sys.platform.startswith("linux"):
+            return
+        libc_name = ctypes.util.find_library("c") or "libc.so.6"
+        try:
+            libc = ctypes.CDLL(libc_name, use_errno=True)
+            libc.inotify_init1.argtypes = [ctypes.c_int]
+            libc.inotify_init1.restype = ctypes.c_int
+            libc.inotify_add_watch.argtypes = [
+                ctypes.c_int,
+                ctypes.c_char_p,
+                ctypes.c_uint32,
+            ]
+            libc.inotify_add_watch.restype = ctypes.c_int
+            libc.inotify_rm_watch.argtypes = [ctypes.c_int, ctypes.c_int]
+            libc.inotify_rm_watch.restype = ctypes.c_int
+            fd = libc.inotify_init1(IN_NONBLOCK | IN_CLOEXEC)
+            if fd >= 0:
+                self._libc = libc
+                self.fd = fd
+        except (OSError, AttributeError):
+            self.fd = -1
+
+    @property
+    def active(self) -> bool:
+        return self.fd >= 0
+
+    def add_watch(self, path: Path, mask: int) -> int:
+        if self.fd < 0 or self._libc is None:
+            return -1
+        if path in self.path_to_wd:
+            return self.path_to_wd[path]
+        wd = self._libc.inotify_add_watch(
+            self.fd, os.fsencode(path), ctypes.c_uint32(mask)
+        )
+        if wd >= 0:
+            self.wd_to_path[wd] = path
+            self.path_to_wd[path] = wd
+        return wd
+
+    def read_events(self) -> list[tuple[Path, int, str]]:
+        if self.fd < 0:
+            return []
+        events: list[tuple[Path, int, str]] = []
+        while True:
+            try:
+                buf = os.read(self.fd, 8192)
+            except BlockingIOError:
+                break
+            except OSError:
+                break
+            if not buf:
+                break
+            offset = 0
+            while offset + INOTIFY_EVENT_HDR.size <= len(buf):
+                wd, mask, _cookie, name_len = INOTIFY_EVENT_HDR.unpack_from(
+                    buf, offset
+                )
+                offset += INOTIFY_EVENT_HDR.size
+                raw_name = buf[offset : offset + name_len]
+                offset += name_len
+                name = raw_name.split(b"\x00", 1)[0].decode("utf-8", errors="replace")
+                watched = self.wd_to_path.get(wd)
+                if watched is not None:
+                    events.append((watched, mask, name))
+        return events
+
+    def close(self) -> None:
+        if self.fd >= 0:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+            self.fd = -1
+        self.wd_to_path.clear()
+        self.path_to_wd.clear()
+
+
+class PrivacyMonitor:
+    """Combines kernel inotify open counts, /proc fd holders, PipeWire, and GeoClue2."""
+
+    def __init__(
+        self,
+        *,
+        dev_root: Path = Path("/dev"),
+        proc_root: Path = Path("/proc"),
+        state_dir: Path | None = None,
+        runtime_file: Path | None = None,
+        pw_dump_cmd: list[str] | None = None,
+        geoclue_cmd: list[str] | None = None,
+        geoclue_monitor_cmd: list[str] | None = None,
+        permission_store_cmd: list[str] | None = None,
+        wpctl_cmd: list[str] | None = None,
+        use_pipewire: bool = True,
+    ) -> None:
+        self.dev_root = dev_root
+        self.proc_root = proc_root
+        self.state_dir = state_dir or default_state_dir()
+        self.runtime_file = (
+            runtime_file if runtime_file is not None else default_runtime_file()
+        )
+        self.pw_dump_cmd = pw_dump_cmd
+        self.geoclue_cmd = geoclue_cmd
+        self.geoclue_monitor_cmd = geoclue_monitor_cmd
+        self.permission_store_cmd = permission_store_cmd
+        self.wpctl_cmd = wpctl_cmd
+        self.use_pipewire = use_pipewire
+        self.open_counts: dict[str, int] = {}
+        self.inotify = LinuxInotify()
+        self._watched_dirs: set[Path] = set()
+        self._geoclue_in_use: bool | None = None
+
+    def _watch_state_tree(self) -> None:
+        if not self.inotify.active:
+            return
+        if self.state_dir.is_dir():
+            self.inotify.add_watch(
+                self.state_dir,
+                IN_CREATE | IN_DELETE | IN_MOVED_TO | IN_CLOSE_WRITE,
+            )
+            self._watched_dirs.add(self.state_dir)
+            return
+        # Watch the nearest existing ancestor so creating state_dir later wakes us.
+        cur = self.state_dir.parent
+        while cur != cur.parent and not cur.is_dir():
+            cur = cur.parent
+        if cur.is_dir():
+            self.inotify.add_watch(cur, IN_CREATE | IN_MOVED_TO)
+            self._watched_dirs.add(cur)
+
+    def setup_watches(self) -> None:
+        if not self.inotify.active:
+            return
+        nodes = discover_device_nodes(self.dev_root)
+        for _kind, node_path in nodes:
+            self.inotify.add_watch(
+                node_path, IN_OPEN | IN_CLOSE_WRITE | IN_CLOSE_NOWRITE
+            )
+        for watch_dir in (self.dev_root, self.dev_root / "snd"):
+            if watch_dir.is_dir():
+                self.inotify.add_watch(watch_dir, IN_CREATE | IN_DELETE)
+                self._watched_dirs.add(watch_dir)
+        self._watch_state_tree()
+
+        watched_set = {str(p) for _, p in nodes}
+        self.open_counts.clear()
+        for _pid, _comm, target in scan_proc_holders(self.proc_root, watched_set):
+            self.open_counts[target] = self.open_counts.get(target, 0) + 1
+
+    def process_inotify_events(self) -> bool:
+        if not self.inotify.active:
+            return False
+        events = self.inotify.read_events()
+        if not events:
+            return False
+        changed = False
+        for watched, mask, name in events:
+            if watched in self._watched_dirs:
+                if (mask & IN_CREATE) and (
+                    CAMERA_DEV_RE.match(name) or MIC_DEV_RE.match(name)
+                ):
+                    self.inotify.add_watch(
+                        watched / name, IN_OPEN | IN_CLOSE_WRITE | IN_CLOSE_NOWRITE
+                    )
+                    changed = True
+                elif watched == self.state_dir and name == "kill.json":
+                    changed = True
+                elif self.state_dir not in self._watched_dirs and watched not in (
+                    self.dev_root,
+                    self.dev_root / "snd",
+                ):
+                    self._watch_state_tree()
+                    if self.state_dir.is_dir():
+                        changed = True
+                elif mask & (IN_CREATE | IN_DELETE) and watched in (
+                    self.dev_root,
+                    self.dev_root / "snd",
+                ):
+                    if CAMERA_DEV_RE.match(name) or MIC_DEV_RE.match(name):
+                        changed = True
+                continue
+            key = str(watched)
+            if mask & IN_OPEN:
+                self.open_counts[key] = self.open_counts.get(key, 0) + 1
+                changed = True
+            if mask & (IN_CLOSE_WRITE | IN_CLOSE_NOWRITE):
+                self.open_counts[key] = max(0, self.open_counts.get(key, 0) - 1)
+                changed = True
+        return changed
+
+    def snapshot(self, *, query_geoclue: bool = True) -> dict[str, Any]:
+        nodes = discover_device_nodes(self.dev_root)
+        kind_by_path = {str(p): kind for kind, p in nodes}
+        holders = scan_proc_holders(self.proc_root, set(kind_by_path))
+
+        cam_holding = [
+            comm for _pid, comm, target in holders if kind_by_path.get(target) == "camera"
+        ]
+        mic_holding = [
+            comm
+            for _pid, comm, target in holders
+            if kind_by_path.get(target) == "microphone"
+        ]
+
+        if self.use_pipewire:
+            pw_cam_streams, pw_mic_streams = query_pipewire_streams(self.pw_dump_cmd)
+        else:
+            pw_cam_streams, pw_mic_streams = [], []
+
+        camera_users = resolve_users(
+            cam_holding, pw_cam_streams, idle_daemon_counts=False
+        )
+        mic_users = resolve_users(
+            mic_holding, pw_mic_streams, idle_daemon_counts=True
+        )
+
+        # Unreadable root capture holders still light the mic indicator via inotify open count.
+        mic_counted = any(
+            kind == "microphone" and self.open_counts.get(str(path), 0) > 0
+            for kind, path in nodes
+        )
+        camera_active = bool(camera_users)
+        mic_active = bool(mic_users) or mic_counted
+
+        if self._geoclue_in_use is not None:
+            gps_active = self._geoclue_in_use
+        elif query_geoclue:
+            gps_active = query_geoclue_in_use(self.geoclue_cmd)
+        else:
+            gps_active = False
+        gps_users = ["geoclue"] if gps_active else []
+
+        kill_state = read_kill_state(self.state_dir)
+
+        return {
+            "camera": camera_active,
+            "microphone": mic_active,
+            "gps": gps_active,
+            "cameraUsers": camera_users,
+            "microphoneUsers": mic_users,
+            "gpsUsers": gps_users,
+            "cameraBlocked": bool(kill_state["camera"]),
+            "microphoneBlocked": bool(kill_state["microphone"]),
+            "inotifyActive": self.inotify.active,
+        }
+
+    def publish_runtime(self, state: dict[str, Any]) -> None:
+        if self.runtime_file is None:
+            return
+        try:
+            atomic_write_json(self.runtime_file, state, mode=0o600)
+        except OSError:
+            pass
+
+    def set_kill(
+        self, sensor: str, blocked: bool, *, notify: bool = True
+    ) -> dict[str, Any]:
+        if sensor not in VALID_SENSORS:
+            raise ValueError(f"unsupported sensor: {sensor}")
+        kill_state = read_kill_state(self.state_dir)
+        kill_state[sensor] = bool(blocked)
+        if sensor == "microphone":
+            apply_wpctl_mic_mute(bool(blocked), kill_state, self.wpctl_cmd)
+        write_kill_state(self.state_dir, kill_state)
+        mirror_permission_store(sensor, bool(blocked), self.permission_store_cmd)
+        snap = self.snapshot()
+        self.publish_runtime(snap)
+        if notify:
+            notify_shell()
+        return snap
+
+    def sync_kills(self, *, notify: bool = True) -> dict[str, Any]:
+        kill_state = read_kill_state(self.state_dir)
+        for sensor in VALID_SENSORS:
+            mirror_permission_store(
+                sensor, bool(kill_state[sensor]), self.permission_store_cmd
+            )
+        if kill_state["microphone"]:
+            apply_wpctl_mic_mute(True, kill_state, self.wpctl_cmd)
+            write_kill_state(self.state_dir, kill_state)
+        snap = self.snapshot()
+        self.publish_runtime(snap)
+        if notify:
+            notify_shell()
+        return snap
+
+    def _start_geoclue_monitor(self) -> subprocess.Popen[str] | None:
+        if self.geoclue_monitor_cmd is not None:
+            cmd = self.geoclue_monitor_cmd
+        else:
+            if not geoclue_installed():
+                return None
+            gdbus = shutil.which("gdbus")
+            if not gdbus:
+                return None
+            cmd = [
+                gdbus,
+                "monitor",
+                "--system",
+                "--dest",
+                GEOCLUE_SERVICE,
+                "--object-path",
+                GEOCLUE_MANAGER_PATH,
+            ]
+        try:
+            return subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+                preexec_fn=_make_pdeathsig_preexec(),
+            )
+        except OSError:
+            return None
+
+    def watch(self, *, once: bool = False) -> int:
+        self.setup_watches()
+        stop = False
+        wake_r, wake_w = os.pipe()
+        os.set_blocking(wake_r, False)
+        os.set_blocking(wake_w, False)
+
+        def _stop(_signum: int, _frame: object) -> None:
+            nonlocal stop
+            stop = True
+            try:
+                os.write(wake_w, b"\x00")
+            except OSError:
+                pass
+
+        prev_term = signal.signal(signal.SIGTERM, _stop)
+        prev_int = signal.signal(signal.SIGINT, _stop)
+
+        # Query GeoClue2 once at startup when present, then follow live signals
+        # without spawning any subprocess while idle.
+        self._geoclue_in_use = query_geoclue_in_use(self.geoclue_cmd)
+        geoclue_proc = None if once else self._start_geoclue_monitor()
+        geoclue_fd = (
+            geoclue_proc.stdout.fileno()
+            if geoclue_proc is not None and geoclue_proc.stdout is not None
+            else -1
+        )
+        geoclue_buf = ""
+        last_line = ""
+
+        def emit_if_changed(*, force: bool = False) -> None:
+            nonlocal last_line
+            snap = self.snapshot(query_geoclue=False)
+            line = json.dumps(snap, sort_keys=True, separators=(",", ":"))
+            if line != last_line or force:
+                self.publish_runtime(snap)
+                sys.stdout.write(line + "\n")
+                sys.stdout.flush()
+                last_line = line
+
+        try:
+            emit_if_changed(force=once)
+            while not stop and not once:
+                event_fds: list[int] = []
+                if self.inotify.active:
+                    event_fds.append(self.inotify.fd)
+                if geoclue_fd >= 0:
+                    event_fds.append(geoclue_fd)
+
+                if not event_fds and self.geoclue_monitor_cmd is not None:
+                    break
+
+                read_fds = [wake_r, *event_fds]
+                try:
+                    readable, _, _ = select.select(read_fds, [], [])
+                except InterruptedError:
+                    continue
+                except OSError:
+                    break
+
+                if wake_r in readable:
+                    try:
+                        os.read(wake_r, 64)
+                    except OSError:
+                        pass
+                    if stop:
+                        break
+
+                if self.inotify.active and self.inotify.fd in readable:
+                    # Coalesce burst opens/closes (libcamera opens multiple nodes).
+                    time.sleep(0.08)
+                    if self.process_inotify_events():
+                        emit_if_changed()
+
+                if geoclue_fd >= 0 and geoclue_fd in readable:
+                    try:
+                        chunk = os.read(geoclue_fd, 4096)
+                    except OSError:
+                        chunk = b""
+                    if not chunk:
+                        geoclue_fd = -1
+                    else:
+                        geoclue_buf += chunk.decode("utf-8", errors="replace")
+                        while "\n" in geoclue_buf:
+                            raw_line, geoclue_buf = geoclue_buf.split("\n", 1)
+                            val = parse_geoclue_monitor_line(raw_line)
+                            if val is not None and val != self._geoclue_in_use:
+                                self._geoclue_in_use = val
+                                emit_if_changed()
+        finally:
+            signal.signal(signal.SIGTERM, prev_term)
+            signal.signal(signal.SIGINT, prev_int)
+            for fd in (wake_r, wake_w):
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+            if geoclue_proc is not None:
+                try:
+                    geoclue_proc.terminate()
+                    geoclue_proc.wait(timeout=1.0)
+                except (OSError, subprocess.TimeoutExpired):
+                    try:
+                        geoclue_proc.kill()
+                    except OSError:
+                        pass
+            self.inotify.close()
+        return 0
+
+
+def parse_cmd_override(value: str | None) -> list[str] | None:
+    if not value:
+        return None
+    return shlex.split(value)
+
+
+def format_human_status(snap: dict[str, Any]) -> str:
+    def sensor_line(label: str, active: bool, users: list[str], blocked: bool | None = None) -> str:
+        if blocked:
+            return f"{label}: blocked"
+        if active:
+            suffix = f" ({', '.join(users)})" if users else ""
+            return f"{label}: active{suffix}"
+        return f"{label}: idle"
+
+    return "\n".join(
+        [
+            sensor_line("camera", bool(snap["camera"]), snap.get("cameraUsers", []), bool(snap["cameraBlocked"])),
+            sensor_line("microphone", bool(snap["microphone"]), snap.get("microphoneUsers", []), bool(snap["microphoneBlocked"])),
+            sensor_line("location", bool(snap["gps"]), snap.get("gpsUsers", [])),
+        ]
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="omarchy-privacy",
+        description="Monitor camera/mic/location privacy state and toggle WirePlumber kills.",
+    )
+    parser.add_argument(
+        "cmd",
+        nargs="?",
+        default="status",
+        choices=("status", "watch", "block", "allow", "toggle", "sync"),
+    )
+    parser.add_argument("sensor", nargs="?", default=None)
+    parser.add_argument("--json", action="store_true", dest="json_output")
+    parser.add_argument("--once", action="store_true")
+    parser.add_argument("--no-pipewire", action="store_true")
+    parser.add_argument("--no-notify", action="store_true")
+    parser.add_argument("--dev-root", type=Path, default=Path("/dev"))
+    parser.add_argument("--proc-root", type=Path, default=Path("/proc"))
+    parser.add_argument("--state-dir", type=Path, default=None)
+    parser.add_argument("--runtime-file", type=Path, default=None)
+    parser.add_argument("--pw-dump-cmd", type=str, default=None)
+    parser.add_argument("--geoclue-cmd", type=str, default=None)
+    parser.add_argument("--geoclue-monitor-cmd", type=str, default=None)
+    parser.add_argument("--permission-store-cmd", type=str, default=None)
+    parser.add_argument("--wpctl-cmd", type=str, default=None)
+    args = parser.parse_args(argv)
+
+    monitor = PrivacyMonitor(
+        dev_root=args.dev_root,
+        proc_root=args.proc_root,
+        state_dir=args.state_dir,
+        runtime_file=args.runtime_file,
+        pw_dump_cmd=parse_cmd_override(args.pw_dump_cmd),
+        geoclue_cmd=parse_cmd_override(args.geoclue_cmd),
+        geoclue_monitor_cmd=parse_cmd_override(args.geoclue_monitor_cmd),
+        permission_store_cmd=parse_cmd_override(args.permission_store_cmd),
+        wpctl_cmd=parse_cmd_override(args.wpctl_cmd),
+        use_pipewire=not args.no_pipewire,
+    )
+
+    if args.cmd == "status":
+        snap = monitor.snapshot()
+        monitor.publish_runtime(snap)
+        if args.json_output:
+            print(json.dumps(snap, sort_keys=True, separators=(",", ":")))
+        else:
+            print(format_human_status(snap))
+        return 0
+
+    if args.cmd == "watch":
+        return monitor.watch(once=args.once)
+
+    if args.cmd == "sync":
+        snap = monitor.sync_kills(notify=not args.no_notify)
+        if args.json_output:
+            print(json.dumps(snap, sort_keys=True, separators=(",", ":")))
+        else:
+            print(format_human_status(snap))
+        return 0
+
+    if args.sensor not in VALID_SENSORS:
+        print(
+            f"omarchy-privacy: {args.cmd} requires 'camera' or 'microphone'",
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.cmd == "block":
+        snap = monitor.set_kill(args.sensor, True, notify=not args.no_notify)
+    elif args.cmd == "allow":
+        snap = monitor.set_kill(args.sensor, False, notify=not args.no_notify)
+    else:
+        current = read_kill_state(monitor.state_dir)
+        snap = monitor.set_kill(
+            args.sensor, not bool(current[args.sensor]), notify=not args.no_notify
+        )
+
+    if args.json_output:
+        print(json.dumps(snap, sort_keys=True, separators=(",", ":")))
+    else:
+        print(format_human_status(snap))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -531,7 +531,7 @@ ShellRoot {
 
   function pluginFirstPartyServiceFor(cacheKey, pluginId, requestedId) {
     var id = String(requestedId || "")
-    var allowed = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
+    var allowed = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.privacy", "omarchy.remote-session", "omarchy.system-update"]
     if (allowed.indexOf(id) === -1) return null
     var proxyKey = cacheKey + "::" + id
     if (_pluginFirstPartyServiceApis[proxyKey]) return _pluginFirstPartyServiceApis[proxyKey]
@@ -569,6 +569,14 @@ ShellRoot {
       _refresh: function() {
         var target = service()
         if (target && typeof target.refresh === "function") target.refresh()
+      },
+      _toggleCameraBlock: function() {
+        var target = service()
+        if (target && typeof target.toggleCameraBlock === "function") target.toggleCameraBlock()
+      },
+      _toggleMicBlock: function() {
+        var target = service()
+        if (target && typeof target.toggleMicBlock === "function") target.toggleMicBlock()
       }
     })
     if (!api) return null
@@ -599,6 +607,38 @@ ShellRoot {
     api.peers = Qt.binding(function() {
       var target = service()
       return target && Array.isArray(target.peers) ? target.peers : []
+    })
+    api.cameraActive = Qt.binding(function() {
+      var target = service()
+      return target ? target.cameraActive === true : false
+    })
+    api.micActive = Qt.binding(function() {
+      var target = service()
+      return target ? target.micActive === true : false
+    })
+    api.gpsActive = Qt.binding(function() {
+      var target = service()
+      return target ? target.gpsActive === true : false
+    })
+    api.cameraBlocked = Qt.binding(function() {
+      var target = service()
+      return target ? target.cameraBlocked === true : false
+    })
+    api.micBlocked = Qt.binding(function() {
+      var target = service()
+      return target ? target.micBlocked === true : false
+    })
+    api.cameraUsers = Qt.binding(function() {
+      var target = service()
+      return target && Array.isArray(target.cameraUsers) ? target.cameraUsers : []
+    })
+    api.micUsers = Qt.binding(function() {
+      var target = service()
+      return target && Array.isArray(target.micUsers) ? target.micUsers : []
+    })
+    api.gpsUsers = Qt.binding(function() {
+      var target = service()
+      return target && Array.isArray(target.gpsUsers) ? target.gpsUsers : []
     })
     api.updateAvailable = Qt.binding(function() {
       var target = service()
@@ -679,7 +719,7 @@ ShellRoot {
     // property, even though the resulting proxy is otherwise acyclic.
     var firstPartyServices = ({})
     if (barCapabilities) {
-      var serviceIds = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
+      var serviceIds = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.privacy", "omarchy.remote-session", "omarchy.system-update"]
       for (var i = 0; i < serviceIds.length; i++) {
         var serviceId = serviceIds[i]
         firstPartyServices[serviceId] = shell.pluginFirstPartyServiceFor(cacheKey, key, serviceId)

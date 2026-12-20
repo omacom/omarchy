@@ -14,6 +14,14 @@ QtObject {
   property var sourcePlayers: []
   property bool active: false
   property var peers: []
+  property bool cameraActive: false
+  property bool micActive: false
+  property bool gpsActive: false
+  property bool cameraBlocked: false
+  property bool micBlocked: false
+  property var cameraUsers: []
+  property var micUsers: []
+  property var gpsUsers: []
 
   property var _setIdleEnabled: null
   property var _setNightlight: null
@@ -22,6 +30,8 @@ QtObject {
   property var _playerKey: null
   property var _selectPlayer: null
   property var _refresh: null
+  property var _toggleCameraBlock: null
+  property var _toggleMicBlock: null
 
   function setIdleEnabled(value) {
     if (serviceId === "omarchy.idle" && _setIdleEnabled) _setIdleEnabled(!!value)
@@ -49,6 +59,14 @@ QtObject {
   }
 
   function refresh() {
-    if (serviceId === "omarchy.remote-session" && _refresh) _refresh()
+    if ((serviceId === "omarchy.remote-session" || serviceId === "omarchy.privacy") && _refresh) _refresh()
+  }
+
+  function toggleCameraBlock() {
+    if (serviceId === "omarchy.privacy" && _toggleCameraBlock) _toggleCameraBlock()
+  }
+
+  function toggleMicBlock() {
+    if (serviceId === "omarchy.privacy" && _toggleMicBlock) _toggleMicBlock()
   }
 }
