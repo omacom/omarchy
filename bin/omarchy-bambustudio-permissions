@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# omarchy:summary=Make Bambu Studio readable by normal users
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+# bambustudio-bin 02.09.01.70-1 shipped /opt/bambustudio-bin/{bin,resources} as
+# mode 700, so the launcher failed with Permission denied for everyone but root.
+
+root="${OMARCHY_BAMBUSTUDIO_ROOT:-/opt/bambustudio-bin}"
+[[ -d $root ]] || exit 0
+
+as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+as_root chmod -R a+rX "$root"
