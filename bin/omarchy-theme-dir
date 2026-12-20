@@ -7,6 +7,10 @@
 theme="${1:-}"
 
 if [[ $theme == "--packaged-root" ]]; then
+  # A dev-linked checkout can be newer than the installed login bootstrap.
+  if [[ -z ${OMARCHY_PACKAGED_THEMES_PATH:-} && -r $OMARCHY_PATH/default/bash/env-bootstrap ]]; then
+    source "$OMARCHY_PATH/default/bash/env-bootstrap"
+  fi
   printf '%s\n' "${OMARCHY_PACKAGED_THEMES_PATH:-$OMARCHY_PATH/themes}"
   exit 0
 fi
