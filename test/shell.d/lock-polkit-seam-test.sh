@@ -76,6 +76,9 @@ for (const badPath of [
   '/home/user/bin/helper',
   'relative/helper',
   '/usr/lib/../tmp/escape',
+  '/usr/lib/./helper',
+  '/usr/lib//helper',
+  '/usr/bin/',
   '/usr/bin/helper;id',
   '/usr/bin/helper $(whoami)',
   '/etc/omarchy/helper'
@@ -145,8 +148,12 @@ assert(
     lockQml.includes('id: unlockTransitionTimer') &&
     lockQml.includes('interval: 500') &&
     lockQml.includes('omarchy-session-lock-state') &&
+    lockQml.includes('LockPolicy.previewAllowed') &&
+    lockQml.includes('property: "fingerprintScanning"') &&
+    lockQml.includes('property: "fingerprintRejected"') &&
+    lockQml.includes('property: "fingerprintRejectCount"') &&
     lockQml.includes('asynchronous: false'),
-  'lock Service.qml wires first-party lock-view seam, 500ms unlock failsafe, and session lock state'
+  'lock Service.qml wires first-party lock-view seam, preview policy, fingerprint state, 500ms unlock failsafe, and session lock state'
 )
 assert(
   polkitQml.includes('pluginRegistry.firstPartyViewUrl("polkit-view"') &&
@@ -271,6 +278,7 @@ QtObject {
   property bool stdinEnabled: false
   property var stdout: null
   property var stderr: null
+  signal started()
   signal exited(int exitCode, int exitStatus)
   function write(data) {}
   function signal(sig) {}

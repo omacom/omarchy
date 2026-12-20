@@ -744,6 +744,13 @@ Item {
 
       readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
 
+      Component.onDestruction: {
+        if (root.activeLockView === customLockViewLoader.item
+            || root.activeLockView === builtinLockViewLoader.item) {
+          root.activeLockView = null
+        }
+      }
+
       Component {
         id: builtinLockViewComponent
 
@@ -952,11 +959,11 @@ Item {
           if (fingerprintPam.active) fingerprintPam.abort()
           root.fingerprintAuthenticating = false
           var argv = LockPolicy.helperArgv(root.lockPolicy.biometricPolicyHelper, root.lockPolicy.biometricPolicyUseSudo, "primary-success")
-          if (argv.length > 0) {
+          if (argv.length > 0 && !policyPrimaryRecord.running) {
             policyPrimaryRecord.credential = root.pendingPassword
             policyPrimaryRecord.command = argv
             policyPrimaryRecord.running = true
-          } else {
+          } else if (argv.length === 0) {
             root.authenticatingPassword = false
             root.pendingPassword = ""
             root.beginUnlockTransition()
@@ -1267,7 +1274,7 @@ Item {
       if (exitCode === 0) {
         root.beginUnlockTransition()
       } else {
-        root.failureMessage = "Security policy unavailable. Try again."
+        root.failureMessage = I18n.t("lock.policyUnavailable")
         root.logEvent("auth-policy: primary record failed")
         root.runWake()
       }
@@ -1582,6 +1589,9 @@ Item {
     }
 
     function preview(): string {
+      if (!LockPolicy.previewAllowed(root.lockPolicy, function(name) { return Quickshell.env(name) })) {
+        return "preview-disabled"
+      }
       root.refreshBackground()
       root.refreshFingerprintStatus()
       root.previewVisible = true

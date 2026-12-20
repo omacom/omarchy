@@ -12,8 +12,8 @@ function isTrustedHelperPath(value) {
   var p = value.trim()
   if (!/^\/usr\/(lib|bin)\/[A-Za-z0-9._/@+-]+$/.test(p)) return false
   var parts = p.split("/")
-  for (var i = 0; i < parts.length; i++) {
-    if (parts[i] === "..") return false
+  for (var i = 1; i < parts.length; i++) {
+    if (parts[i] === "" || parts[i] === "." || parts[i] === "..") return false
   }
   return true
 }
