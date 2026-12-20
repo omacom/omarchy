@@ -407,6 +407,60 @@ local function watch()
   end)
 end
 
+-- A floating window keeps the size it had on the monitor it left. On a shorter
+-- monitor that size can hang past the bottom, or push the titlebar above the
+-- top bar. Fit it to the monitor it landed on and keep the titlebar in view.
+local function coord(value, key, index)
+  if type(value) ~= "table" then
+    return nil
+  end
+  return value[key] or value[index]
+end
+
+local function fit_floating_window(window)
+  if not window or not window.floating or (window.fullscreen or 0) ~= 0 then
+    return
+  end
+  local monitor = window.monitor
+  if not monitor or not monitor.width then
+    return
+  end
+
+  local area = usable_area(monitor)
+  local titlebar = TITLEBAR_HEIGHT
+  local width = coord(window.size, "x", 1) or 0
+  local height = coord(window.size, "y", 2) or 0
+  local x = coord(window.at, "x", 1) or area.x
+  local y = coord(window.at, "y", 2) or (area.y + titlebar)
+  local new_w = math.min(width, area.width)
+  local new_h = math.min(height, math.max(1, area.height - titlebar))
+  local new_x = math.max(area.x, math.min(x, area.x + area.width - new_w))
+  local new_y = math.max(area.y + titlebar, math.min(y, area.y + area.height - new_h))
+
+  if new_w ~= width or new_h ~= height then
+    hl.dispatch(hl.dsp.window.resize({
+      x = new_w,
+      y = new_h,
+      relative = false,
+      window = window,
+    }))
+  end
+  if new_x ~= x or new_y ~= y then
+    hl.dispatch(hl.dsp.window.move({
+      x = new_x,
+      y = new_y,
+      relative = false,
+      window = window,
+    }))
+  end
+end
+
+hl.on("window.move_to_monitor", function(window)
+  hl.timer(function()
+    fit_floating_window(window)
+  end, { type = "oneshot", timeout = 1 })
+end)
+
 function o.workspace_mode(spec)
   watch()
 
