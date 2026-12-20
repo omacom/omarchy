@@ -1,8 +1,10 @@
 echo "Remove deprecated rocm-smi-lib so btop stops warning on every start"
 
-# btop 1.4.8 initializes ROCm SMI before amdgpu sysfs and prints the
-# deprecation warning whenever rocm-smi-lib is installed. AMD GPU metrics
-# still come from sysfs and amdsmi.
+# Keep the library if another installed package still needs it.
 if omarchy-pkg-present rocm-smi-lib; then
-  omarchy-pkg-drop rocm-smi-lib
+  if pacman -Rs --print rocm-smi-lib >/dev/null 2>&1; then
+    omarchy-pkg-drop rocm-smi-lib
+  else
+    echo "Keeping rocm-smi-lib because pacman could not prepare its removal."
+  fi
 fi
