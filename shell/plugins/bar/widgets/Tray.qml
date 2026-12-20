@@ -209,7 +209,6 @@ BarWidget {
   Process {
     id: registeredTrayProbe
     command: ["busctl", "--user", "get-property", "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher", "RegisteredStatusNotifierItems"]
-    running: true
     stdout: StdioCollector {
       id: registeredTrayOutput
       waitForEnd: true
@@ -219,11 +218,15 @@ BarWidget {
     }
   }
 
-  Timer {
-    interval: 2000
-    running: true
-    repeat: true
-    onTriggered: registeredTrayProbe.running = true
+  function refreshRegisteredTrayItems() {
+    registeredTrayProbe.running = true
+  }
+
+  Component.onCompleted: refreshRegisteredTrayItems()
+
+  Connections {
+    target: SystemTray.items
+    function onValuesChanged() { root.refreshRegisteredTrayItems() }
   }
 
   function bucket(category) {
