@@ -213,9 +213,9 @@ fail() {
 # Cancelling from the panel stops the CLI's login too, and leaves no
 # half-made home behind.
 home=""
-browser=""
+browser_dir=""
 cleanup() {
-  [[ -n $browser ]] && rm -f "$browser"
+  [[ -n $browser_dir ]] && rm -rf "$browser_dir"
   [[ -n $home && -d $home && $home == */.pending/* ]] && rm -rf "$home"
 }
 trap cleanup EXIT
@@ -351,15 +351,19 @@ omarchy-agent-account-dispatch "$harness"
 
 # Your main browser is almost certainly signed in to the account you already
 # have, and a login would quietly reuse it. The CLIs open their login page
-# through $BROWSER, so this points it at a private window instead. Google lets
+# through $BROWSER or xdg-open, so this points both at a wrapper. Google lets
 # you pick an account in your normal browser, so agy skips --private while
 # still restoring HOME and D-Bus for the isolated login.
 login_browser() {
   local flags=()
   [[ $provider == "agy" ]] || flags=(--private)
-  browser=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/omarchy-account-browser.XXXXXX") || fail "$(omarchy-i18n agents.homeFailed)"
+  browser_dir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/omarchy-account-browser.XXXXXX") || fail "$(omarchy-i18n agents.homeFailed)"
+  browser="$browser_dir/xdg-open"
   # A login run with HOME pointed elsewhere (agy's) still opens the person's
-  # own browser, on their own desktop session.
+  # own browser, on their own desktop session. Putting the wrapper on PATH as
+  # xdg-open catches CLIs (like agy) that bypass $BROWSER and call xdg-open,
+  # which would otherwise ignore $HOME's mimeapps.list and launch a blank
+  # browser profile inside the isolated HOME.
   printf '#!/bin/bash\nexport HOME=%q DBUS_SESSION_BUS_ADDRESS=%q\nexec omarchy-launch-browser%s "$1"\n' \
     "$HOME" "${DBUS_SESSION_BUS_ADDRESS:-}" "${flags:+ ${flags[*]}}" >"$browser" || fail "$(omarchy-i18n agents.homeFailed)"
   chmod +x "$browser" || fail "$(omarchy-i18n agents.homeFailed)"
@@ -452,9 +456,8 @@ login() {
   interruptible env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=" "${login_command[@]}" 2>&1
 }
 
-# Signing an account that's already here in again: the primary through the
-# normal browser, an added one through a private window. Its home is never
-# recreated or removed.
+# Renew the primary and Gemini accounts in the normal browser. Other added
+# accounts use a private window.
 if [[ -n $reauth ]]; then
   found=$(omarchy-agent-account-state homes "$provider" | awk -F'\t' -v id="$reauth" '$1 == id || (id == ":primary" && $4 == "1")' | head -1)
   account_home=$(cut -f2 <<<"$found")
@@ -471,18 +474,17 @@ if [[ -n $reauth ]]; then
   where=(env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=")
   [[ $target != "$HOME/.$provider" ]] && where+=("$home_env=$target" "${isolate[@]}")
 
-  if [[ $(cut -f4 <<<"$found") == "1" ]]; then
+  primary=$(cut -f4 <<<"$found")
+  if [[ $primary == "1" || $provider == "agy" ]]; then
     say "$(omarchy-i18n agents.signInAgainBrowser "$name")"
-    interruptible "${where[@]}" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
-  elif [[ $provider == "agy" ]]; then
-    say "$(omarchy-i18n agents.signInAgainBrowser "$name")"
-    login_browser
-    interruptible "${where[@]}" BROWSER="$browser" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
   else
     say "$(omarchy-i18n agents.signInAgainPrivate)"
-    login_browser
-    interruptible "${where[@]}" BROWSER="$browser" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
   fi
+  if [[ $primary != "1" || $provider == "agy" ]]; then
+    login_browser
+    where+=(PATH="$browser_dir:$PATH" BROWSER="$browser")
+  fi
+  interruptible "${where[@]}" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
   if [[ $provider == "claude" || $provider == "agy" ]]; then
     installed=$(omarchy-agent-account-state relogin "$provider" "$(cut -f1 <<<"$found")" "$home" 2>&1) || fail "$installed"
   fi
@@ -547,7 +549,7 @@ EOF
   home=$(omarchy-agent-account-state begin "$provider" "$label" "$$") || fail "$(omarchy-i18n agents.homeFailed)"
 
   login_browser
-  interruptible env BROWSER="$browser" "$home_env=$home" "${isolate[@]}" "${login_command[@]}" 2>&1
+  interruptible env PATH="$browser_dir:$PATH" BROWSER="$browser" "$home_env=$home" "${isolate[@]}" "${login_command[@]}" 2>&1
 
   if account=$(omarchy-agent-account-state register "$provider" "$label" "$home" 2>&1); then
     home=""

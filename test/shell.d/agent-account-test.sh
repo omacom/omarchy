@@ -156,12 +156,19 @@ esac
 SH
 
 # agy signs in to the keyring when it can reach one, else to a file in its
-# HOME, opening its page through $BROWSER as the real one does, and writes
+# HOME, opening its page through xdg-open as the real one does, and writes
 # what agy 1.6 does: the account's email beside its token, no id_token.
+cat >"$mock_bin/xdg-open" <<'SH'
+#!/bin/bash
+printf 'unexpected xdg-open %s\n' "$*" >>"$OMARCHY_TEST_BROWSER_LOG"
+exit 1
+SH
+
 cat >"$mock_bin/agy" <<'SH'
 #!/bin/bash
 [[ $1 == "login" ]] || exit 0
-[[ -n ${BROWSER:-} ]] && "$BROWSER" "https://accounts.google.com/o/oauth2/auth"
+# Real agy invokes xdg-open directly rather than $BROWSER.
+[[ ${DBUS_SESSION_BUS_ADDRESS:-} == "disabled:" ]] && xdg-open "https://accounts.google.com/o/oauth2/auth"
 [[ -n ${OMARCHY_TEST_LOGIN_UUID:-} ]] || exit 1
 payload=$(printf '{"auth_method":"consumer","id_token_email":"%s","token":{"access_token":"at-%s","refresh_token":"rt-%s"}}' "${OMARCHY_TEST_LOGIN_EMAIL:-agy@example.com}" "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_UUID")
 # Like agy 1.6, it saves to a file of its own name, beside the older one.
@@ -1196,6 +1203,14 @@ pass "any account can be removed, the primary handing its role on"
   [[ -z $(omarchy-agent-account-state home agy) && ! -e $OMARCHY_TEST_KEYRING.antigravity-unified ]] ||
     fail "agy still starts in the person's own HOME, and no keyring entry agy doesn't use appears"
   pass "an added Gemini account signs in through the normal browser and becomes the one agy uses"
+
+  : >"$OMARCHY_TEST_BROWSER_LOG"
+  : >"$OMARCHY_TEST_BROWSER_LOG.home"
+  OMARCHY_TEST_LOGIN_UUID=g-main OMARCHY_TEST_LOGIN_EMAIL=main@example.com omarchy-agent-account-add --reauth :primary agy </dev/null >/dev/null
+  grep -qx -- "https://accounts.google.com/o/oauth2/auth" "$OMARCHY_TEST_BROWSER_LOG" && grep -qx "$HOME" "$OMARCHY_TEST_BROWSER_LOG.home" ||
+    fail "renewing the primary Gemini account signs in through the normal browser opened as the person" "$(cat "$OMARCHY_TEST_BROWSER_LOG" "$OMARCHY_TEST_BROWSER_LOG.home")"
+  grep -q at-g-work "$keyring" || fail "renewing the primary Gemini account leaves the seated account alone"
+  pass "renewing the primary Gemini account opens the normal browser"
 
   if OMARCHY_TEST_LOGIN_UUID=g-work OMARCHY_TEST_LOGIN_EMAIL=work@example.com omarchy-agent-account-add agy Again </dev/null >/dev/null 2>&1; then
     fail "the same Google account isn't added twice"
