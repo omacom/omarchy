@@ -135,7 +135,11 @@ local pip_titles = {
   "畫中畫", -- zh-HK
   "화면 속 화면", -- ko
 }
-o.window({ title = "^(" .. table.concat(pip_titles, "|") .. ")$" }, { tag = "+pip" })
+-- Chromium web apps can have the same title as the overlay.
+o.window({
+  initial_class = "negative:^chrome-.*",
+  title = "^(" .. table.concat(pip_titles, "|") .. ")$",
+}, { tag = "+pip" })
 o.window({ tag = "pip" }, {
   float = true,
   pin = true,
