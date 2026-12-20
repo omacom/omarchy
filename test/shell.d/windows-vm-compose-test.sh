@@ -4,6 +4,41 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+export PATH="$ROOT/bin:$PATH"
+if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
+  (
+    architecture_tmp=$(mktemp -d)
+    trap 'rm -rf "$architecture_tmp"' EXIT
+    export OMARCHY_WINDOWS_DIR="$architecture_tmp"
+    mkdir "$architecture_tmp/bin"
+    printf '#!/bin/bash\nprintf "%%s\\n" "$TEST_MACHINE"\n' >"$architecture_tmp/bin/uname"
+    chmod +x "$architecture_tmp/bin/uname"
+    export PATH="$architecture_tmp/bin:$ROOT/bin:$PATH"
+    export TEST_MACHINE=armv7l
+
+    output=$("$ROOT/bin/omarchy-windows-vm" --help 2>&1) &&
+      fail "Windows VM refuses CPUs without a native guest"
+    [[ $output == *"needs an x86_64 or aarch64 machine"* ]] ||
+      fail "Windows VM explains which host CPUs it supports" "$output"
+
+    export TEST_MACHINE=aarch64
+    set -- help
+    source "$ROOT/bin/omarchy-windows-vm" >/dev/null
+    EXPECTED_STORAGE="$architecture_tmp/storage"
+    EXPECTED_SHARED="$architecture_tmp/shared"
+
+    write_compose_atomically 4G 2 64G alice test UTC
+    [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host" ]] ||
+      fail "Windows VM on aarch64 omits the x86 RTC option"
+
+    export TEST_MACHINE=x86_64
+    write_compose_atomically 4G 2 64G alice test UTC
+    [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host,driftfix=slew" ]] ||
+      fail "Windows VM on x86_64 keeps RTC drift correction"
+  )
+  pass "Windows VM writes architecture-specific RTC arguments for native guests"
+fi
+
 # Exercise x86 behaviour on every host, including the checks before namespaces.
 export OMARCHY_WINDOWS_TEST_BIN=${OMARCHY_WINDOWS_TEST_BIN:-$(mktemp -d)}
 trap 'rm -rf "$OMARCHY_WINDOWS_TEST_BIN"' EXIT
@@ -277,7 +312,6 @@ TMPDIR=$(mktemp -d)
 export OMARCHY_WINDOWS_DIR="$TMPDIR/win"
 export HOME="$TMPDIR/home"
 mkdir -p "$HOME"
-
 
 set -- help
 source "$ROOT/bin/omarchy-windows-vm" >/dev/null 2>&1

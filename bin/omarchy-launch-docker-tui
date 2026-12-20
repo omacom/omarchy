@@ -3,4 +3,9 @@
 # omarchy:summary=Open the Docker TUI (lazydocker) for rootless development containers
 # omarchy:hidden=true
 
-exec lazydocker
+source "$OMARCHY_PATH/default/docker/rootless/client.sh" || exit 1
+if (( rootless )); then
+  exec lazydocker
+else
+  exec sudo /usr/bin/env DOCKER_HOST="$DOCKER_HOST" /usr/bin/lazydocker
+fi

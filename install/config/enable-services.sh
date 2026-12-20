@@ -1,20 +1,21 @@
 # Enable services only. Installs are followed by reboot, so don't start/reload
 # daemons mid-install. UFW and hardware-gated services stay in their own scripts.
-# Kill one runaway app scope (systemd-oomd.service) instead of letting reclaim
-# thrashing take the whole session down; [Install] pulls in systemd-oomd.socket
-# via Also=. omarchy-shutdown-ramfs.timer builds /run/initramfs in the
-# background after boot so shutdown skips mkinitcpio.
-# The root-owned Docker socket is reserved for authenticated Windows VM
-# operations. Development Docker is initialized separately for each user.
+# CUPS and Docker are socket-activated so neither daemon stays resident until
+# needed. Kill one runaway app scope (systemd-oomd.service) instead of letting
+# reclaim thrashing take the whole session down; [Install] pulls in
+# systemd-oomd.socket via Also=. omarchy-shutdown-ramfs.timer builds
+# /run/initramfs in the background after boot so shutdown skips mkinitcpio.
+# Only authenticated Windows operations use the system Docker socket after
+# migration. Development Docker is initialized separately for each user.
 systemctl enable \
-  cups.service \
+  cups.socket \
+  cups.path \
   avahi-daemon.service \
   linux-modules-cleanup.service \
   docker.socket \
   systemd-resolved.service \
   NetworkManager.service \
   power-profiles-daemon.service \
-  sddm.service \
   systemd-oomd.service \
   omarchy-shutdown-ramfs.timer
 

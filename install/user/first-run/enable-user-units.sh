@@ -13,7 +13,7 @@ set -euo pipefail
 omarchy-input-method configure --defaults || echo "Input method defaults deferred; run omarchy setup input after login." >&2
 
 # Enable one at a time without reloading on every call: given a list, systemctl
-# enables none of it when it cannot find one unit, while 7 separate reloads
+# enables none of it when it cannot find one unit, while 8 separate reloads
 # stall the user manager during first-login startup.
 units=(
   bt-agent.service
@@ -22,8 +22,10 @@ units=(
   omarchy-sleep-lock.service
   docker.service
   omarchy-migrate-notify.service
+  omarchy-boot-notify.service
   omarchy-fcitx5.service
   omarchy-crash-watch.service
+  omarchy-clock-resync.timer
 )
 
 failed=0
