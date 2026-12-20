@@ -142,6 +142,17 @@ PanelWindow {
   }
 
   Connections {
+    target: Commons.Screens
+    function onSawRealScreenChanged() {
+      if (!window.shown || window.remapping) return
+      var candidate = window.screen
+      if (candidate && Quickshell.screens.indexOf(candidate) >= 0 && candidate.name === "FALLBACK") {
+        window.remap()
+      }
+    }
+  }
+
+  Connections {
     target: Quickshell
     function onScreensChanged() {
       window.closeRecoveryAttempted = false

@@ -228,6 +228,7 @@ const shownHandler = /onShownChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const scaleHandler = /onDevicePixelRatioChanged: ([^\n]+)/.exec(overlay)[1]
 const remapBody = /function remap\(\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const closedBody = /onClosed: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const firstRealScreenBody = /function onSawRealScreenChanged\(\) \{([\s\S]*?)\n    \}/.exec(overlay)[1]
 const screensChangedBody = /function onScreensChanged\(\) \{([\s\S]*?)\n    \}/.exec(overlay)[1]
 
 let refreshed = 0
@@ -238,6 +239,7 @@ const runShown = new Function('window', 'Hyprland', `with (window) { ${shownHand
 const runScale = new Function('shown', 'Hyprland', scaleHandler)
 const runRemap = new Function('window', 'Qt', `with (window) { ${remapBody} }`)
 const runClosed = new Function('window', `with (window) { ${closedBody} }`)
+const runFirstRealScreen = new Function('window', 'Quickshell', firstRealScreenBody)
 const runScreensChanged = new Function('window', screensChangedBody)
 
 const win = {
@@ -353,6 +355,18 @@ win.focusConfirmed = false
 runScreensChanged(win)
 assert(!win.remapping && pending.length === 0,
   'connecting another screen does not move an overlay that already revealed')
+
+win.screen = fallbackOutput
+runFirstRealScreen(win, { screens: [fallbackOutput, screen] })
+assert(win.remapping && pending.length === 1,
+  'the first real output remaps an already-visible overlay off FALLBACK')
+pending.shift()()
+
+win.screen = danglingScreen
+runFirstRealScreen(win, { screens: [screen] })
+assert(!win.remapping && pending.length === 0,
+  'an already-removed FALLBACK output is left to the compositor close handler')
+assertEqual(danglingReads, 0, 'remapping never reads a removed screen')
 
 // Moving an open menu to another output drops the old output's layout.
 const menuQml = read('shell/plugins/menu/Menu.qml')
