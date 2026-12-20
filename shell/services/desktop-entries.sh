@@ -31,7 +31,7 @@ collect_dir() {
   done < <(find "$dir" -type f -name '*.desktop' -print0 2>/dev/null | sort -z)
 }
 
-collect_dir "$HOME/.local/share/applications"
+collect_dir "${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 
 IFS=":" read -ra data_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 for data_dir in "${data_dirs[@]}"; do
