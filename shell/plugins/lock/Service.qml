@@ -55,6 +55,7 @@ Item {
   // While the lock has the displays off no new attempt starts, so the reader
   // isn't held awake all night; any wake starts it again.
   property bool fingerprintPaused: false
+  property int wakeCommitTick: 0
   // The sleep watch is stopped while paused, so a sleep seen after the
   // pre-suspend lock request is marked here instead.
   property bool fingerprintSleptWhilePaused: false
@@ -294,7 +295,7 @@ Item {
     idleBlankTimer.restart()
   }
 
-  function runWake(delayMs) {
+  function runWake(delayMs, forceFrameCommit) {
     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
@@ -302,7 +303,13 @@ Item {
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
     if (!wakeProcess.running) wakeProcess.running = true
-    if (lockRequested) armBlankTimer(delayMs)
+    if (lockRequested) {
+      armBlankTimer(delayMs)
+      if (forceFrameCommit || fingerprintPaused) {
+        wakeCommitTick += 1
+        wakeCommitTimer.restart()
+      }
+    }
     resumeFingerprint()
     nudgeFingerprint()
   }
@@ -651,6 +658,13 @@ Item {
         onWakeRequested: root.runWake()
       }
 
+      // Force a fresh Wayland/DRM frame commit on wake (recovers msm DPU
+      // enc40 frame_done_timeout without a full DPMS modeset).
+      Rectangle {
+        width: 1
+        height: 1
+        color: (root.wakeCommitTick % 2) ? "#01000000" : "#02000000"
+      }
     }
   }
 
@@ -952,6 +966,15 @@ Item {
   }
 
   Timer {
+    id: wakeCommitTimer
+    interval: 250
+    repeat: false
+    onTriggered: {
+      if (root.lockRequested) root.wakeCommitTick += 1
+    }
+  }
+
+  Timer {
     id: idleBlankTimer
     readonly property int idleMs: 5000
     // A resume reaches this as soon as the kernel thaws, seconds before the
@@ -1177,7 +1200,7 @@ Item {
 
     function wake(): string {
       if (!root.currentlyLocked()) return "unlocked"
-      root.runWake()
+      root.runWake(idleBlankTimer.resumeMs, true)
       return "ok"
     }
 

@@ -38,7 +38,8 @@ const state = {
   fingerprintRetryDueMs: Date.now() - 1000, fingerprintRetryBackoffMs: 250,
   fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0,
   fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
-  fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), idleBlankTimer: timer(),
+  wakeCommitTick: 0,
+  fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), wakeCommitTimer: timer(), idleBlankTimer: timer(),
   wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
   isIdle: true
 }
@@ -106,6 +107,33 @@ state.wakeProcess.running = false
 input(false)
 assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unlocking cannot resume fingerprint')
 assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
+
+// Ordinary activity on a lit screen must not keep requesting new frames.
+state.lockRequested = true
+state.fingerprintPaused = false
+state.wakeCommitTick = 0
+state.wakeCommitTimer.restarts = 0
+state.wakeCommitTimer.stop()
+state.runWake()
+state.runWake()
+assertEqual(state.wakeCommitTick, 0, 'ordinary activity on a lit lock requests no extra frames')
+assert(!state.wakeCommitTimer.running, 'ordinary activity does not schedule a follow-up frame')
+
+// The lid-open IPC entry point still arms the resume window and requests frames.
+state.currentlyLocked = () => state.lockRequested
+const ipcWake = bodyAfter(qml, 'function wake(): string')
+assertEqual(vm.runInContext('(function() {' + ipcWake + '})()', context), 'ok', 'locked IPC wake succeeds')
+assertEqual(state.idleBlankTimer.interval, state.resumeMs, 'IPC wake sets the full resumeMs blank window')
+assertEqual(state.wakeCommitTick, 1, 'IPC wake requests an immediate frame')
+assert(state.wakeCommitTimer.running && state.wakeCommitTimer.restarts === 1, 'IPC wake schedules the follow-up frame')
+const repaintTimer = qml.slice(qml.indexOf('id: wakeCommitTimer'))
+vm.runInContext(bodyAfter(repaintTimer, 'onTriggered:'), context)
+assertEqual(state.wakeCommitTick, 2, 'the follow-up timer requests a second frame')
+
+state.pauseFingerprint()
+state.runWake()
+assertEqual(state.wakeCommitTick, 3, 'waking a blanked lock with input requests a frame')
+assert(!state.fingerprintPaused, 'the blanked input wake still resumes the reader')
 JS
 
 # Exercise the real PAM message and idle-blank handlers from Service.qml:
