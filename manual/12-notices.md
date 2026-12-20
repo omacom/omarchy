@@ -4,7 +4,7 @@ Notifications from apps and from Omarchy itself land in the top-right corner of 
 
 ## Notifications
 
-Notifications from the same app or site stack into a deck, so a chatty Slack channel doesn't push your build failure off the screen. Hover a deck to fan it out; nothing new slides in under your pointer while you're reading. Click a card to jump to where it came from. Right-click, middle-click, or hit the ✕ to dismiss it.
+Notifications from the same app or site stack into a deck, so a chatty Slack channel doesn't push your build failure off the screen. Hover a deck to fan it out; nothing new slides in under your pointer while you're reading. Click a card to jump to where it came from. Right-click, middle-click, or click the ✕ to dismiss it. The whole top corner around the ✕ counts, and it lights up as a button as soon as your pointer is anywhere in that corner, so you can click down a stack as fast as you like without opening anything by accident.
 
 Cards offer what they carry: _Copy code_ for verification codes (kept out of [clipboard history](11-unified-clipboard-history.md) and cleared after a minute), plus any buttons the app provides. Links in a notification's text open when clicked.
 

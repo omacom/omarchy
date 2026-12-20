@@ -14,6 +14,7 @@ The shell is the notification daemon: `shell/plugins/notifications/Service.qml` 
 | `Security.js` | URL policy, bounds, the sender image path policy, the `omarchy-exec-argv` and glyph checks |
 | `Icons.js` | The names a card's icon may go by: site names, symbolic icons |
 | `Layout.js` | Pure deck layout: rows in, placements out |
+| `Gesture.js` | Pointer geometry: which card a click is for, the close corner, the click guard |
 | `Delivery.js` | Quiet rules, ephemeral rules, bar clearance |
 
 The JS modules also load in Node: `test/shell.d/notifications-test.sh` covers them without a compositor, along with the startup cleanup.
@@ -30,7 +31,13 @@ The surface is one fixed-width `WlrLayer.Overlay` window per output (namespace `
 
 ## Toast lifecycle
 
-A card stays at least 5s (low), 8s (normal), or until dismissed (critical), stretched up to 30s by a longer `expire_timeout`. Its time pauses while the deck is open; a content update restarts it. Left-click activates; right-click, middle-click, or the close mark on hover dismisses.
+A card stays at least 5s (low), 8s (normal), or until dismissed (critical), stretched up to 30s by a longer `expire_timeout`. Its time pauses while the deck is open; a content update restarts it. Left-click activates; right-click, middle-click, or a click in the card's close corner dismisses.
+
+## Pointer
+
+Cards take no clicks of their own; only their buttons and links do. Every other click on a deck lands on one `MouseArea` under the cards, which picks the card by where the cards are going (`Gesture.keyAt` over the target placements), not by whichever card is passing under the pointer mid-move. After a dismissal the cards below slide up under a still pointer, so a quick second click in the same corner closes the card sliding into it.
+
+The ✕ shows on a hovered card as a plain mark. While the pointer is anywhere in the card's close corner (`Gesture.closeZone`), from just before the face to the card's top and trailing edges and mirrored in a right-to-left language, a square face fades in behind it, drawn as the kit's hovered button (the theme's hover-cursor fill and border, as `Ui/Button` uses), so the button shows exactly where a click closes. The face is drawn a little smaller (`closeFaceSize`) than the square the corner is measured from (`closeSize`), so the target reaches past the outline. Held down, it shrinks a little, like the kit's buttons. The corner is judged at the card's target place too, so what lights up is what a click there closes. Within 450ms of the pointer closing a card (by its corner, its body or one of its buttons), a click within 24px of the same spot neither opens a card nor presses a button, since it was meant for the card that left; a click in a close corner still closes.
 
 A click tries, in order: the card's `omarchy-exec-argv` command; the sender's `default` action; the sender's window by pid; a window showing the source (exact class, then for a site a browser window whose title names it); the site itself; the first link in the text; `omarchy-hyprland-focus-app` by app name. A sender answers its action by raising a window, which Hyprland only marks urgent, since the click landed on the shell and the sender has no input of its own to show for it; a window of the sender's (by pid, source or app name) that goes urgent within three seconds of an action is focused.
 

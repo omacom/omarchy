@@ -17,6 +17,7 @@ import "Security.js" as Security
 import "Layout.js" as Layout
 import "Markup.js" as Markup
 import "Delivery.js" as Delivery
+import "Gesture.js" as Gesture
 
 Item {
   id: service
@@ -439,6 +440,50 @@ Item {
       return false
     }
     return true
+  }
+
+  // ------------------------------------------------------------- pointer
+  //
+  // Every click on a deck lands in one place, which works out which card it
+  // was for from where the cards are going (Gesture.keyAt), never from
+  // whichever card is passing under the pointer. After a dismissal the cards
+  // below slide up under a still pointer, and a quick second click is meant
+  // for the corner it aimed at: a click in a card's close corner closes that
+  // card, wherever it is on its way there. A click at the spot where the
+  // pointer has just closed a card does nothing, rather than open the card
+  // that slid in under it.
+  readonly property int clickGuard: 450
+  readonly property real clickGuardRadius: Style.space(24)
+  property var lastPointerClose: null
+  property string closePressKey: ""   // the card whose close corner is held down
+
+  function cardAt(x, y) {
+    return Gesture.keyAt(placements, x, y, layout.width, Style.space(58), notificationWidth)
+  }
+
+  function notePointerClose(x, y) {
+    lastPointerClose = { x: x, y: y, at: Date.now() }
+  }
+
+  // For a card's own buttons, which take their clicks before the deck does.
+  function pointerGuarded() {
+    return Gesture.guarded(lastPointerClose, hoverX, hoverY, Date.now(), clickGuard, clickGuardRadius)
+  }
+
+  // A click at (x, y) in deck coordinates on the card `key` that is, or is
+  // about to be, there; `onClose` when it fell in that card's close corner.
+  function pointerClick(key, onClose, x, y, button) {
+    if (!key || rowIndexFor(key) < 0 || leaving[key]) return "none"
+    stopKeyboard()
+    var guarded = Gesture.guarded(lastPointerClose, x, y, Date.now(), clickGuard, clickGuardRadius)
+    notePointerClose(x, y)
+    if (onClose || button !== Qt.LeftButton) {
+      closeToast(key, "dismissed")
+      return "dismissed"
+    }
+    if (guarded) return "guarded"
+    activate(key)
+    return "activated"
   }
 
   // Fed target sizes, never mid-animation ones, so layout moves on events.
@@ -1741,8 +1786,49 @@ Item {
           width: service.layout.width
           height: service.deckHeight
 
+          // The card drawn for a key on this output.
+          function toastFor(key) {
+            var at = key ? service.rowIndexFor(key) : -1
+            return at >= 0 ? toastCards.itemAt(at) : null
+          }
+
+          // When a card leaves, the cards under a still pointer move: hover
+          // follows where they are going at once, so the corner under the
+          // pointer lights up on the card sliding into it.
+          function rehover() {
+            Qt.callLater(function() {
+              if (hoverArea.containsMouse) hoverArea.hoverAt(hoverArea.mouseX, hoverArea.mouseY)
+            })
+          }
+
+          // Every click on the deck, under the cards, which take none of their
+          // own, and under their buttons and links, which take theirs first.
+          // It goes to the card that is, or is about to be, under the pointer.
+          // Declared before the cards so it sits under them.
+          MouseArea {
+            id: clickArea
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+            // The close face gives while it is held down.
+            onPressed: function(mouse) {
+              var key = mouse.button === Qt.LeftButton ? service.cardAt(mouse.x, mouse.y) : ""
+              var toast = deck.toastFor(key)
+              service.closePressKey = toast && toast.closeHitAt(mouse.x, mouse.y) ? key : ""
+            }
+            onReleased: service.closePressKey = ""
+            onCanceled: service.closePressKey = ""
+            onClicked: function(mouse) {
+              var key = service.cardAt(mouse.x, mouse.y)
+              var toast = deck.toastFor(key)
+              service.pointerClick(key, !!toast && toast.closeHitAt(mouse.x, mouse.y),
+                                   mouse.x, mouse.y, mouse.button)
+              deck.rehover()
+            }
+          }
+
           // One hover region over the whole deck, so crossing between cards does
-          // not flicker it shut. It accepts no buttons; clicks reach the cards.
+          // not flicker it shut. It accepts no buttons; clicks reach the cards'
+          // buttons and links, and the click area under the cards.
           MouseArea {
             id: hoverArea
             z: 5000
@@ -1754,20 +1840,11 @@ Item {
             cursorShape: containsMouse && !service.keyboardMode && service.hoverKey !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
 
             // The cards cannot see hover under this region, so they are told.
+            // Like a click, hover goes by where the cards are going.
             function hoverAt(x, y) {
               service.hoverX = x
               service.hoverY = y
-              var places = service.placements
-              var found = ""
-              for (var key in places) {
-                var pl = places[key]
-                if (pl.hidden || pl.leaving) continue
-                var h = pl.height || Style.space(58)
-                var w = pl.width || service.notificationWidth
-                var left = deck.width - w
-                if (x >= left && x <= deck.width && y >= pl.y && y <= pl.y + h) { found = key; break }
-              }
-              service.hoverKey = found
+              service.hoverKey = service.cardAt(x, y)
             }
 
             // Cards move under a still pointer after a dismissal: re-hit-test
@@ -1815,6 +1892,7 @@ Item {
           }
 
           Repeater {
+            id: toastCards
             model: toasts
 
             Toast {
@@ -1837,8 +1915,21 @@ Item {
               hoverY: service.hoverY
               // A click is the mouse taking over: it ends keyboard mode, which
               // would otherwise keep the keyboard from the app it opened.
-              onActionInvoked: function(identifier) { service.stopKeyboard(); service.invokeAction(model.key, identifier) }
-              onExecInvoked: function(index) { service.stopKeyboard(); service.runExecAction(model.key, index) }
+              // A button that closes its card guards the spot the way a click
+              // on the deck does: a quick second click there is not taken by
+              // the card that slides in under it (pointerGuarded).
+              onActionInvoked: function(identifier) {
+                service.stopKeyboard()
+                service.notePointerClose(service.hoverX, service.hoverY)
+                service.invokeAction(model.key, identifier)
+                deck.rehover()
+              }
+              onExecInvoked: function(index) {
+                service.stopKeyboard()
+                service.notePointerClose(service.hoverX, service.hoverY)
+                service.runExecAction(model.key, index)
+                deck.rehover()
+              }
               onCodeCopied: function(code) { service.stopKeyboard(); service.copyCode(code, model.key) }
               onLinkOpened: service.stopKeyboard()
               now: service.nowTick
@@ -1847,6 +1938,8 @@ Item {
               // Hover opens the body only when there is nothing else to open.
               sole: toasts.count === 1
               paused: service.expanded
+
+              closePressed: service.closePressKey === model.key
 
               drawnWidth: service.at(model.key, "width") || targetWidth
               drawnHeight: service.at(model.key, "height")
@@ -1867,8 +1960,6 @@ Item {
               }
 
               onExpired: service.closeToast(model.key, "expired")
-              onActivated: { service.stopKeyboard(); service.activate(model.key) }
-              onDismissed: { service.stopKeyboard(); service.closeToast(model.key, "dismissed") }
             }
           }
         }
