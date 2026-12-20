@@ -57,6 +57,10 @@ if [[ ${1:-} == "--resized" ]]; then
     --argjson nw "${5%x*}" --argjson nh "${5#*x}" --argjson ns "$6" '
     def logical($w; $h; $s; $t): [($w / $s | round), ($h / $s | round)] | if ($t % 2) == 1 then reverse else . end;
     def overlaps($a; $b): $a.x < $b.x + $b.w and $b.x < $a.x + $a.w and $a.y < $b.y + $b.h and $b.y < $a.y + $a.h;
+    # How far a monitor is from the resized one along the way it moves; one
+    # that stays put counts the whole distance, keeping its place in line.
+    def far($m): [(.x != .ox or .y == .oy), (.y != .oy or .x == .ox)] as [$alongX, $alongY]
+      | (if $alongX then .ox - $m.x | fabs else 0 end) + (if $alongY then .oy - $m.y | fabs else 0 end);
     def piled: . as $r | any(range(0; length) as $i | range($i + 1; $r | length) as $j | overlaps($r[$i]; $r[$j]));
     def unpile:
       . as $r
@@ -83,7 +87,7 @@ if [[ ${1:-} == "--resized" ]]; then
       | if piled and ($old | piled | not) then $old else . end
       | (map(select(.name | test("^(eDP|LVDS|DSI)-")))[0]) as $pin
       | if $pin then map(.x -= $pin.x - $pin.ox | .y -= $pin.y - $pin.oy) else . end
-      | sort_by(((.ox - $m.x | fabs) + (.oy - $m.y | fabs)) as $far
+      | sort_by(far($m) as $far
         | if .name == $name then [1, 0]
           elif (.x - .ox) * (.ox - $m.x) > 0 or (.y - .oy) * (.oy - $m.y) > 0 then [0, -$far]
           else [2, $far] end)
