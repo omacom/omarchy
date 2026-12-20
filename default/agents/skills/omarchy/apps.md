@@ -53,7 +53,8 @@ omarchy install editor vscode          # Also helix, zed, emacs
 omarchy install dev-env ruby           # node, python, go, rust, elixir, ... (via mise)
 omarchy install service tailscale      # Also 1password, dropbox, signal, nordvpn, sunshine, ...
 omarchy install gaming steam           # Also epic, lutris, heroic, retroarch, geforce-now, xbox-cloud, ...
-omarchy install docker dbs             # A database in Docker
+omarchy install podman dbs             # A rootless development database
+omarchy install docker compat          # Optional Docker CLI and API compatibility
 omarchy remove preinstalls             # Drop the preinstalled web apps, TUIs and apps, with their hotkeys
 omarchy install preinstalls            # Bring them back
 ```

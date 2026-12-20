@@ -83,7 +83,7 @@ def compose_settings(document, account):
     if not isinstance(environment, dict) or set(environment) not in (keys, keys | {'PROTECT'}):
         raise ValueError('custom Windows environment needs an explicit transfer')
     if (any(not isinstance(value, str) for value in environment.values()) or environment['VERSION'] != '11' or
-            environment['ARGUMENTS'] != '-rtc base=localtime,clock=host,driftfix=slew' or
+            environment['ARGUMENTS'] not in ('-rtc base=localtime,clock=host', '-rtc base=localtime,clock=host,driftfix=slew') or
             environment.get('PROTECT', 'Y') != 'Y'):
         raise ValueError('custom Windows environment needs an explicit transfer')
     # The managed writer escapes every dollar as $$. Reject unresolved Compose

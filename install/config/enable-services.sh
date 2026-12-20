@@ -1,7 +1,7 @@
 # Enable services only. Installs are followed by reboot, so don't start/reload
 # daemons mid-install. UFW and hardware-gated services stay in their own scripts.
-# CUPS and Docker are socket-activated so neither daemon stays resident until
-# needed. Kill one runaway app scope (systemd-oomd.service) instead of letting
+# CUPS and the per-user Podman API are socket-activated. Kill one runaway
+# app scope (systemd-oomd.service) instead of letting
 # reclaim thrashing take the whole session down; [Install] pulls in
 # systemd-oomd.socket via Also=. omarchy-shutdown-ramfs.timer builds
 # /run/initramfs in the background after boot so shutdown skips mkinitcpio.

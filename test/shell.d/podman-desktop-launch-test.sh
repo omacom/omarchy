@@ -29,7 +29,7 @@ if [[ $* == '--user restart podman.socket' ]]; then
   python3 -c 'import os,socket; s=socket.socket(socket.AF_UNIX); s.bind(os.environ["XDG_RUNTIME_DIR"]+"/podman/podman.sock")'
 fi
 ''')
-    script(binary / 'uwsm-app', '''#!/bin/bash
+    script(binary / 'omarchy-launch-app', '''#!/bin/bash
 printf "app-scope %s\\n" "$*" >>"$TEST_LOG"
 [[ $1 == "--" && $PATH == "$OMARCHY_PATH/default/podman/desktop:"* ]] || exit 91
 shift

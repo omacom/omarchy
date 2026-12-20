@@ -30,7 +30,7 @@ inode=$(stat -c %i "$socket")
 close_windows "$class"
 wait_until "previous Podman windows are closed" 10 window_absent "$class"
 # Use the compositor's exec path, as the keyboard binding does. A child of the
-# test runner could inherit its app.slice and hide a missing uwsm-app wrapper.
+# test runner could inherit its app.slice and hide a missing omarchy-launch-app wrapper.
 desktop_command="env OMARCHY_PATH=\"$OMARCHY_PATH\" \"$OMARCHY_PATH/bin/omarchy-launch-podman\""
 hyprctl dispatch "hl.dsp.exec_cmd([[$desktop_command]])" >/dev/null 2>&1 ||
   hyprctl dispatch exec "$desktop_command" >/dev/null

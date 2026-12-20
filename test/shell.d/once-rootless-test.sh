@@ -103,12 +103,16 @@ with tempfile.TemporaryDirectory() as directory:
 echo "${0##*/}|$*" >> "$TEST_LOG"
 if [[ ${0##*/} == pacman ]]; then
   [[ ${TEST_ONCE_PROVIDER:-missing} != broken ]] || exit 1
-  if [[ $* == "-Qq once" ]]; then
-    [[ ${TEST_ONCE_PROVIDER:-missing} != missing ]] || exit 1
-    echo "$TEST_ONCE_PROVIDER"
-  elif [[ $* != "-Qq" ]]; then
-    exit 2
-  fi
+  provider=${TEST_ONCE_PROVIDER:-missing}
+  case "$*" in
+    -Qq) echo "$provider" ;;
+    "-T once-bin") [[ $provider == once-bin || $provider == legacy-custom ]] || exit 127 ;;
+    "-T once")
+      [[ $provider != query-error ]] || exit 1
+      [[ $provider != missing ]] || exit 127
+      ;;
+    *) exit 2 ;;
+  esac
 elif [[ ${0##*/} == systemctl && $* == "--user is-enabled --quiet omarchy-once.service" ]]; then
   [[ ${TEST_ONCE_ENABLED:-0} == 1 ]]
 elif [[ ${0##*/} == systemctl && $1 != --user ]]; then
@@ -127,24 +131,24 @@ fi
         result, calls = install(TEST_LEGACY=state)
         assert result.returncode != 0, result
         assert not any(call.startswith(('sudo|', 'omarchy-pkg-add|', 'omarchy-launch-once|')) for call in calls), calls
-    for provider in ('once-bin', 'once-custom', 'broken'):
+    for provider in ('once-bin', 'once', 'once-custom', 'legacy-custom', 'broken', 'query-error'):
         result, calls = install(TEST_ONCE_PROVIDER=provider)
         assert result.returncode != 0, (provider, result)
         assert not any(call.startswith(('sudo|', 'omarchy-pkg-add|', 'omarchy-launch-once|', 'systemctl|--user')) for call in calls), calls
-        if provider == 'broken':
+        if provider in ('broken', 'query-error'):
             assert 'Cannot verify' in result.stderr, result.stderr
         else:
             assert 'backup/restore migration' in result.stderr, result.stderr
-    for provider in ('once', 'missing'):
+    for provider in ('once-rootless', 'missing'):
         result, calls = install(TEST_ONCE_PROVIDER=provider)
         assert result.returncode == 0, (provider, result.stderr, calls)
-        assert calls.index('pacman|-Qq once') < calls.index('omarchy-pkg-add|once'), calls
+        assert calls.index('pacman|-Qq') < calls.index('omarchy-pkg-add|once-rootless'), calls
     result, calls = install(TEST_FAIL_LAUNCH='1')
     assert result.returncode != 0
     assert not any('enable --now' in call or call.startswith('sudo|') for call in calls), calls
     result, calls = install()
     assert result.returncode == 0, (result.stderr, calls)
-    assert 'omarchy-pkg-add|once' in calls
+    assert 'omarchy-pkg-add|once-rootless' in calls
     assert calls.index('omarchy-launch-once|list') < calls.index('systemctl|--user enable --now omarchy-once.service')
     assert not any('sudo|once' in call or 'docker.socket' in call for call in calls), calls
     menu_line = next(line for line in (root / 'default/omarchy/omarchy-menu.jsonc').read_text().splitlines()

@@ -79,6 +79,10 @@ migration.pipe = lambda producer, consumer: calls.append((tuple(producer), tuple
 # Run the entire batch preflight with a valid database first. Neither check-only
 # nor actual migration may stop that database before rejecting the second one.
 custom_cases = []
+project = copy.deepcopy(container)
+project['HostConfig']['NetworkMode'] = 'project_default'
+project['NetworkSettings']['Networks'] = {'project_default': {'Aliases': ['db']}}
+custom_cases.append(('custom networking', project))
 for networks in ({'bridge': {}, 'project_net': {'Aliases': ['db']}}, {'project_net': {}}, {}):
     changed = copy.deepcopy(container)
     changed['NetworkSettings']['Networks'] = networks
@@ -111,6 +115,8 @@ for expected_error, changed in custom_cases:
         except ValueError as error:
             assert expected_error in str(error), error
             assert 'postgres18' in str(error), error
+            network_only = expected_error in ('custom networking', 'network attachments')
+            assert isinstance(error, migration.NetworkReview) == (bool(options) and network_only)
         else:
             raise AssertionError(f'custom {expected_error} passed batch preflight')
         assert not calls, f'workloads changed before rejecting custom {expected_error}: {calls}'

@@ -194,7 +194,6 @@ Resizing uses the two keys right of 0, whatever your keyboard prints on them: `-
 | `Super + Shift + Alt + M`           | Music (cliamp)    |
 | `Super + Shift + /`           | Password manager (1password)    |
 | `Super + Shift + Q` or `Calculator` key  | Calculator (Omacalc)    |
-| `Super + Shift + D`           | Docker (lazydocker, once installed)    |
 | `Super + Shift + T`           | Activity (btop)    |
 | `Super + Shift + N`           | Editor (Plain, or your chosen default)  |
 | `Super + Shift + C`           | Calendar ([HEY](https://hey.com/))  |

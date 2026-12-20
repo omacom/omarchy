@@ -71,33 +71,54 @@ TEST_DB_FAIL=1
 ! grep -q '^omarchy-update-pacman -Syu ' "$TEST_LOG" || fail "repair installs packages after a failed provider query"
 pass "package repair preserves existing engines and refuses unreadable package state"
 
+# Exercise the real batch preflight and the caller's distinction between a
+# project requiring its own networks and a failed inspection. Redirect only
+# the machine lock; no host engine, package manager or service is touched.
+(
+  export HOME="$test_dir/home" TEST_PROVIDER=docker TEST_DB_FAIL=0
+  mkdir -p "$HOME/.local/state/omarchy"
+  touch "$HOME/.local/state/omarchy/preinstalls-removed" "$test_dir/lock"
+  sed "s|^migration_lock_path=.*|migration_lock_path=$test_dir/lock|" "$ROOT/bin/omarchy-migrate-docker" >"$test_dir/migrate"
+  cat >"$test_dir/bin/sudo" <<'SH'
+#!/bin/bash
+case "$*" in
+  '/usr/bin/systemd-tmpfiles --create -') cat >/dev/null ;;
+  "python3 $OMARCHY_PATH/default/podman/allocate-subids.py "* | 'systemctl start docker.socket' | 'systemctl --global enable podman.socket podman-restart.service') ;;
+  'docker --host unix:///var/run/docker.sock ps '*)
+    printf '%064d project-db\n' 1 ;;
+  '/usr/bin/docker --host unix:///var/run/docker.sock info '*)
+    echo '["name=seccomp,profile=builtin"]' ;;
+  '/usr/bin/docker --host unix:///var/run/docker.sock container inspect project-db')
+    [[ ${FAIL_INSPECT:-0} == 0 ]] || exit 1
+    printf '[{"Id":"%064d","Name":"/project-db","Config":{},"HostConfig":{"NetworkMode":"project_default"}}]\n' 1 ;;
+  *) echo "unexpected $*" >>"$TEST_LOG"; exit 1 ;;
+esac
+SH
+  printf '#!/bin/bash\n[[ $* == "--remote=false info" ]]\n' >"$test_dir/bin/podman"
+  printf '#!/bin/bash\n[[ $1 == "--user" ]]\n' >"$test_dir/bin/systemctl"
+  printf '#!/bin/bash\ncase "$*" in "-T "*) exit 127 ;; "-Qq"*) echo docker ;; *) exit 1 ;; esac\n' >"$test_dir/bin/pacman"
+  chmod +x "$test_dir/bin/"*
+  : >"$TEST_LOG"
+  bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1 || fail "a Compose project network blocked the update" "$(<"$test_dir/output")"
+  grep -q 'project-db:' "$test_dir/output" && grep -q 'omarchy migrate docker' "$test_dir/output" ||
+    fail "side-by-side setup identifies the project and how to finish migration"
+  ! bash "$test_dir/migrate" >"$test_dir/output" 2>&1 || fail "manual transfer reports success with an unsupported network"
+  ! FAIL_INSPECT=1 bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1 || fail "failed inspection was treated as a network blocker"
+  ! grep -Eq '^unexpected |podman-docker|dbus-update' "$TEST_LOG" || fail "blocked migration touched Docker workloads or API" "$(<"$TEST_LOG")"
+  pass "project networks keep Docker intact without blocking setup or hiding inspection failures"
+)
+
 (
   stub_dir="$test_dir/firewall"
   mkdir -p "$stub_dir"
 
-  cat >"$stub_dir/ufw" <<'STUB'
-#!/bin/bash
-printf 'ufw %s\n' "$*" >>"$TEST_LOG"
-
-STUB
-
-  cat >"$stub_dir/sed" <<'STUB'
-#!/bin/bash
-printf 'sed %s\n' "$*" >>"$TEST_LOG"
-
-STUB
-
-  cat >"$stub_dir/systemctl" <<'STUB'
-#!/bin/bash
-printf 'systemctl %s\n' "$*" >>"$TEST_LOG"
-STUB
-
-  chmod +x "$stub_dir"/*
-
   export TEST_LOG="$stub_dir/firewall.log" OMARCHY_FIREWALL_STAMP="$stub_dir/stamp"
-  apply_firewall() {
-    PATH="$stub_dir:$PATH" bash -eE -c 'source "$1"' bash "$ROOT/install/config/firewall.sh"
-  }
+  ufw() { printf 'ufw %s\n' "$*" >>"$TEST_LOG"; }
+  sed() { printf 'sed %s\n' "$*" >>"$TEST_LOG"; }
+  systemctl() { printf 'systemctl %s\n' "$*" >>"$TEST_LOG"; }
+  apply_firewall() (
+    source "$ROOT/install/config/firewall.sh"
+  )
   printf '1\n' >"$OMARCHY_FIREWALL_STAMP"
   OMARCHY_FIREWALL_RULES_ONLY=1 apply_firewall
 

@@ -56,12 +56,21 @@ with tempfile.TemporaryDirectory() as temporary:
     assert (home / '.windows/disk.img').read_text() == 'existing Windows disk'
     print('ok - managed legacy Windows paths and escaped credentials pass without changing the disk')
 
+    arm_config = copy.deepcopy(document)
+    arm_config['services']['windows']['environment']['ARGUMENTS'] = '-rtc base=localtime,clock=host'
+    arm_container = copy.deepcopy(container)
+    arm_container['Config']['Env'] = [value.removesuffix(',driftfix=slew') for value in container['Config']['Env']]
+    w.validate(arm_container, image, arm_config, account)
+
     def rejected(record=container, config=document, snapshot=image):
         try:
             w.validate(record, snapshot, config, account)
         except (ValueError, KeyError, TypeError):
             return
         raise AssertionError('custom Windows handover was accepted')
+
+    rejected(container, arm_config)
+    print('ok - native ARM RTC arguments transfer only when they match the existing guest')
 
     for field, value in [('Image', 'redis:7'), ('Cmd', ['sleep', 'infinity']), ('User', '1000'), ('StopTimeout', 10), ('Hostname', 'custom-host'), ('Labels', {'custom': 'lost'})]:
         changed = copy.deepcopy(container)

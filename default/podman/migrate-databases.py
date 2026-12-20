@@ -278,6 +278,10 @@ def record_completion(container, source_state):
         temporary.unlink(missing_ok=True)
 
 
+class NetworkReview(ValueError):
+    """The network must be recreated from its original definition."""
+
+
 def validate(container):
     name = container["Name"].lstrip("/")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name):
@@ -292,14 +296,14 @@ def validate(container):
         raise ValueError(f"{name}: custom health start intervals require an explicit configuration")
     host = container["HostConfig"]
     if host.get("NetworkMode") not in ("default", "bridge"):
-        raise ValueError(f"{name}: custom networking requires its original Compose definition")
+        raise NetworkReview(f"{name}: custom networking requires its original Compose definition")
     # Connecting another network does not update HostConfig.NetworkMode.
     # Only the stock bridge attachment can be recreated without losing intent.
     networks = container.get("NetworkSettings", {}).get("Networks") or {}
     if set(networks) != {"bridge"}:
-        raise ValueError(f"{name}: custom network attachments require its original Compose definition")
+        raise NetworkReview(f"{name}: custom network attachments require its original Compose definition")
     if any(networks["bridge"].get(key) for key in ("IPAMConfig", "Links", "DriverOpts", "Aliases")):
-        raise ValueError(f"{name}: custom network addressing or aliases need an explicit migration")
+        raise NetworkReview(f"{name}: custom network addressing or aliases need an explicit migration")
     if not isinstance(host.get("ShmSize"), int) or host["ShmSize"] <= 0:
         raise ValueError(f"{name}: unsupported ShmSize")
     if host.get("PidMode") or host.get("UTSMode") or host.get("UsernsMode"):
@@ -531,15 +535,18 @@ def main():
         try:
             validate(container)
         except ValueError as error:
-            blockers.append(str(error))
+            blockers.append(error)
             continue
         for mount in container.get("Mounts", []):
             volume = inspect("docker", "volume", mount["Name"])
             if volume.get("Options") or mount["Name"] in volumes:
-                blockers.append(f'{container["Name"].lstrip("/")}: custom or shared volumes require an explicit transfer')
+                blockers.append(ValueError(f'{container["Name"].lstrip("/")}: custom or shared volumes require an explicit transfer'))
             volumes.add(mount["Name"])
     if blockers:
-        raise ValueError("\n".join(blockers))
+        message = "\n".join(map(str, blockers))
+        if check_only and not check_completed and all(isinstance(error, NetworkReview) for error in blockers):
+            raise NetworkReview(message)
+        raise ValueError(message)
     if check_completed:
         for container in containers:
             name = container["Name"].lstrip("/")
@@ -573,6 +580,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except NetworkReview as error:
+        print(error, file=sys.stderr)
+        sys.exit(os.EX_CONFIG)
     except subprocess.CalledProcessError as error:
         # Do not print argv: health commands and volume labels can hold secrets.
         print(f"Podman container migration command failed (exit {error.returncode}); Docker data was retained", file=sys.stderr)
