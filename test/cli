@@ -714,6 +714,18 @@ HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$ROOT/bin/omarchy-the
 jq -e '.theme == "custom:omarchy" and .model == "keep-me"' "$CLAUDE_TEST_CONFIG/settings.json" >/dev/null
 pass "claude theme activation preserves configured settings"
 
+make_tmpdir CLAUDE_INSTALL_TMPDIR
+mkdir -p "$CLAUDE_INSTALL_TMPDIR/bin" "$CLAUDE_INSTALL_TMPDIR/.config"
+ln -s /usr/bin/true "$CLAUDE_INSTALL_TMPDIR/bin/omarchy-pkg-add-curated"
+ln -s /usr/bin/true "$CLAUDE_INSTALL_TMPDIR/bin/omarchy-launch-app"
+CLAUDE_FLAGS_FILE="$CLAUDE_INSTALL_TMPDIR/.config/claude-desktop-flags.conf"
+printf '%s\n' '--log-file=/tmp/claude--password-store=trace.log' >"$CLAUDE_FLAGS_FILE"
+PATH="$CLAUDE_INSTALL_TMPDIR/bin:$PATH" HOME="$CLAUDE_INSTALL_TMPDIR" \
+  "$ROOT/bin/omarchy-install-ai-claude" >/dev/null
+grep -Fxq -- '--password-store=gnome-libsecret' "$CLAUDE_FLAGS_FILE" ||
+  fail "Claude installer only treats a standalone password store flag as an override"
+pass "Claude installer only treats a standalone password store flag as an override"
+
 make_tmpdir THEME_TMPDIR
 # A dev-linked checkout has no stills: omarchy-themes-backgrounds installs them.
 PACKAGED_THEMES="$THEME_TMPDIR/packaged"
