@@ -562,10 +562,29 @@ pass "omarchy-battery-limit follows UPower for firmware-only limits"
 # UPower can report the threshold unsupported before a vendor extension
 # registers, while the kernel already exposes the sysfs file.
 printf '100\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
-sed -i.bak 's/PowerSupply|ChargeThresholdSupported) echo "b true"/PowerSupply) echo "b true" ;; ChargeThresholdSupported) echo "b false"/' "$hwdb_dir/bin/busctl"
+cat >"$hwdb_dir/bin/busctl" <<STUB
+#!/bin/bash
+if [[ \$* == *"tree --list org.freedesktop.UPower"* ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_BAT1"
+  exit 0
+fi
+if [[ \$1 == "get-property" ]]; then
+  case "\$5" in
+    PowerSupply) echo "b true" ;;
+    ChargeThresholdSupported) echo "b false" ;;
+    ChargeThresholdEnabled) echo "b \$(cat "$hwdb_dir/upower-enabled")" ;;
+    ChargeThresholdSettingsSupported) echo "u 3" ;;
+    ChargeEndThreshold) echo "u 80" ;;
+    ChargeStartThreshold) echo "u 75" ;;
+    NativePath) echo 's "BAT1"' ;;
+  esac
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$hwdb_dir/bin/busctl"
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] ||
   fail "battery-limit treats a sysfs threshold as supported when UPower has not caught up" "$(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status)"
-mv "$hwdb_dir/bin/busctl.bak" "$hwdb_dir/bin/busctl"
 pass "omarchy-battery-limit trusts a sysfs threshold when UPower still reports unsupported"
 
 # omarchy-battery-usage soak wizard: heavy load, light load, deep sleep, and standby from full.
