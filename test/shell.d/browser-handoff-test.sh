@@ -64,6 +64,20 @@ expected=$(printf 'START\0%s\0browser\0--app=https://example.test/a b' "$test_tm
   fail "the handoff sends the working directory and arguments as Chromium's singleton expects" "$(od -c <"$received")"
 pass "a command line is handed to the running browser over its singleton socket"
 
+# Point Bash's command cache at the packaged wrapper even on hosts without Helium.
+ln -s "$profile" "$XDG_CONFIG_HOME/net.imput.helium"
+(
+  hash -p /usr/bin/helium-browser helium-browser
+  unset HELIUM_USER_FLAGS
+  (source "$ROOT/bin/omarchy-cmd-browser-handoff" helium-browser https://example.test) ||
+    fail "Helium hands links to its running profile"
+  export HELIUM_USER_FLAGS=--incognito
+  if (source "$ROOT/bin/omarchy-cmd-browser-handoff" helium-browser https://example.test); then
+    fail "Helium leaves launches with environment flags to its wrapper"
+  fi
+)
+pass "Helium's wrapper gets to apply its environment flags"
+
 # Process-wide startup flags in the flags file are already active on the running
 # browser and must not disable the singleton handoff.
 cp "$ROOT/config/$flags_name" "$flags_file"
