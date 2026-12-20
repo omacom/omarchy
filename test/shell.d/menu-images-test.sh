@@ -210,6 +210,8 @@ pass "image menu notices an image overwritten in place"
   export XDG_CACHE_HOME="$tmp/art-cache"
   artwork="$tmp/art"
   mkdir -p "$artwork/assets"
+  touch "$artwork/assets/notes.txt"
+  chmod 000 "$artwork/assets/notes.txt"
   photo="$artwork/assets/photo.png"
   cat >"$artwork/wall.svg" <<'SVG'
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">

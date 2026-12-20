@@ -17,7 +17,7 @@ svg_asset_digest() (
   # The wallpaper renderer already hashes its selected source separately.
   [[ -z ${2:-} ]] || exclude=(! -samefile "$2")
   {
-    svg_assets -type f "${exclude[@]}" -print0 | LC_ALL=C sort -z | xargs -0 -r md5sum --zero -- || exit 1
+    svg_assets -type f -readable "${exclude[@]}" -print0 | LC_ALL=C sort -z | xargs -0 -r md5sum --zero -- || exit 1
     svg_assets -type l -printf '%P\t%l\0' | LC_ALL=C sort -z
   } | md5sum
 )
