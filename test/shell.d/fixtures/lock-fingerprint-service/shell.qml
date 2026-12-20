@@ -60,7 +60,11 @@ ShellRoot {
       service.strandedLock = false
       service.strandedLockResolved = false
       service.lockRequested = true
+      // finishUnlock wakes the displays, as do the resume cases below.
+      var wake = wakeProcess(service)
+      wake.command = ["true"]
       service.finishUnlock()
+      wake.running = false
       check(service.strandedLockResolved && !agent.authenticationBlocked, "authenticated unlock recovers exhausted startup discovery")
       var retry = timer(service, 250, false)
       var reach = timer(service, 20000, false)
@@ -237,9 +241,6 @@ ShellRoot {
       }
       check(!resumeTimer.running && service.fingerprintPaused && !retry.running, "a repeated lock with no sleep, as the idle service makes, leaves the reader paused")
 
-      // Likewise the wake, stood in for by a command that touches nothing.
-      var wake = wakeProcess(service)
-      wake.command = ["true"]
       service.noteSleepRequested()
       resumeTimer.lastTickMs = Date.now() - 60000
       resumeTimer.triggered()
