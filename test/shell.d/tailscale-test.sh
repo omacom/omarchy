@@ -745,6 +745,8 @@ pass "tailscale bridge proxy rules route only each tailnet's own domains"
 # The rules replace only their own line in a browser's flags, never a proxy
 # someone set by hand.
 mkdir -p "$send_dir/config"
+helium_flags="$send_dir/config/helium-browser-flags.conf"
+touch "$helium_flags"
 printf -- '--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64,bWluZQ==\n' >"$send_dir/config/chrome-flags.conf"
 for _ in 1 2; do
   XDG_STATE_HOME="$send_dir/state" XDG_CONFIG_HOME="$send_dir/config" "$ROOT/bin/omarchy-tailscale-bridge" browsers
@@ -753,6 +755,16 @@ flags=$(<"$send_dir/config/chrome-flags.conf")
 [[ $flags == *'base64,bWluZQ=='* ]] || fail "bridge browser rules keep a proxy set by hand" "$flags"
 (($(grep -c 'omarchy-tailscale-bridge' <<<"$flags") == 1)) || fail "bridge browser rules are written once" "$flags"
 pass "tailscale bridge browser rules leave other proxy flags alone"
+
+# Helium's launcher parses shell words, so an unescaped semicolon ends the URL.
+python3 - "$helium_flags" "${flags##*$'\n'}" <<'PY'
+import shlex, sys
+with open(sys.argv[1]) as flags:
+    words = shlex.shlex(flags, posix=True, punctuation_chars=True)
+    words.whitespace_split = True
+    assert list(words) == [sys.argv[2]], "Helium must receive Chrome's full bridge proxy URL as one argument"
+PY
+pass "tailscale bridge browser rules reach Helium"
 
 fresh_home="$send_dir/fresh-home"
 mkdir -p "$fresh_home"

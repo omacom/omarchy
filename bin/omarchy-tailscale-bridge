@@ -26,7 +26,7 @@ GIT_CONF="$HOME/.config/omarchy/git/tailscale-bridges.conf"
 GIT_INCLUDE="~/.config/omarchy/git/tailscale-bridges.conf"
 FIRST_PORT=1055
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
-BROWSER_FLAGS=(chromium-flags.conf chrome-flags.conf brave-flags.conf brave-origin-flags.conf)
+BROWSER_FLAGS=(chromium-flags.conf chrome-flags.conf brave-flags.conf brave-origin-flags.conf helium-browser-flags.conf)
 PAC_COMMENT="# Websites on bridged tailnets, written by omarchy-tailscale-bridge"
 PAC_FLAG="--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64,"
 
@@ -176,16 +176,22 @@ proxy_rules() {
 # Chromium ignores a file:// script, but takes one inline as a data URL. The
 # browser reads its flags when it starts, so a change needs a browser restart.
 write_browser_config() {
-  local file rules=""
+  local name file rules="" flag
   [[ -n $(bridges) ]] && rules="$PAC_FLAG$(proxy_rules | base64 -w0)"
 
-  for file in "${BROWSER_FLAGS[@]}"; do
-    [[ -f $CONFIG_HOME/$file ]] || continue
-    file=$(readlink -f "$CONFIG_HOME/$file")
+  for name in "${BROWSER_FLAGS[@]}"; do
+    [[ -f $CONFIG_HOME/$name ]] || continue
+    file=$(readlink -f "$CONFIG_HOME/$name")
+    # Helium's wrapper parses shell words, so the data URL's semicolon needs escaping.
+    if [[ $name == "helium-browser-flags.conf" ]]; then
+      printf -v flag '%q' "$rules"
+    else
+      flag=$rules
+    fi
     # Only the line under the comment is ours, never a proxy set by hand.
     {
       awk -v comment="$PAC_COMMENT" '$0 == comment { skip = 1; next } skip { skip = 0; next } { print }' "$file"
-      [[ -n $rules ]] && printf '%s\n%s\n' "$PAC_COMMENT" "$rules"
+      [[ -n $rules ]] && printf '%s\n%s\n' "$PAC_COMMENT" "$flag"
     } >"$file.omarchy-tmp"
     mv "$file.omarchy-tmp" "$file"
   done
