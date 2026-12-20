@@ -4,12 +4,41 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# Exercise x86 behaviour on every host, including the checks before namespaces.
-export OMARCHY_WINDOWS_TEST_BIN=${OMARCHY_WINDOWS_TEST_BIN:-$(mktemp -d)}
-trap 'rm -rf "$OMARCHY_WINDOWS_TEST_BIN"' EXIT
-printf '#!/bin/bash\nexit 0\n' >"$OMARCHY_WINDOWS_TEST_BIN/omarchy-hw-x86"
-chmod +x "$OMARCHY_WINDOWS_TEST_BIN/omarchy-hw-x86"
-export PATH="$OMARCHY_WINDOWS_TEST_BIN:$PATH"
+export PATH="$ROOT/bin:$PATH"
+
+if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
+  (
+    architecture_tmp=$(mktemp -d)
+    trap 'rm -rf "$architecture_tmp"' EXIT
+    export OMARCHY_WINDOWS_DIR="$architecture_tmp"
+    mkdir "$architecture_tmp/bin"
+    printf '#!/bin/bash\nprintf "%%s\\n" "$TEST_MACHINE"\n' >"$architecture_tmp/bin/uname"
+    chmod +x "$architecture_tmp/bin/uname"
+    export PATH="$architecture_tmp/bin:$ROOT/bin:$PATH"
+    export TEST_MACHINE=armv7l
+
+    output=$("$ROOT/bin/omarchy-windows-vm" --help 2>&1) &&
+      fail "Windows VM refuses CPUs without a native guest"
+    [[ $output == *"needs an x86_64 or aarch64 machine"* ]] ||
+      fail "Windows VM explains which host CPUs it supports" "$output"
+
+    export TEST_MACHINE=aarch64
+    set -- help
+    source "$ROOT/bin/omarchy-windows-vm" >/dev/null
+    EXPECTED_STORAGE="$architecture_tmp/storage"
+    EXPECTED_SHARED="$architecture_tmp/shared"
+
+    write_compose_atomically 4G 2 64G alice test UTC
+    [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host" ]] ||
+      fail "Windows VM on aarch64 omits the x86 RTC option"
+
+    export TEST_MACHINE=x86_64
+    write_compose_atomically 4G 2 64G alice test UTC
+    [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host,driftfix=slew" ]] ||
+      fail "Windows VM on x86_64 keeps RTC drift correction"
+  )
+  pass "Windows VM writes architecture-specific RTC arguments for native guests"
+fi
 
 # Bind mounts need CAP_SYS_ADMIN in a private mount namespace. Keep the
 # caller's uid so the non-root development path is exercised.
@@ -274,13 +303,16 @@ pkexec() { printf 'elevation\\n' >>"$ACTION_LOG"; return 1; }
     # Removal without a compose file still reaches user-side disk cleanup.
     # Run this first so the old implementation fails without any engine call.
     for provider in ('docker', 'docker-git', 'broken'):
-        for action in ('remove', 'install', 'launch', 'start', 'stop', 'down', 'status', '__priv'):
+        actions = ('remove', 'install', 'launch', 'start', '__priv')
+        if provider == 'broken':
+            actions += ('stop', 'down', 'status')
+        for action in actions:
             result = invoke(provider, action)
             assert result.returncode != 0, (provider, action, result.stdout, result.stderr)
             assert disk.read_text() == 'retained Docker disk', (provider, action)
             assert not action_log.exists(), (provider, action, action_log.read_text())
             assert ('migration is pending' if provider != 'broken' else 'Cannot verify') in result.stderr
-        print(f'ok - {provider} blocks every Windows action before prompts, elevation, engines or disk cleanup')
+        print(f'ok - {provider} blocks unsafe Windows actions before prompts, elevation, engines or disk cleanup')
 
     for provider in ('podman-docker', 'absent'):
         result = invoke(provider, 'status')
@@ -297,6 +329,54 @@ pkexec() { printf 'elevation\\n' >>"$ACTION_LOG"; return 1; }
     assert not query_log.exists() and not action_log.exists() and disk.exists()
     print('ok - help remains available without querying the engine package')
 PY
+  )
+
+  (
+    set -- help
+    source "$ROOT/bin/omarchy-windows-vm" >/dev/null
+    pacman() { echo docker-git; }
+    priv() { "__priv_$1"; }
+    migrate_legacy_compose() { fail "Docker controls attempted to rewrite Compose"; }
+    dc() { fail "Docker controls attempted a Compose operation"; }
+    docker() {
+      [[ $1 == "--host" && $2 == "unix:///var/run/docker.sock" ]] || return 1
+      shift 2
+      case "$1" in
+        ps) [[ $* == *'name=^/omarchy-windows$'* ]] && printf '%s' "$docker_record" ;;
+        container) [[ ${!#} == "source-id" ]] && echo "$source_image" ;;
+        stop) stopped="$*" ;;
+        *) return 1 ;;
+      esac
+    }
+    podman() {
+      [[ $1 == "--remote=false" ]] || return 1
+      shift
+      case "$1" in
+        ps) echo "native-id $native_state" ;;
+        container) [[ ${!#} == "native-id" ]] && echo docker.io/dockurr/windows ;;
+        stop) stopped="$*" ;;
+        *) return 1 ;;
+      esac
+    }
+    native_state=exited
+    docker_record="source-id running"
+    source_image=dockurr/windows
+    select_vm_engine status
+    output=$(status_windows)
+    [[ $output == *"running"* ]] || fail "Docker VM status did not reach the local engine" "$output"
+    select_vm_engine stop
+    stop_windows >/dev/null
+    [[ $stopped == "stop -t 120 source-id" ]] || fail "stop did not target the inspected Docker VM"
+    source_image=redis:7
+    if __priv_down 2>/dev/null; then fail "stop accepted an unrelated Docker image"; fi
+    docker_record=""
+    [[ $(__priv_status) == "exited" ]] || fail "a Docker install hid the local Podman VM"
+    docker_record="source-id exited"
+    native_state=running
+    [[ $(__priv_status) == "running" ]] || fail "a stopped Docker recovery copy hid the running Podman VM"
+    stop_windows >/dev/null
+    [[ $stopped == "stop -t 120 native-id" ]] || fail "stop targeted the recovery copy instead of the live VM"
+    pass "pending Windows migration allows local status and stop without starting a writer or changing Compose"
   )
 
   # Local engine checks do not require bind mounts.
@@ -469,7 +549,6 @@ export OMARCHY_WINDOWS_DIR="$TMPDIR/win"
 export HOME="$TMPDIR/home"
 mkdir -p "$HOME"
 
-
 set -- help
 source "$ROOT/bin/omarchy-windows-vm" >/dev/null 2>&1
 COMPOSE="$OMARCHY_WINDOWS_DIR/docker-compose.yml"
@@ -485,7 +564,7 @@ unmount_all() {
 cleanup() {
   set +e
   unmount_all
-  rm -rf "$TMPDIR" "$OMARCHY_WINDOWS_TEST_BIN"
+  rm -rf "$TMPDIR"
 }
 trap cleanup EXIT
 

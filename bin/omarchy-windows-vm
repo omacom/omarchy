@@ -8,9 +8,9 @@
 # omarchy:subcommand=remove — Remove the Windows VM and optionally its data
 # omarchy:requires-sudo=true
 
-# The VM is an x86_64 Windows guest under KVM, which only an x86_64 host runs.
-if ! omarchy-hw-x86; then
-  echo "Windows VM needs an x86_64 machine (it runs an x86_64 guest under KVM)." >&2
+# The multi-arch dockurr/windows image installs a native Windows guest under KVM.
+if ! omarchy-hw-x86 && ! omarchy-hw-aarch64; then
+  echo "Windows VM needs an x86_64 or aarch64 machine (it runs a native guest under KVM)." >&2
   exit 1
 fi
 
@@ -87,21 +87,60 @@ priv() {
 }
 
 # The package provider switches only after migration has verified and stopped
-# the retained Docker sources. Until then, Podman cannot establish whether a
-# Windows disk still has a Docker writer, even if its own project is absent.
-assert_podman_handover() {
-  local provider
+# the retained Docker sources. Until then allow only inspection and shutdown:
+# neither may write a Compose file, bring up a second writer or remove a disk.
+select_vm_engine() {
+  local provider action=$1
+  VM_ENGINE=podman
   if provider=$(pacman -Qq docker 2>/dev/null); then
     if [[ $provider == "podman-docker" ]]; then
       return 0
     fi
-    echo "Windows VM operations are unavailable while Docker migration is pending. Complete the Podman migration before using this command." >&2
+    case "$action" in
+      status | down | stop)
+        VM_ENGINE=docker
+        return 0
+        ;;
+    esac
+    echo "Windows VM migration is pending. Only status and stop are available until you finish omarchy migrate docker." >&2
     return 1
   elif pacman -Qq >/dev/null 2>&1; then
     return 0
   else
     echo "Cannot verify the installed container engine; Windows VM operations were stopped before changing any data." >&2
     return 1
+  fi
+}
+
+# Never run Docker Compose against a project during the handover. Select an
+# exact local container and stop by ID, so a replacement cannot inherit a stop
+# intended for its predecessor. A reinstalled Docker can still have the stopped
+# recovery copy, or no daemon at all. Neither should hide a running Podman VM.
+pending_vm_action() {
+  local action=$1 record native id state image docker_failed=0
+  local -a engine=(docker --host unix:///var/run/docker.sock)
+  record=$("${engine[@]}" ps -a --no-trunc --filter "name=^/$CONTAINER\$" --format '{{.ID}} {{.State}}') || docker_failed=1
+  if (( docker_failed )) || [[ -z $record || $record == *" exited" ]]; then
+    native=$(podman --remote=false ps -a --no-trunc --filter "name=^$CONTAINER\$" --format '{{.ID}} {{.State}}') || return 1
+    if (( docker_failed )) && [[ $native != *" running" && $native != *" paused" ]]; then
+      return 1
+    fi
+    if [[ -z $record || $native == *" running" || $native == *" paused" ]]; then
+      engine=(podman --remote=false)
+      record=$native
+    fi
+  fi
+  [[ -n $record ]] || return 0
+  read -r id state <<<"$record"
+  if [[ $action == "status" ]]; then
+    printf '%s\n' "$state"
+  else
+    image=$("${engine[@]}" container inspect --format '{{.Config.Image}}' "$id") || return 1
+    case "$image" in
+      dockurr/windows | dockurr/windows:latest | "$IMAGE" | "$IMAGE:latest") ;;
+      *) echo "Refusing to stop an unrecognized Windows container." >&2; return 1 ;;
+    esac
+    [[ $state == "exited" ]] || "${engine[@]}" stop -t 120 "$id" >/dev/null
   fi
 }
 
@@ -670,7 +709,11 @@ rollback_new_caller_mounts() {
 
 write_compose_atomically() (
   local ram="$1" cores="$2" disk="$3" username="$4" password="$5" tz="$6"
-  local tmp="" rc esc_password
+  local tmp="" rc esc_password rtc_args="base=localtime,clock=host"
+  # driftfix=slew tunes the x86 MC146818 RTC, which an aarch64 guest doesn't have.
+  if omarchy-hw-x86; then
+    rtc_args+=",driftfix=slew"
+  fi
   cleanup_writer() {
     rc=$?
     trap - EXIT
@@ -710,7 +753,7 @@ services:
       PASSWORD: "$esc_password"
       PROTECT: "Y"
       TZ: "$tz"
-      ARGUMENTS: "-rtc base=localtime,clock=host,driftfix=slew"
+      ARGUMENTS: "-rtc $rtc_args"
     devices:
       - /dev/kvm
       - /dev/net/tun
@@ -895,7 +938,13 @@ assert_mounts_safe() {
 
 __priv_up() { assert_mounts_safe && dc up -d; }
 
-__priv_down() { dc down; }
+__priv_down() {
+  if [[ $VM_ENGINE == "docker" ]]; then
+    pending_vm_action down
+  else
+    dc down
+  fi
+}
 
 # Bring the VM up and wait until the guest reports it is ready, all under a
 # single elevation so the readiness poll does not prompt on every iteration.
@@ -933,10 +982,13 @@ __priv_up_wait() {
   done
 }
 
-# Print the status (empty if the container does not exist) and always succeed,
-# so a non-zero exit from priv status means the elevation itself failed
-# (authorization declined) rather than "no such container".
-__priv_status() { podman --remote=false inspect --format='{{.State.Status}}' "$CONTAINER" 2>/dev/null || true; }
+__priv_status() {
+  if [[ $VM_ENGINE == "docker" ]]; then
+    pending_vm_action status
+  else
+    podman --remote=false ps -a --filter "name=^$CONTAINER\$" --format '{{.State}}'
+  fi
+}
 
 __priv_remove() {
   # Rebuild/verify both pinned binds before deleting through the storage anchor.
@@ -1180,15 +1232,23 @@ check_prerequisites() {
 
   # Check for KVM support
   if [[ ! -e /dev/kvm ]]; then
+    local -a kvm_hint
+    if omarchy-hw-x86; then
+      kvm_hint=(
+        "Please enable virtualization in BIOS or run:"
+        "  sudo modprobe kvm-intel  # for Intel CPUs"
+        "  sudo modprobe kvm-amd    # for AMD CPUs"
+      )
+    else
+      kvm_hint=("KVM on ARM requires a kernel booted in hypervisor mode (EL2).")
+    fi
     gum style \
       --border normal \
       --padding "1 2" \
       --margin "1" \
       "❌ KVM virtualization not available!" \
       "" \
-      "Please enable virtualization in BIOS or run:" \
-      "  sudo modprobe kvm-intel  # for Intel CPUs" \
-      "  sudo modprobe kvm-amd    # for AMD CPUs"
+      "${kvm_hint[@]}"
     exit 1
   fi
 
@@ -1214,7 +1274,8 @@ install_windows() {
   prepare_user_mount_sources || exit 1
   check_prerequisites 32
 
-  omarchy-pkg-add freerdp openbsd-netcat gum podman podman-compose
+  echo "Installing Windows VM dependencies..."
+  omarchy-pkg-add freerdp openbsd-netcat gum podman podman-compose || exit 1
 
   mkdir -p "$HOME/.local/share/applications"
 
@@ -1222,7 +1283,7 @@ install_windows() {
 [Desktop Entry]
 Name=Windows
 Comment=Start Windows VM via Podman and connect with RDP
-Exec=uwsm app -- omarchy-windows-vm launch
+Exec=omarchy-launch-app -- omarchy-windows-vm launch
 Icon=windows
 Terminal=false
 Type=Application
@@ -1555,10 +1616,12 @@ To stop: omarchy-windows-vm stop"
 }
 
 stop_windows() {
-  migrate_legacy_compose 2>/dev/null || true
-  if [[ ! -f $COMPOSE_FILE ]]; then
-    echo "Windows VM not configured."
-    exit 1
+  if [[ $VM_ENGINE == "podman" ]]; then
+    migrate_legacy_compose 2>/dev/null || true
+    if [[ ! -f $COMPOSE_FILE ]]; then
+      echo "Windows VM not configured."
+      exit 1
+    fi
   fi
 
   echo "Stopping Windows VM..."
@@ -1571,11 +1634,13 @@ stop_windows() {
 }
 
 status_windows() {
-  migrate_legacy_compose 2>/dev/null || true
-  if [[ ! -f $COMPOSE_FILE ]]; then
-    echo "Windows VM not configured."
-    echo "To set up: omarchy-windows-vm install"
-    exit 1
+  if [[ $VM_ENGINE == "podman" ]]; then
+    migrate_legacy_compose 2>/dev/null || true
+    if [[ ! -f $COMPOSE_FILE ]]; then
+      echo "Windows VM not configured."
+      echo "To set up: omarchy-windows-vm install"
+      exit 1
+    fi
   fi
 
   if ! CONTAINER_STATUS=$(priv status); then
@@ -1584,7 +1649,10 @@ status_windows() {
     exit 1
   fi
 
-  if [[ -z $CONTAINER_STATUS ]]; then
+  if [[ $VM_ENGINE == "docker" ]]; then
+    echo "Windows VM status: ${CONTAINER_STATUS:-not found}. Docker migration is pending."
+    [[ $CONTAINER_STATUS != "running" ]] || echo "To stop: omarchy-windows-vm stop"
+  elif [[ -z $CONTAINER_STATUS ]]; then
     echo "Windows VM container not found."
     echo "To start: omarchy-windows-vm launch"
   elif [[ $CONTAINER_STATUS = "running" ]]; then
@@ -1628,9 +1696,13 @@ show_usage() {
 
 # Check before user-side prompts or cleanup, and again on authenticated root
 # re-entry. Help remains available while migration is pending.
+VM_ENGINE=podman
 case "$1" in
-__priv | install | remove | launch | start | stop | down | status)
-  assert_podman_handover || exit 1
+__priv)
+  select_vm_engine "${2:-}" || exit 1
+  ;;
+install | remove | launch | start | stop | down | status)
+  select_vm_engine "$1" || exit 1
   ;;
 esac
 
