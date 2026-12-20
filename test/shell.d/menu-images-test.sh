@@ -234,8 +234,22 @@ SVG
     direct=$("$ROOT/shell/plugins/image-picker/list.sh" "$artwork")
     [[ $direct == "$rows" ]] || fail "both pickers use the current SVG thumbnail" "$direct / $rows"
   done
+  cp "$artwork/assets/alternate.png" "$artwork/other.png"
+  cp "$artwork/wall.svg" "$artwork/private.svg"
+  mkdir "$artwork/hidden"
+  chmod 000 "$artwork/private.svg" "$artwork/hidden"
+  for picker in "$ROOT/bin/omarchy-menu-images" "$ROOT/shell/plugins/image-picker/list.sh"; do
+    if [[ $picker == */list.sh ]]; then
+      rows=$("$picker" "$artwork")
+    else
+      rows=$("$picker" --print-rows "$artwork")
+    fi
+    [[ $rows == *"$artwork/wall.svg"$'\t'* && $rows == *"$artwork/other.png"$'\t'* ]] ||
+      fail "an unreadable entry hid readable artwork in $picker" "$rows"
+  done
+  chmod 700 "$artwork/hidden"
 )
-pass "reopening and warming both pickers follows nested SVG artwork"
+pass "reopening and warming both pickers follows nested SVG artwork and skips private files"
 
 bg_home="$tmp/bg-home"
 bg_bin="$tmp/bg-bin"
