@@ -384,11 +384,15 @@ function o.window(match, rules)
       o.floating_apps.tags[rules.match.tag] = true
       floating_changed = true
     end
-    for _, key in ipairs({ "class", "title" }) do
-      if type(rules.match[key]) == "string" then
-        table.insert(o.floating_apps[key], rules.match[key])
-        floating_changed = true
-      end
+    -- When a rule narrows a class by title (such as Hermes HUD), record only
+    -- the title so the app's main window still gets floating-workspace sizing,
+    -- matching how tag+title float rules above exclude only the title.
+    if type(rules.match.title) == "string" then
+      table.insert(o.floating_apps.title, rules.match.title)
+      floating_changed = true
+    elseif type(rules.match.class) == "string" then
+      table.insert(o.floating_apps.class, rules.match.class)
+      floating_changed = true
     end
   end
 

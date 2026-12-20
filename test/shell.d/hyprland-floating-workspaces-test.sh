@@ -571,6 +571,7 @@ printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir
 if ! run_lua '
 o.window("^float-me$", { float = true })
 o.window({ title = "^Picker$" }, { float = true })
+o.window({ class = "^both$", title = "^Both HUD$" }, { float = true })
 o.window("^tile-me$", { opacity = "0.9" })
 require("default.hypr.workspace-layouts")
 local rule
@@ -578,7 +579,7 @@ for _, candidate in ipairs(state().rules) do
   if candidate.name == "omarchy-floating-open-1" then rule = candidate end
 end
 assert(rule.match.class == "negative:(?:^float-me$)", "the open rule does not pass over an app that floats on its own: " .. tostring(rule.match.class))
-assert(rule.match.title == "negative:(?:^Picker$)", "the open rule does not pass over a window titled to float: " .. tostring(rule.match.title))
+assert(rule.match.title == "negative:(?:^Picker$)|(?:^Both HUD$)", "the open rule does not pass over a window titled to float: " .. tostring(rule.match.title))
 '; then
   fail "apps with float rules of their own are left to them on a floating workspace"
 fi
