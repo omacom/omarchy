@@ -677,7 +677,7 @@ SVG
   printf '[defaults]\nfill = "fit"\n' >"$theme/backgrounds/backgrounds.toml"
   touch "$theme/backgrounds/photo@32x9.webp" "$theme/backgrounds/omarchy@32x9.svg"
   cat >"$theme/backgrounds/photo.svg" <<'SVG'
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="1080">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920000" height="1080000" viewBox="0 0 1920 1080">
   <image xlink:href="tiles/photo.png" width="1920" height="1080"/>
 </svg>
 SVG
@@ -692,5 +692,5 @@ SVG
   mv "$theme/backgrounds/photo.svg" "$theme/backgrounds/photo.svg.tpl"
   preview_theme
   [[ ! -e $theme/backgrounds/photo.svg ]] || fail "preview leaves source templates untouched"
-  pass "theme checks ignore variants and render template-only backgrounds away from the source"
+  pass "preview bounds large SVGs, skips variants and renders template-only backgrounds off source"
 )

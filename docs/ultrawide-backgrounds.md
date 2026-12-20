@@ -1,15 +1,15 @@
 # 32:9 theme backgrounds
 
-Each built-in still background has a same-stem `@32x9.svg` variant for a 5120×1440 display. The aspect-ratio resolver selects it automatically on a 32:9 screen; the background picker and current-background link continue to identify the canonical image.
+The 98 stills in the gallery have same-stem `@32x9.svg` variants for a 5120×1440 display. The aspect-ratio resolver selects them automatically on a 32:9 screen; the background picker and current-background link continue to identify the canonical image. A new still without a variant keeps its usual framing.
 
-The original stills, variants and side panels ship together in [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds). Paths in the provenance manifest refer to the installed layout under `/usr/share/omarchy/`, including when the shell runs from a development checkout.
+The stills and variants ship together in [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds). The provenance manifest records the source names and hashes at composition time, before some stills were optimized for the package and Nord's City View and Black Moon changed order. The installed variants use the current filenames.
 ## Original artwork
 
-The SVG references its source raster directly, centers its complete composition, and scales it proportionally to the canvas height. All 98 composition source rasters are byte unchanged. Normal display resampling applies.
+The SVG references the packaged raster directly, centers its complete composition, and scales it proportionally to the canvas height. No canonical image is modified. Normal display resampling applies.
 
-Ethereal's Roadster variant keeps its approved center in `backgrounds/ultrawide/3-roadster-starlight-source.webp`. The canonical Roadster uses the updated image from `quattro`; the companion source keeps the complete 32:9 composition pixel-identical to the reviewed artwork. The provenance manifest records both hashes.
+Ethereal's Roadster variant embeds its approved center so that the standard wallpaper can use the newer Roadster. All other compositions reference the neighboring canonical image.
 
-The surrounding scenery lives in separate WebP side panels under each theme's `backgrounds/ultrawide/` directory. Generated scenery generally uses quality 95; revised Gruvbox panels use quality 98, and revised Last Horizon and Ristretto panels use lossless encoding. Keep these relative resources together when copying a theme. The dotted forearms use native SVG circles instead of raster side panels.
+The surrounding scenery uses WebP side panels embedded byte-for-byte as data URLs. This keeps the package's flat `<theme>/<file>` layout and avoids extra picker entries. Generated scenery generally uses quality 95; revised Gruvbox panels use quality 98, and revised Last Horizon and Ristretto panels use lossless encoding. The dotted forearms use native SVG circles instead of raster side panels.
 
 Six photo compositions blend the original's edge strips with registered generated context to remove visible scan edges and rectangular joins. Gruvbox 1 and 2 and Ristretto 2 use 64 display pixels on both sides; Last Horizon 4 uses 64 pixels on the right only. Last Horizon 2 and 3 use 256 pixels on both sides to cover the broader vignette in their original images. All widths refer to the 5120×1440 canvas. The masks use smooth opacity ramps and explicit canvas coordinates. Panels extend underneath the complete fade, with integer placement and additional coverage at fractional boundaries. The protected interior is opaque and pixel-exact against a source-only render. Last Horizon 4's left panel and left half are unchanged by this correction. The two dotted-hand variants have the black-edge allowance described below; the remaining 90 compositions preserve the complete original rectangle.
 
