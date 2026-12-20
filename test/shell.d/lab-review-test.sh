@@ -237,6 +237,7 @@ SH
   chmod +x "$HOME/bin/hyprctl"
   "$ROOT/bin/omarchy-lab-viewer" status --json | jq -e '.installed == false' >/dev/null
   "$ROOT/bin/omarchy-lab-health" --json | jq -e '.domain.state == "not-installed"' >/dev/null
+  "$ROOT/bin/omarchy-lab-checkout" status --json | jq -e '.guest == {} and .synchronized == false' >/dev/null
   for tool in network resource gold; do
     if "$ROOT/bin/omarchy-lab-$tool" status --json >/dev/null 2>&1; then fail "$tool accepted an absent guest"; fi
   done

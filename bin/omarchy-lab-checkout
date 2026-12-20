@@ -122,7 +122,7 @@ deployment_status_json() {
 show_deployment_status() {
   local output
   [[ $# == 0 || ($# == 1 && $1 == "--json") ]] || lab_fail "usage: omarchy lab checkout status [--json]"
-  output=$(deployment_status_json)
+  output=$(LAB_VIRSH_READ_ONLY=true deployment_status_json)
   if [[ ${1:-} == "--json" ]]; then
     printf '%s\n' "$output"
   else
