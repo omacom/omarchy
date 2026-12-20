@@ -116,3 +116,10 @@ if weather_location --set "" "34.02577,-118.7804" 2>/dev/null; then
   fail "weather location rejects an empty name even when coordinates follow"
 fi
 pass "weather location rejects an empty name even when coordinates follow"
+
+panel="$ROOT/shell/plugins/panels/weather/Panel.qml"
+grep -F 'parent.width - heroLeft.width - Style.space(48)' "$panel" >/dev/null ||
+  fail "the weather panel keeps the stats column from covering the temperature"
+grep -F 'spacing: Style.space(16)' "$panel" >/dev/null ||
+  fail "the weather stats use a tighter gap for long translations"
+pass "the weather panel keeps long translations off the temperature"

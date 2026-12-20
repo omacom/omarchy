@@ -148,3 +148,8 @@ assertEqual(chart.columns[23].change, 10, 'power reports the change against the 
 assertEqual(power.usageChart({ [499 * hour]: { level: 60, used: 5 }, [500 * hour]: { level: 60, used: 15 }, [470 * hour]: { used: 9 } }, now).used, 20, 'power totals the battery used within the window')
 
 JS
+
+panel="$ROOT/shell/plugins/panels/power/Panel.qml"
+grep -F 'width: Math.min(implicitWidth, Math.max(Style.space(48), parent.width * 0.45))' "$panel" >/dev/null ||
+  fail "the power panel keeps a long duration inside its column"
+pass "the power panel keeps a long duration inside its column"
