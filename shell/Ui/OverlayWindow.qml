@@ -21,15 +21,39 @@ PanelWindow {
   property bool focusConfirmed: false
   property bool hasRevealed: false
 
-  function isRealScreen(candidate) {
-    return !!candidate && !!candidate.name && candidate.name !== "FALLBACK"
+  function isValidScreen(candidate) {
+    return !!candidate && !!candidate.name
       && candidate.width > 0 && candidate.height > 0
+  }
+
+  function isRealScreen(candidate) {
+    return isValidScreen(candidate) && candidate.name !== "FALLBACK"
+  }
+
+  function isFallbackScreen(candidate) {
+    return isValidScreen(candidate) && candidate.name === "FALLBACK"
+  }
+
+  readonly property bool hasRealScreen: {
+    for (var i = 0; i < Quickshell.screens.length; i++) {
+      if (isRealScreen(Quickshell.screens[i])) return true
+    }
+    return false
+  }
+
+  // Hyprland creates a synthetic FALLBACK output when no physical monitor is
+  // connected (headless boot, monitor powered off or KVM-switched while
+  // streaming remotely). Ignore FALLBACK whenever a real output exists, but
+  // allow it when it is the only valid output.
+  function isUsableScreen(candidate, allowFallback) {
+    return isRealScreen(candidate) || (allowFallback && isFallbackScreen(candidate))
   }
 
   readonly property var targetScreen: {
     if (!shown || remapping) return null
     var candidate = screen
-    return candidate && Quickshell.screens.indexOf(candidate) >= 0 && isRealScreen(candidate)
+    return candidate && Quickshell.screens.indexOf(candidate) >= 0
+      && isUsableScreen(candidate, !hasRealScreen)
       ? candidate
       : null
   }
@@ -43,8 +67,9 @@ PanelWindow {
     return null
   }
   readonly property bool hasLiveScreen: {
+    if (hasRealScreen) return true
     for (var i = 0; i < Quickshell.screens.length; i++) {
-      if (isRealScreen(Quickshell.screens[i])) return true
+      if (isFallbackScreen(Quickshell.screens[i])) return true
     }
     return false
   }
@@ -147,8 +172,11 @@ PanelWindow {
     function onScreensChanged() {
       window.closeRecoveryAttempted = false
       if (!window.shown || window.remapping || !window.hasLiveScreen) return
-      if (!window.visible || (window.surfaceReady && !window.hasRevealed
-        && (!window.geometryReady || !window.focusConfirmed))) {
+      var onFallback = window.screen && Quickshell.screens.indexOf(window.screen) >= 0
+        && window.isFallbackScreen(window.screen)
+      if (!window.visible || (window.hasRealScreen && onFallback)
+        || (window.surfaceReady && !window.hasRevealed
+          && (!window.geometryReady || !window.focusConfirmed))) {
         window.remap()
       }
     }

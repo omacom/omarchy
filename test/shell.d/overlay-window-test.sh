@@ -16,40 +16,73 @@ assert(!isVisible(true, true, true), 'remapping temporarily unmaps the overlay')
 assert(!isVisible(true, false, false), 'zero connected outputs keeps the overlay unmapped')
 assert(!isVisible(false, false, true), 'hidden overlay stays unmapped')
 
+const isValidScreenBody = /function isValidScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const isRealScreenBody = /function isRealScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const isRealScreen = new Function('candidate', isRealScreenBody)
+const isFallbackScreenBody = /function isFallbackScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const isUsableScreenBody = /function isUsableScreen\(candidate, allowFallback\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const isValidScreen = new Function('candidate', isValidScreenBody)
+const isRealScreen = new Function('candidate', 'isValidScreen', isRealScreenBody)
+const isFallbackScreen = new Function('candidate', 'isValidScreen', isFallbackScreenBody)
+const checkRealScreen = (candidate) => isRealScreen(candidate, isValidScreen)
+const checkFallbackScreen = (candidate) => isFallbackScreen(candidate, isValidScreen)
+const isUsableScreen = new Function('candidate', 'allowFallback', 'isRealScreen', 'isFallbackScreen', isUsableScreenBody)
+const checkUsableScreen = (candidate, allowFallback) =>
+  isUsableScreen(candidate, allowFallback, checkRealScreen, checkFallbackScreen)
+
 const screen = { name: 'eDP-1', width: 1200, height: 750 }
 const placeholder = { name: '', width: 0, height: 0 }
+const emptyFallback = { name: 'FALLBACK', width: 0, height: 0 }
 const fallbackOutput = { name: 'FALLBACK', width: 1920, height: 1080 }
-assert(isRealScreen(screen), 'real output screen is accepted')
-assert(!isRealScreen(placeholder) && !isRealScreen(null), 'placeholder and null screens are ignored')
-assert(!isRealScreen(fallbackOutput), 'synthetic FALLBACK output is ignored')
+assert(checkRealScreen(screen), 'real output screen is accepted')
+assert(!checkRealScreen(placeholder) && !checkRealScreen(null), 'placeholder and null screens are ignored')
+assert(!checkRealScreen(fallbackOutput), 'synthetic FALLBACK output is not treated as a real screen')
+assert(checkFallbackScreen(fallbackOutput), 'non-empty FALLBACK output is recognized as a fallback screen')
+assert(!checkFallbackScreen(emptyFallback) && !checkFallbackScreen(placeholder),
+  'zero-size FALLBACK and placeholder screens are rejected')
+assert(checkUsableScreen(fallbackOutput, true), 'FALLBACK is usable when no real screen exists')
+assert(!checkUsableScreen(fallbackOutput, false), 'FALLBACK is ignored while a real screen exists')
+
+const hasRealScreenBody = /readonly property bool hasRealScreen: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const computeHasRealScreen = new Function('Quickshell', 'isRealScreen', hasRealScreenBody)
+assert(computeHasRealScreen({ screens: [placeholder, fallbackOutput, screen] }, checkRealScreen),
+  'hasRealScreen is true when a real output exists alongside placeholder and FALLBACK')
+assert(!computeHasRealScreen({ screens: [placeholder, fallbackOutput] }, checkRealScreen),
+  'hasRealScreen is false when only placeholder or FALLBACK screens exist')
 
 const targetScreenBody = /readonly property var targetScreen: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const computeTargetScreen = new Function('shown', 'remapping', 'screen', 'Quickshell', 'isRealScreen', targetScreenBody)
+const computeTargetScreen = new Function(
+  'shown', 'remapping', 'screen', 'Quickshell', 'hasRealScreen', 'isUsableScreen',
+  targetScreenBody
+)
 let danglingReads = 0
 const danglingScreen = {
   get name() { danglingReads++; return 'DP-1' },
   get width() { danglingReads++; return 1920 },
   get height() { danglingReads++; return 1080 },
 }
-assertEqual(computeTargetScreen(true, false, danglingScreen, { screens: [screen] }, isRealScreen), null,
+assertEqual(computeTargetScreen(true, false, danglingScreen, { screens: [screen] }, true, checkUsableScreen), null,
   'removed screen is rejected before touching its properties')
 assertEqual(danglingReads, 0, 'dangling screen properties are never dereferenced')
-assertEqual(computeTargetScreen(true, false, screen, { screens: [screen] }, isRealScreen), screen,
+assertEqual(computeTargetScreen(true, false, screen, { screens: [screen] }, true, checkUsableScreen), screen,
   'live compositor screen is exposed as targetScreen')
-assertEqual(computeTargetScreen(false, false, screen, { screens: [screen] }, isRealScreen), null,
+assertEqual(computeTargetScreen(true, false, fallbackOutput, { screens: [fallbackOutput, screen] }, true, checkUsableScreen), null,
+  'FALLBACK is rejected as targetScreen when a real screen is also present')
+assertEqual(computeTargetScreen(true, false, fallbackOutput, { screens: [fallbackOutput] }, false, checkUsableScreen), fallbackOutput,
+  'FALLBACK is exposed as targetScreen when it is the only valid output')
+assertEqual(computeTargetScreen(false, false, screen, { screens: [screen] }, true, checkUsableScreen), null,
   'closing clears targetScreen')
-assertEqual(computeTargetScreen(true, true, screen, { screens: [screen] }, isRealScreen), null,
+assertEqual(computeTargetScreen(true, true, screen, { screens: [screen] }, true, checkUsableScreen), null,
   'remapping clears targetScreen so callers reset screen-dependent layout')
 
 const hasLiveScreenBody = /readonly property bool hasLiveScreen: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const computeHasLiveScreen = new Function('Quickshell', 'isRealScreen', hasLiveScreenBody)
-assert(computeHasLiveScreen({ screens: [placeholder, fallbackOutput, screen] }, isRealScreen),
-  'hasLiveScreen ignores placeholder and FALLBACK screens when a real screen exists')
-assert(!computeHasLiveScreen({ screens: [placeholder, fallbackOutput] }, isRealScreen),
-  'hasLiveScreen is false when only placeholder or FALLBACK screens exist')
-assert(!computeHasLiveScreen({ screens: [] }, isRealScreen),
+const computeHasLiveScreen = new Function('Quickshell', 'hasRealScreen', 'isFallbackScreen', hasLiveScreenBody)
+assert(computeHasLiveScreen({ screens: [placeholder, fallbackOutput, screen] }, true, checkFallbackScreen),
+  'hasLiveScreen is true when a real screen exists')
+assert(computeHasLiveScreen({ screens: [placeholder, fallbackOutput] }, false, checkFallbackScreen),
+  'hasLiveScreen is true when a valid FALLBACK screen is the only output')
+assert(!computeHasLiveScreen({ screens: [placeholder, emptyFallback] }, false, checkFallbackScreen),
+  'hasLiveScreen is false when only placeholder or zero-size FALLBACK screens exist')
+assert(!computeHasLiveScreen({ screens: [] }, false, checkFallbackScreen),
   'hasLiveScreen is false when no screens exist')
 
 const surfaceExpression = /readonly property bool surfaceReady: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]
@@ -207,11 +240,12 @@ let refreshed = 0
 const Hyprland = { refreshMonitors() { refreshed++ } }
 const pending = []
 const Qt = { callLater(callback) { pending.push(callback) } }
+const Quickshell = { screens: [screen] }
 const runShown = new Function('window', 'Hyprland', `with (window) { ${shownHandler} }`)
 const runScale = new Function('shown', 'Hyprland', scaleHandler)
 const runRemap = new Function('window', 'Qt', `with (window) { ${remapBody} }`)
 const runClosed = new Function('window', `with (window) { ${closedBody} }`)
-const runScreensChanged = new Function('window', screensChangedBody)
+const runScreensChanged = new Function('window', 'Quickshell', screensChangedBody)
 
 const win = {
   shown: false,
@@ -220,6 +254,9 @@ const win = {
   closeRecoveryAttempted: false,
   focusConfirmed: true,
   hasLiveScreen: true,
+  hasRealScreen: true,
+  screen,
+  isFallbackScreen: checkFallbackScreen,
   surfaceReady: false,
   geometryReady: false,
   hasRevealed: true,
@@ -283,7 +320,7 @@ assert(!win.remapping, 'second close recovery restores mapping on the next turn'
 // A subsequent screensChanged resets the guard and recovers a stranded overlay.
 win.visible = false
 win.hasLiveScreen = true
-runScreensChanged(win)
+runScreensChanged(win, Quickshell)
 assert(!win.closeRecoveryAttempted, 'screensChanged resets close recovery guard')
 assert(win.remapping && pending.length === 1,
   'screensChanged recovers a showing overlay whose surface was closed while a screen is live')
@@ -303,7 +340,7 @@ win.surfaceReady = true
 win.hasRevealed = false
 win.geometryReady = false
 win.focusConfirmed = false
-runScreensChanged(win)
+runScreensChanged(win, Quickshell)
 assert(win.remapping && pending.length === 1,
   'screensChanged remaps an unrevealed overlay whose configured size did not match its screen')
 pending.shift()()
@@ -312,20 +349,39 @@ assert(!win.remapping, 'late-bind size-mismatch remap completes on the next turn
 win.geometryReady = true
 win.focusConfirmed = false
 win.hasRevealed = false
-runScreensChanged(win)
+runScreensChanged(win, Quickshell)
 assert(win.remapping && pending.length === 1,
   'screensChanged remaps an unrevealed equal-logical-size overlay whose screen association was unconfirmed')
 pending.shift()()
 assert(!win.remapping, 'late-bind equal-size remap completes on the next turn')
 
-// An already-revealed overlay (even if temporarily hidden during a live
-// geometry change or revealed via fallback) is not moved by unrelated screens.
+// An already-revealed overlay on a real output (even if temporarily hidden
+// during a live geometry change or revealed via fallback) is not moved by
+// unrelated screens.
 win.hasRevealed = true
 win.geometryReady = false
 win.focusConfirmed = false
-runScreensChanged(win)
+runScreensChanged(win, Quickshell)
 assert(!win.remapping && pending.length === 0,
-  'connecting another screen does not move an overlay that already revealed')
+  'connecting another screen does not move an overlay that already revealed on a real output')
+
+// An overlay that revealed on FALLBACK remaps onto a real output once one
+// connects, without dereferencing a removed/dangling screen object.
+win.screen = fallbackOutput
+win.hasRealScreen = true
+win.hasRevealed = true
+Quickshell.screens = [fallbackOutput, screen]
+runScreensChanged(win, Quickshell)
+assert(win.remapping && pending.length === 1,
+  'connecting a real output remaps an overlay currently showing on FALLBACK')
+pending.shift()()
+assert(!win.remapping, 'FALLBACK-to-real remap completes on the next turn')
+
+win.screen = danglingScreen
+win.hasRevealed = true
+Quickshell.screens = [screen]
+runScreensChanged(win, Quickshell)
+assertEqual(danglingReads, 0, 'screensChanged never dereferences a dangling screen object')
 
 // Moving an open menu to another output drops the old output's layout.
 const menuQml = read('shell/plugins/menu/Menu.qml')
