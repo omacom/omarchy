@@ -756,6 +756,35 @@ expected_background="$THEME_TMPDIR/.local/state/omarchy/current/theme/background
 [[ ! -e $THEME_TMPDIR/.config/omarchy/current ]] || fail "headless theme set avoids config current state"
 pass "headless theme set takes a dev-linked theme's stills from the package"
 
+make_tmpdir SVG_PREVIEW_TMPDIR
+mkdir -p "$SVG_PREVIEW_TMPDIR/bin" "$SVG_PREVIEW_TMPDIR/theme/backgrounds"
+cp "$ROOT/themes/tokyo-night/colors.toml" "$SVG_PREVIEW_TMPDIR/theme/colors.toml"
+cat >"$SVG_PREVIEW_TMPDIR/theme/backgrounds/scenery.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100">
+  <rect width="200" height="100" fill="#223344"/>
+  <rect x="100" width="100" height="100" fill="#668899"/>
+</svg>
+SVG
+cat >"$SVG_PREVIEW_TMPDIR/bin/rsvg-convert" <<'SH'
+#!/bin/bash
+set -e
+"$REAL_RSVG_CONVERT" "$@"
+while [[ $1 != "-o" ]]; do
+  shift
+done
+magick identify -format '%wx%h' "$2" >"$PREVIEW_RASTER_SIZE"
+SH
+chmod +x "$SVG_PREVIEW_TMPDIR/bin/rsvg-convert"
+preview_status=0
+preview_output=$(REAL_RSVG_CONVERT="$(command -v rsvg-convert)" PREVIEW_RASTER_SIZE="$SVG_PREVIEW_TMPDIR/size" \
+  PATH="$SVG_PREVIEW_TMPDIR/bin:$PATH" "$ROOT/bin/omarchy-agent-look-theme" "$SVG_PREVIEW_TMPDIR/theme" \
+  --out "$SVG_PREVIEW_TMPDIR/preview.png") || preview_status=$?
+(( preview_status < 2 )) || fail "theme preview accepts an ordinary SVG" "$preview_output"
+[[ -s $SVG_PREVIEW_TMPDIR/preview.png && $(<"$SVG_PREVIEW_TMPDIR/size") == "1920x960" ]] || \
+  fail "theme preview fits the SVG raster within 1920x1080 while preserving its aspect ratio"
+[[ $preview_output != *"will look blurry"* ]] || fail "theme preview treats the SVG as scalable"
+pass "theme preview preserves the SVG's aspect ratio and treats it as scalable"
+
 # Without the package, the theme's background is drawn from its colors, even
 # beside a file that can't be a background.
 make_tmpdir NOBG_TMPDIR

@@ -41,7 +41,8 @@ resolve_intro() {
 prepare_theme_intro() {
   local theme="$1" background remembered name source intro
   # A dev-linked $OMARCHY_PATH has no stills; omarchy-themes-backgrounds installs them here.
-  local packaged_themes=${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}
+  local packaged_themes
+  packaged_themes=$(omarchy-theme-dir --packaged-root)
   local -a names=()
   [[ -n $theme && $theme != .* && $theme != */* ]] || return 0
   [[ ! -f $toggle ]] && ! animations_off || return 0
