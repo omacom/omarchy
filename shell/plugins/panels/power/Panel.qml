@@ -354,7 +354,7 @@ Panel {
   // waits for multi-user.target). Defer touching PowerProfiles until startup
   // finishes so the bar never stalls on slow background services during login.
   Loader {
-    active: !(bar && bar.shell && bar.shell.startupDeferring)
+    active: !(root.effectiveShell && root.effectiveShell.startupDeferring)
     sourceComponent: Connections {
       target: PowerProfiles
       function onProfileChanged() { root.syncActiveProfile(root.profileName(PowerProfiles.profile)) }
@@ -632,13 +632,17 @@ Panel {
         // of the condition: UPower briefly reports FullyCharged on plug-in when
         // the battery sits above the charge-control start threshold, and we
         // refuse to flicker the whole panel for that ~1s window.
-        Row {
+        Grid {
+          id: statsGrid
           visible: root.batteryInfo.percentage !== undefined
           width: parent.width
-          spacing: Style.space(20)
+          columns: width < Style.space(340) ? 1 : 2
+          columnSpacing: Style.space(20)
+          rowSpacing: Style.spacing.labelGap
+          readonly property real colWidth: columns === 1 ? width : (width - columnSpacing) / 2
 
           Column {
-            width: (parent.width - parent.spacing) / 2
+            width: statsGrid.colWidth
             spacing: Style.spacing.labelGap
             InfoPair { label: Commons.I18n.t("power.batterySize"); value: root.reading(root.batteryInfo.size) }
             InfoPair {
@@ -649,7 +653,7 @@ Panel {
           }
 
           Column {
-            width: (parent.width - parent.spacing) / 2
+            width: statsGrid.colWidth
             spacing: Style.spacing.labelGap
             InfoPair {
               label: root.chargeThresholdActive ? Commons.I18n.t("power.chargeLimit") : (root.discharging ? Commons.I18n.t("power.timeLeft") : Commons.I18n.t("power.timeToFull"))
@@ -768,12 +772,16 @@ Panel {
             }
           }
 
-          Row {
+          Grid {
+            id: usageSummaryGrid
             width: parent.width
-            spacing: Style.space(20)
+            columns: width < Style.space(340) ? 1 : 2
+            columnSpacing: Style.space(20)
+            rowSpacing: Style.spacing.labelGap
+            readonly property real colWidth: columns === 1 ? width : (width - columnSpacing) / 2
 
             Column {
-              width: (parent.width - parent.spacing) / 2
+              width: usageSummaryGrid.colWidth
               spacing: Style.spacing.labelGap
 
               InfoPair {
@@ -789,7 +797,7 @@ Panel {
                   id: sleepPair
                   label: Commons.I18n.t("power.deepSleep")
                   value: root.sleepShort || "—"
-                  valueColor: root.sleepLowS0ix ? Commons.Color.warning : root.bar.foreground
+                  valueColor: root.sleepLowS0ix ? Commons.Color.warning : root.panelForeground
                 }
 
                 MouseArea {
@@ -799,15 +807,15 @@ Panel {
                 }
 
                 PanelToolTip {
-                  visible: root.sleepTooltip !== "" && sleepMouse.containsMouse
+                  visible: !panel.isSheet && root.sleepTooltip !== "" && sleepMouse.containsMouse
                   text: root.sleepTooltip
-                  fontFamily: root.bar.fontFamily
+                  fontFamily: root.panelFontFamily
                 }
               }
             }
 
             Column {
-              width: (parent.width - parent.spacing) / 2
+              width: usageSummaryGrid.colWidth
               spacing: Style.spacing.labelGap
 
               InfoPair {
@@ -832,7 +840,7 @@ Panel {
               text: "󰀦"
               textFormat: Text.PlainText
               color: Commons.Color.warning
-              font.family: root.bar.fontFamily
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.caption
               anchors.verticalCenter: parent.verticalCenter
             }
@@ -841,10 +849,10 @@ Panel {
               text: Commons.I18n.t("power.shallowSleep").arg(root.reading(root.batteryInfo.sleep_s0ix))
               textFormat: Text.PlainText
               color: Commons.Color.warning
-              font.family: root.bar.fontFamily
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.caption
               elide: Text.ElideRight
-              width: parent.width - s0ixWarnIcon.implicitWidth - parent.spacing
+              width: Math.max(0, parent.width - s0ixWarnIcon.implicitWidth - parent.spacing)
               anchors.verticalCenter: parent.verticalCenter
             }
           }
@@ -997,13 +1005,15 @@ Panel {
             fontFamily: root.panelFontFamily
           }
 
-          Row {
+          Grid {
             id: profileRow
             width: parent.width
-            spacing: Style.space(6)
+            columns: panel.isSheet && width < Style.space(340) ? 1 : Math.max(1, root.profiles.length)
+            columnSpacing: Style.space(6)
+            rowSpacing: Style.space(6)
 
-            readonly property real cellWidth: root.profiles.length > 0
-              ? (width - spacing * (root.profiles.length - 1)) / root.profiles.length
+            readonly property real cellWidth: columns > 0
+              ? (width - columnSpacing * (columns - 1)) / columns
               : 0
 
             Repeater {

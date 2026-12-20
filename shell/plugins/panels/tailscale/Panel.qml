@@ -1176,7 +1176,7 @@ Panel {
       Popup {
         id: sharedCopyPopup
         parent: peerList
-        width: Style.space(280)
+        width: Math.min(Style.space(280), peerList.width)
         padding: 0
         // Modal so clicking outside closes the menu without passing
         // through to a peer row underneath and reopening it.

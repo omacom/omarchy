@@ -231,7 +231,7 @@ PanelWindow {
         ? Math.max(120, Math.round(screenH * sheetMaxHeightRatio))
         : Math.max(120, screenH - ((barPos === "top" || barPos === "bottom") ? barThickness + gap + margin : margin * 2)))
     : 0
-  readonly property real sheetHandleInset: isSheet ? Style.space(18) : 0
+  readonly property real sheetHandleInset: isSheet ? Style.space(22) : 0
   readonly property real verticalContentInset: padding * 2 + sheetHandleInset + Border.top(borderSpec) + Border.bottom(borderSpec)
   readonly property real effectiveCardWidth: isSheet && screenW > 0 ? screenW : contentWidth
   readonly property real effectiveCardHeight: isSheet && availableCardHeight > 0
@@ -436,7 +436,7 @@ PanelWindow {
     visible: opacity > 0
 
     Behavior on opacity {
-      NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
+      NumberAnimation { duration: Style.duration(root.open ? 180 : 120); easing.type: Easing.OutCubic }
     }
   }
 
@@ -640,10 +640,10 @@ PanelWindow {
         anchors.fill: parent
         enabled: root.isSheet && root.open
         property real pressY: 0
-        onPressed: function(mouse) { pressY = mouse.y }
+        onPressed: function(mouse) { pressY = mapToItem(null, 0, mouse.y).y }
         onPositionChanged: function(mouse) {
           if (!pressed) return
-          var dy = mouse.y - pressY
+          var dy = mapToItem(null, 0, mouse.y).y - pressY
           root.dragOffset = root.sheetEdge === "top" ? Math.min(0, dy) : Math.max(0, dy)
         }
         onReleased: {

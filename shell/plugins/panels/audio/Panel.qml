@@ -1116,7 +1116,7 @@ Panel {
     foreground: root.panelForeground
     fill: root.hoverFill
     currentFill: root.selectedFill
-    implicitHeight: sinkInner.implicitHeight + Style.spacing.xl
+    implicitHeight: Math.max(panel.isSheet ? Style.spacing.popupRowHeight : 0, sinkInner.implicitHeight + Style.spacing.xl)
 
     Row {
       id: sinkInner
@@ -1177,7 +1177,7 @@ Panel {
     foreground: root.panelForeground
     fill: root.hoverFill
     currentFill: root.selectedFill
-    implicitHeight: sourceInner.implicitHeight + Style.spacing.xl
+    implicitHeight: Math.max(panel.isSheet ? Style.spacing.popupRowHeight : 0, sourceInner.implicitHeight + Style.spacing.xl)
 
     Row {
       id: sourceInner
@@ -1244,7 +1244,7 @@ Panel {
     foreground: root.panelForeground
     fill: root.hoverFill
     currentFill: root.selectedFill
-    implicitHeight: streamColumn.implicitHeight + Style.spacing.xl
+    implicitHeight: Math.max(panel.isSheet ? Style.spacing.popupRowHeight : 0, streamColumn.implicitHeight + Style.spacing.xl)
 
     Column {
       id: streamColumn
@@ -1289,7 +1289,7 @@ Panel {
           font.pixelSize: Style.font.body
           font.bold: streamRow.isActive
           elide: Text.ElideRight
-          width: parent.width - streamMuteIcon.width - streamPct.width - Style.space(16)
+          width: Math.max(0, parent.width - streamMuteIcon.width - streamPct.width - Style.space(16))
           anchors.verticalCenter: parent.verticalCenter
         }
 

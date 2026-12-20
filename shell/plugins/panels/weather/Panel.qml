@@ -597,18 +597,21 @@ Panel {
           id: weatherColumn
           width: weatherScroll.width
           spacing: Style.space(14)
+          readonly property bool compactLayout: panel.isSheet && width > 0 && width < Style.space(400)
 
       // ---- Hero row: big icon + temp on the left; location and stats stacked on the right.
+      //      On narrow compact sheets, stack them vertically so they never collide.
       Item {
         width: parent.width
-        height: Math.max(heroLeft.height, heroRight.height)
+        height: weatherColumn.compactLayout
+          ? heroLeft.height + Style.space(10) + heroRight.height
+          : Math.max(heroLeft.height, heroRight.height)
 
         Row {
           id: heroLeft
-          anchors.left: parent.left
-          anchors.leftMargin: Style.space(16)
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(16)
+          x: weatherColumn.compactLayout ? Math.round((parent.width - width) / 2) : Style.space(16)
+          y: weatherColumn.compactLayout ? 0 : Math.round((parent.height - height) / 2)
+          spacing: weatherColumn.compactLayout ? Style.space(12) : Style.space(16)
 
           Text {
             id: heroIcon
@@ -655,14 +658,16 @@ Panel {
 
         Column {
           id: heroRight
-          width: Math.max(Style.space(190), weatherStats.implicitWidth)
-          anchors.right: parent.right
-          anchors.rightMargin: Style.space(20)
-          anchors.verticalCenter: parent.verticalCenter
+          width: weatherColumn.compactLayout
+            ? parent.width
+            : Math.max(Style.space(190), weatherStats.implicitWidth)
+          x: weatherColumn.compactLayout ? 0 : Math.max(0, parent.width - width - Style.space(20))
+          y: weatherColumn.compactLayout ? heroLeft.height + Style.space(10) : Math.round((parent.height - height) / 2)
           spacing: Style.space(12)
 
           Row {
             visible: !root.editingLocation && root.reportLocation !== ""
+            anchors.horizontalCenter: weatherColumn.compactLayout ? parent.horizontalCenter : undefined
             spacing: Style.space(6)
 
             TapHandler {
@@ -769,7 +774,8 @@ Panel {
           Row {
             id: weatherStats
             visible: !!root.current
-            spacing: Style.space(36)
+            anchors.horizontalCenter: weatherColumn.compactLayout ? parent.horizontalCenter : undefined
+            spacing: weatherColumn.compactLayout ? Style.space(20) : Style.space(36)
 
             Column {
               spacing: Style.space(5)
@@ -913,7 +919,7 @@ Panel {
         Row {
           id: forecastRow
           anchors.horizontalCenter: parent.horizontalCenter
-          spacing: Style.space(44)
+          spacing: weatherColumn.compactLayout ? Style.space(16) : Style.space(44)
 
           Repeater {
             model: root.forecastDays

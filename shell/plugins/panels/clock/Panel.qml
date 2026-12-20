@@ -88,11 +88,18 @@ Panel {
   readonly property color contentForeground: root.panelForeground
   readonly property string contentFontFamily: root.panelFontFamily
 
-  readonly property int cellWidth: Style.space(52)
-  readonly property int cellHeight: Style.space(34)
+  // In compact sheet mode, scale calendar columns to fit the viewport width so
+  // the 7-day grid fits without horizontal panning; desktop keeps fixed sizes.
+  readonly property real _sheetInnerWidth: panel.isSheet && panel.availableCardWidth > 0
+    ? Math.max(Style.space(220), panel.availableCardWidth - panel.padding * 2 - Style.space(8))
+    : 0
+  readonly property int weekColumnWidth: panel.isSheet ? Style.space(26) : Style.space(32)
+  readonly property int gutterWidth: panel.isSheet ? Style.space(8) : Style.space(14)
   readonly property int cellSpacing: Style.space(2)
-  readonly property int weekColumnWidth: Style.space(32)
-  readonly property int gutterWidth: Style.space(14)
+  readonly property int cellWidth: panel.isSheet && _sheetInnerWidth > 0
+    ? Math.min(Style.space(52), Math.max(Style.space(28), Math.floor((_sheetInnerWidth - weekColumnWidth - gutterWidth - cellSpacing * 8) / 7)))
+    : Style.space(52)
+  readonly property int cellHeight: panel.isSheet ? Math.max(Style.space(38), Style.spacing.controlHeight - Style.space(4)) : Style.space(34)
 
   function open() {
     refresh()

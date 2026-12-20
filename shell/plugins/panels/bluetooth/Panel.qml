@@ -913,7 +913,7 @@ Panel {
 
     readonly property bool rowSelected: root.cursorActive && Model.rowKey(dev) === root.focusedDeviceKey && !!root.focusedDeviceKey
     readonly property bool forgetAvailable: (sectionName === "known" || sectionName === "connected") && !isDiscovered
-    readonly property bool showForgetButton: forgetAvailable && (rowMouse.containsMouse || rowSelected)
+    readonly property bool showForgetButton: forgetAvailable && (panel.isSheet || rowMouse.containsMouse || rowSelected)
 
     hasCursor: rowSelected && !root.actionFocused
     current: isConnected
@@ -941,7 +941,7 @@ Panel {
       return Qt.darker(root.panelForeground, 1.5)
     }
 
-    implicitHeight: rowContent.implicitHeight + Style.spacing.rowPaddingX
+    implicitHeight: Math.max(panel.isSheet ? Style.spacing.popupRowHeight : 0, rowContent.implicitHeight + Style.spacing.rowPaddingX)
 
     MouseArea {
       id: rowMouse

@@ -30,6 +30,8 @@ if command -v qmllint >/dev/null 2>&1; then
     "$ROOT/shell/plugins/panels/clock/Panel.qml"
     "$ROOT/shell/plugins/panels/tailscale/Panel.qml"
     "$ROOT/shell/plugins/panels/dropbox/Panel.qml"
+    "$ROOT/shell/plugins/panels/fingerprint/Panel.qml"
+    "$ROOT/shell/plugins/panels/fingerprint/EnrollView.qml"
   )
   for qml_file in "${qml_files[@]}"; do
     out=$(qmllint --bare -U --import disable --unresolved-type disable --unqualified disable --missing-property disable --access-singleton-via-object disable --unused-imports disable --multiline-strings disable "$qml_file" 2>&1 || true)
@@ -42,9 +44,9 @@ else
   skip "qmllint not installed; skipping QML syntax parse check"
 fi
 
-# 2. Verify PluginRegistry first-party discovery widens to depth 4 and skips
-#    shared `common/` directories by running the exact find command from
-#    PluginRegistry.qml against a synthetic plugin tree.
+# 2. Verify shell/services/scan-plugins first-party discovery widens to depth 4
+#    and skips shared `common/` directories by running the real scanner against
+#    a synthetic plugin tree.
 plugin_tree="$TMPDIR/plugins"
 mkdir -p \
   "$plugin_tree/bar" \
@@ -58,23 +60,20 @@ printf '{"id":"omarchy.compact.demo"}\n' >"$plugin_tree/compact/panels/demo/mani
 printf '{"id":"omarchy.compact.common"}\n' >"$plugin_tree/compact/common/helpers/manifest.json"
 printf '{"id":"omarchy.too.deep"}\n' >"$plugin_tree/too/deep/nested/plugin/manifest.json"
 
-grep -qF -- "-mindepth 2 -maxdepth 4 -not -path '*/common/*'" "$ROOT/shell/services/PluginRegistry.qml" ||
-  fail "PluginRegistry.qml uses depth-4 first-party scan excluding common/"
-
-found_manifests=$(find "$plugin_tree" -mindepth 2 -maxdepth 4 -not -path '*/common/*' -type f \( -name manifest.json -o -name '*.manifest.json' \) | sort)
-grep -qF "$plugin_tree/bar/manifest.json" <<<"$found_manifests" ||
-  fail "depth-2 first-party manifest discovered" "$found_manifests"
-grep -qF "$plugin_tree/panels/network/manifest.json" <<<"$found_manifests" ||
-  fail "depth-3 first-party manifest discovered" "$found_manifests"
-grep -qF "$plugin_tree/compact/panels/demo/manifest.json" <<<"$found_manifests" ||
-  fail "depth-4 first-party manifest discovered" "$found_manifests"
-if grep -qF "common" <<<"$found_manifests"; then
-  fail "manifests under common/ must be excluded" "$found_manifests"
+scan_output=$("$ROOT/shell/services/scan-plugins" "$plugin_tree" "$TMPDIR/no-third-party")
+grep -qF "===firstparty::1::$plugin_tree/bar===" <<<"$scan_output" ||
+  fail "depth-2 first-party manifest discovered" "$scan_output"
+grep -qF "===firstparty::1::$plugin_tree/panels/network===" <<<"$scan_output" ||
+  fail "depth-3 first-party manifest discovered" "$scan_output"
+grep -qF "===firstparty::1::$plugin_tree/compact/panels/demo===" <<<"$scan_output" ||
+  fail "depth-4 first-party manifest discovered" "$scan_output"
+if grep -qF "common" <<<"$scan_output"; then
+  fail "manifests under common/ must be excluded" "$scan_output"
 fi
-if grep -qF "too/deep" <<<"$found_manifests"; then
-  fail "depth-5 manifests must not be scanned" "$found_manifests"
+if grep -qF "too/deep" <<<"$scan_output"; then
+  fail "depth-5 manifests must not be scanned" "$scan_output"
 fi
-pass "PluginRegistry depth-4 discovery includes grouped plugins and excludes common/"
+pass "scan-plugins depth-4 discovery includes grouped plugins and excludes common/"
 
 # 3. Verify shell.qml hybrid bar-widget + panel fallback routing, overlay order
 #    tracking, keyboard coordination, and KeyboardPanel/network/audio contracts.
@@ -105,6 +104,24 @@ for (const name of adaptedPanels) {
 const networkManifest = panelManifests.network
 const audioManifest = panelManifests.audio
 const weatherManifest = panelManifests.weather
+
+// Verify all 7 shared compact-target panels support touch-sheet sizing without
+// relying on hover-only controls or fixed desktop-only grids.
+const networkQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/network/Panel.qml'), 'utf8')
+const audioQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/audio/Panel.qml'), 'utf8')
+const bluetoothQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/bluetooth/Panel.qml'), 'utf8')
+const powerQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/power/Panel.qml'), 'utf8')
+const clockQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/clock/Panel.qml'), 'utf8')
+const weatherQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/weather/Panel.qml'), 'utf8')
+const fpEnrollQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/fingerprint/EnrollView.qml'), 'utf8')
+
+assert(/panel\.isSheet/.test(networkQml) && /Grid\s*\{\s*id:\s*dnsRow/.test(networkQml), 'network panel adapts DNS grid and touch forget targets for sheet mode')
+assert(/panel\.isSheet/.test(audioQml) && /Math\.max\(0,\s*parent\.width - streamMuteIcon\.width/.test(audioQml), 'audio panel clamps stream label width and applies touch row floors in sheet mode')
+assert(/panel\.isSheet/.test(bluetoothQml), 'bluetooth panel exposes touch forget targets and row floors in sheet mode')
+assert(/Grid\s*\{\s*id:\s*statsGrid/.test(powerQml) && /Grid\s*\{\s*id:\s*usageSummaryGrid/.test(powerQml), 'power panel collapses 2-column stats and usage grids on narrow widths')
+assert(/panel\.isSheet/.test(clockQml) && /_sheetInnerWidth/.test(clockQml), 'clock panel scales calendar cells to fit narrow sheet viewports')
+assert(/compactLayout:\s*panel\.isSheet/.test(weatherQml), 'weather panel stacks hero and tightens forecast spacing on narrow sheets')
+assert(/compactLayout/.test(fpEnrollQml) && /id:\s*compactActions/.test(fpEnrollQml), 'fingerprint EnrollView adapts whorl sizing and shows touch actions on compact viewports')
 
 // KeyboardPanel must accept optional anchorItem and bar, and expose sheet presentation.
 assert(
@@ -170,6 +187,7 @@ function buildShellHarness(barHasWidgets) {
     let panelLoaders = state.panelLoaders
     let _keyboardHandler = state._keyboardHandler
     let keyboardVisible = state.keyboardVisible
+    const deferredStartupTimer = { running: false, stop() {} }
     function keyboardRequested(p) { state.events.push('kb:req:' + p) }
     function keyboardDismissed() { state.events.push('kb:dismiss') }
     function deliverIfLoaded(id) { state.events.push('deliver:' + id) }
@@ -177,6 +195,10 @@ function buildShellHarness(barHasWidgets) {
     function serviceFor() { return null }
     function surfaceItem(id) { return panelLoaders[id] ? panelLoaders[id].item : null }
     const shell = {
+      startupDeferring: false,
+      pluginReloading: false,
+      syncPanelEntries() {},
+      firstPartyServiceFor() { return null },
       pluginRegistry: {
         installedPlugins,
         resolveEnabledId: id => String(id || ''),
@@ -268,6 +290,7 @@ ln -s "$ROOT/shell/Commons" "$work/imports/qs/Commons"
 ln -s "$ROOT/shell/Ui" "$work/imports/qs/Ui"
 ln -s "$ROOT/shell/services" "$work/services"
 ln -s "$ROOT/shell/plugins/notifications" "$work/notifications"
+ln -s "$ROOT/shell/plugins/panels/fingerprint" "$work/fingerprint"
 
 cat >"$work/imports/Quickshell/qmldir" <<'EOF'
 module Quickshell
@@ -381,6 +404,7 @@ QtObject {
   property bool stdinEnabled: false
   property var stdout: null
   property var stderr: null
+  signal started()
   signal exited(int exitCode, int exitStatus)
   function write(data) {}
   function signal(sig) {}
@@ -413,6 +437,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "services"
 import "notifications"
+import "fingerprint" as Fingerprint
 
 Item {
   width: 400
@@ -475,6 +500,25 @@ Item {
     _requestKeyboard: function(purpose) { log.push("req:" + purpose); return true }
     _dismissKeyboard: function() { log.push("dismiss"); return true }
     _topOverlayId: function() { return "omarchy.network" }
+  }
+
+  QtObject {
+    id: mockFingerprintCtl
+    property string phase: "enroll"
+    property string hint: ""
+    property string failure: ""
+    property string scanType: "press"
+    property int stage: 0
+    property real progress: 0.25
+    property int beginCount: 0
+    function begin() { beginCount += 1 }
+  }
+
+  Fingerprint.EnrollView {
+    id: fpEnrollView
+    width: 1920
+    height: 1080
+    ctl: mockFingerprintCtl
   }
 
   TestCase {
@@ -579,6 +623,25 @@ Item {
       compare(shellApi.requestKeyboard("numeric"), true)
       compare(shellApi.dismissKeyboard(), true)
       compare(shellApi.log.join(","), "req:numeric,dismiss")
+    }
+
+    function test_fingerprint_enroll_view_adapts_for_compact_viewports() {
+      // Desktop viewport keeps full 264px whorl and hides touch buttons.
+      Style.formFactorOverride = "desktop"
+      fpEnrollView.width = 1920
+      fpEnrollView.height = 1080
+      compare(fpEnrollView.compactLayout, false)
+
+      // Compact portrait phone scales cleanly and activates compact touch layout.
+      Style.formFactorOverride = "compact"
+      fpEnrollView.width = 360
+      fpEnrollView.height = 780
+      compare(fpEnrollView.compactLayout, true)
+
+      // Compact landscape viewport (780x360) stays in compactLayout without vertical overflow.
+      fpEnrollView.width = 780
+      fpEnrollView.height = 360
+      compare(fpEnrollView.compactLayout, true)
     }
   }
 }
