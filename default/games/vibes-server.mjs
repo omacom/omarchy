@@ -1899,6 +1899,8 @@ function buildGameBridgeScript() {
     if (e.altKey && !e.ctrlKey && !e.metaKey && key === 'v') { e.preventDefault(); post({ type: 'vibes:toggle-vibe' }); return; }
     if (e.altKey && !e.ctrlKey && !e.metaKey && key === 'f') { e.preventDefault(); post({ type: 'vibes:fullscreen' }); return; }
     var onScreen = !!document.querySelector('#title.show, #paused.show, #over.show');
+    var deadScreen = !!document.querySelector('.screen.show:not(#title):not(#paused):not(#over):not(#help)');
+    if (deadScreen && !e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'Escape' || key === 'q')) { e.preventDefault(); post({ type: 'vibes:leave' }); return; }
     if (!onScreen || e.ctrlKey || e.metaKey || e.altKey) return;
     if (key === 'v') { e.preventDefault(); post({ type: 'vibes:vibe' }); }
     else if (key === 'r') { e.preventDefault(); post({ type: 'vibes:reload' }); }
