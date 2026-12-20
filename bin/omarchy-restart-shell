@@ -182,7 +182,8 @@ done < <(omarchy_shell_pids)
 
 # An IPC-dead shell never leaves Quickshell's list, because it never entered
 # it. Waiting for that list to clear only delays the signal fallback.
-if [[ -n $(quickshell list -a -j 2>/dev/null) ]]; then
+listed=$(quickshell list -a -j 2>/dev/null || true)
+if [[ -n $listed && $listed != "[]" ]]; then
   deadline=$((SECONDS + 30))
   while (( SECONDS < deadline )) && [[ -n $(omarchy_shell_pids) ]]; do
     sleep 0.1
