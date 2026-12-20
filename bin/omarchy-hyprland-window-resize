@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# omarchy:summary=Resize the focused window, using column resize on a scrolling workspace
+# omarchy:args=<dx> <dy>
+# omarchy:hidden=true
+
+# Hyprland's pixel resize barely widens a scrolling column that is not at the
+# left edge. On that layout, grow or shrink the column itself.
+
+set -euo pipefail
+
+dx=${1:-0}
+dy=${2:-0}
+
+layout=$(omarchy-hyprland-workspace-layout-current 2>/dev/null || echo dwindle)
+
+if [[ $layout == scrolling && $dy == 0 && $dx != 0 ]]; then
+  width=$(hyprctl monitors -j | jq -r '.[] | select(.focused == true) | (.width / .scale)')
+  [[ $width =~ ^[0-9]+([.][0-9]+)?$ ]] || width=1920
+  delta=$(awk -v dx="$dx" -v width="$width" 'BEGIN { printf "%+.3f", (-dx) / width }')
+  hyprctl dispatch "hl.dsp.layout(\"colresize $delta\")" >/dev/null
+  exit 0
+fi
+
+hyprctl dispatch "hl.dsp.window.resize({ x = $dx, y = $dy, relative = true })" >/dev/null
