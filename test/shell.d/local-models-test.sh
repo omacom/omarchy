@@ -7,7 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 # A rewrite may briefly leave an incomplete file; lifecycle state must survive it.
 run_node_test <<'JS'
 const fs = require('fs')
-const source = fs.readFileSync(root + '/shell/plugins/local-models/Models.qml', 'utf8')
+const source = fs.readFileSync(root + '/shell/plugins/local_models/Models.qml', 'utf8')
 const units = JSON.parse(source.match(/readonly property var units: (\[[^\]]*\])/)[1])
 const state = { localModel: {}, units, noteReadyModels: () => {}, noteLaunchableModels: () => {}, noteSharedModels: () => {} }
 const parse = new Function('root', source.match(/function parseLocalModel\([^]*?\n  \}/)[0] + '\nreturn parseLocalModel')(state)
@@ -33,7 +33,7 @@ JS
 # away keep their lines, and only a well-formed survey replaces the last one.
 run_node_test <<'JS'
 const fs = require('fs')
-const main = fs.readFileSync(root + '/shell/plugins/local-models/Models.qml', 'utf8')
+const main = fs.readFileSync(root + '/shell/plugins/local_models/Models.qml', 'utf8')
 const state = { networkModels: {}, units: JSON.parse(main.match(/readonly property var units: (\[[^\]]*\])/)[1]) }
 const parse = new Function('root', main.match(/function parseNetwork\([^]*?\n  \}/)[0] + '\nreturn parseNetwork')(state)
 const survey = { models: {
@@ -164,7 +164,7 @@ pass "sharing with the SSH server running shares at once"
 # One chosen while another starts waits its turn instead of being dropped.
 run_node_test <<'JS'
 const fs = require('fs')
-const source = fs.readFileSync(root + '/shell/plugins/local-models/Models.qml', 'utf8')
+const source = fs.readFileSync(root + '/shell/plugins/local_models/Models.qml', 'utf8')
 const names = ['setUp', 'startSetup', 'unqueueSetup', 'setupLine', 'finishSetup', 'setupRows', 'errorMessage']
 const scope = { I18n: { t: key => key }, setupProcess: {} }
 for (const name of names)
@@ -216,7 +216,7 @@ JS
 # starting one already set up is quiet, and one left stopped isn't ready.
 run_node_test <<'JS'
 const fs = require('fs')
-const source = fs.readFileSync(root + '/shell/plugins/local-models/Models.qml', 'utf8')
+const source = fs.readFileSync(root + '/shell/plugins/local_models/Models.qml', 'utf8')
 const ready = []
 const scope = { installingModels: {}, notifyModelReady: model => ready.push(model.recipe) }
 scope.noteReadyModels = new Function('scope', 'with (scope) { return ' + source.match(/function noteReadyModels\([^]*?\n  \}/)[0] + ' }')(scope)
@@ -244,7 +244,7 @@ JS
 # watching is caught by the first reading; no models at startup syncs nothing.
 run_node_test <<'JS'
 const fs = require('fs')
-const source = fs.readFileSync(root + '/shell/plugins/local-models/Models.qml', 'utf8')
+const source = fs.readFileSync(root + '/shell/plugins/local_models/Models.qml', 'utf8')
 let syncs = 0
 const fresh = () => {
   const scope = { launchableModels: '', syncLaunchers: () => syncs++ }
