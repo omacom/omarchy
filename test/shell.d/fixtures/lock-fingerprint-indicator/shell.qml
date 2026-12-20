@@ -41,10 +41,14 @@ ShellRoot {
   }
 
   Timer {
+    // The initial compositor query can otherwise overwrite the motion mode
+    // halfway through the pulse and rejection checks on software renderers.
+    property bool started: false
     interval: 1
-    running: true
+    running: !started && !Style.hyprctlProc.running
     repeat: false
     onTriggered: {
+      started = true
       try {
         var component = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/lock/LockView.qml", Component.PreferSynchronous)
         if (component.status !== Component.Ready) {
