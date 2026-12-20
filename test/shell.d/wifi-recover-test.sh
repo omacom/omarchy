@@ -77,7 +77,7 @@ if [[ $1 == "-n" && $2 == "-l" ]]; then
   printf '!authenticate\n'
   exit 0
 fi
-if [[ ${RESTART_FAIL:-0} == "69" || ${RESTART_FAIL:-0} == "124" ]]; then
+if [[ ${DROP_INTERFACE:-0} == "1" || ${RESTART_FAIL:-0} == "69" || ${RESTART_FAIL:-0} == "124" ]]; then
   rm -rf -- "$OMARCHY_WIFI_NET_ROOT/${@: -1}"
 fi
 exit "${RESTART_FAIL:-0}"
@@ -106,6 +106,7 @@ run_with_env() {
     IW_CONNECTED="${IW_CONNECTED:-0}" NM_STATUS="${NM_STATUS:-}" \
     NMCLI_RC="${NMCLI_RC:-0}" NM_HANG="${NM_HANG:-0}" \
     GRANT_FAIL="${GRANT_FAIL:-0}" RESTART_FAIL="${RESTART_FAIL:-0}" \
+    DROP_INTERFACE="${DROP_INTERFACE:-0}" \
     IW_TYPE="${IW_TYPE:-managed}" IW_FAIL="${IW_FAIL:-0}" \
     OMARCHY_WIFI_NET_ROOT="$tmp_dir/net" \
     OMARCHY_WIFI_RECOVER_PACKAGED_UNIT="${OMARCHY_WIFI_RECOVER_PACKAGED_UNIT:-$tmp_dir/no-packaged-unit}" \
@@ -373,6 +374,14 @@ RESTART_FAIL=124 NM_STATUS='wlp9s0:wifi:connected' IW_CONNECTED=0 run_loop 4
   fail "timed-out restart lost its missing adapter warning" "$(cat "$tmp_dir/calls")"
 add_phy
 pass "a timeout that leaves the adapter missing is reported immediately"
+
+DROP_INTERFACE=1 NM_STATUS='wlp9s0:wifi:connected' IW_CONNECTED=0 run_loop 4
+(( $(grep -c '^notify -u critical ' "$tmp_dir/calls") == 1 )) &&
+  grep -Fq "$(omarchy-i18n wifiRecovery.missingBody wlp9s0)" "$tmp_dir/calls" &&
+  ! grep -q '^notify -g ' "$tmp_dir/calls" ||
+  fail "a successful module load with no adapter must warn instead of announcing a reload" "$(cat "$tmp_dir/calls")"
+add_phy
+pass "a missing adapter is reported even when loading its module succeeds"
 
 MAX_RELOADS=1 RESTART_FAIL=75 NM_STATUS='wlp9s0:wifi:connected' IW_CONNECTED=0 run_loop 3
 (( $(restart_count) == 2 )) && ! grep -q '^notify ' "$tmp_dir/calls" ||

@@ -245,23 +245,26 @@ try_reload() {
     reloads_this_wedge[$dev]=$((count + 1))
     if (( rc )); then
       echo "omarchy-wifi-recover: $PACKAGED_RESTART failed for $dev (status $rc)" >&2
-      [[ ! -v 'gave_up_this_wedge[$dev]' ]] || continue
-      if (( rc == 69 )); then
-        body=$(omarchy-i18n wifiRecovery.unloadedBody)
-      elif [[ ! -d $NET_ROOT/$dev ]]; then
-        # timeout returns 124 even if the interrupted helper ran its restore
-        # trap. Give the driver a moment to register the interface again.
-        sleep 1
-        [[ ! -d $NET_ROOT/$dev ]] || continue
+    fi
+
+    body=""
+    if (( rc == 69 )); then
+      body=$(omarchy-i18n wifiRecovery.unloadedBody)
+    elif [[ ! -d $NET_ROOT/$dev ]]; then
+      # Loading the module can succeed before the adapter registers.
+      sleep 1
+      if [[ ! -d $NET_ROOT/$dev ]]; then
         echo "omarchy-wifi-recover: $dev still missing after restart" >&2
         body=$(omarchy-i18n wifiRecovery.missingBody "$dev")
-      else
-        continue
       fi
+    fi
+    if [[ -n $body ]]; then
+      [[ ! -v 'gave_up_this_wedge[$dev]' ]] || continue
       gave_up_this_wedge[$dev]=1
       omarchy-notification-send -u critical -g "$WIFI_GLYPH" "$(omarchy-i18n wifiRecovery.failedTitle)" "$body" || true
       continue
     fi
+    (( rc == 0 )) || continue
 
     recovered=0
     # Reload is not proof the phy came back. One toast per adapter episode.
