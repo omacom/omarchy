@@ -457,7 +457,7 @@
   "tailscale.bridgeSameTailnet": "Already on %1",
   "tailscale.bridgeWrongTailnet": "That signed in to %1 instead",
   "tailscale.bridged": "Bridged %1 into your tailnet",
-  "tailscale.bridgedHint": "Bridged access via ssh <machine>.%1.",
+  "tailscale.bridgedHint": "Use ssh <machine>.%1",
   "tailscale.bridgeGitConfigFailed": "Could not enable the Git proxy for Tailscale bridges",
   "tailscale.bridgeGitConfigHint": "Fix Git's global config and retry with %1",
   "tailscale.bridgeRestartBrowser": "Restart the browser for %1",
