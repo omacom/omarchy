@@ -148,7 +148,6 @@ PanelWindow {
   // orientation change destroys the live layer surface so the new size and
   // anchors commit together before the render thread resumes.
   function syncSurfaceEdge() {
-    if (window.surfaceEdge === window.position) return
     var nextVertical = window.position === "left" || window.position === "right"
     var remapping = window.surfaceVertical !== nextVertical && window.visible
     if (remapping) window.reanchoring = true
@@ -157,10 +156,16 @@ PanelWindow {
   }
 
   onPositionChanged: {
-    window.syncSurfaceEdge()
+    if (window.visible) window.syncSurfaceEdge()
     if (!window.moveRequested) return
     window.moveRequested = false
     window.holdOpenBriefly()
+  }
+
+  onVisibleChanged: {
+    if (window.reanchoring) return
+    if (window.visible) window.syncSurfaceEdge()
+    else window.surfaceEdge = Qt.binding(function() { return window.position })
   }
 
   Timer {
@@ -257,7 +262,7 @@ PanelWindow {
     window.revealed = false
   }
   Component.onCompleted: {
-    window.surfaceEdge = window.position
+    if (window.visible) window.surfaceEdge = window.position
     if (dock) dock.readMode(workspaceId)
   }
 
@@ -364,8 +369,8 @@ PanelWindow {
     right: window.surfaceEdge !== "left"
   }
 
-  implicitWidth: window.surfaceVertical ? Math.max(1, window.gap + window.slotSize + window.popupRoom + window.submenuRoom) : 0
-  implicitHeight: window.surfaceVertical ? 0 : Math.max(1, window.gap + window.slotSize + window.popupRoom)
+  implicitWidth: window.surfaceVertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
+  implicitHeight: window.surfaceVertical ? 0 : window.gap + window.slotSize + window.popupRoom
 
   mask: Region {
     item: window.contentShown ? body : null

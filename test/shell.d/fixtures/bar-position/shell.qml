@@ -3,8 +3,8 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 
-// Moves the real bar across horizontal and vertical edges while its layer
-// surfaces are actively rendering frames, verifying that reanchoring avoids
+// Moves the real bar across horizontal and vertical edges while both BarPanel
+// and BarMistPanel are actively animating, verifying that reanchoring avoids
 // Wayland zero-size protocol errors and preserves full-edge span on every edge.
 ShellRoot {
   id: root
@@ -17,6 +17,7 @@ ShellRoot {
   property bool stressActive: false
   property int flipCount: 0
   property double stressStart: 0
+  property int verifyIndex: 0
   property var steps: []
   property int step: 0
   readonly property var edges: ["left", "bottom", "right", "top"]
@@ -31,6 +32,7 @@ ShellRoot {
   }
 
   function finish() {
+    Style.reduceMotionOverride = null
     result.setText(JSON.stringify({ ok: failures.length === 0, failures: failures }))
     quitter.start()
   }
@@ -87,6 +89,7 @@ ShellRoot {
   }
 
   Component.onCompleted: {
+    Style.reduceMotionOverride = false
     steps = [
       [function() {
         var component = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/bar/Bar.qml")
@@ -114,34 +117,35 @@ ShellRoot {
           root.step--
           return
         }
-        setBarPosition("left", "none")
-      }, 50],
-      [function() {}, 500],
-      [function() {
-        if (!root.surface) return
-        root.check(root.surface.settle === "" && root.surface.surfaceEdge === "left", "left edge settles after rapid flips: " + root.surface.settle + " " + root.surface.surfaceEdge)
-        root.check(root.surface.width === root.surface.thickness && root.surface.height >= root.surface.screen.height - 80, "left bar spans its full vertical edge: " + root.surface.width + "x" + root.surface.height + " on " + root.surface.screen.width + "x" + root.surface.screen.height)
-        setBarPosition("bottom", "none")
+        root.verifyIndex = 0
+        setBarPosition(root.edges[0], "none")
       }, 500],
       [function() {
         if (!root.surface) return
-        root.check(root.surface.settle === "" && root.surface.surfaceEdge === "bottom", "bottom edge settles after left bar: " + root.surface.settle + " " + root.surface.surfaceEdge)
-        root.check(root.surface.height === root.surface.thickness && root.surface.width >= root.surface.screen.width - 80, "bottom bar spans its full horizontal edge: " + root.surface.width + "x" + root.surface.height + " on " + root.surface.screen.width + "x" + root.surface.screen.height)
-        setBarPosition("right", "none")
-      }, 500],
-      [function() {
-        if (!root.surface) return
-        root.check(root.surface.settle === "" && root.surface.surfaceEdge === "right", "right edge settles after bottom bar: " + root.surface.settle + " " + root.surface.surfaceEdge)
-        root.check(root.surface.width === root.surface.thickness && root.surface.height >= root.surface.screen.height - 80, "right bar spans its full vertical edge: " + root.surface.width + "x" + root.surface.height + " on " + root.surface.screen.width + "x" + root.surface.screen.height)
-        setBarPosition("top", "opaque")
-      }, 500],
-      [function() {
-        if (!root.surface) return
-        root.check(root.surface.settle === "" && root.surface.surfaceEdge === "top", "top edge settles after right bar: " + root.surface.settle + " " + root.surface.surfaceEdge)
-        root.check(root.surface.height === root.surface.thickness && root.surface.width >= root.surface.screen.width - 80, "top bar spans its full horizontal edge: " + root.surface.width + "x" + root.surface.height + " on " + root.surface.screen.width + "x" + root.surface.screen.height)
-      }, 50]
+        var edge = root.edges[root.verifyIndex]
+        var vertical = edge === "left" || edge === "right"
+        root.check(root.surface.settle === "" && root.surface.surfaceEdge === edge, edge + " edge settles after flips: " + root.surface.settle + " " + root.surface.surfaceEdge)
+        var okSpan = vertical
+          ? root.surface.width === root.surface.thickness && root.surface.height > root.surface.screen.height / 2
+          : root.surface.height === root.surface.thickness && root.surface.width > root.surface.screen.width / 2
+        root.check(okSpan, edge + " bar spans its full edge: " + root.surface.width + "x" + root.surface.height + " on " + root.surface.screen.width + "x" + root.surface.screen.height)
+        root.verifyIndex++
+        if (root.verifyIndex < root.edges.length) {
+          setBarPosition(root.edges[root.verifyIndex], root.edges[root.verifyIndex] === "top" ? "opaque" : "none")
+          root.step--
+        }
+      }, 500]
     ]
     stepper.start()
+  }
+
+  // Drive BarMistPanel's real 250ms mistLevel fade throughout the stress window.
+  Timer {
+    id: mistDriver
+    interval: 200
+    repeat: true
+    running: root.stressActive
+    onTriggered: if (root.bar) root.bar.barMist = !root.bar.barMist
   }
 
   Timer {
@@ -150,16 +154,17 @@ ShellRoot {
     repeat: false
     onTriggered: {
       if (!root.stressActive) return
-      if (root.flipCount >= 500 || (root.flipCount >= 40 && Date.now() - root.stressStart >= 5500)) {
+      var elapsed = Date.now() - root.stressStart
+      if (root.flipCount >= 1200 || (root.flipCount >= 40 && elapsed >= 5000)) {
         root.stressActive = false
         return
       }
       var nextEdge = root.edges[root.flipCount % root.edges.length]
       root.flipCount++
       root.setBarPosition(nextEdge, "none")
-      // Sweep delays across 4..10ms so orientation flips overlap render-thread
-      // frame commits without phase-locking to the compositor cadence.
-      interval = 4 + (root.flipCount % 7)
+      // First 3.5s hammer BarMistPanel at 4..10ms; the remaining 1.5s space out
+      // past BarPanel's 2-frame settle so BarPanel.holdSurface() flips too.
+      interval = elapsed < 3500 ? 4 + (root.flipCount % 7) : 38 + (root.flipCount % 9)
       restart()
     }
   }

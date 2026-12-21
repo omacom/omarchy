@@ -1956,11 +1956,10 @@ Item {
       right: surfaceEdge === "right" || !surfaceVertical
     }
 
-    implicitWidth: surfaceVertical ? Math.max(1, depth) : 0
-    implicitHeight: surfaceVertical ? 0 : Math.max(1, depth)
+    implicitWidth: surfaceVertical ? depth : 0
+    implicitHeight: surfaceVertical ? 0 : depth
 
     function syncSurfaceEdge() {
-      if (surfaceEdge === root.position) return
       var nextVertical = root.position === "left" || root.position === "right"
       var remapping = surfaceVertical !== nextVertical && visible
       if (remapping) reanchoring = true
@@ -1968,11 +1967,17 @@ Item {
       if (remapping) reanchoring = false
     }
 
-    Component.onCompleted: surfaceEdge = root.position
+    onVisibleChanged: {
+      if (reanchoring) return
+      if (visible) syncSurfaceEdge()
+      else surfaceEdge = Qt.binding(function() { return root.position })
+    }
+
+    Component.onCompleted: if (visible) surfaceEdge = root.position
 
     Connections {
       target: root
-      function onPositionChanged() { mistWindow.syncSurfaceEdge() }
+      function onPositionChanged() { if (mistWindow.visible) mistWindow.syncSurfaceEdge() }
     }
 
     EdgeMist {
@@ -1980,7 +1985,7 @@ Item {
       anchors.fill: parent
       opacity: root.mistLevel
       tint: root.background
-      edge: mistWindow.surfaceEdge
+      edge: root.position
     }
   }
 
@@ -2000,6 +2005,8 @@ Item {
     // before it maps (see BarModel.cutoutPending), so it maps at its floor
     // instead of growing once the windows are laid out. The wait ends once, for
     // good: when the mode settles it, or after two seconds without one.
+    property string surfaceEdge: root.position
+    readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
     property bool reanchoring: false
     visible: !reanchoring && (cutoutWaitOver || !cutoutPending)
     // An explicit zone instead of Auto, so it moves with the surface's
@@ -2061,11 +2068,9 @@ Item {
     // buffer, and the strip comes back once a frame at the new size is up.
     // Until its first frame is up the surface follows the bar directly, so a
     // bar that waits for its notch floor maps at it.
-    property string surfaceEdge: root.position
     property int surfaceThickness: thickness
-    readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
-    implicitWidth: surfaceVertical ? Math.max(1, surfaceThickness) : 0
-    implicitHeight: surfaceVertical ? 0 : Math.max(1, surfaceThickness)
+    implicitWidth: surfaceVertical ? surfaceThickness : 0
+    implicitHeight: surfaceVertical ? 0 : surfaceThickness
 
     property bool presented: false
     // clearing: waiting on a clear frame before resizing. revealing: waiting
@@ -2083,12 +2088,14 @@ Item {
     // protocol error. Unmapping across the orientation flip destroys the old
     // layer surface so the new one commits its new size and anchors together
     // before rendering resumes.
-    function holdSurface(updateThickness) {
-      var remapping = surfaceVertical !== root.vertical && visible
+    function holdSurface() {
+      var nextVertical = root.position === "left" || root.position === "right"
+      var remapping = surfaceVertical !== nextVertical && visible
       if (remapping) reanchoring = true
       surfaceEdge = root.position
-      if (updateThickness !== false) surfaceThickness = thickness
+      surfaceThickness = thickness
       if (remapping) reanchoring = false
+      return remapping
     }
 
     function finishSettle() {
@@ -2119,15 +2126,27 @@ Item {
     }
 
     Component.onCompleted: {
-      surfaceEdge = root.position
       if (!cutoutPending) cutoutWaitOver = true
+      if (visible) surfaceEdge = root.position
+    }
+    onVisibleChanged: {
+      if (reanchoring) return
+      if (visible) {
+        if (surfaceEdge !== root.position) holdSurface()
+        else surfaceEdge = root.position
+      } else if (!presented) {
+        surfaceEdge = Qt.binding(function() { return root.position })
+      }
     }
     onThicknessChanged: followLater.restart()
     Connections {
       target: root
       function onPositionChanged() {
-        if (!barWindow.presented) barWindow.holdSurface(false)
-        else followLater.restart()
+        if (!barWindow.presented) {
+          if (barWindow.visible && barWindow.surfaceEdge !== root.position) barWindow.holdSurface()
+        } else {
+          followLater.restart()
+        }
       }
       function onBarHiddenChanged() { if (root.barHidden && barWindow.settle !== "") barWindow.finishSettle() }
     }
@@ -2163,7 +2182,7 @@ Item {
         barWindow.settleFrames++
         if (barWindow.settle === "clearing") {
           if (barWindow.settleFrames >= 2) {
-            barWindow.holdSurface()
+            if (barWindow.holdSurface()) settleWatchdog.restart()
             barWindow.settle = "revealing"
             barWindow.settleFrames = 0
           }
