@@ -1360,12 +1360,24 @@ pass "any account can be removed, the primary handing its role on"
   [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/main":"cli"}' ]] ||
     fail "removing down to one account migrates its launch mode back to the single-account key" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
 
+  mv "$accounts/claude/.desktop/work" "$test_tmp/parked-work-profile"
+  OMARCHY_TEST_LOGIN_UUID=u-new-work OMARCHY_TEST_LOGIN_EMAIL=new-work@example.com \
+    omarchy-agent-account-add claude Work </dev/null >/dev/null
+  new_work=$(omarchy-agent-account-state registry claude | jq -r '.accounts[] | select(.label == "Work") | .id')
+  new_work_profile=$(omarchy-agent-account-state desktop claude "$new_work" | jq -r '.desktopDir')
+  [[ -n $new_work && -n $new_work_profile && $new_work_profile != "$accounts/claude/.desktop/work" ]] ||
+    fail "reusing a renamed account's original label gets a separate desktop profile"
+  omarchy-agent-account-remove claude "$new_work" </dev/null >/dev/null
+  mv "$test_tmp/parked-work-profile" "$accounts/claude/.desktop/work"
+
   # Removing the last account removes its Omarchy-managed desktop profile, or
   # isolates a default-profile account so a future sign-in never inherits the
   # forgotten account's ~/.config/Claude while keeping ~/.config/Claude intact.
   omarchy-agent-account-remove claude day </dev/null >/dev/null
   [[ ! -e $accounts/claude/.desktop/work ]] ||
     fail "removing the last account removes its Omarchy-managed desktop profile"
+  [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{}' ]] ||
+    fail "removing the last renamed account clears the single-account launch mode"
   jq -n '{active:"main", seated:"main", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"}]}' >"$accounts/claude.json"
   echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"main@example.com"}}' >"$HOME/.claude.json"
   echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"

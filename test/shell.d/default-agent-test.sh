@@ -901,7 +901,7 @@ jq -n --arg home "$multi_state/omarchy/agents/accounts/agy/work" \
 cat >"$multi_bin/omarchy-launch-app" <<SH
 #!/bin/bash
 printf '%s\0' "\$@" >"$gui_app_log"
-printf 'ACCOUNT=%s\nCODEX_HOME=%s\n' "\${OMARCHY_AGENT_ACCOUNT:-}" "\${CODEX_HOME:-}" >"$multi_env_log"
+printf 'ACCOUNT=%s\nCODEX_HOME=%s\n' "\${OMARCHY_AGENT_ACCOUNT:-}" "\${CODEX_HOME-unset}" >"$multi_env_log"
 SH
 cat >"$multi_bin/omarchy-agent-account-use" <<SH
 #!/bin/bash
@@ -971,6 +971,16 @@ PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$m
   fail "Codex Work launches ChatGPT Desktop with its own --user-data-dir" "$(tr '\0' ' ' <"$gui_app_log")"
 grep -qx "CODEX_HOME=$multi_state/omarchy/agents/accounts/codex/work" "$multi_env_log" ||
   fail "Codex Work exports CODEX_HOME to ChatGPT Desktop" "$(<"$multi_env_log")"
+
+codex_registry="$multi_state/omarchy/agents/accounts/codex.json"
+codex_desktop="$multi_state/omarchy/agents/accounts/codex/.desktop/work"
+jq --arg desktop "$codex_desktop" '.accounts |= map(select(.id == "work") | .primary = true | .home = "" | .desktop = $desktop)' \
+  "$codex_registry" >"$codex_registry.tmp"
+mv "$codex_registry.tmp" "$codex_registry"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  CODEX_HOME="$test_tmp/other-codex-home" omarchy-agent --gui --agent codex
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- chatgpt --user-data-dir=$codex_desktop " ]] && grep -qx 'CODEX_HOME=unset' "$multi_env_log" ||
+  fail "promoted Codex uses the default CLI home with its existing desktop profile" "$(<"$multi_env_log")"
 
 # Antigravity running on Main or an unknown account restarts when launching Work.
 for running_account in main ""; do

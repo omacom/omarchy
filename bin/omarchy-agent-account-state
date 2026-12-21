@@ -94,9 +94,8 @@ LOGIN_RECEIPT = ".omarchy-login.json"
 # file changes, so running sessions follow; agy can't start anywhere else.
 SEATED = {"claude", "agy"}
 
-# Providers whose desktop app isolates each added account in its own Electron
-# --user-data-dir beneath the account's home; the primary keeps the app's
-# default profile under ~/.config/.
+# Electron profiles live beside the managed account homes. The original
+# primary uses the app's default profile until its sign-in is removed.
 DESKTOP_PROFILES = {"claude": "Claude", "codex": "Codex"}
 
 # Where agy keeps its sign-in beneath a HOME, and the keyring entries it keeps
@@ -1370,7 +1369,7 @@ def remove(provider: str, target: str) -> dict[str, Any]:
       registry.update({"alert": "", "held": ""})
       save(provider, registry)
       remove_desktop_profile(provider, old_desktop)
-      update_launch_mode_key(f"{provider}/{account['id']}", None)
+      update_launch_mode_key(f"{provider}/main", None)
       return dict(account, last=True)
 
     # The account seated in ~/.claude takes over, so no login moves twice;
