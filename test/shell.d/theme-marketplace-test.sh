@@ -436,7 +436,7 @@ marketplace_reset_calls
 marketplace_forget_catalog
 OMARCHY_THEME_CATALOG_URL="file://$MARKETPLACE_TMP/gone" OMARCHY_TEST_SHELL_UP=0 \
   omarchy-theme-browse --print-name >/dev/null 2>&1 || true
-assert_contains "a failure with no terminal is notified" "$(marketplace_calls)" "notify Could not browse themes"
+assert_contains "a failure with no terminal is notified" "$(marketplace_calls)" "notify $(omarchy-i18n theme.browseFailed)"
 marketplace_forget_catalog
 
 assert_equal "the list resolves a name back to its theme" \
