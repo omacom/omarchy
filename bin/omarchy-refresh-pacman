@@ -69,5 +69,11 @@ if [[ $channel == "stable" || $channel == "rc" ]]; then
   ignore=(--ignore omarchy-dev,omarchy-settings-dev)
 fi
 
+# Arch split .NET 10 out of dotnet-runtime when 11 took the name, and pacman won't pull it in for Pinta by itself.
+also=()
+if pacman -Q pinta &>/dev/null; then
+  also=(--needed dotnet-runtime-10.0)
+fi
+
 # Reset all package DBs and then update
-omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}"
+omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}" "${also[@]}"

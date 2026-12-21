@@ -477,7 +477,11 @@ def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
       if account.get("accountId") == found["accountId"]:
         shutil.rmtree(pending, ignore_errors=True)
         if found["email"]:
+          if provider == "agy":
+            raise AccountError(tr("omarchy-i18n agents.sameAccountEmailBrowser", "That's %1 (%2). Try again, and sign in as the other account in the browser window.", account["label"], found["email"]))
           raise AccountError(tr("omarchy-i18n agents.sameAccountEmail", "That's %1 (%2). Try again, and sign in as the other account in the private window.", account["label"], found["email"]))
+        if provider == "agy":
+          raise AccountError(tr("omarchy-i18n agents.sameAccountBrowser", "That's %1 (already added). Try again, and sign in as the other account in the browser window.", account["label"]))
         raise AccountError(tr("omarchy-i18n agents.sameAccount", "That's %1 (already added). Try again, and sign in as the other account in the private window.", account["label"]))
 
     label = label.strip() or found["email"].split("@")[0] or "Account"
