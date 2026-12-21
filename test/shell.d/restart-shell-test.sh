@@ -429,7 +429,14 @@ pass "restart kills a frozen shell that ignores the IPC kill"
 
 # An IPC-dead shell never appears in Quickshell's list. The restart still
 # finds it from /proc and kills it so a fresh shell can start.
-(trap '' TERM; exec -a "quickshell -n -p $restart_root/shell" sleep 60) >/dev/null 2>&1 &
+python3 - "$restart_root/shell" <<'PY' >/dev/null 2>&1 &
+import os
+import signal
+import sys
+
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+os.execv("/bin/sleep", ["quickshell", "-n", "-p", sys.argv[1], "60"])
+PY
 restart_pid_one=$!
 disown "$restart_pid_one"
 : >"$test_tmp/strays"
