@@ -279,7 +279,8 @@ assert state.identity("claude", state.primary_home("claude"))["accountId"] == "l
 machine("suffix-existing")
 claude(state.primary_home("claude"), "local", "local-token")
 registry = state.load("claude")
-registry["accounts"][0].update(id="work", label="Work")
+local_desktop = state.accounts_root() / "claude" / ".desktop" / "work"
+registry["accounts"][0].update(id="work", label="Work", desktop=str(local_desktop))
 registry["active"] = "work"
 state.save("claude", registry)
 suffix_payload = copy.deepcopy(payload["providers"]["claude"])
@@ -290,6 +291,8 @@ assert len({a["id"] for a in registry["accounts"]}) == len(registry["accounts"])
 assert state.find(registry, "work-2")["accountId"] == "third"
 assert state.active(registry)["accountId"] == "local"
 assert registry["active"] == "work-2-2"
+assert state.desktop_dir("claude", state.active(registry)) == local_desktop
+assert state.desktop_dir("claude", state.find(registry, "work")) != local_desktop, "a copied name must keep its own desktop profile"
 
 # An unrelated destination primary stays in place; source Main is additional.
 machine("existing")
