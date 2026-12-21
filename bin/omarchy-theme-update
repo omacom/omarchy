@@ -46,6 +46,13 @@ update_pinned() {
     return 0
   fi
 
+  # --live answers from the cached catalog when the registry does not, and that
+  # cache can be older than the install: never step back to an ancestor of it.
+  if git -C "$theme" merge-base --is-ancestor "$latest" "$installed" 2>/dev/null; then
+    echo "  the marketplace answered with an older commit (${latest:0:12}); left at ${installed:0:12}"
+    return 0
+  fi
+
   if ! git -C "$theme" cat-file -e "$latest^{commit}" 2>/dev/null &&
     ! git -C "$theme" fetch --quiet origin "$latest" 2>/dev/null; then
     echo "  could not fetch ${latest:0:12}; left at ${installed:0:12}"

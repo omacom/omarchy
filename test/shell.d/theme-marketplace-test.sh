@@ -255,6 +255,17 @@ assert_equal "the cached catalog lists the older commit" \
 omarchy-theme-update >/dev/null 2>&1
 assert_equal "a stale cached catalog does not move a theme back" \
   "$(git -C "$MARKETPLACE_THEMES/alpha" rev-parse HEAD)" "${MARKETPLACE_COMMITS[alpha]}"
+
+# Without the theme's own file --live answers from that same stale cache, as it
+# does offline, and the older commit is already in the clone's history.
+mv "$MARKETPLACE_CDN/v1/themes/alpha.json" "$MARKETPLACE_TMP/alpha.json"
+output=$(omarchy-theme-update alpha 2>&1)
+assert_equal "nor does it when the registry cannot be asked" \
+  "$(git -C "$MARKETPLACE_THEMES/alpha" rev-parse HEAD)" "${MARKETPLACE_COMMITS[alpha]}"
+assert_contains "and it says why it stayed" "$output" "left at ${MARKETPLACE_COMMITS[alpha]:0:12}"
+assert_equal "the marker still records the newer commit" \
+  "$(jq -r .commit "$MARKETPLACE_THEMES/alpha/.git/omarchy-marketplace")" "${MARKETPLACE_COMMITS[alpha]}"
+mv "$MARKETPLACE_TMP/alpha.json" "$MARKETPLACE_CDN/v1/themes/alpha.json"
 marketplace_forget_catalog
 
 # A theme on its validated commit still takes the current file list, so an
