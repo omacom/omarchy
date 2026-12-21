@@ -429,7 +429,7 @@ pass "restart kills a frozen shell that ignores the IPC kill"
 
 # An IPC-dead shell never appears in Quickshell's list. The restart still
 # finds it from /proc and kills it so a fresh shell can start.
-(trap '' TERM; exec -a "quickshell -n -p $restart_root/shell/shell.qml" sleep 60) >/dev/null 2>&1 &
+(trap '' TERM; exec -a "quickshell -n -p $restart_root/shell" sleep 60) >/dev/null 2>&1 &
 restart_pid_one=$!
 disown "$restart_pid_one"
 : >"$test_tmp/strays"

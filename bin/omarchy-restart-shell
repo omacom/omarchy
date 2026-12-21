@@ -160,8 +160,16 @@ omarchy_shell_pids() {
   for pid in /proc/[0-9]*; do
     pid=${pid#/proc/}
     (( pid > 1 )) || continue
-    tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -Fq "$CONFIG_DIR/shell.qml" || continue
-    printf '%s\n' "$pid"
+    local -a args=()
+    mapfile -d '' -t args <"/proc/$pid/cmdline" 2>/dev/null || continue
+    [[ ${args[0]##*/} == quickshell ]] || continue
+    local i
+    for i in "${!args[@]}"; do
+      if [[ ${args[i]} == -p && ( ${args[i+1]:-} == "$CONFIG_DIR" || ${args[i+1]:-} == "$CONFIG_DIR/shell.qml" ) ]]; then
+        printf '%s\n' "$pid"
+        break
+      fi
+    done
   done
 }
 
@@ -170,6 +178,8 @@ omarchy_shell_pids() {
 if ! OMARCHY_PATH="$session_omarchy_path" OMARCHY_SHELL_IPC_TIMEOUT=0.5s omarchy-shell shell ping >/dev/null 2>&1; then
   for pid in $(omarchy_shell_pids); do
     (( pid > 1 )) || continue
+    launcher=$(awk '/^PPid:/ { print $2 }' "/proc/$pid/status" 2>/dev/null || true)
+    [[ -n $launcher && $(tr '\0' ' ' <"/proc/$launcher/cmdline" 2>/dev/null) == *"/omarchy-launch-shell "* ]] && kill -TERM "$launcher"
     kill -KILL "$pid" 2>/dev/null || true
   done
 fi
