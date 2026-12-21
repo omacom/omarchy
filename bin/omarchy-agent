@@ -369,7 +369,7 @@ load_desktop_account_info() {
       info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
       if [[ -n $info ]]; then
         local -a fields=()
-      mapfile -d '' -t fields < <(jq -j '(.id, .label, .email, .home, .desktopDir) | (. // ""), "\u0000"' <<<"$info" 2>/dev/null)
+        mapfile -d '' -t fields < <(jq -j '(.id, .label, .email, .home, .desktopDir) | (. // ""), "\u0000"' <<<"$info" 2>/dev/null)
         account_id=${fields[0]:-}
         account_label=${fields[1]:-}
         account_email=${fields[2]:-}
@@ -558,7 +558,6 @@ launch_desktop_app() {
 launch_mode_key() {
   case "$agent" in
     claude | codex | agy | grok)
-      load_desktop_account_info
       printf '%s/%s\n' "$agent" "${account_id:-main}"
       ;;
     cursor-agent) printf 'cursor\n' ;;
@@ -581,6 +580,7 @@ elif [[ $pick == "true" && $force_cli != "true" && $inline != "true" && $check_o
   modes_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/launch-modes.json"
   launch_mode="gui"
   if [[ -f $modes_file ]]; then
+    load_desktop_account_info
     mode_key=$(launch_mode_key)
     saved_mode=$(jq -r --arg key "$mode_key" '.[$key] // empty' "$modes_file" 2>/dev/null)
     [[ $saved_mode == "cli" ]] && launch_mode="cli"
