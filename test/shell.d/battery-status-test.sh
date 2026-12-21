@@ -559,6 +559,23 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "firmware-only limit follows UPower's enabled flag"
 pass "omarchy-battery-limit follows UPower for firmware-only limits"
 
+# asusd restores its saved limit at boot, so enabling the Omarchy cap has to
+# write that saved value too.
+cat >"$hwdb_dir/bin/asusctl" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"${ASUSCTL_LOG:?}"
+STUB
+chmod +x "$hwdb_dir/bin/asusctl"
+: >"$hwdb_dir/asusctl.log"
+env "${limit_env[@]}" ASUSCTL_LOG="$hwdb_dir/asusctl.log" "$ROOT/bin/omarchy-battery-limit" on
+grep -qx 'battery limit 80' "$hwdb_dir/asusctl.log" ||
+  fail "battery-limit on did not save the ASUS charge limit" "$(cat "$hwdb_dir/asusctl.log")"
+env "${limit_env[@]}" ASUSCTL_LOG="$hwdb_dir/asusctl.log" "$ROOT/bin/omarchy-battery-limit" off
+grep -qx 'battery limit 100' "$hwdb_dir/asusctl.log" ||
+  fail "battery-limit off did not restore the ASUS charge limit" "$(cat "$hwdb_dir/asusctl.log")"
+rm "$hwdb_dir/bin/asusctl"
+pass "omarchy-battery-limit saves the ASUS charge limit through asusctl"
+
 # omarchy-battery-usage soak wizard: heavy load, light load, deep sleep, and standby from full.
 usage_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$usage_dir"' EXIT
