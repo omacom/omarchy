@@ -1529,7 +1529,7 @@
     "description": "Stöðva SSH-umboð gcr svo SSH noti umboð sem þú setur upp sjálfur"
   },
   "appearance.voice-effect": {
-    "label": "Raddáhrif"
+    "label": "Omavoice-áhrif"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmónískir borðar"
@@ -1538,7 +1538,7 @@
     "label": "Myrkvabaugur"
   },
   "setup.default.voice": {
-    "label": "Rödd",
+    "label": "Omavoice",
     "title": "Sjálfgefin rödd"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Raddheili"
+    "label": "Omavoice-heili"
   },
   "setup.default.voice.install": {
-    "label": "Radduppsetning"
+    "label": "Setja upp Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-fínstilling",
