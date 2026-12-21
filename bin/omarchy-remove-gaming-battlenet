@@ -30,7 +30,6 @@ UMU_PROTON_DIR="$HOME/.local/share/umu/compatibilitytools/GE-Latest"
 if compgen -G "$PROTON_DIR/GE-Proton*" >/dev/null || [[ -d $UMU_PROTON_DIR ]]; then
   echo
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n battlenet.removeProton)"; then
-    rm -rf "$PROTON_DIR"/GE-Proton*
-    rm -rf "$HOME/.local/share/umu"
+    rm -rf "$PROTON_DIR"/GE-Proton* "$UMU_PROTON_DIR"
   fi
 fi

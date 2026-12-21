@@ -316,10 +316,10 @@ grep -Fq "PROTONPATH=GE-Latest " "$tmp/umu" ||
   fail "Battle.net launcher selects GE-Latest in Hybrid mode" "$(cat "$tmp/umu")"
 pass "Battle.net launcher selects GE-Latest in Integrated and Hybrid modes"
 
-# Removing Battle.net still offers to remove its managed Proton when only the
-# shared UMU path exists, as it does on a fresh install using GE-Latest.
+# Removing Battle.net can clean up GE-Latest while preserving other UMU runtimes.
 removal_home=$tmp/bnet-removal-home
-mkdir -p "$removal_home/.local/share/umu/compatibilitytools/GE-Latest"
+compat_dir=$removal_home/.local/share/umu/compatibilitytools
+mkdir -p "$compat_dir/GE-Latest" "$compat_dir/UMU-Latest"
 printf '#!/bin/bash\nexit 1\n' >"$stub_bin/omarchy-pkg-present"
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/gum"
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/sleep"
@@ -328,6 +328,6 @@ chmod +x "$stub_bin/omarchy-pkg-present" "$stub_bin/gum" "$stub_bin/sleep" "$stu
 HOME="$removal_home" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" PATH="$stub_bin:$ROOT/bin:$PATH" \
   bash "$ROOT/bin/omarchy-remove-gaming-battlenet" >"$tmp/remove-battlenet.out" 2>&1 ||
   fail "Battle.net removal accepts the GE-Latest Proton path" "$(cat "$tmp/remove-battlenet.out")"
-[[ ! -e $removal_home/.local/share/umu ]] ||
-  fail "Battle.net removal deletes the accepted GE-Latest Proton data" "$removal_home/.local/share/umu remains"
-pass "Battle.net removal offers and removes Proton when GE-Latest is installed"
+[[ ! -e $compat_dir/GE-Latest ]] || fail "Battle.net removal deletes GE-Latest when confirmed"
+[[ -d $compat_dir/UMU-Latest ]] || fail "Battle.net removal preserves the UMU-Latest runtime"
+pass "Battle.net removal deletes GE-Latest and preserves other UMU runtimes"
