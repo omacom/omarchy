@@ -77,7 +77,7 @@ fi
 if [[ $type_keys == "true" ]]; then
   # Return can execute a command and Tab can move focus to another field.
   if ! jq -e 'all(explode[]; . >= 32 and . != 127)' <<<"$entry_json" >/dev/null; then
-    notify-send "Clipboard" "Text copied only. Cannot type control characters." || true
+    omarchy-notification-send "Clipboard" "Text copied only. Cannot type control characters." || true
     exit 0
   fi
   # Let the overlay close and the user release the shortcut.
