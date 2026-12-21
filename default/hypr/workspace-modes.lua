@@ -185,18 +185,30 @@ end
 -- already floating and leave them to be stranded when the mode ends. Each
 -- one's tiled spot is read then too, as the rest of the workspace is laid out
 -- again each time a window leaves it.
-local function float_for_mode(windows)
+-- Windows a workspace change wanted to float but could not, because they were
+-- fullscreen: the change finishes when fullscreen ends. A window tiled by hand,
+-- with no change behind it, is not in here and keeps its tiling.
+local pending_float = {}
+
+local function float_for_mode(windows, finish_later)
   local claiming = {}
 
   for _, window in ipairs(windows) do
     set_on_floating_workspace(window, true)
+    if window.address then
+      pending_float[window.address] = nil
+    end
 
-    if not window.floating and (window.fullscreen or 0) == 0 then
-      set_claimed(window, true)
-      table.insert(claiming, {
-        window = window,
-        spot = { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y },
-      })
+    if not window.floating then
+      if (window.fullscreen or 0) == 0 then
+        set_claimed(window, true)
+        table.insert(claiming, {
+          window = window,
+          spot = { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y },
+        })
+      elseif finish_later and window.address then
+        pending_float[window.address] = true
+      end
     end
   end
 
@@ -354,8 +366,10 @@ local function unmaximize_others(window)
   end
 end
 
--- The workspace is passed in when a window is still on its way to it.
-local function arrange(windows, workspace)
+-- The workspace is passed in when a window is still on its way to it. A
+-- workspace change passes finish_later, so a fullscreen window it could not
+-- float is finished when fullscreen ends.
+local function arrange(windows, workspace, finish_later)
   local floating = {}
   local mine = claimed()
 
@@ -366,12 +380,15 @@ local function arrange(windows, workspace)
       if floating_workspace(id) then
         table.insert(floating, window)
       else
+        if window.address then
+          pending_float[window.address] = nil
+        end
         tile_for_mode(window, mine)
       end
     end
   end
 
-  float_for_mode(floating)
+  float_for_mode(floating, finish_later)
 end
 
 -- Windows arrive by opening and by being carried in, and a window rule only ever
@@ -387,27 +404,34 @@ local function watch()
   hl.on("window.open", function(window)
     claim_opened(window)
     unmaximize_others(window)
-    arrange({ window })
+    arrange({ window }, nil, true)
   end)
 
   -- A move is still being committed when this fires, and changing the window's
   -- floating state underneath it loses the move. Let it land first.
   hl.on("window.move_to_workspace", function(window, workspace)
     hl.timer(function()
-      arrange({ window }, workspace)
+      arrange({ window }, workspace, true)
     end, { type = "oneshot", timeout = 1 })
   end)
 
   -- A fullscreen window is left as it is, so it is arranged once it comes back
-  -- out. Only one that floats is: a window tiled on a floating workspace, by
-  -- key or by its titlebar button, comes back out tiled as it went in, and one
-  -- that floats keeps floating.
+  -- out: one a workspace change wanted to float finishes that then, and one
+  -- that floats stays floating. A window tiled by hand, with no change behind
+  -- it, keeps its tiling.
   hl.on("window.fullscreen", function(window)
+    local address = window.address
     local floating = window.floating
+    local pending = address and pending_float[address] or false
     hl.timer(function()
-      if floating then
-        arrange({ window })
+      if not (pending or floating) then
+        return
       end
+
+      if address then
+        pending_float[address] = nil
+      end
+      arrange({ window })
     end, { type = "oneshot", timeout = 1 })
   end)
 end
@@ -444,7 +468,7 @@ function o.workspace_mode(spec)
     set_up_floating()
   end
 
-  arrange(hl.get_workspace_windows(workspace))
+  arrange(hl.get_workspace_windows(workspace), nil, true)
   sync_open_rules()
 end
 
@@ -589,7 +613,7 @@ function M.apply()
   end
 
   if watching then
-    arrange(hl.get_windows())
+    arrange(hl.get_windows(), nil, true)
   end
 
   if anything_floats() then
