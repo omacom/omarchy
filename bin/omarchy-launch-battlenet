@@ -6,6 +6,8 @@
 
 set -e
 
+source "$OMARCHY_PATH/install/helpers/battlenet.sh"
+
 PREFIX="$HOME/Games/battlenet"
 LAUNCHER="$PREFIX/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe"
 
@@ -36,6 +38,11 @@ if [[ ! -f $LAUNCHER ]]; then
   echo "Battle.net is not installed. Run omarchy-install-gaming-battlenet first." >&2
   exit 1
 fi
+
+export UMU_FOLDERS_PATH="$BATTLE_NET_UMU_FOLDERS_PATH"
+export PROTONPATH=GE-Proton
+battlenet_proton_prepare
+trap battlenet_proton_cleanup EXIT
 
 # Hyprland leaves XWayland apps unscaled (xwayland:force_zero_scaling), and Wine
 # reads its DPI from the prefix registry once at startup, so match it to the
@@ -86,7 +93,8 @@ fi
 
 env_args=(
   WINEPREFIX="$PREFIX"
-  PROTONPATH=GE-Latest
+  UMU_FOLDERS_PATH="$BATTLE_NET_UMU_FOLDERS_PATH"
+  PROTONPATH=GE-Proton
   GAMEID=umu-battlenet
   PROTON_VERB=run
 )
