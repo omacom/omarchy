@@ -535,3 +535,14 @@ grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
 [[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
   fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
+
+# A caller outside the session can arrive without OMARCHY_PATH.
+if env -u OMARCHY_PATH PATH="$tuning_bin:$PATH" "$ROOT/bin/omarchy-audio-tuning" status >"$tuning_work/unset-path.out" 2>"$tuning_work/unset-path.err"; then
+  :
+else
+  grep -q 'OMARCHY_PATH: unbound variable' "$tuning_work/unset-path.err" &&
+    fail 'audio-tuning still requires OMARCHY_PATH' "$(cat "$tuning_work/unset-path.err")"
+fi
+grep -q 'OMARCHY_PATH: unbound variable' "$tuning_work/unset-path.err" &&
+  fail 'audio-tuning still requires OMARCHY_PATH' "$(cat "$tuning_work/unset-path.err")"
+pass 'audio-tuning falls back to the installed tree when OMARCHY_PATH is unset'

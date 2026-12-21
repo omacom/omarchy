@@ -11,6 +11,9 @@
 
 set -uo pipefail
 
+# A caller outside the desktop session can arrive without OMARCHY_PATH.
+: "${OMARCHY_PATH:=/usr/share/omarchy}"
+
 tunings_dir="$OMARCHY_PATH/default/audio/tunings"
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 
