@@ -67,11 +67,23 @@ cat >"$fake_bin/snapper" <<'STUB'
 printf 'snapper %s\n' "$*" >>"$TEST_LOG"
 if [[ "$*" == *"list-configs"* ]]; then
   printf '%s\n' 'config,subvolume' 'archive,"/home/data,archive"' 'root,/'
+  exit "${LIST_STATUS:-0}"
 elif [[ "$*" == *" create "*" -p" ]]; then
   echo 9
 fi
 STUB
 chmod +x "$fake_bin/snapper"
+
+: >"$test_tmp/calls.log"
+if stderr=$(LIST_STATUS=1 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create 2>&1 >/dev/null); then
+  fail "snapshot create accepted a failed config listing"
+fi
+grep -qF "$(omarchy-i18n snapshot.listFailed)" <<<"$stderr" ||
+  fail "snapshot create reports a failed listing" "$stderr"
+! grep -q '^snapper -c ' "$test_tmp/calls.log" ||
+  fail "snapshot create does not use partial output" "$(cat "$test_tmp/calls.log")"
+pass "snapshot create rejects partial output from a failed config listing"
 
 : >"$test_tmp/calls.log"
 TEST_PAM_NOISE=1 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
