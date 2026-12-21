@@ -21,16 +21,22 @@ update_pinned() {
   local installed
   local entry
   local latest
+  local from_cache
 
   name=$(jq -r '.name // empty' "$theme/.git/omarchy-marketplace")
   installed=$(jq -r '.commit // empty' "$theme/.git/omarchy-marketplace")
 
-  # A catalog that cannot be read is not a theme that was delisted. The live
-  # entry, not the cached catalog: an install takes the live one, and a cache
-  # older than it would read as a step back and undo it.
-  if ! entry=$(omarchy-theme-catalog --entry "$name" --live); then
-    echo "  could not read the marketplace; left at ${installed:0:12}"
-    return 1
+  # The registry's own answer first. The cached catalog stands in when it does
+  # not answer, but that cache can be older than the install, so what it says
+  # may move a theme forward and never back (below). A catalog that cannot be
+  # read at all is not a theme that was delisted.
+  from_cache=0
+  if ! entry=$(omarchy-theme-catalog --entry "$name" --fresh 2>/dev/null); then
+    from_cache=1
+    if ! entry=$(omarchy-theme-catalog --entry "$name"); then
+      echo "  could not read the marketplace; left at ${installed:0:12}"
+      return 1
+    fi
   fi
 
   latest=$(jq -r '.commit // empty' <<<"$entry")
@@ -52,17 +58,18 @@ update_pinned() {
     return 0
   fi
 
-  # --live answers from the cached catalog when the registry does not, and that
-  # cache can be older than the install: never step back to an ancestor of it.
-  if git -C "$theme" merge-base --is-ancestor "$latest" "$installed" 2>/dev/null; then
-    echo "  the marketplace answered with an older commit (${latest:0:12}); left at ${installed:0:12}"
-    return 0
-  fi
-
   if ! git -C "$theme" cat-file -e "$latest^{commit}" 2>/dev/null &&
     ! git -C "$theme" fetch --quiet origin "$latest" 2>/dev/null; then
     echo "  could not fetch ${latest:0:12}; left at ${installed:0:12}"
     return 1
+  fi
+
+  # Only the registry may move a theme back, as when it withdraws a commit. An
+  # answer from the cache moves it to a descendant of what is installed or not
+  # at all, history rewritten since included.
+  if (( from_cache )) && ! git -C "$theme" merge-base --is-ancestor "$installed" "$latest" 2>/dev/null; then
+    echo "  the registry did not answer, and the cached catalog lists no newer commit; left at ${installed:0:12}"
+    return 0
   fi
 
   if ! resparse "$theme"; then

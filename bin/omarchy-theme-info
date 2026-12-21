@@ -18,8 +18,9 @@ entry=$(omarchy-theme-catalog --entry "$1")
 [[ -n $entry ]] || fail "'$1' is not a listed theme. Browse them with: omarchy theme browse"
 
 # Names, descriptions and authors are the artists' own text, printed straight to
-# the terminal: no control characters, so none of it can drive the terminal.
-entry=$(jq -c 'walk(if type == "string" then gsub("[\u0000-\u0009\u000b-\u001f\u007f-\u009f]"; "") else . end)' <<<"$entry")
+# the terminal: no control characters, so none of it can drive the terminal, and
+# no direction or line-separator marks, so none of it can disguise a line.
+entry=$(jq -c 'walk(if type == "string" then gsub("[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\u061c]"; "") else . end)' <<<"$entry")
 
 heading() {
   printf '\n\e[1m  %s\e[0m\n' "$1"

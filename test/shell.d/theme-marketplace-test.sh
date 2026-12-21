@@ -274,8 +274,9 @@ omarchy-theme-update >/dev/null 2>&1
 assert_equal "a stale cached catalog does not move a theme back" \
   "$(git -C "$MARKETPLACE_THEMES/alpha" rev-parse HEAD)" "${MARKETPLACE_COMMITS[alpha]}"
 
-# Without the theme's own file --live answers from that same stale cache, as it
-# does offline, and the older commit is already in the clone's history.
+# Without the theme's own file the registry does not answer and update reads
+# that same stale cache, as it does offline; the older commit is already in the
+# clone's history.
 mv "$MARKETPLACE_CDN/v1/themes/alpha.json" "$MARKETPLACE_TMP/alpha.json"
 output=$(omarchy-theme-update alpha 2>&1)
 assert_equal "nor does it when the registry cannot be asked" \
@@ -284,6 +285,51 @@ assert_contains "and it says why it stayed" "$output" "left at ${MARKETPLACE_COM
 assert_equal "the marker still records the newer commit" \
   "$(jq -r .commit "$MARKETPLACE_THEMES/alpha/.git/omarchy-marketplace")" "${MARKETPLACE_COMMITS[alpha]}"
 mv "$MARKETPLACE_TMP/alpha.json" "$MARKETPLACE_CDN/v1/themes/alpha.json"
+marketplace_forget_catalog
+
+# The registry itself may move a theme back, as when it withdraws a commit that
+# turned out broken; only the cache is held to moving forward.
+cp "$MARKETPLACE_CDN/v1/themes/alpha.json" "$MARKETPLACE_TMP/alpha.current.json"
+jq --arg c "$older" '.commit = $c' "$MARKETPLACE_TMP/alpha.current.json" >"$MARKETPLACE_CDN/v1/themes/alpha.json"
+omarchy-theme-update alpha >/dev/null 2>&1
+assert_equal "the registry can move a theme back" \
+  "$(git -C "$MARKETPLACE_THEMES/alpha" rev-parse HEAD)" "$older"
+
+# A listing whose commit is not a commit id moves nothing. The registry's own
+# entry is refused for it and the cached catalog stands in, so both say it.
+jq '.commit = "master"' "$MARKETPLACE_TMP/alpha.current.json" >"$MARKETPLACE_CDN/v1/themes/alpha.json"
+jq '.themes |= map(if .slug == "alpha" then .commit = "master" else . end)' \
+  "$MARKETPLACE_CDN/v1/catalog.json" >"$MARKETPLACE_TMP/catalog.json" &&
+  mv "$MARKETPLACE_TMP/catalog.json" "$MARKETPLACE_CDN/v1/catalog.json"
+marketplace_forget_catalog
+output=$(omarchy-theme-update alpha 2>&1 || true)
+assert_contains "an update refuses a listing that names no commit" "$output" "not a commit"
+assert_equal "and leaves the theme where it was" \
+  "$(git -C "$MARKETPLACE_THEMES/alpha" rev-parse HEAD)" "$older"
+
+# With the registry silent, the cache may still move a theme forward: what it
+# lists descends from what is installed.
+rm -f "$MARKETPLACE_CDN/v1/themes/alpha.json"
+marketplace_write_catalog
+marketplace_forget_catalog
+omarchy-theme-update alpha >/dev/null 2>&1
+assert_equal "with the registry silent, the cache still moves a theme forward" \
+  "$(git -C "$MARKETPLACE_THEMES/alpha" rev-parse HEAD)" "${MARKETPLACE_COMMITS[alpha]}"
+mv "$MARKETPLACE_TMP/alpha.current.json" "$MARKETPLACE_CDN/v1/themes/alpha.json"
+marketplace_forget_catalog
+
+# An artist's description is printed to the terminal, so nothing in it may
+# drive the terminal or turn a line around.
+jq '.themes |= map(if .slug == "alpha" then .description = "Calm\u001b]52;c;ZXZpbA==\u0007 \u202eevil" else . end)' \
+  "$MARKETPLACE_CDN/v1/catalog.json" >"$MARKETPLACE_TMP/catalog.json" &&
+  mv "$MARKETPLACE_TMP/catalog.json" "$MARKETPLACE_CDN/v1/catalog.json"
+marketplace_forget_catalog
+info=$(omarchy-theme-info alpha 2>&1 || true)
+assert_contains "the description is still printed" "$info" "Calm"
+[[ $info != *$'\e]52'* && $info != *$'\xe2\x80\xae'* ]] ||
+  fail "control and direction characters in catalog text are not printed"
+pass "control and direction characters in catalog text are not printed"
+marketplace_write_catalog
 marketplace_forget_catalog
 
 # A theme on its validated commit still takes the current file list, so an

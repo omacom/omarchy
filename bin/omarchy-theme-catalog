@@ -2,7 +2,7 @@
 
 # omarchy:summary=Read the published catalog of community themes
 # omarchy:group=theme
-# omarchy:args=[--refresh] [--full] [--entry <name> [--live]] [--previews [--size <px>] [name...]]
+# omarchy:args=[--refresh] [--full] [--entry <name> [--live|--fresh]] [--previews [--size <px>] [name...]]
 # omarchy:hidden=true
 
 # The one place that knows where the theme marketplace publishes and how it is
@@ -32,7 +32,7 @@ fail() {
 
 usage() {
   cat <<USAGE
-Usage: omarchy-theme-catalog [--refresh] [--full] [--entry <name> [--live]] [--previews]
+Usage: omarchy-theme-catalog [--refresh] [--full] [--entry <name> [--live|--fresh]] [--previews]
 
   (no flags)      Print the minimal catalog: one row per theme with the fields
                   browsing needs.
@@ -41,6 +41,8 @@ Usage: omarchy-theme-catalog [--refresh] [--full] [--entry <name> [--live]] [--p
                   not listed.
   --live          With --entry: ask the registry for that theme directly,
                   falling back to the cached catalog. What an install uses.
+  --fresh         With --entry: ask the registry only, and fail when it does
+                  not answer. What an update uses.
   --previews      Print "<name><TAB><path>" for each named theme's preview
                   image, downloading the ones not yet cached. Names come from
                   the arguments, or from stdin when none are given.
@@ -169,6 +171,7 @@ live_entry() {
 
 REFRESH=0
 LIVE=0
+FRESH=0
 MODE="min"
 ENTRY=""
 SIZE=1200
@@ -192,6 +195,10 @@ while (( $# > 0 )); do
     ;;
   --live)
     LIVE=1
+    shift
+    ;;
+  --fresh)
+    FRESH=1
     shift
     ;;
   --previews)
@@ -241,9 +248,10 @@ full)
   cat "$(catalog_file catalog.json)"
   ;;
 entry)
-  if (( LIVE )) && live_entry; then
+  if (( LIVE || FRESH )) && live_entry; then
     exit 0
   fi
+  (( FRESH )) && exit 1
   jq -c --arg slug "$ENTRY" 'first(.themes[] | select(.slug == $slug)) // empty' \
     "$(catalog_file catalog.json)"
   ;;
