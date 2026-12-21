@@ -497,16 +497,14 @@ local function titlebars()
     return
   end
 
-  -- A user hyprbars build already owns the namespace. Loading the stock
-  -- plugin second drops the first plugin's options and paints config errors
-  -- for keys that build never registered. Stock titlebars expose workspace_tag.
+  -- Leave an already-registered foreign hyprbars alone. Stock titlebars
+  -- expose workspace_tag.
   if hl.plugin.hyprbars and hl.get_config("plugin.hyprbars.workspace_tag") == nil then
     return
   end
 
-  if not hl.plugin.hyprbars then
-    hl.plugin.load(TITLEBARS)
-  end
+  -- Config-managed plugins have to be requested again on each reload.
+  hl.plugin.load(TITLEBARS)
 
   if not hl.plugin.hyprbars then
     return

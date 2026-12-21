@@ -333,15 +333,7 @@ hl = {
   end,
   timer = function(callback) callback() end,
   get_active_workspace = function() return active end,
-  get_config = function(key)
-    if os.getenv("TITLEBARS_FOREIGN") == "1" and key:match("^plugin%.hyprbars%.") then
-      return nil
-    end
-    if key == "plugin.hyprbars.workspace_tag" and hl.plugin.hyprbars then
-      return config[key] or "omarchy-titlebar"
-    end
-    return config[key]
-  end,
+  get_config = function(key) return config[key] end,
   config = function(values)
     if values.plugin then
       titlebar_config = values.plugin.hyprbars
@@ -761,8 +753,17 @@ assert(state().plugin_loads == 1 and #state().buttons == buttons, "titlebars wer
 fi
 pass "floating windows get titlebars on any workspace"
 
-# A user hyprbars build already owns the namespace. Stock titlebars must not
-# load on top of it or write options that build does not have.
+if ! run_lua '
+hl.plugin.hyprbars = { add_button = function() end }
+state().config["plugin.hyprbars.workspace_tag"] = "omarchy-titlebar"
+require("default.hypr.workspace-layouts")
+assert(state().plugin_loads == 1, "an already-loaded stock plugin was omitted from the reload")
+' TITLEBARS_INSTALLED=1; then
+  fail "stock titlebars stay requested across reloads"
+fi
+pass "stock titlebars stay requested across reloads"
+
+# A registered user hyprbars keeps its own settings and load request.
 if ! run_lua '
 hl.plugin.hyprbars = { add_button = function() end }
 window("0x1", 1)
@@ -770,7 +771,7 @@ require("default.hypr.workspace-layouts")
 local s = state()
 assert(s.plugin_loads == 0, "stock titlebars loaded over a user hyprbars plugin")
 assert(s.titlebar_config == nil, "stock titlebar options were written for a user hyprbars plugin")
-' TITLEBARS_INSTALLED=1 TITLEBARS_FOREIGN=1; then
+' TITLEBARS_INSTALLED=1; then
   fail "a user hyprbars plugin keeps the namespace"
 fi
 pass "a user hyprbars plugin keeps the namespace"
