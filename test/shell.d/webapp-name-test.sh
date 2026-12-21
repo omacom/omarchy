@@ -180,6 +180,34 @@ HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
   fail "tui remove deletes both launcher and fallback icon for punctuation-only names"
 pass "tui install and remove guard against path traversal, key injection, and icon clobbering"
 
+# A missing launcher must not be reported as removed or have its icon deleted.
+cat >"$tmp_dir/bin/omarchy-notification-send" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$TEST_NOTIFICATION_LOG"
+STUB
+printf '#!/bin/bash\nprintf "%%s\\n" "$*"\n' >"$tmp_dir/bin/omarchy-i18n"
+chmod +x "$tmp_dir/bin/omarchy-i18n"
+touch "$icons_dir/missing-tui.png"
+output=$(HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" TEST_NOTIFICATION_LOG="$tmp_dir/notifications" \
+  "$ROOT/bin/omarchy-tui-remove" "Missing TUI" 2>&1) &&
+  fail "tui remove fails when the launcher does not exist"
+[[ $output == *"Missing TUI"* && $output == *"not found"* ]] ||
+  fail "tui remove explains which launcher was not found" "$output"
+[[ ! -e "$tmp_dir/notifications" && -f "$icons_dir/missing-tui.png" ]] ||
+  fail "tui remove neither reports success nor deletes an icon for a missing launcher"
+printf '#!/bin/bash\n:\n' >"$tmp_dir/bin/omarchy-notification-send"
+pass "tui remove reports a missing launcher without claiming success"
+
+dangling_launcher="$apps_dir/Stale TUI.desktop"
+ln -s "$tmp_dir/missing.desktop" "$dangling_launcher"
+touch "$icons_dir/stale-tui.png"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-tui-remove" "Stale TUI" 2>/dev/null ||
+  fail "tui remove accepts a dangling launcher symlink"
+[[ ! -L $dangling_launcher && ! -f $icons_dir/stale-tui.png ]] ||
+  fail "tui remove deletes a dangling launcher symlink and its icon"
+pass "tui remove cleans up a dangling launcher symlink"
+
 # RetroArch launcher escapes special characters in ROM paths and resolves relative paths.
 rom_dir="$tmp_dir/roms"
 mkdir -p "$rom_dir"
