@@ -90,11 +90,13 @@ ShellRoot {
     id: wide
     interval: 100
     onTriggered: {
-      check(weather.testCardWidth() > 480, "the popup grows for wide hero content")
+      const screenCapped = weather.testCardAtScreenCap()
+      check(screenCapped || weather.testCardWidth() > 480, "the popup grows for wide hero content")
       const left = bounds(content.testLeft)
       const right = bounds(content.testRight)
       check(left.x + left.width < right.x, "wide hero halves keep a positive gap")
-      check(Math.abs(right.width - content.testRight.width) < 0.01, "wide hero keeps the configured text size")
+      check(left.x >= -0.5 && right.x + right.width <= content.testColumn.width + 0.5, "wide hero fits the popup")
+      check(screenCapped || Math.abs(right.width - content.testRight.width) < 0.01, "wide hero renders at full size when it fits")
       Style.fontOverrides = {}
       weather.testLimitWidth(310)
       checkLayout.start()

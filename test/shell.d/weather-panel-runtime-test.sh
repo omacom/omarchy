@@ -30,6 +30,9 @@ source = source.replace('  id: root\n', `  id: root
     return panel.ensureContent()
   }
   function testCardWidth() { return panel.contentWidth }
+  function testCardAtScreenCap() {
+    return panel.availableCardWidth > 0 && panel.contentWidth === Math.round(panel.availableCardWidth)
+  }
   function testLimitWidth(width) { panel.contentWidth = panel.fittedContentWidth(panel.contentWidth, width) }
 `)
 source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
