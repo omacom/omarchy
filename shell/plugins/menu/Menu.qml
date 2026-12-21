@@ -946,7 +946,7 @@ Item {
           }
         }
       } else {
-        root.applyDmenuSelection(picked.detail ? picked.label + "\t" + picked.detail : picked.label)
+        root.applyDmenuSelection(MenuModel.dmenuValue(root.dmenuOptions[Number(picked.itemId.substring(6))]))
       }
       return
     }
@@ -1080,6 +1080,14 @@ Item {
     navStack = []
     filterText = ""
     selectedIndex = 0
+    if (mode === "select" && !dmenuMultiple && dmenuSelected.length > 0) {
+      for (var i = 0; i < dmenuOptions.length; i++) {
+        if (MenuModel.dmenuValue(dmenuOptions[i]) === dmenuSelected[0]) {
+          selectedIndex = i
+          break
+        }
+      }
+    }
     cursorActive = mode !== "input"
     root.disarmPointer()
     opened = true

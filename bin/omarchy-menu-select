@@ -18,7 +18,8 @@
 # JSON appended, applies immediately, and needs no Apply row. A successful
 # command may print a JSON array of actual selections to update the checkmarks.
 # --selected takes the returned value (including a hidden value when supplied)
-# and can be repeated.
+# and can be repeated. It focuses the row for single-choice menus and checks
+# the row for multi-select menus.
 
 set -euo pipefail
 

@@ -313,6 +313,13 @@ HOME="$selector_home" OMARCHY_PATH="$selector_root" PATH="$selector_bin:$ROOT/bi
 grep -Fxq 'walk handmade theme' "$test_tmp/theme-calls" || fail "theme selection applies the exact folder key" "$(cat "$test_tmp/theme-calls")"
 pass "the theme selector applies the selected folder key"
 
+select_only_theme=$(HOME="$selector_home" OMARCHY_PATH="$selector_root" PATH="$selector_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_MENU_CALLS="$test_tmp/select-only-menu-calls" OMARCHY_TEST_THEME_CALLS="$test_tmp/select-only-theme-calls" \
+  bash "$ROOT/bin/omarchy-theme-switcher" --select-only) || fail "the theme selector returns the selected key for legacy callers"
+[[ $select_only_theme == "walk handmade theme" ]] || fail "legacy selection returns the exact theme folder key" "$select_only_theme"
+[[ ! -e $test_tmp/select-only-theme-calls ]] || fail "legacy selection-only mode does not apply the theme"
+pass "the theme selector can return a folder key without applying it"
+
 empty_selector_home="$test_tmp/empty-selector-home"
 empty_selector_root="$test_tmp/empty-selector-root"
 mkdir -p "$empty_selector_root/themes"

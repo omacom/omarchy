@@ -1,14 +1,27 @@
 #!/bin/bash
 
 # omarchy:summary=Open the Omarchy theme switcher
+# omarchy:args=[--print-rows] [--select-only]
 
 set -euo pipefail
 
 print_rows=false
-if [[ ${1:-} == "--print-rows" ]]; then
-  print_rows=true
+select_only=false
+while (( $# > 0 )); do
+  case "$1" in
+    --print-rows)
+      print_rows=true
+      ;;
+    --select-only)
+      select_only=true
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
   shift
-fi
+done
 
 current_theme=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null || true)
 options=()
@@ -45,4 +58,8 @@ fi
 theme_name=$(omarchy-menu-select "$(omarchy-i18n firstRun.themeTitle)" "${options[@]}" -- "${menu_args[@]}") || exit $?
 [[ -n $theme_name ]] || exit 1
 
-exec omarchy-theme-set "$theme_name"
+if [[ $select_only == true ]]; then
+  printf '%s\n' "$theme_name"
+else
+  exec omarchy-theme-set "$theme_name"
+fi
