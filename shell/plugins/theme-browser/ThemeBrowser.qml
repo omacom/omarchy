@@ -61,11 +61,14 @@ Item {
   // The commit each marketplace theme is pinned to, by its listed name, so a
   // theme the registry has validated a newer commit of can offer an update.
   property var installedCommits: ({})
-  // The catalog commit each theme was listed at when an install or update of
-  // it last succeeded here. Both take the registry's live answer, which can be
-  // newer than the catalog on screen, so a pin that differs from that listed
-  // commit is then the newer one, not one waiting for an update.
+  // What an install or update here last came to, by theme: the commit the
+  // catalog listed when it started, and the commit the theme was pinned to
+  // once it finished. Both take the registry's live answer, which can be newer
+  // than the catalog on screen, so that pin against that listing is the newer
+  // one and not one waiting for an update. A catalog that has since listed
+  // another commit, or a pin that has since moved, is judged afresh.
   property var settledCommits: ({})
+  property var settling: null
   // Every theme folder there is, the marketplace's and the user's own alike. A
   // folder without the marketplace's marker is the user's own copy: it can be
   // used, but the browser never installs over it or removes it.
@@ -92,6 +95,7 @@ Item {
   property string busyName: ""
   property string busyKind: ""
   property string busyTitle: ""
+  property string busyListed: ""
 
   // The theme in use, as omarchy-theme-set records it. Watched rather than
   // asked for, so a switch made from here or anywhere else shows at once.
@@ -495,8 +499,9 @@ Item {
   function isOutdated(theme) {
     if (!theme || !theme.commit) return false
     if (root.installedNames.indexOf(theme.name) === -1) return false
-    if (root.settledCommits[theme.name] === theme.commit) return false
     var pinned = root.installedCommits[theme.name]
+    var settled = root.settledCommits[theme.name]
+    if (settled && settled.listed === theme.commit && settled.pinned === pinned) return false
     return pinned !== undefined && pinned !== "" && pinned !== theme.commit
   }
 
@@ -640,18 +645,20 @@ Item {
 
     root.busyName = root.current.name
     root.busyTitle = root.current.title
+    root.busyListed = root.current.commit
     root.busyKind = kind
     root.statusMessage = ""
     actionProc.command = [root.omarchyPath + "/bin/" + commands[kind], root.current.name]
     actionProc.running = true
   }
 
-  function noteSettled(name) {
+  // The pin is only known once the markers are read again, so the listing the
+  // action started from waits here for it.
+  function noteSettled(name, pinned) {
     var settled = {}
     for (var key in root.settledCommits) settled[key] = root.settledCommits[key]
-    for (var i = 0; i < root.themes.length; i++) {
-      if (root.themes[i].name === name) settled[name] = root.themes[i].commit
-    }
+    settled[name] = { listed: root.settling.listed, pinned: pinned }
+    root.settling = null
     root.settledCommits = settled
   }
 
@@ -659,15 +666,17 @@ Item {
     var kind = root.busyKind
     var title = root.busyTitle
     var name = root.busyName
+    var listed = root.busyListed
 
     root.busyName = ""
+    root.busyListed = ""
     root.busyKind = ""
     root.busyTitle = ""
     installedProc.running = true
     localProc.running = true
 
     if (exitCode === 0) {
-      if (kind === "install" || kind === "update") root.noteSettled(name)
+      if (kind === "install" || kind === "update") root.settling = { name: name, listed: listed }
       if (kind === "install") root.showStatus(I18n.t("themeBrowser.installedStatus").arg(title))
       else if (kind === "update") root.showStatus(I18n.t("themeBrowser.updatedStatus").arg(title))
       return
@@ -735,6 +744,7 @@ Item {
         }
         root.installedNames = names
         root.installedCommits = commits
+        if (root.settling) root.noteSettled(root.settling.name, commits[root.settling.name] || "")
         if (root.themes.length > 0) root.rebuild()
       }
     }
