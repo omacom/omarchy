@@ -9,6 +9,10 @@
 
 set -uo pipefail
 
+omarchy_root="${OMARCHY_PATH:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
+# shellcheck source=install/helpers/device-guide.sh
+source "$omarchy_root/install/helpers/device-guide.sh"
+
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/devices"
 lock_file="$state_dir/announce.lock"
 
@@ -28,7 +32,6 @@ readonly glyph_camera=$'\U000f0100'
 readonly glyph_phone=$'\U000f011c'
 readonly glyph_monitor=$'\U000f0379'
 readonly glyph_usb=$'\U000f0553'
-readonly glyph_fingerprint=$'\U000f0237'
 
 mkdir -p "$state_dir"
 
@@ -39,7 +42,7 @@ announce() {
   # (fingerprint readers, unknown devices): Setup > Devices > Other lists those.
   [[ $(jq -r '.ready or .dismissed or (.announce == false)' <<<"$device") == "true" ]] && return 0
   key=$(jq -r .key <<<"$device")
-  key_hash=$(printf '%s' "$key" | sha256sum | cut -c1-16)
+  key_hash=$(device_hash "$key")
   dismissed="$state_dir/dismissed-$key_hash"
   [[ -f $dismissed ]] && return 0
   # A platform reader has no USB id; its guide opens by its key.
@@ -53,7 +56,6 @@ announce() {
   *" scanner "*) body=$(omarchy-i18n devices.scanner) glyph=$glyph_scanner ;;
   *" camera "*) body=$(omarchy-i18n devices.camera) glyph=$glyph_camera ;;
   *" iphone "*) body=$(omarchy-i18n devices.iphone) glyph=$glyph_phone ;;
-  *" fingerprint "*) body=$(omarchy-i18n devices.fingerprint) glyph=$glyph_fingerprint ;;
   *" displaylink "*) body=$(omarchy-i18n devices.displaylink) glyph=$glyph_monitor ;;
   *" smartcard "*) body=$(omarchy-i18n devices.smartcard) glyph=$glyph_usb ;;
   *" serial "*) body=$(omarchy-i18n devices.serial) glyph=$glyph_usb ;;

@@ -12,15 +12,14 @@
 
 set -uo pipefail
 
-catalog="${OMARCHY_DEVICE_CATALOG:-$OMARCHY_PATH/default/omarchy/devices.json}"
+omarchy_root="${OMARCHY_PATH:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
+# shellcheck source=install/helpers/device-guide.sh
+source "$omarchy_root/install/helpers/device-guide.sh"
+catalog="${OMARCHY_DEVICE_CATALOG:-$omarchy_root/default/omarchy/devices.json}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/devices"
 is_x86=false
 omarchy-hw-x86 2>/dev/null && is_x86=true
 target=${1:-}
-
-device_hash() {
-  printf '%s' "$1" | sha256sum | cut -c1-16
-}
 
 dismissed_file() {
   printf '%s/dismissed-%s' "$state_dir" "$(device_hash "$1")"
@@ -110,84 +109,6 @@ print_guide() {
   fi
 }
 
-urldecode() {
-  local s=${1//\\/\\\\}
-  printf '%b' "${s//%/\\x}"
-}
-
-normalize_cups_text() {
-  local LC_ALL=C
-  local s=${1,,}
-  s=$(tr -s '[:space:]' ' ' <<<"$s")
-  s=${s# }
-  s=${s% }
-  printf '%s' "$s"
-}
-
-normalize_cups_make() {
-  local LC_ALL=C
-  local make
-  make=$(normalize_cups_text "$1")
-  case $make in
-  "hewlett-packard" | "hewlett packard") make="hp" ;;
-  esac
-  printf '%s' "$make"
-}
-
-normalize_cups_model() {
-  local LC_ALL=C
-  local raw_make norm_make model
-  raw_make=$(normalize_cups_text "$1")
-  norm_make=$(normalize_cups_make "$1")
-  model=$(normalize_cups_text "$2")
-  if [[ -n $raw_make && $model == "$raw_make "* ]]; then
-    model=${model#"$raw_make "}
-  elif [[ -n $norm_make && $model == "$norm_make "* ]]; then
-    model=${model#"$norm_make "}
-  fi
-  model=${model# }
-  printf '%s' "$model"
-}
-
-cups_make_model_matches() {
-  local uri_make=$1 uri_model=$2 dev_make=$3 dev_model=$4
-  local n_umake n_umodel n_dmake n_dmodel
-  [[ -n $dev_make && -n $dev_model ]] || return 1
-  n_umake=$(normalize_cups_make "$uri_make")
-  n_dmake=$(normalize_cups_make "$dev_make")
-  [[ -n $n_umake && $n_umake == "$n_dmake" ]] || return 1
-  n_umodel=$(normalize_cups_model "$uri_make" "$uri_model")
-  n_dmodel=$(normalize_cups_model "$dev_make" "$dev_model")
-  [[ -n $n_umodel && $n_umodel == "$n_dmodel" ]]
-}
-
-read_ieee1284_make_model() {
-  local dev=$1 file raw part key val mfg="" mdl=""
-  local parts=()
-  for file in "$dev/ieee1284_id" "$dev"/*/ieee1284_id; do
-    [[ -r $file ]] || continue
-    raw=$(tr -d '\0\r\n' <"$file")
-    [[ -n $raw ]] || continue
-    local LC_ALL=C
-    IFS=';' read -ra parts <<<"$raw"
-    for part in "${parts[@]}"; do
-      [[ $part == *:* ]] || continue
-      key=${part%%:*}
-      val=${part#*:}
-      key=$(normalize_cups_text "$key")
-      case $key in
-      mfg | manufacturer) [[ -z $mfg ]] && mfg=$val ;;
-      mdl | model) [[ -z $mdl ]] && mdl=$val ;;
-      esac
-    done
-    if [[ -n $mfg && -n $mdl ]]; then
-      printf '%s\t%s\n' "$mfg" "$mdl"
-      return 0
-    fi
-  done
-  return 1
-}
-
 count_same_usb_key() {
   local want_key=$1 usb_root=${OMARCHY_USB_DEVICES_PATH:-/sys/bus/usb/devices}
   local dev v p s count=0
@@ -204,26 +125,12 @@ count_same_usb_key() {
 }
 
 uri_matches_printer() {
-  local LC_ALL=C
   local uri=$1 serial=$2 manufacturer=$3 product_name=$4 name=$5 ieee_make=${6:-} ieee_model=${7:-}
-  local rest uri_body uri_make uri_model uri_name
+  local rest
   [[ $uri == "usb://"* && $uri == *"serial=$serial"* ]] || return 1
   rest=${uri#*"serial=$serial"}
   [[ -z $rest || $rest == [\&?]* ]] || return 1
-  uri_body=${uri#*"usb://"}
-  uri_body=${uri_body%%[?[:space:]]*}
-  [[ $uri_body == */* ]] || return 1
-  uri_make=$(urldecode "${uri_body%%/*}")
-  uri_model=$(urldecode "${uri_body#*/}")
-  if [[ -n $ieee_make && -n $ieee_model ]] && cups_make_model_matches "$uri_make" "$uri_model" "$ieee_make" "$ieee_model"; then
-    return 0
-  fi
-  if [[ -n $manufacturer && -n $product_name ]]; then
-    cups_make_model_matches "$uri_make" "$uri_model" "$manufacturer" "$product_name"
-  else
-    uri_name=$(normalize_cups_text "$(normalize_cups_make "$uri_make") $(normalize_cups_model "$uri_make" "$uri_model")")
-    [[ $uri_name == "$(normalize_cups_text "$name")" ]]
-  fi
+  cups_usb_uri_matches_make_model "$uri" "$manufacturer" "$product_name" "$ieee_make" "$ieee_model" "$name"
 }
 
 escape_ere() {
@@ -253,9 +160,17 @@ add_printer_queue() {
     fi
   fi
   # The model is the first word with a digit after the maker's name: "EPSON
-  # L380 Series" -> L380, "HP LaserJet MFP M28w" -> M28w. A name without one
-  # is too vague to pick a driver by.
-  model=$(awk '{for (i = 2; i <= NF; i++) if ($i ~ /[0-9]/) { print $i; exit }}' <<<"$name")
+  # L380 Series" -> L380, "HP LaserJet MFP M28w" -> M28w. Prefer IEEE 1284 MDL
+  # when present (since USB descriptors can say "USB Printing Support"), falling
+  # back to the descriptor name. A name without a digit is too vague to pick a
+  # driver by.
+  model=""
+  if [[ -n $ieee_model ]]; then
+    model=$(awk '{for (i = 1; i <= NF; i++) if ($i ~ /[0-9]/) { print $i; exit }}' <<<"$(normalize_cups_model "$ieee_make" "$ieee_model")")
+  fi
+  if [[ -z $model ]]; then
+    model=$(awk '{for (i = 2; i <= NF; i++) if ($i ~ /[0-9]/) { print $i; exit }}' <<<"$name")
+  fi
 
   if [[ -n $serial ]]; then
     # Fall back to Print Settings if multiple connected printers share the same
@@ -386,12 +301,16 @@ add_printer_queue() {
   12)
     open_app system-config-printer
     ;;
+  13)
+    echo "CUPS refused the queue. Opening Print Settings to finish."
+    open_app system-config-printer
+    ;;
   14)
     echo "Opening Print Settings to finish."
     open_app system-config-printer
     ;;
   *)
-    echo "CUPS refused the queue. Opening Print Settings to finish."
+    echo "Couldn't authorize CUPS setup. Opening Print Settings to finish."
     open_app system-config-printer
     ;;
   esac

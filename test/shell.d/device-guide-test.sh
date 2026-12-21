@@ -1030,3 +1030,85 @@ grep -Fq "is ready to print." <<<"$lpadmin_d_fail_out" &&
 grep -Fq "CUPS refused the queue" <<<"$lpadmin_d_fail_out" &&
   fail "a failing lpadmin -d does not misreport queue refusal" "$lpadmin_d_fail_out"
 pass "a failing lpadmin -d reports the failure and opens Print Settings"
+
+# Readiness with a serial still requires make/model agreement, so another model
+# carrying the same placeholder serial does not make a different printer ready
+# (and omarchy-device-detect unsets CUPS_SERVER like setup does).
+cat >"$stub_bin/lpstat" <<'SH'
+#!/bin/bash
+[[ -n ${CUPS_SERVER:-} ]] && exit 1
+cat "$QUEUES"
+SH
+chmod +x "$stub_bin/lpstat"
+placeholder_sys="$TMPDIR/placeholder-sys"
+mkdir -p "$placeholder_sys"
+saved_sys=$sys
+sys=$placeholder_sys
+make_device 1-1 03f0 002a "Hewlett-Packard" "HP LaserJet Professional P1102" "00000000" "07/01/02:usblp"
+sys=$saved_sys
+printf '%s\n' hplip >"$INSTALLED"
+echo "device for Other: usb://Brother/HL-L2350DW?serial=00000000" >"$QUEUES"
+other_model_serial=$(PATH="$stub_bin:$ROOT/bin:$PATH" CUPS_SERVER="remote.example:631" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$placeholder_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-device-detect" "$placeholder_sys/1-1")
+[[ $(jq -r .ready <<<"$other_model_serial") == "false" ]] ||
+  fail "a queue for a different model sharing a placeholder serial does not mark this printer ready" "$other_model_serial"
+echo "device for HP_P1102: usb://HP/LaserJet%20Professional%20P1102?serial=00000000" >"$QUEUES"
+same_model_serial=$(PATH="$stub_bin:$ROOT/bin:$PATH" CUPS_SERVER="remote.example:631" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$placeholder_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-device-detect" "$placeholder_sys/1-1")
+[[ $(jq -r .ready <<<"$same_model_serial") == "true" ]] ||
+  fail "a queue matching both serial and normalized make/model marks the printer ready with CUPS_SERVER unset" "$same_model_serial"
+pass "serial readiness requires make/model agreement and unsets CUPS_SERVER"
+
+# Driver selection prefers IEEE 1284 MDL when USB descriptors are generic
+# ("USB Printing Support"), running lpadmin -p instead of falling back.
+ieee_setup_sys="$TMPDIR/ieee-setup-sys"
+mkdir -p "$ieee_setup_sys"
+saved_sys=$sys
+sys=$ieee_setup_sys
+make_device 1-1 03f0 0099 "Hewlett-Packard" "USB Printing Support" "CN123456" "07/01/02:usblp"
+printf 'MFG:Hewlett-Packard;MDL:HP LaserJet Pro M404dn;CLS:PRINTER;\n' >"$ieee_setup_sys/1-1/1-1:1.0/ieee1284_id"
+sys=$saved_sys
+
+cat >"$stub_bin/lpinfo" <<'SH'
+#!/bin/bash
+case $* in
+*-v*)
+  echo "direct usb://HP/LaserJet%20Pro%20M404dn?serial=CN123456"
+  ;;
+*-m*)
+  echo "drv:///hp/hpcups.drv/hp-laserjet_pro_m404-m405.ppd HP LaserJet Pro M404dn, hpcups 3.24"
+  ;;
+esac
+SH
+cat >"$stub_bin/lpadmin" <<'SH'
+#!/bin/bash
+echo "lpadmin $*" >>"$INSTALL_LOG"
+exit 0
+SH
+cat >"$stub_bin/lpstat" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "-d" ]]; then
+  echo "no system default destination"
+  exit 0
+fi
+cat "$QUEUES"
+SH
+chmod +x "$stub_bin/lpinfo" "$stub_bin/lpadmin" "$stub_bin/lpstat"
+: >"$INSTALL_LOG"
+: >"$QUEUES"
+printf '%s\n' "Install and set up" "HPLIP (the package repositories)" >"$GUM_ANSWERS"
+ieee_setup_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$ieee_setup_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 03f0:0099 2>&1)
+grep -Fq "lpadmin -p Hewlett-Packard_USB_Printing_Support -E -v usb://HP/LaserJet%20Pro%20M404dn?serial=CN123456 -m drv:///hp/hpcups.drv/hp-laserjet_pro_m404-m405.ppd" "$INSTALL_LOG" ||
+  fail "setup selects driver from ieee1284_id MDL when USB descriptor is generic" "$(cat "$INSTALL_LOG") / $ieee_setup_out"
+grep -Fq "is ready to print." <<<"$ieee_setup_out" ||
+  fail "setup with ieee1284_id MDL completes cleanly" "$ieee_setup_out"
+pass "driver selection prefers IEEE 1284 MDL over generic USB descriptor names"

@@ -18,7 +18,10 @@
 set -uo pipefail
 
 usb_devices_path="${OMARCHY_USB_DEVICES_PATH:-/sys/bus/usb/devices}"
-catalog="${OMARCHY_DEVICE_CATALOG:-$OMARCHY_PATH/default/omarchy/devices.json}"
+omarchy_root="${OMARCHY_PATH:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
+# shellcheck source=install/helpers/device-guide.sh
+source "$omarchy_root/install/helpers/device-guide.sh"
+catalog="${OMARCHY_DEVICE_CATALOG:-$omarchy_root/default/omarchy/devices.json}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/devices"
 is_x86=false
 omarchy-hw-x86 2>/dev/null && is_x86=true
@@ -34,10 +37,6 @@ readonly mfp_scanner_vendors=" 04b8 04a9 04f9 "
 readonly scanner_vendors=" 04b8 04a9 04f9 04c5 07b3 0638 04a7 05da "
 # USB-serial bridge chips: FTDI, WCH (CH340), Silicon Labs (CP210x), Prolific.
 readonly serial_vendors=" 0403 1a86 10c4 067b "
-
-device_hash() {
-  printf '%s' "$1" | sha256sum | cut -c1-16
-}
 
 device_dismissed() {
   [[ -f $state_dir/dismissed-$(device_hash "$1") ]]
@@ -193,116 +192,34 @@ pacman_has() {
   pacman -Q -- "$@" >/dev/null 2>&1
 }
 
-urldecode() {
-  local s=${1//\\/\\\\}
-  printf '%b' "${s//%/\\x}"
-}
-
-normalize_cups_text() {
-  local LC_ALL=C
-  local s=${1,,}
-  s=$(tr -s '[:space:]' ' ' <<<"$s")
-  s=${s# }
-  s=${s% }
-  printf '%s' "$s"
-}
-
-normalize_cups_make() {
-  local LC_ALL=C
-  local make
-  make=$(normalize_cups_text "$1")
-  case $make in
-  "hewlett-packard" | "hewlett packard") make="hp" ;;
-  esac
-  printf '%s' "$make"
-}
-
-normalize_cups_model() {
-  local LC_ALL=C
-  local raw_make norm_make model
-  raw_make=$(normalize_cups_text "$1")
-  norm_make=$(normalize_cups_make "$1")
-  model=$(normalize_cups_text "$2")
-  if [[ -n $raw_make && $model == "$raw_make "* ]]; then
-    model=${model#"$raw_make "}
-  elif [[ -n $norm_make && $model == "$norm_make "* ]]; then
-    model=${model#"$norm_make "}
-  fi
-  model=${model# }
-  printf '%s' "$model"
-}
-
-cups_make_model_matches() {
-  local uri_make=$1 uri_model=$2 dev_make=$3 dev_model=$4
-  local n_umake n_umodel n_dmake n_dmodel
-  [[ -n $dev_make && -n $dev_model ]] || return 1
-  n_umake=$(normalize_cups_make "$uri_make")
-  n_dmake=$(normalize_cups_make "$dev_make")
-  [[ -n $n_umake && $n_umake == "$n_dmake" ]] || return 1
-  n_umodel=$(normalize_cups_model "$uri_make" "$uri_model")
-  n_dmodel=$(normalize_cups_model "$dev_make" "$dev_model")
-  [[ -n $n_umodel && $n_umodel == "$n_dmodel" ]]
-}
-
-read_ieee1284_make_model() {
-  local dev=$1 file raw part key val mfg="" mdl=""
-  local parts=()
-  for file in "$dev/ieee1284_id" "$dev"/*/ieee1284_id; do
-    [[ -r $file ]] || continue
-    raw=$(tr -d '\0\r\n' <"$file")
-    [[ -n $raw ]] || continue
-    local LC_ALL=C
-    IFS=';' read -ra parts <<<"$raw"
-    for part in "${parts[@]}"; do
-      [[ $part == *:* ]] || continue
-      key=${part%%:*}
-      val=${part#*:}
-      key=$(normalize_cups_text "$key")
-      case $key in
-      mfg | manufacturer) [[ -z $mfg ]] && mfg=$val ;;
-      mdl | model) [[ -z $mdl ]] && mdl=$val ;;
-      esac
-    done
-    if [[ -n $mfg && -n $mdl ]]; then
-      printf '%s\t%s\n' "$mfg" "$mdl"
-      return 0
-    fi
-  done
-  return 1
-}
-
 check_passes() {
   local check=$1 serial=$2 manufacturer=${3:-} product_name=${4:-} ieee_make=${5:-} ieee_model=${6:-}
   case $check in
   cups-queue)
-    # The CUPS usb backend writes the device's serial into the queue URI.
+    # The CUPS usb backend writes the device's make, model, and serial into the
+    # queue URI. Unset CUPS_SERVER so readiness inspects the same local
+    # scheduler that omarchy-setup-device writes to.
     local queues line rest
-    queues=$(LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpstat -v 2>/dev/null) || return 1
+    queues=$(env -u CUPS_SERVER LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpstat -v 2>/dev/null) || return 1
     if [[ -n $serial ]]; then
-      # Whole, so serial X33 is not satisfied by a queue for X33Q.
+      # Require both the whole serial (so X33 is not satisfied by X33Q) and a
+      # matching usb://<make>/<model> so a placeholder serial on another model
+      # never marks this printer ready.
       while IFS= read -r line; do
         [[ $line == *"serial=$serial"* ]] || continue
         rest=${line#*"serial=$serial"}
-        [[ -z $rest || $rest == [\&?[:space:]]* ]] && return 0
+        [[ -z $rest || $rest == [\&?[:space:]]* ]] || continue
+        if cups_usb_uri_matches_make_model "$line" "$manufacturer" "$product_name" "$ieee_make" "$ieee_model"; then
+          return 0
+        fi
       done <<<"$queues"
       return 1
     else
       # Without a serial, match the usb://<make>/<model> URI to this printer
       # using IEEE 1284 MFG/MDL (when present) and CUPS make/model normalization.
       [[ (-n $ieee_make && -n $ieee_model) || (-n $manufacturer && -n $product_name) ]] || return 1
-      local LC_ALL=C
-      local uri make model
       while IFS= read -r line; do
-        [[ $line == *"usb://"* ]] || continue
-        uri=${line#*"usb://"}
-        uri=${uri%%[?[:space:]]*}
-        [[ $uri == */* ]] || continue
-        make=$(urldecode "${uri%%/*}")
-        model=$(urldecode "${uri#*/}")
-        if [[ -n $ieee_make && -n $ieee_model ]] && cups_make_model_matches "$make" "$model" "$ieee_make" "$ieee_model"; then
-          return 0
-        fi
-        if [[ -n $manufacturer && -n $product_name ]] && cups_make_model_matches "$make" "$model" "$manufacturer" "$product_name"; then
+        if cups_usb_uri_matches_make_model "$line" "$manufacturer" "$product_name" "$ieee_make" "$ieee_model"; then
           return 0
         fi
       done <<<"$queues"
