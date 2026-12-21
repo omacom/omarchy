@@ -132,8 +132,9 @@ if [[ \${SUDO_TEST_DROP_CACHE:-0} == "1" ]]; then
   fi
   if [[ \${SUDO_TEST_WAIT_NOTIFY:-0} == "1" ]]; then
     waited=0
-    while [[ ! -s "$notify_log" ]]; do
-      (( waited < 60 )) || {
+    while ! grep -Fq "Update needs your password" "$notify_log" 2>/dev/null; do
+      (( waited < 200 )) || {
+        : >"$boundary_tmp/wait-notify-timeout"
         echo "timed out waiting for background keepalive notification" >&2
         exit 1
       }
@@ -166,7 +167,7 @@ chmod +x "$SUDO_TEST_ROOT/bin/sleep"
 # cleanly before migrations instead of silently continuing without sudo.
 reset_boundary
 : >"$notify_log"
-rm -f "$boundary_tmp/fail-next-auth"
+rm -f "$boundary_tmp/fail-next-auth" "$boundary_tmp/wait-notify-timeout"
 SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 run_update -y || fail "update with recoverable keepalive loss failed" "$(<"$boundary_tmp/output")"
 grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "keepalive loss did not warn on stderr" "$(<"$boundary_tmp/output")"
 grep -Fq -- '--sticky --transient Update needs your password' "$notify_log" ||
@@ -188,10 +189,12 @@ pass "keepalive loss notifies, re-authenticates before apple-graphics, and dismi
 # at the step boundary instead of entering migrations without sudo.
 reset_boundary
 : >"$notify_log"
-rm -f "$boundary_tmp/fail-next-auth"
+rm -f "$boundary_tmp/fail-next-auth" "$boundary_tmp/wait-notify-timeout"
 if SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 SUDO_TEST_FAIL_REAUTH=1 run_update -y; then
   fail "update must fail when re-authentication fails after keepalive loss"
 fi
+[[ ! -e $boundary_tmp/wait-notify-timeout ]] ||
+  fail "timed out waiting for background keepalive notification" "$(<"$boundary_tmp/output")"
 grep -q "Update needs your password" "$notify_log" || fail "failed re-auth did not send a desktop notification" "$(<"$notify_log")"
 if grep -qE '^step:(omarchy-update-apple-graphics|omarchy-migrate)' "$SUDO_TEST_LOG"; then
   fail "failed re-auth still entered post-package steps" "$(<"$SUDO_TEST_LOG")"
@@ -284,8 +287,12 @@ set -euo pipefail
 printf 'step:omarchy-update-aur-pkgs %s\n' "\$*" >>"\$SUDO_TEST_LOG"
 /usr/bin/rm -f "\$SUDO_TEST_CACHE"
 waited=0
-while [[ ! -s "$notify_log" ]]; do
-  (( waited < 60 )) || exit 1
+while ! grep -Fq "Update needs your password" "$notify_log" 2>/dev/null; do
+  (( waited < 200 )) || {
+    : >"$boundary_tmp/wait-notify-timeout"
+    echo "timed out waiting for background keepalive notification" >&2
+    exit 1
+  }
   /usr/bin/sleep 0.05
   waited=\$((waited + 1))
 done
@@ -294,7 +301,10 @@ chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 
 reset_boundary
 : >"$notify_log"
+rm -f "$boundary_tmp/wait-notify-timeout"
 run_update -y || fail "update without boot verifier failed after AUR keepalive loss" "$(<"$boundary_tmp/output")"
+[[ ! -e $boundary_tmp/wait-notify-timeout ]] ||
+  fail "timed out waiting for background keepalive notification during AUR" "$(<"$boundary_tmp/output")"
 python3 - "$SUDO_TEST_LOG" <<'PY'
 import sys
 s = open(sys.argv[1]).read().splitlines()
