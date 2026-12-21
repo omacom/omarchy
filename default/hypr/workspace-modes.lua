@@ -399,10 +399,15 @@ local function watch()
   end)
 
   -- A fullscreen window is left as it is, so it is arranged once it comes back
-  -- out: a tiled one leaving fullscreen on a floating workspace floats then.
+  -- out. Only one that floats is: a window tiled on a floating workspace, by
+  -- key or by its titlebar button, comes back out tiled as it went in, and one
+  -- that floats keeps floating.
   hl.on("window.fullscreen", function(window)
+    local floating = window.floating
     hl.timer(function()
-      arrange({ window })
+      if floating then
+        arrange({ window })
+      end
     end, { type = "oneshot", timeout = 1 })
   end)
 end
