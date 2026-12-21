@@ -350,8 +350,14 @@ function labelFor(entry, checkedResults, disabledResults) {
   return marked ? entry.label + " ✓" : entry.label
 }
 
+// Search treats composed and decomposed accents alike without altering
+// visible labels, stored aliases, or command routing.
+function foldSearch(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+}
+
 function searchableToken(value) {
-  return String(value || "").replace(/[._-]+/g, " ")
+  return foldSearch(value).replace(/[._-]+/g, " ")
 }
 
 function leafIdFor(id) {
@@ -372,11 +378,11 @@ function nameSearchText(entry) {
   var aliases = []
   var values = (Array.isArray(entry.aliases) ? entry.aliases : []).concat(Array.isArray(entry.searchTerms) ? entry.searchTerms : [])
   for (var i = 0; i < values.length; i++) aliases.push(searchableToken(values[i]))
-  return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
+  return [foldSearch(entry.label), foldSearch(entry.snapshotTitle || ""), searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ")
 }
 
 function termInSearchWords(term, text) {
-  var words = String(text || "").toLowerCase().split(/\s+/)
+  var words = foldSearch(text).split(/\s+/)
   for (var i = 0; i < words.length; i++) {
     if (words[i] === term) return true
   }
@@ -385,7 +391,7 @@ function termInSearchWords(term, text) {
 
 function termPrefixesWord(term, text) {
   if (!term) return false
-  var words = String(text || "").toLowerCase().split(/\s+/)
+  var words = foldSearch(text).split(/\s+/)
   for (var i = 0; i < words.length; i++) {
     if (words[i].indexOf(term) === 0) return true
   }
@@ -393,7 +399,7 @@ function termPrefixesWord(term, text) {
 }
 
 function descriptionTextMatches(query, text) {
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
+  var terms = foldSearch(query).trim().split(/\s+/)
   for (var i = 0; i < terms.length; i++) {
     if (terms[i] && !termInSearchWords(terms[i], text)) return false
   }
@@ -405,8 +411,8 @@ function matchesQuery(entry, query, visible) {
   if (!visible) return false
 
   var nameText = nameSearchText(entry)
-  var descriptionText = String(entry.description || "").toLowerCase()
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
+  var descriptionText = foldSearch(entry.description)
+  var terms = foldSearch(query).trim().split(/\s+/)
 
   for (var i = 0; i < terms.length; i++) {
     if (!terms[i]) continue
@@ -419,10 +425,10 @@ function matchesQuery(entry, query, visible) {
 }
 
 function searchScore(items, entry, query) {
-  var needle = String(query || "").toLowerCase().trim()
-  var label = entry.label.toLowerCase()
+  var needle = foldSearch(query).trim()
+  var label = foldSearch(entry.label)
   var nameText = nameSearchText(entry)
-  var descriptionText = String(entry.description || "").toLowerCase()
+  var descriptionText = foldSearch(entry.description)
   var score = 80
 
   if (label === needle) score = entry.parent === "root" ? 2 : 0
