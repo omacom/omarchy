@@ -43,7 +43,12 @@ restore_moved() {
   local path restorable=()
 
   for path in "${moved[@]}"; do
-    if [[ ! -e $path && ! -L $path ]] && [[ -e $replaced$path || -L $replaced$path ]]; then
+    if [[ $path == "${running_modules:-}" && -d $path && ! -L $path ]]; then
+      # A failed retry can recreate the directory before it has restored all modules.
+      echo "Putting back missing running-kernel modules:"
+      sudo rsync -rlt --ignore-existing --omit-dir-times -- "$replaced$path/" "$path/" ||
+        printf 'Some modules could not be restored from %s\n' "$replaced$path" >&2
+    elif [[ ! -e $path && ! -L $path ]] && [[ -e $replaced$path || -L $replaced$path ]]; then
       restorable+=("$path")
     fi
   done

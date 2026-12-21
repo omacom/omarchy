@@ -42,7 +42,10 @@ if ((attempt == 1)); then
 fi
 if [[ -n ${RETRY_FAILS:-} ]]; then
   # Optionally commit the file first, as a partial transaction would.
-  [[ -n ${RETRY_INSTALLS:-} ]] && echo "packaged" >"$RETRY_INSTALLS"
+  if [[ -n ${RETRY_INSTALLS:-} ]]; then
+    mkdir -p "${RETRY_INSTALLS%/*}"
+    echo "packaged" >"$RETRY_INSTALLS"
+  fi
   echo "error: failed to retrieve some files" >&2
   exit 1
 fi
@@ -417,6 +420,15 @@ fi
 grep -qx "dep" "$running_modules/modules.dep" && grep -qx "extra" "$running_modules/kernel/extra.ko" ||
   fail "a failed retry did not restore the running-kernel modules tree"
 pass "a failed retry restores the running-kernel modules tree"
+
+setup_running_modules
+write_report linux "$running_modules/modules.dep"
+if RETRY_FAILS=1 RETRY_INSTALLS="$running_modules/modules.dep" run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "a partial retry with quarantined modules reports success"
+fi
+grep -qx "packaged" "$running_modules/modules.dep" || fail "the partial retry's new file was overwritten"
+grep -qx "extra" "$running_modules/kernel/extra.ko" || fail "the partial retry left a running-kernel module in quarantine"
+pass "a partial retry restores missing modules and keeps files already installed"
 
 # A platform whose boot package owns files no package does vouches for a
 # takeover before anything moves. Only a boot package's answer lets it through.
