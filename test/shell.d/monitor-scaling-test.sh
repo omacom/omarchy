@@ -303,6 +303,19 @@ run_rotate 180
   fail "monitor rotate keeps an older line's settings" "actual: $(<"$settings_file")"
 pass "monitor rotate adds a rotation to an older saved line"
 
+# A short write must not replace the settings for every display or apply
+# a rotation that will disappear on reload.
+for i in {1..100}; do
+  printf '1920x1200@60\t0x0\t1\t0\tDP-%s\n' "$i"
+done >>"$settings_file"
+cp "$settings_file" "$test_tmp/saved"
+rm -f "$eval_out"
+if (ulimit -f 1; run_rotate 90) 2>/dev/null; then fail "monitor rotate reports a failed save"; fi
+cmp -s "$settings_file" "$test_tmp/saved" || fail "monitor rotate keeps the previous settings"
+[[ ! -e $eval_out ]] || fail "monitor rotate leaves the display alone after a failed save"
+if compgen -G "$settings_file.*" >/dev/null; then fail "monitor rotate leaves no partial file"; fi
+pass "monitor rotate keeps the saved and live settings after a short write"
+
 # Two screens stacked on the left of a tall one: shrinking the top-left one
 # would pull the tall one left and the lower one up onto each other, so the one
 # that can go back does, and nothing overlaps.
