@@ -288,7 +288,7 @@ elif [[ $need_cli == "true" ]]; then
   say "$(omarchy-i18n agents.installingCli "$name")"
   install_package 0 100 1 omarchy-install-ai-cli "$harness" || fail "$(omarchy-i18n agents.installCliFailed "$name")"
 elif [[ $need_desktop == "true" ]]; then
-  say "$(omarchy-i18n agents.installingCli "$name")"
+  say "$(omarchy-i18n agents.installingDesktop)"
   install_desktop_package 0 100 1
 fi
 # A CLI installed outside Omarchy has no account dispatcher yet.
