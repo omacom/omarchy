@@ -5,6 +5,8 @@
 
 set -e
 
+[[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy webapp install --help
+
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 
 safe_icon_name() {
@@ -19,6 +21,10 @@ require_plain_name() {
   # is stuck in the launcher; a leading ../ leaves the applications directory
   # altogether. Refuse rather than silently renaming what the user typed -- most
   # often it is a URL entered in the name field.
+  if [[ -z $1 ]]; then
+    echo "App name cannot be empty"
+    exit 1
+  fi
   if [[ $1 == */* ]]; then
     echo "App name cannot contain '/': $1"
     exit 1

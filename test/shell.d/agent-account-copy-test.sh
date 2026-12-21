@@ -140,6 +140,36 @@ else:
 state.save = original_save
 assert state.read_json(main_login())["claudeAiOauth"]["accessToken"] == "destination-token"
 assert not list(Path.home().rglob(".account-copy-backup-*"))
+
+# The rollback runs while the lock is still held, so a switch or another copy
+# waiting on it never has what it installed put back over.
+import fcntl
+lock_held_during_rollback = []
+original_replace = os.replace
+def watched_replace(src, dst, *args, **kwargs):
+  if ".account-copy-backup-" in str(src):
+    with open(state.accounts_root() / ".claude.lock", "a") as handle:
+      try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+      except BlockingIOError:
+        lock_held_during_rollback.append(True)
+      else:
+        fcntl.flock(handle, fcntl.LOCK_UN)
+        lock_held_during_rollback.append(False)
+  return original_replace(src, dst, *args, **kwargs)
+state.save = failed_save
+os.replace = watched_replace
+try:
+  transfer.import_provider("claude", payload["providers"]["claude"], True)
+except OSError:
+  pass
+else:
+  raise AssertionError("expected registry commit failure")
+finally:
+  os.replace = original_replace
+  state.save = original_save
+assert lock_held_during_rollback and all(lock_held_during_rollback), "a failed copy restores its files while the lock is still held"
+assert state.read_json(main_login())["claudeAiOauth"]["accessToken"] == "destination-token"
 transfer.import_provider("claude", payload["providers"]["claude"], True)
 assert state.read_json(main_login())["claudeAiOauth"]["accessToken"] == "fake-personal"
 
