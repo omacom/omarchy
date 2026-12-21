@@ -630,16 +630,16 @@ Panel {
         // of the condition: UPower briefly reports FullyCharged on plug-in when
         // the battery sits above the charge-control start threshold, and we
         // refuse to flicker the whole panel for that ~1s window.
-        Row {
+        PairColumns {
           visible: root.batteryInfo.percentage !== undefined
-          width: parent.width
-          spacing: Style.space(20)
+          pairs: [sizePair, healthPair, flowPair, statePair]
 
           Column {
-            width: (parent.width - parent.spacing) / 2
+            width: parent.columnWidth
             spacing: Style.spacing.labelGap
-            InfoPair { label: Commons.I18n.t("power.batterySize"); value: root.reading(root.batteryInfo.size) }
+            InfoPair { id: sizePair; label: Commons.I18n.t("power.batterySize"); value: root.reading(root.batteryInfo.size) }
             InfoPair {
+              id: healthPair
               visible: !!root.batteryInfo.health
               label: Commons.I18n.t("power.batteryHealth")
               value: root.reading(root.batteryInfo.health)
@@ -647,13 +647,15 @@ Panel {
           }
 
           Column {
-            width: (parent.width - parent.spacing) / 2
+            width: parent.columnWidth
             spacing: Style.spacing.labelGap
             InfoPair {
+              id: flowPair
               label: root.chargeThresholdActive ? Commons.I18n.t("power.chargeLimit") : (root.discharging ? Commons.I18n.t("power.timeLeft") : Commons.I18n.t("power.timeToFull"))
               value: root.chargeThresholdActive ? (root.reading(root.batteryInfo.threshold) || "-") : (root.batteryFlowIdle ? "-" : (root.batteryInfo.time || "—"))
             }
             InfoPair {
+              id: statePair
               label: root.chargeThresholdActive ? Commons.I18n.t("power.batteryState") : (root.discharging ? Commons.I18n.t("power.discharging") : Commons.I18n.t("power.charging"))
               value: root.chargeThresholdActive ? Commons.I18n.t("power.holding") : (root.batteryFull ? "-" : root.reading(root.batteryInfo.rate))
             }
@@ -766,15 +768,15 @@ Panel {
             }
           }
 
-          Row {
-            width: parent.width
-            spacing: Style.space(20)
+          PairColumns {
+            pairs: [screenPair, sleepPair, usedPair, standbyPair]
 
             Column {
-              width: (parent.width - parent.spacing) / 2
+              width: parent.columnWidth
               spacing: Style.spacing.labelGap
 
               InfoPair {
+                id: screenPair
                 label: Commons.I18n.t("power.screenOn")
                 value: root.usageDuration(root.usage.screen)
               }
@@ -805,15 +807,17 @@ Panel {
             }
 
             Column {
-              width: (parent.width - parent.spacing) / 2
+              width: parent.columnWidth
               spacing: Style.spacing.labelGap
 
               InfoPair {
+                id: usedPair
                 label: Commons.I18n.t("power.batteryUsed")
                 value: Commons.I18n.formatNumber(Math.round(root.usage.used)) + "%"
               }
 
               InfoPair {
+                id: standbyPair
                 label: Commons.I18n.t("power.standby")
                 value: root.standbyRemaining || "—"
               }
@@ -1037,10 +1041,26 @@ Panel {
     }
   }
 
+  // Label and value pairs in two columns, or in one when a label would not fit
+  // beside its value in half the width, so long translations are never cut short.
+  component PairColumns: Grid {
+    property var pairs: []
+    readonly property real half: (width - columnSpacing) / 2
+    readonly property bool stacked: pairs.some(function (pair) { return pair.visible && pair.fullWidth > half })
+    readonly property real columnWidth: stacked ? width : half
+
+    width: parent.width
+    columns: stacked ? 1 : 2
+    columnSpacing: Style.space(20)
+    rowSpacing: Style.spacing.labelGap
+  }
+
   component InfoPair: Item {
     property string label: ""
     property string value: ""
     property color valueColor: root.bar.foreground
+    // The width the label and value need side by side, uncut.
+    readonly property real fullWidth: pairLabel.implicitWidth + pairLabel.anchors.rightMargin + pairValue.implicitWidth
 
     width: parent.width
     implicitHeight: Math.max(pairLabel.implicitHeight, pairValue.implicitHeight)
