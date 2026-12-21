@@ -23,6 +23,9 @@ Item {
 
   property bool opened: false
   property var filters: ThemeCatalog.emptyFilters()
+  // Escape, a colour or artist search and the flags a browse opens with all set
+  // the search here; the field follows.
+  onFiltersChanged: if (searchInput.text !== (filters.search || "")) searchInput.text = filters.search || ""
   property string sort: "stars"
   // A colour search reads closest first until another order is picked; a new
   // colour puts it back.
@@ -220,7 +223,7 @@ Item {
     root.lastPointerY = -1
     root.loadError = ""
     root.refresh(payload.refresh === true)
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { searchInput.forceActiveFocus() })
   }
 
   function close() {
@@ -416,8 +419,22 @@ Item {
     return path && theme.commit && path.indexOf("/" + theme.commit + "-") !== -1 ? path : ""
   }
 
+  // A download already running would ignore a new command, so the latest
+  // selection waits for it and is asked for when it exits.
+  property var pendingPreview: null
+
   function requestPreview(theme) {
-    if (!theme || root.fullPreview(theme)) return
+    if (!theme) return
+    if (root.fullPreview(theme)) {
+      // The selection already has its picture, so whatever was waiting is stale.
+      root.pendingPreview = null
+      return
+    }
+    if (previewProc.running) {
+      root.pendingPreview = theme
+      return
+    }
+    root.pendingPreview = null
     previewProc.command = [root.omarchyPath + "/bin/omarchy-theme-catalog", "--previews", "--size", "1200", theme.name]
     previewProc.running = true
   }
@@ -772,6 +789,12 @@ Item {
     stdout: SplitParser {
       onRead: function(line) { root.notePreview(line, "full:") }
     }
+    onRunningChanged: {
+      if (running || !root.pendingPreview) return
+      var next = root.pendingPreview
+      root.pendingPreview = null
+      root.requestPreview(next)
+    }
   }
 
   PanelWindow {
@@ -812,8 +835,9 @@ Item {
       Item {
         id: keyCatcher
         anchors.fill: parent
-        focus: true
 
+        // Focus is on searchInput, which forwards every key here first; what
+        // this leaves unaccepted is typed into the search.
         Keys.priority: Keys.BeforeItem
         Keys.onPressed: function(event) {
           // Plain keys type into the search; Alt is what the toggles get.
@@ -865,8 +889,6 @@ Item {
             root.cycleSort()
           } else if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
             root.refresh(true)
-          } else if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
-            root.setSearch(root.filters.search + event.text, true)
           } else {
             return
           }
@@ -943,26 +965,38 @@ Item {
               font.pixelSize: Style.font.body
             }
 
-            Text {
-              id: searchText
-              textFormat: Text.PlainText
+            // A text input, so input-method text (fcitx5 composing Japanese,
+            // Chinese or Korean) reaches the search; keyCatcher sees every key first.
+            FilterInput {
+              id: searchInput
+              keyHandler: keyCatcher
               anchors.left: searchGlyph.right
               anchors.leftMargin: Style.spacing.lg
               anchors.verticalCenter: parent.verticalCenter
-              width: Math.min(implicitWidth, parent.width - searchGlyph.width - Style.spacing.xl * 3
-                - (searchSwatch.visible ? searchSwatch.width + Style.spacing.xl : 0))
-              text: root.filters.search || I18n.t("themeBrowser.searchPlaceholder")
+              width: parent.width - searchGlyph.width - Style.spacing.xl * 3
+                - (searchSwatch.visible ? searchSwatch.width + Style.spacing.xl : 0)
               color: root.foreground
-              opacity: root.filters.search ? 1 : 0.55
               font.family: root.fontFamily
               font.pixelSize: Style.font.subtitle
-              elide: Text.ElideLeft
+              onTextChanged: if (text !== root.filters.search) root.setSearch(text, true)
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              anchors.fill: searchInput
+              verticalAlignment: Text.AlignVCenter
+              visible: !root.filters.search && !searchInput.preeditText
+              text: I18n.t("themeBrowser.searchPlaceholder")
+              color: root.foreground
+              opacity: 0.55
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.subtitle
+              elide: Text.ElideRight
             }
 
             Rectangle {
               visible: root.filters.search !== ""
-              anchors.left: searchText.right
-              anchors.leftMargin: 1
+              x: searchInput.x + Math.min(searchInput.contentWidth, searchInput.width) + 1
               anchors.verticalCenter: parent.verticalCenter
               width: Math.max(1, Style.space(2))
               height: Style.font.subtitle + Style.spacing.xs
