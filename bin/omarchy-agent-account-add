@@ -371,20 +371,31 @@ if [[ -n $desktop_package && -z $reauth ]] && ! primary_signed_in "$provider" &&
   need_desktop=true
 fi
 
+install_desktop_package() {
+  local dl_lo=$1 dl_hi=$2 final_stage=$3 desktop_status=0
+  install_package "$dl_lo" "$dl_hi" "$final_stage" omarchy-pkg-add-curated "$desktop_package" || desktop_status=$?
+  if (( desktop_status == 130 )); then
+    exit 130
+  elif (( desktop_status != 0 )); then
+    if [[ $events == "true" ]]; then
+      omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
+        "Could not install $name desktop app" "Continuing with CLI sign-in. Try again from Install > AI > Desktop."
+    else
+      echo "Warning: could not install $desktop_package; continuing with CLI sign-in." >&2
+    fi
+  fi
+}
+
 if [[ $need_cli == "true" && $need_desktop == "true" ]]; then
   say "$(omarchy-i18n agents.installingCli "$name")"
   install_package 0 15 0 omarchy-install-ai-cli "$harness" || fail "$(omarchy-i18n agents.installCliFailed "$name")"
-  install_package 15 100 1 omarchy-pkg-add-curated "$desktop_package"
-  desktop_status=$?
-  (( desktop_status == 130 )) && exit 130
+  install_desktop_package 15 100 1
 elif [[ $need_cli == "true" ]]; then
   say "$(omarchy-i18n agents.installingCli "$name")"
   install_package 0 100 1 omarchy-install-ai-cli "$harness" || fail "$(omarchy-i18n agents.installCliFailed "$name")"
 elif [[ $need_desktop == "true" ]]; then
   say "$(omarchy-i18n agents.installingCli "$name")"
-  install_package 0 100 1 omarchy-pkg-add-curated "$desktop_package"
-  desktop_status=$?
-  (( desktop_status == 130 )) && exit 130
+  install_desktop_package 0 100 1
 fi
 # A CLI installed outside Omarchy has no account dispatcher yet.
 omarchy-agent-account-dispatch "$harness"

@@ -213,7 +213,6 @@ def desktop_info(provider: str, target: str = "") -> dict[str, Any]:
     "primary": bool(account.get("primary")),
     "home": "" if account.get("primary") else str(account_home(provider, account)),
     "desktopDir": str(profile) if profile else "",
-    "multiAccount": len(registry["accounts"]) > 1,
   }
 
 
@@ -1247,12 +1246,12 @@ def forget_login(provider: str, home: Path) -> None:
 # over as primary puts its login in it. Returns the homes to delete once the
 # registry is saved, so a save that fails leaves every login somewhere a
 # retry finds it.
-def promote(provider: str, registry: dict[str, Any], old: dict[str, Any], successor: dict[str, Any]) -> list[Path]:
+def promote(provider: str, registry: dict[str, Any], old: dict[str, Any], successor: dict[str, Any]) -> tuple[list[Path], tuple[Path | None, Path] | None]:
   own = account_home(provider, successor)
   refuse_in_use(provider, own, successor)
   own_desktop = desktop_dir(provider, successor)
   default_desktop = desktop_default_dir(provider)
-  if own_desktop and own_desktop.is_dir() and default_desktop and desktop_default_in_use(provider):
+  if default_desktop and default_desktop.exists() and desktop_default_in_use(provider):
     raise AccountError(f"A running {PROVIDERS[provider]['name']} session uses {label_of(old)}. Quit it first, then remove the account.")
   if provider in SEATED:
     # Seated already, so its login is in ~/.claude and the old primary's in
@@ -1276,12 +1275,61 @@ def promote(provider: str, registry: dict[str, Any], old: dict[str, Any], succes
       else:
         target.unlink(missing_ok=True)
     gone = [own]
-  if own_desktop and own_desktop.is_dir() and default_desktop:
-    desktop_move = (own_desktop, default_desktop)
-  else:
-    desktop_move = None
+  src_desktop = own_desktop if (own_desktop and own_desktop.is_dir()) else None
+  desktop_swap = (src_desktop, default_desktop) if (default_desktop and (src_desktop or default_desktop.exists())) else None
   successor.update({"home": "", "primary": True})
-  return gone, desktop_move
+  return gone, desktop_swap
+
+
+# Swaps a promoted account's desktop profile into the default profile directory
+# (or retires the removed primary's profile when the successor has none) before
+# saving the registry. Any failure rolls both moves back so neither profile nor
+# registry is left half-updated. Symlinked default profile directories keep the
+# symlink intact by swapping its target directory.
+def swap_desktop_and_save(provider: str, registry: dict[str, Any], desktop_swap: tuple[Path | None, Path] | None) -> None:
+  if not desktop_swap:
+    save(provider, registry)
+    return
+  src_desktop, dst_desktop = desktop_swap
+  is_link = dst_desktop.is_symlink()
+  target = dst_desktop.resolve() if is_link else dst_desktop
+  backup = target.with_name(f".{target.name}.omarchy-prev-{os.getpid()}")
+  backed_up = False
+  moved_src = False
+  created_empty = False
+  try:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+      os.rename(target, backup)
+      backed_up = True
+    if src_desktop and src_desktop.is_dir():
+      shutil.move(str(src_desktop), str(target))
+      moved_src = True
+    elif is_link:
+      target.mkdir(parents=True, exist_ok=True)
+      created_empty = True
+    save(provider, registry)
+  except Exception:
+    if moved_src and target.exists() and src_desktop:
+      try:
+        shutil.move(str(target), str(src_desktop))
+      except OSError:
+        pass
+    elif created_empty and target.exists():
+      try:
+        target.rmdir()
+      except OSError:
+        pass
+    elif backed_up and target.exists():
+      shutil.rmtree(target, ignore_errors=True)
+    if backed_up and backup.exists() and not target.exists():
+      try:
+        os.rename(backup, target)
+      except OSError:
+        pass
+    raise
+  if backed_up and backup.exists():
+    shutil.rmtree(backup, ignore_errors=True)
 
 
 # Forgets an account. One that sessions use hands them to another account
@@ -1319,9 +1367,9 @@ def remove(provider: str, target: str) -> dict[str, Any]:
           raise AccountError(f"A running {PROVIDERS[provider]['name']} session uses {label_of(successor)}, so sessions can't move to it. Quit it first, then remove {label_of(account)}.")
         raise AccountError(f"{label_of(successor)} isn't signed in, so sessions can't move to it. Sign it in again first, then remove {label_of(account)}.")
 
-    desktop_move = None
+    desktop_swap = None
     if account.get("primary"):
-      gone, desktop_move = promote(provider, registry, account, successor)
+      gone, desktop_swap = promote(provider, registry, account, successor)
     else:
       home = account_home(provider, account)
       refuse_in_use(provider, home, account)
@@ -1332,14 +1380,8 @@ def remove(provider: str, target: str) -> dict[str, Any]:
     registry["alert"] = ""
     if registry["held"] == account["id"]:
       registry["held"] = ""
-    save(provider, registry)
+    swap_desktop_and_save(provider, registry, desktop_swap)
     update_launch_mode_key(f"{provider}/{account['id']}", None)
-    if desktop_move:
-      src_desktop, dst_desktop = desktop_move
-      dst_desktop.parent.mkdir(parents=True, exist_ok=True)
-      if dst_desktop.exists():
-        shutil.rmtree(dst_desktop)
-      shutil.move(str(src_desktop), str(dst_desktop))
     for home in gone:
       remove_home(provider, home)
     return dict(account, last=False)

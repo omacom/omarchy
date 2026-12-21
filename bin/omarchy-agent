@@ -108,14 +108,28 @@ if [[ $force_cli == "true" && $force_gui == "true" ]]; then
   exit 2
 fi
 
+if [[ $force_gui == "true" ]] && { [[ $check_only == "true" || $inline == "true" || $use_local == "true" || -n $provider || -n $session || $continue_last == "true" ]]; }; then
+  echo "Cannot combine --gui with CLI-only flags (--inline, --check, --local-model, --provider, --session, --continue)." >&2
+  exit 2
+fi
+
 if [[ -n $session && $continue_last == "true" ]]; then
   echo "Use either --session or --continue, not both." >&2
   exit 2
 fi
 
 # Agents refuse to remember trust for $HOME, so launches from the keybinding or
-# menu start in the work directory instead of re-asking on every session.
-[[ $PWD == "$HOME" && -d $HOME/Work ]] && cd "$HOME/Work"
+# menu start in the work directory instead of re-asking on every session. An
+# explicit --dir overrides the working directory for both GUI and CLI launches.
+if [[ -n $launch_dir ]]; then
+  if [[ ! -d $launch_dir ]]; then
+    echo "Directory not found: $launch_dir" >&2
+    exit 1
+  fi
+  cd "$launch_dir" || exit 1
+elif [[ $PWD == "$HOME" && -d $HOME/Work ]]; then
+  cd "$HOME/Work"
+fi
 
 # --agent launches a given agent instead of the default: the panel's terminal
 # button on each subscription opens the harness made for it, Codex for OpenAI.
@@ -415,6 +429,44 @@ active_gui_backend() {
   fi
 }
 
+desktop_windows() {
+  local desktop_id=$1 desktop_file=$2 startup_class=""
+  startup_class=$(awk -F= '/^StartupWMClass=/{print $2; exit}' "$desktop_file" 2>/dev/null)
+  hyprctl clients -j 2>/dev/null | jq -r \
+    --arg id "${desktop_id,,}" --arg sc "${startup_class,,}" '
+      .[]? | select((.class // "" | ascii_downcase) as $c |
+        $c != "" and ($c == $id or ($sc != "" and $c == $sc) or ($id == "chatgpt" and $c == "codex")))
+      | "\(.address)\t\(.pid // "")"' 2>/dev/null
+}
+
+desktop_prompt_url() {
+  local backend=$1 target_agent=$2 text=$3
+  local encoded=""
+  encoded=$(uri_encode "$text")
+  if [[ $backend == "t3code" ]]; then
+    local t3_provider=""
+    t3_provider=$(t3code_provider_for "$target_agent") || return 1
+    printf 't3code://new?prompt=%s&provider=%s\n' "$encoded" "$(uri_encode "$t3_provider")"
+    return 0
+  fi
+  case "$target_agent" in
+    claude)
+      local url="claude://code/new?prompt=$encoded"
+      [[ -n $launch_dir && -d $launch_dir ]] && url+="&folder=$(uri_encode "$launch_dir")"
+      printf '%s\n' "$url"
+      ;;
+    codex)
+      local url="codex://threads/new?prompt=$encoded"
+      [[ -n $launch_dir && -d $launch_dir ]] && url+="&path=$(uri_encode "$launch_dir")"
+      printf '%s\n' "$url"
+      ;;
+    agy)
+      printf 'antigravity://open?prompt=%s\n' "$encoded"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 gui_supports_prompt() {
   local backend=$1 target_agent=$2
   if [[ $backend == "t3code" ]]; then
@@ -425,24 +477,17 @@ gui_supports_prompt() {
 }
 
 launch_t3code_app() {
-  local t3_provider=""
-  t3_provider=$(t3code_provider_for "$agent") || return 1
+  t3code_provider_for "$agent" >/dev/null || return 1
 
   local desktop_file=""
   desktop_file=$(find_desktop_file t3code) || return 1
 
-  local startup_class=""
-  startup_class=$(awk -F= '/^StartupWMClass=/{print $2; exit}' "$desktop_file" 2>/dev/null)
-
   local -a matches=()
-  mapfile -t matches < <(hyprctl clients -j 2>/dev/null | jq -r \
-    --arg sc "${startup_class,,}" '
-      .[]? | select((.class // "" | ascii_downcase) as $c |
-        $c != "" and ($c == "t3code" or ($sc != "" and $c == $sc)))
-      | "\(.address)\t\(.pid // "")"' 2>/dev/null)
+  mapfile -t matches < <(desktop_windows t3code "$desktop_file")
 
   if [[ -n $effective_gui_prompt ]]; then
-    local url="t3code://new?prompt=$(uri_encode "$effective_gui_prompt")&provider=$(uri_encode "$t3_provider")"
+    local url=""
+    url=$(desktop_prompt_url t3code "$agent" "$effective_gui_prompt") || return 1
     if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
       focus_window "${matches[0]%%$'\t'*}"
     fi
@@ -482,21 +527,23 @@ launch_desktop_app() {
     *) return 1 ;;
   esac
 
-  if [[ -n $effective_gui_prompt ]] && ! gui_supports_prompt native "$agent"; then
-    return 1
+  local prompt_url=""
+  if [[ -n $effective_gui_prompt ]]; then
+    prompt_url=$(desktop_prompt_url native "$agent" "$effective_gui_prompt") || return 1
   fi
 
-  local account_id="" account_label="" account_email="" account_home="" desktop_dir="" multi_account="false"
+  local account_id="" account_label="" account_email="" account_home="" desktop_dir=""
   if [[ $agent == "claude" || $agent == "codex" || $agent == "agy" ]]; then
     local info=""
     info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
     if [[ -n $info ]]; then
-      account_id=$(jq -r '.id // empty' <<<"$info" 2>/dev/null)
-      account_label=$(jq -r '.label // empty' <<<"$info" 2>/dev/null)
-      account_email=$(jq -r '.email // empty' <<<"$info" 2>/dev/null)
-      account_home=$(jq -r '.home // empty' <<<"$info" 2>/dev/null)
-      desktop_dir=$(jq -r '.desktopDir // empty' <<<"$info" 2>/dev/null)
-      multi_account=$(jq -r '.multiAccount // false' <<<"$info" 2>/dev/null)
+      local -a fields=()
+      mapfile -t fields < <(jq -r '.id // "", .label // "", .email // "", .home // "", .desktopDir // ""' <<<"$info" 2>/dev/null)
+      account_id=${fields[0]:-}
+      account_label=${fields[1]:-}
+      account_email=${fields[2]:-}
+      account_home=${fields[3]:-}
+      desktop_dir=${fields[4]:-}
     fi
   fi
 
@@ -515,38 +562,11 @@ launch_desktop_app() {
     fi
   fi
 
-  local prompt_url=""
-  if [[ -n $effective_gui_prompt ]]; then
-    local encoded_prompt
-    encoded_prompt=$(uri_encode "$effective_gui_prompt")
-    case "$agent" in
-      claude)
-        prompt_url="claude://code/new?prompt=$encoded_prompt"
-        if [[ -n $launch_dir && -d $launch_dir ]]; then
-          prompt_url+="&folder=$(uri_encode "$launch_dir")"
-        fi
-        ;;
-      codex)
-        prompt_url="codex://threads/new?prompt=$encoded_prompt"
-        if [[ -n $launch_dir && -d $launch_dir ]]; then
-          prompt_url+="&path=$(uri_encode "$launch_dir")"
-        fi
-        ;;
-      agy)
-        prompt_url="antigravity://open?prompt=$encoded_prompt"
-        ;;
-    esac
-  fi
-
-  local startup_class=""
-  startup_class=$(awk -F= '/^StartupWMClass=/{print $2; exit}' "$desktop_file" 2>/dev/null)
-
   local -a matches=()
-  mapfile -t matches < <(hyprctl clients -j 2>/dev/null | jq -r \
-    --arg id "${desktop_id,,}" --arg sc "${startup_class,,}" '
-      .[]? | select((.class // "" | ascii_downcase) as $c |
-        $c != "" and ($c == $id or ($sc != "" and $c == $sc) or ($id == "chatgpt" and $c == "codex")))
-      | "\(.address)\t\(.pid // "")"' 2>/dev/null)
+  mapfile -t matches < <(desktop_windows "$desktop_id" "$desktop_file")
+
+  local -a url_args=()
+  [[ -n $prompt_url ]] && url_args=("$prompt_url")
 
   if [[ $agent == "claude" || $agent == "codex" ]]; then
     local accounts_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/accounts"
@@ -554,7 +574,7 @@ launch_desktop_app() {
     accounts_prefix=$(realpath -m "$accounts_dir" 2>/dev/null || printf '%s' "$accounts_dir")
     local wanted_dir=""
     [[ -n $desktop_dir ]] && wanted_dir=$(realpath -m "$desktop_dir" 2>/dev/null || printf '%s' "$desktop_dir")
-    local match address win_pid win_dir resolved_win_dir win_acct
+    local match address win_pid win_dir resolved_win_dir win_acct matched
     for match in "${matches[@]}"; do
       [[ -n $match ]] || continue
       address=${match%%$'\t'*}
@@ -562,64 +582,53 @@ launch_desktop_app() {
       win_dir=$(pid_user_data_dir "$win_pid" 2>/dev/null || true)
       resolved_win_dir=""
       [[ -n $win_dir ]] && resolved_win_dir=$(realpath -m "$win_dir" 2>/dev/null || printf '%s' "$win_dir")
+      matched=false
       if [[ -n $wanted_dir ]]; then
         win_acct=$(pid_env_var "$win_pid" OMARCHY_AGENT_ACCOUNT 2>/dev/null || true)
         if [[ $resolved_win_dir == "$wanted_dir" || ( -n $account_id && $win_acct == "$account_id" && -n $win_dir ) ]]; then
-          focus_window "$address"
-          if [[ -z $prompt_url ]]; then
-            exit 0
-          fi
-          break
+          matched=true
         fi
-      else
-        if [[ -z $resolved_win_dir || $resolved_win_dir != "$accounts_prefix/"* ]]; then
-          focus_window "$address"
-          if [[ -z $prompt_url ]]; then
-            exit 0
-          fi
-          break
-        fi
+      elif [[ -z $resolved_win_dir || $resolved_win_dir != "$accounts_prefix/"* ]]; then
+        matched=true
+      fi
+      if [[ $matched == "true" ]]; then
+        focus_window "$address"
+        [[ -z $prompt_url ]] && exit 0
+        break
       fi
     done
 
-    local -a url_args=()
-    [[ -n $prompt_url ]] && url_args=("$prompt_url")
-
+    local -a env_cmd=(env)
+    local -a app_cmd=(gtk-launch "$desktop_id.desktop")
     if [[ -n $desktop_dir ]]; then
       mkdir -p "$desktop_dir"
       chmod 700 "$desktop_dir"
-      if [[ $agent == "claude" ]]; then
-        exec env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME= OMARCHY_AGENT_ACCOUNT="$account_id" \
-          omarchy-launch-app -- claude-desktop "--user-data-dir=$desktop_dir" "${url_args[@]}"
-      else
-        exec env CODEX_HOME="$account_home" OMARCHY_AGENT_CODEX_HOME="$account_home" OMARCHY_AGENT_ACCOUNT="$account_id" \
-          omarchy-launch-app -- chatgpt "--user-data-dir=$desktop_dir" "${url_args[@]}"
-      fi
-    else
-      if [[ $agent == "claude" ]]; then
-        exec env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME= OMARCHY_AGENT_ACCOUNT="$account_id" \
-          omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
-      else
-        exec env -u CODEX_HOME OMARCHY_AGENT_CODEX_HOME= OMARCHY_AGENT_ACCOUNT="$account_id" \
-          omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
-      fi
     fi
+    if [[ $agent == "claude" ]]; then
+      env_cmd+=(-u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME=)
+      [[ -n $desktop_dir ]] && app_cmd=(claude-desktop "--user-data-dir=$desktop_dir")
+    elif [[ -n $desktop_dir ]]; then
+      env_cmd+=(CODEX_HOME="$account_home" OMARCHY_AGENT_CODEX_HOME="$account_home")
+      app_cmd=(chatgpt "--user-data-dir=$desktop_dir")
+    else
+      env_cmd+=(-u CODEX_HOME OMARCHY_AGENT_CODEX_HOME=)
+    fi
+    env_cmd+=(OMARCHY_AGENT_ACCOUNT="$account_id")
+    exec "${env_cmd[@]}" omarchy-launch-app -- "${app_cmd[@]}" "${url_args[@]}"
   elif [[ $agent == "agy" ]]; then
     if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
       local address=${matches[0]%%$'\t'*}
       local win_pid=${matches[0]#*$'\t'}
       local different=false
-      if [[ $multi_account == "true" ]]; then
-        local running_acct=""
-        running_acct=$(pid_env_var "$win_pid" OMARCHY_AGENT_ACCOUNT 2>/dev/null || true)
-        if [[ -n $running_acct && -n $account_id ]]; then
-          [[ $running_acct != "$account_id" ]] && different=true
-        elif [[ -n $account_email ]]; then
-          local last_email=""
-          last_email=$(jq -r '.["agy.onboarding.lastLoginUsername"] // empty' \
-            "${XDG_CONFIG_HOME:-$HOME/.config}/Antigravity/app_storage.json" 2>/dev/null)
-          [[ -n $last_email && ${last_email,,} != "${account_email,,}" ]] && different=true
-        fi
+      local running_acct=""
+      running_acct=$(pid_env_var "$win_pid" OMARCHY_AGENT_ACCOUNT 2>/dev/null || true)
+      if [[ -n $running_acct && -n $account_id ]]; then
+        [[ $running_acct != "$account_id" ]] && different=true
+      elif [[ -n $account_email ]]; then
+        local last_email=""
+        last_email=$(jq -r '.["agy.onboarding.lastLoginUsername"] // empty' \
+          "${XDG_CONFIG_HOME:-$HOME/.config}/Antigravity/app_storage.json" 2>/dev/null)
+        [[ -n $last_email && ${last_email,,} != "${account_email,,}" ]] && different=true
       fi
 
       if [[ $different == "true" && -n $win_pid ]]; then
@@ -639,13 +648,9 @@ launch_desktop_app() {
         fi
       else
         focus_window "$address"
-        if [[ -z $prompt_url ]]; then
-          exit 0
-        fi
+        [[ -z $prompt_url ]] && exit 0
       fi
     fi
-    local -a url_args=()
-    [[ -n $prompt_url ]] && url_args=("$prompt_url")
     exec env OMARCHY_AGENT_ACCOUNT="$account_id" omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
   else
     if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then

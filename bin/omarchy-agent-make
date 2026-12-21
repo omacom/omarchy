@@ -63,7 +63,7 @@ game)
   fi
   if (( ${#studio_args[@]} > 0 )); then
     if (( ${#account[@]} > 0 && ${#target[@]} > 0 )) && [[ ${target[0]} == "--agent" ]]; then
-      omarchy-agent-account-use "${target[1]}" "${account[1]}" >/dev/null || true
+      omarchy-agent-account-use "${target[1]}" "${account[1]}" >/dev/null || exit 1
     fi
     exec omarchy-games-vibes-launch "${studio_args[@]}"
   else

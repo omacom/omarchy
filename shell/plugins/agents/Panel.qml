@@ -1379,8 +1379,8 @@ Panel {
     Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", entry.id + ".desktop"])
   }
 
-  // Starts a line's agent, or has it make `kind` when one is given, first
-  // switching to the line's account when it isn't the one in use.
+  // Starts a line's agent, or has it make `kind` when one is given, forwarding
+  // the account when one is selected so omarchy-agent switches to it first.
   function runLine(line, kind) {
     if (!launches(line)) return
     if (!kind && desktopFor(line)) usage.setLaunchMode(line, "cli")
@@ -1388,11 +1388,10 @@ Panel {
     if (line.localModel) command.push("--local-model", line.localModel.target)
     else if (opensInAgent(line)) command.push("--provider", line.providerId)
     else command.push("--agent", harnessFor(line))
+    if (command[1] === "--agent" && line.account && !line.account.active && line.account.id)
+      command.push("--account", String(line.account.id))
     if (kind) command.push(kind)
     else command.push("--cli")
-    if (command[1] === "--agent" && line.account && !line.account.active)
-      command = ["bash", "-c", 'omarchy-agent-account-use "$1" "$2" >/dev/null && exec "${@:3}"',
-                 "run-line", line.providerId, String(line.account.id)].concat(command)
     Util.execArgv(command)
     root.close()
   }

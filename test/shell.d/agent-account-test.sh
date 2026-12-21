@@ -1071,7 +1071,7 @@ pass "refresh saves who each home is signed in as now"
     omarchy-agent-account-add --events codex </dev/null >"$test_tmp/events-first-output"
   grep -qx "@@omarchy progress 0 0 0" "$test_tmp/events-first-output" ||
     fail "a panel first sign-in drives the inline progress meter while installing the GUI" "$(cat "$test_tmp/events-first-output")"
-  grep -qx "@@omarchy done Signed in to Codex." "$test_tmp/events-first-output" ||
+  grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/events-first-output" ||
     fail "a panel first sign-in completes after installing the GUI" "$(cat "$test_tmp/events-first-output")"
 )
 grep -Fq "openai-codex-desktop" "$OMARCHY_TEST_PKG_LOG" ||
@@ -1087,7 +1087,7 @@ pass "first sign-in installs desktop app as part of the setup progress meter"
   : >"$OMARCHY_TEST_PKG_LOG"
   OMARCHY_TEST_LOGIN_UUID=acct-t3 OMARCHY_TEST_LOGIN_EMAIL=t3@example.com \
     omarchy-agent-account-add --events codex </dev/null >"$test_tmp/events-t3-output"
-  grep -qx "@@omarchy done Signed in to Codex." "$test_tmp/events-t3-output" ||
+  grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/events-t3-output" ||
     fail "first sign-in under t3code still completes" "$(cat "$test_tmp/events-t3-output")"
 )
 ! grep -Fq "openai-codex-desktop" "$OMARCHY_TEST_PKG_LOG" ||
@@ -1351,5 +1351,38 @@ pass "any account can be removed, the primary handing its role on"
     fail "promoting an account to primary moves its desktop profile into ~/.config/Claude"
   [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/day":"cli"}' ]] ||
     fail "removing an account clears its launch mode and preserves the promoted account's" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
+
+  # Promoting a CLI-only successor (no desktop/ dir) still refuses if the old
+  # primary's desktop profile is running, and retires the old profile once quit
+  # so the promoted successor does not inherit the removed account's GUI login.
+  mkdir -p "$accounts/claude/cli-only"
+  echo '{"oauthAccount":{"accountUuid":"u-cli","emailAddress":"cli@example.com"}}' >"$accounts/claude/cli-only/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"cli"}}' >"$accounts/claude/cli-only/.credentials.json"
+  jq -n --arg home "$accounts/claude/cli-only" \
+    '{active:"cli-only", seated:"cli-only", accounts:[{id:"day",label:"Day",home:"",primary:true,email:"work@example.com"},{id:"cli-only",label:"CLI",home:$home,primary:false,email:"cli@example.com"}]}' \
+    >"$accounts/claude.json"
+  ln -s "localhost-$$" "$XDG_CONFIG_HOME/Claude/SingletonLock"
+  if omarchy-agent-account-remove claude day </dev/null >/dev/null 2>&1; then
+    fail "promoting a CLI-only successor still refuses while the old primary desktop profile is open"
+  fi
+  rm -f "$XDG_CONFIG_HOME/Claude/SingletonLock"
+  omarchy-agent-account-remove claude day </dev/null >/dev/null
+  [[ ! -e $XDG_CONFIG_HOME/Claude ]] ||
+    fail "promoting a CLI-only successor retires the removed primary's desktop profile"
+
+  # A symlinked default desktop profile keeps the symlink intact when promoting.
+  linked_target="$test_tmp/linked-claude-profile"
+  mkdir -p "$linked_target" "$accounts/claude/next/desktop"
+  echo "old-linked" >"$linked_target/marker"
+  echo "next-profile" >"$accounts/claude/next/desktop/marker"
+  ln -s "$linked_target" "$XDG_CONFIG_HOME/Claude"
+  echo '{"oauthAccount":{"accountUuid":"u-next","emailAddress":"next@example.com"}}' >"$accounts/claude/next/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"next"}}' >"$accounts/claude/next/.credentials.json"
+  jq -n --arg home "$accounts/claude/next" \
+    '{active:"next", seated:"next", accounts:[{id:"cli-only",label:"CLI",home:"",primary:true,email:"cli@example.com"},{id:"next",label:"Next",home:$home,primary:false,email:"next@example.com"}]}' \
+    >"$accounts/claude.json"
+  omarchy-agent-account-remove claude cli-only </dev/null >/dev/null
+  [[ -L $XDG_CONFIG_HOME/Claude && $(<"$linked_target/marker") == "next-profile" ]] ||
+    fail "promoting into a symlinked default desktop profile preserves the symlink and swaps its target"
   pass "desktop profile metadata, in-use guard, launch mode migration, and primary promotion work for multi-account GUIs"
 )

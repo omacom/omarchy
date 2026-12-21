@@ -847,6 +847,28 @@ PATH="$gui_bin:$PATH" XDG_CONFIG_HOME="$t3_config" XDG_STATE_HOME="$gui_state" X
   OMARCHY_TEST_HYPR_CLIENTS='[{"class":"com.t3tools.T3Code","address":"0xt3"}]' omarchy-agent --pick --agent claude
 [[ $(<"$gui_focus_log") == *'address:0xt3'* && ! -s $gui_app_log ]] ||
   fail "open T3 Code window is focused when launching without a prompt" "$(<"$gui_focus_log")"
+if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent --gui --agent codex --session abc >/dev/null 2>&1; then
+  fail "--gui rejects CLI-only flags like --session"
+fi
+if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent --gui --check --agent codex >/dev/null 2>&1; then
+  fail "--gui rejects --check"
+fi
+
+# --dir also sets the working directory when launching in CLI mode.
+cli_pwd_log="$test_tmp/cli-pwd"
+cat >"$gui_bin/omarchy-launch-tui" <<SH
+#!/bin/bash
+pwd >"$cli_pwd_log"
+printf '%s\0' "\$@" >"$launch_log"
+SH
+chmod +x "$gui_bin/omarchy-launch-tui"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent --cli --agent claude --dir "$make_dir"
+[[ $(<"$cli_pwd_log") == "$make_dir" ]] ||
+  fail "--dir changes working directory for CLI launches too" "$(<"$cli_pwd_log")"
+rm -f "$gui_bin/omarchy-launch-tui"
 pass "--pick follows per-account GUI/CLI preference, delivers GUI Make deep links, and supports T3 Code"
 
 # Multi-account GUI launches isolate Claude and Codex added accounts in
