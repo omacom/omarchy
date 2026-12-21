@@ -354,6 +354,33 @@ local function unmaximize_others(window)
   end
 end
 
+-- The workspace each window was last seen on, since a destroyed window no
+-- longer knows its own.
+local window_workspace = {}
+
+local function remember_workspace(window, id)
+  if window.address and id then
+    window_workspace[window.address] = tonumber(id)
+  end
+end
+
+-- When a floating workspace loses its last window, start the cascade over so
+-- the next lone window opens in the first position.
+local function reset_cascade_if_workspace_empty(workspace_id, except_address)
+  if cascade == 0 or not floating_workspace(workspace_id) then
+    return
+  end
+
+  for _, window in ipairs(hl.get_workspace_windows(tostring(workspace_id))) do
+    if not except_address or window.address ~= except_address then
+      return
+    end
+  end
+
+  cascade = 0
+  sync_open_rules()
+end
+
 -- The workspace is passed in when a window is still on its way to it.
 local function arrange(windows, workspace)
   local floating = {}
@@ -361,6 +388,7 @@ local function arrange(windows, workspace)
 
   for _, window in ipairs(windows) do
     local id = tonumber(workspace and workspace.id or (window.workspace and window.workspace.id))
+    remember_workspace(window, id)
 
     if id and id >= 1 then
       if floating_workspace(id) then
@@ -393,8 +421,12 @@ local function watch()
   -- A move is still being committed when this fires, and changing the window's
   -- floating state underneath it loses the move. Let it land first.
   hl.on("window.move_to_workspace", function(window, workspace)
+    local from = window.address and window_workspace[window.address]
     hl.timer(function()
       arrange({ window }, workspace)
+      if from then
+        reset_cascade_if_workspace_empty(from, window.address)
+      end
     end, { type = "oneshot", timeout = 1 })
   end)
 
@@ -404,6 +436,22 @@ local function watch()
     hl.timer(function()
       arrange({ window })
     end, { type = "oneshot", timeout = 1 })
+  end)
+
+  -- A destroyed window no longer knows its workspace, so the last one seen
+  -- for it is used, and forgotten afterwards.
+  hl.on("window.destroy", function(window)
+    local address = window and window.address or nil
+    if not address then
+      return
+    end
+
+    local id = window_workspace[address]
+    window_workspace[address] = nil
+
+    if id then
+      reset_cascade_if_workspace_empty(id, address)
+    end
   end)
 end
 
