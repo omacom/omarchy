@@ -83,6 +83,8 @@ omarchy_image_init
 omarchy_image_lock
 if omarchy_image_manifest_present; then
   omarchy_image_read_manifest
+  # A generic image cannot probe the eventual GPU or fetch apps offline at first boot.
+  omarchy-pkg-add fantasi flowtunes
   omarchy_image_defer_hardware
 else
   OMARCHY_PKG_QUEUE_FILE=$(mktemp)

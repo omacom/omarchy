@@ -3,6 +3,10 @@
 # root image (unlike omarchy-base.packages). Packages built for aarch64 only
 # live in omarchy-other-aarch64.packages.
 
+# Local media apps selected by the model catalog
+fantasi
+flowtunes
+
 # GPU drivers and hardware video acceleration
 intel-media-driver
 libva-intel-driver
