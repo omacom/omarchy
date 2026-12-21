@@ -228,6 +228,8 @@ for name, expected in [("node", True), ("nvim", False)]:
 # Abrupt receiver death after copying files is recovered on the next refresh.
 machine("interrupted")
 transfer.write_json(Path.home() / ".claude.json", {"mcpServers": {"local": "interrupted-settings"}})
+state.rename("claude", "main", "Local")
+transfer.write_json(state.launch_modes_path(), {"claude/main": "cli"})
 code = """
 import importlib.machinery, importlib.util, json, os, sys
 from pathlib import Path
@@ -245,6 +247,7 @@ assert result.returncode == 78
 state.refresh("claude")
 assert len(state.load("claude")["accounts"]) == 3
 assert {a["accountId"] for a in state.load("claude")["accounts"]} == {"personal", "work", "third"}
+assert state.read_json(state.launch_modes_path()) == {"claude/local": "cli"}, "recovering a second account must preserve the original launch mode"
 assert not list(Path.home().rglob(state.LOGIN_RECEIPT))
 for account in state.load("claude")["accounts"]:
   if not account["primary"]:

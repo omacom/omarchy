@@ -141,7 +141,10 @@ def update_launch_mode_key(old_key: str, new_key: str | None) -> None:
   value = data.pop(old_key)
   if new_key:
     data[new_key] = value
-  fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+  try:
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+  except OSError:
+    return
   try:
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
       json.dump(data, handle, indent=2)
@@ -150,6 +153,11 @@ def update_launch_mode_key(old_key: str, new_key: str | None) -> None:
     os.replace(tmp, path)
   except Exception:
     Path(tmp).unlink(missing_ok=True)
+
+
+def expand_launch_mode_key(provider: str, first: dict[str, Any]) -> None:
+  if first["id"] != "main":
+    update_launch_mode_key(f"{provider}/main", f"{provider}/{first['id']}")
 
 
 # The primary home is where the CLI keeps a login when nothing tells it
@@ -591,9 +599,7 @@ def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
       home.rename(pending)
       raise
     if len(registry["accounts"]) == 2:
-      first = registry["accounts"][0]
-      if first["id"] != "main":
-        update_launch_mode_key(f"{provider}/main", f"{provider}/{first['id']}")
+      expand_launch_mode_key(provider, registry["accounts"][0])
     (home / LOGIN_RECEIPT).unlink(missing_ok=True)
     return entry
 
@@ -651,6 +657,8 @@ def recover_home(provider: str, home: Path) -> dict[str, Any] | None:
     entry.update(found)
     registry["accounts"].append(entry)
     save(provider, registry)
+    if len(registry["accounts"]) == 2:
+      expand_launch_mode_key(provider, registry["accounts"][0])
     (home / LOGIN_RECEIPT).unlink(missing_ok=True)
     return entry
 
