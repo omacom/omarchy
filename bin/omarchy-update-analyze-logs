@@ -16,8 +16,7 @@ update_output() {
 }
 
 if [[ -f $update_log ]] && update_output | grep -q '^omarchy-boot-rebuild: pacman install hook failed'; then
-  echo -e '\e[31mError: Boot image rebuild failed. Review logs before restart.\e[0m'
-  echo
+  printf '\e[31m%s\e[0m\n\n' "$(omarchy-i18n update.bootImageRebuildFailed)"
 fi
 
 # limine-mkinitcpio-hook's Apple Silicon hook announces itself on every ARM
