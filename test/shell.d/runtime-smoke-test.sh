@@ -26,13 +26,58 @@ cat >"$hot_reload_dir/manifest.json" <<JSON
   "id": "$hot_reload_id",
   "name": "Before Hot Reload",
   "version": "1.0.0",
-  "kinds": ["overlay"],
-  "keepLoaded": true,
-  "entryPoints": {"overlay": "Overlay.qml"},
+  "kinds": ["overlay", "service"],
+  "entryPoints": {"overlay": "Overlay.qml", "service": "Service.qml"},
   "omarchy": {"clonedFrom": "omarchy.emojis"}
 }
 JSON
 cat >"$hot_reload_dir/Overlay.qml" <<'QML'
+import QtQuick
+
+Item {
+  property var service: null
+  function open(payloadJson) { service.delivered += JSON.parse(payloadJson).tag || "" }
+  function close() {}
+}
+QML
+cat >"$hot_reload_dir/Service.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  id: root
+  property var shell: null
+  property string delivered: ""
+
+  IpcHandler {
+    target: "acme-hot-reload"
+    function replacePendingSummon(): bool {
+      var id = "acme.hot-reload"
+      return root.shell.summon(id, '{"tag":"cancelled"}')
+        && root.shell.hide(id)
+        && root.shell.summon(id, '{"tag":"current"}')
+    }
+    function payloads(): string { return root.delivered }
+  }
+}
+QML
+
+# Kept overlays reuse their loader across hide and re-summon.
+payload_queue_id="acme.payload-queue"
+payload_queue_dir="$SCRATCH_HOME/.config/omarchy/plugins/$payload_queue_id"
+mkdir -p "$payload_queue_dir"
+cat >"$payload_queue_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$payload_queue_id",
+  "name": "Payload Queue",
+  "version": "1.0.0",
+  "kinds": ["overlay"],
+  "keepLoaded": true,
+  "entryPoints": {"overlay": "Overlay.qml"}
+}
+JSON
+cat >"$payload_queue_dir/Overlay.qml" <<'QML'
 import QtQuick
 
 Item {
@@ -41,7 +86,7 @@ Item {
   property var deliveries: []
 
   function summonNext(request) {
-    root.shell.summon("acme.hot-reload", JSON.stringify({request: request}))
+    root.shell.summon("acme.payload-queue", JSON.stringify({request: request}))
   }
 
   function open(payloadJson) {
@@ -50,7 +95,10 @@ Item {
     var firstDelivery = deliveries.indexOf(request) === -1
     deliveries.push(request)
     if (!firstDelivery) return
-    if (request === "first") {
+    if (request === "start-ordering") {
+      summonNext("first")
+      summonNext("older")
+    } else if (request === "first") {
       summonNext("follow-up")
       deliveries.push("first-complete")
     } else if (request === "start-cancellation") {
@@ -58,7 +106,7 @@ Item {
       summonNext("discard-from-batch")
     } else if (request === "hide-and-reopen") {
       summonNext("discard-from-queue")
-      root.shell.hide("acme.hot-reload")
+      root.shell.hide("acme.payload-queue")
       summonNext("reopened")
     }
   }
@@ -236,9 +284,17 @@ Item {
 
   property var shell: null
   property var barConfig: ({})
+  property bool trayPopupVisible: true
+  property QtObject trayWidget: QtObject {
+    function close() { root.trayPopupVisible = false }
+  }
+
+  function moduleWidgets(id) { return id === "omarchy.tray" ? [trayWidget] : [] }
 
   IpcHandler {
     target: "acme-review-bar"
+
+    function trayVisible(): string { return root.trayPopupVisible ? "visible" : "closed" }
 
     function probeVictim(): string {
       var genericFactory = root.shell
@@ -428,8 +484,14 @@ for _ in {1..50}; do
   sleep 0.1
 done
 (( $(text_color_count) > before_enable )) || fail_with_log "transparent bar samples the wallpaper when turned on"
-sleep 0.2
-before=$(text_color_count)
+# Turning transparent moves the widgets, and the bar samples again once they
+# come to rest. Wait until a second passes without a sample.
+before=-1
+for _ in {1..10}; do
+  (( $(text_color_count) == before )) && break
+  before=$(text_color_count)
+  sleep 1
+done
 
 printf '{}' >"$state_dir/unrelated.tmp"
 mv "$state_dir/unrelated.tmp" "$state_dir/unrelated.json"
@@ -464,37 +526,55 @@ pass "installed plugin changes reload without an explicit rescan"
 
 [[ $(scratch_ipc shell setPluginEnabled "$hot_reload_id" true) == "ok" ]] ||
   fail_with_log "installed plugin could not be enabled"
+[[ $(scratch_ipc acme-hot-reload replacePendingSummon) == "true" ]] ||
+  fail_with_log "plugin can replace a pending summon"
+delivered=""
+for _ in {1..50}; do
+  delivered=$(scratch_ipc acme-hot-reload payloads)
+  [[ -z $delivered ]] || break
+  sleep 0.1
+done
+[[ $delivered == "current" ]] ||
+  fail_with_log "hiding a loading panel cancels its queued open (got $delivered)"
+pass "hiding a loading panel cancels its queued open"
 [[ $(scratch_ipc shell summon omarchy.emojis "{}") == "ok" ]] ||
   fail_with_log "calls to a cloned source id do not reach its enabled clone"
-for _ in {1..80}; do
-  received=$(scratch_ipc shell call "$hot_reload_id" received "{}" 2>/dev/null || true)
-  [[ $received == '[]' ]] && break
-  sleep 0.1
-done
-[[ $received == '[]' ]] || fail_with_log "the cloned overlay can receive requests"
-[[ $(scratch_ipc shell summon omarchy.emojis '{"request":"first"}') == "ok" ]] ||
-  fail_with_log "the cloned overlay accepts the first request"
-for _ in {1..80}; do
-  received=$(scratch_ipc shell call "$hot_reload_id" received "{}" 2>/dev/null || true)
-  [[ $received == *'"follow-up"'* ]] && break
-  sleep 0.1
-done
-[[ $received == '["first","first-complete","follow-up"]' ]] ||
-  fail "a nested summon delivers each request once and in order" "Received: $received"
-pass "a nested summon delivers each request once and in order"
-[[ $(scratch_ipc shell summon omarchy.emojis '{"request":"start-cancellation"}') == "ok" ]] ||
-  fail_with_log "the cloned overlay accepts the request it will cancel"
-for _ in {1..80}; do
-  received=$(scratch_ipc shell call "$hot_reload_id" received "{}" 2>/dev/null || true)
-  [[ $received == *'"reopened"'* ]] && break
-  sleep 0.1
-done
-[[ $received == '["first","first-complete","follow-up","start-cancellation","hide-and-reopen","reopened"]' ]] ||
-  fail "reopening a kept overlay discards requests from before hiding" "Received: $received"
-pass "reopening a kept overlay discards requests from before hiding"
 scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
 scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
 pass "shell IPC routes built-in ids to enabled clones"
+
+[[ $(scratch_ipc shell setPluginEnabled "$payload_queue_id" true) == "ok" ]] ||
+  fail_with_log "kept overlay could not be enabled"
+[[ $(scratch_ipc shell summon "$payload_queue_id" "{}") == "ok" ]] ||
+  fail_with_log "kept overlay could not be opened"
+for _ in {1..80}; do
+  received=$(scratch_ipc shell call "$payload_queue_id" received "{}" 2>/dev/null || true)
+  [[ $received == '[]' ]] && break
+  sleep 0.1
+done
+[[ $received == '[]' ]] || fail_with_log "the kept overlay can receive requests"
+[[ $(scratch_ipc shell summon "$payload_queue_id" '{"request":"start-ordering"}') == "ok" ]] ||
+  fail_with_log "the kept overlay accepts the first request"
+for _ in {1..80}; do
+  received=$(scratch_ipc shell call "$payload_queue_id" received "{}" 2>/dev/null || true)
+  [[ $received == *'"follow-up"'* ]] && break
+  sleep 0.1
+done
+[[ $received == '["start-ordering","first","first-complete","older","follow-up"]' ]] ||
+  fail "a nested summon delivers each request once and in order" "Received: $received"
+pass "a nested summon delivers each request once and in order"
+[[ $(scratch_ipc shell summon "$payload_queue_id" '{"request":"start-cancellation"}') == "ok" ]] ||
+  fail_with_log "the kept overlay accepts the request it will cancel"
+for _ in {1..80}; do
+  received=$(scratch_ipc shell call "$payload_queue_id" received "{}" 2>/dev/null || true)
+  [[ $received == *'"reopened"'* ]] && break
+  sleep 0.1
+done
+[[ $received == '["start-ordering","first","first-complete","older","follow-up","start-cancellation","hide-and-reopen","reopened"]' ]] ||
+  fail "reopening a kept overlay discards requests from before hiding" "Received: $received"
+pass "reopening a kept overlay discards requests from before hiding"
+scratch_ipc_quiet shell hide "$payload_queue_id" >/dev/null
+scratch_ipc_quiet shell setPluginEnabled "$payload_queue_id" false >/dev/null
 
 shell_config=$(scratch_ipc shell listShellConfig)
 jq -e '
@@ -890,6 +970,13 @@ jq -e '.genericFactory == false and .entryFacade == false and .victimServiceReac
   printf 'Replacement-bar service probe: %s\n' "$review_probe" >&2
   fail_with_log "replacement bar cannot recover another plugin's live service"
 }
+
+[[ $(scratch_ipc acme-review-bar trayVisible) == "visible" ]] ||
+  fail_with_log "replacement bar starts with its tray popup visible"
+scratch_ipc shell hideAll >/dev/null
+[[ $(scratch_ipc acme-review-bar trayVisible) == "closed" ]] ||
+  fail_with_log "close-all dismisses tray popups in replacement bars"
+pass "close-all dismisses tray popups in replacement bars"
 
 media_proxy_probe=$(scratch_ipc acme-review-bar probeMediaProxy)
 jq -e '.reachable == true and .enabled == true' <<<"$media_proxy_probe" >/dev/null || {
