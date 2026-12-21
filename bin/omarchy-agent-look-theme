@@ -35,6 +35,10 @@ if os.path.exists(path):
             if "\t" in line:
                 key, value = line.split("\t", 1)
                 colors[key] = normalized.get(key, value)
+        # Derived button roles never appear in colors.toml, so check them
+        # straight from the resolved palette.
+        colors.setdefault("button_background", normalized.get("button_background", ""))
+        colors.setdefault("button_foreground", normalized.get("button_foreground", ""))
     else:
         problems.append("colors.toml can't be read")
 
@@ -78,6 +82,12 @@ for key, minimum in [("foreground", 7), ("accent", 3), ("dark_foreground", 3), (
             problems.append(f"{key} {c(key)} on background {bg} has contrast {ratio:.1f}:1, under {minimum}:1, so it is hard to read")
 if valid("selection") and contrast(c("foreground"), c("selection")) < 4.5:
     problems.append(f"foreground on selection has contrast {contrast(c('foreground'), c('selection')):.1f}:1, under 4.5:1")
+# The resolver derives button roles to stay readable on Fusion's buttons; a
+# theme that pins button colors near the background still lands below target.
+if valid("button_background") and valid("button_foreground"):
+    ratio = contrast(c("button_foreground"), c("button_background"))
+    if ratio < 4.5:
+        problems.append(f"button_foreground {c('button_foreground')} on button_background {c('button_background')} has contrast {ratio:.1f}:1, under 4.5:1, so Qt buttons are hard to read")
 mode = colors.get("mode", "dark")
 if mode == "dark" and luminance(bg) > 0.2:
     problems.append(f"mode is dark but background {bg} is light")

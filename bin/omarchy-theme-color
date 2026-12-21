@@ -543,6 +543,11 @@ derive_button_colors() {
       }
       label = CHOSEN_LABEL; alternate = CHOSEN_ALT
       inactive = mix(valid(foreground) ? foreground : label, valid(background) ? background : surface, 0.34)
+      # readable() silently returns the label when no mix reaches the target,
+      # so a theme that pins button_foreground near the background would ship
+      # unreadable buttons with no signal. Surface that here instead.
+      if (minimum(label, surface, alternate) < 4.5)
+        print "button_contrast_warning\tbelow 4.5:1 against button_background" > "/dev/stderr"
       print "button_background\t" surface
       print "button_foreground\t" label
       print "button_alternate_background\t" alternate
