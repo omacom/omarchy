@@ -421,7 +421,6 @@ function makeLoginCtx(overrides) {
     _loginOutput: '',
     _loginError: '',
     _addingAccount: false,
-    _addAccountPrivate: false,
     _loginInProgress: false,
     _loginUrlOpened: false,
     _preLoginAuthUrl: '',
@@ -455,7 +454,6 @@ function makeLoginCtx(overrides) {
 const addCtx = makeLoginCtx({ accounts: [{ id: 'eb10', selected: true }] })
 addCtx.addAccount()
 assert(addCtx.loginProcess.running && addCtx._addingAccount && addCtx._loginInProgress, 'addAccount starts privileged login process')
-assert(addCtx._addAccountPrivate, 'adding another account uses a private browser window so existing Tailscale cookies are not reused')
 assertDeepEqual(
   addCtx.loginProcess.command,
   ['pkexec', 'tailscale', 'login', '--operator=dhh', '--accept-routes', '--timeout=5m'],
@@ -464,8 +462,8 @@ assertDeepEqual(
 addCtx.openAuthUrlFrom('https://login.tailscale.com/a/new-acct', false)
 assertDeepEqual(
   addCtx.openedUrls,
-  [['omarchy-launch-browser', '--private', 'https://login.tailscale.com/a/new-acct']],
-  'adding another account opens the login URL in a private browser window'
+  [['omarchy-launch-browser', 'https://login.tailscale.com/a/new-acct']],
+  'adding another account opens the login URL in the normal browser window'
 )
 
 const bridgeAddCtx = makeLoginCtx()
@@ -484,7 +482,6 @@ assertEqual(bridgeAddCtx.lastError, 'Signing in to bridge a tailnet did not fini
 
 const firstAddCtx = makeLoginCtx()
 firstAddCtx.addAccount()
-assert(!firstAddCtx._addAccountPrivate, 'adding the first account uses the normal browser window')
 firstAddCtx.openAuthUrlFrom('https://login.tailscale.com/a/first-acct', false)
 assertDeepEqual(
   firstAddCtx.openedUrls,
@@ -878,8 +875,8 @@ grep -qxF 'TAILNET=37signals.com' "$direct_home/state/omarchy/tailscale-bridges/
   fail "direct bridge add records the discovered tailnet name in env"
 grep -qxF 'MAGICDNS=tail9999.ts.net' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env" ||
   fail "direct bridge add records the discovered MagicDNS suffix in env"
-grep -qF -- '--private https://login.tailscale.com/a/bridge-new' "$direct_home/browser.log" ||
-  fail "direct bridge add opens a private browser window when already signed into a primary tailnet"
+grep -qxF 'https://login.tailscale.com/a/bridge-new' "$direct_home/browser.log" ||
+  fail "direct bridge add opens the sign-in URL in the normal browser"
 grep -qF 'omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
   fail "direct bridge add enables the real bridge service"
 pass "direct bridge add discovers tailnet, promotes state, and starts bridge without touching primary tailnet"
