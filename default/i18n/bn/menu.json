@@ -938,8 +938,7 @@
     "title": "পুনরায় চালু"
   },
   "update.hardware": {
-    "label": "হার্ডওয়্যার",
-    "title": "পুনরায় চালু"
+    "label": "হার্ডওয়্যার"
   },
   "update.firmware": {
     "label": "ফার্মওয়্যার"
@@ -1530,7 +1529,7 @@
     "description": "gcr-এর SSH এজেন্ট বন্ধ করুন, যাতে SSH আপনার সেটআপ করা এজেন্ট ব্যবহার করে"
   },
   "appearance.voice-effect": {
-    "label": "ভয়েস ইফেক্ট"
+    "label": "Omavoice এফেক্ট"
   },
   "appearance.voice-effect.ribbons": {
     "label": "হারমোনিক রিবন"
@@ -1539,7 +1538,7 @@
     "label": "গ্রহণের প্রভা"
   },
   "setup.default.voice": {
-    "label": "ভয়েস",
+    "label": "Omavoice",
     "title": "ডিফল্ট ভয়েস"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "পুরুষ"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice ব্রেইন"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice ইনস্টল করুন"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM টিউনিং",
+    "description": "ইনস্টল করা RAM অনুযায়ী zram, reclaim ও GPU মেমরি পুনরায় টিউন করুন"
+  },
+  "install.phone": {
+    "label": "ফোন"
+  },
+  "remove.phone": {
+    "label": "ফোন"
   }
 }

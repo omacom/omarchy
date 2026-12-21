@@ -938,8 +938,7 @@
     "title": "Uruchom ponownie"
   },
   "update.hardware": {
-    "label": "Sprzęt",
-    "title": "Uruchom ponownie"
+    "label": "Sprzęt"
   },
   "update.firmware": {
     "label": "Oprogramowanie sprzętowe"
@@ -1530,7 +1529,7 @@
     "description": "Wyłącz agenta SSH gcr, aby SSH używał agenta skonfigurowanego samodzielnie"
   },
   "appearance.voice-effect": {
-    "label": "Efekt głosowy"
+    "label": "Efekt Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniczne wstęgi"
@@ -1539,7 +1538,7 @@
     "label": "Halo zaćmienia"
   },
   "setup.default.voice": {
-    "label": "Głos",
+    "label": "Omavoice",
     "title": "Domyślny głos"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Mężczyzna"
+  },
+  "setup.default.voice.install": {
+    "label": "Zainstaluj Omavoice"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Mózg Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Strojenie RAM",
+    "description": "Dostrój zram, odzyskiwanie i pamięć GPU do zainstalowanej pamięci RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }
