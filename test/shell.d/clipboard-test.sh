@@ -232,8 +232,12 @@ try {
   const existingHistory = JSON.stringify([{ type: 'text', text: 'x'.repeat(300 * 1024) }, { type: 'text', text: 'kept' }])
   fs.writeFileSync(historyPath, existingHistory)
   fs.writeFileSync(path.join(startupDir, 'pkill'), '#!/bin/bash\nexit 0\n', { mode: 0o700 })
+  let retries = 0
+  let warnings = 0
   const initContext = {
-    root: { historyReady: false, historyPath, imageDir: startupDir, compactScript: '/usr/bin/false', sweepScript: '/usr/bin/true' },
+    root: { historyReady: false, compactRetried: false, historyPath, imageDir: startupDir, compactScript: '/usr/bin/false', sweepScript: '/usr/bin/true' },
+    initRetryTimer: { restart() { retries++ } },
+    console: { warn() { warnings++ } },
     currentProc: { running: false },
     textWatchProc: { running: false },
     imageWatchProc: { running: false }
@@ -242,7 +246,13 @@ try {
   const [program, ...args] = vm.runInNewContext(initProc[1], initContext)
   const result = spawnSync(program, args, { env: { ...process.env, PATH: startupDir + ':' + process.env.PATH } })
   assertEqual(result.status, 1, 'clipboard startup propagates a failed legacy rewrite')
-  vm.runInNewContext('(' + initProc[2] + ')', initContext)(result.status)
+  const onInitExited = vm.runInNewContext('(' + initProc[2] + ')', initContext)
+  onInitExited(result.status)
+  assertEqual(retries, 1, 'clipboard schedules a retry after the first compaction failure')
+  assertEqual(warnings, 0, 'clipboard waits for the retry before warning about compaction failure')
+  onInitExited(result.status)
+  assertEqual(retries, 1, 'clipboard does not retry a second time')
+  assertEqual(warnings, 1, 'clipboard logs the lasting startup failure')
   assertEqual(initContext.root.historyReady, false, 'clipboard leaves uncompacted disk entries unavailable')
   assertEqual(initContext.textWatchProc.running, false, 'clipboard does not start saving over uncompacted history')
   assertEqual(fs.readFileSync(historyPath, 'utf8') === existingHistory, true, 'clipboard preserves history for a later startup retry')

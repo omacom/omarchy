@@ -18,10 +18,7 @@ Item {
   property bool clearConfirmOpen: false
   property var history: []
   property bool historyReady: false
-  property int compactRetries: 0
-  property bool compactFailureNotified: false
-  property int compactRetries: 0
-  property bool compactFailureNotified: false
+  property bool compactRetried: false
   property bool historyLoaded: false
   property var pendingEntries: []
   property var persistableEntry: null
@@ -456,15 +453,11 @@ Item {
       "omarchy-clipboard-init", root.historyPath, root.imageDir, root.compactScript, root.sweepScript]
     onExited: function(exitCode) {
       if (exitCode !== 0) {
-        // Compaction failed (disk full, missing python3, ...). Retrying once
-        // after a pause covers transient errors; after that, say so once
-        // instead of leaving history silently disabled for the session.
-        if (root.compactRetries < 1) {
-          root.compactRetries++
+        if (!root.compactRetried) {
+          root.compactRetried = true
           initRetryTimer.restart()
-        } else if (!root.compactFailureNotified) {
-          root.compactFailureNotified = true
-          console.warn("[clipboard] history compaction failed; clipboard history is disabled (see journal), restart the shell to retry")
+        } else {
+          console.warn("[clipboard] history compaction failed. Clipboard history is disabled until the shell restarts.")
         }
         return
       }
@@ -473,12 +466,6 @@ Item {
       textWatchProc.running = true
       imageWatchProc.running = true
     }
-  }
-
-  Timer {
-    id: initRetryTimer
-    interval: 5000
-    onTriggered: initProc.running = true
   }
 
   Timer {
