@@ -1068,12 +1068,27 @@ Item {
     return out
   }
 
+  // Whether a sender's button closes its card: a resident card stays up.
+  function actionCloses(key) {
+    var ref = refs[key]
+    return !(ref && ref.hints && ref.hints.resident === true)
+  }
+
+  // A sender's button clicked. One that closes its card guards the spot the
+  // way a click on the deck does: a quick second click there is not taken by
+  // the card that slides in under it (pointerGuarded). A resident card's
+  // button leaves it up, so a second click there is meant for it again.
+  function actionClicked(key, identifier) {
+    stopKeyboard()
+    if (actionCloses(key)) notePointerClose(hoverX, hoverY)
+    invokeAction(key, identifier)
+  }
+
   function invokeAction(key, identifier) {
     if (typeof identifier !== "string" || identifier.length > Security.MAX_ACTION_ID) return
-    var ref = refs[key]
-    var resident = ref && ref.hints && ref.hints.resident === true
+    var closes = actionCloses(key)
     invokeSenderAction(key, identifier)
-    if (!resident) closeToast(key, "activated")
+    if (closes) closeToast(key, "activated")
   }
 
   // An --action button: its argv runs like the click command does.
@@ -1919,9 +1934,7 @@ Item {
               // on the deck does: a quick second click there is not taken by
               // the card that slides in under it (pointerGuarded).
               onActionInvoked: function(identifier) {
-                service.stopKeyboard()
-                service.notePointerClose(service.hoverX, service.hoverY)
-                service.invokeAction(model.key, identifier)
+                service.actionClicked(model.key, identifier)
                 deck.rehover()
               }
               onExecInvoked: function(index) {

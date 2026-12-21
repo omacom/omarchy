@@ -468,6 +468,7 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
+  'actionCloses',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
 function newCapacityScope() {
@@ -851,6 +852,7 @@ const summaries = rows => Array.from(rows, row => row.summary)
   s.holding = () => true
   s.invokeAction(key, 'continue')
   assert.ok(continued && !s.leaving[key], 'Continue must keep the card visible for the countdown')
+  assert.equal(s.actionCloses(key), false, 'a resident card\'s button must not guard the spot for its own next click')
   notice.replace({ summary: 'Agent continues in 3s', actions: [{ identifier: 'cancel', text: 'Cancel' }] })
   s.drainCallLater()
   assert.equal(s.toasts.get(0).summary, 'Agent continues in 3s')
@@ -862,6 +864,27 @@ const summaries = rows => Array.from(rows, row => row.summary)
   assert.ok(s.leaving[key], 'a queued replacement must not revive the dismissed confirmation')
   s.finishClose(key, 'dismissed')
   assert.equal(notice.closeAttempts, 1)
+}
+
+{ // A sender's button guards the spot for the next click only when it closes its card.
+  for (const resident of [false, true]) {
+    const s = newCapacityScope()
+    runIn(s, 'notePointerClose', 'actionClicked')
+    Object.assign(s, { lastPointerClose: null, hoverX: 300, hoverY: 40, stopKeyboard: () => {} })
+    const notice = s.fakeNotification(2, resident ? 'Confirm agent action' : 'Build finished')
+    if (resident) notice.hints = { resident: true }
+    notice.actions = [{ identifier: 'go', text: 'Go', invoke: () => {} }]
+    s.admit(notice)
+    const key = s.keyForOriginal(2)
+    s.actionClicked(key, 'go')
+    if (resident) {
+      assert.equal(s.lastPointerClose, null, 'a resident card stays up, so its button leaves the next click there unguarded')
+      assert.ok(!s.leaving[key], 'and the card stays')
+    } else {
+      assert.deepEqual([s.lastPointerClose.x, s.lastPointerClose.y], [300, 40], 'a button that closes its card guards the spot')
+      assert.ok(s.leaving[key], 'and the card leaves')
+    }
+  }
 }
 
 { // A code must not outlive its toast, even in source metadata.
