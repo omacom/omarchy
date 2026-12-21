@@ -280,15 +280,23 @@ toggle_command() {
 }
 
 flag="$scratch/home/.local/state/omarchy/toggles/hypr/hyperkey.lua"
+catalog=$ROOT/default/i18n/en/cli.json
+enabled=$(jq -er '."input.hyperkeyEnabled"' "$catalog") || fail "the catalog has the Hyper key on message"
+enabled_body=$(jq -er '."input.hyperkeyEnabledBody"' "$catalog") || fail "the catalog has the Hyper key on body"
+disabled=$(jq -er '."input.hyperkeyDisabled"' "$catalog") || fail "the catalog has the Hyper key off message"
+
+notification() {
+  grep '^omarchy-notification-send ' "$scratch/calls"
+}
 
 toggle_command on
 grep -qx "omarchy-hyprland-toggle hyperkey on" "$scratch/calls" || fail "on turns the Hyper key on" "$(cat "$scratch/calls")"
-grep -q "omarchy-notification-send .* Caps Lock is the Hyper key Hold it for" "$scratch/calls" || fail "on says what Caps Lock does now" "$(cat "$scratch/calls")"
+[[ $(notification) == *" $enabled $enabled_body" ]] || fail "on says what Caps Lock does now" "$(cat "$scratch/calls")"
 pass "on turns the Hyper key on"
 
 toggle_command off
 grep -qx "omarchy-hyprland-toggle hyperkey off" "$scratch/calls" || fail "off turns the Hyper key off" "$(cat "$scratch/calls")"
-grep -q "Caps Lock is Caps Lock again" "$scratch/calls" || fail "off says Caps Lock is back" "$(cat "$scratch/calls")"
+[[ $(notification) == *" $disabled" ]] || fail "off says Caps Lock is back" "$(cat "$scratch/calls")"
 pass "off turns the Hyper key off"
 
 toggle_command
