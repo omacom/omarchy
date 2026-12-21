@@ -1,7 +1,6 @@
 {
   "Activity": "Faoliyat",
   "Agent": "Agent",
-  "Agent dialogue": "Agent dialogi",
   "Agents": "Agentlar",
   "Amap": "Amap",
   "Apps": "Ilovalar",
@@ -112,6 +111,7 @@
   "Next workspace": "Keyingi ish maydoni",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy menyusi",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Bildirishnomalar tarixini ochish",
   "Passwords": "Parollar",
