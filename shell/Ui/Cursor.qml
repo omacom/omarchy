@@ -13,6 +13,11 @@ QtObject {
   property point pointerScenePosition: Qt.point(-1, -1)
   property bool pointerInside: false
   property var pendingHoverReleases: []
+  // Panels open one at a time and every CursorSurface registers here, so
+  // pointer tracking only runs while a surface exists. Without this gate,
+  // PanelKeyCatcher alone (used by panels with no CursorSurface rows) would
+  // drive flushes for surfaces in other panels.
+  property int surfaceCount: 0
 
   function applyHover(on, owns, claim, release) {
     Policy.applyHover(on, owns, claim, release)
@@ -23,6 +28,7 @@ QtObject {
   }
 
   function trackPointer(spot, inside) {
+    if (surfaceCount <= 0) return
     if (!inside) {
       pointerInside = false
       flushPendingHoverReleases()

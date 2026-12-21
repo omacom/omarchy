@@ -79,7 +79,9 @@ BorderSurface {
 
   // A delegate removed from its model or a panel closing can take the row
   // away without a pointer leave. Release the cursor it still owns.
+  Component.onCompleted: Cursor.surfaceCount++
   Component.onDestruction: {
+    Cursor.surfaceCount--
     root.alive = false
     Cursor.cancelHoverRelease(root)
     var releaseHover = root.hoverOwned || rowHover.hovered

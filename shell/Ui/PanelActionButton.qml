@@ -10,9 +10,11 @@ import qs.Commons as Commons
 //              actions like forget/unpair
 //
 // `enabled` gates clicks and dims the icon. The row that contains the
-// button normally owns the panel cursor, but an inline action can be a
-// cursor target too: set `hasCursor` and handle `hovered(bool)`. The row's
-// claim must then check `containsMouse` before clearing the action's focus,
+// button normally owns the panel cursor; this button keeps its own
+// MouseArea hover (`_hot`) and emits `hovered(bool)` so the panel can
+// treat the button as a cursor target. It is NOT part of the
+// Cursor/CursorSurface handoff: panels that need the row-to-button claim
+// sequence must check `containsMouse` before clearing an action focus,
 // because Qt delivers the child MouseArea's hover before the row's
 // HoverHandler.
 //
