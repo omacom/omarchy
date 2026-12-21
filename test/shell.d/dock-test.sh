@@ -382,6 +382,14 @@ jq -e '
   fail "dock pins and unpins apps once each" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pins and unpins apps through omarchy-dock"
 
+mkdir -p "$home/.local/share/applications"
+touch "$home/.local/share/applications/com.example.Chat.desktop.desktop"
+XDG_DATA_HOME="$home/.local/share" omarchy_dock pin com.example.Chat.desktop >/dev/null
+jq -e '.dock.pinned[-1] == "com.example.Chat.desktop"' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock keeps the .desktop an app's own id ends in" "$(cat "$home/.config/omarchy/shell.json")"
+XDG_DATA_HOME="$home/.local/share" omarchy_dock unpin com.example.Chat.desktop >/dev/null
+pass "dock pins an app whose id ends in .desktop, as Telegram's does"
+
 omarchy_dock pinned signal chromium.desktop signal >/dev/null
 [[ $(omarchy_dock pinned | paste -sd ' ') == "signal chromium" ]] ||
   fail "dock pin order is set in one go" "$(cat "$home/.config/omarchy/shell.json")"
