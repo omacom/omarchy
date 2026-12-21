@@ -67,18 +67,35 @@ ShellRoot {
       check(content.testIcon.font.pixelSize === 64, "default hero icon size")
       check(content.testTemperature.font.pixelSize === 56, "default temperature size")
       Style.fontBaseSize = 9
-      capped.start()
+      smallText.start()
     }
   }
 
   Timer {
-    id: capped
+    id: smallText
     interval: 100
     onTriggered: {
       check(content.testIcon.font.pixelSize < 64, "hero icon follows text size")
       check(content.testTemperature.font.pixelSize < 56, "temperature follows text size")
+      const left = bounds(content.testLeft)
+      check(left.x + left.width < bounds(content.testRight).x, "small text leaves a gap between the hero halves")
 
       Style.fontBaseSize = 12
+      Style.fontOverrides = { "body-small": 40 }
+      wide.start()
+    }
+  }
+
+  Timer {
+    id: wide
+    interval: 100
+    onTriggered: {
+      check(weather.testCardWidth() > 480, "the popup grows for wide hero content")
+      const left = bounds(content.testLeft)
+      const right = bounds(content.testRight)
+      check(left.x + left.width < right.x, "wide hero halves keep a positive gap")
+      check(Math.abs(right.width - content.testRight.width) < 0.01, "wide hero keeps the configured text size")
+      Style.fontOverrides = {}
       weather.testLimitWidth(310)
       checkLayout.start()
     }

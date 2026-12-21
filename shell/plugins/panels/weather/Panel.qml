@@ -541,12 +541,14 @@ Panel {
     // popup follows wherever the widget is placed.
     centerOnBar: false
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(480))
+    contentWidth: panel.fittedContentWidth(Math.max(Style.space(480),
+      Math.ceil((loadedContent?.implicitWidth ?? 0) + 2 * padding + Border.left(borderSpec) + Border.right(borderSpec))))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias locationField: locationField
+      implicitWidth: heroRow.implicitWidth
       implicitHeight: weatherColumn.implicitHeight
       anchors.fill: parent
       blocked: root.editingLocation
@@ -570,9 +572,11 @@ Panel {
 
       // ---- Hero row: big icon + temp on the left; location and stats stacked on the right.
       Item {
+        id: heroRow
         // Laid out at the width both halves need, then scaled to fit.
-        width: Math.max(parent.width, heroLeft.width + heroRight.width
-          + heroLeft.anchors.leftMargin + Style.space(16) + heroRight.anchors.rightMargin, 1)
+        implicitWidth: heroLeft.width + heroRight.width
+          + heroLeft.anchors.leftMargin + Style.space(16) + heroRight.anchors.rightMargin
+        width: Math.max(parent.width, implicitWidth, 1)
         height: Math.ceil(Math.max(heroLeft.height, heroRight.height) * scale)
         scale: Math.max(0, Math.min(1, parent.width / width))
         transformOrigin: Item.Left

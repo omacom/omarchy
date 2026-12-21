@@ -13,6 +13,7 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 
 mkdir -p "$stage/weather" "$stage/bin" "$stage/home"
+printf 'ru\n' > "$stage/language"
 ln -s "$ROOT/shell/Ui" "$stage/Ui"
 ln -s "$ROOT/shell/Commons" "$stage/Commons"
 cp "$SHELL_TEST_DIR/fixtures/weather-panel/hero-layout.qml" "$stage/shell.qml"
@@ -24,7 +25,11 @@ const [root, stage] = process.argv.slice(2)
 let source = fs.readFileSync(`${root}/shell/plugins/panels/weather/Panel.qml`, 'utf8')
 // Expose the real panel items to measure their rendered bounds in the fixture.
 source = source.replace('  id: root\n', `  id: root
-  function testOpen() { return panel.ensureContent() }
+  function testOpen() {
+    root.controller.show()
+    return panel.ensureContent()
+  }
+  function testCardWidth() { return panel.contentWidth }
   function testLimitWidth(width) { panel.contentWidth = panel.fittedContentWidth(panel.contentWidth, width) }
 `)
 source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
@@ -42,7 +47,7 @@ printf '#!/bin/bash\nexit 0\n' >"$stage/bin/curl"
 chmod +x "$stage/bin/curl"
 ln -s curl "$stage/bin/omarchy-weather-location"
 
-output=$(HOME="$stage/home" OMARCHY_PATH="$ROOT" PATH="$stage/bin:$PATH" \
+output=$(HOME="$stage/home" OMARCHY_LANGUAGE_FILE="$stage/language" OMARCHY_PATH="$ROOT" PATH="$stage/bin:$PATH" \
   timeout 30 quickshell -p "$stage" --no-color 2>&1) || fail "weather layout fixture exits cleanly" "$output"
 [[ $output == *"RESULT pass"* ]] || fail "weather layout assertions pass" "$output"
 if rg -q 'RESULT fail|ReferenceError|TypeError|Error:|Unable to assign|Binding loop' <<<"$output"; then
