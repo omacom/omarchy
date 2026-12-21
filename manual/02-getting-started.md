@@ -41,7 +41,7 @@ The installer offers two kinds of install:
 
 Omarchy supports 64-bit x86 CPUs at the [x86-64-v2 level](https://gitlab.com/x86-psABIs/x86-64-ABI/-/blob/master/x86-64-ABI/low-level-sys-info.tex) and above. SSE4.2 and POPCNT are among the features v2 requires. The level does not include AVX2 or AVX-512.
 
-Some application builds, including versions of preinstalled apps, may require a higher ISA level. Before installing a prebuilt package that may be built above the baseline, check which of the two flags your CPU has:
+Some application builds, including versions of preinstalled apps, may require a higher ISA level. If a package lists AVX2 or AVX-512F among its requirements, use these commands to check for those two flags:
 
 ```
 grep -q avx2 /proc/cpuinfo && echo "AVX2 present" || echo "no AVX2"
@@ -50,7 +50,7 @@ grep -q avx512f /proc/cpuinfo && echo "AVX-512F present" || echo "no AVX-512F"
 
 `lscpu` shows the same in the Flags row. Match the reported flags to the actual build requirements. A build targeting x86-64-v3 needs the full v2 set plus AVX, AVX2, BMI1, BMI2, F16C, FMA, LZCNT (which Linux may list as `abm`) and MOVBE, with AVX state enabled by the operating system. A v4 build additionally needs `avx512f`, `avx512dq`, `avx512cd`, `avx512bw` and `avx512vl`. The two commands above report individual extensions, not a complete ISA level; virtual machines can expose AVX2 while masking another required feature. The system may refuse to launch an incompatible binary. If the binary runs an instruction your CPU lacks, it can stop with an illegal-instruction error (SIGILL).
 
-Third-party builds that assume AVX2 break the floor. `dettivo-linux` compiles its ggml speech and model engines for a fixed AVX2 and BMI2 baseline (`.cargo/config.toml` sets `GGML_AVX2=ON` and `GGML_BMI2=ON`), so its engine process dies with SIGILL on a v2 CPU such as an AMD FX-8350. 1password has been reported to fault with SIGILL on CPUs without AVX-512 (#10158); that report remains unconfirmed. The investigation by omarchybot did not establish that an AVX-512 instruction executed and identified a previously fixed shutdown abort as a plausible alternative, pending the reporter's crash details. Packaged Bun-based agents require SSE4.2 and POPCNT, both part of x86-64-v2; CPUs below that level are unsupported (#7881). Bun selects AVX2 and AVX-512 paths at runtime when available.
+The [Dettivo Linux build configuration](https://github.com/gmickel/dettivo-linux/blob/main/.cargo/config.toml) enables AVX2 and BMI2 for its ggml engines. A v2 CPU such as the AMD FX-8350 lacks those features. Packaged Bun-based agents require SSE4.2 and POPCNT, both part of x86-64-v2 (#7881). [Bun selects AVX2 and AVX-512 code paths at runtime](https://bun.sh/docs/installation#cpu-requirements) when available.
 
 ### Use a wired or 2.4ghz keyboard!
 
