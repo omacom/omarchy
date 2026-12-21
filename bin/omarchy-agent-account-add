@@ -261,7 +261,7 @@ codex) desktop_package=openai-codex-desktop ;;
 agy) desktop_package=antigravity ;;
 esac
 need_desktop=false
-if [[ -n $desktop_package && -z $reauth ]] && ! primary_signed_in "$provider" && omarchy-region-global && [[ $(omarchy-default-agent-gui 2>/dev/null || echo native) == "native" ]] && ! omarchy-pkg-present "$desktop_package"; then
+if [[ -n $desktop_package && -z $reauth ]] && ! primary_signed_in "$provider" && omarchy-region-global && ! omarchy-pkg-present "$desktop_package"; then
   need_desktop=true
 fi
 

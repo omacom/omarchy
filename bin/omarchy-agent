@@ -291,30 +291,6 @@ uri_encode() {
   jq -rn --arg v "$1" '$v | @uri'
 }
 
-t3code_provider_for() {
-  case "$1" in
-    claude) echo "claude" ;;
-    codex) echo "codex" ;;
-    agy) echo "antigravity" ;;
-    cursor-agent) echo "cursor" ;;
-    grok) echo "grok" ;;
-    opencode) echo "opencode" ;;
-    pi) echo "pi" ;;
-    muse) echo "muse" ;;
-    *) return 1 ;;
-  esac
-}
-
-active_gui_backend() {
-  local backend=""
-  backend=$(omarchy-default-agent-gui 2>/dev/null || echo native)
-  if [[ $backend == "t3code" ]] && find_desktop_file t3code >/dev/null 2>&1; then
-    echo "t3code"
-  else
-    echo "native"
-  fi
-}
-
 desktop_windows() {
   local desktop_id=$1 desktop_file=$2 startup_class=""
   startup_class=$(awk -F= '/^StartupWMClass=/{print $2; exit}' "$desktop_file" 2>/dev/null)
@@ -326,15 +302,9 @@ desktop_windows() {
 }
 
 desktop_prompt_url() {
-  local backend=$1 target_agent=$2 text=$3
+  local target_agent=$1 text=$2
   local encoded=""
   encoded=$(uri_encode "$text")
-  if [[ $backend == "t3code" ]]; then
-    local t3_provider=""
-    t3_provider=$(t3code_provider_for "$target_agent") || return 1
-    printf 't3code://new?prompt=%s&provider=%s\n' "$encoded" "$(uri_encode "$t3_provider")"
-    return 0
-  fi
   case "$target_agent" in
     claude)
       local url="claude://code/new?prompt=$encoded"
@@ -382,45 +352,14 @@ load_desktop_account_info() {
   esac
 }
 
-launch_t3code_app() {
-  t3code_provider_for "$agent" >/dev/null || return 1
-
-  local desktop_file=""
-  desktop_file=$(find_desktop_file t3code) || return 1
-
-  local -a matches=()
-  mapfile -t matches < <(desktop_windows t3code "$desktop_file")
-
-  if [[ -n $effective_gui_prompt ]]; then
-    local url=""
-    url=$(desktop_prompt_url t3code "$agent" "$effective_gui_prompt") || return 1
-    if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
-      focus_window "${matches[0]%%$'\t'*}"
-    fi
-    exec omarchy-launch-app -- gtk-launch t3code.desktop "$url"
-  elif (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
-    focus_window "${matches[0]%%$'\t'*}"
-    exit 0
-  else
-    exec omarchy-launch-app -- gtk-launch t3code.desktop
-  fi
-}
-
 # Launch or focus the agent's desktop app, or install it passwordlessly on
 # first GUI use for Claude, Codex, and Antigravity (outside China) with live
-# OSD progress. When the default Agent GUI is T3 Code, supported agents open
-# there instead. Claude and Codex isolate added accounts in per-account Electron
+# OSD progress. Claude and Codex isolate added accounts in per-account Electron
 # --user-data-dir profiles (plus CODEX_HOME for Codex); Antigravity reads the
 # seated keyring entry on startup, so switching to a different running account
 # restarts it gracefully. When a prompt is provided, supported GUIs receive it
 # via their native deep link (pre-filled composer).
 launch_desktop_app() {
-  if [[ $(active_gui_backend) == "t3code" ]]; then
-    if launch_t3code_app; then
-      return 0
-    fi
-  fi
-
   local desktop_id=""
   case "$agent" in
     agy) desktop_id="antigravity" ;;
@@ -435,7 +374,7 @@ launch_desktop_app() {
 
   local prompt_url=""
   if [[ -n $effective_gui_prompt ]]; then
-    prompt_url=$(desktop_prompt_url native "$agent" "$effective_gui_prompt") || return 1
+    prompt_url=$(desktop_prompt_url "$agent" "$effective_gui_prompt") || return 1
   fi
 
   load_desktop_account_info

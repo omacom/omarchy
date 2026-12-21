@@ -653,16 +653,6 @@
   "setup.default.editor.emacs": {
     "label": "Emacs"
   },
-  "setup.default.agent-gui": {
-    "label": "Agent GUI",
-    "title": "Default Agent GUI"
-  },
-  "setup.default.agent-gui.native": {
-    "label": "Native Apps"
-  },
-  "setup.default.agent-gui.t3code": {
-    "label": "T3 Code"
-  },
   "setup.plugin": {
     "label": "Plugins"
   },

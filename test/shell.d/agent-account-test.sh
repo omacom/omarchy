@@ -1078,22 +1078,6 @@ grep -Fq "openai-codex-desktop" "$OMARCHY_TEST_PKG_LOG" ||
   fail "first Codex sign-in installs openai-codex-desktop as part of setup" "$(cat "$OMARCHY_TEST_PKG_LOG" 2>/dev/null)"
 pass "first sign-in installs desktop app as part of the setup progress meter"
 
-# When Agent GUI is set to t3code, first sign-in skips installing first-party
-# Electron desktop packages.
-(
-  export HOME="$test_tmp/first-t3-home" XDG_CONFIG_HOME="$test_tmp/first-t3-config" XDG_STATE_HOME="$test_tmp/first-t3-state"
-  mkdir -p "$HOME/.codex" "$XDG_CONFIG_HOME/omarchy/defaults"
-  printf 't3code\n' >"$XDG_CONFIG_HOME/omarchy/defaults/agent-gui"
-  : >"$OMARCHY_TEST_PKG_LOG"
-  OMARCHY_TEST_LOGIN_UUID=acct-t3 OMARCHY_TEST_LOGIN_EMAIL=t3@example.com \
-    omarchy-agent-account-add --events codex </dev/null >"$test_tmp/events-t3-output"
-  grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/events-t3-output" ||
-    fail "first sign-in under t3code still completes" "$(cat "$test_tmp/events-t3-output")"
-)
-! grep -Fq "openai-codex-desktop" "$OMARCHY_TEST_PKG_LOG" ||
-  fail "first sign-in skips native desktop package when Agent GUI is t3code" "$(cat "$OMARCHY_TEST_PKG_LOG" 2>/dev/null)"
-pass "first sign-in skips native desktop install when Agent GUI is t3code"
-
 # ------------------------------------------------------------ removing the primary
 
 # In a home of its own, so the accounts above stay as they are.

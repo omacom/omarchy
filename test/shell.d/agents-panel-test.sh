@@ -821,7 +821,6 @@ assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.provi
 // given account becomes that account's default without affecting other
 // accounts or agents.
 const desktopAppsSrc = source.match(/readonly property var desktopApps: \(\{([\s\S]*?)\n  \}\)/)[1]
-const t3codeProvidersSrc = source.match(/readonly property var t3codeProviders: \(\{([\s\S]*?)\n  \}\)/)[1]
 const mainLaunchModeKeyFn = mainSource.match(/function launchModeKey\([^]*?\n  \}/)[0]
 const mainLaunchModeForFn = mainSource.match(/function launchModeFor\([^]*?\n  \}/)[0]
 const evalLaunch = (opts) => {
@@ -835,7 +834,6 @@ const evalLaunch = (opts) => {
   )(launchModes)
   const ctx = Object.assign({
     usage: {
-      agentGui: 'native',
       launchModes,
       launchModeKey: mainHelpers.launchModeKey,
       launchModeFor: mainHelpers.launchModeFor,
@@ -856,7 +854,6 @@ const evalLaunch = (opts) => {
   }, opts)
   const launchSrc = [
     'const desktopApps = {' + desktopAppsSrc + '\n}',
-    'const t3codeProviders = {' + t3codeProvidersSrc + '\n}',
     fn('harnessFor'),
     fn('opensInAgent'),
     fn('launches'),
@@ -883,17 +880,6 @@ assertEqual(freshGui.desktopFor({ providerId: 'cursor' }), null, 'non-default de
 const cnGui = evalLaunch({ isChinaRegion: true })
 assertEqual(cnGui.desktopFor({ providerId: 'claude' }), null, 'cn installs do not offer uninstalled global desktop apps')
 assertEqual(cnGui.prefersGui({ providerId: 'claude' }), false, 'cn installs stay on CLI when no desktop app is installed')
-
-// When Agent GUI is set to T3 Code and t3code.desktop is installed, supported
-// providers resolve to T3 Code (including ones without a native desktop app).
-const t3Entry = { id: 't3code', name: 'T3 Code (Nightly)', startupClass: 'com.t3tools.T3Code' }
-const t3Gui = evalLaunch({
-  DesktopEntries: { applications: { values: [t3Entry] }, byId: id => id === 't3code' ? t3Entry : null }
-})
-t3Gui.usage.agentGui = 't3code'
-assertEqual(t3Gui.desktopFor({ providerId: 'claude' }).name, 'T3 Code', 't3code backend maps Claude to T3 Code')
-assertEqual(t3Gui.desktopFor({ providerId: 'pi' }).name, 'T3 Code', 't3code backend gives T3-supported CLI providers a GUI button')
-assertEqual(t3Gui.desktopFor({ providerId: 'hermes' }), null, 't3code backend does not claim unsupported providers')
 
 // Clicking GUI remembers gui for that account and delegates to omarchy-agent --gui.
 freshGui.launchDesktop({ providerId: 'codex' })

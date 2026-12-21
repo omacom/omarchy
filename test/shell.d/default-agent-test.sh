@@ -821,35 +821,8 @@ PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_
 [[ -s $launch_log && ! -s $gui_app_log ]] && grep -Fq "Ask me what look or inspiration" "$launch_log" ||
   fail "Make opens in CLI with the interactive TUI prompt when account prefers CLI" "$(cat "$launch_log")"
 
-# When Agent GUI is set to t3code and T3 Code is installed, supported agents
-# open in T3 Code and receive prompts via t3code://new?prompt=...&provider=...
-t3_config="$test_tmp/t3-config"
-mkdir -p "$t3_config/omarchy/defaults"
-printf '[Desktop Entry]\nName=T3 Code\nStartupWMClass=com.t3tools.T3Code\n' >"$gui_data/applications/t3code.desktop"
-XDG_CONFIG_HOME="$t3_config" XDG_DATA_HOME="$gui_data" omarchy-default-agent-gui t3code
-[[ $(XDG_CONFIG_HOME="$t3_config" omarchy-default-agent-gui) == "t3code" ]] ||
-  fail "omarchy-default-agent-gui stores and reports t3code"
-
+# --gui rejects CLI-only flags instead of silently ignoring them.
 printf '{"claude/main":"gui"}\n' >"$gui_state/omarchy/agents/launch-modes.json"
-: >"$gui_app_log"
-: >"$gui_focus_log"
-PATH="$gui_bin:$PATH" XDG_CONFIG_HOME="$t3_config" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  omarchy-agent --pick --agent claude --prompt "Make theme"
-[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch t3code.desktop t3code://new?prompt=Make%20theme&provider=claude " ]] ||
-  fail "T3 Code GUI backend passes t3code://new with provider=claude" "$(tr '\0' ' ' <"$gui_app_log")"
-
-: >"$gui_app_log"
-PATH="$gui_bin:$PATH" XDG_CONFIG_HOME="$t3_config" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  omarchy-agent --pick --agent agy --prompt "Build app"
-[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch t3code.desktop t3code://new?prompt=Build%20app&provider=antigravity " ]] ||
-  fail "T3 Code GUI backend maps agy to provider=antigravity" "$(tr '\0' ' ' <"$gui_app_log")"
-
-: >"$gui_app_log"
-: >"$gui_focus_log"
-PATH="$gui_bin:$PATH" XDG_CONFIG_HOME="$t3_config" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  OMARCHY_TEST_HYPR_CLIENTS='[{"class":"com.t3tools.T3Code","address":"0xt3"}]' omarchy-agent --pick --agent claude
-[[ $(<"$gui_focus_log") == *'address:0xt3'* && ! -s $gui_app_log ]] ||
-  fail "open T3 Code window is focused when launching without a prompt" "$(<"$gui_focus_log")"
 if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
   omarchy-agent --gui --agent codex --session abc >/dev/null 2>&1; then
   fail "--gui rejects CLI-only flags like --session"
@@ -872,7 +845,7 @@ PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_
 [[ $(<"$cli_pwd_log") == "$make_dir" ]] ||
   fail "--dir changes working directory for CLI launches too" "$(<"$cli_pwd_log")"
 rm -f "$gui_bin/omarchy-launch-tui"
-pass "--pick follows per-account GUI/CLI preference, delivers GUI Make deep links, and supports T3 Code"
+pass "--pick follows per-account GUI/CLI preference and delivers GUI Make deep links"
 
 # Multi-account GUI launches isolate Claude and Codex added accounts in
 # per-account --user-data-dir profiles (plus CODEX_HOME for Codex), match only

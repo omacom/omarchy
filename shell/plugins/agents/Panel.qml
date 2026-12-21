@@ -1318,26 +1318,8 @@ Panel {
     opencode: { id: "ai.opencode.desktop" }
   })
 
-  // Providers T3 Code drives when Setup > Defaults > Agent GUI is set to T3 Code.
-  readonly property var t3codeProviders: ({
-    agy: true,
-    claude: true,
-    codex: true,
-    cursor: true,
-    grok: true,
-    grokbot: true,
-    opencode: true,
-    pi: true,
-    muse: true
-  })
-
   function desktopFor(provider) {
-    if (!provider) return null
-    if (usage.agentGui === "t3code" && t3codeProviders[provider.providerId]) {
-      var t3 = DesktopEntries.applications.values.length ? DesktopEntries.byId("t3code") : null
-      if (t3) return { entry: t3, name: "T3 Code" }
-    }
-    var spec = desktopApps[provider.providerId]
+    var spec = provider && desktopApps[provider.providerId]
     if (!spec) return null
     var entry = DesktopEntries.applications.values.length ? DesktopEntries.byId(spec.id) : null
     if (entry) return { entry: entry, name: entry.name }

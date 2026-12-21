@@ -33,9 +33,5 @@ rm -rf \
   "$HOME/.t3"
 rm -f "$HOME/.config/t3code-flags.conf"
 
-if [[ $(omarchy-default-agent-gui 2>/dev/null || echo native) == "t3code" ]]; then
-  omarchy-default-agent-gui --select native
-fi
-
 echo ""
 echo "T3 Code has been removed."

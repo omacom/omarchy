@@ -405,7 +405,6 @@ Item {
   function reloadDefaults() {
     defaultAgentFile.reload()
     localPinFile.reload()
-    agentGuiFile.reload()
   }
 
   FileView {
@@ -415,20 +414,6 @@ Item {
     printErrors: false
     onLoaded: root.defaultAgent = text().trim()
     onLoadFailed: root.defaultAgent = ""
-    onFileChanged: reload()
-  }
-
-  // Which desktop GUI opens for GUI launches: "native" (each agent's own app)
-  // or "t3code" (T3 Code as a unified frontend across supported agents).
-  property string agentGui: "native"
-
-  FileView {
-    id: agentGuiFile
-    path: (Quickshell.env("XDG_CONFIG_HOME") || root.home + "/.config") + "/omarchy/defaults/agent-gui"
-    watchChanges: true
-    printErrors: false
-    onLoaded: root.agentGui = text().trim() === "t3code" ? "t3code" : "native"
-    onLoadFailed: root.agentGui = "native"
     onFileChanged: reload()
   }
 

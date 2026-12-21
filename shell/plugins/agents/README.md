@@ -82,21 +82,18 @@ per local coding model added.
   (`Super + Shift + Ctrl + A`, bar right-click, dock `Agent`, sign-in ready
   notifications, and Make tasks for themes, plugins, and apps) follow the
   active account's preference, while the Quake console, `--inline`, and
-  terminal `omarchy agent prompt` launches stay in a terminal. Under the
-  default `native` Agent GUI (`omarchy default agent-gui`), the monitor button
-  opens each subscription's desktop app (Claude, ChatGPT for Codex,
+  terminal `omarchy agent prompt` launches stay in a terminal. The monitor
+  button opens each subscription's desktop app (Claude, ChatGPT for Codex,
   Antigravity, Grok Bot, Cursor, Hermes, OpenCode), passing Make prompts via
   deep link (`claude://code/new`, `codex://threads/new`, `antigravity://open`)
-  pre-filled in the composer. When Agent GUI is set to `t3code`, supported
-  agents open in T3 Code instead (with `t3code://new` prompt links) and first
-  sign-in skips installing first-party Electron apps. The terminal button opens the harness made for that
-  subscription, switching to an account first when it isn't the one in use
+  pre-filled in the composer. The terminal button opens the harness made for
+  that subscription, switching to an account first when it isn't the one in use
   (pay-as-you-go providers open OpenCode through `omarchy agent --provider` on
   the model last used there, else most used, else first listed). Claude,
   ChatGPT, and Antigravity install passwordlessly alongside the CLI under the
-  panel's setup progress bar on first sign-in (outside China, when Agent GUI is
-  `native`) — and on demand with live on-screen display progress if ever
-  missing when clicked; the rest appear once installed. With several
+  panel's setup progress bar on first sign-in (outside China) — and on demand
+  with live on-screen display progress if ever missing when clicked; the rest
+  appear once installed. With several
   accounts, added Claude and Codex accounts launch in isolated `--user-data-dir`
   profiles under `~/.local/state/omarchy/agents/accounts/<provider>/.desktop/`
   (plus `CODEX_HOME` for Codex) so multiple accounts can stay open side by side
