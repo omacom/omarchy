@@ -144,6 +144,13 @@ install_from_catalog() {
   repo=$(jq -r '.repo' <<<"$entry")
   commit=$(jq -r '.commit' <<<"$entry")
 
+  # Only a full commit id pins anything: a branch name would install whatever
+  # it points at, and a value starting with a dash would reach git as an option.
+  if [[ ! $commit =~ ^[0-9a-f]{40}$ ]]; then
+    echo "Error: the marketplace lists '$name' at something that is not a commit. Try: omarchy theme browse --refresh"
+    return 1
+  fi
+
   omarchy-git-url-check "$repo" || return 1
 
   # The directory is the name the marketplace lists. The registry assigns it

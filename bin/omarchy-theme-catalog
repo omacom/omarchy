@@ -121,6 +121,8 @@ print_previews() {
     ($requested | rtrimstr("\n") | split("\n")) as $want
     | .themes[]
     | select(.slug as $s | $want | index($s))
+    # Both make up a cache path, so neither may carry a slash or a dot-dot.
+    | select((.slug | test("^[a-z0-9_][a-z0-9._+-]*$")) and (.commit | type == "string" and test("^[0-9a-f]{40}$")))
     | [.slug, .commit, ((.thumb | rtrimstr("/480.webp")) + "/" + $size + ".webp")]
     | @tsv
   ' "$catalog")
@@ -155,7 +157,7 @@ live_entry() {
   tmp=$(mktemp)
 
   if curl --silent --location --fail --max-time 20 --output "$tmp" "$CATALOG_URL/v1/themes/$ENTRY.json" &&
-    jq -e --arg slug "$ENTRY" '.slug == $slug and (.commit | type == "string")' "$tmp" >/dev/null 2>&1; then
+    jq -e --arg slug "$ENTRY" '.slug == $slug and (.commit | type == "string" and test("^[0-9a-f]{40}$"))' "$tmp" >/dev/null 2>&1; then
     jq -c . "$tmp"
     rm -f "$tmp"
     return 0

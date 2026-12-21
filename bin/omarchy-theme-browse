@@ -175,6 +175,9 @@ rows=$(jq -r \
   # A collection that is not offered narrows nothing, as in the overlay.
   (first(.collections[]? | select(.slug == $collection) | .themes) // null) as $members
   | .themes
+  # The overlay holds every slug to the install name pattern; so does this list,
+  # or a slug shaped like a URL would be cloned whole instead of from the catalog.
+  | map(select((.slug // "") | test("^[a-z0-9_][a-z0-9._+-]*$")))
   | map(select($members == null or (.slug as $slug | $members | index($slug) != null)))
   | map(select($video == 0 or .backgrounds.has_video == true))
   | map(select($mode == "" or .mode == $mode))

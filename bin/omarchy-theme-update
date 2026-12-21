@@ -40,6 +40,12 @@ update_pinned() {
     return 0
   fi
 
+  # As at install: only a full commit id pins, and nothing else reaches git.
+  if [[ ! $latest =~ ^[0-9a-f]{40}$ ]]; then
+    echo "  the marketplace lists something that is not a commit; left at ${installed:0:12}"
+    return 1
+  fi
+
   if [[ $latest == "$installed" ]]; then
     reapply_files "$theme" || return 1
     echo "  already at the validated commit ${installed:0:12}"

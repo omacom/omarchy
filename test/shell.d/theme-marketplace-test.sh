@@ -108,6 +108,24 @@ fi
 assert_contains "an unlisted name says where to look" \
   "$(omarchy-theme-install not-a-theme 2>&1 || true)" "omarchy theme browse"
 
+# Only a full commit id pins anything: a branch name would install its tip and
+# call that validated.
+jq '.slug = "beta" | .commit = "master"' "$MARKETPLACE_CDN/v1/themes/beta.json" >"$MARKETPLACE_TMP/beta.json"
+cp "$MARKETPLACE_CDN/v1/themes/beta.json" "$MARKETPLACE_TMP/beta.good.json"
+mv "$MARKETPLACE_TMP/beta.json" "$MARKETPLACE_CDN/v1/themes/beta.json"
+jq '.themes |= map(if .slug == "beta" then .commit = "master" else . end)' \
+  "$MARKETPLACE_CDN/v1/catalog.json" >"$MARKETPLACE_TMP/catalog.json" &&
+  mv "$MARKETPLACE_TMP/catalog.json" "$MARKETPLACE_CDN/v1/catalog.json"
+marketplace_forget_catalog
+if omarchy-theme-install beta >/dev/null 2>&1; then
+  fail "a listing that names no commit is refused"
+fi
+[[ ! -e $MARKETPLACE_THEMES/beta ]] || fail "and nothing is installed for it"
+pass "a listing that names no commit is refused"
+mv "$MARKETPLACE_TMP/beta.good.json" "$MARKETPLACE_CDN/v1/themes/beta.json"
+marketplace_write_catalog
+marketplace_forget_catalog
+
 # A symlink in the themes directory is someone's own working copy. Installing
 # over it would unlink their work without asking.
 ln -s "$MARKETPLACE_TMP" "$MARKETPLACE_THEMES/gamma"

@@ -17,6 +17,10 @@ fail() {
 entry=$(omarchy-theme-catalog --entry "$1")
 [[ -n $entry ]] || fail "'$1' is not a listed theme. Browse them with: omarchy theme browse"
 
+# Names, descriptions and authors are the artists' own text, printed straight to
+# the terminal: no control characters, so none of it can drive the terminal.
+entry=$(jq -c 'walk(if type == "string" then gsub("[\u0000-\u0009\u000b-\u001f\u007f-\u009f]"; "") else . end)' <<<"$entry")
+
 heading() {
   printf '\n\e[1m  %s\e[0m\n' "$1"
 }
