@@ -1,7 +1,6 @@
 {
   "Activity": "Aktivnost",
   "Agent": "Agent",
-  "Agent dialogue": "Dijalog s agentom",
   "Agents": "Agenti",
   "Amap": "Amap",
   "Apps": "Aplikacije",
@@ -112,6 +111,7 @@
   "Next workspace": "Sljedeći radni prostor",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy izbornik",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Otvori povijest obavijesti",
   "Passwords": "Lozinke",

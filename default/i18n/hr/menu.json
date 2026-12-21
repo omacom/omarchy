@@ -1529,7 +1529,7 @@
     "description": "Zaustavite gcr-ov SSH agent kako bi SSH koristio onaj koji sami postavite"
   },
   "appearance.voice-effect": {
-    "label": "Glasovni efekt"
+    "label": "Omavoice efekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonijske vrpce"
@@ -1538,7 +1538,7 @@
     "label": "Halo pomrčine"
   },
   "setup.default.voice": {
-    "label": "Glas",
+    "label": "Omavoice",
     "title": "Zadani glas"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Glasovni mozak"
+    "label": "Omavoice mozak"
   },
   "setup.default.voice.install": {
-    "label": "Instaliraj glas"
+    "label": "Instaliraj Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Podešavanje RAM-a",
