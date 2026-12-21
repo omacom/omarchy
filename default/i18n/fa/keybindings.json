@@ -1,7 +1,6 @@
 {
   "Activity": "فعالیت",
   "Agent": "ایجنت",
-  "Agent dialogue": "گفت‌وگوی ایجنت",
   "Agents": "ایجنت‌ها",
   "Amap": "Amap",
   "Apps": "برنامه‌ها",
@@ -112,6 +111,7 @@
   "Next workspace": "فضای کاری بعدی",
   "Obsidian": "Obsidian",
   "Omarchy menu": "منوی Omarchy",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "باز کردن سابقهٔ اعلان‌ها",
   "Passwords": "گذرواژه‌ها",

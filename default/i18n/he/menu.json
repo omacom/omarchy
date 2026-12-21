@@ -1529,7 +1529,7 @@
     "description": "עצירת סוכן SSH של gcr, כדי ש־SSH ישתמש בסוכן שהגדרת בעצמך"
   },
   "appearance.voice-effect": {
-    "label": "אפקט קולי"
+    "label": "אפקט Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "סרטים הרמוניים"
@@ -1538,7 +1538,7 @@
     "label": "הילת ליקוי"
   },
   "setup.default.voice": {
-    "label": "קול",
+    "label": "Omavoice",
     "title": "קול ברירת מחדל"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "מוח קולי"
+    "label": "מוח Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "התקנת קול"
+    "label": "התקן את Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "כוונון RAM",

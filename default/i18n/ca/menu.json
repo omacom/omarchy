@@ -1529,7 +1529,7 @@
     "description": "Atura l'agent SSH de gcr perquè SSH en faci servir un configurat per tu"
   },
   "appearance.voice-effect": {
-    "label": "Efecte de veu"
+    "label": "Efecte Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Cintes harmòniques"
@@ -1538,7 +1538,7 @@
     "label": "Halo d'eclipsi"
   },
   "setup.default.voice": {
-    "label": "Veu",
+    "label": "Omavoice",
     "title": "Veu predeterminada"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Cervell de veu"
+    "label": "Cervell d'Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Instal·la la veu"
+    "label": "Instal·la Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Ajust de RAM",

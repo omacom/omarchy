@@ -1529,7 +1529,7 @@
     "description": "Sustabdykite gcr SSH agentą, kad SSH naudotų jūsų pačių nustatytą agentą"
   },
   "appearance.voice-effect": {
-    "label": "Balso efektas"
+    "label": "Omavoice efektas"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoninės juostos"
@@ -1538,7 +1538,7 @@
     "label": "Užtemimo aureolė"
   },
   "setup.default.voice": {
-    "label": "Balsas",
+    "label": "Omavoice",
     "title": "Numatytasis balsas"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Balso smegenys"
+    "label": "Omavoice smegenys"
   },
   "setup.default.voice.install": {
-    "label": "Įdiegti balsą"
+    "label": "Įdiegti Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM derinimas",

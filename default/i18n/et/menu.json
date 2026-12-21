@@ -1529,7 +1529,7 @@
     "description": "Peata gcr SSH-agent, et SSH kasutaks sinu enda seadistatud agenti"
   },
   "appearance.voice-effect": {
-    "label": "Hääleefekt"
+    "label": "Omavoice'i efekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoonilised paelad"
@@ -1538,7 +1538,7 @@
     "label": "Varjutuse halo"
   },
   "setup.default.voice": {
-    "label": "Hääl",
+    "label": "Omavoice",
     "title": "Vaikehääl"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice'i aju"
   },
   "setup.default.voice.install": {
-    "label": "Paigalda hääl"
+    "label": "Paigalda Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-i häälestus",

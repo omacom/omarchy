@@ -1529,7 +1529,7 @@
     "description": "gcr کا SSH ایجنٹ بند کریں، تاکہ SSH آپ کا خود ترتیب دیا ہوا ایجنٹ استعمال کرے"
   },
   "appearance.voice-effect": {
-    "label": "آواز کا اثر"
+    "label": "Omavoice ایفیکٹ"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ہم آہنگ ربن"
@@ -1538,7 +1538,7 @@
     "label": "گرہن ہالہ"
   },
   "setup.default.voice": {
-    "label": "آواز",
+    "label": "Omavoice",
     "title": "طے شدہ آواز"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "وائس برین"
+    "label": "Omavoice برین"
   },
   "setup.default.voice.install": {
-    "label": "آواز انسٹال کریں"
+    "label": "Omavoice انسٹال کریں"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM ٹیوننگ",

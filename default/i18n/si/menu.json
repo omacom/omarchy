@@ -1529,7 +1529,7 @@
     "description": "gcr හි SSH agent එක නවත්වන්න, එවිට SSH ඔබ විසින්ම සකසන එකක් භාවිතා කරයි"
   },
   "appearance.voice-effect": {
-    "label": "හඬ ආචරණය"
+    "label": "Omavoice ආචරණය"
   },
   "appearance.voice-effect.ribbons": {
     "label": "හාර්මොනික් රිබන්"
@@ -1538,7 +1538,7 @@
     "label": "ග්‍රහණ ප්‍රභාමණ්ඩලය"
   },
   "setup.default.voice": {
-    "label": "හඬ",
+    "label": "Omavoice",
     "title": "පෙරනිමි හඬ"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice මොළය"
   },
   "setup.default.voice.install": {
-    "label": "හඬ ස්ථාපනය"
+    "label": "Omavoice ස්ථාපනය"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM සුසර කිරීම",
