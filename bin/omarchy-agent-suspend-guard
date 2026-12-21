@@ -31,7 +31,13 @@ resume() {
   mode=$(stty -g 2>/dev/null)
   stty sane 2>/dev/null
 
+  # The prompt is now the terminal's foreground job, so a reflexive Ctrl+C here
+  # would kill the guard and hang up the stopped agent with it. Ignore it until
+  # the agent is back; the agent itself already runs and keeps its own handling.
+  trap '' INT
+
   if read -r; then
+    trap - INT
     [[ -n $mode ]] && stty "$mode" 2>/dev/null
     fg >/dev/null
     status=$?

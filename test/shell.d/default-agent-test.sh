@@ -1317,4 +1317,13 @@ else
   [[ $output == *"Suspended by Ctrl+Z"* && $output == *"-icanon"* && $output == *"exit=0"* ]] ||
     fail "Enter resumes an agent stopped in raw mode and restores its terminal mode" "$output"
   pass "Enter resumes an agent stopped in raw mode and restores its terminal mode"
+
+  # The prompt holds the terminal while the agent is stopped, so a reflexive
+  # Ctrl+C there used to kill the guard and hang up the agent with it.
+  # Without the fix the pipeline fails, which set -e would turn into an abort.
+  output=$({ sleep 1; printf '\003'; sleep 1; printf '\r'; } |
+    script -qec "$(printf '%q ' "$suspend_guard" sh -c 'kill -TSTP $$; echo back; exit 5'); echo \"exit=\$?\"" /dev/null | tr -d '\r') || true
+  [[ $output == *"Suspended by Ctrl+Z"* && $output == *"back"* && $output == *"exit=5"* ]] ||
+    fail "Ctrl+C at the resume prompt keeps the stopped agent" "$output"
+  pass "Ctrl+C at the resume prompt keeps the stopped agent"
 fi
