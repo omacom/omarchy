@@ -238,6 +238,14 @@ notify() {
   omarchy-notification-send -g "󰌘" "$@" || true
 }
 
+# Tailscale is opt-in, so refuse clearly instead of failing in a daemon.
+require_tailscale() {
+  command -v -- "$1" >/dev/null 2>&1 || {
+    echo "Tailscale is not installed. Install it with Install > Service > Tailscale." >&2
+    exit 1
+  }
+}
+
 wait_for_socket() {
   local sock="$1" pid="${2:-}"
   for _ in {1..50}; do
@@ -320,6 +328,7 @@ supersede_stages() {
 # userspace tailscaled so the primary Tailscale connection is never touched,
 # then promote the authenticated state into the real bridge directory.
 add_new() {
+  require_tailscale tailscaled
   local current_tailnet rules_before status url tailnet magicdns name stage_lock attempt="$$.$SRANDOM"
   current_tailnet=$(tailscale status --json --peers=false 2>/dev/null | jq -r 'select(.BackendState == "Running") | .CurrentTailnet.Name // empty' || true)
   rules_before=$(browser_rules)
@@ -333,11 +342,16 @@ add_new() {
   _stage=$(mktemp -d "$STATE_ROOT/.staging-XXXXXX")
   echo "$$" >"$_stage/owner"
 
-  tailscaled --tun=userspace-networking --statedir="$_stage" --socket="$_stage/tailscaled.sock" --port=0 --no-logs-no-support {stage_lock}>&- >/dev/null 2>&1 &
+  tailscaled --tun=userspace-networking --statedir="$_stage" --socket="$_stage/tailscaled.sock" --port=0 --no-logs-no-support {stage_lock}>&- >"$_stage/tailscaled.log" 2>&1 &
   _stage_pid=$!
   exec {stage_lock}>&-
-  wait_for_socket "$_stage/tailscaled.sock" "$_stage_pid" || { echo "Could not start staging Tailscale bridge daemon." >&2; exit 1; }
+  if ! wait_for_socket "$_stage/tailscaled.sock" "$_stage_pid"; then
+    echo "Could not start staging Tailscale bridge daemon." >&2
+    if [[ -s $_stage/tailscaled.log ]]; then cat "$_stage/tailscaled.log" >&2; fi
+    exit 1
+  fi
 
+  require_tailscale tailscale
   tailscale --socket="$_stage/tailscaled.sock" up --hostname="$(uname -n)-bridge" --accept-dns=false --timeout=10m >/dev/null 2>&1 &
   _stage_up=$!
 
@@ -401,6 +415,7 @@ add_new() {
 }
 
 add() {
+  require_tailscale tailscale
   local tailnet="$1" name account status url attempt="$$.$SRANDOM"
   name=$(slug "$tailnet")
   [[ -n $name ]] || { echo "No tailnet given." >&2; exit 1; }
