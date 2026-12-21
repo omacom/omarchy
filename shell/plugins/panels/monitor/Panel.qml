@@ -953,7 +953,7 @@ Panel {
                 visible: text !== ""
                 textFormat: Text.PlainText
                 text: root.current ? root.current.specs : ""
-                color: Qt.darker(root.bar.foreground, 1.4)
+                color: Commons.Color.dimPopupText(root.bar.foreground, 1.4)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
@@ -989,7 +989,7 @@ Panel {
 
                   text: root.displayGlyph(modelData)
                   textFormat: Text.PlainText
-                  color: current ? Commons.Color.accent : (hot ? root.bar.foreground : Qt.darker(root.bar.foreground, 1.55))
+                  color: current ? Commons.Color.accent : (hot ? root.bar.foreground : Commons.Color.dimPopupText(root.bar.foreground, 1.55))
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.icon
 
@@ -1040,7 +1040,7 @@ Panel {
                 id: brightnessPercent
                 textFormat: Text.PlainText
                 text: Commons.I18n.formatNumber(Math.round(brightnessSlider.dragging ? brightnessSlider.liveValue : root.currentBrightness)) + "%"
-                color: Qt.darker(root.bar.foreground, 1.4)
+                color: Commons.Color.dimPopupText(root.bar.foreground, 1.4)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
@@ -1111,7 +1111,7 @@ Panel {
                 text: Commons.I18n.formatNumber(textSizeSlider.dragging
                        ? root.textSizeStops[Math.round(textSizeSlider.liveValue)]
                        : root.displayedTextPx()) + "px"
-                color: Qt.darker(root.bar.foreground, 1.4)
+                color: Commons.Color.dimPopupText(root.bar.foreground, 1.4)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
@@ -1222,7 +1222,7 @@ Panel {
                 id: resolutionCurrent
                 textFormat: Text.PlainText
                 text: root.current ? root.current.current.replace("x", "×") : ""
-                color: Qt.darker(root.bar.foreground, 1.4)
+                color: Commons.Color.dimPopupText(root.bar.foreground, 1.4)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
@@ -1284,7 +1284,7 @@ Panel {
                 id: refreshCurrent
                 textFormat: Text.PlainText
                 text: root.current ? Commons.I18n.formatNumber(Math.round(root.current.refreshRate)) + " Hz" : ""
-                color: Qt.darker(root.bar.foreground, 1.4)
+                color: Commons.Color.dimPopupText(root.bar.foreground, 1.4)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
@@ -1396,7 +1396,7 @@ Panel {
               wrapMode: Text.WordWrap
               textFormat: Text.PlainText
               text: root.layoutMovable ? Commons.I18n.t("monitor.layoutHint") : Commons.I18n.t("monitor.rotateHint")
-              color: Qt.darker(root.bar.foreground, 1.55)
+              color: Commons.Color.dimPopupText(root.bar.foreground, 1.55)
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.caption
               opacity: shown ? 1 : 0
@@ -1541,7 +1541,7 @@ Panel {
 
     text: mode === "mirror" ? Commons.I18n.t("monitor.mirror") : Commons.I18n.t("monitor.extend")
     textFormat: Text.PlainText
-    color: current ? Commons.Color.accent : (hot ? root.bar.foreground : Qt.darker(root.bar.foreground, 1.55))
+    color: current ? Commons.Color.accent : (hot ? root.bar.foreground : Commons.Color.dimPopupText(root.bar.foreground, 1.55))
     font.family: root.bar.fontFamily
     font.pixelSize: Style.font.caption
     font.bold: current || hot

@@ -33,8 +33,8 @@ Column {
   property string loadingText: Commons.I18n.t("elsewhen.loadingZones")
   property real fontSize: Style.font.bodySmall
   property color foreground: Commons.Color.foreground
-  property color dim: Qt.darker(foreground, 1.55)
-  property color fainter: Qt.darker(foreground, 2.1)
+  property color dim: Commons.Color.dimPopupText(foreground, 1.55)
+  property color fainter: Commons.Color.dimPopupText(foreground, 2.1)
   property string fontFamily: Style.font.family
 
   // False when the host shows CityMatches elsewhere.

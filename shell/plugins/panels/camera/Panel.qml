@@ -16,7 +16,7 @@ BarWidget {
   readonly property string envFilePath: configHome + "/omarchy/camera-relay.env"
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.popups.text
-  readonly property color dim: Qt.darker(foreground, 1.4)
+  readonly property color dim: Commons.Color.dimPopupText(foreground, 1.4)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   property bool tuningInstalled: false
