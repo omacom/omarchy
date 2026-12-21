@@ -81,6 +81,45 @@ grep -qFx 'snapper -c root cleanup number' "$test_tmp/calls.log" ||
   fail "snapshot create prunes older snapshots"
 pass "snapshot create snapshots every configured Snapper config"
 
+# sudo with no controlling terminal can put PAM output (fingerprint prompt,
+# its timeout, an askpass fallback) on stdout. None of that is a Snapper
+# config name: parsing it as one aborts the snapshot loop before root is
+# captured, and the update goes ahead with no snapshot at all.
+cat >"$fake_bin/snapper" <<'STUB'
+#!/bin/bash
+printf 'snapper %s\n' "$*" >>"$TEST_LOG"
+if [[ "$*" == *"list-configs"* ]]; then
+  echo "sudo: a password is required"
+  echo "Verification timed out"
+  echo "config,subvolume"
+  echo "root,/"
+elif [[ "$*" == *" create "*" -p" ]]; then
+  echo 11
+fi
+STUB
+chmod +x "$fake_bin/snapper"
+
+: >"$test_tmp/calls.log"
+TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create >/dev/null 2>&1 || fail "snapshot create survives PAM noise on sudo's stdout"
+grep -qFx 'snapper -c root create -c number -d 4.0.0 -p' "$test_tmp/calls.log" ||
+  fail "PAM noise does not stop root from being snapshotted" "$(cat "$test_tmp/calls.log")"
+! grep -qF 'Verification timed out' "$test_tmp/calls.log" ||
+  fail "a PAM message must not become a Snapper config argument" "$(cat "$test_tmp/calls.log")"
+pass "snapshot create ignores PAM noise interleaved with the config list"
+
+cat >"$fake_bin/snapper" <<'STUB'
+#!/bin/bash
+printf 'snapper %s\n' "$*" >>"$TEST_LOG"
+if [[ "$*" == *"list-configs"* ]]; then
+  echo "config,subvolume"
+  echo "root,/"
+elif [[ "$*" == *" create "*" -p" ]]; then
+  echo 9
+fi
+STUB
+chmod +x "$fake_bin/snapper"
+
 # On systemd-boot an update only goes ahead once its rollback point boots: the
 # new root snapshot must have an entry after the sync.
 printf '#!/bin/bash\necho systemd-boot\n' >"$fake_bin/omarchy-boot-backend"
