@@ -33,6 +33,16 @@ assertEqual(bar.isTrayWidget('tester.tray', 'omarchy.tray'), true, 'a clone of t
 assertEqual(bar.isTrayWidget('tester.tray', 'omarchy.clock'), false, 'another widget\'s clone does not')
 assertEqual(bar.isTrayWidget('', ''), false, 'a missing widget is not the tray')
 
+// The overflow anchor must be a tray whose live widget can host the drawer.
+// A tray cloned before overflow existed has no barOverflow, so anchoring on
+// it would fold widgets away behind a chevron that never appears.
+const anchorKeys = ['clock', 'oldTray', 'tray']
+const isAnchorTray = key => key !== 'clock'
+assertEqual(bar.trayAnchorKey(anchorKeys, isAnchorTray, key => key === 'tray'), 'tray', 'an unsupported tray clone is skipped for a supported tray')
+assertEqual(bar.trayAnchorKey(anchorKeys, isAnchorTray, key => key === 'oldTray'), 'oldTray', 'the first supported tray anchors overflow')
+assertEqual(bar.trayAnchorKey(anchorKeys, isAnchorTray, () => false), '', 'with no supported tray, overflow has no anchor')
+assertEqual(bar.trayAnchorKey(null, isAnchorTray, () => true), '', 'a missing key list has no anchor')
+
 // The bar drops its input under a real fullscreen window on its workspace, so
 // the window gets the clicks along the edge; a maximized one keeps the bar.
 const output = { x: 0, y: 0, width: 1280, height: 800 }
