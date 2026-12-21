@@ -74,7 +74,7 @@ BarWidget {
   // way Qt localizes the rest of the format.
   function formatted(date) {
     var week = Model.isoWeekLiteral(date.getFullYear(), date.getMonth(), date.getDate())
-    week = week.split("").map(function(digit) { return I18n.formatNumber(digit) }).join("")
+    week = week.split("").map(function(digit) { return I18n.formatDateNumber(digit) }).join("")
     return date.toLocaleString(root.formatLocale, activeFormat.replace(/ww/g, week))
   }
 
