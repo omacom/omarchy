@@ -645,17 +645,123 @@ grep -Fxq -- '-o' "$wf_args" && grep -Fxq DP-1 "$wf_args" && grep -Fxq 48000 "$w
   fail "the wf-recorder recording is the one recorded as started"
 pass "wf-recorder records when gpu-screen-recorder cannot start"
 
-# Without wf-recorder, a recorder that cannot start leaves nothing behind.
+# Without wf-recorder, a recorder that cannot start leaves nothing behind,
+# exits non-zero, and notifies the user.
 rm "$stub_bin/wf-recorder"
 none_runtime="$tmp_dir/none-runtime"
 none_recordings="$tmp_dir/none-recordings"
 mkdir -p "$none_runtime" "$none_recordings"
 echo 424242 >"$none_runtime/omarchy-screenrecord-pid"
+rm -f "$OMARCHY_TEST_NOTIFICATION_ARGS"
+none_status=0
 XDG_RUNTIME_DIR="$none_runtime" OMARCHY_SCREENRECORD_DIR="$none_recordings" \
-  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || true
+  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || none_status=$?
+(( none_status == 1 )) || fail "a recorder that cannot start exits 1" "$none_status"
 [[ ! -e $none_runtime/omarchy-screenrecord-pid && ! -e $none_runtime/omarchy-screenrecord-filename ]] ||
   fail "a recorder that cannot start records no state, and clears a stale pid" "$(ls -a "$none_runtime")"
-pass "a recorder that cannot start records no state, and clears a stale pid"
+expected_start_error=$(omarchy-i18n capture.recordingError)
+expected_start_failed=$(omarchy-i18n capture.recordingStartFailed)
+grep -Fxq -- "$expected_start_error" "$OMARCHY_TEST_NOTIFICATION_ARGS" &&
+  grep -Fxq -- "$expected_start_failed" "$OMARCHY_TEST_NOTIFICATION_ARGS" ||
+  fail "a recorder that cannot start sends a critical failure notification" "$(cat "$OMARCHY_TEST_NOTIFICATION_ARGS" 2>/dev/null || true)"
+pass "a recorder that cannot start exits 1, clears stale state, and notifies"
+
+# --microphone-device routes a specific PipeWire source to gpu-screen-recorder
+# and wf-recorder without mutating the system default source, and preserves
+# default_input / pactl get-default-source when omitted.
+cat >"$stub_bin/gpu-screen-recorder" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_GSR_ARGS"
+for i in "$@"; do
+  [[ -n ${take_next:-} ]] && { : >"$i"; break; }
+  [[ $i == "-o" ]] && take_next=1
+done
+sleep 5
+SH
+chmod +x "$stub_bin/gpu-screen-recorder"
+
+gsr_audio_args() {
+  local run="$tmp_dir/gsr-audio-$1"
+  shift
+  mkdir -p "$run/recordings"
+  XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/recordings" OMARCHY_TEST_GSR_ARGS="$run/args" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen "$@" >/dev/null 2>&1
+  pkill -f "$stub_bin/gpu-screen-recorder" 2>/dev/null || true
+  cat "$run/args" 2>/dev/null || true
+}
+
+gsr_default_mic=$(gsr_audio_args default-mic --with-microphone-audio)
+[[ $gsr_default_mic == *$'\n-a\ndefault_input\n'* ]] ||
+  fail "gpu-screen-recorder uses default_input when --microphone-device is omitted" "$gsr_default_mic"
+
+gsr_custom_mic=$(gsr_audio_args custom-mic --with-microphone-audio --microphone-device=alsa_input.usb-mic)
+[[ $gsr_custom_mic == *$'\n-a\nalsa_input.usb-mic\n'* ]] ||
+  fail "gpu-screen-recorder uses --microphone-device when given alone" "$gsr_custom_mic"
+
+gsr_both_audio=$(gsr_audio_args both-audio --with-desktop-audio --with-microphone-audio --microphone-device=alsa_input.usb-mic)
+[[ $gsr_both_audio == *$'\n-a\ndefault_output|alsa_input.usb-mic\n'* ]] ||
+  fail "gpu-screen-recorder merges desktop audio with explicit --microphone-device" "$gsr_both_audio"
+pass "gpu-screen-recorder routes --microphone-device and preserves default_input"
+
+cat >"$stub_bin/gpu-screen-recorder" <<'SH'
+#!/bin/bash
+exit 1
+SH
+cat >"$stub_bin/wf-recorder" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_WF_ARGS"
+for i in "$@"; do
+  [[ -n ${take_next:-} ]] && { : >"$i"; break; }
+  [[ $i == "-f" ]] && take_next=1
+done
+sleep 5
+SH
+cat >"$stub_bin/pactl" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_WF_PACTL"
+case "$1" in
+get-default-sink) printf 'alsa_output.speakers\n' ;;
+get-default-source) printf 'alsa_input.default-mic\n' ;;
+load-module)
+  case "$2" in
+  module-null-sink) printf '201\n' ;;
+  module-loopback) printf '202\n' ;;
+  esac
+  ;;
+esac
+SH
+chmod +x "$stub_bin/gpu-screen-recorder" "$stub_bin/wf-recorder" "$stub_bin/pactl"
+
+wf_audio_run() {
+  local run="$tmp_dir/wf-audio-$1"
+  shift
+  mkdir -p "$run/recordings"
+  : >"$run/pactl"
+  XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/recordings" \
+    OMARCHY_TEST_WF_ARGS="$run/args" OMARCHY_TEST_WF_PACTL="$run/pactl" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen "$@" >/dev/null 2>&1
+  pkill -f "$stub_bin/wf-recorder" 2>/dev/null || true
+}
+
+wf_audio_run default-mic --with-microphone-audio
+grep -Fxq -- '--audio=alsa_input.default-mic' "$tmp_dir/wf-audio-default-mic/args" ||
+  fail "wf-recorder uses pactl get-default-source when --microphone-device is omitted" "$(<"$tmp_dir/wf-audio-default-mic/args")"
+
+wf_audio_run custom-mic --with-microphone-audio --microphone-device=alsa_input.usb-mic
+grep -Fxq -- '--audio=alsa_input.usb-mic' "$tmp_dir/wf-audio-custom-mic/args" ||
+  fail "wf-recorder uses explicit --microphone-device without querying default source" "$(<"$tmp_dir/wf-audio-custom-mic/args")"
+! grep -q 'get-default-source\|set-default-source' "$tmp_dir/wf-audio-custom-mic/pactl" ||
+  fail "wf-recorder does not query or mutate default source when --microphone-device is passed" "$(<"$tmp_dir/wf-audio-custom-mic/pactl")"
+
+wf_audio_run both-audio --with-desktop-audio --with-microphone-audio --microphone-device=alsa_input.usb-mic
+grep -Fxq -- '--audio=omarchy_screenrec.monitor' "$tmp_dir/wf-audio-both-audio/args" ||
+  fail "wf-recorder mixes desktop and custom mic through null sink" "$(<"$tmp_dir/wf-audio-both-audio/args")"
+grep -Fq 'load-module module-loopback source=alsa_input.usb-mic sink=omarchy_screenrec' "$tmp_dir/wf-audio-both-audio/pactl" ||
+  fail "wf-recorder routes explicit --microphone-device into combined null sink" "$(<"$tmp_dir/wf-audio-both-audio/pactl")"
+! grep -q 'get-default-source\|set-default-source' "$tmp_dir/wf-audio-both-audio/pactl" ||
+  fail "wf-recorder combined audio does not query or mutate default source" "$(<"$tmp_dir/wf-audio-both-audio/pactl")"
+rm -f "$stub_bin/wf-recorder" "$stub_bin/pactl"
+pass "wf-recorder routes --microphone-device without mutating system default source"
 
 # Another recorder runs in both cases below: the helper answers for any
 # selection but a pid, and a stop by name ends it.
@@ -808,3 +914,4 @@ if OMARCHY_PROC_ROOT="$fake_proc" "$ROOT/bin/omarchy-capture-screenrecording-pro
   fail "process helper rejects missing --pid"
 fi
 pass "process helper verifies recorders directly via OMARCHY_PROC_ROOT"
+
