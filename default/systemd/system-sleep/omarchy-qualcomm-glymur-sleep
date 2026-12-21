@@ -1,0 +1,205 @@
+#!/bin/bash
+
+# Systemd sleep hook for Qualcomm Snapdragon X2 (Glymur) machines.
+#
+# Unblocks full SoC deep sleep (APSS + CXSD + AOSD + DDR collapse) and clean
+# Wi-Fi/Bluetooth/USB resume across s2idle without board-specific hardcoding:
+#   - Qualcomm PCIe Wi-Fi endpoints (vendor 0x17cb, class 0x028000) and their
+#     parent root ports: keep power/wakeup disabled so dw_pcie_suspend_noirq()
+#     power-cycles WL_EN via pci_pwrctrl across CX collapse instead of setting
+#     skip_pwrctrl_off=true.
+#   - Qualcomm USB DWC3 controllers (dwc3-qcom) and any child xHCI hosts
+#     (xhci-hcd.*): disable wakeup across s2idle so dwc3_core_exit() powers
+#     down all USB PHYs instead of holding bi_tcxo / xo.lvl active and xHCI
+#     suspends cleanly for controller power-off across CX collapse; restore
+#     only those previously "enabled".
+#   - Bluetooth UART (hci_qca): record the rfkill IDs of currently unblocked
+#     Bluetooth adapters, soft-block only those while asleep, and wait for
+#     their platform UART controller to runtime-suspend so hci_qca releases
+#     its QUP clock -> bi_tcxo before s2idle starts; unblock only those
+#     recorded IDs on resume.
+
+set -euo pipefail
+
+sysfs=${OMARCHY_GLYMUR_SLEEP_SYSFS:-/sys}
+run_dir=${OMARCHY_GLYMUR_SLEEP_RUN_DIR:-/run}
+rfkill_bin=${OMARCHY_GLYMUR_SLEEP_RFKILL:-/usr/bin/rfkill}
+bt_wait_ms=${OMARCHY_GLYMUR_SLEEP_BT_WAIT_MS:-3000}
+bt_poll_ms=${OMARCHY_GLYMUR_SLEEP_BT_POLL_MS:-50}
+bt_settle=${OMARCHY_GLYMUR_SLEEP_BT_SETTLE:-0.5}
+
+compat_file="$sysfs/firmware/devicetree/base/compatible"
+if [[ ! -r $compat_file ]] || ! grep -qzaFx 'qcom,glymur' "$compat_file"; then
+  exit 0
+fi
+
+case "${2:-}" in
+  suspend|hybrid-sleep|suspend-then-hibernate) ;;
+  *) exit 0 ;;
+esac
+
+state_usb="$run_dir/omarchy-glymur-sleep-usb"
+state_bt="$run_dir/omarchy-glymur-sleep-bt"
+
+write_sysfs() {
+  local path=$1 value=$2
+  if [[ -w $path ]]; then
+    printf '%s\n' "$value" >"$path" 2>/dev/null || true
+  fi
+}
+
+append_unique() {
+  local file=$1 value=$2
+  if [[ ! -f $file ]] || ! grep -qxF "$value" "$file"; then
+    printf '%s\n' "$value" >>"$file"
+  fi
+}
+
+discover_bt_uarts() {
+  local hci cur sub status_file seen=""
+  for hci in "$sysfs/class/bluetooth"/hci*; do
+    [[ -e $hci/device ]] || continue
+    cur=$(readlink -f "$hci/device" 2>/dev/null) || continue
+    while [[ $cur != "/" && $cur != "$sysfs" && -n $cur ]]; do
+      if [[ -L $cur/subsystem ]]; then
+        sub=$(basename "$(readlink -f "$cur/subsystem" 2>/dev/null)" 2>/dev/null || true)
+        if [[ $sub == "platform" && -r $cur/power/runtime_status ]]; then
+          status_file="$cur/power/runtime_status"
+          if [[ $seen != *"|$status_file|"* ]]; then
+            printf '%s\n' "$status_file"
+            seen="${seen}|$status_file|"
+          fi
+          break
+        fi
+      fi
+      cur=${cur%/*}
+    done
+  done
+
+  if [[ -z $seen && -r "$sysfs/bus/platform/devices/a98000.serial/power/runtime_status" ]]; then
+    printf '%s\n' "$sysfs/bus/platform/devices/a98000.serial/power/runtime_status"
+  fi
+}
+
+wait_for_bt_uarts_suspend() {
+  local -a uarts=("$@")
+  local waited_ms=0 poll_s status_file status all_suspended
+
+  if (( ${#uarts[@]} == 0 )); then
+    sleep "$bt_settle"
+    return 0
+  fi
+
+  poll_s=$(awk -v ms="$bt_poll_ms" 'BEGIN { printf "%.3f", ms / 1000 }')
+  while (( waited_ms < bt_wait_ms )); do
+    all_suspended=1
+    for status_file in "${uarts[@]}"; do
+      [[ -r $status_file ]] || continue
+      read -r status <"$status_file" || continue
+      if [[ $status != "suspended" ]]; then
+        all_suspended=0
+        break
+      fi
+    done
+    if (( all_suspended == 1 )); then
+      return 0
+    fi
+    sleep "$poll_s"
+    waited_ms=$((waited_ms + bt_poll_ms))
+  done
+
+  echo "omarchy-qualcomm-glymur-sleep: Bluetooth UART stayed active after ${waited_ms} ms; CXSD/AOSD/DDR may not collapse" >&2
+}
+
+pre_suspend() {
+  local dev dev_name child target wakeup_file vendor class current id
+  local -a wakeup_targets=()
+  local -a bt_uarts=()
+  mkdir -p "$run_dir"
+
+  # Ensure Qualcomm PCIe Wi-Fi endpoints and their parent root ports keep
+  # wakeup disabled before CX collapse.
+  for dev in "$sysfs/bus/pci/devices"/*; do
+    [[ -r $dev/vendor && -r $dev/class ]] || continue
+    read -r vendor <"$dev/vendor" || continue
+    read -r class <"$dev/class" || continue
+    if [[ $vendor == "0x17cb" && $class == "0x028000" ]]; then
+      write_sysfs "$dev/power/wakeup" disabled
+      write_sysfs "$dev/../power/wakeup" disabled
+    fi
+  done
+
+  # Record and disable wakeup on all Qualcomm DWC3 USB host controllers and
+  # any child xhci-hcd devices so their PHYs power off and xHCI suspends
+  # cleanly for controller power-off across CX collapse.
+  for dev in "$sysfs/bus/platform/drivers/dwc3-qcom"/*; do
+    [[ -d $dev && -r $dev/power/wakeup ]] || continue
+    dev_name=$(basename "$dev")
+    wakeup_targets+=("$dev_name")
+    for child in "$dev"/xhci-hcd.*; do
+      [[ -d $child ]] || continue
+      wakeup_targets+=("$dev_name/${child##*/}")
+    done
+  done
+  for target in "${wakeup_targets[@]}"; do
+    wakeup_file="$sysfs/bus/platform/devices/$target/power/wakeup"
+    [[ -r $wakeup_file && -w $wakeup_file ]] || continue
+    read -r current <"$wakeup_file" || continue
+    if [[ $current == "enabled" ]]; then
+      write_sysfs "$wakeup_file" disabled
+      append_unique "$state_usb" "$target"
+    fi
+  done
+
+  # Discover BT UART platform controllers before blocking Bluetooth.
+  while IFS= read -r target; do
+    [[ -n $target ]] && bt_uarts+=("$target")
+  done < <(discover_bt_uarts)
+
+  # Record and soft-block only currently unblocked Bluetooth adapters so the
+  # Bluetooth UART releases bi_tcxo without re-enabling user-disabled adapters
+  # on resume.
+  local blocked_bt=0
+  if [[ -x $rfkill_bin ]]; then
+    while IFS= read -r id; do
+      [[ -n $id ]] || continue
+      append_unique "$state_bt" "$id"
+      "$rfkill_bin" block "$id" 2>/dev/null || true
+      blocked_bt=1
+    done < <(LC_ALL=C "$rfkill_bin" -n -o ID,TYPE,SOFT 2>/dev/null |
+      awk '$2 == "bluetooth" && $3 == "unblocked" { print $1 }')
+  fi
+
+  if (( blocked_bt == 1 )); then
+    wait_for_bt_uarts_suspend "${bt_uarts[@]}"
+  fi
+}
+
+post_resume() {
+  local dev id
+
+  # Restore USB wakeup on controllers we disabled before suspend.
+  if [[ -r $state_usb ]]; then
+    while IFS= read -r dev; do
+      [[ -n $dev ]] || continue
+      write_sysfs "$sysfs/bus/platform/devices/$dev/power/wakeup" enabled
+    done <"$state_usb"
+    rm -f "$state_usb"
+  fi
+
+  # Unblock only the Bluetooth adapter IDs we soft-blocked before suspend.
+  if [[ -r $state_bt ]]; then
+    if [[ -x $rfkill_bin ]]; then
+      while IFS= read -r id; do
+        [[ -n $id ]] || continue
+        "$rfkill_bin" unblock "$id" 2>/dev/null || true
+      done <"$state_bt"
+    fi
+    rm -f "$state_bt"
+  fi
+}
+
+case "${1:-}" in
+  pre) pre_suspend ;;
+  post) post_resume ;;
+esac
