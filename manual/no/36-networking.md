@@ -1,37 +1,37 @@
 # Nettverk
 
-For å komme på Wi-Fi klikker du på nettverksikonet i [topplinjen](09-the-top-bar.md) eller trykker på `Super + Ctrl + N`. Det panelet søker etter Wi-Fi-nettverk, viser signalstyrke og kobler til. Ethernet trenger ikke noe som helst: koble det til, så virker det.
+For å komme på Wi-Fi klikker du på nettverksikonet i [topplinjen](09-the-top-bar.md) eller trykker `Super + Ctrl + N`. Det panelet søker etter Wi-Fi-nettverk, viser signalstyrke og kobler til. Ethernet trenger du ikke gjøre noe med i det hele tatt: Bare koble til kabelen, så virker det.
 
-Hvis du heller vil bli i terminalen, gir `nmtui` deg de samme kontrollene, og det finnes også en kommandogruppe, `omarchy network`, som er omtalt [nedenfor](#networking-from-the-terminal). Bak alt sammen ligger NetworkManager, den vanlige nettverkstjenesten på Linux.
+Hvis du heller vil bli i terminalen, gir `nmtui` deg de samme kontrollene, og det finnes også en kommandogruppe, `omarchy network`, som er omtalt [nedenfor](#networking-from-the-terminal). Bak det hele står NetworkManager, den vanlige nettverkstjenesten på Linux.
 
-## Slik logger du på Wi-Fi på hoteller og flyplasser
+## Logge på Wi-Fi på hotell og flyplass
 
-Hoteller, flyplasser og kaféer lar deg ofte bli med på Wi-Fi-nettverket deres, men blokkerer internett til du har logget på eller godtatt vilkårene deres på en nettside. Omarchy merker når et nettverk gjør dette.
+Hoteller, flyplasser og kaféer lar deg ofte bli med på Wi-Fi-et deres, men blokkerer internett til du har logget på eller godtatt vilkårene deres på en nettside. Omarchy oppdager når et nettverk gjør dette.
 
 1. Koble til nettverket som vanlig fra nettverkspanelet (`Super + Ctrl + N`).
-2. Nettverket er merket _Pålogging kreves_, og panelet viser en knapp med teksten _Logg på nettverket_. Klikk på den.
-3. Påloggingssiden til nettverket åpnes i et lite flytende vindu. Logg på eller godta vilkårene.
+2. Nettverket er merket _Innlogging kreves_, og panelet viser en knapp med _Logg på nettverk_. Klikk på den.
+3. Innloggingssiden til nettverket åpnes i et lite flytende vindu. Logg på eller godta vilkårene.
 4. Vinduet lukker seg av seg selv når du er på nett.
 
-Hvis du bruker en [Tailscale](#tailscale)-utgangnode, setter Omarchy den på pause mens du logger på, ettersom påloggingssiden ikke kan nås gjennom tunnelen, og slår den samme utgangsnoden på igjen når du er på nett. Et varsel forteller deg når det gjør begge deler.
+Hvis du bruker en utgangsnode i [Tailscale](#tailscale), setter Omarchy den på pause mens du logger på, siden innloggingssiden ikke kan nås gjennom tunnelen, og slår den samme utgangsnoden på igjen når du er på nett. Et varsel forteller deg når den gjør begge deler.
 
-Hvis panelet i stedet sier _Begrenset internettilgang_, har nettverket ingen påloggingsside å tilby. Det er tilkoblet, men internett bak det svarer ikke.
+Hvis panelet i stedet sier _Begrenset internettilgang_, har nettverket ingen innloggingsside å tilby. Det er tilkoblet, men internett bak det svarer ikke.
 
-## Slik deler du Wi-Fi-en din
+## Dele Wi-Fi-et ditt
 
-I stedet for å lese et langt passord høyt kjører du _Oppsett > Nettverk > QR-kode_ i Omarchy-menyen (`Super + Space`) mens du er på Wi-Fi. Det setter en QR-kode på skjermen som et hvilket som helst telefonkamera kan skanne for å bli med. Det er en av de tingene du kommer til å bruke mer enn du skulle tro, når du først vet at den er der.
+I stedet for å lese et langt passord høyt kan du kjøre _Oppsett > Nettverk > QR-kode_ i Omarchy-menyen (`Super + Space`) mens du er på Wi-Fi. Da får du opp en QR-kode på skjermen som et hvilket som helst mobilkamera kan skanne for å bli med. Det er en av de tingene du kommer til å bruke mer enn du skulle tro, når du først vet at den er der.
 
 Hvis du faktisk trenger selve passordet, skriver `omarchy network password <interface>` det ut.
 
 ## Wi-Fi på jobb og universitet
 
-For eduroam eller Wi-Fi på jobben følger du institusjonens oppsettinstruksjoner for Linux. Bruk tilkoblingsprofilen den oppgir, eller konfigurer autentiseringsmetoden, det klarerte sertifikatet og servernavnet den angir, i NetworkManager.
+For eduroam eller Wi-Fi på jobb følger du Linux-instruksjonene for oppsett fra institusjonen din. Bruk tilkoblingsprofilen den oppgir, eller konfigurer autentiseringsmetoden, det klarerte sertifikatet og servernavnet den oppgir, i NetworkManager.
 
-Nettverkspanelet i Omarchy og Wi-Fi-kommandoen i det kan opprette en PEAP/MSCHAPv2-profil fra et brukernavn og en passordfrase. Begge lar innstillingene for serversertifikat stå tomme, så datamaskinen din kan ikke verifisere at nettverket tilhører institusjonen din.
+Nettverkspanelet i Omarchy og Wi-Fi-kommandoen til Omarchy kan opprette en PEAP/MSCHAPv2-profil fra et brukernavn og en passfrase. Begge lar innstillingene for serversertifikat stå tomme, så datamaskinen din ikke kan kontrollere at nettverket tilhører institusjonen din.
 
 ## Skjulte nettverk
 
-Et nettverk som ikke kringkaster navnet sitt, vil ikke stå på listen, så du blir med på det ved navn fra terminalen:
+Et nettverk som ikke kringkaster navnet sitt, vil ikke stå i listen, så du blir med på det ved navn fra terminalen:
 
 ```
 nmcli --ask device wifi connect "Basement" hidden yes
@@ -41,7 +41,7 @@ Hvis du blir bedt om det, skriver du inn Wi-Fi-passordet. NetworkManager lagrer 
 
 ## En statisk IP på Ethernet
 
-Ethernet får adressen automatisk. Hvis du trenger en fast en, for eksempel til en server eller et nettverk uten DHCP, setter du den fra terminalen:
+Ethernet får adressen sin automatisk. Hvis du trenger en fast adresse, for eksempel til en server eller et nettverk uten DHCP, setter du den fra terminalen:
 
 ```
 omarchy network ethernet static 192.168.1.50/24 --gateway 192.168.1.1 --dns 1.1.1.1
@@ -51,7 +51,7 @@ omarchy network ethernet static 192.168.1.50/24 --gateway 192.168.1.1 --dns 1.1.
 
 ## Nettverk fra terminalen
 
-Alt nettverkspanelet gjør, har en kommando, og det er også det agenten din bruker:
+Alt nettverkspanelet gjør, finnes som en kommando, og det er også den agenten din bruker:
 
 | Kommando | Hva den gjør |
 | --- | --- |
@@ -64,25 +64,25 @@ Alt nettverkspanelet gjør, har en kommando, og det er også det agenten din bru
 | `omarchy network ethernet status` | Kablede grensesnitt, koblingshastighet og IP |
 | `omarchy network ethernet static`, `dhcp` | Fast eller automatisk adresse |
 
-Legg til `--json` på de fleste av dem for å få utdata et skript kan lese.
+Legg til `--json` på de fleste av dem for å få utdata som et skript kan lese.
 
 ## DNS
 
 Omarchy bruker den DNS-en nettverket ditt deler ut over DHCP. Du kan overstyre det for hele maskinen under _Oppsett > Nettverk > DNS_, der Cloudflare og Google er ett klikk unna. Velg _Egendefinert_ for å skrive inn dine egne servere.
 
-Fra terminalen skriver `omarchy dns` ut gjeldende leverandør, og `omarchy dns Cloudflare` setter en.
+Fra terminalen skriver `omarchy dns` ut gjeldende leverandør, og `omarchy dns Cloudflare` setter en leverandør.
 
-## Slik låser du Wi-Fi-båndet
+## Låse Wi-Fi-båndet
 
-Hvis ruteren din legger 2.4GHz, 5GHz og 6GHz på samme nettverksnavn, henger den bærbare datamaskinen din seg noen ganger fast på det trege. `omarchy network band` viser hvilket bånd du er på, og `omarchy network band 5` låser det. Bruk `auto` for å la den velge igjen.
+Hvis ruteren din legger 2,4 GHz, 5 GHz og 6 GHz på samme nettverksnavn, kommer den bærbare datamaskinen din noen ganger til å henge fast på det trege båndet. `omarchy network band` viser hvilket bånd du er på, og `omarchy network band 5` låser det. Bruk `auto` for å la den velge igjen.
 
-Dette låser båndet i stedet for et bestemt tilgangspunkt, så du fortsetter å roame mellom AP-er som vanlig.
+Dette låser båndet i stedet for et bestemt tilgangspunkt, så du fortsetter å veksle mellom tilgangspunkter som vanlig.
 
 ## Hvor raskt er det?
 
-_Utløser > Hastighetstest > Test av nettverkshastighet_ måler den faktiske opp- og nedhastigheten din med et par urskiver. Fra terminalen er det `omarchy network speedtest down` eller `up`. Den måler mot Omarchys egen tjeneste og teller bare sine egne testoverføringer, så andre nedlastinger som kjører samtidig, kan gjøre resultatet tregere, men blir ikke lagt til i det. (Det ligger en hastighetstest for disk ved siden av den i den menyen, hvis du tester den andre flaskehalsen.)
+_Utløser > Hastighetstest > Nettverkshastighetstest_ måler den faktiske hastigheten din opp og ned med et par visere. Fra terminalen er det `omarchy network speedtest down` eller `up`. Den måler mot Omarchys egen tjeneste og teller bare sine egne testoverføringer, så andre nedlastinger som kjører samtidig, kan gjøre resultatet tregere, men blir ikke lagt til i det. (Det ligger en diskhastighetstest ved siden av den i den menyen, hvis du tester den andre flaskehalsen.)
 
-## Slik gir du datamaskinen et nytt navn
+## Endre navn på datamaskinen din
 
 Navnet på datamaskinen din er det andre maskiner ser på nettverket og i Tailscale. Du valgte det under oppsettet, og du endrer det med _Oppsett > Nettverk > Vertsnavn_ i Omarchy-menyen, eller `omarchy setup hostname workshop` i en terminal.
 
@@ -90,44 +90,44 @@ Et navn kan bruke bokstaver, tall og bindestreker, opptil 63 tegn, og kan ikke s
 
 ## Brannmuren
 
-Brannmuren er på som standard og blokkerer all innkommende trafikk, med ett unntak: port 53317, så fildeling med LocalSend (se [GUI-er](20-guis.md)) virker rett ut av boksen.
+Brannmuren er på som standard og blokkerer all innkommende trafikk, med ett unntak: port 53317, så LocalSend-fildeling (se [GUIs](20-guis.md)) virker rett ut av boksen.
 
-SSH, for å logge på denne maskinen eksternt, er av til du slår det på med _Oppsett > Sikkerhet > SSH > Tillat SSH-innlogging_, som starter tjenesten, åpner port 22 med hastighetsbegrensning mot brute force og autoriserer en nøkkel. Docker er også låst ned, så containere ikke kan eksponere seg selv for verden ved et uhell. Se [sikkerhet](49-security.md#the-firewall) for hele historien.
+SSH, for å logge på denne maskinen eksternt, er av til du slår det på med _Oppsett > Sikkerhet > SSH > Tillat SSH-innlogging_, som starter tjenesten, åpner port 22 med hastighetsbegrensning mot brute force, og godkjenner en nøkkel. Docker er også låst ned, så containere ikke ved et uhell kan eksponere seg for verden. Se [sikkerhet](49-security.md#the-firewall) for hele historien.
 
 ## Tailscale
 
 [Tailscale](https://tailscale.com/) er et mesh-VPN som gjør det enkelt og sikkert å nå alle datamaskinene og serverne dine over internett. Installer det med _Installer > Tjeneste > Tailscale_.
 
-Det gir deg et Tailscale-panel i topplinjen, som kobler til og fra tailnet-et ditt (Tailscales navn på det private nettverket ditt av maskiner), bytter konto og velger en utgangnode. Både dine egne maskiner og Mullvad-regioner vises på den listen.
+Da får du et Tailscale-panel i topplinjen, som kobler tailnet-et ditt (Tailscales navn på det private nettverket ditt av maskiner) til og fra, bytter kontoer og velger en utgangsnode. Både dine egne maskiner og Mullvad-regioner dukker opp i den listen.
 
-Panelet lar deg også bla gjennom maskinene dine, og det er der Taildrop, Tailscales funksjon for å sende filer, bor:
+Panelet lar deg også bla gjennom maskinene dine, og det er der Taildrop, fildelingen i Tailscale, bor:
 
 | Tast | På den valgte maskinen |
 | --- | --- |
-| `s` | Send den filer |
+| `s` | Send filer til den |
 | `c` | Kopier IP-en dens |
 | `n` | Kopier navnet dens |
 | `d` | Kopier det fulle DNS-navnet dens |
 
-Terminalekvivalenten er `omarchy tailscale send <machine> [file...]`. Filer som sendes til deg, lander automatisk i `~/Downloads`, og varselet som melder om at noe har kommet, venter til du klikker det åpent eller avviser det, så en fil som dukker opp mens du er borte, fortsatt er der når du kommer tilbake.
+Tilsvarende i terminalen er `omarchy tailscale send <machine> [file...]`. Filer som sendes til deg, havner automatisk i `~/Downloads`, og varselet som kunngjør at noe har kommet, venter til du klikker det åpent eller avviser det, så en fil som dukker opp mens du er borte, fortsatt er der når du kommer tilbake.
 
-Når du installerer det, legges det også til en webapp for administrasjonskonsollen til Tailscale.
+Når du installerer det, får du også en webapp for administrasjonskonsollen til Tailscale.
 
-### Slik når du et annet tailnet
+### Nå et annet tailnet
 
-Tailscale er på ett tailnet om gangen, så for å nå jobmaskiner fra hjemme-tailnet-et ditt må du bytte frem og tilbake. En bro sparer deg for det. Velg den andre tilkoblingen i Tailscale-panelet og trykk på `b` (eller broknappen i det), logg på den i nettleseren, så svarer maskinene i det over ssh på `<machine>.<tailnet>.local` mens Tailscale blir der den er:
+Tailscale er på ett tailnet om gangen, så for å nå jobbmaskiner fra tailnet-et hjemme må du bytte frem og tilbake. En bro sparer deg for det. Velg den andre tilkoblingen i Tailscale-panelet og trykk `b` (eller broknappen til tilkoblingen), logg på den i nettleseren, og maskinene dens svarer over ssh på `<machine>.<tailnet>.local` mens Tailscale blir der den er:
 
 ```
 ssh server.example.com.local
 ```
 
-Det dekker alt som går gjennom ssh, som git, rsync, scp og eksterne terminaler. Nettstedene i det åpnes i Chromium, Chrome og Brave under sine egne navn, som `https://server.example.com` eller `ts.net`-navnet til maskinen, når nettleseren starter på nytt etter broopprettelsen, noe Omarchy tilbyr å gjøre for deg. Mens broen er nede, kobler de nettstedene seg til direkte, så de fortsatt åpnes når Tailscale selv er på det tailnet-et. Broen dukker opp i det andre tailnet-et som en maskin for seg selv, oppkalt etter denne med `-bridge` på slutten, og den starter igjen ved hver innlogging til du trykker på `b` en gang til. Det logger den ut, noe som etterlater den på maskinlisten til det andre tailnet-et som frakoblet til noen fjerner den i administrasjonskonsollen. Maskinene i det dukker også opp under Maskiner i panelet, med navnet ssh når dem på, og Taildrop virker begge veier med dine egne enheter der: send dem filer fra panelet, og det de sender til broen, lander i `~/Downloads` som alt annet. Terminalekvivalenten er `omarchy tailscale bridge add|remove|list`.
+Det dekker alt som går gjennom ssh, som git, rsync, scp og eksterne terminaler. Git-remoter som `https://server.example.com/app.git` virker også, på standardporten. Nettstedene dens åpnes i Chromium, Chrome og Brave med sine egne navn, som `https://server.example.com` eller `ts.net`-navnet til maskinen, når nettleseren starter på nytt etter broopprettelsen, noe Omarchy tilbyr å gjøre for deg. Mens broen er nede, kobler de nettstedene seg til direkte, så de fortsatt åpnes når Tailscale selv er på det tailnet-et. Broen dukker opp i det andre tailnet-et som en egen maskin, oppkalt etter denne maskinen med `-bridge` på slutten, og den starter igjen ved hver innlogging til du trykker `b` en gang til. Da logges den ut, noe som etterlater den i maskinlisten til det andre tailnet-et som frakoblet til noen fjerner den i administrasjonskonsollen. Maskinene dens dukker også opp under Maskiner i panelet, med navnet ssh når dem på, og Taildrop virker med dine egne enheter der i begge retninger: Send dem filer fra panelet, og det de sender til broen, havner i `~/Downloads` som alt annet. Tilsvarende i terminalen er `omarchy tailscale bridge add|remove|list`.
 
 ## Andre VPN-er
 
-Tailscale og NordVPN har installasjonsprogrammer under _Installer > Tjeneste_ (se [kommersielle apper og tjenester](22-commercial-apps-services.md)). For en VPN arbeidsgiveren eller leverandøren din gir deg som en konfigurasjonsfil, bruker du NetworkManager direkte fra terminalen. Nettverkspanelet viser ikke VPN-tilkoblinger, så å slå dem på og av skjer der også.
+Tailscale og NordVPN har installasjonsprogrammer under _Installer > Tjeneste_ (se [kommersielle apper og tjenester](22-commercial-apps-services.md)). For et VPN som arbeidsgiveren eller leverandøren din gir deg som en konfigurasjonsfil, bruker du NetworkManager direkte fra terminalen. Nettverkspanelet viser ikke VPN-tilkoblinger, så det å slå dem på og av skjer også der.
 
-**WireGuard** trenger ikke noe installert. Med `.conf`-filen du fikk:
+**WireGuard** trenger ingenting installert. Med `.conf`-filen du fikk:
 
 ```
 nmcli connection import type wireguard file ~/Downloads/work.conf
@@ -135,9 +135,9 @@ nmcli connection up work
 nmcli connection down work
 ```
 
-Tilkoblingen er oppkalt etter filen. NetworkManager aktiverer automatisk tilkobling for den importerte tunnelen. For en tilkobling du vil starte for hånd, kjører du `nmcli connection modify work connection.autoconnect no`. Hold den opprinnelige konfigurasjonsfilen privat, fordi den inneholder den private nøkkelen din.
+Tilkoblingen er oppkalt etter filen. NetworkManager slår på automatisk tilkobling for den importerte tunnelen. For en tilkobling du vil starte for hånd, kjører du `nmcli connection modify work connection.autoconnect no`. Hold den opprinnelige konfigurasjonsfilen privat fordi den inneholder den private nøkkelen din.
 
-**OpenVPN** trenger først programtillegget til NetworkManager, som ikke er forhåndsinstallert:
+**OpenVPN** trenger først plugin-en til NetworkManager, som ikke er forhåndsinstallert:
 
 ```
 omarchy pkg add networkmanager-openvpn
@@ -145,10 +145,10 @@ nmcli connection import type openvpn file ~/Downloads/work.ovpn
 nmcli --ask connection up work
 ```
 
-`--ask` ber om brukernavn og passord hvis VPN-et vil ha dem. `nmtui` kan også slå begge typene på og av, under _Aktiver en tilkobling_.
+`--ask` ber om brukernavnet og passordet hvis VPN-et vil ha dem. `nmtui` kan også slå begge typer på og av, under _Aktiver en tilkobling_.
 
 ## Når det slutter å virke
 
-Før du starter på nytt, prøver du å starte den delen som krangler, på nytt for seg selv: _Oppdater > Maskinvare > Wi-Fi_ i Omarchy-menyen. Se [feilsøking](50-troubleshooting.md#wi-fi-bluetooth-audio-or-the-trackpad-just-stopped-working).
+Før du starter på nytt, kan du prøve å starte den delen som krangler, på nytt for seg selv: _Oppdater > Maskinvare > Wi-Fi_ i Omarchy-menyen. Se [feilsøking](50-troubleshooting.md#wi-fi-bluetooth-audio-or-the-trackpad-just-stopped-working).
 
-For å sjekke om Wi-Fi- og Bluetooth-maskinvaren virker i det hele tatt kjører du `omarchy rollcall`. Se [virker all maskinvaren min?](50-troubleshooting.md#is-all-my-hardware-working).
+For å sjekke om Wi-Fi- og Bluetooth-maskinvaren virker i det hele tatt, kjører du `omarchy rollcall`. Se [virker all maskinvaren min?](50-troubleshooting.md#is-all-my-hardware-working).
