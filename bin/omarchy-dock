@@ -98,24 +98,9 @@ cmd_pinned() {
     --argjson ids "$(printf '%s\n' "${ids[@]}" | jq -R . | jq -s .)"
 }
 
-desktop_entry_installed() {
-  local data_dir data_dirs
-  IFS=: read -ra data_dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-  for data_dir in "${data_dirs[@]}"; do
-    [[ -f $data_dir/applications/$1.desktop ]] && return 0
-  done
-  return 1
-}
-
-# A desktop id is given with or without ".desktop", which is dropped, except
-# from an id that ends in ".desktop" itself: Telegram's is org.telegram.desktop,
-# from org.telegram.desktop.desktop.
 desktop_id() {
   (( $# == 1 )) || fail "takes a single desktop id"
-  local id=$1
-  if [[ $id == *.desktop ]] && ! desktop_entry_installed "$id"; then
-    id=${id%.desktop}
-  fi
+  local id="${1%.desktop}"
   [[ -n $id ]] || fail "desktop id must not be empty"
   printf '%s\n' "$id"
 }

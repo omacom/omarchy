@@ -49,7 +49,7 @@ Item {
   // defaults, take over from the session's order.
   property var pendingPins: null
   onDockConfigChanged: {
-    if (!pendingPins && !DockModel.orderKeepsPins(order, DockModel.pinnedIds(dockConfig, defaultDockConfig))) order = []
+    if (!pendingPins && !DockModel.orderKeepsPins(order, DockModel.pinnedIds(dockConfig, defaultDockConfig, root.installed))) order = []
     pendingPins = null
   }
 
@@ -90,7 +90,7 @@ Item {
   // out until it is. Windows are matched to the desktop entry that claims them.
   readonly property var items: {
     var appsRevision = DesktopEntries.applications.values.length
-    var pinned = (root.pendingPins || DockModel.pinnedIds(dockConfig, defaultDockConfig)).filter(function(id) {
+    var pinned = (root.pendingPins || DockModel.pinnedIds(dockConfig, defaultDockConfig, root.installed)).filter(function(id) {
       return !!DesktopEntries.byId(id)
     })
 
@@ -307,7 +307,14 @@ Item {
     if (appGrid.opened) appGrid.close()
   }
 
-  readonly property var pinnedKeys: root.pendingPins || DockModel.pinnedIds(root.dockConfig, root.defaultDockConfig)
+  readonly property var pinnedKeys: {
+    var appsRevision = DesktopEntries.applications.values.length
+    return root.pendingPins || DockModel.pinnedIds(root.dockConfig, root.defaultDockConfig, root.installed)
+  }
+
+  function installed(id) {
+    return !!DesktopEntries.byId(id)
+  }
 
   function isPinned(key) {
     return root.pinnedKeys.indexOf(key) >= 0

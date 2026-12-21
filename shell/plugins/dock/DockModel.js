@@ -43,12 +43,17 @@ function normalizeId(value) {
   return id
 }
 
-function pinnedIds(dockConfig, defaultsConfig) {
+// Pins are saved without ".desktop", which also drops it from an id that ends
+// in it: Telegram's org.telegram.desktop is saved as org.telegram. installed(id)
+// tells whether an app has the id; when it doesn't, the one with ".desktop"
+// back on is the app the pin names.
+function pinnedIds(dockConfig, defaultsConfig, installed) {
   var source = dockConfig && Array.isArray(dockConfig.pinned) ? dockConfig.pinned
     : (defaultsConfig && Array.isArray(defaultsConfig.pinned) ? defaultsConfig.pinned : [])
   var ids = []
   for (var i = 0; i < source.length; i++) {
     var id = normalizeId(source[i])
+    if (id && installed && !installed(id) && installed(id + ".desktop")) id += ".desktop"
     if (id && ids.indexOf(id) === -1) ids.push(id)
   }
   return ids

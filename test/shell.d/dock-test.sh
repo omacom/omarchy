@@ -112,6 +112,10 @@ assertEqual(dock.claimingEntryId('org.omarchy.hey', terminalEntries), 'HEY TUI',
 assertEqual(dock.claimingEntryId('org.omarchy.agent', terminalEntries), '', 'dock leaves an app id no entry claims unclaimed')
 assertEqual(dock.claimingEntryId('Alacritty', terminalEntries), '', 'dock leaves a terminal of its own to its own entry')
 
+const installedIds = ['org.telegram.desktop', 'signal']
+const installed = id => installedIds.includes(id)
+assertDeepEqual(dock.pinnedIds({ pinned: ['org.telegram', 'signal.desktop', 'gone'] }, null, installed), ['org.telegram.desktop', 'signal', 'gone'], 'a pin saved without the .desktop its app id ends in names that app')
+
 const webAppEntries = [
   { id: 'Zoom', startupClass: 'chrome-app.zoom.us__wc_home-Default' },
   { id: 'HEY', startupClass: 'chrome-app.hey.com__-Default' }
@@ -381,14 +385,6 @@ jq -e '
 ' "$home/.config/omarchy/shell.json" >/dev/null ||
   fail "dock pins and unpins apps once each" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pins and unpins apps through omarchy-dock"
-
-mkdir -p "$home/.local/share/applications"
-touch "$home/.local/share/applications/com.example.Chat.desktop.desktop"
-XDG_DATA_HOME="$home/.local/share" omarchy_dock pin com.example.Chat.desktop >/dev/null
-jq -e '.dock.pinned[-1] == "com.example.Chat.desktop"' "$home/.config/omarchy/shell.json" >/dev/null ||
-  fail "dock keeps the .desktop an app's own id ends in" "$(cat "$home/.config/omarchy/shell.json")"
-XDG_DATA_HOME="$home/.local/share" omarchy_dock unpin com.example.Chat.desktop >/dev/null
-pass "dock pins an app whose id ends in .desktop, as Telegram's does"
 
 omarchy_dock pinned signal chromium.desktop signal >/dev/null
 [[ $(omarchy_dock pinned | paste -sd ' ') == "signal chromium" ]] ||
