@@ -1547,8 +1547,9 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
 // close corners where the cards say they are.
 function pointerScope(count = 3) {
   const s = newCapacityScope()
-  runIn(s, 'cardAt', 'notePointerClose', 'pointerGuarded', 'pointerClick')
+  runIn(s, 'cardAt', 'pointerPress', 'notePointerClose', 'pointerGuarded', 'pointerClick')
   Object.assign(s, { Gesture, clickGuard: 450, clickGuardRadius: 24, lastPointerClose: null, hoverX: -1, hoverY: -1,
+    pointerPressed: null, closePressKey: '',
     pointerIn: true, keyboardMode: false, stopKeyboard: () => {} })
   Object.assign(s.Qt, { LeftButton: 1, RightButton: 2, MiddleButton: 4 })
   s.admit(...Array.from({ length: count }, (_, i) => s.fakeNotification(i + 1, 'Card ' + (i + 1))))
@@ -1567,12 +1568,16 @@ function pointerScope(count = 3) {
   }
   s.relayout()
   s.retarget = () => s.relayout()
-  // A click as the deck routes it: the corner is the top-right 48x40 of a card.
-  s.click = (x, y, button = 1) => {
+  // A click as the deck routes it, pressed at `from` and let go at (x, y):
+  // the corner is the top-right 48x40 of a card.
+  const target = (x, y) => {
     const key = s.cardAt(x, y)
     const place = s.placements[key]
-    const onClose = !!place && x >= 380 - 48 && y - place.y <= 40
-    return s.pointerClick(key, onClose, x, y, button)
+    return [key, !!place && x >= 380 - 48 && y - place.y <= 40]
+  }
+  s.click = (x, y, button = 1, from = [x, y]) => {
+    s.pointerPress(...target(...from), button)
+    return s.pointerClick(...target(x, y), x, y, button)
   }
   s.activated = []
   s.activate = key => { s.activated.push(key); s.closeToast(key, 'activated') }
@@ -1617,6 +1622,22 @@ function pointerScope(count = 3) {
   s.lastPointerClose.at -= 200
   assert.equal(s.click(355, 50), 'activated', '500ms after the close, though only 200ms after the ignored try')
   assert.deepEqual(s.activated, [second])
+}
+
+{ // A click ends where it began: pressed in a card's close corner and let go
+  // just below it, or the other way round, or on another card, it does nothing.
+  const s = pointerScope(2)
+  const [first, second] = s.toasts.rows.map(row => row.key)
+  assert.equal(s.click(370, 50, 1, [370, 12]), 'cancelled', 'pressed on the corner, let go on the body')
+  assert.equal(s.click(370, 12, 1, [370, 50]), 'cancelled', 'pressed on the body, let go on the corner')
+  assert.equal(s.click(200, 80, 1, [200, 30]), 'cancelled', 'let go on another card')
+  assert.ok(!s.leaving[first] && !s.leaving[second] && !s.activated.length, 'nothing closed or opened')
+  assert.equal(s.lastPointerClose, null, 'and nothing arms the guard')
+  // Moving within the corner still closes, and only a left press gives the face.
+  s.pointerPress(first, true, 2)
+  assert.equal(s.closePressKey, '')
+  assert.equal(s.click(370, 30, 1, [360, 12]), 'dismissed')
+  assert.equal(s.closePressKey, first)
 }
 
 { // Right and middle clicks close whatever is under them; a card's own buttons

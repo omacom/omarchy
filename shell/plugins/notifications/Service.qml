@@ -456,9 +456,16 @@ Item {
   readonly property real clickGuardRadius: Style.space(24)
   property var lastPointerClose: null
   property string closePressKey: ""   // the card whose close corner is held down
+  property var pointerPressed: null   // where the deck's press began: { key, close }
 
   function cardAt(x, y) {
     return Gesture.keyAt(placements, x, y, layout.width, Style.space(58), notificationWidth)
+  }
+
+  // A press on the deck, on the card `key`, in its close corner or not.
+  function pointerPress(key, onClose, button) {
+    pointerPressed = { key: key || "", close: !!onClose }
+    closePressKey = button === Qt.LeftButton && onClose ? key : ""
   }
 
   function notePointerClose(x, y) {
@@ -473,6 +480,11 @@ Item {
   // A click at (x, y) in deck coordinates on the card `key` that is, or is
   // about to be, there; `onClose` when it fell in that card's close corner.
   function pointerClick(key, onClose, x, y, button) {
+    // A click ends where it began, as a button's does: let go off the card,
+    // or off the corner, that it pressed, it does nothing.
+    var pressed = pointerPressed
+    pointerPressed = null
+    if (pressed && (pressed.key !== (key || "") || pressed.close !== !!onClose)) return "cancelled"
     if (!key || rowIndexFor(key) < 0 || leaving[key]) return "none"
     stopKeyboard()
     var guarded = Gesture.guarded(lastPointerClose, x, y, Date.now(), clickGuard, clickGuardRadius)
@@ -1827,14 +1839,18 @@ Item {
             id: clickArea
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-            // The close face gives while it is held down.
+            // The close face gives while it is held down, and the click
+            // counts only where the press began (pointerClick).
             onPressed: function(mouse) {
-              var key = mouse.button === Qt.LeftButton ? service.cardAt(mouse.x, mouse.y) : ""
+              var key = service.cardAt(mouse.x, mouse.y)
               var toast = deck.toastFor(key)
-              service.closePressKey = toast && toast.closeHitAt(mouse.x, mouse.y) ? key : ""
+              service.pointerPress(key, !!toast && toast.closeHitAt(mouse.x, mouse.y), mouse.button)
             }
             onReleased: service.closePressKey = ""
-            onCanceled: service.closePressKey = ""
+            onCanceled: {
+              service.closePressKey = ""
+              service.pointerPressed = null
+            }
             onClicked: function(mouse) {
               var key = service.cardAt(mouse.x, mouse.y)
               var toast = deck.toastFor(key)
