@@ -20,6 +20,7 @@ account_home_override=""
 account_home_overridden=false
 app_id="org.omarchy.agent"
 launch_dir=""
+launch_dir_arg_indices=()
 gui_prompt=""
 launch_args=("$@")
 
@@ -93,6 +94,7 @@ while (($#)); do
       ;;
     --dir)
       launch_dir=${2:?--dir needs a value}
+      launch_dir_arg_indices+=($(( ${#launch_args[@]} - $# + 1 )))
       shift 2
       ;;
     *)
@@ -127,15 +129,13 @@ if [[ -n $launch_dir ]]; then
     echo "Directory not found: $launch_dir" >&2
     exit 1
   fi
-  launch_dir=$(cd "$launch_dir" && pwd) || exit 1
-  for i in "${!launch_args[@]}"; do
-    if [[ ${launch_args[$i]} == "--dir" && $((i + 1)) -lt ${#launch_args[@]} ]]; then
-      launch_args[$((i + 1))]=$launch_dir
-    fi
+  launch_dir=$(CDPATH="" cd -- "$launch_dir" >/dev/null && pwd) || exit 1
+  for idx in "${launch_dir_arg_indices[@]}"; do
+    launch_args[$idx]=$launch_dir
   done
-  cd "$launch_dir" || exit 1
+  CDPATH="" cd -- "$launch_dir" || exit 1
 elif [[ $PWD == "$HOME" && -d $HOME/Work ]]; then
-  cd "$HOME/Work"
+  CDPATH="" cd -- "$HOME/Work"
 fi
 
 # --agent launches a given agent instead of the default: the panel's terminal
