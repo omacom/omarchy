@@ -386,18 +386,6 @@
   "trigger.capture.color": {
     "label": "Color"
   },
-  "trigger.capture.screenrecord.no-audio": {
-    "label": "With no audio"
-  },
-  "trigger.capture.screenrecord.desktop-audio": {
-    "label": "With desktop audio"
-  },
-  "trigger.capture.screenrecord.microphone": {
-    "label": "With desktop + microphone audio"
-  },
-  "trigger.capture.screenrecord.webcam": {
-    "label": "With desktop + microphone audio + webcam"
-  },
   "trigger.transcode": {
     "label": "Transcode"
   },

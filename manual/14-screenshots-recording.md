@@ -42,13 +42,13 @@ These bindings only exist while Omasnap is open, so they can't collide with anyt
 
 ## Screen recording
 
-`Alt + Print Screen` opens _Trigger > Capture > Screenrecord_, which asks what you want on the soundtrack: no audio, desktop audio, desktop plus microphone, or desktop plus microphone plus webcam. That last one only shows up if you actually have a camera plugged in. Pick one and Omarchy's recording picker lets you drag a region or click a window or monitor. To skip the menu and record with no audio right away, hit `Super + Shift + Ctrl + Alt + C`.
+`Alt + Print Screen` (or _Trigger > Capture > Screenrecord_) opens the floating screen-recording strip. Pick a target — _Region_ (`R`), _Screen_ (`F`), or _Portal_ (`P`) — and toggle _Desktop_ (`D`), _Mic_ (`M`), and _Camera_ (`C`) independently. Arming the microphone reveals a live level meter and lets you pick which input to record for that take (`Shift + M` cycles mics) without changing your system default; arming the camera lets you choose the device (`Shift + C`) and overlay size (`[` / `]`). Press `Return` to start (or `Shift + Return` to skip the 3-2-1 countdown on fullscreen recordings with mic or camera). To skip the strip and record with no audio right away, hit `Super + Shift + Ctrl + Alt + C`.
 
 The result is an MP4 in `~/Videos`, named `screenrecording-2026-08-13_14-22-05.mp4`. Set `OMARCHY_SCREENRECORD_DIR` to change that, but note that unlike the screenshot directory, this one has to exist already, or the recording refuses to start.
 
 Recording runs on gpu-screen-recorder, which encodes on the GPU at 60fps and falls back to the CPU if it has to. Anything larger than 4K is recorded at 4K, so the file plays everywhere. On GPUs it doesn't support, such as Apple Silicon's, Omarchy records with wf-recorder instead.
 
-While you're recording, a little indicator shows up in the top bar. Click it to stop. You can also stop with `Alt + Print Screen` again, or with the _Stop Screenrecording_ entry under _Trigger > Capture > Screenrecord_, which only appears while something is actually recording.
+While you're recording, a little indicator shows up in the top bar. Click it to stop. You can also stop with `Alt + Print Screen` again, or with the _Stop Screenrecording_ entry under _Trigger > Capture_, which only appears while something is actually recording.
 
 Stopping does a bit of tidying before it hands you the file: the first frame gets trimmed, and if there's audio, its loudness is evened out (to -14 LUFS) and the pop at the very start is muted out. Then a notification appears with a thumbnail from the recording. Choose _Open_ to play the file in Omaview, or _Cut_ to trim it in Omacut.
 

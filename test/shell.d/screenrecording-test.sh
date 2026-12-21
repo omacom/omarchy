@@ -915,3 +915,101 @@ if OMARCHY_PROC_ROOT="$fake_proc" "$ROOT/bin/omarchy-capture-screenrecording-pro
 fi
 pass "process helper verifies recorders directly via OMARCHY_PROC_ROOT"
 
+run_node_test <<'JS'
+const model = requireFromRoot('shell/plugins/screenrecord/ScreenrecordModel.js')
+
+// Prefs round-trip keeps target, audio, mic, and camera device/size while never
+// persisting or restoring an armed camera state.
+const serialized = model.serializePrefs({
+  targetMode: 'screen',
+  desktopAudio: false,
+  micAudio: true,
+  selectedMicName: 'alsa_input.usb-mic',
+  cameraEnabled: true,
+  cameraSize: 'large',
+  cameraDevice: '/dev/video2'
+})
+const parsed = model.parsePrefs(serialized)
+assertDeepEqual(parsed, {
+  targetMode: 'screen',
+  desktopAudio: false,
+  micAudio: true,
+  selectedMicName: 'alsa_input.usb-mic',
+  cameraSize: 'large',
+  cameraDevice: '/dev/video2'
+}, 'screenrecord prefs persist sticky settings without arming camera')
+assert(!('cameraEnabled' in parsed), 'screenrecord prefs never restore cameraEnabled')
+assertDeepEqual(model.parsePrefs('{bad json'), {}, 'screenrecord prefs ignore corrupt JSON')
+
+// Mic selection keeps a saved mic while connected and falls back cleanly when unplugged.
+assertEqual(
+  model.resolveSelectedMicName('alsa_input.usb-mic', ['alsa_input.builtin', 'alsa_input.usb-mic'], 'alsa_input.builtin'),
+  'alsa_input.usb-mic',
+  'screenrecord keeps a saved mic when still connected'
+)
+assertEqual(
+  model.resolveSelectedMicName('alsa_input.unplugged', ['alsa_input.builtin', 'alsa_input.usb-mic'], 'alsa_input.builtin'),
+  'alsa_input.builtin',
+  'screenrecord falls back to the default mic when a saved mic is disconnected'
+)
+assertEqual(
+  model.resolveSelectedMicName('', ['alsa_input.builtin'], 'alsa_input.builtin'),
+  'alsa_input.builtin',
+  'screenrecord defaults to the system default mic when none was picked'
+)
+
+// Command builder wires independent axes and per-recording mic device.
+assertDeepEqual(
+  model.buildRecorderCommand({
+    targetMode: 'screen',
+    desktopAudio: false,
+    micAudio: true,
+    micDevice: 'alsa_input.usb-mic',
+    cameraEnabled: true,
+    hasWebcams: true,
+    cameraDevice: '/dev/video2',
+    cameraSize: 'small'
+  }),
+  [
+    'omarchy-capture-screenrecording',
+    '--fullscreen',
+    '--with-microphone-audio',
+    '--microphone-device=alsa_input.usb-mic',
+    '--with-webcam',
+    '--webcam-device=/dev/video2',
+    '--webcam-size=small'
+  ],
+  'screenrecord builds mic-only + webcam + fullscreen command without desktop audio'
+)
+assertDeepEqual(
+  model.buildRecorderCommand({
+    targetMode: 'portal',
+    desktopAudio: true,
+    micAudio: false,
+    micDevice: 'alsa_input.usb-mic',
+    cameraEnabled: true,
+    hasWebcams: false,
+    cameraDevice: '/dev/video2',
+    cameraSize: 'medium'
+  }),
+  [
+    'env',
+    'OMARCHY_SCREENRECORD_USE_PORTAL=true',
+    'omarchy-capture-screenrecording',
+    '--with-desktop-audio'
+  ],
+  'screenrecord wraps portal capture and drops webcam flags when no webcam exists'
+)
+
+// Countdown triggers only on Screen + (Mic or Camera) unless explicitly skipped.
+assert(model.needsCountdown('screen', true, false, false), 'countdown runs for Screen + Mic')
+assert(model.needsCountdown('screen', false, true, false), 'countdown runs for Screen + Camera')
+assert(!model.needsCountdown('screen', false, false, false), 'countdown skips Screen without Mic or Camera')
+assert(!model.needsCountdown('region', true, true, false), 'countdown skips Region captures')
+assert(!model.needsCountdown('screen', true, true, true), 'Shift+Enter skips active countdown')
+
+// Contrast picker selects whichever surface token gives higher WCAG contrast against urgent.
+assertEqual(model.pickContrastIndex(0.35, 0.01, 0.70), 0, 'bright urgent on dark theme picks dark surface text')
+assertEqual(model.pickContrastIndex(0.10, 0.01, 0.70), 1, 'dark urgent on dark theme picks light surface text')
+assertEqual(model.pickContrastIndex(0.02, 1.00, 0.00), 0, 'dark monochrome urgent on light theme picks light surface text')
+JS
