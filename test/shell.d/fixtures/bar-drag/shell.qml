@@ -294,6 +294,41 @@ ShellRoot {
         root.bar.barHidden = false
       }, 400],
       [function() {
+        // Rapidly flipping across all four edges while transparent keeps both
+        // BarPanel and BarMistPanel mapped through horizontal/vertical
+        // transitions without Wayland zero-size protocol errors, and each
+        // settled edge still spans its full screen edge.
+        host.mutateShellConfig(function(config) {
+          config.bar.background = "none"
+          config.bar.position = "left"
+        })
+      }, 40],
+      [function() { host.mutateShellConfig(function(config) { config.bar.position = "bottom" }) }, 40],
+      [function() { host.mutateShellConfig(function(config) { config.bar.position = "right" }) }, 40],
+      [function() { host.mutateShellConfig(function(config) { config.bar.position = "top" }) }, 40],
+      [function() { host.mutateShellConfig(function(config) { config.bar.position = "left" }) }, 500],
+      [function() {
+        root.check(root.surface.settle === "" && root.surface.surfaceEdge === "left", "rapid flips settle on left: " + root.surface.settle + " " + root.surface.surfaceEdge)
+        root.check(root.surface.width === root.surface.thickness && root.surface.height >= root.surface.screen.height - 80, "left bar spans its full vertical edge: " + root.surface.width + "x" + root.surface.height + " on " + root.surface.screen.width + "x" + root.surface.screen.height)
+        host.mutateShellConfig(function(config) { config.bar.position = "bottom" })
+      }, 500],
+      [function() {
+        root.check(root.surface.settle === "" && root.surface.surfaceEdge === "bottom", "bottom edge settles after vertical bar: " + root.surface.settle + " " + root.surface.surfaceEdge)
+        root.check(root.surface.height === root.surface.thickness && root.surface.width >= root.surface.screen.width - 80, "bottom bar spans its full horizontal edge: " + root.surface.width + "x" + root.surface.height + " on " + root.surface.screen.width + "x" + root.surface.screen.height)
+        host.mutateShellConfig(function(config) { config.bar.position = "right" })
+      }, 500],
+      [function() {
+        root.check(root.surface.settle === "" && root.surface.surfaceEdge === "right", "right edge settles after bottom bar: " + root.surface.settle + " " + root.surface.surfaceEdge)
+        root.check(root.surface.width === root.surface.thickness && root.surface.height >= root.surface.screen.height - 80, "right bar spans its full vertical edge: " + root.surface.width + "x" + root.surface.height + " on " + root.surface.screen.width + "x" + root.surface.screen.height)
+        host.mutateShellConfig(function(config) {
+          config.bar.position = "top"
+          config.bar.background = "opaque"
+        })
+      }, 500],
+      [function() {
+        root.check(root.surface.settle === "" && root.surface.surfaceEdge === "top", "top edge settles after right bar: " + root.surface.settle + " " + root.surface.surfaceEdge)
+        root.check(root.surface.height === root.surface.thickness && root.surface.width >= root.surface.screen.width - 80, "top bar spans its full horizontal edge: " + root.surface.width + "x" + root.surface.height + " on " + root.surface.screen.width + "x" + root.surface.screen.height)
+
         // With its frames stopped, as on an output gone to sleep, a settle
         // still finishes, on its watchdog.
         root.settles = []
