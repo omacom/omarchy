@@ -113,6 +113,8 @@ done
 # silently, and the next privileged boundary must re-authenticate cleanly or
 # stop before running further steps.
 notify_log="$boundary_tmp/notifications"
+export SUDO_TEST_AUTH_TITLE
+SUDO_TEST_AUTH_TITLE=$(jq -er '."update.authExpiredTitle"' "$ROOT/default/i18n/en/cli.json")
 cat >"$SUDO_TEST_ROOT/bin/omarchy-notification-send" <<STUB
 #!/bin/bash
 printf '%s\n' "\$*" >>"$notify_log"
@@ -132,7 +134,7 @@ if [[ \${SUDO_TEST_DROP_CACHE:-0} == "1" ]]; then
   fi
   if [[ \${SUDO_TEST_WAIT_NOTIFY:-0} == "1" ]]; then
     waited=0
-    while ! grep -Fq "Update needs your password" "$notify_log" 2>/dev/null; do
+    while ! grep -Fq -- "\$SUDO_TEST_AUTH_TITLE" "$notify_log" 2>/dev/null; do
       (( waited < 200 )) || {
         : >"$boundary_tmp/wait-notify-timeout"
         echo "timed out waiting for background keepalive notification" >&2
@@ -287,7 +289,7 @@ set -euo pipefail
 printf 'step:omarchy-update-aur-pkgs %s\n' "\$*" >>"\$SUDO_TEST_LOG"
 /usr/bin/rm -f "\$SUDO_TEST_CACHE"
 waited=0
-while ! grep -Fq "Update needs your password" "$notify_log" 2>/dev/null; do
+while ! grep -Fq -- "\$SUDO_TEST_AUTH_TITLE" "$notify_log" 2>/dev/null; do
   (( waited < 200 )) || {
     : >"$boundary_tmp/wait-notify-timeout"
     echo "timed out waiting for background keepalive notification" >&2
