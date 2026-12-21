@@ -2682,17 +2682,30 @@ Item {
       return enabled && width > 0 && height > 0 ? targetAt(width / 2, height / 2) : null
     }
 
-    // The slot nearest (x, y), and the point moved onto that slot's edge.
+    // How far in from the edge to look for something that takes the click:
+    // a widget may leave a sliver of its own edge empty, as the workspaces
+    // widget does after its last button.
+    readonly property real reachIn: Style.space(4)
+
+    // The slot nearest (x, y), and the point moved onto that slot's edge, or
+    // as little further in as it takes to land on something that takes it.
     function landing(x, y) {
       if (!list) return null
       var p = list.mapFromItem(reach, x, y)
       var lx = Util.clamp(p.x, 0, Math.max(0, list.width - 1))
       var ly = Util.clamp(p.y, 0, Math.max(0, list.height - 1))
-      var slot = list.childAt(lx, ly)
-      // A spacer opened by a drag has no widget to press.
-      if (!slot || !("activeItem" in slot)) return null
-      var at = slot.mapFromItem(list, lx, ly)
-      return { slot: slot, x: at.x, y: at.y }
+      var inX = p.x < 0 ? 1 : (p.x > list.width - 1 ? -1 : 0)
+      var inY = p.y < 0 ? 1 : (p.y > list.height - 1 ? -1 : 0)
+      var steps = inX || inY ? Math.ceil(reachIn) : 0
+      for (var step = 0; step <= steps; step++) {
+        var sx = lx + inX * step, sy = ly + inY * step
+        var slot = list.childAt(sx, sy)
+        // A spacer opened by a drag has no widget to press.
+        if (!slot || !("activeItem" in slot)) continue
+        var at = slot.mapFromItem(list, sx, sy)
+        if (root.moduleClickTargetAt(slot, at.x, at.y)) return { slot: slot, x: at.x, y: at.y }
+      }
+      return null
     }
 
     function targetAt(x, y) {
