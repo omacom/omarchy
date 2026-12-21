@@ -94,15 +94,42 @@ fi
 # "pkg: /path exists in filesystem" is unowned; the same line plus "(owned by
 # x)" is not, so the end anchor takes only ours. -Qo re-checks the live database
 # before anything moves.
+filesystem_conflicts=$(grep -c ' exists in filesystem' "$errors" || true)
+((filesystem_conflicts)) || exit 1
+
 mapfile -t leftovers < <(
   grep -oP '^(omarchy(-dev|-settings|-settings-dev)?|linux-omarchy-dtbs): \K.+(?= exists in filesystem$)' "$errors" |
     while IFS= read -r path; do pacman -Qo "$path" &>/dev/null || echo "$path"; done
 )
-((${#leftovers[@]})) || exit 1
 
-# All of them or none: moving a subset leaves the retry blocked by the rest, and
-# the moved files inactive for nothing.
-((${#leftovers[@]} == $(grep -c ' exists in filesystem' "$errors"))) || exit 1
+if ((${#leftovers[@]})); then
+  # All of them or none: moving a subset leaves the retry blocked by the rest, and
+  # the moved files inactive for nothing.
+  ((${#leftovers[@]} == filesystem_conflicts)) || exit 1
+else
+  # kernel-modules-hook copies the running kernel's modules back as unowned files
+  # after a downgrade, and cleanup skips the booted version. If every conflict
+  # sits inside that unowned tree, quarantine the whole directory at once.
+  modules_root=${OMARCHY_KERNEL_MODULES_PATH:-/usr/lib/modules}
+  running_modules=${modules_root%/}/$(uname -r)
+  if [[ -d $running_modules ]] &&
+    ! pacman -Qo "$running_modules" &>/dev/null &&
+    PREFIX="$running_modules/" EXPECTED="$filesystem_conflicts" awk '
+      / exists in filesystem$/ {
+        if (!sub(/^[^:]+: /, "") || !sub(/ exists in filesystem$/, "") ||
+            index($0, ENVIRON["PREFIX"]) != 1 || length($0) <= length(ENVIRON["PREFIX"])) {
+          bad = 1
+          exit 1
+        }
+        matched++
+      }
+      END { exit(bad || matched != ENVIRON["EXPECTED"] ? 1 : 0) }
+    ' "$errors"; then
+    leftovers=("$running_modules")
+  else
+    exit 1
+  fi
+fi
 
 # A platform whose boot package owns the boot chain may also have files no
 # package owns that it can't do without (written by its image or installer).

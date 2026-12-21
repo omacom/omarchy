@@ -71,6 +71,7 @@ fi
 run_update() {
   local platform=${PLATFORM:-x86}
   OMARCHY_REPLACED_DIR="$replaced" \
+    OMARCHY_KERNEL_MODULES_PATH="$work/usr/lib/modules" \
     RETRY_FAILS="${RETRY_FAILS:-}" \
     RETRY_INSTALLS="${RETRY_INSTALLS:-}" \
     PACMAN_ATTEMPTS="$test_tmp/attempts" \
@@ -349,6 +350,73 @@ run_update >"$test_tmp/out" 2>"$test_tmp/err" ||
 [[ $(cat "$test_tmp/attempts") == 2 ]] ||
   fail "a clean upgrade runs more than one pacman transaction"
 pass "a clean upgrade runs a single pacman transaction"
+
+# kernel-modules-hook copies the booted kernel's modules back as unowned files
+# after a downgrade, and cleanup skips the running kernel while booted into it.
+kver=$(uname -r)
+running_modules="$work/usr/lib/modules/$kver"
+setup_running_modules() {
+  fresh_work
+  mkdir -p "$running_modules/kernel"
+  echo "dep" >"$running_modules/modules.dep"
+  echo "extra" >"$running_modules/kernel/extra.ko"
+  echo "unlisted" >"$running_modules/kernel/unlisted.ko"
+}
+
+setup_running_modules
+write_raw_report \
+  "linux: $running_modules/modules.dep exists in filesystem" \
+  "linux-omarchy: $running_modules/kernel/extra.ko exists in filesystem"
+run_update >"$test_tmp/out" 2>"$test_tmp/err" ||
+  fail "unowned running-kernel modules leftovers are not cleared"
+[[ ! -e $running_modules && -f "$replaced$running_modules/kernel/unlisted.ko" ]] ||
+  fail "running-kernel modules tree was not quarantined whole"
+pass "unowned running-kernel modules tree is quarantined whole"
+
+# Refused when any package (such as linux-headers) owns the running modules dir.
+setup_running_modules
+write_report linux "$running_modules/modules.dep"
+if OWNED_PATHS="$running_modules" run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "an owned running-kernel modules tree is taken over"
+fi
+[[ -f "$running_modules/modules.dep" && ! -e "$replaced$running_modules" ]] ||
+  fail "an owned running-kernel modules tree was moved"
+pass "owned running-kernel modules tree is left alone"
+
+# Conflicts under another kernel version or mixed with unrelated conflicts stay untouched.
+setup_running_modules
+other_modules="$work/usr/lib/modules/other-kernel"
+mkdir -p "$other_modules"
+echo "other" >"$other_modules/modules.dep"
+write_report linux "$other_modules/modules.dep"
+if run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "modules for a non-running kernel are auto-cleared"
+fi
+[[ -f "$other_modules/modules.dep" && ! -e "$replaced$other_modules" ]] ||
+  fail "modules for a non-running kernel were moved"
+pass "modules for another kernel version are left alone"
+
+setup_running_modules
+echo "theirs" >"$work/unrelated"
+write_raw_report \
+  "linux: $running_modules/modules.dep exists in filesystem" \
+  "some-package: $work/unrelated exists in filesystem"
+if run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "running-kernel modules clear even beside an unrelated conflict"
+fi
+[[ -f "$running_modules/modules.dep" && ! -e "$replaced$running_modules" ]] ||
+  fail "running-kernel modules moved despite an unrelated conflict"
+pass "running-kernel modules stay untouched beside an unrelated conflict"
+
+# If the retry fails before installing the package, restore the modules tree.
+setup_running_modules
+write_report linux "$running_modules/modules.dep"
+if RETRY_FAILS=1 run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "a failed retry with quarantined modules reports success"
+fi
+grep -qx "dep" "$running_modules/modules.dep" && grep -qx "extra" "$running_modules/kernel/extra.ko" ||
+  fail "a failed retry did not restore the running-kernel modules tree"
+pass "a failed retry restores the running-kernel modules tree"
 
 # A platform whose boot package owns files no package does vouches for a
 # takeover before anything moves. Only a boot package's answer lets it through.
