@@ -45,12 +45,17 @@ pass "webapp install rejects dot-prefixed names"
 
 linked=$(desktop_for Linked)
 ln -s "$tmpdir" "$linked"
-if install_webapp "Linked" "https://example.com" "webapp" >"$tmpdir/out" 2>"$tmpdir/err"; then
+icon_dir="$home/.local/share/icons/hicolor/256x256/apps"
+mkdir -p "$icon_dir"
+printf 'previous icon\n' >"$icon_dir/linked.png"
+if install_webapp "Linked" "https://example.com" "$ROOT/applications/icons/HEY.png" >"$tmpdir/out" 2>"$tmpdir/err"; then
   fail "webapp install refuses a symlink at the launcher path"
 fi
 grep -Fq "Refusing to overwrite a symlink" "$tmpdir/err" ||
   fail "webapp install explains why it refused the symlink" "$(cat "$tmpdir/err")"
 [[ -L $linked ]] || fail "webapp install preserves an existing symlink"
+grep -Fxq 'previous icon' "$icon_dir/linked.png" ||
+  fail "webapp install preserves the icon when it refuses the launcher"
 pass "webapp install refuses a linked launcher path"
 
 install_webapp "Example" "https://example.org" "webapp" "" "x-scheme-handler/example;"
