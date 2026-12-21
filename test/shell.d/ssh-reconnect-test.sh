@@ -78,8 +78,7 @@ cat >"$fake_dir/ssh" <<'EOF'
 dir=${0%/*}
 n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 ))
 read -r duration code <<<"$(sed -n "${n}p" "$dir/plan")"
-duration="${duration:-1}"
-code="${code:-255}"
+[[ -n $duration && -n $code ]] || exit 99
 printf '%s\n' "$n" >"$dir/count.tmp"
 mv -f "$dir/count.tmp" "$dir/count"
 sleep "$duration"
@@ -138,8 +137,8 @@ EOF
 # terminal modes. Only a real interactive shell reproduces the job-control
 # process groups this depends on, so type the command, wait until the first
 # retry attempt starts, then send ^C and wait for the prompt to return before
-# reading the exit status. With the loop killed, attempts stay low; a surviving
-# loop would drain the whole plan before reporting a different status.
+# reading the exit status. The retry would exit successfully on its own,
+# so merely waiting for it cannot pass the interrupt check.
 cat >"$fake_dir/rcfile" <<EOF
 PATH="$fake_dir:\$PATH"
 source <(sed 's/< 30/< 2/' "$fns")
@@ -153,9 +152,7 @@ PROMPT_COMMAND=_test_prompt
 PS1='$ '
 EOF
 
-plan="2 255"
-for _ in {1..12}; do plan+=$'\n1 255'; done
-printf '%s\n' "$plan" >"$fake_dir/plan"
+printf '%s\n' $'2 255\n10 0' >"$fake_dir/plan"
 rm -f "$fake_dir/count" "$fake_dir/prompt-ready" "$fake_dir/done"
 out_ctrlc=$({
   printf 'ssh host\n'
@@ -164,7 +161,6 @@ out_ctrlc=$({
     (( ${count:-0} >= 2 )) && break
     command sleep 0.05
   done
-  command sleep 0.1
   printf '\003'
   for _ in {1..200}; do
     [[ -e "$fake_dir/prompt-ready" ]] && break
@@ -211,7 +207,7 @@ out=$(cat "$fake_dir/c5/out")
   fail "redirected stdin does not reconnect" "$out"
 pass "redirected stdin does not reconnect"
 
-after_lost=${out_ctrlc#*"Connection lost"}
-[[ $out_ctrlc == *"Connection lost"* ]] && [[ $out_ctrlc == *"DONE rc=130"* ]] && [[ $after_lost == *"$disarm"* ]] && (( $(cat "$fake_dir/count") < 10 )) ||
+after_lost=${out_ctrlc##*"Connection lost"}
+[[ $out_ctrlc == *"Connection lost"* ]] && [[ $out_ctrlc == *"DONE rc=130"* ]] && [[ $after_lost == *"$disarm"* ]] && (( $(cat "$fake_dir/count") == 2 )) ||
   fail "Ctrl-C during a retry attempt stops the reconnect loop and disarms terminal modes" "$out_ctrlc"
 pass "Ctrl-C during a retry attempt stops the reconnect loop and disarms terminal modes"
