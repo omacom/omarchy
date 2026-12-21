@@ -348,3 +348,33 @@ HOME="$removal_home" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" PATH="$stub_bin:$ROOT/
 [[ -d $removal_home/.local/share/umu/compatibilitytools/UMU-Latest ]] || fail "Battle.net removal preserves the UMU-Latest runtime"
 [[ ! -e $removal_home/.local/share/Steam/compatibilitytools.d/GE-Proton11-18-x86_64 ]] || fail "Battle.net removal keeps legacy Steam Proton data after isolation"
 pass "Battle.net removal deletes managed Proton data and preserves unrelated runtimes"
+
+# A launcher wrapper can exit while a game still owns the prefix's wineserver.
+# Cleanup must leave all Proton builds in place until that session is gone.
+active_home=$tmp/bnet-active-home
+mkdir -p "$active_home/Games/battlenet" "$active_home/.local/share/omarchy/battlenet/Steam/compatibilitytools.d/GE-Proton11-18-x86_64" \
+  "$active_home/.local/share/omarchy/battlenet/Steam/compatibilitytools.d/GE-Proton11-19-x86_64"
+previous_home=$HOME
+HOME=$active_home
+source "$ROOT/install/helpers/battlenet.sh"
+WINEPREFIX="$active_home/Games/battlenet" sleep 30 &
+active_wineserver_pid=$!
+cat >"$stub_bin/pgrep" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "-x" && ${2:-} == "wineserver" && -n ${TEST_WINESERVER_PID:-} ]]; then
+  printf '%s\n' "$TEST_WINESERVER_PID"
+fi
+SH
+chmod +x "$stub_bin/pgrep"
+PATH="$stub_bin:$ROOT/bin:$PATH" TEST_WINESERVER_PID="$active_wineserver_pid" battlenet_proton_cleanup
+[[ -d $BATTLE_NET_UMU_PROTON_DIR/GE-Proton11-18-x86_64 ]] ||
+  fail "Battle.net cleanup retains older Proton builds while the prefix is running"
+kill "$active_wineserver_pid"
+wait "$active_wineserver_pid" 2>/dev/null || true
+PATH="$stub_bin:$ROOT/bin:$PATH" battlenet_proton_cleanup
+[[ ! -e $BATTLE_NET_UMU_PROTON_DIR/GE-Proton11-18-x86_64 ]] ||
+  fail "Battle.net cleanup removes older Proton builds after the prefix stops"
+[[ -d $BATTLE_NET_UMU_PROTON_DIR/GE-Proton11-19-x86_64 ]] ||
+  fail "Battle.net cleanup keeps the newest Proton build after the prefix stops"
+HOME=$previous_home
+pass "Battle.net cleanup retains Proton builds while games use the prefix"

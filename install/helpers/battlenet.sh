@@ -38,9 +38,24 @@ battlenet_proton_prepare() {
   [[ -e $legacy_link || -L $legacy_link ]] || ln -s -- "$latest" "$legacy_link"
 }
 
+battlenet_prefix_running() {
+  local pid prefix
+
+  for pid in $(pgrep -x wineserver); do
+    prefix=$(tr '\0' '\n' </proc/"$pid"/environ 2>/dev/null | sed -n 's/^WINEPREFIX=//p')
+    [[ -n $prefix && $(realpath "$prefix" 2>/dev/null) == "$(realpath "$HOME/Games/battlenet")" ]] && return 0
+  done
+
+  return 1
+}
+
 battlenet_proton_cleanup() {
   local newest path
   local -a managed=()
+
+  # A child of this umu-run may have left wineserver running after the wrapper
+  # exits. Keep every build until the prefix has no active wineserver.
+  battlenet_prefix_running && return 0
 
   mapfile -t managed < <(battlenet_proton_paths "$BATTLE_NET_UMU_PROTON_DIR")
   (( ${#managed[@]} > 1 )) || return 0
