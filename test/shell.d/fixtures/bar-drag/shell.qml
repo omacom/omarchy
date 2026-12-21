@@ -243,6 +243,7 @@ ShellRoot {
       }, 100],
       [function() {
         root.check(root.bar.barLocked === true, "the bar reports itself locked: " + root.bar.barLocked)
+        root.check(root.bar.pointerDoubleClick(Qt.LeftButton) === false, "a locked bar ignores double-click background cycling")
         root.lift(root.slotsOf("test.twin")[1])
       }, 180],
       [function() { root.pointAt(root.slotOf("test.c", "right"), 0.8) }, 180],
@@ -253,6 +254,7 @@ ShellRoot {
       }, 250],
       [function() {
         root.check(root.bar.barLocked === false, "unlocking hot-reloads: " + root.bar.barLocked)
+        root.check(root.bar.pointerDoubleClick(Qt.LeftButton) === true, "unlocking restores double-click background cycling")
       }, 100],
       // Locking mid-drag drops it instead of letting release settle or
       // remove it at the last target onPositionChanged saw before locking.

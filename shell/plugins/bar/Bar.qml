@@ -42,8 +42,9 @@ Item {
   // killing the entire shell. Hidden panels stay mapped but park off-screen
   // without an exclusion zone; updated by the FileView watcher further down.
   property bool barHidden: false
-  // Mirrors the on-disk `bar.locked` flag so pointer-driven reorder and
-  // removal stay off while the bar is locked. Updated by applyBarConfig.
+  // Mirrors the on-disk `bar.locked` flag so pointer-driven reorder, removal,
+  // and double-click background cycling stay off while the bar is locked.
+  // Updated by applyBarConfig.
   property bool barLocked: false
   readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
   property string home: Quickshell.env("HOME")
@@ -1123,6 +1124,12 @@ Item {
   // omarchy-bar, which keeps Hyprland's blur behind a glassy bar in step.
   function cycleBackground() {
     Util.execDetached("omarchy-bar background cycle")
+  }
+
+  function pointerDoubleClick(button) {
+    if (root.barLocked || button !== Qt.LeftButton) return false
+    cycleBackground()
+    return true
   }
 
   function moduleDropAtScene(scenePoint, sourceSlot) {
@@ -3021,8 +3028,7 @@ Item {
         suppressClick = false
         return
       }
-      if (mouse.button === Qt.LeftButton) {
-        root.cycleBackground()
+      if (root.pointerDoubleClick(mouse.button)) {
         mouse.accepted = true
       }
     }
