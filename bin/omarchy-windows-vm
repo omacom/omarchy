@@ -1703,29 +1703,29 @@ EOF
   # is dropped. The RDP login user is stored separately in the private
   # credentials file.
   DOMAIN="" DOMAIN_OU="" AUTOLOGIN="" RDP_USER="" RDP_PASS=""
-  if gum confirm "Join a Windows domain?"; then
-    DOMAIN=$(gum input --placeholder="corp.example.com" --header="Enter the Active Directory domain to join (FQDN):")
+  if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n windowsVm.domainJoinConfirm)"; then
+    DOMAIN=$(gum input --placeholder="$(omarchy-i18n windowsVm.domainPlaceholder)" --header="$(omarchy-i18n windowsVm.domainHeader)")
     if [[ -z $DOMAIN ]]; then
       echo "Installation cancelled by user"
       exit 1
     fi
     while ! valid_domain "$DOMAIN"; do
       echo "Invalid domain (use an FQDN like corp.example.com)"
-      DOMAIN=$(gum input --placeholder="corp.example.com" --header="Enter the Active Directory domain to join (FQDN):")
+      DOMAIN=$(gum input --placeholder="$(omarchy-i18n windowsVm.domainPlaceholder)" --header="$(omarchy-i18n windowsVm.domainHeader)")
       if [[ -z $DOMAIN ]]; then
         echo "Installation cancelled by user"
         exit 1
       fi
     done
 
-    DOMAIN_OU=$(gum input --placeholder="Optional, press enter to skip: OU=Computers,DC=corp,DC=example,DC=com" --header="Organizational unit for the computer account:")
+    DOMAIN_OU=$(gum input --placeholder="$(omarchy-i18n windowsVm.domainOuPlaceholder)" --header="$(omarchy-i18n windowsVm.domainOuHeader)")
     while [[ -n $DOMAIN_OU ]] && ! valid_ou "$DOMAIN_OU"; do
       echo "Invalid OU (distinguished name like OU=Computers,DC=corp,DC=example,DC=com)"
-      DOMAIN_OU=$(gum input --placeholder="Optional, press enter to skip: OU=Computers,DC=corp,DC=example,DC=com" --header="Organizational unit for the computer account:")
+      DOMAIN_OU=$(gum input --placeholder="$(omarchy-i18n windowsVm.domainOuPlaceholder)" --header="$(omarchy-i18n windowsVm.domainOuHeader)")
     done
 
     echo "The join account needs rights to create computer objects in the domain."
-    USERNAME=$(gum input --placeholder="admin@$DOMAIN" --header="Domain account used to join the domain:")
+    USERNAME=$(gum input --placeholder="$(omarchy-i18n windowsVm.domainUsernamePlaceholder "$DOMAIN")" --header="$(omarchy-i18n windowsVm.domainUsernameHeader)")
     if [[ -z $USERNAME ]]; then
       echo "Installation cancelled by user"
       exit 1
@@ -1734,21 +1734,21 @@ EOF
       [[ $USERNAME == "docker" ]] ||
       { [[ $USERNAME == *@* ]] && ! domain_suffix_matches "${USERNAME#*@}" "$DOMAIN"; }; do
       echo "Invalid join account (bare name or user@$DOMAIN, not the default)"
-      USERNAME=$(gum input --placeholder="admin@$DOMAIN" --header="Domain account used to join the domain:")
+      USERNAME=$(gum input --placeholder="$(omarchy-i18n windowsVm.domainUsernamePlaceholder "$DOMAIN")" --header="$(omarchy-i18n windowsVm.domainUsernameHeader)")
       if [[ -z $USERNAME ]]; then
         echo "Installation cancelled by user"
         exit 1
       fi
     done
 
-    PASSWORD=$(gum input --password --header="Password for the join account:")
+    PASSWORD=$(gum input --password --header="$(omarchy-i18n windowsVm.domainPasswordHeader)")
     if [[ -z $PASSWORD ]]; then
       echo "Installation cancelled by user"
       exit 1
     fi
     while ! valid_password "$PASSWORD" || [[ $PASSWORD == "admin" ]]; do
       echo "Invalid password (printable characters, up to 64, not the default)"
-      PASSWORD=$(gum input --password --header="Password for the join account:")
+      PASSWORD=$(gum input --password --header="$(omarchy-i18n windowsVm.domainPasswordHeader)")
       if [[ -z $PASSWORD ]]; then
         echo "Installation cancelled by user"
         exit 1
@@ -1756,14 +1756,14 @@ EOF
     done
 
     echo "The domain user to sign in with over RDP (join account is not reused)."
-    RDP_USER=$(gum input --placeholder="yourname@$DOMAIN" --header="Domain user to log in with:")
+    RDP_USER=$(gum input --placeholder="$(omarchy-i18n windowsVm.rdpUserPlaceholder "$DOMAIN")" --header="$(omarchy-i18n windowsVm.rdpUserHeader)")
     if [[ -z $RDP_USER ]]; then
       echo "Installation cancelled by user"
       exit 1
     fi
     while ! valid_join_account "$RDP_USER" || [[ $RDP_USER == "docker" ]]; do
       echo "Invalid user (bare name or user@$DOMAIN)"
-      RDP_USER=$(gum input --placeholder="yourname@$DOMAIN" --header="Domain user to log in with:")
+      RDP_USER=$(gum input --placeholder="$(omarchy-i18n windowsVm.rdpUserPlaceholder "$DOMAIN")" --header="$(omarchy-i18n windowsVm.rdpUserHeader)")
       if [[ -z $RDP_USER ]]; then
         echo "Installation cancelled by user"
         exit 1
@@ -1773,14 +1773,14 @@ EOF
     # it with the domain for the RDP session.
     [[ $RDP_USER == *@* ]] || RDP_USER="$RDP_USER@$DOMAIN"
 
-    RDP_PASS=$(gum input --password --header="Password for $RDP_USER:")
+    RDP_PASS=$(gum input --password --header="$(omarchy-i18n windowsVm.rdpPasswordHeader "$RDP_USER")")
     if [[ -z $RDP_PASS ]]; then
       echo "Installation cancelled by user"
       exit 1
     fi
     while ! valid_password "$RDP_PASS"; do
       echo "Invalid password (printable characters, up to 64)"
-      RDP_PASS=$(gum input --password --header="Password for $RDP_USER:")
+      RDP_PASS=$(gum input --password --header="$(omarchy-i18n windowsVm.rdpPasswordHeader "$RDP_USER")")
       if [[ -z $RDP_PASS ]]; then
         echo "Installation cancelled by user"
         exit 1
@@ -1815,7 +1815,7 @@ EOF
 
     RDP_USER=$USERNAME
     RDP_PASS=$PASSWORD
-    if ! gum confirm --default=yes "Sign in automatically when the VM starts?"; then
+    if ! gum confirm --default=yes --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n windowsVm.autologinConfirm)"; then
       AUTOLOGIN="N"
     fi
   fi
@@ -2167,7 +2167,7 @@ update_credentials() {
   current=$(read_credential USERNAME) || current=""
   [[ -n $current ]] || current=$(unescape "$(read_compose_value USERNAME "$COMPOSE_FILE" 2>/dev/null)")
 
-  username=$(gum input --value="$current" --header="RDP username:")
+  username=$(gum input --value="$current" --header="$(omarchy-i18n windowsVm.credentialsUsernameHeader)")
   if [[ -z $username ]]; then
     echo "Cancelled by user"
     exit 1
@@ -2177,7 +2177,7 @@ update_credentials() {
     exit 1
   fi
 
-  password=$(gum input --password --header="RDP password:")
+  password=$(gum input --password --header="$(omarchy-i18n windowsVm.credentialsPasswordHeader)")
   if [[ -z $password ]]; then
     echo "Cancelled by user"
     exit 1
