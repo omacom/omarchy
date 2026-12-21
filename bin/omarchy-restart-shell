@@ -140,7 +140,7 @@ fi
 # A worktree is often deleted while its shell still runs, leaving nothing on
 # disk to recognise, so the shell's own OMARCHY_PATH naming its tree counts too.
 omarchy_shell_pids() {
-  local pid dir tree listed found=0
+  local pid dir tree listed seen=" "
 
   listed=$(quickshell list -a -j 2>/dev/null || true)
   while IFS=$'\t' read -r pid dir; do
@@ -149,13 +149,14 @@ omarchy_shell_pids() {
     if [[ -x $tree/bin/omarchy-launch-shell ]] ||
       tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | grep -Fxq "OMARCHY_PATH=$tree"; then
       printf '%s\n' "$pid"
-      found=1
+      seen="$seen$pid "
     fi
   done < <(jq -r '.[] | select(.config_path | endswith("/shell/shell.qml")) | "\(.pid)\t\(.config_path | rtrimstr("/shell.qml"))"' <<<"${listed:-[]}" 2>/dev/null)
 
   # An IPC-dead shell never answers Quickshell's list, so the restart would
   # otherwise leave it running and the fresh shell would refuse to start.
-  (( found )) && return
+  # Keep looking even when another Omarchy shell is listed: the unlisted one
+  # can outlive that listed process.
   [[ -d /proc ]] || return
   for pid in /proc/[0-9]*; do
     pid=${pid#/proc/}
