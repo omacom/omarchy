@@ -38,7 +38,8 @@ local function follow_big_picture(window)
 
   local workspace
   for _, other in ipairs(hl.get_windows() or {}) do
-    if other.class == "steam" and (other.fullscreen or 0) ~= 0 and other.workspace and other.workspace.id then
+    -- fullscreen = 1 is maximized. Only true fullscreen is Big Picture.
+    if other.class == "steam" and (other.fullscreen or 0) == 2 and other.workspace and other.workspace.id then
       workspace = other.workspace.id
       break
     end
@@ -89,3 +90,16 @@ hl.on("window.open", function(window)
   end
   follow_big_picture(window)
 end)
+
+-- XWayland can place the game on Big Picture's workspace, then a later
+-- configure request moves it to the left monitor's workspace. Follow again
+-- so the blanked Big Picture surface does not cover the game.
+local function follow_if_steam_game(window)
+  local class = window.class or ""
+  if class:match("^steam_app_%d+$") or steam_game_id(window.pid) then
+    follow_big_picture(window)
+  end
+end
+
+hl.on("window.move_to_workspace", follow_if_steam_game)
+hl.on("window.fullscreen", follow_if_steam_game)

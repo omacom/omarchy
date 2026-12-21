@@ -328,6 +328,24 @@ assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 
 
 local proton = check({ class = "steam_app_1426210", pid = game_pid, floating = true, fullscreen = 2, tags = {}, workspace = { id = 1 } })
 assert(#proton == 1 and proton[1].kind == "move" and proton[1].workspace == "11", "proton game should join Big Picture's workspace")
+
+hl.get_windows = function()
+  return {
+    { class = "steam", fullscreen = 1, workspace = { id = 11 } },
+  }
+end
+local maximized = check({ class = "steam_app_1426210", pid = game_pid, floating = true, fullscreen = 2, tags = {}, workspace = { id = 1 } })
+assert(#maximized == 0, "a maximized desktop Steam client should not pull games onto its workspace")
+
+hl.get_windows = function()
+  return {
+    { class = "steam", fullscreen = 2, workspace = { id = 11 } },
+  }
+end
+local on_move = assert(handlers["window.move_to_workspace"], "steam.lua did not subscribe to window.move_to_workspace")
+dispatches = {}
+on_move({ class = "steam_app_1426210", pid = game_pid, workspace = { id = 1 } })
+assert(#dispatches == 1 and dispatches[1].kind == "move" and dispatches[1].workspace == "11", "a later workspace move should put the Proton game back on Big Picture")
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"
 
