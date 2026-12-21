@@ -120,6 +120,9 @@ assertEqual(dock.webAppEntryId('chrome-app.hey.com__messages_new-Default', webAp
 assertEqual(dock.webAppEntryId('chrome-app.zoom.us__wc_join_123-Default', webAppEntries), 'Zoom', 'dock gives a web app window on another path to the app on its host')
 assertEqual(dock.webAppEntryId('chrome-hey.com__-Default', webAppEntries), '', 'dock leaves a web app on another host unclaimed')
 assertEqual(dock.webAppEntryId('google-chrome', webAppEntries), '', 'dock leaves a browser window to the browser')
+assertEqual(dock.webAppEntryId('vivaldi-app.hey.com__-Default', webAppEntries), 'HEY', 'dock gives a web app opened in Vivaldi to its launcher')
+assertEqual(dock.webAppEntryId('brave-app.zoom.us__wc_join_123-Default', webAppEntries), 'Zoom', 'dock gives a web app opened in Brave to its launcher')
+assertEqual(dock.webAppEntryId('vivaldi-stable', webAppEntries), '', 'dock leaves a Vivaldi window to the browser')
 
 assertDeepEqual(dock.iconCandidates('omarchy-agent', 'omarchy-agent'), ['omarchy-agent'], 'dock uses the claiming entry icon when it has one')
 assertDeepEqual(dock.iconCandidates('', 'org.omarchy.terminal'), ['org.omarchy.terminal', 'terminal', 'omarchy'], 'dock tries the suffix then Omarchy icon for unclaimed org.omarchy windows')

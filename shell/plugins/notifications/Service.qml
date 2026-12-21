@@ -1203,8 +1203,10 @@ Item {
       if (lower === slug) { found.push(windows[i]); continue }
       var dotted = "." + lower.replace(/[^a-z0-9]+/g, ".")
       if (tail && dotted.slice(-tail.length) === tail) { found.push(windows[i]); continue }
-      if (lower.indexOf("chrome-") !== 0) continue
-      var labels = lower.substring(7).split("__")[0].split(".")
+      // A web app's class is <browser executable>-<host>__<path>-<profile>.
+      var webapp = /^[a-z0-9]+-(?=.+__)/.exec(lower)
+      if (!webapp) continue
+      var labels = lower.substring(webapp[0].length).split("__")[0].split(".")
       for (var l = 0; l < labels.length; l++)
         if (labels[l] === slug) { found.push(windows[i]); break }
     }
