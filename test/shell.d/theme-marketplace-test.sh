@@ -308,9 +308,10 @@ assert_equal "and leaves the theme where it was" \
   "$(git -C "$MARKETPLACE_THEMES/alpha" rev-parse HEAD)" "$older"
 
 # With the registry silent, the cache may still move a theme forward: what it
-# lists descends from what is installed.
-rm -f "$MARKETPLACE_CDN/v1/themes/alpha.json"
+# lists descends from what is installed. The theme's own file goes after the
+# catalog is written, since writing it publishes every theme's file again.
 marketplace_write_catalog
+rm -f "$MARKETPLACE_CDN/v1/themes/alpha.json"
 marketplace_forget_catalog
 omarchy-theme-update alpha >/dev/null 2>&1
 assert_equal "with the registry silent, the cache still moves a theme forward" \
