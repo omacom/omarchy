@@ -439,10 +439,16 @@ Panel {
   // different monitor closes one instance as it opens the next, so the
   // closing side has to leave the scan alone for the side still on screen.
   function openSibling() {
-    if (!bar || typeof bar.moduleWidgets !== "function") return null
-    var items = bar.moduleWidgets(moduleName)
-    for (var i = 0; i < items.length; i++) {
-      if (items[i] && items[i] !== root && items[i].opened === true) return items[i]
+    var liveBar = bar || (effectiveShell && effectiveShell.bar ? effectiveShell.bar : null)
+    if (liveBar && typeof liveBar.moduleWidgets === "function") {
+      var items = liveBar.moduleWidgets(moduleName)
+      for (var i = 0; i < items.length; i++) {
+        if (items[i] && items[i] !== root && items[i].opened === true) return items[i]
+      }
+    }
+    if (effectiveShell && typeof effectiveShell.surfaceItem === "function") {
+      var standalone = effectiveShell.surfaceItem(moduleName)
+      if (standalone && standalone !== root && standalone.opened === true) return standalone
     }
     return null
   }
@@ -553,9 +559,14 @@ Panel {
   // when it is the last one standing.
   Component.onDestruction: {
     if (!owesDiscoveryStop) return
-    var items = bar && typeof bar.moduleWidgets === "function" ? bar.moduleWidgets(moduleName) : []
+    var liveBar = bar || (effectiveShell && effectiveShell.bar ? effectiveShell.bar : null)
+    var items = liveBar && typeof liveBar.moduleWidgets === "function" ? liveBar.moduleWidgets(moduleName) : []
     for (var i = 0; i < items.length; i++) {
       if (items[i] && items[i] !== root) { items[i].owesDiscoveryStop = true; return }
+    }
+    if (effectiveShell && typeof effectiveShell.surfaceItem === "function") {
+      var standalone = effectiveShell.surfaceItem(moduleName)
+      if (standalone && standalone !== root) { standalone.owesDiscoveryStop = true; return }
     }
     if (adapter !== null && adapter.discovering) adapter.discovering = false
   }

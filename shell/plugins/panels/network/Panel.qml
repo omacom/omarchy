@@ -339,10 +339,16 @@ Panel {
   }
 
   function otherPanelOpen() {
-    if (!bar || typeof bar.moduleWidgets !== "function") return false
-    var peers = bar.moduleWidgets(moduleName)
-    for (var i = 0; i < peers.length; i++)
-      if (peers[i] && peers[i] !== root && peers[i].opened === true) return true
+    var liveBar = bar || (effectiveShell && effectiveShell.bar ? effectiveShell.bar : null)
+    if (liveBar && typeof liveBar.moduleWidgets === "function") {
+      var peers = liveBar.moduleWidgets(moduleName)
+      for (var i = 0; i < peers.length; i++)
+        if (peers[i] && peers[i] !== root && peers[i].opened === true) return true
+    }
+    if (effectiveShell && typeof effectiveShell.surfaceItem === "function") {
+      var standalone = effectiveShell.surfaceItem(moduleName)
+      if (standalone && standalone !== root && standalone.opened === true) return true
+    }
     return false
   }
 

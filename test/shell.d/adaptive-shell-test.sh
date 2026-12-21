@@ -201,10 +201,10 @@ assertEqual(weatherCompact.compactLayout, true, 'narrow compact weather sheet sw
 
 // Extract and execute shell.qml's hybrid routing and settings helpers against
 // simulated desktop (bar widget mounted) and compact (no bar widget mounted) states.
-function extractFn(source, name) {
+function extractFn(source, name, label) {
   const re = new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`)
   const match = source.match(re)
-  assert(!!match, `shell.qml defines ${name}()`)
+  assert(!!match, `${label || 'shell.qml'} defines ${name}()`)
   return match[0]
 }
 
@@ -241,11 +241,11 @@ function buildShellHarness(barHasWidgets) {
       version: 1,
       bar: {
         layout: {
-          center: [{ id: 'omarchy.clock', format: 'dddd HH:mm', weekStartDay: 1, birthYear: 1990 }],
+          center: [{ id: 'omarchy.clock', format: 'dddd HH:mm', weekStartDay: 1, birthYear: 1990, options: { enabled: false }, tags: ['a'] }],
           right: [{ id: 'omarchy.network' }]
         }
       },
-      plugins: [{ id: 'omarchy.weather', location: 'London' }]
+      plugins: [{ id: 'omarchy.weather', location: 'London', options: { units: 'metric' }, pins: ['home'] }]
     },
     openPanelIds: {},
     openPanelOrder: [],
@@ -289,8 +289,13 @@ function buildShellHarness(barHasWidgets) {
         isEnabled: id => !!installedPlugins[id]
       },
       bar: {
+        findPanelWidget(id) {
+          if (!state.barHasWidgets) return null
+          return { open() { barOpened[id] = true } }
+        },
         summonBarWidget(id) {
           if (!state.barHasWidgets) return false
+          state.events.push('bar:summon:' + id)
           barOpened[id] = true
           return true
         },
@@ -346,8 +351,23 @@ assertEqual(compact.shell.topOverlayId(), 'omarchy.network', 'topOverlayId falls
 assertEqual(compact.shell.summon('omarchy.weather', ''), true, 'compact summon falls back to standalone panel loader for omarchy.weather (separate BarWidget/Panel)')
 assertEqual(compact.shell.summon('omarchy.mock-widget', ''), false, 'non-hybrid bar-widget without panel entry point still fails cleanly when unmounted')
 
+// Restoring a bar icon while a standalone sheet is open must tear down the
+// standalone sheet BEFORE opening the bar widget so shared scanners (Wi-Fi /
+// BlueZ) are not disabled by standalone destruction after the bar adopts them.
+compact.state.events.length = 0
+compact.state.barHasWidgets = true
+assertEqual(compact.shell.summon('omarchy.network', ''), true, 'summon hands off to restored bar widget when standalone network sheet is open')
+assertEqual(compact.shell.getState().openPanelIds['omarchy.network'], undefined, 'handoff clears standalone openPanelIds')
+assertEqual(compact.barOpened['omarchy.network'], true, 'handoff opens restored bar widget')
+const closeIdx = compact.state.events.indexOf('invoke:omarchy.network:close')
+const summonIdx = compact.state.events.indexOf('bar:summon:omarchy.network')
+assert(closeIdx >= 0 && summonIdx > closeIdx, `standalone close must run before bar summon (events=${compact.state.events.join(',')})`)
+assertEqual(compact.shell.hide('omarchy.network'), true, 'hide closes restored bar widget cleanly')
+
 // Restoring a bar icon while a standalone sheet is open must still let hide()
 // close the standalone sheet and clear openPanelIds/openPanelOrder.
+compact.state.barHasWidgets = false
+assertEqual(compact.shell.summon('omarchy.network', ''), true, 're-open standalone network sheet for hide check')
 compact.state.events.length = 0
 compact.state.barHasWidgets = true
 assertEqual(compact.shell.hide('omarchy.network'), true, 'hide succeeds after bar icon is restored while standalone network sheet is open')
@@ -355,20 +375,70 @@ assertEqual(compact.shell.getState().openPanelIds['omarchy.network'], undefined,
 assert(compact.state.events.includes('invoke:omarchy.network:close'), 'hide closes the standalone network instance when bar icon returned')
 assertEqual(compact.shell.isPluginOpen('omarchy.network'), false, 'network reports closed after standalone sheet is hidden')
 
-// Standalone panels receive persisted inline settings from bar.layout or plugins[]
-// so updating a single field never erases unrelated settings like clock format.
+// Real network/Panel.qml otherPanelOpen() and bluetooth/Panel.qml openSibling()
+// must detect open bar widgets even from a bar-less standalone sheet.
+const networkQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/network/Panel.qml'), 'utf8')
+const bluetoothQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/bluetooth/Panel.qml'), 'utf8')
+const netOtherOpenFn = extractFn(networkQml, 'otherPanelOpen', 'network/Panel.qml')
+const btOpenSiblingFn = extractFn(bluetoothQml, 'openSibling', 'bluetooth/Panel.qml')
+const vmMod = require('vm')
+const openBarPeer = { opened: true }
+const standaloneRoot = { opened: false }
+const netPeerCtx = {
+  bar: null,
+  moduleName: 'omarchy.network',
+  root: standaloneRoot,
+  effectiveShell: {
+    bar: { moduleWidgets: id => (id === 'omarchy.network' ? [openBarPeer] : []) },
+    surfaceItem: () => standaloneRoot
+  }
+}
+vmMod.runInNewContext(`${netOtherOpenFn}; this.res = otherPanelOpen()`, netPeerCtx)
+assertEqual(netPeerCtx.res, true, 'standalone network otherPanelOpen() detects open restored bar widget via effectiveShell.bar')
+const btPeerCtx = {
+  bar: null,
+  moduleName: 'omarchy.bluetooth',
+  root: standaloneRoot,
+  effectiveShell: {
+    bar: { moduleWidgets: id => (id === 'omarchy.bluetooth' ? [openBarPeer] : []) },
+    surfaceItem: () => standaloneRoot
+  }
+}
+vmMod.runInNewContext(`${btOpenSiblingFn}; this.res = openSibling()`, btPeerCtx)
+assertEqual(btPeerCtx.res, openBarPeer, 'standalone bluetooth openSibling() detects open restored bar widget via effectiveShell.bar')
+
+// Standalone panels receive detached deep-copied inline settings from bar.layout
+// or plugins[] so mutating nested objects/arrays never mutates shellConfig in place
+// and updateEntryInline() always detects the diff and writes shell.json.
 const clockSettings = compact.shell.entrySettingsFor('omarchy.clock')
-assertDeepEqual(clockSettings, { format: 'dddd HH:mm', weekStartDay: 1, birthYear: 1990 }, 'entrySettingsFor loads bar.layout settings for standalone clock panel')
-assertDeepEqual(compact.shell.entrySettingsFor('omarchy.weather'), { location: 'London' }, 'entrySettingsFor loads plugins[] settings for standalone panel')
-const updatedClock = Object.assign({}, clockSettings, { weekStartDay: 0 })
+assertDeepEqual(clockSettings, { format: 'dddd HH:mm', weekStartDay: 1, birthYear: 1990, options: { enabled: false }, tags: ['a'] }, 'entrySettingsFor loads bar.layout settings for standalone clock panel')
+clockSettings.options.enabled = true
+clockSettings.tags.push('b')
+assertEqual(compact.shell.getState().shellConfig.bar.layout.center[0].options.enabled, false, 'mutating nested bar.layout settings object leaves shellConfig untouched')
+assertDeepEqual(compact.shell.getState().shellConfig.bar.layout.center[0].tags, ['a'], 'mutating nested bar.layout settings array leaves shellConfig untouched')
+assertEqual(compact.shell.updateEntryInline('omarchy.clock', clockSettings), true, 'updateEntryInline detects nested bar.layout mutation and persists')
+assertEqual(compact.shell.entrySettingsFor('omarchy.clock').options.enabled, true, 'persisted nested bar.layout option survives reload')
+
+const weatherSettings = compact.shell.entrySettingsFor('omarchy.weather')
+assertDeepEqual(weatherSettings, { location: 'London', options: { units: 'metric' }, pins: ['home'] }, 'entrySettingsFor loads plugins[] settings for standalone panel')
+weatherSettings.options.units = 'imperial'
+weatherSettings.pins.push('work')
+assertEqual(compact.shell.getState().shellConfig.plugins[0].options.units, 'metric', 'mutating nested plugins[] settings object leaves shellConfig untouched')
+assertDeepEqual(compact.shell.getState().shellConfig.plugins[0].pins, ['home'], 'mutating nested plugins[] settings array leaves shellConfig untouched')
+assertEqual(compact.shell.updateEntryInline('omarchy.weather', weatherSettings), true, 'updateEntryInline detects nested plugins[] mutation and persists')
+assertEqual(compact.shell.entrySettingsFor('omarchy.weather').options.units, 'imperial', 'persisted nested plugins[] option survives reload')
+
+const updatedClock = Object.assign({}, compact.shell.entrySettingsFor('omarchy.clock'), { weekStartDay: 0 })
 assertEqual(compact.shell.updateEntryInline('omarchy.clock', updatedClock), true, 'updateEntryInline persists updated standalone clock setting')
-assertDeepEqual(compact.shell.entrySettingsFor('omarchy.clock'), { format: 'dddd HH:mm', weekStartDay: 0, birthYear: 1990 }, 'updating weekStartDay preserves format and birthYear')
+assertEqual(compact.shell.entrySettingsFor('omarchy.clock').weekStartDay, 0, 'updating weekStartDay persists')
+assertEqual(compact.shell.entrySettingsFor('omarchy.clock').format, 'dddd HH:mm', 'updating weekStartDay preserves format')
+assertEqual(compact.shell.entrySettingsFor('omarchy.clock').birthYear, 1990, 'updating weekStartDay preserves birthYear')
 // Even after a standalone panel imperatively reassigns item.settings,
 // syncPanelSettings() refreshes it after external shellConfig changes.
 const mockStandaloneClock = { settings: { weekStartDay: 0 } }
 compact.state.panelLoaders['omarchy.clock'] = { item: mockStandaloneClock }
 compact.shell.syncPanelSettings('omarchy.clock')
-assertDeepEqual(mockStandaloneClock.settings, { format: 'dddd HH:mm', weekStartDay: 0, birthYear: 1990 }, 'syncPanelSettings refreshes standalone panel settings after local reassignment')
+assertDeepEqual(mockStandaloneClock.settings, { format: 'dddd HH:mm', weekStartDay: 0, birthYear: 1990, options: { enabled: true }, tags: ['a', 'b'] }, 'syncPanelSettings refreshes standalone panel settings after local reassignment')
 
 // Keyboard handler coordination.
 const kbCalls = []

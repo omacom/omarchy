@@ -1299,7 +1299,7 @@ ShellRoot {
           if (Util.isPlainObject(item) && Util.canonicalWidgetId(item.id) === stripped) {
             var out = ({})
             for (var k in item) if (k !== "id") out[k] = item[k]
-            return out
+            return JSON.parse(JSON.stringify(out))
           }
         }
       }
@@ -1310,7 +1310,7 @@ ShellRoot {
       if (Util.isPlainObject(entry) && Util.canonicalWidgetId(entry.id) === stripped) {
         var pout = ({})
         for (var pk in entry) if (pk !== "id") pout[pk] = entry[pk]
-        return pout
+        return JSON.parse(JSON.stringify(pout))
       }
     }
     return ({})
@@ -1502,10 +1502,23 @@ ShellRoot {
     }
     // Bar widgets take no payload; payloadJson is dropped on this path.
     if (shell.isBarWidgetPanelPlugin(id)) {
+      // Tear down any lingering standalone instance BEFORE opening a restored
+      // bar widget so shared hardware resources (such as WifiDevice.scannerEnabled
+      // or BlueZ discovery) are released cleanly before the bar widget adopts them.
+      var barWidget = shell.bar && typeof shell.bar.findPanelWidget === "function"
+        ? shell.bar.findPanelWidget(id) : null
+      if (barWidget && typeof barWidget.open === "function" && openPanelIds[id]) {
+        invokeIfLoaded(id, "close", null)
+        _removeOpenPanelOrder(id)
+        var preCleaned = ({})
+        for (var pk in openPanelIds) if (pk !== id) preCleaned[pk] = openPanelIds[pk]
+        openPanelIds = preCleaned
+      }
       var summoned = shell.bar && typeof shell.bar.summonBarWidget === "function"
         && shell.bar.summonBarWidget(id)
       if (summoned === true) {
-        // Close any lingering standalone sheet if the bar widget returned.
+        // Fallback cleanup for custom bars that implement summonBarWidget
+        // without findPanelWidget.
         if (openPanelIds[id]) {
           invokeIfLoaded(id, "close", null)
           _removeOpenPanelOrder(id)
