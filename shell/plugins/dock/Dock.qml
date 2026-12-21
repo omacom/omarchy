@@ -73,7 +73,7 @@ Item {
     var out = []
     for (var i = 0; i < values.length; i++) {
       var entry = values[i]
-      if (DockModel.webAppHost(entry.startupClass))
+      if (DockModel.matchWebAppClass(entry.startupClass))
         out.push({ id: entry.id, startupClass: entry.startupClass })
     }
     return out

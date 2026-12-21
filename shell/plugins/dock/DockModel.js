@@ -101,22 +101,22 @@ function claimingEntryId(appId, entries) {
 // entry's class, so the entry whose own window is on the same host claims it.
 // Entries are { id, startupClass }.
 function webAppEntryId(appId, entries) {
-  var host = webAppHost(appId)
-  if (!host) return ""
+  var webApp = matchWebAppClass(appId)
+  if (!webApp) return ""
   var list = entries || []
+  var hostEntryId = ""
   for (var i = 0; i < list.length; i++) {
-    if (webAppHost(list[i].startupClass) === host) return list[i].id
+    var entry = matchWebAppClass(list[i].startupClass)
+    if (!entry || entry[2] !== webApp[2]) continue
+    if (entry[1] === webApp[1]) return list[i].id
+    if (!hostEntryId) hostEntryId = list[i].id
   }
-  return ""
+  return hostEntryId
 }
 
-// The host a web app window's class names, or "" for any other class. Chromium
-// names it <executable>-<host>__<path>-<profile>, and a fork's executable is
-// its own (brave, vivaldi), so the browser is left out: a launcher written for
-// one browser still claims its app's windows when web apps open in another.
-function webAppHost(windowClass) {
-  var match = /^[a-z0-9]+-([^_].*?)__/.exec(String(windowClass || ""))
-  return match ? match[1] : ""
+// Capture the class without the browser prefix and its host for fallback.
+function matchWebAppClass(windowClass) {
+  return /^[a-z0-9]+-(([^_].*?)__.*)$/.exec(String(windowClass || ""))
 }
 
 // Icon names to try for a dock slot in order, matching the titlebars plugin:

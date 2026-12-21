@@ -121,6 +121,10 @@ assertEqual(dock.webAppEntryId('chrome-app.zoom.us__wc_join_123-Default', webApp
 assertEqual(dock.webAppEntryId('chrome-hey.com__-Default', webAppEntries), '', 'dock leaves a web app on another host unclaimed')
 assertEqual(dock.webAppEntryId('google-chrome', webAppEntries), '', 'dock leaves a browser window to the browser')
 assertEqual(dock.webAppEntryId('vivaldi-app.hey.com__-Default', webAppEntries), 'HEY', 'dock gives a web app opened in Vivaldi to its launcher')
+assertEqual(dock.webAppEntryId('vivaldi-app.hey.com__calendar-Default', [
+  ...webAppEntries,
+  { id: 'HEY Calendar', startupClass: 'chrome-app.hey.com__calendar-Default' }
+]), 'HEY Calendar', 'dock prefers the exact web app path after a browser change')
 assertEqual(dock.webAppEntryId('brave-app.zoom.us__wc_join_123-Default', webAppEntries), 'Zoom', 'dock gives a web app opened in Brave to its launcher')
 assertEqual(dock.webAppEntryId('vivaldi-stable', webAppEntries), '', 'dock leaves a Vivaldi window to the browser')
 
