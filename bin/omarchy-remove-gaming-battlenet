@@ -8,6 +8,13 @@ source "$OMARCHY_PATH/install/helpers/battlenet.sh"
 
 PREFIX="$HOME/Games/battlenet"
 
+mkdir -p "${BATTLE_NET_PROTON_LOCK%/*}"
+exec {proton_lock}>"$BATTLE_NET_PROTON_LOCK"
+if ! flock -xn "$proton_lock" || battlenet_prefix_running; then
+  echo "Close Battle.net and its installer before removing it." >&2
+  exit 1
+fi
+
 # Stop any running Battle.net / wine processes tied to this prefix.
 pkill -f "$PREFIX" 2>/dev/null || true
 sleep 1
@@ -27,10 +34,9 @@ if omarchy-pkg-present umu-launcher; then
   fi
 fi
 
-PROTON_DIR="$HOME/.local/share/Steam/compatibilitytools.d"
-if compgen -G "$PROTON_DIR/GE-Proton*" >/dev/null || [[ -d $BATTLE_NET_UMU_FOLDERS_PATH ]] || [[ -d $BATTLE_NET_LEGACY_UMU_PROTON ]]; then
+if [[ -d $BATTLE_NET_UMU_FOLDERS_PATH ]]; then
   echo
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n battlenet.removeProton)"; then
-    rm -rf "$PROTON_DIR"/GE-Proton* "$BATTLE_NET_UMU_FOLDERS_PATH" "$BATTLE_NET_LEGACY_UMU_PROTON"
+    rm -rf -- "$BATTLE_NET_UMU_FOLDERS_PATH"
   fi
 fi

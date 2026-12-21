@@ -267,9 +267,16 @@ cp "$ROOT/default/applications/battlenet.desktop" "$omarchy_path/default/applica
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/curl"
 cat >"$stub_bin/setsid" <<SH
 #!/bin/bash
+shift
+args=("\$@")
+args[-1]="$tmp/bnet-installer.log"
+exec "\${args[@]}"
+SH
+cat >"$stub_bin/umu-run" <<SH
+#!/bin/bash
 printf 'installer PROTONPATH=%s UMU_FOLDERS_PATH=%s\\n' "\${PROTONPATH:-}" "\${UMU_FOLDERS_PATH:-}" >>"$tmp/calls"
 SH
-chmod +x "$stub_bin/curl" "$stub_bin/setsid"
+chmod +x "$stub_bin/curl" "$stub_bin/setsid" "$stub_bin/umu-run"
 run x86 "$ROOT/bin/omarchy-install-gaming-battlenet" ||
   fail "Battle.net installer launches with isolated GE-Proton storage" "$(cat "$tmp/output")"
 grep -Fxq "installer PROTONPATH=GE-Proton UMU_FOLDERS_PATH=$tmp/home/.local/share/omarchy/battlenet" "$tmp/calls" ||
@@ -294,7 +301,9 @@ mkdir -p "$bnet_home/Games/battlenet/drive_c/Program Files (x86)/Battle.net"
 : >"$bnet_home/Games/battlenet/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe"
 : >"$bnet_home/Games/battlenet/user.reg"
 legacy_proton="$bnet_home/.local/share/Steam/compatibilitytools.d/GE-Proton9-26-x86_64"
-mkdir -p "$legacy_proton"
+shared_umu="$bnet_home/.local/share/umu"
+mkdir -p "$legacy_proton/files" "$shared_umu/steamrt3"
+install -m755 /dev/null "$legacy_proton/proton"
 
 rm -f "$tmp/notify" "$tmp/umu"
 HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
@@ -313,7 +322,23 @@ managed_proton_dir="$bnet_home/.local/share/omarchy/battlenet/Steam/compatibilit
   [[ $(readlink -f "$managed_proton_dir/GE-Proton9-26-x86_64") == "$(readlink -f "$legacy_proton")" ]] ||
   fail "Battle.net launcher migrates the newest legacy Proton as a fallback" "$(find "$managed_proton_dir" -maxdepth 1 -printf '%f -> %l\\n')"
 
-mkdir -p "$managed_proton_dir/GE-Proton11-18-x86_64" "$managed_proton_dir/GE-Proton11-19-x86_64"
+[[ $bnet_home/.local/share/omarchy/battlenet/umu/steamrt3 -ef $shared_umu/steamrt3 ]] ||
+  fail "Battle.net can use the container runtime already installed by UMU"
+
+for version in GE-Proton11-18-x86_64 GE-Proton11-19-x86_64; do
+  mkdir -p "$managed_proton_dir/$version/files"
+  install -m755 /dev/null "$managed_proton_dir/$version/proton"
+done
+mkdir -p "$managed_proton_dir/GE-Proton11-20-x86_64"
+
+(
+  flock -s 9
+  HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_SUPERGFXD_CONF="$tmp/supergfxd-hybrid.conf" \
+    PATH="$hint_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-launch-battlenet"
+) 9>"$bnet_home/.local/share/omarchy/battlenet.lock" ||
+  fail "Battle.net can launch while another session holds the Proton lock"
+[[ -d $managed_proton_dir/GE-Proton11-18-x86_64 ]] ||
+  fail "Battle.net keeps older Proton builds while another session can still use them"
 
 rm -f "$tmp/notify" "$tmp/umu"
 HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
@@ -327,6 +352,8 @@ grep -Fq "PROTONPATH=GE-Proton UMU_FOLDERS_PATH=$bnet_home/.local/share/omarchy/
   fail "Battle.net launcher cleans older managed Proton builds" "$(find "$managed_proton_dir" -maxdepth 1 -printf '%f -> %l\\n')"
 [[ -d $managed_proton_dir/GE-Proton11-19-x86_64 ]] ||
   fail "Battle.net launcher keeps the newest managed Proton build"
+[[ ! -e $managed_proton_dir/GE-Proton11-20-x86_64 ]] ||
+  fail "Battle.net discards an incomplete newer release"
 pass "Battle.net launcher uses isolated GE-Proton storage and keeps one build"
 
 # Removing Battle.net cleans up its isolated Proton data while preserving other runtimes.
@@ -335,29 +362,42 @@ compat_dir=$removal_home/.local/share/omarchy/battlenet
 mkdir -p "$compat_dir/Steam/compatibilitytools.d/GE-Proton11-19-x86_64"
 mkdir -p "$removal_home/.local/share/umu/compatibilitytools/GE-Latest" "$removal_home/.local/share/umu/compatibilitytools/UMU-Latest"
 mkdir -p "$removal_home/.local/share/Steam/compatibilitytools.d/GE-Proton11-18-x86_64"
+ln -s "$removal_home/.local/share/umu" "$compat_dir/umu"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/pkill"
 printf '#!/bin/bash\nexit 1\n' >"$stub_bin/omarchy-pkg-present"
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/gum"
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/sleep"
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/update-desktop-database"
-chmod +x "$stub_bin/omarchy-pkg-present" "$stub_bin/gum" "$stub_bin/sleep" "$stub_bin/update-desktop-database"
-HOME="$removal_home" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" PATH="$stub_bin:$ROOT/bin:$PATH" \
+chmod +x "$stub_bin/pkill" "$stub_bin/omarchy-pkg-present" "$stub_bin/gum" "$stub_bin/sleep" "$stub_bin/update-desktop-database"
+HOME="$removal_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" PATH="$stub_bin:$ROOT/bin:$PATH" \
+  flock -s "$compat_dir.lock" bash -c '
+    mkdir -p "$HOME/Games/battlenet"
+    ! bash "$OMARCHY_PATH/bin/omarchy-remove-gaming-battlenet" &&
+      [[ -d $HOME/Games/battlenet ]]
+  ' >"$tmp/remove-battlenet.out" 2>&1 ||
+  fail "Battle.net removal leaves the prefix intact while a session is active" "$(cat "$tmp/remove-battlenet.out")"
+HOME="$removal_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" PATH="$stub_bin:$ROOT/bin:$PATH" \
   bash "$ROOT/bin/omarchy-remove-gaming-battlenet" >"$tmp/remove-battlenet.out" 2>&1 ||
   fail "Battle.net removal accepts the managed Proton paths" "$(cat "$tmp/remove-battlenet.out")"
 [[ ! -e $compat_dir ]] || fail "Battle.net removal deletes isolated Battle.net Proton data"
-[[ ! -e $removal_home/.local/share/umu/compatibilitytools/GE-Latest ]] || fail "Battle.net removal deletes the legacy GE-Latest path"
+[[ -d $removal_home/.local/share/umu/compatibilitytools/GE-Latest ]] || fail "Battle.net removal preserves the shared GE-Latest runtime"
 [[ -d $removal_home/.local/share/umu/compatibilitytools/UMU-Latest ]] || fail "Battle.net removal preserves the UMU-Latest runtime"
-[[ ! -e $removal_home/.local/share/Steam/compatibilitytools.d/GE-Proton11-18-x86_64 ]] || fail "Battle.net removal keeps legacy Steam Proton data after isolation"
+[[ -d $removal_home/.local/share/Steam/compatibilitytools.d/GE-Proton11-18-x86_64 ]] || fail "Battle.net removal keeps legacy Steam Proton data after isolation"
 pass "Battle.net removal deletes managed Proton data and preserves unrelated runtimes"
 
 # A launcher wrapper can exit while a game still owns the prefix's wineserver.
 # Cleanup must leave all Proton builds in place until that session is gone.
 active_home=$tmp/bnet-active-home
-mkdir -p "$active_home/Games/battlenet" "$active_home/.local/share/omarchy/battlenet/Steam/compatibilitytools.d/GE-Proton11-18-x86_64" \
-  "$active_home/.local/share/omarchy/battlenet/Steam/compatibilitytools.d/GE-Proton11-19-x86_64"
+active_proton_dir="$active_home/.local/share/omarchy/battlenet/Steam/compatibilitytools.d"
+mkdir -p "$active_home/Games/battlenet"
+for version in GE-Proton11-18-x86_64 GE-Proton11-19-x86_64; do
+  mkdir -p "$active_proton_dir/$version/files"
+  install -m755 /dev/null "$active_proton_dir/$version/proton"
+done
 previous_home=$HOME
 HOME=$active_home
 source "$ROOT/install/helpers/battlenet.sh"
-WINEPREFIX="$active_home/Games/battlenet" sleep 30 &
+WINEPREFIX="$active_home/Games/battlenet" /usr/bin/sleep 30 &
 active_wineserver_pid=$!
 cat >"$stub_bin/pgrep" <<'SH'
 #!/bin/bash

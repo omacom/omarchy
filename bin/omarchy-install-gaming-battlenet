@@ -5,8 +5,6 @@
 
 set -e
 
-source "$OMARCHY_PATH/install/helpers/battlenet.sh"
-
 PREFIX="$HOME/Games/battlenet"
 LAUNCHER="$PREFIX/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe"
 INSTALLER_URL="https://downloader.battle.net/download/getInstallerForGame?os=win&gameProgram=BATTLENET_APP&version=Live"
@@ -37,11 +35,8 @@ fi
 mkdir -p "$PREFIX"
 
 export WINEPREFIX="$PREFIX"
-export UMU_FOLDERS_PATH="$BATTLE_NET_UMU_FOLDERS_PATH"
-export PROTONPATH=GE-Proton
 export GAMEID=umu-battlenet
 export PROTON_VERB=run
-battlenet_proton_prepare
 
 if [[ -f $LAUNCHER ]]; then
   echo "Battle.net is already installed at $PREFIX."
@@ -64,10 +59,9 @@ app launcher.
 EOF
 
   log="/tmp/omarchy-battlenet-installer.log"
-  setsid -f bash -c '
+  setsid -f bash -ec '
     source "$OMARCHY_PATH/install/helpers/battlenet.sh"
-    trap battlenet_proton_cleanup EXIT
-    umu-run "$1" >"$2" 2>&1
+    battlenet_run "$1" >"$2" 2>&1
   ' _ "$installer" "$log" </dev/null >/dev/null 2>&1
   echo "Installer log: $log"
   launched_installer=1

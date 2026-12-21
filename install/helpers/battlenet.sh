@@ -4,23 +4,33 @@
 
 BATTLE_NET_UMU_FOLDERS_PATH="$HOME/.local/share/omarchy/battlenet"
 BATTLE_NET_UMU_PROTON_DIR="$BATTLE_NET_UMU_FOLDERS_PATH/Steam/compatibilitytools.d"
-BATTLE_NET_LEGACY_PROTON_DIR="$HOME/.local/share/Steam/compatibilitytools.d"
-BATTLE_NET_LEGACY_UMU_PROTON="$HOME/.local/share/umu/compatibilitytools/GE-Latest"
+BATTLE_NET_PROTON_LOCK="$BATTLE_NET_UMU_FOLDERS_PATH.lock"
+BATTLE_NET_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+BATTLE_NET_LEGACY_PROTON_DIR="$BATTLE_NET_DATA_HOME/Steam/compatibilitytools.d"
+BATTLE_NET_SHARED_UMU="$BATTLE_NET_DATA_HOME/umu"
+
+battlenet_proton_usable() {
+  [[ -x $1/proton && -d $1/files ]]
+}
 
 battlenet_proton_paths() {
-  local directory=$1
   local path
 
-  while IFS= read -r path; do
-    [[ -d $path ]] && printf '%s\n' "$path"
-  done < <(compgen -G "$directory/GE-Proton*" || true)
+  for path in "$1"/GE-Proton*; do
+    battlenet_proton_usable "$path" && printf '%s\n' "$path"
+  done
 }
 
 battlenet_proton_prepare() {
-  local latest legacy_link
+  local latest legacy_link umu_dir="$BATTLE_NET_UMU_FOLDERS_PATH/umu"
   local -a managed=() legacy=()
 
-  mkdir -p "$BATTLE_NET_UMU_PROTON_DIR"
+  # UMU relocates its container runtime too. Reuse the existing runtime for offline launches.
+  mkdir -p "$BATTLE_NET_UMU_PROTON_DIR" "$BATTLE_NET_SHARED_UMU"
+  if [[ ! -d $umu_dir ]]; then
+    ln -sT -- "$BATTLE_NET_SHARED_UMU" "$umu_dir" || [[ -d $umu_dir ]]
+  fi
+
   mapfile -t managed < <(battlenet_proton_paths "$BATTLE_NET_UMU_PROTON_DIR")
   (( ${#managed[@]} > 0 )) && return 0
 
@@ -28,31 +38,34 @@ battlenet_proton_prepare() {
   if (( ${#legacy[@]} > 0 )); then
     latest=$(printf '%s\n' "${legacy[@]}" | sort -V | tail -n 1)
     legacy_link="$BATTLE_NET_UMU_PROTON_DIR/$(basename "$latest")"
-  elif [[ -d $BATTLE_NET_LEGACY_UMU_PROTON ]]; then
+  elif battlenet_proton_usable "$BATTLE_NET_SHARED_UMU/compatibilitytools/GE-Latest"; then
     legacy_link="$BATTLE_NET_UMU_PROTON_DIR/GE-Proton0-legacy"
-    latest=$BATTLE_NET_LEGACY_UMU_PROTON
+    latest=$BATTLE_NET_SHARED_UMU/compatibilitytools/GE-Latest
   else
     return 0
   fi
 
-  [[ -e $legacy_link || -L $legacy_link ]] || ln -s -- "$latest" "$legacy_link"
+  if [[ ! -e $legacy_link ]]; then
+    ln -sT -- "$latest" "$legacy_link" || [[ -e $legacy_link ]]
+  fi
 }
 
 battlenet_prefix_running() {
   local pid prefix
 
   for pid in $(pgrep -x wineserver); do
-    prefix=$(tr '\0' '\n' </proc/"$pid"/environ 2>/dev/null | sed -n 's/^WINEPREFIX=//p')
+    prefix=$(tr '\0' '\n' 2>/dev/null </proc/"$pid"/environ | sed -n 's/^WINEPREFIX=//p')
     [[ -n $prefix && $(realpath "$prefix" 2>/dev/null) == "$(realpath "$HOME/Games/battlenet")" ]] && return 0
   done
 
   return 1
 }
 
-battlenet_proton_cleanup() {
+battlenet_proton_cleanup() (
   local newest path
   local -a managed=()
 
+  flock -xn 9 || return 0
   # A child of this umu-run may have left wineserver running after the wrapper
   # exits. Keep every build until the prefix has no active wineserver.
   battlenet_prefix_running && return 0
@@ -64,4 +77,24 @@ battlenet_proton_cleanup() {
   for path in "${managed[@]}"; do
     [[ $path == "$newest" ]] || rm -rf -- "$path"
   done
-}
+) 9>"$BATTLE_NET_PROTON_LOCK"
+
+battlenet_run() (
+  local proton_lock path
+
+  mkdir -p "${BATTLE_NET_PROTON_LOCK%/*}"
+  exec {proton_lock}>"$BATTLE_NET_PROTON_LOCK"
+  if flock -xn "$proton_lock" && ! battlenet_prefix_running; then
+    # A cancelled update can leave a build directory that UMU would select.
+    for path in "$BATTLE_NET_UMU_PROTON_DIR"/GE-Proton*; do
+      if [[ -d $path || -L $path ]] && ! battlenet_proton_usable "$path"; then
+        rm -rf -- "$path"
+      fi
+    done
+  fi
+  flock -s "$proton_lock"
+  battlenet_proton_prepare
+  # A second launch may still be using the previous build.
+  trap 'exec {proton_lock}>&-; battlenet_proton_cleanup' EXIT
+  UMU_FOLDERS_PATH="$BATTLE_NET_UMU_FOLDERS_PATH" PROTONPATH=GE-Proton umu-run "$@"
+)
