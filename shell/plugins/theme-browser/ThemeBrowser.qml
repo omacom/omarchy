@@ -61,6 +61,11 @@ Item {
   // The commit each marketplace theme is pinned to, by its listed name, so a
   // theme the registry has validated a newer commit of can offer an update.
   property var installedCommits: ({})
+  // The catalog commit each theme was listed at when an install or update of
+  // it last succeeded here. Both take the registry's live answer, which can be
+  // newer than the catalog on screen, so a pin that differs from that listed
+  // commit is then the newer one, not one waiting for an update.
+  property var settledCommits: ({})
   // Every theme folder there is, the marketplace's and the user's own alike. A
   // folder without the marketplace's marker is the user's own copy: it can be
   // used, but the browser never installs over it or removes it.
@@ -481,6 +486,7 @@ Item {
   function isOutdated(theme) {
     if (!theme || !theme.commit) return false
     if (root.installedNames.indexOf(theme.name) === -1) return false
+    if (root.settledCommits[theme.name] === theme.commit) return false
     var pinned = root.installedCommits[theme.name]
     return pinned !== undefined && pinned !== "" && pinned !== theme.commit
   }
@@ -631,9 +637,19 @@ Item {
     actionProc.running = true
   }
 
+  function noteSettled(name) {
+    var settled = {}
+    for (var key in root.settledCommits) settled[key] = root.settledCommits[key]
+    for (var i = 0; i < root.themes.length; i++) {
+      if (root.themes[i].name === name) settled[name] = root.themes[i].commit
+    }
+    root.settledCommits = settled
+  }
+
   function finishAction(exitCode) {
     var kind = root.busyKind
     var title = root.busyTitle
+    var name = root.busyName
 
     root.busyName = ""
     root.busyKind = ""
@@ -642,6 +658,7 @@ Item {
     localProc.running = true
 
     if (exitCode === 0) {
+      if (kind === "install" || kind === "update") root.noteSettled(name)
       if (kind === "install") root.showStatus(I18n.t("themeBrowser.installedStatus").arg(title))
       else if (kind === "update") root.showStatus(I18n.t("themeBrowser.updatedStatus").arg(title))
       return
@@ -823,7 +840,7 @@ Item {
             root.primaryAction()
           } else if (event.key === Qt.Key_O && (event.modifiers & Qt.ControlModifier)) {
             root.openThemePage()
-          } else if (event.key === Qt.Key_U && (event.modifiers & Qt.ControlModifier)) {
+          } else if (event.key === Qt.Key_P && (event.modifiers & Qt.ControlModifier)) {
             if (root.canUpdate()) root.runOnCurrent("update")
           } else if (event.key === Qt.Key_S && (event.modifiers & Qt.ControlModifier)) {
             root.cycleSort()
@@ -1590,7 +1607,7 @@ Item {
                     width: secondaryRow.buttonWidth
                     visible: root.canUpdate()
                     label: I18n.t("themeBrowser.update")
-                    keys: "Ctrl+U"
+                    keys: "Ctrl+P"
                     onPicked: root.runOnCurrent("update")
                   }
 
