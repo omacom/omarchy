@@ -1604,14 +1604,14 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
 function pointerScope(count = 3) {
   const s = newCapacityScope()
   runIn(s, 'cardAt', 'pointerPress', 'notePointerClose', 'guardedAt', 'pointerGuarded', 'pointerClick', 'swipeBegin', 'swipeMove', 'swipeEnd', 'fling',
-    'swipeWheel', 'wheelSwipeEnd')
+    'swipeWheel', 'wheelSwipeEnd', 'wheelQuieted')
   Object.assign(s, { Gesture, clickGuard: 450, clickGuardRadius: 24, lastPointerClose: null, hoverX: -1, hoverY: -1,
     swipeKey: '', swipeDx: 0, swipeLive: false, swipeSource: '', swipeReach: Infinity, swipeSamples: [],
     tossDuration: 300, pointerPressed: null, closePressKey: '',
-    wheelSwipe: false, wheelTravel: 0, wheelLast: 0, pointerIn: true, keyboardMode: false,
+    wheelSwipe: false, wheelPhased: false, wheelTravel: 0, wheelLast: 0, pointerIn: true, keyboardMode: false,
     collapseGrace: { restarts: 0, restart() { this.restarts++ } }, wheelQuiet: { restart() {}, stop() {} },
     stopKeyboard: () => {} })
-  Object.assign(s.Qt, { LeftButton: 1, RightButton: 2, MiddleButton: 4, ScrollBegin: 1, ScrollUpdate: 2, ScrollEnd: 3, ScrollMomentum: 4 })
+  Object.assign(s.Qt, { LeftButton: 1, RightButton: 2, MiddleButton: 4, NoScrollPhase: 0, ScrollBegin: 1, ScrollUpdate: 2, ScrollEnd: 3, ScrollMomentum: 4 })
   s.admit(...Array.from({ length: count }, (_, i) => s.fakeNotification(i + 1, 'Card ' + (i + 1))))
   // Rows are newest first; lay them out open, 60 tall with a 6 gap, 380 wide
   // unless cardWidths says otherwise, right-aligned in a deck as wide as the
@@ -1807,6 +1807,21 @@ function pointerScope(count = 3) {
   // A tilt wheel sends no end: the swipe settles when the events stop.
   s.swipeWheel(200, 30, 30, 0, s.Qt.NoScrollPhase)
   assert.equal(s.wheelSwipeEnd(Date.now() - 1000), 'returned')
+}
+
+{ // A pause with two fingers down still holds the card, whatever its speed
+  // was: only a lift (ScrollEnd) lets go. A wheel with no phases ends its
+  // swipe once the events stop, at the speed they had.
+  for (const [phase, phased, outcome] of [['ScrollUpdate', true, 'returned'], ['NoScrollPhase', false, 'thrown']]) {
+    const s = pointerScope(2)
+    for (let i = 0; i < 4; i++) s.swipeWheel(200, 30, 20, 0, s.Qt[phase])
+    assert.equal(s.wheelPhased, phased)
+    // 80px in 64ms, and then nothing for half a second.
+    const base = Date.now() - 564
+    s.swipeSamples = [0, 1, 2, 3, 4].map(i => ({ t: base + 16 * i, x: 20 * i }))
+    s.wheelLast = base + 64
+    assert.equal(s.wheelQuieted(), outcome, phase)
+  }
 }
 
 console.log('notification logic: passed')

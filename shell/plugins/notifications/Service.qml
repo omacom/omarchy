@@ -583,16 +583,25 @@ Item {
   }
 
   // A two-finger swipe arrives as sideways scrolling; `dx` runs along the
-  // fingers. It ends when they lift (ScrollEnd) or, from a tilt wheel that
-  // sends no end, once the events stop. True when the event was a swipe's.
+  // fingers. A touchpad says when they lift (ScrollEnd), so a pause with
+  // them down still holds the card. A tilt wheel sends no phases and no end:
+  // its swipe ends once the events stop, at the speed it last had. True
+  // when the event was a swipe's.
   property bool wheelSwipe: false
+  property bool wheelPhased: false
   property real wheelTravel: 0
   property double wheelLast: 0
 
   Timer {
     id: wheelQuiet
-    interval: 150
-    onTriggered: service.wheelSwipeEnd(service.wheelLast)
+    // With phases, only a lift that never came (the pointer left the deck
+    // mid-swipe) ends it here, as if let go where it was, at no speed.
+    interval: service.wheelPhased ? 2000 : 150
+    onTriggered: service.wheelQuieted()
+  }
+
+  function wheelQuieted() {
+    return wheelSwipeEnd(wheelPhased ? Date.now() : wheelLast)
   }
 
   function swipeWheel(x, y, dx, dy, phase) {
@@ -608,6 +617,7 @@ Item {
       wheelSwipe = true
       wheelTravel = 0
     }
+    wheelPhased = phase !== Qt.NoScrollPhase
     wheelTravel += dx
     wheelLast = Date.now()
     swipeMove("wheel", wheelTravel)
