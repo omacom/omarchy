@@ -1529,7 +1529,7 @@
     "description": "gcr'nin SSH aracısını durdur, böylece SSH senin kurduğun bir aracıyı kullansın"
   },
   "appearance.voice-effect": {
-    "label": "Ses Efekti"
+    "label": "Omavoice Efekti"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonik Şeritler"
@@ -1538,7 +1538,7 @@
     "label": "Tutulma Halesi"
   },
   "setup.default.voice": {
-    "label": "Ses",
+    "label": "Omavoice",
     "title": "Varsayılan Ses"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice Beyni"
   },
   "setup.default.voice.install": {
-    "label": "Ses Kur"
+    "label": "Omavoice'i Kur"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM Ayarı",

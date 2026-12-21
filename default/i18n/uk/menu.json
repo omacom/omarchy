@@ -1529,7 +1529,7 @@
     "description": "Зупинити агент SSH від gcr, щоб SSH використовував налаштований вами"
   },
   "appearance.voice-effect": {
-    "label": "Голосовий ефект"
+    "label": "Ефект Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Гармонійні стрічки"
@@ -1538,7 +1538,7 @@
     "label": "Ореол затемнення"
   },
   "setup.default.voice": {
-    "label": "Голос",
+    "label": "Omavoice",
     "title": "Типовий голос"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Голосовий мозок"
+    "label": "Мозок Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Встановити голос"
+    "label": "Встановити Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Налаштування RAM",

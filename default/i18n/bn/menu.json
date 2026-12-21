@@ -1529,7 +1529,7 @@
     "description": "gcr-এর SSH এজেন্ট বন্ধ করুন, যাতে SSH আপনার সেটআপ করা এজেন্ট ব্যবহার করে"
   },
   "appearance.voice-effect": {
-    "label": "ভয়েস ইফেক্ট"
+    "label": "Omavoice এফেক্ট"
   },
   "appearance.voice-effect.ribbons": {
     "label": "হারমোনিক রিবন"
@@ -1538,7 +1538,7 @@
     "label": "গ্রহণের প্রভা"
   },
   "setup.default.voice": {
-    "label": "ভয়েস",
+    "label": "Omavoice",
     "title": "ডিফল্ট ভয়েস"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice ব্রেইন"
   },
   "setup.default.voice.install": {
-    "label": "ভয়েস ইনস্টল"
+    "label": "Omavoice ইনস্টল করুন"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM টিউনিং",
