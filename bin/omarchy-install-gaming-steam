@@ -18,7 +18,7 @@ omarchy-pkg-add steam
 omarchy-lifecycle-dispatch post-install steam
 
 # Steam Input needs /dev/uinput, which Steam's udev rule cannot reach until uinput loads.
-# Best effort: the rule also applies at the next boot, so a failure never stops Steam.
+# Steam should still launch if the device cannot be prepared.
 if sudo modprobe --use-blacklist uinput; then
   sudo udevadm trigger --settle --sysname-match=uinput || true
 fi
@@ -26,4 +26,4 @@ fi
 echo ""
 echo "Steam will start automatically now. This might take a while..."
 
-setsid uwsm-app -- gtk-launch steam >/dev/null 2>&1 &
+setsid omarchy-launch-app -- gtk-launch steam >/dev/null 2>&1 &

@@ -2,6 +2,7 @@
 
 # omarchy:summary=Set the system monospace font
 # omarchy:args=<font-name>
+# omarchy:complete=omarchy-font-list
 # omarchy:examples=omarchy font list | omarchy font set "CaskaydiaMono Nerd Font"
 
 usage() {
