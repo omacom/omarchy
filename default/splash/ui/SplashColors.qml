@@ -5,11 +5,16 @@ import Quickshell.Io
 // The theme's colors for the splash and the login screen, as
 // omarchy-theme-set-splash-colors writes them, with the default theme's (Tokyo
 // Night's) for any it leaves out. The boot splash's copy comes off the unencrypted ESP,
-// so anything but a known key with a #rrggbb value is ignored.
+// so the greeter reads the selector only from the system copy.
 Scope {
   id: root
 
   required property string path
+
+  readonly property string bootTheme: {
+    const match = /^theme=([a-z0-9-]{1,32})$/m.exec(file.text())
+    return match ? match[1] : ""
+  }
 
   readonly property var colors: {
     const result = {

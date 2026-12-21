@@ -45,7 +45,7 @@ run_hook() {
 
   mkdir -m 0700 -p "$run"
   # The theme's colors, which systemd-stub hands over from the ESP's
-  # loader/credentials/. The splash ignores anything in it but colors.
+  # loader/credentials/. Only colors, a bundled name and sound=off are recognized.
   if [ -r /.extra/global_credentials/omarchy-splash.cred ]; then
     head -c 4096 /.extra/global_credentials/omarchy-splash.cred >"$run/colors"
   fi
@@ -92,6 +92,15 @@ run_latehook() {
   if [ ! -e "$run/ready" ] || ! kill -0 "$session" 2>/dev/null; then
     /usr/lib/omarchy-splash/stop
     return 0
+  fi
+
+  # No more tones after the initramfs. Tell the daemon to disarm and
+  # force silence even if it was killed or is stuck in a modeset.
+  if [ -e "$run/themed" ]; then
+    : >"$run/quiet"
+    if [ -e "$run/beeper" ]; then
+      /usr/lib/omarchy-splash/omarchy-splashd --silence || :
+    fi
   fi
 
   # The real root keeps the /dev/shm the session mounted as its own.

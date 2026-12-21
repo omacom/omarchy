@@ -374,3 +374,29 @@ for gone_at in 0 1; do
   [[ $result == "$gone_at" ]] || fail "the wait for a GPU ends once the session's /run is gone" "got: $result"
 done
 pass "the wait for a GPU ends once the session's /run is gone"
+
+# Run the actual retry loop on a native card. A second crash must return
+# to the caller, and stopping, dismissal and GPU loss must skip the retry.
+sed -n '/^retry_plain() {/,$p' "$ROOT/default/splash/session" |
+  sed 's|/usr/lib/omarchy-splash/omarchy-splashd|fake_renderer|g' >"$test_tmp/retry"
+retry_case() {
+  local run=$test_tmp/retry-run
+  mkdir -p "$run"
+  rm -f "$run"/*
+  touch "$run/$2" "$run/beeper"
+  sh -c '
+    run=$1 status_code=$2 devices=native firmware=firmware
+    write_scale_hint() { :; }
+    fake_renderer() {
+      if [ "${1:-}" = --silence ]; then echo quiet; return 0; fi
+      echo "${OMARCHY_SPLASH_PLAIN:-theme}"
+      return "$status_code"
+    }
+    . "$3"
+  ' sh "$run" "$1" "$test_tmp/retry" || true
+}
+[[ $(retry_case 139 themed) == theme$'\n'quiet$'\n'*$'\n'1$'\n'quiet ]] || fail "one plain restart after a crash"
+[[ $(retry_case 2 themed) == theme$'\n'quiet ]] || fail "no theme retry on device loss"
+[[ $(retry_case 139 plain) == theme$'\n'quiet ]] || fail "no theme retry without a theme"
+[[ $(retry_case 139 stopping) == theme$'\n'quiet ]] || fail "no restart after stop"
+pass "themed crashes get one plain retry"

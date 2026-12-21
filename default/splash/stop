@@ -99,6 +99,11 @@ else
   # Whatever of the splash outlived its session.
   signal_splash KILL omarchy-splashd quickshell sway seatd seatd-launch
 fi
+# Last resort for SIGKILL and failed startup. Closing evdev alone can
+# leave the PC speaker on. The helper only writes a zero to a known beeper.
+if [ -e "$run/beeper" ]; then
+  /usr/lib/omarchy-splash/omarchy-splashd --silence || :
+fi
 if [ -e "$run/shm" ]; then
   umount /dev/shm && rmdir /dev/shm
   rm -f "$run/shm"

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Write the boot splash, login screen, and shutdown colors
-# omarchy:args=<background> <foreground> <accent> <error>
+# omarchy:args=<background> <foreground> <accent> <error> [<theme> [--silent]]
 # omarchy:hidden=true
 
 set -euo pipefail
@@ -24,18 +24,18 @@ SYSTEM_DIR=/var/lib/omarchy/login
 CREDENTIAL=loader/credentials/omarchy-splash.cred
 
 usage() {
-  echo "Usage: omarchy-theme-set-splash-colors <background> <foreground> <accent> <error>" >&2
+  echo "Usage: omarchy-theme-set-splash-colors <background> <foreground> <accent> <error> [<theme> [--silent]]" >&2
 }
 
-if (( $# != 4 )); then
+if (( $# < 4 || $# > 6 )) ||
+  { (( $# >= 5 )) && [[ ! $5 =~ ^[a-z0-9-]{1,32}$ ]]; } ||
+  { (( $# == 6 )) && [[ $6 != --silent ]]; }; then
   usage
   exit 1
 fi
 
-# Six lowercase hex digits each is the whole of what this accepts, so the
-# sudoers rule can spell every argument as a plain glob ("#" opens a comment
-# there).
-for color in "$@"; do
+# Match the four fixed-width arguments in sudoers.
+for color in "${@:1:4}"; do
   if [[ ! $color =~ ^[0-9a-f]{6}$ ]]; then
     echo "omarchy-theme-set-splash-colors: expected six lowercase hex digits, got '$color'" >&2
     exit 1
@@ -61,7 +61,15 @@ require_root() {
 
 require_root "$@"
 
-colors=$(printf 'background=#%s\nforeground=#%s\naccent=#%s\nerror=#%s\n' "$@")
+colors=$(printf 'background=#%s\nforeground=#%s\naccent=#%s\nerror=#%s\n' "${@:1:4}")
+# Validate against the packaged directory, even for the login copy. A
+# missing theme must still let the four ordinary colors take effect.
+if (( $# >= 5 )) && /usr/lib/omarchy-splash/omarchy-splashd --render-preview --validate-theme "$5"; then
+  colors+=$'\n'"theme=$5"
+  if (( $# == 6 )); then
+    colors+=$'\n'"sound=off"
+  fi
+fi
 
 staged=""
 discard_staged() {

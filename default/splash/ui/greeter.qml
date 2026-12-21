@@ -42,6 +42,7 @@ ShellRoot {
   }
 
   readonly property var colors: theme.colors
+  readonly property string bootTheme: theme.bootTheme
 
   // There is no console to fall back to here, as there is at boot.
   function dismiss() {
@@ -52,7 +53,7 @@ ShellRoot {
     if (phase !== "password") return
     pending = password.take()
     phase = "progress"
-    fakeProgress.restart()
+    if (!bootTheme) fakeProgress.restart()
     Greetd.createSession(user)
   }
 
