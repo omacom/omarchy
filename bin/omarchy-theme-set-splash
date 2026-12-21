@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Apply the current theme colors to the boot splash, login screen, and shutdown icon
+# omarchy:args=[--staged]
 # omarchy:hidden=true
 
 # The boot splash draws before the disk is unlocked, so it reads its colors
@@ -17,10 +18,18 @@ if (( EUID != 0 )) && [[ " $(id -Gn) " != *" wheel "* ]]; then
   exit 0
 fi
 
+theme="$HOME/.local/state/omarchy/current/theme"
+if [[ ${1:-} == "--staged" ]]; then
+  theme="$HOME/.local/state/omarchy/current/next-theme"
+else
+  # Only the switch waits for the writer's local publication signal.
+  exec >/dev/null
+fi
+
 declare -A palette=()
 while IFS=$'\t' read -r key value; do
   palette[$key]=$value
-done < <(omarchy-theme-color --all)
+done < <(omarchy-theme-color --file "$theme/colors.toml" --all)
 
 # Six lowercase hex digits, without the "#": the form the writer and its
 # sudoers rule take. Tries each palette key in order, falling back to the final

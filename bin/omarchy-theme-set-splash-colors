@@ -72,13 +72,13 @@ discard_staged() {
 }
 trap discard_staged EXIT
 
-# Writes $colors to $1 through a file beside it, so a reader never sees half of
+# Writes the colors to $1 through a file beside it, so a reader never sees half of
 # it, replacing whatever was there (a symlink included) rather than writing
 # through it.
 publish() {
   local dest=$1
   staged=$(mktemp "${dest%/*}/.${dest##*/}.XXXXXXXX") || return 1
-  printf '%s\n' "$colors" >"$staged" || { discard_staged; return 1; }
+  printf '%s\n' "${2:-$colors}" >"$staged" || { discard_staged; return 1; }
   # The ESP's FAT has no modes to set; the login screen's copy needs this one.
   chmod 0644 "$staged" 2>/dev/null || [[ $dest != "$SYSTEM_DIR"/* ]] || { discard_staged; return 1; }
   mv -fT -- "$staged" "$dest" || { discard_staged; return 1; }
@@ -151,23 +151,34 @@ write_esp_credentials() {
 
 failed=0
 
-mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
-write_esp_credentials /etc/default/limine "${backends[@]}" || failed=1
-
+# Publish the login palette and icon together under a short local lock. The
+# retry comment stays until both the PNG and the boot credential have landed.
 install -d -m 0755 -o root -g root "$SYSTEM_DIR"
+umask 077
+exec 8>>"$SYSTEM_DIR/.publish.lock"
+flock 8
+publish "$SYSTEM_DIR/colors" "$colors"$'\n# Boot splash or shutdown icon update pending.'
+# Keep this version open: even switching A -> B -> A cannot reuse its inode.
+exec 7<"$SYSTEM_DIR/colors"
 if ! publish_shutdown_icon "$3" "$SYSTEM_DIR/shutdown.png"; then
   echo "omarchy-theme-set-splash-colors: cannot write $SYSTEM_DIR/shutdown.png" >&2
   failed=1
 fi
+flock -u 8
+echo ready
 
-# The login screen's copy goes last. omarchy-theme-set-splash skips this command
-# while that copy holds the theme's colors and the shutdown icon exists, so it
-# says when the boot splash's copy or the shutdown icon did not take them, and
-# the next theme change writes everything again.
-if (( failed )); then
-  colors+=$'\n'"# The boot splash or shutdown copy did not take these colors."
+# Never hold the local lock over boot partition discovery or EFI I/O. Queue
+# writes separately and drop superseded palettes before touching the ESP.
+exec 9>>"$SYSTEM_DIR/.boot.lock"
+flock 9
+if [[ /proc/self/fd/7 -ef $SYSTEM_DIR/colors ]]; then
+  mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
+  write_esp_credentials /etc/default/limine "${backends[@]}" || failed=1
+
+  flock 8
+  if (( ! failed )) && [[ /proc/self/fd/7 -ef $SYSTEM_DIR/colors ]]; then
+    publish "$SYSTEM_DIR/colors" || failed=1
+  fi
 fi
-
-publish "$SYSTEM_DIR/colors" || failed=1
 
 exit "$failed"
