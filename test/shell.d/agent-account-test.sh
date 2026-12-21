@@ -1314,23 +1314,23 @@ pass "any account can be removed, the primary handing its role on"
 
   # Multi-account desktop profile metadata, in-use guard, and promotion.
   export XDG_CONFIG_HOME="$HOME/.config"
-  mkdir -p "$HOME/.claude" "$XDG_CONFIG_HOME/Claude" "$accounts/claude/work/desktop"
+  mkdir -p "$HOME/.claude" "$XDG_CONFIG_HOME/Claude" "$accounts/claude/work" "$accounts/claude/.desktop/work"
   echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"main@example.com"}}' >"$HOME/.claude.json"
   echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
   echo '{"oauthAccount":{"accountUuid":"u-work","emailAddress":"work@example.com"}}' >"$accounts/claude/work/.claude.json"
   echo '{"claudeAiOauth":{"refreshToken":"work"}}' >"$accounts/claude/work/.credentials.json"
   echo "main-profile" >"$XDG_CONFIG_HOME/Claude/marker"
-  echo "work-profile" >"$accounts/claude/work/desktop/marker"
+  echo "work-profile" >"$accounts/claude/.desktop/work/marker"
   jq -n --arg home "$accounts/claude/work" \
     '{active:"work", seated:"main", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"},{id:"work",label:"Work",home:$home,primary:false,email:"work@example.com"}]}' \
     >"$accounts/claude.json"
 
   [[ $(omarchy-agent-account-state desktop claude main | jq -r '.desktopDir') == "" ]] ||
     fail "primary Claude account uses the app's default desktop profile"
-  [[ $(omarchy-agent-account-state desktop claude work | jq -r '.desktopDir') == "$accounts/claude/work/desktop" ]] ||
-    fail "added Claude account gets its own desktop profile under its account home"
+  [[ $(omarchy-agent-account-state desktop claude work | jq -r '.desktopDir') == "$accounts/claude/.desktop/work" ]] ||
+    fail "added Claude account gets its own desktop profile under .desktop/"
 
-  python3 -c 'import time; time.sleep(30)' "--user-data-dir=$accounts/claude/work/desktop" &
+  python3 -c 'import time; time.sleep(30)' "--user-data-dir=$accounts/claude/.desktop/work" &
   desktop_holder=$!
   if omarchy-agent-account-remove claude work </dev/null >/dev/null 2>&1; then
     kill "$desktop_holder" 2>/dev/null || true
@@ -1339,68 +1339,38 @@ pass "any account can be removed, the primary handing its role on"
   kill "$desktop_holder" 2>/dev/null || true
   wait "$desktop_holder" 2>/dev/null || true
 
-  # Renaming migrates per-account launch mode keys, and promoting Work to
-  # primary moves its desktop profile into ~/.config/Claude and clears main's key.
+  # Renaming pins the desktop profile and migrates per-account launch mode keys.
+  # Promoting Day to primary keeps its own isolated desktop profile intact and
+  # never deletes or overwrites ~/.config/Claude.
   printf '{"claude/main":"cli","claude/work":"cli"}\n' >"$XDG_STATE_HOME/omarchy/agents/launch-modes.json"
   omarchy-agent-account-rename claude work Day >/dev/null
+  [[ $(omarchy-agent-account-state desktop claude day | jq -r '.desktopDir') == "$accounts/claude/.desktop/work" ]] ||
+    fail "renaming an account preserves its desktop profile path"
   [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/main":"cli","claude/day":"cli"}' ]] ||
     fail "renaming an account migrates its per-account launch mode" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
   omarchy-agent-account-use claude day >/dev/null
+  ln -s "localhost-$$" "$XDG_CONFIG_HOME/Claude/SingletonLock"
+  if omarchy-agent-account-remove claude main </dev/null >/dev/null 2>&1; then
+    fail "removing primary refuses while its default desktop profile is open"
+  fi
+  rm -f "$XDG_CONFIG_HOME/Claude/SingletonLock"
   omarchy-agent-account-remove claude main </dev/null >/dev/null
-  [[ $(<"$XDG_CONFIG_HOME/Claude/marker") == "work-profile" ]] ||
-    fail "promoting an account to primary moves its desktop profile into ~/.config/Claude"
+  [[ $(<"$XDG_CONFIG_HOME/Claude/marker") == "main-profile" && $(omarchy-agent-account-state desktop claude day | jq -r '.desktopDir') == "$accounts/claude/.desktop/work" && $(<"$accounts/claude/.desktop/work/marker") == "work-profile" ]] ||
+    fail "promoting an account preserves ~/.config/Claude and keeps the successor on its own desktop profile"
   [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/day":"cli"}' ]] ||
     fail "removing an account clears its launch mode and preserves the promoted account's" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
 
-  # Promoting a CLI-only successor (no desktop/ dir) still refuses if the old
-  # primary's desktop profile is running, and retires the old profile once quit
-  # so the promoted successor does not inherit the removed account's GUI login.
-  mkdir -p "$accounts/claude/cli-only"
-  echo '{"oauthAccount":{"accountUuid":"u-cli","emailAddress":"cli@example.com"}}' >"$accounts/claude/cli-only/.claude.json"
-  echo '{"claudeAiOauth":{"refreshToken":"cli"}}' >"$accounts/claude/cli-only/.credentials.json"
-  jq -n --arg home "$accounts/claude/cli-only" \
-    '{active:"cli-only", seated:"cli-only", accounts:[{id:"day",label:"Day",home:"",primary:true,email:"work@example.com"},{id:"cli-only",label:"CLI",home:$home,primary:false,email:"cli@example.com"}]}' \
-    >"$accounts/claude.json"
-  ln -s "localhost-$$" "$XDG_CONFIG_HOME/Claude/SingletonLock"
-  if omarchy-agent-account-remove claude day </dev/null >/dev/null 2>&1; then
-    fail "promoting a CLI-only successor still refuses while the old primary desktop profile is open"
-  fi
-  rm -f "$XDG_CONFIG_HOME/Claude/SingletonLock"
+  # Removing the last account removes its Omarchy-managed desktop profile, or
+  # isolates a default-profile account so a future sign-in never inherits the
+  # forgotten account's ~/.config/Claude while keeping ~/.config/Claude intact.
   omarchy-agent-account-remove claude day </dev/null >/dev/null
-  [[ ! -e $XDG_CONFIG_HOME/Claude ]] ||
-    fail "promoting a CLI-only successor retires the removed primary's desktop profile"
-
-  # A symlinked default desktop profile keeps the symlink intact when promoting.
-  linked_target="$test_tmp/linked-claude-profile"
-  mkdir -p "$linked_target" "$accounts/claude/next/desktop"
-  echo "old-linked" >"$linked_target/marker"
-  echo "next-profile" >"$accounts/claude/next/desktop/marker"
-  ln -s "$linked_target" "$XDG_CONFIG_HOME/Claude"
-  echo '{"oauthAccount":{"accountUuid":"u-next","emailAddress":"next@example.com"}}' >"$accounts/claude/next/.claude.json"
-  echo '{"claudeAiOauth":{"refreshToken":"next"}}' >"$accounts/claude/next/.credentials.json"
-  jq -n --arg home "$accounts/claude/next" \
-    '{active:"next", seated:"next", accounts:[{id:"cli-only",label:"CLI",home:"",primary:true,email:"cli@example.com"},{id:"next",label:"Next",home:$home,primary:false,email:"next@example.com"}]}' \
-    >"$accounts/claude.json"
-  ln -sfn "$accounts/claude/next/desktop" "$XDG_CONFIG_HOME/Claude"
-  if omarchy-agent-account-remove claude cli-only </dev/null >/dev/null 2>&1; then
-    fail "promotion refuses a default profile linked into the account home it would remove"
-  fi
-  if XDG_CONFIG_HOME="$accounts/claude/next" omarchy-agent-account-remove claude cli-only </dev/null >/dev/null 2>&1; then
-    fail "promotion refuses to install the successor profile under the account home it would remove"
-  fi
-  ln -sfn "$linked_target" "$XDG_CONFIG_HOME/Claude"
-  omarchy-agent-account-remove claude cli-only </dev/null >/dev/null
-  [[ -L $XDG_CONFIG_HOME/Claude && $(<"$linked_target/marker") == "next-profile" ]] ||
-    fail "promoting into a symlinked default desktop profile preserves the symlink and swaps its target"
+  [[ ! -e $accounts/claude/.desktop/work ]] ||
+    fail "removing the last account removes its Omarchy-managed desktop profile"
+  jq -n '{active:"main", seated:"main", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"}]}' >"$accounts/claude.json"
+  echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"main@example.com"}}' >"$HOME/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  omarchy-agent-account-remove claude main </dev/null >/dev/null
+  [[ $(<"$XDG_CONFIG_HOME/Claude/marker") == "main-profile" && -n $(omarchy-agent-account-state desktop claude main | jq -r '.desktopDir') ]] ||
+    fail "forgetting the last default-profile account preserves ~/.config/Claude and detaches future sign-ins to a fresh isolated profile"
   pass "desktop profile metadata, in-use guard, launch mode migration, and primary promotion work for multi-account GUIs"
-
-  ln -s "localhost-$$" "$linked_target/SingletonLock"
-  if omarchy-agent-account-remove claude next </dev/null >/dev/null 2>&1; then
-    fail "removing the last account is refused while its desktop profile is open"
-  fi
-  rm -f "$linked_target/SingletonLock"
-  omarchy-agent-account-remove claude next </dev/null >/dev/null
-  [[ -L $XDG_CONFIG_HOME/Claude && -d $linked_target && ! -e $linked_target/marker && ! -e $HOME/.claude/.credentials.json ]] ||
-    fail "removing the last account clears its desktop profile and CLI login while preserving the profile symlink"
-  pass "removing the last account retires its desktop profile once closed"
 )

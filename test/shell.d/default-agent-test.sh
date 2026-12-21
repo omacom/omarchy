@@ -924,7 +924,7 @@ cleanup_multi_pids() {
 }
 OMARCHY_AGENT_ACCOUNT=main python3 -c 'import time; time.sleep(30)' --ozone-platform=wayland &
 claude_main_pid=$!
-OMARCHY_AGENT_ACCOUNT=work python3 -c 'import time; time.sleep(30)' "--user-data-dir=$multi_state/omarchy/agents/accounts/claude/work/desktop" &
+OMARCHY_AGENT_ACCOUNT=work python3 -c 'import time; time.sleep(30)' "--user-data-dir=$multi_state/omarchy/agents/accounts/claude/.desktop/work" &
 claude_work_pid=$!
 
 : >"$gui_app_log"
@@ -932,7 +932,7 @@ claude_work_pid=$!
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
   OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xmain\",\"pid\":$claude_main_pid}]" \
   omarchy-agent --gui --agent claude
-[[ $(tr '\0' ' ' <"$gui_app_log") == "-- claude-desktop --user-data-dir=$multi_state/omarchy/agents/accounts/claude/work/desktop " && ! -s $gui_focus_log ]] ||
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- claude-desktop --user-data-dir=$multi_state/omarchy/agents/accounts/claude/.desktop/work " && ! -s $gui_focus_log ]] ||
   fail "Claude Work launches with its own --user-data-dir rather than focusing Claude Main" "$(tr '\0' ' ' <"$gui_app_log")"
 grep -qx 'ACCOUNT=work' "$multi_env_log" || fail "Claude Work launch exports OMARCHY_AGENT_ACCOUNT=work"
 
@@ -951,7 +951,7 @@ PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$m
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
   OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xmain\",\"pid\":$claude_main_pid},{\"class\":\"com.anthropic.Claude\",\"address\":\"0xwork\",\"pid\":$claude_work_pid}]" \
   omarchy-agent --pick --agent claude --prompt "Theme idea"
-[[ $(<"$gui_focus_log") == *'address:0xwork'* && $(tr '\0' ' ' <"$gui_app_log") == "-- claude-desktop --user-data-dir=$multi_state/omarchy/agents/accounts/claude/work/desktop claude://code/new?prompt=Theme%20idea " ]] ||
+[[ $(<"$gui_focus_log") == *'address:0xwork'* && $(tr '\0' ' ' <"$gui_app_log") == "-- claude-desktop --user-data-dir=$multi_state/omarchy/agents/accounts/claude/.desktop/work claude://code/new?prompt=Theme%20idea " ]] ||
   fail "running Claude Work with --prompt focuses Work and delivers the deep link to its profile" "$(tr '\0' ' ' <"$gui_app_log")"
 
 : >"$gui_app_log"
@@ -967,7 +967,7 @@ PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$m
 : >"$gui_app_log"
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
   omarchy-agent --gui --agent codex
-[[ $(tr '\0' ' ' <"$gui_app_log") == "-- chatgpt --user-data-dir=$multi_state/omarchy/agents/accounts/codex/work/desktop " ]] ||
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- chatgpt --user-data-dir=$multi_state/omarchy/agents/accounts/codex/.desktop/work " ]] ||
   fail "Codex Work launches ChatGPT Desktop with its own --user-data-dir" "$(tr '\0' ' ' <"$gui_app_log")"
 grep -qx "CODEX_HOME=$multi_state/omarchy/agents/accounts/codex/work" "$multi_env_log" ||
   fail "Codex Work exports CODEX_HOME to ChatGPT Desktop" "$(<"$multi_env_log")"

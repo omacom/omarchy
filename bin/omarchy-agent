@@ -465,7 +465,7 @@ launch_desktop_app() {
     accounts_prefix=$(realpath -m "$accounts_dir" 2>/dev/null || printf '%s' "$accounts_dir")
     local wanted_dir=""
     [[ -n $desktop_dir ]] && wanted_dir=$(realpath -m "$desktop_dir" 2>/dev/null || printf '%s' "$desktop_dir")
-    local match address win_pid win_dir resolved_win_dir win_acct matched
+    local match address win_pid win_dir resolved_win_dir matched
     for match in "${matches[@]}"; do
       [[ -n $match ]] || continue
       address=${match%%$'\t'*}
@@ -475,10 +475,7 @@ launch_desktop_app() {
       [[ -n $win_dir ]] && resolved_win_dir=$(realpath -m "$win_dir" 2>/dev/null || printf '%s' "$win_dir")
       matched=false
       if [[ -n $wanted_dir ]]; then
-        win_acct=$(pid_env_var "$win_pid" OMARCHY_AGENT_ACCOUNT 2>/dev/null || true)
-        if [[ $resolved_win_dir == "$wanted_dir" || ( -n $account_id && $win_acct == "$account_id" && -n $win_dir ) ]]; then
-          matched=true
-        fi
+        [[ $resolved_win_dir == "$wanted_dir" ]] && matched=true
       elif [[ -z $resolved_win_dir || $resolved_win_dir != "$accounts_prefix/"* ]]; then
         matched=true
       fi

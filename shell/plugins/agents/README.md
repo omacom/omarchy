@@ -98,10 +98,11 @@ per local coding model added.
   `native`) — and on demand with live on-screen display progress if ever
   missing when clicked; the rest appear once installed. With several
   accounts, added Claude and Codex accounts launch in isolated `--user-data-dir`
-  profiles under their account home (plus `CODEX_HOME` for Codex) so multiple
-  accounts can stay open side by side, while Antigravity reads the seated
-  keyring entry and restarts cleanly onto the chosen account when already open
-  on another.
+  profiles under `~/.local/state/omarchy/agents/accounts/<provider>/.desktop/`
+  (plus `CODEX_HOME` for Codex) so multiple accounts can stay open side by side
+  without ever overwriting `~/.config/Claude` or `~/.config/Codex`, while
+  Antigravity reads the seated keyring entry and restarts cleanly onto the
+  chosen account when already open on another.
 - **Spend** — pay-as-you-go agents show what the account spent in the last
   30 days, a bar a day, or, against a monthly cap when there is one, this
   month's spend as a meter. Hovering a bar lights it up and names its day,
