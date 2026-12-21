@@ -249,6 +249,7 @@ Item {
       // The catalog read a few minutes ago is still the catalog: the registry
       // rebuilds every six hours. Only what is installed is asked again.
       root.loading = false
+      root.forgetMissingTiles()
       root.rebuild()
       root.scrollToSelection()
       root.requestTiles()
@@ -386,6 +387,14 @@ Item {
     if (names.length === 0) return
     tileProc.command = [root.omarchyPath + "/bin/omarchy-theme-catalog", "--previews", "--size", "480"].concat(names)
     tileProc.running = true
+  }
+
+  // A tile that never arrived, for want of a network say, is asked for again
+  // the next time the browser opens, not on every scroll in between.
+  function forgetMissingTiles() {
+    for (var key in root.tilesAsked) {
+      if (!root.previewPaths["tile:" + key.slice(0, key.lastIndexOf("@"))]) delete root.tilesAsked[key]
+    }
   }
 
   // A scroll or a keystroke asks once it settles, not at every step of it.
