@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.devices",
+  "name": "Devices",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "license": "MIT",
+  "description": "Battery levels and hardware controls for connected and paired peripherals (Logitech HID++, ATK/VXE/VGN mice, Bluetooth, Bose, Soundcore, UPower).",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Devices",
+    "description": "Batteries and controls for connected peripherals.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

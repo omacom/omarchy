@@ -1,0 +1,11 @@
+# Grant the logged-in seat user (uaccess) read/write access to ONLY the
+# vendor-defined 0xFF05 config interface (USB interface 02) of ATK / VXE / VGN
+# 2.4 GHz dongles (USB vendor 0x373B). Interfaces 00 (mouse) and 01 (keyboard)
+# stay root-only so no user process can read raw pointer/key input.
+#
+# idVendor and bInterfaceNumber live on different sysfs parents, and udev
+# requires all ATTRS{} in one rule to match the same parent, so the interface
+# number is matched via usb_id's ID_USB_INTERFACE_NUM property instead.
+# Install as /etc/udev/rules.d/70-atk-hidraw.rules (must sort before 73-seat-late).
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="373b", IMPORT{builtin}="usb_id"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="373b", ENV{ID_USB_INTERFACE_NUM}=="02", TAG+="uaccess"
