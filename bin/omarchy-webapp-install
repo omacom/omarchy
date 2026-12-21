@@ -29,6 +29,10 @@ require_plain_name() {
     echo "App name cannot contain '/': $1"
     exit 1
   fi
+  if [[ $1 == .* ]]; then
+    echo "App name cannot start with '.'" >&2
+    exit 1
+  fi
 }
 
 icon_name_from_ref() {
@@ -217,13 +221,22 @@ fi
 # Create application .desktop file
 DESKTOP_DIR="$HOME/.local/share/applications"
 DESKTOP_FILE="$DESKTOP_DIR/$APP_NAME.desktop"
+if [[ -L $DESKTOP_FILE ]]; then
+  echo "Error: Refusing to overwrite a symlink: $DESKTOP_FILE" >&2
+  exit 1
+fi
 mkdir -p "$DESKTOP_DIR"
+
+# Write the complete launcher separately, then replace the directory entry.
+staging_dir=$(mktemp -d "$DESKTOP_DIR/.webapp.XXXXXX")
+staged_file="$staging_dir/launcher"
+trap 'rm -f -- "$staged_file"; rmdir -- "$staging_dir"' EXIT
 
 name_field=$(desktop_string_escape "$APP_NAME")
 exec_field=$(desktop_string_escape "$EXEC_COMMAND")
 icon_field=$(desktop_string_escape "$ICON_VALUE")
 
-cat >"$DESKTOP_FILE" <<EOF
+cat >"$staged_file" <<EOF
 [Desktop Entry]
 Version=1.0
 Name=$name_field
@@ -237,17 +250,18 @@ EOF
 
 # Add mime types if provided
 if [[ -n $MIME_TYPES ]]; then
-  printf 'MimeType=%s\n' "$(desktop_string_escape "$MIME_TYPES")" >>"$DESKTOP_FILE"
+  printf 'MimeType=%s\n' "$(desktop_string_escape "$MIME_TYPES")" >>"$staged_file"
 fi
 
 # Floating titlebars name the window after this entry rather than its page
 # title, and the dock finds the entry for its windows by it. A custom Exec,
 # such as HEY's mailto handler, still opens the web app at this URL.
 if [[ -n $APP_URL ]]; then
-  printf 'StartupWMClass=%s\n' "$(desktop_string_escape "$(omarchy-webapp-window-class "$APP_URL")")" >>"$DESKTOP_FILE"
+  printf 'StartupWMClass=%s\n' "$(desktop_string_escape "$(omarchy-webapp-window-class "$APP_URL")")" >>"$staged_file"
 fi
 
-chmod +x "$DESKTOP_FILE"
+chmod +x "$staged_file"
+mv -fT -- "$staged_file" "$DESKTOP_FILE"
 
 if [[ $INTERACTIVE_MODE == "true" ]]; then
   echo -e "You can now find $APP_NAME using the app launcher (SUPER + SPACE)\n"
