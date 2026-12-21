@@ -157,6 +157,15 @@ for start in "" 999999 "a[0]"; do
 done
 pass "the log check reads only the update's own output, or all of it without a usable offset"
 
+printf '%s\r\n' "(4/9) Updating Omarchy boot images..." "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+[[ -z $(analyze) ]] || fail "a successful boot-image rebuild warns"
+switch_end=$(stat -c %s "$test_tmp/analyze.log")
+printf '%s\r\n' "omarchy-boot-rebuild: pacman install hook failed" >>"$test_tmp/analyze.log"
+[[ $(analyze) == *"Boot image rebuild failed"* ]] || fail "a successful initramfs hides a failed systemd-boot rebuild"
+log_end=$(stat -c %s "$test_tmp/analyze.log")
+[[ -z $(analyze "$log_end") ]] || fail "a failed systemd-boot rebuild before the update triggers a warning"
+pass "the log check warns for a failed systemd-boot rebuild in the current update"
+
 grep -q '^omarchy-update-system-pkgs unattended=1$' "$test_tmp/steps" ||
   fail "-y does not mark the update unattended"
 run_update </dev/null || fail "a confirmed update reports a failure"
