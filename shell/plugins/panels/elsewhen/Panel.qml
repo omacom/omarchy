@@ -80,7 +80,7 @@ Panel {
       pm: locale.pmText,
       date: function(parts) {
         return new Date(parts.year, parts.month, parts.day, 12)
-          .toLocaleString(locale, Commons.I18n.t("elsewhen.dateFormat"))
+          .toLocaleString(locale, Commons.I18n.formatDatePattern("elsewhen.dateFormat"))
       }
     }
   }
