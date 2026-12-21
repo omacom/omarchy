@@ -9,6 +9,17 @@ const fs = require('fs')
 const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
 const defaultMenuJsonc = fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')
 
+assertDeepEqual(
+  menu.dmenuOption('\tTokyo Night\t\tomarchy-value:tokyo-night'),
+  { glyph: '', label: 'Tokyo Night', detail: '', value: 'tokyo-night' },
+  'dmenu options can return a hidden stable key while showing only the name'
+)
+assertDeepEqual(
+  menu.dmenuOption('\tTheme\told\tstable'),
+  { glyph: '', label: 'Theme', detail: 'old\tstable', value: 'Theme\told\tstable' },
+  'dmenu subtext tabs remain part of the visible detail and returned value'
+)
+
 const snapshotTitle = 'Snapshot 12 (4.0.5-1 (255bb001a) · Dec 2 00:07)'
 const [snapshotLabel, snapshotDetail] = menu.snapshotTitleParts(snapshotTitle)
 assertDeepEqual(
@@ -195,6 +206,7 @@ assertDeepEqual(
 
 const defaultItems = menu.parseMenuJsonc(defaultMenuJsonc)
 const defaultById = Object.fromEntries(defaultItems.map(item => [item.id, item]))
+assertEqual(defaultById['appearance.theme'].action, 'omarchy-theme-switcher', 'the theme menu opens the name-only switcher')
 
 // Needs the real menu: app rows sort after all menu items, and only at that
 // item count does the order tiebreak alone bury an installed app.

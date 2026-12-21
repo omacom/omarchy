@@ -10,13 +10,15 @@
 # subtext shown under the label, as "<glyph><TAB><label><TAB><subtext>". The
 # menu shows the glyph but never returns it. A plain option returns the label
 # alone; an option with a subtext returns "<label><TAB><subtext>", so callers
-# with same-named rows get the subtext back as the stable key.
+# with same-named rows get the subtext back as the stable key. A fourth field
+# prefixed with "omarchy-value:" returns as a hidden stable value.
 
 # With --multiple, clicking/Enter toggles rows and Apply returns a JSON array.
 # --on-change takes a JSON command array; each toggle runs it with the selection
 # JSON appended, applies immediately, and needs no Apply row. A successful
 # command may print a JSON array of actual selections to update the checkmarks.
-# --selected takes a returned value (label plus any subtext), and can be repeated.
+# --selected takes the returned value (including a hidden value when supplied)
+# and can be repeated.
 
 set -euo pipefail
 

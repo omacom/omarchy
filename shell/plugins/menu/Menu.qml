@@ -699,16 +699,15 @@ Item {
     }
     var query = root.filterText.trim().toLowerCase()
     for (var i = 0; i < root.dmenuOptions.length; i++) {
-      // An option is "<label>", "<glyph>\t<label>", or
-      // "<glyph>\t<label>\t<subtext>". The glyph never comes back with the
-      // selection; the subtext renders under the label, filters alongside it,
-      // and returns with the selection as a stable key for same-named rows.
-      var parts = String(root.dmenuOptions[i] || "").split("\t")
-      var icon = parts.length > 1 ? parts.shift() : ""
-      var label = parts.shift() || ""
-      var detail = parts.join("\t")
+      // Options may add a hidden fourth field as the stable returned value.
+      // The visible glyph, label and subtext stay independent of that key.
+      var option = MenuModel.dmenuOption(root.dmenuOptions[i])
+      var icon = option.glyph
+      var label = option.label
+      var detail = option.detail
       if (query && label.toLowerCase().indexOf(query) < 0
-          && detail.toLowerCase().indexOf(query) < 0) continue
+          && detail.toLowerCase().indexOf(query) < 0
+          && option.value.toLowerCase().indexOf(query) < 0) continue
       rows.push({
         itemId: "dmenu." + i,
         disabled: false,

@@ -181,12 +181,15 @@ to `selectionFile` and touches `doneFile`, and cancellation (empty
 selection) exits 1. A select option is `label`, `glyph\tlabel`, or
 `glyph\tlabel\tsubtext` — the glyph shows but never returns, the subtext
 renders under the label, filters with it, and comes back as
-`label\tsubtext` so callers with same-named rows get a stable key. This is
-how the pickers behind menu actions (`omarchy-menu-plugin`,
+`label\tsubtext` so callers with same-named rows get a stable key. A fourth
+field beginning with `omarchy-value:` returns its suffix without displaying
+it, preserving the subtext's existing tab-separated value. The theme switcher
+uses this hidden value to show only a theme's name while returning its exact
+folder key. This is how the pickers behind menu actions (`omarchy-menu-plugin`,
 `omarchy-menu-timezone`, ...) present lists without owning any UI.
 
 
-Pass `-- --multiple` to `omarchy-menu-select` for a multi-select request. Repeat `--selected <value>` to preselect returned values (labels plus any subtext, without icons). Clicking or pressing Enter toggles an option without closing the menu; Apply returns a JSON array in option order, including `[]` when all choices are deselected. Cancellation still exits 1. Selections survive filtering.
+Pass `-- --multiple` to `omarchy-menu-select` for a multi-select request. Repeat `--selected <value>` to preselect returned values (the hidden value when supplied, otherwise the label plus any subtext; icons are never part of the value). Clicking or pressing Enter toggles an option without closing the menu; Apply returns a JSON array in option order, including `[]` when all choices are deselected. Cancellation still exits 1. Selections survive filtering.
 
 With `--on-change <JSON command array>`, each toggle runs that command with the proposed selection JSON appended as its final argument, and no Apply row is shown. The checkbox changes only after the command succeeds; a failed command retains the previous selection. Changes persist when the menu closes. The typing selectors use this mode.
 

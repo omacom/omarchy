@@ -35,9 +35,8 @@ Item {
   property string doneFile: ""
   property string filterText: ""
   property var doneFilesToRelease: []
-  // Themes and backgrounds open from rows the shell already holds, so the
-  // picker shows without waiting on a directory scan; each open refreshes them
-  // behind it.
+  // Backgrounds open from rows the shell already holds, so the picker shows
+  // without waiting on a directory scan; each open refreshes them behind it.
   property string themeRows: ""
   property bool themeMode: false
   // A caller's generic picker over theme previews, opened with --theme-delete.
@@ -751,7 +750,11 @@ Item {
       try { args = JSON.parse(payload) || {} } catch (e) { args = {} }
     }
     if (args.source === "themes") {
-      openThemes()
+      Util.execArgv(["omarchy-theme-switcher"])
+      return
+    }
+    if (args.themeDelete === true || args.themeDelete === "true") {
+      Util.execArgv(["omarchy-theme-switcher"])
       return
     }
     if (args.source === "backgrounds") {
@@ -766,11 +769,6 @@ Item {
     var labels = args.showLabels === true || args.showLabels === "true"
     var filter = args.filterable === true || args.filterable === "true"
     openSelector(dirs, rows, sel, selFile, doneF, labels, filter)
-    if (args.themeDelete === true || args.themeDelete === "true") {
-      themeDeleteMode = true
-      refreshExtraThemes()
-      refreshStockThemes()
-    }
   }
 
   function close() {

@@ -274,3 +274,52 @@ fi
   fail "failed removal leaves the active theme in place and sends no success notification" "$(cat "$theme_calls")"
 
 pass "a failed removal does not switch away from the active theme"
+
+selector_root="$test_tmp/selector-omarchy"
+selector_home="$test_tmp/selector-home"
+selector_bin="$test_tmp/selector-bin"
+mkdir -p "$selector_root/themes" \
+  "$selector_home/.config/omarchy/themes/tokyo-night" \
+  "$selector_home/.config/omarchy/themes/walk handmade theme" \
+  "$selector_bin"
+printf 'accent = "#88c0a0"\n' >"$selector_home/.config/omarchy/themes/tokyo-night/colors.toml"
+printf 'not an image\n' >"$selector_home/.config/omarchy/themes/tokyo-night/preview.png"
+
+theme_rows=$(HOME="$selector_home" OMARCHY_PATH="$selector_root" PATH="$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-theme-switcher" --print-rows) || fail "theme switcher prints name-only rows"
+grep -Fq $'\tTokyo Night\t\tomarchy-value:tokyo-night' <<<"$theme_rows" || fail "theme row separates its visible name from its stable folder key" "$theme_rows"
+grep -Fq $'\tWalk handmade theme\t\tomarchy-value:walk handmade theme' <<<"$theme_rows" || fail "theme rows preserve exact folder names with spaces" "$theme_rows"
+! grep -Eq 'preview\.png|backgrounds/|palette:' <<<"$theme_rows" || fail "theme rows contain no preview images or palettes" "$theme_rows"
+pass "theme rows show only names and preserve stable folder keys"
+
+cat >"$selector_bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+printf 'Theme\n'
+SH
+cat >"$selector_bin/omarchy-menu-select" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_MENU_CALLS"
+printf '%s\n' 'walk handmade theme'
+SH
+cat >"$selector_bin/omarchy-theme-set" <<'SH'
+#!/bin/bash
+printf '%s\n' "$1" >"$OMARCHY_TEST_THEME_CALLS"
+SH
+chmod +x "$selector_bin/omarchy-i18n" "$selector_bin/omarchy-menu-select" "$selector_bin/omarchy-theme-set"
+
+HOME="$selector_home" OMARCHY_PATH="$selector_root" PATH="$selector_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_MENU_CALLS="$test_tmp/menu-calls" OMARCHY_TEST_THEME_CALLS="$test_tmp/theme-calls" \
+  bash "$ROOT/bin/omarchy-theme-switcher" >/dev/null || fail "the theme selector applies the selected theme"
+grep -Fxq 'walk handmade theme' "$test_tmp/theme-calls" || fail "theme selection applies the exact folder key" "$(cat "$test_tmp/theme-calls")"
+pass "the theme selector applies the selected folder key"
+
+empty_selector_home="$test_tmp/empty-selector-home"
+empty_selector_root="$test_tmp/empty-selector-root"
+mkdir -p "$empty_selector_root/themes"
+status=0
+HOME="$empty_selector_home" OMARCHY_PATH="$empty_selector_root" PATH="$selector_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_MENU_CALLS="$test_tmp/empty-menu-calls" OMARCHY_TEST_THEME_CALLS="$test_tmp/empty-theme-calls" \
+  bash "$ROOT/bin/omarchy-theme-switcher" || status=$?
+(( status == 3 )) || fail "an empty theme list exits before opening the selector"
+[[ ! -e $test_tmp/empty-menu-calls ]] || fail "an empty theme list does not open the selector"
+pass "an empty theme list does not open the selector"

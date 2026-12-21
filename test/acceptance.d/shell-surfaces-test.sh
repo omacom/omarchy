@@ -55,8 +55,7 @@ screenshot "success-system-menu"
 wtype -k Escape
 wait_until "system menu closes" 15 layer_absent "omarchy-menu"
 
-# Preview both visual selectors and cancel without changing user state. These
-# cover thumbnail generation, the image-grid overlay, and current selection.
+# Preview both visual selectors and cancel without changing user state.
 launch_app "omarchy-theme-bg-switcher"
 wait_until "background selector opens" 30 layer_on_overlay "omarchy-image-selector"
 sleep 1
@@ -65,11 +64,11 @@ wtype -k Escape
 wait_until "background selector closes" 15 layer_absent "omarchy-image-selector"
 
 launch_app "omarchy-theme-switcher"
-wait_until "theme selector opens" 30 layer_on_overlay "omarchy-image-selector"
+wait_until "theme selector opens" 30 layer_on_overlay "omarchy-menu"
 sleep 1
-screenshot "success-theme-selector"
+screenshot "success-theme-selector-name-only"
 wtype -k Escape
-wait_until "theme selector closes" 15 layer_absent "omarchy-image-selector"
+wait_until "theme selector closes" 15 layer_absent "omarchy-menu"
 
 # Walk the reminder flow through each input screen, but dismiss before it
 # schedules a real timer in the test user's session.

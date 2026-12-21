@@ -242,20 +242,39 @@ deletion.deleteThemeProc.running = true
 deletion.confirmDeleteTheme()
 assertEqual(deletion.deleteThemeProc.command.length, 0, 'a second removal cannot start while one is running')
 
-// omarchy-theme-switcher opens the generic picker with --theme-delete, which
-// arrives as themeDelete and turns on deletion; no other generic open does.
 const openFn = imagePickerQml.match(/function open\(payload\) \{[\s\S]*?\n  \}/)[0]
-const openCtx = {
-  themeDeleteMode: false, imageDirs: '', selectedImage: '', refreshed: 0,
-  openSelector() { openCtx.themeDeleteMode = false },
-  refreshExtraThemes() { openCtx.refreshed += 1 },
-  refreshStockThemes() {}
+const legacyThemeContext = {
+  launched: [],
+  Util: { execArgv(argv) { legacyThemeContext.launched.push(Array.from(argv)) } },
+  openThemes() { legacyThemeContext.openedLegacyCarousel = true }
 }
-require('vm').runInNewContext(openFn, openCtx)
-openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'true' }))
-assert(openCtx.themeDeleteMode && openCtx.refreshed === 1, 'a generic open with themeDelete allows deletion and lists the deletable themes')
-openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'false' }))
-assert(!openCtx.themeDeleteMode, 'a generic open without themeDelete never allows deletion')
+require('vm').runInNewContext(openFn, legacyThemeContext)
+legacyThemeContext.open(JSON.stringify({ source: 'themes' }))
+assertDeepEqual(legacyThemeContext.launched, [['omarchy-theme-switcher']], 'legacy theme picker payloads open the name-only switcher')
+assert(!legacyThemeContext.openedLegacyCarousel, 'legacy theme picker payloads never open the image carousel')
+
+// The generic theme-delete payload must not fall through to the image carousel.
+const legacyDeleteContext = {
+  launched: [],
+  openedImagePicker: false,
+  Util: { execArgv(argv) { legacyDeleteContext.launched.push(Array.from(argv)) } },
+  openSelector() { legacyDeleteContext.openedImagePicker = true }
+}
+require('vm').runInNewContext(openFn, legacyDeleteContext)
+legacyDeleteContext.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'true' }))
+assertDeepEqual(legacyDeleteContext.launched, [['omarchy-theme-switcher']], 'legacy theme-delete payloads open the name-only switcher')
+assert(!legacyDeleteContext.openedImagePicker, 'legacy theme-delete payloads never open the image carousel')
+
+const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')
+const openThemeSwitcherFn = backgroundQml.match(/function openThemeSwitcher\(\) \{[\s\S]*?\n  \}/)[0]
+const backgroundContext = {
+  launched: [],
+  Util: { execArgv(argv) { backgroundContext.launched.push(Array.from(argv)) } }
+}
+require('vm').runInNewContext(openThemeSwitcherFn, backgroundContext)
+backgroundContext.openThemeSwitcher()
+assertDeepEqual(backgroundContext.launched, [['omarchy-theme-switcher']], 'the background theme action opens the name-only switcher')
+
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], false, true)
 deletion.requestDeleteSelectedTheme()
 assert(deletion.deleteConfirmOpen && deletion.pendingDeleteTheme === 'fjord', 'Delete asks to confirm an extra theme in the theme switcher\'s generic picker')

@@ -59,8 +59,8 @@ and customization schema.
 ## Image picker
 
 Fullscreen image-grid selector overlay. Used by `omarchy-menu-images`
-(wallpaper picker) and `omarchy-theme-switcher` (theme picker) and any
-other caller that wants to present a directory of images with previews.
+(wallpaper picker) and any other caller that wants to present a directory of
+images with previews. Theme selection uses a text-only menu.
 
 Two ways to drive it:
 
@@ -71,8 +71,8 @@ Two ways to drive it:
 - Direct IPC target: `omarchy-shell image-selector open <imageDirs> <imageRowsB64> <selectedImage> <selectionFile> <doneFile> <showLabels> <filterable>`.
   Positional args; `imageRowsB64` is base64-encoded so embedded newlines /
   tabs survive the bash argv handoff. This is what `omarchy-menu-images`
-  uses. The theme switcher sends the same arguments to `openForThemeDeletion`
-  to enable Delete for user-installed themes. Colors come from the central shell theme singleton; there is no
+  uses. Theme removal is handled separately by `omarchy-theme-remove`.
+  Colors come from the central shell theme singleton; there is no
   per-call override surface.
 
 The selection round-trip remains file-based: callers create a private
