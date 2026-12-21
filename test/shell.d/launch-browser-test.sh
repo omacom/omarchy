@@ -447,7 +447,7 @@ rm -f "$brave_flags"
 mkdir -p "$test_tmp/etc"
 printf '%s\n' "--user-data-dir=$test_tmp/custom profile" >"$test_tmp/etc/brave-flags.conf"
 run_prewarm
-[[ -e $prewarm_log ]] || fail "a flags file Brave does not read disables prewarming"
+[[ ! -e $prewarm_log ]] || fail "a custom Brave data directory from /etc is prewarmed"
 rm -f "$test_tmp/etc/brave-flags.conf"
 run_prewarm CHROME_USER_DATA_DIR="$test_tmp/custom profile"
 [[ ! -e $prewarm_log ]] || fail "a data directory from the environment is prewarmed"
