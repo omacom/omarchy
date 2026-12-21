@@ -468,13 +468,20 @@ Item {
     closePressKey = button === Qt.LeftButton && onClose ? key : ""
   }
 
+  // The guard keeps where a click fell from the deck's right edge, which
+  // stays put: its left edge moves in when the widest card closes, and a
+  // still pointer would then seem to have moved.
   function notePointerClose(x, y) {
-    lastPointerClose = { x: x, y: y, at: Date.now() }
+    lastPointerClose = { x: layout.width - x, y: y, at: Date.now() }
+  }
+
+  function guardedAt(x, y) {
+    return Gesture.guarded(lastPointerClose, layout.width - x, y, Date.now(), clickGuard, clickGuardRadius)
   }
 
   // For a card's own buttons, which take their clicks before the deck does.
   function pointerGuarded() {
-    return Gesture.guarded(lastPointerClose, hoverX, hoverY, Date.now(), clickGuard, clickGuardRadius)
+    return guardedAt(hoverX, hoverY)
   }
 
   // A click at (x, y) in deck coordinates on the card `key` that is, or is
@@ -487,7 +494,7 @@ Item {
     if (pressed && (pressed.key !== (key || "") || pressed.close !== !!onClose)) return "cancelled"
     if (!key || rowIndexFor(key) < 0 || leaving[key]) return "none"
     stopKeyboard()
-    var guarded = Gesture.guarded(lastPointerClose, x, y, Date.now(), clickGuard, clickGuardRadius)
+    var guarded = guardedAt(x, y)
     if (onClose || button !== Qt.LeftButton) {
       notePointerClose(x, y)
       closeToast(key, "dismissed")

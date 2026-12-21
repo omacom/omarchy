@@ -869,8 +869,9 @@ const summaries = rows => Array.from(rows, row => row.summary)
 { // A sender's button guards the spot for the next click only when it closes its card.
   for (const resident of [false, true]) {
     const s = newCapacityScope()
-    runIn(s, 'notePointerClose', 'actionClicked')
-    Object.assign(s, { lastPointerClose: null, hoverX: 300, hoverY: 40, stopKeyboard: () => {} })
+    runIn(s, 'notePointerClose', 'guardedAt', 'pointerGuarded', 'actionClicked')
+    Object.assign(s, { Gesture, clickGuard: 450, clickGuardRadius: 24, layout: { placements: {}, width: 380 },
+      lastPointerClose: null, hoverX: 300, hoverY: 40, stopKeyboard: () => {} })
     const notice = s.fakeNotification(2, resident ? 'Confirm agent action' : 'Build finished')
     if (resident) notice.hints = { resident: true }
     notice.actions = [{ identifier: 'go', text: 'Go', invoke: () => {} }]
@@ -881,7 +882,7 @@ const summaries = rows => Array.from(rows, row => row.summary)
       assert.equal(s.lastPointerClose, null, 'a resident card stays up, so its button leaves the next click there unguarded')
       assert.ok(!s.leaving[key], 'and the card stays')
     } else {
-      assert.deepEqual([s.lastPointerClose.x, s.lastPointerClose.y], [300, 40], 'a button that closes its card guards the spot')
+      assert.ok(s.pointerGuarded(), 'a button that closes its card guards the spot')
       assert.ok(s.leaving[key], 'and the card leaves')
     }
   }
@@ -1547,24 +1548,29 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
 // close corners where the cards say they are.
 function pointerScope(count = 3) {
   const s = newCapacityScope()
-  runIn(s, 'cardAt', 'pointerPress', 'notePointerClose', 'pointerGuarded', 'pointerClick')
+  runIn(s, 'cardAt', 'pointerPress', 'notePointerClose', 'guardedAt', 'pointerGuarded', 'pointerClick')
   Object.assign(s, { Gesture, clickGuard: 450, clickGuardRadius: 24, lastPointerClose: null, hoverX: -1, hoverY: -1,
     pointerPressed: null, closePressKey: '',
     pointerIn: true, keyboardMode: false, stopKeyboard: () => {} })
   Object.assign(s.Qt, { LeftButton: 1, RightButton: 2, MiddleButton: 4 })
   s.admit(...Array.from({ length: count }, (_, i) => s.fakeNotification(i + 1, 'Card ' + (i + 1))))
-  // Rows are newest first; lay them out open, 60 tall with a 6 gap.
+  // Rows are newest first; lay them out open, 60 tall with a 6 gap, 380 wide
+  // unless cardWidths says otherwise, right-aligned in a deck as wide as the
+  // widest of them.
+  s.cardWidths = {}
   s.relayout = () => {
     const placements = {}
-    let y = 0
+    let y = 0, width = 0
     for (const row of s.toasts.rows) {
       if (s.leaving[row.key]) continue
-      placements[row.key] = { y, height: 60, width: 380, z: 1000, hidden: false }
+      const w = s.cardWidths[row.key] || 380
+      placements[row.key] = { y, height: 60, width: w, z: 1000, hidden: false }
+      width = Math.max(width, w)
       y += 66
     }
     for (const key in s.leaving) if (s.departures[key]) placements[key] = s.departures[key]
     s.placements = placements
-    s.layout = { placements, width: 380 }
+    s.layout = { placements, width: width || 380 }
   }
   s.relayout()
   s.retarget = () => s.relayout()
@@ -1573,7 +1579,7 @@ function pointerScope(count = 3) {
   const target = (x, y) => {
     const key = s.cardAt(x, y)
     const place = s.placements[key]
-    return [key, !!place && x >= 380 - 48 && y - place.y <= 40]
+    return [key, !!place && x >= s.layout.width - 48 && y - place.y <= 40]
   }
   s.click = (x, y, button = 1, from = [x, y]) => {
     s.pointerPress(...target(...from), button)
@@ -1610,6 +1616,21 @@ function pointerScope(count = 3) {
   // A double click on a card's body opens it, and not the one under it next.
   assert.equal(s.click(200, 50), 'guarded')
   assert.equal(s.activated.length, 1)
+}
+
+{ // The guard goes by where the pointer is, not by the deck's left edge: that
+  // moves in when the widest card closes, under a pointer that stays put.
+  const s = pointerScope(2)
+  const [first, second] = s.toasts.rows.map(row => row.key)
+  s.cardWidths[first] = 500
+  s.relayout()
+  assert.equal(s.click(300, 30, 2), 'dismissed', 'a right click on the wide card')
+  assert.equal(s.layout.width, 380, 'the deck narrows to the card left')
+  // The same spot on screen is now 120px further left in the deck, on the
+  // body of the card that slid up under it.
+  assert.equal(s.cardAt(180, 30), second)
+  assert.equal(s.click(180, 30), 'guarded')
+  assert.deepEqual(s.activated, [])
 }
 
 { // Clicks the guard ignored do not restart it: tried again and again, the
