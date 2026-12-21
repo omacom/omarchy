@@ -70,7 +70,8 @@ Belgian|be-latin1
 Bulgarian|bg-cp1251
 Chinese (Simplified, Pinyin)|us|pinyin
 Croatian|croat
-Czech|cz
+Czech|cz-us-qwertz
+Czech (QWERTY)|cz
 Danish|dk-latin1
 Dutch|nl
 Estonian|et
