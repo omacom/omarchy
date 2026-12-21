@@ -20,6 +20,13 @@ function parseKeyValue(raw) {
   return next
 }
 
+// Ignore reads started before a charging change and empty results during AC transitions.
+function parseBatteryInfo(raw, readRevision, chargeRevision) {
+  if (readRevision !== chargeRevision) return null
+  var next = parseKeyValue(raw)
+  return Object.keys(next).length ? next : null
+}
+
 function parseProfiles(raw, previousIndex) {
   var lines = String(raw || "").split("\n")
   var list = []
@@ -246,6 +253,7 @@ if (typeof module !== "undefined") {
     clampIndex: clampIndex,
     selectProfileIndex: selectProfileIndex,
     parseKeyValue: parseKeyValue,
+    parseBatteryInfo: parseBatteryInfo,
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,

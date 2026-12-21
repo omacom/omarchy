@@ -234,6 +234,14 @@ Panel {
   }
 
   property bool batteryRefreshPending: false
+  property int chargeRevision: 0
+  property int appliedChargeRevision: 0
+  readonly property bool chargeControlsBusy: fastProc.running || limitProc.running || appliedChargeRevision !== chargeRevision
+
+  function refreshAfterChargeWrite() {
+    chargeRevision++
+    refreshBatteryInfo()
+  }
 
   function refreshBatteryInfo() {
     if (!batteryPresent) return
@@ -242,6 +250,7 @@ Panel {
       return
     }
     batteryRefreshPending = false
+    batteryProc.readRevision = chargeRevision
     batteryProc.running = true
   }
 
@@ -254,14 +263,13 @@ Panel {
   }
 
   function updateBatteryInfo(raw) {
-    var next = Model.parseKeyValue(raw)
-    // Keep last known good data if a refresh briefly returns nothing — happens
-    // around AC plug/unplug events. Avoids the section collapsing mid-transition.
-    if (Object.keys(next).length === 0) return
+    const next = Model.parseBatteryInfo(raw, batteryProc.readRevision, chargeRevision)
+    if (!next) return
     batteryInfo = next
     if (!limitProc.running && next.limit_state) {
       activeChargeLimit = next.limit_state
     }
+    appliedChargeRevision = batteryProc.readRevision
     if (focusRow === "fast" ? !showFastCharge : !chargeLimitSupported) {
       focusRow = "profile"
     } else if (focusRow === "topup" && !chargeLimitEnabled) {
@@ -296,7 +304,7 @@ Panel {
   }
 
   function toggleFastCharge() {
-    if (!showFastCharge || fastProc.running || limitProc.running) return
+    if (!showFastCharge || root.chargeControlsBusy) return
     const device = batteryInfo.charge_device
     if (!device || !/^[a-zA-Z0-9_-]+$/.test(device)) return
     chargeLimitError = ""
@@ -307,7 +315,7 @@ Panel {
   }
 
   function setChargeLimit(mode) {
-    if (!mode || limitProc.running || fastProc.running || !chargeLimitSupported) return
+    if (!mode || root.chargeControlsBusy || !chargeLimitSupported) return
     if (fastChargeEnabled && mode !== "off") {
       chargeLimitError = Commons.I18n.t("power.disableFastCharge")
       return
@@ -395,6 +403,7 @@ Panel {
 
   Process {
     id: batteryProc
+    property int readRevision: 0
     command: ["omarchy-battery-status", "--shell"]
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.updateBatteryInfo(text) }
     onExited: {
@@ -434,7 +443,7 @@ Panel {
     }
     onExited: function(exitCode) {
       if (exitCode !== 0) root.chargeLimitError = Commons.I18n.t("power.fastChargeFailed")
-      root.refreshBatteryInfo()
+      root.refreshAfterChargeWrite()
     }
   }
 
@@ -446,7 +455,7 @@ Panel {
       } else {
         root.chargeLimitError = ""
       }
-      root.refreshBatteryInfo()
+      root.refreshAfterChargeWrite()
     }
   }
 
@@ -922,7 +931,7 @@ Panel {
               ToggleSwitch {
                 id: limitSwitch
                 checked: root.chargeLimitEnabled
-                busy: limitProc.running || fastProc.running
+                busy: root.chargeControlsBusy
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                 cursorPad: Style.space(3)
                 hasCursor: root.cursorActive && root.focusRow === "limit"
@@ -977,7 +986,7 @@ Panel {
                 ToggleSwitch {
                   id: topUpSwitch
                   checked: root.toppingUpOnce
-                  busy: limitProc.running || fastProc.running
+                  busy: root.chargeControlsBusy
                   interactive: false
                   cursorRing: true
                   trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
@@ -1020,7 +1029,7 @@ Panel {
               ToggleSwitch {
                 id: fastSwitch
                 checked: root.fastChargeEnabled
-                busy: fastProc.running || limitProc.running
+                busy: root.chargeControlsBusy
                 trackHeight: Math.round(fastLabel.font.pixelSize * 1.2)
                 cursorPad: Style.space(3)
                 hasCursor: root.cursorActive && root.focusRow === "fast"

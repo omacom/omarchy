@@ -12,6 +12,9 @@ assertEqual(power.selectProfileIndex(0, 1, ['balanced', 'performance']), 1, 'pow
 assertEqual(power.selectProfileIndex(1, 1, ['balanced', 'performance']), 1, 'power clamps profile selection')
 
 assertDeepEqual(power.parseKeyValue('time\t2:00\nenergy\t42\n'), { time: '2:00', energy: '42' }, 'power parses key-value output')
+assertEqual(power.parseBatteryInfo('fast_charge\toff\n', 0, 1), null, 'a read started before the write cannot unlock charging controls')
+assertEqual(power.parseBatteryInfo('', 1, 1), null, 'an empty refresh leaves charging controls pending')
+assertDeepEqual(power.parseBatteryInfo('fast_charge\ton\n', 1, 1), { fast_charge: 'on' }, 'a fresh reading confirms fast charging')
 assertDeepEqual(
   power.parseProfiles('power-saver\t0\nbalanced\t1\nperformance\t0\n', 5),
   { profiles: ['power-saver', 'balanced', 'performance'], activeProfile: 'balanced', profileIndex: 2 },
