@@ -1,11 +1,22 @@
 local keyboard = require("default.hypr.keyboard")
 
+function o.toggle_window_floating()
+  local window = hl.get_active_window()
+  if not window then return end
+
+  hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
+  if not window.pinned and o.has_tag(window, "pop") then
+    hl.dispatch(hl.dsp.window.tag({ window = window, tag = "-pop" }))
+  end
+end
+o.bind_expressions[o.toggle_window_floating] = "o.toggle_window_floating"
+
 o.bind("SUPER + W", "Close window", hl.dsp.window.close())
 o.bind("SUPER + Q", "Close window", hl.dsp.window.close())
 o.bind("CTRL + ALT + DELETE", "Close all windows", "omarchy-hyprland-window-close-all")
 
 o.bind("SUPER + J", "Toggle window split", hl.dsp.layout("togglesplit"))
-o.bind("SUPER + T", "Toggle window floating/tiling", hl.dsp.window.float({ action = "toggle" }))
+o.bind("SUPER + T", "Toggle window floating/tiling", o.toggle_window_floating)
 o.bind("SUPER + F", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 o.bind("SUPER + CTRL + F", "Tiled full screen", "omarchy-hyprland-window-tiled-fullscreen-toggle")
 o.bind("SUPER + ALT + F", "Full width", hl.dsp.window.fullscreen({ mode = "maximized" }))

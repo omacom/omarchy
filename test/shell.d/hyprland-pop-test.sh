@@ -40,3 +40,42 @@ assert(#move({ "default-opacity*" }, left, right) == 0, "a window that was not p
 assert(#move({ "pop" }, left, nil) == 0, "a workspace without a monitor is not measured")
 LUA
 pass "a popped-out window is centered again on the monitor it moves to"
+
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Super+T clears the pop tag when it tiles a popped window"
+local window = { pinned = true, tags = { "pop" } }
+local toggle, removed
+local noop = setmetatable({}, {
+  __index = function(self) return self end,
+  __call = function() end,
+})
+
+hl = {
+  dsp = setmetatable({ window = setmetatable({
+    float = function()
+      return function() window.pinned = false end
+    end,
+    tag = function(args)
+      return function() removed = args end
+    end,
+  }, { __index = noop }) }, { __index = noop }),
+  get_active_window = function() return window end,
+  dispatch = function(action) action() end,
+}
+
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+require("default.hypr.helpers")
+o.workspaces = noop
+o.bind = function(keys, _, action)
+  if keys == "SUPER + T" then toggle = action end
+end
+require("default.hypr.bindings.tiling")
+
+toggle()
+assert(removed and removed.window == window and removed.tag == "-pop")
+
+removed = nil
+window.tags = { "another-tag" }
+toggle()
+assert(removed == nil)
+LUA
+pass "Super+T clears the pop tag when it tiles a popped window"
