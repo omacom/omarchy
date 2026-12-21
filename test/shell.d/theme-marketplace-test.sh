@@ -397,6 +397,12 @@ assert_contains "every filter reaches the overlay" "$summon" '"featured":true'
 assert_contains "including the ones with no chip" "$summon" '"hue":"blue"'
 assert_contains "and the refresh" "$summon" '"refresh":true'
 
+marketplace_reset_calls
+omarchy-theme-browse --video --collection winter >/dev/null 2>&1
+summon=$(marketplace_calls)
+assert_contains "the video filter reaches the overlay" "$summon" '"video":true'
+assert_contains "and so does the collection" "$summon" '"collection":"winter"'
+
 # Without a shell the same catalog is offered as a list, and --print-name takes
 # that path too, which is what lets the filtering be checked here. The list
 # shows titles, so that is what these assert on.
@@ -414,6 +420,9 @@ assert_equal "--featured"                   "$(list_titles --featured)" "Alpha "
 assert_equal "--search matches the artist"  "$(list_titles --search ada)" "Alpha Delta Gamma "
 assert_equal "--search ignores case"        "$(list_titles --search ADA)" "Alpha Delta Gamma "
 assert_equal "--new reads the listing dates" "$(list_titles --new)" "Alpha "
+assert_equal "--video reads the wallpapers"  "$(list_titles --video)" "Beta Light "
+assert_equal "--collection reads its themes" "$(list_titles --collection pair)" "Beta Light Delta "
+assert_equal "a collection nobody offers narrows nothing" "$(list_titles --collection gone)" "Alpha Beta Light Delta Gamma "
 
 # The filter matches on the catalog's name, which is what the marker remembers.
 assert_equal "--installed matches the markers" "$(list_titles --installed)" "Alpha Delta "

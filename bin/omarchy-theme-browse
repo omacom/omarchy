@@ -2,8 +2,8 @@
 
 # omarchy:summary=Browse community themes and install one
 # omarchy:group=theme
-# omarchy:args=[--dark|--light] [--hue <hue>] [--search <text>] [--featured] [--new] [--installed] [--refresh] [--print-name]
-# omarchy:examples=omarchy theme browse --light | omarchy theme browse --hue blue --featured
+# omarchy:args=[--dark|--light] [--hue <hue>] [--search <text>] [--collection <name>] [--featured] [--new] [--installed] [--video] [--refresh] [--print-name]
+# omarchy:examples=omarchy theme browse --light | omarchy theme browse --hue blue --featured | omarchy theme browse --search "#ff8800"
 
 set -euo pipefail
 
@@ -15,6 +15,8 @@ search=""
 featured=0
 only_new=0
 installed_only=0
+video=0
+collection=""
 refresh=0
 print_name=0
 
@@ -38,10 +40,13 @@ Usage: omarchy theme browse [filters]
 Filters:
   --dark, --light   Only themes of that mode
   --hue <hue>       blue, teal, green, yellow, orange, red, pink, purple, gray
-  --search <text>   Match the name, id or artist
+  --search <text>   Match the name, id or artist; in the overlay also tags,
+                    descriptions, colour names and a #hex colour
+  --collection <name>  Only themes in that curated collection, e.g. winter
   --featured        Only featured themes
   --new             Only themes listed in the last $NEW_WINDOW_DAYS days
   --installed       Only themes already installed from the marketplace
+  --video           Only themes with video wallpapers
 
 Other:
   --refresh         Re-download the catalog before browsing
@@ -84,6 +89,15 @@ while (( $# > 0 )); do
     installed_only=1
     shift
     ;;
+  --video)
+    video=1
+    shift
+    ;;
+  --collection)
+    (( $# >= 2 )) || fail "--collection requires a value"
+    collection="$2"
+    shift 2
+    ;;
   --refresh)
     refresh=1
     shift
@@ -116,12 +130,13 @@ if (( ! print_name )) && omarchy-shell shell ping >/dev/null 2>&1; then
   [[ $mode == "light" ]] && light=1
 
   payload=$(jq -nc \
-    --arg search "$search" --arg hue "$hue" \
+    --arg search "$search" --arg hue "$hue" --arg collection "$collection" \
     --argjson dark "$(json_bool "$dark")" \
     --argjson light "$(json_bool "$light")" \
     --argjson featured "$(json_bool "$featured")" \
     --argjson onlyNew "$(json_bool "$only_new")" \
     --argjson installed "$(json_bool "$installed_only")" \
+    --argjson video "$(json_bool "$video")" \
     --argjson refresh "$(json_bool "$refresh")" \
     '$ARGS.named')
   if [[ $(omarchy-shell shell summon omarchy.theme-browser "$payload" 2>/dev/null) == "ok" ]]; then
@@ -142,8 +157,11 @@ fi
 catalog_args=()
 (( refresh )) && catalog_args+=(--refresh)
 
-# Only --new needs a field the minimal catalog leaves out.
-(( only_new )) && catalog_args+=(--full)
+# The listing date, the wallpapers and the collections are only in the full
+# catalog; the minimal one is enough for the rest.
+if (( only_new || video )) || [[ -n $collection ]]; then
+  catalog_args+=(--full)
+fi
 
 catalog=$(omarchy-theme-catalog "${catalog_args[@]}") ||
   fail "the theme catalog could not be read"
@@ -151,9 +169,14 @@ cutoff=$(date -u -d "$NEW_WINDOW_DAYS days ago" +%Y-%m-%d)
 
 rows=$(jq -r \
   --arg mode "$mode" --arg hue "$hue" --arg search "${search,,}" --arg cutoff "$cutoff" \
-  --argjson featured "$featured" --argjson only_new "$only_new" '
+  --arg collection "$collection" \
+  --argjson featured "$featured" --argjson only_new "$only_new" --argjson video "$video" '
   def artist: if (.author | type) == "object" then (.author.login // "") else (.author // "") end;
-  .themes
+  # A collection that is not offered narrows nothing, as in the overlay.
+  (first(.collections[]? | select(.slug == $collection) | .themes) // null) as $members
+  | .themes
+  | map(select($members == null or (.slug as $slug | $members | index($slug) != null)))
+  | map(select($video == 0 or .backgrounds.has_video == true))
   | map(select($mode == "" or .mode == $mode))
   | map(select($hue == "" or .hue == $hue))
   | map(select($featured == 0 or .featured == true))

@@ -2,6 +2,9 @@
   "schema_version": 1,
   "generated_at": "2026-09-13T00:00:00.000Z",
   "omarchy_min": "4.0.0",
+  "collections": [
+    {"slug": "pair", "title": "Pair", "description": "Two of them", "themes": ["delta", "beta"]}
+  ],
   "themes": [
     {
       "slug": "alpha", "name": "Alpha", "repo": "REPO_alpha",
@@ -22,7 +25,7 @@
       "mode": "light", "hue": "orange",
       "colors": {"accent": "#cc6622", "background": "#f7f3ec"},
       "generation": "hybrid", "ignored_on_install": ["kitty.conf"],
-      "backgrounds": {"count": 1, "has_video": false, "total_bytes": 1048576},
+      "backgrounds": {"count": 1, "has_video": true, "total_bytes": 1048576},
       "preview": {"thumb": "CDN/v1/previews/beta/COMMIT_beta/480.webp"},
       "commit": "COMMIT_beta", "stars": 1, "added_at": "2000-01-01",
       "tags": [], "featured": false, "warnings": ["IGNORED_ON_INSTALL"]
