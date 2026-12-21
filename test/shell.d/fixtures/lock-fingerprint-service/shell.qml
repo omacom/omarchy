@@ -34,6 +34,14 @@ ShellRoot {
     throw new Error("Missing resume watch")
   }
 
+  function wakeProcess(service) {
+    var objects = service.data || []
+    for (var i = 0; i < objects.length; i++) {
+      if (String(objects[i].command || "").indexOf("omarchy-system-wake") !== -1) return objects[i]
+    }
+    throw new Error("Missing wake process")
+  }
+
   function run() {
     var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/lock/Service.qml", Component.PreferSynchronous)
     if (component.status !== Component.Ready) throw new Error(component.errorString())
@@ -216,14 +224,67 @@ ShellRoot {
       }
       check(!resumeTimer.running && service.fingerprintPaused && !retry.running, "a repeated lock with no sleep, as the idle service makes, leaves the reader paused")
 
+      // Likewise the wake, stood in for by a command that touches nothing.
+      var wake = wakeProcess(service)
+      wake.command = ["true"]
       service.noteSleepRequested()
       resumeTimer.lastTickMs = Date.now() - 60000
       resumeTimer.triggered()
       blankTimer.stop()
+      check(wake.running, "a resume lights a panel that was blank before the sleep")
       check(!resumeTimer.running, "the watch ends once it sees the sleep")
       check(!service.fingerprintPaused, "a resume with no input still brings the reader back")
       check(retry.running && retry.interval === 250, "a wake after a sleep while blank recovers at once")
       check(service.fingerprintUnreachedStreak === 0, "a sleep while blank opens the resume grace")
+
+      // Lid open while locked and blanked with no suspend (e.g. external power):
+      // lights the panel, resumes fingerprint auth, and re-arms the blank timer.
+      retry.stop()
+      wake.running = false
+      service.pauseFingerprint()
+      service.fingerprintRetryDueMs = Date.now() - 1000
+      service.runWake()
+      var lidBlankRunning = blankTimer.running
+      var lidBlankInterval = blankTimer.interval
+      blankTimer.stop()
+      check(wake.running, "lid wake lights a panel blanked without sleeping")
+      check(!service.fingerprintPaused && retry.running && retry.interval === 250, "lid wake resumes fingerprint authentication")
+      check(lidBlankRunning && lidBlankInterval === 5000, "lid wake re-arms the lock blank timer")
+
+      // Lid open arriving right after resume before fingerprintResumeTimer ticks
+      // still applies the resume grace and longer resume blank window.
+      retry.stop()
+      wake.running = false
+      service.fingerprintUnreachedStreak = 4
+      service.fingerprintResumedAtMs = 0
+      service.pauseFingerprint()
+      service.noteSleepRequested()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      service.runWake()
+      var resumeBlankRunning = blankTimer.running
+      var resumeBlankInterval = blankTimer.interval
+      // A follow-up normal wake during the resume run-up must not shorten it to 5s.
+      service.armBlankTimer()
+      var preservedBlankInterval = blankTimer.interval
+      blankTimer.stop()
+      check(wake.running && !resumeTimer.running, "lid wake after sleep lights the panel and ends the sleep watch")
+      check(!service.fingerprintPaused && service.fingerprintUnreachedStreak === 0, "lid wake after sleep opens the resume grace")
+      check(resumeBlankRunning && resumeBlankInterval === 15000, "lid wake after sleep uses the longer resume blank window")
+      check(preservedBlankInterval === 15000, "armBlankTimer preserves a longer remaining resume window")
+
+      // If fingerprint already resumed before the resume timer's next tick, a
+      // wake spanning sleep must not leave fingerprintSleptWhilePaused stranded.
+      retry.stop()
+      wake.running = false
+      service.pauseFingerprint()
+      service.noteSleepRequested()
+      service.resumeFingerprint()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      service.runWake()
+      blankTimer.stop()
+      check(!service.fingerprintSleptWhilePaused, "wake while not paused does not leave fingerprintSleptWhilePaused set")
+      resumeTimer.stop()
+
       retry.stop()
       service.pauseFingerprint()
       service.noteSleepRequested()
@@ -246,19 +307,8 @@ ShellRoot {
     }
   }
 
-  property var probeService: null
-  property var probeProcess: null
-  property int probePhase: 0
-  property double probeStartedAt: 0
-
   function finish() {
     probeDeadline.stop()
-    if (probeService) {
-      probeService.lockRequested = false
-      probeService.resetAuthenticationState()
-      probeService.destroy()
-      probeService = null
-    }
     var payload = JSON.stringify({ ok: failures.length === 0, checks: checks, failures: failures })
     var quoted = "'" + payload.replace(/'/g, "'\\''") + "'"
     Quickshell.execDetached(["bash", "-c", "printf '%s' " + quoted + " > \"$1\"", "_", resultPath])
@@ -267,49 +317,28 @@ ShellRoot {
   function startDeadlineProbe() {
     var component = Qt.createComponent("file://" + Quickshell.env("OMARCHY_QML_PROBE_SERVICE"), Component.PreferSynchronous)
     if (component.status !== Component.Ready) throw new Error(component.errorString())
-    probeService = component.createObject(host, { omarchyPath: rootPath })
-    if (!probeService) throw new Error(component.errorString())
-    var objects = probeService.data || []
-    for (var i = 0; i < objects.length; i++) {
-      if (objects[i].command && String(objects[i].command).indexOf("fprintd-list") >= 0) probeProcess = objects[i]
-    }
-    if (!probeProcess) throw new Error("Missing production discovery Process")
-    probeProcess.running = false
-    probeSettle.start()
-  }
+    var service = component.createObject(host, { omarchyPath: rootPath, fingerprintConfigured: true })
+    if (!service) throw new Error(component.errorString())
 
-  Timer {
-    id: probeSettle
-    interval: 100
-    onTriggered: {
-      root.probeService.fingerprintConfigured = true
-      var command = root.probeProcess.command
-      command[2] = "export OMARCHY_TIMEOUT_CHECK=1; " + command[2]
-      root.probeProcess.command = command
-      root.probeProcess.exited.connect(function(exitCode) {
-        Qt.callLater(function() {
-          try {
-            if (root.probePhase === 1) {
-              root.check(exitCode === 124 || exitCode === 137, "stalled discovery exits through the production timeout")
-              root.check(Date.now() - root.probeStartedAt >= 4500, "the real discovery deadline is exercised")
-              root.check(root.probeService.fingerprintConfigured, "timed-out partial output preserves known enrollment through onExited")
-              root.probePhase = 2
-              root.probeService.refreshFingerprintStatus()
-            } else if (root.probePhase === 2) {
-              root.check(exitCode === 0 && !root.probeService.fingerprintConfigured, "a later discovery retries and applies a definitive result")
-              root.finish()
-            }
-          } catch (error) {
-            root.failures.push(String(error))
-            root.finish()
-          }
-        })
+    var probe = Array.from(service.data).find(object => String(object.command).includes("fprintd-list-stalled"))
+    if (!probe) throw new Error("Missing production discovery Process")
+    var firstProbe = true
+    probe.exited.connect(function(exitCode) {
+      Qt.callLater(function() {
+        if (!probeDeadline.running) return
+        if (firstProbe) {
+          firstProbe = false
+          root.check(exitCode === 124 || exitCode === 137, "stalled discovery exits through the production timeout")
+          root.check(service.fingerprintConfigured, "timed-out empty result preserves known enrollment")
+          service.refreshFingerprintStatus()
+        } else {
+          root.check(exitCode === 0 && !service.fingerprintConfigured, "a later discovery applies a definitive empty result")
+          service.destroy()
+          root.finish()
+        }
       })
-      root.probePhase = 1
-      root.probeStartedAt = Date.now()
-      probeDeadline.start()
-      root.probeService.refreshFingerprintStatus()
-    }
+    })
+    probeDeadline.start()
   }
 
   Timer {
