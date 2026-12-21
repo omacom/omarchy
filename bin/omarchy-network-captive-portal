@@ -201,7 +201,7 @@ close_portal_window() {
   local host=${url#*://}
   host=${host%%/*}
   # [.] rather than \. so the pattern survives both jq and the Lua string.
-  # A web app's class starts with its browser's executable name.
+  # A web app's class starts with a browser-specific prefix.
   local class="^[a-z0-9]+-${host//./[.]}__.*$"
   local seen=0
   local pids=()

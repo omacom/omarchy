@@ -1203,7 +1203,7 @@ Item {
       if (lower === slug) { found.push(windows[i]); continue }
       var dotted = "." + lower.replace(/[^a-z0-9]+/g, ".")
       if (tail && dotted.slice(-tail.length) === tail) { found.push(windows[i]); continue }
-      // A web app's class is <browser executable>-<host>__<path>-<profile>.
+      // A web app's class is <browser>-<host>__<path>-<profile>.
       var webapp = /^[a-z0-9]+-(?=.+__)/.exec(lower)
       if (!webapp) continue
       var labels = lower.substring(webapp[0].length).split("__")[0].split(".")
