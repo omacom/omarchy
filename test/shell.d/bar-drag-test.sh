@@ -12,3 +12,4 @@ printf '#!/bin/bash\nexit 0\n' >"$QML_FIXTURE_TMP/bin/omarchy-bar"
 chmod +x "$QML_FIXTURE_TMP/bin/omarchy-bar"
 
 run_qml_fixture bar-drag "dragged widgets land where dropped, as the instances dragged" Ui Commons
+run_qml_fixture bar-position "moving the bar across edges while rendering reanchors without Wayland errors" Ui Commons

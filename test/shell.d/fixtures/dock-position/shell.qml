@@ -3,8 +3,9 @@ import Quickshell
 import Quickshell.Io
 
 // Moves the real dock across horizontal and vertical edges repeatedly while
-// mapped, verifying that layer-shell reanchoring avoids zero-size protocol
-// errors and preserves full-edge span on every edge.
+// mapped and actively rendering, verifying that layer-shell reanchoring avoids
+// zero-size protocol errors, preserves full-edge span on every edge, and keeps
+// an open dock settings menu open across configuration moves.
 ShellRoot {
   id: root
 
@@ -12,8 +13,30 @@ ShellRoot {
   property var library: null
   property var dock: null
   property var dockWindow: null
+  property var pulseItem: null
+  property bool stressActive: false
+  property int flipCount: 0
+  property double stressStart: 0
   property int step: 0
   property var steps: []
+  readonly property var edges: ["left", "top", "right", "bottom"]
+
+  Component {
+    id: pulseOverlay
+
+    Rectangle {
+      width: 4
+      height: 4
+      color: "white"
+
+      SequentialAnimation on opacity {
+        running: true
+        loops: Animation.Infinite
+        NumberAnimation { from: 0.1; to: 1.0; duration: 60 }
+        NumberAnimation { from: 1.0; to: 0.1; duration: 60 }
+      }
+    }
+  }
 
   function check(cond, msg) { if (!cond) failures = failures.concat([String(msg)]) }
 
@@ -62,31 +85,46 @@ ShellRoot {
         dockWindow = dock && Quickshell.screens.length > 0 ? dock.dockOn(Quickshell.screens[0]) : null
         check(dockWindow !== null && dockWindow.visible, "dock window maps on the primary screen")
         if (!dockWindow) return
-        check(dockWindow.surfaceEdge === "bottom" && dockWindow.width >= dockWindow.screen.width - 80, "bottom dock spans its horizontal edge: " + dockWindow.width + "x" + dockWindow.height)
+        check(dockWindow.position === "bottom" && dockWindow.width >= dockWindow.screen.width - 80, "bottom dock spans its horizontal edge: " + dockWindow.width + "x" + dockWindow.height)
+        // Drive continuous render-thread frame swaps while flipping orientation
+        // rapidly, reproducing the live animation/drag race across all four edges.
+        pulseItem = pulseOverlay.createObject(dockWindow.contentItem)
+        stressActive = true
+        flipCount = 0
+        stressStart = Date.now()
+        flipDriver.interval = 4
+        flipDriver.start()
+      }, 50],
+      [function() {
+        if (stressActive) {
+          root.step--
+          return
+        }
+        if (pulseItem) {
+          pulseItem.destroy()
+          pulseItem = null
+        }
         setPosition("left")
-      }, 40],
-      [function() { setPosition("top") }, 40],
-      [function() { setPosition("right") }, 40],
-      [function() { setPosition("bottom") }, 40],
-      [function() { setPosition("left") }, 300],
+      }, 50],
+      [function() {}, 300],
       [function() {
         if (!dockWindow) return
-        check(dockWindow.surfaceEdge === "left" && dockWindow.height >= dockWindow.screen.height - 80, "left dock spans its vertical edge: " + dockWindow.width + "x" + dockWindow.height)
+        check(dockWindow.position === "left" && dockWindow.height >= dockWindow.screen.height - 80, "left dock spans its vertical edge: " + dockWindow.width + "x" + dockWindow.height)
         setPosition("top")
       }, 300],
       [function() {
         if (!dockWindow) return
-        check(dockWindow.surfaceEdge === "top" && dockWindow.width >= dockWindow.screen.width - 80, "top dock spans its horizontal edge: " + dockWindow.width + "x" + dockWindow.height)
+        check(dockWindow.position === "top" && dockWindow.width >= dockWindow.screen.width - 80, "top dock spans its horizontal edge: " + dockWindow.width + "x" + dockWindow.height)
         setPosition("right")
       }, 300],
       [function() {
         if (!dockWindow) return
-        check(dockWindow.surfaceEdge === "right" && dockWindow.height >= dockWindow.screen.height - 80, "right dock spans its vertical edge: " + dockWindow.width + "x" + dockWindow.height)
+        check(dockWindow.position === "right" && dockWindow.height >= dockWindow.screen.height - 80, "right dock spans its vertical edge: " + dockWindow.width + "x" + dockWindow.height)
         setPosition("bottom")
       }, 300],
       [function() {
         if (!dockWindow) return
-        check(dockWindow.surfaceEdge === "bottom" && dockWindow.width >= dockWindow.screen.width - 80, "bottom dock spans its horizontal edge again: " + dockWindow.width + "x" + dockWindow.height)
+        check(dockWindow.position === "bottom" && dockWindow.width >= dockWindow.screen.width - 80, "bottom dock spans its horizontal edge again: " + dockWindow.width + "x" + dockWindow.height)
 
         // An open dock menu stays open when configuration moves the dock across
         // orientations rather than being dismissed by the surface remap.
@@ -99,12 +137,32 @@ ShellRoot {
       }, 400],
       [function() {
         if (!dockWindow) return
-        check(dockWindow.surfaceEdge === "left" && dockWindow.settingsMenu && dockWindow.menuOpen, "open dock settings menu stays open across orientation remap: settingsMenu=" + dockWindow.settingsMenu + " menuOpen=" + dockWindow.menuOpen)
+        check(dockWindow.position === "left" && dockWindow.settingsMenu && dockWindow.menuOpen, "open dock settings menu stays open across orientation remap: settingsMenu=" + dockWindow.settingsMenu + " menuOpen=" + dockWindow.menuOpen)
         dockWindow.closeMenu()
         setPosition("bottom")
       }, 150]
     ]
     stepper.start()
+  }
+
+  Timer {
+    id: flipDriver
+    interval: 4
+    repeat: false
+    onTriggered: {
+      if (!root.stressActive) return
+      if (root.flipCount >= 500 || (root.flipCount >= 40 && Date.now() - root.stressStart >= 5500)) {
+        root.stressActive = false
+        return
+      }
+      var nextEdge = root.edges[root.flipCount % root.edges.length]
+      root.flipCount++
+      root.setPosition(nextEdge)
+      // Sweep delays across 4..10ms so orientation flips overlap render-thread
+      // frame commits without phase-locking to the compositor cadence.
+      interval = 4 + (root.flipCount % 7)
+      restart()
+    }
   }
 
   Timer {
