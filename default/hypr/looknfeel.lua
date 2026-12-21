@@ -5,8 +5,9 @@ local inactive_border_color = "rgba(595959aa)"
 
 hl.config({
   general = {
-    gaps_in = 5,
-    gaps_out = 10,
+    -- A little more breathing room between tiled windows and screen edges.
+    gaps_in = 6,
+    gaps_out = 12,
     border_size = 2,
 
     col = {
@@ -24,7 +25,8 @@ hl.config({
   },
 
   decoration = {
-    rounding = 0,
+    -- Subtle corners soften the desktop without obscuring compact layouts.
+    rounding = 6,
 
     shadow = {
       enabled = false,
@@ -58,7 +60,7 @@ hl.config({
         inactive = "rgba(00000020)",
       },
       gradients = true,
-      gradient_rounding = 0,
+      gradient_rounding = 6,
       gradient_round_only_edges = false,
     },
   },
