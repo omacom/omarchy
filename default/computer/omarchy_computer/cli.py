@@ -6,6 +6,7 @@ Exit statuses: 0 done, 1 failed, 2 bad arguments, 3 nothing (or more than one th
 
 import argparse
 import json
+import os
 import sys
 import time
 
@@ -44,16 +45,67 @@ def _stdin_or(text: str) -> str:
   return text.removesuffix("\r\n") if text.endswith("\r\n") else text.removesuffix("\n")
 
 
+def _typed_text(text: str) -> None:
+  from . import keyboard
+  if not text:
+    raise Usage("Nothing to type")
+  if any(char in keyboard.CONTROL_CHARS for char in text):
+    raise Usage("Use key for Tab or Return, and press --text to fill a multiline field")
+
+
+def _key_combos(combos: list) -> list:
+  from . import keyboard
+  parsed = [keyboard.parse_combo(combo) for combo in combos]
+  for combo, (mods, key) in zip(combos, parsed):
+    # A paste would hand what the person last copied, a password perhaps, to the agent.
+    if ("Control" in mods and key == "v") or (key == "Insert" and "Shift" in mods):
+      raise ComputerError(f"{combo} pastes the person's clipboard: type the text instead")
+  return parsed
+
+
 # Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
-IN_FOREGROUND = ("windows", "screenshot", "controls", "press", "read", "click", "click-at", "move", "scroll", "drag", "type", "key", "launch")
+IN_FOREGROUND = ("windows", "watch", "screenshot", "controls", "press", "read", "click", "click-at", "move", "scroll",
+                 "drag", "type", "key", "sequence", "launch")
 
 
-def _parser(verb: str) -> Parser:
-  p = Parser(prog=f"omarchy agent computer {verb}")
+def _sequence(text: str):
+  try:
+    steps = json.loads(text)
+  except ValueError:
+    raise Usage("Give the sequence as a JSON array of commands") from None
+  if not isinstance(steps, list) or not 1 <= len(steps) <= 24:
+    raise Usage("Give one to 24 steps, each an array starting with press, type or key")
+  parsed = []
+  for index, step in enumerate(steps, 1):
+    if (not isinstance(step, list) or not step or any(not isinstance(word, str) for word in step)
+        or step[0] not in ("press", "type", "key")):
+      raise Usage(f"Step {index} needs a press, type or key command with its arguments")
+    verb, *words = step
+    try:
+      args = _parser(verb, step=True).parse_args(words)
+      if verb == "key":
+        _key_combos(args.combos)
+      if verb == "type":
+        _typed_text(args.text)
+      if verb == "press" and args.enter and args.text is None:
+        raise Usage("--enter goes with --text")
+    except ComputerError as error:
+      error.args = (f"Step {index}: {error}",)
+      raise
+    if args.foreground or args.window is not None or args.json or args.no_changes or getattr(args, "text", None) == "-":
+      raise Usage(f"Step {index}: pass the window and mode to sequence, and give text directly")
+    parsed.append((verb, args))
+  return parsed
+
+
+def _parser(verb: str, step: bool = False) -> Parser:
+  p = Parser(prog=f"omarchy agent computer {verb}", add_help=not step, allow_abbrev=not step)
   window_help = ("a window address, or part of its class or title (default: the focused window on your own "
                  "desktop, or with --foreground the person's)")
   if verb == "windows":
     pass
+  elif verb == "watch":
+    p.add_argument("--window", help="follow this window until it leaves the watched desktop or closes")
   elif verb == "screenshot":
     p.add_argument("--window", nargs="?", const="", help=window_help)
     p.add_argument("--monitor")
@@ -72,9 +124,11 @@ def _parser(verb: str) -> Parser:
   elif verb == "press":
     p.add_argument("control", help="a control's number from `controls`, or its name")
     p.add_argument("--window", help=window_help)
+    p.add_argument("--listed", action="store_true", help="use only the numbered control from this window's last listing")
     p.add_argument("--role", help="only controls with this role, such as \"push button\"")
     p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
     p.add_argument("--enter", action="store_true", help="press Enter in the field once the fill is checked")
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
   elif verb == "read":
     p.add_argument("--window", help=window_help)
     p.add_argument("--limit", type=_bounded(1, 1000000), default=20000)
@@ -102,7 +156,12 @@ def _parser(verb: str) -> Parser:
   elif verb == "key":
     p.add_argument("combos", nargs="+", help="combos such as ctrl+l, shift+Tab, Return, F5")
     p.add_argument("--window", help=window_help)
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm a focused button or form submission")
+  elif verb == "sequence":
+    p.add_argument("steps", type=_sequence, help='JSON steps, for example [["type","hello"],["key","Return"]]')
+    p.add_argument("--window", help=window_help)
   elif verb == "launch":
+    p.add_argument("--app-id", help="launch an installed desktop entry by ID")
     p.add_argument("command", nargs=argparse.REMAINDER, help="the program and its arguments")
   elif verb in ("show", "hide"):
     pass
@@ -118,7 +177,9 @@ def _parser(verb: str) -> Parser:
   if verb in IN_FOREGROUND:
     p.add_argument("--foreground", action="store_true",
                    help="drive the person's screen, their windows, keyboard and pointer, instead of your own desktop")
-  if verb in ("press", "key", "type"):
+  if verb in ("windows", "controls", "read"):
+    p.add_argument("--own", action="store_true", help="only observe windows on the agent desktop or agent workspace")
+  if verb in ("press", "key", "type", "sequence"):
     p.add_argument("--no-changes", action="store_true", help="skip reporting what changed in the window")
   p.add_argument("--json", action="store_true", help="print JSON, for programs")
   return p
@@ -130,17 +191,25 @@ def run(verb: str, argv: list):
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
+  a.host_bus = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+  if getattr(a, "own", False) and a.foreground:
+    raise Usage("Use either --own or --foreground")
   wanted, inside = getattr(a, "foreground", False), False
   # The agent's own desktop is an ordinary screen to these verbs; where it cannot run, they keep to the hidden workspace.
   if verb in IN_FOREGROUND and not wanted:
     from . import desktop
     inside = desktop.enter()
-  saved = hypr.FOREGROUND, hypr.DESKTOP
+  saved = hypr.FOREGROUND, hypr.DESKTOP, hypr.SHOW_ACTIONS
   hypr.FOREGROUND, hypr.DESKTOP = wanted or inside, inside
+  hypr.SHOW_ACTIONS = wanted or (not inside and verb in ("press", "click", "click-at", "scroll", "drag", "move"))
   try:
+    if verb == "watch":
+      from . import watch
+      watch.run(a.window, a.json)
+      return {}, a.json
     return _run(verb, a)
   finally:
-    hypr.FOREGROUND, hypr.DESKTOP = saved
+    hypr.FOREGROUND, hypr.DESKTOP, hypr.SHOW_ACTIONS = saved
 
 
 def _run(verb: str, a):
@@ -150,11 +219,18 @@ def _run(verb: str, a):
     from . import keyboard
     for combo in a.combos:
       keyboard.parse_combo(combo)  # a bad combo is a usage error before anything is asked of the desktop
-  report = verb in ("press", "key", "type") and not a.json and not a.no_changes
+  report = verb in ("press", "key", "type", "sequence") and not a.json and not a.no_changes
   shown = hypr.windows() if report else []
   focused_before = next((w for w in shown if w["focused"]), None)
   before = {w["address"] for w in shown}
-  result = _act(verb, a)
+  failure = None
+  try:
+    result = _act(verb, a)
+  except ComputerError as error:
+    if verb != "sequence" or "_acted_on" not in error.details:
+      raise
+    failure = error
+    result = error.details
   if report:
     from . import a11y
     try:
@@ -167,31 +243,83 @@ def _run(verb: str, a):
       changed["note"] = (changed.get("note", "") + " If read shows nothing typed either, this app ignores keys while your workspace is hidden: "
                          "fill a field with press <n> --text, or ask for the screen with omarchy agent computer borrow").strip()
   result.pop("_acted_on", None)
+  if failure:
+    raise failure
   return result, a.json
 
 
-def _act(verb: str, a):
+def _act(verb: str, a, guard=None):
   from . import hypr
 
   if verb == "windows":
+    windows = hypr.windows()
+    if a.own and not hypr.DESKTOP:
+      windows = [w for w in windows if w["workspace"] == hypr.AGENT_WORKSPACE]
     return {"monitors": [{"name": m["name"], **hypr.monitor_box(m), "scale": m.get("scale", 1),
                           "focused": m.get("focused", False),
                           "workspace": (m.get("activeWorkspace") or {}).get("name")} for m in hypr.monitors()],
-            "windows": hypr.windows(), "cursor": hypr.cursor()}
+            "windows": windows, "cursor": hypr.cursor()}
   if verb == "screenshot":
     from . import capture
     return capture.screenshot(a.window, a.monitor, a.region, a.scale, a.out, a.jpeg, a.crop)
+  if verb == "sequence":
+    from . import keyboard
+    window = hypr.find(a.window)
+    hypr.may_act(window)
+    for index, (name, step) in enumerate(a.steps, 1):
+      if name == "press":
+        continue
+      try:
+        combos = step.combos if name == "key" else []
+        text = keyboard.checked_text(step.text) if name == "type" else None
+        if window["workspace"] == hypr.AGENT_WORKSPACE:
+          keyboard.resolve_window_keys(combos, text)
+        elif combos:
+          keyboard.resolve_keys(combos)
+      except ComputerError as error:
+        error.args = (f"Step {index}: {error}",)
+        raise
+    address = window["address"]
+    stable = next((c.get("stableId") for c in hypr.clients() if c["address"] == address), None)
+
+    def same_window():
+      nonlocal attempted_action
+      current = next((c for c in hypr.clients() if c["address"] == address), None)
+      if current is None or current.get("pid") != window["pid"] or current.get("stableId") != stable:
+        raise ComputerError("The sequence window was replaced")
+      if not hypr.FOREGROUND and (current.get("workspace") or {}).get("name") != hypr.AGENT_WORKSPACE:
+        raise ComputerError("The sequence window left the agent's workspace")
+      attempted_action = True
+
+    actions = []
+    for index, (name, step) in enumerate(a.steps, 1):
+      attempted_action = False
+      step.window = address
+      step.foreground = a.foreground
+      step.host_bus = a.host_bus
+      try:
+        action = _act(name, step, guard=same_window)
+      except ComputerError as error:
+        error.args = (f"Step {index} stopped the sequence after {len(actions)} completed: {error}",)
+        if actions or attempted_action:
+          error.details.update(steps=actions, _acted_on=window)
+        raise
+      action.pop("_acted_on", None)
+      actions.append({"verb": name, "result": action})
+    return {"steps": actions, "_acted_on": window}
   if verb in ("controls", "press", "read"):
     from . import a11y
     if verb == "controls":
-      result = a11y.controls(a.window, a.limit, a.find, a.role, a.scroll)
+      result = a11y.controls(a.window, a.limit, a.find, a.role, a.scroll, own=a.own)
       result["boxes"] = a.boxes
       return result
     if verb == "read":
-      return a11y.read(a.window, a.limit)
+      return a11y.read(a.window, a.limit, own=a.own)
     if a.enter and a.text is None:
       raise Usage("--enter goes with --text")
-    return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter)
+    from .commitment import Confirmation
+    return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter,
+                      Confirmation(a.confirm, a.host_bus), listed=a.listed, ready=guard)
   if verb in ("click", "click-at", "move", "scroll", "drag"):
     if verb == "scroll" and (a.x is None) != (a.y is None):
       raise Usage("Give both x and y, or neither")
@@ -204,25 +332,24 @@ def _act(verb: str, a):
       # Every point a drag passes, since what it carries is offered to each window under it.
       _lent([(a.x1, a.y1), *pointer.path(a.x1, a.y1, a.x2, a.y2, a.steps)] if verb == "drag" else [(a.x, a.y)])
       allowed = lambda: workspace.shown_on() is not None
+    guard_point = None
     if verb == "click-at":
-      def guard():
-        if allowed is not None and not allowed():
-          raise ComputerError("The screen is no longer lent")
+      def guard_point():
         capture.guard_screenshot_point(photographed, a.x, a.y)
-
-      guard()
-      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, guard)
-    if verb == "click":
-      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1)
+    if verb in ("click", "click-at"):
+      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, guard_point, allowed)
     if verb == "move":
-      return pointer.move(a.x, a.y)
+      return pointer.move(a.x, a.y, allowed)
     if verb == "scroll":
       return pointer.scroll(a.notches, a.x, a.y, a.horizontal, allowed)
     return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps, allowed)
   if verb in ("launch", "show", "hide", "ask", "borrow"):
     from . import workspace
     if verb == "launch":
-      return workspace.launch(a.command, not hypr.FOREGROUND, own_profile=not a.foreground)
+      if a.app_id and a.command:
+        raise Usage("Give either a desktop entry ID or a command")
+      command = workspace.desktop_command(a.app_id, not a.foreground) if a.app_id else a.command
+      return workspace.launch(command, not hypr.FOREGROUND, own_profile=not a.foreground)
     if verb == "borrow":
       return workspace.borrow(a.reason, a.timeout)
     if verb == "ask":
@@ -235,24 +362,40 @@ def _act(verb: str, a):
   acted_on = window or next((w for w in hypr.windows() if w["focused"]), None)
   combos, text = (a.combos, None) if verb == "key" else ([], _stdin_or(a.text))
   if text is not None:
-    if not text:
-      raise Usage("Nothing to type")
-    if any(char in keyboard.CONTROL_CHARS for char in text):
-      raise Usage("Use key for Tab or Return, and press --text to fill a multiline field")
-  parsed = [keyboard.parse_combo(c) for c in combos]
-  for combo, (mods, key) in zip(combos, parsed):
-    # The clipboard is the person's: a paste would hand what they last copied, a password perhaps, to the agent.
-    if ("Control" in mods and key == "v") or (key == "Insert" and "Shift" in mods):
-      raise ComputerError(f"{combo} pastes the person's clipboard: type the text instead")
+    _typed_text(text)
+  parsed = _key_combos(combos)
   from . import a11y
-  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE and not window["focused"]:
+  hidden = window is not None and window["workspace"] == hypr.AGENT_WORKSPACE
+  activations = {"Return", "KP_Enter", "space", "KP_Space"}
+  confirm_keys = combos and (a.confirm or any(key in activations for _, key in parsed))
+  if confirm_keys:
+    if hidden:
+      keyboard.resolve_window_keys(combos, None)
+    else:
+      keyboard.resolve_keys(combos)
+  if hidden and not window["focused"]:
     # The agent's own windows get keys addressed to them, so the person keeps their focus.
+    if guard is not None:
+      guard()
     a11y.focus_for_keys(window, typing=bool(text))
 
-  def send(combos, text):
+  def send(combos, text, recheck_approval=None):
+    if guard is not None:
+      guard()
+
+    def ready():
+      if recheck_approval is not None:
+        recheck_approval()
+      if guard is not None:
+        guard()
+        if not hidden and hypr.active_address() != window["address"]:
+          raise ComputerError("Focus left the sequence window")
+
+    check = ready if guard is not None or recheck_approval is not None else None
     if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
-      return keyboard.send_to(window, combos, text)
-    return keyboard.send(combos, text, window)
+      return keyboard.send_to(window, combos, text, ready=check)
+    return keyboard.send(combos, text, None if confirm_keys else window, ready=check,
+                         recheck=32 if guard is not None else 0)
 
   def no_secret(target=None):
     target = target or acted_on
@@ -264,25 +407,47 @@ def _act(verb: str, a):
     return {**send([], text), "_acted_on": acted_on}
   typing = [not {"Control", "Mod1", "Mod4"} & set(mods) and key not in keyboard.SILENT and not keyboard.function_key(key)
             for mods, key in parsed]
-  if not any(typing):
+  any_typing = any(typing)
+  if not confirm_keys and guard is None and (not any_typing or (len(combos) == 1 and window is None and not hypr.DESKTOP)):
+    if any_typing:
+      no_secret()
     return {**send(combos, None), "_acted_on": acted_on}
-  if hypr.DESKTOP:
+
+  if confirm_keys:
+    from .commitment import Confirmation
+    confirmation = Confirmation(a.confirm, a.host_bus)
+    if window is not None and not hidden:
+      if guard is not None:
+        guard()
+      hypr.focus(window)
+  elif guard is None and (hypr.DESKTOP or not hidden):
+    if not hypr.DESKTOP:
+      keyboard.resolve_keys(combos)
     if window is not None:
-      hypr.focus(window)  # once, so a key that moves focus to another window is not undone before the next
+      hypr.focus(window)
       window = None
-  elif window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
-    # On the person's screen each send focuses the window again, which would undo an alt+Tab: one look, one send.
-    no_secret()
-    return {**send(combos, None), "_acted_on": acted_on}
-  # In the agent's own desktop or window, one at a time, looking before each that types: a Tab before it can
-  # move focus into a secret field.
-  for i, (combo, types) in enumerate(zip(combos, typing)):
+
+  def current():
+    if confirm_keys and hidden:
+      return hypr.find(window["address"])
+    focused = next((w for w in hypr.windows() if w["focused"]), None)
+    if guard is not None and (focused is None or focused["address"] != window["address"]):
+      raise ComputerError("Focus left the sequence window")
+    return focused
+
+  for index, (combo, (_, key), types) in enumerate(zip(combos, parsed, typing)):
+    if index and (types or key in activations or a.confirm):
+      time.sleep(0.15)  # let the app report the focus set by the previous key
+    if index and guard is not None and not hidden and not confirm_keys and hypr.active_address() != window["address"]:
+      raise ComputerError("Focus left the sequence window")
     if types:
-      if i:
-        time.sleep(0.15)  # for the app to report where the keys before moved focus
-      # In the desktop the keys before may have moved focus to another window, such as a dialog Return opened.
-      no_secret(next((w for w in hypr.windows() if w["focused"]), None) if hypr.DESKTOP else None)
-    send([combo], None)
+      no_secret(current() if confirm_keys or (guard is None and (hypr.DESKTOP or not hidden)) else None)
+    recheck_approval = None
+    if key in activations or a.confirm:
+      recheck_approval = a11y.confirm_activation(
+        current(), key in ("Return", "KP_Enter"), confirmation, current, shortcut=None if key in activations else combo,
+      )
+    send([combo], None, recheck_approval)
   return {"keys": combos, "_acted_on": acted_on}
 
 
@@ -316,6 +481,8 @@ def main(argv: list) -> int:
   as_json = "--json" in rest  # for an error raised before the arguments are parsed
   try:
     result, as_json = run(verb, rest)
+    if verb == "watch":
+      return 0
     if as_json:
       result.pop("boxes", None)
       indent = 2 if sys.stdout.isatty() else None
@@ -330,8 +497,12 @@ def main(argv: list) -> int:
       if as_json:
         print(json.dumps(shown, ensure_ascii=False), file=sys.stderr)
       else:
-        from .text import candidates
-        print(candidates(shown), file=sys.stderr)
+        from .text import candidates, render
+        if verb == "sequence" and "steps" in shown:
+          partial = {key: shown.pop(key) for key in ("steps", "changes") if key in shown}
+          print(render("sequence", partial), file=sys.stderr)
+        if shown:
+          print(candidates(shown), file=sys.stderr)
     return e.code
   except KeyboardInterrupt:
     return 130

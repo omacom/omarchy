@@ -35,6 +35,7 @@ from .audio import (
   pcm_rms,
   soft_preamp_pcm,
 )
+from . import computer
 from .brain import (
   DefaultAgentBrain,
   LocalModelBrain,
@@ -65,7 +66,9 @@ from .language import (
   locale_settings, voice_phrase,
 )
 from .preview import PreviewSpeechClient, VoiceTurnPreview
-from .voice_setup import recommended_voice, send_offer, setup_with_notifications
+from .voice_setup import (
+  VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
+)
 
 SAMPLE_RATE = 16000
 FRAME_MS = 32
@@ -74,6 +77,7 @@ VAD_THRESHOLD = 0.50
 MIN_SPEECH_FRAMES = 3
 MIN_SILENCE_SECS = 0.55
 PREVIEW_SILENCE_FRAMES = 7
+COMPUTER_PREVIEW_SPEECH_FRAMES = 48
 MAX_SILENCE_SECS = 1.35
 BARGE_IN_FRAMES = 4
 SPEAKER_BARGE_IN_FRAMES = 5
@@ -404,6 +408,57 @@ def offer_voice_install(language: str = "", *, check_best: bool = False) -> None
   except Exception as exc:
     # Catalog and notification failures must not interrupt Voice.
     _vlog("install_offer_failed", error=type(exc).__name__)
+
+
+def set_up_first_voice() -> None:
+  """Install the recommended voice in the background, or say why this machine can't run one."""
+  language = voice_language()
+  candidates = [language]
+  # An explicit language never falls back, so an English model wouldn't start Voice there.
+  if not language_code(_load_voice_config().get("language")) and language.split("-")[0] != "en":
+    candidates.append("en")
+  reason = ""
+  for candidate in candidates:
+    try:
+      best_voice(candidate)
+    except VoiceUnavailable as exc:
+      reason = reason or str(exc)
+      continue
+    except Exception as exc:
+      # Let setup itself run into, and report, whatever is wrong with the catalog.
+      _vlog("voice_lookup_failed", error=type(exc).__name__)
+    break
+  else:
+    notify(voice_phrase(language, "voice.machineUnsupported"), reason, options=("-u", "critical"))
+    return
+
+  rdir = runtime_dir()
+  rdir.mkdir(parents=True, exist_ok=True)
+  with (rdir / "setup.lock").open("a") as lock:
+    try:
+      fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+      notify_installing(candidate, repeat=True)
+      return
+    # The installer inherits the lock, so it's held until the download is done. One started
+    # elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself.
+    subprocess.Popen(
+      ["omarchy-voice", "language", "--install", candidate],
+      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+      start_new_session=True, pass_fds=(lock.fileno(),),
+    )
+
+
+def explain_not_ready(report: dict) -> None:
+  """Voice starts from a hotkey, so say on the desktop what keeps it from starting."""
+  if report["voice_model"] is None:
+    if any(installed_voice_languages()):
+      offer_voice_install()
+    else:
+      set_up_first_voice()
+  elif not report["brain_ready"]:
+    language = voice_language()
+    notify(voice_phrase(language, "voice.modelMissing"), voice_phrase(language, "voice.brainUnavailable"))
 
 
 def respond_to_voice_offer(language: str, token: str, *, install: bool) -> int:
@@ -1188,7 +1243,7 @@ class VoiceEngine:
     target = self._run_turn if prepared is None else partial(self._run_turn, prepared=prepared)
     self._spawn_turn(target, (pcm_bytes,), wait_timeout=0.8)
 
-  def _start_preview(self, pcm: bytes) -> VoiceTurnPreview | None:
+  def _start_preview(self, pcm: bytes, *, computer_only: bool = False) -> VoiceTurnPreview | None:
     endpoint = getattr(self.client, "endpoint", None)
     if self.recognition_notice or self.language.split("-")[0] != "en" or endpoint is None or endpoint.remote or not self.client.has_turn:
       return None
@@ -1207,6 +1262,8 @@ class VoiceEngine:
 
     def accept_text(text: str) -> bool:
       if _is_session_stop_phrase(text) or _VOICE_SWITCH_RE.match(text):
+        return False
+      if computer_only and not computer.request(text):
         return False
       if self.reflex_fn is try_local_reflex and try_local_reflex(text, history=history, match_only=True) is not None:
         return False
@@ -1771,6 +1828,7 @@ class VoiceEngine:
     silence_frames = 0
     smart_turn_incomplete = False
     prepared: VoiceTurnPreview | None = None
+    partial_computer: VoiceTurnPreview | None = None
     barge_in_frames = 0
     was_gated = False
     was_active_turn = False
@@ -1815,6 +1873,9 @@ class VoiceEngine:
             if prepared is not None:
               prepared.cancel()
               prepared = None
+            if partial_computer is not None:
+              partial_computer.cancel()
+              partial_computer = None
             self.client.reset_vad()
           last_activity = now
           continue
@@ -1889,6 +1950,11 @@ class VoiceEngine:
             self.overlay.update(active=True, phase="listening")
           speech_frames += 1
           speech_buf.extend(frame)
+          if speech_frames == COMPUTER_PREVIEW_SPEECH_FRAMES:
+            partial_computer = self._start_preview(bytes(speech_buf), computer_only=True)
+          if partial_computer is not None and speech_frames == 2 * COMPUTER_PREVIEW_SPEECH_FRAMES:
+            partial_computer.cancel()
+            partial_computer = None
           silence_frames = 0
           smart_turn_incomplete = False
           if len(speech_buf) >= int(MAX_UTTERANCE_SECS * SAMPLE_RATE * 2):
@@ -1899,7 +1965,8 @@ class VoiceEngine:
             silence_frames = 0
             smart_turn_incomplete = False
             self.client.reset_vad()
-            self._start_turn(utterance)
+            self._start_turn(utterance, partial_computer)
+            partial_computer = None
             if self.once:
               self._wait_once_turn(frames)
               break
@@ -1909,7 +1976,8 @@ class VoiceEngine:
           # Start private work while the normal endpoint is still gathering silence.
           if silence_frames == PREVIEW_SILENCE_FRAMES < min_silence_frames and speech_frames >= MIN_SPEECH_FRAMES:
             preview_pcm = bytes(speech_buf) + bytes(FRAME_SAMPLES * 2 * (min_silence_frames - silence_frames))
-            prepared = self._start_preview(preview_pcm)
+            if partial_computer is None or not partial_computer.busy:
+              prepared = self._start_preview(preview_pcm)
           turn_complete = False
           if silence_frames >= min_silence_frames and getattr(self.client, "has_turn", False):
             # Poll Smart Turn every 4 silence frames (~128ms) so HTTP inference never stalls capture.
@@ -1939,11 +2007,10 @@ class VoiceEngine:
             self.client.reset_vad()
             last_activity = time.monotonic()
             if had_enough_speech:
-              if prepared is None:
-                self._start_turn(utterance)
-              else:
-                self._start_turn(utterance, prepared)
-                prepared = None
+              if prepared is not None and partial_computer is not None:
+                partial_computer.cancel()
+              self._start_turn(utterance, prepared or partial_computer)
+              prepared = partial_computer = None
               if self.once:
                 self._wait_once_turn(frames)
                 break
@@ -1974,6 +2041,8 @@ class VoiceEngine:
     finally:
       if prepared is not None:
         prepared.cancel()
+      if partial_computer is not None:
+        partial_computer.cancel()
       self.cancel_bg_tasks()
       self._cancel_active_turn()
       if self._stop_event.is_set() and hasattr(self.client, "abort_all"):
@@ -2137,6 +2206,13 @@ def collect_doctor_report() -> dict:
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
   brain_ready = bool(local_text or local_picks or cloud_ready or default_agent)
 
+  # An installed model can still have to wait for memory or a reboot before it starts.
+  fit_reason = ""
+  if voice_model is not None and not voice_model.remote and voice_model.unit != "active":
+    entry = (status.get("models") or {}).get(voice_model.recipe) or {}
+    if entry.get("fits") is False:
+      fit_reason = str(entry.get("fit_reason") or "It doesn't fit in memory right now")
+
   return {
     "language": language,
     "runtime_dir": str(runtime_dir()),
@@ -2145,6 +2221,7 @@ def collect_doctor_report() -> dict:
         "recipe": voice_model.recipe,
         "endpoint": voice_model.endpoint,
         "unit": voice_model.unit,
+        "fit_reason": fit_reason,
         "remote": voice_model.remote,
         "host": voice_model.host,
       }
