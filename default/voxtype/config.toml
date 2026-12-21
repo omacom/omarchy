@@ -58,17 +58,25 @@ translate = false
 # threads = 4
 
 [output]
-# Primary output mode: "type" or "clipboard"
-# - type: Simulates keyboard input at cursor position (requires ydotool)
+# Primary output mode: "paste", "type", or "clipboard"
+# - paste: Copies text to the clipboard, then pastes it at the cursor (requires wl-copy and wtype)
+# - type: Simulates keyboard input at the cursor, one character at a time (requires wtype)
 # - clipboard: Copies text to clipboard (requires wl-copy)
-mode = "type"
+mode = "paste"
+
+# Keystroke that pastes: "auto" sends ctrl+v to GUI apps and ctrl+shift+v to
+# terminals on Hyprland.
+paste_keys = "auto"
+
+# Preserve existing clipboard content asynchronously after pasting.
+restore_clipboard = true
+
+# Wait after setting the clipboard before sending the paste keystroke (ms).
+# 20ms gives headroom for Electron/XWayland while staying responsive on Wayland.
+pre_type_delay_ms = 20
 
 # Fall back to clipboard if typing fails
 fallback_to_clipboard = true
-
-# Delay between typed characters in milliseconds
-# 0 = fastest possible, increase if characters are dropped
-type_delay_ms = 1
 
 # Post-processing command (optional)
 # Pipe transcribed text through an external command for cleanup before output.
