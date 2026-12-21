@@ -77,6 +77,19 @@ function tossPlan(x, vx, out, scale) {
   return { x: Math.max(x, out), duration: ms }
 }
 
+// How far down the cards thrown off the edge still reach, of the departing
+// placements ({ y, height } by key) and the thrown keys (flung). The deck
+// closes up under a thrown card at once; its clip keeps this much room.
+function thrownBottom(departures, flung) {
+  var bottom = 0
+  for (var key in departures) {
+    if (!flung || !flung[key]) continue
+    var gone = departures[key]
+    bottom = Math.max(bottom, Number(gone.y || 0) + Number(gone.height || 0))
+  }
+  return bottom
+}
+
 // A card on its way out fades with the distance: gone by the time it has
 // travelled `out`, which is where a toss carries it. Back home, it is whole.
 function fadeFor(dx, out) {

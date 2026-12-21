@@ -769,6 +769,9 @@ Item {
   // Copied, not borrowed: writing it into layout.placements would mutate this
   // binding's own input while reading it.
   property var departures: ({})
+  // How far down a card thrown off the edge still reaches: the deck's clip
+  // keeps that room, or it would cut the card off from below on its way out.
+  readonly property real thrownBottom: Gesture.thrownBottom(departures, flung)
   readonly property var placements: {
     var out = {}
     var base = layout.placements
@@ -1953,7 +1956,7 @@ Item {
         // Room for the arrival's scale animation, and the gap from the edge.
         readonly property int motionInset: Style.spacing.sm
         width: surface.maxCardWidth + motionInset + surface.margins.right
-        height: deck.y + deck.height + motionInset
+        height: deck.y + Math.max(deck.height, service.thrownBottom) + motionInset
         clip: true
 
         Item {

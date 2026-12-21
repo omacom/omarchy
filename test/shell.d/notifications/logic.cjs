@@ -1565,6 +1565,9 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.ok(!Gesture.thrown(20, 0, 380, 10), 'never less than the floor')
   assert.ok(!Gesture.thrown(100, 0, 0))
   // A card on its way out fades with the distance, gone where a toss ends.
+  assert.equal(Gesture.thrownBottom({ a: { y: 0, height: 60 }, b: { y: 66, height: 60 } }, { b: { vx: 900 } }), 126,
+    'a thrown bottom card keeps the room it is drawn in')
+  assert.equal(Gesture.thrownBottom({ a: { y: 66, height: 60 } }, {}), 0, 'a card closed any other way rises away instead')
   assert.equal(Gesture.fadeFor(0, 412), 1)
   assert.equal(Gesture.fadeFor(-20, 412), 1, 'pulled the wrong way, it stays whole')
   assert.equal(Gesture.fadeFor(206, 412), 0.5)
