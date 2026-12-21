@@ -181,6 +181,42 @@ ShellRoot {
         cancelBtn.clicked()
         check(panel.passwordSsid === "" && rowMouse.cursorShape === Qt.PointingHandCursor, "clicking Cancel closes the password prompt cleanly")
       }
+      home.connected = false
+      cafe.connected = false
+      NetworkMock.wifi.connected = false
+    },
+    function() {
+      panel.openPasswordPrompt("Cafe")
+      panel.runNetworkAction("connect", cafe, function() {})
+      panel.failNetworkAction(cafe, ConnectionFailReason.WifiClientFailed)
+      check(panel.actionKind === "" && panel.actionSsid === "", "generic failure releases the connect action")
+      check(panel.passwordSsid === "", "generic failure closes the matching prompt")
+      check(panel.failureSsid === cafe.name && panel.failureReason === Commons.I18n.t("network.connectionFailed"), "generic failure records the correct error")
+
+      panel.openPasswordPrompt("Cafe")
+      panel.runNetworkAction("connect", cafe, function() {})
+      panel.failNetworkAction(cafe, ConnectionFailReason.WifiAuthTimeout)
+      check(panel.passwordSsid === "Cafe" && panel.failureReason === Commons.I18n.t("network.wrongPassword"), "auth failure keeps the prompt open with the password error")
+
+      panel.openPasswordPrompt("Home")
+      panel.runNetworkAction("connect", cafe, function() {})
+      panel.failNetworkAction(cafe, ConnectionFailReason.WifiClientFailed)
+      check(panel.passwordSsid === "Home", "a failure leaves another network's prompt alone")
+
+      panel.openPasswordPrompt("Cafe")
+      panel.runNetworkAction("connect", cafe, function() {})
+      NetworkMock.wifi.networks = { values: [home, guest] }
+    },
+    function() {
+      check(!panel.networkForSsid(cafe.name), "the failed network has left the scan")
+      panel.testWifiAction.timedOut = true
+      panel.testActionCancelFallback.start()
+      panel.testWifiActionFailDelay.failedSsid = cafe.name
+      panel.testWifiActionFailDelay.failedReason = -1
+      panel.testWifiActionFailDelay.triggered()
+      check(panel.actionKind === "" && panel.actionSsid === "" && panel.passwordSsid === "", "the vanished-network fallback releases the action and prompt")
+      check(panel.failureSsid === cafe.name && panel.failureReason === Commons.I18n.t("network.failedToConnect"), "the fallback records the error against the vanished network")
+      check(!panel.testWifiAction.timedOut && !panel.testActionCancelFallback.running, "the fallback clears timeout and cancellation state")
       if (!test.failed) console.log("RESULT pass")
       Qt.quit()
     }
