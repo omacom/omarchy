@@ -344,8 +344,11 @@ hl.get_windows = function()
 end
 local on_move = assert(handlers["window.move_to_workspace"], "steam.lua did not subscribe to window.move_to_workspace")
 dispatches = {}
-on_move({ class = "steam_app_1426210", pid = game_pid, workspace = { id = 1 } })
+on_move({ class = "steam_app_1426210", pid = game_pid, workspace = { id = 11 } }, { id = 1, name = "1" })
 assert(#dispatches == 1 and dispatches[1].kind == "move" and dispatches[1].workspace == "11", "a later workspace move should put the Proton game back on Big Picture")
+dispatches = {}
+on_move({ class = "steam_app_1426210", pid = game_pid, workspace = { id = 11 } }, { name = "special:minimized" })
+assert(#dispatches == 0, "minimizing a game should not pull it back to Big Picture")
 
 local on_fullscreen = assert(handlers["window.fullscreen"], "steam.lua did not subscribe to window.fullscreen")
 dispatches = {}

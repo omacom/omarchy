@@ -104,7 +104,13 @@ local function follow_if_steam_game(window)
   end
 end
 
-local function follow_after_move(window)
+local function follow_after_move(window, workspace)
+  -- Minimizing parks the game on a special workspace. Leave that move alone.
+  local name = workspace and (workspace.name or workspace)
+  if type(name) == "string" and name:match("^special:") then
+    return
+  end
+
   -- The move event still reports the source workspace. Check again after it lands.
   if type(hl.timer) == "function" then
     hl.timer(function()
