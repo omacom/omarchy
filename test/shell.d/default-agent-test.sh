@@ -889,7 +889,7 @@ printf '[Desktop Entry]\nName=ChatGPT\nStartupWMClass=chatgpt\n' >"$multi_data/a
 printf '[Desktop Entry]\nName=Antigravity\nStartupWMClass=Antigravity\n' >"$multi_data/applications/antigravity.desktop"
 
 jq -n --arg home "$multi_state/omarchy/agents/accounts/claude/work" \
-  '{active:"work", seated:"work", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"},{id:"work",label:"Work",home:$home,primary:false,email:"work@example.com"}]}' \
+  '{active:"work", seated:"work", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"},{id:"work",label:"Work\nTeam",home:$home,primary:false,email:"work@example.com"}]}' \
   >"$multi_state/omarchy/agents/accounts/claude.json"
 jq -n --arg home "$multi_state/omarchy/agents/accounts/codex/work" \
   '{active:"work", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"},{id:"work",label:"Work",home:$home,primary:false,email:"work@example.com"}]}' \
@@ -972,19 +972,21 @@ PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$m
 grep -qx "CODEX_HOME=$multi_state/omarchy/agents/accounts/codex/work" "$multi_env_log" ||
   fail "Codex Work exports CODEX_HOME to ChatGPT Desktop" "$(<"$multi_env_log")"
 
-# Antigravity running as Main is gracefully restarted when launching Work,
-# and focused without restarting when already on Work.
-OMARCHY_AGENT_ACCOUNT=main python3 -c 'import time; time.sleep(30)' &
-agy_main_pid=$!
-: >"$gui_app_log"
-: >"$gui_focus_log"
-PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
-  OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"Antigravity\",\"address\":\"0xagy\",\"pid\":$agy_main_pid}]" \
-  omarchy-agent --gui --agent agy
-! kill -0 "$agy_main_pid" 2>/dev/null || fail "switching running Antigravity to another account stops the old instance"
-[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch antigravity.desktop " && ! -s $gui_focus_log ]] ||
-  fail "Antigravity relaunches onto the newly seated account" "$(tr '\0' ' ' <"$gui_app_log")"
-grep -qx 'ACCOUNT=work' "$multi_env_log" || fail "relaunched Antigravity exports OMARCHY_AGENT_ACCOUNT=work"
+# Antigravity running on Main or an unknown account restarts when launching Work.
+for running_account in main ""; do
+  OMARCHY_AGENT_ACCOUNT=$running_account python3 -c 'import time; time.sleep(30)' &
+  agy_main_pid=$!
+  : >"$gui_app_log"
+  : >"$gui_focus_log"
+  PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+    XDG_CONFIG_HOME="$test_tmp/no-antigravity-profile" \
+    OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"Antigravity\",\"address\":\"0xagy\",\"pid\":$agy_main_pid}]" \
+    omarchy-agent --gui --agent agy
+  ! kill -0 "$agy_main_pid" 2>/dev/null || fail "switching Antigravity from ${running_account:-an unknown account} stops the old instance"
+  [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch antigravity.desktop " && ! -s $gui_focus_log ]] ||
+    fail "Antigravity relaunches onto the newly seated account" "$(tr '\0' ' ' <"$gui_app_log")"
+  grep -qx 'ACCOUNT=work' "$multi_env_log" || fail "relaunched Antigravity exports OMARCHY_AGENT_ACCOUNT=work"
+done
 
 OMARCHY_AGENT_ACCOUNT=work python3 -c 'import time; time.sleep(30)' &
 agy_main_pid=$!
@@ -1423,6 +1425,13 @@ printf '%s\n' claude >"$agent_file"
 OMARCHY_TEST_MISSING_COMMAND=claude omarchy-agent </dev/null >/dev/null 2>&1
 [[ $(tr '\0' ' ' <"$terminal_log") == "omarchy-install-ai-cli claude && omarchy-agent " ]] ||
   fail "launching a claude that isn't installed installs it first" "$(tr '\0' ' ' <"$terminal_log")"
+(
+  cd "$test_tmp"
+  OMARCHY_TEST_MISSING_COMMAND=claude omarchy-agent --dir make-themes </dev/null >/dev/null 2>&1
+)
+printf -v quoted_dir '%q' "$make_dir"
+[[ $(tr '\0' ' ' <"$terminal_log") == *"--dir $quoted_dir " ]] ||
+  fail "the CLI install relaunch keeps the absolute launch directory" "$(tr '\0' ' ' <"$terminal_log")"
 [[ ! -s $launch_log ]] || fail "a claude that isn't installed opens no window before it is"
 pass "launching an agent whose CLI isn't installed installs it, then opens it"
 

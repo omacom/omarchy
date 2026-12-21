@@ -369,7 +369,7 @@ load_desktop_account_info() {
       info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
       if [[ -n $info ]]; then
         local -a fields=()
-        mapfile -t fields < <(jq -r '.id // "", .label // "", .email // "", .home // "", .desktopDir // ""' <<<"$info" 2>/dev/null)
+      mapfile -d '' -t fields < <(jq -j '(.id, .label, .email, .home, .desktopDir) | (. // ""), "\u0000"' <<<"$info" 2>/dev/null)
         account_id=${fields[0]:-}
         account_label=${fields[1]:-}
         account_email=${fields[2]:-}
@@ -519,19 +519,21 @@ launch_desktop_app() {
         local last_email=""
         last_email=$(jq -r '.["agy.onboarding.lastLoginUsername"] // empty' \
           "${XDG_CONFIG_HOME:-$HOME/.config}/Antigravity/app_storage.json" 2>/dev/null)
-        [[ -n $last_email && ${last_email,,} != "${account_email,,}" ]] && different=true
+        [[ ${last_email,,} != "${account_email,,}" ]] && different=true
       fi
 
-      if [[ $different == "true" && -n $win_pid ]]; then
-        kill -TERM "$win_pid" 2>/dev/null || true
+      if [[ $different == "true" ]]; then
         local exited=false
-        for _ in {1..50}; do
-          if ! kill -0 "$win_pid" 2>/dev/null; then
-            exited=true
-            break
-          fi
-          sleep 0.1
-        done
+        if [[ -n $win_pid ]]; then
+          kill -TERM "$win_pid" 2>/dev/null || true
+          for _ in {1..50}; do
+            if ! kill -0 "$win_pid" 2>/dev/null; then
+              exited=true
+              break
+            fi
+            sleep 0.1
+          done
+        fi
         if [[ $exited != "true" ]]; then
           omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo agy)" \
             "Antigravity is still running" "Quit Antigravity and reopen to use ${account_label:-$account_id}."
