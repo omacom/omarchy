@@ -47,7 +47,11 @@ out=$(run_envs HERDR_ENV=1 XDG_RUNTIME_DIR="$runtime_dir" TEST_SYSTEMD_ENV=$'DIS
 [[ $out == *"WAYLAND_DISPLAY=wayland-1"* ]] || fail "herdr pane inherits live WAYLAND_DISPLAY" "$out"
 pass "remote-started herdr pane inherits live WAYLAND_DISPLAY"
 
-# Plain SSH shell (HERDR_ENV unset) stays headless and does not call systemctl.
+out=$(run_envs HC_TERMINAL_SOCKET="$runtime_dir/herdr-core/default.sock" XDG_RUNTIME_DIR="$runtime_dir" TEST_SYSTEMD_ENV="WAYLAND_DISPLAY=wayland-1")
+[[ $out == *"WAYLAND_DISPLAY=wayland-1"* ]] || fail "Herdr Desktop terminal inherits live WAYLAND_DISPLAY" "$out"
+pass "Herdr Desktop terminal inherits live WAYLAND_DISPLAY"
+
+# Plain SSH shell stays headless and does not call systemctl.
 out=$(run_envs XDG_RUNTIME_DIR="$runtime_dir" TEST_SYSTEMD_ENV="WAYLAND_DISPLAY=wayland-1")
 [[ $out == *"WAYLAND_DISPLAY="$'\n'* ]] || fail "plain SSH shell does not inherit WAYLAND_DISPLAY" "$out"
 [[ ! -s $calls ]] || fail "plain SSH shell skips systemctl lookup" "$(cat "$calls")"
