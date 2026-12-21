@@ -9,9 +9,8 @@
 
 set -uo pipefail
 
-omarchy_root="${OMARCHY_PATH:-/usr/share/omarchy}"
 # shellcheck source=install/helpers/device-guide.sh
-source "$omarchy_root/install/helpers/device-guide.sh" || exit 1
+source "$OMARCHY_PATH/install/helpers/device-guide.sh" || exit 1
 
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/devices"
 lock_file="$state_dir/announce.lock"

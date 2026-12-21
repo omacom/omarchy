@@ -1256,17 +1256,25 @@ empty_detect=$(PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$
   fail "detect never marks a printer with no make/model strings ready" "$empty_detect"
 pass "setup and detect share one URI matcher, including empty-manufacturer printers"
 
-# Without OMARCHY_PATH, scripts fall back to /usr/share/omarchy instead of
-# resolving relative to their own binary directory (e.g. /usr on an install).
+# Scripts resolve shared assets strictly through $OMARCHY_PATH rather than
+# relative to their own binary directory (e.g. /usr on an installed system).
 fake_root="$TMPDIR/fake-root"
 mkdir -p "$fake_root/bin" "$fake_root/install/helpers"
 cp "$ROOT/bin/omarchy-device-detect" "$ROOT/bin/omarchy-setup-device" "$fake_root/bin/"
 fake_marker="$TMPDIR/fake-helper-sourced"
 printf 'touch "%s"\n' "$fake_marker" >"$fake_root/install/helpers/device-guide.sh"
-env -u OMARCHY_PATH PATH="$stub_bin:$PATH" OMARCHY_USB_DEVICES_PATH="$TMPDIR/no-usb" \
-  "$fake_root/bin/omarchy-device-detect" >/dev/null 2>&1 || true
-env -u OMARCHY_PATH PATH="$stub_bin:$PATH" \
-  "$fake_root/bin/omarchy-setup-device" 'bad target!' >/dev/null 2>&1 || true
+relocated_out=$(OMARCHY_PATH="$ROOT" PATH="$stub_bin:$PATH" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$nomfg_sys" \
+    "$fake_root/bin/omarchy-device-detect" "$nomfg_sys/1-1")
+[[ $(jq -r .ready <<<"$relocated_out") == "true" ]] ||
+  fail "relocated device-detect loads helper and catalog from OMARCHY_PATH" "$relocated_out"
 [[ ! -e $fake_marker ]] ||
-  fail "without OMARCHY_PATH, scripts must not source helpers relative to BASH_SOURCE"
-pass "without OMARCHY_PATH, device scripts fall back to /usr/share/omarchy"
+  fail "relocated device-detect must not source helpers relative to BASH_SOURCE"
+unset_rc=0
+env -u OMARCHY_PATH PATH="$stub_bin:$PATH" OMARCHY_USB_DEVICES_PATH="$TMPDIR/no-usb" \
+  "$fake_root/bin/omarchy-device-detect" >/dev/null 2>&1 || unset_rc=$?
+((unset_rc != 0)) || fail "device-detect fails cleanly when OMARCHY_PATH is unset"
+[[ ! -e $fake_marker ]] ||
+  fail "with OMARCHY_PATH unset, device-detect must not fall back to BASH_SOURCE"
+pass "device scripts resolve helpers and catalog strictly through OMARCHY_PATH"

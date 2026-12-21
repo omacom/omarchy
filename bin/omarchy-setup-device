@@ -12,10 +12,9 @@
 
 set -uo pipefail
 
-omarchy_root="${OMARCHY_PATH:-/usr/share/omarchy}"
 # shellcheck source=install/helpers/device-guide.sh
-source "$omarchy_root/install/helpers/device-guide.sh" || exit 1
-catalog="${OMARCHY_DEVICE_CATALOG:-$omarchy_root/default/omarchy/devices.json}"
+source "$OMARCHY_PATH/install/helpers/device-guide.sh" || exit 1
+catalog="${OMARCHY_DEVICE_CATALOG:-$OMARCHY_PATH/default/omarchy/devices.json}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/devices"
 is_x86=false
 omarchy-hw-x86 2>/dev/null && is_x86=true
