@@ -114,7 +114,10 @@ done
 # stop before running further steps.
 notify_log="$boundary_tmp/notifications"
 export SUDO_TEST_AUTH_TITLE
-SUDO_TEST_AUTH_TITLE=$(jq -er '."update.authExpiredTitle"' "$ROOT/default/i18n/en/cli.json")
+catalog="$ROOT/default/i18n/en/cli.json"
+SUDO_TEST_AUTH_TITLE=$(jq -er '."update.authExpiredTitle"' "$catalog")
+auth_warning=$(jq -er '."update.authExpired"' "$catalog")
+auth_dismiss="step:omarchy-notification-dismiss $SUDO_TEST_AUTH_TITLE"
 cat >"$SUDO_TEST_ROOT/bin/omarchy-notification-send" <<STUB
 #!/bin/bash
 printf '%s\n' "\$*" >>"$notify_log"
@@ -171,10 +174,10 @@ reset_boundary
 : >"$notify_log"
 rm -f "$boundary_tmp/fail-next-auth" "$boundary_tmp/wait-notify-timeout"
 SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 run_update -y || fail "update with recoverable keepalive loss failed" "$(<"$boundary_tmp/output")"
-grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "keepalive loss did not warn on stderr" "$(<"$boundary_tmp/output")"
-grep -Fq -- '--sticky --transient Update needs your password' "$notify_log" ||
+grep -Fq -- "$auth_warning" "$boundary_tmp/output" || fail "keepalive loss did not warn on stderr" "$(<"$boundary_tmp/output")"
+grep -Fq -- "--sticky --transient $SUDO_TEST_AUTH_TITLE" "$notify_log" ||
   fail "keepalive loss did not send a transient password notification" "$(<"$notify_log")"
-python3 - "$SUDO_TEST_LOG" <<'PY'
+python3 - "$SUDO_TEST_LOG" "$auth_dismiss" <<'PY'
 import sys
 s = open(sys.argv[1]).read().splitlines()
 pkgs = s.index('step:omarchy-update-system-pkgs ')
@@ -182,8 +185,8 @@ apple = s.index('step:omarchy-update-apple-graphics ')
 between = s[pkgs + 1:apple]
 assert 'sudo -n true' in between, between
 assert 'sudo true' in between, between
-assert 'step:omarchy-notification-dismiss Update needs your password' in between, between
-assert between.index('sudo true') < between.index('step:omarchy-notification-dismiss Update needs your password'), between
+assert sys.argv[2] in between, between
+assert between.index('sudo true') < between.index(sys.argv[2]), between
 PY
 pass "keepalive loss notifies, re-authenticates before apple-graphics, and dismisses the sticky notification"
 
@@ -197,11 +200,11 @@ if SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 SUDO_TEST_FAIL_REAUTH=1 run_up
 fi
 [[ ! -e $boundary_tmp/wait-notify-timeout ]] ||
   fail "timed out waiting for background keepalive notification" "$(<"$boundary_tmp/output")"
-grep -q "Update needs your password" "$notify_log" || fail "failed re-auth did not send a desktop notification" "$(<"$notify_log")"
+grep -Fq -- "$SUDO_TEST_AUTH_TITLE" "$notify_log" || fail "failed re-auth did not send a desktop notification" "$(<"$notify_log")"
 if grep -qE '^step:(omarchy-update-apple-graphics|omarchy-migrate)' "$SUDO_TEST_LOG"; then
   fail "failed re-auth still entered post-package steps" "$(<"$SUDO_TEST_LOG")"
 fi
-grep -Fxq 'step:omarchy-notification-dismiss Update needs your password' "$SUDO_TEST_LOG" || fail "failed re-auth left the sticky notification" "$(<"$SUDO_TEST_LOG")"
+grep -Fxq -- "$auth_dismiss" "$SUDO_TEST_LOG" || fail "failed re-auth left the sticky notification" "$(<"$SUDO_TEST_LOG")"
 grep -Fxq 'step:omarchy-update-stay-awake stop' "$SUDO_TEST_LOG" || fail "failed re-auth left the sleep inhibitor" "$(<"$SUDO_TEST_LOG")"
 if grep -q '^step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG"; then
   fail "failed re-auth still offered a reboot" "$(<"$SUDO_TEST_LOG")"
@@ -214,9 +217,9 @@ rm -f "$SUDO_TEST_ROOT/bin/sleep" "$boundary_tmp/fail-next-auth"
 reset_boundary
 : >"$notify_log"
 SUDO_TEST_DROP_CACHE=1 run_update -y || fail "update with between-tick sudo loss failed" "$(<"$boundary_tmp/output")"
-grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "between-tick loss did not warn on stderr" "$(<"$boundary_tmp/output")"
-grep -q "Update needs your password" "$notify_log" || fail "between-tick loss did not send a desktop notification" "$(<"$notify_log")"
-python3 - "$SUDO_TEST_LOG" <<'PY'
+grep -Fq -- "$auth_warning" "$boundary_tmp/output" || fail "between-tick loss did not warn on stderr" "$(<"$boundary_tmp/output")"
+grep -Fq -- "$SUDO_TEST_AUTH_TITLE" "$notify_log" || fail "between-tick loss did not send a desktop notification" "$(<"$notify_log")"
+python3 - "$SUDO_TEST_LOG" "$auth_dismiss" <<'PY'
 import sys
 s = open(sys.argv[1]).read().splitlines()
 pkgs = s.index('step:omarchy-update-system-pkgs ')
@@ -224,7 +227,7 @@ apple = s.index('step:omarchy-update-apple-graphics ')
 between = s[pkgs + 1:apple]
 assert 'sudo -n true' in between, between
 assert 'sudo true' in between, between
-assert 'step:omarchy-notification-dismiss Update needs your password' in between, between
+assert sys.argv[2] in between, between
 PY
 pass "sudo expiration between keepalive ticks is caught, re-authenticated before apple-graphics, and dismissed"
 
@@ -254,8 +257,8 @@ chmod +x "$SUDO_TEST_ROOT/bin/omarchy-lifecycle-dispatch"
 reset_boundary
 : >"$notify_log"
 SUDO_TEST_DROP_CACHE_AUR=1 run_update -y || fail "update with between-tick sudo loss before boot verify failed" "$(<"$boundary_tmp/output")"
-grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "boot boundary loss did not warn on stderr" "$(<"$boundary_tmp/output")"
-grep -q "Update needs your password" "$notify_log" || fail "boot boundary loss did not send a desktop notification" "$(<"$notify_log")"
+grep -Fq -- "$auth_warning" "$boundary_tmp/output" || fail "boot boundary loss did not warn on stderr" "$(<"$boundary_tmp/output")"
+grep -Fq -- "$SUDO_TEST_AUTH_TITLE" "$notify_log" || fail "boot boundary loss did not send a desktop notification" "$(<"$notify_log")"
 python3 - "$SUDO_TEST_LOG" <<'PY'
 import sys
 s = open(sys.argv[1]).read().splitlines()
@@ -307,13 +310,13 @@ rm -f "$boundary_tmp/wait-notify-timeout"
 run_update -y || fail "update without boot verifier failed after AUR keepalive loss" "$(<"$boundary_tmp/output")"
 [[ ! -e $boundary_tmp/wait-notify-timeout ]] ||
   fail "timed out waiting for background keepalive notification during AUR" "$(<"$boundary_tmp/output")"
-python3 - "$SUDO_TEST_LOG" <<'PY'
+python3 - "$SUDO_TEST_LOG" "$auth_dismiss" <<'PY'
 import sys
 s = open(sys.argv[1]).read().splitlines()
 aur = s.index('step:omarchy-update-aur-pkgs ')
 boot = s.index('step:omarchy-update-boot ')
 assert 'sudo true' not in s[aur + 1:boot], s[aur + 1:boot]
-assert 'step:omarchy-notification-dismiss Update needs your password' in s[boot + 1:], s[boot + 1:]
+assert sys.argv[2] in s[boot + 1:], s[boot + 1:]
 PY
 pass "without a boot verifier, AUR keepalive loss does not prompt before boot and still dismisses the alert"
 
