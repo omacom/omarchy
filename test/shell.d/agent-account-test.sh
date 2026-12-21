@@ -1381,8 +1381,26 @@ pass "any account can be removed, the primary handing its role on"
   jq -n --arg home "$accounts/claude/next" \
     '{active:"next", seated:"next", accounts:[{id:"cli-only",label:"CLI",home:"",primary:true,email:"cli@example.com"},{id:"next",label:"Next",home:$home,primary:false,email:"next@example.com"}]}' \
     >"$accounts/claude.json"
+  ln -sfn "$accounts/claude/next/desktop" "$XDG_CONFIG_HOME/Claude"
+  if omarchy-agent-account-remove claude cli-only </dev/null >/dev/null 2>&1; then
+    fail "promotion refuses a default profile linked into the account home it would remove"
+  fi
+  if XDG_CONFIG_HOME="$accounts/claude/next" omarchy-agent-account-remove claude cli-only </dev/null >/dev/null 2>&1; then
+    fail "promotion refuses to install the successor profile under the account home it would remove"
+  fi
+  ln -sfn "$linked_target" "$XDG_CONFIG_HOME/Claude"
   omarchy-agent-account-remove claude cli-only </dev/null >/dev/null
   [[ -L $XDG_CONFIG_HOME/Claude && $(<"$linked_target/marker") == "next-profile" ]] ||
     fail "promoting into a symlinked default desktop profile preserves the symlink and swaps its target"
   pass "desktop profile metadata, in-use guard, launch mode migration, and primary promotion work for multi-account GUIs"
+
+  ln -s "localhost-$$" "$linked_target/SingletonLock"
+  if omarchy-agent-account-remove claude next </dev/null >/dev/null 2>&1; then
+    fail "removing the last account is refused while its desktop profile is open"
+  fi
+  rm -f "$linked_target/SingletonLock"
+  omarchy-agent-account-remove claude next </dev/null >/dev/null
+  [[ -L $XDG_CONFIG_HOME/Claude && -d $linked_target && ! -e $linked_target/marker && ! -e $HOME/.claude/.credentials.json ]] ||
+    fail "removing the last account clears its desktop profile and CLI login while preserving the profile symlink"
+  pass "removing the last account retires its desktop profile once closed"
 )

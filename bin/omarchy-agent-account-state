@@ -1246,13 +1246,9 @@ def forget_login(provider: str, home: Path) -> None:
 # over as primary puts its login in it. Returns the homes to delete once the
 # registry is saved, so a save that fails leaves every login somewhere a
 # retry finds it.
-def promote(provider: str, registry: dict[str, Any], old: dict[str, Any], successor: dict[str, Any]) -> tuple[list[Path], tuple[Path | None, Path] | None]:
+def promote(provider: str, registry: dict[str, Any], old: dict[str, Any], successor: dict[str, Any]) -> list[Path]:
   own = account_home(provider, successor)
   refuse_in_use(provider, own, successor)
-  own_desktop = desktop_dir(provider, successor)
-  default_desktop = desktop_default_dir(provider)
-  if default_desktop and default_desktop.exists() and desktop_default_in_use(provider):
-    raise AccountError(f"A running {PROVIDERS[provider]['name']} session uses {label_of(old)}. Quit it first, then remove the account.")
   if provider in SEATED:
     # Seated already, so its login is in ~/.claude and the old primary's in
     # the store primaries keep theirs in, which goes with it.
@@ -1275,10 +1271,8 @@ def promote(provider: str, registry: dict[str, Any], old: dict[str, Any], succes
       else:
         target.unlink(missing_ok=True)
     gone = [own]
-  src_desktop = own_desktop if (own_desktop and own_desktop.is_dir()) else None
-  desktop_swap = (src_desktop, default_desktop) if (default_desktop and (src_desktop or default_desktop.exists())) else None
   successor.update({"home": "", "primary": True})
-  return gone, desktop_swap
+  return gone
 
 
 # Swaps a promoted account's desktop profile into the default profile directory
@@ -1341,6 +1335,17 @@ def remove(provider: str, target: str) -> dict[str, Any]:
     account = find(registry, target)
     if not account:
       raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
+    default_desktop = desktop_default_dir(provider) if account.get("primary") else None
+    if default_desktop:
+      profile = default_desktop.resolve()
+      homes = (accounts_root().resolve(), primary_home(provider).resolve())
+      if default_desktop.parent.resolve().is_relative_to(profile) or any(
+        profile.is_relative_to(home) or home.is_relative_to(profile) for home in homes
+      ):
+        raise AccountError(f"Move the desktop profile to its own directory before removing {label_of(account)}.")
+    if default_desktop and desktop_default_in_use(provider):
+      raise AccountError(f"A running {PROVIDERS[provider]['name']} session uses {label_of(account)}. Quit it first, then remove the account.")
+    desktop_swap = (None, default_desktop) if default_desktop and default_desktop.exists() else None
     others = [a for a in registry["accounts"] if a["id"] != account["id"]]
     # A running agy stays on whichever account it started on, which may be
     # this one, seated or not, and would go on using it.
@@ -1352,7 +1357,7 @@ def remove(provider: str, target: str) -> dict[str, Any]:
       forget_login(provider, home)
       account.update(identity(provider, home))
       registry.update({"alert": "", "held": ""})
-      save(provider, registry)
+      swap_desktop_and_save(provider, registry, desktop_swap)
       update_launch_mode_key(f"{provider}/{account['id']}", None)
       return dict(account, last=True)
 
@@ -1367,9 +1372,11 @@ def remove(provider: str, target: str) -> dict[str, Any]:
           raise AccountError(f"A running {PROVIDERS[provider]['name']} session uses {label_of(successor)}, so sessions can't move to it. Quit it first, then remove {label_of(account)}.")
         raise AccountError(f"{label_of(successor)} isn't signed in, so sessions can't move to it. Sign it in again first, then remove {label_of(account)}.")
 
-    desktop_swap = None
     if account.get("primary"):
-      gone, desktop_swap = promote(provider, registry, account, successor)
+      own_desktop = desktop_dir(provider, successor)
+      if default_desktop and own_desktop and own_desktop.is_dir():
+        desktop_swap = (own_desktop, default_desktop)
+      gone = promote(provider, registry, account, successor)
     else:
       home = account_home(provider, account)
       refuse_in_use(provider, home, account)
