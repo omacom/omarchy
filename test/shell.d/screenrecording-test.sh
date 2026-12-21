@@ -958,7 +958,7 @@ assertEqual(
   'screenrecord defaults to the system default mic when none was picked'
 )
 
-// Command builder wires independent axes and per-recording mic device.
+// Command builder wires independent axes, explicit portal override, and per-recording mic device.
 assertDeepEqual(
   model.buildRecorderCommand({
     targetMode: 'screen',
@@ -971,6 +971,8 @@ assertDeepEqual(
     cameraSize: 'small'
   }),
   [
+    'env',
+    'OMARCHY_SCREENRECORD_USE_PORTAL=false',
     'omarchy-capture-screenrecording',
     '--fullscreen',
     '--with-microphone-audio',
@@ -979,7 +981,25 @@ assertDeepEqual(
     '--webcam-device=/dev/video2',
     '--webcam-size=small'
   ],
-  'screenrecord builds mic-only + webcam + fullscreen command without desktop audio'
+  'screenrecord builds mic-only + webcam + fullscreen command and explicitly disables portal'
+)
+assertDeepEqual(
+  model.buildRecorderCommand({
+    targetMode: 'region',
+    desktopAudio: false,
+    micAudio: false,
+    micDevice: '',
+    cameraEnabled: false,
+    hasWebcams: false,
+    cameraDevice: '',
+    cameraSize: 'medium'
+  }),
+  [
+    'env',
+    'OMARCHY_SCREENRECORD_USE_PORTAL=false',
+    'omarchy-capture-screenrecording'
+  ],
+  'screenrecord explicitly disables portal when Region is selected'
 )
 assertDeepEqual(
   model.buildRecorderCommand({

@@ -475,6 +475,15 @@ const missingGlyphs = fontGlyphRows
   .map(({ id, code }) => `${id} U+${code.toString(16)}`)
 assertDeepEqual(missingGlyphs, [], 'every menu glyph drawn in the Omarchy font is one the font carries')
 
+// Every shipped menu entry sits under root or a menu-kind parent; an entry
+// stranded below a leaf action or missing parent can never be browsed to.
+const shippedById = Object.fromEntries(defaultItems.map(item => [item.id, item]))
+const strandedEntries = defaultItems
+  .filter(item => item.id !== 'root' && item.parent !== 'root')
+  .filter(item => !shippedById[item.parent] || shippedById[item.parent].kind !== 'menu')
+  .map(item => `${item.id} -> ${item.parent}`)
+assertDeepEqual(strandedEntries, [], 'every shipped menu entry has an existing menu-kind parent')
+
 // Minified SVGs run arc flags into the next number, in repeated arcs too.
 const arcTokens = JSON.parse(require('child_process').execFileSync('python3', ['-I', '-c', `
 import json, runpy, sys

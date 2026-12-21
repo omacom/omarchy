@@ -6,6 +6,7 @@ import Quickshell.Services.Pipewire
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../../Commons/AudioNodesModel.js" as AudioNodesModel
 import "../panels/audio/Model.js" as AudioModel
 import "ScreenrecordModel.js" as Model
 
@@ -22,7 +23,9 @@ Item {
 
   // Independent capture settings: target mode is exclusive; Desktop, Mic, and
   // Camera toggle freely without collapsing combinations into a preset list.
-  property string targetMode: "region"       // "region" | "screen" | "portal"
+  // Respect an existing OMARCHY_SCREENRECORD_USE_PORTAL=true default on first
+  // launch before any user prefs are saved.
+  property string targetMode: Quickshell.env("OMARCHY_SCREENRECORD_USE_PORTAL") === "true" ? "portal" : "region"
   property bool desktopAudio: true
   property bool micAudio: false
   property string selectedMicName: ""        // empty follows Pipewire.defaultAudioSource
@@ -34,7 +37,7 @@ Item {
 
   // Countdown (3-2-1) for Screen + (Mic or Camera)
   property int countdownValue: 0
-  property bool recorderLaunchedInCountdown: false
+  property var pendingLaunchCommand: null
 
   // Live PipeWire mic level (0..1), active only while overlay is open & Mic armed
   property real micLevel: 0
@@ -103,10 +106,19 @@ Item {
   }
   readonly property bool hasMicSource: !!activeMicNode
   readonly property bool activeMicIsDefault: !!activeMicNode && !!defaultSource && String(activeMicNode.name || "") === defaultSourceName
+  readonly property bool selectedUntypedNonDefault: !!activeMicNode && !activeMicNode.audio && !activeMicIsDefault
+  readonly property int selectedUntypedNodeId: selectedUntypedNonDefault && activeMicNode.id !== undefined ? activeMicNode.id : -1
+  property bool selectedUntypedKnown: false
+  property bool selectedUntypedMuted: false
+  property int selectedUntypedGeneration: 0
+  property int selectedUntypedReadGen: -1
+  property bool selectedUntypedReadAgain: false
+  property var pendingUntypedMute: null
   readonly property bool micMuted: {
     if (!activeMicNode) return false
     if (activeMicNode.audio) return !!activeMicNode.audio.muted
-    if (activeMicIsDefault && UntypedInput.active) return !UntypedInput.known || UntypedInput.muted
+    if (activeMicIsDefault && UntypedInput.active) return UntypedInput.known && UntypedInput.muted
+    if (selectedUntypedNonDefault) return selectedUntypedKnown && selectedUntypedMuted
     return false
   }
   readonly property bool canMonitorMicPeak: !!(activeMicNode && activeMicNode.audio)
@@ -188,7 +200,9 @@ Item {
 
   function loadPrefs(raw) {
     var prefs = Model.parsePrefs(raw)
-    if (prefs.targetMode !== undefined) root.targetMode = prefs.targetMode
+    if (prefs.targetMode !== undefined) {
+      root.targetMode = (prefs.targetMode === "portal" && !root.hasGpuRecorder) ? "region" : prefs.targetMode
+    }
     if (prefs.desktopAudio !== undefined) root.desktopAudio = prefs.desktopAudio
     if (prefs.micAudio !== undefined) root.micAudio = prefs.micAudio
     if (prefs.selectedMicName !== undefined) root.selectedMicName = prefs.selectedMicName
@@ -258,6 +272,50 @@ Item {
       root.activeMicNode.audio.muted = false
     } else if (root.activeMicIsDefault && UntypedInput.active && UntypedInput.known && UntypedInput.muted) {
       UntypedInput.setMuted(false)
+    } else if (root.selectedUntypedNodeId >= 0 && root.selectedUntypedKnown && root.selectedUntypedMuted) {
+      root.selectedUntypedGeneration += 1
+      root.selectedUntypedMuted = false
+      root.pendingUntypedMute = [String(root.selectedUntypedNodeId), "0"]
+      flushUntypedMute()
+    }
+  }
+
+  function resetSelectedUntypedMute() {
+    root.selectedUntypedGeneration += 1
+    root.selectedUntypedKnown = false
+    root.selectedUntypedMuted = false
+    root.selectedUntypedReadAgain = false
+    root.pendingUntypedMute = null
+    refreshSelectedUntypedMute()
+  }
+
+  function refreshSelectedUntypedMute() {
+    if (!root.opened || root.selectedUntypedNodeId < 0) return
+    if (untypedMuteReader.running || untypedMuteWriter.running) {
+      root.selectedUntypedReadAgain = true
+      return
+    }
+    root.selectedUntypedReadAgain = false
+    root.selectedUntypedReadGen = root.selectedUntypedGeneration
+    untypedMuteReader.command = ["wpctl", "get-volume", String(root.selectedUntypedNodeId)]
+    untypedMuteReader.running = true
+  }
+
+  function flushUntypedMute() {
+    if (untypedMuteReader.running || untypedMuteWriter.running) return true
+    if (root.pendingUntypedMute === null) return false
+    var args = ["wpctl", "set-mute"].concat(root.pendingUntypedMute)
+    root.pendingUntypedMute = null
+    untypedMuteWriter.command = args
+    untypedMuteWriter.running = true
+    return true
+  }
+
+  function settleUntypedMute() {
+    if (flushUntypedMute()) return
+    if (root.opened && (root.selectedUntypedReadAgain || root.selectedUntypedReadGen !== root.selectedUntypedGeneration)) {
+      root.selectedUntypedReadAgain = false
+      refreshSelectedUntypedMute()
     }
   }
 
@@ -274,11 +332,14 @@ Item {
     })
   }
 
-  function launchRecorderNow() {
-    Util.execArgv(buildCommand())
+  function dismissAndLaunch(command) {
+    var argv = command || buildCommand()
+    root.dismiss()
+    Qt.callLater(function() { Util.execArgv(argv) })
   }
 
   function startOrStop(skipCountdown) {
+    if (!root.opened) return
     if (root.isRecording) {
       root.dismiss()
       Util.execArgv(["omarchy-capture-screenrecording", "--stop-recording"])
@@ -286,47 +347,46 @@ Item {
     }
 
     savePrefs()
+    // Snapshot the command while the strip is still open and PipeWire nodes are
+    // tracked so neither dismissal nor a mid-countdown unplug silently swaps mics.
+    var cmd = buildCommand()
 
     // 3-2-1 countdown when human is on Mic or Camera for instant Screen capture.
-    // Launching the recorder on "1" absorbs the 400ms PipeWire pop-mute and
-    // webcam settle inside the countdown.
+    // Dismiss the overlay before launching the recorder so the countdown card
+    // and scrim are never captured in the video.
     if (Model.needsCountdown(root.targetMode, root.micAudio, root.cameraEnabled, skipCountdown)) {
+      root.pendingLaunchCommand = cmd
       root.countdownValue = 3
-      root.recorderLaunchedInCountdown = false
       countdownTimer.restart()
       return
     }
 
-    root.dismiss()
-    launchRecorderNow()
+    dismissAndLaunch(cmd)
   }
 
   function skipActiveCountdown() {
-    if (root.countdownValue <= 0) return
+    if (!root.opened || root.countdownValue <= 0) return
     countdownTimer.stop()
-    var alreadyLaunched = root.recorderLaunchedInCountdown
+    var cmd = root.pendingLaunchCommand || buildCommand()
     root.countdownValue = 0
-    root.recorderLaunchedInCountdown = false
-    root.dismiss()
-    if (!alreadyLaunched) launchRecorderNow()
+    root.pendingLaunchCommand = null
+    dismissAndLaunch(cmd)
   }
 
   function cancelCountdown() {
     countdownTimer.stop()
-    if (root.recorderLaunchedInCountdown) {
-      Util.execArgv(["omarchy-capture-screenrecording", "--stop-recording"])
-    }
     root.countdownValue = 0
-    root.recorderLaunchedInCountdown = false
+    root.pendingLaunchCommand = null
     root.dismiss()
   }
 
   function open(payloadJson) {
+    countdownTimer.stop()
     prefsFile.reload()
     // Privacy default: Camera never restores armed uninvited; Desktop + Mic are sticky.
     root.cameraEnabled = false
     root.countdownValue = 0
-    root.recorderLaunchedInCountdown = false
+    root.pendingLaunchCommand = null
     root.micLevel = 0
     root.opened = true
 
@@ -338,6 +398,7 @@ Item {
     gsrCheckProc.running = true
     sourceAvailabilityProc.running = false
     sourceAvailabilityProc.running = true
+    root.resetSelectedUntypedMute()
 
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
@@ -345,7 +406,8 @@ Item {
   function close() {
     countdownTimer.stop()
     root.countdownValue = 0
-    root.recorderLaunchedInCountdown = false
+    root.pendingLaunchCommand = null
+    root.isRecording = false
     root.micLevel = 0
     root.opened = false
   }
@@ -370,6 +432,7 @@ Item {
   }
 
   onActiveMicNameChanged: root.micLevel = 0
+  onSelectedUntypedNodeIdChanged: root.resetSelectedUntypedMute()
 
   FileView {
     id: prefsFile
@@ -416,6 +479,36 @@ Item {
     }
   }
 
+  Process {
+    id: untypedMuteReader
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var level = AudioNodesModel.parseWpctlVolume(text)
+        if (!level || root.selectedUntypedNodeId < 0 || root.selectedUntypedReadGen !== root.selectedUntypedGeneration) return
+        if (root.pendingUntypedMute !== null || untypedMuteWriter.running) return
+        root.selectedUntypedMuted = level.muted
+        root.selectedUntypedKnown = true
+      }
+    }
+    onExited: Qt.callLater(root.settleUntypedMute)
+  }
+
+  Process {
+    id: untypedMuteWriter
+    onExited: {
+      root.selectedUntypedReadAgain = true
+      Qt.callLater(root.settleUntypedMute)
+    }
+  }
+
+  Connections {
+    target: PulseAudio
+    enabled: root.opened && root.selectedUntypedNodeId >= 0
+    function onSourceChanged() { root.refreshSelectedUntypedMute() }
+    function onConnected() { root.refreshSelectedUntypedMute() }
+  }
+
   PwObjectTracker {
     objects: {
       if (!root.opened) return []
@@ -441,15 +534,12 @@ Item {
     onTriggered: {
       if (root.countdownValue > 1) {
         root.countdownValue -= 1
-        if (root.countdownValue === 1 && !root.recorderLaunchedInCountdown) {
-          root.recorderLaunchedInCountdown = true
-          root.launchRecorderNow()
-        }
       } else {
         countdownTimer.stop()
+        var cmd = root.pendingLaunchCommand || root.buildCommand()
         root.countdownValue = 0
-        root.recorderLaunchedInCountdown = false
-        root.dismiss()
+        root.pendingLaunchCommand = null
+        root.dismissAndLaunch(cmd)
       }
     }
   }
@@ -481,6 +571,8 @@ Item {
 
       Keys.priority: Keys.BeforeItem
       Keys.onPressed: function(event) {
+        if (!root.opened) return
+
         if (event.key === Qt.Key_Escape) {
           if (root.countdownValue > 0) root.cancelCountdown()
           else root.dismiss()
@@ -489,7 +581,7 @@ Item {
         }
 
         if (root.countdownValue > 0) {
-          if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+          if (!event.isAutoRepeat && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)) {
             root.skipActiveCountdown()
             event.accepted = true
           }
@@ -497,6 +589,10 @@ Item {
         }
 
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+          if (event.isAutoRepeat) {
+            event.accepted = true
+            return
+          }
           var skip = (event.modifiers & Qt.ShiftModifier) !== 0
           root.startOrStop(skip)
           event.accepted = true

@@ -75,11 +75,11 @@ function parseWebcams(stdoutText) {
 }
 
 function buildRecorderCommand(opts) {
-  var argv = []
-  if (opts.targetMode === "portal") {
-    argv.push("env", "OMARCHY_SCREENRECORD_USE_PORTAL=true")
-  }
-  argv.push("omarchy-capture-screenrecording")
+  var argv = [
+    "env",
+    "OMARCHY_SCREENRECORD_USE_PORTAL=" + (opts.targetMode === "portal" ? "true" : "false"),
+    "omarchy-capture-screenrecording"
+  ]
   if (opts.targetMode === "screen") argv.push("--fullscreen")
   if (opts.desktopAudio) argv.push("--with-desktop-audio")
   if (opts.micAudio) {
