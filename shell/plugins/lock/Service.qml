@@ -948,10 +948,9 @@ Item {
 
   Process {
     id: blankProcess
-    // Hyprland 0.57 on NVIDIA can freeze or die when the lock blank turns the
-    // displays off (omacom/omarchy issue 17045), so on machines where NVIDIA
-    // drives the display the blank only dims the keyboard backlight.
-    command: ["bash", "-c", "omarchy-brightness-keyboard off; if omarchy-hw-nvidia && omarchy-hw-nvidia-display; then exit 0; fi; omarchy-brightness-display off"]
+    // Lock DPMS-off can hang Hyprland 0.57 on NVIDIA (issue #17045).
+    // Keep the displays on if NVIDIA drives any of them.
+    command: ["bash", "-c", "omarchy-brightness-keyboard off; if ! omarchy-hw-nvidia || ! omarchy-hw-nvidia-display --include-enabled-outputs; then omarchy-brightness-display off; fi"]
   }
 
   Timer {

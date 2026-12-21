@@ -1,6 +1,19 @@
 #!/bin/bash
 
 # omarchy:summary=Detect whether NVIDIA drives the display (rather than a hybrid iGPU).
+# omarchy:args=[--include-enabled-outputs]
+
+# Lock blanking affects all outputs, including ones on a non-boot GPU.
+# The default boot VGA check below is also used for the global NVIDIA environment.
+if [[ ${1:-} == "--include-enabled-outputs" ]]; then
+  drm_path="${OMARCHY_DRM_PATH:-/sys/class/drm}"
+  for connector in "$drm_path"/card*-*/enabled; do
+    [[ -r $connector && $(< "$connector") == "enabled" ]] || continue
+    card=${connector#"$drm_path"/}
+    vendor="$drm_path/${card%%-*}/device/vendor"
+    [[ -r $vendor && $(< "$vendor") == "0x10de" ]] && exit 0
+  done
+fi
 
 # On hybrid laptops the display is usually wired to the integrated GPU while
 # the NVIDIA card only handles offloaded rendering. Forcing NVIDIA's VA-API and
