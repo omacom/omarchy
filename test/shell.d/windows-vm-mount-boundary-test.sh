@@ -285,10 +285,10 @@ EOF
       *windowsVm.ramHeader*) echo 4G ;;
       *windowsVm.coresHeader*) echo 2 ;;
       *windowsVm.diskHeader*) echo 64G ;;
-      'confirm Join a Windows domain?') return 0 ;;
-      *'Enter the Active Directory domain'*) echo "$test_domain" ;;
-      *'Organizational unit'*) : ;;
-      *'Domain account used to join the domain:'*)
+      *'windowsVm.domainJoinConfirm'*) return 0 ;;
+      *'windowsVm.domainHeader'*) echo "$test_domain" ;;
+      *'windowsVm.domainOuHeader'*) : ;;
+      *'windowsVm.domainUsernameHeader'*)
         echo prompt >>"$test_home/prompts"
         if [[ $(wc -l <"$test_home/prompts") == 1 ]]; then
           echo "$test_account"
@@ -296,7 +296,7 @@ EOF
           echo admin@corp.example.com
         fi
         ;;
-      *'Password for the join account:'*) touch "$test_home/password-reached" ;;
+      *'windowsVm.domainPasswordHeader'*) touch "$test_home/password-reached" ;;
       *) echo "$*" >>"$test_home/unexpected"; return 97 ;;
       esac
     }
