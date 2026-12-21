@@ -1,0 +1,667 @@
+#!/usr/bin/python3
+# omarchy:summary=Print the Antigravity usage record as JSON
+# omarchy:args=[--force] [--limits-only]
+# omarchy:hidden=true
+"""Collect Google Antigravity usage into one display-ready JSON record.
+
+The id is agy, the name omarchy-default-agent and omarchy-agent know the CLI
+by, so the record and the default agent agree on which agent this is.
+
+Local stats come from Antigravity's history log, conversation summaries, and
+conversation transcripts under ~/.gemini/antigravity-cli/, and from the
+Antigravity answers pi, omp, OpenClaw, and opencode's Antigravity plugin
+recorded; no other collector counts those. Limits come only from the official
+CLI, `agy -p /usage --output-format json`, which handles auth, token refresh,
+and Google's API itself: Antigravity's terms keep its sign-in inside the
+Antigravity runtime, so no token is ever sent anywhere by this collector, and
+no other harness's sign-in is read. Each account `omarchy agent account` added
+is asked through agy too, run with HOME set to a copy of its own home and the
+keyring out of reach. The agents panel only ever reads the JSON this prints.
+"""
+
+import argparse
+import fcntl
+import json
+import math
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+# The shared collector plumbing ships with the agents panel.
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
+from collectors import (  # noqa: E402
+  LimitsCache,
+  account_entry,
+  Stats,
+  base_record,
+  cached_scan,
+  canonical_roots,
+  emit,
+  find_command,
+  jwt_claims,
+  now_ms,
+  number,
+  opencode_db,
+  pi_session_roots,
+  read_json,
+  registered_accounts,
+  scan_max_age,
+  scan_opencode,
+  scan_pi_sessions,
+)
+
+AGENT_ID = "agy"
+# The panel names the subscription, as it does Claude and Grok; Antigravity is
+# the harness that codes on it.
+AGENT_NAME = "Gemini"
+AUTH_HELP = "Run `agy` to sign in."
+REFUSED_HELP = "Google refused this Antigravity sign-in. Sign it in again from the panel, or run `agy login`."
+# Where agy keeps its sign-in beneath a HOME, and the keyring entries it keeps
+# it in when there is one: older releases use the first, newer the second.
+TOKEN_FILE = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"
+TOKEN_FILES = (TOKEN_FILE, TOKEN_FILE.with_name("antigravity-oauth-token-unified"))
+KEYRING_USERS = ("antigravity", "antigravity-unified")
+
+
+def app_root():
+  return Path(os.environ.get("AGY_DIR") or (Path.home() / ".gemini" / "antigravity-cli"))
+
+
+# Times on disk are untrusted: a boolean, an epoch at or below zero, one too
+# large for a date, NaN, or text that isn't ISO is no time at all, and the
+# row it dates stays undated rather than taking the record down.
+def parse_time(value):
+  if value is None or value == "" or isinstance(value, bool):
+    return None
+  try:
+    if isinstance(value, (int, float)) or str(value).isdigit():
+      stamp = float(value)
+      if not stamp > 0:
+        return None
+      parsed = datetime.fromtimestamp(stamp / 1000 if stamp > 1e12 else stamp, timezone.utc)
+    else:
+      parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+      if not parsed.tzinfo:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+  except (ValueError, OverflowError, OSError):
+    return None
+  # Go's zero time and Unix epoch 0 mark an unset timestamp, not dated activity.
+  return None if parsed <= datetime(1970, 1, 1, tzinfo=timezone.utc) else parsed
+
+
+def local_day(value):
+  parsed = parse_time(value)
+  if parsed is None:
+    return ""
+  try:
+    day = parsed.astimezone().date()
+  except (ValueError, OverflowError, OSError):
+    # Even a parsed date can cross years 1/9999 during local conversion.
+    return ""
+  # No agent wrote a row before 2000 or after 2100: a time out there is a
+  # damaged stamp (a stray 1 reads as 1970), not activity to date.
+  return day.isoformat() if 2000 <= day.year <= 2100 else ""
+
+
+# The sign-in agy keeps: in the keyring when `home` is the person's own and
+# there is one, else in the file under `home`. Only who it is and its plan
+# come out of it; no token leaves this process.
+def login(home=None):
+  found = []
+  if home is None:
+    for username in KEYRING_USERS:
+      try:
+        raw = subprocess.check_output(
+          ["secret-tool", "lookup", "service", "gemini", "username", username],
+          text=True, stderr=subprocess.DEVNULL, timeout=3,
+        )
+        entry = json.loads(raw) if raw.strip() else None
+      except Exception:
+        entry = None
+      if isinstance(entry, dict):
+        found.append(entry)
+  if not found:
+    files = [read_json((home or Path.home()) / name) for name in TOKEN_FILES]
+    found = [entry for entry in files if isinstance(entry, dict) and entry]
+  data = pick_sign_in(found)
+  if data is None:
+    return None
+  token = sign_in_token(data)
+  # Kept only in memory, for a probe that runs once the switching lock is
+  # released: whatever is seated by then, this account is the one asked.
+  sign_in = json.dumps(data)
+  raw_tier = str(data.get("user_tier") or data.get("tier_display_name") or "").strip()
+  return {
+    "refresh": str(token.get("refresh_token") or data.get("refresh_token") or ""),
+    "authMethod": str(data.get("auth_method") or "consumer"),
+    "email": str(data.get("id_token_email") or "") or email_of(data.get("id_token")),
+    "tier": normalize_tier_label(raw_tier) if raw_tier else "",
+    "signIn": sign_in,
+  }
+
+
+# agy's versions each keep an entry (and a file): the one account switching
+# treats as the sign-in, with a refresh token that lasts longest. Entries for
+# different accounts leave no telling whose limits agy would report.
+def pick_sign_in(found):
+  if len({sign_in_identity(entry) for entry in found}) > 1:
+    return None
+  return max(found, key=sign_in_rank) if found else None
+
+
+def sign_in_token(data):
+  token = data.get("token")
+  return token if isinstance(token, dict) else data
+
+
+def sign_in_identity(data):
+  claims = jwt_claims(data.get("id_token"))
+  email = str(data.get("id_token_email") or claims.get("email") or "")
+  return email.lower() or str(claims.get("sub") or sign_in_token(data).get("refresh_token") or "")
+
+
+def sign_in_rank(data):
+  token = sign_in_token(data)
+  expiry = parse_time(token.get("expiry"))
+  return (bool(token.get("refresh_token")), expiry.timestamp() if expiry else 0.0)
+
+
+def email_of(id_token):
+  return str(jwt_claims(id_token).get("email") or "")
+
+
+# Each Google account keeps its own last good answer, named by its email or
+# else its refresh token; only a digest of either names the cache file.
+def limits_cache(entry):
+  identity = entry.get("email") or entry.get("refresh")
+  return LimitsCache(AGENT_ID, identity) if identity else None
+
+
+def normalize_tier_label(name, tier_id=""):
+  for word in ("ultra", "pro", "free"):
+    if word in tier_id.lower() or word in name.lower():
+      return word.capitalize()
+  if name.lower().startswith("google ai "):
+    return name[10:].strip()
+  return name or tier_id.replace("-tier", "").capitalize()
+
+
+# How much of a bucket is spent, or None when its fraction isn't a number.
+# A bucket's remainder is either a fraction or an amount, which gives no
+# share of the whole to show unless it's zero, and either arrives even when
+# it is zero. Proto3 JSON leaves zero values out of answers without that
+# choice, so a bucket with a reset time and neither has none left: fully
+# spent. A disabled bucket counts against nothing.
+def used(bucket):
+  if bucket.get("disabled") is True:
+    return None
+  remaining = bucket.get("remainingFraction", bucket.get("remaining_fraction"))
+  amount = bucket.get("remainingAmount", bucket.get("remaining_amount"))
+  if remaining is None and amount is not None:
+    return 1.0 if amount in (0, "0") and not isinstance(amount, bool) else None
+  if remaining is None and reset_of(bucket):
+    return 1.0
+  if remaining is None or isinstance(remaining, bool):
+    return None
+  try:
+    remaining = float(remaining)
+  except (TypeError, ValueError):
+    return None
+  if not math.isfinite(remaining):
+    return None
+  return round(max(0.0, min(1.0, 1.0 - remaining)), 4)
+
+
+def reset_of(bucket):
+  parsed = parse_time(bucket.get("resetTime") or bucket.get("reset_time"))
+  return parsed.isoformat() if parsed else ""
+
+
+# Whether an answer's `key` is a list, or not there at all.
+def listed(data, key):
+  return data.get(key) is None or isinstance(data[key], list)
+
+
+# The Gemini group's 5-hour and weekly buckets are the plan's own limits; the
+# other groups (Claude and GPT models) are scoped allowances, shown once
+# they have been touched. An answer that lists its buckets without groups
+# lists the Gemini ones. One without a Gemini group never lets those other
+# groups stand in for Gemini. An answer of
+# another shape (not an object, an error, groups or the Gemini buckets that
+# aren't a list) is None, a failed check rather than a plan without quotas;
+# another group's buckets of the wrong shape skip that group.
+def extract_limits(data):
+  if not isinstance(data, dict) or "error" in data or not listed(data, "groups") or not listed(data, "buckets"):
+    return None
+  groups = [g for g in data.get("groups") or [] if isinstance(g, dict)]
+  if not groups and data.get("buckets"):
+    groups = [{"displayName": "Gemini", "buckets": data["buckets"]}]
+  if not groups:
+    return []
+  gemini = next((g for g in groups if "gemini" in str(g.get("displayName") or g.get("name") or "").lower()), None)
+  if gemini and not listed(gemini, "buckets"):
+    return None
+
+  limits = []
+  session = weekly = None
+  for bucket in (gemini or {}).get("buckets") or []:
+    if not isinstance(bucket, dict) or used(bucket) is None:
+      continue
+    window = str(bucket.get("window") or "").lower()
+    bucket_id = str(bucket.get("bucketId") or bucket.get("id") or "").lower()
+    name = str(bucket.get("displayName") or bucket.get("name") or "").lower()
+    if window == "5h" or "5h" in bucket_id or "five" in name:
+      session = bucket
+    elif window == "weekly" or "weekly" in bucket_id or "week" in name:
+      weekly = bucket
+  if session:
+    limits.append({"label": "Session (5-hour)", "title": "Session", "percent": used(session), "resetsAt": reset_of(session)})
+  if weekly:
+    limits.append({"label": "Weekly (7-day)", "title": "Weekly", "percent": used(weekly), "resetsAt": reset_of(weekly)})
+
+  for group in groups:
+    if group is gemini:
+      continue
+    group_name = str(group.get("displayName") or group.get("name") or "").strip()
+    short = "Claude/GPT" if "claude" in group_name.lower() else (group_name or "3P")
+    buckets = group.get("buckets")
+    for bucket in buckets if isinstance(buckets, list) else []:
+      if isinstance(bucket, dict) and (used(bucket) or 0) > 0:
+        title = f"{short} {'Weekly' if 'week' in str(bucket.get('window') or '').lower() else 'Session'}"
+        limits.append({"label": title, "title": title, "percent": used(bucket), "resetsAt": reset_of(bucket)})
+  return limits
+
+
+# Ask agy's own headless /usage command, so the official CLI handles auth,
+# token refresh, and Google's API itself. With `sign_in`, agy runs as that
+# account: HOME set to a scratch home holding only it, the keyring out of
+# reach so agy reads the file, and its own server, never the person's shared
+# one, which runs as whichever account is seated.
+def agy_usage(agy_bin, sign_in=None):
+  auth_prompt = "authentication required."
+  try:
+    with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as scratch:
+      # Even with stdin closed, agy calls xdg-open if it needs to sign in.
+      no_browser = Path(scratch) / "bin"
+      no_browser.mkdir()
+      (no_browser / "xdg-open").symlink_to("/usr/bin/true")
+      env = {**os.environ, "PATH": str(no_browser) + os.pathsep + os.environ.get("PATH", os.defpath)}
+      command = [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"]
+      if sign_in is not None:
+        probe_home = Path(scratch) / "home"
+        (probe_home / TOKEN_FILE).parent.mkdir(parents=True, mode=0o700)
+        fd = os.open(probe_home / TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+          handle.write(sign_in)
+        env.update(HOME=str(probe_home), DBUS_SESSION_BUS_ADDRESS="disabled:")
+        command.append("--no-server")
+      proc = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+  except subprocess.TimeoutExpired as err:
+    output = (err.stdout or b"") + (err.stderr or b"")
+    output = output.encode() if isinstance(output, str) else output
+    return None, "auth" if auth_prompt.encode() in output.lower() else "transport"
+  except (OSError, ValueError, subprocess.SubprocessError):
+    return None, "error"
+  if auth_prompt in (proc.stdout + proc.stderr).lower():
+    return None, "auth"
+  try:
+    payload = json.loads(proc.stdout) if proc.stdout.strip() else None
+  except ValueError:
+    return None, "error"
+  if not isinstance(payload, dict):
+    return None, "error"
+  status = str(payload.get("status") or "").upper()
+  if proc.returncode != 0 or (status and status != "SUCCESS"):
+    err = f"{payload.get('error') or ''} {payload.get('response') or ''} {proc.stderr or ''}".lower()
+    if any(word in err for word in ("auth", "login", "sign in", "sign-in", "eligib", "unauthenticated", "unauthorized", "401", "403")):
+      return None, "auth"
+    if any(word in err for word in ("timeout", "timed out", "connection", "dial", "lookup", "dns", "network", "unreachable", "eof")):
+      return None, "transport"
+    return None, "error"
+  command = payload.get("command")
+  data = command.get("data") if isinstance(command, dict) else None
+  if not isinstance(data, dict):
+    return None, "error"
+  limits = extract_limits(data)
+  return (limits, "") if limits is not None else (None, "error")
+
+
+# One account's plan and limits, asked of agy. Its last good answer stands
+# in, marked stale, when the check fails, and spares a check made too soon.
+def collect_limits(entry, agy_bin, force, isolated=False):
+  result = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
+  if not entry:
+    result.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP)
+    return result
+  cache = limits_cache(entry)
+  tier = entry["tier"] or (str(cache.data.get("tierLabel") or "") if cache else "")
+  result.update(tierLabel=tier, accountName=entry["email"])
+  if cache:
+    result.update(limits=cache.limits, fetchedAtMs=cache.fetched_at)
+    # A panel opened and shut repeatedly must not turn into a probe per
+    # flick; --force is a person asking for fresh numbers.
+    if cache.fresh(force, allow_empty=True):
+      result["live"] = True
+      return result
+  if not agy_bin:
+    result.update(authHelpText="Install `agy` to read Gemini's limits.")
+    if not result["limits"]:
+      result["usageStatusText"] = "Gemini limits unavailable"
+    return result
+  limits, err_kind = agy_usage(agy_bin, entry["signIn"] if isolated else None)
+  if limits is not None:
+    fetched = cache.save(limits, tierLabel=tier) if cache else now_ms()
+    result.update(limits=limits, live=True, fetchedAtMs=fetched)
+  elif err_kind == "auth":
+    result.update(usageStatusText="Sign-in expired", authHelpText=REFUSED_HELP)
+  else:
+    transport = err_kind == "transport"
+    result.update(
+      authHelpText="Couldn't reach Google's quota service. Retrying shortly." if transport else "Couldn't read usage from `agy`.",
+      retryAdvised=transport,
+    )
+    if not result["limits"]:
+      result["usageStatusText"] = "Gemini limits unavailable"
+  return result
+
+
+# Switching moves sign-ins between homes holding this lock, so where each
+# account's sign-in is and the sign-in itself are read under it together.
+@contextmanager
+def accounts_locked():
+  root = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "omarchy" / "agents" / "accounts"
+  if not root.is_dir():
+    yield
+    return
+  with open(root / f".{AGENT_ID}.lock", "a") as handle:
+    fcntl.flock(handle, fcntl.LOCK_SH)
+    try:
+      yield
+    finally:
+      fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+# Where an account's sign-in is now: the person's own (None) while it's the
+# one agy runs as, its own home while another is.
+def account_home(account):
+  where = account.get("login") or account.get("home")
+  if not where or Path(where).expanduser() == Path.home():
+    return None
+  return Path(where).expanduser()
+
+
+# A transcript step's tokens as (input, output, cache read, cache write).
+# Steps nest Gemini's counts under usage, where the prompt count includes
+# the cached part and thinking sits beside the candidates; newer builds put
+# input_tokens, output_tokens, cache_read_tokens and cache_write_tokens on the
+# step itself. Every reader of those adds the four up, so input here excludes
+# the cache reads, the way Anthropic's counts do. None when the step reports
+# no usage. A damaged count (a boolean, negative, NaN, huge) is nothing.
+def step_tokens(step):
+  usage = step.get("usage")
+  for source in ([usage] if isinstance(usage, dict) else []) + [step]:
+    if "prompt_token_count" in source or "candidates_token_count" in source:
+      prompt = number(source.get("prompt_token_count"))
+      cached = min(prompt, number(source.get("cached_content_token_count")))
+      output = number(source.get("candidates_token_count")) + number(source.get("thoughts_token_count"))
+      return prompt - cached, output, cached, 0
+    if any(key in source for key in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")):
+      return (number(source.get("input_tokens")), number(source.get("output_tokens")),
+              number(source.get("cache_read_tokens")), number(source.get("cache_write_tokens")))
+  return None
+
+
+# A model step names its model by id; a "Model Selection" step names it the
+# way the picker shows it ("Gemini 3.8 Flash (High)"). Both fold to the same
+# key, so a conversation's tokens don't split across two spellings.
+MODEL_SELECTION = re.compile(r"Model Selection` (?:from .+? )?to (.+?)\.(?:\s|$|<)")
+
+
+def model_key(name):
+  key = re.sub(r"[\s_]+", "-", re.sub(r"[()]", " ", name).strip().lower())
+  return re.sub(r"-+", "-", key).strip("-")
+
+
+def step_model(step):
+  for field in ("model", "model_name", "model_id"):
+    value = step.get(field)
+    if isinstance(value, str) and model_key(value):
+      return model_key(value)
+  return ""
+
+
+def selected_model(step):
+  content = step.get("content")
+  if not isinstance(content, str) or "Model Selection" not in content:
+    return ""
+  match = MODEL_SELECTION.search(content)
+  return model_key(match.group(1)) if match else ""
+
+
+def history_entries(root, problems):
+  try:
+    lines = (root / "history.jsonl").read_text(encoding="utf-8", errors="ignore").splitlines()
+  except FileNotFoundError:
+    return
+  except OSError:
+    problems.append("history")
+    return
+  for line in lines:
+    try:
+      entry = json.loads(line)
+    except ValueError:
+      continue
+    if isinstance(entry, dict):
+      yield entry
+
+
+# Each conversation in the summaries with when it last changed and, where
+# agy records it, the conversation it was spawned from.
+def conversation_summaries(root, problems):
+  summaries = root / "conversation_summaries.db"
+  if not summaries.is_file():
+    return []
+  try:
+    conn = sqlite3.connect(summaries.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+    try:
+      columns = {row[1] for row in conn.execute("PRAGMA table_info(conversation_summaries)")}
+      parent = "parent_conversation_id" if "parent_conversation_id" in columns else "NULL"
+      return conn.execute(f"SELECT conversation_id, last_modified_time, {parent} FROM conversation_summaries").fetchall()
+    finally:
+      conn.close()
+  except sqlite3.Error:
+    problems.append("summaries")
+    return []
+
+
+# OpenClaw keeps pi's transcript format, one directory per agent, beside
+# pi's and omp's own trees.
+def session_roots():
+  roots = pi_session_roots()
+  openclaw = Path(os.environ.get("OPENCLAW_STATE_DIR") or (Path.home() / ".openclaw"))
+  try:
+    # Sorted so the scan order doesn't depend on directory order.
+    roots.extend(sorted(child / "sessions" for child in (openclaw / "agents").iterdir() if child.is_dir()))
+  except OSError:
+    pass
+  # An alias is scanned under one spelling, and a root inside another is
+  # dropped rather than counted twice.
+  return canonical_roots(roots)
+
+
+# pi, omp, and OpenClaw answers through their google-antigravity provider.
+def pi_billed_here(provider, model, entry):
+  return provider == "google-antigravity"
+
+
+# opencode's Antigravity plugin runs under a "google" provider, with model ids
+# it prefixes with antigravity- to keep them apart from Gemini API ones.
+def opencode_billed_here(provider, model, entry):
+  return provider.startswith("google") and model.startswith("antigravity-")
+
+
+# Each answer pi, omp, OpenClaw, or opencode's Antigravity plugin recorded,
+# counted once. Hermes reaches Antigravity only through plugins that run agy
+# itself, so its sign-in and transcripts are agy's own, which local_stats
+# reads already.
+def harness_rows(problems):
+  # OpenClaw's trees are read along with pi's and omp's, so a message copied
+  # between any of them is still counted once.
+  pi_rows, pi_complete = scan_pi_sessions(r'"provider"\s*:\s*"google-antigravity"', pi_billed_here, session_roots())
+  db_rows, db_complete = scan_opencode(["google"], opencode_billed_here)
+  if not pi_complete:
+    problems.append("sessions")
+  if not db_complete:
+    problems.append("opencode")
+  return pi_rows + db_rows
+
+
+# Every prompt from history.jsonl, every conversation from it and from the
+# conversation summaries, and the tokens each model step in a transcript
+# reports. Steps that report no usage add no tokens; steps without a usable
+# date still count toward the lifetime totals. Antigravity driven from
+# another harness adds each answer it recorded as a prompt, the way the
+# Codex collector counts them, with every token it reports.
+def local_stats(root, problems=None):
+  problems = [] if problems is None else problems
+  stats = Stats()
+
+  # A subagent's conversation is part of the one that spawned it, so it
+  # counts toward that conversation rather than as a session of its own.
+  summaries = conversation_summaries(root, problems)
+  parents = {str(conversation): str(parent) for conversation, _, parent in summaries if conversation and parent}
+
+  def session_of(conversation):
+    conversation, seen = str(conversation), set()
+    while conversation in parents and conversation not in seen:
+      seen.add(conversation)
+      conversation = parents[conversation]
+    return conversation
+
+  for entry in history_entries(root, problems):
+    day = local_day(entry.get("timestamp"))
+    if not day:
+      continue
+    conversation = entry.get("conversationId") or entry.get("conversation_id") or entry.get("sessionId")
+    stats.add_prompts(day, session_of(conversation) if conversation else None)
+
+  # A conversation with no prompt in sight is a session all the same, and
+  # today's when it was last touched today.
+  for conversation, modified, _ in summaries:
+    if conversation:
+      stats.add_prompts(stats.today if local_day(modified) == stats.today else None, session_of(conversation), 0)
+
+  for transcript in (root / "brain").glob("*/.system_generated/logs/transcript.jsonl"):
+    try:
+      lines = transcript.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+      problems.append(str(transcript))
+      continue
+    # The model a conversation runs on carries from step to step until a
+    # step names another one.
+    current = ""
+    for line in lines:
+      try:
+        step = json.loads(line)
+      except ValueError:
+        continue
+      if not isinstance(step, dict):
+        continue
+      current = step_model(step) or selected_model(step) or current
+      tokens = step_tokens(step)
+      if not tokens or not any(tokens):
+        continue
+      # Tokens with no prompt, and maybe no date.
+      stats.add(local_day(step.get("created_at") or step.get("timestamp")) or None, None, current or "unknown", *tokens, prompts=0)
+
+  for row in harness_rows(problems):
+    stats.add_row(row, model_key(row.model) or "unknown")
+
+  snapshot = stats.snapshot()
+  return {"hasLocalStats": snapshot["totalPrompts"] > 0 or bool(stats.sessions) or bool(snapshot["modelUsage"]), **snapshot}
+
+
+# A scan is reused for max_age seconds, and only on the day it was made: one
+# from before midnight would count yesterday's prompts as today's. One that
+# couldn't read every source isn't kept.
+def cached_local_stats(root, max_age):
+  def scan():
+    problems = []
+    stats = local_stats(root, problems)
+    return stats, not problems
+
+  return cached_scan(AGENT_ID, [root, opencode_db(), *session_roots()], max_age, scan)
+
+
+def main():
+  parser = argparse.ArgumentParser()
+  parser.add_argument("--force", action="store_true")
+  parser.add_argument("--limits-only", action="store_true")
+  args = parser.parse_args()
+
+  stats = cached_local_stats(app_root(), scan_max_age(args.force, args.limits_only))
+
+  agy_bin = find_command("agy")
+  # Each account agy has been signed in as here, read under the switching lock
+  # so no sign-in is caught mid-move; the probes run after it's released.
+  with accounts_locked():
+    registered = registered_accounts(AGENT_ID)
+    entries = [login(account_home(account)) for account in registered]
+    seated = login()
+  # With several accounts each is asked as itself, from the sign-in read under
+  # the lock, so a switch made while they run can't put one's limits on another.
+  accounts = [
+    account_entry(account, limits, limits["tierLabel"], email=limits["accountName"] or str(account.get("email") or ""))
+    for account, entry in zip(registered, entries)
+    for limits in [collect_limits(entry, agy_bin, args.force, isolated=True)]
+  ]
+
+  # The top-level fields describe the account agy runs as, so the bar icon
+  # and anything else reading one set of limits stays right. Nobody signed in
+  # and no local history: no limits and no plan, and the panel skips it.
+  ready = bool(seated) or bool(stats.get("hasLocalStats"))
+  current = next((a for a in accounts if a["active"]), None)
+  if current:
+    limits = {"limits": current["limits"], "tierLabel": current["plan"], "accountName": current["email"], "usageStatusText": current["usageStatusText"],
+              "authHelpText": current["authHelpText"], "live": not current["stale"], "fetchedAtMs": current["fetchedAt"], "retryAdvised": current["retryAdvised"]}
+  elif ready:
+    limits = collect_limits(seated, agy_bin, args.force)
+  else:
+    limits = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
+  tier = limits["tierLabel"]
+  if not tier and seated and seated["authMethod"] == "enterprise":
+    tier = "Enterprise"
+  elif not tier and seated and seated["authMethod"] in ("cloud", "vertex"):
+    tier = "Cloud"
+
+  record = base_record(
+    AGENT_ID, AGENT_NAME,
+    ready=ready,
+    tierLabel=tier,
+    usageStatusText=limits["usageStatusText"],
+    authHelpText=limits["authHelpText"],
+    limits=limits["limits"],
+    # Stale says limits were kept past a failed check; with none kept there
+    # is nothing to be stale.
+    limitsStale=not limits["live"] and bool(limits["limits"]),
+    limitsFetchedAt=limits["fetchedAtMs"],
+    retryAdvised=limits["retryAdvised"],
+  )
+  if limits["accountName"]:
+    record["accountName"] = limits["accountName"]
+  if accounts:
+    record["accountSwitch"] = registered[0]["switch"]
+    record["accounts"] = accounts
+  record.update(stats)
+  emit(record)
+
+
+if __name__ == "__main__":
+  main()
