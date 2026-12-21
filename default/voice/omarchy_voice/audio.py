@@ -12,7 +12,7 @@ import struct
 import subprocess
 import threading
 import time
-from typing import Callable, Iterator
+from typing import Iterator
 
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
 
@@ -263,42 +263,11 @@ context.modules = [
     self.stop()
 
 
-_SINK_INPUT_HDR_RE = re.compile(r"^Sink Input #(\d+)\s*$")
-_SINK_INPUT_VOL_RE = re.compile(r"(\d+)%")
-_SINK_INPUT_PROP_RE = re.compile(r'^\s*([a-zA-Z0-9_.-]+)\s*=\s*"([^"]*)"\s*$')
 _PACTL_NEW_SI_RE = re.compile(r"Event 'new' on sink-input #(\d+)")
+_STREAM_VOLUME_CAP = "channelmix.max-volume"
 
 
-def parse_sink_inputs(text: str) -> list[dict]:
-  """Parse `pactl list sink-inputs` text into lightweight stream descriptors."""
-  streams: list[dict] = []
-  cur: dict | None = None
-  for raw in text.splitlines():
-    m = _SINK_INPUT_HDR_RE.match(raw)
-    if m:
-      if cur is not None:
-        streams.append(cur)
-      cur = {"id": m.group(1), "volume_pct": None, "volumes": [], "props": {}}
-      continue
-    if cur is None:
-      continue
-    stripped = raw.strip()
-    if stripped.startswith("Volume:") and cur["volume_pct"] is None:
-      vols = [int(x) for x in _SINK_INPUT_VOL_RE.findall(stripped)]
-      if vols:
-        cur["volumes"] = vols
-        cur["volume_pct"] = max(vols)
-    else:
-      pm = _SINK_INPUT_PROP_RE.match(raw)
-      if pm:
-        cur["props"][pm.group(1)] = pm.group(2)
-  if cur is not None:
-    streams.append(cur)
-  return streams
-
-
-def _is_duckable_stream(stream: dict) -> bool:
-  props = stream.get("props") or {}
+def _is_duckable_stream(props) -> bool:
   app = str(props.get("application.name") or "").strip()
   node = str(props.get("node.name") or "").strip().lower()
   media = str(props.get("media.name") or "").strip().lower()
@@ -316,6 +285,108 @@ def _is_duckable_stream(stream: dict) -> bool:
   return True
 
 
+def _wp_items(iterator):
+  while True:
+    try:
+      ok, item = iterator.next()
+    except TypeError:
+      # PyGObject cannot convert the empty GValue at the end of this iterator.
+      return
+    if not ok:
+      return
+    yield item
+
+
+def _stream_volume_cap(node) -> float | None:
+  for props in _wp_items(node.enum_params_sync("Props", None)):
+    for prop in _wp_items(props.new_iterator()):
+      _, name, value = prop.get_property()
+      if name == "params":
+        params = _wp_items(value.new_iterator())
+        for key, val in zip(params, params):
+          if key.get_string().value == _STREAM_VOLUME_CAP:
+            ok, cap = val.get_float()
+            if ok:
+              return cap
+  return None
+
+
+def _set_stream_volume_cap(wp, node, cap: float) -> bool:
+  params = wp.SpaPodBuilder.new_struct()
+  params.add_string(_STREAM_VOLUME_CAP)
+  params.add_float(cap)
+  props = wp.SpaPodBuilder.new_object("Spa:Pod:Object:Param:Props", "Props")
+  props.add_property("params")
+  props.add_pod(params.end())
+  return node.set_param("Props", 0, props.end())
+
+
+def _visit_playback_streams(visit) -> bool:
+  try:
+    import gi
+    gi.require_version("Wp", "0.5")
+    from gi.repository import GLib, Wp
+  except (ImportError, ValueError):
+    return False
+
+  Wp.init(Wp.InitFlags.PIPEWIRE)
+  context = GLib.MainContext.new()
+  loop = GLib.MainLoop.new(context, False)
+  core = Wp.Core.new(context, None)
+  manager = Wp.ObjectManager.new()
+  output_nodes = Wp.ObjectInterest.new_type(Wp.Node)
+  output_nodes.add_constraint(
+    Wp.ConstraintType.PW_PROPERTY, "media.class", Wp.ConstraintVerb.EQUALS,
+    GLib.Variant("s", "Stream/Output/Audio"),
+  )
+  manager.add_interest_full(output_nodes)
+  manager.request_object_features(
+    Wp.Node,
+    Wp.ProxyFeatures.PROXY_FEATURE_BOUND
+    | Wp.ProxyFeatures.PIPEWIRE_OBJECT_FEATURE_INFO
+    | Wp.ProxyFeatures.PIPEWIRE_OBJECT_FEATURE_PARAM_PROPS,
+  )
+  completed = False
+
+  def synced(core, result, _data):
+    nonlocal completed
+    try:
+      completed = core.sync_finish(result)
+    except GLib.Error:
+      pass
+    loop.quit()
+
+  def installed(manager):
+    def visit_node(node, _data):
+      props = Wp.PipewireObject.get_properties(node)
+      current = _stream_volume_cap(node)
+      if current is not None:
+        visit(
+          core.get_remote_cookie(), props, current,
+          lambda cap: _set_stream_volume_cap(Wp, node, cap),
+        )
+      return True
+
+    manager.new_iterator().foreach(visit_node, None)
+    if not core.sync(None, synced, None):
+      loop.quit()
+
+  timeout = GLib.timeout_source_new(1000)
+  timeout.set_callback(lambda *_: loop.quit() or False)
+  timeout.attach(context)
+  context.push_thread_default()
+  try:
+    if core.connect():
+      manager.connect("installed", installed)
+      core.install_object_manager(manager)
+      loop.run()
+    return completed
+  finally:
+    timeout.destroy()
+    core.disconnect()
+    context.pop_thread_default()
+
+
 class AudioDucker:
   """Temporarily ducks background music/media streams while Voice is active so speech is clear over music."""
 
@@ -324,18 +395,14 @@ class AudioDucker:
     state_dir: Path | None = None,
     duck_pct: int = 12,
     enabled: bool = True,
-    runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
     watch_new: bool = True,
   ) -> None:
     self.state_dir = state_dir
     self.duck_pct = max(5, min(50, int(duck_pct)))
     self.enabled = enabled
-    self._run = runner or (
-      lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False)
-    )
     self._watch_new = watch_new
     self._lock = threading.Lock()
-    self._saved: dict[str, list[int]] = {}
+    self._saved: dict[str, dict[str, float]] = {}
     self._sub_proc: subprocess.Popen[str] | None = None
     self._sub_thread: threading.Thread | None = None
     self._stop_ev = threading.Event()
@@ -347,26 +414,14 @@ class AudioDucker:
     sf = self._state_file()
     if sf is None:
       return
-    try:
+    if self._saved:
       sf.parent.mkdir(parents=True, exist_ok=True)
-      if self._saved:
-        sf.write_text(json.dumps(self._saved) + "\n", encoding="utf-8")
-        os.chmod(sf, 0o600)
-      elif sf.exists():
-        sf.unlink()
-    except OSError:
-      pass
-
-  def _restore_entry(self, sid: str, saved_vol) -> None:
-    if not str(sid).isdigit():
-      return
-    if isinstance(saved_vol, int) and 0 <= saved_vol <= 150:
-      args = [f"{saved_vol}%"]
-    elif isinstance(saved_vol, list) and saved_vol and all(isinstance(v, int) and 0 <= v <= 150 for v in saved_vol):
-      args = [f"{v}%" for v in saved_vol]
+      temporary = sf.with_suffix(".tmp")
+      temporary.write_text(json.dumps(self._saved) + "\n", encoding="utf-8")
+      os.chmod(temporary, 0o600)
+      temporary.replace(sf)
     else:
-      return
-    self._run(["pactl", "set-sink-input-volume", str(sid), *args])
+      sf.unlink(missing_ok=True)
 
   def restore_stale(self) -> None:
     sf = self._state_file()
@@ -375,39 +430,78 @@ class AudioDucker:
     try:
       data = json.loads(sf.read_text(encoding="utf-8"))
       if isinstance(data, dict):
-        for sid, pct in data.items():
-          self._restore_entry(str(sid), pct)
-    except Exception:
+        # Older records lack the server cookie needed to identify a live stream.
+        self._saved.update({key: value for key, value in data.items() if isinstance(value, dict)})
+        self._restore_caps()
+    except (OSError, ValueError):
       pass
-    try:
-      sf.unlink(missing_ok=True)
-    except OSError:
-      pass
+
+  def _restore_caps(self) -> None:
+    if not self._saved:
+      return
+    retry = set()
+
+    def restore(cookie, props, current, set_cap):
+      key = f"{cookie}:{props.get('object.serial')}"
+      saved = self._saved.get(key)
+      if saved is None:
+        return
+      original, applied = saved.get("original"), saved.get("applied")
+      if not isinstance(original, (int, float)) or not isinstance(applied, (int, float)):
+        return
+      # PipeWire rounds the mixer parameter to six decimal places.
+      if math.isfinite(original) and math.isclose(current, applied, abs_tol=1e-6):
+        if not set_cap(original):
+          retry.add(key)
+
+    if _visit_playback_streams(restore):
+      self._saved = {key: self._saved[key] for key in retry}
+      self._persist()
 
   def duck_all(self) -> int:
     if not self.enabled or self._stop_ev.is_set() or not shutil.which("pactl"):
       return 0
-    proc = self._run(["pactl", "list", "sink-inputs"])
-    if proc.returncode != 0:
+    try:
+      proc = subprocess.run(
+        ["pactl", "--format=json", "list", "sink-inputs"],
+        capture_output=True, text=True, timeout=3, check=True,
+      )
+      playback = json.loads(proc.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
       return 0
+    duckable = {
+      str(stream["index"]): stream["properties"].get("application.name")
+      for stream in playback
+      if any(channel["value"] * 100 > self.duck_pct * 65536
+             for channel in (stream.get("volume") or {}).values())
+    }
+    if not duckable:
+      return 0
+
+    # PipeWire clamps both gains, and Pulse volume percentages are cubic.
+    cap = (self.duck_pct / 100) ** 1.5
     ducked = 0
-    with self._lock:
-      if self._stop_ev.is_set():
-        return 0
-      for stream in parse_sink_inputs(proc.stdout):
-        sid = str(stream.get("id") or "")
-        vol = stream.get("volume_pct")
-        vols = stream.get("volumes") or ([vol] if vol is not None else [])
-        if not sid or vol is None or not vols or not _is_duckable_stream(stream):
-          continue
-        if sid in self._saved or vol <= self.duck_pct:
-          continue
-        res = self._run(["pactl", "set-sink-input-volume", sid, f"{self.duck_pct}%"])
-        if res.returncode == 0:
-          self._saved[sid] = list(vols)
-          ducked += 1
-      if ducked:
+
+    def duck(cookie, props, current, set_cap):
+      nonlocal ducked
+      serial = props.get("object.serial")
+      key = f"{cookie}:{serial}"
+      if key in self._saved or current <= cap or not _is_duckable_stream(props):
+        return
+      if duckable.get(serial) != props.get("application.name"):
+        return
+      self._saved[key] = {"original": current, "applied": cap}
+      try:
         self._persist()
+      except OSError:
+        del self._saved[key]
+        return
+      if set_cap(cap):
+        ducked += 1
+
+    with self._lock:
+      if not self._stop_ev.is_set():
+        _visit_playback_streams(duck)
     return ducked
 
   def _watch_loop(self) -> None:
@@ -458,17 +552,8 @@ class AudioDucker:
     if sub_t is not None and sub_t.is_alive():
       sub_t.join(timeout=0.5)
     with self._lock:
-      saved = dict(self._saved)
-      self._saved.clear()
-    for sid, orig_vols in saved.items():
       try:
-        self._restore_entry(sid, orig_vols)
-      except Exception:
-        pass
-    sf = self._state_file()
-    if sf is not None:
-      try:
-        sf.unlink(missing_ok=True)
+        self._restore_caps()
       except OSError:
         pass
 
