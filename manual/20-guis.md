@@ -10,6 +10,19 @@ Files (Folio) is the graphical file manager. `Super + Shift + F` opens it, and `
 
 ![Files showing the Pictures folder in columns with a preview and details of the selected image](images/guis-folio.webp)
 
+#### Views, sorting and finding files
+
+Files offers three layouts depending on what you're working with: columns for browsing through nested folders and previewing the selected item, a list for scanning filenames and details, and a grid for browsing images and other files by thumbnail. Switch directly with `Ctrl + 1` (columns), `Ctrl + 2` (list), or `Ctrl + 3` (grid). The view button at the bottom of the sidebar cycles through them.
+
+Make thumbnails or rows bigger with `Ctrl + =`, smaller with `Ctrl + -`, or return to the default size with `Ctrl + 0`. Files remembers your view and zoom between launches.
+
+The sort button at the bottom of the sidebar lets you order items by name, kind, modified date or size. You can also cycle through the sort orders with `Ctrl + S` and `Ctrl + Shift + S`, and toggle folders-first with `Ctrl + Alt + S`.
+
+Start typing a filename to filter the current view. Press `/` to search the folder and its subfolders; an extension filter such as `ext:jpg,png` finds matching file types. `Ctrl + H` reveals hidden files, and `F5` refreshes the folder.
+
+For moving files between directories, `Ctrl + Alt + N` splits the window into two panes. `Tab` and `Shift + Tab` move between the sidebar, panes and file details; `Ctrl + P` pins a frequently used folder to the sidebar. Press `?` in Files to see the complete keyboard shortcut guide.
+
+
 Plug in a USB stick or an SD card and it's mounted automatically, so it just shows up in the sidebar. For anything more involved — formatting a drive, checking SMART health, creating partitions — launch _Disks_ from the Omarchy menu (`Super + Space`). SMART is the drive's own health report.
 
 An encrypted drive asks for its password when it's plugged in. To have one unlock on its own:
