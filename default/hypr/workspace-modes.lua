@@ -449,8 +449,15 @@ local function watch()
   -- floating state underneath it loses the move. Let it land first.
   hl.on("window.move_to_workspace", function(window, workspace)
     local from = window.address and window_workspace[window.address]
+    local was_floating = window.floating
     hl.timer(function()
       arrange({ window }, workspace)
+      local id = tonumber(workspace and workspace.id)
+      -- A window that was already floating keeps its place, skipping place(),
+      -- so the destination steps on as if it had been placed there.
+      if was_floating and id and floating_workspace(id) then
+        advance_cascade(id)
+      end
       if from then
         reset_cascade_if_workspace_empty(from, window.address)
       end
