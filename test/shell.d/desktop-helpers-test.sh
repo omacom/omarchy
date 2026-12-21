@@ -128,6 +128,25 @@ HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" 
   fail "omarchy-clipboard-paste-text separates leading-dash text from wtype options" "$(<"$tmp/wtype-out")"
 pass "omarchy-clipboard-paste-text passes -- before typed text"
 
+# A shaded margin must not shrink the artwork, even when inverted.
+magick -size 16x16 'gradient:white-#f6f6f6' -fill black -draw 'rectangle 4,4 11,7' "$tmp/shaded.png"
+magick "$tmp/shaded.png" -negate "$tmp/inverted.png"
+magick -size 16x16 xc:white -fill '#f8f8f8' -draw 'rectangle 4,6 11,9' "$tmp/faint.png"
+magick -size 16x16 xc:none -fill white -draw 'rectangle 4,6 11,9' "$tmp/transparent.png"
+check_ascii() {
+  local image=$1 expected=$2
+  shift 2
+  "$ROOT/bin/omarchy-transcode-ascii" "$tmp/$image.png" "$tmp/art.txt" --mode block --width 8 --height 4 "$@" >/dev/null
+  [[ $(<"$tmp/art.txt") == "$expected" ]] || fail "ASCII crop for $image $*" "$(<"$tmp/art.txt")"
+}
+logo=$'████████\n████████'
+check_ascii shaded "$logo"
+check_ascii shaded '  ████' --no-trim
+check_ascii inverted "$logo" --invert
+check_ascii faint "$logo" --threshold 2
+check_ascii transparent "$logo"
+pass "ASCII art trims shaded margins without discarding faint or transparent artwork"
+
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
 #!/bin/bash

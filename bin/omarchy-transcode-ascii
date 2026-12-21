@@ -135,7 +135,13 @@ else
 fi
 
 if [[ $trim == "true" ]]; then
-  magick_args+=(-bordercolor black -border 1 -trim +repage)
+  # Keep alpha masks exact. For grayscale, ignore slight background shading.
+  # ImageMagick combines both pixels' fuzz, so stay below the render threshold.
+  if [[ $use_alpha == "false" ]]; then
+    trim_fuzz=$(awk -v threshold="$threshold" 'BEGIN { print (threshold < 8 ? threshold / 2 : 4) }')
+    magick_args+=(-fuzz "${trim_fuzz}%")
+  fi
+  magick_args+=(-bordercolor black -border 1 -trim +repage +fuzz)
 fi
 
 magick_args+=(-resize "${pixel_width}x${pixel_height}" -threshold "${threshold}%" -negate -compress none pbm:-)
