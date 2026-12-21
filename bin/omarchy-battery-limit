@@ -109,14 +109,14 @@ apply_threshold() {
       exit 1
     fi
   done
+
+  persist_asus_limit "$want"
 }
 
-# asusd restores its own saved charge limit at boot. UPower can write the
-# kernel threshold without updating that saved value, so the next boot puts
-# 100% back while the panel still thinks the limit is on.
+# Save the limit that asusd restores at boot and when AC is disconnected.
 persist_asus_limit() {
   local want=$1 path native end=100
-  command -v asusctl >/dev/null 2>&1 || return 0
+  omarchy-cmd-present asusctl || return 0
 
   if [[ $want == "true" ]]; then
     end=80
@@ -130,7 +130,7 @@ persist_asus_limit() {
   fi
 
   asusctl battery limit "$end" >/dev/null 2>&1 ||
-    echo "Could not save the ASUS charge limit; asusd may restore 100% at boot." >&2
+    echo "Could not save the ASUS charge limit. asusd may restore a different limit." >&2
 }
 
 notify_shell() {
@@ -164,19 +164,16 @@ case "$action" in
     ;;
   on)
     apply_threshold true
-    persist_asus_limit true
     rm -f "$once_file"
     notify_shell
     ;;
   off)
     apply_threshold false
-    persist_asus_limit false
     rm -f "$once_file"
     notify_shell
     ;;
   once)
     apply_threshold false
-    persist_asus_limit false
     mkdir -p "$state_dir"
     printf '%s\n' "$(date +%s)" >"$once_file"
     notify_shell
@@ -185,11 +182,9 @@ case "$action" in
     cur=$(effective_state)
     if [[ $cur == "on" || $cur == "once" ]]; then
       apply_threshold false
-      persist_asus_limit false
       rm -f "$once_file"
     else
       apply_threshold true
-      persist_asus_limit true
       rm -f "$once_file"
     fi
     notify_shell
