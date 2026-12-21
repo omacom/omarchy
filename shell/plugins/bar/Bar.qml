@@ -2297,11 +2297,14 @@ Item {
     }
 
     function trayKey() {
-      var keys = root.layoutWidgets.keys || []
-      for (var i = 0; i < keys.length; i++) {
-        if (root.isTrayWidget(root.entryId(root.layoutWidgets.entries[keys[i]]))) return keys[i]
-      }
-      return ""
+      var pool = widgetPool
+      return BarModel.trayAnchorKey(root.layoutWidgets.keys || [], function(key) {
+        return root.isTrayWidget(root.entryId(root.layoutWidgets.entries[key]))
+      }, function(key) {
+        var host = pool ? pool.hosts[key] : null
+        var item = host ? host.activeItem : null
+        return item !== null && item !== undefined && "barOverflow" in item
+      })
     }
 
     function clearOverflow() {

@@ -41,6 +41,19 @@ function isTrayWidget(id, clonedFrom) {
   return String(id || "") === "omarchy.tray" || String(clonedFrom || "") === "omarchy.tray"
 }
 
+// The overflow anchor is the first tray whose live widget can host the
+// drawer. A tray cloned before overflow existed carries no barOverflow, so
+// it must never anchor: folding into it would hide widgets with no chevron
+// to reach them. With no supported tray there is no anchor and nothing
+// folds. `isTray(key)` and `supportsOverflow(key)` are the caller's lookups.
+function trayAnchorKey(keys, isTray, supportsOverflow) {
+  if (!keys) return ""
+  for (var i = 0; i < keys.length; i++) {
+    if (isTray(keys[i]) && supportsOverflow(keys[i])) return keys[i]
+  }
+  return ""
+}
+
 function moduleString(entry, key, fallback) {
   var settings = entrySettings(entry)
   var value = settings[key]
@@ -789,6 +802,7 @@ if (typeof module !== "undefined") {
     entrySettings: entrySettings,
     entryId: entryId,
     isTrayWidget: isTrayWidget,
+    trayAnchorKey: trayAnchorKey,
     moduleString: moduleString,
     expandPath: expandPath,
     customModuleSafeName: customModuleSafeName,
