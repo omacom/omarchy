@@ -49,8 +49,12 @@ awk -F'\t' -v OFS='\t' -v identity="$identity" -v mode="$mode" -v position="$pos
   }
   { print }
   END { print mode, position, scale, transform, identity }
-' "$settings" >"$tmp"
-mv "$tmp" "$settings"
+' "$settings" >"$tmp" && mv "$tmp" "$settings" || {
+  # A full disk leaves the new file short, and it holds every monitor's settings.
+  rm -f "$tmp"
+  echo "Couldn't save the monitor settings, so the saved ones are left as they were" >&2
+  exit 1
+}
 
 # Saving never moves a monitor: the command that saved applies the change, in
 # an order that keeps monitors from overlapping. This only brings GDK_SCALE up
