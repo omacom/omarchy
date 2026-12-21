@@ -1,7 +1,6 @@
 {
   "Activity": "활동",
   "Agent": "에이전트",
-  "Agent dialogue": "에이전트 대화",
   "Agents": "에이전트",
   "Amap": "Amap",
   "Apps": "앱",
@@ -112,6 +111,7 @@
   "Next workspace": "다음 작업공간",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy 메뉴",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "알림 기록 열기",
   "Passwords": "비밀번호",

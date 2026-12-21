@@ -27,7 +27,8 @@ def runtime_dir() -> Path:
 def controls_file(address: str | None = None) -> Path:
   """The last listing shown, or one window's own listing."""
   name = f"controls.{address}.json" if address else "controls.json"
-  return runtime_dir() / name
+  folder = os.environ.get("OMARCHY_COMPUTER_LISTINGS")
+  return (Path(folder) if folder else runtime_dir()) / name
 
 
 def _default_out(fmt: str) -> Path:
