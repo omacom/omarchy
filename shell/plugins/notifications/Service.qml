@@ -476,12 +476,15 @@ Item {
     if (!key || rowIndexFor(key) < 0 || leaving[key]) return "none"
     stopKeyboard()
     var guarded = Gesture.guarded(lastPointerClose, x, y, Date.now(), clickGuard, clickGuardRadius)
-    notePointerClose(x, y)
     if (onClose || button !== Qt.LeftButton) {
+      notePointerClose(x, y)
       closeToast(key, "dismissed")
       return "dismissed"
     }
+    // A click that did nothing leaves the guard as it was: tried again, it
+    // counts from the close that armed it, not from the try it ignored.
     if (guarded) return "guarded"
+    notePointerClose(x, y)
     activate(key)
     return "activated"
   }

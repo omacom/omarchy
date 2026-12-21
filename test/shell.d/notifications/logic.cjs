@@ -1607,6 +1607,18 @@ function pointerScope(count = 3) {
   assert.equal(s.activated.length, 1)
 }
 
+{ // Clicks the guard ignored do not restart it: tried again and again, the
+  // next card opens once the moment after the close has passed.
+  const s = pointerScope(3)
+  const [, second] = s.toasts.rows.map(row => row.key)
+  assert.equal(s.click(370, 38), 'dismissed')
+  s.lastPointerClose.at -= 300
+  assert.equal(s.click(355, 50), 'guarded', '300ms after the close')
+  s.lastPointerClose.at -= 200
+  assert.equal(s.click(355, 50), 'activated', '500ms after the close, though only 200ms after the ignored try')
+  assert.deepEqual(s.activated, [second])
+}
+
 { // Right and middle clicks close whatever is under them; a card's own buttons
   // are guarded the same way.
   const s = pointerScope(2)
