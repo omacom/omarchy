@@ -13,6 +13,7 @@ stub_dir="$tmpdir/bin"
 home_dir="$tmpdir/home"
 xdg_decoy="$tmpdir/xdg-decoy"
 log_file="$tmpdir/hyprctl.log"
+osd_log="$tmpdir/osd.log"
 marker="$tmpdir/marker"
 mkdir -p "$stub_dir" "$home_dir" "$xdg_decoy"
 
@@ -23,7 +24,12 @@ state_lua="$state_dir/touchpad-disabled.lua"
 cat >"$stub_dir/hyprctl" <<'EOF'
 #!/bin/bash
 case $1 in
-  eval) printf '%s\n' "$2" >>"$HYPRCTL_LOG" ;;
+  eval)
+    printf '%s\n' "$2" >>"$HYPRCTL_LOG"
+    if [[ $2 == *"enabled = ${REJECT_ENABLED:-none} })" ]]; then
+      exit 7
+    fi
+    ;;
   reload) printf 'reload\n' >>"$HYPRCTL_LOG" ;;
 esac
 EOF
@@ -31,7 +37,7 @@ chmod +x "$stub_dir/hyprctl"
 
 cat >"$stub_dir/omarchy-osd" <<'EOF'
 #!/bin/bash
-:
+printf '%s\n' "$*" >>"$OSD_LOG"
 EOF
 chmod +x "$stub_dir/omarchy-osd"
 
@@ -52,6 +58,7 @@ EOF
 run_toggle() {
   HOME="$home_dir" \
     XDG_STATE_HOME="$xdg_decoy" \
+    OSD_LOG="$osd_log" \
     HYPRCTL_LOG="$log_file" \
     PATH="$stub_dir:$ROOT/bin:$PATH" \
     "$ROOT/bin/omarchy-toggle-input-device" "$@"
@@ -62,10 +69,17 @@ assert_decoy_untouched() {
     fail "input-device state must ignore XDG_STATE_HOME"
 }
 
-: >"$log_file"
 stub_device touchpad 'elan-touchpad'
 
+if REJECT_ENABLED=false run_toggle touchpad off; then
+  fail "a rejected disable must fail"
+fi
+[[ ! -e $name_file && ! -s $osd_log ]] || fail "a rejected disable must not persist or show success"
+pass "a rejected disable leaves the touchpad enabled on reload"
+
+: >"$log_file"
 run_toggle touchpad off
+[[ -s $osd_log ]] || fail "a successful disable shows the OSD"
 [[ $(<"$name_file") == "elan-touchpad" ]] || fail "touchpad disable stores the device name as data"
 [[ ! -e $state_lua ]] || fail "touchpad disable writes no generated Lua"
 grep -Fx 'hl.device({ name = "elan-touchpad", enabled = false })' "$log_file" >/dev/null ||
@@ -86,11 +100,32 @@ run_toggle touchpad
 [[ ! -e $name_file ]] || fail "default toggle action enables a disabled touchpad"
 pass "default toggle action flips the persisted state"
 
+mkdir "$name_file"
+: >"$osd_log"
+for action in off on; do
+  if run_toggle touchpad "$action" 2>/dev/null; then
+    fail "a failed state update must fail the toggle"
+  fi
+  [[ ! -s $osd_log ]] || fail "a failed state update must not show success"
+done
+rmdir "$name_file"
+pass "a failed state write or removal skips the OSD"
+
 : >"$log_file"
 run_toggle touchpad cycle
 [[ $(<"$log_file") == $'hl.device({ name = "elan-touchpad", enabled = false })\nhl.device({ name = "elan-touchpad", enabled = true })' ]] ||
   fail "cycle turns an enabled touchpad off and back on" "$(<"$log_file")"
 [[ ! -e $name_file ]] || fail "cycle persists no disable"
+
+for rejected in false true; do
+  : >"$log_file"
+  if REJECT_ENABLED="$rejected" run_toggle touchpad cycle; then
+    fail "cycle must report a failed step"
+  fi
+  [[ $(tail -n 1 "$log_file") == 'hl.device({ name = "elan-touchpad", enabled = true })' ]] ||
+    fail "cycle must always try to re-enable the touchpad"
+done
+pass "cycle attempts recovery and reports either failure"
 
 run_toggle touchpad off
 : >"$log_file"
@@ -108,7 +143,16 @@ run_toggle touchscreen off
   fail "touchscreen disable stores the device name as data"
 grep -Fx 'hl.device({ name = "wacom-hid-52eb-finger", enabled = false })' "$log_file" >/dev/null ||
   fail "touchscreen disable applies a quoted Lua device name"
-run_toggle touchscreen on
+: >"$osd_log"
+if REJECT_ENABLED=true run_toggle touchscreen; then
+  fail "a rejected enable must fail"
+fi
+[[ $(<"$ts_name_file") == "wacom-hid-52eb-finger" && ! -s $osd_log ]] ||
+  fail "a rejected enable must preserve the disable for retry and skip the OSD"
+pass "a rejected enable can be retried with the same toggle"
+
+run_toggle touchscreen
+[[ -s $osd_log ]] || fail "a successful enable shows the OSD"
 [[ ! -e $ts_name_file ]] || fail "touchscreen enable clears the persisted device name"
 pass "touchscreen routes through the same persisted-name state"
 
