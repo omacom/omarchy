@@ -1,11 +1,17 @@
 #!/bin/bash
 
 # omarchy:summary=Update user-installed git themes
+# omarchy:args=[name]
+# omarchy:examples=omarchy theme update | omarchy theme update dune
 
 # A theme installed from the marketplace sits on the commit its validator
 # checked, deliberately not on a branch, so pulling one would both fail and undo
 # the pin. Those move to the newest validated commit instead; a theme the user
 # cloned themselves still follows its branch.
+#
+# With a name, only the marketplace theme listed under it is updated, and the
+# exit status says whether that worked: the theme browser's Update button runs
+# this for the theme it is showing.
 
 THEME_MOVED=0
 
@@ -113,6 +119,10 @@ theme_files() {
   find "$1" -path "$1/.git" -prune -o -type f -print | sort
 }
 
+only="${1:-}"
+found=0
+failed=0
+
 mapfile -t themes < <(omarchy-theme-extras)
 
 THEME_NAME_PATH="$HOME/.local/state/omarchy/current/theme.name"
@@ -120,11 +130,17 @@ moved=()
 
 for theme in "${themes[@]}"; do
   name=$(basename "$theme")
+
+  if [[ -n $only ]]; then
+    [[ -f $theme/.marketplace && $(jq -r '.name // empty' "$theme/.marketplace") == "$only" ]] || continue
+    found=1
+  fi
+
   echo "Updating: $name"
 
   THEME_MOVED=0
   if [[ -f $theme/.marketplace ]]; then
-    update_pinned "$theme"
+    update_pinned "$theme" || failed=1
   else
     update_checkout "$theme"
   fi
@@ -145,3 +161,12 @@ for name in "${moved[@]}"; do
     break
   fi
 done
+
+if [[ -n $only ]]; then
+  if (( ! found )); then
+    echo "Error: '$only' is not a theme installed from the marketplace."
+    exit 1
+  fi
+
+  exit $failed
+fi

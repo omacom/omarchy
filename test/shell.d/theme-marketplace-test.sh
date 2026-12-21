@@ -187,6 +187,8 @@ assert_equal "pinned themes are listed by their listed name" \
   "$(omarchy-theme-pinned --names | sort | tr '\n' ' ')" "alpha delta "
 assert_equal "the theme cloned from a URL is not among them" \
   "$(omarchy-theme-pinned --names | grep -c gamma || true)" "0"
+assert_equal "--commits pairs each with the commit it is pinned to" \
+  "$(omarchy-theme-pinned --commits | sort | head -1)" "alpha	${MARKETPLACE_COMMITS[alpha]}"
 
 # --- updating ---------------------------------------------------------------
 
@@ -212,6 +214,16 @@ marketplace_reset_calls
 output=$(omarchy-theme-update 2>&1)
 assert_contains "a current pin reports itself" "$output" "already at the validated commit"
 assert_equal "and nothing is staged again" "$(marketplace_calls)" ""
+
+# One theme by the name it is listed under, as the browser's Update button asks.
+output=$(omarchy-theme-update delta 2>&1)
+assert_contains "a theme can be updated by its listed name" "$output" "Updating: delta"
+[[ $output != *"Updating: alpha"* && $output != *"Updating: gamma"* ]] || fail "and only that theme is touched"
+pass "and only that theme is touched"
+if omarchy-theme-update gamma >/dev/null 2>&1; then
+  fail "a theme not from the marketplace cannot be updated by name"
+fi
+pass "a theme not from the marketplace cannot be updated by name"
 
 # The cached catalog can lag the registry, and an install takes the live entry:
 # a cache older than the installed commit must not read as a step back.
