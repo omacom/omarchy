@@ -21,6 +21,16 @@ assertDeepEqual(
 assertEqual(tailscale.cleanDnsName('work.tailnet.ts.net.'), 'work.tailnet.ts.net', 'tailscale strips trailing DNS dot')
 assertEqual(tailscale.displayHostName('localhost', 'work.tailnet.ts.net.'), 'work', 'tailscale falls back from localhost to short DNS name')
 
+const remote = { Online: true, DNSName: 'work.example.ts.net.' }
+const hosts = 'home.example.ts.net, WORK.example.ts.net'
+assertEqual(tailscale.tailRemoteUrl(remote, hosts), 'https://work.example.ts.net:7443/', 'configured online host opens the HTTPS viewer')
+assertEqual(tailscale.tailRemoteUrl(remote), '', 'remote desktop is opt-in')
+assertEqual(tailscale.tailRemoteUrl(remote, 'work.other.ts.net'), '', 'short names do not match across tailnets')
+assertEqual(tailscale.tailRemoteUrl({ ...remote, Online: false }, hosts), '', 'offline host has no action')
+assertEqual(tailscale.tailRemoteUrl({ ...remote, Bridge: 'other' }, hosts), '', 'bridged host has no action')
+const invalid = 'work@host.example.ts.net'
+assertEqual(tailscale.tailRemoteUrl({ ...remote, DNSName: invalid }, invalid), '', 'rejects URL credentials')
+
 // Bridged machines are named the way ssh reaches them, from their MagicDNS
 // name rather than their host name, and never offer an unreachable IP.
 const bridged = tailscale.bridgePeers([{ tailnet: 'example.com', suffix: 'example.com.local', machines: [

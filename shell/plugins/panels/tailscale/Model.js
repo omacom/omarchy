@@ -23,6 +23,17 @@ function cleanDnsName(name) {
   return value.charAt(value.length - 1) === "." ? value.slice(0, -1) : value
 }
 
+function tailRemoteUrl(peer, hosts) {
+  if (!peer || !peer.Online || peer.Bridge || !hosts) return ""
+  var name = cleanDnsName(peer.DNSName).toLowerCase()
+  if (!/^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(name)) return ""
+  var configured = String(hosts).toLowerCase().split(",")
+  for (var i = 0; i < configured.length; i++) {
+    if (cleanDnsName(configured[i].trim()) === name) return "https://" + name + ":7443/"
+  }
+  return ""
+}
+
 function shortDnsName(name) {
   var clean = cleanDnsName(name)
   if (clean === "") return ""
@@ -455,6 +466,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     filterIPv4: filterIPv4,
     filterIPv6: filterIPv6,
+    tailRemoteUrl: tailRemoteUrl,
     cleanDnsName: cleanDnsName,
     shortDnsName: shortDnsName,
     displayHostName: displayHostName,

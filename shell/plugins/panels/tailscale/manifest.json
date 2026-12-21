@@ -19,7 +19,8 @@
     "allowMultiple": false,
     "defaultSection": "right",
     "defaults": {
-      "refreshIntervalSec": 30
+      "refreshIntervalSec": 30,
+      "tailRemoteHosts": ""
     },
     "schema": [
       {
@@ -30,6 +31,12 @@
         "max": 3600,
         "step": 5,
         "defaultValue": 30
+      },
+      {
+        "key": "tailRemoteHosts",
+        "type": "string",
+        "label": "TailRemote hosts (comma-separated MagicDNS names)",
+        "defaultValue": ""
       }
     ]
   }
