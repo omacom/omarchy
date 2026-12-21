@@ -102,7 +102,13 @@ Item {
   }
   onDragXChanged: if (following) swipeX = dragX
   onTossChanged: {
-    if (!toss) return
+    if (!toss) {
+      // Its sender updated it on the way out, so it lives again: it comes
+      // back from wherever the throw had got to, as it would from a drag.
+      thrown.stop()
+      if (!following && swipeX !== 0) home.restart()
+      return
+    }
     home.stop()
     var plan = Gesture.tossPlan(swipeX, Number(toss.vx || 0), tossOut, Style.duration)
     thrown.from = swipeX
