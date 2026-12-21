@@ -32,6 +32,10 @@ You start 1Password with `Super + Shift + /`. If it isn't installed yet, that ho
 
 [Dropbox](https://www.dropbox.com/) is a great way to sync files between machines while keeping a backup in the cloud. To set it up, select _Install > Service > Dropbox_ from the Omarchy menu. It adds a Dropbox icon to the top bar: click it to log in, then use the same panel to check your storage and open recently synced files.
 
+## Omacloud
+
+[Omacloud](https://omacloud.computer/) keeps your files and settings in sync on every Omarchy computer, end to end encrypted. You choose which folders of your home sync, and your Omarchy settings, AI agent settings, Wi-Fi networks, package lists and ssh and gpg keys follow; earlier versions and deleted files can be brought back. Everything goes in storage you pick: Omacloud's own (free up to 1 GB, more with a subscription) or your own (Dropbox, Google Drive, an S3 bucket, or a folder on a drive or NAS). To set it up, select _Install > Service > Omacloud_ from the Omarchy menu, then choose your storage, or paste a join code from one of your other computers, in the app that opens.
+
 ## Tailscale
 
 [Tailscale](https://tailscale.com/) is a mesh VPN: it joins all your computers and servers into one private network, your tailnet, so they can reach each other securely over the internet. To set it up, select _Install > Service > Tailscale_ from the Omarchy menu.
