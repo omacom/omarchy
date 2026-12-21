@@ -45,9 +45,6 @@ local set_up_floating
 -- The next cascade slot for each floating workspace, so a workspace steps on
 -- from its own last window and emptying it starts it over.
 local cascade = {}
--- The workspace each window was last seen on, since a destroyed window no
--- longer knows its own.
-local window_workspace = {}
 local open_rules = 0
 
 local function set_floating(window, floating)
@@ -103,29 +100,43 @@ local function anything_floats()
   return false
 end
 
--- The workspace a window belongs to, from the last one recorded for it when
--- the window object itself does not say.
 local function workspace_id(window)
-  local address = window.address
-  if address and window_workspace[address] then
-    return window_workspace[address]
-  end
-
-  return tonumber(window.workspace and window.workspace.id)
+  local workspace = window.workspace
+  return workspace and tonumber(workspace.id)
 end
 
 -- How far a cascaded window sits from the centre of its monitor, each one a
 -- step down and to the right of the last. A step clears the titlebar of the
 -- window beneath. The cascade starts at the centre and only goes down: a step
 -- up would lift the titlebar under the bar on a short screen.
-local function cascade_offset(id)
-  return ((id and cascade[id]) or 0) * CASCADE_STEP
+local function advance_cascade(id)
+  local slot = cascade[id] or 0
+  cascade[id] = (slot + 1) % CASCADE_SLOTS
+  return slot * CASCADE_STEP
 end
 
-local function advance_cascade(id)
-  if id then
-    cascade[id] = ((cascade[id] or 0) + 1) % CASCADE_SLOTS
+local function step_window(window)
+  local id = workspace_id(window)
+  local step = id and advance_cascade(id) or 0
+  if step > 0 then
+    hl.dispatch(hl.dsp.window.move({ x = step, y = step, relative = true, window = window }))
   end
+end
+
+-- Check when a window arrives, after closing windows have unmapped even if
+-- their animations are still running.
+local function reset_cascade_if_alone(window, id)
+  if not id or not cascade[id] then
+    return
+  end
+
+  for _, other in ipairs(hl.get_workspace_windows(tostring(id))) do
+    if other.address ~= window.address then
+      return
+    end
+  end
+
+  cascade[id] = nil
 end
 
 -- The part of a monitor windows have to themselves, in the layout's own
@@ -193,12 +204,7 @@ local function place(window, spot)
   }))
   hl.dispatch(hl.dsp.window.center({ window = window }))
 
-  local id = workspace_id(window)
-  local step = cascade_offset(id)
-  if step > 0 then
-    hl.dispatch(hl.dsp.window.move({ x = step, y = step, relative = true, window = window }))
-  end
-  advance_cascade(id)
+  step_window(window)
 end
 
 -- A window already floating on its own account -- an app with a float rule of
@@ -288,10 +294,6 @@ end
 local OPEN_WIDTH = "min(1100,monitor_w*0.64)"
 local OPEN_HEIGHT = "min(760,monitor_h*0.68)"
 
-local function open_position()
-  return string.format("(monitor_w-%s)/2 (monitor_h-%s)/2", OPEN_WIDTH, OPEN_HEIGHT)
-end
-
 -- Matches every window but those of apps with float rules of their own,
 -- directly or through a tag a float rule matches.
 local function not_floating_on_their_own(match)
@@ -336,7 +338,7 @@ local function sync_open_rules()
       match = not_floating_on_their_own({ workspace = string.format("r[%d-%d]", range[1], range[2]), modal = false }),
       float = true,
       size = OPEN_WIDTH .. " " .. OPEN_HEIGHT,
-      move = open_position(),
+      move = string.format("(monitor_w-%s)/2 (monitor_h-%s)/2", OPEN_WIDTH, OPEN_HEIGHT),
       tag = "+" .. OPENED_TAG,
     })
   end
@@ -359,14 +361,7 @@ o.floating_apps_changed = sync_open_rules
 local function claim_opened(window)
   if o.has_tag(window, OPENED_TAG) then
     set_claimed(window, true)
-    -- Step this window from the last one on its workspace, and leave the next
-    -- window there to step on from it.
-    local id = workspace_id(window)
-    local step = cascade_offset(id)
-    if step > 0 then
-      hl.dispatch(hl.dsp.window.move({ x = step, y = step, relative = true, window = window }))
-    end
-    advance_cascade(id)
+    step_window(window)
   end
 end
 
@@ -385,37 +380,12 @@ local function unmaximize_others(window)
   end
 end
 
-local function remember_workspace(window, id)
-  if window.address and id then
-    window_workspace[window.address] = tonumber(id)
-  end
-end
-
--- When a floating workspace loses its last window, start its cascade over so
--- the next lone window opens in the first position. Other workspaces keep
--- their own position.
-local function reset_cascade_if_workspace_empty(workspace_id, except_address)
-  if not floating_workspace(workspace_id) then
-    return
-  end
-
-  for _, window in ipairs(hl.get_workspace_windows(tostring(workspace_id))) do
-    if not except_address or window.address ~= except_address then
-      return
-    end
-  end
-
-  cascade[tonumber(workspace_id)] = nil
-end
-
--- The workspace is passed in when a window is still on its way to it.
-local function arrange(windows, workspace)
+local function arrange(windows)
   local floating = {}
   local mine = claimed()
 
   for _, window in ipairs(windows) do
-    local id = tonumber(workspace and workspace.id or (window.workspace and window.workspace.id))
-    remember_workspace(window, id)
+    local id = workspace_id(window)
 
     if id and id >= 1 then
       if floating_workspace(id) then
@@ -440,6 +410,7 @@ local function watch()
   watching = true
 
   hl.on("window.open", function(window)
+    reset_cascade_if_alone(window, workspace_id(window))
     claim_opened(window)
     unmaximize_others(window)
     arrange({ window })
@@ -448,18 +419,19 @@ local function watch()
   -- A move is still being committed when this fires, and changing the window's
   -- floating state underneath it loses the move. Let it land first.
   hl.on("window.move_to_workspace", function(window, workspace)
-    local from = window.address and window_workspace[window.address]
-    local was_floating = window.floating
+    local id = tonumber(workspace.id)
     hl.timer(function()
-      arrange({ window }, workspace)
-      local id = tonumber(workspace and workspace.id)
+      if workspace_id(window) ~= id then
+        return
+      end
+
+      reset_cascade_if_alone(window, id)
+      local was_floating = window.floating
+      arrange({ window })
       -- A window that was already floating keeps its place, skipping place(),
       -- so the destination steps on as if it had been placed there.
-      if was_floating and id and floating_workspace(id) then
+      if was_floating and floating_workspace(id) then
         advance_cascade(id)
-      end
-      if from then
-        reset_cascade_if_workspace_empty(from, window.address)
       end
     end, { type = "oneshot", timeout = 1 })
   end)
@@ -470,22 +442,6 @@ local function watch()
     hl.timer(function()
       arrange({ window })
     end, { type = "oneshot", timeout = 1 })
-  end)
-
-  -- A destroyed window no longer knows its workspace, so the last one seen
-  -- for it is used, and forgotten afterwards.
-  hl.on("window.destroy", function(window)
-    local address = window and window.address or nil
-    if not address then
-      return
-    end
-
-    local id = window_workspace[address]
-    window_workspace[address] = nil
-
-    if id then
-      reset_cascade_if_workspace_empty(id, address)
-    end
   end)
 end
 
