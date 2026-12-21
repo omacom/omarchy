@@ -1357,8 +1357,8 @@ pass "any account can be removed, the primary handing its role on"
   omarchy-agent-account-remove claude main </dev/null >/dev/null
   [[ $(<"$XDG_CONFIG_HOME/Claude/marker") == "main-profile" && $(omarchy-agent-account-state desktop claude day | jq -r '.desktopDir') == "$accounts/claude/.desktop/work" && $(<"$accounts/claude/.desktop/work/marker") == "work-profile" ]] ||
     fail "promoting an account preserves ~/.config/Claude and keeps the successor on its own desktop profile"
-  [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/day":"cli"}' ]] ||
-    fail "removing an account clears its launch mode and preserves the promoted account's" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
+  [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/main":"cli"}' ]] ||
+    fail "removing down to one account migrates its launch mode back to the single-account key" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
 
   # Removing the last account removes its Omarchy-managed desktop profile, or
   # isolates a default-profile account so a future sign-in never inherits the

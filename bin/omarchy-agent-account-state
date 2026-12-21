@@ -238,6 +238,7 @@ def desktop_info(provider: str, target: str = "") -> dict[str, Any]:
     "primary": bool(account.get("primary")),
     "home": "" if account.get("primary") else str(account_home(provider, account)),
     "desktopDir": str(profile) if profile else "",
+    "launchKey": f"{provider}/{account['id']}" if len(registry["accounts"]) > 1 else f"{provider}/main",
   }
 
 
@@ -590,6 +591,10 @@ def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
       registry["accounts"].pop()
       home.rename(pending)
       raise
+    if len(registry["accounts"]) == 2:
+      first = registry["accounts"][0]
+      if first["id"] != "main":
+        update_launch_mode_key(f"{provider}/main", f"{provider}/{first['id']}")
     (home / LOGIN_RECEIPT).unlink(missing_ok=True)
     return entry
 
@@ -715,7 +720,8 @@ def rename(provider: str, target: str, label: str) -> dict[str, Any]:
     account["id"] = new_id
     account["label"] = label
     renamed = dict(account)
-  if old_id != new_id:
+    multi = len(registry["accounts"]) > 1
+  if old_id != new_id and multi:
     update_launch_mode_key(f"{provider}/{old_id}", f"{provider}/{new_id}")
   return renamed
 
@@ -1395,6 +1401,8 @@ def remove(provider: str, target: str) -> dict[str, Any]:
       registry["held"] = ""
     save(provider, registry)
     update_launch_mode_key(f"{provider}/{account['id']}", None)
+    if len(others) == 1 and successor["id"] != "main":
+      update_launch_mode_key(f"{provider}/{successor['id']}", f"{provider}/main")
     remove_desktop_profile(provider, old_desktop)
     for home in gone:
       remove_home(provider, home)

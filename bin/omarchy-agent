@@ -359,6 +359,7 @@ account_label=""
 account_email=""
 account_home=""
 desktop_dir=""
+account_launch_key=""
 
 load_desktop_account_info() {
   [[ $desktop_account_loaded == "true" ]] && return 0
@@ -369,12 +370,13 @@ load_desktop_account_info() {
       info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
       if [[ -n $info ]]; then
         local -a fields=()
-        mapfile -d '' -t fields < <(jq -j '(.id, .label, .email, .home, .desktopDir) | (. // ""), "\u0000"' <<<"$info" 2>/dev/null)
+        mapfile -d '' -t fields < <(jq -j '(.id, .label, .email, .home, .desktopDir, .launchKey) | (. // ""), "\u0000"' <<<"$info" 2>/dev/null)
         account_id=${fields[0]:-}
         account_label=${fields[1]:-}
         account_email=${fields[2]:-}
         account_home=${fields[3]:-}
         desktop_dir=${fields[4]:-}
+        account_launch_key=${fields[5]:-}
       fi
       ;;
   esac
@@ -510,9 +512,12 @@ launch_desktop_app() {
       local address=${matches[0]%%$'\t'*}
       local win_pid=${matches[0]#*$'\t'}
       local different=false
-      local running_acct=""
+      local running_email="" running_acct=""
+      running_email=$(pid_env_var "$win_pid" OMARCHY_AGENT_ACCOUNT_EMAIL 2>/dev/null || true)
       running_acct=$(pid_env_var "$win_pid" OMARCHY_AGENT_ACCOUNT 2>/dev/null || true)
-      if [[ -n $running_acct && -n $account_id ]]; then
+      if [[ -n $running_email && -n $account_email ]]; then
+        [[ ${running_email,,} != "${account_email,,}" ]] && different=true
+      elif [[ -n $running_acct && -n $account_id ]]; then
         [[ $running_acct != "$account_id" ]] && different=true
       elif [[ -n $account_email ]]; then
         local last_email=""
@@ -543,7 +548,8 @@ launch_desktop_app() {
         [[ -z $prompt_url ]] && exit 0
       fi
     fi
-    exec env OMARCHY_AGENT_ACCOUNT="$account_id" omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
+    exec env OMARCHY_AGENT_ACCOUNT="$account_id" OMARCHY_AGENT_ACCOUNT_EMAIL="$account_email" \
+      omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
   else
     if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
       focus_window "${matches[0]%%$'\t'*}"
@@ -557,7 +563,7 @@ launch_desktop_app() {
 launch_mode_key() {
   case "$agent" in
     claude | codex | agy | grok)
-      printf '%s/%s\n' "$agent" "${account_id:-main}"
+      printf '%s\n' "${account_launch_key:-$agent/main}"
       ;;
     cursor-agent) printf 'cursor\n' ;;
     *) printf '%s\n' "$agent" ;;
@@ -590,6 +596,8 @@ fi
 if [[ $can_use_gui == "true" ]]; then
   launch_desktop_app || true
 fi
+
+[[ -z ${prompt:-} && -n $gui_prompt ]] && prompt=$gui_prompt
 
 agent_location=$(type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/ || true)
 if [[ -z $agent_location || $agent_location == "/usr/bin/$agent" || $agent_location == "/bin/$agent" ]]; then
