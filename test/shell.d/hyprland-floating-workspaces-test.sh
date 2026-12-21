@@ -478,12 +478,15 @@ fi
 pass "turning floating off gives back what it floated, but not what is on the scratchpad"
 
 # A tiled window that was fullscreen when its workspace started floating is
-# left as it is, and floats once it comes out of fullscreen.
+# left as it is, and floats once it leaves both fullscreen and maximized modes.
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 if ! run_lua '
 local video = window("0x1", 1, { fullscreen = 2 })
 require("default.hypr.workspace-layouts")
 assert(not video.floating, "a fullscreen window was floated")
+video.fullscreen = 1
+state().subscriptions["window.fullscreen"][1](video)
+assert(not video.floating, "a maximized window was floated")
 video.fullscreen = 0
 state().subscriptions["window.fullscreen"][1](video)
 assert(video.floating and has_tag(video, "omarchy-mode-floated"), "a window leaving fullscreen on a floating workspace stayed tiled")
