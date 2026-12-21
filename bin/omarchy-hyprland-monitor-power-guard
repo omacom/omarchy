@@ -98,8 +98,17 @@ sanitize_restore_config() {
 }
 
 refresh_signature() {
-  local lock
-  lock=$(ls -1t "$RUNTIME_DIR"/hypr/*/hyprland.lock 2>/dev/null | head -n 1) || return 1
+  local lock="" candidate best_mtime=-1 mtime
+  # Glob instead of piping ls through head: with pipefail, a SIGPIPE from
+  # head can fail the pipeline even though the assignment already happened.
+  for candidate in "$RUNTIME_DIR"/hypr/*/hyprland.lock; do
+    [[ -e $candidate ]] || continue
+    mtime=$(stat -c %Y -- "$candidate" 2>/dev/null) || continue
+    if (( mtime > best_mtime )); then
+      best_mtime=$mtime
+      lock=$candidate
+    fi
+  done
   [[ -n $lock ]] || return 1
   export HYPRLAND_INSTANCE_SIGNATURE=${lock%/hyprland.lock}
   HYPRLAND_INSTANCE_SIGNATURE=${HYPRLAND_INSTANCE_SIGNATURE##*/}
@@ -151,12 +160,12 @@ monitor_live() {
 }
 
 any_dpms_on() {
-  jq -e 'any(.[]; ((.name | test("^HEADLESS-")) | not) and ((.mirrorOf // "none") == "none") and (.disabled // false) != true and .dpmsStatus == true)' \
+  jq -e 'any(.[]; ((.name | test("^(HEADLESS-|FALLBACK)")) | not) and ((.mirrorOf // "none") == "none") and (.disabled // false) != true and .dpmsStatus == true)' \
     <<<"$MONITORS" >/dev/null 2>&1
 }
 
 any_output_enabled() {
-  jq -e 'any(.[]; ((.name | test("^HEADLESS-")) | not) and ((.mirrorOf // "none") == "none") and (.disabled // false) != true)' \
+  jq -e 'any(.[]; ((.name | test("^(HEADLESS-|FALLBACK)")) | not) and ((.mirrorOf // "none") == "none") and (.disabled // false) != true)' \
     <<<"$MONITORS" >/dev/null 2>&1
 }
 
@@ -165,14 +174,14 @@ other_live_output_count() {
   jq -r --arg output "$output" '
     [ .[]
       | select(.name != $output)
-      | select((.name | test("^HEADLESS-")) | not)
+      | select((.name | test("^(HEADLESS-|FALLBACK)")) | not)
       | select((.disabled // false) != true and (.width // 0) > 0 and (.height // 0) > 0 and .dpmsStatus == true)
       | select((.mirrorOf // "none") == "none")
     ] | length' <<<"$MONITORS" 2>/dev/null
 }
 
 external_outputs() {
-  jq -r '.[] | select((.name | test("^(eDP|LVDS|DSI|HEADLESS)-")) | not) | select((.disabled // false) != true) | select((.mirrorOf // "none") == "none") | .name' \
+  jq -r '.[] | select((.name | test("^(eDP|LVDS|DSI|HEADLESS-|FALLBACK)")) | not) | select((.disabled // false) != true) | select((.mirrorOf // "none") == "none") | .name' \
     <<<"$MONITORS" 2>/dev/null
 }
 
@@ -223,14 +232,19 @@ write_state() {
 }
 
 drm_dir() {
-  local output=$1 directory
+  local output=$1 directory status fallback=""
+  # On multi-GPU machines the same connector name can exist on several
+  # cards; only the connected one describes the live display. Prefer it.
   for directory in "$DRM_PATH"/card*-"$output"; do
-    if [[ -d $directory ]]; then
+    [[ -d $directory ]] || continue
+    fallback=${fallback:-$directory}
+    if [[ -r $directory/status ]] && IFS= read -r status <"$directory/status" && [[ $status == "connected" ]]; then
       printf '%s\n' "$directory"
       return 0
     fi
   done
-  return 1
+  [[ -n $fallback ]] || return 1
+  printf '%s\n' "$fallback"
 }
 
 drm_status() {
@@ -489,15 +503,16 @@ probe_power() {
     return 1
   fi
 
-  mark_ddc_ok "$output"
   DDC_DETAIL=$(printf 'D6=0x%02x' "$current")
 
   case $current in
     1)
+      mark_ddc_ok "$output"
       DDC_STATUS=on
       return 0
       ;;
     2 | 3 | 4 | 5)
+      mark_ddc_ok "$output"
       DDC_STATUS=off
       return 0
       ;;
@@ -853,6 +868,7 @@ restore_output() {
       return 1
     fi
     if [[ $DDC_STATUS == "off" ]]; then
+      load_monitors || true
       other=$(other_live_output_count "$output") || other=0
       is_int "$other" || other=0
       if (( other <= 0 )); then
@@ -867,6 +883,7 @@ restore_output() {
     elif [[ $DDC_STATUS == "error" ]] && ddc_failure && ddc_known "$output" \
       && ! resume_grace_active && timeout_failure_sustained "$output"; then
       clear_unreachable "$output"
+      load_monitors || true
       other=$(other_live_output_count "$output") || other=0
       is_int "$other" || other=0
       if (( other <= 0 )); then
@@ -996,10 +1013,20 @@ check_active_output() {
       UNSUPPORTED_NOTIFIED[$output]=0
       ;;
     off)
+      if resume_grace_active; then
+        clear_unreachable "$output"
+        log "resume grace is active; leaving $output enabled while its monitor wakes"
+        return 0
+      fi
       sleep "$CONFIRM_DELAY"
       probe_power "$bus" "$output" || true
       case $DDC_STATUS in
         off)
+          if resume_grace_active; then
+            clear_unreachable "$output"
+            log "resume grace is active; leaving $output enabled while its monitor wakes"
+            return 0
+          fi
           clear_unreachable "$output"
           disable_output "$output" "off"
           ;;
@@ -1160,12 +1187,17 @@ main() {
     exit 0
   fi
 
-  RESUME_UNTIL=$((EPOCHSECONDS + RESUME_GRACE))
-
   if [[ $MODE == "once" ]]; then
+    # Test hook only: lets one-shot scenarios exercise resume-grace paths
+    # without faking a daemon run. Unset in real use.
+    if [[ ${MONITOR_POWER_GUARD_RESUME_UNTIL_OVERRIDE:-} =~ ^[0-9]+$ ]]; then
+      RESUME_UNTIL=$MONITOR_POWER_GUARD_RESUME_UNTIL_OVERRIDE
+    fi
     check_once
     exit $?
   fi
+
+  RESUME_UNTIL=$((EPOCHSECONDS + RESUME_GRACE))
 
   trap 'exit 0' TERM INT
   while true; do

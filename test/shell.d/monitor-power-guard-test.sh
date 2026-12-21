@@ -196,6 +196,7 @@ run_guard() {
     MONITOR_POWER_GUARD_DDC_TIMEOUT="${MONITOR_POWER_GUARD_DDC_TIMEOUT:-1}" \
     MONITOR_POWER_GUARD_DDC_SLEEP="${MONITOR_POWER_GUARD_DDC_SLEEP:-0.1}" \
     MONITOR_POWER_GUARD_RESUME_GRACE="${MONITOR_POWER_GUARD_RESUME_GRACE:-0}" \
+    MONITOR_POWER_GUARD_RESUME_UNTIL_OVERRIDE="${MONITOR_POWER_GUARD_RESUME_UNTIL_OVERRIDE:-}" \
     MONITOR_POWER_GUARD_LOCK_WAIT="${MONITOR_POWER_GUARD_LOCK_WAIT:-2}" \
     PATH="$fake_bin:$ROOT/bin:$PATH" \
     FAKE_MONITORS="$monitors" \
@@ -211,6 +212,7 @@ run_toggle() {
   HOME="$home" \
     XDG_STATE_HOME="$home/.local/state" \
     XDG_RUNTIME_DIR="$run" \
+    OMARCHY_PACKAGED_SYSTEMD_USER_DIR="${OMARCHY_PACKAGED_SYSTEMD_USER_DIR:-$test_tmp/no-packaged-unit}" \
     OMARCHY_PATH="${TEST_OMARCHY_PATH:-$ROOT}" \
     OMARCHY_DRM_PATH="$drm" \
     MONITOR_POWER_GUARD_STATE_DIR="$state" \
@@ -219,6 +221,7 @@ run_toggle() {
     MONITOR_POWER_GUARD_DDC_TIMEOUT="${MONITOR_POWER_GUARD_DDC_TIMEOUT:-1}" \
     MONITOR_POWER_GUARD_DDC_SLEEP="${MONITOR_POWER_GUARD_DDC_SLEEP:-0.1}" \
     MONITOR_POWER_GUARD_RESUME_GRACE="${MONITOR_POWER_GUARD_RESUME_GRACE:-0}" \
+    MONITOR_POWER_GUARD_RESUME_UNTIL_OVERRIDE="${MONITOR_POWER_GUARD_RESUME_UNTIL_OVERRIDE:-}" \
     MONITOR_POWER_GUARD_LOCK_WAIT="${MONITOR_POWER_GUARD_LOCK_WAIT:-2}" \
     PATH="$fake_bin:$ROOT/bin:$PATH" \
     FAKE_MONITORS="$monitors" \
@@ -392,7 +395,7 @@ reset_state
 printf 'VCP D6 SNC x01\n' >"$ddc_sequence"
 run_guard --once >"$guard_log" 2>&1 || fail "guard records a successful DDC read before resume"
 printf 'ERR:timeout\nERR:timeout\nERR:timeout\n' >"$ddc_sequence"
-MONITOR_POWER_GUARD_RESUME_GRACE=5 run_guard --once >"$guard_log" 2>&1 ||
+MONITOR_POWER_GUARD_RESUME_UNTIL_OVERRIDE=$((EPOCHSECONDS + 60)) run_guard --once >"$guard_log" 2>&1 ||
   fail "guard honors resume grace for timeout fallback"
 assert_enabled HDMI-A-1
 assert_state_absent
@@ -720,7 +723,7 @@ run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the re
 set_output HDMI-A-1 false
 printf 'VCP D6 SNC x04\n' >"$ddc_sequence"
 : >"$ddc_counter"
-MONITOR_POWER_GUARD_RESUME_GRACE=5 run_guard --once >"$guard_log" 2>&1 ||
+MONITOR_POWER_GUARD_RESUME_UNTIL_OVERRIDE=$((EPOCHSECONDS + 60)) run_guard --once >"$guard_log" 2>&1 ||
   fail "guard honors resume grace when an enabled output answers off"
 assert_enabled HDMI-A-1
 assert_state_exists
@@ -733,7 +736,7 @@ printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
 run_guard --once >"$guard_log" 2>&1 || fail "guard saves an outage before the restore-off grace test"
 printf 'VCP D6 SNC x01\nVCP D6 SNC x04\n' >"$ddc_sequence"
 : >"$ddc_counter"
-MONITOR_POWER_GUARD_RESUME_GRACE=5 run_guard --once >"$guard_log" 2>&1 ||
+MONITOR_POWER_GUARD_RESUME_UNTIL_OVERRIDE=$((EPOCHSECONDS + 60)) run_guard --once >"$guard_log" 2>&1 ||
   fail "guard honors resume grace when restore verification answers off"
 assert_enabled HDMI-A-1
 assert_state_exists

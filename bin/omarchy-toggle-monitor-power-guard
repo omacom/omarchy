@@ -67,6 +67,12 @@ install_unit() {
   fi
   [[ -n $omarchy_path && -f $source_unit ]] || return 1
   mkdir -p "$(dirname "$user_unit")" || return 1
+  # Install the shipped unit first so it exists even if the checkout
+  # rewrite below ever fails; the rewrite then points it at this tree.
+  install -Dm644 "$source_unit" "$user_unit" || return 1
+  # Install the shipped unit first so it exists even if the checkout
+  # rewrite below ever fails; the rewrite then points it at this tree.
+  install -Dm644 "$source_unit" "$user_unit" || return 1
   temporary=$(mktemp) || return 1
   exec_start="$omarchy_path/bin/omarchy-hyprland-monitor-power-guard"
   exec_start=${exec_start//\\/\\\\}
