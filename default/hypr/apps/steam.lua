@@ -96,10 +96,24 @@ end)
 -- so the blanked Big Picture surface does not cover the game.
 local function follow_if_steam_game(window)
   local class = window.class or ""
+  if o.has_tag(window, "chromium-based-browser") or o.has_tag(window, "firefox-based-browser") or o.has_tag(window, "terminal") then
+    return
+  end
   if class:match("^steam_app_%d+$") or steam_game_id(window.pid) then
     follow_big_picture(window)
   end
 end
 
-hl.on("window.move_to_workspace", follow_if_steam_game)
+local function follow_after_move(window)
+  -- The move event still reports the source workspace. Check again after it lands.
+  if type(hl.timer) == "function" then
+    hl.timer(function()
+      follow_if_steam_game(window)
+    end, { type = "oneshot", timeout = 1 })
+  else
+    follow_if_steam_game(window)
+  end
+end
+
+hl.on("window.move_to_workspace", follow_after_move)
 hl.on("window.fullscreen", follow_if_steam_game)

@@ -346,6 +346,11 @@ local on_move = assert(handlers["window.move_to_workspace"], "steam.lua did not 
 dispatches = {}
 on_move({ class = "steam_app_1426210", pid = game_pid, workspace = { id = 1 } })
 assert(#dispatches == 1 and dispatches[1].kind == "move" and dispatches[1].workspace == "11", "a later workspace move should put the Proton game back on Big Picture")
+
+local on_fullscreen = assert(handlers["window.fullscreen"], "steam.lua did not subscribe to window.fullscreen")
+dispatches = {}
+on_fullscreen({ class = "google-chrome", pid = game_pid, workspace = { id = 1 }, tags = { "chromium-based-browser*" } })
+assert(#dispatches == 0, "a browser launched from a game should not jump to Big Picture")
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"
 
