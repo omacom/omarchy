@@ -421,12 +421,12 @@ function makeLoginCtx(overrides) {
     _loginOutput: '',
     _loginError: '',
     _addingAccount: false,
-    _addAccountPrivate: false,
     _loginInProgress: false,
     _loginUrlOpened: false,
     _preLoginAuthUrl: '',
     _addBridgeOutput: '',
     _addBridgeError: '',
+    _restartAddBridge: false,
     _lastAccountsRefreshMs: 999999,
     actionStatus: '',
     lastError: '',
@@ -454,7 +454,6 @@ function makeLoginCtx(overrides) {
 const addCtx = makeLoginCtx({ accounts: [{ id: 'eb10', selected: true }] })
 addCtx.addAccount()
 assert(addCtx.loginProcess.running && addCtx._addingAccount && addCtx._loginInProgress, 'addAccount starts privileged login process')
-assert(addCtx._addAccountPrivate, 'adding another account uses a private browser window so existing Tailscale cookies are not reused')
 assertDeepEqual(
   addCtx.loginProcess.command,
   ['pkexec', 'tailscale', 'login', '--operator=dhh', '--accept-routes', '--timeout=5m'],
@@ -463,23 +462,26 @@ assertDeepEqual(
 addCtx.openAuthUrlFrom('https://login.tailscale.com/a/new-acct', false)
 assertDeepEqual(
   addCtx.openedUrls,
-  [['omarchy-launch-browser', '--private', 'https://login.tailscale.com/a/new-acct']],
-  'adding another account opens the login URL in a private browser window'
+  [['omarchy-launch-browser', 'https://login.tailscale.com/a/new-acct']],
+  'adding another account opens the login URL in the normal browser window'
 )
 
 const bridgeAddCtx = makeLoginCtx()
 bridgeAddCtx.addBridge()
 assert(bridgeAddCtx.addBridgeProcess.running, 'addBridge starts the tracked addBridgeProcess')
-bridgeAddCtx.actionStatus = ''
+bridgeAddCtx.lastError = ''
 bridgeAddCtx.addBridge()
-assertEqual(bridgeAddCtx.actionStatus, '', 'addBridge ignores duplicate clicks while a bridge sign-in is already running')
+assert(!bridgeAddCtx.addBridgeProcess.running, 'clicking again while a bridge sign-in waits stops the stale attempt')
+bridgeAddCtx.addBridgeStderr.text = 'killed'
+bridgeAddCtx.onAddBridgeExited(1)
+assert(bridgeAddCtx.addBridgeProcess.running, 'a superseded bridge sign-in starts over once the stale attempt exits')
+assertEqual(bridgeAddCtx.lastError, '', 'a superseded bridge sign-in reports no error')
 bridgeAddCtx.addBridgeStderr.text = 'Signing in to bridge a tailnet did not finish.'
 bridgeAddCtx.onAddBridgeExited(1)
 assertEqual(bridgeAddCtx.lastError, 'Signing in to bridge a tailnet did not finish.', 'failed addBridge surfaces command error output')
 
 const firstAddCtx = makeLoginCtx()
 firstAddCtx.addAccount()
-assert(!firstAddCtx._addAccountPrivate, 'adding the first account uses the normal browser window')
 firstAddCtx.openAuthUrlFrom('https://login.tailscale.com/a/first-acct', false)
 assertDeepEqual(
   firstAddCtx.openedUrls,
@@ -810,6 +812,10 @@ cat >"$direct_bin/tailscale" <<'SH'
 if [[ $1 == --socket=* ]]; then
   shift
   if [[ $1 == up ]]; then
+    if [[ ${STUB_BRIDGE_WAIT_UP:-} == 1 ]]; then
+      touch "$HOME/bridge-waiting"
+      exec sleep 60
+    fi
     sleep 0.3
     exit "${STUB_BRIDGE_UP_EXIT:-0}"
   elif [[ $1 == status ]]; then
@@ -828,6 +834,10 @@ SH
 cat >"$direct_bin/systemctl" <<'SH'
 #!/bin/bash
 echo "$*" >>"$HOME/systemctl.log"
+if [[ $1 == --user && $2 == stop && ${STUB_BRIDGE_PAUSE_STOP:-} == 1 ]]; then
+  touch "$HOME/bridge-stopped"
+  while [[ ! -e $HOME/bridge-retry-sent ]]; do sleep 0.05; done
+fi
 if [[ $1 == --user && $2 == enable ]]; then
   unit="${4#omarchy-tailscale-bridge@}"
   unit="${unit%.service}"
@@ -865,17 +875,55 @@ grep -qxF 'TAILNET=37signals.com' "$direct_home/state/omarchy/tailscale-bridges/
   fail "direct bridge add records the discovered tailnet name in env"
 grep -qxF 'MAGICDNS=tail9999.ts.net' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env" ||
   fail "direct bridge add records the discovered MagicDNS suffix in env"
-grep -qF -- '--private https://login.tailscale.com/a/bridge-new' "$direct_home/browser.log" ||
-  fail "direct bridge add opens a private browser window when already signed into a primary tailnet"
+grep -qxF 'https://login.tailscale.com/a/bridge-new' "$direct_home/browser.log" ||
+  fail "direct bridge add opens the sign-in URL in the normal browser"
 grep -qF 'omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
   fail "direct bridge add enables the real bridge service"
 pass "direct bridge add discovers tailnet, promotes state, and starts bridge without touching primary tailnet"
 rm "$direct_home/.gitconfig.lock"
 
-prev_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
 HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
-  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_WAIT_UP=1 \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null &
+waiting_add_pid=$!
+for _ in {1..200}; do
+  [[ -e $direct_home/bridge-waiting ]] && break
+  sleep 0.05
+done
+[[ -e $direct_home/bridge-waiting ]] || fail "first bridge sign-in reached its auth wait"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_JOINED="retry.example" \
   "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null
+if kill -0 "$waiting_add_pid" 2>/dev/null; then
+  kill -TERM "$waiting_add_pid"
+  fail "a new bridge add stops the abandoned sign-in"
+fi
+if wait "$waiting_add_pid"; then
+  fail "the abandoned sign-in exits unsuccessfully"
+fi
+[[ -f $direct_home/state/omarchy/tailscale-bridges/retry.example/tailscaled.state ]] ||
+  fail "the replacement sign-in promotes its own state"
+if compgen -G "$direct_home/state/omarchy/tailscale-bridges/.staging-*" >/dev/null; then
+  fail "retrying a bridge sign-in cleans up its staging directories"
+fi
+pass "direct bridge add supersedes an abandoned sign-in"
+
+prev_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
+: >"$direct_home/systemctl.log"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_PAUSE_STOP=1 \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null &
+bridge_add_pid=$!
+for _ in {1..200}; do
+  [[ -e $direct_home/bridge-stopped ]] && break
+  sleep 0.05
+done
+kill -TERM "$bridge_add_pid" 2>/dev/null || true
+touch "$direct_home/bridge-retry-sent"
+[[ -e $direct_home/bridge-stopped ]] || fail "bridge replacement reached service stop before the retry"
+wait "$bridge_add_pid" || fail "a retry during promotion lets bridge replacement finish"
+grep -qF -- '--user enable --now omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
+  fail "a retry during promotion brings the existing bridge back up"
 next_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
 [[ -n $next_added_by && $next_added_by != "$prev_added_by" ]] ||
   fail "direct bridge add updates ADDED_BY when replacing an existing bridge" "$prev_added_by -> $next_added_by"
