@@ -87,7 +87,22 @@ ShellRoot {
       [function() {
         if (!dockWindow) return
         check(dockWindow.surfaceEdge === "bottom" && dockWindow.width >= dockWindow.screen.width - 80, "bottom dock spans its horizontal edge again: " + dockWindow.width + "x" + dockWindow.height)
-      }, 50]
+
+        // An open dock menu stays open when configuration moves the dock across
+        // orientations rather than being dismissed by the surface remap.
+        dockWindow.settingsMenu = true
+      }, 200],
+      [function() {
+        if (!dockWindow) return
+        check(dockWindow.settingsMenu && dockWindow.menuOpen, "dock settings menu is open before moving: settingsMenu=" + dockWindow.settingsMenu)
+        setPosition("left")
+      }, 400],
+      [function() {
+        if (!dockWindow) return
+        check(dockWindow.surfaceEdge === "left" && dockWindow.settingsMenu && dockWindow.menuOpen, "open dock settings menu stays open across orientation remap: settingsMenu=" + dockWindow.settingsMenu + " menuOpen=" + dockWindow.menuOpen)
+        dockWindow.closeMenu()
+        setPosition("bottom")
+      }, 150]
     ]
     stepper.start()
   }

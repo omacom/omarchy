@@ -413,9 +413,9 @@ PanelWindow {
   }
 
   HyprlandFocusGrab {
-    active: window.menuOpen
+    active: window.menuOpen && window.visible
     windows: [window]
-    onCleared: window.closeMenu()
+    onCleared: if (!window.reanchoring) window.closeMenu()
   }
 
   // A glassy dock stands its icons on a see-through shelf of the theme's

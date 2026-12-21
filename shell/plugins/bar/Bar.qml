@@ -2083,19 +2083,11 @@ Item {
     // protocol error. Unmapping across the orientation flip destroys the old
     // layer surface so the new one commits its new size and anchors together
     // before rendering resumes.
-    function applySurfaceEdge(edge) {
-      var nextVertical = edge === "left" || edge === "right"
-      var remapping = surfaceVertical !== nextVertical && visible
-      if (remapping) reanchoring = true
-      surfaceEdge = edge
-      if (remapping) reanchoring = false
-    }
-
-    function holdSurface() {
+    function holdSurface(updateThickness) {
       var remapping = surfaceVertical !== root.vertical && visible
       if (remapping) reanchoring = true
       surfaceEdge = root.position
-      surfaceThickness = thickness
+      if (updateThickness !== false) surfaceThickness = thickness
       if (remapping) reanchoring = false
     }
 
@@ -2134,7 +2126,7 @@ Item {
     Connections {
       target: root
       function onPositionChanged() {
-        if (!barWindow.presented) barWindow.applySurfaceEdge(root.position)
+        if (!barWindow.presented) barWindow.holdSurface(false)
         else followLater.restart()
       }
       function onBarHiddenChanged() { if (root.barHidden && barWindow.settle !== "") barWindow.finishSettle() }
