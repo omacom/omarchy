@@ -490,7 +490,7 @@ Item {
     return root.localNames.indexOf(name) !== -1 || root.installedNames.indexOf(name) !== -1
   }
 
-  // Installed by the marketplace (its folder carries the .marketplace marker,
+  // Installed by the marketplace (its clone carries the omarchy-marketplace marker,
   // so it is pinned to a validated commit), and the registry has validated a
   // newer commit since. A theme the user cloned, made or installed from a URL
   // has no marker and never qualifies: an update here only ever moves a pinned

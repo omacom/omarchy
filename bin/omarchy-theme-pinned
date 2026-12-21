@@ -23,11 +23,11 @@ esac
 status=1
 
 for theme in ~/.config/omarchy/themes/*; do
-  [[ ! -L $theme && -f $theme/.marketplace ]] || continue
+  [[ ! -L $theme && -f $theme/.git/omarchy-marketplace ]] || continue
 
   case "$mode" in
-  names) jq -r '.name // empty' "$theme/.marketplace" ;;
-  commits) jq -r 'select(.name) | "\(.name)\t\(.commit // "")"' "$theme/.marketplace" ;;
+  names) jq -r '.name // empty' "$theme/.git/omarchy-marketplace" ;;
+  commits) jq -r 'select(.name) | "\(.name)\t\(.commit // "")"' "$theme/.git/omarchy-marketplace" ;;
   *) echo "$theme" ;;
   esac
 

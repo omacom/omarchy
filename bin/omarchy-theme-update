@@ -22,8 +22,8 @@ update_pinned() {
   local entry
   local latest
 
-  name=$(jq -r '.name // empty' "$theme/.marketplace")
-  installed=$(jq -r '.commit // empty' "$theme/.marketplace")
+  name=$(jq -r '.name // empty' "$theme/.git/omarchy-marketplace")
+  installed=$(jq -r '.commit // empty' "$theme/.git/omarchy-marketplace")
 
   # A catalog that cannot be read is not a theme that was delisted. The live
   # entry, not the cached catalog: an install takes the live one, and a cache
@@ -59,8 +59,8 @@ update_pinned() {
   git -C "$theme" checkout --quiet --detach "$latest" || return 1
 
   jq --arg commit "$latest" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    '.commit = $commit | .installed_at = $at' "$theme/.marketplace" >"$theme/.marketplace.new" &&
-    mv -f "$theme/.marketplace.new" "$theme/.marketplace"
+    '.commit = $commit | .installed_at = $at' "$theme/.git/omarchy-marketplace" >"$theme/.git/omarchy-marketplace.new" &&
+    mv -f "$theme/.git/omarchy-marketplace.new" "$theme/.git/omarchy-marketplace"
 
   echo "  ${installed:0:12} -> ${latest:0:12}"
   THEME_MOVED=1
@@ -132,14 +132,14 @@ for theme in "${themes[@]}"; do
   name=$(basename "$theme")
 
   if [[ -n $only ]]; then
-    [[ -f $theme/.marketplace && $(jq -r '.name // empty' "$theme/.marketplace") == "$only" ]] || continue
+    [[ -f $theme/.git/omarchy-marketplace && $(jq -r '.name // empty' "$theme/.git/omarchy-marketplace") == "$only" ]] || continue
     found=1
   fi
 
   echo "Updating: $name"
 
   THEME_MOVED=0
-  if [[ -f $theme/.marketplace ]]; then
+  if [[ -f $theme/.git/omarchy-marketplace ]]; then
     update_pinned "$theme" || failed=1
   else
     update_checkout "$theme"

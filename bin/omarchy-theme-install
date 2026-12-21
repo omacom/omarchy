@@ -111,9 +111,9 @@ pin_theme() {
 }
 
 # Records where the theme came from so omarchy-theme-update can move it to the
-# next validated commit rather than pull a branch it is deliberately not on. The
-# dotfile is never staged by omarchy-theme-set, and git is told to ignore it so
-# the clone still reads as clean.
+# next validated commit rather than pull a branch it is deliberately not on. It
+# lives in .git, where no repository can put a file of its own: one in the
+# working tree could be committed by any theme, URL-installed ones included.
 mark_theme() {
   local path="$1"
   local name="$2"
@@ -123,8 +123,7 @@ mark_theme() {
   jq -n --arg name "$name" --arg repo "$repo" --arg commit "$commit" \
     --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     '{schema_version: 1, name: $name, repo: $repo, commit: $commit, installed_at: $at}' \
-    >"$path/.marketplace"
-  echo ".marketplace" >>"$path/.git/info/exclude"
+    >"$path/.git/omarchy-marketplace"
 }
 
 install_from_catalog() {
@@ -161,7 +160,7 @@ install_from_catalog() {
   # A folder without the marker was not put there by the marketplace: it is a
   # theme the user cloned, made or installed from a URL, and may hold work of
   # theirs. Installing by name replaces only what an earlier install left.
-  if [[ -e $path && ! -f $path/.marketplace ]]; then
+  if [[ -e $path && ! -f $path/.git/omarchy-marketplace ]]; then
     echo "Error: $path is your own copy of this theme, not one the marketplace installed. Remove it first if you want the marketplace's copy: omarchy theme remove $name"
     return 1
   fi

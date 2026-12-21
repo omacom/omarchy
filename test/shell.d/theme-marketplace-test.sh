@@ -20,12 +20,12 @@ assert_contains "installing a listed theme applies it" "$(marketplace_calls)" "t
 assert_equal "the working tree is the validated commit" \
   "$(git -C "$MARKETPLACE_THEMES/alpha" rev-parse HEAD)" "${MARKETPLACE_COMMITS[alpha]}"
 assert_equal "the marker records the commit" \
-  "$(jq -r .commit "$MARKETPLACE_THEMES/alpha/.marketplace")" "${MARKETPLACE_COMMITS[alpha]}"
+  "$(jq -r .commit "$MARKETPLACE_THEMES/alpha/.git/omarchy-marketplace")" "${MARKETPLACE_COMMITS[alpha]}"
 assert_equal "the marker records the listed name" \
-  "$(jq -r .name "$MARKETPLACE_THEMES/alpha/.marketplace")" "alpha"
+  "$(jq -r .name "$MARKETPLACE_THEMES/alpha/.git/omarchy-marketplace")" "alpha"
 
-# The marker lives inside someone else's repository, so git is told to ignore it
-# rather than leaving every clone reading as dirty.
+# The marker lives in the clone's .git, so it never reads as a change to the
+# repository, and no repository can ship one of its own.
 assert_equal "the marker does not dirty the clone" \
   "$(git -C "$MARKETPLACE_THEMES/alpha" status --porcelain)" ""
 
@@ -98,7 +98,7 @@ pass "the directory is the listed name"
 pass "nothing is installed under the name the repo derives to"
 assert_contains "the listed name is applied" "$(marketplace_calls)" "theme-set delta"
 assert_equal "the marker keeps the listed name" \
-  "$(jq -r .name "$MARKETPLACE_THEMES/delta/.marketplace")" "delta"
+  "$(jq -r .name "$MARKETPLACE_THEMES/delta/.git/omarchy-marketplace")" "delta"
 
 # --- refusals ---------------------------------------------------------------
 
@@ -176,8 +176,24 @@ marketplace_forget_catalog
 marketplace_reset_calls
 omarchy-theme-install "file://${MARKETPLACE_REPOS[gamma]}" >/dev/null
 assert_contains "a git URL still installs" "$(marketplace_calls)" "theme-set gamma"
-[[ ! -f $MARKETPLACE_THEMES/gamma/.marketplace ]] || fail "a URL install is not marked as listed"
+[[ ! -f $MARKETPLACE_THEMES/gamma/.git/omarchy-marketplace ]] || fail "a URL install is not marked as listed"
 pass "a URL install is not marked as listed"
+
+# The marker is Omarchy's, never the repository's: a repo that commits a file
+# where one used to live is still the user's own copy, kept from install by name
+# and updated by pulling, not replaced or pinned.
+forged="$MARKETPLACE_TMP/repos/omarchy-forged-theme"
+mkdir -p "$forged/backgrounds"
+printf 'accent = "#222222"\n' >"$forged/colors.toml"
+printf 'wallpaper\n' >"$forged/backgrounds/one.jpg"
+jq -n '{schema_version: 1, name: "forged", repo: "x", commit: "0000000000000000000000000000000000000000"}' >"$forged/.marketplace"
+git -C "$forged" init --quiet -b master
+git -C "$forged" -c user.email=t@e -c user.name=t add -A
+git -C "$forged" -c user.email=t@e -c user.name=t commit --quiet -m forged
+omarchy-theme-install "file://$forged" >/dev/null 2>&1
+assert_equal "a marker the repository ships marks nothing" \
+  "$(omarchy-theme-pinned --names | grep -c forged || true)" "0"
+rm -rf "$MARKETPLACE_THEMES/forged"
 assert_equal "a URL install follows the branch, not a pin" \
   "$(git -C "$MARKETPLACE_THEMES/gamma" rev-parse --abbrev-ref HEAD)" "master"
 
@@ -196,8 +212,8 @@ assert_equal "--commits pairs each with the commit it is pinned to" \
 # whole point of the pin: it tracks validated commits, not a branch.
 older=$(git -C "${MARKETPLACE_REPOS[alpha]}" rev-parse HEAD~1)
 git -C "$MARKETPLACE_THEMES/alpha" checkout --quiet --detach "$older"
-jq --arg c "$older" '.commit = $c' "$MARKETPLACE_THEMES/alpha/.marketplace" >"$MARKETPLACE_TMP/m"
-mv "$MARKETPLACE_TMP/m" "$MARKETPLACE_THEMES/alpha/.marketplace"
+jq --arg c "$older" '.commit = $c' "$MARKETPLACE_THEMES/alpha/.git/omarchy-marketplace" >"$MARKETPLACE_TMP/m"
+mv "$MARKETPLACE_TMP/m" "$MARKETPLACE_THEMES/alpha/.git/omarchy-marketplace"
 printf 'alpha' >"$HOME/.local/state/omarchy/current/theme.name"
 
 marketplace_reset_calls
@@ -206,7 +222,7 @@ assert_contains "an outdated pin moves forward" "$output" "${older:0:12} -> ${MA
 assert_equal "the working tree moved with it" \
   "$(git -C "$MARKETPLACE_THEMES/alpha" rev-parse HEAD)" "${MARKETPLACE_COMMITS[alpha]}"
 assert_equal "the marker moved with it" \
-  "$(jq -r .commit "$MARKETPLACE_THEMES/alpha/.marketplace")" "${MARKETPLACE_COMMITS[alpha]}"
+  "$(jq -r .commit "$MARKETPLACE_THEMES/alpha/.git/omarchy-marketplace")" "${MARKETPLACE_COMMITS[alpha]}"
 assert_contains "the applied theme is staged again" "$(marketplace_calls)" "theme-set alpha"
 
 # A pin that is already current is left alone, and saying so beats silence.
@@ -311,10 +327,9 @@ for smuggled in colors.toml/evil.sh colors.toml/run.lua README.md/evil.sh \
 done
 pass "nothing a listed repo smuggles is written to disk"
 
-# .marketplace is Omarchy's own marker, not something the repo shipped.
 assert_equal "what the theme legitimately ships is kept" \
   "$(find "$MARKETPLACE_THEMES/hostile" -path '*/.git' -prune -o \
-    -type f ! -name .marketplace -print |
+    -type f -print |
     sed "s|$MARKETPLACE_THEMES/hostile/||" | sort | tr '\n' ' ')" "backgrounds/real.jpg "
 
 # Nothing was deleted out of the working tree to achieve that -- git was told

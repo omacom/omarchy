@@ -88,7 +88,7 @@ field "Commit" "${commit:0:12}"
 # differ, and the marker is what omarchy-theme-update goes by.
 mapfile -t pinned < <(omarchy-theme-pinned || true)
 for dir in "${pinned[@]}"; do
-  here=$(jq -r --arg name "$slug" 'select(.name == $name) | .commit // ""' "$dir/.marketplace")
+  here=$(jq -r --arg name "$slug" 'select(.name == $name) | .commit // ""' "$dir/.git/omarchy-marketplace")
   [[ -n $here ]] || continue
 
   if [[ $here == "$commit" ]]; then
