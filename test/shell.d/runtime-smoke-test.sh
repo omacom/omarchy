@@ -261,6 +261,18 @@ Item {
       return JSON.stringify(root.barConfig || {})
     }
 
+    // A cloned bar's bell reaches the notifications service through this
+    // proxy, as the built-in bar's reaches the service itself.
+    function probeBellProxy(): string {
+      var service = root.shell
+        ? root.shell.firstPartyServiceFor("omarchy.notifications") : null
+      return JSON.stringify({
+        reachable: !!service,
+        recent: service && typeof service.toggleRecent === "function" ? service.toggleRecent() : "missing",
+        again: service && typeof service.toggleRecent === "function" ? service.toggleRecent() : "missing"
+      })
+    }
+
     function probeMediaProxy(): string {
       var service = root.shell
         ? root.shell.firstPartyServiceFor("omarchy.media") : null
@@ -890,6 +902,12 @@ scratch_ipc shell hideAll >/dev/null
 [[ $(scratch_ipc acme-review-bar trayVisible) == "closed" ]] ||
   fail_with_log "close-all dismisses tray popups in replacement bars"
 pass "close-all dismisses tray popups in replacement bars"
+
+bell_proxy_probe=$(scratch_ipc acme-review-bar probeBellProxy)
+jq -e '.reachable == true and .recent == "shown" and .again == "hidden"' <<<"$bell_proxy_probe" >/dev/null || {
+  printf 'Replacement-bar bell proxy probe: %s\n' "$bell_proxy_probe" >&2
+  fail_with_log "a replacement bar's bell brings back recent notifications and puts them away"
+}
 
 media_proxy_probe=$(scratch_ipc acme-review-bar probeMediaProxy)
 jq -e '.reachable == true and .enabled == true' <<<"$media_proxy_probe" >/dev/null || {

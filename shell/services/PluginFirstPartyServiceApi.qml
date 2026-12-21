@@ -18,6 +18,7 @@ QtObject {
   property var _setIdleEnabled: null
   property var _setNightlight: null
   property var _setDoNotDisturb: null
+  property var _toggleRecent: null
   property var _runAction: null
   property var _playerKey: null
   property var _selectPlayer: null
@@ -33,6 +34,11 @@ QtObject {
 
   function setDoNotDisturb(value) {
     if (serviceId === "omarchy.notifications" && _setDoNotDisturb) _setDoNotDisturb(!!value)
+  }
+
+  // The bell's click: the last few notifications come back, or go again.
+  function toggleRecent() {
+    return serviceId === "omarchy.notifications" && _toggleRecent ? String(_toggleRecent() || "") : ""
   }
 
   function runAction(action, showFeedback, playerId) {
