@@ -243,6 +243,7 @@ QML_DISPLAY_PROPERTY = re.compile(
     r'^\s*(?:readonly\s+)?(?:property\s+\w+\s+)?[A-Za-z]*(?:[tT]ext|[lL]abel|[tT]itle|[tT]ooltip|[pP]laceholder|[hH]eading|[mM]essage|[hH]int|[cC]aption|[sS]ubtitle)\s*:'
 )
 QML_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
+QML_DATE_PATTERN_KEY = re.compile(r'I18n\.formatDatePattern\(\s*"[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+"\s*\)')
 # A bare element of a string list, like a rotating hero phrase.
 QML_LIST_ITEM = re.compile(r'^\s*"([A-Z][a-z][^"]*\s[^"]*)",?\s*$')
 # Marks a line whose English must stay as-is (an IPC or stored value).
@@ -285,7 +286,8 @@ def scan_candidates(root):
             if re.search(r"I18n\.tn?\(", line) or IGNORE_MARK in line or line.lstrip().startswith("//"):
                 continue
             if QML_DISPLAY_PROPERTY.match(line):
-                for match in QML_STRING.finditer(line.split("//")[0]):
+                expression = QML_DATE_PATTERN_KEY.sub("", line.split("//")[0])
+                for match in QML_STRING.finditer(expression):
                     consider("qml", rel, lineno, match.group(1))
             elif match := QML_LIST_ITEM.match(line):
                 consider("qml", rel, lineno, match.group(1))

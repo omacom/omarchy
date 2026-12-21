@@ -46,10 +46,10 @@ QtObject {
     return registry[language] ? language : root.language
   }
 
-  function formatDatePattern(key, fallback) {
+  function formatDatePattern(key) {
     var value = root.formatStrings[key]
     if (typeof value === "string" && value.length > 0) return value
-    return fallback !== undefined ? fallback : key
+    return root.englishStrings[key] || key
   }
 
   function formatDateNumber(value) {

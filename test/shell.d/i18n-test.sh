@@ -612,6 +612,7 @@ cat >"$fix/shell/Panel.qml" <<'QML'
 Item {
   activeTooltipText: "Allow notifications"
   leftLabel: busy ? "Working" : "Ready now"
+  dateLabel: Commons.I18n.formatDatePattern("clock.dayMonthFormat") + "Show details"
   readonly property var phrases: [
     "Hoarding joules",
     "Braiding packets"
@@ -621,7 +622,7 @@ Item {
 }
 QML
 scan_strings=$(python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" extract-scan | jq -c '[.candidates[].string]')
-assert_bash_equal "$scan_strings" '["Allow notifications","Working","Ready now","Hoarding joules","Braiding packets"]' "extract-scan catches any display property, ternaries, and phrase lists"
+assert_bash_equal "$scan_strings" '["Allow notifications","Working","Ready now","Show details","Hoarding joules","Braiding packets"]' "extract-scan catches display literals beside catalog keys, in ternaries, and in phrase lists"
 
 # Collect trusts nothing from a runner: a sidecar naming another locale is
 # rejected, while an empty patch with a truthful sidecar still advances
