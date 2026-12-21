@@ -8,8 +8,12 @@ import qs.Ui
 import "ThemeCatalog.js" as ThemeCatalog
 
 // A wall of theme previews with the selected one written out beside it. The
-// catalog, the previews, the install and the switch are all omarchy-theme-*
-// commands; this only draws them and says how each one went.
+// catalog, the previews, the install, the update and the switch are all
+// omarchy-theme-* commands; this only draws them and says how each one went.
+//
+// omarchy-theme-browse opens it, and hands its flags over as the payload:
+// '{"light":true,"search":"dune"}', '{"search":"#ff8800"}' for a colour or
+// '{"collection":"winter"}'.
 Item {
   id: root
 
@@ -19,7 +23,16 @@ Item {
 
   property bool opened: false
   property var filters: ThemeCatalog.emptyFilters()
-  property string sort: "featured"
+  property string sort: "stars"
+  // A colour search reads closest first until another order is picked; a new
+  // colour puts it back.
+  property bool byCloseness: true
+  readonly property string activeSort: searchColor && byCloseness ? "closest" : sort
+  readonly property var sortChoices: (searchColor ? ["closest"] : []).concat(ThemeCatalog.SORTS)
+  property bool sortMenuOpen: false
+  property real sortMenuX: 0
+  property real sortMenuY: 0
+  onSearchColorChanged: byCloseness = true
   property int selectedIndex: 0
   // A still pointer gets hover events whenever tiles move under it, and each
   // would steal the selection from the arrow keys. Only real movement claims
@@ -30,7 +43,7 @@ Item {
   property string loadError: ""
 
   // A refresh that redraws the same grid looks like a key that did nothing, so
-  // the footer says what it is doing and then what came of it.
+  // a note over the grid says what it is doing and then what came of it.
   property bool refreshing: false
   property string statusMessage: ""
   property string generatedAt: ""
@@ -38,7 +51,16 @@ Item {
 
   property var themes: []
   property var filtered: []
+  // The curators' collections that are in season, from the same catalog.
+  property var collections: []
+  property var collectionCounts: ({})
+  readonly property var currentCollection: ThemeCatalog.collectionBySlug(collections, filters.collection)
+  // The colour the search asks for, "#rrggbb", when it asks for one.
+  readonly property string searchColor: ThemeCatalog.searchColor(filters.search)
   property var installedNames: []
+  // The commit each marketplace theme is pinned to, by its listed name, so a
+  // theme the registry has validated a newer commit of can offer an update.
+  property var installedCommits: ({})
   // Every theme folder there is, the marketplace's and the user's own alike. A
   // folder without the marketplace's marker is the user's own copy: it can be
   // used, but the browser never installs over it or removes it.
@@ -50,6 +72,15 @@ Item {
   // revision counter instead.
   property var previewPaths: ({})
   property int previewRevision: 0
+  // Tiles already asked for since the catalog was last read, by name and
+  // commit, so a tile that could not be fetched is not asked for on every
+  // scroll.
+  property var tilesAsked: ({})
+  property bool tilesWanted: false
+  // When the catalog in memory was read. The browser stays loaded between
+  // opens, so one read a moment ago is shown again rather than read again.
+  property double catalogReadAt: 0
+  readonly property int catalogKeepMs: 15 * 60 * 1000
 
   // One install, switch or removal at a time; the pane shows which theme it is
   // for, so moving the selection meanwhile does not lose track of it.
@@ -79,7 +110,8 @@ Item {
   readonly property int innerRadius: Math.max(2, cornerRadius - 2)
   property string fontFamily: Style.font.menuFamily
 
-  // Nerd Font glyphs: search, refresh, close, star, check.
+  // Nerd Font glyphs: search, refresh, close, star, check, shuffle.
+  readonly property string glyphShuffle: "\uf074"
   readonly property string glyphSearch: ""
   readonly property string glyphRefresh: ""
   readonly property string glyphClose: ""
@@ -127,16 +159,14 @@ Item {
   ]
   readonly property string mode: filters.dark ? "dark" : filters.light ? "light" : "all"
 
-  readonly property var shortcutHints: [
-    { keys: I18n.t("themeBrowser.keyType"), action: I18n.t("themeBrowser.hintSearch") },
-    { keys: "↑ ↓ ← →", action: I18n.t("themeBrowser.hintMove") },
-    { keys: "Enter", action: I18n.t("themeBrowser.hintPrimary") },
-    { keys: "Ctrl+O", action: I18n.t("themeBrowser.hintOpenPage") },
-    { keys: "Ctrl+S", action: I18n.t("themeBrowser.hintSort") },
-    { keys: "Alt+1–5", action: I18n.t("themeBrowser.hintFilters") },
-    { keys: "Ctrl+R", action: I18n.t("themeBrowser.hintRefresh") },
-    { keys: "Esc", action: I18n.t("themeBrowser.hintClose") }
-  ]
+  // On a narrow card the chips along the top drop their counts, and narrower
+  // still they take a row of their own under the search, so the search field
+  // never shrinks to nothing.
+  readonly property int contentWidth: cardWidth - contentMargin * 2
+  readonly property bool compact: cardWidth < Style.space(1500)
+  readonly property int searchRoom: contentWidth - titleBlock.width - controls.width
+    - Style.spacing.huge - Style.spacing.xxl
+  readonly property bool stacked: searchRoom < Style.space(320)
 
   readonly property var current: selectedIndex >= 0 && selectedIndex < filtered.length
     ? filtered[selectedIndex] : null
@@ -148,6 +178,14 @@ Item {
     if (activeName === current.name) return "inUse"
     if (isInstalled(current.name)) return "installed"
     return "available"
+  }
+
+  // The Alt+number that flips a filter, for its tooltip; "" when it has none.
+  function toggleKeys(key) {
+    for (var i = 0; i < ThemeCatalog.TOGGLES.length; i++) {
+      if (ThemeCatalog.TOGGLES[i].key === key) return "Alt+" + (i + 1)
+    }
+    return ""
   }
 
   function pointerMovedTo(x, y) {
@@ -168,6 +206,7 @@ Item {
     root.opened = true
     root.filters = ThemeCatalog.filtersFromPayload(payload)
     root.selectedIndex = 0
+    root.sortMenuOpen = false
     root.lastPointerX = -1
     root.lastPointerY = -1
     root.loadError = ""
@@ -200,6 +239,15 @@ Item {
       root.catalogWarning = ""
       root.statusMessage = I18n.t("themeBrowser.refreshing")
       statusTimer.stop()
+    } else if (root.themes.length > 0 && !catalogProc.running
+        && Date.now() - root.catalogReadAt < root.catalogKeepMs) {
+      // The catalog read a few minutes ago is still the catalog: the registry
+      // rebuilds every six hours. Only what is installed is asked again.
+      root.loading = false
+      root.rebuild()
+      root.scrollToSelection()
+      root.requestTiles()
+      return
     }
 
     // The full catalog: it carries the description, licence and dates the
@@ -212,9 +260,13 @@ Item {
   function loadCatalog(raw) {
     var previous = root.generatedAt
 
-    root.themes = ThemeCatalog.parseCatalog(raw)
-    root.generatedAt = ThemeCatalog.generatedAt(raw)
+    var doc = ThemeCatalog.readCatalog(raw)
+    root.themes = ThemeCatalog.parseCatalog(doc)
+    root.collections = ThemeCatalog.parseCollections(doc)
+    root.generatedAt = ThemeCatalog.generatedAt(doc)
     root.loading = false
+    root.catalogReadAt = Date.now()
+    root.tilesAsked = ({})
 
     if (root.themes.length === 0) {
       root.loadError = I18n.t("themeBrowser.unreadable")
@@ -266,9 +318,10 @@ Item {
   }
 
   function rebuild() {
+    searchTimer.stop()
     var previous = root.current ? root.current.name : ""
     var before = root.selectedIndex
-    root.filtered = ThemeCatalog.filterThemes(root.themes, root.filters, root.localNames, undefined, root.sort)
+    root.filtered = ThemeCatalog.filterThemes(root.themes, root.filters, root.localNames, undefined, root.activeSort, root.collections)
     root.recount()
 
     // Keep the selection on the same theme when it survived the change.
@@ -284,21 +337,13 @@ Item {
     // The catalog and the installed list arrive separately; a rebuild from the
     // second must not scroll the grid out from under the reader.
     if (root.selectedIndex !== before) root.scrollToSelection()
+    tileTimer.restart()
   }
 
   function recount() {
-    function count(patch) {
-      return ThemeCatalog.countWith(root.themes, root.filters, root.localNames, patch)
-    }
-
-    root.counts = {
-      all: count({ dark: false, light: false }),
-      dark: count({ dark: true, light: false }),
-      light: count({ dark: false, light: true }),
-      featured: count({ featured: true }),
-      onlyNew: count({ onlyNew: true }),
-      installed: count({ installed: true })
-    }
+    var c = ThemeCatalog.counts(root.themes, root.filters, root.localNames, undefined, root.collections)
+    root.collectionCounts = c.collections
+    root.counts = c
   }
 
   function scrollToSelection() {
@@ -307,14 +352,42 @@ Item {
     })
   }
 
-  // Tiles are asked for in one batch and land as they arrive; the large preview
-  // is only fetched for the theme being read.
+  // Only the tiles on screen, and a few rows either side for the scroll that
+  // comes next, are asked for: a catalog of hundreds would otherwise download
+  // every preview the first time it opens and stat every one each time after.
+  // One batch runs at a time; what scrolls into view meanwhile waits for it.
   function requestTiles() {
+    if (!root.opened || root.filtered.length === 0) return
+    if (tileProc.running) {
+      root.tilesWanted = true
+      return
+    }
+
+    var rows = Math.max(3, Math.ceil(grid.height / root.cellHeight))
+    var firstRow = Math.max(0, Math.floor(grid.contentY / root.cellHeight) - 2)
+    var first = firstRow * root.columns
+    var last = Math.min(root.filtered.length, (firstRow + rows + 6) * root.columns)
     var names = []
-    for (var i = 0; i < root.themes.length; i++) names.push(root.themes[i].name)
+
+    for (var i = first; i < last; i++) {
+      var theme = root.filtered[i]
+      var key = theme.name + "@" + theme.commit
+      if (root.tilesAsked[key]) continue
+      root.tilesAsked[key] = true
+      names.push(theme.name)
+    }
+
+    root.tilesWanted = false
     if (names.length === 0) return
     tileProc.command = [root.omarchyPath + "/bin/omarchy-theme-catalog", "--previews", "--size", "480"].concat(names)
     tileProc.running = true
+  }
+
+  // A scroll or a keystroke asks once it settles, not at every step of it.
+  Timer {
+    id: tileTimer
+    interval: 60
+    onTriggered: root.requestTiles()
   }
 
   // The large preview is held per theme, and a theme that moved to a new
@@ -335,7 +408,15 @@ Item {
     var parts = String(line || "").split("\t")
     if (parts.length < 2 || !parts[0]) return
     root.previewPaths[prefix + parts[0]] = "file://" + parts[1]
-    root.previewRevision++
+    previewFlush.start()
+  }
+
+  // Previews land a line at a time, and every tile's picture hangs off the
+  // revision: one bump for a burst of them, not one each.
+  Timer {
+    id: previewFlush
+    interval: 40
+    onTriggered: root.previewRevision++
   }
 
   function tileFor(name) {
@@ -391,16 +472,48 @@ Item {
     return root.localNames.indexOf(name) !== -1 || root.installedNames.indexOf(name) !== -1
   }
 
+  // Installed by the marketplace (its folder carries the .marketplace marker,
+  // so it is pinned to a validated commit), and the registry has validated a
+  // newer commit since. A theme the user cloned, made or installed from a URL
+  // has no marker and never qualifies: an update here only ever moves a pinned
+  // theme to another validated commit, which is what omarchy-theme-update does
+  // for the one theme it is handed.
+  function isOutdated(theme) {
+    if (!theme || !theme.commit) return false
+    if (root.installedNames.indexOf(theme.name) === -1) return false
+    var pinned = root.installedCommits[theme.name]
+    return pinned !== undefined && pinned !== "" && pinned !== theme.commit
+  }
+
+  function canUpdate() {
+    return (root.currentState === "installed" || root.currentState === "inUse")
+      && root.isOutdated(root.current)
+  }
+
   function isOwnCopy(name) {
     return root.localNames.indexOf(name) !== -1 && root.installedNames.indexOf(name) === -1
   }
 
-  function setSearch(next) {
+  // Typing shows in the field at once and filters a moment after the last
+  // key, so a fast typist pays for one pass over the catalog, not one a letter.
+  function setSearch(next, typing) {
     var filters = {}
     for (var key in root.filters) filters[key] = root.filters[key]
     filters.search = next
     root.filters = filters
-    root.rebuild()
+    if (typing === true) searchTimer.restart()
+    else root.rebuild()
+  }
+
+  Timer {
+    id: searchTimer
+    interval: 35
+    onTriggered: root.rebuild()
+  }
+
+  // Whatever is acted on has to be what the search now says.
+  function settle() {
+    if (searchTimer.running) root.rebuild()
   }
 
   function applyToggle(key) {
@@ -417,10 +530,62 @@ Item {
     root.rebuild()
   }
 
-  function cycleSort() {
-    root.sort = ThemeCatalog.nextSort(root.sort)
+  function setCollection(slug) {
+    var filters = {}
+    for (var key in root.filters) filters[key] = root.filters[key]
+    filters.collection = slug
+    root.filters = filters
     root.rebuild()
     root.scrollToSelection()
+  }
+
+  function cycleCollection(delta) {
+    if (root.collections.length === 0) return
+    root.setCollection(ThemeCatalog.nextCollection(root.collections, root.filters.collection, delta))
+  }
+
+  // Themes coloured like this one: its accent goes into the search, where it
+  // can be read, edited and cleared like any other.
+  function searchByColor(color) {
+    var hex = ThemeCatalog.parseHex(color)
+    if (!hex) return
+    root.setSearch(hex)
+    root.scrollToSelection()
+  }
+
+  // Everything this artist has listed: their name goes into the search.
+  function searchByArtist() {
+    root.settle()
+    if (!root.current || !root.current.artist) return
+    root.setSearch(root.current.artist)
+    root.scrollToSelection()
+  }
+
+  // Somewhere else in what is showing, for when nothing in particular is wanted.
+  function surprise() {
+    root.settle()
+    var count = root.filtered.length
+    if (count < 2) return
+    var pick = Math.floor(Math.random() * (count - 1))
+    if (pick >= root.selectedIndex) pick++
+    root.move(pick - root.selectedIndex, false)
+  }
+
+  function pickSort(key) {
+    root.sortMenuOpen = false
+    if (key === "closest") {
+      root.byCloseness = true
+    } else {
+      root.byCloseness = false
+      root.sort = key
+    }
+    root.rebuild()
+    root.scrollToSelection()
+  }
+
+  function cycleSort() {
+    var choices = root.sortChoices
+    root.pickSort(choices[(choices.indexOf(root.activeSort) + 1) % choices.length])
   }
 
   function clearFilters() {
@@ -443,6 +608,7 @@ Item {
   // Enter and the main button: install a theme that is not here yet, switch to
   // one that is, and do nothing for the one already in use.
   function primaryAction() {
+    root.settle()
     if (root.currentState === "available") root.runOnCurrent("install")
     else if (root.currentState === "installed") root.runOnCurrent("use")
   }
@@ -452,6 +618,7 @@ Item {
 
     var commands = {
       install: "omarchy-theme-install",
+      update: "omarchy-theme-update",
       use: "omarchy-theme-set",
       remove: "omarchy-theme-remove"
     }
@@ -476,10 +643,12 @@ Item {
 
     if (exitCode === 0) {
       if (kind === "install") root.showStatus(I18n.t("themeBrowser.installedStatus").arg(title))
+      else if (kind === "update") root.showStatus(I18n.t("themeBrowser.updatedStatus").arg(title))
       return
     }
 
     if (kind === "install") root.showStatus(I18n.t("themeBrowser.installFailed").arg(title))
+    else if (kind === "update") root.showStatus(I18n.t("themeBrowser.updateFailed").arg(title))
     else if (kind === "use") root.showStatus(I18n.t("themeBrowser.useFailed").arg(title))
     else root.showStatus(I18n.t("themeBrowser.removeFailed").arg(title))
   }
@@ -524,19 +693,29 @@ Item {
 
   Process {
     id: installedProc
-    command: [root.omarchyPath + "/bin/omarchy-theme-pinned", "--names"]
+    command: [root.omarchyPath + "/bin/omarchy-theme-pinned", "--commits"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var names = String(text || "").trim()
-        root.installedNames = names ? names.split("\n") : []
+        var lines = String(text || "").trim()
+        var names = []
+        var commits = {}
+        var rows = lines ? lines.split("\n") : []
+        for (var i = 0; i < rows.length; i++) {
+          var parts = rows[i].split("\t")
+          if (!parts[0]) continue
+          names.push(parts[0])
+          commits[parts[0]] = parts[1] || ""
+        }
+        root.installedNames = names
+        root.installedCommits = commits
         if (root.themes.length > 0) root.rebuild()
       }
     }
   }
 
-  // Install, switch and remove run here rather than in a terminal, so the
-  // browser stays open and shows each step. Nothing may stop to ask: git is
+  // Install, update, switch and remove run here rather than in a terminal, so
+  // the browser stays open and shows each step. Nothing may stop to ask: git is
   // told not to prompt, and a theme named on the command line skips gum.
   Process {
     id: actionProc
@@ -546,6 +725,7 @@ Item {
 
   Process {
     id: tileProc
+    onExited: if (root.tilesWanted) tileTimer.restart()
     stdout: SplitParser {
       onRead: function(line) { root.notePreview(line, "tile:") }
     }
@@ -606,11 +786,23 @@ Item {
             if (slot >= 0 && slot < ThemeCatalog.TOGGLES.length) root.applyToggle(ThemeCatalog.TOGGLES[slot].key)
             else return
           } else if (event.key === Qt.Key_Escape) {
-            if (root.filters.search) root.setSearch("")
+            if (root.sortMenuOpen) root.sortMenuOpen = false
+            else if (root.filters.search) root.setSearch("")
             else if (ThemeCatalog.activeCount(root.filters) > 0) root.clearFilters()
             else root.dismiss()
+          } else if (event.key === Qt.Key_Tab) {
+            root.cycleCollection(1)
+          } else if (event.key === Qt.Key_Backtab) {
+            root.cycleCollection(-1)
+          } else if (event.key === Qt.Key_L && (event.modifiers & Qt.ControlModifier)) {
+            root.settle()
+            if (root.current) root.searchByColor(root.current.accent)
+          } else if (event.key === Qt.Key_B && (event.modifiers & Qt.ControlModifier)) {
+            root.searchByArtist()
+          } else if (event.key === Qt.Key_G && (event.modifiers & Qt.ControlModifier)) {
+            root.surprise()
           } else if (Util.editsFilter(event, root.filters.search)) {
-            root.setSearch(Util.editedFilter(event, root.filters.search))
+            root.setSearch(Util.editedFilter(event, root.filters.search), true)
           } else if (Util.readingKey(event) === Qt.Key_Left) {
             root.move(-1, true)
           } else if (Util.readingKey(event) === Qt.Key_Right) {
@@ -631,12 +823,14 @@ Item {
             root.primaryAction()
           } else if (event.key === Qt.Key_O && (event.modifiers & Qt.ControlModifier)) {
             root.openThemePage()
+          } else if (event.key === Qt.Key_U && (event.modifiers & Qt.ControlModifier)) {
+            if (root.canUpdate()) root.runOnCurrent("update")
           } else if (event.key === Qt.Key_S && (event.modifiers & Qt.ControlModifier)) {
             root.cycleSort()
           } else if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
             root.refresh(true)
           } else if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
-            root.setSearch(root.filters.search + event.text)
+            root.setSearch(root.filters.search + event.text, true)
           } else {
             return
           }
@@ -654,32 +848,34 @@ Item {
 
         // ------------------------------------------------------------ header
         Item {
+          id: headerBar
           width: parent.width
-          height: root.headerHeight
+          height: root.stacked ? root.headerHeight + root.contentSpacing + root.controlHeight : root.headerHeight
 
-          Column {
+          Row {
             id: titleBlock
             anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.spacing.xs
+            y: Math.round((root.headerHeight - height) / 2)
+            spacing: Style.spacing.lg
+
+            // Omarchy's mark, from the font the shell's own menu button uses.
+            Text {
+              textFormat: Text.PlainText
+              anchors.verticalCenter: parent.verticalCenter
+              text: "\ue900"
+              color: root.foreground
+              font.family: "omarchy"
+              font.pixelSize: Style.font.heading
+            }
 
             Text {
               textFormat: Text.PlainText
+              anchors.verticalCenter: parent.verticalCenter
               text: I18n.t("themeBrowser.title")
               color: root.foreground
               font.family: root.fontFamily
               font.pixelSize: Style.font.heading
               font.bold: true
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              text: I18n.tn("themeBrowser.countOf", root.themes.length)
-                .arg(I18n.formatNumber(root.filtered.length)).arg(I18n.formatNumber(root.themes.length))
-              color: root.foreground
-              opacity: 0.6
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.bodySmall
             }
           }
 
@@ -689,9 +885,9 @@ Item {
             id: searchField
             anchors.left: titleBlock.right
             anchors.leftMargin: Style.spacing.huge
-            anchors.right: controls.left
-            anchors.rightMargin: Style.spacing.xxl
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.right: root.stacked ? parent.right : controls.left
+            anchors.rightMargin: root.stacked ? 0 : Style.spacing.xxl
+            y: Math.round((root.headerHeight - height) / 2)
             height: root.controlHeight
             radius: root.innerRadius
             color: root.fieldBackground
@@ -717,7 +913,8 @@ Item {
               anchors.left: searchGlyph.right
               anchors.leftMargin: Style.spacing.lg
               anchors.verticalCenter: parent.verticalCenter
-              width: Math.min(implicitWidth, parent.width - searchGlyph.width - Style.spacing.xl * 3)
+              width: Math.min(implicitWidth, parent.width - searchGlyph.width - Style.spacing.xl * 3
+                - (searchSwatch.visible ? searchSwatch.width + Style.spacing.xl : 0))
               text: root.filters.search || I18n.t("themeBrowser.searchPlaceholder")
               color: root.foreground
               opacity: root.filters.search ? 1 : 0.55
@@ -735,12 +932,28 @@ Item {
               height: Style.font.subtitle + Style.spacing.xs
               color: root.accent
             }
+
+            // The colour being searched for, so a hex code can be seen.
+            Rectangle {
+              id: searchSwatch
+              visible: root.searchColor !== ""
+              anchors.right: parent.right
+              anchors.rightMargin: Style.spacing.lg
+              anchors.verticalCenter: parent.verticalCenter
+              height: parent.height - Style.spacing.lg * 2
+              width: height * 2
+              radius: root.innerRadius
+              color: root.searchColor || "transparent"
+              border.width: 1
+              border.color: root.hairline
+            }
           }
 
           Row {
             id: controls
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            y: root.stacked ? root.headerHeight + root.contentSpacing
+              : Math.round((root.headerHeight - height) / 2)
             spacing: Style.spacing.md
 
             // All, Dark and Light are one choice, so one control.
@@ -765,7 +978,8 @@ Item {
 
                     height: root.controlHeight - Style.spacing.xs * 2
                     label: modelData.label
-                    count: root.counts[modelData.key]
+                    tip: root.toggleKeys(modelData.key)
+                    count: root.compact ? undefined : root.counts[modelData.key]
                     active: root.mode === modelData.key
                     outlined: false
                     onPicked: root.setMode(modelData.key)
@@ -775,7 +989,7 @@ Item {
             }
 
             Repeater {
-              model: ["featured", "onlyNew", "installed"]
+              model: ["featured", "onlyNew", "installed", "video"]
 
               Chip {
                 required property string modelData
@@ -783,25 +997,44 @@ Item {
                 height: root.controlHeight
                 glyph: modelData === "featured" ? root.glyphStar : ""
                 label: ThemeCatalog.toggleLabel(modelData, I18n.t)
-                count: root.counts[modelData]
+                tip: modelData === "video" ? I18n.t("themeBrowser.tipVideo").arg(root.toggleKeys(modelData))
+                  : root.toggleKeys(modelData)
+                count: root.compact ? undefined : root.counts[modelData]
                 active: root.filters[modelData] === true
                 onPicked: root.applyToggle(modelData)
               }
             }
 
+            // The orders drop down under it; Ctrl+S steps through them.
             Chip {
+              id: sortChip
               height: root.controlHeight
-              label: I18n.t("themeBrowser.sortBy").arg(ThemeCatalog.sortLabel(root.sort, I18n.t))
-              onPicked: root.cycleSort()
+              label: I18n.t("themeBrowser.sortBy").arg(ThemeCatalog.sortLabel(root.activeSort, I18n.t))
+              active: root.sortMenuOpen
+              tip: root.sortMenuOpen ? "" : I18n.t("themeBrowser.tipSort").arg("Ctrl+S")
+              onPicked: {
+                var corner = sortChip.mapToItem(card, 0, sortChip.height)
+                root.sortMenuX = corner.x
+                root.sortMenuY = corner.y + Style.spacing.sm
+                root.sortMenuOpen = !root.sortMenuOpen
+              }
+            }
+
+            IconButton {
+              glyph: root.glyphShuffle
+              tip: I18n.t("themeBrowser.tipSurprise").arg("Ctrl+G")
+              onPicked: root.surprise()
             }
 
             IconButton {
               glyph: root.glyphRefresh
+              tip: I18n.t("themeBrowser.tipRefresh").arg("Ctrl+R")
               onPicked: root.refresh(true)
             }
 
             IconButton {
               glyph: root.glyphClose
+              tip: I18n.t("themeBrowser.tipClose").arg("Esc")
               onPicked: root.dismiss()
             }
           }
@@ -813,10 +1046,66 @@ Item {
           color: root.hairline
         }
 
+        // ------------------------------------------------------- collections
+        Item {
+          id: collectionBar
+          width: parent.width
+          height: root.controlHeight
+          visible: root.collections.length > 0
+
+          Row {
+            id: collectionChips
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.spacing.md
+
+            Chip {
+              height: root.controlHeight
+              label: I18n.t("themeBrowser.collectionAll")
+              tip: I18n.t("themeBrowser.tipCollections").arg("Tab").arg("Shift+Tab")
+              count: root.collectionCounts[""]
+              active: root.filters.collection === ""
+              onPicked: root.setCollection("")
+            }
+
+            Repeater {
+              model: root.collections
+
+              Chip {
+                required property var modelData
+
+                height: root.controlHeight
+                label: modelData.title
+                tip: I18n.t("themeBrowser.tipCollections").arg("Tab").arg("Shift+Tab")
+                count: root.collectionCounts[modelData.slug]
+                active: root.filters.collection === modelData.slug
+                onPicked: root.setCollection(modelData.slug)
+              }
+            }
+          }
+
+          // What the curators say about the one that is open.
+          Text {
+            textFormat: Text.PlainText
+            anchors.left: collectionChips.right
+            anchors.leftMargin: Style.spacing.xxl
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignRight
+            text: root.currentCollection ? root.currentCollection.description : ""
+            color: root.foreground
+            opacity: 0.6
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            elide: Text.ElideRight
+          }
+        }
+
         // ------------------------------------------------- grid + detail pane
         Item {
           width: parent.width
-          height: parent.height - root.headerHeight - footer.height - 2 - root.contentSpacing * 4
+          height: parent.height - headerBar.height - 1 - root.contentSpacing * 2
+            - (collectionBar.visible ? collectionBar.height + root.contentSpacing : 0)
 
           Item {
             id: gridHolder
@@ -834,6 +1123,8 @@ Item {
               cellHeight: root.cellHeight
               boundsBehavior: Flickable.StopAtBounds
               visible: root.filtered.length > 0
+              onContentYChanged: tileTimer.restart()
+              onHeightChanged: tileTimer.restart()
 
               delegate: Item {
                 id: cell
@@ -877,7 +1168,9 @@ Item {
                         source: root.tileFor(cell.modelData.name)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
-                        cache: false
+                        // A preview's file is named after its commit and
+                        // never changes, so a decoded one is kept for the
+                        // scroll back.
                         sourceSize.width: root.cellWidth * 2
                         visible: status === Image.Ready
                       }
@@ -918,8 +1211,7 @@ Item {
 
                       Column {
                         anchors.left: parent.left
-                        anchors.right: swatchStrip.left
-                        anchors.rightMargin: Style.spacing.md
+                        anchors.right: parent.right
                         anchors.top: parent.top
 
                         Text {
@@ -946,38 +1238,6 @@ Item {
                           font.family: root.fontFamily
                           font.pixelSize: Style.font.bodySmall
                           elide: Text.ElideRight
-                        }
-                      }
-
-                      // A glance at the palette, so two themes with similar
-                      // screenshots can still be told apart.
-                      Rectangle {
-                        id: swatchStrip
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.topMargin: Style.spacing.xs
-                        width: swatchRow.width + 2
-                        height: Style.font.body + 2
-                        radius: Style.spacing.xs
-                        color: root.hairline
-                        visible: cell.modelData.palette.length > 0
-
-                        Row {
-                          id: swatchRow
-                          x: 1
-                          y: 1
-
-                          Repeater {
-                            model: cell.modelData.palette.slice(0, 6)
-
-                            Rectangle {
-                              required property string modelData
-
-                              width: Math.round(Style.font.body * 0.8)
-                              height: Style.font.body
-                              color: modelData
-                            }
-                          }
                         }
                       }
                     }
@@ -1036,15 +1296,13 @@ Item {
             }
           }
 
-          // Runs through the column's spacing to meet the header's and the
-          // footer's lines, so the three read as one frame.
+          // Runs up through the column's spacing to meet the header's line.
           Rectangle {
             anchors.left: gridHolder.right
             anchors.leftMargin: Math.round(root.paneGap / 2)
             anchors.top: parent.top
             anchors.topMargin: -root.contentSpacing
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: -root.contentSpacing
             width: 1
             color: root.hairline
           }
@@ -1136,16 +1394,32 @@ Item {
                   }
                 }
 
+                // A click shows everything else this artist has listed.
                 Text {
                   textFormat: Text.PlainText
-                  width: parent.width
+                  width: Math.min(implicitWidth, parent.width)
                   visible: text !== ""
                   text: root.current && root.current.artist ? I18n.t("themeBrowser.byArtist").arg(root.current.artist) : ""
-                  color: root.foreground
-                  opacity: 0.6
+                  color: artistMouse.containsMouse ? root.accent : root.foreground
+                  opacity: artistMouse.containsMouse ? 1 : 0.6
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body
+                  font.underline: artistMouse.containsMouse
                   elide: Text.ElideRight
+
+                  MouseArea {
+                    id: artistMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.searchByArtist()
+                  }
+
+                  PanelToolTip {
+                    visible: artistMouse.containsMouse
+                    text: I18n.t("themeBrowser.tipArtist").arg("Ctrl+B")
+                    fontFamily: root.fontFamily
+                  }
                 }
 
                 Text {
@@ -1173,6 +1447,19 @@ Item {
                 color: root.hairline
                 visible: root.current !== null && root.current.palette.length > 0
 
+                // Under the swatches, so it sees the pointer over any of them.
+                MouseArea {
+                  id: paletteHover
+                  anchors.fill: parent
+                  hoverEnabled: true
+                }
+
+                PanelToolTip {
+                  visible: paletteHover.containsMouse
+                  text: I18n.t("themeBrowser.tipSimilar").arg("Ctrl+L")
+                  fontFamily: root.fontFamily
+                }
+
                 Row {
                   x: 1
                   y: 1
@@ -1191,6 +1478,13 @@ Item {
                       width: Math.round((index + 1) * step) - Math.round(index * step)
                       height: Style.space(26) - 2
                       color: modelData
+
+                      // A click looks for themes with an accent like it.
+                      MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.searchByColor(parent.modelData)
+                      }
                     }
                   }
                 }
@@ -1224,6 +1518,7 @@ Item {
                         if (root.currentState === "busy") {
                           if (root.busyKind === "install") return I18n.t("themeBrowser.installing")
                           if (root.busyKind === "use") return I18n.t("themeBrowser.applying")
+                          if (root.busyKind === "update") return I18n.t("themeBrowser.updating")
                           return I18n.t("themeBrowser.removing")
                         }
                         if (root.currentState === "inUse") return I18n.t("themeBrowser.inUse")
@@ -1274,19 +1569,34 @@ Item {
                 }
 
                 Row {
+                  id: secondaryRow
                   width: parent.width
                   spacing: Style.spacing.md
 
+                  readonly property int shown: 1 + (updateButton.visible ? 1 : 0) + (removeButton.visible ? 1 : 0)
+                  readonly property real buttonWidth: (width - spacing * (shown - 1)) / shown
+
                   ActionButton {
-                    width: removeButton.visible ? (parent.width - parent.spacing) / 2 : parent.width
+                    width: secondaryRow.buttonWidth
                     label: I18n.t("themeBrowser.themePage")
                     keys: "Ctrl+O"
                     onPicked: root.openThemePage()
                   }
 
+                  // A marketplace theme stays on the commit it was validated
+                  // at until it is moved on, and only this moves it.
+                  ActionButton {
+                    id: updateButton
+                    width: secondaryRow.buttonWidth
+                    visible: root.canUpdate()
+                    label: I18n.t("themeBrowser.update")
+                    keys: "Ctrl+U"
+                    onPicked: root.runOnCurrent("update")
+                  }
+
                   ActionButton {
                     id: removeButton
-                    width: (parent.width - parent.spacing) / 2
+                    width: secondaryRow.buttonWidth
                     visible: root.currentState === "installed" && !root.isOwnCopy(root.current.name)
                     label: I18n.t("themeBrowser.remove")
                     onPicked: root.runOnCurrent("remove")
@@ -1323,65 +1633,77 @@ Item {
             }
           }
         }
+      }
 
-        Rectangle {
-          width: parent.width
-          height: 1
-          color: root.hairline
+      // What an install, an update or a refresh came to, laid over the foot of
+      // the grid for as long as it is worth reading.
+      Rectangle {
+        visible: root.statusMessage !== ""
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: card.contentBottomInset + Style.spacing.md
+        x: card.contentLeftInset + Math.round((root.gridWidth - width) / 2)
+        width: Math.min(statusLine.implicitWidth + Style.spacing.xxl * 2, root.gridWidth)
+        height: root.controlHeight
+        radius: root.innerRadius
+        color: root.background
+        border.width: 1
+        border.color: Util.alpha(root.accent, 0.7)
+
+        Text {
+          id: statusLine
+          textFormat: Text.PlainText
+          anchors.centerIn: parent
+          width: parent.width - Style.spacing.xxl * 2
+          horizontalAlignment: Text.AlignHCenter
+          text: root.statusMessage
+          color: root.accent
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          elide: Text.ElideRight
         }
+      }
 
-        // ------------------------------------------------------------ footer
-        Item {
-          id: footer
-          width: parent.width
-          height: Math.max(statusLine.implicitHeight, hints.height)
-          clip: true
+      // The sort orders, dropped under their chip. A click anywhere else on
+      // the card puts them away.
+      MouseArea {
+        anchors.fill: parent
+        visible: root.sortMenuOpen
+        onClicked: root.sortMenuOpen = false
+      }
 
-          Text {
-            id: statusLine
-            textFormat: Text.PlainText
-            anchors.left: parent.left
-            anchors.right: hints.left
-            anchors.rightMargin: Style.spacing.xxl
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.statusMessage
-            color: root.accent
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.bodySmall
-            elide: Text.ElideRight
-          }
+      Rectangle {
+        visible: root.sortMenuOpen
+        x: Math.min(root.sortMenuX, card.width - width - root.contentMargin)
+        y: root.sortMenuY
+        width: sortList.width + Style.spacing.sm * 2
+        height: sortList.height + Style.spacing.sm * 2
+        radius: root.innerRadius
+        color: root.background
+        border.width: 1
+        border.color: Util.alpha(root.accent, 0.7)
 
-          // A Row, not a Flow: binding a Flow's width to its implicitWidth
-          // collapses it to one hint per line. The footer clips instead.
-          Row {
-            id: hints
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.spacing.xxl
+        MouseArea { anchors.fill: parent; onClicked: {} }
 
-            Repeater {
-              model: root.shortcutHints
+        Column {
+          id: sortList
+          x: Style.spacing.sm
+          y: Style.spacing.sm
+          spacing: Style.spacing.xxs
 
-              Row {
-                required property var modelData
+          Repeater {
+            model: root.sortChoices
 
-                spacing: Style.spacing.md
+            Chip {
+              required property string modelData
 
-                Keycap {
-                  anchors.verticalCenter: parent.verticalCenter
-                  label: modelData.keys
-                }
-
-                Text {
-                  textFormat: Text.PlainText
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: modelData.action
-                  color: root.foreground
-                  opacity: 0.6
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.bodySmall
-                }
-              }
+              width: Math.max(implicitMenuWidth, sortChip.width - Style.spacing.sm * 2)
+              readonly property real implicitMenuWidth: Style.space(150)
+              height: root.controlHeight - Style.spacing.xs * 2
+              outlined: false
+              glyph: root.activeSort === modelData ? root.glyphCheck : ""
+              label: ThemeCatalog.sortLabel(modelData, I18n.t)
+              active: root.activeSort === modelData
+              onPicked: root.pickSort(modelData)
             }
           }
         }
@@ -1399,6 +1721,7 @@ Item {
     property var count: undefined
     property bool active: false
     property bool outlined: true
+    property string tip: ""
     signal picked()
 
     width: chipRow.width + Style.spacing.controlPaddingX * 2
@@ -1450,12 +1773,19 @@ Item {
       cursorShape: Qt.PointingHandCursor
       onClicked: chip.picked()
     }
+
+    PanelToolTip {
+      visible: chip.tip !== "" && chipMouse.containsMouse
+      text: chip.tip
+      fontFamily: root.fontFamily
+    }
   }
 
   component IconButton: Rectangle {
     id: iconButton
 
     property string glyph: ""
+    property string tip: ""
     signal picked()
 
     width: root.controlHeight
@@ -1481,6 +1811,12 @@ Item {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onClicked: iconButton.picked()
+    }
+
+    PanelToolTip {
+      visible: iconButton.tip !== "" && iconMouse.containsMouse
+      text: iconButton.tip
+      fontFamily: root.fontFamily
     }
   }
 
