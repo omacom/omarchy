@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Forget an agent sign-in, handing a Claude, Codex, Grok, or Gemini account's sessions to another
+# omarchy:summary=Forget an agent sign-in, handing a Claude, Codex, or Grok account's sessions to another
 # omarchy:args=[--yes] [--agent] [agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]
 # omarchy:examples=omarchy agent account remove work | omarchy agent account remove codex side | omarchy agent account remove openrouter
 
@@ -18,7 +18,7 @@ while [[ ${1:-} == "--yes" || ${1:-} == "--agent" ]]; do
 done
 
 accounts_provider() {
-  [[ $1 == "agy" || $1 == "claude" || $1 == "codex" || $1 == "grok" ]]
+  [[ $1 == "claude" || $1 == "codex" || $1 == "grok" || $1 == "agy" ]]
 }
 
 has_account() {
@@ -31,7 +31,7 @@ has_account() {
 default=$(omarchy-default-agent)
 if [[ $explicit == "false" ]] && {
   [[ ! ${1:-} =~ ^(agy|gemini|claude|codex|copilot|cursor|cursor-agent|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
-    { (( $# == 1 )) && ! accounts_provider "$1" && accounts_provider "$default" && has_account "$default" "$1"; }
+    { (( $# == 1 )) && [[ $1 != "$default" ]] && { ! accounts_provider "$1" || [[ $1 == "agy" ]]; } && accounts_provider "$default" && has_account "$default" "$1"; }
 }; then
   accounts_provider "$default" && set -- "$default" "$@"
 fi
@@ -41,6 +41,12 @@ case $provider in
 gemini) provider="agy" ;;
 cursor-agent) provider="cursor" ;;
 esac
+
+# Gemini once kept a single sign-in, removed by naming only the agent: that
+# still forgets the account sessions use.
+if [[ $provider == "agy" && -z ${2:-} ]]; then
+  set -- agy "$(omarchy-agent-account-state registry agy | jq -r .active)"
+fi
 
 if [[ ! $provider =~ ^(agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
   { accounts_provider "$provider" && [[ -z ${2:-} ]]; }; then
@@ -61,7 +67,7 @@ opencode_logout() {
 }
 
 case $provider in
-agy | claude | codex | grok) name=$2 ;;
+claude | codex | grok | agy) name=$2 ;;
 deepseek) name="DeepSeek" ;;
 minimax) name="MiniMax" ;;
 opencode) name="OpenCode" ;;
@@ -78,7 +84,7 @@ fi
 
 hides=true
 case $provider in
-agy | claude | codex | grok)
+claude | codex | grok | agy)
   # The removal says, under the registry's lock, whether it was the last.
   account=$(omarchy-agent-account-state remove "$provider" "$2") || exit 1
   name=$(jq -r .label <<<"$account")

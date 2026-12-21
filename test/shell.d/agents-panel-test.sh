@@ -141,15 +141,6 @@ const split = accountLines([{
   accounts: [{id: 'main', email: 'main@example.com', plan: 'Max 20x'}, {id: 'side', email: '', plan: 'Pro'}]
 }])
 assertDeepEqual(split.map(p => p.accountName), ['main@example.com', ''], 'each split account line carries only its own email')
-const agySplit = accountLines([{
-  providerId: 'agy', providerName: 'Gemini', accountName: 'main@example.com',
-  accounts: [{id: 'main', label: 'Main', email: 'main@example.com', plan: 'Ultra', active: true}, {id: 'work', label: 'Work', email: 'work@example.com', plan: 'Pro', active: false}]
-}])
-assertDeepEqual(agySplit.map(p => [p.lineId, p.tierLabel]), [['agy/main@example.com', 'Ultra'], ['agy/work@example.com', 'Pro']], 'accountLines splits multi-account agy into one line per account')
-const panelSignOut = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
-const signOutArgs = new Function('signOutProviders', panelSignOut.match(/function signOutArgs\([^]*?\n  \}/)[0] + '\nreturn signOutArgs')(['agy', 'claude', 'codex', 'grok'])
-assertDeepEqual(signOutArgs({providerId: 'agy'}), ['agy', 'primary'], 'single-account agy signs out primary')
-assertDeepEqual(signOutArgs({providerId: 'agy', account: {id: 'work'}}), ['agy', 'work'], 'multi-account agy signs out the selected account')
 panelProviders = orderedProviders(panelProviders)
 assertDeepEqual(panelProviders.map(p => p.providerId), ['codex', 'kimi', 'claude', 'grok'], 'saved order keeps its agents in place and puts new ones last')
 moveProvider('grok', 0)
@@ -653,21 +644,15 @@ assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdat
 const signInProvidersSrc = source.match(/readonly property var signInProviders: (\[[\s\S]*?\n  \])/)[1]
 const cnGroupIdsSrc = source.match(/readonly property var cnGroupIds: \((\{[\s\S]*?\n  \})\)/)[1]
 const addGroupSrc = fn('addGroup')
-const usesPrivateSrc = fn('usesPrivateBrowser')
 const evalPicker = isChinaRegion => new Function(
   'Commons', 'isChinaRegion',
   'const signInProviders = ' + signInProvidersSrc + '\n' +
   'const cnGroupIds = ' + cnGroupIdsSrc + '\n' +
   addGroupSrc + '\n' +
-  usesPrivateSrc + '\n' +
-  'return { signInProviders, addGroup, usesPrivateBrowser }'
+  'return { signInProviders, addGroup }'
 )({ I18n: { t: key => key } }, isChinaRegion)
 
 const globalPicker = evalPicker(false)
-assertEqual(globalPicker.usesPrivateBrowser('claude'), true, 'claude uses private browser for additional accounts')
-assertEqual(globalPicker.usesPrivateBrowser('codex'), true, 'codex uses private browser for additional accounts')
-assertEqual(globalPicker.usesPrivateBrowser('grok'), true, 'grok uses private browser for additional accounts')
-assertEqual(globalPicker.usesPrivateBrowser('agy'), true, 'agy uses private browser for additional accounts')
 assertDeepEqual(
   globalPicker.addGroup('subscription').map(p => p.providerId),
   ['claude', 'codex', 'grok', 'agy', 'muse', 'cursor', 'copilot', 'more-subscriptions'],

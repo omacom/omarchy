@@ -1529,7 +1529,7 @@
     "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する"
   },
   "appearance.voice-effect": {
-    "label": "音声エフェクト"
+    "label": "Omavoice エフェクト"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ハーモニックリボン"
@@ -1538,7 +1538,7 @@
     "label": "エクリプスヘイロー"
   },
   "setup.default.voice": {
-    "label": "音声",
+    "label": "Omavoice",
     "title": "デフォルトの音声"
   },
   "setup.default.voice.woman": {
@@ -1548,13 +1548,13 @@
     "label": "男性"
   },
   "setup.default.voice.install": {
-    "label": "音声をインストール"
+    "label": "Omavoice をインストール"
   },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice ブレイン"
   },
   "update.hardware.ram-tuning": {
     "label": "RAMチューニング",
