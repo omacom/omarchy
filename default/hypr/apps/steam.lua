@@ -31,7 +31,7 @@ end
 -- stays fullscreen on another. Hyprland then leaves both fullscreen, and
 -- Steam's blanked Big Picture surface covers the game. Move the game onto
 -- Big Picture's workspace so the two share a stack.
-local function follow_big_picture(window)
+local function follow_big_picture(window, monitor)
   if type(hl.get_windows) ~= "function" then
     return
   end
@@ -39,7 +39,8 @@ local function follow_big_picture(window)
   local workspace
   for _, other in ipairs(hl.get_windows() or {}) do
     -- fullscreen = 1 is maximized. Only true fullscreen is Big Picture.
-    if other.class == "steam" and (other.fullscreen or 0) == 2 and other.workspace and other.workspace.id then
+    if other.class == "steam" and other.fullscreen == 2 and other.workspace and other.workspace.id
+      and (not monitor or other.monitor == monitor) then
       workspace = other.workspace.id
       break
     end
@@ -91,35 +92,20 @@ hl.on("window.open", function(window)
   follow_big_picture(window)
 end)
 
--- XWayland can place the game on Big Picture's workspace, then a later
--- configure request moves it to the left monitor's workspace. Follow again
--- so the blanked Big Picture surface does not cover the game.
-local function follow_if_steam_game(window)
+-- XWayland can change the game's workspace without changing its monitor.
+-- Repair that mismatch when the game enters fullscreen.
+hl.on("window.fullscreen", function(window)
+  local monitor = window.monitor
+  local workspace_monitor = window.workspace and window.workspace.monitor
+  if window.fullscreen ~= 2 or not monitor or not workspace_monitor or monitor == workspace_monitor then
+    return
+  end
+
   local class = window.class or ""
   if o.has_tag(window, "chromium-based-browser") or o.has_tag(window, "firefox-based-browser") or o.has_tag(window, "terminal") then
     return
   end
   if class:match("^steam_app_%d+$") or steam_game_id(window.pid) then
-    follow_big_picture(window)
+    follow_big_picture(window, monitor)
   end
-end
-
-local function follow_after_move(window, workspace)
-  -- Minimizing parks the game on a special workspace. Leave that move alone.
-  local name = workspace and (workspace.name or workspace)
-  if type(name) == "string" and name:match("^special:") then
-    return
-  end
-
-  -- The move event still reports the source workspace. Check again after it lands.
-  if type(hl.timer) == "function" then
-    hl.timer(function()
-      follow_if_steam_game(window)
-    end, { type = "oneshot", timeout = 1 })
-  else
-    follow_if_steam_game(window)
-  end
-end
-
-hl.on("window.move_to_workspace", follow_after_move)
-hl.on("window.fullscreen", follow_if_steam_game)
+end)

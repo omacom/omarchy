@@ -337,22 +337,25 @@ end
 local maximized = check({ class = "steam_app_1426210", pid = game_pid, floating = true, fullscreen = 2, tags = {}, workspace = { id = 1 } })
 assert(#maximized == 0, "a maximized desktop Steam client should not pull games onto its workspace")
 
+local left_monitor, right_monitor = {}, {}
 hl.get_windows = function()
   return {
-    { class = "steam", fullscreen = 2, workspace = { id = 11 } },
+    { class = "steam", fullscreen = 2, workspace = { id = 11 }, monitor = right_monitor },
   }
 end
-local on_move = assert(handlers["window.move_to_workspace"], "steam.lua did not subscribe to window.move_to_workspace")
-dispatches = {}
-on_move({ class = "steam_app_1426210", pid = game_pid, workspace = { id = 11 } }, { id = 1, name = "1" })
-assert(#dispatches == 1 and dispatches[1].kind == "move" and dispatches[1].workspace == "11", "a later workspace move should put the Proton game back on Big Picture")
-dispatches = {}
-on_move({ class = "steam_app_1426210", pid = game_pid, workspace = { id = 11 } }, { name = "special:minimized" })
-assert(#dispatches == 0, "minimizing a game should not pull it back to Big Picture")
-
 local on_fullscreen = assert(handlers["window.fullscreen"], "steam.lua did not subscribe to window.fullscreen")
+local game = { class = "steam_app_1426210", pid = game_pid, fullscreen = 2, monitor = right_monitor, workspace = { id = 1, monitor = left_monitor } }
 dispatches = {}
-on_fullscreen({ class = "google-chrome", pid = game_pid, workspace = { id = 1 }, tags = { "chromium-based-browser*" } })
+on_fullscreen(game)
+assert(#dispatches == 1 and dispatches[1].kind == "move" and dispatches[1].workspace == "11", "a game entering fullscreen on the wrong workspace should join Big Picture")
+
+dispatches = {}
+game.monitor = left_monitor
+on_fullscreen(game)
+assert(#dispatches == 0, "a fullscreen game should stay on the monitor the user moved it to")
+
+dispatches = {}
+on_fullscreen({ class = "google-chrome", pid = game_pid, fullscreen = 2, monitor = right_monitor, workspace = game.workspace, tags = { "chromium-based-browser*" } })
 assert(#dispatches == 0, "a browser launched from a game should not jump to Big Picture")
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"
