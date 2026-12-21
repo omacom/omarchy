@@ -78,6 +78,8 @@ Item {
   property string mode: "menu"
   readonly property bool dmenuActive: mode === "select" || mode === "input" || mode === "keybindings"
   property string dmenuPrompt: ""
+  // An input prompt may ask for a secret; the payload says so and the field masks it.
+  property bool dmenuPassword: false
   property var dmenuOptions: []
   property string keybindingsRaw: ""
   property var keybindingsEntries: []
@@ -1063,6 +1065,7 @@ Item {
     requestSerial += 1
     mode = payload.mode === "input" ? "input" : "select"
     dmenuPrompt = String(payload.prompt || (mode === "input" ? Commons.I18n.t("menu.inputPrompt") : Commons.I18n.t("menu.selectPrompt")))
+    dmenuPassword = payload.password === true
     dmenuOptions = Array.isArray(payload.options) ? payload.options : []
     dmenuMultiple = mode === "select" && payload.multiple === true
     dmenuOnChange = dmenuMultiple && Array.isArray(payload.onChange)
@@ -1644,6 +1647,8 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             keyHandler: keyCatcher
+            // Only an input prompt may carry a secret, and only then is the text masked.
+            password: root.dmenuPassword && root.mode === "input"
             // Input-method commits bypass key handling, so the dialog has to refuse them here.
             readOnly: root.deleteConfirmOpen
             color: root.foreground
