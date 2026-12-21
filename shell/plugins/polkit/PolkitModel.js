@@ -60,6 +60,12 @@ function expectedLabel(message, expected, nowMs) {
   return matchesProgram(promptProgram(message), String(expected.program || "")) ? String(expected.label) : ""
 }
 
+// Whether a matched expected prompt asked to be announced first
+// (omarchy.polkit expectNotify), before its password card.
+function expectedNotice(message, expected, nowMs) {
+  return !!(expected && expected.notify === true && expectedLabel(message, expected, nowMs) !== "")
+}
+
 // Parse requester.py output ("<mark>\t<display name>\t<0|1>"); null otherwise.
 function parseRequester(text) {
   var parts = String(text || "").trim().split("\t")
@@ -107,6 +113,7 @@ if (typeof module !== "undefined") {
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
     expectedLabel: expectedLabel,
+    expectedNotice: expectedNotice,
     parseRequester: parseRequester
   }
 }
