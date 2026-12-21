@@ -1529,7 +1529,7 @@
     "description": "gcr का SSH एजेंट बंद करें, ताकि SSH आपके अपने एजेंट का उपयोग करे"
   },
   "appearance.voice-effect": {
-    "label": "आवाज़ प्रभाव"
+    "label": "Omavoice प्रभाव"
   },
   "appearance.voice-effect.ribbons": {
     "label": "हार्मोनिक रिबन"
@@ -1538,7 +1538,7 @@
     "label": "ग्रहण प्रभामंडल"
   },
   "setup.default.voice": {
-    "label": "आवाज़",
+    "label": "Omavoice",
     "title": "डिफ़ॉल्ट आवाज़"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice ब्रेन"
   },
   "setup.default.voice.install": {
-    "label": "वॉइस इंस्टॉल करें"
+    "label": "Omavoice इंस्टॉल करें"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM ट्यूनिंग",

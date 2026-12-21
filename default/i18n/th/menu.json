@@ -1529,7 +1529,7 @@
     "description": "หยุด SSH agent ของ gcr เพื่อให้ SSH ใช้ agent ที่คุณตั้งค่าเอง"
   },
   "appearance.voice-effect": {
-    "label": "เอฟเฟกต์เสียง"
+    "label": "เอฟเฟกต์ Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ริบบิ้นฮาร์มอนิก"
@@ -1538,7 +1538,7 @@
     "label": "รัศมีคราส"
   },
   "setup.default.voice": {
-    "label": "เสียง",
+    "label": "Omavoice",
     "title": "เสียงเริ่มต้น"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "สมองเสียง Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "ติดตั้งเสียง"
+    "label": "ติดตั้ง Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "ปรับจูน RAM",
