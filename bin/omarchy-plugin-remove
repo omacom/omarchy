@@ -75,6 +75,7 @@ valid_plugin_id "$id" || fail "invalid plugin id '$id'"
 target="$PLUGINS_DIR/$id"
 [[ -e $target || -L $target ]] || fail "plugin '$id' is not installed"
 
+backup=""
 was_enabled=""
 shell_plugins=$(omarchy-shell shell listPlugins)
 if [[ -n $shell_plugins ]]; then
@@ -84,8 +85,10 @@ if [[ -n $shell_plugins ]]; then
 fi
 
 cloned_from=""
+name=""
 if [[ -f $target/manifest.json ]]; then
   cloned_from=$(jq -r '.omarchy.clonedFrom // empty' "$target/manifest.json")
+  name=$(jq -r '.name // empty' "$target/manifest.json")
 fi
 
 if [[ -L $target ]]; then
@@ -119,6 +122,15 @@ else
 fi
 
 omarchy-shell shell rescanPlugins >/dev/null
+
+# The backup's own name runs past what a notification shows, so it names the
+# folder it sits in; the terminal output above has the full path.
+if [[ -n $backup ]]; then
+  body=$(omarchy-i18n plugin.removedBackup "${name:-$id}" "${PLUGINS_DIR/#$HOME/\~}")
+else
+  body="${name:-$id}"
+fi
+omarchy-notification-send -g 󰐱 "$(omarchy-i18n plugin.removed)" "$body" || true
 
 if [[ -n $cloned_from && $was_enabled == "true" ]]; then
   echo "Restored $cloned_from."

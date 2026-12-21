@@ -75,8 +75,10 @@ omarchy plugin remove acme.weather
 **Setup › Plugins** offers Enable, Disable, Add, Clone, and Remove. Enable and
 Disable include built-ins as well as installed plugins. Clone is limited to
 built-ins, while Remove is limited to installed plugins since a built-in has
-no checkout to delete. Add, Clone, and Remove open a terminal so their warning,
-editor, confirmation, and output stay visible.
+no checkout to delete. Add and Clone open a terminal so their warning, editor,
+and output stay visible. Remove, also under **Remove › Plugin**, asks in the
+menu itself the way an app uninstall does, and a notification says where a
+backup went.
 
 Cloning `omarchy.clock`, for example, creates and switches to
 `~/.config/omarchy/plugins/<username>.clock/` (e.g. `dhh.clock`), names it

@@ -302,6 +302,8 @@
   "common.search": "Search...",
   "common.uninstall": "Uninstall",
   "common.uninstallConfirm": "Do you want to uninstall %1?",
+  "common.remove": "Remove",
+  "common.removeConfirm": "Do you want to remove %1?",
   "diskSpeedtest.failed": "Disk speed test failed",
   "diskSpeedtest.read": "READ",
   "diskSpeedtest.write": "WRITE",

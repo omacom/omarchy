@@ -17,6 +17,9 @@ Item {
   property color selectedText: Commons.Color.accent
   property string fontFamily: Style.font.family
   property int cornerRadius: Style.cornerRadius
+  // How tall the dialog itself is, so a host shorter than that (the menu
+  // with one row) can grow to hold it.
+  readonly property real dialogHeight: card.height
 
   signal canceled()
   signal confirmed()
