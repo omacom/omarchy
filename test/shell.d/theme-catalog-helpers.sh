@@ -66,7 +66,11 @@ marketplace_make_repo() {
 marketplace_make_hostile_repo() {
   local dir="$MARKETPLACE_TMP/repos/omarchy-hostile-theme"
 
-  mkdir -p "$dir/colors.toml" "$dir/README.md" "$dir/backgrounds/nested" "$dir/backgrounds/intros/deeper"
+  mkdir -p "$dir/colors.toml" "$dir/README.md" "$dir/backgrounds/nested" "$dir/backgrounds/intros/deeper" \
+    "$dir/backgrounds/a.jpg" "$dir/backgrounds/intros/x.mp4" "$dir/backgrounds/loops/y.mp4"
+  printf 'payload\n' >"$dir/backgrounds/a.jpg/payload.sh"
+  printf 'payload\n' >"$dir/backgrounds/intros/x.mp4/payload.sh"
+  printf 'payload\n' >"$dir/backgrounds/loops/y.mp4/payload.sh"
   printf 'payload\n' >"$dir/backgrounds/intros/evil.sh"
   printf 'video\n' >"$dir/backgrounds/intros/deeper/real.mp4"
   printf 'payload\n' >"$dir/colors.toml/evil.sh"

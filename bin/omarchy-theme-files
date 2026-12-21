@@ -63,8 +63,7 @@ THEME_FILES=(
   # so without this a repo shipping `colors.toml/` as a directory would have
   # everything inside it checked out. Excluding every directory and then naming
   # the wallpapers back in leaves backgrounds/ the only directory a theme may
-  # fill, and only with files these patterns match -- `backgrounds/anything/evil.sh`
-  # is no more reachable than `evil.sh` is.
+  # fill; the same exclusion is repeated below for the folders inside it.
   "!/*/"
 
   # Wallpapers, by the extensions omarchy-theme-set will cycle through.
@@ -81,9 +80,12 @@ THEME_FILES=(
   "/backgrounds/*.mkv"
   "/backgrounds/*.avi"
 
+  # `/backgrounds/*.jpg` also matches a directory named `a.jpg/`, and would
+  # bring everything in it. No directory under backgrounds/ but these two.
+  "!/backgrounds/*/"
+
   # A still's intro and loop: videos named after it, directly in these two
-  # folders (`road.webp` plays `intros/road.mp4`, then `loops/road.mp4`). The
-  # `*` stops at a slash, so nothing deeper comes with them.
+  # folders (`road.webp` plays `intros/road.mp4`, then `loops/road.mp4`).
   "/backgrounds/intros/*.mp4"
   "/backgrounds/intros/*.m4v"
   "/backgrounds/intros/*.mov"
@@ -96,6 +98,10 @@ THEME_FILES=(
   "/backgrounds/loops/*.webm"
   "/backgrounds/loops/*.mkv"
   "/backgrounds/loops/*.avi"
+
+  # And no directory named like a video inside them, for the same reason.
+  "!/backgrounds/intros/*/"
+  "!/backgrounds/loops/*/"
 )
 
 printf '%s\n' "${THEME_FILES[@]}"

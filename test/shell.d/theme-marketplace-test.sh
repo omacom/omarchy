@@ -304,7 +304,8 @@ list_hostile
 omarchy-theme-install hostile >/dev/null 2>&1
 
 for smuggled in colors.toml/evil.sh colors.toml/run.lua README.md/evil.sh \
-  backgrounds/nested/evil.sh backgrounds/intros/evil.sh backgrounds/intros/deeper/real.mp4 install.sh; do
+  backgrounds/nested/evil.sh backgrounds/intros/evil.sh backgrounds/intros/deeper/real.mp4 install.sh \
+  backgrounds/a.jpg/payload.sh backgrounds/intros/x.mp4/payload.sh backgrounds/loops/y.mp4/payload.sh; do
   [[ ! -e $MARKETPLACE_THEMES/hostile/$smuggled ]] ||
     fail "a listed repo cannot smuggle $smuggled past the allowlist"
 done
