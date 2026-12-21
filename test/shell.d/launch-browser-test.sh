@@ -435,6 +435,20 @@ EOF
 done
 pass "prewarm reads clear-on-exit settings across each browser's profiles"
 
+# Session-only cookies are the same failure in a different preference:
+# Chromium stores them as content setting 4, cleared at process exit.
+for fixture in \
+  '{"profile":{"default_content_setting_values":{"cookies":4}}}' \
+  '{"profile":{"content_settings":{"exceptions":{"cookies":{"https://example.com":{"setting":4}}}}}}'; do
+  printf '%s\n' "$fixture" >"$profile/Default/Preferences"
+  run_prewarm
+  [[ ! -e $prewarm_log ]] || fail "session-only cookies are prewarmed"
+done
+printf '%s\n' '{"profile":{"default_content_setting_values":{"cookies":1}}}' >"$profile/Default/Preferences"
+run_prewarm
+[[ -e $prewarm_log ]] || fail "ordinary cookie settings skip prewarming"
+pass "prewarm skips profiles with session-only cookies"
+
 printf '[Desktop Entry]\nExec=brave %%U\n' >"$XDG_DATA_HOME/applications/prewarm.desktop"
 brave_flags="$XDG_CONFIG_HOME/brave-flags.conf"
 printf '  # --user-data-dir=/example/profile\n' >"$brave_flags"

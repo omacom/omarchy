@@ -40,6 +40,15 @@ prewarm_clears_data_on_exit() {
     ' "$preferences" >/dev/null 2>&1; then
       return 0
     fi
+    # Session-only cookies (the "delete data when you close all windows"
+    # content setting, value 4) are cleared when the browser process exits,
+    # so a prewarmed process would keep them alive the same way.
+    if jq -e '
+      (.profile.default_content_setting_values.cookies? == 4)
+      or ([(.profile.content_settings.exceptions.cookies? // {})[]?.setting] | any(. == 4))
+    ' "$preferences" >/dev/null 2>&1; then
+      return 0
+    fi
   done
   return 1
 }
