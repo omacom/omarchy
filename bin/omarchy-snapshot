@@ -48,7 +48,15 @@ create)
   DESC="$(omarchy-version 2>/dev/null || echo unknown)"
 
   # Get existing snapper config names from CSV output
-  mapfile -t CONFIGS < <(sudo snapper --csvout list-configs | awk -F, 'NR>1 {print $1}')
+  # Process substitution would hide a failed listing, even with partial rows.
+  if ! configs_csv=$(sudo snapper --csvout list-configs); then
+    echo -e "\e[31m$(omarchy-i18n snapshot.listFailed)\e[0m" >&2
+    exit 1
+  fi
+
+  # PAM messages can precede the header. Match an absolute subvolume path,
+  # including paths Snapper quotes because they contain a comma.
+  mapfile -t CONFIGS < <(awk -F, '$1 ~ /^[^[:space:]]+$/ && $2 ~ /^"?\// {print $1}' <<<"$configs_csv")
 
   # Snapper installed but unconfigured snapshots nothing. Staying quiet here
   # reads as a successful snapshot, so the next update looks recoverable when

@@ -63,13 +63,25 @@ cat >"$fake_bin/snapper" <<'STUB'
 #!/bin/bash
 printf 'snapper %s\n' "$*" >>"$TEST_LOG"
 if [[ "$*" == *"list-configs"* ]]; then
-  echo "config,subvolume"
+  printf 'Swipe your finger\nVerification timed out\nconfig,subvolume\n'
   echo "root,/"
+  echo 'work,"/mnt/work,docs"'
+  exit "${LIST_STATUS:-0}"
 elif [[ "$*" == *" create "*" -p" ]]; then
   echo 9
 fi
 STUB
 chmod +x "$fake_bin/snapper"
+
+# Even valid rows are incomplete evidence when list-configs exits nonzero.
+: >"$test_tmp/calls.log"
+if stderr=$(LIST_STATUS=1 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create 2>&1 >/dev/null); then
+  fail "snapshot create accepted a failed config listing"
+fi
+grep -qF "$(omarchy-i18n snapshot.listFailed)" <<<"$stderr" ||
+  fail "snapshot create distinguishes a failed listing from an empty one" "$stderr"
+! grep -q '^snapper -c ' "$test_tmp/calls.log" || fail "snapshot create used partial output"
 
 : >"$test_tmp/calls.log"
 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
@@ -79,6 +91,10 @@ grep -qFx 'snapper -c root create -c number -d 4.0.0 -p' "$test_tmp/calls.log" |
   fail "snapshot create snapshots each configured subvolume" "$(cat "$test_tmp/calls.log")"
 grep -qFx 'snapper -c root cleanup number' "$test_tmp/calls.log" ||
   fail "snapshot create prunes older snapshots"
+grep -qF 'snapper -c work create ' "$test_tmp/calls.log" ||
+  fail "snapshot create skipped a quoted subvolume path"
+[[ $(grep -c ' create ' "$test_tmp/calls.log") == 2 ]] ||
+  fail "snapshot create treated PAM output or the CSV header as a config"
 pass "snapshot create snapshots every configured Snapper config"
 
 # On systemd-boot an update only goes ahead once its rollback point boots: the
