@@ -170,6 +170,7 @@ assert(!menu.matchesQuery(entry, 'missing', true), 'menu rejects missing terms')
 assert(!menu.matchesQuery(entry, 'theme', false), 'menu hides invisible matches')
 
 const accented = menu.normalizeItem('tools.resume', { label: 'Résumé', aliases: ['café'], description: 'Création' })
+accented.order = 0 // Search ranking requires an assigned row order, as the merged menu provides.
 assert(menu.matchesQuery(accented, 'resume', true), 'launcher finds a displayed name without typing accents')
 assert(menu.matchesQuery(accented, 'cafe', true), 'launcher searches aliases with accents omitted')
 assert(menu.matchesQuery(accented, 'creation', true), 'launcher searches descriptions with accents omitted')
