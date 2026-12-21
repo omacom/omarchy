@@ -120,12 +120,19 @@ fi
 
 # Agents refuse to remember trust for $HOME, so launches from the keybinding or
 # menu start in the work directory instead of re-asking on every session. An
-# explicit --dir overrides the working directory for both GUI and CLI launches.
+# explicit --dir resolves to an absolute path before changing directories so
+# both GUI deep links and any relaunches keep the intended folder.
 if [[ -n $launch_dir ]]; then
   if [[ ! -d $launch_dir ]]; then
     echo "Directory not found: $launch_dir" >&2
     exit 1
   fi
+  launch_dir=$(cd "$launch_dir" && pwd) || exit 1
+  for i in "${!launch_args[@]}"; do
+    if [[ ${launch_args[$i]} == "--dir" && $((i + 1)) -lt ${#launch_args[@]} ]]; then
+      launch_args[$((i + 1))]=$launch_dir
+    fi
+  done
   cd "$launch_dir" || exit 1
 elif [[ $PWD == "$HOME" && -d $HOME/Work ]]; then
   cd "$HOME/Work"
@@ -267,129 +274,8 @@ install_desktop_with_osd() {
     return 0
   fi
 
-  python3 - "$package" <<'PY'
-import errno, fcntl, os, pty, re, select, signal, struct, subprocess, sys, termios, time
-
-SPLIT = re.compile(r"\r+|\n+|\x1b\[\d*[EFGH]")
-ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
-BAR_END = re.compile(r"\[[^\]]*\]\s+\d+%$")
-DL_RE = re.compile(r"\d+(?:[.,]\d+)?\s*[KMG]?i?B/s\s+(?:\d+(?::\d+)+|--:--)\s+\[[^\]]*\]\s+(\d+)%")
-TOTAL_RE = re.compile(r"^\s*\S+\s+\(\d+/\d+\)\s+")
-INST_RE = re.compile(r"^\s*\((\d+)/(\d+)\)\s+.*\[[^\]]*\]\s+(\d+)%")
-BAR_RE = re.compile(r"\[[^\]]*\]\s+(\d+)%")
-
-pkg = sys.argv[1]
-last_pct = 0
-last_sent = 0.0
-
-def show_osd(pct, duration=8000, force=False):
-  global last_pct, last_sent
-  pct = max(last_pct, min(100, int(pct)))
-  now = time.monotonic()
-  if not force and pct == last_pct and now - last_sent < 4.0:
-    return
-  if not force and pct > last_pct and now - last_sent < 0.25 and pct < 100:
-    return
-  last_pct = pct
-  last_sent = now
-  subprocess.run(["omarchy-osd", "-i", "󰇚", "-p", str(pct), "-d", str(duration)],
-                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-
-def close_osd():
-  subprocess.run(["omarchy-shell", "-q", "osd", "close"],
-                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-
-show_osd(0, force=True)
-
-master_fd, slave_fd = pty.openpty()
-fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
-attrs = termios.tcgetattr(slave_fd)
-attrs[3] &= ~termios.ECHO
-termios.tcsetattr(slave_fd, termios.TCSANOW, attrs)
-
-proc = subprocess.Popen(["omarchy-pkg-add-curated", pkg], stdin=subprocess.DEVNULL, stdout=slave_fd, stderr=slave_fd)
-os.close(slave_fd)
-
-def stop(_sig, _frame):
-  for fn in (proc.terminate, lambda: os.close(master_fd), close_osd):
-    try: fn()
-    except OSError: pass
-  os._exit(130)
-
-signal.signal(signal.SIGTERM, stop)
-signal.signal(signal.SIGINT, stop)
-
-seen_total = False
-stage = 0
-verify_step = 0
-started = time.monotonic()
-
-def handle(raw):
-  global seen_total, stage, verify_step
-  line = ANSI.sub("", raw).strip()
-  if not line:
-    return
-  if m := DL_RE.search(line):
-    if stage > 1 or ".sig" in line:
-      return
-    if TOTAL_RE.match(line):
-      seen_total = True
-    elif seen_total:
-      return
-    stage = 1
-    show_osd(5 + int(m.group(1)) * 70 // 100)
-  elif m := INST_RE.match(line):
-    stage = 3
-    i, n, p = int(m.group(1)), max(1, int(m.group(2))), int(m.group(3))
-    show_osd(82 + ((i - 1) * 100 + p) * 16 // (n * 100))
-  elif stage <= 2 and (m := BAR_RE.search(line)):
-    stage = 2
-    p = int(m.group(1))
-    show_osd(75 + (verify_step * 25 + p // 4) * 7 // 100)
-    if p >= 100:
-      verify_step = min(3, verify_step + 1)
-  elif stage >= 3 and line.startswith("::"):
-    show_osd(98)
-
-buf = ""
-while True:
-  ready, _, _ = select.select([master_fd], [], [], 1.0)
-  if not ready:
-    if proc.poll() is not None:
-      break
-    if stage == 0:
-      show_osd(min(5, 1 + int((time.monotonic() - started) / 2)))
-    else:
-      show_osd(last_pct)
-    continue
-  try:
-    chunk = os.read(master_fd, 4096)
-  except OSError as exc:
-    if exc.errno == errno.EIO:
-      break
-    raise
-  if not chunk:
-    break
-  buf += chunk.decode("utf-8", errors="replace")
-  parts = SPLIT.split(buf)
-  for part in parts[:-1]:
-    handle(part)
-  buf = parts[-1]
-  if BAR_END.search(ANSI.sub("", buf).rstrip()):
-    handle(buf)
-    buf = ""
-
-if buf:
-  handle(buf)
-os.close(master_fd)
-rc = proc.wait()
-if rc == 0:
-  show_osd(100, duration=1200, force=True)
-else:
-  close_osd()
-sys.exit(rc)
-PY
-  local status=$?
+  local status=0
+  omarchy-pkg-progress --osd -- omarchy-pkg-add-curated "$package" || status=$?
   flock -u 9 2>/dev/null || true
   exec 9>&-
   if (( status != 0 )); then
@@ -467,13 +353,31 @@ desktop_prompt_url() {
   esac
 }
 
-gui_supports_prompt() {
-  local backend=$1 target_agent=$2
-  if [[ $backend == "t3code" ]]; then
-    t3code_provider_for "$target_agent" >/dev/null
-  else
-    [[ $target_agent == "claude" || $target_agent == "codex" || $target_agent == "agy" ]]
-  fi
+desktop_account_loaded=false
+account_id=""
+account_label=""
+account_email=""
+account_home=""
+desktop_dir=""
+
+load_desktop_account_info() {
+  [[ $desktop_account_loaded == "true" ]] && return 0
+  desktop_account_loaded=true
+  case "$agent" in
+    claude | codex | agy | grok)
+      local info=""
+      info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
+      if [[ -n $info ]]; then
+        local -a fields=()
+        mapfile -t fields < <(jq -r '.id // "", .label // "", .email // "", .home // "", .desktopDir // ""' <<<"$info" 2>/dev/null)
+        account_id=${fields[0]:-}
+        account_label=${fields[1]:-}
+        account_email=${fields[2]:-}
+        account_home=${fields[3]:-}
+        desktop_dir=${fields[4]:-}
+      fi
+      ;;
+  esac
 }
 
 launch_t3code_app() {
@@ -532,20 +436,7 @@ launch_desktop_app() {
     prompt_url=$(desktop_prompt_url native "$agent" "$effective_gui_prompt") || return 1
   fi
 
-  local account_id="" account_label="" account_email="" account_home="" desktop_dir=""
-  if [[ $agent == "claude" || $agent == "codex" || $agent == "agy" ]]; then
-    local info=""
-    info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
-    if [[ -n $info ]]; then
-      local -a fields=()
-      mapfile -t fields < <(jq -r '.id // "", .label // "", .email // "", .home // "", .desktopDir // ""' <<<"$info" 2>/dev/null)
-      account_id=${fields[0]:-}
-      account_label=${fields[1]:-}
-      account_email=${fields[2]:-}
-      account_home=${fields[3]:-}
-      desktop_dir=${fields[4]:-}
-    fi
-  fi
+  load_desktop_account_info
 
   local desktop_file=""
   if ! desktop_file=$(find_desktop_file "$desktop_id"); then
@@ -665,9 +556,8 @@ launch_desktop_app() {
 launch_mode_key() {
   case "$agent" in
     claude | codex | agy | grok)
-      local acct_id=""
-      acct_id=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null | jq -r '.id // empty' 2>/dev/null)
-      printf '%s/%s\n' "$agent" "${acct_id:-main}"
+      load_desktop_account_info
+      printf '%s/%s\n' "$agent" "${account_id:-main}"
       ;;
     cursor-agent) printf 'cursor\n' ;;
     *) printf '%s\n' "$agent" ;;
@@ -693,11 +583,7 @@ elif [[ $pick == "true" && $force_cli != "true" && $inline != "true" && $check_o
     saved_mode=$(jq -r --arg key "$mode_key" '.[$key] // empty' "$modes_file" 2>/dev/null)
     [[ $saved_mode == "cli" ]] && launch_mode="cli"
   fi
-  if [[ $launch_mode != "cli" ]]; then
-    if [[ -z $effective_gui_prompt ]] || gui_supports_prompt "$(active_gui_backend)" "$agent"; then
-      can_use_gui=true
-    fi
-  fi
+  [[ $launch_mode != "cli" ]] && can_use_gui=true
 fi
 
 if [[ $can_use_gui == "true" ]]; then

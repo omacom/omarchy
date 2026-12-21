@@ -796,10 +796,13 @@ PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_
 
 printf '%s\n' codex >"$agent_file"
 : >"$gui_app_log"
-PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  omarchy-agent --pick --dir "$make_dir" --prompt "Make plugin"
+(
+  cd "$test_tmp"
+  PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+    omarchy-agent --pick --dir "make-themes" --prompt "Make plugin"
+)
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch chatgpt.desktop codex://threads/new?prompt=Make%20plugin&path=$(jq -rn --arg v "$make_dir" '$v | @uri') " ]] ||
-  fail "Codex GUI --pick --prompt passes codex://threads/new with path" "$(tr '\0' ' ' <"$gui_app_log")"
+  fail "Codex GUI --pick --prompt resolves relative --dir to an absolute path" "$(tr '\0' ' ' <"$gui_app_log")"
 
 printf '%s\n' agy >"$agent_file"
 : >"$gui_app_log"
