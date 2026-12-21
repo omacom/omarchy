@@ -86,7 +86,7 @@ fi
 
 env_args=(
   WINEPREFIX="$PREFIX"
-  PROTONPATH=GE-Proton
+  PROTONPATH=GE-Latest
   GAMEID=umu-battlenet
   PROTON_VERB=run
 )

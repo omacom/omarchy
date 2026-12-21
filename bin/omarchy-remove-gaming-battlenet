@@ -26,7 +26,8 @@ if omarchy-pkg-present umu-launcher; then
 fi
 
 PROTON_DIR="$HOME/.local/share/Steam/compatibilitytools.d"
-if compgen -G "$PROTON_DIR/GE-Proton*" >/dev/null; then
+UMU_PROTON_DIR="$HOME/.local/share/umu/compatibilitytools/GE-Latest"
+if compgen -G "$PROTON_DIR/GE-Proton*" >/dev/null || [[ -d $UMU_PROTON_DIR ]]; then
   echo
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n battlenet.removeProton)"; then
     rm -rf "$PROTON_DIR"/GE-Proton*

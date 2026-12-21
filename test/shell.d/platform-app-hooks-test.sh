@@ -259,12 +259,31 @@ HYBRID_GPU=0 OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" OMARCHY_S
   fail "lib32 driver step stays quiet with no stderr when supergfxd.conf is absent" "$(cat "$tmp/gpu-noconf.out" "$tmp/gpu-noconf.err")"
 pass "32-bit drivers: hints about Switch to dGPU only in Integrated mode"
 
+# Battle.net install and launch use UMU's shared GE-Latest directory, avoiding
+# a new versioned Steam compatibility-tool directory on each install/update.
+mkdir -p "$omarchy_path/default/applications"
+cp "$ROOT/default/applications/battlenet.desktop" "$omarchy_path/default/applications/"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/curl"
+cat >"$stub_bin/setsid" <<SH
+#!/bin/bash
+printf 'installer %s\\n' "\${PROTONPATH:-}" >>"$tmp/calls"
+SH
+chmod +x "$stub_bin/curl" "$stub_bin/setsid"
+run x86 "$ROOT/bin/omarchy-install-gaming-battlenet" ||
+  fail "Battle.net installer launches with GE-Latest" "$(cat "$tmp/output")"
+grep -Fxq "installer GE-Latest" "$tmp/calls" ||
+  fail "Battle.net installer selects GE-Latest for umu-run" "$(cat "$tmp/calls")"
+pass "Battle.net installer selects GE-Latest for umu-run"
+
 # Battle.net launch sends a transient notification in Integrated mode and still launches.
 hint_bin=$tmp/hint-bin
 mkdir -p "$hint_bin"
 printf '#!/bin/bash\nexit "${HYBRID_GPU:-0}"\n' >"$hint_bin/omarchy-hw-hybrid-gpu"
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"%s"\n' "$tmp/notify" >"$hint_bin/omarchy-notification-send"
-printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$tmp/umu" >"$hint_bin/umu-run"
+cat >"$hint_bin/umu-run" <<SH
+#!/bin/bash
+printf 'PROTONPATH=%s %s\\n' "\${PROTONPATH:-}" "\$*" >>"$tmp/umu"
+SH
 printf '#!/bin/bash\nexit 1\n' >"$hint_bin/pgrep"
 printf '#!/bin/bash\necho "[]"\n' >"$hint_bin/hyprctl"
 chmod +x "$hint_bin"/*
@@ -284,7 +303,8 @@ grep -Fxq -- "--transient" "$tmp/notify" &&
   grep -Fxq "Running on integrated GPU" "$tmp/notify" &&
   grep -Fq "Trigger > Hardware > Switch to dGPU" "$tmp/notify" ||
   fail "Battle.net launch sends a transient Switch to dGPU hint in Integrated mode" "$(cat "$tmp/notify" 2>/dev/null)"
-[[ -s $tmp/umu ]] || fail "Battle.net still launches after sending the Integrated-mode hint"
+grep -Fq "PROTONPATH=GE-Latest " "$tmp/umu" ||
+  fail "Battle.net launcher selects GE-Latest in Integrated mode" "$(cat "$tmp/umu")"
 
 rm -f "$tmp/notify" "$tmp/umu"
 HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
@@ -292,5 +312,22 @@ HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
   PATH="$hint_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-launch-battlenet" >"$tmp/bnet.out" 2>&1 ||
   fail "Battle.net launches in Hybrid mode" "$(cat "$tmp/bnet.out")"
 [[ ! -e $tmp/notify ]] || fail "Battle.net sends no Integrated-mode hint in Hybrid mode" "$(cat "$tmp/notify")"
-[[ -s $tmp/umu ]] || fail "Battle.net launches in Hybrid mode"
-pass "Battle.net launch sends a transient Switch to dGPU hint only in Integrated mode"
+grep -Fq "PROTONPATH=GE-Latest " "$tmp/umu" ||
+  fail "Battle.net launcher selects GE-Latest in Hybrid mode" "$(cat "$tmp/umu")"
+pass "Battle.net launcher selects GE-Latest in Integrated and Hybrid modes"
+
+# Removing Battle.net still offers to remove its managed Proton when only the
+# shared UMU path exists, as it does on a fresh install using GE-Latest.
+removal_home=$tmp/bnet-removal-home
+mkdir -p "$removal_home/.local/share/umu/compatibilitytools/GE-Latest"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/omarchy-pkg-present"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/gum"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/sleep"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/update-desktop-database"
+chmod +x "$stub_bin/omarchy-pkg-present" "$stub_bin/gum" "$stub_bin/sleep" "$stub_bin/update-desktop-database"
+HOME="$removal_home" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" PATH="$stub_bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-remove-gaming-battlenet" >"$tmp/remove-battlenet.out" 2>&1 ||
+  fail "Battle.net removal accepts the GE-Latest Proton path" "$(cat "$tmp/remove-battlenet.out")"
+[[ ! -e $removal_home/.local/share/umu ]] ||
+  fail "Battle.net removal deletes the accepted GE-Latest Proton data" "$removal_home/.local/share/umu remains"
+pass "Battle.net removal offers and removes Proton when GE-Latest is installed"

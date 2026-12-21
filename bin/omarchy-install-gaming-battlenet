@@ -35,7 +35,7 @@ fi
 mkdir -p "$PREFIX"
 
 export WINEPREFIX="$PREFIX"
-export PROTONPATH=GE-Proton
+export PROTONPATH=GE-Latest
 export GAMEID=umu-battlenet
 export PROTON_VERB=run
 
