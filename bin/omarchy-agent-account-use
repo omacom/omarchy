@@ -41,9 +41,15 @@ moved=$(jq -r .moved <<<"$result")
 if [[ $(jq -r .previous.id <<<"$result") == "$(jq -r .active.id <<<"$result")" && $moved != "true" ]]; then
   echo "New $name sessions already use $active."
 elif [[ $1 == "agy" ]]; then
-  # agy only switches while none is running, so there's nothing to follow.
-  echo "$name now uses $active."
-  omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")"
+  # A running agy read its sign-in when it started and stays on that account,
+  # which may be one switched away from earlier, so none is named.
+  if [[ $(jq -r '.staying // false' <<<"$result") == "true" ]]; then
+    echo "New $name sessions now use $active. $(omarchy-i18n agents.runningKeepTheirs)"
+    omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningKeepTheirs)"
+  else
+    echo "$name now uses $active."
+    omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")"
+  fi
   omarchy-agent-usage-update --limits-only "$1" >/dev/null 2>&1 &
 elif [[ $seated == "true" ]]; then
   # The login moved into the home every session runs in, so running sessions

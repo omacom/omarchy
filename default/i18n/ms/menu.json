@@ -1529,7 +1529,7 @@
     "description": "Hentikan ejen SSH gcr supaya SSH menggunakan ejen yang anda sediakan sendiri"
   },
   "appearance.voice-effect": {
-    "label": "Kesan Suara"
+    "label": "Kesan Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Reben Harmonik"
@@ -1538,7 +1538,7 @@
     "label": "Halo Gerhana"
   },
   "setup.default.voice": {
-    "label": "Suara",
+    "label": "Omavoice",
     "title": "Suara Lalai"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Otak Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Pasang Suara"
+    "label": "Pasang Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Penalaan RAM",

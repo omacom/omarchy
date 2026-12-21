@@ -1529,7 +1529,7 @@
     "description": "Itigil ang SSH agent ng gcr para sarili mong na-set up na SSH ang magamit"
   },
   "appearance.voice-effect": {
-    "label": "Epekto ng boses"
+    "label": "Epekto ng Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Mga lasong harmoniko"
@@ -1538,7 +1538,7 @@
     "label": "Halo ng eklipse"
   },
   "setup.default.voice": {
-    "label": "Boses",
+    "label": "Omavoice",
     "title": "Default na boses"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Utak ng Boses"
+    "label": "Omavoice Brain"
   },
   "setup.default.voice.install": {
-    "label": "I-install ang Boses"
+    "label": "I-install ang Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Pag-tune ng RAM",
