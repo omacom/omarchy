@@ -12,8 +12,6 @@ set -euo pipefail
 state_dir="${OMARCHY_BATTERY_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/battery}"
 once_file="$state_dir/top-up-once"
 power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
-# Some firmware accepts the threshold, then writes 100 back a moment later.
-settle=${OMARCHY_BATTERY_LIMIT_SETTLE:-1}
 
 usage() {
   echo "Usage: omarchy-battery-limit [status [--shell]|on|off|once|toggle]" >&2
@@ -110,13 +108,12 @@ apply_threshold() {
       echo "Charge threshold ($want) did not take effect on $path." >&2
       exit 1
     fi
-    if [[ $settle != 0 ]]; then
-      sleep "$settle"
-      actual=$(threshold_enabled "$path") || actual=""
-      if [[ $actual != "$want" ]]; then
-        echo "Charge threshold ($want) did not stay in effect on $path." >&2
-        exit 1
-      fi
+    # Some firmware accepts the threshold, then writes 100 back a moment later.
+    sleep 1
+    actual=$(threshold_enabled "$path") || actual=""
+    if [[ $actual != "$want" ]]; then
+      echo "Charge threshold ($want) did not stay in effect on $path." >&2
+      exit 1
     fi
   done
 }
