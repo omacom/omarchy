@@ -495,11 +495,13 @@ launch_desktop_app() {
     if [[ $agent == "claude" ]]; then
       env_cmd+=(-u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME=)
       [[ -n $desktop_dir ]] && app_cmd=(claude-desktop "--user-data-dir=$desktop_dir")
-    elif [[ -n $desktop_dir ]]; then
-      env_cmd+=(CODEX_HOME="$account_home" OMARCHY_AGENT_CODEX_HOME="$account_home")
-      app_cmd=(chatgpt "--user-data-dir=$desktop_dir")
     else
-      env_cmd+=(-u CODEX_HOME OMARCHY_AGENT_CODEX_HOME=)
+      if [[ -n $account_home ]]; then
+        env_cmd+=(CODEX_HOME="$account_home" OMARCHY_AGENT_CODEX_HOME="$account_home")
+      else
+        env_cmd+=(-u CODEX_HOME OMARCHY_AGENT_CODEX_HOME=)
+      fi
+      [[ -n $desktop_dir ]] && app_cmd=(chatgpt "--user-data-dir=$desktop_dir")
     fi
     env_cmd+=(OMARCHY_AGENT_ACCOUNT="$account_id")
     exec "${env_cmd[@]}" omarchy-launch-app -- "${app_cmd[@]}" "${url_args[@]}"

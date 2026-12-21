@@ -203,10 +203,14 @@ def desktop_dir(provider: str, account: dict[str, Any]) -> Path | None:
   return accounts_root() / provider / ".desktop" / account["id"]
 
 
-def new_desktop_dir(provider: str, base_id: str) -> str:
+def new_desktop_dir(provider: str, base_id: str, registry: dict[str, Any] | None = None) -> str:
   root = accounts_root() / provider / ".desktop"
+  taken = {
+    str(desktop_dir(provider, a) or "")
+    for a in (registry["accounts"] if registry else [])
+  }
   candidate, n = base_id, 2
-  while (root / candidate).exists():
+  while (root / candidate).exists() or str(root / candidate) in taken:
     candidate, n = f"{base_id}-{n}", n + 1
   return str(root / candidate)
 
@@ -572,6 +576,8 @@ def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
     carry_settings(provider, pending)
     home = accounts_root() / provider / account_id
     entry = {"id": account_id, "label": label, "home": str(home), "primary": False}
+    if provider in DESKTOP_PROFILES:
+      entry["desktop"] = new_desktop_dir(provider, account_id, registry)
     entry.update(found)
     receipt = read_json(pending / LOGIN_RECEIPT) or {}
     receipt["entry"] = entry
@@ -666,11 +672,17 @@ def recover(provider: str) -> list[dict[str, Any]]:
 # that has since been renamed.
 def unique_id(provider: str, registry: dict[str, Any], label: str, keep: dict[str, Any] | None = None) -> str:
   base = slug(label) or "account"
+  taken_desktops = {str(desktop_dir(provider, a) or "") for a in registry["accounts"] if a is not keep}
   account_id, n = base, 2
   while True:
     taken = find(registry, account_id)
     if account_id not in RESERVED_IDS and (taken is None or taken is keep):
-      if keep is not None or not (accounts_root() / provider / account_id).exists():
+      desktop_path = accounts_root() / provider / ".desktop" / account_id
+      if keep is not None or (
+        not (accounts_root() / provider / account_id).exists()
+        and not desktop_path.exists()
+        and str(desktop_path) not in taken_desktops
+      ):
         return account_id
     account_id, n = f"{base}-{n}", n + 1
 
@@ -1318,7 +1330,7 @@ def promote(provider: str, registry: dict[str, Any], old: dict[str, Any], succes
   # primary's GUI login.
   if provider in DESKTOP_PROFILES:
     successor_desktop = desktop_dir(provider, successor)
-    successor["desktop"] = str(successor_desktop) if successor_desktop else new_desktop_dir(provider, successor["id"])
+    successor["desktop"] = str(successor_desktop) if successor_desktop else new_desktop_dir(provider, successor["id"], registry)
   successor.update({"home": "", "primary": True})
   return gone
 
@@ -1337,18 +1349,18 @@ def remove(provider: str, target: str) -> dict[str, Any]:
     # started on, which may be this one, seated or not, and would go on using it.
     if provider == "agy" and others and agy_in_use():
       raise AccountError(f"A running Gemini session may still use {label_of(account)}. Quit every agy first, then remove it.")
+    if desktop_in_use(provider, account):
+      raise AccountError(f"A running {PROVIDERS[provider]['name']} session uses {label_of(account)}. Quit it first, then remove the account.")
     if not others:
       # The only account is the primary, its login in the primary home.
       home = primary_home(provider)
-      if desktop_in_use(provider, account):
-        raise AccountError(f"A running {PROVIDERS[provider]['name']} session uses {label_of(account)}. Quit it first, then remove the account.")
       old_desktop = desktop_dir(provider, account)
       forget_login(provider, home)
       account.update(identity(provider, home))
       if provider in DESKTOP_PROFILES and not old_desktop:
         default_desktop = desktop_default_dir(provider)
         if default_desktop and default_desktop.exists():
-          account["desktop"] = new_desktop_dir(provider, account["id"])
+          account["desktop"] = new_desktop_dir(provider, account["id"], registry)
       registry.update({"alert": "", "held": ""})
       save(provider, registry)
       remove_desktop_profile(provider, old_desktop)
@@ -1359,6 +1371,8 @@ def remove(provider: str, target: str) -> dict[str, Any]:
     # else the primary, else the next one.
     successor = (next((a for a in others if provider in SEATED and a["id"] == registry["seated"]), None)
                  or next((a for a in others if a.get("primary")), None) or others[0])
+    if account.get("primary") and desktop_in_use(provider, successor):
+      raise AccountError(f"A running {PROVIDERS[provider]['name']} session uses {label_of(successor)}. Quit it first, then remove the account.")
     if provider in SEATED and registry["seated"] == account["id"]:
       holders = seat(provider, registry, successor)
       if registry["seated"] == account["id"]:
