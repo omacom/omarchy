@@ -19,8 +19,7 @@ cat >"$mock_bin/omarchy-notification-send" <<'SH'
 printf '%s\n' "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"
 SH
 
-# Guard against any package install during sign-in, ahead of every PATH the
-# tests use, so nothing real installs and we can assert the log stays empty.
+# Guard against any real package install during sign-in tests.
 pkg_bin="$test_tmp/pkg-bin"
 export OMARCHY_TEST_PKG_LOG="$test_tmp/pkg-log"
 mkdir -p "$pkg_bin"
@@ -1062,19 +1061,38 @@ omarchy-agent-account-state refresh claude
   fail "refresh saves who each home is signed in as now"
 pass "refresh saves who each home is signed in as now"
 
-# Signing in never installs desktop apps on its own, whether from a terminal
-# or from the panel (--events).
+# First sign-in for Claude, Codex, and Gemini installs the desktop app as part
+# of the setup progress bar before browser OAuth opens (outside China).
+: >"$OMARCHY_TEST_PKG_LOG"
 (
   export HOME="$test_tmp/events-first-home" XDG_STATE_HOME="$test_tmp/events-first-state"
   mkdir -p "$HOME/.codex"
   OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com \
     omarchy-agent-account-add --events codex </dev/null >"$test_tmp/events-first-output"
+  grep -qx "@@omarchy progress 0 0 0" "$test_tmp/events-first-output" ||
+    fail "a panel first sign-in drives the inline progress meter while installing the GUI" "$(cat "$test_tmp/events-first-output")"
   grep -qx "@@omarchy done Signed in to Codex." "$test_tmp/events-first-output" ||
-    fail "a panel first sign-in reports done" "$(cat "$test_tmp/events-first-output")"
+    fail "a panel first sign-in completes after installing the GUI" "$(cat "$test_tmp/events-first-output")"
 )
-[[ ! -s $OMARCHY_TEST_PKG_LOG ]] ||
-  fail "signing in does not install desktop apps" "$(cat "$OMARCHY_TEST_PKG_LOG" 2>/dev/null)"
-pass "signing in does not install desktop apps"
+grep -Fq "openai-codex-desktop" "$OMARCHY_TEST_PKG_LOG" ||
+  fail "first Codex sign-in installs openai-codex-desktop as part of setup" "$(cat "$OMARCHY_TEST_PKG_LOG" 2>/dev/null)"
+pass "first sign-in installs desktop app as part of the setup progress meter"
+
+# When Agent GUI is set to t3code, first sign-in skips installing first-party
+# Electron desktop packages.
+(
+  export HOME="$test_tmp/first-t3-home" XDG_CONFIG_HOME="$test_tmp/first-t3-config" XDG_STATE_HOME="$test_tmp/first-t3-state"
+  mkdir -p "$HOME/.codex" "$XDG_CONFIG_HOME/omarchy/defaults"
+  printf 't3code\n' >"$XDG_CONFIG_HOME/omarchy/defaults/agent-gui"
+  : >"$OMARCHY_TEST_PKG_LOG"
+  OMARCHY_TEST_LOGIN_UUID=acct-t3 OMARCHY_TEST_LOGIN_EMAIL=t3@example.com \
+    omarchy-agent-account-add --events codex </dev/null >"$test_tmp/events-t3-output"
+  grep -qx "@@omarchy done Signed in to Codex." "$test_tmp/events-t3-output" ||
+    fail "first sign-in under t3code still completes" "$(cat "$test_tmp/events-t3-output")"
+)
+! grep -Fq "openai-codex-desktop" "$OMARCHY_TEST_PKG_LOG" ||
+  fail "first sign-in skips native desktop package when Agent GUI is t3code" "$(cat "$OMARCHY_TEST_PKG_LOG" 2>/dev/null)"
+pass "first sign-in skips native desktop install when Agent GUI is t3code"
 
 # ------------------------------------------------------------ removing the primary
 
@@ -1293,4 +1311,45 @@ pass "any account can be removed, the primary handing its role on"
   omarchy-agent-account-remove agy </dev/null >/dev/null
   [[ ! -e $keyring && ! -e $live_file ]] || fail "removing the last Gemini account signs agy out here"
   pass "Gemini accounts are removed like any other"
+
+  # Multi-account desktop profile metadata, in-use guard, and promotion.
+  export XDG_CONFIG_HOME="$HOME/.config"
+  mkdir -p "$HOME/.claude" "$XDG_CONFIG_HOME/Claude" "$accounts/claude/work/desktop"
+  echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"main@example.com"}}' >"$HOME/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  echo '{"oauthAccount":{"accountUuid":"u-work","emailAddress":"work@example.com"}}' >"$accounts/claude/work/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"work"}}' >"$accounts/claude/work/.credentials.json"
+  echo "main-profile" >"$XDG_CONFIG_HOME/Claude/marker"
+  echo "work-profile" >"$accounts/claude/work/desktop/marker"
+  jq -n --arg home "$accounts/claude/work" \
+    '{active:"work", seated:"main", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"},{id:"work",label:"Work",home:$home,primary:false,email:"work@example.com"}]}' \
+    >"$accounts/claude.json"
+
+  [[ $(omarchy-agent-account-state desktop claude main | jq -r '.desktopDir') == "" ]] ||
+    fail "primary Claude account uses the app's default desktop profile"
+  [[ $(omarchy-agent-account-state desktop claude work | jq -r '.desktopDir') == "$accounts/claude/work/desktop" ]] ||
+    fail "added Claude account gets its own desktop profile under its account home"
+
+  python3 -c 'import time; time.sleep(30)' "--user-data-dir=$accounts/claude/work/desktop" &
+  desktop_holder=$!
+  if omarchy-agent-account-remove claude work </dev/null >/dev/null 2>&1; then
+    kill "$desktop_holder" 2>/dev/null || true
+    fail "removing an account whose desktop profile is open is refused"
+  fi
+  kill "$desktop_holder" 2>/dev/null || true
+  wait "$desktop_holder" 2>/dev/null || true
+
+  # Renaming migrates per-account launch mode keys, and promoting Work to
+  # primary moves its desktop profile into ~/.config/Claude and clears main's key.
+  printf '{"claude/main":"cli","claude/work":"cli"}\n' >"$XDG_STATE_HOME/omarchy/agents/launch-modes.json"
+  omarchy-agent-account-rename claude work Day >/dev/null
+  [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/main":"cli","claude/day":"cli"}' ]] ||
+    fail "renaming an account migrates its per-account launch mode" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
+  omarchy-agent-account-use claude day >/dev/null
+  omarchy-agent-account-remove claude main </dev/null >/dev/null
+  [[ $(<"$XDG_CONFIG_HOME/Claude/marker") == "work-profile" ]] ||
+    fail "promoting an account to primary moves its desktop profile into ~/.config/Claude"
+  [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/day":"cli"}' ]] ||
+    fail "removing an account clears its launch mode and preserves the promoted account's" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
+  pass "desktop profile metadata, in-use guard, launch mode migration, and primary promotion work for multi-account GUIs"
 )

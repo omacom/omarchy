@@ -405,6 +405,7 @@ Item {
   function reloadDefaults() {
     defaultAgentFile.reload()
     localPinFile.reload()
+    agentGuiFile.reload()
   }
 
   FileView {
@@ -414,6 +415,68 @@ Item {
     printErrors: false
     onLoaded: root.defaultAgent = text().trim()
     onLoadFailed: root.defaultAgent = ""
+    onFileChanged: reload()
+  }
+
+  // Which desktop GUI opens for GUI launches: "native" (each agent's own app)
+  // or "t3code" (T3 Code as a unified frontend across supported agents).
+  property string agentGui: "native"
+
+  FileView {
+    id: agentGuiFile
+    path: (Quickshell.env("XDG_CONFIG_HOME") || root.home + "/.config") + "/omarchy/defaults/agent-gui"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.agentGui = text().trim() === "t3code" ? "t3code" : "native"
+    onLoadFailed: root.agentGui = "native"
+    onFileChanged: reload()
+  }
+
+  // Whether each agent account starts in its GUI or CLI. Remembered per
+  // account (e.g. "claude/main", "claude/work", or "cursor") from its last
+  // launch; defaults to "gui" on new setups and newly added accounts.
+  readonly property string launchModesPath: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/launch-modes.json"
+  property var launchModes: ({})
+
+  function launchModeKey(provider) {
+    if (!provider || !provider.providerId) return ""
+    var id = String(provider.providerId)
+    if (["claude", "codex", "agy", "grok"].indexOf(id) >= 0) {
+      var acctId = (provider.account && provider.account.id)
+        || (provider.accounts && provider.accounts.length === 1 && provider.accounts[0] && provider.accounts[0].id)
+        || "main"
+      return id + "/" + String(acctId)
+    }
+    return id
+  }
+
+  function launchModeFor(provider) {
+    var key = launchModeKey(provider)
+    return key !== "" && launchModes[key] === "cli" ? "cli" : "gui"
+  }
+
+  function setLaunchMode(provider, mode) {
+    var key = launchModeKey(provider)
+    if (key === "") return
+    var next = mode === "cli" ? "cli" : "gui"
+    var updated = Object.assign({}, launchModes)
+    updated[key] = next
+    launchModes = updated
+    launchModesFile.setText(JSON.stringify(updated, null, 2) + "\n")
+  }
+
+  FileView {
+    id: launchModesFile
+    path: root.launchModesPath
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onLoaded: {
+      var parsed = {}
+      try { parsed = JSON.parse(text()) } catch (e) { parsed = {} }
+      root.launchModes = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}
+    }
+    onLoadFailed: root.launchModes = ({})
     onFileChanged: reload()
   }
 
