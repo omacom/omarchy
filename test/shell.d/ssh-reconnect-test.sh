@@ -72,17 +72,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
-cat >"$fake_dir/ssh" <<EOF
+cat >"$fake_dir/ssh" <<'EOF'
 #!/bin/bash
-[[ \$1 == "-G" ]] && { echo "remotecommand none"; exit 0; }
-n=\$(( \$(cat "$fake_dir/count" 2>/dev/null || echo 0) + 1 ))
-read -r duration code <<<"\$(sed -n "\${n}p" "$fake_dir/plan")"
-duration="\${duration:-1}"
-code="\${code:-255}"
-printf '%s\n' "\$n" >"$fake_dir/count.tmp"
-mv -f "$fake_dir/count.tmp" "$fake_dir/count"
-sleep "\$duration"
-exit "\$code"
+[[ $1 == "-G" ]] && { echo "remotecommand none"; exit 0; }
+dir=${0%/*}
+n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 ))
+read -r duration code <<<"$(sed -n "${n}p" "$dir/plan")"
+duration="${duration:-1}"
+code="${code:-255}"
+printf '%s\n' "$n" >"$dir/count.tmp"
+mv -f "$dir/count.tmp" "$dir/count"
+sleep "$duration"
+exit "$code"
 EOF
 chmod +x "$fake_dir/ssh"
 
@@ -100,19 +101,7 @@ run_case_dir() {
   local dir="$1" plan="$2"
   shift 2
   mkdir -p "$dir"
-  cat >"$dir/ssh" <<EOF
-#!/bin/bash
-[[ \$1 == "-G" ]] && { echo "remotecommand none"; exit 0; }
-n=\$(( \$(cat "$dir/count" 2>/dev/null || echo 0) + 1 ))
-read -r duration code <<<"\$(sed -n "\${n}p" "$dir/plan")"
-duration="\${duration:-1}"
-code="\${code:-255}"
-printf '%s\n' "\$n" >"$dir/count.tmp"
-mv -f "$dir/count.tmp" "$dir/count"
-sleep "\$duration"
-exit "\$code"
-EOF
-  chmod +x "$dir/ssh"
+  cp "$fake_dir/ssh" "$dir/ssh"
   cat >"$dir/driver" <<EOF
 PATH="$dir:\$PATH"
 source <(sed 's/< 30/< 2/' "$fns")
@@ -133,8 +122,7 @@ run_case_dir "$fake_dir/c3" $'2 255\n0 255\n0 0' host & worker_pids+=("$!")
 run_case_dir "$fake_dir/c4" $'2 255\n0 0' host uptime & worker_pids+=("$!")
 (
   mkdir -p "$fake_dir/c5"
-  sed "s|$fake_dir|$fake_dir/c5|g" "$fake_dir/ssh" >"$fake_dir/c5/ssh"
-  chmod +x "$fake_dir/c5/ssh"
+  cp "$fake_dir/ssh" "$fake_dir/c5/ssh"
   cat >"$fake_dir/c5/driver" <<EOF
 PATH="$fake_dir/c5:\$PATH"
 source <(sed 's/< 30/< 2/' "$fns")
