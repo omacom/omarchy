@@ -453,6 +453,10 @@ fi
 # publication before doing EFI work; its final status goes to the retint
 # batch, even when that batch runs in a detached subshell.
 if [[ $THEME_HEADLESS != "1" ]]; then
+  if [[ ! -t 0 && ${OMARCHY_THEME_WAIT:-} != "1" ]]; then
+    mkdir -p "${THEME_SET_LOG%/*}"
+    : >"$THEME_SET_LOG"
+  fi
   exec 7< <(
     exec 9>&-
     if [[ ! -t 0 && ${OMARCHY_THEME_WAIT:-} != "1" ]]; then
@@ -630,13 +634,9 @@ apply_other_theme_commands() {
     current=true
   fi
 
-  # The log starts over with each batch that retints, and a superseded one
-  # leaves it to the newer batch. An older batch's hook may still be writing to
-  # it, so every batch appends rather than writing at its own offset.
+  # The switch already reset the log before starting the splash writer.
+  # Both the writer and the retints append to it.
   if [[ $detached == "detached" ]]; then
-    if [[ $current == "true" ]]; then
-      : >"$THEME_SET_LOG"
-    fi
     exec 2>>"$THEME_SET_LOG"
   fi
   if [[ $current == "true" ]]; then
@@ -679,7 +679,6 @@ if [[ $THEME_HEADLESS != "1" ]]; then
   if [[ -t 0 || ${OMARCHY_THEME_WAIT:-} == "1" ]]; then
     apply_other_theme_commands
   else
-    mkdir -p "${THEME_SET_LOG%/*}"
     apply_other_theme_commands detached </dev/null >/dev/null 2>/dev/null 9>&- &
   fi
 
