@@ -1855,18 +1855,24 @@ Item {
       spacing: Style.spacing.md
 
       Text {
+        id: actionLabel
         textFormat: Text.PlainText
         anchors.verticalCenter: parent.verticalCenter
+        width: Math.min(implicitWidth, actionButton.width - Style.spacing.md * 2)
         text: actionButton.label
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
+        elide: Text.ElideRight
       }
 
+      // Three buttons share a narrow pane: the key gives way before the
+      // label runs into the next button.
       Text {
         textFormat: Text.PlainText
         anchors.verticalCenter: parent.verticalCenter
         visible: actionButton.keys !== ""
+          && actionLabel.implicitWidth + implicitWidth + Style.spacing.md * 3 <= actionButton.width
         text: actionButton.keys
         color: root.foreground
         opacity: 0.5
