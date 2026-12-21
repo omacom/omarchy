@@ -200,8 +200,8 @@ EOF
       wait "$watcher" 2>/dev/null || true
       fail "the watcher did not fix a flip that landed while watching"
     fi
-    wait "$watcher" 2>/dev/null || true
-    wait "$flipper" 2>/dev/null || true
+    wait "$flipper" || fail "the late permission change fixture failed"
+    wait "$watcher" || fail "the share privacy watcher failed"
     [[ $(stat -Lc '%a' "$test_home/Windows") == 700 ]] ||
       fail "a late flip left the share at $(stat -Lc '%a' "$test_home/Windows")"
   )
