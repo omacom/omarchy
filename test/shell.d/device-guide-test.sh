@@ -59,11 +59,26 @@ cat >"$stub_bin/uwsm-app" <<'SH'
 #!/bin/bash
 exit 0
 SH
-export PLATFORM_FINGERPRINT X86_ARCH
+FLOCK_LOG="$TMPDIR/flock-log"
+CUPS_TEST_LOCK="$TMPDIR/cups.lock"
+: >"$FLOCK_LOG"
+cat >"$stub_bin/flock" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$FLOCK_LOG"
+args=()
+for arg in "$@"; do
+  if [[ $arg == "/run/lock/omarchy-cups.lock" ]]; then
+    args+=("$CUPS_TEST_LOCK")
+  else
+    args+=("$arg")
+  fi
+done
+exec /usr/bin/flock "${args[@]}"
+SH
+export PLATFORM_FINGERPRINT X86_ARCH FLOCK_LOG CUPS_TEST_LOCK
 export OMARCHY_PAM_LOCK_FINGERPRINT="$PAM_LOCK_FINGERPRINT"
-export OMARCHY_CUPS_LOCK_FILE="$TMPDIR/cups.lock"
 
-chmod +x "$stub_bin/pacman" "$stub_bin/lpstat" "$stub_bin/omarchy-hw-fingerprint" "$stub_bin/omarchy-hw-x86" "$stub_bin/uwsm-app"
+chmod +x "$stub_bin/pacman" "$stub_bin/lpstat" "$stub_bin/omarchy-hw-fingerprint" "$stub_bin/omarchy-hw-x86" "$stub_bin/uwsm-app" "$stub_bin/flock"
 
 # make_device <name> <vendor> <product> <manufacturer> <product-name> <serial>
 #   then interfaces as "class/sub/proto:driver[:interface-name]" (driver - for none)
@@ -800,7 +815,8 @@ SH
 chmod +x "$stub_bin/lpstat"
 
 : >"$INSTALL_LOG"
-rm -f "$OMARCHY_CUPS_LOCK_FILE"
+: >"$FLOCK_LOG"
+rm -f "$CUPS_TEST_LOCK"
 turk_sys="$TMPDIR/turk-sys"
 mkdir -p "$turk_sys"
 saved_sys=$sys
@@ -812,12 +828,17 @@ printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "Skip" \
   "1. Epson L380 Series, Epson Inkjet Printer Driver (ESC/P-R) for Linux" >"$GUM_ANSWERS"
 PATH="$stub_bin:$ROOT/bin:$PATH" \
   CUPS_SERVER="remote.cups.invalid:631" LC_ALL=tr_TR.UTF-8 \
+  OMARCHY_CUPS_LOCK_FILE="$TMPDIR/evil.lock" \
   HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
   INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
   INSTALL_LOG="$INSTALL_LOG" \
   OMARCHY_USB_DEVICES_PATH="$turk_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
     "$ROOT/bin/omarchy-setup-device" 04b8:1120 >/dev/null 2>&1
-[[ -f $OMARCHY_CUPS_LOCK_FILE ]] || fail "shared CUPS lock file is acquired via sudo flock"
+[[ -f $CUPS_TEST_LOCK ]] || fail "shared CUPS lock file is acquired via sudo flock"
+grep -Fq "/run/lock/omarchy-cups.lock" "$FLOCK_LOG" ||
+  fail "root flock uses fixed /run/lock/omarchy-cups.lock path" "$(cat "$FLOCK_LOG")"
+[[ ! -e $TMPDIR/evil.lock ]] ||
+  fail "OMARCHY_CUPS_LOCK_FILE from user env never reaches root flock"
 grep -Fq "lpadmin -p EPSON_L380_SERIES_X33Q -E" "$INSTALL_LOG" ||
   fail "root-context ASCII case-folding protects lowercase queue even under tr_TR.UTF-8 and CUPS_SERVER" "$(cat "$INSTALL_LOG")"
 grep -q "lpadmin -p EPSON_L380_SERIES " "$INSTALL_LOG" &&
@@ -1112,3 +1133,140 @@ grep -Fq "lpadmin -p Hewlett-Packard_USB_Printing_Support -E -v usb://HP/LaserJe
 grep -Fq "is ready to print." <<<"$ieee_setup_out" ||
   fail "setup with ieee1284_id MDL completes cleanly" "$ieee_setup_out"
 pass "driver selection prefers IEEE 1284 MDL over generic USB descriptor names"
+
+# HPLIP queues (hp:/usb/<Model_With_Underscores>?serial=...) count as ready
+# when both serial and normalized model match, while rejecting wrong models,
+# suffix models, fax URIs, and network URIs.
+hplip_sys="$TMPDIR/hplip-sys"
+mkdir -p "$hplip_sys"
+saved_sys=$sys
+sys=$hplip_sys
+make_device 1-1 03f0 002a "Hewlett-Packard" "HP LaserJet Professional P1102" "000000000Q801234" "07/01/02:usblp"
+make_device 1-2 03f0 002a "Hewlett-Packard" "HP LaserJet Professional P1102" "00000000" "07/01/02:usblp"
+make_device 1-3 03f0 002c "Hewlett-Packard" "USB Printing Support" "CN1" "07/01/02:usblp"
+printf 'MFG:HP;MDL:DeskJet 2700 series;CLS:PRINTER;\n' >"$hplip_sys/1-3/1-3:1.0/ieee1284_id"
+make_device 1-4 03f0 002a "Hewlett-Packard" "HP LaserJet Professional P1102" "" "07/01/02:usblp"
+sys=$saved_sys
+printf '%s\n' hplip >"$INSTALLED"
+
+echo "device for HP_P1102: hp:/usb/HP_LaserJet_Professional_P1102?serial=000000000Q801234" >"$QUEUES"
+hplip_ready=$(PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$hplip_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-device-detect" "$hplip_sys/1-1")
+[[ $(jq -r .ready <<<"$hplip_ready") == "true" ]] ||
+  fail "an HPLIP hp:/usb/ queue matching serial and model counts as ready" "$hplip_ready"
+
+printf '%s\n' \
+  "device for HP_M404: hp:/usb/HP_LaserJet_Pro_M404dn?serial=00000000" \
+  "device for HP_P1102w: hp:/usb/HP_LaserJet_Professional_P1102w?serial=00000000" \
+  "device for HP_Fax: hpfax:/usb/HP_LaserJet_Professional_P1102?serial=00000000" \
+  "device for HP_Net: hp:/net/HP_LaserJet_Professional_P1102?ip=1.2.3.4" >"$QUEUES"
+hplip_mismatch=$(PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$hplip_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-device-detect" "$hplip_sys/1-2")
+[[ $(jq -r .ready <<<"$hplip_mismatch") == "false" ]] ||
+  fail "other HP models, suffix models, hpfax and hp:/net queues never satisfy readiness" "$hplip_mismatch"
+
+echo "device for HP_2700: hp:/usb/DeskJet_2700_series?serial=CN1" >"$QUEUES"
+hplip_ieee=$(PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$hplip_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-device-detect" "$hplip_sys/1-3")
+[[ $(jq -r .ready <<<"$hplip_ieee") == "true" ]] ||
+  fail "an HPLIP queue matches via ieee1284_id when the USB product string is generic" "$hplip_ieee"
+
+echo "device for HP_P1102: hp:/usb/HP_LaserJet_Professional_P1102?serial=" >"$QUEUES"
+hplip_noserial_ok=$(PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$hplip_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-device-detect" "$hplip_sys/1-4")
+[[ $(jq -r .ready <<<"$hplip_noserial_ok") == "true" ]] ||
+  fail "a serial-less HP printer matches an HPLIP queue with an empty serial" "$hplip_noserial_ok"
+echo "device for HP_P1102: hp:/usb/HP_LaserJet_Professional_P1102?serial=SOMEONE" >"$QUEUES"
+hplip_noserial_other=$(PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$hplip_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-device-detect" "$hplip_sys/1-4")
+[[ $(jq -r .ready <<<"$hplip_noserial_other") == "false" ]] ||
+  fail "a serial-less HP printer rejects an HPLIP queue carrying another unit's serial" "$hplip_noserial_other"
+pass "HPLIP hp:/usb/ queues count as ready without accepting wrong models, fax, or network URIs"
+
+# Setup and detect share the exact same URI matcher, including printers whose
+# USB manufacturer descriptor is empty (product starts with the maker name) and
+# printers with both manufacturer and product empty.
+nomfg_sys="$TMPDIR/nomfg-sys"
+mkdir -p "$nomfg_sys"
+saved_sys=$sys
+sys=$nomfg_sys
+make_device 1-1 04b8 1120 "" "EPSON L380 Series" X33Q "ff/ff/ff:-" "07/01/02:usblp"
+sys=$saved_sys
+
+cat >"$stub_bin/lpinfo" <<'SH'
+#!/bin/bash
+case $* in
+*-v*)
+  echo "direct usb://EPSON/L380%20Series?serial=X33Q&interface=1"
+  ;;
+*-m*)
+  echo "lsb/usr/epson-inkjet-printer-escpr/Epson-L380_Series-epson-escpr-en.ppd Epson L380 Series, Epson Inkjet Printer Driver (ESC/P-R) for Linux"
+  ;;
+esac
+SH
+chmod +x "$stub_bin/lpinfo"
+: >"$INSTALL_LOG"
+: >"$QUEUES"
+printf '%s\n' epson-inkjet-printer-escpr sane simple-scan >"$INSTALLED"
+printf '%s\n' \
+  "Install and set up" "Epson ESC/P-R driver (AUR)" "Skip" >"$GUM_ANSWERS"
+PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$nomfg_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 04b8:1120 >/dev/null 2>&1
+grep -Fq "lpadmin -p EPSON_L380_Series -E -v usb://EPSON/L380%20Series?serial=X33Q&interface=1" "$INSTALL_LOG" ||
+  fail "setup adds queue for printer with empty manufacturer and combined product string" "$(cat "$INSTALL_LOG")"
+echo "device for EPSON_L380_Series: usb://EPSON/L380%20Series?serial=X33Q&interface=1" >"$QUEUES"
+nomfg_ready=$(PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$nomfg_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-device-detect" "$nomfg_sys/1-1")
+[[ $(jq -r .ready <<<"$nomfg_ready") == "true" ]] ||
+  fail "detect credits the same empty-manufacturer printer as ready" "$nomfg_ready"
+
+# Both manufacturer and product empty: neither setup nor detect matches the URI.
+: >"$INSTALL_LOG"
+empty_sys="$TMPDIR/empty-sys"
+mkdir -p "$empty_sys"
+saved_sys=$sys
+sys=$empty_sys
+make_device 1-1 04b8 1120 "" "" X33Q "ff/ff/ff:-" "07/01/02:usblp"
+sys=$saved_sys
+printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "Skip" >"$GUM_ANSWERS"
+empty_setup_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$empty_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 04b8:1120 2>&1)
+grep -Fq "Opening Print Settings" <<<"$empty_setup_out" ||
+  fail "printer with no make/model strings falls back to Print Settings" "$empty_setup_out"
+grep -q "^lpadmin " "$INSTALL_LOG" &&
+  fail "printer with no make/model strings never runs lpadmin" "$(cat "$INSTALL_LOG")"
+empty_detect=$(PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$empty_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-device-detect" "$empty_sys/1-1")
+[[ $(jq -r .ready <<<"$empty_detect") == "false" ]] ||
+  fail "detect never marks a printer with no make/model strings ready" "$empty_detect"
+pass "setup and detect share one URI matcher, including empty-manufacturer printers"
+
+# Without OMARCHY_PATH, scripts fall back to /usr/share/omarchy instead of
+# resolving relative to their own binary directory (e.g. /usr on an install).
+fake_root="$TMPDIR/fake-root"
+mkdir -p "$fake_root/bin" "$fake_root/install/helpers"
+cp "$ROOT/bin/omarchy-device-detect" "$ROOT/bin/omarchy-setup-device" "$fake_root/bin/"
+fake_marker="$TMPDIR/fake-helper-sourced"
+printf 'touch "%s"\n' "$fake_marker" >"$fake_root/install/helpers/device-guide.sh"
+env -u OMARCHY_PATH PATH="$stub_bin:$PATH" OMARCHY_USB_DEVICES_PATH="$TMPDIR/no-usb" \
+  "$fake_root/bin/omarchy-device-detect" >/dev/null 2>&1 || true
+env -u OMARCHY_PATH PATH="$stub_bin:$PATH" \
+  "$fake_root/bin/omarchy-setup-device" 'bad target!' >/dev/null 2>&1 || true
+[[ ! -e $fake_marker ]] ||
+  fail "without OMARCHY_PATH, scripts must not source helpers relative to BASH_SOURCE"
+pass "without OMARCHY_PATH, device scripts fall back to /usr/share/omarchy"

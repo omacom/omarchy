@@ -18,9 +18,9 @@
 set -uo pipefail
 
 usb_devices_path="${OMARCHY_USB_DEVICES_PATH:-/sys/bus/usb/devices}"
-omarchy_root="${OMARCHY_PATH:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
+omarchy_root="${OMARCHY_PATH:-/usr/share/omarchy}"
 # shellcheck source=install/helpers/device-guide.sh
-source "$omarchy_root/install/helpers/device-guide.sh"
+source "$omarchy_root/install/helpers/device-guide.sh" || exit 1
 catalog="${OMARCHY_DEVICE_CATALOG:-$omarchy_root/default/omarchy/devices.json}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/devices"
 is_x86=false
@@ -43,9 +43,7 @@ device_dismissed() {
 }
 
 read_attr() {
-  local value=""
-  [[ -r $1 ]] && value=$(<"$1")
-  printf '%s' "$value"
+  read_usb_attr "$1"
 }
 
 # The interfaces a device exposes, as "class/subclass/protocol driver name"
@@ -193,38 +191,21 @@ pacman_has() {
 }
 
 check_passes() {
-  local check=$1 serial=$2 manufacturer=${3:-} product_name=${4:-} ieee_make=${5:-} ieee_model=${6:-}
+  local check=$1 dev=${2:-}
   case $check in
   cups-queue)
-    # The CUPS usb backend writes the device's make, model, and serial into the
-    # queue URI. Unset CUPS_SERVER so readiness inspects the same local
-    # scheduler that omarchy-setup-device writes to.
-    local queues line rest
+    # The CUPS usb backend and HPLIP write the device's make/model and serial
+    # into the queue URI. Unset CUPS_SERVER so readiness inspects the same
+    # local scheduler that omarchy-setup-device writes to.
+    local queues line uri
     queues=$(env -u CUPS_SERVER LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpstat -v 2>/dev/null) || return 1
-    if [[ -n $serial ]]; then
-      # Require both the whole serial (so X33 is not satisfied by X33Q) and a
-      # matching usb://<make>/<model> so a placeholder serial on another model
-      # never marks this printer ready.
-      while IFS= read -r line; do
-        [[ $line == *"serial=$serial"* ]] || continue
-        rest=${line#*"serial=$serial"}
-        [[ -z $rest || $rest == [\&?[:space:]]* ]] || continue
-        if cups_usb_uri_matches_make_model "$line" "$manufacturer" "$product_name" "$ieee_make" "$ieee_model"; then
-          return 0
-        fi
-      done <<<"$queues"
-      return 1
-    else
-      # Without a serial, match the usb://<make>/<model> URI to this printer
-      # using IEEE 1284 MFG/MDL (when present) and CUPS make/model normalization.
-      [[ (-n $ieee_make && -n $ieee_model) || (-n $manufacturer && -n $product_name) ]] || return 1
-      while IFS= read -r line; do
-        if cups_usb_uri_matches_make_model "$line" "$manufacturer" "$product_name" "$ieee_make" "$ieee_model"; then
-          return 0
-        fi
-      done <<<"$queues"
-      return 1
-    fi
+    while IFS= read -r line; do
+      uri=${line#device for *: }
+      if cups_uri_matches_usb_printer "$uri" "$dev"; then
+        return 0
+      fi
+    done <<<"$queues"
+    return 1
     ;;
   # Match install/user/first-run/setup-fingerprint.hook: the lock PAM file is
   # the last thing omarchy-security-fingerprint writes on success.
@@ -238,7 +219,7 @@ check_passes() {
 # A guide is satisfied once one of its options is fully installed and every
 # check passes. Options are what the user picks between, so any of them counts.
 guide_ready() {
-  local guide=$1 serial=$2 manufacturer=${3:-} product_name=${4:-} ieee_make=${5:-} ieee_model=${6:-}
+  local guide=$1 dev=${2:-}
   local packages check installed=0 installable=0
 
   while IFS= read -r packages; do
@@ -254,7 +235,7 @@ guide_ready() {
 
   while IFS= read -r check; do
     [[ -n $check ]] || continue
-    check_passes "$check" "$serial" "$manufacturer" "$product_name" "$ieee_make" "$ieee_model" || return 1
+    check_passes "$check" "$dev" || return 1
     # A queue matching this printer (by serial, or make/model when serial-less)
     # also covers vendor-installed drivers.
     if [[ $check == "cups-queue" ]]; then installed=1; fi
@@ -268,7 +249,7 @@ guide_ready() {
 }
 
 describe() {
-  local dev=$1 vendor product serial manufacturer product_name ieee_pair="" ieee_make="" ieee_model=""
+  local dev=$1 vendor product serial manufacturer product_name
   local name roles=() guides=() role guide ipp=0 ready=true
   vendor=$(read_attr "$dev/idVendor")
   product=$(read_attr "$dev/idProduct")
@@ -293,14 +274,10 @@ describe() {
   serial=$(read_attr "$dev/serial")
   manufacturer=$(read_attr "$dev/manufacturer")
   product_name=$(read_attr "$dev/product")
-  if ieee_pair=$(read_ieee1284_make_model "$dev"); then
-    ieee_make=${ieee_pair%%$'\t'*}
-    ieee_model=${ieee_pair#*$'\t'}
-  fi
   for role in "${roles[@]}"; do
     guide=$(guide_for "$role" "$vendor" "$product" "$ipp") || continue
     guides+=("$guide")
-    guide_ready "$guide" "$serial" "$manufacturer" "$product_name" "$ieee_make" "$ieee_model" || ready=false
+    guide_ready "$guide" "$dev" || ready=false
   done
 
   ((${#guides[@]})) || return 0

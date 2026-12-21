@@ -12,9 +12,9 @@
 
 set -uo pipefail
 
-omarchy_root="${OMARCHY_PATH:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
+omarchy_root="${OMARCHY_PATH:-/usr/share/omarchy}"
 # shellcheck source=install/helpers/device-guide.sh
-source "$omarchy_root/install/helpers/device-guide.sh"
+source "$omarchy_root/install/helpers/device-guide.sh" || exit 1
 catalog="${OMARCHY_DEVICE_CATALOG:-$omarchy_root/default/omarchy/devices.json}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/devices"
 is_x86=false
@@ -124,15 +124,6 @@ count_same_usb_key() {
   printf '%d\n' "$count"
 }
 
-uri_matches_printer() {
-  local uri=$1 serial=$2 manufacturer=$3 product_name=$4 name=$5 ieee_make=${6:-} ieee_model=${7:-}
-  local rest
-  [[ $uri == "usb://"* && $uri == *"serial=$serial"* ]] || return 1
-  rest=${uri#*"serial=$serial"}
-  [[ -z $rest || $rest == [\&?]* ]] || return 1
-  cups_usb_uri_matches_make_model "$uri" "$manufacturer" "$product_name" "$ieee_make" "$ieee_model" "$name"
-}
-
 escape_ere() {
   printf '%s' "$1" | sed 's/[][\\.^$*+?(){}|]/\\&/g'
 }
@@ -143,7 +134,7 @@ escape_ere() {
 # Settings, where the user picks, whenever the match is not certain.
 # add_printer_queue <device-json> [<chosen-package>...]
 add_printer_queue() {
-  local device=$1 key serial name path manufacturer="" product_name="" ieee_make="" ieee_model="" ieee_pair=""
+  local device=$1 key serial name path ieee_make="" ieee_model="" ieee_pair=""
   local model escaped_model uri="" ppd="" line pkg same_key_count=1
   local matched_uris=() drivers=() preferred=() others=() labels=() choice i
   shift
@@ -151,13 +142,9 @@ add_printer_queue() {
   serial=$(jq -r '.key | split(":")[2:] | join(":")' <<<"$device")
   name=$(jq -r .name <<<"$device")
   path=$(jq -r .path <<<"$device")
-  if [[ -n $path ]]; then
-    [[ -r $path/manufacturer ]] && manufacturer=$(tr -d '\0\r\n' <"$path/manufacturer" | sed 's/^ *//; s/ *$//')
-    [[ -r $path/product ]] && product_name=$(tr -d '\0\r\n' <"$path/product" | sed 's/^ *//; s/ *$//')
-    if ieee_pair=$(read_ieee1284_make_model "$path"); then
-      ieee_make=${ieee_pair%%$'\t'*}
-      ieee_model=${ieee_pair#*$'\t'}
-    fi
+  if [[ -n $path ]] && ieee_pair=$(read_ieee1284_make_model "$path"); then
+    ieee_make=${ieee_pair%%$'\t'*}
+    ieee_model=${ieee_pair#*$'\t'}
   fi
   # The model is the first word with a digit after the maker's name: "EPSON
   # L380 Series" -> L380, "HP LaserJet MFP M28w" -> M28w. Prefer IEEE 1284 MDL
@@ -172,13 +159,13 @@ add_printer_queue() {
     model=$(awk '{for (i = 2; i <= NF; i++) if ($i ~ /[0-9]/) { print $i; exit }}' <<<"$name")
   fi
 
-  if [[ -n $serial ]]; then
+  if [[ -n $serial && -n $path ]]; then
     # Fall back to Print Settings if multiple connected printers share the same
     # vendor:product:serial (placeholder serials) or if multiple USB URIs match.
     same_key_count=$(count_same_usb_key "$key")
     if ((same_key_count <= 1)); then
       while read -r _ line; do
-        if uri_matches_printer "$line" "$serial" "$manufacturer" "$product_name" "$name" "$ieee_make" "$ieee_model"; then
+        if cups_uri_matches_usb_printer "$line" "$path"; then
           matched_uris+=("$line")
         fi
       done < <(sudo env -u CUPS_SERVER LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpinfo --include-schemes usb -v 2>/dev/null)
@@ -224,7 +211,7 @@ add_printer_queue() {
   # Hold a system-wide lock across queue inspection and lpadmin, running both
   # as root under the C locale with CUPS_SERVER unset so lpstat inspects the
   # same local scheduler that lpadmin writes to and ASCII-folds queue names.
-  local cups_lock="${OMARCHY_CUPS_LOCK_FILE:-/run/lock/omarchy-cups.lock}"
+  local -r cups_lock="/run/lock/omarchy-cups.lock"
   local rc=0
   sudo env -u CUPS_SERVER LC_ALL=C LANGUAGE=C LC_MESSAGES=C \
     flock -E 10 -w 30 "$cups_lock" bash -c '
