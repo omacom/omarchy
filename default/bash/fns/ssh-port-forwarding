@@ -1,16 +1,16 @@
 # SSH Port Forwarding Functions
 fip() {
   (( $# < 2 )) && echo "Usage: fip <host> <port1> [port2] ..." && return 1
-  local host="$1" port status=0
+  local host="$1" port forward_status=0
   shift
   for port in "$@"; do
     if ssh -f -N -o ExitOnForwardFailure=yes -L "${port}:localhost:${port}" "$host"; then
       echo "Forwarding localhost:$port -> $host:$port"
     else
-      status=1
+      forward_status=1
     fi
   done
-  return "$status"
+  return "$forward_status"
 }
 
 dip() {
