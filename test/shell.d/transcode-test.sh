@@ -102,12 +102,18 @@ magick "$test_tmp/t1.png" "$test_tmp/t2.png" -set delay 100 "$test_tmp/alpha.gif
 
 # Menu answers in call order: the axis, a resolution rung, then the format.
 menu_log="$test_tmp/menu.log"
+# The stub has to answer with the label the script offers, and two checks match
+# the menu title, so read those strings from the English catalog: rewording one
+# there moves the test with it instead of breaking it, as in agent-account-test.sh.
+catalog="$ROOT/default/i18n/en/cli.json"
+axis_label=$(jq -r '."transcode.resolution"' "$catalog")
+resolution_title=$(jq -r '."transcode.selectResolution"' "$catalog")
 : >"$menu_log"
 cat >"$test_tmp/bin/omarchy-menu-select" <<STUB
 #!/bin/bash
 echo "\$*" >> "$menu_log"
 n=\$(cat "$test_tmp/menu-count" 2>/dev/null || echo 0)
-answers=(Resolution 360 webp webp)
+answers=("$axis_label" 360 webp webp)
 echo "\${answers[\$(( n % \${#answers[@]} ))]}"
 echo \$(( n + 1 )) > "$test_tmp/menu-count"
 STUB
@@ -117,7 +123,7 @@ chmod +x "$test_tmp/bin/omarchy-menu-select"
 # format menu offers every animated-capable output, and the rung sizes the
 # longest side of the webp encode.
 run_transcode "$test_tmp/anim.gif" >"$test_tmp/t1.log" 2>&1 || fail "a no-argument animated gif takes the resolution axis" "$(cat "$test_tmp/t1.log")"
-grep -q '^Select resolution 640' "$menu_log" || fail "the gif resolution ladder starts at the longest side" "$(head -2 "$menu_log")"
+grep -q "^$resolution_title 640" "$menu_log" || fail "the gif resolution ladder starts at the longest side" "$(head -2 "$menu_log")"
 grep -q ' webp avif gif mp4 webm$' "$menu_log" || fail "the animated gif format menu offers every animated output" "$(head -3 "$menu_log")"
 w=$(magick identify -format '%w' "$test_tmp/anim-360.webp[0]")
 (( w == 360 )) || fail "a picked rung sizes a gif's longest side for webp" "$w"
@@ -189,7 +195,7 @@ for dims in 642x362 362x642; do
   printf '0\n' >"$test_tmp/menu-count"
   run_transcode "$test_tmp/$dims.mp4" >"$test_tmp/ladder-$dims.log" 2>&1 \
     || fail "a video resolution rung converts $dims" "$(cat "$test_tmp/ladder-$dims.log")"
-  grep -q '^Select resolution 642 640 540 512 480 360 256 128$' "$menu_log" \
+  grep -q "^$resolution_title 642 640 540 512 480 360 256 128\$" "$menu_log" \
     || fail "the video ladder is descending from the native long edge for $dims" "$(cat "$menu_log")"
   out_dims=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$test_tmp/$dims-360.mp4")
   if [[ $dims == "642x362" ]]; then expected=360,202; else expected=202,360; fi
