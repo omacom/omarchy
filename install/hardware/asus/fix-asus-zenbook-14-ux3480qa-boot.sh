@@ -16,8 +16,8 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match "UX3480QA"; then
 MODULES+=(qrtr? pmic_glink_altmode? gpio_sbu_mux?)
 CONF
 
-  # Overnight closed-lid tests on UX3480QA (BIOS .304) reported no resets
-  # with AOSS awake and CX allowed to collapse (omacom/omarchy#23794).
+  # Overnight closed-lid tests on UX3480QA (BIOS .304) and UX3480QAB (BIOS .303)
+  # reported no resets with AOSS awake and CX allowed to collapse (omacom/omarchy#23794).
   OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir omarchy-boot-cmdline set zenbook-14-ux3480qa \
     qcom_aoss.prevent_aoss_sleep=1
 
