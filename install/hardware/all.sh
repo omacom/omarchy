@@ -72,6 +72,7 @@ run_logged "$OMARCHY_INSTALL/hardware/apple/fix-t2.sh"
 run_logged "$OMARCHY_INSTALL/hardware/apple/fix-brcmfmac-supplicant.sh"
 run_logged "$OMARCHY_INSTALL/hardware/apple/fix-brcmfmac-hibernate.sh"
 run_logged "$OMARCHY_INSTALL/hardware/apple/fix-facetimehd.sh"
+run_logged "$OMARCHY_INSTALL/hardware/apple/fix-mbp11-5-xhci-wakeup.sh"
 run_logged "$OMARCHY_INSTALL/hardware/apple/fix-mbp16-1-gpu-order.sh"
 
 # These write boot settings and build nothing, like n1x.sh: the installer's
