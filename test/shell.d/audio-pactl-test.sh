@@ -158,11 +158,16 @@ grep -qx 'omarchy-osd -i volume-high -p 75 --audio-sink alsa_output.speakers' "$
 pass 'audio-output-volume preserves stereo balance'
 
 : >"$CALLS"
-SINK_VOLUME='Volume: front-left: 85197 / 130% / 6.84 dB,   front-right: 85197 / 130% / 6.84 dB' \
+SINK_VOLUME='Volume: front-left: 85459 / 130% / 6.92 dB,   front-right: 85197 / 130% / 6.84 dB' \
   omarchy-audio-output-volume +5
-grep -q 'pactl set-sink-volume alsa_output.speakers 85196 85196$' "$CALLS" ||
-  fail 'audio-output-volume raise keeps a level above 100% instead of lowering it' "$(calls)"
-pass 'audio-output-volume raise never lowers the volume'
+if grep -q 'pactl set-sink-volume' "$CALLS"; then
+  fail 'audio-output-volume raise leaves boosted channel levels alone' "$(calls)"
+fi
+grep -q 'pactl set-sink-mute alsa_output.speakers 0$' "$CALLS" ||
+  fail 'audio-output-volume raise unmutes a boosted sink' "$(calls)"
+grep -qx 'omarchy-osd -i volume-high -p 130 --audio-sink alsa_output.speakers' "$CALLS" ||
+  fail 'audio-output-volume raise shows the boosted level' "$(calls)"
+pass 'audio-output-volume raise preserves boosted channels and still unmutes'
 
 # pactl rejects 32 separate values, so a 32-channel sink gets one level for all.
 : >"$CALLS"
