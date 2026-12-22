@@ -62,9 +62,10 @@ elif omarchy-hw-nvidia; then
 options nvidia_drm modeset=1
 EOF
 
-  # Configure mkinitcpio for early loading
+  # Configure mkinitcpio for early KMS. Omit nvidia_uvm: it is only needed for
+  # CUDA/compute in userspace, where it loads on demand, not during boot.
   mkdir -p /etc/mkinitcpio.conf.d
   cat > /etc/mkinitcpio.conf.d/nvidia.conf <<'EOF'
-MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)
+MODULES+=(nvidia nvidia_modeset nvidia_drm)
 EOF
 fi
