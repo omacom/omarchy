@@ -10,16 +10,6 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
-(
-  export OMARCHY_PATH="$test_tmp/title"
-  mkdir -p "$OMARCHY_PATH/bin"
-  printf '%s\n' '#!/bin/bash' 'printf "%s\\n" "$8"' >"$OMARCHY_PATH/bin/omarchy-launch-terminal"
-  chmod +x "$OMARCHY_PATH/bin/omarchy-launch-terminal"
-  [[ $(bash "$ROOT/bin/omarchy-launch-tui" env -C /tmp nvim) == "nvim" ]]
-) || fail "TUI title skips the working directory passed to env"
-pass "TUI title skips the working directory passed to env"
-
-
 # The terminal launcher stands in for the rest of the launch chain and records
 # the environment and arguments omarchy-launch-tui hands off.
 mkdir -p "$test_tmp/bin" "$test_tmp/omarchy/bin"
@@ -53,7 +43,7 @@ pass "a window opened from an agent's command gets its colors and pager back"
 # env-wrapped launches (such as agent account pins) still title after the real binary.
 rm -f "$test_tmp/window-argv"
 OMARCHY_PATH="$test_tmp/omarchy" \
-  bash "$ROOT/bin/omarchy-launch-tui" --app-id=org.omarchy.agent env -u UNSET_ME TEST_PIN=ok btop --utf-force
+  bash "$ROOT/bin/omarchy-launch-tui" --app-id=org.omarchy.agent env -C "$test_tmp" -u UNSET_ME TEST_PIN=ok btop --utf-force
 mapfile -d '' -t window_args <"$test_tmp/window-argv"
 [[ $(PATH="$test_tmp/bin:$PATH" "${window_args[@]:3}") == $'\033]2;btop\007|--utf-force' ]] ||
   fail "omarchy-launch-tui skips env wrappers when deriving the title"
