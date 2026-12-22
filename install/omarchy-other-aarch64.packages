@@ -1,6 +1,9 @@
 # Optional and hardware-specific packages that only exist for aarch64.
 # Read by omarchy-iso on aarch64 builds so x86_64 builds never see them.
 
+# Qualcomm Snapdragon X2 shared power and sleep support
+qualcomm-glymur-power
+
 # GPU drivers
 vulkan-panfrost
 
