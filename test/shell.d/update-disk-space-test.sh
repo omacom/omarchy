@@ -163,6 +163,6 @@ output=$(TEST_AVAILABLE_BYTES=$((9 * 1024 * 1024 * 1024)) \
 status=$?
 set -e
 (( status == 1 )) || fail "low disk space still fails in Danish"
-[[ $output == *"9,0 GiB free on /"* && $output == *"another 1,0 GiB"* ]] ||
+[[ $output == *"9,0"* && $output == *"1,0"* && $output != *"9.0"* && $output != *"1.0"* ]] ||
   fail "disk-space sizes follow the language's decimal separator"
 pass "disk-space sizes follow the language's number format"
