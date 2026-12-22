@@ -80,6 +80,17 @@ prepare_theme_intro() {
   [[ -z $intro ]] || owe intro-prepare "$intro" >/dev/null 2>&1 || true
 }
 
+# The background picker's counterpart. One without an intro still warms the
+# renderer, ready for the next one highlighted.
+prepare_background_intro() {
+  local intro
+  [[ ! -f $toggle ]] && ! animations_off || return 0
+  owe warm >/dev/null 2>&1 || return 0
+  [[ $(readlink -f "$1") != $(readlink -f "$current_background_link") ]] || return 0
+  intro=$(resolve_intro "$1" || true)
+  [[ -z $intro ]] || owe intro-prepare "$intro" >/dev/null 2>&1 || true
+}
+
 animations_off() {
   local opt
   opt=$(hyprctl -j getoption animations:enabled 2>/dev/null) || return 1
@@ -91,6 +102,10 @@ case ${1:-} in
   "") ;;
   --prepare-theme)
     prepare_theme_intro "${2:-}"
+    exit 0
+    ;;
+  --prepare-background)
+    prepare_background_intro "${2:-}"
     exit 0
     ;;
   --resolve-only)
@@ -114,7 +129,7 @@ case ${1:-} in
     exit 0
     ;;
   *)
-    echo "Usage: omarchy-theme-bg-boot-intro [--resolve-only [background]|--resolve-enabled [background]|--resolve-startup|--prepare-theme theme]" >&2
+    echo "Usage: omarchy-theme-bg-boot-intro [--resolve-only [background]|--resolve-enabled [background]|--resolve-startup|--prepare-theme theme|--prepare-background background]" >&2
     exit 1
     ;;
 esac

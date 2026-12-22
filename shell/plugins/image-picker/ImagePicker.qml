@@ -391,23 +391,35 @@ Item {
     introPrepareTimer.restart()
   }
   onThemeModeChanged: if (themeMode) introPrepareTimer.restart()
+  onBackgroundModeChanged: if (backgroundMode) introPrepareTimer.restart()
+
+  // What a theme or background switch to the highlighted card would play.
+  function introPrepareArgs() {
+    if (!opened) return []
+    if (themeMode) return ["--prepare-theme", nameForPath(currentPath())]
+    if (backgroundMode) return ["--prepare-background", currentPath()]
+    return []
+  }
 
   Timer {
     id: introPrepareTimer
     interval: 75
     onTriggered: {
-      if (root.opened && root.themeMode && !introPrepare.running) {
-        introPrepare.theme = root.nameForPath(root.currentPath())
-        introPrepare.command = ["omarchy-theme-bg-boot-intro", "--prepare-theme", root.nameForPath(root.currentPath())]
-        introPrepare.running = true
-      }
+      var args = root.introPrepareArgs()
+      if (args.length === 0 || introPrepare.running) return
+      introPrepare.target = args[1]
+      introPrepare.command = ["omarchy-theme-bg-boot-intro"].concat(args)
+      introPrepare.running = true
     }
   }
 
   Process {
     id: introPrepare
-    property string theme: ""
-    onExited: if (root.opened && root.themeMode && theme !== root.nameForPath(root.currentPath())) introPrepareTimer.restart()
+    property string target: ""
+    onExited: {
+      var args = root.introPrepareArgs()
+      if (args.length > 0 && target !== args[1]) introPrepareTimer.restart()
+    }
   }
 
   function updateVisibleItems() {
