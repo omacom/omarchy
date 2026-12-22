@@ -233,6 +233,21 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
     echo -e "\e[33m\n$(omarchy-i18n update.aurFailed "'omarchy update aur pkgs'")\e[0m" >&2
   fi
 
+  # Third-party plugins are never updated here: they run unsandboxed inside
+  # the shell, so applying one stays a decision made with its diff in view.
+  # This only makes sure that decision is known to be waiting. The check needs
+  # no sudo and no answer, gives up on an unreachable remote by itself, and
+  # says nothing when it fails. It comes last before the reboot prompt, which
+  # can end this process.
+  plugin_updates=$(omarchy-plugin-update --check 2>/dev/null) || plugin_updates=""
+  if [[ -n $plugin_updates ]]; then
+    echo -e "\e[33m\n$(omarchy-i18n update.pluginUpdatesAvailable)\e[0m"
+    printf '  %s\n' "${plugin_updates//$'\n'/$'\n'  }"
+    echo
+    echo "$(omarchy-i18n update.pluginUpdatesWarning)"
+    echo "$(omarchy-i18n update.pluginUpdatesApply "'omarchy plugin update'" "'omarchy restart shell'")"
+  fi
+
   if (( boot_verified )); then
     "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only
   else
