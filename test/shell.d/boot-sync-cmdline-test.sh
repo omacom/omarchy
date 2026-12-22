@@ -51,6 +51,29 @@ out=$(cd "$tmp/dedup-glob" && OMARCHY_BOOT_CMDLINE_DEFAULTS=$tmp/dedup-defaults 
   fail "duplicate tokens before -- collapse to last occurrence without touching init args or globs" "$out"
 pass "duplicate tokens before -- collapse to last occurrence without touching init args or globs"
 
+# /etc/kernel/cmdline without a trailing newline must stay separated from the
+# defaults and drop-ins that follow it.
+mkdir -p "$tmp/nonl-root/etc/kernel"
+printf 'root=/dev/mapper/root rw' >"$tmp/nonl-root/etc/kernel/cmdline"
+out=$(assemble "$tmp/nonl-root") && [[ $out == "root=/dev/mapper/root rw quiet splash" ]] ||
+  fail "/etc/kernel/cmdline without a trailing newline stays separated from defaults" "$out"
+pass "/etc/kernel/cmdline without a trailing newline stays separated from defaults"
+
+# Quoted parameters with internal spaces stay intact as single tokens even when
+# sharing a prefix, and exact duplicate quoted tokens collapse to their last
+# occurrence (while quoted init arguments after -- stay verbatim).
+mkdir -p "$tmp/quoted-root/etc/kernel" "$tmp/quoted-root/etc/cmdline.d"
+printf 'root=/dev/mapper/root acpi_osi="Windows 2020" acpi_osi="Windows 2022"\n' >"$tmp/quoted-root/etc/kernel/cmdline"
+out=$(assemble "$tmp/quoted-root") &&
+  [[ $out == 'root=/dev/mapper/root acpi_osi="Windows 2020" acpi_osi="Windows 2022" quiet splash' ]] ||
+  fail "quoted parameters with spaces sharing a prefix stay intact" "$out"
+printf 'root=/dev/mapper/root acpi_osi="Windows 2020" acpi_osi="Windows 2022" note=\x27first val\x27\n' >"$tmp/quoted-root/etc/kernel/cmdline"
+printf 'quiet acpi_osi="Windows 2020" note=\x27second val\x27 note=\x27first val\x27 -- arg="a b" arg="a b"\n' >"$tmp/quoted-root/etc/cmdline.d/01-quoted.conf"
+expected_quoted=$'root=/dev/mapper/root acpi_osi="Windows 2022" splash quiet acpi_osi="Windows 2020" note=\'second val\' note=\'first val\' -- arg="a b" arg="a b"'
+out=$(assemble "$tmp/quoted-root") && [[ $out == "$expected_quoted" ]] ||
+  fail "quoted parameters with spaces are tokenized intact and exact duplicates collapse to last occurrence" "$out"
+pass "quoted parameters with spaces are tokenized intact and exact duplicates collapse to last occurrence"
+
 # A restored root's swapfile moved: its image is derived with the new
 # resume_offset. The command line goes into the manifest as it is, whatever
 # characters it holds.
