@@ -587,6 +587,7 @@
   "notifications.confirmClear": "Clear history?",
   "notifications.copyCode": "Copy code",
   "notifications.copyThisCode": "Copy %1",
+  "notifications.dismiss": "Dismiss notification",
   "notifications.doNotDisturb": "Do not disturb",
   "notifications.history": "Notifications",
   "notifications.minutesAgo": "%1m",

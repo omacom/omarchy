@@ -114,18 +114,51 @@ Panel {
       implicitHeight: header.height + footer.height + Style.space(20)
         + (history.count ? Math.min(history.contentHeight, Style.space(420)) : Style.space(88))
 
+      property string control: ""
+
       function reset() {
+        control = ""
         history.positionViewAtBeginning()
         history.currentIndex = -1
+      }
+
+      function dismiss(entry, keyboard) {
+        var index = history.currentIndex
+        var offset = history.contentY - history.originY
+        root.confirming = false
+        control = ""
+        root.notifications.dismissAppHistoryEntry(entry.key, entry.closed_ts)
+        // The archive is a snapshot. Replacing the list resets its scroll.
+        history.forceLayout()
+        history.currentIndex = keyboard ? Math.min(index, history.count - 1) : -1
+        history.contentY = history.originY + Math.min(offset, Math.max(0, history.contentHeight - history.height))
+        if (keyboard && history.currentIndex >= 0)
+          history.positionViewAtIndex(history.currentIndex, ListView.Contain)
       }
 
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onMoveRequested: function(dx, dy) {
-        if (dy && history.count)
-          history.currentIndex = Math.max(0, Math.min(history.count - 1, history.currentIndex + dy))
+        if (!dy) return
+        root.confirming = false
+        var count = history.count
+        // Walk from Clear all through the messages to Do Not Disturb.
+        var index = control === "clear" ? -1 : control === "quiet" ? count : history.currentIndex
+        if (!control && index === -1 && dy < 0) index = 0
+        index += dy
+        if (index < -1) index = count
+        if (index > count) index = -1
+        control = !count || index === count ? "quiet" : index < 0 ? "clear" : ""
+        history.currentIndex = control ? -1 : index
       }
-      onActivateRequested: if (history.currentItem) history.currentItem.toggleExpanded()
+      onActivateRequested: {
+        if (control === "clear" && clear.visible) clear.clicked()
+        else if (control === "quiet") footer.clicked()
+        else if (history.currentItem) history.currentItem.toggleExpanded()
+      }
+      onDeleteRequested: {
+        if (!control && history.currentItem) dismiss(history.currentItem.modelData, true)
+      }
 
       Item {
         id: header
@@ -149,6 +182,7 @@ Panel {
 
         Button {
           id: clear
+          hasCursor: body.control === "clear"
           visible: history.count > 0
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
@@ -156,8 +190,10 @@ Panel {
           foreground: root.confirming ? Commons.Color.urgent : root.ink
           fontSize: Style.font.bodySmall
           onClicked: {
-            if (root.confirming) root.notifications.clearAppHistory()
-            else confirmTimeout.restart()
+            if (root.confirming) {
+              body.reset()
+              root.notifications.clearAppHistory()
+            } else confirmTimeout.restart()
             root.confirming = !root.confirming
           }
           Timer {
@@ -231,6 +267,7 @@ Panel {
               Text {
                 id: stamp
                 anchors.right: parent.right
+                anchors.rightMargin: dismissButton.width + Style.space(4)
                 textFormat: Text.PlainText
                 text: new Date((row.modelData.ts || row.modelData.closed_ts) * 1000)
                   .toLocaleString(Qt.locale(Commons.I18n.formatLocale), "ddd HH:mm")
@@ -283,6 +320,19 @@ Panel {
             cursorShape: row.expanded || summary.truncated || detail.truncated ? Qt.PointingHandCursor : Qt.ArrowCursor
             onClicked: row.toggleExpanded()
           }
+          PanelActionButton {
+            id: dismissButton
+            anchors.right: parent.right
+            y: labels.y + (app.height - height) / 2
+            iconText: "✕"
+            tooltipText: Commons.I18n.t("notifications.dismiss")
+            Accessible.role: Accessible.Button
+            Accessible.name: tooltipText
+            foreground: Util.alpha(root.ink, 0.8)
+            hoverColor: Commons.Color.urgent
+            fontSize: Style.font.heading
+            onClicked: body.dismiss(row.modelData, false)
+          }
         }
       }
 
@@ -298,6 +348,7 @@ Panel {
 
       Toggle {
         id: footer
+        hasCursor: body.control === "quiet"
         anchors.bottom: parent.bottom
         width: parent.width
         label: Commons.I18n.t("notifications.doNotDisturb")

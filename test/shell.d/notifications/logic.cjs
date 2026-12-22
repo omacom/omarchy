@@ -468,7 +468,7 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
-  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive', 'currentHistory', 'markAppHistoryRead', 'clearAppHistory']
+  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive', 'currentHistory', 'markAppHistoryRead', 'dismissAppHistoryEntry', 'clearAppHistory']
 
 function newCapacityScope() {
   const toasts = { rows: [],
@@ -1340,6 +1340,21 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   s.admit(s.fakeNotification(1, 'Still live'))
   record('next', 'Chat', 'expired', 'New arrival')
   assert.equal(s.historyEntries.filter(Delivery.unread).length, 1)
+  // Target a single instance, even among identical titles. A stale click
+  // must not remove a replacement or a hidden system notification.
+  const selected = s.historyEntries.find(row => row.key === 'expired')
+  const capture = s.historyEntries.find(row => row.key === 'capture')
+  s.unsaved = {}
+  s.dismissAppHistoryEntry(capture.key, capture.closed_ts)
+  s.dismissAppHistoryEntry(selected.key, selected.closed_ts - 1)
+  assert.equal(s.historyEntries.length, 11)
+  assert.equal(s.unsaved.history, undefined)
+  s.dismissAppHistoryEntry(selected.key, selected.closed_ts)
+  const kept = Store.parseHistory(Store.serialise(s.historyEntries))
+  assert.equal(kept.length, 10)
+  assert.ok(!kept.some(row => row.key === selected.key))
+  eq(kept.filter(Delivery.unread).map(row => row.key), ['next'])
+  assert.ok(s.unsaved.history)
   s.unsaved = {}
   s.clearAppHistory()
   eq(s.historyEntries.map(e => e.key), ['anonymous', 'generic', 'capture', 'copy'])

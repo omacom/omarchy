@@ -1386,6 +1386,16 @@ Item {
     saveSoon("history")
   }
 
+  function dismissAppHistoryEntry(key, closedAt) {
+    // A replacement may have reused the same key since the row was drawn.
+    var index = historyEntries.findIndex(function(row) {
+      return row.key === key && row.closed_ts === closedAt && Delivery.isAppNotification(row)
+    })
+    if (index < 0) return
+    historyEntries = historyEntries.slice(0, index).concat(historyEntries.slice(index + 1))
+    saveSoon("history")
+  }
+
   function clearAppHistory() {
     historyEntries = historyEntries.filter(function(row) { return !Delivery.isAppNotification(row) })
     saveSoon("history")
