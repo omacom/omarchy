@@ -180,6 +180,17 @@ set_icons
 rmdir "$sets/mine/.git"
 pass "a cloned icon set contributes only its own icon files"
 
+(
+  export HOME="$test_tmp/failed-pick"
+  mkdir -p "$HOME/.local/state/omarchy/current/icons.name"
+  flock() { :; }
+  omarchy-theme-set-icons() { touch "$HOME/redrawn"; }
+  export -f flock omarchy-theme-set-icons
+  if bash "$ROOT/bin/omarchy-icons-set" Original 2>/dev/null; then exit 1; fi
+  [[ ! -e $HOME/redrawn ]]
+) || fail "icons set skips redraw after a failed selection write"
+pass "icons set skips redraw after a failed selection write"
+
 # Original is the set with nothing in it, so every app shows its own icon.
 icons icons-set Original
 [[ -z $(ls "$state/icons") && ! -e $apps/custom-app.svg && ! -e $apps/mpv.svg ]] || fail "the Original icon set brings every app's own icon back"
