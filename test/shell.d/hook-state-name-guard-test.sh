@@ -104,3 +104,8 @@ HOME="$fake_home" "$ROOT/bin/omarchy-state" clear "restart-*-required"
 [[ ! -e $state_dir/restart-a-required && ! -e $state_dir/restart-b-required && -f $state_dir/keep-me ]] ||
   fail "omarchy state clear still clears matching patterns only"
 pass "omarchy state clear still clears matching patterns only"
+
+if HOME="$work_dir" bash "$ROOT/bin/omarchy-state" claer reboot-required 2>/dev/null; then
+  fail "state rejects unknown actions"
+fi
+pass "state rejects unknown actions"
