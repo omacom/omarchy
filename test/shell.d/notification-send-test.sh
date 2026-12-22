@@ -236,14 +236,12 @@ load
   fail "the first action is the click command" "$(hint_value omarchy-exec-argv)"
 pass "notification wrapper builds --action buttons with --with data, the first as the click"
 
-(
-  export XDG_RUNTIME_DIR="$tmpdir"
-  busctl() { :; }
-  export -f busctl
-  if bash "$ROOT/bin/omarchy-notification-send" Saved --action Edit --with file.png 2>/dev/null; then exit 1; fi
-  if bash "$ROOT/bin/omarchy-notification-send" Saved --action Edit --action View viewer 2>/dev/null; then exit 1; fi
-  exit 0
-) || fail "an action needs a program before the next delimiter"
+if send "Saved" --action Edit --with file.png 2>/dev/null; then
+  fail "an action needs a program before --with"
+fi
+if send "Saved" --action Edit --action View viewer 2>/dev/null; then
+  fail "an action needs a program before the next --action"
+fi
 pass "an action needs a program before the next delimiter"
 
 if send "Head" --action One true --action Two true --action Three true --action Four true 2>/dev/null; then
