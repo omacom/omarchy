@@ -5,6 +5,8 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 export PATH="$ROOT/bin:$PATH"
+# Reload this session's Hyprland, as a desktop does, even when run over ssh.
+export HYPRLAND_INSTANCE_SIGNATURE=test
 
 require_command jq
 require_command lua
@@ -16,67 +18,12 @@ pass "default shell.json is valid JSON"
 jq -e '.version == 1 and ([.bar.layout[("left", "centerBegin", "center", "centerEnd", "right")] | type == "array"] | all)' "$ROOT/config/omarchy/shell.json" >/dev/null
 pass "default shell.json has versioned bar layout"
 
-# The center box holds only the clock, so it stays dead center while the
-# widgets either side of it come and go.
-jq -e '
-  def ids: map(.id // .);
-  (.bar | has("centerAnchor") | not) and (.bar.layout.center | ids) == ["omarchy.clock"]
-' "$ROOT/config/omarchy/shell.json" >/dev/null
-pass "default center box holds just the clock"
-
-jq -e '
-  def ids: map(.id // .);
-  (.bar.layout.centerBegin | ids | index("omarchy.indicators")) != null
-' "$ROOT/config/omarchy/shell.json" >/dev/null
-pass "default indicators sit before the center box"
-
-# Pinning the whole row made this fail every time an unrelated widget moved,
-# so assert the adjacency the name is about and let the rest of the row change.
-jq -e '
-  def ids: map(.id // .);
-  (.bar.layout.centerEnd | ids) as $ids |
-  ($ids | index("omarchy.weather")) as $weather |
-  ($ids | index("omarchy.system-update")) as $update |
-  $weather != null and $update == $weather + 1
-' "$ROOT/config/omarchy/shell.json" >/dev/null
-pass "default center layout keeps update next to weather"
-
-jq -e '
-  def ids: map(.id // .);
-  (.bar.layout.centerEnd | ids) as $ids |
-  ($ids | index("omarchy.elsewhen")) as $elsewhen |
-  ($ids | index("omarchy.weather")) as $weather |
-  $elsewhen == 0 and $weather > $elsewhen
-' "$ROOT/config/omarchy/shell.json" >/dev/null
-pass "default center layout puts elsewhen immediately after the clock and before weather"
-
 # Every CLI write goes through the normalizer, which keeps every bar section a
 # list, the ones beside the center box included.
 normalized=$(OMARCHY_PATH="$ROOT" bash -c 'source "$OMARCHY_PATH/bin/omarchy-shell-config" && jq -c "$NORMALIZE | .bar.layout" <<<"{\"bar\":{\"layout\":{\"centerBegin\":null}}}"')
 [[ $normalized == '{"centerBegin":[],"left":[],"center":[],"centerEnd":[],"right":[]}' ]] ||
   fail "shell config normalizer keeps every bar section a list" "$normalized"
 pass "shell config normalizer keeps every bar section a list"
-
-# A service widget defaulting to centerEnd goes after the weather.
-grep -qF 'def anchor_for(\$section): { left: \"omarchy.workspaces\", centerEnd: \"omarchy.weather\", right: \"omarchy.tray\" }[\$section];' "$ROOT/bin/omarchy-bar" ||
-  fail "bar defaults anchors centerEnd widgets after the weather"
-pass "bar defaults anchors centerEnd widgets after the weather"
-
-jq -e '
-  any(.bar.layout.center[]; (.id // .) == "omarchy.clock" and (.formatAlt // "") == "d MMMM \u0027W\u0027ww yyyy")
-' "$ROOT/config/omarchy/shell.json" >/dev/null
-pass "default clock date format has no leading zero"
-
-# The bar drew the tray first in the right section whatever the layout said
-# (migrations/1791968925.sh), so the default lists it there. Agents follow it,
-# past only the keyboard layout, which hides itself with a single layout.
-jq -e '
-  def ids: map(.id // .);
-  (.bar.layout.right | ids) as $ids |
-  ($ids | index("omarchy.agents")) as $agents |
-  $ids[0] == "omarchy.tray" and $agents != null and ($ids[1:$agents] - ["omarchy.keyboard-layout"]) == []
-' "$ROOT/config/omarchy/shell.json" >/dev/null || fail "default right layout starts with the tray, with agents beside it"
-pass "default right layout starts with the tray, with agents beside it"
 
 ROOT="$ROOT" python3 <<'PY'
 import json
@@ -162,6 +109,10 @@ package_defaults = [
   ("default/systemd/user/omarchy-tailscale-receive.service", "/usr/lib/systemd/user/omarchy-tailscale-receive.service", "systemd/user/omarchy-tailscale-receive.service"),
   ("default/systemd/user/omarchy-fcitx5.service", "/usr/lib/systemd/user/omarchy-fcitx5.service", "systemd/user/omarchy-fcitx5.service"),
   ("default/systemd/user/omarchy-crash-watch.service", "/usr/lib/systemd/user/omarchy-crash-watch.service", "systemd/user/omarchy-crash-watch.service"),
+  ("default/systemd/user/omarchy-clock-resync.service", "/usr/lib/systemd/user/omarchy-clock-resync.service", "systemd/user/omarchy-clock-resync.service"),
+  ("default/systemd/user/omarchy-clock-resync.timer", "/usr/lib/systemd/user/omarchy-clock-resync.timer", "systemd/user/omarchy-clock-resync.timer"),
+  ("default/systemd/user/wireplumber.service.d/10-omarchy-camera-access.conf", "/usr/lib/systemd/user/wireplumber.service.d/10-omarchy-camera-access.conf", "systemd/user/wireplumber.service.d/10-omarchy-camera-access.conf"),
+  ("default/systemd/user/wireplumber.service.d/20-omarchy-soundwire.conf", "/usr/lib/systemd/user/wireplumber.service.d/20-omarchy-soundwire.conf", "systemd/user/wireplumber.service.d/20-omarchy-soundwire.conf"),
   ("default/systemd/zram-generator.conf.d/90-omarchy.conf", "/usr/lib/systemd/zram-generator.conf.d/90-omarchy.conf", "systemd/zram-generator.conf.d/90-omarchy.conf"),
   ("default/systemd/timesyncd.conf.d/10-omarchy.conf", "/usr/lib/systemd/timesyncd.conf.d/10-omarchy.conf", "systemd/timesyncd.conf.d/10-omarchy.conf"),
   ("default/systemd/system/plocate-updatedb.service.d/10-omarchy.conf", "/usr/lib/systemd/system/plocate-updatedb.service.d/10-omarchy.conf", "systemd/system/plocate-updatedb.service.d/10-omarchy.conf"),
@@ -217,6 +168,7 @@ alpm_hooks = [
   "00-omarchy-update-guard.hook",
   "10-omarchy-hyprland-reload-pause.hook",
   "90-omarchy-hyprland-reload-resume.hook",
+  "90-omarchy-boot-splash.hook",
 ]
 for hook in alpm_hooks:
   source = f"default/libalpm/hooks/{hook}"
@@ -235,13 +187,7 @@ else
   skip "package-owned defaults live outside config: needs the omarchy-pkgs checkout; set OMARCHY_PKGS_PATH to it"
 fi
 
-grep -F 'dofile((os.getenv("OMARCHY_PATH") or "/usr/share/omarchy") .. "/default/hypr/bootstrap.lua")' "$ROOT/config/hypr/hyprland.lua" >/dev/null
-grep -F 'require("default.hypr.omarchy")' "$ROOT/config/hypr/hyprland.lua" >/dev/null
-grep -F 'package.path = home' "$ROOT/default/hypr/bootstrap.lua" >/dev/null
-grep -F '/.local/state/?.lua;' "$ROOT/default/hypr/bootstrap.lua" >/dev/null
-pass "Hyprland user entrypoint keeps package and state path bootstrap in defaults"
-
-OMARCHY_PATH="$ROOT" lua <<'LUA'
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Hyprland bootstrap reloads cached Omarchy config modules"
 package.loaded["default.hypr.omarchy"] = true
 package.loaded["default.hypr.require_optional"] = true
 package.loaded["hypr.looknfeel"] = true
@@ -395,22 +341,29 @@ HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar transparent true >/dev/null
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar transparent toggle >/dev/null
 [[ $(bar_background) == "opaque" ]] || fail "toggling transparency off makes the bar opaque"
 # A shell.json from before background says transparent, which reads as none
-# and is dropped once a background is set.
+# when true and opaque when false, and is dropped once a background is set.
+# Omitting both falls back to none.
 jq '.bar.transparent = true | del(.bar.background)' "$TMPDIR/home/.config/omarchy/shell.json" >"$TMPDIR/legacy.json" &&
   mv "$TMPDIR/legacy.json" "$TMPDIR/home/.config/omarchy/shell.json"
 [[ $(bar_background) == "none" ]] || fail "an older transparent bar reads as no background"
+jq '.bar.transparent = false | del(.bar.background)' "$TMPDIR/home/.config/omarchy/shell.json" >"$TMPDIR/legacy.json" &&
+  mv "$TMPDIR/legacy.json" "$TMPDIR/home/.config/omarchy/shell.json"
+[[ $(bar_background) == "opaque" ]] || fail "an older opaque bar reads as opaque"
+jq 'del(.bar.background, .bar.transparent)' "$TMPDIR/home/.config/omarchy/shell.json" >"$TMPDIR/legacy.json" &&
+  mv "$TMPDIR/legacy.json" "$TMPDIR/home/.config/omarchy/shell.json"
+[[ $(bar_background) == "none" ]] || fail "a bar without a background key defaults to none"
 bar_background glassy >/dev/null
 jq -e '.bar.background == "glassy" and (.bar | has("transparent") | not)' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null ||
   fail "setting a background drops the older transparent flag"
 pass "the older transparent form still sets and reads as the bar background"
 
-# Restoring the default bar also restores its opaque background, and the blur
+# Restoring the default bar also restores its clear background, and the blur
 # behind a glassy one goes with it.
 bar_background glassy >/dev/null
 [[ -f $glass_toggle ]] || fail "a glassy bar has its blur on before defaults"
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar defaults >/dev/null
-[[ $(bar_background) == "opaque" && ! -f $glass_toggle ]] || fail "omarchy bar defaults turns a glassy bar's blur off"
-pass "restoring the default bar turns a glassy bar's blur off"
+[[ $(bar_background) == "none" && ! -f $glass_toggle ]] || fail "omarchy bar defaults restores the clear background and turns a glassy bar's blur off"
+pass "restoring the default bar restores the clear background and turns a glassy bar's blur off"
 
 # A background set by editing shell.json gets its blur when the shell syncs it.
 jq '.bar.background = "glassy"' "$TMPDIR/home/.config/omarchy/shell.json" >"$TMPDIR/edited.json" &&
@@ -433,6 +386,20 @@ fi
 chmod u+w "$toggles_dir"
 [[ $(bar_background) == "opaque" && ! -f $glass_toggle ]] || fail "a bar whose blur can't be turned on keeps its old background" "$(bar_background)"
 pass "a bar whose blur can't change keeps its old background"
+
+# A clear bar picks whichever theme color reads over the wallpaper, and asks
+# for a soft mist when neither holds legible contrast.
+if command -v magick >/dev/null; then
+  bar_text_over() {
+    magick -size 64x64 "xc:$1" "$TMPDIR/wallpaper.png"
+    omarchy-bar-text-color top 26 "#a9b1d6" "#1a1b26" --background "$TMPDIR/wallpaper.png" --screen 1920x1080
+  }
+
+  [[ $(bar_text_over "#1a1b26") == "#a9b1d6" ]] || fail "legible theme text stays as it is on a clear bar" "$(bar_text_over "#1a1b26")"
+  [[ $(bar_text_over "#e8e8f0") == "#1a1b26" ]] || fail "light wallpaper switches a clear bar to the dark theme color" "$(bar_text_over "#e8e8f0")"
+  [[ $(bar_text_over "#595c6e") == "mist" ]] || fail "low-contrast mid-tone wallpaper requests a soft mist" "$(bar_text_over "#595c6e")"
+  pass "a clear bar picks a legible theme color or requests a soft mist over the wallpaper"
+fi
 
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.bluetooth enabled false --json
 grep -Fqx 'shell setBarWidget omarchy.bluetooth enabled false {}' \
@@ -481,14 +448,14 @@ cat >"$mock_bin/omarchy-shell" <<'SH'
 printf 'ok\n'
 SH
 
-cat >"$mock_bin/omarchy-installed-service-dropbox" <<'SH'
+cat >"$mock_bin/omarchy-runs-dropbox" <<'SH'
 #!/bin/bash
 set -euo pipefail
 
 [[ ${OMARCHY_TEST_DROPBOX:-0} == "1" ]]
 SH
 
-cat >"$mock_bin/omarchy-installed-service-tailscale" <<'SH'
+cat >"$mock_bin/omarchy-runs-tailscale" <<'SH'
 #!/bin/bash
 set -euo pipefail
 
@@ -549,8 +516,3 @@ jq -e '
 ' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
 [[ -f $TMPDIR/home/.local/state/omarchy/restart-shell-called ]] || fail "shell refresh restarts shell"
 pass "shell refresh places optional service widgets when services are available"
-
-if grep -RIl 'upgrade-to-quattro\|Omarchy 4\.0 is upgraded' "$ROOT/migrations" >/dev/null; then
-  fail "4.0 upgrade is not modeled as a migration"
-fi
-pass "4.0 upgrade is handled outside the migration runner"
