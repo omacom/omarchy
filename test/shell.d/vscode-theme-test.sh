@@ -87,6 +87,15 @@ run_vscode_sync
 grep -q '"workbench.colorTheme": "Hackerman"' "$TEST_HOME/.config/Code/User/settings.json" || fail "VS Code theme sync selects the theme of a registered extension"
 pass "VS Code theme sync finds a registered extension without starting the editor"
 
+SETTINGS="$TEST_HOME/.config/Code/User/settings.json"
+for settings in '{"workbenchXcolorTheme":"keep"}' '{"workbenchXcolorTheme":"keep","workbench.colorTheme":"Old Theme"}'; do
+  printf '%s\n' "$settings" >"$SETTINGS"
+  run_vscode_sync
+  jq -e '.workbenchXcolorTheme == "keep" and .["workbench.colorTheme"] == "Hackerman"' "$SETTINGS" >/dev/null ||
+    fail "VS Code theme sync matches the literal setting key" "$(cat "$SETTINGS")"
+done
+pass "VS Code theme sync matches the literal setting key"
+
 printf '{"bjarne.hackerman-omarchy-1.0.0":true}\n' >"$EXTENSIONS/.obsolete"
 run_vscode_sync
 [[ $(editor_calls) == "--install-extension Bjarne.hackerman-omarchy" ]] || fail "VS Code theme sync reinstalls an extension marked obsolete" "$(editor_calls)"
@@ -120,18 +129,3 @@ chmod +x "$SKIP_BIN/omarchy-toggle-enabled"
 EDITOR_PROBE_LOG="$TEST_HOME/editor-probes.log" PATH="$SKIP_BIN:$FAKE_BIN:$ROOT/bin:$PATH" HOME="$TEST_HOME" \
   "$ROOT/bin/omarchy-theme-set-vscode" || fail "VS Code theme sync succeeds when the last editor is skipped by its toggle"
 pass "VS Code theme sync succeeds when the last editor is skipped by its toggle"
-
-(
-  export HOME="$TEST_HOME/literal-key"
-  current="$HOME/.local/state/omarchy/current/theme"
-  settings="$HOME/.config/Code/User/settings.json"
-  mkdir -p "$current" "${settings%/*}"
-  echo '{"name":"Ocean"}' >"$current/vscode.json"
-  echo '{"workbenchXcolorTheme":"keep"}' >"$settings"
-  omarchy-cmd-present() { [[ $1 == "code" ]]; }
-  omarchy-toggle-enabled() { return 1; }
-  export -f omarchy-cmd-present omarchy-toggle-enabled
-  bash "$ROOT/bin/omarchy-theme-set-vscode"
-  jq -e '.workbenchXcolorTheme == "keep" and .["workbench.colorTheme"] == "Ocean"' "$settings" >/dev/null
-) || fail "VS Code theme sync matches the literal setting key"
-pass "VS Code theme sync matches the literal setting key"
