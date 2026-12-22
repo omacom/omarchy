@@ -253,6 +253,9 @@ def run_supervisor(cmd: list[str], title: str) -> int:
     exit_sent = False
     master_open = True
     master_read_paused = False
+    interrupt_requested = False
+    interrupt_deadline: float | None = None
+    term_deadline: float | None = None
 
     def record_alt_screen(chunk: bytes) -> None:
         nonlocal alt_tail, used_alt_screen
@@ -354,11 +357,13 @@ def run_supervisor(cmd: list[str], title: str) -> int:
         try:
             waited_pid, status = os.waitpid(child_pid, os.WNOHANG)
         except ChildProcessError:
-            child_exit_code = 0
+            child_exit_code = 130 if interrupt_requested else 0
             return
         if waited_pid == 0:
             return
         child_exit_code = wait_status_to_code(status)
+        if interrupt_requested:
+            child_exit_code = 130
         if master_open:
             tail, eof = drain_pty(master_fd, max_bytes=0)
             if tail:
@@ -374,6 +379,22 @@ def run_supervisor(cmd: list[str], title: str) -> int:
 
     try:
         while True:
+            if interrupt_requested and child_exit_code is None:
+                now = time.monotonic()
+                if interrupt_deadline is not None and now >= interrupt_deadline:
+                    try:
+                        os.killpg(child_pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                    interrupt_deadline = None
+                    term_deadline = now + 0.25
+                elif term_deadline is not None and now >= term_deadline:
+                    try:
+                        os.killpg(child_pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    term_deadline = None
+
             if child_exit_code is not None:
                 if not terminal_opened:
                     return child_exit_code
@@ -392,6 +413,12 @@ def run_supervisor(cmd: list[str], title: str) -> int:
                             pass
                     return child_exit_code if child_exit_code is not None else 1
                 timeout = remaining
+
+            if interrupt_requested and child_exit_code is None:
+                deadline = interrupt_deadline if interrupt_deadline is not None else term_deadline
+                if deadline is not None:
+                    wait = max(0.0, deadline - time.monotonic())
+                    timeout = wait if timeout is None else min(timeout, wait)
 
             ready = sel.select(timeout=timeout)
             for key, mask in ready:
@@ -463,8 +490,18 @@ def run_supervisor(cmd: list[str], title: str) -> int:
                         elif raw:
                             for msg_type, payload in decoder.feed(raw):
                                 if msg_type == MSG_DATA and master_open:
-                                    master_out.extend(payload)
-                                    update_master_events()
+                                    if b"\x03" in payload:
+                                        payload = payload.replace(b"\x03", b"")
+                                        if not interrupt_requested:
+                                            interrupt_requested = True
+                                            interrupt_deadline = time.monotonic() + 0.25
+                                        try:
+                                            os.killpg(child_pid, signal.SIGINT)
+                                        except ProcessLookupError:
+                                            pass
+                                    if payload:
+                                        master_out.extend(payload)
+                                        update_master_events()
                                 elif msg_type == MSG_RESIZE and master_open and len(payload) == RESIZE_STRUCT.size:
                                     rows, cols, xpix, ypix = RESIZE_STRUCT.unpack(payload)
                                     set_winsize(master_fd, rows, cols, xpix, ypix)
@@ -494,6 +531,8 @@ def run_supervisor(cmd: list[str], title: str) -> int:
                                 child_exit_code = wait_status_to_code(status)
                             except ChildProcessError:
                                 child_exit_code = 0
+                            if interrupt_requested:
+                                child_exit_code = 130
                         return child_exit_code
                     if client_sock is not None:
                         update_client_events()
