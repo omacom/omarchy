@@ -7,6 +7,4 @@ if [[ ! -r $dmi_dir/sys_vendor || $(<"$dmi_dir/sys_vendor") != "Apple Inc." ]] |
   exit 0
 fi
 
-sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
-  source "$OMARCHY_PATH/install/hardware/apple/fix-mbp11-5-xhci-wakeup.sh"
-'
+sudo bash -euo pipefail "$OMARCHY_PATH/install/hardware/apple/fix-mbp11-5-xhci-wakeup.sh"

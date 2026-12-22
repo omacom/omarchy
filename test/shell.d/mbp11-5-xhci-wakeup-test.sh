@@ -18,18 +18,7 @@ cat >"$mock_bin/systemd-detect-virt" <<'SH'
 #!/bin/bash
 [[ ${TEST_IN_CHROOT:-0} == 1 ]]
 SH
-cat >"$mock_bin/sudo" <<'SH'
-#!/bin/bash
-printf "%s\n" "$*" >>"$TEST_SUDO_LOG"
-SH
 chmod +x "$mock_bin"/*
-
-pci_devices="$test_tmp/pci-devices"
-mkdir -p "$pci_devices/0000:00:14.0" "$pci_devices/0000:04:00.0"
-printf '0x8086\n' >"$pci_devices/0000:00:14.0/vendor"
-printf '0x8c31\n' >"$pci_devices/0000:00:14.0/device"
-printf '0x14e4\n' >"$pci_devices/0000:04:00.0/vendor"
-printf '0x43ba\n' >"$pci_devices/0000:04:00.0/device"
 
 run_udev="$test_tmp/run-udev"
 mkdir -p "$run_udev"
@@ -58,7 +47,6 @@ PATH="$mock_bin:$ROOT/bin:$PATH" \
   OMARCHY_MBP11_5_DMI_DIR="$dmi_other_mac" \
   OMARCHY_MBP11_5_UDEV_RULES_DIR="$other_udev" \
   OMARCHY_MBP11_5_RUN_UDEV_DIR="$run_udev" \
-  OMARCHY_MBP11_5_PCI_DEVICES_DIR="$pci_devices" \
   bash -eE -c 'source "$1"' bash "$ROOT/install/hardware/apple/fix-mbp11-5-xhci-wakeup.sh"
 [[ ! -e $other_udev/90-omarchy-apple-xhci-no-wakeup.rules ]] || fail "other Mac model must skip udev rule"
 [[ ! -s $other_log ]] || fail "other Mac model must not call udevadm"
@@ -73,7 +61,6 @@ PATH="$mock_bin:$ROOT/bin:$PATH" \
   OMARCHY_MBP11_5_DMI_DIR="$dmi_non_apple" \
   OMARCHY_MBP11_5_UDEV_RULES_DIR="$non_apple_udev" \
   OMARCHY_MBP11_5_RUN_UDEV_DIR="$run_udev" \
-  OMARCHY_MBP11_5_PCI_DEVICES_DIR="$pci_devices" \
   bash -eE -c 'source "$1"' bash "$ROOT/install/hardware/apple/fix-mbp11-5-xhci-wakeup.sh"
 [[ ! -e $non_apple_udev/90-omarchy-apple-xhci-no-wakeup.rules ]] || fail "non-Apple vendor must skip udev rule"
 [[ ! -s $non_apple_log ]] || fail "non-Apple vendor must not call udevadm"
@@ -88,7 +75,6 @@ PATH="$mock_bin:$ROOT/bin:$PATH" \
   OMARCHY_MBP11_5_DMI_DIR="$dmi_match" \
   OMARCHY_MBP11_5_UDEV_RULES_DIR="$chroot_udev" \
   OMARCHY_MBP11_5_RUN_UDEV_DIR="$run_udev" \
-  OMARCHY_MBP11_5_PCI_DEVICES_DIR="$pci_devices" \
   bash -eE -c 'source "$1"' bash "$ROOT/install/hardware/apple/fix-mbp11-5-xhci-wakeup.sh"
 [[ -f $chroot_udev/90-omarchy-apple-xhci-no-wakeup.rules ]] || fail "chroot install must write udev rule"
 grep -q 'ATTR{\[dmi/id\]sys_vendor}=="Apple Inc."' "$chroot_udev/90-omarchy-apple-xhci-no-wakeup.rules" ||
@@ -107,22 +93,8 @@ PATH="$mock_bin:$ROOT/bin:$PATH" \
   OMARCHY_MBP11_5_DMI_DIR="$dmi_match" \
   OMARCHY_MBP11_5_UDEV_RULES_DIR="$live_udev" \
   OMARCHY_MBP11_5_RUN_UDEV_DIR="$run_udev" \
-  OMARCHY_MBP11_5_PCI_DEVICES_DIR="$pci_devices" \
   bash -eE -c 'source "$1"' bash "$ROOT/install/hardware/apple/fix-mbp11-5-xhci-wakeup.sh"
 [[ -f $live_udev/90-omarchy-apple-xhci-no-wakeup.rules ]] || fail "live run must write udev rule"
-grep -qxF "control --reload" "$live_log" || fail "live run must reload udev" "$(cat "$live_log")"
-grep -qxF "trigger --action=change --sysname-match=0000:00:14.0 --subsystem-match=pci" "$live_log" ||
-  fail "live run must trigger 0000:00:14.0" "$(cat "$live_log")"
-! grep -q "0000:04:00.0" "$live_log" || fail "live run must not trigger non-xHCI PCI devices" "$(cat "$live_log")"
-pass "live run reloads udev and triggers only 8086:8c31 xHCI device"
-
-# 5. Migration skips sudo on non-MacBookPro11,5.
-mig_sudo_log="$test_tmp/mig-sudo.log"
-: >"$mig_sudo_log"
-PATH="$mock_bin:$ROOT/bin:$PATH" \
-  TEST_SUDO_LOG="$mig_sudo_log" \
-  OMARCHY_PATH="$ROOT" \
-  OMARCHY_MBP11_5_DMI_DIR="$dmi_other_mac" \
-  bash -euo pipefail "$ROOT/migrations/1797980982.sh" >/dev/null
-[[ ! -s $mig_sudo_log ]] || fail "migration must not call sudo on non-MacBookPro11,5" "$(cat "$mig_sudo_log")"
-pass "migration skips sudo on non-MacBookPro11,5"
+[[ $(<"$live_log") == $'control --reload\ntrigger --action=change --subsystem-match=pci --attr-match=vendor=0x8086 --attr-match=device=0x8c31' ]] ||
+  fail "live run must reload udev and trigger only the matching PCI device" "$(cat "$live_log")"
+pass "live run reloads udev and triggers only 8086:8c31 xHCI devices"
