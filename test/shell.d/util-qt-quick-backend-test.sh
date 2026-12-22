@@ -12,6 +12,7 @@ trap 'rm -rf "$test_tmp"' EXIT
 
 stubs="$test_tmp/stubs"
 mkdir -p "$stubs"
+stub_login_shell "$stubs"
 
 cat >"$stubs/systemctl" <<'STUB'
 #!/bin/bash
