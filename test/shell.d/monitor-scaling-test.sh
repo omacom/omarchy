@@ -402,17 +402,21 @@ hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
 hl.config({ misc = { vrr = 0 } })
 LUA
 cp "$monitor_lua" "$test_tmp/old-monitors.lua"
-# Each tool that writes fails in turn: on a full btrfs disk the template still
-# comes out whole, copied without a write, and only the user's own lines don't.
-for tool in cp cat sed mv; do
-  printf '#!/bin/bash\nexit 1\n' >"$stub_bin/$tool"
+# A successful template copy can still leave the user's own lines unwritten.
+for failure in cp cat 'cat -s' sed chmod mv; do
+  tool=${failure%% *}
+  if [[ $failure == "cat -s" ]]; then
+    printf '#!/bin/bash\n[[ $1 != -s ]] && exec /usr/bin/cat "$@"\n' >"$stub_bin/$tool"
+  else
+    printf '#!/bin/bash\nexit 1\n' >"$stub_bin/$tool"
+  fi
   chmod +x "$stub_bin/$tool"
   if run_upgrade 2>/dev/null; then
-    fail "monitors upgrade reports a monitors.lua it couldn't write ($tool)"
+    fail "monitors upgrade reports a monitors.lua it couldn't write ($failure)"
   fi
   rm "$stub_bin/$tool"
   cmp -s "$monitor_lua" "$test_tmp/old-monitors.lua" && [[ $(ls "${monitor_lua%/*}") == "monitors.lua" ]] ||
-    fail "monitors upgrade keeps monitors.lua when it can't write a new one ($tool)" "actual: $(<"$monitor_lua")"
+    fail "monitors upgrade keeps monitors.lua when it can't write a new one ($failure)" "actual: $(<"$monitor_lua")"
 done
 pass "monitors upgrade keeps an older monitors.lua when it can't write a new one"
 
