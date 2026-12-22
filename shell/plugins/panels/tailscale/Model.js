@@ -126,12 +126,41 @@ function loginPlan(needsLogin, authUrl) {
 // access denied before login starts. Running via pkexec with --operator
 // creates the profile already authorized for this user, and --timeout keeps
 // an abandoned browser tab from leaving a root process waiting forever.
-function addAccountPlan(userName) {
+//
+// A login server signs in to a control server of your own, like Headscale,
+// instead of Tailscale's.
+function addAccountPlan(userName, loginServer) {
   var user = String(userName || "")
   if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(user)) return null
-  return {
-    command: ["pkexec", "tailscale", "login", "--operator=" + user, "--accept-routes", "--timeout=5m"]
-  }
+  var server = normalizeLoginServer(loginServer)
+  if (server === null) return null
+  var command = ["pkexec", "tailscale", "login", "--operator=" + user, "--accept-routes", "--timeout=5m"]
+  if (server !== "") command.push("--login-server=" + server)
+  return { command: command }
+}
+
+// Bridging a tailnet that no account here uses yet, on Tailscale or on a
+// control server of your own.
+function addBridgePlan(loginServer) {
+  var server = normalizeLoginServer(loginServer)
+  if (server === null) return null
+  var command = ["omarchy-tailscale-bridge", "add"]
+  if (server !== "") command.push("--login-server=" + server)
+  return { command: command }
+}
+
+// A typed control server: "" for Tailscale's own, the URL with its scheme in
+// lower case and no trailing slash, or null when it isn't an http(s) URL with a
+// host. A bare host name means https. Quotes and backslashes are refused: the
+// bridge saves the URL in the env file systemd reads.
+function normalizeLoginServer(value) {
+  var server = String(value || "").trim().replace(/\/+$/, "")
+  if (server === "") return ""
+  var scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(server)
+  if (scheme) server = scheme[1].toLowerCase() + server.slice(scheme[1].length)
+  else server = "https://" + server
+  if (!/^https?:\/\/[^\s/?#\\"']+(\/[^\s?#\\"']*)?$/.test(server)) return null
+  return server
 }
 
 // Connections shown in the panel: every profile in `tailscale switch --list`,
@@ -462,6 +491,8 @@ if (typeof module !== "undefined") {
     accountLabel: accountLabel,
     loginPlan: loginPlan,
     addAccountPlan: addAccountPlan,
+    addBridgePlan: addBridgePlan,
+    normalizeLoginServer: normalizeLoginServer,
     connectionRows: connectionRows,
     renamePlan: renamePlan,
     hasFileSharing: hasFileSharing,
