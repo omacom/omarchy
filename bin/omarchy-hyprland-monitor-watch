@@ -329,6 +329,9 @@ while true; do
 
   case "$event" in
     monitoradded\>\>*|monitoraddedv2\>\>*|monitorremoved\>\>*|monitorremovedv2\>\>*)
+      # hyprsunset's gamma is global, so a dim the brightness keys set below
+      # the backlight floor must not outlive the laptop-only display set.
+      ( close_fds; omarchy-brightness-display --restore-gamma ) &
       sync_clamshell_after_monitor_change
       sync_logind_watch
       recover_modeless
@@ -337,6 +340,7 @@ while true; do
     # to notice, same as at boot. Our own recovery reload lands here too, and is
     # a no-op while its loop still holds the pid.
     configreloaded\>\>*)
+      ( close_fds; omarchy-brightness-display --restore-gamma ) &
       recover_modeless
       (( logind_watch_recheck )) && sync_logind_watch
       ;;
