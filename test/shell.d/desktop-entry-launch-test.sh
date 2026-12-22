@@ -75,6 +75,12 @@ assert_detached_installer_launch() {
 
 assert_detached_installer_launch omarchy-install-editor-emacs emacsclient
 assert_detached_installer_launch omarchy-install-editor-vscode code
+vscode_settings="$HOME/.config/Code/User/settings.json"
+vscode_argv="$HOME/.vscode/argv.json"
+jq -e '."update.mode" == "none"' "$vscode_settings" >/dev/null &&
+  sed '/^\/\//d' "$vscode_argv" | jq -e '."password-store" == "gnome-libsecret"' >/dev/null ||
+  fail "a fresh VS Code install sets both defaults"
+pass "a fresh VS Code install sets both defaults"
 assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
 assert_detached_installer_launch omarchy-install-gaming-epic epic-games-launcher
 assert_detached_installer_launch omarchy-install-gaming-heroic heroic
@@ -89,21 +95,34 @@ pass "editor installers exit non-zero when their package install fails"
 
 # A reinstall, or dotfiles restored before it, finds VS Code's settings already
 # there: Omarchy's defaults join them, and a key the user set stays as set.
-cat >"$HOME/.config/Code/User/settings.json" <<'EOF'
+cat >"$vscode_settings" <<'EOF'
 /* local settings */ {
   // mine
   "editor.fontSize"
     : 16
 }
 EOF
-printf '{\n  "password-store": "basic",\n  "enable-crash-reporter": false\n}\n' >"$HOME/.vscode/argv.json"
+printf '// my args\n{\n  "enable-crash-reporter": false\n}\n' >"$vscode_argv"
 bash "$ROOT/bin/omarchy-install-editor-vscode" >/dev/null
-grep -Fxq '/* local settings */ {' "$HOME/.config/Code/User/settings.json" &&
-  grep -Fq '// mine' "$HOME/.config/Code/User/settings.json" &&
-  [[ $(sed '1s#^/\* local settings \*/ ##; /^ *\/\//d' "$HOME/.config/Code/User/settings.json" | jq -c .) == '{"update.mode":"none","editor.fontSize":16}' ]] ||
-  fail "VS Code installer adds its update default to existing settings" "$(cat "$HOME/.config/Code/User/settings.json")"
-[[ $(jq -c . "$HOME/.vscode/argv.json") == '{"password-store":"basic","enable-crash-reporter":false}' ]] ||
-  fail "VS Code installer leaves an argv.json key the user set" "$(cat "$HOME/.vscode/argv.json")"
+grep -Fxq '/* local settings */ {' "$vscode_settings" &&
+  grep -Fq '// mine' "$vscode_settings" &&
+  sed '1s#^/\* local settings \*/ ##; /^ *\/\//d' "$vscode_settings" |
+    jq -e '."update.mode" == "none" and ."editor.fontSize" == 16' >/dev/null ||
+  fail "VS Code installer adds its update default to existing settings" "$(<"$vscode_settings")"
+grep -Fxq '// my args' "$vscode_argv" &&
+  sed '/^\/\//d' "$vscode_argv" |
+    jq -e '."password-store" == "gnome-libsecret" and ."enable-crash-reporter" == false' >/dev/null ||
+  fail "VS Code installer adds the password store to existing argv.json" "$(<"$vscode_argv")"
+
+cp "$vscode_argv" "$test_tmp/vscode-argv-after-install.json"
+bash "$ROOT/bin/omarchy-install-editor-vscode" >/dev/null
+cmp -s "$vscode_argv" "$test_tmp/vscode-argv-after-install.json" ||
+  fail "a second VS Code install leaves argv.json unchanged"
+
+printf '{\n  "password-store": "basic",\n  "enable-crash-reporter": false\n}\n' >"$vscode_argv"
+bash "$ROOT/bin/omarchy-install-editor-vscode" >/dev/null
+jq -e '."password-store" == "basic" and ."enable-crash-reporter" == false' "$vscode_argv" >/dev/null ||
+  fail "VS Code installer leaves an argv.json key the user set" "$(<"$vscode_argv")"
 pass "VS Code installer keeps the settings it finds"
 
 bash "$ROOT/bin/omarchy-install-and-launch" "Example App" "alpha beta" "Disk Usage"
