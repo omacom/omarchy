@@ -330,6 +330,7 @@ function session() {
     passwordPamConfigured: true, blanked: false,
     idleBlankTimer: { running: false, idleMs: 5000, stop() { this.running = false }, restart() { this.running = true } },
     logEvent() {}, startFingerprint() {}, noteSleepRequested() {},
+    lockIdleMonitor: { isIdle: true }, fingerprintHoldsDisplay: false, fingerprintPaused: false,
   }
   // The service calls these bare, so they name the state rather than `this`.
   state.root = state
@@ -352,8 +353,11 @@ assertEqual(s.requestScreensaver(), 'ok', 'the screensaver takes the session loc
 assert(s.showingScreensaver && !s.idleBlankTimer.running, 'the screensaver shows behind the lock and never arms blanking')
 s.revealPassword()
 assert(s.lockRequested && s.idleBlankTimer.running, 'dismissing the screensaver keeps the lock and gives the prompt a deadline')
+// The idle monitor is off in this mode, so it never reads idle.
+s.lockIdleMonitor.isIdle = false
 s.enteredPassword = 'partial'
 s.blankTimeout()
+s.lockIdleMonitor.isIdle = true
 assert(!s.blanked && s.showingScreensaver && s.enteredPassword === '', 'an idle prompt returns to the screensaver, clearing the field, without blanking')
 assertEqual(s.lock(), 'ok', 'a lock request succeeds during the screensaver')
 assert(!s.screensaverMode && s.idleBlankTimer.running, 'a lock request switches to the normal lock')
