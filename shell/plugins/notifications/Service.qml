@@ -942,6 +942,15 @@ Item {
     return true
   }
 
+  function dismissOriginal(id) {
+    var key = keyForOriginal(Number(id))
+    if (!key) return false
+    var pending = liveKeys[key]
+    if (pending && pending.row) pending.row = null
+    closeToast(key, "dismissed")
+    return true
+  }
+
   function dismissBySummary(summary) {
     var needle = String(summary || "")
     if (!needle) return false
@@ -1644,6 +1653,14 @@ Item {
     // notifications once their action has been clicked.
     function dismiss(summary: string): string {
       return service.dismissBySummary(summary) ? "ok" : "none"
+    }
+
+    // Close one card by the id Notify returned, used by callers that must not
+    // match another notification's wording.
+    function dismissId(id: string): string {
+      var text = String(id || "")
+      if (!/^[0-9]+$/.test(text)) return "none"
+      return service.dismissOriginal(Number(text)) ? "ok" : "none"
     }
 
     function count(): string { return String(toasts.count) }

@@ -466,7 +466,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissOriginal', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -1474,6 +1474,18 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq([s.toasts.count, s.liveCount(), s.held.length], [1, 1, 0])
   assert.equal(s.toasts.get(0).summary, 'Keep me')
   assert.equal(s.dismissBySummary('Update needs your password'), false)
+}
+
+{ // Dismissing by the id Notify returned closes only that notice, even when
+  // another notice shares its wording.
+  const s = newCapacityScope()
+  s.handleNotification(s.fakeNotification(41, 'Install Valkey'))
+  s.handleNotification(s.fakeNotification(42, 'Install Valkey completed'))
+  s.drainCallLater()
+  assert.equal(s.dismissOriginal(41), true)
+  s.finishLeaving()
+  eq([s.toasts.count, s.toasts.get(0).summary], [1, 'Install Valkey completed'])
+  assert.equal(s.dismissOriginal(41), false)
 }
 
 console.log('notification logic: passed')

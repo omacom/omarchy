@@ -41,7 +41,7 @@ Item {
   // Decline cancels the polkit request, and an ignored one expires below.
   property bool awaitingNotice: false
   property string noticeToken: ""
-  property string noticeSummary: ""
+  property string noticeId: ""
   property int noticeSerial: 0
   // The coding agent a prompt comes from ({ mark, name, light }), whose icon
   // in the agents plugin takes the padlock's place. Looked up per prompt, and
@@ -154,15 +154,20 @@ Item {
     noticeTimeout.stop()
     awaitingNotice = false
     noticeToken = ""
-    noticeSummary = ""
+    noticeId = ""
+  }
+
+  function closeNoticeById(id) {
+    if (/^[0-9]+$/.test(String(id || "")))
+      Util.execArgv(["omarchy-shell", "-q", "notifications", "dismissId", String(id)])
   }
 
   // Drop a waiting notification before its request goes away, unless the
-  // notification closed itself (its button press clears noticeSummary first).
+  // notification closed itself (its button press clears noticeId first).
   function dismissNotice() {
-    var summary = awaitingNotice ? noticeSummary : ""
+    var id = awaitingNotice ? noticeId : ""
     clearNotice()
-    if (summary !== "") Util.execArgv(["omarchy-notification-dismiss", summary])
+    if (id !== "") closeNoticeById(id)
   }
 
   function noticeApproved(token) {
@@ -174,11 +179,27 @@ Item {
 
   function noticeDeclined(token) {
     if (token === "" || token !== noticeToken) return "stale"
-    // The notification closes itself on the button press; don't look for it
-    // again by summary afterwards.
-    noticeSummary = ""
+    // The notification closes itself on the button press; don't close its id.
+    noticeId = ""
     cancelRequest()
     return "ok"
+  }
+
+  // The send reports its notification id once delivered. A failed send, or a
+  // shell with no notification server, must still show the password card.
+  function noticeSent(token, exitCode, output) {
+    var id = String(output || "").trim()
+    var delivered = exitCode === 0 && /^[0-9]+$/.test(id)
+    if (token === "" || token !== noticeToken) {
+      if (delivered) closeNoticeById(id)
+      return
+    }
+    if (!delivered) {
+      clearNotice()
+      Qt.callLater(refocus)
+      return
+    }
+    noticeId = id
   }
 
   // The mark is looked up only when a notification is due, so a command's
@@ -195,8 +216,7 @@ Item {
     // A label is sender-provided text, and omarchy-notification-send reads a
     // dash-leading headline as one of its options.
     if (summary.charAt(0) === "-") summary = " " + summary
-    noticeSummary = summary
-    var argv = ["omarchy-notification-send", "--sticky", "-g", "\uf023"]
+    var argv = ["omarchy-notification-send", "-p", "--sticky", "-g", "\uf023"]
     var mark = agentMarkFile()
     if (mark !== "") argv = argv.concat(["--image", mark])
     if (labelProgram !== "") argv = argv.concat(["--body-text", labelProgram])
@@ -205,7 +225,9 @@ Item {
       "--action", I18n.t("polkit.authorizeAction"), "omarchy-shell", "-q", "omarchy.polkit", "authorizeNotice", noticeToken,
       "--action", I18n.t("polkit.declineAction"), "omarchy-shell", "-q", "omarchy.polkit", "declineNotice", noticeToken
     ])
-    Util.execArgv(argv)
+    noticeProc.forToken = noticeToken
+    noticeProc.command = argv
+    noticeProc.running = true
     noticeTimeout.restart()
   }
 
@@ -432,6 +454,13 @@ Item {
       root.requesterPending = false
       root.presentNoticeIfWaiting()
     }
+  }
+
+  Process {
+    id: noticeProc
+    property string forToken: ""
+    stdout: StdioCollector { id: noticeOut; waitForEnd: true }
+    onExited: function(exitCode) { root.noticeSent(forToken, exitCode, String(noticeOut.text || "")) }
   }
 
   // A notification left without an answer cancels the waiting request rather

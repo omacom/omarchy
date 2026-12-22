@@ -6,6 +6,9 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const polkit = requireFromRoot('shell/plugins/polkit/PolkitModel.js')
+const enShell = requireFromRoot('default/i18n/en/shell.json')
+const authorizeLabel = enShell['polkit.authorizeAction']
+const declineLabel = enShell['polkit.declineAction']
 
 assert(polkit.promptLooksFingerprint('Swipe your finger'), 'polkit detects fingerprint prompts')
 assert(polkit.promptLooksFingerprint('fprintd verification'), 'polkit detects fprint prompts')
@@ -175,9 +178,10 @@ const makeScope = () => {
     expected: null,
     awaitingNotice: false,
     noticeToken: '',
-    noticeSummary: '',
+    noticeId: '',
     noticeSerial: 0,
     noticeTimeout: { stop: () => {}, restart: () => {} },
+    noticeProc: { command: [], running: false, forToken: '' },
     background: { r: 0, g: 0, b: 0 },
     lum: 0,
     sentArgv: [],
@@ -197,7 +201,7 @@ const makeScope = () => {
     errorFlash: false,
     passwordInput: { text: 'secret' },
     labelProgram: '',
-    I18n: { t: key => ({ 'polkit.unlockDrive': 'Unlock %1', 'polkit.authorizeAction': 'Authorize', 'polkit.declineAction': 'Decline' }[key] || key) },
+    I18n: { t: key => enShell[key] || key },
     refreshLidState: () => {},
     triggerFailureFeedback: () => {},
     refocus: () => {},
@@ -212,9 +216,11 @@ const makeScope = () => {
     extractFn('hideCancel'),
     extractFn('clearRequester'),
     extractFn('clearNotice'),
+    extractFn('closeNoticeById'),
     extractFn('dismissNotice'),
     extractFn('noticeApproved'),
     extractFn('noticeDeclined'),
+    extractFn('noticeSent'),
     extractFn('presentNoticeIfWaiting'),
     extractFn('sendNotice'),
     extractFn('resetSnapshot'),
@@ -302,7 +308,7 @@ const makeScope = () => {
   s.currentMessage = 'Authentication is required to format Crucial X10 Pro (/dev/sda)'
   assertEqual(s.getLabelProgram(), '', 'non-pkexec prompts leave the second line empty')
   s.currentLabel = '   \n  '
-  assertEqual(s.authorizationLabel('  \n\t '), 'polkit.authenticationNeeded', 'whitespace-only label and message fall back to default authentication prompt')
+  assertEqual(s.authorizationLabel('  \n\t '), enShell['polkit.authenticationNeeded'], 'whitespace-only label and message fall back to default authentication prompt')
 }
 {
   // expectNotify holds a matching prompt behind a notification until Authorize.
@@ -329,47 +335,73 @@ const makeScope = () => {
   s.awaitingNotice = true
   s.presentNoticeIfWaiting()
   assert(s.noticeToken !== '', 'a waiting prompt gets a unique notification token')
-  const argv = s.sentArgv[0]
+  assert(s.noticeProc.running, 'the notification sender is started')
+  const argv = s.noticeProc.command
   assertEqual(argv[0], 'omarchy-notification-send', 'the card is announced by a notification')
   assertEqual(argv[argv.indexOf('--image') + 1], '/omarchy/shell/plugins/agents/assets/claude.svg', 'the notification shows the asking agent its mark')
   assertEqual(argv[argv.indexOf('--body-text') + 1], '/usr/bin/pacman -S --noconfirm valkey', 'the notification shows the command on its second line')
   const authorize = argv.indexOf('--action')
-  assertEqual(argv[authorize + 1], 'Authorize', 'the notification offers Authorize')
-  assertEqual(argv.slice(authorize + 2, authorize + 7).join(' '), 'omarchy-shell -q omarchy.polkit authorizeNotice ' + s.noticeToken, 'Authorize carries the prompt token back')
+  assertEqual(argv[authorize + 1], authorizeLabel, 'the notification offers its first action from the catalog')
+  assertEqual(argv.slice(authorize + 2, authorize + 7).join(' '), 'omarchy-shell -q omarchy.polkit authorizeNotice ' + s.noticeToken, 'the first action carries the prompt token back')
   const decline = argv.indexOf('--action', authorize + 1)
-  assertEqual(argv[decline + 1], 'Decline', 'the notification offers Decline')
-  assertEqual(argv.slice(decline + 2, decline + 7).join(' '), 'omarchy-shell -q omarchy.polkit declineNotice ' + s.noticeToken, 'Decline carries the prompt token back')
+  assertEqual(argv[decline + 1], declineLabel, 'the notification offers its second action from the catalog')
+  assertEqual(argv.slice(decline + 2, decline + 7).join(' '), 'omarchy-shell -q omarchy.polkit declineNotice ' + s.noticeToken, 'the second action carries the prompt token back')
+  s.noticeSent(s.noticeToken, 0, '42\n')
+  assertEqual(s.noticeId, '42', 'the notification id is kept for closing it later')
   const token = s.noticeToken
-  assertEqual(s.noticeApproved('wrong'), 'stale', 'a stale Authorize token is refused')
-  assert(s.awaitingNotice, 'a stale Authorize leaves the notification waiting')
-  assertEqual(s.noticeApproved(token), 'ok', 'Authorize reveals the prompt')
-  assert(!s.awaitingNotice, 'Authorize clears the waiting state')
-  assert(s.isDialogVisible(), 'Authorize reveals the polkit card')
+  assertEqual(s.noticeApproved('wrong'), 'stale', 'a stale approval token is refused')
+  assert(s.awaitingNotice, 'a stale approval leaves the notification waiting')
+  assertEqual(s.noticeApproved(token), 'ok', 'the first action reveals the prompt')
+  assert(!s.awaitingNotice, 'approval clears the waiting state')
+  assert(s.isDialogVisible(), 'approval reveals the polkit card')
 }
 {
   // Decline cancels the polkit request; a request that times out or vanishes
-  // takes its notification off the screen too.
+  // takes its notification off the screen too, by the id it was given.
   const s = makeScope()
   s.currentMessage = pacman
   s.currentLabel = 'Install Valkey'
   s.awaitingNotice = true
   s.noticeToken = 'token'
-  s.noticeSummary = 'Install Valkey'
+  s.noticeId = '42'
   const before = s.cancelledCount
-  assertEqual(s.noticeDeclined('token'), 'ok', 'Decline answers the waiting prompt')
-  assertEqual(s.cancelledCount, before + 1, 'Decline cancels the polkit request')
+  assertEqual(s.noticeDeclined('token'), 'ok', 'declining answers the waiting prompt')
+  assertEqual(s.cancelledCount, before + 1, 'declining cancels the polkit request')
   assert(!s.isDialogVisible(), 'a declined prompt never shows its card')
+  assert(!s.sentArgv.some(a => a.indexOf('dismissId') !== -1), 'declining does not also close the toast the button click closed')
   const timeout = makeScope()
   timeout.currentMessage = pacman
   timeout.awaitingNotice = true
   timeout.noticeToken = 'token'
-  timeout.noticeSummary = 'Install Valkey'
+  timeout.noticeId = '42'
   timeout.cancelRequest()
-  assert(timeout.sentArgv.some(a => a.join(' ') === 'omarchy-notification-dismiss Install Valkey'), 'cancelling a waiting prompt dismisses its notification')
+  assert(timeout.sentArgv.some(a => a.join(' ') === 'omarchy-shell -q notifications dismissId 42'), 'cancelling a waiting prompt closes only its notification id')
 }
 {
-  // A light-only mark uses its light twin on a light surface, and no agent
-  // falls back to the lock glyph rather than an empty icon slot.
+  // A failed send (no notification server, or a sender that wrote no id)
+  // reveals the password card instead of leaving the request hidden.
+  const s = makeScope()
+  s.currentMessage = pacman
+  s.currentLabel = 'Install Valkey'
+  s.awaitingNotice = true
+  s.noticeToken = 'token'
+  s.noticeSent('token', 1, '')
+  assert(!s.awaitingNotice, 'a failed notification send reveals the polkit card')
+  assert(s.isDialogVisible(), 'the polkit card is visible after a failed notification')
+  const empty = makeScope()
+  empty.currentMessage = pacman
+  empty.currentLabel = 'Install Valkey'
+  empty.awaitingNotice = true
+  empty.noticeToken = 'token'
+  empty.noticeSent('token', 0, '')
+  assert(!empty.awaitingNotice, 'a sender without a notification id reveals the polkit card')
+  const late = makeScope()
+  late.noticeToken = 'current'
+  late.noticeSent('old', 0, '77\n')
+  assert(late.sentArgv.some(a => a.join(' ') === 'omarchy-shell -q notifications dismissId 77'), 'a notice delivered for an old request is closed')
+}
+{
+  // A light-only mark uses its light twin on a light surface.
   const s = makeScope()
   s.currentMessage = pacman
   s.currentLabel = 'Install Valkey'
@@ -379,7 +411,7 @@ const makeScope = () => {
   s.lum = 0.9
   s.currentAgent = { mark: 'codex', name: 'Codex', light: true }
   s.presentNoticeIfWaiting()
-  assertEqual(s.sentArgv[0][s.sentArgv[0].indexOf('--image') + 1], '/omarchy/shell/plugins/agents/assets/codex-light.svg', 'a light-only mark uses its light twin on a light background')
+  assertEqual(s.noticeProc.command[s.noticeProc.command.indexOf('--image') + 1], '/omarchy/shell/plugins/agents/assets/codex-light.svg', 'a light-only mark uses its light twin on a light background')
 }
 {
   // Revealing the Cancel pill on one prompt never leaks into the next prompt
