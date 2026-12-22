@@ -322,9 +322,18 @@ pass "each installed harness gets a launcher with its icon in the icon sets"
 pass "default agent stores its selection in Omarchy user config"
 
 # Bob is IBM's npm-installed CLI, not a package, so it is installed when `bob` is
-# on PATH, and refused when it isn't.
+# on PATH, and refused when it isn't. A host with its own bob can't be taken off
+# PATH, so for the refusal Bob is reported missing and everything else is checked
+# as usual.
 rm -f "$agent_file"
-if PATH="$ROOT/bin:/usr/bin:/bin" omarchy-default-agent bob >"$test_tmp/bob-output" 2>&1; then
+mkdir "$test_tmp/no-bob-bin"
+cat >"$test_tmp/no-bob-bin/omarchy-cmd-present" <<SH
+#!/bin/bash
+[[ \$1 == "bob" ]] && exit 1
+exec "$ROOT/bin/omarchy-cmd-present" "\$@"
+SH
+chmod +x "$test_tmp/no-bob-bin/omarchy-cmd-present"
+if PATH="$test_tmp/no-bob-bin:$PATH" omarchy-default-agent bob >"$test_tmp/bob-output" 2>&1; then
   fail "default agent refuses Bob when it is not installed"
 fi
 [[ $(<"$test_tmp/bob-output") == "Bob is not installed" && ! -e $agent_file ]] ||
