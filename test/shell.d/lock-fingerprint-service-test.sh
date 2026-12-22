@@ -51,7 +51,7 @@ state.idleBlankTimer.idleMs = Number(blankTimer.match(/idleMs: (\d+)/)[1])
 state.idleBlankTimer.resumeMs = Number(blankTimer.match(/resumeMs: (\d+)/)[1])
 state.resumeMs = state.idleBlankTimer.resumeMs
 const context = vm.createContext(state)
-for (const name of ['armBlankTimer', 'armFingerprintRetry', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'takeWakeKey', 'runBlank']) {
+for (const name of ['armBlankTimer', 'armFingerprintRetry', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'runBlank']) {
   const marker = 'function ' + name + '('
   const start = qml.indexOf(marker)
   const signature = qml.slice(start, qml.indexOf('{', start))
@@ -98,8 +98,19 @@ input(false)
 assert(state.wakeProcess.running, 'input during the post-resume window wakes the reader')
 assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'input near the end of the post-resume window does not restart the longer window')
 
+state.idleBlankTimer.stop()
+input(true)
+state.lockRequested = false
+state.pauseFingerprint()
+state.wakeProcess.running = false
+input(false)
+assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unlocking cannot resume fingerprint')
+assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
+
 // The key that lights the displays is not part of the password, whichever of
 // the idle monitor and the lock view hears of it first.
+vm.runInContext('function takeWakeKey() {' + bodyAfter(qml, 'function takeWakeKey()') + '}', context)
+state.lockRequested = true
 input(true)
 state.runBlank()
 assert(state.takeWakeKey(), 'the key that wakes the displays is absorbed')
@@ -110,7 +121,7 @@ assert(state.takeWakeKey(), 'the wake key is absorbed when the idle monitor repo
 input(true)
 state.runBlank()
 input(false)
-state.wokenAtMs -= 1000
+state.unknownInputAtMs -= 1000
 assert(!state.takeWakeKey(), 'a key typed well after a bound key woke the displays reaches the password')
 
 // The lid and the pointer wake through runWake, before or after the monitor.
@@ -124,15 +135,6 @@ state.runBlank()
 input(false)
 state.runWake()
 assert(!state.takeWakeKey(), 'it does when the idle monitor reports activity first, too')
-
-state.idleBlankTimer.stop()
-input(true)
-state.lockRequested = false
-state.pauseFingerprint()
-state.wakeProcess.running = false
-input(false)
-assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unlocking cannot resume fingerprint')
-assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
 JS
 
 # Exercise the real PAM message and idle-blank handlers from Service.qml:

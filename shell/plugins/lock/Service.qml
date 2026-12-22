@@ -66,10 +66,10 @@ Item {
   // Outputs the lock last saw, so only a display arriving counts as a wake.
   property int knownScreenCount: 0
   // Set while the lock has the displays off: the key that lights them again is
-  // not part of the password. wokenAtMs is when lockIdleMonitor reported input
-  // that may be that key, 0 until then.
+  // not part of the password. unknownInputAtMs is when lockIdleMonitor reported
+  // input that may be that key, 0 until then.
   property bool wakeKeyPending: false
-  property double wokenAtMs: 0
+  property double unknownInputAtMs: 0
   property bool previewVisible: false
   property string enteredPassword: ""
   property string pendingPassword: ""
@@ -311,7 +311,7 @@ Item {
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
     if (!unknownInput) wakeKeyPending = false
-    else if (wakeKeyPending) wokenAtMs = Date.now()
+    else if (wakeKeyPending) unknownInputAtMs = Date.now()
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
@@ -413,12 +413,12 @@ Item {
   function takeWakeKey() {
     if (!wakeKeyPending) return false
     wakeKeyPending = false
-    return wokenAtMs === 0 || Date.now() - wokenAtMs < 250
+    return unknownInputAtMs === 0 || Date.now() - unknownInputAtMs < 250
   }
 
   function runBlank() {
     wakeKeyPending = true
-    wokenAtMs = 0
+    unknownInputAtMs = 0
     pauseFingerprint()
     if (!blankProcess.running) blankProcess.running = true
   }
@@ -667,11 +667,11 @@ Item {
         inputEnabled: root.lockRequested
         loadBackground: root.locked
         passwordText: root.enteredPassword
+        takeWakeKey: root.takeWakeKey
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
         onClearFailureRequested: root.failureMessage = ""
         onWakeRequested: root.runWake()
-        takeWakeKey: root.takeWakeKey
       }
 
     }
