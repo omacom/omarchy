@@ -53,6 +53,7 @@ mkdir -p "$test_tmp/relink/.claude/skills" "$test_tmp/package/default/agents/ski
 ln -s "$test_tmp/package/default/agents/skills/omarchy" "$test_tmp/relink/.claude/skills/omarchy"
 ln -s "$test_tmp/package/default/agents/skills/retired" "$test_tmp/relink/.claude/skills/retired"
 ln -s /opt/elsewhere/skill "$test_tmp/relink/.claude/skills/theirs"
+ln -s "$test_tmp/package/default/agents/claude" "$test_tmp/relink/.claude/skills/omarchy-theme"
 ln -s /opt/elsewhere/game "$test_tmp/relink/.claude/skills/omarchy-make-game"
 mkdir -p "$test_tmp/relink/.claude/skills/omarchy-make-app"
 HOME="$test_tmp/relink" "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" || fail "omarchy-agent-skills-link links a checkout"
@@ -66,6 +67,8 @@ HOME="$test_tmp/relink" "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" || fail "o
   fail "a folder of the user's own named like an Omarchy skill stays, with no link put inside it"
 [[ $(readlink "$test_tmp/relink/.agents/skills/omarchy-make-game") == "$ROOT/default/agents/skills/omarchy-make-game" ]] ||
   fail "every skill in the checkout is linked, including ones the package lacks"
+[[ $(readlink "$test_tmp/relink/.claude/skills/omarchy-theme") == "$ROOT/default/agents/claude" ]] ||
+  fail "Claude's Omarchy plugin linked from the package now links to the checkout"
 pass "omarchy-agent-skills-link moves Omarchy's skill links to the tree in use and keeps the user's"
 
 # Pi's extension package follows the same rules as the skills.
