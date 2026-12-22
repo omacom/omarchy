@@ -327,11 +327,16 @@ output_path() {
   # name as an unusable output ("File name too long" from ffmpeg, magick,
   # avifenc, cwebp) rather than as a naming problem. Trim the stem, one whole
   # character at a time so a multibyte name is never cut in half: the tag and
-  # the extension are ASCII, so they always survive intact. Two inputs that
-  # share a prefix deep enough to be trimmed alike then share one output, and
-  # the second overwrites the first; that is the cheaper outcome this close to
-  # the limit, where the alternative is refusing the encode outright.
-  while (( $(printf '%s' "$stem" | wc -c) + ${#tag} + ${#format} + 1 > 255 )); do
+  # the extension are ASCII, so they always survive intact. Two inputs trimmed
+  # to the same prefix then share one output, and the second export overwrites
+  # the first; that is the cheaper outcome this close to the limit, where the
+  # alternative is refusing the encode outright. One trim can also land back on
+  # the input's own name, when its stem already ends in this tag, and the
+  # encoder would then rewrite the source instead of exporting beside it - so
+  # keep trimming while the composed name still matches the input's. The
+  # directory is shared by construction, so the name alone settles it.
+  while (( $(printf '%s' "$stem" | wc -c) + ${#tag} + ${#format} + 1 > 255 )) ||
+        [[ ${stem}${tag}.${format} == "$base" ]]; do
     stem="${stem%?}"
   done
 

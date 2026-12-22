@@ -402,3 +402,24 @@ long_base=${long_outputs[0]##*/}
   || fail "the long-named output fits in one path component" "$(printf '%s' "$long_base" | wc -c)"
 [[ $long_base == *-360.gif ]] || fail "the trimmed output keeps its -resolution tag and extension" "$long_base"
 pass "an input named to the 255-byte limit trims the stem instead of failing in the encoder"
+
+# A stem that already ends in the rung tag trims back to the input's own name
+# once the name is clamped, and the encoder would rewrite the source rather
+# than export beside it.
+clobber_stem="$(printf 'a%.0s' {1..247})-128"
+clobber="$test_tmp/$clobber_stem.jpg"
+magick -size 640x360 xc:green "$clobber"
+clobber_sum=$(sha256sum "$clobber" | cut -d' ' -f1)
+run_transcode "$clobber" jpg '' 128 cpu >"$test_tmp/t8.log" 2>&1 \
+  || fail "a rung-tagged jpeg named to the 255-byte limit is transcoded" "$(cat "$test_tmp/t8.log")"
+[[ $(sha256sum "$clobber" | cut -d' ' -f1) == "$clobber_sum" ]] \
+  || fail "the rung-tagged source file is left alone" "$clobber"
+clobber_exports=("$test_tmp"/aaa*-128.jpg)
+(( ${#clobber_exports[@]} == 2 )) || fail "the trimmed export sits beside the source" "$(printf '%s\n' "${clobber_exports[@]}")"
+clobber_export=${clobber_exports[0]}
+if [[ $clobber_export == "$clobber" ]]; then
+  clobber_export="${clobber_exports[1]}"
+fi
+(( $(magick identify -format '%w' "$clobber_export") == 128 )) \
+  || fail "the trimmed export is the resized picture" "$clobber_export"
+pass "an export that would land on its own source trims one character further"
