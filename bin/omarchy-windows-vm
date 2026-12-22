@@ -1496,7 +1496,7 @@ To stop: omarchy-windows-vm stop"
     /cert:ignore
     "/title:Windows VM - Omarchy"
     /dynamic-resolution
-    /gfx:AVC444
+    /gfx:RFX
     /floatbar:sticky:off,default:visible,show:fullscreen
   )
   if [[ -n $RDP_SCALE ]]; then
