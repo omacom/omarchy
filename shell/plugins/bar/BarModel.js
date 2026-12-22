@@ -684,8 +684,71 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
   return false
 }
 
+// "SUPER CTRL + COMMA", as omarchy-menu-keybindings prints a chord, to
+// "Super + Ctrl + ,". A bind on several keys lists them around " / ".
+function formatChord(chord) {
+  var printed = { COMMA: ",", PERIOD: ".", MINUS: "-", EQUAL: "=", SLASH: "/" }
+  function named(word) {
+    return printed[word] || (/^[A-Z]{2,}$/.test(word) ? word.charAt(0) + word.slice(1).toLowerCase() : word)
+  }
+  return String(chord || "").trim().split(" / ").map(function(keys) {
+    // Only the modifiers are a list; a key can be several words, or a plus.
+    var split = keys.indexOf(" + ")
+    var modifiers = split < 0 ? [] : keys.slice(0, split).trim().split(/ +/)
+    var key = (split < 0 ? keys : keys.slice(split + 3)).trim()
+    return modifiers.map(named).concat(key.split(/ +/).map(named).join(" ")).join(" + ")
+  }).join(" · ")
+}
+
+// The binds that open a panel, from `omarchy-menu-keybindings --records`:
+// "<chord> → <label>\t<dispatcher>\t<arg>". A bind names its panel by plugin
+// id, or by place in a bar section (region and index).
+function panelShortcuts(records) {
+  var shortcuts = []
+  String(records || "").split("\n").forEach(function(line) {
+    var fields = line.split("\t")
+    var arrow = fields[0].indexOf(" → ")
+    if (arrow < 0 || fields.length < 3) return
+
+    var action = fields.slice(2).join("\t")
+    var shortcut = { keys: formatChord(fields[0].slice(0, arrow)), label: fields[0].slice(arrow + 3).trim(), panel: "", region: "", index: 0 }
+    var named = /^hl\.dsp\.global\("omarchy:panel\.([^"]+)"\)$/.exec(action)
+      || /^omarchy-shell (?:-q )?shell toggle ['"]?([\w.-]+)['"]?(?: ['"]?\{.*\}['"]?)?$/.exec(action)
+    var placed = /^hl\.dsp\.global\("omarchy:panelAt\.(\w+):(\d+)"\)$/.exec(action)
+      || /^omarchy-shell (?:-q )?shell togglePanelAt ['"]?(\w+)['"]? ['"]?(\d+)['"]?$/.exec(action)
+    if (named) {
+      shortcut.panel = named[1]
+    } else if (placed) {
+      shortcut.region = placed[1]
+      shortcut.index = Number(placed[2])
+    } else {
+      return
+    }
+    shortcuts.push(shortcut)
+  })
+  return shortcuts
+}
+
+// A widget's tooltip, followed by the keys that open its panel. The keys are
+// named apart from the widget's own text, which may be about a click instead.
+// resolve maps a bind's panel id to the enabled widget (a clone, say), and
+// widgetAt a place in the bar to the widget there.
+function tooltipWithShortcuts(text, id, displayName, shortcuts, resolve, widgetAt) {
+  var named = shortcuts.filter(function(shortcut) { return shortcut.panel !== "" && resolve(shortcut.panel) === id })
+  var placed = shortcuts.filter(function(shortcut) { return shortcut.index > 0 && widgetAt(shortcut.region, shortcut.index) === id })
+  if (named.length + placed.length === 0) return text
+
+  var keys = named.concat(placed).map(function(shortcut) { return shortcut.keys }).join(" · ")
+  var name = named.length > 0 ? named[0].label : displayName
+  if (!text || text === name) return name ? name + "\n" + keys : keys
+  return text + "\n" + (name ? name + ": " : "") + keys
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
+    formatChord: formatChord,
+    panelShortcuts: panelShortcuts,
+    tooltipWithShortcuts: tooltipWithShortcuts,
     barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,
     centerBesideRight: centerBesideRight,
