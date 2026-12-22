@@ -349,10 +349,11 @@ existing_sd_encrypt="base systemd asahi autodetect microcode modconf kms keyboar
 mac_etc "$existing_sd_encrypt"
 KERNEL_MODULES="" assert_hooks "a Mac with asahi and sd-encrypt gets omarchy-vendorfw before encryption" aarch64-apple "$mac_asahi_hooks"
 
-# omarchy-kms drops unbound xe from autodetected images when i915 is bound.
+# omarchy-kms drops unbound xe from autodetected images when i915 is bound,
+# unless xe.force_probe is configured for the next boot.
 run_omarchy_kms() {
-  local sys_root="$1" image_kind="$2"
-  OMARCHY_SYS_ROOT="$sys_root" KERNELVERSION=6.99.0-test "$BASH" -c '
+  local sys_root="$1" image_kind="$2" etc_root="$3"
+  OMARCHY_SYS_ROOT="$sys_root" OMARCHY_ETC_ROOT="$etc_root" KERNELVERSION=6.99.0-test "$BASH" -c '
     set -euo pipefail
     declare -A _autodetect_cache=()
     if [[ $2 == "autodetect" ]]; then
@@ -366,14 +367,16 @@ run_omarchy_kms() {
 }
 
 assert_omarchy_kms_filter() {
-  local description="$1" sys_root="$2" expected="$3" actual
-  actual=$(run_omarchy_kms "$sys_root" "${4:-autodetect}") || fail "$description" "omarchy-kms build failed"
+  local description="$1" sys_root="$2" expected="$3" image_kind="${4:-autodetect}" etc_root="${5:-$kms_etc}" actual
+  actual=$(run_omarchy_kms "$sys_root" "$image_kind" "$etc_root") || fail "$description" "omarchy-kms build failed"
   [[ $actual == "-f $expected /drivers/(char/agp|gpu/drm)/" ]] ||
     fail "$description" "expected filter: $expected"$'\n'"actual args:     $actual"
   pass "$description"
 }
 
 kms_sys="$test_tmp/kms-sys"
+kms_etc="$test_tmp/kms-etc"
+mkdir -p "$kms_etc"
 
 rm -rf "$kms_sys"
 mkdir -p "$kms_sys/devices/pci0000:00/0000:00:02.0" "$kms_sys/bus/pci/drivers/i915" "$kms_sys/bus/pci/drivers/xe"
@@ -383,6 +386,47 @@ assert_omarchy_kms_filter "omarchy-kms excludes unbound xe when i915 is bound" \
   "$kms_sys" '/drivers/gpu/drm/(nouveau|nova|xe)/'
 assert_omarchy_kms_filter "omarchy-kms keeps xe in generic images even when i915 is bound" \
   "$kms_sys" '/drivers/gpu/drm/(nouveau|nova)/' generic
+
+# Switching from i915 to xe for the next boot keeps xe in the rebuilt image.
+rm -rf "$kms_etc"
+mkdir -p "$kms_etc/cmdline.d"
+printf 'i915.force_probe=!9a60 xe.force_probe=9a60\n' >"$kms_etc/cmdline.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms keeps xe when /etc/cmdline.d configures xe.force_probe" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova)/'
+
+rm -rf "$kms_etc"
+mkdir -p "$kms_etc/cmdline.d" "$kms_etc/limine-entry-tool.d"
+printf '# xe.force_probe=9a60\nxe.force_probe=!9a60\n' >"$kms_etc/cmdline.d/xe.conf"
+printf '# KERNEL_CMDLINE[default]+=" xe.force_probe=9a60"\nKERNEL_CMDLINE[default]+=" xe.force_probe=!9a60" # xe.force_probe=9a60\n' >"$kms_etc/limine-entry-tool.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms still excludes unbound xe when xe.force_probe is negated or commented" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova|xe)/'
+
+rm -rf "$kms_etc"
+mkdir -p "$kms_etc/limine-entry-tool.d"
+printf 'KERNEL_CMDLINE[default]+=" i915.force_probe=!9a60 xe.force_probe=*"\n' >"$kms_etc/limine-entry-tool.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms keeps xe when /etc/limine-entry-tool.d configures xe.force_probe=*" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova)/'
+
+rm -rf "$kms_etc"
+mkdir -p "$kms_etc/default"
+printf 'KERNEL_CMDLINE[default]="xe.force_probe=9a60"\n' >"$kms_etc/default/limine"
+assert_omarchy_kms_filter "omarchy-kms keeps xe when /etc/default/limine configures xe.force_probe" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova)/'
+
+rm -rf "$kms_etc"
+mkdir -p "$kms_etc/modprobe.d"
+printf 'options xe force_probe=9a60\n' >"$kms_etc/modprobe.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms keeps xe when /etc/modprobe.d configures xe force_probe" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova)/'
+
+rm -rf "$kms_etc"
+mkdir -p "$kms_etc/modprobe.d"
+printf '# options xe force_probe=9a60\noptions xe force_probe=!9a60\noptions i915 force_probe=9a60\n' >"$kms_etc/modprobe.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms still excludes unbound xe when modprobe.d negates or comments force_probe" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova|xe)/'
+
+rm -rf "$kms_etc"
+mkdir -p "$kms_etc"
 
 rm -rf "$kms_sys/bus/pci/drivers/xe"
 assert_omarchy_kms_filter "omarchy-kms excludes xe when i915 is bound and xe is not loaded" \

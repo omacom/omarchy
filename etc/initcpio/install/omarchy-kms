@@ -3,9 +3,10 @@
 # proprietary NVIDIA driver handles early KMS. That keeps early KMS for any
 # iGPU (i915, xe, amdgpu) and privacy screens without pulling in ~107 MiB of
 # unused nouveau GSP firmware. Autodetected images also exclude xe when i915
-# is bound and xe has no bound PCI device: pre-LunarLake Intel GPUs match both
-# modaliases, so autodetect would otherwise pull unused xe and its helper
-# modules into the initramfs.
+# is bound, xe has no bound PCI device, and xe.force_probe is not configured
+# for the next boot: pre-LunarLake Intel GPUs match both modaliases, so
+# autodetect would otherwise pull unused xe and its helper modules into the
+# initramfs.
 
 _omarchy_kms_has_bound_pci_device() {
   local dev
@@ -17,16 +18,104 @@ _omarchy_kms_has_bound_pci_device() {
   return 1
 }
 
-build() {
-  local major minor sys_root=/sys exclude='nouveau|nova'
+_omarchy_kms_force_probe_enables_xe() {
+  local value=${1//[\"\']/} entry
+  local -a entries=()
 
-  if (( EUID != 0 )) && [[ -n ${OMARCHY_SYS_ROOT:-} ]]; then
-    sys_root=${OMARCHY_SYS_ROOT%/}
+  [[ -n $value ]] || return 1
+
+  local IFS=','
+  read -ra entries <<<"$value"
+  for entry in "${entries[@]}"; do
+    if [[ -n $entry && $entry != "!"* && $entry != "0" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+_omarchy_kms_cmdline_enables_xe() {
+  local line=$1 token
+  local -a tokens=()
+
+  local IFS=$' \t\n'
+  read -ra tokens <<<"$line"
+  (( ${#tokens[@]} )) || return 1
+
+  for token in "${tokens[@]}"; do
+    [[ $token != "#"* ]] || break
+    token=${token#[\"\']}
+    token=${token%[\"\']}
+    if [[ $token == xe.force_probe=* ]] &&
+      _omarchy_kms_force_probe_enables_xe "${token#xe.force_probe=}"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+_omarchy_kms_xe_configured() {
+  local etc_root=$1 file line token i
+  local -a tokens=()
+
+  for file in "$etc_root/kernel/cmdline" "$etc_root"/cmdline.d/*.conf; do
+    [[ -f $file && -r $file ]] || continue
+    while IFS= read -r line || [[ -n $line ]]; do
+      if _omarchy_kms_cmdline_enables_xe "$line"; then
+        return 0
+      fi
+    done <"$file"
+  done
+
+  for file in "$etc_root/default/limine" "$etc_root/limine-entry-tool.conf" "$etc_root"/limine-entry-tool.d/*.conf; do
+    [[ -f $file && -r $file ]] || continue
+    while IFS= read -r line || [[ -n $line ]]; do
+      if [[ $line =~ ^[[:space:]]*KERNEL_CMDLINE(\[[^]]+\])?\+?=(.*)$ ]] &&
+        _omarchy_kms_cmdline_enables_xe "${BASH_REMATCH[2]}"; then
+        return 0
+      fi
+    done <"$file"
+  done
+
+  for file in "$etc_root"/modprobe.d/*.conf; do
+    [[ -f $file && -r $file ]] || continue
+    while IFS= read -r line || [[ -n $line ]]; do
+      IFS=$' \t\n' read -ra tokens <<<"$line"
+      (( ${#tokens[@]} >= 3 )) || continue
+      if [[ ${tokens[0]} == "options" && ${tokens[1]} == "xe" ]]; then
+        for ((i = 2; i < ${#tokens[@]}; i++)); do
+          token=${tokens[i]}
+          [[ $token != "#"* ]] || break
+          token=${token#[\"\']}
+          token=${token%[\"\']}
+          if [[ $token == force_probe=* ]] &&
+            _omarchy_kms_force_probe_enables_xe "${token#force_probe=}"; then
+            return 0
+          fi
+        done
+      fi
+    done <"$file"
+  done
+
+  return 1
+}
+
+build() {
+  local major minor sys_root=/sys etc_root=/etc exclude='nouveau|nova'
+
+  if (( EUID != 0 )); then
+    if [[ -n ${OMARCHY_SYS_ROOT:-} ]]; then
+      sys_root=${OMARCHY_SYS_ROOT%/}
+    fi
+    if [[ -n ${OMARCHY_ETC_ROOT:-} ]]; then
+      etc_root=${OMARCHY_ETC_ROOT%/}
+    fi
   fi
 
   if [[ -n ${_autodetect_cache[*]+x} ]] &&
     _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/i915" &&
-    ! _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/xe"; then
+    ! _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/xe" &&
+    ! _omarchy_kms_xe_configured "$etc_root"; then
     exclude='nouveau|nova|xe'
   fi
 
