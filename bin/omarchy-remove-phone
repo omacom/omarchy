@@ -1,0 +1,37 @@
+#!/bin/bash
+
+# omarchy:summary=Remove Phone and scrcpy
+# omarchy:requires-sudo=true
+
+if (( $# > 0 )); then
+  case "$1" in
+  -h | --help | help)
+    echo "Usage: omarchy-remove-phone"
+    echo
+    echo "Remove Phone and scrcpy"
+    exit 0
+    ;;
+  *)
+    echo "omarchy-remove-phone: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  esac
+fi
+
+set -e
+
+applications="$HOME/.local/share/applications"
+
+adb kill-server >/dev/null 2>&1 || true
+omarchy-pkg-drop scrcpy omarchy-android-control
+
+# Only the entries Phone wrote, not overrides of scrcpy made by hand.
+for entry in scrcpy.desktop scrcpy-phone-apps.desktop scrcpy-console.desktop; do
+  if grep -qsx "X-Omarchy-Phone=true" "$applications/$entry"; then
+    rm -f "$applications/$entry"
+  fi
+done
+update-desktop-database "$applications" &>/dev/null || true
+
+echo ""
+echo "Phone has been removed."

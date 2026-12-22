@@ -3,10 +3,7 @@
 # omarchy:summary=Remove the OpenClaw agent platform along with its gateway service and web app.
 # omarchy:requires-sudo=true
 
-# -u so an unset HOME is an error rather than a set of rm -rf paths rooted at /.
-set -euo pipefail
-
-while (( $# > 0 )); do
+if (( $# > 0 )); then
   case "$1" in
   -h | --help | help)
     echo "Usage: omarchy-remove-ai-openclaw"
@@ -19,8 +16,10 @@ while (( $# > 0 )); do
     exit 2
     ;;
   esac
-  shift
-done
+fi
+
+# -u so an unset HOME is an error rather than a set of rm -rf paths rooted at /.
+set -euo pipefail
 
 unit_dir="$HOME/.config/systemd/user"
 
@@ -65,6 +64,7 @@ for unit_file in "$unit_dir"/openclaw-gateway.service "$unit_dir"/openclaw-node.
   fi
 done
 
+echo "Removing OpenClaw..."
 omarchy-pkg-drop openclaw
 
 # The command on PATH goes, so nothing answers to openclaw. The OpenClaw it

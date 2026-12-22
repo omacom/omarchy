@@ -3,10 +3,7 @@
 # omarchy:summary=Remove the Claude desktop app along with its configuration and caches.
 # omarchy:requires-sudo=true
 
-# -u so an unset HOME is an error rather than a set of rm -rf paths rooted at /.
-set -euo pipefail
-
-while (( $# > 0 )); do
+if (( $# > 0 )); then
   case "$1" in
   -h | --help | help)
     echo "Usage: omarchy-remove-ai-claude"
@@ -19,13 +16,16 @@ while (( $# > 0 )); do
     exit 2
     ;;
   esac
-  shift
-done
+fi
+
+# -u so an unset HOME is an error rather than a set of rm -rf paths rooted at /.
+set -euo pipefail
 
 # The app rewrites ~/.config/Claude for as long as it runs, so a removal that
 # leaves it running deletes the directory and watches it come straight back.
 pkill -x claude-desktop || true
 
+echo "Removing Claude Desktop..."
 omarchy-pkg-drop claude-desktop
 
 # Not ~/.claude, ~/.claude.json, or ~/.cache/claude-cli-nodejs: those belong

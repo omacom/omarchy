@@ -3,9 +3,7 @@
 # omarchy:summary=Remove RetroArch, all libretro cores, and its config/saves. Leaves ~/Games/roms and ~/Games/bios alone.
 # omarchy:requires-sudo=true
 
-set -e
-
-while (( $# > 0 )); do
+if (( $# > 0 )); then
   case "$1" in
   -h | --help | help)
     echo "Usage: omarchy-remove-gaming-retroarch"
@@ -18,9 +16,11 @@ while (( $# > 0 )); do
     exit 2
     ;;
   esac
-  shift
-done
+fi
 
+set -e
+
+echo "Removing RetroArch..."
 omarchy-pkg-drop \
   retroarch \
   retroarch-assets-glui retroarch-assets-ozone retroarch-assets-xmb \

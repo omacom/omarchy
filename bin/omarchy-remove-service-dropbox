@@ -3,7 +3,7 @@
 # omarchy:summary=Remove Dropbox and its bar plugin.
 # omarchy:requires-sudo=true
 
-while (( $# > 0 )); do
+if (( $# > 0 )); then
   case "$1" in
   -h | --help | help)
     echo "Usage: omarchy-remove-service-dropbox"
@@ -16,9 +16,9 @@ while (( $# > 0 )); do
     exit 2
     ;;
   esac
-  shift
-done
+fi
 
+echo "Removing Dropbox..."
 dropbox-cli stop 2>/dev/null || true
 omarchy-plugin-disable omarchy.dropbox
 omarchy-pkg-drop dropbox dropbox-cli python-gpgme nautilus-dropbox

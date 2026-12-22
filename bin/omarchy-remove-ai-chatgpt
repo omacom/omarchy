@@ -3,9 +3,7 @@
 # omarchy:summary=Remove the ChatGPT desktop app along with its configuration and caches.
 # omarchy:requires-sudo=true
 
-set -e
-
-while (( $# > 0 )); do
+if (( $# > 0 )); then
   case "$1" in
   -h | --help | help)
     echo "Usage: omarchy-remove-ai-chatgpt"
@@ -18,13 +16,15 @@ while (( $# > 0 )); do
     exit 2
     ;;
   esac
-  shift
-done
+fi
+
+set -e
 
 # The app rewrites ~/.config/Codex for as long as it runs, so a removal that
 # leaves it running deletes the directory and watches it come straight back.
 pkill -x ChatGPT || true
 
+echo "Removing ChatGPT Desktop..."
 omarchy-pkg-drop openai-codex-desktop
 
 # Not ~/.cache/codex-runtimes: the Codex CLI resolves its own runtime under
