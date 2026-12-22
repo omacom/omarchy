@@ -77,6 +77,15 @@ use_backlight_display() {
   [[ -z $monitor ]] || monitor_is_internal
 }
 
+# Hyprland's decoration.screen_shader is global across outputs, so only fall
+# back to software dimming when the targeted internal panel is the sole enabled monitor.
+use_soft_display() {
+  monitor_is_internal &&
+    hyprctl monitors -j 2>/dev/null | jq -e --arg monitor "$monitor" '
+      [.[] | select(.disabled != true)] | length == 1 and .[0].name == $monitor
+    ' >/dev/null 2>&1
+}
+
 if (( $# == 0 )); then
   if use_apple_display; then
     omarchy-brightness-display-apple
@@ -88,8 +97,13 @@ if (( $# == 0 )); then
     exit 1
   fi
 
-  device="$(omarchy-hw-display)" || exit 1
-  backlight_brightness "$device"
+  if device="$(omarchy-hw-display)"; then
+    backlight_brightness "$device"
+  elif use_soft_display; then
+    omarchy-brightness-display-soft
+  else
+    exit 1
+  fi
   exit
 fi
 
@@ -114,6 +128,7 @@ fi
 # Hardware key repeat present on some devices can otherwise glitch OSD rendering.
 exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
 flock -n "$lock_fd" || exit 0
+export OMARCHY_BRIGHTNESS_DISPLAY_LOCKED=1
 
 if use_apple_display; then
   if (( no_osd )); then
@@ -126,10 +141,7 @@ elif use_ddc_display; then
   (( no_osd )) || omarchy-osd -i brightness -p "$brightness"
 elif ! use_backlight_display; then
   exit 1
-else
-  # Current device highlighted
-  device="$(omarchy-hw-display)" || exit 1
-
+elif device="$(omarchy-hw-display)"; then
   # Current brightness percentage
   current=$(backlight_brightness "$device") || exit 1
 
@@ -164,4 +176,9 @@ else
     new_percent=$(parse_brightnessctl_percent "$set_out") || new_percent=$(backlight_brightness "$device")
     omarchy-osd -i brightness -p "$new_percent"
   fi
+elif use_soft_display; then
+  brightness="$(omarchy-brightness-display-soft "$step")" || exit 1
+  (( no_osd )) || omarchy-osd -i brightness -p "$brightness"
+else
+  exit 1
 fi
