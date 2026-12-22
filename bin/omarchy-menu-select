@@ -68,22 +68,26 @@ while (( $# > 0 )); do
           fi
           selected+=("$1")
           ;;
-        --width)
-          shift
-          if (( $# == 0 )); then
-            echo "omarchy-menu-select: --width requires a value" >&2
-            exit 1
-          fi
-          menu_width="$1"
-          ;;
-        --height|--maxheight)
+        --width|--height|--maxheight)
           arg="$1"
           shift
           if (( $# == 0 )); then
             echo "omarchy-menu-select: $arg requires a value" >&2
             exit 1
           fi
-          menu_maxheight="$1"
+          if [[ ! $1 =~ ^[+]?0*[1-9][0-9]*$ ]]; then
+            echo "omarchy-menu-select: $arg requires a positive integer" >&2
+            exit 1
+          fi
+          if [[ $arg == "--width" ]]; then
+            menu_width="$1"
+          else
+            menu_maxheight="$1"
+          fi
+          ;;
+        *)
+          echo "omarchy-menu-select: unknown option: $1" >&2
+          exit 1
           ;;
       esac
       shift

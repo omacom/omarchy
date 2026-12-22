@@ -207,6 +207,86 @@
       "scope": [
         "shell/plugins/panels/elsewhen/**"
       ]
+    },
+    {
+      "path": "docs/boot.md",
+      "description": "systemd-boot boot layout, ESP/XBOOTLDR partitions, omarchy-boot-* helpers, and Limine transition",
+      "scope": [
+        "bin/omarchy-boot*",
+        "bin/omarchy-snapshot*",
+        "bin/omarchy-update-boot*",
+        "default/libalpm/**"
+      ]
+    },
+    {
+      "path": "docs/boot-splash.md",
+      "description": "Quickshell boot splash unlock prompt in busybox initramfs and greetd login screen",
+      "scope": [
+        "default/splash/**",
+        "etc/initcpio/**",
+        "etc/mkinitcpio.conf.d/**",
+        "bin/omarchy-theme-set-splash",
+        "bin/omarchy-update-boot-splash"
+      ]
+    },
+    {
+      "path": "docs/secure-boot.md",
+      "description": "Opt-in x86_64 UEFI Secure Boot trust chain, Type 1 boot layout, kernel lockdown, rollback invariants, and posture checks",
+      "scope": [
+        "bin/omarchy-boot*",
+        "bin/omarchy-snapshot*",
+        "bin/omarchy-update-boot*",
+        "default/libalpm/**"
+      ]
+    },
+    {
+      "path": "docs/regions.md",
+      "description": "Regional default profiles (ISO 3166-1 alpha-2 and global), package mirrors, web apps, and starting themes",
+      "scope": [
+        "default/regions/**",
+        "bin/omarchy-region*"
+      ]
+    },
+    {
+      "path": "docs/local-models.md",
+      "description": "Local open-model integration via omarchy-local-ai, Podman/crun, and NVIDIA CDI setup",
+      "scope": [
+        "shell/plugins/agents/**",
+        "bin/omarchy-agent*",
+        "bin/omarchy-models",
+        "shell/plugins/local-models/**"
+      ]
+    },
+    {
+      "path": "docs/agent-usage-collectors.md",
+      "description": "Contract and JSON schema for bin/omarchy-agent-usage-* Python collectors and the agents panel",
+      "scope": [
+        "bin/omarchy-agent-usage-*",
+        "shell/plugins/agents/**"
+      ]
+    },
+    {
+      "path": "agents/skills/motion.md",
+      "description": "Qt Quick motion and animation timing, easing, and behavior rules for shell/",
+      "scope": [
+        "shell/**"
+      ]
+    },
+    {
+      "path": "agents/skills/audio-tuning.md",
+      "description": "Authoring guide for laptop speaker tunings under default/audio/tunings/",
+      "scope": [
+        "default/audio/**",
+        "bin/omarchy-audio-*"
+      ]
+    },
+    {
+      "path": "agents/skills/snapdragon-power-tuning.md",
+      "description": "Qualcomm Snapdragon (aarch64-qualcomm) active/idle wattage and deep sleep tuning rules",
+      "scope": [
+        "install/hardware/**",
+        "migrations/**"
+      ]
     }
   ]
 }

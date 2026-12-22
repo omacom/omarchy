@@ -13,8 +13,9 @@ omarchy-pkg-add pi-coding-agent
 # so they're removed, and the shim ahead of /usr/bin on PATH with them. A Pi
 # the user declared in a mise config of their own is theirs and stays, as is a
 # version a project's mise.toml pins, which --prunable leaves out though
-# `mise ls` shows it without a source from here.
-if ! mise ls pi --json | jq -e 'any(.[]; .source)' >/dev/null; then
+# `mise ls` shows it without a source from here. Without mise there are no
+# shims to retire.
+if omarchy-cmd-present mise && ! mise ls pi --json | jq -e 'any(.[]; .source)' >/dev/null; then
   prunable=$(mise ls pi --prunable --json | jq -r '.[].version') || exit 1
   if [[ -n $prunable ]]; then
     mapfile -t versions <<<"$prunable"
