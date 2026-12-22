@@ -56,5 +56,5 @@ omarchy tailscale receive [--once] [directory]  # Save incoming Taildrop files
 Shrink large captures before sharing them:
 
 ```bash
-omarchy transcode [input] [format] [resolution]   # Re-encode pictures/videos for sharing (picker without input)
+omarchy transcode [input] [format] [quality] [resolution] [engine]   # Re-encode pictures/videos for sharing (picker without input)
 ```
