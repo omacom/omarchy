@@ -593,7 +593,10 @@ case "${1:-}" in
       exit 1
     fi
     if ! omarchy-cmd-present tailscale tailscaled; then
+      install_command="omarchy install-service-tailscale"
       echo "Tailscale is not installed. Install it with Install > Service > Tailscale." >&2
+      echo "Or run: $install_command" >&2
+      notify -u critical "Tailscale" "$(omarchy-i18n tailscale.bridgeInstallHint "$install_command")"
       exit 1
     fi
     if (($# == 1)); then

@@ -454,6 +454,7 @@
   "tailscale.bridgeSignInAs": "Pick %1 in the browser",
   "tailscale.bridgeSignInNew": "Sign in to bridge a tailnet",
   "tailscale.bridgeSignInNewHint": "Pick the tailnet to bridge in the browser",
+  "tailscale.bridgeInstallHint": "Tailscale is required to add a bridge. Install it with %1.",
   "tailscale.bridgeSameTailnet": "Already on %1",
   "tailscale.bridgeWrongTailnet": "That signed in to %1 instead",
   "tailscale.bridged": "Bridged %1 into your tailnet",

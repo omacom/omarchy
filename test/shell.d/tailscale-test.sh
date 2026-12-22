@@ -950,10 +950,15 @@ for cmd in "$@"; do
 done
 command -v -- "$@" &>/dev/null
 SH
-chmod +x "$missing_bin/omarchy-cmd-present"
+cat >"$missing_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$HOME/bridge-notification"
+SH
+chmod +x "$missing_bin/omarchy-cmd-present" "$missing_bin/omarchy-notification-send"
 
 missing_status=0
 missing_out=$(HOME="$missing_home" XDG_STATE_HOME="$missing_home/state" XDG_CONFIG_HOME="$missing_home/config" \
+  OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$missing_home/no-language" \
   XDG_RUNTIME_DIR="$missing_home/run" PATH="$missing_bin:$direct_bin:$ROOT/bin:$PATH" MISSING_TAILSCALE_COMMAND=tailscale \
   "$ROOT/bin/omarchy-tailscale-bridge" add 2>&1) || missing_status=$?
 (( missing_status == 1 )) || fail "bridge add without the Tailscale CLI exits 1" "exit=$missing_status out=$missing_out"
@@ -962,14 +967,22 @@ missing_out=$(HOME="$missing_home" XDG_STATE_HOME="$missing_home/state" XDG_CONF
 [[ ! -e $missing_home/state ]] || fail "bridge add without the Tailscale CLI writes no bridge state"
 pass "bridge add without the Tailscale CLI refuses before staging"
 
+rm -f "$missing_home/bridge-notification"
 named_missing_status=0
 named_missing_out=$(HOME="$missing_home" XDG_STATE_HOME="$missing_home/state" XDG_CONFIG_HOME="$missing_home/config" \
+  OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$missing_home/no-language" \
   XDG_RUNTIME_DIR="$missing_home/run" PATH="$missing_bin:$bridge_bin:$ROOT/bin:$PATH" MISSING_TAILSCALE_COMMAND=tailscaled \
   "$ROOT/bin/omarchy-tailscale-bridge" add example.com 2>&1) || named_missing_status=$?
 (( named_missing_status == 1 )) || fail "named bridge add without tailscaled exits 1" "exit=$named_missing_status out=$named_missing_out"
 [[ $named_missing_out == *"Tailscale is not installed. Install it with Install > Service > Tailscale."* ]] ||
   fail "named bridge add without tailscaled points at Install > Service > Tailscale" "$named_missing_out"
 [[ ! -e $missing_home/state ]] || fail "named bridge add without tailscaled writes no bridge state"
+[[ $named_missing_out == *"omarchy install-service-tailscale"* ]] ||
+  fail "named bridge add prints a copyable Tailscale install command" "$named_missing_out"
+expected_hint=$(OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$missing_home/no-language" \
+  "$ROOT/bin/omarchy-i18n" tailscale.bridgeInstallHint 'omarchy install-service-tailscale')
+grep -Fxq "$expected_hint" "$missing_home/bridge-notification" ||
+  fail "named bridge add notifies the user how to install Tailscale"
 pass "named bridge add without tailscaled refuses before starting its service"
 
 # A staging tailscaled that fails at startup shows its real error, not just
