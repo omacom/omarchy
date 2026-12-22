@@ -128,5 +128,39 @@ assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 60), level: 31 }, fals
 assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 330), level: 30 }, false), 'usage saves after 5 minutes even at the same level')
 assert(battery.shouldSaveUsage(at(1, 3590), 30, { at: at(2, 10), level: 30 }, false), 'usage saves on hour rollover')
 assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 40), level: 30 }, true), 'usage saves when forced by power or screen change')
+assert(battery.shouldSaveUsage(at(1, 60), 30, { at: at(1, 30), level: 30 }, false), 'usage saves when the clock steps backward')
+
+// Clock jump vs real suspend using CLOCK_BOOTTIME (/proc/uptime).
+assertEqual(battery.parseUptime('475.37 3360.17\n'), 475, 'usage parses CLOCK_BOOTTIME seconds from /proc/uptime')
+assertEqual(battery.parseUptime(''), -1, 'usage reads missing uptime as unavailable')
+
+const beforeNtp = { [at(0, 0)]: { screen: 30, plugged: 30, used: 0, level: 33 } }
+const preJumpHeld = { at: at(0, 2700), boot: 30, plugged: true, screenOn: true, level: 33 }
+const postJumpNow = { at: at(23, 1300), boot: 60, plugged: true, screenOn: true, level: 39 }
+assert(battery.clockJumped(preJumpHeld, postJumpNow, 90), 'usage detects a forward NTP clock jump against boot time')
+const afterJump = battery.recordUsage(beforeNtp, preJumpHeld, postJumpNow, 90)
+assertDeepEqual(
+  afterJump,
+  { [at(23, 0)]: { screen: 30, plugged: 30, used: 0, level: 39 } },
+  'usage drops pre-jump buckets and credits only elapsed boot time across a forward clock jump'
+)
+
+const preBackHeld = { at: at(10, 600), boot: 200, plugged: false, screenOn: true, level: 70 }
+const postBackNow = { at: at(8, 630), boot: 230, plugged: false, screenOn: true, level: 70 }
+assert(battery.clockJumped(preBackHeld, postBackNow, 90), 'usage detects a backward clock jump against boot time')
+assertDeepEqual(
+  battery.recordUsage({ [at(10, 0)]: { screen: 60, plugged: 0, used: 0, level: 70 } }, preBackHeld, postBackNow, 90),
+  { [at(8, 0)]: { screen: 30, plugged: 0, used: 0, level: 70 } },
+  'usage drops pre-jump buckets and credits elapsed boot time across a backward clock jump'
+)
+
+const beforeSleep = { [at(1, 0)]: { screen: 30, plugged: 30, used: 0, level: 80 } }
+const sleepHeld = { at: at(1, 30), boot: 100, plugged: true, screenOn: true, level: 80 }
+const wakeNow = { at: at(4, 0), boot: 100 + 3 * H - 30, plugged: true, screenOn: true, level: 100 }
+assert(!battery.clockJumped(sleepHeld, wakeNow, 90), 'usage does not treat a real suspend as a clock jump')
+const afterSleep = battery.recordUsage(beforeSleep, sleepHeld, wakeNow, 90)
+assertEqual(afterSleep[at(1, 0)].level, 80, 'usage keeps prior history across a real suspend')
+assertEqual(afterSleep[at(2, 0)].screen, 0, 'usage keeps screen-off accounting during a real suspend with boot time')
+assertEqual(afterSleep[at(2, 0)].plugged, H, 'usage keeps plugged-in accounting during a real suspend with boot time')
 
 JS

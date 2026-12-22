@@ -64,13 +64,33 @@ Item {
     printErrors: false
   }
 
+  FileView {
+    id: uptimeFile
+    path: "/proc/uptime"
+    printErrors: false
+    preload: false
+    blockAllReads: true
+  }
+
+  function readBootTime() {
+    uptimeFile.reload()
+    return BatteryModel.parseUptime(uptimeFile.text())
+  }
+
   function recordUsage(save) {
     if (batteryPercentage() < 0) return
     var level = Math.round(UPower.displayDevice.percentage * 1000) / 10
     if (!usageHeld) usage = BatteryModel.parseUsage(usageFile.text())
 
-    var now = { at: Math.floor(Date.now() / 1000), plugged: !UPower.onBattery, screenOn: screenOn, level: level }
-    var persist = BatteryModel.shouldSaveUsage(usageSavedAt, usageSavedLevel, now, save)
+    var now = {
+      at: Math.floor(Date.now() / 1000),
+      boot: readBootTime(),
+      plugged: !UPower.onBattery,
+      screenOn: screenOn,
+      level: level
+    }
+    var jumped = BatteryModel.clockJumped(usageHeld, now, 90)
+    var persist = BatteryModel.shouldSaveUsage(usageSavedAt, usageSavedLevel, now, save || jumped)
     usage = BatteryModel.recordUsage(usage, usageHeld, now, 90)
     usageHeld = now
     if (persist) {
