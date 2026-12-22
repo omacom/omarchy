@@ -291,6 +291,14 @@ ShellRoot {
     paintedSize: Style.bar.iconSize
   }
 
+  BarIconButton {
+    id: labeledCustomIcon
+    labelText: "0"
+    iconComponent: Component {
+      Rectangle { width: 12; height: 12 }
+    }
+  }
+
   PanelWindow {
     id: mediaWindow
     visible: true
@@ -409,6 +417,15 @@ ShellRoot {
         // The font's only size is 16px, and its "A" is a block 8 wide, 10 tall.
         root.assertEqual(bitmapFont.status, FontLoader.Ready, "bitmap font loads")
         root.assertEqual(bitmapGlyph.ink.height, 10, "a bitmap font's icon is measured at the size it is drawn")
+
+        var figure = null
+        for (const container of labeledCustomIcon.children) {
+          for (const child of container.children) {
+            if (child.text === labeledCustomIcon.labelText) figure = child
+          }
+        }
+        root.assertTrue(figure && Math.abs(figure.y + figure.height / 2 - figure.parent.height / 2) < 2,
+          "the figure beside a custom icon stays centered without icon text")
 
         var mediaItem = null
         for (var j = 0; j < root.createdObjects.length; j++) {

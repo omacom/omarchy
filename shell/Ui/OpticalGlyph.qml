@@ -13,16 +13,7 @@ Item {
   property bool debugBounds: false
 
   readonly property int renderedFontSize: Math.max(1, Math.round(fontSize))
-  // Tight bounds come back in whole pixels, which at bar sizes adds up to a
-  // pixel of ink that isn't there and shifts the glyph's center. Measuring a
-  // hundred times larger keeps them to the outline. A bitmap font only goes up
-  // to its largest strike (32px for Terminus), so scale back by the sizes the
-  // font resolved to, not the ones asked for.
-  readonly property real metricsScale: metricsFont.fontInfo.pixelSize / glyph.fontInfo.pixelSize
-  readonly property rect ink: Qt.rect(glyphMetrics.tightBoundingRect.x / metricsScale,
-    glyphMetrics.tightBoundingRect.y / metricsScale,
-    glyphMetrics.tightBoundingRect.width / metricsScale,
-    glyphMetrics.tightBoundingRect.height / metricsScale)
+  readonly property rect ink: glyphMetrics.ink
   readonly property real tightWidth: Math.max(1, root.ink.width)
   readonly property real tightHeight: Math.max(1, root.ink.height)
   readonly property real paintedScale: paintedSize > 0
@@ -35,20 +26,10 @@ Item {
   readonly property real paintedCenterY: glyph.y + (glyph.baselineOffset + root.ink.y + tightHeight / 2) * paintedScale
   readonly property real baselineY: glyph.y + glyph.baselineOffset * paintedScale
 
-  // TextMetrics can't tell which size its font resolved to. A Text can, once it
-  // has text to lay out.
-  Text {
-    id: metricsFont
-    visible: false
-    textFormat: Text.PlainText
-    text: root.text
-    font.family: root.fontFamily
-    font.pixelSize: root.renderedFontSize * 100
-  }
-
-  TextMetrics {
+  OpticalTextMetrics {
     id: glyphMetrics
-    font: metricsFont.font
+    fontFamily: root.fontFamily
+    pixelSize: root.renderedFontSize
     text: root.text
   }
 
