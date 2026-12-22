@@ -1607,10 +1607,17 @@ Panel {
   function limitWindow(label, percent, resetAt, title) {
     var reset = new Date(String(resetAt || "")).getTime()
     var expired = isFinite(reset) && reset <= root.nowMs
+    var resolvedTitle = String(title || "") !== "" ? String(title) : windowTitle(label)
+    var spanMs = windowSpanMs(label)
+    if (!(spanMs > 0)) {
+      if (resolvedTitle === "Weekly") spanMs = 7 * 24 * 3600 * 1000
+      else if (resolvedTitle === "Session") spanMs = 5 * 3600 * 1000
+    }
     return {
-      title: String(title || "") !== "" ? String(title) : windowTitle(label),
+      title: resolvedTitle,
       percent: expired ? 0 : Number(percent),
-      resetAt: expired ? "" : String(resetAt || "")
+      resetAt: expired ? "" : String(resetAt || ""),
+      spanMs: spanMs
     }
   }
 
@@ -1675,6 +1682,17 @@ Panel {
     if (!w || w.resetAt === "") return -1
     var ms = new Date(w.resetAt).getTime()
     return isFinite(ms) ? ms - root.nowMs : -1
+  }
+
+  function expectedPercentFor(w) {
+    if (!w || w.resetAt === "") return -1
+    var spanMs = Number(w.spanMs || 0)
+    var fiveHours = 5 * 3600 * 1000
+    var oneWeek = 7 * 24 * 3600 * 1000
+    if (spanMs !== fiveHours && spanMs !== oneWeek) return -1
+    var remainingMs = resetMsFor(w)
+    if (!(remainingMs > 0) || remainingMs > spanMs) return -1
+    return root.clamp((spanMs - remainingMs) / spanMs, 0, 1)
   }
 
   function formatDuration(ms) {
@@ -3960,6 +3978,7 @@ Panel {
     readonly property var scoped: window && window.scoped ? window.scoped : []
     readonly property bool alarming: window && window.percent >= 0.9
     readonly property real resetMs: root.resetMsFor(window)
+    readonly property real expectedPercent: root.expectedPercentFor(window)
     implicitHeight: Math.max(compactTitle.implicitHeight, compactValue.implicitHeight)
 
     HoverHandler { id: compactHover }
@@ -3974,6 +3993,10 @@ Panel {
           lines.push(compact.resetMs > 0
             ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
             : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
+          if (compact.expectedPercent >= 0) {
+            var pace = Commons.I18n.formatNumber(Math.round(compact.expectedPercent * 100))
+            lines.push(Commons.I18n.t("agents.expectedPace").arg(pace))
+          }
         }
         if (compact.stale)
           lines.push(compact.fetchedAt > 0 && root.nowMs - compact.fetchedAt > 60000
@@ -4005,6 +4028,7 @@ Panel {
       value: compact.window ? compact.window.percent : -1
       alarming: compact.alarming
       markers: compact.scoped
+      pace: compact.expectedPercent
     }
 
     // Sized to the widest time left ("19h 40m"), so every meter ends in the
@@ -4048,6 +4072,8 @@ Panel {
 
     // Other allowances on the same clock, drawn as ticks across the track.
     property var markers: []
+    // Expected utilization at the current point in the window (0..1), or -1.
+    property real pace: -1
 
     implicitHeight: thickness
 
@@ -4086,6 +4112,19 @@ Panel {
         x: LayoutMirroring.enabled ? meterTrack.width - width - along : along
         color: meter.alarming ? root.urgent : root.foreground
       }
+    }
+
+    Rectangle {
+      id: paceBar
+      visible: meter.pace >= 0 && meter.pace <= 1
+      width: Math.max(2, Math.round(meter.thickness * 0.4))
+      height: meter.thickness * 2.2
+      radius: width / 2
+      anchors.verticalCenter: meterTrack.verticalCenter
+      readonly property real along: root.clamp(meterTrack.width * root.clamp(meter.pace, 0, 1) - width / 2, 0, meterTrack.width - width)
+      x: LayoutMirroring.enabled ? meterTrack.width - width - along : along
+      color: Commons.Color.accent
+      opacity: 0.9
     }
   }
 
