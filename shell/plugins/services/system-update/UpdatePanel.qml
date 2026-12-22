@@ -793,7 +793,7 @@ Item {
     id: transcriptPoll
     interval: 500
     repeat: true
-    running: root.isRunning && transcriptFile.path !== ""
+    running: root.opened && root.isRunning && root.activeView === "console" && transcriptFile.path !== ""
     onTriggered: transcriptFile.reload()
   }
 
