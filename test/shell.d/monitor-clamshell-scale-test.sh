@@ -172,6 +172,12 @@ pass "clamshell recovery uses remembered internal scale"
 # remembered, still needs a number: the historical default 2.
 expect_sync "clamshell recovery falls back to the default scale" off - 'scale = 2' <<<"$auto_config"
 
+foldable_config='hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.25 })'
+OMAMOBILE_MONITOR_HANDOFF=1 OMARCHY_TEST_INTERNAL_OUTPUT=DSI-1 OMARCHY_TEST_OTHER_OUTPUT=DSI-2 \
+  expect_sync "idle wake leaves the managed cover scale alone while the inner panel is active" off - '!scale = ' <<<"$foldable_config"
+OMAMOBILE_MONITOR_HANDOFF=0 OMARCHY_TEST_INTERNAL_OUTPUT=DSI-1 OMARCHY_TEST_OTHER_OUTPUT=DSI-2 \
+  expect_sync "idle wake applies the cover scale without enabling it when handoff is off" off - 'scale = 1.25' '!disabled = false' <<<"$foldable_config"
+
 for panel in DSI-1 DSI-2; do
   OMAMOBILE_MONITOR_HANDOFF=1 OMARCHY_TEST_INTERNAL_OUTPUT=$panel \
     expect_sync "clamshell recovery leaves $panel off during a managed fold" off - '!disabled = false' <<<"$auto_config"
