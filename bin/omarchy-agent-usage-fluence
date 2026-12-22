@@ -406,11 +406,12 @@ def summarize_usage_summary(payload: dict[str, Any], today: datetime, using_utc:
   return summary
 
 
-def remote_usage_stats(api_base_url: str, key: str, max_age: float, force: bool) -> tuple[dict[str, Any] | None, bool]:
+def remote_usage_stats(api_base_url: str, key: str, max_age: float, force: bool) -> tuple[dict[str, Any] | None, bool, int]:
   """30-day account history via GET /v1/usage/summary, or None if unavailable.
 
-  Returns (stats, transport_failed). A 403 (key lacks usage:read) is remembered
-  for a day so normal refreshes fall straight back to local session scans.
+  Returns (stats, transport_failed, auth_status), where auth_status is 401 for
+  a rejected key, 403 when the key lacks usage:read (cached for a day so normal
+  refreshes fall straight back to local scans), or 0 otherwise.
   """
   tz, using_utc = timezone_name()
   today = datetime.now(timezone.utc) if using_utc else datetime.now().astimezone()
@@ -418,7 +419,7 @@ def remote_usage_stats(api_base_url: str, key: str, max_age: float, force: bool)
 
   refusal = LimitsCache(AGENT_ID, api_base_url.rstrip("/"), key, kind="usage-scope")
   if not force and refusal.data.get("refused") is True and refusal.younger_than(SCOPE_REFUSAL_SECONDS):
-    return None, False
+    return None, False, 403
 
   try:
     cache_path = limits_cache_path(AGENT_ID, api_base_url.rstrip("/"), key, kind="usage")
@@ -428,7 +429,7 @@ def remote_usage_stats(api_base_url: str, key: str, max_age: float, force: bool)
 
   kept = cached.get("stats") if cached.get("scanDate") == scan_date and isinstance(cached.get("stats"), dict) else None
   if kept is not None and age_below(stamp(cached.get("fetchedAtMs")) / 1000, max_age):
-    return kept, False
+    return kept, False, 0
 
   try:
     payload = api_get(api_base_url, "/v1/usage/summary", key, query={"timezone": tz})
@@ -436,10 +437,15 @@ def remote_usage_stats(api_base_url: str, key: str, max_age: float, force: bool)
   except FluenceAuthError as error:
     if error.code == 403:
       refusal.save([], refused=True)
-    return None, False
+    return None, False, error.code
   except FluenceError as error:
     warn(f"usage summary lookup failed ({error})")
-    return kept, isinstance(error, FluenceTransportError)
+    return kept, isinstance(error, FluenceTransportError), 0
+
+  if refusal.data.get("refused") is True:
+    # A key that was granted usage:read after an earlier 403 must not fall
+    # back to local scans on the next normal refresh.
+    refusal.save([], refused=False)
 
   stats = empty_stats()
   stats.update(summarized)
@@ -448,7 +454,7 @@ def remote_usage_stats(api_base_url: str, key: str, max_age: float, force: bool)
       write_json(cache_path, {"schemaVersion": 1, "scanDate": scan_date, "fetchedAtMs": now_ms(), "stats": stats})
     except OSError as exc:
       warn(f"could not write usage cache ({exc})")
-  return stats, False
+  return stats, False, 0
 
 
 # ---------------------------------------------------------------- local stats
@@ -499,7 +505,7 @@ def cached_local_stats(max_age: float) -> tuple[dict[str, Any], bool]:
 
 def probe(api_base_url: str, endpoint: str, key: str, kind: str, parse, force: bool) -> tuple[dict | None, FluenceError | None]:
   cache = LimitsCache(AGENT_ID, api_base_url.rstrip("/"), key, kind=kind)
-  kept = dict(cache.data, fetchedAtMs=cache.fetched_at) if cache.fetched_at else None
+  kept = dict(cache.data, fetchedAtMs=cache.fetched_at) if cache.fetched_at and cache.data.get("refused") is not True else None
   if kept is not None and cache.fresh(force, allow_empty=True):
     return kept, None
   try:
@@ -507,8 +513,23 @@ def probe(api_base_url: str, endpoint: str, key: str, kind: str, parse, force: b
     part = parse(payload)
   except FluenceError as error:
     return kept, error
-  cache.save(part.pop("limits", []), only_if_newer=True, **part)
+  cache.save(part.pop("limits", []), only_if_newer=cache.data.get("refused") is not True, **part)
   return dict(cache.data), None
+
+
+def probe_account(api_base_url: str, token: str, force: bool) -> tuple[dict | None, FluenceError | None, bool]:
+  """Probe /v1/account for one key, separating 403 missing scope from 401 refusal.
+
+  Returns (part, error, scope_missing).
+  """
+  account_cache = LimitsCache(AGENT_ID, api_base_url.rstrip("/"), token, kind="account")
+  if not force and account_cache.data.get("refused") is True and account_cache.younger_than(SCOPE_REFUSAL_SECONDS):
+    return None, None, True
+  part, error = probe(api_base_url, "/v1/account", token, "account", parse_account_payload, force)
+  if isinstance(error, FluenceAuthError) and error.code == 403:
+    account_cache.save([], refused=True)
+    return None, None, True
+  return part, error, False
 
 
 def collect_billing(api_base_url: str, key: str, manager: str, force: bool) -> dict[str, Any]:
@@ -523,6 +544,7 @@ def collect_billing(api_base_url: str, key: str, manager: str, force: bool) -> d
     "retryAdvised": False,
     "keyRefused": False,
     "managerRefused": False,
+    "managerAccountScopeMissing": False,
   }
   key_part: dict | None = None
   key_error: FluenceError | None = None
@@ -532,22 +554,19 @@ def collect_billing(api_base_url: str, key: str, manager: str, force: bool) -> d
   account_part: dict | None = None
   account_error: FluenceError | None = None
   manager_error: FluenceError | None = None
+  manager_scope_missing = False
   if manager:
-    account_part, account_error = probe(api_base_url, "/v1/account", manager, "account", parse_account_payload, force)
+    account_part, account_error, manager_scope_missing = probe_account(api_base_url, manager, force)
     manager_error = account_error
-  # When no management key is configured (or it was refused), ask with the
-  # inference key unless /v1/key already refused it. A 403 on an inference key
-  # means it lacks account:read, which is cached for a day rather than an error.
-  if key and not isinstance(key_error, FluenceAuthError) and (not manager or isinstance(account_error, FluenceAuthError)):
+  # When no management key is configured, or it was rejected / lacked
+  # account:read, ask with the inference key unless /v1/key already refused it.
+  if key and not isinstance(key_error, FluenceAuthError) and (not manager or manager_scope_missing or isinstance(account_error, FluenceAuthError)):
     managed = account_part, account_error
-    account_cache = LimitsCache(AGENT_ID, api_base_url.rstrip("/"), key, kind="account")
-    if not force and account_cache.data.get("refused") is True and account_cache.younger_than(SCOPE_REFUSAL_SECONDS):
+    key_account_part, key_account_error, key_scope_missing = probe_account(api_base_url, key, force)
+    if key_scope_missing:
       account_part, account_error = managed
     else:
-      account_part, account_error = probe(api_base_url, "/v1/account", key, "account", parse_account_payload, force)
-      if isinstance(account_error, FluenceAuthError) and account_error.code == 403:
-        account_cache.save([], refused=True)
-        account_part, account_error = managed
+      account_part, account_error = key_account_part, key_account_error
 
   if key_part is not None:
     result["limits"] = open_limits(key_part.get("limits"))
@@ -569,6 +588,7 @@ def collect_billing(api_base_url: str, key: str, manager: str, force: bool) -> d
     result["keyRefused"] = True
   if isinstance(manager_error, FluenceAuthError):
     result["managerRefused"] = True
+  result["managerAccountScopeMissing"] = manager_scope_missing
 
   if refused and refused == [manager_error]:
     result["usageStatusText"] = "Sign-in expired"
@@ -579,7 +599,7 @@ def collect_billing(api_base_url: str, key: str, manager: str, force: bool) -> d
   elif key_error is not None and key_part is None:
     result["usageStatusText"] = "Fluence limits unavailable"
     result["authHelpText"] = str(key_error)
-  elif account_error is not None and account_part is None:
+  elif account_error is not None and account_part is None and key_part is None:
     result["usageStatusText"] = "Balance unavailable"
     result["authHelpText"] = str(account_error)
   elif errors:
@@ -632,10 +652,18 @@ def scan(api_base_url: str, force: bool, limits_only: bool) -> dict[str, Any]:
 
   remote_stats: dict[str, Any] | None = None
   usage_unreachable = False
+  manager_usage_auth = 0
   if manager and not billing["managerRefused"]:
-    remote_stats, usage_unreachable = remote_usage_stats(api_base_url, manager, max_age, force)
+    remote_stats, usage_unreachable, manager_usage_auth = remote_usage_stats(api_base_url, manager, max_age, force)
+  # A management key that is revoked (401 on /v1/usage/summary) or lacks both
+  # account:read and usage:read (403 on both) cannot supply any account data.
+  if manager and not billing["usageStatusText"]:
+    if manager_usage_auth == 401 or (billing["managerAccountScopeMissing"] and manager_usage_auth == 403):
+      billing["usageStatusText"] = "Sign-in expired"
+      billing["authHelpText"] = "Fluence refused the management key. " + MANAGEMENT_AUTH_HELP
+      billing["limitsStale"] = True
   if remote_stats is None and key and not billing["keyRefused"]:
-    key_stats, key_unreachable = remote_usage_stats(api_base_url, key, max_age, force)
+    key_stats, key_unreachable, _ = remote_usage_stats(api_base_url, key, max_age, force)
     remote_stats = key_stats
     usage_unreachable = usage_unreachable or key_unreachable
 

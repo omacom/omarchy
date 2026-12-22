@@ -237,6 +237,62 @@ expect("managementKey reads live balance and 30-day usage while inference key ha
        [record["balance"]["remaining"], record["spend"]["amount"], record["scope"], record["usageStatusText"]],
        [42.0, 1.75, "account", ""], record)
 
+# A usage-only management key (403 on /v1/account, 200 on /v1/usage/summary)
+# must still supply account-wide history without reporting Sign-in expired.
+sandbox()
+os.environ["FLUENCE_API_KEY"] = "fl_inf_only"
+write_json(config_home() / "omarchy" / "agents" / "fluence.json", {"managementKey": "fl_usage_only"})
+record = fluence({
+  "api.fluence.cloud/v1/key": lambda req: prepaid_key_answer(req) if bearer(req) == "fl_inf_only" else 401,
+  "api.fluence.cloud/v1/account": 403,
+  "api.fluence.cloud/v1/usage/summary": lambda req: usage_summary_answer(req) if bearer(req) == "fl_usage_only" else 403,
+})
+expect("usage-only managementKey still reads account history without Sign-in expired",
+       [record.get("balance"), record["spend"]["amount"], record["spend"]["estimated"], record.get("scope"), record["usageStatusText"], record["limitsStale"]],
+       [None, 1.75, False, "account", "", False], record)
+
+# A management key lacking both account:read and usage:read still flags Sign-in expired.
+sandbox()
+os.environ["FLUENCE_API_KEY"] = "fl_inf_only"
+write_json(config_home() / "omarchy" / "agents" / "fluence.json", {"managementKey": "fl_no_scopes"})
+record = fluence({
+  "api.fluence.cloud/v1/key": lambda req: prepaid_key_answer(req) if bearer(req) == "fl_inf_only" else 401,
+  "api.fluence.cloud/v1/account": 403,
+  "api.fluence.cloud/v1/usage/summary": 403,
+})
+expect("managementKey lacking both account:read and usage:read reports Sign-in expired",
+       [record["usageStatusText"], "management key" in record["authHelpText"], record["limitsStale"]],
+       ["Sign-in expired", True, True], record)
+
+# Granting usage:read (or account:read) after a 403 and forcing a refresh must
+# clear the cached refusal so the next normal refresh keeps account history / balance.
+sandbox()
+os.environ["FLUENCE_API_KEY"] = "fl_upgraded_key"
+write_fluence_pi("deepseek-v4.1-flash-1214", 200)
+first = fluence({
+  "api.fluence.cloud/v1/key": prepaid_key_answer,
+  "api.fluence.cloud/v1/account": 403,
+  "api.fluence.cloud/v1/usage/summary": 403,
+})
+expect("before scope grant, key falls back to local estimated spend",
+       [first.get("balance"), first["spend"]["estimated"], first.get("scope")],
+       [None, True, None], first)
+
+upgraded_routes = {
+  "api.fluence.cloud/v1/key": prepaid_key_answer,
+  "api.fluence.cloud/v1/account": account_answer("24000000000"),
+  "api.fluence.cloud/v1/usage/summary": usage_summary_answer,
+}
+forced = fluence(upgraded_routes, "--force")
+expect("forced refresh after granting scopes picks up balance and account history",
+       [forced["balance"]["remaining"], forced["spend"]["amount"], forced["spend"]["estimated"], forced["scope"]],
+       [24.0, 1.75, False, "account"], forced)
+
+normal = fluence(upgraded_routes)
+expect("subsequent normal refresh keeps balance and account history instead of hitting stale 403 refusal",
+       [normal["balance"]["remaining"], normal["spend"]["amount"], normal["spend"]["estimated"], normal["scope"]],
+       [24.0, 1.75, False, "account"], normal)
+
 # ----------------------------------------------------------- --check-key
 
 sandbox()
