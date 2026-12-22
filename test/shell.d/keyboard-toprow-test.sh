@@ -162,8 +162,10 @@ if grep -q 'options hid_asus fnlock_default=' "$conf" || [[ -s $calls ]]; then
 fi
 [[ $(sys_module="$bare" toprow) == "fnkeys" ]] || fail "toprow reports the configured WMI mode"
 
-# Reapplying a setting from an older release must clean the boot image once.
+# Reapplying a setting must clean the boot image even with the keyboard unplugged.
+rmdir "$bare/hid_asus/parameters" "$bare/hid_asus"
 echo 'options hid_asus fnlock_default=1' >>"$conf"
+sys_module="$bare" toprow fnkeys >/dev/null
 sys_module="$bare" toprow fnkeys >/dev/null
 [[ $(<"$calls") == "rebuild" ]] || fail "toprow rebuilds to drop a stale HID option"
 ! grep -q 'options hid_asus fnlock_default=' "$conf" || fail "toprow removes the stale HID option"

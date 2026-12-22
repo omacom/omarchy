@@ -143,15 +143,13 @@ if [[ ! -e $rebuild_pending && -f $conf && $(grep -v '^#' "$conf") == "$options"
   exit 0
 fi
 
-# A loaded HID keyboard driver is in the boot image, with the options it had
-# when that was built. Record the rebuild before changing anything, so an
-# interrupted run still owes it. An owed rebuild stays owed even after the
-# keyboard that needed it is unplugged.
+# Record the rebuild before changing anything so an interrupted run still owes it.
 needs_rebuild=0
 rebuild_hid_asus=0
-# An older boot image can still carry the invalid option after the file is fixed.
-if [[ -d $sys_module/hid_asus ]] &&
-   { (( hid_asus_supported || remove_legacy_asus )) || grep -q '^options hid_asus fnlock_default=' "$conf" 2>/dev/null; }; then
+# The boot image can still carry an old option after the keyboard is unplugged.
+if (( remove_legacy_asus )) ||
+   { (( hid_asus_supported )) && [[ -d $sys_module/hid_asus ]]; } ||
+   { (( ! hid_asus_supported )) && grep -q '^options hid_asus fnlock_default=' "$conf" 2>/dev/null; }; then
   rebuild_hid_asus=1
 fi
 if (( rebuild )) && { (( rebuild_hid_asus )) || [[ -e $rebuild_pending || -d $sys_module/hid_apple ]]; }; then
