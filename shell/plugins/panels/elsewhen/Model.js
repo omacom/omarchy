@@ -419,12 +419,9 @@ function hereAfterPick(zones, current, pick, localZone) {
   return { here: here, zones: out, zoneChange: "" }
 }
 
-// argv that moves this machine's clock to `zone` through the passwordless
-// `timedatectl set-timezone` rule the timezone menu uses (etc/sudoers.d/omarchy-tzupdate),
-// then tells the bar clock. `-n`: a missing rule fails rather than waiting on a
-// password nobody can type. The zone is an argument, never script text.
+// Use the same passwordless time zone setter as the menu, then refresh the bar clock.
 function timezoneCommand(zone) {
-  return ["bash", "-c", 'sudo -n timedatectl set-timezone "$1" && omarchy-shell -q omarchy.clock refresh', "bash", String(zone)]
+  return ["bash", "-c", 'sudo -n /usr/bin/omarchy-apply-timezone "$1" && omarchy-shell -q omarchy.clock refresh', "bash", String(zone)]
 }
 
 // ---- people
@@ -925,6 +922,17 @@ function factsKey(zone) {
   return String(zone.label) + "|" + String(zone.id)
 }
 
+// One key per row: `label|zone`, numbered from the second copy on, so a city
+// saved twice still gets a row of its own.
+function rowKeys(zones) {
+  var seen = {}
+  return zones.map(function(zone) {
+    var key = factsKey(zone)
+    seen[key] = (seen[key] || 0) + 1
+    return seen[key] > 1 ? key + "#" + seen[key] : key
+  })
+}
+
 var WEATHER_TTL_MS = 20 * 60 * 1000
 
 function geocodeUrl(label) {
@@ -1363,6 +1371,7 @@ if (typeof module !== "undefined") {
     moveSelection: moveSelection,
     mergeCities: mergeCities,
     factsKey: factsKey,
+    rowKeys: rowKeys,
     geocodeUrl: geocodeUrl,
     pickGeocode: pickGeocode,
     zoneTabCoords: zoneTabCoords,
