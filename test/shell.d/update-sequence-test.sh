@@ -148,6 +148,12 @@ grep -qF "$test_tmp/analyze.log" "$analyzer_bin/omarchy-update-analyze-logs" && 
 printf '#!/bin/bash\nexit 1\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
 chmod +x "$analyzer_bin/"*
 analyze() { PATH="$analyzer_bin:$PATH" omarchy-update-analyze-logs "$@"; }
+
+missing_log_message="analyzing without an update log reports a clean miss"
+out=$(analyze 2>&1) || fail "$missing_log_message" "$out"
+[[ $out == "No update log found; nothing to analyze." ]] || fail "$missing_log_message" "$out"
+pass "$missing_log_message"
+
 build="(4/9) Updating linux initcpios..."
 printf '%s\n' "$build" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
 switch_end=$(stat -c %s "$test_tmp/analyze.log")
