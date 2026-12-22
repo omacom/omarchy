@@ -33,11 +33,26 @@ parse_brightnessctl_percent() {
   printf '%s\n' "$pct"
 }
 
+# Parse raw value, percentage, and max raw from `brightnessctl -m` output.
+parse_brightnessctl_state() {
+  local line="${1%%$'\n'*}" cur pct max
+  IFS=, read -r _ _ cur pct max <<<"$line"
+  pct=${pct%\%}
+  [[ $pct =~ ^[0-9]+$ ]] || return 1
+  printf '%s %s %s\n' "$cur" "$pct" "$max"
+}
+
 # Get the brightness of the passed display
 backlight_brightness() {
   local out
   out=$(brightnessctl -d "$1" -m 2>/dev/null) || return 1
   parse_brightnessctl_percent "$out"
+}
+
+backlight_state() {
+  local out
+  out=$(brightnessctl -d "$1" -m 2>/dev/null) || return 1
+  parse_brightnessctl_state "$out"
 }
 
 [[ -n $monitor ]] || monitor="$(omarchy-hyprland-monitor-focused 2>/dev/null || true)"
@@ -130,11 +145,13 @@ else
   # Current device highlighted
   device="$(omarchy-hw-display)" || exit 1
 
-  # Current brightness percentage
-  current=$(backlight_brightness "$device") || exit 1
+  # Current brightness raw value, percentage, and raw maximum
+  state=$(backlight_state "$device") || exit 1
+  read -r before_raw current max_raw <<<"$state"
 
   # Apply non-uniform step size: 1% steps if at or below 5%, otherwise set an
   # absolute target percentage to avoid raw backlight rounding causing uneven OSD steps.
+  raw_step=$step
   if [[ $step == "+5%" ]]; then
     if (( current < 5 )); then
       (( target = current + 1 ))
@@ -155,9 +172,21 @@ else
     step="$target%"
   fi
 
-  # Set brightness of the display device and parse the new percentage directly
+  # Set brightness of the display device and parse the new state directly
   # from `-m` output rather than calling brightnessctl a second time.
   set_out=$(brightnessctl -d "$device" -m set "$step" 2>/dev/null)
+
+  # On drivers with a small max_brightness (e.g. acpi_video0 at 15 or 30), a 1%
+  # step can round back to the same raw value and stall brightness-up. If the
+  # raw value did not increase, step one raw unit up.
+  if [[ $raw_step == "+5%" && $before_raw =~ ^[0-9]+$ ]] && (( current < 100 )) &&
+     { [[ ! $max_raw =~ ^[0-9]+$ ]] || (( before_raw < max_raw )); }; then
+    after_state=$(parse_brightnessctl_state "$set_out") || after_state=$(backlight_state "$device") || after_state=""
+    read -r after_raw _ _ <<<"$after_state"
+    if [[ $after_raw =~ ^[0-9]+$ ]] && (( after_raw <= before_raw )); then
+      set_out=$(brightnessctl -d "$device" -m set +1 2>/dev/null)
+    fi
+  fi
 
   # Show the new brightness in OSD
   if (( !no_osd )); then
