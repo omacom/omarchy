@@ -147,6 +147,21 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
   fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
 pass "omarchy-transcode percent-encodes clipboard file URIs"
 
+(
+  export HOME="$tmp/hidden-media"
+  mkdir -p "$HOME"
+  touch "$HOME/.portrait"
+  file() { echo image/png; }
+  magick() { touch "${@: -1}"; }
+  omarchy-i18n() { echo "$1"; }
+  wl-copy() { cat >/dev/null; }
+  omarchy-notification-send() { :; }
+  export -f file magick omarchy-i18n wl-copy omarchy-notification-send
+  bash "$ROOT/bin/omarchy-transcode" "$HOME/.portrait" jpg low || exit 1
+  [[ -f $HOME/.portrait-low.jpg ]]
+) || fail "transcode retains extensionless hidden filenames"
+pass "transcode retains extensionless hidden filenames"
+
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
 # and avoids replaying toggles after a partial batch failure.
