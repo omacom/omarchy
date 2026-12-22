@@ -2,8 +2,8 @@
 # Like mkinitcpio's kms hook, but excludes nouveau and nova when the
 # proprietary NVIDIA driver handles early KMS. That keeps early KMS for any
 # iGPU (i915, xe, amdgpu) and privacy screens without pulling in ~107 MiB of
-# unused nouveau GSP firmware. Also excludes xe when i915 is bound to an Intel
-# GPU and xe has no bound PCI device: pre-LunarLake Intel GPUs match both
+# unused nouveau GSP firmware. Autodetected images also exclude xe when i915
+# is bound and xe has no bound PCI device: pre-LunarLake Intel GPUs match both
 # modaliases, so autodetect would otherwise pull unused xe and its helper
 # modules into the initramfs.
 
@@ -24,7 +24,8 @@ build() {
     sys_root=${OMARCHY_SYS_ROOT%/}
   fi
 
-  if _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/i915" &&
+  if [[ -n ${_autodetect_cache[*]+x} ]] &&
+    _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/i915" &&
     ! _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/xe"; then
     exclude='nouveau|nova|xe'
   fi

@@ -349,22 +349,25 @@ existing_sd_encrypt="base systemd asahi autodetect microcode modconf kms keyboar
 mac_etc "$existing_sd_encrypt"
 KERNEL_MODULES="" assert_hooks "a Mac with asahi and sd-encrypt gets omarchy-vendorfw before encryption" aarch64-apple "$mac_asahi_hooks"
 
-# omarchy-kms drops unbound xe when i915 drives an Intel GPU, but keeps xe
-# whenever xe has a bound PCI device or sysfs has no bound i915 device.
+# omarchy-kms drops unbound xe from autodetected images when i915 is bound.
 run_omarchy_kms() {
-  local sys_root="$1"
+  local sys_root="$1" image_kind="$2"
   OMARCHY_SYS_ROOT="$sys_root" KERNELVERSION=6.99.0-test "$BASH" -c '
     set -euo pipefail
+    declare -A _autodetect_cache=()
+    if [[ $2 == "autodetect" ]]; then
+      _autodetect_cache=([i915]=1 [xe]=1)
+    fi
     add_checked_modules() { printf "%s\n" "$*"; }
     add_checked_modules_from_symbol() { :; }
     . "$1"
     build
-  ' -- "$ROOT/etc/initcpio/install/omarchy-kms"
+  ' -- "$ROOT/etc/initcpio/install/omarchy-kms" "$image_kind"
 }
 
 assert_omarchy_kms_filter() {
   local description="$1" sys_root="$2" expected="$3" actual
-  actual=$(run_omarchy_kms "$sys_root") || fail "$description" "omarchy-kms build failed"
+  actual=$(run_omarchy_kms "$sys_root" "${4:-autodetect}") || fail "$description" "omarchy-kms build failed"
   [[ $actual == "-f $expected /drivers/(char/agp|gpu/drm)/" ]] ||
     fail "$description" "expected filter: $expected"$'\n'"actual args:     $actual"
   pass "$description"
@@ -378,6 +381,8 @@ ln -s "$kms_sys/devices/pci0000:00/0000:00:02.0" "$kms_sys/bus/pci/drivers/i915/
 touch "$kms_sys/bus/pci/drivers/xe"/{bind,module,uevent,unbind}
 assert_omarchy_kms_filter "omarchy-kms excludes unbound xe when i915 is bound" \
   "$kms_sys" '/drivers/gpu/drm/(nouveau|nova|xe)/'
+assert_omarchy_kms_filter "omarchy-kms keeps xe in generic images even when i915 is bound" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova)/' generic
 
 rm -rf "$kms_sys/bus/pci/drivers/xe"
 assert_omarchy_kms_filter "omarchy-kms excludes xe when i915 is bound and xe is not loaded" \
