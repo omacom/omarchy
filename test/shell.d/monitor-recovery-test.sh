@@ -46,7 +46,7 @@ pass "active external monitor helper exits 2 on unanswered or malformed queries"
 
 # Wake must send the enable request, not merely contain the command text.
 # A panel that already reports lit is the stale-status case: plain on skips it.
-wake_tmp=$(mktemp -d)
+wake_tmp="$external_tmp/wake"
 mkdir -p "$wake_tmp/bin"
 cat >"$wake_tmp/bin/hyprctl" <<'SH'
 #!/bin/bash
@@ -55,16 +55,13 @@ if [[ $* == "monitors -j" ]]; then
   printf '%s\n' '[{"name":"eDP-1","disabled":false,"dpmsStatus":true}]'
 fi
 SH
-cat >"$wake_tmp/bin/omarchy-brightness-keyboard" <<'SH'
-#!/bin/bash
-exit 0
-SH
-cat >"$wake_tmp/bin/omarchy-hyprland-monitor-clamshell" <<'SH'
-#!/bin/bash
-exit 0
-SH
+for helper in omarchy-brightness-keyboard omarchy-hyprland-monitor-clamshell omarchy-shell; do
+  printf '#!/bin/bash\nexit 0\n' >"$wake_tmp/bin/$helper"
+done
 chmod +x "$wake_tmp/bin/"*
-WAKE_LOG="$wake_tmp/calls" PATH="$wake_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-wake"
-grep -F 'dispatch hl.dsp.dpms({ action = "enable" })' "$WAKE_LOG" >/dev/null ||
-  fail "system wake sends a DPMS enable when every panel already reports lit" "$(<"$WAKE_LOG")"
+wake_log="$wake_tmp/calls"
+: >"$wake_log"
+WAKE_LOG="$wake_log" XDG_RUNTIME_DIR="$wake_tmp" PATH="$wake_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-wake"
+grep -Fx 'hyprctl dispatch hl.dsp.dpms({ action = "enable" })' "$wake_log" >/dev/null ||
+  fail "system wake sends a DPMS enable when every panel already reports lit" "$(<"$wake_log")"
 pass "system wake sends a DPMS enable when every panel already reports lit"

@@ -51,6 +51,8 @@ elif [[ $* == *" getvcp 10 "* ]]; then
 fi
 SH
 
+printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-shell"
+
 chmod +x "$mock_bin"/*
 
 # A copy of the command reads its platform file from a fixture root (none
