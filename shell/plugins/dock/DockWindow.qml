@@ -1326,8 +1326,13 @@ PanelWindow {
 
             Text {
               id: wsText
+              readonly property real rowAvail: Math.max(0, rowContent.width - statusDot.width - rowContent.spacing)
+              readonly property real titleOverhead: rowRect.modelData.title.length > 0 ? sepText.implicitWidth + rowContent.spacing * 2 : 0
+              readonly property real minTitleShare: rowRect.modelData.title.length > 0
+                ? Math.min(titleText.implicitWidth, Math.max(0, Math.floor((rowAvail - titleOverhead) * 0.5)))
+                : 0
               anchors.verticalCenter: parent.verticalCenter
-              width: Math.min(implicitWidth, Math.max(0, rowContent.width - statusDot.width - rowContent.spacing))
+              width: Math.min(implicitWidth, Math.max(0, rowAvail - titleOverhead - minTitleShare))
               textFormat: Text.PlainText
               text: rowRect.modelData.workspace
               elide: Text.ElideRight
