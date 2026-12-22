@@ -48,8 +48,21 @@ apply_device() {
   hyprctl eval "hl.device({ name = \"$quoted\", enabled = $enabled })" >/dev/null
 }
 
+device_to_enable() {
+  require_device || return 1
+
+  # A dock or reconnect can change which device is detected first. Undo
+  # the rule for the same name that disabled-input-device.lua reads.
+  if [[ -f $NAME_FILE ]]; then
+    local saved
+    IFS= read -r saved <"$NAME_FILE"
+    device=$saved
+    require_device
+  fi
+}
+
 enable() {
-  if ! require_device; then
+  if ! device_to_enable; then
     # A missing or invalid device name must not wedge a stale disable in place.
     rm -f "$NAME_FILE"
     return 1

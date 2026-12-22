@@ -88,11 +88,23 @@ assert_decoy_untouched
 pass "touchpad disable persists the device name as data"
 
 : >"$log_file"
+stub_device touchpad 'external-trackpad'
 run_toggle touchpad on
+stub_device touchpad 'elan-touchpad'
 [[ ! -e $name_file ]] || fail "touchpad enable clears the persisted device name"
-grep -Fx 'hl.device({ name = "elan-touchpad", enabled = true })' "$log_file" >/dev/null ||
-  fail "touchpad enable applies a quoted Lua device name"
+[[ $(<"$log_file") == 'hl.device({ name = "elan-touchpad", enabled = true })' ]] ||
+  fail "touchpad enable must target only the previously disabled device"
 pass "touchpad enable clears persisted disable state"
+
+printf 'invalid\tdevice\n' >"$name_file"
+: >"$log_file"
+: >"$osd_log"
+if run_toggle touchpad on 2>/dev/null; then
+  fail "an invalid saved name must fail the toggle"
+fi
+[[ ! -e $name_file && ! -s $log_file && ! -s $osd_log ]] ||
+  fail "discard an invalid saved name without enabling a different device"
+pass "invalid saved names do not redirect an enable"
 
 run_toggle touchpad
 [[ -f $name_file ]] || fail "default toggle action disables an enabled touchpad"
@@ -151,7 +163,12 @@ fi
   fail "a rejected enable must preserve the disable for retry and skip the OSD"
 pass "a rejected enable can be retried with the same toggle"
 
+# A docked screen can move to the front of the device list before retry.
+stub_device touchscreen 'external-touchscreen'
+: >"$log_file"
 run_toggle touchscreen
+[[ $(<"$log_file") == 'hl.device({ name = "wacom-hid-52eb-finger", enabled = true })' ]] ||
+  fail "retry must enable the saved touchscreen even after detection order changes" "$(<"$log_file")"
 [[ -s $osd_log ]] || fail "a successful enable shows the OSD"
 [[ ! -e $ts_name_file ]] || fail "touchscreen enable clears the persisted device name"
 pass "touchscreen routes through the same persisted-name state"
