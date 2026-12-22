@@ -180,8 +180,11 @@ Item {
   // [minWidth, maxWidth]); body and button cards keep the standard column.
   // At rest, single-line toasts omit the right-side stamp/close slot so left
   // and right padding stay even, expanding smoothly on hover for the close mark.
+  // An open card with a photo keeps it: growing on hover would make the photo
+  // taller, and one that only just fits the screen would vanish.
   readonly property bool dynamicWidth: !hasBody && allDeeds.length === 0
   readonly property bool rightSideReserved: !dynamicWidth || hovered || ageText.length > 0
+      || (expanded && large.ratio > 0)
   readonly property real naturalWidth: Math.ceil(
     plate.contentLeftInset + plate.contentRightInset
     + Style.space(12) * 2
@@ -630,7 +633,7 @@ Item {
           height: width * ratio
           anchors.verticalCenter: parent.verticalCenter
           // The width alone: the height follows, and a small picture stays small.
-          // Not pictureWidth: hovering changes that, and would reload the image.
+          // Not pictureWidth: opening the deck can change that, and would reload the image.
           sourceSize.width: Math.max(smallest, Math.ceil((card.dynamicWidth ? card.maxWidth : card.baseWidth) * Screen.devicePixelRatio))
           asynchronous: true
           cache: thumb.best.indexOf("file:") !== 0
