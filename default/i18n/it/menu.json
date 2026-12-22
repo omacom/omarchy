@@ -938,8 +938,7 @@
     "title": "Riavvia"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Riavvia"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1530,7 +1529,7 @@
     "description": "Ferma l'agente SSH di gcr, così SSH userà un agente configurato da te"
   },
   "appearance.voice-effect": {
-    "label": "Effetto vocale"
+    "label": "Effetto Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Nastri armonici"
@@ -1539,7 +1538,7 @@
     "label": "Alone dell'eclissi"
   },
   "setup.default.voice": {
-    "label": "Voce",
+    "label": "Omavoice",
     "title": "Voce predefinita"
   },
   "setup.default.voice.woman": {
@@ -1549,12 +1548,22 @@
     "label": "Uomo"
   },
   "setup.default.voice.install": {
-    "label": "Installa voce"
+    "label": "Installa Omavoice"
   },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Cervello vocale"
+    "label": "Cervello Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Ottimizzazione RAM",
+    "description": "Riadatta zram, reclaim e memoria GPU alla RAM installata"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

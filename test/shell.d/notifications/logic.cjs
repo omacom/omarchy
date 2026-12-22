@@ -349,6 +349,48 @@ function runIn(scope, ...names) {
   return scope
 }
 
+for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending through a reload or an overlapping write.
+  const historyEntries = [{ key: 'pending' }]
+  const saved = [], warnings = []
+  let cached = '[]\n'
+  let canWrite = false
+  let reloadPending = false
+  const fileView = source.match(/^    id: historyFile\n[^]*?^  }/m)[0]
+  const failed = fileView.match(/^    onSaveFailed: (.*)$/m)
+  const methods = ['flushFile', 'storeSaveFailed', 'storeRead', 'storeResumed'].filter(name => source.includes('function ' + name + '('))
+  const s = runIn({
+    Store, historyEntries, historyLoaded: true, unsaved: { history: true }, storeReloads: {},
+    console: { warn: message => warnings.push(message) },
+    text: () => cached,
+    saveTimer: { running: false, start() { this.running = true } },
+    historyFile: {
+      setText(text) {
+        if (cached === text) return
+        cached = text
+        if (canWrite) saved.push(JSON.parse(text))
+      },
+      reload() { reloadPending = true }
+    }
+  }, 'flushStore', 'saveSoon', 'loadHistory', ...methods)
+  s.service = s
+  s.flushStore()
+  if (failed) vm.runInContext('(' + failed[1] + ')(1)', s)
+
+  s.flushStore(true)
+  assert.equal(reloadPending, false, 'shutdown starts no recovery read')
+  canWrite = true
+  s.flushStore()
+  if (reloadPending) {
+    cached = '[]\n' // The file was read, or an older payload finished writing.
+    vm.runInContext(fileView.match(new RegExp('^    ' + completion + ': (.*)$', 'm'))[1], s)
+    assert.equal(s.saveTimer.running, true, 'FileView completion schedules the retry')
+  }
+  s.flushStore()
+  s.flushStore()
+  assert.deepEqual(saved, [historyEntries], 'the next flush retries the lost write once')
+  assert.equal(warnings.length, 1)
+}
+
 { // Leaving the bottom edge must not hide actions until the deck collapses.
   const s = runIn({ pointerIn: false, keyboardMode: false }, 'showActions')
   assert.equal(s.showActions(true, true, false), true)
@@ -794,6 +836,32 @@ const summaries = rows => Array.from(rows, row => row.summary)
   assert.equal(s.toasts.count, 1)
   assert.equal(s.toasts.get(0).summary, 'Still going')
   assert.equal(sender.expiries, 0, 'the fresh notification must not be reported expired')
+}
+
+{ // An approval updates the resident card even with quiet mode and the deck held open.
+  const s = newCapacityScope()
+  const notice = s.fakeNotification(1, 'Confirm agent action')
+  notice.appName = 'omarchy-action'
+  notice.hints = { resident: true }
+  let continued = false
+  notice.actions = [{ identifier: 'continue', text: 'Continue', invoke: () => { continued = true } }]
+  s.doNotDisturb = true
+  s.admit(notice)
+  const key = s.keyForOriginal(1)
+  s.holding = () => true
+  s.invokeAction(key, 'continue')
+  assert.ok(continued && !s.leaving[key], 'Continue must keep the card visible for the countdown')
+  notice.replace({ summary: 'Agent continues in 3s', actions: [{ identifier: 'cancel', text: 'Cancel' }] })
+  s.drainCallLater()
+  assert.equal(s.toasts.get(0).summary, 'Agent continues in 3s')
+  assert.equal(s.senderActions(notice)[0].id, 'cancel')
+  notice.replace({ summary: 'Agent continues in 2s' })
+  s.closeToast(key, 'dismissed')
+  assert.equal(notice.dismissals, 1, 'dismissal must tell the sender before the animation finishes')
+  s.drainCallLater()
+  assert.ok(s.leaving[key], 'a queued replacement must not revive the dismissed confirmation')
+  s.finishClose(key, 'dismissed')
+  assert.equal(notice.closeAttempts, 1)
 }
 
 { // A code must not outlive its toast, even in source metadata.

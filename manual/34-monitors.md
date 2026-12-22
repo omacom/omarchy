@@ -35,7 +35,7 @@ That takes a pixel size between 9 and 20, and moves the Omarchy shell, GTK appli
 
 ### Controlling brightness
 
-Monitor brightness is controlled by the dedicated function keys for brightness up/down. Hold `Shift` while pressing them to go to maximum or minimum brightness. The keys control the display you're focused on, so external monitors that speak DDC/CI (the standard for controlling a monitor over its cable) are adjusted the same way as the laptop screen.
+Monitor brightness is controlled by the dedicated function keys for brightness up/down. Hold `Shift` while pressing them to go to maximum or minimum brightness. The keys control the display you're focused on, so external monitors are adjusted the same way as the laptop screen, either through a kernel backlight the monitor exposes or over DDC/CI (the standard for controlling a monitor over its cable).
 
 ### Extending and mirroring laptop displays
 
@@ -81,7 +81,7 @@ You only need the rest of this if you write Hyprland [workspace rules](https://w
 
 ### Apple displays
 
-If you're using an Apple display, the regular keyboard brightness keys also work automatically when you're focused on it. This is done through the `asdcontrol` command.
+If you're using an Apple display, the regular keyboard brightness keys also work automatically when you're focused on it. This is done through the kernel backlight when the display exposes one, and through the `asdcontrol` command otherwise.
 
 On Intel machines, connect to Apple displays using a regular Thunderbolt cable. On other machines without Thunderbolt, you'll typically have to use a [DP + USB-A -> USB-C cable](https://www.amazon.com/dp/B0BNX7MS6N) to make it work. That cable is also what gets the speakers and webcam of a Studio Display working reliably.
 
