@@ -63,7 +63,7 @@ Panel {
       profiles.length
     )
     // Nothing above the top row takes the cursor, so Up goes on to the readings.
-    if (dy < 0 && next.focusRow === focusRow) panel.scrollToTop()
+    if (dy < 0 && next.focusRow === focusRow && next.profileIndex === profileIndex) panel.scrollToTop()
     else Qt.callLater(panel.revealCursor)
     focusRow = next.focusRow
     profileIndex = next.profileIndex
