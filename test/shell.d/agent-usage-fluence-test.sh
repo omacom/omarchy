@@ -288,7 +288,8 @@ expect("forced refresh after granting scopes picks up balance and account histor
        [forced["balance"]["remaining"], forced["spend"]["amount"], forced["spend"]["estimated"], forced["scope"]],
        [24.0, 1.75, False, "account"], forced)
 
-normal = fluence(upgraded_routes)
+with FakeHttp(upgraded_routes):
+  normal = collect("fluence")
 expect("subsequent normal refresh keeps balance and account history instead of hitting stale 403 refusal",
        [normal["balance"]["remaining"], normal["spend"]["amount"], normal["spend"]["estimated"], normal["scope"]],
        [24.0, 1.75, False, "account"], normal)
