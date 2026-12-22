@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
@@ -113,6 +114,25 @@ PanelWindow {
   property bool contentRequested: false
   readonly property Item loadedContent: contentLoader.item
   readonly property real loadedContentHeight: contentLoader.item ? contentLoader.item.implicitHeight : 0
+
+  // Scrolls `content` as a whole on a screen too short for it. For panels
+  // that don't scroll by themselves.
+  property bool scrollable: false
+  readonly property real availableContentHeight: availableCardHeight > 0 ? availableCardHeight - verticalContentInset : Infinity
+  // The control the keyboard cursor is on, for revealCursor() to bring into view.
+  property Item cursorItem: null
+
+  function revealCursor() {
+    if (!scrollable || !cursorItem) return
+    var top = cursorItem.mapToItem(contentLoader, 0, 0).y - Style.spacing.md
+    var bottom = top + cursorItem.height + Style.spacing.md * 2
+    var y = scroller.contentY
+    if (top < y) y = top
+    else if (bottom > y + scroller.height) y = bottom - scroller.height
+    scroller.contentY = Util.clamp(y, 0, scroller.contentHeight - scroller.height)
+  }
+
+  function scrollToTop() { scroller.contentY = 0 }
 
   // Build the content without opening the panel, for callers that need to
   // reach it first.
@@ -302,6 +322,7 @@ PanelWindow {
   onOpenChanged: {
     heightLive = false
     if (open) {
+      scrollToTop()
       heightSettle.restart()
       if (content) contentRequested = true
       focusPrimed = false
@@ -581,12 +602,28 @@ PanelWindow {
       // Fades in with the morph, done by the time the card has mostly landed.
       opacity: Math.min(1, root.morph * 1.6)
 
-      Loader {
-        id: contentLoader
+      Flickable {
+        id: scroller
         anchors.fill: parent
-        focus: true
-        active: !!root.content && (root.open || root.contentRequested)
-        sourceComponent: root.content
+        contentHeight: root.scrollable ? Math.max(height, root.loadedContentHeight) : height
+        interactive: contentHeight > height
+        clip: interactive
+        boundsBehavior: Flickable.StopAtBounds
+        // In the card's padding, clear of the controls along the edge.
+        ScrollBar.vertical: ScrollBar {
+          parent: contentHolder
+          anchors { top: parent.top; bottom: parent.bottom; left: parent.right }
+          policy: ScrollBar.AsNeeded
+        }
+
+        Loader {
+          id: contentLoader
+          width: scroller.width
+          height: scroller.contentHeight
+          focus: true
+          active: !!root.content && (root.open || root.contentRequested)
+          sourceComponent: root.content
+        }
       }
 
     }
