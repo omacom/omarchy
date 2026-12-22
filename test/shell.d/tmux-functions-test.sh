@@ -91,3 +91,14 @@ check_extra_arg_rejected tdl inside
 check_extra_arg_rejected tdl outside
 check_extra_arg_rejected tdlm inside
 check_extra_arg_rejected tdlm outside
+
+(
+  tmux() {
+    [[ $1 == "send-keys" ]] && echo sent >>"$log"
+    [[ $1 != "split-window" ]]
+  }
+  : >"$log"
+  if tsl 2 codex; then exit 1; fi
+  [[ ! -s $log ]]
+) || fail "tsl stops before sending commands when a split fails"
+pass "tsl stops before sending commands when a split fails"
