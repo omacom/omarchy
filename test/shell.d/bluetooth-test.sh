@@ -801,15 +801,17 @@ case $1 in
     echo none >"$BT_TEST_DIR/rfkill"
     echo "idx 9 type 2 op 1 soft 1 hard 0" >>"$BT_TEST_DIR/rfkill-events"
     ;;
-  delay-query) touch "$BT_TEST_DIR/delay-query" ;;
+  delay-query) echo delayed >"$BT_TEST_DIR/rfkill" ;;
+  wait-query) read -r _ <"$BT_TEST_DIR/query-started" ;;
+  release-query) echo release >"$BT_TEST_DIR/query-release" ;;
   stop-bluez) echo 'The name org.bluez does not have an owner' >>"$BT_TEST_DIR/bluez-events" ;;
   start-bluez) echo 'The name org.bluez is owned by :1.1' >>"$BT_TEST_DIR/bluez-events" ;;
   is-blocked)
     state=$(<"$BT_TEST_DIR/rfkill")
-    if [[ -f $BT_TEST_DIR/delay-query ]]; then
-      rm "$BT_TEST_DIR/delay-query"
+    if [[ $state == "delayed" ]]; then
       echo query-delayed >>"$BT_TEST_DIR/log"
-      sleep 1
+      echo start >"$BT_TEST_DIR/query-started"
+      read -r _ <"$BT_TEST_DIR/query-release"
     fi
     [[ $state == "blocked" ]]
     ;;
@@ -829,6 +831,7 @@ chmod +x "$stage/bin/omarchy-bluetooth-power" "$stage/bin/rfkill" "$stage/bin/gd
 ln -s omarchy-bluetooth-power "$stage/bin/omarchy-bluetooth"
 : >"$stage/rfkill-events"
 : >"$stage/bluez-events"
+mkfifo "$stage/query-started" "$stage/query-release"
 echo unblocked >"$stage/rfkill"
 
 printf 'en\n' >"$stage/language"

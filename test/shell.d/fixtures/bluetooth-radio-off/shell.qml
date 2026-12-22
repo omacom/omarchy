@@ -9,6 +9,7 @@ ShellRoot {
   id: test
   property bool failed: false
   property int hides: 0
+  property bool checkingStaleQuery: false
   readonly property string turnedOffText: Quickshell.env("BT_TEST_TURNED_OFF")
   function check(ok, message) {
     if (!ok) {
@@ -41,6 +42,15 @@ ShellRoot {
     }
   }
   readonly property var panel: loader.item
+
+  Connections {
+    target: test.panel
+    function onRadioSoftBlockedChanged() {
+      if (!test.checkingStaleQuery || !test.panel.radioSoftBlocked) return
+      test.checkingStaleQuery = false
+      Qt.callLater(test.staleQueryChecks)
+    }
+  }
 
   // omarchy-bluetooth-power run the way a terminal or a keybinding would,
   // outside the panel, so toggleBluetooth() never sees it.
@@ -86,28 +96,26 @@ ShellRoot {
     check(panel.visible, "turning on keeps the widget while the controller boots (hid " + hides + " times)")
     BluetoothMock.defaultAdapter = BluetoothMock.adapter
     check(panel.visible && panel.radioEnabled && panel.icon === "󰂯", "returning adapter shows the on widget")
-    test.runCli("delay-query", startStaleQuery)
+    after(removeAdapter)
   }
 
   function startStaleQuery() {
     BluetoothMock.defaultAdapter = null
-    after(overlapQuery)
+    runCli("wait-query", overlapQuery)
   }
 
   function overlapQuery() {
     BluetoothMock.defaultAdapter = BluetoothMock.adapter
     test.runCli("off", function() {
       BluetoothMock.defaultAdapter = null
-      test.after(function() { test.after(test.staleQueryChecks) })
+      test.checkingStaleQuery = true
+      test.runCli("release-query", function() {})
     })
   }
 
   function staleQueryChecks() {
     check(hides === 0, "an obsolete query never hides the widget before its queued refresh")
-    test.runCli("on", function() {
-      BluetoothMock.defaultAdapter = BluetoothMock.adapter
-      test.after(removeAdapter)
-    })
+    startBlocked()
   }
 
   function removeAdapter() {
@@ -118,7 +126,9 @@ ShellRoot {
 
   function noHardwareChecks() {
     check(!panel.visible, "unblocked radio with no adapter hides the widget")
-    test.runCli("off", startBlocked)
+    BluetoothMock.defaultAdapter = BluetoothMock.adapter
+    hides = 0
+    runCli("delay-query", startStaleQuery)
   }
 
   // A shell started after a reboot with the block restored and no adapter.
