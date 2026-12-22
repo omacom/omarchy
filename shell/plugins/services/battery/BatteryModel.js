@@ -74,7 +74,7 @@ function parseUptime(text) {
 // diverges from CLOCK_BOOTTIME by more than maxGap, the system clock jumped
 // (e.g. NTP sync after a stale RTC on first boot), so drop pre-jump buckets
 // and credit only the real elapsed boot time.
-function recordUsage(hours, held, now, maxGap) {
+function recordUsage(hours, held, now, maxGap, saved, force) {
   var current = now.at - now.at % 3600
   var oldest = current - 23 * 3600
   var hasBoot = !!(held && typeof held.boot === "number" && held.boot >= 0 && typeof now.boot === "number" && now.boot >= 0)
@@ -114,19 +114,19 @@ function recordUsage(hours, held, now, maxGap) {
     used: (last.used || 0) + (held && since >= oldest ? Math.max(0, held.level - now.level) : 0),
     level: now.level
   }
-  return next
+  return { history: next, persist: shouldSaveUsage(saved, now, force || jumped) }
 }
 
 // Persist whenever the battery level moves by at least 1 percentage point,
 // the hour rolls over, the clock steps backward, or 5 minutes pass so a Wayland
 // disconnect on shutdown cannot drop up to an hour of charging or usage
 // (without jitter-writing at x.5% rounding boundaries).
-function shouldSaveUsage(savedAt, savedLevel, now, force) {
-  if (force || !savedAt) return true
-  if (now.at < savedAt) return true
-  if (Math.floor(now.at / 3600) !== Math.floor(savedAt / 3600)) return true
-  if (Math.abs(now.level - savedLevel) >= 1) return true
-  return now.at - savedAt >= 300
+function shouldSaveUsage(saved, now, force) {
+  if (force || !saved) return true
+  if (now.at < saved.at) return true
+  if (Math.floor(now.at / 3600) !== Math.floor(saved.at / 3600)) return true
+  if (Math.abs(now.level - saved.level) >= 1) return true
+  return now.at - saved.at >= 300
 }
 
 if (typeof module !== "undefined") {
