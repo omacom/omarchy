@@ -7,7 +7,9 @@ ga() {
 
   local branch="$1"
   local root
-  root=$(git rev-parse --show-toplevel) || return 1
+  if ! root=$(git rev-parse --show-toplevel 2>/dev/null); then
+    root=$(git rev-parse --absolute-git-dir) || return 1
+  fi
   local base="${root##*/}"
   local slug="${branch//\//-}"
   local wt_path="${root%/*}/${base}--${slug}"
