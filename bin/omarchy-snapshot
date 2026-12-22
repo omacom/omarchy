@@ -47,8 +47,9 @@ create)
   # The description is just a label, so never let it abort the snapshot.
   DESC="$(omarchy-version 2>/dev/null || echo unknown)"
 
-  # Get existing snapper config names from CSV output
-  mapfile -t CONFIGS < <(sudo snapper --csvout list-configs | awk -F, 'NR>1 {print $1}')
+  # Keep the subvolume alongside the config name. The boot plugin pins
+  # snapshots of / regardless of what that Snapper config is called.
+  mapfile -t CONFIGS < <(sudo snapper --csvout list-configs | awk 'NR>1')
 
   # Snapper installed but unconfigured snapshots nothing. Staying quiet here
   # reads as a successful snapshot, so the next update looks recoverable when
@@ -62,20 +63,20 @@ create)
   echo -e "\e[32m$(omarchy-i18n snapshot.create)\e[0m"
 
   root_number=""
-  for config in "${CONFIGS[@]}"; do
+  for row in "${CONFIGS[@]}"; do
+    config=${row%%,*}
     number=$(sudo snapper -c "$config" create -c number -d "$DESC" -p)
-    [[ $config == "root" ]] && root_number=$number
+    [[ ${row#*,} == "/" ]] && root_number=$number
     sudo snapper -c "$config" cleanup number
   done
 
   # On systemd-boot the snapshot's boot entry is built by omarchy-boot-sync;
-  # wait for it, and check it is there, so an update only goes ahead once its
-  # rollback point boots. Until a switch to systemd-boot finishes, nothing pins
-  # a snapshot to a boot image (omarchy-boot-systemd's snapper plugin comes
-  # with the finish): its rollback point is in Limine's menu.
+  # wait for the new root entry before reporting a rollback point. Until
+  # the switch installs the Snapper plugin, Limine still lists snapshots.
   if [[ $backend == "systemd-boot" && -f ${OMARCHY_BOOT_SYSTEMD_MARKER:-/usr/lib/snapper/plugins/20-omarchy-boot} ]]; then
-    if ! sudo omarchy-boot-sync sync >/dev/null ||
-      { [[ -n $root_number ]] && ! grep -q "^snapshot-$root_number"$'\t' "${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/entries"; }; then
+    if [[ ! $root_number =~ ^[1-9][0-9]*$ ]] ||
+      ! sudo omarchy-boot-sync sync >/dev/null ||
+      ! grep -q "^snapshot-$root_number"$'\t' "$STORE/entries"; then
       echo -e "\e[33m$(omarchy-i18n snapshot.bootEntryFailed)\e[0m" >&2
       exit 1
     fi

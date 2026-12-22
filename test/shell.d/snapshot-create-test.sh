@@ -64,9 +64,13 @@ cat >"$fake_bin/snapper" <<'STUB'
 printf 'snapper %s\n' "$*" >>"$TEST_LOG"
 if [[ "$*" == *"list-configs"* ]]; then
   echo "config,subvolume"
-  echo "root,/"
+  printf '%s\n' "${TEST_CONFIGS:-root,/}"
 elif [[ "$*" == *" create "*" -p" ]]; then
-  echo 9
+  if [[ $2 == home ]]; then
+    echo 8
+  else
+    echo 9
+  fi
 fi
 STUB
 chmod +x "$fake_bin/snapper"
@@ -81,30 +85,41 @@ grep -qFx 'snapper -c root cleanup number' "$test_tmp/calls.log" ||
   fail "snapshot create prunes older snapshots"
 pass "snapshot create snapshots every configured Snapper config"
 
-# On systemd-boot an update only goes ahead once its rollback point boots: the
-# new root snapshot must have an entry after the sync.
+# On systemd-boot, only the snapshot of / can back a boot entry.
 printf '#!/bin/bash\necho systemd-boot\n' >"$fake_bin/omarchy-boot-backend"
 printf '#!/bin/bash\nexit 0\n' >"$fake_bin/omarchy-boot-sync"
 chmod +x "$fake_bin/omarchy-boot-backend" "$fake_bin/omarchy-boot-sync"
 mkdir -p "$test_tmp/store"
 touch "$test_tmp/snapper-plugin"
 export OMARCHY_BOOT_SYSTEMD_MARKER="$test_tmp/snapper-plugin"
+create_snapshot() {
+  TEST_CONFIGS="$1" TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/store" \
+    bash "$snapshot" create >/dev/null 2>&1
+}
+
 printf 'omarchy\tOmarchy\nsnapshot-9\tSnapshot 9\n' >"$test_tmp/store/entries"
-TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/store" \
-  bash "$snapshot" create >/dev/null 2>&1 || fail "a snapshot with its boot entry succeeds"
-printf 'omarchy\tOmarchy\nsnapshot-8\tSnapshot 8\n' >"$test_tmp/store/entries"
-if TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/store" \
-  bash "$snapshot" create >/dev/null 2>&1; then
-  fail "a snapshot without a boot entry fails"
-fi
+for configs in 'home,/home' 'root,/home'; do
+  if create_snapshot "$configs"; then
+    fail "a home snapshot cannot use a root entry with the same number" "$configs"
+  fi
+done
+pass "snapshot create requires a root snapshot even when an older boot entry matches"
+
+for configs in 'root,/' $'system,/\nhome,/home'; do
+  printf 'omarchy\tOmarchy\nsnapshot-9\tSnapshot 9\n' >"$test_tmp/store/entries"
+  create_snapshot "$configs" || fail "a snapshot with its boot entry succeeds" "$configs"
+  printf 'omarchy\tOmarchy\nsnapshot-8\tSnapshot 8\n' >"$test_tmp/store/entries"
+  if create_snapshot "$configs"; then
+    fail "a snapshot without a boot entry fails" "$configs"
+  fi
+done
 pass "on systemd-boot, snapshot create fails unless the new snapshot has a boot entry"
 
 # Between the trial boot and the finish, systemd-boot starts the machine but
 # nothing pins snapshots to its boot images yet: the update goes ahead on the
 # snapshot Limine lists.
 rm "$test_tmp/snapper-plugin"
-TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/store" \
-  bash "$snapshot" create >/dev/null 2>&1 || fail "a snapshot while the switch finishes succeeds without a systemd-boot entry"
+create_snapshot 'root,/' || fail "a snapshot while the switch finishes succeeds without a systemd-boot entry"
 unset OMARCHY_BOOT_SYSTEMD_MARKER
 printf '#!/bin/bash\necho limine\n' >"$fake_bin/omarchy-boot-backend"
 rm "$fake_bin/omarchy-boot-sync"
