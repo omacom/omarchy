@@ -330,3 +330,60 @@ LC_ALL='' PROMPT_LOG="$rtmp/prompt" SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup ||
 [[ $(<"$rtmp/prompt") == "confirm Use 31Gi on boot drive to make hibernation available?" ]] ||
   fail "hibernation setup reads memory size independently of the user's locale"
 pass "hibernation setup reads memory size independently of the user's locale"
+
+# On 16 KiB-page systems with 4 KiB Btrfs sectors, an unaligned swapfile extent
+# is recreated with a temporary spacer until its physical start is page-aligned.
+mkdir -p "$rtmp/16k/bin" "$rtmp/16k/swap"
+sed -e "s|SWAP_SUBVOLUME=\"/swap\"|SWAP_SUBVOLUME=\"$rtmp/16k/swap\"|g" \
+  "$rtmp/setup" >"$rtmp/setup-16k"
+printf '#!/bin/bash\n[[ $1 == PAGESIZE ]] && echo 16384\n' >"$rtmp/16k/bin/getconf"
+printf '#!/bin/bash\n[[ -f $1 && -s $1 ]]\n' >"$rtmp/16k/bin/swaplabel"
+cat >"$rtmp/16k/bin/fallocate" <<'EOF'
+#!/bin/bash
+echo "$*" >>"$FALLOCATE_LOG"
+: >"${@: -1}"
+EOF
+cat >"$rtmp/16k/bin/btrfs" <<'EOF'
+#!/bin/bash
+if [[ $1 == filesystem && $2 == mkswapfile ]]; then
+  count=0
+  [[ -f $MK_COUNT ]] && count=$(<"$MK_COUNT")
+  count=$(( count + 1 ))
+  echo "$count" >"$MK_COUNT"
+  printf 'swap\n' >"${@: -1}"
+  exit 0
+fi
+if [[ $1 == inspect-internal && $2 == map-swapfile ]]; then
+  if [[ $3 == -r ]]; then
+    echo 4692364
+    exit 0
+  fi
+  count=$(<"$MK_COUNT")
+  if (( count == 1 )); then
+    printf 'Physical start: 76879687680\nResume offset:  4692363\n'
+  else
+    printf 'Physical start: 76879691776\nResume offset:  4692364\n'
+  fi
+  exit 0
+fi
+exit 0
+EOF
+chmod +x "$rtmp/16k/bin/"*
+machine
+rm -f "$rtmp/swapfile"
+env PATH="$rtmp/16k/bin:$rtmp/bin:$ROOT/bin:$PATH" SYSTEMCTL_LOG="$rtmp/systemctl" SWAP_FILE_PATH="$rtmp/swapfile" \
+  SWAP_SOURCE="/dev/mapper/root[/@]" SWAP_UUID="$uuid" \
+  OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
+  DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" REBUILD_RESULT="ok" \
+  MK_COUNT="$rtmp/16k/mkcount" FALLOCATE_LOG="$rtmp/16k/fallocate.log" \
+  bash "$rtmp/setup-16k" --force --no-rebuild >"$rtmp/out" 2>&1 ||
+  fail "16 KiB swapfile alignment retry succeeds" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/16k/mkcount") == "2" ]] ||
+  fail "misaligned 16 KiB swapfile is recreated" "mkcount=$(<"$rtmp/16k/mkcount")"
+[[ $(<"$rtmp/16k/fallocate.log") == "-l 4096 $rtmp/16k/swap/.omarchy-align-spacer-1" ]] ||
+  fail "spacer fills the exact page-alignment gap" "$(<"$rtmp/16k/fallocate.log")"
+[[ ! -e $rtmp/16k/swap/.omarchy-align-spacer-1 ]] ||
+  fail "temporary alignment spacer is removed"
+[[ $(<"$drop_in") == 'KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset=4692364"' ]] ||
+  fail "aligned resume_offset is written to the drop-in" "$(<"$drop_in")"
+pass "16 KiB-page setup aligns a misaligned Btrfs swapfile"
