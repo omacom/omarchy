@@ -305,7 +305,7 @@ output_path() {
   local input="$1"
   local format="$2"
   local resolution="$3"
-  local dir base stem ext
+  local dir base stem ext tag
 
   dir=$(dirname -- "$input")
   base=$(basename -- "$input")
@@ -313,13 +313,29 @@ output_path() {
   ext="${base##*.}"
 
   if [[ -n $resolution ]]; then
-    printf '%s/%s-%s.%s' "$dir" "$stem" "$resolution" "$format"
+    tag="-$resolution"
   elif [[ $ext == "$format" ]]; then
     # Native re-encode in the input's own format: avoid clobbering the source.
-    printf '%s/%s-re.%s' "$dir" "$stem" "$format"
+    tag='-re'
   else
-    printf '%s/%s.%s' "$dir" "$stem" "$format"
+    tag=''
   fi
+
+  # One path component may not be longer than 255 bytes (NAME_MAX). The tag
+  # above, or a new extension longer than the one it replaces, is what pushes
+  # a stem already at that limit past it, and the encoders report the refused
+  # name as an unusable output ("File name too long" from ffmpeg, magick,
+  # avifenc, cwebp) rather than as a naming problem. Trim the stem, one whole
+  # character at a time so a multibyte name is never cut in half: the tag and
+  # the extension are ASCII, so they always survive intact. Two inputs that
+  # share a prefix deep enough to be trimmed alike then share one output, and
+  # the second overwrites the first; that is the cheaper outcome this close to
+  # the limit, where the alternative is refusing the encode outright.
+  while (( $(printf '%s' "$stem" | wc -c) + ${#tag} + ${#format} + 1 > 255 )); do
+    stem="${stem%?}"
+  done
+
+  printf '%s/%s%s.%s' "$dir" "$stem" "$tag" "$format"
 }
 
 transcode_picture() {

@@ -386,3 +386,19 @@ run_transcode "$test_tmp/uneven.avif" avif "" 360 cpu >"$test_tmp/t6.log" 2>&1 \
 out_frames=$(magick identify -format '%n\n' "$test_tmp/uneven-360.avif" 2>/dev/null | grep -c . || true)
 (( out_frames == 3 )) || fail "the uneven-delay re-encode keeps every frame" "$out_frames"
 pass "an uneven-delay avif re-encode keeps every frame"
+
+# A stem already at the 255-byte NAME_MAX limit composes an even longer name
+# once the -resolution tag is added, and every encoder reports the refused
+# name as an unusable output ("File name too long") rather than as one.
+long_input="$test_tmp/$(printf 'l%.0s' {1..250}).avif"
+cp "$test_tmp/uneven.avif" "$long_input"
+run_transcode "$long_input" gif '' 360 cpu >"$test_tmp/t7.log" 2>&1 \
+  || fail "an avif named to the 255-byte limit is transcoded" "$(cat "$test_tmp/t7.log")"
+long_outputs=("$test_tmp"/lll*-360.gif)
+(( ${#long_outputs[@]} == 1 )) || fail "the long-named transcode writes exactly one output" "${#long_outputs[@]}"
+[[ -f ${long_outputs[0]} ]] || fail "the long-named transcode output is written" "${long_outputs[0]}"
+long_base=${long_outputs[0]##*/}
+(( $(printf '%s' "$long_base" | wc -c) <= 255 )) \
+  || fail "the long-named output fits in one path component" "$(printf '%s' "$long_base" | wc -c)"
+[[ $long_base == *-360.gif ]] || fail "the trimmed output keeps its -resolution tag and extension" "$long_base"
+pass "an input named to the 255-byte limit trims the stem instead of failing in the encoder"
