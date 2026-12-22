@@ -814,9 +814,10 @@ def primary_users(provider: str) -> list[int]:
       continue
     if not any(arg and Path(arg.decode(errors="replace")).stem == provider for arg in args):
       continue
-    if any(entry.startswith(b"HOME=") and entry != own_home for entry in entries):
-      continue
-    if provider != "agy" and any(entry.startswith(wanted) and len(entry) > len(wanted) for entry in entries):
+    if provider == "agy":
+      if any(entry.startswith(wanted) and entry != own_home for entry in entries):
+        continue
+    elif any(entry.startswith(wanted) and len(entry) > len(wanted) for entry in entries):
       continue
     users.append(pid)
   return users
