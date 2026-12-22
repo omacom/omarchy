@@ -390,6 +390,19 @@ omarchy-default-browser chrome
 [[ ! -s $terminal_log && ! -s $setup_log ]] || fail "an installed browser with current extensions is selected immediately"
 pass "picking a Chromium-based browser repairs its bundled extensions when they are stale"
 
+(
+  export HOME="$test_tmp/blocked-editor"
+  mkdir -p "$HOME/.local/state/omarchy/defaults/editor"
+  omarchy-cmd-missing() { return 1; }
+  omarchy-cmd-editor-mimetypes() { touch "$HOME/changed"; }
+  omarchy-i18n() { :; }
+  omarchy-notification-send() { :; }
+  export -f omarchy-cmd-missing omarchy-cmd-editor-mimetypes omarchy-i18n omarchy-notification-send
+  if bash "$ROOT/bin/omarchy-default-editor" vim 2>/dev/null; then exit 1; fi
+  [[ ! -e $HOME/changed ]]
+) || fail "a failed editor write leaves MIME associations alone"
+pass "a failed editor write leaves MIME associations alone"
+
 # Picking an editor points every text type at the editor handler in the
 # user's mimeapps.list, replacing what was there and keeping everything else.
 mimeapps="$test_home/.config/mimeapps.list"
