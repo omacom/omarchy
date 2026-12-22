@@ -260,3 +260,15 @@ read_monotonic_ms
 elapsed_ms=$((REPLY - start))
 (( elapsed_ms < 2000 )) || fail "captured theme switch does not wait 3s for snapshot cleanup (${elapsed_ms}ms)"
 pass "captured theme switch closes stdio on background snapshot cleanup (${elapsed_ms}ms)"
+
+(
+  cd "$test_tmp"
+  touch ./-sky.png
+  export XDG_RUNTIME_DIR="$test_tmp"
+  flock() { :; }
+  omarchy-theme-bg-boot-intro() { :; }
+  omarchy-shell() { echo ok; }
+  export -f flock omarchy-theme-bg-boot-intro omarchy-shell
+  bash "$ROOT/bin/omarchy-theme-bg-set" -sky.png
+) || fail "background set accepts a filename starting with a dash"
+pass "background set accepts a filename starting with a dash"
