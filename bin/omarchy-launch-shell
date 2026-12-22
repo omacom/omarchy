@@ -31,6 +31,10 @@
 # xdg-desktop-portal to come up. Save the caller's value in
 # OMARCHY_CHILD_QT_QPA_PLATFORMTHEME so Util.execDetached/execArgv restore it
 # for child GUI apps launched from the shell.
+#
+# The platform theme also named the icon theme. QS_ICON_THEME does that instead,
+# with the icons omarchy-theme-set-qt gives Qt apps; without it, notifications
+# and the tray only find the few icons in hicolor.
 run_shell() {
   local startup_background cover_image="" no_intro=""
   local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
@@ -69,6 +73,7 @@ run_shell() {
     OMARCHY_CHILD_QT_QPA_PLATFORMTHEME="$saved_platformtheme" \
     QT_QPA_PLATFORMTHEME="" \
     QT_NO_XDG_DESKTOP_PORTAL=1 \
+    QS_ICON_THEME="${QS_ICON_THEME:-Adwaita}" \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
     systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &

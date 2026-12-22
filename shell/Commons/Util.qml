@@ -97,6 +97,7 @@ QtObject {
       "env",
       "-u", "MALLOC_CONF",
       "-u", "QT_NO_XDG_DESKTOP_PORTAL",
+      "-u", "QS_ICON_THEME",
       "-u", "OMARCHY_CHILD_QT_QPA_PLATFORMTHEME",
       "-u", "OMARCHY_STARTUP_BACKGROUND",
       "-u", "OMARCHY_STARTUP_COVER_IMAGE"
