@@ -14,6 +14,8 @@ pacman -Q pinta &>/dev/null && also=(--needed dotnet-runtime-10.0)
 # a stream, because an upgrade without --noconfirm prompts on stderr. The
 # handler has already said why, so no heading here either.
 if [[ ${OMARCHY_UPDATE_CONFLICT:-} == 1 && ${OMARCHY_UPDATE_INTERACTIVE:-} == 1 ]]; then
+  # The update UI recognises pacman's questions by their English text.
+  [[ ${OMARCHY_UPDATE_GUI:-} != 1 ]] || export LC_ALL=C
   exec omarchy-update-pacman -Syu --overwrite '/usr/share/omarchy/*' "${also[@]}"
 fi
 
