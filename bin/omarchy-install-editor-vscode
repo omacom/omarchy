@@ -9,67 +9,6 @@ omarchy-pkg-add visual-studio-code-bin
 
 mkdir -p ~/.vscode ~/.config/Code/User
 
-# Parse a copy of the JSONC so the insertion keeps the original comments and formatting.
-add_default() {
-  /usr/bin/python3 - "$@" <<'PY'
-import json
-import os
-from pathlib import Path
-import re
-import stat
-import sys
-import tempfile
-
-filename, key, value = sys.argv[1:]
-path = Path(filename).resolve()
-
-try:
-    original = path.read_bytes()
-    mode = stat.S_IMODE(path.stat().st_mode)
-except FileNotFoundError:
-    original = None
-    mode = 0o600
-
-try:
-    content = (original or b"").decode("utf-8")
-except UnicodeDecodeError:
-    sys.exit(0)
-newline = "\r\n" if "\r\n" in content else "\n"
-if not content.removeprefix("\ufeff").strip():
-    content += "{}" + newline
-
-# Mask comments and trailing commas without changing the opening brace's offset.
-string = r'"(?:[^"\\]|\\.)*"'
-clean = re.sub(string + r"|//[^\r\n]*|/\*[\s\S]*?\*/",
-               lambda token: token[0] if token[0].startswith('"') else " " * len(token[0]),
-               content)
-clean = re.sub(string + r"|,(?=[ \t\r\n]*[}\]])",
-               lambda token: " " if token[0] == "," else token[0], clean)
-start = len(clean) - len(clean.lstrip("\ufeff \t\r\n"))
-try:
-    settings = json.loads(clean[start:])
-except (ValueError, RecursionError):
-    sys.exit(0)
-if not isinstance(settings, dict) or key in settings:
-    sys.exit(0)
-
-entry = f"  {json.dumps(key)}: {json.dumps(value)}" + ("," if settings else "")
-rest = content[start + 1:]
-separator = "" if rest.startswith(("\r\n", "\n")) else newline
-updated = content[:start + 1] + newline + entry + separator + rest
-fd, name = tempfile.mkstemp(dir=path.parent)
-temporary = Path(name)
-try:
-    with os.fdopen(fd, "wb") as output:
-        output.write(updated.encode("utf-8"))
-        os.fchmod(output.fileno(), mode)
-    if (path.read_bytes() if path.exists() else None) == original:
-        temporary.replace(path)
-finally:
-    temporary.unlink(missing_ok=True)
-PY
-}
-
 [[ -s ~/.vscode/argv.json ]] || cat > ~/.vscode/argv.json << 'EOF'
 // This configuration file allows you to pass permanent command line arguments to VS Code.
 // Only a subset of arguments is currently supported to reduce the likelihood of breaking
@@ -82,10 +21,10 @@ PY
   "password-store":"gnome-libsecret"
 }
 EOF
-add_default ~/.vscode/argv.json password-store gnome-libsecret
+omarchy-cmd-jsonc default ~/.vscode/argv.json password-store gnome-libsecret
 
 # VSC's own auto-update is off unless the settings already choose a mode
-add_default ~/.config/Code/User/settings.json update.mode none
+omarchy-cmd-jsonc default ~/.config/Code/User/settings.json update.mode none
 
 # Apply Omarchy theme to VSCode
 omarchy-theme-set-vscode

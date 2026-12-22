@@ -1,0 +1,95 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Change one top-level string in a JSONC file, keeping its comments and formatting
+# omarchy:args=<default|set|remove> <file> <key> [value]
+# omarchy:hidden=true
+
+# default adds the key only when the file doesn't set it, set replaces any value
+# it has, and remove takes it out. A file that doesn't parse is left alone.
+
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+
+if len(sys.argv) != (4 if sys.argv[1:2] == ["remove"] else 5) or sys.argv[1] not in ("default", "set", "remove"):
+    sys.exit("Usage: omarchy-cmd-jsonc <default|set|remove> <file> <key> [value]")
+
+action, filename, key = sys.argv[1:4]
+value = None if action == "remove" else json.dumps(sys.argv[4], ensure_ascii=False)
+path = Path(filename).resolve()
+
+try:
+    original = path.read_bytes()
+    mode = stat.S_IMODE(path.stat().st_mode)
+except FileNotFoundError:
+    original = None
+    mode = 0o600
+
+try:
+    content = (original or b"").decode("utf-8")
+except UnicodeDecodeError:
+    sys.exit(0)
+newline = "\r\n" if "\r\n" in content else "\n"
+if not content.removeprefix("﻿").strip():
+    content += "{}" + newline
+
+# Blank out comments, then trailing commas, so what is left is JSON whose
+# offsets still point into the original.
+string = r'"(?:[^"\\]|\\.)*"'
+uncommented = re.sub(string + r"|//[^\r\n]*|/\*[\s\S]*?\*/",
+                     lambda token: token[0] if token[0].startswith('"') else " " * len(token[0]),
+                     content)
+clean = re.sub(string + r"|,(?=[ \t\r\n]*[}\]])",
+               lambda token: " " if token[0] == "," else token[0], uncommented)
+start = len(clean) - len(clean.lstrip("﻿ \t\r\n"))
+decoder = json.JSONDecoder(strict=False)
+try:
+    settings = decoder.decode(clean[start:])
+except (ValueError, RecursionError):
+    sys.exit(0)
+if not isinstance(settings, dict):
+    sys.exit(0)
+
+edits = []
+if key in settings:
+    if action == "default":
+        sys.exit(0)
+    position = start + 1
+    while member := re.compile(r'[\s,]*(?=")').match(clean, position):
+        name, position = decoder.raw_decode(clean, member.end())
+        value_start = re.compile(r"\s*:\s*").match(clean, position).end()
+        _, position = decoder.raw_decode(clean, value_start)
+        if name != key:
+            continue
+        if action == "set":
+            edits.append((value_start, position, value))
+        else:
+            edits.append((member.end(), position, ""))
+            if comma := re.compile(r"\s*,").match(uncommented, position):
+                edits.append((comma.end() - 1, comma.end(), ""))
+elif action != "remove":
+    entry = f"{newline}  {json.dumps(key)}: {value}" + ("," if settings else "")
+    if not content.startswith(("\r\n", "\n"), start + 1):
+        entry += newline
+    edits.append((start + 1, start + 1, entry))
+
+updated = content
+for begin, end, text in reversed(edits):
+    updated = updated[:begin] + text + updated[end:]
+if not edits or updated == content:
+    sys.exit(0)
+
+fd, name = tempfile.mkstemp(dir=path.parent)
+temporary = Path(name)
+try:
+    with os.fdopen(fd, "wb") as output:
+        output.write(updated.encode("utf-8"))
+        os.fchmod(output.fileno(), mode)
+    if (path.read_bytes() if path.exists() else None) == original:
+        temporary.replace(path)
+finally:
+    temporary.unlink(missing_ok=True)
