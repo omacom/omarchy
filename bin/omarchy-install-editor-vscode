@@ -9,21 +9,65 @@ omarchy-pkg-add visual-studio-code-bin
 
 mkdir -p ~/.vscode ~/.config/Code/User
 
-# A reinstall, or dotfiles restored before it, finds both files already there,
-# so a default joins what they hold and a key they set stays as set. They are
-# JSONC, edited in place as omarchy-theme-set-vscode does: a strict JSON parser
-# would reject the comments.
+# Parse a copy of the JSONC so the insertion keeps the original comments and formatting.
 add_default() {
-  local file=$1 key=$2 value=$3 comma="" active
+  /usr/bin/python3 - "$@" <<'PY'
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
 
-  grep -qs '[^[:space:]]' "$file" || printf '{\n}\n' >"$file"
-  active=$(sed -E 's#/\*[^*]*\*/##g; /^[[:space:]]*\/\//d' "$file")
-  if ! grep -Fq "\"$key\"" <<<"$active"; then
-    # A comma whenever the object holds anything quoted: a key can sit on
-    # another line than its colon, and a comma too many is still JSONC.
-    [[ $active != *'"'* ]] || comma=","
-    sed -i --follow-symlinks -E "0,/^[[:space:]]*\{/s/^([[:space:]]*)\{/\1{\n  \"$key\": \"$value\"$comma/" "$file"
-  fi
+filename, key, value = sys.argv[1:]
+path = Path(filename).resolve()
+
+try:
+    original = path.read_bytes()
+    mode = stat.S_IMODE(path.stat().st_mode)
+except FileNotFoundError:
+    original = None
+    mode = 0o600
+
+try:
+    content = (original or b"").decode("utf-8")
+except UnicodeDecodeError:
+    sys.exit(0)
+newline = "\r\n" if "\r\n" in content else "\n"
+if not content.removeprefix("\ufeff").strip():
+    content += "{}" + newline
+
+# Mask comments and trailing commas without changing the opening brace's offset.
+string = r'"(?:[^"\\]|\\.)*"'
+clean = re.sub(string + r"|//[^\r\n]*|/\*[\s\S]*?\*/",
+               lambda token: token[0] if token[0].startswith('"') else " " * len(token[0]),
+               content)
+clean = re.sub(string + r"|,(?=[ \t\r\n]*[}\]])",
+               lambda token: " " if token[0] == "," else token[0], clean)
+start = len(clean) - len(clean.lstrip("\ufeff \t\r\n"))
+try:
+    settings = json.loads(clean[start:])
+except (ValueError, RecursionError):
+    sys.exit(0)
+if not isinstance(settings, dict) or key in settings:
+    sys.exit(0)
+
+entry = f"  {json.dumps(key)}: {json.dumps(value)}" + ("," if settings else "")
+rest = content[start + 1:]
+separator = "" if rest.startswith(("\r\n", "\n")) else newline
+updated = content[:start + 1] + newline + entry + separator + rest
+fd, name = tempfile.mkstemp(dir=path.parent)
+temporary = Path(name)
+try:
+    with os.fdopen(fd, "wb") as output:
+        output.write(updated.encode("utf-8"))
+        os.fchmod(output.fileno(), mode)
+    if (path.read_bytes() if path.exists() else None) == original:
+        temporary.replace(path)
+finally:
+    temporary.unlink(missing_ok=True)
+PY
 }
 
 [[ -s ~/.vscode/argv.json ]] || cat > ~/.vscode/argv.json << 'EOF'

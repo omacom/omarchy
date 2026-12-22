@@ -90,7 +90,7 @@ pass "editor installers exit non-zero when their package install fails"
 # A reinstall, or dotfiles restored before it, finds VS Code's settings already
 # there: Omarchy's defaults join them, and a key the user set stays as set.
 cat >"$HOME/.config/Code/User/settings.json" <<'EOF'
-{
+/* local settings */ {
   // mine
   "editor.fontSize"
     : 16
@@ -98,8 +98,9 @@ cat >"$HOME/.config/Code/User/settings.json" <<'EOF'
 EOF
 printf '{\n  "password-store": "basic",\n  "enable-crash-reporter": false\n}\n' >"$HOME/.vscode/argv.json"
 bash "$ROOT/bin/omarchy-install-editor-vscode" >/dev/null
-grep -Fq '// mine' "$HOME/.config/Code/User/settings.json" &&
-  [[ $(grep -v '^ *//' "$HOME/.config/Code/User/settings.json" | jq -c .) == '{"update.mode":"none","editor.fontSize":16}' ]] ||
+grep -Fxq '/* local settings */ {' "$HOME/.config/Code/User/settings.json" &&
+  grep -Fq '// mine' "$HOME/.config/Code/User/settings.json" &&
+  [[ $(sed '1s#^/\* local settings \*/ ##; /^ *\/\//d' "$HOME/.config/Code/User/settings.json" | jq -c .) == '{"update.mode":"none","editor.fontSize":16}' ]] ||
   fail "VS Code installer adds its update default to existing settings" "$(cat "$HOME/.config/Code/User/settings.json")"
 [[ $(jq -c . "$HOME/.vscode/argv.json") == '{"password-store":"basic","enable-crash-reporter":false}' ]] ||
   fail "VS Code installer leaves an argv.json key the user set" "$(cat "$HOME/.vscode/argv.json")"
