@@ -29,6 +29,11 @@ out=$(assemble) && [[ $out == "root=/dev/mapper/root rw quiet splash" ]] ||
   fail "a machine without drop-ins gets its command line" "$(assemble 2>&1; echo "exit $?")"
 pass "a machine without drop-ins gets its command line"
 
+printf '%s' "root=/dev/mapper/root rw" >"$tmp/root/etc/kernel/cmdline"
+out=$(assemble) && [[ $out == "root=/dev/mapper/root rw quiet splash" ]] ||
+  fail "defaults start a new argument when the base has no trailing newline" "$out"
+pass "defaults start a new argument when the base has no trailing newline"
+
 mkdir -p "$tmp/root/etc/cmdline.d"
 printf '# only a comment\n' >"$tmp/root/etc/cmdline.d/zz-empty.conf"
 printf 'resume=/dev/mapper/root\n' >"$tmp/root/etc/cmdline.d/resume.conf"
