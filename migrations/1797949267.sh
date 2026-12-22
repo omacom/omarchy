@@ -22,7 +22,7 @@ if [[ ! -d $dt_root/gpio-keys/switch-lid || -e $dt_root/gpio-keys/switch-lid/wak
   exit 75
 fi
 
-avail_ver=$(pacman -Si qualcomm-glymur-power 2>/dev/null | awk -F': *' '$1 ~ /^Version/ { print $2; exit }') || avail_ver=""
+avail_ver=$(LC_ALL=C pacman -Si qualcomm-glymur-power 2>/dev/null | awk -F': *' '$1 ~ /^Version/ { print $2; exit }') || avail_ver=""
 if [[ -z $avail_ver ]] || (( $(vercmp "$avail_ver" 1-2) < 0 )); then
   echo "Waiting for qualcomm-glymur-power >= 1-2 to land in the configured repositories"
   exit 75
