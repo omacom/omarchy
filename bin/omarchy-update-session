@@ -114,7 +114,7 @@ def create_private_file(path: Path) -> None:
     os.close(fd)
 
 
-def atomic_write_bytes(path: Path, data: bytes) -> None:
+def atomic_write_bytes(path: Path, data: bytes, fsync: bool = True) -> None:
     ensure_private_dir(path.parent)
     tmp = path.parent / f".{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
@@ -124,8 +124,9 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
+            if fsync:
+                fh.flush()
+                os.fsync(fh.fileno())
         os.replace(tmp, path)
     except Exception:
         try:
@@ -135,9 +136,9 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
         raise
 
 
-def atomic_write_json(path: Path, payload: dict) -> None:
+def atomic_write_json(path: Path, payload: dict, fsync: bool = True) -> None:
     raw = (json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8")
-    atomic_write_bytes(path, raw)
+    atomic_write_bytes(path, raw, fsync=fsync)
 
 
 def read_json(path: Path) -> dict | None:
@@ -349,12 +350,27 @@ def read_screen(sock: Path, pane: dict) -> tuple[list[str], str]:
     draws its own screen and wipes it when answered, so its footer is enough.
     No lines at all means tmux did not answer.
     """
-    lines = tmux_capture_pane_lines(sock)
+    if not validate_private_socket(sock):
+        return [], ""
+    sentinel = "__OMARCHY_SCREEN_SPLIT__"
+    cy = pane["cursorY"]
+    rc, out, _ = tmux_cmd(
+        sock,
+        "capture-pane", "-p", "-J", "-t", "omarchy-update", "-S", "-120",
+        ";",
+        "display-message", "-p", sentinel,
+        ";",
+        "capture-pane", "-p", "-J", "-t", "omarchy-update", "-S", str(cy - 1), "-E", str(cy),
+        timeout=2.0,
+    )
+    if rc != 0 or sentinel not in out:
+        return [], ""
+    full_raw, _, cur_raw = out.partition(sentinel + "\n")
+    lines = [strip_ansi(line).rstrip() for line in full_raw.removesuffix("\n").split("\n")]
     last = next((line for line in reversed(lines) if line), "")
     if GUM_FOOTER_RE.search(last):
         return lines, last
-    # From one row up, so a prompt that wraps onto the cursor's row comes joined.
-    near_cursor = tmux_capture_pane_lines(sock, pane["cursorY"] - 1, pane["cursorY"])
+    near_cursor = [strip_ansi(line).rstrip() for line in cur_raw.removesuffix("\n").split("\n")]
     if not near_cursor:
         return [], ""
     return lines, last if near_cursor[-1] and last.endswith(near_cursor[-1]) else ""
@@ -629,7 +645,7 @@ def update_transcript_fields(state: dict, transcript_path: Path, tail_path: Path
 
     if tail_path is not None:
         try:
-            atomic_write_bytes(tail_path, raw_bytes)
+            atomic_write_bytes(tail_path, raw_bytes, fsync=False)
         except OSError:
             pass
 
@@ -662,9 +678,9 @@ def finalize_state(state: dict, exit_code: int) -> None:
         end_stage(state, state["failedStage"], failed=True)
 
 
-def publish_state(root: Path, run_dir: Path, state: dict) -> None:
-    atomic_write_json(run_dir / "state.json", state)
-    atomic_write_json(root / "current.json", state)
+def publish_state(root: Path, run_dir: Path, state: dict, fsync: bool = True) -> None:
+    atomic_write_json(run_dir / "state.json", state, fsync=fsync)
+    atomic_write_json(root / "current.json", state, fsync=fsync)
 
 
 def initramfs_marker(root: Path) -> Path:
@@ -835,9 +851,10 @@ def cmd_inspect(args: argparse.Namespace) -> int:
             check_error = True
 
     aur_installed = 0
-    rc_aur, out_aur, _ = run_cmd(["omarchy-update-aur-pkgs", "--pending"], timeout=10)
-    if rc_aur == 0:
-        aur_installed = len([ln for ln in out_aur.splitlines() if ln.strip()])
+    if not args.fast:
+        rc_aur, out_aur, _ = run_cmd(["omarchy-update-aur-pkgs", "--pending"], timeout=10)
+        if rc_aur == 0:
+            aur_installed = len([ln for ln in out_aur.splitlines() if ln.strip()])
 
     omarchy_available = dev_commits > 0 or omarchy_pkg_update is not None
     if not omarchy_available and not args.fast:
@@ -924,7 +941,7 @@ def cmd_start(_args: argparse.Namespace) -> int:
         return 0
 
 
-def wait_for_transcript_flush(transcript_path: Path, max_wait: float = 1.0) -> None:
+def wait_for_transcript_flush(transcript_path: Path, max_wait: float = 0.4) -> None:
     deadline = time.monotonic() + max_wait
     prev_size = -1
     stable_reads = 0
@@ -940,7 +957,7 @@ def wait_for_transcript_flush(transcript_path: Path, max_wait: float = 1.0) -> N
         else:
             prev_size = cur_size
             stable_reads = 0
-        time.sleep(0.1)
+        time.sleep(0.025)
 
 
 def create_pane(run_dir: Path) -> str:
@@ -964,7 +981,7 @@ def create_pane(run_dir: Path) -> str:
 
     # Wait on barrier so pipe-pane is active before the first byte is printed.
     inner_script = (
-        f"while [[ ! -e {shlex.quote(str(run_dir / 'go'))} ]]; do sleep 0.05; done; "
+        f"while [[ ! -e {shlex.quote(str(run_dir / 'go'))} ]]; do sleep 0.01; done; "
         f"unset TMUX TMUX_PANE; "
         f"export OMARCHY_UPDATE_LOGGED=1 "
         f"OMARCHY_UPDATE_UNATTENDED=0 "
@@ -985,32 +1002,34 @@ def create_pane(run_dir: Path) -> str:
 def release_pane(run_dir: Path) -> str:
     """Set the pane up and let the updater go. Returns an error, or ""."""
     sock = run_dir / "tmux.sock"
-
-    def set_option(*option: str) -> tuple[int, str, str]:
-        return tmux_cmd(sock, "set-option", "-t", "omarchy-update", *option)
-
     pipe_cmd = f"cat >> {shlex.quote(str(run_dir / 'transcript.log'))}"
-    for rc, _, err in (
-        set_option("remain-on-exit", "on"),
-        set_option("history-limit", "5000"),
-        tmux_cmd(sock, "pipe-pane", "-O", "-t", "omarchy-update", pipe_cmd),
-    ):
-        if rc != 0:
-            tmux_cmd(sock, "kill-server")
-            return f"Failed to configure update session: {err.strip()}"
 
-    # Cosmetic/convenience tmux options (best-effort).
-    set_option("mouse", "on")
-    set_option("status", "on")
-    set_option("status-position", "bottom")
-    set_option("status-style", "bg=colour236,fg=colour250")
-    set_option("status-left", " Omarchy Update ")
-    set_option("status-left-length", "24")
-    set_option("status-right", " Ctrl+Q or close window to return to GUI ")
-    set_option("status-right-length", "55")
-    set_option("window-status-format", "")
-    set_option("window-status-current-format", "")
-    tmux_cmd(sock, "bind-key", "-n", "C-q", "detach-client")
+    # Batch required tmux setup into one round-trip to avoid startup fork latency.
+    rc, _, err = tmux_cmd(
+        sock,
+        "set-option", "-t", "omarchy-update", "remain-on-exit", "on",
+        ";", "set-option", "-t", "omarchy-update", "history-limit", "5000",
+        ";", "pipe-pane", "-O", "-t", "omarchy-update", pipe_cmd,
+    )
+    if rc != 0:
+        tmux_cmd(sock, "kill-server")
+        return f"Failed to configure update session: {err.strip()}"
+
+    # Cosmetic/convenience tmux options in one best-effort round-trip.
+    tmux_cmd(
+        sock,
+        "set-option", "-t", "omarchy-update", "mouse", "on",
+        ";", "set-option", "-t", "omarchy-update", "status", "on",
+        ";", "set-option", "-t", "omarchy-update", "status-position", "bottom",
+        ";", "set-option", "-t", "omarchy-update", "status-style", "bg=colour236,fg=colour250",
+        ";", "set-option", "-t", "omarchy-update", "status-left", " Omarchy Update ",
+        ";", "set-option", "-t", "omarchy-update", "status-left-length", "24",
+        ";", "set-option", "-t", "omarchy-update", "status-right", " Ctrl+Q or close window to return to GUI ",
+        ";", "set-option", "-t", "omarchy-update", "status-right-length", "55",
+        ";", "set-option", "-t", "omarchy-update", "window-status-format", "",
+        ";", "set-option", "-t", "omarchy-update", "window-status-current-format", "",
+        ";", "bind-key", "-n", "C-q", "detach-client",
+    )
 
     create_private_file(run_dir / "go")
     return ""
@@ -1066,6 +1085,7 @@ def observe_run(root: Path, run_dir: Path, state: dict) -> int:
     misses = 0
     screen: tuple[list[str], str] = ([], "")
     screen_key = None
+    screen_at = 0.0
     auth_seen_at = -AUTH_LINGER_SECONDS
     attached_before_auth = False
 
@@ -1084,12 +1104,24 @@ def observe_run(root: Path, run_dir: Path, state: dict) -> int:
             update_transcript_fields(state, transcript_path, run_dir / "transcript-tail.log")
 
         if pane:
+            idle = now - output_at
             key = (size, pane["cursorY"], pane["attached"])
-            if key != screen_key:
+            # Avoid capturing the pane on every streaming tick; capture immediately
+            # once output settles or when an attention event/prompt is active.
+            should_capture = (
+                key != screen_key
+                and (
+                    idle >= TICK_SECONDS
+                    or state["eventAttention"] != "none"
+                    or state["attention"] != "none"
+                    or now - screen_at >= 1.0
+                )
+            )
+            if should_capture:
                 screen = read_screen(sock, pane)
                 screen_key = key if screen[0] else None
+                screen_at = now
             lines, live = screen
-            idle = now - output_at
             reply = read_json(run_dir / "answered.json") or {}
             attention, prompt = "none", None
             candidate = None
@@ -1142,7 +1174,7 @@ def observe_run(root: Path, run_dir: Path, state: dict) -> int:
         snapshot = json.dumps(state, sort_keys=True)
         if snapshot != published or time.monotonic() - published_at >= HEARTBEAT_SECONDS:
             state["updatedAt"] = int(time.time())
-            publish_state(root, run_dir, state)
+            publish_state(root, run_dir, state, fsync=False)
             published = json.dumps(state, sort_keys=True)
             published_at = time.monotonic()
         time.sleep(TICK_SECONDS)
