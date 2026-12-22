@@ -34,7 +34,11 @@ state_file="$state_dir/$action"
 mapfile -t profiles < <(omarchy-powerprofiles-list)
 
 profile_available() {
-  [[ " ${profiles[*]} " == *" $1 "* ]]
+  local available
+  for available in "${profiles[@]}"; do
+    [[ $available == "$1" ]] && return 0
+  done
+  return 1
 }
 
 if [[ -n $requested_profile ]]; then
