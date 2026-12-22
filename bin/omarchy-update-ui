@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# omarchy:summary=Open the Omarchy update interface
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Prefer the native Quickshell update overlay when the shell is running and
+# explicitly acknowledges the summon. Fall back to the floating terminal when
+# the shell is unavailable (e.g. Tiny mode or a shell that has not started).
+output=""
+if output=$(omarchy-shell shell summon omarchy.system-update '{}' 2>/dev/null) && [[ $output == "ok" ]]; then
+  exit 0
+else
+  exec omarchy-launch-floating-terminal-with-presentation omarchy-update
+fi
