@@ -233,6 +233,37 @@ idleState.fireIdle(true)
 assertEqual(idleState.blanks, 1, 'the idle monitor blanks once nothing holds the display')
 idleState.fireBlank()
 assertEqual(idleState.blanks, 2, 'the countdown firing with nothing holding it blanks')
+
+const abortTimerBlock = serviceQml.match(/Timer \{\s*id: fingerprintPostResumeAbortTimer[\s\S]*?\n  \}/)[0]
+const abortIntervalMatch = abortTimerBlock.match(/interval:\s*(\d+)/)
+if (!abortIntervalMatch) throw new Error('missing interval on fingerprintPostResumeAbortTimer')
+assertEqual(Number(abortIntervalMatch[1]), 150, 'post-resume abort defer gives logind time to wake fprintd')
+const abortBody = blockAfter(abortTimerBlock, 'onTriggered:')
+
+const resumeState = {
+  lockRequested: true,
+  fingerprintAuthenticating: true,
+  fingerprintPam: { active: true, aborts: 0, abort() { this.aborts += 1; this.active = false } },
+  fingerprintRetryTimer: { running: false },
+  fingerprintPostResumeAbortTimer: makeTimer(),
+  resumed: 0,
+  settled: 0,
+  noteFingerprintResumed() { this.resumed += 1 },
+  settleFingerprintAttempt() { this.settled += 1; this.fingerprintAuthenticating = false },
+  armFingerprintRetry() {}
+}
+resumeState.root = resumeState
+vm.runInNewContext(
+  `${fnSource('restartFingerprintAfterSleep')}\n` +
+  `function firePostResumeAbort() {${abortBody}}`,
+  resumeState
+)
+resumeState.restartFingerprintAfterSleep()
+assertEqual(resumeState.fingerprintPostResumeAbortTimer.running, true, 'resume arms the post-resume abort defer timer')
+assertEqual(resumeState.fingerprintPam.aborts, 0, 'resume does not abort PAM before PrepareForSleep(false) arrives')
+resumeState.firePostResumeAbort()
+assertEqual(resumeState.fingerprintPam.aborts, 1, 'post-resume defer aborts the stale PAM conversation')
+assertEqual(resumeState.settled, 1, 'post-resume defer settles the attempt so a fresh verify starts')
 JS
 
 require_quickshell "lock fingerprint service test"

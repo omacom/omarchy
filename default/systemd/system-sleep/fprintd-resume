@@ -4,6 +4,12 @@
 # Upstream: https://gitlab.freedesktop.org/libfprint/fprintd/-/issues/173
 
 if [[ $1 == "post" ]]; then
+  # ChromeOS FPMCU (/dev/cros_fp) crashes fprintd on SIGTERM mid-verify and
+  # leaves the EC stuck in FP_MODE_MATCH; let fprintd resume cleanly via logind.
+  if [[ -c /dev/cros_fp ]]; then
+    exit 0
+  fi
+
   # user.slice stays frozen until this hook returns; enqueue rather than wait.
   systemctl --no-block try-restart fprintd.service 2>/dev/null || true
 fi
