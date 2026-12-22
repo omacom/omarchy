@@ -4,6 +4,17 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+(
+  wpctl() { [[ $1 == "get-volume" ]] && echo "Volume: 1.00"; }
+  omarchy-osd() { :; }
+  omarchy-i18n() { :; }
+  omarchy-brightness-keyboard-mute() { :; }
+  export -f wpctl omarchy-osd omarchy-i18n omarchy-brightness-keyboard-mute
+  if bash "$ROOT/bin/omarchy-audio-input-mute"; then
+    fail "a failed microphone toggle returns an error"
+  fi
+)
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
