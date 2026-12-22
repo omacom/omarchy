@@ -127,23 +127,14 @@ else
 
   modules_root=${OMARCHY_KERNEL_MODULES_PATH:-/usr/lib/modules}
   running_modules=${modules_root%/}/$(uname -r)
-  if [[ -d $running_modules && ! -L $running_modules ]] &&
-    PREFIX="$running_modules/" EXPECTED="$filesystem_conflicts" awk '
-      / exists in filesystem$/ {
-        if (!sub(/^[^:]+: /, "") || !sub(/ exists in filesystem$/, "") ||
-            index($0, ENVIRON["PREFIX"]) != 1 || length($0) <= length(ENVIRON["PREFIX"])) {
-          bad = 1
-          exit 1
-        }
-        matched++
-      }
-      END { exit(bad || matched != ENVIRON["EXPECTED"] ? 1 : 0) }
-    ' "$errors" &&
-    running_module_tree_unowned "$running_modules"; then
-    leftovers=("$running_modules")
-  else
-    exit 1
-  fi
+  [[ -d $running_modules && ! -L $running_modules ]] || exit 1
+  mapfile -t conflicts < <(grep -oP '^[^:]+: \K.+(?= exists in filesystem$)' "$errors")
+  ((${#conflicts[@]} == filesystem_conflicts)) || exit 1
+  for path in "${conflicts[@]}"; do
+    [[ $path == "$running_modules/"?* ]] || exit 1
+  done
+  running_module_tree_unowned "$running_modules" || exit 1
+  leftovers=("$running_modules")
 fi
 
 # A platform whose boot package owns the boot chain may also have files no

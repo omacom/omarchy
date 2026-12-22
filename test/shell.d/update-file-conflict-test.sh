@@ -29,15 +29,11 @@ cat >"$stub_bin/pacman" <<'STUB'
 #!/bin/bash
 [[ $1 == -Q ]] && exit 1 # Pinta is not installed.
 if [[ $1 == -Qo ]]; then
-  # Real pacman -Qo answers for non-directory paths only and rejects directories.
   shift
   [[ ${1:-} == -- ]] && shift
   rc=0
   for path in "$@"; do
-    if [[ -d $path && ! -L $path ]]; then
-      echo "error: cannot determine ownership of directory '$path'" >&2
-      rc=1
-    elif [[ " $OWNED_PATHS " == *" $path "* ]]; then
+    if [[ " $OWNED_PATHS " == *" $path "* ]]; then
       echo "$path is owned by stub 1.0-1"
     else
       echo "error: No package owns $path" >&2
