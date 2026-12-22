@@ -41,6 +41,7 @@ RESIZE_STRUCT = struct.Struct("!HHHH")
 EXIT_STRUCT = struct.Struct("!iB")
 
 ALT_SCREEN_SEQ = (b"\x1b[?1049h", b"\x1b[?1047h", b"\x1b[?47h")
+ALT_SCREEN_EXIT_SEQ = (b"\x1b[?1049l", b"\x1b[?1047l", b"\x1b[?47l")
 OSC_3008_PREFIX = b"\x1b]3008;"
 # Match one bounded metadata sequence or an incomplete sequence at the end.
 OSC_3008_RE = re.compile(
@@ -247,6 +248,7 @@ def run_supervisor(cmd: list[str], title: str) -> int:
     master_out = bytearray()
     alt_tail = b""
     used_alt_screen = False
+    in_alt_screen = False
     terminal_opened = False
     terminal_spawned_at = 0.0
     child_exit_code: int | None = None
@@ -258,14 +260,16 @@ def run_supervisor(cmd: list[str], title: str) -> int:
     term_deadline: float | None = None
 
     def record_alt_screen(chunk: bytes) -> None:
-        nonlocal alt_tail, used_alt_screen
-        if used_alt_screen:
-            return
+        nonlocal alt_tail, used_alt_screen, in_alt_screen
         window = alt_tail + chunk
-        for seq in ALT_SCREEN_SEQ:
-            if seq in window:
-                used_alt_screen = True
-                return
+        enter = max((window.rfind(seq) for seq in ALT_SCREEN_SEQ), default=-1)
+        leave = max((window.rfind(seq) for seq in ALT_SCREEN_EXIT_SEQ), default=-1)
+        if enter > leave:
+            used_alt_screen = True
+            in_alt_screen = True
+        elif leave >= 0:
+            used_alt_screen = True
+            in_alt_screen = False
         alt_tail = window[-16:]
 
     def update_client_events() -> None:
@@ -490,7 +494,13 @@ def run_supervisor(cmd: list[str], title: str) -> int:
                         elif raw:
                             for msg_type, payload in decoder.feed(raw):
                                 if msg_type == MSG_DATA and master_open:
-                                    if b"\x03" in payload:
+                                    # Full-screen alt-screen TUIs (e.g. editors) put
+                                    # the PTY in raw mode and handle Ctrl+C as a
+                                    # key themselves, so forward the byte to
+                                    # them untouched. Line-oriented prompts
+                                    # (e.g. sudo) need Ctrl+C translated into
+                                    # cancellation instead.
+                                    if b"\x03" in payload and not in_alt_screen:
                                         payload = payload.replace(b"\x03", b"")
                                         if not interrupt_requested:
                                             interrupt_requested = True

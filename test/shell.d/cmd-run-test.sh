@@ -297,7 +297,50 @@ run_cmd bash -c 'printf "\033]3008;start=unterminated"'
 [[ -s $tmp/term.log ]] || fail "unterminated OSC 3008 opens a terminal"
 pass "OSC 3008 session metadata stays silent while real output, failures, and truncated escapes still open a terminal"
 
-# 9. No stale socket directories left behind in XDG_RUNTIME_DIR.
+# 9. Ctrl+C at a live line prompt (like sudo, which ignores SIGINT and has
+# ISIG off) cancels the command: no password is accepted afterwards and the
+# run reports 130 without omarchy-show-done. Sending a real 0x03 byte through
+# the mock terminal exercises the supervisor ETX handling; forwarding that
+# byte to this child would leave it reading, so the run could not finish 130.
+reset_logs
+status=0
+TEST_SEND_AFTER="Pass:" TEST_SEND_INPUT=$'\x03' \
+  run_cmd --title=cancel python3 -c '
+import os, signal, sys, termios
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+attrs = termios.tcgetattr(0)
+attrs[3] &= ~(termios.ECHO | termios.ISIG)
+termios.tcsetattr(0, termios.TCSADRAIN, attrs)
+os.write(1, b"Pass:")
+line = sys.stdin.buffer.readline()
+os.write(1, b"\ngot=" + str(len(line)).encode() + b"\n")
+' || status=$?
+(( status == 130 )) || fail "Ctrl+C at a live prompt cancels with exit 130" "got $status"
+grep -Fq "Pass:" "$tmp/term.out" || fail "prompt was shown before Ctrl+C" "$(<"$tmp/term.out")"
+! grep -Fq "got=" "$tmp/term.out" || fail "cancelled prompt must not accept input afterwards" "$(<"$tmp/term.out")"
+[[ ! -s $tmp/done.log ]] || fail "cancelled run (130) skips omarchy-show-done" "$(<"$tmp/done.log")"
+pass "Ctrl+C at a live prompt cancels the command with exit 130"
+
+# 10. Ctrl+C inside a full-screen alt-screen TUI is forwarded as a key, not
+# turned into cancellation: a raw-mode program that reads the byte survives
+# and exits cleanly, unlike a line prompt.
+reset_logs
+status=0
+TEST_SEND_AFTER="ready" TEST_SEND_INPUT=$'\x03' \
+  run_cmd --title=tui python3 -c '
+import os, tty
+tty.setraw(0)
+os.write(1, b"\x1b[?1049hready")
+key = os.read(0, 1)
+os.write(1, b"survived-ctrlc" if key == b"\x03" else b"got-other")
+os.write(1, b"\x1b[?1049l")
+' || status=$?
+(( status == 0 )) || fail "alt-screen TUI Ctrl+C must not cancel the program" "got $status"
+grep -Fq "survived-ctrlc" "$tmp/term.out" || fail "alt-screen TUI receives Ctrl+C as a key" "$(<"$tmp/term.out")"
+[[ ! -s $tmp/done.log ]] || fail "clean alt-screen exit skips omarchy-show-done" "$(<"$tmp/done.log")"
+pass "Ctrl+C in an alt-screen TUI is forwarded as a key instead of cancelling it"
+
+# 11. No stale socket directories left behind in XDG_RUNTIME_DIR.
 leftover=$(find "$runtime_dir" -mindepth 1 -maxdepth 1)
 [[ -z $leftover ]] || fail "runtime socket directory cleaned up" "$leftover"
 pass "temporary socket directories are cleaned up"
