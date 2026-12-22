@@ -186,6 +186,14 @@ notify_argv="$TMPDIR/notify-argv"
 cat >"$fake_root/bin/yt-dlp" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$YTDLP_ARGV_LOG"
+if [[ -n ${YTDLP_URL_LOG:-} && $* =~ --config-locations\ ([^ ]+)/config ]]; then
+  cat "${BASH_REMATCH[1]}/url" >>"$YTDLP_URL_LOG"
+  if grep -q '^--add-headers .authorization:Bearer x' "${BASH_REMATCH[1]}/config"; then
+    echo authorized >>"$YTDLP_URL_LOG"
+  elif [[ -n ${YTDLP_NEEDS_AUTHORIZATION:-} ]]; then
+    exit 1
+  fi
+fi
 if [[ -n ${YTDLP_FAIL_SIMULATE:-} ]]; then
   printf 'ERROR: [youtube] abc: Video unavailable\n' >&2
   exit 1
@@ -342,7 +350,7 @@ pass "yt-dlp native host toasts why yt-dlp found no video"
 # headers the browser sent for it, and names the file and toast after the page.
 stream_dir="$TMPDIR/stream-config"
 mkdir -p "$stream_dir"
-stream_payload='{"url":"https://example.test/watch","title":"Live: 100%/night","stream":{"url":"https://user@CDN.example.test:8443/v/index.m3u8?t=1","headers":{"cookie":"sess=ok; t=a=b","referer":"https://example.test/it'"'"'s","authorization":"Bearer x\r\nX-Injected: 1","x-other":"dropped"}}}'
+stream_payload='{"url":"https://example.test/watch","title":"Live: 100%/night","stream":{"url":"https://user@CDN.example.test:8443/v/index.m3u8?t=1","headers":{"cookie":"sess=ok; t=a=b","referer":"https://example.test/it'"'"'s","authorization":"Bearer x","user-agent":"UA\r\nX-Injected: 1","x-other":"dropped"}}}'
 host_fn write_stream_config "$stream_dir" "$stream_payload" "https://user@CDN.example.test:8443/v/index.m3u8?t=1" ||
   fail "yt-dlp native host writes a config for the page's stream"
 
@@ -350,7 +358,7 @@ host_fn write_stream_config "$stream_dir" "$stream_payload" "https://user@CDN.ex
   fail "yt-dlp native host scopes the stream's cookies to its host" "$(cat "$stream_dir/cookies")"
 pass "yt-dlp native host scopes the stream's cookies to its host"
 
-[[ $(<"$stream_dir/config") == "--cookies '$stream_dir/cookies'"$'\n'"--add-headers 'referer:https://example.test/it'\"'\"'s'" ]] ||
+[[ $(<"$stream_dir/config") == "--batch-file '$stream_dir/url'"$'\n'"--cookies '$stream_dir/cookies'"$'\n'"--add-headers 'referer:https://example.test/it'\"'\"'s'" ]] ||
   fail "yt-dlp native host passes only known, single-line headers, quoted for yt-dlp" "$(cat "$stream_dir/config")"
 pass "yt-dlp native host passes only known, single-line headers, quoted for yt-dlp"
 
@@ -360,21 +368,144 @@ pass "yt-dlp native host names a stream's file after the page title"
 
 : >"$notify_argv"
 : >"$ytdlp_argv"
-YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
+ytdlp_urls="$TMPDIR/ytdlp-urls"
+YTDLP_ARGV_LOG="$ytdlp_argv" YTDLP_URL_LOG="$ytdlp_urls" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
   YTDLP_UNSUPPORTED="https://example.test/watch" OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
   bash -c '
     source "$1"
     download_url "$2" "$3"
   ' bash "$ROOT/bin/omarchy-chromium-ytdlp-host" "https://example.test/watch" "$stream_payload" >/dev/null 2>&1
 
-grep -qE -- "--no-simulate .*--config-locations [^ ]+/config -o Live: 100%%_night\.%\(ext\)s -- https://user@CDN\.example\.test:8443/v/index\.m3u8\?t=1$" "$ytdlp_argv" ||
-  fail "yt-dlp native host downloads the page's stream when yt-dlp can't read the page" "$(cat "$ytdlp_argv")"
+grep -qE -- "--no-simulate .*--config-locations [^ ]+/config -o Live: 100%%_night\.%\(ext\)s$" "$ytdlp_argv" &&
+  grep -qxF -- "https://user@CDN.example.test:8443/v/index.m3u8?t=1" "$ytdlp_urls" ||
+  fail "yt-dlp native host downloads the page's stream when yt-dlp can't read the page" "$(cat "$ytdlp_argv" "$ytdlp_urls")"
 pass "yt-dlp native host downloads the page's stream when yt-dlp can't read the page"
 
-grep -qF -- "sess=ok" "$ytdlp_argv" &&
-  fail "yt-dlp native host keeps the page's cookies off the command line" "$(cat "$ytdlp_argv")"
-pass "yt-dlp native host keeps the page's cookies off the command line"
+grep -qE -- "sess=ok|index\.m3u8" "$ytdlp_argv" &&
+  fail "yt-dlp native host keeps the stream's URL and cookies off the command line" "$(cat "$ytdlp_argv")"
+pass "yt-dlp native host keeps the stream's URL and cookies off the command line"
 
-grep -qF -- "Download complete Live: 100%_night" "$notify_argv" ||
+download_complete=$(jq -r '."download.complete"' "$ROOT/default/i18n/en/cli.json")
+grep -qF -- "$download_complete Live: 100%_night" "$notify_argv" ||
   fail "yt-dlp native host toasts the page title for a stream" "$(cat "$notify_argv")"
 pass "yt-dlp native host toasts the page title for a stream"
+
+grep -qxF authorized "$ytdlp_urls" &&
+  fail "yt-dlp native host keeps Authorization from a stream that works without it"
+pass "yt-dlp native host keeps Authorization from a stream that works without it"
+
+# A stream that refuses the request without the page's Authorization gets it.
+: >"$notify_argv"
+: >"$ytdlp_argv"
+: >"$ytdlp_urls"
+YTDLP_ARGV_LOG="$ytdlp_argv" YTDLP_URL_LOG="$ytdlp_urls" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
+  YTDLP_NEEDS_AUTHORIZATION=1 YTDLP_UNSUPPORTED="https://example.test/watch" \
+  OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
+  bash -c '
+    source "$1"
+    download_url "$2" "$3"
+  ' bash "$ROOT/bin/omarchy-chromium-ytdlp-host" "https://example.test/watch" "$stream_payload" >/dev/null 2>&1
+
+# Refused once without it, then probed and downloaded with it.
+[[ $(grep -cxF authorized "$ytdlp_urls") == 2 ]] && grep -qF -- "$download_complete Live: 100%_night" "$notify_argv" ||
+  fail "yt-dlp native host retries a refused stream with the page's Authorization" "$(cat "$ytdlp_urls" "$notify_argv")"
+pass "yt-dlp native host retries a refused stream with the page's Authorization"
+
+grep -qF -- "Bearer" "$ytdlp_argv" &&
+  fail "yt-dlp native host keeps Authorization off the command line" "$(cat "$ytdlp_argv")"
+pass "yt-dlp native host keeps Authorization off the command line"
+
+# The extension decides which of a tab's requests is the video. Run it against a
+# stand-in for the browser's APIs, replaying what a page's player would load.
+require_command node
+node - "$ROOT/default/chromium/extensions/yt-dlp/background.js" <<'EOF' || fail "yt-dlp extension picks the stream a tab is playing"
+const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
+const source = fs.readFileSync(process.argv[2], 'utf8');
+
+function browser() {
+  const on = {};
+  const event = (name) => ({ addListener: (listener) => (on[name] = listener) });
+  const stored = {};
+  const b = { video: true, sent: null };
+  let id = 0;
+  const chrome = {
+    webRequest: Object.fromEntries(
+      ['onSendHeaders', 'onHeadersReceived', 'onCompleted', 'onErrorOccurred'].map((n) => [n, event(n)]),
+    ),
+    webNavigation: { onCommitted: event('commit'), onHistoryStateUpdated: event('history') },
+    tabs: { onRemoved: event('removed') },
+    commands: { onCommand: event('command') },
+    action: { onClicked: event('click') },
+    scripting: { executeScript: async () => [{ result: false }, { result: b.video }] },
+    storage: {
+      session: {
+        get: async (key) => (key in stored ? { [key]: structuredClone(stored[key]) } : {}),
+        set: async (items) => void Object.assign(stored, structuredClone(items)),
+        remove: async (key) => void delete stored[key],
+      },
+    },
+    runtime: { sendNativeMessage: (host, message) => (b.sent = message) },
+  };
+  vm.runInNewContext(source, { chrome, URL });
+
+  b.start = (path, cookie = 'c=1') => {
+    const request = { tabId: 1, requestId: ++id, url: `https://cdn.test/${path}`, type: 'xmlhttprequest' };
+    const requestHeaders = [
+      { name: 'Cookie', value: cookie },
+      { name: 'Authorization', value: 'Bearer x' },
+    ];
+    on.onSendHeaders({ ...request, requestHeaders });
+    return () => {
+      on.onHeadersReceived({ ...request, statusCode: 200, responseHeaders: [] });
+      on.onCompleted(request);
+    };
+  };
+  b.load = (path, cookie) => b.start(path, cookie)();
+  b.navigate = () => on.commit({ tabId: 1, frameId: 0 });
+  b.pushState = () => on.history({ tabId: 1, frameId: 0 });
+  b.stream = async () => {
+    b.sent = null;
+    on.click({ id: 1, url: 'https://page.test/', title: 'Page' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return b.sent.stream;
+  };
+  b.path = async () => (await b.stream())?.url.replace('https://cdn.test/', '');
+  return b;
+}
+
+(async () => {
+  let b = browser();
+  b.load('a.m3u8');
+  b.load('a-720.m3u8');
+  assert.equal(await b.path(), 'a.m3u8', 'a variant must not replace the master');
+  b.load('a.m3u8', 'c=2');
+  assert.deepEqual({ ...(await b.stream()).headers }, { cookie: 'c=2', authorization: 'Bearer x' }, 'renewed credentials');
+
+  b.pushState();
+  assert.equal(await b.path(), 'a.m3u8', 'a history update must not lose the playing stream');
+  b.load('a-720.m3u8');
+  assert.equal(await b.path(), 'a.m3u8', 'polling a known variant must not replace the master');
+  b.video = false;
+  assert.equal(await b.path(), undefined, 'a page left without a video has no stream');
+  b.video = true;
+
+  const late = b.start('late.m3u8');
+  b.pushState();
+  late();
+  b.load('b.m3u8');
+  b.load('b-720.m3u8');
+  assert.equal(await b.path(), 'b.m3u8', 'the next video replaces the previous one');
+  b.pushState();
+  b.load('a.m3u8');
+  assert.equal(await b.path(), 'a.m3u8', 'going back to an earlier video finds it again');
+
+  b.navigate();
+  assert.equal(await b.path(), undefined, 'a new page starts over');
+})().catch((error) => {
+  console.error(error.message);
+  process.exit(1);
+});
+EOF
+pass "yt-dlp extension picks the stream a tab is playing"

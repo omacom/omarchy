@@ -120,19 +120,23 @@ config_quote() {
   printf "'%s'" "${1//\'/\'\"\'\"\'}"
 }
 
-# The headers the browser sent for the stream (its cookies among them) reach
-# yt-dlp through private files in $1, never the command line, where any process
-# could read them. Cookies go in a cookie file scoped to the stream's host, as
-# the browser scoped them; yt-dlp deprecates passing them as a header.
+# The stream's URL, which may be signed, and the headers the browser sent for it
+# (its cookies among them) reach yt-dlp through private files in $1, never the
+# command line, where any process could read them. Cookies go in a cookie file
+# scoped to the stream's host, as the browser scoped them; yt-dlp deprecates
+# passing them as a header.
+# Authorization goes along only when $4 asks for it: yt-dlp sends a header to
+# every host the manifest names, so the token would reach the stream's CDNs too.
 write_stream_config() {
-  local dir=$1 payload=$2 stream_url=$3 config=$1/config cookies=$1/cookies
+  local dir=$1 payload=$2 stream_url=$3 authorize=${4:-} config=$1/config cookies=$1/cookies
   local name value host secure="FALSE" pair cookie_name
 
   [[ $stream_url =~ ^(https?)://([^/?#@]*@)?([^/?#:]+) ]] || return 1
   host=${BASH_REMATCH[3],,}
   [[ ${BASH_REMATCH[1]} == "https" ]] && secure="TRUE"
 
-  : >"$config"
+  printf '%s\n' "$stream_url" >"$dir/url"
+  printf -- '--batch-file %s\n' "$(config_quote "$dir/url")" >"$config"
   while IFS= read -r -d '' name && IFS= read -r -d '' value; do
     [[ -n $value && $value != *[[:cntrl:]]* ]] || continue
     case ${name,,} in
@@ -148,10 +152,15 @@ write_stream_config() {
       printf -- '--cookies %s\n' "$(config_quote "$cookies")" >>"$config"
       ;;
     authorization | referer | origin | user-agent)
+      [[ ${name,,} != "authorization" || -n $authorize ]] || continue
       printf -- '--add-headers %s\n' "$(config_quote "$name:$value")" >>"$config"
       ;;
     esac
   done < <(jq -j '.stream.headers // {} | objects | to_entries[] | select(.value | type == "string") | .key, "\u0000", .value, "\u0000"' 2>/dev/null <<<"$payload")
+}
+
+has_authorization() {
+  jq -e '.stream.headers.authorization? | strings | length > 0' >/dev/null 2>&1 <<<"$1"
 }
 
 # Drive the Quickshell OSD — a single overlay that updates in place (like the
@@ -201,7 +210,7 @@ download_url() {
       trap "rm -rf -- $(printf '%q' "$config")" EXIT
       if write_stream_config "$config" "$payload" "$stream_url"; then
         page_title=$(stream_name "$(parse_title "$payload")")
-        source=(--config-locations "$config/config" -o "${page_title//%/%%}.%(ext)s" -- "$stream_url")
+        source=(--config-locations "$config/config" -o "${page_title//%/%%}.%(ext)s")
       else
         config=""
       fi
@@ -209,7 +218,11 @@ download_url() {
 
     # The page's refusal is the reason to show: the stream's could carry the
     # stream URL and its tokens.
-    if [[ -z $config ]] || ! probe "${source[@]}" >/dev/null; then
+    # Only a stream that is refused without the page's Authorization gets it.
+    if [[ -z $config ]] || ! { probe "${source[@]}" >/dev/null ||
+      { has_authorization "$payload" &&
+        write_stream_config "$config" "$payload" "$stream_url" authorize &&
+        probe "${source[@]}" >/dev/null; }; }; then
       err=$(last_error "$err")
       ((${#err} > 200)) && err="${err:0:200}…" # keep the toast readable
       omarchy-notification-send -u critical -g 󰅖 "$(omarchy-i18n download.none)" "${err:-$url}"

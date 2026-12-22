@@ -16,6 +16,9 @@ const MANIFEST_PATH = /\.(m3u8|mpd)$/i;
 // Only these reach the host; everything else the browser sent stays here.
 const FORWARDED_HEADERS = ['cookie', 'authorization', 'referer', 'origin', 'user-agent'];
 
+// How many of a stream's variant playlists to remember per tab.
+const MAX_OTHERS = 50;
+
 const WATCHED = { urls: ['<all_urls>'], types: ['media', 'xmlhttprequest', 'other'] };
 
 // Request headers by requestId, held until the request finishes. A redirect
@@ -24,7 +27,7 @@ const pendingHeaders = new Map();
 
 // Each navigation in a tab, including a single-page app moving to another
 // video, starts a new generation. A request that began in an earlier one
-// belongs to the previous video and must not fill the cleared slot.
+// belongs to the previous video and must not be taken for the new one's.
 const generations = new Map();
 
 // Storage writes are chained so two streams that start together can't both
@@ -40,9 +43,25 @@ function tabKey(tabId) {
   return `tab:${tabId}`;
 }
 
-function forget(tabId) {
+function nextGeneration(tabId) {
   generations.set(tabId, (generations.get(tabId) || 0) + 1);
+}
+
+function forget(tabId) {
+  nextGeneration(tabId);
   return serially(() => chrome.storage.session.remove(tabKey(tabId)));
+}
+
+// A history update may be a single-page app moving to another video, or the same
+// video playing on while the page changes a timestamp or opens a sidebar. Keep
+// the stream, but let the next one the tab hasn't loaded before replace it.
+function doubt(tabId) {
+  nextGeneration(tabId);
+  const key = tabKey(tabId);
+  return serially(async () => {
+    const seen = (await chrome.storage.session.get(key))[key];
+    if (seen) await chrome.storage.session.set({ [key]: { ...seen, doubted: true } });
+  });
 }
 
 function header(headers, name) {
@@ -104,11 +123,23 @@ chrome.webRequest.onHeadersReceived.addListener(
     const key = tabKey(details.tabId);
     serially(async () => {
       if (pending.generation !== (generations.get(details.tabId) || 0)) return;
-      const seen = (await chrome.storage.session.get(key))[key] || {};
+      let seen = (await chrome.storage.session.get(key))[key] || {};
+      const others = seen.others || [];
       // The first manifest is the master playlist; later ones are its variants.
       // The same one fetched again carries the player's renewed credentials.
-      if (seen[kind] && seen[kind].url !== details.url) return;
+      if (seen[kind] && seen[kind].url !== details.url) {
+        // A live player polls its variant playlists all along.
+        if (others.includes(details.url)) return;
+        if (!seen.doubted) {
+          seen.others = [...others, details.url].slice(-MAX_OTHERS);
+          await chrome.storage.session.set({ [key]: seen });
+          return;
+        }
+      }
+      // Any other stream first loaded after a history update is a new video's.
+      if (seen.doubted && seen[kind]?.url !== details.url) seen = {};
       seen[kind] = { url: details.url, headers: pending.headers };
+      delete seen.doubted;
       await chrome.storage.session.set({ [key]: seen });
     });
   },
@@ -122,13 +153,13 @@ for (const event of [chrome.webRequest.onCompleted, chrome.webRequest.onErrorOcc
   }, WATCHED);
 }
 
-// A new page, or a single-page app moving to another video, starts over.
+// A new page starts over.
 chrome.webNavigation.onCommitted.addListener((details) => {
   if (details.frameId === 0) forget(details.tabId);
 });
 
 chrome.webNavigation.onHistoryStateUpdated.addListener((details) => {
-  if (details.frameId === 0) forget(details.tabId);
+  if (details.frameId === 0) doubt(details.tabId);
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
@@ -136,11 +167,22 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   generations.delete(tabId);
 });
 
+// Whether the page still has a video loaded, in any frame.
+async function hasVideo(tabId) {
+  const results = await chrome.scripting.executeScript({
+    target: { tabId, allFrames: true },
+    func: () => [...document.querySelectorAll('video')].some((video) => video.readyState > 0),
+  });
+  return results.some((frame) => frame.result);
+}
+
 async function streamFor(tabId) {
   if (tabId === undefined) return null;
   await queue;
   const key = tabKey(tabId);
   const seen = (await chrome.storage.session.get(key))[key] || {};
+  // A single-page app may have left the video for a page without one.
+  if (seen.doubted && !(await hasVideo(tabId))) return null;
   return seen.manifest || seen.file || null;
 }
 
