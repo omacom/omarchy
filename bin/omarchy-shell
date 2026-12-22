@@ -16,9 +16,9 @@ fail() {
   exit 1
 }
 
-# A toggle that could not act answers "unknown"; unlike summon, that fails.
+# The qs client can print startup diagnostics before its one-line reply.
 fail_unknown_toggle() {
-  [[ $1 == "shell" && $2 == "toggle" && $output == "unknown" ]] && fail "unknown plugin: ${3:-}"
+  [[ $1 == "shell" && $2 == "toggle" && ${output##*$'\n'} == "unknown" ]] && fail "unknown plugin: ${3:-}"
 }
 
 if (( $# == 0 )) || [[ $1 == "-h" || $1 == "--help" ]]; then
