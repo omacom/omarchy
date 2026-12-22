@@ -62,6 +62,16 @@ elif omarchy-hw-nvidia; then
 options nvidia_drm modeset=1
 EOF
 
+  # NVIDIA leaves S0ix power management disabled by default; enabling it on
+  # GSP-capable (Turing+) laptops that suspend via s2idle lets the dGPU enter
+  # S0ix VRAM self-refresh / power-off when VRAM is allocated at suspend time.
+  if (( has_gsp )) && omarchy-battery-present &&
+    [[ -r /sys/power/mem_sleep && $(</sys/power/mem_sleep) == *"[s2idle]"* ]]; then
+    cat >> /etc/modprobe.d/nvidia.conf <<'EOF'
+options nvidia NVreg_EnableS0ixPowerManagement=1
+EOF
+  fi
+
   # Configure mkinitcpio for early loading
   mkdir -p /etc/mkinitcpio.conf.d
   cat > /etc/mkinitcpio.conf.d/nvidia.conf <<'EOF'
