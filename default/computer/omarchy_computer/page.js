@@ -2,7 +2,8 @@
 // lists them, and finds, aims at and fills them for `omarchy agent browser`. Numbers live on the elements, so a
 // control keeps its number for as long as the page keeps it, and a new one gets the next.
 (() => {
-  if (window.__omarchy) return
+  // A page Back restores from the cache keeps its script, and carries on from the tab's latest number too.
+  if (window.__omarchy) return window.__omarchy.after(window.__omarchyBase || 0)
   const state = { top: window.__omarchyBase || 0, elements: new Map() }
   const CONTROLS = [
     "a[href]", "button", "input:not([type=hidden])", "select", "textarea", "summary", "[contenteditable='']",
@@ -81,7 +82,8 @@
     if (t === "input" && ["checkbox", "radio", "submit", "button", "reset", "image"].includes(el.type)) return undefined
     if (t === "input" || t === "textarea") return secret(el) ? (el.value ? "••••" : "") : cut(el.value, 200)
     if (el.isContentEditable) return secret(el) ? (clean(el.innerText) ? "••••" : "") : cut(clean(el.innerText), 200)
-    return el.getAttribute("aria-valuenow") ?? undefined
+    const now = el.getAttribute("aria-valuenow")
+    return now === null ? undefined : secret(el) ? "••••" : now
   }
 
   const active = () => {
@@ -92,14 +94,15 @@
 
   const states = el => {
     const s = []
+    const disabled = el.matches(":disabled") || el.getAttribute("aria-disabled") === "true"
     if (el === active()) s.push("focused")
-    if (el.disabled || el.getAttribute("aria-disabled") === "true") s.push("disabled")
+    if (disabled) s.push("disabled")
     if (el.checked || el.getAttribute("aria-checked") === "true") s.push("checked")
     const expanded = el.getAttribute("aria-expanded")
     if (expanded === "true") s.push("expanded")
     if (expanded === "false") s.push("collapsed")
     if (el.getAttribute("aria-selected") === "true") s.push("selected")
-    if (typed(el) && !el.readOnly && !el.disabled) s.push("editable")
+    if (typed(el) && !el.readOnly && !disabled) s.push("editable")
     if (secret(el)) s.push("secret")
     return s
   }
@@ -120,8 +123,8 @@
   }
 
   const number = el => {
-    if (!el.__omarchyN) {
-      el.__omarchyN = ++state.top
+    if (!el.__omarchyN) el.__omarchyN = ++state.top
+    if (!state.elements.has(el.__omarchyN)) {
       state.elements.set(el.__omarchyN, new WeakRef(el))
     }
     return el.__omarchyN
@@ -158,10 +161,57 @@
     return false
   }
 
+  const DIALOG = "dialog, [role=dialog], [role=alertdialog]"
+  const commitment = el => {
+    const form = el.form || el.closest("form")
+    const container = el.closest(`${DIALOG}, form, tr, [role=row]`)
+    const fields = new Set([...(form?.elements || []), ...(container ? controls(container) : [el])])
+    const values = []
+    for (const field of fields) {
+      if (secret(field) || field.matches("input[type=hidden], input[type=file]")) continue
+      if (field.matches("input[type=checkbox], input[type=radio]")) {
+        values.push([number(field), field.value, field.checked])
+      } else if (tag(field) === "select") {
+        values.push([number(field), [...field.selectedOptions].map(o => o.value)])
+      } else if (typed(field)) {
+        values.push([number(field), field.value ?? field.getAttribute("aria-valuenow") ?? field.textContent])
+      }
+    }
+    const action = (el.hasAttribute("formaction") ? el.formAction : form?.action) || el.closest("a[href]")?.href || ""
+    return { name: name(el), role: role(el), scope: container ? number(container) : null, action, values,
+             text: cut(clean(container?.innerText), 2000), url: location.href, title: document.title }
+  }
+
   window.__omarchy = {
+    commitment(n) {
+      const el = element(n)
+      if (!el) return null
+      return commitment(el)
+    },
+    keyTarget(enter) {
+      const focused = active()
+      if (!focused) return { name: "", buttons: [], url: location.href, title: document.title }
+      let target = focused.closest(CONTROLS) || focused
+      const form = focused.form || focused.closest("form")
+      const dialog = focused.closest(DIALOG)
+      const buttons = []
+      if (enter && typed(focused)) {
+        const submit = [...(form?.elements || [])].find(el => ["submit", "image"].includes(el.type) && !el.matches(":disabled"))
+        if (submit) target = submit
+        if (dialog) {
+          for (const el of controls(dialog)) {
+            if (role(el) === "button" && box(el) && !el.matches(":disabled, [aria-disabled=true]")) {
+              buttons.push([number(el), name(el)])
+            }
+          }
+        }
+      }
+      return { n: number(target), focused: number(focused), buttons, ...commitment(target) }
+    },
     page: () => ({ title: document.title, url: location.href }),
 
     top: () => state.top,
+    after: n => { state.top = Math.max(state.top, n) },
 
     // The controls in view, or with all, find or role, the whole page's that match.
     // shown: false for a listing kept to compare against, which the agent is not shown.
@@ -256,9 +306,10 @@
     },
 
     // A select is set by the text of one of its options; everything else is typed into.
-    choose: (n, text) => {
+    choose: (n, text, inspect = false, expected = null) => {
       const el = element(n)
-      if (!el || tag(el) !== "select") return null
+      if (!el || tag(el) !== "select") return expected ? { changed: true } : null
+      if (expected && (!box(el) || el.matches(":disabled, [aria-disabled=true]") || secret(el))) return { changed: true }
       const all = [...el.options], options = all.filter(o => !o.matches(":disabled"))  // a disabled group's too
       const wanted = text.toLowerCase(), said = o => clean(o.label).toLowerCase()
       const listed = options.map(o => clean(o.label)).slice(0, 30)
@@ -267,6 +318,11 @@
       const near = exact.length ? exact.filter(o => options.includes(o)) : options.filter(o => said(o).includes(wanted))
       if (exact.length && !near.length) return { disabled: clean(exact[0].label), options: listed }
       if (near.length !== 1) return { options: listed }
+      const choice = { control: name(el), label: clean(near[0].label), index: near[0].index, value: near[0].value }
+      if (inspect) return { choice }
+      if (expected && (expected.control !== choice.control || expected.index !== choice.index
+          || expected.label !== choice.label || expected.value !== choice.value))
+        return { changed: true }
       el.selectedIndex = near[0].index  // by index: two options can share a value
       el.dispatchEvent(new Event("input", { bubbles: true }))
       el.dispatchEvent(new Event("change", { bubbles: true }))

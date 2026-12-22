@@ -938,8 +938,7 @@
     "title": "Atosaigh"
   },
   "update.hardware": {
-    "label": "Crua-earraí",
-    "title": "Atosaigh"
+    "label": "Crua-earraí"
   },
   "update.firmware": {
     "label": "Dochtearraí"
@@ -1530,7 +1529,7 @@
     "description": "Stad gníomhaire SSH gcr, ionas go n-úsáidfidh SSH ceann a shocraigh tú féin"
   },
   "appearance.voice-effect": {
-    "label": "Éifeacht Gutha"
+    "label": "Éifeacht Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Ribíní Armónacha"
@@ -1539,7 +1538,7 @@
     "label": "Hala Éiclipse"
   },
   "setup.default.voice": {
-    "label": "Guth",
+    "label": "Omavoice",
     "title": "Guth Réamhshocraithe"
   },
   "setup.default.voice.woman": {
@@ -1552,6 +1551,19 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Inchinn Ghutha"
+    "label": "Inchinn Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Suiteáil Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Tiúnadh RAM",
+    "description": "Aththiúin zram, aisghabháil agus cuimhne GPU don RAM suiteáilte"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }
