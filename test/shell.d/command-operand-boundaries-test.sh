@@ -216,6 +216,24 @@ setsid_argv=$(<"$setsid_calls")
   fail "launch-editor separates a graphical editor path from editor options" "$setsid_argv"
 pass "launch-editor separates a graphical editor path from editor options"
 
+# The same graphical editor must run directly (not detached) when --inline,
+# so $EDITOR callers such as git commit wait for the edit to be saved.
+cat >"$mock_bin/code" <<'STUB'
+#!/bin/bash
+
+: "${OMARCHY_TEST_EDITOR_CALLS:?}"
+printf '<code>\n' >"$OMARCHY_TEST_EDITOR_CALLS"
+printf '<%s>\n' "$@" >>"$OMARCHY_TEST_EDITOR_CALLS"
+STUB
+chmod +x "$mock_bin/code"
+
+HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_EDITOR_CALLS="$editor_calls" \
+  "$ROOT/bin/omarchy-launch-editor" --inline -cquit
+editor_argv=$(<"$editor_calls")
+[[ $editor_argv == $'<code>\n<-->\n<-cquit>' ]] ||
+  fail "launch-editor runs a graphical editor inline for \$EDITOR" "$editor_argv"
+pass "launch-editor runs a graphical editor inline for \$EDITOR"
+
 # Plain, the default without a saved choice, runs inline for $EDITOR so the
 # caller waits for its window, and falls back to Neovim without a display.
 rm -f "$fake_home/.local/state/omarchy/defaults/editor"

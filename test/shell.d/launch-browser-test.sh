@@ -75,6 +75,14 @@ cat >"$mock_bin/omarchy-hyprland-focus-app" <<'SH'
 #!/bin/bash
 printf '%s\n' "$1" >"$OMARCHY_TEST_BROWSER_FOCUS"
 SH
+# omarchy-launch-webapp now uses `setsid -f`, which forks and returns before
+# the child writes the launch log. A synchronous setsid double (strip -f,
+# then exec) makes the reads of that log deterministic.
+cat >"$mock_bin/setsid" <<'SH'
+#!/bin/bash
+[[ ${1:-} == -f || ${1:-} == --fork ]] && shift
+exec "$@"
+SH
 chmod +x "$mock_bin"/*
 
 launch_log="$test_tmp/launch"

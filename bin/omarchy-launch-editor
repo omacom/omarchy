@@ -51,6 +51,12 @@ nvim | vim | vi | nano | micro | hx | helix | fresh)
   fi
   ;;
 *)
-  exec setsid -f omarchy-launch-app -- "$editor" -- "$@"
+  # --inline (the default $EDITOR) must wait for the edit, so run the
+  # editor directly; only ordinary launches detach.
+  if [[ $inline == "true" ]]; then
+    exec "$editor" -- "$@"
+  else
+    exec setsid -f omarchy-launch-app -- "$editor" -- "$@"
+  fi
   ;;
 esac

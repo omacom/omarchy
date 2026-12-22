@@ -84,7 +84,15 @@ cat >"$test_tmp/bin/omarchy-launch-tui" <<STUB
 #!/bin/bash
 printf '%s\0' "\$@" >"$test_tmp/tui-argv"
 STUB
-chmod +x "$test_tmp/bin/hyprctl" "$test_tmp/bin/omarchy-launch-webapp" "$test_tmp/bin/omarchy-launch-tui"
+# omarchy-launch-or-focus now uses `setsid -f`, which forks and returns
+# before the child writes its output file. A synchronous setsid double
+# (strip -f, then exec) makes these reads deterministic.
+cat >"$test_tmp/bin/setsid" <<'STUB'
+#!/bin/bash
+[[ ${1:-} == -f || ${1:-} == --fork ]] && shift
+exec "$@"
+STUB
+chmod +x "$test_tmp/bin/hyprctl" "$test_tmp/bin/omarchy-launch-webapp" "$test_tmp/bin/omarchy-launch-tui" "$test_tmp/bin/setsid"
 
 marker="$test_tmp/injected"
 PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
