@@ -1138,6 +1138,24 @@ pass "signing in does not install desktop apps"
     fail "a session running as the Codex primary blocks replacing its login"
   fi
   kill "$session"; wait "$session" 2>/dev/null || true
+  # One started under another HOME signs in there, so it holds nothing back.
+  mkdir -p "$test_tmp/elsewhere"
+  HOME="$test_tmp/elsewhere" codex --hold >/dev/null 2>&1 &
+  session=$!
+  STATE="$ROOT/bin/omarchy-agent-account-state" SESSION=$session python3 - <<'PY' || fail "a Codex session under another HOME isn't the primary's"
+import importlib.machinery, importlib.util, os, time
+loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
+spec = importlib.util.spec_from_loader(loader.name, loader)
+state = importlib.util.module_from_spec(spec)
+loader.exec_module(state)
+session = int(os.environ["SESSION"])
+for _ in range(100):
+  if any(arg.endswith(b"/codex") for arg in open(f"/proc/{session}/cmdline", "rb").read().split(b"\0")[:2]):
+    break
+  time.sleep(0.05)
+assert session not in state.primary_users("codex"), "a session under another HOME counts as the primary's"
+PY
+  kill "$session"; wait "$session" 2>/dev/null || true
 
   # A registry that can't be saved leaves the next primary's login in its own
   # home as well, so trying again still finds it.

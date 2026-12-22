@@ -687,7 +687,8 @@ def home_users(provider: str, home: Path) -> list[int]:
 # found by the program they run instead.
 def primary_users(provider: str) -> list[int]:
   wanted = f"{PROVIDERS[provider]['home_env']}=".encode()
-  # Every process has a HOME: an agy uses the seated sign-in when it's ours.
+  # Every process has a HOME: without its own home variable, a CLI uses the
+  # default sign-in under it, which is the primary's only when it's ours.
   own_home = f"HOME={Path.home()}".encode()
   users = []
   for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
@@ -701,10 +702,10 @@ def primary_users(provider: str) -> list[int]:
       continue
     if not any(arg and Path(arg.decode(errors="replace")).stem == provider for arg in args):
       continue
-    if provider == "agy":
-      if any(entry.startswith(wanted) and entry != own_home for entry in entries):
-        continue
-    elif any(entry.startswith(wanted) and len(entry) > len(wanted) for entry in entries):
+    # A CLI started under another HOME reads that home's sign-in, not ours.
+    if any(entry.startswith(b"HOME=") and entry != own_home for entry in entries):
+      continue
+    if provider != "agy" and any(entry.startswith(wanted) and len(entry) > len(wanted) for entry in entries):
       continue
     users.append(pid)
   return users
