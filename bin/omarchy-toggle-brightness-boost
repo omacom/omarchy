@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle brightening the laptop panel past full backlight
+
+# nf-md-brightness_7, escaped so this file reads without a Nerd Font.
+readonly BRIGHTNESS_GLYPH=$'\U000f00e0'
+
+omarchy-toggle brightness-boost
+
+if omarchy-toggle-enabled brightness-boost; then
+  omarchy-notification-send -g "$BRIGHTNESS_GLYPH" "$(omarchy-i18n brightness.boostEnabled)"
+else
+  omarchy-brightness-display-boost reset
+  omarchy-notification-send -g "$BRIGHTNESS_GLYPH" "$(omarchy-i18n brightness.boostDisabled)"
+fi
