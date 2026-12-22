@@ -49,6 +49,12 @@ pass "power profile stores and applies AC preference"
 [[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "power profile restores AC preference"
 pass "power profile restores AC preference"
 
+if ON_BATTERY=0 POWERPROFILES_LOG="$tmp_dir/rejected-calls" "$ROOT/bin/omarchy-powerprofiles-set" ac "performance balanced" 2>/dev/null; then
+  fail "active preference rejects multiple profile names"
+fi
+[[ ! -e $tmp_dir/rejected-calls ]] || fail "invalid active preference does not reach powerprofilesctl set"
+pass "invalid active preference is rejected before applying"
+
 if POWERPROFILES_SET_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac performance; then
   fail "power profile reports a failed selection"
 fi
