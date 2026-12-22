@@ -831,7 +831,10 @@ ln -s omarchy-bluetooth-power "$stage/bin/omarchy-bluetooth"
 : >"$stage/bluez-events"
 echo unblocked >"$stage/rfkill"
 
-output=$(HOME="$stage/home" OMARCHY_PATH="$ROOT" PATH="$stage/bin:$PATH" BT_TEST_DIR="$stage" \
+printf 'en\n' >"$stage/language"
+turned_off_text=$(jq -er '."bluetooth.turnedOff" | strings | select(length > 0)' "$ROOT/default/i18n/en/shell.json")
+output=$(HOME="$stage/home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$stage/language" \
+  PATH="$stage/bin:$PATH" BT_TEST_DIR="$stage" BT_TEST_TURNED_OFF="$turned_off_text" \
   timeout 30 quickshell -p "$stage" --no-color 2>&1) || fail "bluetooth radio-off fixture exits cleanly" "$output"
 [[ $output == *"RESULT pass"* ]] || fail "bluetooth radio-off runtime assertions pass" "$output"
 if rg -q 'RESULT fail|ReferenceError|TypeError|Error:|Unable to assign|Binding loop' <<< "$output"; then

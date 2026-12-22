@@ -9,6 +9,7 @@ ShellRoot {
   id: test
   property bool failed: false
   property int hides: 0
+  readonly property string turnedOffText: Quickshell.env("BT_TEST_TURNED_OFF")
   function check(ok, message) {
     if (!ok) {
       failed = true
@@ -76,7 +77,7 @@ ShellRoot {
   function blockedChecks() {
     check(hides === 0, "turning off outside the panel never hides the widget (hid " + hides + " times)")
     check(panel.visible && panel.icon === "󰂲", "blocked radio shows the off icon")
-    check(panel.heroStatusText === "Turned Off", "blocked radio reads as turned off, not as no adapter")
+    check(panel.heroStatusText === turnedOffText, "blocked radio reads as turned off, not as no adapter")
     panel.toggleBluetooth()
     after(adapterReturns)
   }
@@ -128,7 +129,7 @@ ShellRoot {
   }
 
   function startupChecks() {
-    check(panel.visible && panel.heroStatusText === "Turned Off", "radio already blocked at startup shows the off widget")
+    check(panel.visible && panel.heroStatusText === turnedOffText, "radio already blocked at startup shows the off widget")
     test.runCli("stop-bluez", function() { test.after(test.stoppedServiceChecks) })
   }
 
@@ -139,7 +140,7 @@ ShellRoot {
   }
 
   function restartedServiceChecks() {
-    check(panel.visible && panel.heroStatusText === "Turned Off", "restarting BlueZ reveals the still-blocked radio")
+    check(panel.visible && panel.heroStatusText === turnedOffText, "restarting BlueZ reveals the still-blocked radio")
     // A dongle unplugged while off: its rfkill switch goes with it, and the
     // adapter was already gone, so only the switch event says so.
     test.runCli("unplug", function() { test.after(test.unplugChecks) })
