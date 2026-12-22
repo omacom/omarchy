@@ -48,6 +48,9 @@ restore_moved() {
       echo "Putting back missing running-kernel modules:"
       sudo rsync -rlt --ignore-existing --omit-dir-times -- "$replaced$path/" "$path/" ||
         printf 'Some modules could not be restored from %s\n' "$replaced$path" >&2
+      # The retry may have indexed the new tree before the missing modules came back.
+      sudo depmod -m "$modules_root" "${path##*/}" ||
+        printf 'Could not rebuild module indexes for %s\n' "$path" >&2
     elif [[ ! -e $path && ! -L $path ]] && [[ -e $replaced$path || -L $replaced$path ]]; then
       restorable+=("$path")
     fi

@@ -445,11 +445,11 @@ pass "a failed retry restores the running-kernel modules tree"
 
 setup_running_modules
 write_report linux "$running_modules/modules.dep"
-if RETRY_FAILS=1 RETRY_INSTALLS="$running_modules/modules.dep" run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+if RETRY_FAILS=1 RETRY_INSTALLS="$running_modules/kernel/extra.ko" run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
   fail "a partial retry with quarantined modules reports success"
 fi
-grep -qx "packaged" "$running_modules/modules.dep" || fail "the partial retry's new file was overwritten"
-grep -qx "extra" "$running_modules/kernel/extra.ko" || fail "the partial retry left a running-kernel module in quarantine"
+grep -qx "packaged" "$running_modules/kernel/extra.ko" || fail "the partial retry's new file was overwritten"
+grep -qx "unlisted" "$running_modules/kernel/unlisted.ko" || fail "the partial retry left a running-kernel module in quarantine"
 pass "a partial retry restores missing modules and keeps files already installed"
 
 # A platform whose boot package owns files no package does vouches for a
