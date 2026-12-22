@@ -465,7 +465,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'announce', 'speakNow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
@@ -481,6 +481,7 @@ function newCapacityScope() {
   const s = {
     toasts, refs: {}, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
     maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, layoutRevision: 0,
+    spoken: [], unspoken: [], speakSoon: { running: false, start() {} }, announced: text => s.spoken.push(text), I18n: { t: key => key }, shell: { sessionLocked: false },
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
     held: [], doNotDisturb: false,
@@ -1014,6 +1015,40 @@ for (const held of [true, false]) { // A cancelled pending card frees exactly on
   s.drainCallLater()
   assert.deepEqual(summaries(s.toasts.rows), ['Update after release'])
 }
+
+{ // A screen reader hears a card once, as it finally reads, and nothing over the lock or put back by a restart.
+  const s = newCapacityScope()
+  const held = s.fakeNotification(1, 'Held')
+  s.pointerHolding = true
+  s.handleNotification(held)
+  held.replace({ summary: 'Held update' })
+  s.drainCallLater()
+  assert.deepEqual(s.spoken, [])
+  s.pointerHolding = false
+  s.releaseHeld()
+  s.drainCallLater()
+  held.replace({ summary: 'Shown update' })
+  s.admit(s.fakeNotification(2, 'Together'))
+  s.speakNow(true)
+  assert.equal(s.spoken.length, 1)
+  assert.match(s.spoken[0], /Held update.*Together/)
+  s.admit(s.fakeNotification(3, 'Another locker holds the screen'))
+  s.speakNow(false)
+  s.admit(s.fakeNotification(4, 'This shell is locking it'))
+  s.shell.sessionLocked = true
+  s.speakNow(true)
+  s.shell.sessionLocked = false
+  s.restoreRows([{ key: 'before', app: 'Mail', summary: 'Heard before' }], false)
+  s.drainCallLater()
+  s.speakNow(true)
+  assert.equal(s.toasts.count, 5)
+  assert.equal(s.spoken.length, 1)
+}
+
+// What is read out: the sender unless it is unnamed, no glyphs, and markup as the words it draws.
+assert.equal(Delivery.spoken(snap({ appName: 'Signal', summary: 'Sam', body: 'Are you <b>coming</b>? 3 &lt; 5' })), 'Signal. Sam. Are you coming ? 3 < 5')
+assert.equal(Delivery.spoken(snap({ appName: 'omarchy-action', summary: '\u{f009a}  Saved', body: '' })), 'Saved')
+assert.equal(Delivery.spoken(snap({ appName: 'Slack', summary: 'Slack', body: 'Ready?' })), 'Slack. Ready?')
 
 { // Sender withdrawal cancels pending cards but leaves an already visible snapshot intact.
   const s = newCapacityScope()
