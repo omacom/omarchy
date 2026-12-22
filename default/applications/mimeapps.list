@@ -100,3 +100,4 @@ application/x-desktop=omarchy-launch-editor.desktop
 text/x-systemd-unit=omarchy-launch-editor.desktop
 inode/x-empty=omarchy-launch-editor.desktop
 application/x-empty=omarchy-launch-editor.desktop
+application/x-zerosize=omarchy-launch-editor.desktop
