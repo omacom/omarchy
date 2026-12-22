@@ -92,8 +92,10 @@ hdl() {
   # Run ai in the right pane
   herdr pane run "$ai_pane" "$ai" >/dev/null
 
-  # Run nvim in the left pane
-  herdr pane run "$editor_pane" "$EDITOR ." >/dev/null
+  # Run editor in the left pane
+  local editor_cmd="${EDITOR:-omarchy-launch-editor --terminal}"
+  [[ $editor_cmd == "omarchy-launch-editor --inline" ]] && editor_cmd="omarchy-launch-editor --terminal"
+  herdr pane run "$editor_pane" "$editor_cmd ." >/dev/null
 }
 
 # Create a Herdr Dev Square layout with editor, diff watch, terminal, and opencode
@@ -121,7 +123,10 @@ hds() {
   diff_pane=$(_herdr_split "$editor_pane" right 0.5 "$current_dir")
   opencode_pane=$(_herdr_split "$terminal_pane" right 0.5 "$current_dir")
 
-  herdr pane run "$editor_pane" "nvim ." >/dev/null
+  local editor_cmd="${EDITOR:-omarchy-launch-editor --terminal}"
+  [[ $editor_cmd == "omarchy-launch-editor --inline" ]] && editor_cmd="omarchy-launch-editor --terminal"
+
+  herdr pane run "$editor_pane" "$editor_cmd ." >/dev/null
   herdr pane run "$diff_pane" "hunk diff --watch" >/dev/null
   herdr pane run "$opencode_pane" "opencode" >/dev/null
 }
