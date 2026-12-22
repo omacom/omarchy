@@ -140,6 +140,7 @@ for setup_command in \
   omarchy-install-chromium-ytdlp \
   omarchy-install-video-decode \
   omarchy-install-camera \
+  omarchy-apply-1password-browsers \
   omarchy-theme-set-browser; do
   ln -s omarchy-test-setup-call "$mock_bin/$setup_command"
 done
@@ -294,6 +295,7 @@ grep -Fxq 'sudo:find /opt/zen-browser/distribution -mindepth 1 -maxdepth 1 ! -us
   fail "Zen browser installer drops non-root files from its distribution directory"
 grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/policies.json /opt/zen-browser/distribution/policies.json" "$setup_log" ||
   fail "Zen browser installer copies policies.json without following a destination symlink"
+grep -Fxq 'omarchy-apply-1password-browsers:' "$setup_log" || fail "Zen browser installer lets 1Password connect to Zen"
 [[ -e $installed_dir/zen-browser ]] || fail "Zen browser installer marks zen-browser installed"
 pass "Zen browser installer restores the complete Omarchy setup"
 
