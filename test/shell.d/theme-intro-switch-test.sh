@@ -198,6 +198,11 @@ TEST_OLD_SHELL=true set_background "$sky"
 grep -Fxq "shell: -q background set $sky" "$log" || fail "without the shell's switch the background is set directly"
 pass "background changes go to the shell, or straight to the link without it"
 
+touch "$test_tmp/-sky.png"
+(cd "$test_tmp" && set_background -sky.png)
+grep -Fxq "shell: shell switchBackground $test_tmp/-sky.png " "$log" || fail "the shell receives the resolved path of a dash-prefixed background" "$(cat "$log")"
+pass "background set accepts a filename starting with a dash"
+
 # A theme switch repoints the background too, so a background change waits
 # for one still holding the theme selection lock.
 release="$test_tmp/theme-lock-release"
@@ -260,15 +265,3 @@ read_monotonic_ms
 elapsed_ms=$((REPLY - start))
 (( elapsed_ms < 2000 )) || fail "captured theme switch does not wait 3s for snapshot cleanup (${elapsed_ms}ms)"
 pass "captured theme switch closes stdio on background snapshot cleanup (${elapsed_ms}ms)"
-
-(
-  cd "$test_tmp"
-  touch ./-sky.png
-  export XDG_RUNTIME_DIR="$test_tmp"
-  flock() { :; }
-  omarchy-theme-bg-boot-intro() { :; }
-  omarchy-shell() { echo ok; }
-  export -f flock omarchy-theme-bg-boot-intro omarchy-shell
-  bash "$ROOT/bin/omarchy-theme-bg-set" -sky.png
-) || fail "background set accepts a filename starting with a dash"
-pass "background set accepts a filename starting with a dash"
