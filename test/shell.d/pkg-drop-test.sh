@@ -54,6 +54,21 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
 fi
 pass "package removal propagates transaction failures"
 
+dropbox_bin="$test_tmp/dropbox-bin"
+mkdir -p "$dropbox_bin"
+ln -s /usr/bin/true "$dropbox_bin/dropbox-cli"
+ln -s /usr/bin/true "$dropbox_bin/omarchy-plugin-disable"
+printf '#!/bin/bash\nexit 1\n' >"$dropbox_bin/omarchy-pkg-drop"
+printf '#!/bin/bash\ntouch "$TEST_TMP/indicator-queried"\n' >"$dropbox_bin/pacman"
+chmod +x "$dropbox_bin/omarchy-pkg-drop" "$dropbox_bin/pacman"
+
+dropbox_status=0
+PATH="$dropbox_bin:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-remove-service-dropbox" \
+  >"$test_tmp/dropbox-output" 2>&1 || dropbox_status=$?
+(( dropbox_status == 1 )) || fail "Dropbox removal reports the failed package transaction" "$(<"$test_tmp/dropbox-output")"
+[[ ! -e $test_tmp/indicator-queried ]] || fail "Dropbox removal skips indicator cleanup after a failed package transaction"
+pass "Dropbox removal fails without attempting indicator cleanup when the package transaction fails"
+
 # omarchy-pkg-add queues packages when OMARCHY_PKG_DEFER=1 with a queue file,
 # skips already-installed queued packages on flush, and folds queued packages
 # into the next immediate install.
