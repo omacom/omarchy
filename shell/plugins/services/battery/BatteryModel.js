@@ -60,26 +60,10 @@ function parseUsage(text) {
   }
 }
 
-// Parse CLOCK_BOOTTIME seconds from /proc/uptime (advances through suspend,
-// immune to wall-clock steps from NTP or timedatectl).
+// Seconds since boot (CLOCK_BOOTTIME): advances through suspend, ignores clock steps.
 function parseUptime(text) {
-  var match = String(text || "").trim().match(/^(\d+(?:\.\d+)?)/)
-  if (!match) return -1
-  var seconds = Number(match[1])
+  var seconds = parseFloat(text)
   return isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : -1
-}
-
-function hasBootTime(held, now) {
-  return !!(held && now
-    && typeof held.boot === "number" && held.boot >= 0
-    && typeof now.boot === "number" && now.boot >= 0)
-}
-
-function clockJumped(held, now, maxGap) {
-  if (!hasBootTime(held, now)) return false
-  var wallDelta = now.at - held.at
-  var bootDelta = Math.max(0, now.boot - held.boot)
-  return Math.abs(wallDelta - bootDelta) > maxGap
 }
 
 // `held` is what has been true since the last record and `now` what is true at
@@ -93,10 +77,10 @@ function clockJumped(held, now, maxGap) {
 function recordUsage(hours, held, now, maxGap) {
   var current = now.at - now.at % 3600
   var oldest = current - 23 * 3600
-  var hasBoot = hasBootTime(held, now)
+  var hasBoot = !!(held && typeof held.boot === "number" && held.boot >= 0 && typeof now.boot === "number" && now.boot >= 0)
   var wallDelta = held ? now.at - held.at : 0
   var elapsed = hasBoot ? Math.max(0, now.boot - held.boot) : wallDelta
-  var jumped = clockJumped(held, now, maxGap)
+  var jumped = hasBoot && Math.abs(wallDelta - elapsed) > maxGap
 
   var next = {}
   if (!jumped) {
@@ -155,7 +139,6 @@ if (typeof module !== "undefined") {
     shouldRearmChargeLimit: shouldRearmChargeLimit,
     parseUsage: parseUsage,
     parseUptime: parseUptime,
-    clockJumped: clockJumped,
     recordUsage: recordUsage,
     shouldSaveUsage: shouldSaveUsage
   }
