@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Forget an agent sign-in, handing a Claude, Codex, or Grok account's sessions to another
-# omarchy:args=[--yes] [--agent] [agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]
+# omarchy:args=[--yes] [--agent] [agy|claude|codex|copilot|cursor|deepseek|fireworks|fluence|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]
 # omarchy:examples=omarchy agent account remove work | omarchy agent account remove codex side | omarchy agent account remove openrouter
 
 set -uo pipefail
@@ -30,7 +30,7 @@ has_account() {
 # like another agent (`cursor`) is still that account.
 default=$(omarchy-default-agent)
 if [[ $explicit == "false" ]] && {
-  [[ ! ${1:-} =~ ^(agy|gemini|claude|codex|copilot|cursor|cursor-agent|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
+  [[ ! ${1:-} =~ ^(agy|gemini|claude|codex|copilot|cursor|cursor-agent|deepseek|fireworks|fluence|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
     { (( $# == 1 )) && [[ $1 != "$default" ]] && { ! accounts_provider "$1" || [[ $1 == "agy" ]]; } && accounts_provider "$default" && has_account "$default" "$1"; }
 }; then
   accounts_provider "$default" && set -- "$default" "$@"
@@ -48,9 +48,9 @@ if [[ $provider == "agy" && -z ${2:-} ]]; then
   set -- agy "$(omarchy-agent-account-state registry agy | jq -r .active)"
 fi
 
-if [[ ! $provider =~ ^(agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
+if [[ ! $provider =~ ^(agy|claude|codex|copilot|cursor|deepseek|fireworks|fluence|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
   { accounts_provider "$provider" && [[ -z ${2:-} ]]; }; then
-  echo "Usage: omarchy-agent-account-remove [agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]" >&2
+  echo "Usage: omarchy-agent-account-remove [agy|claude|codex|copilot|cursor|deepseek|fireworks|fluence|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]" >&2
   exit 1
 fi
 

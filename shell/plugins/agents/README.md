@@ -92,8 +92,8 @@ per local coding model added.
   what it cost, and the tokens it took when they're among the last week's the
   record keeps. Days are the ones the record dates them by (`spend.through`):
   Fireworks counts in UTC days (`spend.utc`), which aren't paired with the
-  local days tokens are counted in. Fireworks and OpenRouter with a management key
-  report the account's own figures; DeepSeek, Kimchi, Ollama Cloud, and
+  local days tokens are counted in. Fireworks, Fluence (with `usage:read`), and OpenRouter with a management key
+  report the account's own figures; DeepSeek, Fluence without `usage:read`, Kimchi, Ollama Cloud, and
   OpenRouter without a management key add up the costs pi and opencode wrote
   beside each reply on this machine, and mark the amount ≈ as an estimate.
   A section with a balance shows the balance alone, without the spend.
@@ -105,7 +105,7 @@ per local coding model added.
   coding plans: OpenCode Go, on the OpenCode sign-in, and MiniMax, Synthetic,
   and Z.ai, which sign in with a key),
   _Use pay as you go_ (Fireworks, OpenCode Zen and Go, and OpenRouter, all
-  run in OpenCode, and More: DeepSeek, then OpenCode's own sign-in for any
+  run in OpenCode, and More: DeepSeek and Fluence, then OpenCode's own sign-in for any
   other provider; every key is checked like Fireworks'), each a
   large mark four across — on mainland China installs (`/etc/omarchy/region` is
   `cn`), _Use a subscription_ offers MiniMax, Z.ai, and Kimi (signing in
@@ -185,6 +185,7 @@ Adding an agent needs no QML changes: ship a collector that follows the contract
 | `openrouter` | Prepaid balance from `/credits`, key-limit meter from `/key`, each kept stale past a failed check | opencode and pi/omp sessions on the OpenRouter provider, Kimchi sessions run with `--provider openrouter`, DeepSeek Harness's `openrouter` route, MiniMax Code custom providers at openrouter.ai, and Claude Code turns sent to OpenRouter, with or without a key, or the `/activity` billing API with a management key |
 | `deepseek` | Live prepaid balance from `GET https://api.deepseek.com/user/balance`, kept stale past a failed check, and the last 30 days' spend from the costs pi and opencode wrote beside each reply (an estimate, this machine only) | pi/omp session files (profiles included) whose assistant messages ran on the deepseek provider, opencode sessions on a deepseek provider, DeepSeek Harness (`dsh`) session logs on its DeepSeek routes, and Claude Code turns sent to DeepSeek or answered by a `deepseek-*` model |
 | `fireworks` | The last 30 days' spend, a bar a day, or this month's against the monthly cap when the account's tier sets one, and the rate-limit tier as the plan; kept stale past a failed check | Fireworks billing API, grouped by day and model for the last 30 days, cached per key and account |
+| `fluence` | Plan allowance or key limit from `GET /v1/key`, live prepaid balance from `GET /v1/account` (with `account:read`), and the last 30 days' spend from `GET /v1/usage/summary` (with `usage:read`), each kept stale past a failed check | Fluence's `/v1/usage/summary` billing API when the key has `usage:read`, else opencode and pi/omp sessions on the `fluence` provider and Claude Code, Codex, and MiniMax Code sessions routed to `api.fluence.cloud` |
 | `synthetic` | Synthetic's `GET /v2/quotas`: rolling five-hour requests, weekly credits, hourly search, free tool calls | pi/omp sessions and opencode messages on the `synthetic` provider; Claude Code, MiniMax Code and Codex sent to `api.synthetic.new`, and Claude Code replies by `hf:`/`syn:` models with no override |
 | `local` | None (self-hosted work has no meter) | Codex rollouts, pi/omp sessions and opencode messages on a local runtime, a provider named in `local.json`, or a Codex provider whose `base_url` is on the LAN, never a provider id another collector counts, plus Claude Code turns while `ANTHROPIC_BASE_URL` is self-hosted (not Claude models or cloud-tagged ones), and Kimi Code, Qwen Code, Hermes and Mistral Vibe requests sent to a self-hosted base URL |
 
@@ -354,6 +355,19 @@ Fireworks reads `FIREWORKS_API_KEY` and `FIREWORKS_ACCOUNT_ID` first, then `~/.f
 Everything comes from the key alone, with nothing to configure. The plan is the account's rate-limit tier (Tier 2, say). The section shows what the account spent in each of the last 30 days, scaled to the busiest, from `usageCosts:query` grouped by day (UTC days, the only kind it offers), with their total. When the tier caps monthly spend, the row is this month's spend instead, from the `monthly-spend-usd` quota Fireworks keeps for every account, as a meter against that cap, alarming from 90%; an uncapped account carries the quota's 9999999 placeholder, and a key refused the quota shows the 30 days uncapped. Fireworks bills pay-as-you-go by default, and the prepaid ledger behind `:getBalance` refuses every console-issued API key, so there is no balance to show. `FIREWORKS_ACCOUNT_ID` only matters when one API key can access several accounts.
 
 Each API key keeps its account's last good usage rows and spend; another key or account never shows them. Usage is re-read at most every 20 seconds (15 minutes on the panel's near-limit refresh). A rejected key reads as an expired sign-in; with no key anywhere the tab stays hidden. Its stats come from the account's billing API, so they already include this machine's pi and opencode use, and no local scan adds them again.
+
+### Fluence
+
+Fluence reads `FLUENCE_API_KEY` first, then the key opencode stores in its database or `~/.local/share/opencode/auth.json`, then pi (`~/.pi/agent/auth.json`, honoring `PI_CODING_AGENT_DIR`) or omp (`~/.omp/agent/auth.json`), then `apiKey` in `~/.config/omarchy/agents/fluence.json`. Without a key, local opencode, pi/omp, and routed usage on `api.fluence.cloud` still shows while the panel waits for auth. Like OpenRouter, an optional management key in `FLUENCE_MANAGEMENT_KEY` (or `managementKey` in `~/.config/omarchy/agents/fluence.json`) can hold `account:read` and `usage:read` separately so your inference key stays narrowly scoped:
+
+```json
+{
+  "apiKey": "",
+  "managementKey": ""
+}
+```
+
+Every inference key can call `GET https://api.fluence.cloud/v1/key`, which validates the key and reports any monthly plan allowance (`data.plan`) or per-key spend limit (`data.limit`). Keys with `account:read` (either the management key or the inference key itself) also read the live prepaid USD balance from `GET /v1/account`, and keys with `usage:read` read the last 30 days' exact account spend and per-model tokens from `GET /v1/usage/summary` grouped by local timezone (`scope: "account"`, `hasPromptStats: false`). A 403 `scope_required` on `/v1/account` or `/v1/usage/summary` with an inference key is cached for a day rather than treated as an expired key, falling back cleanly to local opencode, pi/omp, and routed Claude Code / Codex / MiniMax Code scans with estimated spend. Adding Fluence from the panel seeds `providers.fluence` in `~/.config/opencode/opencode.json` if not already configured so OpenCode can authenticate and list models immediately.
 
 ### Synthetic
 
