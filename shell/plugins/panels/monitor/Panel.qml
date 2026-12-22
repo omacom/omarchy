@@ -41,8 +41,11 @@ Panel {
   // The display last changed here while it was in a mirror, as { name, role },
   // kept in a state file so every bar's panel and a restarted shell agree.
   property var mirrorDisplay: null
-  readonly property string mirrorPreferredName: Model.mirrorPreferred(displays, mirrorDisplay, focusedMonitor)
-  readonly property string brightnessTarget: brightnessOf(mirrorPreferredName) >= 0 ? mirrorPreferredName : focusedMonitor
+  // focusedMonitor is only read with the rest of the state, which runs while
+  // the panel is open, so the wheel follows Hyprland's own focus instead.
+  readonly property string liveFocusedMonitor: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : focusedMonitor
+  readonly property string mirrorPreferredName: Model.mirrorPreferred(displays, mirrorDisplay, liveFocusedMonitor)
+  readonly property string brightnessTarget: brightnessOf(mirrorPreferredName) >= 0 ? mirrorPreferredName : liveFocusedMonitor
   readonly property int brightnessPercent: Math.max(0, brightnessOf(brightnessTarget))
   readonly property bool brightnessAvailable: brightnessOf(brightnessTarget) >= 0
 
