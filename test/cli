@@ -826,6 +826,18 @@ grep -q 'org.gnome.desktop.interface color-scheme prefer-light' "$PI_TMPDIR/gset
 pass "gnome sync reads mode from colors.toml"
 grep -qx 'set org.gnome.desktop.interface icon-theme Adwaita' "$PI_TMPDIR/gsettings.log" ||
   fail "gnome sync gives every theme the Adwaita icons"
+(
+  export HOME="$PI_TMPDIR/mode-error" DBUS_SESSION_BUS_ADDRESS="unix:path=$PI_TMPDIR/unused"
+  mkdir -p "$HOME"
+  omarchy-theme-color() { return 1; }
+  dconf() { :; }
+  gsettings() { touch "$HOME/changed"; }
+  export -f omarchy-theme-color dconf gsettings
+  if bash "$ROOT/bin/omarchy-theme-set-gnome"; then exit 1; fi
+  [[ ! -e $HOME/changed ]]
+) || fail "GNOME settings stay untouched when mode lookup fails"
+pass "GNOME settings stay untouched when mode lookup fails"
+
 pass "gnome sync gives every theme the Adwaita icons"
 
 qt_home="$PI_TMPDIR/qt-home"
