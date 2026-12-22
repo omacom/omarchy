@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.scratchpad",
+  "name": "Scratchpad",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Scratchpad state and toggle",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Scratchpad.qml"
+  },
+  "barWidget": {
+    "displayName": "Scratchpad",
+    "description": "Scratchpad state and toggle",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}
