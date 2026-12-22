@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Save a screenshot of the phone's screen and print its path
+# omarchy:args=[--scale 0.5] [--jpeg] [--out path] [--device serial] [--json]
+# omarchy:examples=omarchy phone screenshot | omarchy phone screenshot --scale 1 --jpeg
+
+PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone screenshot "$@"
