@@ -120,7 +120,7 @@ QtObject {
     var currentBackend = Quickshell.env("QT_QUICK_BACKEND")
     if (!currentBackend || currentBackend.length === 0) return ""
     return 'if _omarchy_senv=$(systemctl --user show-environment 2>/dev/null); then '
-      + '_omarchy_qb=$(printf "%s\\n" "$_omarchy_senv" | sed -n "s/^QT_QUICK_BACKEND=//p" | head -n1); '
+      + '_omarchy_qb=$(sed -n "s/^QT_QUICK_BACKEND=//p" <<<"$_omarchy_senv"); '
       + 'if [ -n "$_omarchy_qb" ]; then export QT_QUICK_BACKEND="$_omarchy_qb"; else unset QT_QUICK_BACKEND; fi; '
       + 'unset _omarchy_senv _omarchy_qb; fi; '
   }
