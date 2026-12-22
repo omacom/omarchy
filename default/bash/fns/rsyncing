@@ -14,9 +14,9 @@ rsw() {
   done
   # Reuse one SSH connection per login, so 1Password only prompts once.
   local sockets="${XDG_RUNTIME_DIR:-$HOME/.ssh/sockets}"
-  mkdir -p "$sockets"
+  mkdir -p "$sockets" || return 1
   local rsh="ssh -o ControlMaster=auto -o ControlPath=$sockets/rsw-%r@%h:%p -o ControlPersist=yes"
-  setsid --fork env RSYNC_RSH="$rsh" bash -c 'rsync -a "${1%/}/" "$2"; while inotifywait -r -q -e modify,create,delete,move "$1"; do rsync -a "${1%/}/" "$2"; done' rsw-watch "$src" "$dest" >/dev/null 2>&1
+  setsid --fork env RSYNC_RSH="$rsh" bash -c 'rsync -a "${1%/}/" "$2"; while inotifywait -r -q -e modify,create,delete,move "$1"; do rsync -a "${1%/}/" "$2"; done' rsw-watch "$src" "$dest" >/dev/null 2>&1 || return 1
   echo "Watching $src -> $dest"
 }
 
