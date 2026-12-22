@@ -359,6 +359,11 @@ if [[ $1 == inspect-internal && $2 == map-swapfile ]]; then
     exit 0
   fi
   count=$(<"$MK_COUNT")
+  case ${PHYSICAL_LOOKUP:-} in
+    fail) exit 1 ;;
+    empty) exit 0 ;;
+    retry-fail) (( count == 2 )) && exit 1 ;;
+  esac
   if (( count == 1 )); then
     printf 'Physical start: 76879687680\nResume offset:  4692363\n'
   else
@@ -387,3 +392,22 @@ env PATH="$rtmp/16k/bin:$rtmp/bin:$ROOT/bin:$PATH" SYSTEMCTL_LOG="$rtmp/systemct
 [[ $(<"$drop_in") == 'KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset=4692364"' ]] ||
   fail "aligned resume_offset is written to the drop-in" "$(<"$drop_in")"
 pass "16 KiB-page setup aligns a misaligned Btrfs swapfile"
+
+# An unavailable physical mapping must not leave a swapfile that a rerun trusts.
+for lookup in fail empty retry-fail; do
+  machine
+  rm -f "$rtmp/swapfile" "$rtmp/16k/mkcount"
+  if env PATH="$rtmp/16k/bin:$rtmp/bin:$ROOT/bin:$PATH" SYSTEMCTL_LOG="$rtmp/systemctl" SWAP_FILE_PATH="$rtmp/swapfile" \
+    SWAP_SOURCE="/dev/mapper/root[/@]" SWAP_UUID="$uuid" \
+    OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
+    DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" REBUILD_RESULT="ok" \
+    MK_COUNT="$rtmp/16k/mkcount" FALLOCATE_LOG="$rtmp/16k/fallocate.log" PHYSICAL_LOOKUP="$lookup" \
+    bash "$rtmp/setup-16k" --force --no-rebuild >"$rtmp/out" 2>&1; then
+    fail "16 KiB setup rejects an unavailable physical mapping ($lookup)" "$(<"$rtmp/out")"
+  fi
+  [[ ! -e $rtmp/swapfile && ! -s $rtmp/fstab && ! -e $drop_in &&
+    ! -e $rtmp/16k/swap/.omarchy-align-spacer-1 &&
+    $(<"$rtmp/out") == *"Could not determine the physical start"* ]] ||
+    fail "unavailable mapping leaves no swapfile, spacer or resume configuration ($lookup)" "$(<"$rtmp/out")"
+  pass "16 KiB setup rejects an unavailable physical mapping ($lookup)"
+done

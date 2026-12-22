@@ -207,10 +207,11 @@ if ! sudo btrfs subvolume show "$SWAP_SUBVOLUME" &>/dev/null; then
   sudo chattr +C "$SWAP_SUBVOLUME"
 fi
 
-swapfile_physical_start() {
-  sudo btrfs inspect-internal map-swapfile "$SWAP_FILE" 2>/dev/null |
-    awk -F: '/^[[:space:]]*Physical start:/ { gsub(/[^0-9]/, "", $2); print $2; exit }'
-}
+swapfile_physical_start() (
+  set -o pipefail
+  LC_ALL=C sudo btrfs inspect-internal map-swapfile "$SWAP_FILE" |
+    awk '/^[[:space:]]*Physical start:[[:space:]]+[0-9]+[[:space:]]*$/ { print $NF }'
+)
 
 # On 16 KiB-page kernels (e.g. aarch64) with a 4 KiB-sector Btrfs root,
 # mkswapfile can allocate an extent off a page boundary, causing swsusp to
@@ -233,8 +234,12 @@ create_swapfile() {
       return 0
     fi
 
-    physical_start=$(swapfile_physical_start)
-    if [[ -z $physical_start ]] || (( physical_start % page_size == 0 )); then
+    if ! physical_start=$(swapfile_physical_start) || [[ ! $physical_start =~ ^[0-9]+$ ]]; then
+      sudo rm -f "$SWAP_FILE" "${spacers[@]}"
+      echo "Could not determine the physical start of $SWAP_FILE" >&2
+      return 1
+    fi
+    if (( physical_start % page_size == 0 )); then
       sudo rm -f "${spacers[@]}"
       return 0
     fi
