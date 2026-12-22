@@ -62,7 +62,7 @@ PROBE_MIN_INTERVAL_SECONDS = 15
 
 # The scan cache's envelope. A file of another version, or another shape, is
 # a miss: rescanned and rewritten, never a crash or a garbage record.
-SCAN_CACHE_VERSION = 2
+SCAN_CACHE_VERSION = 3  # Session ownership is independent of resumed usage.
 # How many days, today last, a record's spend covers.
 SPEND_DAYS = 30
 STATS_KEYS = ("todayPrompts", "todayTotalTokens", "recentDays", "activeDates", "modelUsage")
@@ -657,8 +657,8 @@ class UsageRow(NamedTuple):
   dollars the store wrote beside the reply, 0.0 where it wrote none.
   """
 
-  day: str
-  session: str
+  day: str | None
+  session: str | None
   provider: str
   model: str
   input_tokens: int

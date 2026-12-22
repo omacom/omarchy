@@ -224,6 +224,10 @@ def scan_all(paths, owner):
       for key, row in scan(path, owner).items():
         # The first copy wins, including a prompt or session already billed
         # elsewhere. Token rows on a different billing route have their own key.
+        # scan yields session reservations before their usage and prompts.
+        # A resumed copy can add spend without acquiring the session again.
+        if row is not None and rows.get(("session", key[1]), row) is None:
+          row = row._replace(session=None)
         rows.setdefault(key, row)
     except sqlite3.Error as error:
       unreadable.append(f"{path}: {error}")

@@ -1175,6 +1175,9 @@ local_prompts=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["todayP
 [[ $(<"$WORK/hermes-local.status") == 0 && $local_prompts == 3 ]] ||
   fail "a copied Hermes prompt is counted by only one collector after the session changes routes" "Local counted $local_prompts prompts, expected 3"
 pass "a copied Hermes prompt is counted by only one collector after the session changes routes"
+local_sessions=$(python3 -c 'import json, sys; r = json.load(sys.stdin); print(r["todaySessions"], r["totalSessions"])' <"$WORK/hermes-local.json")
+[[ $local_sessions == "1 1" ]] || fail "a resumed copy does not claim the original session" "Local sessions today and total: $local_sessions, expected 1 1"
+pass "a resumed copy does not claim the original session"
 
 # ------------------------------------------- Claude Code sent to Model Studio
 
