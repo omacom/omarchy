@@ -243,6 +243,20 @@ pass "updating icon sets pulls only the ones cloned from git"
 
 # Removing the set in use falls back to the default one.
 icons icons-set Mine
+(
+  export HOME="$test_tmp/blocked-icons"
+  mkdir -p "$HOME/.config/omarchy/icons/mine"
+  flock() { :; }
+  rm() { return 1; }
+  omarchy-icons-current() { echo original; }
+  omarchy-notification-send() { :; }
+  omarchy-i18n() { :; }
+  export -f flock rm omarchy-icons-current omarchy-notification-send omarchy-i18n
+  if bash "$ROOT/bin/omarchy-icons-remove" Mine >/dev/null; then exit 1; fi
+  [[ -d $HOME/.config/omarchy/icons/mine ]]
+) || fail "icons remove reports a failed deletion"
+pass "icons remove reports a failed deletion"
+
 icons icons-remove Mine >/dev/null
 [[ ! -d $sets/mine && $(icons icons-current --id) == "papercraft" && -L $apps/omawrite.svg && ! -e $apps/custom-app.svg ]] || fail "removing the icon set in use falls back to the default"
 ! icons icons-remove "../themes" >/dev/null 2>&1 || fail "removing an icon set can't climb out of the sets dir"
