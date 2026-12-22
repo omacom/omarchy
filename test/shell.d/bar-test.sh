@@ -26,6 +26,14 @@ assertEqual(bar.pickDrawnSlot([undrawn]), undrawn, 'bar falls back to an undrawn
 assertEqual(bar.pickDrawnSlot([]), null, 'bar reports no slot when there are none')
 assertEqual(bar.pickDrawnSlot(null), null, 'bar tolerates a missing slot list')
 
+// On a narrow bar a growing section can reach its neighbour; the neighbour
+// steps aside only while they actually meet, and never when nothing is there.
+assertEqual(bar.sectionsCrowd(300, 400, 8), false, 'sections with room between them do not crowd')
+assertEqual(bar.sectionsCrowd(395, 400, 8), true, 'a section reaching within the gap crowds its neighbour')
+assertEqual(bar.sectionsCrowd(420, 400, 8), true, 'overlapping sections crowd')
+assertEqual(bar.sectionsCrowd(420, -1, 8), false, 'nothing beside a section never crowds it')
+assertEqual(bar.sectionsCrowd(420, undefined, 8), false, 'a missing neighbour never crowds')
+
 // The bar drops its input under a real fullscreen window on its workspace, so
 // the window gets the clicks along the edge; a maximized one keeps the bar.
 const output = { x: 0, y: 0, width: 1280, height: 800 }
