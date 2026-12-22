@@ -515,11 +515,8 @@ pass "failed installation preserves the current default"
 (
   export HOME="$test_tmp/alternate-home" XDG_CONFIG_HOME="$test_tmp/alternate-config"
   mkdir -p "$HOME/.config"
-  omarchy-cmd-missing() { return 1; }
-  omarchy-i18n() { :; }
-  omarchy-notification-send() { :; }
-  export -f omarchy-cmd-missing omarchy-i18n omarchy-notification-send
-  bash "$ROOT/bin/omarchy-default-terminal" kitty || exit 1
+  touch "$installed_dir/kitty"
+  omarchy-default-terminal kitty || exit 1
   [[ ! -e $HOME/.config/xdg-terminals.list ]] &&
     grep -Fxq kitty.desktop "$XDG_CONFIG_HOME/xdg-terminals.list"
 ) || fail "terminal selection uses the configured XDG directory"
