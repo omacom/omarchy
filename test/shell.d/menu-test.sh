@@ -109,6 +109,14 @@ const commentTrailingArray = JSON.parse(menu.stripJsonc('[\n  {"tools":{"action"
 assert(Array.isArray(commentTrailingArray) && commentTrailingArray.length === 1, 'menu parses an entry array ending with a comma then a whole-line comment')
 assertEqual(commentTrailingArray[0]?.tools?.action, 'true', 'menu returns the entry from an array ending with a comma then a whole-line comment')
 
+// A whole-line comment takes its indentation with it, as before: a
+// nonbreaking space is not JSON whitespace and would fail the parse.
+const nbspComment = menu.parseMenuJsonc('{\n\u00a0\u00a0// note\n  "tools": { "action": "true" }\n}')
+const nbspRow = nbspComment.find(item => item.id === 'tools')
+assert(nbspRow != null, 'menu parses an extension whose comment line is indented with a nonbreaking space')
+assertEqual(nbspRow?.action, 'true', 'menu returns the row after a nonbreaking-space comment line')
+assertEqual(menu.readMenuJsonc('\u00a0// note\n{"tools": {"action": "true"}}') !== null, true, 'menu reads an extension opening with a nonbreaking-space comment line (not null)')
+
 // A watched file read mid-write must keep the rows already there, never
 // replace them with nothing, or the menu opens empty until the shell restarts.
 const shippedMenu = fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')

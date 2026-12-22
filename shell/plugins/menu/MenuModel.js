@@ -9,6 +9,9 @@ function stripJsonc(raw) {
   // True until a non-whitespace character lands on the current line, so a
   // comment still counts only when it starts its own line.
   var blankLine = true
+  // Where the current line starts in out, so a comment line takes its
+  // indentation with it: a nonbreaking space there is not JSON whitespace.
+  var lineStart = 0
   while (i < n) {
     var ch = text[i]
     if (ch === '"') {
@@ -29,6 +32,7 @@ function stripJsonc(raw) {
     if (ch === "/" && text[i + 1] === "/" && blankLine) {
       while (i < n && text[i] !== "\n") i++
       if (i < n) i++
+      out = out.slice(0, lineStart)
       continue
     }
     if (ch === ",") {
@@ -60,8 +64,10 @@ function stripJsonc(raw) {
       }
     }
     out += ch
-    if (ch === "\n") blankLine = true
-    else if (!/\s/.test(ch)) blankLine = false
+    if (ch === "\n") {
+      blankLine = true
+      lineStart = out.length
+    } else if (!/\s/.test(ch)) blankLine = false
     i++
   }
   return out
