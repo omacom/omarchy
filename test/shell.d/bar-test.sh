@@ -510,6 +510,80 @@ assertEqual(
   '/home/dhh/.config/omarchy/bar/modules/local.weather.qml',
   'bar builds default custom module paths'
 )
+
+// Inside the fullscreen drawer the pointer is already screen-relative.
+const screenSize = { width: 1920, height: 1080 }
+const popup = { screen: screenSize, ...screenSize }
+const bottomStrip = { screen: screenSize, width: 1920, height: 26 }
+const rightStrip = { screen: screenSize, width: 26, height: 1080 }
+assertEqual(bar.windowScreenPoint({ x: 900, y: 1070 }, popup, 'bottom').y, 1070, 'drawer to bottom bar applies no strip offset')
+assertEqual(bar.windowScreenPoint({ x: 1910, y: 500 }, popup, 'right').x, 1910, 'drawer to right bar applies no strip offset')
+const drawerRect = { x: 1800, y: 970, width: 100, height: 70 }
+assertEqual(bar.distanceOutsideRect(bar.windowScreenPoint({ x: 1840, y: -54 }, bottomStrip, 'bottom'), drawerRect), 0, 'bottom bar reaches inside the drawer')
+assertEqual(bar.distanceOutsideRect(bar.windowScreenPoint({ x: -54, y: 1000 }, rightStrip, 'right'), drawerRect), 0, 'right bar reaches inside the drawer')
+assertEqual(bar.distanceOutsideRect({ x: 1840, y: 1070 }, drawerRect), 30, 'a drop below the drawer misses it')
+
+const freeTray = { freeTrayDrawer: ['mail', 'chat', 'music'], freeCenterLockKey: 'trayapp:chat', freePositions: { 'trayapp:chat': 0.5 } }
+const trayEntry = { pinned: ['mail'], hidden: ['chat'] }
+bar.setFreeTrayPinned(freeTray, 'chat', true, trayEntry)
+assertDeepEqual(freeTray.freeTrayDrawer, ['mail', 'music'], 'pinning pulls the app out without reordering the drawer')
+assertDeepEqual(trayEntry, { pinned: ['mail', 'chat'], hidden: [] }, 'pinning unhides an app and updates ordinary pins')
+bar.setFreeTrayPinned(freeTray, 'chat', false, trayEntry)
+assertDeepEqual(freeTray.freeTrayDrawer, ['mail', 'music', 'chat'], 'unpinning puts the app back in the drawer')
+assertEqual(freeTray.freeCenterLockKey, '', 'the app in the drawer no longer holds the center')
+assertDeepEqual(freeTray.freePositions, {}, 'an app moved into the drawer releases its saved position')
+
+// Free layout maps duplicate widget ids to distinct stable keys, clamps drop
+// ratios, avoids overlaps, keeps zero-width widgets at their own ratio, and
+// pins a center-locked widget dead center while neighbors pack around it.
+const freeMap = bar.freeWidgetKeys({
+  sections: { left: ['a', 'b'], centerBegin: [], center: ['c'], centerEnd: [], right: ['d'], tray: ['e'] },
+  entries: {
+    a: { id: 'omarchy.clock' },
+    b: { id: 'custom.sep' },
+    c: { id: 'custom.sep' },
+    d: { id: 'omarchy.tray' },
+    e: { id: 'omarchy.audio' }
+  }
+})
+assertDeepEqual(freeMap.toStable, { a: 'omarchy.clock', b: 'custom.sep#0', c: 'custom.sep#1', d: 'omarchy.tray' }, 'freeWidgetKeys assigns stable keys across bar sections and skips tray section widgets')
+
+const spacer = { id: 'omarchy.spacer' }
+const spacerKeys = (left, right) => bar.freeWidgetKeys({
+  sections: { left, right }, entries: { a: spacer, b: spacer, c: spacer }
+})
+const one = spacerKeys([], ['a'])
+const two = spacerKeys(['b'], ['a'])
+const state = { freePositions: { 'omarchy.spacer': 0.5, 'trayapp:mail': 0.9 }, freeCenterLockKey: 'omarchy.spacer' }
+bar.remapFreeState(state, one, two)
+assertEqual(state.freeCenterLockKey, 'omarchy.spacer#1', 'a spacer entering from the drawer keeps the later copy locked')
+assertEqual(state.freePositions['omarchy.spacer#1'], 0.5, 'the later copy keeps its position when a duplicate precedes it')
+state.freePositions[two.toStable.b] = 0
+const three = spacerKeys(['b', 'c'], ['a'])
+bar.remapFreeState(state, two, three)
+assertEqual(state.freePositions['omarchy.spacer#2'], 0.5, 'inserting before a duplicate shifts its saved key')
+bar.remapFreeState(state, three, two)
+bar.remapFreeState(state, two, one)
+assertDeepEqual(state.freePositions, { 'omarchy.spacer': 0.5, 'trayapp:mail': 0.9 }, 'removing the first copy restores the survivor and leaves tray apps alone')
+assertEqual(state.freeCenterLockKey, 'omarchy.spacer', 'the single survivor retains its center lock')
+bar.remapFreeState(state, one, two)
+state.freePositions[two.toStable.b] = 0
+bar.remapFreeState(state, two, spacerKeys(['b'], []))
+assertEqual(state.freePositions['omarchy.spacer'], 0, 'removing the second copy keeps the first flush left')
+assertEqual(state.freeCenterLockKey, '', 'removing the locked copy releases the center')
+
+assertEqual(bar.freeDropRatio(8, 40, 1000, 8), 0, 'freeDropRatio clamps start edge to 0')
+assertEqual(bar.freeDropRatio(952, 40, 1000, 8), 1, 'freeDropRatio clamps end edge to 1')
+const freeSolved = bar.resolveFreePositions([
+  { key: 'leftA', size: 40, ratio: 0.5, order: 0 },
+  { key: 'centerLock', size: 100, ratio: 0.1, order: 1 },
+  { key: 'rightA', size: 40, ratio: 0.5, order: 2 },
+  { key: 'hiddenA', size: 0, ratio: 0.0, order: 3 }
+], 1000, 8, 4, 'rightA', 'centerLock')
+assertEqual(freeSolved.centerLock, 450, 'centerLockKey pins the locked item to exact bar center')
+assert(freeSolved.leftA + 40 + 4 <= freeSolved.centerLock, 'left neighbour yields around exact center lock')
+assert(freeSolved.rightA >= freeSolved.centerLock + 100 + 4, 'right neighbour yields around exact center lock')
+assertEqual(freeSolved.hiddenA, 8, 'zero-width hidden widgets keep their own resolved ratio without colliding')
 JS
 
 put_tmp=$(mktemp -d)

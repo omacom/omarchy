@@ -164,6 +164,8 @@ PopupWindow {
   BorderSurface {
     id: card
     anchors.fill: parent
+    focus: root.open && root.triggerMode === "click"
+    Keys.onEscapePressed: root.close()
     color: Commons.Color.popups.background
     borderSpec: root.borderSpec
     padding: root.padding

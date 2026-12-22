@@ -684,6 +684,248 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
   return false
 }
 
+function windowScreenPoint(scenePoint, window, position) {
+  var x = scenePoint ? scenePoint.x : 0
+  var y = scenePoint ? scenePoint.y : 0
+  if (!window || !window.screen) return { x: x, y: y }
+
+  if (position === "bottom")
+    y += Math.max(0, window.screen.height - window.height)
+  else if (position === "right")
+    x += Math.max(0, window.screen.width - window.width)
+
+  return { x: x, y: y }
+}
+
+function distanceOutsideRect(point, rect) {
+  if (!rect || !(rect.width > 0 && rect.height > 0)) return Infinity
+  return dragDistanceOutside({ x: point.x - rect.x, y: point.y - rect.y }, rect.width, rect.height)
+}
+
+// Apps on the free bar are precisely the visible ones outside the drawer.
+// Manage Tray also supplies the tray entry, to keep its normal pins and
+// hidden list in sync in the same config write.
+function setFreeTrayPinned(bar, id, pinned, entry) {
+  function withoutId(list) {
+    return Array.isArray(list) ? list.filter(function(v) { return String(v) !== id }) : []
+  }
+
+  var drawer = withoutId(bar.freeTrayDrawer)
+  if (!pinned) {
+    drawer.push(id)
+    var key = "trayapp:" + id
+    if (isPlainObject(bar.freePositions)) delete bar.freePositions[key]
+    if (bar.freeCenterLockKey === key) bar.freeCenterLockKey = ""
+  }
+  bar.freeTrayDrawer = drawer
+  if (entry) {
+    entry.pinned = withoutId(entry.pinned)
+    if (pinned) {
+      entry.pinned.push(id)
+      entry.hidden = withoutId(entry.hidden)
+    }
+  }
+}
+
+function freeWidgetKeys(layout, ignoredIds) {
+  var ignore = ignoredIds || {}
+  var barRegions = ["left", "centerBegin", "center", "centerEnd", "right"]
+  var counts = Object.create(null)
+  var ordered = []
+  var i, r, region, keys, key, entry, id
+
+  for (r = 0; r < barRegions.length; r++) {
+    region = barRegions[r]
+    keys = layout && layout.sections && Array.isArray(layout.sections[region]) ? layout.sections[region] : []
+    for (i = 0; i < keys.length; i++) {
+      key = keys[i]
+      entry = layout.entries ? layout.entries[key] : null
+      id = entryId(entry)
+      if (!id || ignore[id]) continue
+      counts[id] = (counts[id] || 0) + 1
+      ordered.push({ key: key, id: id, region: region, index: i, count: keys.length })
+    }
+  }
+
+  var seen = Object.create(null)
+  var toStable = Object.create(null)
+  var toWidget = Object.create(null)
+  var stableOrder = []
+  for (i = 0; i < ordered.length; i++) {
+    var row = ordered[i]
+    var occ = seen[row.id] || 0
+    seen[row.id] = occ + 1
+    var stableKey = counts[row.id] > 1 ? (row.id + "#" + occ) : row.id
+    toStable[row.key] = stableKey
+    toWidget[stableKey] = row.key
+    stableOrder.push({
+      widgetKey: row.key,
+      stableKey: stableKey,
+      id: row.id,
+      region: row.region,
+      index: row.index,
+      count: row.count
+    })
+  }
+  return { toStable: toStable, toWidget: toWidget, order: stableOrder }
+}
+
+// Persisted keys count copies in bar order. Follow layoutWidgets' instance
+// keys across an edit, reading the old positions before writing any new ones
+// so swapping two copies cannot overwrite either position.
+function remapFreeState(bar, before, after) {
+  function nextKey(key) {
+    var widget = before.toWidget[key]
+    return widget ? (after.toStable[widget] || "") : key
+  }
+
+  var changed = false
+  var saved = bar.freePositions
+  if (isPlainObject(saved)) {
+    var positions = Object.create(null)
+    for (var key in saved) {
+      var next = nextKey(key)
+      if (next !== key) changed = true
+      if (next) positions[next] = saved[key]
+    }
+    if (changed) bar.freePositions = positions
+  }
+  if (bar.freeCenterLockKey) {
+    var lock = nextKey(bar.freeCenterLockKey)
+    if (lock !== bar.freeCenterLockKey) {
+      bar.freeCenterLockKey = lock
+      changed = true
+    }
+  }
+  return changed
+}
+
+function defaultFreeRatio(region, index, count) {
+  var n = Math.max(1, Number(count) || 1)
+  var idx = Math.max(0, Number(index) || 0)
+  if (region === "left") return n === 1 ? 0.0 : (idx / Math.max(1, n)) * 0.22
+  if (region === "centerBegin") return 0.34 + (idx / n) * 0.12
+  if (region === "center") return n === 1 ? 0.5 : 0.48 + (idx / Math.max(1, n - 1)) * 0.04
+  if (region === "centerEnd") return 0.54 + (idx / n) * 0.12
+  if (region === "right") return n === 1 ? 1.0 : 0.78 + ((idx + 1) / n) * 0.22
+  return 0.5
+}
+
+function freeDropRatio(dropStart, size, span, margin) {
+  var m = Number(margin) || 0
+  var track = Math.max(0, Number(span) - 2 * m - (Number(size) || 0))
+  if (track <= 0) return 0
+  var ratio = (Number(dropStart) - m) / track
+  return ratio < 0 ? 0 : (ratio > 1 ? 1 : ratio)
+}
+
+function solveFreeSegment(rows, minBound, maxBound, gap, priorityKey, out) {
+  if (!rows || rows.length === 0) return
+  var m = Math.max(0, Number(minBound) || 0)
+  var hi = Math.max(m, Number(maxBound) || 0)
+  var g = Math.max(0, Number(gap) || 0)
+  var i
+
+  rows.sort(function(a, b) {
+    if (Math.abs(a.ideal - b.ideal) >= 0.5) return a.ideal - b.ideal
+    if (priorityKey) {
+      if (a.key === priorityKey && b.key !== priorityKey) return -1
+      if (b.key === priorityKey && a.key !== priorityKey) return 1
+    }
+    return a.order - b.order
+  })
+
+  var pos = new Array(rows.length)
+  pos[0] = Math.max(m, Math.min(Math.max(m, hi - rows[0].size), rows[0].ideal))
+  for (i = 1; i < rows.length; i++) {
+    var prevEnd = pos[i - 1] + rows[i - 1].size + g
+    pos[i] = Math.max(rows[i].ideal, prevEnd)
+  }
+
+  var lastMax = Math.max(m, hi - rows[rows.length - 1].size)
+  pos[rows.length - 1] = Math.min(pos[rows.length - 1], lastMax)
+  for (i = rows.length - 2; i >= 0; i--) {
+    var nextLimit = pos[i + 1] - rows[i].size - g
+    if (pos[i] > nextLimit) pos[i] = nextLimit
+    if (pos[i] < m) pos[i] = m
+  }
+
+  for (i = 0; i < rows.length; i++) out[rows[i].key] = Math.round(pos[i])
+}
+
+// Resolves non-overlapping coordinates along the bar for free-positioned items.
+// Items with room around them land at their exact target ratio; only overlapping
+// neighbours shift outward by `gap`. If `centerLockKey` names a visible item,
+// that single item is locked to the exact center of `span` and neighbours
+// pack around it without shifting it.
+function resolveFreePositions(items, span, margin, gap, priorityKey, centerLockKey) {
+  var list = Array.isArray(items) ? items : []
+  var m = Math.max(0, Number(margin) || 0)
+  var g = Math.max(0, Number(gap) || 0)
+  var total = Math.max(0, Number(span) || 0)
+  var maxBound = Math.max(m, total - m)
+  var rows = []
+  var hiddenRows = []
+  var lockedRow = null
+  var i
+
+  for (i = 0; i < list.length; i++) {
+    var item = list[i]
+    if (!item) continue
+    var size = Math.max(0, Number(item.size) || 0)
+    var ratio = Number(item.ratio)
+    if (!isFinite(ratio)) ratio = 0.5
+    ratio = ratio < 0 ? 0 : (ratio > 1 ? 1 : ratio)
+    var track = Math.max(0, maxBound - m - size)
+    var ideal = m + ratio * track
+    var row = {
+      key: String(item.key || ""),
+      size: size,
+      ideal: ideal,
+      order: Number(item.order) || 0
+    }
+    if (size > 0) {
+      if (centerLockKey && row.key === centerLockKey) lockedRow = row
+      else rows.push(row)
+    } else {
+      hiddenRows.push(row)
+    }
+  }
+
+  var out = {}
+  for (i = 0; i < hiddenRows.length; i++) {
+    out[hiddenRows[i].key] = Math.round(hiddenRows[i].ideal)
+  }
+
+  if (lockedRow) {
+    var lockedX = Math.round(Math.max(m, Math.min(Math.max(m, maxBound - lockedRow.size), (total - lockedRow.size) / 2)))
+    var lockedEnd = lockedX + lockedRow.size
+    var lockedCenter = lockedX + lockedRow.size / 2
+    out[lockedRow.key] = lockedX
+
+    var leftRows = []
+    var rightRows = []
+    for (i = 0; i < rows.length; i++) {
+      var r = rows[i]
+      var rCenter = r.ideal + r.size / 2
+      if (Math.abs(rCenter - lockedCenter) < 0.5) {
+        if (r.order < lockedRow.order) leftRows.push(r)
+        else rightRows.push(r)
+      } else if (rCenter < lockedCenter) {
+        leftRows.push(r)
+      } else {
+        rightRows.push(r)
+      }
+    }
+    solveFreeSegment(leftRows, m, Math.max(m, lockedX - g), g, priorityKey, out)
+    solveFreeSegment(rightRows, Math.min(maxBound, lockedEnd + g), maxBound, g, priorityKey, out)
+    return out
+  }
+
+  solveFreeSegment(rows, m, maxBound, g, priorityKey, out)
+  return out
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     barSizeFor: barSizeFor,
@@ -709,6 +951,8 @@ if (typeof module !== "undefined") {
     moveEntry: moveEntry,
     removeEntry: removeEntry,
     dragDistanceOutside: dragDistanceOutside,
+    windowScreenPoint: windowScreenPoint,
+    distanceOutsideRect: distanceOutsideRect,
     navigationRegions: navigationRegions,
     popoutAlign: popoutAlign,
     slotEdge: slotEdge,
@@ -720,6 +964,12 @@ if (typeof module !== "undefined") {
     expandPath: expandPath,
     customModuleSafeName: customModuleSafeName,
     customModuleType: customModuleType,
-    customModulePath: customModulePath
+    customModulePath: customModulePath,
+    setFreeTrayPinned: setFreeTrayPinned,
+    freeWidgetKeys: freeWidgetKeys,
+    remapFreeState: remapFreeState,
+    defaultFreeRatio: defaultFreeRatio,
+    freeDropRatio: freeDropRatio,
+    resolveFreePositions: resolveFreePositions
   }
 }
