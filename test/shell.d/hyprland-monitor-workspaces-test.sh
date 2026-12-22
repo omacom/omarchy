@@ -350,6 +350,18 @@ check(state_file():find("3\tHDMI-A-1\tDell 333\n", 1, true), "the new block was 
 ) || fail "a failed write keeps the saved blocks and is tried again"
 pass "a failed write keeps the saved blocks and is tried again"
 
+mkdir "$tmpdir/state-blocks/omarchy/monitors/workspaces.tmp"
+run_lua blocks '
+local saved = state_file()
+plug("HDMI-A-1", 0, "Dell 333", 1)
+world.focused = "HDMI-A-1"
+load_module()
+os.execute = function() error("a blocked temporary file spawned a subprocess") end
+world.handlers["config.reloaded"]()
+check(state_file() == saved, "a blocked temporary file changed the saved blocks")
+' || fail "a blocked temporary file keeps the saved blocks without spawning"
+pass "a blocked temporary file keeps the saved blocks without spawning"
+
 # --- The keys ------------------------------------------------------------------
 
 run_lua keys '

@@ -83,13 +83,11 @@ end
 
 load_merged()
 
--- Replace a state file only once its new contents are written in full, so a
--- full disk leaves the old file in place instead of an empty one. True when
--- the file was replaced.
+-- Keep the old state file unless the replacement was written in full.
 local function write_state(path, content)
   local temp = path .. ".tmp"
-  local file = io.open(temp, "w")
-  if not file then
+  local file, _, errno = io.open(temp, "w")
+  if not file and errno == 2 then -- ENOENT: the state directory may need creating
     os.execute("mkdir -p " .. o.shell_quote(STATE_DIR))
     file = io.open(temp, "w")
   end
