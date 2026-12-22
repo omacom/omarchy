@@ -14,16 +14,30 @@ trap 'rm -rf "$test_tmp"' EXIT
 stubs="$test_tmp/stubs"
 mkdir -p "$stubs"
 run_log="$test_tmp/systemd-run.args"
+env_log="$test_tmp/systemd-run.qt_backend"
 
 cat >"$stubs/systemd-run" <<'STUB'
 #!/bin/bash
 printf '%s\0' "$@" >"$TEST_RUN_LOG"
+if [[ -n ${TEST_ENV_LOG:-} ]]; then
+  printf '%s' "${QT_QUICK_BACKEND-__UNSET__}" >"$TEST_ENV_LOG"
+fi
 STUB
 chmod +x "$stubs/systemd-run"
 
+cat >"$stubs/systemctl" <<'STUB'
+#!/bin/bash
+if [[ $1 == "--user" && $2 == "show-environment" ]]; then
+  printf '%s\n' "${TEST_SESSION_ENV:-}"
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$stubs/systemctl"
+
 run_app() {
-  rm -f "$run_log"
-  env PATH="$stubs:/usr/bin" XDG_CURRENT_DESKTOP=Hyprland TEST_RUN_LOG="$run_log" \
+  rm -f "$run_log" "$env_log"
+  env PATH="$stubs:/usr/bin" XDG_CURRENT_DESKTOP=Hyprland TEST_RUN_LOG="$run_log" TEST_ENV_LOG="$env_log" \
     "$ROOT/bin/omarchy-launch-app" "$@"
 }
 
@@ -77,6 +91,19 @@ rc=0
 run_app 2>/dev/null || rc=$?
 [[ $rc == "2" ]] || fail "rejects missing command with exit 2" "rc=$rc"
 pass "omarchy-launch-app names scopes cleanly, forwards properties, and rejects empty commands"
+
+# Shell-scoped QT_QUICK_BACKEND=software is stripped when absent from the systemd user session
+TEST_SESSION_ENV="WAYLAND_DISPLAY=wayland-1" QT_QUICK_BACKEND=software \
+  run_app -- /usr/bin/true
+[[ $(cat "$env_log") == "__UNSET__" ]] ||
+  fail "strips shell-scoped QT_QUICK_BACKEND not present in user session" "$(cat "$env_log")"
+
+# Session-wide QT_QUICK_BACKEND=software is preserved when present in the systemd user session
+TEST_SESSION_ENV=$'WAYLAND_DISPLAY=wayland-1\nQT_QUICK_BACKEND=software' QT_QUICK_BACKEND=software \
+  run_app -- /usr/bin/true
+[[ $(cat "$env_log") == "software" ]] ||
+  fail "preserves session-wide QT_QUICK_BACKEND from user session" "$(cat "$env_log")"
+pass "omarchy-launch-app strips non-session QT_QUICK_BACKEND while preserving session-wide overrides"
 
 # 2. omarchy-system-session start, finalize, stop, cleanup-env
 sess_stubs="$test_tmp/sess-stubs"

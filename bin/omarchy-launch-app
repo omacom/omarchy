@@ -89,7 +89,11 @@ if (( ${#app_id} > max_id_len )); then
   done
   app_id="${trimmed:+${trimmed}_}${hash}"
 fi
-
+if [[ -n ${QT_QUICK_BACKEND:-} ]] && session_env=$(systemctl --user show-environment 2>/dev/null); then
+  if ! grep -q '^QT_QUICK_BACKEND=' <<<"$session_env"; then
+    unset QT_QUICK_BACKEND
+  fi
+fi
 exec systemd-run --user --scope \
   --unit="app-${desktop}-${app_id:-app}-$$.scope" \
   --slice=app-graphical.slice \
