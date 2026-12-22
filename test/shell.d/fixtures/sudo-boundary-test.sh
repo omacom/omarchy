@@ -39,6 +39,7 @@ PY
 
 copy_boundary_file bin/omarchy-security-functions
 copy_boundary_file bin/omarchy-update-pacman
+copy_boundary_file bin/omarchy-update-keyring-wkd-sync
 copy_boundary_file install/helpers/pacman.sh
 # Channel changes copy the platform's templates; the copy itself is a stand-in.
 cp -r "$ROOT/default/pacman" "$SUDO_TEST_ROOT/default/"
@@ -60,9 +61,12 @@ chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
 cat >"$SUDO_TEST_ROOT/mock/sudo" <<'STUB'
 #!/bin/bash
 set -euo pipefail
-printf 'sudo' >>"$SUDO_TEST_LOG"
-printf ' %q' "$@" >>"$SUDO_TEST_LOG"
-printf '\n' >>"$SUDO_TEST_LOG"
+line="sudo"
+for arg in "$@"; do
+  printf -v escaped ' %q' "$arg"
+  line+="$escaped"
+done
+printf '%s\n' "$line" >>"$SUDO_TEST_LOG"
 if [[ ${1:-} == "-k" || ${1:-} == "-K" ]]; then
   /usr/bin/rm -f "$SUDO_TEST_CACHE"
   exit 0
@@ -102,6 +106,10 @@ cat >"$SUDO_TEST_ROOT/bin/test-step" <<'STUB'
 #!/bin/bash
 set -euo pipefail
 step=${0##*/}
+if [[ $step == "pacman" && ${1:-} == "-Q" ]]; then
+  [[ -n ${SUDO_TEST_PINTA:-} && ${2:-} == "pinta" ]]
+  exit $?
+fi
 printf 'step:%s %s\n' "$step" "$*" >>"$SUDO_TEST_LOG"
 if [[ $step == "systemd-run" ]]; then
   # omarchy-update-pacman registers the transaction as a PID 1 scope on booted
@@ -149,5 +157,5 @@ chmod +x "$SUDO_TEST_ROOT/bin/systemctl"
 reset_boundary() {
   : >"$SUDO_TEST_LOG"
   /usr/bin/rm -f "$SUDO_TEST_CACHE"
-  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM
+  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM SUDO_TEST_PINTA
 }

@@ -1529,7 +1529,7 @@
     "description": "Wyłącz agenta SSH gcr, aby SSH używał agenta skonfigurowanego samodzielnie"
   },
   "appearance.voice-effect": {
-    "label": "Efekt głosowy"
+    "label": "Efekt Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniczne wstęgi"
@@ -1538,7 +1538,7 @@
     "label": "Halo zaćmienia"
   },
   "setup.default.voice": {
-    "label": "Głos",
+    "label": "Omavoice",
     "title": "Domyślny głos"
   },
   "setup.default.voice.woman": {
@@ -1548,13 +1548,13 @@
     "label": "Mężczyzna"
   },
   "setup.default.voice.install": {
-    "label": "Zainstaluj głos"
+    "label": "Zainstaluj Omavoice"
   },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Mózg głosowy"
+    "label": "Mózg Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Strojenie RAM",
