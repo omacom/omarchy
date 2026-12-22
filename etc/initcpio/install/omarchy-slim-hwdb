@@ -1,0 +1,64 @@
+#!/bin/bash
+# Replaces the full 13.6 MiB /usr/lib/udev/hwdb.bin copied by the udev/systemd
+# hook with a slim hwdb compiled only from boot-relevant input, keyboard,
+# pointer, seat, TPM2, DMI, and local /etc/udev/hwdb.d overrides. This drops
+# cosmetic vendor-name tables (20-pci-vendor-model, 20-OUI, 20-usb-vendor-model,
+# etc.) that no initramfs udev rule relies on, cutting ~13.4 MiB uncompressed
+# (~2.4 MiB compressed) from the image.
+
+build() {
+  local tmp f base
+  local -a wanted=(
+    20-dmi-id.hwdb
+    60-autosuspend.hwdb
+    60-autosuspend-chromiumos.hwdb
+    60-evdev.hwdb
+    60-input-id.hwdb
+    60-keyboard.hwdb
+    60-seat.hwdb
+    60-tpm2.hwdb
+    70-mouse.hwdb
+    70-pointingstick.hwdb
+    70-touchpad.hwdb
+  )
+
+  [[ -n ${BUILDROOT:-} ]] || return 0
+  command -v systemd-hwdb >/dev/null || return 0
+
+  tmp=$(mktemp -d) || {
+    warning "omarchy-slim-hwdb: no temporary directory; keeping full hwdb.bin"
+    return 0
+  }
+
+  mkdir -p "$tmp/usr/lib/udev/hwdb.d"
+  for base in "${wanted[@]}"; do
+    [[ -f /usr/lib/udev/hwdb.d/$base ]] && cp -L "/usr/lib/udev/hwdb.d/$base" "$tmp/usr/lib/udev/hwdb.d/"
+  done
+  if [[ -d /etc/udev/hwdb.d ]]; then
+    mkdir -p "$tmp/etc/udev/hwdb.d"
+    for f in /etc/udev/hwdb.d/*.hwdb; do
+      if [[ -L $f && $(readlink -f "$f") == "/dev/null" ]]; then
+        rm -f "$tmp/usr/lib/udev/hwdb.d/${f##*/}"
+      elif [[ -f $f ]]; then
+        cp -L "$f" "$tmp/etc/udev/hwdb.d/"
+      fi
+    done
+  fi
+
+  if systemd-hwdb --root="$tmp" --usr update 2>/dev/null && [[ -f $tmp/usr/lib/udev/hwdb.bin ]]; then
+    rm -f "${BUILDROOT}/usr/lib/udev/hwdb.bin" "${BUILDROOT}/etc/udev/hwdb.bin"
+    add_file "$tmp/usr/lib/udev/hwdb.bin" /usr/lib/udev/hwdb.bin 444
+  else
+    warning "omarchy-slim-hwdb: failed to compile slim hwdb.bin; keeping full hwdb.bin"
+  fi
+
+  rm -rf "$tmp"
+}
+
+help() {
+  cat <<HELPEOF
+Replaces the full udev hwdb.bin in the initramfs with a slim database covering
+input, keyboard, pointer, seat, TPM2, DMI, and local /etc/udev/hwdb.d entries.
+Place after udev or systemd in HOOKS.
+HELPEOF
+}

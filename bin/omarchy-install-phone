@@ -1,0 +1,51 @@
+#!/bin/bash
+
+# omarchy:summary=Install Phone, which mirrors and controls an Android phone over USB or Wi-Fi with scrcpy, and lets agents operate it
+# omarchy:requires-sudo=true
+
+set -e
+
+applications="$HOME/.local/share/applications"
+
+echo "Installing scrcpy..."
+omarchy-pkg-add scrcpy omarchy-android-control
+
+# Entries named like scrcpy's own replace them in the app launcher: one opens
+# the phone without a terminal, and its console variant is hidden.
+mkdir -p "$applications"
+cat >"$applications/scrcpy.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Phone
+Comment=Mirror and control your Android phone
+Exec=omarchy-launch-phone
+Icon=scrcpy
+Categories=Utility;
+X-Omarchy-Phone=true
+DESKTOP
+
+cat >"$applications/scrcpy-phone-apps.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Phone Apps
+Comment=Open an app from your Android phone in a window of its own
+Exec=omarchy-launch-phone app
+Icon=scrcpy
+Categories=Utility;
+X-Omarchy-Phone=true
+DESKTOP
+
+cat >"$applications/scrcpy-console.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=scrcpy (console)
+Hidden=true
+X-Omarchy-Phone=true
+DESKTOP
+
+update-desktop-database "$applications" &>/dev/null || true
+
+echo ""
+omarchy-setup-phone
+echo "Open Phone from the app launcher to mirror your phone, or Phone Apps to open one of its apps in a window."
+omarchy-launch-phone

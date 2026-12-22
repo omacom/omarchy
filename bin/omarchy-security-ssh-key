@@ -1,0 +1,106 @@
+#!/bin/bash
+
+# omarchy:summary=Print this computer's SSH public key, creating one bound to its TPM on first use
+
+set -e
+
+# A TPM key signs inside the chip and its file is useless on any other machine,
+# so it needs no passphrase to be safe to leave unattended. Without a TPM there
+# is no such key to make, and a passphrase-less key file is not one to make for
+# someone, so those computers keep whatever SSH setup their owner chooses.
+TPM_KEY="$HOME/.ssh/id_tpm"
+TPM_DEVICE=/dev/tpmrm0
+AGENT_SOCKET="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
+
+case "${1:-}" in
+"") ;;
+-h | --help)
+  echo "Usage: omarchy-security-ssh-key"
+  echo
+  echo "Prints this computer's SSH public key. The first time, it creates one in"
+  echo "the TPM (~/.ssh/id_tpm) and hands it to the TPM agent. A computer without"
+  echo "a TPM gets no key from Omarchy."
+  exit 0
+  ;;
+*)
+  echo "Usage: omarchy-security-ssh-key" >&2
+  exit 2
+  ;;
+esac
+
+# Each message is a paragraph of its own, so several in a row stay readable.
+note() {
+  printf '%s\n' "$@" >&2
+  echo >&2
+}
+
+warn_about_ssh_config() {
+  local config option value agent="" identities_only="" tpm_identity=0
+  config=$(ssh -G github.com 2>/dev/null) || return 0
+
+  while read -r option value; do
+    case "$option" in
+      identityagent) agent=$value ;;
+      identitiesonly) identities_only=$value ;;
+      identityfile)
+        if [[ $value == '~/.ssh/id_tpm.pub' || $value == "$TPM_KEY.pub" ||
+              $value == '~/.ssh/id_tpm' || $value == "$TPM_KEY" ]]; then
+          tpm_identity=1
+        fi
+        ;;
+    esac
+  done <<<"$config"
+
+  if [[ -n $agent && $agent != "$AGENT_SOCKET" && $agent != "SSH_AUTH_SOCK" ]]; then
+    note "~/.ssh/config sends ssh to $agent, so it won't use this key." \
+      "Remove that IdentityAgent line, or point it at $AGENT_SOCKET."
+  fi
+  if [[ $identities_only == "yes" ]] && (( ! tpm_identity )); then
+    note "SSH is configured with IdentitiesOnly for github.com, so it won't offer this key." \
+      "Add IdentityFile ~/.ssh/id_tpm.pub to the matching host configuration to select it."
+  fi
+}
+
+if [[ ! -e $TPM_DEVICE ]]; then
+  echo "This computer has no TPM, so Omarchy doesn't make it an SSH key. Use your own." >&2
+  exit 1
+fi
+
+if [[ ! -f $TPM_KEY.tpm ]]; then
+  if [[ ! -r $TPM_DEVICE || ! -w $TPM_DEVICE ]]; then
+    echo "omarchy-security-ssh-key: this computer has a TPM, but this session can't use it." >&2
+    echo "Reboot and log in at the computer, then run this again." >&2
+    exit 1
+  fi
+
+  install -d -m 700 "$HOME/.ssh"
+  # Its passphrase prompt takes an empty -N for unanswered and wants a terminal or askpass.
+  SSH_ASKPASS=true SSH_ASKPASS_REQUIRE=force \
+    ssh-tpm-keygen -N "" -C "$USER@$(uname -n)" -f "$TPM_KEY" </dev/null >/dev/null
+  note "Created an SSH key bound to this computer's TPM."
+fi
+
+if omarchy-security-ssh-agent --active; then
+  # The agent loads ~/.ssh/*.tpm when it starts, so a key made since, or one
+  # whose earlier hand-over failed, has to be handed to it.
+  fingerprint=$(ssh-keygen -lf "$TPM_KEY.pub" | awk '{print $2}')
+  if ! SSH_AUTH_SOCK="$AGENT_SOCKET" ssh-add -l 2>/dev/null | grep -qF " $fingerprint "; then
+    if ! SSH_TPM_AUTH_SOCK="$AGENT_SOCKET" ssh-tpm-add "$TPM_KEY.tpm" >/dev/null; then
+      note "The TPM agent couldn't load this key. Log in at this computer and run omarchy security ssh key to retry."
+    fi
+  fi
+elif omarchy-security-ssh-agent --gcr; then
+  note "SSH still goes through gcr's agent, which can't use this key." \
+    "Pick Setup > Security > SSH > Switch SSH to TPM, or run omarchy security ssh agent."
+else
+  omarchy-security-ssh-agent >&2
+  echo >&2
+fi
+
+if [[ ${SSH_AUTH_SOCK:-} != "$AGENT_SOCKET" ]] && omarchy-security-ssh-agent --active; then
+  note "This shell's ssh isn't using the TPM agent yet. Log out and back in, or run:" \
+    "  export SSH_AUTH_SOCK=$AGENT_SOCKET"
+fi
+warn_about_ssh_config
+
+cat "$TPM_KEY.pub"

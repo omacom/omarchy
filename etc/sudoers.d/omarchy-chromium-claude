@@ -1,0 +1,6 @@
+# Signing in to a Claude subscription from the agents panel seeds the Claude
+# browser extension, and the panel has no terminal to carry a password prompt.
+# The helper takes no arguments and writes only the fixed external-extension
+# files for Claude's extension id, so the empty argument list ("") is the whole
+# grant: sudoers refuses the command with any argument added.
+%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-install-chromium-claude ""

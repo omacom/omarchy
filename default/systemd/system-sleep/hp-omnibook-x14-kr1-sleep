@@ -1,0 +1,113 @@
+#!/bin/bash
+
+# Systemd sleep hook for the HP OmniBook X 14-kr1xxx (8F46, Kalambo).
+#
+# - PCIe4 Wi-Fi root port & endpoint (0004:00:00.0, 0004:01:00.0): keep
+#   power/wakeup disabled so dw_pcie_suspend_noirq() power-cycles WL_EN via
+#   pci_pwrctrl across CX collapse instead of setting skip_pwrctrl_off=true
+#   (which leaves QCC2072 failing MHI start with -110 on resume).
+# - Internal webcam USB2 controller (a200000.usb): unbind from dwc3-qcom across
+#   s2idle and rebind on resume. After CX collapse, xhci-plat resumes without
+#   resetting the powered-down controller, causing an arm-smmu context fault
+#   (SID=0xce0), a ~16 s resume hang, and "HC died" (losing the webcam until
+#   reboot). Unbinding preserves idle runtime PM while awake.
+# - Other USB DWC3 controllers (a000000/a600000/a800000.usb): disable wakeup
+#   across s2idle so dwc3_core_exit() powers down all USB PHYs, restoring only
+#   those previously "enabled" on resume.
+
+set -euo pipefail
+
+if (( EUID == 0 )); then
+  sysfs=/sys
+  run_dir=/run
+  running_kernel=$(uname -r)
+else
+  sysfs=${HP_OMNIBOOK_SLEEP_SYSFS:-/sys}
+  run_dir=${HP_OMNIBOOK_SLEEP_RUN_DIR:-/run}
+  running_kernel=${OMARCHY_HP_OMNIBOOK_X14_KR1_RUNNING_KERNEL:-$(uname -r)}
+fi
+
+if ! omarchy-hw-match-device-tree hp,omnibook-x14-kr1xxx; then
+  exit 0
+fi
+
+if [[ $running_kernel != *-omarchy ]]; then
+  exit 0
+fi
+running_ver=${running_kernel%-omarchy}
+if [[ -z $running_ver ]] || (( $(vercmp "$running_ver" 7.3.6-23) < 0 )); then
+  exit 0
+fi
+
+case "${2:-}" in
+  suspend|hybrid-sleep|suspend-then-hibernate) ;;
+  *) exit 0 ;;
+esac
+
+state_usb="$run_dir/hp-omnibook-x14-kr1-sleep-usb"
+state_cam="$run_dir/hp-omnibook-x14-kr1-sleep-cam"
+
+pci_wifi_devs=(0004:00:00.0 0004:01:00.0)
+usb_devs=(a000000.usb a600000.usb a800000.usb)
+cam_usb_dev="a200000.usb"
+dwc3_drv="$sysfs/bus/platform/drivers/dwc3-qcom"
+
+write_sysfs() {
+  local path=$1 value=$2
+  if [[ -w $path ]]; then
+    printf '%s\n' "$value" >"$path" 2>/dev/null || true
+  fi
+}
+
+pre_suspend() {
+  local dev wakeup_file current
+  mkdir -p "$run_dir"
+
+  for dev in "${pci_wifi_devs[@]}"; do
+    write_sysfs "$sysfs/bus/pci/devices/$dev/power/wakeup" disabled
+  done
+
+  rm -f "$state_cam"
+  if [[ -L $dwc3_drv/$cam_usb_dev ]]; then
+    write_sysfs "$dwc3_drv/unbind" "$cam_usb_dev"
+    printf '%s\n' "$cam_usb_dev" >"$state_cam"
+  fi
+
+  rm -f "$state_usb"
+  for dev in "${usb_devs[@]}"; do
+    wakeup_file="$sysfs/bus/platform/devices/$dev/power/wakeup"
+    [[ -r $wakeup_file && -w $wakeup_file ]] || continue
+    read -r current <"$wakeup_file" || continue
+    if [[ $current == "enabled" ]]; then
+      write_sysfs "$wakeup_file" disabled
+      printf '%s\n' "$dev" >>"$state_usb"
+    fi
+  done
+}
+
+post_resume() {
+  local dev
+
+  if [[ -r $state_usb ]]; then
+    while IFS= read -r dev; do
+      [[ -n $dev ]] || continue
+      write_sysfs "$sysfs/bus/platform/devices/$dev/power/wakeup" enabled
+    done <"$state_usb"
+    rm -f "$state_usb"
+  fi
+
+  if [[ -r $state_cam ]]; then
+    while IFS= read -r dev; do
+      [[ -n $dev ]] || continue
+      if [[ ! -L $dwc3_drv/$dev ]]; then
+        write_sysfs "$dwc3_drv/bind" "$dev"
+      fi
+    done <"$state_cam"
+    rm -f "$state_cam"
+  fi
+}
+
+case "${1:-}" in
+  pre) pre_suspend ;;
+  post) post_resume ;;
+esac

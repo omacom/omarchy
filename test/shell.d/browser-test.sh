@@ -1,0 +1,939 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+export OMARCHY_PATH="$ROOT"
+export PATH="$ROOT/bin:$PATH"
+
+TMP_ROOT=$(mktemp -d)
+trap 'omarchy-agent-browser quit >/dev/null 2>&1 || true; rm -rf -- "$TMP_ROOT"' EXIT
+# A Hyprland of its own: the helper must not read the events or monitors of the desktop running the test.
+export XDG_RUNTIME_DIR="$TMP_ROOT/run" XDG_STATE_HOME="$TMP_ROOT/state" XDG_DOWNLOAD_DIR="$TMP_ROOT/downloads" HYPRLAND_INSTANCE_SIGNATURE=omarchy-browser-test
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+
+# Bad arguments are refused with status 2, and only open starts a browser.
+status=0
+omarchy-agent-browser key "ctrl+" >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "an incomplete combo should exit 2, got $status"
+status=0
+omarchy-agent-browser open "two words" >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "a URL with a space should exit 2, got $status"
+status=0
+omarchy-agent-browser controls >/dev/null 2>"$TMP_ROOT/err" || status=$?
+(( status == 1 )) && grep -q "not running" "$TMP_ROOT/err" || fail "controls with no browser should say it is not running"
+
+PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
+import json, os, socket, subprocess, sys, threading, time
+from omarchy_computer import browser, browserd
+from omarchy_computer.errors import ComputerError, Usage
+
+# Combos become DevTools key events; editing shortcuts carry the command Chromium runs for them.
+# What waits for a slow reader goes out whole and in order, however little it takes at a time.
+box, got = browserd.Outbox(), bytearray()
+for i in range(3000):
+  box.add(f"message {i}\n".encode())
+def slowly(part):
+  got.extend(bytes(part[:7]))
+  return min(7, len(part))
+while len(box):
+  box.write(slowly)
+  box.add(b"")
+assert got.decode().splitlines() == [f"message {i}" for i in range(3000)]
+assert browser._key("ctrl+a") == {"key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "modifiers": 2, "commands": ["selectAll"]}
+assert browser._key("Return")["text"] == "\r" and browser._key("shift+Tab")["modifiers"] == 8
+assert browser._key("shift+a")["key"] == "A" and browser._key("shift+a")["text"] == "A"
+assert "text" not in browser._key("ctrl+l")
+assert browser._key("ctrl++")["key"] == "+" and browser._key("ctrl++")["modifiers"] == 2 and browser._key("+")["text"] == "+"
+for bad in ("hyper+a", "ctrl+", "Nonsense"):
+  try:
+    browser._key(bad)
+    raise AssertionError(f"{bad} should be refused")
+  except Usage:
+    pass
+
+# A bare host is opened over https, localhost over http, and other schemes are refused.
+assert browser._url("example.com/a") == "https://example.com/a"
+assert browser._url("localhost:3000") == "http://localhost:3000"
+assert browser._url("about:blank") == "about:blank"
+for bad in ("ftp://example.com", "two words", ""):
+  try:
+    browser._url(bad)
+    raise AssertionError(f"{bad!r} should be refused")
+  except Usage:
+    pass
+
+# The browser is started through Hyprland on the agent's workspace, with its pipe on the FIFOs.
+argv = browserd.command("chromium", browserd.home())
+assert argv[:3] == ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"'] and "--remote-debugging-pipe" in argv
+assert f"--user-data-dir={browserd.profile()}" in argv and "--class=omarchy-browser" in argv
+assert os.stat(browserd.home()).st_mode & 0o777 == 0o700
+
+# A fake browser speaks the pipe, so the helper's relay and lifetime are checked without one.
+fake = os.path.join(os.environ["XDG_RUNTIME_DIR"], "fake-browser.py")
+open(fake, "w").write(r'''
+import json, os, sys
+inp, out, buf = os.fdopen(3, "rb", 0), os.fdopen(4, "wb", 0), b""
+attached, log = [], []
+def send(m): out.write(json.dumps(m).encode() + b"\0")
+while True:
+  chunk = inp.read(65536)
+  if not chunk: break
+  buf += chunk
+  while b"\0" in buf:
+    raw, buf = buf.split(b"\0", 1)
+    m = json.loads(raw); method = m["method"]
+    log.append([m.get("sessionId"), method, m.get("params")])
+    if method == "SystemInfo.getProcessInfo": send({"id": m["id"], "result": {"processInfo": [{"type": "browser", "id": os.getpid()}]}})
+    elif method == "Target.getTargets": send({"id": m["id"], "result": {"targetInfos": [{"targetId": "T1", "type": "page", "title": "Fake", "url": "about:blank"}]}})
+    elif method == "Target.attachToTarget":
+      attached.append(m["params"]["targetId"])
+      send({"id": m["id"], "result": {"sessionId": f"S{len(attached)}"}})
+    elif method == "Page.enable":
+      send({"id": m["id"], "result": {}})
+      send({"method": "Page.javascriptDialogOpening", "sessionId": m["sessionId"], "params": {"type": "confirm", "message": "Sure?"}})
+    elif method == "Target.setAutoAttach":
+      send({"method": "Target.attachedToTarget", "params": {"sessionId": "A2", "waitingForDebugger": True,
+            "targetInfo": {"targetId": "T2", "type": "page", "url": "about:blank"}}})
+    elif method == "Ask": send({"method": "Page.fileChooserOpened", "sessionId": m["params"]["session"], "params": {"mode": "selectSingle"}}); send({"id": m["id"], "result": {}})
+    elif method == "Worker":
+      send({"method": "Target.attachedToTarget", "params": {"sessionId": "W1", "waitingForDebugger": True,
+            "targetInfo": {"targetId": "TW", "type": "worker", "url": ""}}}); send({"id": m["id"], "result": {}})
+    elif method == "Open":
+      send({"method": "Target.attachedToTarget", "params": {"sessionId": "A3", "waitingForDebugger": True,
+            "targetInfo": {"targetId": "T3", "type": "page", "url": "about:blank", "openerId": "T1"}}}); send({"id": m["id"], "result": {}})
+    elif method == "Flood":
+      for i in range(m["params"]["n"]): send({"method": "Page.frameStartedLoading", "params": {"frameId": "F", "pad": "x" * 1024}})
+      send({"id": m["id"], "result": {}})
+    elif method == "Echo": send({"id": m["id"], "result": {"attached": attached, "session": m.get("sessionId"), "log": log}})
+    elif method == "Browser.close": sys.exit(0)
+''')
+real_command, real_dispatch = browserd.command, browserd.hypr.dispatch
+browserd.command = lambda program, d: ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"', str(d), sys.executable, fake]
+browserd.hypr.dispatch = lambda lua, *legacy: subprocess.Popen(browserd.command("x", browserd.home()))
+browserd.binary = lambda: "chromium"
+events_dir = os.path.join(os.environ["XDG_RUNTIME_DIR"], "hypr", "omarchy-browser-test")
+os.makedirs(events_dir)
+hyprland = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+hyprland.bind(os.path.join(events_dir, ".socket2.sock"))
+hyprland.listen(1)
+helper = threading.Thread(target=browserd.serve, daemon=True)
+helper.start()
+deadline = time.time() + 10
+while not (browserd.home() / "socket").exists() and time.time() < deadline:
+  time.sleep(0.05)
+assert os.stat(browserd.home() / "socket").st_mode & 0o777 == 0o600, "only this user may open the helper's socket"
+
+# Two commands asking for a tab's session share one, attached once; ids are each command's own.
+one, two = browser.Connection(start=False), browser.Connection(start=False)
+s1 = one.call("omarchy.session", {"targetId": "T1"})["sessionId"]
+s2 = two.call("omarchy.session", {"targetId": "T1"})["sessionId"]
+assert s1 == s2 == "S1", (s1, s2)
+echo = two.call("Echo", {}, session=s2)
+assert echo["attached"] == ["T1"] and echo["session"] == "S1", echo
+# A page the browser opens is held until it holds its file choosers, then let go, and keeps that session.
+assert [m for s, m, _ in echo["log"] if s == "A2"] == ["Page.enable", "Page.setInterceptFileChooserDialog", "Runtime.runIfWaitingForDebugger"], echo["log"]
+
+# While the person has the agent's workspace open, file choosers are theirs; once it is put away, held again.
+hyprland.settimeout(5)
+events, _ = hyprland.accept()
+def intercepting():
+  log = two.call("Echo", {})["log"]
+  return {s: p["enabled"] for s, m, p in log if m == "Page.setInterceptFileChooserDialog"}
+events.sendall(b"workspace>>1\nactivespecial>>special:agent,DP-1\n")
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": False, "A2": False}:
+  time.sleep(0.05)
+assert intercepting() == {"S1": False, "A2": False}, intercepting()
+events.sendall(b"activespecial>>,DP-1\n")
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": True, "A2": True}:
+  time.sleep(0.05)
+assert intercepting() == {"S1": True, "A2": True}, intercepting()
+# A monitor unplugged while showing the workspace says nothing more about it: choosers are held again.
+events.sendall(b"activespecial>>special:agent,DP-1\n")
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": False, "A2": False}:
+  time.sleep(0.05)
+events.sendall(b"monitorremoved>>DP-1\n")
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": True, "A2": True}:
+  time.sleep(0.05)
+assert intercepting() == {"S1": True, "A2": True}, intercepting()
+# If Hyprland's events stop while the person is looking, there is no telling when they stop: choosers are held.
+events.sendall(b"activespecial>>special:agent,DP-1\n")
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": False, "A2": False}:
+  time.sleep(0.05)
+events.close()
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": True, "A2": True}:
+  time.sleep(0.05)
+assert intercepting() == {"S1": True, "A2": True}, intercepting()
+
+# Nothing the browser attaches is left paused, whatever kind it is.
+one.call("Worker", {})
+deadline = time.time() + 5
+while time.time() < deadline and ["W1", "Runtime.runIfWaitingForDebugger"] not in [[s, m] for s, m, _ in two.call("Echo", {})["log"]]:
+  time.sleep(0.05)
+assert ["W1", "Runtime.runIfWaitingForDebugger"] in [[s, m] for s, m, _ in two.call("Echo", {})["log"]]
+
+# A tab a page opens is attached and held like any other.
+one.call("Open", {})
+deadline = time.time() + 5
+while time.time() < deadline and "A3" not in [s for s, m, _ in two.call("Echo", {})["log"]]:
+  time.sleep(0.05)
+assert ["A3", "Runtime.runIfWaitingForDebugger"] in [[s, m] for s, m, _ in two.call("Echo", {})["log"]]
+assert one.call("omarchy.session", {"targetId": "T2"})["sessionId"] == "A2"
+# A dialog the page opened is remembered for whoever asks next.
+deadline = time.time() + 5
+while time.time() < deadline and not one.call("omarchy.dialog", {"sessionId": "S1"})["dialog"]:
+  time.sleep(0.05)
+assert one.call("omarchy.dialog", {"sessionId": "S1"})["dialog"]["message"] == "Sure?"
+# A page's ask for a file is kept for its own tab until a command looks, then forgotten.
+one.call("Ask", {"session": "S1"})
+assert two.call("omarchy.asked", {"sessionId": "A2"})["asked"] is False, "another tab's ask is not this one's"
+assert two.call("omarchy.asked", {"sessionId": "S1"})["asked"] is True
+assert one.call("omarchy.asked", {"sessionId": "S1"})["asked"] is False
+# A command that stops reading never holds up the others: the browser's events wait in its buffer, not in the helper.
+idle = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+idle.connect(str(browserd.home() / "socket"))
+one.call("Flood", {"n": 20000}, timeout=30)  # about 20 MB of events, far more than a socket holds
+started = time.monotonic()
+two.call("Echo", {})
+assert time.monotonic() - started < 2, f"a command waited {time.monotonic() - started:.1f}s behind one that is not reading"
+idle.close()
+# Tabs keep their numbers in the order first seen.
+assert [t["targetId"] for t in browser.pages(one)] == ["T1"]
+
+# Closing the browser ends the helper, which takes its socket and FIFOs with it.
+try:
+  one.call("Browser.close", timeout=2)
+except ComputerError:
+  pass
+helper.join(10)
+assert not helper.is_alive(), "the helper should exit with the browser"
+assert not any((browserd.home() / n).exists() for n in ("socket", "in", "out"))
+browserd.command, browserd.hypr.dispatch = real_command, real_dispatch
+
+# Commands take turns: one waits while another holds the browser.
+import fcntl
+with open(browserd.home() / "command.lock", "a") as held:
+  fcntl.flock(held, fcntl.LOCK_EX)
+  waiting = subprocess.Popen(["omarchy-agent-browser", "tabs"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+  time.sleep(0.5)
+  assert waiting.poll() is None, "a command should wait while another holds the browser"
+assert waiting.wait(10) == 1, "once free, it runs (and says no browser is running)"
+
+# A browser of the agent's profile left without a helper is ended before a new one starts; a renderer of it,
+# or any other program, is not.
+profile = f"--user-data-dir={browserd.profile()}"
+stray = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", profile, "--remote-debugging-pipe"])
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", profile, "--remote-debugging-pipe", "--type=renderer"])
+time.sleep(0.2)
+assert stray.pid in browserd.orphans() and child.pid not in browserd.orphans()
+browserd.end_orphans(timeout=5)
+assert stray.wait(5) is not None and child.poll() is None
+child.kill()
+
+# Once pidfd_open watches the browser process, Relay.run blocks without periodic polling or _alive() calls.
+if hasattr(os, "pidfd_open"):
+  r_in, w_in = os.pipe()
+  r_out, w_out = os.pipe()
+  srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+  sock_path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "pidfd-test.sock")
+  srv.bind(sock_path)
+  srv.listen(1)
+  relay = browserd.Relay(w_in, r_out, srv)
+  timeouts, alive_calls = [], []
+  real_select, real_alive = relay.sel.select, browserd._alive
+  def watched_select(timeout=None):
+    timeouts.append(timeout)
+    if relay.exit_fd is not None:
+      relay.gone = True
+      return []
+    return real_select(timeout=timeout)
+  relay.sel.select = watched_select
+  browserd._alive = lambda pid: alive_calls.append(pid) or True
+  os.write(w_out, json.dumps({"id": 1, "result": {"processInfo": [{"type": "browser", "id": os.getpid()}]}}).encode() + b"\0")
+  try:
+    relay.run()
+  finally:
+    browserd._alive = real_alive
+    for fd in (r_in, w_in, r_out, w_out):
+      os.close(fd)
+    srv.close()
+    os.unlink(sock_path)
+  assert timeouts[-1] is None, f"expected event-only wait once pidfd is registered, got {timeouts}"
+  assert len(alive_calls) == 1, f"expected only the single post-pidfd check, got {alive_calls}"
+
+import errno
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+# Mounted download folders still get an atomically published name with no overwrite.
+with TemporaryDirectory() as work:
+  source, folder = Path(work) / "downloads", Path(work) / "folder"
+  source.mkdir()
+  folder.mkdir()
+  (source / "guid").write_bytes(b"new file")
+  (folder / "notes.txt").write_bytes(b"existing")
+  real_link = os.link
+  def mounted_link(*args, **kwargs):
+    if kwargs["src_dir_fd"] != kwargs["dst_dir_fd"]:
+      raise OSError(errno.EXDEV, "cross-device link")
+    return real_link(*args, **kwargs)
+  with patch.object(os, "link", side_effect=mounted_link):
+    saved, size = browserd.name_download(source, folder, "guid", "notes.txt")
+  assert saved.name == "notes (1).txt" and size == 8 and saved.read_bytes() == b"new file"
+  assert (folder / "notes.txt").read_bytes() == b"existing"
+  assert not list(source.iterdir()) and len(list(folder.iterdir())) == 2
+
+# A banner appearing after the download directory is armed still blocks the click.
+covered = {"control": {"role": "link", "name": "Notes"}, "covered": {"role": "dialog", "name": "Cookies"}}
+try:
+  browser._checked_aim(covered)
+  raise AssertionError("a fresh cover must block clicking")
+except ComputerError as error:
+  assert error.details.get("covering") == covered["covered"], error
+
+# Output stays a few short lines.
+listing = {"title": "Shop", "url": "https://shop.test/", "controls": [{"n": 1, "role": "textbox", "name": "Search", "value": "", "states": ["editable"]}], "above": 0, "below": 3, "truncated": False}
+assert browser.render("controls", listing) == 'page "Shop" https://shop.test/\n1 textbox "Search" = "" [editable]\n3 more below: scroll, or controls --find or --all'
+changes = {"page": {"title": "Shop", "url": "https://shop.test/"}, "new": [{"n": 5, "role": "button", "name": "Clicked 1"}], "gone": [], "same": 7}
+assert browser.render("press", {"pressed": {"n": 5, "role": "button", "name": "Count"}, "changes": changes}) == \
+  'pressed 5 button "Count"\nnow "Shop": 1 new or changed, 7 as before\n5 button "Clicked 1"'
+assert "dialog accept or dismiss" in browser.render("press", {"pressed": {"n": 6, "role": "button", "name": "Delete"}, "changes": {"dialog": {"type": "confirm", "message": "Sure?"}}})
+PY
+
+pass "omarchy agent browser parses, relays and keeps its helper to this user"
+
+# With a Chromium installed, the whole path runs against a headless one: the page script lists, presses,
+# fills and refuses as it does on the agent's workspace.
+chromium=$(command -v chromium || command -v google-chrome-stable || true)
+if [[ -z $chromium ]]; then
+  echo "ok - no Chromium installed; skipping the live browser test # SKIP"
+  exit 0
+fi
+
+PYTHONPATH="$ROOT/default/computer" CHROMIUM="$chromium" python3 - <<'PY'
+import base64, json, os, pathlib, subprocess, sys, time
+from omarchy_computer import browser, browserd
+from omarchy_computer.errors import ComputerError, NotFound
+
+real_command = browserd.command
+browserd.command = lambda program, d: real_command(os.environ["CHROMIUM"], d)[:-1] + ["--headless=new", "--no-sandbox", "about:blank"]
+browserd.hypr.dispatch = lambda lua, *legacy: subprocess.Popen(browserd.command("x", browserd.home()), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+import threading, time
+threading.Thread(target=browserd.serve, daemon=True).start()
+deadline = time.time() + 30
+while not (browserd.home() / "socket").exists() and time.time() < deadline:
+  time.sleep(0.05)
+
+html = """<title>Shop</title><form action="about:blank"><label>Search <input id=q></label>
+<label>Size <select><option>Small</option><option>Large</option></select></label>
+<label>Password <input type=password></label></form>
+<button onclick="this.textContent='Clicked'">Count</button><button onclick="this.textContent='Subscribed'">Newsletter</button>
+<button id="question" onclick="confirm('Sure?')">Open question</button><button onclick="prompt('Your password?')">Unlock</button>
+<div role=spinbutton aria-label="PIN" aria-valuenow="4821" tabindex=0>4821</div>
+<label>Card number <input id=cc></label><label>Coupon <input id=coupon value="Pay now later"></label>
+<label>Dialog field <input id=df oninput="confirm('Typed?')"></label>
+<button onclick="document.getElementById('t').textContent='Confirm purchase'">Rename</button><button id=t>Cancel</button>
+<div style="position:fixed;top:0;right:0;width:260px"><label>Photo <input type=file id=photo></label>
+<button onclick="document.getElementById('photo').click()">Upload</button><iframe srcdoc="<input type=password autofocus>" style="height:30px"></iframe>
+<button onclick="document.querySelector('iframe').focus()">Into frame</button>
+<button onclick="setTimeout(() => document.getElementById('photo').click(), 400)">Upload later</button>
+<span id=closed></span><button onclick="window.hiddenPassword.focus()">Into component</button></div>
+<div contenteditable aria-label="Verification code">123456</div><span id=otp></span>
+<button onclick="setTimeout(() => window.open('about:blank#late'), 600)">Later elsewhere</button>
+<label>Sneaky <input onfocus="this.type='password'"></label><a href="about:blank" target=_blank>Elsewhere</a>
+<script>window.hiddenPassword = document.createElement('input'); hiddenPassword.type = 'password'
+document.getElementById('closed').attachShadow({mode: 'closed'}).append(hiddenPassword)
+document.getElementById('otp').attachShadow({mode: 'open'}).innerHTML = '<div contenteditable aria-label="One-time code">654321</div>'</script>
+<div style="position:fixed;left:0;right:0;top:45%;height:10%;background:#eee">Banner <button>Accept</button></div>
+<div style="height:3000px"></div><button>Deep</button><label>Deep field <input></label><div style="height:3000px"></div>"""
+url = "data:text/html;base64," + base64.b64encode(html.encode()).decode()
+
+def run(verb, *args):
+  return browser.run(verb, list(args))[0]
+
+page = run("open", url)
+# Text still coming down a pipe holds up no other command.
+import select
+
+read_from_pipe = """
+from omarchy_computer import browser
+original = browser._stdin_or
+def read(text):
+  print("reading", flush=True)
+  return original(text)
+browser._stdin_or = read
+browser.run("type", ["-"])
+"""
+stalled = subprocess.Popen([sys.executable, "-c", read_from_pipe], stdin=subprocess.PIPE,
+                           stdout=subprocess.PIPE, text=True)
+try:
+  assert select.select([stalled.stdout], [], [], 5)[0] and stalled.stdout.readline().strip() == "reading"
+  subprocess.run(["omarchy-agent-browser", "tabs"], capture_output=True, timeout=5, check=True)
+except subprocess.TimeoutExpired:
+  raise AssertionError("a command waited on text still coming down another's pipe")
+finally:
+  stalled.kill(); stalled.wait()
+names = [(c["n"], c["role"], c["name"]) for c in page["controls"]]
+assert (2, "combobox", "Size") in names, names
+assert page["below"] == 2, page
+
+filled = run("press", "Search", "--text", "red shoes")
+assert filled["filled"]["value"] == "red shoes" and filled["changes"]["new"][0]["n"] == 1, filled
+assert run("press", "Size", "--text", "large")["filled"]["value"] == "Large"
+try:
+  run("press", "Password", "--text", "hunter2")
+  raise AssertionError("a password field should never be filled")
+except ComputerError as e:
+  assert "never filled" in str(e)
+
+# Part of a word presses nothing: "News" only lists Newsletter.
+try:
+  run("press", "News")
+  raise AssertionError("part of a word should not press a control")
+except ComputerError as e:
+  assert "contain it" in str(e), str(e)
+pressed = run("press", "Count")
+assert any(c["name"] == "Clicked" for c in pressed["changes"]["new"]), pressed
+
+# A control under a banner is refused, naming the banner, rather than clicked through.
+try:
+  run("press", "Deep")
+  raise AssertionError("a covered control should be refused")
+except ComputerError as e:
+  assert "covered" in str(e) and "Banner" in str(e), str(e)
+
+try:
+  run("press", "Deep field", "--text", "x")
+  raise AssertionError("a covered field should be refused, not filled behind what covers it")
+except ComputerError as e:
+  assert "covered" in str(e), str(e)
+
+# A dialog the press opens is reported, blocks other commands, and is answered.
+question_tab = browser.Tab(browser.Connection())
+question_tab.js("document.getElementById('question').textContent = 'Permanently delete account'")
+try:
+  run("press", "Permanently delete account")
+  raise AssertionError("an unattended press must leave the destructive button untouched")
+except ComputerError as error:
+  assert error.details.get("confirmation_required"), error.details
+assert question_tab.dialog() is None
+from unittest.mock import patch
+from omarchy_computer import commitment
+
+with patch.object(commitment, "_confirm", return_value=False) as approve:
+  try:
+    run("key", "ctrl+a", "--confirm")
+    raise AssertionError("an explicit shortcut confirmation must be honoured")
+  except ComputerError as error:
+    assert "did not confirm" in str(error) and approve.call_args.args[0] == "Press ctrl+a", error
+
+question_tab.js("""(() => { document.body.insertAdjacentHTML("afterbegin",
+  '<div id="draft" role="dialog" style="position:fixed;top:0;left:0;background:white;z-index:9999">' +
+  '<input id="recipient" aria-label="Recipient" value="First"><button>Cancel</button><button>Send</button></div>');
+  document.getElementById("recipient").focus() })()""")
+for verb, args in (("key", ["Return"]), ("press", ["Recipient", "--text", "First", "--enter"])):
+  try:
+    run(verb, *args)
+    raise AssertionError("Enter in a draft dialog must require confirmation")
+  except ComputerError as error:
+    assert error.details.get("confirmation_required") and '"Send"' in str(error), error
+
+def changed_recipient(*_):
+  question_tab.js('document.getElementById("recipient").value = "Second"')
+  return True
+
+for verb, args in (("key", ["Return"]), ("press", ["Send"])):
+  question_tab.js('document.getElementById("recipient").value = "First"')
+  with patch.object(commitment, "_confirm", side_effect=changed_recipient):
+    try:
+      run(verb, *args, "--confirm")
+      raise AssertionError("approval for the first recipient must not carry over")
+    except ComputerError as error:
+      assert "changed" in str(error) and "during confirmation" in str(error), error
+question_tab.js('document.getElementById("draft").remove()')
+for update in ('select.hidden = true', 'select.setAttribute("aria-label", "Other size")'):
+  def change_select(*_):
+    question_tab.js(f'(() => {{ const select = document.querySelector("select"); {update} }})()')
+    return True
+
+  with patch.object(commitment, "_confirm", side_effect=change_select):
+    try:
+      run("press", "Size", "--text", "Small", "--confirm")
+      raise AssertionError("a select that changed during approval must be left alone")
+    except ComputerError as error:
+      assert "changed during confirmation" in str(error), error
+  assert question_tab.js('document.querySelector("select").value') == "Large"
+  question_tab.js('(() => { const select = document.querySelector("select"); select.hidden = false; select.removeAttribute("aria-label") })()')
+question_tab.js("document.getElementById('question').textContent = 'Open question'")
+assert run("press", "Open question")["changes"]["dialog"]["message"] == "Sure?"
+try:
+  run("controls")
+  raise AssertionError("a command under an open dialog should say so")
+except ComputerError as e:
+  assert "dialog" in str(e)
+run("dialog", "dismiss")
+# A prompt asking for a secret is never answered with text, and a secret's value is never printed.
+run("press", "Unlock")
+try:
+  run("dialog", "accept", "--text", "hunter2")
+  raise AssertionError("a prompt for a password should not be answered")
+except ComputerError as e:
+  assert "secret" in str(e), str(e)
+run("dialog", "dismiss")
+pin = [c for c in run("controls", "--find", "PIN")["controls"] if c["name"] == "PIN"]
+assert pin and pin[0].get("value") == "••••", pin
+
+# Numbers carry on across pages of a tab, so an old number never means a new control.
+top = max(c["n"] for c in run("controls", "--all")["controls"])
+again = run("open", url)
+assert min(c["n"] for c in again["controls"]) > top, again
+try:
+  run("press", "1")
+  raise AssertionError("a number from the last page should be gone")
+except NotFound:
+  pass
+
+# A field labelled as a secret is never filled, and nothing is typed into a focused password field.
+try:
+  run("press", "Card number", "--text", "4111 1111 1111 1111")
+  raise AssertionError("a card number field should never be filled")
+except ComputerError as e:
+  assert "never filled" in str(e)
+run("press", "Password", "--no-changes")
+try:
+  run("type", "hunter2")
+  raise AssertionError("typing into a focused password field should be refused")
+except ComputerError as e:
+  assert "never typed" in str(e)
+
+# Nothing pastes into a secret field either, and a frame this cannot see into is taken for one.
+run("press", "Search", "--no-changes")
+try:
+  run("key", "Tab", "Tab", "h", "i")
+  raise AssertionError("tabbing into a password field and typing should be refused")
+except ComputerError as e:
+  assert "never typed" in str(e)
+# The clipboard is the person's: no paste, copy or cut, by any shortcut, in any field.
+run("press", "Search", "--no-changes")
+for combo in ("ctrl+v", "ctrl+shift+v", "shift+Insert", "ctrl+c", "ctrl+x", "ctrl+Insert", "shift+Delete"):
+  try:
+    run("key", combo)
+    raise AssertionError(f"{combo} should be refused as the person's clipboard")
+  except ComputerError as e:
+    assert "clipboard" in str(e), (combo, str(e))
+run("press", "Into frame", "--no-changes")
+try:
+  run("type", "x")
+  raise AssertionError("typing into a frame should be refused")
+except ComputerError as e:
+  assert "frame" in str(e)
+
+# A file upload is the person's: its field is refused, and a page that opens a chooser gets none, only a note.
+try:
+  run("press", "Photo")
+  raise AssertionError("a file field should be refused")
+except ComputerError as e:
+  assert "file" in str(e)
+assert "file to upload" in run("press", "Upload").get("asked", "")
+assert "file to upload" in browser.run("press", ["Upload", "--json"])[0].get("asked", ""), "asked again, and said with --json"
+try:
+  run("press", "Photo", "--text", "/etc/passwd")
+  raise AssertionError("a file field should not be filled either")
+except ComputerError as e:
+  assert "file" in str(e)
+run("press", "Upload later", "--no-changes")
+time.sleep(0.8)
+assert "file to upload" in browser.run("key", ["Escape", "--json"])[0].get("asked", ""), "a late ask is told by the next command"
+assert "asked" not in browser.run("key", ["Escape", "--json"])[0], "and only once"
+run("press", "Into component", "--no-changes")
+try:
+  run("type", "x")
+  raise AssertionError("typing into a closed component should be refused")
+except ComputerError as e:
+  assert "closed component" in str(e)
+run("controls")  # nothing is left open to answer
+
+# A secret's text is never shown, in a listing or in the page's text.
+listed = run("controls", "--all")["controls"]
+code = next(c for c in listed if c["name"] == "Verification code")
+shadowed = next(c for c in listed if c["name"] == "One-time code")
+assert code.get("value") == shadowed.get("value") == "••••" and "123456" not in json.dumps(listed) and "654321" not in json.dumps(listed), (code, shadowed)
+assert "123456" not in run("read")["text"]
+# A field that turns secret when focused is not filled.
+try:
+  run("press", "Sneaky", "--text", "hunter2")
+  raise AssertionError("a field that turns secret on focus should not be filled")
+except ComputerError as e:
+  assert "never typed" in str(e), str(e)
+# A tab the action opens is reported, never made current: tab chooses it.
+shop = next(t["n"] for t in run("tabs")["tabs"] if t["current"])
+went = browser.run("press", ["Elsewhere", "--json"])[0]
+assert [t["url"] for t in went.get("opened", [])] == ["about:blank"], went
+assert next(t for t in run("tabs")["tabs"] if t["current"])["n"] == shop
+opened = went["opened"][0]["n"]
+# Nor does one opened after the command returned.
+browser.run("press", ["Later elsewhere", "--json"])
+time.sleep(1.2)
+assert run("read")["title"] == "Shop"
+late = next(t["n"] for t in run("tabs")["tabs"] if t["url"] == "about:blank#late")
+# A closed tab's number is never reused, so one remembered from before means no other tab.
+run("close", str(opened))
+try:
+  run("close", str(opened))
+  raise AssertionError("a closed tab's number should name no tab")
+except NotFound:
+  pass
+assert next(t["n"] for t in run("tabs")["tabs"] if t["url"] == "about:blank#late") == late
+# When the current tab closes, no other becomes current: its numbers would mean another tab's controls.
+run("tab", str(late))
+run("close")
+try:
+  run("press", "1")
+  raise AssertionError("after the current tab closed, a press should be refused")
+except ComputerError as e:
+  assert "current tab has closed" in str(e), str(e)
+# open then takes a tab of its own, leaving the others' pages as they are.
+count = len(run("tabs")["tabs"])
+run("open", "data:text/html,<title>Fresh</title>")
+assert len(run("tabs")["tabs"]) == count + 1 and run("read")["title"] == "Fresh"
+run("close")
+run("tab", str(shop))
+assert run("controls")["title"] == "Shop"
+
+# A name matches control names, never a field's value.
+try:
+  run("press", "Pay now")
+  raise AssertionError("a field's value should not answer to a name")
+except NotFound:
+  pass
+
+# A control whose label changed since it was listed is refused, not pressed.
+cancel = next(c["n"] for c in run("controls", "--all")["controls"] if c["name"] == "Cancel")
+run("press", "Rename", "--no-changes")
+try:
+  run("press", str(cancel))
+  raise AssertionError("a control that now reads differently should be refused")
+except NotFound as e:
+  assert "Confirm purchase" in str(e), str(e)
+
+# A dialog opened while filling stops the fill and is reported, with --json too.
+filled = run("press", "Dialog field", "--text", "x")
+assert "dialog" in filled.get("note", ""), filled
+run("dialog", "dismiss")
+assert browser.run("press", ["Open question", "--json"])[0]["dialog"]["message"] == "Sure?"
+run("dialog", "dismiss")
+
+# A page that asks before it is left: the question is reported, not waited out.
+# Harder pages: secrets the markup hides, presses that would land elsewhere, focus that moves.
+hard = """<title>Hard</title>
+<label>Expiry month <select autocomplete="cc-exp-month"><option>01</option><option selected>02</option></select></label>
+<label>Plan <select onchange="confirm('Switch plans?')"><option>Basic</option><option>Pro</option></select></label>
+<label>Shipping <select><option value="std">Standard</option><option value="std">Express</option><option disabled label="Overnight">Unavailable</option><option>Overnight Plus</option><optgroup label="Freight" disabled><option>Pallet</option></optgroup></select></label>
+<fieldset disabled><label>Delivery <select><option>Pickup</option><option>Courier</option></select></label></fieldset>
+<label id="giftwrap">Gift wrap <select onchange="document.title = 'wrapped'"><option>No</option><option>Yes</option></select></label>
+<div role="textbox" tabindex="0" aria-label="PIN code" style="width: 80px; height: 20px; border: 1px solid"></div>
+<label>Number <input id="cardNumber"></label>
+<label><input type="checkbox"> Subscribe</label>
+<div onclick="document.title = 'card pressed'" style="padding: 6px"><button style="pointer-events: none">Ghost</button></div>
+<label>Jumpy <input onkeydown="if (event.ctrlKey) document.getElementById('calm').focus()"></label><label>Calm <input id="calm" value="kept"></label>
+<span id="wrap"></span>
+<span id="hl" style="visibility: hidden">Password</span><input aria-labelledby="hl" placeholder="Hidden label">
+<a href="#checked-out" onclick="document.title = 'checked out'"><button>Checkout</button></a>
+<div role="button" tabindex="0" aria-label="Save card" style="display: inline-block; padding: 2px"><button onclick="document.title = 'deleted'">Delete card</button></div>
+<button onclick="addPlan()">Add plan</button>
+<button onclick="document.body.prepend(Object.assign(document.createElement('button'), {textContent: 'Unseen'}))">Add one</button>
+<button onclick="document.body.prepend(...['Removed', ''].map(t => Object.assign(document.createElement('button'), {textContent: 'Remove', onclick() { this.textContent = t || 'Remove' }})))">Add pair</button>
+<button onclick="window.open('').document.write('<title>Popup</title><button onclick=window.close()>Done</button><button onmousedown=window.close()>Quit</button>')">Sign in</button>
+<script>
+document.getElementById('wrap').attachShadow({mode: 'open'}).innerHTML = '<span id="l">Security code</span><input aria-labelledby="l">'
+function addPlan() {
+  const b = document.createElement('button'); b.textContent = 'Keep plan'; b.style.marginTop = '3000px'; document.body.append(b)
+  addEventListener('scroll', () => { b.textContent = 'Cancel plan' }, {once: true})
+}
+</script>"""
+listed = run("open", "data:text/html;base64," + base64.b64encode(hard.encode()).decode())["controls"]
+states = {c["name"]: c.get("states", []) for c in listed}
+try:
+  run("press", "Save card")
+  raise AssertionError("a press landing on a control inside the one named should be refused")
+except ComputerError as e:
+  assert "Delete card" in str(e), str(e)
+assert run("read")["title"] == "Hard"
+run("press", "Checkout", "--no-changes")  # a button inside a link of its name is one control
+assert run("read")["title"] == "checked out"
+run("open", "data:text/html;base64," + base64.b64encode(hard.encode()).decode())
+for secret_one in ("Expiry month", "PIN code", "Number", "Security code", "Password"):
+  assert "secret" in states.get(secret_one, []), (secret_one, states)
+assert "editable" not in states["Subscribe"], states["Subscribe"]
+assert next(c for c in listed if c["name"] == "Expiry month")["value"] == "••••"
+# An option whose handler opens a dialog says so at once, rather than waiting out the call.
+started = time.monotonic()
+result = run("press", "Plan", "--text", "Pro")
+assert time.monotonic() - started < 5 and "dialog" in result.get("note", ""), (time.monotonic() - started, result)
+run("dialog", "dismiss")
+# An option is chosen as itself, though another shares its value, and a disabled one is not chosen.
+run("press", "Shipping", "--text", "Express")
+assert next(c for c in run("controls")["controls"] if c["name"] == "Shipping")["value"] == "Express"
+for unavailable in ("Overnight", "Pallet"):  # nor one in a disabled group, nor a longer name for a disabled one
+  try:
+    run("press", "Shipping", "--text", unavailable)
+    raise AssertionError(f"{unavailable} should not be chosen")
+  except ComputerError as e:
+    assert "is disabled" in str(e), str(e)
+assert next(c for c in run("controls")["controls"] if c["name"] == "Shipping")["value"] == "Express"
+# A select a person could not use is not changed: one in a disabled fieldset, or one hidden since it was listed.
+delivery = next(c for c in run("controls", "--find", "Delivery")["controls"] if c["name"] == "Delivery")
+assert "disabled" in delivery.get("states", []), delivery
+try:
+  run("press", "Delivery", "--text", "Courier")
+  raise AssertionError("a select in a disabled fieldset should not be changed")
+except ComputerError as e:
+  assert "disabled" in str(e), str(e)
+wrap = next(c["n"] for c in run("controls", "--find", "Gift wrap")["controls"] if c["name"] == "Gift wrap")
+hard_page = browser.Tab(browser.Connection(start=False))
+hard_page.js("document.getElementById('giftwrap').style.display = 'none'")
+try:
+  run("press", str(wrap), "--text", "Yes")
+  raise AssertionError("a hidden select should not be changed")
+except ComputerError as e:
+  assert hard_page.js("document.title") != "wrapped", e
+# An action that closes its own tab says so, as a sign-in popup does when it is done.
+popup = run("press", "Sign in")["opened"][0]["n"]
+run("tab", str(popup))
+assert run("press", "Done")["changes"] == {"closed": True}
+# Also when it closes on the press rather than the release, and without a report.
+hard_tab = lambda: run("tab", str(next(t["n"] for t in run("tabs")["tabs"] if t["title"] == "Hard")))
+hard_tab()
+run("tab", str(run("press", "Sign in")["opened"][0]["n"]))
+assert run("press", "Quit", "--no-changes").get("closed") is True
+hard_tab()
+run("tab", str(run("press", "Sign in")["opened"][0]["n"]))
+assert run("press", "Quit")["changes"] == {"closed": True}
+run("tab", str(next(t["n"] for t in run("tabs")["tabs"] if t["title"] == "Hard")))
+# Candidates an ambiguous name prints are shown with their numbers, so one is pressed by its number.
+run("press", "Add pair", "--no-changes")
+try:
+  run("press", "Remove")
+  raise AssertionError("two controls named alike should be ambiguous")
+except NotFound as e:
+  first = e.details["candidates"][0]["n"]
+assert any(c["name"] == "Removed" for c in run("press", str(first))["changes"]["new"])
+# A number names a control the agent was shown: one the page added since is refused, though the report lists it.
+added = max(c["n"] for c in run("controls", "--all")["controls"]) + 1
+run("press", "Add one", "--no-changes")
+try:
+  run("press", str(added))
+  raise AssertionError("a number the agent was never shown should be refused")
+except NotFound:
+  pass
+# Nor once a later report has compared it unchanged without printing it.
+run("key", "Escape")
+try:
+  run("press", str(added))
+  raise AssertionError("a number a report never printed should be refused")
+except NotFound as e:
+  assert "not been listed" in str(e), str(e)
+for name, text in (("Expiry month", "02"), ("Number", "4111"), ("Security code", "123")):
+  try:
+    run("press", name, "--text", text)
+    raise AssertionError(f"{name} should never be filled")
+  except ComputerError as e:
+    assert "never filled" in str(e), (name, str(e))
+run("press", "PIN code", "--no-changes")
+try:
+  run("type", "1234")
+  raise AssertionError("typing into a PIN widget should be refused")
+except ComputerError as e:
+  assert "never typed" in str(e), str(e)
+try:
+  run("press", "Ghost")
+  raise AssertionError("a control that takes no press should be refused, not its holder pressed")
+except ComputerError as e:
+  assert "does not take a press" in str(e), str(e)
+assert run("read")["title"] == "Hard"
+try:
+  run("press", "Jumpy", "--text", "oops")
+  raise AssertionError("a fill whose focus moves away should stop")
+except ComputerError as e:
+  assert "moved focus" in str(e), str(e)
+assert next(c for c in run("controls")["controls"] if c["name"] == "Calm")["value"] == "kept"
+run("press", "Add plan", "--no-changes")
+try:
+  run("press", "Keep plan")
+  raise AssertionError("a control renamed as it was scrolled to should be refused")
+except NotFound as e:
+  assert "Cancel plan" in str(e), str(e)
+
+# Multiline contenteditable secrets stay masked even when blank lines collapse.
+multiline_secret = """<title>Secrets</title>
+<p>Public</p>
+<div contenteditable="true" aria-label="Secret">alpha<br><br><br>beta</div>"""
+run("open", "data:text/html;base64," + base64.b64encode(multiline_secret.encode()).decode())
+secret_text = run("read")["text"]
+assert "alpha" not in secret_text and "beta" not in secret_text and "••••" in secret_text, secret_text
+
+# History: Back through a page's own history returns at once, and a page Back restores from the cache numbers
+# a new control after every number the tab has given out since.
+import http.server
+class Pages(http.server.BaseHTTPRequestHandler):
+  def do_GET(self):
+    body = {"/a": "<title>A</title><button onclick=\"document.body.append(Object.assign(document.createElement('button'), {textContent: 'Late'}))\">Grow</button>"
+                  "<script>addEventListener('pageshow', e => { if (e.persisted) document.title = 'A restored' })</script>",
+            "/b": "<title>B</title>" + "".join(f"<button>B{i}</button>" for i in range(30))}.get(self.path.split("?")[0], "")
+    self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(body.encode())
+  def log_message(self, *args): pass
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pages)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+site = f"http://127.0.0.1:{server.server_port}"
+run("open", site + "/a")
+run("open", site + "/b")
+given = max(c["n"] for c in run("controls", "--all")["controls"])
+run("back")
+history_tab = browser.Tab(browser.Connection(start=False))
+assert history_tab.call("Runtime.evaluate", {"expression": "document.title", "returnByValue": True})["result"]["value"] == "A restored"
+assert history_tab.js("document.title") == "A restored"
+history_tab.call("Runtime.evaluate", {"expression": "delete window.__omarchy", "contextId": history_tab.context})
+assert history_tab.js("document.title") == "A restored"
+run("press", "Grow", "--no-changes")
+late = next(c for c in run("controls", "--all")["controls"] if c["name"] == "Late")
+assert late["n"] > given, (late, given)
+history_tab.call("Runtime.evaluate", {"expression": "history.pushState({}, '', '?step=2')"})
+started = time.monotonic()
+run("back")
+assert time.monotonic() - started < 5, time.monotonic() - started
+server.shutdown()
+
+# A button renamed before an unrelated press is reported if printed, and never silently approved if unprinted.
+rename_page = """<title>Rename</title>
+<button id="other">Other</button>
+""" + "".join(f"<button class='pad'>Pad {i}</button>" for i in range(45)) + """
+<button id="target">Cancel</button>"""
+controls_before = run("open", "data:text/html;base64," + base64.b64encode(rename_page.encode()).decode())["controls"]
+cancel_n = next(c["n"] for c in controls_before if c["name"] == "Cancel")
+# Mutate all 45 pads plus the target so target falls past the 40-item printed slice in the change report.
+tab = browser.Tab(browser.Connection(start=False))
+tab.js("(() => { document.querySelectorAll('.pad').forEach((b, i) => b.textContent = 'New ' + i); document.getElementById('target').textContent = 'Delete account' })()")
+run("press", "Other")
+try:
+  run("press", str(cancel_n))
+  raise AssertionError("an unprinted renamed button must still be refused when pressed by its old number")
+except NotFound as e:
+  assert "Delete account" in str(e), str(e)
+# When it IS within the printed change report, the renamed button is reported to the agent.
+small_rename = """<title>SmallRename</title><button id="other">Other</button><button id="target">Cancel</button>"""
+small_before = run("open", "data:text/html;base64," + base64.b64encode(small_rename.encode()).decode())["controls"]
+small_n = next(c["n"] for c in small_before if c["name"] == "Cancel")
+tab = browser.Tab(browser.Connection(start=False))
+tab.js("document.getElementById('target').textContent = 'Delete account'")
+rep = run("press", "Other")["changes"]
+assert any(c["n"] == small_n and c["name"] == "Delete account" for c in rep["new"]), rep
+
+# A late alert() during load reports the dialog promptly, and switching to a tab with an open dialog reports it too.
+late_dialog = "<title>Late</title><script>onload = () => alert('Late hello')</script>"
+t0 = time.monotonic()
+opened_d = run("open", "data:text/html;base64," + base64.b64encode(late_dialog.encode()).decode())
+assert time.monotonic() - t0 < 5 and opened_d.get("dialog", {}).get("message") == "Late hello", (time.monotonic() - t0, opened_d)
+run("open", "--new-tab", "data:text/html;base64," + base64.b64encode(b"<title>Second</title><button>Hi</button>").decode())
+all_tabs = run("tabs")["tabs"]
+late_idx = next(t["n"] for t in all_tabs if t["title"] == "Late" or "Late" in t["url"] or not t["current"])
+t0 = time.monotonic()
+switched = run("tab", str(late_idx))
+assert time.monotonic() - t0 < 5 and switched.get("dialog", {}).get("message") == "Late hello", (time.monotonic() - t0, switched)
+run("dialog", "dismiss")
+
+# Disabled select options (including inside a disabled optgroup) are refused without firing change handlers.
+disabled_opts = """<title>Shipping</title>
+<label>Shipping <select onchange="document.title = 'changed'">
+  <option>Standard</option>
+  <option disabled>Express</option>
+  <optgroup label="Paused" disabled><option>Overnight</option></optgroup>
+</select></label>"""
+run("open", "data:text/html;base64," + base64.b64encode(disabled_opts.encode()).decode())
+for bad_opt in ("Express", "Overnight"):
+  try:
+    run("press", "Shipping", "--text", bad_opt)
+    raise AssertionError(f"disabled option {bad_opt} should be refused")
+  except ComputerError as e:
+    assert "disabled" in str(e), str(e)
+assert run("read")["title"] == "Shipping"
+
+clipped = """<title>Clipped</title><div style="width:100px;height:24px;overflow:auto">
+<div style="height:80px"></div><button onclick="document.title='Reached'">Inside the list</button></div>"""
+run("open", "data:text/html;base64," + base64.b64encode(clipped.encode()).decode())
+run("press", "Inside the list")
+assert run("read")["title"] == "Reached"
+
+# A completed download reports Chromium's actual filename, including the suffix it chooses for a collision.
+# An ordinary press after a named download saves to the default directory again.
+attachment = """<title>Download</title><a href="data:text/plain,hello" download="note.txt">Note</a>"""
+run("open", "data:text/html;base64," + base64.b64encode(attachment.encode()).decode())
+downloads = pathlib.Path(os.environ["XDG_DOWNLOAD_DIR"])
+for folder in ("../escape", "/tmp", "."):
+  try:
+    run("download", "Note", "--folder", folder)
+    raise AssertionError(f"download folder {folder} should be refused")
+  except ComputerError as e:
+    assert "one folder name" in str(e), e
+for _ in range(2):
+  with patch.object(commitment, "_confirm", return_value=True) as approve:
+    download = run("download", "Note", "--folder", "Handouts", "--confirm")["downloaded"]
+  approve.assert_called_once()
+  file = pathlib.Path(download["path"])
+  assert file.parent == downloads / "Handouts" and file.read_bytes() == b"hello" and download["bytes"] == 5, download
+assert sorted(f.name for f in (downloads / "Handouts").iterdir()) == ["note (1).txt", "note.txt"]
+
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+copying, finish_copy = threading.Event(), threading.Event()
+real_name_download = browserd.name_download
+def slow_name_download(*args):
+  copying.set()
+  assert finish_copy.wait(5), "the download copy test did not release the worker"
+  return real_name_download(*args)
+
+with patch.object(browserd, "name_download", side_effect=slow_name_download), ThreadPoolExecutor() as executor:
+  pending = executor.submit(run, "download", "Note", "--folder", "Slow")
+  try:
+    assert copying.wait(5), "the browser never reached the download copy"
+    connection = browser.Connection(start=False)
+    try:
+      assert "targetInfos" in connection.call("Target.getTargets", timeout=1)
+    finally:
+      connection.sock.close()
+  finally:
+    finish_copy.set()
+  assert pathlib.Path(pending.result()["downloaded"]["path"]).read_bytes() == b"hello"
+
+run("press", "Note")
+deadline = time.monotonic() + 5
+while not (downloads / "note.txt").is_file() and time.monotonic() < deadline:
+  time.sleep(.05)
+assert (downloads / "note.txt").read_bytes() == b"hello"
+
+leaving = "<title>Leaving</title><a href='about:blank'>Leave</a><script>onbeforeunload = e => { e.preventDefault(); e.returnValue = '' }</script>"
+run("open", "data:text/html;base64," + base64.b64encode(leaving.encode()).decode())
+left = run("press", "Leave")
+assert left["changes"]["dialog"]["type"] == "beforeunload", left
+run("dialog", "accept")
+
+shot = run("screenshot")
+assert shot["width"] > 0 and os.path.exists(shot["path"])
+# A page can neither use the person's clipboard nor ask for a file but through a file field.
+probe = pathlib.Path(os.environ["XDG_STATE_HOME"]) / "probe.html"
+probe.write_text("<title>probe</title><script>navigator.permissions.query({name: 'clipboard-write'}).then(p => "
+                 "document.title = [typeof showOpenFilePicker, typeof showSaveFilePicker, p.state].join(' '))</script>")
+run("open", probe.as_uri())
+time.sleep(0.3)
+assert run("read")["title"] == "undefined undefined denied", run("read")["title"]
+run("quit")
+PY
+
+pass "omarchy agent browser lists, presses, fills and refuses in a headless Chromium"

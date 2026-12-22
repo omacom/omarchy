@@ -8,6 +8,13 @@ set -uo pipefail
 
 timeout=${1:-10}
 
+# Restore the desktop user's runtime directory for callers outside the session.
+# busctl uses that directory to locate the socket and escape its address.
+if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/bus ]]; then
+  unset DBUS_SESSION_BUS_ADDRESS
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+fi
+
 notification_server_ready() {
   busctl --user call \
     org.freedesktop.Notifications \

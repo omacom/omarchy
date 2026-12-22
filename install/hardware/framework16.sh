@@ -1,3 +1,3 @@
 if omarchy-hw-framework16; then
-  omarchy-pkg-add qmk-hid
+  OMARCHY_PKG_DEFER=1 omarchy-pkg-add qmk-hid
 fi

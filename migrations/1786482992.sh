@@ -12,6 +12,10 @@ defaults_conf="${OMARCHY_LIMINE_DEFAULTS_CONF:-/etc/limine-entry-tool.d/omarchy-
 running_cmdline="${OMARCHY_RUNNING_CMDLINE:-/proc/cmdline}"
 rebuild_marker="${OMARCHY_LIMINE_REBUILD_MARKER:-/var/lib/omarchy/migrations/1786482992}"
 
+backends=$(omarchy-boot-backend --managed 2>/dev/null) || backends=""
+if [[ -n $backends ]]; then
+  grep -qx 'limine' <<<"$backends" || exit 0
+fi
 omarchy-cmd-present limine-mkinitcpio || exit 0
 [[ -f $defaults_conf && -r $running_cmdline ]] || exit 0
 

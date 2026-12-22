@@ -62,7 +62,7 @@ normalize_theme_name() {
   printf '%s' "$1" | sed -E 's/<[^>]+>//g' | tr '[:upper:]' '[:lower:]' | tr ' ' '-'
 }
 
-resolve_colors_file() {
+resolve_theme_file() {
   local ref="$1"
   local theme_name
 
@@ -72,15 +72,25 @@ resolve_colors_file() {
     printf '%s' "$ref"
   elif [[ -d $ref && -f $ref/colors.toml ]]; then
     printf '%s/colors.toml' "$ref"
+  elif [[ -d $ref && -f $ref/alacritty.toml ]]; then
+    printf '%s/alacritty.toml' "$ref"
   else
-    theme_name=$(normalize_theme_name "$ref")
-    if [[ -f $USER_THEMES_PATH/$theme_name/colors.toml ]]; then
-      printf '%s/colors.toml' "$USER_THEMES_PATH/$theme_name"
-    elif [[ -f $OMARCHY_THEMES_PATH/$theme_name/colors.toml ]]; then
-      printf '%s/colors.toml' "$OMARCHY_THEMES_PATH/$theme_name"
-    else
-      return 1
-    fi
+    for theme_name in "$ref" "$(normalize_theme_name "$ref")"; do
+      if [[ -f $USER_THEMES_PATH/$theme_name/colors.toml ]]; then
+        printf '%s/colors.toml' "$USER_THEMES_PATH/$theme_name"
+        return
+      elif [[ -f $OMARCHY_THEMES_PATH/$theme_name/colors.toml ]]; then
+        printf '%s/colors.toml' "$OMARCHY_THEMES_PATH/$theme_name"
+        return
+      elif [[ -f $USER_THEMES_PATH/$theme_name/alacritty.toml ]]; then
+        printf '%s/alacritty.toml' "$USER_THEMES_PATH/$theme_name"
+        return
+      elif [[ -f $OMARCHY_THEMES_PATH/$theme_name/alacritty.toml ]]; then
+        printf '%s/alacritty.toml' "$OMARCHY_THEMES_PATH/$theme_name"
+        return
+      fi
+    done
+    return 1
   fi
 }
 
@@ -397,10 +407,28 @@ print_neutral_ramp() {
   done
 }
 
-colors_file=$(resolve_colors_file "$THEME_REF") || {
+theme_file=$(resolve_theme_file "$THEME_REF") || {
   echo "Theme not found: $THEME_REF" >&2
   exit 1
 }
+
+colors_file="$theme_file"
+if [[ $theme_file != "$THEME_REF" && ${theme_file##*/} == "alacritty.toml" ]]; then
+  scratch_dir=$(mktemp -d) || exit 1
+  trap 'rm -rf "$scratch_dir"' EXIT
+  cp -- "$theme_file" "$scratch_dir/alacritty.toml" || exit 1
+
+  if [[ -f ${theme_file%/*}/light.mode ]]; then
+    touch "$scratch_dir/light.mode" || exit 1
+  fi
+
+  omarchy_tool omarchy-theme-colors-from-alacritty "$scratch_dir" >/dev/null
+  colors_file="$scratch_dir/colors.toml"
+  if [[ ! -f $colors_file ]]; then
+    echo "Theme not found: $THEME_REF" >&2
+    exit 1
+  fi
+fi
 
 if [[ ! -f $colors_file ]]; then
   echo "Missing colors.toml: $colors_file" >&2
@@ -423,7 +451,11 @@ fi
 apply_terminal_osc
 
 printf 'Theme: %s\n' "$theme_label"
-printf 'File:  %s\n' "$colors_file"
+if [[ $colors_file != "$theme_file" ]]; then
+  printf 'File:  generated from alacritty.toml\n'
+else
+  printf 'File:  %s\n' "$colors_file"
+fi
 printf 'Mode:  %s\n' "$mode"
 if [[ ${COLORS[foreground]} =~ ^#[0-9A-Fa-f]{6}$ && ${COLORS[background]} =~ ^#[0-9A-Fa-f]{6}$ ]]; then
   printf 'foreground/background contrast: %s:1\n' "$(contrast_ratio "${COLORS[foreground]}" "${COLORS[background]}")"

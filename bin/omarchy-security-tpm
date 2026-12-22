@@ -1,0 +1,400 @@
+#!/bin/bash
+
+# omarchy:summary=Enable or disable hardware-bound TPM2 disk encryption unlock
+# omarchy:args=[status]
+# omarchy:requires-sudo=true
+
+# Passphrases live in variables; never trace them.
+set +x
+set -euo pipefail
+
+SCRIPT_SELF=$(readlink -e -- "${BASH_SOURCE[0]}")
+SCRIPT_DIR=${SCRIPT_SELF%/*}
+
+# Allow redirecting system paths in non-root unit tests only. When running as
+# real root, all paths stay anchored at the real filesystem root.
+TEST_ROOT=""
+if (( EUID != 0 )) && [[ -n ${OMARCHY_SECURITY_TPM_TEST_ROOT:-} ]]; then
+  TEST_ROOT=${OMARCHY_SECURITY_TPM_TEST_ROOT%/}
+fi
+
+usage() {
+  echo "Usage: omarchy-security-tpm [status]" >&2
+  exit 2
+}
+
+target_user() {
+  if (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
+    printf '%s\n' "$SUDO_USER"
+  else
+    printf '%s\n' "${USER:-$(id -un)}"
+  fi
+}
+
+run_as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+run_tpm2_helper() {
+  if [[ -n $TEST_ROOT ]]; then
+    OMARCHY_LUKS_TPM2_TEST_ROOT="$TEST_ROOT" "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
+  else
+    run_as_root "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
+  fi
+}
+
+tpm2_state() {
+  if [[ -n $TEST_ROOT ]]; then
+    OMARCHY_LUKS_TPM2_TEST_ROOT="$TEST_ROOT" "$SCRIPT_DIR/omarchy-luks-tpm2" "$1" 2>/dev/null
+  else
+    "$SCRIPT_DIR/omarchy-luks-tpm2" "$1" 2>/dev/null
+  fi
+}
+
+has_tpm2_hardware() {
+  if [[ -n $TEST_ROOT ]]; then
+    OMARCHY_TPMRM_CLASS_PATH="${TEST_ROOT}/sys/class/tpmrm" \
+      OMARCHY_DEV_PATH="${TEST_ROOT}/dev" \
+      "$SCRIPT_DIR/omarchy-hw-tpm2" 2>/dev/null
+  else
+    "$SCRIPT_DIR/omarchy-hw-tpm2" 2>/dev/null
+  fi
+}
+
+target_user_state_dir() {
+  local user home_dir
+  user=$(target_user)
+  if [[ -n $TEST_ROOT ]]; then
+    printf '%s\n' "${TEST_ROOT}/home/${user}/.local/state/omarchy"
+  elif (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
+    home_dir=$(getent passwd "$user" | cut -d: -f6)
+    printf '%s\n' "${home_dir}/.local/state/omarchy"
+  else
+    printf '%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+  fi
+}
+
+acquire_password_lock() {
+  local state_dir lock_file user
+  state_dir=$(target_user_state_dir)
+  lock_file="${state_dir}/drive-password.lock"
+  if [[ -z $TEST_ROOT ]] && (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
+    user=$(target_user)
+    # Hold the user's lock strictly under their own uid so root never opens a
+    # user-controlled path in $HOME.
+    coproc PASSWORD_LOCK_HOLDER {
+      runuser -u "$user" -- sh -c '
+        mkdir -p "$1" || exit 1
+        [ ! -L "$2" ] || exit 1
+        exec 9>>"$2" || exit 1
+        flock -n 9 || exit 75
+        printf "ok\n"
+        read -r _
+      ' _ "$state_dir" "$lock_file"
+    }
+    PASSWORD_LOCK_PID=$PASSWORD_LOCK_HOLDER_PID
+    PASSWORD_LOCK_WFD=${PASSWORD_LOCK_HOLDER[1]}
+    local reply="" status=0
+    IFS= read -r reply <&"${PASSWORD_LOCK_HOLDER[0]}" || true
+    if [[ $reply != "ok" ]]; then
+      wait "$PASSWORD_LOCK_PID" 2>/dev/null || status=$?
+      if (( status == 75 )); then
+        echo "Another disk password or TPM change is running." >&2
+      fi
+      exit 1
+    fi
+    trap 'exec {PASSWORD_LOCK_WFD}>&- 2>/dev/null || true; wait "$PASSWORD_LOCK_PID" 2>/dev/null || true' EXIT
+    return 0
+  fi
+
+  mkdir -p "$state_dir" || return 1
+  [[ ! -L $lock_file ]] || return 1
+  exec {PASSWORD_LOCK_FD}>>"$lock_file"
+  if ! flock -n "$PASSWORD_LOCK_FD"; then
+    echo "Another disk password or TPM change is running." >&2
+    exit 1
+  fi
+}
+
+drive_password_change_pending() {
+  local root_uuid=$1 state_dir rekey_state content="" phase="" uuid="" line user
+  [[ -n $root_uuid ]] || return 1
+  state_dir=$(target_user_state_dir)
+  rekey_state="${state_dir}/drive-password.state"
+  if [[ -z $TEST_ROOT ]] && (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
+    user=$(target_user)
+    content=$(runuser -u "$user" -- sh -c '
+      if [ -f "$1" ] && [ ! -L "$1" ]; then
+        cat "$1"
+      fi
+    ' _ "$rekey_state" 2>/dev/null) || return 1
+  elif [[ -f $rekey_state && ! -L $rekey_state ]]; then
+    content=$(<"$rekey_state")
+  fi
+  [[ -n $content ]] || return 1
+  while IFS= read -r line; do
+    case "$line" in
+      phase=*) phase=${line#phase=} ;;
+      uuid=*) uuid=${line#uuid=} ;;
+    esac
+  done <<<"$content"
+  [[ $uuid == "$root_uuid" && ( $phase == "luks" || $phase == "record" || $phase == "login" || $phase == "accounts" || $phase == "tpm2" ) ]]
+}
+
+ensure_sudo() {
+  if [[ -z $TEST_ROOT ]] && (( EUID != 0 )); then
+    sudo -v
+  fi
+}
+
+confirm() {
+  local rc=0
+  gum confirm "$@" || rc=$?
+  if (( rc == 130 )); then
+    exit 130
+  fi
+  return "$rc"
+}
+
+prompt_password() {
+  local header=$1 pw="" rc=0
+  pw=$(gum input --password --header "$header") || rc=$?
+  if (( rc != 0 )); then
+    exit "$rc"
+  fi
+  if [[ -z $pw ]]; then
+    echo "Password cannot be empty." >&2
+    exit 1
+  fi
+  printf '%s' "$pw"
+}
+
+run_tpm2_with_spinner() {
+  local title=$1 secret=$2
+  shift 2
+  local log status=0 pid
+  log=$(mktemp)
+  printf '%s\0' "$secret" | run_tpm2_helper "$@" >"$log" 2>&1 &
+  pid=$!
+  secret=""
+  if [[ -t 1 ]]; then
+    gum spin --spinner dot --title "$title" -- bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 0.1; done' _ "$pid" </dev/null || true
+  else
+    echo "$title"
+  fi
+  wait "$pid" || status=$?
+  if (( status != 0 )) && [[ -s $log ]]; then
+    cat "$log" >&2
+  fi
+  rm -f "$log"
+  return "$status"
+}
+
+sync_boot_images() {
+  if [[ -z $TEST_ROOT ]]; then
+    run_as_root "$SCRIPT_DIR/omarchy-boot-sync-initcpio"
+  fi
+}
+
+show_status() {
+  if [[ -n $TEST_ROOT ]] || (( EUID == 0 )) || sudo -n true 2>/dev/null; then
+    run_tpm2_helper __reconcile >/dev/null 2>&1 || true
+  fi
+  if tpm2_state --disabling; then
+    echo "Disabling TPM2 disk unlock is incomplete."
+  elif tpm2_state --active; then
+    echo "TPM2 disk unlock is enabled."
+  elif has_tpm2_hardware; then
+    echo "TPM2 disk unlock is disabled."
+  else
+    echo "TPM2 disk unlock is disabled (no TPM 2.0 device detected)."
+  fi
+}
+
+present_recovery_key() {
+  local user key_file home_dir reply recovery_key=""
+  user=$(target_user)
+  if [[ -n $TEST_ROOT ]]; then
+    home_dir="${TEST_ROOT}/home/${user}"
+  else
+    home_dir=$(getent passwd "$user" | cut -d: -f6) || return 1
+  fi
+  [[ -n $home_dir ]] || return 1
+  key_file="${home_dir}/.local/state/omarchy/disk-recovery-key"
+
+  if (( EUID == 0 )) && [[ $user != "root" ]]; then
+    recovery_key=$(runuser -u "$user" -- sh -c '
+      if [ -f "$1" ] && [ ! -L "$1" ]; then
+        tr -d "[:space:]" <"$1"
+      fi
+    ' _ "$key_file") || return 1
+  elif [[ -f $key_file && ! -L $key_file ]]; then
+    recovery_key=$(tr -d '[:space:]' <"$key_file") || return 1
+  fi
+  if [[ -z $recovery_key ]]; then
+    echo "Keep your existing disk recovery key."
+    return 0
+  fi
+
+  local overlay_key="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/disk-recovery-key"
+  if (( EUID != 0 )) && [[ -n ${WAYLAND_DISPLAY:-} && ${key_file%/*} -ef ${overlay_key%/*} ]] &&
+     reply=$(omarchy-shell shell summon omarchy.recoverykey 2>/dev/null) && [[ $reply == "ok" ]]; then
+    echo "Save the recovery key shown on screen in your password manager."
+  else
+    echo ""
+    echo "Recovery key: $recovery_key"
+    echo "Save it in your password manager in case the TPM is reset or replaced."
+  fi
+}
+
+enable_tpm() {
+  local root_uuid=$1 bare_slots=$2
+  if drive_password_change_pending "$root_uuid"; then
+    echo "A disk password change is incomplete. Run omarchy security password first." >&2
+    exit 1
+  fi
+
+  local -a bare_slot_list=()
+  if [[ -n $bare_slots ]]; then
+    IFS=, read -ra bare_slot_list <<<"$bare_slots"
+  fi
+
+  echo "TPM2 disk unlock is currently disabled."
+  echo "Binds your disk password to this TPM chip and adds a recovery key."
+  if (( ${#bare_slot_list[@]} > 1 )); then
+    echo ""
+    echo "Warning: root drive has ${#bare_slot_list[@]} passphrase/keyfile slots (${bare_slots//,/, })."
+    echo "Enabling TPM2 replaces all of them with one TPM2 password and recovery key."
+  fi
+  echo ""
+
+  local prompt="Enable TPM2 disk unlock?"
+  if (( ${#bare_slot_list[@]} > 1 )); then
+    prompt="Replace all ${#bare_slot_list[@]} slots with TPM2 disk unlock?"
+  fi
+  if ! confirm "$prompt"; then
+    exit 0
+  fi
+
+  echo ""
+  sync_boot_images
+
+  local password=""
+  password=$(prompt_password "Current disk password")
+
+  local status=0 user
+  user=$(target_user)
+  run_tpm2_with_spinner "Enabling TPM2 disk unlock..." "$password" enroll --stage-for "$user" || status=$?
+  password=""
+
+  if (( status == 0 )); then
+    echo ""
+    echo "TPM2 disk unlock has been enabled."
+    if ! present_recovery_key; then
+      echo "Could not read the staged recovery key." >&2
+      return 1
+    fi
+  elif (( status == 2 )); then
+    echo "That password does not unlock the drive." >&2
+    exit 1
+  else
+    echo "Could not enable TPM2 disk unlock." >&2
+    exit 1
+  fi
+}
+
+disable_tpm() {
+  local disabling=$1 omarchy_recovery=$2 other_recovery=$3
+  if (( disabling )); then
+    echo "Disabling TPM2 disk unlock is incomplete."
+  else
+    echo "TPM2 disk unlock is currently enabled."
+  fi
+  if (( omarchy_recovery )); then
+    echo "Switches back to a standard disk password and removes the recovery key."
+  elif (( other_recovery )); then
+    echo "Switches back to a standard disk password. Existing recovery key is kept."
+  else
+    echo "Switches back to a standard disk password."
+  fi
+  echo ""
+
+  if ! confirm "Disable TPM2 disk unlock?"; then
+    exit 0
+  fi
+
+  echo ""
+  local password=""
+  password=$(prompt_password "Current disk password")
+
+  local status=0 user
+  user=$(target_user)
+  run_tpm2_with_spinner "Disabling TPM2 disk unlock..." "$password" disable --clear-staged-for "$user" || status=$?
+  password=""
+
+  if (( status == 0 )); then
+    echo ""
+    echo "TPM2 disk unlock has been disabled."
+    if (( omarchy_recovery )); then
+      echo "Standard disk password restored and Omarchy recovery key removed."
+    elif (( other_recovery )); then
+      echo "Standard disk password restored. Your existing recovery key was kept."
+    else
+      echo "Standard disk password restored."
+    fi
+  elif (( status == 2 )); then
+    echo "That password does not unlock the drive." >&2
+    exit 1
+  else
+    echo "Could not disable TPM2 disk unlock." >&2
+    echo "Run this command again to finish an interrupted disable." >&2
+    exit 1
+  fi
+}
+
+case "${1:-}" in
+  -h | --help)
+    echo "Usage: omarchy-security-tpm [status]"
+    echo ""
+    echo "Interactively enable or disable hardware-bound TPM2 disk encryption unlock."
+    echo "Pass 'status' to check whether TPM2 disk unlock is enabled or disabled."
+    exit 0
+    ;;
+  status)
+    (( $# == 1 )) || usage
+    show_status
+    exit 0
+    ;;
+  "")
+    acquire_password_lock
+    if ! tpm2_state --active && ! has_tpm2_hardware; then
+      echo "No TPM 2.0 device found. Check that TPM 2.0 is enabled in UEFI." >&2
+      exit 1
+    fi
+    ensure_sudo
+    preflight=$(run_tpm2_helper __preflight) || exit 1
+    mode="" root_uuid="" bare_slots="" disabling=0 omarchy_recovery=0 other_recovery=0
+    while IFS= read -r line; do
+      case "$line" in
+        MODE=*) mode=${line#MODE=} ;;
+        UUID=*) root_uuid=${line#UUID=} ;;
+        BARE_SLOTS=*) bare_slots=${line#BARE_SLOTS=} ;;
+        DISABLING=*) disabling=${line#DISABLING=} ;;
+        OMARCHY_RECOVERY=*) omarchy_recovery=${line#OMARCHY_RECOVERY=} ;;
+        OTHER_RECOVERY=*) other_recovery=${line#OTHER_RECOVERY=} ;;
+      esac
+    done <<<"$preflight"
+    if [[ $mode == "disable" ]]; then
+      disable_tpm "$disabling" "$omarchy_recovery" "$other_recovery"
+    else
+      enable_tpm "$root_uuid" "$bare_slots"
+    fi
+    ;;
+  *)
+    usage
+    ;;
+esac

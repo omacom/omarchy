@@ -16,7 +16,7 @@ as_root() {
 # failing and holding up every migration queued behind it. Only missing
 # privileges stay pending below, because rerunning from a terminal fixes that.
 skip() {
-  echo "$1 SSH password authentication remains enabled; run omarchy-setup-security-sshd to harden manually."
+  echo "$1 SSH password authentication remains enabled; run omarchy-security-sshd to harden manually."
   exit 0
 }
 
@@ -71,7 +71,7 @@ if [[ ! -f $authorized_keys ]] || ! has_usable_key; then
     echo "Administrator privileges are required to close the password-only SSH server. Run omarchy-migrate again from a terminal." >&2
     exit 1
   fi
-  echo "No usable SSH key is authorized, so sshd only accepted password logins. The SSH server has been disabled: run omarchy-setup-security-sshd to set it up with key-based authentication, or re-enable sshd to accept password logins anyway."
+  echo "No usable SSH key is authorized, so sshd only accepted password logins. The SSH server has been disabled: run omarchy-security-sshd to set it up with key-based authentication, or re-enable sshd to accept password logins anyway."
   exit 0
 fi
 

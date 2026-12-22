@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# omarchy:summary=Install Antigravity CLI and configure its defaults
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+set -euo pipefail
+
+OMARCHY_INSTALL_AI_CLI_BASE=1 omarchy-install-ai-cli agy
+
+# Antigravity CLI's default inline rendering clears and replays scrollback on
+# resize, flashing blank when tiled windows open or close beside it. Alternate
+# screen rendering draws in place without flicker. A setting the user has
+# chosen stays, and a settings file linked from the user's dotfiles is written
+# through the link.
+agy_dir=${AGY_DIR:-$HOME/.gemini/antigravity-cli}
+mkdir -p "$agy_dir"
+
+defaults='{"altScreenMode": "always"}'
+settings="$agy_dir/settings.json"
+if [[ ! -e $settings && ! -L $settings ]]; then
+  jq -n "$defaults" >"$settings"
+elif jq -e --argjson defaults "$defaults" 'type == "object" and ($defaults | keys) - keys != []' "$settings" &>/dev/null; then
+  target=$(realpath "$settings")
+  tmp=$(mktemp "$target.XXXXXX")
+  jq --argjson defaults "$defaults" '$defaults + .' "$target" >"$tmp" && mv "$tmp" "$target"
+fi

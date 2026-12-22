@@ -1,39 +1,32 @@
 #!/bin/bash
 
-# omarchy:summary=Ensure default application launchers and mise wrappers are installed.
+# omarchy:summary=Ensure default application launchers are installed.
 # omarchy:args=[--with-preinstalls]
 
-# Remove Preinstalls deletes the shipped web app and TUI launchers and the mise
-# wrappers, and records that choice at the marker below. This command lays all
-# of them back down, so it honours the marker: an update that refreshes the
-# launchers must not quietly undo the opt-out. Install Preinstalls is the one
-# caller meant to undo it, and says so with --with-preinstalls.
-marker="$HOME/.local/state/omarchy/preinstalls-removed"
-include_preinstalls=true
-if [[ -f $marker && ${1:-} != "--with-preinstalls" ]]; then
-  include_preinstalls=false
+# Remove Preinstalls deletes the web apps and records that at this marker, so a
+# refresh holds them back until Install Preinstalls asks for them by name.
+include_web_apps=true
+if [[ -f $HOME/.local/state/omarchy/preinstalls-removed && ${1:-} != "--with-preinstalls" ]]; then
+  include_web_apps=false
 fi
 
-# The same test omarchy-webapp-remove-all and omarchy-tui-remove-all apply, so
-# what stays away here is exactly what Remove Preinstalls took away.
-is_preinstall_launcher() {
-  grep -q "Exec=omarchy-launch-webapp\|Exec=omarchy-webapp-handler\|Exec=xdg-terminal-exec --app-id=TUI\." "$1"
-}
-
-# Copy .desktop declarations
+# The region's list names the launchers it installs (docs/regions.md).
 mkdir -p ~/.local/share/applications
-for launcher in "$OMARCHY_PATH"/applications/*.desktop; do
-  if [[ $include_preinstalls == true ]] || ! is_preinstall_launcher "$launcher"; then
-    cp "$launcher" ~/.local/share/applications/
+launchers=()
+while read -r name; do
+  launcher="$OMARCHY_PATH/applications/$name.desktop"
+  # The same test as omarchy-webapp-remove-all.
+  if [[ $include_web_apps == "true" ]] || ! grep -q "Exec=omarchy-launch-webapp\|Exec=omarchy-webapp-handler" "$launcher"; then
+    launchers+=("$launcher")
   fi
-done
+done < <(sed -e 's/[[:space:]]*#.*//' -e '/^[[:space:]]*$/d' "$OMARCHY_PATH/default/regions/$(omarchy-region)/applications")
 
 if omarchy-cmd-present alacritty; then
-  cp "$OMARCHY_PATH/default/alacritty/Alacritty.desktop" ~/.local/share/applications/
+  launchers+=("$OMARCHY_PATH/default/alacritty/Alacritty.desktop")
 fi
 
-if [[ $include_preinstalls == true && -f $OMARCHY_PATH/install/user/mise.sh ]]; then
-  bash "$OMARCHY_PATH/install/user/mise.sh"
+if (( ${#launchers[@]} > 0 )); then
+  cp -t ~/.local/share/applications -- "${launchers[@]}"
 fi
 
 update-desktop-database ~/.local/share/applications

@@ -1,0 +1,112 @@
+#!/usr/bin/ash
+# Takes the splash down. In the initramfs (an emergency shell, or a passphrase
+# asked on the console), seatd hands the console back in text mode with its
+# keyboard on as sway goes. In the real root, whose omarchy-splash-stop.service
+# runs this with /bin/sh just before the login screen, seatd most likely can't:
+# its root is still the initramfs, whose /dev switch_root moved away, so the
+# console stays in graphics mode with its keyboard off ("The handoff to the
+# desktop" in docs/boot-splash.md).
+
+run=/run/omarchy-splash
+
+# Sends signal $1 to the splash's own processes among those named in the rest:
+# those systemd didn't start. The initramfs started them in the root cgroup,
+# and in the real root systemd has moved them into init.scope as it started.
+# What systemd starts, such as a seatd.service of the system's own, is in a
+# unit's cgroup. Only the unified hierarchy's line counts: a cgroup v1
+# hierarchy some service mounts (a VPN's net_cls, say) adds a line of its own.
+signal_splash() {
+  local signal=$1 pid
+  shift
+  for pid in $(pidof "$@"); do
+    case $(sed -n 's/^0:://p' "/proc/$pid/cgroup" 2>/dev/null) in
+      "" | "/" | "/init.scope") kill "-$signal" "$pid" 2>/dev/null ;;
+    esac
+  done
+}
+
+# The session only once: a pid recorded at boot can belong to anything else by
+# the time this runs again (an emergency shell after the real root's stop, say).
+session=$(cat "$run/session.pid" 2>/dev/null)
+rm -f "$run/session.pid"
+if [ -n "$session" ] && [ "$(cat "/proc/$session/comm" 2>/dev/null)" = session ]; then
+  # Where the progress bar is, for the startup cover's bar to start there
+  # Tells the session not to start the splash again (see session).
+  touch "$run/stopping"
+  splashd=$(cat "$run/splashd.pid" 2>/dev/null)
+  fast_handoff=0
+  if [ -n "$splashd" ] && [ "$(cat "/proc/$splashd/comm" 2>/dev/null)" = omarchy-splashd ]; then
+    rm -f "$run/released"
+    kill -TERM "$splashd" 2>/dev/null
+    if [ -e /run/omarchy-splash-hold/adopt ]; then
+      fast_handoff=1
+    fi
+  else
+    # Fall back to Quickshell IPC + pidof only when stopping an older sway/quickshell image.
+    if ! pidof omarchy-splashd >/dev/null 2>&1; then
+      if [ -e "$run/request" ]; then
+        for ui in $(pidof quickshell); do
+          progress=$(XDG_RUNTIME_DIR=$run/runtime timeout 1 quickshell ipc --pid "$ui" call splash progress 2>/dev/null) && break
+        done
+      else
+        progress=none
+      fi
+      case $progress in
+        none | [0-9]*) echo "$progress" >/run/omarchy-splash-progress ;;
+      esac
+    fi
+    signal_splash TERM omarchy-splashd sway
+  fi
+  if [ "$fast_handoff" = 1 ]; then
+    # Wait only until omarchy-splashd writes $run/released right after CLOSEFB
+    # and drmDropMaster (~1ms), instead of blocking on kernel DRM fd teardown.
+    i=0
+    while [ ! -e "$run/released" ] && kill -0 "$session" 2>/dev/null && [ "$i" -lt 250 ]; do
+      sleep 0.002
+      i=$((i + 1))
+    done
+  fi
+  if [ "$fast_handoff" = 1 ] && [ -e "$run/released" ]; then
+    :
+  else
+    if command -v waitpid >/dev/null 2>&1; then
+      waitpid -t 3 "$session" 2>/dev/null || true
+    else
+      i=0
+      while kill -0 "$session" 2>/dev/null && [ "$i" -lt 300 ]; do
+        sleep 0.01
+        i=$((i + 1))
+      done
+    fi
+    if kill -0 "$session" 2>/dev/null; then
+      signal_splash KILL omarchy-splashd quickshell sway seatd seatd-launch
+      kill -9 "$session" 2>/dev/null
+      # A killed splash leaves the console keyboard off. Turn it back on in the
+      # mode the keymap hook chose, so a prompt there can be typed into, even
+      # though the screen can stay dark.
+      if [ -e /keymap.bin ] && [ ! -e /keymap.utf8 ]; then
+        kbd_mode -a -C /dev/console
+      else
+        kbd_mode -u -C /dev/console
+      fi
+    elif [ "$fast_handoff" != 1 ]; then
+      # On a legacy sway/seatd initramfs, seatd can still be releasing the seat
+      # after session exits; sweep any surviving splash helper processes.
+      signal_splash KILL omarchy-splashd quickshell sway seatd seatd-launch
+    fi
+  fi
+else
+  # Whatever of the splash outlived its session.
+  signal_splash KILL omarchy-splashd quickshell sway seatd seatd-launch
+fi
+if [ -e "$run/shm" ]; then
+  umount /dev/shm && rmdir /dev/shm
+  rm -f "$run/shm"
+fi
+if [ -e "$run/awake" ]; then
+  while read -r control; do
+    echo auto >"$control"
+  done <"$run/awake"
+  rm -f "$run/awake"
+fi
+exit 0

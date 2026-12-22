@@ -1,0 +1,102 @@
+#!/bin/bash
+
+# omarchy:summary=Mount a removable or encrypted drive
+# omarchy:args=[device]
+# omarchy:examples=omarchy drive mount | omarchy drive mount /dev/sda1
+
+# Terminal CLI (uses gum choose and interactive udisksctl unlock).
+
+set -euo pipefail
+
+list_mountable() {
+  local scope=()
+  local any_device=0
+  if [[ -n ${1:-} ]]; then
+    scope=("$1")
+    any_device=1
+  fi
+
+  lsblk -J -o NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MOUNTPOINTS,MODEL,RM,HOTPLUG,TRAN "${scope[@]}" | jq -r --argjson any_device "$any_device" '
+    def is_ext: (.rm == true) or (.hotplug == true) or ((.tran // "") | IN("usb", "mmc", "thunderbolt"));
+    def visit(model; ext):
+      .[] |
+      ((.model // "" | gsub("^\\s+|\\s+$"; "")) | if . != "" then . else model end) as $m |
+      (ext or is_ext) as $ext |
+      (
+        if (.fstype // "" | IN("", "swap", "LVM2_member", "linux_raid_member", "BitLocker") | not)
+           and ((.mountpoints // []) | map(select(. != null and . != "")) | length == 0)
+           and (.fstype != "crypto_LUKS" or ((.children // []) | length == 0))
+           and ($any_device == 1 or $ext or .fstype == "crypto_LUKS") then
+          [.path, .size, .fstype, .label, (if $m != "" then "(\($m))" else null end)] | map(select(. != null and . != "")) | join("  ")
+        else empty end
+      ),
+      ((.children // []) | visit($m; $ext));
+    (.blockdevices // []) | visit(""; false)
+  '
+}
+
+pick_device() {
+  local header=$1
+  local list=$2
+  local selected
+
+  selected=$(printf '%s\n' "$list" | gum choose --header "$header") || exit 0
+  [[ -n $selected ]] || exit 0
+  device=$(awk '{print $1}' <<<"$selected")
+}
+
+if (($# == 0)); then
+  candidates=$(list_mountable)
+  [[ -n $candidates ]] || { echo "No unmounted drives found." >&2; exit 1; }
+  pick_device "Select drive to mount:" "$candidates"
+else
+  device=$1
+  [[ $device == /* ]] || device="/dev/$device"
+  dev_type=$(lsblk -dno TYPE "$device" 2>/dev/null) || { echo "omarchy-drive-mount: not a block device: $1" >&2; exit 1; }
+  dev_fstype=$(lsblk -dno FSTYPE "$device" 2>/dev/null)
+
+  if [[ $dev_type == "disk" && -z $dev_fstype ]]; then
+    candidates=$(list_mountable "$device")
+    [[ -n $candidates ]] || { echo "No unmounted partitions found on $device." >&2; exit 1; }
+    if (($(wc -l <<<"$candidates") == 1)); then
+      device=$(awk '{print $1}' <<<"$candidates")
+    else
+      pick_device "Select partition on $device to mount:" "$candidates"
+    fi
+  fi
+fi
+
+fstype=$(lsblk -dno FSTYPE "$device")
+unlocked=0
+
+if [[ $fstype == "crypto_LUKS" ]]; then
+  target=$(lsblk -nrpo NAME,TYPE "$device" | awk '$2 == "crypt" { print $1; exit }')
+  if [[ -z $target ]]; then
+    if ! omarchy-drive-unlock --keyfile-only "$device"; then
+      udisksctl unlock --block-device "$device"
+    fi
+    unlocked=1
+    target=$(lsblk -nrpo NAME,TYPE "$device" | awk '$2 == "crypt" { print $1; exit }')
+    [[ -n $target ]] || { echo "omarchy-drive-mount: no unlocked device appeared for $device" >&2; exit 1; }
+  fi
+else
+  target=$device
+fi
+
+# After unlock, UDisks2 can briefly report NotAuthorizedCanObtain before
+# UnlockedByUid settles, and on desktop omarchy-drive-automount may mount the
+# cleartext device first (AlreadyMounted).
+tries=25
+until out=$(udisksctl mount -b "$target" 2>&1); do
+  if [[ $out == *AlreadyMounted* ]]; then
+    mp=$(lsblk -dno MOUNTPOINTS "$target" | awk 'NF { print; exit }')
+    echo "Mounted $target at $mp"
+    exit 0
+  fi
+  if ((unlocked == 0)) || [[ $out != *NotAuthorizedCanObtain* ]] || ((--tries == 0)); then
+    printf '%s\n' "$out" >&2
+    exit 1
+  fi
+  sleep 0.2
+done
+printf '%s\n' "$out"

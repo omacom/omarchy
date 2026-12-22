@@ -1,0 +1,153 @@
+#!/usr/bin/python3
+# omarchy:summary=Redraw RetroArch's Sunset Grid menu from the current theme
+# omarchy:hidden=true
+"""Draw RetroArch's menu in the colors of the current Omarchy theme.
+
+The menu is RGUI, RetroArch's 240-line pixel menu, set up by
+omarchy-install-gaming-retroarch. RGUI takes its look from a preset file: text
+colors plus one wallpaper per menu aspect ratio. This writes both to
+~/.config/retroarch/omarchy/: a pixel-art sunset over a perspective grid, with
+the sun kept below the box art RGUI shows top-right in a playlist. RetroArch
+reads the preset when it starts, so a theme switch shows on its next launch.
+"""
+
+import os
+import sys
+
+HOME = os.path.expanduser("~")
+
+# Only for a machine with RetroArch set up. Checked before the imports below,
+# which are most of what this costs every other machine on a theme switch.
+if not os.path.isdir(f"{HOME}/.config/retroarch"):
+  sys.exit(0)
+
+import math
+import random
+import re
+import struct
+import subprocess
+import zlib
+
+OUT = f"{HOME}/.config/retroarch/omarchy"
+H = 240
+# RGUI wants one wallpaper per menu aspect ratio, at exactly its framebuffer size.
+SIZES = {
+  "rgui_wallpaper": 320,
+  "rgui_wallpaper_16_9": 426,
+  "rgui_wallpaper_16_10": 384,
+  "rgui_wallpaper_21_9": 560,
+}
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+
+
+def rgb(value):
+  """A color as a palette may write it (#rrggbb, #rrggbbaa, 0xAARRGGBB, rgb(), rgba()), or None."""
+  if m := re.fullmatch(r"(?:#|rgba?\()([0-9A-Fa-f]{6})(?:[0-9A-Fa-f]{2})?\)?|0x[0-9A-Fa-f]{2}([0-9A-Fa-f]{6})", value, re.I):
+    return tuple(int((m[1] or m[2])[i:i + 2], 16) for i in (0, 2, 4))
+  if m := re.fullmatch(r"rgba?\( *(\d+) *, *(\d+) *, *(\d+) *(?:, *[\d.]+ *)?\)", value, re.I):
+    return tuple(min(int(v), 255) for v in m.groups())
+  return None
+
+
+C = {}
+for line in subprocess.run(["omarchy-theme-color", "--all"], capture_output=True, text=True).stdout.splitlines():
+  key, _, value = line.partition("\t")
+  if color := rgb(value):
+    C[key] = color
+if "background" not in C or "foreground" not in C:
+  sys.exit(0)
+
+
+def mix(a, b, t):
+  return tuple(round(a[i] * (1 - t) + b[i] * t) for i in range(3))
+
+
+bg, fg = C["background"], C["foreground"]
+acc = C.get("accent", fg)
+muted = C.get("muted", mix(bg, fg, .3))
+red, yel = C.get("red", acc), C.get("yellow", acc)
+dark = mix(bg, (0, 0, 0), .5)
+
+
+def draw(W):
+  p = [[bg] * W for _ in range(H)]
+
+  def px(x, y, c):
+    if 0 <= x < W and 0 <= y < H:
+      p[y][x] = c
+
+  def line(x0, y0, x1, y1, c):
+    n = int(max(abs(x1 - x0), abs(y1 - y0), 1))
+    for i in range(n + 1):
+      px(round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n), c)
+
+  hz = 178  # horizon
+  # Sky: dithered gradient that only glows close to the horizon, so menu text stays readable.
+  sky = [dark, bg, mix(bg, yel, .3), mix(bg, mix(yel, red, .4), .62)]
+  for y in range(hz):
+    v = (y / hz) ** 2.2 * (len(sky) - 1)
+    i = min(int(v), len(sky) - 2)
+    for x in range(W):
+      p[y][x] = sky[i + 1] if (v - i) * 16 > BAYER[y % 4][x % 4] + .5 else sky[i]
+  rnd = random.Random(1)
+  for _ in range(W // 5):
+    px(rnd.randrange(W), rnd.randrange(125), mix(bg, fg, rnd.choice([.25, .4, .7])))
+  # Sun: low on the right, kept below the box art RGUI shows top-right in playlists.
+  cx, r = W - 78, 42
+  for y in range(hz - r, hz):
+    d = hz - y
+    if d < 28 and d % 6 < 1 + (28 - d) // 9:
+      continue
+    hw = int(math.sqrt(r * r - d * d))
+    for x in range(cx - hw, cx + hw + 1):
+      px(x, y, mix(red, mix(acc, fg, .45), d / r))
+  # Floor grid
+  for y in range(hz, H):
+    for x in range(W):
+      p[y][x] = dark
+  for k in range(-18, 19):
+    line(W // 2 + k * 9, hz, W // 2 + k * 64, H - 1, mix(dark, acc, .38))
+  i = 1
+  while hz + round(1.1 * i * i) < H:
+    y = hz + round(1.1 * i * i)
+    for x in range(W):
+      p[y][x] = mix(dark, acc, min(.75, .3 + i * .06))
+    i += 1
+  for x in range(W):
+    p[hz][x] = mix(acc, fg, .3)
+  return p
+
+
+def write_png(path, p):
+  w = len(p[0])
+  raw = b"".join(b"\0" + bytes(v for c in row for v in (*c, 255)) for row in p)
+
+  def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+  with open(path, "wb") as f:
+    f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, H, 8, 6, 0, 0, 0))
+      + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+os.makedirs(OUT, exist_ok=True)
+preset = [
+  ("rgui_entry_normal_color", "FF", mix(fg, bg, .22)),
+  ("rgui_entry_hover_color", "FF", fg),
+  ("rgui_title_color", "FF", mix(acc, fg, .3)),
+  ("rgui_bg_dark_color", "E6", bg),
+  ("rgui_bg_light_color", "E6", mix(bg, muted, .14)),
+  ("rgui_border_dark_color", "FF", muted),
+  ("rgui_border_light_color", "FF", acc),
+  ("rgui_shadow_color", "FF", dark),
+  ("rgui_particle_color", "C0", fg),
+]
+lines = ["# Generated by omarchy-theme-set-retroarch on every theme switch. Edits are overwritten.\n"]
+lines += ['%s = "0x%s%02x%02x%02x"\n' % (k, a, *c) for k, a, c in preset]
+for key, w in SIZES.items():
+  name = f"sunset-grid-{w}x{H}.png"
+  write_png(f"{OUT}/{name}", draw(w))
+  lines.append(f'{key} = "{name}"\n')
+with open(f"{OUT}/rgui-theme.cfg", "w") as f:
+  f.writelines(lines)

@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Tap the phone's screen at a point in screen pixels
+# omarchy:args=<x> <y> [--long] [--no-changes] [--device serial] [--json]
+# omarchy:examples=omarchy phone tap 540 1200 | omarchy phone tap 540 1200 --long
+
+PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone tap "$@"

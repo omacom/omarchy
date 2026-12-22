@@ -1,0 +1,68 @@
+# Supported Hardware & Virtual Machines
+
+On a PC with an Intel or AMD processor, you install Omarchy with the x86 ISO as described in [Installing Omarchy](02-getting-started.md). This chapter covers everything else: the ARM machines and Macs Omarchy supports, how to try it in a virtual machine, and the community projects that take it further.
+
+## Supported machines
+
+| Machine | How to install | Notes |
+| --- | --- | --- |
+| Apple Silicon Macs (M1, M2, M3, and the MacBook Neo) | From macOS, next to macOS | See [Omarchy for Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon) |
+| Intel Macs | x86 ISO | Replaces macOS. See [Intel Macs](05-mac-support.md#intel-macs) |
+| NVIDIA RTX Spark laptops | ARM ISO | See [below](#nvidia-rtx-spark-laptops) |
+| NVIDIA DGX Spark | ARM ISO | See [below](#nvidia-dgx-spark) |
+| Snapdragon laptops | Snapdragon ISO | See [below](#snapdragon-laptops) |
+| Raspberry Pi 4 Model B | ARM ISO | Bluetooth and displays up to 1440p |
+
+### NVIDIA RTX Spark laptops
+
+The ASUS ProArt P14 and the Dell XPS 16 Creator Edition are fully supported. Install with the ARM ISO, as in [Installing Omarchy](02-getting-started.md).
+
+Update the laptop's firmware first: on pre-release firmware the NVIDIA GPU can't start, and the desktop is drawn by the processor instead.
+
+### NVIDIA DGX Spark
+
+The DGX Spark runs the full Omarchy desktop, so it can be your everyday computer as well as a box for [local models](32-ai.md#local-models). Install with the ARM ISO. Suspend and hibernation are turned off on this machine, see [power, sleep and hibernation](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
+
+### Snapdragon laptops
+
+Install with the Snapdragon ISO. Omarchy installs the sound, battery, and graphics firmware for your model, so it works even on a machine that never had Windows on it.
+
+| How well | Models |
+| --- | --- |
+| Best supported | ASUS Zenbook A14 and Zenbook A16 |
+| Right behind | Lenovo Yoga Slim 7x |
+| Also work | ASUS Zenbook 14, Vivobook S 15 and S 16, and ProArt PZ13; Lenovo IdeaPad Slim 5x and IdeaCentre Mini; Microsoft Surface Laptop 7, Surface Laptop 8, and Surface Pro 11; HP OmniBook X 14 and OmniBook 3; Acer Aspire 16 AI; Samsung Galaxy Book4 Edge 14; Anduril BlueChip |
+
+See [Are We ARM Yet?](https://arewearmyet.com/) for more.
+
+### Raspberry Pi 4
+
+The Raspberry Pi 4 Model B runs Omarchy from the ARM ISO, with Bluetooth and displays up to 1440p.
+
+## Virtual machines
+
+A virtual machine (VM) lets you try Omarchy inside the operating system you already run, without installing anything to your disk.
+
+| Where | How |
+| --- | --- |
+| Apple Silicon Mac | [Try Omarchy](https://github.com/omacom/try-omarchy) runs Omarchy in a virtual machine on any Apple Silicon Mac with macOS 15 or newer, with nothing to partition or install beside macOS |
+| VirtualBox | [You can run Omarchy inside that too](https://github.com/omacom/omarchy/discussions/176), but performance probably won't be great |
+| VMware Workstation on Windows 11 | [Omarchy has been set up inside of that as well](https://github.com/omacom/omarchy/discussions/572) |
+
+You can also try Omarchy on a real PC without installing it: press `Space` on the installer's welcome screen, as described in [Installing Omarchy](02-getting-started.md).
+
+## Community projects
+
+These are made by members of the community, not by Omarchy itself.
+
+### Steam Deck
+
+The Steam Deck runs on Arch, which means you can run Omarchy on your Steam Deck. Altynbek Orumbayev has [a full setup script and explanation on how to do it](https://github.com/aorumbayev/deckarchy). How cool is that!
+
+### NixOS
+
+Omarchy is really Arch + Hyprland, but Henry Sipp has [ported the essence of the setup to NixOS](https://github.com/henrysipp/omarchy-nix). So if you've been nix-pilled, here's a good starting point. It may or may not stay up-to-date with the latest Omarchy changes, but it's pretty cool none the less!
+
+## Something else!
+
+If you're trying to get Omarchy running on a configuration that isn't covered here, join the #omarchy-on-other channel on [the community Discord](https://discord.gg/tXFUdasqhY).

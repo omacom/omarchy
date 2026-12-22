@@ -1,0 +1,4 @@
+# Tiny stops bluetooth.service at login (where there is no terminal for a
+# password prompt), and `omarchy bluetooth start|stop` toggles it on demand.
+# Only these two exact systemctl commands on bluetooth.service are granted.
+%wheel ALL=(root) NOPASSWD: /usr/bin/systemctl start bluetooth.service, /usr/bin/systemctl stop bluetooth.service

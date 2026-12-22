@@ -1,0 +1,9 @@
+# Enable PCI runtime PM (D3cold) for Motorcomm YT6801 (1f0a:6801) Ethernet
+# controllers bound to dwmac-motorcomm. YT6801 rev 01 keeps its upstream PCIe
+# root port active in D0/D3hot and blocks Intel Package C10 (~2 W idle penalty
+# when unplugged). With dwmac-motorcomm's no-carrier runtime PM support,
+# setting power/control=auto drops the NIC and its root port to D3cold after
+# 10s without carrier while preserving automatic link-up detection on cable
+# plug-in. Harmless on kernels without dwmac-motorcomm runtime PM (the driver
+# holds its runtime PM reference active).
+ACTION=="add|bind", SUBSYSTEM=="pci", DRIVER=="dwmac-motorcomm", ATTR{vendor}=="0x1f0a", ATTR{device}=="0x6801", ATTR{power/control}="auto"

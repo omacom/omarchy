@@ -1,0 +1,5 @@
+# Give the logged-in local user access to the TPM through the kernel's resource
+# manager, so ssh-tpm-agent can sign with a TPM-bound SSH key (omarchy-security-ssh-key)
+# without the user joining the tss group. The raw /dev/tpm0 stays with tss.
+# Named 71- so TAG+="uaccess" is applied before systemd's 73-seat-late.rules.
+SUBSYSTEM=="tpmrm", KERNEL=="tpmrm[0-9]*", TAG+="uaccess"
