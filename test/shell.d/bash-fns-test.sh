@@ -89,6 +89,15 @@ git_log="$work/git.log"
 ) || fail "gd aborts when parent root directory is missing without invoking git worktree remove"
 pass "gd aborts when parent root directory is missing without invoking git worktree remove"
 
+(
+  source "$ROOT/default/bash/fns/ssh-port-forwarding"
+  ssh() { [[ $* != *"3000:localhost:3000"* ]]; }
+  rc=0
+  output=$(fip example 3000 4000) || rc=$?
+  (( rc != 0 )) && [[ $output == "Forwarding localhost:4000 -> example:4000" ]]
+) || fail "fip reports a failed port even when the last one succeeds"
+pass "fip reports a failed port even when the last one succeeds"
+
 # 5. lsw preserves source and destination paths containing spaces
 bash -c 'sleep 30; :' rsw-watch "$work/my src dir" "host:/tmp/my dest dir" &
 watch_pid=$!
