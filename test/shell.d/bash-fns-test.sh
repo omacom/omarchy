@@ -44,6 +44,14 @@ mkdir -p "$work/repo"
 ) || fail "ga returns non-zero without calling mise trust or changing cwd when git worktree add fails"
 pass "ga returns non-zero without calling mise trust or changing cwd when git worktree add fails"
 
+(
+  mkdir -p "$work/repo/src"
+  cd "$work/repo/src"
+  ga nested >/dev/null 2>&1 || exit 1
+  [[ $PWD -ef "$work/repo--nested" ]]
+) || fail "ga creates a sibling of the repository from a subdirectory"
+pass "ga creates a sibling of the repository from a subdirectory"
+
 # 2. ga + gd support branch names containing `/`
 (
   cd "$work/repo"
