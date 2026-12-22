@@ -8,12 +8,14 @@ require_command jq
 
 tmp_dir="$(mktemp -d)"
 hidden_pid=""
-trap 'kill $hidden_pid 2>/dev/null || true; rm -rf "$tmp_dir"' EXIT
+launch_pid=""
+trap 'kill $hidden_pid $launch_pid 2>/dev/null || true; rm -rf "$tmp_dir"' EXIT
 
-mkdir -p "$tmp_dir/bin" "$tmp_dir/home"
+mkdir -p "$tmp_dir/bin" "$tmp_dir/home" "$tmp_dir/runtime"
 export TEST_LOG="$tmp_dir/log"
 export PATH="$tmp_dir/bin:$ROOT/bin:$PATH"
 export HOME="$tmp_dir/home"
+export XDG_RUNTIME_DIR="$tmp_dir/runtime"
 
 prefix="$HOME/Games/battlenet"
 mkdir -p "$prefix/drive_c/Program Files (x86)/Battle.net"
@@ -32,7 +34,13 @@ cat >"$tmp_dir/bin/hyprctl" <<SCRIPT
 case \$1 in
   clients) cat "$tmp_dir/clients" ;;
   dispatch) printf 'dispatch:%s\n' "\$*" >>"\$TEST_LOG" ;;
-  *) printf '[{"name":"DP-1","focused":true,"scale":1}]\n' ;;
+  monitors)
+    if [[ -n \${STARTUP_GATE:-} ]]; then
+      touch "\$STARTUP_GATE.ready"
+      while [[ ! -e \$STARTUP_GATE ]]; do sleep 0.02; done
+    fi
+    printf '[{"name":"DP-1","focused":true,"scale":1}]\n'
+    ;;
 esac
 SCRIPT
 cat >"$tmp_dir/bin/umu-run" <<'SCRIPT'
@@ -56,8 +64,13 @@ grep -q '^umu-run:.*Battle.net Launcher.exe$' "$TEST_LOG" ||
   fail "Battle.net launch starts umu-run when no tree exists" "$(cat "$TEST_LOG")"
 pass "Battle.net launch starts umu-run when no tree exists"
 
-# A Battle.net window already open is focused rather than launched again.
-echo '[{"class":"battle.net.exe","title":"Battle.net","address":"0xabc"}]' >"$tmp_dir/clients"
+# The launcher is focused even when a game sharing its class comes first.
+cat >"$tmp_dir/clients" <<'CLIENTS'
+[
+  {"class":"steam_app_battlenet","title":"World of Warcraft","address":"0xdef"},
+  {"class":"steam_app_battlenet","title":"Battle.net","address":"0xabc"}
+]
+CLIENTS
 : >"$TEST_LOG"
 "$ROOT/bin/omarchy-launch-battlenet"
 
@@ -84,6 +97,29 @@ start_tree "$prefix/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.e
 : >"$TEST_LOG"
 "$ROOT/bin/omarchy-launch-battlenet" 2>/dev/null
 
-grep -q '^notify:.*Battle.net already running' "$TEST_LOG" && ! grep -q '^umu-run:' "$TEST_LOG" ||
+expected_title=$(jq -er '."battlenet.alreadyRunning"' "$ROOT/default/i18n/en/cli.json")
+grep '^notify:' "$TEST_LOG" | grep -F -- "$expected_title" >/dev/null && ! grep -q '^umu-run:' "$TEST_LOG" ||
   fail "Battle.net launch refuses to stack a tree that has no window" "$(cat "$TEST_LOG")"
 pass "Battle.net launch refuses to stack a tree that has no window"
+
+kill "$hidden_pid"
+wait "$hidden_pid" 2>/dev/null || true
+hidden_pid=""
+
+# Pause the first launch before it reaches umu-run and try a second launch.
+: >"$TEST_LOG"
+gate="$tmp_dir/startup"
+STARTUP_GATE="$gate" timeout 10 "$ROOT/bin/omarchy-launch-battlenet" >"$tmp_dir/startup.log" 2>&1 &
+launch_pid=$!
+for (( i = 0; i < 50; i++ )); do
+  [[ -e $gate.ready ]] && break
+  sleep 0.1
+done
+[[ -e $gate.ready ]] || fail "first launch reached the startup gate" "$(cat "$tmp_dir/startup.log")"
+timeout 5 "$ROOT/bin/omarchy-launch-battlenet" 2>"$tmp_dir/overlap.log"
+touch "$gate"
+wait "$launch_pid"
+launch_pid=""
+[[ $(grep -c '^umu-run:' "$TEST_LOG") == 1 ]] ||
+  fail "overlapping Battle.net launches start only one tree" "$(cat "$TEST_LOG")"
+pass "overlapping Battle.net launches start only one tree"

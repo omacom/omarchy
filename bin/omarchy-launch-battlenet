@@ -14,14 +14,14 @@ for arg in "$@"; do
   case "$arg" in
     --with-mangohud) with_mangohud=1 ;;
     -h|--help)
-      cat <<'HELP'
+      cat <<'EOF'
 Usage: omarchy-launch-battlenet [--with-mangohud]
 
 Options:
   --with-mangohud   Enable the MangoHud FPS overlay for games launched from
                     Battle.net. Toggle perf logging in-game with Shift_L+F2;
                     CSV logs land in ~/mangohud/.
-HELP
+EOF
       exit 0
       ;;
     *)
@@ -74,17 +74,14 @@ match_dpi_to_monitor_scale() {
   mv "$registry" "$PREFIX/user.reg"
 }
 
-# umu-run sandboxes each launch, so Battle.net's own single-instance lock never
-# sees an earlier copy. Window-only checks also miss tray-hidden trees that
-# have no Hyprland client. Focus an existing client when one exists; otherwise
-# refuse to stack another Proton tree.
 battlenet_window_address() {
-  # Match class only — title matches pick up browser tabs / cwd titles.
+  # Proton gives games the same class as the launcher.
   hyprctl clients -j 2>/dev/null | jq -r '
-    .[]
-    | select(.class | test("battle.?net"; "i"))
-    | .address
-  ' 2>/dev/null | head -n1 || true
+    first(.[] | select(
+      (.class | ascii_downcase) == "battle.net.exe" or
+      (.class == "steam_app_battlenet" and .title == "Battle.net")
+    ) | .address) // empty
+  ' 2>/dev/null || true
 }
 
 battlenet_running() {
@@ -96,17 +93,18 @@ battlenet_running() {
 }
 
 WINDOW_ADDRESS=$(battlenet_window_address)
-if [[ -n ${WINDOW_ADDRESS:-} ]]; then
+if [[ -n $WINDOW_ADDRESS ]]; then
   hyprctl dispatch "hl.dsp.focus({ window = \"address:$WINDOW_ADDRESS\" })" >/dev/null 2>&1 ||
     hyprctl dispatch focuswindow "address:$WINDOW_ADDRESS" >/dev/null 2>&1 || true
 else
-  if battlenet_running; then
-    msg="Battle.net is already running or still starting (no window to focus)."
-    echo "$msg" >&2
-    # Offer waiting before stopping it: umu-run exists before any window while
-    # GE-Proton is downloading, and #13344 often has no tray icon.
+  # Hold the lock across the check and launch, before umu-run appears in pgrep.
+  exec {launch_lock}>"${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-launch-battlenet.lock"
+  if ! flock -n "$launch_lock" || battlenet_running; then
+    echo "Battle.net is already running or still starting (no window to focus)." >&2
+    prefix_pattern=$(sed 's/[][\\.^$*+?(){}|]/\\&/g' <<<"$PREFIX")
+    printf -v stop_command 'pkill -f -- %q' "umu-run $prefix_pattern/"
     omarchy-notification-send -u normal -g "🎮" "$(omarchy-i18n battlenet.alreadyRunning)" \
-      "$(omarchy-i18n battlenet.alreadyRunningBody "pkill -f 'umu-run $HOME/Games/battlenet/'")" \
+      "$(omarchy-i18n battlenet.alreadyRunningBody "$stop_command")" \
       2>/dev/null || true
   else
     if ! prefix_running; then
@@ -116,7 +114,7 @@ else
     if grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' "${OMARCHY_SUPERGFXD_CONF:-/etc/supergfxd.conf}" 2>/dev/null && omarchy-hw-hybrid-gpu; then
       omarchy-notification-send --transient -g "" \
         "$(omarchy-i18n gpu.integratedActive)" \
-        "$(omarchy-i18n gpu.switchToDgpuHint)" </dev/null >/dev/null 2>&1 &
+        "$(omarchy-i18n gpu.switchToDgpuHint)" </dev/null >/dev/null 2>&1 {launch_lock}>&- &
     fi
 
     env_args=(
@@ -127,6 +125,6 @@ else
     )
     (( with_mangohud )) && env_args+=(MANGOHUD=1)
 
-    env "${env_args[@]}" umu-run "$LAUNCHER"
+    env "${env_args[@]}" umu-run "$LAUNCHER" {launch_lock}>&-
   fi
 fi
