@@ -1761,6 +1761,14 @@ Item {
     var slot = slotHolding(target)
     if (!slot || !slot.activeItem || slot.activeItem.opened === true) return text
 
+    if (target && (target.tooltipAction || target.tooltipBindingLabel || target.tooltipShortcut)) {
+      if (target.tooltipAction || target.tooltipBindingLabel) {
+        var found = BarModel.recordShortcut(Commons.Keybindings.records, target.tooltipAction, target.tooltipBindingLabel)
+        if (found) return BarModel.appendShortcut(text, found.label, found.keys)
+      }
+      if (target.tooltipShortcut) return BarModel.appendShortcut(text, "", target.tooltipShortcut)
+    }
+
     var id = canonicalWidgetId(slot.moduleName)
     var metadata = barWidgetRegistry ? barWidgetRegistry.metadataFor(id) : null
     return BarModel.tooltipWithShortcuts(text, id, String(metadata && metadata.displayName || ""), panelShortcuts,

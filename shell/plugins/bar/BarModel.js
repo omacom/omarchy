@@ -744,11 +744,49 @@ function tooltipWithShortcuts(text, id, displayName, shortcuts, resolve, widgetA
   return text + "\n" + (name ? name + ": " : "") + keys
 }
 
+// Find a single bind in `omarchy-menu-keybindings --records` for non-panel
+// widgets. Matches by action first (accepting either the full action or the
+// name inside hl.dsp.global("...")), falling back to an exact label match.
+function recordShortcut(records, actionMatch, labelMatch) {
+  if (!records || (!actionMatch && !labelMatch)) return null
+  var wantAction = String(actionMatch || "")
+  var wantGlobal = wantAction ? 'hl.dsp.global("' + wantAction + '")' : ""
+  var wantLabel = String(labelMatch || "")
+  var lines = String(records).split("\n")
+  for (var i = 0; i < lines.length; i++) {
+    var fields = lines[i].split("\t")
+    var arrow = fields[0].indexOf(" → ")
+    if (arrow < 0) continue
+
+    var label = fields[0].slice(arrow + 3).trim()
+    var action = fields.length >= 3 ? fields.slice(2).join("\t").trim() : ""
+    var matched = wantAction
+      ? (action === wantAction || action === wantGlobal)
+      : (wantLabel !== "" && label === wantLabel)
+    if (!matched) continue
+
+    var keys = formatChord(fields[0].slice(0, arrow))
+    if (keys) return { keys: keys, label: label }
+  }
+  return null
+}
+
+function appendShortcut(text, label, keys) {
+  var base = String(text || "")
+  var chord = String(keys || "").trim()
+  if (!chord) return base
+  var name = String(label || "").trim()
+  if (!base || base === name) return name ? name + "\n" + chord : chord
+  return base + "\n" + (name ? name + ": " : "") + chord
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     formatChord: formatChord,
     panelShortcuts: panelShortcuts,
     tooltipWithShortcuts: tooltipWithShortcuts,
+    recordShortcut: recordShortcut,
+    appendShortcut: appendShortcut,
     barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,
     centerBesideRight: centerBesideRight,

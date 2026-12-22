@@ -44,6 +44,28 @@ assertEqual(tooltip('', 'omarchy.tailscale', 'Tailscale'), 'Tailscale\nSuper + C
 assertEqual(tooltip('Rain', 'omarchy.weather', 'Weather'), 'Rain', 'a widget no bind opens keeps its tooltip')
 assertEqual(tooltip('', 'omarchy.weather', 'Weather'), '', 'a widget no bind opens gains no tooltip')
 
+const nonPanelRecords = [
+  'SUPER + SPACE                       → Omarchy menu\tlua\thl.dsp.global("omarchy:menu.root")',
+  'SUPER + I                           → Switch input language\texec\tomarchy-input-method cycle',
+  'SUPER + SHIFT + I                   → Switch input language back\texec\tomarchy-input-method cycle back',
+  'SUPER + L                           → Cycle workspace layout\texec\tomarchy-hyprland-workspace-layout-toggle',
+  'SUPER + 1                           → Switch to workspace 1\tlua\t<function>',
+  'SUPER + F12                         → Custom action\texec\tmy-tool'
+].join('\n')
+const menuBind = bar.recordShortcut(nonPanelRecords, 'omarchy:menu.root', '')
+assertEqual(menuBind.label + ' / ' + menuBind.keys, 'Omarchy menu / Super + Space', 'non-panel lookup matches global actions')
+const inputBind = bar.recordShortcut(nonPanelRecords, 'omarchy-input-method cycle', '')
+assertEqual(inputBind.keys, 'Super + I', 'non-panel lookup matches exact action without colliding with cycle back')
+const layoutBind = bar.recordShortcut(nonPanelRecords, 'omarchy-hyprland-workspace-layout-toggle', '')
+assertEqual(layoutBind.label + ' / ' + layoutBind.keys, 'Cycle workspace layout / Super + L', 'non-panel lookup matches workspace layout toggle')
+const wsBind = bar.recordShortcut(nonPanelRecords, '', 'Switch to workspace 1')
+assertEqual(wsBind.keys, 'Super + 1', 'non-panel lookup supports exact label matching for workspace slots')
+assertEqual(bar.recordShortcut(nonPanelRecords, 'my-tool', '').keys, 'Super + F12', 'non-panel lookup preserves function keys')
+assertEqual(bar.recordShortcut(nonPanelRecords, 'missing-action', ''), null, 'non-panel lookup returns null when no bind matches')
+assertEqual(bar.appendShortcut('', 'Omarchy menu', 'Super + Space'), 'Omarchy menu\nSuper + Space', 'appendShortcut adds label above keys when tooltip text is empty')
+assertEqual(bar.appendShortcut('English (US)', 'Switch input language', 'Super + I'), 'English (US)\nSwitch input language: Super + I', 'appendShortcut keeps existing tooltip text separate from the shortcut')
+assertEqual(bar.appendShortcut('English (US)', '', ''), 'English (US)', 'appendShortcut leaves text unchanged when shortcut is empty')
+
 // A widget's slot can be on the bar without being drawn (hidden by the
 // widget, or folded away by a drag), so panel routing has to pick the one
 // that is actually on screen, whichever registered first.
