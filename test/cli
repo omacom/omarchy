@@ -828,6 +828,17 @@ grep -qx 'set org.gnome.desktop.interface icon-theme Adwaita' "$PI_TMPDIR/gsetti
   fail "gnome sync gives every theme the Adwaita icons"
 pass "gnome sync gives every theme the Adwaita icons"
 
+(
+  export XDG_CONFIG_HOME="$PI_TMPDIR/qt-temp"
+  mkdir -p "$XDG_CONFIG_HOME/qtengine"
+  config="$XDG_CONFIG_HOME/qtengine/config.json"
+  echo '{}' >"$config"
+  echo keep >"$config.omarchy-tmp"
+  bash "$ROOT/bin/omarchy-theme-set-qt" || exit 1
+  [[ -f $config.omarchy-tmp && $(<"$config.omarchy-tmp") == "keep" ]]
+) || fail "Qt theme sync leaves existing sibling files alone"
+pass "Qt theme sync leaves existing sibling files alone"
+
 qt_home="$PI_TMPDIR/qt-home"
 mkdir -p "$qt_home/.local/state/omarchy/current/theme" "$qt_home/dotfiles" "$qt_home/.config/qtengine"
 jq '.theme.font.family = "Inter"' "$ROOT/config/qtengine/config.json" >"$qt_home/dotfiles/qtengine.json"
