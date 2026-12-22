@@ -181,6 +181,7 @@ mkdir -p "$provider_bin" "$test_tmp/provider-state/omarchy/agents/usage" "$test_
 cat >"$provider_bin/opencode" <<'SH'
 #!/bin/bash
 if [[ $1 == "models" ]]; then
+  [[ $2 == "--standalone" ]] || exit 1
   printf '%s\n' "openrouter/other" "fireworks-ai/accounts/fireworks/models/kimi-k3" "fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash"
 else
   printf '%s\0' opencode "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"
