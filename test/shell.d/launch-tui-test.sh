@@ -128,8 +128,7 @@ mapfile -d '' -t app_args <"$test_tmp/launch-app-argv"
     if [[ $1 == "clients" ]]; then echo '[{"class":"Editor","title":"Notes","address":"0x1"}]'; fi
   }
   export -f hyprctl
-  if bash "$ROOT/bin/omarchy-launch-or-focus" "" >/dev/null; then exit 1; fi
-  exit 0
+  ! bash "$ROOT/bin/omarchy-launch-or-focus" "" >/dev/null
 ) || fail "an empty window pattern cannot focus an arbitrary client"
 pass "an empty window pattern cannot focus an arbitrary client"
 
