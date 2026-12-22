@@ -19,14 +19,14 @@ tdl() {
   tmux rename-window -t "$editor_pane" "$(basename "$current_dir")"
 
   # Split window vertically - top 85%, bottom 15% (target editor pane explicitly)
-  tmux split-window -v -p 15 -t "$editor_pane" -c "$current_dir"
+  tmux split-window -v -p 15 -t "$editor_pane" -c "$current_dir" || return 1
 
   # Split editor pane horizontally - AI on right 30% (capture new pane ID directly)
-  ai_pane=$(tmux split-window -h -p 30 -t "$editor_pane" -c "$current_dir" -P -F '#{pane_id}')
+  ai_pane=$(tmux split-window -h -p 30 -t "$editor_pane" -c "$current_dir" -P -F '#{pane_id}') || return 1
 
   # If second AI provided, split the AI pane vertically
   if [[ -n $ai2 ]]; then
-    ai2_pane=$(tmux split-window -v -t "$ai_pane" -c "$current_dir" -P -F '#{pane_id}')
+    ai2_pane=$(tmux split-window -v -t "$ai_pane" -c "$current_dir" -P -F '#{pane_id}') || return 1
     tmux send-keys -t "$ai2_pane" "$ai2" C-m
   fi
 
@@ -61,9 +61,9 @@ tds() {
 
   tmux rename-window -t "$editor_pane" "$(basename "$current_dir")"
 
-  terminal_pane=$(tmux split-window -v -p 50 -t "$editor_pane" -c "$current_dir" -P -F '#{pane_id}')
-  diff_pane=$(tmux split-window -h -p 50 -t "$editor_pane" -c "$current_dir" -P -F '#{pane_id}')
-  opencode_pane=$(tmux split-window -h -p 50 -t "$terminal_pane" -c "$current_dir" -P -F '#{pane_id}')
+  terminal_pane=$(tmux split-window -v -p 50 -t "$editor_pane" -c "$current_dir" -P -F '#{pane_id}') || return 1
+  diff_pane=$(tmux split-window -h -p 50 -t "$editor_pane" -c "$current_dir" -P -F '#{pane_id}') || return 1
+  opencode_pane=$(tmux split-window -h -p 50 -t "$terminal_pane" -c "$current_dir" -P -F '#{pane_id}') || return 1
 
   tmux send-keys -t "$editor_pane" -l "nvim ."
   tmux send-keys -t "$editor_pane" C-m
@@ -106,7 +106,8 @@ tdlm() {
       tmux send-keys -t "$TMUX_PANE" "$tdl_command" C-m
       first=false
     else
-      local pane_id=$(tmux new-window -c "$dirpath" -P -F '#{pane_id}')
+      local pane_id
+      pane_id=$(tmux new-window -c "$dirpath" -P -F '#{pane_id}') || return 1
       tmux send-keys -t "$pane_id" "$tdl_command" C-m
     fi
   done
@@ -137,7 +138,7 @@ tsl() {
   while (( ${#panes[@]} < count )); do
     local new_pane
     local split_target="${panes[-1]}"
-    new_pane=$(tmux split-window -h -t "$split_target" -c "$current_dir" -P -F '#{pane_id}')
+    new_pane=$(tmux split-window -h -t "$split_target" -c "$current_dir" -P -F '#{pane_id}') || return 1
     panes+=("$new_pane")
     tmux select-layout -t "${panes[0]}" tiled
   done
