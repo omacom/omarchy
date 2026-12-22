@@ -25,9 +25,11 @@ ssh() {
   fi
 
   # Retry in a subshell: Ctrl-C reaches the whole foreground process group,
-  # so it cancels both the in-flight attempt and the loop itself. Keep
-  # retrying fast failures, since a rebooting server refuses connections too.
+  # so it cancels both the in-flight attempt and the loop itself. Trap INT
+  # explicitly so Ctrl-C always disarms terminal modes and exits 130 cleanly.
+  # Keep retrying fast failures, since a rebooting server refuses connections too.
   (
+    trap '_ssh_disarm; exit 130' INT
     while true; do
       echo "Connection lost. Reconnecting (Ctrl-C to stop)..."
       sleep 2

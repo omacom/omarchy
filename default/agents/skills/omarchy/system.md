@@ -62,7 +62,11 @@ omarchy restart audio|bluetooth|wifi|trackpad   # When one gets stuck
 omarchy security fingerprint           # Fingerprint for sudo, polkit and the lock screen
 omarchy security fido2                 # Security key for sudo and polkit
 omarchy security sshd                  # SSH server, firewall, and an authorized key
-omarchy security ssh agent
+omarchy security ssh agent             # Make the TPM agent the SSH agent (TPM computers), replacing gcr
+omarchy security ssh key               # This computer's TPM-bound SSH public key, created on first use; none without a TPM
+omarchy security ssh publish           # Add that key to the user's GitHub account
+omarchy security ssh revoke            # Open GitHub's key page to delete this or a lost machine's key
+omarchy security ssh sync [GITHUB-USER] # Authorize a GitHub account's keys to log in here, dropping ones removed there
 omarchy security sudoless docker
 omarchy security passwordless sudo [MINUTES|permanent]
 omarchy security passwordless login [1|3|always]
@@ -71,7 +75,9 @@ omarchy security secure boot           # Guide through enabling, checking, or di
 omarchy drive password                 # Change another encrypted drive's password
 ```
 
-Each of the first seven takes `--disable` to turn it off again and `--active` to check it (exit 0 when on).
+`fingerprint`, `fido2`, `sshd`, `sudoless docker`, `passwordless sudo`, and `passwordless login` take `--disable` to turn them off and `--active` to check them (exit 0 when on).
+
+`ssh agent --active` checks the TPM agent. Use `ssh agent --gcr` to check the older gcr agent and `ssh agent --disable-gcr` (or its legacy alias `--disable`) to disable it. `ssh sync --active` checks whether any GitHub accounts are managed.
 
 These are interactive: run them in a terminal the user can see.
 
