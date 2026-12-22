@@ -31,27 +31,25 @@ list() {
   ((found)) || echo "No programs muted. Crashes all notify."
 }
 
-if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
-  usage
-  exit 0
-fi
-
-# A program may be named -h; a leading -- lets it pass the help and option checks.
-had_separator=0
-if [[ ${1:-} == "--" ]]; then
-  shift
-  had_separator=1
-fi
+# A leading -- lets a program name look like an option.
+case ${1:-} in
+  -h|--help)
+    usage
+    exit 0
+    ;;
+  --)
+    shift
+    ;;
+  -*)
+    echo "Not a program name: $1" >&2
+    usage
+    exit 1
+    ;;
+esac
 
 if (($# == 0)); then
   list
   exit 0
-fi
-
-if ((! had_separator)) && [[ $1 == -* ]]; then
-  echo "Not a program name: $1" >&2
-  usage
-  exit 1
 fi
 
 program=$1
