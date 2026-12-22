@@ -102,8 +102,8 @@ Item {
   readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
   // A prompt clears the unavailable notice before the attempt finishes.
   readonly property bool fingerprintUnavailable: FingerprintModel.isUnavailable(fingerprintProbeStreak) || (fingerprintConfigured && (!fingerprintAttemptReachedDevice || fingerprintAttemptFastError) && FingerprintModel.isUnavailable(fingerprintUnreachedStreak))
-  // Enrollment alone does not mean this PAM conversation owns the reader.
-  readonly property bool fingerprintReady: fingerprintConfigured && fingerprintAuthenticating && fingerprintAttemptReachedDevice && !fingerprintAttemptFastError
+  // True once pam_fprintd confirms the reader is armed and listening.
+  readonly property bool fingerprintReady: fingerprintConfigured && !fingerprintUnavailable && fingerprintAuthenticating && fingerprintAttemptReachedDevice && !fingerprintAttemptFastError
 
   function realScreenCount() {
     var screens = Quickshell.screens || []
@@ -239,6 +239,7 @@ Item {
     fingerprintResumeTimer.stop()
     fingerprintScanTimer.stop()
     fingerprintRejectTimer.stop()
+    fingerprintPostResumeAbortTimer.stop()
     if (passwordPam.active) passwordPam.abort()
     if (fingerprintPam.active) fingerprintPam.abort()
   }
@@ -399,12 +400,13 @@ Item {
     fingerprintUnreachedStreak = 0
   }
 
-  // A suspended PAM conversation may be orphaned by the daemon restart.
+  // Wait briefly for logind's PrepareForSleep(false) to reach fprintd before
+  // aborting a pre-sleep PAM conversation; disconnecting while fprintd still
+  // considers the device suspended triggers fprintd#173 and wedges the reader.
   function restartFingerprintAfterSleep() {
     noteFingerprintResumed()
     if (fingerprintAuthenticating || fingerprintPam.active) {
-      if (fingerprintPam.active) fingerprintPam.abort()
-      settleFingerprintAttempt()
+      fingerprintPostResumeAbortTimer.restart()
       return
     }
     if (!fingerprintRetryTimer.running) return
@@ -829,6 +831,19 @@ Item {
     interval: FingerprintModel.MATCH_RETRY_MS
     repeat: false
     onTriggered: root.startFingerprint()
+  }
+
+  Timer {
+    id: fingerprintPostResumeAbortTimer
+    interval: 150
+    repeat: false
+    onTriggered: {
+      if (!root.lockRequested) return
+      if (root.fingerprintAuthenticating || fingerprintPam.active) {
+        if (fingerprintPam.active) fingerprintPam.abort()
+        root.settleFingerprintAttempt()
+      }
+    }
   }
 
   // Detect resume both during an active attempt and during backoff.
