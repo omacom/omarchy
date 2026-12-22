@@ -404,6 +404,8 @@ Item {
           onStatusChanged: if (status === Image.Error && thumb.failed < thumb.sources.length) thumb.failed += 1
           // A photo fills its square; an app icon keeps its own shape.
           fillMode: thumb.photo ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+          // Phones store a turned photo as shot, with its rotation beside it.
+          autoTransform: true
           // Constant, so the slot resizing never reloads the image.
           sourceSize.width: thumb.slot * Screen.devicePixelRatio
           sourceSize.height: thumb.slot * Screen.devicePixelRatio
@@ -632,9 +634,12 @@ Item {
           width: parent.width
           height: width * ratio
           anchors.verticalCenter: parent.verticalCenter
+          autoTransform: true
           // The width alone: the height follows, and a small picture stays small.
           // Not pictureWidth: opening the deck can change that, and would reload the image.
-          sourceSize.width: Math.max(smallest, Math.ceil((card.dynamicWidth ? card.maxWidth : card.baseWidth) * Screen.devicePixelRatio))
+          // Twice the card, as Qt applies it before turning a photo: a portrait one
+          // comes out narrower than asked, and would pass for an avatar.
+          sourceSize.width: 2 * Math.max(smallest, Math.ceil((card.dynamicWidth ? card.maxWidth : card.baseWidth) * Screen.devicePixelRatio))
           asynchronous: true
           cache: thumb.best.indexOf("file:") !== 0
         }
