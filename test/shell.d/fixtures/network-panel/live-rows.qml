@@ -38,6 +38,8 @@ ShellRoot {
   property Net home: Net { name: "Home"; known: true; signalStrength: 0.9 }
   property Net cafe: Net { name: "Cafe"; signalStrength: 0.3 }
   property Net guest: Net { name: "Guest"; security: WifiSecurityType.Open; signalStrength: 0.4 }
+  property var nearby: []
+  property Item previousCafeDelegate: null
 
   Item {
     Network.Panel {
@@ -65,6 +67,28 @@ ShellRoot {
   function row(ssid) {
     for (var i = 0; i < panel.wifiNetworks.length; i++) {
       if (panel.wifiNetworks[i].ssid === ssid) return panel.wifiNetworks[i]
+    }
+    return null
+  }
+
+  function itemVisible(item) {
+    if (!item || !item.visible) return false
+    const viewport = panel.testContent.parent.parent.parent
+    const top = item.mapToItem(viewport, 0, 0).y
+    return top >= 0 && top + item.height <= viewport.height
+  }
+
+  function cafeDelegate() {
+    return panel.testNetworkList.itemAtIndex(panel.wifiIndexForSsid("Cafe"))
+  }
+
+  function findDescendant(item, match) {
+    if (!item) return null
+    if (match(item)) return item
+    const kids = item.children || []
+    for (let i = 0; i < kids.length; i++) {
+      const found = findDescendant(kids[i], match)
+      if (found) return found
     }
     return null
   }
@@ -144,6 +168,45 @@ ShellRoot {
     },
     function() {
       check(panel.passwordSsid === "", "a prompt closes once its network connects, with no error left behind it")
+      panel.open()
+      panel.testPopup.gap = Math.max(0, panel.testPopup.screenH - 220)
+      for (let i = 0; i < 10; i++)
+        nearby.push(netFixture.createObject(test, {name: "Nearby " + i}))
+      cafe.known = true
+      cafe.connected = false
+      NetworkMock.wifi.networks = { values: [cafe].concat(nearby) }
+    },
+    function() {
+      panel.focusSection = "wifi"
+      panel.cursorActive = true
+      panel.selectedIndex = panel.wifiIndexForSsid("Cafe")
+      panel.testKeys.moveRequested(1, 0)
+    },
+    function() {
+      check(!panel.testNetworkList.interactive && panel.testNetworkList.height > panel.testPopup.contentHeight, "short display scrolls the panel rather than the Wi-Fi list")
+      check(itemVisible(cafeDelegate()), "keyboard navigation brings the selected Wi-Fi row into view")
+      cafe.known = false
+    },
+    function() {
+      check(panel.wifiIndexForSsid("Cafe") === nearby.length, "scan moves the selected network to the end")
+      check(itemVisible(cafeDelegate()), "selected Wi-Fi row stays in view when a scan moves it")
+      panel.openPasswordPrompt("Cafe")
+    },
+    function() {
+      previousCafeDelegate = cafeDelegate()
+      nearby[0].known = true
+    },
+    function() {
+      check(cafeDelegate() && cafeDelegate() !== previousCafeDelegate, "scan replaces the open prompt's delegate")
+    },
+    function() {
+      const field = findDescendant(cafeDelegate(), item => item.password === true)
+      check(itemVisible(field), "the password field stays in view after a scan replaces its row")
+      panel.cancelPasswordPrompt()
+      panel.close()
+      NetworkMock.wifi.networks = { values: [home, cafe, guest] }
+    },
+    function() {
       panel.bandAvailable = ["2.4", "5"]
       panel.bandSelected = "5"
       panel.bandAutoFocused = true
@@ -153,16 +216,6 @@ ShellRoot {
       panel.openPasswordPrompt("Home")
     },
     function() {
-      function findDescendant(item, match) {
-        if (!item) return null
-        if (match(item)) return item
-        var kids = item.children || []
-        for (var i = 0; i < kids.length; i++) {
-          var hit = findDescendant(kids[i], match)
-          if (hit) return hit
-        }
-        return null
-      }
       var pill = findDescendant(panel.testBandRow, function(item) { return item.band === "5" })
       check(pill !== null, "band pill delegate is instantiated")
       if (pill) {
@@ -186,6 +239,8 @@ ShellRoot {
     }
   ]
   property int step: 0
+
+  Component { id: netFixture; Net {} }
 
   Timer {
     interval: 100
