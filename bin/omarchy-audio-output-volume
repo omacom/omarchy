@@ -81,7 +81,8 @@ elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
 
   if [[ $direction == "+" ]]; then
     next=$((percent + step))
-    ((next <= 100)) || next=100
+    # Keys stop at 100%, but never pull a louder level set elsewhere down to it.
+    ((next <= 100)) || next=$((percent > 100 ? percent : 100))
   else
     next=$((percent - step))
     ((next >= 0)) || next=0
