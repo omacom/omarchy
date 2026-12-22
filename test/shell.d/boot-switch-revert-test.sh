@@ -184,25 +184,30 @@ run '
   cmdline_equivalent \
     "root=/dev/mapper/root acpi_osi=\"Windows 2022\" acpi_osi=\"Windows 2020\"" \
     "root=/dev/mapper/root acpi_osi=\"Windows 2020\" acpi_osi=\"Windows 2022\" acpi_osi=\"Windows 2020\""
-  ! cmdline_equivalent \
+  reject() {
+    if cmdline_equivalent "$1" "$2"; then
+      exit 1
+    fi
+  }
+  reject \
     "root=/dev/mapper/root rw quiet" \
     "root=/dev/mapper/root rw"
-  ! cmdline_equivalent \
+  reject \
     "root=/dev/mapper/root loglevel=0" \
     "root=/dev/mapper/root loglevel=3"
-  ! cmdline_equivalent \
+  reject \
     "root=/dev/mapper/root loglevel=0 loglevel=3" \
     "root=/dev/mapper/root loglevel=3 loglevel=0"
-  ! cmdline_equivalent \
+  reject \
     "root=/dev/mapper/root loglevel=3 loglevel=0 loglevel=3" \
     "root=/dev/mapper/root loglevel=3 loglevel=0"
-  ! cmdline_equivalent \
+  reject \
     "root=/dev/mapper/root ro rw" \
     "root=/dev/mapper/root rw ro"
-  ! cmdline_equivalent \
+  reject \
     "root=/dev/mapper/root acpi_osi=\"Windows 2020\" acpi_osi=\"Windows 2022\"" \
     "root=/dev/mapper/root acpi_osi=\"Windows 2022\" acpi_osi=\"Windows 2020\""
-  ! cmdline_equivalent \
+  reject \
     "root=/dev/mapper/root rw -- init-arg" \
     "root=/dev/mapper/root rw -- init-arg init-arg"
 ' || fail "cmdline_equivalent handles deduplicated tokens while rejecting real differences"
