@@ -109,6 +109,7 @@ Item {
         key: entry ? DockModel.standInKey(entry.id, entry.categories, pinned) : toplevel.appId,
         hasEntry: !!entry && !entry.noDisplay,
         workspaceId: workspace ? workspace.id : -1,
+        workspaceName: workspace ? String(workspace.name || "") : "",
         minimized: minimized,
         address: toplevels[i].address,
         toplevel: toplevel
@@ -235,6 +236,22 @@ Item {
       return
     }
     root.bringForward(item.windows[index])
+  }
+
+  function activateWindow(item, address) {
+    if (!item || !item.windows) return false
+    var target = String(address || "").trim().toLowerCase()
+    if (target.indexOf("0x") === 0) target = target.slice(2)
+    if (!target) return false
+    for (var i = 0; i < item.windows.length; i++) {
+      var candidate = String(item.windows[i].address || "").trim().toLowerCase()
+      if (candidate.indexOf("0x") === 0) candidate = candidate.slice(2)
+      if (candidate && candidate === target) {
+        root.bringForward(item.windows[i])
+        return true
+      }
+    }
+    return false
   }
 
   property var pendingNoAnimUnsets: []
