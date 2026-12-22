@@ -49,16 +49,17 @@ apply_device() {
 }
 
 device_to_enable() {
-  require_device || return 1
-
-  # A dock or reconnect can change which device is detected first. Undo
-  # the rule for the same name that disabled-input-device.lua reads.
+  # Hyprland retains the rule even while the device is unplugged.
+  # Undo it by its saved name, even if detection returns no device.
   if [[ -f $NAME_FILE ]]; then
+    if [[ -n $device ]]; then
+      require_device || return 1
+    fi
     local saved
     IFS= read -r saved <"$NAME_FILE"
     device=$saved
-    require_device
   fi
+  require_device
 }
 
 enable() {

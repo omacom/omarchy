@@ -295,6 +295,13 @@ set -e
 [[ ! -e $name_file ]] || fail "no state is written when no device is found"
 pass "disable errors when no device is found"
 
+printf 'elan-touchpad\n' >"$name_file"
+: >"$log_file"
+run_toggle touchpad on || fail "enable can undo the saved rule while the touchpad is disconnected"
+[[ ! -e $name_file && $(<"$log_file") == 'hl.device({ name = "elan-touchpad", enabled = true })' ]] ||
+  fail "enable must clear the live rule as well as the saved name"
+pass "enable restores a disconnected touchpad for its next connection"
+
 # A compromised install carries a leftover generated touchpad-disabled.lua whose
 # device name broke out into os.execute. Until the migration deletes it, a reload
 # must not source it. toggles.lua excludes those two names from require_all, so the
