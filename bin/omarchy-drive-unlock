@@ -1,16 +1,23 @@
 #!/bin/bash
 
 # omarchy:summary=Unlock an encrypted drive with its keyfile, or ask for its password in the shell
-# omarchy:args=<device>
+# omarchy:args=[--keyfile-only] <device>
 # omarchy:hidden=true
 
-# Called by omarchy-drive-automount when a locked LUKS partition appears. A
-# keyfile at ~/.config/omarchy/drive-keys/<LUKS UUID> unlocks it silently.
-# Without one, or when it is refused, the shell asks for the password and
-# unlocks the drive itself, so a wrong password shakes the card and is asked
-# again. omarchy-drive-automount then mounts the cleartext device as it appears.
+# Called by omarchy-drive-automount when a locked LUKS partition appears, and
+# with --keyfile-only by omarchy-drive-mount. A keyfile at
+# ~/.config/omarchy/drive-keys/<LUKS UUID> unlocks it silently. Without one,
+# or when it is refused, the shell asks for the password and unlocks the drive
+# itself, so a wrong password shakes the card and is asked again.
+# omarchy-drive-automount then mounts the cleartext device as it appears.
 
-device=${1:?Usage: omarchy-drive-unlock <device>}
+keyfile_only=0
+if [[ ${1:-} == "--keyfile-only" ]]; then
+  keyfile_only=1
+  shift
+fi
+
+device=${1:?Usage: omarchy-drive-unlock [--keyfile-only] <device>}
 
 unlock_with_keyfile() {
   local uuid keyfile
@@ -36,5 +43,8 @@ ask_for_password() {
 }
 
 if ! unlock_with_keyfile; then
+  if ((keyfile_only)); then
+    exit 1
+  fi
   ask_for_password
 fi

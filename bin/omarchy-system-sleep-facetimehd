@@ -57,7 +57,7 @@ restore_driver() {
   camera_ready
 }
 
-# The menu's systemctl hibernate shows nothing when the sleep fails, so each person at a seat is told why.
+# The menu's omarchy-system hibernate shows nothing when the sleep fails, so each person at a seat is told why.
 notify_seats() {
   local uid user
   while read -r uid user; do
