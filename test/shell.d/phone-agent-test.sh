@@ -311,7 +311,7 @@ assert rc == 2 and "android-app:" in err, (rc, err)
 rc, out, err = phone("scroll", "down", "Search")
 assert rc == 1 and "not a list" in err, (rc, err)
 
-# A list scrolls only the way its shape says: a swipe across a tall list's rows can archive one.
+# A list scrolls only the way it runs: a swipe across a tall list's rows can archive one.
 rc, out, err = phone("scroll", "right", "settings list", "--no-changes")
 assert rc == 1 and "scrolls up and down" in err, (rc, err)
 rc, out, err = phone("scroll", "right", "--no-changes")
@@ -325,6 +325,24 @@ rc, out, err = phone("scroll", "right", "photos", "--no-changes")
 assert rc == 0, err
 assert any(c["cmd"] == "act" and c["key"] == "2:41" and c["action"] == "scrollforward" for c in calls), calls
 screens["now"] = network
+
+# On a phone turned sideways that list is wider than tall, and still runs down the screen.
+screens["now"] = json.loads(json.dumps(network))
+screens["now"].update(width=2400, height=1080)
+screens["now"]["nodes"][1]["bounds"] = [0, 200, 2400, 1080]
+rc, out, err = phone("scroll", "down", "settings list", "--no-changes")
+assert rc == 0, err
+rc, out, err = phone("scroll", "right", "--no-changes")
+assert rc == 1 and "Nothing on screen scrolls sideways" in err, (rc, err)
+
+# A pager is as tall as a list, but turns its pages sideways: scrolling down is for the list on one.
+screens["now"] = json.loads(json.dumps(network))
+screens["now"]["nodes"].append(node("2:42", 0, "androidx.viewpager.widget.ViewPager", [0, 63, 1080, 2400], flags=["scrollable"], id="com.example.settings:id/pages"))
+del calls[:]
+for direction, key in (("down", "2:2"), ("right", "2:42")):
+  rc, out, err = phone("scroll", direction, "--no-changes")
+  assert rc == 0, err
+  assert [c["key"] for c in calls if c["cmd"] == "act"][-1] == key, calls
 
 # A list is found by its name even when a button shares it.
 screens["now"] = json.loads(json.dumps(network))

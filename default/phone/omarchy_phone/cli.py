@@ -396,10 +396,9 @@ def _scroll(a, phone, before) -> dict:
   from . import screen
 
   # Android's scroll actions name no axis, and a swipe across a list's rows can archive or delete
-  # one, so a list scrolls only the way its shape says it does: wider than tall is sideways.
+  # one, so a list scrolls only the way it runs.
   def runs_sideways(c):
-    left, top, right, bottom = c["box"]
-    return right - left > bottom - top
+    return c["key"] in before["sideways"]
 
   def area(c):
     return (c["box"][2] - c["box"][0]) * (c["box"][3] - c["box"][1])

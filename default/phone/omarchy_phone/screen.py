@@ -120,9 +120,28 @@ def snapshot(tree: dict, state: dict) -> dict:
       parent = nodes[parent]["parent"]
     return ""
 
+  # A list runs the way its rows sit, one below the other or side by side. Shape is left to decide
+  # for a grid, or fewer than two rows: on a tablet, or a phone turned sideways, a list running
+  # down the screen is wider than tall too, but takes up most of its height.
+  def runs_sideways(i):
+    if "ViewPager" in nodes[i]["class"] or "HorizontalScroll" in nodes[i]["class"]:
+      return True  # however the one page showing is laid out
+    rows = children.get(i, [])
+    while len(rows) == 1 and "scrollable" not in nodes[rows[0]]["flags"]:
+      rows = children.get(rows[0], [])  # the one layout a ScrollView keeps its rows in
+    boxes = [(l, t, r, b) for l, t, r, b in (nodes[r]["bounds"] for r in rows) if r > l and b > t]
+    if len(boxes) > 1:
+      below = max(t for l, t, r, b in boxes) >= min(b for l, t, r, b in boxes)
+      beside = max(l for l, t, r, b in boxes) >= min(r for l, t, r, b in boxes)
+      if below != beside:
+        return beside
+    l, t, r, b = nodes[i]["bounds"]
+    return r - l > b - t and (b - t) * 2 < tree["height"]
+
   controls = []
   says = {}
   scrollable = set()
+  sideways = set()
   by_index = {}
   for i, n in enumerate(nodes):
     window = int(n["key"].split(":")[0])
@@ -167,10 +186,12 @@ def snapshot(tree: dict, state: dict) -> dict:
     says[n["key"]] = f"{n['text']}\x1f{n['desc']}\x1f{n.get('hint', '')}"
     if "scrollable" in flags:
       scrollable.add(n["key"])
+      if runs_sideways(i):
+        sideways.add(n["key"])
 
   _number(controls, state)
-  return {"app": foreground(tree), "controls": controls, "says": says, "scrollable": scrollable, "text": _lines(tree),
-          "keyboard": any(w["type"] == "keyboard" for w in tree["windows"])}
+  return {"app": foreground(tree), "controls": controls, "says": says, "scrollable": scrollable, "sideways": sideways,
+          "text": _lines(tree), "keyboard": any(w["type"] == "keyboard" for w in tree["windows"])}
 
 
 def _signature(c: dict) -> str:
