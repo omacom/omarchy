@@ -275,16 +275,14 @@ fi
 
 pass "a failed removal does not switch away from the active theme"
 
-(
-  export HOME="$test_tmp/remove-home" OMARCHY_PATH="$ROOT"
-  mkdir -p "$HOME/.config/omarchy/themes/active-extra" "$HOME/.local/state/omarchy/current"
-  echo active-extra >"$HOME/.local/state/omarchy/current/theme.name"
-  omarchy-theme-set() { return 7; }
-  omarchy-notification-send() { :; }
-  omarchy-i18n() { :; }
-  export -f omarchy-theme-set omarchy-notification-send omarchy-i18n
-  rc=0
-  bash "$ROOT/bin/omarchy-theme-remove" active-extra >/dev/null || rc=$?
-  (( rc == 7 ))
-) || fail "removing an active theme propagates a failed fallback"
-pass "removing an active theme propagates a failed fallback"
+rm "$mock_bin/rm"
+printf '#!/bin/bash\nexit 7\n' >"$mock_bin/omarchy-theme-set"
+for theme in my-theme gruvbox; do
+  mkdir -p "$themes/$theme"
+  printf '%s\n' "$theme" >"$state/theme.name"
+  status=0
+  remove_theme "$theme" || status=$?
+  (( status == 7 )) && [[ ! -s $theme_calls ]] ||
+    fail "removing active theme '$theme' returns the fallback failure without notifying success" "$(cat "$test_tmp/out")"
+done
+pass "removing an active theme propagates a failed fallback without notifying success"
