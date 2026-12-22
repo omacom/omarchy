@@ -240,7 +240,7 @@ notify() {
 
 # Tailscale is opt-in, so refuse clearly instead of failing in a daemon.
 require_tailscale() {
-  command -v -- "$1" >/dev/null 2>&1 || {
+  omarchy-cmd-present "$1" || {
     echo "Tailscale is not installed. Install it with Install > Service > Tailscale." >&2
     exit 1
   }
