@@ -568,6 +568,15 @@ if rg -q '\{\{[^}]+\}\}' "$LEGACY_NEXT_THEME"; then
 fi
 pass "legacy short palette renders the complete generated theme"
 
+(
+  export HOME="$PI_TMPDIR/missing-background"
+  current="$HOME/.local/state/omarchy/current"
+  mkdir -p "$current"
+  ln -s "$HOME/deleted.jpg" "$current/background"
+  [[ $(bash "$ROOT/bin/omarchy-theme-bg-current") == "Unknown" ]]
+) || fail "a deleted background is not reported as current"
+pass "a deleted background is not reported as current"
+
 touch "$PI_TMPDIR/1-my-background.jpg"
 ln -s "$PI_TMPDIR/1-my-background.jpg" "$PI_TMPDIR/.local/state/omarchy/current/background"
 # The marker keeps the final newline, which $(...) would otherwise strip.
