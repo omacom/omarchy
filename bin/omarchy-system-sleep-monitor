@@ -180,13 +180,8 @@ class SleepMonitor:
 
 def main():
   sleep_lock = sys.argv[2]
-  bus_type = (
-    Gio.BusType.SESSION
-    if os.environ.get("OMARCHY_SLEEP_MONITOR_BUS") == "session"
-    else Gio.BusType.SYSTEM
-  )
   try:
-    bus = Gio.bus_get_sync(bus_type, None)
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
   except GLib.Error as error:
     print(
       f"omarchy-system-sleep-monitor: failed to connect to D-Bus: {error}",

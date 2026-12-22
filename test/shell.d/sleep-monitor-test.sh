@@ -29,7 +29,6 @@ chmod +x "$mock_omarchy/bin/omarchy-system-sleep-lock"
 dbus-run-session -- /usr/bin/python3 -I - \
   "$sleep_monitor" "$mock_omarchy" "$event_log" "$stderr_log" <<'PY'
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -208,7 +207,7 @@ stderr_fh = open(stderr_log, "wb")
 try:
   env = os.environ.copy()
   env["OMARCHY_PATH"] = mock_omarchy
-  env["OMARCHY_SLEEP_MONITOR_BUS"] = "session"
+  env["DBUS_SYSTEM_BUS_ADDRESS"] = env["DBUS_SESSION_BUS_ADDRESS"]
   env["EVENT_LOG"] = event_log
 
   monitor = subprocess.Popen(
