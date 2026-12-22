@@ -7,7 +7,12 @@ iso2sd() {
   fi
 
   local iso="$1"
-  local drive="$2"
+  local drive="${2:-}"
+
+  if ! [[ -f $iso && -r $iso ]]; then
+    echo "Error: $iso does not exist or is not a readable file."
+    return 1
+  fi
 
   if [[ -z $drive ]]; then
     local available_sds=$(lsblk -dpno NAME | grep -E '/dev/sd')
@@ -23,6 +28,11 @@ iso2sd() {
       echo "No drive selected"
       return 1
     fi
+  fi
+
+  if ! [[ -b $drive ]]; then
+    echo "Error: $drive is not a block device."
+    return 1
   fi
 
   sudo dd bs=4M status=progress oflag=sync if="$iso" of="$drive"
