@@ -159,6 +159,7 @@ ShellRoot {
       service.noteFingerprintReachedDevice()
       check(service.fingerprintReady, "reader is ready once the device prompt arrives")
 
+      service.fingerprintAttemptReachedDevice = false
       service.restartFingerprintAfterSleep()
       check(postResumeAbort.running && service.fingerprintAuthenticating, "resume defers aborting an in-flight attempt so logind can wake fprintd first")
       postResumeAbort.stop()
