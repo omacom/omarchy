@@ -68,7 +68,7 @@ fi
 mkdir -p "$(dirname "$T3CODE_THEME_PATH")"
 tmp=$(mktemp "$T3CODE_THEME_PATH.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
-jq --arg css "$css" '
+jq -e --arg css "$css" '
   if $css == "" then .
   elif (.css // "") == "" then .css = $css
   else .css = $css + "\n" + .css
