@@ -62,7 +62,7 @@ PROBE_MIN_INTERVAL_SECONDS = 15
 
 # The scan cache's envelope. A file of another version, or another shape, is
 # a miss: rescanned and rewritten, never a crash or a garbage record.
-SCAN_CACHE_VERSION = 6  # Prefer spend over prompt-only copies and reserve sign-in entry ids.
+SCAN_CACHE_VERSION = 7  # Recompute shared ownership, prompt dates and token-only usage.
 # How many days, today last, a record's spend covers.
 SPEND_DAYS = 30
 STATS_KEYS = ("todayPrompts", "todayTotalTokens", "recentDays", "activeDates", "modelUsage")
@@ -852,15 +852,22 @@ def pi_parent_session(path: str) -> str | None:
   try:
     # A header can name any path; opening a FIFO or a device there would
     # hang the scan, so only a regular file is read.
-    if not stat.S_ISREG(os.stat(path).st_mode):
+    if not stat.S_ISREG(os.stat(path, follow_symlinks=False).st_mode):
       return None
-    with open(path, encoding="utf-8", errors="replace") as handle:
-      header = json.loads(handle.readline())
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as handle:
+      if not stat.S_ISREG(os.fstat(fd).st_mode):
+        return None
+      # Only the small session header is relevant, never a whole transcript.
+      line = handle.readline(65537)
+      if len(line) > 65536:
+        return None
+      header = json.loads(line.decode("utf-8", errors="replace"))
   except (OSError, ValueError, RecursionError):
     # RecursionError: a damaged header nested deeper than the parser goes.
     return None
   parent = header.get("parentSession") if isinstance(header, dict) else None
-  if not isinstance(parent, str) or not parent:
+  if not isinstance(parent, str) or not parent or "\0" in parent:
     return None
   # pi deletes a session from /resume, leaving its forks naming it. A parent
   # that is gone still ties its forks together, so a prompt they both copied
@@ -1144,7 +1151,7 @@ def scan_pi_sessions(pattern: str, accept: Accept, roots: Iterable[Path] | None 
   # gave still answers the prompt before it, and every model switch, which
   # says whose a summary or a prompt no reply answered is.
   switch = r'"type"\s*:\s*"model_change"'
-  context = r'"type"\s*:\s*"(compaction|branch_summary)"|"role"\s*:\s*"toolResult".*"usage"\s*:\s*\{|"role"\s*:\s*"(user|assistant)"|' + switch
+  context = r'"type"\s*:\s*"(compaction|branch_summary|usage)"|"role"\s*:\s*"toolResult".*"usage"\s*:\s*\{|"role"\s*:\s*"(user|assistant)"|' + switch
 
   # (root, path, line) of every counted line, so the rows come back in one
   # order however rg's threads interleave the files.
@@ -1156,35 +1163,63 @@ def scan_pi_sessions(pattern: str, accept: Accept, roots: Iterable[Path] | None 
   bookings: dict[tuple, list[tuple]] = {}
   read: set[str] = set()
   parents: dict[str, str | None] = {}
+  depths: dict[str, int] = {}
 
-  def ancestors(path: str) -> set[str]:
-    found: set[str] = set()
-    parent = parents.setdefault(path, pi_parent_session(path))
-    while parent and parent not in found and parent != path:
-      found.add(parent)
-      parent = parents.setdefault(parent, pi_parent_session(parent))
-    return found
+  def in_roots(path: str) -> bool:
+    return path.endswith(".jsonl") and any(Path(path).is_relative_to(root) for root in roots)
 
-  # Keep sign-in identities even when this collector cannot take the row.
-  # A copy in a harness may arrive first, or under a different entry id.
+  def parent_of(path: str) -> str | None:
+    # A missing or external parent can tie siblings together by name. Never
+    # follow a header into unrelated files, or reopen it for each copy.
+    if path not in parents:
+      parents[path] = pi_parent_session(path) if in_roots(path) else None
+    return parents[path]
+
+  def depth_of(path: str) -> int:
+    # Count distinct ancestors, iteratively: a long chain must not exhaust
+    # the stack and each member of a cycle has the same depth.
+    trail: dict[str, int] = {}
+    current = path
+    while current and current not in depths and current not in trail:
+      trail[current] = len(trail)
+      current = parent_of(current)
+    if current in trail:
+      cycle = trail[current]
+      for node, index in trail.items():
+        if index >= cycle:
+          depths[node] = len(trail) - cycle - 1
+    for node in reversed(trail):
+      if node not in depths:
+        parent = parent_of(node)
+        depths[node] = 1 + depths[parent] if parent else 0
+    return depths[path]
+
+  # Pick the oldest copy before asking any collector whether it owns it.
+  # The same entry can change provider when resumed under another model.
+  origins: dict[tuple, tuple[int, str, int]] = {}
   reserved: set[tuple] = set()
 
   def fold(index: int | None, path: str) -> None:
-    # `index` None reads a file for its bookings and sign-in keys alone.
+    # `index` None reads only for ownership, never for additional spend.
     read.add(path)
-    depth = len(ancestors(path))
-    # Sign-in takes precedence over the named provider only in trees the
-    # Codex collector reads. Other harnesses can also write pi-format files.
+    depth = depth_of(path)
     in_pi = only_pi or any(Path(path).is_relative_to(root) for root in pi_roots)
+    eligible = index is not None or in_roots(path)
     lines = sorted(pending.pop(path, []), key=lambda line: line[0])
     for line_number, key, entry_key, row, asks, reference in _pi_rows(path, lines):
-      for ask in asks:
-        # An answer before a prompt no reply answered, the oldest session's
-        # first, as a fork copies its parent's.
-        bookings.setdefault(ask, []).append((key[0] == "asked", depth, path, line_number, (key, row.provider, row.model)))
-      if in_pi and not codex and pi_codex_reply(row.provider, row.model, reference):
+      signed_in = in_pi and pi_codex_reply(row.provider, row.model, reference)
+      if signed_in:
         reserved.update((key, entry_key))
+      if not eligible:
         continue
+      location = (depth, path, line_number)
+      for ask in asks:
+        # Prefer an answer to an unanswered copy, then the oldest booking.
+        bookings.setdefault(ask, []).append((key[0] == "asked", location, signed_in, key, entry_key))
+      if signed_in != codex:
+        continue
+      if entry_key not in origins or location < origins[entry_key]:
+        origins[entry_key] = location
       if index is None:
         continue
       try:
@@ -1271,77 +1306,67 @@ def scan_pi_sessions(pattern: str, accept: Accept, roots: Iterable[Path] | None 
         continue
     read_files(index, sorted(set(owned)), [pattern, PI_CODEX_PATTERN, context])
 
-  # A resume can rename the provider even when the harness is itself a Pi
-  # root. Look for sign-in originals independently of the provider filter,
-  # but only when this reader has a reply that could be a copy.
-  if not codex and any(key[0] not in ("line", "path") for _, _, _, key, *_ in found):
-    targets = [os.fsencode(root) for root in pi_roots if root.is_dir()]
-    originals = set(matching_files(targets, [PI_CODEX_PATTERN, switch]))
-    read_files(None, sorted(originals.difference(map(os.fsencode, read))), [PI_CODEX_PATTERN, context])
+  # One fixed-string search for possible copies, not a parse of every
+  # transcript with a model switch. Compare full identities in fold(); a
+  # matching id alone is not evidence that two requests are the same.
+  ids: set[str] = set()
+  for _, _, _, key, entry_key, _, asks in found:
+    ids.update(ask[1] for ask in asks if ask[0] == "entry")
+    if not codex:
+      if entry_key[0] == "entry":
+        ids.add(entry_key[1])
+      if key[0] == "response":
+        ids.add(key[2])
 
-  # A prompt's copies live in the forks of the session it was typed in, so
-  # the other files of those fork trees holding a prompt this collector
-  # booked are read for their bookings alone: each collector then picks the
-  # same one among them. Only a prompt with an entry id has copies elsewhere.
-  ids = {ask[1] for *_, asks in found for ask in asks if ask[0] == "entry"}
-  children: dict[str, list[str]] = {}
-  for name in matching_files([os.fsencode(root) for root in roots], [r'"parentSession"']) if ids else ():
-    path = os.fsdecode(name)
-    parent = parents.setdefault(path, pi_parent_session(path))
-    if parent:
-      children.setdefault(parent, []).append(path)
-  family: set[str] = set()
-  queue = list(read) if ids else []
-  while queue:
-    path = queue.pop()
-    if path in family:
-      continue
-    family.add(path)
-    queue.extend(ancestors(path) | set(children.get(path, ())))
-  others = sorted(os.fsencode(path) for path in family - read if os.path.isfile(path) and any(Path(path).is_relative_to(root) for root in roots))
-  if others and all(re.fullmatch(r"[A-Za-z0-9_.:-]+", key) for key in ids):
-    # Such an id is written as itself, quoted, so a file holding none of
-    # them quoted holds no copy, and is never parsed.
-    try:
-      with tempfile.NamedTemporaryFile("w", suffix=".ids") as quoted:
-        quoted.write("".join(f'"{key}"\n' for key in sorted(ids)))
-        quoted.flush()
-        others = sorted({os.fsencode(os.path.realpath(os.fsdecode(name))) for name in b"".join(run_rg(["--files-with-matches", "--null", "--fixed-strings", "-f", quoted.name], others)).split(b"\0") if name})
-    except OSError:
-      # With nowhere to write the ids, every file of the family is read.
-      pass
-  read_files(None, others, [context])
-  owner = {ask: min(candidates, key=lambda candidate: candidate[:4])[-1] for ask, candidates in bookings.items()}
+  if ids:
+    # An external harness can copy a Pi sign-in under a different entry id.
+    targets = {os.fsencode(root) for root in roots}
+    if not codex:
+      targets.update(os.fsencode(root) for root in pi_roots if root.is_dir())
+    candidates = None
+    if all(re.fullmatch(r"[A-Za-z0-9_.:-]+", key) for key in ids):
+      try:
+        with tempfile.NamedTemporaryFile("w", suffix=".ids") as quoted:
+          quoted.writelines(f'"{key}"\n' for key in ids)
+          quoted.flush()
+          args = ["--files-with-matches", "--null", "--glob", "*.jsonl", "--fixed-strings", "-f", quoted.name]
+          names = b"".join(run_rg(args, sorted(targets))).split(b"\0")
+          candidates = {os.fsencode(os.path.realpath(os.fsdecode(name))) for name in names if name}
+      except OSError:
+        pass
+    if candidates is None:
+      # Escaped ids or no writable scratch space: never drop a possible copy.
+      candidates = set(matching_files(sorted(targets), [r'"(id|responseId)"\s*:']))
+    read_files(None, sorted(candidates.difference(map(os.fsencode, read))), [context])
 
-  first: dict[tuple, UsageRow] = {}
-  holders: dict[tuple, list[str]] = {}
-  for _, path, _, key, entry_key, row, asks in sorted(found, key=lambda item: item[:3]):
-    if key in reserved or entry_key in reserved:
-      continue
-    if key not in first:
-      # A typed prompt is its own message, so it counts once by its own key
-      # however it was booked: a fork can copy one its parent left
-      # unanswered and answer it, on a reply the parent never had and on
-      # another provider too. The oldest session's answer books it, else
-      # its booking unanswered, whichever collector that is.
-      repeated = sum(1 for ask in asks if owner.get(ask) != (key, row.provider, row.model))
-      row = row._replace(prompts=row.prompts - repeated)
-      first[key] = row
-    if path not in holders.setdefault(key, []):
-      holders[key].append(path)
+  def superseded(key: tuple, entry_key: tuple) -> bool:
+    return key in reserved or entry_key in reserved
 
-  # Resolved after the scan, so rg's file order cannot decide which copy of
-  # a forked message counts toward which session.
-  rows = []
-  for key, row in first.items():
-    if not (row.prompts or row.input_tokens or row.output_tokens or row.cache_read or row.cache_write):
+  # A renamed copy superseded by a sign-in must not win the prompt by
+  # sorting before the original. Unrelated answers still compete by age.
+  owner = {}
+  for ask, choices in bookings.items():
+    eligible = ((unanswered, location) for unanswered, location, signed_in, key, entry_key in choices
+                if signed_in or not superseded(key, entry_key))
+    winner = min(eligible, default=None)
+    if winner is not None:
+      owner[ask] = winner[1]
+
+  # A sign-in copy can share its provider-scoped response key with a
+  # different entry. Discard reserved entries before collapsing responses.
+  first: dict[tuple, tuple[tuple, UsageRow]] = {}
+  for _, path, line_number, key, entry_key, row, asks in sorted(found, key=lambda item: item[:3]):
+    location = (depths[path], path, line_number)
+    if origins[entry_key] != location or (not codex and superseded(key, entry_key)):
       continue
-    paths = holders[key]
-    if len(paths) > 1:
-      roots_of_copy = [path for path in paths if not ancestors(path) & set(paths)]
-      row = row._replace(session=min(roots_of_copy or paths))
-    rows.append(row)
-  return result(rows, complete)
+    # A fork can answer a prompt its parent left unanswered, even under
+    # another provider. Only the winning answer books that prompt.
+    repeated = sum(1 for ask in asks if owner.get(ask) != location)
+    row = row._replace(prompts=row.prompts - repeated)
+    if row.prompts or row.input_tokens or row.output_tokens or row.cache_read or row.cache_write:
+      if key not in first or location < first[key][0]:
+        first[key] = location, row
+  return result([row for _, row in first.values()], complete)
 
 
 # ---------------------------------------------------------------- opencode
@@ -1547,8 +1572,15 @@ def scan_opencode(providers: Iterable[str] | None, accept: Accept) -> tuple[list
         turn = ("message", str(message_id))
     if str(session_id) in children:
       turn = None
+    order_key = (spent_at, str(message_id))
+    if empty and turn is not None and typed != row.day:
+      # Spend belongs to the reply day, even if the user time is invalid.
+      if typed is not None:
+        rows.append(UsageRow(typed, row.session, row.provider, row.model, 0, 0, 0, 0))
+        turns.append((turn, order_key))
+      turn = None
     rows.append(row)
-    turns.append((turn, (spent_at, str(message_id))))
+    turns.append((turn, order_key))
 
   def answered() -> list[UsageRow]:
     first: dict[Any, int] = {}

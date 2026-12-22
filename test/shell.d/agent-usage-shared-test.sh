@@ -236,7 +236,7 @@ check("a scan is reused within its window and rebuilt at zero", (first["totalPro
 cache_file, _ = collectors.scan_cache_paths("demo", ["a"])
 cached = json.loads(cache_file.read_text())
 check("the scan cache records its day", cached["scanDate"] == today)
-for version in (2, 3, 4, 5):
+for version in (2, 3, 4, 5, 6):
   cache_file.write_text(json.dumps({**cached, "schemaVersion": version}))
   check("a scan predating cross-provider deduplication is a miss", collectors.read_cached_scan(cache_file, 900) is None)
 cached["scanDate"] = "2000-01-01"
@@ -726,6 +726,35 @@ except Hung:
 signal.alarm(0)
 check("a parentSession naming a FIFO is never opened", piped_rows is not None and [row.input_tokens for row in piped_rows] == [5])
 
+# Copied replies and deep forks must not reopen a parent for every ancestor.
+chain = work / "chain"
+paths = [chain / f"{n}.jsonl" for n in range(12)]
+for i, path in enumerate(paths):
+  header = {"type": "session", "parentSession": str(paths[i - 1] if i else work / "outside.jsonl")}
+  write_session(path, [reply("demo", 17, "copy")], header=header)
+write_session(work / "outside.jsonl", [], header={"type": "session"})
+reads = []
+read_parent = collectors.pi_parent_session
+
+
+def counted_parent(path):
+  reads.append(path)
+  return read_parent(path)
+
+
+collectors.pi_parent_session = counted_parent
+try:
+  copies, complete = collectors.scan_pi_sessions('"demo"', lambda *_: True, roots=[chain])
+finally:
+  collectors.pi_parent_session = read_parent
+check("a fork chain bills the original reply only", complete and [(r.session, r.input_tokens) for r in copies] == [(str(paths[0]), 17)])
+check("only session roots are read and each header is read once", sorted(reads) == sorted(map(str, paths)), str(len(reads)))
+
+# The parent cache lives for one scan. A cycle cannot hang the next one.
+write_session(paths[0], [reply("demo", 17, "copy")], header={"type": "session", "parentSession": str(paths[-1])})
+copies, complete = collectors.scan_pi_sessions('"demo"', lambda *_: True, roots=[chain])
+check("a parent cycle picks one deterministic session", complete and [r.session for r in copies] == [str(min(paths))])
+
 harness = work / "harness" / "sessions"
 # A separate harness is not a pi or omp tree: Codex never reads it.
 own_reply = reply("demo", 300, "h1")
@@ -804,6 +833,46 @@ for roots in ([harness, sessions], [sessions, harness]):
                                                lambda p, *_: kimchi_provider(p), roots)
   check("a provider-specific response id does not hide a copied entry or an unrelated reply",
         complete and [(r.input_tokens, r.prompts) for r in plan] == [(11, 1)], repr(plan))
+
+# A copied reply without a response id keeps its entry identity, even after
+# changing route. The fork sorts first, but the original owns that entry.
+original = sessions / "z-original.jsonl"
+write_session(original, [reply("ollama", 71, "cross-route", model="split")])
+write_session(sessions / "a-fork.jsonl", [reply("unclaimed", 71, "cross-route", model="split"),
+                                        reply("unclaimed", 13, "own-reply", model="split")],
+              {"type": "session", "parentSession": str(original)})
+unrelated = sessions / "other-switch.jsonl"
+write_session(unrelated, [{**pi_switch, "provider": "unrelated"}, reply("unrelated", 55, "other-reply")])
+parsed = set()
+parse_rows = collectors._pi_rows
+
+def note_rows(path, lines):
+  parsed.add(path)
+  return parse_rows(path, lines)
+
+collectors._pi_rows = note_rows
+counts = []
+try:
+  for route in ("ollama", "unclaimed"):
+    rows, complete = collectors.scan_pi_sessions(r'"provider"\s*:\s*"' + route + '"',
+                                                 lambda p, m, _: p == route and m == "split")
+    counts.append((complete, sum(r.input_tokens for r in rows), sum(r.prompts for r in rows)))
+finally:
+  collectors._pi_rows = parse_rows
+check("reserving a Pi entry skips unrelated model-switch histories", str(unrelated.resolve()) not in parsed, repr(parsed))
+check("an original and its renamed Pi copy have one owner before route selection",
+      counts == [(True, 71, 1), (True, 13, 1)], repr(counts))
+
+# A renamed copy that sorts before its signed-in source must not take
+# the typed prompt either, even when both files are in Pi itself.
+sign_ask = {**question, "id": "sign-question"}
+write_session(sessions / "z-original-sign.jsonl", [sign_ask, reply("openai-codex", 23, "sign-entry", model="signed")])
+write_session(sessions / "a-copy-sign.jsonl", [sign_ask, reply("unclaimed", 23, "sign-entry", model="signed")])
+signed, ok = collectors.scan_pi_sessions(collectors.PI_CODEX_PATTERN, collectors.pi_codex_reply, codex=True)
+aliased, complete = collectors.scan_pi_sessions('"unclaimed"', lambda p, *_: p == "unclaimed")
+check("a signed-in answer retains its copied prompt regardless of path order",
+      ok and complete and [(r.input_tokens, r.prompts) for r in signed if r.model == "signed"] == [(23, 1)]
+      and not any(r.model == "signed" for r in aliased), repr((signed, aliased)))
 
 # A scan that couldn't read every session says so, and cached_scan above keeps
 # such a scan out of the cache.
@@ -1235,12 +1304,24 @@ conn.executemany("INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?, ?)", [
   ("v2_la", "ses_v2_late", "assistant", 2, now_ms, now_ms, v2("demo", {"input": 0})),
   ("v2_zu", "ses_v2_untimed", "user", 1, now_ms, now_ms, json.dumps({"text": "hi", "time": {"created": 0}})),
   ("v2_za", "ses_v2_untimed", "assistant", 2, now_ms, now_ms, v2("demo", {"input": 0})),
+  ("paid_u", "paid", "user", 1, yesterday_ms, yesterday_ms, json.dumps({"time": {"created": yesterday_ms}})),
+  ("paid_a", "paid", "assistant", 2, now_ms, now_ms, v2("demo", {"input": 31})),
+  ("bad_u", "bad", "user", 1, now_ms, now_ms, json.dumps({"time": {"created": 0}})),
+  ("bad_a", "bad", "assistant", 2, now_ms, now_ms, v2("demo", {"input": 41})),
 ])
 conn.commit()
 conn.close()
 os.environ["OPENCODE_DB"] = str(late_db)
 rows, complete = collectors.scan_opencode(["demo"], accept_demo)
 os.environ.pop("OPENCODE_DB")
+paid = [(r.session, r.day, r.prompts, r.input_tokens) for r in rows if r.session in ("opencode:paid", "opencode:bad")]
+check("paid V2 replies retain spend on reply day and only book trusted prompts on the typed day",
+      complete and sorted(paid) == [
+        ("opencode:bad", collectors.local_day(now_ms), 0, 41),
+        ("opencode:paid", collectors.local_day(yesterday_ms), 1, 0),
+        ("opencode:paid", collectors.local_day(now_ms), 0, 31),
+      ], repr(paid))
+rows = [r for r in rows if r.session not in ("opencode:paid", "opencode:bad")]
 check(
   "a V2 prompt whose request failed books on the day it was typed, an untrusted one nowhere",
   complete and sorted((row.session, row.day, row.prompts) for row in rows if row.prompts) == [("opencode:ses_v2_late", collectors.local_day(yesterday_ms), 1)],
@@ -1428,6 +1509,14 @@ check(
 )
 for name in ("CURSOR_API_KEY", "CURSOR_AUTH_PATH"):
   os.environ.pop(name)
+
+header_probe = work / "bad-header.jsonl"
+for label, header in [
+  ("embedded NUL", {"parentSession": "bad\0path.jsonl"}),
+  ("oversized", {"parentSession": str(work / "parent.jsonl"), "padding": "a" * 65536}),
+]:
+  write_session(header_probe, [], header=header)
+  check(f"a session header with {label} data is not followed", collectors.pi_parent_session(str(header_probe)) is None)
 
 deep_header = work / "deep-header.jsonl"
 deep_header.write_text("[" * 200_000 + "\n")

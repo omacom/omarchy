@@ -306,7 +306,8 @@ def scan_local(claude_dir: Path, index_file: Path | None, reread: bool = False) 
       local.update(todayPrompts=today_prompts, todaySessions=today_sessions)
   extra = Stats()
   add_shared_rows(extra, pi_rows, db_rows)
-  if extra.total_prompts > 0:
+  # A compaction can be the only shared usage and answers no prompt.
+  if extra.total_prompts > 0 or extra.model_usage:
     local = merge_stats(local, extra.snapshot())
   return local, complete
 

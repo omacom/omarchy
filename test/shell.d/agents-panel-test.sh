@@ -53,6 +53,30 @@ class FixtureDate extends Date {
 const usageFunctions = mainSource.match(/^  function [^\n]*\{(?:[^\n]*\}$|\n[^]*?^  \})/gm).join('\n')
 const usageCalendar = new Function('Date', 'root', 'syncRevision', 'aggregateData', usageFunctions +
   '\nreturn {displayProvider, providerSnapshot, aggregateSnapshots}')(FixtureDate, { syncEnabled: false }, 0, null)
+// Sync must not turn malformed local counters into valid usage.
+const mergedUsage = (...values) => usageCalendar.aggregateSnapshots(values.map((value, i) => ({
+  deviceId: 'fixture' + i,
+  providers: { demo: { todayTotalTokens: value, todayTokensByModel: { m: value }, modelUsage: { m: { inputTokens: value } } } }
+}))).providers.demo
+for (const invalid of [-2, '8', true, null, 4.5, Number.MAX_SAFE_INTEGER + 1]) {
+  const raw = {id: 'demo', todayTotalTokens: invalid}
+  assertDeepEqual([usageCalendar.providerSnapshot(raw).todayTotalTokens, usageCalendar.displayProvider(raw).todayTotalTokens],
+    [0, 0], 'the snapshot writer and the unsynced panel reject malformed totals before coercion')
+  const merged = mergedUsage(10, invalid)
+  assertDeepEqual([merged.todayTotalTokens, merged.todayTokensByModel.m, merged.modelUsage.m.inputTokens],
+    [10, 10, 10], 'bad synced counts cannot change a valid device total')
+  assertDeepEqual(mergedUsage(invalid).modelUsage, {}, 'invalid-only usage stays unknown rather than becoming zero')
+}
+assertEqual(mergedUsage(0).modelUsage.m.inputTokens, 0, 'a real zero survives sync')
+const unknownUsage = usageCalendar.aggregateSnapshots([{deviceId: 'fixture', providers: {
+  demo: {modelUsage: {empty: {}, corrupt: {outputTokens: '8'}}}
+}}]).providers.demo
+assertDeepEqual(unknownUsage.modelUsage, {}, 'sync cannot create recorded usage from empty or invalid model fields')
+const named = usageCalendar.aggregateSnapshots([{deviceId: 'test', providers: {
+  constructor: {modelUsage: {toString: {inputTokens: 3}}}
+}}]).providers
+assertEqual(named.constructor.modelUsage.toString.inputTokens, 3, 'provider and model ids are data, not object properties')
+
 for (const id of ['opencode-other', 'pi-other', 'local']) {
   const recorded = {
     id, ready: true, todayTotalTokens: 114, todayPrompts: 2, todaySessions: 1,
@@ -195,6 +219,19 @@ panelProviders = orderedProviders([{providerId: 'claude', lineId: 'claude/main'}
 assertDeepEqual(panelProviders.map(lineId), ['codex', 'claude/main', 'claude/work'], 'account lines keep the place saved for their agent')
 moveProvider('claude/work', 0)
 assertDeepEqual(JSON.parse(saved).slice(0, 3), ['claude/work', 'codex', 'claude/main'], 'an account line moves on its own')
+
+// The first saved position wins; ids not in the order retain arrival order.
+const savedIds = ['constructor', 'a', 'b', 'constructor', 'a/work', '__proto__']
+let reads = 0
+providerOrder = new Proxy(savedIds, {get(values, key) {
+  if (/^[0-9]+$/.test(key)) reads++
+  return values[key]
+}})
+const incoming = ['other', 'b', 'a/work', '__proto__', 'a/main', 'constructor', 'new']
+const ordered = orderedProviders(incoming.map(id => ({providerId: id.split('/')[0], lineId: id})))
+assertDeepEqual(ordered.map(lineId), ['constructor', 'a/main', 'b', 'a/work', '__proto__', 'other', 'new'],
+  'rank by line, fall back to provider, and handle object property names and repeated saved ids')
+assert(reads <= savedIds.length, 'read the saved order at most once, not on each comparison')
 JS
 
 # Exercise the panel's drag lifecycle with Elsewhen's real variable-height math.

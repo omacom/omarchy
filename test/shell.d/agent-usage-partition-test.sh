@@ -76,6 +76,36 @@ run_collector() {
   echo "$status" >"$out.status"
 }
 
+# A migrated compaction has spend but no prompt or native Claude transcript.
+compact_home="$WORK/compact-only"
+mkdir -p "$compact_home"/{.cache,.run,.local/share/opencode}
+python3 - "$compact_home/.local/share/opencode/opencode.db" <<'PY'
+import json, sqlite3, sys, time
+now = int(time.time() * 1000)
+with sqlite3.connect(sys.argv[1]) as db:
+  db.execute("CREATE TABLE message (id text PRIMARY KEY, session_id text, data text)")
+  db.execute("CREATE TABLE session_message (id text PRIMARY KEY, session_id text, type text, time_created integer, data text)")
+  data = {"time": {"created": now}, "tokens": {"input": 37}}
+  legacy = dict(data, role="assistant", providerID="ollama", modelID="old")
+  migrated = dict(data, model={"providerID": "anthropic", "id": "claude-sonnet-4-5"})
+  db.execute("INSERT INTO message VALUES ('copy', 'session', ?)", (json.dumps(legacy),))
+  db.execute("INSERT INTO session_message VALUES ('copy', 'session', 'compaction', ?, ?)", (now, json.dumps(migrated)))
+PY
+for id in claude local; do
+  run_collector "$compact_home" "$id" "$WORK/compact-$id"
+  [[ $(<"$WORK/compact-$id.status") == 0 ]] || fail "read compaction with $id" "$(<"$WORK/compact-$id.err")"
+done
+compact_counts=$(python3 - "$WORK/compact-claude.json" "$WORK/compact-local.json" <<'PY'
+import json, sys
+for path in sys.argv[1:]:
+  with open(path) as f:
+    row = json.load(f)
+  print(row["todayTotalTokens"], row["totalPrompts"], sum(m["inputTokens"] for m in row["modelUsage"].values()))
+PY
+)
+[[ $compact_counts == $'37 0 37\n0 0 0' ]] || fail "only Claude owns the migrated compaction, without a prompt" "$compact_counts"
+pass "only Claude owns the migrated compaction, without a prompt"
+
 # Runs every collector against one home, in parallel, into a results dir.
 run_all() {
   local home="$1" results="$2" id
