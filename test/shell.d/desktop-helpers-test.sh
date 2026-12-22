@@ -200,6 +200,23 @@ POP_ACTIVE_JSON='{"address":"0x1234","pinned":false}' POP_BATCH_MODE=ok \
   fail "omarchy-hyprland-window-pop batches unpinned window pop in one IPC call" "$(<"$tmp/hyprctl-pop-calls")"
 
 rm -f "$tmp/hyprctl-pop-calls"
+scratchpad_window='{"address":"0x1234","workspace":{"type":"special","name":"special:scratchpad"}}'
+POP_ACTIVE_JSON="$scratchpad_window" \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+mapfile -t calls <"$tmp/hyprctl-pop-calls"
+[[ ${calls[0]} == --batch*'hl.dsp.window.pin('* && ${calls[1]:-} == 'dispatch hl.dsp.window.move({ window = "address:0x1234", workspace = "m+0", follow = false })' ]] ||
+  fail "omarchy-hyprland-window-pop moves a pinned scratchpad window to the active workspace" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+if POP_ACTIVE_JSON="$scratchpad_window" POP_BATCH_MODE=partial \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"; then
+  fail "omarchy-hyprland-window-pop fails cleanly on a partial scratchpad pop"
+fi
+(( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) ||
+  fail "omarchy-hyprland-window-pop leaves a scratchpad window in place if the pop fails" "$(<"$tmp/hyprctl-pop-calls")"
+pass "omarchy-hyprland-window-pop moves a pinned scratchpad window to the active workspace"
+
+rm -f "$tmp/hyprctl-pop-calls"
 POP_ACTIVE_JSON='{"address":"0x1234","pinned":true}' POP_BATCH_MODE=ok \
   PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
 (( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) &&

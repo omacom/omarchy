@@ -8,7 +8,10 @@ height=${2:-900}
 x=${3:-}
 y=${4:-}
 
-read -r pinned addr < <(hyprctl activewindow -j | jq -r '"\(.pinned // false) \(.address // "")"')
+read -r pinned special addr < <(hyprctl activewindow -j | jq -r '
+  (.workspace.type == "special" or ((.workspace.name // "") | startswith("special:"))) as $special
+  | "\(.pinned // false) \($special) \(.address // "")"
+')
 [[ -n $addr ]] || exit 0
 window="address:$addr"
 
@@ -76,10 +79,16 @@ else
       hypr_dispatch "$move_lua" centerwindow "$window"
     fi
 
-    hypr_dispatch "hl.dsp.window.pin({ window = \"$window\" })" pin "$window"
+    hypr_dispatch "hl.dsp.window.pin({ window = \"$window\" })" pin "$window" || exit 1
     hypr_dispatch "hl.dsp.window.alter_zorder({ window = \"$window\", mode = \"top\" })" alterzorder top "$window"
     hypr_dispatch "hl.dsp.window.tag({ window = \"$window\", tag = \"+pop\" })" tagwindow +pop "$window"
   elif (( status != 0 )); then
     exit 1
+  fi
+
+  if [[ $special == "true" ]]; then
+    # Pinning uses the open scratchpad, whose windows suspend when it hides.
+    hypr_dispatch "hl.dsp.window.move({ window = \"$window\", workspace = \"m+0\", follow = false })" \
+      movetoworkspacesilent "m+0,$window"
   fi
 fi
