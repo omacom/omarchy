@@ -298,3 +298,26 @@ assert(left == 435 and right == 435, "moving it back off recenters the panel")
 assert(handlers["window.close"] == nil, "window.close counts the window on its way out")
 LUA
 pass "the console is a centered panel until a second app joins it"
+
+# The bar fills in behind either console, and both can be open on two screens.
+run_node_test <<'JS'
+const source = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/Bar.qml'), 'utf8')
+const body = source.match(/function noteSpecial\(workspace, monitorName\) \{\n([\s\S]*?)\n  \}/)[1]
+const note = new Function('bar', 'workspace', 'monitorName', `with (bar) {${body}}`)
+
+function openAfter(...events) {
+  const bar = { consoleMonitors: {} }
+  for (const [workspace, monitor] of events) note(bar, workspace, monitor)
+  return bar.consoleMonitors
+}
+
+const agent = 'special:qconsole'
+const terminal = 'special:qterminal'
+
+assertDeepEqual(openAfter([terminal, 'DP-1']), { [terminal]: 'DP-1' }, 'the terminal console fills the bar')
+assertDeepEqual(openAfter([agent, 'DP-1'], [terminal, 'DP-1']), { [terminal]: 'DP-1' }, 'switching consoles keeps the bar filled')
+assertDeepEqual(openAfter([agent, 'DP-1'], [terminal, 'DP-2'], ['', 'DP-2']), { [agent]: 'DP-1' }, 'closing one console leaves the bar filled for the other')
+assertDeepEqual(openAfter([terminal, 'DP-1'], [terminal, 'DP-2'], ['', 'DP-1']), { [terminal]: 'DP-2' }, 'a console moving between screens keeps the bar filled')
+assertDeepEqual(openAfter([terminal, 'DP-1'], ['', 'DP-1']), {}, 'closing the console clears the bar')
+assertDeepEqual(openAfter(['special:scratchpad', 'DP-1']), {}, 'other special workspaces leave the bar alone')
+JS

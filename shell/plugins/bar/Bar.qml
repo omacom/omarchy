@@ -82,22 +82,28 @@ Item {
   property color themeContrastForeground: Commons.Color.background
   property color transparentForeground: Commons.Color.bar.text
   property color foreground: themeForeground
-  // While the Quake console is down, a clear or glassy bar fills in with the
+  // While a Quake console is down, a clear or glassy bar fills in with the
   // theme background so it reads as the top of the console panel rather than a
   // strip of dimmed wallpaper, and its text goes back to the theme color. Every
   // screen's bar fills: the text color is one for the whole bar, like the
   // wallpaper-contrast color it replaces, so a screen left clear would show
   // theme text over its wallpaper.
   //
-  // The monitor the console is open on, from Hyprland's activespecial events,
-  // which land the moment it starts to slide. Moving it between screens can
+  // The monitor each open console is on, from Hyprland's activespecial events,
+  // which land the moment it starts to slide. Moving one between screens can
   // report the open before the close, so a close only counts for its monitor.
-  property string consoleMonitor: ""
-  readonly property bool consoleShown: consoleMonitor !== ""
+  // The agent and the terminal can be open on two screens at once, so closing
+  // one leaves the bar filled for the other.
+  property var consoleMonitors: ({})
+  readonly property bool consoleShown: Object.keys(consoleMonitors).length > 0
 
   function noteSpecial(workspace, monitorName) {
-    if (workspace === "special:qconsole") consoleMonitor = monitorName
-    else if (monitorName === consoleMonitor) consoleMonitor = ""
+    const open = {}
+    for (const name in consoleMonitors) {
+      if (consoleMonitors[name] !== monitorName) open[name] = consoleMonitors[name]
+    }
+    if (workspace === "special:qconsole" || workspace === "special:qterminal") open[workspace] = monitorName
+    consoleMonitors = open
   }
 
   // 0 with the console up, 1 with it down, on the console's own slide timing
