@@ -504,6 +504,8 @@ pass "shell IPC returns effective shell config"
 [[ $(scratch_ipc shell summon omarchy.menu '{"menu":"apps"}') == "ok" ]] || fail_with_log "shell IPC summons menu apps overlay"
 scratch_ipc_quiet shell hide omarchy.menu >/dev/null
 [[ $(scratch_ipc shell summon missing.plugin "{}") == "unknown" ]] || fail_with_log "shell IPC rejects unknown plugin"
+[[ $(scratch_ipc shell toggle missing.plugin "{}" 2>&1) == "unknown plugin: missing.plugin" ]] ||
+  fail_with_log "shell IPC toggle rejects unknown plugin"
 pass "shell IPC summon and hide contract works"
 
 [[ $(scratch_ipc notifications ping) == "ok" ]] || fail_with_log "notifications IPC responds"

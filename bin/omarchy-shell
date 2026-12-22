@@ -16,6 +16,11 @@ fail() {
   exit 1
 }
 
+# A toggle that could not act answers "unknown"; unlike summon, that fails.
+fail_unknown_toggle() {
+  [[ $1 == "shell" && $2 == "toggle" && $output == "unknown" ]] && fail "unknown plugin: ${3:-}"
+}
+
 if (( $# == 0 )) || [[ $1 == "-h" || $1 == "--help" ]]; then
   cat <<USAGE
 Usage: omarchy-shell [-q] <target> <method> [args...]
@@ -92,6 +97,7 @@ if [[ -S $socket && $request != *$'\x1e'* && $request != *$'\x1f'* ]]; then
     output=${output%$'\x1e'*}
     # Match qs ipc's path, whose $(...) drops trailing newlines.
     while [[ $output == *$'\n' ]]; do output=${output%$'\n'}; done
+    fail_unknown_toggle "$@"
     if (( !QUIET )) && [[ -n $output ]]; then
       echo "$output"
     fi
@@ -160,6 +166,8 @@ case $output in
     fail "omarchy-shell is not ready"
     ;;
 esac
+
+fail_unknown_toggle "$@"
 
 if (( !QUIET )) && [[ -n $output ]]; then
   echo "$output"
