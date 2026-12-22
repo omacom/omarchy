@@ -108,7 +108,7 @@ output=$(run_update -y)
 status=$?
 set -e
 (( status == 1 )) || fail "non-interactive update exits non-zero with low disk space"
-[[ $output == *"9.0GiB free on /"* && $output == *"needs 10 GiB"* ]] ||
+[[ $output == *"9.0 GiB free on /"* && $output == *"needs 10 GiB"* ]] ||
   fail "low disk space identifies the filesystem and reports available and required space"
 [[ ! -f $gum_marker ]] || fail "non-interactive update does not prompt for low disk space"
 [[ ! -f $snapshot_marker ]] || fail "non-interactive update stops before snapshotting with low disk space"
@@ -120,8 +120,8 @@ output=$(TEST_AVAILABLE_BYTES=965591040 run_update)
 status=$?
 set -e
 (( status == 1 )) || fail "interactive update exits non-zero with low disk space"
-[[ $output == *"Free at least another 9.2GiB on /"* && $output == *"run omarchy update again"* ]] ||
-  fail "interactive low-space update rounds the shortfall up and explains how to retry"
+[[ $output == *"0.8 GiB free on /"* && $output == *"Free at least another 9.2 GiB on /"* && $output == *"run omarchy update again"* ]] ||
+  fail "interactive low-space update rounds available space down, the shortfall up, and explains how to retry"
 [[ $output != *"Something went wrong"* ]] || fail "low disk space skips the generic error footer"
 [[ ! -f $gum_marker ]] || fail "interactive update stops before confirmation with low disk space"
 [[ ! -f $snapshot_marker ]] || fail "interactive update stops before snapshotting with low disk space"
@@ -152,3 +152,17 @@ output=$(TEST_DF_INVALID=1 run_update -y)
 [[ -z $output ]] || fail "failed disk-space detection remains silent"
 [[ -f $snapshot_marker ]] || fail "failed disk-space detection does not block the update"
 pass "failed disk-space detection silently continues"
+
+echo da >"$test_tmp/language"
+set +e
+output=$(TEST_AVAILABLE_BYTES=$((9 * 1024 * 1024 * 1024)) \
+  PATH="$stub_bin:$ROOT/bin:$PATH" \
+  OMARCHY_PATH="$ROOT" \
+  OMARCHY_LANGUAGE_FILE="$test_tmp/language" \
+  "$ROOT/bin/omarchy-update-requires-free-space")
+status=$?
+set -e
+(( status == 1 )) || fail "low disk space still fails in Danish"
+[[ $output == *"9,0 GiB free on /"* && $output == *"another 1,0 GiB"* ]] ||
+  fail "disk-space sizes follow the language's decimal separator"
+pass "disk-space sizes follow the language's number format"
