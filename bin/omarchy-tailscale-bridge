@@ -320,8 +320,8 @@ supersede_stages() {
 # how to install it instead of failing on the missing tailscaled.
 require_tailscale() {
   if omarchy-cmd-missing tailscale; then
-    echo "$(omarchy-i18n tailscale.notInstalled) Install it with: omarchy install-service-tailscale" >&2
-    notify -u critical "$(omarchy-i18n tailscale.notInstalled)" "Install it with: omarchy install-service-tailscale"
+    echo "$(omarchy-i18n tailscale.notInstalled) $(omarchy-i18n tailscale.notInstalledHint)" >&2
+    notify -u critical "$(omarchy-i18n tailscale.notInstalled)" "$(omarchy-i18n tailscale.notInstalledHint)"
     exit 1
   fi
 }
