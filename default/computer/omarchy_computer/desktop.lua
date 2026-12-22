@@ -32,5 +32,5 @@ hl.on("monitor.removed", function(monitor)
 end)
 
 hl.on("hyprland.start", function()
-  hl.exec_cmd("env PYTHONPATH=\"$OMARCHY_AGENT_COMPUTER\" python3 -m omarchy_computer.desktop")
+  hl.exec_cmd("env PYTHONPATH=\"$OMARCHY_AGENT_COMPUTER\" /usr/bin/python3 -m omarchy_computer.desktop")
 end)
