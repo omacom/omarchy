@@ -24,6 +24,20 @@ const rgb = (hex: string): Rgb => [
 const hex = (color: Rgb) =>
   "#" + color.map((c) => Math.round(Math.min(1, Math.max(0, c)) * 255).toString(16).padStart(2, "0")).join("");
 
+// A theme may write a color as #rrggbb, #rrggbbaa, rgb(rrggbb), rgba(rrggbbaa),
+// rgb(r,g,b) or 0xAARRGGBB, and the template passes it on as written: read it
+// the way omarchy-theme-set-templates does, without its alpha.
+const readColor = (color: string) => {
+  const hexed =
+    /^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec(color) ??
+    /^rgba?\(([0-9a-f]{6})(?:[0-9a-f]{2})?\)$/i.exec(color) ??
+    /^0x[0-9a-f]{2}([0-9a-f]{6})$/i.exec(color);
+  if (hexed?.[1]) return `#${hexed[1]}`;
+  const decimal = /^rgba?\((\d+),(\d+),(\d+)(?:,[\d.]+)?\)$/i.exec(color);
+  if (decimal) return hex(decimal.slice(1, 4).map((c) => Number(c) / 255) as Rgb);
+  throw new Error(`can't read the color ${color}`);
+};
+
 const mix = (from: string, to: string, amount: number) => {
   const [r, g, b] = rgb(from);
   const [toR, toG, toB] = rgb(to);
@@ -152,7 +166,7 @@ const inputs = (theme: Theme, foreground: string) => {
 // to that has its text moved toward white, or black in a light theme, just far
 // enough. This follows the app's own formula, so it changes when that does.
 const colorsFor = (rendered: string): ThemeColors => {
-  const theme = JSON.parse(rendered) as Theme;
+  const theme = JSON.parse(rendered, (key, value) => (key !== "mode" && typeof value === "string" ? readColor(value) : value)) as Theme;
   const raised = mix(theme.background, theme.foreground, grayAt(theme.mode, theme.mode === "dark" ? 800 : 0));
   const comment = mix(raised, inputs(theme, theme.foreground)["role-warning-fill"] ?? theme.warning, 0.45);
   const away = theme.mode === "dark" ? "#ffffff" : "#000000";
