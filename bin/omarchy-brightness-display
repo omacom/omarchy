@@ -112,18 +112,16 @@ fi
 
 # Drop overlapping brightness key events so concurrent invocations do not race.
 # Hardware key repeat present on some devices can otherwise glitch OSD rendering.
+# 75 (EX_TEMPFAIL) says this invocation was skipped, not that it wrote the
+# requested level: a caller holding a queued target must not record it as done.
 exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
-flock -n "$lock_fd" || exit 0
+flock -n "$lock_fd" || exit 75
 
 if use_apple_display; then
-  if (( no_osd )); then
-    omarchy-brightness-display-apple --no-osd "$step"
-  else
-    omarchy-brightness-display-apple "$step"
-  fi
+  omarchy-brightness-display-apple --no-osd "$step" || exit 1
+  brightness="$(omarchy-brightness-display-apple)" || exit 0
 elif use_ddc_display; then
   brightness="$(omarchy-brightness-display-ddc "$monitor" "$step")" || exit 1
-  (( no_osd )) || omarchy-osd -i brightness -p "$brightness"
 elif ! use_backlight_display; then
   exit 1
 else
@@ -157,11 +155,11 @@ else
 
   # Set brightness of the display device and parse the new percentage directly
   # from `-m` output rather than calling brightnessctl a second time.
-  set_out=$(brightnessctl -d "$device" -m set "$step" 2>/dev/null)
-
-  # Show the new brightness in OSD
-  if (( !no_osd )); then
-    new_percent=$(parse_brightnessctl_percent "$set_out") || new_percent=$(backlight_brightness "$device")
-    omarchy-osd -i brightness -p "$new_percent"
-  fi
+  set_out=$(brightnessctl -d "$device" -m set "$step" 2>/dev/null) || exit 1
+  brightness=$(parse_brightnessctl_percent "$set_out") || brightness=$(backlight_brightness "$device") || exit 0
 fi
+
+if [[ -n $monitor && $brightness =~ ^[0-9]+$ ]]; then
+  OMARCHY_SHELL_IPC_TIMEOUT=0.25s omarchy-shell -q omarchy.monitor updateBrightness "$monitor" "$brightness" >/dev/null 2>&1 || true
+fi
+(( no_osd )) || omarchy-osd -i brightness -p "$brightness"
