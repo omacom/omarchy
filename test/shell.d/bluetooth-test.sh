@@ -756,6 +756,16 @@ if grep -q '^rfkill unblock ' "$BT_STATE_DIR/bt.log"; then
 fi
 pass "bluetooth CLI rejects empty device names before powering the radio"
 
+bt_cli off >/dev/null
+: >"$BT_STATE_DIR/bt.log"
+status=0
+bt_cli connect "Unknown Bluetooth device" >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "unknown bluetooth devices should exit 1" "got $status"
+if grep -q '^rfkill unblock ' "$BT_STATE_DIR/bt.log"; then
+  fail "bluetooth CLI leaves an attached radio off when the device name is unknown"
+fi
+pass "bluetooth CLI resolves the device before powering an attached radio"
+
 # The same transitions in the running panel: adapter gone with the radio
 # blocked, adapter back, adapter gone with no block, and a shell started with
 # the radio already blocked.

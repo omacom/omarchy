@@ -229,13 +229,17 @@ def radio_blocked() -> bool:
     return run_cmd([power_bin(), "is-blocked"], timeout=5).returncode == 0
 
 
-def ensure_powered() -> None:
-    ctrls = read_controllers()
+def power_on() -> None:
+    run_cmd([power_bin(), "on"], timeout=15, check=True)
+
+
+def ensure_powered(controllers: list[dict] | None = None) -> None:
+    ctrls = controllers if controllers is not None else read_controllers()
     if any_powered(ctrls):
         return
     if not ctrls and not radio_blocked():
         raise RuntimeError("no Bluetooth adapter found")
-    run_cmd([power_bin(), "on"], timeout=15, check=True)
+    power_on()
 
 
 def wait_powered_off() -> None:
@@ -358,8 +362,6 @@ def list_devices(
 
 def resolve_device(query: str) -> tuple[dict, bool]:
     raw = query.strip()
-    if not raw:
-        raise UsageError("device name must not be empty")
     if is_mac(raw):
         addr = normalize_mac(raw)
         info = read_device_info(addr)
@@ -580,9 +582,13 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         raise UsageError(f"Usage: omarchy bluetooth {action} <device>")
     if not pos[0].strip():
         raise UsageError("device name must not be empty")
-    if action in ("pair", "connect", "forget"):
-        ensure_powered()
+    controllers = read_controllers() if action in ("pair", "connect", "forget") else None
+    detached = controllers == [] and radio_blocked()
+    if detached:
+        power_on()
     dev, known_in_bluez = resolve_device(pos[0])
+    if controllers is not None and not detached:
+        ensure_powered(controllers)
     addr = dev["address"]
     label = dev["label"]
 
