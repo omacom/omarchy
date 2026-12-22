@@ -42,15 +42,15 @@ run_leaf() {
 match_conf="$test_tmp/match-conf"
 TEST_PRODUCT="14Z90P-K.AAB8U1" run_leaf "$dmi_lg" "$match_conf"
 [[ -f $match_conf/lg-gram-14z90p.conf ]] || fail "14Z90P must write the sleep drop-in"
-grep -qxF "MemorySleepMode=deep" "$match_conf/lg-gram-14z90p.conf" || fail "drop-in must select deep sleep"
+grep -qxF "MemorySleepMode=deep s2idle" "$match_conf/lg-gram-14z90p.conf" || fail "drop-in must prefer deep sleep with s2idle fallback"
 ! grep -qE "Hibernat|HybridSleep" "$match_conf/lg-gram-14z90p.conf" || fail "drop-in must not change hibernation policy"
 pass "14Z90P selects deep sleep"
 
-# 2. Running it again changes nothing.
-before=$(<"$match_conf/lg-gram-14z90p.conf")
+# 2. Running it again preserves local changes.
+printf '\n# Local configuration\n' >>"$match_conf/lg-gram-14z90p.conf"
 TEST_PRODUCT="14Z90P-K.AAB8U1" run_leaf "$dmi_lg" "$match_conf"
-[[ $(<"$match_conf/lg-gram-14z90p.conf") == "$before" ]] || fail "a rerun must be idempotent"
-pass "rerun is idempotent"
+grep -qxF "# Local configuration" "$match_conf/lg-gram-14z90p.conf" || fail "a rerun must keep the existing drop-in"
+pass "rerun preserves the existing drop-in"
 
 # 3. Another gram model keeps the kernel default.
 other_model_conf="$test_tmp/other-model-conf"
