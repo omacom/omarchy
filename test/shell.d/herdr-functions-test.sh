@@ -54,3 +54,19 @@ check_extra_arg_rejected hdl inside
 check_extra_arg_rejected hdl outside
 check_extra_arg_rejected hdlm inside
 check_extra_arg_rejected hdlm outside
+
+(
+  cd "$test_dir"
+  HERDR_PANE_ID=pane-1 HERDR_WORKSPACE_ID=ws-1
+  herdr() {
+    if [[ $1 == "tab" && $2 == "create" ]]; then
+      echo '{"error":"could not create tab"}'
+    elif [[ $1 == "pane" ]]; then
+      echo "$3" >>"$calls_log"
+    fi
+  }
+  : >"$calls_log"
+  if hdlm codex; then exit 1; fi
+  [[ $(<"$calls_log") == "pane-1" ]]
+) || fail "hdlm stops when a new tab has no root pane"
+pass "hdlm stops when a new tab has no root pane"
