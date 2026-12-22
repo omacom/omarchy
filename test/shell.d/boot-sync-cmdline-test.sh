@@ -16,7 +16,7 @@ assemble() {
     set -euo pipefail
     source <(sed -n "/^assemble_cmdline() {/,/^}/p" "$1")
     assemble_cmdline "$2"
-  ' _ "$ROOT/bin/omarchy-boot-sync" "$tmp/root"
+  ' _ "$ROOT/bin/omarchy-boot-sync" "${1:-$tmp/root}"
 }
 
 mkdir -p "$tmp/root/etc/kernel"
@@ -35,6 +35,21 @@ printf 'resume=/dev/mapper/root\n' >"$tmp/root/etc/cmdline.d/resume.conf"
 out=$(assemble) && [[ $out == "root=/dev/mapper/root rw quiet splash resume=/dev/mapper/root" ]] ||
   fail "drop-ins follow in name order, comments dropped" "$(assemble 2>&1; echo "exit $?")"
 pass "drop-ins follow in name order, and one of only comments is no failure"
+
+# Exact duplicate kernel parameters across /etc/kernel/cmdline, defaults, and
+# drop-ins collapse to their last occurrence so later drop-ins keep precedence,
+# while init arguments after -- and special/glob characters stay verbatim.
+mkdir -p "$tmp/dedup-root/etc/kernel" "$tmp/dedup-root/etc/cmdline.d" "$tmp/dedup-glob"
+touch "$tmp/dedup-glob/foo=expanded" "$tmp/dedup-glob/bar=1"
+printf 'root=/dev/mapper/root rw loglevel=3 systemd.tty.term.console=dumb acpi_osi=!Linux&x|y\\z foo=* fmt=%%s\n' >"$tmp/dedup-root/etc/kernel/cmdline"
+printf 'quiet splash loglevel=0 systemd.tty.term.console=dumb\n' >"$tmp/dedup-defaults"
+printf 'loglevel=3 quiet\n' >"$tmp/dedup-root/etc/cmdline.d/01-override.conf"
+printf -- '-- init-arg quiet init-arg bar=?\n' >"$tmp/dedup-root/etc/cmdline.d/02-init.conf"
+expected_dedup='root=/dev/mapper/root rw acpi_osi=!Linux&x|y\z foo=* fmt=%s splash loglevel=0 systemd.tty.term.console=dumb loglevel=3 quiet -- init-arg quiet init-arg bar=?'
+out=$(cd "$tmp/dedup-glob" && OMARCHY_BOOT_CMDLINE_DEFAULTS=$tmp/dedup-defaults assemble "$tmp/dedup-root") &&
+  [[ $out == "$expected_dedup" ]] ||
+  fail "duplicate tokens before -- collapse to last occurrence without touching init args or globs" "$out"
+pass "duplicate tokens before -- collapse to last occurrence without touching init args or globs"
 
 # A restored root's swapfile moved: its image is derived with the new
 # resume_offset. The command line goes into the manifest as it is, whatever
