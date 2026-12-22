@@ -9,7 +9,11 @@ omarchy-pkg-add visual-studio-code-bin
 
 mkdir -p ~/.vscode ~/.config/Code/User
 
-cat > ~/.vscode/argv.json << 'EOF'
+# Keep files left by an earlier install or restored dotfiles: only add the
+# keys Omarchy needs. Both files are JSONC, so edit them in place.
+argv_path=~/.vscode/argv.json
+if [[ ! -f $argv_path ]]; then
+  cat > "$argv_path" << 'EOF'
 // This configuration file allows you to pass permanent command line arguments to VS Code.
 // Only a subset of arguments is currently supported to reduce the likelihood of breaking
 // the installation.
@@ -21,9 +25,19 @@ cat > ~/.vscode/argv.json << 'EOF'
   "password-store":"gnome-libsecret"
 }
 EOF
+elif ! grep -q '"password-store"' "$argv_path"; then
+  sed -i --follow-symlinks -E '0,/^[[:space:]]*\{/{s/^([[:space:]]*)\{/\1{\n  "password-store": "gnome-libsecret",/}' "$argv_path"
+fi
 
 # Ensure VSC's own auto-update feature is turned off
-printf '{\n  "update.mode": "none"\n}\n' > ~/.config/Code/User/settings.json
+settings_path=~/.config/Code/User/settings.json
+if [[ ! -f $settings_path ]]; then
+  printf '{\n  "update.mode": "none"\n}\n' > "$settings_path"
+elif grep -q '"update\.mode"' "$settings_path"; then
+  sed -i --follow-symlinks -E 's/("update\.mode"[[:space:]]*:[[:space:]]*)"[^"]*"/\1"none"/' "$settings_path"
+else
+  sed -i --follow-symlinks -E '0,/^[[:space:]]*\{/{s/^([[:space:]]*)\{/\1{\n  "update.mode": "none",/}' "$settings_path"
+fi
 
 # Apply Omarchy theme to VSCode
 omarchy-theme-set-vscode
