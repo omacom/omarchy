@@ -2,7 +2,8 @@
 
 # omarchy:summary=Update installed git-managed plugins
 # omarchy:group=plugin
-# omarchy:args=[id] [--yes]
+# omarchy:args=[id] [--yes | --check]
+# omarchy:examples=omarchy plugin update | omarchy plugin update acme.weather | omarchy plugin update --check
 
 set -euo pipefail
 
@@ -11,7 +12,11 @@ export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 
 PLUGINS_DIR="$HOME/.config/omarchy/plugins"
 ASSUME_YES=0
+CHECK_ONLY=0
 UPDATED_ANY=0
+# A check runs where nobody is waiting on it, the end of `omarchy update`
+# included, so one unreachable remote must not hold it up for long.
+CHECK_FETCH_TIMEOUT=10
 
 fail() {
   echo "omarchy-plugin-update: $*" >&2
@@ -34,6 +39,31 @@ confirm() {
 
 valid_plugin_id() {
   [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && $1 != *..* ]]
+}
+
+# Says how far behind a plugin is, once its remote was fetched, and changes
+# nothing: the fetch records the remote's commit in FETCH_HEAD, and the
+# checkout and the running shell stay as they were. Plugins are third-party
+# code that runs inside the shell, so applying an update is left to
+# update_one, with its diff and confirmation.
+report_behind() {
+  local id="$1"
+  local dir="$PLUGINS_DIR/$id"
+  local behind label note=""
+
+  behind=$(git -C "$dir" rev-list --count HEAD..FETCH_HEAD 2>/dev/null) || return 1
+  if (( behind > 0 )); then
+    label=commits
+    if (( behind == 1 )); then
+      label=commit
+    fi
+    # update_one only fast-forwards, so say when it will refuse.
+    if ! git -C "$dir" merge-base --is-ancestor HEAD FETCH_HEAD; then
+      note=" (local commits in the way)"
+    fi
+    echo "$id: $behind new $label$note"
+    BEHIND_ANY=1
+  fi
 }
 
 update_one() {
@@ -87,8 +117,12 @@ while (( $# > 0 )); do
     ASSUME_YES=1
     shift
     ;;
+  --check)
+    CHECK_ONLY=1
+    shift
+    ;;
   -h | --help)
-    echo "Usage: omarchy plugin update [id] [--yes]"
+    echo "Usage: omarchy plugin update [id] [--yes | --check]"
     exit 0
     ;;
   -*)
@@ -101,6 +135,8 @@ while (( $# > 0 )); do
     ;;
   esac
 done
+
+(( ! CHECK_ONLY || ! ASSUME_YES )) || fail "--check applies nothing, so it takes no --yes"
 
 [[ -d $PLUGINS_DIR ]] || fail "no plugins installed"
 
@@ -118,16 +154,56 @@ else
   done
   if (( ${#targets[@]} == 0 )); then
     echo "No git-managed plugins installed."
-    exit 0
+    if (( CHECK_ONLY )); then
+      exit 1
+    else
+      exit 0
+    fi
   fi
 fi
 
-rc=0
-for id in "${targets[@]}"; do
-  update_one "$id" || rc=1
-done
+# A check's exit status answers "is anything behind?", as omarchy-update-available
+# does for Omarchy itself: 0 with one line per plugin that is, 1 when none is,
+# and 2 when none is known to be and a remote could not be reached.
+if (( CHECK_ONLY )); then
+  BEHIND_ANY=0
+  check_failed=0
 
-if (( UPDATED_ANY )); then
-  omarchy-shell shell reloadPlugins >/dev/null
+  # Every remote is fetched at once, so the wait is the slowest one's and not
+  # their sum.
+  fetch_pids=()
+  for id in "${targets[@]}"; do
+    timeout "$CHECK_FETCH_TIMEOUT" git -C "$PLUGINS_DIR/$id" fetch --quiet origin HEAD 2>/dev/null &
+    fetch_pids+=($!)
+  done
+
+  for i in "${!targets[@]}"; do
+    id=${targets[i]}
+    if ! wait "${fetch_pids[i]}"; then
+      echo "omarchy-plugin-update: fetch failed for '$id'" >&2
+      check_failed=1
+    elif ! report_behind "$id"; then
+      echo "omarchy-plugin-update: cannot compare '$id' with its remote" >&2
+      check_failed=1
+    fi
+  done
+
+  if (( BEHIND_ANY )); then
+    rc=0
+  elif (( check_failed )); then
+    rc=2
+  else
+    echo "Plugins are up to date."
+    rc=1
+  fi
+else
+  rc=0
+  for id in "${targets[@]}"; do
+    update_one "$id" || rc=1
+  done
+
+  if (( UPDATED_ANY )); then
+    omarchy-shell shell reloadPlugins >/dev/null
+  fi
 fi
 exit $rc
