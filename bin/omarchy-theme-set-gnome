@@ -15,7 +15,7 @@ COLORS_FILE="$THEME_DIR/colors.toml"
 
 # omarchy-theme-color resolves mode from colors.toml (`mode = "light"`), a
 # legacy light.mode marker beside it, or background luminance for user themes.
-mode=$(omarchy-theme-color --file "$COLORS_FILE" mode)
+mode=$(omarchy-theme-color --file "$COLORS_FILE" mode) || exit 1
 
 current_dconf=$(dconf dump /org/gnome/desktop/interface/ 2>/dev/null || true)
 set_if_changed() {
