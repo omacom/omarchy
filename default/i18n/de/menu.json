@@ -938,8 +938,7 @@
     "title": "Neustart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Neustart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1530,7 +1529,7 @@
     "description": "SSH-Agent von gcr stoppen, damit SSH einen selbst eingerichteten nutzt"
   },
   "appearance.voice-effect": {
-    "label": "Stimmeffekt"
+    "label": "Omavoice-Effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonische Bänder"
@@ -1539,7 +1538,7 @@
     "label": "Finsternis-Halo"
   },
   "setup.default.voice": {
-    "label": "Stimme",
+    "label": "Omavoice",
     "title": "Standardstimme"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Mann"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice installieren"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice-Sprachgehirn"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-Tuning",
+    "description": "zram, Reclaim und GPU-Speicher für verbauten RAM neu abstimmen"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

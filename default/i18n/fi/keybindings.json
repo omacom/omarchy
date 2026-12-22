@@ -1,7 +1,6 @@
 {
   "Activity": "Toiminnot",
   "Agent": "Agentti",
-  "Agent dialogue": "Agenttikeskustelu",
   "Agents": "Agentit",
   "Amap": "Amap",
   "Apps": "Sovellukset",
@@ -112,6 +111,7 @@
   "Next workspace": "Seuraava työtila",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy-valikko",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Avaa ilmoitushistoria",
   "Passwords": "Salasanat",
@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Tmux-pikanäppäimet",
   "Toggle Quake console": "Quake-konsoli päälle/pois",
+  "Toggle agent workspace": "Vaihda agenttityötila",
   "Toggle dictation": "Sanelu päälle/pois",
   "Toggle full screen desktop": "Koko näytön työpöytä päälle/pois",
   "Toggle laptop display": "Kannettavan näyttö päälle/pois",

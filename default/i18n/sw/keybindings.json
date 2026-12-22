@@ -1,7 +1,6 @@
 {
   "Activity": "Shughuli",
   "Agent": "Agent",
-  "Agent dialogue": "Mazungumzo ya Agent",
   "Agents": "Agents",
   "Amap": "Amap",
   "Apps": "Programu",
@@ -112,6 +111,7 @@
   "Next workspace": "Eneo la kazi linalofuata",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Menyu ya Omarchy",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Fungua historia ya arifa",
   "Passwords": "Nywila",
@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Vitufe vya Tmux",
   "Toggle Quake console": "Geuza konsole ya Quake",
+  "Toggle agent workspace": "Geuza nafasi-kazi ya Agent",
   "Toggle dictation": "Geuza uandishi wa sauti",
   "Toggle full screen desktop": "Geuza desktopu ya skrini nzima",
   "Toggle laptop display": "Geuza onyesho la laptopu",
