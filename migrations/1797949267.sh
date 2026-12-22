@@ -7,6 +7,11 @@ if ! omarchy-hw-aarch64-qualcomm || ! omarchy-hw-match-device-tree lenovo,yoga-s
   exit 0
 fi
 
+# A custom kernel or boot loader never boots linux-omarchy-dtbs's tree.
+omarchy-pkg-present linux-omarchy-dtbs || exit 0
+backends=$(omarchy-boot-backend --managed 2>/dev/null || true)
+[[ -n $backends && $backends != "none" ]] || exit 0
+
 # Full sync_state() completion and reliable open-lid s2idle require
 # linux-omarchy-dtbs >= 7.3-191 installed and booted on the running kernel.
 dt_root="${OMARCHY_DT_ROOT:-/sys/firmware/devicetree/base}"
