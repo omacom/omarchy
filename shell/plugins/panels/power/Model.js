@@ -193,6 +193,15 @@ function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCo
   return result(rows[rowIdx], pIdx, kIdx)
 }
 
+// A pack can go away while the panel is open. Keep the batteries-row cursor on
+// a button that still exists (back on the current choice), and leave the row
+// once it is hidden. packCursor 0 is Both/All, then one per pack.
+function keepPackFocus(focusRow, packCursor, packCount, selectedPack) {
+  var cursor = packCursor > packCount ? selectedPack + 1 : packCursor
+  var row = focusRow === "pack" && packCount < 2 ? "profile" : focusRow
+  return { focusRow: row, packIndex: cursor }
+}
+
 // One pack from omarchy-battery-status --shell, shaped like the UPower device
 // the panel reads its status from, so a chosen pack shows its own state
 // (charging, holding, full) and not the combined one.
@@ -278,6 +287,7 @@ if (typeof module !== "undefined") {
     formatSleepTooltip: formatSleepTooltip,
     isLowS0ix: isLowS0ix,
     moveFocus: moveFocus,
+    keepPackFocus: keepPackFocus,
     packDevice: packDevice,
     usageChart: usageChart
   }

@@ -148,6 +148,16 @@ assertDeepEqual(
   'power moves keyboard focus down from the batteries row to the profiles'
 )
 assertDeepEqual(
+  power.keepPackFocus('pack', 3, 2, 0),
+  { focusRow: 'pack', packIndex: 1 },
+  'power moves the batteries cursor back to the current choice when its pack goes away'
+)
+assertDeepEqual(
+  power.keepPackFocus('pack', 2, 1, -1),
+  { focusRow: 'profile', packIndex: 0 },
+  'power leaves the batteries row once only one pack is left'
+)
+assertDeepEqual(
   power.packDevice({ pack1_percentage: '81%', pack1_state: 'pending-charge', pack1_rate: '0W' }, 1, states),
   { isPresent: true, percentage: 0.81, state: states.PendingCharge, changeRate: 0, timeToFull: 0 },
   'power reads one pack as a device with its own state'

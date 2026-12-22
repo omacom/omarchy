@@ -41,6 +41,11 @@ Panel {
   // and its label replaces "Battery". The choice is kept by the pack's sysfs
   // name in the bar entry's settings, so it survives restarts.
   readonly property int packCount: parseInt(root.batteryInfo.packs || "0") || 0
+  onPackCountChanged: {
+    var next = Model.keepPackFocus(focusRow, packCursor, packCount, selectedPack)
+    focusRow = next.focusRow
+    packCursor = next.packIndex
+  }
   function packValue(index, key) {
     var value = root.batteryInfo["pack" + index + "_" + key]
     return value === undefined ? "" : String(value)
