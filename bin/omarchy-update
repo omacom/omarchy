@@ -9,9 +9,21 @@
 set -e
 
 update_stay_awake_stopped=0
+update_log_path="${OMARCHY_UPDATE_LOG_PATH:-/tmp/omarchy-update.log}"
+update_current_stage="prepare"
 sudo_keepalive_pid=""
 sudo_keepalive_dir=""
 source "$(dirname -- "${BASH_SOURCE[0]}")/omarchy-update-keyring-wkd-sync"
+
+emit_update_event() {
+  [[ -n ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || return 0
+  printf '%s\n' "$1" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+}
+
+set_update_stage() {
+  update_current_stage=$1
+  emit_update_event "stage=$1"
+}
 
 notify_authorization_lost() {
   echo -e "\e[33m\n$(omarchy-i18n update.authExpired)\e[0m" >&2
@@ -31,7 +43,31 @@ authorize_update() {
     wait "$sudo_keepalive_pid" 2>/dev/null || true
     sudo_keepalive_pid=""
   fi
-  sudo true || return 1
+  if [[ -n ${OMARCHY_UPDATE_EVENTS_FILE:-} ]]; then
+    if ! sudo -n true 2>/dev/null; then
+      if [[ ${OMARCHY_UPDATE_GUI:-0} == "1" && -n ${SUDO_ASKPASS:-} && -x $SUDO_ASKPASS ]]; then
+        rm -f "${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-attempt" 2>/dev/null || true
+        emit_update_event "attention=auth_popup"
+        if sudo -A true; then
+          omarchy-shell -q omarchy.polkit askpassDone "${OMARCHY_UPDATE_RUN_ID:-}" || true
+          emit_update_event "attention=auth_ok"
+        else
+          omarchy-shell -q omarchy.polkit askpassDone "${OMARCHY_UPDATE_RUN_ID:-}" || true
+          emit_update_event "attention=clear"
+          return 1
+        fi
+      else
+        emit_update_event "attention=auth"
+        if ! sudo true; then
+          emit_update_event "attention=clear"
+          return 1
+        fi
+        emit_update_event "attention=auth_ok"
+      fi
+    fi
+  else
+    sudo true || return 1
+  fi
   end_update_authorization
 
   sudo_keepalive_dir=$(mktemp -d) || return 1
@@ -109,21 +145,21 @@ if [[ -z ${OMARCHY_UPDATE_LOGGED:-} ]]; then
     script_command='unset SHELL; '
   fi
   script_command+="$(printf '%q ' "$0" "$@"); exit \$?"
-  exec env OMARCHY_UPDATE_LOGGED=1 SHELL=/usr/bin/bash script -qefc "$script_command" "/tmp/omarchy-update.log"
+  exec env OMARCHY_UPDATE_LOGGED=1 SHELL=/usr/bin/bash script -qefc "$script_command" "$update_log_path"
 fi
 
 if ! omarchy-update-lock held; then
   exec omarchy-update-lock run "$0" "$@"
 fi
 
-trap 'echo ""; echo -e "\033[0;31m$(omarchy-i18n update.failed)\n\n$(omarchy-i18n update.failedReview)\n\n$(omarchy-i18n update.failedHelp https://omarchy.org/discord)\033[0m"' ERR
+trap 'emit_update_event "fail=$update_current_stage"; echo ""; echo -e "\033[0;31m$(omarchy-i18n update.failed)\n\n$(omarchy-i18n update.failedReview)\n\n$(omarchy-i18n update.failedHelp https://omarchy.org/discord)\033[0m"' ERR
 trap cleanup_update EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # Where this update's own output starts, past anything a channel switch logged first.
-update_log_start=$(stat -c %s /tmp/omarchy-update.log 2>/dev/null || echo 0)
+update_log_start=$(stat -c %s "$update_log_path" 2>/dev/null || echo 0)
 
 omarchy-update-requires-free-space
 
@@ -134,7 +170,16 @@ omarchy-update-requires-free-space
 [[ ${1:-} != "-y" ]] || export OMARCHY_UPDATE_UNATTENDED=${OMARCHY_UPDATE_UNATTENDED:-1}
 
 if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
-  authorize_update
+  set_update_stage "prepare"
+  if [[ ${OMARCHY_UPDATE_GUI:-0} == "1" && -n ${SUDO_ASKPASS:-} && -x $SUDO_ASKPASS ]]; then
+    if ! authorize_update; then
+      emit_update_event "cancelled"
+      trap - ERR
+      exit 1
+    fi
+  else
+    authorize_update
+  fi
 
   # Before the snapshot: the cache is on the snapshotted subvolume, so pruning
   # after it frees nothing until that snapshot ages out.
@@ -143,8 +188,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # 127 means Snapper is deliberately absent. Any other failure already said
   # what went wrong, and a missing snapshot is not worth blocking an update
   # over, but it must not pass for one either.
-  omarchy-snapshot create || (($? == 127)) ||
+  omarchy-snapshot create || (($? == 127)) || {
+    emit_update_event "warn=snapshot"
     echo -e "\e[33m$(omarchy-i18n update.noSnapshot)\e[0m" >&2
+  }
 
   omarchy-update-stay-awake start
 
@@ -158,12 +205,14 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # Migrations ship with the packages installed here and are written against
   # them, so everything below waits on this finishing. An upgrade that stopped
   # takes the update with it rather than migrating against what is still on disk.
+  set_update_stage "packages"
   ensure_update_authorization
   omarchy-update-system-pkgs
   ensure_update_authorization
   omarchy-update-apple-graphics
 
   # Migrations call the shell over IPC, so give them one running current code.
+  set_update_stage "migrate"
   ensure_update_authorization
   if omarchy-migrate --pending >/dev/null; then
     omarchy-restart-shell || true
@@ -185,6 +234,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   ensure_update_authorization
   omarchy-update-restart --services-only
 
+  set_update_stage "apps"
   omarchy-hook post-update
   # Optional tool downloads must not skip boot verification or the reboot
   # prompt after system packages have already been upgraded.
@@ -210,6 +260,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # The last sudo-capable step: the boot files every package step left, AUR
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
+  set_update_stage "verify"
   if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]]; then
     ensure_update_authorization
   fi
@@ -226,16 +277,20 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   update_stay_awake_stopped=1
 
   if (( mise_updated == 0 )); then
+    emit_update_event "warn=mise"
     echo -e "\e[33m\n$(omarchy-i18n update.miseFailed "'omarchy update mise'")\e[0m" >&2
   fi
 
   if (( aur_updated == 0 )); then
+    emit_update_event "warn=aur"
     echo -e "\e[33m\n$(omarchy-i18n update.aurFailed "'omarchy update aur pkgs'")\e[0m" >&2
   fi
 
   if (( boot_verified )); then
     "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only
+    emit_update_event "done"
   else
+    emit_update_event "fail=boot"
     echo -e "\e[31m\n$(omarchy-i18n update.bootUnverified "omarchy update")\e[0m" >&2
     exit 1
   fi

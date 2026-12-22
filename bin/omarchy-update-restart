@@ -13,9 +13,13 @@ esac
 
 echo
 confirm_reboot() {
-  if [[ ${OMARCHY_UPDATE_UNATTENDED:-0} == "1" ]]; then
-    echo "$(omarchy-i18n update.rebootLater "$1" "omarchy-system reboot")"
-  elif gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$1"; then
+  local prompt=$1 reason=${2:-marker}
+  if [[ ${OMARCHY_UPDATE_GUI:-0} == "1" ]]; then
+    [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf 'reboot=%s\n' "$reason" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+    echo "$(omarchy-i18n update.rebootLater "$prompt" "omarchy-system reboot")"
+  elif [[ ${OMARCHY_UPDATE_UNATTENDED:-0} == "1" ]]; then
+    echo "$(omarchy-i18n update.rebootLater "$prompt" "omarchy-system reboot")"
+  elif gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$prompt"; then
     omarchy-system reboot
     exit 0
   fi
@@ -32,9 +36,9 @@ if [[ $mode != "--services-only" ]]; then
   fi
 
   if [[ $kernel_updated == "true" ]]; then
-    confirm_reboot "$(omarchy-i18n update.kernelReboot)"
+    confirm_reboot "$(omarchy-i18n update.kernelReboot)" "kernel"
   elif [[ -f $HOME/.local/state/omarchy/reboot-required ]]; then
-    confirm_reboot "$(omarchy-i18n update.rebootRequired)"
+    confirm_reboot "$(omarchy-i18n update.rebootRequired)" "marker"
   fi
 
   hyprland_updated=false
@@ -46,7 +50,7 @@ if [[ $mode != "--services-only" ]]; then
     fi
   done < <(pgrep -x Hyprland 2>/dev/null)
   if [[ $hyprland_updated == "true" ]]; then
-    confirm_reboot "$(omarchy-i18n update.hyprlandReboot)"
+    confirm_reboot "$(omarchy-i18n update.hyprlandReboot)" "hyprland"
   fi
 fi
 

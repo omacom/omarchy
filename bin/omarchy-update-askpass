@@ -1,0 +1,184 @@
+#!/usr/bin/python3
+# omarchy:summary=Request sudo password for GUI updates via the Omarchy auth popup
+# omarchy:args=[--deliver <run-id> <request-id> | --cancel <run-id> <request-id>]
+# omarchy:hidden=true
+
+import os
+import re
+import secrets
+import socket
+import stat
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+SO_PEERCRED = getattr(socket, "SO_PEERCRED", 17)
+
+
+def safe_id(raw: str) -> str:
+    val = str(raw or "").strip()
+    if not ID_RE.fullmatch(val):
+        raise ValueError("invalid identifier")
+    return val
+
+
+def runtime_root() -> Path:
+    base = os.environ.get("XDG_RUNTIME_DIR")
+    if base:
+        parent = Path(base)
+        if parent.is_symlink() or not parent.is_dir():
+            raise RuntimeError("unsafe XDG_RUNTIME_DIR")
+        if os.lstat(parent).st_uid != os.getuid():
+            raise RuntimeError("XDG_RUNTIME_DIR not owned by caller")
+        root = parent / "omarchy-update"
+    else:
+        root = Path(f"/tmp/omarchy-{os.getuid()}") / "omarchy-update"
+    st = os.lstat(root)
+    if root.is_symlink() or not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+        raise RuntimeError("unsafe update runtime directory")
+    return root
+
+
+def validate_run_dir(run_id: str) -> Path:
+    run_dir = runtime_root() / safe_id(run_id)
+    st = os.lstat(run_dir)
+    if run_dir.is_symlink() or not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+        raise RuntimeError("unsafe run directory")
+    if (st.st_mode & 0o077) != 0:
+        raise RuntimeError("run directory permissions too broad")
+    return run_dir
+
+
+def sock_path_for(run_id: str, req_id: str) -> Path:
+    return validate_run_dir(run_id) / f"askpass-{safe_id(req_id)}.sock"
+
+
+def deliver_over_socket(run_id: str, req_id: str, payload: bytes) -> int:
+    try:
+        sock_path = sock_path_for(run_id, req_id)
+        st = os.lstat(sock_path)
+        if sock_path.is_symlink() or not stat.S_ISSOCK(st.st_mode) or st.st_uid != os.getuid():
+            return 1
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(5.0)
+            client.connect(str(sock_path))
+            client.sendall(payload)
+        return 0
+    except (OSError, RuntimeError, ValueError):
+        return 1
+
+
+def next_attempt_is_retry(run_dir: Path) -> bool:
+    attempt_path = run_dir / "askpass-attempt"
+    count = 0
+    try:
+        if attempt_path.exists() and not attempt_path.is_symlink():
+            raw = attempt_path.read_text(encoding="utf-8").strip()
+            if raw.isdigit():
+                count = int(raw)
+    except OSError:
+        count = 0
+    count += 1
+    try:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(attempt_path, flags, 0o600)
+        try:
+            os.write(fd, f"{count}\n".encode("utf-8"))
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+    return count > 1
+
+
+def prompt_via_polkit() -> int:
+    run_id = os.environ.get("OMARCHY_UPDATE_RUN_ID", "")
+    if not run_id:
+        return 2
+    try:
+        run_dir = validate_run_dir(run_id)
+    except (OSError, RuntimeError, ValueError):
+        return 2
+
+    retry_flag = "1" if next_attempt_is_retry(run_dir) else "0"
+    req_id = secrets.token_hex(16)
+    sock_path = run_dir / f"askpass-{req_id}.sock"
+
+    old_umask = os.umask(0o177)
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        try:
+            os.unlink(sock_path)
+        except FileNotFoundError:
+            pass
+        srv.bind(str(sock_path))
+        os.chmod(sock_path, 0o600)
+        srv.listen(1)
+        srv.settimeout(180.0)
+    finally:
+        os.umask(old_umask)
+
+    try:
+        omarchy_path = os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")
+        shell_bin = os.path.join(omarchy_path, "bin", "omarchy-shell")
+        if not os.access(shell_bin, os.X_OK):
+            sibling = str(Path(__file__).resolve().parent / "omarchy-shell")
+            shell_bin = sibling if os.access(sibling, os.X_OK) else "omarchy-shell"
+
+        proc = subprocess.run(
+            [shell_bin, "omarchy.polkit", "askpass", run_id, req_id, retry_flag],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+        )
+        if proc.returncode != 0 or proc.stdout.strip() != "ok":
+            return 2
+
+        conn, _ = srv.accept()
+        with conn:
+            conn.settimeout(5.0)
+            cred = conn.getsockopt(socket.SOL_SOCKET, SO_PEERCRED, struct.calcsize("3i"))
+            _, peer_uid, _ = struct.unpack("3i", cred)
+            if peer_uid != os.getuid():
+                return 1
+            chunks = []
+            total = 0
+            while total < 4096:
+                data = conn.recv(4096 - total)
+                if not data:
+                    break
+                chunks.append(data)
+                total += len(data)
+            raw = b"".join(chunks).decode("utf-8", errors="replace")
+            if not raw.startswith("OK:"):
+                return 1
+            password = raw[3:].rstrip("\r\n")
+            sys.stdout.write(password + "\n")
+            sys.stdout.flush()
+            return 0
+    except (OSError, subprocess.SubprocessError):
+        return 1
+    finally:
+        srv.close()
+        try:
+            os.unlink(sock_path)
+        except OSError:
+            pass
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if len(args) == 3 and args[0] == "--deliver":
+        secret = sys.stdin.read().rstrip("\r\n")
+        return deliver_over_socket(args[1], args[2], f"OK:{secret}\n".encode("utf-8"))
+    if len(args) == 3 and args[0] == "--cancel":
+        return deliver_over_socket(args[1], args[2], b"CANCEL\n")
+    return prompt_via_polkit()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

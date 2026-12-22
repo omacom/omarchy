@@ -65,8 +65,12 @@ Item {
   property string driveLabel: ""
   // Drives waiting their turn, as { device, label }: one card at a time.
   property var driveQueue: []
+  // Active sudo -A update askpass request (omarchy-update-askpass), delivering
+  // the password over stdin -> private 0600 Unix socket, never via argv or PTY.
+  property string askpassRunId: ""
+  property string askpassReqId: ""
 
-  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
+  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== "" || askpassReqId !== ""
 
   onSubmittedChanged: if (submitted) hideCancel()
 
@@ -83,7 +87,7 @@ Item {
   // waiting on the reader (lid open, sensor enrolled); the moment PAM asks for
   // a password — including immediately when the lid is shut and the clamshell
   // gate skips pam_fprintd — we switch to the password field instead.
-  readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
+  readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && driveDevice === "" && askpassReqId === "" && !responseRequired && !submitted && !errorFlash
   readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + contentMargin * 2
   // Password mode is a wide field; fingerprint mode collapses to a square that
   // just frames the centered sensor icon.
@@ -109,6 +113,13 @@ Item {
     }
     function unlockDrive(device: string, label: string): string {
       root.queueDrive(device, label)
+      return "ok"
+    }
+    function askpass(runId: string, reqId: string, retry: string): string {
+      return root.beginAskpass(runId, reqId, retry === "1")
+    }
+    function askpassDone(runId: string): string {
+      root.finishAskpass(runId)
       return "ok"
     }
   }
@@ -166,10 +177,45 @@ Item {
   }
 
   function nextDrive() {
-    if (driveDevice !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
+    if (driveDevice !== "" || askpassReqId !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
     var next = driveQueue[0]
     driveQueue = driveQueue.slice(1)
     beginDrive(next.device, next.label)
+  }
+
+  function validAskpassToken(token) {
+    return /^[A-Za-z0-9_-]{1,64}$/.test(String(token || ""))
+  }
+
+  function beginAskpass(runId, reqId, isRetry) {
+    if (!validAskpassToken(runId) || !validAskpassToken(reqId)) return "invalid"
+    if (polkitAgent.isActive && !dismissed) return "busy"
+    if (driveDevice !== "") {
+      driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
+      driveDevice = ""
+    }
+    if (isRetry && askpassRunId === runId && askpassReqId !== "") {
+      askpassReqId = reqId
+      responseRequired = true
+      triggerFailureFeedback()
+      return "ok"
+    }
+    resetSnapshot()
+    askpassRunId = runId
+    askpassReqId = reqId
+    currentLabel = I18n.t("update.authPrompt")
+    responseRequired = true
+    Qt.callLater(refocus)
+    return "ok"
+  }
+
+  function finishAskpass(runId) {
+    if (askpassReqId === "") return
+    if (runId !== "" && askpassRunId !== runId) return
+    askpassRunId = ""
+    askpassReqId = ""
+    resetSnapshot()
+    nextDrive()
   }
 
   function beginDrive(device, label) {
@@ -196,7 +242,15 @@ Item {
   }
 
   function beginFlow() {
-    // Polkit's own request takes the card; a drive being asked for waits first in line.
+    // Polkit's own request takes the card; cancel any pending update askpass and
+    // re-queue any drive being asked for.
+    if (askpassReqId !== "") {
+      var rid = askpassRunId
+      var qid = askpassReqId
+      askpassRunId = ""
+      askpassReqId = ""
+      Util.execArgv(["/usr/bin/python3", Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-update-askpass", "--cancel", rid, qid])
+    }
     if (driveDevice !== "") {
       driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
       driveDevice = ""
@@ -255,6 +309,24 @@ Item {
   }
 
   function submitResponse() {
+    if (askpassReqId !== "") {
+      if (submitted) return
+      submitted = true
+      errorFlash = false
+      askpassDeliver.secret = passwordInput.text
+      askpassDeliver.command = [
+        "/usr/bin/python3",
+        Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-update-askpass",
+        "--deliver",
+        askpassRunId,
+        askpassReqId
+      ]
+      askpassDeliver.stdinEnabled = true
+      askpassDeliver.running = true
+      passwordInput.text = ""
+      keyCatcher.forceActiveFocus()
+      return
+    }
     if (driveDevice !== "") {
       if (submitted) return
       submitted = true
@@ -278,6 +350,16 @@ Item {
   }
 
   function cancelRequest() {
+    if (askpassReqId !== "") {
+      var rid = askpassRunId
+      var qid = askpassReqId
+      askpassRunId = ""
+      askpassReqId = ""
+      resetSnapshot()
+      Util.execArgv(["/usr/bin/python3", Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-update-askpass", "--cancel", rid, qid])
+      nextDrive()
+      return
+    }
     var flow = polkitAgent.flow
     var hadDrive = driveDevice !== ""
     driveDevice = ""
@@ -348,6 +430,22 @@ Item {
     command: ["bash", "-c", "omarchy-hw-laptop-closed && echo closed || echo open"]
     stdout: StdioCollector { id: laptopClosedOut; waitForEnd: true }
     onExited: root.laptopClosed = String(laptopClosedOut.text || "").trim() === "closed"
+  }
+
+  // The password goes over stdin -> private 0600 Unix socket, never argv.
+  Process {
+    id: askpassDeliver
+    property string secret: ""
+    onStarted: {
+      write(secret + "\n")
+      secret = ""
+      stdinEnabled = false
+    }
+    onExited: function(exitCode) {
+      if (exitCode !== 0 && root.askpassReqId !== "") {
+        root.finishAskpass(root.askpassRunId)
+      }
+    }
   }
 
   // The password goes over stdin, never argv, and closing stdin ends it.
@@ -519,7 +617,18 @@ Item {
 
           Text {
             anchors.fill: parent
-            visible: !agentMark.visible && !root.requesterPending
+            visible: !agentMark.visible && !root.requesterPending && root.askpassReqId !== ""
+            text: "\ue900"
+            color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
+            font.family: "omarchy"
+            font.pixelSize: Style.font.iconLarge
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+          }
+
+          Text {
+            anchors.fill: parent
+            visible: !agentMark.visible && !root.requesterPending && root.askpassReqId === ""
             text: "\uf023"
             color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
             font.family: root.fontFamily

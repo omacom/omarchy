@@ -36,7 +36,7 @@ User-installed plugins live alongside these conceptually but on disk under
 | Battery       | `omarchy.battery`         | `service`               | `services/battery/Service.qml`        |
 | Idle          | `omarchy.idle`            | `service`               | `services/idle/Service.qml`           |
 | Night light   | `omarchy.nightlight`      | `service`               | `services/nightlight/Service.qml`     |
-| System update | `omarchy.system-update`   | `service`, `bar-widget` | `services/system-update/Service.qml`, `services/system-update/BarWidget.qml` |
+| System update | `omarchy.system-update`   | `service`, `bar-widget`, `panel` | `services/system-update/Service.qml`, `services/system-update/BarWidget.qml`, `services/system-update/UpdatePanel.qml` |
 | Remote session | `omarchy.remote-session` | `service`               | `services/remote-session/Service.qml` |
 | Lock screen   | `omarchy.lock`            | `service`               | `lock/Service.qml`                    |
 | Fingerprint   | `omarchy.fingerprint`     | `panel`                 | `panels/fingerprint/Panel.qml`        |
@@ -110,7 +110,14 @@ Full-screen setup for locking the encrypted disk to this computer's TPM, opened 
 Theme-aware authentication dialog for privileged actions. It uses
 Quickshell's native `Quickshell.Services.Polkit.PolkitAgent` backend and
 runs inside the long-lived `omarchy-shell` process, replacing the old
-`polkit-gnome-authentication-agent-1` autostart.
+`polkit-gnome-authentication-agent-1` autostart. It also exposes `askpass`
+and `askpassDone` IPC entry points used by `omarchy-update-askpass` to
+authorize `omarchy update` runs natively over a per-request mode-`0600`
+`SO_PEERCRED`-verified Unix socket without opening a terminal.
+
+## System update
+
+First-party service, bar indicator, and keyboard-driven overlay panel (`omarchy.system-update`) for `omarchy update`. `Service.qml` runs periodic `omarchy-update-available` checks, watches `${XDG_RUNTIME_DIR}/omarchy-update.lock` for CLI-started updates, and tracks active session state published by `omarchy-update-session`. `BarWidget.qml` renders the top-bar status indicator (available, running spinner, attention, reboot, warning, or failed). `UpdatePanel.qml` provides pre-flight package inspection, live stage progress and console log views (`ConsoleView.qml`), inline prompt cards (`PromptCard.qml`) for pacman conflicts, provider choices, and `gum confirm` migrations, terminal pop-out/re-attach (`t` / `Ctrl+Q`), and safe reboot/warning/retry actions. Summon demo states without touching the system via `omarchy-shell omarchy.system-update demo <ready|conflict|provider|migration-prompt|failed|warnings|reboot|unsafe|uptodate|lowdisk|offline|external>`.
 
 ## Dock
 

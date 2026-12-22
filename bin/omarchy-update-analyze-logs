@@ -3,7 +3,7 @@
 # omarchy:summary=Check the update log for known failure conditions
 # omarchy:args=[start byte]
 
-update_log="/tmp/omarchy-update.log"
+update_log="${OMARCHY_UPDATE_LOG_PATH:-/tmp/omarchy-update.log}"
 
 # Read only what the update logged, from the offset it passes: a channel switch
 # logs its own package transactions ahead of the update's.
@@ -26,7 +26,11 @@ fi
 
 # Check for initramfs generation failure
 if update_output | grep -q "$initcpio_hook"; then
-  if ! update_output | grep -q "Initcpio image generation successful"; then
+  if update_output | grep -q "Initcpio image generation successful"; then
+    # An earlier update's failed build, which omarchy-update-session remembers.
+    rm -f "${XDG_RUNTIME_DIR:-/tmp/omarchy-$EUID}/omarchy-update/initramfs-warning"
+  else
+    [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "warn=initramfs" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
     echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
     echo
   fi
