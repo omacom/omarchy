@@ -266,6 +266,11 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   same(Icons.candidates(snap({ appName: 'notify-send', appIcon: 'dialog-information', summary: 'Hi' })).themed, ['dialog-information'])
   assert.equal(Icons.slug('  Google Chrome!! '), 'google-chrome')
   assert.equal(Icons.slug('../../etc/passwd'), 'etc-passwd')
+  for (const photo of ['file:///home/me/.cache/camera/door.jpg', 'image://qsimage/3/1'])
+    assert.ok(Icons.mayBePhoto(photo), photo)
+  for (const icon of ['', 'file:///usr/share/icons/hicolor/512x512/apps/app.png', 'file:///usr/share/pixmaps/app.png',
+                      'file:///opt/app/logo.svg'])
+    assert.ok(!Icons.mayBePhoto(icon), icon)
   // One-colour icons go by their freedesktop name, as a theme name or a file.
   for (const mono of ['image://icon/audio-volume-high-symbolic', 'file:///usr/share/icons/Adwaita/symbolic/apps/x.svg',
                       'file:///icons/signal-symbolic.svg', 'image://icon/x-symbolic?fallback=y'])
@@ -480,7 +485,7 @@ function newCapacityScope() {
   const later = []
   const s = {
     toasts, refs: {}, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
-    maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, layoutRevision: 0,
+    maxLiveNotifications: 100, heights: {}, widths: {}, pictures: {}, fresh: {}, leaving: {}, departures: {}, layoutRevision: 0,
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
     held: [], doNotDisturb: false,
@@ -547,6 +552,17 @@ function newCapacityScope() {
   return s
 }
 const summaries = rows => Array.from(rows, row => row.summary)
+
+{ // A closing card keeps every value the scene draws, or its last frames read undefined.
+  const s = newCapacityScope()
+  s.admit(s.fakeNotification(1))
+  const key = s.toasts.get(0).key
+  const drawn = { y: 0, scale: 1, opacity: 1, height: 300, picture: 200, width: 380 }
+  s.snapshot = () => ({ [key]: drawn })
+  s.closeToast(key, 'dismissed')
+  for (const what of Object.keys(drawn)) assert.equal(typeof s.departures[key][what], 'number', what)
+  assert.equal(s.departures[key].picture, 200)
+}
 
 { // Step aside for fullscreen windows, but not merely maximised ones.
   const s = newCapacityScope()
@@ -882,7 +898,7 @@ const summaries = rows => Array.from(rows, row => row.summary)
   s.admit(other, ...[1, 2, 3, 4, 5].map(id => s.fakeNotification(id, 'Card ' + id)))
   Object.assign(s, { Layout, gap: 6, marginsFor: () => ({ top: 10, right: 10 }),
     Quickshell: { screens: [{ name: 'fixture-display', height: 300 }] }, keyboardMode: true, keyboardRejected: {} })
-  runIn(s, 'layoutWith', 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
+  runIn(s, 'layoutWith', 'deckRoom', 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
   for (const row of s.toasts.rows) s.heights[row.key] = 100
   Object.defineProperty(s, 'layout', { get: () => s.layoutWith(true, s.openDeck) })
   s.selectCard = key => { s.keyboardKey = key; s.openDeck = Layout.groupKeyFor(s.toasts.get(s.rowIndexFor(key))) }
@@ -1450,6 +1466,32 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.placements.a1.width, 220)
   assert.equal(open.placements.a2.width, 380, 'opening a deck restores each card to its own width')
   assert.equal(open.width, 450)
+}
+
+{ // Pictures in an open deck: the newest cards show theirs while the whole deck
+  // still fits, and pointing at a card (its buttons appear) changes nothing.
+  const rows = ['a1', 'a2', 'a3', 'a4'].map(key => ({ key, groupKey: 'camera' })).concat({ key: 'b1', groupKey: 'chat' })
+  const sizes = { a1: 200, a2: 0, a3: 200, a4: 100, b1: 200 }
+  const heights = { a1: 60, a2: 60, a3: 60, a4: 60, b1: 60 }
+  const compute = (room, opts) => Layout.compute(rows, { expanded: true, openDeck: 'camera', gap: 10, deckGap: 10, room,
+    heightOf: k => heights[k], widthOf: k => k === 'a1' ? 200 : 380, pictureOf: k => ({ width: 380, height: sizes[k], rest: 60, bar: k === 'a1' ? 40 : 0 }), ...opts })
+  const shown = laid => rows.map(row => laid.placements[row.key].picture)
+  // The cards alone take 340, and one bar of buttons is always allowed for.
+  assert.deepEqual(shown(compute(880)), [200, 0, 200, 100, 0])
+  assert.deepEqual(shown(compute(879)), [200, 0, 200, 0, 0])
+  assert.deepEqual(shown(compute(779)), [200, 0, 0, 0, 0], 'an older picture never takes the place of a newer one')
+  assert.deepEqual(shown(compute(579)), [0, 0, 0, 0, 0])
+  assert.deepEqual(shown(compute(Infinity, { expanded: false })), [0, 0, 0, 0, 0], 'a collapsed deck shows none')
+
+  const open = compute(880)
+  assert.equal(open.placements.a1.height, 260)
+  assert.equal(open.placements.a2.y, 270)
+  assert.equal(open.height, 840)
+  assert.equal(open.placements.a1.width, 380, 'a card hugging its text widens for its picture')
+  assert.equal(compute(579).placements.a1.width, 200)
+  heights.a1 = 100
+  assert.deepEqual(shown(compute(880)), [200, 0, 200, 100, 0], 'buttons on a card take no picture away')
+  assert.equal(compute(880).height, 880)
 }
 
 { // Dismissing by summary cancels held and queued cards as well as visible ones,

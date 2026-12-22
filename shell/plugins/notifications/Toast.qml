@@ -193,6 +193,11 @@ Item {
   readonly property real targetWidth: dynamicWidth
       ? Math.min(maxWidth, Math.max(minWidth, naturalWidth))
       : baseWidth
+  // A card that hugs its text takes the standard column for a picture. The
+  // layout widens it then, not the card's own targetWidth, which feeds the layout.
+  readonly property real columnWidth: Math.max(baseWidth, targetWidth)
+  // On its own, or the text's width would follow every change of `place`.
+  readonly property bool pictured: place.picture > 0
   property real drawnWidth: targetWidth
 
   width: drawnWidth > 0 ? drawnWidth : targetWidth
@@ -220,6 +225,20 @@ Item {
 
   readonly property real fixedHeight: plate.borderTop + plate.borderBottom
       + contentPaddingY * 2 + Math.max(thumb.height, textOffset + textBlock)
+
+  // The sender's photo, at the card's width under the text of an open card.
+  // Layout.pictures() decides from this whether the screen has room for it.
+  readonly property real pictureWidth: Math.max(1, columnWidth
+      - plate.contentLeftInset - plate.contentRightInset - Style.space(12) * 2)
+  readonly property real pictureGap: Style.space(10)
+  readonly property var pictureSize: ({
+    width: columnWidth,
+    height: large.ratio > 0 ? Math.round(pictureWidth * Math.min(large.ratio, 0.75)) + pictureGap : 0,
+    rest: fixedHeight,
+    bar: allDeeds.length > 0 ? deedArea.barHeight : 0
+  })
+  // How much of it, gap included, the scene shows right now.
+  property real drawnPicture: 0
 
   // The height this card's *state* implies, a step function the deck lays out
   // from. Feeding a mid-animation height back into the layout stalls the stack.
@@ -270,12 +289,12 @@ Item {
     Row {
       id: layout
       // Top-anchored: centred content would slide up as the card grows.
-      // Always measure at targetWidth so cards collapsed behind a wider or
+      // Always measure at the final width so cards collapsed behind a wider or
       // narrower front card keep a stable wrapped height across deck motion.
       anchors { left: parent.left; top: parent.top
                 leftMargin: plate.contentLeftInset + Style.space(12)
                 topMargin: plate.contentTopInset + card.contentPaddingY }
-      width: Math.max(1, card.targetWidth
+      width: Math.max(1, (card.pictured ? card.columnWidth : card.targetWidth)
              - plate.contentLeftInset - plate.contentRightInset - Style.space(12) * 2)
       spacing: thumb.compact ? Style.space(8) : Style.space(12)
 
@@ -570,6 +589,65 @@ Item {
       }
     }
 
+    // Laid out at its final size and uncovered as the card grows. A picture
+    // taller than 4:3 loses its top and bottom.
+    Item {
+      id: largeFrame
+      x: plate.contentLeftInset + Style.space(12)
+      y: card.fixedHeight - plate.borderBottom - card.contentPaddingY + card.pictureGap
+      width: card.pictureWidth
+      height: Math.max(0, card.drawnPicture - card.pictureGap)
+      visible: height > 0
+      opacity: card.contentOpacity
+      clip: true
+
+      Item {
+        id: largeCrop
+        width: parent.width
+        height: Math.max(0, card.pictureSize.height - card.pictureGap)
+        clip: true
+        // Rounded like the card, only when the theme rounds at all.
+        layer.enabled: largeFrame.visible && Style.cornerRadius > 0
+        layer.effect: MultiEffect {
+          maskEnabled: true
+          maskSource: largeMask
+        }
+
+        Image {
+          id: large
+          // Smaller than this it is an avatar or an icon, not a photo.
+          readonly property int smallest: 320
+          // Height over width, kept until the next picture has been read.
+          property real ratio: 0
+          readonly property string wanted: thumb.photo && !card.redacted && Icons.mayBePhoto(thumb.best) ? thumb.best : ""
+          onWantedChanged: if (!wanted) ratio = 0
+          source: card.reloading ? "" : wanted
+          onStatusChanged: {
+            if (status === Image.Ready) ratio = implicitWidth >= smallest ? implicitHeight / implicitWidth : 0
+            else if (status === Image.Error) ratio = 0
+          }
+          width: parent.width
+          height: width * ratio
+          anchors.verticalCenter: parent.verticalCenter
+          // The width alone: the height follows, and a small picture stays small.
+          // Not pictureWidth: hovering changes that, and would reload the image.
+          sourceSize.width: Math.max(smallest, Math.ceil((card.dynamicWidth ? card.maxWidth : card.baseWidth) * Screen.devicePixelRatio))
+          asynchronous: true
+          cache: thumb.best.indexOf("file:") !== 0
+        }
+      }
+
+      Rectangle {
+        id: largeMask
+        width: largeCrop.width
+        height: largeCrop.height
+        visible: false
+        layer.enabled: largeCrop.layer.enabled
+        radius: Style.cornerRadius
+        color: "black"
+      }
+    }
+
     // The buttons, as a bar along the card's bottom edge: a hairline above,
     // equal segments split by hairlines, three to a line, and a short last line
     // stretched across. Drawn in the card because the surface is clipped. In
@@ -591,7 +669,7 @@ Item {
       // What the state asks for; the drawn height is whatever slack the
       // scene has given the card so far.
       readonly property real wanted: shown ? barHeight : 0
-      height: Math.max(0, card.drawnHeight - card.fixedHeight)
+      height: Math.max(0, card.drawnHeight - card.fixedHeight - card.drawnPicture)
       visible: height > 0
       clip: true
 

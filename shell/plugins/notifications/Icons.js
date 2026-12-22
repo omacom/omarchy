@@ -50,6 +50,13 @@ function candidates(row) {
   }
 }
 
+// Whether a sender's image may be a photo worth showing large: apps also send
+// their own icon by path, and an icon only gets blurry at the card's width.
+function mayBePhoto(source) {
+  var text = String(source || "").split("?")[0]
+  return text !== "" && !/\.svgz?$/i.test(text) && !/\/(?:icons|pixmaps)\//.test(text)
+}
+
 // A one-colour icon to tint with the theme's text colour, known by the
 // freedesktop -symbolic name, as an image://icon/ name or a file path.
 function isSymbolic(source) {
