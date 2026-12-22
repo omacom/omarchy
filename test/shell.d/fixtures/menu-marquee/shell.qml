@@ -19,6 +19,7 @@ ShellRoot {
   property var longRow: null
   property int waited: 0
   property bool summoned: false
+  property bool started: false
   property bool scrolled: false
   property bool atRest: false
   property bool restedAgain: false
@@ -62,7 +63,7 @@ ShellRoot {
     onTriggered: {
       // Style reads the desktop's own animation setting; with it off nothing may
       // scroll, so hold motion on here to test the scroll itself.
-      Style.reduceMotion = false
+      Style.reduceMotionOverride = false
       if (++root.waited > 120) { running = false; return root.finish(root.atRest ? "the long label never scrolled to its end" : "the long label was never cut off (" + root.lastWidths + ")") }
       if (!root.menu) return
       if (!root.summoned) {
@@ -74,11 +75,16 @@ ShellRoot {
         if (root.menu.data[i].contentItem) root.list = root.findList(root.menu.data[i].contentItem)
       if (!root.list || root.list.count < 2) return
 
-      if (!root.longRow) {
+      // The list can rebuild its rows while the menu settles, so look the row up
+      // each time instead of holding on to one that may be gone.
+      root.longRow = root.list.itemAtIndex(0)
+      if (!root.longRow) return
+
+      if (!root.started) {
         // The menu opens with the cursor on the first row; start from the short one.
         root.menu.cursorActive = true
         root.menu.selectedIndex = 1
-        root.longRow = root.list.itemAtIndex(0)
+        root.started = true
         return
       }
 
@@ -105,6 +111,7 @@ ShellRoot {
 
       if (!root.restedAgain) {
         var shortRow = root.list.itemAtIndex(1)
+        if (!shortRow) return
         if (root.longRow.marquee || longLabel.x !== 0 || !longLabel.truncated) { running = false; return root.finish("the long label did not come back to rest when the cursor left it") }
         // A compositor that ignores layer-shell sizes leaves the card too narrow for
         // anything; say so rather than blame the patch.

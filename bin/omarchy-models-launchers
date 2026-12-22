@@ -12,15 +12,22 @@
 #
 # This makes the launchers match the models set up right now, so it is safe to
 # run at any time: omarchy-models runs it after a setup or a removal, and
-# the local models panel when a setup it started in the background has finished.
+# the shell when a setup the agents panel started in the background has finished.
 
 APPLICATIONS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 LOGOS="$OMARCHY_PATH/shell/plugins/agents/assets"
 PREFIX="omarchy-models-"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-local"
+FALLBACK_ICONS="$STATE/icons"
+CURRENT="$HOME/.local/state/omarchy/current"
+CURRENT_ICONS="$CURRENT/icons"
 
 shopt -s nullglob
+
+is_theme_icon_link() {
+  [[ -L $1 && -e $1 && $(readlink "$1") == "$CURRENT_ICONS/"* ]]
+}
 
 # The vendor's logo on a dark tile, which reads under any theme: most of the
 # logos are white, drawn for the dark agents panel. The logo's own <svg> turns
@@ -51,9 +58,9 @@ SVG
   mv -f "$target.tmp" "$target"
 }
 
-mkdir -p "$APPLICATIONS" "$ICONS" "$STATE"
+mkdir -p "$APPLICATIONS" "$ICONS" "$STATE" "$FALLBACK_ICONS" "$CURRENT"
 
-# omarchy-models and the local models panel can both run this after the same
+# omarchy-models and the shell can both run this after the same
 # setup or removal. Each removes what isn't in its own reading of the models,
 # so one at a time, from that reading to the last file removed.
 exec 9>"$STATE/launchers.lock"
@@ -73,6 +80,11 @@ mapfile -t models < <(jq -r '
   | select((.value.kind // "text") == "text")
   | [.key, (.value.name // .key | gsub("[[:cntrl:]]"; " ")), (.value.vendor // "local")] | @tsv' <<<"$status")
 
+# Share .icons.lock with omarchy-theme-set-icons while checking, linking, and
+# pruning hicolor icon links so a concurrent icon-set switch cannot race.
+exec 7>"$CURRENT/.icons.lock"
+flock 7
+
 declare -A entries=() icons=()
 
 for model in "${models[@]}"; do
@@ -88,8 +100,17 @@ for model in "${models[@]}"; do
   entries[$entry]=1
 
   if [[ -z ${icons[$icon.svg]:-} ]]; then
-    draw_icon "$vendor" "$ICONS/$icon.svg" || icon="omarchy-agent"
-    icons[$icon.svg]=1
+    if draw_icon "$vendor" "$FALLBACK_ICONS/$icon.svg"; then
+      # Keep the active icon set's themed icon when one is linked; otherwise
+      # link the generated fallback tile (used under Original and for vendors
+      # a set does not draw).
+      if ! is_theme_icon_link "$ICONS/$icon.svg"; then
+        ln -sfn "$FALLBACK_ICONS/$icon.svg" "$ICONS/$icon.svg"
+      fi
+      icons[$icon.svg]=1
+    elif ! is_theme_icon_link "$ICONS/$icon.svg"; then
+      icon="omarchy-agent"
+    fi
   fi
 
   cat >"$APPLICATIONS/$entry.tmp" <<ENTRY
@@ -99,6 +120,7 @@ Name=$name
 Comment=Start a coding agent on $name, running on this machine
 Exec=omarchy-agent --local-model $recipe --app-id=$app_id
 Icon=$icon
+X-Omarchy-Titlebar-Icon=$icon-logo
 StartupWMClass=$app_id
 Terminal=false
 Type=Application
@@ -113,7 +135,11 @@ done
 for entry in "$APPLICATIONS/$PREFIX"*.desktop; do
   [[ -n ${entries[${entry##*/}]:-} ]] || rm -f "$entry"
 done
+for icon in "$FALLBACK_ICONS/$PREFIX"*.svg; do
+  [[ -n ${icons[${icon##*/}]:-} ]] || rm -f "$icon"
+done
 for icon in "$ICONS/$PREFIX"*.svg; do
+  is_theme_icon_link "$icon" && continue
   [[ -n ${icons[${icon##*/}]:-} ]] || rm -f "$icon"
 done
 
