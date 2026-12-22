@@ -32,6 +32,7 @@ Nearly every widget does something on left, right, and middle click, and several
 | --- | --- | --- | --- |
 | Menu | Omarchy menu | New terminal | — |
 | Workspaces | Focus that workspace on this monitor | — | Scroll: next/previous workspace |
+| Scratchpad | Show or hide the scratchpad on this monitor | — | — |
 | Clock | Calendar popup | Cycle the label format | Middle: timezone picker |
 | World clock | World clock panel | Refresh | Middle: refresh |
 | Weather | Forecast popup | Full weather as a notification | Middle: refresh |
@@ -46,7 +47,7 @@ Nearly every widget does something on left, right, and middle click, and several
 | Tray | Hover to reveal the drawer | Right on the chevron to manage | — |
 | Omarchy update | Run the update | — | — |
 
-Not everything in that table is on your top bar out of the box. The media widget (what's playing now, with a scrolling track and artist) and the microphone widget are both built in but off by default. Add them if you want them, as described under [rearranging the bar](#rearranging-the-bar).
+Not everything in that table is on your top bar out of the box. The media widget (what's playing now, with a scrolling track and artist), the microphone widget, and the scratchpad widget (dimmed while the [scratchpad](08-navigation.md#scratchpad-workspace) is empty, filled while it's open) are built in but off by default. Add them if you want them, as described under [rearranging the bar](#rearranging-the-bar).
 
 ## The panels
 
