@@ -690,6 +690,21 @@ pass "pi settings file is generated"
 jq -e '.name == "omarchy-system" and .vars.panel == "#0f0f0f"' "$PI_TMPDIR/.pi/agent/themes/omarchy-system.json" >/dev/null
 pass "pi synced theme JSON is valid"
 jq -e '.theme == "omarchy-system"' "$PI_TMPDIR/.pi/agent/settings.json" >/dev/null
+(
+  export HOME="$PI_TMPDIR/t3-empty" XDG_RUNTIME_DIR="$PI_TMPDIR"
+  export T3CODE_HOME="$HOME/.t3"
+  source_dir="$HOME/.local/state/omarchy/current/theme"
+  target="$T3CODE_HOME/userdata/themes/omarchy.json"
+  mkdir -p "$source_dir" "${target%/*}"
+  echo '{"name":"previous"}' >"$target"
+  : >"$source_dir/t3code.json"
+  flock() { :; }
+  export -f flock
+  if bash "$ROOT/bin/omarchy-theme-set-t3code"; then exit 1; fi
+  [[ $(<"$target") == '{"name":"previous"}' ]]
+) || fail "an empty T3 palette leaves the previous theme intact"
+pass "an empty T3 palette leaves the previous theme intact"
+
 pass "pi generated theme is activated"
 
 jq '.model = "keep-me"' "$PI_TMPDIR/.pi/agent/settings.json" >"$PI_TMPDIR/settings.json.tmp"
