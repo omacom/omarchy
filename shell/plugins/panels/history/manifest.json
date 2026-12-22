@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.notification-history",
+  "name": "Notification History",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Review missed notifications from the bar",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Panel.qml" },
+  "barWidget": {
+    "displayName": "Notification History",
+    "description": "A bell with an unread count and recent notifications",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

@@ -180,7 +180,10 @@ var RETENTION_HOURS = 24
 // come back as a short card, so its text is cut much shorter.
 var LIVE_ROW_CHARS = 16384
 var HISTORY_ROW_CHARS = 4096
-// The closing reasons that mean "this never reached the screen".
+
+function unread(entry) {
+  return !entry.seen && (entry.closed_reason === "expired" || entry.closed_reason === "silenced" || entry.closed_reason === "fullscreen")
+}
 
 // What a stored row keeps. Derived text is recomputed on restore; codes,
 // links and images never persist, so a stored row cannot assert a
@@ -210,6 +213,7 @@ function persistable(row, limit) {
 // A closed row for history, stamped with when and why it closed.
 function closedEntry(row, reason, now) {
   var out = persistable(row, HISTORY_ROW_CHARS)
+  if (row.seen === true) out.seen = true
   out.closed_ts = now
   out.closed_reason = /^[a-z]{1,32}$/.test(String(reason)) ? String(reason) : ""
   return out

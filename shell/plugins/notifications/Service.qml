@@ -1375,6 +1375,22 @@ Item {
     return kept
   }
 
+  // Only the archive belongs to the bell. Reading or clearing it must not
+  // dismiss live cards or invoke an action on a sender's behalf.
+  function markHistoryRead() {
+    var rows = currentHistory()
+    if (!rows.some(Store.unread)) return
+    historyEntries = rows.map(function(row) {
+      return Store.unread(row) ? Object.assign({}, row, { seen: true }) : row
+    })
+    saveSoon("history")
+  }
+
+  function clearHistory() {
+    historyEntries = []
+    saveSoon("history")
+  }
+
   function saveSoon(file) {
     unsaved[file] = true
     if (!saveTimer.running) saveTimer.start()

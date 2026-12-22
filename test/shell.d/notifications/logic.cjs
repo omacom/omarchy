@@ -468,7 +468,7 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
-  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
+  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive', 'currentHistory', 'markHistoryRead', 'clearHistory']
 
 function newCapacityScope() {
   const toasts = { rows: [],
@@ -1317,6 +1317,26 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq(s.historyEntries.map(e => e.summary + ':' + e.closed_reason), ['Silenced:silenced', 'Shown:expired'])
   assert.equal(s.liveEntries.length, 0)
   assert.ok(s.unsaved.live && s.unsaved.history)
+}
+
+{ // Reading the bell survives a store reload. Dismissing an alert is already
+  // an acknowledgement, and clearing history must leave live senders alone.
+  const s = newCapacityScope()
+  for (const reason of ['expired', 'silenced', 'fullscreen', 'activated', 'dismissed', 'closed'])
+    s.storeRecord({ key: reason, summary: reason, ts: Date.now() / 1000 }, reason)
+  eq(s.historyEntries.filter(Store.unread).map(e => e.key), ['fullscreen', 'silenced', 'expired'])
+  s.markHistoryRead()
+  const restored = Store.parseHistory(Store.serialise(s.historyEntries))
+  assert.equal(restored.length, 6)
+  assert.equal(restored.some(Store.unread), false)
+  s.admit(s.fakeNotification(1, 'Still live'))
+  s.storeRecord({ key: 'next', summary: 'New arrival' }, 'expired')
+  assert.equal(s.historyEntries.filter(Store.unread).length, 1)
+  s.unsaved = {}
+  s.clearHistory()
+  eq(s.historyEntries, [])
+  eq(s.liveEntries.map(e => e.summary), ['Still live'])
+  assert.ok(s.unsaved.history)
 }
 
 { // The shell's own notification has no sender: it is shown and closed like
