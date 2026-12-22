@@ -179,6 +179,7 @@ const makeScope = () => {
     awaitingNotice: false,
     noticeToken: '',
     noticeId: '',
+    pendingNotice: null,
     noticeSerial: 0,
     noticeTimeout: { stop: () => {}, restart: () => {} },
     noticeProc: { command: [], running: false, forToken: '' },
@@ -221,6 +222,7 @@ const makeScope = () => {
     extractFn('noticeApproved'),
     extractFn('noticeDeclined'),
     extractFn('noticeSent'),
+    extractFn('startPendingNotice'),
     extractFn('presentNoticeIfWaiting'),
     extractFn('sendNotice'),
     extractFn('resetSnapshot'),
@@ -399,6 +401,31 @@ const makeScope = () => {
   late.noticeToken = 'current'
   late.noticeSent('old', 0, '77\n')
   assert(late.sentArgv.some(a => a.join(' ') === 'omarchy-shell -q notifications dismissId 77'), 'a notice delivered for an old request is closed')
+}
+{
+  // A new prompt waits for a sender already running, and the old sender's
+  // result closes its own notice without touching the queued one.
+  const s = makeScope()
+  s.currentMessage = pacman
+  s.currentLabel = 'Install Valkey'
+  s.labelProgram = '/usr/bin/pacman -S valkey'
+  s.awaitingNotice = true
+  s.noticeProc.running = true
+  s.noticeProc.forToken = 'old'
+  s.noticeProc.command = ['omarchy-notification-send', 'old-send']
+  s.sendNotice()
+  const queuedToken = s.noticeToken
+  assert(queuedToken !== '', 'the queued prompt keeps its own token')
+  assertEqual(s.noticeProc.forToken, 'old', 'the running sender keeps its token')
+  assertEqual(s.noticeProc.command.join(' '), 'omarchy-notification-send old-send', 'the running sender keeps its command')
+  assert(s.pendingNotice && s.pendingNotice.token === queuedToken, 'the next send waits for the running sender')
+  s.noticeProc.running = false
+  s.noticeSent('old', 0, '77\n')
+  assert(s.sentArgv.some(a => a.join(' ') === 'omarchy-shell -q notifications dismissId 77'), 'the old sender closes only its own notice')
+  assertEqual(s.noticeProc.forToken, queuedToken, 'the queued send starts with its own token')
+  assertEqual(s.noticeProc.command[0], 'omarchy-notification-send', 'the queued notification starts after the old sender exits')
+  assert(s.noticeProc.running, 'the queued notification is running')
+  assertEqual(s.pendingNotice, null, 'the queued send is consumed once started')
 }
 {
   // A light-only mark uses its light twin on a light surface.

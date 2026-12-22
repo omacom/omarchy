@@ -42,6 +42,7 @@ Item {
   property bool awaitingNotice: false
   property string noticeToken: ""
   property string noticeId: ""
+  property var pendingNotice: null
   property int noticeSerial: 0
   // The coding agent a prompt comes from ({ mark, name, light }), whose icon
   // in the agents plugin takes the padlock's place. Looked up per prompt, and
@@ -155,6 +156,7 @@ Item {
     awaitingNotice = false
     noticeToken = ""
     noticeId = ""
+    pendingNotice = null
   }
 
   function closeNoticeById(id) {
@@ -192,14 +194,25 @@ Item {
     var delivered = exitCode === 0 && /^[0-9]+$/.test(id)
     if (token === "" || token !== noticeToken) {
       if (delivered) closeNoticeById(id)
-      return
-    }
-    if (!delivered) {
+    } else if (delivered) {
+      noticeId = id
+    } else {
       clearNotice()
       Qt.callLater(refocus)
-      return
     }
-    noticeId = id
+    startPendingNotice()
+  }
+
+  // The next notice waits for the sender already running, so its token and
+  // command are never overwritten mid-send.
+  function startPendingNotice() {
+    var send = pendingNotice
+    if (!send) return
+    pendingNotice = null
+    if (!awaitingNotice || noticeToken === "" || send.token !== noticeToken) return
+    noticeProc.forToken = send.token
+    noticeProc.command = send.argv
+    noticeProc.running = true
   }
 
   // The mark is looked up only when a notification is due, so a command's
@@ -225,10 +238,14 @@ Item {
       "--action", I18n.t("polkit.authorizeAction"), "omarchy-shell", "-q", "omarchy.polkit", "authorizeNotice", noticeToken,
       "--action", I18n.t("polkit.declineAction"), "omarchy-shell", "-q", "omarchy.polkit", "declineNotice", noticeToken
     ])
+    noticeTimeout.restart()
+    if (noticeProc.running) {
+      pendingNotice = { token: noticeToken, argv: argv }
+      return
+    }
     noticeProc.forToken = noticeToken
     noticeProc.command = argv
     noticeProc.running = true
-    noticeTimeout.restart()
   }
 
   function resetSnapshot() {
