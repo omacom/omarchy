@@ -10,6 +10,16 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+(
+  export OMARCHY_PATH="$test_tmp/title"
+  mkdir -p "$OMARCHY_PATH/bin"
+  printf '%s\n' '#!/bin/bash' 'printf "%s\\n" "$8"' >"$OMARCHY_PATH/bin/omarchy-launch-terminal"
+  chmod +x "$OMARCHY_PATH/bin/omarchy-launch-terminal"
+  [[ $(bash "$ROOT/bin/omarchy-launch-tui" env -C /tmp nvim) == "nvim" ]]
+) || fail "TUI title skips the working directory passed to env"
+pass "TUI title skips the working directory passed to env"
+
+
 # The terminal launcher stands in for the rest of the launch chain and records
 # the environment and arguments omarchy-launch-tui hands off.
 mkdir -p "$test_tmp/bin" "$test_tmp/omarchy/bin"
