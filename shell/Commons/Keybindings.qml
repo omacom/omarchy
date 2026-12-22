@@ -10,10 +10,17 @@ import Quickshell.Io
 Singleton {
   id: root
 
+  readonly property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  readonly property var labels: I18n.parseCatalog(labelsFile.text)
   property string records: ""
   readonly property bool loaded: records !== ""
   readonly property bool reading: reader.running
   property bool refreshPending: false
+
+  WatchedFile {
+    id: labelsFile
+    path: I18n.language === "en" ? "" : (root.omarchyPath + "/default/i18n/" + I18n.language + "/keybindings.json")
+  }
 
   function refresh() {
     preloadTimer.stop()

@@ -1763,7 +1763,13 @@ Item {
 
     if (target && (target.tooltipAction || target.tooltipBindingLabel || target.tooltipShortcut)) {
       if (target.tooltipAction || target.tooltipBindingLabel) {
-        var found = BarModel.recordShortcut(Commons.Keybindings.records, target.tooltipAction, target.tooltipBindingLabel)
+        var wantLabel = target.tooltipBindingLabel
+          ? BarModel.translateBindingLabel(target.tooltipBindingLabel, Commons.Keybindings.labels)
+          : ""
+        var found = BarModel.recordShortcut(Commons.Keybindings.records, target.tooltipAction, wantLabel)
+        if (!found && wantLabel && wantLabel !== target.tooltipBindingLabel) {
+          found = BarModel.recordShortcut(Commons.Keybindings.records, target.tooltipAction, target.tooltipBindingLabel)
+        }
         if (found) return BarModel.appendShortcut(text, found.label, found.keys)
       }
       if (target.tooltipShortcut) return BarModel.appendShortcut(text, "", target.tooltipShortcut)

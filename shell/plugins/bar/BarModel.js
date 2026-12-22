@@ -771,6 +771,34 @@ function recordShortcut(records, actionMatch, labelMatch) {
   return null
 }
 
+// Translate an English keybinding label through the same keybindings.json
+// catalog that `omarchy-menu-keybindings --records` applies, including
+// numbered patterns like "Switch to workspace %1".
+function translateBindingLabel(english, catalog) {
+  var key = String(english || "")
+  if (!key || !catalog || typeof catalog !== "object") return key
+
+  var direct = catalog[key]
+  if (typeof direct === "string" && direct.length > 0) return direct
+
+  var numbers = []
+  var pattern = key.replace(/[0-9]+/g, function(match) {
+    numbers.push(match)
+    return "%" + numbers.length
+  })
+  if (numbers.length > 0) {
+    var template = catalog[pattern]
+    if (typeof template === "string" && template.length > 0) {
+      var translated = template
+      for (var i = 0; i < numbers.length; i++) {
+        translated = translated.split("%" + (i + 1)).join(numbers[i])
+      }
+      return translated
+    }
+  }
+  return key
+}
+
 function appendShortcut(text, label, keys) {
   var base = String(text || "")
   var chord = String(keys || "").trim()
@@ -786,6 +814,7 @@ if (typeof module !== "undefined") {
     panelShortcuts: panelShortcuts,
     tooltipWithShortcuts: tooltipWithShortcuts,
     recordShortcut: recordShortcut,
+    translateBindingLabel: translateBindingLabel,
     appendShortcut: appendShortcut,
     barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,

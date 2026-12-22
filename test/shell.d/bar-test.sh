@@ -60,6 +60,12 @@ const layoutBind = bar.recordShortcut(nonPanelRecords, 'omarchy-hyprland-workspa
 assertEqual(layoutBind.label + ' / ' + layoutBind.keys, 'Cycle workspace layout / Super + L', 'non-panel lookup matches workspace layout toggle')
 const wsBind = bar.recordShortcut(nonPanelRecords, '', 'Switch to workspace 1')
 assertEqual(wsBind.keys, 'Super + 1', 'non-panel lookup supports exact label matching for workspace slots')
+const daCatalog = { 'Switch to workspace %1': 'Skift til arbejdsområde %1' }
+const daWsLabel = bar.translateBindingLabel('Switch to workspace 3', daCatalog)
+assertEqual(daWsLabel, 'Skift til arbejdsområde 3', 'binding labels translate numbered workspace patterns')
+assertEqual(bar.translateBindingLabel('Switch to workspace 3', {}), 'Switch to workspace 3', 'binding labels fall back to English when untranslated')
+const daWsBind = bar.recordShortcut('SUPER + 3 → Skift til arbejdsområde 3\tlua\t<function>', '', daWsLabel)
+assertEqual(daWsBind.label + ' / ' + daWsBind.keys, 'Skift til arbejdsområde 3 / Super + 3', 'translated workspace labels match translated keybinding records')
 assertEqual(bar.recordShortcut(nonPanelRecords, 'my-tool', '').keys, 'Super + F12', 'non-panel lookup preserves function keys')
 assertEqual(bar.recordShortcut(nonPanelRecords, 'missing-action', ''), null, 'non-panel lookup returns null when no bind matches')
 assertEqual(bar.appendShortcut('', 'Omarchy menu', 'Super + Space'), 'Omarchy menu\nSuper + Space', 'appendShortcut adds label above keys when tooltip text is empty')
