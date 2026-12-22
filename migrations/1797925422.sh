@@ -11,5 +11,10 @@ if [[ ! -f /usr/lib/systemd/system/apple-bcm-firmware-fetcher.service ]]; then
   exit 75
 fi
 
+# A service an administrator masked stays off, and the migration still completes.
+case $(systemctl is-enabled apple-bcm-firmware-fetcher.service 2>/dev/null || true) in
+  masked | masked-runtime) exit 0 ;;
+esac
+
 # A Mac that already has its firmware finishes at once; one without fetches in the background once it is online.
 sudo systemctl enable --now --no-block apple-bcm-firmware-fetcher.service

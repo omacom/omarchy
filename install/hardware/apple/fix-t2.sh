@@ -20,7 +20,9 @@ if omarchy-hw-pci 106b:1801 106b:1802; then
   systemctl enable t2fanrd.service
 
   # Not before a fetcher that has the service; a later update's migration enables it then.
-  if [[ -f /usr/lib/systemd/system/apple-bcm-firmware-fetcher.service ]]; then
+  # A service an administrator masked stays off; enabling it would fail the setup.
+  if [[ -f /usr/lib/systemd/system/apple-bcm-firmware-fetcher.service ]] &&
+    [[ $(systemctl is-enabled apple-bcm-firmware-fetcher.service 2>/dev/null) != masked* ]]; then
     systemctl enable apple-bcm-firmware-fetcher.service
 
     # An image's first boot runs this after boot queued its units, so the fetch starts now rather than at the next boot.
