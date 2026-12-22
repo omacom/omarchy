@@ -267,12 +267,15 @@ switcher_rows() {
   HOME="$tmp/switcher-home" OMARCHY_PATH="$switcher_root" PATH="$stub_bin:$ROOT/bin:$PATH" XDG_CACHE_HOME="$tmp/switcher-cache" \
     "$ROOT/bin/omarchy-theme-switcher" --print-rows
 }
-grep -q '/sunset\.png' <<<"$(switcher_rows)" || fail "theme switcher lists a theme by its first background"
+rows=$(switcher_rows)
+[[ ${rows%%$'\t'*} -ef $sunset/backgrounds/1-dawn.png ]] ||
+  fail "theme switcher previews the initial background"
 mv "$sunset/backgrounds/1-dawn.png" "$sunset/backgrounds/1-morning.png"
 touch -d '@1700000000.200' "$sunset/backgrounds"
-grep -q '/sunset\.png' <<<"$(switcher_rows)" ||
-  fail "theme switcher keeps a theme whose preview background was renamed"
-pass "theme switcher keeps a theme whose preview background was renamed"
+rows=$(switcher_rows)
+[[ ${rows%%$'\t'*} -ef $sunset/backgrounds/1-morning.png ]] ||
+  fail "theme switcher previews the renamed background"
+pass "theme switcher previews the renamed background"
 
 # Block converters behind a gate: printing lazy rows must neither await them
 # nor start one process per image. Repeated refreshes share one worker pool.
