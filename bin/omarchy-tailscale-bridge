@@ -238,14 +238,6 @@ notify() {
   omarchy-notification-send -g "󰌘" "$@" || true
 }
 
-# Tailscale is opt-in, so refuse clearly instead of failing in a daemon.
-require_tailscale() {
-  omarchy-cmd-present "$1" || {
-    echo "Tailscale is not installed. Install it with Install > Service > Tailscale." >&2
-    exit 1
-  }
-}
-
 wait_for_socket() {
   local sock="$1" pid="${2:-}"
   for _ in {1..50}; do
@@ -328,7 +320,6 @@ supersede_stages() {
 # userspace tailscaled so the primary Tailscale connection is never touched,
 # then promote the authenticated state into the real bridge directory.
 add_new() {
-  require_tailscale tailscaled
   local current_tailnet rules_before status url tailnet magicdns name stage_lock attempt="$$.$SRANDOM"
   current_tailnet=$(tailscale status --json --peers=false 2>/dev/null | jq -r 'select(.BackendState == "Running") | .CurrentTailnet.Name // empty' || true)
   rules_before=$(browser_rules)
@@ -351,7 +342,6 @@ add_new() {
     exit 1
   fi
 
-  require_tailscale tailscale
   tailscale --socket="$_stage/tailscaled.sock" up --hostname="$(uname -n)-bridge" --accept-dns=false --timeout=10m >/dev/null 2>&1 &
   _stage_up=$!
 
@@ -415,7 +405,6 @@ add_new() {
 }
 
 add() {
-  require_tailscale tailscale
   local tailnet="$1" name account status url attempt="$$.$SRANDOM"
   name=$(slug "$tailnet")
   [[ -n $name ]] || { echo "No tailnet given." >&2; exit 1; }
@@ -599,13 +588,18 @@ route() {
 
 case "${1:-}" in
   add)
-    if (($# == 1)); then
-      add_new
-    elif (($# == 2)); then
-      add "$2"
-    else
+    if (($# > 2)); then
       usage >&2
       exit 1
+    fi
+    if ! omarchy-cmd-present tailscale tailscaled; then
+      echo "Tailscale is not installed. Install it with Install > Service > Tailscale." >&2
+      exit 1
+    fi
+    if (($# == 1)); then
+      add_new
+    else
+      add "$2"
     fi
     ;;
   remove) (($# == 2)) || { usage >&2; exit 1; }; remove "$2" ;;
