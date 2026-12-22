@@ -191,6 +191,16 @@ pass "a cloned icon set contributes only its own icon files"
 ) || fail "icons set skips redraw after a failed selection write"
 pass "icons set skips redraw after a failed selection write"
 
+(
+  export HOME="$test_tmp/failed-write"
+  trap '' XFSZ
+  ulimit -f 0 || exit 1
+  if bash "$ROOT/bin/omarchy-icons-set" Original 2>/dev/null; then exit 1; fi
+  current="$HOME/.local/state/omarchy/current"
+  [[ -d $current && -z $(find "$current" -name '.icons.name.*' -print -quit) ]]
+) || fail "icons set removes the temporary selection after a write error"
+pass "icons set removes the temporary selection after a write error"
+
 # Original is the set with nothing in it, so every app shows its own icon.
 icons icons-set Original
 [[ -z $(ls "$state/icons") && ! -e $apps/custom-app.svg && ! -e $apps/mpv.svg ]] || fail "the Original icon set brings every app's own icon back"

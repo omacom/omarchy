@@ -35,8 +35,8 @@ mkdir -p "$CURRENT"
 exec 7>"$CURRENT/.icons.lock"
 flock 7
 next=$(mktemp "$CURRENT/.icons.name.XXXXXX")
-printf '%s\n' "$SET_NAME" >"$next"
 trap 'rm -f -- "$next"' EXIT
+printf '%s\n' "$SET_NAME" >"$next"
 mv -fT "$next" "$CURRENT/icons.name"
 exec 7>&-
 
