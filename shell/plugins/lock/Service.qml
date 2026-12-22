@@ -1070,6 +1070,21 @@ Item {
     }
   }
 
+  // Watch logind PrepareForSleep(false) while locked so short sleeps (<3s)
+  // that fall under fingerprintSleepWatch's wall-clock gap still restart PAM.
+  Process {
+    id: sleepMonitorProc
+    running: root.lockRequested && root.fingerprintConfigured
+    command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1", "--object-path", "/org/freedesktop/login1"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (String(line || "").indexOf("PrepareForSleep (false,)") !== -1) {
+          root.restartFingerprintAfterSleep()
+        }
+      }
+    }
+  }
+
   // A bus restart can make gdbus exit at once. Back off so that cannot
   // spin for the whole lock; the first misses wait a second.
   Timer {

@@ -287,7 +287,7 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         // Dimmed until the reader is armed and listening for a finger.
-        readonly property real idleOpacity: (root.fingerprintReady || root.fingerprintUnavailable || root.fingerprintRejected) ? 1.0 : 0.3
+        readonly property real idleOpacity: (root.fingerprintReady || root.fingerprintUnavailable || root.fingerprintRejected) ? 1.0 : 0.15
         opacity: idleOpacity
         onIdleOpacityChanged: if (!fingerprintPulse.running && !fingerprintRejectDip.running) opacity = idleOpacity
 
