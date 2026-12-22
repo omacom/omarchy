@@ -390,17 +390,14 @@ omarchy-default-browser chrome
 [[ ! -s $terminal_log && ! -s $setup_log ]] || fail "an installed browser with current extensions is selected immediately"
 pass "picking a Chromium-based browser repairs its bundled extensions when they are stale"
 
-(
-  export HOME="$test_tmp/blocked-editor"
-  mkdir -p "$HOME/.local/state/omarchy/defaults/editor"
-  omarchy-cmd-missing() { return 1; }
-  omarchy-cmd-editor-mimetypes() { touch "$HOME/changed"; }
-  omarchy-i18n() { :; }
-  omarchy-notification-send() { :; }
-  export -f omarchy-cmd-missing omarchy-cmd-editor-mimetypes omarchy-i18n omarchy-notification-send
-  if bash "$ROOT/bin/omarchy-default-editor" vim 2>/dev/null; then exit 1; fi
-  [[ ! -e $HOME/changed ]]
-) || fail "a failed editor write leaves MIME associations alone"
+blocked_editor_home="$test_tmp/blocked-editor"
+mkdir -p "$blocked_editor_home/.local/state/omarchy/defaults/editor"
+if HOME="$blocked_editor_home" XDG_CONFIG_HOME="$blocked_editor_home/.config" XDG_DATA_HOME="$blocked_editor_home/.local/share" \
+  omarchy-default-editor vim >"$test_tmp/blocked-editor.log" 2>&1; then
+  fail "a failed editor write returns an error"
+fi
+[[ ! -e $blocked_editor_home/.config/mimeapps.list ]] ||
+  fail "a failed editor write leaves MIME associations alone"
 pass "a failed editor write leaves MIME associations alone"
 
 # Picking an editor points every text type at the editor handler in the
