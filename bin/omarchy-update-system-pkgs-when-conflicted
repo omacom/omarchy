@@ -114,11 +114,17 @@ if ((${#leftovers[@]})); then
 else
   # kernel-modules-hook copies the running kernel's modules back as unowned files
   # after a downgrade, and cleanup skips the booted version. If every conflict
-  # sits inside that unowned tree, quarantine the whole directory at once.
+  # sits inside that unowned tree and no file in it is owned by a package,
+  # quarantine the whole directory at once.
+  running_module_tree_unowned() {
+    local dir="$1" owned
+    owned=$(find -H "$dir" ! -type d -exec sh -c 'pacman -Qo -- "$@" 2>/dev/null || true' _ {} +) || return 1
+    [[ -z $owned ]]
+  }
+
   modules_root=${OMARCHY_KERNEL_MODULES_PATH:-/usr/lib/modules}
   running_modules=${modules_root%/}/$(uname -r)
-  if [[ -d $running_modules ]] &&
-    ! pacman -Qo "$running_modules" &>/dev/null &&
+  if [[ -d $running_modules && ! -L $running_modules ]] &&
     PREFIX="$running_modules/" EXPECTED="$filesystem_conflicts" awk '
       / exists in filesystem$/ {
         if (!sub(/^[^:]+: /, "") || !sub(/ exists in filesystem$/, "") ||
@@ -129,7 +135,8 @@ else
         matched++
       }
       END { exit(bad || matched != ENVIRON["EXPECTED"] ? 1 : 0) }
-    ' "$errors"; then
+    ' "$errors" &&
+    running_module_tree_unowned "$running_modules"; then
     leftovers=("$running_modules")
   else
     exit 1

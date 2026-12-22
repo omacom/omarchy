@@ -29,9 +29,22 @@ cat >"$stub_bin/pacman" <<'STUB'
 #!/bin/bash
 [[ $1 == -Q ]] && exit 1 # Pinta is not installed.
 if [[ $1 == -Qo ]]; then
-  # Anything in OWNED_PATHS has a package behind it; everything else is unowned.
-  [[ " $OWNED_PATHS " == *" $2 "* ]]
-  exit $?
+  # Real pacman -Qo answers for non-directory paths only and rejects directories.
+  shift
+  [[ ${1:-} == -- ]] && shift
+  rc=0
+  for path in "$@"; do
+    if [[ -d $path && ! -L $path ]]; then
+      echo "error: cannot determine ownership of directory '$path'" >&2
+      rc=1
+    elif [[ " $OWNED_PATHS " == *" $path "* ]]; then
+      echo "$path is owned by stub 1.0-1"
+    else
+      echo "error: No package owns $path" >&2
+      rc=1
+    fi
+  done
+  exit "$rc"
 fi
 
 attempt=$(($(cat "$PACMAN_ATTEMPTS") + 1))
@@ -376,15 +389,24 @@ run_update >"$test_tmp/out" 2>"$test_tmp/err" ||
   fail "running-kernel modules tree was not quarantined whole"
 pass "unowned running-kernel modules tree is quarantined whole"
 
-# Refused when any package (such as linux-headers) owns the running modules dir.
+# Refused when the directory is unowned at the root but a file inside it is packaged.
 setup_running_modules
 write_report linux "$running_modules/modules.dep"
-if OWNED_PATHS="$running_modules" run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
-  fail "an owned running-kernel modules tree is taken over"
+if OWNED_PATHS="$running_modules/modules.dep" run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "a running-kernel modules tree with an owned modules.dep is taken over"
 fi
 [[ -f "$running_modules/modules.dep" && ! -e "$replaced$running_modules" ]] ||
-  fail "an owned running-kernel modules tree was moved"
-pass "owned running-kernel modules tree is left alone"
+  fail "a running-kernel modules tree with an owned modules.dep was moved"
+pass "running-kernel modules tree is left alone when modules.dep is owned"
+
+setup_running_modules
+write_report linux "$running_modules/modules.dep"
+if OWNED_PATHS="$running_modules/kernel/unlisted.ko" run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "a running-kernel modules tree containing another packaged file is taken over"
+fi
+[[ -f "$running_modules/modules.dep" && -f "$running_modules/kernel/unlisted.ko" && ! -e "$replaced$running_modules" ]] ||
+  fail "a running-kernel modules tree containing another packaged file was moved"
+pass "running-kernel modules tree is left alone when any file inside it is packaged"
 
 # Conflicts under another kernel version or mixed with unrelated conflicts stay untouched.
 setup_running_modules
