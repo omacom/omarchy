@@ -181,10 +181,6 @@ var RETENTION_HOURS = 24
 var LIVE_ROW_CHARS = 16384
 var HISTORY_ROW_CHARS = 4096
 
-function unread(entry) {
-  return !entry.seen && (entry.closed_reason === "expired" || entry.closed_reason === "silenced" || entry.closed_reason === "fullscreen")
-}
-
 // What a stored row keeps. Derived text is recomputed on restore; codes,
 // links and images never persist, so a stored row cannot assert a
 // capability.

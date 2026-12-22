@@ -40,6 +40,17 @@ function isEphemeral(row) {
   return app === "notify-send" || app === "omarchy-action"
 }
 
+// The bell shows named app and browser senders. Keep shell feedback and
+// screenshot confirmations in the archive without counting them as messages.
+function isAppNotification(row) {
+  return !!String(row.app || "").trim() && row.app !== "omasnap" && !isEphemeral(row)
+}
+
+function unread(row) {
+  return isAppNotification(row) && !row.seen &&
+    (row.closed_reason === "expired" || row.closed_reason === "silenced" || row.closed_reason === "fullscreen")
+}
+
 // "silenced" (Do Not Disturb), "fullscreen" (active fullscreen window on the
 // target display), or "" when the row shows. A verification code always passes:
 // it was asked for a moment ago and expires in minutes.

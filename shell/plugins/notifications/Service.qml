@@ -1375,19 +1375,19 @@ Item {
     return kept
   }
 
-  // Only the archive belongs to the bell. Reading or clearing it must not
-  // dismiss live cards or invoke an action on a sender's behalf.
-  function markHistoryRead() {
+  // Only touch the rows shown in the bell. Live cards and hidden system
+  // feedback still belong to the notification service.
+  function markAppHistoryRead() {
     var rows = currentHistory()
-    if (!rows.some(Store.unread)) return
+    if (!rows.some(Delivery.unread)) return
     historyEntries = rows.map(function(row) {
-      return Store.unread(row) ? Object.assign({}, row, { seen: true }) : row
+      return Delivery.unread(row) ? Object.assign({}, row, { seen: true }) : row
     })
     saveSoon("history")
   }
 
-  function clearHistory() {
-    historyEntries = []
+  function clearAppHistory() {
+    historyEntries = historyEntries.filter(function(row) { return !Delivery.isAppNotification(row) })
     saveSoon("history")
   }
 

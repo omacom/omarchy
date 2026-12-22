@@ -3,6 +3,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "../../notifications/Store.js" as Store
+import "../../notifications/Delivery.js" as Delivery
 import "../../notifications/Markup.js" as Markup
 
 Panel {
@@ -13,8 +14,8 @@ Panel {
   implicitHeight: bell.implicitHeight
 
   readonly property var notifications: bar?.shell?.firstPartyServiceFor("omarchy.notifications") ?? null
-  readonly property var entries: notifications?.historyEntries ?? []
-  readonly property int unread: entries.filter(Store.unread).length
+  readonly property var entries: (notifications?.historyEntries ?? []).filter(Delivery.isAppNotification)
+  readonly property int unread: entries.filter(Delivery.unread).length
   readonly property bool quiet: notifications?.doNotDisturb ?? false
   readonly property color ink: Commons.Color.popups.text
   property bool confirming: false
@@ -22,7 +23,7 @@ Panel {
   onOpenedChanged: {
     confirming = false
     if (opened && notifications) {
-      notifications.markHistoryRead()
+      notifications.markAppHistoryRead()
       if (panel.loadedContent) panel.loadedContent.reset()
     }
   }
@@ -155,7 +156,7 @@ Panel {
           foreground: root.confirming ? Commons.Color.urgent : root.ink
           fontSize: Style.font.bodySmall
           onClicked: {
-            if (root.confirming) root.notifications.clearHistory()
+            if (root.confirming) root.notifications.clearAppHistory()
             else confirmTimeout.restart()
             root.confirming = !root.confirming
           }
@@ -220,8 +221,7 @@ Panel {
                 anchors.right: stamp.left
                 anchors.rightMargin: Style.space(8)
                 textFormat: Text.PlainText
-                text: row.modelData.source || (row.modelData.app && row.modelData.app !== "omarchy-action"
-                  ? row.modelData.app : Commons.I18n.t("notifications.system"))
+                text: row.modelData.source || row.modelData.app
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
                 font.bold: true

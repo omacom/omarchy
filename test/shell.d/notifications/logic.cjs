@@ -468,7 +468,7 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
-  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive', 'currentHistory', 'markHistoryRead', 'clearHistory']
+  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive', 'currentHistory', 'markAppHistoryRead', 'clearAppHistory']
 
 function newCapacityScope() {
   const toasts = { rows: [],
@@ -1319,22 +1319,30 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.ok(s.unsaved.live && s.unsaved.history)
 }
 
-{ // Reading the bell survives a store reload. Dismissing an alert is already
-  // an acknowledgement, and clearing history must leave live senders alone.
+{ // Only named apps go in the bell. The sender decides, never the text:
+  // a browser message about a screenshot still counts.
   const s = newCapacityScope()
+  const record = (key, app, reason, summary) =>
+    s.storeRecord({ key, app, summary, ts: Date.now() / 1000 }, reason)
+  record('copy', 'omarchy-action', 'expired', 'Text copied')
+  record('capture', 'omasnap', 'expired', 'Screenshot saved')
+  record('generic', 'notify-send', 'expired', 'Copied')
+  record('anonymous', '', 'expired', 'No sender')
   for (const reason of ['expired', 'silenced', 'fullscreen', 'activated', 'dismissed', 'closed'])
-    s.storeRecord({ key: reason, summary: reason, ts: Date.now() / 1000 }, reason)
-  eq(s.historyEntries.filter(Store.unread).map(e => e.key), ['fullscreen', 'silenced', 'expired'])
-  s.markHistoryRead()
+    record(reason, 'Browser', reason, 'Screenshot saved')
+  eq(s.historyEntries.filter(Delivery.unread).map(e => e.key), ['fullscreen', 'silenced', 'expired'])
+  assert.equal(s.historyEntries.filter(Delivery.isAppNotification).length, 6)
+  s.markAppHistoryRead()
   const restored = Store.parseHistory(Store.serialise(s.historyEntries))
-  assert.equal(restored.length, 6)
-  assert.equal(restored.some(Store.unread), false)
+  assert.equal(restored.length, 10)
+  assert.equal(restored.some(Delivery.unread), false)
+  assert.equal(restored.filter(e => e.seen).length, 3)
   s.admit(s.fakeNotification(1, 'Still live'))
-  s.storeRecord({ key: 'next', summary: 'New arrival' }, 'expired')
-  assert.equal(s.historyEntries.filter(Store.unread).length, 1)
+  record('next', 'Chat', 'expired', 'New arrival')
+  assert.equal(s.historyEntries.filter(Delivery.unread).length, 1)
   s.unsaved = {}
-  s.clearHistory()
-  eq(s.historyEntries, [])
+  s.clearAppHistory()
+  eq(s.historyEntries.map(e => e.key), ['anonymous', 'generic', 'capture', 'copy'])
   eq(s.liveEntries.map(e => e.summary), ['Still live'])
   assert.ok(s.unsaved.history)
 }

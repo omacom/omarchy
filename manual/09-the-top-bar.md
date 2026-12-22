@@ -49,7 +49,7 @@ Nearly every widget does something on left, right, and middle click, and several
 
 Not everything in that table is on your top bar out of the box. The media widget (what's playing now, with a scrolling track and artist) and the microphone widget are both built in but off by default. Add them if you want them, as described under [rearranging the bar](#rearranging-the-bar).
 
-To put a notification bell beside the battery, run `omarchy bar put omarchy.notification-history --after omarchy.power`. The number counts notifications that timed out or were silenced by Do Not Disturb or a fullscreen window. Opening the bell marks those notifications as read. Scroll to review up to 100 notifications from the past day. Click a long message to expand it. **Clear all** asks for confirmation and leaves popups still on screen alone.
+To put a notification bell beside the battery, run `omarchy bar put omarchy.notification-history --after omarchy.power`. The bell shows app and browser notifications. Copy and screenshot confirmations still pop up but stay out of the list. The number counts messages that timed out or were silenced by Do Not Disturb or a fullscreen window. Opening the bell marks those notifications as read. Scroll to review up to 100 notifications from the past day. Click a long message to expand it. **Clear all** asks for confirmation and only removes entries shown in the bell.
 
 ## The panels
 

@@ -61,7 +61,7 @@ Example `shell.json` (bar subtree only shown):
 | `omarchy.clock` | Date/time label + popup with a month grid, ISO week numbers, and month stepping | left = popup · right = cycle label format · middle = timezone selector |
 | `omarchy.media` | MPRIS now-playing — scrolling track + artist, cover-art popup | left = play/pause · middle = next · scroll = prev/next · right = popup |
 | `omarchy.indicators` | Manual state indicators | left = indicator action |
-| `omarchy.notification-history` | Bell with a count of missed notifications | left = history panel · right = toggle Do Not Disturb |
+| `omarchy.notification-history` | Bell with a count of missed app and browser notifications | left = history panel · right = toggle Do Not Disturb |
 | `omarchy.system-update` | Available update indicator | left = update |
 | `omarchy.tray` | System tray | hover = reveal drawer · right on chevron = manage |
 | `omarchy.weather` | Weather icon + popup with forecast | left = popup · right = full notification |
