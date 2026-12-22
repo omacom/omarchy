@@ -2,13 +2,35 @@
 # Like mkinitcpio's kms hook, but excludes nouveau and nova when the
 # proprietary NVIDIA driver handles early KMS. That keeps early KMS for any
 # iGPU (i915, xe, amdgpu) and privacy screens without pulling in ~107 MiB of
-# unused nouveau GSP firmware.
+# unused nouveau GSP firmware. Also excludes xe when i915 is bound to an Intel
+# GPU and xe has no bound PCI device: pre-LunarLake Intel GPUs match both
+# modaliases, so autodetect would otherwise pull unused xe and its helper
+# modules into the initramfs.
+
+_omarchy_kms_has_bound_pci_device() {
+  local dev
+  for dev in "$1"/[[:xdigit:]]*:*; do
+    if [[ -e $dev || -L $dev ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
 
 build() {
-  local major minor
+  local major minor sys_root=/sys exclude='nouveau|nova'
+
+  if (( EUID != 0 )) && [[ -n ${OMARCHY_SYS_ROOT:-} ]]; then
+    sys_root=${OMARCHY_SYS_ROOT%/}
+  fi
+
+  if _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/i915" &&
+    ! _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/xe"; then
+    exclude='nouveau|nova|xe'
+  fi
 
   # AGP and non-NVIDIA DRM modules for GPUs
-  add_checked_modules -f '/drivers/gpu/drm/(nouveau|nova)/' '/drivers/(char/agp|gpu/drm)/'
+  add_checked_modules -f "/drivers/gpu/drm/($exclude)/" '/drivers/(char/agp|gpu/drm)/'
 
   # modules that implement the privacy screen interface
   IFS=.- read -r major minor _ <<<"$KERNELVERSION"
