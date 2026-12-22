@@ -65,7 +65,7 @@ WidgetButton {
       color: root.active && root.useActiveColor ? root.activeColor : root.foreground
       x: root.labelInset
       // The figures center on the icon, measured as OpticalGlyph measures.
-      y: parent.height / 2 - (baselineOffset + (figureMetrics.tightBoundingRect.y + figureMetrics.tightBoundingRect.height / 2) / 100)
+      y: parent.height / 2 - (baselineOffset + (figureMetrics.tightBoundingRect.y + figureMetrics.tightBoundingRect.height / 2) / glyph.metricsScale)
       renderType: Text.NativeRendering
     }
 

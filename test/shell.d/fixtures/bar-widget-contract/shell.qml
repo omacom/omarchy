@@ -277,6 +277,20 @@ ShellRoot {
 
   Item { id: host }
 
+  FontLoader {
+    id: bitmapFont
+    source: "file://" + root.rootPath + "/test/shell.d/fixtures/bar-widget-contract/bitmap.bdf"
+  }
+
+  OpticalGlyph {
+    id: bitmapGlyph
+    width: 16
+    height: 16
+    text: "A"
+    fontFamily: bitmapFont.name
+    paintedSize: Style.bar.iconSize
+  }
+
   PanelWindow {
     id: mediaWindow
     visible: true
@@ -392,6 +406,10 @@ ShellRoot {
       for (var i = 0; i < entries.length; i++) root.loadWidget(entries[i])
 
       Qt.callLater(function() {
+        // The font's only size is 16px, and its "A" is a block 8 wide, 10 tall.
+        root.assertEqual(bitmapFont.status, FontLoader.Ready, "bitmap font loads")
+        root.assertEqual(bitmapGlyph.ink.height, 10, "a bitmap font's icon is measured at the size it is drawn")
+
         var mediaItem = null
         for (var j = 0; j < root.createdObjects.length; j++) {
           var item = root.createdObjects[j]
