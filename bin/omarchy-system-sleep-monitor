@@ -53,10 +53,9 @@ class SleepMonitor:
         pass
 
   def acquire_inhibitor(self):
+    self.cancel_retry()
     if self.inhibit_fd is not None:
-      self.cancel_retry()
-      self.retry_attempt = 0
-      return True
+      return
 
     try:
       result, out_fd_list = self.bus.call_with_unix_fd_list_sync(
@@ -75,49 +74,26 @@ class SleepMonitor:
         None,
       )
       fd_index = result.unpack()[0]
-      fds = out_fd_list.steal_fds() if out_fd_list is not None else []
-      if fd_index < 0 or fd_index >= len(fds):
-        for extra_fd in fds:
-          try:
-            os.close(extra_fd)
-          except OSError:
-            pass
+      if out_fd_list is None or not 0 <= fd_index < out_fd_list.get_length():
         raise RuntimeError("logind returned an invalid inhibitor fd index")
-
-      fd = fds[fd_index]
-      for index, extra_fd in enumerate(fds):
-        if index != fd_index:
-          try:
-            os.close(extra_fd)
-          except OSError:
-            pass
-
-      os.set_inheritable(fd, False)
-      self.inhibit_fd = fd
-      self.cancel_retry()
-      self.retry_attempt = 0
-      return True
+      self.inhibit_fd = out_fd_list.get(fd_index)
     except (GLib.Error, RuntimeError) as error:
       if self.retry_attempt < len(RETRY_DELAYS_MS):
         delay_ms = RETRY_DELAYS_MS[self.retry_attempt]
         self.retry_attempt += 1
-        self.cancel_retry()
         self.retry_source_id = GLib.timeout_add(delay_ms, self.on_retry_acquire)
-        return False
+        return
 
       print(
         f"omarchy-system-sleep-monitor: failed to inhibit sleep: {error}",
         file=sys.stderr,
       )
       self.exit_code = 1
-      if self.loop.is_running():
-        self.loop.quit()
-      return False
+      self.loop.quit()
 
   def on_retry_acquire(self):
     self.retry_source_id = None
-    if not self.sleeping:
-      self.acquire_inhibitor()
+    self.acquire_inhibitor()
     return GLib.SOURCE_REMOVE
 
   def on_prepare_for_sleep(self, _conn, _sender, _path, _iface, _signal, params):
@@ -128,7 +104,7 @@ class SleepMonitor:
       self.sleeping = True
       self.cancel_retry()
       try:
-        subprocess.run([self.sleep_lock], stdin=subprocess.DEVNULL, check=False)
+        subprocess.run([self.sleep_lock], stdin=subprocess.DEVNULL)
       except OSError as error:
         print(
           f"omarchy-system-sleep-monitor: failed to run {self.sleep_lock}: {error}",
@@ -141,12 +117,19 @@ class SleepMonitor:
       self.retry_attempt = 0
       self.acquire_inhibitor()
 
-  def on_signal(self):
+  def on_logind_appeared(self, _conn, _name, _owner):
+    self.retry_attempt = 0
+    if not self.sleeping:
+      self.acquire_inhibitor()
+
+  def on_logind_vanished(self, _conn, _name):
+    # A replacement logind can lose an in-flight sleep job and its wake signal.
+    self.sleeping = False
     self.cancel_retry()
     self.release_inhibitor()
-    self.exit_code = 0
-    if self.loop.is_running():
-      self.loop.quit()
+
+  def on_signal(self):
+    self.loop.quit()
     return GLib.SOURCE_CONTINUE
 
   def on_bus_closed(self, _conn, _remote_peer_vanished, error):
@@ -155,11 +138,8 @@ class SleepMonitor:
         f"omarchy-system-sleep-monitor: D-Bus connection closed: {error}",
         file=sys.stderr,
       )
-    self.cancel_retry()
-    self.release_inhibitor()
     self.exit_code = 1
-    if self.loop.is_running():
-      self.loop.quit()
+    self.loop.quit()
 
   def run(self):
     self.bus.set_exit_on_close(False)
@@ -173,20 +153,26 @@ class SleepMonitor:
       Gio.DBusSignalFlags.NONE,
       self.on_prepare_for_sleep,
     )
+    watch_id = Gio.bus_watch_name_on_connection(
+      self.bus,
+      LOGIN_BUS,
+      Gio.BusNameWatcherFlags.AUTO_START,
+      self.on_logind_appeared,
+      self.on_logind_vanished,
+    )
     sig_ids = [
       GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, sig, self.on_signal)
       for sig in (signal.SIGTERM, signal.SIGINT)
     ]
 
     try:
-      self.acquire_inhibitor()
-      if self.exit_code == 0:
-        self.loop.run()
+      self.loop.run()
     finally:
       self.cancel_retry()
       self.release_inhibitor()
       for sig_id in sig_ids:
         GLib.source_remove(sig_id)
+      Gio.bus_unwatch_name(watch_id)
       self.bus.signal_unsubscribe(sub_id)
 
     return self.exit_code

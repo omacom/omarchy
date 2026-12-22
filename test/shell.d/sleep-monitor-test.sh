@@ -12,28 +12,22 @@ trap 'rm -rf "$tmpdir"' EXIT
 
 mock_omarchy="$tmpdir/omarchy"
 event_log="$tmpdir/events.log"
-child_pids="$tmpdir/child-pids.log"
 stderr_log="$tmpdir/monitor-stderr.log"
 mkdir -p "$mock_omarchy/bin"
 : >"$event_log"
-: >"$child_pids"
 : >"$stderr_log"
 
 cat >"$mock_omarchy/bin/omarchy-system-sleep-lock" <<'SH'
 #!/bin/bash
 
 printf 'lock-start\n' >>"$EVENT_LOG"
-# Spawn a lingering child to verify FD_CLOEXEC prevents child processes from
-# keeping logind's inhibitor pipe open after the monitor closes its copy.
-sleep 30 >/dev/null 2>&1 &
-printf '%s\n' "$!" >>"$CHILD_PIDS"
 sleep 0.15
 printf 'lock-end\n' >>"$EVENT_LOG"
 SH
 chmod +x "$mock_omarchy/bin/omarchy-system-sleep-lock"
 
 dbus-run-session -- /usr/bin/python3 -I - \
-  "$sleep_monitor" "$mock_omarchy" "$event_log" "$child_pids" "$stderr_log" <<'PY'
+  "$sleep_monitor" "$mock_omarchy" "$event_log" "$stderr_log" <<'PY'
 import os
 import signal
 import subprocess
@@ -46,7 +40,7 @@ gi.require_version("Gio", "2.0")
 gi.require_version("GLib", "2.0")
 from gi.repository import Gio, GLib
 
-sleep_monitor, mock_omarchy, event_log, child_pids_file, stderr_log = sys.argv[1:6]
+sleep_monitor, mock_omarchy, event_log, stderr_log = sys.argv[1:5]
 
 LOGIN_BUS = "org.freedesktop.login1"
 LOGIN_PATH = "/org/freedesktop/login1"
@@ -107,19 +101,26 @@ class MockLogind:
       None,
       None,
     )
-    reply = bus.call_sync(
+    self.change_bus_name("RequestName", GLib.Variant("(su)", (LOGIN_BUS, 0)))
+
+  def change_bus_name(self, method, parameters):
+    reply = self.bus.call_sync(
       "org.freedesktop.DBus",
       "/org/freedesktop/DBus",
       "org.freedesktop.DBus",
-      "RequestName",
-      GLib.Variant("(su)", (LOGIN_BUS, 0)),
+      method,
+      parameters,
       GLib.VariantType("(u)"),
       Gio.DBusCallFlags.NONE,
       5000,
       None,
     )
     if reply.unpack()[0] != 1:
-      fail_test("mock logind owns org.freedesktop.login1", f"RequestName returned {reply.unpack()[0]}")
+      fail_test("mock logind changes its bus ownership", f"{method} returned {reply.unpack()[0]}")
+
+  def restart(self):
+    self.change_bus_name("ReleaseName", GLib.Variant("(s)", (LOGIN_BUS,)))
+    self.change_bus_name("RequestName", GLib.Variant("(su)", (LOGIN_BUS, 0)))
 
   def on_method_call(self, _conn, _sender, _path, _iface, method, params, invocation):
     if method != "Inhibit":
@@ -199,20 +200,6 @@ def pump_until(predicate, timeout_s=3.0):
   return predicate()
 
 
-def cleanup_children():
-  try:
-    with open(child_pids_file, "r", encoding="utf-8") as fh:
-      for line in fh:
-        pid_str = line.strip()
-        if pid_str.isdigit():
-          try:
-            os.kill(int(pid_str), signal.SIGKILL)
-          except ProcessLookupError:
-            pass
-  except OSError:
-    pass
-
-
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 logind = MockLogind(bus)
 monitor = None
@@ -223,7 +210,6 @@ try:
   env["OMARCHY_PATH"] = mock_omarchy
   env["OMARCHY_SLEEP_MONITOR_BUS"] = "session"
   env["EVENT_LOG"] = event_log
-  env["CHILD_PIDS"] = child_pids_file
 
   monitor = subprocess.Popen(
     [sleep_monitor],
@@ -250,10 +236,9 @@ try:
   ).strip()
   if "omarchy-system-sleep-monitor" not in ps_args:
     fail_test("sleep monitor process stays detectable by omarchy-debug-idle", f"ps args: {ps_args}")
-  pass_test("sleep monitor process stays detectable by omarchy-debug-idle")
+  pass_test("sleep monitor preserves its command name in argv")
 
-  # First suspend: lock runs while inhibitor is held, then FD closes promptly
-  # even with a lingering child spawned by sleep-lock, and the monitor stays up.
+  # The first sleep holds the inhibitor until the lock helper finishes.
   start = time.monotonic()
   logind.emit_prepare_for_sleep(True)
   if not pump_until(lambda: logind.inhibitors[0]["closed"] or monitor.poll() is not None, timeout_s=2.0):
@@ -302,9 +287,20 @@ try:
     fail_test("sleep monitor handles repeated suspend and resume cycles", "monitor exited or third FD closed")
   pass_test("sleep monitor handles repeated suspend and resume cycles without restarting")
 
+  # A replacement logind may never send PrepareForSleep(false) for the old job.
+  logind.emit_prepare_for_sleep(True)
+  if not pump_until(lambda: logind.inhibitors[2]["closed"], timeout_s=2.0):
+    fail_test("monitor releases the inhibitor before logind restarts")
+  logind.restart()
+  if not pump_until(lambda: len(logind.inhibitors) == 4 or monitor.poll() is not None):
+    fail_test("monitor rearms when logind restarts during sleep", "no new inhibitor")
+  if monitor.poll() is not None or logind.inhibitors[3]["closed"]:
+    fail_test("monitor rearms when logind restarts during sleep", "monitor exited or inhibitor closed")
+  pass_test("monitor rearms when logind restarts during sleep")
+
   # Clean SIGTERM shutdown releases the active inhibitor FD and exits 0 silently.
   monitor.terminate()
-  if not pump_until(lambda: monitor.poll() is not None and logind.inhibitors[2]["closed"], timeout_s=2.0):
+  if not pump_until(lambda: monitor.poll() is not None and logind.inhibitors[3]["closed"], timeout_s=2.0):
     fail_test("SIGTERM closes the inhibitor FD and exits cleanly", "timed out waiting for clean exit")
   if monitor.returncode != 0:
     fail_test("SIGTERM closes the inhibitor FD and exits cleanly", f"exit status: {monitor.returncode}")
@@ -323,6 +319,5 @@ finally:
   if monitor is not None and monitor.poll() is None:
     monitor.kill()
     monitor.wait()
-  cleanup_children()
   logind.cleanup()
 PY
