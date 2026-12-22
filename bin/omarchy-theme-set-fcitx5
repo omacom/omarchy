@@ -45,9 +45,9 @@ select_theme() {
 
   for key in Theme DarkTheme; do
     value=$(sed -n "s/^$key=//p" <<<"$updated" | tail -n 1)
-    if [[ -z $value ]]; then
+    if ! grep -q "^$key=" <<<"$updated"; then
       updated+="${updated:+$'\n'}$key=omarchy"
-    elif [[ $value == "default" || $value == "default-dark" ]]; then
+    elif [[ -z $value || $value == "default" || $value == "default-dark" ]]; then
       updated=$(sed "s/^$key=.*/$key=omarchy/" <<<"$updated")
     fi
   done
