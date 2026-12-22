@@ -69,6 +69,7 @@ SH
 cat >"$mock_bin/systemd-run" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >"$OMARCHY_TEST_BROWSER_LAUNCH"
+exit "${OMARCHY_TEST_BROWSER_LAUNCH_STATUS:-0}"
 SH
 cp "$mock_bin/systemd-run" "$mock_bin/omarchy-launch-app"
 cat >"$mock_bin/omarchy-hyprland-focus-app" <<'SH'
@@ -138,6 +139,16 @@ HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_BROWSER_LAUNCH="
 
 [[ ! -e $launch_log ]] || fail "browser launcher starts no browser when the running one takes the URL"
 pass "browser launcher hands a URL to the running browser"
+
+rm -f "$focus_log"
+status=0
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" HYPRLAND_INSTANCE_SIGNATURE=test \
+  OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_FOCUS="$focus_log" \
+  OMARCHY_TEST_BROWSER_LAUNCH_STATUS=5 \
+  bash "$ROOT/bin/omarchy-launch-browser" "https://example.test/rejected" || status=$?
+(( status == 5 )) || fail "browser launcher returns the rejected submission status" "status: $status"
+[[ ! -e $focus_log ]] || fail "browser launcher leaves focus alone on a rejected submission"
+pass "browser launcher returns the submission failure without changing focus"
 
 rm -f "$mock_bin/omarchy-cmd-browser-handoff" "$launch_log"
 help_log="$test_tmp/help"
@@ -425,17 +436,3 @@ stop_prewarm "$browser"
 ! kill -0 "$browser" 2>/dev/null || fail "a browser the service started straight into is asked to quit"
 stop_fixtures
 pass "stopping the hidden browser's service asks the browser itself to quit"
-
-(
-  export XDG_DATA_HOME="$test_tmp/failure"
-  mkdir -p "$XDG_DATA_HOME/applications"
-  echo 'Exec=chromium %U' >"$XDG_DATA_HOME/applications/chromium.desktop"
-  omarchy-cmd-default-browser() { echo chromium.desktop; }
-  omarchy-cmd-browser-handoff() { return 1; }
-  systemd-run() { return 5; }
-  export -f omarchy-cmd-default-browser omarchy-cmd-browser-handoff systemd-run
-  rc=0
-  bash "$ROOT/bin/omarchy-launch-browser" || rc=$?
-  (( rc == 5 ))
-) || fail "browser launch propagates systemd-run errors"
-pass "browser launch propagates systemd-run errors"
