@@ -304,6 +304,8 @@ reads_before=$(watcher_reads)
 for (( i = 0; i < chatter_events; i++ )); do
   printf 'windowtitlev2>>12345,Terminal title update\n'
 done >&"$events_fd"
+# An X11 title can carry a NUL byte, which must not switch grep to binary mode.
+printf 'windowtitlev2>>12345,X11 title\0\n' >&"$events_fd"
 printf 'configreloaded>>\n' >&"$events_fd"
 
 # Recovery confirms the watcher processed the event after the burst. Leave
