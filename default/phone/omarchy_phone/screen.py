@@ -120,29 +120,31 @@ def snapshot(tree: dict, state: dict) -> dict:
       parent = nodes[parent]["parent"]
     return ""
 
-  # A list runs the way its rows sit, one below the other or side by side. Shape is left to decide
-  # for a grid, or fewer than two rows: on a tablet, or a phone turned sideways, a list running
-  # down the screen is wider than tall too, but takes up most of its height.
-  def runs_sideways(i):
+  def scroll_axis(i):
     cls = nodes[i]["class"].rsplit(".", 1)[-1]
-    if "ViewPager" in cls or "HorizontalScroll" in cls:
-      return True
-    if cls in ("ScrollView", "NestedScrollView"):
-      return False
-    row_bounds = (nodes[row]["bounds"] for row in children.get(i, []))
-    boxes = [(l, t, r, b) for l, t, r, b in row_bounds if r > l and b > t]
-    if len(boxes) > 1:
-      below = max(t for l, t, r, b in boxes) >= min(b for l, t, r, b in boxes)
-      beside = max(l for l, t, r, b in boxes) >= min(r for l, t, r, b in boxes)
-      if below != beside:
-        return beside
+    # ViewPager2 reports ViewPager for both orientations. Forward can mean either down or right.
+    if "ViewPager" in cls:
+      return None
+    if cls == "HorizontalScrollView":
+      return "horizontal"
+    if cls in ("ScrollView", "NestedScrollView", "GridView", "ListView"):
+      return "vertical"
+    # Stacked rows can fill a wide landscape screen. A single row of adjacent cells can also
+    # belong to a vertical grid, so keep sideways scrolling for short, wide strips.
     l, t, r, b = nodes[i]["bounds"]
-    return r - l > b - t and (b - t) * 2 < tree["height"]
+    if r - l <= b - t or (b - t) * 2 >= tree["height"]:
+      return "vertical"
+    bounds = (nodes[row]["bounds"] for row in children.get(i, []))
+    rows = [(top, bottom) for left, top, right, bottom in bounds if right > left and bottom > top]
+    if rows and max(top for top, bottom in rows) >= min(bottom for top, bottom in rows):
+      return "vertical"
+    if len(rows) > 1:
+      return None  # A carousel and a grid with only one visible row can look identical.
+    return "horizontal"
 
   controls = []
   says = {}
-  scrollable = set()
-  sideways = set()
+  scrollable = {}
   by_index = {}
   for i, n in enumerate(nodes):
     window = int(n["key"].split(":")[0])
@@ -186,12 +188,10 @@ def snapshot(tree: dict, state: dict) -> dict:
     controls.append(c)
     says[n["key"]] = f"{n['text']}\x1f{n['desc']}\x1f{n.get('hint', '')}"
     if "scrollable" in flags:
-      scrollable.add(n["key"])
-      if runs_sideways(i):
-        sideways.add(n["key"])
+      scrollable[n["key"]] = scroll_axis(i)
 
   _number(controls, state)
-  return {"app": foreground(tree), "controls": controls, "says": says, "scrollable": scrollable, "sideways": sideways,
+  return {"app": foreground(tree), "controls": controls, "says": says, "scrollable": scrollable,
           "text": _lines(tree), "keyboard": any(w["type"] == "keyboard" for w in tree["windows"])}
 
 

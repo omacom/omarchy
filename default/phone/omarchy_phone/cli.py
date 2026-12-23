@@ -397,14 +397,13 @@ def _scroll(a, phone, before) -> dict:
 
   # Android's scroll actions name no axis, and a swipe across a list's rows can archive or delete
   # one, so a list scrolls only the way it runs.
-  def runs_sideways(c):
-    return c["key"] in before["sideways"]
-
   def area(c):
     return (c["box"][2] - c["box"][0]) * (c["box"][3] - c["box"][1])
 
   sideways = a.direction in ("left", "right")
-  lists = [c for c in before["controls"] if c["role"] == "list" and c["key"] in before["scrollable"]]
+  axis = "horizontal" if sideways else "vertical"
+  axes = before["scrollable"]
+  lists = [c for c in before["controls"] if c["role"] == "list" and c["key"] in axes]
   if a.control:
     # A name looks among lists only, so a button sharing a list's name neither wins nor makes it ambiguous.
     try:
@@ -417,12 +416,17 @@ def _scroll(a, phone, before) -> dict:
       if other["role"] == "list":
         raise missing
       raise PhoneError(f'{other["role"]} "{other["name"]}" is not a list to scroll')
-    if target["role"] != "list" or target["key"] not in before["scrollable"]:
+    if target["role"] != "list" or target["key"] not in axes:
       raise PhoneError(f'{target["role"]} "{target["name"]}" is not a list to scroll')
-    if runs_sideways(target) != sideways:
-      raise PhoneError(f'list "{target["name"]}" scrolls {"sideways" if runs_sideways(target) else "up and down"}, not {a.direction}')
+    direction = axes[target["key"]]
+    if direction is None:
+      raise PhoneError(f'Cannot tell which way "{target["name"]}" scrolls. Use omarchy phone swipe to choose a direction.')
+    if direction != axis:
+      raise PhoneError(f'list "{target["name"]}" scrolls {"sideways" if direction == "horizontal" else "up and down"}, not {a.direction}')
   else:
-    target = max((c for c in lists if runs_sideways(c) == sideways), key=area, default=None)
+    target = max((c for c in lists if axes[c["key"]] == axis), key=area, default=None)
+    if not target and any(axes[c["key"]] is None for c in lists):
+      raise PhoneError("Cannot tell which way the list scrolls. Use omarchy phone swipe to choose a direction.")
     if not target and sideways and lists:
       raise PhoneError("Nothing on screen scrolls sideways, and a swipe across a list can archive or delete a row."
                        " To swipe on purpose: omarchy phone swipe")
