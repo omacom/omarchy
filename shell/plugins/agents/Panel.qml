@@ -1671,6 +1671,11 @@ Panel {
     return best
   }
 
+  // Use the window title, since a weekly limit can have only hours left.
+  function limitSegments(w, showDayDividers) {
+    return String(showDayDividers) === "true" && w && /(^| )Weekly$/.test(w.title) ? 7 : 1
+  }
+
   function resetMsFor(w) {
     if (!w || w.resetAt === "") return -1
     var ms = new Date(w.resetAt).getTime()
@@ -4005,6 +4010,7 @@ Panel {
       value: compact.window ? compact.window.percent : -1
       alarming: compact.alarming
       markers: compact.scoped
+      segments: root.limitSegments(compact.window, root.setting("showDayDividers", false))
     }
 
     // Sized to the widest time left ("19h 40m"), so every meter ends in the
@@ -4048,6 +4054,7 @@ Panel {
 
     // Other allowances on the same clock, drawn as ticks across the track.
     property var markers: []
+    property int segments: 1
 
     implicitHeight: thickness
 
@@ -4068,6 +4075,19 @@ Panel {
 
       Behavior on width {
         NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
+      }
+    }
+
+    Repeater {
+      model: meter.segments - 1
+
+      Rectangle {
+        required property int index
+        width: Math.max(2, Math.round(meter.thickness * 0.4))
+        height: meterTrack.height
+        x: Math.round(meterTrack.width * (index + 1) / meter.segments - width / 2)
+        // Opaque, so the track doesn't show through on a translucent popup.
+        color: root.alpha(root.surface, 1)
       }
     }
 

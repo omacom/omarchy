@@ -81,6 +81,14 @@ assertDeepEqual(
   'agents panel still reads a window out of a label that carries no title'
 )
 
+const weekly = limitWindow('Weekly (7-day)', 0.4, '')
+assertEqual(limitSegments(weekly), 1, 'weekly meters are continuous by default')
+assertEqual(limitSegments(weekly, 'false'), 1, 'a false set without --json keeps the meter continuous')
+assertEqual(limitSegments(weekly, true), 7, 'weekly meters can show days without a reset time')
+assertEqual(limitSegments({ title: 'Fable Weekly' }, 'true'), 7, 'a model weekly row can show days too')
+for (const title of ['Session', 'Monthly', 'Fable Session', 'Limit'])
+  assertEqual(limitSegments({ title }, true), 1, title + ' stays continuous')
+
 const resetAt = new Date(panelRoot.nowMs + 1000).toISOString()
 const measured = { limits: [{ label: 'Session (5-hour)', percent: 0.78, resetsAt: resetAt }] }
 assertEqual(limitWindows(measured)[0].percent, 0.78, 'usage remains until the reset time')

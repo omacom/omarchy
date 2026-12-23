@@ -402,15 +402,17 @@ top-level keys can be set with
 
 | Key | Default | What it does |
 |---|---|---|
+| `showDayDividers` | `false` | Split weekly usage meters into seven equal parts, one per day |
 | `refreshIntervalSec` | `900` | How often the usage records regenerate |
 | `syncMode` | `"Off"` | `"On"` writes this machine's snapshot and merges the others |
 | `syncDir` | `""` | A folder synced by Syncthing, Dropbox, rsync, … |
 | `syncFileName` | `<hostname>.json` | This machine's snapshot file |
 | `syncDeviceId` | hostname | Stable device name inside the snapshot |
 
-Numbers need `--json`, or they land in `shell.json` as strings:
+Use `--json` to store numbers and booleans in `shell.json` with their original types.
 
 ```bash
+omarchy bar set omarchy.agents showDayDividers true --json
 omarchy bar set omarchy.agents refreshIntervalSec 300 --json
 omarchy bar set omarchy.agents syncDir '~/Sync/agent-usage'
 ```
