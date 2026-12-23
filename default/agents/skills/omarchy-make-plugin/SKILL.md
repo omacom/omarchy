@@ -57,6 +57,7 @@ BarWidget {
 ```
 
 - Keep state in QML properties and drive time with a `Timer` that runs only while something is counting; an idle widget starts no timers or processes. Don't name a property after one every item already has (`state`, `visible`, `enabled`, `width`, `opacity`): `property int state` collides with the item's own `state`, and assigning to it fails.
+- Never visually reparent a widget item into the bar window (`parent: barWindow.contentItem` or `parent: QsWindow.window.contentItem`). During monitor removal or bar teardown, a child owned by the widget but parented to a foreign window can cause Qt to SIGSEGV in `QQuickItemPrivate::derefWindow` or `QWindow::unsetCursor`. Keep overlay items as children of the widget and map coordinates with `mapToItem` instead, or use `PopupCard`.
 - Run commands with `root.bar.run("omarchy-notification-send 'Counter' 'Reached 100'")`.
 - Icons are Nerd Font glyphs written straight into the label text, as the built-in widgets do (`text: "󰐊"`). Find one by name in Nerd Fonts' table rather than by drawing the font, preferring the `md-` (Material Design) set the bar uses, then look at the widget to check it:
 
