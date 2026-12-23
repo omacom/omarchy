@@ -135,4 +135,9 @@ else
   hyprctl eval "hl.monitor({ output = \"$active_monitor\", mode = \"$mode\", position = \"auto\", scale = $scale })" >/dev/null || exit 1
 fi
 
+if ! wait_for_mode "$active_monitor" "$mode"; then
+  echo "$active_monitor did not switch to $mode; not saving" >&2
+  exit 1
+fi
+
 omarchy-hyprland-monitor-persist "$active_monitor" "$scale" "$mode"
