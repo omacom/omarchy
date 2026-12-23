@@ -31,6 +31,7 @@ from collectors import (  # noqa: E402
   LimitsCache,
   Stats,
   account_entry,
+  agent_home_has_state,
   base_record,
   cached_scan,
   codex_provider_urls,
@@ -113,11 +114,19 @@ def is_lazy_launcher(path):
     return False
 
 
+_CODEX_BINARY_UNSET = object()
+_codex_binary = _CODEX_BINARY_UNSET
+
+
 def find_codex_binary():
+  global _codex_binary
+  if _codex_binary is not _CODEX_BINARY_UNSET:
+    return _codex_binary
   for directory in ENV.get("PATH", "").split(os.pathsep):
     candidate = os.path.join(directory, "codex")
     if os.path.isfile(candidate) and os.access(candidate, os.X_OK) and not is_lazy_launcher(candidate):
-      return candidate
+      _codex_binary = candidate
+      return _codex_binary
   # `mise which` only prints a binary that is already installed, so it is the
   # safe way to resolve a codex managed by mise without running the launcher.
   # `mise which` can resolve a configured `latest` over the network; the usage
@@ -128,9 +137,11 @@ def find_codex_binary():
       out = subprocess.run([mise, "which", "codex"], capture_output=True, text=True, env=dict(ENV, MISE_OFFLINE="1"), timeout=10)
       resolved = out.stdout.strip()
       if out.returncode == 0 and os.path.isfile(resolved) and not is_lazy_launcher(resolved):
-        return resolved
+        _codex_binary = resolved
+        return _codex_binary
     except Exception:
       pass
+  _codex_binary = None
   return None
 
 
@@ -812,15 +823,16 @@ def account_limits(account, force):
 
 
 # Codex is in use here once its CLI or a launcher for it is on PATH, its home
-# exists, a token is handed to it, or something has local usage to show.
-# Only then is a missing sign-in or binary worth saying.
+# holds files beyond Omarchy's own scaffolding, a token is handed to it, or
+# something has local usage to show. Only then is a missing sign-in or binary
+# worth saying.
 def codex_in_use(stats):
   return (
-    bool(find_command("codex"))
-    or bool(find_codex_binary())
-    or codex_home().exists()
-    or bool(ENV.get("CODEX_ACCESS_TOKEN"))
+    bool(ENV.get("CODEX_ACCESS_TOKEN"))
     or number(stats.get("totalSessions")) > 0
+    or bool(find_command("codex"))
+    or agent_home_has_state(codex_home(), instruction_file="AGENTS.md", managed_dirs={"skills": None})
+    or bool(find_codex_binary())
   )
 
 
