@@ -107,11 +107,18 @@ cmd_finalize() {
   fi
 }
 
-systemd_has_wayland_display() {
-  systemctl --user show-environment 2>/dev/null | grep -q '^WAYLAND_DISPLAY=.'
+systemd_has_wayland_env() {
+  local published
+  published=$(systemctl --user show-environment 2>/dev/null | grep -E '^(WAYLAND_DISPLAY|HYPRLAND_INSTANCE_SIGNATURE)=.') || return 1
+
+  # A compositor can exit between polls. Check the instance that is
+  # still running when the manager publishes the pair.
+  discover_wayland_env || return 1
+  grep -Fxq "WAYLAND_DISPLAY=$WAYLAND_DISPLAY" <<<"$published" &&
+    grep -Fxq "HYPRLAND_INSTANCE_SIGNATURE=$HYPRLAND_INSTANCE_SIGNATURE" <<<"$published"
 }
 
-publish_discovered_wayland_env() {
+discover_wayland_env() {
   local signature display pid compositor_cgroup service_cgroup
   service_cgroup=$(</proc/self/cgroup)
 
@@ -122,11 +129,7 @@ publish_discovered_wayland_env() {
     [[ $compositor_cgroup == "$service_cgroup" ]] || continue
 
     export WAYLAND_DISPLAY=$display HYPRLAND_INSTANCE_SIGNATURE=$signature
-    if ! dbus-update-activation-environment --systemd WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE >/dev/null 2>&1; then
-      systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE || return 1
-    fi
-    systemd_has_wayland_display
-    return $?
+    return 0
   done < <(hyprctl instances -j | jq -r '.[] | [.instance, .wl_socket, .pid] | @tsv')
   return 1
 }
@@ -135,16 +138,22 @@ cmd_wait_ready() {
   local steps=${OMARCHY_SESSION_WAIT_STEPS:-40}
   local delay=${OMARCHY_SESSION_WAIT_DELAY:-0.025}
   local i
+  # Hyprland can signal readiness before publishing its instance. A
+  # display name alone can still refer to the previous login.
   for (( i = 0; i < steps; i++ )); do
-    if systemd_has_wayland_display; then
+    if systemd_has_wayland_env; then
       return 0
     fi
     sleep "$delay"
   done
 
-  # Fallback for custom Hyprland configs or Hyprland safe mode that do not
-  # run default/hypr/autostart.lua.
-  publish_discovered_wayland_env
+  # Custom configs and safe mode can skip finalize. Check the live
+  # instance again before publishing the pair on their behalf.
+  discover_wayland_env || return 1
+  if ! dbus-update-activation-environment --systemd WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE >/dev/null 2>&1; then
+    systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE || return 1
+  fi
+  systemd_has_wayland_env
 }
 
 cmd_stop() {

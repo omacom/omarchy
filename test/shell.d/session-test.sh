@@ -138,7 +138,9 @@ if [[ $1 == "--user" && $2 == "start" && $3 == "omarchy-session-shutdown.target"
   touch "$TEST_WAIT_HOLD_FILE.release"
 fi
 if [[ $1 == "--user" && $2 == "show-environment" ]]; then
-  if [[ -f ${TEST_SHOW_ENV_FILE:-} ]]; then
+  if [[ -n ${TEST_DROP_SOCKET:-} && -S $TEST_DROP_SOCKET ]]; then
+    rm "$TEST_DROP_SOCKET"
+  elif [[ -f ${TEST_SHOW_ENV_FILE:-} ]]; then
     cat "$TEST_SHOW_ENV_FILE"
   fi
   exit 0
@@ -226,13 +228,7 @@ if TEST_FAIL_DBUS=1 TEST_FAIL_IMPORT=1 run_session finalize 2>/dev/null; then
   fail "finalize fails when both D-Bus and systemctl import fail"
 fi
 
-# wait-ready passes immediately when WAYLAND_DISPLAY is already published
-TEST_SHOW_ENV_FILE="$show_env_file" OMARCHY_SESSION_WAIT_STEPS=2 OMARCHY_SESSION_WAIT_DELAY=0.01 \
-  run_session wait-ready || fail "wait-ready succeeds when WAYLAND_DISPLAY is present"
-
-# wait-ready uses the compositor's own sockets when a custom config skipped finalize
-: >"$show_env_file"
-: >"$sess_log"
+# Both displays have sockets. Only one belongs to the session's compositor.
 mkdir -p "$sess_run/hypr/test-sig-1" "$sess_run/hypr/test-sig-9"
 python3 -c '
 import socket, sys
@@ -241,20 +237,41 @@ for p in sys.argv[1:]:
   s.bind(p)
 ' "$sess_run/wayland-1" "$sess_run/hypr/test-sig-1/.socket.sock" \
   "$sess_run/wayland-9" "$sess_run/hypr/test-sig-9/.socket.sock"
-TEST_HYPR_INSTANCES='[{"instance":"test-sig-1","wl_socket":"wayland-1","pid":'"$$"'}]' \
-TEST_SHOW_ENV_FILE="$show_env_file" OMARCHY_SESSION_WAIT_STEPS=1 OMARCHY_SESSION_WAIT_DELAY=0.01 \
-  run_session wait-ready || fail "wait-ready discovers live Wayland and Hyprland sockets"
+wait_ready() {
+  TEST_HYPR_INSTANCES='[{"instance":"test-sig-1","wl_socket":"wayland-1","pid":'"$$"'}]' \
+  TEST_SHOW_ENV_FILE="$show_env_file" OMARCHY_SESSION_WAIT_STEPS=2 OMARCHY_SESSION_WAIT_DELAY=0.01 \
+    run_session wait-ready
+}
+
+# A published pair needs no second import.
+printf 'WAYLAND_DISPLAY=wayland-1\nHYPRLAND_INSTANCE_SIGNATURE=test-sig-1\n' >"$show_env_file"
+TEST_FAIL_DBUS=1 TEST_FAIL_IMPORT=1 wait_ready || fail "wait-ready accepts the current compositor"
+
+# A stale signature can survive even when the new compositor reuses the display number.
+printf 'WAYLAND_DISPLAY=wayland-1\nHYPRLAND_INSTANCE_SIGNATURE=test-sig-9\n' >"$show_env_file"
+wait_ready || fail "wait-ready replaces a stale compositor signature"
+grep -qxF 'HYPRLAND_INSTANCE_SIGNATURE=test-sig-1' "$show_env_file" ||
+  fail "wait-ready updates the signature when WAYLAND_DISPLAY is reused"
+
+# wait-ready uses the compositor's own sockets when a custom config skipped finalize
+: >"$show_env_file"
+: >"$sess_log"
+wait_ready || fail "wait-ready discovers live Wayland and Hyprland sockets"
 grep -qxF 'WAYLAND_DISPLAY=wayland-1' "$show_env_file" ||
   fail "wait-ready publishes discovered WAYLAND_DISPLAY" "$(<"$show_env_file")"
 grep -qxF 'HYPRLAND_INSTANCE_SIGNATURE=test-sig-1' "$show_env_file" ||
   fail "wait-ready publishes discovered HYPRLAND_INSTANCE_SIGNATURE" "$(<"$show_env_file")"
 
+# A delayed finalize can arrive after the compositor has already exited.
+if TEST_DROP_SOCKET="$sess_run/wayland-1" wait_ready; then
+  fail "wait-ready rejects a display that vanished before publication"
+fi
+
 # wait-ready rejects stale sockets when there is no matching Hyprland instance
-rm -f "$sess_run/wayland-1" "$sess_run/hypr/test-sig-1/.socket.sock"
-: >"$show_env_file"
+printf 'WAYLAND_DISPLAY=wayland-9\nHYPRLAND_INSTANCE_SIGNATURE=test-sig-9\n' >"$show_env_file"
 if TEST_SHOW_ENV_FILE="$show_env_file" OMARCHY_SESSION_WAIT_STEPS=1 OMARCHY_SESSION_WAIT_DELAY=0.01 \
   run_session wait-ready 2>/dev/null; then
-  fail "wait-ready fails when WAYLAND_DISPLAY is unavailable"
+  fail "wait-ready rejects an unrelated display without a matching instance"
 fi
 
 # Logout still stops a session started before the update.
