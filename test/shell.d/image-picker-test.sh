@@ -236,6 +236,21 @@ assert(!deletion.deleteConfirmOpen, 'Delete does nothing on a stock theme')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], false)
 deletion.requestDeleteSelectedTheme()
 assert(!deletion.deleteConfirmOpen, 'Delete does nothing in the background picker')
+
+const requestDeleteBackgroundFn = imagePickerQml.match(/function requestDeleteSelectedBackground\(\) \{[\s\S]*?\n  \}/)[0]
+const backgroundDeleteContext = {
+  backgroundMode: true, removeBackgroundMode: true, pendingDeleteBackground: '',
+  deleteBackgroundProc: { running: false }, deleteConfirm: { selectedIndex: 0 },
+  currentPath() { return '/backgrounds/selected.jpg' }, deleteConfirmOpen: false
+}
+require('vm').runInNewContext(requestDeleteBackgroundFn, backgroundDeleteContext)
+backgroundDeleteContext.requestDeleteSelectedBackground()
+assertEqual(backgroundDeleteContext.pendingDeleteBackground, '/backgrounds/selected.jpg', 'background removal remembers the selected source')
+assert(backgroundDeleteContext.deleteConfirmOpen, 'removing a background asks for confirmation')
+backgroundDeleteContext.deleteConfirmOpen = false
+backgroundDeleteContext.deleteBackgroundProc.running = true
+backgroundDeleteContext.requestDeleteSelectedBackground()
+assert(!backgroundDeleteContext.deleteConfirmOpen, 'background removal does not ask while a deletion is running')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], true)
 deletion.requestDeleteSelectedTheme()
 deletion.deleteThemeProc.running = true
@@ -470,3 +485,25 @@ require('vm').runInNewContext(`${refreshHandler}; loadRows`, bgLoadCtx)
 bgLoadCtx.loadRows('/bg/first.png\n/bg/active.png', false)
 assertEqual(bgLoadRoot.initialBackgroundSelection, '/bg/first.png', 'cold background load records initial selection so a late current-background lookup can still jump')
 JS
+
+
+# Removing a synthetic user background should announce the operation as a
+# background removal, not reuse the theme-removal notification.
+background_test_tmp=$(mktemp -d)
+trap 'rm -rf -- "$background_test_tmp"' EXIT
+mock_bin="$background_test_tmp/bin"
+background="$background_test_tmp/home/.config/omarchy/backgrounds/synthetic.png"
+notification="$background_test_tmp/notification"
+mkdir -p "$mock_bin" "${background%/*}"
+: >"$background"
+cat >"$mock_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_NOTIFICATION"
+SH
+chmod +x "$mock_bin/omarchy-notification-send"
+HOME="$background_test_tmp/home" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_NOTIFICATION="$notification" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-theme-bg-remove" "$background"
+[[ ! -e $background ]] || fail "the synthetic user background is removed"
+[[ $(<"$notification") == $'Background removed\nsynthetic.png' ]] || fail "background removal uses its own notification" "$(cat "$notification")"
+pass "removing a background sends a background-specific notification"

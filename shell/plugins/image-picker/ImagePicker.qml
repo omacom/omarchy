@@ -45,6 +45,8 @@ Item {
   property bool themeOpenPending: false
   property string backgroundRows: ""
   property bool backgroundMode: false
+  property bool removeBackgroundMode: false
+  property string pendingDeleteBackground: ""
   property bool backgroundOpenPending: false
   property int backgroundRowsGeneration: 0
   property string currentBackgroundPath: ""
@@ -251,6 +253,10 @@ Item {
     }
 
     if (backgroundMode) {
+      if (removeBackgroundMode) {
+        requestDeleteSelectedBackground()
+        return
+      }
       backgroundMode = false
       root.opened = false
       if (path) {
@@ -464,11 +470,35 @@ Item {
   }
 
   function openBackgroundRows() {
+    var forRemoval = removeBackgroundMode
     openSelector("", backgroundRows, currentBackgroundPath, "", "", false, false)
     backgroundMode = true
+    removeBackgroundMode = forRemoval
     initialBackgroundSelection = currentPath()
   }
 
+  function openBackgroundRemoval() {
+    removeBackgroundMode = true
+    openBackgrounds()
+  }
+
+  function requestDeleteSelectedBackground() {
+    var path = currentPath()
+    if (!backgroundMode || !removeBackgroundMode || !path || deleteBackgroundProc.running) return
+    pendingDeleteBackground = path
+    deleteConfirm.selectedIndex = 1
+    deleteConfirmOpen = true
+  }
+
+  function confirmDeleteBackground() {
+    var path = pendingDeleteBackground
+    deleteConfirmOpen = false
+    pendingDeleteBackground = ""
+    if (!path || deleteBackgroundProc.running) return
+    deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, filterText)
+    deleteBackgroundProc.command = ["omarchy-theme-bg-remove", path]
+    deleteBackgroundProc.running = true
+  }
   function refreshBackgroundRows() {
     if (backgroundRowsProc.running) { backgroundRowsProc.queued = true; return }
     backgroundRowsProc.activeGeneration = root.backgroundRowsGeneration
@@ -494,7 +524,8 @@ Item {
       }
     } else if (changed && backgroundMode && opened) {
       if (rows) {
-        selectedImage = (initialBackgroundSelection ? currentPath() : "") || currentBackgroundPath
+        selectedImage = deleteSelectionPath || (initialBackgroundSelection ? currentPath() : "") || currentBackgroundPath
+        deleteSelectionPath = ""
         imageRows = rows
         loadRows(rows, false)
       } else {
@@ -609,6 +640,14 @@ Item {
         activeGeneration = root.backgroundRowsGeneration
         running = true
       }
+    }
+  }
+
+  Process {
+    id: deleteBackgroundProc
+    onExited: {
+      root.refreshBackgroundRows()
+      root.refreshCurrentBackground()
     }
   }
 
@@ -755,7 +794,8 @@ Item {
       return
     }
     if (args.source === "backgrounds") {
-      openBackgrounds()
+      if (args.action === "remove") openBackgroundRemoval()
+      else openBackgrounds()
       return
     }
     var dirs = String(args.imageDirs || imageDirs)
@@ -1103,12 +1143,21 @@ Item {
       anchors.fill: parent
       opened: root.deleteConfirmOpen
       z: 10
-      message: Commons.I18n.t("imagePicker.deleteTheme").arg(root.pendingDeleteTheme ? root.labelForPath(root.pendingDeleteTheme) : "")
+      readonly property bool deletingBackground: root.backgroundMode
+      message: deletingBackground
+        ? Commons.I18n.t("imagePicker.deleteTheme").arg(root.nameForPath(root.pendingDeleteBackground))
+        : Commons.I18n.t("imagePicker.deleteTheme").arg(root.pendingDeleteTheme ? root.labelForPath(root.pendingDeleteTheme) : "")
       confirmText: Commons.I18n.t("common.delete")
       background: root.dimColor
       foreground: root.foreground
-      onCanceled: root.cancelDeleteTheme()
-      onConfirmed: root.confirmDeleteTheme()
+      onCanceled: {
+        if (deletingBackground) { root.deleteConfirmOpen = false; root.pendingDeleteBackground = "" }
+        else root.cancelDeleteTheme()
+      }
+      onConfirmed: {
+        if (deletingBackground) root.confirmDeleteBackground()
+        else root.confirmDeleteTheme()
+      }
     }
   }
 }
