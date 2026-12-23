@@ -6,96 +6,30 @@
 
 set -euo pipefail
 
-CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/owe/config.toml"
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/owe/loops.toml"
 
-current_mode() {
-  local line section="" value
-  if [[ -r $CONFIG_FILE ]]; then
-    while IFS= read -r line || [[ -n $line ]]; do
-      line="${line%%#*}"
-      line="${line#"${line%%[![:space:]]*}"}"
-      line="${line%"${line##*[![:space:]]}"}"
-      [[ -n $line ]] || continue
-
-      if [[ $line =~ ^\[([^]]+)\]$ ]]; then
-        section="${BASH_REMATCH[1]}"
-        section="${section#"${section%%[![:space:]]*}"}"
-        section="${section%"${section##*[![:space:]]}"}"
-      elif [[ $section == "loops" && $line =~ ^mode[[:space:]]*=[[:space:]]*[\"\']([^\"\']*)[\"\']$ ]]; then
-        value="${BASH_REMATCH[1]}"
-        if [[ $value =~ ^(on|off|auto)$ ]]; then
-          printf '%s\n' "$value"
-          return 0
-        fi
-      fi
-    done <"$CONFIG_FILE"
-  fi
-  printf 'auto\n'
-}
-
-save_mode() {
-  local mode="$1"
-  local config_dir tmp_file
-  config_dir="$(dirname "$CONFIG_FILE")"
-  mkdir -p "$config_dir"
-  tmp_file="$(mktemp "$config_dir/.config.toml.XXXXXX")"
-
-  if [[ -f $CONFIG_FILE ]]; then
-    local line stripped section="" found_section=0 wrote_mode=0
-    while IFS= read -r line || [[ -n $line ]]; do
-      stripped="${line%%#*}"
-      stripped="${stripped#"${stripped%%[![:space:]]*}"}"
-      stripped="${stripped%"${stripped##*[![:space:]]}"}"
-
-      if [[ $stripped =~ ^\[([^]]+)\]$ ]]; then
-        if [[ $section == "loops" ]] && (( wrote_mode == 0 )); then
-          printf 'mode = "%s"\n' "$mode" >>"$tmp_file"
-          wrote_mode=1
-        fi
-        section="${BASH_REMATCH[1]}"
-        section="${section#"${section%%[![:space:]]*}"}"
-        section="${section%"${section##*[![:space:]]}"}"
-        if [[ $section == "loops" ]]; then
-          found_section=1
-        fi
-        printf '%s\n' "$line" >>"$tmp_file"
-      elif [[ $section == "loops" && $stripped =~ ^mode[[:space:]]*= ]]; then
-        if (( wrote_mode == 0 )); then
-          printf 'mode = "%s"\n' "$mode" >>"$tmp_file"
-          wrote_mode=1
-        fi
-      else
-        printf '%s\n' "$line" >>"$tmp_file"
-      fi
-    done <"$CONFIG_FILE"
-
-    if [[ $section == "loops" ]] && (( wrote_mode == 0 )); then
-      printf 'mode = "%s"\n' "$mode" >>"$tmp_file"
-      wrote_mode=1
-    fi
-
-    if (( found_section == 0 )); then
-      [[ ! -s $tmp_file ]] || printf '\n' >>"$tmp_file"
-      printf '[loops]\nmode = "%s"\n' "$mode" >>"$tmp_file"
-    fi
-  else
-    printf '[loops]\nmode = "%s"\n' "$mode" >"$tmp_file"
-  fi
-
-  mv -f "$tmp_file" "$CONFIG_FILE"
-}
-
-if (( $# == 0 )); then
-  current_mode
-  exit 0
-fi
-
-if (( $# != 1 )) || [[ ! $1 =~ ^(on|off|auto)$ ]]; then
+if (( $# > 1 )); then
   echo "Usage: omarchy-theme-bg-loops [on|off|auto]" >&2
   exit 1
 fi
 
-mode="$1"
-save_mode "$mode"
-
-owe reload-config >/dev/null 2>&1 || true
+case ${1:-} in
+  "")
+    mode=""
+    [[ -r $CONFIG ]] && mode=$(sed -En 's/^mode = "(on|off)"$/\1/p' "$CONFIG")
+    echo "${mode:-auto}"
+    ;;
+  on | off)
+    mkdir -p "$(dirname "$CONFIG")"
+    printf '[loops]\nmode = "%s"\n' "$1" >"$CONFIG"
+    owe reload-config >/dev/null 2>&1 || true
+    ;;
+  auto)
+    rm -f "$CONFIG"
+    owe reload-config >/dev/null 2>&1 || true
+    ;;
+  *)
+    echo "Usage: omarchy-theme-bg-loops [on|off|auto]" >&2
+    exit 1
+    ;;
+esac

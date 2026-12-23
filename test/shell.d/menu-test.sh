@@ -370,8 +370,8 @@ assert(
   fs.rmSync(home, { recursive: true, force: true })
 }
 
-// Background loops default to auto, persist [loops] mode in owe's config.toml
-// without disturbing existing sections, and check the matching row.
+// Background loops default to auto, persist [loops] mode in owe's loops.toml
+// without touching config.toml, and check the matching row.
 {
   const os = require('os')
   const { execFileSync } = require('child_process')
@@ -381,6 +381,7 @@ assert(
   const oweLog = path.join(home, 'owe.log')
   fs.writeFileSync(path.join(stubs, 'owe'), `#!/bin/bash\nprintf '%s\\n' "$*" >>"${oweLog}"\n`, { mode: 0o755 })
   const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), OMARCHY_PATH: root, PATH: `${root}/bin:${stubs}:${process.env.PATH}` }
+  const loopsConfig = path.join(home, '.config/owe/loops.toml')
   const checked = () => ['on', 'off', 'auto'].filter(mode => {
     try {
       execFileSync('bash', ['-c', defaultById[`appearance.background.loops.${mode}`].checked], { env })
@@ -390,24 +391,19 @@ assert(
     }
   })
 
-  assertDeepEqual(checked(), ['auto'], 'menu checks Auto when owe config.toml does not exist yet')
-  fs.mkdirSync(path.join(home, '.config/owe'), { recursive: true })
-  fs.writeFileSync(path.join(home, '.config/owe/config.toml'), '[pause]\nfullscreen = true\n')
-  assertDeepEqual(checked(), ['auto'], 'menu checks Auto when config.toml has no [loops] section')
+  assertDeepEqual(checked(), ['auto'], 'menu checks Auto when owe loops.toml does not exist yet')
 
   execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['off'], { env })
   assertDeepEqual(checked(), ['off'], 'menu checks Off after setting loops off')
-  const savedOff = fs.readFileSync(path.join(home, '.config/owe/config.toml'), 'utf8')
-  assert(savedOff.includes('[pause]\nfullscreen = true\n') && savedOff.includes('[loops]\nmode = "off"\n'), 'saving loops mode preserves other owe config sections')
+  assertEqual(fs.readFileSync(loopsConfig, 'utf8'), '[loops]\nmode = "off"\n', 'setting loops off writes loops.toml')
 
   execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['on'], { env })
   assertDeepEqual(checked(), ['on'], 'menu checks On after setting loops on')
-  const savedOn = fs.readFileSync(path.join(home, '.config/owe/config.toml'), 'utf8')
-  assertEqual((savedOn.match(/\[loops\]/g) || []).length, 1, 'updating loops mode reuses the existing [loops] section')
-  assert(savedOn.includes('mode = "on"\n') && !savedOn.includes('mode = "off"'), 'updating loops mode replaces the previous mode line')
+  assertEqual(fs.readFileSync(loopsConfig, 'utf8'), '[loops]\nmode = "on"\n', 'setting loops on updates loops.toml')
 
   execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['auto'], { env })
   assertDeepEqual(checked(), ['auto'], 'menu checks Auto after setting loops auto')
+  assert(!fs.existsSync(loopsConfig), 'setting loops auto removes loops.toml')
 
   const calls = fs.readFileSync(oweLog, 'utf8').trim().split('\n')
   assertDeepEqual(
