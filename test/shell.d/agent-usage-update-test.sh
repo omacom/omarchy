@@ -261,6 +261,28 @@ PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$R
   fail "a boolean percent must not be treated as a 100% limit"
 pass "stale past-due checks, signed-out records, unset OMARCHY_PATH, and boolean values are handled safely"
 
+# Cursor's on-demand title carries the spend, which keeps moving past the cap,
+# and a raised cap is a setting rather than a reset.
+on_demand_round() {
+  printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"On-demand $%s / $%s","title":"On-demand $%s / $%s Monthly","percent":%s,"resetsAt":"%s","onDemandLimitCents":%s}]}\n' \
+    "$1" "$2" "$1" "$2" "$3" "$later" "${2%.*}00" >"$RESETS/state/omarchy/agents/usage/codex.json"
+  PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+}
+rm -f "$RESETS/state/omarchy/agents/limit-resets.json" "$RESETS/sent"
+on_demand_round 50.00 50.00 1
+on_demand_round 50.25 50.00 1
+on_demand_round 50.40 50.00 1
+on_demand_round 0.00 50.00 0
+[[ $(sent) == "Codex is ready again | On-demand \$50.00 Monthly reset "*" early." ]] ||
+  fail "an on-demand budget that overshot its cap is announced once"
+on_demand_round 50.00 50.00 1
+on_demand_round 50.00 100.00 0.5
+[[ -z $(sent) ]] ||
+  fail "a raised on-demand cap is not announced as a reset" "$(sent)"
+! jq -e '.codex.spent | length > 0' "$RESETS/state/omarchy/agents/limit-resets.json" >/dev/null ||
+  fail "a raised on-demand cap forgets the budget measured against the old one"
+pass "on-demand budgets are followed by their cap, not their spend"
+
 # A model and the general allowance can share the same weekly label.
 for percent in 1 0.01; do
   cat >"$RESETS/state/omarchy/agents/usage/codex.json" <<JSON

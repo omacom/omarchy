@@ -106,6 +106,15 @@ def back(limit: dict[str, Any], due: str, now: dt.datetime) -> bool:
   return when is not None and when <= now
 
 
+# What a window is remembered and announced as. Cursor's on-demand title carries
+# the spend so far, so it goes by its cap instead.
+def name_of(limit: dict[str, Any]) -> str:
+  cap = limit.get("onDemandLimitCents")
+  if is_number(cap) and float(cap) > 0:
+    return f"On-demand ${float(cap) / 100:.2f} Monthly"
+  return str(limit.get("title") or limit["label"])
+
+
 # The policy, no I/O: the remembered state and a fresh record in, the new
 # state and the events to announce out.
 def decide(before: dict[str, Any] | None, record: dict[str, Any], now: dt.datetime) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -114,7 +123,7 @@ def decide(before: dict[str, Any] | None, record: dict[str, Any], now: dt.dateti
   if not limits:
     return before or {}, []
   # Model limits can share the general window's label but have their own title.
-  seen = {str(limit.get("title") or limit["label"]): limit for limit in limits}
+  seen = {name_of(limit): limit for limit in limits}
   # A record that can't name its account is still the same account.
   account = account_of(record) or str((before or {}).get("account") or "")
 
@@ -149,6 +158,9 @@ def decide(before: dict[str, Any] | None, record: dict[str, Any], now: dt.dateti
       continue
     limit = seen.get(label)
     if limit is None:
+      # A changed on-demand cap is a new setting, not a reset.
+      if label.startswith("On-demand ") and any(name.startswith("On-demand ") for name in seen):
+        continue
       # A window missing from the answer is unknown, not reset, until it's due.
       if due_time is None:
         continue
