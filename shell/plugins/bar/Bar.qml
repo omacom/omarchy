@@ -2441,6 +2441,10 @@ Item {
 
     onScreenChanged: scheduleOverflow()
 
+    // A live notch-width change moves the centre sections (CenterSections
+    // already re-fits on this signal); the folded split must follow.
+    onNotchSpanChanged: scheduleOverflow()
+
     color: "transparent"
     surfaceFormat.opaque: false
     WlrLayershell.namespace: "omarchy-bar"
