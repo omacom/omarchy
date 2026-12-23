@@ -211,7 +211,8 @@ BarWidget {
       // A workspace that changes number is only learned by asking too. Every
       // bar shares what Hyprland answers, so one asks after a plain switch.
       var switched = name === "workspacev2" && root.monitor !== null && root.monitor.focused
-      if (switched || name === "moveworkspacev2" || name === "changeworkspaceid") {
+      var windowChanged = name === "openwindow" || name === "closewindow" || name === "movewindowv2"
+      if (switched || windowChanged || name === "moveworkspacev2" || name === "changeworkspaceid") {
         root.syncHyprland()
       }
     }
