@@ -259,6 +259,10 @@ local function block_of_id(id)
   return (id - 1) // SLOTS
 end
 
+local function slot_of_id(id)
+  return (id - 1) % SLOTS + 1
+end
+
 local function identity_of_block(block)
   for identity, owned in pairs(blocks) do
     if owned == block then
@@ -412,6 +416,23 @@ local function append_slot(block)
   end
 
   return nil
+end
+
+local function occupied_slot_bounds(block)
+  local min_slot, max_slot = nil, nil
+  for _, workspace in ipairs(hl.get_workspaces()) do
+    if regular(workspace) and block_of_id(workspace.id) == block and (workspace.windows or 0) > 0 then
+      local slot = slot_of_id(workspace.id)
+      if not min_slot or slot < min_slot then
+        min_slot = slot
+      end
+      if not max_slot or slot > max_slot then
+        max_slot = slot
+      end
+    end
+  end
+
+  return min_slot, max_slot
 end
 
 local function target_monitor(name)
