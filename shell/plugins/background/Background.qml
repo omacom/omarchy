@@ -168,7 +168,7 @@ Item {
     preparedBackgroundTimer.stop()
     lastTransitionPath = path
     // The incoming frame gates the reveal, so its size is read first.
-    requestNativeSize(path)
+    requestNativeSize(path, force)
     requestNativeSize(fromPath || displayedBackground)
     requestNativeSize(finalPath, force)
     currentBackground = finalPath
