@@ -124,13 +124,13 @@ def snapshot(tree: dict, state: dict) -> dict:
   # for a grid, or fewer than two rows: on a tablet, or a phone turned sideways, a list running
   # down the screen is wider than tall too, but takes up most of its height.
   def runs_sideways(i):
-    if "ViewPager" in nodes[i]["class"] or "HorizontalScroll" in nodes[i]["class"]:
-      return True  # however the one page showing is laid out
-    rows = children.get(i, [])
-    if "ScrollView" in nodes[i]["class"]:
-      while len(rows) == 1 and "scrollable" not in nodes[rows[0]]["flags"]:
-        rows = children.get(rows[0], [])  # the one layout a ScrollView keeps its rows in
-    boxes = [(l, t, r, b) for l, t, r, b in (nodes[r]["bounds"] for r in rows) if r > l and b > t]
+    cls = nodes[i]["class"].rsplit(".", 1)[-1]
+    if "ViewPager" in cls or "HorizontalScroll" in cls:
+      return True
+    if cls in ("ScrollView", "NestedScrollView"):
+      return False
+    row_bounds = (nodes[row]["bounds"] for row in children.get(i, []))
+    boxes = [(l, t, r, b) for l, t, r, b in row_bounds if r > l and b > t]
     if len(boxes) > 1:
       below = max(t for l, t, r, b in boxes) >= min(b for l, t, r, b in boxes)
       beside = max(l for l, t, r, b in boxes) >= min(r for l, t, r, b in boxes)

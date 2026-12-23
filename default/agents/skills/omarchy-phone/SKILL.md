@@ -37,7 +37,7 @@ A control keeps its number for as long as it is on screen in the same row, and a
 ```bash
 omarchy phone key back                 # also home, recents, enter, backspace, volumeup, ctrl+a
 omarchy phone key notifications        # pull down the shade; quicksettings for the toggles
-omarchy phone scroll down [<list>]     # the largest list on screen unless one is named; left and right only for a list wider than tall
+omarchy phone scroll down [<list>]     # the largest list in that direction unless one is named
 omarchy phone tap 540 1200 [--long]
 omarchy phone swipe 540 1800 540 600 [--ms 300]
 ```

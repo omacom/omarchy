@@ -344,7 +344,7 @@ for direction, key in (("down", "2:2"), ("right", "2:42")):
   assert rc == 0, err
   assert [c["key"] for c in calls if c["cmd"] == "act"][-1] == key, calls
 
-# A vertical RecyclerView with a single row of side-by-side controls stays vertical.
+# Side-by-side controls in a single row do not make a vertical list horizontal.
 single_row = tree([
   node("2:1", -1, "android.widget.FrameLayout", [0, 0, 1080, 2400]),
   node("2:2", 0, "androidx.recyclerview.widget.RecyclerView", [0, 200, 1080, 2400], flags=["scrollable"], id="com.example.settings:id/settings_list"),
@@ -353,10 +353,12 @@ single_row = tree([
   node("2:5", 2, "android.widget.Button", [580, 220, 1040, 380], text="Save", flags=["clickable"]),
 ])
 screens["now"] = single_row
-rc, out, err = phone("scroll", "down", "settings list", "--no-changes")
-assert rc == 0, err
-rc, out, err = phone("scroll", "right", "settings list", "--no-changes")
-assert rc == 1 and "scrolls up and down" in err, (rc, err)
+for cls in ("androidx.recyclerview.widget.RecyclerView", "android.widget.ScrollView"):
+  single_row["nodes"][1]["class"] = cls
+  rc, out, err = phone("scroll", "down", "settings list", "--no-changes")
+  assert rc == 0, (cls, err)
+  rc, out, err = phone("scroll", "right", "settings list", "--no-changes")
+  assert rc == 1 and "scrolls up and down" in err, (cls, rc, err)
 
 # A list is found by its name even when a button shares it.
 screens["now"] = json.loads(json.dumps(network))
