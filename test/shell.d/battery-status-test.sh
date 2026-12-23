@@ -655,4 +655,22 @@ STUB
 chmod +x "$usage_dir/bin/systemctl"
 s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
+
+# On Intel total_hw_sleep loses 2^32 us on a 2-hour sleep, which the cpuidle counter keeps.
+printf '1000000000\n' >"$usage_dir/cpuidle/low_power_idle_system_residency_us"
+cat >"$usage_dir/bin/systemctl" <<STUB
+#!/bin/bash
+if [[ \$1 == "suspend" ]]; then
+  printf '19000.00 0.00\n' >"$usage_dir/uptime"
+  printf '39000000\n' >"$usage_dir/power/BAT0/energy_now"
+  printf '7225032704\n' >"$usage_dir/suspend_stats/total_hw_sleep"
+  printf '8100000000\n' >"$usage_dir/cpuidle/low_power_idle_system_residency_us"
+  printf '5\n' >"$usage_dir/suspend_stats/success"
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$usage_dir/bin/systemctl"
+wrapped_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
+grep -q 'Deep sleep.*S0ix 99%' <<<"$wrapped_usage_out" || fail "battery-usage reads S0ix residency past a wrapped total_hw_sleep" "$wrapped_usage_out"
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"

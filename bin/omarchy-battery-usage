@@ -681,14 +681,16 @@ if [[ $skip_sleep == "false" ]]; then
     fi
 
     if [[ $sleep_mode == "s2idle" ]]; then
+      # On Intel, total_hw_sleep loses 2^32 us (71.6 min) at a time in a long
+      # sleep, so take the larger of the counters that fit within the sleep.
       hw_us=""
       for candidate in \
         "$([[ -n $pre_total_hw_sleep_us && -n $post_total_hw_sleep_us ]] && printf '%s' "$(( post_total_hw_sleep_us - pre_total_hw_sleep_us ))")" \
         "$([[ -n $pre_lpi_us && -n $post_lpi_us ]] && printf '%s' "$(( post_lpi_us - pre_lpi_us ))")"; do
         [[ $candidate =~ ^[0-9]+$ ]] || continue
-        if awk -v hw="$candidate" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
+        if (( candidate >= ${hw_us:-0} )) &&
+          awk -v hw="$candidate" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
           hw_us=$candidate
-          break
         fi
       done
       if [[ -n $hw_us ]]; then
