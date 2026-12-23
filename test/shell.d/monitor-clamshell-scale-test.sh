@@ -38,11 +38,6 @@ else
 fi
 SH
 
-cat >"$stub_bin/omarchy-hyprland-monitor-internal" <<'SH'
-#!/bin/bash
-exit 0
-SH
-
 cat >"$stub_bin/omarchy-hyprland-monitor-internal-mirror" <<'SH'
 #!/bin/bash
 exit 0
@@ -55,6 +50,7 @@ SH
 
 cat >"$stub_bin/omarchy-hyprland-monitor-external-active" <<'SH'
 #!/bin/bash
+[[ ${OMARCHY_TEST_EXTERNAL_ACTIVE:-false} == "unknown" ]] && exit 2
 [[ ${OMARCHY_TEST_EXTERNAL_ACTIVE:-false} == "true" ]]
 SH
 
@@ -265,6 +261,21 @@ OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_T
 OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=HEADLESS-1 \
   expect_sync "clamshell recovery leaves a panel-disabled display off while a headless output is enabled" off - \
   'scale = 1.25' '!disabled = false' <<<"$internal_config"
+
+# Super+Ctrl+Delete saves a manual choice. An unanswered query during a
+# modeset must neither erase it nor re-enable the panel through scale sync.
+manual="$state_dir/internal-monitor-disable.lua"
+echo saved >"$manual"
+: >"$eval_log"
+for state in unknown true; do
+  OMARCHY_TEST_EXTERNAL_ACTIVE=$state OMARCHY_TEST_INTERNAL_DISABLED=true run_clamshell
+  [[ -f $manual && $(<"$manual") == "saved" && ! -s $eval_log ]] ||
+    fail "manual panel disable survives external state $state without a wake or modeset" "$(<"$eval_log")"
+done
+OMARCHY_TEST_OTHER_OUTPUT=FALLBACK OMARCHY_TEST_INTERNAL_DISABLED=true run_clamshell
+[[ ! -f $manual ]] && grep -Fq 'dispatch hl.dsp.dpms({ action = "enable" })' "$eval_log" ||
+  fail "a confirmed unplug clears manual disable and wakes the display" "$(<"$eval_log")"
+pass "manual panel recovery waits for a confirmed unplug"
 
 # The display panel's choices for the panel win over monitors.lua, as
 # default/hypr/monitor-settings.lua applies them over it, so a scale chosen
