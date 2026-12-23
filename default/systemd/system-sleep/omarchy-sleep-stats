@@ -30,7 +30,7 @@ read_int() {
 }
 
 read_uptime_us() {
-  local line first
+  local first
   { read -r first _ <"$uptime_path"; } 2>/dev/null || return 1
   awk -v t="$first" 'BEGIN { if (t + 0 <= 0) exit 1; printf "%.0f\n", t * 1000000 }'
 }
@@ -111,7 +111,7 @@ read_sleep_mode() {
 # multiply µAh by voltage_min_design (µV) rather than instantaneous voltage_now
 # because open-circuit voltage recovery during sleep would skew or invert drain.
 read_battery_energy() {
-  local supply now_uwh=0 full_uwh=0 count=0
+  local supply now_uwh=0 full_uwh=0 batteries=""
   local e_now e_full c_now c_full v_design
 
   for supply in "$power_supply_path"/*; do
@@ -126,19 +126,22 @@ read_battery_energy() {
     if e_now=$(read_int "$supply/energy_now") && e_full=$(read_int "$supply/energy_full") && (( e_full > 0 )); then
       (( now_uwh += e_now ))
       (( full_uwh += e_full ))
-      (( count++ ))
     elif c_now=$(read_int "$supply/charge_now") && c_full=$(read_int "$supply/charge_full") && (( c_full > 0 )); then
       v_design=$(read_int "$supply/voltage_min_design" || read_int "$supply/voltage_now" || true)
-      if [[ -n ${v_design:-} ]] && (( v_design > 0 )); then
-        (( now_uwh += (c_now * v_design) / 1000000 ))
-        (( full_uwh += (c_full * v_design) / 1000000 ))
-        (( count++ ))
-      fi
+      (( v_design > 0 )) || continue
+      (( now_uwh += (c_now * v_design) / 1000000 ))
+      (( full_uwh += (c_full * v_design) / 1000000 ))
+    else
+      continue
     fi
+
+    # Track only supplies that contributed to the total. Quote names so the
+    # pre-sleep record stays one tab-separated field even for unusual names.
+    printf -v batteries '%s%q/' "$batteries" "${supply##*/}"
   done
 
-  (( count > 0 && full_uwh > 0 )) || return 1
-  printf '%s\t%s\n' "$now_uwh" "$full_uwh"
+  (( full_uwh > 0 )) || return 1
+  printf '%s\t%s\t%s\n' "$now_uwh" "$full_uwh" "$batteries"
 }
 
 read_lpi_us() {
@@ -167,8 +170,9 @@ atomic_write() {
 }
 
 if [[ $action == "pre" ]]; then
+  rm -f "$pre_file"
   energy=$(read_battery_energy) || exit 0
-  IFS=$'\t' read -r now_uwh full_uwh <<<"$energy"
+  IFS=$'\t' read -r now_uwh full_uwh batteries <<<"$energy"
   uptime_us=$(read_uptime_us) || exit 0
   ac_online=$(read_ac_online)
   mode=$(read_sleep_mode)
@@ -179,6 +183,7 @@ if [[ $action == "pre" ]]; then
 uptime_us	$uptime_us
 now_uwh	$now_uwh
 full_uwh	$full_uwh
+batteries	$batteries
 ac_online	$ac_online
 mode	$mode
 lpi_us	$lpi_us
@@ -189,6 +194,7 @@ fi
 
 if [[ $action == "post" ]]; then
   [[ -r $pre_file ]] || exit 0
+  pre_batteries=""
 
   pre_uptime_us="" pre_now_uwh="" pre_full_uwh="" pre_ac="0" pre_mode="" pre_lpi_us="" pre_pmc_us=""
   while IFS=$'\t' read -r key val; do
@@ -196,6 +202,7 @@ if [[ $action == "post" ]]; then
       uptime_us) pre_uptime_us=$val ;;
       now_uwh) pre_now_uwh=$val ;;
       full_uwh) pre_full_uwh=$val ;;
+      batteries) pre_batteries=$val ;;
       ac_online) pre_ac=$val ;;
       mode) pre_mode=$val ;;
       lpi_us) pre_lpi_us=$val ;;
@@ -206,7 +213,9 @@ if [[ $action == "post" ]]; then
 
   [[ -n $pre_uptime_us && -n $pre_now_uwh && -n $pre_full_uwh ]] || exit 0
   energy=$(read_battery_energy) || exit 0
-  IFS=$'\t' read -r post_now_uwh post_full_uwh <<<"$energy"
+  IFS=$'\t' read -r post_now_uwh _ post_batteries <<<"$energy"
+  # Losing a battery or its reading during sleep looks like a large discharge.
+  [[ $post_batteries == "$pre_batteries" ]] || exit 0
   post_uptime_us=$(read_uptime_us) || exit 0
   post_ac=$(read_ac_online)
   post_lpi_us=$(read_lpi_us)
