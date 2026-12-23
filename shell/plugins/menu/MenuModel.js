@@ -77,6 +77,76 @@ function readMenuJsonc(raw) {
   return out
 }
 
+function readOrganization(raw) {
+  var parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch (e) {
+    return null
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
+  if ((parsed.pinned !== undefined && !Array.isArray(parsed.pinned)) ||
+      (parsed.hidden !== undefined && !Array.isArray(parsed.hidden))) return null
+
+  function ids(values) {
+    return (values || []).filter(function(id, index, all) {
+      return typeof id === "string" && id !== "" && all.indexOf(id) === index
+    })
+  }
+  var hidden = ids(parsed.hidden)
+  return {
+    pinned: ids(parsed.pinned).filter(function(id) { return hidden.indexOf(id) < 0 }),
+    hidden: hidden
+  }
+}
+
+function organize(prefs, id, op) {
+  var pinned = prefs.pinned
+  var hidden = prefs.hidden
+  var pinIndex = pinned.indexOf(id)
+  var hiddenIndex = hidden.indexOf(id)
+  if (!id) return prefs
+
+  if (op === "pin") {
+    if (hiddenIndex >= 0)
+      return { pinned: pinned, hidden: hidden.filter(function(value) { return value !== id }) }
+    if (pinIndex >= 0)
+      return { pinned: pinned.filter(function(value) { return value !== id }), hidden: hidden }
+    return { pinned: pinned.concat([id]), hidden: hidden }
+  }
+  if (op === "hide") {
+    if (hiddenIndex >= 0)
+      return { pinned: pinned, hidden: hidden.filter(function(value) { return value !== id }) }
+    return { pinned: pinned.filter(function(value) { return value !== id }), hidden: hidden.concat([id]) }
+  }
+  if (op === "up" || op === "down") {
+    var next = pinIndex + (op === "up" ? -1 : 1)
+    if (pinIndex < 0 || next < 0 || next >= pinned.length) return prefs
+    var reordered = pinned.slice()
+    reordered[pinIndex] = reordered[next]
+    reordered[next] = id
+    return { pinned: reordered, hidden: hidden }
+  }
+  return prefs
+}
+
+function isHidden(items, prefs, id) {
+  var hidden = prefs.hidden
+  if (!hidden.length) return false
+  // A link opens its target directly. Check both paths, without building a
+  // set for every search candidate on every keystroke.
+  var entry = item(items, id)
+  var target = entry && entry.kind === "link" ? entry.target : ""
+  for (var depth = 0; depth < 32 && (id || target); depth++) {
+    if (hidden.indexOf(id) >= 0 || (target && hidden.indexOf(target) >= 0)) return true
+    var destination = target ? item(items, target) : null
+    target = destination && destination.parent
+    id = entry && entry.parent
+    entry = id ? item(items, id) : null
+  }
+  return false
+}
+
 // The rows a watched menu file leaves after a read. An update, a checkout or
 // an editor's save can be read mid-write, and that read must not replace good
 // rows with nothing, so it keeps the previous ones until a later read finds
@@ -315,9 +385,10 @@ function altVariantIds(items, itemOrder) {
   return ids
 }
 
-function isVisible(items, itemOrder, whenResults, entry, depth) {
+function isVisible(items, itemOrder, whenResults, entry, organization, depth) {
   if (!entry) return false
   if (entry.when && whenResults && whenResults[entry.id] === false) return false
+  if (organization && isHidden(items, organization, entry.id)) return false
   if (entry.kind !== "menu" && entry.kind !== "link") return true
   if (entry.provider) return true
 
@@ -328,7 +399,7 @@ function isVisible(items, itemOrder, whenResults, entry, depth) {
   var order = Array.isArray(itemOrder) ? itemOrder : []
   for (var i = 0; i < order.length; i++) {
     var child = item(items, order[i])
-    if (child && child.parent === target && isVisible(items, itemOrder, whenResults, child, guard + 1)) return true
+    if (child && child.parent === target && isVisible(items, itemOrder, whenResults, child, organization, guard + 1)) return true
   }
 
   return false
@@ -337,8 +408,8 @@ function isVisible(items, itemOrder, whenResults, entry, depth) {
 // A `disabled:` row stays listed but goes dim and unselectable. The
 // Install submenus use it so software already on the machine reads as
 // installed rather than disappearing from the list it was installed from.
-function isDisabled(disabledResults, entry) {
-  if (!entry || !entry.disabled) return false
+function isDisabled(disabledResults, entry, organizing) {
+  if (organizing || !entry || !entry.disabled) return false
   return !!(disabledResults && disabledResults[entry.id])
 }
 
@@ -451,11 +522,11 @@ function searchScore(items, entry, query) {
   return score * 10000000 + depthFor(items, entry.id) * 100000 + (opensMenu ? 0 : 50000) + entry.order
 }
 
-function displayRow(items, itemOrder, checkedResults, disabledResults, entry, detail, score, section) {
+function displayRow(items, itemOrder, checkedResults, disabledResults, entry, detail, score, section, organizing) {
   var target = entry.kind === "link" ? entry.target : entry.id
   return {
     itemId: entry.id,
-    disabled: isDisabled(disabledResults, entry),
+    disabled: isDisabled(disabledResults, entry, organizing),
     kind: entry.kind,
     icon: entry.icon,
     iconFont: entry.iconFont || "",
@@ -787,6 +858,9 @@ if (typeof module !== "undefined") {
     normalizeAliases: normalizeAliases,
     normalizeItem: normalizeItem,
     parseMenuJsonc: parseMenuJsonc,
+    readOrganization: readOrganization,
+    organize: organize,
+    isHidden: isHidden,
     keepMenuRows: keepMenuRows,
     mergeMenuSources: mergeMenuSources,
     mergeAppRows: mergeAppRows,
