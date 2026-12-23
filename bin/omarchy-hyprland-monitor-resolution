@@ -23,6 +23,24 @@ clean_scale() {
     }'
 }
 
+# Return 0 when the monitor is currently running at the requested mode
+# (WIDTHxHEIGHT@RATE), matching the rate within 0.01 Hz.
+mode_is_active() {
+  local name="$1" mode="$2"
+  local want_size="${mode%@*}" want_rate="${mode#*@}"
+  local want_w="${want_size%x*}" want_h="${want_size#*x}"
+
+  hyprctl monitors -j | jq -e \
+    --arg name "$name" \
+    --argjson w "$want_w" \
+    --argjson h "$want_h" \
+    --argjson rate "$want_rate" \
+    '.[] | select(.name == $name)
+         | .width == $w and .height == $h
+           and (((.refreshRate | tonumber) - $rate) | fabs) < 0.05' \
+    >/dev/null 2>&1
+}
+
 if [[ ${1:-} == "--monitor" ]]; then
   if [[ -z ${2:-} ]]; then
     usage >&2
