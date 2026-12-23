@@ -73,6 +73,9 @@ ShellRoot {
       fakeBar.activePopout = null
       fakeBar.activePopout = { id: "omarchy.agents" }
       root.check(!root.library.launchOsdOpen && root.hidden.indexOf("omarchy.osd") >= 0, "a bar panel opening takes down a launch OSD already on screen")
+
+      root.library.loadDesktopEntryScan("no-startup-notify\tquiet-app\n")
+      root.check(root.library.skipsLaunchFeedback("quiet-app") && root.library.skipsLaunchFeedback("quiet-app.desktop") && !root.library.skipsLaunchFeedback("Agent"), "StartupNotify=false entries opt out of launch feedback by desktop ID")
       root.finish()
     }
   }
