@@ -128,6 +128,25 @@ auth required pam_unix.so
 `),
   'polkit reports no fingerprint when pam_fprintd is absent'
 )
+assertEqual(
+  polkit.fingerprintMaxTriesFromPamConfig('auth sufficient pam_fprintd.so max-tries=5 timeout=10'),
+  5,
+  'polkit reads max-tries from the pam_fprintd line'
+)
+assertEqual(
+  polkit.fingerprintMaxTriesFromPamConfig(`
+auth [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
+auth sufficient pam_fprintd.so timeout=10
+auth required pam_unix.so
+`),
+  3,
+  'polkit defaults max-tries to 3 when omitted'
+)
+assertEqual(
+  polkit.fingerprintMaxTriesFromPamConfig('auth required pam_unix.so'),
+  3,
+  'polkit defaults max-tries to 3 when pam_fprintd is absent'
+)
 
 // Auth completion, drive unlock completion, and Escape must drop the
 // exclusive-focus overlay immediately instead of holding it behind a timer.
@@ -172,10 +191,19 @@ const makeScope = () => {
     findRequester: () => {},
     currentPrompt: 'Password:',
     currentSupplementary: '',
+    supplementaryIsError: false,
     responseRequired: true,
     responseVisible: false,
     failed: false,
     errorFlash: false,
+    fingerprintMode: false,
+    fingerprintMismatch: false,
+    fingerprintFeedbackVisible: false,
+    fingerprintConfigured: false,
+    fingerprintMaxTries: 3,
+    fingerprintFailedAttempts: 0,
+    fingerprintFeedbackTimer: { stop: () => {}, restart: () => {} },
+    shakeAnimation: { restart: () => {} },
     passwordInput: { text: 'secret' },
     I18n: { t: key => key === 'polkit.unlockDrive' ? 'Unlock %1' : key },
     refreshLidState: () => {},
@@ -198,6 +226,8 @@ const makeScope = () => {
     extractFn('dismissPolkit', false),
     extractFn('beginFlow'),
     extractFn('cancelRequest'),
+    extractFn('triggerFingerprintMismatch', false),
+    extractFn('handleSupplementaryMessage', false),
     succeededBody,
     cancelledBody,
     `function onAgentActiveChanged(isActive) { ${activeHandler} }`,
@@ -288,6 +318,33 @@ const makeScope = () => {
   s.cancelRevealed = true
   s.beginFlow()
   assertEqual(s.cancelRevealed, false, 'preempting an active drive prompt with polkit resets cancelRevealed')
+}
+{
+  // Fingerprint mismatches stay in fingerprint mode, flash error feedback,
+  // count failed attempts, and reset cleanly for the next prompt.
+  const s = makeScope()
+  let feedbackTimerRestarts = 0
+  let shakeRestarts = 0
+  s.fingerprintMode = true
+  s.responseRequired = false
+  s.fingerprintFeedbackTimer = { stop: () => {}, restart: () => { feedbackTimerRestarts += 1 } }
+  s.shakeAnimation = { restart: () => { shakeRestarts += 1 } }
+  s.polkitAgent.flow.supplementaryMessage = 'Failed to match fingerprint'
+  s.polkitAgent.flow.supplementaryIsError = true
+  s.syncFromFlow()
+  s.handleSupplementaryMessage()
+  assertEqual(s.fingerprintMismatch, true, 'fingerprint error sets fingerprintMismatch')
+  assertEqual(s.fingerprintFeedbackVisible, true, 'fingerprint error shows supplementary feedback')
+  assertEqual(s.errorFlash, false, 'fingerprint error does not set errorFlash or leave fingerprintMode')
+  assertEqual(s.fingerprintFailedAttempts, 1, 'fingerprint error increments failed attempt count')
+  assertEqual(feedbackTimerRestarts, 1, 'fingerprint error restarts feedback timer')
+  assertEqual(shakeRestarts, 1, 'fingerprint error shakes the card')
+
+  s.resetSnapshot()
+  assertEqual(s.fingerprintMismatch, false, 'resetSnapshot clears fingerprintMismatch')
+  assertEqual(s.fingerprintFeedbackVisible, false, 'resetSnapshot clears fingerprintFeedbackVisible')
+  assertEqual(s.supplementaryIsError, false, 'resetSnapshot clears supplementaryIsError')
+  assertEqual(s.fingerprintFailedAttempts, 0, 'resetSnapshot resets failed attempt count')
 }
 JS
 
