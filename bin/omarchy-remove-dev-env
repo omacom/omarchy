@@ -97,6 +97,10 @@ java)
   ;;
 dotnet)
   echo -e "Removing .NET...\n"
+  dotnet_root="${MISE_DATA_DIR:-$HOME/.local/share/mise}/dotnet-root"
+  if [[ -d $dotnet_root && ! -x $dotnet_root/dotnet ]]; then
+    echo "Warning: $dotnet_root is missing its dotnet binary; run 'omarchy-install-dev-env dotnet' if you need to repair it." >&2
+  fi
   mise uninstall dotnet --all
   mise rm -g dotnet
   ;;
