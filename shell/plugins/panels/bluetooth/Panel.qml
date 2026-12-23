@@ -479,7 +479,9 @@ Panel {
   onVisibleSectionsChanged: Qt.callLater(refreshDeviceCursor)
   onDiscoveredRowsChanged: Qt.callLater(refreshDeviceCursor)
 
-  visible: adapter !== null
+  // Stay visible when defaultAdapter is null (e.g. org.bluez restarted while
+  // the shell initialized) so the panel shows its unavailable state instead of
+  // silently disappearing from the bar.
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
