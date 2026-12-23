@@ -1013,7 +1013,8 @@ configure_region() {
   while IFS='=' read -r key value; do
     [[ $key == "REGION" ]] && fallback=$value
   done <"$defaults"
-  [[ $fallback == "global" || $fallback =~ ^[a-z]{2}$ ]] || return 0
+  # A bracket range follows the locale's collation, not ASCII; compare in C.
+  [[ $fallback == "global" ]] || (LC_ALL=C; [[ $fallback =~ ^[a-z]{2}$ ]]) || return 0
   region=$fallback
   for profile in "$OMARCHY_PATH"/default/regions/*/; do
     [[ -r $profile/timezones ]] && grep -qxF -- "$timezone" "$profile/timezones" && region=$(basename "$profile")

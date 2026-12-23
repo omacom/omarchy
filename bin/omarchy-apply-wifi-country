@@ -15,7 +15,8 @@ timezone=$(readlink /etc/localtime) || exit 0
 timezone=${timezone#*/usr/share/zoneinfo/}
 [[ $timezone != "UTC" && $timezone != Etc/* ]] || exit 0
 country=$(awk -v zone="$timezone" '$3 == zone { print $1; exit }' /usr/share/zoneinfo/zone.tab)
-[[ $country =~ ^[A-Z]{2}$ ]] || exit 0
+# A bracket range follows the locale's collation, not ASCII; compare in C.
+(LC_ALL=C; [[ $country =~ ^[A-Z]{2}$ ]]) || exit 0
 
 conf=/etc/conf.d/wireless-regdom
 marker='# Omarchy time zone'

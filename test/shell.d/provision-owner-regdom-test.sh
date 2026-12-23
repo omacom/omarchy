@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/fixtures/locale-test.sh"
 
 tmp=$(cd -- "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
@@ -136,3 +137,15 @@ sed -i 's/^#WIRELESS_REGDOM="DE"/WIRELESS_REGDOM="DE"/' "$conf"
 [[ $(regdom_lines) == $'WIRELESS_REGDOM="DK"\nWIRELESS_REGDOM="DE"' && $(<"$calls") == $'iw reg set DE\niw reg set DE' ]] ||
   fail "uncommenting a country overrides the automatic one" "$(cat "$conf" "$calls")"
 pass "uncommenting an Arch country entry overrides the automatic one"
+
+# IT contains an ASCII letter missing from [A-Z] under Turkish collation.
+if turkish_locale "$tmp/locales"; then
+  fresh_root
+  ln -sfn ../usr/share/zoneinfo/Europe/Rome "$root/etc/localtime"
+  in_turkish bash "$ROOT/install/hardware/set-wireless-regdom.sh"
+  [[ $(regdom_lines) == 'WIRELESS_REGDOM="IT"' ]] || fail "a Turkish-locale install persists Italy's regulatory country" "$(cat "$conf")"
+  [[ ! -s $calls ]] || fail "a Turkish-locale install leaves the radios alone" "$(cat "$calls")"
+  pass "a Turkish-locale install persists Italy's regulatory country for boot"
+else
+  skip "no tr_TR.UTF-8 locale that misses i in [a-z] can be built here; skipping the Wi-Fi country locale check"
+fi
