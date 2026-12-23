@@ -131,9 +131,9 @@ local order = 0
 
 -- The description prefix a rule output names, trimmed as Hyprland trims it.
 local function desc_prefix(output)
-  local prefix = output:match("^desc:(.*)$")
-  if prefix then
-    return prefix:match("^%s*(.-)%s*$")
+  local prefix = output:match("^desc:%s*(.-)%s*$")
+  if prefix ~= nil and prefix ~= "" then
+    return prefix
   end
 end
 
@@ -142,11 +142,44 @@ local function describes(prefix, monitor)
   return description:sub(1, #prefix) == prefix
 end
 
+-- Keep generated panel copies separate from user rules and from one another:
+-- Hyprland merges hl.monitor calls with the exact same output string, while
+-- trimming whitespace around the description after "desc:" when matching
+-- (CMonitor::matchesStaticSelector, src/output/Monitor.cpp:1149). User desc:
+-- rules get one extra leading space, and each generated copy uses the panel's
+-- trimmed description with no leading space and a per-source trailing-space
+-- slot (0 for catch-all, 1+ per desc: output). When wide-gamut.lua wraps below,
+-- it shifts every desc: rule it receives by one more leading space, keeping its
+-- own copies (0 spaces), panel-defaults copies (1 space) and user desc: rules
+-- (2+ spaces) disjoint as well.
+local function user_output(output)
+  if output:match("^desc:") then
+    return "desc: " .. output:sub(6)
+  end
+  return output
+end
+
+local function copy_output(found, slot)
+  local description = (found.description or ""):match("^%s*(.-)%s*$")
+  if description ~= "" then
+    return "desc:" .. description .. string.rep(" ", slot)
+  end
+  return found.name
+end
+
 -- Settings chosen in the config, by key, then by rule output: a port,
--- "desc:<prefix>" or "", each with the order it was chosen in.
+-- "desc:<...>" or "", each with the order it was chosen in.
 local chosen = {}
 for key in pairs(KEYS) do
   chosen[key] = {}
+end
+
+local function record_chosen(output, rule)
+  for key in pairs(KEYS) do
+    if rule[key] ~= nil then
+      chosen[key][output] = { value = rule[key], order = order }
+    end
+  end
 end
 
 local function chosen_for(key, output, monitor)
@@ -177,6 +210,14 @@ local function copy(rule)
   return result
 end
 
+local function merge(target, source, skip_keys)
+  for key, value in pairs(source) do
+    if not (skip_keys and skip_keys[key]) then
+      target[key] = value
+    end
+  end
+end
+
 -- The panel's settings a rule leaves out, from the config's choices or else
 -- the platform's.
 local function fill(rule, output, monitor, settings)
@@ -193,9 +234,10 @@ local function fill(rule, output, monitor, settings)
 end
 
 local monitor = hl.monitor
-local catch_all = nil -- the latest rule for every monitor, without the panel keys
-local rules = {} -- the latest rule naming each port, as given, with its order
-local desc_rules = {} -- the rules naming a description prefix, latest last, as given
+local catch_all = nil -- merged rule for every monitor, without the panel keys
+local rules = {} -- merged rule naming each port, with its order
+local desc_rules = {} -- merged rules naming a description, latest last, each with a copy slot
+local next_slot = 0
 local given = {} -- ports whose panel got its settings
 
 -- The latest rule naming a monitor by its description, if any.
@@ -216,50 +258,43 @@ local function give(found)
   end
 
   local by_port, by_desc = rules[found.name], desc_rule_for(found)
-  local base = catch_all
+  local base, target = catch_all, nil
   if by_port and (not by_desc or by_port.order > by_desc.order) then
-    base = by_port.rule
+    base, target = by_port.rule, found.name
   elseif by_desc then
-    base = by_desc.rule
+    base, target = by_desc.rule, copy_output(found, by_desc.slot)
+  elseif catch_all then
+    target = copy_output(found, 0)
   end
   if not base then
     return
   end
 
   local rule = copy(base)
-  rule.output = found.name
+  rule.output = target
   fill(rule, found.name, found, settings)
   given[found.name] = true
   monitor(rule)
 end
 
 hl.monitor = function(rule)
-  if type(rule) ~= "table" then
+  if type(rule) ~= "table" or type(rule.output) ~= "string" then
     return monitor(rule)
   end
 
-  local output = rule.output or ""
+  local output = rule.output
   local prefix = desc_prefix(output)
-  if prefix then
-    output = "desc:" .. prefix
-  end
 
   order = order + 1
-  for key in pairs(KEYS) do
-    if rule[key] ~= nil then
-      chosen[key][output] = { value = rule[key], order = order }
-    end
-  end
 
   -- Every monitor: the panels follow it, with the settings chosen there if any.
   if output == "" then
-    catch_all = copy(rule)
-    for key in pairs(KEYS) do
-      catch_all[key] = nil
-    end
+    record_chosen("", rule)
+    catch_all = catch_all or {}
+    merge(catch_all, rule, KEYS)
     local result = monitor(rule)
     for _, found in ipairs(hl.get_monitors()) do
-      if not rules[found.name] then
+      if not rules[found.name] and not desc_rule_for(found) then
         given[found.name] = nil
         give(found)
       end
@@ -272,13 +307,25 @@ hl.monitor = function(rule)
   -- match external displays as well, so it goes on unchanged and the panel
   -- gets its own rule after it, as with the catch-all.
   if prefix then
-    for i = #desc_rules, 1, -1 do
-      if desc_rules[i].prefix == prefix then
-        table.remove(desc_rules, i)
+    local entry = nil
+    for i, earlier in ipairs(desc_rules) do
+      if earlier.output == output then
+        entry = table.remove(desc_rules, i)
+        break
       end
     end
-    desc_rules[#desc_rules + 1] = { prefix = prefix, rule = copy(rule), order = order }
-    local result = monitor(rule)
+    if not entry then
+      next_slot = next_slot + 1
+      entry = { output = output, prefix = prefix, slot = next_slot, rule = {} }
+    end
+    merge(entry.rule, rule)
+    entry.order = order
+    desc_rules[#desc_rules + 1] = entry
+    record_chosen(output, entry.rule)
+
+    local sent = copy(rule)
+    sent.output = user_output(output)
+    local result = monitor(sent)
     for _, found in ipairs(hl.get_monitors()) do
       if describes(prefix, found) then
         given[found.name] = nil
@@ -288,12 +335,22 @@ hl.monitor = function(rule)
     return result
   end
 
-  rules[output] = { rule = copy(rule), order = order }
+  local entry = rules[output]
+  if not entry then
+    entry = { rule = {} }
+    rules[output] = entry
+  end
+  merge(entry.rule, rule)
+  entry.order = order
+  record_chosen(output, entry.rule)
+
   local found = find_monitor(output)
   local settings = panel_settings(found)
   if settings then
-    fill(rule, output, found, settings)
+    local sent = copy(rule)
+    fill(sent, output, found, settings)
     given[output] = true
+    return monitor(sent)
   end
   return monitor(rule)
 end
