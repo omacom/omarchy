@@ -855,12 +855,22 @@ Item {
       if (slept && root.lockRequested && root.fingerprintPaused) {
         stop()
         root.fingerprintSleptWhilePaused = true
-        // A panel blanked before the sleep stays dark through the resume, and
-        // opening the lid is no input that would light it.
-        root.runWake(idleBlankTimer.resumeMs)
+        // Defer the wake slightly so VT switch and DRM session activation finish
+        // after user space thaws; firing too early can be rejected as Session inactive
+        // and leave Hyprland reporting dpmsStatus=true while the panel stays dark.
+        resumeWakeTimer.restart()
       } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
         stop()
       }
+    }
+  }
+
+  Timer {
+    id: resumeWakeTimer
+    interval: 1500
+    repeat: false
+    onTriggered: {
+      if (root.lockRequested) root.runWake(idleBlankTimer.resumeMs)
     }
   }
 
