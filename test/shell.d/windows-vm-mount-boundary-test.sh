@@ -285,7 +285,7 @@ EOF
       *windowsVm.ramHeader*) echo 4G ;;
       *windowsVm.coresHeader*) echo 2 ;;
       *windowsVm.diskHeader*) echo 64G ;;
-      *'windowsVm.domainJoinConfirm'*) return 0 ;;
+      *'windowsVm.domainJoinConfirm'*) echo "$*" >>"$test_home/gum-calls"; return 0 ;;
       *'windowsVm.domainHeader'*) echo "$test_domain" ;;
       *'windowsVm.domainOuHeader'*) : ;;
       *'windowsVm.domainUsernameHeader'*)
@@ -325,6 +325,10 @@ EOF
         fail "wizard did not distinguish DNS case from a different domain"
       [[ ! -e $test_home/unexpected ]] || fail "wizard fixture escaped its expected prompts or isolation"
     done
+    # Enter at the domain confirm must mean No (skip the optional domain),
+    # not Yes into an empty FQDN that cancels the whole installation.
+    grep -F "windowsVm.domainJoinConfirm" "$test_home/gum-calls" | grep -Fq -- "--default=false" ||
+      fail "domain confirm defaults to No so Enter skips the domain instead of cancelling" "$(cat "$test_home/gum-calls")"
   )
   pass "domain wizard accepts matching UPN suffixes in either case and retries a different domain"
 
