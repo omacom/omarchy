@@ -104,6 +104,36 @@ grep -qF -- " --window-size=800,600" "$dispatch" ||
   fail "launcher forwards an unrelated argument byte-for-byte" "$(cat "$dispatch")"
 pass "launcher forwards unrelated arguments unchanged"
 
+# A launch pinned to its own profile directory is not the session-wide case
+# this guard exists for, and two callers depend on it: the recipe in
+# manual/19-web-apps.md for keeping work sign-ins separate, and
+# omarchy-network-captive-portal, which signs in inside a throwaway profile.
+# Refusing --user-data-dir stopped both before they opened a window.
+launch https://teams.cloud.microsoft/ --user-data-dir=/tmp/work-browser-profile ||
+  fail "launcher forwards the manual's work-profile launcher" "$(cat "$test_dir/err")"
+grep -qF -- "--user-data-dir=/tmp/work-browser-profile" "$dispatch" ||
+  fail "launcher forwards --user-data-dir unchanged" "$(cat "$dispatch")"
+pass "launcher forwards a launch pinned to its own profile"
+
+# The captive portal's whole argument list, as bin/omarchy-network-captive-portal
+# sends it: every one of these has to reach the browser.
+portal_profile="$test_dir/portal-profile"
+launch "http://portal.example" \
+  "--user-data-dir=$portal_profile" \
+  --no-proxy-server \
+  --disable-extensions \
+  --no-first-run \
+  --no-default-browser-check \
+  --password-store=basic \
+  --disable-features=HttpsUpgrades ||
+  fail "launcher forwards the captive-portal launch" "$(cat "$test_dir/err")"
+for portal_arg in "--user-data-dir=$portal_profile" --no-proxy-server --disable-extensions \
+  --no-first-run --no-default-browser-check --password-store=basic --disable-features=HttpsUpgrades; do
+  grep -qF -- "$portal_arg" "$dispatch" ||
+    fail "launcher forwards the captive portal's $portal_arg" "$(cat "$dispatch")"
+done
+pass "launcher forwards the captive portal's isolated-profile launch"
+
 # What was forwarded reached the browser the fixture resolved, so the
 # assertions above are about this test's launcher, not this machine's.
 grep -qF -- "/fake/bin/chromium" "$dispatch" ||
@@ -209,3 +239,16 @@ else
     pass "migration preserves an ACL on the shortcut"
   fi
 fi
+
+# The installer's shortcut is writable, but a user or a deployment may have made
+# theirs read-only. Copying the mode onto the stage before writing it made the
+# stage read-only too, and the repair failed on a file it was meant to fix.
+write_desktop
+chmod 0444 "$desktop"
+HOME="$test_dir/home" bash "$migration" >/dev/null 2>&1
+grep -qxF "Exec=omarchy-launch-webapp https://localhost:47990" "$desktop" ||
+  fail "migration repairs a read-only shortcut" "$(cat "$desktop")"
+[[ $(stat -c %a "$desktop") == 444 ]] ||
+  fail "migration leaves a read-only shortcut read-only" "$(stat -c %a "$desktop")"
+pass "migration repairs a read-only shortcut and keeps it read-only"
+chmod 0755 "$desktop"

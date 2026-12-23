@@ -27,11 +27,17 @@ for arg in "${@:2}"; do
   switch=${switch#-}
   switch=${switch%%=*}
 
+  # --user-data-dir is deliberately not in this list. It is the one flag here
+  # that works against the contamination the rest cause: a launch pinned to its
+  # own profile directory is not the singleton that would carry flags into
+  # ordinary browsing. It is also how omarchy-network-captive-portal opens a
+  # sign-in page in a throwaway profile, and what manual/19-web-apps.md tells
+  # people to append to a launcher to keep work sign-ins separate.
   case $switch in
   ignore-certificate-errors | disable-web-security | allow-running-insecure-content | \
     remote-debugging-port | remote-debugging-address | remote-debugging-pipe | \
     remote-allow-origins | load-extension | disable-extensions-except | \
-    user-data-dir | no-sandbox | disable-site-isolation-trials | disable-gpu-sandbox)
+    no-sandbox | disable-site-isolation-trials | disable-gpu-sandbox)
     echo "omarchy-launch-webapp: refusing '$arg' - it would apply to the whole browser session, not just this web app." >&2
     exit 1
     ;;
