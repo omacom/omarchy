@@ -96,6 +96,53 @@ scan_existing() {
   done < <(busctl tree --list org.freedesktop.UDisks2 2>/dev/null)
 }
 
+scan_mtp_volumes() {
+  command -v gio >/dev/null 2>&1 || return 0
+
+  local output line section="" uri="" should_automount=0
+  local -a candidates=()
+  declare -A mounted=()
+
+  output=$(gio mount -li 2>/dev/null) || return 0
+
+  while IFS= read -r line; do
+    if [[ $line =~ ^[[:space:]]*Mount\([0-9]+\): ]]; then
+      section=mount
+      if [[ $line =~ (mtp://[^[:space:]]+) ]]; then
+        mounted["${BASH_REMATCH[1]}"]=1
+      fi
+      continue
+    fi
+    if [[ $line =~ ^[[:space:]]*Volume\([0-9]+\): ]]; then
+      if [[ $section == volume && -n $uri && $should_automount -eq 1 ]]; then
+        candidates+=("$uri")
+      fi
+      section=volume
+      uri=""
+      should_automount=0
+      continue
+    fi
+    if [[ $section == mount && $line =~ default_location=(mtp://[^[:space:]]+) ]]; then
+      mounted["${BASH_REMATCH[1]}"]=1
+    elif [[ $section == volume ]]; then
+      if [[ $line =~ activation_root=(mtp://[^[:space:]]+) ]]; then
+        uri=${BASH_REMATCH[1]}
+      elif [[ $line =~ should_automount=1 ]]; then
+        should_automount=1
+      fi
+    fi
+  done <<<"$output"
+
+  if [[ $section == volume && -n $uri && $should_automount -eq 1 ]]; then
+    candidates+=("$uri")
+  fi
+
+  for uri in "${candidates[@]}"; do
+    [[ -n ${mounted[$uri]:-} ]] && continue
+    mount_mtp_volume "$uri" &
+  done
+}
+
 # Subscribe before scanning so drives plugged in during startup are never missed.
 coproc MONITOR {
   setpriv --pdeathsig TERM gdbus monitor --system \
