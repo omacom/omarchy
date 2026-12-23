@@ -655,4 +655,32 @@ STUB
 chmod +x "$usage_dir/bin/systemctl"
 s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
+
+# Only BAT0 reports power. The pair lost 5 mWh in a second (18 W),
+# so a 12 W sample would overestimate runtime.
+cp -r "$usage_dir/power/BAT0" "$usage_dir/power/BAT1"
+printf '10000000\n' >"$usage_dir/power/BAT1/energy_now"
+rm "$usage_dir/power/BAT1/power_now"
+cat >"$usage_dir/bin/sleep" <<STUB
+#!/bin/bash
+printf '11801.00 0.00\n' >"$usage_dir/uptime"
+printf '39495000\n' >"$usage_dir/power/BAT0/energy_now"
+STUB
+chmod +x "$usage_dir/bin/sleep"
+partial_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --light-seconds 1 --skip-heavy --skip-sleep --yes)
+grep -q 'Light load.*18.0 W' <<<"$partial_out" || fail "battery-usage ignores incomplete power samples" "$partial_out"
+
+# Losing the second battery would count its remaining 10 Wh as sleep drain.
+cat >"$usage_dir/bin/systemctl" <<STUB
+#!/bin/bash
+[[ \$1 == suspend ]] || exit 1
+printf '15401.00 0.00\n' >"$usage_dir/uptime"
+printf '5\n' >"$usage_dir/suspend_stats/success"
+printf '0\n' >"$usage_dir/power/BAT1/present"
+STUB
+if changed_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes 2>&1); then
+  fail "battery-usage rejects a missing system battery after resume" "$changed_out"
+fi
+grep -q 'System batteries changed' <<<"$changed_out" || fail "battery-usage explains why the measurement stopped" "$changed_out"
+
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"

@@ -210,7 +210,7 @@ read_machine_name() {
 # multiply µAh by voltage_min_design (µV) rather than instantaneous voltage_now
 # so open-circuit voltage recovery during sleep does not skew drain.
 read_battery_energy_uwh() {
-  local supply now_uwh=0 full_uwh=0 count=0
+  local supply now_uwh=0 full_uwh=0 batteries=""
   local e_now e_full c_now c_full v_design
 
   for supply in "$power_supply_path"/*; do
@@ -225,23 +225,28 @@ read_battery_energy_uwh() {
     if e_now=$(read_int "$supply/energy_now") && e_full=$(read_int "$supply/energy_full") && (( e_full > 0 )); then
       now_uwh=$(( now_uwh + e_now ))
       full_uwh=$(( full_uwh + e_full ))
-      (( ++count ))
     elif c_now=$(read_int "$supply/charge_now") && c_full=$(read_int "$supply/charge_full") && (( c_full > 0 )); then
       v_design=$(read_int "$supply/voltage_min_design" || read_int "$supply/voltage_now" || true)
-      if [[ -n ${v_design:-} ]] && (( v_design > 0 )); then
-        now_uwh=$(( now_uwh + (c_now * v_design) / 1000000 ))
-        full_uwh=$(( full_uwh + (c_full * v_design) / 1000000 ))
-        (( ++count ))
-      fi
+      [[ -n $v_design ]] && (( v_design > 0 )) || continue
+      now_uwh=$(( now_uwh + (c_now * v_design) / 1000000 ))
+      full_uwh=$(( full_uwh + (c_full * v_design) / 1000000 ))
+    else
+      continue
     fi
+    printf -v batteries '%s%q/' "$batteries" "${supply##*/}"
   done
 
-  (( count > 0 && full_uwh > 0 )) || return 1
-  printf '%s\t%s\n' "$now_uwh" "$full_uwh"
+  # A missing battery or reading can look like hours of discharge.
+  if [[ -n $initial_batteries && $batteries != "$initial_batteries" ]]; then
+    echo "System batteries changed. Run the test again with the same batteries connected." >&2
+    return 1
+  fi
+  (( full_uwh > 0 )) || return 1
+  printf '%s\t%s\t%s\n' "$now_uwh" "$full_uwh" "$batteries"
 }
 
 read_battery_power_uw() {
-  local supply total_uw=0 count=0 p_now c_now v_now
+  local supply total_uw=0 batteries="" p_now c_now v_now
   for supply in "$power_supply_path"/*; do
     [[ -r $supply/type && $(<"$supply/type") == "Battery" ]] || continue
     if [[ -r $supply/present && $(<"$supply/present") == "0" ]]; then
@@ -256,17 +261,19 @@ read_battery_power_uw() {
         p_now=$(( -p_now ))
       fi
       total_uw=$(( total_uw + p_now ))
-      (( ++count ))
     elif c_now=$(read_int "$supply/current_now") && v_now=$(read_int "$supply/voltage_now"); then
       if (( c_now < 0 )); then
         c_now=$(( -c_now ))
       fi
       total_uw=$(( total_uw + (c_now * v_now) / 1000000 ))
-      (( ++count ))
+    else
+      continue
     fi
+    printf -v batteries '%s%q/' "$batteries" "${supply##*/}"
   done
 
-  (( count > 0 )) || return 1
+  # If only some batteries report power, use the phase's energy delta.
+  [[ $batteries == "$initial_batteries" ]] || return 1
   printf '%s\n' "$total_uw"
 }
 
@@ -400,9 +407,9 @@ measure_load_phase() {
     settle_s=0
   fi
 
-  local start_energy start_now_uwh start_full_uwh start_us
+  local start_energy start_now_uwh start_us
   start_energy=$(read_battery_energy_uwh)
-  IFS=$'\t' read -r start_now_uwh start_full_uwh <<<"$start_energy"
+  IFS=$'\t' read -r start_now_uwh _ <<<"$start_energy"
   start_us=$(read_uptime_us)
 
   local samples=()
@@ -455,9 +462,9 @@ measure_load_phase() {
     printf '\r\033[K'
   fi
 
-  local end_energy end_now_uwh end_full_uwh end_us
+  local end_energy end_now_uwh end_us
   end_energy=$(read_battery_energy_uwh)
-  IFS=$'\t' read -r end_now_uwh end_full_uwh <<<"$end_energy"
+  IFS=$'\t' read -r end_now_uwh _ <<<"$end_energy"
   end_us=$(read_uptime_us)
 
   PHASE_AC_WARNING=$ac_seen
@@ -487,11 +494,12 @@ wait_for_battery_power() {
 }
 
 # Verify a system battery is present before starting.
+initial_batteries=""
 initial_energy=$(read_battery_energy_uwh 2>/dev/null) || {
   echo "No system battery found under $power_supply_path." >&2
   exit 1
 }
-IFS=$'\t' read -r init_now_uwh init_full_uwh <<<"$initial_energy"
+IFS=$'\t' read -r init_now_uwh init_full_uwh initial_batteries <<<"$initial_energy"
 full_wh=$(awk -v u="$init_full_uwh" 'BEGIN { printf "%.1f", u / 1000000 }')
 init_pct=$(awk -v n="$init_now_uwh" -v f="$init_full_uwh" 'BEGIN { printf "%.0f", (n / f) * 100 }')
 machine_name=$(read_machine_name)
@@ -595,7 +603,7 @@ if [[ $skip_sleep == "false" ]]; then
   echo "  to finish the report."
   if prompt_continue "Suspend now for the deep sleep soak?"; then
     pre_energy=$(read_battery_energy_uwh)
-    IFS=$'\t' read -r pre_now_uwh pre_full_uwh <<<"$pre_energy"
+    IFS=$'\t' read -r pre_now_uwh pre_full_uwh _ <<<"$pre_energy"
     pre_uptime_us=$(read_uptime_us)
     pre_success=$(read_int "$suspend_stats_path/success" 2>/dev/null || true)
     pre_total_hw_sleep_us=$(read_int "$suspend_stats_path/total_hw_sleep" 2>/dev/null || true)
@@ -644,7 +652,7 @@ if [[ $skip_sleep == "false" ]]; then
     fi
 
     post_energy=$(read_battery_energy_uwh)
-    IFS=$'\t' read -r post_now_uwh post_full_uwh <<<"$post_energy"
+    IFS=$'\t' read -r post_now_uwh _ <<<"$post_energy"
     post_uptime_us=$(read_uptime_us)
     post_total_hw_sleep_us=$(read_int "$suspend_stats_path/total_hw_sleep" 2>/dev/null || true)
     post_lpi_us=$(read_int "$cpuidle_path/low_power_idle_system_residency_us" 2>/dev/null || true)
@@ -707,7 +715,7 @@ fi
 
 # --- Final Summary Report ---
 final_energy=$(read_battery_energy_uwh)
-IFS=$'\t' read -r final_now_uwh final_full_uwh <<<"$final_energy"
+IFS=$'\t' read -r final_now_uwh final_full_uwh _ <<<"$final_energy"
 full_wh=$(awk -v u="$final_full_uwh" 'BEGIN { printf "%.1f", u / 1000000 }')
 final_pct=$(awk -v n="$final_now_uwh" -v f="$final_full_uwh" 'BEGIN { printf "%.0f", (n / f) * 100 }')
 
