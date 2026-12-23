@@ -1,7 +1,11 @@
 #%PAM-1.0
 # greetd's login screen, which greetd runs under this service when it exists:
-# greetd's own stack, and the boot splash's progress for the startup cover
-# (default/splash/stop) goes, as a login from here has no splash to continue.
+# greetd only calls pam_setcred (never pam_authenticate) to start the greeter,
+# so permit auth directly instead of including greetd's system-auth stack
+# (a locally customized system-auth with pam_fprintd/pam_faillock can fail
+# PERM_DENIED on a setcred-only call). The boot splash's progress for the
+# startup cover (default/splash/stop) goes, as a login from here has no splash
+# to continue.
 auth      required  pam_permit.so
 account   include   greetd
 session   include   greetd
