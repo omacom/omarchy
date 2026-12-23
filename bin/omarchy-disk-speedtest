@@ -5,7 +5,7 @@
 
 set -e
 
-if [[ -n ${1:-} && ! -d $1 ]]; then
+if (( $# > 1 )) || [[ -n ${1:-} && ! -d $1 ]]; then
   echo "Usage: omarchy-disk-speedtest [target-dir]" >&2
   exit 2
 fi
