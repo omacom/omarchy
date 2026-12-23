@@ -327,7 +327,7 @@ install_and_set_up() {
     for ((i = 0; i < count; i++)); do
       labels+=("$(option_field "$guide" "$i" label)")
     done
-    choice=$(gum choose --header "$(guide_field "$guide" title): what should be installed?" "${labels[@]}" "Skip") || return 1
+    choice=$(gum choose --header "$(guide_field "$guide" title): what should be set up?" "${labels[@]}" "Skip") || return 1
     [[ -z $choice || $choice == "Skip" ]] && continue
 
     for ((i = 0; i < count; i++)); do
@@ -347,19 +347,26 @@ install_and_set_up() {
     done
   done
 
-  ((${#picked[@]})) || return 0
+  ((${#picked[@]})) || return 2
 
   echo
-  echo "Ready to install:"
-  if ((${#packages[@]})); then
-    printf '  From the package repositories: %s\n' "${packages[*]}"
+  if ((${#packages[@]} || ${#aur[@]})); then
+    echo "Ready to install:"
+    if ((${#packages[@]})); then
+      printf '  From the package repositories: %s\n' "${packages[*]}"
+    fi
+    if ((${#aur[@]})); then
+      printf '  From the AUR, built from community-maintained recipes: %s\n' "${aur[*]}"
+    fi
+    for line in "${run[@]}"; do
+      printf '  Then run: %s\n' "$line"
+    done
+  else
+    echo "Ready to run:"
+    for line in "${run[@]}"; do
+      printf '  %s\n' "$line"
+    done
   fi
-  if ((${#aur[@]})); then
-    printf '  From the AUR, built from community-maintained recipes: %s\n' "${aur[*]}"
-  fi
-  for line in "${run[@]}"; do
-    printf '  Then run: %s\n' "$line"
-  done
   for line in "${setups[@]}"; do
     case $line in
     cups-queue) echo "  Then add the printer to CUPS" ;;
@@ -461,13 +468,19 @@ show_guides() {
     case $action in
     "Install and set up")
       echo
-      if install_and_set_up "$device" "${guides[@]}"; then
+      local setup_rc=0
+      install_and_set_up "$device" "${guides[@]}" || setup_rc=$?
+      case $setup_rc in
+      0)
         echo
         echo "Done. Anything left is in the steps above."
-      else
+        ;;
+      2) ;;
+      *)
         echo
         echo "Stopped before finishing. Choose Install and set up again to continue."
-      fi
+        ;;
+      esac
       ;;
     "Open "*) open_app "${apps[$action]}" ;;
     "Read: "*)
@@ -500,7 +513,11 @@ show_device() {
   serial=$(jq -r '.key | split(":")[2:] | join(":")' <<<"$device")
   mapfile -t guides < <(jq -r '.guides[]' <<<"$device")
 
-  gum style --border rounded --padding "0 2" --bold "$name" "USB $id${serial:+, serial $serial}"
+  if [[ -n $id ]]; then
+    gum style --border rounded --padding "0 2" --bold "$name" "USB $id${serial:+, serial $serial}"
+  else
+    gum style --border rounded --padding "0 2" --bold "$name" "Built-in"
+  fi
   show_guides "$device" "$id" "${guides[@]}"
 }
 
@@ -556,7 +573,7 @@ fi
 # Numbered, so two printers of the same model are still two rows.
 labels=()
 for i in "${!devices[@]}"; do
-  labels+=("$((i + 1)). $(jq -r '"\(.name)  (\(.key))"' <<<"${devices[$i]}")")
+  labels+=("$((i + 1)). $(jq -r '"\(.name)  (\(if .id == "" then "Built-in" else .key end))"' <<<"${devices[$i]}")")
 done
 choice=$(gum choose --header "Which device?" "${labels[@]}") || exit 0
 if [[ $choice =~ ^([0-9]+)\. ]]; then

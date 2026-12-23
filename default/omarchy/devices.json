@@ -533,7 +533,7 @@
       {
         "label": "Omarchy's fingerprint setup",
         "run": [
-          "omarchy-security-fingerprint"
+          "omarchy-security-fingerprint --terminal"
         ]
       }
     ],
