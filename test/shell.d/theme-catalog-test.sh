@@ -104,7 +104,7 @@ assert_equal "no install counts is an empty answer" "$(omarchy-theme-catalog --m
 
 # file:// has no ETags and never breaks off, so these need a server.
 cat >"$MARKETPLACE_TMP/server.py" <<'PY'
-import http.server, json, sys, time
+import http.server, json, os, sys, time
 COMMIT = "1" * 40
 CATALOG = json.dumps({"themes": [{"slug": s, "commit": COMMIT} for s in ("slow", "cut", "gone", "good")]}).encode()
 METRICS = b'{"themes":{"good":{"total":1,"week":1,"month":1}}}'
@@ -124,7 +124,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.headers.get("If-None-Match") == '"v1"': return self.reply(304, etag='"v1"')
             return self.reply(200, METRICS if "metrics" in self.path else CATALOG, '"v1"')
         if "/gone/" in self.path: return self.reply(404, b"no")
-        if "/slow/" in self.path: time.sleep(1.5)
+        if "/slow/" in self.path:
+            # Held until the reader has seen the first preview, however late.
+            for _ in range(200):
+                if os.path.exists(sys.argv[1] + ".release"): break
+                time.sleep(0.1)
         if "/cut/" in self.path:
             self.reply(200, b"x" * 100, length=500)
             self.close_connection = True
@@ -134,7 +138,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
 server.handle_error = lambda *args: None
 with open(sys.argv[1] + ".new", "w") as f: f.write(str(server.server_port))
-import os; os.rename(sys.argv[1] + ".new", sys.argv[1])
+os.rename(sys.argv[1] + ".new", sys.argv[1])
 server.serve_forever()
 PY
 python3 "$MARKETPLACE_TMP/server.py" "$MARKETPLACE_TMP/port" &
@@ -167,6 +171,7 @@ assert_equal "and damaged install counts" "$(http_catalog --metrics --refresh)" 
 landed=""
 while IFS=$'\t' read -r name _; do
   [[ -n $landed || ! -e $http_cache/previews/slow/$sha-480.webp ]] || fail "a preview is reported before a slower one lands"
+  touch "$MARKETPLACE_TMP/port.release"
   landed+="$name "
 done < <(http_catalog --previews --size 480 "good:$sha" "cut:$sha" "gone:$sha" "slow:$sha")
 assert_equal "each preview is reported as it lands, and only whole ones" "$landed" "good slow "
