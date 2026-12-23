@@ -183,6 +183,7 @@ ac_online	$ac_online
 mode	$mode
 lpi_us	$lpi_us
 pmc_us	$pmc_us
+success	$(read_int "$suspend_stats_path/success" || true)
 EOF
   exit 0
 fi
@@ -190,7 +191,7 @@ fi
 if [[ $action == "post" ]]; then
   [[ -r $pre_file ]] || exit 0
 
-  pre_uptime_us="" pre_now_uwh="" pre_full_uwh="" pre_ac="0" pre_mode="" pre_lpi_us="" pre_pmc_us=""
+  pre_uptime_us="" pre_now_uwh="" pre_full_uwh="" pre_ac="0" pre_mode="" pre_lpi_us="" pre_pmc_us="" pre_success=""
   while IFS=$'\t' read -r key val; do
     case "$key" in
       uptime_us) pre_uptime_us=$val ;;
@@ -200,9 +201,15 @@ if [[ $action == "post" ]]; then
       mode) pre_mode=$val ;;
       lpi_us) pre_lpi_us=$val ;;
       pmc_us) pre_pmc_us=$val ;;
+      success) pre_success=$val ;;
     esac
   done <"$pre_file"
   rm -f "$pre_file"
+
+  # systemd runs post even when suspend fails. Keep the last real sleep in that case.
+  if [[ $sleep_type == "suspend" && -n $pre_success ]] && success=$(read_int "$suspend_stats_path/success"); then
+    [[ $success == "$pre_success" ]] && exit 0
+  fi
 
   [[ -n $pre_uptime_us && -n $pre_now_uwh && -n $pre_full_uwh ]] || exit 0
   energy=$(read_battery_energy) || exit 0

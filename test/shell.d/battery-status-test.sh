@@ -309,15 +309,25 @@ sleep_env=(
   OMARCHY_AMD_PMC_DEBUG_PATH="$hwdb_dir/no-amd"
 )
 
+# A failed freeze still runs the post hook, but the kernel records no successful suspend.
+printf '7\n' >"$hwdb_dir/suspend_stats/success"
+env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '1040.00 0.00\n' >"$hwdb_dir/uptime"
+env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+[[ ! -e $hwdb_dir/sleep-run/last-sleep && ! -e $hwdb_dir/sleep-state/sleep-history.tsv ]] || fail "failed suspend counted as sleep"
+
+printf '1000.00 0.00\n' >"$hwdb_dir/uptime"
 env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
 
 # Simulate 2-hour battery sleep with ~2% drain and 95% S0ix residency.
+printf '8\n' >"$hwdb_dir/suspend_stats/success"
 printf '8200.00 0.00\n' >"$hwdb_dir/uptime"
 printf '3907200\n' >"$hwdb_dir/power/BAT1/charge_now"
 printf '6840000000\n' >"$hwdb_dir/suspend_stats/last_hw_sleep"
 printf '10000000\n' >"$hwdb_dir/cpuidle/low_power_idle_system_residency_us"
 env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
 
+rm "$hwdb_dir/suspend_stats/success"
 sleep_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'sleep_duration\t2h' <<<"$sleep_out" >/dev/null || fail "battery status formats last sleep duration" "$sleep_out"
 grep -Fx $'sleep_drain_pct_hr\t1.0%/h' <<<"$sleep_out" >/dev/null || fail "battery status reports sleep drain rate in %/h" "$sleep_out"
