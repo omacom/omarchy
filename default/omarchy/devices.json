@@ -525,18 +525,14 @@
   },
   "fingerprint": {
     "title": "Fingerprint reader",
-    "summary": "Fingerprint readers work through fprintd. Omarchy's fingerprint setup installs it, enrolls a finger, and lets it unlock the screen, sudo and polkit.",
+    "summary": "Fingerprint readers work through fprintd. Omarchy's fingerprint setup installs it, enrolls a finger, and turns it on for sudo, polkit and the lock screen.",
     "steps": [
-      "Choose Install and set up, and follow the fingerprint setup's prompts."
+      "Choose Open Fingerprint setup, and follow its prompts."
     ],
-    "options": [
-      {
-        "label": "Omarchy's fingerprint setup",
-        "run": [
-          "omarchy-security-fingerprint --terminal"
-        ]
-      }
-    ],
+    "open": {
+      "label": "Fingerprint setup",
+      "command": "omarchy-security-fingerprint"
+    },
     "check": [
       "fingerprint-enabled"
     ],

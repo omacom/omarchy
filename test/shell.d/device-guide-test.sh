@@ -1279,64 +1279,63 @@ env -u OMARCHY_PATH PATH="$stub_bin:$PATH" OMARCHY_USB_DEVICES_PATH="$TMPDIR/no-
   fail "with OMARCHY_PATH unset, device-detect must not fall back to BASH_SOURCE"
 pass "device scripts resolve helpers and catalog strictly through OMARCHY_PATH"
 
-# A built-in platform fingerprint reader shows Built-in (never USB) in the
-# setup header, runs omarchy-security-fingerprint --terminal inline in the
-# current terminal, and propagates its exit status accurately.
-FP_FAIL="$TMPDIR/fp-fail"
-cat >"$stub_bin/omarchy-security-fingerprint" <<'SH'
+# A built-in platform fingerprint reader shows Built-in (never USB) in both the
+# header and multi-device picker, and opens Omarchy's GUI fingerprint setup
+# (omarchy-security-fingerprint) directly instead of going through Install.
+OPEN_LOG="$TMPDIR/open-log"
+cat >"$stub_bin/uwsm-app" <<'SH'
 #!/bin/bash
-echo "omarchy-security-fingerprint $*" >>"$INSTALL_LOG"
-[[ ! -e ${FP_FAIL:-} ]]
+[[ -n ${OPEN_LOG:-} ]] && printf '%s\n' "$*" >>"$OPEN_LOG"
+exit 0
 SH
-chmod +x "$stub_bin/omarchy-security-fingerprint"
-touch "$PLATFORM_FINGERPRINT" "$GUM_CONFIRM" "$FP_FAIL"
-: >"$INSTALL_LOG"
-printf '%s\n' "Install and set up" "Omarchy's fingerprint setup" >"$GUM_ANSWERS"
-fp_fail_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+chmod +x "$stub_bin/uwsm-app"
+touch "$PLATFORM_FINGERPRINT" "$GUM_CONFIRM"
+: >"$GUM_LOG"
+: >"$OPEN_LOG"
+printf '%s\n' "Open Fingerprint setup" >"$GUM_ANSWERS"
+fp_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
   HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
   INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
-  INSTALL_LOG="$INSTALL_LOG" FP_FAIL="$FP_FAIL" \
+  OPEN_LOG="$OPEN_LOG" \
   OMARCHY_USB_DEVICES_PATH="$TMPDIR/no-usb" OMARCHY_DEVICE_CATALOG="$catalog" \
     "$ROOT/bin/omarchy-setup-device" platform:fingerprint 2>&1)
-grep -Fxq "Built-in" <<<"$fp_fail_out" ||
-  fail "platform fingerprint reader header says Built-in" "$fp_fail_out"
-grep -q '^USB ' <<<"$fp_fail_out" &&
-  fail "platform fingerprint reader header must not say USB" "$fp_fail_out"
-grep -Fq "Ready to run:" <<<"$fp_fail_out" ||
-  fail "run-only setup prints Ready to run:" "$fp_fail_out"
-grep -Fxq "omarchy-security-fingerprint --terminal" "$INSTALL_LOG" ||
-  fail "fingerprint setup runs omarchy-security-fingerprint --terminal inline" "$(cat "$INSTALL_LOG")"
-grep -Fq "Stopped before finishing" <<<"$fp_fail_out" ||
-  fail "failed inline fingerprint setup reports Stopped before finishing" "$fp_fail_out"
-grep -Fq "Done. Anything left is in the steps above." <<<"$fp_fail_out" &&
-  fail "failed inline fingerprint setup must not report Done." "$fp_fail_out"
+for _ in $(seq 1 20); do [[ -s $OPEN_LOG ]] && break; sleep 0.05; done
+grep -Fxq "Built-in" <<<"$fp_out" ||
+  fail "platform fingerprint reader header says Built-in" "$fp_out"
+grep -q '^USB ' <<<"$fp_out" &&
+  fail "platform fingerprint reader header must not say USB" "$fp_out"
+grep -Fxq "Open Fingerprint setup" "$GUM_LOG" ||
+  fail "fingerprint guide offers Open Fingerprint setup" "$(cat "$GUM_LOG")"
+grep -Fxq "Install and set up" "$GUM_LOG" &&
+  fail "fingerprint guide does not offer redundant Install and set up" "$(cat "$GUM_LOG")"
+grep -Fxq -- "-- bash -c omarchy-security-fingerprint" "$OPEN_LOG" ||
+  fail "Open Fingerprint setup launches omarchy-security-fingerprint" "$(cat "$OPEN_LOG")"
 
-rm -f "$FP_FAIL"
-: >"$INSTALL_LOG"
-printf '%s\n' "Install and set up" "Omarchy's fingerprint setup" >"$GUM_ANSWERS"
-fp_ok_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
-  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
-  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
-  INSTALL_LOG="$INSTALL_LOG" \
-  OMARCHY_USB_DEVICES_PATH="$TMPDIR/no-usb" OMARCHY_DEVICE_CATALOG="$catalog" \
-    "$ROOT/bin/omarchy-setup-device" platform:fingerprint 2>&1)
-grep -Fxq "omarchy-security-fingerprint --terminal" "$INSTALL_LOG" ||
-  fail "successful fingerprint setup ran omarchy-security-fingerprint --terminal" "$(cat "$INSTALL_LOG")"
-grep -Fq "Done. Anything left is in the steps above." <<<"$fp_ok_out" ||
-  fail "successful inline fingerprint setup reports Done." "$fp_ok_out"
-
+# Run-only guides (like serial) show Ready to run: and skipping prints no Done.
 : >"$GUM_LOG"
 : >"$QUEUES"
 : >"$INSTALLED"
 printf '%s\n' "Install and set up" "Skip" >"$GUM_ANSWERS"
-fp_skip_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+serial_skip_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
   HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
   INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
-  INSTALL_LOG="$INSTALL_LOG" \
   OMARCHY_USB_DEVICES_PATH="$TMPDIR/no-usb" OMARCHY_DEVICE_CATALOG="$catalog" \
-    "$ROOT/bin/omarchy-setup-device" platform:fingerprint 2>&1)
-grep -Fq "Done. Anything left is in the steps above." <<<"$fp_skip_out" &&
-  fail "skipping setup must not report Done." "$fp_skip_out"
+    "$ROOT/bin/omarchy-setup-device" serial 2>&1)
+grep -Fq "Done. Anything left is in the steps above." <<<"$serial_skip_out" &&
+  fail "skipping setup must not report Done." "$serial_skip_out"
+
+rm -f "$GUM_CONFIRM"
+printf '%s\n' "Install and set up" "Add me to the uucp group" >"$GUM_ANSWERS"
+serial_run_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  OMARCHY_USB_DEVICES_PATH="$TMPDIR/no-usb" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" serial 2>&1)
+grep -Fq "Ready to run:" <<<"$serial_run_out" ||
+  fail "run-only setup prints Ready to run:" "$serial_run_out"
+grep -Fq "Ready to install:" <<<"$serial_run_out" &&
+  fail "run-only setup must not print Ready to install:" "$serial_run_out"
+touch "$GUM_CONFIRM"
 
 : >"$GUM_LOG"
 printf '%s\n' "2. Fingerprint reader  (Built-in)" >"$GUM_ANSWERS"
@@ -1347,4 +1346,4 @@ PATH="$stub_bin:$ROOT/bin:$PATH" \
 grep -Fxq "2. Fingerprint reader  (Built-in)" "$GUM_LOG" ||
   fail "multi-device picker shows (Built-in) for platform reader" "$(cat "$GUM_LOG")"
 rm -f "$PLATFORM_FINGERPRINT"
-pass "platform fingerprint reader renders Built-in and runs omarchy-security-fingerprint --terminal inline"
+pass "platform fingerprint reader shows Built-in and opens Omarchy's GUI fingerprint setup"
