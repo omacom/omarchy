@@ -89,24 +89,35 @@ fi
 # fontconfig is the canonical source of truth — the omarchy shell, Qt apps,
 # and anything resolving "monospace" all read from here. This file is loaded
 # after the package-owned default, and prepend_first puts the chosen family at
-# the head of the list so it wins over the family that default prefers.
+# the head of the list so it wins over the family that default prefers. The
+# user may keep rules of their own in the file, so only the rule written here is
+# replaced. It goes last, which puts its prepend_first in front of theirs.
 fontconfig_file="$HOME/.config/fontconfig/fonts.conf"
-xml_font_name=$(xml_escape "$font_name")
-mkdir -p "$(dirname "$fontconfig_file")"
-cat >"$fontconfig_file" <<XML
-<?xml version="1.0"?>
-<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
-<fontconfig>
-  <match target="pattern">
+rule_start='  <match target="pattern">
     <test name="family" qual="any">
       <string>monospace</string>
     </test>
     <edit name="family" mode="prepend_first" binding="strong">
-      <string>$xml_font_name</string>
+      <string>'
+rule_end='</string>
     </edit>
   </match>
-</fontconfig>
-XML
+'
+
+fontconfig=$(cat "$fontconfig_file" 2>/dev/null)
+if [[ $fontconfig != *"</fontconfig>"* ]]; then
+  fontconfig='<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+</fontconfig>'
+elif [[ $fontconfig == *"$rule_start"*"$rule_end"* ]]; then
+  after_rule=${fontconfig#*"$rule_start"}
+  fontconfig=${fontconfig%%"$rule_start"*}${after_rule#*"$rule_end"}
+fi
+
+mkdir -p "$(dirname "$fontconfig_file")"
+printf '%s%s%s%s%s\n' "${fontconfig%"</fontconfig>"*}" "$rule_start" "$(xml_escape "$font_name")" "$rule_end" \
+  "</fontconfig>${fontconfig##*"</fontconfig>"}" >"$fontconfig_file"
 
 if ! $headless; then
   omarchy-restart-shell
