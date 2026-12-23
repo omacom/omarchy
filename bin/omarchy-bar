@@ -178,6 +178,9 @@ cmd_use() {
 cmd_reset() {
   (( $# == 0 )) || fail "reset does not take arguments"
   cmd_use omarchy.bar
+  if omarchy-toggle-enabled bar-off; then
+    omarchy-toggle-bar off
+  fi
 }
 
 cmd_defaults() {
