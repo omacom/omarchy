@@ -159,6 +159,35 @@ try {
   assert.equal(r.status, 200);
   assert.match(r.body, /vibes:leave/);
 
+  const bridgeKeys = [];
+  const bridgeMessages = [];
+  const heading = { textContent: 'Inventory' };
+  vm.runInNewContext(r.body.match(/<script>([\s\S]*?)<\/script>/)[1], {
+    window: {
+      parent: { postMessage(message) { bridgeMessages.push(message.type); } },
+      addEventListener(type, listener) { if (type === 'keydown') bridgeKeys.push(listener); },
+    },
+    document: {
+      readyState: 'loading',
+      addEventListener() {},
+      querySelector(selector) { return selector.startsWith('.screen.show') ? heading : null; },
+    },
+    history: { pushState() {} },
+    location: { href: 'about:blank' },
+  });
+  function pressBridgeKey(key, code, modifiers = {}) {
+    const event = { key, code, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...modifiers };
+    for (const listener of bridgeKeys) listener(event);
+    return event.defaultPrevented;
+  }
+  assert.equal(pressBridgeKey('q', 'KeyQ'), false, 'custom overlays must keep their game shortcuts');
+  assert.deepEqual(bridgeMessages, []);
+  heading.textContent = 'NO 3D';
+  assert.equal(pressBridgeKey('q', 'KeyQ', { ctrlKey: true }), false, 'modified Q must stay available to the browser');
+  assert.equal(pressBridgeKey('Escape', 'Escape'), true);
+  assert.equal(pressBridgeKey('Q', 'KeyQ'), true);
+  assert.deepEqual(bridgeMessages, ['vibes:leave', 'vibes:leave']);
+
   r = await req(gamesUrl.port, 'GET', '/three.min.js', { Host: gamesUrl.host }, null, gamesUrl.hostname);
   assert.equal(r.status, 200);
 

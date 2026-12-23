@@ -261,9 +261,16 @@ wait_for_auth_url() {
 
 finish_bridge() {
   local tailnet="$1" name="$2" rules_before="$3"
+  local action=()
   echo "Bridged $tailnet. Reach its machines as <machine>.$name.local, like: ssh server.$name.local"
-  notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedHint "$name.local")"
-  offer_browser_restart "$rules_before" "$tailnet"
+  if [[ $rules_before != "$(browser_rules)" ]]; then
+    if ! omarchy-runs-browser; then
+      omarchy-restart-browser --quiet || true
+    else
+      action=(--action "$(omarchy-i18n tailscale.bridgeRestartBrowserForWebAction)" omarchy-restart-browser --force)
+    fi
+  fi
+  notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedHint "$name.local")" "${action[@]}"
   refresh_shell
 }
 
@@ -337,11 +344,7 @@ add_new() {
   if url=$(wait_for_auth_url "$_stage/tailscaled.sock" "$_stage_up"); then
     echo "Sign in to bridge a tailnet at $url"
     notify "$(omarchy-i18n tailscale.bridgeSignInNew)" "$(omarchy-i18n tailscale.bridgeSignInNewHint)"
-    if [[ -n $current_tailnet ]]; then
-      omarchy-launch-browser --private "$url" >/dev/null 2>&1 &
-    else
-      omarchy-launch-browser "$url" >/dev/null 2>&1 &
-    fi
+    omarchy-launch-browser "$url" >/dev/null 2>&1 &
   fi
 
   if ! wait "$_stage_up"; then

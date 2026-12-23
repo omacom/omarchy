@@ -72,7 +72,6 @@ Item {
   property bool _loginInProgress: false
   property bool _loginUrlOpened: false
   property bool _addingAccount: false
-  property bool _addAccountPrivate: false
   property string _preLoginAuthUrl: ""
   property double _lastAccountsRefreshMs: 0
   property string _switchOutput: ""
@@ -419,7 +418,6 @@ Item {
     if (needsLogin) actionStatus = I18n.t("tailscale.startingLogin")
     else _desired = 1
     _addingAccount = false
-    _addAccountPrivate = false
     _loginInProgress = needsLogin
     _loginUrlOpened = false
     _preLoginAuthUrl = authUrl
@@ -444,7 +442,6 @@ Item {
     _loginError = ""
     actionStatus = I18n.t("tailscale.addingAccount")
     _addingAccount = true
-    _addAccountPrivate = accounts.length > 0 || accountsAccessDenied || running
     _loginInProgress = true
     _loginUrlOpened = false
     _preLoginAuthUrl = authUrl
@@ -576,7 +573,7 @@ Item {
       _loginInProgress = false
       actionStatus = ""
       loginTimeoutTimer.stop()
-      Util.execArgv(_addAccountPrivate ? ["omarchy-launch-browser", "--private", url] : ["omarchy-launch-browser", url])
+      Util.execArgv(["omarchy-launch-browser", url])
       if (_addingAccount) {
         _lastAccountsRefreshMs = 0
         delayedRefresh.restart()
@@ -802,7 +799,6 @@ Item {
       if (exitCode === 0) {
         if (!wasAdding && root._loginInProgress && !root._loginUrlOpened) root.openAuthUrlFrom(combined, false)
         root._addingAccount = false
-        root._addAccountPrivate = false
         root._loginInProgress = false
         root._loginUrlOpened = false
         root._preLoginAuthUrl = ""
@@ -812,7 +808,6 @@ Item {
       } else if (wasAdding && exitCode === 126) {
         // A dismissed polkit dialog is a change of mind, not a failure.
         root._addingAccount = false
-        root._addAccountPrivate = false
         root._desired = -1
         root._loginInProgress = false
         root._loginUrlOpened = false
@@ -822,7 +817,6 @@ Item {
         var wasLogin = root._loginInProgress
         var opened = root.openAuthUrlFrom(combined, !wasAdding)
         root._addingAccount = false
-        root._addAccountPrivate = false
         root._loginInProgress = false
         root._loginUrlOpened = false
         if (!opened) {
