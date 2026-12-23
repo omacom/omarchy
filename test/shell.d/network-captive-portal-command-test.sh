@@ -184,6 +184,8 @@ TEST_PROF_CALLS="$stage/prof_calls" ORIG_CURL="$stage/bin/curl" \
   TEST_TAILSCALE_STATUS='{"BackendState":"Running","ExitNodeStatus":null}' TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' LC_ALL=C.UTF-8 \
   OMARCHY_PATH="$ROOT" PATH="$stage/bin2:$stage/bin:$ROOT/bin:$PATH" timeout 20 "$ROOT/bin/omarchy-network-captive-portal" "http://ping.omacom.io/nm-check.txt"
 ! grep -qF '"CorpDNS":true' "$stage/log" || fail "does not overwrite a different Tailscale profile on cleanup" "$(<"$stage/log")"
+grep -qF "notify -g  -u critical Couldn't restore Tailscale DNS Re-enable MagicDNS in Tailscale" "$stage/log" ||
+  fail "notifies when cleanup sees a different Tailscale profile" "$(<"$stage/log")"
 pass "does not overwrite a different Tailscale profile on cleanup"
 
 # Profile lookup failure before pause: do not modify CorpDNS without a known profile ID.
@@ -342,3 +344,11 @@ TEST_WEBAPP_FALLBACK_STATUS=1 TEST_NMCLI_PORTAL_CHECKS=100000 run_portal '{"Exit
 (( status == 1 )) || fail "gives up when a freshly started browser fails" "exit status $status"
 grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "restores the exit node when a freshly started browser fails" "$(<"$stage/log")"
 pass "gives up and restores the exit node when a freshly started browser fails"
+
+# Bound total Tailscale pause duration if connectivity never reaches full.
+OMARCHY_CAPTIVE_PORTAL_MAX_PAUSE_SECONDS=1 TEST_NMCLI_PORTAL_CHECKS=100000 \
+  TEST_NMCLI_DELAY=0.2 TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
+  run_portal '{"BackendState":"Running","ExitNodeStatus":{"ID":"node-1"}}'
+grep -qF "curl $toggle?enabled=true" "$stage/log" || fail "restores exit node when pause deadline expires" "$(<"$stage/log")"
+grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" || fail "restores CorpDNS when pause deadline expires" "$(<"$stage/log")"
+pass "restores Tailscale when the captive portal pause deadline expires"
