@@ -790,6 +790,7 @@ Item {
         var entry = root.item(root.itemOrder[i])
         if (!entry || entry.id === "root") continue
         if (!root.isDescendantOf(entry.id, active)) continue
+        if (active === "root" && root.isExcludedFromRootSearch(entry)) continue
         if (!root.matchesQuery(entry, query)) continue
 
         var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
