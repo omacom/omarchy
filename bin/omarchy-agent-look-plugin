@@ -142,11 +142,8 @@ if [[ $offscreen == "true" ]]; then
   # (e.g. PipeWire audio/mic) keep access to session sockets while the display
   # is off. Fall back to a private runtime directory inside $work when it is
   # unset or unwritable (e.g. sandboxes) so Quickshell does not crash.
-  runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
-  if [[ -e $runtime_dir/quickshell || -L $runtime_dir/quickshell ]]; then
-    runtime_dir="$runtime_dir/quickshell"
-  fi
-  if [[ -d $runtime_dir && -w $runtime_dir && -x $runtime_dir ]]; then
+  runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}/quickshell
+  if mkdir -p "$runtime_dir" 2>/dev/null && [[ -w $runtime_dir && -x $runtime_dir ]]; then
     runtime_env=()
   else
     mkdir -m 700 "$work/run"
