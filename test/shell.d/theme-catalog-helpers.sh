@@ -39,7 +39,7 @@ marketplace_make_repo() {
   printf 'intro\n' >"$dir/backgrounds/intros/one.mp4"
   printf 'loop\n' >"$dir/backgrounds/loops/one.mp4"
 
-  # What Omarchy no longer reads: the splash and login colours come from
+  # What Omarchy no longer reads: the splash and login colors come from
   # colors.toml, and icon sets are chosen apart from the theme.
   printf 'unlock\n' >"$dir/unlock.png"
   printf 'unlock\n' >"$dir/preview-unlock.png"
@@ -201,6 +201,7 @@ marketplace_setup() {
   export XDG_CONFIG_HOME="$MARKETPLACE_HOME/.config"
   export XDG_DATA_HOME="$MARKETPLACE_HOME/.local/share"
   export OMARCHY_THEME_CATALOG_URL="file://$MARKETPLACE_CDN"
+  export OMARCHY_THEME_METRICS_URL="file://$MARKETPLACE_CDN/metrics.json"
   export OMARCHY_TEST_CALLS="$MARKETPLACE_LOG"
   export OMARCHY_TEST_MENU="$MARKETPLACE_TMP/menu"
   export PATH="$MARKETPLACE_STUBS:$ROOT/bin:$PATH"
