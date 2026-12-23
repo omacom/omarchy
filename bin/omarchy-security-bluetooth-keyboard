@@ -38,8 +38,16 @@ has_managed_backend() {
   backends=$(sudo omarchy-boot-backend --managed) && [[ -n $backends && $backends != "none" ]]
 }
 
+# Writes stdin to $1 with mode $2. pacman and mkinitcpio go by the file
+# extension, so an interrupted write never leaves them half a file to read.
+write_file() {
+  sudo install -Dm"$2" /dev/stdin "$1.new"
+  sudo sync "$1.new"
+  sudo mv -f "$1.new" "$1"
+}
+
 write_dropin() {
-  sudo install -Dm644 /dev/stdin "$DROPIN" <<'CONF'
+  write_file "$DROPIN" 644 <<'CONF'
 # Managed by omarchy-security-bluetooth-keyboard: runs its hook right before
 # encrypt, so a paired Bluetooth keyboard can type the disk password.
 if [[ " ${HOOKS[*]} " == *" encrypt "* && " ${HOOKS[*]} " != *" omarchy-bluetooth-keyboard "* ]]; then
@@ -57,7 +65,7 @@ CONF
 # The image carries copies of these programs, and no other pacman hook rebuilds
 # it when they are updated.
 write_pacman_hook() {
-  sudo install -Dm644 /dev/stdin "$PACMAN_HOOK" <<'HOOK'
+  write_file "$PACMAN_HOOK" 644 <<'HOOK'
 # Managed by omarchy-security-bluetooth-keyboard.
 [Trigger]
 Operation = Upgrade
@@ -89,7 +97,18 @@ enable_bluetooth_keyboard() {
   fi
 
   keyboards=$(paired_keyboards)
-  if [[ -z $keyboards ]]; then
+  if [[ -z $keyboards ]] && is_active; then
+    echo "No paired and trusted Bluetooth keyboard was found, but the boot image can"
+    echo "still carry the pairing key of one that you forgot. Turning this off rebuilds"
+    echo "the boot image without it."
+    echo ""
+    if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n bluetoothKeyboard.disable)"; then
+      disable_bluetooth_keyboard
+    else
+      echo "Aborted. No changes made."
+    fi
+    return
+  elif [[ -z $keyboards ]]; then
     echo "No paired and trusted Bluetooth keyboard was found. Pair it in the Bluetooth panel (Super + Ctrl + B) first." >&2
     exit 1
   fi
@@ -126,7 +145,7 @@ enable_bluetooth_keyboard() {
     exit 1
   fi
 
-  cut -d ' ' -f 1 <<<"$keyboards" | sudo install -Dm600 /dev/stdin "$APPROVED"
+  cut -d ' ' -f 1 <<<"$keyboards" | write_file "$APPROVED" 600
   write_pacman_hook
 
   if ! sudo omarchy-boot-rebuild; then

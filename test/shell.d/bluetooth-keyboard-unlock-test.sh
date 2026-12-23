@@ -172,6 +172,13 @@ echo 'HOOKS=(base udev block encrypt filesystems)' >"$sys/etc/mkinitcpio.conf.d/
 assert "it refuses where a later drop-in replaces HOOKS" refused
 rm "$sys/etc/mkinitcpio.conf.d/zz-local.conf"
 
+# A sudo that is cut off before anything is renamed into place.
+printf '#!/bin/bash\n[[ $1 != "mv" ]] || exit 1\nexec "$@"\n' >"$tmp/bin/sudo"
+staged() { [[ $(command_status) != 0 && -s $dropin.new && ! -e $dropin && ! -e $tmp/rebuilds ]]; }
+assert "an interrupted write leaves no partial file where it is read" staged
+printf '#!/bin/bash\nexec "$@"\n' >"$tmp/bin/sudo"
+rm "$dropin.new"
+
 turned_on() {
   [[ $(command_status) == 0 && -f $dropin && ! -e $dropin.disabled && -f $pacman_hook && -e $tmp/rebuilds ]] &&
     [[ $(sort "$approved") == "$(printf '%s\n' "${adapter##*/}"/{classic-keyboard,later-keyboard,le-keyboard})" ]] &&
@@ -196,3 +203,17 @@ failed_on() { [[ $(command_status) == 1 ]] && pending; }
 assert "a failed rebuild while turning it on can be undone" failed_on
 echo 0 >"$tmp/rebuild-status"
 assert "undoing it rebuilds the boot images" turned_off
+
+# Every keyboard forgotten on the desktop while the boot image still has them.
+assert "turning it on again works after that" turned_on
+rm -r "$state"/{le,classic,later}-keyboard
+printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/gum"
+declined() { [[ $(command_status) == 0 && -f $dropin && -e $approved && ! -e $tmp/rebuilds ]]; }
+assert "with every keyboard forgotten, saying no changes nothing" declined
+printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/gum"
+forgotten() {
+  [[ $(command_status) == 0 && -e $tmp/rebuilds ]] && [[ ! -e $dropin && ! -e $dropin.disabled && ! -e $approved && ! -e $pacman_hook ]] &&
+    [[ $(command_status --active) == 1 ]]
+}
+assert "with every keyboard forgotten, running it again takes their keys out" forgotten
+assert "with every keyboard forgotten, it can't be turned on" refused

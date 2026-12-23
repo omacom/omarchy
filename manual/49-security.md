@@ -41,7 +41,7 @@ A Bluetooth keyboard normally can't type the disk password, because Bluetooth st
 2. Run _Setup > Security > Bluetooth Keyboard_.
 3. Restart with a USB keyboard at hand, just in case. At the password prompt, tap a key, wait about 5 seconds for the keyboard to connect, then type your password. What you type before it connects can get lost.
 
-Run it again whenever you pair the keyboard again, forget it or want to add another one. Until then the boot image keeps the old pairings, and a keyboard you only forgot on the desktop can still type at the password prompt. If the keyboard doesn't connect, `sudo cat /run/omarchy-bluetooth-keyboard/log` shows what happened during that boot. _Remove > Security > Bluetooth Keyboard_ turns it off.
+Run it again whenever you pair the keyboard again, forget it or want to add another one. Until then the boot image can keep the old pairings, and a keyboard you only forgot on the desktop can still type at the password prompt. If you forgot your only keyboard, it offers to turn itself off, which takes the old pairing out. A keyboard you agreed to stays agreed to when you pair it again, so a system update that rebuilds the boot image picks up its new pairing by itself. If the keyboard doesn't connect, `sudo cat /run/omarchy-bluetooth-keyboard/log` shows what happened during that boot. _Remove > Security > Bluetooth Keyboard_ turns it off.
 
 The trade-off: the boot partition isn't encrypted, and it now holds the keyboard's pairing key, and your computer's own Bluetooth identity key if it has one. Someone who can read your drive could take those keys and then listen, from nearby, to what you type, or recognize your computer's Bluetooth. A keyboard with a cable or a 2.4ghz dongle doesn't have this problem.
 
