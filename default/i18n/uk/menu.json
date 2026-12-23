@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Вибрати"
+  },
+  "appearance.background.loops": {
+    "label": "Цикли",
+    "title": "Фонові цикли"
+  },
+  "appearance.background.loops.on": {
+    "label": "Увімкнено"
+  },
+  "appearance.background.loops.off": {
+    "label": "Вимкнено"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Автоматично"
+  },
+  "appearance.background.intros": {
+    "label": "Інтро",
+    "title": "Фонові інтро"
+  },
+  "appearance.background.intros.on": {
+    "label": "Увімкнено"
+  },
+  "appearance.background.intros.off": {
+    "label": "Вимкнено"
   }
 }

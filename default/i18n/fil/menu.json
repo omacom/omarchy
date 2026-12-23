@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Pumili"
+  },
+  "appearance.background.loops": {
+    "label": "Mga Loop",
+    "title": "Mga Loop sa Background"
+  },
+  "appearance.background.loops.on": {
+    "label": "Naka-on"
+  },
+  "appearance.background.loops.off": {
+    "label": "Naka-off"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Awtomatiko"
+  },
+  "appearance.background.intros": {
+    "label": "Mga Intro",
+    "title": "Mga Intro sa Background"
+  },
+  "appearance.background.intros.on": {
+    "label": "Naka-on"
+  },
+  "appearance.background.intros.off": {
+    "label": "Naka-off"
   }
 }

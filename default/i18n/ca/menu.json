@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Telèfon"
+  },
+  "appearance.background.choose": {
+    "label": "Tria"
+  },
+  "appearance.background.loops": {
+    "label": "Bucles",
+    "title": "Bucles de fons"
+  },
+  "appearance.background.loops.on": {
+    "label": "Activat"
+  },
+  "appearance.background.loops.off": {
+    "label": "Desactivat"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automàtic"
+  },
+  "appearance.background.intros": {
+    "label": "Introduccions",
+    "title": "Introduccions de fons"
+  },
+  "appearance.background.intros.on": {
+    "label": "Activat"
+  },
+  "appearance.background.intros.off": {
+    "label": "Desactivat"
   }
 }

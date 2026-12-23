@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "手機"
+  },
+  "appearance.background.choose": {
+    "label": "選擇"
+  },
+  "appearance.background.loops": {
+    "label": "循環",
+    "title": "背景循環"
+  },
+  "appearance.background.loops.on": {
+    "label": "開啟"
+  },
+  "appearance.background.loops.off": {
+    "label": "關閉"
+  },
+  "appearance.background.loops.auto": {
+    "label": "自動"
+  },
+  "appearance.background.intros": {
+    "label": "開場",
+    "title": "背景開場"
+  },
+  "appearance.background.intros.on": {
+    "label": "開啟"
+  },
+  "appearance.background.intros.off": {
+    "label": "關閉"
   }
 }

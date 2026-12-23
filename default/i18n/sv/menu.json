@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Välj"
+  },
+  "appearance.background.loops": {
+    "label": "Loopar",
+    "title": "Bakgrundsloopar"
+  },
+  "appearance.background.loops.on": {
+    "label": "På"
+  },
+  "appearance.background.loops.off": {
+    "label": "Av"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intron",
+    "title": "Bakgrundsintron"
+  },
+  "appearance.background.intros.on": {
+    "label": "På"
+  },
+  "appearance.background.intros.off": {
+    "label": "Av"
   }
 }

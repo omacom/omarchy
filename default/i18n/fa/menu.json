@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "انتخاب"
+  },
+  "appearance.background.loops": {
+    "label": "حلقه‌ها",
+    "title": "حلقه‌های پس‌زمینه"
+  },
+  "appearance.background.loops.on": {
+    "label": "روشن"
+  },
+  "appearance.background.loops.off": {
+    "label": "خاموش"
+  },
+  "appearance.background.loops.auto": {
+    "label": "خودکار"
+  },
+  "appearance.background.intros": {
+    "label": "مقدمه‌ها",
+    "title": "مقدمه‌های پس‌زمینه"
+  },
+  "appearance.background.intros.on": {
+    "label": "روشن"
+  },
+  "appearance.background.intros.off": {
+    "label": "خاموش"
   }
 }

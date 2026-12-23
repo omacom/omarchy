@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "فون"
+  },
+  "appearance.background.choose": {
+    "label": "منتخب کریں"
+  },
+  "appearance.background.loops": {
+    "label": "لوپس",
+    "title": "پس منظر لوپس"
+  },
+  "appearance.background.loops.on": {
+    "label": "آن"
+  },
+  "appearance.background.loops.off": {
+    "label": "آف"
+  },
+  "appearance.background.loops.auto": {
+    "label": "خودکار"
+  },
+  "appearance.background.intros": {
+    "label": "انٹروز",
+    "title": "پس منظر انٹروز"
+  },
+  "appearance.background.intros.on": {
+    "label": "آن"
+  },
+  "appearance.background.intros.off": {
+    "label": "آف"
   }
 }

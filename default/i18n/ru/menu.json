@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Телефон"
+  },
+  "appearance.background.choose": {
+    "label": "Выбрать"
+  },
+  "appearance.background.loops": {
+    "label": "Зацикливание",
+    "title": "Зацикливание фона"
+  },
+  "appearance.background.loops.on": {
+    "label": "Вкл"
+  },
+  "appearance.background.loops.off": {
+    "label": "Выкл"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Авто"
+  },
+  "appearance.background.intros": {
+    "label": "Заставки",
+    "title": "Фоновые заставки"
+  },
+  "appearance.background.intros.on": {
+    "label": "Вкл"
+  },
+  "appearance.background.intros.off": {
+    "label": "Выкл"
   }
 }

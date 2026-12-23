@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Alege"
+  },
+  "appearance.background.loops": {
+    "label": "Bucle",
+    "title": "Bucle de fundal"
+  },
+  "appearance.background.loops.on": {
+    "label": "Pornit"
+  },
+  "appearance.background.loops.off": {
+    "label": "Oprit"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automat"
+  },
+  "appearance.background.intros": {
+    "label": "Intro-uri",
+    "title": "Intro-uri de fundal"
+  },
+  "appearance.background.intros.on": {
+    "label": "Pornit"
+  },
+  "appearance.background.intros.off": {
+    "label": "Oprit"
   }
 }

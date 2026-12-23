@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Vali"
+  },
+  "appearance.background.loops": {
+    "label": "Kordused",
+    "title": "Taustakordused"
+  },
+  "appearance.background.loops.on": {
+    "label": "Sees"
+  },
+  "appearance.background.loops.off": {
+    "label": "Väljas"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automaatne"
+  },
+  "appearance.background.intros": {
+    "label": "Introd",
+    "title": "Taustaintrod"
+  },
+  "appearance.background.intros.on": {
+    "label": "Sees"
+  },
+  "appearance.background.intros.off": {
+    "label": "Väljas"
   }
 }

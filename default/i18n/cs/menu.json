@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Vybrat"
+  },
+  "appearance.background.loops": {
+    "label": "Smyčky",
+    "title": "Smyčky pozadí"
+  },
+  "appearance.background.loops.on": {
+    "label": "Zapnuto"
+  },
+  "appearance.background.loops.off": {
+    "label": "Vypnuto"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automaticky"
+  },
+  "appearance.background.intros": {
+    "label": "Intra",
+    "title": "Intra pozadí"
+  },
+  "appearance.background.intros.on": {
+    "label": "Zapnuto"
+  },
+  "appearance.background.intros.off": {
+    "label": "Vypnuto"
   }
 }

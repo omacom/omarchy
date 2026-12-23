@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Pilih"
+  },
+  "appearance.background.loops": {
+    "label": "Loop",
+    "title": "Loop Latar"
+  },
+  "appearance.background.loops.on": {
+    "label": "Aktif"
+  },
+  "appearance.background.loops.off": {
+    "label": "Nonaktif"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Otomatis"
+  },
+  "appearance.background.intros": {
+    "label": "Intro",
+    "title": "Intro Latar"
+  },
+  "appearance.background.intros.on": {
+    "label": "Aktif"
+  },
+  "appearance.background.intros.off": {
+    "label": "Nonaktif"
   }
 }

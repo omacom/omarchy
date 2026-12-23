@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Pilih"
+  },
+  "appearance.background.loops": {
+    "label": "Gelung",
+    "title": "Gelung Latar"
+  },
+  "appearance.background.loops.on": {
+    "label": "Hidup"
+  },
+  "appearance.background.loops.off": {
+    "label": "Mati"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intro",
+    "title": "Intro Latar"
+  },
+  "appearance.background.intros.on": {
+    "label": "Hidup"
+  },
+  "appearance.background.intros.off": {
+    "label": "Mati"
   }
 }

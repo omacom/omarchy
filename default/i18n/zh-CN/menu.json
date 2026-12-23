@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "手机"
+  },
+  "appearance.background.choose": {
+    "label": "选择"
+  },
+  "appearance.background.loops": {
+    "label": "循环",
+    "title": "背景循环"
+  },
+  "appearance.background.loops.on": {
+    "label": "开"
+  },
+  "appearance.background.loops.off": {
+    "label": "关"
+  },
+  "appearance.background.loops.auto": {
+    "label": "自动"
+  },
+  "appearance.background.intros": {
+    "label": "开场",
+    "title": "背景开场"
+  },
+  "appearance.background.intros.on": {
+    "label": "开"
+  },
+  "appearance.background.intros.off": {
+    "label": "关"
   }
 }

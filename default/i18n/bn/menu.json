@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "ফোন"
+  },
+  "appearance.background.choose": {
+    "label": "বেছে নিন"
+  },
+  "appearance.background.loops": {
+    "label": "লুপ",
+    "title": "ব্যাকগ্রাউন্ড লুপ"
+  },
+  "appearance.background.loops.on": {
+    "label": "চালু"
+  },
+  "appearance.background.loops.off": {
+    "label": "বন্ধ"
+  },
+  "appearance.background.loops.auto": {
+    "label": "স্বয়ংক্রিয়"
+  },
+  "appearance.background.intros": {
+    "label": "ইন্ট্রো",
+    "title": "ব্যাকগ্রাউন্ড ইন্ট্রো"
+  },
+  "appearance.background.intros.on": {
+    "label": "চালু"
+  },
+  "appearance.background.intros.off": {
+    "label": "বন্ধ"
   }
 }

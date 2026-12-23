@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Izberi"
+  },
+  "appearance.background.loops": {
+    "label": "Zanke",
+    "title": "Zanke ozadja"
+  },
+  "appearance.background.loops.on": {
+    "label": "Vklop"
+  },
+  "appearance.background.loops.off": {
+    "label": "Izklop"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Samodejno"
+  },
+  "appearance.background.intros": {
+    "label": "Uvodi",
+    "title": "Uvodi ozadja"
+  },
+  "appearance.background.intros.on": {
+    "label": "Vklop"
+  },
+  "appearance.background.intros.off": {
+    "label": "Izklop"
   }
 }

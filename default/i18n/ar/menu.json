@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "الهاتف"
+  },
+  "appearance.background.choose": {
+    "label": "اختيار"
+  },
+  "appearance.background.loops": {
+    "label": "الحلقات",
+    "title": "حلقات الخلفية"
+  },
+  "appearance.background.loops.on": {
+    "label": "تشغيل"
+  },
+  "appearance.background.loops.off": {
+    "label": "إيقاف"
+  },
+  "appearance.background.loops.auto": {
+    "label": "تلقائي"
+  },
+  "appearance.background.intros": {
+    "label": "المقدمات",
+    "title": "مقدمات الخلفية"
+  },
+  "appearance.background.intros.on": {
+    "label": "تشغيل"
+  },
+  "appearance.background.intros.off": {
+    "label": "إيقاف"
   }
 }

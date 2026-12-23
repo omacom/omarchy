@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Roghnaigh"
+  },
+  "appearance.background.loops": {
+    "label": "Lúba",
+    "title": "Lúba Cúlra"
+  },
+  "appearance.background.loops.on": {
+    "label": "Ar"
+  },
+  "appearance.background.loops.off": {
+    "label": "As"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Uathoibríoch"
+  },
+  "appearance.background.intros": {
+    "label": "Intreonna",
+    "title": "Intreonna Cúlra"
+  },
+  "appearance.background.intros.on": {
+    "label": "Ar"
+  },
+  "appearance.background.intros.off": {
+    "label": "As"
   }
 }
