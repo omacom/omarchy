@@ -75,6 +75,8 @@ echo '// my edit' >>"$updated/Widget.qml"
 output=$(HOME="$update_home" OMARCHY_PATH="$ROOT" PATH="$stub_dir:$ROOT/bin:$PATH" \
   omarchy-plugin-update acme.update --yes 2>&1) &&
   fail "plugin update accepts an invalid update" "$output"
+grep -qF "failed validation; rolled back" <<<"$output" ||
+  fail "plugin update gets as far as the rollback" "$output"
 [[ $(git -C "$updated" rev-parse HEAD) == $installed ]] ||
   fail "plugin update rolls back an invalid update" "$output"
 grep -qF '// my edit' "$updated/Widget.qml" ||
