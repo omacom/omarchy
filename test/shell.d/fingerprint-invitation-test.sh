@@ -5,7 +5,19 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 scratch=$(mktemp -d)
-trap 'rm -rf "$scratch"' EXIT
+worker_pids=()
+cleanup() {
+  local pid
+  for pid in "${worker_pids[@]}"; do
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
+  if [[ -f $scratch/worker.pid ]]; then
+    kill "$(<"$scratch/worker.pid")" 2>/dev/null || true
+  fi
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
 
 stub_bin="$scratch/bin"
 home_dir="$scratch/home"
@@ -15,10 +27,13 @@ mkdir -p "$stub_bin" "$home_dir" "$root_copy/install/user/first-run" "$root_copy
 TEST_LOCK_PAM="$scratch/omarchy-lock-fingerprint"
 NOTIFY_LOG="$scratch/notify.log"
 NOTIFY_FAIL="$scratch/notify-fail"
+NOTIFY_DELAY="$scratch/notify-delay"
+DONE_FIFO="$scratch/done.fifo"
 HW_OK="$scratch/hw-ok"
-ONLINE_OK="$scratch/online-ok"
+ONLINE_X_FAIL="$scratch/online-x-fail"
+ONLINE_WAIT_GATE="$scratch/online-wait.fifo"
 : >"$NOTIFY_LOG"
-touch "$HW_OK" "$ONLINE_OK"
+touch "$HW_OK"
 
 sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" \
   "$ROOT/install/user/first-run/setup-fingerprint.hook" >"$root_copy/install/user/first-run/setup-fingerprint.hook"
@@ -37,27 +52,54 @@ SH
 cat >"$stub_bin/omarchy-notification-send" <<'SH'
 #!/bin/bash
 [[ ! -e $NOTIFY_FAIL ]] || exit 1
+[[ -e $NOTIFY_DELAY ]] && sleep 0.2
 printf '%s\n' "$*" >>"$NOTIFY_LOG"
 SH
 cat >"$stub_bin/omarchy-notification-wait" <<'SH'
 #!/bin/bash
 exit 0
 SH
+cat >"$stub_bin/omarchy-done" <<SH
+#!/bin/bash
+"$ROOT/bin/omarchy-done" "\$@"
+rc=\$?
+if [[ \$rc == 0 && \$1 == "mark" && \$2 == "fingerprint-setup-invitation" && -p \${DONE_FIFO:-} ]]; then
+  printf 'done\n' >"\$DONE_FIFO"
+fi
+exit "\$rc"
+SH
 cat >"$stub_bin/nm-online" <<'SH'
 #!/bin/bash
-[[ -e $ONLINE_OK ]]
+case "$*" in
+  *-x*)
+    [[ ! -e $ONLINE_X_FAIL ]]
+    ;;
+  *-t\ 86400*)
+    printf '%s\n' "$PPID" >"$SCRATCH_DIR/worker.pid"
+    if [[ -p ${ONLINE_WAIT_GATE:-} ]]; then
+      read -r _ <"$ONLINE_WAIT_GATE" || true
+    fi
+    exit 0
+    ;;
+  *)
+    exit 0
+    ;;
+esac
 SH
 chmod +x "$stub_bin/"*
 
 run_hook() {
   HOME="$home_dir" PATH="$stub_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$root_copy" \
     HW_OK="$HW_OK" NOTIFY_LOG="$NOTIFY_LOG" NOTIFY_FAIL="$NOTIFY_FAIL" \
+    NOTIFY_DELAY="$NOTIFY_DELAY" DONE_FIFO="" \
     bash "$root_copy/install/user/first-run/setup-fingerprint.hook"
 }
 
 run_invite() {
   HOME="$home_dir" PATH="$stub_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$root_copy" \
-    HW_OK="$HW_OK" ONLINE_OK="$ONLINE_OK" NOTIFY_LOG="$NOTIFY_LOG" NOTIFY_FAIL="$NOTIFY_FAIL" \
+    SCRATCH_DIR="$scratch" HW_OK="$HW_OK" ONLINE_X_FAIL="$ONLINE_X_FAIL" \
+    ONLINE_WAIT_GATE="$ONLINE_WAIT_GATE" NOTIFY_LOG="$NOTIFY_LOG" \
+    NOTIFY_FAIL="$NOTIFY_FAIL" NOTIFY_DELAY="$NOTIFY_DELAY" DONE_FIFO="$DONE_FIFO" \
     "$root_copy/bin/omarchy-invite-fingerprint"
 }
 
@@ -79,6 +121,21 @@ run_hook
 [[ $(grep -c . "$NOTIFY_LOG") == 1 ]] || fail "the invitation is never sent a second time once marked done"
 pass "setup-fingerprint.hook marks done only after delivery succeeds"
 
+# Overlapping hook invocations serialize on the shared lock and send only once.
+rm -f "$home_dir/.local/state/omarchy/done/fingerprint-setup-invitation"
+: >"$NOTIFY_LOG"
+touch "$NOTIFY_DELAY"
+run_hook &
+p1=$!
+run_hook &
+p2=$!
+worker_pids+=("$p1" "$p2")
+wait "$p1" "$p2"
+rm -f "$NOTIFY_DELAY"
+[[ $(grep -c . "$NOTIFY_LOG") == 1 ]] ||
+  fail "overlapping hook invocations must send only one invitation" "$(cat "$NOTIFY_LOG")"
+pass "overlapping setup-fingerprint.hook runs send only one invitation"
+
 # Already configured machines and machines without a reader receive no toast.
 rm -f "$home_dir/.local/state/omarchy/done/fingerprint-setup-invitation"
 : >"$NOTIFY_LOG"
@@ -91,15 +148,34 @@ run_hook
 touch "$HW_OK"
 pass "setup-fingerprint.hook skips configured or readerless machines"
 
-# omarchy-invite-fingerprint delivers the toast asynchronously once online and
-# never leaves the invitation marker unset afterward.
+# Offline login re-queues omarchy-invite-fingerprint for the next boot while
+# waiting for a connection in this session, then delivers once online and clears
+# the queue entry.
+rm -f "$home_dir/.local/state/omarchy/done/fingerprint-setup-invitation"
 : >"$NOTIFY_LOG"
+rm -f "$DONE_FIFO" "$ONLINE_WAIT_GATE"
+mkfifo "$DONE_FIFO" "$ONLINE_WAIT_GATE"
+touch "$ONLINE_X_FAIL"
+queue_file="$home_dir/.local/state/omarchy/next-boot/omarchy-invite-fingerprint"
+
 run_invite
-for _ in $(seq 1 40); do
-  [[ -f $home_dir/.local/state/omarchy/done/fingerprint-setup-invitation ]] && break
+# Open the FIFO for reading in the background via a non-blocking wait after
+# releasing the offline gate once the worker has re-queued the next-boot entry.
+for _ in $(seq 1 200); do
+  [[ -f $queue_file ]] && break
   sleep 0.05
 done
-[[ $(grep -c . "$NOTIFY_LOG") == 1 ]] || fail "omarchy-invite-fingerprint delivers the invitation once online"
-[[ -f $home_dir/.local/state/omarchy/done/fingerprint-setup-invitation ]] ||
-  fail "omarchy-invite-fingerprint marks the invitation done after delivery"
-pass "omarchy-invite-fingerprint invites once online after an update reboot"
+[[ -f $queue_file ]] || fail "offline login must keep omarchy-invite-fingerprint queued for next boot"
+
+printf 'online\n' >"$ONLINE_WAIT_GATE"
+IFS= read -r -t 15 signal <"$DONE_FIFO" ||
+  fail "omarchy-invite-fingerprint did not deliver after network came online"
+[[ $signal == "done" ]] || fail "expected completion signal from omarchy-done"
+for _ in $(seq 1 200); do
+  [[ ! -e $queue_file ]] && break
+  sleep 0.05
+done
+[[ $(grep -c . "$NOTIFY_LOG") == 1 ]] || fail "omarchy-invite-fingerprint delivers once when online"
+[[ ! -e $queue_file ]] || fail "next-boot queue entry is cleared once delivery succeeds"
+rm -f "$ONLINE_X_FAIL"
+pass "omarchy-invite-fingerprint survives offline login and invites once online"
