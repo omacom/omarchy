@@ -1047,14 +1047,11 @@ Item {
     selectedIndex = 0
     cursorActive = true
     root.disarmPointer()
-    root.evaluateGuards()
     opened = true
     rebuildDisplay()
     invalidateVolatileProvider(activeMenu)
     loadProviderForMenu(activeMenu)
-    // The shell may start before first-install packages have finished placing
-    // their icons. Refresh here even when the desktop entry list did not change.
-    if (root.appLibrary) root.appLibrary.refreshIcons()
+    root.scheduleOpenWork()
 
     Qt.callLater(function() { filterInput.forceActiveFocus() })
   }
@@ -1403,8 +1400,42 @@ Item {
   property var checkedResults: ({})    // id → true|false (show ✓)
   property var disabledResults: ({})   // id → true|false (dim, skip cursor)
   property bool guardsPending: false
+  property bool openWorkPending: false
   property var cachedGuardItems: null
   property string cachedGuardScript: ""
+
+  function scheduleOpenWork() {
+    root.openWorkPending = true
+    openWorkTimer.stop()
+    openWorkFallbackTimer.restart()
+    if (panel.contentRevealed) openWorkTimer.start()
+  }
+
+  function runDeferredOpenWork() {
+    if (!root.openWorkPending) return
+    root.openWorkPending = false
+    openWorkTimer.stop()
+    openWorkFallbackTimer.stop()
+    if (!root.opened) return
+    root.evaluateGuards()
+    // The shell may start before first-install packages have finished placing
+    // their icons. Refresh here even when the desktop entry list did not change.
+    if (root.appLibrary) root.appLibrary.refreshIcons()
+  }
+
+  Timer {
+    id: openWorkTimer
+    interval: 50
+    repeat: false
+    onTriggered: root.runDeferredOpenWork()
+  }
+
+  Timer {
+    id: openWorkFallbackTimer
+    interval: 500
+    repeat: false
+    onTriggered: root.runDeferredOpenWork()
+  }
 
   function guardScriptForItems() {
     if (root.cachedGuardItems !== root.items) {
@@ -1487,6 +1518,7 @@ Item {
     id: panel
     shown: root.opened && root.rowsLoaded
     WlrLayershell.namespace: "omarchy-menu"
+    onContentRevealedChanged: if (contentRevealed && root.openWorkPending) openWorkTimer.start()
 
     // The card opens centered exactly as always. The first search keystroke
     // or submenu move freezes the top line where it currently sits — from
