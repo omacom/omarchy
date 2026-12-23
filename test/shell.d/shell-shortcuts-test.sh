@@ -405,3 +405,7 @@ queued = null
 context.reregister()
 assert(queued === null, 'reregister is a no-op without a path')
 JS
+
+grep -q 'function reregisterShortcuts(): string' "$ROOT/shell/shell.qml" || fail "shell.qml exposes reregisterShortcuts IPC"
+grep -q 'omarchy-shell -q shell reregisterShortcuts' "$ROOT/bin/omarchy-system-lid-open" || fail "omarchy-system-lid-open re-registers global shortcuts on wake"
+pass "reregisterShortcuts IPC is exposed and called on lid-open wake"
