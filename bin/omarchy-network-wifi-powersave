@@ -61,10 +61,11 @@ desired_state() {
 
     if [[ $type == "Battery" ]]; then
       has_battery=1
-    elif [[ $type == "Mains" || $type == USB* ]]; then
-      if [[ -r $ps/online && $(<"$ps/online") == "1" ]]; then
-        ac_online=1
-      fi
+    elif [[ -r $ps/online ]]; then
+      # USB-PD supplies stay online when switching to programmable power (2).
+      case "$type:$(<"$ps/online")" in
+        Mains:1 | USB:[12] | USB_*:[12]) ac_online=1 ;;
+      esac
     fi
   done
   shopt -u nullglob
