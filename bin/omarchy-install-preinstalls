@@ -31,4 +31,6 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
   # keybindings for apps that never came back
   rm -f ~/.local/state/omarchy/preinstalls-removed
   omarchy-restart-hyprctl
+else
+  echo "Nothing restored; the preinstalls stay removed."
 fi
