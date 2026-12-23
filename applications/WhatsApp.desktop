@@ -5,5 +5,5 @@ Exec=omarchy-launch-webapp https://web.whatsapp.com/
 StartupWMClass=chrome-web.whatsapp.com__-Default
 Terminal=false
 Type=Application
-Icon=whatsapp
+Icon=omarchy-whatsapp
 StartupNotify=true

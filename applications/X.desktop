@@ -5,5 +5,5 @@ Exec=omarchy-launch-webapp https://x.com/
 StartupWMClass=chrome-x.com__-Default
 Terminal=false
 Type=Application
-Icon=x
+Icon=omarchy-x
 StartupNotify=true
