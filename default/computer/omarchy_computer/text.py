@@ -101,7 +101,12 @@ def render(verb: str, result: dict) -> str:
     image = result["image"]
     line = (f"{result['path']} {image['width']}x{image['height']} showing {result['width']}x{result['height']}"
             f" at {result['x']},{result['y']} (scale {result['scale']})")
+    if result.get("click_at"):
+      line += f'\nClick an image point with `omarchy agent computer click-at X Y --shot {_q(result["path"])}`'
     return "\n".join([line] + _notes(result))
+  if verb == "sequence":
+    lines = [render(step["verb"], step["result"]) for step in result["steps"]]
+    return "\n".join(lines + (changes(result["changes"]) if result.get("changes") else []))
   if verb in ("key", "type"):
     said = []
     if result.get("keys"):
@@ -114,6 +119,11 @@ def render(verb: str, result: dict) -> str:
                      + _notes(result))
   if verb in ("show", "hide"):
     return f"agent workspace {result['agent_workspace']}"
+  if verb == "borrow":
+    if result["borrowed"]:
+      return ("your workspace is on the person's screen: click, drag, scroll and move now reach your windows.\n"
+              "Give it back with omarchy agent computer hide as soon as you are done")
+    return "the person has not lent the screen: carry on without the pointer, or tell them what you could not do"
   if verb == "ask":
     line = f"asked: {result['asked']}"
     if "answered" in result:

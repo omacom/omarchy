@@ -34,6 +34,20 @@ def _voice_languages(value: object) -> tuple[str, ...]:
   return ("en",)
 
 
+def _advertised_languages(value: object) -> dict[str, str]:
+  if not isinstance(value, list):
+    return {}
+  return {code: item for item in value if (code := language_code(item))}
+
+
+def _endpoint_language(language: str, advertised: dict[str, str]) -> str:
+  code = language_code(language)
+  for candidate in (code, code.split("-")[0], *advertised):
+    if candidate in advertised and language_matches((candidate,), code):
+      return advertised[candidate]
+  return language
+
+
 def local_ai_state_dir() -> Path:
   """Matches omarchy-local-ai's state_dir() (~/.local/state/omarchy/agent-local)."""
   return Path.home() / ".local" / "state" / "omarchy" / "agent-local"
@@ -356,6 +370,8 @@ class VoiceAPIClient:
     self._has_vad = False
     self._has_turn = False
     self.tts_languages = ("en",)
+    self._stt_language_aliases: dict[str, str] = {}
+    self._tts_language_aliases: dict[str, str] = {}
     self._speech_presets: dict[str, tuple[str, ...]] = {}
     self._energy_vad = EnergyVAD()
 
@@ -392,6 +408,8 @@ class VoiceAPIClient:
       self._has_turn = bool(models.get("turn"))
     if isinstance(props, dict):
       self.tts_languages = _voice_languages(props.get("tts_languages"))
+      self._stt_language_aliases = _advertised_languages(props.get("stt_languages"))
+      self._tts_language_aliases = _advertised_languages(props.get("tts_languages"))
       presets = props.get("tts_presets")
       if isinstance(presets, dict):
         self._speech_presets = {
@@ -464,7 +482,7 @@ class VoiceAPIClient:
       return "", ""
     params = {"sample_rate": int(sample_rate)}
     if language:
-      params["language"] = language
+      params["language"] = _endpoint_language(language, self._stt_language_aliases)
     status, _, data = self._stt_chan.request(
       "POST",
       "/v1/audio/transcriptions?" + urllib.parse.urlencode(params),
@@ -496,7 +514,7 @@ class VoiceAPIClient:
       voice = next((preset for preset in presets if preset.casefold() == voice.casefold()), presets[0])
     payload = {"input": cleaned, "voice": voice, "speed": speed, "response_format": "pcm"}
     if language:
-      payload["language"] = language
+      payload["language"] = _endpoint_language(language, self._tts_language_aliases)
     status, headers, data = self._tts_chan.request(
       "POST",
       "/v1/audio/speech",

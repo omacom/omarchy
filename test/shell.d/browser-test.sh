@@ -10,7 +10,7 @@ export PATH="$ROOT/bin:$PATH"
 TMP_ROOT=$(mktemp -d)
 trap 'omarchy-agent-browser quit >/dev/null 2>&1 || true; rm -rf -- "$TMP_ROOT"' EXIT
 # A Hyprland of its own: the helper must not read the events or monitors of the desktop running the test.
-export XDG_RUNTIME_DIR="$TMP_ROOT/run" XDG_STATE_HOME="$TMP_ROOT/state" HYPRLAND_INSTANCE_SIGNATURE=omarchy-browser-test
+export XDG_RUNTIME_DIR="$TMP_ROOT/run" XDG_STATE_HOME="$TMP_ROOT/state" XDG_DOWNLOAD_DIR="$TMP_ROOT/downloads" HYPRLAND_INSTANCE_SIGNATURE=omarchy-browser-test
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 
 # Bad arguments are refused with status 2, and only open starts a browser.
@@ -268,6 +268,37 @@ if hasattr(os, "pidfd_open"):
   assert timeouts[-1] is None, f"expected event-only wait once pidfd is registered, got {timeouts}"
   assert len(alive_calls) == 1, f"expected only the single post-pidfd check, got {alive_calls}"
 
+import errno
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+# Mounted download folders still get an atomically published name with no overwrite.
+with TemporaryDirectory() as work:
+  source, folder = Path(work) / "downloads", Path(work) / "folder"
+  source.mkdir()
+  folder.mkdir()
+  (source / "guid").write_bytes(b"new file")
+  (folder / "notes.txt").write_bytes(b"existing")
+  real_link = os.link
+  def mounted_link(*args, **kwargs):
+    if kwargs["src_dir_fd"] != kwargs["dst_dir_fd"]:
+      raise OSError(errno.EXDEV, "cross-device link")
+    return real_link(*args, **kwargs)
+  with patch.object(os, "link", side_effect=mounted_link):
+    saved, size = browserd.name_download(source, folder, "guid", "notes.txt")
+  assert saved.name == "notes (1).txt" and size == 8 and saved.read_bytes() == b"new file"
+  assert (folder / "notes.txt").read_bytes() == b"existing"
+  assert not list(source.iterdir()) and len(list(folder.iterdir())) == 2
+
+# A banner appearing after the download directory is armed still blocks the click.
+covered = {"control": {"role": "link", "name": "Notes"}, "covered": {"role": "dialog", "name": "Cookies"}}
+try:
+  browser._checked_aim(covered)
+  raise AssertionError("a fresh cover must block clicking")
+except ComputerError as error:
+  assert error.details.get("covering") == covered["covered"], error
+
 # Output stays a few short lines.
 listing = {"title": "Shop", "url": "https://shop.test/", "controls": [{"n": 1, "role": "textbox", "name": "Search", "value": "", "states": ["editable"]}], "above": 0, "below": 3, "truncated": False}
 assert browser.render("controls", listing) == 'page "Shop" https://shop.test/\n1 textbox "Search" = "" [editable]\n3 more below: scroll, or controls --find or --all'
@@ -305,7 +336,7 @@ html = """<title>Shop</title><form action="about:blank"><label>Search <input id=
 <label>Size <select><option>Small</option><option>Large</option></select></label>
 <label>Password <input type=password></label></form>
 <button onclick="this.textContent='Clicked'">Count</button><button onclick="this.textContent='Subscribed'">Newsletter</button>
-<button onclick="confirm('Sure?')">Delete</button><button onclick="prompt('Your password?')">Unlock</button>
+<button id="question" onclick="confirm('Sure?')">Open question</button><button onclick="prompt('Your password?')">Unlock</button>
 <div role=spinbutton aria-label="PIN" aria-valuenow="4821" tabindex=0>4821</div>
 <label>Card number <input id=cc></label><label>Coupon <input id=coupon value="Pay now later"></label>
 <label>Dialog field <input id=df oninput="confirm('Typed?')"></label>
@@ -386,7 +417,63 @@ except ComputerError as e:
   assert "covered" in str(e), str(e)
 
 # A dialog the press opens is reported, blocks other commands, and is answered.
-assert run("press", "Delete")["changes"]["dialog"]["message"] == "Sure?"
+question_tab = browser.Tab(browser.Connection())
+question_tab.js("document.getElementById('question').textContent = 'Permanently delete account'")
+try:
+  run("press", "Permanently delete account")
+  raise AssertionError("an unattended press must leave the destructive button untouched")
+except ComputerError as error:
+  assert error.details.get("confirmation_required"), error.details
+assert question_tab.dialog() is None
+from unittest.mock import patch
+from omarchy_computer import commitment
+
+with patch.object(commitment, "_confirm", return_value=False) as approve:
+  try:
+    run("key", "ctrl+a", "--confirm")
+    raise AssertionError("an explicit shortcut confirmation must be honoured")
+  except ComputerError as error:
+    assert "did not confirm" in str(error) and approve.call_args.args[0] == "Press ctrl+a", error
+
+question_tab.js("""(() => { document.body.insertAdjacentHTML("afterbegin",
+  '<div id="draft" role="dialog" style="position:fixed;top:0;left:0;background:white;z-index:9999">' +
+  '<input id="recipient" aria-label="Recipient" value="First"><button>Cancel</button><button>Send</button></div>');
+  document.getElementById("recipient").focus() })()""")
+for verb, args in (("key", ["Return"]), ("press", ["Recipient", "--text", "First", "--enter"])):
+  try:
+    run(verb, *args)
+    raise AssertionError("Enter in a draft dialog must require confirmation")
+  except ComputerError as error:
+    assert error.details.get("confirmation_required") and '"Send"' in str(error), error
+
+def changed_recipient(*_):
+  question_tab.js('document.getElementById("recipient").value = "Second"')
+  return True
+
+for verb, args in (("key", ["Return"]), ("press", ["Send"])):
+  question_tab.js('document.getElementById("recipient").value = "First"')
+  with patch.object(commitment, "_confirm", side_effect=changed_recipient):
+    try:
+      run(verb, *args, "--confirm")
+      raise AssertionError("approval for the first recipient must not carry over")
+    except ComputerError as error:
+      assert "changed" in str(error) and "during confirmation" in str(error), error
+question_tab.js('document.getElementById("draft").remove()')
+for update in ('select.hidden = true', 'select.setAttribute("aria-label", "Other size")'):
+  def change_select(*_):
+    question_tab.js(f'(() => {{ const select = document.querySelector("select"); {update} }})()')
+    return True
+
+  with patch.object(commitment, "_confirm", side_effect=change_select):
+    try:
+      run("press", "Size", "--text", "Small", "--confirm")
+      raise AssertionError("a select that changed during approval must be left alone")
+    except ComputerError as error:
+      assert "changed during confirmation" in str(error), error
+  assert question_tab.js('document.querySelector("select").value') == "Large"
+  question_tab.js('(() => { const select = document.querySelector("select"); select.hidden = false; select.removeAttribute("aria-label") })()')
+question_tab.js("document.getElementById('question').textContent = 'Open question'")
+assert run("press", "Open question")["changes"]["dialog"]["message"] == "Sure?"
 try:
   run("controls")
   raise AssertionError("a command under an open dialog should say so")
@@ -541,7 +628,7 @@ except NotFound as e:
 filled = run("press", "Dialog field", "--text", "x")
 assert "dialog" in filled.get("note", ""), filled
 run("dialog", "dismiss")
-assert browser.run("press", ["Delete", "--json"])[0]["dialog"]["message"] == "Sure?"
+assert browser.run("press", ["Open question", "--json"])[0]["dialog"]["message"] == "Sure?"
 run("dialog", "dismiss")
 
 # A page that asks before it is left: the question is reported, not waited out.
@@ -712,6 +799,9 @@ given = max(c["n"] for c in run("controls", "--all")["controls"])
 run("back")
 history_tab = browser.Tab(browser.Connection(start=False))
 assert history_tab.call("Runtime.evaluate", {"expression": "document.title", "returnByValue": True})["result"]["value"] == "A restored"
+assert history_tab.js("document.title") == "A restored"
+history_tab.call("Runtime.evaluate", {"expression": "delete window.__omarchy", "contextId": history_tab.context})
+assert history_tab.js("document.title") == "A restored"
 run("press", "Grow", "--no-changes")
 late = next(c for c in run("controls", "--all")["controls"] if c["name"] == "Late")
 assert late["n"] > given, (late, given)
@@ -774,6 +864,59 @@ for bad_opt in ("Express", "Overnight"):
   except ComputerError as e:
     assert "disabled" in str(e), str(e)
 assert run("read")["title"] == "Shipping"
+
+clipped = """<title>Clipped</title><div style="width:100px;height:24px;overflow:auto">
+<div style="height:80px"></div><button onclick="document.title='Reached'">Inside the list</button></div>"""
+run("open", "data:text/html;base64," + base64.b64encode(clipped.encode()).decode())
+run("press", "Inside the list")
+assert run("read")["title"] == "Reached"
+
+# A completed download reports Chromium's actual filename, including the suffix it chooses for a collision.
+# An ordinary press after a named download saves to the default directory again.
+attachment = """<title>Download</title><a href="data:text/plain,hello" download="note.txt">Note</a>"""
+run("open", "data:text/html;base64," + base64.b64encode(attachment.encode()).decode())
+downloads = pathlib.Path(os.environ["XDG_DOWNLOAD_DIR"])
+for folder in ("../escape", "/tmp", "."):
+  try:
+    run("download", "Note", "--folder", folder)
+    raise AssertionError(f"download folder {folder} should be refused")
+  except ComputerError as e:
+    assert "one folder name" in str(e), e
+for _ in range(2):
+  with patch.object(commitment, "_confirm", return_value=True) as approve:
+    download = run("download", "Note", "--folder", "Handouts", "--confirm")["downloaded"]
+  approve.assert_called_once()
+  file = pathlib.Path(download["path"])
+  assert file.parent == downloads / "Handouts" and file.read_bytes() == b"hello" and download["bytes"] == 5, download
+assert sorted(f.name for f in (downloads / "Handouts").iterdir()) == ["note (1).txt", "note.txt"]
+
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+copying, finish_copy = threading.Event(), threading.Event()
+real_name_download = browserd.name_download
+def slow_name_download(*args):
+  copying.set()
+  assert finish_copy.wait(5), "the download copy test did not release the worker"
+  return real_name_download(*args)
+
+with patch.object(browserd, "name_download", side_effect=slow_name_download), ThreadPoolExecutor() as executor:
+  pending = executor.submit(run, "download", "Note", "--folder", "Slow")
+  try:
+    assert copying.wait(5), "the browser never reached the download copy"
+    connection = browser.Connection(start=False)
+    try:
+      assert "targetInfos" in connection.call("Target.getTargets", timeout=1)
+    finally:
+      connection.sock.close()
+  finally:
+    finish_copy.set()
+  assert pathlib.Path(pending.result()["downloaded"]["path"]).read_bytes() == b"hello"
+
+run("press", "Note")
+deadline = time.monotonic() + 5
+while not (downloads / "note.txt").is_file() and time.monotonic() < deadline:
+  time.sleep(.05)
+assert (downloads / "note.txt").read_bytes() == b"hello"
 
 leaving = "<title>Leaving</title><a href='about:blank'>Leave</a><script>onbeforeunload = e => { e.preventDefault(); e.returnValue = '' }</script>"
 run("open", "data:text/html;base64," + base64.b64encode(leaving.encode()).decode())
