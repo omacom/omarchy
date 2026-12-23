@@ -51,5 +51,7 @@ fi
 
 [[ ! -e $copilot_log ]] || fail "copilot CLI should not be invoked"
 grep -q "open copilot and run /logout" "$stderr_log" || fail "missing manual sign-out guidance on stderr"
+[[ ! -s $stdout_log ]] || fail "expected no stdout success message on Copilot removal"
+[[ ! -e $shell_log ]] || fail "omarchy-shell should not hide Copilot when sign-out did not happen"
 
 echo "PASS: agent-account-remove-copilot-test.sh"
