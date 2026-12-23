@@ -114,7 +114,8 @@ run_wifi_ps "$case_dir" auto
 pass "laptop with any online USB-C or Mains supply keeps Wi-Fi power save off"
 
 # 3. Laptop on battery enables power save strictly on verified radios and skips
-# Intel Wi-Fi 7 (BE200/BE201, BE211 with EHT), WCN7850, Realtek, and MediaTek.
+# Intel Wi-Fi 7 (BE200/BE201, BE211 with EHT), Qualcomm Wi-Fi 7 (QCC2072/WCN7850),
+# Realtek, and MediaTek.
 case_dir="$test_tmp/battery-allowlist"
 mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
 add_power_supply "$case_dir" BAT0 Battery
@@ -134,11 +135,11 @@ printf 'HE Iftypes: managed\n' >"$case_dir/phy/phy1"
 printf 'HE Iftypes: managed\nEHT Iftypes: managed\n' >"$case_dir/phy/phy2"
 
 run_wifi_ps "$case_dir" auto
-for expected_iface in wlp_mtl wlp_arl_ax211 wlp_ax210 wlp_wcn6855 wlp_qcc2072; do
+for expected_iface in wlp_mtl wlp_arl_ax211 wlp_ax210 wlp_wcn6855; do
   grep -qxF "dev $expected_iface set power_save on" "$iw_log" ||
     fail "verified radio $expected_iface enables power save on battery" "$(<"$iw_log")"
 done
-for blocked_iface in wlp_arl_be201 wlp_be200 wlp_be211 wlp_wcn7850 wlp_rtw wlp_mtk; do
+for blocked_iface in wlp_arl_be201 wlp_be200 wlp_be211 wlp_qcc2072 wlp_wcn7850 wlp_rtw wlp_mtk; do
   grep -qxF "dev $blocked_iface set power_save off" "$iw_log" ||
     fail "unverified/Wi-Fi 7 radio $blocked_iface must be forced off in auto mode" "$(<"$iw_log")"
 done
