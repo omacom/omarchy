@@ -68,6 +68,9 @@ restore_minimized() {
   done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
     | select(.workspace.name == "special:minimized")
     | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")) // "")"')
+  if jq -e 'any(.[]; (.specialWorkspace.name // "") == "special:minimized")' <<<"$(hyprctl monitors -j 2>/dev/null || echo '[]')" >/dev/null 2>&1; then
+    hyprctl dispatch "hl.dsp.workspace.toggle_special({ name = \"minimized\" })" >/dev/null
+  fi
 }
 
 # A shell.json from before this setting said autohide, which hid the dock
