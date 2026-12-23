@@ -402,7 +402,7 @@
   "install.gaming.xbox-cloud": {"icon":"","label":"Xbox Cloud Gaming","when":"omarchy-region-global","disabled":"[[ -f \"$HOME/.local/share/applications/Xbox Cloud Gaming.desktop\" ]]","action":"omarchy-launch-install omarchy-install-gaming-xbox-cloud"},
   "install.gaming.xbox-controllers": {"icon":"󰂯","label":"Xbox Controllers","disabled":"{ omarchy-pkg-present xpadneo || omarchy-pkg-present xpadneo-dkms; } && omarchy-apply-bluetooth-privacy --check","action":"omarchy-launch-install omarchy-install-gaming-xbox-controllers"},
   "install.gaming.moonlight": {"icon":"󰖔","label":"Moonlight","disabled":"omarchy-pkg-present moonlight-qt","action":"omarchy-install-and-launch Moonlight moonlight-qt com.moonlight_stream.Moonlight"},
-  "install.gaming.battlenet": {"icon":"","label":"Battle.net","when":"omarchy-hw-x86","disabled":"[[ -d $HOME/Games/battlenet ]]","action":"omarchy-launch-install omarchy-install-gaming-battlenet"},
+  "install.gaming.battlenet": {"icon":"","label":"Battle.net","when":"omarchy-hw-x86","disabled":"[[ -d $HOME/Games/battlenet ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-battlenet"},
   "install.gaming.lutris": {"icon":"","label":"Lutris","when":"omarchy-hw-x86","disabled":"omarchy-pkg-present lutris","action":"omarchy-launch-install omarchy-install-gaming-lutris"},
   "install.gaming.heroic": {"icon":"󱓟","label":"Heroic Launcher","when":"omarchy-hw-x86","disabled":"omarchy-pkg-present heroic-games-launcher-bin","action":"omarchy-launch-install omarchy-install-gaming-heroic"},
   "install.gaming.retro-launcher": {"icon":"󰯉","label":"RetroArch Game Launcher","action":"omarchy-games-retro-install"},
