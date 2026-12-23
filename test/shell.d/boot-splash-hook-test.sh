@@ -156,3 +156,19 @@ copy_errors=$(
 (( copy_errors >= 1 )) ||
   fail "add_omarchy_splash_dir increments mkinitcpio's _builderrors on copy failure" "errors=$copy_errors"
 pass "reports splash data copy failures to mkinitcpio"
+
+# 00-omarchy-hooks.conf orders $_omarchy_splash after keymap and consolefont
+# and before encrypt so keymap does not race KDSKBMODE(K_OFF).
+hooks_line=$(grep 'HOOKS=.*_omarchy_splash' "$ROOT/etc/mkinitcpio.conf.d/00-omarchy-hooks.conf")
+[[ $hooks_line == *"keymap consolefont \"\$_omarchy_splash\" block encrypt"* ]] ||
+  fail "00-omarchy-hooks.conf orders _omarchy_splash after keymap/consolefont and before block encrypt" "$hooks_line"
+pass "orders _omarchy_splash after keymap and consolefont and before encrypt"
+
+# run_hook suppresses tty1 echo, stop restores saved termios, and emergency clears tty1.
+grep -Fq 'stty -echo </dev/tty1' "$ROOT/etc/initcpio/hooks/omarchy-splash" ||
+  fail "run_hook suppresses echo on tty1 before launching session"
+grep -Fq 'tty1.stty' "$ROOT/default/splash/stop" ||
+  fail "default/splash/stop restores saved tty1 termios state"
+grep -Fq '\033[2J\033[H' "$ROOT/etc/initcpio/hooks/omarchy-splash" ||
+  fail "run_emergencyhook clears tty1 on emergency fallback"
+pass "suppresses and restores tty1 echo and clears tty1 on emergency fallback"
