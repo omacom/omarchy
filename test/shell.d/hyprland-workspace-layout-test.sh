@@ -632,6 +632,26 @@ grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xd" })' "$log_file" ||
   fail "cycling back from the first window wraps to the floating window, not another workspace" "$(cat "$log_file")"
 pass "window cycling includes floating windows in a monocle workspace"
 
+# Windows sharing a process (two Firefox windows) tie on pid; the ring
+# order must not fall back to clients order, which follows focus history
+# and would skip one of them. Address breaks the tie deterministically.
+cat >"$clients_file" <<'EOF'
+[
+  {"address":"0xd1","pid":200,"floating":true,"workspace":{"id":3}},
+  {"address":"0xb2","pid":100,"floating":false,"workspace":{"id":3}},
+  {"address":"0xa1","pid":100,"floating":false,"workspace":{"id":3}}
+]
+EOF
+: >"$log_file"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xa1
+grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xb2" })' "$log_file" ||
+  fail "shared-pid windows keep a stable ring order" "$(cat "$log_file")"
+: >"$log_file"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xd1
+grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xa1" })' "$log_file" ||
+  fail "cycling from the floating window wraps to the first shared-pid window" "$(cat "$log_file")"
+pass "window cycling keeps a stable order for shared-pid windows"
+
 : >"$log_file"
 cycle_window HYPRCTL_TILED_LAYOUT=dwindle
 grep -Fxq 'dispatch hl.dsp.window.cycle_next()' "$log_file" ||
