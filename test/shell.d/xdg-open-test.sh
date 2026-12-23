@@ -15,9 +15,6 @@ mkdir -p "$stub_bin"
 cat >"$stub_bin/gio" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$TEST_GIO_LOG"
-case ${2:-} in
-  *does-not-exist* | *bad.example*) exit 1 ;;
-esac
 SH
 chmod +x "$stub_bin/gio"
 
@@ -71,37 +68,25 @@ set -e
 [[ ! -s $gio_log ]] || fail "flatpak xdg-open does not call gio" "$(cat "$gio_log")"
 pass "flatpak xdg-open falls through to /usr/bin/xdg-open"
 
-# gio reports 1 for missing files; the wrapper translates that to xdg-open's
-# documented status 2, while other gio failures keep their status.
-set +e
-env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \
-  "$wrapper" "$test_tmp/does-not-exist.txt" >/dev/null 2>&1
-missing_status=$?
-env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \
-  "$wrapper" "file://$test_tmp/does-not-exist.txt" >/dev/null 2>&1
-missing_url_status=$?
-env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \
-  "$wrapper" "https://bad.example/" >/dev/null 2>&1
-bad_url_status=$?
-set -e
-(( missing_status == 2 )) || fail "missing file returns xdg-open status 2" "status=$missing_status"
-(( missing_url_status == 2 )) || fail "missing file:// URL returns xdg-open status 2" "status=$missing_url_status"
-(( bad_url_status == 1 )) || fail "gio URL failures keep their status" "status=$bad_url_status"
-pass "missing files return status 2 and other gio failures keep their status"
-
-# Wrappers installed by the earlier version of this script are refreshed.
-printf '#!/bin/bash\n  exec gio open "$1"\n' >"$wrapper"
+# Wrappers owned by Omarchy are refreshed on re-run.
+printf '#!/bin/bash\n# Omarchy: delegate graphical xdg-open calls to gio open\necho old\n' >"$wrapper"
 OMARCHY_XDG_OPEN_WRAPPER="$wrapper" bash -euo pipefail -c "source '$ROOT/install/config/xdg-open.sh'"
-set +e
-env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \
-  "$wrapper" "$test_tmp/does-not-exist.txt" >/dev/null 2>&1
-refreshed_status=$?
-set -e
-(( refreshed_status == 2 )) || fail "earlier Omarchy wrapper is refreshed" "status=$refreshed_status"
-pass "earlier Omarchy wrappers are refreshed"
+grep -qxF '  exec gio open "$1"' "$wrapper" || fail "Omarchy-managed wrapper is refreshed"
+! grep -qxF 'echo old' "$wrapper" || fail "Omarchy-managed wrapper replaces old body"
+pass "Omarchy-managed wrappers are refreshed"
 
 # Existing custom wrappers are preserved untouched.
 printf '#!/bin/bash\necho custom\n' >"$wrapper"
 OMARCHY_XDG_OPEN_WRAPPER="$wrapper" bash -euo pipefail -c "source '$ROOT/install/config/xdg-open.sh'"
 grep -qxF 'echo custom' "$wrapper" || fail "install/config/xdg-open.sh preserves an existing custom wrapper"
 pass "install/config/xdg-open.sh preserves an existing custom wrapper"
+
+# Symlinks at the wrapper path are never overwritten, even if the target has the Omarchy header.
+symlink_target="$test_tmp/symlink-target"
+printf '#!/bin/bash\n# Omarchy: delegate graphical xdg-open calls to gio open\necho symlinked\n' >"$symlink_target"
+rm -f "$wrapper"
+ln -s "$symlink_target" "$wrapper"
+OMARCHY_XDG_OPEN_WRAPPER="$wrapper" bash -euo pipefail -c "source '$ROOT/install/config/xdg-open.sh'"
+[[ -L $wrapper ]] || fail "install/config/xdg-open.sh preserves a symlink at the wrapper path"
+grep -qxF 'echo symlinked' "$symlink_target" || fail "install/config/xdg-open.sh does not overwrite symlink target"
+pass "install/config/xdg-open.sh preserves a symlink at the wrapper path"
