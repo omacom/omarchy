@@ -707,7 +707,9 @@ hl.on("config.reloaded", function()
 end)
 
 hl.on("monitor.added", function(monitor)
-  M.reconcile(monitor and monitor.name)
+  local name = monitor and monitor.name
+  clear_pending_removal(name)
+  M.reconcile(name)
 end)
 
 -- Hyprland reports the removal from inside the monitor's teardown, where moving
