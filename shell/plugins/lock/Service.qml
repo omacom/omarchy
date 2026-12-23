@@ -1108,8 +1108,9 @@ Item {
     function onScreensChanged() {
       var screens = root.realScreenCount()
       if (screens > root.knownScreenCount) {
+        var wasPaused = root.fingerprintPaused
         root.resumeFingerprint()
-        if (root.lockRequested) root.armBlankTimer()
+        if (root.lockRequested) root.armBlankTimer(wasPaused && !idleBlankTimer.running ? idleBlankTimer.resumeMs : 0)
       }
       root.knownScreenCount = screens
       root.requestSessionLock()
