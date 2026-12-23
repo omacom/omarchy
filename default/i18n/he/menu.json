@@ -1591,5 +1591,11 @@
   },
   "appearance.background.intros.off": {
     "label": "כבוי"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
   }
 }
