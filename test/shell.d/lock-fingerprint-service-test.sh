@@ -74,7 +74,7 @@ assert(state.fingerprintPaused && state.blankProcess.running, 'the countdown bla
 input(false)
 assert(!state.fingerprintPaused && state.wakeProcess.running, 'compositor-only input wakes the paused reader')
 assert(state.fingerprintRetryTimer.running && state.fingerprintRetryTimer.interval === 250, 'compositor-only wake schedules the existing 250 ms retry')
-assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'compositor-only wake arms the normal blank countdown')
+assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.resumeMs, 'compositor-only wake from blank arms the resume blank countdown')
 
 const retries = state.fingerprintRetryTimer.restarts
 state.wakeProcess.running = false
