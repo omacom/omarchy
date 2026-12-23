@@ -223,7 +223,7 @@ demo() {
 enroll() {
   local finger=$1 user device hook name capacity
   local packages=(libfprint-git fprintd usbutils) libfprint_owner duplicate_check=0 attempt status
-  local listed existing candidate journal_cursor journal_tail
+  local listed existing candidate journal_cursor="" full_diagnostic
   local -A enrolled_slots=()
 
   (( EUID == 0 )) || fail not-root
@@ -312,7 +312,9 @@ enroll() {
   # touch, and pam_fprintd can still hold the reader for a moment after it. A
   # claim refused for that is tried again, not reported as a failed scan.
   tool_output=$(mktemp)
-  journal_cursor=$(fprintd_journal_cursor)
+  if (( duplicate_check )); then
+    journal_cursor=$(fprintd_journal_cursor)
+  fi
   for attempt in {1..15}; do
     fprintd-enroll -f "$finger" "$user" </dev/null 2>&1 | tee "$tool_output" | enroll_events "$duplicate_check"
     status=${PIPESTATUS[0]}
@@ -328,13 +330,12 @@ enroll() {
     if grep -qE '^Enroll result: enroll-(duplicate|data-full|disconnected)$' "$tool_output"; then
       exit 1
     fi
-    # Some drivers (such as Apple Touch ID) report full storage as a general
-    # error over D-Bus so stock fprintd will not auto-delete another print, and
-    # log the real reason only to fprintd.service.
-    journal_tail=$(fprintd_journal_since "$journal_cursor")
-    if [[ -n $journal_tail ]]; then
-      printf '%s\n' "$journal_tail" >&2
-      if grep -qiE 'fingerprint slots or host store are full|ENOSPC|No space left on device|data-full' <<<"$journal_tail"; then
+    # Touch ID reports full storage as a general error so fprintd keeps
+    # existing prints. Only its specific journal diagnostic identifies a full store.
+    if (( duplicate_check )) && grep -Fxq 'Enroll result: enroll-unknown-error' "$tool_output"; then
+      full_diagnostic=$(fprintd_journal_since "$journal_cursor" | grep -F 'SEP fingerprint slots or host store are full')
+      if [[ -n $full_diagnostic ]]; then
+        printf '%s\n' "$full_diagnostic" >&2
         fail full
       fi
     fi

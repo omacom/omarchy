@@ -185,6 +185,14 @@ pass "enroll next stops with fail full at hardware capacity"
 # Orphaned SEP slot: fprintd-enroll returns enroll-unknown-error while fprintd
 # journal logs SEP slots full -> helper emits fail full and writes journal to log.
 : >"$CALL_LOG"
+generic_out=$(run_enroll env PATH="$stub_bin:$ROOT/bin:$PATH" PKEXEC_UID="$(id -u)" CALL_LOG="$CALL_LOG" \
+  ENROLL_STATUS=1 ENROLL_OUTPUT="Enroll result: enroll-unknown-error" \
+  JOURNAL_TAIL="Unrelated service operation: No space left on device" \
+  "$helper_copy" enroll next 2>"$scratch/generic.stderr") || generic_rc=$?
+(( ${generic_rc:-0} != 0 )) || fail "unknown enrollment error exits non-zero"
+grep -Fxq "fail enroll" <<<"$generic_out" || fail "unrelated journal errors do not mark Touch ID full" "$generic_out"
+pass "unrelated storage errors keep the generic enrollment failure"
+
 enospc_rc=0
 enospc_out=$(run_enroll env PATH="$stub_bin:$ROOT/bin:$PATH" PKEXEC_UID="$(id -u)" CALL_LOG="$CALL_LOG" \
   ENROLLED_FINGERS="right-index-finger left-index-finger" \
