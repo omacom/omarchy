@@ -286,7 +286,7 @@ printf 'hello' |
 [[ ! -e $WORKDIR/missing-chooser.called ]] ||
   fail "clipboard send skips the device chooser when tailscale CLI is missing"
 mapfile -d '' -t missing_args <"$WORKDIR/missing-notification"
-[[ ${missing_args[-2]} == "Could not send clipboard item" &&
-  ${missing_args[-1]} == "Tailscale CLI is not installed or not on PATH." ]] ||
+[[ ${missing_args[-2]} == "$(jq -r '."clipboard.sendFailed"' "$ROOT/default/i18n/en/cli.json")" &&
+  ${missing_args[-1]} == "$(jq -r '."tailscale.notInstalled"' "$ROOT/default/i18n/en/cli.json")" ]] ||
   fail "clipboard send shows the clean missing-tailscale notification" "${missing_args[-1]}"
 pass "clipboard send refuses cleanly when the tailscale CLI is missing"
