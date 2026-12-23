@@ -301,6 +301,7 @@ pass "keeps Tailscale paused across concurrent and repeated clicks until every p
   export TEST_LOG="$stage/log" TEST_WEBAPP_LOG="$stage/webapp" TEST_NMCLI_COUNT="$stage/count"
   export TEST_CLOSED="$stage/closed" TEST_LOOKS="$stage/looks" XDG_RUNTIME_DIR="$stage"
   export TEST_TAILSCALE_STATUS='{"ExitNodeStatus":{"ID":"node","Online":true}}' TEST_NMCLI_PORTAL_CHECKS=0
+  export OMARCHY_CAPTIVE_PORTAL_MIN_AUTO_CLOSE=0
   export OMARCHY_PATH="$ROOT" PATH="$stage/bin:$ROOT/bin:$PATH"
 
   TEST_CLOSE_HOLD="$stage/close-hold" TEST_CLOSE_READY="$stage/close-ready" \
@@ -322,7 +323,7 @@ pass "keeps Tailscale paused across concurrent and repeated clicks until every p
 )
 pass "finishes the old session before reopening a portal during shutdown"
 
-TEST_WINDOW_AFTER=4 TEST_NMCLI_PORTAL_CHECKS=0 run_portal '{"ExitNodeStatus":null}'
+TEST_WINDOW_AFTER=4 TEST_NMCLI_PORTAL_CHECKS=0 OMARCHY_CAPTIVE_PORTAL_MIN_AUTO_CLOSE=0 run_portal '{"ExitNodeStatus":null}'
 portal_opened && grep -qF "$close" "$stage/log" || fail "closes a portal window that maps after the sign-in completed" "$(<"$stage/log")"
 pass "closes a portal window that maps after the sign-in completed"
 
@@ -342,3 +343,10 @@ TEST_WEBAPP_FALLBACK_STATUS=1 TEST_NMCLI_PORTAL_CHECKS=100000 run_portal '{"Exit
 (( status == 1 )) || fail "gives up when a freshly started browser fails" "exit status $status"
 grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "restores the exit node when a freshly started browser fails" "$(<"$stage/log")"
 pass "gives up and restores the exit node when a freshly started browser fails"
+
+# When nmcli returns full on the very first check (e.g. portal lets the probe
+# through before sign-in), hold the window open for the grace period.
+TEST_NMCLI_PORTAL_CHECKS=0 OMARCHY_CAPTIVE_PORTAL_MIN_AUTO_CLOSE=1 run_portal '{"ExitNodeStatus":null}'
+portal_opened && grep -qF "$close" "$stage/log" || fail "closes after grace period when connectivity starts as full" "$(<"$stage/log")"
+(( $(<"$stage/count") > 1 )) || fail "re-checks during grace period instead of closing on the first full result" "$(<"$stage/count")"
+pass "holds the portal window open during the grace period when connectivity starts as full"
