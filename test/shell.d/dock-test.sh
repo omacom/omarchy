@@ -421,6 +421,9 @@ grep -qxF 'hl.dsp.window.move({ workspace = "5", window = "address:0xabc" })' "$
   grep -qxF 'hl.dsp.focus({ window = "address:0xabc" })' "$TMPDIR/hyprctl.log" &&
   ! grep -qF '0xdef' "$TMPDIR/hyprctl.log" ||
   fail "restore brings back only the last minimized window" "$(cat "$TMPDIR/hyprctl.log")"
+grep -qF 'window and window.floating then' "$TMPDIR/hyprctl.log" &&
+  ! grep -q '^hl\.dsp\.window\.alter_zorder' "$TMPDIR/hyprctl.log" ||
+  fail "restore raises only a floating window, keeping the tiled cycle order" "$(cat "$TMPDIR/hyprctl.log")"
 echo '[{"address":"0xabc","workspace":{"name":"5"},"tags":["omarchy-minimized-at-200"]}]' >"$TMPDIR/clients.json"
 : >"$TMPDIR/hyprctl.log"
 restore

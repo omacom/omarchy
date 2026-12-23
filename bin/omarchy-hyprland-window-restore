@@ -18,4 +18,10 @@ ADDRESS=$(hyprctl clients -j | jq -r '
 
 hyprctl dispatch "hl.dsp.window.move({ workspace = \"$WORKSPACE\", window = \"address:$ADDRESS\" })" >/dev/null
 hyprctl dispatch "hl.dsp.focus({ window = \"address:$ADDRESS\" })" >/dev/null
-hyprctl dispatch "hl.dsp.window.alter_zorder({ mode = \"top\", window = \"address:$ADDRESS\" })" >/dev/null
+# Raising a tiled window also changes the order cycle_next walks.
+hyprctl dispatch "function()
+  local window = hl.get_window(\"address:$ADDRESS\")
+  if window and window.floating then
+    hl.dispatch(hl.dsp.window.alter_zorder({ mode = \"top\", window = window }))
+  end
+end" >/dev/null
