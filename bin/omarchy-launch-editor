@@ -34,15 +34,6 @@ if [[ $terminal == "true" || -z ${WAYLAND_DISPLAY:-} ]] && [[ " $terminal_editor
 fi
 
 case "${editor##*/}" in
-plain)
-  # Plain runs until its window closes, so $EDITOR (git commit, sudoedit)
-  # waits for it inline.
-  if [[ $inline == "true" ]]; then
-    exec "$editor" -- "$@"
-  else
-    exec setsid -f omarchy-launch-app -- "$editor" -- "$@"
-  fi
-  ;;
 nvim | vim | vi | nano | micro | hx | helix | fresh)
   if [[ $inline == "true" ]]; then
     exec "$editor" -- "$@"
@@ -51,12 +42,12 @@ nvim | vim | vi | nano | micro | hx | helix | fresh)
   fi
   ;;
 *)
-  # --inline (the default $EDITOR) must wait for the edit, so run the
-  # editor directly; only ordinary launches detach.
+  # --inline (the default $EDITOR) waits for the edit, so run the editor
+  # directly; ordinary launches open it as an app.
   if [[ $inline == "true" ]]; then
     exec "$editor" -- "$@"
   else
-    exec setsid -f omarchy-launch-app -- "$editor" -- "$@"
+    exec setsid omarchy-launch-app -- "$editor" -- "$@"
   fi
   ;;
 esac

@@ -123,7 +123,7 @@ portal_opened() {
   done
   local line
   line=$(cat "$stage/webapp" 2>/dev/null)
-  [[ $line == *"webapp --wait http://ping.omacom.io/nm-check.txt "* && \
+  [[ $line == *"webapp http://ping.omacom.io/nm-check.txt "* && \
      $line == *"--user-data-dir=$stage/omarchy-captive-portal."* && \
      $line == *"--no-proxy-server"* && \
      $line == *"--disable-extensions"* && \

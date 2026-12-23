@@ -16,7 +16,7 @@ image)
   fi
   ;;
 text)
-  omarchy-launch-editor ~/.config/omarchy/branding/about.txt >/dev/null 2>&1 && omarchy-launch-about >/dev/null 2>&1
+  setsid -f bash -c 'omarchy-launch-editor "$1" && omarchy-launch-about' _ ~/.config/omarchy/branding/about.txt </dev/null >/dev/null 2>&1
   ;;
 reset)
   cp "$OMARCHY_PATH/icon.txt" ~/.config/omarchy/branding/about.txt && omarchy-launch-about >/dev/null 2>&1

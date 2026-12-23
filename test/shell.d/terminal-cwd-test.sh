@@ -114,11 +114,7 @@ launch_cfg="$test_tmp/launch-cfg"
 launch_data="$test_tmp/launch-data"
 launch_out="$test_tmp/launch-out"
 mkdir -p "$launch_bin" "$launch_cfg" "$launch_data/applications"
-cat >"$launch_bin/setsid" <<'SH'
-#!/bin/bash
-[[ ${1:-} == -f || ${1:-} == --fork ]] && shift
-exec "$@"
-SH
+printf '#!/bin/bash\nexec "$@"\n' >"$launch_bin/setsid"
 cat >"$launch_bin/omarchy-launch-app" <<'SH'
 #!/bin/bash
 launch_opts=()

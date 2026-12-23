@@ -1,18 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Launch a URL as a web app in the default supported browser
-# omarchy:args=[--wait] <url>
-
-# --wait launches a fresh browser and stays with it until it closes, instead
-# of detaching (and instead of handing the URL to a running browser, whose
-# lifetime the caller cannot track). Callers that background this command and
-# watch its PID -- such as omarchy-network-captive-portal -- use it so the
-# PID lives as long as the browser window.
-wait=false
-if [[ ${1:-} == --wait ]]; then
-  wait=true
-  shift
-fi
+# omarchy:args=<url>
 
 browser=$(omarchy-cmd-default-browser)
 
@@ -51,10 +40,6 @@ if [[ -z $browser_exec ]]; then
   exit 1
 fi
 
-if [[ $wait == "true" ]]; then
-  # No -f: without the forced fork this process keeps the browser's lifetime,
-  # so a caller tracking this PID sees it exit when the window closes.
+if ! omarchy-cmd-browser-handoff "$browser_exec" --app="$1" "${@:2}"; then
   exec setsid omarchy-launch-app -- "$browser_exec" --app="$1" "${@:2}"
-elif ! omarchy-cmd-browser-handoff "$browser_exec" --app="$1" "${@:2}"; then
-  exec setsid -f omarchy-launch-app -- "$browser_exec" --app="$1" "${@:2}"
 fi
