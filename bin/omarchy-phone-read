@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Print the text on the phone's screen
+# omarchy:args=[--limit n] [--device serial] [--json]
+# omarchy:examples=omarchy phone read
+
+PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone read "$@"
