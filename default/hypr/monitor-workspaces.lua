@@ -435,6 +435,36 @@ local function occupied_slot_bounds(block)
   return min_slot, max_slot
 end
 
+-- Step one slot within the monitor's 1-10 block, allowing at most one empty
+-- workspace past the occupied range so repeated swipes don't stack hidden ones.
+local function step_slot(monitor, delta)
+  local by_connector = assign(connected())
+  local block = by_connector[monitor.name] or 0
+  local active = monitor.active_workspace
+
+  local current_slot = (regular(active) and block_of_id(active.id) == block)
+    and slot_of_id(active.id)
+    or slot_of_id(home(monitor, block))
+
+  local target = current_slot + delta
+  if target < 1 then
+    target = 1
+  elseif target > SLOTS then
+    target = SLOTS
+  end
+
+  local min_slot, max_slot = occupied_slot_bounds(block)
+  if min_slot and max_slot then
+    if delta > 0 and target > max_slot + 1 then
+      target = math.min(SLOTS, max_slot + 1)
+    elseif delta < 0 and target < min_slot - 1 then
+      target = math.max(1, min_slot - 1)
+    end
+  end
+
+  return target
+end
+
 local function target_monitor(name)
   if name then
     return hl.get_monitor(name)
