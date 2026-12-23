@@ -213,11 +213,11 @@ def period_title(period):
 
 # Each spend budget is a limit window: spend against its cap until the
 # period ends. A provider capped inside it is its own allowance on the same
-# clock, which the panel draws as a tick on that budget's meter; in a period
+# clock, which the panel draws as a row indented under that budget; in a period
 # the panel has no clock name for, it gets a line of its own. A cap is what
 # may be spent, not what was bought, so it never funds the balance gauge.
 #
-# The panel hangs a provider's tick on the meter its title names, so with
+# The panel indents a provider's row under the meter its title names, so with
 # several budgets on one clock each is titled by its scope ("Team pool
 # Monthly") and its providers get lines of their own that name it, rather
 # than every cap landing on whichever budget came last.
