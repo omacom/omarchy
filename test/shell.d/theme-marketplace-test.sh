@@ -35,6 +35,24 @@ assert_equal "the marker does not dirty the clone" \
 assert_equal "the marker is not something theme staging would copy" \
   "$(compgen -G "$MARKETPLACE_THEMES/alpha/*" | grep -c 'marketplace' || true)" "0"
 
+# A swap that fails and cannot be undone keeps the old copy rather than cleaning
+# it away with the staging folder. Every move onto the theme's own path fails
+# here, so both the new copy and the rollback are refused.
+mkdir -p "$MARKETPLACE_TMP/no-mv"
+cat >"$MARKETPLACE_TMP/no-mv/mv" <<STUB
+#!/bin/bash
+[[ \${!#} == "$MARKETPLACE_THEMES/alpha" ]] && exit 1
+exec /usr/bin/mv "\$@"
+STUB
+chmod +x "$MARKETPLACE_TMP/no-mv/mv"
+output=$(PATH="$MARKETPLACE_TMP/no-mv:$PATH" omarchy-theme-install alpha 2>&1 || true)
+assert_contains "a failed rollback says where the old copy is" "$output" "is kept at"
+kept=$(compgen -G "$MARKETPLACE_THEMES/.alpha.*/previous")
+[[ -f $kept/.git/omarchy-marketplace ]] || fail "a failed rollback keeps the old copy"
+pass "a failed rollback keeps the old copy"
+mv "$kept" "$MARKETPLACE_THEMES/alpha"
+rm -rf "${kept%/previous}"
+
 # --- only the files Omarchy reads are cloned --------------------------------
 
 # A theme repo may carry a gallery, notes beside its wallpapers, or a file that
