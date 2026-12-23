@@ -10,15 +10,23 @@ usage() {
 
 # Hyprland only accepts scales where the mode divides into whole logical
 # pixels (in 1/120 steps), so clean scales are divisors of gcd(w*120, h*120).
-# Round the scale up to the nearest clean value for the new mode.
+# Snap the scale to the nearest clean value for the new mode.
 clean_scale() {
   awk -v scale="$1" -v width="$2" -v height="$3" '
     function gcd(a, b, t) { while (b) { t = a % b; a = b; b = t } return a }
     BEGIN {
       g = gcd(width * 120, height * 120)
       k = int(scale * 120 + 0.5)
+      if (k < 1) k = 1
       if (k > g) k = g
-      while (g % k != 0) k++
+      if (g % k != 0) {
+        for (d = 1; d <= g; d++) {
+          lo = k - d
+          hi = k + d
+          if (lo >= 1 && g % lo == 0) { k = lo; break }
+          if (hi <= g && g % hi == 0) { k = hi; break }
+        }
+      }
       printf "%g\n", k / 120
     }'
 }
