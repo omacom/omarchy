@@ -421,7 +421,24 @@ grep -qxF 'hl.dsp.window.move({ workspace = "5", window = "address:0xabc" })' "$
   grep -qxF 'hl.dsp.focus({ window = "address:0xabc" })' "$TMPDIR/hyprctl.log" &&
   ! grep -qF '0xdef' "$TMPDIR/hyprctl.log" ||
   fail "restore brings back only the last minimized window" "$(cat "$TMPDIR/hyprctl.log")"
-grep -qF 'window and window.floating then' "$TMPDIR/hyprctl.log" &&
+# Run what was dispatched as Hyprland would, against a floating and a tiled window.
+raises() {
+  { printf 'return '; sed -n '/^function()/,/^end$/p' "$TMPDIR/hyprctl.log"; } >"$TMPDIR/raise.lua"
+  FLOATING=$1 lua - "$TMPDIR/raise.lua" <<'LUA'
+local raised = 0
+hl = {
+  get_window = function(selector)
+    assert(selector == "address:0xabc", selector)
+    return { floating = os.getenv("FLOATING") == "true" }
+  end,
+  dsp = { window = { alter_zorder = function(args) assert(args.mode == "top"); return args end } },
+  dispatch = function() raised = raised + 1 end,
+}
+dofile(arg[1])()
+print(raised)
+LUA
+}
+[[ $(raises true) == 1 && $(raises false) == 0 ]] &&
   ! grep -q '^hl\.dsp\.window\.alter_zorder' "$TMPDIR/hyprctl.log" ||
   fail "restore raises only a floating window, keeping the tiled cycle order" "$(cat "$TMPDIR/hyprctl.log")"
 echo '[{"address":"0xabc","workspace":{"name":"5"},"tags":["omarchy-minimized-at-200"]}]' >"$TMPDIR/clients.json"
