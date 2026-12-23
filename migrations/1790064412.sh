@@ -40,17 +40,24 @@ contents=${contents#$'\n'}
 # With the content in hand, grep's "no lines matched" is unambiguous.
 active=$(printf '%s\n' "$contents" | grep -vE '^[[:space:]]*(#|$)') || true
 
-generated='^Defaults[[:space:]]+secure_path="([^"]*)/bin:/usr/local/sbin:/usr/local/bin:/usr/bin"$'
+# Exactly the line dev-link wrote: a single space after Defaults, and the
+# system search path it appends. [[:space:]]+ would also claim a rule an
+# administrator wrote by hand with a tab or extra spacing, which is not this
+# migration's to rewrite. The value takes dev-link's own escaping - a backslash
+# before a literal backslash or quote - so a path that needed escaping is
+# matched here rather than falling through as "not ours".
+generated='^Defaults secure_path="(([^"\\]|\\.)*)/bin:/usr/local/sbin:/usr/local/bin:/usr/bin"$'
 
 if (( $(printf '%s\n' "$active" | grep -c .) != 1 )) || [[ ! $active =~ $generated ]]; then
   # Already scoped, or something else entirely. Either way, not ours to rewrite.
   exit 0
 fi
 
-# Captured out of the sudoers string still carrying whatever backslash escaping
-# was written into it. A path plain enough to have needed none round-trips
-# unchanged; one that did not will fail the stat below and be left alone.
-checkout=${BASH_REMATCH[1]}
+# Captured out of the sudoers string, so it still carries dev-link's escaping:
+# a backslash before a literal backslash or quote. Undo it before the value is
+# used as a filesystem path, or a checkout whose path contains either character
+# is stat'd under a name that does not exist and left machine-wide.
+checkout=$(printf '%s' "${BASH_REMATCH[1]}" | sed 's/\\\(.\)/\1/g')
 
 # The rule belongs to whoever owns the checkout, not to whoever happens to be
 # logged in running migrations — on a machine with two developers those are
@@ -74,9 +81,17 @@ if [[ -z $owner || $owner == UNKNOWN || $owner == __missing__ ]]; then
 fi
 
 if [[ $owner == root ]]; then
-  # Nothing to scope to: a root-owned checkout is no more writable than
-  # /usr/bin, and pinning the rule to root would not describe who linked it.
-  echo "Left $sudoers_file alone: $checkout is owned by root."
+  # Nothing to scope to: pinning the rule to root would not describe who linked
+  # it, and this migration cannot tell who did. The rule therefore stays as it
+  # is - machine-wide - so say so rather than let a silent no-op read as
+  # "nothing to worry about": the directory being root-owned does not make the
+  # commands under it unwritable, and every sudoer still resolves through them.
+  echo "Left $sudoers_file alone: $checkout is owned by root, so there is no"
+  echo "linking account to scope the rule to. It stays machine-wide: every sudo"
+  echo "user keeps resolving commands from $checkout/bin, which is worth"
+  echo "checking if anything under it is group- or world-writable."
+  echo "Run 'omarchy dev unlink' to drop the rule, or 'omarchy dev link"
+  echo "$checkout' as the developer who uses the checkout to scope it to them."
   exit 0
 fi
 
@@ -92,8 +107,15 @@ fi
 staged=$(mktemp)
 trap 'rm -f "$staged"' EXIT
 
+# Back into a double-quoted sudoers string, which escapes a literal backslash
+# or quote and nothing else - the same two the capture above undid, and what
+# dev-link's own sudoers_quote writes. The path went through unescaped so it
+# could be stat'd; it must not go back that way.
+quoted=${checkout//\\/\\\\}
+quoted=${quoted//\"/\\\"}
+
 printf 'Defaults:%s secure_path="%s/bin:/usr/local/sbin:/usr/local/bin:/usr/bin"\n' \
-  "$owner" "$checkout" >"$staged"
+  "$owner" "$quoted" >"$staged"
 
 if ! visudo -cf "$staged" >/dev/null; then
   echo "Left $sudoers_file alone: a scoped rule for '$owner' does not parse."
@@ -104,3 +126,11 @@ sudo install -Dm440 -o root -g root "$staged" "$sudoers_file"
 
 echo "Scoped $sudoers_file to $owner."
 echo "Other sudo users no longer resolve commands from $checkout/bin."
+
+# The rule follows the checkout's owner, which is the only record of who linked
+# it. On a machine with two developers that need not be whoever is running the
+# update, and the other one has just lost the path without asking for it.
+if [[ $owner != "$(id -un)" ]]; then
+  echo "That is the owner of the checkout, not you. If you are the one who ran"
+  echo "'omarchy dev link', re-run it to put the rule back on your account."
+fi

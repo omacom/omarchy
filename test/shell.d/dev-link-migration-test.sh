@@ -34,10 +34,23 @@ exec "$@"
 STUB
 # A visudo that accepts the staged rule, so the test stays hermetic and does not
 # depend on the host having visudo. Syntax is exercised by the real migration in
-# production; here the focus is the sudo-failure handling.
+# production; here the focus is the sudo-failure handling. VISUDO_FAIL=1 makes
+# it refuse, which is the branch that must leave the drop-in alone.
 cat >"$stub_bin/visudo" <<'STUB'
 #!/bin/bash
+[[ ${VISUDO_FAIL:-0} == 1 ]] && exit 1
 exit 0
+STUB
+# The owner lookup runs `stat -c %U` inside the migration's privileged shell.
+# FAKE_OWNER stands in for a checkout this account cannot create: one owned by
+# another developer, or by root.
+cat >"$stub_bin/stat" <<'STUB'
+#!/bin/bash
+if [[ -n ${FAKE_OWNER:-} && $1 == -c && $2 == %U ]]; then
+  printf '%s\n' "$FAKE_OWNER"
+  exit 0
+fi
+exec /usr/bin/stat "$@"
 STUB
 chmod +x "$stub_bin"/*
 
@@ -102,3 +115,84 @@ run_migration OMARCHY_DEV_SUDOERS_FILE="$drop_in"
 (( migration_status == 0 )) ||
   fail "migration exits cleanly when the drop-in is genuinely absent" "exit $migration_status: $migration_output"
 pass "an absent drop-in is a clean no-op"
+
+# --- what the drop-in has to look like before it is ours to rewrite ---
+
+# dev-link writes exactly one space after Defaults. A rule an administrator
+# wrote by hand, with a tab or extra spacing, says the same thing to sudo but
+# was not written by dev-link, and rewriting it would quietly narrow a policy
+# someone chose.
+printf 'Defaults\tsecure_path="%s/bin:/usr/local/sbin:/usr/local/bin:/usr/bin"\n' "$checkout" >"$drop_in"
+hand_written=$(cat "$drop_in")
+run_migration OMARCHY_DEV_SUDOERS_FILE="$drop_in"
+(( migration_status == 0 )) ||
+  fail "migration retires cleanly on a hand-written rule" "exit $migration_status: $migration_output"
+[[ $(cat "$drop_in") == "$hand_written" ]] ||
+  fail "migration leaves a hand-written global rule alone" "$(cat "$drop_in")"
+pass "a rule dev-link did not write is left alone"
+
+# A checkout path carrying the two characters dev-link escapes. The rule holds
+# the escaped spelling; the migration has to undo it to stat the path, and put
+# it back when it writes the scoped rule. Reading the escaped form as a path
+# would leave the drop-in machine-wide, which is the finding this covers.
+odd_checkout=$test_dir/'che"ck\out'
+mkdir -p "$odd_checkout/bin"
+odd_escaped=${odd_checkout//\\/\\\\}
+odd_escaped=${odd_escaped//\"/\\\"}
+printf 'Defaults secure_path="%s/bin:/usr/local/sbin:/usr/local/bin:/usr/bin"\n' "$odd_escaped" >"$drop_in"
+run_migration OMARCHY_DEV_SUDOERS_FILE="$drop_in"
+(( migration_status == 0 )) ||
+  fail "migration handles an escaped checkout path" "exit $migration_status: $migration_output"
+printf 'Defaults:%s secure_path="%s/bin:/usr/local/sbin:/usr/local/bin:/usr/bin"\n' \
+  "$(id -un)" "$odd_escaped" >"$test_dir/expected"
+[[ $(cat "$drop_in") == "$(cat "$test_dir/expected")" ]] ||
+  fail "migration rewrites an escaped path with its escaping intact" "$(cat "$drop_in")"
+pass "an escaped checkout path is scoped, and written back escaped"
+
+# --- who the rule ends up belonging to ---
+
+# A checkout owned by another developer. The rule follows the owner, since that
+# is the only record of who linked it, and the output says so rather than
+# leaving this account to wonder where its path went.
+write_legacy
+run_migration FAKE_OWNER=someone-else OMARCHY_DEV_SUDOERS_FILE="$drop_in"
+(( migration_status == 0 )) ||
+  fail "migration scopes a checkout owned by another account" "exit $migration_status: $migration_output"
+grep -q '^Defaults:someone-else secure_path=' "$drop_in" ||
+  fail "migration scopes the rule to the checkout's owner" "$(cat "$drop_in")"
+grep -q "not you" <<<"$migration_output" ||
+  fail "migration says the rule went to another account" "$migration_output"
+pass "a checkout owned by another account is scoped to that account, and said so"
+
+# A root-owned checkout has no linking account to scope to, so the rule stays
+# machine-wide. That is a no-op worth explaining: root owning the directory
+# does not make the commands under it unwritable.
+write_legacy
+run_migration FAKE_OWNER=root OMARCHY_DEV_SUDOERS_FILE="$drop_in"
+(( migration_status == 0 )) ||
+  fail "migration retires cleanly on a root-owned checkout" "exit $migration_status: $migration_output"
+[[ $(cat "$drop_in") == "$legacy" ]] ||
+  fail "migration leaves the rule alone for a root-owned checkout" "$(cat "$drop_in")"
+grep -q "stays machine-wide" <<<"$migration_output" ||
+  fail "migration says the rule stays machine-wide" "$migration_output"
+pass "a root-owned checkout leaves the rule machine-wide, and says so"
+
+# A name sudoers would need escaping for is left to dev-link rather than
+# guessed at here, and the drop-in is untouched.
+write_legacy
+run_migration FAKE_OWNER='odd name' OMARCHY_DEV_SUDOERS_FILE="$drop_in"
+(( migration_status == 0 )) ||
+  fail "migration retires cleanly on a name it will not escape" "exit $migration_status: $migration_output"
+[[ $(cat "$drop_in") == "$legacy" ]] ||
+  fail "migration leaves the rule alone for a name it will not escape" "$(cat "$drop_in")"
+pass "an owner name needing sudoers escaping is left to dev-link"
+
+# visudo refusing the staged rule must not install it, and must not leave the
+# drop-in half-written either.
+write_legacy
+run_migration VISUDO_FAIL=1 OMARCHY_DEV_SUDOERS_FILE="$drop_in"
+(( migration_status == 0 )) ||
+  fail "migration retires cleanly when visudo refuses the staged rule" "exit $migration_status: $migration_output"
+[[ $(cat "$drop_in") == "$legacy" ]] ||
+  fail "migration leaves the drop-in alone when visudo refuses" "$(cat "$drop_in")"
+pass "a staged rule visudo refuses is not installed"
