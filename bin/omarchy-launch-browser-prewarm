@@ -3,9 +3,10 @@
 # omarchy:summary=Start the default browser with no window, so it opens instantly later
 # omarchy:hidden=true
 
-# Run by omarchy-browser-prewarm.service. The launchers hand each new window to
-# a running browser over its singleton socket in tens of milliseconds, where
-# starting one takes hundreds.
+# Run by omarchy-browser-prewarm.service (gated to >=14G RAM via
+# ConditionMemory). The launchers hand each new window to a running browser
+# over its singleton socket in tens of milliseconds, where starting one takes
+# hundreds.
 
 default_browser=$(omarchy-cmd-default-browser)
 
