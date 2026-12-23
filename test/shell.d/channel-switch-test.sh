@@ -10,13 +10,13 @@ copy_boundary_file bin/omarchy-apply-pacman
 copy_boundary_file bin/omarchy-update
 export OMARCHY_UPDATE_LOGGED=1
 
-# Relocate the package root into the fixture, including the explicit handoff
-# from the development checkout. All privileged operations remain stand-ins.
-python3 - "$SUDO_TEST_ROOT/bin/omarchy-channel-set" "$SUDO_TEST_ROOT" <<'PY'
+# Keep the package handoff and systemd boot detection inside the fixture.
+systemd_runtime="$boundary_tmp/systemd-system"
+python3 - "$SUDO_TEST_ROOT/bin/omarchy-channel-set" "$SUDO_TEST_ROOT" "$systemd_runtime" <<'PY'
 import sys
 from pathlib import Path
 p = Path(sys.argv[1])
-p.write_text(p.read_text().replace('/usr/share/omarchy', sys.argv[2]))
+p.write_text(p.read_text().replace('/usr/share/omarchy', sys.argv[2]).replace('/run/systemd/system', sys.argv[3]))
 PY
 
 for command in omarchy-dev-link omarchy-dev-unlink omarchy-state gum git; do
@@ -64,6 +64,20 @@ for channel in stable rc edge dev; do
   assert_channel_order
   pass "$channel runs the refresh hook before the transaction and hands off to one update authorization"
 done
+
+swap_pacman='pacman -S --needed --noconfirm --ask 4 omarchy omarchy-settings'
+reset_boundary
+run_channel stable || fail "unscoped swap failed" "$(<"$boundary_tmp/output")"
+grep -Fxq "sudo env OMARCHY_UPDATE_PACMAN=1 $swap_pacman" "$SUDO_TEST_LOG" ||
+  fail "an unbooted system should swap packages directly" "$(<"$SUDO_TEST_LOG")"
+
+mkdir "$systemd_runtime"
+reset_boundary
+run_channel stable || fail "scoped swap failed" "$(<"$boundary_tmp/output")"
+grep -Fxq "sudo env OMARCHY_UPDATE_PACMAN=1 systemd-run --scope --quiet --collect $swap_pacman" "$SUDO_TEST_LOG" ||
+  fail "a booted system should swap packages in a system scope" "$(<"$SUDO_TEST_LOG")"
+rmdir "$systemd_runtime"
+pass "the package swap uses a system scope only when booted under systemd"
 
 # sudo remembers a password per terminal, and script(1) opens a new one: the
 # switch starts the update's log before its first sudo, and the update stays in it.
