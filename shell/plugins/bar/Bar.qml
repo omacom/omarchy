@@ -2215,7 +2215,7 @@ Item {
     // above whenever a window on any other workspace leaves fullscreen, or
     // the layer remaps. The invisible strip would then take the clicks meant
     // for the top of the fullscreen window.
-    mask: underFullscreen && !dragActive ? noInputRegion : null
+    mask: hideUnderFullscreen ? noInputRegion : null
 
     Region {
       id: noInputRegion
