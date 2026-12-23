@@ -407,7 +407,8 @@ apple_kbd_leaf_run "$apple_kbd_root/led" present
   fail "an SMC keyboard backlight writes the initramfs hook and its mkinitcpio drop-in"
 pass "an SMC keyboard backlight writes the initramfs hook and its mkinitcpio drop-in"
 
+rm -f "$vconsole"
 new_etc
-drop_in zz-omarchy-apple-kbd-backlight.conf <"$apple_kbd_root/present/mkinitcpio/zz-omarchy-apple-kbd-backlight.conf"
-assert_hooks "an SMC keyboard backlight lights before the disk unlock prompt" x86 \
-  "${omarchy_hooks/ encrypt / omarchy-apple-kbd-backlight encrypt }"
+drop_in zz-omarchy-apple-kbd-backlight.conf <"$apple_kbd_root/iso/mkinitcpio/zz-omarchy-apple-kbd-backlight.conf"
+assert_composed "a fresh pre-T2 install loads applesmc and schedules the light before disk unlock" x86 \
+  "${omarchy_hooks/ encrypt / omarchy-apple-kbd-backlight encrypt }" "thunderbolt applesmc?" ""
