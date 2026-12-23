@@ -13,4 +13,12 @@ if [[ -z $home ]]; then
   exit 1
 fi
 
+keyrings_dir="$home/.local/share/keyrings"
+login_keyring="$keyrings_dir/login.keyring"
+
+# Do not arm pam_gnome_keyring if login.keyring is missing or empty.
+if [[ ! -s $login_keyring ]]; then
+  exit 1
+fi
+
 exit 0
