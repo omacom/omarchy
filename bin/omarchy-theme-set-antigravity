@@ -90,6 +90,9 @@ else
   seeds_key="customThemeSeedsDark"
 fi
 
+# Write through a dotfiles symlink rather than replacing it.
+config_path=$(readlink -f "$config_path")
+
 base_json="{}"
 if [[ -f $config_path ]]; then
   if ! jq empty "$config_path" >/dev/null 2>&1; then
@@ -99,7 +102,7 @@ if [[ -f $config_path ]]; then
   base_json=$(<"$config_path")
 fi
 
-config_tmp=$(mktemp "$config_dir/.config.json.XXXXXX")
+config_tmp=$(mktemp "$(dirname "$config_path")/.config.json.XXXXXX")
 trap 'rm -f "$config_tmp"' EXIT
 chmod 600 "$config_tmp"
 
