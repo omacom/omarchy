@@ -257,6 +257,10 @@ Item {
       || !!p.balance || !!p.spend || p.tierLabel !== ""
   }
 
+  function panelEligible(p) {
+    return providerHasSubscription(p) || (defaultAgent !== "" && p.providerId === defaultAgent)
+  }
+
   // ----------------------------------------------------------------- order
   //
   // The panel's agents in the order someone dragged them into, kept beside the
