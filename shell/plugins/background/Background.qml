@@ -170,7 +170,7 @@ Item {
     // The incoming frame gates the reveal, so its size is read first.
     requestNativeSize(path)
     requestNativeSize(fromPath || displayedBackground)
-    requestNativeSize(finalPath)
+    requestNativeSize(finalPath, force)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""
