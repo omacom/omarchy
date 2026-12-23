@@ -858,3 +858,8 @@ pass "omarchy bar reset clears bar-off when hidden"
 HOME="$reset_tmp/home" PATH="$reset_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar" reset
 [[ ! -s "$reset_tmp/toggle-bar.log" ]] || fail "omarchy bar reset skips omarchy-toggle-bar when already shown"
 pass "omarchy bar reset skips omarchy-toggle-bar when already shown"
+
+if HOME="$reset_tmp/home" PATH="$reset_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar" reset extra 2>/dev/null; then
+  fail "omarchy bar reset rejects extra arguments"
+fi
+pass "omarchy bar reset rejects extra arguments"
