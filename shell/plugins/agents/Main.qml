@@ -269,7 +269,9 @@ Item {
   readonly property string orderPath: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/order.json"
   property var providerOrder: []
 
-  readonly property var panelProviders: orderedProviders(accountLines(subscribedProviders).concat(localModelLines.filter(localModelAdded)))
+  readonly property var panelEligibleProviders: enabledProviders.filter(panelEligible)
+
+  readonly property var panelProviders: orderedProviders(accountLines(panelEligibleProviders).concat(localModelLines.filter(localModelAdded)))
 
   // A line for each coding model set up here or running on a paired
   // machine, built by the panel from the local models service.
