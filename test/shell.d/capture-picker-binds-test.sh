@@ -112,7 +112,8 @@ case $1 in
 monitors)
   echo '[
     {"name": "eDP-1", "focused": true, "x": 0, "y": 0, "width": 1920, "height": 1200, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 1}},
-    {"name": "DP-1", "focused": false, "x": 1920, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 2}}
+    {"name": "DP-1", "focused": false, "x": 1920, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 2}},
+    {"name": "DP-2", "focused": false, "x": -1440, "y": 0, "width": 2880, "height": 1920, "scale": 1.3333334, "transform": 5, "mirrorOf": "none", "activeWorkspace": {"id": 4}}
   ]'
   ;;
 clients)
@@ -132,5 +133,9 @@ picked=$(SLURP_OUT="2200,300 1x1" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:
 
 rects=$(<"$stub_bin/rects")
 [[ $rects == *"2000,100 800x600"* && $rects != *"2100,200 300x300"* ]] || fail "the picker hints windows on every visible workspace and no hidden one (got: $rects)"
+
+# Flipped portrait at 4/3 scale is 1440x2160. The last pixel still belongs to DP-2.
+picked=$(SLURP_OUT="-1,2159 1x1" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" smart --match-monitor)
+[[ $picked == "monitor:DP-2" ]] || fail "a click on the last pixel of a flipped portrait monitor snaps to it (got: $picked)"
 
 pass "capture picker snaps a bare click on any monitor"
