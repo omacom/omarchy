@@ -69,7 +69,7 @@ if [[ -n $language && ! $language =~ ^[a-z]{2,3}(-[A-Za-z0-9]+)?$ ]]; then
 fi
 
 # Report a missing program first when its build directory also holds the screenshot.
-if ! type -P -- "$1" >/dev/null; then
+if ! program=$(type -P -- "$1"); then
   echo "No program $1 here in $PWD: build it first, or cd to the app's directory (each shell command starts in the same place)." >&2
   exit 2
 fi
@@ -103,7 +103,7 @@ finish() {
 # Only a program carrying the template's hook draws itself offscreen: the
 # built binary, not a script that starts it. Run this way, any other would
 # open a focused window on the user's desktop.
-if grep -qa OMARCHY_LOOK_SCREENSHOT "$(type -P -- "$1")" 2>/dev/null; then
+if grep -qa OMARCHY_LOOK_SCREENSHOT "$program" 2>/dev/null; then
   home=$HOME
   if [[ -n $theme || -n $language ]]; then
     # What isn't asked for comes from the user's own theme and language.
@@ -116,9 +116,6 @@ if grep -qa OMARCHY_LOOK_SCREENSHOT "$(type -P -- "$1")" 2>/dev/null; then
       cp "$HOME/.config/omarchy/language" "$home/.config/omarchy/language" 2>/dev/null
     fi
   fi
-  # The program is resolved before HOME changes, so a command found through
-  # the user's PATH still runs.
-  program=$(type -P -- "$1")
   # Offscreen, Qt Quick picks its software renderer, which draws no shader
   # effects: Material buttons lose their fill and every shadow disappears,
   # and an agent "fixes" a window that looks fine on screen. The GPU renderer
