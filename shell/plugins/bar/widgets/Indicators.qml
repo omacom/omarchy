@@ -10,6 +10,13 @@ BarWidget {
   readonly property var indicatorEntries: indicatorEntriesFromSettings(settings)
   property var activeIndicatorIds: []
   property var indicatorActiveStates: ({})
+  property var indicatorSharedStates: ({})
+
+  function setIndicatorSharedState(id, state) {
+    var next = Object.assign({}, indicatorSharedStates)
+    next[id] = state
+    indicatorSharedStates = next
+  }
   property bool indicatorAreaHovered: false
   property var hoveredIndicatorItems: []
   readonly property bool indicatorItemHovered: hoveredIndicatorItems.length > 0

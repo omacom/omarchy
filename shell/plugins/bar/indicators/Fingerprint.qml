@@ -8,12 +8,37 @@ BarIndicator {
   id: root
 
   property bool fingerprintConfigured: false
-  property bool readerNeeded: false
-  property bool readerScanning: false
-  property bool readerRejected: false
-  property bool readerMatched: false
+  property bool ownNeeded: false
+  property bool ownScanning: false
+  property bool ownRejected: false
+  property bool ownMatched: false
 
-  readonly property bool monitoring: !!root.bar && fingerprintConfigured
+  // Indicators.qml keeps the inactive-block instance mounted permanently and
+  // creates/destroys the active-block instance on demand. Only the permanent
+  // owner runs gdbus monitor and publishes live state through indicatorHost,
+  // so the visible active-block badge renders frame 1 with zero missed D-Bus
+  // signals and without spawning a second gdbus process.
+  readonly property bool hostSupportsSharing: !!root.indicatorHost && typeof root.indicatorHost.setIndicatorSharedState === "function"
+  readonly property bool isMonitorOwner: indicatorBlock !== "active" || !hostSupportsSharing
+  readonly property var sharedState: (!isMonitorOwner && root.indicatorHost && root.indicatorHost.indicatorSharedStates)
+    ? root.indicatorHost.indicatorSharedStates["Fingerprint"] : null
+
+  readonly property bool readerNeeded: isMonitorOwner ? ownNeeded : !!(sharedState && sharedState.needed)
+  readonly property bool readerScanning: isMonitorOwner ? ownScanning : !!(sharedState && sharedState.scanning)
+  readonly property bool readerRejected: isMonitorOwner ? ownRejected : !!(sharedState && sharedState.rejected)
+  readonly property bool readerMatched: isMonitorOwner ? ownMatched : !!(sharedState && sharedState.matched)
+
+  readonly property bool monitoring: isMonitorOwner && !!root.bar && fingerprintConfigured
+
+  function publishSharedState() {
+    if (!isMonitorOwner || !hostSupportsSharing) return
+    root.indicatorHost.setIndicatorSharedState("Fingerprint", {
+      needed: ownNeeded,
+      scanning: ownScanning,
+      rejected: ownRejected,
+      matched: ownMatched
+    })
+  }
 
   // Self-contained helpers so cloning omarchy.indicators never breaks on
   // cross-plugin relative JS imports.
@@ -79,14 +104,9 @@ BarIndicator {
 
   readonly property color badgeColor: readerMatched
     ? "#22c55e"
-    : vividColor(readerRejected ? Commons.Color.urgent : Commons.Color.accent)
-
-  // The active-block instance is mounted by Indicators.qml right after the
-  // inactive-block instance observes finger-needed=true, so seed readerNeeded
-  // so root.active, activeColor, and the pulse ring engage on frame 1.
-  Component.onCompleted: {
-    if (indicatorBlock === "active") readerNeeded = true
-  }
+    : (readerRejected
+      ? vividColor(Commons.Color.urgent)
+      : (readerScanning ? vividColor(Commons.Color.warning) : vividColor(Commons.Color.accent)))
 
   active: readerNeeded || readerScanning || readerRejected || readerMatched
   activeText: "󰈷"
@@ -99,13 +119,14 @@ BarIndicator {
   pressable: false
 
   function clearAll() {
-    readerNeeded = false
-    readerScanning = false
-    readerRejected = false
-    readerMatched = false
+    ownNeeded = false
+    ownScanning = false
+    ownRejected = false
+    ownMatched = false
     scanTimer.stop()
     rejectTimer.stop()
     matchTimer.stop()
+    publishSharedState()
   }
 
   function applyMonitorLine(line) {
@@ -116,42 +137,47 @@ BarIndicator {
 
     var needed = parseBoolProp(line, "finger-needed")
     if (needed !== null) {
-      readerNeeded = needed
+      ownNeeded = needed
       if (!needed) {
-        readerScanning = false
+        ownScanning = false
         scanTimer.stop()
       }
     }
 
     var present = parseBoolProp(line, "finger-present")
     if (present === true) {
-      readerRejected = false
+      ownRejected = false
       rejectTimer.stop()
-      readerScanning = true
+      ownScanning = true
       scanTimer.restart()
     } else if (present === false) {
-      readerScanning = false
+      ownScanning = false
       scanTimer.stop()
     }
 
     var status = parseVerifyStatus(line)
     if (status === "match") {
-      readerNeeded = false
-      readerScanning = false
-      readerRejected = false
+      ownNeeded = false
+      ownScanning = false
+      ownRejected = false
       scanTimer.stop()
       rejectTimer.stop()
-      readerMatched = true
+      ownMatched = true
       matchTimer.restart()
     } else if (status === "reject") {
-      readerScanning = false
+      ownScanning = false
       scanTimer.stop()
-      readerRejected = true
+      ownRejected = true
       rejectTimer.restart()
     } else if (status === "error") {
       clearAll()
+      return
     }
+
+    publishSharedState()
   }
+
+  onIndicatorHostChanged: publishSharedState()
 
   onMonitoringChanged: {
     if (monitoring) {
@@ -165,8 +191,8 @@ BarIndicator {
   }
 
   FileView {
-    path: "/etc/pam.d/sudo"
-    watchChanges: true
+    path: root.isMonitorOwner ? "/etc/pam.d/sudo" : ""
+    watchChanges: root.isMonitorOwner
     printErrors: false
     onLoaded: root.fingerprintConfigured = root.hasPamFprintd(text())
     onLoadFailed: root.fingerprintConfigured = false
@@ -207,25 +233,34 @@ BarIndicator {
     id: scanTimer
     interval: 4000
     repeat: false
-    onTriggered: root.readerScanning = false
+    onTriggered: {
+      root.ownScanning = false
+      root.publishSharedState()
+    }
   }
 
   Timer {
     id: rejectTimer
     interval: 1200
     repeat: false
-    onTriggered: root.readerRejected = false
+    onTriggered: {
+      root.ownRejected = false
+      root.publishSharedState()
+    }
   }
 
   Timer {
     id: matchTimer
-    interval: 450
+    interval: 700
     repeat: false
-    onTriggered: root.readerMatched = false
+    onTriggered: {
+      root.ownMatched = false
+      root.publishSharedState()
+    }
   }
 
   // Subtle expanding pulse ring so peripheral vision catches when the sensor
-  // is armed or actively scanning a finger.
+  // is armed, scanning, or rejected.
   Rectangle {
     id: pulseRing
     readonly property real baseSize: Math.max(root.glyphPaintedWidth, root.glyphPaintedHeight, Style.bar.iconSize) + 8
@@ -289,7 +324,7 @@ BarIndicator {
     color: root.badgeColor
     border.width: 1
     border.color: Qt.rgba(root.activeColor.r, root.activeColor.g, root.activeColor.b, 0.25)
-    scale: root.readerScanning ? 1.12 : 1.0
+    scale: (root.readerScanning || root.readerMatched) ? 1.12 : 1.0
     Behavior on scale {
       enabled: !Style.reduceMotion
       NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic }
