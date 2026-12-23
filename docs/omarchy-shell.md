@@ -152,6 +152,8 @@ string on a miss.
 
 The `background` target exposes `desktopDoubleClick <left|right>`. Use `omarchy-shell background desktopDoubleClick left` to open the background picker and `omarchy-shell background desktopDoubleClick right` to open the theme picker. Other button values are ignored.
 
+Background clones run their own copy of the plugin code. Existing clones must incorporate the `desktopDoubleClick` IPC method and its service handler in their local `Background.qml` to expose this command.
+
 ## shell.json
 
 ```json
