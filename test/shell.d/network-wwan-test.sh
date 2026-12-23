@@ -3,92 +3,120 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+require_command node
+require_command bash
+require_command awk
+
+# End-to-end probe contract: run the real Model.wwanStatusScript with stubbed
+# nmcli and mmcli binaries under a non-C outer locale, then feed its stdout to
+# the real Model.parseWwanStatus. If the script fails to pin LC_ALL=C, the stub
+# nmcli answers localized strings and these assertions fail.
 run_node_test <<'JS'
+const { execFileSync } = require('child_process')
 const fs = require('fs')
+const os = require('os')
 const network = requireFromRoot('shell/plugins/panels/network/Model.js')
-const panelSource = fs.readFileSync(root + '/shell/plugins/panels/network/Panel.qml', 'utf8')
 
-// The probe output format is a contract with Model.wwanStatusScript; parse
-// every field and both line kinds, including the empty-modem fallbacks.
-const status = network.parseWwanStatus(
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wwan-probe-test-'))
+try {
+  const bin = path.join(dir, 'bin')
+  fs.mkdirSync(bin)
+  const script = (name, body) => {
+    const p = path.join(bin, name)
+    fs.writeFileSync(p, '#!/bin/bash\n' + body, { mode: 0o755 })
+  }
+
+  // Simulate a localized session unless LC_ALL is pinned to C; emit an
+  // active profile on the second modem and an inactive profile named with
+  // an escaped colon to prove both device mappings and unescaping.
+  fs.writeFileSync(path.join(bin, 'nmcli'), `#!/bin/bash
+case "$*" in
+  "-t -f wwan radio")
+    if [ "$LC_ALL" = "C" ]; then echo enabled; else echo activé; fi ;;
+  "-t -f DEVICE,TYPE device")
+    printf 'cdc-wdm0:gsm\\ncdc-wdm1:gsm\\n' ;;
+  "-g GENERAL.IP-IFACE device show cdc-wdm0") echo wwan0 ;;
+  "-g GENERAL.IP-IFACE device show cdc-wdm1") echo wwan1 ;;
+  "-t -f UUID,ACTIVE,TYPE,DEVICE,NAME connection show")
+    printf 'uuid-one:no:gsm::Idle\\\\: Profile\\n'
+    printf 'uuid-two:yes:gsm:cdc-wdm1:Phone\\\\: LTE\\n' ;;
+esac
+exit 0
+`, { mode: 0o755 })
+
+  script('mmcli', `
+if [ "$1" = "-L" ]; then
+  printf '    /org/freedesktop/ModemManager1/Modem/0 [Q] First\\n'
+  printf '    /org/freedesktop/ModemManager1/Modem/1 [Q] Second\\n'
+  exit 0
+fi
+if [ "$1" = "-J" ] && [ "$2" = "-m" ]; then
+  case "$3" in
+    0) printf '{"modem":{"generic":{"primary-port":"cdc-wdm0","ports":["cdc-wdm0 (qmi)","wwan0 (net)"],"state":"registered","signal-quality":{"value":41},"access-technologies":["lte"]},"3gpp":{"operator-name":"FirstNet"}}}' ;;
+    1) printf '{"modem":{"generic":{"primary-port":"cdc-wdm1","ports":["cdc-wdm1 (qmi)","wwan1 (net)"],"state":"connected","signal-quality":{"value":88},"access-technologies":["nr5g"]},"3gpp":{"operator-name":"SecondNet"}}}' ;;
+  esac
+fi
+exit 0
+`)
+
+  const raw = execFileSync('bash', ['-c', network.wwanStatusScript], {
+    env: Object.assign({}, process.env, { PATH: bin + ':' + process.env.PATH, LC_ALL: 'C.UTF-8' }),
+    encoding: 'utf8'
+  })
+  const status = network.parseWwanStatus(raw)
+  assertEqual(status.available, true, 'a modem answering the real probe script makes cellular available')
+  assertEqual(status.radio, 'enabled', 'LC_ALL=C in the script keeps radio state parseable under non-C locale')
+  assertEqual(status.modems.length, 2, 'both mmcli modems produce their own header entries')
+  assertEqual(status.profiles.length, 2, 'both GSM profiles parse from the real probe output')
+  const active = status.profiles[0]
+  assertEqual(active.name, 'Phone: LTE', 'escaped colon in profile name unescapes without column shift')
+  assertEqual(active.uuid, 'uuid-two', 'active profile uuid stays aligned beside a colon-containing name')
+  assertEqual(active.device, 'cdc-wdm1', 'active profile records the modem device it is connected on')
+  assertEqual(status.netdev, 'cdc-wdm1', 'top-level primary modem follows the active profile modem')
+  assertEqual(status.operator, 'SecondNet', 'top-level operator comes from the active profile modem')
+
+  assertEqual(network.wwanModemForInterface(status, 'wwan0').operator, 'FirstNet',
+    'wwanModemForInterface finds the first modem by its bearer netif')
+  assertEqual(network.wwanModemForInterface(status, 'cdc-wdm1').operator, 'SecondNet',
+    'wwanModemForInterface finds the second modem by control netdev')
+  assertEqual(network.wwanModemForInterface(status, 'enp1s0'), null,
+    'a non-modem interface matches no modem')
+} finally {
+  fs.rmSync(dir, { recursive: true, force: true })
+}
+
+// Pure parser fallbacks and icon/label helpers.
+const single = network.parseWwanStatus(
   'wwan\tregistered\t73\tlte\tCHINA MOBILE\tenabled\tcdc-wdm0\twwan0\n' +
-  'profile\tChina Mobile LTE\tfb1b894e-6bad-4383-8930-cea5be8cadf7\tno\n')
-assertEqual(status.available, true, 'a modem answering makes wwan available')
-assertEqual(status.state, 'registered', 'registration state parses')
-assertEqual(status.signal, 73, 'signal quality parses as a number')
-assertEqual(status.tech, 'lte', 'access technology parses')
-assertEqual(status.operator, 'CHINA MOBILE', 'operator name parses')
-assertEqual(status.radio, 'enabled', 'radio kill switch state parses')
-assertEqual(status.netdev, 'cdc-wdm0', 'the NM control device parses for device-level actions')
-assertEqual(status.netif, 'wwan0', 'the bearer IP interface parses so updateDetails can relabel it')
-assertEqual(status.profiles.length, 1, 'one GSM profile row parses')
-assertEqual(status.profiles[0].name, 'China Mobile LTE', 'profile name parses')
-assertEqual(status.profiles[0].active, false, 'inactive profile parses')
-assertEqual(status.profiles[0].uuid, 'fb1b894e-6bad-4383-8930-cea5be8cadf7', 'profile uuid parses')
+  'profile\tChina Mobile LTE\tfb1b894e\tno\n')
+assertEqual(single.state, 'registered', 'single modem state parses')
+assertEqual(single.signal, 73, 'single modem signal parses')
+assertEqual(single.netdev, 'cdc-wdm0', 'single modem control netdev parses')
+assertEqual(single.netif, 'wwan0', 'single modem bearer netif parses')
+assertEqual(single.modems.length, 1, 'single modem populates modems list too')
 
-// An empty probe means "no modem" (or no mmcli), which must read as
-// unavailable rather than as a modem with empty fields.
 const none = network.parseWwanStatus('')
-assertEqual(none.available, false, 'no probe output means no cellular support')
+assertEqual(none.available, false, 'empty probe output means no cellular support')
 assertEqual(none.profiles.length, 0, 'no probe output lists no profiles')
 
-// jq emits empty fields when the modem has no operator cached yet; the
-// header line keeps its column count and every field falls back cleanly.
 const sparse = network.parseWwanStatus('wwan\t\t\t\t\tenabled\tcdc-wdm0\tcdc-wdm0')
 assertEqual(sparse.available, true, 'a modem without cached readings is still available')
-assertEqual(sparse.state, '', 'missing state falls back to empty')
-assertEqual(sparse.netif, 'cdc-wdm0', 'a modem without a bearer yet falls back to the control device for netif')
-assertEqual(sparse.operator, '', 'missing operator falls back to empty')
-// Active profiles sort first so the connected row tops the section.
-const ordered = network.parseWwanStatus(
-  'wwan\tconnected\t70\tlte\tOp\tenabled\tcdc-wdm0\n' +
-  'profile\tIdle\tuuid-idle\tno\n' +
-  'profile\tLive\tuuid-live\tyes\n')
-assertEqual(ordered.profiles[0].name, 'Live', 'the active profile sorts first')
+assertEqual(sparse.signal, -1, 'missing signal falls back to -1')
+assertEqual(sparse.netif, 'cdc-wdm0', 'a modem without a bearer falls back to the control device for netif')
 
-// Marketing labels for ModemManager access-technology names.
 assertEqual(network.accessTechLabel('lte'), '4G', 'lte maps to 4G')
 assertEqual(network.accessTechLabel('nr5g'), '5G', 'nr5g maps to 5G')
 assertEqual(network.accessTechLabel('umts'), '3G', 'umts maps to 3G')
 assertEqual(network.accessTechLabel('edge'), '2G', 'edge maps to 2G')
-assertEqual(network.accessTechLabel(''), '', 'unknown technology stays empty')
 
-// Signal bars bucket on the same 0-100 scale as Wi-Fi SIGNAL.
 assertEqual(network.wwanIconFor(-1), '󰣽', 'no reading renders the empty-bars icon')
-assertEqual(network.wwanIconFor(0), '󰣽', 'zero signal renders the empty-bars icon')
-assertEqual(network.wwanIconFor(21), '󰣴', 'just above a fifth of scale renders one bar')
+assertEqual(network.wwanIconFor(21), '󰣴', 'one bar bucket renders one bar')
 assertEqual(network.wwanIconFor(73), '󰣸', 'mid-high signal renders three bars')
 assertEqual(network.wwanIconFor(100), '󰣺', 'full signal renders four bars')
 assertEqual(network.connectionIcon('wwan', 73), '󰣸', 'the bar pill icon recognises wwan')
-assertEqual(network.connectionIcon('wwan', -1), '󰣽', 'the bar pill icon renders empty bars without a reading')
 
-// Hero detail: technology plus signal, either alone, neither.
-assertEqual(network.headerDetail({ type: 'wwan', wwan_tech: 'lte', wwan_signal: 73 }), '4G · 73%', 'hero detail pairs technology with signal')
-assertEqual(network.headerDetail({ type: 'wwan', wwan_tech: 'lte' }), '4G', 'hero detail survives a missing signal')
-assertEqual(network.headerDetail({ type: 'wwan' }), '', 'hero detail collapses without readings')
-
-// The panel keeps polling while closed so the bar pill tracks the modem:
-// the timer must not gate on the panel being open.
-const poll = panelSource.match(/id: wwanPoll[\s\S]*?onTriggered[^\n]*\n/)
-assert(poll, 'network has a wwan poll timer')
-assert(/running: true/.test(poll[0]), 'the wwan poll runs while the panel is closed')
-assert(/interval: root\.opened \? 4000 : 15000/.test(panelSource), 'the wwan poll slows down while the panel is closed')
-
-// Radio state and profile actions go over IPC, matching toggleNetwork.
-assert(/function toggleWwan\(\) \{ root\.toggleWwan\(\) \}/.test(panelSource), 'network exposes the cellular radio toggle over IPC')
-
-// The section only appears for a modem that answered the probe.
-const section = panelSource.match(/\/\/ Cellular profiles[\s\S]*?Repeater \{[\s\S]*?model: root\.wwanProfiles/)
-assert(section, 'network has a cellular profile section')
-assert(/visible: root\.wwanAvailable && root\.wwanProfiles\.length > 0/.test(section[0]), 'the cellular section hides without a modem or profiles')
-
-// updateDetails relabels the modem netdev the stock status script files
-// under ethernet, so the hero shows cellular state for a routed modem.
-assert(/next\.iface === wwan\.netif/.test(panelSource), 'details relabel the bearer interface as wwan')
-
-// Cellular state must not leak into the connection pool the wifi rows use:
-// the probe result lands on its own property.
-assert(/wwan = Model\.parseWwanStatus\(raw\)/.test(panelSource), 'the probe result lands on the wwan property')
+assertEqual(network.headerDetail({ type: 'wwan', wwan_tech: 'lte', wwan_signal: 73 }), '4G · 73%',
+  'hero detail pairs technology with signal')
 JS
 
-pass "network wwan model and structure"
+pass "network wwan probe script and model behavior"

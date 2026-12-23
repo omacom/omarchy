@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "omarchy.network",
   "name": "Network",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Omarchy",
   "description": "Wi-Fi, cellular (WWAN/LTE), and connection state",
   "kinds": [

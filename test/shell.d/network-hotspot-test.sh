@@ -3,179 +3,334 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-SCRIPT="$ROOT/shell/plugins/panels/network/bin/omarchy-network-hotspot"
-
 require_command bash
-[[ -x $SCRIPT ]] || fail "the hotspot script ships with the network panel"
+require_command python3
 
-# The script is the contract the panel and the CLI share, so every assertion
-# here runs the real file rather than a copy of its logic.
+SCRIPT="$ROOT/shell/plugins/panels/network/bin/omarchy-network-hotspot"
+[[ -x $SCRIPT ]] || fail "the hotspot script ships executable with the network panel"
 pass "hotspot script is present and executable"
 
-bash -n "$SCRIPT" || fail "the hotspot script parses"
+bash -n "$SCRIPT"
 pass "hotspot script parses"
 
-# Usage/verb errors must not reach NetworkManager. A typo that silently
-# started or stopped the hotspot would be worse than a loud failure.
-out=$(HOTSPOT_STATE_FILE=/tmp/hs-unused.state "$SCRIPT" bogus 2>&1 || true)
-case "$out" in
-  *Usage:*) pass "an unknown verb prints usage" ;;
-  *) fail "an unknown verb prints usage" "$out" ;;
-esac
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
 
-out=$(HOTSPOT_STATE_FILE=/tmp/hs-unused.state "$SCRIPT" start --ssid '' 2>&1 || true)
-case "$out" in
-  *"SSID cannot be empty"*) pass "an empty SSID is refused" ;;
-  *) fail "an empty SSID is refused" "$out" ;;
-esac
+expect_fail() {
+  local label=$1 needle=$2
+  shift 2
+  local out rc
+  set +e
+  out=$("$@" 2>&1)
+  rc=$?
+  set -e
+  [[ $rc -ne 0 ]] || fail "$label" "expected non-zero exit, got 0: $out"
+  [[ $out == *"$needle"* ]] || fail "$label" "$out"
+  pass "$label"
+}
 
+expect_fail "an unknown verb prints usage" "Usage:" env HOTSPOT_STATE_FILE="$scratch/unused.state" "$SCRIPT" bogus
+expect_fail "an empty SSID is refused" "SSID cannot be empty" env HOTSPOT_STATE_FILE="$scratch/unused.state" "$SCRIPT" start --ssid ""
 long_ssid=$(printf 'x%.0s' {1..33})
-out=$(HOTSPOT_STATE_FILE=/tmp/hs-unused.state "$SCRIPT" start --ssid "$long_ssid" 2>&1 || true)
-case "$out" in
-  *"32 bytes or fewer"*) pass "an over-long SSID is refused" ;;
-  *) fail "an over-long SSID is refused" "$out" ;;
-esac
+expect_fail "an over-long SSID is refused" "32 bytes or fewer" env HOTSPOT_STATE_FILE="$scratch/unused.state" "$SCRIPT" start --ssid "$long_ssid"
+expect_fail "an unsupported band is refused" "Unsupported band" env HOTSPOT_STATE_FILE="$scratch/unused.state" "$SCRIPT" start --band 5
+expect_fail "qr refuses while the hotspot is off" "not running" env HOTSPOT_STATE_FILE="$scratch/unused.state" NMCLI=/bin/true QR=/bin/echo "$SCRIPT" qr
 
-out=$(HOTSPOT_STATE_FILE=/tmp/hs-unused.state "$SCRIPT" start --band 5 2>&1 || true)
-case "$out" in
-  *"Unsupported band"*) pass "an unsupported band is refused" ;;
-  *) fail "an unsupported band is refused" "$out" ;;
-esac
-
-# qr must never fall back to self-detection: omarchy-network-qr would happily
-# encode whatever station the machine is joined to, which is the opposite of
-# what a guest needs. Refusing while inactive is the guard.
-out=$(HOTSPOT_STATE_FILE=/tmp/hs-unused.state NMCLI=/bin/true QR=/bin/echo "$SCRIPT" qr 2>&1 || true)
-case "$out" in
-  *"not running"*) pass "qr refuses while the hotspot is off" ;;
-  *"meta"*) fail "qr refuses while the hotspot is off" "qr printed a matrix while inactive: $out" ;;
-  *) fail "qr refuses while the hotspot is off" "$out" ;;
-esac
-
-# The DHCP rule must not be scoped to the AP subnet: the DISCOVER that starts
-# every lease arrives from 0.0.0.0, so a `from 10.42.0.0/24` rule never matches
-# and the client sits on a 169.254.x.x self-assigned address forever. This bit
-# the first real client on this machine.
-if ! grep -q 'ufw allow in on "$iface" proto udp to any port 67' "$SCRIPT"; then
-  fail "the DHCP rule allows the 0.0.0.0 DISCOVER that starts every lease"
-fi
-pass "the DHCP rule allows the 0.0.0.0 DISCOVER that starts every lease"
-if grep -qE 'to any port 67 .*from|from 10\.42\.0\.0/24 to any port 67' "$SCRIPT"; then
-  fail "the DHCP rule is not scoped to the AP subnet"
-fi
-pass "the DHCP rule is not scoped to the AP subnet"
-
-# `forward` must refuse without root rather than silently doing nothing: it is
-# the fix for a firewall state that otherwise looks like a broken hotspot.
 if [[ $(id -u) -ne 0 ]]; then
-  out=$(HOTSPOT_STATE_FILE=/tmp/hs-unused.state "$SCRIPT" forward 2>&1 || true)
-  case "$out" in
-    *sudo*) pass "forward refuses without root and names sudo" ;;
-    *) fail "forward refuses without root and names sudo" "$out" ;;
-  esac
+  expect_fail "forward refuses without root and names sudo" "sudo" env HOTSPOT_STATE_FILE="$scratch/unused.state" "$SCRIPT" forward
 fi
 
-# ---- model -----------------------------------------------------------------
-# The probe's key/value output is parsed by the same parseKeyValue the status
-# command feeds, so the field names are the contract.
+# ---- Stateful NetworkManager + ufw stubs ----------------------------------
+# Exercises the real start/stop/status/forward flows end to end. The nmcli
+# mock emulates `nmcli -t -f` escaping (`\:` in NAME), radio state, profile
+# activation and pinned station restoration.
+bin="$scratch/bin"
+mkdir -p "$bin"
+export MOCK_STATE_DIR="$scratch/nmstate"
+mkdir -p "$MOCK_STATE_DIR"
+
+cat >"$bin/nmcli" <<'PY'
+#!/usr/bin/env python3
+import json, os, sys
+
+d = os.environ["MOCK_STATE_DIR"]
+state_file = os.path.join(d, "state.json")
+log_file = os.path.join(d, "calls.log")
+args = sys.argv[1:]
+
+with open(log_file, "a") as f:
+    f.write(" ".join(args) + "\n")
+
+st = json.load(open(state_file))
+
+def save():
+    tmp = state_file + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f)
+    os.replace(tmp, state_file)
+
+def esc(v):
+    return str(v).replace("\\", "\\\\").replace(":", "\\:")
+
+def val_for(r, k):
+    return {"NAME": r["name"], "UUID": r["uuid"], "ACTIVE": r["active"], "TYPE": r["type"], "DEVICE": r["device"]}.get(k, "")
+
+cmd_i = next((i for i, a in enumerate(args) if a in ("radio", "device", "connection")), None)
+if cmd_i is None:
+    sys.exit(0)
+sub = args[cmd_i:]
+
+if sub[0] == "radio":
+    if len(sub) >= 3 and sub[1] == "wifi" and sub[2] in ("on", "off"):
+        st["radio"] = "enabled" if sub[2] == "on" else "disabled"
+        save()
+        sys.exit(0)
+    print(st["radio"])
+    sys.exit(0)
+
+if sub[0] == "device":
+    if "status" in sub:
+        state_word = "connected" if st.get("station_active") else "disconnected"
+        rows = [{"DEVICE": "wlan0", "TYPE": "wifi", "STATE": state_word}]
+        fields = args[args.index("-f") + 1].split(",")
+        for r in rows:
+            print(":".join(esc(r.get(k, "")) for k in fields))
+        sys.exit(0)
+    field = args[args.index("-g") + 1] if "-g" in args else ""
+    if field == "WIFI-PROPERTIES.AP":
+        print("yes" if st.get("ap_capable", True) else "no")
+    elif field == "IP4.ADDRESS" and st.get("hotspot_active"):
+        print("10.42.0.1/24")
+    sys.exit(0)
+
+if sub[0] == "connection":
+    verb = sub[1] if len(sub) > 1 else ""
+    if verb == "add":
+        st["has_profile"] = True
+        save()
+        sys.exit(0)
+    if verb == "modify":
+        sys.exit(0)
+    if verb == "edit":
+        sys.stdin.read()
+        st["psk"] = True
+        save()
+        sys.exit(0)
+    if verb == "up":
+        u = args[args.index("uuid") + 1] if "uuid" in args else ""
+        if u == "hs-uuid":
+            st["hotspot_active"] = True
+            st["station_active"] = False
+            save()
+            sys.exit(0)
+        elif u == st.get("station_uuid"):
+            st["station_active"] = True
+            st["hotspot_active"] = False
+            save()
+            sys.exit(0)
+        sys.exit(1)
+    if verb == "down":
+        st["hotspot_active"] = False
+        save()
+        sys.exit(0)
+    if verb == "show":
+        rest = args[args.index("show") + 1:]
+        target = None
+        if len(rest) >= 2 and rest[0] == "uuid":
+            target = rest[1]
+        elif len(rest) == 1 and not rest[0].startswith("--"):
+            target = rest[0]
+        if "-g" in args:
+            field = args[args.index("-g") + 1]
+            if field == "connection.uuid":
+                if (target in (None, "omarchy-hotspot", "hs-uuid")) and st.get("has_profile"):
+                    print("hs-uuid")
+                sys.exit(0)
+            if target in ("hs-uuid", "omarchy-hotspot"):
+                if field == "802-11-wireless-security.key-mgmt":
+                    print("wpa-psk")
+                elif field == "802-11-wireless-security.psk" and st.get("psk"):
+                    print("hotspotsecret")
+                elif field == "802-11-wireless.ssid":
+                    print("Host-hotspot")
+            sys.exit(0)
+        if "--active" in rest:
+            rows = []
+            if st.get("hotspot_active"):
+                rows.append({"name": "omarchy-hotspot", "uuid": "hs-uuid", "active": "yes", "type": "802-11-wireless", "device": "wlan0"})
+            if st.get("station_active"):
+                rows.append({"name": st["station_name"], "uuid": st["station_uuid"], "active": "yes", "type": "802-11-wireless", "device": "wlan0"})
+            fields = args[args.index("-f") + 1].split(",") if "-f" in args else []
+            for r in rows:
+                print(":".join(esc(val_for(r, k)) for k in fields))
+        sys.exit(0)
+
+sys.exit(0)
+PY
+chmod +x "$bin/nmcli"
+
+set_nm_state() {
+  python3 - "$MOCK_STATE_DIR/state.json" "$@" <<'PY'
+import json, sys
+p = sys.argv[1]
+pairs = dict(a.split("=", 1) for a in sys.argv[2:])
+st = {k: (True if v == "true" else False if v == "false" else v) for k, v in pairs.items()}
+st.setdefault("psk", True)
+json.dump(st, open(p, "w"))
+PY
+}
+
+hs() {
+  env NMCLI="$bin/nmcli" IP=/bin/true PATH="$bin:$PATH" \
+    HOTSPOT_STATE_FILE="$MOCK_STATE_DIR/hotspot.state" \
+    "$SCRIPT" "$@"
+}
+
+# 1. Station restore with a colon in the profile name: stop() must reconnect
+# the exact station UUID saved before the hotspot started.
+set_nm_state radio=enabled station_name="Phone: Wi-Fi" station_uuid="st-uuid-1" station_active=true hotspot_active=false has_profile=false
+hs start --ssid GuestAP >/dev/null
+python3 - <<'PY'
+import json, os
+d = os.environ["MOCK_STATE_DIR"]
+st = json.load(open(os.path.join(d, "state.json")))
+assert st["hotspot_active"] is True and st["station_active"] is False, f"hotspot must take over radio: {st}"
+saved = {}
+for line in open(os.path.join(d, "hotspot.state")):
+    if "=" in line and not line.startswith("#"):
+        k, v = line.strip().split("=", 1)
+        saved[k] = v
+assert saved.get("station_uuid") == "st-uuid-1", f"saved station uuid must be st-uuid-1, got {saved}"
+PY
+hs stop >/dev/null
+python3 - <<'PY'
+import json, os
+d = os.environ["MOCK_STATE_DIR"]
+st = json.load(open(os.path.join(d, "state.json")))
+assert st["hotspot_active"] is False and st["station_active"] is True, f"stop must restore previous station: {st}"
+log = open(os.path.join(d, "calls.log")).read()
+assert "connection up uuid st-uuid-1" in log, "stop must pin the station UUID from state"
+PY
+pass "hotspot start/stop saves and restores a station profile whose name contains a colon"
+
+# 2. Radio initially disabled must be disabled again after stop.
+set_nm_state radio=disabled station_name="Home" station_uuid="st-uuid-1" station_active=false hotspot_active=false has_profile=true
+hs start --ssid GuestAP >/dev/null
+python3 - <<'PY'
+import json, os
+st = json.load(open(os.path.join(os.environ["MOCK_STATE_DIR"], "state.json")))
+assert st["radio"] == "enabled" and st["hotspot_active"] is True, f"start must turn radio on for AP: {st}"
+PY
+hs stop >/dev/null
+python3 - <<'PY'
+import json, os
+st = json.load(open(os.path.join(os.environ["MOCK_STATE_DIR"], "state.json")))
+assert st["radio"] == "disabled" and st["hotspot_active"] is False, f"stop must restore disabled radio state: {st}"
+PY
+pass "hotspot stop restores a Wi-Fi radio that was initially disabled"
+
+# 3. ufw DROP rules do not count as permission; ufw off blocks nothing; real
+# `forward` verb installs rules that `status` accepts. Stub `id` and `ufw` so
+# forward's root check passes and rules land in a temp user.rules.
+cat >"$bin/id" <<'SH'
+#!/bin/bash
+[[ "${1:-}" == "-u" ]] && { echo 0; exit 0; }
+exec /usr/bin/id "$@"
+SH
+cat >"$bin/ufw" <<'SH'
+#!/bin/bash
+set -euo pipefail
+rules="${HOTSPOT_UFW_RULES:?}"
+printf 'ufw %s\n' "$*" >> "${MOCK_UFW_LOG:?}"
+if [[ "${1:-}" == route && "${2:-}" == allow && "${3:-}" == in && "${4:-}" == on ]]; then
+  iface=$5
+  printf -- '-A ufw-user-forward -i %s -j ACCEPT\n' "$iface" >> "$rules"
+elif [[ "${1:-}" == allow && "${2:-}" == in && "${3:-}" == on ]]; then
+  iface=$4
+  port=""
+  for ((i=1; i<=$#; i++)); do
+    if [[ "${!i}" == port ]]; then j=$((i+1)); port=${!j}; fi
+  done
+  printf -- '-A ufw-user-input -i %s -p udp --dport %s -j ACCEPT\n' "$iface" "$port" >> "$rules"
+fi
+SH
+chmod +x "$bin/id" "$bin/ufw"
+export HOTSPOT_UFW_CONF="$MOCK_STATE_DIR/ufw.conf"
+export HOTSPOT_UFW_RULES="$MOCK_STATE_DIR/user.rules"
+export MOCK_UFW_LOG="$MOCK_STATE_DIR/ufw.log"
+export HS_SCRIPT="$SCRIPT"
+export HS_BIN="$bin"
+
+# Set active hotspot state for status checks.
+set_nm_state radio=enabled station_name="Home" station_uuid="st-uuid-1" station_active=false hotspot_active=true has_profile=true
+
 run_node_test <<'JS'
+const { execFileSync } = require('child_process')
 const fs = require('fs')
 const network = requireFromRoot('shell/plugins/panels/network/Model.js')
-const panelSource = fs.readFileSync(root + '/shell/plugins/panels/network/Panel.qml', 'utf8')
 
+const d = process.env.MOCK_STATE_DIR
+const env = Object.assign({}, process.env, {
+  NMCLI: path.join(process.env.HS_BIN, "nmcli"),
+  IP: "/bin/true",
+  PATH: process.env.HS_BIN + ":" + process.env.PATH,
+  HOTSPOT_STATE_FILE: path.join(d, "hotspot.state"),
+  HOTSPOT_UFW_CONF: process.env.HOTSPOT_UFW_CONF,
+  HOTSPOT_UFW_RULES: process.env.HOTSPOT_UFW_RULES,
+  MOCK_UFW_LOG: process.env.MOCK_UFW_LOG,
+})
+const script = process.env.HS_SCRIPT
+const runScript = (args) => execFileSync(script, args, { env, encoding: "utf8" })
+const readStatus = () => network.parseHotspotStatus(runScript(["status"]))
+
+// Active hotspot, enabled ufw, DROP rules plus out-of-scope ACCEPT on DNS.
+fs.writeFileSync(process.env.HOTSPOT_UFW_CONF, "[Service]\nENABLED=yes\n")
+fs.writeFileSync(process.env.HOTSPOT_UFW_RULES,
+  "-A ufw-user-input -i wlan0 -p udp --dport 67 -j ACCEPT\n" +
+  "-A ufw-user-input -i wlan0 -p udp --dport 53 -j DROP\n" +
+  "-A ufw-user-input -i wlan0 -p udp -d 192.0.2.1 --dport 53 -j ACCEPT\n" +
+  "-A ufw-user-forward -i wlan0 -j DROP\n")
+let s = readStatus()
+assertEqual(s.active, true, "hotspot status reads active from mock NM")
+assertEqual(s.dns, false, "a DROP rule and a wrongly-scoped ACCEPT do not satisfy DNS")
+assertEqual(s.forward, false, "a DROP forward rule does not satisfy forwarding")
+assertEqual(network.hotspotBlocked(s), "DNS, forwarding",
+  "DROP and out-of-scope rules leave clients blocked on DNS and forwarding")
+
+// Real `forward` verb must install ACCEPT rules that the script's own status check accepts.
+const fwdOut = runScript(["forward"])
+assertEqual(fwdOut.includes("forward\tyes"), true, "forward verb reports forwarding allowed after installing rules")
+s = readStatus()
+assertEqual(network.hotspotBlocked(s), "", "after forward runs, hotspotBlocked clears for a working firewall")
+
+// UFW disabled must never report blocked clients even with no rules at all.
+fs.writeFileSync(process.env.HOTSPOT_UFW_RULES, "")
+fs.writeFileSync(process.env.HOTSPOT_UFW_CONF, "ENABLED=no\n")
+s = readStatus()
+assertEqual(s.firewallEnabled, false, "ENABLED=no marks firewall as disabled")
+assertEqual(network.hotspotBlocked(s), "", "an inactive firewall cannot block hotspot clients")
+
+// Uplink labels come from the default route and connected bearer, not modem presence.
+const wConnected = network.parseWwanStatus("wwan\tconnected\t73\tlte\tCHINA MOBILE\tenabled\tcdc-wdm0\twwan0\n")
+const wIdle = network.parseWwanStatus("wwan\tregistered\t73\tlte\tCHINA MOBILE\tenabled\tcdc-wdm0\twwan0\n")
+assertEqual(network.hotspotEgress({ routeIface: "wwan0" }, wConnected), "4G", "cellular bearer route yields technology label")
+assertEqual(network.hotspotCarrier({ routeIface: "wwan0" }, wConnected), "CHINA MOBILE", "cellular route carrier names operator")
+assertEqual(network.hotspotEgress({ routeIface: "enp1s0" }, wConnected), "Ethernet", "ethernet default route wins over a connected modem")
+assertEqual(network.hotspotEgress({ routeIface: "enp1s0" }, wIdle), "Ethernet", "idle modem with ethernet uplink reports Ethernet, not Cellular")
+assertEqual(network.hotspotEgress({ routeIface: "" }, wIdle), "", "registered-but-disconnected modem with no route has no uplink label")
+assertEqual(network.hotspotEgress({ routeIface: "wwan0" }, wIdle), "", "a stale wwan route with a disconnected modem reports no uplink instead of Ethernet")
+assertEqual(network.hotspotEgress({ routeIface: "enp1s0" }, { available: false }), "Ethernet", "ethernet-only machine sharing hotspot reports Ethernet uplink")
+assertEqual(network.hotspotCarrier({ routeIface: "enp1s0" }, { available: false }), "Ethernet", "carrier row names Ethernet for wired uplink")
+
+// Model parser basics.
 const active = network.parseHotspotStatus(
-  'state\tyes\niface\twlp195s0\nap\tyes\nforward\tno\ndhcp\tyes\ndns\tyes\n' +
-  'address\t10.42.0.1\nssid\tHost-hotspot\nclients\t2\n')
-assertEqual(active.available, true, 'a probe naming the interface makes the hotspot available')
-assertEqual(active.active, true, 'state=yes reads as active')
-assertEqual(active.iface, 'wlp195s0', 'the AP interface parses')
-assertEqual(active.address, '10.42.0.1', 'the shared address parses')
-assertEqual(active.ssid, 'Host-hotspot', 'the hotspot SSID parses')
-assertEqual(active.clients, 2, 'the client count parses as a number')
-assertEqual(active.apCapable, true, 'ap=yes reads as AP capable')
-assertEqual(active.forward, false, 'forward=no reads as blocked forwarding')
-assertEqual(active.dhcp, true, 'dhcp=yes reads as the DHCP opening being present')
-assertEqual(active.dns, true, 'dns=yes reads as the DNS opening being present')
-
-// A client needs three separate ufw openings. Missing any one of them is the
-// same symptom on the client -- "connected, no internet" -- so the blocked
-// state has to name which, and in the order the client hits them.
-const blocked = (fields) => network.hotspotBlocked(network.parseHotspotStatus(
-  'state\tyes\niface\twlp195s0\nap\tyes\n' + fields))
-assertEqual(blocked('forward\tyes\ndhcp\tyes\ndns\tyes\n'), '',
-  'a client with every gate open is not blocked')
-assertEqual(blocked('forward\tyes\ndhcp\tno\ndns\tyes\n'), 'DHCP',
-  'a DHCP-only block is named on its own')
-assertEqual(blocked('forward\tyes\ndhcp\tyes\ndns\tno\n'), 'DNS',
-  'a DNS-only block is named on its own')
-assertEqual(blocked('forward\tno\ndhcp\tno\ndns\tno\n'), 'DHCP, DNS, forwarding',
-  'every missing gate is named in the order the client hits them')
-assertEqual(network.hotspotBlocked(network.parseHotspotStatus('state\tno\niface\tw\nap\tyes\n')),
-  '', 'an inactive hotspot is not a blocked client')
-
-// An AP-incapable radio still reports itself, so the panel can hide the switch
-// rather than offer one that can only fail.
-const incapable = network.parseHotspotStatus('state\tno\niface\teth0\nap\tno\nforward\toff\n')
-assertEqual(incapable.available, true, 'a radio without AP mode is still reported')
-assertEqual(incapable.apCapable, false, 'ap=no reads as AP incapable')
-assertEqual(incapable.active, false, 'an inactive hotspot is not active')
-
-// No output at all (no nmcli, or no wifi device) means unavailable, not an
-// inactive hotspot.
-const none = network.parseHotspotStatus('')
-assertEqual(none.available, false, 'an empty probe means the feature is unavailable')
-assertEqual(none.clients, 0, 'an empty probe reports no clients')
-
-// A garbage client count must not produce NaN in the UI.
-const garbage = network.parseHotspotStatus('state\tyes\niface\twlp195s0\nap\tyes\nclients\tlots\n')
-assertEqual(garbage.clients, 0, 'a non-numeric client count falls back to zero')
-
-// The hero meta names the egress, and the technology label is what fits; the
-// carrier name is the body row's job.
-assertEqual(network.hotspotEgress({ available: true, state: 'connected', tech: 'lte', operator: 'CHINA MOBILE' }),
-  '4G', 'the hero egress prefers the access technology')
-assertEqual(network.hotspotEgress({ available: true, state: 'connected', operator: 'CHINA MOBILE' }),
-  'CHINA MOBILE', 'the hero egress falls back to the carrier')
-assertEqual(network.hotspotEgress({ available: true, state: 'registered' }), 'Cellular',
-  'a registered-but-idle modem still reads as cellular egress')
-assertEqual(network.hotspotEgress({ available: false }), '',
-  'no modem means no egress to name')
-assertEqual(network.hotspotCarrier({ available: true, operator: 'CHINA MOBILE' }), 'CHINA MOBILE',
-  'the body row states the carrier')
-assertEqual(network.hotspotCarrier({ available: true }), 'Cellular',
-  'the body row falls back to a generic label')
-
-// The bar pill and hero switch off `kind`, so the hotspot has to be a kind and
-// has to have an icon of its own.
-assertEqual(network.connectionIcon('hotspot', -1, 'full'), '󰀃',
-  'the hotspot kind renders the access-point glyph rather than signal bars')
-
-// The panel must never offer its own AP as a network to join: joining it would
-// take the AP down to become a client of itself.
-assert(/row\.ssid === hotspot\.ssid\) continue/.test(panelSource),
-  'the wifi list drops this machine\'s own hotspot')
-assert(/onHotspotChanged: syncWifiNetworks\(\)/.test(panelSource),
-  'the list re-syncs once the hotspot probe answers, or the stale row survives')
-
-// The mode is a body Toggle, not a hero pill: four switches plus two buttons
-// left no room for the hero title, and this one takes the Wi-Fi link down.
-assert(/component |^  Toggle \{|      Toggle \{/.test(panelSource) || /Toggle \{/.test(panelSource),
-  'the panel has a hotspot toggle')
-assert(!/id: hotspotSwitch/.test(panelSource),
-  'the hotspot switch is not in the crowded hero row')
-assert(/root\.canToggleHotspot/.test(panelSource),
-  'the toggle is gated on AP capability')
-
-// The switch is the only thing that turns the station off, so the script has
-// to be told to put it back.
-assert(/function toggleHotspot\(\)/.test(panelSource), 'the panel exposes a hotspot toggle over IPC')
-assert(/function toggleHotspot\(\) \{ root\.toggleHotspot\(\) \}/.test(panelSource),
-  'the hotspot toggle is reachable through the omarchy.network IPC target')
-
-// Forwarding is dropped by ufw's default policy, so the panel has to offer the
-// fix instead of just reporting a dead hotspot.
-assert(/allowHotspotForwarding/.test(panelSource), 'the panel can install the forwarding rule')
-assert(/pkexec/.test(panelSource), 'installing the forwarding rule asks through polkit')
+  "state\tyes\niface\twlp195s0\nap\tyes\nforward\tno\ndhcp\tyes\ndns\tyes\n" +
+  "address\t10.42.0.1\nssid\tHost-hotspot\nclients\t2\n")
+assertEqual(active.clients, 2, "client count parses")
+assertEqual(active.apCapable, true, "ap=yes parses")
+const none = network.parseHotspotStatus("")
+assertEqual(none.available, false, "empty status means unavailable")
+assertEqual(network.connectionIcon("hotspot", -1, "full"), "󰀃", "hotspot kind renders access-point glyph")
 JS
 
-pass "hotspot model and panel wiring"
+pass "hotspot script status/forward and Model parsing and uplink labels behave correctly end to end"

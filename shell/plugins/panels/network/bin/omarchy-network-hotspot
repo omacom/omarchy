@@ -18,9 +18,13 @@
 
 set -euo pipefail
 
+# Machine-readable nmcli/iw output and state comparisons are in English.
+export LC_ALL=C
+
 # Overridable so the tests can stub the tools they exercise.
 NMCLI=${NMCLI:-nmcli}
 IW=${IW:-iw}
+IP=${IP:-ip}
 QR=${QR:-omarchy-network-qr}
 PROFILE=${HOTSPOT_PROFILE:-omarchy-hotspot}
 STATE_FILE=${HOTSPOT_STATE_FILE:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/network-hotspot.state}
@@ -63,8 +67,11 @@ profile_uuid() {
 }
 
 profile_active() {
-  [[ -n $("$NMCLI" -t -f NAME,TYPE,DEVICE connection show --active 2>/dev/null |
-    awk -F: -v p="$PROFILE" '$1 == p && $2 == "802-11-wireless" { print $3; exit }') ]]
+  local u
+  u=$(profile_uuid || true)
+  [[ -n $u ]] || return 1
+  [[ -n $("$NMCLI" -t -f UUID,TYPE connection show --active 2>/dev/null |
+    awk -F: -v u="$u" '$1 == u && $2 == "802-11-wireless" { print 1; exit }') ]]
 }
 
 station_active() {
@@ -74,10 +81,13 @@ station_active() {
 
 # The station connection the hotspot is about to take down, so stop() can put
 # the same profile back rather than whatever autoconnect happens to pick.
+# Query only UUID and TYPE (neither can contain a colon): a NAME like
+# "Phone: Wi-Fi" even escaped as "Phone\: Wi-Fi" never shifts columns.
 station_connection() {
-  local uuid
-  uuid=$("$NMCLI" -t -f NAME,UUID,TYPE,DEVICE connection show --active 2>/dev/null |
-    awk -F: -v p="$PROFILE" '$3 == "802-11-wireless" && $1 != p { print $2; exit }')
+  local uuid hotspot_u
+  hotspot_u=$(profile_uuid || true)
+  uuid=$("$NMCLI" -t -f UUID,TYPE connection show --active 2>/dev/null |
+    awk -F: -v h="$hotspot_u" '$2 == "802-11-wireless" && $1 != h && $1 != "" { print $1; exit }')
   [[ -n $uuid ]] && printf '%s' "$uuid"
 }
 
@@ -164,12 +174,33 @@ wait_for_station() {
 #
 # The checks read /etc/ufw/user.rules, which is world-readable, so the panel
 # can report the state without privileges.
+# Matches rules by action, protocol, exact interface/port tokens and source /
+# destination scope — a DROP/REJECT rule or a rule scoped to another address
+# is not an allowance. Rules without -p allow all protocols including udp.
 input_rule_present() {
   local iface=$1 port=$2 line
   [[ -r $UFW_RULES ]] || return 1
   while IFS= read -r line; do
     [[ $line == -A\ ufw-user-input* ]] || continue
-    [[ $line == *"-i $iface"* && $line == *"--dport $port"* ]] && return 0
+    if awk -v iface="$iface" -v port="$port" '
+      {
+        act=""; iif=""; proto=""; dport=""; src=""; dst=""
+        for (i = 1; i <= NF; i++) {
+          if ($i == "-j") act = $(++i)
+          else if ($i == "-i" || $i == "--in-interface") iif = $(++i)
+          else if ($i == "-p" || $i == "--protocol") proto = $(++i)
+          else if ($i == "--dport") dport = $(++i)
+          else if ($i == "-s" || $i == "--source") src = $(++i)
+          else if ($i == "-d" || $i == "--destination") dst = $(++i)
+        }
+        if (act != "ACCEPT" || iif != iface || dport != port) exit 1
+        if (proto != "" && proto != "udp") exit 1
+        if (src != "" && src != "0.0.0.0/0" && src != "0.0.0.0" && src != "any") exit 1
+        if (dst != "" && dst != "0.0.0.0/0" && dst != "0.0.0.0" && dst != "any") exit 1
+        exit 0
+      }' <<<"$line"; then
+      return 0
+    fi
   done <"$UFW_RULES"
   return 1
 }
@@ -180,7 +211,25 @@ forward_state() {
   local iface=$1 line
   while IFS= read -r line; do
     [[ $line == -A\ ufw-user-forward* ]] || continue
-    [[ $line == *"-i $iface"* ]] && { printf 'yes'; return 0; }
+    if awk -v iface="$iface" '
+      {
+        act=""; iif=""; proto=""; src=""; dst=""
+        for (i = 1; i <= NF; i++) {
+          if ($i == "-j") act = $(++i)
+          else if ($i == "-i" || $i == "--in-interface") iif = $(++i)
+          else if ($i == "-p" || $i == "--protocol") proto = $(++i)
+          else if ($i == "-s" || $i == "--source") src = $(++i)
+          else if ($i == "-d" || $i == "--destination") dst = $(++i)
+        }
+        if (act != "ACCEPT" || iif != iface) exit 1
+        if (proto != "" && proto != "all" && proto != "any") exit 1
+        if (src != "" && src != "0.0.0.0/0" && src != "0.0.0.0" && src != "any") exit 1
+        if (dst != "" && dst != "0.0.0.0/0" && dst != "0.0.0.0" && dst != "any") exit 1
+        exit 0
+      }' <<<"$line"; then
+      printf 'yes'
+      return 0
+    fi
   done <"$UFW_RULES"
   printf 'no'
 }
@@ -193,10 +242,15 @@ print_status() {
 
   # Plain key/value lines, the same shape omarchy-network-status emits, so the
   # panel's existing parseKeyValue covers this too.
+  local uplink
+  uplink=$("$IP" route show default 2>/dev/null | awk '/^default/ { print $5; exit }')
+  [[ -n $uplink && $uplink != "$iface" ]] || uplink=""
+
   printf 'state\t%s\n' "$active"
   printf 'iface\t%s\n' "${iface:-}"
   printf 'ap\t%s\n' "$ap"
   printf 'forward\t%s\n' "$(forward_state "${iface:-}")"
+  printf 'uplink\t%s\n' "${uplink:-}"
   # A client needs three separate ufw openings; report them apart so the panel
   # names the one that is actually missing instead of a vague "no internet".
   if [[ -n $iface ]] && input_rule_present "$iface" 67; then printf 'dhcp\tyes\n'; else printf 'dhcp\tno\n'; fi
@@ -301,8 +355,13 @@ stop_hotspot() {
   rm -f -- "$STATE_FILE"
   [[ $restore == yes ]] || { print_status; return 0; }
 
-  # Only put the station back if it was wanted before: a hotspot started from
-  # a machine with the radio deliberately off must not switch Wi-Fi on.
+  # Put the radio back the way it was before the hotspot started it: starting
+  # turns Wi-Fi on, so a deliberately disabled radio must go back to disabled.
+  if [[ $radio == disabled ]]; then
+    "$NMCLI" radio wifi off >/dev/null 2>&1 || true
+    print_status
+    return 0
+  fi
   [[ $radio == enabled || $radio == unknown || $radio == "" ]] || { print_status; return 0; }
   "$NMCLI" radio wifi on >/dev/null 2>&1 || true
 
@@ -342,9 +401,11 @@ enable_forward() {
   input_rule_present "$iface" 67 ||
     ufw allow in on "$iface" proto udp to any port 67 comment 'omarchy hotspot dhcp' || return 1
 
-  # INPUT for DNS, scoped to the subnet dnsmasq actually hands out.
+  # INPUT for DNS over UDP. Bound to the AP interface, which already scopes it
+  # to clients on the hotspot; leaving source open matches how DHCP is opened
+  # and keeps status checks exact.
   input_rule_present "$iface" 53 ||
-    ufw allow in on "$iface" from 10.42.0.0/24 to any port 53 comment 'omarchy hotspot dns' || return 1
+    ufw allow in on "$iface" proto udp to any port 53 comment 'omarchy hotspot dns' || return 1
 
   printf 'forward\t%s\n' "$(forward_state "$iface")"
 }
