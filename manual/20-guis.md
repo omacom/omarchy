@@ -144,6 +144,16 @@ You start Fantasi via the Omarchy menu (`Super + Space`).
 
 You start Flowtunes via the Omarchy menu (`Super + Space`).
 
+### Music
+
+[Music](https://github.com/omacom/music) plays music from your folders, your own servers, and your services in one queue: Navidrome, Jellyfin, Emby, Plex, and Spotify, plus internet radio and podcasts. It follows your theme and your language, and the media keys control it.
+
+![Music showing a playlist, the cover of the song that plays, and the queue](images/guis-music.webp)
+
+Press `V` for Listening mode, a full-window view of the cover with a visualizer that moves with the music, and `F` to show it fullscreen. Press `?` inside Music to see every hotkey.
+
+You start Music via the Omarchy menu (`Super + Space`).
+
 ## Sharing and messaging
 
 ### LocalSend
