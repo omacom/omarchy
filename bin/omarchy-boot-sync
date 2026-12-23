@@ -1130,6 +1130,15 @@ efivar_string() {
   return 0
 }
 
+# Flush the FAT32 boot filesystems so newly written UKIs, loader entries, and
+# loader.conf are committed to disk before writeback can be interrupted.
+sync_boot_filesystems() {
+  sync -f "$BOOT" 2>/dev/null || sync "$BOOT" 2>/dev/null || true
+  if [[ $ESP != "$BOOT" ]]; then
+    sync -f "$ESP" 2>/dev/null || sync "$ESP" 2>/dev/null || true
+  fi
+}
+
 # A factory reset builds the next root's images next to the running ones and
 # may only hand the firmware's default over once that root is in place:
 # OMARCHY_BOOT_DEFER_DEFAULT=1 leaves loader.conf alone and records the
