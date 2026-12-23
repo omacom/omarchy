@@ -8,6 +8,22 @@
 # gnome-keyring-daemon during session open (after pam_systemd) before apps start.
 # ignore=ignore on the guard: autologin calls pam_setcred with no pam_authenticate, and
 # pam_exec's PAM_IGNORE there, taken by default=1, would become the stack's result.
+# Fingerprint, when the login screen asks for it (omarchy-login-fingerprint):
+# pam_fprintd listens for 3 seconds and up to 3 touches, and the conversation
+# ends there, match (the pam_exec of true) or not (pam_deny), without reaching
+# the password, which the screen asks for in a conversation of its own. Any
+# other conversation (another greeter, no fprintd or print, the lid shut) skips
+# the next three lines. Autologin's pam_setcred, with no pam_authenticate before
+# it, runs every line instead: a jump on the gate's PAM_IGNORE there would
+# become the stack's result and stop greetd, so each line ignores what its
+# module answers at setcred (PAM_IGNORE, pam_deny's PAM_CRED_ERR), and
+# pam_fprintd's PAM_SUCCESS skips pam_deny, so greetd's stack sets the
+# credentials as it does without these lines. A fingerprint can't unlock the
+# keyring.
+auth      [success=ignore ignore=ignore default=3]  pam_exec.so quiet quiet_log /usr/bin/omarchy-login-fingerprint
+-auth     [success=1 default=ignore]                pam_fprintd.so max-tries=3 timeout=3
+auth      [cred_err=ignore default=die]             pam_deny.so
+auth      [success=done ignore=ignore default=die]  pam_exec.so quiet quiet_log /usr/bin/true
 auth      include                     greetd
 auth      [success=ignore ignore=ignore default=1]  pam_exec.so quiet quiet_log /bin/sh -c [PATH=/usr/bin; test -n "$PAM_USER" && home=$(getent passwd "$PAM_USER" | cut -d: -f6) && test -n "$home" && test -f "$home/.local/share/keyrings/login.keyring"]
 -auth     optional                    pam_gnome_keyring.so
