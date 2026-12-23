@@ -424,3 +424,54 @@ run_mount_cli "$unmount_cmd" /dev/sdb1 >/dev/null
 ! grep -q '^udisksctl unmount' "$test_tmp/mount-calls.log" || fail "unmounted LUKS skips udisksctl unmount" "$(cat "$test_tmp/mount-calls.log")"
 grep -qx "udisksctl lock -b /dev/sdb1" "$test_tmp/mount-calls.log" || fail "unmounted LUKS still locks backing partition" "$(cat "$test_tmp/mount-calls.log")"
 pass "unmount locks an unlocked-but-unmounted LUKS partition without failing on unmount"
+
+# --- omarchy-drive-automount MTP support ---
+
+mtp_bin="$test_tmp/mtp-bin"
+mkdir -p "$mtp_bin"
+
+cat >"$mtp_bin/gdbus" <<'STUB'
+#!/bin/bash
+printf 'Monitoring signals\n'
+sleep 0.3
+STUB
+
+cat >"$mtp_bin/busctl" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+
+cat >"$mtp_bin/setpriv" <<'STUB'
+#!/bin/bash
+while [[ ${1:-} == --* ]]; do shift 2; done
+exec "$@"
+STUB
+
+cat >"$mtp_bin/gio" <<'STUB'
+#!/bin/bash
+case "$1 ${2:-}" in
+  "mount -li")
+    cat <<'EOF'
+Volume(0): Pixel 8
+  Type: GProxyVolume (GProxyVolumeMonitorMTP)
+  activation_root=mtp://Google_Pixel_8_12345/
+  can_mount=1
+  should_automount=1
+EOF
+    ;;
+  "mount -m")
+    sleep 0.3
+    ;;
+  "mount "*)
+    printf 'gio %s\n' "$*" >>"$TEST_LOG"
+    ;;
+esac
+STUB
+chmod +x "$mtp_bin"/*
+
+: >"$test_tmp/mtp-calls.log"
+TEST_LOG="$test_tmp/mtp-calls.log" PATH="$mtp_bin:$PATH" \
+  timeout 5 bash "$ROOT/bin/omarchy-drive-automount" || true
+grep -qx 'gio mount mtp://Google_Pixel_8_12345/' "$test_tmp/mtp-calls.log" ||
+  fail "automount mounts unmounted MTP volumes with should_automount=1" "$(cat "$test_tmp/mtp-calls.log")"
+pass "automount mounts unmounted MTP volumes with should_automount=1"
