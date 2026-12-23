@@ -12,9 +12,45 @@ function groupKeyFor(row) {
   return String(row.groupKey || row.source || row.app || "?")
 }
 
+// Which cards of the open deck show their picture: { rowKey: picture }. The
+// deck does not scroll, so the newest cards get theirs while everything still
+// fits in opts.room. It counts the cards without their buttons and keeps room
+// for one bar of them, so pointing at a card never takes a picture away.
+//   pictureOf(key) -> { width, height, rest, bar }: the card's width with the
+//   picture, the picture's height (0 for none), the height of the card without
+//   it or its buttons, and of the buttons' bar.
+function pictures(decks, opts, heightOf, gap, deckGap) {
+  var out = {}
+  if (!opts.expanded || !opts.pictureOf) return out
+  var used = Math.max(0, decks.length - 1) * deckGap
+  var bar = 0, open = []
+  for (var k = 0; k < decks.length; k++) {
+    var items = decks[k].rows
+    if (opts.openDeck !== undefined && opts.openDeck !== decks[k].key) {
+      used += heightOf(items[0].key) + Math.min(items.length - 1, VISIBLE - 1) * PEEK
+      continue
+    }
+    used += (items.length - 1) * gap
+    for (var r = 0; r < items.length; r++) {
+      var picture = opts.pictureOf(items[r].key)
+      used += picture ? picture.rest : heightOf(items[r].key)
+      if (!picture) continue
+      bar = Math.max(bar, picture.bar)
+      if (picture.height > 0) open.push({ key: items[r].key, picture: picture })
+    }
+  }
+  var spare = opts.room - used - bar
+  for (var i = 0; i < open.length && open[i].picture.height <= spare; i++) {
+    out[open[i].key] = open[i].picture
+    spare -= open[i].picture.height
+  }
+  return out
+}
+
 // Rows are newest-first. Returns:
 //   decks:      [{ key, rows: [row...] }] in display order, newest deck first
-//   placements: { rowKey: { y, height, width, scale, opacity, z, front, hidden } }
+//   placements: { rowKey: { y, height, picture, width, scale, opacity, z, front, hidden } }
+//               height includes the picture an open card shows under its text
 //   height:     total height the deck area occupies
 //   width:      widest visible card in the deck area
 function compute(rows, opts) {
@@ -32,6 +68,8 @@ function compute(rows, opts) {
 
   var decks = order.map(function(key) { return byKey[key] })
 
+  var pictured = pictures(decks, opts, heightOf, gap, deckGap)
+
   var placements = {}
   var y = 0
   var maxWidth = 0
@@ -48,11 +86,12 @@ function compute(rows, opts) {
     for (var r = 0; r < items.length; r++) {
       var item = items[r]
       if (open) {
-        var height = heightOf(item.key)
-        var width = widthOf(item.key)
+        var picture = pictured[item.key]
+        var height = heightOf(item.key) + (picture ? picture.height : 0)
+        var width = Math.max(widthOf(item.key), picture ? picture.width : 0)
         placements[item.key] = {
           y: y, scale: 1, opacity: 1, z: 1000 - r, front: r === 0,
-          hidden: false, height: height, width: width
+          hidden: false, height: height, picture: picture ? picture.height : 0, width: width
         }
         if (width > maxWidth) maxWidth = width
         y += height + gap
@@ -60,6 +99,7 @@ function compute(rows, opts) {
         var drawn = r < VISIBLE
         placements[item.key] = {
           height: frontHeight,
+          picture: 0,
           width: frontWidth,
           y: deckTop + r * PEEK,
           scale: Math.max(0.7, 1 - r * SHRINK),

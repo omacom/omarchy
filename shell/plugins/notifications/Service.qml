@@ -233,6 +233,7 @@ Item {
 
   property var heights: ({})       // key -> measured card height
   property var widths: ({})        // key -> measured card width
+  property var pictures: ({})      // key -> what Layout.pictures() asks of a card
   property int layoutRevision: 0
   // Cards that arrived since the deck last opened or closed. Once still, they
   // settle into their measured height at once (a late icon, a re-wrap) instead
@@ -367,12 +368,15 @@ Item {
     if (at < 0) return false
     var place = layoutWith(true, Layout.groupKeyFor(toasts.get(at))).placements[key]
     if (!place || place.hidden) return false
-    var screen = null
+    return place.y + (place.height || Style.space(58)) <= deckRoom()
+  }
+
+  // How far down the deck can reach on its screen.
+  function deckRoom() {
     for (var s = 0; s < Quickshell.screens.length; s++)
-      if (String(Quickshell.screens[s].name) === targetDisplayName) screen = Quickshell.screens[s]
-    if (!screen) return true
-    var room = screen.height - marginsFor(targetDisplayName).top - gap
-    return place.y + (place.height || Style.space(58)) <= room
+      if (String(Quickshell.screens[s].name) === targetDisplayName)
+        return Quickshell.screens[s].height - marginsFor(targetDisplayName).top - gap
+    return Infinity
   }
 
   // Past cards that do not fit: the rest of a long deck can be out of reach
@@ -465,6 +469,14 @@ Item {
     if (dh && key === keyboardKey) keepSelectionInReach()
   }
 
+  // Only an open deck shows pictures, so only that one moves for a new size.
+  function notePicture(key, picture) {
+    var old = pictures[key]
+    if (old && JSON.stringify(old) === JSON.stringify(picture)) return
+    if (expanded && key !== arriving) commit(function() { service.pictures[key] = picture })
+    else pictures[key] = picture
+  }
+
   // ------------------------------------------------------- the scene clock
   //
   // One clock for the whole deck: each card interpolates from `was` to its
@@ -517,6 +529,7 @@ Item {
     for (var key in placements)
       snap[key] = { y: at(key, "y"), scale: at(key, "scale"),
                     opacity: at(key, "opacity"), height: at(key, "height"),
+                    picture: at(key, "picture"),
                     width: at(key, "width") }
     return snap
   }
@@ -568,7 +581,9 @@ Item {
       openDeck: deckKey,
       gap: gap,
       deckGap: Style.space(11),
+      room: deckRoom(),
       heightOf: function(key) { return service.heights[key] || Style.space(58) },
+      pictureOf: function(key) { return service.pictures[key] },
       widthOf: function(key) { return (service.widths && service.widths[key]) || service.notificationWidth }
     })
   }
@@ -862,7 +877,7 @@ Item {
       // the way up. Its text goes first, or it would read through them; the
       // last card keeps its words, with nothing to cover it.
       gone[keys[j]] = { y: from.y - travel, scale: from.scale, opacity: 0,
-                        height: from.height, width: from.width,
+                        height: from.height, picture: from.picture, width: from.width,
                         z: 0, front: staying === 0, hidden: place ? place.hidden === true : true,
                         leaving: true, until: Date.now() + Style.duration(leaveDuration) }
     }
@@ -912,6 +927,7 @@ Item {
     if (at >= 0) toasts.remove(at)
     delete heights[key]
     delete widths[key]
+    delete pictures[key]
     delete fresh[key]
     // A placeholder (the empty-history notice) was never recorded.
     if (key.indexOf("placeholder") !== 0) storeClose(key, reason)
@@ -1850,19 +1866,25 @@ Item {
 
               drawnWidth: service.at(model.key, "width") || targetWidth
               drawnHeight: service.at(model.key, "height")
+              drawnPicture: service.at(model.key, "picture")
               // A hidden output collapses child visibility; its measurements
               // must not overwrite the visible deck's sizes.
               onTargetWidthChanged: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
               onTargetHeightChanged: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
-              Component.onCompleted: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
+              onPictureSizeChanged: if (surface.showingNotifications) service.notePicture(model.key, pictureSize)
+              Component.onCompleted: if (surface.showingNotifications) {
+                service.noteSize(model.key, targetWidth, targetHeight)
+                service.notePicture(model.key, pictureSize)
+              }
 
               // Re-report this display's clamped size when the deck moves here
               // (e.g. after unplugging a wider display).
               Connections {
                 target: surface
                 function onShowingNotificationsChanged() {
-                  if (surface.showingNotifications)
-                    service.noteSize(toastCard.model.key, toastCard.targetWidth, toastCard.targetHeight)
+                  if (!surface.showingNotifications) return
+                  service.noteSize(toastCard.model.key, toastCard.targetWidth, toastCard.targetHeight)
+                  service.notePicture(toastCard.model.key, toastCard.pictureSize)
                 }
               }
 
