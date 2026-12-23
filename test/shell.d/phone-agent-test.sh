@@ -363,22 +363,18 @@ for cls in ("androidx.recyclerview.widget.RecyclerView", "android.widget.ScrollV
   rc, out, err = phone("scroll", "right", "settings list", "--no-changes")
   assert rc == 1 and "scrolls up and down" in err, (cls, rc, err)
 
-# Two cells in the only visible row of a vertical grid are direct children.
+# A horizontal carousel and a grid with one visible row can expose identical cells.
+# Neither a tall nor a short container settles the direction. Avoid a fallback swipe too.
 single_row["nodes"][1]["class"] = "androidx.recyclerview.widget.RecyclerView"
 del single_row["nodes"][2]
 for cell in single_row["nodes"][2:]:
   cell["parent"] = 1
-rc, out, err = phone("scroll", "down", "settings list", "--no-changes")
-assert rc == 0, err
-rc, out, err = phone("scroll", "right", "settings list", "--no-changes")
-assert rc == 1 and "scrolls up and down" in err, (rc, err)
-
-# In a short strip those same cells are ambiguous. Do not fall back to a swipe.
-single_row["nodes"][1]["bounds"] = [0, 200, 1080, 400]
 del calls[:]
-for direction in ("down", "right"):
-  rc, out, err = phone("scroll", direction, "--no-changes")
-  assert rc == 1 and "Cannot tell" in err, (rc, err)
+for bottom in (2400, 400):
+  single_row["nodes"][1]["bounds"] = [0, 200, 1080, bottom]
+  for args in (("down",), ("right",), ("down", "settings list"), ("right", "settings list")):
+    rc, out, err = phone("scroll", *args, "--no-changes")
+    assert rc == 1 and "Cannot tell" in err, (bottom, args, rc, err)
 assert not any(c["cmd"] in ("act", "swipe") for c in calls), calls
 
 # A list is found by its name even when a button shares it.

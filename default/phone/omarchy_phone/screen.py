@@ -129,18 +129,16 @@ def snapshot(tree: dict, state: dict) -> dict:
       return "horizontal"
     if cls in ("ScrollView", "NestedScrollView", "GridView", "ListView"):
       return "vertical"
-    # Stacked rows can fill a wide landscape screen. A single row of adjacent cells can also
-    # belong to a vertical grid, so keep sideways scrolling for short, wide strips.
-    l, t, r, b = nodes[i]["bounds"]
-    if r - l <= b - t or (b - t) * 2 >= tree["height"]:
-      return "vertical"
+    # A carousel and a grid with one visible row can look identical at any height.
     bounds = (nodes[row]["bounds"] for row in children.get(i, []))
-    rows = [(top, bottom) for left, top, right, bottom in bounds if right > left and bottom > top]
-    if rows and max(top for top, bottom in rows) >= min(bottom for top, bottom in rows):
-      return "vertical"
-    if len(rows) > 1:
-      return None  # A carousel and a grid with only one visible row can look identical.
-    return "horizontal"
+    boxes = [(l, t, r, b) for l, t, r, b in bounds if r > l and b > t]
+    if len(boxes) > 1:
+      stacked = max(t for l, t, r, b in boxes) >= min(b for l, t, r, b in boxes)
+      adjacent = max(l for l, t, r, b in boxes) >= min(r for l, t, r, b in boxes)
+      return "vertical" if stacked and not adjacent else None
+    # With no second row to compare, a wide list filling a landscape screen is still usually vertical.
+    l, t, r, b = nodes[i]["bounds"]
+    return "horizontal" if r - l > b - t and (b - t) * 2 < tree["height"] else "vertical"
 
   controls = []
   says = {}
