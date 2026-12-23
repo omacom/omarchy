@@ -88,4 +88,19 @@ assert(lines.includes(path.join(pixmaps, 'fallback.png')), 'scan includes pixmap
 const roots = fs.readFileSync(calls, 'utf8').trim().split('\n')
 assertEqual(new Set(roots).size, 5, 'scan visits all icon roots and pixmaps')
 assertEqual(roots.length, 5, 'scan visits each root only once')
+
+const userObsSvg = path.join(home, '.local/share/icons/hicolor/scalable/apps/com.obsproject.Studio.svg')
+fs.mkdirSync(path.dirname(userObsSvg), { recursive: true })
+fs.writeFileSync(userObsSvg, '')
+const overrideResult = spawnSync('bash', ['-c', command], {
+  encoding: 'utf8',
+  env: { ...process.env, HOME: home, XDG_DATA_DIRS: `${local}:${system}`, PATH: `${stubDir}:${process.env.PATH}`, FIND_CALLS: calls, PIXMAPS: pixmaps }
+})
+assertEqual(overrideResult.status, 0, 'icon scan completes with user OBS override')
+const overrideLines = overrideResult.stdout.trim().split('\n')
+assertDeepEqual(
+  overrideLines.filter(value => path.basename(value).startsWith('com.obsproject.Studio.')),
+  [userObsSvg],
+  'scan preserves user/theme OBS Studio SVG override over system PNG'
+)
 JS
