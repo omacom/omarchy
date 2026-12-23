@@ -28,7 +28,8 @@ DOCKER_SOCKET="${OMARCHY_DOCKER_SOCKET:-/var/run/docker.sock}"
 case "${1:-}" in
 --configured)
   # An account in the docker group will not need sudo after the next login.
-  id -nG "$USER" 2>/dev/null | grep -qw docker && exit 1
+  user=$(id -un) || exit 0
+  id -nG "$user" 2>/dev/null | grep -qw docker && exit 1
   exit 0
   ;;
 "")
