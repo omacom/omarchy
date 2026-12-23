@@ -104,7 +104,7 @@ function customModulePath(entry, home, configDir) {
 // open-panel mark, or be found again by switchPanelFrom — and fall back to
 // an undrawn one only when nothing is on screen.
 function isDrawnSlot(slot) {
-  return !!slot && slot.visible === true && slot.width > 0 && slot.height > 0
+  return !!slot && slot.visible === true && slot.enabled !== false && slot.width > 0 && slot.height > 0
 }
 
 function pickDrawnSlot(slots) {
@@ -130,7 +130,10 @@ function pickDrawnSlot(slots) {
 function pickPanelSlot(candidates, focusedScreen) {
   var rows = Array.isArray(candidates) ? candidates : []
   var pool = rows.filter(function(row) { return row && row.opened === true })
-  if (pool.length === 0) pool = rows.filter(function(row) { return !!row })
+  if (pool.length === 0) {
+    pool = rows.filter(function(row) { return row && isDrawnSlot(row.slot) })
+    if (pool.length === 0) pool = rows.filter(function(row) { return !!row })
+  }
 
   var focused = String(focusedScreen || "")
   if (focused) {
@@ -198,8 +201,10 @@ function ownRoomTarget(rows, axis, vertical, source) {
 // covers its inner end, isn't thrown into it as the drag starts. Where
 // centerBegin's inner end isn't at the box, as around a display notch,
 // `beginEdge` gives where it is along the bar. Within that gap, the
-// facing edge of the box can also receive a drop.
-function centerDropTarget(candidates, box, point, vertical, source, beginEdge) {
+// facing edge of the box can also receive a drop. `allowBegin`, `allowEnd`,
+// and `allowBox` can be false when crowding hides a center section, keeping
+// drops out of hidden sections while still respecting the notch boundary.
+function centerDropTarget(candidates, box, point, vertical, source, beginEdge, allowBegin, allowEnd, allowBox) {
   var rows = Array.isArray(candidates) ? candidates : []
   if (!box) return nearestDropTarget(rows, point, vertical)
   var axis = vertical ? Number(point && point.y) : Number(point && point.x)
@@ -210,24 +215,34 @@ function centerDropTarget(candidates, box, point, vertical, source, beginEdge) {
   var own = ownRoomTarget(rows, axis, vertical, source)
   if (own) return own
 
-  if (axis >= start && axis <= end) {
+  var canBox = allowBox !== false
+  var canBegin = allowBegin !== false
+  var canEnd = allowEnd !== false
+  if (canBox && axis >= start && axis <= end) {
     var inside = nearestEdge(rows.filter(function(row) { return row && row.region === "center" }), axis, vertical)
     return inside ? inside.target : { region: "center", after: true }
   }
 
-  var outside = nearestEdge(rows.filter(function(row) { return row && row.region !== "center" }), axis, vertical)
-  var begin = typeof beginEdge === "number" && isFinite(beginEdge) ? beginEdge : start
-  var beginDistance = Math.abs(axis - begin)
-  if (axis > begin && axis < start && start - axis < beginDistance) {
-    if (outside && outside.distance <= start - axis) return outside.target
-    var centerStart = nearestEdge(rows.filter(function(row) { return row && row.region === "center" }), start, vertical)
-    return centerStart ? centerStart.target : { region: "center", after: false }
+  if (axis < start) {
+    var leftOutside = nearestEdge(rows.filter(function(row) {
+      return row && row.region !== "center" && row.region !== "centerEnd" && (canBegin || row.region !== "centerBegin")
+    }), axis, vertical)
+    var begin = typeof beginEdge === "number" && isFinite(beginEdge) ? beginEdge : start
+    var beginDistance = Math.abs(axis - begin)
+    if (canBox && axis > begin && (!canBegin || start - axis < beginDistance)) {
+      if (leftOutside && leftOutside.distance <= start - axis) return leftOutside.target
+      var centerStart = nearestEdge(rows.filter(function(row) { return row && row.region === "center" }), start, vertical)
+      return centerStart ? centerStart.target : { region: "center", after: false }
+    }
+    if (!canBegin) return leftOutside ? leftOutside.target : null
+    return leftOutside && leftOutside.distance <= beginDistance ? leftOutside.target : { region: "centerBegin", after: true }
   }
+  var rightOutside = nearestEdge(rows.filter(function(row) {
+    return row && row.region !== "center" && row.region !== "centerBegin" && (canEnd || row.region !== "centerEnd")
+  }), axis, vertical)
+  if (!canEnd) return rightOutside ? rightOutside.target : null
   var endDistance = Math.abs(axis - end)
-  var edge = beginDistance <= endDistance
-    ? { target: { region: "centerBegin", after: true }, distance: beginDistance }
-    : { target: { region: "centerEnd", after: false }, distance: endDistance }
-  return outside && outside.distance <= edge.distance ? outside.target : edge.target
+  return rightOutside && rightOutside.distance <= endDistance ? rightOutside.target : { region: "centerEnd", after: false }
 }
 
 // The stretch of the bar over which a drop lands in the center box: the box
@@ -666,6 +681,16 @@ function notchSpan(cutouts, position, screenName, logicalWidth, logicalHeight, d
   return match.panel.cutoutWidth > 0 ? Math.ceil(match.panel.cutoutWidth * match.scale) : 0
 }
 
+// A crowded section yields to the outer widgets on its own side, never
+// crossing into the cutout. Keep the clock box if only centerEnd won't fit.
+function notchFit(leftRoom, rightRoom, beginWidth, boxWidth, endWidth) {
+  return {
+    begin: beginWidth <= leftRoom,
+    box: boxWidth <= rightRoom,
+    end: boxWidth + endWidth <= rightRoom
+  }
+}
+
 // A cutout of unknown width covers the middle of a top bar, so that bar draws
 // its center sections beside the right one. One of known width splits them
 // around it instead (notchSpan).
@@ -728,6 +753,7 @@ if (typeof module !== "undefined") {
     fullscreenOn: fullscreenOn,
     centerBesideRight: centerBesideRight,
     notchSpan: notchSpan,
+    notchFit: notchFit,
     cutoutPending: cutoutPending,
     cutoutTop: cutoutTop,
     isDrawnSlot: isDrawnSlot,
