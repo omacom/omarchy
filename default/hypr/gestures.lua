@@ -5,11 +5,11 @@
 --   hl.gesture({ fingers = 3, direction = "up", action = "unset" })
 -- Or turn them all off with omarchy_default_gestures = false in hyprland.lua.
 
--- Swipe through workspaces, empty ones included. Workspace switches aren't
--- animated, so the switch lands when the swipe ends rather than dragging the
--- workspace along under the fingers.
-hl.gesture({ fingers = 3, direction = "left", action = function() hl.dispatch(hl.dsp.focus({ workspace = "r-1" })) end })
-hl.gesture({ fingers = 3, direction = "right", action = function() hl.dispatch(hl.dsp.focus({ workspace = "r+1" })) end })
+-- Swipe through workspaces within the focused monitor's block. Workspace
+-- switches aren't animated, so the switch lands when the swipe ends rather than
+-- dragging the workspace along under the fingers.
+hl.gesture({ fingers = 3, direction = "left", action = o.workspaces.focus_step(-1) })
+hl.gesture({ fingers = 3, direction = "right", action = o.workspaces.focus_step(1) })
 
 -- Push up for the AI console, and pull down for the Omarchy menu.
 hl.gesture({ fingers = 3, direction = "up", action = "special", workspace_name = "qconsole" })
