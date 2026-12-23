@@ -80,6 +80,11 @@ state.idleBlankTimer.running = false
 state.runWake()
 assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'wake while already lit arms the normal blank countdown')
 
+state.idleBlankTimer.running = false
+state.pauseFingerprint()
+state.runWake()
+assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.resumeMs, 'direct wake from blank arms the resume blank countdown')
+
 const retries = state.fingerprintRetryTimer.restarts
 state.wakeProcess.running = false
 input(true)
