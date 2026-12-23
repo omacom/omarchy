@@ -536,6 +536,13 @@ limit_env=(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_BATTERY_STATE_DIR
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit reports initial off state"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "battery-limit enables charge limit"
+
+# If the shell cannot get a marker, it cannot restore the limit after the top-up.
+mkdir -p "$hwdb_dir/limit-state/top-up-once"
+! env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" once 2>/dev/null || fail "top-up succeeds without a writable marker"
+[[ $(<"$hwdb_dir/power/BAT1/charge_control_end_threshold") == "80" ]] || fail "failed top-up left the battery uncapped"
+rmdir "$hwdb_dir/limit-state/top-up-once"
+
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" once
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "once" ]] || fail "battery-limit sets one-time top-up state"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
