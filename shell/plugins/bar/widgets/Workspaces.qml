@@ -212,8 +212,7 @@ BarWidget {
       // bar shares what Hyprland answers, so one asks after a plain switch.
       var switched = name === "workspacev2" && root.monitor !== null && root.monitor.focused
       if (switched || name === "moveworkspacev2" || name === "changeworkspaceid") {
-        Hyprland.refreshMonitors()
-        Hyprland.refreshWorkspaces()
+        root.syncHyprland()
       }
     }
   }
