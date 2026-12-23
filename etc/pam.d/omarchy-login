@@ -11,7 +11,7 @@
 # The boot splash goes once pam_systemd has the user's services up, just before
 # the compositor starts (login_stops in default/splash/stop).
 auth      include                     greetd
-auth      [success=ignore ignore=ignore default=1]  pam_exec.so quiet quiet_log /bin/sh -c [PATH=/usr/bin; test -n "$PAM_USER" && home=$(getent passwd "$PAM_USER" | cut -d: -f6) && test -n "$home" && test -f "$home/.local/share/keyrings/login.keyring"]
+auth      [success=ignore ignore=ignore default=1]  pam_exec.so quiet quiet_log /usr/bin/omarchy-keyring-has-login
 -auth     optional                    pam_gnome_keyring.so
 account   include                     greetd
 session   required                    pam_env.so conffile=/usr/share/omarchy/default/splash/login-session.env readenv=0
