@@ -5,6 +5,8 @@ echo "Switch Wi-Fi power save to battery-only management for verified radios"
 # the privileged step.
 done_marker="${OMARCHY_WIFI_POWERSAVE_MARKER:-/var/lib/omarchy/migrations/1796310905-done}"
 
+[[ ! -e $done_marker ]] || exit 0
+
 sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
   removed=0
   for legacy in \
