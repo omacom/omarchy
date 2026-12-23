@@ -410,7 +410,7 @@ SH
 chmod +x "$mock_bin/brightnessctl"
 
 run_mock_backlight() {
-  STATE_FILE="$state_file" MAX_FILE="$max_file" run_brightness --no-osd --monitor eDP-1 "$1"
+  STATE_FILE="$state_file" MAX_FILE="$max_file" run_brightness --no-osd --monitor "${2:-eDP-1}" "$1"
 }
 
 : >"$call_log"
@@ -443,3 +443,11 @@ for row in "15 1 1" "9 9 8" "50 2 1" "1000 20 10"; do
   [[ $(<"$state_file") == "$expected" ]] || fail "lowering $level of $max should yield $expected" "actual: $(<"$state_file")"
 done
 pass "brightness down preserves a lit panel without stalling above the minimum"
+
+printf '15\n' >"$max_file"
+printf '1\n' >"$state_file"
+run_mock_backlight 5%- DP-3
+[[ $(<"$state_file") == "0" ]] || fail "external connector keeps its percentage target when dimming"
+run_mock_backlight +5% DP-3
+[[ $(<"$state_file") == "0" ]] || fail "external connector keeps its percentage target when brightening"
+pass "external connector backlight keeps percentage-based stepping"

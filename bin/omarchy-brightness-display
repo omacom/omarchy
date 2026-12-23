@@ -157,7 +157,7 @@ step_backlight() {
     (( target < 1 )) && target=1
     step="$target%"
     # Keep a lit panel on and make progress when a percentage rounds back.
-    if [[ $before_raw =~ ^[0-9]+$ && $max_raw =~ ^[1-9][0-9]*$ ]]; then
+    if use_backlight_display && [[ $before_raw =~ ^[0-9]+$ && $max_raw =~ ^[1-9][0-9]*$ ]]; then
       raw_target=$(( (target * max_raw + 50) / 100 ))
       if (( before_raw > 0 && raw_target == 0 )); then
         step=1
@@ -174,7 +174,7 @@ step_backlight() {
   # On drivers with a small max_brightness (e.g. acpi_video0 at 15 or 30), a 1%
   # step can round back to the same raw value and stall brightness-up. If the
   # raw value did not increase, step one raw unit up.
-  if [[ $raw_step == "+5%" && $before_raw =~ ^[0-9]+$ ]] && (( current < 100 )) &&
+  if [[ $raw_step == "+5%" && $before_raw =~ ^[0-9]+$ ]] && use_backlight_display && (( current < 100 )) &&
      { [[ ! $max_raw =~ ^[0-9]+$ ]] || (( before_raw < max_raw )); }; then
     after_state=$(parse_brightnessctl_state "$set_out") || after_state=$(backlight_state "$device") || after_state=""
     read -r after_raw _ _ <<<"$after_state"
