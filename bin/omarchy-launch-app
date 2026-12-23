@@ -90,9 +90,10 @@ if (( ${#app_id} > max_id_len )); then
   app_id="${trimmed:+${trimmed}_}${hash}"
 fi
 
+# Arguments can be prompts, file names and links, so a $ in them stays literal.
 exec systemd-run --user --scope \
   --unit="app-${desktop}-${app_id:-app}-$$.scope" \
   --slice=app-graphical.slice \
-  --collect --quiet --same-dir \
+  --collect --quiet --same-dir --expand-environment=no \
   "${properties[@]}" \
   -- "$@"
