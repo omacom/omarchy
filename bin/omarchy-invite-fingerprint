@@ -1,15 +1,25 @@
 #!/bin/bash
 
 # omarchy:summary=Invite fingerprint setup once the notification server and network are ready
+# omarchy:args=[--post-update]
 # omarchy:hidden=true
 
 set -euo pipefail
 
-# Queued for next login after an update when a machine has not yet received the
-# fingerprint invitation (for example, when a kernel or platform update enables
-# Touch ID only after reboot). Runs detached so next-boot setup never holds up
-# session startup.
+# Called after an update (--post-update) or queued for next login when a
+# machine has not yet received the fingerprint invitation (for example, when a
+# kernel or platform update enables Touch ID only after reboot).
 if [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] || omarchy-done check fingerprint-setup-invitation; then
+  exit 0
+fi
+
+if [[ ${1:-} == "--post-update" ]]; then
+  if [[ -f $OMARCHY_PATH/install/user/first-run/setup-fingerprint.hook ]]; then
+    bash "$OMARCHY_PATH/install/user/first-run/setup-fingerprint.hook" || true
+  fi
+  if [[ ! -f /etc/pam.d/omarchy-lock-fingerprint ]] && ! omarchy-done check fingerprint-setup-invitation; then
+    omarchy-provision-next-boot add omarchy-invite-fingerprint || true
+  fi
   exit 0
 fi
 

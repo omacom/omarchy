@@ -99,8 +99,8 @@ run_invite() {
   HOME="$home_dir" PATH="$stub_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$root_copy" \
     SCRATCH_DIR="$scratch" HW_OK="$HW_OK" ONLINE_X_FAIL="$ONLINE_X_FAIL" \
     ONLINE_WAIT_GATE="$ONLINE_WAIT_GATE" NOTIFY_LOG="$NOTIFY_LOG" \
-    NOTIFY_FAIL="$NOTIFY_FAIL" NOTIFY_DELAY="$NOTIFY_DELAY" DONE_FIFO="$DONE_FIFO" \
-    "$root_copy/bin/omarchy-invite-fingerprint"
+    NOTIFY_FAIL="$NOTIFY_FAIL" NOTIFY_DELAY="$NOTIFY_DELAY" DONE_FIFO="${DONE_FIFO:-}" \
+    "$root_copy/bin/omarchy-invite-fingerprint" "$@"
 }
 
 # A failed delivery does not burn the done marker, so a retry succeeds once the
@@ -179,3 +179,19 @@ done
 [[ ! -e $queue_file ]] || fail "next-boot queue entry is cleared once delivery succeeds"
 rm -f "$ONLINE_X_FAIL"
 pass "omarchy-invite-fingerprint survives offline login and invites once online"
+
+# --post-update invites immediately when the reader is ready, and queues for
+# next boot when the reader is not exposed until after a reboot.
+rm -f "$home_dir/.local/state/omarchy/done/fingerprint-setup-invitation" "$queue_file"
+: >"$NOTIFY_LOG"
+rm -f "$HW_OK"
+DONE_FIFO="" run_invite --post-update
+[[ ! -s $NOTIFY_LOG ]] || fail "--post-update stays quiet before the reader is exposed"
+[[ -f $queue_file ]] || fail "--post-update queues omarchy-invite-fingerprint when still uninvited"
+
+touch "$HW_OK"
+rm -f "$queue_file"
+DONE_FIFO="" run_invite --post-update
+[[ $(grep -c . "$NOTIFY_LOG") == 1 ]] || fail "--post-update invites immediately once the reader is exposed"
+[[ ! -e $queue_file ]] || fail "--post-update does not queue next-boot once delivery succeeded"
+pass "omarchy-invite-fingerprint --post-update invites now or queues for next boot"

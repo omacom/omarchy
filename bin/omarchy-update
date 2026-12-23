@@ -186,10 +186,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-update-restart --services-only
 
   omarchy-hook post-update
-  bash "$OMARCHY_PATH/install/user/first-run/setup-fingerprint.hook" || true
-  if [[ ! -f /etc/pam.d/omarchy-lock-fingerprint ]] && ! omarchy-done check fingerprint-setup-invitation; then
-    omarchy-provision-next-boot add omarchy-invite-fingerprint || true
-  fi
+  omarchy-invite-fingerprint --post-update || true
   # Optional tool downloads must not skip boot verification or the reboot
   # prompt after system packages have already been upgraded.
   mise_updated=1
