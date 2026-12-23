@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Show or adjust brightness on the focused display.
-# omarchy:args=[--no-osd] [--monitor <name>] [<+N%>|<N%->|<N%>|off|on]
-# omarchy:examples=omarchy brightness display | omarchy brightness display +5% | omarchy brightness display --monitor DP-1 50% | omarchy brightness display off | omarchy brightness display on
+# omarchy:args=[--no-osd] [--monitor <name>] [<+N%>|<N%->|<N%>|off|on [--force]]
+# omarchy:examples=omarchy brightness display | omarchy brightness display +5% | omarchy brightness display --monitor DP-1 50% | omarchy brightness display off | omarchy brightness display on | omarchy brightness display on --force
 
 no_osd=0
 monitor=""
