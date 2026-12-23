@@ -102,6 +102,38 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
+# Verify --no-gtk / --shell-terminal-only leave gsettings untouched while --gtk writes it.
+gsettings_log="$tmp/gsettings.log"
+cat >"$tmp/bin/gsettings" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$gsettings_log"
+case \$1 in
+get) printf "'Cantarell 11'\n" ;;
+esac
+SH
+chmod +x "$tmp/bin/gsettings"
+
+: >"$gsettings_log"
+gsettings_log="$gsettings_log" HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-display-text-size" 14 --no-gtk >/dev/null
+[[ ! -s "$gsettings_log" ]] || fail "omarchy-display-text-size --no-gtk should not call gsettings" "$(<"$gsettings_log")"
+grep -Fxq 'base-size = 14' "$tmp/dots/shell.toml" ||
+  fail "omarchy-display-text-size --no-gtk writes shell base-size" "$(<"$tmp/dots/shell.toml")"
+
+: >"$gsettings_log"
+gsettings_log="$gsettings_log" HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-display-text-size" reset --shell-terminal-only >/dev/null
+[[ ! -s "$gsettings_log" ]] || fail "omarchy-display-text-size reset --shell-terminal-only should not call gsettings" "$(<"$gsettings_log")"
+! grep -q 'base-size' "$tmp/dots/shell.toml" ||
+  fail "omarchy-display-text-size reset --shell-terminal-only clears base-size" "$(<"$tmp/dots/shell.toml")"
+
+: >"$gsettings_log"
+gsettings_log="$gsettings_log" HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-display-text-size" 14 --gtk >/dev/null
+grep -q '^set org.gnome.desktop.interface text-scaling-factor ' "$gsettings_log" ||
+  fail "omarchy-display-text-size --gtk updates gsettings" "$(<"$gsettings_log")"
+pass "omarchy-display-text-size --no-gtk leaves GTK text-scaling-factor untouched"
+
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
   if timeout 2s "$ROOT/bin/$helper" --history-index >/dev/null 2>&1; then
