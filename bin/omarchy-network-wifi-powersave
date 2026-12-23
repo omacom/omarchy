@@ -96,9 +96,9 @@ profile_allows_auto() {
 }
 
 # Allowlist of verified low-latency, link-stable Wi-Fi radios.
-# Intel Wi-Fi 7 (BE200/BE201, plus BE211 when EHT is active) and unverified
-# Realtek/MediaTek/Broadcom adapters stay off to avoid link drops and
-# 20-300 ms idle-link latency spikes.
+# Intel Wi-Fi 7 (BE200/BE201, plus BE211 when EHT is active), Qualcomm Wi-Fi 7
+# (QCC2072/WCN7850), and unverified Realtek/MediaTek/Broadcom adapters stay off
+# to avoid link drops, silent TX stalls, and 20-300 ms idle-link latency spikes.
 radio_is_verified() {
   local iface=$1 dev_dir vendor dev_id driver phy phy_info
   dev_dir="$net_path/$iface/device"
@@ -155,13 +155,11 @@ radio_is_verified() {
       return 0
       ;;
 
-    # Qualcomm Wi-Fi 6E / Wi-Fi 7 verified for >=0.45 W savings and tight latency
-    # (WCN6855 17cb:1103, QCC2072 17cb:1112). WCN7850 (17cb:1107) only saves
-    # ~0.07 W and is intentionally omitted.
-    ath11k_pci:0x17cb:0x1103 | \
-    ath12k_pci:0x17cb:0x1112 | \
-    ath12k:0x17cb:0x1112 | \
-    ath12k_wifi7_pci:0x17cb:0x1112)
+    # Qualcomm Wi-Fi 6E verified for >=0.45 W savings and tight latency
+    # (WCN6855 17cb:1103). WCN7850 (17cb:1107) only saves ~0.07 W, and
+    # QCC2072 (17cb:1112, ath12k_wifi7) silently stalls TX on Wi-Fi 7 (EHT)
+    # links with power save enabled, so both stay off.
+    ath11k_pci:0x17cb:0x1103)
       return 0
       ;;
   esac
