@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Apply a cursor set
+# omarchy:args=<cursor-set-name>
+# omarchy:complete=omarchy-cursors-list
+
+exec /usr/bin/python -EsB "$OMARCHY_PATH/default/cursors/manage.py" set "$@"

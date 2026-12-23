@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# omarchy:summary=List available cursor sets
+
+exec /usr/bin/python -EsB "$OMARCHY_PATH/default/cursors/manage.py" list "$@"

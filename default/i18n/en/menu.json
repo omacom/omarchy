@@ -117,6 +117,9 @@
   "appearance.font": {
     "label": "Font"
   },
+  "appearance.cursors": {
+    "label": "Cursors"
+  },
   "appearance.icons": {
     "label": "Icons"
   },
@@ -804,6 +807,9 @@
   "install.style.background": {
     "label": "Background"
   },
+  "install.style.cursors": {
+    "label": "Cursors"
+  },
   "install.style.icons": {
     "label": "Icons"
   },
@@ -1203,6 +1209,9 @@
   },
   "remove.theme": {
     "label": "Theme"
+  },
+  "remove.cursors": {
+    "label": "Cursors"
   },
   "remove.icons": {
     "label": "Icons"

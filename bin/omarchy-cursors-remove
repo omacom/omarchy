@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Remove a user cursor set
+# omarchy:args=[cursor-set-name]
+# omarchy:complete=omarchy-cursors-list --user
+
+if [[ -z $1 ]]; then
+  mapfile -t extra < <(omarchy-cursors-list --user)
+  if (( ! ${#extra[@]} )); then
+    echo "No extra cursor sets installed."
+    exit 1
+  fi
+  name=$(omarchy-menu-select "$(omarchy-i18n cursors.removeExtraTitle)" "${extra[@]}" -- --width 520 --maxheight 520)
+  [[ -n $name ]] || exit 1
+  set -- "$name"
+fi
+
+exec /usr/bin/python -EsB "$OMARCHY_PATH/default/cursors/manage.py" remove "$@"
