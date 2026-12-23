@@ -11,6 +11,21 @@ echo "Scope the dev-link sudoers drop-in to the linking user"
 # their own secure_path there keeps it, and is told instead.
 sudoers_file="${OMARCHY_DEV_SUDOERS_FILE:-/etc/sudoers.d/omarchy-dev-path}"
 
+# An account that may not run sudo at all cannot inspect this file, let alone
+# rewrite it: /etc/sudoers.d is 0750 root:root, so even its existence is
+# privileged. Failing would be permanent for that account, and omarchy-migrate
+# stops the queue on a non-zero exit, so every later migration would be blocked
+# too - on a machine that never used dev-link as much as on one that did. An
+# account that can sudo fixes the file for the whole machine; this one has
+# nothing to do. Only the "may not run sudo" refusal is read this way: a
+# password prompt or an unreachable policy is a transient failure and still
+# leaves the migration pending below.
+if ! sudo_rights=$(LC_ALL=C sudo -n -l 2>&1) && [[ $sudo_rights == *"may not run sudo"* ]]; then
+  echo "Skipped $sudoers_file: this account may not run sudo."
+  echo "An account that can will scope the rule the next time it updates."
+  exit 0
+fi
+
 # Inspect the drop-in in a single privileged call: it reports "absent", or
 # "present" followed by the file body. Doing existence and read in one `sudo`
 # is what makes a denied or unanswered sudo a single unambiguous failure. The
@@ -37,8 +52,20 @@ fi
 contents=${inspect#present}
 contents=${contents#$'\n'}
 
-# With the content in hand, grep's "no lines matched" is unambiguous.
-active=$(printf '%s\n' "$contents" | grep -vE '^[[:space:]]*(#|$)') || true
+# With the content in hand, "no lines matched" is unambiguous.
+#
+# A leading '#' does not mean a comment in sudoers: #include and #includedir are
+# directives, and sudo 1.9.1 added the @include and @includedir spellings for
+# exactly that confusion. Dropping them as comments would let a file that pulls
+# in an administrator's other rules look like it held nothing but dev-link's
+# line, and the rewrite below would discard the include with it.
+active=$(printf '%s\n' "$contents" | awk '
+  { trimmed = $0; sub(/^[[:space:]]+/, "", trimmed) }
+  trimmed == "" { next }
+  trimmed ~ /^[#@]include(dir)?([[:space:]]|$)/ { print; next }
+  trimmed ~ /^#/ { next }
+  { print }
+') || true
 
 # Exactly the line dev-link wrote: a single space after Defaults, and the
 # system search path it appends. [[:space:]]+ would also claim a rule an
@@ -48,8 +75,25 @@ active=$(printf '%s\n' "$contents" | grep -vE '^[[:space:]]*(#|$)') || true
 # matched here rather than falling through as "not ours".
 generated='^Defaults secure_path="(([^"\\]|\\.)*)/bin:/usr/local/sbin:/usr/local/bin:/usr/bin"$'
 
-if (( $(printf '%s\n' "$active" | grep -c .) != 1 )) || [[ ! $active =~ $generated ]]; then
+active_count=$(printf '%s\n' "$active" | grep -c .) || true
+
+if ! printf '%s\n' "$active" | grep -qE "$generated"; then
   # Already scoped, or something else entirely. Either way, not ours to rewrite.
+  exit 0
+fi
+
+if (( active_count != 1 )); then
+  # dev-link's line is in there, but it is not alone. Rewriting the file would
+  # take the rest with it - an include directive pulling in other rules, or a
+  # setting an administrator added beside it.
+  echo "Left $sudoers_file alone: it holds more than the rule dev-link wrote."
+  echo "Rewriting it would drop the other lines, which may include an include"
+  echo "directive. Move them to a file of their own under /etc/sudoers.d, then"
+  echo "re-run 'omarchy dev link' to scope what is left."
+  exit 0
+fi
+
+if [[ ! $active =~ $generated ]]; then
   exit 0
 fi
 
