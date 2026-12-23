@@ -95,13 +95,12 @@ ShellRoot {
 
   property var defaultsConfig: builtinShellConfig
   property var shellConfig: builtinShellConfig
-  // shell.json has text the shell could not use; persisting would replace it with defaults.
+  // A failed read or parse must leave shell.json untouched.
   property bool userConfigUnreadable: false
   // The last user config read or written, kept when shell.json is emptied so the next
   // change repairs the file instead of writing the defaults over it.
   property var lastUserConfig: null
-  // A missing shell.json is a reset to defaults; an empty one is a truncated write.
-  property bool userConfigMissing: false
+  property int userConfigLoadError: FileViewError.Success
   property bool pluginReloading: false
   property bool pluginReloadPending: false
   property bool localPluginNeedsReload: false
@@ -131,8 +130,15 @@ ShellRoot {
     // Decide which source is canonical: a valid user shell.json overrides
     // defaults entirely; otherwise fall back to defaults. We do not deep-merge.
     var defaults = Util.isPlainObject(defaultsConfig) ? defaultsConfig : builtinShellConfig
-    var user = null
     var userText = userConfigFile.text() || ""
+    if (userConfigLoadError !== FileViewError.Success) {
+      userConfigUnreadable = userConfigLoadError !== FileViewError.FileNotFound
+      if (!userConfigUnreadable) lastUserConfig = null
+      shellConfig = lastUserConfig || defaults
+      return
+    }
+
+    var user = null
     if (userText.trim()) {
       try {
         var parsed = JSON.parse(userText)
@@ -146,11 +152,10 @@ ShellRoot {
     if (user) {
       lastUserConfig = user
       shellConfig = user
-    } else if (!userText.trim() && !userConfigMissing && lastUserConfig) {
+    } else if (!userConfigUnreadable && lastUserConfig) {
       console.warn("shell.json is empty; keeping the last loaded config")
       shellConfig = lastUserConfig
     } else {
-      if (userConfigMissing) lastUserConfig = null
       shellConfig = defaults
     }
   }
@@ -217,11 +222,13 @@ ShellRoot {
     atomicWrites: true
     printErrors: false
     onLoaded: {
-      shell.userConfigMissing = false
+      shell.userConfigLoadError = FileViewError.Success
       shell.applyShellConfig()
     }
     onLoadFailed: function(error) {
-      shell.userConfigMissing = error === FileViewError.FileNotFound
+      shell.userConfigLoadError = error
+      if (error !== FileViewError.FileNotFound)
+        console.warn("shell.json read failed:", FileViewError.toString(error))
       shell.applyShellConfig()
     }
     onFileChanged: reload()

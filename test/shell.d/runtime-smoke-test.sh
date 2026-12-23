@@ -858,6 +858,38 @@ done
 jq -e "$saved" "$config" >/dev/null || fail "a bar change after shell.json is emptied writes back the loaded config" "$(cat "$config")"
 pass "a bar change after shell.json is emptied writes back the loaded config"
 
+cp "$config" "$SCRATCH_DIR/loaded.json"
+read_failures=$(grep -c 'shell.json read failed:' "$SCRATCH_LOG" || true)
+chmod 200 "$config"
+scratch_ipc -q shell reloadConfig >/dev/null
+for _ in {1..80}; do
+  (( $(grep -c 'shell.json read failed:' "$SCRATCH_LOG" || true) > read_failures )) && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited after a shell.json read failure"
+  sleep 0.1
+done
+(( $(grep -c 'shell.json read failed:' "$SCRATCH_LOG" || true) > read_failures )) && [[ $(center_ids) == *omarchy.microphone* ]] ||
+  fail_with_log "a shell.json read failure keeps the loaded config"
+[[ $(scratch_ipc shell setBarWidget omarchy.clock format '"H:mm"' '{}') == "ok" ]] ||
+  fail_with_log "bar widget setting is applied during a shell.json read failure"
+scratch_ipc shell listShellConfig >/dev/null
+chmod 600 "$config"
+cmp -s "$config" "$SCRATCH_DIR/loaded.json" || fail_with_log "a bar change must leave shell.json untouched after a read failure"
+scratch_ipc -q shell reloadConfig >/dev/null
+for _ in {1..80}; do
+  [[ $(scratch_ipc shell listShellConfig | jq -r '.bar.layout[][] | select(.id? == "omarchy.clock") | .format') == "HH:mm" ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while reloading readable shell.json"
+  sleep 0.1
+done
+[[ $(scratch_ipc shell setBarWidget omarchy.clock format '"H:mm"' '{}') == "ok" ]] ||
+  fail_with_log "bar widget setting is applied after shell.json is readable again"
+for _ in {1..40}; do
+  jq -e 'any(.bar.layout[][]; .id? == "omarchy.clock" and .format? == "H:mm")' "$config" >/dev/null 2>&1 && break
+  sleep 0.1
+done
+jq -e 'any(.bar.layout[][]; .id? == "omarchy.clock" and .format? == "H:mm")' "$config" >/dev/null ||
+  fail_with_log "a bar change is saved after shell.json is readable again"
+pass "a shell.json read failure keeps the loaded config and blocks writes until recovery"
+
 # Run the replacement-bar probes last: switching bar loaders can transiently
 # leave bar-aware panels without a visual host, which should not add noise to
 # the default-bar assertions above.
