@@ -8,6 +8,7 @@ scratch=$(mktemp -d)
 worker_pids=()
 cleanup() {
   local pid
+  exec 3>&- 4>&- 2>/dev/null || true
   for pid in "${worker_pids[@]}"; do
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
@@ -155,21 +156,24 @@ rm -f "$home_dir/.local/state/omarchy/done/fingerprint-setup-invitation"
 : >"$NOTIFY_LOG"
 rm -f "$DONE_FIFO" "$ONLINE_WAIT_GATE"
 mkfifo "$DONE_FIFO" "$ONLINE_WAIT_GATE"
+# Open both FIFOs read-write up front so neither open() can block forever if
+# the worker fails before writing or before reaching the network gate.
+exec 3<>"$DONE_FIFO"
+exec 4<>"$ONLINE_WAIT_GATE"
 touch "$ONLINE_X_FAIL"
 queue_file="$home_dir/.local/state/omarchy/next-boot/omarchy-invite-fingerprint"
 
 run_invite
-# Open the FIFO for reading in the background via a non-blocking wait after
-# releasing the offline gate once the worker has re-queued the next-boot entry.
 for _ in $(seq 1 200); do
   [[ -f $queue_file ]] && break
   sleep 0.05
 done
 [[ -f $queue_file ]] || fail "offline login must keep omarchy-invite-fingerprint queued for next boot"
 
-printf 'online\n' >"$ONLINE_WAIT_GATE"
-IFS= read -r -t 15 signal <"$DONE_FIFO" ||
+printf 'online\n' >&4
+IFS= read -r -t 15 signal <&3 ||
   fail "omarchy-invite-fingerprint did not deliver after network came online"
+exec 3>&- 4>&-
 [[ $signal == "done" ]] || fail "expected completion signal from omarchy-done"
 for _ in $(seq 1 200); do
   [[ ! -e $queue_file ]] && break
