@@ -64,7 +64,7 @@ pass "omarchy-font-set headless writes the font and touches no session"
 
 # The user's own fontconfig rules share the file with the font chosen here.
 fonts_conf="$tmp/headless-home/.config/fontconfig/fonts.conf"
-sed -i 's|^<fontconfig>$|&\n  <alias><family>serif</family><prefer><family>Mine</family></prefer></alias>|' "$fonts_conf"
+sed -i 's|^<fontconfig>$|&\n  <alias><family>serif</family><prefer><family>Mine</family></prefer></alias>|; s|^</fontconfig>$|</fontconfig >|' "$fonts_conf"
 printf '#!/bin/bash\necho "Other Mono"\n' >"$tmp/headless-bin/fc-list"
 HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Other Mono"
 grep -Fq '<family>Mine</family>' "$fonts_conf" && grep -Fq '<string>Other Mono</string>' "$fonts_conf" && ! grep -Fq 'Maple Mono' "$fonts_conf" ||

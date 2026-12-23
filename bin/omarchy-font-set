@@ -105,19 +105,25 @@ rule_end='</string>
 '
 
 fontconfig=$(cat "$fontconfig_file" 2>/dev/null)
-if [[ $fontconfig != *"</fontconfig>"* ]]; then
-  fontconfig='<?xml version="1.0"?>
-<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
-<fontconfig>
-</fontconfig>'
-elif [[ $fontconfig == *"$rule_start"*"$rule_end"* ]]; then
+if [[ $fontconfig == *"$rule_start"*"$rule_end"* ]]; then
   after_rule=${fontconfig#*"$rule_start"}
   fontconfig=${fontconfig%%"$rule_start"*}${after_rule#*"$rule_end"}
 fi
 
+# XML allows space before the closing bracket.
+if [[ $fontconfig =~ ^(.*)(</fontconfig[[:space:]]*>.*)$ ]]; then
+  before_end=${BASH_REMATCH[1]}
+  end=${BASH_REMATCH[2]}
+else
+  before_end='<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+'
+  end="</fontconfig>"
+fi
+
 mkdir -p "$(dirname "$fontconfig_file")"
-printf '%s%s%s%s%s\n' "${fontconfig%"</fontconfig>"*}" "$rule_start" "$(xml_escape "$font_name")" "$rule_end" \
-  "</fontconfig>${fontconfig##*"</fontconfig>"}" >"$fontconfig_file"
+printf '%s%s%s%s%s\n' "$before_end" "$rule_start" "$(xml_escape "$font_name")" "$rule_end" "$end" >"$fontconfig_file"
 
 if ! $headless; then
   omarchy-restart-shell
