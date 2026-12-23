@@ -21,6 +21,7 @@ Item {
   property string pendingInitialMenu: "root"
 
   function open(payloadJson) {
+    navigation.searching = false
     var payload = ({})
     try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
 
@@ -99,6 +100,11 @@ Item {
   property bool rowsLoaded: false
   property string activeMenu: "root"
   property string filterText: ""
+  FilterNavigation {
+    id: navigation
+    // A caller asking for text always gets an editable prompt.
+    shell: root.mode === "input" ? null : root.shell
+  }
   // Resets of filterText reach the search line; its edits come back through setFilter.
   onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   property int selectedIndex: 0
@@ -895,6 +901,7 @@ Item {
   }
 
   function setActiveMenu(id, pushHistory, fromPointer) {
+    navigation.searching = false
     panel.freezeCardTop()
     if (!root.item(id)) id = "root"
     if (pushHistory && id !== root.activeMenu) root.navStack = root.navStack.concat([root.activeMenu])
@@ -1565,6 +1572,9 @@ Item {
             return
           }
 
+          if (navigation.handleModeKey(event)) return
+          const nav = navigation.navigating(event)
+          const direction = Util.readingKey(event, nav)
           if (event.key === Qt.Key_Delete) {
             root.requestDeleteSelected()
             event.accepted = true
@@ -1572,16 +1582,17 @@ Item {
             if (root.filterText) root.setFilter("")
             else root.cancel()
             event.accepted = true
-          } else if (Util.editsFilter(event, root.filterText)) {
+          } else if (navigation.editing && Util.editsFilter(event, root.filterText)) {
             root.setFilter(Util.editedFilter(event, root.filterText))
             event.accepted = true
-          } else if ((event.key === Qt.Key_Backspace || Util.readingKey(event) === Qt.Key_Left) && !root.filterText) {
+          } else if ((direction === Qt.Key_Left && (nav || !root.filterText))
+              || (event.key === Qt.Key_Backspace && !root.filterText)) {
             root.goBack()
             event.accepted = true
-          } else if (event.key === Qt.Key_Up) {
+          } else if (event.key === Qt.Key_Up || (nav && event.key === Qt.Key_K)) {
             root.select(-1)
             event.accepted = true
-          } else if (event.key === Qt.Key_Down) {
+          } else if (event.key === Qt.Key_Down || (nav && event.key === Qt.Key_J)) {
             root.select(1)
             event.accepted = true
           } else if (event.key === Qt.Key_PageUp) {
@@ -1590,7 +1601,7 @@ Item {
           } else if (event.key === Qt.Key_PageDown) {
             root.select(6)
             event.accepted = true
-          } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || Util.readingKey(event) === Qt.Key_Right) {
+          } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || direction === Qt.Key_Right) {
             if (root.dmenuActive) {
               if (root.mode === "input") root.applyDmenuSelection(root.filterText)
               else if (displayModel.count > 0) root.activateIndex(root.cursorActive ? root.selectedIndex : 0)
@@ -1649,15 +1660,33 @@ Item {
             onClicked: root.goBack()
           }
 
-          FilterInput {
-            id: filterInput
+          Text {
+            id: searchHint
+            visible: navigation.vimMode
             anchors.left: backButton.visible ? backButton.right : parent.left
             anchors.leftMargin: backButton.visible ? Style.spacing.sm : 0
+            anchors.verticalCenter: parent.verticalCenter
+            text: "/"
+            color: root.foreground
+            opacity: navigation.searching ? 1 : 0.58
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.heading
+          }
+
+          FilterInput {
+            id: filterInput
+            anchors.left: searchHint.visible ? searchHint.right : searchHint.left
+            anchors.leftMargin: searchHint.visible ? Style.spacing.sm : 0
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             keyHandler: keyCatcher
-            // Input-method commits bypass key handling, so the dialog has to refuse them here.
-            readOnly: root.deleteConfirmOpen
+            // Input-method commits bypass key handling.
+            readOnly: root.deleteConfirmOpen || !navigation.editing
+            cursorDelegate: Rectangle {
+              width: 1
+              color: root.foreground
+              visible: navigation.searching && !root.deleteConfirmOpen
+            }
             color: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.heading

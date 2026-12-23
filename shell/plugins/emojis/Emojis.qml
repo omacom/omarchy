@@ -12,6 +12,7 @@ Item {
 
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property var shell: null
+  FilterNavigation { id: navigation; shell: root.shell }
   property var manifest: null
 
   property bool opened: false
@@ -45,6 +46,7 @@ Item {
   property int columns: Math.max(1, Math.floor((cardWidth - contentMargin * 2) / cellWidth))
 
   function open(payloadJson) {
+    navigation.searching = false
     root.opened = true
     root.filterText = ""
     root.selectedIndex = 0
@@ -198,23 +200,26 @@ Item {
 
         Keys.priority: Keys.BeforeItem
         Keys.onPressed: function(event) {
+          if (navigation.handleModeKey(event)) return
+          const nav = navigation.navigating(event)
+          const direction = Util.readingKey(event, nav)
           if (event.key === Qt.Key_Escape) {
             if (root.filterText) root.setFilter("")
             else root.dismiss()
             event.accepted = true
-          } else if (Util.editsFilter(event, root.filterText)) {
+          } else if (navigation.editing && Util.editsFilter(event, root.filterText)) {
             root.setFilter(Util.editedFilter(event, root.filterText))
             event.accepted = true
-          } else if (Util.readingKey(event) === Qt.Key_Left) {
+          } else if (direction === Qt.Key_Left) {
             root.select(-1)
             event.accepted = true
-          } else if (Util.readingKey(event) === Qt.Key_Right) {
+          } else if (direction === Qt.Key_Right) {
             root.select(1)
             event.accepted = true
-          } else if (event.key === Qt.Key_Up) {
+          } else if (event.key === Qt.Key_Up || (nav && event.key === Qt.Key_K)) {
             root.selectRow(-1)
             event.accepted = true
-          } else if (event.key === Qt.Key_Down) {
+          } else if (event.key === Qt.Key_Down || (nav && event.key === Qt.Key_J)) {
             root.selectRow(1)
             event.accepted = true
           } else if (event.key === Qt.Key_PageUp) {
@@ -227,7 +232,7 @@ Item {
             if (root.cursorActive) root.activateIndex(root.selectedIndex)
             else if (root.filteredEmojis.length > 0) root.cursorActive = true
             event.accepted = true
-          } else if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
+          } else if (navigation.editing && event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
             root.setFilter(root.filterText + event.text)
             event.accepted = true
           }
@@ -253,7 +258,7 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: root.filterText || Commons.I18n.t("emojis.search")
+            text: navigation.label(root.filterText, Commons.I18n.t("emojis.search"))
             color: root.foreground
             opacity: root.filterText ? 1 : 0.58
             font.family: root.fontFamily

@@ -15,6 +15,7 @@ CursorSurface 1.0 CursorSurface.qml
 Dropdown 1.0 Dropdown.qml
 EdgeMist 1.0 EdgeMist.qml
 FilterInput 1.0 FilterInput.qml
+FilterNavigation 1.0 FilterNavigation.qml
 IconContentBounds 1.0 IconContentBounds.qml
 KeyboardPanel 1.0 KeyboardPanel.qml
 MultiSelect 1.0 MultiSelect.qml

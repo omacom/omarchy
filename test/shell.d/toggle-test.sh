@@ -20,6 +20,21 @@ test_home="$TMPDIR/home"
 flag="$test_home/.local/state/omarchy/toggles/example"
 bar_flag="$test_home/.local/state/omarchy/toggles/bar-off"
 
+(
+  export HOME="$test_home" XDG_RUNTIME_DIR="$TMPDIR" WAYLAND_DISPLAY=no-display
+  [[ $(omarchy-toggle-vim-navigation --status) == "false" ]] || fail "Vim navigation defaults off"
+  mkdir -p "$HOME/.config/omarchy"
+  config="$HOME/.config/omarchy/shell.json"
+  echo '{"version":1,"idle":{"lock":600}}' >"$config"
+  omarchy toggle vim-navigation on
+  omarchy toggle vim-navigation on
+  jq -e '.navigation.vimMode == true and .idle.lock == 600' "$config" >/dev/null ||
+    fail "enabling Vim navigation preserves existing shell settings"
+  omarchy toggle vim-navigation
+  [[ $(omarchy-toggle-vim-navigation --status) == "false" ]] || fail "Vim navigation toggles off"
+  pass "Vim navigation is opt-in and toggles independently of other settings"
+)
+
 HOME="$test_home" omarchy-toggle example on
 [[ -f $flag ]] || fail "generic toggle enables explicit on state"
 pass "generic toggle enables explicit on state"

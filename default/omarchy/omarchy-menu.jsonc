@@ -293,6 +293,7 @@
   "setup.keyboard.keybindings": {"icon":"","label":"Keybindings","searchTerms":["shortcuts","hotkeys"],"when":"[[ -f ~/.config/hypr/bindings.lua ]]","action":"omarchy-launch-editor \"$HOME/.config/hypr/bindings.lua\""},
   "setup.keyboard.inputs": {"icon":"","label":"Layouts","action":"omarchy-setup-keyboard"},
   "setup.keyboard.input-methods": {"icon":"","label":"Input Methods","action":"omarchy-setup-input"},
+  "setup.keyboard.vim-navigation": {"icon":"","label":"Vim Navigation","checked":"[[ $(omarchy-toggle-vim-navigation --status) == true ]]","action":"omarchy-toggle-vim-navigation"},
   "setup.hardware": {"icon":"","label":"Hardware"},
   "setup.hardware.bluetooth": {"icon":"󰂯","label":"Bluetooth","searchTerms":["pair","headphone"],"when":"[[ \" $(omarchy-shell shell listOpenablePanels) \" == *\" omarchy.bluetooth \"* ]]","action":"omarchy-shell shell summon omarchy.bluetooth"},
   "setup.hardware.audio": {"icon":"","label":"Audio","searchTerms":["sound","volume","speaker","microphone"],"when":"[[ \" $(omarchy-shell shell listOpenablePanels) \" == *\" omarchy.audio \"* ]]","action":"omarchy-shell shell summon omarchy.audio"},

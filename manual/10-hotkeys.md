@@ -4,6 +4,14 @@ This is the reference for every hotkey Omarchy sets up. You don't need to learn 
 
 Super is the Windows key on a PC keyboard and Command on a Mac one.
 
+## Vim navigation
+
+By default, typing in the menu, clipboard history, emoji picker or a searchable image picker starts a search. Turn on **Setup > Keyboard > Vim Navigation** (or run `omarchy toggle vim-navigation on`) to start in navigation mode instead.
+
+Use `j` and `k` to move down and up in lists. In the menu, `h` goes back and `l` opens the selection. Use `h` and `l` to move across images or emojis, and `j` and `k` to change rows in the emoji grid.
+
+Press `/` to search. Press `Esc` to navigate the results without losing your filter, then `/` to edit it again. Another `Esc` in navigation mode clears the filter, and `Esc` with no filter closes the picker. Prompts asking you to enter text are always ready for typing. Run `omarchy toggle vim-navigation off` to restore the default.
+
 ## How hotkeys are laid out
 
 Every hotkey sits on a plane, set by its modifiers, and each plane has one job. That's what keeps the hotkeys from blurring together, and it means you can usually guess where something lives.
