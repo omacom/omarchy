@@ -79,7 +79,6 @@ normalize_scale() {
 set_scale() {
   local requested_scale="$1"
   local requested="${2:-$requested_scale}"
-  local monitor_info="$(target_monitor_info)"
   local active_monitor="$(echo "$monitor_info" | jq -r '.name')"
   local current_scale="$(echo "$monitor_info" | jq -r '.scale')"
   local width="$(echo "$monitor_info" | jq -r '.width')"
@@ -97,12 +96,19 @@ set_scale() {
 
   local mode="${width}x${height}@${refresh_rate}"
 
+  # Focus can move while the shortcut runs. Check the original connector
+  # is still present before saving anything for it.
+  local others
+  if ! others=$(hyprctl monitors -j | jq -e --arg name "$active_monitor" 'select(any(.[]; .name == $name)) | length - 1'); then
+    echo "No such monitor: $active_monitor" >&2
+    exit 1
+  fi
+
   omarchy-hyprland-monitor-persist "$active_monitor" "$new_scale"
 
   # Beside other monitors it keeps its place, and the layout applies the new
   # scale in the same step as closing up around its new size, so the two never
   # overlap. Alone, Hyprland places it.
-  local others="$(hyprctl monitors -j | jq --arg name "$active_monitor" '[.[] | select(.name != $name)] | length')"
   if (( others > 0 )); then
     omarchy-hyprland-monitor-layout --resized "$active_monitor" "${width}x${height}" "$current_scale" "${width}x${height}" "$new_scale" "$mode"
   else
@@ -180,25 +186,23 @@ if [[ ${1:-} == "--monitor" ]]; then
   shift 2
 fi
 
-if [[ ${1:-} != "-h" && ${1:-} != "--help" ]] && ! target_monitor_info >/dev/null; then
+if [[ ${1:-} != "-h" && ${1:-} != "--help" ]] && ! monitor_info=$(target_monitor_info); then
   echo "No such monitor: ${MONITOR_NAME:-focused}" >&2
   exit 1
 fi
 
 case "${1:-}" in
 "")
-  target_monitor_info | jq -r '.scale' | normalize_scale
+  jq -r '.scale' <<<"$monitor_info" | normalize_scale
   ;;
 -h | --help)
   usage
   ;;
 up)
-  monitor_info=$(target_monitor_info)
   set_scale "$(echo "$monitor_info" | jq -r '.scale' | scale_from_current next \
     "$(echo "$monitor_info" | jq -r '.width')" "$(echo "$monitor_info" | jq -r '.height')")" "up"
   ;;
 down)
-  monitor_info=$(target_monitor_info)
   set_scale "$(echo "$monitor_info" | jq -r '.scale' | scale_from_current previous \
     "$(echo "$monitor_info" | jq -r '.width')" "$(echo "$monitor_info" | jq -r '.height')")" "down"
   ;;

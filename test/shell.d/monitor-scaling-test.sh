@@ -20,7 +20,10 @@ mkdir -p "$stub_bin" "$home_dir/.config/hypr"
 cat >"$stub_bin/hyprctl" <<'SH'
 #!/bin/bash
 
-if [[ $1 == "monitors" && $2 == "-j" && -n $OMARCHY_TEST_MONITORS_JSON ]]; then
+if [[ $1 == "monitors" && $2 == "-j" && -f $HOME/first-monitors ]]; then
+  cat "$HOME/first-monitors"
+  rm "$HOME/first-monitors"
+elif [[ $1 == "monitors" && $2 == "-j" && -n $OMARCHY_TEST_MONITORS_JSON ]]; then
   printf '%s' "$OMARCHY_TEST_MONITORS_JSON"
 elif [[ $1 == "monitors" && $2 == "-j" ]]; then
   printf '[{"name":"eDP-1","focused":true,"x":0,"y":0,"scale":%s,"width":%s,"height":%s,"refreshRate":120.0,"availableModes":["2880x1800@120.00Hz","2880x1800@60.00Hz","1920x1200@60.00Hz"]}' \
@@ -205,6 +208,21 @@ if OMARCHY_TEST_OTHER_MONITOR_SCALE=1 run_resolution --monitor DP-1 2880x1800 2>
 fi
 [[ ! -e $eval_out ]] || fail "monitor resolution leaves another screen's mode unapplied"
 pass "monitor resolution works per screen"
+
+# Move focus away from DP-1 between choosing a scale and applying it.
+focused_dp='[{"name":"DP-1","focused":true,"scale":1,"width":3840,"height":2160,"refreshRate":60.0},
+  {"name":"eDP-1","focused":false,"scale":2,"width":2880,"height":1800,"refreshRate":120.0}]'
+fresh
+printf '%s\n' "$focused_dp" >"$home_dir/first-monitors"
+OMARCHY_TEST_OTHER_MONITOR_SCALE=1 run_scaling up
+[[ $(setting DP-1) == "|1440x0|1.25" && $(setting eDP-1) == "|0x0|2" ]] || fail "monitor scaling changes the wrong screen after focus moves"
+pass "monitor scaling keeps the original target when focus moves"
+
+fresh
+printf '%s\n' "$focused_dp" >"$home_dir/first-monitors"
+if run_scaling up 2>/dev/null; then fail "monitor scaling follows focus to the remaining display"; fi
+[[ ! -e $settings_file && ! -e $eval_out ]] || fail "monitor scaling saves or applies a change after unplug"
+pass "monitor scaling stops when the focused display disappears"
 
 # --monitor scales that screen, whichever is focused.
 fresh
