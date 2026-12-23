@@ -7,6 +7,7 @@ ShellRoot {
   id: root
 
   property int changes: 0
+  property int confirmCount: 0
   property bool loadedOnce: false
   property int minAfterLoad: -1
 
@@ -16,7 +17,7 @@ ShellRoot {
     retryInterval: 40
     slowRetryInterval: 80
     fastRetryLimit: 4
-    confirmInterval: 300
+    confirmInterval: Number(Quickshell.env("OMARCHY_TEST_CONFIRM_MS") || 50)
     onShortcutsChanged: {
       root.changes++
       if (root.loadedOnce) {
@@ -28,7 +29,10 @@ ShellRoot {
       root.report()
     }
     onRecoveringChanged: root.report()
-    onConfirmingShrinkChanged: root.report()
+    onConfirmingShrinkChanged: {
+      if (confirmingShrink) root.confirmCount++
+      root.report()
+    }
     onActiveRetryIntervalChanged: root.report()
   }
 
@@ -41,6 +45,7 @@ ShellRoot {
   function report() {
     result.setText(JSON.stringify({
       changes: root.changes,
+      confirmCount: root.confirmCount,
       minAfterLoad: root.minAfterLoad,
       recovering: list.recovering,
       confirmingShrink: list.confirmingShrink,

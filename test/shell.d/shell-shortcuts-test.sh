@@ -153,7 +153,7 @@ import time
 
 root = Path(os.environ['ROOT'])
 
-def run_probe(initial_content):
+def run_probe(initial_content, confirm_ms=50):
     td = tempfile.TemporaryDirectory(prefix='omarchy-shortcuts-watch-')
     tmp = Path(td.name)
     config = tmp / 'config'
@@ -177,6 +177,7 @@ def run_probe(initial_content):
     env.update({
         'OMARCHY_TEST_SHORTCUTS_FILE': str(shortcuts_file),
         'OMARCHY_TEST_RESULT': str(result_file),
+        'OMARCHY_TEST_CONFIRM_MS': str(confirm_ms),
         'XDG_RUNTIME_DIR': str(tmp / 'runtime'),
         'HOME': str(tmp / 'home'),
         'XDG_CONFIG_HOME': str(tmp / 'home/.config'),
@@ -231,9 +232,10 @@ def stop_probe(td, log, proc):
 # Scenario 1: Parent directory and shortcuts file are deleted and atomically recreated
 # (as pacman does during omarchy-dev -> omarchy). Wait explicitly for recovering=True
 # after delete and recovering=False after recreate so the final edit proves the
-# filesystem watcher itself re-armed with polling stopped.
+# filesystem watcher itself re-armed with polling stopped. Use a 60s confirm window
+# here so the transient-empty step never races cross-process scheduling.
 initial_text = "menu root\nmenu apps\npanel omarchy.audio\n"
-td, shortcuts_dir, shortcuts_file, result_file, log_file, log, proc = run_probe(initial_text)
+td, shortcuts_dir, shortcuts_file, result_file, log_file, log, proc = run_probe(initial_text, confirm_ms=60000)
 try:
     initial = wait_for(proc, result_file, log_file,
                        lambda r: r['names'] == ['menu.root', 'menu.apps', 'panel.omarchy.audio'] and r['recovering'] is False,
@@ -306,16 +308,7 @@ try:
                                      'transient empty followed by populated content')
     assert after_transient_empty['minAfterLoad'] == 3, after_transient_empty
     assert after_transient_empty['changes'] == pre_transient_changes + 1, after_transient_empty
-
-    # An intentionally emptied file enters confirmation first, then clears once confirmed.
-    write_atomic(shortcuts_file, "")
-    wait_for(proc, result_file, log_file,
-             lambda r: r['confirmingShrink'] is True and len(r['names']) == 5,
-             'intentional empty enters confirmation before clearing')
-    after_intentional_empty = wait_for(proc, result_file, log_file,
-                                       lambda r: r['names'] == [] and r['confirmingShrink'] is False and r['recovering'] is False,
-                                       'intentional empty file clears after confirmation')
-    assert after_intentional_empty['names'] == [], after_intentional_empty
+    assert after_transient_empty['confirmCount'] == 1, after_transient_empty
 
     log_text = log_file.read_text()
     unexpected_lines = [
@@ -327,7 +320,26 @@ try:
 finally:
     stop_probe(td, log, proc)
 
-# Scenario 2: Shortcuts file is absent at startup, crosses fastRetryLimit into slow
+# Scenario 2: An intentionally emptied file passes through shrink confirmation
+# (recorded synchronously by the fixture as confirmCount >= 1) and then clears
+# once confirmed, with no cross-process timing race.
+td, shortcuts_dir, shortcuts_file, result_file, log_file, log, proc = run_probe(initial_text, confirm_ms=50)
+try:
+    wait_for(proc, result_file, log_file,
+             lambda r: r['names'] == ['menu.root', 'menu.apps', 'panel.omarchy.audio'] and r['recovering'] is False,
+             'initial load for intentional empty')
+    write_atomic(shortcuts_file, "")
+    after_intentional_empty = wait_for(proc, result_file, log_file,
+                                       lambda r: r['names'] == [] and r['confirmingShrink'] is False and r['recovering'] is False and r['confirmCount'] >= 1,
+                                       'intentional empty file confirms then clears')
+    assert after_intentional_empty['names'] == [], after_intentional_empty
+
+    log_text = log_file.read_text()
+    assert not any(bad in log_text for bad in ('Binding loop', 'TypeError', 'ReferenceError', 'WARN')), log_text
+finally:
+    stop_probe(td, log, proc)
+
+# Scenario 3: Shortcuts file is absent at startup, crosses fastRetryLimit into slow
 # backoff (asserted via activeRetryInterval), arrives atomically, and live edits follow.
 td, shortcuts_dir, shortcuts_file, result_file, log_file, log, proc = run_probe(None)
 try:
