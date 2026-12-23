@@ -27,6 +27,10 @@ if [[ $args == *" is-enabled "* ]]; then
   [[ $state == "enabled" ]]
   exit
 fi
+if [[ $args == *" is-active "* ]]; then
+  [[ -n ${OWN_AGENT:-} && $args == *" ssh-agent.service "* ]]
+  exit
+fi
 printf 'systemctl %s\n' "$*" >>"$CALL_LOG"
 if [[ $args == *" start "* ]]; then
   exit "${START_STATUS:-0}"
@@ -58,6 +62,11 @@ pass "--auto leaves a masked OpenSSH agent alone"
 TPM_SERVICE_STATE=masked auto disabled disabled "$test_dir/tpm"
 ! set_up || fail "--auto leaves a masked TPM agent service alone"
 pass "--auto leaves a masked TPM agent service alone"
+
+# systemd refuses to start the socket while a service without it is running.
+OWN_AGENT=1 START_STATUS=1 auto disabled disabled "$test_dir/tpm" ||
+  fail "--auto leaves someone's own ssh-agent.service alone instead of failing on it"
+pass "--auto leaves someone's own ssh-agent.service alone"
 
 auto enabled disabled "$test_dir/tpm"
 ! set_up || fail "--auto keeps gcr's agent for someone who set it up"

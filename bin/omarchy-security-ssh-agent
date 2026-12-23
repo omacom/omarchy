@@ -100,7 +100,8 @@ EOF
   echo "SSH now uses the TPM agent. Log out and back in so every app picks it up."
 )
 
-# Keep gcr and skip masked units that would keep the migration pending.
+# Keep gcr or someone's own ssh-agent.service, and skip masked units that would
+# keep the migration pending.
 auto_setup() {
   local state unit
 
@@ -117,6 +118,12 @@ auto_setup() {
       return 0
     fi
   done
+
+  # The packaged service always comes with its socket. systemd refuses to start
+  # that socket while someone's own service of the same name is running.
+  if systemctl --user -q is-active ssh-agent.service && ! systemctl --user -q is-active ssh-agent.socket; then
+    return 0
+  fi
 
   # Only a login at the computer can open the TPM, so an update over SSH leaves
   # the setup queued for the next one instead of holding up later migrations.
