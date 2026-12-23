@@ -150,3 +150,13 @@ if grep -qE '^auth[[:space:]]+include[[:space:]]+greetd([[:space:]]|$)' "$greete
   fail "greetd-greeter does not include greetd for auth" "$(cat "$greeter_pam")"
 fi
 pass "greetd-greeter does not include greetd for auth"
+
+grep -qE '^account[[:space:]]+include[[:space:]]+greetd([[:space:]]|$)' "$greeter_pam" ||
+  fail "greetd-greeter keeps account include greetd" "$(cat "$greeter_pam")"
+pass "greetd-greeter keeps account include greetd"
+grep -qE '^session[[:space:]]+include[[:space:]]+greetd([[:space:]]|$)' "$greeter_pam" ||
+  fail "greetd-greeter keeps session include greetd" "$(cat "$greeter_pam")"
+pass "greetd-greeter keeps session include greetd"
+grep -q '/run/omarchy-splash-progress' "$greeter_pam" ||
+  fail "greetd-greeter keeps boot splash cleanup" "$(cat "$greeter_pam")"
+pass "greetd-greeter keeps boot splash cleanup"
