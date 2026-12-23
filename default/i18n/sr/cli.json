@@ -474,6 +474,7 @@
   "t3code.stable": "Стабилна",
   "tailscale.bridgeGitConfigFailed": "Није могуће омогућити Git прокси за Tailscale мостове",
   "tailscale.bridgeGitConfigHint": "Поправи глобалну конфигурацију Git-а и покушај поново са %1",
+  "tailscale.bridgeInstallHint": "Tailscale је потребан за додавање моста. Инсталирај га помоћу %1.",
   "tailscale.bridgeRestartBrowser": "Поново покрени прегледач за %1",
   "tailscale.bridgeRestartBrowserAction": "Поново покрени прегледач",
   "tailscale.bridgeRestartBrowserForWebAction": "Поново покрени прегледач за премошћени веб",

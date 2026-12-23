@@ -468,6 +468,7 @@
   "t3code.stable": "Stabiilne",
   "tailscale.bridgeGitConfigFailed": "Git'i proxy lubamine Tailscale'i sildade jaoks ebaõnnestus",
   "tailscale.bridgeGitConfigHint": "Paranda Git'i globaalne konfiguratsioon ja proovi uuesti käsuga %1",
+  "tailscale.bridgeInstallHint": "Silla lisamiseks on vaja Tailscale'i. Paigalda see käsuga %1.",
   "tailscale.bridgeRestartBrowser": "Taaskäivita brauser %1 jaoks",
   "tailscale.bridgeRestartBrowserAction": "Taaskäivita brauser",
   "tailscale.bridgeRestartBrowserForWebAction": "Taaskäivita brauser sillatud veebi jaoks",

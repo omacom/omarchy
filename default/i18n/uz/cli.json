@@ -468,6 +468,7 @@
   "t3code.stable": "Barqaror",
   "tailscale.bridgeGitConfigFailed": "Tailscale koʻpriklari uchun Git proksisini yoqib boʻlmadi",
   "tailscale.bridgeGitConfigHint": "Git global konfiguratsiyasini tuzating va %1 bilan qayta urining",
+  "tailscale.bridgeInstallHint": "Koʻprik qoʻshish uchun Tailscale kerak. Uni %1 bilan oʻrnating.",
   "tailscale.bridgeRestartBrowser": "%1 uchun brauzerni qayta ishga tushirish",
   "tailscale.bridgeRestartBrowserAction": "Brauzerni qayta ishga tushirish",
   "tailscale.bridgeRestartBrowserForWebAction": "Koʻprik vebi uchun brauzerni qayta ishga tushirish",

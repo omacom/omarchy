@@ -468,6 +468,7 @@
   "t3code.stable": "স্টেবল",
   "tailscale.bridgeGitConfigFailed": "Tailscale ব্রিজগুলোর জন্য Git প্রক্সি চালু করা যায়নি",
   "tailscale.bridgeGitConfigHint": "Git-এর গ্লোবাল কনফিগ ঠিক করে %1 দিয়ে আবার চেষ্টা করুন",
+  "tailscale.bridgeInstallHint": "ব্রিজ যোগ করতে Tailscale প্রয়োজন। %1 দিয়ে ইনস্টল করুন।",
   "tailscale.bridgeRestartBrowser": "%1-এর জন্য ব্রাউজার আবার চালু করুন",
   "tailscale.bridgeRestartBrowserAction": "ব্রাউজার আবার চালু করুন",
   "tailscale.bridgeRestartBrowserForWebAction": "ব্রিজ করা ওয়েবের জন্য ব্রাউজার আবার চালু করুন",

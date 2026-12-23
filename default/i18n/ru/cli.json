@@ -480,6 +480,7 @@
   "t3code.stable": "Стабильная",
   "tailscale.bridgeGitConfigFailed": "Не удалось включить прокси Git для мостов Tailscale",
   "tailscale.bridgeGitConfigHint": "Исправьте глобальную конфигурацию Git и повторите с %1",
+  "tailscale.bridgeInstallHint": "Для добавления моста требуется Tailscale. Установите его с помощью %1.",
   "tailscale.bridgeRestartBrowser": "Перезапустите браузер для %1",
   "tailscale.bridgeRestartBrowserAction": "Перезапустить браузер",
   "tailscale.bridgeRestartBrowserForWebAction": "Перезапустить браузер для веб-доступа через мост",

@@ -492,6 +492,7 @@
   "t3code.stable": "مستقر",
   "tailscale.bridgeGitConfigFailed": "تعذّر تفعيل وكيل Git لجسور Tailscale",
   "tailscale.bridgeGitConfigHint": "أصلح إعدادات Git العامة وحاول مجددًا باستخدام %1",
+  "tailscale.bridgeInstallHint": "يلزم Tailscale لإضافة جسر. ثبّته باستخدام %1.",
   "tailscale.bridgeRestartBrowser": "أعد تشغيل المتصفح لـ %1",
   "tailscale.bridgeRestartBrowserAction": "إعادة تشغيل المتصفح",
   "tailscale.bridgeRestartBrowserForWebAction": "إعادة تشغيل المتصفح للويب الموصول بالجسر",

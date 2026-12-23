@@ -468,6 +468,7 @@
   "t3code.stable": "நிலையான பதிப்பு",
   "tailscale.bridgeGitConfigFailed": "Tailscale பிரிட்ஜ்களுக்கான Git proxy ஐ இயக்க முடியவில்லை",
   "tailscale.bridgeGitConfigHint": "Git இன் global config ஐச் சரிசெய்து %1 உடன் மீண்டும் முயற்சிக்கவும்",
+  "tailscale.bridgeInstallHint": "பிரிட்ஜ் சேர்க்க Tailscale தேவை. அதை %1 உடன் நிறுவவும்.",
   "tailscale.bridgeRestartBrowser": "%1 க்காக உலாவியை மறுதொடக்கம் செய்யவும்",
   "tailscale.bridgeRestartBrowserAction": "உலாவியை மறுதொடக்கம் செய்",
   "tailscale.bridgeRestartBrowserForWebAction": "பிரிட்ஜ் செய்யப்பட்ட இணையத்திற்காக உலாவியை மறுதொடக்கம் செய்",

@@ -474,6 +474,7 @@
   "t3code.stable": "Stabilná",
   "tailscale.bridgeGitConfigFailed": "Nepodarilo sa zapnúť Git proxy pre premostenia Tailscale",
   "tailscale.bridgeGitConfigHint": "Opravte globálnu konfiguráciu Gitu a skúste to znova s %1",
+  "tailscale.bridgeInstallHint": "Na pridanie premostenia je potrebný Tailscale. Nainštalujte ho pomocou %1.",
   "tailscale.bridgeRestartBrowser": "Reštartujte prehliadač pre %1",
   "tailscale.bridgeRestartBrowserAction": "Reštartovať prehliadač",
   "tailscale.bridgeRestartBrowserForWebAction": "Reštartovať prehliadač pre premostený web",

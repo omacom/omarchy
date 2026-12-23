@@ -468,6 +468,7 @@
   "t3code.stable": "Σταθερή",
   "tailscale.bridgeGitConfigFailed": "Δεν ήταν δυνατή η ενεργοποίηση του διακομιστή μεσολάβησης Git για τις γέφυρες Tailscale",
   "tailscale.bridgeGitConfigHint": "Διορθώστε την καθολική διαμόρφωση του Git και δοκιμάστε ξανά με το %1",
+  "tailscale.bridgeInstallHint": "Απαιτείται το Tailscale για την προσθήκη μιας γέφυρας. Εγκαταστήστε το με το %1.",
   "tailscale.bridgeRestartBrowser": "Επανεκκίνηση του προγράμματος περιήγησης για το %1",
   "tailscale.bridgeRestartBrowserAction": "Επανεκκίνηση προγράμματος περιήγησης",
   "tailscale.bridgeRestartBrowserForWebAction": "Επανεκκίνηση προγράμματος περιήγησης για γεφυρωμένο ιστό",

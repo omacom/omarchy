@@ -468,6 +468,7 @@
   "t3code.stable": "Stöðug",
   "tailscale.bridgeGitConfigFailed": "Ekki tókst að virkja Git-milliþjóninn fyrir Tailscale-brýr",
   "tailscale.bridgeGitConfigHint": "Lagaðu víðværar stillingar Git og reyndu aftur með %1",
+  "tailscale.bridgeInstallHint": "Tailscale þarf til að bæta við brú. Settu það upp með %1.",
   "tailscale.bridgeRestartBrowser": "Endurræstu vafrann fyrir %1",
   "tailscale.bridgeRestartBrowserAction": "Endurræsa vafra",
   "tailscale.bridgeRestartBrowserForWebAction": "Endurræsa vafra fyrir brúaðan vef",
