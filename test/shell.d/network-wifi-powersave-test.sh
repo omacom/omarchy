@@ -114,7 +114,7 @@ run_wifi_ps "$case_dir" auto
 pass "laptop with any online USB-C or Mains supply keeps Wi-Fi power save off"
 
 # 3. Laptop on battery enables power save strictly on verified radios and skips
-# Intel Wi-Fi 7 (BE200/BE201/BE211), WCN7850, Realtek, and MediaTek.
+# Intel Wi-Fi 7 (BE200/BE201, BE211 with EHT), WCN7850, Realtek, and MediaTek.
 case_dir="$test_tmp/battery-allowlist"
 mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
 add_power_supply "$case_dir" BAT0 Battery
@@ -155,6 +155,28 @@ run_wifi_ps "$case_dir" auto
 [[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
   fail "Arrow Lake CNVi with iwlmld loaded must stay off" "$(<"$iw_log")"
 pass "Arrow Lake CNVi with iwlmld loaded stays off even without EHT"
+
+# 5b. Panther Lake CNVi BE211 (8086:e440) enables power save on battery only
+# when Wi-Fi 7 (EHT) is disabled via disable_11be=Y and absent from phy info.
+case_dir="$test_tmp/ptl-be211-he"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules/iwlwifi/parameters" "$case_dir/modules/iwlmld"
+printf 'Y\n' >"$case_dir/modules/iwlwifi/parameters/disable_11be"
+add_power_supply "$case_dir" BAT0 Battery
+add_wifi_iface "$case_dir" wlp_be211_he iwlwifi 0x8086 0xe440 phy0
+add_wifi_iface "$case_dir" wlp_be211_eht iwlwifi 0x8086 0xe440 phy1
+printf 'HE Iftypes: managed\n' >"$case_dir/phy/phy0"
+printf 'HE Iftypes: managed\nEHT Iftypes: managed\n' >"$case_dir/phy/phy1"
+run_wifi_ps "$case_dir" auto
+grep -qxF "dev wlp_be211_he set power_save on" "$iw_log" ||
+  fail "BE211 with disable_11be=Y and no EHT enables power save on battery" "$(<"$iw_log")"
+grep -qxF "dev wlp_be211_eht set power_save off" "$iw_log" ||
+  fail "BE211 advertising EHT stays off even if disable_11be=Y" "$(<"$iw_log")"
+
+printf 'N\n' >"$case_dir/modules/iwlwifi/parameters/disable_11be"
+run_wifi_ps "$case_dir" auto wlp_be211_he
+[[ $(<"$iw_log") == "dev wlp_be211_he set power_save off" ]] ||
+  fail "BE211 with disable_11be=N stays off" "$(<"$iw_log")"
+pass "Panther Lake BE211 enables power save only with disable_11be=Y and no EHT"
 
 # 6. Explicit per-connection NetworkManager powersave overrides (and lookup errors)
 # are left untouched by auto mode.

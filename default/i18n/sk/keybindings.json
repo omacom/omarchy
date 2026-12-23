@@ -1,7 +1,6 @@
 {
   "Activity": "Aktivita",
   "Agent": "Agent",
-  "Agent dialogue": "Dialóg agenta",
   "Agents": "Agenti",
   "Amap": "Amap",
   "Apps": "Aplikácie",
@@ -112,6 +111,7 @@
   "Next workspace": "Ďalší pracovný priestor",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Ponuka Omarchy",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Otvoriť históriu oznámení",
   "Passwords": "Heslá",

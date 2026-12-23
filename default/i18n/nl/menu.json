@@ -1529,7 +1529,7 @@
     "description": "Stop de SSH-agent van gcr, zodat SSH een zelf ingestelde agent gebruikt"
   },
   "appearance.voice-effect": {
-    "label": "Stemeffect"
+    "label": "Omavoice-effect"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonische linten"
@@ -1538,7 +1538,7 @@
     "label": "Eclipshalo"
   },
   "setup.default.voice": {
-    "label": "Stem",
+    "label": "Omavoice",
     "title": "Standaardstem"
   },
   "setup.default.voice.woman": {
@@ -1548,13 +1548,13 @@
     "label": "Man"
   },
   "setup.default.voice.install": {
-    "label": "Stem installeren"
+    "label": "Omavoice installeren"
   },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice-brein"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-afstemming",

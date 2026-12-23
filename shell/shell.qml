@@ -1381,12 +1381,47 @@ ShellRoot {
       if (!hidden) console.warn("hide: no live bar widget for:", id)
       return hidden === true
     }
+    delete pendingPayloads[id]
     invokeIfLoaded(id, "close", null)
     if (!openPanelIds[id]) return true
     var next = ({})
     for (var k in openPanelIds) if (k !== id) next[k] = openPanelIds[k]
     openPanelIds = next
     return true
+  }
+
+  function hideAll() {
+    var ids = Object.keys(openPanelIds)
+    for (var i = 0; i < ids.length; i++) shell.hide(ids[i])
+
+    if (shell.bar && typeof shell.bar.closePopouts === "function") {
+      shell.bar.closePopouts()
+    } else if (shell.bar) {
+      var plugins = shell.pluginRegistry.installedPlugins
+      for (var id in plugins) {
+        if (!shell.isBarWidgetPanelPlugin(id)) continue
+        var widgets = typeof shell.bar.moduleWidgets === "function" ? shell.bar.moduleWidgets(id) : []
+        if (!widgets.length) {
+          try {
+            if (shell.isPluginOpen(id)) shell.hide(id)
+          } catch (error) {
+            console.warn("bar widget " + id + " close() threw:", error)
+          }
+          continue
+        }
+        for (var j = 0; j < widgets.length; j++) {
+          var widget = widgets[j]
+          try {
+            if (widget && widget.opened !== false && typeof widget.close === "function") widget.close()
+          } catch (error) {
+            console.warn("bar widget " + id + " close() threw:", error)
+          }
+        }
+      }
+    }
+    // The apps grid is owned by the dock service, not a summoned panel.
+    var dock = shell.firstPartyServiceFor("omarchy.dock")
+    if (dock && typeof dock.closeApps === "function") dock.closeApps()
   }
 
   function isPluginOpen(pluginId) {
@@ -1972,6 +2007,21 @@ ShellRoot {
     return loader && loader.item ? loader.item : null
   }
 
+  function openImageSelector(imageDirs, imageRowsB64, selectedImage, selectionFile, doneFile,
+                             showLabels, filterable, themeDelete) {
+    var payload = JSON.stringify({
+      imageDirs: imageDirs,
+      imageRows: Util.decodeBase64(imageRowsB64),
+      selectedImage: selectedImage,
+      selectionFile: selectionFile,
+      doneFile: doneFile,
+      showLabels: showLabels,
+      filterable: filterable,
+      themeDelete: themeDelete
+    })
+    return shell.summon("omarchy.image-picker", payload) ? "ok" : "unknown"
+  }
+
   ShellIpc {
     target: "image-selector"
 
@@ -1982,16 +2032,19 @@ ShellRoot {
                   doneFile: string,
                   showLabels: string,
                   filterable: string): string {
-      var payload = JSON.stringify({
-        imageDirs: imageDirs,
-        imageRows: Util.decodeBase64(imageRowsB64),
-        selectedImage: selectedImage,
-        selectionFile: selectionFile,
-        doneFile: doneFile,
-        showLabels: showLabels,
-        filterable: filterable
-      })
-      return shell.summon("omarchy.image-picker", payload) ? "ok" : "unknown"
+      return shell.openImageSelector(imageDirs, imageRowsB64, selectedImage, selectionFile, doneFile,
+                                     showLabels, filterable, false)
+    }
+
+    function openForThemeDeletion(imageDirs: string,
+                                  imageRowsB64: string,
+                                  selectedImage: string,
+                                  selectionFile: string,
+                                  doneFile: string,
+                                  showLabels: string,
+                                  filterable: string): string {
+      return shell.openImageSelector(imageDirs, imageRowsB64, selectedImage, selectionFile, doneFile,
+                                     showLabels, filterable, true)
     }
 
     function preload(imageRowsB64: string,
@@ -2237,6 +2290,10 @@ ShellRoot {
 
     function hide(id: string): void {
       shell.hide(id)
+    }
+
+    function hideAll(): void {
+      shell.hideAll()
     }
 
     function toggle(id: string, payloadJson: string): void {
