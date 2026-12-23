@@ -92,31 +92,16 @@ for policy_dir in "${POLICY_DIRS[@]}"; do
   [[ -d $policy_dir && ! -L $policy_dir ]] || continue
 
   dest=$policy_dir/color.json
-  # Stage a hidden sibling of color.json and finish with rename(2), so a
-  # browser reading the policy during a theme switch sees the old file or the
-  # new one, never an absent one and never a half-written one. install(1)
-  # cannot do this: it unlinks the destination before recreating it, and it
-  # copies into place rather than renaming.
-  #
-  # The sibling has to be in this directory and not merely on the same
-  # filesystem. rename(2) fails across two mount points even where the same
-  # filesystem is behind both, so a stage anywhere else -- $TMPDIR, or a parent
-  # that is itself a bind mount -- turns the swap back into a copy. Inside this
-  # directory there is nothing to detect and nothing to get wrong.
-  #
-  # The browser enumerates every file in $policy_dir, dotfiles included, so a
-  # stage here is briefly visible to it. That is bounded twice over: the content
-  # is complete before the rename, and ConfigDirPolicyLoader skips a file it
-  # cannot parse rather than applying it. A stage left behind by something the
-  # EXIT trap cannot catch cannot win either, since the provider gives priority
-  # to the last file in lexicographic order and this name sorts before
-  # color.json.
+  # Stage a hidden sibling in $policy_dir and swap it in with rename(2) so
+  # readers never see an absent or partial color.json (install(1) unlinks
+  # first). Staying in $policy_dir avoids EXDEV even under bind mounts; a
+  # stage left behind is ignored if unparseable and loses to color.json in
+  # Chromium's lexicographic merge order.
   staged=$(mktemp "${policy_dir}/.${dest##*/}.omarchy.XXXXXX") || {
     failed=1
     continue
   }
-  # Root-owned already: the privileged half of this script is what created it,
-  # which is all install(1)'s -o root -g root was ever asserting here.
+  # Root already owns the stage created by the privileged half of this script.
   if ! printf '{"BrowserThemeColor": "#%s", "BrowserColorScheme": "device"}\n' "$color" >"$staged" ||
     ! chmod 0644 "$staged"; then
     rm -f "$staged"
@@ -136,9 +121,7 @@ for policy_dir in "${POLICY_DIRS[@]}"; do
     fi
   fi
 
-  # -T so a planted color.json directory is a destination to replace rather
-  # than a directory to move the staged file into. -f because this script can
-  # run from a terminal, where overwriting a file would otherwise ask first.
+  # -T replaces a planted color.json directory; -f avoids prompting on a tty.
   if ! mv -Tf -- "$staged" "$dest"; then
     rm -f "$staged"
     staged=""

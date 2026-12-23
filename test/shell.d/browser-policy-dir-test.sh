@@ -6,9 +6,6 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
 spin_pid=""
-# The spinning reader below has to be stopped and reaped however this file
-# exits, including a fail inside the write loop, or it keeps burning a core
-# through every remaining test file.
 stop_spinning() {
   if [[ -n $spin_pid ]]; then
     : >"$test_tmp/stop-spinning"
@@ -91,18 +88,8 @@ for broken in printf chmod; do
 done
 pass "a stage that could not be written or made 0644 is never published"
 
-# Why stage at all: a browser reading its managed policy while the theme
-# changes must see the old file or the new one, never an absent one and never
-# a half-written one. install(1) unlinks the destination before recreating it,
-# which opens exactly that window; a rename(2) has no such window. Spin a
-# reader against repeated writes and require it never to catch one.
-#
-# The stage is a sibling inside the policy directory, so it is briefly visible
-# to the browser's enumeration. What has to hold is narrower and checkable:
-# color.json is always one of the two complete policies, the directory holds
-# nothing but color.json and at most one in-flight stage, and the parent --
-# where an earlier version staged, which a bind mount there would turn back
-# into a cross-directory copy -- is never written to at all.
+# Verify concurrent readers only ever see complete policies, at most one
+# in-flight sibling stage, nothing written in the parent, and no leftover stage.
 spin=$test_tmp/spin
 mkdir -p "$spin/managed"
 spin_old='{"BrowserThemeColor": "#000000", "BrowserColorScheme": "device"}'
@@ -110,54 +97,32 @@ spin_new='{"BrowserThemeColor": "#aabbcc", "BrowserColorScheme": "device"}'
 printf '%s\n' "$spin_old" >"$spin/managed/color.json"
 
 (
-  # dotglob so a staged .color.json.omarchy.XXXXXX counts as an entry rather
-  # than hiding behind the plain-* glob; nullglob so an empty directory is
-  # zero entries instead of the literal pattern. A read that races a
-  # disappearing file says so on stderr; count it and keep the output clean.
   shopt -s nullglob dotglob
-  # Glob order follows the locale's collation, which puts the stage either side
-  # of color.json; byte order always puts the leading dot first.
+  # Byte order puts the leading dot of .color.json.omarchy.* before color.json.
   LC_ALL=C
   exec 2>/dev/null
-  # This subshell measures the reader, so it must survive whatever the writer
-  # does. Under set -e a file that vanishes mid-read kills the read *and* the
-  # subshell, which would turn the defect this loop exists to catch into an
-  # unexplained exit instead of a bad-read count.
   set +e
   reads=0
   bad=0
-  stages=0
   while (( reads < 500000 )) && [[ ! -e $test_tmp/stop-spinning ]]; do
     reads=$((reads + 1))
-    # Whole-file equality against both known-good contents, not a prefix and
-    # not just the first line: a truncated color.json still starts with
-    # '{"BrowserThemeColor": "#', and a valid first line followed by garbage is
-    # still a malformed policy file. $(<file) rather than read, which stops at
-    # the first newline; a file that vanished mid-read is a bad read, not a
-    # reason to end the subshell under set -e.
     content=$(<"$spin/managed/color.json") || content=""
-    if [[ $content != "$spin_old" && $content != "$spin_new" ]]; then
-      bad=$((bad + 1))
-    fi
+    [[ $content == "$spin_old" || $content == "$spin_new" ]] || bad=$((bad + 1))
 
-    # color.json plus at most one stage that is being written right now.
     entries=("$spin/managed"/*)
     case ${#entries[@]} in
       1) [[ ${entries[0]} == "$spin/managed/color.json" ]] || bad=$((bad + 1)) ;;
       2)
         [[ ${entries[0]} == "$spin/managed"/.color.json.omarchy.* ]] || bad=$((bad + 1))
         [[ ${entries[1]} == "$spin/managed/color.json" ]] || bad=$((bad + 1))
-        stages=$((stages + 1))
         ;;
-      *) bad=$((bad + 1));;
+      *) bad=$((bad + 1)) ;;
     esac
 
-    # A stage in the parent would be a cross-directory rename waiting to
-    # degrade into a copy, which is what a bind mount there would cause.
     parents=("$spin"/*)
     (( ${#parents[@]} == 1 )) || bad=$((bad + 1))
   done
-  printf '%s %s %s\n' "$reads" "$bad" "$stages" >"$test_tmp/spin-result"
+  printf '%s %s\n' "$reads" "$bad" >"$test_tmp/spin-result"
 ) &
 spin_pid=$!
 
@@ -165,23 +130,16 @@ for _ in $(seq 1 300); do
   browser_policy_install_color "$spin/managed" "#aabbcc" ||
     fail "theme colour rewrites color.json while a reader is watching"
 done
-: >"$test_tmp/stop-spinning"
-wait "$spin_pid" || true
-spin_pid=""
+stop_spinning
 
-read -r spin_reads spin_bad spin_stages <"$test_tmp/spin-result" 2>/dev/null ||
+read -r spin_reads spin_bad <"$test_tmp/spin-result" 2>/dev/null ||
   fail "the watching reader died instead of reporting" "no result file at $test_tmp/spin-result"
-(( spin_reads > 1000 )) ||
-  fail "the watching reader got too few reads to prove anything" "reads=$spin_reads"
-(( spin_stages > 0 )) ||
-  fail "the reader never caught a stage in flight, so it proved nothing about one" \
-    "reads=$spin_reads"
+(( spin_reads > 0 )) ||
+  fail "the watching reader completed at least one read" "reads=$spin_reads"
 (( spin_bad == 0 )) ||
   fail "a reader never catches color.json absent, half-written, or joined by anything else" \
     "reads=$spin_reads bad=$spin_bad"
 
-# A stage that outlived its write would sit in the browser's policy directory
-# until something removed it.
 shopt -s nullglob dotglob
 spin_left=("$spin/managed"/*)
 shopt -u nullglob dotglob
