@@ -360,3 +360,10 @@ TEST_NMCLI_PORTAL_CHECKS=0 OMARCHY_CAPTIVE_PORTAL_MIN_AUTO_CLOSE=10 \
 grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" || fail "restores Tailscale when closed during grace period" "$(<"$stage/log")"
 ! grep -qF "$close" "$stage/log" || fail "does not dispatch window close when user closes during grace period" "$(<"$stage/log")"
 pass "restores Tailscale without auto-closing when the user closes during the grace period"
+
+# Once a non-full state has been observed, transitioning to full closes
+# immediately without waiting for the grace period.
+TEST_NMCLI_PORTAL_CHECKS=1 OMARCHY_CAPTIVE_PORTAL_MIN_AUTO_CLOSE=60 run_portal '{"ExitNodeStatus":null}'
+portal_opened && grep -qF "$close" "$stage/log" || fail "closes immediately after portal transitions to full" "$(<"$stage/log")"
+[[ $(<"$stage/count") == 2 ]] || fail "stops on the first full check after seeing portal" "$(<"$stage/count")"
+pass "closes immediately once connectivity transitions from portal to full"
