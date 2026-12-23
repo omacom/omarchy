@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# omarchy:summary=Detect whether a Mac's display firmware maps sRGB into the built-in panel's gamut itself.
+
+# From firmware 27 on, the display driver hands the built-in panel's picture to
+# the display firmware as sRGB, as macOS does, and the firmware maps it into
+# the panel's gamut. The driver's fw27_panel_p3_passthrough option turns that
+# off. Unprivileged tests fake both with the fixture roots omarchy-hw-platform
+# reads; root reads only the live ones.
+device_tree=/proc/device-tree
+sys=/sys
+if (( EUID != 0 )); then
+  [[ -z ${OMARCHY_PROC_ROOT:-} ]] || device_tree=$OMARCHY_PROC_ROOT/device-tree
+  [[ -z ${OMARCHY_SYS_ROOT:-} ]] || sys=$OMARCHY_SYS_ROOT
+fi
+
+passthrough=$sys/module/appledrm/parameters/fw27_panel_p3_passthrough
+if [[ -r $passthrough && $(<"$passthrough") == "Y" ]]; then
+  exit 1
+fi
+
+# The version is a list of big-endian 32-bit numbers, major first.
+for version in "$device_tree"/soc*/dcp@*/apple,firmware-compat; do
+  [[ -r $version ]] || continue
+  read -r a b c d < <(od -An -tu1 -N4 "$version")
+  if (( (a << 24 | b << 16 | c << 8 | d) >= 27 )); then
+    exit 0
+  fi
+done
+
+exit 1

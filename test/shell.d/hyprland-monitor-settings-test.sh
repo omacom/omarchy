@@ -156,7 +156,10 @@ pass "monitor settings leave monitors.lua alone until something is saved"
 # trims the description a rule matches.
 wide_gamut='
 o.shell_quote = function(value) return value end
-o.shell_succeeds = function() return apple end
+o.shell_succeeds = function(command)
+  if command:find("omarchy-hw-apple-panel-maps-srgb", 1, true) then return maps_srgb end
+  return apple
+end
 package.loaded["default.hypr.wide-gamut"] = nil
 require("default.hypr.wide-gamut")
 function rule_for(name, description)
@@ -202,6 +205,25 @@ check(rule_for("DP-5", "Apple Computer Inc Studio XDR 0x1234").cm == "edid" and 
 check(rule_for("DP-2", lg).cm ~= "edid", "leaves another monitor on sRGB")
 ' || fail "Apple displays get EDID color, other monitors keep sRGB"
 pass "Apple displays get EDID color, other monitors keep sRGB"
+
+# Display firmware 27 maps sRGB into the built-in panel's gamut itself, so the
+# panel stays on sRGB there, whichever rule it gets and whenever it arrives.
+# External Apple displays aren't mapped, and a cm of the user's still wins.
+run_lua "apple, maps_srgb = true, true $wide_gamut"'
+plug("DP-2", "", { description = xdr })
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+check(rule_for("eDP-1", panel).cm == "srgb" and rule_for("eDP-1", panel).supports_wide_color == 0, "leaves the panel on sRGB")
+check(rule_for("DP-2", xdr).cm == "edid", "still gives a Pro Display XDR EDID color")
+hl.monitor({ output = "eDP-1", scale = 2 })
+check(rule_for("eDP-1", panel).cm == "srgb" and rule_for("eDP-1", panel).scale == 2, "leaves the panel port rule on sRGB")
+hl.monitor({ output = "desc:Apple Computer Inc Apple Panel", scale = 1.5 })
+check(rule_for("eDP-1", panel).cm == "srgb" and rule_for("eDP-1", panel).scale == 1.5, "leaves a description rule for the panel on sRGB")
+handlers["monitor.added"]({ name = "eDP-1", description = panel })
+check(rule_for("eDP-1", panel).cm == "srgb", "leaves the panel on sRGB when it arrives")
+hl.monitor({ output = "eDP-1", cm = "edid" })
+check(rule_for("eDP-1", panel).cm == "edid", "keeps a color choice of its own")
+' || fail "a built-in panel its firmware maps stays on sRGB"
+pass "a built-in panel its firmware maps stays on sRGB"
 
 # The panel's port-named rules carry no cm: they get EDID color only on an
 # Apple display, and keep a cm chosen in monitors.lua for the description or
