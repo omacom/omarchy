@@ -22,7 +22,7 @@ cat >"$tmpdir/fake.lua" <<'LUA'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 
 -- Neighbours map a monitor to the one in each direction, l, r, u or d.
-world = { monitors = {}, workspaces = {}, windows = {}, neighbours = {}, focused = nil, active_window = nil, swaps = 0, handlers = {}, timers = {}, calls = 0 }
+world = { monitors = {}, workspaces = {}, windows = {}, neighbours = {}, config = {}, focused = nil, active_window = nil, swaps = 0, window_moves = 0, handlers = {}, timers = {}, calls = 0 }
 
 o = {
   bind_expressions = {},
@@ -135,6 +135,20 @@ end
 
 hl = {
   on = function(name, handler) world.handlers[name] = handler end,
+  get_config = function(key) return world.config[key] end,
+  config = function(spec)
+    local function merge(prefix, tbl)
+      for key, value in pairs(tbl) do
+        local full = prefix == "" and key or (prefix .. "." .. key)
+        if type(value) == "table" then
+          merge(full, value)
+        else
+          world.config[full] = value
+        end
+      end
+    end
+    merge("", spec)
+  end,
   dispatch = function(dispatcher)
     world.calls = world.calls + 1
     return dispatcher()
@@ -252,7 +266,33 @@ hl = {
             return
           end
           local workspace = resolve(tonumber(spec.workspace))
-          world.windows[spec.window:match("^address:(.+)$")].workspace = workspace.id
+          local address = spec.window:match("^address:(.+)$")
+          local moving = world.windows[address]
+          world.window_moves = world.window_moves + 1
+          -- Moving any member of a group moves the whole group together; with
+          -- group.group_on_movetoworkspace enabled, Hyprland merges incoming
+          -- windows into an existing group on the destination workspace.
+          local target_group = nil
+          if world.config["group.group_on_movetoworkspace"] then
+            for _, other in pairs(world.windows) do
+              if other.workspace == workspace.id and other.group then
+                target_group = other.group
+                break
+              end
+            end
+          end
+          local source_group = moving.group
+          if source_group then
+            for _, other in pairs(world.windows) do
+              if other.group == source_group then
+                other.workspace = workspace.id
+                if target_group then other.group = target_group end
+              end
+            end
+          else
+            moving.workspace = workspace.id
+            if target_group then moving.group = target_group end
+          end
           if spec.follow then
             activate(workspace)
             world.focused = workspace.monitor
@@ -300,9 +340,18 @@ function unplug(name)
   if world.focused == name then world.focused = world.monitors[1].name end
 end
 
-function window(address, id)
+function window(address, id, group)
   if not workspace_numbered(id) then create(id, world.focused) end
-  world.windows[address] = { workspace = id }
+  world.windows[address] = { workspace = id, group = group }
+end
+
+function group_members(group)
+  local members = {}
+  for address, win in pairs(world.windows) do
+    if win.group == group then members[#members + 1] = address end
+  end
+  table.sort(members)
+  return table.concat(members, ",")
 end
 
 function persistent(id, monitor)
@@ -852,3 +901,113 @@ check(world.focused == "DP-3" and shows("DP-3") == 12 and on(2) == nil,
   "focus followed the workspace onto 12 and the old empty workspace vanished")
 ' || fail "empty persistent targets on another monitor and manual moves land cleanly"
 pass "empty persistent targets on another monitor and manual moves land cleanly"
+
+run_lua temporary_placeholder_groups '
+world.config["group.group_on_movetoworkspace"] = true
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.focused = "DP-1"
+window("0xb", 11, "g1")
+window("0xc", 11, "g1")
+window("0xd", 11)
+window("0xe", 12, "g2")
+window("0xf", 12, "g2")
+window("0x10", 12)
+world.focused = "eDP-1"
+world.active_window = "0xa"
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+
+-- DP-3 returns parked on temporary empty 11, while eDP-1 is focused on
+-- temporary empty 12: both placeholders must be vacated so whole-workspace
+-- change_id runs and preserves groups without individual window moves.
+hl.dispatch(hl.dsp.focus({ workspace = "12" }))
+plug("DP-3", 3, "LG", 11)
+world.window_moves = 0
+world.handlers["monitor.added"]({ name = "DP-3" })
+check(world.window_moves == 0, "temporary placeholders used whole-workspace renumbering, not " .. world.window_moves .. " window moves")
+check(world.windows["0xb"].workspace == 11 and world.windows["0xc"].workspace == 11 and world.windows["0xd"].workspace == 11,
+  "workspace 11 returned to 11")
+check(world.windows["0xe"].workspace == 12 and world.windows["0xf"].workspace == 12 and world.windows["0x10"].workspace == 12,
+  "workspace 12 returned to 12")
+check(group_members("g1") == "0xb,0xc" and world.windows["0xd"].group == nil,
+  "standalone terminal stayed outside g1 on temporary 11 (g1=" .. group_members("g1") .. ", 0xd=" .. tostring(world.windows["0xd"].group) .. ")")
+check(group_members("g2") == "0xe,0xf" and world.windows["0x10"].group == nil,
+  "standalone terminal stayed outside g2 on temporary 12 (g2=" .. group_members("g2") .. ", 0x10=" .. tostring(world.windows["0x10"].group) .. ")")
+check(shows("DP-3") == 11 and shows("eDP-1") == 1 and world.active_window == "0xa",
+  "monitors and focus stayed on 11 and 1")
+check(on(2) == nil and on(3) == nil, "no merged workspaces were left behind")
+
+-- Second cycle: only workspace 12 returns while eDP-1 is focused on temporary
+-- empty 12 and DP-4 already shows non-empty 11. Moving 12 off focused eDP-1
+-- activates it on DP-4, so vacate must switch DP-4 to the returning workspace,
+-- renumber whole-workspace, and restore DP-4 back to 11.
+world.windows["0xb"] = nil
+world.windows["0xc"] = nil
+world.windows["0xd"] = nil
+unplug("DP-3")
+world.handlers["monitor.removed"]({ name = "DP-3" })
+fire_timers()
+hl.dispatch(hl.dsp.focus({ workspace = "12" }))
+plug("DP-4", 4, "LG", 11)
+window("0x9", 11)
+world.window_moves = 0
+world.handlers["monitor.added"]({ name = "DP-4" })
+check(world.window_moves == 0, "vacating a focused placeholder on another monitor used renumber, not " .. world.window_moves .. " window moves")
+check(world.windows["0xe"].workspace == 12 and world.windows["0xf"].workspace == 12 and world.windows["0x10"].workspace == 12,
+  "workspace 12 returned to 12")
+check(group_members("g2") == "0xe,0xf" and world.windows["0x10"].group == nil,
+  "groups on 12 stayed intact after vacating a focused away placeholder")
+check(shows("DP-4") == 11 and shows("eDP-1") == 1,
+  "DP-4 kept showing 11 instead of jumping to 12, and eDP-1 returned to 1")
+' || fail "restoring into temporary empty placeholders preserves window groups via renumber"
+pass "restoring into temporary empty placeholders preserves window groups via renumber"
+
+run_lua persistent_groups '
+world.config["group.group_on_movetoworkspace"] = true
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.focused = "DP-1"
+window("0xb", 11, "g1")
+window("0xc", 11, "g1")
+window("0xd", 11)
+window("0xe", 11, "g2")
+window("0xf", 11, "g2")
+world.focused = "eDP-1"
+world.active_window = "0xa"
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+
+plug("DP-3", 3, "LG", 11)
+persistent(11, "DP-3")
+persistent(12, "DP-3")
+persistent(13, "DP-3")
+persistent(14, "DP-3")
+world.handlers["monitor.added"]({ name = "DP-3" })
+check(world.windows["0xb"].workspace == 11 and world.windows["0xd"].workspace == 11 and world.windows["0xe"].workspace == 11,
+  "all windows returned to persistent 11")
+check(hl.get_workspace(11).is_persistent, "persistent 11 stayed persistent")
+check(group_members("g1") == "0xb,0xc",
+  "first group stayed intact: " .. group_members("g1"))
+check(group_members("g2") == "0xe,0xf",
+  "second group stayed distinct from g1: " .. group_members("g2"))
+check(world.windows["0xd"].group == nil,
+  "standalone window was not added to a group: " .. tostring(world.windows["0xd"].group))
+check(hl.get_config("group.group_on_movetoworkspace") == true,
+  "group.group_on_movetoworkspace was restored to true")
+check(shows("DP-3") == 11 and shows("eDP-1") == 1 and world.active_window == "0xa" and on(2) == nil,
+  "monitors, focus, and cleanup stayed clean")
+' || fail "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"
+pass "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"

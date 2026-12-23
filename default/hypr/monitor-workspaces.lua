@@ -374,12 +374,15 @@ local function reclaim(monitor, id)
   end
 end
 
--- Move a workspace onto an id. Renumbers directly when the id is free; when an
--- empty workspace already holds it (such as a persistent workspace rule or a
--- placeholder Hyprland opened on connect), moves the windows into it because
--- Hyprland's changeworkspaceid rejects an existing id and refuses to renumber a
--- persistent workspace. Returns false when the target holds windows or another
--- pending merged workspace.
+-- Move a workspace onto an id. Renumbers directly when the id is free; when a
+-- temporary empty workspace holds it (such as a placeholder Hyprland opened on
+-- connect), vacates the placeholder so whole-workspace renumbering still runs
+-- and preserves window groups and layout natively. When an empty persistent
+-- workspace holds it, moves windows into it instead (temporarily suspending
+-- group_on_movetoworkspace so standalone windows and separate groups stay
+-- distinct) because Hyprland refuses to renumber or overwrite a persistent
+-- workspace. Returns false when the target holds windows or another pending
+-- merged workspace.
 local function relocate(workspace, id, monitor)
   local old = workspace.id
   if old == id then
@@ -397,27 +400,58 @@ local function relocate(workspace, id, monitor)
   end
 
   local dest = monitor or workspace.monitor
-  local was_active = dest and dest.active_workspace and dest.active_workspace.id == old
+  local prev_active = dest and dest.active_workspace and dest.active_workspace.id
+  local was_active = prev_active == old
 
   if dest and (not target.monitor or target.monitor.name ~= dest.name) then
     hl.dispatch(hl.dsp.workspace.move({ workspace = tostring(id), monitor = dest.name }))
     target = hl.get_workspace(id)
-    if not target then
-      if hl.get_workspace(old) then
-        renumber(workspace, id)
-      end
-      return true
-    end
   end
 
-  for _, window in ipairs(hl.get_workspace_windows(tostring(old))) do
-    if not window.workspace or window.workspace.id ~= id then
-      hl.dispatch(hl.dsp.window.move({
-        workspace = tostring(id),
-        follow = false,
-        window = "address:" .. window.address,
-      }))
+  if target and not target.is_persistent and dest and dest.active_workspace and dest.active_workspace.id == id
+    and workspace.monitor and workspace.monitor.name == dest.name then
+    hl.dispatch(hl.dsp.focus({ workspace = tostring(old) }))
+    target = hl.get_workspace(id)
+  end
+
+  if not target then
+    local current_workspace = hl.get_workspace(old)
+    if current_workspace then
+      renumber(current_workspace, id)
     end
+    if prev_active and prev_active ~= id and prev_active ~= old then
+      local previous = hl.get_workspace(prev_active)
+      if previous and previous.monitor and previous.monitor.name == dest.name
+        and dest.active_workspace and dest.active_workspace.id ~= prev_active then
+        hl.dispatch(hl.dsp.focus({ workspace = tostring(prev_active) }))
+      end
+    end
+    return true
+  end
+
+  local group_on_move = hl.get_config("group.group_on_movetoworkspace") == true
+  if group_on_move then
+    hl.config({ group = { group_on_movetoworkspace = false } })
+  end
+
+  local ok, err = pcall(function()
+    for _, window in ipairs(hl.get_workspace_windows(tostring(old))) do
+      if not window.workspace or window.workspace.id ~= id then
+        hl.dispatch(hl.dsp.window.move({
+          workspace = tostring(id),
+          follow = false,
+          window = "address:" .. window.address,
+        }))
+      end
+    end
+  end)
+
+  if group_on_move then
+    hl.config({ group = { group_on_movetoworkspace = true } })
+  end
+
+  if not ok then
+    error(err, 0)
   end
 
   carry_merged(old, id)
