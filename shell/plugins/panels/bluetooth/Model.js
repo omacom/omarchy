@@ -204,6 +204,12 @@ function adapterIcon(adapter, connectedCount) {
   return "󰂯"
 }
 
+function heroStatusKey(adapter) {
+  if (!adapter) return "bluetooth.noAdapter"
+  if (!adapter.enabled) return "bluetooth.turnedOff"
+  return ""
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     deviceLabel: deviceLabel,
@@ -225,6 +231,7 @@ if (typeof module !== "undefined") {
     withPendingAction: withPendingAction,
     visibleSections: visibleSections,
     sectionDevices: sectionDevices,
-    adapterIcon: adapterIcon
+    adapterIcon: adapterIcon,
+    heroStatusKey: heroStatusKey
   }
 }
