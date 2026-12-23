@@ -83,6 +83,10 @@ ShellRoot {
       service.fingerprintLastNudgeMs = 0
       service.nudgeFingerprint()
       check(recheck.running && recheck.interval === 250, "input accelerates a negative probe recheck")
+      service.lockRequested = false
+      service.applyFingerprintProbe("no")
+      check(!service.fingerprintConfigured && !recheck.running, "definitive no while unlocked stops recheck")
+      service.lockRequested = true
 
       service.fingerprintConfigured = true
       service.fingerprintAuthenticating = true
