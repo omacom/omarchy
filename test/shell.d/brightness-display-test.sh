@@ -378,3 +378,10 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+# on --force bypasses the dpmsStatus guard so a stale true status still enables DPMS.
+grep -Fq 'if [[ ${2:-} != "--force" ]]; then' "$ROOT/bin/omarchy-brightness-display" ||
+  fail "omarchy-brightness-display on --force bypasses the dpmsStatus guard"
+grep -Fq 'resumeWakeTimer.restart()' "$ROOT/shell/plugins/lock/Service.qml" ||
+  fail "lock Service.qml defers post-resume wake with resumeWakeTimer"
+pass "supports forced DPMS wake and defers post-resume lock wake"
