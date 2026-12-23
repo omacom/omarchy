@@ -8,6 +8,12 @@ Themes have a set of background images that you can pick between using `Super + 
 
 You can find even more themes on [the extra themes page](https://omarchy.org/themes/) or even [make your own theme](43-making-your-own-theme.md).
 
+### The theme marketplace
+
+_Install > Style > Theme_ (or `omarchy theme browse`) opens the theme marketplace: community themes with a preview, their palette and wallpapers. Type to search by name, artist, tag or color, and press `Enter` to install the one you picked and switch to it. A bell in the toolbar shows when themes you installed there have an update.
+
+Press `Ctrl + D` to bookmark a theme for later, and `Ctrl + F` to follow its artist. Turn on alerts under _Following_ to get a notification when an artist you follow publishes a new theme.
+
 ### App icons
 
 The icons in the app launcher and dock are drawn in the colors of your theme, so they change along with it. They come from an icon set, which you pick separately from the theme under _Appearance > Icons_, from previews of each set, the same way you pick a theme:

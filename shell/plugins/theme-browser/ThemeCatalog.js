@@ -1,12 +1,14 @@
 // Pure logic for the theme browser: what a catalog entry looks like once
 // parsed, and which entries a set of filters leaves on screen. Kept out of the
-// QML so test/shell.d/theme-browser-test.sh can load it in Node.
+// QML so tests/catalog.test.js can load it in Node.
 
-var NEW_WINDOW_DAYS = 14
+var NEW_WINDOW_DAYS = 7
 
 // A theme name is about to be handed to omarchy-theme-install on a command
 // line, so the catalog is held to the same characters that command accepts.
 var THEME_NAME = /^[a-z0-9_][a-z0-9._+-]*$/
+
+var HUES = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"]
 
 // Independent toggles, mirroring the flags omarchy-theme-browse takes. Dark and
 // light contradict, so turning one on turns the other off.
@@ -14,9 +16,10 @@ var TOGGLES = [
   { key: "dark" },
   { key: "light" },
   { key: "featured" },
-  { key: "onlyNew" },
   { key: "installed" },
-  { key: "video" }
+  { key: "video" },
+  { key: "bookmarks" },
+  { key: "following" }
 ]
 
 // tr is an optional translate(key, english) from the QML side (I18n.t) and
@@ -34,11 +37,29 @@ function toggleLabel(key, tr) {
   if (key === "onlyNew") return t("themeBrowser.filterNew", "New")
   if (key === "installed") return t("themeBrowser.installed", "Installed")
   if (key === "video") return t("themeBrowser.filterVideo", "Video")
+  if (key === "bookmarks") return t("themeBrowser.filterBookmarks", "Bookmarks")
+  if (key === "following") return t("themeBrowser.filterFollowing", "Following")
   return key
 }
 
+// A hue as the reader's language names it; one the list does not know stands as
+// the catalog wrote it.
+function hueLabel(hue, tr) {
+  var t = translator(tr)
+  if (hue === "red") return t("themeBrowser.hueRed", "Red")
+  if (hue === "orange") return t("themeBrowser.hueOrange", "Orange")
+  if (hue === "yellow") return t("themeBrowser.hueYellow", "Yellow")
+  if (hue === "green") return t("themeBrowser.hueGreen", "Green")
+  if (hue === "teal") return t("themeBrowser.hueTeal", "Teal")
+  if (hue === "blue") return t("themeBrowser.hueBlue", "Blue")
+  if (hue === "purple") return t("themeBrowser.huePurple", "Purple")
+  if (hue === "pink") return t("themeBrowser.huePink", "Pink")
+  if (hue === "gray") return t("themeBrowser.hueGray", "Gray")
+  return String(hue || "")
+}
+
 function emptyFilters() {
-  return { search: "", hue: "", collection: "", dark: false, light: false, featured: false, onlyNew: false, installed: false, video: false }
+  return { search: "", hue: "", collection: "", dark: false, light: false, featured: false, onlyNew: false, installed: false, video: false, bookmarks: false, following: false }
 }
 
 function filtersFromPayload(payload) {
@@ -54,6 +75,8 @@ function filtersFromPayload(payload) {
   f.onlyNew = payload.onlyNew === true
   f.installed = payload.installed === true
   f.video = payload.video === true
+  f.bookmarks = payload.bookmarks === true
+  f.following = payload.following === true
   return f
 }
 
@@ -72,6 +95,8 @@ function activeCount(filters) {
   for (var i = 0; i < TOGGLES.length; i++) {
     if (filters[TOGGLES[i].key]) n++
   }
+  // No button turns these on, but a payload can.
+  if (filters.onlyNew) n++
   if (filters.hue) n++
   if (filters.collection) n++
   return n
@@ -114,6 +139,10 @@ function parseCatalog(raw) {
       tags: tagsOf(t.tags),
       generation: String(t.generation || ""),
       stars: Number(t.stars || 0),
+      installs: 0,
+      weekInstalls: 0,
+      monthInstalls: 0,
+      archived: t.archived === true,
       addedAt: String(t.added_at || ""),
       commit: String(t.commit || ""),
       featured: t.featured === true,
@@ -129,7 +158,8 @@ function parseCatalog(raw) {
     }
     entry.haystack = haystackOf(entry)
     entry.prose = proseOf(entry.description)
-    entry.accentLab = parseHex(entry.accent) ? toLab(parseHex(entry.accent)) : null
+    var accentHex = parseHex(entry.accent)
+    entry.accentLab = accentHex ? toLab(accentHex) : null
     out.push(entry)
   }
 
@@ -207,17 +237,17 @@ function nextCollection(collections, slug, delta) {
   return slugs[(at + delta + slugs.length) % slugs.length]
 }
 
-// ---------------------------------------------------------------- colours
+// ---------------------------------------------------------------- colors
 //
-// A search can carry a colour: "#ff8800" or "#f80" finds the themes with a
-// colour near it, closest first, and a colour's name finds the themes of that
+// A search can carry a color: "#ff8800" or "#f80" finds the themes with a
+// color near it, closest first, and a color's name finds the themes of that
 // hue. Nearness is measured in OKLab, where equal distances look about equally
-// different, against the theme's accent: the one colour that is the theme's
+// different, against the theme's accent: the one color that is the theme's
 // own, where the rest of a palette holds a red, a green and a blue whatever
-// the theme looks like. Every theme this finds, themes.omarchy.org's colour
+// the theme looks like. Every theme this finds, themes.omarchy.org's color
 // search finds too, in the same order; the site finds some more besides.
 
-// How far an accent may sit from the colour asked for and still count.
+// How far an accent may sit from the color asked for and still count.
 var COLOR_REACH = 0.08
 
 // Names people type for the hues the catalog sorts themes into.
@@ -268,8 +298,8 @@ function colorDistance(theme, lab) {
   return Math.sqrt(dl * dl + da * da + db * db)
 }
 
-// What was typed, taken apart: the words to look for and the colour, if any.
-// A word that starts with # is a colour or the start of one, never text, so a
+// What was typed, taken apart: the words to look for and the color, if any.
+// A word that starts with # is a color or the start of one, never text, so a
 // half-typed "#ff8" narrows nothing rather than emptying the grid.
 function parseSearch(search) {
   var parts = String(search || "").trim().toLowerCase().split(/\s+/)
@@ -289,7 +319,7 @@ function parseSearch(search) {
   return { words: words, color: color }
 }
 
-// The colour a search asks for, as "#rrggbb", or "" when it asks for none.
+// The color a search asks for, as "#rrggbb", or "" when it asks for none.
 function searchColor(search) {
   return parseSearch(search).color
 }
@@ -318,10 +348,14 @@ function paletteOf(colors) {
   return out
 }
 
+function newCutoff(today) {
+  var cutoff = new Date((today || new Date()).getTime() - NEW_WINDOW_DAYS * 86400000)
+  return cutoff.toISOString().slice(0, 10)
+}
+
 function isNew(theme, today) {
   if (!theme.addedAt) return false
-  var cutoff = new Date((today || new Date()).getTime() - NEW_WINDOW_DAYS * 86400000)
-  return theme.addedAt >= cutoff.toISOString().slice(0, 10)
+  return theme.addedAt >= newCutoff(today)
 }
 
 // A refresh is judged by whether the registry's build stamp moved, not by
@@ -366,23 +400,70 @@ function passes(theme, filters, installed, today, members) {
   if (filters.installed && !installed[theme.name]) return false
   if (filters.onlyNew && !isNew(theme, today)) return false
   if (filters.video && !theme.hasVideo) return false
+  if (filters.bookmarks && !theme.bookmarked) return false
+  if (filters.following && !theme.followed) return false
   if (filters.hue && theme.hue !== filters.hue) return false
   return true
 }
 
+// Parse the optional install metrics JSON served by themes.omarchy.org/api/metrics.json.
+function parseMetrics(raw) {
+  var parsed = readCatalog(raw)
+  var rawThemes = parsed && typeof parsed.themes === "object" && parsed.themes ? parsed.themes : {}
+  var out = {}
+  var hasData = false
+  for (var slug in rawThemes) {
+    if (!Object.prototype.hasOwnProperty.call(rawThemes, slug)) continue
+    var m = rawThemes[slug]
+    if (!m || typeof m !== "object") continue
+    var total = Number(m.total || 0)
+    var week = Number(m.week || 0)
+    var month = Number(m.month || 0)
+    if (total > 0 || week > 0 || month > 0) hasData = true
+    out[slug] = { total: total, week: week, month: month }
+  }
+  return { themes: out, hasData: hasData }
+}
+
+// Overlay parsed install metrics onto a theme array without mutating inputs.
+function applyMetrics(themes, metricsMap) {
+  var map = metricsMap && typeof metricsMap === "object" ? metricsMap : {}
+  var out = []
+  for (var i = 0; i < themes.length; i++) {
+    var t = themes[i]
+    var m = map[t.name]
+    var copy = {}
+    for (var k in t) copy[k] = t[k]
+    copy.installs = m ? Number(m.total || 0) : 0
+    copy.weekInstalls = m ? Number(m.week || 0) : 0
+    copy.monthInstalls = m ? Number(m.month || 0) : 0
+    out.push(copy)
+  }
+  return out
+}
+
 // The orders the browser offers, in the order its sort control cycles them.
 var SORTS = ["stars", "newest", "name"]
+var METRIC_SORTS = ["trending", "installs"]
 
-function nextSort(sort) {
-  var i = SORTS.indexOf(sort)
-  return SORTS[(i + 1) % SORTS.length]
+function availableSorts(hasMetrics) {
+  return hasMetrics ? METRIC_SORTS.concat(SORTS) : SORTS.slice()
+}
+
+function nextSort(sort, list) {
+  var choices = Array.isArray(list) && list.length > 0 ? list : SORTS
+  var i = choices.indexOf(sort)
+  return choices[(i + 1) % choices.length]
 }
 
 function sortLabel(sort, tr) {
   var t = translator(tr)
+  if (sort === "trending") return t("themeBrowser.sortTrending", "Trending")
+  if (sort === "installs") return t("themeBrowser.sortInstalls", "Most installed")
   if (sort === "newest") return t("themeBrowser.sortNewest", "Newest")
   if (sort === "name") return t("themeBrowser.sortName", "A\u2013Z")
-  if (sort === "closest") return t("themeBrowser.sortClosest", "Closest colour")
+  if (sort === "closest") return t("themeBrowser.sortClosest", "Closest color")
+  if (sort === "curated") return t("themeBrowser.sortCurated", "Curators' order")
   return t("themeBrowser.sortStars", "Most starred")
 }
 
@@ -394,6 +475,21 @@ function byTitle(a, b) {
 
 // Most starred unless another order is asked for; ties fall back to the title.
 function compareFor(sort) {
+  if (sort === "trending") {
+    return function(a, b) {
+      return ((b.weekInstalls || 0) - (a.weekInstalls || 0))
+        || ((b.monthInstalls || 0) - (a.monthInstalls || 0))
+        || (b.stars - a.stars)
+        || byTitle(a, b)
+    }
+  }
+  if (sort === "installs") {
+    return function(a, b) {
+      return ((b.installs || 0) - (a.installs || 0))
+        || (b.stars - a.stars)
+        || byTitle(a, b)
+    }
+  }
   if (sort === "newest") return function(a, b) { return a.addedAt < b.addedAt ? 1 : a.addedAt > b.addedAt ? -1 : byTitle(a, b) }
   if (sort === "name") return byTitle
   return function(a, b) { return (b.stars - a.stars) || byTitle(a, b) }
@@ -422,7 +518,7 @@ function counts(themes, filters, installedNames, today, collections) {
   var installed = {}
   var memberOf = {}
   var list = installedNames || []
-  var out = { all: 0, dark: 0, light: 0, featured: 0, onlyNew: 0, installed: 0, video: 0, collections: { "": 0 } }
+  var out = { all: 0, dark: 0, light: 0, featured: 0, onlyNew: 0, installed: 0, video: 0, bookmarks: 0, following: 0, collections: { "": 0 } }
   var i, j
 
   for (i = 0; i < list.length; i++) installed[list[i]] = true
@@ -451,10 +547,16 @@ function counts(themes, filters, installedNames, today, collections) {
     var fresh = !filters.onlyNew || isFresh
     var inst = !filters.installed || isInstalled
     var coll = !current || slugs[current.slug] === true
-    var rest = !filters.video || t.hasVideo === true
+    var video = !filters.video || t.hasVideo === true
+    var bookmark = !filters.bookmarks || t.bookmarked
+    var following = !filters.following || t.followed
 
-    if (mode && feat && fresh && inst && coll && t.hasVideo === true) out.video++
-    if (!rest) continue
+    if (mode && feat && fresh && inst && coll) {
+      if (bookmark && following && t.hasVideo) out.video++
+      if (video && following && t.bookmarked) out.bookmarks++
+      if (video && bookmark && t.followed) out.following++
+    }
+    if (!video || !bookmark || !following) continue
 
     if (feat && fresh && inst && coll) {
       out.all++
@@ -512,7 +614,7 @@ function filterThemes(themes, filters, installedNames, today, sort, collections)
   var out = picked.themes
 
   if (picked.distances && (!sort || sort === "closest")) {
-    // A colour search reads closest first until another order is asked for.
+    // A color search reads closest first until another order is asked for.
     var distances = picked.distances
     out.sort(function(a, b) { return (distances[a.name] - distances[b.name]) || byTitle(a, b) })
   } else {
@@ -541,16 +643,164 @@ function humanBytes(bytes, fmt) {
   return (mb < 10 ? number(mb, 1) : number(Math.round(mb), 0)) + " MB"
 }
 
+// Why an action failed, in one line. The scripts say it on stdout, as "Error:"
+// or as an indented line under "Updating: <theme>"; git's progress is on stderr
+// and is no reason. A command that says neither is taken at its last word.
+function failureReason(stdout, stderr) {
+  var out = String(stdout || "").split("\n")
+  var err = String(stderr || "").split("\n")
+  var lines = out.concat(err)
+  var updating = ""
+  var updates = 0
+  var reason = ""
+  var i, m
+
+  for (i = 0; i < lines.length; i++) {
+    m = /^Error:\s*(.+)$/.exec(lines[i])
+    if (m) return m[1].trim()
+  }
+
+  for (i = 0; i < out.length; i++) {
+    m = /^Updating: (.+)$/.exec(out[i])
+    if (m) {
+      updates++
+      if (!reason) updating = m[1].trim()
+    } else if (!reason && /^\s+(could not|the marketplace lists) /.test(out[i])) {
+      reason = out[i].trim()
+    }
+  }
+  if (reason) return updates > 1 ? updating + ": " + reason : reason
+
+  for (i = err.length - 1; i >= 0; i--) {
+    var line = err[i].trim()
+    if (line && line.indexOf("Cloning into ") !== 0) return line
+  }
+  return ""
+}
+
+// Single-pass query used by the QML browser: computes filtered & sorted themes,
+// toggle/collection counts, and outdated/update count in one walk.
+function query(themes, filters, installedNames, today, sort, collections, outdatedNames) {
+  var q = parseSearch(filters.search)
+  var lab = q.color ? toLab(q.color) : null
+  var offered = collections || []
+  var current = filters.collection ? collectionBySlug(offered, filters.collection) : null
+  var cutoff = newCutoff(today)
+  var installed = {}
+  var outdated = {}
+  var memberOf = {}
+  var members = null
+  var distances = {}
+  var countsOut = { all: 0, dark: 0, light: 0, featured: 0, onlyNew: 0, installed: 0, video: 0, bookmarks: 0, following: 0, collections: { "": 0 } }
+  var updatesCount = 0
+  var out = []
+  var list = installedNames || []
+  var outList = outdatedNames || []
+  var i, j
+
+  for (i = 0; i < list.length; i++) installed[list[i]] = true
+  for (i = 0; i < outList.length; i++) outdated[outList[i]] = true
+  for (i = 0; i < offered.length; i++) {
+    countsOut.collections[offered[i].slug] = 0
+    for (j = 0; j < offered[i].themes.length; j++) {
+      var mName = offered[i].themes[j]
+      if (!memberOf[mName]) memberOf[mName] = {}
+      memberOf[mName][offered[i].slug] = true
+    }
+  }
+  if (current) {
+    members = {}
+    for (i = 0; i < current.themes.length; i++) members[current.themes[i]] = i + 1
+  }
+
+  for (i = 0; i < themes.length; i++) {
+    var t = themes[i]
+    if (!matchesWords(t, q.words)) continue
+    var d = Infinity
+    if (lab) {
+      d = colorDistance(t, lab)
+      if (d > COLOR_REACH) continue
+      distances[t.name] = d
+    }
+
+    var isFeatured = t.featured === true
+    var isFresh = !!t.addedAt && t.addedAt >= cutoff
+    var isInstalled = installed[t.name] === true
+    var isOutdated = outdated[t.name] === true
+    var slugs = memberOf[t.name] || {}
+
+    var modeOk = (!filters.dark || t.mode === "dark") && (!filters.light || t.mode === "light")
+    var featOk = !filters.featured || isFeatured
+    var freshOk = !filters.onlyNew || isFresh
+    var instOk = !filters.installed || isInstalled
+    var collOk = !current || slugs[current.slug] === true
+    var videoOk = !filters.video || t.hasVideo === true
+    var hueOk = !filters.hue || t.hue === filters.hue
+    var updOk = !filters.outdated || isOutdated
+    var bookOk = !filters.bookmarks || t.bookmarked === true
+    var followOk = !filters.following || t.followed === true
+    var savedOk = bookOk && followOk
+
+    if (modeOk && featOk && freshOk && instOk && collOk && videoOk && savedOk && isOutdated && hueOk) {
+      updatesCount++
+    }
+
+    if (hueOk && updOk) {
+      if (modeOk && featOk && freshOk && instOk && collOk) {
+        if (savedOk && t.hasVideo === true) countsOut.video++
+        if (videoOk && followOk && t.bookmarked === true) countsOut.bookmarks++
+        if (videoOk && bookOk && t.followed === true) countsOut.following++
+      }
+      if (videoOk && savedOk) {
+        if (featOk && freshOk && instOk && collOk) {
+          countsOut.all++
+          if (t.mode === "dark") countsOut.dark++
+          if (t.mode === "light") countsOut.light++
+        }
+        if (modeOk && freshOk && instOk && collOk && isFeatured) countsOut.featured++
+        if (modeOk && featOk && instOk && collOk && isFresh) countsOut.onlyNew++
+        if (modeOk && featOk && freshOk && collOk && isInstalled) countsOut.installed++
+        if (modeOk && featOk && freshOk && instOk) {
+          countsOut.collections[""]++
+          for (var slug in slugs) countsOut.collections[slug]++
+        }
+      }
+    }
+
+    if (modeOk && featOk && freshOk && instOk && collOk && videoOk && savedOk && hueOk && updOk) {
+      out.push(t)
+    }
+  }
+
+  if (lab && (!sort || sort === "closest")) {
+    out.sort(function(a, b) { return (distances[a.name] - distances[b.name]) || byTitle(a, b) })
+  } else if (members && (!sort || sort === "curated")) {
+    out.sort(function(a, b) { return (members[a.name] - members[b.name]) || byTitle(a, b) })
+  } else {
+    out.sort(compareFor(sort))
+  }
+
+  return { themes: out, counts: countsOut, updatesCount: updatesCount }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     NEW_WINDOW_DAYS: NEW_WINDOW_DAYS,
+    HUES: HUES,
     TOGGLES: TOGGLES,
     SORTS: SORTS,
+    METRIC_SORTS: METRIC_SORTS,
+    availableSorts: availableSorts,
     toggleLabel: toggleLabel,
+    hueLabel: hueLabel,
+    failureReason: failureReason,
     nextSort: nextSort,
     sortLabel: sortLabel,
+    parseMetrics: parseMetrics,
+    applyMetrics: applyMetrics,
     countWith: countWith,
     counts: counts,
+    query: query,
     emptyFilters: emptyFilters,
     filtersFromPayload: filtersFromPayload,
     toggleFilter: toggleFilter,
@@ -568,6 +818,7 @@ if (typeof module !== "undefined") {
     toLab: toLab,
     generatedAt: generatedAt,
     paletteOf: paletteOf,
+    newCutoff: newCutoff,
     isNew: isNew,
     matches: matches,
     passes: passes,

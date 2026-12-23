@@ -508,6 +508,10 @@ summon=$(marketplace_calls)
 assert_contains "the video filter reaches the overlay" "$summon" '"video":true'
 assert_contains "and so does the collection" "$summon" '"collection":"winter"'
 
+marketplace_reset_calls
+omarchy-theme-browse --following >/dev/null 2>&1
+assert_contains "a release alert's click opens the artists followed" "$(marketplace_calls)" '"following":true'
+
 # Without a shell the same catalog is offered as a list, and --print-name takes
 # that path too, which is what lets the filtering be checked here. The list
 # shows titles, so that is what these assert on.
@@ -528,6 +532,13 @@ assert_equal "--new reads the listing dates" "$(list_titles --new)" "Alpha "
 assert_equal "--video reads the wallpapers"  "$(list_titles --video)" "Beta Light "
 assert_equal "--collection reads its themes" "$(list_titles --collection pair)" "Beta Light Delta "
 assert_equal "a collection nobody offers narrows nothing" "$(list_titles --collection gone)" "Alpha Beta Light Delta Gamma "
+
+# The list reads what the overlay saved, and nothing saved narrows to nothing.
+assert_equal "--bookmarks with none saved" "$(list_titles --bookmarks)" ""
+mkdir -p "$HOME/.config/theme-marketplace"
+printf '{"bookmarks":["beta","gone"],"following":["ada"]}\n' >"$HOME/.config/theme-marketplace/theme-marketplace.json"
+assert_equal "--bookmarks reads the saved names" "$(list_titles --bookmarks)" "Beta Light "
+assert_equal "--following ignores the login's case" "$(list_titles --following)" "Alpha Delta Gamma "
 
 # The filter matches on the catalog's name, which is what the marker remembers.
 assert_equal "--installed matches the markers" "$(list_titles --installed)" "Alpha Delta "

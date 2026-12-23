@@ -2,12 +2,12 @@
 
 # omarchy:summary=Browse community themes and install one
 # omarchy:group=theme
-# omarchy:args=[--dark|--light] [--hue <hue>] [--search <text>] [--collection <name>] [--featured] [--new] [--installed] [--video] [--refresh] [--print-name]
+# omarchy:args=[--dark|--light] [--hue <hue>] [--search <text>] [--collection <name>] [--featured] [--new] [--installed] [--video] [--bookmarks] [--following] [--refresh] [--print-name]
 # omarchy:examples=omarchy theme browse --light | omarchy theme browse --hue blue --featured | omarchy theme browse --search "#ff8800"
 
 set -euo pipefail
 
-NEW_WINDOW_DAYS=14
+NEW_WINDOW_DAYS=7
 
 mode=""
 hue=""
@@ -16,6 +16,8 @@ featured=0
 only_new=0
 installed_only=0
 video=0
+bookmarks=0
+following=0
 collection=""
 refresh=0
 print_name=0
@@ -41,12 +43,14 @@ Filters:
   --dark, --light   Only themes of that mode
   --hue <hue>       blue, teal, green, yellow, orange, red, pink, purple, gray
   --search <text>   Match the name, id or artist; in the overlay also tags,
-                    descriptions, colour names and a #hex colour
+                    descriptions, color names and a #hex color
   --collection <name>  Only themes in that curated collection, e.g. winter
   --featured        Only featured themes
   --new             Only themes listed in the last $NEW_WINDOW_DAYS days
   --installed       Only themes already installed from the marketplace
   --video           Only themes with video wallpapers
+  --bookmarks       Only themes bookmarked in the overlay
+  --following       Only themes by artists followed in the overlay
 
 Other:
   --refresh         Re-download the catalog before browsing
@@ -93,6 +97,14 @@ while (( $# > 0 )); do
     video=1
     shift
     ;;
+  --bookmarks)
+    bookmarks=1
+    shift
+    ;;
+  --following)
+    following=1
+    shift
+    ;;
   --collection)
     (( $# >= 2 )) || fail "--collection requires a value"
     collection="$2"
@@ -137,6 +149,8 @@ if (( ! print_name )) && omarchy-shell shell ping >/dev/null 2>&1; then
     --argjson onlyNew "$(json_bool "$only_new")" \
     --argjson installed "$(json_bool "$installed_only")" \
     --argjson video "$(json_bool "$video")" \
+    --argjson bookmarks "$(json_bool "$bookmarks")" \
+    --argjson following "$(json_bool "$following")" \
     --argjson refresh "$(json_bool "$refresh")" \
     '$ARGS.named')
   if [[ $(omarchy-shell shell summon omarchy.theme-browser "$payload" 2>/dev/null) == "ok" ]]; then
@@ -165,12 +179,19 @@ fi
 
 catalog=$(omarchy-theme-catalog "${catalog_args[@]}") ||
   fail "the theme catalog could not be read"
+
+# What the overlay saved. A missing or damaged file is no bookmarks, no follows.
+library=$(jq -c 'objects | {bookmarks, following} | map_values(arrays // [] | map(strings))' \
+  "$HOME/.config/theme-marketplace/theme-marketplace.json" 2>/dev/null) || library=""
+[[ -n $library ]] || library='{"bookmarks":[],"following":[]}'
+
 cutoff=$(date -u -d "$NEW_WINDOW_DAYS days ago" +%Y-%m-%d)
 
 rows=$(jq -r \
   --arg mode "$mode" --arg hue "$hue" --arg search "${search,,}" --arg cutoff "$cutoff" \
   --arg collection "$collection" \
-  --argjson featured "$featured" --argjson only_new "$only_new" --argjson video "$video" '
+  --argjson featured "$featured" --argjson only_new "$only_new" --argjson video "$video" \
+  --argjson bookmarks "$bookmarks" --argjson following "$following" --argjson library "$library" '
   def artist: if (.author | type) == "object" then (.author.login // "") else (.author // "") end;
   # A collection that is not offered narrows nothing, as in the overlay.
   (first(.collections[]? | select(.slug == $collection) | .themes) // null) as $members
@@ -179,6 +200,8 @@ rows=$(jq -r \
   # or a slug shaped like a URL would be cloned whole instead of from the catalog.
   | map(select((.slug | type) == "string" and (.slug | test("^[a-z0-9_][a-z0-9._+-]*$"))))
   | map(select($members == null or (.slug as $slug | $members | index($slug) != null)))
+  | map(select($bookmarks == 0 or (.slug as $slug | $library.bookmarks | index($slug) != null)))
+  | map(select($following == 0 or ((artist | ascii_downcase) as $login | $library.following | index($login) != null)))
   | map(select($video == 0 or .backgrounds.has_video == true))
   | map(select($mode == "" or .mode == $mode))
   | map(select($hue == "" or .hue == $hue))
