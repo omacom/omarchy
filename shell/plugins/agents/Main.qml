@@ -216,10 +216,7 @@ Item {
 
   // ------------------------------------------------------------- providers
 
-  // An agent earns a place in the bar and the panel by being switched on in
-  // settings and having actually produced numbers — locally or on a synced
-  // device. With nothing to show, the whole module collapses out of the bar
-  // rather than sitting there dimmed.
+  // Keep enabled providers with usage or a meter, plus the launchable default.
   property var enabledProviders: {
     var rev = dataRevision
     var syncRev = syncRevision
@@ -232,7 +229,7 @@ Item {
       localIds[id] = true
       if (!providerEnabled(id)) continue
       var display = displayProvider(record)
-      if (providerHasData(display)) result.push(display)
+      if (providerHasData(display) || isDefaultHarness(display)) result.push(display)
     }
     // An agent that only ever ran on another machine has no local record, but
     // its synced numbers still deserve a tab. Rate limits stay blank — they
@@ -247,21 +244,18 @@ Item {
     return orderedProviders(result)
   }
 
-  // The panel gives a section to an agent with a subscription to show:
-  // limits, a balance, spend, a plan, or accounts. The active default agent
-  // also keeps a row even without a subscription meter (for example Hermes
-  // running against a local or third-party provider), so it remains visible
-  // and launchable from the panel. Local history alone still counts toward the
-  // summary, but would leave an empty section for non-default agents.
-  readonly property var subscribedProviders: enabledProviders.filter(providerHasSubscription)
-
   function providerHasSubscription(p) {
     return (p.limits && p.limits.length > 0) || (p.accounts && p.accounts.length > 0)
       || !!p.balance || !!p.spend || p.tierLabel !== ""
   }
 
   function panelEligible(p) {
-    return providerHasSubscription(p) || (defaultAgent !== "" && p.providerId === defaultAgent)
+    return providerHasSubscription(p) || isDefaultHarness(p)
+  }
+
+  function isDefaultHarness(p) {
+    // Local's aggregate record feeds the summary. Its model lines are added below.
+    return p.providerId !== "local" && p.providerId === defaultAgent && p.providerId === presentDefaultCommand
   }
 
   // ----------------------------------------------------------------- order
@@ -272,9 +266,8 @@ Item {
   readonly property string orderPath: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/order.json"
   property var providerOrder: []
 
-  readonly property var panelEligibleProviders: enabledProviders.filter(panelEligible)
-
-  readonly property var panelProviders: orderedProviders(accountLines(panelEligibleProviders).concat(localModelLines.filter(localModelAdded)))
+  readonly property var panelProviders: orderedProviders(
+    accountLines(enabledProviders.filter(panelEligible)).concat(localModelLines.filter(localModelAdded)))
 
   // A line for each coding model set up here or running on a paired
   // machine, built by the panel from the local models service.
@@ -409,6 +402,24 @@ Item {
   // The default agent, as `omarchy default agent` keeps it: a harness id, or
   // "local" for the local model. Empty until one is chosen.
   property string defaultAgent: ""
+  property string presentDefaultCommand: ""
+
+  function checkDefaultCommand() {
+    if (defaultCommandCheck.running || defaultAgent === "" || defaultAgent === "local") return
+    defaultCommandCheck.agent = defaultAgent
+    defaultCommandCheck.running = true
+  }
+
+  Process {
+    id: defaultCommandCheck
+    property string agent: ""
+    // Collector readiness describes metering, so check whether the launcher can find the command.
+    command: ["omarchy-cmd-present", agent]
+    onExited: function(exitCode) {
+      if (agent === root.defaultAgent) root.presentDefaultCommand = exitCode === 0 ? agent : ""
+      else Qt.callLater(root.checkDefaultCommand)
+    }
+  }
 
   // The default and the local model pin, read again after they're written.
   function reloadDefaults() {
@@ -421,7 +432,10 @@ Item {
     path: root.home + "/.config/omarchy/defaults/agent"
     watchChanges: true
     printErrors: false
-    onLoaded: root.defaultAgent = text().trim()
+    onLoaded: {
+      root.defaultAgent = text().trim()
+      root.checkDefaultCommand()
+    }
     onLoadFailed: root.defaultAgent = ""
     onFileChanged: reload()
   }
@@ -448,14 +462,13 @@ Item {
   // All-time keeps a quiet day from hiding an agent; today's counts admit a
   // machine whose only source is history.jsonl, which knows nothing older. A
   // signed-in agent with a plan shows before its first numbers arrive, so a
-  // lapsed sign-in still has somewhere to say so. A ready agent chosen as
-  // default also stays visible before its first prompt.
+  // lapsed sign-in still has somewhere to say so.
   function providerHasData(p) {
     return numberValue(p.totalPrompts) > 0 || numberValue(p.totalSessions) > 0
       || numberValue(p.activeDays) > 0 || numberValue(p.todayPrompts) > 0
       || numberValue(p.todaySessions) > 0 || (p.limits && p.limits.length > 0)
       || (p.accounts && p.accounts.length > 0) || !!p.balance || !!p.spend
-      || (p.ready === true && (p.tierLabel !== "" || (defaultAgent !== "" && p.providerId === defaultAgent)))
+      || (p.ready === true && p.tierLabel !== "")
   }
 
   // A prepaid agent's credit ledger. Like rate limits, the balance is
