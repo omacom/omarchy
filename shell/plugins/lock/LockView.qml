@@ -292,7 +292,7 @@ Item {
         scale: (root.fingerprintScanning && !root.fingerprintRejected && !root.fingerprintUnavailable) ? 1.12 : 1.0
         Behavior on scale {
           enabled: !Style.reduceMotion
-          NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutBack }
+          NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic }
         }
         onIdleOpacityChanged: if (!fingerprintPulse.running && !fingerprintRejectDip.running) opacity = idleOpacity
 

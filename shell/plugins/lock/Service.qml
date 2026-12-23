@@ -393,6 +393,9 @@ Item {
   // When called from PrepareForSleep(false) itself, fprintd is already waking,
   // so a 20 ms yield suffices instead of the 150 ms wall-clock fallback.
   function restartFingerprintAfterSleep(fromLogind) {
+    // Deduplicate wall-clock fallback ticks when PrepareForSleep(false)
+    // already restarted verification for this wake.
+    if (!fromLogind && fingerprintResumedAtMs > 0 && Date.now() - fingerprintResumedAtMs < 3000) return
     noteFingerprintResumed()
     if (fingerprintAuthenticating || fingerprintPam.active) {
       fingerprintPostResumeAbortTimer.fromLogind = !!fromLogind

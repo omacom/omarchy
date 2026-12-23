@@ -624,7 +624,7 @@ Item {
           scale: root.fingerprintScanning ? 1.12 : 1.0
           Behavior on scale {
             enabled: !Style.reduceMotion
-            NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutBack }
+            NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic }
           }
           onIdleOpacityChanged: if (!polkitFpPulse.running) opacity = idleOpacity
 
@@ -632,8 +632,8 @@ Item {
             id: polkitFpPulse
             running: root.fingerprintMode && root.fingerprintScanning && !root.fingerprintRejected && !Style.reduceMotion
             loops: Animation.Infinite
-            NumberAnimation { target: polkitFingerprintGlyph; property: "opacity"; to: 0.45; duration: Style.duration(360); easing.type: Easing.InOutQuad }
-            NumberAnimation { target: polkitFingerprintGlyph; property: "opacity"; to: 1.0; duration: Style.duration(360); easing.type: Easing.InOutQuad }
+            NumberAnimation { target: polkitFingerprintGlyph; property: "opacity"; to: 0.45; duration: Style.duration(280); easing.type: Easing.InOutQuad }
+            NumberAnimation { target: polkitFingerprintGlyph; property: "opacity"; to: 1.0; duration: Style.duration(280); easing.type: Easing.InOutQuad }
             onStopped: polkitFingerprintGlyph.opacity = polkitFingerprintGlyph.idleOpacity
           }
         }
