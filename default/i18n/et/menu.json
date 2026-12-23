@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Peida dokk"
   },
-  "install.gaming.tools": {
-    "label": "Mängutööriistad",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Mängutööriistad",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dokk"
   },

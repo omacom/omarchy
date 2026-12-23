@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Slēpt doku"
   },
-  "install.gaming.tools": {
-    "label": "Spēļu rīki",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Spēļu rīki",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Doks"
   },
