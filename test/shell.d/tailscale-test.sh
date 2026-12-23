@@ -761,7 +761,8 @@ fi
 exit 1
 SH
 printf '#!/bin/bash\n' >"$bridge_bin/omarchy-shell"
-chmod +x "$bridge_bin/systemctl" "$bridge_bin/omarchy-shell"
+printf '#!/bin/bash\nexit 1\n' >"$bridge_bin/tailscaled"
+chmod +x "$bridge_bin/systemctl" "$bridge_bin/omarchy-shell" "$bridge_bin/tailscaled"
 
 HOME="$fresh_home" XDG_STATE_HOME="$fresh_home/state" XDG_CONFIG_HOME="$fresh_home/config" \
   XDG_RUNTIME_DIR="$fresh_home/run" PATH="$bridge_bin:$PATH" \
@@ -937,6 +938,83 @@ HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct
 [[ -f $direct_home/bridge-logged-out ]] || fail "direct bridge add logs out the staging bridge when signing into the active tailnet"
 [[ ! -d $direct_home/state/omarchy/tailscale-bridges/dhh.github ]] || fail "direct bridge add leaves no bridge directory for the active tailnet"
 pass "direct bridge add rejects bridging the currently active tailnet"
+
+# Each add form needs both the CLI and daemon before writing bridge state.
+missing_home="$send_dir/missing-home"
+missing_bin="$send_dir/missing-bin"
+mkdir -p "$missing_home" "$missing_bin"
+cat >"$missing_bin/omarchy-cmd-present" <<'SH'
+#!/bin/bash
+for cmd in "$@"; do
+  [[ $cmd == "$MISSING_TAILSCALE_COMMAND" ]] && exit 1
+done
+command -v -- "$@" &>/dev/null
+SH
+cat >"$missing_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$HOME/bridge-notification"
+SH
+chmod +x "$missing_bin/omarchy-cmd-present" "$missing_bin/omarchy-notification-send"
+
+missing_status=0
+missing_out=$(HOME="$missing_home" XDG_STATE_HOME="$missing_home/state" XDG_CONFIG_HOME="$missing_home/config" \
+  OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$missing_home/no-language" \
+  XDG_RUNTIME_DIR="$missing_home/run" PATH="$missing_bin:$direct_bin:$ROOT/bin:$PATH" MISSING_TAILSCALE_COMMAND=tailscale \
+  "$ROOT/bin/omarchy-tailscale-bridge" add 2>&1) || missing_status=$?
+(( missing_status == 1 )) || fail "bridge add without the Tailscale CLI exits 1" "exit=$missing_status out=$missing_out"
+[[ $missing_out == *"Tailscale is not installed. Install it with Install > Service > Tailscale."* ]] ||
+  fail "bridge add without the Tailscale CLI points at Install > Service > Tailscale" "$missing_out"
+[[ ! -e $missing_home/state ]] || fail "bridge add without the Tailscale CLI writes no bridge state"
+pass "bridge add without the Tailscale CLI refuses before staging"
+
+rm -f "$missing_home/bridge-notification"
+named_missing_status=0
+named_missing_out=$(HOME="$missing_home" XDG_STATE_HOME="$missing_home/state" XDG_CONFIG_HOME="$missing_home/config" \
+  OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$missing_home/no-language" \
+  XDG_RUNTIME_DIR="$missing_home/run" PATH="$missing_bin:$bridge_bin:$ROOT/bin:$PATH" MISSING_TAILSCALE_COMMAND=tailscaled \
+  "$ROOT/bin/omarchy-tailscale-bridge" add example.com 2>&1) || named_missing_status=$?
+(( named_missing_status == 1 )) || fail "named bridge add without tailscaled exits 1" "exit=$named_missing_status out=$named_missing_out"
+[[ $named_missing_out == *"Tailscale is not installed. Install it with Install > Service > Tailscale."* ]] ||
+  fail "named bridge add without tailscaled points at Install > Service > Tailscale" "$named_missing_out"
+[[ ! -e $missing_home/state ]] || fail "named bridge add without tailscaled writes no bridge state"
+[[ $named_missing_out == *"omarchy install-service-tailscale"* ]] ||
+  fail "named bridge add prints a copyable Tailscale install command" "$named_missing_out"
+expected_hint=$(OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$missing_home/no-language" \
+  "$ROOT/bin/omarchy-i18n" tailscale.bridgeInstallHint 'omarchy install-service-tailscale')
+grep -Fxq "$expected_hint" "$missing_home/bridge-notification" ||
+  fail "named bridge add notifies the user how to install Tailscale"
+pass "named bridge add without tailscaled refuses before starting its service"
+
+# A staging tailscaled that fails at startup shows its real error, not just
+# the generic daemon failure, and leaves no staging directory behind.
+failing_home="$send_dir/failing-home"
+failing_bin="$send_dir/failing-bin"
+mkdir -p "$failing_home" "$failing_bin"
+cat >"$failing_bin/tailscaled" <<'SH'
+#!/bin/bash
+echo "fake-tailscaled-startup-error" >&2
+exit 1
+SH
+cat >"$failing_bin/tailscale" <<'SH'
+#!/bin/bash
+echo '{"BackendState":"Stopped"}'
+exit 0
+SH
+chmod +x "$failing_bin/tailscaled" "$failing_bin/tailscale"
+
+failing_status=0
+failing_out=$(HOME="$failing_home" XDG_STATE_HOME="$failing_home/state" XDG_CONFIG_HOME="$failing_home/config" \
+  XDG_RUNTIME_DIR="$failing_home/run" PATH="$failing_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add 2>&1) || failing_status=$?
+(( failing_status == 1 )) || fail "bridge add with a failing staging daemon exits 1" "exit=$failing_status out=$failing_out"
+[[ $failing_out == *"Could not start staging Tailscale bridge daemon."* ]] ||
+  fail "bridge add with a failing staging daemon reports the daemon failure" "$failing_out"
+[[ $failing_out == *"fake-tailscaled-startup-error"* ]] ||
+  fail "bridge add with a failing staging daemon shows the daemon's error" "$failing_out"
+if compgen -G "$failing_home/state/omarchy/tailscale-bridges/.staging-*" >/dev/null; then
+  fail "bridge add with a failing staging daemon cleans up its staging directory"
+fi
+pass "bridge add shows the staging daemon error and cleans up its staging directory"
 
 # Git doesn't read the ssh or browser config, so https remotes need the proxy
 # from its own, gone again with the bridge.
