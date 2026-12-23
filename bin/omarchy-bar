@@ -175,6 +175,11 @@ cmd_use() {
   fi
 }
 
+cmd_reset() {
+  (( $# == 0 )) || fail "reset does not take arguments"
+  cmd_use omarchy.bar
+}
+
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
 
@@ -482,8 +487,7 @@ case "$command" in
     cmd_use "$@"
     ;;
   reset)
-    (( $# == 0 )) || fail "reset does not take arguments"
-    cmd_use omarchy.bar
+    cmd_reset "$@"
     ;;
   defaults)
     cmd_defaults "$@"
