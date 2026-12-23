@@ -984,3 +984,18 @@ sync_tight_esp >/dev/null || fail "sync runs once switch is active"
 ! grep -q '^snapshot-1	' "$test_tmp/store/entries" ||
   fail "once active, snapshot publishing returns to MAX_SNAPSHOTS" "$(cat "$test_tmp/store/entries")"
 pass "unfinished switch keeps recovery_snapshot published past MAX_SNAPSHOTS until active"
+
+# Each sync flushes the FAT32 boot filesystem with sync -f so newly written
+# UKIs and loader.conf hit disk before pacman or a crash interrupts writeback.
+new_machine
+mkdir -p "$test_tmp/sync-bin"
+cat >"$test_tmp/sync-bin/sync" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$SYNC_LOG"
+SH
+chmod +x "$test_tmp/sync-bin/sync"
+rm -f "$test_tmp/sync-calls.log"
+sync_boot env PATH="$test_tmp/sync-bin:$test_tmp/bin:$PATH" SYNC_LOG="$test_tmp/sync-calls.log"
+grep -qxF -- "-f $test_tmp/esp" "$test_tmp/sync-calls.log" ||
+  fail "sync calls sync -f on the boot partition" "$(cat "$test_tmp/sync-calls.log")"
+pass "sync flushes the boot partition with sync -f"
