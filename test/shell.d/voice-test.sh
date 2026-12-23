@@ -1155,7 +1155,7 @@ assert "Background analysis finished." in bg_cli.synthesized
 # Local reply happened BEFORE the background task even finished!
 assert bg_cli.synthesized.index("Switched to workspace 3.") < bg_cli.synthesized.index("Background analysis finished.")
 
-# --- AudioDucker: ducks music streams, skips DSP filter & Omarchy Voice, restores exact volume ---
+# --- AudioDucker: ducks music streams, skips DSP filter & Omavoice, restores exact volume ---
 sample_si = """Sink Input #43
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
@@ -1168,7 +1168,7 @@ Sink Input #999
 Sink Input #1001
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB
-\t\tapplication.name = "Omarchy Voice"
+\t\tapplication.name = "Omavoice"
 """
 parsed_si = parse_sink_inputs(sample_si)
 assert len(parsed_si) == 3 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
@@ -2961,6 +2961,111 @@ jq -e '.ready == false and .voice_model == null and (.audio | has("pw_record") a
   fail "unexpected doctor json: $doctor_json"
 pass "omarchy-voice doctor --json reports missing voice model with zero config"
 
+# The first start sets up the recommended voice in the background, once, or says why it can't
+first_bin="$TMP_ROOT/first-bin"
+mkdir -p "$first_bin" "$HOME/.local/state/omarchy/agent-local"
+export FIRST_LOG="$TMP_ROOT/first-log" FIRST_RELEASE="$TMP_ROOT/first-release"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$FIRST_LOG"\n' >"$first_bin/omarchy-notification-send"
+cat >"$first_bin/omarchy-models" <<'SH'
+#!/bin/bash
+echo "models $*" >>"$FIRST_LOG"
+for (( i = 0; i < 200; i++ )); do
+  [[ -e $FIRST_RELEASE ]] && exit 0
+  sleep 0.05
+done
+exit 1
+SH
+printf '#!/bin/bash\necho "{}"\n' >"$first_bin/omarchy-local-ai"
+cat >"$first_bin/omarchy-voice" <<SH
+#!/bin/bash
+[[ \$* == "doctor --json" && -n \${FIRST_DOCTOR:-} ]] || exec "$ROOT/bin/omarchy-voice" "\$@"
+echo "\$FIRST_DOCTOR"
+SH
+printf '#!/bin/bash\n' | tee "$first_bin/pw-record" >"$first_bin/pw-play"
+first_status() {
+  printf '{"models":{"stub":{"kind":"voice","endpoint":"http://127.0.0.1:11435/v1",%s},"brain":{"kind":"text","unit":"active","endpoint":"http://127.0.0.1:11437/v1"}}}\n' "$1" \
+    >"$HOME/.local/state/omarchy/agent-local/status.json"
+}
+cat >"$first_bin/agent_local.py" <<'PY'
+import os
+from types import SimpleNamespace
+class LocalError(Exception): pass
+def load_catalog():
+  return SimpleNamespace(recipes={"stub": {"runtime": "stub", "download_gib": 1}}, runtimes={"stub": {}})
+def machine_profile(): return {}
+def recipe_installed(_recipe): return False
+def resolve_best(*_args, **_kwargs):
+  if os.environ.get("FIRST_UNSUPPORTED"): raise LocalError("No recommended recipe fits this machine: stub: needs 10 GiB RAM")
+  return ("stub",)
+PY
+chmod +x "$first_bin"/omarchy-* "$first_bin"/pw-*
+# A setup cut off by a reboot leaves this row behind, and must not block another try
+printf '%s\n' '{"models":{"stub":{"kind":"voice","unit":"installing","install":{"phase":"downloading"}}}}' \
+  >"$HOME/.local/state/omarchy/agent-local/status.json"
+first_start() {
+  OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PATH="$first_bin:$PATH" "$ROOT/bin/omarchy-voice" toggle >/dev/null 2>&1
+}
+first_log_has() {
+  local i
+  for (( i = 0; i < 100; i++ )); do
+    grep -Fq -- "$1" "$FIRST_LOG" 2>/dev/null && return 0
+    sleep 0.05
+  done
+  return 1
+}
+
+FIRST_UNSUPPORTED=1 first_start && fail "Voice started without a voice model"
+first_log_has "$(jq -r '."voice.machineUnsupported"' "$ROOT/default/i18n/en/cli.json")" && first_log_has "--body-text Needs 10 GiB RAM" ||
+  fail "an unsupported machine was not told why" "$(cat "$FIRST_LOG" 2>/dev/null)"
+! grep -q '^models' "$FIRST_LOG" || fail "an unsupported machine tried to install a voice"
+
+: >"$FIRST_LOG"
+first_start && fail "Voice started before its model was installed"
+first_log_has "models use best voice --language en" || fail "the first start did not set up a voice" "$(cat "$FIRST_LOG")"
+first_start && fail "Voice started while its model was still installing"
+# The first installer holds the lock until it's released below, so count launches here instead of waiting for a stray one
+second_launches=$(OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 - <<'PY'
+import subprocess
+from types import SimpleNamespace
+from omarchy_voice import engine
+launches = []
+engine.subprocess = SimpleNamespace(Popen=lambda command, **_: launches.append(command), DEVNULL=subprocess.DEVNULL)
+engine.set_up_first_voice()
+print(len(launches))
+PY
+)
+[[ $second_launches == 0 ]] || fail "a second press started a second setup" "$second_launches"
+first_status '"unit":"active","fits":true'
+touch "$FIRST_RELEASE"
+first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
+first_log_has "$first_ready --exec omarchy-voice start" || fail "the finished setup did not offer to start Voice" "$(cat "$FIRST_LOG")"
+
+# Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
+: >"$FIRST_LOG"
+mkdir "$TMP_ROOT/first-xdg"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR='{"ready":false,"speech_ready":true,"brain_ready":false,"voice_model":null}' PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+  fail "setting up a voice without a brain failed"
+grep -Fq -- "$(jq -r '."voice.brainUnavailable"' "$ROOT/default/i18n/en/cli.json")" "$FIRST_LOG" ||
+  fail "a missing brain was not named after setup" "$(cat "$FIRST_LOG")"
+! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready without a brain" "$(cat "$FIRST_LOG")"
+: >"$FIRST_LOG"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 -c \
+  'from omarchy_voice.voice_setup import notify_installing; notify_installing("en", repeat=True)'
+[[ ! -s $FIRST_LOG ]] || fail "a late press covered the finished setup" "$(cat "$FIRST_LOG")"
+
+# Nor when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup
+: >"$FIRST_LOG"
+first_status '"unit":"inactive","fits":false,"fit_reason":"Needs 2 GiB more memory"'
+mkdir -p "$TMP_ROOT/first-blocked/omarchy-voice-setup-notification"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-blocked" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+  fail "setup stopped without a notification record"
+grep -Fq "Needs 2 GiB more memory" "$FIRST_LOG" || fail "a model waiting for memory was not explained" "$(cat "$FIRST_LOG")"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR=broken PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+  fail "setup failed when readiness could not be checked"
+! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready when it could not start" "$(cat "$FIRST_LOG")"
+rm "$HOME/.local/state/omarchy/agent-local/status.json"
+pass "the first Voice start installs the recommended voice once, or says why the machine can't run one"
+
 mkdir -p "$HOME/.local/state/omarchy/agent-local"
 printf '{"models":{"parakeet-kokoro-voice":{"kind":"voice","unit":"active","endpoint":"http://127.0.0.1:11435/v1"},"qwen4-35b":{"kind":"text","unit":"active","endpoint":"http://127.0.0.1:11437/v1"}}}\n' \
   >"$HOME/.local/state/omarchy/agent-local/status.json"
@@ -3000,7 +3105,7 @@ if "$ROOT/bin/omarchy-voice" language xx; then
   fail "Voice accepted an unknown language"
 fi
 "$ROOT/bin/omarchy-voice" language auto
-pass "Omarchy Voice follows the desktop language with an English fallback and saves an explicit override"
+pass "Omavoice follows the desktop language with an English fallback and saves an explicit override"
 
 [[ $("$ROOT/bin/omarchy-voice" brain) == local ]] || fail "Voice does not default to best local"
 "$ROOT/bin/omarchy-voice" brain agent claude haiku

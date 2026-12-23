@@ -1529,7 +1529,7 @@
     "description": "Отключить SSH-агент gcr, чтобы SSH использовал настроенный вами агент"
   },
   "appearance.voice-effect": {
-    "label": "Голосовой эффект"
+    "label": "Эффект Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Гармонические ленты"
@@ -1538,7 +1538,7 @@
     "label": "Ореол затмения"
   },
   "setup.default.voice": {
-    "label": "Голос",
+    "label": "Omavoice",
     "title": "Голос по умолчанию"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Голосовой мозг"
+    "label": "Голосовой мозг Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Установить голос"
+    "label": "Установить Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Настройка RAM",

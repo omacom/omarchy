@@ -16,24 +16,13 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match "UX3480QA"; then
 MODULES+=(qrtr? pmic_glink_altmode? gpio_sbu_mux?)
 CONF
 
-  # Deep sleep with CX collapse unblocked intermittently hard-resets the
-  # UX3480QA/UX3480QAB (~1-46 min into suspend, empty pstore; omacom/omarchy#21444).
-  # linux-omarchy >= 7.3.8-2 (omacom/omarchy-pkgs#5233) exposes
-  # qcom_aoss.prevent_cx_collapse to hold CX at minimum operating level from
-  # qmp_probe() while still allowing ~99.96% DDR collapse (~0.27 W overnight
-  # draw) and working under Secure Boot lockdown. A kernel without the
-  # parameter ignores it.
+  # Overnight closed-lid tests on UX3480QA (BIOS .304) and UX3480QAB (BIOS .303)
+  # reported no resets with AOSS awake and CX allowed to collapse (omacom/omarchy#23794).
   OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir omarchy-boot-cmdline set zenbook-14-ux3480qa \
-    qcom_aoss.prevent_cx_collapse=1
+    qcom_aoss.prevent_aoss_sleep=1
 
-  # Use PSCI deep suspend (MemorySleepMode=deep) once linux-omarchy-dtbs >=
-  # 7.3-77 is installed AND booted (drops wakeup-event-action from switch-lid
-  # so open-lid deep suspend does not wake on CX collapse exit). On the
-  # X1-26-100 Purwa firmware here, s2idle leaves apss/cxsd/aosd/ddr at 0
-  # (~0.94 W drain), whereas deep suspend with qcom_aoss.prevent_cx_collapse=1
-  # reaches ~99.96% DDR residency (~0.27 W draw) with working Wi-Fi, Bluetooth,
-  # audio, webcam and display on resume. Until the updated device tree is
-  # installed and running, keep s2idle so open-lid suspend stays reliable.
+  # Use PSCI deep suspend once the updated lid-wake DTB is installed and booted.
+  # Until then keep s2idle so open-lid suspend stays reliable.
   dtbs_ver=$(pacman -Q linux-omarchy-dtbs 2>/dev/null | awk '{print $2}') || dtbs_ver=""
   mkdir -p "$sleep_config_dir"
   if [[ -n $dtbs_ver ]] && (( $(vercmp "$dtbs_ver" 7.3-77) >= 0 )) &&
