@@ -730,9 +730,11 @@ pass "wf-recorder honors the resolution limit before rotation without upscaling"
 for skip_case in "OMARCHY_SCREENRECORD_FALLBACK_CPU=no" "OMARCHY_SCREENRECORD_ENCODER=gpu"; do
   skip_run="$tmp_dir/skip-wf-${skip_case##*=}"
   mkdir -p "$skip_run/runtime" "$skip_run/recordings"
+  skip_status=0
   env "$skip_case" XDG_RUNTIME_DIR="$skip_run/runtime" OMARCHY_TEST_WF_ARGS="$skip_run/args" \
     OMARCHY_TEST_WF_PID="$skip_run/pid" OMARCHY_SCREENRECORD_DIR="$skip_run/recordings" \
-    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || true
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || skip_status=$?
+  (( skip_status != 0 )) || fail "$skip_case fails when it keeps wf-recorder out"
   [[ ! -s $skip_run/args ]] || fail "$skip_case keeps wf-recorder out" "$(<"$skip_run/args")"
   [[ ! -e $skip_run/runtime/omarchy-screenrecord-pid && ! -e $skip_run/runtime/omarchy-screenrecord-filename ]] ||
     fail "$skip_case leaves no recording state" "$(ls -a "$skip_run/runtime")"
@@ -752,11 +754,44 @@ none_runtime="$tmp_dir/none-runtime"
 none_recordings="$tmp_dir/none-recordings"
 mkdir -p "$none_runtime" "$none_recordings"
 echo 424242 >"$none_runtime/omarchy-screenrecord-pid"
+none_status=0
 XDG_RUNTIME_DIR="$none_runtime" OMARCHY_SCREENRECORD_DIR="$none_recordings" \
-  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || true
+  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || none_status=$?
+(( none_status != 0 )) || fail "a recorder that cannot start reports the failure"
 [[ ! -e $none_runtime/omarchy-screenrecord-pid && ! -e $none_runtime/omarchy-screenrecord-filename ]] ||
   fail "a recorder that cannot start records no state, and clears a stale pid" "$(ls -a "$none_runtime")"
 pass "a recorder that cannot start records no state, and clears a stale pid"
+
+# A toggle that arrives while the picker still runs cancels the start; that
+# cancel is not a failure, unlike a start with no usable backend.
+cancel_run="$tmp_dir/cancel"
+mkdir -p "$cancel_run/runtime" "$cancel_run/recordings"
+cat >"$stub_bin/omarchy-capture-region" <<'SH'
+#!/bin/bash
+for _ in {1..200}; do
+  [[ -e $OMARCHY_TEST_PICKER_GATE ]] && break
+  sleep 0.05
+done
+printf '%s\n' "monitor:DP-1"
+SH
+chmod +x "$stub_bin/omarchy-capture-region"
+gate="$cancel_run/gate"
+env XDG_RUNTIME_DIR="$cancel_run/runtime" OMARCHY_TEST_PICKER_GATE="$gate" \
+  OMARCHY_SCREENRECORD_DIR="$cancel_run/recordings" \
+  "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1 &
+cancel_pid=$!
+for _ in {1..100}; do
+  [[ -e $cancel_run/runtime/omarchy-screenrecord-starting ]] && break
+  sleep 0.02
+done
+env XDG_RUNTIME_DIR="$cancel_run/runtime" OMARCHY_SCREENRECORD_DIR="$cancel_run/recordings" \
+  "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1
+touch "$gate"
+cancel_status=0
+wait "$cancel_pid" || cancel_status=$?
+(( cancel_status == 0 )) || fail "a cancelled start exits 0" "exit status $cancel_status"
+[[ -z $(ls -A "$cancel_run/recordings") ]] || fail "a cancelled start writes no recording"
+pass "a cancelled start exits 0 and writes no recording"
 
 # Another recorder runs in both cases below: the helper answers for any
 # selection but a pid, and a stop by name ends it.

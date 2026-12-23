@@ -780,9 +780,12 @@ fi
         # recording once it has the lock.
       else
         rm -f "$STARTING_FILE"
+        cancelled=false
+        start_cancelled && cancelled=true
         wf_audio_cleanup
         cleanup_webcam
         rm -f "$CANCEL_FILE"
+        [[ $cancelled == true ]] || exit 1
       fi
     fi
   fi
