@@ -1,0 +1,16 @@
+[Unit]
+Description=Hold the ASUS Zenbook A16 NVMe link at PCIe Gen3
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=sysinit.target
+ConditionPathExists=/sys/bus/pci/devices/0005:00:00.0/0005:01:00.0/nvme
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Target Link Speed 8 GT/s in the root port's Link Control 2, then Retrain Link.
+ExecStart=/usr/bin/setpci -s 0005:00:00.0 CAP_EXP+0x30.w=0003:000f
+ExecStart=/usr/bin/setpci -s 0005:00:00.0 CAP_EXP+0x10.w=0020:0020
+
+[Install]
+WantedBy=sysinit.target

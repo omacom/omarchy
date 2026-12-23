@@ -85,6 +85,24 @@ HOME="$test_home" omarchy-toggle-fullscreen-desktop on
 [[ -f $bar_flag && -f $gaps_flag ]] || fail "fullscreen on enters full screen"
 pass "fullscreen on enters full screen"
 
+rm -f "$gaps_flag"
+
+gaps_state=$(HOME="$test_home" omarchy-hyprland-window-gaps-toggle)
+[[ -f $gaps_flag && $gaps_state == "off" ]] ||
+  fail "window gaps toggle reports off when disabling gaps" "state=$gaps_state"
+pass "window gaps toggle reports off when disabling gaps"
+
+gaps_state=$(HOME="$test_home" omarchy-hyprland-window-gaps-toggle)
+[[ ! -f $gaps_flag && $gaps_state == "on" ]] ||
+  fail "window gaps toggle reports on when restoring gaps" "state=$gaps_state"
+pass "window gaps toggle reports on when restoring gaps"
+
+status=0
+gaps_state=$(HOME="$test_home" OMARCHY_PATH="$TMPDIR/missing" omarchy-hyprland-window-gaps-toggle 2>/dev/null) || status=$?
+(( status != 0 )) && [[ -z $gaps_state && ! -f $gaps_flag ]] ||
+  fail "window gaps toggle propagates failure without reporting a state" "status=$status state=$gaps_state"
+pass "window gaps toggle propagates failure without reporting a state"
+
 # The flag records animations being off, so on and off are the other way round.
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-notification-send"
 chmod +x "$stub_bin/omarchy-notification-send"
@@ -97,6 +115,28 @@ HOME="$test_home" omarchy-toggle-animations on
 HOME="$test_home" omarchy-toggle-animations
 [[ -f $animations_flag ]] || fail "toggling animations flips the flag"
 pass "animations toggle turns the no-animations flag the right way round"
+
+# A session that renders on the CPU has animations off without the flag;
+# turning them on there is remembered, and turning them off forgets it.
+cpu_runtime="$TMPDIR/run"
+mkdir -p "$cpu_runtime/hypr/cpu"
+touch "$cpu_runtime/hypr/cpu/omarchy-software-rendering"
+without_gpu="$test_home/.local/state/omarchy/toggles/animations-without-gpu"
+cpu_session() {
+  HOME="$test_home" XDG_RUNTIME_DIR="$cpu_runtime" HYPRLAND_INSTANCE_SIGNATURE=cpu "$@"
+}
+rm -f "$animations_flag"
+cpu_session omarchy-hyprland-animations-off || fail "a CPU session counts animations as off without the flag"
+cpu_session omarchy-toggle-animations
+[[ -f $without_gpu && ! -f $animations_flag ]] || fail "turning animations on in a CPU session is remembered"
+! cpu_session omarchy-hyprland-animations-off || fail "animations turned on in a CPU session count as on"
+cpu_session omarchy-toggle-animations
+[[ ! -f $without_gpu && -f $animations_flag ]] || fail "turning animations off again forgets the choice"
+rm -f "$animations_flag"
+printf '#!/bin/bash\necho %s\n' "'{\"bool\": true}'" >"$stub_bin/hyprctl"
+! cpu_session omarchy-hyprland-animations-off || fail "animations the user's looknfeel.lua kept on in a CPU session count as on"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/hyprctl"
+pass "the animations toggle works in a session that renders on the CPU"
 
 # A VM install starts without animations; other machines keep them.
 for virt in vm none; do
@@ -113,3 +153,68 @@ for virt in vm none; do
   fi
 done
 pass "a VM install starts without animations and with opaque windows"
+
+# Argument-less toggle commands show usage on -h/--help and reject unsupported
+# or trailing arguments before touching toggle flags, systemd, the shell, or
+# notifications.
+guard_home="$TMPDIR/guard-home"
+guard_bin="$TMPDIR/guard-bin"
+side_effects="$TMPDIR/guard-side-effects"
+mkdir -p "$guard_home" "$guard_bin"
+: >"$side_effects"
+
+for helper in systemctl omarchy-shell omarchy-notification-send; do
+  cat >"$guard_bin/$helper" <<'SH'
+#!/bin/bash
+printf '%s %s\n' "$(basename -- "$0")" "$*" >>"$GUARD_SIDE_EFFECTS"
+SH
+  chmod +x "$guard_bin/$helper"
+done
+
+assert_toggle_help() {
+  local cmd=$1
+  local expected_usage=$2
+  local help_arg status
+
+  for help_arg in -h --help; do
+    status=0
+    HOME="$guard_home" OMARCHY_SLEEP_CONFIG_DIR="$TMPDIR/no-sleep-config" \
+      GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/bin:$PATH" \
+      "$ROOT/bin/$cmd" "$help_arg" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+    (( status == 0 )) || fail "$cmd $help_arg exits 0" "exit $status"
+    [[ $(<"$TMPDIR/out") == "$expected_usage" ]] ||
+      fail "$cmd $help_arg prints usage to stdout" "$(<"$TMPDIR/out")"
+    [[ ! -s $TMPDIR/err ]] || fail "$cmd $help_arg writes nothing to stderr" "$(<"$TMPDIR/err")"
+    [[ ! -e $guard_home/.local/state && ! -s $side_effects ]] ||
+      fail "$cmd $help_arg leaves state unchanged"
+  done
+}
+
+assert_toggle_rejected() {
+  local cmd=$1
+  local expected_usage=$2
+  shift 2
+  local status=0
+
+  HOME="$guard_home" OMARCHY_SLEEP_CONFIG_DIR="$TMPDIR/no-sleep-config" \
+    GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/$cmd" "$@" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == 1 )) || fail "$cmd $* exits 1" "exit $status"
+  [[ ! -s $TMPDIR/out ]] || fail "$cmd $* writes nothing to stdout" "$(<"$TMPDIR/out")"
+  [[ $(<"$TMPDIR/err") == "$expected_usage" ]] ||
+    fail "$cmd $* prints usage to stderr" "$(<"$TMPDIR/err")"
+  [[ ! -e $guard_home/.local/state && ! -s $side_effects ]] ||
+    fail "$cmd $* leaves state unchanged"
+}
+
+for cmd in \
+  omarchy-toggle-crash-capture \
+  omarchy-toggle-notification-silencing \
+  omarchy-toggle-screensaver \
+  omarchy-toggle-suspend \
+  omarchy-toggle-theme-sync; do
+  assert_toggle_help "$cmd" "Usage: $cmd"
+  assert_toggle_rejected "$cmd" "Usage: $cmd" bogus
+  assert_toggle_rejected "$cmd" "Usage: $cmd" --help bogus
+done
+pass "argument-less toggle commands handle help and reject bogus arguments without changing state"
