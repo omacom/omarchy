@@ -136,3 +136,13 @@ ln -nsf "$CURRENT_THEME_PATH/backgrounds/first.png" "$CURRENT_BACKGROUND_LINK"
 choose_staged_theme_background
 [[ $CHOSEN_THEME_BACKGROUND == "$CURRENT_THEME_PATH/backgrounds/selected.mp4" ]] || fail "staged same-theme selection still cycles backgrounds"
 pass "staged same-theme selection still cycles backgrounds"
+
+# Forced transitions re-probe cached wallpaper paths so themes sharing a
+# filename (like 0-omarchy-wordmark.jpg) still refresh reloadVersion.
+grep -Fq 'function requestNativeSize(path, reprobe)' "$ROOT/shell/plugins/background/Background.qml" ||
+  fail "Background.qml accepts reprobe in requestNativeSize"
+grep -Fq 'requestNativeSize(finalPath, force)' "$ROOT/shell/plugins/background/Background.qml" ||
+  fail "Background.qml re-probes finalPath on forced transitions"
+grep -Fq 'requestNativeSize(path, force)' "$ROOT/shell/plugins/background/Background.qml" ||
+  fail "Background.qml re-probes path on forced transitions"
+pass "Background.qml re-probes wallpaper signatures on forced transitions"
