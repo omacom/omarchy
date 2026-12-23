@@ -64,7 +64,7 @@ Omarchy doesn't install drivers behind your back. When you plug in something tha
 
 You can get back to those guides any time from _Setup > Devices_ in the Omarchy menu, which lists the devices still waiting to be set up above _Printer_ and _Scanner_ — the place to add a printer on your network, too. _Other_ has the guides for everything else, and lists devices that stay quiet on login, such as unknown USB devices and devices you dismissed. If you don't want reminders for a specific device, choose _Don't remind me_ from its guide. If you connect two identical USB printers that report the same placeholder serial number, open _Print Settings_ directly to add the second queue.
 
-Some makers' drivers aren't in Omarchy's repositories. For those, the guide offers the [AUR](29-other-packages.md) package and links the maker's own download page, so you can pick.
+Some makers' drivers aren't in Omarchy's repositories. For those, the guide offers the [AUR](17-other-packages.md) package and links the maker's own download page, so you can pick.
 
 ### On Mac hardware
 

@@ -63,7 +63,7 @@ installed() {
 }
 
 open_app() {
-  setsid uwsm-app -- bash -c "$1" >/dev/null 2>&1 &
+  setsid omarchy-launch-app -- bash -c "$1" >/dev/null 2>&1 &
 }
 
 open_url() {

@@ -43,9 +43,14 @@ cat >"$stub_bin/omarchy-hw-x86" <<'SH'
 #!/bin/bash
 [[ -e $X86_ARCH ]]
 SH
-cat >"$stub_bin/uwsm-app" <<'SH'
+# Apps start detached, so only the call that sets LAUNCH_LOG records one: a late
+# launch from another case must not land in it.
+cat >"$stub_bin/omarchy-launch-app" <<'SH'
 #!/bin/bash
-exit 0
+if [[ -n ${LAUNCH_LOG:-} ]]; then
+  printf '%s\n' "$*" >"$LAUNCH_LOG.tmp"
+  mv "$LAUNCH_LOG.tmp" "$LAUNCH_LOG"
+fi
 SH
 FLOCK_LOG="$TMPDIR/flock-log"
 CUPS_TEST_LOCK="$TMPDIR/cups.lock"
@@ -65,7 +70,7 @@ exec /usr/bin/flock "${args[@]}"
 SH
 export X86_ARCH FLOCK_LOG CUPS_TEST_LOCK
 
-chmod +x "$stub_bin/pacman" "$stub_bin/lpstat" "$stub_bin/omarchy-hw-x86" "$stub_bin/uwsm-app" "$stub_bin/flock"
+chmod +x "$stub_bin/pacman" "$stub_bin/lpstat" "$stub_bin/omarchy-hw-x86" "$stub_bin/omarchy-launch-app" "$stub_bin/flock"
 
 # make_device <name> <vendor> <product> <manufacturer> <product-name> <serial>
 #   then interfaces as "class/sub/proto:driver[:interface-name]" (driver - for none)
@@ -336,7 +341,9 @@ mv "$TMPDIR/sys-all/1-1" "$sys/"
 
 state="$watch_home/.local/state/omarchy/devices"
 age_last_toast() {
-  touch -d '2 minutes ago' "$state"/recent-* 2>/dev/null || true
+  local recent=("$state"/recent-*)
+  [[ -e ${recent[0]} ]] || fail "a toast to age was recorded"
+  touch -d '2 minutes ago' "${recent[@]}" || fail "the last toast can be aged"
 }
 
 touch "$NOTIFY_FAIL"
@@ -828,7 +835,8 @@ chmod +x "$stub_bin/lpinfo"
 : >"$INSTALL_LOG"
 : >"$QUEUES"
 printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "Skip" >"$GUM_ANSWERS"
-mismatch_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+launch_log="$TMPDIR/launch-log"
+mismatch_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" LAUNCH_LOG="$launch_log" \
   HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
   INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
   INSTALL_LOG="$INSTALL_LOG" \
@@ -836,6 +844,13 @@ mismatch_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
     "$ROOT/bin/omarchy-setup-device" 04b8:1120 2>&1)
 grep -Fq "Opening Print Settings" <<<"$mismatch_out" ||
   fail "a USB URI with another make/model falls back to Print Settings" "$mismatch_out"
+# The app starts detached, so give a busy machine time to get there.
+for ((i = 0; i < 100; i++)); do
+  [[ -e $launch_log ]] && break
+  sleep 0.1
+done
+[[ -e $launch_log && $(<"$launch_log") == "-- bash -c system-config-printer" ]] ||
+  fail "Print Settings opens through omarchy-launch-app"
 grep -q "^lpadmin " "$INSTALL_LOG" &&
   fail "a mismatched make/model URI never runs lpadmin" "$(cat "$INSTALL_LOG")"
 
