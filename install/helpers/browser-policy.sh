@@ -135,6 +135,35 @@ browser_policy_install_recommended() {
   as_root install -m 644 -o root -g root -T "$policies" "$dir/omarchy.json"
 }
 
+# The region's recommended policies, such as China's default search engine, go
+# in the sibling recommended directory: defaults the user can still change.
+# The region is the marker's unless given.
+browser_policy_setup_recommended() {
+  local dir=$1
+  local region=${2:-$(omarchy-region)}
+  local recommended=$OMARCHY_PATH/default/regions/$region/chromium/policies/recommended.json
+
+  if [[ -f $recommended ]]; then
+    browser_policy_setup_parents_for "$dir"
+    browser_policy_setup_parent "$dir"
+    browser_policy_purge_dir "$dir"
+    as_root install -m 644 -o root -g root -T "$recommended" "$dir/omarchy-region.json"
+  elif [[ -d $dir && ! -L $dir ]]; then
+    as_root rm -f -- "$dir/omarchy-region.json"
+  fi
+}
+
+# The region's recommended policies for every installed Chromium-family
+# browser, when the region changes after its policies were set up.
+browser_policy_setup_region_recommended() {
+  local dir
+
+  for dir in "${BROWSER_POLICY_MANAGED_DIRS[@]}"; do
+    [[ -d $dir && ! -L $dir ]] || continue
+    browser_policy_setup_recommended "${dir%/managed}/recommended" "$@"
+  done
+}
+
 browser_policy_setup_dir() {
   local dir=$1
 
@@ -143,6 +172,9 @@ browser_policy_setup_dir() {
   browser_policy_purge_dir "$dir"
   browser_policy_install_defaults "$dir"
   browser_policy_install_recommended "$dir"
+  if [[ $dir == */managed ]]; then
+    browser_policy_setup_recommended "${dir%/managed}/recommended"
+  fi
 }
 
 # Themes are user-installed. Accept only three 0-255 components.
