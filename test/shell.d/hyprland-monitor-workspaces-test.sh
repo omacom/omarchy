@@ -700,36 +700,35 @@ world.handlers["monitor.removed"]({ name = "DP-1" })
 plug("DP-1", 2, "Dell", 2)
 world.handlers["monitor.added"]({ name = "DP-1" })
 
-world.calls = 0
 fire_timers()
-check(world.calls == 0, "a stale removal timer reconciled the replacement monitor as gone")
+check(state_file():find("\tDP-1\tDell", 1, true), "the replacement stayed in the workspace map after the old timer fired")
 check(m.workspace_id(hl.get_monitor("DP-1"), 1) == 21, "the replacement monitor got its own block")
 check(shows("DP-1") == 21 and on(21) == "DP-1", "the replacement monitor shows its own first workspace")
 check(world.windows["0xb"].workspace == 2 and on(2) == "eDP-1", "the old monitor'"'"'s workspace joined the laptop'"'"'s block")
 ' || fail "replacing an external display on the same connector ignores the stale removal timer"
 pass "replacing an external display on the same connector ignores the stale removal timer"
 
-run_lua replace-different-connector '
+run_lua remove-replacement '
 plug("eDP-1", 0, "Panel", 1)
 plug("DP-1", 1, "LG", 11)
+plug("DP-2", 2, "BenQ", 21)
 world.focused = "eDP-1"
-local m = load_module()
+load_module()
 world.handlers["hyprland.start"]()
 window("0xa", 1)
-world.focused = "DP-1"
-window("0xb", 11)
-window("0xc", 12)
-world.focused = "eDP-1"
 
 unplug("DP-1")
 world.handlers["monitor.removed"]({ name = "DP-1" })
-fire_timers()
-check(world.windows["0xb"].workspace == 2 and world.windows["0xc"].workspace == 3, "old display workspaces merged onto the laptop")
+plug("DP-1", 3, "Dell", 2)
+world.handlers["monitor.added"]({ name = "DP-1" })
+window("0xb", 31)
 
-plug("DP-2", 2, "Dell", 4)
-world.handlers["monitor.added"]({ name = "DP-2" })
-check(m.workspace_id(hl.get_monitor("DP-2"), 1) == 21, "the new display gets its own block")
-check(shows("DP-2") == 21 and on(21) == "DP-2", "the new display shows its own first workspace")
-check(shows("eDP-1") == 1 and world.windows["0xb"].workspace == 2 and world.windows["0xc"].workspace == 3, "the laptop keeps its own and merged workspaces")
-' || fail "replacing an external display with another keeps both displays on separate blocks"
-pass "replacing an external display with another keeps both displays on separate blocks"
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+world.timers[1]()
+check(world.windows["0xb"].workspace == 31, "the old timer reconciled the second removal")
+world.timers[2]()
+check(world.windows["0xb"].workspace == 2 and on(2) == "eDP-1", "the new timer handled the second removal")
+check(shows("DP-2") == 21 and on(21) == "DP-2", "the other connector kept its own workspace")
+' || fail "only the latest removal of a reused connector merges its workspaces"
+pass "only the latest removal of a reused connector merges its workspaces"

@@ -39,15 +39,8 @@ local written = nil
 -- Connector -> identity for the monitors plugged in now.
 local current = {}
 
--- Connector -> token for deferred monitor.removed reconciles.
+-- Connector -> callback for the latest deferred removal.
 local pending_removals = {}
-local removal_token = 0
-
-local function clear_pending_removal(name)
-  if name then
-    pending_removals[name] = nil
-  end
-end
 
 local function load_blocks()
   local file = io.open(STATE_FILE, "r")
@@ -708,7 +701,9 @@ end)
 
 hl.on("monitor.added", function(monitor)
   local name = monitor and monitor.name
-  clear_pending_removal(name)
+  if name then
+    pending_removals[name] = nil
+  end
   M.reconcile(name)
 end)
 
@@ -721,17 +716,16 @@ hl.on("monitor.removed", function(monitor)
     return
   end
 
-  removal_token = removal_token + 1
-  local token = removal_token
-  pending_removals[name] = token
-
-  hl.timer(function()
-    if pending_removals[name] ~= token then
+  local function reconcile_removal()
+    if pending_removals[name] ~= reconcile_removal then
       return
     end
     pending_removals[name] = nil
     M.reconcile(nil, name)
-  end, { type = "oneshot", timeout = 1 })
+  end
+
+  pending_removals[name] = reconcile_removal
+  hl.timer(reconcile_removal, { type = "oneshot", timeout = 1 })
 end)
 
 o.workspaces = M
