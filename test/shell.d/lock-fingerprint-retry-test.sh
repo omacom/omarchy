@@ -217,4 +217,11 @@ assertEqual(model.monitorRestartDelayMs(4), 1000, 'quick exits within the grace 
 assertEqual(model.monitorRestartDelayMs(5), 2000, 'quick exits past the grace double')
 assertEqual(model.monitorRestartDelayMs(6), 4000, 'consecutive quick exits keep doubling')
 assertEqual(model.monitorRestartDelayMs(20), model.MONITOR_RESTART_CAP_MS, 'quick exit backoff is capped')
+
+// A definitive "no" probe re-probes gently while locked so a fail-closed gate
+// (for example, a closed lid) clears once it lifts, and input accelerates it.
+assert(model.NEGATIVE_PROBE_RECHECK_MS > model.MATCH_RETRY_MS, 'negative probe recheck is slower than the fast retry interval')
+assert(model.NEGATIVE_PROBE_RECHECK_MS < model.ERROR_RETRY_CAP_MS, 'negative probe recheck is faster than the error retry cap')
+assertEqual(model.shouldNudge(60000, 0, 60000 - model.IDLE_CLEAR_MS, model.NEGATIVE_PROBE_RECHECK_MS), true,
+  'input accelerates a pending negative probe recheck')
 JS
