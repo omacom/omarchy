@@ -127,8 +127,9 @@ def snapshot(tree: dict, state: dict) -> dict:
     if "ViewPager" in nodes[i]["class"] or "HorizontalScroll" in nodes[i]["class"]:
       return True  # however the one page showing is laid out
     rows = children.get(i, [])
-    while len(rows) == 1 and "scrollable" not in nodes[rows[0]]["flags"]:
-      rows = children.get(rows[0], [])  # the one layout a ScrollView keeps its rows in
+    if "ScrollView" in nodes[i]["class"]:
+      while len(rows) == 1 and "scrollable" not in nodes[rows[0]]["flags"]:
+        rows = children.get(rows[0], [])  # the one layout a ScrollView keeps its rows in
     boxes = [(l, t, r, b) for l, t, r, b in (nodes[r]["bounds"] for r in rows) if r > l and b > t]
     if len(boxes) > 1:
       below = max(t for l, t, r, b in boxes) >= min(b for l, t, r, b in boxes)
