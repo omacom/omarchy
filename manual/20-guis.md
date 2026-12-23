@@ -172,7 +172,7 @@ The Share menu (`Super + Ctrl + S`) then has two more options:
 - **File to Phone** puts files in the phone's Downloads. You don't have to accept anything on the phone.
 - **Latest Phone Photo** saves the newest photo or screenshot from the phone in `~/Pictures` and copies it, so you can paste it straight into an email or a chat.
 
-In the terminal, that's `omarchy phone send [path]` and `omarchy phone photo`. Add `--last 5` to get the five newest photos.
+In the terminal, that's `omarchy phone send <file>...` and `omarchy phone photo`. Add `--last 5` to get the five newest photos.
 
 ### Signal
 

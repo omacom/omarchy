@@ -4,4 +4,8 @@
 # omarchy:args=[--last N] [--out folder] [--device serial] [--json]
 # omarchy:examples=omarchy phone photo | omarchy phone photo --last 3 --out ~/Desktop
 
+# The Pictures folder is set here rather than in the environment.
+[[ -f ~/.config/user-dirs.dirs ]] && source ~/.config/user-dirs.dirs
+export XDG_PICTURES_DIR
+
 PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone photo "$@"
