@@ -1673,7 +1673,7 @@ Panel {
 
   // Use the window title, since a weekly limit can have only hours left.
   function limitSegments(w, showDayDividers) {
-    return String(showDayDividers) === "true" && w && /(^| )Weekly$/.test(w.title) ? 7 : 1
+    return String(showDayDividers) === "true" && w && /(^| )Weekly($| )/.test(w.title) ? 7 : 1
   }
 
   function resetMsFor(w) {
