@@ -78,7 +78,7 @@ When you stop using the machine, the screensaver starts after two and a half min
 }
 ```
 
-Both numbers are seconds counted from the moment you went idle, not from each other. So with the defaults, the lock screen takes over at five minutes, whether or not the screensaver ran. `blankOnLock` controls whether the display turns off while the lock screen is idle; it defaults to `true`. Set it to `false` to keep the display on while locked. Save the file and the shell picks up changes right away.
+Both numbers are seconds counted from the moment you went idle, not from each other. So with the defaults, the lock screen takes over at five minutes, whether or not the screensaver ran. `blankOnLock` controls whether the display turns off while the lock screen is idle; it defaults to `true`. Set it to `false` to keep the display on while locked; the fingerprint reader then stays ready the whole time, so a touch works without pressing a key first. Save the file and the shell picks up changes right away.
 
 If you dismiss the screensaver before the lock deadline, that counts as activity and the pending lock is cancelled. You don't get locked out for glancing at your machine.
 

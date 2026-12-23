@@ -400,8 +400,10 @@ Item {
     armFingerprintRetry(FingerprintModel.MATCH_RETRY_MS)
   }
 
+  // With the display left on, the lit lock screen still offers the reader, so
+  // it stays armed for the whole lock instead of waiting for a key press.
   function runBlank() {
-    pauseFingerprint()
+    if (root.blankOnLock) pauseFingerprint()
     if (!keyboardBlankProcess.running) keyboardBlankProcess.running = true
     if (root.blankOnLock && !blankProcess.running) blankProcess.running = true
   }

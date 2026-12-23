@@ -111,13 +111,15 @@ assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside th
 
 // runBlank is shared by the five-second timer and the lock idle monitor. Its
 // display action defaults on for old configs, while keyboard dimming remains.
+// A lit lock screen keeps the reader armed, so only blanking pauses it.
 for (const [config, expected] of [[{}, true], [{ blankOnLock: true }, true], [{ blankOnLock: false }, false]]) {
   state.blankOnLock = config.blankOnLock !== false
   state.blankProcess.running = false
   state.keyboardBlankProcess.running = false
-  state.pauseFingerprint = function() {}
+  state.fingerprintPaused = false
   vm.runInContext('root.runBlank()', context)
   assertEqual(state.blankProcess.running, expected, `blankOnLock ${JSON.stringify(config)} controls display blanking`)
+  assertEqual(state.fingerprintPaused, expected, `blankOnLock ${JSON.stringify(config)} controls the fingerprint pause`)
   assert(state.keyboardBlankProcess.running, `blankOnLock ${JSON.stringify(config)} keeps keyboard brightness behaviour`)
 }
 JS
