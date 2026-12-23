@@ -37,3 +37,32 @@ if grep -q '^searches=' "$NM_DNS_CONF"; then
 fi
 
 echo "PASS: dns-search-domain write_networkmanager_dns"
+
+# Test collect_connection_dns_searches deduplication and type filtering.
+stub_bin="$tmpdir/bin"
+mkdir -p "$stub_bin"
+cat >"$stub_bin/nmcli" <<'STUB'
+#!/usr/bin/env bash
+if [[ "$*" == "-t -f UUID,TYPE connection show" ]]; then
+  printf '%s\n' \
+    "uuid-eth:802-3-ethernet" \
+    "uuid-wifi:802-11-wireless" \
+    "uuid-vpn:vpn"
+elif [[ "$*" == "-g ipv4.dns-search,ipv6.dns-search connection show uuid-eth" ]]; then
+  printf '%s\n' "home.arpa;corp.local" ""
+elif [[ "$*" == "-g ipv4.dns-search,ipv6.dns-search connection show uuid-wifi" ]]; then
+  printf '%s\n' "home.arpa,example.com" "lab.local"
+elif [[ "$*" == "-g ipv4.dns-search,ipv6.dns-search connection show uuid-vpn" ]]; then
+  printf '%s\n' "ignored.vpn" ""
+fi
+STUB
+chmod +x "$stub_bin/nmcli"
+
+got=$(PATH="$stub_bin:$PATH" collect_connection_dns_searches)
+expected="home.arpa,corp.local,example.com,lab.local"
+if [[ $got != "$expected" ]]; then
+  echo "FAIL: expected '$expected', got '$got'" >&2
+  exit 1
+fi
+
+echo "PASS: dns-search-domain collect_connection_dns_searches"
