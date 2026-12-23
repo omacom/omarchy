@@ -42,7 +42,9 @@ chmod +x "$mock_bin"/*
 wait_for_file() {
   local path=$1
   for _ in $(seq 80); do
-    [[ -f $path ]] && return 0
+    # The stubs use `printf >file`, which creates/truncates the file before
+    # writing, so -f can pass on an empty file. Wait for content (-s).
+    [[ -s $path ]] && return 0
     sleep 0.05
   done
   return 1
