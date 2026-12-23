@@ -203,6 +203,14 @@ PY
 done
 pass "a refresh renders and copies the named channel, or the platform default when the current channel is unknown, then runs the hook and the upgrade"
 
+# Arch's dotnet-runtime 11 split .NET 10 into its own package, which a channel
+# refresh with Pinta installed must pull in alongside the upgrade.
+reset_boundary
+SUDO_TEST_PINTA=1 refresh edge || fail "refresh edge with Pinta installed" "$(cat "$boundary_tmp/output")"
+grep -Fxq "step:pacman -Syyuu --noconfirm --needed dotnet-runtime-10.0" "$SUDO_TEST_LOG" ||
+  fail "a refresh with Pinta installed brings its .NET 10 runtime along" "$(events)"
+pass "a refresh with Pinta installed brings its .NET 10 runtime along"
+
 for channel in stable rc edge dev; do
   reset_boundary
   SUDO_TEST_CHANNEL=$channel refresh || fail "refresh preserves $channel" "$(cat "$boundary_tmp/output")"
@@ -243,6 +251,16 @@ reset_boundary
 if refresh invalid; then fail "invalid explicit channel is refused"; fi
 [[ -z $(events) ]] || fail "invalid explicit channel changes nothing" "$(events)"
 pass "an invalid explicit channel changes nothing"
+
+reset_boundary
+status=0
+"$SUDO_TEST_ROOT/bin/omarchy-refresh-pacman" stable extra >"$boundary_tmp/stdout" 2>"$boundary_tmp/stderr" || status=$?
+(( status == 2 )) || fail "extra arguments exit with status 2" "status $status: $(cat "$boundary_tmp/stderr")"
+[[ ! -s $boundary_tmp/stdout ]] || fail "extra arguments write nothing to stdout" "$(cat "$boundary_tmp/stdout")"
+grep -Fqx "Usage: omarchy refresh pacman [stable|rc|edge]" "$boundary_tmp/stderr" ||
+  fail "extra arguments print usage on stderr" "$(cat "$boundary_tmp/stderr")"
+[[ ! -s $SUDO_TEST_LOG ]] || fail "extra arguments run no copy, hook, package, or sudo command" "$(cat "$SUDO_TEST_LOG")"
+pass "extra arguments exit with usage and change nothing"
 
 # A channel the platform has no template for, or a machine whose platform can't
 # be told, stops before anything changes.

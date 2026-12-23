@@ -32,6 +32,22 @@ EOF
 diff -u "$expected_log" "$hyprctl_log" || fail "close-all batches window closes with the Lua dispatcher"
 pass "close-all batches window closes with the Lua dispatcher"
 
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+if [[ -n ${WAIT_FOR_CLOSE_LOG:-} ]]; then
+  until [[ -s $WAIT_FOR_CLOSE_LOG ]]; do
+    sleep 0.05
+  done
+fi
+SH
+chmod +x "$mock_bin/omarchy-shell"
+
+shutdown_log="$test_tmp/shutdown.log"
+PATH="$mock_bin:$PATH" HYPRCTL_LOG="$shutdown_log" WAIT_FOR_CLOSE_LOG="$shutdown_log" \
+  timeout 2s "$ROOT/bin/omarchy-hyprland-window-close-all" --wait || fail "shutdown dispatches window closes even when shell IPC is slow"
+diff -u "$expected_log" "$shutdown_log" || fail "shutdown still closes windows and returns to the first workspace"
+pass "shutdown dispatches window closes even when shell IPC is slow"
+
 export PATH="$mock_bin:$PATH" HYPRCTL_LOG="$hyprctl_log"
 sleep 0.2 &
 first_pid=$!
