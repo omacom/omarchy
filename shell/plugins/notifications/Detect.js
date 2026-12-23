@@ -75,12 +75,28 @@ function codes(text) {
   return out.slice(0, Security.MAX_CODES)
 }
 
+// Trailing punctuation belongs to the sentence, not the URL. So does a closing
+// bracket, unless the URL opened it: "/wiki/Rust_(programming_language)".
+var OPENER = { ")": "(", "]": "[", "}": "{" }
+
+function withoutPunctuation(url) {
+  var unopened = {}
+  for (var close in OPENER) unopened[close] = url.split(close).length - url.split(OPENER[close]).length
+
+  var end = url.length
+  while (end > 0) {
+    var last = url[end - 1]
+    if (OPENER[last] ? unopened[last]-- <= 0 : ".,;:!?'\"".indexOf(last) < 0) break
+    end--
+  }
+  return url.slice(0, end)
+}
+
 function links(text) {
   var out = [], seen = {}, m
   var re = /(https?:\/\/[^\s<>"']+)/g
   while ((m = re.exec(Security.bounded(text, Security.MAX_BODY))) !== null) {
-    // Trailing punctuation belongs to the sentence, not the URL.
-    var url = Security.safeHttpUrl(m[1].replace(/[.,;:!?)\]}'"]+$/, ""))
+    var url = Security.safeHttpUrl(withoutPunctuation(m[1]))
     if (!url || seen[url]) continue
     seen[url] = true
     out.push(url)
