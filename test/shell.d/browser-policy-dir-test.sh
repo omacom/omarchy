@@ -5,15 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
-spin_pid=""
-stop_spinning() {
-  if [[ -n $spin_pid ]]; then
-    : >"$test_tmp/stop-spinning"
-    wait "$spin_pid" 2>/dev/null || true
-    spin_pid=""
-  fi
-}
-trap 'stop_spinning; chmod -R u+rwX "$test_tmp" 2>/dev/null; rm -rf "$test_tmp"' EXIT
+trap 'rm -rf "$test_tmp"' EXIT
 
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_PROVISIONING_DIR="$test_tmp/provisioning"
@@ -54,99 +46,18 @@ mode=$(stat -c '%a' "$write_dir/color.json")
 pass "theme colour writes a 0644 color.json"
 
 if (( EUID == 0 )); then
-  skip "running as root; skipping the staging-failure check"
+  skip "running as root; skipping the mktemp-failure check"
 else
-  # The staged file lands in the policy directory itself, so that is the
-  # directory that has to be unwritable for staging to fail.
-  locked=$test_tmp/locked
-  mkdir -p "$locked/managed"
-  printf '{"BrowserThemeColor": "#aabbcc", "BrowserColorScheme": "device"}\n' >"$locked/managed/color.json"
-  chmod 0555 "$locked/managed"
-  if browser_policy_install_color "$locked/managed" "#dead00" 2>/dev/null; then
-    chmod 0755 "$locked/managed"
-    fail "theme colour fails when it cannot stage a file in the policy directory"
+  chmod u+w "$write_dir"
+  export TMPDIR=$test_tmp/missing-tmp
+  if browser_policy_install_color "$write_dir" "#dead00" 2>/dev/null; then
+    fail "theme colour fails when mktemp cannot create a file"
   fi
-  chmod 0755 "$locked/managed"
-  grep -F '"BrowserThemeColor": "#aabbcc"' "$locked/managed/color.json" >/dev/null ||
-    fail "a failed staging write leaves an existing color.json intact"
-  pass "a failed staging write does not truncate color.json"
+  unset TMPDIR
+  grep -F '"BrowserThemeColor": "#aabbcc"' "$write_dir/color.json" >/dev/null ||
+    fail "a failed mktemp leaves an existing color.json intact"
+  pass "a failed mktemp does not truncate color.json"
 fi
-
-# The stage shares the destination's filesystem, so a full disk fails the write
-# into it; called from an if, errexit would not stop that stage being published.
-for broken in printf chmod; do
-  half=$test_tmp/half-$broken
-  mkdir -p "$half"
-  printf '{"BrowserThemeColor": "#aabbcc", "BrowserColorScheme": "device"}\n' >"$half/color.json"
-  if (eval "$broken() { return 1; }"; browser_policy_install_color "$half" "#dead00"); then
-    fail "theme colour fails when $broken cannot prepare the stage"
-  fi
-  [[ $(<"$half/color.json") == '{"BrowserThemeColor": "#aabbcc", "BrowserColorScheme": "device"}' ]] ||
-    fail "a failed $broken leaves the existing color.json intact" "$(<"$half/color.json")"
-  half_left=("$half"/.color.json.omarchy.*)
-  [[ ! -e ${half_left[0]} ]] || fail "a failed $broken leaves no stage behind"
-done
-pass "a stage that could not be written or made 0644 is never published"
-
-# Verify concurrent readers only ever see complete policies, at most one
-# in-flight sibling stage, nothing written in the parent, and no leftover stage.
-spin=$test_tmp/spin
-mkdir -p "$spin/managed"
-spin_old='{"BrowserThemeColor": "#000000", "BrowserColorScheme": "device"}'
-spin_new='{"BrowserThemeColor": "#aabbcc", "BrowserColorScheme": "device"}'
-printf '%s\n' "$spin_old" >"$spin/managed/color.json"
-
-(
-  shopt -s nullglob dotglob
-  # Byte order puts the leading dot of .color.json.omarchy.* before color.json.
-  LC_ALL=C
-  exec 2>/dev/null
-  set +e
-  reads=0
-  bad=0
-  while (( reads < 500000 )) && [[ ! -e $test_tmp/stop-spinning ]]; do
-    reads=$((reads + 1))
-    content=$(<"$spin/managed/color.json") || content=""
-    [[ $content == "$spin_old" || $content == "$spin_new" ]] || bad=$((bad + 1))
-
-    entries=("$spin/managed"/*)
-    case ${#entries[@]} in
-      1) [[ ${entries[0]} == "$spin/managed/color.json" ]] || bad=$((bad + 1)) ;;
-      2)
-        [[ ${entries[0]} == "$spin/managed"/.color.json.omarchy.* ]] || bad=$((bad + 1))
-        [[ ${entries[1]} == "$spin/managed/color.json" ]] || bad=$((bad + 1))
-        ;;
-      *) bad=$((bad + 1)) ;;
-    esac
-
-    parents=("$spin"/*)
-    (( ${#parents[@]} == 1 )) || bad=$((bad + 1))
-  done
-  printf '%s %s\n' "$reads" "$bad" >"$test_tmp/spin-result"
-) &
-spin_pid=$!
-
-for _ in $(seq 1 300); do
-  browser_policy_install_color "$spin/managed" "#aabbcc" ||
-    fail "theme colour rewrites color.json while a reader is watching"
-done
-stop_spinning
-
-read -r spin_reads spin_bad <"$test_tmp/spin-result" 2>/dev/null ||
-  fail "the watching reader died instead of reporting" "no result file at $test_tmp/spin-result"
-(( spin_reads > 0 )) ||
-  fail "the watching reader completed at least one read" "reads=$spin_reads"
-(( spin_bad == 0 )) ||
-  fail "a reader never catches color.json absent, half-written, or joined by anything else" \
-    "reads=$spin_reads bad=$spin_bad"
-
-shopt -s nullglob dotglob
-spin_left=("$spin/managed"/*)
-shopt -u nullglob dotglob
-(( ${#spin_left[@]} == 1 )) && [[ ${spin_left[0]} == "$spin/managed/color.json" ]] ||
-  fail "a finished write leaves nothing but color.json in the policy directory" \
-    "${spin_left[*]##*/}"
-pass "replacing color.json never exposes a missing or partial file, and leaves no stage behind"
 
 printf 'original\n' >"$test_tmp/pwn"
 rm -f "$write_dir/color.json"

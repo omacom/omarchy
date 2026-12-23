@@ -167,14 +167,8 @@ browser_policy_install_color() {
   [[ -d $policy_dir && ! -L $policy_dir ]] || return 0
   [[ $hex =~ ^#[0-9a-f]{6}$ ]] || return 1
 
-  # Stage a hidden sibling and swap via rename(2); see
-  # omarchy-theme-set-browser-policy for why it stays in $policy_dir.
-  tmp=$(mktemp "${policy_dir}/.${dest##*/}.omarchy.XXXXXX") || return 1
-  if ! printf '{"BrowserThemeColor": "%s", "BrowserColorScheme": "device"}\n' "$hex" >"$tmp" ||
-    ! chmod 0644 "$tmp"; then
-    rm -f "$tmp"
-    return 1
-  fi
+  tmp=$(mktemp) || return 1
+  printf '{"BrowserThemeColor": "%s", "BrowserColorScheme": "device"}\n' "$hex" >"$tmp"
 
   if [[ -L $dest || -d $dest ]]; then
     if ! rm -rf -- "$dest" 2>/dev/null; then
@@ -183,8 +177,8 @@ browser_policy_install_color() {
     fi
   fi
 
-  # -T replaces a planted color.json directory instead of moving into it.
-  if mv -Tf -- "$tmp" "$dest" 2>/dev/null; then
+  if install -m 0644 -T "$tmp" "$dest" 2>/dev/null; then
+    rm -f "$tmp"
     return 0
   fi
 

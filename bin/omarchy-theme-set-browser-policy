@@ -121,7 +121,7 @@ for policy_dir in "${POLICY_DIRS[@]}"; do
     fi
   fi
 
-  # -T replaces a planted color.json directory; -f avoids prompting on a tty.
+  # Treat color.json as the destination even if it becomes a directory.
   if ! mv -Tf -- "$staged" "$dest"; then
     rm -f "$staged"
     staged=""

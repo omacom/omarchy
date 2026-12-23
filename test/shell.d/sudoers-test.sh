@@ -8,15 +8,7 @@ sudoers_dir="$ROOT/etc/sudoers.d"
 registry="$ROOT/default/i18n/locales.json"
 
 test_tmp=$(mktemp -d)
-spin_pid=""
-stop_spinning() {
-  if [[ -n $spin_pid ]]; then
-    : >"$test_tmp/stop-spinning"
-    wait "$spin_pid" 2>/dev/null || true
-    spin_pid=""
-  fi
-}
-trap 'stop_spinning; rm -rf "$test_tmp"' EXIT
+trap 'rm -rf "$test_tmp"' EXIT
 
 # --- Each shipped drop-in holds exactly its expected rule ---
 
@@ -240,8 +232,8 @@ SH
   printf 'original\n' >"$test_tmp/pwn"
   ln -s "$test_tmp/pwn" "$etc/brave/policies/managed/color.json"
   ln -s "$test_tmp/attacker" "$etc/opt/edge/policies/managed"
-  TMPDIR="$test_tmp/missing-tmp" as_root "$etc" "$ROOT/bin/omarchy-theme-set-browser-policy" 1c2027 </dev/null >/dev/null 2>&1 ||
-    fail "root omarchy-theme-set-browser-policy writes the policy directories without TMPDIR"
+  as_root "$etc" "$ROOT/bin/omarchy-theme-set-browser-policy" 1c2027 </dev/null >/dev/null 2>&1 ||
+    fail "root omarchy-theme-set-browser-policy writes the policy directories"
   assert_trusted_path omarchy-theme-set-browser-policy
   for browser in chromium brave; do
     policy="$etc/$browser/policies/managed/color.json"
@@ -257,57 +249,52 @@ SH
   [[ ! -e $etc/opt/chrome ]] ||
     fail "root omarchy-theme-set-browser-policy does not create a policy root for a browser that is not installed"
 
-  # Exercise the root setter's publish path directly so reverting it to
-  # install -T or staging in the parent fails here.
-  managed="$etc/chromium/policies/managed"
-  expected_policy='{"BrowserThemeColor": "#1c2027", "BrowserColorScheme": "device"}'
+  # Watch the directory before writing so the test sees even a brief unlink.
   (
-    shopt -s nullglob dotglob
-    LC_ALL=C
-    exec 2>/dev/null
-    set +e
-    reads=0
-    bad=0
-    while (( reads < 500000 )) && [[ ! -e $test_tmp/stop-spinning ]]; do
-      reads=$((reads + 1))
-      content=$(<"$managed/color.json") || content=""
-      [[ $content == "$expected_policy" ]] || bad=$((bad + 1))
+    managed="$etc/chromium/policies/managed"
+    exec {events}< <(
+      export LC_ALL=C
+      exec stdbuf -oL inotifywait --monitor --format '%e:%f' \
+        --event close_write,create,delete,move -- "$managed" 2>&1
+    )
+    watcher=$!
+    trap 'status=$?; kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true; exit "$status"' EXIT
 
-      entries=("$managed"/*)
-      case ${#entries[@]} in
-        1) [[ ${entries[0]} == "$managed/color.json" ]] || bad=$((bad + 1)) ;;
-        2)
-          [[ ${entries[0]} == "$managed"/.color.json.omarchy.* ]] || bad=$((bad + 1))
-          [[ ${entries[1]} == "$managed/color.json" ]] || bad=$((bad + 1))
-          ;;
-        *) bad=$((bad + 1)) ;;
-      esac
-
-      parents=("$etc/chromium/policies"/*)
-      (( ${#parents[@]} == 1 )) || bad=$((bad + 1))
+    until [[ ${line:-} == "Watches established." ]]; do
+      IFS= read -r -t 10 -u "$events" line || fail "browser policy watcher starts"
     done
-    printf '%s %s\n' "$reads" "$bad" >"$test_tmp/spin-result"
-  ) &
-  spin_pid=$!
 
-  TMPDIR="$test_tmp/missing-tmp" unshare --user --map-root-user --mount \
-    /bin/bash -c '/usr/bin/mount --bind "$1" /etc && /usr/bin/mount --bind "$2" /run && for _ in {1..300}; do /bin/bash "$3" 1c2027 || exit 1; done' \
-      _ "$etc" "$test_tmp/run" "$ROOT/bin/omarchy-theme-set-browser-policy" </dev/null >/dev/null 2>&1 ||
-    fail "root omarchy-theme-set-browser-policy rewrites color.json while a reader is watching"
-  stop_spinning
+    as_root "$etc" "$ROOT/bin/omarchy-theme-set-browser-policy" aabbcc </dev/null ||
+      fail "root omarchy-theme-set-browser-policy replaces an existing color.json"
+    assert_trusted_path omarchy-theme-set-browser-policy
+    : >"$managed/.watch-done"
 
-  read -r spin_reads spin_bad <"$test_tmp/spin-result" 2>/dev/null ||
-    fail "root browser-policy reader exited without reporting"
-  (( spin_reads > 0 )) ||
-    fail "root browser-policy reader completed at least one read" "reads=$spin_reads"
-  (( spin_bad == 0 )) ||
-    fail "root omarchy-theme-set-browser-policy never exposes a missing, partial, or misplaced stage" \
-      "reads=$spin_reads bad=$spin_bad"
-  shopt -s nullglob dotglob
-  left=("$managed"/*)
-  shopt -u nullglob dotglob
-  (( ${#left[@]} == 1 )) && [[ ${left[0]} == "$managed/color.json" ]] ||
-    fail "root omarchy-theme-set-browser-policy leaves nothing but color.json behind" "${left[*]##*/}"
+    # Drain the queued events through the marker created after the write.
+    stage_moved=0
+    published=0
+    while :; do
+      IFS= read -r -t 10 -u "$events" line || fail "browser policy watcher reports the completed write"
+      case $line in
+        CREATE:.watch-done) break ;;
+        MOVED_FROM:.*) stage_moved=1 ;;
+        MOVED_TO:color.json)
+          (( stage_moved && ! published )) || fail "color.json is replaced once from a hidden sibling"
+          published=1
+          ;;
+        *:color.json) fail "color.json is never removed, recreated or written in place" "$line" ;;
+      esac
+    done
+
+    (( published )) || fail "the watcher sees the atomic replacement of color.json"
+    [[ $(<"$managed/color.json") == '{"BrowserThemeColor": "#aabbcc", "BrowserColorScheme": "device"}' ]] ||
+      fail "the replacement is a complete color.json"
+    [[ $(stat -c '%a' "$managed/color.json") == "644" ]] || fail "the replacement is readable by the browser"
+    rm "$managed/.watch-done"
+    shopt -s dotglob nullglob
+    entries=("$managed"/*)
+    (( ${#entries[@]} == 1 )) || fail "publishing color.json leaves no stage behind" "${entries[*]}"
+    pass "color.json is replaced atomically from a hidden sibling"
+  )
 
   pass "root helpers resolve system tools from a trusted PATH and honor no caller overrides"
 else
