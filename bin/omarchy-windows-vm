@@ -187,7 +187,8 @@ valid_command() { [[ $1 =~ ^[[:print:]]{1,512}$ ]]; }
 valid_domain() {
   local label='[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
   local re="^${label}(\.${label}){1,7}$"
-  [[ ${#1} -le 255 && $1 =~ $re ]]
+  (( ${#1} <= 255 )) || return 1
+  [[ $1 =~ $re ]]
 }
 
 # An organizational unit distinguished name, e.g.
