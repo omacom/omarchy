@@ -29,5 +29,9 @@ sh "$installer" --uninstall
 # Factory installs separately and which outlives the app.
 rm -rf "$HOME/.config/Factory"
 
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+rm -f "$data_home/icons/hicolor/512x512/apps/factory-desktop.png"
+gtk-update-icon-cache "$data_home/icons/hicolor" &>/dev/null || true
+
 echo ""
 echo "Factory has been removed."
