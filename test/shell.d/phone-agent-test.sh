@@ -382,7 +382,7 @@ RECYCLER = "androidx.recyclerview.widget.RecyclerView"
 screens["now"] = tree([
   node("2:1", -1, "android.widget.FrameLayout", [0, 0, 1080, 2400]),
   node("2:2", 0, "androidx.viewpager.widget.ViewPager", [0, 300, 1080, 2400], flags=["scrollable"], id="com.example:id/pager"),
-  node("2:3", 1, RECYCLER, [0, 300, 1080, 2400], flags=["scrollable"]),
+  node("2:3", 1, RECYCLER, [0, 300, 1080, 2400], flags=["scrollable"], id="com.example:id/pager_list"),
   node("2:4", 2, "android.widget.LinearLayout", [0, 300, 1080, 2400]),
   node("2:5", 3, RECYCLER, [0, 400, 1080, 2400], flags=["scrollable"], id="com.example:id/chat_list"),
   node("2:6", 4, "android.widget.TextView", [0, 400, 1080, 600], text="Ann"),
