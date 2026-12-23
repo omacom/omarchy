@@ -392,11 +392,13 @@ Item {
     },
     // Rows carry a fourth field (the English name) so searching "danish"
     // finds the row labeled with its native name; mergeProviderRows turns
-    // it into an alias.
+    // it into an alias. Excluded from root search because activating a row
+    // generates a locale via sudo, rewrites LANG, and restarts the shell.
     "languages": {
       script: "current=$(omarchy-language 2>/dev/null); omarchy-language list 2>/dev/null | while IFS=$'\\t' read -r name code english; do [[ -z $code ]] && continue; printf '%s\\t%s\\t%s\\t%s\\n' \"$name\" \"$code\" \"$current\" \"$english\"; done",
       icon: "\uf1ab",
       volatile: true,
+      excludeFromRootSearch: true,
       actionFor: function(value) { return "omarchy-language " + Util.shellQuote(value) }
     }
   })
