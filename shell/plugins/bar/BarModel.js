@@ -88,6 +88,30 @@ function slotEdge(count, index, fixedEdge, firstEdge, lastEdge) {
   return fixedEdge
 }
 
+// The room each side section may use before it reaches the centre group:
+// `total` minus the centre sections (`begin`, the clock `box`, `end`), the
+// bar `margin` at the anchored edge and the `gap` before the centre group,
+// clamped at zero. Without a notch the clock is centred, so each side gets
+// half the bar minus half the clock. Around a notch of `notchSpan` the
+// layout (CenterSections) puts centerBegin ending at the notch's left edge
+// and the clock starting at its right edge, so the budgets follow those
+// edges instead: the right side pays for wherever the clock actually sits.
+function overflowBudgets(total, box, begin, end, notchSpan, margin, gap) {
+  var startBudget
+  var endBudget
+  if (notchSpan > 0) {
+    var notchStart = Math.round((total - notchSpan) / 2) - gap
+    var notchEnd = Math.round((total + notchSpan) / 2) + gap
+    startBudget = notchStart - begin - margin - gap
+    endBudget = total - notchEnd - box - end - margin - gap
+  } else {
+    var half = total / 2 - box / 2
+    startBudget = half - begin - margin - gap
+    endBudget = half - end - margin - gap
+  }
+  return { start: Math.max(0, startBudget), end: Math.max(0, endBudget) }
+}
+
 // The widgets a side section can show in `budget` units of bar length.
 // Entries in `keep` (the tray, whose drawer shows the overflow) never fold.
 // A section keeps the edge it is anchored by and folds the entries nearest
@@ -862,6 +886,7 @@ if (typeof module !== "undefined") {
     popoutAlign: popoutAlign,
     slotEdge: slotEdge,
     foldSection: foldSection,
+    overflowBudgets: overflowBudgets,
     sections: sections,
     normalizePosition: normalizePosition,
     entrySettings: entrySettings,

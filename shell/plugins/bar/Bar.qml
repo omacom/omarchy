@@ -2386,9 +2386,9 @@ Item {
       var end = sum("centerEnd")
       var margin = Style.space(8)
       var gap = Style.space(4)
-      var half = total / 2 - box / 2
-      var startBudget = Math.max(0, half - begin - margin - gap)
-      var endBudget = Math.max(0, half - end - margin - gap)
+      var budgets = BarModel.overflowBudgets(total, box, begin, end, root.vertical ? 0 : notchSpan, margin, gap)
+      var startBudget = budgets.start
+      var endBudget = budgets.end
       var keep = {}
       keep[tray] = true
 
