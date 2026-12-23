@@ -20,6 +20,18 @@ assertDeepEqual(
   { level: 8, notify: true, notifiedLowBattery: true },
   'battery warns once under threshold, plugged in or not'
 )
+const emptyBattery = { isPresent: true, percentage: 0, state: discharging }
+const unconfirmedZero = battery.shouldWarnLowBattery(emptyBattery, discharging, 10, false)
+assertDeepEqual(
+  unconfirmedZero,
+  { level: 0, notify: false, notifiedLowBattery: false, confirmZero: true },
+  'a single zero reading cannot warn or latch the warning'
+)
+assertDeepEqual(
+  battery.shouldWarnLowBattery(emptyBattery, discharging, 10, unconfirmedZero.notifiedLowBattery, true),
+  { level: 0, notify: true, notifiedLowBattery: true },
+  'confirmed zero can still warn'
+)
 assertDeepEqual(
   battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.08, state: charging }, discharging, 10, false),
   { level: 8, notify: false, notifiedLowBattery: false },

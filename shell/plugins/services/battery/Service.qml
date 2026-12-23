@@ -12,6 +12,8 @@ Item {
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
 
   readonly property int batteryThreshold: 10
+  readonly property bool dischargingAtZero: isDischarging() && batteryPercentage() === 0
+  onDischargingAtZeroChanged: if (!dischargingAtZero) zeroWarningConfirmation.stop()
   property string pendingPowerSource: ""
   // Follows power-profiles-daemon's change signals, so nothing polls it.
   // Quickshell never attaches that listener if the daemon failed when the
@@ -94,9 +96,10 @@ Item {
     return BatteryModel.isDischarging(UPower.displayDevice, UPowerDeviceState.Discharging)
   }
 
-  function checkBattery() {
-    var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery)
+  function checkBattery(confirmedZero) {
+    var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery, confirmedZero)
     persisted.notifiedLowBattery = state.notifiedLowBattery
+    if (state.confirmZero) zeroWarningConfirmation.start()
     if (state.notify) sendLowBatteryWarning(state.level)
   }
 
@@ -159,6 +162,13 @@ Item {
   }
 
   Process { id: warningProcess }
+
+  // A transient 0% reading can recover before the next regular battery check.
+  Timer {
+    id: zeroWarningConfirmation
+    interval: 6000
+    onTriggered: root.checkBattery(true)
+  }
 
   // No exit handler: a successful omarchy-battery-limit refreshes the shell
   // itself, and re-checking after a failed one would retry it in a tight loop.
