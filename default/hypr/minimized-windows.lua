@@ -16,8 +16,6 @@ local STORE_WORKSPACE = "special:" .. STORE
 -- Leaving a sliding workspace can leave Hyprland drawing the window offset.
 hl.workspace_rule({ workspace = STORE_WORKSPACE, animation = "fade" })
 
-local M = {}
-
 local function in_store(window)
   return window ~= nil and window.workspace ~= nil and window.workspace.name == STORE_WORKSPACE
 end
@@ -29,7 +27,7 @@ end
 
 -- The dock's own steps: onto the workspace in front, without animating in,
 -- focused and on top.
-function M.bring_back(window)
+local function bring_back(window)
   local monitor = hl.get_active_monitor()
   local workspace = monitor and monitor.active_workspace
   if not workspace or workspace.id < 1 then
@@ -46,7 +44,9 @@ function M.bring_back(window)
   end
 
   hl.dispatch(hl.dsp.focus({ window = window }))
-  hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
+  if window.floating then
+    hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
+  end
 
   hl.timer(function()
     hl.dispatch(hl.dsp.window.set_prop({ prop = "no_anim", value = "unset", window = window }))
@@ -71,9 +71,7 @@ hl.on("window.active", function(window)
     pending = false
     local active = hl.get_active_window()
     if in_store(active) then
-      M.bring_back(active)
+      bring_back(active)
     end
   end, { type = "oneshot", timeout = 1 })
 end)
-
-return M

@@ -733,6 +733,7 @@ assert(#dispatched == 0, "a window outside the store was moved")
 
 local minimized = window("0x2", -98)
 minimized.workspace.name = store.name
+minimized.floating = true
 active = minimized
 focused(minimized)
 settle()
@@ -752,6 +753,7 @@ settle()
 assert(another.workspace.id == 2, "a second minimized window stayed in the store")
 for _, action in ipairs(dispatched) do
   assert(action.kind ~= "toggle", "a store Hyprland had already closed was toggled back open")
+  assert(action.kind ~= "top", "restoring a tiled window changed its stacking order")
 end
 
 -- Showing the store, Hyprland reports focus for the window last focused there
