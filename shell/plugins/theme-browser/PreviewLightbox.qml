@@ -1,6 +1,5 @@
 import QtQuick
 import qs.Commons
-import qs.Ui
 
 // Full-size 1200px preview lightbox overlay. Closed by Escape, Enter,
 // Space or clicking anywhere.
