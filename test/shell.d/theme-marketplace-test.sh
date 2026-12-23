@@ -38,11 +38,11 @@ assert_equal "the marker is not something theme staging would copy" \
 # --- only the files Omarchy reads are cloned --------------------------------
 
 # A theme repo may carry a gallery, notes beside its wallpapers, or a file that
-# runs code. None of it has to be downloaded to apply the theme's colours.
+# runs code. None of it has to be downloaded to apply the theme's colors.
 assert_equal "the files Omarchy reads are checked out" \
   "$(cd "$MARKETPLACE_THEMES/alpha" && printf '%s ' colors.toml preview.png backgrounds/one.jpg backgrounds/intros/one.mp4 backgrounds/loops/one.mp4 | xargs -n1 test -f && echo present)" "present"
 
-# shell.lock.toml is a colour file Omarchy generates from colors.toml, so a
+# shell.lock.toml is a color file Omarchy generates from colors.toml, so a
 # listed theme's own copy is left in its repo like the rest. So are the unlock
 # images and icons.theme, which Omarchy no longer reads.
 for unread in docs/screenshot.png backgrounds/notes.txt neovim.lua shell.lock.toml unlock.png preview-unlock.png icons.theme; do
@@ -56,8 +56,8 @@ pass "what Omarchy never reads is left in the repo"
 assert_equal "the checkout stays restricted afterwards" \
   "$(git -C "$MARKETPLACE_THEMES/alpha" config core.sparseCheckout)" "true"
 
-# Every colour file Omarchy generates comes from colors.toml, so a listed
-# theme's own copy is never checked out: the colours are always the palette's.
+# Every color file Omarchy generates comes from colors.toml, so a listed
+# theme's own copy is never checked out: the colors are always the palette's.
 # Derived from the templates so a new one upstream is covered without a change
 # here.
 patterns=$(omarchy-theme-files | sed 's|^/||' | grep -v '^!')
@@ -79,9 +79,9 @@ done
 # colors.toml has a palette to derive, and never staged.
 shipped=("${shipped[@]/alacritty.toml/}")
 [[ -z ${shipped[*]// /} ]] ||
-  fail "no colour file Omarchy generates is taken from a listed theme" \
+  fail "no color file Omarchy generates is taken from a listed theme" \
     "THEME_FILES still checks out: ${shipped[*]}"
-pass "no colour file Omarchy generates is taken from a listed theme"
+pass "no color file Omarchy generates is taken from a listed theme"
 
 
 
@@ -365,6 +365,19 @@ marketplace_forget_catalog
 
 # A theme the user cloned themselves is still pulled, not pinned.
 assert_contains "an unpinned theme still pulls" "$(omarchy-theme-update 2>&1)" "Updating: gamma"
+
+# The browser's Update all moves the marketplace's themes and must not pull the
+# user's own; it reads the exit status, so one that could not move has to show.
+output=$(omarchy-theme-update --marketplace 2>&1)
+assert_contains "--marketplace updates what the marketplace installed" "$output" "Updating: alpha"
+[[ $output != *"Updating: gamma"* ]] || fail "--marketplace leaves the user's own clone alone" "$output"
+pass "--marketplace leaves the user's own clone alone"
+marketplace_forget_catalog
+if OMARCHY_THEME_CATALOG_URL="file://$MARKETPLACE_TMP/gone" omarchy-theme-update --marketplace >/dev/null 2>&1; then
+  fail "--marketplace fails when a theme could not be checked"
+fi
+pass "--marketplace fails when a theme could not be checked"
+marketplace_forget_catalog
 
 # --- a listed repo built to get past the allowlist --------------------------
 

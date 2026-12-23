@@ -70,10 +70,11 @@ clone_listed_theme() {
     return 1
   fi
 
-  if ! omarchy-theme-files | git -C "$path" sparse-checkout set --no-cone --stdin ||
-    ! git -C "$path" checkout --quiet; then
+  # Nothing is checked out yet: pin_theme does that, at the validated commit, so
+  # the branch's own files are never downloaded only to be replaced.
+  if ! omarchy-theme-files | git -C "$path" sparse-checkout set --no-cone --stdin; then
     rm -rf "$path"
-    echo "Error: Failed to check out the theme's files."
+    echo "Error: Failed to restrict the checkout to the theme's files."
     return 1
   fi
 }
@@ -189,9 +190,37 @@ install_from_catalog() {
     return 1
   fi
 
-  mark_theme "$staging/theme" "$name" "$repo" "$commit"
-  rm -rf "$path"
-  mv "$staging/theme" "$path"
+  if ! mark_theme "$staging/theme" "$name" "$repo" "$commit"; then
+    rm -rf "$staging"
+    echo "Error: Could not write the marketplace marker for '$name'."
+    return 1
+  fi
+
+  # The installed copy is moved aside, not deleted, until the new one is in
+  # place, so a failed swap can put it back.
+  if [[ -e $path ]] && ! mv "$path" "$staging/previous"; then
+    rm -rf "$staging"
+    echo "Error: Could not move the installed copy of '$name' aside."
+    return 1
+  fi
+
+  # If the new copy cannot go in, the old one goes back. Staging is removed only
+  # once nothing in it is the user's last copy: a rollback that fails leaves it
+  # where it is and says where.
+  if ! mv "$staging/theme" "$path"; then
+    if [[ ! -e $staging/previous ]]; then
+      rm -rf "$staging"
+      echo "Error: Could not put '$name' in place."
+    elif mv "$staging/previous" "$path"; then
+      rm -rf "$staging"
+      echo "Error: Could not put the new copy of '$name' in place; the installed one is unchanged."
+    else
+      echo "Error: Could not put the new copy of '$name' in place, nor move the installed one back."
+      echo "The installed copy is kept at $staging/previous. Move it back with: mv '$staging/previous' '$path'"
+    fi
+    return 1
+  fi
+
   rm -rf "$staging"
   omarchy-theme-set "$name"
 }

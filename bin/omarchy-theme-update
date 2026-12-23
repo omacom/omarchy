@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Update user-installed git themes
-# omarchy:args=[name]
-# omarchy:examples=omarchy theme update | omarchy theme update dune
+# omarchy:args=[name|--marketplace]
+# omarchy:examples=omarchy theme update | omarchy theme update dune | omarchy theme update --marketplace
 
 # A theme installed from the marketplace sits on the commit its validator
 # checked, deliberately not on a branch, so pulling one would both fail and undo
@@ -11,7 +11,8 @@
 #
 # With a name, only the marketplace theme listed under it is updated, and the
 # exit status says whether that worked: the theme browser's Update button runs
-# this for the theme it is showing.
+# this for the theme it is showing. With --marketplace every marketplace theme
+# is, and the user's own clones are not pulled: its Update all runs that.
 
 THEME_MOVED=0
 
@@ -78,9 +79,13 @@ update_pinned() {
   fi
   git -C "$theme" checkout --quiet --detach "$latest" || return 1
 
-  jq --arg commit "$latest" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    '.commit = $commit | .installed_at = $at' "$theme/.git/omarchy-marketplace" >"$theme/.git/omarchy-marketplace.new" &&
-    mv -f "$theme/.git/omarchy-marketplace.new" "$theme/.git/omarchy-marketplace"
+  if ! jq --arg commit "$latest" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '.commit = $commit | .installed_at = $at' "$theme/.git/omarchy-marketplace" >"$theme/.git/omarchy-marketplace.new" ||
+    ! mv -f "$theme/.git/omarchy-marketplace.new" "$theme/.git/omarchy-marketplace"; then
+    rm -f "$theme/.git/omarchy-marketplace.new"
+    echo "  could not update marketplace marker"
+    return 1
+  fi
 
   echo "  ${installed:0:12} -> ${latest:0:12}"
   THEME_MOVED=1
@@ -139,7 +144,12 @@ theme_files() {
   find "$1" -path "$1/.git" -prune -o -type f -print | sort
 }
 
-only="${1:-}"
+only=""
+marketplace=0
+case "${1:-}" in
+--marketplace) marketplace=1 ;;
+*) only="${1:-}" ;;
+esac
 found=0
 failed=0
 
@@ -155,6 +165,8 @@ for theme in "${themes[@]}"; do
     [[ -f $theme/.git/omarchy-marketplace && $(jq -r '.name // empty' "$theme/.git/omarchy-marketplace") == "$only" ]] || continue
     found=1
   fi
+
+  (( ! marketplace )) || [[ -f $theme/.git/omarchy-marketplace ]] || continue
 
   echo "Updating: $name"
 
@@ -182,11 +194,11 @@ for name in "${moved[@]}"; do
   fi
 done
 
-if [[ -n $only ]]; then
-  if (( ! found )); then
-    echo "Error: '$only' is not a theme installed from the marketplace."
-    exit 1
-  fi
+if [[ -n $only ]] && (( ! found )); then
+  echo "Error: '$only' is not a theme installed from the marketplace."
+  exit 1
+fi
 
+if [[ -n $only ]] || (( marketplace )); then
   exit $failed
 fi
