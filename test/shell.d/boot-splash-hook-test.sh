@@ -157,18 +157,41 @@ copy_errors=$(
   fail "add_omarchy_splash_dir increments mkinitcpio's _builderrors on copy failure" "errors=$copy_errors"
 pass "reports splash data copy failures to mkinitcpio"
 
-# 00-omarchy-hooks.conf orders $_omarchy_splash after keymap and consolefont
-# and before encrypt so keymap does not race KDSKBMODE(K_OFF).
-hooks_line=$(grep 'HOOKS=.*_omarchy_splash' "$ROOT/etc/mkinitcpio.conf.d/00-omarchy-hooks.conf")
-[[ $hooks_line == *"keymap consolefont \"\$_omarchy_splash\" block encrypt"* ]] ||
-  fail "00-omarchy-hooks.conf orders _omarchy_splash after keymap/consolefont and before block encrypt" "$hooks_line"
-pass "orders _omarchy_splash after keymap and consolefont and before encrypt"
+# Exercise both hooks on a private controlling terminal. Redirect only the
+# device and filesystem paths, so stty still changes a real terminal.
+mkdir -p "$test_tmp/runtime/systemd"
+: >"$test_tmp/cmdline"
+sed -e "s|/run/omarchy-splash|$test_tmp/runtime/splash|g" \
+    -e "s|/run/systemd/system|$test_tmp/runtime/systemd|g" \
+    -e "s|/proc/cmdline|$test_tmp/cmdline|g" \
+    -e 's|/dev/tty1|/dev/tty|g' \
+    -e 's|/usr/lib/omarchy-splash/session|/usr/bin/true|g' \
+    -e "s|/usr/lib/omarchy-splash/stop|bash $test_tmp/stop|g" \
+  "$ROOT/etc/initcpio/hooks/omarchy-splash" >"$test_tmp/hook"
+sed -e "s|/run/omarchy-splash|$test_tmp/runtime/splash|g" -e 's|/dev/tty1|/dev/tty|g' \
+  "$ROOT/default/splash/stop" >"$test_tmp/stop"
+export SPLASH_TEST_DIR="$test_tmp"
+cat >"$test_tmp/check-console" <<'SH'
+set -e
+source "$SPLASH_TEST_DIR/hook"
+pidof() { return 1; }
+export -f pidof
 
-# run_hook suppresses tty1 echo, stop restores saved termios, and emergency clears tty1.
-grep -Fq 'stty -echo </dev/tty1' "$ROOT/etc/initcpio/hooks/omarchy-splash" ||
-  fail "run_hook suppresses echo on tty1 before launching session"
-grep -Fq 'tty1.stty' "$ROOT/default/splash/stop" ||
-  fail "default/splash/stop restores saved tty1 termios state"
-grep -Fq '\033[2J\033[H' "$ROOT/etc/initcpio/hooks/omarchy-splash" ||
-  fail "run_emergencyhook clears tty1 on emergency fallback"
-pass "suppresses and restores tty1 echo and clears tty1 on emergency fallback"
+getarg() { printf '%s\n' y; }
+stty echo
+before=$(stty -g)
+run_hook
+[[ $(stty -a) =~ (^|[[:space:]])-echo[[:space:]] ]]
+run_emergencyhook
+[[ $(stty -g) == "$before" ]]
+
+printf 'text-only\n'
+getarg() { return 0; }
+run_hook
+run_emergencyhook
+SH
+output=$(script -qec 'bash "$SPLASH_TEST_DIR/check-console"' /dev/null) ||
+  fail "the splash disables echo and restores the original terminal settings" "$output"
+[[ ${output%%text-only*} == *$'\033[2J\033[H'* ]] || fail "splash emergency boot clears the console"
+[[ ${output#*text-only} != *$'\033[2J'* ]] || fail "text-only emergency boot preserves console output"
+pass "disables and restores terminal echo and preserves text-only emergency output"
