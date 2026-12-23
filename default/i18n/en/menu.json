@@ -921,6 +921,12 @@
   "install.service.microsoft": {
     "label": "Microsoft"
   },
+  "install.service.proton": {
+    "label": "Proton"
+  },
+  "install.service.proton-vpn": {
+    "label": "Proton VPN"
+  },
   "install.editor.vscode": {
     "label": "VSCode"
   },
@@ -1305,6 +1311,9 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
+  },
+  "remove.service.proton": {
+    "label": "Proton"
   },
   "remove.ai.desktop.amp": {
     "label": "Amp Desktop"
