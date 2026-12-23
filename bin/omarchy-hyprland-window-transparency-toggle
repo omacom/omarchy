@@ -24,10 +24,13 @@ is_full_opacity() {
 
 opacity=$(get_prop opacity)
 inactive_opacity=$(get_prop opacity_inactive)
+opaque=$(get_prop opaque)
 
 if is_full_opacity "$opacity" && is_full_opacity "$inactive_opacity"; then
   hyprctl dispatch "hl.dsp.window.tag({ window = \"$window\", tag = \"+transparent\" })" >/dev/null
   hyprctl dispatch "hl.dsp.window.set_prop({ window = \"$window\", prop = \"opaque\", value = \"false\" })" >/dev/null
+elif [[ $opaque == "true" ]]; then
+  hyprctl dispatch "hl.dsp.window.set_prop({ window = \"$window\", prop = \"opaque\", value = \"false\" })" >/dev/null
 else
-  hyprctl dispatch "hl.dsp.window.set_prop({ window = \"$window\", prop = \"opaque\", value = \"toggle\" })" >/dev/null
+  hyprctl dispatch "hl.dsp.window.set_prop({ window = \"$window\", prop = \"opaque\", value = \"true\" })" >/dev/null
 fi
