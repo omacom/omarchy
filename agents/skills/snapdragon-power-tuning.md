@@ -53,7 +53,7 @@ Test each lever independently, measure settled wattage and latency, and ship onl
 
 - Inspect `pm_genpd_summary` and `clk_summary` for active clocks or power domains on idle peripherals: SoundWire/LPASS audio codecs (`*.soundwire`, `*.codec`), cameras, and `devfreq` (`ddr`, `ddr-qos`, `llcc` polling storms on kernels before `7.3.6-6`).
 
-## Deep Sleep Diagnosis (X2 Glymur vs X1 Hamoa/Purwa)
+## Deep Sleep Diagnosis (X2 Glymur/Mahua vs X1 Hamoa/Purwa)
 
 Target **99%+ residency** across `qcom_stats/{apss,cxsd,aosd,ddr}` (`Count: 1` for an unbroken sleep, ~0.2–0.3 W drain), zero spurious open-lid wakes, and clean resume of Wi-Fi, Bluetooth, audio, webcam, display, and keyboard backlight.
 
@@ -64,6 +64,8 @@ Target **99%+ residency** across `qcom_stats/{apss,cxsd,aosd,ddr}` (`Count: 1` f
   - Per-board hooks and PCIe wakeup rules may also be required. Surface Laptop 8 (`microsoft-surface-laptop-8-support`) ships only `60-surface-laptop8-sleep.conf` and USB runtime-PM rules, whereas Zenbook A16 and Anduril BlueChip also need:
     - A board-guarded `systemd-sleep` hook (`<board>-sleep` in `omarchy-pkgs`) that drops `bi_tcxo` blockers before sleep and restores exact prior state on resume: soft-block only currently unblocked Bluetooth `rfkill` adapters (track per-adapter IDs so pre-blocked adapters stay blocked), disable `a{2,4,6,8}00000.usb` `power/wakeup`, and if WSA SoundWire controllers hold `mclk`/`wsa2-mclk` active, switch their `power/control` to `auto` across sleep and restore afterward.
     - A udev rule disabling `power/wakeup` on both the PCIe4 Wi-Fi root port (`0004:00:00.0`) and endpoint (`0004:01:00.0`) so `dw_pcie_suspend_noirq()` power-cycles `WL_EN` via `pci_pwrctrl` across CX collapse (otherwise `skip_pwrctrl_off=true` leaves `ath12k` unable to start MHI on resume, `-110`).
+- **X2 Mahua (13-inch Surface Pro 12th Edition)**: `/sys/power/mem_sleep` can show `s2idle [deep]` before the first suspend. The [board package](https://github.com/omacom/omarchy-pkgs/blob/master/pkgbuilds/microsoft-surface-pro-12th-edition-support/60-surface-pro-12th-edition-sleep.conf) sets `MemorySleepMode=s2idle` because `deep` returned within milliseconds on this board.
+  - The brackets show the kernel's current selection. Check `systemd-analyze cat-config systemd/sleep.conf` for the configured mode and `journalctl -k -g 'PM: suspend entry'` for the mode used on each attempt this boot.
 - **X1 Hamoa / Purwa (Zenbook 14 `UX3480QA`/`UX3480QAB`, Surface Pro 11, Yoga Slim 7x, Galaxy Book4 Edge)**: `/sys/power/mem_sleep` exposes `s2idle [deep]`.
   - Check whether `s2idle` actually increments `apss`/`cxsd`/`aosd`/`ddr`, and verify storage and peripherals across `deep` resume before choosing a mode. On `X1-26-100` Purwa (`UX3480QA`/`UX3480QAB`), `s2idle` leaves all four at `0` (~0.94 W drain) even when all CPUs enter `s2idle`. See the CXSD / AOSD board quirks below for `MemorySleepMode=deep` (PSCI SYSTEM_SUSPEND).
   - **Purwa (`x1p42100`) USB wakeup & external runtime-PM traps**:
