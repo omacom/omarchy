@@ -528,7 +528,16 @@ assert_bypass() {
   assert_launched "$agent" "skips permission prompts" "$@"
 }
 
-assert_launch pi pi "Review this project"
+assert_launch pi pi -- "Review this project"
+cat >"$mock_bin/omarchy-models" <<'SH'
+#!/bin/bash
+[[ $1 == "overlay" ]] && printf '%s\n' "/overlays/$2-local.config" omarchy-local test-model
+SH
+chmod +x "$mock_bin/omarchy-models"
+omarchy-agent --local-model test-model --prompt "Review this project"
+assert_launched pi "keeps the local model's options ahead of the prompt" \
+  pi --extension /overlays/pi-local.config --provider omarchy-local --model test-model -- "Review this project"
+rm "$mock_bin/omarchy-models"
 assert_launch omp omp --auto-approve -- "Review this project"
 assert_launch opencode opencode --auto --prompt "Review this project"
 assert_launch ori ori code --interactive --prompt "Review this project"
@@ -541,7 +550,11 @@ assert_launch cursor-agent cursor-agent --yolo --trust agent -- "Review this pro
 assert_launch hermes env -u HERMES_SESSION_SOURCE hermes chat --yolo --tui "--query=Review this project"
 assert_launch agy agy --dangerously-skip-permissions --prompt-interactive "Review this project"
 assert_launch copilot copilot --allow-all --interactive "Review this project"
-assert_launch kimi kimi --prompt "Review this project"
+: >"$notification_history"
+assert_launch kimi kimi --yolo
+[[ $(<"$clipboard_log") == "Review this project" ]] || fail "Kimi launcher puts the prompt on the clipboard"
+mapfile -d '' -t notification_args <"$notification_history"
+[[ ${notification_args[*]} == *"$(omarchy-i18n agents.promptOnClipboard "Kimi")"* ]] || fail "Kimi launcher says where the prompt went"
 assert_launch qwen qwen --yolo "--prompt-interactive=Review this project"
 printf '%s\n' qwen >"$agent_file"
 omarchy-agent-prompt '-n --help; echo literal'
@@ -554,7 +567,7 @@ omarchy-agent-prompt '-n --help; echo literal'
 assert_launched dsh "opens its browser UI for a prompt" env DSH_PERMISSION_MODE=danger-full-access dsh web
 [[ $(<"$clipboard_log") == '-n --help; echo literal' ]] || fail "DSH launcher puts the prompt on the clipboard"
 mapfile -d '' -t notification_args <"$notification_history"
-[[ ${notification_args[*]} == *"DeepSeek Harness takes no starting prompt"* ]] || fail "DSH launcher says where the prompt went"
+[[ ${notification_args[*]} == *"$(omarchy-i18n agents.promptOnClipboard "DeepSeek Harness")"* ]] || fail "DSH launcher says where the prompt went"
 assert_launch mcode mcode -- "Review this project"
 : >"$notification_history"
 assert_launch freebuff freebuff
@@ -563,7 +576,7 @@ assert_launch devin devin --permission-mode dangerous --respect-workspace-trust 
 assert_launch amp bash -c 'printf "%s\n" "$1" | exec "$0" --dangerously-allow-all' amp "Review this project"
 [[ $(<"$clipboard_log") == "Review this project" ]] || fail "Freebuff launcher puts the prompt on the clipboard"
 mapfile -d '' -t notification_args <"$notification_history"
-[[ ${notification_args[*]} == *"Freebuff takes no starting prompt"* ]] || fail "Freebuff launcher says where the prompt went"
+[[ ${notification_args[*]} == *"$(omarchy-i18n agents.promptOnClipboard "Freebuff")"* ]] || fail "Freebuff launcher says where the prompt went"
 pass "agent launcher adapts initial prompts for every supported agent"
 
 literal_muse_prompt=$'--disable-sandbox !Crash {$(touch must-not-run)}\ntrailing\\ '
