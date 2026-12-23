@@ -8,10 +8,15 @@ addr=$(hyprctl activewindow -j | jq -r '.address // empty')
 [[ -n $addr ]] || exit 0
 
 window="address:$addr"
+
+is_full_opacity() {
+  [[ $1 =~ ^1(\.0+)?$ ]]
+}
+
 opacity=$(hyprctl getprop "$window" opacity)
 inactive_opacity=$(hyprctl getprop "$window" opacity_inactive)
 
-if [[ $opacity == "1" && $inactive_opacity == "1" ]]; then
+if is_full_opacity "$opacity" && is_full_opacity "$inactive_opacity"; then
   hyprctl dispatch "hl.dsp.window.tag({ window = \"$window\", tag = \"+transparent\" })" >/dev/null
   hyprctl dispatch "hl.dsp.window.set_prop({ window = \"$window\", prop = \"opaque\", value = \"false\" })" >/dev/null
 else
