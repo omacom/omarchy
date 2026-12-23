@@ -146,6 +146,13 @@ pass "dispatcher pins a profile whose IPv6 DNS is still automatic"
 pin "$cloudflare" 802-11-wireless yes
 refute_modify "dispatcher leaves an already pinned profile alone"
 
+: >"$work/log"
+STUB_LOG="$work/log" STUB_TYPE=802-11-wireless STUB_IGNORE4=yes STUB_IGNORE6=yes \
+  bash "$dns" --pin-connection "$uuid" wlan0 --reapply
+grep -Fx 'device reapply wlan0' "$work/log" >/dev/null ||
+  fail "migration reapplies the active device when the saved profile already matches"
+refute_modify "migration does not rewrite a saved profile that already matches"
+
 STUB_DNS4=192.0.2.53 pin "$cloudflare" 802-3-ethernet yes
 grep -Fx "$modify" "$work/log" >/dev/null ||
   fail "dispatcher restores provider DNS after a static DNS edit" "log: $(cat "$work/log")"
@@ -303,3 +310,27 @@ for provider in Cloudflare DHCP; do
     fail "$provider switch keeps going past a rejected profile" "log: $(cat "$work/log")"
 done
 pass "provider switches skip ports and keep going past a rejected profile"
+
+umount /etc/systemd/resolved.conf
+mkdir "$work/systemd"
+mount --bind "$work/systemd" /etc/systemd
+printf '%s\n' "$dhcp" > "$work/systemd/resolved.conf"
+legacy="$work/NetworkManager/conf.d/20-omarchy-dns.conf"
+mkdir -p "$(dirname "$legacy")"
+printf '[global-dns]\n\n[global-dns-domain-*]\nservers=8.8.8.8,8.8.4.4,2001:4860:4860::8888,2001:4860:4860::8844\n' > "$legacy"
+: >"$work/log"
+STUB_LOG="$work/log" bash "$dns" --migrate-global-dns
+grep -Fx 'DNS=8.8.8.8#dns.google 8.8.4.4#dns.google 2001:4860:4860::8888#dns.google 2001:4860:4860::8844#dns.google' "$work/systemd/resolved.conf" >/dev/null ||
+  fail "migration restores the preset servers and TLS names from the legacy drop-in"
+grep -Fx 'DNSOverTLS=opportunistic' "$work/systemd/resolved.conf" >/dev/null ||
+  fail "migration restores the preset TLS mode after switching from DHCP"
+[[ ! -e $legacy ]] || fail "migration retires the global drop-in after restoring the preset"
+refute_modify "migration restores the saved provider without rewriting inactive profiles"
+
+printf '[global-dns-domain-' > "$legacy"
+cp "$work/systemd/resolved.conf" "$work/expected-resolved.conf"
+STUB_LOG="$work/log" bash "$dns" --migrate-global-dns
+[[ ! -e $legacy ]] || fail "migration retires a truncated drop-in"
+cmp -s "$work/expected-resolved.conf" "$work/systemd/resolved.conf" ||
+  fail "migration keeps the current resolver settings when the drop-in has no server list"
+pass "migration retires a truncated drop-in and preserves the current resolver settings"

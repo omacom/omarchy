@@ -91,6 +91,99 @@ resolved_dns() {
   ' /etc/systemd/resolved.conf 2>/dev/null || true
 }
 
+resolved_config() {
+  local dns_servers="$2"
+
+  case "$1" in
+  Cloudflare)
+    cat <<'EOF'
+[Resolve]
+DNS=1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com 2606:4700:4700::1111#cloudflare-dns.com 2606:4700:4700::1001#cloudflare-dns.com
+FallbackDNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net
+DNSOverTLS=opportunistic
+EOF
+    ;;
+  Google)
+    cat <<'EOF'
+[Resolve]
+DNS=8.8.8.8#dns.google 8.8.4.4#dns.google 2001:4860:4860::8888#dns.google 2001:4860:4860::8844#dns.google
+FallbackDNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net
+DNSOverTLS=opportunistic
+EOF
+    ;;
+  AliDNS)
+    # Alibaba's resolver, which mainland China reaches where foreign ones are
+    # blocked or slow, with Tencent's DNSPod rather than Quad9 to fall back to.
+    cat <<'EOF'
+[Resolve]
+DNS=223.5.5.5#dns.alidns.com 223.6.6.6#dns.alidns.com 2400:3200::1#dns.alidns.com 2400:3200:baba::1#dns.alidns.com
+FallbackDNS=119.29.29.29#dot.pub 1.12.12.12#dot.pub
+DNSOverTLS=opportunistic
+EOF
+    ;;
+  DHCP)
+    cat <<'EOF'
+[Resolve]
+DNSOverTLS=no
+EOF
+    ;;
+  Custom)
+    # omarchy:heredoc-expands paths=none -- $dns_servers is a normalized,
+    # single-line DNS server list; the //,/ turns its comma separators into the
+    # spaces resolved.conf wants. It is written as data, not a path or command.
+    cat <<EOF
+[Resolve]
+DNS=${dns_servers//,/ }
+FallbackDNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net
+EOF
+    ;;
+  esac
+}
+
+# Carry forward a choice saved to NetworkManager before an older switch failed.
+migrate_global_dns() (
+  [[ -f $NM_DNS_CONF ]] || return 0
+
+  local servers candidate provider config current target temporary
+  servers=$(awk '
+    /^[[:space:]]*\[global-dns-domain-\*\][[:space:]]*$/ { in_default = 1; next }
+    /^[[:space:]]*\[/ { in_default = 0 }
+    in_default && /^[[:space:]]*servers[[:space:]]*=/ {
+      sub(/^[^=]*=/, "")
+      gsub(/,/, " ")
+      $1 = $1
+      print
+      exit
+    }
+  ' "$NM_DNS_CONF")
+
+  if [[ -n $servers ]]; then
+    for provider in Cloudflare Google AliDNS Custom; do
+      config=$(resolved_config "$provider" "$servers")
+      candidate=$(awk '/^DNS=/ { sub(/^DNS=/, ""); print }' <<<"$config")
+      [[ $provider == "Custom" || $(sed -E 's/#[^ ]+//g' <<<"$candidate") == "$servers" ]] && break
+    done
+
+    current=$(resolved_dns)
+    if [[ $current != "$candidate" ]]; then
+      target=$(readlink -f /etc/systemd/resolved.conf)
+      temporary=$(mktemp "${target}.XXXXXX")
+      trap 'rm -f "$temporary"' EXIT
+      printf '%s\n' "$config" > "$temporary"
+      if [[ -e $target ]]; then
+        chmod --reference="$target" "$temporary"
+      else
+        chmod 0644 "$temporary"
+      fi
+      sync "$temporary"
+      mv -fT "$temporary" "$target"
+      sync "$(dirname "$target")"
+    fi
+  fi
+
+  rm -f "$NM_DNS_CONF"
+)
+
 current_dns_provider() {
   local dns=""
   local compact=""
@@ -303,7 +396,7 @@ lock_dns_changes() {
 # created after the provider was chosen still take DHCP DNS, so pin the provider
 # on uplink ones; VPNs keep the DNS they push.
 pin_connection() {
-  local uuid="$1" device="$2" dns info
+  local uuid="$1" device="$2" reapply="$3" dns info
 
   dns=$(resolved_dns)
   [[ -n $uuid && -n ${dns//[[:space:]]/} ]] || return 0
@@ -313,9 +406,13 @@ pin_connection() {
   info=$(profile_dns_info "$uuid")
   split_dns_servers "$dns"
   read_profile_dns_settings "$info" "$ipv4_dns" "$ipv6_dns" || return 0
-  [[ $profile_dns_pinned == "no" ]] || return 0
 
-  nmcli connection modify "$uuid" "${profile_dns_settings[@]}" >/dev/null
+  if [[ $profile_dns_pinned == "no" ]]; then
+    nmcli connection modify "$uuid" "${profile_dns_settings[@]}" >/dev/null
+  elif [[ $reapply != "--reapply" ]]; then
+    return 0
+  fi
+
   if [[ -n $device ]]; then
     nmcli device reapply "$device" >/dev/null 2>&1 || true
   fi
@@ -361,10 +458,17 @@ if (( $# == 0 )); then
   exit 0
 fi
 
+if [[ $1 == "--migrate-global-dns" ]]; then
+  require_root "$@"
+  lock_dns_changes
+  migrate_global_dns
+  exit 0
+fi
+
 if [[ $1 == "--pin-connection" ]]; then
   require_root "$@"
   lock_dns_changes
-  pin_connection "${2:-}" "${3:-}"
+  pin_connection "${2:-}" "${3:-}" "${4:-}"
   exit 0
 fi
 
@@ -406,57 +510,27 @@ rm -f "$NM_DNS_CONF"
 install -d -m 0755 "$(dirname "$NM_DISPATCHER_LINK")"
 ln -sfn "$NM_DISPATCHER_TARGET" "$NM_DISPATCHER_LINK"
 
+resolved_config "$provider" "${dns_servers:-}" > /etc/systemd/resolved.conf
+
 case "$provider" in
 Cloudflare)
-  tee /etc/systemd/resolved.conf >/dev/null <<'EOF'
-[Resolve]
-DNS=1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com 2606:4700:4700::1111#cloudflare-dns.com 2606:4700:4700::1001#cloudflare-dns.com
-FallbackDNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net
-DNSOverTLS=opportunistic
-EOF
   set_connection_dns "1.1.1.1 1.0.0.1" "2606:4700:4700::1111 2606:4700:4700::1001"
   ;;
 
 Google)
-  tee /etc/systemd/resolved.conf >/dev/null <<'EOF'
-[Resolve]
-DNS=8.8.8.8#dns.google 8.8.4.4#dns.google 2001:4860:4860::8888#dns.google 2001:4860:4860::8844#dns.google
-FallbackDNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net
-DNSOverTLS=opportunistic
-EOF
   set_connection_dns "8.8.8.8 8.8.4.4" "2001:4860:4860::8888 2001:4860:4860::8844"
   ;;
 
 AliDNS)
-  # Alibaba's resolver, which mainland China reaches where foreign ones are
-  # blocked or slow, with Tencent's DNSPod rather than Quad9 to fall back to.
-  tee /etc/systemd/resolved.conf >/dev/null <<'EOF'
-[Resolve]
-DNS=223.5.5.5#dns.alidns.com 223.6.6.6#dns.alidns.com 2400:3200::1#dns.alidns.com 2400:3200:baba::1#dns.alidns.com
-FallbackDNS=119.29.29.29#dot.pub 1.12.12.12#dot.pub
-DNSOverTLS=opportunistic
-EOF
   set_connection_dns "223.5.5.5 223.6.6.6" "2400:3200::1 2400:3200:baba::1"
   ;;
 
 DHCP)
-  tee /etc/systemd/resolved.conf >/dev/null <<'EOF'
-[Resolve]
-DNSOverTLS=no
-EOF
   clear_connection_dns
   ;;
 
 Custom)
   split_dns_servers "$dns_servers"
-  # omarchy:heredoc-expands paths=none -- $dns_servers is a normalized,
-  # single-line DNS server list; the //,/ turns its comma separators into the
-  # spaces resolved.conf wants. It is written as data, not a path or command.
-  tee /etc/systemd/resolved.conf >/dev/null <<EOF
-[Resolve]
-DNS=${dns_servers//,/ }
-FallbackDNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net
-EOF
   set_connection_dns "$ipv4_dns" "$ipv6_dns"
   ;;
 esac

@@ -17,19 +17,25 @@ hook=/etc/NetworkManager/dispatcher.d/90-omarchy-dns
 
 if [[ -f $conf ]] || { [[ ! -L $hook ]] && [[ $(/usr/bin/omarchy-dns) != "DHCP" ]]; }; then
   sudo ln -sfn /usr/bin/omarchy-dns-dispatch "$hook"
-  sudo rm -f "$conf"
+fi
+
+if [[ -f $conf ]]; then
+  sudo /usr/bin/omarchy-dns --migrate-global-dns
 fi
 
 # Retry the live reload even if a previous attempt already repaired the files.
-# A failed reload must leave this migration pending until both reloads succeed.
+# A failed reload must leave this migration pending.
+if systemctl is-active --quiet systemd-resolved.service; then
+  sudo systemctl reload systemd-resolved.service
+fi
+
 if systemctl is-active --quiet NetworkManager.service; then
   sudo nmcli general reload conf
 
-  # Pin profiles that relied on the drop-in before their next up event.
-  # Use the packaged command even when sudo prefers a dev-linked checkout.
+  # An earlier switch can update the saved profile without reapplying the live link.
   while IFS=: read -r uuid device; do
     [[ -n $uuid ]] || continue
-    sudo /usr/bin/omarchy-dns --pin-connection "$uuid" "$device"
+    sudo /usr/bin/omarchy-dns --pin-connection "$uuid" "$device" --reapply
   done < <(nmcli -t -f UUID,DEVICE connection show --active)
 
   sudo nmcli general reload dns-full
