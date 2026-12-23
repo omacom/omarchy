@@ -561,6 +561,15 @@ Item {
     root.startProviderForMenu(id)
   }
 
+  function isExcludedFromRootSearch(entry) {
+    if (!entry) return false
+    var spec = entry.provider ? root.providers[entry.provider] : null
+    if (spec && spec.excludeFromRootSearch) return true
+    var parent = entry.parent ? root.item(entry.parent) : null
+    var parentSpec = parent && parent.provider ? root.providers[parent.provider] : null
+    return Boolean(parentSpec && parentSpec.excludeFromRootSearch)
+  }
+
   function loadProvidersForSearch() {
     var active = root.item(root.activeMenu) ? root.activeMenu : "root"
 
