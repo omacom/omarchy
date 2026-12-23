@@ -1,5 +1,10 @@
 echo "Switch Wi-Fi power save to battery-only management for verified radios"
 
+# Everything this migration changes is machine-wide, so record completion in a
+# shared marker so a second account without sudo does not fail trying to re-run
+# the privileged step.
+done_marker="${OMARCHY_WIFI_POWERSAVE_MARKER:-/var/lib/omarchy/migrations/1796310905-done}"
+
 sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
   removed=0
   for legacy in \
