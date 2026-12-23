@@ -283,6 +283,8 @@ Item {
     preparedBackgroundTimer.restart()
   }
 
+  // Pass reprobe=true on forced transitions so theme switches that reuse the
+  // same wallpaper filename refresh the file signature and reloadVersion.
   function requestNativeSize(path, reprobe) {
     if (!path || String(path).charAt(0) !== "/" || isVideo(path) || (!reprobe && nativeSizes[path] !== undefined) || sizeQueue.indexOf(path) !== -1) return
     sizeQueue = sizeQueue.concat([path])
