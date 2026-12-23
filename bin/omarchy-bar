@@ -175,14 +175,6 @@ cmd_use() {
   fi
 }
 
-cmd_reset() {
-  (( $# == 0 )) || fail "reset does not take arguments"
-  cmd_use omarchy.bar
-  if omarchy-toggle-enabled bar-off; then
-    omarchy-toggle-bar off
-  fi
-}
-
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
 
@@ -490,7 +482,11 @@ case "$command" in
     cmd_use "$@"
     ;;
   reset)
-    cmd_reset "$@"
+    (( $# == 0 )) || fail "reset does not take arguments"
+    cmd_use omarchy.bar
+    if omarchy-toggle-enabled bar-off; then
+      omarchy-toggle-bar off
+    fi
     ;;
   defaults)
     cmd_defaults "$@"
