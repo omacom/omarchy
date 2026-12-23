@@ -57,6 +57,30 @@ grep -qF "plugin id 'acme.same' is already used by" <<<"$output" ||
   fail "plugin add leaves a target behind after refusing a duplicate id"
 pass "plugin add refuses an installed manifest id regardless of directory name"
 
+# --- Update rollback ---------------------------------------------------------
+
+update_home="$TMPDIR/update-home"
+upstream="$TMPDIR/upstream"
+updated="$update_home/.config/omarchy/plugins/acme.update"
+write_plugin "$upstream" "acme.update" "Update"
+git -C "$upstream" init -q
+git -C "$upstream" add .
+git -C "$upstream" -c user.name=Test -c user.email=test@example.com commit -qm "Initial"
+git clone -q "$upstream" "$updated"
+installed=$(git -C "$updated" rev-parse HEAD)
+echo '{broken' >"$upstream/manifest.json"
+git -C "$upstream" -c user.name=Test -c user.email=test@example.com commit -qam "Break"
+echo '// my edit' >>"$updated/Widget.qml"
+
+output=$(HOME="$update_home" OMARCHY_PATH="$ROOT" PATH="$stub_dir:$ROOT/bin:$PATH" \
+  omarchy-plugin-update acme.update --yes 2>&1) &&
+  fail "plugin update accepts an invalid update" "$output"
+[[ $(git -C "$updated" rev-parse HEAD) == $installed ]] ||
+  fail "plugin update rolls back an invalid update" "$output"
+grep -qF '// my edit' "$updated/Widget.qml" ||
+  fail "plugin update keeps local edits when it rolls back" "$output"
+pass "plugin update keeps local edits when it rolls back"
+
 # --- Placement ---------------------------------------------------------------
 #
 # A placement flag enables the plugin where it says, with no prompt and no

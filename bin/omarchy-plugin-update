@@ -70,7 +70,8 @@ update_one() {
   fi
 
   if ! omarchy-plugin-validate "$dir"; then
-    git -C "$dir" reset --hard ORIG_HEAD >/dev/null
+    # --keep, so the user's own uncommitted edits survive the rollback.
+    git -C "$dir" reset --quiet --keep ORIG_HEAD
     echo "omarchy-plugin-update: update of '$id' failed validation; rolled back" >&2
     return 1
   fi
