@@ -58,12 +58,15 @@ JS
   chmod +x "$stage/bin/noop"
   stub_login_shell "$stage/bin"
   # The cellular probe shells out to mmcli/nmcli; a host modem would leak
-  # GSM profiles into the fixture and flip the panel's kind to wwan.
-  ln -sf noop "$stage/bin/mmcli"
-  ln -sf noop "$stage/bin/nmcli"
+  # GSM profiles into the fixture and flip the panel's kind to wwan. Plain
+  # files, not symlinks to noop, so fixtures that overwrite nmcli stay safe.
+  printf '#!/bin/bash\nexit 0\n' >"$stage/bin/mmcli"
+  printf '#!/bin/bash\nexit 0\n' >"$stage/bin/nmcli"
+  chmod +x "$stage/bin/mmcli" "$stage/bin/nmcli"
   # The hotspot script ships beside the panel, which the stage does not copy.
   mkdir -p "$stage/network/bin"
-  ln -sf noop "$stage/network/bin/omarchy-network-hotspot"
+  printf '#!/bin/bash\nexit 0\n' >"$stage/network/bin/omarchy-network-hotspot"
+  chmod +x "$stage/network/bin/omarchy-network-hotspot"
   for command in omarchy-dns omarchy-network-band; do
     ln -s noop "$stage/bin/$command"
   done
@@ -107,6 +110,10 @@ stage_panel owe-transition
 # host's NetworkManager.
 cat >"$stage/bin/nmcli" <<'SH'
 #!/bin/bash
+case "$*" in
+  *"IN-USE,SIGNAL"*) ;;
+  *) exit 0 ;;
+esac
 printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
 count=$(wc -l < "$NETWORK_TEST_NMCLI_LOG")
 case $count in
