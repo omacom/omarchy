@@ -358,7 +358,10 @@ apple_kbd_pci="$apple_kbd_root/pci"
 mkdir -p "$apple_kbd_root/dmi" "$apple_kbd_pci"
 
 apple_kbd_leaf_run() {
-  PATH="$ROOT/bin:$PATH" \
+  # The leaf asks omarchy-hw-aarch64-apple, which reads the host unless the
+  # x86 fixture is first on PATH and OMARCHY_PROC_ROOT names that fixture.
+  PATH="$test_tmp/platforms/x86/bin:$ROOT/bin:$PATH" \
+    OMARCHY_PROC_ROOT="$test_tmp/platforms/x86/proc" \
     OMARCHY_PCI_DEVICES_PATH="$apple_kbd_pci" \
     OMARCHY_APPLE_KBD_DMI_VENDOR="$apple_kbd_root/dmi/sys_vendor" \
     OMARCHY_APPLE_KBD_DMI_PRODUCT="$apple_kbd_root/dmi/product_name" \
