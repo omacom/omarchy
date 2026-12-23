@@ -329,12 +329,14 @@ Panel {
     wwan = Model.parseWwanStatus(raw)
   }
 
-  function activateWwanSelected() {
-    if (wwanAction !== "") return
-    var profile = wwanProfiles[wwanIndex] || null
-    if (!profile) return
+  function activateWwanProfile(profile) {
+    if (!profile || wwanAction !== "") return
     if (profile.active) disconnectWwan(profile.device || wwan.netdev)
     else connectWwanProfile(profile)
+  }
+
+  function activateWwanSelected() {
+    activateWwanProfile(wwanProfiles[wwanIndex] || null)
   }
 
   function wwanIconFor(strength) {
@@ -3064,8 +3066,7 @@ Panel {
         root.cursorActive = true
         root.focusSection = "cellular"
         root.wwanIndex = crow.slotIndex
-        if (crow.isConnected) root.disconnectWwan()
-        else root.connectWwanProfile(crow.profile)
+        root.activateWwanProfile(crow.profile)
       }
     }
 

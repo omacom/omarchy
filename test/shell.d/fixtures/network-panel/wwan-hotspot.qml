@@ -134,8 +134,8 @@ ShellRoot {
       } else if (step === 3) {
         check(panel.wwanProfiles[0].uuid === "uuid-b", "active profile sorts first")
         panel.wwanIndex = 0
-        panel.activateWwanSelected()
-        check(panel.wwanAction !== "", "activating active profile starts a disconnect action")
+        panel.activateWwanProfile(panel.wwanProfiles[0])
+        check(panel.wwanAction !== "", "activating active profile via row handler starts a disconnect action")
         step = 31
       } else if (step === 31) {
         if (panel.wwanAction !== "") return
