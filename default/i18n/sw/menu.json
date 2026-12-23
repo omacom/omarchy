@@ -1529,7 +1529,7 @@
     "description": "Simamisha wakala wa SSH wa gcr, ili SSH itumie uliyoiweka mwenyewe"
   },
   "appearance.voice-effect": {
-    "label": "Athari ya Sauti"
+    "label": "Athari ya Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Riboni za Harmoniki"
@@ -1538,7 +1538,7 @@
     "label": "Halo ya Kupatwa"
   },
   "setup.default.voice": {
-    "label": "Sauti",
+    "label": "Omavoice",
     "title": "Sauti Chaguomsingi"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Ubongo wa Sauti"
+    "label": "Ubongo wa Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Sakinisha Sauti"
+    "label": "Sakinisha Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Upangaji wa RAM",
