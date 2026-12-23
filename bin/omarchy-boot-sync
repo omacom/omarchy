@@ -1284,10 +1284,11 @@ cmd_prefer() {
 cmd_verify() {
   check_store
   check_esp
-  local ns kernels pkgbase kver image file status=0 vroot=/
+  local ns pkgbase kver image file status=0 vroot=/
   [[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && vroot=$(live_root)
   # A missing modules tree makes prune_current keep the images for recovery.
   # Those images alone can't verify the installed root.
+  local kernels
   kernels=$(root_kernels "$vroot")
   [[ -n $kernels ]] || die "No installed kernels found"
   ns=$(namespace)
