@@ -366,3 +366,42 @@ PY
 else
   skip "quickshell not installed; skipping ShortcutList runtime watcher test"
 fi
+
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const qml = fs.readFileSync(path.join(root, 'shell/services/ShortcutList.qml'), 'utf8')
+const start = qml.indexOf('function reregister()')
+if (start < 0) throw new Error('Missing reregister() in ShortcutList.qml')
+const open = qml.indexOf('{', start)
+let depth = 1, end = open + 1
+for (; depth && end < qml.length; end++) {
+  if (qml[end] === '{') depth++
+  if (qml[end] === '}') depth--
+}
+const body = qml.slice(open + 1, end - 1)
+let queued = null
+let clearedConfirm = 0
+const state = {
+  path: '/tmp/shortcuts',
+  _lastRaw: 'menu theme\n',
+  shortcuts: [{ kind: 'menu', target: 'theme', name: 'menu.theme' }],
+  _clearConfirm() { clearedConfirm += 1 },
+  _syncPath() { state._lastRaw = 'menu theme\n'; state.shortcuts = [{ kind: 'menu', target: 'theme', name: 'menu.theme' }] }
+}
+state.root = state
+const context = vm.createContext({ root: state, Qt: { callLater(fn) { queued = fn } } })
+vm.runInContext('function reregister() {' + body + '}', context)
+context.reregister()
+assertEqual(clearedConfirm, 1, 'reregister clears any pending shrink confirmation')
+assertEqual(state._lastRaw, '', 'reregister clears cached raw shortcuts text')
+assertEqual(state.shortcuts.length, 0, 'reregister clears shortcuts before resync')
+assert(typeof queued === 'function', 'reregister schedules _syncPath via Qt.callLater')
+queued()
+assertEqual(state.shortcuts.length, 1, 'scheduled _syncPath restores published shortcuts')
+
+state.path = ''
+queued = null
+context.reregister()
+assert(queued === null, 'reregister is a no-op without a path')
+JS
