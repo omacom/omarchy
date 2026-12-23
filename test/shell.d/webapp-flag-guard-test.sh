@@ -130,3 +130,25 @@ HOME="$test_dir/home" bash "$migration" >/dev/null 2>&1
 [[ $before == "$(cat "$desktop")" ]] ||
   fail "migration is idempotent" "$(diff <(printf '%s' "$before") "$desktop" || true)"
 pass "migration is idempotent"
+
+# The repair replaces the file, so anything the user or an administrator set on
+# it beyond the mode has to come along: a POSIX ACL is the case that costs
+# access when it is dropped.
+if ! command -v setfacl >/dev/null || ! command -v getfacl >/dev/null; then
+  skip "migration preserves an ACL on the shortcut (no setfacl)"
+else
+  write_desktop
+  chmod 0755 "$desktop"
+  if ! setfacl -m u:"$(id -un)":rw- "$desktop" 2>/dev/null; then
+    skip "migration preserves an ACL on the shortcut (filesystem refuses ACLs)"
+  else
+    acl_before=$(getfacl -pc "$desktop" 2>/dev/null)
+    HOME="$test_dir/home" bash "$migration" >/dev/null 2>&1
+    acl_after=$(getfacl -pc "$desktop" 2>/dev/null)
+    [[ $acl_before == "$acl_after" ]] ||
+      fail "migration preserves an ACL on the shortcut" "$(diff <(printf '%s' "$acl_before") <(printf '%s' "$acl_after") || true)"
+    grep -qxF "Exec=omarchy-launch-webapp https://localhost:47990" "$desktop" ||
+      fail "migration still repairs a shortcut carrying an ACL" "$(cat "$desktop")"
+    pass "migration preserves an ACL on the shortcut"
+  fi
+fi

@@ -24,16 +24,25 @@ if [[ $exec_line =~ $generated ]]; then
   # same-filesystem rename: an interrupted run leaves either the intact original
   # or the finished replacement, never a truncated file a retry would read as
   # already-stripped and skip (leaving the shortcut broken and the migration
-  # marked done). Copy the original's mode onto the stage first, since mktemp
-  # makes it 0600; the rename then keeps the mode and owner, so the earlier
-  # mv-from-/tmp plus chmod +x that forced it to 0700 is no longer needed.
+  # marked done). mktemp makes the stage 0600, so the original's permissions
+  # are copied onto it below; the rename then keeps them along with the owner,
+  # so the earlier mv-from-/tmp plus chmod +x that forced it to 0700 is no
+  # longer needed.
   tmp=$(mktemp "$desktop_file.XXXXXX")
   trap 'rm -f "$tmp"' EXIT
+  # Carry the original's metadata onto the stage before it is written, so the
+  # rename keeps it: --preserve=mode carries the permission bits and the access
+  # control list, --preserve=xattr the remaining extended attributes. chmod
+  # alone would drop an ACL or an attribute the user or an administrator set on
+  # the shortcut. Timestamps are deliberately not preserved: the contents
+  # change, and the desktop database notices by mtime. Where the filesystem or
+  # cp cannot do extended attributes, the mode still has to follow.
+  cp --attributes-only --preserve=mode,xattr "$desktop_file" "$tmp" 2>/dev/null ||
+    chmod --reference="$desktop_file" "$tmp"
   # Only the entry's own Exec line. A .desktop file may also carry
   # [Desktop Action] sections with their own Exec lines, and those are not what
   # was inspected above; rewriting them too would repoint unrelated actions.
   sed "0,/^Exec=/s|^Exec=.*|Exec=omarchy-launch-webapp $url|" "$desktop_file" >"$tmp"
-  chmod --reference="$desktop_file" "$tmp"
   mv -f "$tmp" "$desktop_file"
   echo "Removed --ignore-certificate-errors from the Sunshine Admin shortcut."
   echo "The self-signed page now asks once instead of disabling TLS checks browser-wide."
