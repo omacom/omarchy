@@ -35,15 +35,17 @@ While it's on, the encryption no longer protects the machine against someone who
 
 ## Bluetooth keyboard at boot
 
-A Bluetooth keyboard normally can't type the disk password, because Bluetooth starts only after the disk is unlocked. _Setup > Security > Bluetooth Keyboard_ puts Bluetooth and the pairing of your trusted keyboards into the boot image, so they work at the password prompt as well. Your other Bluetooth devices stay out of it.
+A Bluetooth keyboard normally can't type the disk password, because Bluetooth starts only after the disk is unlocked. _Setup > Security > Bluetooth Keyboard_ puts Bluetooth and the pairing of your trusted keyboards into the boot image, so they work at the password prompt as well. It lists those keyboards and asks first. Your other Bluetooth devices, and keyboards you pair later, stay out of it.
 
 1. Pair the keyboard in the Bluetooth panel (`Super + Ctrl + B`) and check that it works on the desktop.
 2. Run _Setup > Security > Bluetooth Keyboard_.
 3. Restart with a USB keyboard at hand, just in case. At the password prompt, tap a key, wait about 5 seconds for the keyboard to connect, then type your password. What you type before it connects can get lost.
 
-If you pair the keyboard again, run it again, so the boot image gets the new pairing. If the keyboard doesn't connect, `sudo cat /run/omarchy-bluetooth-keyboard/log` shows what happened during that boot. _Remove > Security > Bluetooth Keyboard_ turns it off.
+Run it again whenever you pair the keyboard again, forget it or want to add another one. Until then the boot image keeps the old pairings, and a keyboard you only forgot on the desktop can still type at the password prompt. If the keyboard doesn't connect, `sudo cat /run/omarchy-bluetooth-keyboard/log` shows what happened during that boot. _Remove > Security > Bluetooth Keyboard_ turns it off.
 
-The trade-off: the boot partition isn't encrypted, and it now holds the keyboard's pairing key. Someone who can read your drive could take that key and then listen, from nearby, to what you type. A keyboard with a cable or a 2.4ghz dongle doesn't have this problem.
+The trade-off: the boot partition isn't encrypted, and it now holds the keyboard's pairing key, and your computer's own Bluetooth identity key if it has one. Someone who can read your drive could take those keys and then listen, from nearby, to what you type, or recognize your computer's Bluetooth. A keyboard with a cable or a 2.4ghz dongle doesn't have this problem.
+
+[Snapshots](48-system-snapshots.md) taken while it was on keep their own boot image, with the pairing key in it, even after you turn it off. The key is gone once those snapshots are deleted. To make it useless right away, forget the keyboard and pair it again.
 
 ## SSH keys
 

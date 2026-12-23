@@ -4,9 +4,9 @@
 # pairing into the initramfs. Opt-in: omarchy-security-bluetooth-keyboard adds
 # this hook to HOOKS.
 #
-# Only trusted keyboards are carried, not the other pairings. The image sits on
-# the unencrypted boot partition, so whoever can read that can read the
-# keyboard's pairing key.
+# Only the trusted keyboards that were agreed to there are carried, not the
+# other pairings. The image sits on the unencrypted boot partition, so whoever
+# can read that can read the keyboard's pairing key.
 
 build() {
   local root="" info device adapter address file fw
@@ -17,11 +17,17 @@ build() {
     root=${OMARCHY_BLUETOOTH_KEYBOARD_TEST_ROOT:-}
   fi
 
-  mapfile -t keyboards < <(omarchy_bluetooth_keyboards "$root/var/lib/bluetooth")
+  # A keyboard paired later waits until the command is run again.
+  while read -r info; do
+    device=${info#"$root/var/lib/bluetooth/"}
+    if grep -qsxF -- "${device%/info}" "$root/var/lib/omarchy/bluetooth-keyboards"; then
+      keyboards+=("$info")
+    fi
+  done < <(omarchy_bluetooth_keyboards "$root/var/lib/bluetooth")
 
   # Never a reason to fail the boot image: a USB keyboard still works.
   if (( ${#keyboards[@]} == 0 )); then
-    warning "omarchy-bluetooth-keyboard: no trusted Bluetooth keyboard is paired; leaving Bluetooth out"
+    warning "omarchy-bluetooth-keyboard: none of the keyboards it was turned on for is paired; leaving Bluetooth out"
     return 0
   fi
 
