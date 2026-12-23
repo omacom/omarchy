@@ -147,4 +147,4 @@ To pick between Japanese character choices, switch to Japanese, type a word such
 
 ### From the terminal
 
-`omarchy setup keyboard` and `omarchy setup input` open the same pickers as the menu. To add one language directly, use `omarchy setup input mozc`, `hangul`, `pinyin`, `chewing`, or `cangjie5`.
+`omarchy setup keyboard` and `omarchy setup input` open the same pickers as the menu. To add one language directly, use `omarchy setup input mozc`, `hangul`, `pinyin`, `chewing`, `cangjie5`, or `unikey`.
