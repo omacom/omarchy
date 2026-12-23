@@ -833,6 +833,12 @@ Item {
         continue
       }
       next[key] = reason || "dismissed"
+      var ref = refs[key]
+      if (ref && ref.hints && ref.hints.resident === true) {
+        // Tell the sender now, before a countdown update can revive the departing card.
+        liveKeys[key].row = null
+        release(key, next[key])
+      }
       marked = true
     }
     if (!marked) return
@@ -1019,8 +1025,10 @@ Item {
 
   function invokeAction(key, identifier) {
     if (typeof identifier !== "string" || identifier.length > Security.MAX_ACTION_ID) return
+    var ref = refs[key]
+    var resident = ref && ref.hints && ref.hints.resident === true
     invokeSenderAction(key, identifier)
-    closeToast(key, "activated")
+    if (!resident) closeToast(key, "activated")
   }
 
   // An --action button: its argv runs like the click command does.

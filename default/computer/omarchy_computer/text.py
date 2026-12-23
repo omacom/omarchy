@@ -104,6 +104,9 @@ def render(verb: str, result: dict) -> str:
     if result.get("click_at"):
       line += f'\nClick an image point with `omarchy agent computer click-at X Y --shot {_q(result["path"])}`'
     return "\n".join([line] + _notes(result))
+  if verb == "sequence":
+    lines = [render(step["verb"], step["result"]) for step in result["steps"]]
+    return "\n".join(lines + (changes(result["changes"]) if result.get("changes") else []))
   if verb in ("key", "type"):
     said = []
     if result.get("keys"):

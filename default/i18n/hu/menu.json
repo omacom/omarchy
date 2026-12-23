@@ -1529,7 +1529,7 @@
     "description": "A gcr SSH-ügynökének leállítása, hogy az SSH egy saját beállításút használjon"
   },
   "appearance.voice-effect": {
-    "label": "Hangeffektus"
+    "label": "Omavoice-effektus"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonikus szalagok"
@@ -1538,7 +1538,7 @@
     "label": "Fogyatkozási fénykör"
   },
   "setup.default.voice": {
-    "label": "Hang",
+    "label": "Omavoice",
     "title": "Alapértelmezett hang"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Hangagy"
+    "label": "Omavoice hangagy"
   },
   "setup.default.voice.install": {
-    "label": "Hang telepítése"
+    "label": "Omavoice telepítése"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-hangolás",

@@ -28,6 +28,24 @@ Item {
   property bool faceWakeArmed: false
   property bool faceWakeConsumed: false
   property bool faceSuspending: false
+  // The reader has a finger and is matching it. pam_fprintd says nothing until
+  // the verdict, and a match-on-chip reader (a Mac's Touch ID, behind its
+  // Secure Enclave) takes a moment, so without this the touch looks ignored.
+  property bool fingerprintScanning: false
+  // The reader has just rejected a finger. pam_fprintd retries on its own,
+  // so one wrong finger otherwise goes quietly back to waiting; only the
+  // final lockout showed.
+  property bool fingerprintRejected: false
+  // Counts rejections, so each one is shown even when the next lands while
+  // the last one's red is still up: the flag above doesn't change then.
+  property int fingerprintRejectCount: 0
+  // Fingerprint PAM waits throughout the lock. Only a touch or its rejection
+  // holds the display lit alongside a password check or a face scan.
+  readonly property bool authHoldsDisplay: authenticatingPassword || faceAuthenticating || fingerprintScanning || fingerprintRejected
+  // fprintd is watched while locked with a reader enrolled, even while the
+  // displays are blanked, so a touch during an active attempt can wake the
+  // panel and show the scan.
+  readonly property bool fingerprintMonitoring: lockRequested && fingerprintConfigured
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
   property bool faceConfigured: false
@@ -211,6 +229,9 @@ Item {
     failedAttempts = 0
     authenticatingPassword = false
     fingerprintAuthenticating = false
+    fingerprintScanning = false
+    fingerprintRejected = false
+    fingerprintRejectCount = 0
     fingerprintUnreachedStreak = 0
     fingerprintAttemptFastError = false
     fingerprintAttemptPromptedAtMs = 0
@@ -227,6 +248,8 @@ Item {
     fingerprintRetryTimer.stop()
     fingerprintReachTimer.stop()
     fingerprintResumeTimer.stop()
+    fingerprintScanTimer.stop()
+    fingerprintRejectTimer.stop()
     if (passwordPam.active) passwordPam.abort()
     if (fingerprintPam.active) fingerprintPam.abort()
   }
@@ -288,7 +311,7 @@ Item {
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
     if (!wakeProcess.running) wakeProcess.running = true
-    if (lockRequested) armBlankTimer(delayMs)
+    if (lockRequested && !authHoldsDisplay) armBlankTimer(delayMs)
     resumeFingerprint()
     nudgeFingerprint()
   }
@@ -299,6 +322,8 @@ Item {
     if (fingerprintPaused) return
     fingerprintPaused = true
     fingerprintRetryTimer.stop()
+    clearFingerprintScan()
+    clearFingerprintReject()
   }
 
   // The retry keeps whatever backoff was armed, counting the time spent blank,
@@ -541,6 +566,73 @@ Item {
     fingerprintReachTimer.stop()
   }
 
+  // The reader's finger status arrives through fprintd's D-Bus property,
+  // which the monitor process prints a line for. Only a finger during the
+  // lock's own attempt, with the watch on, is a scan: fprintd reports one for
+  // any claimant's operation, and a line already in the pipe when an unlock
+  // stopped the watch would otherwise start one after unlock. A touch while
+  // the displays are blanked wakes the panel and holds it lit for the match.
+  function applyFingerprintMonitorLine(line) {
+    var present = FingerprintModel.parseFingerPresent(line)
+    if (present === null) return
+    if (present && fingerprintAuthenticating && fingerprintMonitoring) {
+      if (fingerprintPaused) runWake()
+      fingerprintScanning = true
+      fingerprintScanTimer.restart()
+      idleBlankTimer.stop()
+    } else if (!present) {
+      clearFingerprintScan()
+    }
+  }
+
+  // gdbus stays up while the lock can take a touch. running is not bound, so
+  // the restart timer can bring it back after an exit without fighting a
+  // binding.
+  function syncFingerprintMonitor() {
+    if (!fingerprintMonitoring) {
+      fingerprintMonitorProc.quickExits = 0
+      fingerprintMonitorRestartTimer.stop()
+      if (fingerprintMonitorProc.running) fingerprintMonitorProc.running = false
+      clearFingerprintScan()
+      return
+    }
+    if (!fingerprintMonitorProc.running && !fingerprintMonitorRestartTimer.running) {
+      fingerprintMonitorProc.startedAtMs = Date.now()
+      fingerprintMonitorProc.running = true
+    }
+  }
+
+  // pam_fprintd tells the lock a finger didn't take with an error message in
+  // the lock's own conversation: the no-match before it retries or ends the
+  // attempt, and the reader's asks to scan again. Either ends the scan, which
+  // a reader that keeps reporting the finger on it would otherwise leave
+  // pulsing, and shows for a moment: pam_fprintd retries at once, and a
+  // finger left on the reader is matched again within milliseconds, so a
+  // rejection the next scan ended was never seen. Each one counts, so a
+  // rejection while the last one's red is still up shows too. The message's
+  // text is translated, so it isn't read.
+  // The rejection is set before the scan ends, so the display hold and the
+  // pulse's reset never see a moment with neither.
+  function noteFingerprintRejected() {
+    logEvent("fingerprint-rejected")
+    if (lockRequested && !fingerprintPaused) {
+      fingerprintRejected = true
+      fingerprintRejectCount += 1
+      fingerprintRejectTimer.restart()
+    }
+    clearFingerprintScan()
+  }
+
+  function clearFingerprintScan() {
+    fingerprintScanTimer.stop()
+    fingerprintScanning = false
+  }
+
+  function clearFingerprintReject() {
+    fingerprintRejectTimer.stop()
+    fingerprintRejected = false
+  }
+
   // abort() gives no completion signal; settle the attempt here.
   function timeoutFingerprintReach() {
     logEvent("fingerprint-reach-timeout")
@@ -553,6 +645,7 @@ Item {
     if (!fingerprintAuthenticating) return
     fingerprintAuthenticating = false
     fingerprintReachTimer.stop()
+    clearFingerprintScan()
     if (!lockRequested || !fingerprintConfigured) return
 
     // An error can arrive before the sleep watcher notices the wall-clock gap.
@@ -643,6 +736,9 @@ Item {
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
+        fingerprintScanning: root.fingerprintScanning
+        fingerprintRejected: root.fingerprintRejected
+        fingerprintRejectCount: root.fingerprintRejectCount
         faceConfigured: root.faceConfigured
         authenticatingPassword: root.authenticatingPassword
         faceAuthenticating: root.faceAuthenticating
@@ -692,6 +788,8 @@ Item {
       wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
+      fingerprintScanning: false
+      fingerprintRejected: false
       faceConfigured: root.faceConfigured
       authenticatingPassword: false
       faceAuthenticating: false
@@ -744,7 +842,8 @@ Item {
     user: root.userName
 
     onPamMessage: {
-      if (!messageIsError) root.noteFingerprintReachedDevice()
+      if (messageIsError) root.noteFingerprintRejected()
+      else root.noteFingerprintReachedDevice()
     }
 
     onCompleted: function(result) {
@@ -1040,9 +1139,7 @@ Item {
       // binding that never reaches the lock view, is an idle-to-active
       // transition that can resume the reader and queue a face scan.
       if (!lockIdleMonitor.isIdle) return
-      // The fingerprint PAM stays armed for the whole lock. Only a password
-      // check or a face scan in flight should hold the display up.
-      if (root.lockRequested && !root.authenticatingPassword && !root.faceAuthenticating) root.runBlank()
+      if (root.lockRequested && !root.authHoldsDisplay) root.runBlank()
     }
   }
 
@@ -1057,10 +1154,74 @@ Item {
     onIsIdleChanged: {
       if (!root.lockRequested) return
       if (isIdle) {
-        if (!root.authenticatingPassword && !root.faceAuthenticating && !idleBlankTimer.running) root.runBlank()
+        if (!root.authHoldsDisplay && !idleBlankTimer.running) root.runBlank()
       } else {
         if (root.fingerprintPaused) root.runWake()
         root.queueFaceWake(false)
+      }
+    }
+  }
+
+  // The verdict or the finger leaving ends a scan; this bounds one that
+  // neither ended, so the icon can't pulse until the attempt times out.
+  Timer {
+    id: fingerprintScanTimer
+    objectName: "fingerprintScanTimer"
+    interval: FingerprintModel.SCAN_TIMEOUT_MS
+    repeat: false
+    onTriggered: {
+      root.logEvent("fingerprint-scan-timeout")
+      root.clearFingerprintScan()
+    }
+  }
+
+  // A rejected finger shows for a moment, then the icon waits again.
+  Timer {
+    id: fingerprintRejectTimer
+    objectName: "fingerprintRejectTimer"
+    interval: FingerprintModel.REJECT_SHOW_MS
+    repeat: false
+    onTriggered: root.clearFingerprintReject()
+  }
+
+  // Quickshell has no D-Bus client of its own, so gdbus (GLib's, which
+  // Quickshell depends on) watches fprintd's device for the shell, and its
+  // lines are read as they come: gdbus flushes each one. It keeps watching
+  // through fprintd's idle exits and restarts, and restarts with backoff if
+  // gdbus itself exits (e.g. a bus restart).
+  Process {
+    id: fingerprintMonitorProc
+    objectName: "fingerprintMonitor"
+    property double startedAtMs: 0
+    property int quickExits: 0
+    command: ["gdbus", "monitor", "--system", "--dest", "net.reactivated.Fprint"]
+    stdout: SplitParser {
+      onRead: function(line) { root.applyFingerprintMonitorLine(line) }
+    }
+    onRunningChanged: {
+      if (running) startedAtMs = Date.now()
+    }
+    onExited: function(exitCode) {
+      root.clearFingerprintScan()
+      if (!root.fingerprintMonitoring) return
+      root.logEvent("fingerprint-monitor-exited: code=" + exitCode)
+      var elapsed = Date.now() - startedAtMs
+      quickExits = elapsed >= 0 && elapsed < FingerprintModel.MONITOR_QUICK_EXIT_MS ? quickExits + 1 : 0
+      fingerprintMonitorRestartTimer.interval = FingerprintModel.monitorRestartDelayMs(quickExits)
+      fingerprintMonitorRestartTimer.restart()
+    }
+  }
+
+  // A bus restart can make gdbus exit at once. Back off so that cannot
+  // spin for the whole lock; the first misses wait a second.
+  Timer {
+    id: fingerprintMonitorRestartTimer
+    objectName: "fingerprintMonitorRestartTimer"
+    interval: FingerprintModel.MONITOR_RESTART_BASE_MS
+    repeat: false
+    onTriggered: {
+      if (root.fingerprintMonitoring && !fingerprintMonitorProc.running) {
+        fingerprintMonitorProc.running = true
       }
     }
   }
@@ -1115,16 +1276,13 @@ Item {
     }
   }
 
-  onAuthenticatingPasswordChanged: {
-    if (!lockRequested) return
-    if (authenticatingPassword) idleBlankTimer.stop()
-    else armBlankTimer()
-  }
+  onFingerprintMonitoringChanged: syncFingerprintMonitor()
 
-  onFaceAuthenticatingChanged: {
+  // Start a fresh countdown only when the last overlapping check ends.
+  onAuthHoldsDisplayChanged: {
     if (!lockRequested) return
-    if (faceAuthenticating) idleBlankTimer.stop()
-    else armBlankTimer()
+    if (authHoldsDisplay) idleBlankTimer.stop()
+    else if (!fingerprintPaused) armBlankTimer()
   }
 
   FileView {
