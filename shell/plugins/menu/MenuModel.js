@@ -124,6 +124,42 @@ function mergeMenuSources(defaultItems, userItems, rootLabel) {
   }
 }
 
+// Builds an app row from a DesktopEntry. AppSearch matches name, generic name,
+// comment, keywords, and full id; comment and full id go into searchText so
+// they match without outranking curated labels, aliases, or translations.
+function appRow(entry, label, subtext) {
+  var appId = String((entry && entry.id) || "")
+  if (!appId) return null
+  var desc = String(subtext || "")
+  var aliases = desc ? [desc] : []
+  try {
+    if (entry.keywords && typeof entry.keywords.join === "function") aliases = aliases.concat(entry.keywords)
+  } catch (e) { }
+  var comment = String(entry.comment || "")
+  var searchText = (comment ? appId + " " + comment : appId).toLowerCase()
+  return {
+    id: "apps." + appId,
+    parent: "apps",
+    kind: "app",
+    icon: "",
+    appIcon: String(entry.icon || ""),
+    appId: appId,
+    label: String(label || appId),
+    title: "",
+    target: "",
+    description: desc,
+    action: "",
+    provider: "",
+    aliases: aliases,
+    searchTerms: [],
+    searchText: searchText,
+    when: "",
+    checked: "",
+    disabled: "",
+    order: 0
+  }
+}
+
 // Both merges below return fresh items/itemOrder objects for the caller to
 // assign in one go. They must never write into the maps they are handed: those
 // live in QML `var` properties, and an in-place write into such an object is
@@ -271,6 +307,14 @@ function isDescendantOf(items, id, ancestorId) {
   return false
 }
 
+// Search stays within the active submenu and skips Remove descendants when
+// searching from above Remove. The Remove submenu itself stays searchable,
+// and searching inside Remove finds its items.
+function inSearchScope(items, id, active) {
+  return isDescendantOf(items, id, active)
+    && !(isDescendantOf(items, "remove", active) && isDescendantOf(items, id, "remove"))
+}
+
 function childCount(items, itemOrder, id) {
   var count = 0
   var order = Array.isArray(itemOrder) ? itemOrder : []
@@ -400,22 +444,23 @@ function descriptionTextMatches(query, text) {
   return true
 }
 
-function matchesQuery(entry, query, visible) {
-  if (!entry || entry.id === "root") return false
-  if (!visible) return false
-
-  var nameText = nameSearchText(entry)
-  var descriptionText = String(entry.description || "").toLowerCase()
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
-
+function termsMatch(terms, nameText, descriptionText, extraText) {
   for (var i = 0; i < terms.length; i++) {
     if (!terms[i]) continue
     if (nameText.indexOf(terms[i]) >= 0) continue
     if (termInSearchWords(terms[i], descriptionText)) continue
+    if (extraText.indexOf(terms[i]) >= 0) continue
     return false
   }
-
   return true
+}
+
+function matchesQuery(entry, query, visible) {
+  if (!entry || entry.id === "root") return false
+  if (!visible) return false
+
+  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
+  return termsMatch(terms, nameSearchText(entry), String(entry.description || "").toLowerCase(), entry.searchText || "")
 }
 
 function searchScore(items, entry, query) {
@@ -437,6 +482,7 @@ function searchScore(items, entry, query) {
   else if (label.indexOf(needle) >= 0) score = 30
   else if (nameText.indexOf(needle) >= 0) score = 40
   else if (descriptionTextMatches(needle, descriptionText)) score = 60
+  else if (entry.searchText && !termsMatch(needle.split(/\s+/), nameText, descriptionText, "")) score = 90
 
   // App rows sort after all menu items, so they lose the tiebreak below to an
   // equal match. Outrank those, but stay inside the tier so better ones win.
@@ -789,6 +835,7 @@ if (typeof module !== "undefined") {
     parseMenuJsonc: parseMenuJsonc,
     keepMenuRows: keepMenuRows,
     mergeMenuSources: mergeMenuSources,
+    appRow: appRow,
     mergeAppRows: mergeAppRows,
     swapProviderRows: swapProviderRows,
     item: item,
@@ -798,6 +845,7 @@ if (typeof module !== "undefined") {
     pathFor: pathFor,
     parentPathFor: parentPathFor,
     isDescendantOf: isDescendantOf,
+    inSearchScope: inSearchScope,
     childCount: childCount,
     isVisible: isVisible,
     altVariant: altVariant,
