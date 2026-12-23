@@ -339,6 +339,7 @@ Item {
             cellWidth: root.cellWidth
             cellHeight: root.cellHeight
             boundsBehavior: Flickable.StopAtBounds
+            onContentYChanged: root.menuEntry = null
 
             // Mouse wheels keep the grid's own scrolling.
             WheelHandler {

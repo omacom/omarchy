@@ -120,6 +120,8 @@ ShellRoot {
 
         root.appGrid.open()
         tc.wait(300)
+        tc.mouseClick(grid.itemAtIndex(0), 10, 10, Qt.RightButton)
+        root.check(menu.visible, "app menu is open before scrolling")
         var start = grid.contentY
         var swipe = tc.touchEvent(grid)
         swipe.press(0, grid, 30, 280).commit()
@@ -128,6 +130,7 @@ ShellRoot {
           swipe.move(0, grid, 30, y).commit()
         }
         root.check(!root.appGrid.dragging && grid.contentY > start, "touch swipe over an app scrolls the grid without picking up an icon")
+        root.check(!menu.visible, "scrolling the grid dismisses the app menu")
         swipe.release(0, grid, 30, 80).commit()
         root.check(root.appGrid.opened && root.launched.length === 1, "touch swipe leaves the launcher open without launching an app")
 
