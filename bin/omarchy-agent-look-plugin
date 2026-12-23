@@ -177,11 +177,7 @@ if [[ ! -s $work/shot.png ]]; then
     echo "Don't turn the display on or start a shell of your own to get around this: the user is away or the screen is locked. Fix the other errors, and tell the user the panel is still to be looked at." >&2
   elif [[ -z $problems && -s $work/log ]]; then
     runtime_errors=$(grep -E "ERROR|FATAL|CRITICAL" "$work/log" | sed -E 's/^ *(ERROR|FATAL|CRITICAL)[^:]*: //' | head -20)
-    if [[ -n $runtime_errors ]]; then
-      echo "$runtime_errors" >&2
-    else
-      tail -20 "$work/log" >&2
-    fi
+    echo "${runtime_errors:-$(tail -20 "$work/log")}" >&2
   fi
   [[ -n $problems ]] && echo "$problems" >&2
   exit 1
