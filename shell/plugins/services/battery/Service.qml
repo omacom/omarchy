@@ -98,9 +98,13 @@ Item {
   }
 
   function checkBattery(confirmedZero) {
-    var state = BatteryModel.shouldWarnLowBattery(power.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery, confirmedZero)
+    if (!confirmedZero && dischargingAtZero && !persisted.notifiedLowBattery) {
+      zeroWarningConfirmation.start()
+      return
+    }
+
+    var state = BatteryModel.shouldWarnLowBattery(power.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery)
     persisted.notifiedLowBattery = state.notifiedLowBattery
-    if (state.confirmZero) zeroWarningConfirmation.start()
     if (state.notify) sendLowBatteryWarning(state.level)
   }
 

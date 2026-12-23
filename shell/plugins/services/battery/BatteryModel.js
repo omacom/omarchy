@@ -9,14 +9,11 @@ function isDischarging(device, dischargingState) {
   return !!(device && device.isPresent && device.state === dischargingState)
 }
 
-function shouldWarnLowBattery(device, dischargingState, threshold, alreadyNotified, confirmedZero) {
+function shouldWarnLowBattery(device, dischargingState, threshold, alreadyNotified) {
   var level = batteryPercentage(device)
   if (level < 0) return { level: level, notify: false, notifiedLowBattery: !!alreadyNotified }
 
   var low = isDischarging(device, dischargingState) && level <= threshold
-  if (low && level === 0 && !alreadyNotified && !confirmedZero)
-    return { level: level, notify: false, notifiedLowBattery: false, confirmZero: true }
-
   return {
     level: level,
     notify: low && !alreadyNotified,
