@@ -795,6 +795,9 @@
   "install.editor": {
     "label": "Editor"
   },
+  "install.media": {
+    "label": "Media"
+  },
   "install.style": {
     "label": "Style"
   },
@@ -938,6 +941,24 @@
   },
   "install.editor.emacs": {
     "label": "Emacs"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
   },
   "install.terminal.alacritty": {
     "label": "Alacritty"
@@ -1204,6 +1225,10 @@
     "label": "Development",
     "title": "Remove"
   },
+  "remove.media": {
+    "label": "Media",
+    "title": "Remove"
+  },
   "remove.theme": {
     "label": "Theme"
   },
@@ -1441,6 +1466,24 @@
   "remove.gaming.tools": {
     "label": "Gaming Tools",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
