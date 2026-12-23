@@ -84,8 +84,9 @@ if [[ -n $session && $continue_last == "true" ]]; then
 fi
 
 # Agents refuse to remember trust for $HOME, so launches from the keybinding or
-# menu start in the work directory instead of re-asking on every session.
-[[ $PWD == "$HOME" && -d $HOME/Work ]] && cd "$HOME/Work"
+# menu start in the work directory instead of re-asking on every session. A
+# resumed session stays where it ran, which is how its agent finds it.
+[[ -z $session && $PWD == "$HOME" && -d $HOME/Work ]] && cd "$HOME/Work"
 
 # --agent launches a given agent instead of the default: the panel's terminal
 # button on each subscription opens the harness made for it, Codex for OpenAI.
@@ -186,7 +187,13 @@ agy)
   [[ -n ${prompt:-} ]] && command+=(--prompt-interactive "$prompt")
   ;;
 copilot)
+  resume_supported=true
   command=(copilot --allow-all)
+  if [[ -n $session ]]; then
+    command+=(--resume="$session")
+  elif [[ $continue_last == "true" ]]; then
+    command+=(--continue)
+  fi
   [[ -n ${prompt:-} ]] && command+=(--interactive "$prompt")
   ;;
 crush)
