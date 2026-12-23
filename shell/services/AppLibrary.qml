@@ -244,6 +244,7 @@ Item {
       '  name = $0; sub(/^.*\\//, "", name); sub(/\\.[^.]+$/, "", name);',
       '  if (!length(name)) next;',
       '  is_png = !/\\.svg$/;',
+      '  if (!is_png && dir >= 2 && $0 ~ /\\/hicolor\\/scalable\\/apps\\/com\\.obsproject\\.Studio\\.svg$/) next;',
       '  tier = ($0 ~ /\\/(Adwaita|AdwaitaLegacy|hicolor)\\//) ? 0 : ($0 ~ /\\/HighContrast\\//) ? 2 : 1;',
       '  sz = is_png && match($0, /\\/[0-9]+x[0-9]+[@\\/]/) ? substr($0, RSTART + 1) + 0 : 0;',
       '  if (!(name in best)) {',
