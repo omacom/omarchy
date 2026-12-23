@@ -742,8 +742,12 @@ const evalKeyNav = (opts) => {
     localLineActions: () => ['toggle'],
     desktopFor: () => null,
     needsSignIn: () => false,
-    localLogsShown: () => false
+    localLogsShown: () => false,
+    moduleName: 'omarchy.agents',
+    settings: {}
   }, opts)
+  ctx.savedWrites = []
+  ctx.bar = { shell: { updateEntryInline: (moduleName, next) => { ctx.savedWrites.push({ moduleName, next }) } } }
   const navSrc = [
     'function computeKeyRows() {' + keyRowsBody + '}',
     fn('lineStop'),
@@ -751,6 +755,8 @@ const evalKeyNav = (opts) => {
     fn('providerIndexOfKey'),
     fn('lineOf'),
     fn('deleteSelected'),
+    fn('isFavorite'),
+    fn('setFavorite'),
     fn('activateSelection'),
     'return { computeKeyRows, moveKey, providerIndexOfKey, lineOf, deleteSelected, activateSelection }'
   ].join('\n')
@@ -799,4 +805,43 @@ assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'prov
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
+
+// The favorite decision table: favorited lines own the bar icon's alarm.
+// A favorite whose balance or window alarms lights the icon; a non-favorited
+// line's trouble does not; with no favorite, any line can light it, as before.
+const alarmFns = ['alarmingLines', 'isFavorite', 'balanceAlarming', 'spendAlarming'].map(name => {
+  const match = source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))
+  return match ? match[0] : ''
+}).join('\n')
+assert(alarmFns.includes('function alarmingLines'), 'the alarm decision table is extracted from the panel')
+const alarm = new Function('settings', 'bindingWindow', alarmFns + '\nreturn { alarmingLines, isFavorite }')(
+  { providers: { zai: { favorite: true } } },
+  p => p.window || null
+)
+const prepaidEmpty = { providerId: 'openrouter', balance: { remaining: 0.0, funded: 115.0 } }
+const zaiHealthy = { providerId: 'zai', window: { percent: 0.001 } }
+const zaiFull = { providerId: 'zai', window: { percent: 0.95 } }
+assert(alarm.alarmingLines([prepaidEmpty]), 'with no favorite, any line lights the icon, as before')
+assert(!alarm.alarmingLines([zaiHealthy, prepaidEmpty]), 'a favorite keeps an unused provider from lighting the icon')
+assert(alarm.alarmingLines([zaiFull, prepaidEmpty]), 'the favorite\'s own nearly-out window lights the icon')
+const inactiveFavorite = { providerId: 'zai', account: { active: false }, window: { percent: 0.95 } }
+assert(!alarm.alarmingLines([inactiveFavorite, prepaidEmpty]), 'an account not in use alarms nothing, favorite or not')
+assert(alarm.isFavorite({ providerId: 'zai' }), 'isFavorite reads the provider settings entry')
+assert(!alarm.isFavorite({ providerId: 'claude' }), 'an unfavorited provider is not a favorite')
+assert(!alarm.isFavorite({ localModel: {} }), 'a local model line cannot be a favorite')
+
+// The favorite keyboard stop: every non-local provider line gets one, local
+// models do not, and activating it saves the provider's favorite setting.
+const favoriteNav = evalKeyNav({ providers: [{ providerId: 'zai' }, localStopped] })
+assert(favoriteNav.keyRows[1].some(stop => stop.kind === 'providerFavorite'), 'a provider line gains a favorite keyboard stop')
+assert(!favoriteNav.keyRows[2].some(stop => stop.kind === 'providerFavorite'), 'a local model line gains no favorite stop')
+const onFav = evalKeyNav({ providers: [{ providerId: 'zai' }], pointerActive: true, keyRow: 1, keyColumn: 2 })
+assertEqual(onFav.keyTarget.kind, 'providerFavorite', 'the heart stop sits beside the star')
+onFav.activateSelection()
+assertEqual(onFav.savedWrites.length, 1, 'activating the heart saves once')
+assertDeepEqual(onFav.savedWrites[0], { moduleName: 'omarchy.agents', next: { providers: { zai: { favorite: true } } } }, 'activating the heart saves the provider as favorite')
+const offFav = evalKeyNav({ providers: [{ providerId: 'zai' }], settings: { providers: { zai: { favorite: true } } }, pointerActive: true, keyRow: 1, keyColumn: 2 })
+offFav.activateSelection()
+assertEqual(offFav.savedWrites.length, 1, 'activating a favorite line saves once')
+assert(offFav.savedWrites[0].next.providers.zai.favorite === false, 'activating a favorited line removes the favorite')
 JS
