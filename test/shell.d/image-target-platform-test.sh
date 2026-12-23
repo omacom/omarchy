@@ -278,6 +278,11 @@ pid1 gb10-image chroot
 manifest gb10-image $'format=1\nplatform=aarch64-gb10\n'
 expect gb10-image aarch64-gb10 "a GB10 image's manifest reads as aarch64-gb10"
 
+world googlebook-image aarch64
+pid1 googlebook-image chroot
+manifest googlebook-image $'format=1\nplatform=aarch64-googlebook\n'
+expect googlebook-image aarch64-googlebook "a Googlebook image's manifest reads as aarch64-googlebook"
+
 # Comments and keys a later format adds are ignored.
 world commented aarch64
 pid1 commented chroot
@@ -452,7 +457,7 @@ pass "no unit runs in a private PID namespace"
 if (( EUID == 0 )); then
   skip "running as root, where image setup ignores fixture roots; skipping the manifest names"
 else
-  for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
+  for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-googlebook aarch64-n1x aarch64-gb10; do
     image_root="$test_tmp/image-names/$platform"
     mkdir -p "$image_root/var/lib/omarchy/image"
     chmod 755 "$image_root/var/lib/omarchy/image"
@@ -465,4 +470,71 @@ else
     ) 2>"$test_tmp/error" || fail "the image setup reads platform=$platform from a manifest" "$(cat "$test_tmp/error")"
   done
   pass "the image setup reads every platform name"
+fi
+
+# The real deferred runner and real boot-rebuild must keep a Mica rebuild debt
+# until the board tool and verification succeed, even after the last leaf has
+# emptied the queue. Generic mkinitcpio -P must never satisfy that debt.
+if (( EUID == 0 )); then
+  skip "root ignores fixture image roots; skipping deferred Mica rebuild"
+else
+  deferred="$test_tmp/deferred-mica"
+  image="$deferred/root"
+  state="$image/var/lib/omarchy/image"
+  mkdir -p "$deferred/bin" "$state"
+  chmod 755 "$state"
+  cat >"$deferred/bin/omarchy-boot-backend" <<'STUB'
+#!/bin/bash
+exit_status=${BACKEND_STATUS:-0}
+(( exit_status == 0 )) || exit "$exit_status"
+echo none
+STUB
+  cat >"$deferred/bin/omarchy-hw-platform" <<'STUB'
+#!/bin/bash
+exit_status=${DISCOVERY_STATUS:-0}
+(( exit_status == 0 )) || exit "$exit_status"
+echo aarch64-googlebook
+STUB
+  cat >"$deferred/bin/omarchy-googlebook-boot" <<'STUB'
+#!/bin/bash
+echo "board-tool $*" >>"$CALLS"
+exit "${BOARD_STATUS:-0}"
+STUB
+  cat >"$deferred/bin/omarchy-lifecycle-dispatch" <<'STUB'
+#!/bin/bash
+[[ $1 != --resolve ]] || exit 0
+echo "verify $*" >>"$CALLS"
+exit "${VERIFY_STATUS:-0}"
+STUB
+  cat >"$deferred/bin/mkinitcpio" <<'STUB'
+#!/bin/bash
+echo "WRONG generic mkinitcpio $*" >>"$CALLS"
+STUB
+  printf '#!/bin/bash\n:\n' >"$deferred/bin/omarchy-boot-sync-initcpio"
+  chmod +x "$deferred/bin/"*
+  provision_deferred() {
+    : >"$deferred/calls"
+    env PATH="$deferred/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_IMAGE_ROOT="$image" \
+      CALLS="$deferred/calls" "$ROOT/bin/omarchy-provision-hardware" >"$deferred/out" 2>&1
+  }
+  touch "$state/deferred-steps" "$state/boot-rebuild"
+  for failure in backend discovery board verify; do
+    status=0
+    case $failure in
+      backend) BACKEND_STATUS=126 provision_deferred || status=$? ;;
+      discovery) DISCOVERY_STATUS=126 provision_deferred || status=$? ;;
+      board) BOARD_STATUS=1 provision_deferred || status=$? ;;
+      verify) VERIFY_STATUS=1 provision_deferred || status=$? ;;
+    esac
+    (( status != 0 )) || fail "deferred Mica setup fails on $failure failure"
+    [[ -f $state/boot-rebuild && -f $state/initramfs-inputs && -f $state/deferred-steps ]] ||
+      fail "deferred Mica $failure failure preserves the request, baseline and queue"
+    ! grep -q 'WRONG generic' "$deferred/calls" || fail "Mica never uses generic mkinitcpio -P"
+  done
+  provision_deferred || fail "deferred Mica rebuild succeeds through its board tool" "$(cat "$deferred/out")"
+  [[ $(<"$deferred/calls") == $'board-tool rebuild\nverify update-verify' ]] ||
+    fail "deferred Mica rebuild calls the board tool and verifies it, never generic mkinitcpio" "$(cat "$deferred/calls")"
+  [[ ! -e $state/boot-rebuild && ! -e $state/initramfs-inputs && ! -e $state/deferred-steps ]] ||
+    fail "only successful verified deferred rebuild clears the request and queue"
+  pass "deferred Mica rebuild uses the board tool and retains rebuild debt after discovery, build or verification failure"
 fi
