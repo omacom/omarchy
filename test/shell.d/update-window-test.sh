@@ -268,6 +268,20 @@ bash "$ROOT/shell/plugins/update/run.sh" "$state" 'exit 3' >/dev/null 2>&1 || tr
 rm -rf "$state"
 pass 'a finished run leaves its exit status for the next shell'
 
+# An installer that puts the app's launch in the background and exits straight
+# after would hang its terminal up on the launch while the app is still being
+# looked up; the run stays until the launch is in its own session. A slow
+# package lookup makes sure the installer's exit comes first.
+mock=$(mktemp -d)
+printf '#!/bin/bash\nsleep 0.3\necho bash\n' >"$mock/pacman"
+chmod +x "$mock/pacman"
+state=$(mktemp -d)
+PATH="$mock:$PATH" bash "$ROOT/shell/plugins/update/run.sh" "$state" "(setsid sh -c ': >$state/launched' >/dev/null 2>&1 &)" >/dev/null 2>&1 || true
+for _ in {1..20}; do [[ -e $state/launched ]] && break; sleep 0.1; done
+[[ -e $state/launched ]] || fail 'a launch outlives the installer that made it' "$(tr -d '\r' <"$state/out" 2>/dev/null)"
+rm -rf "$state" "$mock"
+pass 'a launch outlives the installer that made it'
+
 # What the window runs gets the session's environment, not the shell's own
 # jemalloc, Qt theme and portal settings, so an app the installer launches
 # looks like one launched from the menu.

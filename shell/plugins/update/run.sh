@@ -35,8 +35,13 @@ fi
 export PATH="$here/shims:$PATH" OMARCHY_UPDATE_WINDOW=1 TERM=dumb
 export SUDO_PROMPT=$'\e]5150;password\a'
 
+# An installer may put the app's launch in the background and exit straight
+# after. The launch is still in the session's process group, being looked up
+# (shims/launch), when the session leader's exit would hang the terminal up
+# on it, so the leader stays until the group has emptied, briefly at most.
+linger='code=$?; for _ in {1..40}; do (( $(pgrep -c -g $$) > 1 )) || break; sleep 0.05; done; exit $code'
 # The lock and the FIFO stay out of whatever the command leaves running.
-SHELL=/bin/bash script -qefc "stty cols 110 rows 40 -echo; $command" /dev/null <&3 3>&- 9>&- >>"$dir/out" 2>&1
+SHELL=/bin/bash script -qefc "stty cols 110 rows 40 -echo; $command; $linger" /dev/null <&3 3>&- 9>&- >>"$dir/out" 2>&1
 code=$?
 printf '\e]5150;exit;%d\a' "$code" >>"$dir/out"
 # Stays until the window has shown how it went (see Service.qml), so a run
