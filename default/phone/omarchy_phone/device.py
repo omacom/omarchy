@@ -5,6 +5,7 @@ UiAutomation connection, so reading the screen takes milliseconds instead of the
 `uiautomator dump` and `screencap` spend starting up on every call.
 """
 
+from contextlib import contextmanager
 import fcntl
 import hashlib
 import hmac
@@ -105,7 +106,18 @@ def _hold(path: str):
       return f
     except BlockingIOError:
       time.sleep(0.1)
+  f.close()
   raise PhoneError("Another omarchy phone command has been running for 30s. Try again when it is done.")
+
+
+@contextmanager
+def hold():
+  """Holds the shared phone lock for a command that runs without Phone."""
+  f = _hold(os.path.join(state_dir(), "lock"))
+  try:
+    yield
+  finally:
+    f.close()
 
 
 def _counter(at_least: int = 0) -> int:

@@ -5,10 +5,11 @@ import os
 import re
 import shlex
 import socket
+import stat
 import subprocess
 import time
 
-from .device import adb, pick, ready, shell
+from .device import adb, hold, pick, ready, shell
 from .errors import NotFound, PhoneError, Usage
 
 DOWNLOADS = "/sdcard/Download"
@@ -55,24 +56,25 @@ def send(a) -> dict:
       raise Usage(f"{path} is a folder. Send the files in it, or a zip of it.")
     if not os.path.isfile(path):
       raise Usage(f"There is no file {path}")
-  serial = pick(a.device)
-  # adb push replaces a file of the same name without a word, so every name is checked first.
-  taken = shell(serial, "ls", "-A", DOWNLOADS).splitlines()
-  sent = []
-  try:
-    for path in a.files:
-      name = free_name(REFUSED.sub("_", os.path.basename(path)), taken)
-      _copy(serial, "push", "--", path, f"{DOWNLOADS}/{name}")
-      taken.append(name)
-      sent.append({"file": path, "on_phone": f"{DOWNLOADS}/{name}"})
-  except PhoneError as e:
-    if sent:
-      e.args = (f"Sent {len(sent)} of {len(a.files)} files, then stopped at {path}: {e}",)
-    raise
-  finally:
-    if sent:
-      _announce(serial, [s["on_phone"] for s in sent])
-  return {"sent": sent}
+  with hold():
+    serial = pick(a.device)
+    # adb push replaces a file of the same name without a word, so every name is checked first.
+    taken = shell(serial, "ls", "-A", DOWNLOADS).splitlines()
+    sent = []
+    try:
+      for path in a.files:
+        name = free_name(REFUSED.sub("_", os.path.basename(path)), taken)
+        _copy(serial, "push", "--", path, f"{DOWNLOADS}/{name}")
+        taken.append(name)
+        sent.append({"file": path, "on_phone": f"{DOWNLOADS}/{name}"})
+    except PhoneError as e:
+      if sent:
+        e.args = (f"Sent {len(sent)} of {len(a.files)} files, then stopped at {path}: {e}",)
+      raise
+    finally:
+      if sent:
+        _announce(serial, [s["on_phone"] for s in sent])
+    return {"sent": sent}
 
 
 def _announce(serial: str, paths: list):
@@ -97,10 +99,11 @@ def photo(a) -> dict:
   if a.out and not os.path.isdir(a.out):
     raise Usage(f"--out takes a folder, and {a.out} is not one")
   folder = a.out or os.environ.get("XDG_PICTURES_DIR") or os.path.expanduser("~/Pictures")
-  serial = pick(a.device)
-  found = _newest(serial, a.last)
-  os.makedirs(folder, exist_ok=True)
-  return {"photos": [{"path": _fetch(serial, folder, *p), "on_phone": p[2], "taken": p[0]} for p in found]}
+  with hold():
+    serial = pick(a.device)
+    found = _newest(serial, a.last)
+    os.makedirs(folder, exist_ok=True)
+    return {"photos": [{"path": _fetch(serial, folder, *p), "on_phone": p[2], "taken": p[0]} for p in found]}
 
 
 def _newest(serial: str, count: int) -> list:
@@ -120,12 +123,40 @@ def _newest(serial: str, count: int) -> list:
   return rows
 
 
+def _existing(folder: str, name: str, when: int, size: int):
+  """Returns an existing copy of `name` in `folder` (exact or numbered) matching size and mtime."""
+  base, ext = os.path.splitext(name)
+  prefix = f"{base}-".casefold()
+  ext_cf = ext.casefold()
+  name_cf = name.casefold()
+  candidates = [name]
+  numbered = []
+  for entry in os.listdir(folder):
+    cf = entry.casefold()
+    if cf == name_cf:
+      continue
+    if cf.startswith(prefix) and (not ext_cf or cf.endswith(ext_cf)):
+      stem = entry[len(base) + 1 : len(entry) - len(ext) if ext else None]
+      if stem.isdigit() and int(stem) >= 1:
+        numbered.append((int(stem), entry))
+  candidates.extend(entry for _, entry in sorted(numbered))
+  for entry in candidates:
+    here = os.path.join(folder, entry)
+    try:
+      st = os.stat(here)
+    except OSError:
+      continue
+    if stat.S_ISREG(st.st_mode) and (st.st_size, int(st.st_mtime)) == (size, when):
+      return here
+  return None
+
+
 def _fetch(serial: str, folder: str, when: int, size: int, path: str) -> str:
   """Copies one photo into `folder` and returns where. It gets its name only once it is whole, and
   a photo fetched before is not copied again."""
   name = os.path.basename(path)
-  here = os.path.join(folder, name)
-  if os.path.isfile(here) and (os.stat(here).st_size, int(os.stat(here).st_mtime)) == (size, when):
+  here = _existing(folder, name, when, size)
+  if here is not None:
     return here
   part = os.path.join(folder, f".{name}.{os.getpid()}.part")
   try:

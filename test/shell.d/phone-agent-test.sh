@@ -310,10 +310,31 @@ assert photo() == (0, "a, b.jpg", ["a, b.jpg"]), photo()
 with open(files + "/pictures/a, b.jpg", "w") as f:
   f.write("another picture")
 assert photo() == (0, "a, b-1.jpg", ["a, b-1.jpg", "a, b.jpg"]), photo()
+pulls_before = open(os.environ["ADB_LOG"]).read().count(" pull ")
+assert photo() == (0, "a, b-1.jpg", ["a, b-1.jpg", "a, b.jpg"]), photo()
+assert open(os.environ["ADB_LOG"]).read().count(" pull ") == pulls_before, "a numbered photo is not pulled again"
 os.remove(files + "/pictures/a, b-1.jpg")
 os.environ["CABLE_PULLED"] = "1"
 assert photo() == (1, "The phone was disconnected before the copy was done", ["a, b.jpg"]), "a copy cut short leaves nothing behind"
 os.remove(os.environ["ADB_LOG"] + ".unplugged")
+del os.environ["CABLE_PULLED"]
+
+# Send and photo wait on the same lock as other phone verbs so concurrent copies cannot race.
+import fcntl, time
+lock_path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "omarchy-phone", "lock")
+with open(lock_path, "a") as held:
+  fcntl.flock(held, fcntl.LOCK_EX)
+  released = []
+  def release_later():
+    time.sleep(0.25)
+    released.append(time.monotonic())
+    fcntl.flock(held, fcntl.LOCK_UN)
+  t = threading.Thread(target=release_later)
+  t.start()
+  rc, out, err = phone("send", f"{files}/report.pdf")
+  done_at = time.monotonic()
+  t.join()
+assert rc == 0 and released and done_at >= released[0], (rc, out, err)
 
 # State holding the phone's secret lives only in a directory no one else can open.
 os.chmod(os.path.join(os.environ["XDG_RUNTIME_DIR"], "omarchy-phone"), 0o755)
