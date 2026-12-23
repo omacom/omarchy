@@ -116,6 +116,11 @@ def _parser(verb: str) -> Parser:
     p.add_argument("text", help="the text to type into the focused field (- reads stdin)")
   elif verb == "key":
     p.add_argument("keys", nargs="+", help="keys such as back, home, recents, enter, ctrl+a, notifications")
+  elif verb == "send":
+    p.add_argument("files", nargs="+", metavar="file", help="a file to put in the phone's Downloads")
+  elif verb == "photo":
+    p.add_argument("--last", type=_bounded(1, 100), default=1, metavar="N", help="the newest N, not only the newest")
+    p.add_argument("--out", metavar="folder", help="the folder to save to (default: your Pictures)")
   else:
     raise Usage(f"Unknown verb {verb}")
   if verb in ACTING:
@@ -137,6 +142,9 @@ def run(verb: str, argv: list):
       parse_key(combo)  # a bad key is a usage error before anything is asked of the phone
   if verb == "press" and a.enter and a.text is None:
     raise Usage("--enter goes with --text")
+  if verb in ("send", "photo"):
+    from . import files
+    return getattr(files, verb)(a), a.json
   report = verb in ACTING and not a.json and not a.no_changes
   phone = Phone(a.device)
   try:

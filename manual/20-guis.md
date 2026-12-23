@@ -163,6 +163,17 @@ You can also send straight from the file manager: right-click any selection in F
 
 Omarchy's firewall is closed by default except for LocalSend's port, so this works out of the box on a fresh install. See [security](49-security.md).
 
+### Your Android phone
+
+_Install > Phone_ in the Omarchy menu connects an Android phone by cable or Wi-Fi. There's no app to install on the phone. You turn on USB or Wireless debugging once, and the setup shows you where. After that, **Phone** in the launcher shows the phone in a window you can click and type in, and **Phone Apps** opens one of its apps in a window of its own.
+
+The Share menu (`Super + Ctrl + S`) then has two more options:
+
+- **File to Phone** puts files in the phone's Downloads. You don't have to accept anything on the phone.
+- **Latest Phone Photo** saves the newest photo or screenshot from the phone in `~/Pictures` and copies it, so you can paste it straight into an email or a chat.
+
+In the terminal, that's `omarchy phone send [path]` and `omarchy phone photo`. Add `--last 5` to get the five newest photos.
+
 ### Signal
 
 [Signal](https://signal.org/) is the pioneer of end-to-end encrypted messaging, and a great communication option for anyone who'd prefer not to go through one of the big tech conglomerates.

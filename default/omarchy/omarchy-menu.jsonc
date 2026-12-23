@@ -189,6 +189,8 @@
   "trigger.share.file": {"icon":"","label":"File","action":"omarchy-menu-share file"},
   "trigger.share.folder": {"icon":"","label":"Folder","action":"omarchy-menu-share folder"},
   "trigger.share.receive": {"icon":"󰥦","label":"Receive","action":"omarchy-launch-app -- localsend"},
+  "trigger.share.phone": {"icon":"󰄜","label":"File to Phone","when":"[[ -f $HOME/.local/share/applications/scrcpy-phone-apps.desktop ]]","action":"omarchy-menu-share phone"},
+  "trigger.share.phone-photo": {"icon":"󰄀","label":"Latest Phone Photo","when":"[[ -f $HOME/.local/share/applications/scrcpy-phone-apps.desktop ]]","action":"omarchy-menu-phone-photo"},
   "trigger.tests.network-speedtest": {"icon":"󰓅","label":"Network Speed Test","action":"omarchy-shell shell summon omarchy.speedtest"},
   "trigger.tests.disk-speedtest": {"icon":"󰋊","label":"Disk Speed Test","action":"omarchy-shell shell summon omarchy.disk-speedtest"},
 

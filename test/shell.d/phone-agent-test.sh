@@ -25,16 +25,25 @@ expect_usage "--no-changes on a verb that takes none" omarchy-phone-controls --n
 expect_usage "--enter without --text" omarchy-phone-press Search --enter
 pass "phone verbs refuse bad arguments"
 
-# A stand-in adb: one phone over USB, no forwards, and every shell command logged.
+# A stand-in adb: one phone over USB, no forwards, a report in Downloads and one photo on its SD
+# card, and every shell command logged.
 mkdir -p "$TMP_ROOT/bin"
 cat >"$TMP_ROOT/bin/adb" <<'SH'
 #!/bin/bash
 echo "$*" >>"$ADB_LOG"
 [[ $1 == -s ]] && shift 2
 case "$1" in
-  devices) printf 'List of devices attached\nfake-1\tdevice\n' ;;
+  devices) [[ -e $ADB_LOG.unplugged ]] || printf 'List of devices attached\nfake-1\tdevice\n' ;;
   forward) [[ $2 == --list ]] || echo 0 ;;
-  shell) [[ $2 == *"am start"* ]] && echo "Starting: Intent { act=android.intent.action.VIEW dat=${2##* } }" ;;
+  shell)
+    [[ $2 == *"am start"* ]] && echo "Starting: Intent { act=android.intent.action.VIEW dat=${2##* } }"
+    [[ $2 == "ls -A "* ]] && echo Report.pdf
+    [[ $2 == "content query"* ]] && echo "Row: 0 date_modified=1700000000, _size=5, _data=/storage/AB12-34CD/DCIM/Camera/a, b.jpg"
+    ;;
+  pull)
+    printf photo >"${!#}"
+    [[ -z ${CABLE_PULLED-} ]] || { touch "$ADB_LOG.unplugged"; exit 1; }
+    ;;
 esac
 exit 0
 SH
@@ -279,6 +288,32 @@ assert rc == 3 and "match" in err, (rc, err)
 rc, out, err = phone("key", "home", "nope")
 assert rc == 2 and "no key named" in err, (rc, err)
 assert not any(c["cmd"] == "key" and not c.get("check") for c in calls), "no key is pressed before every name is known"
+
+# A file sent never replaces one in Downloads, where case does not tell names apart, and loses
+# what Android refuses in a name.
+files = os.path.join(os.path.dirname(os.environ["ADB_LOG"]), "files")
+os.makedirs(files + "/pictures")
+for name in ("report.pdf", "12:30.png"):
+  open(f"{files}/{name}", "w").close()
+rc, out, err = phone("send", f"{files}/report.pdf", f"{files}/12:30.png", f"{files}/report.pdf")
+assert rc == 0 and [line.rsplit("/", 1)[1] for line in out.splitlines()] == ["report-1.pdf", "12_30.png", "report-2.pdf"], (out, err)
+rc, out, err = phone("send", files)
+assert rc == 2 and "is a folder" in err, (rc, err)
+
+# A photo comes with its own name and date, once, and never replaces another picture here.
+def photo():
+  rc, out, err = phone("photo", "--out", files + "/pictures")
+  return rc, err.strip() or out.split(" taken ")[0].rsplit("/", 1)[-1], sorted(os.listdir(files + "/pictures"))
+assert photo() == (0, "a, b.jpg", ["a, b.jpg"]), photo()
+assert os.stat(files + "/pictures/a, b.jpg").st_mtime == 1700000000
+assert photo() == (0, "a, b.jpg", ["a, b.jpg"]), photo()
+with open(files + "/pictures/a, b.jpg", "w") as f:
+  f.write("another picture")
+assert photo() == (0, "a, b-1.jpg", ["a, b-1.jpg", "a, b.jpg"]), photo()
+os.remove(files + "/pictures/a, b-1.jpg")
+os.environ["CABLE_PULLED"] = "1"
+assert photo() == (1, "The phone was disconnected before the copy was done", ["a, b.jpg"]), "a copy cut short leaves nothing behind"
+os.remove(os.environ["ADB_LOG"] + ".unplugged")
 
 # State holding the phone's secret lives only in a directory no one else can open.
 os.chmod(os.path.join(os.environ["XDG_RUNTIME_DIR"], "omarchy-phone"), 0o755)

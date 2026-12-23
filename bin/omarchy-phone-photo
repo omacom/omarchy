@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Copy the newest photo or screenshot from the phone to Pictures and print its path
+# omarchy:args=[--last N] [--out folder] [--device serial] [--json]
+# omarchy:examples=omarchy phone photo | omarchy phone photo --last 3 --out ~/Desktop
+
+PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone photo "$@"

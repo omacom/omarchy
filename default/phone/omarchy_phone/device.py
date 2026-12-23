@@ -68,6 +68,13 @@ def pick(requested=None) -> str:
   """The phone to work on. One phone reached by cable and over Wi-Fi is worked over its cable;
   two different devices need --device, since guessing would act on the wrong one."""
   devices = ready()
+  if not devices:
+    # A phone paired over Wi-Fi reconnects over mDNS shortly after adb starts.
+    try:
+      adb(None, "wait-for-device", timeout=5)
+    except PhoneError:
+      pass
+    devices = ready()
   if requested:
     if requested in devices:
       return requested

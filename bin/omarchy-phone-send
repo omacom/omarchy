@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Send files to the phone's Downloads, with nothing to install or accept on the phone
+# omarchy:args=<file>... [--device serial] [--json]
+# omarchy:examples=omarchy phone send report.pdf | omarchy phone send ~/Pictures/*.jpg
+
+PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone send "$@"

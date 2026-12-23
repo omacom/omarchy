@@ -82,6 +82,11 @@ def render(verb: str, result: dict) -> str:
     image = result["image"]
     return (f"{result['path']} {image['width']}x{image['height']} of the {result['width']}x{result['height']} screen"
             f" (scale {result['scale']})")
+  if verb == "send":
+    return "\n".join(f"sent {s['file']} to {s['on_phone']}" for s in result["sent"])
+  if verb == "photo":
+    from .files import ago
+    return "\n".join(f"{p['path']} taken {ago(p['taken'])}" for p in result["photos"])
   if verb == "press":
     done = "filled" if "filled" in result else "pressed"
     entered = " and submitted it" if result.get("entered") else ""

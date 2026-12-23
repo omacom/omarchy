@@ -1,13 +1,13 @@
 #!/bin/bash
 
-# omarchy:summary=Share clipboard, files, or folders with LocalSend
+# omarchy:summary=Share clipboard, files, or folders with LocalSend, or files with your Android phone
 # omarchy:group=share
 # omarchy:name=
-# omarchy:args=<clipboard|file|folder> [path...]
-# omarchy:examples=omarchy share clipboard | omarchy share file ~/Downloads/example.txt
+# omarchy:args=<clipboard|file|folder|phone> [path...]
+# omarchy:examples=omarchy share clipboard | omarchy share file ~/Downloads/example.txt | omarchy share phone ~/Downloads/ticket.pdf
 
 if (($# == 0)); then
-  echo "Usage: omarchy-menu-share [clipboard|file|folder]"
+  echo "Usage: omarchy-menu-share [clipboard|file|folder|phone]"
   exit 1
 fi
 
@@ -36,6 +36,8 @@ elif (($# > 0)); then
 else
   if [[ $MODE == "folder" ]]; then
     select_args=(--title "$(omarchy-i18n share.folderTitle)" --directory)
+  elif [[ $MODE == "phone" ]]; then
+    select_args=(--title "$(omarchy-i18n phone.sendTitle)" --multiple)
   else
     select_args=(--title "$(omarchy-i18n share.filesTitle)" --multiple)
   fi
@@ -54,8 +56,23 @@ else
   readarray -t FILE_ARRAY <<<"$picked"
 fi
 
-# Run LocalSend in its own systemd service (detached from terminal)
-systemd-run --user --quiet --collect localsend --headless send "${FILE_ARRAY[@]}"
+if [[ $MODE == "phone" ]]; then
+  if ((${#FILE_ARRAY[@]} == 1)); then
+    what=${FILE_ARRAY[0]##*/}
+  else
+    what=$(omarchy-i18n --count "${#FILE_ARRAY[@]}" tailscale.fileCount "${#FILE_ARRAY[@]}")
+  fi
+
+  if error=$(omarchy-phone-send "${FILE_ARRAY[@]}" 2>&1 >/dev/null); then
+    omarchy-notification-send -g 󰄜 "$(omarchy-i18n phone.sent)" "$what"
+  else
+    omarchy-notification-send -g 󰄜 -u critical "$(omarchy-i18n phone.sendFailed)" "$error"
+    exit 1
+  fi
+else
+  # Run LocalSend in its own systemd service (detached from terminal)
+  systemd-run --user --quiet --collect localsend --headless send "${FILE_ARRAY[@]}"
+fi
 
 # Note: Temporary file will remain until system cleanup for clipboard mode
 # This ensures the file content is available for the LocalSend GUI

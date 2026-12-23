@@ -475,6 +475,12 @@
   "trigger.share.receive": {
     "label": "Receive"
   },
+  "trigger.share.phone": {
+    "label": "File to Phone"
+  },
+  "trigger.share.phone-photo": {
+    "label": "Latest Phone Photo"
+  },
   "trigger.tests.network-speedtest": {
     "label": "Network Speed Test"
   },

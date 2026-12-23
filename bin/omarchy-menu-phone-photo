@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Save the newest photo or screenshot on your Android phone and copy it, ready to paste
+
+if photo=$(omarchy-phone-photo 2>&1); then
+  path=${photo% taken *}
+
+  # Copied as a file: a browser takes a pasted picture only as PNG, and photos are JPEG.
+  uri="file://$(jq -rn --arg path "$path" '$path | split("/") | map(@uri) | join("/")')"
+  printf '%s\n' "$uri" | wl-copy --type text/uri-list
+
+  folder=${path%/*}
+  omarchy-notification-send -g 󰄜 --image "$path" "$(omarchy-i18n phone.photoCopied)" \
+    "$(omarchy-i18n tailscale.savedTo "${folder/#$HOME/"~"}")" --exec xdg-open "$path"
+else
+  omarchy-notification-send -g 󰄜 -u critical "$(omarchy-i18n phone.photoFailed)" "$photo"
+  exit 1
+fi
