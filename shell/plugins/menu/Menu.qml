@@ -755,6 +755,7 @@ Item {
   }
 
   function rebuildDisplay() {
+    if (!pointerGate.initialSampleAllowed) root.disarmPointer()
     if (root.dmenuActive) {
       root.rebuildDmenuDisplay()
       return
