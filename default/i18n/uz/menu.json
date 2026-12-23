@@ -1529,7 +1529,7 @@
     "description": "gcr SSH agentini to‘xtating, shunda SSH o‘zingiz sozlagan agentdan foydalanadi"
   },
   "appearance.voice-effect": {
-    "label": "Ovoz effekti"
+    "label": "Omavoice effekti"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Garmonik lentalar"
@@ -1538,7 +1538,7 @@
     "label": "Tutilish halqasi"
   },
   "setup.default.voice": {
-    "label": "Ovoz",
+    "label": "Omavoice",
     "title": "Standart ovoz"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Ovozli miya"
+    "label": "Omavoice miyasi"
   },
   "setup.default.voice.install": {
-    "label": "Ovozni oʻrnatish"
+    "label": "Omavoice oʻrnatish"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM sozlash",
