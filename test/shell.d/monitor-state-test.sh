@@ -13,8 +13,18 @@ trap cleanup EXIT
 
 cat >"$test_bin/hyprctl" <<'EOF'
 #!/bin/bash
-[[ $* == "monitors all -j" ]] || exit 1
-cat "$FAKE_MONITORS"
+if [[ $1 == "eval" ]]; then
+  touch "$XDG_RUNTIME_DIR/eval-attempted"
+fi
+if [[ $* == "monitors all -j" ]]; then
+  cat "$FAKE_MONITORS"
+elif [[ $1 == "eval" && -n ${FAKE_UNPLUGGED:-} ]]; then
+  jq -c --arg name "$FAKE_UNPLUGGED" 'map(select(.name != $name))' "$FAKE_MONITORS" >"$FAKE_MONITORS.next"
+  mv "$FAKE_MONITORS.next" "$FAKE_MONITORS"
+  exit 1
+else
+  exit 1
+fi
 EOF
 
 cat >"$test_bin/omarchy-brightness-display" <<'EOF'
@@ -27,6 +37,16 @@ cat >"$test_bin/omarchy-hyprland-monitor-scaling" <<'EOF'
 echo 1.5
 EOF
 
+cat >"$test_bin/omarchy-notification-send" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >>"$XDG_RUNTIME_DIR/notifications"
+EOF
+
+cat >"$test_bin/omarchy-hw-clamshell" <<'EOF'
+#!/bin/bash
+[[ ${FAKE_LID_CLOSED:-} == "yes" ]]
+EOF
+
 chmod +x "$test_bin"/*
 
 # The panel reads this output by line index, so every case has to answer with
@@ -37,7 +57,7 @@ monitor_state() {
   printf '%s\n' "$1" >"$monitors_file"
 
   mapfile -t state_lines < <(
-    FAKE_MONITORS="$monitors_file" PATH="$test_bin:$PATH" \
+    FAKE_MONITORS="$monitors_file" PATH="$test_bin:$ROOT/bin:$PATH" \
       bash "$ROOT/bin/omarchy-monitor-state" 2>/dev/null
   )
 }
@@ -57,8 +77,8 @@ assert_line_count() {
 }
 
 extended='[
-  { "name": "eDP-1", "mirrorOf": "none", "disabled": false, "focused": false, "width": 1920, "height": 1080 },
-  { "name": "DP-1", "mirrorOf": "none", "disabled": false, "focused": true, "width": 2560, "height": 1440 }
+  { "name": "eDP-1", "hardwareDetails": {"backend":"drm"}, "mirrorOf": "none", "disabled": false, "focused": false, "width": 1920, "height": 1080 },
+  { "name": "DP-1", "hardwareDetails": {"backend":"drm"}, "mirrorOf": "none", "disabled": false, "focused": true, "width": 2560, "height": 1440 }
 ]'
 
 # Omarchy mirrors by pointing the external at the internal, so `mirrorOf` lands
@@ -70,8 +90,8 @@ mirrored='[
 
 # What Hyprland actually sends: `mirrorOf` is the mirrored monitor's id.
 mirrored_by_id='[
-  { "id": 0, "name": "eDP-1", "mirrorOf": "none", "disabled": false, "focused": true, "width": 1920, "height": 1080 },
-  { "id": 1, "name": "DP-1", "mirrorOf": "0", "disabled": false, "focused": false, "width": 1920, "height": 1080 }
+  { "id": 0, "name": "eDP-1", "hardwareDetails": {"backend":"drm"}, "mirrorOf": "none", "disabled": false, "focused": true, "width": 1920, "height": 1080 },
+  { "id": 1, "name": "DP-1", "hardwareDetails": {"backend":"drm"}, "mirrorOf": "0", "disabled": false, "focused": false, "width": 1920, "height": 1080 }
 ]'
 
 # A monitors.lua of the user's own can mirror the other way instead.
@@ -134,3 +154,65 @@ monitor_state "$clamshell"
 jq -e 'map(.brightness) == [null, 42]' <<<"${state_lines[7]-}" >/dev/null ||
   fail "monitor state reads each enabled display's brightness" "actual: ${state_lines[7]-<missing>}"
 pass "monitor state reads each enabled display's brightness"
+
+monitor_state '[
+  {"name":"eDP-1","disabled":false,"hardwareDetails":{"backend":"drm"}},
+  {"name":"stream-output","disabled":false,"width":1920,"height":1080,"hardwareDetails":{"backend":"headless"}},
+  {"name":"FALLBACK","disabled":false,"width":1920,"height":1080,"hardwareDetails":{"backend":"headless"}}
+]'
+jq -e 'map({name, physical, canDisable}) == [
+  {name:"eDP-1", physical:true, canDisable:false},
+  {name:"stream-output", physical:false, canDisable:false},
+  {name:"FALLBACK", physical:false, canDisable:false}
+]' <<<"${state_lines[7]-}" >/dev/null ||
+  fail "a headless or fallback output cannot stand in for the last physical display"
+pass "a headless or fallback output cannot stand in for the last physical display"
+
+# Drive the same command that the menu runs, with a live compositor response
+# controlled by the fixture. The command must check it again on activation.
+power() {
+  XDG_RUNTIME_DIR="$test_bin" FAKE_MONITORS="$monitors_file" PATH="$test_bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-hyprland-monitor-power" "$@"
+}
+
+monitor_state '[
+  {"name":"eDP-1","disabled":true,"width":0,"height":0,"hardwareDetails":{"backend":"drm"}},
+  {"name":"DP-1","disabled":false,"width":2560,"height":1440,"hardwareDetails":{"backend":"drm"}},
+  {"name":"stream-output","disabled":false,"width":1920,"height":1080,"hardwareDetails":{"backend":"headless"}}
+]'
+if power off DP-1; then
+  fail "a stale disable action cannot turn off the last usable physical display"
+fi
+[[ ! -e $test_bin/eval-attempted ]] || fail "the last-display guard rejects the action before eval"
+pass "a disabled physical peer and a virtual peer do not let an action turn off the last physical display"
+
+monitor_state "$mirrored_by_id"
+jq -e '
+  any(.[]; .name == "eDP-1" and .canDisable == false)
+  and any(.[]; .name == "DP-1" and .canDisable == true)
+' <<<"${state_lines[7]-}" >/dev/null ||
+  fail "a mirror source is protected and its individual target can be disabled"
+pass "a mirror source is protected and its target is eligible to disable"
+
+disabled_displays='[
+  {"name":"eDP-1","disabled":true,"hardwareDetails":{"backend":"drm"}},
+  {"name":"DP-1","disabled":false,"width":2560,"height":1440,"hardwareDetails":{"backend":"drm"}},
+  {"name":"DP-2","disabled":true,"hardwareDetails":{"backend":"drm"}}
+]'
+check_enable_actions() {
+  jq -e --argjson laptop "$1" 'map(select(.enabled | not) | .canEnable) == [$laptop, true]' <<<"${state_lines[7]-}" >/dev/null
+}
+FAKE_LID_CLOSED=yes monitor_state "$disabled_displays"
+check_enable_actions false || fail "the closed lid prevents enabling only the laptop screen"
+monitor_state "$disabled_displays"
+check_enable_actions true || fail "opening the lid makes the laptop screen eligible to enable"
+pass "the laptop enable action follows the lid policy"
+
+monitor_state "$extended"
+before_notifications=$(<"$test_bin/notifications")
+power off DP-1 'A display that was unplugged' || fail "a queued action for a replaced display is discarded"
+[[ ! -e $test_bin/eval-attempted ]] || fail "a replacement on the same connector does not receive the action"
+FAKE_UNPLUGGED=DP-1 power off DP-1 || fail "unplugging during a toggle is handled without an error"
+[[ $(<"$test_bin/notifications") == "$before_notifications" ]] ||
+  fail "a display unplugged during a command does not produce a failure notification"
+pass "unplugging a monitor during a toggle exits without an error"
