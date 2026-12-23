@@ -348,3 +348,36 @@ KERNEL_MODULES="" assert_hooks "a Mac with late asahi normalizes asahi and omarc
 existing_sd_encrypt="base systemd asahi autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck"
 mac_etc "$existing_sd_encrypt"
 KERNEL_MODULES="" assert_hooks "a Mac with asahi and sd-encrypt gets omarchy-vendorfw before encryption" aarch64-apple "$mac_asahi_hooks"
+
+# Intel Macs whose keyboard backlight is the SMC LED light it before encrypt,
+# so the passphrase can be typed in the dark. The leaf writes that hook only
+# where the LED exists.
+apple_kbd_leaf="$ROOT/install/hardware/apple/fix-smc-kbd-backlight.sh"
+apple_kbd_root="$test_tmp/apple-kbd"
+mkdir -p "$apple_kbd_root"
+
+OMARCHY_APPLE_KBD_BACKLIGHT_LED="$apple_kbd_root/missing-led" \
+  OMARCHY_APPLE_KBD_INITCPIO_INSTALL_DIR="$apple_kbd_root/absent/install" \
+  OMARCHY_APPLE_KBD_INITCPIO_HOOKS_DIR="$apple_kbd_root/absent/hooks" \
+  OMARCHY_APPLE_KBD_MKINITCPIO_DIR="$apple_kbd_root/absent/mkinitcpio" \
+  bash -eE -c 'source "$1"' bash "$apple_kbd_leaf"
+[[ ! -e $apple_kbd_root/absent ]] ||
+  fail "a machine without the SMC keyboard backlight writes no initramfs hook"
+pass "a machine without the SMC keyboard backlight writes no initramfs hook"
+
+mkdir -p "$apple_kbd_root/led"
+OMARCHY_APPLE_KBD_BACKLIGHT_LED="$apple_kbd_root/led" \
+  OMARCHY_APPLE_KBD_INITCPIO_INSTALL_DIR="$apple_kbd_root/present/install" \
+  OMARCHY_APPLE_KBD_INITCPIO_HOOKS_DIR="$apple_kbd_root/present/hooks" \
+  OMARCHY_APPLE_KBD_MKINITCPIO_DIR="$apple_kbd_root/present/mkinitcpio" \
+  bash -eE -c 'source "$1"' bash "$apple_kbd_leaf"
+[[ -f $apple_kbd_root/present/install/omarchy-apple-kbd-backlight &&
+  -f $apple_kbd_root/present/hooks/omarchy-apple-kbd-backlight &&
+  -f $apple_kbd_root/present/mkinitcpio/zz-omarchy-apple-kbd-backlight.conf ]] ||
+  fail "an SMC keyboard backlight writes the initramfs hook and its mkinitcpio drop-in"
+pass "an SMC keyboard backlight writes the initramfs hook and its mkinitcpio drop-in"
+
+new_etc
+drop_in zz-omarchy-apple-kbd-backlight.conf <"$apple_kbd_root/present/mkinitcpio/zz-omarchy-apple-kbd-backlight.conf"
+assert_hooks "an SMC keyboard backlight lights before the disk unlock prompt" x86 \
+  "${omarchy_hooks/ encrypt / omarchy-apple-kbd-backlight encrypt }"
