@@ -208,6 +208,10 @@ Item {
       if (fingerprintPam.active) fingerprintPam.abort()
       settleFingerprintAttempt()
       fingerprintRetryTimer.stop()
+      if (lockRequested) {
+        fingerprintRecheckTimer.interval = FingerprintModel.NEGATIVE_PROBE_RECHECK_MS
+        fingerprintRecheckTimer.restart()
+      }
     }
   }
 
