@@ -24,7 +24,9 @@ ShellRoot {
     menu.rowsLoaded = true
 
     const failures = []
-    menu.setFilter("filip")
+    menu.setFilter("language")
+    if (!menu.displayRows.some(entry => entry.itemId === picker))
+      failures.push("Root search hides the Language picker")
     if (menu.providersLoaded[picker])
       failures.push("Root search loads the languages provider")
 

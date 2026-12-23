@@ -561,13 +561,9 @@ Item {
     root.startProviderForMenu(id)
   }
 
-  function isExcludedFromRootSearch(entry) {
-    if (!entry) return false
-    var spec = entry.provider ? root.providers[entry.provider] : null
-    if (spec && spec.excludeFromRootSearch) return true
-    var parent = entry.parent ? root.item(entry.parent) : null
-    var parentSpec = parent && parent.provider ? root.providers[parent.provider] : null
-    return Boolean(parentSpec && parentSpec.excludeFromRootSearch)
+  function providerExcludedFromRootSearch(entry) {
+    var spec = entry && root.providers[entry.provider]
+    return Boolean(spec && spec.excludeFromRootSearch)
   }
 
   function loadProvidersForSearch() {
@@ -577,7 +573,7 @@ Item {
       var entry = root.item(root.itemOrder[i])
       if (!entry || !entry.provider || root.providersLoaded[entry.id]) continue
       if (active !== "root" && entry.id !== active && !root.isDescendantOf(entry.id, active)) continue
-      if (active === "root" && root.isExcludedFromRootSearch(entry)) continue
+      if (active === "root" && root.providerExcludedFromRootSearch(entry)) continue
       // A submenu its guard hides has no rows to search.
       if (!root.isVisible(entry)) continue
 
@@ -790,7 +786,7 @@ Item {
         var entry = root.item(root.itemOrder[i])
         if (!entry || entry.id === "root") continue
         if (!root.isDescendantOf(entry.id, active)) continue
-        if (active === "root" && root.isExcludedFromRootSearch(entry)) continue
+        if (active === "root" && root.providerExcludedFromRootSearch(root.item(entry.parent))) continue
         if (!root.matchesQuery(entry, query)) continue
 
         var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
