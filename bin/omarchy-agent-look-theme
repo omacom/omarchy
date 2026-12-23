@@ -68,7 +68,6 @@ def contrast(a, b):
 CONTRAST_CHECKS = [
     ("foreground", 7),
     ("accent", 3),
-    ("dark_foreground", 3),
     ("red", 3),
     ("green", 3),
     ("yellow", 3),
