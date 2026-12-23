@@ -1529,7 +1529,7 @@
     "description": "Zastaviť SSH agenta gcr, aby SSH používalo vlastného agenta, ktorého si nastavíte sami"
   },
   "appearance.voice-effect": {
-    "label": "Hlasový efekt"
+    "label": "Efekt Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonické stuhy"
@@ -1538,7 +1538,7 @@
     "label": "Halo zatmenia"
   },
   "setup.default.voice": {
-    "label": "Hlas",
+    "label": "Omavoice",
     "title": "Predvolený hlas"
   },
   "setup.default.voice.woman": {
@@ -1551,13 +1551,19 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Hlasový mozog"
+    "label": "Mozog Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Inštalovať hlas"
+    "label": "Inštalovať Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Ladenie RAM",
     "description": "Znova nalaď zram, uvoľňovanie pamäte a pamäť GPU pre nainštalovanú RAM"
+  },
+  "install.phone": {
+    "label": "Telefón"
+  },
+  "remove.phone": {
+    "label": "Telefón"
   }
 }

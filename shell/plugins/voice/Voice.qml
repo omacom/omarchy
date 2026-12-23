@@ -25,6 +25,7 @@ Item {
   property int bgTasks: 0
   property string caption: ""
   property string replyText: ""
+  property bool rightToLeft: false
   property string confirmation: ""
   property string command: ""
   property string directory: ""
@@ -213,6 +214,7 @@ Item {
       bgTasks = next.bgTasks
       caption = next.caption
       replyText = next.replyText
+      rightToLeft = next.rightToLeft
       overrideEffect = next.effect
       command = next.command
       directory = next.directory
@@ -337,8 +339,11 @@ Item {
           id: commandText
           width: parent.width
           text: (root.replyText !== "" ? root.replyText + "\n\n" : "")
-            + Commons.I18n.t("voice.confirmDirectory").arg(root.directory) + "\n" + root.command
+            + Commons.I18n.t("voice.confirmDirectory").arg("\u2066" + root.directory + "\u2069")
+            + "\n\u2066" + root.command + "\u2069"
           textFormat: Text.PlainText
+          LayoutMirroring.enabled: false
+          horizontalAlignment: root.rightToLeft ? Text.AlignRight : Text.AlignLeft
           wrapMode: Text.WrapAnywhere
           color: root.ink
           font.family: Commons.Style.fontFamily
@@ -375,6 +380,8 @@ Item {
           width: parent.width - replyScrollbar.width - Style.space(4)
           text: root.replyText
           textFormat: Text.PlainText
+          LayoutMirroring.enabled: false
+          horizontalAlignment: root.rightToLeft ? Text.AlignRight : Text.AlignLeft
           wrapMode: Text.Wrap
           color: root.ink
           font.family: Commons.Style.fontFamily

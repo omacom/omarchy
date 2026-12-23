@@ -142,7 +142,8 @@ def validate(payload: Any) -> None:
     for entry in registry["accounts"]:
       if not isinstance(entry, dict) or not all(isinstance(entry.get(k), str) and entry[k] for k in ("id", "label", "accountId")):
         raise accounts.AccountError("Invalid account transfer identity")
-      if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", entry["id"]) or entry["id"] in accounts.RESERVED_IDS:
+      # An account named before agy or gemini were reserved still copies.
+      if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", entry["id"]) or entry["id"] in {"next", "add", "primary", provider}:
         raise accounts.AccountError("Invalid account transfer ID")
       if type(entry.get("primary")) is not bool or entry["id"] in ids:
         raise accounts.AccountError("Invalid account transfer account")
@@ -276,8 +277,10 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
   created = []
   results = []
   copied = []
-  try:
-    with accounts.Locked(provider) as registry:
+  # The rollback runs while the lock is still held, so a switch or another
+  # copy waiting on it never has what it installs put back over.
+  with accounts.Locked(provider, save_on_exit=False) as registry:
+    try:
       settle(provider, registry)
       for a in registry["accounts"]:
         for name in FILES[provider]:
@@ -349,17 +352,18 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
         registry["active"] = mapped.get(incoming.get("active"), registry["active"])
         registry["threshold"] = max(50, min(100, int(incoming.get("threshold", 95))))
       registry["alert"] = ""
-  except BaseException:
-    for home in created:
-      shutil.rmtree(home, ignore_errors=True)
-    for path, original in backups.items():
-      if original is None:
-        path.unlink(missing_ok=True)
-      else:
-        os.replace(original, path)
-    for folder in backup_dirs:
-      shutil.rmtree(folder)
-    raise
+      accounts.save(provider, registry)
+    except BaseException:
+      for home in created:
+        shutil.rmtree(home, ignore_errors=True)
+      for path, original in backups.items():
+        if original is None:
+          path.unlink(missing_ok=True)
+        else:
+          os.replace(original, path)
+      for folder in backup_dirs:
+        shutil.rmtree(folder)
+      raise
   for home in created:
     (home / accounts.LOGIN_RECEIPT).unlink(missing_ok=True)
   for folder in backup_dirs:

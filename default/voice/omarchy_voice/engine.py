@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from typing import Callable, Iterable, Iterator
 import wave
 
@@ -34,6 +35,7 @@ from .audio import (
   pcm_rms,
   soft_preamp_pcm,
 )
+from . import computer
 from .brain import (
   DefaultAgentBrain,
   LocalModelBrain,
@@ -61,10 +63,12 @@ from .client import (
 from .destructive import Confirmation, accepts_answer, display_command, question
 from .language import (
   desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
-  voice_phrase,
+  locale_settings, voice_phrase,
 )
 from .preview import PreviewSpeechClient, VoiceTurnPreview
-from .voice_setup import recommended_voice, send_offer, setup_with_notifications
+from .voice_setup import (
+  VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
+)
 
 SAMPLE_RATE = 16000
 FRAME_MS = 32
@@ -73,6 +77,7 @@ VAD_THRESHOLD = 0.50
 MIN_SPEECH_FRAMES = 3
 MIN_SILENCE_SECS = 0.55
 PREVIEW_SILENCE_FRAMES = 7
+COMPUTER_PREVIEW_SPEECH_FRAMES = 48
 MAX_SILENCE_SECS = 1.35
 BARGE_IN_FRAMES = 4
 SPEAKER_BARGE_IN_FRAMES = 5
@@ -197,19 +202,26 @@ def _is_session_stop_phrase(text: str) -> bool:
   return bool(words) and " ".join(words) in _SESSION_STOP_PHRASES
 
 
-def _norm_phrase(text: str) -> str:
-  return " ".join(_NORM_WORDS_RE.findall((text or "").lower()))
+def _norm_phrase(text: str, language: str = "en") -> str:
+  if language.split("-")[0] == "en":
+    return " ".join(_NORM_WORDS_RE.findall((text or "").lower()))
+  normalized = unicodedata.normalize("NFC", text or "").casefold()
+  words = "".join(
+    char if unicodedata.category(char)[0] in "LMN" or char == "'" else " "
+    for char in normalized
+  )
+  return " ".join(words.split())
 
 
 _CORRECTION_STARTERS = frozenset({"no", "nope", "wait", "actually", "not", "stop", "cancel"})
 
 
-def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float) -> bool:
+def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float, language: str = "en") -> bool:
   """Detect when STT picked up an acoustic echo of what the assistant just said."""
   if not last_spoken or elapsed_secs < 0 or elapsed_secs > SELF_ECHO_WINDOW_SECS:
     return False
-  u = _norm_phrase(user_text)
-  a = _norm_phrase(last_spoken)
+  u = _norm_phrase(user_text, language)
+  a = _norm_phrase(last_spoken, language)
   if not u or not a:
     return False
   u_list = u.split()
@@ -218,9 +230,16 @@ def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float) -> bool
     return False
   if u == a:
     return True
+  if language.split("-")[0] in {"ja", "th", "zh"}:
+    fragment = u.replace(" ", "")
+    if not fragment.isascii() and len(fragment) >= 8 and fragment in a.replace(" ", ""):
+      return True
   # Avoid dropping short repeated commands like "volume up" inside "Turned volume up."
   if len(u_list) >= 3 and u in a:
     return True
+  # Word overlap can erase a localized negation. Localized echoes need a matching phrase.
+  if language.split("-")[0] != "en":
+    return False
   u_words = set(u_list)
   a_words = set(a.split())
   overlap = len(u_words & a_words)
@@ -389,6 +408,57 @@ def offer_voice_install(language: str = "", *, check_best: bool = False) -> None
   except Exception as exc:
     # Catalog and notification failures must not interrupt Voice.
     _vlog("install_offer_failed", error=type(exc).__name__)
+
+
+def set_up_first_voice() -> None:
+  """Install the recommended voice in the background, or say why this machine can't run one."""
+  language = voice_language()
+  candidates = [language]
+  # An explicit language never falls back, so an English model wouldn't start Voice there.
+  if not language_code(_load_voice_config().get("language")) and language.split("-")[0] != "en":
+    candidates.append("en")
+  reason = ""
+  for candidate in candidates:
+    try:
+      best_voice(candidate)
+    except VoiceUnavailable as exc:
+      reason = reason or str(exc)
+      continue
+    except Exception as exc:
+      # Let setup itself run into, and report, whatever is wrong with the catalog.
+      _vlog("voice_lookup_failed", error=type(exc).__name__)
+    break
+  else:
+    notify(voice_phrase(language, "voice.machineUnsupported"), reason, options=("-u", "critical"))
+    return
+
+  rdir = runtime_dir()
+  rdir.mkdir(parents=True, exist_ok=True)
+  with (rdir / "setup.lock").open("a") as lock:
+    try:
+      fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+      notify_installing(candidate, repeat=True)
+      return
+    # The installer inherits the lock, so it's held until the download is done. One started
+    # elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself.
+    subprocess.Popen(
+      ["omarchy-voice", "language", "--install", candidate],
+      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+      start_new_session=True, pass_fds=(lock.fileno(),),
+    )
+
+
+def explain_not_ready(report: dict) -> None:
+  """Voice starts from a hotkey, so say on the desktop what keeps it from starting."""
+  if report["voice_model"] is None:
+    if any(installed_voice_languages()):
+      offer_voice_install()
+    else:
+      set_up_first_voice()
+  elif not report["brain_ready"]:
+    language = voice_language()
+    notify(voice_phrase(language, "voice.modelMissing"), voice_phrase(language, "voice.brainUnavailable"))
 
 
 def respond_to_voice_offer(language: str, token: str, *, install: bool) -> int:
@@ -817,7 +887,7 @@ def _atomic_write_json(path: Path, payload: dict) -> None:
 class ShellOverlayBridge:
   """Writes 0600 state.json and nudges Quickshell asynchronously so capture frames never stall."""
 
-  def __init__(self, state_dir: Path, enable_ipc: bool = True) -> None:
+  def __init__(self, state_dir: Path, enable_ipc: bool = True, language: str = "en") -> None:
     self.state_file = state_dir / "state.json"
     self.enable_ipc = enable_ipc and shutil.which("omarchy-shell") is not None
     self._lock = threading.Lock()
@@ -830,6 +900,7 @@ class ShellOverlayBridge:
       "mode": "live",
       "user_text": "",
       "assistant_text": "",
+      "right_to_left": locale_settings(language).get("direction") == "rtl",
       "brain": "",
       "aec": False,
       "bg_tasks": 0,
@@ -951,7 +1022,7 @@ class VoiceEngine:
     self._bg_lock = threading.Lock()
     self._bg_seq = 0
     self._bg_cancels: dict[int, threading.Event] = {}
-    self._bg_completed: queue.Queue[tuple[str, str | Confirmation]] = queue.Queue()
+    self._bg_completed: queue.Queue[tuple[str, str | Confirmation, str]] = queue.Queue()
     self._last_bg_pending: tuple[int, float, str, threading.Event] | None = None
     self._last_incomplete_stream: tuple[float, str] | None = None
 
@@ -1025,7 +1096,8 @@ class VoiceEngine:
       self._last_incomplete_stream = None
     return f"{prev_text.rstrip('.')} {user_text.strip()}".strip()
 
-  def _launch_bg_task(self, user_text: str, runner: Callable[[Callable[[], bool]], Iterable[str | Confirmation]]) -> None:
+  def _launch_bg_task(self, user_text: str, runner: Callable[[Callable[[], bool]], Iterable[str | Confirmation]],
+                      language: str) -> None:
     task_cancel = threading.Event()
     with self._bg_lock:
       self._bg_seq += 1
@@ -1042,17 +1114,19 @@ class VoiceEngine:
           if task_cancel.is_set() or self._stop_event.is_set():
             return
           if isinstance(tok, Confirmation):
-            self._bg_completed.put((user_text, tok))
+            self._bg_completed.put((user_text, tok, language))
             while not tok.cancelled() and not tok.done.wait(0.05):
               pass
           elif tok:
             chunks.append(tok)
         reply = "".join(chunks).strip()
         if reply and not task_cancel.is_set() and not self._stop_event.is_set():
-          self._bg_completed.put((user_text, reply))
+          self._bg_completed.put((user_text, reply, language))
       except Exception as exc:
         if not task_cancel.is_set() and not self._stop_event.is_set():
-          self._bg_completed.put((user_text, f"Sorry, that background task failed: {exc}"))
+          message = (f"Sorry, that background task failed: {exc}" if language.split("-")[0] == "en"
+                     else voice_phrase(language, "voice.error", str(exc)))
+          self._bg_completed.put((user_text, message, language))
       finally:
         with self._bg_lock:
           self._bg_cancels.pop(tid, None)
@@ -1090,13 +1164,14 @@ class VoiceEngine:
       if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
         self.overlay.update(active=True, phase="listening")
 
-  def _start_announce_turn(self, user_text: str, reply_text: str | Confirmation) -> None:
-    self._spawn_turn(self._run_announce_turn, (user_text, reply_text), wait_timeout=0.5)
+  def _start_announce_turn(self, user_text: str, reply_text: str | Confirmation, language: str) -> None:
+    self._spawn_turn(self._run_announce_turn, (user_text, reply_text, language), wait_timeout=0.5)
 
   def _run_announce_turn(
     self,
     user_text: str,
     reply_text: str | Confirmation,
+    language: str,
     turn_id: int,
     turn_cancel: threading.Event,
   ) -> None:
@@ -1106,12 +1181,15 @@ class VoiceEngine:
         return
       if isinstance(reply_text, Confirmation) and reply_text.cancelled():
         return
-      self.overlay.update(active=True, phase="speaking", user_text=user_text, assistant_text="")
+      right_to_left = locale_settings(language).get("direction") == "rtl"
+      self.overlay.update(active=True, phase="speaking", user_text=user_text, assistant_text="",
+                          right_to_left=right_to_left)
       self._speak_stream(user_text, iter([reply_text]), turn_id, turn_cancel,
-                         filler_delay=None, record_history=isinstance(reply_text, str))
+                         filler_delay=None, record_history=isinstance(reply_text, str), language=language)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(self.language, "voice.error", str(exc)))
+        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)),
+                            right_to_left=locale_settings(language).get("direction") == "rtl")
     finally:
       if isinstance(reply_text, Confirmation):
         reply_text.done.set()
@@ -1165,7 +1243,7 @@ class VoiceEngine:
     target = self._run_turn if prepared is None else partial(self._run_turn, prepared=prepared)
     self._spawn_turn(target, (pcm_bytes,), wait_timeout=0.8)
 
-  def _start_preview(self, pcm: bytes) -> VoiceTurnPreview | None:
+  def _start_preview(self, pcm: bytes, *, computer_only: bool = False) -> VoiceTurnPreview | None:
     endpoint = getattr(self.client, "endpoint", None)
     if self.recognition_notice or self.language.split("-")[0] != "en" or endpoint is None or endpoint.remote or not self.client.has_turn:
       return None
@@ -1184,6 +1262,8 @@ class VoiceEngine:
 
     def accept_text(text: str) -> bool:
       if _is_session_stop_phrase(text) or _VOICE_SWITCH_RE.match(text):
+        return False
+      if computer_only and not computer.request(text):
         return False
       if self.reflex_fn is try_local_reflex and try_local_reflex(text, history=history, match_only=True) is not None:
         return False
@@ -1258,17 +1338,23 @@ class VoiceEngine:
 
       since_spoken = time.monotonic() - self._last_spoken_at if self._last_spoken_at > 0 else 9999.0
       if not self.once:
-        if _is_self_echo(user_text, self._last_spoken_text, since_spoken):
+        if _is_self_echo(user_text, self._last_spoken_text, since_spoken, language):
           _vlog("dropped", reason="self_echo", since_s=round(since_spoken, 2), text=user_text)
           return
-        if _is_ack_loop(user_text, self._last_spoken_text, since_spoken):
+        if english and _is_ack_loop(user_text, self._last_spoken_text, since_spoken):
           _vlog("dropped", reason="ack_loop", since_s=round(since_spoken, 2), text=user_text)
           return
 
-      self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
+      self.overlay.update(
+        active=True, phase="thinking", user_text=user_text, assistant_text="",
+        right_to_left=locale_settings(language).get("direction") == "rtl",
+      )
 
       if self.recognition_notice and has_dictate_intent(user_text, self.requested_language):
-        self.overlay.update(active=True, phase="listening", text_reply=True, assistant_text=self.recognition_notice)
+        self.overlay.update(
+          active=True, phase="listening", text_reply=True, assistant_text=self.recognition_notice,
+          right_to_left=locale_settings(self.requested_language).get("direction") == "rtl",
+        )
         if self.once:
           turn_cancel.wait(4.0)
         return
@@ -1361,7 +1447,7 @@ class VoiceEngine:
               self._last_incomplete_stream = None
           return
         if mode == "background" and bg_runner is not None:
-          self._launch_bg_task(user_text, bg_runner)
+          self._launch_bg_task(user_text, bg_runner, language)
           self._speak_stream(
             user_text, iter([text]), turn_id, turn_cancel, filler_delay=None, record_history=False, language=language
           )
@@ -1386,7 +1472,8 @@ class VoiceEngine:
                              filler_delay=filler_delay, prepared=prepared, language=language)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)))
+        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)),
+                            right_to_left=locale_settings(language).get("direction") == "rtl")
     finally:
       if prepared is not None:
         prepared.cancel()
@@ -1423,6 +1510,7 @@ class VoiceEngine:
       self.overlay.update(
         phase="speaking" if pcm else "listening", assistant_text=spoken_question, confirmation=token,
         command=display_command(request.command), directory=display_command(request.directory),
+        right_to_left=locale_settings(language).get("direction") == "rtl",
       )
       self._last_spoken_text = spoken_question
       self._confirmation_active.set()
@@ -1535,7 +1623,7 @@ class VoiceEngine:
   ) -> None:
     language = language or self.language
     speaks = self._can_speak(language)
-    self.overlay.update(text_reply=not speaks)
+    self.overlay.update(text_reply=not speaks, right_to_left=locale_settings(language).get("direction") == "rtl")
     clause_queue: queue.Queue[tuple[str, bool | Confirmation] | None] = queue.Queue(maxsize=8)
     confirmation_done = threading.Event()
     spoken_parts: list[str] = []
@@ -1740,6 +1828,7 @@ class VoiceEngine:
     silence_frames = 0
     smart_turn_incomplete = False
     prepared: VoiceTurnPreview | None = None
+    partial_computer: VoiceTurnPreview | None = None
     barge_in_frames = 0
     was_gated = False
     was_active_turn = False
@@ -1784,6 +1873,9 @@ class VoiceEngine:
             if prepared is not None:
               prepared.cancel()
               prepared = None
+            if partial_computer is not None:
+              partial_computer.cancel()
+              partial_computer = None
             self.client.reset_vad()
           last_activity = now
           continue
@@ -1858,6 +1950,11 @@ class VoiceEngine:
             self.overlay.update(active=True, phase="listening")
           speech_frames += 1
           speech_buf.extend(frame)
+          if speech_frames == COMPUTER_PREVIEW_SPEECH_FRAMES:
+            partial_computer = self._start_preview(bytes(speech_buf), computer_only=True)
+          if partial_computer is not None and speech_frames == 2 * COMPUTER_PREVIEW_SPEECH_FRAMES:
+            partial_computer.cancel()
+            partial_computer = None
           silence_frames = 0
           smart_turn_incomplete = False
           if len(speech_buf) >= int(MAX_UTTERANCE_SECS * SAMPLE_RATE * 2):
@@ -1868,7 +1965,8 @@ class VoiceEngine:
             silence_frames = 0
             smart_turn_incomplete = False
             self.client.reset_vad()
-            self._start_turn(utterance)
+            self._start_turn(utterance, partial_computer)
+            partial_computer = None
             if self.once:
               self._wait_once_turn(frames)
               break
@@ -1878,7 +1976,8 @@ class VoiceEngine:
           # Start private work while the normal endpoint is still gathering silence.
           if silence_frames == PREVIEW_SILENCE_FRAMES < min_silence_frames and speech_frames >= MIN_SPEECH_FRAMES:
             preview_pcm = bytes(speech_buf) + bytes(FRAME_SAMPLES * 2 * (min_silence_frames - silence_frames))
-            prepared = self._start_preview(preview_pcm)
+            if partial_computer is None or not partial_computer.busy:
+              prepared = self._start_preview(preview_pcm)
           turn_complete = False
           if silence_frames >= min_silence_frames and getattr(self.client, "has_turn", False):
             # Poll Smart Turn every 4 silence frames (~128ms) so HTTP inference never stalls capture.
@@ -1908,11 +2007,10 @@ class VoiceEngine:
             self.client.reset_vad()
             last_activity = time.monotonic()
             if had_enough_speech:
-              if prepared is None:
-                self._start_turn(utterance)
-              else:
-                self._start_turn(utterance, prepared)
-                prepared = None
+              if prepared is not None and partial_computer is not None:
+                partial_computer.cancel()
+              self._start_turn(utterance, prepared or partial_computer)
+              prepared = partial_computer = None
               if self.once:
                 self._wait_once_turn(frames)
                 break
@@ -1931,18 +2029,20 @@ class VoiceEngine:
             and now >= self._speech_cooldown_until
           ):
             try:
-              bg_user, bg_reply = self._bg_completed.get_nowait()
+              bg_user, bg_reply, bg_language = self._bg_completed.get_nowait()
             except queue.Empty:
               bg_user = bg_reply = ""
             if bg_reply:
               last_activity = now
-              self._start_announce_turn(bg_user, bg_reply)
+              self._start_announce_turn(bg_user, bg_reply, bg_language)
               continue
           if self.idle_timeout_secs > 0 and (time.monotonic() - last_activity) >= self.idle_timeout_secs:
             break
     finally:
       if prepared is not None:
         prepared.cancel()
+      if partial_computer is not None:
+        partial_computer.cancel()
       self.cancel_bg_tasks()
       self._cancel_active_turn()
       if self._stop_event.is_set() and hasattr(self.client, "abort_all"):
@@ -1979,8 +2079,9 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
           allow_desktop_actions=allow_desktop_actions,
           preference=load_brain_preference(),
           confirm_destructive_actions=load_confirm_destructive_actions(),
+          language=language,
         )
-        overlay = ShellOverlayBridge(rdir)
+        overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
         ducker = AudioDucker(state_dir=rdir, duck_pct=25 if headphones else 12, enabled=True)
@@ -2105,6 +2206,13 @@ def collect_doctor_report() -> dict:
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
   brain_ready = bool(local_text or local_picks or cloud_ready or default_agent)
 
+  # An installed model can still have to wait for memory or a reboot before it starts.
+  fit_reason = ""
+  if voice_model is not None and not voice_model.remote and voice_model.unit != "active":
+    entry = (status.get("models") or {}).get(voice_model.recipe) or {}
+    if entry.get("fits") is False:
+      fit_reason = str(entry.get("fit_reason") or "It doesn't fit in memory right now")
+
   return {
     "language": language,
     "runtime_dir": str(runtime_dir()),
@@ -2113,6 +2221,7 @@ def collect_doctor_report() -> dict:
         "recipe": voice_model.recipe,
         "endpoint": voice_model.endpoint,
         "unit": voice_model.unit,
+        "fit_reason": fit_reason,
         "remote": voice_model.remote,
         "host": voice_model.host,
       }
