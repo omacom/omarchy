@@ -90,6 +90,14 @@ QtObject {
     return Util.alpha(flatColor(pick(colorKey, colorFallback), colorFallback), pickAlpha(alphaKey, alphaFallback))
   }
 
+  function dimPopupText(foreground, factor) {
+    if (Util.luminance(foreground) >= Util.luminance(popups.background))
+      return Qt.darker(foreground, factor)
+
+    // Light palettes have less room to mute dark text before it becomes hard to read.
+    return Util.alpha(foreground, foreground.a * (0.75 + 0.25 / factor))
+  }
+
   readonly property QtObject bar: QtObject {
     property color background: root.composed("bar.background", "bar.background-alpha", root.background, 1.0)
     property color text: root.pick("bar.text", root.foreground)

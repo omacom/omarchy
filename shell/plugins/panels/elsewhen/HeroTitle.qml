@@ -12,7 +12,7 @@ Column {
   property color captionColor: dim
   property bool captionClickable: false
   property color foreground: Commons.Color.foreground
-  property color dim: Qt.darker(foreground, 1.55)
+  property color dim: Commons.Color.dimPopupText(foreground, 1.55)
   property string fontFamily: Style.font.family
 
   // 0 is the list, 1 is the globe filling the panel.

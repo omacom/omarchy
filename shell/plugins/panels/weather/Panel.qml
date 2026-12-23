@@ -674,7 +674,7 @@ Panel {
 
             Text {
               text: ""  // nf-fa-map_marker
-              color: Qt.darker(root.bar.foreground, 1.4)
+              color: Commons.Color.dimPopupText(root.bar.foreground, 1.4)
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.body
               anchors.verticalCenter: parent.verticalCenter
@@ -682,7 +682,7 @@ Panel {
             Text {
               textFormat: Text.PlainText
               text: (root.reportLocation || "").toUpperCase()
-              color: Qt.darker(root.bar.foreground, 1.4)
+              color: Commons.Color.dimPopupText(root.bar.foreground, 1.4)
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.body
               font.letterSpacing: 1
@@ -754,7 +754,7 @@ Panel {
               anchors.centerIn: locationEditActions
               text: "󰦖"
               font.family: root.bar.fontFamily
-              color: Qt.darker(root.bar.foreground, 1.4)
+              color: Commons.Color.dimPopupText(root.bar.foreground, 1.4)
               font.pixelSize: Style.font.bodySmall
 
               RotationAnimator on rotation {
@@ -776,7 +776,7 @@ Panel {
               Text {
                 text: Commons.I18n.t("weather.feels")
                 textFormat: Text.PlainText
-                color: Qt.darker(root.bar.foreground, 1.5)
+                color: Commons.Color.dimPopupText(root.bar.foreground, 1.5)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
                 font.letterSpacing: 1
@@ -795,7 +795,7 @@ Panel {
               Text {
                 text: Commons.I18n.t("weather.wind")
                 textFormat: Text.PlainText
-                color: Qt.darker(root.bar.foreground, 1.5)
+                color: Commons.Color.dimPopupText(root.bar.foreground, 1.5)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
                 font.letterSpacing: 1
@@ -814,7 +814,7 @@ Panel {
               Text {
                 text: Commons.I18n.t("weather.humid")
                 textFormat: Text.PlainText
-                color: Qt.darker(root.bar.foreground, 1.5)
+                color: Commons.Color.dimPopupText(root.bar.foreground, 1.5)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
                 font.letterSpacing: 1
@@ -866,7 +866,7 @@ Panel {
                 textFormat: Text.PlainText
                 visible: text !== ""
                 text: modelData.description
-                color: Qt.darker(root.bar.foreground, 1.5)
+                color: Commons.Color.dimPopupText(root.bar.foreground, 1.5)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
                 anchors.verticalCenter: parent.verticalCenter
@@ -888,7 +888,7 @@ Panel {
         visible: !root.current
         text: Commons.I18n.t("weather.fetching")
         textFormat: Text.PlainText
-        color: Qt.darker(root.bar.foreground, 1.5)
+        color: Commons.Color.dimPopupText(root.bar.foreground, 1.5)
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.bodySmall
         font.italic: true
@@ -939,7 +939,7 @@ Panel {
                 Text {
                   textFormat: Text.PlainText
                   text: root.dayName(modelData.date).toUpperCase()
-                  color: Qt.darker(root.bar.foreground, 1.4)
+                  color: Commons.Color.dimPopupText(root.bar.foreground, 1.4)
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.caption
                   font.letterSpacing: 1
@@ -958,7 +958,7 @@ Panel {
                   Text {
                     textFormat: Text.PlainText
                     text: root.bareTempForDay(modelData, "min")
-                    color: Qt.darker(root.bar.foreground, 1.5)
+                    color: Commons.Color.dimPopupText(root.bar.foreground, 1.5)
                     font.family: root.bar.fontFamily
                     font.pixelSize: Style.font.body
                   }

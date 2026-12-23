@@ -64,16 +64,8 @@ QtObject {
   function applyShellValues(values) {}
 }
 EOF
-cat >"$fixture/qs/Commons/Util.qml" <<'EOF'
-pragma Singleton
-import QtQuick
-QtObject {
-  function clampAlpha(n) { return Math.max(0, Math.min(1, n)) }
-  function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
-}
-EOF
-
-cp "$ROOT/shell/Commons/Color.qml" "$ROOT/shell/Commons/BorderGeometry.js" "$fixture/qs/Commons/"
+cp "$ROOT/shell/Commons/"{Color.qml,BorderGeometry.js,Util.qml} "$fixture/qs/Commons/"
+cp "$ROOT/shell/Ui/PanelSectionHeader.qml" "$fixture/"
 
 cat >"$fixture/tst_color_palette.qml" <<'EOF'
 import QtQuick
@@ -82,6 +74,23 @@ import qs.Commons as Commons
 
 TestCase {
   name: "ColorPalette"
+
+  Component {
+    id: sectionHeader
+    PanelSectionHeader { fontFamily: "monospace"; fontSize: 12 }
+  }
+
+  function test_popup_section_heading_is_muted_on_light_theme() {
+    Commons.Color.loadColors('foreground = "#575279"\nbackground = "#faf4ed"\n')
+    var label = createTemporaryObject(sectionHeader, null)
+    verify(label)
+    var background = Commons.Color.popups.background
+    var backgroundLuminance = Commons.Util.luminance(background)
+    var paintedLabel = Commons.Util.mix(background, label.color, label.color.a)
+    var labelLuminance = Commons.Util.luminance(paintedLabel)
+    verify(labelLuminance > Commons.Util.luminance(label.foreground))
+    verify((backgroundLuminance + 0.05) / (labelLuminance + 0.05) >= 4.5)
+  }
 
   function test_partial_reload_resets_omitted_keys_to_defaults() {
     Commons.Color.loadColors(
