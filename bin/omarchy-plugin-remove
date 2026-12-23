@@ -121,7 +121,14 @@ fi
 omarchy-shell shell rescanPlugins >/dev/null
 
 if [[ -n $cloned_from && $was_enabled == "true" ]]; then
-  echo "Restored $cloned_from."
+  if jq -e --arg id "$id" 'any(.[]; .id == $id and ((.kinds // []) | index("bar")))' <<<"$shell_plugins" >/dev/null; then
+    restored_bar=$(omarchy-shell shell listPlugins | jq -r '.[] | select(.active and ((.kinds // []) | index("bar"))) | .id')
+    if [[ -n $restored_bar ]]; then
+      echo "Restored $restored_bar."
+    fi
+  else
+    echo "Restored $cloned_from."
+  fi
 elif [[ $was_enabled == "true" ]]; then
   echo "Plugin was enabled and was unloaded from omarchy-shell."
 fi

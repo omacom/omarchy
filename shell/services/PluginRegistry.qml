@@ -534,6 +534,7 @@ QtObject {
         }
       }
 
+      var currentBar = isBarOption ? Util.canonicalWidgetId(String(config.bar.id || "")) : ""
       if (value && manifest && manifest.__isFirstParty) {
         var activeClone = activeCloneFor(config, key)
         if (activeClone) {
@@ -544,20 +545,19 @@ QtObject {
 
       if (isBarOption) {
         if (value) {
-          var currentBar = Util.canonicalWidgetId(String(config.bar.id || ""))
-          if (currentBar && currentBar !== key) config.bar.previousId = currentBar
+          var activeBar = currentBar || "omarchy.bar"
+          if (activeBar !== key) config.bar.previousId = activeBar
           config.bar.id = key
-        } else if (Util.canonicalWidgetId(String(config.bar.id || "")) === key) {
+        } else if (currentBar === key) {
           var previousBar = Util.canonicalWidgetId(String(config.bar.previousId || ""))
+          var previousManifest = installedPlugins[previousBar]
+          var canRestore = previousBar === "omarchy.bar"
+            || (previousManifest && Array.isArray(previousManifest.kinds)
+              && previousManifest.kinds.indexOf("bar") !== -1 && entryPointUrl(previousManifest, "bar"))
+          var restoredBar = previousBar !== key && canRestore ? previousBar : clonedFrom
           delete config.bar.previousId
-          if (previousBar && previousBar !== key && (previousBar === "omarchy.bar" || installedPlugins[previousBar])) {
-            if (previousBar === "omarchy.bar") delete config.bar.id
-            else config.bar.id = previousBar
-          } else if (clonedFrom && clonedFrom !== "omarchy.bar") {
-            config.bar.id = clonedFrom
-          } else {
-            delete config.bar.id
-          }
+          if (restoredBar && restoredBar !== "omarchy.bar") config.bar.id = restoredBar
+          else delete config.bar.id
         }
         return
       }
