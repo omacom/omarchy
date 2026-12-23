@@ -190,6 +190,10 @@ store.put('custom.lock', lockSource(false))
 replacement.setBlocked(true)
 assert(!agent.authenticationBlocked, 'replacing a lock disconnects the old state producer')
 
+assert(polkit.supplementaryLooksRetry('Failed to match fingerprint'), 'polkit detects failed-to-match retry message')
+assert(polkit.supplementaryLooksRetry('Place your finger on the reader again — try again'), 'polkit detects try-again retry message')
+assert(!polkit.supplementaryLooksRetry('Place your right index finger on the fingerprint reader'), 'polkit does not treat initial prompt as a retry')
+
 // Auth completion, drive unlock completion, and Escape must drop the
 // exclusive-focus overlay immediately instead of holding it behind a timer.
 const gateSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/AuthenticationGate.qml'), 'utf8')
@@ -236,6 +240,14 @@ const makeScope = () => {
     responseVisible: false,
     failed: false,
     errorFlash: false,
+    fingerprintMode: false,
+    fingerprintReady: false,
+    fingerprintScanning: false,
+    fingerprintRejected: false,
+    fpReadyFallbackTimer: { stop: () => {}, restart: () => {} },
+    fpScanTimer: { stop: () => {}, restart: () => {} },
+    fpRejectTimer: { stop: () => {}, restart: () => {} },
+    shakeAnimation: { restart: () => {} },
     passwordInput: { text: 'secret' },
     I18n: { t: key => key === 'polkit.unlockDrive' ? 'Unlock %1' : key },
     refreshLidState: () => {},
@@ -250,6 +262,8 @@ const makeScope = () => {
     extractFn('authorizationLabel'),
     extractFn('hideCancel'),
     extractFn('clearRequester'),
+    extractFn('resetFingerprintState'),
+    extractFn('triggerFingerprintReject'),
     extractFn('resetSnapshot'),
     extractFn('syncFromFlow'),
     extractFn('nextDrive'),
