@@ -14,4 +14,9 @@ if [[ $product_name =~ MacBook[89],1|MacBook1[02],1|MacBookPro13,[123]|MacBookPr
     echo "MODULES+=(applespi intel_lpss_pci spi_pxa2xx_platform)" | \
       sudo tee /etc/mkinitcpio.conf.d/macbook_spi_modules.conf >/dev/null
   fi
+
+  keyboard_hook=/usr/lib/systemd/system-sleep/keyboard-backlight
+  if [[ ! -e $keyboard_hook && ! -L $keyboard_hook ]]; then
+    install -Dm755 "$OMARCHY_PATH/default/systemd/system-sleep/keyboard-backlight" "$keyboard_hook"
+  fi
 fi

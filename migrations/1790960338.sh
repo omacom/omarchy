@@ -1,4 +1,4 @@
-echo "Replace the keyboard-backlight and force-igpu sleep hooks earlier releases installed"
+echo "Update stock keyboard-backlight and force-igpu sleep hooks and set up applespi keyboards"
 
 # omarchy-hibernation-setup and omarchy-toggle-hybrid-gpu used to copy these
 # hooks with cp -p from a 644 file, so the installed copies were never
@@ -46,6 +46,13 @@ file_sha256() {
   printf '%s\n' "${digest%% *}"
 }
 
+has_apple_spi_keyboard() {
+  local product_name
+  read -r product_name 2>/dev/null </sys/class/dmi/id/product_name || return 1
+  # Match the hardware setup even if the driver has not bound yet.
+  [[ $product_name =~ MacBook[89],1|MacBook1[02],1|MacBookPro13,[123]|MacBookPro14,[123] ]]
+}
+
 # Only ever remove a path mktemp could have made for this hook.
 safe_stage_path() {
   local stage="$1"
@@ -60,18 +67,22 @@ safe_stage_path() {
 
 for hook in keyboard-backlight force-igpu; do
   installed="$hook_dir/$hook"
-  [[ -f $installed && ! -L $installed ]] || continue
+  [[ ! -L $installed ]] || continue
 
-  if ! digest=$(file_sha256 "$installed"); then
-    echo "Could not read $installed; rerun omarchy-migrate to retry" >&2
-    exit 1
+  if [[ -f $installed ]]; then
+    if ! digest=$(file_sha256 "$installed"); then
+      echo "Could not read $installed; rerun omarchy-migrate to retry" >&2
+      exit 1
+    fi
+    [[ " ${shipped_sha256s[$hook]} " == *" $digest "* ]] || continue
+    if ! source_digest=$(/usr/bin/sha256sum -- "$source_dir/$hook"); then
+      echo "Could not read $source_dir/$hook; rerun omarchy-migrate to retry" >&2
+      exit 1
+    fi
+    [[ $digest != "${source_digest%% *}" ]] || continue
+  elif [[ -e $installed || $hook != "keyboard-backlight" ]] || ! has_apple_spi_keyboard; then
+    continue
   fi
-  [[ " ${shipped_sha256s[$hook]} " == *" $digest "* ]] || continue
-  if ! source_digest=$(/usr/bin/sha256sum -- "$source_dir/$hook"); then
-    echo "Could not read $source_dir/$hook; rerun omarchy-migrate to retry" >&2
-    exit 1
-  fi
-  [[ $digest != "${source_digest%% *}" ]] || continue
 
   # Stage the current hook beside the old one and rename it into place, so a
   # failed copy leaves the shipped version for a retry to recognize.
@@ -80,7 +91,7 @@ for hook in keyboard-backlight force-igpu; do
     echo "Could not stage a replacement for $installed; rerun omarchy-migrate to retry" >&2
     exit 1
   fi
-  if ! { as_root /usr/bin/install -m 0755 -T -- "$source_dir/$hook" "$stage" && as_root /usr/bin/mv -Tf -- "$stage" "$installed"; }; then
+  if ! { as_root /usr/bin/install -m 0755 -o root -g root -T -- "$source_dir/$hook" "$stage" && as_root /usr/bin/mv -Tf -- "$stage" "$installed"; }; then
     as_root /usr/bin/rm -f -- "$stage"
     echo "Could not replace $installed; rerun omarchy-migrate to retry" >&2
     exit 1

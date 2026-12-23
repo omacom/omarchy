@@ -1,26 +1,27 @@
 #!/bin/bash
 
-# Turn off the ASUS keyboard backlight before hibernate to prevent a hang on
-# power-off, and restore it on resume. The ASUS keyboard controller can block
-# S4 shutdown if its LEDs are active. Other keyboards don't hang, so leave them
-# alone: zeroing them with no restore left their backlight off for good, since
-# systemd-backlight then saves the 0 at the next shutdown.
+# Blank ASUS keyboards for hibernate to avoid an S4 hang. On applespi
+# MacBooks, blank the keyboard for suspend too because the driver leaves it on.
 
 leds_dir=/sys/class/leds
 # /run is in RAM, so it is part of the hibernation image and survives resume.
 state_dir=/run/omarchy-kbd-backlight
 sleep_action=${SYSTEMD_SLEEP_ACTION:-$2}
+umask 077
 
-if [[ $1 == "pre" && $sleep_action == "hibernate" ]]; then
-  for led in "$leds_dir"/asus*kbd_backlight*; do
+if [[ $1 == "pre" ]]; then
+  for led in "$leds_dir"/asus*kbd_backlight* "$leds_dir/spi::kbd_backlight"; do
     [[ -f $led/brightness ]] || continue
-    saved="$state_dir/${led##*/}"
-    if ! { mkdir -p "$state_dir" && cat "$led/brightness" >"$saved" && [[ -s $saved ]]; }; then
-      rm -f "$saved"
-      echo "keyboard-backlight: could not save ${led##*/} brightness; it stays off after resume" >&2
+    if [[ ${led##*/} != "spi::kbd_backlight" && $sleep_action != "hibernate" ]]; then
+      continue
     fi
-    # Turn it off even without a saved level: a dark keyboard comes back with
-    # the brightness keys, a hang on power-off needs a hard reset.
+    saved="$state_dir/${led##*/}"
+    if [[ ! -s $saved ]] && ! { mkdir -p "$state_dir" && cat "$led/brightness" >"$saved" && [[ -s $saved ]]; }; then
+      rm -f "$saved"
+      echo "keyboard-backlight: could not save ${led##*/} brightness" >&2
+      [[ ${led##*/} != "spi::kbd_backlight" ]] || continue
+    fi
+    # ASUS must still blank on a failed save to avoid an S4 hang.
     echo 0 >"$led/brightness"
   done
 elif [[ $1 == "post" && -d $state_dir ]]; then
