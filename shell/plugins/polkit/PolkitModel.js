@@ -3,6 +3,17 @@ function promptLooksFingerprint(text) {
   return s.indexOf("finger") !== -1 || s.indexOf("fprint") !== -1 || s.indexOf("swipe") !== -1
 }
 
+function supplementaryLooksRetry(text) {
+  var s = String(text || "").toLowerCase()
+  if (!s) return false
+  return s.indexOf("failed to match") !== -1 ||
+    s.indexOf("try again") !== -1 ||
+    s.indexOf("not centered") !== -1 ||
+    s.indexOf("too short") !== -1 ||
+    s.indexOf("too fast") !== -1 ||
+    s.indexOf("verification timed out") !== -1
+}
+
 function fingerprintConfiguredFromPamConfig(raw) {
   // Fingerprint is available whenever pam_fprintd appears anywhere in the auth
   // stack — it need not be the first module. A clamshell gate (pam_exec) may
@@ -102,6 +113,7 @@ function authorizationLabel(message, tr, agentName) {
 if (typeof module !== "undefined") {
   module.exports = {
     promptLooksFingerprint: promptLooksFingerprint,
+    supplementaryLooksRetry: supplementaryLooksRetry,
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
     singleLine: singleLine,
     authorizationLabel: authorizationLabel,

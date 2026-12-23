@@ -289,6 +289,11 @@ Item {
         // Dimmed until the reader is armed and listening for a finger.
         readonly property real idleOpacity: (root.fingerprintReady || root.fingerprintUnavailable || root.fingerprintRejected) ? 1.0 : 0.15
         opacity: idleOpacity
+        scale: (root.fingerprintScanning && !root.fingerprintRejected && !root.fingerprintUnavailable) ? 1.12 : 1.0
+        Behavior on scale {
+          enabled: !Style.reduceMotion
+          NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutBack }
+        }
         onIdleOpacityChanged: if (!fingerprintPulse.running && !fingerprintRejectDip.running) opacity = idleOpacity
 
         // While the reader matches, the icon breathes: the finger was taken

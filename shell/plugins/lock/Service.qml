@@ -481,6 +481,13 @@ Item {
   // stopped the watch would otherwise start one after unlock. A touch while
   // the displays are blanked wakes the panel and holds it lit for the match.
   function applyFingerprintMonitorLine(line) {
+    // Another claimant (e.g., an open terminal sudo prompt) just finished
+    // using fprintd: re-arm promptly instead of waiting out retry backoff.
+    var needed = FingerprintModel.parseFingerNeeded(line)
+    if (needed === false && fingerprintMonitoring && !fingerprintAuthenticating && !fingerprintPam.active && fingerprintRetryTimer.running && !fingerprintPaused && fingerprintRetryBackoffMs > FingerprintModel.MATCH_RETRY_MS) {
+      armFingerprintRetry(FingerprintModel.MATCH_RETRY_MS)
+    }
+
     var present = FingerprintModel.parseFingerPresent(line)
     if (present === null) return
     if (present && fingerprintAuthenticating && fingerprintMonitoring) {
