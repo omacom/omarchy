@@ -147,7 +147,8 @@ staged_file="$staging_dir/launcher"
 trap 'rm -rf -- "$staging_dir"' EXIT
 
 name_field=$(desktop_string_escape "$APP_NAME")
-exec_field=$(desktop_string_escape "xdg-terminal-exec --app-id=$APP_CLASS -e $APP_EXEC")
+# Launchers read a lone % as a field code and drop it with the next letter.
+exec_field=$(desktop_string_escape "xdg-terminal-exec --app-id=$APP_CLASS -e ${APP_EXEC//%/%%}")
 icon_field=$(desktop_string_escape "$ICON_VALUE")
 
 cat >"$staged_file" <<EOF
