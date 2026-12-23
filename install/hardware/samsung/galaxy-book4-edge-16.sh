@@ -26,4 +26,7 @@ CONF
         --sysname-match='input*' --sysname-match='event*' --parent-match="$input_device" || true
     done
   fi
+
+  # Bluetooth address, the sound topology's name and the camera relay's plumbing.
+  omarchy-pkg-add samsung-galaxy-book4-edge-16-support
 fi
