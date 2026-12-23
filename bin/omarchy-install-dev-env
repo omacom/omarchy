@@ -142,7 +142,21 @@ ocaml)
   ;;
 dotnet)
   echo -e "Installing .NET...\n"
-  mise use --global dotnet@latest
+  dotnet_backup=""
+  if ! dotnet_backup=$(prepare_dotnet_root); then
+    echo "Failed to back up broken .NET root directory." >&2
+    exit 1
+  fi
+  if [[ -n $dotnet_backup ]]; then
+    echo "Detected missing dotnet binary in $(dotnet_root_dir); rebuilding it while keeping existing SDKs."
+  fi
+  if mise use --global dotnet@latest; then
+    restore_dotnet_root "$dotnet_backup"
+  else
+    status=$?
+    restore_dotnet_root "$dotnet_backup"
+    exit "$status"
+  fi
   ;;
 clojure)
   echo -e "Installing Clojure...\n"
