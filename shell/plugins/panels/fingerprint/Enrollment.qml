@@ -33,11 +33,9 @@ Item {
   property int pendingCapacity: Model.FINGERS.length
   property var enrolled: []
   property var pendingEnrolled: []
-  property var rootEnrolled: []
-  readonly property bool allEnrolled: enrolled.length >= capacity
 
   // idle | auth | setup | enroll | verify | secure | done | failed | full
-  // (full: the reader already holds all ten fingers)
+  // (full: the reader is already at capacity)
   property string phase: "idle"
   property string finger: ""
   property int stage: 0
@@ -76,7 +74,6 @@ Item {
     pendingStart = true
     pendingCapacity = Model.FINGERS.length
     pendingEnrolled = []
-    rootEnrolled = []
     statusProc.running = true
   }
 
@@ -147,7 +144,7 @@ Item {
     if (!event) return
     switch (event.kind) {
     case "step":
-      if (event.value === "sensor") rootEnrolled = []
+      if (event.value === "sensor" && !demo) enrolled = []
       phase = event.value === "packages" || event.value === "sensor" ? "setup" : event.value
       hint = ""
       break
@@ -158,8 +155,7 @@ Item {
       capacity = event.value
       break
     case "finger":
-      rootEnrolled = rootEnrolled.concat([event.value])
-      enrolled = rootEnrolled
+      enrolled = enrolled.concat([event.value])
       break
     case "target":
       finger = event.value

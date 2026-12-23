@@ -98,6 +98,13 @@ SH
 cat >"$stub_bin/fprintd-list" <<'SH'
 #!/bin/bash
 [[ ${LIST_STATUS:-0} == 0 ]] || exit "$LIST_STATUS"
+if [[ -n ${OTHER_READER_FINGERS:-} ]]; then
+  printf '%s\n' 'Using device /net/reactivated/Fprint/Device/1' "Fingerprints for user $1 on USB reader (press):"
+  for f in $OTHER_READER_FINGERS; do
+    printf ' - #0: %s\n' "$f"
+  done
+fi
+echo 'Using device /net/reactivated/Fprint/Device/0'
 echo "Fingerprints for user $1:"
 if [[ -n ${ENROLLED_FINGERS:-} ]]; then
   i=0
@@ -120,6 +127,7 @@ SH
 cat >"$stub_bin/journalctl" <<'SH'
 #!/bin/bash
 case "$*" in
+  *fprintd.service*--show-cursor*) echo "-- No entries --" ;;
   *--show-cursor*) echo "-- cursor: s=testcursor" ;;
   *--after-cursor=s=testcursor*) [[ -n ${JOURNAL_TAIL:-} ]] && printf '%s\n' "$JOURNAL_TAIL" ;;
 esac
@@ -156,6 +164,7 @@ pass "status reports hardware slot capacity"
 : >"$CALL_LOG"
 next_out=$(run_enroll env PATH="$stub_bin:$ROOT/bin:$PATH" PKEXEC_UID="$(id -u)" CALL_LOG="$CALL_LOG" \
   ENROLLED_FINGERS="right-index-finger left-index-finger" \
+  OTHER_READER_FINGERS="right-thumb" \
   ENROLL_OUTPUT=$'Enroll result: enroll-stage-passed\nEnroll result: enroll-stage-passed\nEnroll result: enroll-completed' \
   "$helper_copy" enroll next 2>"$scratch/stderr")
 grep -Fxq "target right-thumb" <<<"$next_out" || fail "enroll next selects right-thumb after both index fingers" "$next_out"

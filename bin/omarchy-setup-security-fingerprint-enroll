@@ -72,7 +72,7 @@ device_string() {
 }
 
 device_capacity() {
-  case $(device_string "$1" name) in
+  case $1 in
     # Apple's Secure Enclave caps each user at three Touch ID slots
     # (SEP_USER_CAPACITY in drivers/soc/apple/bio.rs).
     "Apple secure enclave fingerprint sensor") echo 3 ;;
@@ -81,19 +81,33 @@ device_capacity() {
 }
 
 list_enrolled_fingers() {
-  local listed
-  listed=$(fprintd-list "$1" 2>/dev/null) || return 1
-  sed -n 's/^ - #[0-9]*: \([a-z-]*\)$/\1/p' <<<"$listed"
+  local listed attempt
+  for attempt in 1 2 3; do
+    if listed=$(LC_ALL=C fprintd-list "$1"); then
+      # fprintd-list visits all readers, but enrollment uses the default reader.
+      awk -v device="$2" '
+        /^Using device / {
+          selected = ($0 == "Using device " device)
+          if (selected) found = 1
+        }
+        selected && /^ - #[0-9]+: [a-z-]+$/ { print $3 }
+        END { if (!found) exit 1 }
+      ' <<<"$listed"
+      return $?
+    fi
+    [[ -z $listed ]] || printf '%s\n' "$listed" >&2
+    if (( attempt < 3 )); then sleep 0.5; fi
+  done
+  return 1
 }
 
 fprintd_journal_cursor() {
-  omarchy-cmd-present journalctl || return 0
-  journalctl -u fprintd.service -n 0 --show-cursor --no-pager 2>/dev/null | sed -n 's/^-- cursor: //p'
+  # A freshly started fprintd may have no journal entries yet.
+  journalctl -n 0 --show-cursor --no-pager 2>/dev/null | sed -n 's/^-- cursor: //p'
 }
 
 fprintd_journal_since() {
   [[ -n $1 ]] || return 0
-  omarchy-cmd-present journalctl || return 0
   journalctl -u fprintd.service --after-cursor="$1" --no-pager -o cat 2>/dev/null || true
 }
 
@@ -162,26 +176,16 @@ stop_stages_watcher() {
 }
 
 status() {
-  local device
+  local device listed finger
   device=$(default_device)
   emit "scan $(device_string "$device" scan-type)"
   if [[ -n $device ]]; then
-    emit "capacity $(device_capacity "$device")"
-  fi
-  # fprintd isn't installed before the first setup. Where it is, a list that
-  # fails (the daemon still starting) is not an empty one: ask again before
-  # letting the panel pick a finger the reader may already hold.
-  local listed finger attempt
-  if omarchy-cmd-present fprintd-list; then
-    for attempt in 1 2 3; do
-      if listed=$(list_enrolled_fingers "$(id -un)"); then
-        while IFS= read -r finger; do
-          [[ -n $finger ]] && emit "finger $finger"
-        done <<<"$listed"
-        break
-      fi
-      sleep 0.5
-    done
+    emit "capacity $(device_capacity "$(device_string "$device" name)")"
+    if omarchy-cmd-present fprintd-list && listed=$(list_enrolled_fingers "$(id -un)" "$device" 2>/dev/null); then
+      while IFS= read -r finger; do
+        [[ -n $finger ]] && emit "finger $finger"
+      done <<<"$listed"
+    fi
   fi
   emit "ready"
 }
@@ -217,10 +221,10 @@ demo() {
 }
 
 enroll() {
-  local finger=$1 user device hook capacity
+  local finger=$1 user device hook name capacity
   local packages=(libfprint-git fprintd usbutils) libfprint_owner duplicate_check=0 attempt status
   local listed existing candidate journal_cursor journal_tail
-  local enrolled_list=()
+  local -A enrolled_slots=()
 
   (( EUID == 0 )) || fail not-root
   # pkexec clears the environment, OMARCHY_PATH with it, and root runs only
@@ -261,10 +265,11 @@ enroll() {
     fail no-reader
   fi
   emit "scan $(device_string "$device" scan-type)"
-  capacity=$(device_capacity "$device")
+  name=$(device_string "$device" name)
+  capacity=$(device_capacity "$name")
   emit "capacity $capacity"
   # Touch ID runs a duplicate check that needs no touch, as an extra first stage.
-  if [[ $(device_string "$device" name) == "Apple secure enclave fingerprint sensor" ]]; then
+  if [[ $name == "Apple secure enclave fingerprint sensor" ]]; then
     duplicate_check=1
   fi
 
@@ -272,31 +277,16 @@ enroll() {
   # an unprivileged fprintd-list failure before polkit can never overwrite an
   # already-enrolled finger or exceed the sensor's hardware slot capacity.
   if [[ $finger == "next" ]]; then
-    local list_ok=0
-    for attempt in 1 2 3; do
-      if listed=$(list_enrolled_fingers "$user"); then
-        list_ok=1
-        while IFS= read -r existing; do
-          [[ -n $existing ]] || continue
-          enrolled_list+=("$existing")
-          emit "finger $existing"
-        done <<<"$listed"
-        break
-      fi
-      sleep 0.5
-    done
-    (( list_ok )) || fail enroll
-    (( ${#enrolled_list[@]} < capacity )) || fail full
+    listed=$(list_enrolled_fingers "$user" "$device") || fail enroll
+    while IFS= read -r existing; do
+      [[ -n $existing ]] || continue
+      enrolled_slots[$existing]=1
+      emit "finger $existing"
+    done <<<"$listed"
+    (( ${#enrolled_slots[@]} < capacity )) || fail full
     finger=""
     for candidate in "${fingers[@]}"; do
-      local already=0
-      for existing in "${enrolled_list[@]}"; do
-        if [[ $existing == "$candidate" ]]; then
-          already=1
-          break
-        fi
-      done
-      if (( !already )); then
+      if [[ -z ${enrolled_slots[$candidate]:-} ]]; then
         finger=$candidate
         break
       fi
