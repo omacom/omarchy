@@ -2209,12 +2209,12 @@ Item {
       }
     }
 
-    // Under a fullscreen window the strip takes no input: Hyprland 0.56
+    // Under a fullscreen window the strip hides and takes no input: Hyprland
     // passes the pointer through a faded top layer only while it holds the
     // layer below fullscreen, and it lifts every layer on the monitor back
     // above whenever a window on any other workspace leaves fullscreen, or
-    // the layer remaps. The invisible strip would then take the clicks meant
-    // for the top of the fullscreen window.
+    // the layer remaps. Keeping opacity at 0 prevents the strip from drawing
+    // over the fullscreen window if the layer is lifted back above it.
     mask: hideUnderFullscreen ? noInputRegion : null
 
     Region {
