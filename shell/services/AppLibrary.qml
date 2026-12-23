@@ -395,6 +395,7 @@ Item {
       var sig = root.appsSignature()
       if (sig === root.lastAppsSignature) return
       root.lastAppsSignature = sig
+      iconIndexDebounce.restart()
       root.appsChanged()
     }
   }
@@ -473,10 +474,7 @@ Item {
 
   Connections {
     target: DesktopEntries.applications
-    function onValuesChanged() {
-      iconIndexDebounce.restart()
-      appsChangedDebounce.restart()
-    }
+    function onValuesChanged() { appsChangedDebounce.restart() }
   }
 
   function startDeferredScans() {
