@@ -161,6 +161,21 @@ grep -Fxq 'font=Primary:size=13,Fallback:size=10' "$tmp/dots/foot.ini" ||
   fail "changes only the primary Foot size" "$(<"$tmp/dots/foot.ini")"
 pass "omarchy font size changes only the primary Foot entry"
 
+# Spaced keys and the bold/italic entries are primary entries too: their
+# existing sizes scale with the rest, but a missing size is only added to
+# the plain font line, since bold/italic inherit it when unset.
+printf 'font = JetBrainsMono Nerd Font:size=9\nfont-bold=JetBrainsMono Nerd Font:style=Bold:size=9\nfont-italic = JetBrainsMono Nerd Font:style=Italic:size=9\nfont-bold-italic=JetBrainsMono Nerd Font:style=Bold Italic\n' >"$tmp/dots/foot.ini"
+run_font_size 12
+grep -Fxq 'font = JetBrainsMono Nerd Font:size=12' "$tmp/dots/foot.ini" ||
+  fail "scales a spaced Foot font line" "$(<"$tmp/dots/foot.ini")"
+grep -Fxq 'font-bold=JetBrainsMono Nerd Font:style=Bold:size=12' "$tmp/dots/foot.ini" ||
+  fail "scales the Foot bold entry" "$(<"$tmp/dots/foot.ini")"
+grep -Fxq 'font-italic = JetBrainsMono Nerd Font:style=Italic:size=12' "$tmp/dots/foot.ini" ||
+  fail "scales a spaced Foot italic entry" "$(<"$tmp/dots/foot.ini")"
+grep -Fxq 'font-bold-italic=JetBrainsMono Nerd Font:style=Bold Italic' "$tmp/dots/foot.ini" ||
+  fail "does not invent a size for the Foot bold-italic entry" "$(<"$tmp/dots/foot.ini")"
+pass "omarchy font size scales spaced and bold/italic Foot entries"
+
 printf 'font=Test:size=14\n' >"$tmp/dots/foot.ini"
 HOME="$tmp/home" OMARCHY_PATH="$ROOT" XDG_RUNTIME_DIR="$tmp" \
   PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$font_name" >/dev/null
