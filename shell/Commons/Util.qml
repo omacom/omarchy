@@ -108,9 +108,6 @@ QtObject {
     return prefix
   }
 
-  // Double-quote a string for a Lua expression, the way string.format("%q")
-  // does on the Lua side. The escaping lives in Lua.js so a test can load it
-  // without Quickshell.
   function luaQuote(value) {
     return Lua.quote(value)
   }
