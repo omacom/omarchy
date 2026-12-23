@@ -77,14 +77,16 @@ CONTRAST_CHECKS = [
     ("blue", 3),
 ]
 
+SELECTION_CONTRAST_MIN = 4.5
+
 bg = c("background", "#1e1e2e")
 for key, minimum in CONTRAST_CHECKS:
     if valid(key):
         ratio = contrast(c(key), bg)
         if ratio < minimum:
             problems.append(f"{key} {c(key)} on background {bg} has contrast {ratio:.1f}:1, under {minimum}:1, so it is hard to read")
-if valid("selection") and contrast(c("foreground"), c("selection")) < 4.5:
-    problems.append(f"foreground on selection has contrast {contrast(c('foreground'), c('selection')):.1f}:1, under 4.5:1")
+if valid("selection") and contrast(c("foreground"), c("selection")) < SELECTION_CONTRAST_MIN:
+    problems.append(f"foreground on selection has contrast {contrast(c('foreground'), c('selection')):.1f}:1, under {SELECTION_CONTRAST_MIN}:1")
 mode = colors.get("mode", "dark")
 if mode == "dark" and luminance(bg) > 0.2:
     problems.append(f"mode is dark but background {bg} is light")
