@@ -1534,6 +1534,7 @@ PROVIDER_HOSTS = {
   "alibabacloud.com": "qwen",
   "qwen.ai": "qwen",
   "openrouter.ai": "openrouter",
+  "api.fluence.cloud": "fluence",
   # Synthetic's Anthropic- and OpenAI-compatible APIs (/anthropic, /openai/v1).
   "api.synthetic.new": "synthetic",
   # Kimchi's gateway in each region (llm.kimchi.dev, llm.eu.kimchi.dev), at

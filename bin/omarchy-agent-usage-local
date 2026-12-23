@@ -91,6 +91,7 @@ CLAIMED_PROVIDERS = {
   "deepseek",  # deepseek
   "devin",  # devin
   "fireworks", "fireworks-ai",  # fireworks, which counts the whole account
+  "fluence",  # fluence
   "kimi-coding", "kimi-code", "kimi-code-plan-global", "kimi-code-plan-cn",  # kimi
   "moonshotai", "moonshotai-cn", "moonshot",  # kimi
   "google-antigravity",  # agy, pi's Antigravity sign-in

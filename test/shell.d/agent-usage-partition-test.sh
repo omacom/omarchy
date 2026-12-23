@@ -164,6 +164,7 @@ PROVIDERS = [
   ("minimax-coding-plan", "minimax-pt", "", "minimax", "minimax"),
   ("minimax-cn-coding-plan", "minimax-pt", "", "minimax", "minimax"),
   ("openrouter", "router-pt", "", "openrouter", "openrouter"),
+  ("fluence", "fluence-pt", "", "fluence", "fluence"),
   ("google-antigravity", "antigravity-pt", "", "agy", "-"),
   ("google", "antigravity-pt", "", "-", "agy"),
   ("google-vertex", "antigravity-pt", "", "-", "agy"),
@@ -558,6 +559,7 @@ MODELS = [
 ]
 ENDPOINTS = {
   "": 1, "https://api.z.ai/api/anthropic": "zai", "https://ollama.com": "ollama", "https://openrouter.ai/api": "openrouter",
+  "https://api.fluence.cloud": "fluence",
   "https://api.minimax.io/anthropic": "minimax", "https://api.deepseek.com/anthropic": "deepseek",
   "https://api.kimi.com/coding/": "kimi", "http://localhost:11434": 2, "https://llm-proxy.example.com/anthropic": 3,
 }
