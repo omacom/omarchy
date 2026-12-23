@@ -1529,7 +1529,7 @@
     "description": "Peata gcr SSH-agent, et SSH kasutaks sinu enda seadistatud agenti"
   },
   "appearance.voice-effect": {
-    "label": "Hääleefekt"
+    "label": "Omavoice'i efekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoonilised paelad"
@@ -1538,7 +1538,7 @@
     "label": "Varjutuse halo"
   },
   "setup.default.voice": {
-    "label": "Hääl",
+    "label": "Omavoice",
     "title": "Vaikehääl"
   },
   "setup.default.voice.woman": {
@@ -1551,13 +1551,45 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice'i aju"
   },
   "setup.default.voice.install": {
-    "label": "Paigalda hääl"
+    "label": "Paigalda Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-i häälestus",
     "description": "Häälesta zram, mälu tagasivõtt ja GPU mälu paigaldatud RAM-ile vastavaks"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Vali"
+  },
+  "appearance.background.loops": {
+    "label": "Kordused",
+    "title": "Taustakordused"
+  },
+  "appearance.background.loops.on": {
+    "label": "Sees"
+  },
+  "appearance.background.loops.off": {
+    "label": "Väljas"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automaatne"
+  },
+  "appearance.background.intros": {
+    "label": "Introd",
+    "title": "Taustaintrod"
+  },
+  "appearance.background.intros.on": {
+    "label": "Sees"
+  },
+  "appearance.background.intros.off": {
+    "label": "Väljas"
   }
 }

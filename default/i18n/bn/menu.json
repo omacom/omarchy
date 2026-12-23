@@ -1529,7 +1529,7 @@
     "description": "gcr-এর SSH এজেন্ট বন্ধ করুন, যাতে SSH আপনার সেটআপ করা এজেন্ট ব্যবহার করে"
   },
   "appearance.voice-effect": {
-    "label": "ভয়েস ইফেক্ট"
+    "label": "Omavoice এফেক্ট"
   },
   "appearance.voice-effect.ribbons": {
     "label": "হারমোনিক রিবন"
@@ -1538,7 +1538,7 @@
     "label": "গ্রহণের প্রভা"
   },
   "setup.default.voice": {
-    "label": "ভয়েস",
+    "label": "Omavoice",
     "title": "ডিফল্ট ভয়েস"
   },
   "setup.default.voice.woman": {
@@ -1551,13 +1551,45 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice ব্রেইন"
   },
   "setup.default.voice.install": {
-    "label": "ভয়েস ইনস্টল"
+    "label": "Omavoice ইনস্টল করুন"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM টিউনিং",
     "description": "ইনস্টল করা RAM অনুযায়ী zram, reclaim ও GPU মেমরি পুনরায় টিউন করুন"
+  },
+  "install.phone": {
+    "label": "ফোন"
+  },
+  "remove.phone": {
+    "label": "ফোন"
+  },
+  "appearance.background.choose": {
+    "label": "বেছে নিন"
+  },
+  "appearance.background.loops": {
+    "label": "লুপ",
+    "title": "ব্যাকগ্রাউন্ড লুপ"
+  },
+  "appearance.background.loops.on": {
+    "label": "চালু"
+  },
+  "appearance.background.loops.off": {
+    "label": "বন্ধ"
+  },
+  "appearance.background.loops.auto": {
+    "label": "স্বয়ংক্রিয়"
+  },
+  "appearance.background.intros": {
+    "label": "ইন্ট্রো",
+    "title": "ব্যাকগ্রাউন্ড ইন্ট্রো"
+  },
+  "appearance.background.intros.on": {
+    "label": "চালু"
+  },
+  "appearance.background.intros.off": {
+    "label": "বন্ধ"
   }
 }

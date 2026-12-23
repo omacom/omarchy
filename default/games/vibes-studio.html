@@ -2067,15 +2067,16 @@
     }
     const inInput = Boolean(e.target?.closest?.('input, textarea, select'));
     if (mode === 'studio') {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyV') { e.preventDefault(); setVibeOpen(!vibeOpen); return; }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
+      const key = e.key.toLowerCase();
+      if (e.altKey && !e.ctrlKey && !e.metaKey && key === 'v') { e.preventDefault(); setVibeOpen(!vibeOpen); return; }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && key === 'f') { e.preventDefault(); toggleFullscreen(); return; }
       if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.code === 'KeyV') { e.preventDefault(); setVibeOpen(!vibeOpen); }
-      else if (e.code === 'KeyG') { e.preventDefault(); openPicker(); }
-      else if (e.code === 'KeyM' && activeGame === '__new__' && chats.get('__new__')?.running) { e.preventDefault(); chipMusic.toggleMute(); }
-      else if (e.code === 'KeyR' && activeGame && activeGame !== '__new__') { e.preventDefault(); loadGameFrame(activeGame); }
-      else if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); }
-      else if (e.code === 'KeyQ') { e.preventDefault(); quitApp(); }
+      if (key === 'v') { e.preventDefault(); setVibeOpen(!vibeOpen); }
+      else if (key === 'g') { e.preventDefault(); openPicker(); }
+      else if (key === 'm' && activeGame === '__new__' && chats.get('__new__')?.running) { e.preventDefault(); chipMusic.toggleMute(); }
+      else if (key === 'r' && activeGame && activeGame !== '__new__') { e.preventDefault(); loadGameFrame(activeGame); }
+      else if (key === 'f') { e.preventDefault(); toggleFullscreen(); }
+      else if (key === 'q') { e.preventDefault(); quitApp(); }
       else if (e.code === 'Escape') { e.preventDefault(); backToLauncher(); }
     }
   });
@@ -2224,6 +2225,7 @@
 
   addEventListener('keydown', event => {
     if (mode !== 'launcher' || pickerOpen) return;
+    const key = event.key.toLowerCase();
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
     if (step) {
       event.preventDefault();
@@ -2235,11 +2237,11 @@
     else if (event.key === 'Home') select(0);
     else if (event.key === 'End') select(GAMES.length - 1);
     else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (GAMES[selected]) openGame(GAMES[selected].name); }
-    else if (event.code === 'KeyV' && GAMES[selected]) { event.preventDefault(); openGame(GAMES[selected].name, { openVibe: true }); }
-    else if (event.code === 'KeyG' || event.key === '/') { event.preventDefault(); openPicker(); }
-    else if (event.code === 'KeyN') { event.preventDefault(); openNewGame(); }
-    else if (event.code === 'KeyF') { event.preventDefault(); toggleFullscreen(); }
-    else if (event.code === 'KeyQ' || event.key === 'Escape') { event.preventDefault(); quitApp(); }
+    else if (key === 'v' && GAMES[selected]) { event.preventDefault(); openGame(GAMES[selected].name, { openVibe: true }); }
+    else if (key === 'g' || event.key === '/') { event.preventDefault(); openPicker(); }
+    else if (key === 'n') { event.preventDefault(); openNewGame(); }
+    else if (key === 'f') { event.preventDefault(); toggleFullscreen(); }
+    else if (key === 'q' || event.key === 'Escape') { event.preventDefault(); quitApp(); }
     held.set(capOf(event), Infinity);
   });
 

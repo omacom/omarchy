@@ -1529,7 +1529,7 @@
     "description": "Зупинити агент SSH від gcr, щоб SSH використовував налаштований вами"
   },
   "appearance.voice-effect": {
-    "label": "Голосовий ефект"
+    "label": "Ефект Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Гармонійні стрічки"
@@ -1538,7 +1538,7 @@
     "label": "Ореол затемнення"
   },
   "setup.default.voice": {
-    "label": "Голос",
+    "label": "Omavoice",
     "title": "Типовий голос"
   },
   "setup.default.voice.woman": {
@@ -1551,13 +1551,45 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Голосовий мозок"
+    "label": "Мозок Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Встановити голос"
+    "label": "Встановити Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Налаштування RAM",
     "description": "Переналаштувати zram, reclaim і пам’ять GPU для встановленої RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Вибрати"
+  },
+  "appearance.background.loops": {
+    "label": "Цикли",
+    "title": "Фонові цикли"
+  },
+  "appearance.background.loops.on": {
+    "label": "Увімкнено"
+  },
+  "appearance.background.loops.off": {
+    "label": "Вимкнено"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Автоматично"
+  },
+  "appearance.background.intros": {
+    "label": "Інтро",
+    "title": "Фонові інтро"
+  },
+  "appearance.background.intros.on": {
+    "label": "Увімкнено"
+  },
+  "appearance.background.intros.off": {
+    "label": "Вимкнено"
   }
 }

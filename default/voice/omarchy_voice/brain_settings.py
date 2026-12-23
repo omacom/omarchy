@@ -81,7 +81,7 @@ def store_api_key(provider: str) -> None:
     raise ValueError("Enter a valid API key.")
   try:
     subprocess.run(
-      ["secret-tool", "store", "--label", f"Omarchy Voice ({provider})",
+      ["secret-tool", "store", "--label", f"Omavoice ({provider})",
        "service", "omarchy-voice", "provider", provider],
       input=key, text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, check=True,
     )
@@ -134,7 +134,7 @@ def brain_choices() -> dict[str, BrainPreference]:
 def choose_brain(current: BrainPreference) -> BrainPreference | None:
   choices = brain_choices()
   selected = [label for label, item in choices.items() if (item.route, item.provider) == (current.route, current.provider)]
-  command = ["omarchy-menu-select", "Voice Brain", *choices]
+  command = ["omarchy-menu-select", "Omavoice Brain", *choices]
   if selected:
     command.extend(["--", "--selected", selected[0]])
   result = subprocess.run(command, capture_output=True, text=True)

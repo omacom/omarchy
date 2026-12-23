@@ -1529,7 +1529,7 @@
     "description": "Zastavit agenta SSH gcr, aby SSH používalo vámi nastaveného agenta"
   },
   "appearance.voice-effect": {
-    "label": "Hlasový efekt"
+    "label": "Efekt Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonické stuhy"
@@ -1538,7 +1538,7 @@
     "label": "Halo zatmění"
   },
   "setup.default.voice": {
-    "label": "Hlas",
+    "label": "Omavoice",
     "title": "Výchozí hlas"
   },
   "setup.default.voice.woman": {
@@ -1551,13 +1551,45 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Mozek Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Nainstalovat hlas"
+    "label": "Nainstalovat Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Ladění RAM",
     "description": "Znovu nastavit zram, reclaim a paměť GPU podle nainstalované RAM"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Vybrat"
+  },
+  "appearance.background.loops": {
+    "label": "Smyčky",
+    "title": "Smyčky pozadí"
+  },
+  "appearance.background.loops.on": {
+    "label": "Zapnuto"
+  },
+  "appearance.background.loops.off": {
+    "label": "Vypnuto"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automaticky"
+  },
+  "appearance.background.intros": {
+    "label": "Intra",
+    "title": "Intra pozadí"
+  },
+  "appearance.background.intros.on": {
+    "label": "Zapnuto"
+  },
+  "appearance.background.intros.off": {
+    "label": "Vypnuto"
   }
 }

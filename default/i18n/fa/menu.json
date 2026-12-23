@@ -1529,7 +1529,7 @@
     "description": "توقف عامل SSH ‏gcr تا SSH از عاملی که خودتان راه‌اندازی کرده‌اید استفاده کند"
   },
   "appearance.voice-effect": {
-    "label": "جلوهٔ صوتی"
+    "label": "جلوهٔ Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "روبان‌های هارمونیک"
@@ -1538,7 +1538,7 @@
     "label": "هالهٔ کسوف"
   },
   "setup.default.voice": {
-    "label": "صدا",
+    "label": "Omavoice",
     "title": "صدای پیش‌فرض"
   },
   "setup.default.voice.woman": {
@@ -1551,13 +1551,45 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "مغز صوتی"
+    "label": "مغز Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "نصب صدا"
+    "label": "نصب Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "تنظیم RAM",
     "description": "بازتنظیم zram، بازیابی حافظه و حافظه GPU بر اساس RAM نصب‌شده"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "انتخاب"
+  },
+  "appearance.background.loops": {
+    "label": "حلقه‌ها",
+    "title": "حلقه‌های پس‌زمینه"
+  },
+  "appearance.background.loops.on": {
+    "label": "روشن"
+  },
+  "appearance.background.loops.off": {
+    "label": "خاموش"
+  },
+  "appearance.background.loops.auto": {
+    "label": "خودکار"
+  },
+  "appearance.background.intros": {
+    "label": "مقدمه‌ها",
+    "title": "مقدمه‌های پس‌زمینه"
+  },
+  "appearance.background.intros.on": {
+    "label": "روشن"
+  },
+  "appearance.background.intros.off": {
+    "label": "خاموش"
   }
 }
