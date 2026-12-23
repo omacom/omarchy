@@ -408,6 +408,7 @@ Panel {
   // judged by its length.
 
   function refreshNow() {
+    usage.checkDefaultCommand()
     usage.refreshAll(true)
   }
 
@@ -2072,6 +2073,9 @@ Panel {
   Main {
     id: usage
     settings: root.settings
+    defaultHarnessFor: function(provider) {
+      return root.opensInAgent(provider) ? "" : root.harnessFor(provider)
+    }
     localModelLines: root.localModelLines
     localDefaultTarget: root.localDefaultTarget
   }

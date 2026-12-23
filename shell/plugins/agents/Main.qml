@@ -12,6 +12,7 @@ Item {
   visible: false
 
   property var settings: ({})
+  required property var defaultHarnessFor
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string usageDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/usage"
@@ -254,8 +255,8 @@ Item {
   }
 
   function isDefaultHarness(p) {
-    // Local's aggregate record feeds the summary. Its model lines are added below.
-    return p.providerId !== "local" && p.providerId === defaultAgent && p.providerId === presentDefaultCommand
+    var harness = defaultHarnessFor(p)
+    return harness !== "" && harness === defaultAgent && harness === presentDefaultCommand
   }
 
   // ----------------------------------------------------------------- order
