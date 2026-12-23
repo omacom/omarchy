@@ -235,6 +235,28 @@ ShellRoot {
       check(retry.running && retry.interval === 250, "a wake after a sleep while blank recovers at once")
       check(service.fingerprintUnreachedStreak === 0, "a sleep while blank opens the resume grace")
 
+      // The countdown can run out after the lock request, while logind still
+      // holds the suspend: the panel is lit at the request, blank at the sleep.
+      retry.stop()
+      service.noteSleepRequested()
+      check(resumeTimer.running, "a lock request while lit watches for a sleep")
+      resumeTimer.lastTickMs = Date.now()
+      resumeTimer.triggered()
+      check(resumeTimer.running && !blankTimer.running, "the watch outlives a tick while the panel is lit")
+      service.pauseFingerprint()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      if (resumeTimer.running) resumeTimer.triggered()
+      var heldBlankRunning = blankTimer.running
+      var heldBlankInterval = blankTimer.interval
+      blankTimer.stop()
+      check(!service.fingerprintPaused && heldBlankRunning && heldBlankInterval === 15000,
+        "a resume lights a panel that blanked after the lock request, for the longer window")
+      retry.stop()
+      service.noteSleepRequested()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      resumeTimer.triggered()
+      check(!resumeTimer.running && !blankTimer.running, "a resume with the panel still lit only ends the watch")
+
       // Lid open while locked and blanked with no suspend (e.g. external power):
       // lights the panel, resumes fingerprint auth, and re-arms the blank timer.
       retry.stop()
