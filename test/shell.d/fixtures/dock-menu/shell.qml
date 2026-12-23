@@ -52,6 +52,9 @@ ShellRoot {
   QtObject {
     id: fakeDock
     property string droppedApp: ""
+    property string pinnedApp: ""
+    function isPinned(id) { return pinnedApp === id }
+    function setPinned(id, pinned) { pinnedApp = pinned ? id : "" }
     function moveExternalDrag() {}
     function dropExternalDrag(screen, x, y, app) { droppedApp = app }
     function endExternalDrag() {}
@@ -105,6 +108,18 @@ ShellRoot {
         root.appGrid.dock = fakeDock
         root.appGrid.open()
         tc.wait(300)
+        var hold = tc.touchEvent(cell3)
+        hold.press(0, cell3, 30, 30).commit()
+        tc.wait(Application.styleHints.mousePressAndHoldInterval + 100)
+        hold.release(0, cell3, 30, 30).commit()
+        root.check(menu.visible && root.appGrid.selectedIndex === 3 && root.launched.length === 1, "a touch hold opens the selected app's menu without launching")
+        if (menu.visible) {
+          var pin = tc.touchEvent(menu)
+          pin.press(0, menu, menu.width / 2, menu.height / 2).commit()
+          pin.release(0, menu, menu.width / 2, menu.height / 2).commit()
+          root.check(fakeDock.pinnedApp === "delta" && !menu.visible, "a tap on Keep in Dock pins the held app")
+        }
+
         tc.mousePress(grid, 30, 30)
         tc.mouseMove(grid, 30, 70, -1, Qt.LeftButton)
         tc.mouseMove(grid, 30, 120, -1, Qt.LeftButton)

@@ -115,9 +115,10 @@ Item {
     if (entry && root.appLibrary) root.appLibrary.remove(entry.id, root.appLibrary.entryName(entry))
   }
 
-  function openMenu(entry, point) {
-    root.menuEntry = entry
-    root.menuPoint = point
+  function openMenu(index, position) {
+    root.selectedIndex = index
+    root.menuEntry = root.apps[index]
+    root.menuPoint = panel.contentItem.mapFromItem(null, position.x, position.y)
   }
 
   function toggle() {
@@ -443,12 +444,16 @@ Item {
 
               TapHandler {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onLongPressed: {
+                  if (point.device.type === PointerDevice.TouchScreen || point.device.type === PointerDevice.Stylus)
+                    root.openMenu(cell.index, point.scenePosition)
+                }
                 onTapped: function(point, button) {
-                  root.selectedIndex = cell.index
                   if (button === Qt.RightButton) {
-                    root.openMenu(cell.modelData, panel.contentItem.mapFromItem(null, point.scenePosition.x, point.scenePosition.y))
+                    root.openMenu(cell.index, point.scenePosition)
                     return
                   }
+                  root.selectedIndex = cell.index
                   if (root.menuEntry) {
                     root.menuEntry = null
                     return
