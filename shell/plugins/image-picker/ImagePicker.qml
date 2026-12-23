@@ -77,6 +77,40 @@ Item {
 
   property var scrubAnchor: null
 
+  // A touch drag scrolls through fractional positions in the matching images.
+  // The nearest one is selected on the way, and letting go settles on it.
+  property real dragPos: 0
+  readonly property bool dragging: touchDrag.active || settle.running
+  readonly property real dragOffset: dragging ? dragPos - matchingImageIndices.indexOf(selectedIndex) : 0
+  onDragPosChanged: select(matchingImageIndices[Math.round(dragPos)])
+
+  NumberAnimation {
+    id: settle
+    target: root
+    property: "dragPos"
+    duration: Style.duration(250)
+    easing.type: Easing.Bezier
+    easing.bezierCurve: Style.easeOut
+  }
+
+  function clampedPos(pos) {
+    return Math.max(0, Math.min(matchingImageIndices.length - 1, pos))
+  }
+
+  function beginDrag() {
+    // A drag that catches the carousel still settling carries on from there.
+    if (!settle.running) dragPos = matchingImageIndices.indexOf(selectedIndex)
+    disarmPointer()
+  }
+
+  function endDrag(velocity) {
+    if (matchingImageIndices.length === 0) return
+    // A flick carries on for up to four images; a slow release does not.
+    var glide = Math.abs(velocity) < 1 ? 0 : Math.max(-4, Math.min(4, velocity * 0.15))
+    settle.to = Math.round(clampedPos(dragPos + glide))
+    settle.start()
+  }
+
   onOpenedChanged: {
     disarmPointer()
     if (!opened) { layoutSettled = false; renderedFrames = 0; deleteConfirmOpen = false; pendingDeleteTheme = ""; deleteSelectionPath = ""; awaitingDeleteRefresh = false }
@@ -170,6 +204,7 @@ Item {
   }
 
   function disarmPointer() {
+    settle.stop()
     pointerGate.reset()
     scrubAnchor = null
   }
@@ -190,7 +225,7 @@ Item {
   }
 
   function handlePointerMove(pos) {
-    if (matchingImageIndices.length === 0 || !pointerGate.moved(scrubBand, pos)) return
+    if (dragging || matchingImageIndices.length === 0 || !pointerGate.moved(scrubBand, pos)) return
 
     var readingX = carousel.mirrored ? scrubBand.width - pos.x : pos.x
     var currentPos = matchingImageIndices.indexOf(selectedIndex)
@@ -937,13 +972,17 @@ Item {
               onPreviewSettledChanged: if (previewSettled) root.maybeReveal()
               onSelectedChanged: if (selected && previewReady) root.neighborImagesEnabled = true
 
-              readonly property real readingX: selected ? carousel.previewX : (relativeIndex < 0 ? carousel.previewX + relativeIndex * carousel.itemStep : carousel.previewX + root.expandedWidth + root.sliceSpacing + (relativeIndex - 1) * carousel.itemStep)
+              // Distance from the front. A drag puts it between two images, and
+              // one card shrinks to a slice as the other grows.
+              readonly property real slot: relativeIndex - root.dragOffset
+              readonly property real expansion: Math.max(0, 1 - Math.abs(slot))
+              readonly property real readingX: carousel.previewX + slot * carousel.itemStep + Math.max(0, Math.min(1, slot)) * (root.expandedWidth - root.sliceWidth)
               // A mirrored (right-to-left) layout runs the carousel from the
               // right, so the next image sits where the reading continues.
               x: carousel.mirrored ? carousel.width - readingX - width : readingX
-              width: selected ? root.expandedWidth : root.sliceWidth
-              height: selected ? root.expandedHeight : root.sliceHeight
-              y: selected ? 0 : (root.expandedHeight - root.sliceHeight) / 2
+              width: root.sliceWidth + (root.expandedWidth - root.sliceWidth) * expansion
+              height: root.sliceHeight + (root.expandedHeight - root.sliceHeight) * expansion
+              y: (root.expandedHeight - height) / 2
               z: selected ? 100 : 50 - Math.min(Math.abs(relativeIndex), 40)
 
               readonly property real skAbs: Math.abs(root.skewOffset)
@@ -1009,7 +1048,7 @@ Item {
 
                 Rectangle {
                   anchors.fill: parent
-                  color: Util.alpha(root.dimColor, item.selected ? 0 : 0.42)
+                  color: Util.alpha(root.dimColor, 0.42 * (1 - item.expansion))
                 }
               }
 
@@ -1031,7 +1070,7 @@ Item {
 
               MouseArea {
                 anchors.fill: parent
-                enabled: root.layoutSettled
+                enabled: root.layoutSettled && !settle.running
                 cursorShape: Qt.PointingHandCursor
                 onClicked: item.selected ? root.applySelected() : root.select(item.imageIndex)
               }
@@ -1093,6 +1132,31 @@ Item {
         enabled: root.opened && root.layoutSettled && !root.deleteConfirmOpen && root.imageArray.length > 0
         onPointChanged: if (hovered) root.handlePointerMove(point.position)
         onHoveredChanged: if (!hovered) root.scrubAnchor = null
+      }
+
+      // Hover scrolls toward the pointer, which feels backwards under a finger,
+      // so a touch drag pulls the carousel along instead. A tap stays below the
+      // drag threshold and reaches the card under it.
+      DragHandler {
+        id: touchDrag
+        target: null
+        enabled: root.opened && root.layoutSettled && !root.deleteConfirmOpen && root.matchingImageIndices.length > 0
+        acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Stylus
+        yAxis.enabled: false
+        // Two slices of travel per image: one is too fast to stop on an image.
+        readonly property real imagesPerPixel: (carousel.mirrored ? 1 : -1) / (2 * carousel.itemStep)
+        // The last movement's speed: stale once the finger has stopped.
+        property real velocity: 0
+        property real movedAt: 0
+        onActiveChanged: {
+          if (active) root.beginDrag()
+          else root.endDrag(Date.now() - movedAt < 100 ? velocity : 0)
+        }
+        xAxis.onActiveValueChanged: function(delta) {
+          velocity = centroid.velocity.x * imagesPerPixel
+          movedAt = Date.now()
+          root.dragPos = root.clampedPos(root.dragPos + delta * imagesPerPixel)
+        }
       }
     }
 
