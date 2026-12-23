@@ -6,14 +6,34 @@
 # passphrase can be typed in the dark; systemd-backlight still restores the
 # saved level after unlock.
 #
-# The LED itself is the predicate: it exists exactly where applesmc drives a
-# keyboard backlight, and T2 Macs name theirs differently.
+# The LED exists exactly where applesmc drives a keyboard backlight, and T2
+# Macs name theirs differently. The live ISO blacklists applesmc, though: on a
+# pre-T2 Mac the ISO's linux-t2 copy oopses while registering that LED. Install
+# runs in a chroot on that live kernel, so the LED is missing even on a Mac
+# that has one. Do not load the driver here. When the LED is absent, an Intel
+# MacBook without the T2 bridge is the same machine, and DMI and PCI stay
+# visible in the chroot.
 led=${OMARCHY_APPLE_KBD_BACKLIGHT_LED:-/sys/class/leds/smc::kbd_backlight}
+dmi_vendor=${OMARCHY_APPLE_KBD_DMI_VENDOR:-/sys/class/dmi/id/sys_vendor}
+dmi_product=${OMARCHY_APPLE_KBD_DMI_PRODUCT:-/sys/class/dmi/id/product_name}
 initcpio_install_dir=${OMARCHY_APPLE_KBD_INITCPIO_INSTALL_DIR:-/etc/initcpio/install}
 initcpio_hooks_dir=${OMARCHY_APPLE_KBD_INITCPIO_HOOKS_DIR:-/etc/initcpio/hooks}
 mkinitcpio_dir=${OMARCHY_APPLE_KBD_MKINITCPIO_DIR:-/etc/mkinitcpio.conf.d}
 
-if [[ -e $led ]]; then
+apple_smc_kbd_backlight() {
+  local vendor="" product=""
+
+  [[ -e $led ]] && return 0
+  omarchy-hw-aarch64-apple && return 1
+
+  [[ -r $dmi_vendor ]] && vendor=$(<"$dmi_vendor")
+  [[ -r $dmi_product ]] && product=$(<"$dmi_product")
+  [[ $vendor == Apple* && $product == MacBook* ]] || return 1
+  omarchy-hw-pci 106b:1801 106b:1802 && return 1
+  return 0
+}
+
+if apple_smc_kbd_backlight; then
   echo "Detected an SMC keyboard backlight; lighting it for the LUKS prompt"
 
   mkdir -p "$initcpio_install_dir" "$initcpio_hooks_dir" "$mkinitcpio_dir"

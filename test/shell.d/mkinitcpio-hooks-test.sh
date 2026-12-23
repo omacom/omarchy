@@ -350,27 +350,54 @@ mac_etc "$existing_sd_encrypt"
 KERNEL_MODULES="" assert_hooks "a Mac with asahi and sd-encrypt gets omarchy-vendorfw before encryption" aarch64-apple "$mac_asahi_hooks"
 
 # Intel Macs whose keyboard backlight is the SMC LED light it before encrypt,
-# so the passphrase can be typed in the dark. The leaf writes that hook only
-# where the LED exists.
+# so the passphrase can be typed in the dark. The live ISO hides that LED, so
+# a pre-T2 MacBook is also recognized from DMI when the LED is absent.
 apple_kbd_leaf="$ROOT/install/hardware/apple/fix-smc-kbd-backlight.sh"
 apple_kbd_root="$test_tmp/apple-kbd"
-mkdir -p "$apple_kbd_root"
+apple_kbd_pci="$apple_kbd_root/pci"
+mkdir -p "$apple_kbd_root/dmi" "$apple_kbd_pci"
 
-OMARCHY_APPLE_KBD_BACKLIGHT_LED="$apple_kbd_root/missing-led" \
-  OMARCHY_APPLE_KBD_INITCPIO_INSTALL_DIR="$apple_kbd_root/absent/install" \
-  OMARCHY_APPLE_KBD_INITCPIO_HOOKS_DIR="$apple_kbd_root/absent/hooks" \
-  OMARCHY_APPLE_KBD_MKINITCPIO_DIR="$apple_kbd_root/absent/mkinitcpio" \
-  bash -eE -c 'source "$1"' bash "$apple_kbd_leaf"
+apple_kbd_leaf_run() {
+  PATH="$ROOT/bin:$PATH" \
+    OMARCHY_PCI_DEVICES_PATH="$apple_kbd_pci" \
+    OMARCHY_APPLE_KBD_DMI_VENDOR="$apple_kbd_root/dmi/sys_vendor" \
+    OMARCHY_APPLE_KBD_DMI_PRODUCT="$apple_kbd_root/dmi/product_name" \
+    OMARCHY_APPLE_KBD_BACKLIGHT_LED="$1" \
+    OMARCHY_APPLE_KBD_INITCPIO_INSTALL_DIR="$apple_kbd_root/$2/install" \
+    OMARCHY_APPLE_KBD_INITCPIO_HOOKS_DIR="$apple_kbd_root/$2/hooks" \
+    OMARCHY_APPLE_KBD_MKINITCPIO_DIR="$apple_kbd_root/$2/mkinitcpio" \
+    bash -eE -c 'source "$1"' bash "$apple_kbd_leaf"
+}
+
+printf 'LENOVO\n' >"$apple_kbd_root/dmi/sys_vendor"
+printf 'ThinkPad\n' >"$apple_kbd_root/dmi/product_name"
+apple_kbd_leaf_run "$apple_kbd_root/missing-led" absent
 [[ ! -e $apple_kbd_root/absent ]] ||
   fail "a machine without the SMC keyboard backlight writes no initramfs hook"
 pass "a machine without the SMC keyboard backlight writes no initramfs hook"
 
+printf 'Apple Inc.\n' >"$apple_kbd_root/dmi/sys_vendor"
+printf 'MacBookPro11,4\n' >"$apple_kbd_root/dmi/product_name"
+apple_kbd_leaf_run "$apple_kbd_root/missing-led" iso
+[[ -f $apple_kbd_root/iso/install/omarchy-apple-kbd-backlight &&
+  -f $apple_kbd_root/iso/hooks/omarchy-apple-kbd-backlight &&
+  -f $apple_kbd_root/iso/mkinitcpio/zz-omarchy-apple-kbd-backlight.conf ]] ||
+  fail "a pre-T2 MacBook writes the initramfs hook when the live ISO hides the SMC LED"
+pass "a pre-T2 MacBook writes the initramfs hook when the live ISO hides the SMC LED"
+
+mkdir -p "$apple_kbd_pci/0000:00:01.0"
+printf '0x106b\n' >"$apple_kbd_pci/0000:00:01.0/vendor"
+printf '0x1802\n' >"$apple_kbd_pci/0000:00:01.0/device"
+apple_kbd_leaf_run "$apple_kbd_root/missing-led" t2
+[[ ! -e $apple_kbd_root/t2 ]] ||
+  fail "a T2 Mac writes no SMC keyboard backlight hook"
+pass "a T2 Mac writes no SMC keyboard backlight hook"
+rm -rf "$apple_kbd_pci/0000:00:01.0"
+
+printf 'LENOVO\n' >"$apple_kbd_root/dmi/sys_vendor"
+printf 'ThinkPad\n' >"$apple_kbd_root/dmi/product_name"
 mkdir -p "$apple_kbd_root/led"
-OMARCHY_APPLE_KBD_BACKLIGHT_LED="$apple_kbd_root/led" \
-  OMARCHY_APPLE_KBD_INITCPIO_INSTALL_DIR="$apple_kbd_root/present/install" \
-  OMARCHY_APPLE_KBD_INITCPIO_HOOKS_DIR="$apple_kbd_root/present/hooks" \
-  OMARCHY_APPLE_KBD_MKINITCPIO_DIR="$apple_kbd_root/present/mkinitcpio" \
-  bash -eE -c 'source "$1"' bash "$apple_kbd_leaf"
+apple_kbd_leaf_run "$apple_kbd_root/led" present
 [[ -f $apple_kbd_root/present/install/omarchy-apple-kbd-backlight &&
   -f $apple_kbd_root/present/hooks/omarchy-apple-kbd-backlight &&
   -f $apple_kbd_root/present/mkinitcpio/zz-omarchy-apple-kbd-backlight.conf ]] ||
