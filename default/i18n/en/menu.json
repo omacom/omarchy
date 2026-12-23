@@ -523,9 +523,6 @@
   "setup.devices.other.displaylink": {
     "label": "DisplayLink"
   },
-  "setup.devices.other.fingerprint": {
-    "label": "Fingerprint Reader"
-  },
   "setup.region": {
     "label": "Region"
   },

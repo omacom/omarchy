@@ -523,22 +523,6 @@
     ],
     "url": "https://wiki.archlinux.org/title/DisplayLink"
   },
-  "fingerprint": {
-    "title": "Fingerprint reader",
-    "summary": "Fingerprint readers work through fprintd. Omarchy's fingerprint setup installs it, enrolls a finger, and turns it on for sudo, polkit and the lock screen.",
-    "steps": [
-      "Choose Open Fingerprint setup, and follow its prompts."
-    ],
-    "open": {
-      "label": "Fingerprint setup",
-      "command": "omarchy-security-fingerprint"
-    },
-    "check": [
-      "fingerprint-enabled"
-    ],
-    "announce": false,
-    "url": "https://wiki.archlinux.org/title/Fprint"
-  },
   "unknown": {
     "title": "Device without a driver",
     "summary": "Linux loaded no driver for this device. It may need one from its maker, or an app that talks to it directly.",

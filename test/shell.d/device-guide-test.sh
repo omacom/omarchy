@@ -37,20 +37,8 @@ cat >"$stub_bin/lpstat" <<'SH'
 cat "$QUEUES"
 SH
 
-# The machine running the tests has its own fingerprint reader, or none, and its
-# own PAM stack: both answer from the test. When called with --usb-device, run
-# the real script so USB reader matching is tested end to end.
-PLATFORM_FINGERPRINT="$TMPDIR/platform-fingerprint"
-PAM_LOCK_FINGERPRINT="$TMPDIR/omarchy-lock-fingerprint"
 X86_ARCH="$TMPDIR/x86-arch"
 touch "$X86_ARCH"
-cat >"$stub_bin/omarchy-hw-fingerprint" <<SH
-#!/bin/bash
-if [[ \${1:-} == "--usb-device" ]]; then
-  exec "$ROOT/bin/omarchy-hw-fingerprint" "\$@"
-fi
-[[ -e \$PLATFORM_FINGERPRINT ]]
-SH
 cat >"$stub_bin/omarchy-hw-x86" <<'SH'
 #!/bin/bash
 [[ -e $X86_ARCH ]]
@@ -75,10 +63,9 @@ for arg in "$@"; do
 done
 exec /usr/bin/flock "${args[@]}"
 SH
-export PLATFORM_FINGERPRINT X86_ARCH FLOCK_LOG CUPS_TEST_LOCK
-export OMARCHY_PAM_LOCK_FINGERPRINT="$PAM_LOCK_FINGERPRINT"
+export X86_ARCH FLOCK_LOG CUPS_TEST_LOCK
 
-chmod +x "$stub_bin/pacman" "$stub_bin/lpstat" "$stub_bin/omarchy-hw-fingerprint" "$stub_bin/omarchy-hw-x86" "$stub_bin/uwsm-app" "$stub_bin/flock"
+chmod +x "$stub_bin/pacman" "$stub_bin/lpstat" "$stub_bin/omarchy-hw-x86" "$stub_bin/uwsm-app" "$stub_bin/flock"
 
 # make_device <name> <vendor> <product> <manufacturer> <product-name> <serial>
 #   then interfaces as "class/sub/proto:driver[:interface-name]" (driver - for none)
@@ -138,7 +125,7 @@ problems=$(jq -r '
 [[ -z $problems ]] || fail "every device guide has a title, summary and steps, and only https links" "$problems"
 pass "every device guide has a title, summary and steps, and only https links"
 
-roles_without_guide=$(for role in printer scanner camera iphone smartcard serial displaylink fingerprint unknown; do
+roles_without_guide=$(for role in printer scanner camera iphone smartcard serial displaylink unknown; do
   jq -e --arg role "$role" 'has($role)' "$catalog" >/dev/null || echo "$role"
 done)
 [[ -z $roles_without_guide ]] || fail "every role the detector reports has a general guide" "$roles_without_guide"
@@ -208,13 +195,13 @@ make_device 1-12 08e6 3437 Gemalto "Card Reader" "" "0b/00/00:-"
 make_device 1-13 17e9 6000 DisplayLink Dock S8 "ff/00/00:-" "ff/00/00:-"
 [[ $(device_json 1-13 | jq -c .roles) == '["displaylink"]' ]] || fail "a DisplayLink dock is a DisplayLink device"
 make_device 1-14 27c6 538d Goodix "" "" "ff/00/00:-"
-[[ $(device_json 1-14 | jq -c .roles) == '["fingerprint"]' ]] || fail "a Goodix reader is a fingerprint reader, not a device without a driver"
+[[ -z $(device_json 1-14) ]] || fail "a Goodix fingerprint reader is skipped, not reported as a device without a driver" "$(device_json 1-14)"
 make_device 1-29 04f3 0c4b "" "ELAN:ARM-M4" "" "ff/00/00:-"
-[[ $(device_json 1-29 | jq -c .roles) == '["fingerprint"]' ]] || fail "an Elan match-on-chip reader is a fingerprint reader"
+[[ -z $(device_json 1-29) ]] || fail "an Elan match-on-chip fingerprint reader is skipped" "$(device_json 1-29)"
 make_device 1-30 10a5 9800 "" "FPC Sensor Controller" "" "ff/00/00:-"
-[[ $(device_json 1-30 | jq -c .roles) == '["fingerprint"]' ]] || fail "a Fingerprint Cards reader is a fingerprint reader"
+[[ -z $(device_json 1-30) ]] || fail "a Fingerprint Cards reader is skipped" "$(device_json 1-30)"
 make_device 1-27 2808 1234 FocalTech "FT9365 ESS" "" "ff/00/00:-"
-[[ $(device_json 1-27 | jq -c .roles) == '["fingerprint"]' ]] || fail "FocalTech readers get the fingerprint guide"
+[[ -z $(device_json 1-27) ]] || fail "a FocalTech fingerprint reader is skipped" "$(device_json 1-27)"
 make_device 1-15 04b8 0142 EPSON "Perfection V600" S9 "ff/ff/ff:-"
 [[ $(device_json 1-15 | jq -c .guides) == '["scanner.04b8"]' ]] || fail "a standalone Epson scanner gets the Epson scanner guide"
 make_device 1-16 abcd 1234 Acme Widget S10 "ff/00/00:-"
@@ -223,7 +210,7 @@ widget=$(device_json 1-16)
 make_device 1-17 abcd 5678 Acme Gadget S11 "ff/00/00:usbfs"
 [[ $(device_json 1-17 | jq -c .roles) == '["unknown"]' ]] ||
   fail "an app holding a device through usbfs is not a kernel driver"
-pass "phones, cameras, serial boards, smart cards, docks, fingerprint readers, scanners and driverless devices get their guides"
+pass "phones, cameras, serial boards, smart cards, docks, scanners and driverless devices get their guides while USB fingerprint readers are skipped"
 
 make_device 1-18 2109 0103 VIA "USB Billboard Device" S12 "11/00/00:-"
 make_device 1-19 18d1 4ee7 Google Pixel S13 "ff/42/01:-"
@@ -284,33 +271,13 @@ grep -Fxq $'EPSON L380 Series\t04b8:1120' <<<"$menu_rows" || fail "the devices m
 grep -Fq "Logitech" <<<"$menu_rows" && fail "the devices menu leaves out what works"
 pass "the devices menu lists connected devices that still need something"
 
-# A reader the platform drives without USB is found by the full scan and listed
-# under Setup > Devices > Other (never announced, since first-run owns
-# fingerprint invitations), unless a USB reader already stands for it.
-platform_menu() {
-  PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
-    OMARCHY_USB_DEVICES_PATH="$1" OMARCHY_DEVICE_CATALOG="$catalog" \
-    "$ROOT/bin/omarchy-device-detect" --menu
-}
-platform_other() {
-  PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
-    OMARCHY_USB_DEVICES_PATH="$1" OMARCHY_DEVICE_CATALOG="$catalog" \
-    "$ROOT/bin/omarchy-device-detect" --menu-other
-}
-mkdir -p "$TMPDIR/no-usb"
-touch "$PLATFORM_FINGERPRINT"
-[[ $(platform_other "$TMPDIR/no-usb") == $'Fingerprint reader\tplatform:fingerprint' ]] ||
-  fail "a platform fingerprint reader that is not set up is listed under Other" "$(platform_other "$TMPDIR/no-usb")"
-[[ -z $(platform_menu "$TMPDIR/no-usb") ]] || fail "a platform fingerprint reader is not announced in the main menu"
-[[ $(platform_other "$sys" | grep -c "Fingerprint reader") == 0 ]] ||
-  fail "a USB fingerprint reader is not listed twice" "$(platform_other "$sys")"
-touch "$PAM_LOCK_FINGERPRINT"
-[[ -z $(platform_other "$TMPDIR/no-usb") ]] || fail "a platform fingerprint reader in use is not listed"
-rm -f "$PAM_LOCK_FINGERPRINT"
-[[ -z $(detect "$sys/1-1" | jq -r 'select(.key == "platform:fingerprint")') ]] ||
-  fail "checking one device does not add the platform reader"
-rm "$PLATFORM_FINGERPRINT"
-pass "a platform fingerprint reader is listed under Other until fingerprint login is set up"
+# Driverless/unknown devices are listed under Setup > Devices > Other and never
+# announced in the main menu.
+other_rows=$(detect --menu-other)
+grep -Fxq $'Acme Widget\tabcd:1234' <<<"$other_rows" ||
+  fail "an unknown device is listed under Other" "$other_rows"
+grep -Fq "Acme Widget" <<<"$menu_rows" && fail "an unknown device is not listed in the main menu"
+pass "driverless devices are listed under Other rather than the main menu"
 
 all=$(detect)
 [[ $(grep -c . <<<"$all") == "$(jq -s 'length' <<<"$all")" ]] || fail "without arguments, every device prints one JSON line"
@@ -425,14 +392,13 @@ pass "a device that is already set up is not announced, at login or when plugged
 mv "$sys" "$TMPDIR/sys-epson"
 mkdir -p "$sys"
 cp -r "$TMPDIR/sys-all/1-16" "$sys/"
-touch "$PLATFORM_FINGERPRINT"
+cp -r "$TMPDIR/sys-all/1-14" "$sys/"
 rm -f "$state"/recent-*
 run_watch
-rm "$PLATFORM_FINGERPRINT"
 rm -rf "$sys"
 mv "$TMPDIR/sys-epson" "$sys"
-[[ ! -s $NOTIFY_LOG ]] || fail "unknown devices and fingerprint readers are never announced" "$(cat "$NOTIFY_LOG")"
-pass "unknown devices and fingerprint readers are never announced"
+[[ ! -s $NOTIFY_LOG ]] || fail "unknown devices and USB fingerprint readers are never announced" "$(cat "$NOTIFY_LOG")"
+pass "unknown devices and USB fingerprint readers are never announced"
 
 # The guide itself, with gum answering for the user: it names the device, numbers
 # each guide's steps, lists every option it can install, and offers both halves
@@ -1279,39 +1245,9 @@ env -u OMARCHY_PATH PATH="$stub_bin:$PATH" OMARCHY_USB_DEVICES_PATH="$TMPDIR/no-
   fail "with OMARCHY_PATH unset, device-detect must not fall back to BASH_SOURCE"
 pass "device scripts resolve helpers and catalog strictly through OMARCHY_PATH"
 
-# A built-in platform fingerprint reader shows Built-in (never USB) in both the
-# header and multi-device picker, and opens Omarchy's GUI fingerprint setup
-# (omarchy-security-fingerprint) directly instead of going through Install.
-OPEN_LOG="$TMPDIR/open-log"
-cat >"$stub_bin/uwsm-app" <<'SH'
-#!/bin/bash
-[[ -n ${OPEN_LOG:-} ]] && printf '%s\n' "$*" >>"$OPEN_LOG"
-exit 0
-SH
-chmod +x "$stub_bin/uwsm-app"
-touch "$PLATFORM_FINGERPRINT" "$GUM_CONFIRM"
-: >"$GUM_LOG"
-: >"$OPEN_LOG"
-printf '%s\n' "Open Fingerprint setup" >"$GUM_ANSWERS"
-fp_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
-  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
-  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
-  OPEN_LOG="$OPEN_LOG" \
-  OMARCHY_USB_DEVICES_PATH="$TMPDIR/no-usb" OMARCHY_DEVICE_CATALOG="$catalog" \
-    "$ROOT/bin/omarchy-setup-device" platform:fingerprint 2>&1)
-for _ in $(seq 1 20); do [[ -s $OPEN_LOG ]] && break; sleep 0.05; done
-grep -Fxq "Built-in" <<<"$fp_out" ||
-  fail "platform fingerprint reader header says Built-in" "$fp_out"
-grep -q '^USB ' <<<"$fp_out" &&
-  fail "platform fingerprint reader header must not say USB" "$fp_out"
-grep -Fxq "Open Fingerprint setup" "$GUM_LOG" ||
-  fail "fingerprint guide offers Open Fingerprint setup" "$(cat "$GUM_LOG")"
-grep -Fxq "Install and set up" "$GUM_LOG" &&
-  fail "fingerprint guide does not offer redundant Install and set up" "$(cat "$GUM_LOG")"
-grep -Fxq -- "-- bash -c omarchy-security-fingerprint" "$OPEN_LOG" ||
-  fail "Open Fingerprint setup launches omarchy-security-fingerprint" "$(cat "$OPEN_LOG")"
-
 # Run-only guides (like serial) show Ready to run: and skipping prints no Done.
+mkdir -p "$TMPDIR/no-usb"
+touch "$GUM_CONFIRM"
 : >"$GUM_LOG"
 : >"$QUEUES"
 : >"$INSTALLED"
@@ -1336,14 +1272,4 @@ grep -Fq "Ready to run:" <<<"$serial_run_out" ||
 grep -Fq "Ready to install:" <<<"$serial_run_out" &&
   fail "run-only setup must not print Ready to install:" "$serial_run_out"
 touch "$GUM_CONFIRM"
-
-: >"$GUM_LOG"
-printf '%s\n' "2. Fingerprint reader  (Built-in)" >"$GUM_ANSWERS"
-PATH="$stub_bin:$ROOT/bin:$PATH" \
-  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
-  OMARCHY_USB_DEVICES_PATH="$nomfg_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
-    "$ROOT/bin/omarchy-setup-device" >/dev/null 2>&1
-grep -Fxq "2. Fingerprint reader  (Built-in)" "$GUM_LOG" ||
-  fail "multi-device picker shows (Built-in) for platform reader" "$(cat "$GUM_LOG")"
-rm -f "$PLATFORM_FINGERPRINT"
-pass "platform fingerprint reader shows Built-in and opens Omarchy's GUI fingerprint setup"
+pass "run-only setup prints Ready to run: and skipping prints no Done."

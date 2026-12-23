@@ -152,10 +152,9 @@ roles_of() {
     return 0
   fi
 
-  # Share USB fingerprint reader detection with omarchy-hw-fingerprint so
-  # vendor IDs and product-name rules have one source of truth.
+  # USB fingerprint readers are handled by Setup > Security > Fingerprint.
+  # Skip them here so they are not reported as devices without a driver.
   if omarchy-hw-fingerprint --usb-device "$dev" 2>/dev/null; then
-    echo fingerprint
     return 0
   fi
 
@@ -206,9 +205,6 @@ check_passes() {
     done <<<"$queues"
     return 1
     ;;
-  # Match install/user/first-run/setup-fingerprint.hook: the lock PAM file is
-  # the last thing omarchy-security-fingerprint writes on success.
-  fingerprint-enabled) [[ -f ${OMARCHY_PAM_LOCK_FINGERPRINT:-/etc/pam.d/omarchy-lock-fingerprint} ]] ;;
   group:*) id -nG | tr ' ' '\n' | grep -qx -- "${check#group:}" ;;
   unit:*) systemctl is-enabled --quiet -- "${check#unit:}" 2>/dev/null ;;
   *) return 1 ;;
@@ -315,22 +311,11 @@ elif [[ ${1:-} == "--menu-other" ]]; then
   shift
 fi
 
-full_scan=1
 if (($#)); then
   devices=("$@")
-  full_scan=0
 else
   devices=("$usb_devices_path"/*)
 fi
-
-# platform_device <key> <name> <guide>: hardware on no bus this script reads.
-platform_device() {
-  local ready=true dismissed=false
-  guide_ready "$3" "" || ready=false
-  device_dismissed "$1" && dismissed=true
-  jq -cn --arg key "$1" --arg name "$2" --arg guide "$3" --argjson ready "$ready" --argjson dismissed "$dismissed" \
-    '{id: "", key: $key, name: $name, path: "", roles: ["fingerprint"], guides: [$guide], ready: $ready, dismissed: $dismissed}'
-}
 
 found=$(
   for dev in "${devices[@]}"; do
@@ -341,31 +326,19 @@ found=$(
   done
 )
 
-# A fingerprint reader the platform drives without USB (see
-# omarchy-hw-fingerprint) is found only by a full scan, and only when no USB
-# reader already stood for it. Platform readers are never announced here:
-# first-run/omarchy-mac own fingerprint invitations, and Setup > Devices > Other
-# lists the reader until configured.
-if ((full_scan)) && ! jq -e 'select(.roles | index("fingerprint"))' <<<"$found" >/dev/null 2>&1; then
-  if OMARCHY_USB_DEVICES_PATH="$usb_devices_path" omarchy-hw-fingerprint 2>/dev/null; then
-    found+=${found:+$'\n'}$(platform_device platform:fingerprint "Fingerprint reader" fingerprint)
-  fi
-fi
-
 [[ -n $found ]] || exit 0
 
 # A device is announced, and listed among those to set up, unless every guide it
-# has says "announce": false (fingerprint readers, driverless/unknown devices)
-# or the user chose "Don't remind me" for this device.
+# has says "announce": false (driverless/unknown devices) or the user chose
+# "Don't remind me" for this device.
 found=$(jq -c --slurpfile catalog "$catalog" \
   '. + {announce: ((.dismissed | not) and (.guides | any(. as $g | $catalog[0][$g].announce != false)))}' <<<"$found")
 
-# The target is the device's USB id, or its key when it has none (a platform
-# fingerprint reader): both are what omarchy-setup-device takes, and neither can
-# collide with the fixed rows of a submenu.
+# The target is the device's USB id, which omarchy-setup-device takes and which
+# cannot collide with the fixed rows of a submenu.
 case $menu in
-1) jq -r 'select((.ready | not) and (.dismissed | not) and .announce) | [.name, (if .id == "" then .key else .id end)] | @tsv' <<<"$found" ;;
-2) jq -r 'select((.ready | not) and ((.announce | not) or .dismissed)) | [.name, (if .id == "" then .key else .id end)] | @tsv' <<<"$found" ;;
+1) jq -r 'select((.ready | not) and (.dismissed | not) and .announce) | [.name, .id] | @tsv' <<<"$found" ;;
+2) jq -r 'select((.ready | not) and ((.announce | not) or .dismissed)) | [.name, .id] | @tsv' <<<"$found" ;;
 *) printf '%s\n' "$found" ;;
 esac
 

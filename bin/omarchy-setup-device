@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Show how to get a connected device working, and offer to install what it needs
-# omarchy:args=[printer|scanner|camera|iphone|smartcard|serial|displaylink|fingerprint|<vendor:product>]
+# omarchy:args=[printer|scanner|camera|iphone|smartcard|serial|displaylink|<vendor:product>]
 # omarchy:examples=omarchy setup device | omarchy setup device printer | omarchy setup device 04b8:1120
 
 # Omarchy ships no drivers for this: every guide in devices.json lists options
@@ -24,8 +24,8 @@ dismissed_file() {
   printf '%s/dismissed-%s' "$state_dir" "$(device_hash "$1")"
 }
 
-if [[ -n $target && ! $target =~ ^[a-z]+$ && ! $target =~ ^[0-9a-f]{4}:[0-9a-f]{4}(:.*)?$ && ! $target =~ ^platform:[a-z]+$ ]]; then
-  echo "Usage: omarchy-setup-device [<role>|<vendor:product>|platform:<name>]" >&2
+if [[ -n $target && ! $target =~ ^[a-z]+$ && ! $target =~ ^[0-9a-f]{4}:[0-9a-f]{4}(:.*)?$ ]]; then
+  echo "Usage: omarchy-setup-device [<role>|<vendor:product>]" >&2
   exit 1
 fi
 
@@ -513,11 +513,7 @@ show_device() {
   serial=$(jq -r '.key | split(":")[2:] | join(":")' <<<"$device")
   mapfile -t guides < <(jq -r '.guides[]' <<<"$device")
 
-  if [[ -n $id ]]; then
-    gum style --border rounded --padding "0 2" --bold "$name" "USB $id${serial:+, serial $serial}"
-  else
-    gum style --border rounded --padding "0 2" --bold "$name" "Built-in"
-  fi
+  gum style --border rounded --padding "0 2" --bold "$name" "USB $id${serial:+, serial $serial}"
   show_guides "$device" "$id" "${guides[@]}"
 }
 
@@ -573,7 +569,7 @@ fi
 # Numbered, so two printers of the same model are still two rows.
 labels=()
 for i in "${!devices[@]}"; do
-  labels+=("$((i + 1)). $(jq -r '"\(.name)  (\(if .id == "" then "Built-in" else .key end))"' <<<"${devices[$i]}")")
+  labels+=("$((i + 1)). $(jq -r '"\(.name)  (\(.key))"' <<<"${devices[$i]}")")
 done
 choice=$(gum choose --header "Which device?" "${labels[@]}") || exit 0
 if [[ $choice =~ ^([0-9]+)\. ]]; then

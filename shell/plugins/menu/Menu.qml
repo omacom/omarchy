@@ -381,7 +381,7 @@ Item {
       actionFor: function(value) { return "omarchy-kernel set " + Util.shellQuote(value) }
     },
     // Connected devices that still need software, by the name they report;
-    // the value is the USB id or platform: key omarchy-setup-device takes.
+    // the value is the USB id omarchy-setup-device takes.
     "devices": {
       script: "omarchy-device-detect --menu 2>/dev/null",
       icon: "\udb81\udd53",
@@ -389,8 +389,8 @@ Item {
       leading: true,
       actionFor: function(value) { return "omarchy-launch-floating-terminal-with-presentation " + Util.shellQuote("omarchy-setup-device " + Util.shellQuote(value)) }
     },
-    // Connected devices whose guides stay quiet on login (fingerprint readers
-    // and driverless/unknown devices), under Setup > Devices > Other.
+    // Connected devices whose guides stay quiet on login (driverless/unknown
+    // devices and dismissed devices), under Setup > Devices > Other.
     "devices-other": {
       script: "omarchy-device-detect --menu-other 2>/dev/null",
       icon: "\udb81\udd53",
