@@ -1,6 +1,6 @@
 import QtQuick
-import Quickshell
 import Quickshell.Io
+import Quickshell.Networking
 import qs.Commons
 import qs.Ui
 import "Model.js" as Model
@@ -40,6 +40,16 @@ BarWidget {
     if (panelLoader.item && panelLoader.item.refresh) panelLoader.item.refresh()
   }
 
+  // The timer stops during suspend, so after a wake the label kept the time
+  // from before it for up to a minute. Resyncing re-reads the time and arms
+  // its next tick from now, and onDateChanged below puts the result on the
+  // label. Unlike refresh() this leaves a month the user is browsing in the
+  // calendar where it is.
+  function resync() {
+    clock.resync()
+    if (panelLoader.item && panelLoader.item.resync) panelLoader.item.resync()
+  }
+
   function cycleFormat() {
     var current = String(configuredFormat)
     var next = Model.nextClockFormat(formatRing, current)
@@ -56,8 +66,16 @@ BarWidget {
       root.bar.shell.updateEntryInline(root.moduleName, entry)
   }
 
+  // Day and month names follow the Omarchy language, not the system locale,
+  // which only catches up at the next login.
+  readonly property var formatLocale: Qt.locale(I18n.formatLocale)
+
+  // The ISO week goes in as a literal, so its digits are localized here the
+  // way Qt localizes the rest of the format.
   function formatted(date) {
-    return Qt.formatDateTime(date, activeFormat.replace(/ww/g, Model.isoWeekLiteral(date.getFullYear(), date.getMonth(), date.getDate())))
+    var week = Model.isoWeekLiteral(date.getFullYear(), date.getMonth(), date.getDate())
+    week = week.split("").map(function(digit) { return I18n.formatNumber(digit) }).join("")
+    return date.toLocaleString(root.formatLocale, activeFormat.replace(/ww/g, week))
   }
 
   // ---- Calendar popup. Shape contract for shell.summon/hide/toggle
@@ -113,9 +131,9 @@ BarWidget {
   onBarChanged: injectPanel()
   onSettingsChanged: injectPanel()
 
-  SystemClock {
+  WallClock {
     id: clock
-    precision: root.showsSeconds ? SystemClock.Seconds : SystemClock.Minutes
+    step: root.showsSeconds ? 1000 : 60000
     onDateChanged: root.displayDate = date
   }
 
@@ -130,10 +148,34 @@ BarWidget {
     }
   }
 
+  // Check once after the network settles, including a wake that kept its
+  // connection. Only the clock that owns IPC checks on multi-monitor setups.
+  readonly property string onlineDevices: Networking.connectivity === NetworkConnectivity.Full
+    ? Networking.devices.values.filter(device => device.connected).map(device => device.name).join(",")
+    : ""
+  onOnlineDevicesChanged: timezoneDelay.restart()
+
+  Timer {
+    id: timezoneDelay
+    interval: 5000
+    running: true
+    onTriggered: if (clockIpc.enabled && root.onlineDevices) timezoneCheck.running = true
+  }
+
+  Process {
+    id: timezoneCheck
+    command: ["omarchy-network-suggest-timezone"]
+  }
+
   ShellIpc {
+    id: clockIpc
     target: "omarchy.clock"
 
     function refresh(): void { root.broadcast("refresh") }
+    function resync(): void {
+      root.broadcast("resync")
+      timezoneDelay.restart()
+    }
     function cycleFormat(): void { root.cycleFormat() }
     function toggleWeekStart(): void { root.toggleWeekStart() }
     function open(): void { root.open() }
@@ -153,7 +195,10 @@ BarWidget {
     fixedHeight: root.vertical ? root.verticalLines.length * Style.bar.iconSlot : -1
     horizontalMargin: 8.75
     verticalPadding: 8.75
-    tooltipText: "Right-click to toggle format"
+    tooltipText: I18n.t("clock.toggleFormat")
+    // The clock is text to read, not an icon to press, so a click never
+    // shrinks it; the format it cycles to, or the panel it opens, is feedback.
+    pressFeedbackButtons: Qt.NoButton
 
     onPressed: function(b) {
       if (b === Qt.RightButton) root.cycleFormat()
