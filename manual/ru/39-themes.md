@@ -78,8 +78,8 @@ _Vantablack_
  ![ristretto](../themes/ristretto/preview.png)
 _Ristretto_
 
- ![retro-82](../themes/retro-82/preview.png)
-_Retro 82_
+ ![afterglow](../themes/afterglow/preview.png)
+_Afterglow_
 
  ![flexoki-light](../themes/flexoki-light/preview.png)
 _Flexoki Light_
