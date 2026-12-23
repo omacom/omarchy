@@ -364,7 +364,16 @@ Item {
                 width: root.iconSize
                 height: root.iconSize
                 sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
-                source: root.appLibrary ? root.appLibrary.iconSource(cell.modelData.icon) : ""
+                property bool usingFallback: false
+                readonly property string primarySource: root.appLibrary ? root.appLibrary.iconSource(cell.modelData.icon) : ""
+                readonly property string fallbackSource: root.appLibrary && typeof root.appLibrary.iconFallbackSource === "function" ? root.appLibrary.iconFallbackSource(cell.modelData.icon) : ""
+                source: usingFallback ? fallbackSource : primarySource
+                onPrimarySourceChanged: usingFallback = false
+                onFallbackSourceChanged: {
+                  if (fallbackSource.length === 0) usingFallback = false
+                  else if (status === Image.Error && !usingFallback) usingFallback = true
+                }
+                onStatusChanged: if (status === Image.Error && !usingFallback && fallbackSource.length > 0) usingFallback = true
                 fillMode: Image.PreserveAspectFit
                 // Loaded with the cell, from Qt's image cache after the first
                 // open, so icons do not pop in after the grid has appeared.
@@ -480,7 +489,16 @@ Item {
       width: root.iconSize
       height: root.iconSize
       sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
-      source: root.dragEntry && root.appLibrary ? root.appLibrary.iconSource(root.dragEntry.icon) : ""
+      property bool usingFallback: false
+      readonly property string primarySource: root.dragEntry && root.appLibrary ? root.appLibrary.iconSource(root.dragEntry.icon) : ""
+      readonly property string fallbackSource: root.dragEntry && root.appLibrary && typeof root.appLibrary.iconFallbackSource === "function" ? root.appLibrary.iconFallbackSource(root.dragEntry.icon) : ""
+      source: usingFallback ? fallbackSource : primarySource
+      onPrimarySourceChanged: usingFallback = false
+      onFallbackSourceChanged: {
+        if (fallbackSource.length === 0) usingFallback = false
+        else if (status === Image.Error && !usingFallback) usingFallback = true
+      }
+      onStatusChanged: if (status === Image.Error && !usingFallback && fallbackSource.length > 0) usingFallback = true
       fillMode: Image.PreserveAspectFit
       smooth: true
       mipmap: true
