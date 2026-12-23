@@ -49,12 +49,19 @@ Item {
   }
   property string currentPrompt: ""
   property string currentSupplementary: ""
+  property bool supplementaryIsError: false
   property bool responseRequired: false
   property bool responseVisible: false
   property bool failed: false
   property bool errorFlash: false
+  // Stays true while a fingerprint mismatch shakes the card without dropping
+  // out of fingerprintMode into the password field.
+  property bool fingerprintMismatch: false
+  property bool fingerprintFeedbackVisible: false
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
   property bool fingerprintConfigured: false
+  property int fingerprintMaxTries: 3
+  property int fingerprintFailedAttempts: 0
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
@@ -115,6 +122,7 @@ Item {
 
   function loadPamConfig(raw) {
     fingerprintConfigured = PolkitModel.fingerprintConfiguredFromPamConfig(raw)
+    fingerprintMaxTries = PolkitModel.fingerprintMaxTriesFromPamConfig(raw)
   }
 
   function refreshLidState() {
@@ -136,10 +144,15 @@ Item {
     clearRequester()
     currentPrompt = ""
     currentSupplementary = ""
+    supplementaryIsError = false
     responseRequired = false
     responseVisible = false
     failed = false
     errorFlash = false
+    fingerprintMismatch = false
+    fingerprintFeedbackVisible = false
+    fingerprintFailedAttempts = 0
+    fingerprintFeedbackTimer.stop()
     submitted = false
     hideCancel()
     passwordInput.text = ""
@@ -152,6 +165,7 @@ Item {
     currentMessage = String(flow.message || "")
     currentPrompt = String(flow.inputPrompt || "")
     currentSupplementary = String(flow.supplementaryMessage || "")
+    supplementaryIsError = !!flow.supplementaryIsError
     responseRequired = !!flow.isResponseRequired
     responseVisible = !!flow.responseVisible
     failed = !!flow.failed
@@ -296,11 +310,39 @@ Item {
     Qt.callLater(refocus)
   }
 
+  function triggerFingerprintMismatch() {
+    fingerprintMismatch = true
+    fingerprintFeedbackVisible = true
+    fingerprintFailedAttempts += 1
+    fingerprintFeedbackTimer.restart()
+    shakeAnimation.restart()
+  }
+
+  function handleSupplementaryMessage() {
+    if (!fingerprintMode || currentSupplementary === "") return
+    if (supplementaryIsError) {
+      triggerFingerprintMismatch()
+    } else {
+      fingerprintFeedbackVisible = true
+      fingerprintFeedbackTimer.restart()
+    }
+  }
+
   Timer {
     id: errorTimer
     interval: 1200
     repeat: false
     onTriggered: root.errorFlash = false
+  }
+
+  Timer {
+    id: fingerprintFeedbackTimer
+    interval: 1200
+    repeat: false
+    onTriggered: {
+      root.fingerprintMismatch = false
+      root.fingerprintFeedbackVisible = false
+    }
   }
 
   SequentialAnimation {
@@ -396,7 +438,10 @@ Item {
 
     function onInputPromptChanged() { root.syncFromFlow() }
     function onResponseVisibleChanged() { root.syncFromFlow() }
-    function onSupplementaryMessageChanged() { root.syncFromFlow() }
+    function onSupplementaryMessageChanged() {
+      root.syncFromFlow()
+      root.handleSupplementaryMessage()
+    }
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {
