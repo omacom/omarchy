@@ -15,6 +15,9 @@ mkdir -p "$stub_bin"
 cat >"$stub_bin/gio" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$TEST_GIO_LOG"
+case ${2:-} in
+  *does-not-exist* | *bad.example*) exit 1 ;;
+esac
 SH
 chmod +x "$stub_bin/gio"
 
@@ -67,6 +70,35 @@ set -e
 (( flatpak_status != 0 )) || fail "flatpak xdg-open falls through to /usr/bin/xdg-open"
 [[ ! -s $gio_log ]] || fail "flatpak xdg-open does not call gio" "$(cat "$gio_log")"
 pass "flatpak xdg-open falls through to /usr/bin/xdg-open"
+
+# gio reports 1 for missing files; the wrapper translates that to xdg-open's
+# documented status 2, while other gio failures keep their status.
+set +e
+env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \
+  "$wrapper" "$test_tmp/does-not-exist.txt" >/dev/null 2>&1
+missing_status=$?
+env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \
+  "$wrapper" "file://$test_tmp/does-not-exist.txt" >/dev/null 2>&1
+missing_url_status=$?
+env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \
+  "$wrapper" "https://bad.example/" >/dev/null 2>&1
+bad_url_status=$?
+set -e
+(( missing_status == 2 )) || fail "missing file returns xdg-open status 2" "status=$missing_status"
+(( missing_url_status == 2 )) || fail "missing file:// URL returns xdg-open status 2" "status=$missing_url_status"
+(( bad_url_status == 1 )) || fail "gio URL failures keep their status" "status=$bad_url_status"
+pass "missing files return status 2 and other gio failures keep their status"
+
+# Wrappers installed by the earlier version of this script are refreshed.
+printf '#!/bin/bash\n  exec gio open "$1"\n' >"$wrapper"
+OMARCHY_XDG_OPEN_WRAPPER="$wrapper" bash -euo pipefail -c "source '$ROOT/install/config/xdg-open.sh'"
+set +e
+env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \
+  "$wrapper" "$test_tmp/does-not-exist.txt" >/dev/null 2>&1
+refreshed_status=$?
+set -e
+(( refreshed_status == 2 )) || fail "earlier Omarchy wrapper is refreshed" "status=$refreshed_status"
+pass "earlier Omarchy wrappers are refreshed"
 
 # Existing custom wrappers are preserved untouched.
 printf '#!/bin/bash\necho custom\n' >"$wrapper"
