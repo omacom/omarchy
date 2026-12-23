@@ -6,15 +6,16 @@
 set -euo pipefail
 
 RULE_FILE="/etc/udev/rules.d/80-uinput.rules"
+current_user=$(id -un)
 
 if ! getent group input >/dev/null; then
   echo "omarchy-dev-install-ydoo: input group does not exist" >&2
   exit 1
 fi
 
-if ! id -nG "$USER" | tr ' ' '\n' | grep -x input >/dev/null; then
-  echo "Adding $USER to the input group. You may need to log out and back in before this applies."
-  pkexec usermod -aG input "$USER"
+if ! id -nG "$current_user" | tr ' ' '\n' | grep -x input >/dev/null; then
+  echo "Adding $current_user to the input group. You may need to log out and back in before this applies."
+  pkexec usermod -aG input "$current_user"
 fi
 
 if omarchy-cmd-missing ydotool || omarchy-pkg-missing ydotool; then
