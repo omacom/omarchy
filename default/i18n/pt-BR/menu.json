@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Celular"
+  },
+  "appearance.background.choose": {
+    "label": "Escolher"
+  },
+  "appearance.background.loops": {
+    "label": "Loops",
+    "title": "Loops de Fundo"
+  },
+  "appearance.background.loops.on": {
+    "label": "Ligado"
+  },
+  "appearance.background.loops.off": {
+    "label": "Desligado"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automático"
+  },
+  "appearance.background.intros": {
+    "label": "Intros",
+    "title": "Intros de Fundo"
+  },
+  "appearance.background.intros.on": {
+    "label": "Ligado"
+  },
+  "appearance.background.intros.off": {
+    "label": "Desligado"
   }
 }

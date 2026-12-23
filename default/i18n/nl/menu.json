@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Telefoon"
+  },
+  "appearance.background.choose": {
+    "label": "Kiezen"
+  },
+  "appearance.background.loops": {
+    "label": "Lussen",
+    "title": "Achtergrondlussen"
+  },
+  "appearance.background.loops.on": {
+    "label": "Aan"
+  },
+  "appearance.background.loops.off": {
+    "label": "Uit"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automatisch"
+  },
+  "appearance.background.intros": {
+    "label": "Intro's",
+    "title": "Achtergrondintro's"
+  },
+  "appearance.background.intros.on": {
+    "label": "Aan"
+  },
+  "appearance.background.intros.off": {
+    "label": "Uit"
   }
 }

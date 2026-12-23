@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Τηλέφωνο"
+  },
+  "appearance.background.choose": {
+    "label": "Επιλογή"
+  },
+  "appearance.background.loops": {
+    "label": "Βρόχοι",
+    "title": "Βρόχοι φόντου"
+  },
+  "appearance.background.loops.on": {
+    "label": "Ενεργό"
+  },
+  "appearance.background.loops.off": {
+    "label": "Ανενεργό"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Αυτόματο"
+  },
+  "appearance.background.intros": {
+    "label": "Εισαγωγικά",
+    "title": "Εισαγωγικά φόντου"
+  },
+  "appearance.background.intros.on": {
+    "label": "Ενεργό"
+  },
+  "appearance.background.intros.off": {
+    "label": "Ανενεργό"
   }
 }

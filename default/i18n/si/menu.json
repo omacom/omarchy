@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "තෝරන්න"
+  },
+  "appearance.background.loops": {
+    "label": "ලූප",
+    "title": "පසුබිම් ලූප"
+  },
+  "appearance.background.loops.on": {
+    "label": "සක්‍රියයි"
+  },
+  "appearance.background.loops.off": {
+    "label": "අක්‍රියයි"
+  },
+  "appearance.background.loops.auto": {
+    "label": "ස්වයංක්‍රීය"
+  },
+  "appearance.background.intros": {
+    "label": "ඇරඹුම්",
+    "title": "පසුබිම් ඇරඹුම්"
+  },
+  "appearance.background.intros.on": {
+    "label": "සක්‍රියයි"
+  },
+  "appearance.background.intros.off": {
+    "label": "අක්‍රියයි"
   }
 }

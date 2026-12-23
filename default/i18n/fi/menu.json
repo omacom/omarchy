@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Puhelin"
+  },
+  "appearance.background.choose": {
+    "label": "Valitse"
+  },
+  "appearance.background.loops": {
+    "label": "Toistot",
+    "title": "Taustan toistot"
+  },
+  "appearance.background.loops.on": {
+    "label": "Päällä"
+  },
+  "appearance.background.loops.off": {
+    "label": "Pois"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automaattinen"
+  },
+  "appearance.background.intros": {
+    "label": "Introt",
+    "title": "Taustan introt"
+  },
+  "appearance.background.intros.on": {
+    "label": "Päällä"
+  },
+  "appearance.background.intros.off": {
+    "label": "Pois"
   }
 }

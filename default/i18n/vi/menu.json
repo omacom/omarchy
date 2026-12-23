@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Điện thoại"
+  },
+  "appearance.background.choose": {
+    "label": "Chọn"
+  },
+  "appearance.background.loops": {
+    "label": "Lặp lại",
+    "title": "Nền lặp lại"
+  },
+  "appearance.background.loops.on": {
+    "label": "Bật"
+  },
+  "appearance.background.loops.off": {
+    "label": "Tắt"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Tự động"
+  },
+  "appearance.background.intros": {
+    "label": "Mở đầu",
+    "title": "Nền mở đầu"
+  },
+  "appearance.background.intros.on": {
+    "label": "Bật"
+  },
+  "appearance.background.intros.off": {
+    "label": "Tắt"
   }
 }

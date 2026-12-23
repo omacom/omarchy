@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "בחר"
+  },
+  "appearance.background.loops": {
+    "label": "לולאות",
+    "title": "לולאות רקע"
+  },
+  "appearance.background.loops.on": {
+    "label": "מופעל"
+  },
+  "appearance.background.loops.off": {
+    "label": "כבוי"
+  },
+  "appearance.background.loops.auto": {
+    "label": "אוטומטי"
+  },
+  "appearance.background.intros": {
+    "label": "פתיחים",
+    "title": "פתיחי רקע"
+  },
+  "appearance.background.intros.on": {
+    "label": "מופעל"
+  },
+  "appearance.background.intros.off": {
+    "label": "כבוי"
   }
 }

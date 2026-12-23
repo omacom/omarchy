@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "เลือก"
+  },
+  "appearance.background.loops": {
+    "label": "ลูป",
+    "title": "ลูปพื้นหลัง"
+  },
+  "appearance.background.loops.on": {
+    "label": "เปิด"
+  },
+  "appearance.background.loops.off": {
+    "label": "ปิด"
+  },
+  "appearance.background.loops.auto": {
+    "label": "อัตโนมัติ"
+  },
+  "appearance.background.intros": {
+    "label": "อินโทร",
+    "title": "อินโทรพื้นหลัง"
+  },
+  "appearance.background.intros.on": {
+    "label": "เปิด"
+  },
+  "appearance.background.intros.off": {
+    "label": "ปิด"
   }
 }

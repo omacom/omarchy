@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Simu"
+  },
+  "appearance.background.choose": {
+    "label": "Chagua"
+  },
+  "appearance.background.loops": {
+    "label": "Vitanzi",
+    "title": "Vitanzi vya Mandharinyuma"
+  },
+  "appearance.background.loops.on": {
+    "label": "Imewashwa"
+  },
+  "appearance.background.loops.off": {
+    "label": "Imezimwa"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Otomatiki"
+  },
+  "appearance.background.intros": {
+    "label": "Matangulizi",
+    "title": "Matangulizi ya Mandharinyuma"
+  },
+  "appearance.background.intros.on": {
+    "label": "Imewashwa"
+  },
+  "appearance.background.intros.off": {
+    "label": "Imezimwa"
   }
 }

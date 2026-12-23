@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Kiválasztás"
+  },
+  "appearance.background.loops": {
+    "label": "Ismétlődés",
+    "title": "Ismétlődő hátterek"
+  },
+  "appearance.background.loops.on": {
+    "label": "Be"
+  },
+  "appearance.background.loops.off": {
+    "label": "Ki"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automatikus"
+  },
+  "appearance.background.intros": {
+    "label": "Bevezetők",
+    "title": "Bevezető hátterek"
+  },
+  "appearance.background.intros.on": {
+    "label": "Be"
+  },
+  "appearance.background.intros.off": {
+    "label": "Ki"
   }
 }

@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Tālrunis"
+  },
+  "appearance.background.choose": {
+    "label": "Izvēlēties"
+  },
+  "appearance.background.loops": {
+    "label": "Cikli",
+    "title": "Fona cikli"
+  },
+  "appearance.background.loops.on": {
+    "label": "Ieslēgts"
+  },
+  "appearance.background.loops.off": {
+    "label": "Izslēgts"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automātiski"
+  },
+  "appearance.background.intros": {
+    "label": "Ievadi",
+    "title": "Fona ievadi"
+  },
+  "appearance.background.intros.on": {
+    "label": "Ieslēgts"
+  },
+  "appearance.background.intros.off": {
+    "label": "Izslēgts"
   }
 }

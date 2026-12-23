@@ -1565,5 +1565,31 @@
   },
   "remove.phone": {
     "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Odaberi"
+  },
+  "appearance.background.loops": {
+    "label": "Petlje",
+    "title": "Pozadinske petlje"
+  },
+  "appearance.background.loops.on": {
+    "label": "Uključeno"
+  },
+  "appearance.background.loops.off": {
+    "label": "Isključeno"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automatski"
+  },
+  "appearance.background.intros": {
+    "label": "Uvodi",
+    "title": "Pozadinski uvodi"
+  },
+  "appearance.background.intros.on": {
+    "label": "Uključeno"
+  },
+  "appearance.background.intros.off": {
+    "label": "Isključeno"
   }
 }
