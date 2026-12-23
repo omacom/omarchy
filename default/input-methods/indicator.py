@@ -247,13 +247,7 @@ def follow(bus, changed, presence):
     changed()
   name = Gio.bus_watch_name_on_connection(bus, BUS, Gio.BusNameWatcherFlags.NONE,
                                           lambda *_: owner(True), lambda *_: owner(False))
-  handles = [name, profile]
-  if hasattr(bus, "signal_subscribe"):
-    handles.append(bus.signal_subscribe(
-      BUS, INTERFACE, "InputMethodGroupsChanged", "/controller", None,
-      Gio.DBusSignalFlags.NONE, lambda *_: changed(),
-    ))
-  return handles
+  return [name, profile]
 
 
 def watch(bus):
