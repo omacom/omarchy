@@ -1741,7 +1741,11 @@ Name=Editor
 Exec=nvim %F
 Terminal=true
 DESKTOP
-XDG_DATA_HOME="$TMP_ROOT/data" PYTHONPATH="$ROOT/default/computer" /usr/bin/python3 - <<'PY'
+# GLib refuses an entry whose program is not installed, so the browser is a stub.
+mkdir -p "$TMP_ROOT/browser-bin"
+printf '#!/bin/sh\n' >"$TMP_ROOT/browser-bin/brave-origin"
+chmod +x "$TMP_ROOT/browser-bin/brave-origin"
+PATH="$TMP_ROOT/browser-bin:$PATH" XDG_DATA_HOME="$TMP_ROOT/data" PYTHONPATH="$ROOT/default/computer" /usr/bin/python3 - <<'PY'
 from unittest.mock import patch
 from omarchy_computer import workspace
 from omarchy_computer.errors import ComputerError
