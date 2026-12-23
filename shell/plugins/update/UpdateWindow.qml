@@ -548,7 +548,8 @@ Item {
         if (st.errors.length) return st.errors[st.errors.length - 1]
         if (isTask && st.note) return st.note
         var packages = Object.keys(st.packages).filter(function(n) { return st.packages[n] === "done" }).length
-        if (!packages) return isTask ? I18n.t("update.alreadyInstalled") : startedAt ? I18n.t("update.maintenanceDone").arg(duration()) : I18n.t("update.done")
+        // A web app install adds no package: the launch the installer made is the sign it worked.
+        if (!packages) return isTask ? (st.opened ? I18n.t("update.launched") : I18n.t("update.alreadyInstalled")) : startedAt ? I18n.t("update.maintenanceDone").arg(duration()) : I18n.t("update.done")
         var n = I18n.formatNumber(packages, 0)
         if (!startedAt) return isTask ? I18n.tn("update.installedCount", packages).arg(n) : I18n.tn("update.updatedCount", packages).arg(n)
         return isTask ? I18n.tn("update.installedCountIn", packages).arg(n).arg(duration()) : I18n.tn("update.updatedCountIn", packages).arg(n).arg(duration())

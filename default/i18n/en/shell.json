@@ -803,6 +803,7 @@
   },
   "update.installing": "Installing %1",
   "update.kernel": "Linux kernel",
+  "update.launched": "It's open now",
   "update.maintenanceDone": "Maintenance finished in %1",
   "update.no": "No",
   "update.notNow": "Not now",
