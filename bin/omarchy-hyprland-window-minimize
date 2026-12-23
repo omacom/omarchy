@@ -7,9 +7,23 @@
 # workspace, and the dock brings them back.
 if [[ -n ${1:-} ]]; then
   ADDRESS=$1
-  WORKSPACE=$(hyprctl clients -j | jq -r --arg address "$ADDRESS" 'first(.[] | select(.address == $address) | .workspace.id) // empty')
+  read -r WORKSPACE WORKSPACE_NAME < <(hyprctl clients -j | jq -r --arg address "$ADDRESS" 'first(.[] | select(.address == $address) | "\(.workspace.id // "") \(.workspace.name // "")") // ""')
 else
-  read -r ADDRESS WORKSPACE < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "")"')
+  read -r ADDRESS WORKSPACE WORKSPACE_NAME < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "") \(.workspace.name // "")"')
+fi
+
+if [[ -n $ADDRESS && $WORKSPACE_NAME == "special:minimized" ]]; then
+  ORIGIN=$(hyprctl clients -j | jq -r --arg address "$ADDRESS" 'first(.[] | select(.address == $address) | (.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")) // empty')
+  if [[ -z $ORIGIN ]]; then
+    ORIGIN=$(hyprctl monitors -j | jq -r 'first(.[] | select(.focused == true) | .activeWorkspace.id | select(. >= 1)) // first(.[] | .activeWorkspace.id | select(. >= 1)) // empty')
+  fi
+  if [[ -n $ORIGIN ]]; then
+    hyprctl dispatch "hl.dsp.focus({ workspace = \"$ORIGIN\" })" >/dev/null
+  fi
+  if jq -e 'any(.[]; (.specialWorkspace.name // "") == "special:minimized")' <<<"$(hyprctl monitors -j 2>/dev/null || echo '[]')" >/dev/null 2>&1; then
+    hyprctl dispatch "hl.dsp.workspace.toggle_special({ name = \"minimized\" })" >/dev/null
+  fi
+  exit 0
 fi
 
 [[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
