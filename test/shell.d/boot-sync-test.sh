@@ -1011,3 +1011,19 @@ grep -qxF -- "-f $test_tmp/xbootldr" "$test_tmp/sync-calls.log" ||
 grep -qxF -- "-f $test_tmp/esp" "$test_tmp/sync-calls.log" ||
   fail "sync calls sync -f on ESP when separate from XBOOTLDR" "$(cat "$test_tmp/sync-calls.log")"
 pass "sync flushes both XBOOTLDR and ESP when separate"
+
+# If sync -f is unsupported, fall back to plain sync on the mount path.
+new_machine
+mkdir -p "$test_tmp/sync-nof-bin"
+cat >"$test_tmp/sync-nof-bin/sync" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$SYNC_LOG"
+[[ ${1:-} == "-f" ]] && exit 1
+exit 0
+SH
+chmod +x "$test_tmp/sync-nof-bin/sync"
+rm -f "$test_tmp/sync-calls.log"
+sync_boot env PATH="$test_tmp/sync-nof-bin:$test_tmp/bin:$PATH" SYNC_LOG="$test_tmp/sync-calls.log"
+grep -qxF -- "$test_tmp/esp" "$test_tmp/sync-calls.log" ||
+  fail "sync falls back to plain sync when sync -f fails" "$(cat "$test_tmp/sync-calls.log")"
+pass "sync falls back to plain sync when sync -f is unsupported"
