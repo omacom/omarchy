@@ -23,6 +23,8 @@ chmod +x "$test_tmp/bin/omarchy-boot-backend"
 # Prepare a copy of the hook pointing at the repo's default/splash and a fake
 # native omarchy-splashd binary so build() runs without host installation.
 fake_splashd="$test_tmp/omarchy-splashd"
+mkdir "$test_tmp/themes"
+touch "$test_tmp/themes/mother.theme" "$test_tmp/themes/echo.theme"
 printf '#!/bin/sh\n' >"$fake_splashd"
 chmod +x "$fake_splashd"
 
@@ -115,6 +117,16 @@ if grep -Fq "/usr/lib/omarchy-splash/no-kms" <<<"$output"; then
   fail "no-kms marker must be omitted by default" "$output"
 fi
 pass "omits no-kms marker by default"
+
+for name in mother echo; do
+  grep -Fq "file: $test_tmp/themes/$name.theme " <<<"$output" || fail "valid $name theme bundled"
+done
+printf '#!/bin/sh\nexit 1\n' >"$fake_splashd"
+output=$(build_full_hook "")
+if [[ $output == *"mother.theme"* || $output != *"runscript"* ]]; then
+  fail "invalid theme omitted while hook still builds"
+fi
+pass "only validated boot theme data enters the image"
 
 # add_omarchy_splash_dir bulk-copies static data directories, points chained
 # relative directory symlinks at the resolved target so they never dangle in

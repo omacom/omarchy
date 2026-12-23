@@ -56,7 +56,7 @@ First-boot setup (`omarchy-provision-owner`) ends on its own last frame instead,
 
 ### Reveal
 
-After Enter, `omarchy-splashd` hides the password field and leaves the centered Omarchy wordmark on the theme's splash background. Once the shell's desktop and wallpaper (or the held opening frame of a login intro) are ready, the cover first fades out the logo (160 ms), pauses briefly on the splash background (40 ms), and then releases the held intro (`intro-play`) as the background fades out (280 ms). Bar widget registration pauses during the reveal so the fade stays smooth.
+With the default splash, Enter hides the password field and leaves the centered Omarchy wordmark on the theme's splash background. Once the shell's desktop and wallpaper (or the held opening frame of a login intro) are ready, the cover first fades out the logo (160 ms), pauses briefly on the splash background (40 ms), and then releases the held intro (`intro-play`) as the background fades out (280 ms). Bar widget registration pauses during the reveal so the fade stays smooth.
 
 ### The picture
 
@@ -76,9 +76,29 @@ After Enter, `omarchy-splashd` hides the password field and leaves the centered 
 
 ## Colors
 
-The boot splash, the login screen, and the shutdown icon take only their colors from the theme. `omarchy-theme-set` runs `omarchy-theme-set-splash`, which resolves `splash_background`, `splash_foreground`, `splash_accent` and `splash_error` from `colors.toml` (falling back to `background`, `foreground`, `accent` and `red`) and hands them to `omarchy-theme-set-splash-colors`. That runs as root under a passwordless sudoers rule for `wheel` and exactly four six-digit hex arguments (`etc/sudoers.d/omarchy-theme-splash`), and writes the credential on the ESP for the boot splash (`loader/credentials/omarchy-splash.cred`, which systemd-stub hands the initramfs as `/.extra/global_credentials/omarchy-splash.cred`), then `/var/lib/omarchy/login/shutdown.png` (rendered by `omarchy-theme-set-splash-icon` as the 180×180 Omarchy mark shaded in five horizontal bands from the accent on black) and `/var/lib/omarchy/login/colors` for the login screen. The ESP credential is unauthenticated on purpose — including under Secure Boot — because the initramfs caps the read at 4 KiB and parses only those four `#rrggbb` color keys, with Tokyo Night's defaults standing in for anything else. `omarchy-theme-set-splash` skips the write when that file already holds the colors and the shutdown icon is in place, so the writer adds a line to `colors` when the ESP's copy or the shutdown icon did not take them, and the next theme change tries again. A user outside `wheel` changes none of them. The root image sets its theme before there is an ESP to write to, so a new install's first boot draws the splash's default colors and `omarchy-provision-first-run` writes the theme's at the first login.
+The active desktop theme supplies colors for the default splash, final cover, login screen and shutdown icon. The boot sequence can be selected separately. `omarchy-theme-set` runs `omarchy-theme-set-splash`, which resolves `splash_background`, `splash_foreground`, `splash_accent` and `splash_error` from `colors.toml` (falling back to `background`, `foreground`, `accent` and `red`) and hands them to `omarchy-theme-set-splash-colors`. That runs as root under a passwordless sudoers rule for `wheel` and four six-digit hex arguments followed by an optional boot theme name and `--silent` flag (`etc/sudoers.d/omarchy-theme-splash`), and writes the credential on the ESP for the boot splash (`loader/credentials/omarchy-splash.cred`, which systemd-stub hands the initramfs as `/.extra/global_credentials/omarchy-splash.cred`), then `/var/lib/omarchy/login/shutdown.png` (rendered by `omarchy-theme-set-splash-icon` as the 180×180 Omarchy mark shaded in five horizontal bands from the accent on black) and `/var/lib/omarchy/login/colors` for the login screen. The ESP credential is unauthenticated on purpose — including under Secure Boot — because the initramfs caps the read at 4 KiB and reads only the four `#rrggbb` color roles, a short selector and an optional sound-off flag. Missing colors use Tokyo Night defaults. `omarchy-theme-set-splash` skips the write when that file already holds the colors and the shutdown icon is in place, so the writer adds a line to `colors` when the ESP's copy or the shutdown icon did not take them, and the next theme change tries again. A user outside `wheel` changes none of them. The root image sets its theme before there is an ESP to write to, so a new install's first boot draws the splash's default colors and `omarchy-provision-first-run` writes the theme's at the first login.
 
 If a custom `theme-set` hook still calls `omarchy plymouth set <bg> <fg> <logo.png>`, remove that line. The old command warns and exits successfully without changing anything. Set `splash_background` and `splash_foreground` in the theme's `colors.toml` to override its palette; the splash does not use the old logo PNG.
+
+## Boot sequences
+
+The default is the stationary logo. With the matching daemon and boot image installed, put a single line such as `mother`, `mother --silent` or `echo` in `~/.config/omarchy/boot-theme`. Run `omarchy-theme-set-splash` or switch desktop themes to apply the choice. Remove the file and run the same command to return to stock. Like the colors, this choice is machine-wide. Someone with write access to the ESP can change it, including enabling sound.
+
+The writer checks the name against `[a-z0-9-]{1,32}` and runs the daemon's installed-theme validator before publishing `theme=NAME` and optionally `sound=off`. The build hook asks the daemon to validate each file in the root-owned `/usr/lib/omarchy-splash/themes/` directory and skips unsafe or malformed data with a warning. The runtime parser checks the selected file again inside the image. The ESP contains no assets. Adding a new data file requires updating the image. Selecting a bundled name does not.
+
+The bundled names select these sequences. Append ` --silent` to any name to disable sound.
+
+| Name | Drive prompt |
+| --- | --- |
+| `mother` | Green circuit traces, a shortcut index and a sparse password page |
+| `echo` | The same artwork with amber lettering, different timing and a different score |
+| `warroom` | A wall of vector maps and a self-playing game of noughts and crosses |
+| `cipher` | A scrambled page of desktop shortcuts that can finish resolving only after unlock |
+| `logic` | Eight quiet instrument panels and a lens, with brief tones only for ready, rejection and acceptance |
+
+The drive password line is live during the intro. Typing cuts the intro and Enter starts the unlock helper immediately. An idle prompt dims and stops animating after a minute. Success returns to the normal centered logo. The handoff can interrupt any animation, including the five-second text reveal in Cipher. A slow frame disables the theme. The greeter keeps the regular logo, adds a login label and drops the field on submit. Both startup covers retain the existing palette and scale hint. First-boot setup and shutdown are unchanged.
+
+The audible variant requests `pcspkr` and `pwm-beeper` in the background and uses one evdev tone output if available. There is no volume control. A detected device can still be inaudible. Key ticks are off in normal builds. The session retries a failed themed daemon once in plain mode before switch_root. It also sends a separate tone stop on abnormal exit, as do the late hook and the stop script for a recorded beeper. Escape and the existing console fallback still work.
 
 ## Where Plymouth still runs
 

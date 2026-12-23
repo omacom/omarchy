@@ -55,6 +55,18 @@ cp "$ROOT/themes/tokyo-night/colors.toml" "$colors_file"
 run_set_splash
 assert_args "Tokyo Night resolves to its Plymouth splash colors" "1a1b26 c0caf5 a8cd76 f7768e"
 
+mkdir -p "$test_tmp/home/.config/omarchy"
+selector="$test_tmp/home/.config/omarchy/boot-theme"
+for choice in mother echo "echo --silent" "night-12 --silent"; do
+  echo "$choice" >"$selector"
+  run_set_splash
+  assert_args "$choice sends the name and optional sound flag" "1a1b26 c0caf5 a8cd76 f7768e $choice"
+done
+printf 'mother\nextra\n' >"$selector"
+run_set_splash
+assert_args "an invalid selector resets the splash" "1a1b26 c0caf5 a8cd76 f7768e"
+rm -f "$selector"
+
 # A theme with no splash_* keys falls through to its standard palette.
 cp "$ROOT/themes/catppuccin/colors.toml" "$colors_file"
 run_set_splash

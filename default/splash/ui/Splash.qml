@@ -16,6 +16,7 @@ PanelWindow {
   id: window
 
   required property var shell
+  readonly property bool themed: !!shell.bootTheme
   readonly property var colors: shell.colors
   readonly property Password password: shell.password
   readonly property Layouts layouts: shell.layouts
@@ -75,6 +76,23 @@ PanelWindow {
     color: window.colors.accent
   }
 
+  // The terminal has resolved into the cover logo by login time.
+  // Keep that frame on submit. Only the greeter owns the authentication UI.
+  Text {
+    visible: window.themed && field.visible && window.width >= 480 && y >= 0
+    anchors.horizontalCenter: parent.horizontalCenter
+    y: logo.y - height - 26
+    text: (window.shell.bootTheme || "").toUpperCase() +
+      (window.password.failed ? "   /   LOGIN FAILED   /   TRY AGAIN" : "   /   ENTER PASSWORD TO LOG IN")
+    width: window.width - 40
+    horizontalAlignment: Text.AlignHCenter
+    elide: Text.ElideLeft
+    textFormat: Text.PlainText
+    font.family: mono.name
+    font.pixelSize: 18
+    color: window.password.failed ? window.colors.error : window.colors.foreground
+  }
+
   Item {
     id: field
     visible: window.shell.phase === "password"
@@ -82,7 +100,7 @@ PanelWindow {
       pointer.moved = false
       window.reveal(false)
     }
-    width: 286
+    width: window.themed && window.width >= 480 ? 360 : 286
     height: 48
     x: (parent.width - width) / 2
     y: logo.y + logo.height + 40
@@ -224,7 +242,7 @@ PanelWindow {
   }
 
   Rectangle {
-    visible: window.shell.phase === "progress"
+    visible: window.shell.phase === "progress" && !window.themed
     width: 300
     height: 10
     x: (parent.width - width) / 2

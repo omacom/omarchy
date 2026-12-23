@@ -164,13 +164,29 @@ write_scale_hint() {
   chmod 0644 /run/omarchy-splash-scale
 }
 
+# Device loss (2) belongs to the existing GPU retry below. A themed crash
+# gets one immediate plain restart on this GPU while the image still exists.
+retry_plain() {
+  [ "$1" != 0 ] && [ "$1" != 2 ] && [ -e "$run/themed" ] &&
+    [ -z "${OMARCHY_SPLASH_PLAIN:-}" ] && [ ! -e "$run/dismissed" ] &&
+    [ ! -e "$run/stopping" ]
+}
+
 while :; do
   write_scale_hint
   export OMARCHY_SPLASH_DRM_DEVICES="$devices"
   /usr/lib/omarchy-splash/omarchy-splashd
   status=$?
+  if [ "$status" != 0 ] && [ -e "$run/beeper" ]; then
+    /usr/lib/omarchy-splash/omarchy-splashd --silence || :
+  fi
   [ -d "$run" ] && [ ! -e "$run/stopping" ] || exit "$status"
   rm -f "$run/ready"
+  if retry_plain "$status"; then
+    echo "omarchy-splash: themed renderer exited ($status), retrying plain"
+    export OMARCHY_SPLASH_PLAIN=1
+    continue
+  fi
   if [ -e "$run/dismissed" ] || [ "$devices" != "$firmware" ]; then
     [ -e "$run/dismissed" ] && rm -f /run/omarchy-splash-scale
     exit "$status"

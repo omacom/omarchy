@@ -53,8 +53,23 @@ error=$(hex splash_error red f7768e)
 # splash's copy or the shutdown icon did not take them, so they are written
 # again.
 expected="background=#$background"$'\n'"foreground=#$foreground"$'\n'"accent=#$accent"$'\n'"error=#$error"
+# The daemon matches this name against the themes bundled in the boot image.
+selector=()
+boot_theme=$HOME/.config/omarchy/boot-theme
+if [[ -f $boot_theme ]]; then
+  choice=$(<"$boot_theme")
+  if [[ $choice =~ ^([a-z0-9-]{1,32})(\ --silent)?$ ]]; then
+    selector=("${BASH_REMATCH[1]}")
+    expected+=$'\n'"theme=${selector[0]}"
+    if [[ -n ${BASH_REMATCH[2]} ]]; then
+      selector+=(--silent)
+      expected+=$'\n'"sound=off"
+    fi
+  fi
+fi
+
 if [[ -f $SYSTEM_COPY && -f $SHUTDOWN_ICON && $(<"$SYSTEM_COPY") == "$expected" ]]; then
   exit 0
 fi
 
-exec omarchy-theme-set-splash-colors "$background" "$foreground" "$accent" "$error"
+exec omarchy-theme-set-splash-colors "$background" "$foreground" "$accent" "$error" "${selector[@]}"

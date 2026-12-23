@@ -25,7 +25,7 @@ declare -A expected=(
   [omarchy-sudo-no-lecture]='Defaults lecture=never'
   [omarchy-sudo-timeout]='Defaults timestamp_timeout=10'
   [omarchy-theme-browser]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-browser-policy [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
-  [omarchy-theme-splash]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-colors [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
+  [omarchy-theme-splash]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-colors ^[0-9a-f]{6}( [0-9a-f]{6}){3}( [a-z0-9-]{1\,32}( --silent)?)?$'
   [omarchy-tzupdate]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-apply-timezone ^[A-Za-z0-9_+][A-Za-z0-9_+.-]*(/[A-Za-z0-9_+][A-Za-z0-9_+.-]*)*$'
 )
 
@@ -80,6 +80,7 @@ sudoers_permits() {
       if [[ $pattern == '""' ]]; then
         [[ -z $args ]] && return 0
       elif [[ $pattern == "^"*'$' ]]; then
+        pattern=${pattern//\\,/,}
         [[ $args =~ $pattern ]] && return 0
       else
         # shellcheck disable=SC2053 # the rule's argument is a glob
@@ -97,6 +98,12 @@ while IFS='|' read -r name verdict command args; do
     [[ $verdict == "refuse" ]] || fail "etc/sudoers.d/$name permits '$command $args'"
   fi
 done <<'ROWS'
+omarchy-theme-splash|permit|/usr/bin/omarchy-theme-set-splash-colors|aabbcc 012345 999999 666666
+omarchy-theme-splash|permit|/usr/bin/omarchy-theme-set-splash-colors|aabbcc 012345 999999 666666 mother
+omarchy-theme-splash|permit|/usr/bin/omarchy-theme-set-splash-colors|aabbcc 012345 999999 666666 echo --silent
+omarchy-theme-splash|refuse|/usr/bin/omarchy-theme-set-splash-colors|aabbcc 012345 999999 666666 123456789012345678901234567890123
+omarchy-theme-splash|refuse|/usr/bin/omarchy-theme-set-splash-colors|aabbcc 012345 999999 666666 ../mother
+omarchy-theme-splash|refuse|/usr/bin/omarchy-theme-set-splash-colors|aabbcc 012345 999999 666666 mother extra
 omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-timezone UTC
 omarchy-tzupdate|refuse|/usr/bin/tzupdate|
 omarchy-tzupdate|permit|/usr/bin/omarchy-apply-timezone|UTC
@@ -381,4 +388,8 @@ for bad in Quad9 "Cloudflare;id" "Cloudflare Google"; do
   expect_rejected omarchy-dns omarchy-dns "$bad"
 done
 expect_rejected omarchy-dns omarchy-dns Cloudflare Google
+for bad in "" 123456789012345678901234567890123 MOTHER "../mother" "mother extra" $'mother\n'; do
+  expect_rejected omarchy-theme-splash omarchy-theme-set-splash-colors aabbcc 012345 999999 666666 "$bad"
+done
+expect_rejected omarchy-theme-splash omarchy-theme-set-splash-colors aabbcc 012345 999999 666666 echo --loud
 pass "helpers reject malformed arguments before elevating"

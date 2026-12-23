@@ -25,6 +25,25 @@ build() {
 
   add_binary "$splashd"
 
+  # Use the daemon's root ownership checks and bounded parser. Older daemons
+  # enter preview without an output and fail safely before opening the VT.
+  local theme name bundled=0
+  for theme in "${splashd%/*}"/themes/*.theme; do
+    [[ -e $theme || -L $theme ]] || continue
+    name=${theme##*/}
+    name=${name%.theme}
+    if "$splashd" --render-preview --validate-theme "$name"; then
+      add_file "$theme"
+      bundled=1
+    else
+      warning "omarchy-splash: skipping unsafe or invalid theme $name"
+    fi
+  done
+  if (( bundled )); then
+    add_module 'pcspkr?'
+    add_module 'pwm-beeper?'
+  fi
+
   # The keyboard the unlock prompt types with (layouts), built from
   # vconsole.conf rather than carrying it: a layout that types no Latin
   # letters comes along behind US, where omarchy_vconsole.conf keeps
