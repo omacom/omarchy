@@ -73,6 +73,23 @@ Item {
       compare(input.text, "j/kj")
     }
 
+    function test_heldSearchKeyDoesNotType() {
+      root.shellConfig = {navigation: {vimMode: true}}
+      input.text = "term"
+      keyPress("/")
+      const repeat = {key: Qt.Key_Slash, text: "/", modifiers: Qt.NoModifier, isAutoRepeat: true, accepted: false}
+      verify(navigation.handleModeKey(repeat))
+      verify(repeat.accepted)
+      keyRelease("/")
+      compare(input.text, "term")
+
+      // A separate press in search is literal, including its repeats.
+      keyPress("/")
+      compare(input.text, "term/")
+      verify(!navigation.handleModeKey(repeat))
+      keyRelease("/")
+    }
+
     function test_unfilterablePickerStaysInNavigation() {
       root.shellConfig = {navigation: {vimMode: true}}
       navigation.filterable = false
