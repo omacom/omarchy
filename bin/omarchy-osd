@@ -9,7 +9,7 @@ set -euo pipefail
 icon=""
 message=""
 progress=""
-progress_text=""
+has_progress=0
 max="100"
 duration=""
 audio_sink=""
@@ -18,7 +18,7 @@ while (($#)); do
   case $1 in
     -i|--icon) icon="${2:-}"; shift 2 ;;
     -m|--message) message="${2:-}"; shift 2 ;;
-    -p|--progress) progress="${2:-}"; shift 2 ;;
+    -p|--progress) has_progress=1; progress="${2:-}"; shift 2 ;;
     -d|--duration) duration="${2:-}"; shift 2 ;;
     --audio-sink) audio_sink="${2:-}"; shift 2 ;;
     -h|--help) omarchy osd --help; exit 0 ;;
@@ -26,7 +26,7 @@ while (($#)); do
   esac
 done
 
-if [[ -n $progress ]]; then
+if ((has_progress)); then
   if [[ ! $progress =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
     echo "Invalid progress value: $progress" >&2
     exit 1
@@ -34,41 +34,32 @@ if [[ -n $progress ]]; then
   if [[ $progress == -* ]]; then
     progress=0
   else
-    # Compare as strings before any arithmetic: a huge integer part would
-    # overflow Bash's 64-bit arithmetic and wrap (e.g. 2^64 to 0) before a
-    # numeric > 100 test could clamp it.
+    # Truncate decimals and strip leading zeros without Bash arithmetic so
+    # values above 100 (boosted audio sinks) and >64-bit numbers stay intact.
     progress_int="${progress%%.*}"
     while [[ $progress_int == 0?* ]]; do
       progress_int="${progress_int#0}"
     done
-    if (( ${#progress_int} > 3 )) ||
-      { (( ${#progress_int} == 3 )) && [[ $progress_int > 100 ]]; }; then
-      progress=100
-    else
-      progress=$((10#$progress_int))
-    fi
+    progress="$progress_int"
   fi
-  # Shown as given, so the number takes the language's digits here.
-  progress_text="$(omarchy-i18n --number "$progress" 2>/dev/null || printf '%s' "$progress")%"
 fi
 
 json_safe() {
   [[ $1 != *[\"\\]* && $1 != *[[:cntrl:]]* ]]
 }
 
-if json_safe "$icon" && json_safe "$message" && json_safe "$progress" && json_safe "$progress_text" && json_safe "$max" && json_safe "$duration" && json_safe "$audio_sink"; then
-  payload=$(printf '{"icon":"%s","message":"%s","value":"%s","progressText":"%s","max":"%s","duration":"%s","audioSink":"%s"}' \
-    "$icon" "$message" "$progress" "$progress_text" "$max" "$duration" "$audio_sink")
+if json_safe "$icon" && json_safe "$message" && json_safe "$progress" && json_safe "$max" && json_safe "$duration" && json_safe "$audio_sink"; then
+  payload=$(printf '{"icon":"%s","message":"%s","value":"%s","max":"%s","duration":"%s","audioSink":"%s"}' \
+    "$icon" "$message" "$progress" "$max" "$duration" "$audio_sink")
 else
   payload=$(jq -cn \
     --arg icon "$icon" \
     --arg message "$message" \
     --arg value "$progress" \
-    --arg progressText "$progress_text" \
     --arg max "$max" \
     --arg duration "$duration" \
     --arg audioSink "$audio_sink" \
-    '{icon:$icon,message:$message,value:$value,progressText:$progressText,max:$max,duration:$duration,audioSink:$audioSink}')
+    '{icon:$icon,message:$message,value:$value,max:$max,duration:$duration,audioSink:$audioSink}')
 fi
 
 omarchy-shell -q osd show "$payload"
