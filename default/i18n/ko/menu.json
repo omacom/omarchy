@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "독 숨기기"
   },
-  "install.gaming.tools": {
-    "label": "게임 도구",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "게임 도구",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "독"
   },

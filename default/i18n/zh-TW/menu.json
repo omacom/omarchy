@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "隱藏 Dock"
   },
-  "install.gaming.tools": {
-    "label": "遊戲工具",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "遊戲工具",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },

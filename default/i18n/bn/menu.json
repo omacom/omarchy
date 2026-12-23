@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "ডক লুকান"
   },
-  "install.gaming.tools": {
-    "label": "গেমিং টুলস",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "গেমিং টুলস",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "ডক"
   },

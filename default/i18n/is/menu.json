@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Fela Dock"
   },
-  "install.gaming.tools": {
-    "label": "Leikjatól",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Leikjatól",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
