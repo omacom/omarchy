@@ -255,9 +255,22 @@ connectivity_state() {
 # Tailscale is never left paused.
 wait_until_online() {
   local fast_until=$(( SECONDS + 300 ))
+  local min_auto_close=${OMARCHY_CAPTIVE_PORTAL_MIN_AUTO_CLOSE:-15}
+  local close_after=$(( SECONDS + min_auto_close ))
+  local seen_offline=0
+  local state=""
   local wstate=0
 
-  until [[ $(connectivity_state) == "full" ]]; do
+  while true; do
+    state=$(connectivity_state)
+    if [[ $state == "full" ]]; then
+      if (( seen_offline || SECONDS >= close_after )); then
+        return 0
+      fi
+    else
+      seen_offline=1
+    fi
+
     wstate=0
     portal_window_state || wstate=$?
     if (( wstate == 2 )); then
@@ -281,7 +294,6 @@ wait_until_online() {
       sleep 15
     fi
   done
-  return 0
 }
 
 # Serialize startup and shutdown handoff on $start_lock so a second click
