@@ -239,7 +239,7 @@
     "label": "1-Window Ratio Off"
   },
   "appearance.voice-effect": {
-    "label": "Voice Effect"
+    "label": "Omavoice Effect"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonic Ribbons"
@@ -606,11 +606,11 @@
     "label": "Voxtype"
   },
   "setup.default.voice": {
-    "label": "Voice",
+    "label": "Omavoice",
     "title": "Default Voice"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice Brain"
   },
   "setup.default.voice.woman": {
     "label": "Woman"
@@ -619,7 +619,7 @@
     "label": "Man"
   },
   "setup.default.voice.install": {
-    "label": "Install Voice"
+    "label": "Install Omavoice"
   },
   "setup.default.terminal": {
     "label": "Terminal",

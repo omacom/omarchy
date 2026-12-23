@@ -1529,7 +1529,7 @@
     "description": "Sammuta gcr SSH-agentti, jotta SSH käyttää itse määrittämääsi agenttia"
   },
   "appearance.voice-effect": {
-    "label": "Äänitehoste"
+    "label": "Omavoice-tehoste"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniset nauhat"
@@ -1538,7 +1538,7 @@
     "label": "Pimennyksen sädekehä"
   },
   "setup.default.voice": {
-    "label": "Ääni",
+    "label": "Omavoice",
     "title": "Oletusääni"
   },
   "setup.default.voice.woman": {
@@ -1548,13 +1548,13 @@
     "label": "Mies"
   },
   "setup.default.voice.install": {
-    "label": "Asenna ääni"
+    "label": "Asenna Omavoice"
   },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Ääniaivot"
+    "label": "Omavoice-ääniaivo"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-viritys",
