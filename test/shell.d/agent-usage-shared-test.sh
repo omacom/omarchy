@@ -1322,13 +1322,27 @@ check(
   and claude_delta_file.is_file(),
 )
 
-# A truncated delta tail self-heals by compacting into a clean base snapshot.
+# A truncated or malformed delta frame self-heals by compacting into a clean
+# base snapshot instead of failing the scan.
 with claude_delta_file.open("ab") as handle:
   handle.write(b'{"v":12,"b":"truncated')
 healed = claude_snapshot("claude", claude_idx_file)
+damaged_base = json.loads(claude_idx_file.read_text())
+claude_delta_file.write_text(json.dumps({
+  "v": collectors.CLAUDE_CODE_INDEX_VERSION,
+  "b": damaged_base["generation"],
+  "ops": [{
+    "op": "app", "k": str(t_main),
+    "size": 0, "file": [0, 0], "mtime": 0, "head": "", "offset": 0, "lines": 0, "stamp": None,
+    "pa": [[[], "claude"]],
+  }],
+}) + "\n")
+healed_malformed = claude_snapshot("claude", claude_idx_file)
 check(
-  "a truncated Claude Code delta tail self-heals via compaction with exact parity",
-  healed == claude_snapshot("claude", None) and not claude_delta_file.exists(),
+  "a truncated or malformed Claude Code delta self-heals via compaction with exact parity",
+  healed == claude_snapshot("claude", None)
+  and healed_malformed == healed
+  and not claude_delta_file.exists(),
 )
 
 # Once the delta journal crosses the compaction threshold, it folds back into

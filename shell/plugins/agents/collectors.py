@@ -1808,7 +1808,7 @@ def _claude_code_apply_op(
   # can never leave a transcript half-updated.
   if records_upserted is not None and (
     not isinstance(records_upserted, list)
-    or any(not isinstance(record, list) or len(record) < 11 for record in records_upserted)
+    or any(not isinstance(record, list) or len(record) < 11 or not isinstance(record[0], str) for record in records_upserted)
   ):
     return False
   if prompts_removed is not None and (
@@ -1818,12 +1818,12 @@ def _claude_code_apply_op(
     return False
   if prompts_answered is not None and (
     not isinstance(prompts_answered, list)
-    or any(not isinstance(pair, list) or len(pair) != 2 for pair in prompts_answered)
+    or any(not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[0], str) for pair in prompts_answered)
   ):
     return False
   if prompts_added is not None and (
     not isinstance(prompts_added, list)
-    or any(not isinstance(prompt, list) or len(prompt) < 4 for prompt in prompts_added)
+    or any(not isinstance(prompt, list) or len(prompt) < 4 or not isinstance(prompt[0], str) for prompt in prompts_added)
   ):
     return False
   if costs_added is not None and (
@@ -1835,7 +1835,7 @@ def _claude_code_apply_op(
   if records_upserted:
     positions = record_positions.get(key)
     if positions is None:
-      positions = {record[0]: index for index, record in enumerate(records) if isinstance(record, list) and record}
+      positions = {record[0]: index for index, record in enumerate(records) if isinstance(record, list) and record and isinstance(record[0], str)}
       record_positions[key] = positions
     for record in records_upserted:
       held = positions.get(record[0])
@@ -1847,12 +1847,12 @@ def _claude_code_apply_op(
 
   if prompts_removed:
     removed = set(prompts_removed)
-    prompts = [prompt for prompt in prompts if not (isinstance(prompt, list) and prompt and prompt[0] in removed)]
+    prompts = [prompt for prompt in prompts if not (isinstance(prompt, list) and prompt and isinstance(prompt[0], str) and prompt[0] in removed)]
     entry["prompts"] = prompts
   if prompts_answered:
     answered = {pair[0]: pair[1] for pair in prompts_answered}
     for prompt in prompts:
-      if isinstance(prompt, list) and len(prompt) >= 4 and prompt[0] in answered:
+      if isinstance(prompt, list) and len(prompt) >= 4 and isinstance(prompt[0], str) and prompt[0] in answered:
         prompt[3] = answered[prompt[0]]
   if prompts_added:
     prompts.extend(prompts_added)
@@ -1920,8 +1920,10 @@ def _claude_code_load_store(index_file: Path, delta_file: Path) -> _ClaudeIndexS
         delta_frames += 1
   except FileNotFoundError:
     pass
-  except OSError:
+  except Exception:
     corrupt = True
+    base_only = read_json(index_file).get("files")
+    files = base_only if isinstance(base_only, dict) else {}
 
   return _ClaudeIndexStore(files, base_token, base_size, delta_size, delta_frames, corrupt)
 
