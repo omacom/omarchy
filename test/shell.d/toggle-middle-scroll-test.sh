@@ -20,12 +20,14 @@ names_file="$state_dir/hypr/middle-scroll-mice"
 flag_file="$state_dir/middle-scroll"
 
 # A trackball and a plain mouse, plus the touchpad Hyprland also lists as a
-# mouse. The trackball scrolls with button 275, which the toggle must not touch.
+# mouse. A laptop touchpad is listed twice, as a -touchpad and as a -mouse
+# entry, and neither is a mouse. The trackball scrolls with button 275, which
+# the toggle must not touch.
 cat >"$stub_dir/hyprctl" <<'EOF'
 #!/bin/bash
 case $1 in
   devices) cat <<'JSON'
-{"mice":[{"name":"logitech-mx-ergo"},{"name":"kensington-slimblade-trackball"},{"name":"elan-touchpad"}]}
+{"mice":[{"name":"logitech-mx-ergo"},{"name":"kensington-slimblade-trackball"},{"name":"elan-touchpad"},{"name":"syna316c:00-06cb:d053-touchpad"},{"name":"syna316c:00-06cb:d053-mouse"}]}
 JSON
   ;;
   eval) printf '%s\n' "$2" >>"$HYPRCTL_LOG" ;;
