@@ -56,7 +56,13 @@ if [[ -z ${profile:-} ]] || ! profile_available "$profile"; then
   fi
 fi
 
-powerprofilesctl set "$profile" || exit
+powerprofilesctl set "$profile" || {
+  status=$?
+  [[ -z $requested_profile ]] || exit "$status"
+  # On resume, polkit can deny changes before the session is active again.
+  sleep 1 || exit
+  powerprofilesctl set "$profile" || exit
+}
 
 if [[ -n $requested_profile ]]; then
   printf '%s\n' "$requested_profile" >"$state_file" || exit

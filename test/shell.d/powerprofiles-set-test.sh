@@ -16,6 +16,10 @@ if [[ $1 == "list" ]]; then
   printf '  power-saver:\n* balanced:\n  performance:\n'
 elif [[ $1 == "set" ]]; then
   [[ ${POWERPROFILES_SET_FAIL:-0} == "0" ]] || exit 1
+  if [[ -n ${POWERPROFILES_FAIL_ONCE:-} && ! -e $POWERPROFILES_FAIL_ONCE ]]; then
+    touch "$POWERPROFILES_FAIL_ONCE"
+    exit 1
+  fi
   printf '%s\n' "$2" >>"$POWERPROFILES_LOG"
 elif [[ $1 == "get" ]]; then
   # Each call reports the next profile in the queue
@@ -48,6 +52,15 @@ pass "power profile stores and applies AC preference"
 "$ROOT/bin/omarchy-powerprofiles-set" ac
 [[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "power profile restores AC preference"
 pass "power profile restores AC preference"
+
+# After resume, the daemon can reject the first restore while the session
+# is becoming active again.
+: >"$POWERPROFILES_LOG"
+POWERPROFILES_FAIL_ONCE="$tmp_dir/restore-denied" "$ROOT/bin/omarchy-powerprofiles-set" ac ||
+  fail "power profile retries a transiently denied restore"
+[[ -e $tmp_dir/restore-denied && $(<"$POWERPROFILES_LOG") == "balanced" ]] ||
+  fail "power profile applies the saved preference after a transient denial"
+pass "power profile applies the saved preference after a transient denial"
 
 if POWERPROFILES_SET_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac performance; then
   fail "power profile reports a failed selection"
