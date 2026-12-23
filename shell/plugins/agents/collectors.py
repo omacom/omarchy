@@ -120,13 +120,10 @@ def _managed_instruction_link(path: Path) -> bool:
     return os.path.samefile(path, canonical)
   except OSError:
     try:
-      raw_target = os.readlink(path)
+      target = path.parent / path.readlink()
     except OSError:
       return False
-    target = Path(raw_target)
-    if not target.is_absolute():
-      target = path.parent / target
-    return os.path.realpath(str(target)) == os.path.realpath(str(canonical))
+    return os.path.realpath(target) == os.path.realpath(canonical)
 
 
 def agent_home_has_state(
