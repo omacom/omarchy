@@ -1,20 +1,20 @@
 #!/bin/bash
 
-# Turn off keyboard backlight before hibernate to prevent hang on power-off.
-# The ASUS keyboard controller can block S4 shutdown if LEDs are active.
+# Blank and save the keyboard backlight before suspend/hibernate, then restore
+# it on wake. Prevents ASUS S4 power-off hangs on hibernate and prevents
+# applespi (MacBook) keyboards from staying lit under s2idle or returning dark
+# after deep/hibernate.
 
-sleep_action=${SYSTEMD_SLEEP_ACTION:-$2}
-
-if [[ $1 == "pre" && $sleep_action == "hibernate" ]]; then
-  device=""
-  for candidate in /sys/class/leds/*kbd_backlight*; do
-    if [[ -e "$candidate" ]]; then
-      device="$(basename "$candidate")"
-      break
-    fi
-  done
-
-  if [[ -n "$device" ]]; then
-    brightnessctl -d "$device" set 0 >/dev/null 2>&1
+has_kbd_backlight=false
+for candidate in /sys/class/leds/*kbd_backlight*; do
+  if [[ -e $candidate ]]; then
+    has_kbd_backlight=true
+    break
   fi
-fi
+done
+$has_kbd_backlight || exit 0
+
+case "${1:-}" in
+  pre)  /usr/bin/omarchy-brightness-keyboard --no-osd off >/dev/null 2>&1 || true ;;
+  post) /usr/bin/omarchy-brightness-keyboard --no-osd restore >/dev/null 2>&1 || true ;;
+esac
