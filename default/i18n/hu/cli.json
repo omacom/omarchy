@@ -468,6 +468,7 @@
   "t3code.stable": "Stabil",
   "tailscale.bridgeGitConfigFailed": "Nem sikerült engedélyezni a Git proxyt a Tailscale-hidakhoz",
   "tailscale.bridgeGitConfigHint": "Javítsd ki a Git globális konfigurációját, és próbáld újra ezzel: %1",
+  "tailscale.bridgeInstallHint": "Híd hozzáadásához Tailscale szükséges. Telepítsd ezzel: %1.",
   "tailscale.bridgeRestartBrowser": "Indítsd újra a böngészőt ehhez: %1",
   "tailscale.bridgeRestartBrowserAction": "Böngésző újraindítása",
   "tailscale.bridgeRestartBrowserForWebAction": "Böngésző újraindítása az áthidalt webhez",

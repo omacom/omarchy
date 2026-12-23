@@ -468,6 +468,7 @@
   "t3code.stable": "ස්ථායී",
   "tailscale.bridgeGitConfigFailed": "Tailscale bridges සඳහා Git proxy සක්‍රිය කළ නොහැකි විය",
   "tailscale.bridgeGitConfigHint": "Git global config එක නිවැරදි කර %1 සමඟ නැවත උත්සාහ කරන්න",
+  "tailscale.bridgeInstallHint": "bridge එකක් එකතු කිරීමට Tailscale අවශ්‍යයි. %1 සමඟ එය ස්ථාපනය කරන්න",
   "tailscale.bridgeRestartBrowser": "%1 සඳහා බ්‍රවුසරය නැවත අරඹන්න",
   "tailscale.bridgeRestartBrowserAction": "බ්‍රවුසරය නැවත අරඹන්න",
   "tailscale.bridgeRestartBrowserForWebAction": "bridge කළ වෙබ් සඳහා බ්‍රවුසරය නැවත අරඹන්න",

@@ -486,6 +486,7 @@
   "t3code.stable": "Cobhsaí",
   "tailscale.bridgeGitConfigFailed": "Níorbh fhéidir an seachfhreastalaí Git a chumasú do dhroichid Tailscale",
   "tailscale.bridgeGitConfigHint": "Deisigh cumraíocht dhomhanda Git agus bain triail eile as le %1",
+  "tailscale.bridgeInstallHint": "Tá Tailscale ag teastáil chun droichead a chur leis. Suiteáil é le %1.",
   "tailscale.bridgeRestartBrowser": "Atosaigh an brabhsálaí do %1",
   "tailscale.bridgeRestartBrowserAction": "Atosaigh an brabhsálaí",
   "tailscale.bridgeRestartBrowserForWebAction": "Atosaigh an brabhsálaí don ghréasán droicheadta",

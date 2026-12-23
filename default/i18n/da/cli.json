@@ -468,6 +468,7 @@
   "t3code.stable": "Stabil",
   "tailscale.bridgeGitConfigFailed": "Kunne ikke aktivere Git-proxyen for Tailscale-broer",
   "tailscale.bridgeGitConfigHint": "Ret den globale Git-konfiguration, og prøv igen med %1",
+  "tailscale.bridgeInstallHint": "Tailscale er påkrævet for at tilføje en bro. Installer den med %1.",
   "tailscale.bridgeRestartBrowser": "Genstart browseren for %1",
   "tailscale.bridgeRestartBrowserAction": "Genstart browser",
   "tailscale.bridgeRestartBrowserForWebAction": "Genstart browser for broede websteder",

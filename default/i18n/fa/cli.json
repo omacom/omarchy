@@ -468,6 +468,7 @@
   "t3code.stable": "پایدار",
   "tailscale.bridgeGitConfigFailed": "فعال‌سازی پروکسی Git برای پل‌های Tailscale نشد",
   "tailscale.bridgeGitConfigHint": "پیکربندی سراسری Git را اصلاح کنید و با %1 دوباره تلاش کنید",
+  "tailscale.bridgeInstallHint": "برای افزودن پل به Tailscale نیاز است. آن را با %1 نصب کنید.",
   "tailscale.bridgeRestartBrowser": "راه‌اندازی مجدد مرورگر برای %1",
   "tailscale.bridgeRestartBrowserAction": "راه‌اندازی مجدد مرورگر",
   "tailscale.bridgeRestartBrowserForWebAction": "راه‌اندازی مجدد مرورگر برای وب پل‌زده‌شده",

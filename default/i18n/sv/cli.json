@@ -468,6 +468,7 @@
   "t3code.stable": "Stabil",
   "tailscale.bridgeGitConfigFailed": "Kunde inte aktivera Git-proxyn för Tailscale-bryggor",
   "tailscale.bridgeGitConfigHint": "Åtgärda Gits globala konfiguration och försök igen med %1",
+  "tailscale.bridgeInstallHint": "Tailscale krävs för att lägga till en brygga. Installera det med %1.",
   "tailscale.bridgeRestartBrowser": "Starta om webbläsaren för %1",
   "tailscale.bridgeRestartBrowserAction": "Starta om webbläsaren",
   "tailscale.bridgeRestartBrowserForWebAction": "Starta om webbläsaren för bryggad webb",

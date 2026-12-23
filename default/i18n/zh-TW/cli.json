@@ -462,6 +462,7 @@
   "t3code.stable": "穩定版",
   "tailscale.bridgeGitConfigFailed": "無法為 Tailscale 橋接啟用 Git 代理",
   "tailscale.bridgeGitConfigHint": "修正 Git 的全域設定後以 %1 重試",
+  "tailscale.bridgeInstallHint": "新增橋接需要 Tailscale，請以 %1 安裝。",
   "tailscale.bridgeRestartBrowser": "為 %1 重新啟動瀏覽器",
   "tailscale.bridgeRestartBrowserAction": "重新啟動瀏覽器",
   "tailscale.bridgeRestartBrowserForWebAction": "為橋接網站重新啟動瀏覽器",
