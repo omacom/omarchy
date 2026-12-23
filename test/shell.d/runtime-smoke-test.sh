@@ -871,7 +871,6 @@ done
   fail_with_log "a shell.json read failure keeps the loaded config"
 [[ $(scratch_ipc shell setBarWidget omarchy.clock format '"H:mm"' '{}') == "ok" ]] ||
   fail_with_log "bar widget setting is applied during a shell.json read failure"
-scratch_ipc shell listShellConfig >/dev/null
 chmod 600 "$config"
 cmp -s "$config" "$SCRATCH_DIR/loaded.json" || fail_with_log "a bar change must leave shell.json untouched after a read failure"
 scratch_ipc -q shell reloadConfig >/dev/null
@@ -889,6 +888,24 @@ done
 jq -e 'any(.bar.layout[][]; .id? == "omarchy.clock" and .format? == "H:mm")' "$config" >/dev/null ||
   fail_with_log "a bar change is saved after shell.json is readable again"
 pass "a shell.json read failure keeps the loaded config and blocks writes until recovery"
+
+mv "$config" "$SCRATCH_DIR/recovered.json"
+scratch_ipc -q shell reloadConfig >/dev/null
+for _ in {1..80}; do
+  [[ $(center_ids) != *omarchy.microphone* ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while resetting shell.json"
+  sleep 0.1
+done
+[[ $(center_ids) != *omarchy.microphone* ]] || fail_with_log "deleting shell.json restores the default layout"
+pass "deleting shell.json restores the default layout"
+mv "$SCRATCH_DIR/recovered.json" "$config"
+scratch_ipc -q shell reloadConfig >/dev/null
+for _ in {1..80}; do
+  [[ $(center_ids) == *omarchy.microphone* ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while restoring shell.json"
+  sleep 0.1
+done
+[[ $(center_ids) == *omarchy.microphone* ]] || fail_with_log "restoring shell.json restores the custom layout"
 
 # Run the replacement-bar probes last: switching bar loaders can transiently
 # leave bar-aware panels without a visual host, which should not add noise to
