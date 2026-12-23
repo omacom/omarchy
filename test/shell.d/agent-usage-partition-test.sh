@@ -2659,8 +2659,9 @@ fi
 # appears.
 PROVISIONED_HOME="$WORK/provisioned"
 mkdir -p "$PROVISIONED_HOME/.claude/themes"
-HOME="$PROVISIONED_HOME" XDG_CONFIG_HOME="$PROVISIONED_HOME/.config" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" >/dev/null
-HOME="$PROVISIONED_HOME" XDG_CONFIG_HOME="$PROVISIONED_HOME/.config" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-instructions" >/dev/null
+# Directory overrides from the developer's shell can point outside this home.
+env -i HOME="$PROVISIONED_HOME" PATH=/usr/bin OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" >/dev/null
+env -i HOME="$PROVISIONED_HOME" PATH=/usr/bin OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-instructions" >/dev/null
 printf '{}\n' >"$PROVISIONED_HOME/.claude/themes/omarchy.json"
 run_all "$PROVISIONED_HOME" "$WORK/provisioned-results"
 
