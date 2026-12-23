@@ -150,6 +150,8 @@ or `omarchy.power`. There is no `bar` target.
 answer on stdout with exit 0 — `ok` on success, `unknown` or an error
 string on a miss.
 
+The `background` target exposes `desktopDoubleClick <left|right>`. Use `omarchy-shell background desktopDoubleClick left` to open the background picker and `omarchy-shell background desktopDoubleClick right` to open the theme picker. Other button values are ignored.
+
 ## shell.json
 
 ```json

@@ -531,6 +531,11 @@ for _ in {1..80}; do
 done
 [[ $plain_marker_set == "ok" ]] || fail_with_log "plain fixture service IPC responds"
 [[ $(scratch_ipc image-selector ping) == "ok" ]] || fail_with_log "image selector IPC responds"
+for button in left right middle; do
+  [[ $(scratch_ipc background desktopDoubleClick "$button") == "ok" ]] ||
+    fail_with_log "background desktopDoubleClick IPC returns ok for $button"
+done
+scratch_ipc shell hide omarchy.image-picker
 [[ $(scratch_ipc osd ping) == "ok" ]] || fail_with_log "OSD IPC responds"
 [[ $(scratch_ipc osd show '{"message":"Runtime smoke","duration":0}') == "ok" ]] || fail_with_log "OSD IPC opens"
 [[ $(scratch_ipc osd close) == "ok" ]] || fail_with_log "OSD IPC closes"

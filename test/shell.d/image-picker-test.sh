@@ -8,6 +8,16 @@ run_node_test <<'JS'
 const fs = require('fs')
 const picker = requireFromRoot('shell/plugins/image-picker/ImagePickerModel.js')
 
+const backgroundQml = fs.readFileSync(root + '/shell/plugins/background/Background.qml', 'utf8')
+const desktopDoubleClick = backgroundQml.match(/function desktopDoubleClick\(button\) \{([\s\S]*?)\n  \}/)[1]
+const pickerCalls = []
+const clickDesktop = new Function('openSelector', 'openThemeSwitcher', 'button', desktopDoubleClick)
+for (const [button, expected] of [['left', ['backgrounds']], ['right', ['themes']], ['middle', []]]) {
+  pickerCalls.length = 0
+  clickDesktop(() => pickerCalls.push('backgrounds'), () => pickerCalls.push('themes'), button)
+  assertDeepEqual(pickerCalls, expected, `desktop double-click dispatches ${button}`)
+}
+
 assertEqual(picker.nameForPath('/themes/nord-river.png'), 'nord-river', 'image picker strips directory and extension')
 assertEqual(picker.labelForPath('/themes/nord_river.png'), 'Nord River', 'image picker builds display labels')
 
