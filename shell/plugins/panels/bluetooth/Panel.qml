@@ -55,12 +55,7 @@ Panel {
   readonly property var knownDevices: deviceGroups.known || []
   readonly property var discoveredDevices: deviceGroups.discovered || []
 
-  readonly property string icon: {
-    if (!adapter) return ""
-    if (!adapter.enabled) return "󰂲"
-    if (connectedDevices.length > 0) return "󰂱"
-    return "󰂯"
-  }
+  readonly property string icon: Model.adapterIcon(adapter, connectedDevices.length)
 
   property int phraseIndex: 0
   readonly property var activePhrases: [
@@ -75,8 +70,8 @@ Panel {
   ]
   readonly property bool rotatingPhrases: adapter && adapter.enabled
   readonly property string heroStatusText: {
-    if (!adapter) return Commons.I18n.t("bluetooth.noAdapter")
-    if (!adapter.enabled) return Commons.I18n.t("bluetooth.turnedOff")
+    var key = Model.heroStatusKey(adapter)
+    if (key !== "") return Commons.I18n.t(key)
     return activePhrases[phraseIndex % activePhrases.length]
   }
 
