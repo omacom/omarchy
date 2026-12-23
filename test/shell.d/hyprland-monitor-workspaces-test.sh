@@ -683,3 +683,28 @@ hl.dispatch(m.move_to_monitor("u"))
 check(world.windows["0xa"].workspace == 11 and world.focused == "DP-1", "a move toward no monitor did something")
 ' || fail "a window moves to the monitor in a direction, and nowhere when there is none"
 pass "a window moves to the monitor in a direction, and nowhere when there is none"
+
+run_lua replace-same-connector '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+window("0xb", 11)
+
+-- Replace DP-1 with a different monitor on the same connector before the
+-- deferred monitor.removed timer runs.
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+plug("DP-1", 2, "Dell", 2)
+world.handlers["monitor.added"]({ name = "DP-1" })
+
+world.calls = 0
+fire_timers()
+check(world.calls == 0, "a stale removal timer reconciled the replacement monitor as gone")
+check(m.workspace_id(hl.get_monitor("DP-1"), 1) == 21, "the replacement monitor got its own block")
+check(shows("DP-1") == 21 and on(21) == "DP-1", "the replacement monitor shows its own first workspace")
+check(world.windows["0xb"].workspace == 2 and on(2) == "eDP-1", "the old monitor'"'"'s workspace joined the laptop'"'"'s block")
+' || fail "replacing an external display on the same connector ignores the stale removal timer"
+pass "replacing an external display on the same connector ignores the stale removal timer"
