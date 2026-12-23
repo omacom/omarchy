@@ -169,9 +169,9 @@ cmd_use() {
   bar_option_exists "$plugin" || fail "$plugin is not a known bar option; run 'omarchy plugin list'"
 
   if [[ $plugin == "omarchy.bar" ]]; then
-    commit "$NORMALIZE | del(.bar.id)"
+    commit "$NORMALIZE | (if ((.bar.id // \"\") != \"\" and .bar.id != \"omarchy.bar\") then .bar.previousId = .bar.id else . end) | del(.bar.id)"
   else
-    commit "$NORMALIZE | .bar.id = \$plugin" --arg plugin "$plugin"
+    commit "$NORMALIZE | (if ((.bar.id // \"\") != \"\" and .bar.id != \$plugin) then .bar.previousId = .bar.id else . end) | .bar.id = \$plugin" --arg plugin "$plugin"
   fi
 }
 
