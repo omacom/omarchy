@@ -350,3 +350,13 @@ TEST_NMCLI_PORTAL_CHECKS=0 OMARCHY_CAPTIVE_PORTAL_MIN_AUTO_CLOSE=1 run_portal '{
 portal_opened && grep -qF "$close" "$stage/log" || fail "closes after grace period when connectivity starts as full" "$(<"$stage/log")"
 (( $(<"$stage/count") > 1 )) || fail "re-checks during grace period instead of closing on the first full result" "$(<"$stage/count")"
 pass "holds the portal window open during the grace period when connectivity starts as full"
+
+# Closing the window manually during the grace period restores Tailscale
+# cleanly without waiting for the timer or issuing a close dispatch.
+TEST_NMCLI_PORTAL_CHECKS=0 OMARCHY_CAPTIVE_PORTAL_MIN_AUTO_CLOSE=10 \
+  TEST_WEBAPP_CLOSE_AFTER=0.1 \
+  TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
+  run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
+grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" || fail "restores Tailscale when closed during grace period" "$(<"$stage/log")"
+! grep -qF "$close" "$stage/log" || fail "does not dispatch window close when user closes during grace period" "$(<"$stage/log")"
+pass "restores Tailscale without auto-closing when the user closes during the grace period"
