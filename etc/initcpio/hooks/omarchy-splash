@@ -50,6 +50,16 @@ run_hook() {
     head -c 4096 /.extra/global_credentials/omarchy-splash.cred >"$run/colors"
   fi
 
+  # Suppress echo on tty1 before launching the splash so early passphrase
+  # keystrokes cannot appear in plaintext on the console.
+  if [ -c /dev/tty1 ] && command -v stty >/dev/null 2>&1; then
+    if stty -g </dev/tty1 >"$run/tty1.stty" 2>/dev/null; then
+      stty -echo </dev/tty1 2>/dev/null || true
+    else
+      rm -f "$run/tty1.stty"
+    fi
+  fi
+
   /usr/lib/omarchy-splash/session </dev/null >"$run/session.log" 2>&1 &
   echo $! >"$run/session.pid"
 }
