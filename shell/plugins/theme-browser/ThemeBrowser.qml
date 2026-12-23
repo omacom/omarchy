@@ -189,7 +189,23 @@ Item {
   // A check that could not reach the registry, as at a login before the Wi-Fi
   // is up, is made again when the network arrives, or else at the next look.
   readonly property bool online: Networking.connectivity === NetworkConnectivity.Full
-  onOnlineChanged: if (online && watchingReleases) root.lookForReleases()
+  onOnlineChanged: {
+    if (!online || !watchingReleases) return
+    root.lookAgain = true
+    root.lookWhenIdle()
+  }
+
+  // A request under way when the network arrives may have been sent before it
+  // and still fail, so the look waits for it to end rather than being dropped.
+  property bool lookAgain: false
+  readonly property bool askingRegistry: releaseProc.running || catalogProc.running || baselineProc.running
+  onAskingRegistryChanged: if (!askingRegistry) Qt.callLater(root.lookWhenIdle)
+
+  function lookWhenIdle() {
+    if (!root.lookAgain || root.askingRegistry) return
+    root.lookAgain = false
+    if (root.watchingReleases) root.lookForReleases()
+  }
 
   Timer {
     interval: 60 * 60 * 1000
