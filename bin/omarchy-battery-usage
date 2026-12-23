@@ -298,14 +298,18 @@ is_on_external_power() {
     [[ -r $supply/type && -r $supply/online ]] || continue
     s_type=$(<"$supply/type")
     s_online=$(<"$supply/online")
-    [[ $s_online == "1" ]] || continue
-    if [[ $s_type == "Mains" ]]; then
+    if [[ $s_type == "Mains" && $s_online == "1" ]]; then
       return 0
-    elif [[ ( $s_type == "USB" || $s_type == "Wireless" ) && $battery_discharging == "false" ]]; then
-      if [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
-        return 0
-      fi
     fi
+    [[ $battery_discharging == "false" ]] || continue
+    [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]] && continue
+
+    # With the battery held at its limit, USB-PD can still supply power
+    # at a fixed (1) or programmable (2) voltage.
+    case "$s_type" in
+      USB | USB_*) [[ $s_online == "1" || $s_online == "2" ]] && return 0 ;;
+      Wireless) [[ $s_online == "1" ]] && return 0 ;;
+    esac
   done
 
   return 1
