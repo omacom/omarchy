@@ -200,7 +200,14 @@ ShellRoot {
     atomicWrites: true
     printErrors: false
     onLoaded: shell.applyShellConfig()
-    onLoadFailed: function(error) { shell.applyShellConfig() }
+    onLoadFailed: function(error) {
+      if (shell.userConfigLoaded) {
+        shell.userConfigUnreadable = true
+        console.warn("shell.json load failed after a valid load: " + error + ", preserving active config")
+        return
+      }
+      shell.applyShellConfig()
+    }
     onFileChanged: reload()
   }
 
