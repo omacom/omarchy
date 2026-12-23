@@ -3172,6 +3172,8 @@ Item {
     // Whether a slot has held it yet. The widget is loaded only then, so it
     // knows the edge its section grows from before it has a bar.
     property bool placed: false
+    // True once teardown begins so loaders and deferred callbacks stay idle.
+    property bool destroying: false
     readonly property bool dragSource: !!owner && owner.dragSource
     // The edge it grows from, as the slot that last held it says.
     property string fixedEdge: "center"
@@ -3216,6 +3218,7 @@ Item {
       root.registerWidgetHost(host)
     }
     Component.onDestruction: {
+      destroying = true
       if (pool) pool.removeHost(host)
       root.unregisterWidgetHost(host)
     }
@@ -3248,7 +3251,7 @@ Item {
 
     Loader {
       id: componentLoader
-      active: host.placed && !host.qmlCustom && !host.registered
+      active: !host.destroying && host.placed && !host.qmlCustom && !host.registered
       sourceComponent: host.commandCustom ? customCommandModuleComponent : emptyModuleComponent
       width: host.widgetWidth
       height: host.widgetHeight
@@ -3261,7 +3264,7 @@ Item {
 
     Loader {
       id: registryLoader
-      active: host.placed && host.registered
+      active: !host.destroying && host.placed && host.registered
       sourceComponent: host.registered ? host.registryComponent : null
       width: host.widgetWidth
       height: host.widgetHeight
@@ -3274,7 +3277,7 @@ Item {
 
     Loader {
       id: qmlLoader
-      active: host.placed && host.qmlCustom
+      active: !host.destroying && host.placed && host.qmlCustom
       source: host.qmlCustom ? root.customModuleSource(host.entry) : ""
       width: host.widgetWidth
       height: host.widgetHeight
@@ -3285,13 +3288,14 @@ Item {
       }
     }
 
-    onActiveItemChanged: Qt.callLater(injectProps)
+    onActiveItemChanged: if (!destroying) Qt.callLater(injectProps)
     onModuleSettingsChanged: injectProps()
     onFixedEdgeChanged: injectProps()
     onInTraySectionChanged: injectProps()
     onUnderFullscreenChanged: injectProps()
 
     function injectProps() {
+      if (destroying) return
       var target = activeItem
       if (!target) return
       // Ahead of bar: a widget can start laying itself out the moment it has
