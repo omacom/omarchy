@@ -212,7 +212,8 @@ BarWidget {
       // bar shares what Hyprland answers, so one asks after a plain switch.
       var switched = name === "workspacev2" && root.monitor !== null && root.monitor.focused
       var windowChanged = name === "openwindow" || name === "closewindow" || name === "movewindowv2"
-      if (switched || windowChanged || name === "moveworkspacev2" || name === "changeworkspaceid") {
+      var monitorChanged = name === "monitoradded" || name === "monitoraddedv2" || name === "monitorremoved" || name === "monitorremovedv2"
+      if (switched || windowChanged || monitorChanged || name === "moveworkspacev2" || name === "changeworkspaceid") {
         root.syncHyprland()
       }
     }
