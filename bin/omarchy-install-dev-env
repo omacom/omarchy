@@ -23,32 +23,55 @@ install_node() {
   mise use --global node
 }
 
-dotnet_root_dir() {
-  printf '%s/dotnet-root\n' "${MISE_DATA_DIR:-$HOME/.local/share/mise}"
-}
-
-prepare_dotnet_root() {
-  local root backup
-  root=$(dotnet_root_dir)
-  if [[ -d $root && ! -x $root/dotnet ]]; then
-    backup="${root}.bak.$$"
-    mv "$root" "$backup" || return 1
-    printf '%s\n' "$backup"
-  fi
-}
-
 restore_dotnet_root() {
-  local root backup
-  root=$(dotnet_root_dir)
-  backup="$1"
-  [[ -n $backup && -d $backup ]] || return 0
+  local root=$1 backup=$2
 
-  if [[ -x $root/dotnet ]]; then
-    mv "$root/dotnet" "$backup/dotnet"
-    rm -rf "$root"
+  if [[ ! -d $backup/original ]]; then
+    return
   fi
-  mv "$backup" "$root"
+
+  if { [[ ! -e $root && ! -L $root ]] || mv -T -- "$root" "$backup/partial"; } &&
+    mv -T -- "$backup/original" "$root"; then
+    rm -rf -- "$backup"
+  else
+    printf 'Could not restore the .NET root. The backup is in %s.\n' "$backup" >&2
+  fi
 }
+
+install_dotnet() (
+  root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/dotnet-root"
+  backup=
+
+  # Serialize Omarchy installs while the shared root is temporarily moved aside.
+  if [[ -d ${root%/*} ]]; then
+    exec 9<"${root%/*}" || return 1
+    flock 9 || return 1
+  fi
+
+  if [[ -d $root && ! -L $root && ! -x $root/dotnet && $(mise settings get dotnet.isolated) == "false" ]]; then
+    configured_root=$(mise settings get dotnet.dotnet_root 2>/dev/null) || configured_root=${DOTNET_ROOT:-$root}
+    if [[ $configured_root -ef $root ]]; then
+      backup=$(mktemp -d -- "$root.backup.XXXXXX") || return 1
+      trap 'restore_dotnet_root "$root" "$backup"' EXIT
+      trap 'exit 129' HUP
+      trap 'exit 130' INT
+      trap 'exit 143' TERM
+      mv -T -- "$root" "$backup/original" || return 1
+      printf 'Backed up the .NET root with a missing host to %s.\n' "$backup/original"
+    fi
+  fi
+
+  mise use --global dotnet@latest || return $?
+  if [[ -n $backup ]]; then
+    if [[ ! -x $root/dotnet ]] || ! cp -a --update=none -- "$backup/original/." "$root/"; then
+      echo "Could not rebuild the .NET root with the existing SDKs." >&2
+      return 1
+    fi
+
+    trap - EXIT
+    rm -rf -- "$backup"
+  fi
+)
 
 case "$1" in
 ruby)
@@ -142,21 +165,7 @@ ocaml)
   ;;
 dotnet)
   echo -e "Installing .NET...\n"
-  dotnet_backup=""
-  if ! dotnet_backup=$(prepare_dotnet_root); then
-    echo "Failed to back up broken .NET root directory." >&2
-    exit 1
-  fi
-  if [[ -n $dotnet_backup ]]; then
-    echo "Detected missing dotnet binary in $(dotnet_root_dir); rebuilding it while keeping existing SDKs."
-  fi
-  if mise use --global dotnet@latest; then
-    restore_dotnet_root "$dotnet_backup"
-  else
-    status=$?
-    restore_dotnet_root "$dotnet_backup"
-    exit "$status"
-  fi
+  install_dotnet
   ;;
 clojure)
   echo -e "Installing Clojure...\n"
