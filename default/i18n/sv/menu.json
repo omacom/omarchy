@@ -1529,7 +1529,7 @@
     "description": "Stoppa gcr:s SSH-agent, så SSH använder en du ställt in själv"
   },
   "appearance.voice-effect": {
-    "label": "Rösteffekt"
+    "label": "Omavoice-effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniska band"
@@ -1538,7 +1538,7 @@
     "label": "Förmörkelsehalo"
   },
   "setup.default.voice": {
-    "label": "Röst",
+    "label": "Omavoice",
     "title": "Standardröst"
   },
   "setup.default.voice.woman": {
@@ -1548,13 +1548,13 @@
     "label": "Man"
   },
   "setup.default.voice.install": {
-    "label": "Installera röst"
+    "label": "Installera Omavoice"
   },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice-hjärna"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-justering",

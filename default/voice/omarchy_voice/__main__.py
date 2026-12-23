@@ -11,6 +11,7 @@ from .brain_settings import BrainPreference, brain_choices, choose_brain, store_
 from .engine import (
   collect_doctor_report,
   desktop_voice_language_changed,
+  explain_not_ready,
   finish_voice_setup,
   list_available_effects,
   list_available_voices,
@@ -18,7 +19,6 @@ from .engine import (
   load_confirm_destructive_actions,
   load_effect_preference,
   load_voice_preference,
-  offer_voice_install,
   respond_to_voice_offer,
   run_live_session,
   run_say,
@@ -114,14 +114,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.for_start:
       if report["ready"]:
         return 0
-      offer_voice_install()
+      explain_not_ready(report)
     if args.as_json:
       print(json.dumps(report, indent=2))
     else:
       vm = report["voice_model"]
       a = report["audio"]
       b = report["brain"]
-      print(f"Omarchy Voice Doctor ({'READY' if report['ready'] else 'NOT SET UP'})")
+      print(f"Omavoice Doctor ({'READY' if report['ready'] else 'NOT SET UP'})")
       if vm:
         where = f"remote:{vm['host']}" if vm["remote"] else "local"
         print(f"  Voice model: {vm['recipe']} ({vm['unit']}, {where}, {vm['endpoint']})")

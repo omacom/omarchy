@@ -1529,7 +1529,7 @@
     "description": "gcr SSH 에이전트를 중지하여 SSH가 직접 설정한 에이전트를 사용하도록 하기"
   },
   "appearance.voice-effect": {
-    "label": "음성 효과"
+    "label": "Omavoice 효과"
   },
   "appearance.voice-effect.ribbons": {
     "label": "하모닉 리본"
@@ -1538,7 +1538,7 @@
     "label": "이클립스 헤일로"
   },
   "setup.default.voice": {
-    "label": "음성",
+    "label": "Omavoice",
     "title": "기본 음성"
   },
   "setup.default.voice.woman": {
@@ -1548,13 +1548,13 @@
     "label": "남성"
   },
   "setup.default.voice.install": {
-    "label": "음성 설치"
+    "label": "Omavoice 설치"
   },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice 브레인"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM 튜닝",
