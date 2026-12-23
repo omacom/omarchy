@@ -344,11 +344,20 @@ TEST_WEBAPP_FALLBACK_STATUS=1 TEST_NMCLI_PORTAL_CHECKS=100000 run_portal '{"Exit
 grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "restores the exit node when a freshly started browser fails" "$(<"$stage/log")"
 pass "gives up and restores the exit node when a freshly started browser fails"
 
-# When nmcli returns full on the very first check (e.g. portal lets the probe
-# through before sign-in), hold the window open for the grace period.
-TEST_NMCLI_PORTAL_CHECKS=0 OMARCHY_CAPTIVE_PORTAL_MIN_AUTO_CLOSE=1 run_portal '{"ExitNodeStatus":null}'
-portal_opened && grep -qF "$close" "$stage/log" || fail "closes after grace period when connectivity starts as full" "$(<"$stage/log")"
-(( $(<"$stage/count") > 1 )) || fail "re-checks during grace period instead of closing on the first full result" "$(<"$stage/count")"
+(
+  # Advance the helper's clock at its first polling sleep so a slow runner
+  # can't make the grace period expire during the first connectivity check.
+  sleep() {
+    if [[ $1 == "2" ]]; then
+      SECONDS=$(( SECONDS + 60 ))
+    fi
+  }
+  export -f sleep
+
+  TEST_NMCLI_PORTAL_CHECKS=0 OMARCHY_CAPTIVE_PORTAL_MIN_AUTO_CLOSE=60 run_portal '{"ExitNodeStatus":null}'
+  portal_opened && grep -qF "$close" "$stage/log" || fail "closes after grace period when connectivity starts as full" "$(<"$stage/log")"
+  [[ $(<"$stage/count") == 2 ]] || fail "re-checks during grace period instead of closing on the first full result" "$(<"$stage/count")"
+)
 pass "holds the portal window open during the grace period when connectivity starts as full"
 
 # Closing the window manually during the grace period restores Tailscale
