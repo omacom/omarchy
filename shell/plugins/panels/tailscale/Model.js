@@ -53,7 +53,7 @@ function isMullvadPeer(peer) {
 
 function osIcon(os) {
   var value = String(os || "").toLowerCase()
-  if (value === "linux") return "󰌽"
+  if (value === "linux") return "󰍹"
   if (value === "macos" || value === "ios") return "󰀵"
   if (value === "windows") return "󰍲"
   if (value === "android") return "󰀲"
@@ -64,10 +64,50 @@ function osIcon(os) {
 function accountLabel(account, tr) {
   var t = translator(tr)
   if (!account) return t("tailscale.unknownAccount", "Unknown account")
-  if (account.nickname) return String(account.nickname)
+  var nickname = String(account.nickname || "")
+  var accountName = String(account.account || "")
+  // A nickname that just mirrors the login name adds nothing — prefer the
+  // tailnet name so multiple profiles on one account stay distinguishable.
+  if (nickname !== "" && nickname !== accountName) return nickname
   if (account.tailnet) return String(account.tailnet)
-  if (account.account) return String(account.account)
+  if (accountName !== "") return accountName
   return String(account.id || t("tailscale.unknownAccount", "Unknown account"))
+}
+
+// In NeedsLogin without an AuthURL (e.g. a node removed from the tailnet or
+// logged out), bare `tailscale up` refuses to run whenever any non-default
+// setting like Omarchy's `--accept-routes` is saved on the profile. Ask
+// tailscaled over its LocalAPI to start interactive login instead, which
+// preserves all existing profile preferences.
+function interactiveLoginCommand() {
+  var script = [
+    'sock="${TAILSCALE_SOCKET:-/run/tailscale/tailscaled.sock}"',
+    '[[ -S $sock ]] || sock=/var/run/tailscale/tailscaled.sock',
+    'api() {',
+    '  local body code',
+    '  body=$(curl -sS --max-time 5 --unix-socket "$sock" -w $\'\\n%{http_code}\' "$@") || return 1',
+    '  code=${body##*$\'\\n\'}',
+    '  body=${body%$\'\\n\'*}',
+    '  if [[ $code == 2?? ]]; then',
+    '    printf \'%s\' "$body"',
+    '    return 0',
+    '  fi',
+    '  [[ -n $body ]] && printf \'%s\\n\' "$body" >&2 || printf \'tailscaled returned HTTP %s\\n\' "$code" >&2',
+    '  return 1',
+    '}',
+    'api -X PATCH -H \'Content-Type: application/json\' -d \'{"WantRunning":true,"WantRunningSet":true,"LoggedOut":false,"LoggedOutSet":true}\' http://local-tailscaled.sock/localapi/v0/prefs >/dev/null || exit 1',
+    'api -X POST http://local-tailscaled.sock/localapi/v0/login-interactive >/dev/null || exit 1',
+    'end=$((SECONDS + 10))',
+    'while (( SECONDS < end )); do',
+    '  st=$(api http://local-tailscaled.sock/localapi/v0/status) || exit 1',
+    '  { IFS= read -r state; IFS= read -r url; } < <(printf \'%s\' "$st" | jq -r \'.BackendState // "", .AuthURL // ""\')',
+    '  if [[ $state == Running ]]; then exit 0; fi',
+    '  if [[ $url == http://* || $url == https://* ]]; then printf \'%s\\n\' "$url"; exit 0; fi',
+    '  sleep 0.2',
+    'done',
+    'exit 1'
+  ].join("\n")
+  return ["bash", "-c", script]
 }
 
 function loginPlan(needsLogin, authUrl) {
@@ -75,7 +115,81 @@ function loginPlan(needsLogin, authUrl) {
   if (needsLogin === true && /^https?:\/\//.test(url)) {
     return { authUrl: url, command: [] }
   }
+  if (needsLogin === true) {
+    return { authUrl: "", command: interactiveLoginCommand() }
+  }
   return { authUrl: "", command: ["tailscale", "up"] }
+}
+
+// `tailscale login` switches tailscaled to a new empty profile whose
+// OperatorUser is blank, so running it unprivileged strands the daemon with
+// access denied before login starts. Running via pkexec with --operator
+// creates the profile already authorized for this user, and --timeout keeps
+// an abandoned browser tab from leaving a root process waiting forever.
+function addAccountPlan(userName) {
+  var user = String(userName || "")
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(user)) return null
+  return {
+    command: ["pkexec", "tailscale", "login", "--operator=" + user, "--accept-routes", "--timeout=5m"]
+  }
+}
+
+// Connections shown in the panel: every profile in `tailscale switch --list`,
+// followed by any standalone bridges whose tailnet is not already a profile.
+function connectionRows(accounts, bridges) {
+  var rows = []
+  var seen = {}
+  var list = Array.isArray(accounts) ? accounts : []
+  for (var i = 0; i < list.length; i++) {
+    var account = list[i]
+    if (!account) continue
+    rows.push(account)
+    var tailnet = String(account.tailnet || "")
+    if (tailnet !== "") seen[tailnet] = true
+  }
+  var bridgeList = Array.isArray(bridges) ? bridges : []
+  for (var j = 0; j < bridgeList.length; j++) {
+    var bridge = bridgeList[j]
+    var bridgeTailnet = bridge ? String(bridge.tailnet || "") : ""
+    if (bridgeTailnet === "" || seen[bridgeTailnet]) continue
+    seen[bridgeTailnet] = true
+    rows.push({
+      id: "bridge:" + bridgeTailnet,
+      nickname: "",
+      tailnet: bridgeTailnet,
+      account: "",
+      selected: false,
+      bridgeOnly: true
+    })
+  }
+  return rows
+}
+
+function shellQuote(value) {
+  var text = String(value || "")
+  if (/^[A-Za-z0-9_@.,:+-]+$/.test(text)) return text
+  return "'" + text.replace(/'/g, "'\\''") + "'"
+}
+
+// `tailscale set --nickname` only reaches the profile that is currently
+// selected, so renaming any other connection has to switch to it, rename,
+// and switch back to the profile that was active before. The switch back
+// always runs, and the first failure — switch, rename, or the switch back
+// itself — is what the command reports, so a successful restoration never
+// masks a failed rename.
+function renamePlan(accountId, selectedId, nickname) {
+  var id = String(accountId || "").trim()
+  var name = String(nickname || "").trim()
+  if (id === "" || name === "") return null
+  var target = String(selectedId || "").trim()
+  if (id === target) {
+    return { command: ["bash", "-c", "tailscale set --nickname=" + shellQuote(name)] }
+  }
+  if (target === "") return null
+  var script = "r=0; s=0; tailscale switch " + shellQuote(id) + " || r=$?; "
+    + "if (( r == 0 )); then tailscale set --nickname=" + shellQuote(name) + " || r=$?; fi; "
+    + "tailscale switch " + shellQuote(target) + " || s=$?; (( r == 0 )) && r=$s; exit $r"
+  return { command: ["bash", "-c", script] }
 }
 
 // Taildrop is a tailnet feature the admin can turn off, so the button for it
@@ -118,6 +232,35 @@ function peerFromStatus(id, peer, tr) {
     ExitNode: peer.ExitNode === true,
     Mullvad: isMullvadPeer(peer)
   }
+}
+
+// The machines bridges reach, as machine rows named the way ssh reaches them:
+// their MagicDNS name with the bridge's suffix in place of the tailnet's.
+// Their Tailscale IPs only answer through the bridge, so rows carry none.
+// TaildropTarget is the bridge's own answer to whether it can send them files.
+function bridgePeers(bridges) {
+  var peers = []
+  for (var i = 0; i < (bridges || []).length; i++) {
+    var bridge = bridges[i] || {}
+    var machines = bridge.machines || []
+    for (var j = 0; j < machines.length; j++) {
+      var name = shortDnsName(machines[j].DNSName)
+      if (name === "") continue
+      var peer = peerFromStatus("bridge:" + bridge.suffix + ":" + String(machines[j].id || name), machines[j])
+      peer.HostName = name
+      peer.DisplayName = name
+      peer.DNSName = name + "." + bridge.suffix
+      peer.TailnetName = cleanDnsName(machines[j].DNSName)
+      peer.WebName = String(machines[j].WebName || "")
+      peer.Online = true
+      peer.Bridge = String(bridge.tailnet || "")
+      peers.push(peer)
+    }
+  }
+  peers.sort(function(a, b) {
+    return a.Bridge === b.Bridge ? a.HostName.localeCompare(b.HostName) : a.Bridge.localeCompare(b.Bridge)
+  })
+  return peers
 }
 
 function sliceTableColumn(line, start, end) {
@@ -318,6 +461,9 @@ if (typeof module !== "undefined") {
     osIcon: osIcon,
     accountLabel: accountLabel,
     loginPlan: loginPlan,
+    addAccountPlan: addAccountPlan,
+    connectionRows: connectionRows,
+    renamePlan: renamePlan,
     hasFileSharing: hasFileSharing,
     isTaildropTarget: isTaildropTarget,
     isMullvadPeer: isMullvadPeer,
@@ -326,6 +472,7 @@ if (typeof module !== "undefined") {
     mullvadRegionOptions: mullvadRegionOptions,
     mullvadCountryOptions: mullvadCountryOptions,
     parseStatus: parseStatus,
-    parseAccounts: parseAccounts
+    parseAccounts: parseAccounts,
+    bridgePeers: bridgePeers
   }
 }
