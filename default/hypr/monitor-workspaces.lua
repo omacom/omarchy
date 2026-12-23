@@ -668,9 +668,16 @@ function M.reconcile(added, gone)
   own_views()
 
   if changed then
-    if focused_window and hl.get_window("address:" .. focused_window.address) then
+    local window = focused_window and hl.get_window("address:" .. focused_window.address)
+    local workspace = window and window.workspace
+
+    if workspace and workspace.visible then
       hl.dispatch(hl.dsp.focus({ window = "address:" .. focused_window.address }))
-    elseif focused_name and focused_name ~= gone and hl.get_monitor(focused_name) then
+    elseif regular(workspace) then
+      -- Focusing a window on a hidden workspace switches the window's old monitor
+      -- to it, which crashes Hyprland once that monitor is gone; this uses the new one.
+      hl.dispatch(hl.dsp.focus({ workspace = tostring(workspace.id) }))
+    elseif not window and focused_name and focused_name ~= gone and hl.get_monitor(focused_name) then
       hl.dispatch(hl.dsp.focus({ monitor = focused_name }))
     end
   end

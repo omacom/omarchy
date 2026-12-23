@@ -97,6 +97,11 @@ local function move_workspace(workspace, target)
   workspace.monitor = target.name
 end
 
+function shows_workspace(workspace)
+  local monitor = monitor_named(workspace.monitor)
+  return monitor ~= nil and monitor.active == workspace.id
+end
+
 function workspace_object(workspace)
   if not workspace then return nil end
   return setmetatable({}, { __index = function(_, key)
@@ -105,6 +110,7 @@ function workspace_object(workspace)
     if key == "special" then return false end
     if key == "windows" then return windows_on(workspace.id) end
     if key == "monitor" then return monitor_object(monitor_named(workspace.monitor)) end
+    if key == "visible" then return shows_workspace(workspace) end
   end })
 end
 
@@ -163,7 +169,8 @@ hl = {
   end,
   get_window = function(selector)
     local address = selector:match("^address:(.+)$")
-    return world.windows[address] and { address = address } or nil
+    local window = world.windows[address]
+    return window and { address = address, workspace = workspace_object(workspace_numbered(window.workspace)) } or nil
   end,
   dsp = {
     focus = function(spec)
@@ -172,6 +179,8 @@ hl = {
           world.focused = spec.monitor
         elseif spec.window then
           local window = world.windows[spec.window:match("^address:(.+)$")]
+          -- Hyprland brings a hidden workspace up on the monitor the window was last on, which crashes once that is gone.
+          assert(shows_workspace(workspace_numbered(window.workspace)), "Window focus on a hidden workspace")
           world.active_window = spec.window:match("^address:(.+)$")
           world.focused = workspace_numbered(window.workspace).monitor
         elseif spec.workspace then
@@ -452,6 +461,7 @@ check(#world.timers == 1, "the handler left the reconcile for later")
 
 fire_timers()
 check(world.calls > 0 and world.windows["0xb"].workspace == 2 and on(2) == "eDP-1", "the reconcile ran once the teardown returned")
+check(shows("eDP-1") == 2, "the focused window stays in view, not " .. shows("eDP-1"))
 ' || fail "a removed monitor is reconciled after its teardown, not during it"
 pass "a removed monitor is reconciled after its teardown, not during it"
 
