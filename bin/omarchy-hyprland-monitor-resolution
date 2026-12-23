@@ -41,6 +41,25 @@ mode_is_active() {
     >/dev/null 2>&1
 }
 
+# Wait briefly for Hyprland to finish the atomic modeset and report the new mode.
+wait_for_mode() {
+  local name="$1" mode="$2"
+  local attempts="${OMARCHY_MONITOR_MODE_ATTEMPTS:-20}"
+  local interval="${OMARCHY_MONITOR_MODE_INTERVAL:-0.1}"
+  local i=0
+
+  while (( i < attempts )); do
+    if mode_is_active "$name" "$mode"; then
+      return 0
+    fi
+    i=$((i + 1))
+    if (( i < attempts )); then
+      sleep "$interval"
+    fi
+  done
+  return 1
+}
+
 if [[ ${1:-} == "--monitor" ]]; then
   if [[ -z ${2:-} ]]; then
     usage >&2
