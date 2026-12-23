@@ -126,6 +126,7 @@ Panel {
   // and the output switcher use. Resolving the default (rather than "whatever a
   // tuning fronts") is what keeps this correct when headphones or HDMI are
   // selected while a tuning still exists.
+  property string selectedSinkName: ""
   property string volumeSinkName: ""
 
   // Carry sub-notch touchpad deltas between wheel events.
@@ -137,10 +138,7 @@ Panel {
   // come and go: a tuning being applied or removed underneath us, or a DSP sink
   // rerouted to another output, shows up as exactly that.
   onSinkChanged: resolveVolumeSink()
-  onNodesChanged: {
-    volumeSinkResolveTimer.restart()
-    if (!Pipewire.defaultAudioSink) resolveVolumeSink()
-  }
+  onNodesChanged: volumeSinkResolveTimer.restart()
 
   Connections {
     target: Pipewire.linkGroups
@@ -160,6 +158,7 @@ Panel {
     // sink needs the script.
     var name = sink ? String(sink.name) : ""
     if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) {
+      selectedSinkName = name
       volumeSinkName = name
       return
     }
@@ -661,11 +660,15 @@ Panel {
 
   Process {
     id: volumeSinkProc
-    command: ["omarchy-audio-output-sink"]
+    // Keep the selected route separate from the sink whose volume it uses.
+    command: ["bash", "-c", 'sink=$(pactl get-default-sink 2>/dev/null) && [[ -n $sink ]] && printf "%s\\n" "$sink" && exec omarchy-audio-output-sink "$sink"']
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        if (root.volumeSinkRequest === root.volumeSinkGeneration) root.volumeSinkName = String(text).trim()
+        if (root.volumeSinkRequest !== root.volumeSinkGeneration) return
+        const names = String(text).trim().split("\n")
+        root.selectedSinkName = names[0]
+        root.volumeSinkName = names[1] || ""
       }
     }
     onExited: {
@@ -917,7 +920,7 @@ Panel {
                 step: 0.05
                 value: root.outputVolume
                 opacity: root.outputMuted ? 0.5 : 1.0
-                enabled: !!root.sink
+                enabled: root.hasOutput
 
                 onMoved: function(v) { root.setOutputVolume(v) }
                 onRightClicked: root.toggleOutputMute()
@@ -1105,7 +1108,7 @@ Panel {
     required property var node
     required property int rowIndex
 
-    readonly property bool isActive: Model.isActiveSink(root.sink, node, root.volumeSinkName)
+    readonly property bool isActive: Model.isActiveSink(root.sink, node, root.selectedSinkName)
     hasCursor: root.cursorActive && root.focusSection === "output" && root.selectedIndex === rowIndex
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(sinkRow)
     current: isActive

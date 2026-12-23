@@ -310,10 +310,10 @@ function resolveVolumeSink(defaultSink, nodes, volumeSinkName) {
   return findSinkByName(nodes, target) || defaultSink || null
 }
 
-function isActiveSink(activeSink, node, volumeSinkName) {
+function isActiveSink(activeSink, node, selectedSinkName) {
   if (!node) return false
   if (activeSink) return activeSink.id === node.id
-  var target = String(volumeSinkName || "")
+  var target = String(selectedSinkName || "")
   return target !== "" && String(node.name || "") === target
 }
 
