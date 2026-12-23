@@ -938,8 +938,7 @@
     "title": "Genstart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Genstart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1530,7 +1529,7 @@
     "description": "Stop gcr's SSH-agent, så SSH bruger en, du selv har sat op"
   },
   "appearance.voice-effect": {
-    "label": "Stemmeeffekt"
+    "label": "Omavoice-effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniske bånd"
@@ -1539,7 +1538,7 @@
     "label": "Formørkelseshalo"
   },
   "setup.default.voice": {
-    "label": "Stemme",
+    "label": "Omavoice",
     "title": "Standardstemme"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Mand"
+  },
+  "setup.default.voice.install": {
+    "label": "Installer Omavoice"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice-hjerne"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-tuning",
+    "description": "Tilpas zram, reclaim og GPU-hukommelse til installeret RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

@@ -491,6 +491,10 @@ stage_luks_rekey() {
   echo
   gum style "$(omarchy-i18n reset.confirmPassphrase)"
   local current tpm2_active=0
+  "$OMARCHY_PATH/bin/omarchy-luks-tpm2" __reconcile 2>/dev/null || true
+  if "$OMARCHY_PATH/bin/omarchy-luks-tpm2" --disabling; then
+    fail "Run omarchy security tpm to finish disabling TPM2 disk unlock before factory reset."
+  fi
   if "$OMARCHY_PATH/bin/omarchy-luks-tpm2" --active 2>/dev/null; then
     tpm2_active=1
   fi
@@ -773,8 +777,8 @@ rebuild_next_boot() {
     fi
     [[ -f $next/swap/swapfile ]] ||
       fail "hibernation setup did not recreate $next/swap/swapfile (see $LOG_FILE)"
-    # Setup switched the new swapfile on; the factory root does that itself
-    # when it boots, and an active swapfile keeps its subvolume busy.
+    # Setup switched the new swapfile on, and an active swapfile keeps its
+    # subvolume busy. The factory root turns it on only to hibernate.
     swapoff "$next/swap/swapfile" 2>/dev/null || true
   fi
 
