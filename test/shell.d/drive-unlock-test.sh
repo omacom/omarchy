@@ -475,3 +475,39 @@ TEST_LOG="$test_tmp/mtp-calls.log" PATH="$mtp_bin:$PATH" \
 grep -qx 'gio mount mtp://Google_Pixel_8_12345/' "$test_tmp/mtp-calls.log" ||
   fail "automount mounts unmounted MTP volumes with should_automount=1" "$(cat "$test_tmp/mtp-calls.log")"
 pass "automount mounts unmounted MTP volumes with should_automount=1"
+
+cat >"$mtp_bin/gio" <<'STUB'
+#!/bin/bash
+case "$1 ${2:-}" in
+  "mount -li")
+    cat <<'EOF'
+Volume(0): Pixel 8
+  Type: GProxyVolume (GProxyVolumeMonitorMTP)
+  activation_root=mtp://Google_Pixel_8_12345/
+  can_mount=1
+  should_automount=1
+  Mount(0): Pixel 8 -> mtp://Google_Pixel_8_12345/
+    default_location=mtp://Google_Pixel_8_12345/
+Volume(1): Locked Phone
+  Type: GProxyVolume (GProxyVolumeMonitorMTP)
+  activation_root=mtp://Locked_Phone_999/
+  can_mount=1
+  should_automount=0
+EOF
+    ;;
+  "mount -m")
+    sleep 0.3
+    ;;
+  "mount "*)
+    printf 'gio %s\n' "$*" >>"$TEST_LOG"
+    ;;
+esac
+STUB
+chmod +x "$mtp_bin/gio"
+
+: >"$test_tmp/mtp-calls.log"
+TEST_LOG="$test_tmp/mtp-calls.log" PATH="$mtp_bin:$PATH" \
+  timeout 5 bash "$ROOT/bin/omarchy-drive-automount" || true
+[[ ! -s $test_tmp/mtp-calls.log ]] ||
+  fail "automount skips already-mounted and should_automount=0 MTP volumes" "$(cat "$test_tmp/mtp-calls.log")"
+pass "automount skips already-mounted and should_automount=0 MTP volumes"
