@@ -1167,7 +1167,7 @@ Item {
   }
 
   function disarmPointer() {
-    pointerGate.reset()
+    pointerGate.disarmFor(250)
   }
 
   function selectUnderPointer(point) {
