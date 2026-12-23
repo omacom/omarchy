@@ -301,6 +301,7 @@ if [[ ${1:-} == "-n" && ${2:-} == "true" ]]; then
 fi
 printf 'sudo %s\n' "$*" >>"${CALL_LOG:?}"
 if [[ ${1:-} == "-v" ]]; then
+  [[ -n ${FAKE_SUDO_RC:-} ]] && exit "$FAKE_SUDO_RC"
   [[ ${FAKE_SUDO_FAIL:-0} == "1" ]] && exit 1
   exit 0
 fi
@@ -1285,3 +1286,16 @@ grep -q "Update omarchy-boot-secure before enabling Secure Boot" <<<"$out" ||
 ! grep -qE "omarchy-boot-switch|gum confirm" "$test_dir/x86-old-boot-secure.calls" ||
   fail "older omarchy-boot-secure must not invoke omarchy-boot-switch"
 pass "x86 Limine delegates pre-switch eligibility to omarchy-boot-secure --check-hardware"
+
+# Cancelling sudo auth during aarch64 root-only IORT preflight must preserve exit 130.
+root="$test_dir/arm-iort-auth-cancel/root"
+mkdir -p "$root/sys/firmware/acpi/tables"
+: >"$root/sys/firmware/acpi/tables/IORT"
+chmod 000 "$root/sys/firmware/acpi/tables/IORT"
+rc=0
+run_case arm-iort-auth-cancel FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_SUDO_CACHED=0 FAKE_SUDO_RC=130 >/dev/null 2>&1 || rc=$?
+chmod 644 "$root/sys/firmware/acpi/tables/IORT"
+[[ $rc -eq 130 ]] || fail "aarch64 IORT preflight auth cancel must exit 130, got $rc"
+! grep -qE "omarchy-boot-secure|omarchy-boot-switch" "$test_dir/arm-iort-auth-cancel.calls" ||
+  fail "aarch64 IORT auth cancel must stop before running omarchy-boot-secure"
+pass "aarch64 IORT preflight preserves Ctrl-C exit 130 on sudo cancellation"

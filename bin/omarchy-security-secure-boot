@@ -429,7 +429,7 @@ pre_switch_preflight() {
   local hw_err="" hw_rc=0 installed_ver="" repo_built="" aarch64_problem=""
 
   if needs_sudo_for_hw_check; then
-    authenticate || return $?
+    authenticate || exit $?
     hw_err=$(sudo omarchy-boot-secure --check-hardware 2>&1) || hw_rc=$?
   else
     hw_err=$(omarchy-boot-secure --check-hardware 2>&1) || hw_rc=$?
