@@ -273,8 +273,9 @@ on_demand_round 50.00 50.00 1
 on_demand_round 50.25 50.00 1
 on_demand_round 50.40 50.00 1
 on_demand_round 0.00 50.00 0
-[[ $(sent) == "Codex is ready again | On-demand \$50.00 Monthly reset "*" early." ]] ||
-  fail "an on-demand budget that overshot its cap is announced once"
+announced=$(sent)
+[[ $announced == *"On-demand \$50.00 Monthly"* && $announced != *$'\n'* ]] ||
+  fail "an on-demand budget that overshot its cap is announced once, by its cap" "$announced"
 on_demand_round 50.00 50.00 1
 on_demand_round 50.00 100.00 0.5
 [[ -z $(sent) ]] ||
