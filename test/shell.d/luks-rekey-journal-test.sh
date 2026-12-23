@@ -262,8 +262,7 @@ setup_functions() {
   luks_device() { echo "$DEVICE"; }
   systemctl() { :; }
   clear_logo() { :; }
-  # A real process, because Bash 5.3 can miss the worker's exit in a loop that
-  # starts none, and setup would then wait for the worker forever.
+  # A short real pause, so waiting for the worker does not busy-poll.
   sleep() { command sleep 0.01; }
   say() { printf '%s\n' "$*" >>"$TMP/screen"; }
 }
