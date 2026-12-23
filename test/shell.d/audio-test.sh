@@ -76,6 +76,20 @@ const jacks = { 'alsa_input.mic': true, 'alsa_input.headset': false }
 assertDeepEqual(audio.availableDevices([mic, headset], jacks, mic), [mic], 'audio leaves out an unplugged headset microphone')
 assertDeepEqual(audio.availableDevices([mic, headset], jacks, headset), [headset, mic], 'audio keeps the current device even when unplugged')
 
+// When Pipewire.defaultAudioSink drops to null after a Bluetooth disconnect or
+// same-name sink replacement, volumeSink still resolves from volumeSinkName.
+const speakerSink = { id: 10, name: 'alsa_output.speaker', isSink: true, isStream: false, audio: { volume: 0.55 } }
+const dspSink = { id: 20, name: 'omarchy_speaker_tuning', isSink: true, isStream: false, audio: { volume: 1.0 } }
+const streamNode = { id: 30, name: 'alsa_output.speaker', isSink: true, isStream: true, audio: { volume: 0.1 } }
+assertEqual(audio.findSinkByName([streamNode, speakerSink], 'alsa_output.speaker'), speakerSink, 'findSinkByName skips streams and matches hardware sink')
+assertEqual(audio.findSinkByName([speakerSink], ''), null, 'findSinkByName returns null for empty name')
+assertEqual(audio.resolveVolumeSink(null, [speakerSink], 'alsa_output.speaker'), speakerSink, 'resolveVolumeSink falls back to volumeSinkName when defaultSink is null')
+assertEqual(audio.resolveVolumeSink(speakerSink, [speakerSink], ''), speakerSink, 'resolveVolumeSink returns defaultSink when volumeSinkName is empty')
+assertEqual(audio.resolveVolumeSink(dspSink, [dspSink, speakerSink], 'alsa_output.speaker'), speakerSink, 'resolveVolumeSink resolves downstream sink for DSP default')
+assertEqual(audio.isActiveSink(null, speakerSink, 'alsa_output.speaker'), true, 'isActiveSink highlights volumeSinkName when defaultSink is null')
+assertEqual(audio.isActiveSink(dspSink, speakerSink, 'alsa_output.speaker'), false, 'isActiveSink does not highlight downstream sink when DSP default is present')
+assertEqual(audio.isActiveSink(dspSink, dspSink, 'alsa_output.speaker'), true, 'isActiveSink highlights active defaultSink by id')
+
 const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
 
 const analog = { name: 'alsa_output.analog-stereo', description: 'Analog Stereo' }
