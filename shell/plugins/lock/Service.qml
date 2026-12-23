@@ -296,6 +296,14 @@ Item {
     idleBlankTimer.restart()
   }
 
+  function armBlankTimerAfterWake(delayMs) {
+    if (idleBlankTimer.blanked) {
+      idleBlankTimer.blanked = false
+      delayMs = delayMs || idleBlankTimer.wakeMs
+    }
+    armBlankTimer(delayMs)
+  }
+
   function runWake(delayMs) {
     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
@@ -304,13 +312,7 @@ Item {
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
     if (!wakeProcess.running) wakeProcess.running = true
-    if (lockRequested) {
-      if (idleBlankTimer.blanked) {
-        idleBlankTimer.blanked = false
-        delayMs = delayMs || idleBlankTimer.wakeMs
-      }
-      armBlankTimer(delayMs)
-    }
+    if (lockRequested) armBlankTimerAfterWake(delayMs)
     resumeFingerprint()
     nudgeFingerprint()
   }
@@ -488,7 +490,7 @@ Item {
       if (fingerprintPaused) runWake()
       fingerprintScanning = true
       fingerprintScanTimer.restart()
-      idleBlankTimer.stop()
+      idleBlankTimer.holdForFingerprint()
     } else if (!present) {
       clearFingerprintScan()
     }
@@ -975,6 +977,12 @@ Item {
     repeat: false
     property double armedAt: 0
     property bool blanked: false
+
+    function holdForFingerprint() {
+      // A touch can wake a blanked display before it finishes link training.
+      if (interval !== wakeMs) stop()
+    }
+
     onTriggered: {
       // A countdown frozen by suspend fires right after resume, which would
       // blank the freshly woken unlock screen under the user. Wall-clock time
@@ -1118,7 +1126,7 @@ Item {
       var screens = root.realScreenCount()
       if (screens > root.knownScreenCount) {
         root.resumeFingerprint()
-        if (root.lockRequested) root.armBlankTimer()
+        if (root.lockRequested) root.armBlankTimerAfterWake()
       }
       root.knownScreenCount = screens
       root.requestSessionLock()
@@ -1139,11 +1147,11 @@ Item {
 
   // The hold ends with a fresh run-up, unless the lock is gone, the displays
   // are already off, or a password check holds them in its own right. The
-  // run-up is the idle one even inside a resume's longer grace: a finger on
-  // the reader means the panel is lit and someone is at it.
+  // run-up is normally the idle one. A wake from a blanked display keeps
+  // any time remaining for the panel to light.
   onFingerprintHoldsDisplayChanged: {
     if (!lockRequested) return
-    if (fingerprintHoldsDisplay) idleBlankTimer.stop()
+    if (fingerprintHoldsDisplay) idleBlankTimer.holdForFingerprint()
     else if (!fingerprintPaused && !authenticatingPassword) armBlankTimer()
   }
 

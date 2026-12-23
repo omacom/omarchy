@@ -40,6 +40,9 @@ const state = {
   fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
   fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), idleBlankTimer: timer(),
   wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
+  knownScreenCount: 1, screenCount: 1,
+  realScreenCount() { return state.screenCount },
+  requestSessionLock() {}, checkStrandedLock() {}, strandedLockRetryTimer: { rearm() {} },
   isIdle: true
 }
 state.root = state
@@ -49,9 +52,10 @@ state.lockIdleMonitor = {
 }
 state.idleBlankTimer.idleMs = Number(blankTimer.match(/idleMs: (\d+)/)[1])
 state.idleBlankTimer.resumeMs = Number(blankTimer.match(/resumeMs: (\d+)/)[1])
+state.idleBlankTimer.wakeMs = Number(blankTimer.match(/wakeMs: (\d+)/)[1])
 state.resumeMs = state.idleBlankTimer.resumeMs
 const context = vm.createContext(state)
-for (const name of ['armBlankTimer', 'armFingerprintRetry', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'runBlank']) {
+for (const name of ['armBlankTimer', 'armBlankTimerAfterWake', 'armFingerprintRetry', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'runBlank', 'onScreensChanged']) {
   const marker = 'function ' + name + '('
   const start = qml.indexOf(marker)
   const signature = qml.slice(start, qml.indexOf('{', start))
@@ -74,7 +78,7 @@ assert(state.fingerprintPaused && state.blankProcess.running, 'the countdown bla
 input(false)
 assert(!state.fingerprintPaused && state.wakeProcess.running, 'compositor-only input wakes the paused reader')
 assert(state.fingerprintRetryTimer.running && state.fingerprintRetryTimer.interval === 250, 'compositor-only wake schedules the existing 250 ms retry')
-assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'compositor-only wake arms the normal blank countdown')
+assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.wakeMs, 'compositor-only wake from blank arms the longer countdown')
 
 const retries = state.fingerprintRetryTimer.restarts
 state.wakeProcess.running = false
@@ -90,13 +94,25 @@ assert(!state.idleBlankTimer.running, 'a deferred blank leaves the countdown sto
 input(true)
 assert(state.fingerprintPaused && state.blankProcess.running, 'the idle monitor blanks once the quiet window ends')
 
-state.idleBlankTimer.running = false
-state.armBlankTimer(state.resumeMs)
+state.runWake(state.resumeMs)
+state.pauseFingerprint()
 state.idleBlankTimer.armedAt = Date.now() - (state.resumeMs - 1000)
 state.wakeProcess.running = false
 input(false)
 assert(state.wakeProcess.running, 'input during the post-resume window wakes the reader')
 assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'input near the end of the post-resume window does not restart the longer window')
+
+input(true)
+fireBlankTimer()
+state.screenCount += 1
+state.onScreensChanged()
+assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.wakeMs, 'a display appearing after blanking arms the longer countdown without input')
+state.idleBlankTimer.armedAt -= 1000
+const reconnectDeadline = state.idleBlankTimer.armedAt + state.idleBlankTimer.interval
+state.screenCount += 1
+state.onScreensChanged()
+state.runWake()
+assertEqual(state.idleBlankTimer.armedAt + state.idleBlankTimer.interval, reconnectDeadline, 'another display and later input preserve the first reconnect deadline')
 
 state.idleBlankTimer.stop()
 input(true)
