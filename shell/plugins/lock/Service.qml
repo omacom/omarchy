@@ -403,14 +403,17 @@ Item {
   // Wait briefly for logind's PrepareForSleep(false) to reach fprintd before
   // aborting a pre-sleep PAM conversation; disconnecting while fprintd still
   // considers the device suspended triggers fprintd#173 and wedges the reader.
-  function restartFingerprintAfterSleep() {
+  // When called from PrepareForSleep(false) itself, fprintd is already waking,
+  // so a 20 ms yield suffices instead of the 150 ms wall-clock fallback.
+  function restartFingerprintAfterSleep(fromLogind) {
     noteFingerprintResumed()
     if (fingerprintAuthenticating || fingerprintPam.active) {
+      fingerprintPostResumeAbortTimer.interval = fromLogind ? 20 : 150
       fingerprintPostResumeAbortTimer.restart()
       return
     }
     if (!fingerprintRetryTimer.running) return
-    armFingerprintRetry(FingerprintModel.MATCH_RETRY_MS)
+    armFingerprintRetry(fromLogind ? 20 : FingerprintModel.MATCH_RETRY_MS)
   }
 
   function runBlank() {
@@ -842,6 +845,7 @@ Item {
       if (root.fingerprintAuthenticating || fingerprintPam.active) {
         if (fingerprintPam.active) fingerprintPam.abort()
         root.settleFingerprintAttempt()
+        if (fingerprintRetryTimer.running) root.armFingerprintRetry(20)
       }
     }
   }
@@ -1075,7 +1079,8 @@ Item {
   }
 
   // Watch logind PrepareForSleep(false) while locked so short sleeps (<3s)
-  // that fall under fingerprintSleepWatch's wall-clock gap still restart PAM.
+  // that fall under fingerprintSleepWatch's wall-clock gap still restart PAM,
+  // and long sleeps re-arm as soon as logind wakes fprintd.
   Process {
     id: sleepMonitorProc
     running: root.lockRequested && root.fingerprintConfigured
@@ -1083,7 +1088,7 @@ Item {
     stdout: SplitParser {
       onRead: function(line) {
         if (String(line || "").indexOf("PrepareForSleep (false,)") !== -1) {
-          root.restartFingerprintAfterSleep()
+          root.restartFingerprintAfterSleep(true)
         }
       }
     }
