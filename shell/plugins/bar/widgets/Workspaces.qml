@@ -15,8 +15,10 @@ BarWidget {
   // current members so moving a window carries its event to the new number.
   readonly property bool agentDots: setting("agentDots", false) === true
   property var unreadAgents: ({})
+  // Windows whose title has been idle since their last result.
+  property var settledAgents: ({})
   readonly property var agentPriority: ["", "running", "done", "failed", "plan", "question", "permission"]
-  onAgentDotsChanged: if (!agentDots) unreadAgents = ({})
+  onAgentDotsChanged: if (!agentDots) { unreadAgents = ({}); settledAgents = ({}) }
 
   function windowKey(address) {
     return String(address || "").toLowerCase().replace(/^0x/, "")
@@ -39,14 +41,17 @@ BarWidget {
     if (root.agentPriority.indexOf(reason) < 2 || root.unreadAgents[key] === reason) return
     var active = Hyprland.activeToplevel
     if (active && root.windowKey(active.address) === key) return
-    if (!Hyprland.toplevels.values.some(function(w) { return root.windowKey(w.address) === key })) return
+    var window = Hyprland.toplevels.values.find(function(w) { return root.windowKey(w.address) === key })
+    if (!window) return
+    root.settledAgents[key] = !root.agentRunning(window)
     var next = Object.assign({}, root.unreadAgents)
     next[key] = reason
     root.unreadAgents = next
   }
 
   // A new turn shows that the result was seen, also when focus never left
-  // the window. Clear the result once the agent's title reports work again.
+  // the window. Clear the result once the agent's title reports work again
+  // after being idle: a completion hook can run while the spinner still turns.
   function noteTitle(data) {
     var text = String(data || "")
     var comma = text.indexOf(",")
@@ -54,7 +59,9 @@ BarWidget {
     var event = root.unreadAgents[key]
     if (comma < 0 || (event !== "done" && event !== "failed")) return
     var window = Hyprland.toplevels.values.find(function(w) { return root.windowKey(w.address) === key })
-    if (window && root.agentRunning({ wayland: window.wayland, title: text.slice(comma + 1) })) root.forgetAgent(key)
+    if (!window) return
+    if (!root.agentRunning({ wayland: window.wayland, title: text.slice(comma + 1) })) root.settledAgents[key] = true
+    else if (root.settledAgents[key]) root.forgetAgent(key)
   }
 
   // A spinner can stop for a prompt or an interruption. Only the agent's

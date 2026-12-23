@@ -809,7 +809,7 @@ const source = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/wid
 // Exercise the same window membership changes that a workspace delegate sees.
 const windows = ['a', 'b', 'c', 'd', 'e', 'f'].map(address =>
   ({ address, title: '◆ Antigravity', wayland: { appId: 'org.omarchy.agent' } }))
-const dots = { agentDots: true, unreadAgents: {}, Hyprland: { toplevels: { values: windows } } }
+const dots = { agentDots: true, unreadAgents: {}, settledAgents: {}, Hyprland: { toplevels: { values: windows } } }
 dots.root = dots
 dots.agentPriority = JSON.parse(source.match(/property var agentPriority: (.*)/)[1])
 require('vm').runInNewContext(source.match(/  function (?:windowKey|forgetAgent|noteAgent|noteTitle|agentRunning|agentStatus)\([^]*?\n  }/g).join('\n'), dots)
@@ -840,6 +840,15 @@ assertEqual(dots.unreadAgents.b, 'done', 'an idle title keeps an unseen result')
 dots.noteTitle('b,⠇ Working, again')
 dots.noteTitle('c,⠇ Working')
 assertDeepEqual(dots.unreadAgents, { c: 'question' }, 'a new turn clears a result but not a pending decision')
+
+// A completion hook can run before the finished turn's spinner stops.
+windows[3].title = '⠇ Working'
+dots.noteAgent('d', 'done')
+dots.noteTitle('d,⠏ Working')
+assertEqual(dots.unreadAgents.d, 'done', 'spinner frames of the finishing turn keep the result')
+dots.noteTitle('d,codex | Ready | site')
+dots.noteTitle('d,⠇ Working')
+assertEqual(dots.unreadAgents.d, undefined, 'work after an idle title clears the result')
 
 // Run the widget's own cache logic against a fake Hyprland and process.
 function body(pattern) {
