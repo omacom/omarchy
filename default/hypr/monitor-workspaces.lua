@@ -581,6 +581,7 @@ function M.move_to_monitor(direction)
 
     local id = workspace.id
     local from = hl.get_active_monitor()
+    local focused = hl.get_active_window()
     hl.dispatch(hl.dsp.workspace.move({ monitor = target.name }))
 
     local moved = hl.get_workspace(id)
@@ -604,9 +605,13 @@ function M.move_to_monitor(direction)
       settle(from, monitors, by_connector)
     end
 
-    -- Settling the monitor it left can take focus; it belongs with the
-    -- workspace that moved.
-    hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+    -- Moving windows into a persistent slot can change which window is focused.
+    local window = focused and hl.get_window("address:" .. focused.address)
+    if window and window.workspace and window.workspace.id == id then
+      hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+    else
+      hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+    end
   end, "o.workspaces.move_to_monitor(" .. literal(direction) .. ")")
 end
 

@@ -178,7 +178,8 @@ hl = {
   end,
   get_window = function(selector)
     local address = selector:match("^address:(.+)$")
-    return world.windows[address] and { address = address } or nil
+    local window = world.windows[address]
+    return window and { address = address, workspace = hl.get_workspace(window.workspace) } or nil
   end,
   get_workspace_windows = function(selector)
     local id = tonumber(selector)
@@ -205,9 +206,11 @@ hl = {
         if spec.monitor then
           world.focused = spec.monitor
         elseif spec.window then
-          local window = world.windows[spec.window:match("^address:(.+)$")]
-          world.active_window = spec.window:match("^address:(.+)$")
-          world.focused = workspace_numbered(window.workspace).monitor
+          local address = spec.window:match("^address:(.+)$")
+          local workspace = workspace_numbered(world.windows[address].workspace)
+          world.active_window = address
+          world.focused = workspace.monitor
+          activate(workspace)
         elseif spec.workspace then
           local workspace = resolve(tonumber(spec.workspace))
           if spec.on_current_monitor and workspace.monitor ~= world.focused then
@@ -893,12 +896,22 @@ check(world.windows["0xc"].workspace == 11 and on(11) == "DP-3",
   "an empty persistent origin sitting on another monitor returned home with its windows")
 
 -- Moving workspace 2 by hand onto DP-3 adopts empty persistent 12 and focuses it.
-hl.dispatch(hl.dsp.focus({ workspace = "2" }))
+window("0xd", 2)
+-- Hyprland can focus a different window when transplanting the active one.
+local move = hl.dsp.window.move
+hl.dsp.window.move = function(spec)
+  return function()
+    move(spec)()
+    if spec.window == "address:0xb" then world.active_window = "0xd" end
+  end
+end
+hl.dispatch(hl.dsp.focus({ window = "address:0xb" }))
 hl.dispatch(m.move_to_monitor("DP-3"))
 check(world.windows["0xb"].workspace == 12 and on(12) == "DP-3",
   "a workspace moved by hand adopted empty persistent 12, not " .. world.windows["0xb"].workspace)
 check(world.focused == "DP-3" and shows("DP-3") == 12 and on(2) == nil,
   "focus followed the workspace onto 12 and the old empty workspace vanished")
+check(world.active_window == "0xb", "the same window stayed focused after moving to persistent 12")
 ' || fail "empty persistent targets on another monitor and manual moves land cleanly"
 pass "empty persistent targets on another monitor and manual moves land cleanly"
 
