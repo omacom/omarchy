@@ -577,6 +577,7 @@ Item {
       var entry = root.item(root.itemOrder[i])
       if (!entry || !entry.provider || root.providersLoaded[entry.id]) continue
       if (active !== "root" && entry.id !== active && !root.isDescendantOf(entry.id, active)) continue
+      if (active === "root" && root.isExcludedFromRootSearch(entry)) continue
       // A submenu its guard hides has no rows to search.
       if (!root.isVisible(entry)) continue
 
