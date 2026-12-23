@@ -42,8 +42,12 @@ if o.dictation_installed() then
   -- against the first layout, so Right Alt is ISO_Level3_Shift when an AltGr
   -- layout leads and Alt_R when one sits behind US. The press half doesn't
   -- consume the key, or AltGr + 2 would be a partial match that swallows the 2.
-  if require("default.hypr.keyboard").altgr() then
+  local keyboard = require("default.hypr.keyboard")
+  local altgr = keyboard.altgr()
+  if altgr or keyboard.alts_toggle() then
     hold.long_press, hold.non_consuming = true, true
+  end
+  if altgr then
     table.insert(keys, "ISO_Level3_Shift")
   end
 
