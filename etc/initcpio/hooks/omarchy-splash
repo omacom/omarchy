@@ -139,4 +139,7 @@ UNIT
 
 run_emergencyhook() {
   /usr/lib/omarchy-splash/stop
+  if [ -c /dev/tty1 ]; then
+    printf '\033[2J\033[H' >/dev/tty1 2>/dev/null || true
+  fi
 }
