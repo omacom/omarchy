@@ -84,7 +84,8 @@ assertDeepEqual(
     disabled: '',
     alt: '',
     ctrl: '',
-    important: false
+    important: false,
+    localSearch: false
   },
   'menu normalizes parsed items'
 )
@@ -169,6 +170,12 @@ assert(menu.matchesQuery(entry, 'colors', true), 'menu matches aliases')
 assert(!menu.matchesQuery(entry, 'missing', true), 'menu rejects missing terms')
 assert(!menu.matchesQuery(entry, 'theme', false), 'menu hides invisible matches')
 assert(menu.searchScore(merged.items, entry, 'theme') < menu.searchScore(merged.items, entry, 'appearance'), 'menu scores name matches above description matches')
+
+const localItem = menu.normalizeItem('appearance.background.loops.auto', { label: 'Auto', localSearch: true, action: 'omarchy-theme-bg-loops auto' })
+assert(!menu.matchesQuery(localItem, 'auto', true), 'localSearch entries do not match without an active submenu')
+assert(!menu.matchesQuery(localItem, 'auto', true, 'root'), 'localSearch entries stay out of root search')
+assert(!menu.matchesQuery(localItem, 'auto', true, 'appearance.background'), 'localSearch entries stay out of ancestor search')
+assert(menu.matchesQuery(localItem, 'auto', true, 'appearance.background.loops'), 'localSearch entries still match inside their own submenu')
 
 assertDeepEqual(
   menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12, 'search'),
@@ -273,6 +280,28 @@ assertDeepEqual(
 )
 assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'toggle'), 'trigger.toggle', 'menu routes toggle to the Toggle menu')
 assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'toggles'), 'trigger.toggle', 'menu routes toggles to the Toggle menu')
+assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'background'), 'appearance.background.choose', 'menu still routes background directly to the background picker')
+assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'wallpaper'), 'appearance.background.choose', 'menu still routes wallpaper directly to the background picker')
+assert(
+  ['on', 'off', 'auto'].every(mode => {
+    const item = defaultById[`appearance.background.loops.${mode}`]
+    return item.localSearch === true
+      && !menu.matchesQuery(item, mode, true, 'root')
+      && !menu.matchesQuery(item, mode, true, 'appearance.background')
+      && menu.matchesQuery(item, mode, true, 'appearance.background.loops')
+  }),
+  'Appearance > Background > Loops choices only match search inside the Loops submenu'
+)
+assert(
+  ['on', 'off'].every(mode => {
+    const item = defaultById[`appearance.background.intros.${mode}`]
+    return item.localSearch === true
+      && !menu.matchesQuery(item, mode, true, 'root')
+      && !menu.matchesQuery(item, mode, true, 'appearance.background')
+      && menu.matchesQuery(item, mode, true, 'appearance.background.intros')
+  }),
+  'Appearance > Background > Intros choices only match search inside the Intros submenu'
+)
 
 // Install rows dim what is already there through `disabled:` (docs/menu.md);
 // hiding one on a presence check makes installed software vanish from the
@@ -338,6 +367,80 @@ assert(
   }
   assertDeepEqual(checked(undefined), ['bottom'], 'menu checks Bottom Dock while no position is set')
   assertDeepEqual(checked({ position: 'left' }), ['left'], 'menu checks Left Dock while the dock is on the left')
+  fs.rmSync(home, { recursive: true, force: true })
+}
+
+// Background loops default to auto, persist [loops] mode in owe's loops.toml
+// without touching config.toml, and check the matching row.
+{
+  const os = require('os')
+  const { execFileSync } = require('child_process')
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-bg-loops-'))
+  const stubs = path.join(home, 'bin')
+  fs.mkdirSync(stubs, { recursive: true })
+  const oweLog = path.join(home, 'owe.log')
+  fs.writeFileSync(path.join(stubs, 'owe'), `#!/bin/bash\nprintf '%s\\n' "$*" >>"${oweLog}"\n`, { mode: 0o755 })
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), OMARCHY_PATH: root, PATH: `${root}/bin:${stubs}:${process.env.PATH}` }
+  const loopsConfig = path.join(home, '.config/owe/loops.toml')
+  const checked = () => ['on', 'off', 'auto'].filter(mode => {
+    try {
+      execFileSync('bash', ['-c', defaultById[`appearance.background.loops.${mode}`].checked], { env })
+      return true
+    } catch (e) {
+      return false
+    }
+  })
+
+  assertDeepEqual(checked(), ['auto'], 'menu checks Auto when owe loops.toml does not exist yet')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['off'], { env })
+  assertDeepEqual(checked(), ['off'], 'menu checks Off after setting loops off')
+  assertEqual(fs.readFileSync(loopsConfig, 'utf8'), '[loops]\nmode = "off"\n', 'setting loops off writes loops.toml')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['on'], { env })
+  assertDeepEqual(checked(), ['on'], 'menu checks On after setting loops on')
+  assertEqual(fs.readFileSync(loopsConfig, 'utf8'), '[loops]\nmode = "on"\n', 'setting loops on updates loops.toml')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['auto'], { env })
+  assertDeepEqual(checked(), ['auto'], 'menu checks Auto after setting loops auto')
+  assert(!fs.existsSync(loopsConfig), 'setting loops auto removes loops.toml')
+
+  const calls = fs.readFileSync(oweLog, 'utf8').trim().split('\n')
+  assertDeepEqual(
+    calls,
+    ['reload-config', 'reload-config', 'reload-config'],
+    'omarchy-theme-bg-loops reloads owe config after each change'
+  )
+  fs.rmSync(home, { recursive: true, force: true })
+}
+
+// Background intros default to on, toggle via omarchy-theme-bg-intro, and check
+// the matching row.
+{
+  const os = require('os')
+  const { execFileSync } = require('child_process')
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-bg-intros-'))
+  const stubs = path.join(home, 'bin')
+  fs.mkdirSync(stubs, { recursive: true })
+  fs.writeFileSync(path.join(stubs, 'omarchy-notification-send'), '#!/bin/bash\nexit 0\n', { mode: 0o755 })
+  const env = { ...process.env, HOME: home, OMARCHY_PATH: root, PATH: `${root}/bin:${stubs}:${process.env.PATH}` }
+  const checked = () => ['on', 'off'].filter(mode => {
+    try {
+      execFileSync('bash', ['-c', defaultById[`appearance.background.intros.${mode}`].checked], { env })
+      return true
+    } catch (e) {
+      return false
+    }
+  })
+
+  assertDeepEqual(checked(), ['on'], 'menu checks On for background intros by default')
+
+  execFileSync('bash', ['-c', defaultById['appearance.background.intros.off'].action], { env })
+  assertDeepEqual(checked(), ['off'], 'menu checks Off after turning background intros off')
+
+  execFileSync('bash', ['-c', defaultById['appearance.background.intros.on'].action], { env })
+  assertDeepEqual(checked(), ['on'], 'menu checks On after turning background intros back on')
+
   fs.rmSync(home, { recursive: true, force: true })
 }
 
