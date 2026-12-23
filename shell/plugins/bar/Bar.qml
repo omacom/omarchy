@@ -43,7 +43,8 @@ Item {
   // without an exclusion zone; updated by the FileView watcher further down.
   property bool barHidden: false
   // Mirrors the on-disk `bar.locked` flag so pointer-driven reorder, removal,
-  // and double-click background cycling stay off while the bar is locked.
+  // screen-edge moving, and double-click background cycling stay off while
+  // the bar is locked.
   // Updated by applyBarConfig.
   property bool barLocked: false
   readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
@@ -887,6 +888,7 @@ Item {
     // onPositionChanged stops updating the target once locked; drop a drag
     // already in flight instead of letting release settle or remove it.
     if (barLocked && barDragSource) clearBarDrag()
+    if (barLocked && barMoveActive) clearBarMove()
     setRequestedTransparency(look === "none")
     // A bar going clear waits for its text color before dropping its
     // background, so a glassy one stays glassy until then rather than
@@ -2963,11 +2965,11 @@ Item {
     readonly property real dragThreshold: Style.space(4)
 
     acceptedButtons: Qt.LeftButton
-    cursorShape: dragging ? Qt.ClosedHandCursor : Qt.ArrowCursor
+    cursorShape: dragging && !root.barLocked ? Qt.ClosedHandCursor : Qt.ArrowCursor
     pressAndHoldInterval: 200
 
     function startDrag(x, y) {
-      if (dragging) return
+      if (dragging || root.barLocked) return
       dragging = true
       root.beginBarMove(root.targetWindow(gestureArea))
       var scenePoint = gestureArea.mapToItem(null, x, y)
@@ -3005,6 +3007,7 @@ Item {
     onReleased: function(mouse) {
       if (!dragging) return
       dragging = false
+      if (root.barLocked || !root.barMoveActive) return
       suppressClick = true
       root.finishBarMove()
       mouse.accepted = true
