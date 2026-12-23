@@ -1928,10 +1928,6 @@ def _claude_code_load_store(index_file: Path, delta_file: Path) -> _ClaudeIndexS
   return _ClaudeIndexStore(files, base_token, base_size, delta_size, delta_frames, corrupt)
 
 
-def _claude_code_load_index(index_file: Path) -> dict[str, Any]:
-  return _claude_code_load_store(index_file, _claude_code_delta_path(index_file)).files
-
-
 # What was already read, by its first and last few kilobytes: a transcript
 # rewritten in place rather than appended to changes one or the other.
 def _claude_code_digest(path: Path, length: int) -> str:
@@ -2098,8 +2094,6 @@ def _read_claude_code_transcript_delta(
     stamp = None
     offset = 0
     line_number = 0
-    prev_prompts = {}
-    prev_costs_len = 0
 
   # A streamed response is several lines sharing one message id, and the
   # first line's output_tokens is a placeholder while the last carries the
@@ -2242,33 +2236,24 @@ def _read_claude_code_transcript_delta(
         if appended:
           changed_records[record_key] = record
 
-  head = _claude_code_digest(path, offset)
-  final_stamp = last_stamp()
-  new_entry = {
+  header = {
     "size": size,
     "file": [info.st_dev, info.st_ino],
     "mtime": mtime,
-    "head": head,
+    "head": _claude_code_digest(path, offset),
     "offset": offset,
     "lines": line_number,
+    "stamp": last_stamp(),
+  }
+  new_entry = {
+    **header,
     "records": records,
     "prompts": prompts,
     "costs": costs,
-    "stamp": final_stamp,
   }
   path_key = str(path)
   if appended:
-    op: dict[str, Any] = {
-      "op": "app",
-      "k": path_key,
-      "size": size,
-      "file": new_entry["file"],
-      "mtime": mtime,
-      "head": head,
-      "offset": offset,
-      "lines": line_number,
-      "stamp": final_stamp,
-    }
+    op = {"op": "app", "k": path_key, **header}
     if changed_records:
       op["r"] = list(changed_records.values())
     current_prompt_keys = {prompt[0] for prompt in prompts}
@@ -2294,17 +2279,7 @@ def _read_claude_code_transcript_delta(
     and prompts == entry.get("prompts")
     and costs == entry.get("costs")
   ):
-    return new_entry, {
-      "op": "app",
-      "k": path_key,
-      "size": size,
-      "file": new_entry["file"],
-      "mtime": mtime,
-      "head": head,
-      "offset": offset,
-      "lines": line_number,
-      "stamp": final_stamp,
-    }
+    return new_entry, {"op": "app", "k": path_key, **header}
 
   return new_entry, {"op": "set", "k": path_key, "e": new_entry}
 

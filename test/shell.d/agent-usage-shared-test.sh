@@ -1287,6 +1287,7 @@ with t_main.open("a") as handle:
     claude_reply("m2", "glm-4.6", 200, "s1"),
     {"type": "cost-state", "startTime": "lin-1", "sessionId": "s1",
      "modelUsage": {"claude-sonnet-4-5[1m]": {"inputTokens": 350, "outputTokens": 60}}},
+    claude_prompt("p4", "s1"),
   ]:
     handle.write(json.dumps(line) + "\n")
 t_drop.unlink()
@@ -1303,6 +1304,20 @@ check(
   and claude_delta_file.is_file()
   and claude_delta_file.stat().st_mode & 0o777 == 0o644,
   json.dumps({"claude": appended_claude, "zai": appended_zai, "delta_exists": claude_delta_file.exists()}),
+)
+
+streamed_reply = claude_reply("m2", "glm-4.6", 200, "s1")
+streamed_reply["message"]["usage"]["output_tokens"] = 21
+with t_main.open("a") as handle:
+  handle.write(json.dumps(streamed_reply) + "\n")
+streamed_zai = claude_snapshot("zai", claude_idx_file)
+streamed_delta = claude_delta_file.stat()
+check(
+  "successive Claude Code frames replay a streamed reply and its prompt answer without rewriting the cache",
+  streamed_zai != appended_zai
+  and claude_snapshot("zai", claude_idx_file) == streamed_zai == claude_snapshot("zai", None)
+  and claude_idx_file.stat().st_ino == base_before.st_ino
+  and claude_delta_file.stat().st_mtime_ns == streamed_delta.st_mtime_ns,
 )
 
 # A legacy v12 snapshot with no generation field accepts incremental delta
