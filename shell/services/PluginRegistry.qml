@@ -544,6 +544,8 @@ QtObject {
 
       if (isBarOption) {
         if (value) {
+          var currentBar = Util.canonicalWidgetId(String(config.bar.id || ""))
+          if (currentBar && currentBar !== key) config.bar.previousId = currentBar
           config.bar.id = key
         } else if (Util.canonicalWidgetId(String(config.bar.id || "")) === key) {
           if (clonedFrom && clonedFrom !== "omarchy.bar") config.bar.id = clonedFrom
