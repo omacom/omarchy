@@ -672,8 +672,8 @@ Item {
           textFormat: Text.PlainText
           width: parent.width
           maximumLineCount: 1
-          text: root.authorizationLabel(root.currentMessage)
-          color: root.foreground
+          text: (root.fingerprintFeedbackVisible && root.currentSupplementary !== "") ? PolkitModel.singleLine(root.currentSupplementary) : root.authorizationLabel(root.currentMessage)
+          color: (root.fingerprintFeedbackVisible && root.supplementaryIsError) ? Commons.Color.polkit.textError : root.foreground
           font.family: root.fontFamily
           font.pixelSize: root.labelProgram !== "" ? Style.font.body : Style.font.bodySmall
           horizontalAlignment: Text.AlignHCenter
