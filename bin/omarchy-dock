@@ -60,12 +60,14 @@ cmd_position() {
 # Minimized windows wait for the dock to bring them back, so with it turned off
 # they return to the workspaces they left.
 restore_minimized() {
-  local address workspace
+  local address workspace fallback
+  fallback=$(hyprctl monitors -j 2>/dev/null | jq -r 'first(.[] | select(.focused == true) | .activeWorkspace.id | select(. >= 1)) // first(.[] | .activeWorkspace.id | select(. >= 1)) // 1')
   while read -r address workspace; do
+    [[ $workspace =~ ^[0-9]+$ ]] || workspace=$fallback
     hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
   done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
     | select(.workspace.name == "special:minimized")
-    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")))"')
+    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")) // "")"')
 }
 
 # A shell.json from before this setting said autohide, which hid the dock
