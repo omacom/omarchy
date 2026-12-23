@@ -13,7 +13,9 @@
 # therefore walks every window on the workspace in pid (creation) order
 # and focuses the neighbour directly; the layout cycle handles the
 # tiled-only case as before. Clients order itself follows focus history
-# and would shuffle the ring on every press.
+# and would shuffle the ring on every press, and windows sharing a
+# process (two Firefox windows) tie on pid, so the immutable address
+# breaks the tie.
 #
 # Going forwards, the newly focused window is raised after the cycle, from
 # in here: as a separate bind, bring_to_top would run before this external
@@ -34,7 +36,7 @@ cycle_monocle_with_floating() {
   jq -e --arg id "$ws_id" 'any(.[]; (.workspace.id | tostring) == $id and .floating)' <<<"$clients" >/dev/null || return 1
 
   local -a addrs=()
-  mapfile -t addrs < <(jq -r --arg id "$ws_id" '[.[] | select((.workspace.id | tostring) == $id)] | sort_by(.pid) | .[].address' <<<"$clients")
+  mapfile -t addrs < <(jq -r --arg id "$ws_id" '[.[] | select((.workspace.id | tostring) == $id)] | sort_by([.pid, .address]) | .[].address' <<<"$clients")
   (( ${#addrs[@]} > 1 )) || return 1
 
   local index=-1 target i
