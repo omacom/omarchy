@@ -112,7 +112,8 @@ Swedish|sv-latin1
 Taiwan (Zhuyin)|us|chewing
 Tajik|tj_alt-UTF8
 Turkish|trq
-Ukrainian|ua'
+Ukrainian|ua
+Vietnamese|us|unikey'
 
 # The XKB layout for each keymap in the list above that systemd's kbd-model-map
 # lacks. The values come from the kbd-model-map rows of the nearest keymaps.
@@ -278,7 +279,7 @@ omarchy_prompt_keyboard() {
 # preference survives separately for every user of the installed system.
 omarchy_persist_input_selection() {
   local target_root=${1:-} method=${keyboard_input_method:-none} layout=${keyboard_xkb_layout:-}
-  case "$method" in none | mozc | hangul | pinyin | chewing | cangjie5) ;; *) return 1 ;; esac
+  case "$method" in none | mozc | hangul | pinyin | chewing | cangjie5 | unikey) ;; *) return 1 ;; esac
   case "$layout" in "" | kr | kr:kr104 | la) ;; *) return 1 ;; esac
   mkdir -p "$target_root/etc/omarchy"
   printf 'INPUT_METHOD=%s\nXKB_LAYOUT=%s\n' "$method" "$layout" > "$target_root/etc/omarchy/input-method"
