@@ -548,8 +548,16 @@ QtObject {
           if (currentBar && currentBar !== key) config.bar.previousId = currentBar
           config.bar.id = key
         } else if (Util.canonicalWidgetId(String(config.bar.id || "")) === key) {
-          if (clonedFrom && clonedFrom !== "omarchy.bar") config.bar.id = clonedFrom
-          else delete config.bar.id
+          var previousBar = Util.canonicalWidgetId(String(config.bar.previousId || ""))
+          delete config.bar.previousId
+          if (previousBar && previousBar !== key && (previousBar === "omarchy.bar" || installedPlugins[previousBar])) {
+            if (previousBar === "omarchy.bar") delete config.bar.id
+            else config.bar.id = previousBar
+          } else if (clonedFrom && clonedFrom !== "omarchy.bar") {
+            config.bar.id = clonedFrom
+          } else {
+            delete config.bar.id
+          }
         }
         return
       }
