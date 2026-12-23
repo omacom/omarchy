@@ -177,6 +177,31 @@ networkmanager_dns_connection() {
   esac
 }
 
+collect_connection_dns_searches() {
+  local uuid type raw domain
+  local -a domains=()
+  local seen=","
+
+  while IFS=: read -r uuid type; do
+    [[ -n $uuid ]] || continue
+    networkmanager_dns_connection "$type" || continue
+
+    raw=$(nmcli -g ipv4.dns-search,ipv6.dns-search connection show "$uuid" 2>/dev/null || true)
+    for domain in $(printf '%s\n' "$raw" | tr ',\t\n;' ' '); do
+      [[ -n $domain ]] || continue
+      if [[ $seen != *",$domain,"* ]]; then
+        domains+=("$domain")
+        seen+="$domain,"
+      fi
+    done
+  done < <(nmcli -t -f UUID,TYPE connection show)
+
+  if (( ${#domains[@]} > 0 )); then
+    local IFS=,
+    echo "${domains[*]}"
+  fi
+}
+
 set_connection_dns() {
   local uuid type
   local ipv4_dns="${1:-}"
