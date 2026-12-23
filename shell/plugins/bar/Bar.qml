@@ -3219,8 +3219,42 @@ Item {
     }
     Component.onDestruction: {
       destroying = true
+      detachReparentedItems(activeItem)
       if (pool) pool.removeHost(host)
       root.unregisterWidgetHost(host)
+    }
+
+    function isDescendantOf(item, ancestor) {
+      var cur = item
+      var depth = 0
+      while (cur && depth < 64) {
+        if (cur === ancestor) return true
+        cur = cur.parent
+        depth++
+      }
+      return false
+    }
+
+    function detachReparentedItems(item) {
+      if (!item || !item.data) return
+      var visited = []
+      var stack = [item]
+      while (stack.length > 0) {
+        var cur = stack.pop()
+        if (!cur || visited.indexOf(cur) !== -1) continue
+        visited.push(cur)
+        if (cur !== item && cur.parent && !isDescendantOf(cur.parent, host)) {
+          cur.parent = null
+        }
+        var dataList = cur.data
+        if (!dataList) continue
+        for (var i = 0; i < dataList.length; i++) {
+          var child = dataList[i]
+          if (child && typeof child === "object" && "parent" in child) {
+            stack.push(child)
+          }
+        }
+      }
     }
 
     // Waiting in the pool, it keeps the edge it had, so a widget handed from
