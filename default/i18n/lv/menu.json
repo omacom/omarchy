@@ -1529,7 +1529,7 @@
     "description": "Apturēt gcr SSH aģentu, lai SSH izmantotu paša iestatītu aģentu"
   },
   "appearance.voice-effect": {
-    "label": "Balss efekts"
+    "label": "Omavoice efekts"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniskās lentes"
@@ -1538,7 +1538,7 @@
     "label": "Aptumsuma oreols"
   },
   "setup.default.voice": {
-    "label": "Balss",
+    "label": "Omavoice",
     "title": "Noklusējuma balss"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice smadzenes"
   },
   "setup.default.voice.install": {
-    "label": "Instalēt balsi"
+    "label": "Instalēt Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM pielāgošana",
