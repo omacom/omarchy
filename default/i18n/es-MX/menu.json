@@ -938,8 +938,7 @@
     "title": "Reiniciar"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Reiniciar"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1530,7 +1529,7 @@
     "description": "Detiene el agente SSH de gcr para que SSH use uno que configures tú"
   },
   "appearance.voice-effect": {
-    "label": "Efecto de voz"
+    "label": "Efecto de Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Cintas armónicas"
@@ -1539,7 +1538,7 @@
     "label": "Halo de eclipse"
   },
   "setup.default.voice": {
-    "label": "Voz",
+    "label": "Omavoice",
     "title": "Voz predeterminada"
   },
   "setup.default.voice.woman": {
@@ -1548,10 +1547,49 @@
   "setup.default.voice.man": {
     "label": "Hombre"
   },
+  "setup.default.voice.install": {
+    "label": "Instalar Omavoice"
+  },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Cerebro de Voz"
+    "label": "Cerebro de Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Ajuste de RAM",
+    "description": "Reajusta zram, la recuperación y la memoria GPU para la RAM instalada"
+  },
+  "install.phone": {
+    "label": "Teléfono"
+  },
+  "remove.phone": {
+    "label": "Teléfono"
+  },
+  "appearance.background.choose": {
+    "label": "Elegir"
+  },
+  "appearance.background.loops": {
+    "label": "Bucles",
+    "title": "Bucles de fondo"
+  },
+  "appearance.background.loops.on": {
+    "label": "Activado"
+  },
+  "appearance.background.loops.off": {
+    "label": "Desactivado"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automático"
+  },
+  "appearance.background.intros": {
+    "label": "Intros",
+    "title": "Intros de fondo"
+  },
+  "appearance.background.intros.on": {
+    "label": "Activado"
+  },
+  "appearance.background.intros.off": {
+    "label": "Desactivado"
   }
 }

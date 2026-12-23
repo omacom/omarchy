@@ -5,7 +5,10 @@
 
 set -e
 
+[[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy tui install --help
+
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+DESKTOP_DIR="$HOME/.local/share/applications"
 
 safe_icon_name() {
   local name
@@ -19,9 +22,26 @@ safe_icon_name() {
   fi
 }
 
-require_plain_name() {
-  if [[ $1 == */* || $1 == "." || $1 == ".." ]]; then
-    echo "App name cannot contain '/' or be '.'/'..': $1" >&2
+prepare_launcher_path() {
+  if [[ -z $1 ]]; then
+    echo "App name cannot be empty" >&2
+    exit 1
+  fi
+  if [[ $1 == */* ]]; then
+    echo "App name cannot contain '/': $1" >&2
+    exit 1
+  fi
+  if [[ $1 == .* ]]; then
+    echo "App name cannot start with '.'" >&2
+    exit 1
+  fi
+  DESKTOP_FILE="$DESKTOP_DIR/$1.desktop"
+  refuse_symlinked_launcher
+}
+
+refuse_symlinked_launcher() {
+  if [[ -L $DESKTOP_FILE ]]; then
+    echo "Error: Refusing to overwrite a symlink: $DESKTOP_FILE" >&2
     exit 1
   fi
 }
@@ -79,7 +99,7 @@ download_icon() {
 if (( $# != 4 )); then
   echo -e "\e[32m$(omarchy-i18n tui.intro)\n\e[0m"
   APP_NAME=$(gum input --prompt "$(omarchy-i18n tui.namePrompt)" --placeholder "$(omarchy-i18n tui.namePlaceholder)")
-  require_plain_name "$APP_NAME"
+  prepare_launcher_path "$APP_NAME"
   APP_EXEC=$(gum input --prompt "$(omarchy-i18n tui.commandPrompt)" --placeholder "$(omarchy-i18n tui.commandPlaceholder "lazydocker" "bash -c 'dust; read -n 1 -s'")")
   WINDOW_STYLE=$(gum choose --header "$(omarchy-i18n tui.windowStyle)" float tile)
   ICON_REF=$(gum input --prompt "$(omarchy-i18n tui.iconPrompt)" --placeholder "$(omarchy-i18n tui.iconPlaceholder "https://dashboardicons.com")")
@@ -95,10 +115,7 @@ if [[ -z $APP_NAME || -z $APP_EXEC || -z $ICON_REF ]]; then
   exit 1
 fi
 
-require_plain_name "$APP_NAME"
-
-DESKTOP_FILE="$HOME/.local/share/applications/$APP_NAME.desktop"
-mkdir -p "$(dirname "$DESKTOP_FILE")"
+prepare_launcher_path "$APP_NAME"
 
 if [[ $ICON_REF =~ ^https?:// ]]; then
   ICON_VALUE=$(safe_icon_name "$APP_NAME")
@@ -121,11 +138,19 @@ else
   APP_CLASS="TUI.tile"
 fi
 
+refuse_symlinked_launcher
+mkdir -p "$DESKTOP_DIR"
+
+# Write the complete launcher separately, then replace the directory entry.
+staging_dir=$(mktemp -d "$DESKTOP_DIR/.tui.XXXXXX")
+staged_file="$staging_dir/launcher"
+trap 'rm -rf -- "$staging_dir"' EXIT
+
 name_field=$(desktop_string_escape "$APP_NAME")
 exec_field=$(desktop_string_escape "xdg-terminal-exec --app-id=$APP_CLASS -e $APP_EXEC")
 icon_field=$(desktop_string_escape "$ICON_VALUE")
 
-cat >"$DESKTOP_FILE" <<EOF
+cat >"$staged_file" <<EOF
 [Desktop Entry]
 Version=1.0
 Name=$name_field
@@ -137,7 +162,8 @@ Icon=$icon_field
 StartupNotify=true
 EOF
 
-chmod +x "$DESKTOP_FILE"
+chmod +x "$staged_file"
+mv -fT -- "$staged_file" "$DESKTOP_FILE"
 
 if (( $# != 4 )); then
   echo -e "You can now find $APP_NAME using the app launcher (SUPER + SPACE)\n"

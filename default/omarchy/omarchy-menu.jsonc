@@ -13,6 +13,7 @@
   //                  should not normally add any.
   //   iconFont       font family used for the icon glyph, when it differs from the menu font
   //   important      true ranks this entry above others matching a search equally well
+  //   localSearch    true omits this entry from search unless its parent submenu is open
   //   title          header text shown when the submenu is open; defaults to label
   //   when           shell condition; hide row when it fails
   //   checked        shell condition; append ✓ when it succeeds
@@ -58,7 +59,15 @@
 
   // Appearance
   "appearance.theme": {"icon":"󰸌","label":"Theme","aliases":["theme","themes"],"action":"omarchy-shell shell summon omarchy.image-picker '{\"source\":\"themes\"}'"},
-  "appearance.background": {"icon":"","label":"Background","aliases":["background","wallpaper"],"action":"omarchy-shell shell summon omarchy.image-picker '{\"source\":\"backgrounds\"}'"},
+  "appearance.background": {"icon":"","label":"Background"},
+  "appearance.background.choose": {"icon":"","label":"Choose","aliases":["background","wallpaper"],"action":"omarchy-shell shell summon omarchy.image-picker '{\"source\":\"backgrounds\"}'"},
+  "appearance.background.loops": {"icon":"󰑖","label":"Loops","title":"Background Loops"},
+  "appearance.background.loops.on": {"icon":"󰐊","label":"On","localSearch":true,"checked":"[[ $(omarchy-theme-bg-loops) == \"on\" ]]","action":"omarchy-theme-bg-loops on"},
+  "appearance.background.loops.off": {"icon":"󰏤","label":"Off","localSearch":true,"checked":"[[ $(omarchy-theme-bg-loops) == \"off\" ]]","action":"omarchy-theme-bg-loops off"},
+  "appearance.background.loops.auto": {"icon":"󰁨","label":"Auto","localSearch":true,"checked":"[[ $(omarchy-theme-bg-loops) == \"auto\" ]]","action":"omarchy-theme-bg-loops auto"},
+  "appearance.background.intros": {"icon":"󰿎","label":"Intros","title":"Background Intros"},
+  "appearance.background.intros.on": {"icon":"󰐊","label":"On","localSearch":true,"checked":"omarchy-theme-bg-intro status","action":"omarchy-theme-bg-intro enable"},
+  "appearance.background.intros.off": {"icon":"󰏤","label":"Off","localSearch":true,"checked":"! omarchy-theme-bg-intro status","action":"omarchy-theme-bg-intro disable"},
   "appearance.font": {"icon":"","label":"Font","provider":"fonts"},
   "appearance.icons": {"icon":"󰠱","label":"Icons","action":"icons=$(omarchy-icons-switcher); [[ -n $icons ]] && omarchy-icons-set \"$icons\""},
   "appearance.top-bar": {"icon":"󰍜","label":"Menu Bar"},
@@ -119,7 +128,7 @@
   "appearance.windows.transparency.glassy": {"icon":"󰂵","label":"Glassy Windows","checked":"[[ $(omarchy-hyprland-window-transparency) == \"glassy\" ]]","action":"omarchy-hyprland-window-transparency glassy"},
   "appearance.windows.one-window-ratio-on": {"icon":"","label":"1-Window Ratio On","when":"! omarchy-hyprland-toggle-enabled single-window-aspect-ratio","action":"omarchy-hyprland-window-single-square-aspect-toggle"},
   "appearance.windows.one-window-ratio-off": {"icon":"","label":"1-Window Ratio Off","when":"omarchy-hyprland-toggle-enabled single-window-aspect-ratio","action":"omarchy-hyprland-window-single-square-aspect-toggle"},
-  "appearance.voice-effect": {"icon":"󰍬","label":"Voice Effect"},
+  "appearance.voice-effect": {"icon":"󰍬","label":"Omavoice Effect"},
   "appearance.voice-effect.halo": {"icon":"󰍬","label":"Eclipse Halo","checked":"[[ \"$(omarchy-voice effect --current)\" == \"halo\" ]]","action":"omarchy-voice effect halo"},
   "appearance.voice-effect.ribbons": {"icon":"󰍬","label":"Harmonic Ribbons","checked":"[[ \"$(omarchy-voice effect --current)\" == \"ribbons\" ]]","action":"omarchy-voice effect ribbons"},
   "appearance.branding": {"icon":"","iconFont":"omarchy","label":"Branding"},
@@ -207,10 +216,11 @@
   "setup.default.dictation.hex": {"icon":"","label":"Hex","checked":"[[ \"$(omarchy-default-dictation)\" == \"hex\" ]]","action":"omarchy-default-dictation hex"},
   "setup.default.dictation.superwhisper": {"icon":"","label":"Superwhisper","checked":"[[ \"$(omarchy-default-dictation)\" == \"superwhisper\" ]]","action":"omarchy-default-dictation superwhisper"},
   "setup.default.dictation.voxtype": {"icon":"","label":"Voxtype","checked":"[[ \"$(omarchy-default-dictation)\" == \"voxtype\" ]]","action":"omarchy-default-dictation voxtype"},
-  "setup.default.voice": {"icon":"󰍬","label":"Voice","title":"Default Voice"},
-  "setup.default.voice-brain": {"icon":"󰍬","label":"Voice Brain","action":"omarchy-voice brain --menu"},
+  "setup.default.voice": {"icon":"󰍬","label":"Omavoice","title":"Default Voice"},
+  "setup.default.voice-brain": {"icon":"󰍬","label":"Omavoice Brain","action":"omarchy-voice brain --menu"},
   "setup.default.voice.woman": {"icon":"󰍬","label":"Woman","checked":"[[ \"$(omarchy-voice voice --current)\" == \"woman\" ]]","action":"omarchy-voice voice woman"},
   "setup.default.voice.man": {"icon":"󰍬","label":"Man","checked":"[[ \"$(omarchy-voice voice --current)\" == \"man\" ]]","action":"omarchy-voice voice man"},
+  "setup.default.voice.install": {"icon":"󰍬","label":"Install Omavoice","action":"omarchy-voice language --install"},
   "setup.default.terminal": {"icon":"","label":"Terminal","title":"Default Terminal"},
   "setup.default.terminal.alacritty": {"icon":"","label":"Alacritty","checked":"[[ \"$(omarchy-default-terminal)\" == \"alacritty\" ]]","action":"omarchy-default-terminal alacritty"},
   "setup.default.terminal.foot": {"icon":"","label":"Foot","checked":"[[ \"$(omarchy-default-terminal)\" == \"foot\" ]]","action":"omarchy-default-terminal foot"},
@@ -302,6 +312,7 @@
   "install.terminal": {"icon":"","label":"Terminal"},
   "install.tui": {"icon":"","label":"TUI","action":"omarchy-launch-floating-terminal-with-presentation omarchy-tui-install"},
   "install.windows": {"icon":"󰍲","label":"Windows","when":"omarchy-hw-x86 || omarchy-hw-aarch64","disabled":"[[ -f $HOME/.local/share/applications/windows-vm.desktop ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-windows-vm install'"},
+  "install.phone": {"icon":"󰄜","label":"Phone","disabled":"[[ -f $HOME/.local/share/applications/scrcpy-phone-apps.desktop ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-phone"},
   "install.aur": {"icon":"󰣇","label":"AUR","action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-aur-install"},
   "install.preinstalls": {"icon":"󰏓","label":"Preinstalls","disabled":"[[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-preinstalls"},
   "install.browser.chromium": {"icon":"","label":"Chromium","disabled":"omarchy-pkg-present chromium","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser chromium'"},
@@ -362,7 +373,7 @@
   "install.ai.cli.oh-my-pi": {"icon":"","iconFont":"omarchy","label":"Oh My Pi","disabled":"omarchy-pkg-present oh-my-pi","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli omp'"},
   "install.ai.cli.ori": {"icon":"","iconFont":"omarchy","label":"Ori","disabled":"omarchy-pkg-present openrouter-ori","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli ori'"},
   "install.ai.cli.qwen": {"icon":"","iconFont":"omarchy","label":"Qwen Code","disabled":"omarchy-pkg-present qwen-code","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli qwen'"},
-  "install.ai.cli.ollama": {"icon":"","iconFont":"omarchy","label":"Ollama","disabled":"omarchy-cmd-present ollama","action":"if omarchy-cmd-present nvidia-smi; then ollama_pkg=ollama-cuda; elif omarchy-cmd-present rocminfo; then ollama_pkg=ollama-rocm; else ollama_pkg=ollama; fi; omarchy-install-app Ollama \"$ollama_pkg\""},
+  "install.ai.cli.ollama": {"icon":"","iconFont":"omarchy","label":"Ollama","disabled":"omarchy-cmd-present ollama","action":"if omarchy-cmd-present nvidia-smi; then ollama_pkg=ollama-cuda; elif omarchy-cmd-present rocminfo; then ollama_pkg=ollama-rocm; elif omarchy-hw-aarch64-apple; then ollama_pkg=ollama-vulkan; else ollama_pkg=ollama; fi; omarchy-install-app Ollama \"$ollama_pkg\""},
   "install.cli.basecamp": {"icon":"","iconFont":"omarchy","label":"Basecamp","disabled":"omarchy-pkg-present basecamp-cli","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-cli-basecamp"},
   "install.cli.cloudflare": {"icon":"󰅟","label":"Cloudflare","disabled":"omarchy-pkg-present cloudflare-cli","action":"omarchy-launch-floating-terminal-with-presentation omarchy-pkg-add-curated cloudflare-cli"},
   "install.cli.github": {"icon":"","label":"GitHub","disabled":"omarchy-pkg-present github-cli","action":"omarchy-launch-floating-terminal-with-presentation omarchy-pkg-add-curated github-cli"},
@@ -425,6 +436,7 @@
   "remove.webapp": {"icon":"","label":"Web App","when":"grep -qE '^Exec=.*(omarchy-launch-webapp|omarchy-webapp-handler)' $HOME/.local/share/applications/*.desktop","action":"omarchy-webapp-remove"},
   "remove.tui": {"icon":"","label":"TUI","when":"grep -qE '^Exec=.*(\\$TERMINAL|xdg-terminal-exec).*-e' $HOME/.local/share/applications/*.desktop","action":"omarchy-tui-remove"},
   "remove.windows": {"icon":"󰍲","label":"Windows","when":"[[ -f $HOME/.local/share/applications/windows-vm.desktop ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-windows-vm remove'"},
+  "remove.phone": {"icon":"󰄜","label":"Phone","when":"[[ -f $HOME/.local/share/applications/scrcpy-phone-apps.desktop ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-remove-phone"},
   "remove.preinstalls": {"icon":"󰏓","label":"Preinstalls","when":"[[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-remove-preinstalls"},
   "remove.security": {"icon":"","label":"Security","title":"Remove"},
   "remove.factory-reset": {"icon":"󰑓","label":"Factory Reset","when":"[[ $(findmnt -no FSTYPE /) == btrfs ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-system-factory-reset"},
@@ -526,7 +538,7 @@
   "update.icons": {"icon":"󰠱","label":"Extra Icons","when":"omarchy-icons-extras","action":"omarchy-launch-floating-terminal-with-presentation omarchy-icons-update"},
   "update.games": {"icon":"󰊴","label":"Game Vibes Games","when":"find -H \"$HOME/Games/vibes\" -mindepth 2 -maxdepth 2 -name .git -type d 2>/dev/null | grep -q .","action":"omarchy-launch-floating-terminal-with-presentation omarchy-games-vibes-update"},
   "update.process": {"icon":"","label":"Process","title":"Restart"},
-  "update.hardware": {"icon":"󰇅","label":"Hardware","title":"Restart"},
+  "update.hardware": {"icon":"󰇅","label":"Hardware"},
   "update.firmware": {"icon":"","label":"Firmware","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-firmware"},
   "update.password": {"icon":"","label":"Password","action":"omarchy-launch-floating-terminal-with-presentation omarchy-security-password"},
   "update.time": {"icon":"","label":"Time","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-time"},
@@ -546,4 +558,5 @@
   "update.hardware.wifi": {"icon":"󱚾","label":"Wi-Fi","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-wifi"},
   "update.hardware.bluetooth": {"icon":"󰂯","label":"Bluetooth","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-bluetooth"},
   "update.hardware.trackpad": {"icon":"󰟸","label":"Trackpad","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-trackpad"},
+  "update.hardware.ram-tuning": {"icon":"󰍛","label":"RAM Tuning","description":"Retune zram, reclaim, and GPU memory for installed RAM","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-memory"},
 }

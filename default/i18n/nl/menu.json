@@ -938,8 +938,7 @@
     "title": "Herstarten"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Herstarten"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1530,7 +1529,7 @@
     "description": "Stop de SSH-agent van gcr, zodat SSH een zelf ingestelde agent gebruikt"
   },
   "appearance.voice-effect": {
-    "label": "Stemeffect"
+    "label": "Omavoice-effect"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonische linten"
@@ -1539,7 +1538,7 @@
     "label": "Eclipshalo"
   },
   "setup.default.voice": {
-    "label": "Stem",
+    "label": "Omavoice",
     "title": "Standaardstem"
   },
   "setup.default.voice.woman": {
@@ -1548,10 +1547,49 @@
   "setup.default.voice.man": {
     "label": "Man"
   },
+  "setup.default.voice.install": {
+    "label": "Omavoice installeren"
+  },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice-brein"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-afstemming",
+    "description": "Stem zram, terugwinning en GPU-geheugen opnieuw af op geïnstalleerd RAM"
+  },
+  "install.phone": {
+    "label": "Telefoon"
+  },
+  "remove.phone": {
+    "label": "Telefoon"
+  },
+  "appearance.background.choose": {
+    "label": "Kiezen"
+  },
+  "appearance.background.loops": {
+    "label": "Lussen",
+    "title": "Achtergrondlussen"
+  },
+  "appearance.background.loops.on": {
+    "label": "Aan"
+  },
+  "appearance.background.loops.off": {
+    "label": "Uit"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automatisch"
+  },
+  "appearance.background.intros": {
+    "label": "Intro's",
+    "title": "Achtergrondintro's"
+  },
+  "appearance.background.intros.on": {
+    "label": "Aan"
+  },
+  "appearance.background.intros.off": {
+    "label": "Uit"
   }
 }

@@ -938,8 +938,7 @@
     "title": "Starta om"
   },
   "update.hardware": {
-    "label": "Maskinvara",
-    "title": "Starta om"
+    "label": "Maskinvara"
   },
   "update.firmware": {
     "label": "Fast programvara"
@@ -1530,7 +1529,7 @@
     "description": "Stoppa gcr:s SSH-agent, så SSH använder en du ställt in själv"
   },
   "appearance.voice-effect": {
-    "label": "Rösteffekt"
+    "label": "Omavoice-effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniska band"
@@ -1539,7 +1538,7 @@
     "label": "Förmörkelsehalo"
   },
   "setup.default.voice": {
-    "label": "Röst",
+    "label": "Omavoice",
     "title": "Standardröst"
   },
   "setup.default.voice.woman": {
@@ -1548,10 +1547,49 @@
   "setup.default.voice.man": {
     "label": "Man"
   },
+  "setup.default.voice.install": {
+    "label": "Installera Omavoice"
+  },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice-hjärna"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-justering",
+    "description": "Justera zram, minnesåtervinning och GPU-minne för installerat RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Välj"
+  },
+  "appearance.background.loops": {
+    "label": "Loopar",
+    "title": "Bakgrundsloopar"
+  },
+  "appearance.background.loops.on": {
+    "label": "På"
+  },
+  "appearance.background.loops.off": {
+    "label": "Av"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intron",
+    "title": "Bakgrundsintron"
+  },
+  "appearance.background.intros.on": {
+    "label": "På"
+  },
+  "appearance.background.intros.off": {
+    "label": "Av"
   }
 }

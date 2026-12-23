@@ -136,8 +136,8 @@ ShellRoot {
     root.assertTrue(popup !== null && popupCard !== null && albumArt !== null, "omarchy.media exposes popup, card, and album art")
     if (!popup || !popupCard || !albumArt) { done(); return }
 
-    var prevReduceMotion = Style.reduceMotion
-    Style.reduceMotion = false
+    var prevReduceMotionOverride = Style.reduceMotionOverride
+    Style.reduceMotionOverride = false
     item.parent = mediaWindowHost
     mockMediaService.activePlayer = mockMediaPlayer
 
@@ -170,18 +170,15 @@ ShellRoot {
     root.assertEqual(item.scrolling, true, "omarchy.media resumes via PluginBarApi when shown")
     item.bar = fakeBar
 
-    Style.reduceMotion = false
     item.popupOpen = true
     root.assertEqual(item.scrolling, false, "omarchy.media pauses scrolling while popup is open")
     mediaWaitTimer.waitFor(
       function() {
-        Style.reduceMotion = false
         return popup.visible && popupCard.opacity >= 0.5 && String(albumArt.url) === mockMediaPlayer.trackArtUrl && albumArt.status === Image.Ready
       },
       2000,
       function(openedOk) {
         root.assertTrue(openedOk, "omarchy.media loads album art once popup opens")
-        Style.reduceMotion = false
         item.popupOpen = false
         root.assertEqual(popup.visible, true, "omarchy.media popup stays visible during close fade")
         root.assertEqual(String(albumArt.url), mockMediaPlayer.trackArtUrl, "omarchy.media keeps art during close fade")
@@ -192,7 +189,7 @@ ShellRoot {
             root.assertTrue(closedOk, "omarchy.media clears album art once popup hides")
             item.parent = host
             mockMediaService.activePlayer = null
-            Style.reduceMotion = prevReduceMotion
+            Style.reduceMotionOverride = prevReduceMotionOverride
             mediaWindow.visible = false
             done()
           }
