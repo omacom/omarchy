@@ -5,7 +5,7 @@
 # omarchy:hidden=true
 
 # A theme the marketplace listed is a stranger's repository that the user picked
-# off a wall of previews, and a theme is only colour and art. This owns the list
+# off a wall of previews, and a theme is only color and art. This owns the list
 # of what Omarchy will take from one: omarchy-theme-install hands it to git's
 # sparse-checkout so nothing else is ever written to disk, and
 # omarchy-theme-update applies it again as the theme moves, so a list tightened
@@ -26,7 +26,7 @@ set -uo pipefail
 # Quoted because these are patterns for git, and an unquoted one is a glob bash
 # would expand against this machine's own files.
 THEME_FILES=(
-  # Palette and mode. Every app's colours are generated from colors.toml
+  # Palette and mode. Every app's colors are generated from colors.toml
   # (default/themed/*.tpl), so a listed theme ships none of those files.
   # alacritty.toml is never staged, but it is where omarchy-theme-set derives
   # colors.toml for themes written before it existed.
@@ -35,7 +35,7 @@ THEME_FILES=(
   "/light.mode"
 
   # The image the theme is shown by. The boot splash and login screen take
-  # their colours from colors.toml (splash_background and the rest), and icon
+  # their colors from colors.toml (splash_background and the rest), and icon
   # sets are chosen apart from the theme, so a listed theme ships no unlock
   # images or icons.theme.
   "/preview.png"

@@ -26,7 +26,7 @@ A theme installed by name from the marketplace (`omarchy theme install <name>`)
 checks out less: only `colors.toml` (or `alacritty.toml` to derive one from),
 `light.mode`, the preview image, the wallpapers directly in `backgrounds/` with
 their intro and loop videos in `backgrounds/intros/` and `backgrounds/loops/`,
-and its README and LICENSE (`omarchy-theme-files`). Every other colour file is
+and its README and LICENSE (`omarchy-theme-files`). Every other color file is
 generated from `colors.toml`, the boot splash and login screen included
 (`splash_background`, `splash_foreground`, `splash_accent`, `splash_error`).
 

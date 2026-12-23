@@ -32,7 +32,7 @@ field() {
 }
 
 # A hex value means nothing next to its own name, so each one is printed in a
-# block painted that colour.
+# block painted that color.
 swatch() {
   local key="$1"
   local hex="$2"
@@ -50,16 +50,16 @@ swatch() {
 warning_label() {
   case "$1" in
   IGNORED_ON_INSTALL) echo "ships files Omarchy will not install" ;;
-  NON_THEME_PAYLOAD) echo "carries files that are neither colour nor art" ;;
+  NON_THEME_PAYLOAD) echo "carries files that are neither color nor art" ;;
   VSCODE_EXTENSION) echo "names a VS Code extension, which is not installed" ;;
   VSCODE_JSON_INVALID) echo "its vscode.json could not be read" ;;
   PALETTE_PARTIAL) echo "palette is missing keys, which Omarchy derives" ;;
   PALETTE_UNKNOWN_KEYS) echo "palette has keys Omarchy does not read" ;;
-  PALETTE_BAD_VALUE) echo "palette has values that are not colours" ;;
+  PALETTE_BAD_VALUE) echo "palette has values that are not colors" ;;
   PALETTE_LEGACY) echo "palette comes from an alacritty.toml, not colors.toml" ;;
   MODE_UNDECLARED) echo "no mode declared; inferred from the palette" ;;
   MODE_CONFLICT) echo "colors.toml and light.mode disagree on the mode" ;;
-  MODE_LUMINANCE) echo "declared mode disagrees with the background colour" ;;
+  MODE_LUMINANCE) echo "declared mode disagrees with the background color" ;;
   PREVIEW_ASPECT) echo "its preview is not the shape the switcher shows" ;;
   BACKGROUNDS_NONE) echo "ships no wallpapers; a default one is used" ;;
   BACKGROUNDS_LARGE) echo "backgrounds are large to download" ;;
