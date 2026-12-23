@@ -3219,6 +3219,7 @@ Item {
     }
     Component.onDestruction: {
       destroying = true
+      unplaced.stop()
       detachReparentedItems(activeItem)
       if (pool) pool.removeHost(host)
       root.unregisterWidgetHost(host)
@@ -3276,7 +3277,7 @@ Item {
     Timer {
       id: unplaced
       interval: 0
-      onTriggered: if (!host.owner) host.placed = false
+      onTriggered: if (!host.destroying && !host.owner) host.placed = false
     }
     Connections {
       target: host.owner
