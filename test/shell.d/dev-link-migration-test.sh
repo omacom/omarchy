@@ -18,6 +18,17 @@ mkdir -p "$stub_bin"
 # to copy without the -o root/-g root chown a non-root test cannot perform.
 cat >"$stub_bin/sudo" <<'STUB'
 #!/bin/bash
+# The rights check is answered before the counter moves, so SUDO_FAIL_CALLS
+# keeps numbering the privileged steps themselves. SUDO_MAY_NOT_RUN=1 is an
+# account sudoers does not list at all, which sudo refuses in these words.
+if [[ $1 == -n && $2 == -l ]]; then
+  if [[ ${SUDO_MAY_NOT_RUN:-0} == 1 ]]; then
+    echo "Sorry, user $(id -un) may not run sudo on testhost." >&2
+    exit 1
+  fi
+  echo "User $(id -un) may run the following commands on testhost:"
+  exit 0
+fi
 count=$(( $(< "${SUDO_CALL_COUNT:?}") + 1 ))
 printf '%s' "$count" >"$SUDO_CALL_COUNT"
 for n in ${SUDO_FAIL_CALLS:-}; do
@@ -196,3 +207,63 @@ run_migration VISUDO_FAIL=1 OMARCHY_DEV_SUDOERS_FILE="$drop_in"
 [[ $(cat "$drop_in") == "$legacy" ]] ||
   fail "migration leaves the drop-in alone when visudo refuses" "$(cat "$drop_in")"
 pass "a staged rule visudo refuses is not installed"
+
+# --- an account that cannot sudo at all ---
+
+# omarchy-migrate stops the queue on a non-zero exit, so a permanent failure
+# here would block every later migration for that account, on a machine that
+# never used dev-link as much as on one that did. There is nothing it could do
+# about a root-owned file in a directory it cannot list, so it skips.
+write_legacy
+run_migration SUDO_MAY_NOT_RUN=1 OMARCHY_DEV_SUDOERS_FILE="$drop_in"
+(( migration_status == 0 )) ||
+  fail "migration skips for an account that may not run sudo" "exit $migration_status: $migration_output"
+grep -q "may not run sudo" <<<"$migration_output" ||
+  fail "migration says why it skipped" "$migration_output"
+[[ $(cat "$drop_in") == "$legacy" ]] ||
+  fail "migration leaves the drop-in alone when it may not run sudo" "$(cat "$drop_in")"
+pass "an account that may not run sudo skips instead of blocking the queue"
+
+# A password prompt is not the same answer: that account may well sudo, it just
+# did not this time, so the migration stays pending and is retried.
+write_legacy
+run_migration SUDO_FAIL_CALLS=1 OMARCHY_DEV_SUDOERS_FILE="$drop_in"
+(( migration_status != 0 )) ||
+  fail "a transient sudo failure still leaves the migration pending" "exit $migration_status"
+pass "a sudo failure that is not a refusal still leaves the migration pending"
+
+# --- a leading '#' is not always a comment ---
+
+# #include and #includedir are sudoers directives, and @include/@includedir are
+# the modern spellings. Read as comments, a file pulling in an administrator's
+# other rules looks like it holds nothing but dev-link's line, and the rewrite
+# would discard the include along with it.
+for directive in '#includedir /etc/sudoers.d/site' '@includedir /etc/sudoers.d/site' '#include /etc/sudoers.site'; do
+  {
+    printf '%s\n' "$directive"
+    printf '%s\n' "$legacy"
+  } >"$drop_in"
+  with_directive=$(cat "$drop_in")
+  run_migration OMARCHY_DEV_SUDOERS_FILE="$drop_in"
+  (( migration_status == 0 )) ||
+    fail "migration retires cleanly beside $directive" "exit $migration_status: $migration_output"
+  [[ $(cat "$drop_in") == "$with_directive" ]] ||
+    fail "migration leaves $directive in place" "$(cat "$drop_in")"
+  grep -q "more than the rule dev-link wrote" <<<"$migration_output" ||
+    fail "migration says why it left $directive alone" "$migration_output"
+done
+pass "an include directive beside the rule is not read as a comment"
+
+# An ordinary comment is still a comment, so a file dev-link wrote with one
+# above the rule is still rewritten.
+{
+  printf '%s\n' "# written by omarchy dev link"
+  printf '\n'
+  printf '%s\n' "$legacy"
+} >"$drop_in"
+run_migration OMARCHY_DEV_SUDOERS_FILE="$drop_in"
+(( migration_status == 0 )) ||
+  fail "migration scopes a rule carrying an ordinary comment" "exit $migration_status: $migration_output"
+grep -q "^Defaults:$(id -un) secure_path=" "$drop_in" ||
+  fail "migration still scopes past a real comment" "$(cat "$drop_in")"
+pass "an ordinary comment beside the rule is still a comment"
