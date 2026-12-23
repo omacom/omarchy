@@ -178,11 +178,11 @@ wait_for_station() {
 # destination scope — a DROP/REJECT rule or a rule scoped to another address
 # is not an allowance. Rules without -p allow all protocols including udp.
 input_rule_present() {
-  local iface=$1 port=$2 line
+  local iface=$1 port=$2 want_proto=${3:-udp} line
   [[ -r $UFW_RULES ]] || return 1
   while IFS= read -r line; do
     [[ $line == -A\ ufw-user-input* ]] || continue
-    if awk -v iface="$iface" -v port="$port" '
+    if awk -v iface="$iface" -v port="$port" -v want_proto="$want_proto" '
       {
         act=""; iif=""; proto=""; dport=""; src=""; dst=""
         for (i = 1; i <= NF; i++) {
@@ -194,7 +194,7 @@ input_rule_present() {
           else if ($i == "-d" || $i == "--destination") dst = $(++i)
         }
         if (act != "ACCEPT" || iif != iface || dport != port) exit 1
-        if (proto != "" && proto != "udp") exit 1
+        if (proto != "" && proto != want_proto) exit 1
         if (src != "" && src != "0.0.0.0/0" && src != "0.0.0.0" && src != "any") exit 1
         if (dst != "" && dst != "0.0.0.0/0" && dst != "0.0.0.0" && dst != "any") exit 1
         exit 0
@@ -253,8 +253,8 @@ print_status() {
   printf 'uplink\t%s\n' "${uplink:-}"
   # A client needs three separate ufw openings; report them apart so the panel
   # names the one that is actually missing instead of a vague "no internet".
-  if [[ -n $iface ]] && input_rule_present "$iface" 67; then printf 'dhcp\tyes\n'; else printf 'dhcp\tno\n'; fi
-  if [[ -n $iface ]] && input_rule_present "$iface" 53; then printf 'dns\tyes\n'; else printf 'dns\tno\n'; fi
+  if [[ -n $iface ]] && input_rule_present "$iface" 67 udp; then printf 'dhcp\tyes\n'; else printf 'dhcp\tno\n'; fi
+  if [[ -n $iface ]] && input_rule_present "$iface" 53 udp && input_rule_present "$iface" 53 tcp; then printf 'dns\tyes\n'; else printf 'dns\tno\n'; fi
 
   [[ $active == yes ]] || return 0
 
@@ -401,11 +401,13 @@ enable_forward() {
   input_rule_present "$iface" 67 ||
     ufw allow in on "$iface" proto udp to any port 67 comment 'omarchy hotspot dhcp' || return 1
 
-  # INPUT for DNS over UDP. Bound to the AP interface, which already scopes it
-  # to clients on the hotspot; leaving source open matches how DHCP is opened
-  # and keeps status checks exact.
-  input_rule_present "$iface" 53 ||
+  # INPUT for DNS over UDP and TCP. Truncated UDP replies fall back to TCP, so
+  # opening only UDP breaks large lookups even while the panel says DNS is open.
+  # Bound to the AP interface, which already scopes both to hotspot clients.
+  input_rule_present "$iface" 53 udp ||
     ufw allow in on "$iface" proto udp to any port 53 comment 'omarchy hotspot dns' || return 1
+  input_rule_present "$iface" 53 tcp ||
+    ufw allow in on "$iface" proto tcp to any port 53 comment 'omarchy hotspot dns tcp' || return 1
 
   printf 'forward\t%s\n' "$(forward_state "$iface")"
 }

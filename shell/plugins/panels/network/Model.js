@@ -673,7 +673,7 @@ function hotspotEgress(status, wwan, cellularLabel, ethernetLabel) {
   var cl = cellularLabel || "Cellular"
   var el = ethernetLabel || "Ethernet"
   var st = status || {}
-  if (hotspotUplinkIsCellular(st, wwan)) return accessTechLabel(wwan.tech) || w.operator || cl
+  if (hotspotUplinkIsCellular(st, wwan)) return accessTechLabel(wwan.tech) || wwan.operator || cl
   if (hotspotRouteIsDeadCellular(st, wwan)) return ""
   if (st.routeIface) return el
   return ""

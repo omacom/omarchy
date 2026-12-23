@@ -247,11 +247,13 @@ if [[ "${1:-}" == route && "${2:-}" == allow && "${3:-}" == in && "${4:-}" == on
   printf -- '-A ufw-user-forward -i %s -j ACCEPT\n' "$iface" >> "$rules"
 elif [[ "${1:-}" == allow && "${2:-}" == in && "${3:-}" == on ]]; then
   iface=$4
-  port=""
+  port="" proto=""
   for ((i=1; i<=$#; i++)); do
     if [[ "${!i}" == port ]]; then j=$((i+1)); port=${!j}; fi
+    if [[ "${!i}" == proto ]]; then j=$((i+1)); proto=${!j}; fi
   done
-  printf -- '-A ufw-user-input -i %s -p udp --dport %s -j ACCEPT\n' "$iface" "$port" >> "$rules"
+  [[ -n $proto ]] || proto=udp
+  printf -- '-A ufw-user-input -i %s -p %s --dport %s -j ACCEPT\n' "$iface" "$proto" "$port" >> "$rules"
 fi
 SH
 chmod +x "$bin/id" "$bin/ufw"
@@ -297,10 +299,20 @@ assertEqual(s.forward, false, "a DROP forward rule does not satisfy forwarding")
 assertEqual(network.hotspotBlocked(s), "DNS, forwarding",
   "DROP and out-of-scope rules leave clients blocked on DNS and forwarding")
 
-// Real `forward` verb must install ACCEPT rules that the script's own status check accepts.
+// UDP-only DNS (common when a user allowed DNS before TCP support) is not enough.
+fs.writeFileSync(process.env.HOTSPOT_UFW_RULES,
+  "-A ufw-user-input -i wlan0 -p udp --dport 67 -j ACCEPT\n" +
+  "-A ufw-user-input -i wlan0 -p udp --dport 53 -j ACCEPT\n" +
+  "-A ufw-user-forward -i wlan0 -j ACCEPT\n")
+s = readStatus()
+assertEqual(s.dns, false, "DNS stays reported as blocked when TCP 53 is closed even with UDP 53 open")
+assertEqual(network.hotspotBlocked(s), "DNS", "TCP-only gap keeps the DNS warning visible")
+
+// Real `forward` verb must install ACCEPT rules (UDP+TCP DNS, DHCP, FORWARD) that status accepts.
 const fwdOut = runScript(["forward"])
 assertEqual(fwdOut.includes("forward\tyes"), true, "forward verb reports forwarding allowed after installing rules")
 s = readStatus()
+assertEqual(s.dns, true, "after forward runs both UDP and TCP DNS are open")
 assertEqual(network.hotspotBlocked(s), "", "after forward runs, hotspotBlocked clears for a working firewall")
 
 // UFW disabled must never report blocked clients even with no rules at all.
@@ -314,6 +326,9 @@ assertEqual(network.hotspotBlocked(s), "", "an inactive firewall cannot block ho
 const wConnected = network.parseWwanStatus("wwan\tconnected\t73\tlte\tCHINA MOBILE\tenabled\tcdc-wdm0\twwan0\n")
 const wIdle = network.parseWwanStatus("wwan\tregistered\t73\tlte\tCHINA MOBILE\tenabled\tcdc-wdm0\twwan0\n")
 assertEqual(network.hotspotEgress({ routeIface: "wwan0" }, wConnected), "4G", "cellular bearer route yields technology label")
+const wUnknownTech = network.parseWwanStatus("wwan\tconnected\t73\t\tCarrier X\tenabled\tcdc-wdm0\twwan0\n")
+assertEqual(network.hotspotEgress({ routeIface: "wwan0" }, wUnknownTech), "Carrier X",
+  "connected cellular bearer with unrecognized tech falls back to operator without ReferenceError")
 assertEqual(network.hotspotCarrier({ routeIface: "wwan0" }, wConnected), "CHINA MOBILE", "cellular route carrier names operator")
 assertEqual(network.hotspotEgress({ routeIface: "enp1s0" }, wConnected), "Ethernet", "ethernet default route wins over a connected modem")
 assertEqual(network.hotspotEgress({ routeIface: "enp1s0" }, wIdle), "Ethernet", "idle modem with ethernet uplink reports Ethernet, not Cellular")
