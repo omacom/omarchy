@@ -22,6 +22,7 @@ import tempfile
 import time
 import tomllib
 from datetime import datetime, timezone
+from functools import cache
 from pathlib import Path
 
 # The shared collector plumbing ships with the agents panel.
@@ -114,19 +115,12 @@ def is_lazy_launcher(path):
     return False
 
 
-_CODEX_BINARY_UNSET = object()
-_codex_binary = _CODEX_BINARY_UNSET
-
-
+@cache
 def find_codex_binary():
-  global _codex_binary
-  if _codex_binary is not _CODEX_BINARY_UNSET:
-    return _codex_binary
   for directory in ENV.get("PATH", "").split(os.pathsep):
     candidate = os.path.join(directory, "codex")
     if os.path.isfile(candidate) and os.access(candidate, os.X_OK) and not is_lazy_launcher(candidate):
-      _codex_binary = candidate
-      return _codex_binary
+      return candidate
   # `mise which` only prints a binary that is already installed, so it is the
   # safe way to resolve a codex managed by mise without running the launcher.
   # `mise which` can resolve a configured `latest` over the network; the usage
@@ -137,11 +131,9 @@ def find_codex_binary():
       out = subprocess.run([mise, "which", "codex"], capture_output=True, text=True, env=dict(ENV, MISE_OFFLINE="1"), timeout=10)
       resolved = out.stdout.strip()
       if out.returncode == 0 and os.path.isfile(resolved) and not is_lazy_launcher(resolved):
-        _codex_binary = resolved
-        return _codex_binary
+        return resolved
     except Exception:
       pass
-  _codex_binary = None
   return None
 
 
