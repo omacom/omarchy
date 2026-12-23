@@ -18,7 +18,8 @@ if [[ ! -e $owed_marker ]]; then
   # still needs it.
   for pkgbase_file in /usr/lib/modules/*/pkgbase; do
     [[ -f $pkgbase_file ]] || continue
-    kernel=$(<"$pkgbase_file")
+    # kernel-modules-hook can leave an unowned tree for a removed kernel.
+    kernel=$(pacman -Qoq -- "${pkgbase_file%/pkgbase}/modules.builtin" 2>/dev/null) || continue
 
     case $kernel in
     linux-omarchy | linux-omarchy-eevdf | linux-omarchy-muqss) ;;
@@ -28,9 +29,7 @@ if [[ ! -e $owed_marker ]]; then
       ;;
     esac
 
-    kernel_ver=$(pacman -Q "$kernel" 2>/dev/null | awk '{print $2}') || kernel_ver=""
-    # Modules without a package are left over from a removed kernel.
-    [[ -n $kernel_ver ]] || continue
+    kernel_ver=$(pacman -Q "$kernel" | awk '{print $2}')
     if (( $(vercmp "$kernel_ver" 1:7.3.10-6) < 0 )); then
       echo "Waiting for $kernel 7.3.10-6, which has the sleep fix."
       exit 75
