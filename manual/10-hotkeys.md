@@ -75,7 +75,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 
 | Hotkey | Function |
 | --- | --- |
-| `Super + L` | Cycle through the dwindle, floating, and scrolling layouts |
+| `Super + L` or `Super + P` | Cycle through the dwindle, floating, and scrolling layouts |
 | `Super + Alt + L` | Cycle through the layouts in reverse |
 
 ### Workspaces
@@ -145,7 +145,7 @@ Resizing uses the two keys right of 0, whatever your keyboard prints on them: `-
 | `Super + Ctrl + A`           | Audio panel    |
 | `Super + Ctrl + B`           | Bluetooth panel    |
 | `Super + Ctrl + N`           | Wifi/network panel    |
-| `Super + Ctrl + D` or `Super + P` | Display panel |
+| `Super + Ctrl + D`           | Display panel    |
 | `Super + Ctrl + P`           | Power panel    |
 | `Super + Ctrl + X`           | Agents panel    |
 | `Super + Ctrl + Alt + D`           | Calendar panel    |
