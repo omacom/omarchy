@@ -2307,6 +2307,7 @@ Item {
         }
 
         LeftModules {
+          id: leftModules
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
@@ -2321,6 +2322,22 @@ Item {
           anchors.right: parent.right
           anchors.rightMargin: Style.space(8)
           anchors.verticalCenter: parent.verticalCenter
+        }
+
+        EndReach {
+          list: leftModules
+          anchors.left: parent.left
+          anchors.right: leftModules.left
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
+        }
+
+        EndReach {
+          list: rightModules
+          anchors.left: rightModules.right
+          anchors.right: parent.right
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
         }
 
         // Where a display notch covers the middle of the bar, the center
@@ -2356,6 +2373,7 @@ Item {
         }
 
         LeftModules {
+          id: topModules
           window: barWindow
           pool: verticalPool
           anchors.top: parent.top
@@ -2364,11 +2382,28 @@ Item {
         }
 
         RightModules {
+          id: bottomModules
           window: barWindow
           pool: verticalPool
           anchors.bottom: parent.bottom
           anchors.bottomMargin: Style.space(8)
           anchors.horizontalCenter: parent.horizontalCenter
+        }
+
+        EndReach {
+          list: topModules
+          anchors.top: parent.top
+          anchors.bottom: topModules.top
+          anchors.left: parent.left
+          anchors.right: parent.right
+        }
+
+        EndReach {
+          list: bottomModules
+          anchors.top: bottomModules.bottom
+          anchors.bottom: parent.bottom
+          anchors.left: parent.left
+          anchors.right: parent.right
         }
       }
     }
@@ -2622,6 +2657,66 @@ Item {
           NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
         }
       }
+    }
+  }
+
+  // The bar's padding past the widget at either end. A screen edge stops the
+  // pointer, so a widget there is easiest to hit by throwing the pointer into
+  // the edge or the corner, which lands in this padding rather than on the
+  // widget: a click here goes to the widget nearest the edge, as if it had
+  // landed on the widget's outer edge. The widgets keep their place. A press
+  // with no widget to take it, as on an empty section, is left to the bar
+  // underneath (moving the bar, cycling its background).
+  component EndReach: MouseArea {
+    id: reach
+
+    property Item list: null
+
+    enabled: !!list && list.visible
+    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+    cursorShape: edgeTarget ? Qt.PointingHandCursor : Qt.ArrowCursor
+    // Whether the widget at the edge takes clicks, for the cursor: the hit
+    // test runs again as click targets come and go.
+    readonly property var edgeTarget: {
+      var watched = root.clickTargets
+      return enabled && width > 0 && height > 0 ? targetAt(width / 2, height / 2) : null
+    }
+
+    // How far in from the edge to look for something that takes the click:
+    // a widget may leave a sliver of its own edge empty, as the workspaces
+    // widget does after its last button.
+    readonly property real reachIn: Style.space(4)
+
+    // The slot nearest (x, y), and the point moved onto that slot's edge, or
+    // as little further in as it takes to land on something that takes it.
+    function landing(x, y) {
+      if (!list) return null
+      var p = list.mapFromItem(reach, x, y)
+      var lx = Util.clamp(p.x, 0, Math.max(0, list.width - 1))
+      var ly = Util.clamp(p.y, 0, Math.max(0, list.height - 1))
+      var inX = p.x < 0 ? 1 : (p.x > list.width - 1 ? -1 : 0)
+      var inY = p.y < 0 ? 1 : (p.y > list.height - 1 ? -1 : 0)
+      var steps = inX || inY ? Math.ceil(reachIn) : 0
+      for (var step = 0; step <= steps; step++) {
+        var sx = lx + inX * step, sy = ly + inY * step
+        var slot = list.childAt(sx, sy)
+        // A spacer opened by a drag has no widget to press.
+        if (!slot || !("activeItem" in slot)) continue
+        var at = slot.mapFromItem(list, sx, sy)
+        if (root.moduleClickTargetAt(slot, at.x, at.y)) return { slot: slot, x: at.x, y: at.y }
+      }
+      return null
+    }
+
+    function targetAt(x, y) {
+      var land = landing(x, y)
+      return land ? root.moduleClickTargetAt(land.slot, land.x, land.y) : null
+    }
+
+    onPressed: function(mouse) { mouse.accepted = !!targetAt(mouse.x, mouse.y) }
+    onClicked: function(mouse) {
+      var land = landing(mouse.x, mouse.y)
+      if (land) root.pressModuleClickTarget(land.slot, mouse.button, land.x, land.y)
     }
   }
 
