@@ -162,11 +162,11 @@ function formatStandbyRemaining(batteryInfo, tr, fmt) {
   if (isNaN(hours) || hours <= 0) return ""
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var f = typeof fmt === "function" ? fmt : function(v) { return String(v) }
-  var rounded = Math.round(hours)
-  if (rounded < 1) {
-    var minutes = Math.max(1, Math.round(hours * 60))
+  var minutes = Math.max(1, Math.round(hours * 60))
+  if (minutes < 60) {
     return t("power.durationMinutes", "%1m").replace("%1", f(minutes))
   }
+  var rounded = Math.round(hours)
   if (rounded < 24) return t("power.durationHours", "%1h").replace("%1", f(rounded))
   var days = Math.floor(rounded / 24)
   var remHours = rounded % 24

@@ -640,12 +640,14 @@ grep -q 'Deep sleep.*unmeasured' <<<"$zero_usage_out" || fail "battery-usage rep
 
 # s2idle computes S0ix residency from total_hw_sleep delta across suspend.
 printf '[s2idle] deep\n' >"$usage_dir/mem_sleep"
+# A one-hour sleep uses 2 Wh and leaves 1 Wh, enough for 30 more minutes.
+printf '3000000\n' >"$usage_dir/power/BAT0/energy_now"
 printf '1000000000\n' >"$usage_dir/suspend_stats/total_hw_sleep"
 cat >"$usage_dir/bin/systemctl" <<STUB
 #!/bin/bash
 if [[ \$1 == "suspend" ]]; then
   printf '11800.00 0.00\n' >"$usage_dir/uptime"
-  printf '39500000\n' >"$usage_dir/power/BAT0/energy_now"
+  printf '1000000\n' >"$usage_dir/power/BAT0/energy_now"
   printf '4420000000\n' >"$usage_dir/suspend_stats/total_hw_sleep"
   printf '4\n' >"$usage_dir/suspend_stats/success"
   exit 0
@@ -654,5 +656,6 @@ exit 1
 STUB
 chmod +x "$usage_dir/bin/systemctl"
 s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
-grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
+grep -q 'Deep sleep.*2.0 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
+grep -q 'Standby from full.*1d 1h.*30m remaining' <<<"$s2idle_usage_out" || fail "battery-usage keeps half an hour of standby in minutes" "$s2idle_usage_out"
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"
