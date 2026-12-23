@@ -77,7 +77,9 @@ BarIndicator {
     return lum > 0.52 ? "#111111" : "#ffffff"
   }
 
-  readonly property color badgeColor: vividColor(readerRejected ? Commons.Color.urgent : Commons.Color.accent)
+  readonly property color badgeColor: readerMatched
+    ? "#22c55e"
+    : vividColor(readerRejected ? Commons.Color.urgent : Commons.Color.accent)
 
   // The active-block instance is mounted by Indicators.qml right after the
   // inactive-block instance observes finger-needed=true, so seed readerNeeded
@@ -217,7 +219,7 @@ BarIndicator {
 
   Timer {
     id: matchTimer
-    interval: 350
+    interval: 450
     repeat: false
     onTriggered: root.readerMatched = false
   }
