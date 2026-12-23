@@ -70,8 +70,8 @@ Panel {
   ]
   readonly property bool rotatingPhrases: adapter && adapter.enabled
   readonly property string heroStatusText: {
-    var key = Model.heroStatusKey(adapter)
-    if (key !== "") return Commons.I18n.t(key)
+    if (!adapter) return Commons.I18n.t("bluetooth.noAdapter")
+    if (!adapter.enabled) return Commons.I18n.t("bluetooth.turnedOff")
     return activePhrases[phraseIndex % activePhrases.length]
   }
 
@@ -479,9 +479,7 @@ Panel {
   onVisibleSectionsChanged: Qt.callLater(refreshDeviceCursor)
   onDiscoveredRowsChanged: Qt.callLater(refreshDeviceCursor)
 
-  // Stay visible when defaultAdapter is null (e.g. org.bluez restarted while
-  // the shell initialized) so the panel shows its unavailable state instead of
-  // silently disappearing from the bar.
+  // Keep the unavailable state accessible when BlueZ provides no adapter.
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
