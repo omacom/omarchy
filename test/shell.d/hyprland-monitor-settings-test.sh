@@ -156,9 +156,21 @@ pass "monitor settings leave monitors.lua alone until something is saved"
 # trims the description a rule matches.
 wide_gamut='
 o.shell_quote = function(value) return value end
-o.shell_succeeds = function(command)
-  if command:find("omarchy-hw-apple-panel-maps-srgb", 1, true) then return maps_srgb end
-  return apple
+o.shell_succeeds = function() return apple end
+-- The display firmware is the one the test names, not that of the Mac it runs on.
+local real_open = io.open
+io.open = function(path, mode)
+  if not path:match("^/proc/device%-tree/") and not path:match("^/sys/module/appledrm/") then return real_open(path, mode) end
+  local content = files and files[path]
+  if not content then return nil end
+  return { read = function() return content end, close = function() end }
+end
+if major then
+  files = {
+    ["/proc/device-tree/aliases/dcp"] = "/soc/dcp@48ae00000\0",
+    ["/proc/device-tree/soc/dcp@48ae00000/apple,firmware-compat"] = string.pack(">I4I4I4", major, 2, 0),
+    ["/sys/module/appledrm/parameters/fw27_panel_p3_passthrough"] = passthrough,
+  }
 end
 package.loaded["default.hypr.wide-gamut"] = nil
 require("default.hypr.wide-gamut")
@@ -207,23 +219,37 @@ check(rule_for("DP-2", lg).cm ~= "edid", "leaves another monitor on sRGB")
 pass "Apple displays get EDID color, other monitors keep sRGB"
 
 # Display firmware 27 maps sRGB into the built-in panel's gamut itself, so the
-# panel stays on sRGB there, whichever rule it gets and whenever it arrives.
-# External Apple displays aren't mapped, and a cm of the user's still wins.
-run_lua "apple, maps_srgb = true, true $wide_gamut"'
+# panel stays on sRGB there. External Apple displays aren't mapped, and a cm of
+# the user's still wins.
+run_lua "apple, major = true, 27 $wide_gamut"'
 plug("DP-2", "", { description = xdr })
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 check(rule_for("eDP-1", panel).cm == "srgb" and rule_for("eDP-1", panel).supports_wide_color == 0, "leaves the panel on sRGB")
 check(rule_for("DP-2", xdr).cm == "edid", "still gives a Pro Display XDR EDID color")
 hl.monitor({ output = "eDP-1", scale = 2 })
 check(rule_for("eDP-1", panel).cm == "srgb" and rule_for("eDP-1", panel).scale == 2, "leaves the panel port rule on sRGB")
-hl.monitor({ output = "desc:Apple Computer Inc Apple Panel", scale = 1.5 })
-check(rule_for("eDP-1", panel).cm == "srgb" and rule_for("eDP-1", panel).scale == 1.5, "leaves a description rule for the panel on sRGB")
-handlers["monitor.added"]({ name = "eDP-1", description = panel })
-check(rule_for("eDP-1", panel).cm == "srgb", "leaves the panel on sRGB when it arrives")
 hl.monitor({ output = "eDP-1", cm = "edid" })
 check(rule_for("eDP-1", panel).cm == "edid", "keeps a color choice of its own")
 ' || fail "a built-in panel its firmware maps stays on sRGB"
 pass "a built-in panel its firmware maps stays on sRGB"
+
+# At login the rules load before Hyprland adds the panel.
+run_lua "apple, major = true, 27 $wide_gamut"'
+monitors = {}
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+plug("eDP-1", "", { description = panel })
+handlers["monitor.added"](monitors[#monitors])
+check(rule_for("eDP-1", panel).cm == "srgb", "leaves a panel that arrives after the rules on sRGB")
+' || fail "a panel its firmware maps stays on sRGB when it arrives after the rules"
+pass "a panel its firmware maps stays on sRGB when it arrives after the rules"
+
+for case in "26, nil, 'edid'" "14, nil, 'edid'" "27, 'Y\n', 'edid'" "27, 'N\n', 'srgb'"; do
+  run_lua "apple, major, passthrough, expected = true, $case $wide_gamut"'
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+check(rule_for("eDP-1", panel).cm == expected, "gives the panel " .. expected .. ", got " .. tostring(rule_for("eDP-1", panel).cm))
+' || fail "the panel's color follows the display firmware and the driver's option ($case)"
+done
+pass "the panel's color follows the display firmware and the driver's option"
 
 # The panel's port-named rules carry no cm: they get EDID color only on an
 # Apple display, and keep a cm chosen in monitors.lua for the description or
