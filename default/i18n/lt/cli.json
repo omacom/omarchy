@@ -474,6 +474,7 @@
   "t3code.stable": "Stabili",
   "tailscale.bridgeGitConfigFailed": "Nepavyko įjungti Git tarpinio serverio Tailscale tiltams",
   "tailscale.bridgeGitConfigHint": "Pataisykite visuotinę Git konfigūraciją ir bandykite iš naujo su %1",
+  "tailscale.bridgeInstallHint": "Norint pridėti tiltą, reikalingas Tailscale. Įdiekite jį su %1.",
   "tailscale.bridgeRestartBrowser": "Paleiskite naršyklę iš naujo dėl %1",
   "tailscale.bridgeRestartBrowserAction": "Paleisti naršyklę iš naujo",
   "tailscale.bridgeRestartBrowserForWebAction": "Paleisti naršyklę iš naujo dėl tilto svetainių",

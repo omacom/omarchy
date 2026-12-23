@@ -468,6 +468,7 @@
   "t3code.stable": "Thabiti",
   "tailscale.bridgeGitConfigFailed": "Imeshindwa kuwasha proksi ya Git kwa madaraja ya Tailscale",
   "tailscale.bridgeGitConfigHint": "Rekebisha usanidi wa jumla wa Git na ujaribu tena kwa %1",
+  "tailscale.bridgeInstallHint": "Tailscale inahitajika kuongeza daraja. Isakinishe kwa %1.",
   "tailscale.bridgeRestartBrowser": "Anzisha upya kivinjari kwa %1",
   "tailscale.bridgeRestartBrowserAction": "Anzisha upya kivinjari",
   "tailscale.bridgeRestartBrowserForWebAction": "Anzisha upya kivinjari kwa wavuti iliyounganishwa kwa daraja",

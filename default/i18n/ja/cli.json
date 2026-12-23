@@ -462,6 +462,7 @@
   "t3code.stable": "安定版",
   "tailscale.bridgeGitConfigFailed": "Tailscaleブリッジ用のGitプロキシを有効にできませんでした",
   "tailscale.bridgeGitConfigHint": "Gitのグローバル設定を修正し、%1で再試行してください",
+  "tailscale.bridgeInstallHint": "ブリッジを追加するにはTailscaleが必要です。%1でインストールしてください",
   "tailscale.bridgeRestartBrowser": "%1用にブラウザを再起動",
   "tailscale.bridgeRestartBrowserAction": "ブラウザを再起動",
   "tailscale.bridgeRestartBrowserForWebAction": "ブリッジ済みWeb用にブラウザを再起動",

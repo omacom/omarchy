@@ -474,6 +474,7 @@
   "t3code.stable": "Stabilā versija",
   "tailscale.bridgeGitConfigFailed": "Neizdevās ieslēgt Git starpniekserveri Tailscale tiltiem",
   "tailscale.bridgeGitConfigHint": "Labojiet Git globālo konfigurāciju un mēģiniet vēlreiz ar %1",
+  "tailscale.bridgeInstallHint": "Tilta pievienošanai nepieciešams Tailscale. Instalējiet to ar %1.",
   "tailscale.bridgeRestartBrowser": "Restartēt pārlūkprogrammu priekš %1",
   "tailscale.bridgeRestartBrowserAction": "Restartēt pārlūkprogrammu",
   "tailscale.bridgeRestartBrowserForWebAction": "Restartēt pārlūkprogrammu tilta tīmeklim",

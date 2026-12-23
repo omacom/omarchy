@@ -468,6 +468,7 @@
   "t3code.stable": "Stabiel",
   "tailscale.bridgeGitConfigFailed": "Kon de Git-proxy voor Tailscale-bridges niet inschakelen",
   "tailscale.bridgeGitConfigHint": "Herstel de globale Git-configuratie en probeer opnieuw met %1",
+  "tailscale.bridgeInstallHint": "Tailscale is vereist om een bridge toe te voegen. Installeer het met %1.",
   "tailscale.bridgeRestartBrowser": "Herstart de browser voor %1",
   "tailscale.bridgeRestartBrowserAction": "Browser herstarten",
   "tailscale.bridgeRestartBrowserForWebAction": "Browser herstarten voor bridge-web",
