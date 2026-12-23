@@ -23,6 +23,33 @@ install_node() {
   mise use --global node
 }
 
+dotnet_root_dir() {
+  printf '%s/dotnet-root\n' "${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+}
+
+prepare_dotnet_root() {
+  local root backup
+  root=$(dotnet_root_dir)
+  if [[ -d $root && ! -x $root/dotnet ]]; then
+    backup="${root}.bak.$$"
+    mv "$root" "$backup" || return 1
+    printf '%s\n' "$backup"
+  fi
+}
+
+restore_dotnet_root() {
+  local root backup
+  root=$(dotnet_root_dir)
+  backup="$1"
+  [[ -n $backup && -d $backup ]] || return 0
+
+  if [[ -x $root/dotnet ]]; then
+    mv "$root/dotnet" "$backup/dotnet"
+    rm -rf "$root"
+  fi
+  mv "$backup" "$root"
+}
+
 case "$1" in
 ruby)
   echo -e "Installing Ruby on Rails...\n"
