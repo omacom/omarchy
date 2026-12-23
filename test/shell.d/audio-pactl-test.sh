@@ -85,7 +85,7 @@ OUT
 OUT
     ;;
   "get-default-sink")
-    echo "alsa_output.speakers"
+    echo "${DEFAULT_SINK:-alsa_output.speakers}"
     ;;
   "get-sink-volume "*)
     echo "${SINK_VOLUME:-Volume: front-left: 32768 /  50% / -18.06 dB}"
@@ -156,6 +156,22 @@ grep -q 'pactl set-sink-volume alsa_output.speakers 30720 49152$' "$CALLS" ||
 grep -qx 'omarchy-osd -i volume-high -p 75 --audio-sink alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-volume shows the new peak volume for the sink it adjusted' "$(calls)"
 pass 'audio-output-volume preserves stereo balance'
+
+# Keep all three presses inside the debounce window, even on a slow machine.
+mkdir "$work/switch"
+: >"$CALLS"
+for output in speakers headphones headphones; do
+  (
+    unset EPOCHREALTIME
+    EPOCHREALTIME=1000.000000
+    export XDG_RUNTIME_DIR="$work/switch" DEFAULT_SINK="alsa_output.$output"
+    source "$ROOT/bin/omarchy-audio-output-volume" mute-toggle
+  )
+done
+toggles=$(awk '$2 == "pactl" && $3 == "set-sink-mute" {print $4}' "$CALLS")
+[[ $toggles == $'alsa_output.speakers\nalsa_output.headphones' ]] ||
+  fail 'mute-toggle accepts the new output and ignores its repeated press' "$(calls)"
+pass 'mute-toggle debounces only the current output'
 
 # pactl rejects 32 separate values, so a 32-channel sink gets one level for all.
 : >"$CALLS"
