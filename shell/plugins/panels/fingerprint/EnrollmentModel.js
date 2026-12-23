@@ -28,12 +28,14 @@ function parseEvent(line) {
     return { kind: kind, value: value === "press" || value === "swipe" ? value : "" }
   case "stages":
   case "stage":
+  case "capacity":
     return count > 0 && count <= MAX_STAGES ? { kind: kind, value: count } : null
   case "retry":
     return { kind: kind, value: HINTS.indexOf(value) !== -1 ? value : "again" }
   case "fail":
     return /^[a-z][a-z-]*$/.test(value) ? { kind: kind, value: value } : null
   case "finger":
+  case "target":
     return FINGERS.indexOf(value) !== -1 ? { kind: kind, value: value } : null
   case "enrolled":
   case "matched":
@@ -63,8 +65,10 @@ function progress(phase, stage, stages) {
   return Math.min(0.96, stage / stages)
 }
 
-// The next finger to register, or "" once the reader holds all ten.
-function suggestFinger(enrolled) {
+// The next finger to register, or "" once the reader is at capacity.
+function suggestFinger(enrolled, capacity) {
+  var limit = capacity > 0 ? Math.min(capacity, FINGERS.length) : FINGERS.length
+  if (enrolled.length >= limit) return ""
   for (var i = 0; i < FINGERS.length; i++)
     if (enrolled.indexOf(FINGERS[i]) === -1) return FINGERS[i]
   return ""

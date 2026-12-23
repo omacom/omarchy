@@ -29,9 +29,12 @@ Item {
 
   // What the reader has, read each time a registration begins.
   property string scanType: ""
+  property int capacity: Model.FINGERS.length
+  property int pendingCapacity: Model.FINGERS.length
   property var enrolled: []
   property var pendingEnrolled: []
-  readonly property bool allEnrolled: enrolled.length >= Model.FINGERS.length
+  property var rootEnrolled: []
+  readonly property bool allEnrolled: enrolled.length >= capacity
 
   // idle | auth | setup | enroll | verify | secure | done | failed | full
   // (full: the reader already holds all ten fingers)
@@ -71,20 +74,23 @@ Item {
     failure = ""
     dismissed = false
     pendingStart = true
+    pendingCapacity = Model.FINGERS.length
     pendingEnrolled = []
+    rootEnrolled = []
     statusProc.running = true
   }
 
   function ready() {
     if (!pendingStart) return
     pendingStart = false
+    capacity = pendingCapacity
     enrolled = pendingEnrolled
     start()
   }
 
   function start() {
     if (run.running) return
-    finger = Model.suggestFinger(enrolled)
+    finger = Model.suggestFinger(enrolled, capacity)
     if (finger === "") {
       phase = "full"
       return
@@ -97,17 +103,17 @@ Item {
         logPath, helper, demoFails ? "demo-fail" : "demo", finger]
     } else {
       // The polkit policy for packagedHelper gives the prompt its reason
-      // without showing the command line. On a dev checkout before that policy
-      // is installed, fall back to the helper on PATH with a polkit label.
+      // without showing the command line. Pass "next" so the root helper
+      // resolves enrolled fingers authoritatively after authentication.
       run.command = ["bash", "-c",
         'mkdir -p "${0%/*}"\n' +
         'if [[ -f $1 && -x $2 ]]; then\n' +
-        '  exec pkexec "$2" enroll "$4" 2>"$0"\n' +
+        '  exec pkexec "$2" enroll next 2>"$0"\n' +
         'else\n' +
-        '  omarchy-shell -q omarchy.polkit expect "$3 enroll $4" "$5"\n' +
-        '  exec pkexec "$3" enroll "$4" 2>"$0"\n' +
+        '  omarchy-shell -q omarchy.polkit expect "$3 enroll next" "$4"\n' +
+        '  exec pkexec "$3" enroll next 2>"$0"\n' +
         'fi',
-        logPath, policyPath, packagedHelper, helper, finger, reason]
+        logPath, policyPath, packagedHelper, helper, reason]
     }
     run.running = true
   }
@@ -141,11 +147,22 @@ Item {
     if (!event) return
     switch (event.kind) {
     case "step":
+      if (event.value === "sensor") rootEnrolled = []
       phase = event.value === "packages" || event.value === "sensor" ? "setup" : event.value
       hint = ""
       break
     case "scan":
       scanType = event.value
+      break
+    case "capacity":
+      capacity = event.value
+      break
+    case "finger":
+      rootEnrolled = rootEnrolled.concat([event.value])
+      enrolled = rootEnrolled
+      break
+    case "target":
+      finger = event.value
       break
     case "stages":
       stages = event.value
@@ -211,6 +228,7 @@ Item {
         var event = Model.parseEvent(line)
         if (!event || !root.pendingStart) return
         if (event.kind === "scan") root.scanType = event.value
+        else if (event.kind === "capacity") root.pendingCapacity = event.value
         else if (event.kind === "finger") root.pendingEnrolled = root.pendingEnrolled.concat([event.value])
         else if (event.kind === "ready") root.ready()
       }
