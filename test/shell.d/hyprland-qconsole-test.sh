@@ -11,6 +11,7 @@ require_command lua
 # base-test.sh does not set -e, so the assertions have to fail the file
 # themselves rather than leaving the pass below to run regardless.
 OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "the console is a centered panel until a second app joins it"
+local terminal_rule
 local rules, handlers, spawned = {}, {}, {}
 local monitor = nil
 local workspace = nil
@@ -18,10 +19,16 @@ local workspace = nil
 hl = {
   config = function() end,
   animation = function() end,
-  workspace_rule = function(rule) table.insert(rules, rule) end,
+  workspace_rule = function(rule)
+    if rule.workspace == "special:qterminal" then
+      terminal_rule = rule
+    else
+      table.insert(rules, rule)
+    end
+  end,
   on = function(event, callback) handlers[event] = callback end,
   get_active_monitor = function() return monitor end,
-  get_workspace = function() return workspace end,
+  get_workspace = function(name) return workspace and workspace.name == name and workspace or nil end,
   -- workspace.windows is the tiled count here and workspace.floats the floating
   -- one, so the fixtures can say which kind of window is on the console.
   get_workspace_windows = function()
@@ -61,9 +68,16 @@ assert(#spawned == 1 and spawned[1].cmd == "omarchy-agent --pick", "console is s
 assert(spawned[1].rules.workspace == "special:qconsole silent",
   "the seed is pinned to the console rather than trusting the spawn to inherit it")
 
+handlers["workspace.created"]({ name = "special:qterminal", is_empty = false })
+assert(#spawned == 1)
+handlers["workspace.created"]({ name = "special:qterminal", is_empty = true })
+assert(spawned[2].cmd == "omarchy-launch-terminal")
+assert(spawned[2].rules.workspace == "special:qterminal silent")
+
 local function rescale(height, scale, bar)
   monitor = { width = 1920, height = height, scale = scale, transform = 0, reserved = { top = bar, bottom = 0, left = 0, right = 0 } }
   handlers["monitor.layout_changed"]()
+  assert(terminal_rule.gaps_out.bottom == current().gaps_out.bottom)
   return current().gaps_out.bottom
 end
 
@@ -284,3 +298,26 @@ assert(left == 435 and right == 435, "moving it back off recenters the panel")
 assert(handlers["window.close"] == nil, "window.close counts the window on its way out")
 LUA
 pass "the console is a centered panel until a second app joins it"
+
+# The bar fills in behind either console, and both can be open on two screens.
+run_node_test <<'JS'
+const source = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/Bar.qml'), 'utf8')
+const body = source.match(/function noteSpecial\(workspace, monitorName\) \{\n([\s\S]*?)\n  \}/)[1]
+const note = new Function('bar', 'workspace', 'monitorName', `with (bar) {${body}}`)
+
+function openAfter(...events) {
+  const bar = { consoleMonitors: {} }
+  for (const [workspace, monitor] of events) note(bar, workspace, monitor)
+  return bar.consoleMonitors
+}
+
+const agent = 'special:qconsole'
+const terminal = 'special:qterminal'
+
+assertDeepEqual(openAfter([terminal, 'DP-1']), { [terminal]: 'DP-1' }, 'the terminal console fills the bar')
+assertDeepEqual(openAfter([agent, 'DP-1'], [terminal, 'DP-1']), { [terminal]: 'DP-1' }, 'switching consoles keeps the bar filled')
+assertDeepEqual(openAfter([agent, 'DP-1'], [terminal, 'DP-2'], ['', 'DP-2']), { [agent]: 'DP-1' }, 'closing one console leaves the bar filled for the other')
+assertDeepEqual(openAfter([terminal, 'DP-1'], [terminal, 'DP-2'], ['', 'DP-1']), { [terminal]: 'DP-2' }, 'a console moving between screens keeps the bar filled')
+assertDeepEqual(openAfter([terminal, 'DP-1'], ['', 'DP-1']), {}, 'closing the console clears the bar')
+assertDeepEqual(openAfter(['special:scratchpad', 'DP-1']), {}, 'other special workspaces leave the bar alone')
+JS
