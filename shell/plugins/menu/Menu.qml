@@ -1403,6 +1403,16 @@ Item {
   property var checkedResults: ({})    // id → true|false (show ✓)
   property var disabledResults: ({})   // id → true|false (dim, skip cursor)
   property bool guardsPending: false
+  property var cachedGuardItems: null
+  property string cachedGuardScript: ""
+
+  function guardScriptForItems() {
+    if (root.cachedGuardItems !== root.items) {
+      root.cachedGuardItems = root.items
+      root.cachedGuardScript = MenuModel.guardScript(root.items)
+    }
+    return root.cachedGuardScript
+  }
 
   function evaluateGuards() {
     // Process ignores a command change while it is running, and `collected`
@@ -1417,7 +1427,7 @@ Item {
     }
     root.guardsPending = false
 
-    var script = MenuModel.guardScript(root.items)
+    var script = root.guardScriptForItems()
     if (!script) {
       root.whenResults = ({})
       root.checkedResults = ({})
