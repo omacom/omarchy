@@ -214,6 +214,13 @@ Panel {
   readonly property bool wwanHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === wwanToggleHeaderIndex
   readonly property string toggleHint: Networking.wifiEnabled ? Commons.I18n.t("network.turnWifiOff") : Commons.I18n.t("network.turnWifiOn")
   readonly property string wwanToggleHint: wwan.radio === "enabled" ? Commons.I18n.t("network.turnCellularOff") : Commons.I18n.t("network.turnCellularOn")
+  // Says what the switch will do to the station, because turning the hotspot
+  // on takes the Wi-Fi link down on purpose.
+  readonly property string hotspotHint: {
+    if (hotspotBusy) return hotspotAction === "stop" ? Commons.I18n.t("network.stoppingHotspot") : Commons.I18n.t("network.startingHotspot")
+    if (hotspotActive) return Commons.I18n.t("network.stopHotspot")
+    return Commons.I18n.t("network.shareHotspotHint")
+  }
   // China offers Alibaba's resolver in place of Cloudflare's and Google's
   // (docs/regions.md); the region comes with the DNS reading.
   property string region: "global"
@@ -2233,14 +2240,14 @@ Panel {
         PanelSeparator { foreground: root.bar.foreground }
 
         PanelSectionHeader {
-          text: "HOTSPOT"
+          text: Commons.I18n.t("network.hotspot")
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily
         }
 
         Toggle {
           width: parent.width
-          label: root.hotspotActive ? "Sharing the hotspot" : "Share as hotspot"
+          label: root.hotspotActive ? Commons.I18n.t("network.sharingHotspot") : Commons.I18n.t("network.shareAsHotspot")
           description: root.hotspotHint
           checked: root.hotspotActive
           foreground: root.bar.foreground
@@ -2262,7 +2269,7 @@ Panel {
         Button {
           visible: root.canShareHotspotQr
           width: parent.width
-          text: "Show hotspot QR code"
+          text: Commons.I18n.t("network.showHotspotQrCode")
           iconText: "󰐲"
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily
@@ -2288,7 +2295,7 @@ Panel {
           DetailValue {
             text: root.hotspot.ssid || "--"
             copyable: !!root.hotspot.ssid
-            tooltipText: "Copy SSID"
+            tooltipText: Commons.I18n.t("network.copySsid")
           }
           InfoLabel { text: "Clients" }
           DetailValue { text: String(root.hotspot.clients) }
@@ -2297,7 +2304,7 @@ Panel {
           DetailValue {
             text: root.hotspot.address || "--"
             copyable: !!root.hotspot.address
-            tooltipText: "Copy address"
+            tooltipText: Commons.I18n.t("network.copyAddress")
           }
           InfoLabel { text: "Sharing" }
           DetailValue { text: root.hotspotCarrier() || "--" }
@@ -2311,7 +2318,7 @@ Panel {
           width: parent.width
           visible: root.hotspotBlocked() !== ""
           textFormat: Text.PlainText
-          text: "Clients cannot reach the internet: the firewall blocks " + root.hotspotBlocked() + "."
+          text: Commons.I18n.t("network.firewallBlocks") + " " + root.hotspotBlocked() + "."
           wrapMode: Text.WordWrap
           color: root.bar.urgent
           font.family: root.bar.fontFamily
@@ -2323,7 +2330,7 @@ Panel {
         Button {
           visible: root.hotspotBlocked() !== ""
           width: parent.width
-          text: root.forwardAction === "" ? "Allow client traffic" : "Allowing…"
+          text: root.forwardAction === "" ? Commons.I18n.t("network.allowClientTraffic") : Commons.I18n.t("network.allowingTraffic")
           iconText: "󰈀"
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily
