@@ -19,5 +19,13 @@ if dkms status 2>/dev/null | grep -q '^macbook12-audio-driver/'; then
   exit 0
 fi
 
-omarchy-pkg-add macbook12-audio-driver-dkms
+if ! omarchy-pkg-add macbook12-audio-driver-dkms; then
+  package_info=$(LC_ALL=C pacman -Si macbook12-audio-driver-dkms 2>&1) || true
+  if [[ $package_info == "error: package 'macbook12-audio-driver-dkms' was not found" ]]; then
+    echo "Waiting for macbook12-audio-driver-dkms to reach this machine's packages"
+    exit 75
+  fi
+  exit 1
+fi
+
 omarchy-state set reboot-required
