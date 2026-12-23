@@ -66,6 +66,26 @@ opencode_logout() {
   done <<<"$credentials"
 }
 
+copilot_logout() {
+  # Copilot signs out only from inside a session, which needs a terminal.
+  if [[ -t 0 ]]; then
+    copilot -i /logout || return 1
+  else
+    echo "Copilot signs out from its own session: run omarchy agent account remove copilot in a terminal." >&2
+    return 1
+  fi
+}
+
+copilot_logout() {
+  # Copilot signs out only from inside a session, which needs a terminal.
+  if [[ -t 0 ]]; then
+    copilot -i /logout || return 1
+  else
+    echo "Copilot signs out from its own session: run omarchy agent account remove copilot in a terminal." >&2
+    return 1
+  fi
+}
+
 case $provider in
 claude | codex | grok | agy) name=$2 ;;
 deepseek) name="DeepSeek" ;;
