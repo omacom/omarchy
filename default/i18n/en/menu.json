@@ -88,6 +88,32 @@
   "appearance.background": {
     "label": "Background"
   },
+  "appearance.background.choose": {
+    "label": "Choose"
+  },
+  "appearance.background.loops": {
+    "label": "Loops",
+    "title": "Background Loops"
+  },
+  "appearance.background.loops.on": {
+    "label": "On"
+  },
+  "appearance.background.loops.off": {
+    "label": "Off"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intros",
+    "title": "Background Intros"
+  },
+  "appearance.background.intros.on": {
+    "label": "On"
+  },
+  "appearance.background.intros.off": {
+    "label": "Off"
+  },
   "appearance.font": {
     "label": "Font"
   },
