@@ -1,7 +1,6 @@
 {
   "Activity": "Activitate",
   "Agent": "Agent",
-  "Agent dialogue": "Dialog agent",
   "Agents": "Agenți",
   "Amap": "Amap",
   "Apps": "Aplicații",
@@ -112,6 +111,7 @@
   "Next workspace": "Spațiul de lucru următor",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Meniu Omarchy",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Deschide istoricul notificărilor",
   "Passwords": "Parole",
