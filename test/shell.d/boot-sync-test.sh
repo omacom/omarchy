@@ -999,3 +999,15 @@ sync_boot env PATH="$test_tmp/sync-bin:$test_tmp/bin:$PATH" SYNC_LOG="$test_tmp/
 grep -qxF -- "-f $test_tmp/esp" "$test_tmp/sync-calls.log" ||
   fail "sync calls sync -f on the boot partition" "$(cat "$test_tmp/sync-calls.log")"
 pass "sync flushes the boot partition with sync -f"
+
+# With a separate XBOOTLDR partition, sync flushes both $BOOT and $ESP.
+new_machine
+mkdir -p "$test_tmp/xbootldr"
+rm -f "$test_tmp/sync-calls.log"
+sync_boot env PATH="$test_tmp/sync-bin:$test_tmp/bin:$PATH" SYNC_LOG="$test_tmp/sync-calls.log" \
+  OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr"
+grep -qxF -- "-f $test_tmp/xbootldr" "$test_tmp/sync-calls.log" ||
+  fail "sync calls sync -f on XBOOTLDR when separate from ESP" "$(cat "$test_tmp/sync-calls.log")"
+grep -qxF -- "-f $test_tmp/esp" "$test_tmp/sync-calls.log" ||
+  fail "sync calls sync -f on ESP when separate from XBOOTLDR" "$(cat "$test_tmp/sync-calls.log")"
+pass "sync flushes both XBOOTLDR and ESP when separate"
