@@ -395,6 +395,7 @@ Item {
   function restartFingerprintAfterSleep(fromLogind) {
     noteFingerprintResumed()
     if (fingerprintAuthenticating || fingerprintPam.active) {
+      fingerprintPostResumeAbortTimer.fromLogind = !!fromLogind
       fingerprintPostResumeAbortTimer.interval = fromLogind ? 20 : 150
       fingerprintPostResumeAbortTimer.restart()
       return
@@ -834,14 +835,17 @@ Item {
 
   Timer {
     id: fingerprintPostResumeAbortTimer
+    property bool fromLogind: false
     interval: 150
     repeat: false
     onTriggered: {
+      var immediate = fingerprintPostResumeAbortTimer.fromLogind
+      fingerprintPostResumeAbortTimer.fromLogind = false
       if (!root.lockRequested) return
       if (root.fingerprintAuthenticating || fingerprintPam.active) {
         if (fingerprintPam.active) fingerprintPam.abort()
         root.settleFingerprintAttempt()
-        if (fingerprintRetryTimer.running) root.armFingerprintRetry(20)
+        if (immediate && fingerprintRetryTimer.running) root.armFingerprintRetry(20)
       }
     }
   }
