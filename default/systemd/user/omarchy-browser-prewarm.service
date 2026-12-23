@@ -7,7 +7,7 @@ PartOf=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
 # The browser settles near 380 MB, which 8 GB can spare: that reports 5.6-7.6
 # GiB as graphics takes up to 2 GB of it, where 4 GB reports under 4 GiB.
-ConditionMemory=>=5G
+ConditionMemory=>=14G
 
 [Service]
 Type=exec
