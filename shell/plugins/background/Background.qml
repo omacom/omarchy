@@ -172,7 +172,7 @@ Item {
     requestNativeSize(fromPath || displayedBackground)
     // A theme swap can replace the still at the same path. Probe it again
     // without dropping the old size while the outgoing frame is loading.
-    requestNativeSize(finalPath, force && !instant)
+    requestNativeSize(finalPath, force)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""

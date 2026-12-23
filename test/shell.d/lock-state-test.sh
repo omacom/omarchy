@@ -296,7 +296,7 @@ assertEqual(probeCtx.reloadVersion, 1, 're-probing overwritten A after switch-aw
 
 // A theme swap can replace A without switching away. The incoming snapshot
 // has its own path, but the desktop and lock will still use A after the reveal.
-const transitionFns = backgroundQml.match(/function (?:transitionBackgroundWithTheme|transitionBackground|requestNativeSize)\([^)]*\) \{[\s\S]*?\n  \}/g)
+const transitionFns = backgroundQml.match(/function (?:setBackground|transitionBackgroundWithTheme|transitionBackground|requestNativeSize)\([^)]*\) \{[\s\S]*?\n  \}/g)
 Object.assign(probeCtx, {
   displayedBackground: probeCtx.path,
   currentBackground: probeCtx.path,
@@ -314,6 +314,14 @@ assert(probeCtx.sizeQueue.includes(probeCtx.path), 'a same-path theme switch rec
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-3\n'
 probeCtx.runExited(0)
 assertEqual(probeCtx.reloadVersion, 2, 'the new still gets a fresh desktop and lock cache URL')
+
+// The intro switches instantly. Its URL bump alone cannot refresh decode dimensions.
+probeCtx.sizeQueue = []
+probeCtx.setBackground(probeCtx.path, true)
+assertEqual(probeCtx.sizeQueue[0], probeCtx.path, 'an instant switch rechecks the still at the same path')
+probeCtx.sizeProbeOut.text = '3840 2160\nsig-4\n'
+probeCtx.runExited(0)
+assertEqual(probeCtx.nativeSizes[probeCtx.path].width, 3840, 'an instant switch uses the replacement still size')
 
 // Transient /background-transitions/ snapshots must not grow seenPathSignatures.
 probeCtx.path = '/home/user/.cache/omarchy/background-transitions/next-1234'
