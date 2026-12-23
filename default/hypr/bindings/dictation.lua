@@ -45,7 +45,7 @@ if o.dictation_installed() then
   -- or AltGr + 2 would be a partial match that swallows the 2.
   local keyboard = require("default.hypr.keyboard")
   local altgr = keyboard.altgr()
-  if altgr or keyboard.alts_toggle() then
+  if altgr or keyboard.alts_toggle(keyboard.selected()) then
     hold.long_press, hold.non_consuming = true, true
   end
   if altgr then

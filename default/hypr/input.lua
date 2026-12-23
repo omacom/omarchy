@@ -43,14 +43,11 @@ if keyboard.is_non_latin(kb_layout:match("^[^,]*"), kb_variant:match("^[^,]*")) 
   table.insert(variants, 1, us_variant)
   kb_layout = table.concat(layouts, ",")
   kb_variant = table.concat(variants, ",")
-  -- Reach the original layout with Left Alt + Right Alt.
-  kb_options = kb_options .. ",grp:alts_toggle"
 end
 
--- Saved selections already include their Latin-leading layout. Keep the
--- installer's layout-switching shortcut when a non-Latin or multi-layout
--- Serbian selection remains.
-if not kb_options:find("grp:alts_toggle", 1, true) and keyboard.alts_toggle() then
+-- Reach the original layout with Left Alt + Right Alt, including when a saved
+-- selection already has its Latin layout first.
+if keyboard.alts_toggle(vconsole) then
   kb_options = kb_options .. ",grp:alts_toggle"
 end
 
