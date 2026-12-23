@@ -221,6 +221,9 @@ Item {
     // and the generic application-x-executable fallback PNG lives under
     // mimetypes (where Qt's Adwaita lookup otherwise picks the 16x16 PNG, and
     // Adwaita's scalable SVG uses nested clipPaths that QtSvg misrenders).
+    // OBS Studio's packaged hicolor scalable SVG also uses clipPath + <use>,
+    // which QtSvg ignores and draws as a black square, so system copies are
+    // skipped in favor of its PNG while user/theme icon sets still override it.
     // Deduplicating in awk keeps SVG ahead of PNG, preserves XDG directory
     // precedence, prefers Adwaita/AdwaitaLegacy/hicolor over unrelated themes
     // within a directory, picks the largest PNG size, and avoids streaming
