@@ -9,9 +9,14 @@
 set -e
 
 update_stay_awake_stopped=0
+system_pkgs_refresh_pending=0
 sudo_keepalive_pid=""
 sudo_keepalive_dir=""
 source "$(dirname -- "${BASH_SOURCE[0]}")/omarchy-update-keyring-wkd-sync"
+
+refresh_indicators() {
+  omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true
+}
 
 notify_authorization_lost() {
   echo -e "\e[33m\n$(omarchy-i18n update.authExpired)\e[0m" >&2
@@ -19,6 +24,7 @@ notify_authorization_lost() {
     "$(omarchy-i18n update.authExpiredTitle)" \
     "$(omarchy-i18n update.authExpiredBody)" \
     >/dev/null 2>&1 || true
+  refresh_indicators
 }
 
 # Ask for the password once, then keep sudo's timestamp fresh so long package
@@ -92,6 +98,9 @@ cleanup_update() {
   trap - EXIT HUP INT TERM
   resume_keyring_wkd_sync
   end_update_authorization
+  if (( system_pkgs_refresh_pending )); then
+    refresh_indicators
+  fi
   if (( update_stay_awake_stopped == 0 )); then
     omarchy-update-stay-awake stop || status=1
   fi
@@ -159,7 +168,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # them, so everything below waits on this finishing. An upgrade that stopped
   # takes the update with it rather than migrating against what is still on disk.
   ensure_update_authorization
+  system_pkgs_refresh_pending=1
   omarchy-update-system-pkgs
+  refresh_indicators
+  system_pkgs_refresh_pending=0
   ensure_update_authorization
   omarchy-update-apple-graphics
 

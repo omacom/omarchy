@@ -60,7 +60,7 @@ if [[ ${0##*/} == "omarchy-update-orphan-pkgs" ]]; then
   printf '%s\n' "$@" >"$STEP_LOG.orphan-args"
 fi
 if [[ ${0##*/} == "omarchy-shell" ]]; then
-  printf '%s\n' "$*" >"$STEP_LOG.shell-args"
+  printf '%s\n' "$*" >>"$STEP_LOG.shell-args"
 fi
 if [[ ${0##*/} == "omarchy-update-analyze-logs" ]]; then
   printf '%s\n' "$*" >"$STEP_LOG.analyze-args"
@@ -74,6 +74,7 @@ done
 # itself under; the stubbed lock reports itself already held.
 run_update() {
   : >"$test_tmp/steps"
+  : >"$test_tmp/steps.shell-args"
   STEP_LOG="$test_tmp/steps" \
     FAILING_STEP="${FAILING_STEP:-}" \
     OMARCHY_UPDATE_LOGGED=1 \
@@ -100,6 +101,7 @@ expected_steps() {
     omarchy-update-legacy-mac-check \
     omarchy-update-keyring \
     omarchy-update-system-pkgs \
+    omarchy-shell \
     omarchy-update-apple-graphics \
     omarchy-migrate:--pending \
     ${2-omarchy-restart-shell} \
@@ -125,9 +127,9 @@ diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
 pass "an update where every step works runs all of them, in order"
 [[ $(cat "$test_tmp/steps.orphan-args") == "-y" ]] || fail "an unattended update approves orphan removal"
 pass "an unattended update approves orphan removal"
-[[ $(cat "$test_tmp/steps.shell-args") == "-q omarchy.system-update clear" ]] ||
-  fail "a finished update clears the shell update indicator" "$(cat "$test_tmp/steps.shell-args")"
-pass "a finished update clears the shell update indicator without rechecking"
+[[ $(cat "$test_tmp/steps.shell-args") == $'-q omarchy.indicators refresh\n-q omarchy.system-update clear' ]] ||
+  fail "an update refreshes indicators after package upgrades and clears the update indicator at completion" "$(cat "$test_tmp/steps.shell-args")"
+pass "an update refreshes indicators after package upgrades and clears the update indicator without rechecking"
 
 # A channel switch logs its own package transactions first; the log check reads
 # only what came after them.
@@ -186,7 +188,9 @@ for step in omarchy-migrate omarchy-restart-shell omarchy-hook omarchy-update-au
     fail "a blocked package upgrade still runs $step"
   fi
 done
-pass "a blocked package upgrade stops the update before it migrates"
+[[ $(cat "$test_tmp/steps.shell-args") == "-q omarchy.indicators refresh" ]] ||
+  fail "a failed package upgrade still refreshes indicators on cleanup" "$(cat "$test_tmp/steps.shell-args")"
+pass "a blocked package upgrade stops the update before it migrates and refreshes indicators"
 
 # Optional tools may fail after system packages have already changed. Finish
 # AUR work, verify boot files and release Stay Awake before offering a reboot.

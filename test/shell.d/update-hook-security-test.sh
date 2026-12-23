@@ -78,6 +78,9 @@ for step in omarchy-update-system-pkgs omarchy-hook; do
   export SUDO_TEST_FAIL_STEP=$step
   if run_update -y; then fail "$step failure must fail the update"; fi
   grep -Fxq 'step:omarchy-update-stay-awake stop' "$SUDO_TEST_LOG" || fail "failed $step left the sleep inhibitor" "$(<"$SUDO_TEST_LOG")"
+  if [[ $step == "omarchy-update-system-pkgs" ]]; then
+    grep -Fxq 'step:omarchy-shell -q omarchy.indicators refresh' "$SUDO_TEST_LOG" || fail "failed $step did not refresh indicators" "$(<"$SUDO_TEST_LOG")"
+  fi
   if grep -q '^step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG"; then fail "failed $step still offered a reboot"; fi
   pass "update stops after $step fails and releases the sleep inhibitor"
 done
@@ -183,8 +186,11 @@ s = open(sys.argv[1]).read().splitlines()
 pkgs = s.index('step:omarchy-update-system-pkgs ')
 apple = s.index('step:omarchy-update-apple-graphics ')
 between = s[pkgs + 1:apple]
+refresh = 'step:omarchy-shell -q omarchy.indicators refresh'
+assert refresh in between, between
 assert 'sudo -n true' in between, between
 assert 'sudo true' in between, between
+assert between.index(refresh) < between.index('sudo true'), between
 assert sys.argv[2] in between, between
 assert between.index('sudo true') < between.index(sys.argv[2]), between
 PY
@@ -204,6 +210,8 @@ grep -Fq -- "$SUDO_TEST_AUTH_TITLE" "$notify_log" || fail "failed re-auth did no
 if grep -qE '^step:(omarchy-update-apple-graphics|omarchy-migrate)' "$SUDO_TEST_LOG"; then
   fail "failed re-auth still entered post-package steps" "$(<"$SUDO_TEST_LOG")"
 fi
+grep -Fxq 'step:omarchy-shell -q omarchy.indicators refresh' "$SUDO_TEST_LOG" ||
+  fail "failed re-auth did not refresh indicators" "$(<"$SUDO_TEST_LOG")"
 grep -Fxq -- "$auth_dismiss" "$SUDO_TEST_LOG" || fail "failed re-auth left the sticky notification" "$(<"$SUDO_TEST_LOG")"
 grep -Fxq 'step:omarchy-update-stay-awake stop' "$SUDO_TEST_LOG" || fail "failed re-auth left the sleep inhibitor" "$(<"$SUDO_TEST_LOG")"
 if grep -q '^step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG"; then
@@ -225,8 +233,12 @@ s = open(sys.argv[1]).read().splitlines()
 pkgs = s.index('step:omarchy-update-system-pkgs ')
 apple = s.index('step:omarchy-update-apple-graphics ')
 between = s[pkgs + 1:apple]
-assert 'sudo -n true' in between, between
-assert 'sudo true' in between, between
+refresh = 'step:omarchy-shell -q omarchy.indicators refresh'
+first_refresh = between.index(refresh)
+sudo_n = between.index('sudo -n true')
+second_refresh = between.index(refresh, sudo_n + 1)
+reauth = between.index('sudo true')
+assert first_refresh < sudo_n < second_refresh < reauth, between
 assert sys.argv[2] in between, between
 PY
 pass "sudo expiration between keepalive ticks is caught, re-authenticated before apple-graphics, and dismissed"
@@ -265,8 +277,10 @@ s = open(sys.argv[1]).read().splitlines()
 aur = s.index('step:omarchy-update-aur-pkgs ')
 boot = s.index('step:omarchy-update-boot ')
 between = s[aur + 1:boot]
-assert 'sudo -n true' in between, between
-assert 'sudo true' in between, between
+refresh = 'step:omarchy-shell -q omarchy.indicators refresh'
+sudo_n = between.index('sudo -n true')
+reauth = between.index('sudo true')
+assert sudo_n < between.index(refresh, sudo_n + 1) < reauth, between
 PY
 pass "boot verifier path catches between-tick sudo loss before omarchy-update-boot"
 
