@@ -190,6 +190,8 @@ missing_bin="$tmpdir/missing-bin"
 mkdir -p "$dictation_home/.config/omarchy/defaults" "$missing_bin"
 # Link real binaries, not version-manager shims: under PATH="$missing_bin" a
 # mise/asdf shim's fallback lookup finds the link back at itself and recurses.
+# The lua runs above hashed the PATH lookup, which command -p -v would return.
+hash -r
 ln -s "$(command -p -v lua)" "$missing_bin/lua"
 ln -s "$(command -p -v lspci)" "$missing_bin/lspci"
 ln -s "$(command -p -v sort)" "$missing_bin/sort"
