@@ -39,6 +39,16 @@ local written = nil
 -- Connector -> identity for the monitors plugged in now.
 local current = {}
 
+-- Connector -> token for deferred monitor.removed reconciles.
+local pending_removals = {}
+local removal_token = 0
+
+local function clear_pending_removal(name)
+  if name then
+    pending_removals[name] = nil
+  end
+end
+
 local function load_blocks()
   local file = io.open(STATE_FILE, "r")
   if not file then
