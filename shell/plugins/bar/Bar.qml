@@ -2224,7 +2224,7 @@ Item {
     // The bar itself, along its screen edge.
     Item {
       id: barStrip
-      opacity: barWindow.settle === "" && !barWindow.resizeDue ? 1 : 0
+      opacity: barWindow.settle === "" && !barWindow.resizeDue && !barWindow.hideUnderFullscreen ? 1 : 0
 
       x: root.position === "right" ? parent.width - barWindow.thickness : 0
       y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
