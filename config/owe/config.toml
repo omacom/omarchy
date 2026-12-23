@@ -1,0 +1,3 @@
+# Pause video wallpaper loops when every active display has a visible window.
+[pause]
+occupied_workspace = true
