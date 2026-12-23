@@ -65,8 +65,18 @@ def contrast(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
+CONTRAST_CHECKS = [
+    ("foreground", 7),
+    ("accent", 3),
+    ("dark_foreground", 3),
+    ("red", 3),
+    ("green", 3),
+    ("yellow", 3),
+    ("blue", 3),
+]
+
 bg = c("background", "#1e1e2e")
-for key, minimum in [("foreground", 7), ("accent", 3), ("dark_foreground", 3), ("red", 3), ("green", 3), ("yellow", 3), ("blue", 3)]:
+for key, minimum in CONTRAST_CHECKS:
     if valid(key):
         ratio = contrast(c(key), bg)
         if ratio < minimum:
