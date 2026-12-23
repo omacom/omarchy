@@ -938,8 +938,7 @@
     "title": "Поново покрени"
   },
   "update.hardware": {
-    "label": "Хардвер",
-    "title": "Поново покрени"
+    "label": "Хардвер"
   },
   "update.firmware": {
     "label": "Фирмвер"
@@ -1530,7 +1529,7 @@
     "description": "Заустави gcr SSH агент, да SSH користи онај који сам подесиш"
   },
   "appearance.voice-effect": {
-    "label": "Гласовни ефекат"
+    "label": "Omavoice ефекат"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Хармоничне траке"
@@ -1539,7 +1538,7 @@
     "label": "Ореол помрачења"
   },
   "setup.default.voice": {
-    "label": "Глас",
+    "label": "Omavoice",
     "title": "Подразумевани глас"
   },
   "setup.default.voice.woman": {
@@ -1552,6 +1551,19 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Гласовни мозак"
+    "label": "Omavoice мозак"
+  },
+  "setup.default.voice.install": {
+    "label": "Инсталирај Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Подешавање RAM-а",
+    "description": "Поново подеси zram, повраћај и GPU меморију за уграђени RAM"
+  },
+  "install.phone": {
+    "label": "Телефон"
+  },
+  "remove.phone": {
+    "label": "Телефон"
   }
 }
