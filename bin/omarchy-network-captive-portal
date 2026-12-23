@@ -244,6 +244,11 @@ close_portal_window() {
   done
 }
 
+# nmcli translates its answer, so read it in the C locale.
+connectivity_state() {
+  LC_ALL=C timeout 5 nmcli networking connectivity check 2>/dev/null || true
+}
+
 # Nothing on the machine changes when the sign-in completes, so ask
 # NetworkManager to re-check: often while a sign-in is likely, then gently
 # until it is done. Also exit once every isolated portal window closes so
@@ -252,8 +257,7 @@ wait_until_online() {
   local fast_until=$(( SECONDS + 300 ))
   local wstate=0
 
-  # nmcli translates its answer, so read it in the C locale.
-  until [[ $(LC_ALL=C timeout 5 nmcli networking connectivity check 2>/dev/null || true) == "full" ]]; do
+  until [[ $(connectivity_state) == "full" ]]; do
     wstate=0
     portal_window_state || wstate=$?
     if (( wstate == 2 )); then
