@@ -203,6 +203,27 @@ grep -F 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 5' "$call_log" >
   fail "external low brightness writes the one-percent target"
 pass "external low brightness uses a one-percent step"
 
+# A monitor with only 50 levels cannot represent a 1% change.
+while read -r current maximum step raw shown; do
+  : >"$call_log"
+  DDC_CURRENT="$current" DDC_MAXIMUM="$maximum" run_brightness --monitor DP-1 "$step"
+  grep -Fxq "ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 $raw" "$call_log" ||
+    fail "DDC $step from $current/$maximum writes $raw" "$(cat "$call_log")"
+  grep -Fxq "omarchy-osd -i brightness -p $shown" "$call_log" ||
+    fail "DDC $step from $current/$maximum shows $shown%" "$(cat "$call_log")"
+done <<'CASES'
+20 50 1%- 19 38
+20 50 39% 20 40
+1 30 +5% 2 7
+1 30 5%- 1 3
+1 30 1% 1 3
+50 50 +1% 50 100
+0 50 1%- 0 0
+1 255 1%- 1 0
+100 255 +0% 100 39
+CASES
+pass "small brightness steps move by a DDC level and show its percentage"
+
 : >"$call_log"
 brightness=$(APPLE_DISPLAY=1 run_brightness --monitor DP-3)
 [[ $brightness == "40" ]] || fail "connector backlight reports brightness" "actual: $brightness"
