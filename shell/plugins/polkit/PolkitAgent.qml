@@ -64,6 +64,7 @@ Item {
   // one changed so an idle keyboard left locked cannot keep the warning on.
   property bool capsLockOn: false
   property var capsLockSeen: ({})
+  property string capsLockKeyboard: ""
   property bool capsLockRefreshPending: false
   // The encrypted drive being asked for (omarchy-drive-unlock), not polkit:
   // the card unlocks it with the password itself, so a wrong one is asked again.
@@ -209,14 +210,28 @@ Item {
         return !!keyboard && !/^(hl-virtual-keyboard|power-button|sleep-button|lid-switch|video-bus)|(-wmi-hotkeys|-wireless-radio-control)(-\d+)?$/.test(String(keyboard.name || ""))
       })
 
-    // A Caps Lock press moves only the keyboard it was pressed on; believe the
-    // one whose state changed, or on first read the furthest-advanced layout.
+    // Hyprland keeps Caps Lock per keyboard, and a keyboard nobody types on
+    // can keep an old state forever. A Caps Lock press moves only the keyboard
+    // it was pressed on, so remember that one. Without a change, keep it if
+    // present; otherwise show any locked keyboard until a press picks the
+    // active one, so a lock already on cannot stay hidden.
     var seen = capsLockSeen
-    var keyboard = keyboards.filter(function(keyboard) {
-      return seen[keyboard.name] !== undefined && seen[keyboard.name] !== !!keyboard.capsLock
-    })[0] || keyboards.reduce(function(furthest, keyboard) {
-      return ((keyboard.active_layout_index || 0) > (furthest.active_layout_index || 0)) ? keyboard : furthest
-    }, keyboards[0])
+    var changed = keyboards.filter(function(keyboard) {
+      // A keyboard first seen already locked counts too, so plugging one in
+      // with Caps Lock on does not hide behind the remembered keyboard.
+      return (seen[keyboard.name] === undefined && !!keyboard.capsLock) ||
+        (seen[keyboard.name] !== undefined && seen[keyboard.name] !== !!keyboard.capsLock)
+    })
+    var keyboard = changed.find(function(keyboard) { return !!keyboard.capsLock }) || changed[0]
+    if (keyboard) {
+      capsLockKeyboard = keyboard.name
+    } else {
+      keyboard = keyboards.find(function(keyboard) { return keyboard.name === capsLockKeyboard }) ||
+        keyboards.find(function(keyboard) { return !!keyboard.main }) ||
+        keyboards.find(function(keyboard) { return !!keyboard.capsLock }) ||
+        keyboards[0]
+      capsLockKeyboard = keyboard ? keyboard.name : ""
+    }
 
     var next = {}
     keyboards.forEach(function(keyboard) { next[keyboard.name] = !!keyboard.capsLock })
