@@ -2,6 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Groups.js" as Groups
 import "../../notifications/Store.js" as Store
 import "../../notifications/Delivery.js" as Delivery
 import "../../notifications/Markup.js" as Markup
@@ -115,30 +116,66 @@ Panel {
         + (history.count ? Math.min(history.contentHeight, Style.space(420)) : Style.space(88))
 
       property string control: ""
+      property var collapsed: []
 
       function reset() {
+        collapsed = []
         control = ""
         history.positionViewAtBeginning()
         history.currentIndex = -1
       }
 
+      // Folding or removing a row replaces the list model. Keep the viewport
+      // steady and the keyboard cursor on a visible row.
+      function restore(target, offset) {
+        history.forceLayout()
+        var index = -1
+        if (target) {
+          index = history.model.findIndex(function(row) {
+            if (!target.key) return !row.entry && row.name === target.name
+            return row.entry?.key === target.key && row.entry.closed_ts === target.closedAt
+          })
+        }
+        history.currentIndex = index
+        history.contentY = history.originY + Math.min(offset, Math.max(0, history.contentHeight - history.height))
+        if (index >= 0) history.positionViewAtIndex(index, ListView.Contain)
+      }
+
+      function toggleGroup(name, keyboard) {
+        var offset = history.contentY - history.originY
+        control = ""
+        root.confirming = false
+        collapsed = collapsed.indexOf(name) < 0 ? collapsed.concat([name])
+          : collapsed.filter(function(app) { return app !== name })
+        restore(keyboard ? { name: name } : null, offset)
+      }
+
       function dismiss(entry, keyboard) {
-        var index = history.currentIndex
+        // Removing the newest message can move its app down the list. Keep
+        // Delete within that app, and drop the selection when it is empty.
+        var target = null
+        if (keyboard) {
+          var index = history.currentIndex
+          var neighbor = history.model[index + 1]?.entry ?? history.model[index - 1]?.entry
+          // Values obtained from ListView.model follow their index on reset.
+          if (neighbor) target = { key: neighbor.key, closedAt: neighbor.closed_ts }
+        }
         var offset = history.contentY - history.originY
         root.confirming = false
         control = ""
+        history.currentIndex = -1
         root.notifications.dismissAppHistoryEntry(entry.key, entry.closed_ts)
-        // The archive is a snapshot. Replacing the list resets its scroll.
-        history.forceLayout()
-        history.currentIndex = keyboard ? Math.min(index, history.count - 1) : -1
-        history.contentY = history.originY + Math.min(offset, Math.max(0, history.contentHeight - history.height))
-        if (keyboard && history.currentIndex >= 0)
-          history.positionViewAtIndex(history.currentIndex, ListView.Contain)
+        restore(target, offset)
       }
 
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onMoveRequested: function(dx, dy) {
+        if (dx && history.currentItem) {
+          var name = history.currentItem.modelData.name
+          if ((dx < 0) !== (collapsed.indexOf(name) >= 0)) toggleGroup(name, true)
+          return
+        }
         if (!dy) return
         root.confirming = false
         var count = history.count
@@ -154,10 +191,11 @@ Panel {
       onActivateRequested: {
         if (control === "clear" && clear.visible) clear.clicked()
         else if (control === "quiet") footer.clicked()
-        else if (history.currentItem) history.currentItem.toggleExpanded()
+        else if (history.currentItem) history.currentItem.activate(true)
       }
       onDeleteRequested: {
-        if (!control && history.currentItem) dismiss(history.currentItem.modelData, true)
+        var entry = history.currentItem?.modelData?.entry
+        if (!control && entry) dismiss(entry, true)
       }
 
       Item {
@@ -225,64 +263,114 @@ Panel {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         currentIndex: -1
-        model: root.entries
+        model: Groups.rows(root.entries, body.collapsed)
         highlightMoveDuration: 0
         WheelScroll { flickable: history }
 
         delegate: Item {
           id: row
           required property var modelData
-          readonly property bool redacted: Store.redacted(modelData)
+          readonly property var entry: modelData.entry
+          readonly property bool heading: !entry
+          readonly property bool redacted: !heading && Store.redacted(entry)
           property bool expanded: false
           width: history.width - Style.space(8)
-          height: labels.implicitHeight + Style.space(22)
+          height: heading ? Style.space(36) : labels.implicitHeight + Style.space(16)
+          Accessible.role: heading ? Accessible.Button : Accessible.ListItem
+          Accessible.name: heading ? modelData.name + " " + countText.text : summary.text
+          Accessible.onPressAction: activate(true)
 
-          function toggleExpanded() {
-            if (expanded || summary.truncated || detail.truncated) expanded = !expanded
+          function activate(keyboard) {
+            if (heading) body.toggleGroup(modelData.name, keyboard)
+            else if (expanded || summary.truncated || detail.truncated) expanded = !expanded
           }
 
-          PanelSeparator { foreground: root.ink }
-          Column {
-            id: labels
-            width: parent.width
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(3)
+          Rectangle {
+            visible: row.ListView.isCurrentItem || mouse.containsMouse
+            anchors.fill: parent
+            color: root.ink
+            opacity: 0.06
+          }
+          PanelSeparator {
+            foreground: root.ink
+            visible: row.heading
+          }
 
-            Item {
-              width: parent.width
-              height: app.implicitHeight
+          Item {
+            visible: row.heading
+            anchors.fill: parent
+            Text {
+              id: arrow
+              textFormat: Text.PlainText
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+              text: row.modelData.folded ? (Commons.I18n.rightToLeft ? "󰅁" : "󰅂") : "󰅀"
+              font.family: Style.font.family
+              font.pixelSize: Style.font.heading
+              color: Commons.Color.accent
+            }
+            Text {
+              anchors.left: arrow.right
+              anchors.leftMargin: Style.space(5)
+              anchors.right: total.left
+              anchors.rightMargin: Style.space(8)
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: row.modelData.name
+              elide: Text.ElideRight
+              font.family: Style.font.family
+              font.pixelSize: Style.font.subtitle
+              font.bold: true
+              color: Commons.Color.accent
+            }
+            Rectangle {
+              id: total
+              anchors.right: parent.right
+              anchors.rightMargin: Style.space(3)
+              anchors.verticalCenter: parent.verticalCenter
+              height: Math.max(Style.space(18), countText.implicitHeight)
+              width: Math.max(height, countText.implicitWidth + Style.space(10))
+              radius: height / 2
+              color: Util.alpha(Commons.Color.accent, 0.13)
               Text {
-                id: app
-                anchors.left: parent.left
-                anchors.right: stamp.left
-                anchors.rightMargin: Style.space(8)
+                id: countText
                 textFormat: Text.PlainText
-                text: row.modelData.source || row.modelData.app
+                anchors.centerIn: parent
+                text: Commons.I18n.formatNumber(row.modelData.count || 0)
+                color: Commons.Color.accent
                 font.family: Style.font.family
                 font.pixelSize: Style.font.bodySmall
                 font.bold: true
-                color: Commons.Color.accent
-                elide: Text.ElideRight
               }
-              Text {
-                id: stamp
-                anchors.right: parent.right
-                anchors.rightMargin: dismissButton.width + Style.space(4)
-                textFormat: Text.PlainText
-                text: new Date((row.modelData.ts || row.modelData.closed_ts) * 1000)
-                  .toLocaleString(Qt.locale(Commons.I18n.formatLocale), "ddd HH:mm")
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-                color: root.ink
-                opacity: 0.7
-              }
+            }
+          }
+
+          Column {
+            id: labels
+            visible: !row.heading
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(20)
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(3)
+
+            Text {
+              id: source
+              visible: text.length > 0 && text !== row.modelData.name
+              width: parent.width - stamp.width - dismissButton.width - Style.space(12)
+              textFormat: Text.PlainText
+              text: row.entry?.source ?? ""
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+              color: Commons.Color.accent
+              elide: Text.ElideRight
             }
             Text {
               id: summary
-              width: parent.width
+              width: parent.width - (source.visible ? 0 : stamp.width + dismissButton.width + Style.space(12))
               visible: text.length > 0
               textFormat: Text.PlainText
-              text: row.redacted ? Commons.I18n.t("notifications.redactedSummary") : row.modelData.summary
+              text: row.redacted ? Commons.I18n.t("notifications.redactedSummary") : (row.entry?.summary ?? "")
               font.family: Style.font.family
               font.pixelSize: Style.font.subtitle
               font.bold: true
@@ -293,11 +381,11 @@ Panel {
             }
             Text {
               id: detail
-              width: parent.width
+              width: parent.width - (source.visible || summary.visible ? 0 : stamp.width + dismissButton.width + Style.space(12))
               visible: text.length > 0
               textFormat: Text.PlainText
-              text: row.redacted ? Commons.I18n.t("notifications.redactedBody")
-                : (row.modelData.plainBody ? row.modelData.body : Markup.oneLine(row.modelData.body))
+              text: row.heading ? "" : row.redacted ? Commons.I18n.t("notifications.redactedBody")
+                : (row.entry.plainBody ? row.entry.body : Markup.oneLine(row.entry.body))
               font.family: Style.font.family
               font.pixelSize: Style.font.body
               color: root.ink
@@ -307,23 +395,32 @@ Panel {
               elide: Text.ElideRight
             }
           }
-          Rectangle {
-            visible: row.ListView.isCurrentItem || mouse.containsMouse
-            anchors.fill: parent
+          Text {
+            id: stamp
+            visible: !row.heading
+            anchors.right: dismissButton.left
+            anchors.rightMargin: Style.space(4)
+            anchors.verticalCenter: dismissButton.verticalCenter
+            textFormat: Text.PlainText
+            text: row.heading ? "" : new Date((row.entry.ts || row.entry.closed_ts) * 1000)
+              .toLocaleString(Qt.locale(Commons.I18n.formatLocale), "ddd HH:mm")
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
             color: root.ink
-            opacity: 0.06
+            opacity: 0.7
           }
           MouseArea {
             id: mouse
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: row.expanded || summary.truncated || detail.truncated ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: row.toggleExpanded()
+            cursorShape: row.heading || row.expanded || summary.truncated || detail.truncated ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: row.activate(false)
           }
           PanelActionButton {
             id: dismissButton
+            visible: !row.heading
             anchors.right: parent.right
-            y: labels.y + (app.height - height) / 2
+            y: labels.y + (Style.font.subtitle - height) / 2 + Style.space(1)
             iconText: "✕"
             tooltipText: Commons.I18n.t("notifications.dismiss")
             Accessible.role: Accessible.Button
@@ -331,7 +428,7 @@ Panel {
             foreground: Util.alpha(root.ink, 0.8)
             hoverColor: Commons.Color.urgent
             fontSize: Style.font.heading
-            onClicked: body.dismiss(row.modelData, false)
+            onClicked: body.dismiss(row.entry, false)
           }
         }
       }

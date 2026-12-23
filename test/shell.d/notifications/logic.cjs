@@ -1319,6 +1319,23 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.ok(s.unsaved.live && s.unsaved.history)
 }
 
+{ // Browser sites share one app. Folding a section must not change the
+  // archive or merge a different app with an identical message title.
+  const groups = load('../panels/history/Groups')
+  const entries = [
+    { app: 'Browser', source: 'mail.example', key: 'a', closed_reason: 'expired' },
+    { app: 'Chat', key: 'b' },
+    { app: 'Browser', source: 'news.example', key: 'c', closed_reason: 'expired' },
+    { app: '__proto__', key: 'd' }
+  ]
+  const labels = rows => rows.map(row => row.entry ? row.entry.key : [row.name, row.count])
+  eq(labels(groups.rows(entries, [])), [['Browser', 2], 'a', 'c', ['Chat', 1], 'b', ['__proto__', 1], 'd'])
+  eq(labels(groups.rows(entries, ['Browser'])), [['Browser', 2], ['Chat', 1], 'b', ['__proto__', 1], 'd'])
+  eq(entries.filter(Delivery.unread).map(row => row.key), ['a', 'c'])
+  eq(labels(groups.rows(entries.slice(1), [])), [['Chat', 1], 'b', ['Browser', 1], 'c', ['__proto__', 1], 'd'])
+  eq(groups.rows([], []), [])
+}
+
 { // Only named apps go in the bell. The sender decides, never the text:
   // a browser message about a screenshot still counts.
   const s = newCapacityScope()
