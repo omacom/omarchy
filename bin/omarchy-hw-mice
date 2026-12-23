@@ -4,18 +4,19 @@
 
 # Touchpads and touchscreens are mice to Hyprland too, and they scroll with
 # two fingers already. A middle-button scroll grip on them would only take the
-# middle click away, so they are left out here. A laptop touchpad is listed
-# twice, as <name>-touchpad and as <name>-mouse, so the paired mouse name goes
-# with it.
+# middle click away. Hyprland lists these pointers twice, as <name>-touchpad
+# (or -trackpad, -touchscreen) and as <name>-mouse, so the alias goes too.
 mice=$(hyprctl devices -j | jq -r '.mice[].name')
+pointers=$(tr '[:upper:]' '[:lower:]' <<<"$mice" | grep -E 'touchpad|trackpad|touchscreen')
 
-shopt -s nocasematch
 while IFS= read -r mouse; do
   [[ -n $mouse ]] || continue
-  [[ $mouse =~ touchpad|trackpad|touchscreen ]] && continue
-  if [[ $mouse == *-mouse ]] && grep -Fxiq -- "${mouse%-mouse}-touchpad" <<<"$mice"; then
+  name=${mouse,,}
+  [[ $name =~ touchpad|trackpad|touchscreen ]] && continue
+  base=${name%-mouse}
+  if [[ $base != "$name" ]] &&
+    grep -Fxq -e "$base-touchpad" -e "$base-trackpad" -e "$base-touchscreen" <<<"$pointers"; then
     continue
   fi
   printf '%s\n' "$mouse"
 done <<<"$mice"
-shopt -u nocasematch
