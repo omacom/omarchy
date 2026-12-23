@@ -3,8 +3,6 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
-import "../../lock/FingerprintModel.js" as FingerprintModel
-import "../../polkit/PolkitModel.js" as PolkitModel
 
 BarIndicator {
   id: root
@@ -16,6 +14,51 @@ BarIndicator {
   property bool readerMatched: false
 
   readonly property bool monitoring: !!root.bar && fingerprintConfigured
+
+  // Self-contained helpers so cloning omarchy.indicators never breaks on
+  // cross-plugin relative JS imports.
+  function hasPamFprintd(content) {
+    var lines = String(content || "").split(/\r?\n/)
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim()
+      if (!line || line.charAt(0) === "#") continue
+      if (/\bpam_fprintd\.so\b/.test(line)) return true
+    }
+    return false
+  }
+
+  function parseBoolProp(line, prop) {
+    var text = String(line || "")
+    if (text.indexOf("PropertiesChanged") === -1) return null
+    var re = new RegExp("'" + prop + "':\\s*<(true|false)>")
+    var match = re.exec(text)
+    return match ? match[1] === "true" : null
+  }
+
+  function parseVerifyStatus(line) {
+    var text = String(line || "")
+    if (text.indexOf("VerifyStatus") === -1) return null
+    var match = /'(verify-[a-z0-9-]+)'/.exec(text)
+    if (!match) return null
+    if (match[1] === "verify-match") return "match"
+    if (match[1] === "verify-disconnected" || match[1] === "verify-unknown-error") return "error"
+    return "reject"
+  }
+
+  function parseNameOwnerLost(line) {
+    var text = String(line || "")
+    if (text.indexOf("does not have an owner") !== -1) return true
+    return text.indexOf("NameOwnerChanged") !== -1 &&
+      text.indexOf("net.reactivated.Fprint") !== -1 &&
+      /,\s*''\)\s*$/.test(text)
+  }
+
+  function restartDelayMs(quickExits) {
+    var base = 1000
+    var cap = 60000
+    var exponent = Math.max(0, (quickExits || 0) - 4)
+    return Math.min(cap, base * Math.pow(2, exponent))
+  }
 
   // Boost muted/pastel theme accents to high-chroma so the badge pops over
   // any wallpaper (especially with bar.background = "none"), and choose a
@@ -64,12 +107,12 @@ BarIndicator {
   }
 
   function applyMonitorLine(line) {
-    if (FingerprintModel.parseNameOwnerLost(line)) {
+    if (parseNameOwnerLost(line)) {
       clearAll()
       return
     }
 
-    var needed = FingerprintModel.parseFingerNeeded(line)
+    var needed = parseBoolProp(line, "finger-needed")
     if (needed !== null) {
       readerNeeded = needed
       if (!needed) {
@@ -78,9 +121,8 @@ BarIndicator {
       }
     }
 
-    var present = FingerprintModel.parseFingerPresent(line)
+    var present = parseBoolProp(line, "finger-present")
     if (present === true) {
-      readerNeeded = true
       readerRejected = false
       rejectTimer.stop()
       readerScanning = true
@@ -90,8 +132,9 @@ BarIndicator {
       scanTimer.stop()
     }
 
-    var status = FingerprintModel.parseVerifyStatus(line)
+    var status = parseVerifyStatus(line)
     if (status === "match") {
+      readerNeeded = false
       readerScanning = false
       readerRejected = false
       scanTimer.stop()
@@ -123,7 +166,7 @@ BarIndicator {
     path: "/etc/pam.d/sudo"
     watchChanges: true
     printErrors: false
-    onLoaded: root.fingerprintConfigured = PolkitModel.fingerprintConfiguredFromPamConfig(text())
+    onLoaded: root.fingerprintConfigured = root.hasPamFprintd(text())
     onLoadFailed: root.fingerprintConfigured = false
     onFileChanged: reload()
   }
@@ -143,15 +186,15 @@ BarIndicator {
       root.clearAll()
       if (!root.monitoring) return
       var elapsed = Date.now() - startedAtMs
-      quickExits = elapsed >= 0 && elapsed < FingerprintModel.MONITOR_QUICK_EXIT_MS ? quickExits + 1 : 0
-      monitorRestartTimer.interval = FingerprintModel.monitorRestartDelayMs(quickExits)
+      quickExits = elapsed >= 0 && elapsed < 10000 ? quickExits + 1 : 0
+      monitorRestartTimer.interval = root.restartDelayMs(quickExits)
       monitorRestartTimer.restart()
     }
   }
 
   Timer {
     id: monitorRestartTimer
-    interval: FingerprintModel.MONITOR_RESTART_BASE_MS
+    interval: 1000
     repeat: false
     onTriggered: {
       if (root.monitoring && !monitorProc.running) monitorProc.running = true
@@ -160,14 +203,14 @@ BarIndicator {
 
   Timer {
     id: scanTimer
-    interval: FingerprintModel.SCAN_TIMEOUT_MS
+    interval: 4000
     repeat: false
     onTriggered: root.readerScanning = false
   }
 
   Timer {
     id: rejectTimer
-    interval: FingerprintModel.REJECT_SHOW_MS
+    interval: 1200
     repeat: false
     onTriggered: root.readerRejected = false
   }
@@ -179,13 +222,13 @@ BarIndicator {
     onTriggered: root.readerMatched = false
   }
 
-  // Outer expanding pulse ring so peripheral vision catches when the sensor
+  // Subtle expanding pulse ring so peripheral vision catches when the sensor
   // is armed or actively scanning a finger.
   Rectangle {
     id: pulseRing
     readonly property real baseSize: Math.max(root.glyphPaintedWidth, root.glyphPaintedHeight, Style.bar.iconSize) + 8
     property real ringScale: 1.0
-    property real ringOpacity: 0.55
+    property real ringOpacity: 0.0
 
     z: -2
     visible: root.belongsInBlock && root.effectiveActive && (root.readerNeeded || root.readerScanning || root.readerRejected)
@@ -199,25 +242,28 @@ BarIndicator {
     border.color: root.badgeColor
     opacity: ringOpacity
 
-    ParallelAnimation {
+    SequentialAnimation {
       running: pulseRing.visible && !Style.reduceMotion
       loops: Animation.Infinite
-      NumberAnimation {
-        target: pulseRing
-        property: "ringScale"
-        from: 1.0
-        to: root.readerScanning ? 1.55 : 1.38
-        duration: Style.duration(root.readerScanning ? 550 : 1050)
-        easing.type: Easing.OutQuad
+      ParallelAnimation {
+        NumberAnimation {
+          target: pulseRing
+          property: "ringScale"
+          from: 1.0
+          to: root.readerScanning ? 1.55 : 1.38
+          duration: Style.duration(280)
+          easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+          target: pulseRing
+          property: "ringOpacity"
+          from: 0.75
+          to: 0.0
+          duration: Style.duration(280)
+          easing.type: Easing.OutCubic
+        }
       }
-      NumberAnimation {
-        target: pulseRing
-        property: "ringOpacity"
-        from: 0.75
-        to: 0.0
-        duration: Style.duration(root.readerScanning ? 550 : 1050)
-        easing.type: Easing.OutQuad
-      }
+      PauseAnimation { duration: root.readerScanning ? 220 : 650 }
       onStopped: {
         pulseRing.ringScale = 1.0
         pulseRing.ringOpacity = 0.0
@@ -244,7 +290,7 @@ BarIndicator {
     scale: root.readerScanning ? 1.12 : 1.0
     Behavior on scale {
       enabled: !Style.reduceMotion
-      NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutBack }
+      NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic }
     }
   }
 }

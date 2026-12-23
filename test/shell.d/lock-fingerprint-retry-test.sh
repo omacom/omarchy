@@ -217,4 +217,48 @@ assertEqual(model.monitorRestartDelayMs(4), 1000, 'quick exits within the grace 
 assertEqual(model.monitorRestartDelayMs(5), 2000, 'quick exits past the grace double')
 assertEqual(model.monitorRestartDelayMs(6), 4000, 'consecutive quick exits keep doubling')
 assertEqual(model.monitorRestartDelayMs(20), model.MONITOR_RESTART_CAP_MS, 'quick exit backoff is capped')
+
+// Additional fprintd D-Bus monitor parsers shared across lock, polkit, and bar.
+assertEqual(
+  model.parseFingerNeeded("/net/reactivated/Fprint/Device/0: org.freedesktop.DBus.Properties.PropertiesChanged ('net.reactivated.Fprint.Device', {'finger-needed': <true>}, @as [])"),
+  true,
+  'parseFingerNeeded reads true'
+)
+assertEqual(
+  model.parseFingerNeeded("/net/reactivated/Fprint/Device/0: org.freedesktop.DBus.Properties.PropertiesChanged ('net.reactivated.Fprint.Device', {'finger-needed': <false>}, @as [])"),
+  false,
+  'parseFingerNeeded reads false'
+)
+assertEqual(model.parseFingerNeeded("unrelated line"), null, 'parseFingerNeeded ignores unrelated lines')
+assertEqual(
+  model.parseVerifyStatus("/net/reactivated/Fprint/Device/0: net.reactivated.Fprint.Device.VerifyStatus ('verify-match', true)"),
+  'match',
+  'parseVerifyStatus classifies verify-match'
+)
+assertEqual(
+  model.parseVerifyStatus("/net/reactivated/Fprint/Device/0: net.reactivated.Fprint.Device.VerifyStatus ('verify-no-match', false)"),
+  'reject',
+  'parseVerifyStatus classifies verify-no-match as reject'
+)
+assertEqual(
+  model.parseVerifyStatus("/net/reactivated/Fprint/Device/0: net.reactivated.Fprint.Device.VerifyStatus ('verify-disconnected', true)"),
+  'error',
+  'parseVerifyStatus classifies verify-disconnected as error'
+)
+assertEqual(model.parseVerifyStatus("unrelated line"), null, 'parseVerifyStatus ignores unrelated lines')
+assertEqual(
+  model.parseNameOwnerLost("The name net.reactivated.Fprint does not have an owner"),
+  true,
+  'parseNameOwnerLost catches gdbus no-owner notice'
+)
+assertEqual(
+  model.parseNameOwnerLost("/org/freedesktop/DBus: org.freedesktop.DBus.NameOwnerChanged ('net.reactivated.Fprint', ':1.42', '')"),
+  true,
+  'parseNameOwnerLost catches NameOwnerChanged with empty new owner'
+)
+assertEqual(
+  model.parseNameOwnerLost("/org/freedesktop/DBus: org.freedesktop.DBus.NameOwnerChanged ('net.reactivated.Fprint', '', ':1.42')"),
+  false,
+  'parseNameOwnerLost ignores NameOwnerChanged when fprintd starts'
+)
 JS
