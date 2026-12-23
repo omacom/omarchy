@@ -221,4 +221,9 @@ if [[ $- == *i* && ${TERM:-} != "dumb" && ${TERM:-} != "linux" && ${PS0-} != *"_
   PS0+='${| _omarchy_set_title; }'
 fi
 
+if [[ $- == *i* && ${TERM:-} != "dumb" ]]; then
+  _omarchy_wrap_blesh_modify_other_keys
+fi
+unset -f _omarchy_wrap_blesh_modify_other_keys
+
 source "$OMARCHY_PATH/default/bash/completions"
