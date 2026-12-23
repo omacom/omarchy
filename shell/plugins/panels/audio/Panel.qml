@@ -137,7 +137,10 @@ Panel {
   // come and go: a tuning being applied or removed underneath us, or a DSP sink
   // rerouted to another output, shows up as exactly that.
   onSinkChanged: resolveVolumeSink()
-  onNodesChanged: volumeSinkResolveTimer.restart()
+  onNodesChanged: {
+    volumeSinkResolveTimer.restart()
+    if (!Pipewire.defaultAudioSink) resolveVolumeSink()
+  }
 
   Connections {
     target: Pipewire.linkGroups
