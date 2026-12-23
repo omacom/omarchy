@@ -37,3 +37,8 @@ done
 unset firmware directory suffix
 CONF
 fi
+
+# Hold CX at minimum operating level to avoid deep-suspend resets (#22864).
+if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree "asus,zenbook-a14-ux3407qa-oled"; then
+  omarchy-boot-cmdline set zenbook-a14-ux3407qa-cx qcom_aoss.prevent_cx_collapse=1
+fi
