@@ -24,6 +24,7 @@ local modules = {
   "system",
   "telegram",
   "terminals",
+  "unreal-editor",
   "webcam-overlay",
 }
 
