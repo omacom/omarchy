@@ -656,6 +656,7 @@
   "recoverykey.copyButton": "Copy to clipboard",
   "recoverykey.copyHint": "Keep it safe in your password manager",
   "recoverykey.doneButton": "Done",
+  "recoverykey.doneConfirmButton": "Delete without copying?",
   "recoverykey.missing": "No recovery key is waiting to be saved",
   "recoverykey.subtitle": "Your disk encryption is locked to this computer",
   "recoverykey.title": "DISK RECOVERY KEY",

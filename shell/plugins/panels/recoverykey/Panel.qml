@@ -28,6 +28,7 @@ Item {
   property bool copied: false
   property bool saved: false
   property bool pendingSave: false
+  property bool confirmWithoutCopy: false
   property real veil: 0
 
   property string omarchyPath: Quickshell.env("OMARCHY_PATH") || ""
@@ -72,6 +73,7 @@ Item {
     root.copied = false
     root.saved = false
     root.pendingSave = false
+    root.confirmWithoutCopy = false
     root.recoveryKey = root.demo
       ? "K7MP-4XNR-9QWT-6VBC-2HJD-8FZY"
       : ""
@@ -94,6 +96,7 @@ Item {
     root.copied = false
     root.saved = false
     root.pendingSave = false
+    root.confirmWithoutCopy = false
     root.veil = 0
     // Drop the recovery key from shell memory as soon as the overlay closes.
     root.recoveryKey = ""
@@ -119,6 +122,7 @@ Item {
 
   function copyKey() {
     if (root.recoveryKey === "" || copyProcess.running) return
+    root.confirmWithoutCopy = false
     if (root.demo) {
       copyProcess.command = ["bash", "-c", 'set -o pipefail; printf "%s" "$1" | wl-copy --sensitive >/dev/null 2>&1', "_", root.recoveryKey]
       copyProcess.running = true
@@ -144,6 +148,10 @@ Item {
       root.pendingSave = true
       return
     }
+    if (!root.copied && !root.confirmWithoutCopy) {
+      root.confirmWithoutCopy = true
+      return
+    }
     root.finalizeSave()
   }
 
@@ -153,6 +161,7 @@ Item {
       if (!root.opened) return
       if (code === 0) {
         root.copied = true
+        root.confirmWithoutCopy = false
         if (root.pendingSave) {
           root.pendingSave = false
           root.finalizeSave()
@@ -380,7 +389,9 @@ Item {
                     ? Qt.lighter(Commons.Color.background, 1.2)
                     : Commons.Color.background
                 border.width: 1
-                border.color: dismissMouse.containsMouse ? Commons.Color.accent : Commons.Color.border
+                border.color: root.confirmWithoutCopy
+                  ? Commons.Color.urgent
+                  : dismissMouse.containsMouse ? Commons.Color.accent : Commons.Color.border
                 scale: dismissMouse.pressed ? 0.97 : 1
 
                 Behavior on scale {
@@ -396,7 +407,9 @@ Item {
                 Text {
                   id: dismissLabel
                   anchors.centerIn: parent
-                  text: Commons.I18n.t("recoverykey.doneButton")
+                  text: root.confirmWithoutCopy
+                    ? Commons.I18n.t("recoverykey.doneConfirmButton")
+                    : Commons.I18n.t("recoverykey.doneButton")
                   textFormat: Text.PlainText
                   color: Commons.Color.foreground
                   font.family: root.fontFamily

@@ -3,9 +3,9 @@ local function regular_file_exists(path)
   if not file then
     return false
   end
-  local ok = file:read(0) ~= nil
+  local _, err = file:read(0)
   file:close()
-  return ok
+  return err == nil
 end
 
 hl.on("hyprland.start", function()
@@ -17,7 +17,15 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("omarchy-system-session finalize")
 
   local home = os.getenv("HOME")
-  if not home or not regular_file_exists(home .. "/.local/state/omarchy/done/first-run-user") then
+  local state_home = os.getenv("XDG_STATE_HOME")
+  if not state_home or state_home == "" then
+    state_home = home and (home .. "/.local/state") or nil
+  end
+  if
+    not home
+    or not regular_file_exists(home .. "/.local/state/omarchy/done/first-run-user")
+    or (state_home and regular_file_exists(state_home .. "/omarchy/disk-recovery-key"))
+  then
     hl.exec_cmd("omarchy-provision-first-run")
   end
 

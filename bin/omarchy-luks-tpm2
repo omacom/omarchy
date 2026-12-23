@@ -121,7 +121,7 @@ platform_manages_luks_slots() {
 supports_omarchy_splash_encrypt() {
   local hooks
   hooks=$(resolve_mkinitcpio_hooks)
-  [[ -n $hooks ]] || return 0
+  [[ -n $hooks ]] || return 1
   [[ " $hooks " != *" sd-encrypt "* ]] || return 1
   [[ " $hooks " == *" omarchy-splash "* ]]
 }
@@ -333,11 +333,21 @@ read_two_secrets() {
   fi
 }
 
+staged_recovery_key_dir_for_user() {
+  local user=$1 home_dir=$2 state_home=${XDG_STATE_HOME:-}
+  if [[ $state_home == /* ]] &&
+     [[ $user == "root" || ( ${state_home%/} != "/root" && ${state_home%/} != /root/* ) ]]; then
+    printf '%s\n' "${state_home%/}/omarchy"
+  else
+    printf '%s\n' "${home_dir}/.local/state/omarchy"
+  fi
+}
+
 stage_recovery_key_for_user() {
   local user=$1 rk=$2 home_dir dir dst
   if [[ -n $TEST_ROOT ]]; then
     home_dir="${TEST_ROOT}/home/${user}"
-    dir="${home_dir}/.local/state/omarchy"
+    dir=$(staged_recovery_key_dir_for_user "$user" "$home_dir")
     dst="${dir}/disk-recovery-key"
     write_atomic_file "$dst" 0600 "${rk}"$'\n' || return 1
     sync -f "$dir"
@@ -346,7 +356,7 @@ stage_recovery_key_for_user() {
 
   home_dir=$(getent passwd "$user" | cut -d: -f6)
   [[ -n $home_dir && -d $home_dir && ! -L $home_dir ]] || return 1
-  dir="${home_dir}/.local/state/omarchy"
+  dir=$(staged_recovery_key_dir_for_user "$user" "$home_dir")
 
   # Create and write as the target user with privileges dropped so symlinks
   # inside the user's home directory can never redirect root mkdir/chown/write.
@@ -368,27 +378,37 @@ stage_recovery_key_for_user() {
 }
 
 clear_staged_recovery_key_for_user() {
-  local user=$1 home_dir dst
+  local user=$1 home_dir dir default_dir d dst
   if [[ -n $TEST_ROOT ]]; then
-    dst="${TEST_ROOT}/home/${user}/.local/state/omarchy/disk-recovery-key"
-    if [[ -f $dst && ! -L $dst ]]; then
-      rm -f -- "$dst" && sync -f "${dst%/*}"
-    fi
+    home_dir="${TEST_ROOT}/home/${user}"
+    default_dir="${home_dir}/.local/state/omarchy"
+    dir=$(staged_recovery_key_dir_for_user "$user" "$home_dir")
+    for d in "$dir" "$default_dir"; do
+      dst="${d}/disk-recovery-key"
+      if [[ -f $dst && ! -L $dst ]]; then
+        rm -f -- "$dst" && sync -f "$d" || return 1
+      fi
+    done
     return
   fi
 
   home_dir=$(getent passwd "$user" | cut -d: -f6) || return 1
   [[ -n $home_dir && ! -L $home_dir ]] || return 1
+  default_dir="${home_dir}/.local/state/omarchy"
+  dir=$(staged_recovery_key_dir_for_user "$user" "$home_dir")
 
   # Remove as the target user with privileges dropped so symlinks inside the
   # user's home directory can never redirect a root unlink.
   runuser -u "$user" -- sh -c '
-    cd "$1" || exit 1
-    dst=.local/state/omarchy/disk-recovery-key
-    if [ -f "$dst" ] && [ ! -L "$dst" ]; then
-      rm -f -- "$dst" && sync -f "${dst%/*}"
-    fi
-  ' _ "$home_dir"
+    set -eu
+    for dir in "$@"; do
+      [ -n "$dir" ] || continue
+      dst="$dir/disk-recovery-key"
+      if [ -f "$dst" ] && [ ! -L "$dst" ]; then
+        rm -f -- "$dst" && sync -f "$dir" || exit 1
+      fi
+    done
+  ' _ "$dir" "$default_dir"
 }
 
 # Enroll a 24-character recovery key + TPM2+PIN slot (--tpm2-pcrs=""), live-verify
@@ -406,6 +426,7 @@ enroll_core_locked() (
   fi
 
   has_tpm2_device || return 1
+  [[ -f $TPM_TOKEN_PLUGIN ]] || return 1
   if [[ $unlock_mode == "passphrase" ]] && passwordless_login_active; then
     return 1
   fi
@@ -509,6 +530,10 @@ enroll_core_locked() (
   # Step 1: Ensure a 24-character recovery key slot exists before touching Keyslot 0.
   if (( ${#existing_recovery_slots[@]} == 0 )); then
     [[ $unlock_mode == "passphrase" ]] || return 1
+    if [[ -z $stage_user ]]; then
+      echo "Refusing to generate a recovery key without --stage-for <user>." >&2
+      return 1
+    fi
     local -a pre_bare_slots=()
     while read -r _slot; do
       [[ -n $_slot ]] && pre_bare_slots+=("$_slot")
@@ -1015,7 +1040,7 @@ case "${1:-}" in
     shift
     stage_user=""
     if [[ ${1:-} == "--stage-for" ]]; then
-      (($# == 2)) || usage
+      (($# == 2)) && [[ -n $2 ]] || usage
       stage_user=$2
     elif (($# > 0)); then
       usage

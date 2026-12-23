@@ -94,6 +94,8 @@ build_full_hook() {
 output=$(build_full_hook 1)
 grep -qx "binary: $fake_splashd" <<<"$output" ||
   fail "build adds omarchy-splashd binary" "$output"
+grep -qx "binary: timeout" <<<"$output" ||
+  fail "build adds timeout binary for bounded TPM2 unlock" "$output"
 grep -qx "file: - -> /usr/lib/omarchy-splash/vconsole.conf (644)" <<<"$output" ||
   fail "build adds generated vconsole.conf" "$output"
 for script in answer plymouth power-button session stop; do

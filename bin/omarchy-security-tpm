@@ -40,10 +40,16 @@ run_as_root() {
 }
 
 run_tpm2_helper() {
+  local -a env_args=()
+  if (( EUID != 0 )) && [[ ${XDG_STATE_HOME:-} == /* ]]; then
+    env_args=(env "XDG_STATE_HOME=$XDG_STATE_HOME")
+  elif (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
+    env_args=(env -u XDG_STATE_HOME)
+  fi
   if [[ -n $TEST_ROOT ]]; then
     OMARCHY_LUKS_TPM2_TEST_ROOT="$TEST_ROOT" "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
   else
-    run_as_root "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
+    run_as_root "${env_args[@]}" "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
   fi
 }
 
@@ -69,12 +75,18 @@ target_user_state_dir() {
   local user home_dir
   user=$(target_user)
   if [[ -n $TEST_ROOT ]]; then
-    printf '%s\n' "${TEST_ROOT}/home/${user}/.local/state/omarchy"
+    if [[ ${XDG_STATE_HOME:-} == /* ]]; then
+      printf '%s\n' "${XDG_STATE_HOME%/}/omarchy"
+    else
+      printf '%s\n' "${TEST_ROOT}/home/${user}/.local/state/omarchy"
+    fi
   elif (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
     home_dir=$(getent passwd "$user" | cut -d: -f6)
     printf '%s\n' "${home_dir}/.local/state/omarchy"
+  elif [[ ${XDG_STATE_HOME:-} == /* ]]; then
+    printf '%s\n' "${XDG_STATE_HOME%/}/omarchy"
   else
-    printf '%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+    printf '%s\n' "${HOME}/.local/state/omarchy"
   fi
 }
 
@@ -216,15 +228,11 @@ show_status() {
 }
 
 present_recovery_key() {
-  local user key_file home_dir reply recovery_key=""
+  local user state_dir key_file reply recovery_key=""
   user=$(target_user)
-  if [[ -n $TEST_ROOT ]]; then
-    home_dir="${TEST_ROOT}/home/${user}"
-  else
-    home_dir=$(getent passwd "$user" | cut -d: -f6) || return 1
-  fi
-  [[ -n $home_dir ]] || return 1
-  key_file="${home_dir}/.local/state/omarchy/disk-recovery-key"
+  state_dir=$(target_user_state_dir) || return 1
+  [[ -n $state_dir ]] || return 1
+  key_file="${state_dir}/disk-recovery-key"
 
   if (( EUID == 0 )) && [[ $user != "root" ]]; then
     recovery_key=$(runuser -u "$user" -- sh -c '
