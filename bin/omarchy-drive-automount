@@ -37,6 +37,11 @@ mount_filesystem() {
   done
 }
 
+mount_mtp_volume() {
+  local uri=$1
+  gio mount "$uri" >/dev/null 2>&1
+}
+
 handle_block_device() {
   local path=$1 name dev hint_path backing mount_points cleartext
   local -a props
