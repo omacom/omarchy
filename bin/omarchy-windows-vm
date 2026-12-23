@@ -1704,7 +1704,7 @@ EOF
   # is dropped. The RDP login user is stored separately in the private
   # credentials file.
   DOMAIN="" DOMAIN_OU="" AUTOLOGIN="" RDP_USER="" RDP_PASS=""
-  if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n windowsVm.domainJoinConfirm)"; then
+  if gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n windowsVm.domainJoinConfirm)"; then
     DOMAIN=$(gum input --placeholder="$(omarchy-i18n windowsVm.domainPlaceholder)" --header="$(omarchy-i18n windowsVm.domainHeader)")
     if [[ -z $DOMAIN ]]; then
       echo "Installation cancelled by user"
