@@ -71,7 +71,7 @@ pass "flatpak xdg-open falls through to /usr/bin/xdg-open"
 # Wrappers owned by Omarchy are refreshed on re-run.
 printf '#!/bin/bash\n# Omarchy: delegate graphical xdg-open calls to gio open\necho old\n' >"$wrapper"
 OMARCHY_XDG_OPEN_WRAPPER="$wrapper" bash -euo pipefail -c "source '$ROOT/install/config/xdg-open.sh'"
-grep -qxF '  exec gio open "$1"' "$wrapper" || fail "Omarchy-managed wrapper is refreshed"
+grep -Eq '^[[:space:]]*exec gio open (-- )?"\$1"$' "$wrapper" || fail "Omarchy-managed wrapper is refreshed"
 ! grep -qxF 'echo old' "$wrapper" || fail "Omarchy-managed wrapper replaces old body"
 pass "Omarchy-managed wrappers are refreshed"
 
