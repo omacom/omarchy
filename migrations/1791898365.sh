@@ -45,7 +45,7 @@ if ! sudo grep -Eqi '^[[:space:]]*timeout:' "$limine_conf"; then
   set_timeout=1
 fi
 
-if [[ -n $set_timeout ]] && ! sudo grep -Eqi '^[[:space:]]*quiet:' "$limine_conf"; then
+if [[ -n $set_timeout ]] && ! sudo grep -Eqi '^[[:space:]]*#?[[:space:]]*quiet:' "$limine_conf"; then
   sudo sed -i -E '/^[[:space:]]*timeout:/I a quiet: yes' "$limine_conf"
   added_quiet=1
 fi
