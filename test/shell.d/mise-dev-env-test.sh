@@ -55,3 +55,22 @@ grep -Fx 'use --global dotnet@latest' "$mise_log" >/dev/null || fail ".NET insta
 [[ -x $dotnet_root/dotnet ]] || fail ".NET install restores executable dotnet binary"
 [[ -f $dotnet_root/sdk/10.0.100/existing ]] || fail ".NET install preserves existing SDK files"
 pass ".NET install repairs missing dotnet binary while preserving existing SDKs"
+
+# If mise fails while repairing dotnet-root, the original directory should be restored.
+rm -f "$dotnet_root/dotnet"
+cat >"$mock_bin/mise" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_MISE_LOG"
+exit 1
+SH
+chmod +x "$mock_bin/mise"
+
+if bash "$ROOT/bin/omarchy-install-dev-env" dotnet >/dev/null 2>&1; then
+  fail ".NET install propagates mise failure"
+fi
+[[ -f $dotnet_root/sdk/10.0.100/existing ]] || fail ".NET install restores dotnet-root on mise failure"
+pass ".NET install restores dotnet-root when mise fails"
+
+remove_stderr=$(bash "$ROOT/bin/omarchy-remove-dev-env" dotnet 2>&1 >/dev/null || true)
+[[ $remove_stderr == *"missing its dotnet binary"* ]] || fail ".NET removal warns when dotnet binary is missing"
+pass ".NET removal warns when dotnet binary is missing"
