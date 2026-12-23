@@ -756,6 +756,10 @@
   "setup.security.tpm": {
     "label": "TPM"
   },
+  "setup.security.bluetooth-keyboard": {
+    "label": "Bluetooth Keyboard",
+    "description": "Type the disk password at boot with a paired Bluetooth keyboard"
+  },
   "setup.git": {
     "label": "Git"
   },
@@ -1245,6 +1249,9 @@
   },
   "remove.security.sudoless-docker": {
     "label": "Sudoless Docker"
+  },
+  "remove.security.bluetooth-keyboard": {
+    "label": "Bluetooth Keyboard"
   },
   "remove.ai.desktop.hermes": {
     "label": "Hermes Desktop"

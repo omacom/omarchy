@@ -1,0 +1,49 @@
+#!/usr/bin/ash
+# Runs bluetoothd while the disk unlock prompt is up (see the install hook), in
+# the background so that it can never hold up the boot. Its log stays readable
+# after boot in /run/omarchy-bluetooth-keyboard/.
+
+run_hook() {
+  [ -x /usr/lib/bluetooth/bluetoothd ] || return 0
+  mkdir -m 0700 -p /run/omarchy-bluetooth-keyboard
+
+  (
+    modprobe -qa bluetooth btusb uhid hidp cmac algif_hash algif_skcipher
+
+    /usr/bin/dbus-daemon --config-file=/usr/lib/omarchy-bluetooth-keyboard/bus.conf --nofork --nopidfile &
+    echo $! >/run/omarchy-bluetooth-keyboard/dbus.pid
+
+    i=0
+    while [ ! -S /run/omarchy-bluetooth-keyboard/bus ] && [ "$i" -lt 50 ]; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+
+    # The boot may have moved on already.
+    [ ! -e /run/omarchy-bluetooth-keyboard/stopping ] || exit 0
+    export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/omarchy-bluetooth-keyboard/bus
+    /usr/lib/bluetooth/bluetoothd --nodetach &
+    echo $! >/run/omarchy-bluetooth-keyboard/bluetoothd.pid
+  ) </dev/null >/run/omarchy-bluetooth-keyboard/log 2>&1 &
+}
+
+# Hands the adapter over to the real system's bluetoothd.
+run_cleanuphook() {
+  local name pid i
+
+  [ -d /run/omarchy-bluetooth-keyboard ] || return 0
+  touch /run/omarchy-bluetooth-keyboard/stopping
+  for name in bluetoothd dbus; do
+    pid=$(cat "/run/omarchy-bluetooth-keyboard/$name.pid" 2>/dev/null)
+    [ -n "$pid" ] || continue
+    kill "$pid" 2>/dev/null
+    i=0
+    while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 30 ]; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+    kill -9 "$pid" 2>/dev/null
+    rm -f "/run/omarchy-bluetooth-keyboard/$name.pid"
+  done
+  rm -f /run/omarchy-bluetooth-keyboard/bus
+}

@@ -1,0 +1,110 @@
+#!/bin/bash
+
+# omarchy:summary=Let a paired Bluetooth keyboard type the disk password at boot
+# omarchy:args=[--active|--disable]
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+DROPIN=/etc/mkinitcpio.conf.d/99-omarchy-bluetooth-keyboard.conf
+INSTALL_HOOK=/etc/initcpio/install/omarchy-bluetooth-keyboard
+
+# The names of the keyboards the boot image would carry, by the hook's own rule.
+keyboard_names() {
+  sudo bash -c 'source "$1"; omarchy_bluetooth_keyboards /var/lib/bluetooth | while read -r info; do sed -n "s/^Name=//p" "$info" | head -n1; done' _ "$INSTALL_HOOK"
+}
+
+write_dropin() {
+  sudo install -Dm644 /dev/stdin "$DROPIN" <<'CONF'
+# Managed by omarchy-security-bluetooth-keyboard: runs its hook right before
+# encrypt, so a paired Bluetooth keyboard can type the disk password.
+if [[ " ${HOOKS[*]} " == *" encrypt "* && " ${HOOKS[*]} " != *" omarchy-bluetooth-keyboard "* ]]; then
+  _omarchy_hooks=()
+  for _omarchy_hook in "${HOOKS[@]}"; do
+    [[ $_omarchy_hook != "encrypt" ]] || _omarchy_hooks+=(omarchy-bluetooth-keyboard)
+    _omarchy_hooks+=("$_omarchy_hook")
+  done
+  HOOKS=("${_omarchy_hooks[@]}")
+  unset _omarchy_hooks _omarchy_hook
+fi
+CONF
+}
+
+enable_bluetooth_keyboard() {
+  local names was_active=0
+
+  # The busybox encrypt hook unlocks the disk named by cryptdevice=.
+  if [[ " $(</proc/cmdline) " != *" cryptdevice="* ]]; then
+    echo "This needs an encrypted disk that is unlocked by the encrypt hook. No changes made." >&2
+    exit 1
+  fi
+
+  names=$(keyboard_names)
+  if [[ -z $names ]]; then
+    echo "No paired and trusted Bluetooth keyboard was found. Pair it in the Bluetooth panel (Super + Ctrl + B) first." >&2
+    exit 1
+  fi
+
+  echo ""
+  echo "These keyboards will be able to type your disk password at boot:"
+  echo ""
+  sed 's/^/    /' <<<"$names"
+  echo ""
+  echo "⚠️  WARNING: This copies each keyboard's Bluetooth pairing key to the boot"
+  echo "partition, which is not encrypted. Someone who can read your drive could take"
+  echo "that key and then listen, from nearby, to what you type on the keyboard. Your"
+  echo "disk password itself is not stored."
+  echo ""
+  echo "Keep a USB keyboard at hand for the first reboot."
+  echo ""
+
+  if ! gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n bluetoothKeyboard.enable)"; then
+    echo "Aborted. No changes made."
+    return
+  fi
+
+  [[ ! -f $DROPIN ]] || was_active=1
+  write_dropin
+  if ! sudo omarchy-boot-rebuild; then
+    (( was_active )) || sudo rm -f "$DROPIN"
+    echo "The boot image could not be rebuilt. Fix the error above and run this again before you reboot." >&2
+    exit 1
+  fi
+
+  echo ""
+  echo "Bluetooth Keyboard ENABLED. At the disk password prompt, tap a key, wait about"
+  echo "5 seconds for the keyboard to connect, then type your password."
+  echo "If you pair the keyboard again, run this again."
+  echo "To disable it: Remove > Security > Bluetooth Keyboard."
+}
+
+disable_bluetooth_keyboard() {
+  if [[ ! -f $DROPIN ]]; then
+    echo "Bluetooth Keyboard is not enabled."
+    return
+  fi
+
+  # Kept until the rebuild succeeds, so a failed one can be retried: the image
+  # still carries the pairing key. mkinitcpio only reads *.conf.
+  sudo mv "$DROPIN" "$DROPIN.disabled"
+  if ! sudo omarchy-boot-rebuild; then
+    sudo mv "$DROPIN.disabled" "$DROPIN"
+    echo "The boot image could not be rebuilt, so Bluetooth Keyboard is still enabled. Fix the error above and run this again." >&2
+    exit 1
+  fi
+  sudo rm -f "$DROPIN.disabled"
+
+  echo ""
+  echo "Bluetooth Keyboard DISABLED. The disk password needs a wired or 2.4ghz keyboard"
+  echo "again. To make the old pairing key useless, forget the keyboard and pair it again."
+}
+
+case "${1:-}" in
+--active) [[ -f $DROPIN ]] ;;
+--disable) disable_bluetooth_keyboard ;;
+"") enable_bluetooth_keyboard ;;
+*)
+  echo "Usage: omarchy-security-bluetooth-keyboard [--active|--disable]" >&2
+  exit 2
+  ;;
+esac
