@@ -33,10 +33,20 @@ if [[ -n $progress ]]; then
   fi
   if [[ $progress == -* ]]; then
     progress=0
-  elif ((10#${progress%%.*} > 100)); then
-    progress=100
   else
-    progress=$((10#${progress%%.*}))
+    # Compare as strings before any arithmetic: a huge integer part would
+    # overflow Bash's 64-bit arithmetic and wrap (e.g. 2^64 to 0) before a
+    # numeric > 100 test could clamp it.
+    progress_int="${progress%%.*}"
+    while [[ $progress_int == 0?* ]]; do
+      progress_int="${progress_int#0}"
+    done
+    if (( ${#progress_int} > 3 )) ||
+      { (( ${#progress_int} == 3 )) && [[ $progress_int > 100 ]]; }; then
+      progress=100
+    else
+      progress=$((10#$progress_int))
+    fi
   fi
   # Shown as given, so the number takes the language's digits here.
   progress_text="$(omarchy-i18n --number "$progress" 2>/dev/null || printf '%s' "$progress")%"
