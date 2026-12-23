@@ -5,6 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command setsid
+require_command pgrep
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -50,6 +51,30 @@ wait_for_file() {
   return 1
 }
 
+# Polls for the full window wait_for_file allows for expected output, failing
+# as soon as a preview appears. A fixed sleep could elapse on a busy runner
+# before an early preview stub was even scheduled, letting it pass unseen.
+assert_no_preview_while_editor_open() {
+  local preview=$1 description=$2
+  for _ in $(seq 80); do
+    [[ ! -e $preview ]] || fail "$description" "$(<"$preview")"
+    sleep 0.05
+  done
+}
+
+# The detached `bash -c 'omarchy-launch-editor … && omarchy-launch-…'` chain
+# waits for its sequential preview command, so once no chain process for this
+# branding file remains, a preview that was going to run after the editor
+# exited has already run (or not). No fixed sleep is needed to tell which.
+wait_for_editor_chain_exit() {
+  local branding_file=$1
+  for _ in $(seq 80); do
+    pgrep -f "omarchy-launch-editor.*$branding_file" >/dev/null || return 0
+    sleep 0.05
+  done
+  return 1
+}
+
 check_branding_text() {
   local name=$1 expected_file=$2 expected_preview=$3
   local hold="$test_tmp/$name.hold"
@@ -74,9 +99,8 @@ check_branding_text() {
   [[ $(<"$started") == "-- plain -- $fake_home/.config/omarchy/branding/$expected_file" ]] ||
     fail "omarchy-branding-$name text opens $expected_file in the default editor" "$(<"$started")"
 
-  sleep 0.2
-  [[ ! -e $preview ]] ||
-    fail "omarchy-branding-$name text waits for the editor to close before previewing" "$(<"$preview")"
+  assert_no_preview_while_editor_open "$preview" \
+    "omarchy-branding-$name text waits for the editor to close before previewing"
 
   rm -f "$hold"
   wait_for_file "$preview" ||
@@ -109,7 +133,8 @@ timeout 5 env \
 wait_for_file "$fail_started" ||
   fail "failed-editor check started the editor"
 rm -f "$fail_hold"
-sleep 0.25
+wait_for_editor_chain_exit "$fake_home/.config/omarchy/branding/screensaver.txt" ||
+  fail "omarchy-branding-screensaver text editor chain exits after the editor fails"
 [[ ! -e $fail_preview ]] ||
   fail "omarchy-branding-screensaver text skips the preview when the editor exits non-zero"
 pass "omarchy-branding-screensaver text skips the preview when the editor fails"
