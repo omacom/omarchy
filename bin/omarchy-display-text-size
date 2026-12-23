@@ -202,8 +202,8 @@ term_current_pt() {
 
 scale_gtk=1
 args=()
-for arg in "$@"; do
-  case "$arg" in
+while (($#)); do
+  case "$1" in
     -h | --help)
       usage
       exit 0
@@ -216,12 +216,14 @@ for arg in "$@"; do
       ;;
     --)
       shift
+      args+=("$@")
       break
       ;;
     *)
-      args+=("$arg")
+      args+=("$1")
       ;;
   esac
+  shift
 done
 
 case "${args[0]:-}" in
