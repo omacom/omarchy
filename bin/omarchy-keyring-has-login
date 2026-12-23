@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# omarchy:summary=Check whether pam_gnome_keyring should be armed for a user's login keyring
+# omarchy:args=[USER]
+
+user="${1:-${PAM_USER:-}}"
+if [[ -z $user ]]; then
+  exit 1
+fi
+
+home=$(getent passwd "$user" 2>/dev/null | cut -d: -f6)
+if [[ -z $home ]]; then
+  exit 1
+fi
+
+exit 0
