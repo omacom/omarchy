@@ -2199,6 +2199,7 @@ Item {
         workspace.id, workspace.hasFullscreen, special ? special.name : null,
         { x: ipc.x, y: ipc.y, width: screen.width, height: screen.height })
     }
+    readonly property bool hideUnderFullscreen: underFullscreen && !dragActive
 
     Connections {
       target: barWindow.screen
