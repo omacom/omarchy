@@ -247,9 +247,12 @@ Item {
     return orderedProviders(result)
   }
 
-  // The panel gives a section only to an agent with a subscription to show:
-  // limits, a balance, spend, a plan, or accounts. Local history alone still counts
-  // toward the summary, but would leave an empty section.
+  // The panel gives a section to an agent with a subscription to show:
+  // limits, a balance, spend, a plan, or accounts. The active default agent
+  // also keeps a row even without a subscription meter (for example Hermes
+  // running against a local or third-party provider), so it remains visible
+  // and launchable from the panel. Local history alone still counts toward the
+  // summary, but would leave an empty section for non-default agents.
   readonly property var subscribedProviders: enabledProviders.filter(providerHasSubscription)
 
   function providerHasSubscription(p) {
