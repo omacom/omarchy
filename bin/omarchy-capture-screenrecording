@@ -25,7 +25,7 @@
 # mid-recording; gpu forces the GPU encoder (NVENC on NVIDIA) and cpu the
 # software encoder. Default: auto.
 #
-# Env: OMARCHY_SCREENRECORD_CODEC=auto|h264|hevc|av1|vp8|vp9 selects the codec for
+# Env: OMARCHY_SCREENRECORD_CODEC=auto|h264|hevc|av1|vp9 selects the codec for
 # the gpu-screen-recorder backend. auto lets gpu-screen-recorder pick.
 # Default: auto.
 #
@@ -34,14 +34,13 @@
 # NVIDIA driver expose mismatched NVENC API versions) silently drops to software
 # encoding (yes) or fails instead (no). Default: yes.
 #
-# wf-recorder, the CPU fallback backend used when gpu-screen-recorder is not
-# installed, always encodes on the CPU; these three toggles only affect the
-# gpu-screen-recorder backend.
+# wf-recorder, the CPU fallback backend, always encodes on the CPU.
 #
 # Backend: gpu-screen-recorder. Where it is not installed, or it exits before
 # the recording starts (it knows only NVIDIA, AMD, Intel and Broadcom GPUs, and
 # aborts on others such as Apple Silicon's), wf-recorder records instead when
-# it is installed. wf-recorder encodes on the CPU and captures one audio
+# it is installed, unless OMARCHY_SCREENRECORD_ENCODER=gpu or
+# OMARCHY_SCREENRECORD_FALLBACK_CPU=no is set. wf-recorder captures one audio
 # device, so desktop and microphone audio together go through a temporary null
 # sink. Use --resolution=1280x720 to limit the output or --resolution=0x0
 # for native pixels. Portal capture requires gpu-screen-recorder.
@@ -420,9 +419,9 @@ validate_screenrecord_settings() {
   esac
 
   case ${OMARCHY_SCREENRECORD_CODEC:-auto} in
-  auto | h264 | hevc | av1 | vp8 | vp9) ;;
+  auto | h264 | hevc | av1 | vp9) ;;
   *)
-    echo "Invalid codec: $OMARCHY_SCREENRECORD_CODEC (expected auto, h264, hevc, av1, vp8, or vp9)" >&2
+    echo "Invalid codec: $OMARCHY_SCREENRECORD_CODEC (expected auto, h264, hevc, av1, or vp9)" >&2
     exit 1
     ;;
   esac
@@ -477,7 +476,13 @@ start_screenrecording() {
   local backend pid=""
 
   for backend in $(recorder_backends); do
-    [[ $backend == "wf-recorder" && $target == "portal" ]] && continue
+    if [[ $backend == "wf-recorder" ]] && {
+      [[ $target == "portal" ]] ||
+        [[ ${OMARCHY_SCREENRECORD_FALLBACK_CPU:-yes} == "no" ]] ||
+        [[ ${OMARCHY_SCREENRECORD_ENCODER:-auto} == "gpu" ]]
+    }; then
+      continue
+    fi
     echo "===== $(date '+%F %T') args: $* backend: $backend target: $target =====" >>"$LOG_FILE"
 
     if [[ $backend == "wf-recorder" ]]; then
