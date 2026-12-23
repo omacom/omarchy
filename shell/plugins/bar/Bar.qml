@@ -762,6 +762,23 @@ Item {
     if (activePopout === owner) activePopout = null
   }
 
+  function closePopouts() {
+    var popouts = activePopout ? [activePopout] : []
+    for (var i = 0; i < widgetHosts.length; i++) {
+      var host = widgetHosts[i]
+      var widget = host && host.activeItem
+      if (widget && widget.opened === true && popouts.indexOf(widget) === -1) popouts.push(widget)
+    }
+    for (var j = 0; j < popouts.length; j++) {
+      var popout = popouts[j]
+      try {
+        if (popout && typeof popout.close === "function") popout.close()
+      } catch (error) {
+        console.warn("bar popout close() threw:", error)
+      }
+    }
+  }
+
   readonly property bool vertical: position === "left" || position === "right"
   readonly property int barSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
 
