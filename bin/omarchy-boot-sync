@@ -1116,6 +1116,7 @@ cmd_sync() {
     fi
   fi
 
+  sync_boot_filesystems
   gc_images
 }
 
