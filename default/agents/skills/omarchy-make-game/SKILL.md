@@ -49,17 +49,20 @@ Read the whole template once, then edit that copy in place, section by section. 
 1. **SETTINGS**: set `NAME`. Leave `PALETTE` as it is: Game Vibes hands every game the desktop's theme as it opens, and those colours only stand in without one. Set `BEST_IS` to `'lower'` for a time or a move count, `formatScore` to show it (`m:ss` for times), and `KEY_REPEAT` to `true` for a cursor game.
 2. **THE GAME**: replace that whole section with your game. `build()` once for everything reused, `resized()` to fit the camera, `reset()` to start a round, `update(dt)` for every rule, `draw(dt)` for animation that changes no rules (it runs on every screen, so effects keep moving after a loss), `screenInput(code)` for choices on the title and end screens, and `endRound(won, { title, detail })` when the round ends — the title and detail are what the end screen says (`'CHECKMATE'`, `'Cleared in 1:42'`). Set `score` as the game goes.
 3. **The screens** in the HTML: the `<title>` and the description meta (a few words Game Vibes shows under the name), the title screen's name, one line saying the goal, a line of controls, and the help table. Keep the element ids; add your own elements freely.
-4. **ACTIONS**, if the game needs more keys than move, action, pause, mute and help.
+4. **ACTIONS**, if the game needs more keys than move, action, pause, mute and help. Use lowercase letters for shortcuts and movement so they match the player's layout. Use code names like `ArrowLeft` and `Space` for non-printing controls.
 
 Leave the two parts marked THE FRAME alone apart from ACTIONS, the camera, the lights, the fog and, for bloom, the one `renderer.render` call: they make pause, restart, theming and the way back to Game Vibes work. Names starting with `_` are the frame's own.
 
 **The rule every game keeps: the player can always get back to Game Vibes.** `Esc` on the title and end screens and `Q` on the pause screen go back to the list, and `Esc` pauses a round, so there's a way out from anywhere, mid-round included. Never take `Esc`, `P` or `Q` for something else, never keep `Esc` from reaching the frame (a game may use it first to drop a held piece, as long as the next press pauses), and keep the pause screen's line that says `Q` goes back. A game copied from before this rule gets the frame's `leave` action and that line.
 
+**Save in-progress state when the game benefits from it.** Games with ongoing state — strategy, board, card, puzzle, RPG, city-builder, tower defense, or multi-level campaigns — should persist their state with `saved.set('state', ...)` on every move, turn, or checkpoint and restore it on load, so reloads and live-edits in Game Vibes Studio never lose the player's place. Clear saved state when a round ends (`saved.remove('state')`) and give the player a way to start a fresh run, but skip all state storage (restore, save, and clear — including fresh-run resets) when `FIXED_SEED` is true so `#seed=1` stays deterministic and never touches a real save. A game copied from an older frame gets `saved.remove` and `FIXED_SEED` from the template first. Short-round action games — pong, platformers, endless runners, arcade shooters — do not need mid-run state saving; `best` is enough.
+
 ## 3. Make it good
 
 A plain version that plays comes first; check it (step 4), then add these in one or two passes, checking after each:
 
-- **Feel**: the player responds the moment a key goes down. Movement eases rather than snapping (`THREE.MathUtils.damp` in `draw`). The camera follows with a lag and shakes briefly on a hit (`shake = 0.4`). Every hit, pickup and death has a sound and something visible: a flash, a burst of particles (`THREE.Points`), a squash, the score popping. `noise()` makes knocks, thuds and explosions, `sound()` tones. Fire each once, at the moment it happens, never on every step while two things touch.
+- **Craft**: give the game a distinct silhouette and world, not bare boxes on an empty plane. Sculpt recognizable multi-part forms (`LatheGeometry`, `ExtrudeGeometry`, `TubeGeometry`, beveled shapes), draw crisp procedural `CanvasTexture` surfaces (grain, tiles, markings, felt, panels) so lighting catches them, and layer atmospheric depth (ambient particles, animated props, landmarks, subtle rim or accent lighting).
+- **Feel**: the player responds the moment a key goes down. Movement eases rather than snapping (`THREE.MathUtils.damp` in `draw`). The camera follows with a lag and shakes briefly on a hit (`shake = 0.4`). Every hit, pickup and death has a sound and something visible: a flash, a burst of particles (`THREE.Points`), a squash, the score popping. `noise()` makes knocks, thuds and explosions, `sound()` tones — vary pitch with combos, layer chords for wins or milestones, and fire each once at the moment it happens, never on every step while two things touch.
 - **Fairness**: the first ten seconds are easy and it gets harder steadily, with obstacles in patterns (gaps to thread, walls with one opening) rather than at random, so a run has rhythm. A loss is the player's mistake, never something they couldn't see coming: hazards appear far enough away to react, and no single key press ends the round by surprise (a snake ignores a turn straight back into itself; a ball starts on the paddle; a first reveal is never a mine).
 - **Clarity**: one player, big enough to find at a glance and the most vivid thing on screen, never a dot. The score is always visible. `fitCamera()` from `resized()` keeps the whole play area in view at any window shape.
 - **Colour**: every colour comes from `PALETTE`, mixed from its colours, or lightened or darkened toward white or black (`new THREE.Color(PALETTE.green).lerp(new THREE.Color(PALETTE.background), 0.4)`). Never a hex written for one theme. Tell things apart by brightness and size as well as hue, since some themes are nearly monochrome.
@@ -111,7 +114,11 @@ playwright-cli reload                     # after editing the file
 playwright-cli close
 ```
 
-Delete `.playwright-cli/` when you're done. Either way, check it yourself; the user sees the game once, when it's done (step 5).
+Before handoff, play through a round headless. Exercise the main mechanic, confirm the score or game state changes as expected, reach the ending, then restart and check that a new round begins.
+
+For games that save progress, use `scratch.html` beside `index.html` with a fresh scratch save key. Studio ignores changes to that filename. Open the copy without `#seed=1` in an isolated headless browser session, make a move or reach a checkpoint, then reload and confirm that progress resumes.
+
+Delete `.playwright-cli/` when you're done. The user sees the game once, when it's done (step 5).
 
 ## 5. Give it an icon and open it in Game Vibes
 
@@ -128,7 +135,7 @@ When it's done, open it for the user in Game Vibes, which lists it by its `<titl
 omarchy-games-vibes-launch <name>
 ```
 
-Do this once, at the end, not while checking. Game Vibes refreshes its list each time it opens, so later edits and a changed title need nothing more. Tell the user the game is open, that it's in Game Vibes in the app launcher (Super + Space), where the file is, and the controls.
+Do this once, at the end, not while checking (skip it when `OMARCHY_GAME_VIBES_STUDIO=1`, since Game Vibes Studio is already open and loads new games automatically). Game Vibes refreshes its list each time it opens, so later edits and a changed title need nothing more. Tell the user the game is open, that it's in Game Vibes in the app launcher (Super + Space), where the file is, and the controls.
 
 ## Sharing a game
 

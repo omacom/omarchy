@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Open a generic image selector menu
-# omarchy:args=[--selected <image>] [--print-name] [--show-labels] [--filterable] [--lazy-thumbnails] [--preload] [--prepare-only] [--cache-only] [--print-rows] <image-dir>...
+# omarchy:args=[--selected <image>] [--print-name] [--show-labels] [--filterable] [--lazy-thumbnails] [--preload] [--prepare-only] [--cache-only] [--print-rows] [--theme-delete] <image-dir>...
 
 selected_image=""
 print_name=false
@@ -12,10 +12,11 @@ prepare_only=false
 preload=false
 cache_only=false
 print_rows=false
+theme_delete=false
 image_dirs=()
 
 usage() {
-  echo "Usage: omarchy-menu-images [--selected <image>] [--print-name] [--show-labels] [--filterable] [--lazy-thumbnails] [--preload] [--prepare-only] [--cache-only] [--print-rows] <image-dir>..."
+  echo "Usage: omarchy-menu-images [--selected <image>] [--print-name] [--show-labels] [--filterable] [--lazy-thumbnails] [--preload] [--prepare-only] [--cache-only] [--print-rows] [--theme-delete] <image-dir>..."
 }
 
 while (( $# > 0 )); do
@@ -59,6 +60,10 @@ while (( $# > 0 )); do
       ;;
     --print-rows)
       print_rows=true
+      shift
+      ;;
+    --theme-delete)
+      theme_delete=true
       shift
       ;;
     --help|-h)
@@ -419,7 +424,12 @@ elif [[ -z $rows ]]; then
   exit 3
 fi
 
-if ! open_result=$(omarchy-shell image-selector open \
+open_method=open
+if [[ $theme_delete == true ]]; then
+  open_method=openForThemeDeletion
+fi
+
+if ! open_result=$(omarchy-shell image-selector "$open_method" \
      "" \
      "$rows_b64" \
      "$selected_list_image" \
@@ -448,4 +458,6 @@ if [[ -s $selection_file ]]; then
   else
     cat "$selection_file"
   fi
+else
+  exit 1
 fi
