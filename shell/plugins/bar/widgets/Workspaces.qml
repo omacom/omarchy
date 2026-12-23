@@ -168,6 +168,12 @@ BarWidget {
     modeProc.running = true
   }
 
+  function syncHyprland() {
+    Hyprland.refreshMonitors()
+    Hyprland.refreshWorkspaces()
+    Hyprland.refreshToplevels()
+  }
+
   function refresh() {
     root.modeCache = ({})
     root.modeGeneration++
