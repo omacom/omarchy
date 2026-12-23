@@ -40,6 +40,7 @@ Item {
   property int stage: 0
   property int stages: 0
   property string hint: ""
+  property int retryCount: 0
   property string failure: ""
   // Set when the authorization prompt was dismissed, until the next run.
   property bool dismissed: false
@@ -68,6 +69,7 @@ Item {
     stage = 0
     stages = 0
     hint = ""
+    retryCount = 0
     failure = ""
     dismissed = false
     pendingStart = true
@@ -156,6 +158,7 @@ Item {
       break
     case "retry":
       hint = event.value
+      retryCount++
       break
     case "enrolled":
     case "matched":

@@ -42,10 +42,11 @@ Item {
     var count = ctl.enrolled ? ctl.enrolled.length : 0
     if (count > 0) {
       var cap = ctl.capacity || 0
+      var formattedCount = Commons.I18n.formatNumber(count, 0)
       if (cap > 0 && cap < 10)
-        parts.push(Commons.I18n.t("fingerprint.enrolledOfCapacity").arg(count).arg(cap))
+        parts.push(Commons.I18n.t("fingerprint.enrolledOfCapacity").arg(formattedCount).arg(Commons.I18n.formatNumber(cap, 0)))
       else
-        parts.push(Commons.I18n.t("fingerprint.enrolledCount").arg(count))
+        parts.push(Commons.I18n.t("fingerprint.enrolledCount").arg(formattedCount))
     }
     return parts.join(" · ")
   }
@@ -102,7 +103,9 @@ Item {
   readonly property string stageText: {
     if (ctl.phase !== "enroll" || ctl.stages <= 0) return ""
     var shown = Math.min(ctl.stage, ctl.stages)
-    return Commons.I18n.t("fingerprint.stageProgress").arg(shown).arg(ctl.stages)
+    return Commons.I18n.t("fingerprint.stageProgress")
+      .arg(Commons.I18n.formatNumber(shown, 0))
+      .arg(Commons.I18n.formatNumber(ctl.stages, 0))
   }
 
   readonly property string keyHintText: {
@@ -173,8 +176,8 @@ Item {
     function onProgressChanged() {
       if (view.ctl.phase !== "failed") whorl.lastProgress = view.ctl.progress
     }
-    function onHintChanged() {
-      if (view.ctl.hint !== "" && Style.duration(1) > 0 && !view.signingOff)
+    function onRetryCountChanged() {
+      if (view.ctl.retryCount > 0 && Style.duration(1) > 0 && !view.signingOff)
         view.noise = Math.max(view.noise, 0.22)
     }
   }
