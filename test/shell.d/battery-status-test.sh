@@ -673,6 +673,4 @@ grep -q 'external power was connected' <<<"$pps_usage" || fail "battery-usage mi
 if grep -q 'Standby from full' <<<"$pps_usage"; then
   fail "battery-usage estimates standby on USB-PD" "$pps_usage"
 fi
-printf '0\n' >"$usage_dir/power/PD/online"
-printf 'Discharging\n' >"$usage_dir/power/BAT0/status"
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"
