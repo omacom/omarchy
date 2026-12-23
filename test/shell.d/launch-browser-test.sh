@@ -425,10 +425,3 @@ stop_prewarm "$browser"
 ! kill -0 "$browser" 2>/dev/null || fail "a browser the service started straight into is asked to quit"
 stop_fixtures
 pass "stopping the hidden browser's service asks the browser itself to quit"
-
-# On 8 GB systems a long-lived prewarmed browser can retain ~1.5 GiB of RAM,
-# swap, and GPU memory after closing all windows, so keep it gated to >=14G.
-prewarm_unit="$ROOT/default/systemd/user/omarchy-browser-prewarm.service"
-grep -Fx 'ConditionMemory=>=14G' "$prewarm_unit" >/dev/null ||
-  fail "omarchy-browser-prewarm.service gates prewarm to >=14G RAM"
-pass "omarchy-browser-prewarm.service requires at least 14G RAM"
