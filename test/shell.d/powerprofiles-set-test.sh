@@ -226,13 +226,16 @@ cat >"$tmp_dir/bin/uclampset" <<'EOF'
 
 echo "$*" >>"$UCLAMP_LOG"
 EOF
-# The first line, the monitor's own name, and an argument line must not
-# re-apply; the profile change and the login must
+# The first line starts the monitor. Only profile changes, logins and
+# the loss of the power daemon's name should affect the floor after that.
 cat >"$tmp_dir/bin/dbus-monitor" <<'EOF'
 #!/bin/bash
 
 echo "signal time=1 sender=org.freedesktop.DBus -> destination=:1.9 path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameAcquired"
 echo '   string ":1.9"'
+if [[ $* == *"member='NameOwnerChanged',arg0='org.freedesktop.UPower.PowerProfiles',arg2=''"* ]]; then
+  echo "signal time=1.5 sender=org.freedesktop.DBus -> destination=(null destination) path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameOwnerChanged"
+fi
 echo "signal time=2 sender=:1.5 -> destination=(null destination) path=/org/freedesktop/UPower/PowerProfiles; interface=org.freedesktop.DBus.Properties; member=PropertiesChanged"
 echo '      string "ActiveProfile"'
 echo "signal time=3 sender=:1.6 -> destination=(null destination) path=/org/freedesktop/login1; interface=org.freedesktop.login1.Manager; member=SessionNew"
@@ -245,10 +248,10 @@ printf '%s\n' balanced performance power-saver >"$POWERPROFILES_QUEUE"
 if "$ROOT/bin/omarchy-powerprofiles-floor" monitor 2>/dev/null; then
   fail "power profile floor fails when its D-Bus monitor stops"
 fi
-expected=$'-m 768 -a -p 4242\n-m 1024 -a -p 4242\n-m 0 -a -p 4242'
+expected=$'-m 768 -a -p 4242\n-m 0 -a -p 4242\n-m 1024 -a -p 4242\n-m 0 -a -p 4242'
 [[ $(<"$UCLAMP_LOG") == "$expected" ]] ||
-  fail "power profile floor follows the profile once listening, on profile changes and logins" "$(<"$UCLAMP_LOG")"
-pass "power profile floor follows the profile once listening, on profile changes and logins"
+  fail "power profile floor clears when the daemon exits and follows later profile changes and logins" "$(<"$UCLAMP_LOG")"
+pass "power profile floor clears when the daemon exits and follows later profile changes and logins"
 
 # A machine without a battery gets the AC profile once and no watcher.
 mkdir -p "$tmp_dir/power_supply/AC"
