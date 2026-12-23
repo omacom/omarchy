@@ -27,6 +27,13 @@ if [[ ! -f $limine_conf ]]; then
   sudo test -f "$limine_conf" || exit 0
 fi
 
+if sudo grep -Eqi '(bootmgfw\.efi|efi_chainload|chainload)' "$limine_conf" ||
+  sudo grep -E '^/[^/+]' "$limine_conf" | grep -Eviq '^/Omarchy([[:space:]]|$)' ||
+  sudo grep -E '^/\+' "$limine_conf" | grep -Eviq '^/\+Omarchy([[:space:]]|$)'; then
+  echo "Other OS entries detected in $limine_conf; leaving boot menu timeout and visibility unchanged"
+  exit 0
+fi
+
 set_timeout=""
 added_quiet=""
 if ! sudo grep -Eqi '^[[:space:]]*timeout:' "$limine_conf"; then
