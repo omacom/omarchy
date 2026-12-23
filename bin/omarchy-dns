@@ -152,15 +152,21 @@ split_dns_servers() {
 
 write_networkmanager_dns() {
   local servers="$1"
+  local searches="${2:-}"
+  local searches_line=""
+
+  if [[ -n $searches ]]; then
+    searches_line="searches=$searches"$'\n'
+  fi
 
   install -d -m 0755 "$(dirname "$NM_DNS_CONF")"
-  # omarchy:heredoc-expands paths=none -- $servers is a normalized, single-line
-  # DNS server list written as data, not a path or command; nothing user-writable
-  # is resolved or executed from the root-owned drop-in.
+  # omarchy:heredoc-expands paths=none -- $servers and $searches are normalized,
+  # single-line DNS values written as data, not paths or commands; nothing
+  # user-writable is resolved or executed from the root-owned drop-in.
   cat >"$NM_DNS_CONF" <<EOF
 # Managed by omarchy-dns. Remove this file or run omarchy dns DHCP to use DHCP DNS again.
 [global-dns]
-
+${searches_line}
 [global-dns-domain-*]
 servers=$servers
 EOF
