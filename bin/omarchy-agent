@@ -331,11 +331,9 @@ amp)
   fi
   ;;
 vibe)
-  # --yolo approves every tool call in the interactive session too. Vibe's
-  # --prompt is programmatic only (it exits after one turn), so a prompt goes
-  # to the clipboard below instead.
+  # --yolo approves every tool call in the interactive session too.
   command=(vibe --yolo)
-  prompt_via_clipboard="Mistral Vibe"
+  [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 *)
   echo "Unsupported default agent: $agent" >&2
