@@ -177,6 +177,11 @@ class WifiFastResumeTests(unittest.TestCase):
       mod.handle_resume(runner=disabled_runner, state_file=state)
       self.assertEqual(len(calls), 2)
 
+  def test_run_cmd_forces_c_locale(self):
+    res = mod.run_cmd(["python3", "-c", "import os; print(os.environ.get('LC_ALL', ''))"])
+    self.assertEqual(res.returncode, 0)
+    self.assertEqual(res.stdout.strip(), "C")
+
 
 if __name__ == "__main__":
   unittest.main()

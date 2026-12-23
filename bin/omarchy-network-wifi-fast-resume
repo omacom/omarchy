@@ -108,6 +108,7 @@ def update_cached_freqs(freq: int, state_file: Path | None = None) -> list[int]:
 
 
 def run_cmd(args: list[str], timeout: float = 2.0) -> subprocess.CompletedProcess[str]:
+  env = dict(os.environ, LC_ALL="C")
   try:
     return subprocess.run(
       args,
@@ -115,6 +116,7 @@ def run_cmd(args: list[str], timeout: float = 2.0) -> subprocess.CompletedProces
       text=True,
       timeout=timeout,
       check=False,
+      env=env,
     )
   except (OSError, subprocess.TimeoutExpired):
     return subprocess.CompletedProcess(args, 1, "", "")
