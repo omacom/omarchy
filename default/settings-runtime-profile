@@ -59,3 +59,9 @@
 #   Run /usr/bin/omarchy-network-wifi-powersave auto on power-supply change and
 #   Wi-Fi connect; decides at runtime from /sys/class/power_supply and the
 #   verified low-latency radio allowlist (inert on desktops and AC).
+# etc/NetworkManager/dispatcher.d/90-omarchy-wifi-fast-resume,
+# etc/systemd/system/omarchy-wifi-fast-resume.service,
+# etc/systemd/system/systemd-{suspend,hibernate,hybrid-sleep,suspend-then-hibernate}.service.d/20-omarchy-wifi-fast-resume.conf
+#   Cache recent Wi-Fi AP frequencies on connect and trigger a targeted
+#   wpa_supplicant scan after sleep; inert when wpa_supplicant is inactive,
+#   Wi-Fi is disabled, or no Wi-Fi frequencies have been cached.
