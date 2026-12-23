@@ -377,6 +377,41 @@ for bottom in (2400, 400):
     assert rc == 1 and "Cannot tell" in err, (bottom, args, rc, err)
 assert not any(c["cmd"] in ("act", "swipe") for c in calls), calls
 
+# ViewPager2 keeps its pages in an inner list, which turns whichever way the pager does.
+RECYCLER = "androidx.recyclerview.widget.RecyclerView"
+screens["now"] = tree([
+  node("2:1", -1, "android.widget.FrameLayout", [0, 0, 1080, 2400]),
+  node("2:2", 0, "androidx.viewpager.widget.ViewPager", [0, 300, 1080, 2400], flags=["scrollable"], id="com.example:id/pager"),
+  node("2:3", 1, RECYCLER, [0, 300, 1080, 2400], flags=["scrollable"]),
+  node("2:4", 2, "android.widget.LinearLayout", [0, 300, 1080, 2400]),
+  node("2:5", 3, RECYCLER, [0, 400, 1080, 2400], flags=["scrollable"], id="com.example:id/chat_list"),
+  node("2:6", 4, "android.widget.TextView", [0, 400, 1080, 600], text="Ann"),
+  node("2:7", 4, "android.widget.TextView", [0, 600, 1080, 800], text="Bo"),
+])
+del calls[:]
+rc, out, err = phone("scroll", "down", "--no-changes")
+assert rc == 0 and [c["key"] for c in calls if c["cmd"] == "act"] == ["2:5"], (err, calls)
+
+# Grid layouts report one class for both directions, so only a tall one is taken to run down.
+def grid(cls, bounds, columns):
+  cells = [node(f"2:{3 + i}", 1, "android.widget.TextView",
+                [bounds[0] + 360 * (i % columns), bounds[1] + 300 * (i // columns),
+                 bounds[0] + 360 * (i % columns + 1), bounds[1] + 300 * (i // columns + 1)],
+                text=f"cell {i}", flags=["clickable"]) for i in range(2 * columns)]
+  return tree([node("2:1", -1, "android.widget.FrameLayout", [0, 0, 1080, 2400]),
+               node("2:2", 0, cls, bounds, flags=["scrollable"], id="com.example:id/grid")] + cells)
+
+screens["now"] = grid("android.widget.GridView", [0, 800, 1080, 1400], 3)
+del calls[:]
+rc, out, err = phone("scroll", "down", "grid", "--no-changes")
+assert rc == 1 and "Cannot tell" in err, (rc, err)
+assert not any(c["cmd"] in ("act", "swipe") for c in calls), calls
+for cls in ("android.widget.GridView", "androidx.recyclerview.widget.StaggeredGridLayoutManager"):
+  screens["now"] = grid(cls, [0, 200, 1080, 2400], 2)
+  rc, out, err = phone("scroll", "down", "grid", "--no-changes")
+  assert rc == 0, (cls, err)
+screens["now"] = network
+
 # A list is found by its name even when a button shares it.
 screens["now"] = json.loads(json.dumps(network))
 screens["now"]["nodes"].append(node("2:40", 0, "android.widget.Button", [0, 100, 300, 190], text="Settings list", flags=["clickable"]))

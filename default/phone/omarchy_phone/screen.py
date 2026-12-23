@@ -127,11 +127,19 @@ def snapshot(tree: dict, state: dict) -> dict:
       return None
     if cls == "HorizontalScrollView":
       return "horizontal"
-    if cls in ("ScrollView", "NestedScrollView", "GridView", "ListView"):
+    if cls in ("ScrollView", "NestedScrollView", "ListView"):
+      return "vertical"
+    # Grid layouts report one class for both directions, but a tall one runs down the screen.
+    l, t, r, b = nodes[i]["bounds"]
+    if cls in ("GridView", "StaggeredGridLayoutManager") and (b - t) * 2 >= tree["height"]:
       return "vertical"
     # A carousel and a grid with one visible row can look identical at any height.
     bounds = (nodes[row]["bounds"] for row in children.get(i, []))
     boxes = [(l, t, r, b) for l, t, r, b in bounds if r > l and b > t]
+    # ViewPager2 keeps its pages in an inner list of their own, which turns like the pager.
+    parent = nodes[i]["parent"]
+    if len(boxes) < 2 and parent >= 0 and "ViewPager" in nodes[parent]["class"]:
+      return None
     if len(boxes) > 1:
       stacked = max(t for l, t, r, b in boxes) >= min(b for l, t, r, b in boxes)
       adjacent = max(l for l, t, r, b in boxes) >= min(r for l, t, r, b in boxes)
