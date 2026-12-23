@@ -56,6 +56,19 @@ output_path() {
   printf '%s/%s-%s.%s' "$dir" "$stem" "$resolution" "$format"
 }
 
+prompt_selection() {
+  local selected status
+  if selected=$("$@"); then
+    printf '%s' "$selected"
+  else
+    status=$?
+    if (( status == 1 )); then
+      return 130
+    fi
+    return "$status"
+  fi
+}
+
 transcode_picture() {
   local input="$1" format="$2" resolution="$3" output="$4"
   local resize
@@ -166,19 +179,19 @@ main() {
   search_path="${search_path:-$HOME/Pictures:$HOME/Videos}"
 
   if [[ -z $input ]]; then
-    input=$(omarchy-menu-file "$(omarchy-i18n transcode.pickInput)" "$search_path" "jpg jpeg png webp gif heic avif mp4 mov m4v mkv webm avi")
+    input=$(prompt_selection omarchy-menu-file "$(omarchy-i18n transcode.pickInput)" "$search_path" "jpg jpeg png webp gif heic avif mp4 mov m4v mkv webm avi")
   fi
 
-  [[ -n $input ]] || return 1
+  [[ -n $input ]] || return 130
   [[ -f $input ]] || { echo "File not found: $input" >&2; return 1; }
 
   type=$(media_type "$input")
 
   if [[ -z $format ]]; then
     if [[ $type == "picture" ]]; then
-      format=$(omarchy-menu-select "$(omarchy-i18n transcode.selectFormat)" jpg png)
+      format=$(prompt_selection omarchy-menu-select "$(omarchy-i18n transcode.selectFormat)" jpg png)
     else
-      format=$(omarchy-menu-select "$(omarchy-i18n transcode.selectFormat)" mp4 gif)
+      format=$(prompt_selection omarchy-menu-select "$(omarchy-i18n transcode.selectFormat)" mp4 gif)
     fi
   fi
 
@@ -191,14 +204,14 @@ main() {
 
   if [[ -z $resolution ]]; then
     if [[ $type == "picture" ]]; then
-      choice=$(omarchy-menu-select "$(omarchy-i18n transcode.selectResolution)" "$high" "$medium" "$low")
+      choice=$(prompt_selection omarchy-menu-select "$(omarchy-i18n transcode.selectResolution)" "$high" "$medium" "$low")
       case $choice in
         "$high") resolution=high ;;
         "$medium") resolution=medium ;;
         "$low") resolution=low ;;
       esac
     else
-      resolution=$(omarchy-menu-select "$(omarchy-i18n transcode.selectResolution)" 4k 1080p 720p)
+      resolution=$(prompt_selection omarchy-menu-select "$(omarchy-i18n transcode.selectResolution)" 4k 1080p 720p)
     fi
   fi
 

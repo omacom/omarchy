@@ -19,6 +19,7 @@ if [[ $args == *" is-enabled "* ]]; then
   case "$args" in
     *" gcr-ssh-agent.socket "*) state=$GCR_STATE ;;
     *" ssh-tpm-agent.socket "*) state=$TPM_STATE ;;
+    *" omarchy-ssh-agent.service "*) state=${NATIVE_AGENT_STATE:-disabled} ;;
     *" ssh-agent.socket "*) state=${SSH_AGENT_STATE:-disabled} ;;
     *" ssh-tpm-agent.service "*) state=${TPM_SERVICE_STATE:-static} ;;
     *) state=static ;;
@@ -63,6 +64,17 @@ auto enabled disabled "$test_dir/tpm"
 ! set_up || fail "--auto keeps gcr's agent for someone who set it up"
 pass "--auto keeps gcr's agent for someone who set it up"
 
+NATIVE_AGENT_STATE=enabled auto disabled disabled "$test_dir/tpm"
+! set_up || fail "--auto preserves the Omarchy OpenSSH agent selected during migration"
+pass "--auto preserves the Omarchy OpenSSH agent selected during migration"
+
+mkdir -p "$HOME/.config/environment.d"
+touch "$HOME/.config/environment.d/90-omarchy-ssh-agent.conf"
+auto disabled disabled "$test_dir/tpm"
+! set_up || fail "--auto preserves the Omarchy OpenSSH agent recorded in the session environment"
+rm "$HOME/.config/environment.d/90-omarchy-ssh-agent.conf"
+pass "--auto preserves the Omarchy OpenSSH agent recorded in the session environment"
+
 auto disabled disabled "$test_dir/no-tpm"
 ! set_up || fail "--auto sets up nothing without a TPM"
 pass "--auto sets up nothing without a TPM"
@@ -93,7 +105,7 @@ Host work
 # IdentityAgent /run/user/1000/gcr/ssh
 CONFIG
 cp "$HOME/dotfiles/ssh_config" "$test_dir/ssh_config.orig"
-ln -s "$HOME/dotfiles/ssh_config" "$HOME/.ssh/config"
+ln -sfn "$HOME/dotfiles/ssh_config" "$HOME/.ssh/config"
 PATH="$test_dir/bin:$PATH" GCR_STATE=enabled OMARCHY_TPM_DEVICE="$test_dir/tpm" \
   bash "$ROOT/bin/omarchy-security-ssh-agent" >/dev/null
 expected=$(sed 's#IdentityAgent ${XDG_RUNTIME_DIR}/gcr/ssh#IdentityAgent ${XDG_RUNTIME_DIR}/ssh-tpm-agent.sock#' "$test_dir/ssh_config.orig")
@@ -145,3 +157,38 @@ if PATH="$test_dir/bin:$PATH" OMARCHY_TPM_DEVICE="$test_dir/locked-tpm" \
   fail "the queued setup stays queued while the TPM can't be opened"
 fi
 pass "a TPM this session can't open leaves SSH as it is until the next login"
+
+# Disabling the service must remove only Omarchy's IdentityAgent override so
+# SSH_AUTH_SOCK can select the user's next agent. A symlinked config stays linked.
+mkdir -p "$HOME/.ssh" "$HOME/dotfiles"
+chmod u+w "$HOME/dotfiles/ssh_config" 2>/dev/null || true
+cat >"$HOME/dotfiles/ssh_config" <<'CONFIG'
+Host *
+  IdentityAgent ${XDG_RUNTIME_DIR}/omarchy-ssh-agent/ssh-agent # Omarchy agent
+  IdentityFile ~/.ssh/id_ed25519
+Host work
+  IdentityAgent "~/.1password/agent.sock"
+# IdentityAgent ${XDG_RUNTIME_DIR}/omarchy-ssh-agent/ssh-agent
+CONFIG
+ln -sfn "$HOME/dotfiles/ssh_config" "$HOME/.ssh/config"
+: >"$CALL_LOG"
+PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-remove-service-ssh-agent" >/dev/null
+grep -Fxq 'Host *' "$HOME/.ssh/config" || fail "disabling the agent keeps unrelated SSH config"
+grep -Fxq '  IdentityFile ~/.ssh/id_ed25519' "$HOME/.ssh/config" || fail "disabling the agent keeps unrelated SSH directives"
+grep -Fxq '  IdentityAgent "~/.1password/agent.sock"' "$HOME/.ssh/config" || fail "disabling the agent keeps other IdentityAgent directives"
+grep -Fxq '# IdentityAgent ${XDG_RUNTIME_DIR}/omarchy-ssh-agent/ssh-agent' "$HOME/.ssh/config" || fail "disabling the agent keeps commented examples"
+! grep -Fq 'IdentityAgent ${XDG_RUNTIME_DIR}/omarchy-ssh-agent/ssh-agent # Omarchy agent' "$HOME/.ssh/config" || fail "disabling the agent removes its live socket override"
+[[ -L $HOME/.ssh/config ]] || fail "disabling the agent keeps a symlinked ssh config linked"
+pass "disabling the agent removes only its IdentityAgent override"
+
+printf 'IdentityAgent ${XDG_RUNTIME_DIR}/omarchy-ssh-agent/ssh-agent\n' >"$test_dir/read-only-ssh-config"
+cp "$test_dir/read-only-ssh-config" "$test_dir/read-only-ssh-config.orig"
+ln -sfn "$test_dir/read-only-ssh-config" "$HOME/.ssh/config"
+chmod u-w "$test_dir/read-only-ssh-config"
+: >"$CALL_LOG"
+if PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-remove-service-ssh-agent" >/dev/null 2>&1; then
+  fail "disabling the agent refuses a read-only config with its socket override"
+fi
+! grep -q "disable --now omarchy-ssh-agent.service" "$CALL_LOG" || fail "a read-only config keeps the Omarchy agent running"
+cmp -s "$test_dir/read-only-ssh-config" "$test_dir/read-only-ssh-config.orig" || fail "a read-only config keeps its socket override unchanged"
+pass "a read-only SSH config leaves the agent running"

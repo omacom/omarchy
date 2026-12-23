@@ -130,18 +130,55 @@ for source, destination, legacy in package_defaults:
 
 # A user unit has to be on the machine before anything turns it on: shipped in
 # /usr/lib/systemd/user, or copied out of default/ by the command enabling it.
-def installs_first(text):
-  source = re.search(r'(\w+)="[^"\n]*default/systemd/user/', text)
-  held = rf"|\$\{{?{source[1]}\b" if source else ""
-  copy = re.search(rf"^[ \t]*(?:sudo[ \t]+)?(?:install|cp)\b[^\n]*(?:default/systemd/user/{held})", text, re.MULTILINE)
-  enable = text.find("systemctl --user enable")
-  return bool(copy) and (enable < 0 or copy.start() < enable)
+def unit_variables(text, unit):
+  assignments = {}
+  for match in re.finditer(r"^\s*([A-Za-z_]\w*)=(?:\"([^\"\n]*)\"|([^\s\n#]*))", text, re.MULTILINE):
+    assignments[match[1]] = match[2] if match[2] is not None else match[3]
+
+  def resolves_to_unit(name, seen):
+    if name in seen or name not in assignments:
+      return False
+    seen.add(name)
+    value = assignments[name]
+    if re.search(rf"(?<![\w.-]){re.escape(unit)}(?![\w.-])", value):
+      return True
+    return any(resolves_to_unit(reference, seen.copy()) for reference in re.findall(r"\$\{?([A-Za-z_]\w*)", value))
+
+  return {name for name in assignments if resolves_to_unit(name, set())}
+
+def unit_enable_offset(text, unit):
+  variables = unit_variables(text, unit)
+  offset = 0
+  for line in text.splitlines(keepends=True):
+    if "systemctl --user enable" not in line:
+      offset += len(line)
+      continue
+    direct = re.search(rf"(?<![\w.-]){re.escape(unit)}(?![\w.-])", line)
+    via_variable = any(re.search(rf"\$\{{?{re.escape(name)}\b", line) for name in variables)
+    if direct or via_variable:
+      return offset
+    offset += len(line)
+  return None
+
+def installs_first(text, unit):
+  enable = unit_enable_offset(text, unit)
+  if enable is None:
+    return False
+  variables = unit_variables(text, unit)
+  via_variable = "|".join(rf"\$\{{?{re.escape(name)}\b" for name in sorted(variables))
+  source = rf"default/systemd/user/{re.escape(unit)}"
+  if via_variable:
+    source += "|" + via_variable
+  copy = re.search(rf"^[ \t]*(?:sudo[ \t]+)?(?:install|cp)\b[^\n]*(?:{source})", text, re.MULTILINE)
+  return bool(copy) and copy.start() < enable
 
 named = 'unit="$OMARCHY_PATH/default/systemd/user/a.service"\n'
-if installs_first(named + "systemctl --user enable a.service\n"):
+if installs_first(named + "systemctl --user enable a.service\n", "a.service"):
   errors.append("unit check accepts a command that names a unit's source but never installs it")
-if installs_first(named + 'systemctl --user enable a.service\ninstall -Dm644 "$unit" "$target"\n'):
+if installs_first(named + 'systemctl --user enable a.service\ninstall -Dm644 "$unit" "$target"\n', "a.service"):
   errors.append("unit check accepts a command that installs a unit after enabling it")
+if installs_first(named + 'install -Dm644 "$unit" "$target"\nsystemctl --user enable ssh-tpm-agent.socket\n', "a.service"):
+  errors.append("unit check treats enabling a different unit as enabling the source unit")
 
 scripts = [path.read_text(errors="ignore") for folder in ("bin", "install", "migrations")
            for path in (root / folder).rglob("*") if path.is_file()]
@@ -149,9 +186,9 @@ for unit in sorted(path.name for path in (root / "default/systemd/user").glob("*
   if f"/usr/lib/systemd/user/{unit}" in pkgbuild:
     continue
   named = [text for text in scripts if unit in text]
-  if not any(installs_first(text) for text in named):
+  if not any(installs_first(text, unit) for text in named):
     errors.append(f"PKGBUILD does not ship default/systemd/user/{unit} and no command installs it")
-  elif any("systemctl --user enable" in text and not installs_first(text) for text in named):
+  elif any(unit_enable_offset(text, unit) is not None and not installs_first(text, unit) for text in named):
     errors.append(f"{unit} is enabled without being shipped by PKGBUILD or installed first")
 
 # Existing users have an absolute wants symlink to the old unit path, and the

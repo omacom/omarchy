@@ -21,7 +21,7 @@ const entries = [
     genericName: 'Calculator',
     comment: 'Perform arithmetic, scientific or financial calculations',
     keywords: ['calculation', 'arithmetic', 'scientific', 'financial'],
-    id: 'org.gnome.Calculator.desktop'
+    id: 'omacalc.desktop'
   },
   {
     name: 'OBS Studio',

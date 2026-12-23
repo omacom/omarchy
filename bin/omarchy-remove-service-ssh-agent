@@ -1,0 +1,52 @@
+#!/bin/bash
+
+# omarchy:summary=Disable the Omarchy OpenSSH agent and its environment override.
+
+# OpenSSH's IdentityAgent setting overrides SSH_AUTH_SOCK. Remove only the
+# directive written by Omarchy before stopping its socket, following symlinks
+# so dotfile-managed SSH configs continue to work.
+ssh_config="$HOME/.ssh/config"
+if [[ -f $ssh_config ]]; then
+  target=$(readlink -f "$ssh_config") || exit 1
+  staged=$(mktemp "$target.XXXXXX") || exit 1
+  sed -E '/^[[:space:]]*identityagent([[:space:]]*=[[:space:]]*|[[:space:]]+)"?\$\{XDG_RUNTIME_DIR\}\/omarchy-ssh-agent\/ssh-agent"?([[:space:]]*|[[:space:]]+#.*)$/Id' \
+    "$target" >"$staged"
+
+  if ! cmp -s "$target" "$staged"; then
+    if [[ ! -w $ssh_config ]]; then
+      rm -f -- "$staged"
+      echo "Make $ssh_config writable before disabling the SSH agent." >&2
+      exit 1
+    fi
+    chmod --reference="$target" "$staged"
+    mv -T -- "$staged" "$target" || exit 1
+  else
+    rm -f -- "$staged"
+  fi
+fi
+
+# Remove the file before disabling the unit so the environment generator stops
+# exporting the socket after the user manager reloads.
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+rm -f "$config_home/environment.d/90-omarchy-ssh-agent.conf" "$config_home/environment.d/90-gcr-ssh-agent.conf"
+systemctl --user disable --now omarchy-ssh-agent.service 2>/dev/null || true
+systemctl --user disable --now gcr-ssh-agent.socket 2>/dev/null || true
+systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
+
+# The environment exported these values to the user manager, which outlives the agent.
+manager_environment=$(systemctl --user show-environment)
+if grep -Fqx -e "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy-ssh-agent/ssh-agent" -e "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/gcr/ssh" <<<"$manager_environment"; then
+  systemctl --user unset-environment SSH_AUTH_SOCK
+dbus-update-activation-environment --systemd --unset=SSH_AUTH_SOCK 2>/dev/null || true
+fi
+
+if grep -Fqx "SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass" <<<"$manager_environment"; then
+  systemctl --user unset-environment SSH_ASKPASS
+  dbus-update-activation-environment --systemd --unset=SSH_ASKPASS 2>/dev/null || true
+fi
+if grep -Fqx "SSH_ASKPASS_REQUIRE=prefer" <<<"$manager_environment"; then
+  systemctl --user unset-environment SSH_ASKPASS_REQUIRE
+  dbus-update-activation-environment --systemd --unset=SSH_ASKPASS_REQUIRE 2>/dev/null || true
+fi
+echo ""
+echo "SSH agent has been disabled. Log out and back in for it to take full effect."

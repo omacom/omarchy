@@ -75,18 +75,16 @@ run_first_run_step() {
 
 run_first_run_step "enable user systemd units" \
   bash "$OMARCHY_PATH/install/user/first-run/enable-user-units.sh"
+run_first_run_step "configure the TPM SSH agent when available" \
+  omarchy-security-ssh-agent --auto
 # Finalization ran it too, maybe without a session; the platform finishes what
 # needs one here.
 run_first_run_step "run the platform's user setup" \
   omarchy-lifecycle-dispatch setup-user
-run_first_run_step "set up the TPM SSH agent" \
-  bash "$OMARCHY_PATH/install/user/first-run/ssh-agent.sh"
-run_first_run_step "set GNOME theme" \
-  bash "$OMARCHY_PATH/install/user/first-run/gnome-theme.sh"
-run_first_run_step "set GTK primary paste" \
-  bash "$OMARCHY_PATH/install/user/first-run/gtk-primary-paste.sh"
 run_first_run_step "hide GTK window buttons" \
   bash "$OMARCHY_PATH/install/user/first-run/gtk-window-buttons.sh"
+run_first_run_step "set GTK theme" \
+  omarchy-theme-set-gtk
 run_first_run_step "apply speaker tuning" \
   bash "$OMARCHY_PATH/install/user/first-run/audio-tuning.sh"
 run_first_run_step "apply camera tuning" \
