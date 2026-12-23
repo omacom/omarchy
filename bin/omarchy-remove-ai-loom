@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# omarchy:summary=Remove the loom desktop app, keeping its data
+
+set -e
+
+echo "Removing loom..."
+
+# loom writes its launcher entry and icons, and keeps its data, in XDG_DATA_HOME when
+# it's an absolute path, ~/.local/share otherwise.
+if [[ ${XDG_DATA_HOME:-} == /* ]]; then
+  data_home=$XDG_DATA_HOME
+else
+  data_home="$HOME/.local/share"
+fi
+
+# The program folder also holds the copies loom keeps beside itself while it
+# swaps in an update.
+rm -rf "$HOME/.local/share/loom-app"
+# loom writes its launcher entry and icon, and its tray's icons, at every start.
+rm -f \
+  "$data_home/applications/loom.desktop" \
+  "$data_home/icons/hicolor/256x256/apps/loom.png" \
+  "$data_home/icons/hicolor/64x64/apps/loom-symbolic.png" \
+  "$data_home/icons/hicolor/64x64/apps/loom-waiting-symbolic.png"
+update-desktop-database "$data_home/applications" &>/dev/null || true
+
+# loom's data folder can be a whole loom instance, with its people's chats, agents
+# and sealed secrets, so it stays. Installing loom again picks it up.
+echo ""
+echo "loom has been removed. Its data is still in $data_home/loom; delete that folder to remove it too."
