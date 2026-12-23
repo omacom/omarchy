@@ -572,6 +572,7 @@ printf '12000000\n' >"$usage_dir/power/BAT0/power_now"
 printf 'Mains\n' >"$usage_dir/power/AC/type"
 printf '0\n' >"$usage_dir/power/AC/online"
 printf 's2idle [deep]\n' >"$usage_dir/mem_sleep"
+printf '0\n' >"$usage_dir/suspend_stats/total_hw_sleep"
 printf '1000.00 0.00\n' >"$usage_dir/uptime"
 printf '1\n' >"$usage_dir/suspend_stats/success"
 printf 'ASUS\n' >"$usage_dir/dmi/sys_vendor"
@@ -581,6 +582,8 @@ printf 'Zenbook 14\n' >"$usage_dir/dmi/product_name"
 cat >"$usage_dir/bin/systemctl" <<STUB
 #!/bin/bash
 if [[ \$1 == "suspend" ]]; then
+  printf '[s2idle] deep\n' >"$usage_dir/mem_sleep"
+  printf '3420000000\n' >"$usage_dir/suspend_stats/total_hw_sleep"
   printf '4600.00 0.00\n' >"$usage_dir/uptime"
   printf '39750000\n' >"$usage_dir/power/BAT0/energy_now"
   printf '2\n' >"$usage_dir/suspend_stats/success"
@@ -602,6 +605,8 @@ usage_out=$(
   "$ROOT/bin/omarchy-battery-usage" --heavy-seconds 1 --light-seconds 1 --yes
 )
 
+grep -q 'Battery:.*Sleep mode: s2idle$' <<<"$usage_out" || fail "battery-usage reports a switch to s2idle during suspend" "$usage_out"
+grep -q 'Deep sleep.*S0ix 95%' <<<"$usage_out" || fail "battery-usage includes residency when suspend switched to s2idle" "$usage_out"
 grep -q 'Heavy load.*12.0 W.*4h 10m from full' <<<"$usage_out" || fail "battery-usage reports heavy load watts and full-battery runtime" "$usage_out"
 grep -q 'Light load.*12.0 W.*4h 10m from full' <<<"$usage_out" || fail "battery-usage reports light load watts and full-battery runtime" "$usage_out"
 grep -q 'Deep sleep.*0.25 W.*0.5%/h over 1h' <<<"$usage_out" || fail "battery-usage reports deep sleep wattage and drain rate" "$usage_out"
@@ -628,6 +633,7 @@ fi
 cat >"$usage_dir/bin/systemctl" <<STUB
 #!/bin/bash
 if [[ \$1 == "suspend" ]]; then
+  printf 's2idle [deep]\n' >"$usage_dir/mem_sleep"
   printf '8200.00 0.00\n' >"$usage_dir/uptime"
   printf '3\n' >"$usage_dir/suspend_stats/success"
   exit 0
@@ -636,6 +642,7 @@ exit 1
 STUB
 chmod +x "$usage_dir/bin/systemctl"
 zero_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
+grep -q 'Battery:.*Sleep mode: deep$' <<<"$zero_usage_out" || fail "battery-usage reports a switch back to deep" "$zero_usage_out"
 grep -q 'Deep sleep.*unmeasured' <<<"$zero_usage_out" || fail "battery-usage reports zero-delta sleep as unmeasured" "$zero_usage_out"
 
 # s2idle computes S0ix residency from total_hw_sleep delta across suspend.
