@@ -50,6 +50,7 @@ end
 -- read. It still has to leave a rule behind, or the console would open unplaced.
 assert(#rules > 0, "console is ruled even before a monitor can be read")
 assert(current().workspace == "special:qconsole")
+assert(current().layout == "master", "console pins master layout so dwindle ratio toggles cannot clamp it")
 
 -- Only an empty console is seeded: one created by moving a window onto it
 -- already has its app, and other workspaces are none of its business.
