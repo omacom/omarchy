@@ -292,6 +292,31 @@ function availableDevices(candidates, availability, current) {
   return list
 }
 
+function findSinkByName(nodes, name) {
+  var target = String(name || "")
+  if (target === "" || !nodes || !nodes.length) return null
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i]
+    if (n && n.isSink && !n.isStream && String(n.name || "") === target && n.audio)
+      return n
+  }
+  return null
+}
+
+function resolveVolumeSink(defaultSink, nodes, volumeSinkName) {
+  var target = String(volumeSinkName || "")
+  if (target === "") return defaultSink || null
+  if (defaultSink && String(defaultSink.name || "") === target) return defaultSink
+  return findSinkByName(nodes, target) || defaultSink || null
+}
+
+function isActiveSink(activeSink, node, volumeSinkName) {
+  if (!node) return false
+  if (activeSink) return activeSink.id === node.id
+  var target = String(volumeSinkName || "")
+  return target !== "" && String(node.name || "") === target
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isPlaybackStream: isPlaybackStream,
@@ -320,6 +345,9 @@ if (typeof module !== "undefined") {
     streamLabel: streamLabel,
     streamRepresentsPlayer: streamRepresentsPlayer,
     isUntypedSource: isUntypedSource,
-    availableDevices: availableDevices
+    availableDevices: availableDevices,
+    findSinkByName: findSinkByName,
+    resolveVolumeSink: resolveVolumeSink,
+    isActiveSink: isActiveSink
   }
 }
