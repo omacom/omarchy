@@ -715,7 +715,19 @@ end)
 -- reconcile once the teardown has returned.
 hl.on("monitor.removed", function(monitor)
   local name = monitor and monitor.name
+  if not name then
+    return
+  end
+
+  removal_token = removal_token + 1
+  local token = removal_token
+  pending_removals[name] = token
+
   hl.timer(function()
+    if pending_removals[name] ~= token then
+      return
+    end
+    pending_removals[name] = nil
     M.reconcile(nil, name)
   end, { type = "oneshot", timeout = 1 })
 end)
