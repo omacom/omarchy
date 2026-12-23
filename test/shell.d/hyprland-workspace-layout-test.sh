@@ -21,6 +21,14 @@ if [[ $1 == "activeworkspace" && -n $HYPRCTL_BROKEN ]]; then
   printf '{}\n'
 elif [[ $1 == "activeworkspace" ]]; then
   printf '{"id":%s,"tiledLayout":"%s"}\n' "${HYPRCTL_WS_ID:-3}" "${HYPRCTL_TILED_LAYOUT:-dwindle}"
+elif [[ $1 == "clients" ]]; then
+  if [[ -n $HYPRCTL_CLIENTS_FILE ]]; then
+    cat "$HYPRCTL_CLIENTS_FILE"
+  else
+    printf '[]\n'
+  fi
+elif [[ $1 == "activewindow" ]]; then
+  printf '{"address":"%s"}\n' "${HYPRCTL_ACTIVE_ADDRESS:-0x0}"
 else
   printf '%s\n' "$*" >>"$HYPRCTL_LOG"
 
@@ -586,6 +594,43 @@ grep -Fxq 'dispatch hl.dsp.layout("cyclenext")' "$log_file" ||
 dispatched_after 'dispatch hl.dsp.layout("cyclenext")' 'dispatch hl.dsp.window.bring_to_top()' ||
   fail "the raise follows the reported-monocle cycle" "$(cat "$log_file")"
 pass "window cycling uses the layout cycle when Hyprland reports monocle"
+
+# The layout cycle visits tiled windows only, so with a floating window on
+# the workspace the cycle walks every window on it instead: forwards from
+# the last tiled window reaches the floating one, and wraps from it back
+# to the first tiled window (and the reverse going backwards).
+clients_file="$tmpdir/clients-floating.json"
+cat >"$clients_file" <<'EOF'
+[
+  {"address":"0xc","pid":103,"floating":false,"workspace":{"id":3}},
+  {"address":"0xa","pid":101,"floating":false,"workspace":{"id":3}},
+  {"address":"0xd","pid":104,"floating":true,"workspace":{"id":3}},
+  {"address":"0xb","pid":102,"floating":false,"workspace":{"id":3}},
+  {"address":"0xe","pid":105,"floating":true,"workspace":{"id":4}}
+]
+EOF
+: >"$log_file"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xc
+grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xd" })' "$log_file" ||
+  fail "a monocle workspace with a floating window cycles onto it" "$(cat "$log_file")"
+dispatched_after 'dispatch hl.dsp.focus({ window = "address:0xd" })' 'dispatch hl.dsp.window.bring_to_top()' ||
+  fail "the raise follows the cycle onto the floating window" "$(cat "$log_file")"
+: >"$log_file"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xd
+grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xa" })' "$log_file" ||
+  fail "cycling forwards from the floating window wraps to the first tiled window" "$(cat "$log_file")"
+: >"$log_file"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xd back
+grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xc" })' "$log_file" ||
+  fail "cycling back from the floating window reaches the last tiled window" "$(cat "$log_file")"
+if grep -Fxq 'dispatch hl.dsp.window.bring_to_top()' "$log_file"; then
+  fail "cycling back onto a tiled window does not raise" "$(cat "$log_file")"
+fi
+: >"$log_file"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xa back
+grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xd" })' "$log_file" ||
+  fail "cycling back from the first window wraps to the floating window, not another workspace" "$(cat "$log_file")"
+pass "window cycling includes floating windows in a monocle workspace"
 
 : >"$log_file"
 cycle_window HYPRCTL_TILED_LAYOUT=dwindle
