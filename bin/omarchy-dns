@@ -299,9 +299,11 @@ fi
 
 require_root "$provider"
 
+dns_searches=$(collect_connection_dns_searches)
+
 case "$provider" in
 Cloudflare)
-  write_networkmanager_dns "1.1.1.1,1.0.0.1,2606:4700:4700::1111,2606:4700:4700::1001"
+  write_networkmanager_dns "1.1.1.1,1.0.0.1,2606:4700:4700::1111,2606:4700:4700::1001" "$dns_searches"
   set_connection_dns "1.1.1.1 1.0.0.1" "2606:4700:4700::1111 2606:4700:4700::1001"
   tee /etc/systemd/resolved.conf >/dev/null <<'EOF'
 [Resolve]
@@ -312,7 +314,7 @@ EOF
   ;;
 
 Google)
-  write_networkmanager_dns "8.8.8.8,8.8.4.4,2001:4860:4860::8888,2001:4860:4860::8844"
+  write_networkmanager_dns "8.8.8.8,8.8.4.4,2001:4860:4860::8888,2001:4860:4860::8844" "$dns_searches"
   set_connection_dns "8.8.8.8 8.8.4.4" "2001:4860:4860::8888 2001:4860:4860::8844"
   tee /etc/systemd/resolved.conf >/dev/null <<'EOF'
 [Resolve]
@@ -325,7 +327,7 @@ EOF
 AliDNS)
   # Alibaba's resolver, which mainland China reaches where foreign ones are
   # blocked or slow, with Tencent's DNSPod rather than Quad9 to fall back to.
-  write_networkmanager_dns "223.5.5.5,223.6.6.6,2400:3200::1,2400:3200:baba::1"
+  write_networkmanager_dns "223.5.5.5,223.6.6.6,2400:3200::1,2400:3200:baba::1" "$dns_searches"
   set_connection_dns "223.5.5.5 223.6.6.6" "2400:3200::1 2400:3200:baba::1"
   tee /etc/systemd/resolved.conf >/dev/null <<'EOF'
 [Resolve]
@@ -357,7 +359,7 @@ Custom)
   fi
 
   split_dns_servers "$dns_servers"
-  write_networkmanager_dns "$dns_servers"
+  write_networkmanager_dns "$dns_servers" "$dns_searches"
   set_connection_dns "$ipv4_dns" "$ipv6_dns"
   # omarchy:heredoc-expands paths=none -- $dns_servers is a normalized,
   # single-line DNS server list; the //,/ turns its comma separators into the
