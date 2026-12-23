@@ -109,4 +109,11 @@ if [ -e "$run/awake" ]; then
   done <"$run/awake"
   rm -f "$run/awake"
 fi
+if [ -r "$run/tty1.stty" ]; then
+  if [ -c /dev/tty1 ] && command -v stty >/dev/null 2>&1; then
+    saved_tty1=$(cat "$run/tty1.stty" 2>/dev/null)
+    [ -n "$saved_tty1" ] && stty "$saved_tty1" </dev/tty1 2>/dev/null || true
+  fi
+  rm -f "$run/tty1.stty"
+fi
 exit 0
