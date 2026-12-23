@@ -3,6 +3,21 @@
 # omarchy:summary=Remove Hex dictation
 # omarchy:requires-sudo=true
 
+if (( $# > 0 )); then
+  case "$1" in
+  -h | --help | help)
+    echo "Usage: omarchy-remove-dictation-hex"
+    echo
+    echo "Remove Hex dictation"
+    exit 0
+    ;;
+  *)
+    echo "omarchy-remove-dictation-hex: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  esac
+fi
+
 set -e
 
 echo "Removing Hex dictation..."

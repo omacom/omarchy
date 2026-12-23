@@ -3,6 +3,21 @@
 # omarchy:summary=Remove Phone and scrcpy
 # omarchy:requires-sudo=true
 
+if (( $# > 0 )); then
+  case "$1" in
+  -h | --help | help)
+    echo "Usage: omarchy-remove-phone"
+    echo
+    echo "Remove Phone and scrcpy"
+    exit 0
+    ;;
+  *)
+    echo "omarchy-remove-phone: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  esac
+fi
+
 set -e
 
 applications="$HOME/.local/share/applications"

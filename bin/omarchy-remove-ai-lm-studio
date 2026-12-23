@@ -3,6 +3,21 @@
 # omarchy:summary=Remove LM Studio along with its configuration and every model it downloaded.
 # omarchy:requires-sudo=true
 
+if (( $# > 0 )); then
+  case "$1" in
+  -h | --help | help)
+    echo "Usage: omarchy-remove-ai-lm-studio"
+    echo
+    echo "Remove LM Studio along with its configuration and every model it downloaded."
+    exit 0
+    ;;
+  *)
+    echo "omarchy-remove-ai-lm-studio: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  esac
+fi
+
 set -e
 
 echo "Removing LM Studio..."

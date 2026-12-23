@@ -3,6 +3,21 @@
 # omarchy:summary=Remove Superwhisper dictation and its desktop integration
 # omarchy:requires-sudo=true
 
+if (( $# > 0 )); then
+  case "$1" in
+  -h | --help | help)
+    echo "Usage: omarchy-remove-dictation-superwhisper"
+    echo
+    echo "Remove Superwhisper dictation and its desktop integration"
+    exit 0
+    ;;
+  *)
+    echo "omarchy-remove-dictation-superwhisper: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  esac
+fi
+
 set -e
 
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"

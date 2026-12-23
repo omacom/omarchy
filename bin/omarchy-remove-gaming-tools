@@ -3,6 +3,21 @@
 # omarchy:summary=Remove gaming performance tools (MangoHud, Gamescope, GameMode).
 # omarchy:requires-sudo=true
 
+if (( $# > 0 )); then
+  case "$1" in
+  -h | --help | help)
+    echo "Usage: omarchy-remove-gaming-tools"
+    echo
+    echo "Remove gaming performance tools (MangoHud, Gamescope, GameMode)."
+    exit 0
+    ;;
+  *)
+    echo "omarchy-remove-gaming-tools: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  esac
+fi
+
 set -e
 
 echo "Removing gaming performance tools..."
