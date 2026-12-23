@@ -103,4 +103,19 @@ assertDeepEqual(
   [userObsSvg],
   'scan preserves user/theme OBS Studio SVG override over system PNG'
 )
+
+const homeIconsObsSvg = path.join(home, '.icons/hicolor/scalable/apps/com.obsproject.Studio.svg')
+fs.mkdirSync(path.dirname(homeIconsObsSvg), { recursive: true })
+fs.writeFileSync(homeIconsObsSvg, '')
+const homeIconsResult = spawnSync('bash', ['-c', command], {
+  encoding: 'utf8',
+  env: { ...process.env, HOME: home, XDG_DATA_DIRS: `${local}:${system}`, PATH: `${stubDir}:${process.env.PATH}`, FIND_CALLS: calls, PIXMAPS: pixmaps }
+})
+assertEqual(homeIconsResult.status, 0, 'icon scan completes with ~/.icons OBS override')
+const homeIconsLines = homeIconsResult.stdout.trim().split('\n')
+assertDeepEqual(
+  homeIconsLines.filter(value => path.basename(value).startsWith('com.obsproject.Studio.')),
+  [homeIconsObsSvg],
+  'scan preserves ~/.icons OBS Studio SVG override over system PNG'
+)
 JS
