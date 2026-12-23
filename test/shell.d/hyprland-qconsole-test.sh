@@ -81,6 +81,7 @@ local final = current()
 assert(final.gaps_out.top == 0, "the console stays flush with the top, the way a drop-down arrives")
 assert(final.gaps_out.left == final.gaps_out.right, "the panel is centered")
 assert(final.no_border == true, "the console drops the active window border")
+assert(final.layout == "master", "the console keeps master layout after refitting")
 
 -- A monitor that cannot be read must not wipe the last good rule.
 local before = current().gaps_out.bottom
