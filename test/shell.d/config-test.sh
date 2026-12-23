@@ -36,8 +36,22 @@ commit_error=$(HOME="$empty_home" OMARCHY_PATH="$ROOT" bash -c 'source "$OMARCHY
 pass "shell config writes leave an empty shell.json alone"
 position=$(HOME="$empty_home" OMARCHY_PATH="$ROOT" omarchy-bar position 2>&1) && [[ $position == "top" ]] ||
   fail "bar settings still read the defaults while shell.json is empty" "$position"
-rm -rf "$empty_home"
 pass "bar settings still read the defaults while shell.json is empty"
+
+printf '{"version":1,"plugins":[{"id":"acme.custom"}]}\n' >"$empty_home/.config/omarchy/shell.json"
+commit_status=0
+commit_error=$(HOME="$empty_home" OMARCHY_PATH="$ROOT" bash -c '
+  source "$OMARCHY_PATH/bin/omarchy-shell-config"
+  mktemp() {
+    : >"$CONFIG_FILE"
+    command mktemp "$@"
+  }
+  commit "."
+' 2>&1 >/dev/null) || commit_status=$?
+(( commit_status != 0 )) && [[ -f $empty_home/.config/omarchy/shell.json && ! -s $empty_home/.config/omarchy/shell.json ]] ||
+  fail "shell config writes refuse a file truncated during the write" "$commit_error"
+rm -rf "$empty_home"
+pass "shell config writes refuse a file truncated during the write"
 
 ROOT="$ROOT" python3 <<'PY'
 import json
