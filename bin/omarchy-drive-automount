@@ -143,6 +143,17 @@ scan_mtp_volumes() {
   done
 }
 
+watch_mtp_volumes() {
+  command -v gio >/dev/null 2>&1 || return 0
+
+  local line
+  setpriv --pdeathsig TERM gio mount -m 2>/dev/null | while IFS= read -r line; do
+    if [[ $line == "Volume added:"* ]]; then
+      scan_mtp_volumes
+    fi
+  done
+}
+
 # Subscribe before scanning so drives plugged in during startup are never missed.
 coproc MONITOR {
   setpriv --pdeathsig TERM gdbus monitor --system \
@@ -153,7 +164,15 @@ coproc MONITOR {
 # subscription is active before enumerating existing devices.
 IFS= read -r _ <&"${MONITOR[0]}" || exit 0
 
+mtp_watcher_pid=""
+if command -v gio >/dev/null 2>&1; then
+  watch_mtp_volumes &
+  mtp_watcher_pid=$!
+  trap '[[ -n $mtp_watcher_pid ]] && kill "$mtp_watcher_pid" 2>/dev/null || true' EXIT
+fi
+
 scan_existing
+scan_mtp_volumes
 
 while IFS= read -r line <&"${MONITOR[0]}"; do
   if [[ $line =~ InterfacesAdded\ \(objectpath\ \'(/org/freedesktop/UDisks2/block_devices/[^\']+)\' ]]; then
