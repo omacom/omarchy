@@ -13,3 +13,7 @@ cat >"$config_file" <<'EOF'
 [pause]
 occupied_workspace = true
 EOF
+
+if command -v owe >/dev/null 2>&1 && systemctl --user is-active --quiet owed.service; then
+  owe reload-config >/dev/null 2>&1 || true
+fi
