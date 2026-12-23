@@ -59,12 +59,15 @@ fi
 const qml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
 const body = qml.split('  function iconIndexScanCommand() {')[1].split('\n  function indexIconLine(')[0].replace(/\n  }\s*$/, '')
 const command = new Function(body)()
-const result = spawnSync('bash', ['-c', command], {
-  encoding: 'utf8',
-  env: { ...process.env, HOME: home, XDG_DATA_DIRS: `${local}:${system}`, PATH: `${stubDir}:${process.env.PATH}`, FIND_CALLS: calls, PIXMAPS: pixmaps }
-})
-assertEqual(result.status, 0, 'icon scan completes')
-const lines = result.stdout.trim().split('\n')
+function scanIcons() {
+  const result = spawnSync('bash', ['-c', command], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home, XDG_DATA_DIRS: `${local}:${system}`, PATH: `${stubDir}:${process.env.PATH}`, FIND_CALLS: calls, PIXMAPS: pixmaps }
+  })
+  assertEqual(result.status, 0, 'icon scan completes')
+  return result.stdout.trim().split('\n')
+}
+const lines = scanIcons()
 const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'pngonly', 'name with spaces', 'application-x-executable', 'com.obsproject.Studio', 'fallback']
 assertEqual(lines.length, expectedUnique.length, 'scan emits one winning entry per app/device icon and application-x-executable while excluding action and other mimetype icons')
 const firstPng = lines.findIndex(value => value.endsWith('.png'))
@@ -89,33 +92,14 @@ const roots = fs.readFileSync(calls, 'utf8').trim().split('\n')
 assertEqual(new Set(roots).size, 5, 'scan visits all icon roots and pixmaps')
 assertEqual(roots.length, 5, 'scan visits each root only once')
 
-const userObsSvg = path.join(home, '.local/share/icons/hicolor/scalable/apps/com.obsproject.Studio.svg')
-fs.mkdirSync(path.dirname(userObsSvg), { recursive: true })
-fs.writeFileSync(userObsSvg, '')
-const overrideResult = spawnSync('bash', ['-c', command], {
-  encoding: 'utf8',
-  env: { ...process.env, HOME: home, XDG_DATA_DIRS: `${local}:${system}`, PATH: `${stubDir}:${process.env.PATH}`, FIND_CALLS: calls, PIXMAPS: pixmaps }
-})
-assertEqual(overrideResult.status, 0, 'icon scan completes with user OBS override')
-const overrideLines = overrideResult.stdout.trim().split('\n')
-assertDeepEqual(
-  overrideLines.filter(value => path.basename(value).startsWith('com.obsproject.Studio.')),
-  [userObsSvg],
-  'scan preserves user/theme OBS Studio SVG override over system PNG'
-)
-
-const homeIconsObsSvg = path.join(home, '.icons/hicolor/scalable/apps/com.obsproject.Studio.svg')
-fs.mkdirSync(path.dirname(homeIconsObsSvg), { recursive: true })
-fs.writeFileSync(homeIconsObsSvg, '')
-const homeIconsResult = spawnSync('bash', ['-c', command], {
-  encoding: 'utf8',
-  env: { ...process.env, HOME: home, XDG_DATA_DIRS: `${local}:${system}`, PATH: `${stubDir}:${process.env.PATH}`, FIND_CALLS: calls, PIXMAPS: pixmaps }
-})
-assertEqual(homeIconsResult.status, 0, 'icon scan completes with ~/.icons OBS override')
-const homeIconsLines = homeIconsResult.stdout.trim().split('\n')
-assertDeepEqual(
-  homeIconsLines.filter(value => path.basename(value).startsWith('com.obsproject.Studio.')),
-  [homeIconsObsSvg],
-  'scan preserves ~/.icons OBS Studio SVG override over system PNG'
-)
+for (const iconRoot of ['.local/share/icons', '.icons']) {
+  const override = path.join(home, iconRoot, 'hicolor/scalable/apps/com.obsproject.Studio.svg')
+  fs.mkdirSync(path.dirname(override), { recursive: true })
+  fs.writeFileSync(override, '')
+  assertDeepEqual(
+    scanIcons().filter(value => path.basename(value).startsWith('com.obsproject.Studio.')),
+    [override],
+    `scan preserves the OBS Studio SVG under ${iconRoot} over the system PNG`
+  )
+}
 JS
