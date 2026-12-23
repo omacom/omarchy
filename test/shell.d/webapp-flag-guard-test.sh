@@ -30,14 +30,44 @@ cat >"$stub_bin/setsid" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >>"${DISPATCH:?}"
 STUB
+# Only reached when no browser resolves; the message, not the notification, is
+# what the assertions read.
+cat >"$stub_bin/omarchy-notification-send" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+cat >"$stub_bin/omarchy-i18n" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$1"
+STUB
 chmod +x "$stub_bin"/*
+
+# The launcher reads the browser's Exec= from the XDG data dirs, so give it a
+# fixture of its own. Without one the test would depend on what this machine
+# has installed: with no Chromium-based browser the launcher exits before the
+# forwarding assertions can see anything, and every refusal below would pass
+# for the missing browser rather than for the switch.
+xdg_dir="$test_dir/xdg"
+mkdir -p "$xdg_dir/applications"
+cat >"$xdg_dir/applications/chromium.desktop" <<'ENTRY'
+[Desktop Entry]
+Name=Chromium
+Exec=/fake/bin/chromium %U
+Type=Application
+ENTRY
+
+# A machine with no Chromium-based browser at all.
+empty_xdg="$test_dir/xdg-empty"
+mkdir -p "$empty_xdg/applications"
 
 dispatch="$test_dir/dispatch"
 
 launch() {
   rm -f "$dispatch"
   : >"$dispatch"
-  DISPATCH="$dispatch" PATH="$stub_bin:$PATH" bash "$launcher" "$@" 2>"$test_dir/err" && return 0
+  DISPATCH="$dispatch" PATH="$stub_bin:$PATH" \
+    XDG_DATA_HOME="${XDG_ROOT:-$xdg_dir}" XDG_DATA_DIRS="${XDG_ROOT:-$xdg_dir}" \
+    bash "$launcher" "$@" 2>"$test_dir/err" && return 0
   return 1
 }
 
@@ -73,6 +103,33 @@ launch https://example.com " --window-size=800,600" ||
 grep -qF -- " --window-size=800,600" "$dispatch" ||
   fail "launcher forwards an unrelated argument byte-for-byte" "$(cat "$dispatch")"
 pass "launcher forwards unrelated arguments unchanged"
+
+# What was forwarded reached the browser the fixture resolved, so the
+# assertions above are about this test's launcher, not this machine's.
+grep -qF -- "/fake/bin/chromium" "$dispatch" ||
+  fail "launcher dispatches to the browser resolved from the XDG data dirs" "$(cat "$dispatch")"
+pass "launcher dispatches to the browser resolved from the XDG data dirs"
+
+# The guard reads only the arguments, so it runs before the browser is
+# resolved. On a machine with no Chromium-based browser a session-wide switch
+# is still refused, and refused for itself rather than for the missing browser.
+XDG_ROOT="$empty_xdg"
+if launch https://example.com --ignore-certificate-errors; then
+  fail "launcher refuses a session-wide switch with no browser installed" "$(cat "$dispatch")"
+fi
+grep -q "refusing" "$test_dir/err" ||
+  fail "launcher refuses for the switch, not for the missing browser" "$(cat "$test_dir/err")"
+pass "launcher refuses a session-wide switch before it looks for a browser"
+
+# The missing-browser path itself is unchanged: an ordinary launch there still
+# says a web app needs a Chromium-based browser.
+if launch https://example.com; then
+  fail "launcher reports a missing browser" "$(cat "$dispatch")"
+fi
+grep -q "need a Chromium-based browser" "$test_dir/err" ||
+  fail "launcher keeps its missing-browser message" "$(cat "$test_dir/err")"
+pass "launcher keeps its missing-browser message"
+unset XDG_ROOT
 
 # --- the migration repairs only the entry it inspected ---
 
