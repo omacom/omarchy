@@ -177,6 +177,7 @@ BarWidget {
   function refresh() {
     root.modeCache = ({})
     root.modeGeneration++
+    root.syncHyprland()
     readMode()
   }
 
