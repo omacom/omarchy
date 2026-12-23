@@ -69,11 +69,14 @@ stale() {
   (( age >= ttl ))
 }
 
-# Remove cached previews whose <slug>/<commit> is no longer present in the refreshed catalog.
+# Remove cached previews whose <slug>/<commit> the catalog about to replace the
+# cached one no longer has. An open browser may still be showing the old one, so
+# a preview goes a day after its commit was superseded: its time is reset then.
 prune_previews() {
   local catalog_path="$1"
+  local old_catalog="$2"
   local previews_root="$CACHE_DIR/previews"
-  local keep_file dir slug base commit
+  local keep_file dir slug base commit file
 
   [[ -d $previews_root ]] || return 0
   keep_file=$(mktemp "$CACHE_DIR/.keep.XXXXXX") || return 0
@@ -81,6 +84,14 @@ prune_previews() {
     "$catalog_path" >"$keep_file" 2>/dev/null; then
     rm -f "$keep_file"
     return 0
+  fi
+
+  local -A superseded=()
+  if [[ -f $old_catalog ]]; then
+    while IFS=$'\t' read -r slug commit; do
+      [[ -n $slug && -n $commit ]] && superseded["$slug:$commit"]=1
+    done < <(jq -r '.themes[] | select((.slug | type == "string") and (.commit | type == "string")) | "\(.slug)\t\(.commit)"' \
+      "$old_catalog" 2>/dev/null)
   fi
 
   local -A keep=()
@@ -96,7 +107,12 @@ prune_previews() {
       [[ -e $file ]] || continue
       base=${file##*/}
       commit=${base%-*.webp}
-      [[ -n ${keep["$slug:$commit"]:-} ]] || rm -f "$file"
+      [[ -z ${keep["$slug:$commit"]:-} ]] || continue
+      if [[ -n ${superseded["$slug:$commit"]:-} ]]; then
+        touch "$file"
+      elif stale "$file" 86400; then
+        rm -f "$file"
+      fi
     done
     rmdir "$dir" 2>/dev/null || true
   done
@@ -129,16 +145,16 @@ fetch_catalog() {
         return 0
       fi
       if [[ $code == "200" ]] && jq -e '.themes | arrays and (length > 0)' "$tmp" >/dev/null 2>&1; then
+        [[ $name == "catalog.json" ]] && prune_previews "$tmp" "$file"
         mv -f "$tmp" "$file"
         [[ -s $etag_tmp ]] && mv -f "$etag_tmp" "$etag_file" || rm -f "$etag_tmp"
-        [[ $name == "catalog.json" ]] && prune_previews "$file"
         return 0
       fi
     fi
   elif curl --silent --compressed --location --fail --max-redirs 3 --max-time 45 --output "$tmp" "$CATALOG_URL/v1/$name" &&
     jq -e '.themes | arrays and (length > 0)' "$tmp" >/dev/null 2>&1; then
+    [[ $name == "catalog.json" ]] && prune_previews "$tmp" "$file"
     mv -f "$tmp" "$file"
-    [[ $name == "catalog.json" ]] && prune_previews "$file"
     return 0
   fi
 

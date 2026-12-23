@@ -179,3 +179,29 @@ assert_equal "each preview is reported as it lands, and only whole ones" "$lande
 pass "a download that broke off is not kept"
 assert_equal "and nothing half-done is left behind" \
   "$(find "$http_cache" -name '*.tmp' -o -name '.curl.*')" ""
+
+# --- previews of a commit the catalog has moved on from ----------------------
+
+# A release check can bring in a new catalog under an open browser, which still
+# shows the old one's previews: they outlive it by a day.
+old_cdn="$MARKETPLACE_TMP/moving"
+mkdir -p "$old_cdn/v1"
+moving_catalog() {
+  printf '{"themes":[{"slug":"good","commit":"%s"}]}' "$1" >"$old_cdn/v1/catalog.json"
+  XDG_CACHE_HOME="$MARKETPLACE_TMP/moving-cache" OMARCHY_THEME_CATALOG_URL="file://$old_cdn" \
+    omarchy-theme-catalog --full --refresh >/dev/null
+}
+next=$(printf '2%.0s' {1..40})
+moving_catalog "$sha"
+kept="$MARKETPLACE_TMP/moving-cache/omarchy/theme-catalog/previews/good"
+mkdir -p "$kept"
+touch -d '9 days ago' "$kept/$sha-480.webp" "$kept/$next-480.webp"
+moving_catalog "$next"
+[[ -e $kept/$sha-480.webp ]] || fail "a preview outlives the catalog that replaced it"
+pass "a preview outlives the catalog that replaced it"
+touch -d '2 days ago' "$kept/$sha-480.webp"
+moving_catalog "$next"
+[[ ! -e $kept/$sha-480.webp ]] || fail "and is removed a day later"
+pass "and is removed a day later"
+[[ -e $kept/$next-480.webp ]] || fail "a listed preview is kept however old it is"
+pass "a listed preview is kept however old it is"
