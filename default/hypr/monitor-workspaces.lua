@@ -522,6 +522,41 @@ function M.move_window(slot, follow)
   end, "o.workspaces.move_window(" .. slot .. (follow == false and ", false" or "") .. ")")
 end
 
+-- Step focus to an adjacent slot within the focused monitor's block.
+function M.focus_step(delta, monitor_name)
+  return action(function()
+    local monitor = target_monitor(monitor_name)
+    if not monitor then
+      return
+    end
+
+    if not monitor.focused then
+      hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    end
+
+    local slot = step_slot(monitor, delta)
+    local id = M.workspace_id(monitor, slot)
+    reclaim(monitor, id)
+    hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+  end, "o.workspaces.focus_step(" .. delta .. (monitor_name and ", " .. literal(monitor_name) or "") .. ")")
+end
+
+-- Move the active window to an adjacent slot within the focused monitor's block.
+function M.move_window_step(delta, follow)
+  return action(function()
+    local window = hl.get_active_window()
+    local monitor = hl.get_active_monitor()
+    if not window or not monitor then
+      return
+    end
+
+    local slot = step_slot(monitor, delta)
+    local id = M.workspace_id(monitor, slot)
+    reclaim(monitor, id)
+    hl.dispatch(hl.dsp.window.move({ workspace = tostring(id), follow = follow ~= false, window = "address:" .. window.address }))
+  end, "o.workspaces.move_window_step(" .. delta .. (follow == false and ", false" or "") .. ")")
+end
+
 -- Move the active workspace to the monitor in a direction, where it joins that
 -- monitor's block, under the same number when it is free. With all ten taken it
 -- keeps its number and stays a guest until its own monitor wants it back.
