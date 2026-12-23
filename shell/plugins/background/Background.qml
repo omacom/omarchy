@@ -52,6 +52,7 @@ Item {
   property string pendingColorsRaw: ""
   property string pendingShellRaw: ""
   property real revealProgress: 1
+  readonly property bool handoffReady: ready && sizeQueue.indexOf(displayedBackground) === -1
   readonly property bool ready: {
     if (isVideo(displayedBackground)) return true
     if (backgrounds.instances.length === 0) return false
@@ -195,7 +196,7 @@ Item {
 
     // After a reveal the incoming frame covers base until base has drawn the
     // new still. Another reveal now would empty every layer, so it waits.
-    if (finishingTransition && !ready && !isVideo(path)) {
+    if (finishingTransition && !handoffReady && !isVideo(path)) {
       if (anyBackgroundFailed()) {
         replaceFailedBase(finalPath)
         return
@@ -302,7 +303,7 @@ Item {
   // background on every screen. Ending it when the first screen is ready
   // left a larger screen, still decoding, black for a moment.
   function maybeFinishTransition() {
-    if (!finishingTransition || !ready) return
+    if (!finishingTransition || !handoffReady) return
     incomingBackground = ""
     oldBackground = ""
     preparedBackground = ""
@@ -328,7 +329,7 @@ Item {
     else recoverBackground(path)
   }
 
-  onReadyChanged: maybeFinishTransition()
+  onHandoffReadyChanged: Qt.callLater(root.maybeFinishTransition)
 
   function prepareBackground(path) {
     path = String(path || "").trim()
@@ -339,8 +340,9 @@ Item {
     preparedBackgroundTimer.restart()
   }
 
-  function requestNativeSize(path) {
-    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || nativeSizes[path] !== undefined || sizeQueue.indexOf(path) !== -1) return
+  function requestNativeSize(path, refresh) {
+    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || sizeQueue.indexOf(path) !== -1) return
+    if (!refresh && nativeSizes[path] !== undefined) return
     sizeQueue = sizeQueue.concat([path])
     probeNextSize()
   }
@@ -515,6 +517,7 @@ Item {
         // Dropped first, so the hidden outgoing frame does not decode again
         // once it stops sharing base's cache entry.
         root.oldBackground = ""
+        if (nextDisplayed === root.displayedBackground) root.requestNativeSize(nextDisplayed, true)
         root.consumePendingReload(nextDisplayed)
         root.displayedBackground = nextDisplayed
         root.finishingTransition = true

@@ -352,6 +352,7 @@ const transCtx = {
   lastTransitionPath: '',
   failedBackground: '',
   pendingReloadPaths: {},
+  sizeQueue: [],
   queuedTransition: null,
   finishingTransition: false,
   ready: true,
@@ -378,7 +379,9 @@ Object.defineProperty(transCtx, 'incomingBackground', {
   }
 })
 transCtx.root = transCtx
+const handoffReady = backgroundQml.match(/readonly property bool handoffReady: ([^\n]+)/)?.[1] || 'ready'
 require('vm').runInNewContext(`${consumePendingReloadFn}\n${recoverFn}\n${transitionFn}\n${anyFailedFn}\n${maybeFinishFn}\n${replaceFailedBaseFn}\n${baseFailedFn}`, transCtx)
+require('vm').runInNewContext(`Object.defineProperty(root, 'handoffReady', { get() { return ${handoffReady} } })`, transCtx)
 
 transCtx.transitionBackground('', '/wall/b.webp', '/wall/b.webp', false, false)
 assertEqual(observedRevealProgress[0], 0, 'revealProgress resets to 0 before incomingBackground is assigned')
@@ -409,6 +412,31 @@ transCtx.maybeFinishTransition()
 assertEqual(transCtx.queuedTransition, null, 'maybeFinishTransition consumes queuedTransition once base is ready')
 assertEqual(transCtx.incomingBackground, '/wall/c.webp', 'queued transition starts once base has presented the previous still')
 assertEqual(transCtx.oldBackground, '/wall/b.webp', 'queued transition uses the settled still as oldBackground')
+
+// A same-path handoff keeps its cover while it refreshes the existing dimensions.
+const finishReveal = backgroundQml.match(/id: revealAnimation[\s\S]*?onFinished: \{([\s\S]*?)\n    \}/)[1]
+const requestNativeSize = backgroundQml.match(/function requestNativeSize\([^)]*\) \{[\s\S]*?\n  \}/)[0]
+Object.assign(transCtx, {
+  displayedBackground: '/wall/c.webp',
+  nativeSizes: { '/wall/c.webp': { width: 1920, height: 1080, signature: 'old' } },
+  Qt: { callLater: fn => fn() },
+  probeNextSize() {}
+})
+require('vm').runInNewContext(`${requestNativeSize}\nfunction finishReveal() {${finishReveal}}`, transCtx)
+transCtx.finishReveal()
+assertEqual(transCtx.sizeQueue[0], '/wall/c.webp', 'same-path handoff refreshes the wallpaper metadata')
+assertEqual(transCtx.nativeSizes['/wall/c.webp'].width, 1920, 'the existing decode size remains usable while probing')
+assertEqual(transCtx.incomingBackground, '/wall/c.webp', 'the handoff keeps the incoming frame until re-probed')
+transCtx.transitionBackground('', '/wall/d.webp', '/wall/d.webp', false, false)
+assertEqual(transCtx.queuedTransition.path, '/wall/d.webp', 'a switch waits for the same-path probe before replacing the cover')
+transCtx.sizeQueue = ['/wall/d.webp']
+transCtx.maybeFinishTransition()
+assertEqual(transCtx.incomingBackground, '/wall/d.webp', 'the waiting switch starts once the probe finishes')
+// The other cases below exercise transition state without a size probe.
+transCtx.sizeQueue = []
+transCtx.queuedTransition = null
+transCtx.incomingBackground = '/wall/c.webp'
+transCtx.requestNativeSize = () => {}
 
 // A base that fails with a switch queued takes the queued still under the
 // incoming frame, which stays as the cover.
