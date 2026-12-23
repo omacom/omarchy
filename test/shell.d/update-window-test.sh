@@ -10,22 +10,29 @@ const U = requireFromRoot('shell/plugins/update/UpdateModel.js')
 const feedAll = (chunks) => chunks.reduce((s, c) => U.feed(s, c), U.create())
 const view = (s) => JSON.stringify({ step: s.step, packages: s.packages, tools: s.tools, ask: s.ask, exit: s.exit, errors: s.errors, reboot: s.reboot })
 
+// What omarchy update says comes from the catalog its scripts read, which the
+// window hands the model: a heading as it prints one, or a notice with its holes filled.
+const cli = JSON.parse(require('fs').readFileSync(path.join(root, 'default/i18n/en/cli.json'), 'utf8'))
+U.localize(cli)
+const heading = (key) => `\x1b[32m\r\n${cli[key]}\x1b[0m\r\n`
+const said = (key, ...args) => args.reduce((text, arg, i) => text.replace(`%${i + 1}`, arg), cli[key])
+
 // A transcript in the shape omarchy update -y prints: colour codes, OSC 3008
 // bookkeeping, pacman redrawing its progress lines with \r, and the markers.
 const bar = (name, i, n) => [0, 40, 100].map((p) => `(${String(i).padStart(String(n).length)}/${n}) upgrading ${name.padEnd(30)} [${'#'.repeat(p / 10).padEnd(10, '-')}] ${String(p).padStart(3)}%`).join('\r')
 const names = ['claude-code', 'google-chrome', 'ttf-jetbrains-mono-nerd-basic', 'spotifast-bin']
 const parts = [
-  '\x1b[32m\r\nPrune package cache\x1b[0m\r\nIdentifying face...\r\n',
-  '\x1b]3008;start=abc;user=u;hostname=h\x1b\\\x1b[32m\r\nUpdate system packages\x1b[0m\r\n:: Retrieving packages...\r\n',
+  heading('update.pruneCache') + 'Identifying face...\r\n',
+  '\x1b]3008;start=abc;user=u;hostname=h\x1b\\' + heading('update.systemPackages') + ':: Retrieving packages...\r\n',
   ' Total ( 0/4)   0.0   B  0.00   B/s 00:00 [--------]   0%\r Total ( 2/4)  12.3 MiB  23.0 MiB/s 00:02 [###-----]  40%\r Total ( 4/4)  40.1 MiB  22.9 MiB/s 00:00 [########] 100%\r\n',
   ':: Processing package changes...\r\n',
   ...names.slice(0, 3).map((n, i) => bar(n, i + 1, 3) + '\r\n'),
   ':: Running post-transaction hooks...\r\n(1/2) Arming ConditionNeedsUpdate...\r\n\x1b]3008;end=abc\x1b\\',
-  '\x1b[32m\r\nOrphan system packages\x1b[0m\r\n  libfoo\r\n\r\n\x1b[32m\r\nRemoving orphan system packages\x1b[0m\r\n',
-  '\x1b[32m\r\nRestarting shell\x1b[0m\r\nAll plugins have been reloaded\r\n',
-  '\x1b[32m\r\nUpdate mise tools\x1b[0m\r\nUpgraded 2 tools:\r\n  claude 2.1.296 → 2.1.299\r\n  pi 1.1.0 → 1.2.0\r\n',
-  '\x1b[32m\r\nUpdate AUR packages\x1b[0m\r\n==>\x1b(B Making package: spotifast-bin 0.13.1-1 (Wed)\x1b(B\r\n', bar(names[3], 1, 1) + '\r\n',
-  '\r\nLinux kernel has been updated. Reboot? Run omarchy-system reboot when ready.\r\n\x1b]5150;exit;0\x07'
+  heading('update.orphans') + '  libfoo\r\n\r\n' + heading('update.removingOrphans'),
+  heading('update.restartingShell') + 'All plugins have been reloaded\r\n',
+  heading('update.mise') + 'Upgraded 2 tools:\r\n  claude 2.1.296 → 2.1.299\r\n  pi 1.1.0 → 1.2.0\r\n',
+  heading('update.aur') + '==>\x1b(B Making package: spotifast-bin 0.13.1-1 (Wed)\x1b(B\r\n', bar(names[3], 1, 1) + '\r\n',
+  '\r\n' + said('update.rebootLater', cli['update.kernelReboot'], 'omarchy-system reboot') + '\r\n\x1b]5150;exit;0\x07'
 ]
 const transcript = parts.join('')
 
@@ -41,10 +48,10 @@ assertEqual(JSON.stringify(Object.keys(whole.packages)), JSON.stringify(names), 
 assert(names.every((n) => whole.packages[n] === 'done'), 'every package ends done')
 assertEqual(whole.tools.map((t) => t.name).join(','), 'claude,pi', 'mise upgrades become developer tools')
 assertEqual([whole.step, whole.exit, whole.errors.length].join(','), 'apps,0,0', 'a clean run ends in apps with exit 0')
-assertEqual(whole.reboot, 'Linux kernel has been updated. Reboot?', 'the unattended reboot notice becomes a restart offer')
+assertEqual(whole.reboot, cli['update.kernelReboot'], 'the unattended reboot notice becomes a restart offer')
 assertEqual(U.progress(whole), 1, 'a finished update is all the way there')
 // The heading omarchy-update-keyring prints today; the step was renamed upstream once already.
-assertEqual(U.feed(U.create(), '\x1b[32m\nUpdate signing keys\x1b[0m\n').activity, 'keyring', 'the signing keys heading is noticed')
+assertEqual(U.feed(U.create(), heading('update.signingKeys')).activity, 'keyring', 'the signing keys heading is noticed')
 let last = 0
 for (const [i, part] of parts.entries()) {
   const p = U.progress(feedAll(parts.slice(0, i + 1)))
@@ -61,14 +68,14 @@ assertEqual(s.ask, null, 'half a marker is held back')
 
 // A read can end on the first byte of an OSC sequence's ESC \ ending. The
 // sequence is held back whole, so its bookkeeping never shows as transcript text.
-const cut = feedAll(['\x1b]3008;start=abc;user=u;hostname=h\x1b', '\\\x1b[32m\r\nUpdate system packages\x1b[0m\r\n'])
-assertEqual(cut.lines.concat([cut.tail]).join('|').replace(/\|+$/, ''), 'Update system packages', 'a marker ending cut after its escape leaves no bookkeeping in the transcript')
+const cut = feedAll(['\x1b]3008;start=abc;user=u;hostname=h\x1b', '\\' + heading('update.systemPackages')])
+assertEqual(cut.lines.concat([cut.tail]).join('|').replace(/\|+$/, ''), cli['update.systemPackages'], 'a marker ending cut after its escape leaves no bookkeeping in the transcript')
 assertEqual(cut.step, 'packages', 'the heading after a split marker ending still moves the step along')
 U.feed(s, 'word\x07')
 assertEqual(s.ask && s.ask.kind, 'password', 'the sudo prompt marker asks for the password')
 U.feed(s, '\nSorry, try again.\n\x1b]5150;password\x07')
 assert(s.ask.retry, 'a second password prompt after a failure is a retry')
-U.feed(s, '\n\x1b[32m\nUpdate system packages\x1b[0m\n')
+U.feed(s, '\n' + heading('update.systemPackages'))
 assertEqual([s.ask, s.step].join(','), ',packages', 'output after a question answers it')
 
 U.feed(s, ':: Proceed with installation? [Y/n] ')
@@ -115,7 +122,7 @@ assertEqual(s.errors.length, 1, 'a plugin that could not be updated is an error'
 // omarchy update goes on when mise or the AUR fails and still exits 0; the
 // notice it prints instead is the hiccup the window reports.
 s = U.create()
-U.feed(s, "\x1b[33m\nSome AUR packages could not be updated. Review the errors above and run 'omarchy update aur pkgs' to retry.\x1b[0m\n\x1b]5150;exit;0\x07")
+U.feed(s, '\x1b[33m\n' + said('update.aurFailed', "'omarchy update aur pkgs'") + '\x1b[0m\n\x1b]5150;exit;0\x07')
 assertEqual([s.exit, s.errors.length].join(','), '0,1', 'a failed optional update is an error even when the run exits 0')
 
 // omarchy update prints its headings through omarchy-i18n, so a session in
@@ -126,9 +133,9 @@ U.feed(s, '\x1b[32m\nSystempakete aktualisieren\x1b[0m\n\x1b[32m\nMigration (170
 assertEqual(s.step, 'configure', 'translated headings move the steps along')
 U.feed(s, 'Führe omarchy-system reboot aus, wenn bereit: Der Kernel wurde aktualisiert.\n')
 assertEqual(s.reboot, 'Der Kernel wurde aktualisiert.', 'the translated reboot notice still gives its reason, wherever the translation puts it')
-U.localize(null)
-U.feed(s, '\x1b[32m\nUpdate AUR packages\x1b[0m\n')
-assertEqual(s.step, 'apps', 'without a catalog the English headings match')
+U.localize(cli)
+U.feed(s, heading('update.aur'))
+assertEqual(s.step, 'apps', 'the session catalog put back, its headings match again')
 JS
 
 # The gum stand-in turns confirm into a marker and reads the answer back.
