@@ -457,6 +457,13 @@ ShellRoot {
     registry.setEnabled("local.bar", false)
     root.assertTrue(root.config.bar.id === undefined, "disabling a cloned built-in bar restores it")
 
+    registry.setEnabled("local.bar", true)
+    registry.setEnabled("third.bar", true)
+    root.assertEqual(root.config.bar.previousId, "local.bar", "selecting another bar saves the replaced bar as previousId")
+    registry.setEnabled("third.bar", false)
+    root.assertEqual(root.config.bar.id, "local.bar", "disabling the active bar restores previousId when still installed")
+    root.assertTrue(root.config.bar.previousId === undefined, "restoring previousId clears it")
+
     root.config = {
       version: 1,
       bar: { layout: { left: [], center: [{ id: "third.widget", size: 4 }], right: [] } },
