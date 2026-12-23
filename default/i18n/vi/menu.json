@@ -1529,7 +1529,7 @@
     "description": "Dừng agent SSH của gcr để SSH dùng agent bạn tự thiết lập"
   },
   "appearance.voice-effect": {
-    "label": "Hiệu ứng giọng nói"
+    "label": "Hiệu ứng Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Dải sóng hài"
@@ -1538,7 +1538,7 @@
     "label": "Hào quang nhật thực"
   },
   "setup.default.voice": {
-    "label": "Giọng nói",
+    "label": "Omavoice",
     "title": "Giọng mặc định"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Bộ não Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Cài đặt giọng nói"
+    "label": "Cài đặt Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Tinh chỉnh RAM",

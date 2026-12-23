@@ -1529,7 +1529,7 @@
     "description": "Спри SSH агента на gcr, за да използва SSH агент, настроен от теб"
   },
   "appearance.voice-effect": {
-    "label": "Гласов ефект"
+    "label": "Ефект на Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Хармонични ленти"
@@ -1538,7 +1538,7 @@
     "label": "Ореол на затъмнение"
   },
   "setup.default.voice": {
-    "label": "Глас",
+    "label": "Omavoice",
     "title": "Глас по подразбиране"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Гласов мозък"
+    "label": "Мозък на Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Инсталирай глас"
+    "label": "Инсталиране на Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Настройка на RAM",

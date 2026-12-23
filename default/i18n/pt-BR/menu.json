@@ -1529,7 +1529,7 @@
     "description": "Parar o agente SSH do gcr, para o SSH usar um configurado por você"
   },
   "appearance.voice-effect": {
-    "label": "Efeito de voz"
+    "label": "Efeito Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Fitas harmônicas"
@@ -1538,7 +1538,7 @@
     "label": "Halo de eclipse"
   },
   "setup.default.voice": {
-    "label": "Voz",
+    "label": "Omavoice",
     "title": "Voz padrão"
   },
   "setup.default.voice.woman": {
@@ -1548,13 +1548,13 @@
     "label": "Homem"
   },
   "setup.default.voice.install": {
-    "label": "Instalar Voz"
+    "label": "Instalar Omavoice"
   },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Cérebro de Voz"
+    "label": "Cérebro do Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Ajuste de RAM",

@@ -1529,7 +1529,7 @@
     "description": "Oprește agentul SSH gcr, ca SSH să folosească unul configurat de tine"
   },
   "appearance.voice-effect": {
-    "label": "Efect vocal"
+    "label": "Efect Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Panglici armonice"
@@ -1538,7 +1538,7 @@
     "label": "Halo de eclipsă"
   },
   "setup.default.voice": {
-    "label": "Voce",
+    "label": "Omavoice",
     "title": "Voce implicită"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1551,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Creier vocal"
+    "label": "Creier Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Instalează vocea"
+    "label": "Instalează Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Reglare RAM",
