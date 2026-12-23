@@ -65,6 +65,9 @@ def contrast(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
+# Stock palettes intentionally keep dark_foreground dimmer than primary text
+# and accents (1.7:1-2.8:1), so only primary foreground and core colors are
+# held to hard contrast floors here.
 CONTRAST_CHECKS = [
     ("foreground", 7),
     ("accent", 3),
