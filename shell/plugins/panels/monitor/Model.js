@@ -26,25 +26,23 @@ function cleanScale(scale, width, height) {
   if (!isFinite(requested) || !isFinite(modeWidth) || !isFinite(modeHeight)
       || requested <= 0 || modeWidth <= 0 || modeHeight <= 0) return ""
 
-  var divisor = gcd(Math.round(modeWidth * 120), Math.round(modeHeight * 120))
-  var scaleUnits = Math.round(requested * 120)
-  if (scaleUnits < 1) scaleUnits = 1
-  if (scaleUnits > divisor) scaleUnits = divisor
-  if (divisor % scaleUnits !== 0) {
-    var bestUnits = scaleUnits
-    for (var delta = 1; delta <= divisor; delta++) {
-      var lower = scaleUnits - delta
-      var upper = scaleUnits + delta
-      if (lower >= 1 && divisor % lower === 0) {
-        bestUnits = lower
-        break
-      }
-      if (upper <= divisor && divisor % upper === 0) {
-        bestUnits = upper
-        break
-      }
-    }
-    scaleUnits = bestUnits
+  var scaledWidth = Math.round(modeWidth * 120)
+  var scaledHeight = Math.round(modeHeight * 120)
+  if (scaledWidth <= 0 || scaledHeight <= 0) return ""
+
+  var divisor = gcd(scaledWidth, scaledHeight)
+  var target = requested * 120
+  var scaleUnits
+  if (target <= 1) {
+    scaleUnits = 1
+  } else if (target >= divisor) {
+    scaleUnits = divisor
+  } else {
+    var lower = Math.floor(target)
+    var upper = Math.ceil(target)
+    while (lower > 1 && divisor % lower !== 0) lower--
+    while (upper < divisor && divisor % upper !== 0) upper++
+    scaleUnits = (target - lower <= upper - target + 1e-9) ? lower : upper
   }
   return normalizeScale(scaleUnits / 120)
 }

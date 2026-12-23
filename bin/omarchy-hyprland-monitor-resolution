@@ -16,16 +16,17 @@ clean_scale() {
     function gcd(a, b, t) { while (b) { t = a % b; a = b; b = t } return a }
     BEGIN {
       g = gcd(width * 120, height * 120)
-      k = int(scale * 120 + 0.5)
-      if (k < 1) k = 1
-      if (k > g) k = g
-      if (g % k != 0) {
-        for (d = 1; d <= g; d++) {
-          lo = k - d
-          hi = k + d
-          if (lo >= 1 && g % lo == 0) { k = lo; break }
-          if (hi <= g && g % hi == 0) { k = hi; break }
-        }
+      target = scale * 120
+      if (target <= 1) {
+        k = 1
+      } else if (target >= g) {
+        k = g
+      } else {
+        lo = int(target)
+        hi = (lo == target ? lo : lo + 1)
+        while (lo > 1 && g % lo != 0) lo--
+        while (hi < g && g % hi != 0) hi++
+        k = (target - lo <= hi - target + 1e-9 ? lo : hi)
       }
       printf "%g\n", k / 120
     }'

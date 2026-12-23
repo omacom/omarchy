@@ -157,6 +157,14 @@ grep -F 'scale = 2.4' "$eval_out" >/dev/null || fail "monitor scaling snaps 2.5x
 [[ $(setting eDP-1) == "||2.4" ]] || fail "monitor scaling saves 2.4x on 3072x1920" "actual: $(setting eDP-1)"
 pass "monitor scaling snaps 2.5x preset to 2.4x on 3072x1920"
 
+# Distance is measured from the unrounded scale rather than a pre-rounded 1/120
+# step: on 2560x1440, 3.67 is closer to 4 (0.33) than 10/3 (0.3367).
+fresh
+OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_MONITOR_WIDTH=2560 OMARCHY_TEST_MONITOR_HEIGHT=1440 run_scaling 3.67
+grep -F 'scale = 4' "$eval_out" >/dev/null || fail "monitor scaling snaps from unrounded scale distance" "actual: $(<"$eval_out")"
+[[ $(setting eDP-1) == "||4" ]] || fail "monitor scaling saves closer divisor from unrounded scale" "actual: $(setting eDP-1)"
+pass "monitor scaling snaps from unrounded scale distance"
+
 fresh
 OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITOR_HEIGHT=800 run_scaling 3.2
 grep -F 'scale = 3.2' "$eval_out" >/dev/null || fail "monitor scaling accepts displayed approximate values"
