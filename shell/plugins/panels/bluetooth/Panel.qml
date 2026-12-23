@@ -629,12 +629,23 @@ Panel {
     function onDiscoveringChanged() {
       if (!root.adapter.discovering) {
         root.owesDiscoveryStop = false
-      } else if (root.owesDiscoveryStop
-                 && (root.discoveryStoppedForSession
-                     || (root.connectedBluetoothAudio && !root.forcedDiscovery))) {
-        // Catch a StartDiscovery confirmation that arrives after protection
-        // or the explicit stop was requested.
-        root.adapter.discovering = false
+      } else if (root.owesDiscoveryStop) {
+        var sibling = !root.opened ? root.openSibling() : null
+        if (sibling) {
+          sibling.owesDiscoveryStop = true
+          root.owesDiscoveryStop = false
+          if (!sibling.discoveryStoppedForSession
+              && (!sibling.connectedBluetoothAudio || sibling.forcedDiscovery))
+            return
+          root.adapter.discovering = false
+          return
+        }
+        if (root.discoveryStoppedForSession
+            || (root.connectedBluetoothAudio && !root.forcedDiscovery)) {
+          // Catch a StartDiscovery confirmation that arrives after protection
+          // or the explicit stop was requested.
+          root.adapter.discovering = false
+        }
       }
     }
     function onEnabledChanged() {
