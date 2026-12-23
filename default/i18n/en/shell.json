@@ -747,7 +747,7 @@
   "themeBrowser.detailMotion": "Intros and loops",
   "themeBrowser.detailStyle": "Style",
   "themeBrowser.detailWallpapers": "Wallpapers",
-  "themeBrowser.emptyHint": "Esc clears the search and filters",
+  "themeBrowser.emptyHint": "%1 clears the search and filters",
   "themeBrowser.filterAll": "All",
   "themeBrowser.filterBookmarks": "Bookmarks",
   "themeBrowser.filterDark": "Dark",

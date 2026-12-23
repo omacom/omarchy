@@ -635,6 +635,19 @@ function movedIndex(index, count, delta, wrap) {
   return next
 }
 
+// A name put into a sentence keeps its own direction and leaves the sentence's
+// alone, so one written left to right does not turn a right-to-left line around.
+function isolate(text) {
+  var plain = String(text === undefined || text === null ? "" : text).replace(/[\u202a-\u202e\u2066-\u2069]/g, "")
+  return "\u2068" + plain + "\u2069"
+}
+
+// Some digits write zero as a dot, and beside them " · " reads as one more. The
+// two there are both belong to the Arabic script, which has its own comma.
+function factSeparator(zeroDigit) {
+  return zeroDigit === "\u0660" || zeroDigit === "\u06f0" ? "\u060c " : " · "
+}
+
 function humanBytes(bytes, fmt) {
   var number = typeof fmt === "function" ? fmt : function(v, decimals) { return decimals ? v.toFixed(decimals) : String(v) }
   if (!bytes) return ""
@@ -824,6 +837,8 @@ if (typeof module !== "undefined") {
     passes: passes,
     filterThemes: filterThemes,
     movedIndex: movedIndex,
-    humanBytes: humanBytes
+    humanBytes: humanBytes,
+    isolate: isolate,
+    factSeparator: factSeparator
   }
 }

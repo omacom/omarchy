@@ -157,7 +157,7 @@ Item {
     }
     var first = result.items[0]
     var body = result.items.length === 1
-      ? I18n.t("themeBrowser.newRelease").arg(first.artist).arg(first.name)
+      ? I18n.t("themeBrowser.newRelease").arg(ThemeCatalog.isolate(first.artist)).arg(ThemeCatalog.isolate(first.name))
       : I18n.tn("themeBrowser.newReleases", result.items.length).arg(I18n.formatNumber(result.items.length))
     notifyProc.batch = result
     // A click opens the marketplace on the artists followed.
@@ -481,7 +481,7 @@ Item {
     root.refresh(payload.refresh === true)
     if (root.libraryDamaged) {
       root.libraryDamaged = false
-      root.showStatus(I18n.t("themeBrowser.libraryDamaged").arg("~/.config/theme-marketplace/theme-marketplace.json.damaged"))
+      root.showStatus(I18n.t("themeBrowser.libraryDamaged").arg(ThemeCatalog.isolate("~/.config/theme-marketplace/theme-marketplace.json.damaged")))
     }
     Qt.callLater(function() { searchInput.forceActiveFocus() })
   }
@@ -803,16 +803,18 @@ Item {
     return Qt.locale(I18n.formatLocale).toString(date, I18n.t("themeBrowser.dateFormat"))
   }
 
+  readonly property string factSeparator: ThemeCatalog.factSeparator(I18n.zeroDigit)
+
   // Label/value pairs for the facts under the actions.
   function detailRows(theme) {
     var style = theme.mode === "light" ? I18n.t("themeBrowser.filterLight") : I18n.t("themeBrowser.filterDark")
-    if (theme.hue) style += " · " + ThemeCatalog.hueLabel(theme.hue, I18n.t)
+    if (theme.hue) style += root.factSeparator + ThemeCatalog.hueLabel(theme.hue, I18n.t)
 
     var wallpapers = I18n.t("themeBrowser.none")
     if (theme.backgroundCount > 0) {
       wallpapers = I18n.tn("themeBrowser.wallpaperCount", theme.backgroundCount).arg(I18n.formatNumber(theme.backgroundCount))
-        + " · " + ThemeCatalog.humanBytes(theme.backgroundBytes, I18n.formatNumber)
-        + (theme.hasVideo ? " · " + I18n.t("themeBrowser.video") : "")
+        + root.factSeparator + ThemeCatalog.humanBytes(theme.backgroundBytes, I18n.formatNumber)
+        + (theme.hasVideo ? root.factSeparator + I18n.t("themeBrowser.video") : "")
     }
 
     var rows = [
@@ -828,7 +830,7 @@ Item {
     if (theme.loopCount > 0)
       motion.push(I18n.tn("themeBrowser.loopCount", theme.loopCount).arg(I18n.formatNumber(theme.loopCount)))
     if (motion.length > 0)
-      rows.push({ label: I18n.t("themeBrowser.detailMotion"), value: motion.join(" · ") })
+      rows.push({ label: I18n.t("themeBrowser.detailMotion"), value: motion.join(root.factSeparator) })
 
     rows.push({ label: I18n.t("themeBrowser.detailLicense"), value: theme.license || I18n.t("themeBrowser.licenseNotStated") })
     rows.push({ label: I18n.t("themeBrowser.detailListed"), value: root.listedDate(theme.addedAt) || "—" })
@@ -1098,18 +1100,18 @@ Item {
     localProc.running = true
 
     if (exitCode === 0) {
-      if (kind === "install") root.showStatus(I18n.t("themeBrowser.installedStatus").arg(title))
-      else if (kind === "update") root.showStatus(I18n.t("themeBrowser.updatedStatus").arg(title))
+      if (kind === "install") root.showStatus(I18n.t("themeBrowser.installedStatus").arg(ThemeCatalog.isolate(title)))
+      else if (kind === "update") root.showStatus(I18n.t("themeBrowser.updatedStatus").arg(ThemeCatalog.isolate(title)))
       else if (kind === "updateAll") root.showStatus(I18n.t("themeBrowser.updateAllStatus"))
       return
     }
 
     var base
-    if (kind === "install") base = I18n.t("themeBrowser.installFailed").arg(title)
-    else if (kind === "update") base = I18n.t("themeBrowser.updateFailed").arg(title)
+    if (kind === "install") base = I18n.t("themeBrowser.installFailed").arg(ThemeCatalog.isolate(title))
+    else if (kind === "update") base = I18n.t("themeBrowser.updateFailed").arg(ThemeCatalog.isolate(title))
     else if (kind === "updateAll") base = I18n.t("themeBrowser.updateAllFailed")
-    else if (kind === "use") base = I18n.t("themeBrowser.useFailed").arg(title)
-    else base = I18n.t("themeBrowser.removeFailed").arg(title)
+    else if (kind === "use") base = I18n.t("themeBrowser.useFailed").arg(ThemeCatalog.isolate(title))
+    else base = I18n.t("themeBrowser.removeFailed").arg(ThemeCatalog.isolate(title))
     root.showStatus(reason ? base + " · " + reason : base)
   }
 
@@ -1447,7 +1449,11 @@ Item {
 
             Rectangle {
               visible: root.filters.search !== ""
-              x: searchInput.x + Math.min(searchInput.contentWidth, searchInput.width) + 1
+              // Where the typing goes on: past the last letter, on whichever side
+              // the text puts that.
+              readonly property bool leftward: searchInput.length > 0
+                && searchInput.cursorRectangle.x < searchInput.positionToRectangle(searchInput.length - 1).x
+              x: searchInput.x + Math.max(0, Math.min(searchInput.cursorRectangle.x, searchInput.width)) + (leftward ? -width : 1)
               anchors.verticalCenter: parent.verticalCenter
               width: Math.max(1, Style.space(2))
               height: Style.font.subtitle + Style.spacing.xs
@@ -1963,7 +1969,7 @@ Item {
                   && !(root.updatesView && root.outdatedNames.length === 0)
                 text: root.filters.bookmarks && !root.library.bookmarks.length ? I18n.t("themeBrowser.noBookmarksHint").arg("Ctrl+D")
                   : root.filters.following && !root.library.following.length ? I18n.t("themeBrowser.noFollowingHint").arg("Ctrl+F")
-                  : I18n.t("themeBrowser.emptyHint")
+                  : I18n.t("themeBrowser.emptyHint").arg(ThemeCatalog.isolate("Esc"))
                 color: root.foreground
                 opacity: 0.55
                 font.family: root.fontFamily
@@ -2124,7 +2130,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth, artistRow.width
                       - (followChip.visible ? followChip.width + Style.spacing.lg : 0))
-                    text: root.current && root.current.artist ? I18n.t("themeBrowser.byArtist").arg(root.current.artist) : ""
+                    text: root.current && root.current.artist ? I18n.t("themeBrowser.byArtist").arg(ThemeCatalog.isolate(root.current.artist)) : ""
                     color: artistMouse.containsMouse ? root.accent : root.foreground
                     opacity: artistMouse.containsMouse ? 1 : 0.6
                     font.family: root.fontFamily
@@ -2156,7 +2162,7 @@ Item {
                     height: Style.font.bodySmall + Style.spacing.sm * 2 + Style.spacing.xs
                     active: root.isFollowed(root.current)
                     label: active ? I18n.t("themeBrowser.following") : I18n.t("themeBrowser.follow")
-                    tip: (active ? I18n.t("themeBrowser.tipUnfollow") : I18n.t("themeBrowser.tipFollow")).arg(root.current ? root.current.artist : "").arg("Ctrl+F")
+                    tip: (active ? I18n.t("themeBrowser.tipUnfollow") : I18n.t("themeBrowser.tipFollow")).arg(ThemeCatalog.isolate(root.current ? root.current.artist : "")).arg("Ctrl+F")
                     onPicked: root.toggleFollow()
                   }
                 }
@@ -2279,8 +2285,8 @@ Item {
                           return I18n.t("themeBrowser.removing")
                         }
                         if (root.currentState === "inUse") return I18n.t("themeBrowser.inUse")
-                        if (root.currentState === "installed") return I18n.t("themeBrowser.use").arg(root.current.title)
-                        return I18n.t("themeBrowser.install").arg(root.current.title)
+                        if (root.currentState === "installed") return I18n.t("themeBrowser.use").arg(ThemeCatalog.isolate(root.current.title))
+                        return I18n.t("themeBrowser.install").arg(ThemeCatalog.isolate(root.current.title))
                       }
                       color: root.currentState === "available" || root.currentState === "installed"
                         ? root.background : root.currentState === "inUse" ? root.accent : root.foreground
@@ -2424,7 +2430,7 @@ Item {
           width: parent.width - Style.spacing.xxl * 2
           horizontalAlignment: Text.AlignHCenter
           text: root.busyKind === "updateAll" ? I18n.t("themeBrowser.updating")
-            : root.busyName !== "" ? I18n.t("themeBrowser.busyBanner").arg(root.busyTitle) : root.statusMessage
+            : root.busyName !== "" ? I18n.t("themeBrowser.busyBanner").arg(ThemeCatalog.isolate(root.busyTitle)) : root.statusMessage
           color: root.accent
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
@@ -2442,7 +2448,8 @@ Item {
 
       Rectangle {
         visible: root.sortMenuOpen
-        x: Math.min(root.sortMenuX, card.width - width - root.contentMargin)
+        x: I18n.rightToLeft ? Math.max(root.contentMargin, root.sortMenuX + sortChip.width - width)
+          : Math.min(root.sortMenuX, card.width - width - root.contentMargin)
         y: root.sortMenuY
         width: sortList.width + Style.spacing.sm * 2
         height: sortList.height + Style.spacing.sm * 2

@@ -136,6 +136,13 @@ assertEqual(Catalog.humanBytes(0), '', 'no backgrounds means nothing to report')
 assertEqual(Catalog.humanBytes(2097152), '2.0 MB', 'megabytes keep a decimal while they are small')
 assertEqual(Catalog.humanBytes(524288), '512 KB', 'under a megabyte reads as kilobytes')
 
+assertEqual(Catalog.isolate('Frost'), '\u2068Frost\u2069', 'a name in a sentence keeps its own direction')
+assertEqual(Catalog.isolate('a\u2069\u202eb'), '\u2068ab\u2069', 'and cannot end the isolation or turn the text around')
+assertEqual(Catalog.factSeparator('0'), ' · ', 'facts are parted by a dot')
+assertEqual(Catalog.factSeparator('\u0660'), '\u060c ', 'but not beside digits whose zero is one')
+assertEqual(Catalog.factSeparator('\u0966'), ' · ', 'a zero that is a ring is no trouble')
+assertEqual(Catalog.factSeparator('\u06f0'), '\u060c ', 'but not beside digits whose zero is one')
+
 // The catalog is fetched over the network; a truncated or hostile answer must
 // leave an empty list rather than throw inside the overlay.
 assertEqual(Catalog.parseCatalog('{"themes": [').length, 0, 'malformed JSON parses to nothing')
