@@ -4,7 +4,7 @@ function nameForPath(path) {
 
 // \b and \w only know ASCII, so "forêt" has a word break after its "ê".
 function labelForPath(path) {
-  return nameForPath(path).replace(/[-_]+/g, " ").replace(/(^|[\s(])\S/g, function(match) { return match.toUpperCase() })
+  return nameForPath(path).replace(/[-_]+/g, " ").replace(/(^|[\s(])[^\s(]/g, function(match) { return match.toUpperCase() })
 }
 
 // Extra (user-installed) theme names, one per line, as listed from the user
