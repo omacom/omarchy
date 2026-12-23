@@ -54,3 +54,5 @@ hyprctl eval "
   end
   return result
 " >/dev/null
+
+close_minimized_special
