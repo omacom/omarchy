@@ -162,7 +162,7 @@ sample_key=""
 samples=""
 if [[ -d ${XDG_RUNTIME_DIR:-} ]]; then
   sample_cache="$XDG_RUNTIME_DIR/omarchy-bar-text-color"
-  sample_key="$(stat -Lc '%d:%i %s %.Y %.Z' "$background_path") ${screen_width}x${screen_height} $crop $sample_geometry"
+  sample_key="$(stat -Lc '%d:%i %s %.Y %.Z' "$background_path") ${screen_width}x${screen_height} $crop $sample_geometry" || fallback
   if [[ -f $sample_cache ]]; then
     { IFS= read -r cached_key && [[ $cached_key == "$sample_key" ]] && samples=$(cat); } <"$sample_cache" || true
   fi
