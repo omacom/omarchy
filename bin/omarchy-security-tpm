@@ -292,7 +292,7 @@ prepare() {
 }
 
 # Do it in the full-screen disk lock panel, which runs `omarchy-security-tpm
-# panel` as root behind one authorization prompt. Without a shell to show it,
+# panel` as root behind one authorization prompt. When the shell can't show it,
 # this opens a terminal.
 open_panel() {
   if [[ $(omarchy-shell omarchy.disklock open 2>/dev/null) != "ok" ]]; then

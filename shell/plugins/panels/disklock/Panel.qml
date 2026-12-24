@@ -124,8 +124,8 @@ Item {
       if (exitCode === 0) return
       // pkexec: 126 is a dismissed prompt, 127 a refused one. Otherwise the
       // helper's last words say why.
-      if (exitCode === 126) root.dismiss()
-      else if (exitCode === 127) root.fail(Commons.I18n.t("disklock.failDenied"))
+      if (exitCode === 126 && root.phase === "auth") root.dismiss()
+      else if (exitCode === 127 && root.phase === "auth") root.fail(Commons.I18n.t("disklock.failDenied"))
       else root.fail(errors.text.trim().split("\n").pop())
     }
   }
@@ -144,11 +144,7 @@ Item {
     id: handoff
     interval: 2000
     onTriggered: {
-      // The key is staged in the default state directory; the overlay reads
-      // the session's.
-      var home = Quickshell.env("HOME")
-      var stateDir = Quickshell.env("XDG_STATE_HOME") || home + "/.local/state"
-      root.handingOff = stateDir === home + "/.local/state" && root.shell.summon("omarchy.recoverykey", "{}")
+      root.handingOff = root.shell.summon("omarchy.recoverykey", "{}")
       if (root.handingOff) farewell.restart()
       else root.notice = Commons.I18n.t("disklock.recoveryKeyFile")
     }
@@ -157,7 +153,12 @@ Item {
   ShellIpc {
     target: "omarchy.disklock"
 
+    // The helper runs without the session's environment. With a custom state
+    // directory it would miss a disk password change in progress, and stage the
+    // recovery key where its overlay doesn't look.
     function open(): string {
+      var stateDir = Quickshell.env("XDG_STATE_HOME")
+      if (stateDir && stateDir !== Quickshell.env("HOME") + "/.local/state") return "unsupported"
       root.open()
       return "ok"
     }
