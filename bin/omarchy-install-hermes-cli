@@ -8,8 +8,9 @@
 # There is one Hermes on a machine, and it is the desktop app's. hermes-desktop
 # ships upstream's installer and the release it was built from, and that
 # installer makes the only Hermes that can update itself: a checkout under
-# ~/.hermes with its own venv, which `hermes update` fast-forwards. The mise
-# build this replaced had no checkout, so nothing an update could move.
+# ~/.hermes with its own Python environment, which `hermes update` moves
+# forward. The mise build this replaced had no checkout, so nothing an update
+# could move.
 # Choosing Hermes as the default agent therefore installs the app, the way
 # Install > AI does, short of opening its window; see omarchy-install-ai-hermes.
 # Hermes is only ever installed through the app: --check asks whether the
@@ -192,12 +193,13 @@ shadowing_hermes() {
 }
 
 # The installer writes the marker last, so it is the one thing that says a
-# runtime finished installing rather than merely started; the venv appears
-# several stages earlier. And a marker left behind by an install whose venv has
-# since gone answers for nothing, so the command has to run.
+# runtime finished installing rather than merely started; its command appears
+# several stages earlier. And a marker left behind by an install whose
+# environment has since gone answers for nothing, so the command has to run.
 runtime_ready() {
-  [[ -f $runtime/.hermes-bootstrap-complete && -f $runtime/venv/bin/hermes && -x $runtime/venv/bin/hermes && -f $runtime/venv/bin/python && -x $runtime/venv/bin/python ]] &&
-    timeout 15 "$runtime/venv/bin/hermes" --version >/dev/null 2>&1
+  local cli="$runtime/.hermes/bin/hermes"
+  [[ -f $runtime/.hermes-bootstrap-complete && -f $cli && -x $cli ]] &&
+    timeout "${1:-15}" "$cli" --version >/dev/null 2>&1
 }
 
 native_app_complete() {
@@ -238,102 +240,6 @@ settle_path() {
   fi
 }
 
-# The updater switches to main before checking for changes, so main has to
-# start at the packaged release. Whatever main pointed at first is kept under
-# another name rather than judged: upstream rewrites its history often enough
-# that a clone's main sits off origin/main with no local commit on it, and a
-# user's own commits are exactly what must not be lost either way.
-keep_main() {
-  local main_commit kept
-  main_commit=$(git -C "$runtime" rev-parse --verify refs/heads/main 2>/dev/null || true)
-  if [[ -n $main_commit && $main_commit != "$release_commit" && $main_commit != "$(git -C "$runtime" rev-parse --verify refs/remotes/origin/main 2>/dev/null)" ]]; then
-    # A run that stopped after this point keeps it again on the next try; one
-    # branch at that commit is enough.
-    if [[ -z $(git -C "$runtime" for-each-ref --points-at "$main_commit" 'refs/heads/main-before-omarchy-*') ]]; then
-      kept="main-before-omarchy-$(date +%s)"
-      git -C "$runtime" branch "$kept" "$main_commit"
-      echo "Kept what Hermes main pointed at as the branch $kept; main now starts at the packaged release."
-    fi
-  fi
-}
-
-# The repository a process's GIT_DIR names, canonical: relative to its working
-# directory when relative, and with no trailing slash or dot segments either
-# way. Read NUL-delimited as the kernel writes it, never through a pipe: a
-# path may carry a newline, and grep stopping at a match would fail a pipe
-# under pipefail and call a busy git idle.
-git_dir_of() {
-  local pid=$1 entry dir="" cwd
-  while IFS= read -r -d '' entry; do
-    if [[ $entry == GIT_DIR=* ]]; then
-      dir=${entry#GIT_DIR=}
-      break
-    fi
-  done <"/proc/$pid/environ" 2>/dev/null || return 1
-  [[ -n $dir ]] || return 1
-  if [[ $dir != /* ]]; then
-    cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null) || return 1
-    dir="$cwd/$dir"
-  fi
-  realpath -m -- "$dir"
-}
-
-# A git of this user working in the runtime: a fetch Hermes started to work
-# out its --version, or its updater. Found by working directory, or by a
-# GIT_DIR in its environment, rather than by command line, since the remote
-# helpers git spawns carry no repository path on theirs. Compared canonical,
-# because /proc resolves every link and the runtime path keeps them.
-git_busy_in_runtime() {
-  local pid cwd dir real
-  real=$(realpath -e -- "$runtime" 2>/dev/null) || return 1
-  for pid in $(pgrep -u "$(id -u)" -f '^([^ ]*/)?git(-remote-[a-z]+)?( |$)' 2>/dev/null); do
-    cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null) || continue
-    if [[ $cwd == "$real" || $cwd == "$real/"* ]]; then
-      return 0
-    fi
-    if dir=$(git_dir_of "$pid") && [[ $dir == "$real/.git" ]]; then
-      return 0
-    fi
-  done
-  return 1
-}
-
-# Hermes works out its --version against origin, and the probe's 15 second
-# budget can kill it mid-fetch, which leaves git's shallow.lock behind; a fetch
-# of ours that a network blip interrupted leaves the same. Git refuses to clear
-# a lock it did not take, and a file's age alone cannot say whether anything
-# still holds it, so a live git in the runtime is waited for first, and only a
-# lock nobody holds and nothing has touched for a minute is cleared. The fetch
-# itself gets three tries.
-unshallow_runtime() {
-  local attempt waited lock="$runtime/.git/shallow.lock"
-  for attempt in 1 2 3; do
-    waited=0
-    while git_busy_in_runtime && (( waited < 60 )); do
-      if (( waited == 0 )); then
-        echo "Waiting for Hermes to finish working in $runtime..."
-      fi
-      sleep 2
-      waited=$(( waited + 2 ))
-    done
-    if git_busy_in_runtime; then
-      echo "Hermes is still working in $runtime. Let it finish, then run omarchy-install-hermes-cli --now again." >&2
-      return 1
-    fi
-    if [[ -e $lock && -n $(find "$lock" -mmin +1 2>/dev/null) ]]; then
-      rm -f "$lock"
-    fi
-    if git -C "$runtime" fetch --unshallow origin main; then
-      return 0
-    fi
-    if (( attempt < 3 )); then
-      sleep 2
-    fi
-  done
-  echo "Could not fetch the Hermes history from origin. Check the network, then run omarchy-install-hermes-cli --now again." >&2
-  return 1
-}
-
 case "$mode" in
 --check)
   if installed; then exit 0; else exit 1; fi
@@ -369,7 +275,8 @@ if ! omarchy-pkg-present hermes-desktop; then
   omarchy-pkg-add hermes-desktop
 fi
 
-if [[ ! -r /usr/share/hermes-desktop/install.sh || ! -r /usr/share/hermes-desktop/runtime.patch ]] ||
+# An older package's installer has no products stage and cannot set this up.
+if ! grep -q 'products)' /usr/share/hermes-desktop/install.sh 2>/dev/null ||
   ! release_commit=$(jq -er 'select(.branch == "main") | .commit | select(test("^[0-9a-f]{40}$"))' /opt/hermes-desktop/resources/install-stamp.json 2>/dev/null); then
   echo "The installed Hermes package cannot prepare in-app updates. Run 'omarchy update', then try again." >&2
   exit 1
@@ -389,9 +296,9 @@ refuse_unless_app_whole() {
 }
 
 # The packaged app can be seeded only beside a runtime at the release it was
-# built from, with its desktop sources untouched and the Linux runtime patch
-# still able to land. Asked before a command is replaced, so that a refusal
-# leaves the user's Hermes exactly as it was, and again before seeding.
+# built from, with its desktop sources untouched. Asked before a command is
+# replaced, so that a refusal leaves the user's Hermes exactly as it was, and
+# again before seeding.
 # Asked through ||, so nothing in here stops on its own: every git answer is
 # checked, and one that cannot be read refuses rather than reading as clean.
 refuse_unless_seedable() {
@@ -408,17 +315,12 @@ refuse_unless_seedable() {
     echo "The Hermes runtime has moved beyond the packaged desktop release. Run 'hermes desktop --build-only', then try again." >&2
     return 1
   fi
-  if ! changes=$(git -C "$runtime" status --porcelain --untracked-files=all -- apps/desktop package.json package-lock.json 2>/dev/null); then
+  if ! changes=$(git -C "$runtime" status --porcelain --untracked-files=all -- apps/desktop package.json pnpm-lock.yaml 2>/dev/null); then
     echo "Could not read the Hermes runtime's git state at $runtime. Repair that installation before trying again; existing files have been kept." >&2
     return 1
   fi
   if [[ -n $changes ]]; then
     echo "Hermes desktop sources have local changes. Run 'hermes desktop --build-only', then try again; existing files have been kept." >&2
-    return 1
-  fi
-  if ! git -C "$runtime" apply --check /usr/share/hermes-desktop/runtime.patch >/dev/null 2>&1 &&
-    ! git -C "$runtime" apply --reverse --check /usr/share/hermes-desktop/runtime.patch >/dev/null 2>&1; then
-    echo "The Hermes Linux runtime patch conflicts with local changes. Existing files have been kept." >&2
     return 1
   fi
 }
@@ -441,67 +343,48 @@ fi
 # it set up, or the app it seeded. Putting a command back is neither.
 set_up=false
 
-# The command is the runtime's own and runs; anything else at the path gets
-# replaced below. The retired wrapper is never run to find out.
-command_ready=false
-if ! legacy_stub && ours && hermes_runs; then
-  command_ready=true
-fi
-
-# Upstream replaces these commands, including foreign files and symlinks,
-# whether it sets the runtime up or only writes the commands again. Keep their
-# original bytes/links before handing the names to the runtime.
-if [[ $runtime_present == "false" || $command_ready == "false" ]]; then
-  command_backup=""
-  for command in hermes hermes-agent hermes-acp; do
-    existing="$HOME/.local/bin/$command"
-    if [[ -e $existing || -L $existing ]]; then
-      if [[ ! -f $existing && ! -L $existing ]]; then
-        echo "Cannot replace $existing: move it aside before installing Hermes." >&2
-        exit 1
-      fi
-      if [[ -z $command_backup ]]; then
-        command_backup=$(mktemp -d "$HOME/.local/bin/.hermes-before-desktop.XXXXXX")
-        echo "Saving existing Hermes commands in $command_backup"
-      fi
-      cp -a -- "$existing" "$command_backup/"
-    fi
-  done
-fi
-
 if [[ $runtime_present == "false" ]]; then
   echo "Setting up the Hermes runtime..."
   # npx stops to ask before fetching Playwright for the browser tools, and in
   # the terminal the menu opens for this nobody is there to say yes.
-  npm_config_yes=true bash /usr/share/hermes-desktop/install.sh --skip-setup --branch main --commit "$release_commit" --force-commit --dir "$runtime" --hermes-home "$HERMES_HOME"
-  if ! runtime_ready; then
+  npm_config_yes=true bash /usr/share/hermes-desktop/install.sh --skip-setup --branch main --commit "$release_commit" --dir "$runtime" --hermes-home "$HERMES_HOME"
+  # The first --version asks GitHub for updates and caches the answer, which can
+  # outlast the usual budget and would fail a setup that worked.
+  if ! runtime_ready 120; then
     echo "Hermes runtime setup did not complete. Re-run this command after resolving the installer error." >&2
     exit 1
   fi
   set_up=true
-elif [[ $command_ready == "false" ]]; then
-  # The runtime is in place but the command is not its own, or does not run:
-  # gone, the retired wrapper, one the user put there, or the runtime's own
-  # with its mode bits stripped. Upstream's path stage writes its commands
-  # without touching the checkout.
-  echo "Restoring the Hermes commands..."
-  bash /usr/share/hermes-desktop/install.sh --stage path --dir "$runtime" --hermes-home "$HERMES_HOME"
 fi
 
-runtime_commit=$(git -C "$runtime" rev-parse HEAD)
-if [[ $runtime_commit == "$release_commit" ]]; then
-  # Start main at the packaged release, with enough history for its first
-  # fast-forward.
-  keep_main
-  if [[ $(git -C "$runtime" rev-parse --is-shallow-repository) == "true" ]]; then
-    unshallow_runtime
+# The command has to be the runtime's own and run; the retired wrapper is never
+# run to find out. Upstream leaves a command it did not write alone, so whatever
+# holds these names moves aside, bytes and links intact, and only once there is
+# a working runtime to replace it. The checkout's own installer writes them, as
+# the package's may be for another release.
+if legacy_stub || ! ours || ! hermes_runs; then
+  existing=()
+  for command in hermes hermes-agent hermes-acp; do
+    path="$HOME/.local/bin/$command"
+    if [[ -f $path || -L $path ]]; then
+      existing+=("$path")
+    elif [[ -e $path ]]; then
+      echo "Cannot replace $path: move it aside before installing Hermes." >&2
+      exit 1
+    fi
+  done
+  if (( ${#existing[@]} > 0 )); then
+    command_backup=$(mktemp -d "$HOME/.local/bin/.hermes-before-desktop.XXXXXX")
+    echo "Saving existing Hermes commands in $command_backup"
+    mv -- "${existing[@]}" "$command_backup/"
   fi
-  git -C "$runtime" switch -C main "$release_commit"
-
-  if git -C "$runtime" apply --check /usr/share/hermes-desktop/runtime.patch >/dev/null 2>&1; then
-    git -C "$runtime" apply /usr/share/hermes-desktop/runtime.patch
-  elif ! git -C "$runtime" apply --reverse --check /usr/share/hermes-desktop/runtime.patch >/dev/null 2>&1; then
-    echo "The Hermes Linux runtime patch conflicts with local changes. Existing files have been kept." >&2
+  # Upstream also succeeds without writing them when its cli.expose_on_path is off.
+  if ! bash "$runtime/scripts/install.sh" --stage products --dir "$runtime" --hermes-home "$HERMES_HOME" || ! ours; then
+    if (( ${#existing[@]} > 0 )); then
+      mv -f -- "$command_backup"/* "$HOME/.local/bin/"
+      rmdir "$command_backup"
+    fi
+    echo "Hermes could not write its commands in ~/.local/bin. Existing commands have been kept." >&2
     exit 1
   fi
 fi
@@ -519,26 +402,11 @@ if [[ ! -e $native_app && ! -L $native_app ]]; then
     exit 1
   fi
   trap - EXIT
-
-  # Record this matching prebuilt app using the CLI's own content hash, so
-  # subsequent menu launches do not rebuild an app that is already current.
-  env -u PYTHONPATH -u PYTHONHOME "$runtime/venv/bin/python" - "$runtime" <<'PY'
-import sys
-from pathlib import Path
-
-sys.path.insert(0, sys.argv[1])
-if Path(sys.argv[1], "hermes_cli/main_desktop.py").is_file():
-    from hermes_cli.main_desktop import _write_desktop_build_stamp
-else:
-    from hermes_cli.main import _write_desktop_build_stamp
-
-_write_desktop_build_stamp(Path(sys.argv[1]), source_mode=False)
-PY
   set_up=true
 fi
 
-# What omarchy-agent runs is the command, not the venv, so the command is what
-# has to answer for the seeded sessions.
+# What omarchy-agent runs is the command, not the runtime's own, so the command
+# is what has to answer for the seeded sessions.
 if ! hermes_prompt_ready; then
   echo "Hermes is installed at $runtime, but $command_path does not run the interactive seeded sessions Omarchy needs." >&2
   echo "Update Hermes with 'hermes update', then run omarchy-install-hermes-cli --now again." >&2
