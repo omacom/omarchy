@@ -1409,6 +1409,35 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.target('Telegram', [], [{ class: 'Telegram', address: '0x1);bad()' }]), null)
 }
 
+{ // Opening a message dismisses just that occurrence. Keep unresolved
+  // messages in the panel so their text and the manual dismiss button remain.
+  const panel = fs.readFileSync(load.dir + '/../panels/history/Panel.qml', 'utf8')
+  const calls = []
+  const open = vm.runInNewContext('(' + fn('openMessage', panel) + ')', {
+    Open: load('../panels/history/Open'),
+    DesktopEntries: { applications: { values: [{ id: 'mail' }] } },
+    Hyprland: { toplevels: { values: [{ lastIpcObject: { class: 'Chat', address: '0x1' } }] },
+      dispatch() { calls.push('focus') } },
+    Util: { execArgv() { calls.push('launch') } },
+    Qt: { openUrlExternally(url) { return url === 'https://news.example/' } },
+    root: { close() { calls.push('close') }, notifications: {
+      dismissAppHistoryEntry(key, timestamp) { calls.push([key, timestamp]) }
+    } }
+  })
+  const message = { key: 'post', closed_ts: 12, app: 'Unknown' }
+  assert.equal(open(message), false)
+  assert.equal(open({ ...message, url: 'https://unavailable.example/' }), false)
+  assert.deepEqual(calls, [])
+  for (const [entry, action] of [[{ app: 'Chat' }, 'focus'], [{ app: 'Mail' }, 'launch'],
+    [{ url: 'https://news.example/' }, null]]) {
+    assert.equal(open({ ...message, ...entry }), true)
+    if (action) assert.ok(calls.includes(action))
+    assert.ok(calls.includes('close'))
+    assert.deepEqual(calls.filter(Array.isArray), [['post', 12]])
+    calls.length = 0
+  }
+}
+
 { // Only the active bell clone can use the history view. Even a retained
   // handle loses access when another widget takes its place.
   const shellSource = fs.readFileSync(load.dir + '/../../shell.qml', 'utf8')

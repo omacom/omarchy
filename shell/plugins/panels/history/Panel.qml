@@ -25,21 +25,21 @@ Panel {
   function openMessage(entry) {
     var windows = Hyprland.toplevels.values.map(function(win) { return win.lastIpcObject })
     var target = Open.target(entry.app, DesktopEntries.applications.values, windows)
-    if (entry.url && !target?.acceptsUrl && Qt.openUrlExternally(entry.url)) {
-      root.close()
-      return true
+    var external = entry.url && !target?.acceptsUrl && Qt.openUrlExternally(entry.url)
+    if (!external) {
+      if (!target) return false
+      // A browser on another workspace may open a tab without taking focus.
+      if (target.address)
+        Hyprland.dispatch('hl.dsp.focus({window = hl.get_window("address:' + target.address + '")})')
+      var url = target.acceptsUrl && entry.url
+      if (!target.address || url) {
+        var args = ["omarchy-launch-app", "--", "gtk-launch", "--", target.desktopId + ".desktop"]
+        if (url) args.push(url)
+        Util.execArgv(args)
+      }
     }
-    if (!target) return false
+    root.notifications.dismissAppHistoryEntry(entry.key, entry.closed_ts)
     root.close()
-    // A browser on another workspace may open a tab without taking focus.
-    if (target.address)
-      Hyprland.dispatch('hl.dsp.focus({window = hl.get_window("address:' + target.address + '")})')
-    var url = target.acceptsUrl && entry.url
-    if (!target.address || url) {
-      var args = ["omarchy-launch-app", "--", "gtk-launch", "--", target.desktopId + ".desktop"]
-      if (url) args.push(url)
-      Util.execArgv(args)
-    }
     return true
   }
 

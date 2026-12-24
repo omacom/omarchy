@@ -53,7 +53,7 @@ To put a notification bell beside the battery, run `omarchy bar put omarchy.noti
 
 The history groups up to 100 notifications from the past day by app, with the most recently active app first. Each heading shows the app’s icon and message count. If the icon is missing, the app’s initial takes its place. Click the heading to collapse or expand it. With the keyboard, select a heading and press **Enter**, or use **Left** to collapse and **Right** to expand. Browser messages show the site name when available.
 
-Click a message or press **Enter** to open its app or the site shown on a browser notification. This closes the bell and keeps the message in history. An expired notification may only have the site address or app name, so it may take you to the home page or app instead of a specific conversation.
+Click a message or press **Enter** to open its app or the site shown on a browser notification. This dismisses just that message and closes the bell. If the bell can't find a destination, the message stays in the list. An expired notification may only have the site address or app name, so it may take you to the home page or app instead of a specific conversation.
 
 Use the small arrow beside a long message or press **Right** to expand it and **Left** to collapse it. Click **×** beside a timestamp to dismiss just that entry, or select a message with the arrow keys and press **Delete** or **X**. Click **Clear all** once to clear every app group, including collapsed ones. Live popups stay on screen.
 
