@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Cap Jari"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "Ejen SSH"
+    "label": "Kunci Keselamatan",
+    "description": "Gunakan YubiKey atau kunci FIDO2 lain untuk sudo dan gesaan pentadbir"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker Tanpa Sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -794,10 +789,7 @@
     "label": "Cap Jari"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Kunci Keselamatan"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker Tanpa Sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "Ejen SSH"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -949,8 +938,7 @@
     "title": "Mula Semula"
   },
   "update.hardware": {
-    "label": "Perkakasan",
-    "title": "Mula Semula"
+    "label": "Perkakasan"
   },
   "update.firmware": {
     "label": "Perisian Tegar"
@@ -1236,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1254,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1317,19 +1305,19 @@
     "title": "Buang"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1416,7 +1404,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1454,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Sembunyi Dock"
   },
-  "install.gaming.tools": {
-    "label": "Alat Permainan",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Alat Permainan",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dok"
   },
@@ -1484,23 +1464,173 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Latar Belakang Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Latar Belakang Mati"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Latar Belakang Hidup"
-  },
-  "update.bootloader": {
-    "label": "Pemuat But Selamat",
-    "description": "Beralih kepada systemd-boot untuk Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Latar Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock Jernih"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock Berkaca"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock Automatik"
+  },
+  "system.tiny": {
+    "label": "But Semula ke Tiny",
+    "description": "Hyprland sahaja, untuk memori rendah atau sebagai jalan masuk semula. Tiada kunci semasa tidur. Sehingga omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "But Selamat"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Terbitkan Kunci SSH ke GitHub",
+    "description": "Cipta kunci SSH komputer ini dan tambahkannya ke GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Batalkan Kunci SSH di GitHub",
+    "description": "Padam kunci SSH komputer ini atau yang hilang daripada GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Segerakkan Kunci SSH daripada GitHub",
+    "description": "Benarkan kunci SSH di GitHub log masuk di sini, dan buang yang dipadam di sana"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Benarkan Log Masuk SSH",
+    "description": "Benarkan komputer lain log masuk ke komputer ini melalui SSH dengan kunci yang dibenarkan"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Hentikan Log Masuk SSH",
+    "description": "Matikan pelayan SSH dan tutup portnya"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Tukar SSH kepada TPM",
+    "description": "Gantikan ejen SSH gcr dengan ejen TPM yang menyimpan kunci komputer ini"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Matikan Ejen SSH gcr",
+    "description": "Hentikan ejen SSH gcr supaya SSH menggunakan ejen yang anda sediakan sendiri"
+  },
+  "appearance.voice-effect": {
+    "label": "Kesan Omavoice"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Reben Harmonik"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo Gerhana"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Suara Lalai"
+  },
+  "setup.default.voice.woman": {
+    "label": "Wanita"
+  },
+  "setup.default.voice.man": {
+    "label": "Lelaki"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Otak Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Pasang Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Penalaan RAM",
+    "description": "Tala semula zram, tebus guna, dan memori GPU untuk RAM terpasang"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Pilih"
+  },
+  "appearance.background.loops": {
+    "label": "Gelung",
+    "title": "Gelung Latar"
+  },
+  "appearance.background.loops.on": {
+    "label": "Hidup"
+  },
+  "appearance.background.loops.off": {
+    "label": "Mati"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intro",
+    "title": "Intro Latar"
+  },
+  "appearance.background.intros.on": {
+    "label": "Hidup"
+  },
+  "appearance.background.intros.off": {
+    "label": "Mati"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Buang"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

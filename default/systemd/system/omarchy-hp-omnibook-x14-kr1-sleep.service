@@ -1,0 +1,12 @@
+[Unit]
+Description=Apply running-kernel-gated sleep settings for HP OmniBook X 14-kr1xxx
+After=systemd-udevd.service systemd-udev-trigger.service
+Before=sleep.target systemd-logind.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/omarchy-apply-hp-omnibook-x14-kr1-sleep
+
+[Install]
+WantedBy=multi-user.target

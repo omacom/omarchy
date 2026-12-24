@@ -1,13 +1,14 @@
 #!/bin/bash
 
 # omarchy:summary=Send an Omarchy desktop notification
-# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
+# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
 # omarchy:examples=omarchy notification send "Reminder" "5 minutes are up" -g 󰢌
 
 set -euo pipefail
 
 headline=""
 description=""
+plain_body=0
 glyph=
 urgency="low"
 app_name="omarchy-action"
@@ -26,7 +27,7 @@ with_args=()
 parsed_option_args=0
 
 usage() {
-  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
+  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
 }
 
 # Recognize a known option, in both `--flag value` and `--flag=value` forms.
@@ -65,7 +66,7 @@ parse_omarchy_option() {
   esac
 
   case $opt in
-  -g | --glyph | -u | --urgency | --app-name | -i | --icon | --image | -r | --replace-id | -t | --expire-time) ;;
+  -g | --glyph | -u | --urgency | --app-name | -i | --icon | --image | --body-text | -r | --replace-id | -t | --expire-time) ;;
   *) return 1 ;;
   esac
 
@@ -80,6 +81,10 @@ parse_omarchy_option() {
   --app-name) app_name=$val ;;
   -i | --icon) app_icon=$val ;;
   --image) image=$val ;;
+  --body-text)
+    description=$val
+    plain_body=1
+    ;;
   -r | --replace-id)
     [[ $val =~ ^[0-9]+$ ]] || {
       echo "Invalid $opt value (numeric id expected): $val" >&2
@@ -126,13 +131,13 @@ shift
 # Only a recognized option flag or --exec in that slot is not the description.
 known_flag() {
   case $1 in
-  -g | --glyph | -u | --urgency | --app-name | -i | --icon | -t | --expire-time | --image | -r | --replace-id | -p | --print-id | --transient | --sticky | --exec | --action) return 0 ;;
-  --glyph=* | --urgency=* | --app-name=* | --icon=* | --expire-time=* | --image=* | --replace-id=*) return 0 ;;
+  -g | --glyph | -u | --urgency | --app-name | -i | --icon | -t | --expire-time | --image | -r | --replace-id | -p | --print-id | --transient | --sticky | --body-text | --exec | --action) return 0 ;;
+  --glyph=* | --urgency=* | --app-name=* | --icon=* | --expire-time=* | --image=* | --body-text=* | --replace-id=*) return 0 ;;
   esac
   return 1
 }
 
-if (($# > 0)) && ! known_flag "$1"; then
+if ((!plain_body && $# > 0)) && ! known_flag "$1"; then
   description=$1
   shift
 fi
@@ -202,6 +207,10 @@ esac
 # only from --exec below.
 hints=(urgency y "$urgency_byte")
 
+if ((plain_body)); then
+  hints+=(omarchy-plain-body b true)
+fi
+
 if [[ -n $glyph ]]; then
   hints+=(omarchy-glyph s "$glyph")
 fi
@@ -270,6 +279,12 @@ elif ((${#with_args[@]} > 0)); then
 fi
 
 hint_count=$((${#hints[@]} / 3))
+
+# Tiny runs no notification server, by design (omarchy-system-tiny), so
+# there a notification is dropped quietly rather than failing its caller.
+if [[ -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tiny ]]; then
+  exit 0
+fi
 
 # Restore the desktop user's runtime directory for callers outside the session.
 # busctl uses that directory to locate the socket and escape its address.
