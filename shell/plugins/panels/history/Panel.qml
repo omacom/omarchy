@@ -1,8 +1,11 @@
 import QtQuick
+import Quickshell
+import Quickshell.Hyprland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Groups.js" as Groups
+import "Open.js" as Open
 
 Panel {
   id: root
@@ -18,6 +21,27 @@ Panel {
   readonly property int unread: notifications?.unreadAppCount() ?? 0
   readonly property bool quiet: notifications?.doNotDisturb ?? false
   readonly property color ink: Commons.Color.popups.text
+
+  function openMessage(entry) {
+    var windows = Hyprland.toplevels.values.map(function(win) { return win.lastIpcObject })
+    var target = Open.target(entry.app, DesktopEntries.applications.values, windows)
+    if (entry.url && !target?.acceptsUrl && Qt.openUrlExternally(entry.url)) {
+      root.close()
+      return true
+    }
+    if (!target) return false
+    root.close()
+    // A browser on another workspace may open a tab without taking focus.
+    if (target.address)
+      Hyprland.dispatch('hl.dsp.focus({window = hl.get_window("address:' + target.address + '")})')
+    var url = target.acceptsUrl && entry.url
+    if (!target.address || url) {
+      var args = ["omarchy-launch-app", "--", "gtk-launch", "--", target.desktopId + ".desktop"]
+      if (url) args.push(url)
+      Util.execArgv(args)
+    }
+    return true
+  }
 
   onOpenedChanged: {
     if (opened && notifications) {
@@ -155,6 +179,10 @@ Panel {
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onMoveRequested: function(dx, dy) {
         if (dx && history.currentItem) {
+          if (history.currentItem.expandable) {
+            if ((dx > 0) !== history.currentItem.expanded) history.currentItem.toggleText()
+            return
+          }
           var name = history.currentItem.modelData.name
           if ((dx < 0) !== (collapsed.indexOf(name) >= 0)) toggleGroup(name, true)
           return
@@ -249,6 +277,8 @@ Panel {
           readonly property bool redacted: entry?.redacted ?? false
           readonly property string messageId: heading ? "" : Groups.messageId(entry)
           readonly property bool expanded: !heading && body.expandedMessages.indexOf(messageId) >= 0
+          readonly property bool expandable: !heading && (expanded || summary.truncated || detail.truncated)
+          property bool unavailable: false
           width: history.width - Style.space(8)
           height: heading ? Style.space(36) : labels.implicitHeight + Style.space(16)
           Accessible.role: heading ? Accessible.Button : Accessible.ListItem
@@ -257,8 +287,11 @@ Panel {
 
           function activate(keyboard) {
             if (heading) body.toggleGroup(modelData.name, keyboard)
-            else if (expanded || summary.truncated || detail.truncated)
-              body.expandedMessages = Groups.toggle(body.expandedMessages, messageId)
+            else if (!root.openMessage(entry)) unavailable = true
+          }
+
+          function toggleText() {
+            body.expandedMessages = Groups.toggle(body.expandedMessages, messageId)
           }
 
           Rectangle {
@@ -384,6 +417,16 @@ Panel {
               maximumLineCount: row.expanded ? 1000 : 2
               elide: Text.ElideRight
             }
+            Text {
+              visible: row.unavailable
+              textFormat: Text.PlainText
+              text: Commons.I18n.t("notifications.appUnavailable")
+              width: parent.width
+              wrapMode: Text.Wrap
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+              color: Commons.Color.accent
+            }
           }
           Text {
             id: stamp
@@ -403,8 +446,22 @@ Panel {
             id: mouse
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: row.heading || row.expanded || summary.truncated || detail.truncated ? Qt.PointingHandCursor : Qt.ArrowCursor
+            cursorShape: Qt.PointingHandCursor
             onClicked: row.activate(false)
+          }
+          PanelActionButton {
+            visible: row.expandable
+            anchors.left: parent.left
+            anchors.verticalCenter: dismissButton.verticalCenter
+            size: Style.space(19)
+            iconText: row.expanded ? "󰅃" : "󰅀"
+            tooltipText: row.expanded ? Commons.I18n.t("notifications.collapse") : Commons.I18n.t("notifications.expand")
+            Accessible.role: Accessible.Button
+            Accessible.name: tooltipText
+            foreground: Util.alpha(root.ink, 0.8)
+            hoverColor: Commons.Color.accent
+            fontSize: Style.font.heading
+            onClicked: row.toggleText()
           }
           PanelActionButton {
             id: dismissButton

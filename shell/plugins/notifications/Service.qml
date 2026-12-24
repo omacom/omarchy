@@ -1409,11 +1409,12 @@ Item {
   // sender actions, raw markup and the archive itself inside the service.
   function appHistory() {
     return historyEntries.filter(Delivery.isAppNotification).map(function(row) {
+      var message = Markup.historyMessage(row)
       return {
         key: row.key, closed_ts: row.closed_ts, ts: row.ts,
-        app: row.app, appIcon: row.appIcon, source: row.source,
+        app: row.app, appIcon: row.appIcon, source: message.source,
         redacted: Store.redacted(row), summary: row.summary,
-        body: row.plainBody ? row.body : Markup.oneLine(row.body)
+        body: message.body, url: message.url
       }
     })
   }

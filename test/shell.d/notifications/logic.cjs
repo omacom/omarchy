@@ -1373,6 +1373,42 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(next, null)
 }
 
+{ // Only a browser's own leading site label may supply a destination.
+  const notice = (app, body) => Store.closedEntry(snap({ appName: app, body }), 'expired', 100)
+  const web = body => M.historyMessage(notice('Brave Origin', body))
+  const site = '<a href="https://news.example/reports/42">news.example</a>'
+  const text = 'Read https://other.example/'
+  assert.equal(web(site + text).url, 'https://news.example/reports/42')
+  assert.equal(web(site + text).body, text)
+  assert.equal(web('<a href="https://news.example?report=42">news.example</a>').source, 'news.example')
+  const port = web('<a href="http://alerts.localhost:8081/">alerts.localhost:8081</a>\n\nReady')
+  eq([port.source, port.body, port.url], ['alerts.localhost:8081', 'Ready', 'http://alerts.localhost:8081/'])
+  assert.equal(M.historyMessage(notice('Telegram Desktop', site + text)).url, '')
+  assert.equal(M.historyMessage({ app: 'Brave', body: site, plainBody: true }).url, '')
+  for (const body of [text, 'See ' + site, '<a href="https://bad.example/">news.example</a>',
+    '<a href="file:///tmp/test">news.example</a>', '<a href="https://news.example@other.example/">news.example</a>'])
+    assert.equal(web(body).url, '')
+  assert.equal(M.historyMessage({ app: 'Brave', source: 'other.example', rawBody: site }).url, '')
+}
+
+{ // A stale PID, an icon, or text mentioning a command cannot select an app.
+  const open = load('../panels/history/Open')
+  const telegram = { id: 'org.telegram.desktop', name: 'Telegram', startupClass: 'TelegramDesktop' }
+  const row = { app: 'Telegram Desktop', appIcon: 'unrelated', senderPid: 12, execArgv: '["wrong"]' }
+  const windows = [{ class: 'unrelated', pid: 12, address: '0x1' },
+    { class: 'org.telegram.desktop', address: '0x2', focusHistoryID: 3 },
+    { class: 'TelegramDesktop', address: '0x3', focusHistoryID: 1 }]
+  assert.equal(open.target(row.app, [telegram], windows).address, '0x3')
+  assert.equal(open.target(row.app, [telegram], []).desktopId, 'org.telegram.desktop')
+  const browser = { id: 'brave-origin', execString: 'brave-origin %U' }
+  const window = { class: 'brave-origin', address: '0xc' }
+  eq(open.target('Brave Origin', [browser], [window]), { address: '0xc', desktopId: 'brave-origin', acceptsUrl: true })
+  assert.equal(open.target('Brave Origin', [], [window]).address, '0xc')
+  assert.equal(open.target('Brave Origin', [{ ...browser, execString: 'brave-origin' }], []).acceptsUrl, false)
+  assert.equal(open.target('Unknown', [telegram], windows), null)
+  assert.equal(open.target('Telegram', [], [{ class: 'Telegram', address: '0x1);bad()' }]), null)
+}
+
 { // Only the active bell clone can use the history view. Even a retained
   // handle loses access when another widget takes its place.
   const shellSource = fs.readFileSync(load.dir + '/../../shell.qml', 'utf8')
