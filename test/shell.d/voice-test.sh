@@ -1917,6 +1917,8 @@ for command in (
   "sudo -p 'pw:' rm -rf scratch",
   "sudo -Eu root rm -rf scratch",
   "sudo -uroot rm -rf scratch",
+  "pkexec -u root rm -rf scratch",
+  "exec -a name rm -rf scratch",
   "env -S 'rm -rf scratch'",
   "timeout 10 rm -rf scratch",
   "timeout -k 2 5s rm -rf scratch",

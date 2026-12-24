@@ -37,7 +37,8 @@ _WRAPPER_VALUE_OPTIONS = {
     "-h", "--host", "-p", "--prompt", "-r", "--role", "-t", "--type",
     "-T", "--command-timeout", "-U", "--other-user",
   },
-  "pkexec": {"--user"},
+  "pkexec": {"-u", "--user"},
+  "exec": {"-a"},
   "env": {"-u", "--unset", "-C", "--chdir", "-a", "--argv0", "-S", "--split-string"},
   # --eof, --replace and --max-lines take a value only after "=", and "-e=" marks a short option that takes only an attached one.
   "xargs": {
