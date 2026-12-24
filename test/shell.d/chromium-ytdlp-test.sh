@@ -325,6 +325,8 @@ grep -qF -- "Download failed HTTP Error 403: Forbidden" "$notify_argv" ||
   fail "yt-dlp native host toasts why a failed download failed" "$(cat "$notify_argv")"
 grep -qF -- "--download --with https://example.test/watch" "$notify_argv" ||
   fail "yt-dlp native host offers to try a failed download again" "$(cat "$notify_argv")"
+[[ $(tail -n 1 "$notify_argv") == *"--transient"* ]] ||
+  fail "yt-dlp native host keeps the retry URL out of notification history" "$(cat "$notify_argv")"
 pass "yt-dlp native host toasts why a failed download failed"
 
 # So must a page yt-dlp refuses before any download starts.
@@ -338,4 +340,6 @@ YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAIL_SIMULATE=
 
 grep -qF -- "No video found for download [youtube] abc: Video unavailable" "$notify_argv" ||
   fail "yt-dlp native host toasts why yt-dlp found no video" "$(cat "$notify_argv")"
+grep -qF -- "--transient" "$notify_argv" ||
+  fail "yt-dlp native host keeps rejected URLs out of notification history" "$(cat "$notify_argv")"
 pass "yt-dlp native host toasts why yt-dlp found no video"

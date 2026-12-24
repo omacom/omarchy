@@ -161,7 +161,7 @@ download_url() {
     --print $'OMARCHY_VIDEO\t%(filesize,filesize_approx|0)d\t%(title)j' -- "$url" 2>&1); then
     err=$(last_error "$err")
     ((${#err} > 200)) && err="${err:0:200}…" # keep the toast readable
-    omarchy-notification-send -u critical -g 󰅖 "$(omarchy-i18n download.none)" "${err:-$url}"
+    omarchy-notification-send --transient -u critical -g 󰅖 "$(omarchy-i18n download.none)" "${err:-$url}"
     exit 0
   fi
 
@@ -270,7 +270,8 @@ download_url() {
   else
     err=$(last_error "$err")
     ((${#err} > 200)) && err="${err:0:200}…" # keep the toast readable
-    show_card -u critical -g 󰅖 "$(omarchy-i18n download.failed)" "${err:-$url}" \
+    # The retry action carries the full URL, which may be signed. Keep it out of history.
+    show_card --transient -u critical -g 󰅖 "$(omarchy-i18n download.failed)" "${err:-$url}" \
       --action "$(omarchy-i18n install.retry)" "$OMARCHY_PATH/bin/omarchy-chromium-ytdlp-host" --download \
       --with "$url"
   fi
