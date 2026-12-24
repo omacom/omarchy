@@ -1,9 +1,33 @@
+# shellcheck shell=bash
+# shellcheck disable=SC1091 # resolved relative to the sourced hardware leaf
+source "$(dirname -- "${BASH_SOURCE[0]}")/../helpers/gpu-backend.sh"
+omarchy_gpu_backend=$(omarchy_gpu_backend_resolve) || exit 1
+
 # The NVIDIA N1x laptop's on-package GPU (10de:2e06) is handled by
 # install/hardware/n1x.sh: whether the GPU may drive the panel depends on the
 # system firmware and on the DKMS build, and there are no 32-bit libraries.
 if omarchy-hw-aarch64-n1x; then
   echo "NVIDIA N1x platform detected; GPU driver policy is owned by hardware/n1x.sh"
 elif omarchy-hw-nvidia; then
+  run_stock_nvidia=0
+  if [[ $omarchy_gpu_backend == cachyos ]]; then
+    # shellcheck disable=SC1091 # resolved relative to the sourced hardware leaf
+    source "$(dirname -- "${BASH_SOURCE[0]}")/nvidia/cachyos.sh"
+    if omarchy_cachyos_gpu_apply; then
+      run_stock_nvidia=0
+    else
+      cachyos_status=$?
+      if (( cachyos_status == 42 )) && [[ ${OMARCHY_FIRST_INSTALL:-0} == 1 ]]; then
+        echo "Warning: CachyOS GPU backend was not applied; falling back to the stock Omarchy NVIDIA setup" >&2
+        run_stock_nvidia=1
+      else
+        exit "$cachyos_status"
+      fi
+    fi
+  else
+    run_stock_nvidia=1
+  fi
+  if (( run_stock_nvidia )); then
   # No 32-bit libraries here. Only Steam and the other game launchers run
   # 32-bit code, and their installers add the driver's
   # (omarchy-install-gaming-gpu-lib32). Installed with the driver, they and
@@ -67,4 +91,5 @@ EOF
   cat > /etc/mkinitcpio.conf.d/nvidia.conf <<'EOF'
 MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)
 EOF
+  fi
 fi

@@ -1,0 +1,96 @@
+#!/bin/bash
+
+# omarchy:summary=Inspect, enable, apply, or roll back the opt-in CachyOS GPU backend
+# omarchy:subcommand=status — Show the backend switch, GPU branch, CPU tier, Secure Boot, repository and backup state
+# omarchy:subcommand=apply — Apply the selected backend on an installed online system
+# omarchy:subcommand=rollback — Restore the last backup, remove backend-added packages and rebuild boot through Omarchy
+# omarchy:subcommand=set <arch|cachyos> — Persist the backend switch without applying it
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: omarchy gpu backend status
+       omarchy gpu backend set <arch|cachyos>
+       omarchy gpu backend apply
+       omarchy gpu backend rollback
+USAGE
+}
+
+require_root() {
+  local action=$1
+
+  ((EUID == 0)) && return 0
+  if [[ -z ${OMARCHY_GPU_ETC_DIR:-} || -z ${OMARCHY_GPU_VAR_DIR:-} ]]; then
+    echo "Error: omarchy gpu backend $action must run as root" >&2
+    exit 1
+  fi
+}
+
+# shellcheck disable=SC1091 # resolved through the runtime OMARCHY_PATH checkout
+source "$OMARCHY_PATH/install/helpers/gpu-backend.sh"
+# shellcheck disable=SC1091 # resolved through the runtime OMARCHY_PATH checkout
+source "$OMARCHY_PATH/install/hardware/nvidia/cachyos.sh"
+
+action=${1:-}
+case $action in
+  status)
+    if (( $# != 1 )); then
+      usage >&2
+      exit 2
+    fi
+    omarchy_cachyos_gpu_status
+    ;;
+  set)
+    if (( $# != 2 )); then
+      usage >&2
+      exit 2
+    fi
+    value=$2
+    case $value in
+      arch | cachyos) ;;
+      *)
+        echo "Error: invalid GPU backend '$value' (allowed: arch, cachyos). No changes made." >&2
+        exit 2
+        ;;
+    esac
+    require_root set
+    omarchy_cachyos_gpu_paths
+    mkdir -p "$(dirname "$OMARCHY_GPU_MARKER")"
+    if [[ -f $OMARCHY_GPU_MARKER && ! -L $OMARCHY_GPU_MARKER ]] && [[ $(omarchy_gpu_trim "$(<"$OMARCHY_GPU_MARKER")") == "$value" ]]; then
+      omarchy_cachyos_log_write "gpu backend switch already set to $value"
+      echo "GPU backend switch is already $value; no changes made"
+    else
+      tmp=$(mktemp "$(dirname "$OMARCHY_GPU_MARKER")/.gpu-backend.XXXXXX")
+      printf '%s\n' "$value" >"$tmp"
+      chmod 0644 "$tmp"
+      mv -f "$tmp" "$OMARCHY_GPU_MARKER"
+      omarchy_cachyos_log_write "gpu backend switch set to $value (not applied)"
+      echo "GPU backend switch set to $value; run 'omarchy gpu backend apply' to apply it"
+    fi
+    ;;
+  apply)
+    if (( $# != 1 )); then
+      usage >&2
+      exit 2
+    fi
+    require_root apply
+    omarchy_cachyos_gpu_apply
+    ;;
+  rollback)
+    if (( $# != 1 )); then
+      usage >&2
+      exit 2
+    fi
+    require_root rollback
+    omarchy_cachyos_gpu_rollback
+    ;;
+  -h | --help | help)
+    usage
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
