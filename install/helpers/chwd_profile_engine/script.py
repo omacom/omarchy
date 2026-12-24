@@ -169,8 +169,10 @@ class PacmanBackend:
     The command shape matches the Lua helper:
       pacman --noconfirm --cachedir <dir> -r <root> --config <conf> \
         --needed (-Sy|-S) <packages>
+      pacman --noconfirm --cachedir <dir> -r <root> --config <conf> -Qi <package>
       pacman --noconfirm --cachedir <dir> -r <root> --config <conf> -Rdd <packages>
-    Removal checks `<pacman> -Qi <pkg>` and excludes mesa/lib32-mesa.
+    Presence checks and removal use the same root/config/cachedir options so
+    --pmroot/--pmconfig target trees are queried and removed correctly.
     """
 
     def __init__(self, options: TransactionOptions) -> None:
@@ -202,7 +204,7 @@ class PacmanBackend:
 
     def is_installed(self, package: str) -> bool:
         result = subprocess.run(
-            [self.options.pacman_command, "-Qi", package],
+            [*self._base_command(), "-Qi", package],
             check=False,
             capture_output=True,
             text=True,
@@ -234,6 +236,7 @@ def build_hook_env(options: TransactionOptions) -> dict[str, str]:
     env = os.environ.copy()
     env["OMARCHY_PROFILE_IDS_DIR"] = str(options.ids_dir)
     env["OMARCHY_PROFILE_ROOT"] = options.hook_root
+    env["OMARCHY_PACMAN_CONF"] = str(options.pacman_conf)
     return env
 
 
