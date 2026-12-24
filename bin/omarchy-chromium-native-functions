@@ -9,15 +9,13 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 fi
 
 read_native_message() {
-  local prefix length payload LC_ALL=C
-  prefix=$(dd bs=1 count=4 2>/dev/null | od -An -v -tx1 | tr -d ' \n')
-  [[ ${#prefix} == 8 ]] || return 1
-  length=$((16#${prefix:6:2}${prefix:4:2}${prefix:2:2}${prefix:0:2}))
+  local length payload LC_ALL=C
+  length=$(head -c4 | od -An -v -tu4 --endian=little | tr -d ' ')
   # Chromium keeps URLs up to 2 MiB, and JSON can spell one byte with six.
   (( length > 0 && length <= 16777216 )) || return 1
   # The sentinel retains JSON's trailing whitespace through substitution.
   payload=$(head -c "$length"; printf '.')
   payload=${payload%.}
-  [[ ${#payload} == "$length" ]] || return 1
+  (( ${#payload} == length )) || return 1
   printf '%s' "$payload"
 }
