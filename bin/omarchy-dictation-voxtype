@@ -12,7 +12,8 @@ case "${1:-}" in
     ;;
   stop)
     shift
-    if omarchy-cmd-missing voxtype || [[ $(voxtype status) == "stopped" ]]; then
+    # With options, voxtype answers for itself: a --wait caller expects its reply.
+    if omarchy-cmd-missing voxtype || { (($# == 0)) && [[ $(voxtype status) == "stopped" ]]; }; then
       exit 0
     else
       voxtype record stop "$@"
