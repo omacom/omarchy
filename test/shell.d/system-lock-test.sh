@@ -200,6 +200,7 @@ for command in hyprctl pkill; do
   cat >"$mock_bin/$command" <<'MOCK'
 #!/bin/bash
 printf '%s %s\n' "${0##*/}" "$*" >>"$CALL_LOG"
+if [[ $1 == "switchxkblayout" && -n ${LAYOUT_STALL:-} ]]; then exec sleep 12; fi
 MOCK
 done
 
@@ -321,6 +322,11 @@ LOCK_REPLY=busy-first-read run_lock || rc=$?
 assert_one_request
 pass "a transient result transport failure does not lose the secure receipt"
 
+rc=0
+LAYOUT_STALL=1 run_lock || rc=$?
+(( rc == 0 )) || fail "a stuck layout reset must not hide a secure lock receipt" "$(<"$tmpdir/stderr")"
+pass "a stalled keyboard layout reset leaves time to confirm the lock"
+
 # The receipt remains secured even when authentication already cleared flags.
 rc=0
 REQUESTED=false CURRENT_SECURE=false run_lock || rc=$?
@@ -390,7 +396,7 @@ rc=0
 NOTIFY_STALL=1 LOCK_REPLY=dropped run_lock || rc=$?
 ((rc == 1)) || fail "a dropped lock fails while notifications stall" "exit $rc"
 ((SECONDS - started <= 5)) || fail "a stalled notification does not hold the lock command" "$((SECONDS - started)) seconds"
-grep -Fq "hyprctl notify 3 5000 rgb(ff5555) $warning_title: " "$call_log" ||
+grep '^hyprctl notify ' "$call_log" | grep -Fq "hyprctl notify 3 5000 rgb(ff5555) $warning_title: " ||
   fail "a stalled notification falls back to a Hyprland notification" "$(<"$call_log")"
 pass "a stalled notification falls back to Hyprland within seconds"
 

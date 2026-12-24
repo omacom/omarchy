@@ -14,6 +14,11 @@ read_uptime_ms() {
   REPLY=$((10#${up/./} * 10))
 }
 
+# Hyprland IPC can stall during lid transitions while the lock is taking effect.
+run_hyprctl() {
+  timeout --kill-after=0.1s 0.4s hyprctl "$@" >/dev/null 2>&1
+}
+
 lock_ipc() {
   local limit=$1
   shift
@@ -57,7 +62,7 @@ report_unsecured() {
   printf 'omarchy-system-lock: the session lock was not confirmed (%s)\n' "$1" >&2
 
   timeout --kill-after=1s 2s omarchy-notification-send -u critical -g 󰌾 "$title" "$2" >/dev/null 2>&1 ||
-    hyprctl notify 3 5000 "rgb(ff5555)" "$title: $2" >/dev/null 2>&1 || true
+    run_hyprctl notify 3 5000 "rgb(ff5555)" "$title: $2" || true
 
   exit 1
 }
@@ -78,7 +83,7 @@ else
 fi
 
 # Set keyboard layout to default (first layout)
-hyprctl switchxkblayout all 0 > /dev/null 2>&1
+run_hyprctl switchxkblayout all 0
 
 # Ensure 1password is locked. Use timeout because `1password --lock` can
 # otherwise leave a full Electron helper tree running after each lock.
@@ -111,7 +116,7 @@ close_screensaver() {
   if pkill -f "$screensaver" 2>/dev/null; then
     timeout 1s pidwait -f "$screensaver" 2>/dev/null || pkill -KILL -f "$screensaver" 2>/dev/null || true
     # It hid the cursor, and a killed or failed exit leaves it hidden.
-    hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 || hyprctl keyword cursor:invisible false >/dev/null 2>&1 || true
+    run_hyprctl eval 'hl.config({ cursor = { invisible = false } })' || run_hyprctl keyword cursor:invisible false || true
   fi
 }
 
