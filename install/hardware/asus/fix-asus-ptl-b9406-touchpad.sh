@@ -11,6 +11,10 @@
 #
 # libinput scans /usr/share/libinput for drop-ins and reserves
 # /etc/libinput/local-overrides.quirks for local configuration.
+#
+# The device exposes separate mouse and touchpad event nodes. Match the
+# touchpad node, which is tagged ID_INPUT_TOUCHPAD; bus, vendor, product
+# and DMI restrict the quirk to this model.
 
 if omarchy-hw-asus-expertbook-b9406; then
   (
@@ -22,6 +26,7 @@ if omarchy-hw-asus-expertbook-b9406; then
     cat >"$quirks_tmp" <<'EOF'
 [ASUS ExpertBook B9406 Touchpad]
 MatchBus=i2c
+MatchUdevType=touchpad
 MatchVendor=0x093A
 MatchProduct=0x4F05
 MatchDMIModalias=dmi:*svnASUS*:pn*B9406*
