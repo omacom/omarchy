@@ -78,11 +78,11 @@ print("ok - the shortcut cycles Fcitx keyboard methods without requiring a bar w
 
 keyboards = [
   {"name": "power-button", "layout": "us,fr", "active_layout_index": 1},
-  {"name": "physical keyboard", "layout": "us,fr", "active_layout_index": 0},
+  {"name": "--physical-keyboard", "layout": "us,fr", "active_layout_index": 0},
   {"name": "consumer-control", "layout": "us,fr", "active_layout_index": 0},
   {"name": "custom", "layout": "de", "active_layout_index": 0},
 ]
-expected = [["hyprctl", "switchxkblayout", item["name"], "1"] for item in keyboards[:3]]
+expected = [["hyprctl", "switchxkblayout", "--", item["name"], "1"] for item in keyboards[:3]]
 assert indicator.layout_switches(keyboards) == expected
 assert indicator.layout_switches([keyboards[-1]] + keyboards[:-1]) == expected
 assert indicator.layout_switches([{ "name": "custom-first", "layout": "us,de,fr", "active_layout_index": 2 }] + keyboards) == expected
@@ -425,3 +425,29 @@ if CALLS=$calls PATH="$stubs:$PATH" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-inpu
   fail "an unknown cycle direction is rejected"
 fi
 pass "Super+Shift+I cycles back through the shell, and other directions are rejected"
+
+ROOT="$ROOT" run_node_test <<'JS'
+const profile = requireFromRoot('shell/Commons/InputMethodProfile.js')
+
+assertDeepEqual(
+  profile.parseProfile('[Groups/0]\nName=Default\n[Groups/0/Items/0]\nName=keyboard-us\n'),
+  { needsWatcher: false, methods: ['keyboard-us'] },
+  'single keyboard method in one group skips the Python watcher'
+)
+assert(
+  profile.parseProfile('[Groups/0]\nName=Default\n[Groups/0/Items/0]\nName=keyboard-us\n[Groups/0/Items/1]\nName=mozc\n').needsWatcher,
+  'a second input method starts the Python watcher'
+)
+assert(
+  profile.parseProfile('[Groups/0]\nName=Default\n[Groups/0/Items/0]\nName=mozc\n').needsWatcher,
+  'a lone composition engine starts the Python watcher'
+)
+assert(
+  profile.parseProfile('[Groups/0]\nName=Default\n[Groups/0/Items/0]\nName=keyboard-us\n[Groups/1]\nName=Alt\n').needsWatcher,
+  'a second group starts the Python watcher'
+)
+assert(
+  profile.parseProfile('').needsWatcher,
+  'an empty or unreadable profile falls back to the Python watcher'
+)
+JS
