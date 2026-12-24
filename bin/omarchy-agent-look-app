@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Screenshot a desktop program an agent built, then close it
-# omarchy:args=[--keys "Down Return"] [--theme <name|dir>] [--language <code>] [--after seconds] [--size WxH] [--out file.png] -- <command> [args...]
+# omarchy:args=[--keys "Down Return"] [--theme <name|dir>] [--language <code>] [--after seconds] [--size WxH] [--out file.png] [--software] -- <command> [args...]
 # omarchy:examples=omarchy agent look app -- ./build/tally | omarchy agent look app --keys "N" -- ./build/tally | omarchy agent look app --theme catppuccin-latte --language ar -- ./build/tally
 
 # An Omarchy app started from the omarchy-make-app scaffold draws itself offscreen
@@ -21,7 +21,7 @@
 
 set -uo pipefail
 
-keys="" after=2 size="" out="" theme="" language=""
+keys="" after=2 size="" out="" theme="" language="" software=0
 while (( $# )) && [[ $1 != "--" ]]; do
   case $1 in
     --keys) keys=$2; shift 2 ;;
@@ -30,6 +30,7 @@ while (( $# )) && [[ $1 != "--" ]]; do
     --after) after=$2; shift 2 ;;
     --size) size=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
+    --software) software=1; shift ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -43,7 +44,7 @@ if [[ -n $size && ! $size =~ ^[0-9]+x[0-9]+$ ]]; then
   exit 2
 fi
 if (( $# == 0 )); then
-  echo "Usage: omarchy agent look app [--keys \"Down Return\"] [--theme <name|dir>] [--language <code>] [--after seconds] [--size WxH] [--out file.png] -- <command> [args...]" >&2
+  echo "Usage: omarchy agent look app [--keys \"Down Return\"] [--theme <name|dir>] [--language <code>] [--after seconds] [--size WxH] [--out file.png] [--software] -- <command> [args...]" >&2
   exit 2
 fi
 
@@ -82,6 +83,128 @@ finish() {
   exit 0
 }
 
+# Qt's Linux offscreen QPA plugin only creates OpenGL contexts via X11/GLX and
+# aborts in qFatal() when GLX initialization fails. Probe X11/GLX pbuffer
+# context creation first so unsupported hosts skip rhi without dumping core.
+offscreen_opengl_available() {
+  [[ -z ${QT_QPA_OFFSCREEN_NO_GLX:-} && -n ${DISPLAY:-} ]] || return 1
+
+  timeout 5 python3 - <<'PY' >/dev/null 2>&1 || return 1
+import ctypes
+import sys
+
+try:
+  x11 = ctypes.CDLL("libX11.so.6")
+  glx = ctypes.CDLL("libGLX.so.0")
+
+  x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+  x11.XOpenDisplay.restype = ctypes.c_void_p
+  x11.XDefaultScreen.argtypes = [ctypes.c_void_p]
+  x11.XDefaultScreen.restype = ctypes.c_int
+  x11.XFree.argtypes = [ctypes.c_void_p]
+  x11.XFree.restype = ctypes.c_int
+  x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+  x11.XCloseDisplay.restype = ctypes.c_int
+
+  glx.glXQueryExtension.argtypes = [
+    ctypes.c_void_p,
+    ctypes.POINTER(ctypes.c_int),
+    ctypes.POINTER(ctypes.c_int),
+  ]
+  glx.glXQueryExtension.restype = ctypes.c_int
+  glx.glXChooseFBConfig.argtypes = [
+    ctypes.c_void_p,
+    ctypes.c_int,
+    ctypes.POINTER(ctypes.c_int),
+    ctypes.POINTER(ctypes.c_int),
+  ]
+  glx.glXChooseFBConfig.restype = ctypes.POINTER(ctypes.c_void_p)
+  glx.glXCreateNewContext.argtypes = [
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+    ctypes.c_int,
+    ctypes.c_void_p,
+    ctypes.c_int,
+  ]
+  glx.glXCreateNewContext.restype = ctypes.c_void_p
+  glx.glXCreatePbuffer.argtypes = [
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+    ctypes.POINTER(ctypes.c_int),
+  ]
+  glx.glXCreatePbuffer.restype = ctypes.c_ulong
+  glx.glXMakeContextCurrent.argtypes = [
+    ctypes.c_void_p,
+    ctypes.c_ulong,
+    ctypes.c_ulong,
+    ctypes.c_void_p,
+  ]
+  glx.glXMakeContextCurrent.restype = ctypes.c_int
+  glx.glXDestroyPbuffer.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+  glx.glXDestroyPbuffer.restype = None
+  glx.glXDestroyContext.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+  glx.glXDestroyContext.restype = None
+except (OSError, AttributeError):
+  sys.exit(1)
+
+dpy = x11.XOpenDisplay(None)
+if not dpy:
+  sys.exit(1)
+
+configs = None
+ctx = None
+pbuf = 0
+ok = False
+try:
+  err = ctypes.c_int(0)
+  evt = ctypes.c_int(0)
+  if not glx.glXQueryExtension(dpy, ctypes.byref(err), ctypes.byref(evt)):
+    sys.exit(1)
+
+  screen = x11.XDefaultScreen(dpy)
+  fb_attrs = (ctypes.c_int * 5)(
+    0x8010, 0x00000004,  # GLX_DRAWABLE_TYPE, GLX_PBUFFER_BIT
+    0x8011, 0x00000001,  # GLX_RENDER_TYPE, GLX_RGBA_BIT
+    0,
+  )
+  nitems = ctypes.c_int(0)
+  configs = glx.glXChooseFBConfig(dpy, screen, fb_attrs, ctypes.byref(nitems))
+  if not configs or nitems.value < 1:
+    sys.exit(1)
+
+  fb_config = configs[0]
+  if not fb_config:
+    sys.exit(1)
+
+  ctx = glx.glXCreateNewContext(dpy, fb_config, 0x8014, None, 1)  # GLX_RGBA_TYPE
+  if not ctx:
+    sys.exit(1)
+
+  pb_attrs = (ctypes.c_int * 5)(
+    0x8041, 1,  # GLX_PBUFFER_WIDTH, 1
+    0x8040, 1,  # GLX_PBUFFER_HEIGHT, 1
+    0,
+  )
+  pbuf = glx.glXCreatePbuffer(dpy, fb_config, pb_attrs)
+  if not pbuf:
+    sys.exit(1)
+
+  ok = bool(glx.glXMakeContextCurrent(dpy, pbuf, pbuf, ctx))
+finally:
+  if ok:
+    glx.glXMakeContextCurrent(dpy, 0, 0, None)
+  if pbuf:
+    glx.glXDestroyPbuffer(dpy, pbuf)
+  if ctx:
+    glx.glXDestroyContext(dpy, ctx)
+  if configs:
+    x11.XFree(ctypes.cast(configs, ctypes.c_void_p))
+  x11.XCloseDisplay(dpy)
+
+sys.exit(0 if ok else 1)
+PY
+}
+
 # A relative path is relative to here, and a command run from the wrong
 # directory would otherwise be blamed on the app.
 if ! type -P -- "$1" >/dev/null; then
@@ -113,7 +236,14 @@ if grep -qa OMARCHY_LOOK_SCREENSHOT "$(type -P -- "$1")" 2>/dev/null; then
   # effects: Material buttons lose their fill and every shadow disappears,
   # and an agent "fixes" a window that looks fine on screen. The GPU renderer
   # draws them; without a GPU, the software one still shows the rest.
-  for backend in rhi software; do
+  if (( software )) || [[ ${QT_QUICK_BACKEND:-} == "software" ]]; then
+    backends=(software)
+  elif offscreen_opengl_available; then
+    backends=(rhi software)
+  else
+    backends=(software)
+  fi
+  for backend in "${backends[@]}"; do
     HOME=$home QT_QUICK_BACKEND=$backend OMARCHY_LOOK_SCREENSHOT=$out OMARCHY_LOOK_KEYS=$keys OMARCHY_LOOK_SIZE=$size OMARCHY_LOOK_DELAY_MS=$(( after * 1000 )) \
       QT_QPA_PLATFORM=offscreen timeout -k 5 $(( after + 30 )) "$program" "${@:2}" >"$log" 2>&1 </dev/null
     [[ -s $out ]] && break
