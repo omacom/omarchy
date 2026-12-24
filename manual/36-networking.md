@@ -23,6 +23,16 @@ Rather than reading a long password out loud, run _Setup > Network > QR Code_ in
 
 If you actually need the password itself, `omarchy network password <interface>` prints it.
 
+## Hosting a Wi-Fi hotspot
+
+Open the network panel and select the gear beside the hotspot switch. In the terminal form, choose a network name, WPA2 passphrase, band and visibility. Pick _Automatic_ to let NetworkManager choose the band when the adapter supports both. If you hide the network name, clients need to enter it manually. Leave the passphrase blank when editing to keep the one you already set.
+
+While the hotspot is running, the gear shows connected devices, their available IPv4 addresses and upload and download counters. The counters measure Wi-Fi traffic since each device joined. You can also edit Wi-Fi settings while it runs. Changes take effect the next time you start it.
+
+The setup shows the hotspot adapter, IPv4 subnet and upstream adapter before asking for sudo. Approval adds persistent UFW rules for DHCP, DNS and forwarding from the hotspot subnet through that uplink. To remove those rules, turn off the hotspot and choose _Revoke hotspot firewall access_ from the gear menu.
+
+When the Wi-Fi adapter can host and stay connected at the same time, the hotspot runs beside your Wi-Fi connection on a second interface, `omarchyap0`, and shares that connection. It then uses the channel of the network you are connected to, whatever band you picked, and it stops if that network moves to another channel. Otherwise the hotspot needs an uplink on a separate adapter, such as Ethernet or USB tethering, and starting it disconnects Wi-Fi. The gear approves the setup it finds when you save, so if you change the uplink or connect to Wi-Fi after setup, use the gear to approve again. The Wi-Fi adapter and local wireless regulations determine whether it can host on 5 GHz.
+
 ## Work and university Wi-Fi
 
 For eduroam or work Wi-Fi, follow your institution's Linux setup instructions. Use the connection profile it provides, or configure the authentication method, trusted certificate, and server name it specifies in NetworkManager.

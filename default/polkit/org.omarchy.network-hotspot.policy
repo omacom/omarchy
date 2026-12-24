@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  A hotspot beside a Wi-Fi connection runs outside NetworkManager, which can't
+  host on the adapter's second interface. omarchy-network-hotspot runs itself
+  through pkexec to start or stop it. As root it hosts only the caller's own
+  saved hotspot profile, with the interface and uplink its firewall grant names.
+  The active local session needs no password; anywhere else polkit asks.
+-->
+<policyconfig>
+  <vendor>Omarchy</vendor>
+  <vendor_url>https://omarchy.org</vendor_url>
+  <action id="org.omarchy.network-hotspot.start">
+    <description>Start the Wi-Fi hotspot</description>
+    <message>Authorize to start the Wi-Fi hotspot</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-network-hotspot</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">shared-start</annotate>
+  </action>
+  <action id="org.omarchy.network-hotspot.stop">
+    <description>Stop the Wi-Fi hotspot</description>
+    <message>Authorize to stop the Wi-Fi hotspot</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-network-hotspot</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">shared-stop</annotate>
+  </action>
+</policyconfig>
