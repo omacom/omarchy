@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Run an install in the background and show its progress in a notification
-# omarchy:args=[--open <desktop-id>] <display-name> <command> [args...]
+# omarchy:args=[--open <desktop-id>] [--] <display-name> <command> [args...]
 # omarchy:hidden=true
 
 """Run an install without a terminal, with one notification that follows it.
@@ -346,8 +346,10 @@ def main() -> int:
     desktop_id = ""
     if args[:1] == ["--open"]:
         desktop_id, args = (args[1] if len(args) > 1 else ""), args[2:]
+    if args[:1] == ["--"]:
+        args = args[1:]
     if len(args) < 2 or not args[0] or not args[1]:
-        print("Usage: omarchy-install-progress [--open <desktop-id>] <display-name> <command> [args...]", file=sys.stderr)
+        print("Usage: omarchy-install-progress [--open <desktop-id>] [--] <display-name> <command> [args...]", file=sys.stderr)
         return 2
     name, command = args[0], args[1:]
 

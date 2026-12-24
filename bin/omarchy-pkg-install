@@ -18,8 +18,7 @@ fzf_args=(
 pkg_names=$(pacman -Slq | fzf "${fzf_args[@]}")
 
 if [[ -n $pkg_names ]]; then
-  # Any package can take over the machine, so this always asks for the password,
-  # in polkit's dialog.
-  echo "$pkg_names" | tr '\n' ' ' | xargs pkexec /usr/bin/pacman -S --noconfirm
+  # Any package can take over the machine, so this always asks for the password.
+  echo "$pkg_names" | tr '\n' ' ' | xargs omarchy-sudo-prompt /usr/bin/pacman -S --noconfirm
   omarchy-show-done $?
 fi

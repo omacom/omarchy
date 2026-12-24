@@ -41,7 +41,7 @@ cat >"$mock_bin/omarchy-install-progress" <<'SH'
 #!/bin/bash
 printf 'progress:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
 [[ $1 != "--open" ]] || shift 2
-shift
+shift 2 # -- and the name
 "$@"
 SH
 
@@ -99,7 +99,7 @@ export -f sleep
 
 : >"$OMARCHY_TEST_LOG"
 bash "$ROOT/bin/omarchy-install-and-launch" "$hostile" $'alpha\nbeta; echo PWNED' "Disk Usage" >"$test_tmp/hostile.out"
-[[ $(<"$OMARCHY_TEST_LOG") == "progress:--open Disk Usage $hostile omarchy-pkg-add-curated alpha beta; echo PWNED"$'\npkg:alpha beta; echo PWNED' ]] ||
+[[ $(<"$OMARCHY_TEST_LOG") == "progress:--open Disk Usage -- $hostile omarchy-pkg-add-curated alpha beta; echo PWNED"$'\npkg:alpha beta; echo PWNED' ]] ||
   fail "install-and-launch passes its packages on and offers to open the app" "$(<"$OMARCHY_TEST_LOG")"
 
 : >"$OMARCHY_TEST_LOG"

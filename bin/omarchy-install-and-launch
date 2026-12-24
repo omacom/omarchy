@@ -16,4 +16,4 @@ fi
 # -d '' reads past newlines and always ends at EOF.
 read -r -d '' -a package_list <<<"$packages" || true
 
-exec omarchy-install-progress --open "$desktop_id" "$name" omarchy-pkg-add-curated "${package_list[@]}"
+exec omarchy-install-progress --open "$desktop_id" -- "$name" omarchy-pkg-add-curated "${package_list[@]}"

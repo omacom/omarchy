@@ -68,6 +68,11 @@ result=$(tail -n 1 "$TEST_LOG")
 grep -Fxq 'error: no space left' "$tmp/state/omarchy/installs/foo-s-app.log" || fail "the log has the output"
 pass "a failed install says why, and links its log and a terminal"
 
+: >"$TEST_LOG"
+"$ROOT/bin/omarchy-install-progress" --foreground -- --open true pkg false
+[[ $(tail -n 1 "$TEST_LOG") == *'install.ready --open|'* ]] || fail "a name that looks like an option stays a name" "$(<"$TEST_LOG")"
+pass "a name that looks like an option stays a name"
+
 # An app the installer opens keeps the PTY; the install is over all the same.
 : >"$TEST_LOG"
 timeout 5 "$ROOT/bin/omarchy-install-progress" --foreground App bash -c 'omarchy-install-note "Look in the tray"; sleep 20 & echo $! >"$TEST_LOG.pid"' ||

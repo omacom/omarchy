@@ -8,8 +8,8 @@
 # group. The polkit action org.omarchy.apply-app-setup lets the active local
 # session do that without a password, as org.omarchy.pkg-add-curated does for
 # the packages. So the caller picks a name and nothing else: every path, unit
-# and image below is fixed, and nothing here may hand the caller root. That is
-# why Tailscale's operator, who can turn on its SSH server, is not set here.
+# and image below is fixed, nothing here may hand the caller root, and what
+# an administrator set up stays.
 
 set -euo pipefail
 
@@ -50,6 +50,11 @@ link_widevine_cdm() {
   if [[ -d /opt/WidevineCdm/chromium && -d /opt/$1 && ! -e /opt/$1/WidevineCdm ]]; then
     ln -sfn /opt/WidevineCdm/chromium "/opt/$1/WidevineCdm"
   fi
+}
+
+# Policies already there may be an administrator's, so they are kept.
+setup_firefox_policies() {
+  browser_policy_firefox_policy_file_ok "$1/policies.json" || browser_policy_setup_firefox_distribution "$1"
 }
 
 # Chrome and Chromium each read external extensions from their own directory.
@@ -118,18 +123,15 @@ brave | brave-origin)
   browser_policy_setup_dir /etc/brave/policies/managed
   link_widevine_cdm "$1-bin"
   ;;
-firefox) browser_policy_setup_firefox_distribution /usr/lib/firefox/distribution ;;
-zen) browser_policy_setup_firefox_distribution /opt/zen-browser/distribution ;;
+firefox) setup_firefox_policies /usr/lib/firefox/distribution ;;
+zen) setup_firefox_policies /opt/zen-browser/distribution ;;
 1password) add_1password_extension ;;
 nordvpn)
   systemctl enable --now nordvpnd
   add_caller_to_group nordvpn
   ;;
 once) systemctl enable --now once-background.service ;;
-tailscale)
-  systemctl enable --now tailscaled.service
-  tailscale up --accept-routes
-  ;;
+tailscale) systemctl enable --now tailscaled.service ;;
 lutris)
   # Lutris ships with `#!/usr/bin/env python3`, which resolves to mise's Python and
   # fails to import the lutris module. Pin the shebang to the system Python.
