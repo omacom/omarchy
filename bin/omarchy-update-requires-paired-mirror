@@ -36,12 +36,21 @@ if [[ -z $first_server ]]; then
   first_server=$(sed -nE 's/^[[:space:]]*Server[[:space:]]*=[[:space:]]*//p' /etc/pacman.d/mirrorlist 2>/dev/null | head -1 || true)
 fi
 mirror=unknown
-case $first_server in
-  *stable-mirror.omarchy.org* | *stable-mirror.omarchy.cn*) mirror=stable ;;
-  *rc-mirror.omarchy.org* | *rc-mirror.omarchy.cn*) mirror=rc ;;
-  *mirror.omarchy.org* | *mirror.omarchy.cn*) mirror=edge ;;
-  *//*) mirror=rolling ;;
-esac
+# A server on this machine or the private networks fronts a package cache the
+# owner maintains (balousen's follow-up on #22898): it serves whatever it is
+# pointed at and cannot drift the way a public mirror does, so it is local --
+# which passes the pairing below, since pacman can sync it and the alternative
+# repair would replace the cache with the direct mirror.
+if [[ $first_server =~ ^[a-z]+://(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/]|$) ]] || [[ $first_server =~ ^[a-z]+://(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.) ]]; then
+  mirror=local
+else
+  case $first_server in
+    *stable-mirror.omarchy.org* | *stable-mirror.omarchy.cn*) mirror=stable ;;
+    *rc-mirror.omarchy.org* | *rc-mirror.omarchy.cn*) mirror=rc ;;
+    *mirror.omarchy.org* | *mirror.omarchy.cn*) mirror=edge ;;
+    *//*) mirror=rolling ;;
+  esac
+fi
 
 # A repository defined ahead of [omarchy] wins pacman's candidate search over
 # it, so packages built against another repository's ABI can out-compete the
@@ -72,8 +81,10 @@ if [[ $pkgs == "stable" || $pkgs == "rc" ]]; then
   # These repositories are built against the Arch snapshot the channel's own
   # mirror serves. Any other Arch mirror drifts ahead of that snapshot, and a
   # library soname bump there then leaves the combined transaction without a
-  # satisfying dependency set. Fail here, where the repair can be named.
-  if [[ $mirror != $pkgs ]]; then
+  # satisfying dependency set. Fail here, where the repair can be named. A
+  # local cache mirrors whatever its owner pointed it at, so it cannot make
+  # that promise either way and is allowed through.
+  if [[ $mirror != $pkgs && $mirror != "local" ]]; then
     paired=0
   fi
 elif [[ $pkgs == "edge" ]]; then

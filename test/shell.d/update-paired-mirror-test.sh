@@ -199,6 +199,30 @@ if command -v pacman-conf >/dev/null; then
 fi
 write_pacman_conf 'https://pkgs.omarchy.org/stable/$arch'
 
+# balousen's follow-up: a server on this machine or the private networks fronts
+# a local package cache. It serves whatever it is pointed at and cannot drift,
+# so it passes untouched -- refusing it would suggest a repair that replaces
+# the cache with the direct mirror.
+write_mirrorlist 'http://localhost:9129/$repo/os/$arch'
+set +e
+output=$(run_helper 2>&1)
+status=$?
+set -e
+(( status == 0 )) || fail "a localhost package cache passes untouched"
+[[ $output != *"refresh pacman"* ]] || fail "no repair is suggested for a local cache"
+pass "localhost package cache passes untouched"
+
+write_mirrorlist 'http://192.168.1.10/$repo/os/$arch'
+set +e
+output=$(run_helper 2>&1)
+status=$?
+set -e
+(( status == 0 )) || fail "a private-network package cache passes untouched"
+pass "private-network package cache passes untouched"
+
+write_pacman_conf 'https://pkgs.omarchy.org/stable/$arch'
+write_mirrorlist 'https://stable-mirror.omarchy.org/$repo/os/$arch'
+
 # The pacman-conf authority path, in the layout the shipped
 # add-custom-repo.sample produces: the foreign repository's whole section lives
 # in an included file, so a raw text scan of pacman.conf sees [omarchy] first
