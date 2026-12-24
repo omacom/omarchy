@@ -499,6 +499,7 @@ var GUARD_READERS = [
   "omarchy-dns",
   "omarchy-dock background",
   "omarchy-dock position",
+  "omarchy-dock collapse-pinned",
   "omarchy-dock visibility",
   "omarchy-hyprland-corners",
   "omarchy-hyprland-window-transparency",

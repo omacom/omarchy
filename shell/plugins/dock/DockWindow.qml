@@ -74,8 +74,55 @@ PanelWindow {
   readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied))
   property bool revealed: false
   readonly property bool menuOpen: menuItem !== null || settingsMenu
-  readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
+  readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || externalDropActive)
   readonly property bool contentShown: shown && !tucked
+
+  // Preserve the model and all window delegates; only launcher slots fold away.
+  readonly property int pinnedLauncherCount: dock ? dock.items.filter(function(item) {
+    return item.pinned && item.windows.length === 0
+  }).length : 0
+  readonly property bool collapsePins: !!dock && dock.collapsePinned && pinnedLauncherCount > 0
+  property bool pinsExpanded: false
+  property bool launcherHoverLocked: false
+  property point launcherHoverPoint
+  onPinsExpandedChanged: if (!pinsExpanded) launcherHoverLocked = false
+
+  function releaseLauncherHover(point) {
+    if (launcherHoverLocked && Math.hypot(point.x - launcherHoverPoint.x, point.y - launcherHoverPoint.y) > Style.space(4)) launcherHoverLocked = false
+  }
+
+  function launcherClickAt(point) {
+    releaseLauncherHover(point)
+    return launcherHoverLocked
+  }
+  readonly property bool fullyTucked: window.tucked && !tuckMotion.running && body.tuckTarget > 0 && body.tuck >= body.tuckTarget - 0.5
+  readonly property bool pinsHeldOpen: pinsExpanded || dragging || externalDropActive
+  property bool pinPressActive: false
+  property real pressedPinsProgress: 0
+  property real pinsProgress: pinPressActive ? pressedPinsProgress : (!collapsePins || pinsHeldOpen ? 1 : 0)
+  Behavior on pinsProgress {
+    enabled: window.shown && !window.pinPressActive && !window.fullyTucked
+    NumberAnimation {
+      id: pinsMotion
+      duration: Style.duration(window.pinsHeldOpen ? 250 : 170)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Style.easeOut
+    }
+  }
+  Timer {
+    id: collapseTimer
+    interval: 225
+    onTriggered: {
+      // Let an auto-hiding dock slide straight off the edge before folding its
+      // pins; collapsing while tucking shifts the centered dock sideways.
+      if (!window.tucked && (!window.autohide || edgeHover.hovered)
+          && !pinsHover.hovered && !bodyHover.hovered && !pinGapHover.hovered
+          && !window.dragging && !window.menuOpen && window.insertIndex < 0)
+        window.pinsExpanded = false
+    }
+  }
+  onFullyTuckedChanged: if (fullyTucked) pinsExpanded = false
+  onCollapsePinsChanged: pinsExpanded = false
 
   readonly property int gap: Style.spacing.xs
   readonly property int iconSize: Math.round(36 * Style.fontScale)
@@ -114,8 +161,11 @@ PanelWindow {
   // they think is hovered is stale until it moves again.
   property bool hoverStale: false
   property point dropPoint
-  // Where an app dragged in from the app grid would land, or -1.
-  property int insertIndex: -1
+  // Retain screen coordinates so a stationary pointer follows changes in the
+  // dock's centered origin and slot geometry as the pins expand.
+  property point externalDragPoint
+  property bool externalDropActive: false
+  readonly property int insertIndex: shown && externalDropActive ? externalIndexAt(externalDragPoint) : -1
   // The apps button dragged toward another screen edge moves the dock there,
   // to any edge but the bar's.
   property bool movingDock: false
@@ -198,28 +248,47 @@ PanelWindow {
     var depth = window.vertical ? body.width : body.height
     var near = along >= -window.slotSize && along <= length + window.slotSize && across >= -reach && across <= depth + reach
     if (window.shown && window.autohide && near) window.revealed = true
-    window.insertIndex = window.shown && near ? window.slotIndexAt(point) : -1
+    window.externalDragPoint = Qt.point(screenX, screenY)
+    window.externalDropActive = window.shown && near
   }
 
   function dropExternalDrag(screenX, screenY, key) {
     window.moveExternalDrag(screenX, screenY)
+    var index = window.insertIndex
     window.settleShifts()
-    if (window.insertIndex >= 0 && key && window.dock) window.dock.pinAt(key, window.insertIndex)
+    if (index >= 0 && key && window.dock) window.dock.pinAt(key, index)
     window.endExternalDrag()
   }
 
   function endExternalDrag() {
-    window.insertIndex = -1
+    window.externalDropActive = false
+    collapseTimer.restart()
     if (window.autohide) hideTimer.restart()
   }
 
-  // The slot a point along the dock falls before, counting from the first app,
-  // which comes after the apps button.
-  function slotIndexAt(point) {
-    var along = window.vertical ? point.y : point.x
-    var first = window.slotSize
-    var count = window.dock ? window.dock.itemModel.count : 0
-    return Math.max(0, Math.min(count, Math.round((along - first) / window.slotSize)))
+  // The slot a point along the dock falls before, counting from the first app.
+  function externalIndexAt(point) {
+    var at = window.origin()
+    // Read these positions directly so the preview binding tracks layout changes.
+    var along = window.vertical ? point.y - at.y - body.y - slots.y : point.x - at.x - body.x - slots.x
+    for (var i = 0; i < appRepeater.count; i++) {
+      var slot = appRepeater.itemAt(i)
+      if (slot && slot.reveal > 0.95) {
+        var center = window.vertical ? slot.y + slot.height / 2 : slot.x + slot.width / 2
+        if (along < center) return i
+      }
+    }
+    return appRepeater.count
+  }
+
+  function dragDestination(index, delta) {
+    var geometry = []
+    for (var i = 0; i < appRepeater.count; i++) {
+      var slot = appRepeater.itemAt(i)
+      if (slot) geometry.push({ index: i, enabled: slot.reveal > 0.95,
+        center: (window.vertical ? slot.y : slot.x) + window.slotSize / 2 })
+    }
+    return DockModel.nearestDropIndex(index, delta, geometry)
   }
   property var menuItem: null
   property Item menuSlot: null
@@ -232,12 +301,17 @@ PanelWindow {
   // marks to point that way.
   readonly property bool submenuBefore: submenu.x < menu.x
 
+  onMenuOpenChanged: if (!menuOpen) collapseTimer.restart()
+  onDraggingChanged: if (!dragging) collapseTimer.restart()
+
   onWorkspaceIdChanged: if (dock) dock.readMode(workspaceId)
   onShownChanged: {
     if (shown) return
+    endExternalDrag()
     closeMenu()
     endMove()
     window.revealed = false
+    window.pinsExpanded = false
   }
   Component.onCompleted: if (dock) dock.readMode(workspaceId)
 
@@ -351,6 +425,7 @@ PanelWindow {
     item: window.contentShown ? body : null
 
     Region { item: window.shown && window.autohide ? edgeTrigger : null }
+    Region { item: window.contentShown && window.collapsePins && window.pinsExpanded ? pinGap : null }
     Region { item: menu.visible ? menu : null }
     Region { item: submenu.visible ? submenu : null }
   }
@@ -360,9 +435,9 @@ PanelWindow {
   Timer {
     id: hideTimer
     // Long enough to cross a gap between the edge and the icons, no longer.
-    interval: 150
+    interval: 225
     onTriggered: {
-      if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
+      if (!pinsHover.hovered && !bodyHover.hovered && !pinGapHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
     }
   }
 
@@ -388,6 +463,41 @@ PanelWindow {
       onHoveredChanged: {
         if (hovered) window.revealed = true
         else hideTimer.restart()
+      }
+    }
+  }
+
+  // Keep expanded pins open across the gap between the dock and its edge.
+  // The gap cannot open pins: it joins the input mask only after expansion.
+  Item {
+    id: pinGap
+    x: window.position === "left" ? 0 : window.position === "right" ? body.x + body.width : body.x
+    y: window.position === "top" ? 0 : window.position === "bottom" ? body.y + body.height : body.y
+    width: window.position === "left" ? Math.max(0, body.x)
+      : window.position === "right" ? Math.max(0, window.width - x) : body.width
+    height: window.position === "top" ? Math.max(0, body.y)
+      : window.position === "bottom" ? Math.max(0, window.height - y) : body.height
+
+    HoverHandler {
+      id: pinGapHover
+      onHoveredChanged: {
+        if (hovered) collapseTimer.stop()
+        else {
+          collapseTimer.restart()
+          if (window.autohide) hideTimer.restart()
+        }
+      }
+    }
+  }
+
+  HoverHandler {
+    id: pinsHover
+    parent: window.contentItem
+    onHoveredChanged: {
+      if (hovered) collapseTimer.stop()
+      else {
+        window.launcherHoverLocked = false
+        collapseTimer.restart()
       }
     }
   }
@@ -523,14 +633,20 @@ PanelWindow {
 
     x: window.position === "left" ? -tuck
       : window.position === "right" ? window.width - width + tuck
-      : Math.round((window.width - width) / 2)
+      : (window.width - width) / 2
     y: window.position === "top" ? -tuck
       : window.position === "bottom" ? window.height - height + tuck
-      : Math.round((window.height - height) / 2)
+      : (window.height - height) / 2
 
     HoverHandler {
       id: bodyHover
-      onHoveredChanged: if (!hovered && window.autohide) hideTimer.restart()
+      onHoveredChanged: {
+        if (hovered) collapseTimer.stop()
+        else {
+          collapseTimer.restart()
+          if (window.autohide) hideTimer.restart()
+        }
+      }
       // Only a real move clears it: the release itself reports the pointer too.
       onPointChanged: {
         if (!window.hoverStale || window.dragging) return
@@ -550,7 +666,26 @@ PanelWindow {
         id: appRepeater
         model: window.dock ? window.dock.itemModel : null
 
-        delegate: AppSlot {}
+        delegate: Item {
+          id: slotContainer
+          z: window.dragIndex === index ? 1 : 0
+          required property int index
+          required property string key
+          readonly property var entry: window.dock ? window.dock.itemFor(key) : null
+          readonly property bool folding: !!entry && entry.pinned && entry.windows.length === 0
+          readonly property real reveal: folding ? window.pinsProgress : 1
+          visible: reveal > 0
+          width: window.vertical ? window.slotSize + window.gap : window.slotSize * reveal
+          height: window.vertical ? window.slotSize * reveal : window.slotSize + window.gap
+          opacity: reveal
+          // Clip partially revealed pins without shrinking their artwork or hit targets.
+          clip: folding && reveal < 1 && window.dragIndex !== index
+          AppSlot {
+            enabled: slotContainer.reveal > 0.95
+            index: slotContainer.index
+            key: slotContainer.key
+          }
+        }
       }
     }
   }
@@ -573,11 +708,31 @@ PanelWindow {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+      onPositionChanged: function(event) {
+        window.releaseLauncherHover(mouse.mapToItem(window.contentItem, event.x, event.y))
+      }
     }
   }
 
   component AppsSlot: Slot {
     id: appsSlot
+
+    function revealPinsOnHover() {
+      Qt.callLater(function() {
+        if (!window.collapsePins || window.menuOpen || tuckMotion.running || !appsSlot.mouse.containsMouse) return
+        if (!window.pinsExpanded) {
+          window.launcherHoverPoint = appsSlot.mouse.mapToItem(window.contentItem, appsSlot.mouse.mouseX, appsSlot.mouse.mouseY)
+          window.launcherHoverLocked = true
+        }
+        collapseTimer.stop()
+        window.pinsExpanded = true
+      })
+    }
+    mouse.onEntered: revealPinsOnHover()
+    Connections {
+      target: tuckMotion
+      function onFinished() { appsSlot.revealPinsOnHover() }
+    }
 
     property real displayedShift: window.insertIndex >= 0 ? -window.slotSize / 2 : 0
     property point pressPoint
@@ -731,10 +886,15 @@ PanelWindow {
 
     mouse.onPressed: function(event) {
       appSlot.dragged = false
-      if (event.button === Qt.LeftButton) appSlot.pressPoint = appSlot.bodyPoint(event)
+      if (event.button === Qt.LeftButton) {
+        window.pressedPinsProgress = window.pinsProgress
+        window.pinPressActive = true
+        appSlot.pressPoint = appSlot.bodyPoint(event)
+      }
     }
 
     mouse.onPositionChanged: function(event) {
+      window.releaseLauncherHover(appSlot.mouse.mapToItem(window.contentItem, event.x, event.y))
       if (!(appSlot.mouse.pressedButtons & Qt.LeftButton)) return
       var point = appSlot.bodyPoint(event)
       var delta = window.vertical ? point.y - appSlot.pressPoint.y : point.x - appSlot.pressPoint.x
@@ -751,25 +911,34 @@ PanelWindow {
       }
       if (!appSlot.lifted) return
       window.dragOffset = delta
-      window.dropIndex = DockModel.dropIndex(appSlot.index, delta, window.slotSize, appRepeater.count)
+      window.dropIndex = window.dragDestination(appSlot.index, delta)
     }
 
     mouse.onReleased: function(event) {
-      if (!appSlot.lifted) return
+      if (!appSlot.lifted) { window.pinPressActive = false; return }
       window.dropPoint = appSlot.mapToItem(body, event.x, event.y)
       var from = window.dragIndex
       var to = window.dropIndex
       appSlot.dragged = true
       window.endDrag()
       window.dock.moveItem(from, to)
+      window.pinPressActive = false
     }
 
-    mouse.onCanceled: if (appSlot.lifted) window.endDrag()
+    mouse.onCanceled: {
+      if (appSlot.lifted) window.endDrag()
+      window.pinPressActive = false
+    }
 
     mouse.onClicked: function(event) {
       // A drag ends in a release over the app, which is not a click on it.
       if (appSlot.dragged) {
         appSlot.dragged = false
+        return
+      }
+      if (event.button !== Qt.RightButton && window.launcherClickAt(appSlot.mouse.mapToItem(window.contentItem, event.x, event.y))) {
+        window.closeMenu()
+        if (window.dock) window.dock.openApps()
         return
       }
       if (event.button === Qt.RightButton) {
