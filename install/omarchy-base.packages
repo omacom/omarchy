@@ -1,6 +1,7 @@
 # Omarchy core package list pacstrapped by the ISO.
 # The ISO builder also reads this file when constructing the offline mirror.
 
+adwaita-cursors
 aether
 alsa-utils
 asdcontrol
@@ -26,7 +27,6 @@ docker
 docker-buildx
 docker-compose
 dosfstools
-dotnet-runtime
 exfatprogs
 expac
 eza
@@ -55,6 +55,7 @@ gliff
 gnome-keyring
 gnome-themes-extra
 google-chrome
+greetd
 grim
 gpu-screen-recorder
 gum
@@ -86,10 +87,12 @@ localsend
 lua51
 luarocks
 man-db
+maplemono-nf-cn-basic
 mariadb-libs
 mise-bin
 monologue
 gnome-disk-utility
+nodejs
 noto-fonts
 noto-fonts-cjk-vf
 noto-fonts-emoji
@@ -100,6 +103,7 @@ omacalc
 omacut
 omaview
 omawrite
+omarchy-boot-secure
 omarchy-nvim
 omarchy-hyprland-titlebars
 # Local model recipes and their engine.
@@ -108,8 +112,12 @@ omarchy-local-ai
 # on ARM laptops. Back to stock once upstream merges MR !236 and !239.
 omarchy-power-profiles-daemon
 omarchy-screensaver
+omarchy-splashd
 omarchy-themes-intros
 omarchy-themes-loops
+omarchy-tiny-background
+omarchy-tiny-launcher
+omarchy-tiny-status
 omasnap
 # OWE owns desktop video backgrounds and feeds the lock screen its frames.
 owe
@@ -117,12 +125,15 @@ pacman-contrib
 pamixer
 papers
 pi-coding-agent
-pinta
 plain
+playwright-cli
 plocate
+# Draws the shutdown splash, and the unlock prompt in a systemd initramfs (Apple
+# Silicon's); omarchy-splash draws it in the busybox one.
 plymouth
 podman
 postgresql-libs
+python-cairo
 python-gobject
 python-poetry-core
 qt6-base
@@ -139,12 +150,14 @@ quickshell
 ripgrep
 rtkit
 ruby
-sddm
+seatd
 signed
 slurp
 socat
+ssh-tpm-agent
 starship
 superwhisper-bin
+sway
 system-config-printer
 terminus-font
 tesseract
@@ -155,17 +168,18 @@ tmux
 tobi-try
 ttf-jetbrains-mono-nerd-basic
 tzupdate
-udiskie
+udisks2
 ufw
 ufw-docker
 unzip
 usage
-uwsm
+uv
 vi
 whois
 wireless-regdb
 wireplumber
 wl-clipboard
+wlroots0.20
 wtype
 woff2-font-awesome
 xdg-desktop-portal-gtk

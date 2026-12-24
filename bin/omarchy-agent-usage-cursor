@@ -52,7 +52,7 @@ from collectors import (  # noqa: E402
 
 AGENT_ID = "cursor"
 AGENT_NAME = "Cursor"
-AUTH_HELP = "Sign in to the Cursor editor, or run `cursor-agent login`."
+AUTH_HELP = "Sign in to the Grok Build editor, or run `cursor-agent login`."
 API_BASE_URL = "https://api2.cursor.sh"
 SERVICE = "aiserver.v1.DashboardService"
 REQUEST_TIMEOUT = 20
@@ -417,7 +417,7 @@ def scan(api_base_url: str, auth_path: Path, limits_only: bool, state_db: Path |
   if token_lapsed(token):
     return failed(
       "Limits paused",
-      "Cursor's access token has lapsed. Open the Cursor editor, or run `cursor-agent`, to renew it; signing in again is not needed.",
+      "Cursor's access token has lapsed. Open the Grok Build editor, or run `cursor-agent`, to renew it; signing in again is not needed.",
     )
 
   # A panel opened and shut repeatedly must not turn into a request per

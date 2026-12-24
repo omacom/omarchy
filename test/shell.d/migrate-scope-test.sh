@@ -136,3 +136,68 @@ grep -q '^after-reader$' "$stdin_calls" ||
   -f $stdin_home/.local/state/omarchy/migrations/200-after.sh ]] ||
   fail "migration runner marks both stdin-isolated migrations complete"
 pass "migration queue uses a private file descriptor instead of migration stdin"
+
+# When an older omarchy-update stays in memory across pacman -Syu and a package
+# upgrade revokes temporary passwordless sudo, omarchy-migrate re-authenticates
+# once before running pending migrations — never during --pending or standalone runs.
+sudo_root="$test_tmp/sudo-omarchy"
+sudo_home="$test_tmp/sudo-home"
+sudo_calls="$test_tmp/sudo-calls"
+sudo_log="$test_tmp/sudo-log"
+sudo_bin="$test_tmp/sudo-bin"
+mkdir -p "$sudo_root/migrations" "$sudo_home" "$sudo_bin"
+
+cat >"$sudo_root/migrations/100-needs-sudo.sh" <<'SH'
+echo ran-migration >>"$TEST_CALLS"
+SH
+
+cat >"$sudo_bin/sudo" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$TEST_SUDO_LOG"
+if [[ ${1:-} == "-n" ]]; then
+  exit 1
+fi
+[[ ${TEST_SUDO_FAIL:-0} != "1" ]] || exit 1
+exit 0
+SH
+chmod +x "$sudo_bin/sudo"
+
+: >"$sudo_log"
+OMARCHY_UPDATE_LOGGED=1 TEST_SUDO_LOG="$sudo_log" PATH="$sudo_bin:$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$sudo_home" OMARCHY_PATH="$sudo_root" TEST_EXPECTED_OMARCHY_PATH="$sudo_root" \
+  TEST_CALLS="$sudo_calls" TEST_DISMISSALS="$dismissals" \
+  "$ROOT/bin/omarchy-migrate" --pending >"$test_tmp/sudo-pending.out"
+[[ ! -s $sudo_log ]] || fail "omarchy-migrate --pending must not invoke sudo" "$(cat "$sudo_log")"
+pass "migration --pending never invokes sudo even when update authorization expired"
+
+: >"$sudo_log"
+: >"$sudo_calls"
+TEST_SUDO_LOG="$sudo_log" PATH="$sudo_bin:$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$sudo_home" OMARCHY_PATH="$sudo_root" TEST_EXPECTED_OMARCHY_PATH="$sudo_root" \
+  TEST_CALLS="$sudo_calls" TEST_DISMISSALS="$dismissals" \
+  "$ROOT/bin/omarchy-migrate" >"$test_tmp/sudo-standalone.out"
+[[ ! -s $sudo_log ]] || fail "standalone omarchy-migrate must not prompt via update guard" "$(cat "$sudo_log")"
+pass "standalone omarchy-migrate leaves sudo prompts to migrations"
+
+rm -f "$sudo_home/.local/state/omarchy/migrations/100-needs-sudo.sh"
+: >"$sudo_log"
+: >"$sudo_calls"
+if OMARCHY_UPDATE_LOGGED=1 TEST_SUDO_FAIL=1 TEST_SUDO_LOG="$sudo_log" PATH="$sudo_bin:$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$sudo_home" OMARCHY_PATH="$sudo_root" TEST_EXPECTED_OMARCHY_PATH="$sudo_root" \
+  TEST_CALLS="$sudo_calls" TEST_DISMISSALS="$dismissals" \
+  "$ROOT/bin/omarchy-migrate" >"$test_tmp/sudo-fail.out" 2>&1; then
+  fail "omarchy-migrate must fail when re-authentication fails during an update"
+fi
+[[ ! -s $sudo_calls ]] || fail "omarchy-migrate ran migrations after failed re-authentication" "$(cat "$sudo_calls")"
+pass "omarchy-migrate stops before pending migrations when update re-authentication fails"
+
+: >"$sudo_log"
+: >"$sudo_calls"
+OMARCHY_UPDATE_LOGGED=1 TEST_SUDO_LOG="$sudo_log" PATH="$sudo_bin:$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$sudo_home" OMARCHY_PATH="$sudo_root" TEST_EXPECTED_OMARCHY_PATH="$sudo_root" \
+  TEST_CALLS="$sudo_calls" TEST_DISMISSALS="$dismissals" \
+  "$ROOT/bin/omarchy-migrate" >"$test_tmp/sudo-ok.out"
+grep -Fxq -- "-n true" "$sudo_log" || fail "omarchy-migrate did not check cached sudo during update" "$(cat "$sudo_log")"
+grep -Fxq -- "true" "$sudo_log" || fail "omarchy-migrate did not re-authenticate when update sudo expired" "$(cat "$sudo_log")"
+grep -Fxq "ran-migration" "$sudo_calls" || fail "omarchy-migrate did not run pending migration after re-auth" "$(cat "$sudo_calls")"
+pass "omarchy-migrate re-authenticates before pending migrations when update sudo expired"
