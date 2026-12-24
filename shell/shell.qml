@@ -531,7 +531,7 @@ ShellRoot {
 
   function pluginFirstPartyServiceFor(cacheKey, pluginId, requestedId) {
     var id = String(requestedId || "")
-    var allowed = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
+    var allowed = ["omarchy.battery", "omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
     if (allowed.indexOf(id) === -1) return null
     var proxyKey = cacheKey + "::" + id
     if (_pluginFirstPartyServiceApis[proxyKey]) return _pluginFirstPartyServiceApis[proxyKey]
@@ -569,6 +569,10 @@ ShellRoot {
       _refresh: function() {
         var target = service()
         if (target && typeof target.refresh === "function") target.refresh()
+      },
+      _refreshPowerProfile: function() {
+        var target = service()
+        if (target && typeof target.refreshPowerProfile === "function") target.refreshPowerProfile()
       }
     })
     if (!api) return null
@@ -603,6 +607,18 @@ ShellRoot {
     api.updateAvailable = Qt.binding(function() {
       var target = service()
       return target ? target.updateAvailable === true : false
+    })
+    api.usage = Qt.binding(function() {
+      var target = service()
+      return target && target.usage ? target.usage : ({})
+    })
+    api.activePowerProfile = Qt.binding(function() {
+      var target = service()
+      return target ? String(target.activePowerProfile || "") : ""
+    })
+    api.chargeLimitSignals = Qt.binding(function() {
+      var target = service()
+      return target ? Number(target.chargeLimitSignals || 0) : 0
     })
     var next = ({})
     for (var existing in _pluginFirstPartyServiceApis) next[existing] = _pluginFirstPartyServiceApis[existing]
@@ -649,7 +665,7 @@ ShellRoot {
     var key = String(cacheKey || "")
     if (!key) return
     _pluginAppLibraryApis = shell.cacheWithoutKey(_pluginAppLibraryApis, key, true)
-    _pluginFirstPartyServiceApis = shell.cacheWithoutPrefix(_pluginFirstPartyServiceApis, key + "::")
+    _pluginFirstPartyServiceApis = shell.cacheWithoutPrefix(_pluginFirstPartyServiceApis, key + ":")
     _pluginBarEntryShellApis = shell.cacheWithoutPrefix(_pluginBarEntryShellApis, key + ":")
     _pluginShellApis = shell.cacheWithoutKey(_pluginShellApis, key, true)
     _pluginShellApiDescriptors = shell.cacheWithoutKey(_pluginShellApiDescriptors, key, false)
@@ -679,11 +695,13 @@ ShellRoot {
     // property, even though the resulting proxy is otherwise acyclic.
     var firstPartyServices = ({})
     if (barCapabilities) {
-      var serviceIds = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
+      var serviceIds = ["omarchy.battery", "omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
       for (var i = 0; i < serviceIds.length; i++) {
         var serviceId = serviceIds[i]
         firstPartyServices[serviceId] = shell.pluginFirstPartyServiceFor(cacheKey, key, serviceId)
       }
+    } else if (shell.pluginOwnsTarget(key, "omarchy.power")) {
+      firstPartyServices["omarchy.battery"] = shell.pluginFirstPartyServiceFor(cacheKey, key, "omarchy.battery")
     }
 
     var api = pluginShellApiComponent.createObject(null, {
@@ -699,7 +717,10 @@ ShellRoot {
       _firstPartyServiceLookup: function(requestedId) {
         if (allowOwnService && shell.pluginOwnsTarget(key, requestedId))
           return shell.pluginServiceFor(key, requestedId)
-        return hasCurrentBarCapabilities() ? (firstPartyServices[requestedId] || null) : null
+        if (hasCurrentBarCapabilities()) return firstPartyServices[requestedId] || null
+        if (String(requestedId || "") === "omarchy.battery" && shell.pluginOwnsTarget(key, "omarchy.power"))
+          return firstPartyServices["omarchy.battery"] || null
+        return null
       },
       _barEntryShellLookup: function(ownerId, moduleName) {
         return hasCurrentBarCapabilities()
@@ -787,9 +808,15 @@ ShellRoot {
       return shell.pluginRegistry.installedPlugins[id] || null
     }
 
+    var batteryService = owns("omarchy.power")
+      ? shell.pluginFirstPartyServiceFor(cacheKey, target, "omarchy.battery") : null
+
     var api = pluginShellApiComponent.createObject(null, {
       pluginId: target,
       barConfig: shell.publicBarConfig(),
+      _firstPartyServiceLookup: function(requestedId) {
+        return String(requestedId || "") === "omarchy.battery" ? batteryService : null
+      },
       _summon: function(requestedId, payloadJson) {
         if (!owns(requestedId)
             && !shell.pluginCloneMaySummon(currentManifest(), requestedId)) return false
