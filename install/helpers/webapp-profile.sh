@@ -49,6 +49,36 @@ webapp_profile_application_dirs() {
   printf '%s\n' "${dirs[@]}"
 }
 
+# Read-only launcher scan directories: user application directories plus all
+# XDG_DATA_DIRS/applications entries, deduplicated in search order.
+webapp_profile_search_dirs() {
+  local extra=${1:-} d app_dir
+  local -A seen=()
+  local -a dirs=() xdg_dirs=()
+
+  while IFS= read -r app_dir; do
+    [[ -n $app_dir ]] || continue
+    app_dir=${app_dir%/}
+    if [[ -z ${seen[$app_dir]+x} ]]; then
+      seen[$app_dir]=1
+      dirs+=("$app_dir")
+    fi
+  done < <(webapp_profile_application_dirs "$extra")
+
+  IFS=: read -ra xdg_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for d in "${xdg_dirs[@]}"; do
+    d=${d%/}
+    [[ -n $d ]] || continue
+    app_dir="$d/applications"
+    if [[ -z ${seen[$app_dir]+x} ]]; then
+      seen[$app_dir]=1
+      dirs+=("$app_dir")
+    fi
+  done
+
+  printf '%s\n' "${dirs[@]}"
+}
+
 # Tokenize a desktop entry Exec= value (unescaping desktop-entry string escapes
 # first, then freedesktop Exec quoting) into the global array WEBAPP_EXEC_ARGS.
 webapp_profile_tokenize_exec() {
@@ -343,7 +373,7 @@ webapp_profile_launchers() {
 
       basename -- "${file%.desktop}"
     done < <(find "$app_dir" -name '*.desktop' -print0 2>/dev/null)
-  done < <(webapp_profile_application_dirs "$extra_dir") | sort -u
+  done < <(webapp_profile_search_dirs "$extra_dir") | sort -u
 }
 
 webapp_profile_referenced() {

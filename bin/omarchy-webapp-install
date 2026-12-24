@@ -382,10 +382,17 @@ if (($# < 3)); then
     [[ -n $BROWSER_OVERRIDE ]] && profile_list_cmd+=(--browser="$BROWSER_OVERRIDE")
     profile_list_cmd+=(list)
 
+    picker_data_dir=$(webapp_profile_data_dir "$BROWSER_OVERRIDE" 2>/dev/null || true)
+
     profile_choices=("$opt_default" "$opt_isolated")
     while IFS= read -r existing_profile; do
       [[ -n $existing_profile ]] || continue
       if [[ $has_configured_default == "true" && $existing_profile == "$opt_default" ]]; then
+        continue
+      fi
+      # Keep single-app isolated profiles (tagged with owner=) out of the
+      # shared-profile picker so another app does not accidentally share them.
+      if [[ -n $picker_data_dir ]] && webapp_profile_field "$picker_data_dir/$existing_profile" "owner" >/dev/null 2>&1; then
         continue
       fi
       profile_choices+=("$existing_profile")

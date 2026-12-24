@@ -675,15 +675,19 @@ EOF
   fail "omarchy-cmd-webapp-browser --desktop returns the resolved desktop entry"
 [[ $(run_profile_cmd omarchy-cmd-webapp-browser vivaldi-stable.desktop) == "vivaldi-stable" ]] ||
   fail "omarchy-cmd-webapp-browser strips quotes from Exec="
-cat >"$xdg_data/applications/stale.desktop" <<'EOF'
+cat >"$xdg_data/applications/opera-missing.desktop" <<'EOF'
 [Desktop Entry]
-Name=Stale
+Name=Opera Missing
 Exec=nonexistent-browser-xyz %U
 Type=Application
 EOF
-if run_profile_cmd omarchy-cmd-webapp-browser stale.desktop >/dev/null 2>&1; then
-  fail "omarchy-cmd-webapp-browser skips desktop entries whose binary is missing"
+if run_profile_cmd omarchy-cmd-webapp-browser opera-missing.desktop >/dev/null 2>&1; then
+  fail "omarchy-cmd-webapp-browser skips allowlisted desktop entries whose binary is missing"
 fi
+run_profile_cmd omarchy-default-webapp-browser default >/dev/null
+[[ $(TEST_DEFAULT_BROWSER=opera-missing.desktop run_profile_cmd omarchy-cmd-webapp-browser) == "google-chrome-stable" ]] ||
+  fail "omarchy-cmd-webapp-browser falls back when default browser entry points to a missing binary"
+rm -f "$xdg_data/applications/opera-missing.desktop"
 TEST_DEFAULT_BROWSER=vivaldi-stable.desktop run_profile_cmd omarchy-default-webapp-browser default
 TEST_DEFAULT_BROWSER=vivaldi-stable.desktop run_profile_cmd omarchy-webapp-install --isolated "Vivaldi App" "https://viv.example.com/" webapp >/dev/null
 grep -Fxq 'Exec=omarchy-launch-webapp "https://viv.example.com/" --profile="vivaldi-app" --browser="vivaldi-stable.desktop"' \
@@ -1030,4 +1034,54 @@ run_profile_cmd omarchy-webapp-install "地图" "https://map.example.com/" "$tmp
 grep -Fxq 'Icon=地图' "$profile_home/.local/share/applications/地图.desktop" ||
   fail "non-ASCII app name preserves UTF-8 Icon= entry" "$(cat "$profile_home/.local/share/applications/地图.desktop")"
 OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "地图"
+
+# Launchers in XDG_DATA_DIRS protect referenced profiles from non-forced removal.
+mkdir -p "$tmpdir/sys-xdg/applications" "$expected_data/sys-shared"
+: >"$expected_data/sys-shared/.omarchy-profile"
+cat >"$tmpdir/sys-xdg/applications/Sys WebApp.desktop" <<'EOF'
+[Desktop Entry]
+Name=Sys WebApp
+Exec=omarchy-launch-webapp "https://sys.example.com/" --profile="sys-shared"
+Type=Application
+EOF
+if OMARCHY_REMOVE_NOTIFY=false TEST_XDG_DATA_DIRS="$tmpdir/sys-xdg:$xdg_data" run_profile_cmd omarchy-webapp-profile remove sys-shared >/dev/null 2>&1; then
+  fail "profile remove refuses when a launcher in XDG_DATA_DIRS still references the profile"
+fi
+[[ -d $expected_data/sys-shared ]] ||
+  fail "profile referenced in XDG_DATA_DIRS stays intact after refused removal"
+rm -rf "$tmpdir/sys-xdg"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-profile remove sys-shared
+[[ ! -d $expected_data/sys-shared ]] ||
+  fail "profile can be removed once the XDG_DATA_DIRS launcher is gone"
+
+# Interactive profile picker lists shared profiles but excludes isolated app-owned profiles.
+run_profile_cmd omarchy-webapp-install --isolated "Solo Picker" "https://solo.example.com/" webapp >/dev/null
+mkdir -p "$expected_data/reusable"
+: >"$expected_data/reusable/.omarchy-profile"
+cat >"$profile_stubs/gum" <<'GUM'
+#!/bin/bash
+if [[ $1 == "choose" ]]; then
+  printf '%s\n' "$@" >"${GUM_CHOOSE_LOG:?}"
+  exit 1
+fi
+count=$(cat "$GUM_COUNT" 2>/dev/null || echo 0)
+count=$((count + 1))
+printf '%s\n' "$count" >"$GUM_COUNT"
+sed -n "${count}p" "$GUM_ANSWERS"
+GUM
+chmod +x "$profile_stubs/gum"
+printf 'Picker Check\nhttps://picker.example.com\npicker-icon\n' >"$tmpdir/picker-answers"
+: >"$tmpdir/picker-count"
+: >"$tmpdir/picker-choose"
+GUM_ANSWERS="$tmpdir/picker-answers" GUM_COUNT="$tmpdir/picker-count" GUM_CHOOSE_LOG="$tmpdir/picker-choose" \
+  run_profile_cmd omarchy-webapp-install >/dev/null
+grep -Fxq 'reusable' "$tmpdir/picker-choose" ||
+  fail "interactive profile picker includes shared profiles" "$(cat "$tmpdir/picker-choose")"
+if grep -Fxq 'solo-picker' "$tmpdir/picker-choose"; then
+  fail "interactive profile picker excludes isolated app-owned profiles" "$(cat "$tmpdir/picker-choose")"
+fi
+rm -f "$profile_stubs/gum"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "Picker Check"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "Solo Picker"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-profile remove reusable
 pass "additional hardening regressions pass"
