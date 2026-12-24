@@ -166,6 +166,20 @@ with patch.object(computer.Session, "_run", side_effect=[
   desktop.listings.cleanup()
   other_turn.listings.cleanup()
 
+# Cancelling the turn ends the process its commands run in, and with it the action under way.
+stalled = threading.Event()
+spawned = []
+real_popen = computer.subprocess.Popen
+def stall(command, **kwargs):
+  spawned.append(real_popen(["sh", "-c", 'echo "{\\"ready\\":true}"; read line; exec sleep 60'], **kwargs))
+  threading.Timer(0.3, stalled.set).start()
+  return spawned[-1]
+with patch.object(computer.subprocess, "Popen", side_effect=stall):
+  desktop = computer.Session(computer.request("Use my screen to press Ready"), None, stalled.is_set)
+  assert desktop.execute({"action": "windows"}) == ("The desktop command was interrupted.", False)
+  assert spawned[0].poll() is not None and desktop.server is None
+  desktop.listings.cleanup()
+
 with patch.object(computer.Session, "_run", side_effect=[
   (True, '{"window":{"address":"0x2"}}'),
   (True, '{"controls":[{"n":2,"name":"First"}],"truncated":true}'),

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import select
 import subprocess
 import tempfile
 import time
@@ -49,14 +50,72 @@ class Session:
     self.cancelled = cancelled or (lambda: False)
     self.windows = set()
     self.controls = {}
+    self.server = None  # one process for the turn's commands on the person's screen, started by the first
     self.listings = tempfile.TemporaryDirectory(prefix="omarchy-voice-controls-", dir=os.environ.get("XDG_RUNTIME_DIR"))
+
+  def close(self):
+    server, self.server = self.server, None
+    if server is not None:
+      server.terminate()
+      try:
+        server.wait(timeout=0.5)
+      except subprocess.TimeoutExpired:
+        server.kill()
+        server.wait()
+      server.stdin.close()
+      server.stdout.close()
+
+  def __del__(self):
+    self.close()
+
+  def _answer(self, deadline):
+    """The server's next line, or None if it ended, the person cancelled or time ran out."""
+    line = b""
+    while not self.cancelled() and (left := deadline - time.monotonic()) > 0:
+      if select.select([self.server.stdout], [], [], min(0.05, left))[0]:
+        block = os.read(self.server.stdout.fileno(), 65536)
+        if not block:
+          return None
+        line += block
+        if line.endswith(b"\n"):  # it writes one line for each request
+          return json.loads(line)
+    return None
+
+  def _ask(self, *args):
+    """Run a command on the person's screen in the turn's one process, which starts Python and finds the apps once."""
+    deadline = time.monotonic() + (30 if "--confirm" in args else 20)
+    try:
+      if self.server is None:
+        self.server = subprocess.Popen(["omarchy", "agent", "computer", "serve", "--foreground"], stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0,
+                                       env={**os.environ, "OMARCHY_COMPUTER_LISTINGS": self.listings.name})
+        if self._answer(deadline) is None:
+          self.close()
+          return False, "The desktop command was interrupted."
+        if self.cancelled():
+          return False, ""
+      verb, *words = args
+      as_json = "--json" in words
+      words = [word for word in words if word != "--json"]
+      self.server.stdin.write((json.dumps({"verb": verb, "args": words}) + "\n").encode())
+      answer = self._answer(deadline)
+    except (OSError, ValueError):
+      self.close()
+      return False, "The computer tool is unavailable."
+    if answer is None:  # it may still be at work: ending it is what stops the action
+      self.close()
+      return False, "The desktop command was interrupted."
+    if answer["ok"]:
+      return True, json.dumps(answer["result"], ensure_ascii=False) if as_json else answer["text"].strip()
+    details = answer.get("details") or {}
+    return False, "\n".join([answer["error"], *([json.dumps(details, ensure_ascii=False)] if details else [])])
 
   def _run(self, *args):
     if self.cancelled():
       return False, ""
-    command = ["omarchy", "agent", "computer", *args]
     if self.foreground:
-      command.insert(4, "--foreground")
+      return self._ask(*args)
+    command = ["omarchy", "agent", "computer", *args]
     try:
       with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True,
