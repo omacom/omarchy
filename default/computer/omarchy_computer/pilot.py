@@ -50,13 +50,22 @@ TARGET = re.compile(rf'^(?:(\d+)\s*)?(?:[a-z][a-z ]*?\s+(?="))?({QUOTED})?(?:\s*
 COPIED = re.compile(rf'^(\d+)\s+"(?:\1\s+)?[a-z][a-z ]*?\s+({QUOTED})"?\s*(.*)$', re.S)
 # The row written after the rest of the step, as in check 7 "Mute" on in "Browser".
 ROW_LAST = re.compile(rf'^(on|off|=\s*{QUOTED})\s+in\s+({QUOTED})$', re.S | re.I)
+# Asking whether to try again, which is the model's own call. Whether to do something at all stays the person's.
+OWN_CALL = re.compile(r"(\b(should|shall|can|may) i|\b(want|like) me to)\b[^?]*\b(try (it |this |that )?(again|another way)|start over|redo)\b", re.I)
+RISKY = re.compile(r"\b(delet|remov|eras|overwrit|replac|discard|send|sent|submit|pay|buy|order|post|publish|cancel)", re.I)
+# A goal that asks to save.
+SAVES = re.compile(r"\bsav(e|ing)\b|\bgem\b|speicher|enregistr|guard(a|e|ar)\b|\bsalv|opslaan|\bspara\b|\blagre\b|zapisz|\u0441\u043e\u0445\u0440\u0430\u043d|\u4fdd\u5b58|\uc800\uc7a5", re.I)
+# A field that waits for Enter, where nothing came of filling it.
+SEARCHES = re.compile(r"\bsearch|\bs\u00f8g|\bs\u00f6k|\bsuche|recherch|\bbusc|\bcerca|\bzoek|\bszuk|\u043f\u043e\u0438\u0441\u043a|\u641c\u7d22|\u691c\u7d22|\uac80\uc0c9", re.I)
 SWITCHES = {"check box", "switch", "toggle button", "radio button", "check menu item", "radio menu item"}
 # Keys that move about or act on what is focused, which is checked. Any other may be a shortcut to anything: the person
 # is asked first.
 KEYS = {"tab", "shift+tab", "escape", "esc", "left", "right", "up", "down", "home", "end", "page_up", "page_down", "return",
         "enter", "space", "ctrl+a", "ctrl+f"}
+MOVES = KEYS - {"enter", "space"}  # these get nothing done by themselves
 MOST_TEXT = 120_000
 MOST_FAILURES = 4
+MOST_REFUSED = 3  # of one step, whatever goes well in between
 
 
 def _unquote(text: str) -> str:
@@ -264,11 +273,20 @@ class Pilot:
     self.window = None
     self.home = None
     self.pid = None
+    self.title = ""
     self.steps = []
     self.tried = {}
     self.unread = False  # whether the app's text changed since the model last saw it
+    self.doubted = False  # whether it has been told that it did nothing
+    self.pressed_on = False  # whether it has been told to decide for itself
     self.urged = False  # whether it has been told to look before it asks
     self.reads = 0  # how many times in a row it has only read
+    self.whole = None  # the window whose text the step before read to its end
+    self.shown = set()  # every number it was ever given
+    self.refused = {}  # how often each step was not done
+    self.undone = {}  # steps not done, and not made good since: how many had been done by then
+    self.reminded = set()  # those of them it has been told of when it said it was done
+    self.acted = 0  # how many steps other than reading were done
     self.toggled = set()  # toggle buttons pressed without saying on or off
     self.messages = []
 
@@ -292,12 +310,13 @@ class Pilot:
 
   def _line(self, element: dict, twins: bool) -> str:
     """A control as the model sees it. A check box says off as well as on: a small model does not infer it."""
+    self.shown.add(element["n"])
     states = [s for s in element.get("states", []) if s not in ("editable", "focused", "checked", "pressed")]
     line = f'{element["n"]} {element["role"]} {_q(element["name"])}'
     if element["role"] in SWITCHES:
       line += " on" if {"checked", "pressed"} & set(element.get("states", [])) else " off"
     elif element.get("value") not in (None, ""):
-      line += f' = {_q(element["value"])}'
+      line += f' = {_q(element["value"])}' + (" and more" if element.get("cut") else "")
     elif "editable" in element.get("states", []):
       line += ' = ""'
     if twins and (row := self._row(element)):
@@ -319,9 +338,18 @@ class Pilot:
     if not answer["ok"]:
       return answer["error"]
     window = answer["result"]["window"]
+    self.title = window["title"]
     lines = self._lines({c["n"] for c in answer["result"]["controls"]})
     notes = [answer["result"][k] for k in ("truncated", "hint") if answer["result"].get(k)]
-    return "\n".join([f'{title or "window"} {_q(window["title"])}', *lines, *notes])
+    return "\n".join([f'{title or "window"} {_q(window["title"])}', *lines, *notes, *self._unsaid()])
+
+  def _unsaid(self) -> list:
+    """How to save where nothing shown does: told there alone, since a small model tries what it reads everywhere."""
+    entries = self._entries().values()
+    writes = any(e["role"] in ("text", "document text") and "editable" in e.get("states", []) for e in entries)
+    if not writes or not SAVES.search(self.goal) or any("menu" in e["role"] or e["name"].casefold().startswith(("save", "menu", "file")) for e in entries):
+      return []
+    return ["no Save button is shown: to save, write key ctrl+s"]
 
   def _own(self) -> list:
     """Where the agent has no desktop of its own, the person's windows are in reach: keep to the agent's."""
@@ -342,12 +370,15 @@ class Pilot:
           raise ComputerError(f'{len(named)} controls are named {_q(step["name"])} in {_q(step["row"])}: give the number too')
       return named[0]
     entry = entries.get(step["n"])
+    same = [e for e in entries.values() if step["name"] and _same(e["name"], step["name"])]
+    if len(same) == 1 and step["n"] not in self.shown:
+      entry = same[0]  # a number it made up, often a key's own digit, says nothing against the name
     if entry is None:
-      # Never the one left of that name: it may be another record's.
-      same = [e for e in entries.values() if step["name"] is not None and _same(e["name"], step["name"])]
+      # Never the one left of that name for a number that was another's: it may be another record's.
       now = ". Now there is " + ", ".join(self._line(e, True) for e in same[:8]) if same else ""
       raise ComputerError(f'There is no control {step["n"]} any more{now}')
-    if step["name"] is not None and not _same(entry["name"], step["name"]):
+    unnamed = not entry["name"] and step["name"] and (_same(entry["role"], step["name"]) or _same(str(entry.get("value") or ""), step["name"]))
+    if step["name"] is not None and not _same(entry["name"], step["name"]) and not unnamed:
       right = [e["n"] for e in entries.values() if _same(e["name"], step["name"])]
       hint = f': {_q(step["name"])} is {right[0]}' if len(right) == 1 else ""
       raise ComputerError(f'{step["n"]} is {entry["role"]} {_q(entry["name"])}, not {_q(step["name"])}{hint}')
@@ -371,6 +402,8 @@ class Pilot:
     if verb in ("press", "key") and (late := [w for w in self.runner.opened() if w["pid"] == self.pid]):
       self.window = late[-1]["address"]
       raise ComputerError("a window opened meanwhile\n" + "\n".join([*self._asks(), self._look("now in window")]))
+    if verb in ("press", "key"):
+      self.whole = None
     answer = self.runner.run(verb, args)
     if not answer["ok"] and answer["details"].get("confirmation_required"):
       self.say("  waiting for your approval on the desktop")
@@ -390,9 +423,10 @@ class Pilot:
     if self.reads == 2:
       return "you have just read this. " + self._look("The controls to go on with, in window"), False
     if self.reads > 2:
-      raise ComputerError("reading again shows nothing new: take a step with one of the controls, or write done: or ask:")
+      raise Repeated("reading again shows nothing new: take a step with one of the controls, or write done: or ask:")
     if verb == "read":
       answer = self._act("read", ["--window", self.window, "--limit", "4000", *self._own()])
+      self.whole = None if answer["result"].get("truncated") else self.window
       return "text:\n" + answer["text"], False
     if verb == "window":
       return self._switch(step["text"]), False
@@ -418,6 +452,8 @@ class Pilot:
     n, on = entry["n"], bool({"checked", "pressed"} & set(entry.get("states", [])))
     if "disabled" in entry.get("states", []):
       raise ComputerError(f'{n} {_q(entry["name"])} is disabled')
+    if verb == "enter" and entry["role"] in ("spin button", "slider"):
+      verb = "fill"  # a number is set, and there is nothing to submit
     if verb == "check":
       if entry["role"] not in SWITCHES:
         raise ComputerError(f'{n} is a {entry["role"]}: check is for check boxes, switches and radio buttons')
@@ -430,16 +466,27 @@ class Pilot:
     elif verb == "press" and entry["role"] == "toggle button":
       this = (entry["name"], self._row(entry))  # its app may number it anew
       if this in self.toggled:
-        raise ComputerError(f'{n} was pressed already and is {"on" if on else "off"} now, and pressing it again would undo that: '
+        raise Repeated(f'{n} was pressed already and is {"on" if on else "off"} now, and pressing it again would undo that: '
                             f'go on, or write check {n} {_q(entry["name"])} on, or off')
       self.toggled.add(this)
+    if verb in ("fill", "enter") and entry["role"] == "combo box" and (place := entry.get("path")):
+      # One that is typed in has its field inside it, or beside its list in one box. The same name elsewhere is another field.
+      inside = [e for e in self._entries().values() if e.get("boxed") and e.get("path", [])[:-1] in (place, place[:-1])
+                and "editable" in e.get("states", [])]
+      if len(inside) == 1:
+        entry, n = inside[0], inside[0]["n"]
+    if verb == "enter" and entry["role"] == "combo box" and "editable" not in entry.get("states", []):
+      verb = "choose"  # a list has nothing to submit either
+    if verb in ("fill", "enter", "choose"):
+      self._keeps(entry, step["text"], self.whole == self.window)
     args = [str(n), "--window", self.window, "--listed"]
     if verb in ("fill", "enter", "choose"):
       args.append(f'--text={step["text"]}')
     if verb == "enter":
       args.append("--enter")
     key = (self._state(), verb, n, step.get("text"))
-    self._once(key, "That step")
+    if not re.fullmatch(r"\d", entry["name"]):  # a keypad's 1 is pressed twice for 11, whether or not the app says so
+      self._once(key, "That step")
     was = self._entries()
     said, sure = self._report(self._act("press", args), key, entry, was)
     if verb == "check" and sure is not False:
@@ -447,13 +494,39 @@ class Pilot:
         return f"{said}\n{n} is gone, so see what it became", False
       if bool({"checked", "pressed"} & set(now.get("states", []))) != step["on"]:
         return f'{said}\n{n} is still {"off" if step["on"] else "on"}', False
+    if verb == "press" and entry["role"] in ("list item", "tree item") and sure is not False:
+      now = self._entries().get(n)
+      if now is not None and "selected" in now.get("states", []):
+        return f'{said}\n{n} is selected. To open it, write key Return', False
+    if verb == "fill" and step["text"] and sure is not False and "\n" not in said and SEARCHES.search(entry["name"]):
+      return f'{said}\nnothing was searched for yet. To do that, write enter {n} {_q(entry["name"])} = {_q(step["text"])}', False
     if verb in ("fill", "choose") and sure is None:
       return said, True  # the tool read the value back
     return said, sure
 
+  def _holds(self, step: dict) -> bool:
+    """Whether a field has the text already that a step was to put in it."""
+    entry = self._entries().get(step.get("n")) if step["verb"] in ("fill", "enter", "choose") and step.get("text") else None
+    if entry is None or entry.get("cut") or step["verb"] == "enter" and entry["role"] != "combo box":
+      return False  # a text that was to be submitted too may not have been
+    return entry.get("value") == step["text"]
+
+  @staticmethod
+  def _keeps(entry: dict, text: str, whole: bool) -> None:
+    """Refuse to replace a text with one that loses what the model did not see of it, or its line breaks."""
+    old = str(entry.get("value") or "")
+    if entry.get("cut") and not whole:
+      raise ComputerError(f'{entry["n"]} holds more than is shown, and this would replace all of it. Read it first, then write all '
+                          "of it with the change. If read does not show it to its end, ask: the person has to do this")
+    lines = [" ".join(line.split()) for line in old.splitlines() if line.strip()]
+    flat = f' {" ".join(text.split())} '
+    if "\n" not in text and any(f" {line} " in flat and not flat.endswith(f" {line} ") for line in lines[:-1]):
+      raise ComputerError(f'{entry["n"]} has several lines, which this would run together. Write each line break as \\n, as in '
+                          f'fill {entry["n"]} {_q(entry["name"])} = {_q(old[:200])}')
+
   def _once(self, key: tuple, what: str) -> None:
     if self.tried.get(key):
-      raise ComputerError(f"{what} was already done here. It went through, though the app shows nothing for it: if it was the last "
+      raise Repeated(f"{what} was already done here. It went through, though the app shows nothing for it: if it was the last "
                           "thing the goal asks, write done:, or else go on with something else")
 
   def _switch(self, title: str) -> str:
@@ -466,7 +539,7 @@ class Pilot:
       raise ComputerError("That is the window you are in")
     if len(found) != 1:
       raise ComputerError("Choose one window: " + "; ".join(f'{w["address"]} {_q(w["title"])}' for w in wins[:20]))
-    self.window = found[0]["address"]
+    self.window, self.whole = found[0]["address"], None
     return self._look()
 
   def _report(self, answer: dict, key: tuple, acted: dict, was: dict) -> tuple:
@@ -483,6 +556,7 @@ class Pilot:
       return f'{_q(changed["window"]["title"])} closed', False
     if "unknown" in changed:
       return "\n".join(filter(None, [f'sent, but the window could not be read: {changed["unknown"]}', note])), False
+    title, self.title = self.title, changed.get("window", {}).get("title", self.title)
     if changed.get("moved"):
       self.window = changed["window"]["address"]
       lines = self._lines({c["n"] for c in changed["controls"]})
@@ -492,10 +566,14 @@ class Pilot:
       return "\n".join([_q(changed["window"]["title"]), *self._lines({c["n"] for c in changed["controls"]})]), None
     fresh, gone = changed.get("new", []), changed.get("gone", [])
     fresh = [e for e in fresh if not (e["n"] == acted.get("n") and _but_focus(e) == _but_focus(acted))]
+    if acted:  # a press takes the focus from another control, which is no news of that one
+      fresh = [e for e in fresh if e["n"] not in was or _but_focus(was[e["n"]]) != _but_focus(e)]
     says = changed.get("says", [])
     moved = changed.get("reordered", False)
-    effect = bool(gone or fresh or says or moved)
-    self.unread = self.unread or bool(says)
+    # Often all that tells a folder or page was opened. A mark for unsaved changes is no news.
+    titled = bool(title) and self.title.strip("*\u2022\u25cf ") != title.strip("*\u2022\u25cf ")
+    effect = bool(gone or fresh or says or moved or titled)
+    self.unread = self.unread or bool(says) or titled
     self.tried[key] = not effect
     # A model reads a report anew at every step, slowly on a small machine, so it holds only what the model cannot know:
     # not that what it pressed went away, nor a control that took the place of one just like it in the same row.
@@ -513,7 +591,9 @@ class Pilot:
     if not news and not left and not says:
       news, left = fresh, [e for e, _ in lost]
     self.unread = self.unread or bool(left) or any(e["n"] != acted.get("n") for e in news)
-    lines = self._lines({c["n"] for c in news})[:60]
+    # A sheet shows one more empty row as it fills, which a model takes for the next free one.
+    news = [e for e in news if e["role"] != "table cell" or e.get("value") or e["n"] == acted.get("n")] or news
+    lines = ([f"the window is now {_q(self.title)}"] if titled else []) + self._lines({c["n"] for c in news})[:60]
     if left:
       lines.append("gone: " + ", ".join(_q(e["name"]) + (f" in {_q(row)}" if (row := self._row(e)) else "") for e in left[:12])
                    + (" and more" if len(left) > 12 else ""))
@@ -591,10 +671,30 @@ class Pilot:
         if step["verb"] == "done":
           if ran and (doubt or self.unread):
             break  # it has not seen what its steps did, and that was not simply what a step does
-          return reply, results, (True, step["text"] or "Done"), False, sure
+          if not self.steps and not self.doubted and not re.search(r"[?\uff1f\u061f]", self.goal):
+            self.doubted = True
+            results.append("You have done nothing yet. If the goal asks for something to be done or opened, do it now. If it is so already, "
+                           "write done: again")
+            return reply, results, None, False, False
+          missing = [text for text in self.undone if text not in self.reminded]
+          if missing:
+            self.reminded.update(missing)
+            results.append(f"Not done yet: {'; '.join(missing[:4])} did not go through. Do it now in a way that works. If something you "
+                           "did since took its place, write done: again. If it cannot be done, write ask: with what is missing")
+            return reply, results, None, False, False
+          still = [text for text, (_, acted) in self.undone.items() if acted == self.acted]
+          if still:  # told so, it did nothing more: that is a claim, not a result
+            return reply, results, (False, f"Not finished: {'; '.join(still[:4])} did not go through. The model said: {step['text']}"), False, False
+          missed = f" (did not go through: {'; '.join(list(self.undone)[:4])})" if self.undone else ""
+          return reply, results, (True, (step["text"] or "Done") + missed), False, sure
         if step["verb"] == "ask" and not self.urged and all(s["step"].startswith("read") for s in self.steps):
           self.urged = True
           results.append("If a tab, menu or button here may lead to it, press that now. If only the person can say, ask again")
+          return reply, results, None, False, sure
+        if step["verb"] == "ask" and not self.pressed_on and OWN_CALL.search(step["text"]) and not RISKY.search(step["text"]):
+          self.pressed_on = True
+          results.append("That is yours to decide: if the goal calls for it, do it, and put right what you did wrong. If only the person "
+                         "can say, ask again")
           return reply, results, None, False, sure
         if step["verb"] == "ask":
           return reply, results, (False, step["text"] or "The model needs you"), False, sure
@@ -602,11 +702,18 @@ class Pilot:
         began, failed = time.monotonic(), False
         try:
           said, sure = self._do(step)
+          if step["verb"] not in ("read", "window") and not said.startswith(f'{step.get("n")} is already ') and not (
+              step["verb"] == "key" and all(combo.casefold() in MOVES for combo in _combos(step["text"]))):
+            self.acted += 1
+            self.undone = {text: old for text, old in self.undone.items() if not _makes_good(step, old[0])}
         except Declined as declined:
           return reply, results, (False, str(declined)), False, False
         except ComputerError as error:
           said, sure, failed = f"not done: {error}", False, True
           self.say(f"  {said}")
+          self.refused[line.strip()] = self.refused.get(line.strip(), 0) + 1
+          if not isinstance(error, Repeated) and step["verb"] not in ("read", "window") and not self._holds(step):
+            self.undone[line.strip()] = ({**step, "verb": step["verb"] or line.split()[0].strip("`").lower()}, self.acted)
         ran += 1
         doubt = doubt or sure is not True
         self.steps.append({"step": line.strip(), "ok": not failed, "model_ms": thought, "first_ms": 0 if ran > 1 else self.model.first_ms,
@@ -615,6 +722,8 @@ class Pilot:
         # doubts that it was done at all.
         named = said.startswith(f'{step.get("n")} ')
         results.append(f"{line.strip()}\n{said}" if sure is None or ran > 1 and not named else said)
+        if self.refused.get(line.strip(), 0) >= MOST_REFUSED and step["verb"] != "read":
+          return reply, results, (False, f"Stopped: {line.strip()} was tried {MOST_REFUSED} times. {said}"), True, False
         if failed or sure is False or len(self.steps) >= self.max_steps:
           return reply, results, None, failed, sure
         asked = time.monotonic()
@@ -629,8 +738,23 @@ class Pilot:
     return {"done": done, "answer": answer, "steps": self.steps}
 
 
+class Repeated(ComputerError):
+  """A step not done because it was before, so nothing is missing for it."""
+
+
 class Declined(ComputerError):
   """The person said no to an action, which ends the task rather than inviting another way to it."""
+
+
+def _makes_good(step: dict, failed: dict) -> bool:
+  """Whether a step that was done is what one that was not had meant to do."""
+  if failed.get("name") and step.get("name"):
+    return _same(step["name"], failed["name"]) and (not failed.get("row") or not step.get("row") or _same(step["row"], failed["row"]))
+  if failed.get("n") is not None and step.get("n") is not None:
+    return step["n"] == failed["n"]
+  if step["verb"] == failed["verb"] == "key":
+    return [combo.casefold() for combo in _combos(step["text"])] == [combo.casefold() for combo in _combos(failed["text"])]
+  return step["verb"] == failed["verb"] and not (failed.get("name") or failed.get("n"))
 
 
 def _but_focus(element: dict) -> tuple:

@@ -717,21 +717,22 @@ with patch.object(hypr, "windows", return_value=[own_window, other]), \
 # What a small model gets wrong is caught before anything is pressed.
 from omarchy_computer import pilot
 class FakeRunner:
-  foreground = True
+  foreground, title = True, "T"
   def __init__(self): self.sent, self.new, self.says, self.gone = [], [], [], []
   def opened(self): return []
   def run(self, verb, args):
     self.sent.append([verb, *args])
     return {"ok": True, "text": "", "result": {"window": {"title": "T"}, "controls": [], "pressed": {"role": "button", "name": "x"}, "changes": {
-      "window": {"address": "0xf", "class": "app", "title": "T"}, "new": self.new, "gone": self.gone, "same": 5, "says": self.says}}}
+      "window": {"address": "0xf", "class": "app", "title": self.title}, "new": self.new, "gone": self.gone, "same": 5, "says": self.says}}}
 class Replies:
   cut, first_ms = False, 0
   def __init__(self, *replies): self.replies = list(replies)
-  def stream(self, messages): yield self.replies.pop(0)
+  def stream(self, messages): yield self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
 def fly(*replies, new=(), says=(), gone=()):
   flight = pilot.Pilot(FakeRunner(), Replies(*replies), "goal")
   flight.runner.new, flight.runner.says, flight.runner.gone = list(new), list(says), list(gone)
   flight.window = flight.home = "0xf"
+  flight.shown = set(range(1, 10))
   flight.messages = [{"role": "user", "content": "goal"}]
   return flight, flight.run()
 capture.controls_file("0xf").write_text(_json.dumps({"elements": [
@@ -747,7 +748,8 @@ for wrong, why in (('press 2 "Save"', '"Save" is 1'), ('press 3 "Wi-Fi"', "write
                    ("key --foreground", "such as key Tab"), ('press 9 "Save"', "no control 9"),
                    ('press 9 "Quit"', "no control 9"), ('fill 1 "Save" =', "leave it empty")):
   flight, result = fly(wrong, "done: ok")
-  assert not flight.runner.sent and why in flight.messages[-1]["content"], (wrong, flight.messages)
+  assert not flight.runner.sent and why in flight.messages[2]["content"], (wrong, flight.messages)
+  assert not result["done"], wrong
 flight, result = fly('check 3 "Wi-Fi" on\ndone: on')
 assert not flight.runner.sent and result["done"], "a check box that is on already is left alone"
 flight, result = fly('press 5 "Remove" in "Bob"\npress 5 "Remove" in "Bob"', "done: ok")
@@ -759,10 +761,81 @@ for written, meant in (('fill 2 "2 text "" = "# Hi"', (2, "", "# Hi")), ('fill 4
   step = pilot.parse(written)
   assert (step["n"], step["name"], step["text"]) == meant, (written, step)
 assert [pilot._combos(said) for said in ("Ctrl S", "Ctrl + s", "shift+Tab Return")] == [["Ctrl+S"], ["Ctrl+s"], ["shift+Tab", "Return"]]
-# Named by its role before the quotes, and a key after press.
+# A text is not replaced by one that runs its lines together, or by one written without having seen it all.
+listed = _json.loads(capture.controls_file("0xf").read_text())["elements"]
+note = {"n": 8, "role": "text", "name": "", "trail": [], "states": ["editable"], "value": "milk\nbread"}
+def noted(entry, *replies):
+  before = capture.controls_file("0xf").read_text()
+  capture.controls_file("0xf").write_text(_json.dumps({"elements": [*listed, *entry]}))
+  try:
+    return fly(*replies)
+  finally:
+    capture.controls_file("0xf").write_text(before)
+flight, result = noted([note], 'fill 8 "text" = "milk bread eggs"', r'fill 8 "text" = "milk\nbread\neggs"', "done: ok")
+assert "several lines" in flight.messages[2]["content"] and len(flight.runner.sent) == 1, flight.messages
+assert "--text=milk\nbread\neggs" in flight.runner.sent[0], flight.runner.sent
+flight, result = noted([note], 'fill 8 "" = "tea"', "done: ok")
+assert len(flight.runner.sent) == 1, "a text may still be replaced by another"
+flight, result = noted([{**note, "value": "a" * 200, "cut": True}], 'fill 8 "" = "b"', "done: ok")
+assert not flight.runner.sent and "more than is shown" in flight.messages[2]["content"], flight.messages
+flight, result = noted([{**note, "value": "a" * 200, "cut": True}], 'choose 8 "" = "b"', "done: ok")
+assert not flight.runner.sent, "choose replaces a text as fill does"
+# Reading one window says nothing about a field in another.
+flight.whole, flight.window = "0xe", "0xf"
+try:
+  flight._keeps({"n": 8, "name": "", "value": "a" * 200, "cut": True}, "b", flight.whole == flight.window)
+  raise AssertionError("a text that was not read was replaced")
+except pilot.ComputerError:
+  pass
+# A box that is typed in keeps its field beside its list.
+find = [{**note, "name": "Find what", "value": "", "path": [0, 1, 0], "boxed": True},
+        {"n": 9, "role": "combo box", "name": "Find what", "trail": [], "states": [], "path": [0, 1, 2]}]
+flight, result = noted(find, 'fill 9 "Find what" = "Dear"', "done: ok")
+assert flight.runner.sent[0][:2] == ["press", "8"], flight.runner.sent
+for other in ({"path": [0, 1, 0]}, {"path": [0, 7, 0], "boxed": True}):  # no part of that box, whatever its name
+  flight, result = noted([{**note, "name": "Find what", "value": "", **other}, find[1]], 'fill 9 "Find what" = "Dear"', "done: ok")
+  assert flight.runner.sent[0][:2] == ["press", "9"], flight.runner.sent
+# Named by its role before the quotes, as a key after press, and a control without a name by the text it shows.
 step = pilot.parse('fill 5 table cell "A5" = "Water"')
 assert (step["n"], step["name"], step["text"]) == (5, "A5", "Water"), step
 assert pilot.parse("press key ctrl+s") == {"verb": "key", "text": "ctrl+s"} and pilot.parse('press 4 "key"')["name"] == "key"
+heading = {"n": 43, "role": "heading", "name": "", "trail": [], "states": ["editable"], "value": "Letter"}
+flight, result = noted([heading], 'fill 43 "Letter" = "Invoice"', "done: ok")
+assert flight.runner.sent[0][:2] == ["press", "43"], flight.messages
+# A field that has the text already is not one more thing to do.
+flight, result = noted([{**heading, "value": "Invoice"}], 'fill 43 "Letter" = "Invoice"', "done: ok")
+assert result["done"] and not flight.runner.sent and "did not go through" not in result["answer"], result
+# A number is set, not submitted.
+flight, result = noted([{"n": 46, "role": "spin button", "name": "Width", "trail": [], "states": ["editable"], "value": 2}], 'enter 46 "Width" = "12"', "done: ok")
+assert flight.runner.sent == [["press", "46", *flight.runner.sent[0][2:]]] and "--enter" not in flight.runner.sent[0], flight.runner.sent
+# A list takes a choice, and one that was made already is not missing.
+to = {"n": 47, "role": "combo box", "name": "To", "trail": [], "states": [], "path": [0, 3], "value": "Oslo"}
+flight, result = noted([to], 'enter 47 "To" = "Bergen"', "done: ok")
+assert "--enter" not in flight.runner.sent[0] and "--text=Bergen" in flight.runner.sent[0], flight.runner.sent
+for verb, wanted, held in (("choose", "Oslo", True), ("enter", "Oslo", True), ("enter", "Bergen", False)):
+  before = capture.controls_file("0xf").read_text()
+  capture.controls_file("0xf").write_text(_json.dumps({"elements": [to]}))
+  assert flight._holds({"verb": verb, "n": 47, "text": wanted}) is held, (verb, wanted)
+  capture.controls_file("0xf").write_text(before)
+# A control that a press only took the focus from is no news, and Tab moving it is.
+off = {"n": 1, "role": "button", "name": "Save", "trail": [], "states": ["focused"]}
+flight, result = fly('press 2 "Quit"', "done: ok", new=(off,))
+assert "nothing visible changed" in flight.messages[2]["content"], flight.messages
+flight, result = fly("key Tab", "done: ok", new=(off,))
+assert "Save" in flight.messages[2]["content"], flight.messages
+# A sheet's next empty row is no news.
+empty, full = ({"n": n, "role": "table cell", "name": name, "trail": [], "states": ["editable"], "value": value} for n, name, value in ((44, "B6", ""), (45, "B5", "80")))
+before = capture.controls_file("0xf").read_text()
+capture.controls_file("0xf").write_text(_json.dumps({"elements": [*listed, {**empty, "value": "x"}, {**full, "value": "70"}]}))
+flight, result = fly('press 1 "Save"', "done: ok", new=(empty, full))
+capture.controls_file("0xf").write_text(before)
+assert "B5" in flight.messages[2]["content"] and "B6" not in flight.messages[2]["content"], flight.messages
+# Done without a step is asked about once, unless the goal is a question.
+for goal, asked in (("Open Archive", True), ("Which is cheapest?", False)):
+  flight = pilot.Pilot(FakeRunner(), Replies("done: ok"), goal)
+  flight.window = flight.home = "0xf"
+  flight.messages = [{"role": "user", "content": goal}]
+  assert flight.run()["done"] and ("done nothing yet" in str(flight.messages)) is asked, flight.messages
 # A remark may come before the first step, on its own line or joined to it, and by itself is told to be no step.
 for written, meant in (("I'll save it.press 1 \"Save\"", ("press", 1)), ('Changing "a" to "b"! fill 2 "Name" = "b. press 3 \\"c\\""', ("fill", 2))):
   step = pilot.parse(written)
@@ -776,6 +849,9 @@ flight, result = fly('Saving it now.\npress 1 "Save"', "done: saved")
 assert result["done"] and len(flight.runner.sent) == 1, flight.messages
 flight, result = fly("Saving it now.", 'press 1 "Save"', "done: saved")
 assert "Nothing was done" in flight.messages[2]["content"] and result["done"], flight.messages
+# One step refused again and again ends the task, whatever goes well in between.
+flight, result = fly(*['press 9 "Gone"', "key Tab", 'press 9 "Gone"', "key Down", 'press 9 "Gone"', "key Tab"], "done: ok")
+assert not result["done"] and "tried 3 times" in result["answer"], result
 # A shortcut may follow press too, and asks as ever; a word in no quotes is still no key.
 for written, keys in (("press ctrl+s", "ctrl+s"), ("press Ctrl S", "Ctrl S"), ("press Enter", "Enter"), ("press F5", "F5")):
   assert pilot.parse(written) == {"verb": "key", "text": keys}, written
@@ -783,6 +859,60 @@ for written in ("press Save", "press 1 Save", "press s", 'press ctrl+s "Save"', 
   assert pilot.parse(written)["verb"] == "press", written
 flight, result = fly("press ctrl+s", "done: saved")
 assert "--confirm" in flight.runner.sent[0] and result["done"], flight.runner.sent
+# Done is not taken for a step that never went through: it is told once, and then the task is not done.
+flight, result = fly('press 9 "Send"', "read", "done: sent", "done: sent")
+assert 'press 9 "Send" did not go through' in flight.messages[-1]["content"], flight.messages
+assert not result["done"] and result["answer"].startswith("Not finished") and "sent" in result["answer"], result
+flight, result = fly('press 9 "Save"', 'press 1 "Save"', "done: saved")
+assert result["done"], "the same control under its right number makes it good"
+flight, result = fly('press 9 "Send"', 'press 1 "Save"', "done: ok", "done: ok")
+assert result["done"] and "did not go through" in flight.messages[-1]["content"], "another way is taken once it has been told"
+assert result["answer"] == 'ok (did not go through: press 9 "Send")', "and the person is told too"
+# Moving about, a switch that was on already, or another key makes up for nothing.
+for idle in ("key Tab", 'check 3 "Wi-Fi" on', "key Down"):
+  flight, result = fly('press 9 "Send"', idle, "done: sent", "done: sent")
+  assert not result["done"], (idle, result)
+assert not pilot._makes_good({"verb": "key", "text": "Tab"}, {"verb": "key", "text": "ctrl+s"})
+assert pilot._makes_good({"verb": "key", "text": "Ctrl S"}, {"verb": "key", "text": "ctrl+s"})
+flight, result = fly('press 1 "Save"', 'press 1 "Save"', "done: saved")
+assert result["done"], "a step refused because it was done already is not missing"
+# A number it was never given goes by the name, and a keypad's digit may be pressed again though nothing shows for it.
+digit = {"n": 40, "role": "button", "name": "1", "trail": [], "states": []}
+flight, result = noted([digit], 'press 11 "1"\npress 40 "1"', "done: 11")
+assert [sent[1] for sent in flight.runner.sent] == ["40", "40"], flight.messages
+# An item that a press only selected says how it is opened.
+flight, result = noted([{"n": 41, "role": "list item", "name": "Archive", "trail": [], "states": ["selected"]}], 'press 41 "Archive"', "key Return", "done: ok")
+assert "key Return" in flight.messages[2]["content"] and result["done"], flight.messages
+# A question about its own next step goes back to it once, and never with a yes.
+flight, result = fly('press 1 "Save"', "ask: Should I try again?", 'press 2 "Quit"', "done: ok")
+assert result["done"] and "yours to decide" in flight.messages[4]["content"], flight.messages
+flight, result = fly('press 1 "Save"', "ask: Should I try again?", "ask: Should I try again?")
+assert not result["done"] and result["answer"] == "Should I try again?", result
+for theirs in ("Should I try deleting the existing copy or keep both?", "Should I delete the copy and try again?"):
+  flight, result = fly('press 1 "Save"', f"ask: {theirs}", "done: ok")
+  assert not result["done"] and result["answer"] == theirs, theirs
+flight, result = fly('press 1 "Save"', "ask: Should I send it to Alice?", "done: sent")
+assert not result["done"] and result["answer"] == "Should I send it to Alice?", "whether to do something is the person's to say"
+# A search field that was only filled in says how to search, and any other field does not.
+for name, told in (("Search songs", True), ("Full name", False)):
+  flight, result = noted([{**note, "n": 42, "name": name, "value": ""}], f'fill 42 "{name}" = "blue"', "done: ok",)
+  assert ("nothing was searched" in str(flight.messages)) is told, flight.messages
+# A new title may be all that says a folder was opened; a mark for unsaved changes says nothing.
+for title, told in (("Archive", True), ("* T", False), ("T", False)):
+  flight = pilot.Pilot(FakeRunner(), Replies("key Return", "done: ok"), "goal")
+  flight.window = flight.home = "0xf"
+  flight.title, flight.runner.title, flight.messages = "T", title, [{"role": "user", "content": "goal"}]
+  flight.run()
+  assert ("the window is now" in flight.messages[2]["content"]) is told, flight.messages
+# How to save is told only where nothing shown does it.
+for others, told in (([], True), ([{**digit, "name": "Save"}], False), ([{**digit, "role": "menu", "name": "Edit"}], False)):
+  before = capture.controls_file("0xf").read_text()
+  capture.controls_file("0xf").write_text(_json.dumps({"elements": [note, *others]}))
+  flight.goal = "Fix the typo and save it"
+  assert bool(flight._unsaid()) is told, others
+  flight.goal = "Close the letter"
+  assert not flight._unsaid(), "nothing about saving unless the goal is about it"
+  capture.controls_file("0xf").write_text(before)
 # The row may come last, and a toggle is not pressed back by a model that has lost track.
 flight, result = fly('check 7 "Mute" on in "Game"', "done: ok")
 assert [sent[:2] for sent in flight.runner.sent] == [["press", "7"]], flight.messages
@@ -813,7 +943,7 @@ flight, result = rebuilt([*(e for e in held if e not in (alice, bob)), carol, re
                          'press 4 "Remove"', "done: ok", gone=lost * 2, new=[carol, retry])
 seen = flight.messages[2]["content"]
 assert '8 button "Remove"' in seen and '"Remove" in "Alice"' in seen, "done waits for a change it has not seen: " + seen
-assert len(flight.runner.sent) == 1 and "no control 4" in flight.messages[-1]["content"], flight.messages
+assert len(flight.runner.sent) == 1 and "no control 4" in flight.messages[4]["content"], flight.messages
 # Keys go one at a time, so approving one never repeats those before it.
 sent = []
 def once_asked(self, verb, args, run=FakeRunner.run):
