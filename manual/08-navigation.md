@@ -60,9 +60,9 @@ But you can also choose to turn a workspace into the scrolling layout where wind
 
 ![The scrolling layout with two full-height windows and a notice that the workspace layout is set to scrolling](images/navigation-scrolling-layout.webp)
 
-Pressing `Super + L` turns a single workspace floating, pressing it again turns it scrolling, and a third press returns it to dwindle. `Super + Alt + L` goes through them the other way.
+Pressing `Super + L` turns a single workspace floating, pressing it again turns it scrolling, and a third press returns it to dwindle. `Super + Alt + L` goes through them the other way. Pick which layouts it cycles through under _Appearance > Workspace Layout > Enabled Layouts_, which also offers the master and monocle layouts.
 
-The top bar marks the workspace you're on with its layout: a square for dwindle, a triangle for floating, and a circle for scrolling. Clicking that mark cycles the layout too, and so does the display key on laptops that have one.
+The top bar marks the workspace you're on with its layout: a square for dwindle, a triangle for floating, a circle for scrolling, a centered pane for master, and an eye in a ring for monocle. Clicking that mark cycles the layout too, and so does the display key on laptops that have one.
 
 The choice is per workspace, and it sticks. So you can keep workspace 1 on dwindle for browsing and workspace 2 on scrolling for code, and they'll come back that way after a restart.
 
@@ -70,7 +70,7 @@ A window that floats anyway (one you popped out with `Super + T`, or an app that
 
 ### The default layout
 
-New workspaces, and any you haven't given a layout of their own with `Super + L`, use the default layout. Pick it under _Appearance > Workspace Layout_: Tiling, Floating, or Scrolling. `omarchy hyprland workspace layout default scrolling` sets it from a terminal.
+New workspaces, and any you haven't given a layout of their own with `Super + L`, use the default layout. Pick it under _Appearance > Workspace Layout > Default_: Tiling, Floating, Scrolling, Master, or Monocle. `omarchy hyprland workspace layout default scrolling` sets it from a terminal.
 
 Changing the default resets every workspace without windows to it, while one with windows on it keeps the layout it has. A window minimized to the dock still counts as a window on the workspace it left.
 
@@ -112,7 +112,7 @@ The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a term
 | Setting | What it does | In the Omarchy menu | From a terminal |
 | --- | --- | --- | --- |
 | _Position_ | Picks the edge of the screen the dock sits on | _Appearance > Dock > Dock Position_ | `omarchy dock position left` |
-| _Layout_ | Sets [the default layout](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
+| _Layout_ | Sets [the default layout](#the-default-layout) | _Appearance > Workspace Layout > Default_ | `omarchy hyprland workspace layout default scrolling` |
 | _Visibility_ | Keeps the dock always on, has the first app hide it, or keeps it always hidden | _Appearance > Dock > Dock Visibility_ | `omarchy dock visibility always` |
 | _Background_ | Keeps the icons _Glassy_ or _Clear_ always | _Appearance > Dock > Dock Background_ | `omarchy dock background glassy` |
 
