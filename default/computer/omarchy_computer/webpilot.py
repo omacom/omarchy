@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from . import browser, offers, workspace
 from .errors import ComputerError
-from .pilot import PROMPT, Pilot, Repeated, find_model, parse
+from .pilot import PROMPT, Declined, Pilot, Repeated, find_model, parse
 from .pilot import _q, _same, _unquote, _unremarked
 
 ROLES = {"checkbox": "check box", "radio": "radio button", "combobox": "combo box", "searchbox": "search box"}
@@ -40,6 +40,9 @@ SHOP_PROMPT = ("\nshop \"product\" searches many shops at once and lists their o
 SHOP_FIRST = 'No website is open yet. To get a product, of any brand, the first step is shop "product", not a web search or a shop\'s own site. For anything else, write open "address".'
 OFFER = re.compile(r'(?:offer\s*)?(\d+)(?:\s*[x\u00d7=]\s*"?(\d+)"?)?$', re.I)
 
+# A page that stands in the way to say that agents are not welcome, not one that writes about them.
+UNWELCOME = re.compile(r"\b(?:unauthori[sz]ed|no|automated) (?:AI )?(?:agents?|bots?)\b|\b(?:AI|automated) (?:agents?|bots?|access)\b[^.]{0,60}\b(?:not (?:allowed|permitted|authori[sz]ed)|prohibited|forbidden|violates?)\b", re.I)
+
 
 class WebRunner:
   """The browser's commands in this process, answered as serve answers for windows."""
@@ -68,6 +71,7 @@ class WebPilot(Pilot):
   def __init__(self, model, goal: str, max_steps: int = 60, say=lambda line: None):
     super().__init__(WebRunner(), model, goal, max_steps, say)
     self.entries, self.said, self.url = {}, [], ""
+    self.unwelcome = None  # the site that said so
     self.unsure = False  # whether an order may have been placed that nobody confirmed
     self.partial, self.unlisted = False, []  # whether the listing left some out, and controls that came since
 
@@ -148,6 +152,7 @@ class WebPilot(Pilot):
     if page.get("truncated"):
       lines.append('The page has more controls: write find "text" for one not shown')
     text = page["text"] if "text" in page else self._text()
+    self.unwelcome = (urlsplit(self.url).hostname or "This page") if len(text) < 1500 and UNWELCOME.search(text) else None
     if words := self._news(text):
       lines += ["it says:", *words]
     return "\n".join(lines)
@@ -176,6 +181,8 @@ class WebPilot(Pilot):
       raise
 
   def _do(self, step: dict) -> tuple:
+    if self.unwelcome and step["verb"] not in ("open", "back", "shop", "read"):
+      raise Declined(f"{self.unwelcome} says it does not allow AI agents, so nothing more was done there. The person can go on there themselves")
     try:
       return self._step(step)
     except ComputerError as error:

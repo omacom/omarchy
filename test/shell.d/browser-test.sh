@@ -1353,6 +1353,19 @@ for address, goes in ((f"http://{at}/shop?menu", True), ("http://elsewhere.examp
   except ComputerError as error:
     assert not goes and "not shown" in str(error), error
 
+# A site that says it does not allow agents is left to the person, whatever the model would press.
+html("<p>Continued access by an unauthorized AI agent violates our Conditions of Use.</p><button onclick=\"document.title='On'\">Continue</button>")
+pilot = webpilot.WebPilot(None, "Buy batteries")
+pilot.begin()
+try:
+  step('press "Continue"')
+  raise AssertionError("went on where agents are not allowed")
+except ComputerError as error:
+  assert "does not allow AI agents" in str(error) and run("read")["title"] != "On"
+html("<p>We help you write AI agents.</p><button>Continue</button>")
+pilot.begin()
+step('press "Continue"')
+
 shot = run("screenshot")
 assert shot["width"] > 0 and os.path.exists(shot["path"])
 # A page can neither use the person's clipboard nor ask for a file but through a file field.
