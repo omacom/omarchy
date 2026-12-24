@@ -271,22 +271,27 @@ wl-copy() { cat >"$ACTION_LOG"; }
 omarchy-notification-send() { :; }
 setsid() { printf '%s\\n' "$*" >"$ACTION_LOG"; }
 main'''
-  payload = json.dumps({"url": "https://example.test/日本語"}, ensure_ascii=False).encode() + b"\n"
-  invalid = [b"\x01\x00", struct.pack("<I", 0), struct.pack("<I", 1048577),
+  url = "https://example.test/日本語"
+  # Copy URL has to take the longest URL a tab can hold; yt-dlp's goes through argv, which cannot.
+  valid = {"copy-url": [url, url + "a" * 2000000], "ytdlp": [url]}
+  payload = json.dumps({"url": url}, ensure_ascii=False).encode() + b"\n"
+  invalid = [b"\x01\x00", struct.pack("<I", 0), struct.pack("<I", 16777217) + payload.ljust(16777217),
              struct.pack("<I", len(payload) + 1) + payload]
   for value in [123, True, ["https://example.test"], {"url": "https://example.test"}]:
     body = json.dumps({"url": value}).encode()
     invalid.append(struct.pack("<I", len(body)) + body)
-  for name in ["copy-url", "ytdlp"]:
+  for name, urls in valid.items():
     command = ["bash", "-c", script, "bash", str(root / "bin" / f"omarchy-chromium-{name}-host")]
     for frame in invalid:
       log.unlink(missing_ok=True)
       result = subprocess.run(command, input=frame, env=env, capture_output=True, timeout=5)
       assert result.returncode == 0, result.stderr
-      assert not log.exists(), (name, frame, log.read_text())
-    result = subprocess.run(command, input=struct.pack("<I", len(payload)) + payload, env=env, capture_output=True, timeout=5)
-    assert result.returncode == 0 and log.exists(), (name, result.stderr)
-    assert "https://example.test/日本語" in log.read_text()
-    log.unlink()
+      assert not log.exists(), (name, frame[:64], log.read_text())
+    for url in urls:
+      body = json.dumps({"url": url}, ensure_ascii=False).encode() + b"\n"
+      result = subprocess.run(command, input=struct.pack("<I", len(body)) + body, env=env, capture_output=True, timeout=5)
+      assert result.returncode == 0 and log.exists(), (name, result.stderr)
+      assert url in log.read_text(), (name, len(body))
+      log.unlink()
 print("ok - both native hosts reject oversized, truncated and non-string requests and accept complete UTF-8 frames")
 PY

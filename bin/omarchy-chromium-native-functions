@@ -13,8 +13,8 @@ read_native_message() {
   prefix=$(dd bs=1 count=4 2>/dev/null | od -An -v -tx1 | tr -d ' \n')
   [[ ${#prefix} == 8 ]] || return 1
   length=$((16#${prefix:6:2}${prefix:4:2}${prefix:2:2}${prefix:0:2}))
-  # These hosts accept one URL, not arbitrary browser-sized binary messages.
-  (( length > 0 && length <= 1048576 )) || return 1
+  # Chromium keeps URLs up to 2 MiB, and JSON can spell one byte with six.
+  (( length > 0 && length <= 16777216 )) || return 1
   # The sentinel retains JSON's trailing whitespace through substitution.
   payload=$(head -c "$length"; printf '.')
   payload=${payload%.}
