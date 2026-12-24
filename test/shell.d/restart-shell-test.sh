@@ -82,6 +82,12 @@ cat >"$restart_bin/quickshell" <<'SH'
 # ignores both, but records restart-cover launches so a test can tell whether
 # one was started.
 if [[ $* == *"/restart-cover.qml"* ]]; then
+  # The real cover outlives the restart while it fades out.
+  for fd in /proc/$$/fd/*; do
+    if [[ $fd -ef $XDG_RUNTIME_DIR/omarchy-shell-restart.lock ]]; then
+      echo "inherited restart lock" >>"${OMARCHY_TEST_COVER_LOG:-/dev/null}"
+    fi
+  done
   printf '%s display=%s runtime=%s platform=%s crash_handler=%s\n' \
     "$*" \
     "${WAYLAND_DISPLAY:-unset}" \
@@ -488,6 +494,9 @@ restart_pid_one=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart without WAYLAND_DISPLAY still brings up a fresh shell"
 [[ $(grep -c '/restart-cover.qml' "$cover_log") == 1 ]] || fail "restart over SSH still holds the cover" "$(cat "$cover_log")"
 grep -F ' display=wayland-1' "$cover_log" >/dev/null || fail "the SSH cover renders on the session's recovered display" "$(cat "$cover_log")"
+if grep -Fxq "inherited restart lock" "$cover_log"; then
+  fail "restart cover does not inherit the restart lock"
+fi
 pass "restart over SSH recovers the display and keeps holding the cover"
 
 # Without a display, the restart should reach the launch and report its readiness failure.
