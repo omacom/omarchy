@@ -161,13 +161,26 @@ check("ported Intel profile keeps chwd class/vendor/device IDs", intel.hwd_ids[0
 base_packages = intel.packages.split()
 check(
     "ported Intel packages are chwd's adapted package list",
-    base_packages == ["mesa", "lib32-mesa", "vulkan-intel", "lib32-vulkan-intel", "gst-plugin-va", "linux-firmware-intel"],
+    base_packages == ["mesa", "lib32-mesa", "gst-plugin-va", "linux-firmware-intel"],
     base_packages,
 )
 check("CachyOS-only cachyos-drm-awaiter is adapted out of the profile", "cachyos-drm-awaiter" not in intel.packages)
 check("CachyOS-only libva-intel-driver-irql maps to libva-intel-driver", "libva-intel-driver" in intel.conditional_packages and "libva-intel-driver-irql" not in intel.conditional_packages)
-check("ported Intel hooks use Omarchy cached-sysfs helpers", "omarchy-hw-pci --class 03 10de:*" in intel.conditional_packages and "omarchy-hw-pci-id 8086 03" in intel.conditional_packages and "lspci" not in intel.conditional_packages and "lspci" not in intel.post_install)
-check("ported Intel hooks use OMARCHY_PROFILE_IDS_DIR", "$OMARCHY_PROFILE_IDS_DIR/intel-vaapi.ids" in intel.conditional_packages and "$OMARCHY_PROFILE_IDS_DIR/intel-media-sdk.ids" in intel.conditional_packages)
+check(
+    "ported Intel hooks use Omarchy cached-sysfs helpers for OpenCL, Vulkan and VAAPI selection",
+    "omarchy-hw-pci --class 03 10de:*" in intel.conditional_packages
+    and "omarchy-hw-intel-vulkan-gpu" in intel.conditional_packages
+    and "omarchy-hw-intel-vaapi-driver" in intel.conditional_packages
+    and "OMARCHY_PACMAN_CONF" in intel.conditional_packages
+    and "lspci" not in intel.conditional_packages
+    and "lspci" not in intel.post_install,
+)
+check(
+    "ported Intel hooks deliberately use vpl-gpu-rt instead of intel-media-sdk",
+    "intel-media-sdk" not in intel.conditional_packages
+    and "libvpl vpl-gpu-rt" in intel.conditional_packages
+    and "intel-media-sdk" not in intel.packages,
+)
 check("ported Intel post_install/post_remove keep chwd Rusticl behavior", "RUSTICL_ENABLE=iris" in intel.post_install and "30-opencl.conf" in intel.post_install and "30-opencl.conf" in intel.post_remove)
 vaapi_ids = profile_mod.parse_ids_file("intel-vaapi.ids", ids_dir=ENGINE / "ids").split()
 media_sdk_ids = profile_mod.parse_ids_file("intel-media-sdk.ids", ids_dir=ENGINE / "ids").split()
@@ -771,20 +784,22 @@ def plan_packages(pci_specs, extra_env=None):
     return result, payload["profiles"][0]["packages"]
 
 
-base_intel = ["mesa", "lib32-mesa", "vulkan-intel", "lib32-vulkan-intel", "gst-plugin-va", "linux-firmware-intel"]
+base_intel = ["mesa", "lib32-mesa", "gst-plugin-va", "linux-firmware-intel"]
 opencl = ["opencl-mesa", "lib32-opencl-mesa"]
+vulkan = ["vulkan-intel", "lib32-vulkan-intel"]
+ihd = ["intel-media-driver", "libvpl", "vpl-gpu-rt"]
 
 arc = [("0000:00:02.0", "0x8086", "0x56a5", "0x030000")]
 result, packages = plan_packages(arc)
-check("Arc A380 selects iHD + oneVPL + OpenCL package plan", result.returncode == 0 and packages == base_intel + opencl + ["intel-media-driver", "vpl-gpu-rt"], (result.stderr, packages))
+check("Arc A380 selects iHD + oneVPL + Vulkan + OpenCL package plan", result.returncode == 0 and packages == base_intel + opencl + vulkan + ihd, (result.stderr, packages))
 
 broadwell = [("0000:00:02.0", "0x8086", "0x1616", "0x030000")]
 result, packages = plan_packages(broadwell)
-check("Broadwell selects iHD + intel-media-sdk", result.returncode == 0 and packages == base_intel + opencl + ["intel-media-driver", "intel-media-sdk"], (result.stderr, packages))
+check("Broadwell keeps Omarchy's iHD + libvpl + vpl-gpu-rt media runtime", result.returncode == 0 and packages == base_intel + opencl + vulkan + ihd, (result.stderr, packages))
 
 haswell = [("0000:00:02.0", "0x8086", "0x0416", "0x030000")]
 result, packages = plan_packages(haswell)
-check("Haswell selects libva-intel-driver (i965) with no media runtime", result.returncode == 0 and packages == base_intel + opencl + ["libva-intel-driver"], (result.stderr, packages))
+check("Haswell selects libva-intel-driver (i965) with Vulkan and no media runtime", result.returncode == 0 and packages == base_intel + opencl + vulkan + ["libva-intel-driver"], (result.stderr, packages))
 
 gm45 = [("0000:00:02.0", "0x8086", "0x2a42", "0x030000")]
 result, packages = plan_packages(gm45)
@@ -792,37 +807,83 @@ check("GM45 selects libva-intel-driver from the ported intel-vaapi.ids", result.
 
 pre_gm45 = [("0000:00:02.0", "0x8086", "0x27a2", "0x030000")]
 result, packages = plan_packages(pre_gm45)
-check("pre-GM45 follows chwd's else branch to iHD + oneVPL", result.returncode == 0 and packages == base_intel + opencl + ["intel-media-driver", "vpl-gpu-rt"], (result.stderr, packages))
+check("pre-GM45 skips unusable VAAPI, media and Vulkan packages", result.returncode == 0 and packages == base_intel + opencl, (result.stderr, packages))
 
-braswell = [("0000:00:02.0", "0x8086", "0x22b1", "0x030000")]
-result, packages = plan_packages(braswell)
-check("Braswell follows chwd's ID lists to iHD + intel-media-sdk", result.returncode == 0 and packages == base_intel + opencl + ["intel-media-driver", "intel-media-sdk"], (result.stderr, packages))
+for braswell_id in ("22b0", "22b1", "22b2", "22b3"):
+    braswell = [("0000:00:02.0", "0x8086", "0x" + braswell_id, "0x030000")]
+    result, packages = plan_packages(braswell)
+    check(
+        f"CherryView/Braswell {braswell_id} selects i965 libva-intel-driver, not iHD/Media SDK",
+        result.returncode == 0 and packages == base_intel + opencl + vulkan + ["libva-intel-driver"],
+        (result.stderr, packages),
+    )
+
+for skipped_id in ("4108", "8108", "2a02"):
+    skipped = [("0000:00:02.0", "0x8086", "0x" + skipped_id, "0x030000")]
+    result, packages = plan_packages(skipped)
+    check(
+        f"unsupported Intel {skipped_id} skips VAAPI/media/Vulkan packages",
+        result.returncode == 0 and packages == base_intel + opencl,
+        (result.stderr, packages),
+    )
+
+ponte_vecchio = [("0000:03:00.0", "0x8086", "0x0be1", "0x030000")]
+result, packages = plan_packages(ponte_vecchio)
+check(
+    "Ponte Vecchio gets Vulkan but no unusable VAAPI/media packages",
+    result.returncode == 0 and packages == base_intel + opencl + vulkan,
+    (result.stderr, packages),
+)
+
+ivy_bridge = [("0000:00:02.0", "0x8086", "0x0166", "0x030000")]
+result, packages = plan_packages(ivy_bridge)
+check(
+    "Ivy Bridge gets Vulkan (Gen7+) and libva-intel-driver",
+    result.returncode == 0 and packages == base_intel + opencl + vulkan + ["libva-intel-driver"],
+    (result.stderr, packages),
+)
+
+alder_lake = [("0000:00:02.0", "0x8086", "0x46a6", "0x030000")]
+result, packages = plan_packages(alder_lake)
+check(
+    "newer iHD Alder Lake gets Vulkan and intel-media-driver + libvpl + vpl-gpu-rt",
+    result.returncode == 0 and packages == base_intel + opencl + vulkan + ihd,
+    (result.stderr, packages),
+)
 
 multi_intel_a = [("0000:00:02.0", "0x8086", "0x0416", "0x030000"), ("0000:01:00.0", "0x8086", "0x56a5", "0x030000")]
 result, packages = plan_packages(multi_intel_a)
-check("multi-Intel uses first Intel device in bus order like chwd head -n1 (Haswell first)", result.returncode == 0 and packages == base_intel + opencl + ["libva-intel-driver"], (result.stderr, packages))
+check(
+    "multi-Intel (Haswell first) gets both VAAPI drivers, Vulkan and oneVPL",
+    result.returncode == 0 and packages == base_intel + opencl + vulkan + ihd + ["libva-intel-driver"],
+    (result.stderr, packages),
+)
 
 multi_intel_b = [("0000:00:02.0", "0x8086", "0x56a5", "0x030000"), ("0000:01:00.0", "0x8086", "0x0416", "0x030000")]
 result, packages = plan_packages(multi_intel_b)
-check("multi-Intel uses first Intel device in bus order like chwd head -n1 (Arc first)", result.returncode == 0 and packages == base_intel + opencl + ["intel-media-driver", "vpl-gpu-rt"], (result.stderr, packages))
+check(
+    "multi-Intel (Arc first) still gets both VAAPI drivers and Vulkan",
+    result.returncode == 0 and packages == base_intel + opencl + vulkan + ihd + ["libva-intel-driver"],
+    (result.stderr, packages),
+)
 
 intel_nvidia = [("0000:00:02.0", "0x8086", "0x56a5", "0x030000"), ("0000:01:00.0", "0x10de", "0x2684", "0x030000")]
 result, packages = plan_packages(intel_nvidia)
-check("Intel + NVIDIA guard omits opencl-mesa packages", result.returncode == 0 and packages == base_intel + ["intel-media-driver", "vpl-gpu-rt"], (result.stderr, packages))
+check("Intel + NVIDIA guard omits opencl-mesa packages", result.returncode == 0 and packages == base_intel + vulkan + ihd, (result.stderr, packages))
 
 intel_amd = [("0000:00:02.0", "0x8086", "0x56a5", "0x030000"), ("0000:01:00.0", "0x1002", "0x744c", "0x030000")]
 result, packages = plan_packages(intel_amd)
-check("Intel + AMD keeps Intel OpenCL packages (chwd only guards NVIDIA)", result.returncode == 0 and packages == base_intel + opencl + ["intel-media-driver", "vpl-gpu-rt"], (result.stderr, packages))
+check("Intel + AMD keeps Intel OpenCL packages (chwd only guards NVIDIA)", result.returncode == 0 and packages == base_intel + opencl + vulkan + ihd, (result.stderr, packages))
 
 display0380 = [("0000:03:00.0", "0x8086", "0x56a5", "0x038000")]
 result, packages = plan_packages(display0380)
-check("Intel class 0380 display controller matches the Intel profile", result.returncode == 0 and packages == base_intel + opencl + ["intel-media-driver", "vpl-gpu-rt"], (result.stderr, packages))
+check("Intel class 0380 display controller matches the Intel profile", result.returncode == 0 and packages == base_intel + opencl + vulkan + ihd, (result.stderr, packages))
 
 result, packages = plan_packages(arc, extra_env={"OMARCHY_PACMAN_CONF": str(no_multi_conf)})
 check(
     "non-multilib pacman.conf strips base lib32 packages (chwd multilib semantics)",
     result.returncode == 0
-    and packages == ["mesa", "vulkan-intel", "gst-plugin-va", "linux-firmware-intel", "opencl-mesa", "lib32-opencl-mesa", "intel-media-driver", "vpl-gpu-rt"],
+    and packages == ["mesa", "gst-plugin-va", "linux-firmware-intel", "opencl-mesa", "lib32-opencl-mesa", "vulkan-intel", "intel-media-driver", "libvpl", "vpl-gpu-rt"],
     (result.stderr, packages),
 )
 
@@ -872,7 +933,7 @@ check(
 )
 
 remove_env = apply_env.copy()
-remove_env["INSTALLED_PKGS"] = " mesa lib32-mesa vulkan-intel lib32-vulkan-intel gst-plugin-va linux-firmware-intel opencl-mesa lib32-opencl-mesa intel-media-driver vpl-gpu-rt "
+remove_env["INSTALLED_PKGS"] = " mesa lib32-mesa gst-plugin-va linux-firmware-intel opencl-mesa lib32-opencl-mesa vulkan-intel lib32-vulkan-intel intel-media-driver libvpl vpl-gpu-rt "
 remove_env["PATH"] = f"{STUB}:{ROOT / 'bin'}:{os.environ['PATH']}"
 remove_log = TMP / "remove-cli.log"
 write_file(remove_log, "")
@@ -931,7 +992,7 @@ add_leaf_pci "$leaf_arc" 0000:00:02.0 0x8086 0x56a5 0x030000
 leaf_arc_root="$test_tmp/leaf-arc-root"
 leaf_arc_queue="$test_tmp/leaf-arc-queue"
 run_leaf "$leaf_arc" "$leaf_arc_root" "$leaf_arc_queue"
-expected_arc="mesa lib32-mesa vulkan-intel lib32-vulkan-intel gst-plugin-va linux-firmware-intel opencl-mesa lib32-opencl-mesa intel-media-driver vpl-gpu-rt"
+expected_arc="mesa lib32-mesa gst-plugin-va linux-firmware-intel opencl-mesa lib32-opencl-mesa vulkan-intel lib32-vulkan-intel intel-media-driver libvpl vpl-gpu-rt"
 actual=$(paste -sd' ' "$leaf_arc_queue")
 [[ $actual == "$expected_arc" ]] || fail "video-acceleration.sh queues the ported Intel profile plan" "expected: [$expected_arc], actual: [$actual]"
 [[ $(<"$leaf_arc_root/etc/profile.d/opencl.sh") == "export RUSTICL_ENABLE=iris" ]] ||
@@ -954,7 +1015,7 @@ add_leaf_pci "$leaf_hybrid" 0000:01:00.0 0x10de 0x2684 0x030000
 leaf_hybrid_root="$test_tmp/leaf-hybrid-root"
 leaf_hybrid_queue="$test_tmp/leaf-hybrid-queue"
 run_leaf "$leaf_hybrid" "$leaf_hybrid_root" "$leaf_hybrid_queue"
-expected_hybrid="mesa lib32-mesa vulkan-intel lib32-vulkan-intel gst-plugin-va linux-firmware-intel intel-media-driver vpl-gpu-rt"
+expected_hybrid="mesa lib32-mesa gst-plugin-va linux-firmware-intel vulkan-intel lib32-vulkan-intel intel-media-driver libvpl vpl-gpu-rt"
 actual=$(paste -sd' ' "$leaf_hybrid_queue")
 [[ $actual == "$expected_hybrid" ]] || fail "video-acceleration.sh honors the Intel+NVIDIA OpenCL guard" "expected: [$expected_hybrid], actual: [$actual]"
 [[ ! -e $leaf_hybrid_root/etc/profile.d/opencl.sh && ! -e $leaf_hybrid_root/etc/environment.d/30-opencl.conf ]] ||
