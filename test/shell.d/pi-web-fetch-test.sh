@@ -49,19 +49,7 @@ const virtualModules = {
     export const DEFAULT_MAX_LINES = 50;
     export const DEFAULT_MAX_BYTES = 4096;
     export const formatSize = (n) => n + " B";
-    export function truncateHead(text, { maxLines, maxBytes }) {
-      const lines = text.split("\\n");
-      const sliced = lines.slice(0, maxLines).join("\\n").slice(0, maxBytes);
-      const truncated = sliced.length < text.length;
-      return {
-        content: sliced,
-        truncated,
-        outputLines: sliced.split("\\n").length,
-        totalLines: lines.length,
-        outputBytes: Buffer.byteLength(sliced, "utf8"),
-        totalBytes: Buffer.byteLength(text, "utf8"),
-      };
-    }
+    export const truncateHead = content => ({ content, truncated: false });
   `,
   "@earendil-works/pi-tui": `
     export class Text {
@@ -81,15 +69,9 @@ const virtualModules = {
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (Object.hasOwn(virtualModules, specifier)) {
-      return { url: `pi-stub:${specifier}`, shortCircuit: true };
+      return { url: "data:text/javascript," + encodeURIComponent(virtualModules[specifier]), shortCircuit: true };
     }
     return nextResolve(specifier, context);
-  },
-  load(url, context, nextLoad) {
-    if (url.startsWith("pi-stub:")) {
-      return { format: "module", source: virtualModules[url.slice("pi-stub:".length)], shortCircuit: true };
-    }
-    return nextLoad(url, context);
   },
 });
 

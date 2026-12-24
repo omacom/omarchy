@@ -88,12 +88,10 @@ function saveToTemp(name: string, data: Buffer | string): string {
 // however long the URL's last segment is.
 export function fileNameFor(url: URL, contentType: string): string {
   const base = path.basename(url.pathname).replace(/[^\w.-]+/g, "_");
-  const ext = base.includes(".") ? path.extname(base) : "";
-  const known = ext.slice(1).replace(/[^\w-]+/g, "").slice(0, 16);
-  const fromType = (contentType.split("/")[1]?.split(/[+;]/)[0] ?? "").replace(/[^\w-]+/g, "").slice(0, 16);
-  const extension = known || fromType || "bin";
-  const rawStem = (ext ? base.slice(0, -ext.length) : base).replace(/^\.+/, "").slice(0, 100);
-  const stem = rawStem || "download";
+  const { name, ext } = path.parse(base);
+  const stem = name.replace(/^\.+/, "").slice(0, 100) || "download";
+  const subtype = contentType.split("/")[1]?.split(/[+;]/)[0] ?? "";
+  const extension = (ext.slice(1) || subtype).replace(/[^\w-]+/g, "").slice(0, 16) || "bin";
   return `${stem}.${extension}`;
 }
 
