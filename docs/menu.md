@@ -55,7 +55,9 @@ id segment, and descriptions are all searchable.
 
 ## Search by path
 
-A row's path is its namespace. Each search term has to be in the row's own label, last id segment, alias or description, or start a word in the name of a submenu above it, in any order, with at least one term the row's own. So `install steam` finds Install > Gaming > Steam and `loops off` finds Appearance > Background > Loops > Off, while `gaming` does not list everything under Gaming.
+Search terms can come in any order. Each must match the row itself or start a word in the name or title of a submenu above it. At least one must match the row's label, title, last id segment, alias, search terms or a whole word in its description. A title match that also starts a word in a parent label counts only toward the path.
+
+For example, `dock` finds Dock without listing Position just because its title is Dock Position. In Danish, `dockplacering` finds Position by its title. A path can also reach an action directly, as in `install steam` or `loops off`.
 
 Labels can therefore stay short: name what the parent doesn't already say. Theme > Choose and Theme > Install, not Theme > Choose Theme.
 
