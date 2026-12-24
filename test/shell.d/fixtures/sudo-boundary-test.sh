@@ -62,6 +62,13 @@ echo "${SUDO_TEST_PLATFORM:-x86}"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
 
+# Keep channel detection inside the fixture so tests never sniff the host's /etc/pacman.conf.
+cat >"$SUDO_TEST_ROOT/bin/omarchy-version-channel" <<'STUB'
+#!/bin/bash
+echo "${SUDO_TEST_VERSION_CHANNEL:-unknown}"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-version-channel"
+
 cat >"$SUDO_TEST_ROOT/mock/sudo" <<'STUB'
 #!/bin/bash
 set -euo pipefail
@@ -161,5 +168,5 @@ chmod +x "$SUDO_TEST_ROOT/bin/systemctl"
 reset_boundary() {
   : >"$SUDO_TEST_LOG"
   /usr/bin/rm -f "$SUDO_TEST_CACHE"
-  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM SUDO_TEST_PINTA
+  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM SUDO_TEST_PINTA SUDO_TEST_VERSION_CHANNEL
 }

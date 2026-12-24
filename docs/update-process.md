@@ -28,6 +28,8 @@ The design goal is:
 | `~/.local/state/omarchy/migrations/` | user | Per-user migration markers. |
 | `~/.local/state/omarchy/reboot-required` | user | Optional reboot marker checked by `omarchy-update-restart`. |
 | `~/.local/state/omarchy/restart-*-required` | user | Optional service/app restart markers checked by `omarchy-update-restart`. The shell needs no marker: it is restarted unconditionally after every update. |
+| `~/.local/state/omarchy/refresh-prev-repo` | user | Departing-channel `[omarchy]` installed package provenance recorded by `omarchy-refresh-pacman` before overwriting `/etc/pacman.conf` on a downgrade, bound to the active pacman DB path and removed once the switch commits. |
+| `~/.local/state/omarchy/rollback-cache/` | user | Private mode-0700 fallback copy of signed rollback archives persisted by `omarchy-refresh-pacman` when the system pacman cache was pruned mid-downgrade and restored, removed once the switch commits. |
 
 ## Migration layout
 
@@ -257,7 +259,7 @@ which pacman repo the mirrorlist points at (and swap between the `omarchy` and
 `omarchy-dev` packages through a guard-allowed pacman run), while `dev` links
 the runtime to a git checkout via the dev-link mechanism, after which
 `omarchy update` fast-forwards that checkout instead of upgrading a package.
-The refresh before that swap ignores `omarchy-dev` and `omarchy-settings-dev` on stable and rc, so an old build of them still listed in those repositories can't replace an edge machine's tree before the swap installs the release.
+The refresh before that swap ignores `omarchy-dev` and `omarchy-settings-dev` on stable and rc, so an old build of them still listed in those repositories can't replace an edge machine's tree before the swap installs the release. When either `-dev` package is installed, the refresh syncs the destination databases and runs a conflict-aware isolated prepare check before carrying its release counterpart with `--ask 4`, refusing to proceed if any unrelated conflict, target-removal warning, or unexpected interactive prompt exists; machines already on stable or rc have neither `-dev` package installed and keep a plain refresh without `--ask 4`. Before overwriting `/etc/pacman.conf` on a channel change, the refresh records the departing channel's installed `[omarchy]` package versions bound to the active pacman database; if a stable or rc downgrade stops on repository-validated, dependency-only packages from that departing repository that are absent from the destination channel, not held by `IgnorePkg`/`IgnoreGroup`, outside the `pacman`/`sudo`/`bash`/`systemd` runtime tree, and backed by staged signed cached archives that pass an isolated `-Udd` load check, the refresh proves in the isolated prepare check that every reverse-dependent is replaced or updated, removes only those packages, retries the downgrade, verifies the destination package state, and restores the staged archives with `--asdeps` (retaining the staged recovery directory if restoration fails) if the retry does not commit.
 Channel switching runs the `pre-refresh-pacman` hook once, during its refresh
 step, after the package config is re-synced and before the refresh transaction. It does not run if the switch fails earlier.
 

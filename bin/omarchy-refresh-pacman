@@ -3,7 +3,7 @@
 # omarchy:summary=Overwrite the package configuration for /etc/pacman with the Omarchy default of using its dedicated mirrors and repositories, then update all packages.
 # omarchy:requires-sudo=true
 
-set -e
+set -eo pipefail
 
 if (( $# > 1 )); then
   echo "Usage: omarchy refresh pacman [stable|rc|edge]" >&2
@@ -40,11 +40,382 @@ if [[ ! -f $templates/pacman-$channel.conf || ! -f $templates/mirrorlist-$channe
   exit 1
 fi
 
+state_dir="$HOME/.local/state/omarchy"
+state_file="$state_dir/refresh-prev-repo"
+persisted_rollback_dir="$state_dir/rollback-cache"
+
+rendered=""
+errors=""
+sim_dir=""
+rollback_dir=""
+replaced_dev=()
+dev_targets=()
+removed_candidates=()
+removed_versions=()
+cached_archives=()
+orig_cached_archives=()
+staged_archive_path=""
+orig_archive_path=""
+expected_commit_names=()
+expected_commit_lines=""
+pre_dk_ok=0
+pre_dk_lines=()
+last_dk_lines=()
+removal_started=0
+retry_succeeded=0
+
+clear_prev_repo_file() {
+  if [[ -e $state_file || -L $state_file ]]; then
+    if ! rm -f "$state_file" 2>/dev/null; then
+      echo "Warning: could not remove channel provenance state file: $state_file" >&2 || true
+    fi
+  fi
+}
+
+clear_prev_repo_state() {
+  clear_prev_repo_file
+  if [[ -d $persisted_rollback_dir ]]; then
+    rm -rf -- "$persisted_rollback_dir" 2>/dev/null || true
+  fi
+}
+
+# Collect pacman -Dk error lines and verify every error came from a completed
+# dependency/conflict check (never an early-return DB metadata failure, signal
+# interruption, or failed ANSI strip).
+read_completed_dk_errors() {
+  local err_file="$1"
+  local dk_rc=0 clean_err line dep_err=0 conflict_err=0
+  local -a errs=()
+  last_dk_lines=()
+  LC_ALL=C pacman --color never -Dk >/dev/null 2>"$err_file" || dk_rc=$?
+  if (( dk_rc == 0 )); then
+    return 0
+  fi
+  # Reject signals (>=128), exec errors (126/127), and unexpected exit codes.
+  (( dk_rc >= 1 && dk_rc <= 2 )) || return 2
+  clean_err=$(strip_ansi <"$err_file") || return 2
+  while IFS= read -r line; do
+    if [[ $line == "error: "* ]]; then
+      if [[ $line =~ ^error:\ missing\ \'[^\']+\'\ dependency\ for\ \'[^\']+\'$ ]]; then
+        dep_err=1
+        errs+=("$line")
+      elif [[ $line =~ ^error:\ \'[^\']+\'\ conflicts\ with\ \'[^\']+\'$ ]]; then
+        conflict_err=1
+        errs+=("$line")
+      else
+        return 2
+      fi
+    fi
+  done <<<"$clean_err"
+  (( ${#errs[@]} > 0 && dk_rc == dep_err + conflict_err )) || return 2
+  last_dk_lines=("${errs[@]}")
+  return 1
+}
+
+pkg_validated_by_repo() {
+  local validated="$1"
+  [[ -n $validated && $validated != *None* && $validated != *Unknown* ]] || return 1
+  [[ $validated == *Signature* || $validated == *"SHA-256 Sum"* || $validated == *"MD5 Sum"* ]]
+}
+
+downgrade_committed() {
+  (( ${#expected_commit_names[@]} > 0 )) || return 1
+
+  local pkg q_out q_rc q_err actual_commit
+  q_err=$(mktemp) || return 1
+  for pkg in "${replaced_dev[@]}" "${removed_candidates[@]}"; do
+    q_rc=0
+    q_out=$(LC_ALL=C pacman --color never -Q "$pkg" 2>"$q_err") || q_rc=$?
+    if (( q_rc == 0 )); then
+      # Separate stderr from stdout and require a well-formed "<name> <ver>"
+      # line so config warnings cannot disguise an installed package as a provider.
+      if ! [[ $q_out =~ ^([^[:space:]]+)\ ([^[:space:]]+)$ ]] || [[ ${BASH_REMATCH[1]} == "$pkg" ]]; then
+        rm -f -- "$q_err"
+        return 1
+      fi
+    elif ! grep -Fq "was not found" "$q_err" 2>/dev/null; then
+      rm -f -- "$q_err"
+      return 1
+    fi
+  done
+  rm -f -- "$q_err"
+
+  actual_commit=$(LC_ALL=C pacman --color never -Q "${expected_commit_names[@]}" 2>/dev/null) || return 1
+  [[ $actual_commit == "$expected_commit_lines" ]] || return 1
+
+  local dk_err dk_rc=0 dk_line
+  dk_err=$(mktemp) || return 1
+  read_completed_dk_errors "$dk_err" || dk_rc=$?
+  rm -f -- "$dk_err"
+  if (( dk_rc == 2 )); then
+    return 1
+  elif (( dk_rc != 0 )); then
+    (( ! pre_dk_ok && ${#pre_dk_lines[@]} > 0 )) || return 1
+    for dk_line in "${last_dk_lines[@]}"; do
+      in_list "$dk_line" "${pre_dk_lines[@]}" || return 1
+    done
+  fi
+  return 0
+}
+
+pkg_installed_as_dep_version() {
+  local pkg="$1" want_ver="$2" qi q_name q_ver q_reason q_validated
+  qi=$(COLUMNS=0 LC_ALL=C pacman --color never -Qi "$pkg" 2>/dev/null) || return 1
+  q_name=$(sed -n 's/^Name[[:space:]]*:[[:space:]]*//p' <<<"$qi")
+  q_ver=$(sed -n 's/^Version[[:space:]]*:[[:space:]]*//p' <<<"$qi")
+  q_reason=$(sed -n 's/^Install Reason[[:space:]]*:[[:space:]]*//p' <<<"$qi")
+  q_validated=$(sed -n 's/^Validated By[[:space:]]*:[[:space:]]*//p' <<<"$qi")
+  [[ $q_name == "$pkg" && $q_ver == "$want_ver" && $q_reason == "Installed as a dependency for another package" ]] || return 1
+  pkg_validated_by_repo "$q_validated"
+}
+
+restore_removed_deps() {
+  (( removal_started && ${#removed_candidates[@]} > 0 && ! retry_succeeded )) || return 0
+  # Keep a second signal from cutting rollback short mid-reinstall.
+  trap '' HUP INT TERM
+
+  # Only skip rollback when the planned downgrade provably committed (every
+  # replaced -dev package is absent, every planned destination package is
+  # installed at its exact target version, and the database is consistent).
+  if downgrade_committed; then
+    clear_prev_repo_state
+    return 0
+  fi
+
+  local missing=() missing_versions=() missing_archives=() missing_indices=() i pkg want_ver q_out q_rc q_err q_err_msg query_failed=0
+  q_err=$(mktemp) || return 1
+  for i in "${!removed_candidates[@]}"; do
+    pkg="${removed_candidates[$i]}"
+    want_ver="${removed_versions[$i]}"
+    q_rc=0
+    q_out=$(COLUMNS=0 LC_ALL=C pacman --color never -Qi "$pkg" 2>"$q_err") || q_rc=$?
+    if (( q_rc == 0 )); then
+      local q_name q_ver q_reason q_validated
+      q_name=$(sed -n 's/^Name[[:space:]]*:[[:space:]]*//p' <<<"$q_out")
+      q_ver=$(sed -n 's/^Version[[:space:]]*:[[:space:]]*//p' <<<"$q_out")
+      q_reason=$(sed -n 's/^Install Reason[[:space:]]*:[[:space:]]*//p' <<<"$q_out")
+      q_validated=$(sed -n 's/^Validated By[[:space:]]*:[[:space:]]*//p' <<<"$q_out")
+      if [[ $q_name == "$pkg" && $q_ver == "$want_ver" && $q_reason == "Installed as a dependency for another package" ]] &&
+        pkg_validated_by_repo "$q_validated"; then
+        continue
+      fi
+    elif ! grep -Fq "was not found" "$q_err" 2>/dev/null; then
+      q_err_msg=$(cat "$q_err" 2>/dev/null || true)
+      echo -e "\e[31m\nCould not verify whether '$pkg' is installed during rollback: $q_err_msg\e[0m" >&2 || true
+      query_failed=1
+      continue
+    fi
+    missing+=("$pkg")
+    missing_versions+=("$want_ver")
+    missing_indices+=("$i")
+    if [[ -n ${cached_archives[$i]:-} && -f ${cached_archives[$i]} && -f ${cached_archives[$i]}.sig ]]; then
+      missing_archives+=("${cached_archives[$i]}")
+    fi
+  done
+  rm -f -- "$q_err"
+
+  if (( ${#missing[@]} > 0 )); then
+    if (( ${#missing_archives[@]} != ${#missing[@]} )); then
+      echo -e "\e[31m\nRollback aborted: missing staged archive or signature for: ${missing[*]}\e[0m" >&2 || true
+      return 1
+    fi
+
+    # A closed terminal fails stderr writes; never skip the reinstall because of it.
+    echo -e "\e[33m\nThe refresh didn't finish. Putting back removed dependency packages:\e[0m" >&2 || true
+    if ! omarchy-update-pacman -U --noconfirm --asdeps "${missing_archives[@]}"; then
+      echo -e "\e[31m\nFailed to restore removed dependency package(s): ${missing[*]}\e[0m" >&2 || true
+      return 1
+    fi
+
+    local still_missing=()
+    for i in "${!missing[@]}"; do
+      if ! pkg_installed_as_dep_version "${missing[$i]}" "${missing_versions[$i]}"; then
+        still_missing+=("${missing[$i]}")
+      fi
+    done
+    if (( ${#still_missing[@]} > 0 )); then
+      echo -e "\e[31m\nRollback finished without restoring exact dependency state for: ${still_missing[*]}\e[0m" >&2 || true
+      return 1
+    fi
+
+    # If the original pacman cache was pruned mid-downgrade, retain the signed
+    # staged archive+sig in caller-owned state so a subsequent retry can still
+    # find them; clear_prev_repo_state removes this directory once the switch succeeds.
+    # If persistence fails, propagate failure so cleanup retains $rollback_dir.
+    local idx orig staged base persist_failed=0
+    for idx in "${missing_indices[@]}"; do
+      orig="${orig_cached_archives[$idx]:-}"
+      staged="${cached_archives[$idx]:-}"
+      if [[ -n $staged && -f $staged && -f ${staged}.sig ]] && { [[ -z $orig || ! -f $orig || ! -f ${orig}.sig ]]; }; then
+        if ! install -d -m 700 "$persisted_rollback_dir" 2>/dev/null; then
+          echo -e "\e[31m\nWarning: could not persist rollback archive(s) in $persisted_rollback_dir.\e[0m" >&2 || true
+          persist_failed=1
+          continue
+        fi
+        base=$(basename "$staged")
+        if ! /usr/bin/cp -fT -- "$staged" "$persisted_rollback_dir/$base" 2>/dev/null ||
+          ! /usr/bin/cp -fT -- "${staged}.sig" "$persisted_rollback_dir/${base}.sig" 2>/dev/null; then
+          rm -f -- "$persisted_rollback_dir/$base" "$persisted_rollback_dir/${base}.sig" 2>/dev/null || true
+          echo -e "\e[31m\nWarning: could not persist rollback archive '$base' in $persisted_rollback_dir.\e[0m" >&2 || true
+          persist_failed=1
+        fi
+      fi
+    done
+    (( ! persist_failed )) || return 1
+  fi
+
+  if (( query_failed )); then
+    echo -e "\e[31m\nRollback verification was incomplete.\e[0m" >&2 || true
+    return 1
+  fi
+}
+
+cleanup() {
+  local exit_rc=$?
+  local keep_rollback=0
+  trap - EXIT
+  if ! restore_removed_deps; then
+    keep_rollback=1
+    if (( exit_rc == 0 )); then
+      exit_rc=1
+    fi
+  fi
+  if (( keep_rollback )) && [[ -n $rollback_dir && -d $rollback_dir ]]; then
+    echo -e "\e[31m\nRetained staged recovery archives in: $rollback_dir\e[0m" >&2 || true
+  fi
+  rm -rf -- ${rendered:+"$rendered"} ${errors:+"$errors"} 2>/dev/null || true
+  if [[ -n $sim_dir ]]; then
+    if (( keep_rollback )) && [[ -n $rollback_dir && -d $rollback_dir ]]; then
+      rm -rf -- "$sim_dir/root" "$sim_dir/db" "$sim_dir/cache" "$sim_dir/no-input" 2>/dev/null || true
+    else
+      rm -rf -- "$sim_dir" 2>/dev/null || true
+    fi
+  fi
+  exit "$exit_rc"
+}
+trap cleanup EXIT
+
+# Record the departing channel's installed [omarchy] package versions before
+# replacing /etc/pacman.conf, bound to the transition and pacman DB path so
+# downgrade recovery proves exact repository provenance and survives retries
+# without accepting stale state.
+prev_channel=$(omarchy-version-channel 2>/dev/null || echo unknown)
+case "$prev_channel" in
+  edge | rc | stable) ;;
+  *) prev_channel=unknown ;;
+esac
+prev_omarchy_pkgs=()
+prev_omarchy_dbpath=""
+rec_from=""
+rec_to=""
+rec_entries=()
+
+read_prev_repo_state() {
+  local expected_dbpath="$1"
+  rec_from=""
+  rec_to=""
+  rec_entries=()
+  [[ -f $state_file && ! -L $state_file ]] || return 1
+
+  local fmt="" from_line="" to_line="" db_line="" line
+  {
+    IFS= read -r fmt || return 1
+    IFS= read -r from_line || return 1
+    IFS= read -r to_line || return 1
+    IFS= read -r db_line || return 1
+    while IFS= read -r line; do
+      [[ $line == *$'\t'* ]] || return 1
+      rec_entries+=("$line")
+    done
+  } <"$state_file"
+
+  [[ $fmt == "v2" ]] || return 1
+  [[ $from_line == from=* && $to_line == to=* && $db_line == dbpath=* ]] || return 1
+  rec_from="${from_line#from=}"
+  rec_to="${to_line#to=}"
+  local rec_db="${db_line#dbpath=}"
+  case "$rec_from" in
+    edge | rc | stable) ;;
+    *) return 1 ;;
+  esac
+  case "$rec_to" in
+    rc | stable) ;;
+    *) return 1 ;;
+  esac
+  [[ $rec_db == "$expected_dbpath" ]] && (( ${#rec_entries[@]} > 0 ))
+}
+
+write_prev_repo_state() {
+  local from_ch="$1" to_ch="$2" cur_db="$3"
+  shift 3
+  local state_tmp=""
+  if ! install -d -m 700 "$state_dir" 2>/dev/null; then
+    echo "Warning: could not create provenance state directory: $state_dir" >&2 || true
+    clear_prev_repo_file
+    return 1
+  fi
+  if ! state_tmp=$(mktemp "$state_dir/.refresh-prev-repo.XXXXXX" 2>/dev/null); then
+    echo "Warning: could not create temporary provenance state file in $state_dir" >&2 || true
+    clear_prev_repo_file
+    return 1
+  fi
+  if {
+    printf 'v2\nfrom=%s\nto=%s\ndbpath=%s\n' "$from_ch" "$to_ch" "$cur_db"
+    printf '%s\n' "$@"
+  } >"$state_tmp" && mv -f "$state_tmp" "$state_file" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$state_tmp" 2>/dev/null || true
+  echo "Warning: could not persist channel provenance state to $state_file" >&2 || true
+  clear_prev_repo_file
+  return 1
+}
+
+if [[ $channel == "stable" || $channel == "rc" ]]; then
+  if [[ ( $prev_channel != "unknown" && $prev_channel != "$channel" ) || ( -f $state_file && ! -L $state_file ) ]]; then
+    db_rc=0
+    cur_dbpath=$(pacman-conf DBPath 2>/dev/null) || db_rc=$?
+    cur_dbpath="${cur_dbpath%/}"
+    if (( db_rc != 0 )) || [[ -z $cur_dbpath ]]; then
+      # Never reuse stale provenance or record partial DBPath output on failure.
+      if [[ $prev_channel != "unknown" && $prev_channel != "$channel" ]]; then
+        clear_prev_repo_file
+      fi
+    else
+      if read_prev_repo_state "$cur_dbpath" && [[ $rec_from != "$channel" && $prev_channel == "$rec_to" ]]; then
+        prev_omarchy_pkgs=("${rec_entries[@]}")
+        prev_omarchy_dbpath="$cur_dbpath"
+        if [[ $rec_to != "$channel" ]]; then
+          write_prev_repo_state "$rec_from" "$channel" "$cur_dbpath" "${rec_entries[@]}" || true
+        fi
+      elif [[ $prev_channel != "unknown" && $prev_channel != "$channel" ]]; then
+        sl_rc=0
+        sl_out=$(LC_ALL=C pacman --color never -Sl omarchy 2>/dev/null) || sl_rc=$?
+        captured=()
+        if (( sl_rc == 0 )) && [[ -n $sl_out ]]; then
+          while IFS= read -r line; do
+            if [[ $line =~ ^omarchy\ ([^[:space:]]+)\ ([^[:space:]]+)\ \[installed\]$ ]]; then
+              captured+=("${BASH_REMATCH[1]}"$'\t'"${BASH_REMATCH[2]}")
+            fi
+          done <<<"$sl_out"
+        fi
+        if (( ${#captured[@]} > 0 )); then
+          prev_omarchy_pkgs=("${captured[@]}")
+          prev_omarchy_dbpath="$cur_dbpath"
+          write_prev_repo_state "$prev_channel" "$channel" "$cur_dbpath" "${captured[@]}" || true
+        else
+          # Never fall back to a stale state file when fresh capture fails.
+          clear_prev_repo_file
+        fi
+      fi
+    fi
+  fi
+fi
+
 # Render the channel templates plus this machine's regional additions as the
 # caller, so root only copies finished files. The scratch directory goes on
 # every exit, including a failed render, a refused sudo prompt, or a signal.
 rendered=$(mktemp -d)
-trap 'rm -rf "$rendered"' EXIT
 "$OMARCHY_PATH/bin/omarchy-apply-pacman" --render "$channel" "$rendered"
 
 echo "Setting channel to $channel..."
@@ -53,6 +424,7 @@ sudo cp -f /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.bak
 sudo cp -f "$rendered/pacman.conf" /etc/pacman.conf
 sudo cp -f "$rendered/mirrorlist" /etc/pacman.d/mirrorlist
 rm -rf "$rendered"
+rendered=""
 
 # Allow user customization of /etc/pacman.conf before the upgrade runs, so
 # custom repositories and IgnorePkg entries shape the downgrade-capable
@@ -63,17 +435,637 @@ omarchy-hook pre-refresh-pacman
 # A stable or rc repository can still list an old -dev build (stable's listed
 # 4.0.0.r1832 from August to October 2026), and -uu would move an edge machine
 # onto it here, before omarchy-channel-set swaps the pair, and leave the
-# machine on that old build. The -dev pair is left to the swap.
-ignore=()
+# machine on that old build. Keep --ignore so -uu never downgrades the -dev
+# pair in place, and when either -dev package is installed, carry its release
+# counterpart in the downgrade after proving in an isolated prepare check that
+# no unrelated conflicts or unexpected prompts exist. Machines already on
+# stable or rc have neither -dev package installed, so standalone refreshes
+# never pass --ask 4 or targets.
+options=()
+targets=()
 if [[ $channel == "stable" || $channel == "rc" ]]; then
-  ignore=(--ignore omarchy-dev,omarchy-settings-dev)
+  options=(--ignore "omarchy-dev,omarchy-settings-dev")
+  if [[ $(LC_ALL=C pacman -Q omarchy-dev 2>/dev/null || true) == "omarchy-dev "* ]]; then
+    replaced_dev+=(omarchy-dev)
+    dev_targets+=(omarchy)
+  fi
+  if [[ $(LC_ALL=C pacman -Q omarchy-settings-dev 2>/dev/null || true) == "omarchy-settings-dev "* ]]; then
+    replaced_dev+=(omarchy-settings-dev)
+    dev_targets+=(omarchy-settings)
+  fi
+  targets+=("${dev_targets[@]}")
 fi
 
 # Arch split .NET 10 out of dotnet-runtime when 11 took the name, and pacman won't pull it in for Pinta by itself.
-also=()
 if pacman -Q pinta &>/dev/null; then
-  also=(--needed dotnet-runtime-10.0)
+  options+=(--needed)
+  targets+=(dotnet-runtime-10.0)
 fi
 
-# Reset all package DBs and then update
-omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}" "${also[@]}"
+in_list() {
+  local needle="$1" item
+  shift
+  for item in "$@"; do
+    [[ $item == "$needle" ]] && return 0
+  done
+  return 1
+}
+
+strip_ansi() {
+  sed -E $'s/\x1b\\[[0-9;]*[[:alpha:]]//g'
+}
+
+first_stanza() {
+  local line
+  while IFS= read -r line; do
+    [[ -z $line ]] && break
+    printf '%s\n' "$line"
+  done
+}
+
+# Parse pacman dependency errors from combined output (stdout + stderr).
+# Fails closed if the prepare error header is absent or any ":: " line uses an
+# unexpected format.
+parse_dependency_blockers() {
+  local raw="$1" kind_re="$2"
+  local clean line total=0 matched=0 pkg
+  local -a found=()
+
+  clean=$(printf '%s\n' "$raw" | strip_ansi) || return 1
+  if grep -Eq '^warning: removing ' <<<"$clean"; then
+    return 1
+  fi
+  grep -Fq 'error: failed to prepare transaction (could not satisfy dependencies)' <<<"$clean" || return 1
+
+  while IFS= read -r line; do
+    if [[ $line == ":: "* ]]; then
+      case "$line" in
+        ":: Synchronizing package databases..." | ":: Starting full system upgrade...")
+          continue
+          ;;
+      esac
+      total=$((total + 1))
+      if [[ $line =~ ^::\ (${kind_re})\ .*\ breaks\ dependency\ \'[^\']*\'\ required\ by\ ([^[:space:]]+)$ ]]; then
+        pkg="${BASH_REMATCH[2]}"
+        [[ $pkg =~ ^[a-z0-9@._+-]+$ ]] || return 1
+        matched=$((matched + 1))
+        in_list "$pkg" "${found[@]}" || found+=("$pkg")
+      else
+        return 1
+      fi
+    fi
+  done <<<"$clean"
+
+  (( total > 0 && total == matched && ${#found[@]} > 0 )) || return 1
+  printf '%s\n' "${found[@]}"
+}
+
+# Accept an isolated prepare only when zero errors, zero target-list drop
+# warnings, and zero unexpected ":: " prompts (no Replace, IgnorePkg-install,
+# provider, or conflict questions) occurred, and pacman either declined
+# installation (rc 1 + "[Y/n] n") or had nothing to do (rc 0).
+sim_prepare_succeeded() {
+  local sim_rc="$1" clean_sim="$2"
+  local saw_proceed=0 line
+
+  if grep -Eq '^error: ' <<<"$clean_sim"; then
+    return 1
+  fi
+  if grep -Eq '^warning: removing ' <<<"$clean_sim"; then
+    return 1
+  fi
+
+  while IFS= read -r line; do
+    if [[ $line == ":: "* ]]; then
+      case "$line" in
+        ":: Synchronizing package databases..." | ":: Starting full system upgrade...") ;;
+        ":: Proceed with installation? [Y/n] n") saw_proceed=1 ;;
+        *) return 1 ;;
+      esac
+    fi
+  done <<<"$clean_sim"
+
+  if (( sim_rc == 1 && saw_proceed )); then
+    return 0
+  fi
+  if (( sim_rc == 0 && ! saw_proceed )) && grep -Fq 'there is nothing to do' <<<"$clean_sim"; then
+    return 0
+  fi
+  return 1
+}
+
+pkg_name_ignored() {
+  local pkg="$1" pat
+  for pat in "${ignored_pkgs[@]}"; do
+    # shellcheck disable=SC2053
+    [[ $pkg == $pat ]] && return 0
+  done
+  return 1
+}
+
+groups_line_ignored() {
+  local groups_line="$1" grp pat
+  if [[ -n $groups_line && $groups_line != "None" ]]; then
+    for grp in $groups_line; do
+      for pat in "${ignored_groups[@]}"; do
+        # shellcheck disable=SC2053
+        [[ $grp == $pat ]] && return 0
+      done
+    done
+  fi
+  return 1
+}
+
+pkg_is_ignored_local() {
+  local pkg="$1" dbpath="$2"
+  pkg_name_ignored "$pkg" && return 0
+  if (( ${#ignored_groups[@]} > 0 )); then
+    local qi q_name groups_line
+    qi=$(COLUMNS=0 LC_ALL=C pacman --color never --dbpath "$dbpath" -Qi "$pkg" 2>/dev/null) || return 0
+    q_name=$(sed -n 's/^Name[[:space:]]*:[[:space:]]*//p' <<<"$qi")
+    [[ $q_name == "$pkg" ]] || return 0
+    groups_line=$(sed -n 's/^Groups[[:space:]]*:[[:space:]]*//p' <<<"$qi")
+    groups_line_ignored "$groups_line" && return 0
+  fi
+  return 1
+}
+
+pkg_is_ignored_sync() {
+  local pkg="$1" dbpath="$2"
+  pkg_name_ignored "$pkg" && return 0
+  if (( ${#ignored_groups[@]} > 0 )); then
+    local si_all si s_name groups_line
+    si_all=$(COLUMNS=0 LC_ALL=C pacman --color never --dbpath "$dbpath" -Si "$pkg" 2>/dev/null) || return 0
+    si=$(first_stanza <<<"$si_all")
+    s_name=$(sed -n 's/^Name[[:space:]]*:[[:space:]]*//p' <<<"$si")
+    [[ $s_name == "$pkg" ]] || return 0
+    groups_line=$(sed -n 's/^Groups[[:space:]]*:[[:space:]]*//p' <<<"$si")
+    groups_line_ignored "$groups_line" && return 0
+  fi
+  return 1
+}
+
+read_installed_pkg_meta() {
+  local pkg="$1" dbpath="$2" qi
+  qi=$(COLUMNS=0 LC_ALL=C pacman --color never --dbpath "$dbpath" -Qi "$pkg" 2>/dev/null) || return 1
+  local name ver arch reason validated
+  name=$(sed -n 's/^Name[[:space:]]*:[[:space:]]*//p' <<<"$qi")
+  ver=$(sed -n 's/^Version[[:space:]]*:[[:space:]]*//p' <<<"$qi")
+  arch=$(sed -n 's/^Architecture[[:space:]]*:[[:space:]]*//p' <<<"$qi")
+  reason=$(sed -n 's/^Install Reason[[:space:]]*:[[:space:]]*//p' <<<"$qi")
+  validated=$(sed -n 's/^Validated By[[:space:]]*:[[:space:]]*//p' <<<"$qi")
+  [[ $name == "$pkg" && -n $ver && -n $arch ]] || return 1
+  printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$ver" "$arch" "$reason" "$validated"
+}
+
+is_eligible_channel_dep() {
+  local pkg="$1" dbpath="$2"
+  [[ $pkg =~ ^[a-z0-9@._+-]+$ ]] || return 1
+  (( ${#prev_omarchy_pkgs[@]} > 0 )) || return 1
+  [[ -n $prev_omarchy_dbpath && $dbpath == "$prev_omarchy_dbpath" ]] || return 1
+
+  # Must match exact installed name + version recorded from the departing
+  # channel's [omarchy] repo AND have explicit repository validation (rejecting
+  # None, Unknown, and local AUR/makepkg builds).
+  local name ver arch reason validated
+  IFS=$'\t' read -r name ver arch reason validated < <(read_installed_pkg_meta "$pkg" "$dbpath") || return 1
+  [[ $reason == "Installed as a dependency for another package" ]] || return 1
+  pkg_validated_by_repo "$validated" || return 1
+  in_list "${name}"$'\t'"${ver}" "${prev_omarchy_pkgs[@]}" || return 1
+
+  # Must also be dependency-only and absent from every configured sync
+  # repository on the destination channel (foreign).
+  pacman --color never --dbpath "$dbpath" -Qdm "$pkg" &>/dev/null || return 1
+  # Respect IgnorePkg and IgnoreGroup holds on the installed package.
+  pkg_is_ignored_local "$pkg" "$dbpath" && return 1
+  # Fail closed if pactree is missing, fails, or shows any core-toolset
+  # reverse-dependency (including via virtual providers).
+  command -v pactree >/dev/null 2>&1 || return 1
+  local rev_tree core
+  rev_tree=$(LC_ALL=C pactree -b "$dbpath" -r -u "$pkg" 2>/dev/null) || return 1
+  [[ -n $rev_tree ]] || return 1
+  for core in pacman sudo bash systemd glibc coreutils openssl libarchive curl gpgme; do
+    if grep -Fxq "$core" <<<"$rev_tree"; then
+      return 1
+    fi
+  done
+  return 0
+}
+
+stage_and_validate_cached_package() {
+  local pkg="$1" ver="$2" arch="$3" sim_root="$4" sim_db="$5" sim_cache="$6" sim_in="$7" stage_dir="$8"
+  local dir path base suffix qp qpi arc_arch staged_path u_out u_rc clean_u
+  staged_archive_path=""
+  orig_archive_path=""
+
+  for dir in "${cache_dirs[@]}"; do
+    dir="${dir%/}"
+    [[ -d $dir ]] || continue
+    while IFS= read -r -d '' path; do
+      base=$(basename "$path")
+      suffix="${base#"${pkg}-${ver}-${arch}"}"
+      case "$suffix" in
+        .pkg.tar | .pkg.tar.zst | .pkg.tar.xz | .pkg.tar.gz | .pkg.tar.bz2 | .pkg.tar.lz4 | .pkg.tar.lzo | .pkg.tar.lz) ;;
+        *) continue ;;
+      esac
+      # Require a readable detached signature alongside the cached archive so
+      # rollback under LocalFileSigLevel=Optional preserves Validated By:
+      # Signature (allowing subsequent retries without losing eligibility).
+      [[ -r $path && -f ${path}.sig && -r ${path}.sig ]] || continue
+
+      # Stage the private copy and detached .sig FIRST, then run all identity,
+      # architecture, and -Udd signature checks against the staged files.
+      staged_path="$stage_dir/$base"
+      if ! /usr/bin/cp -fT -- "$path" "$staged_path" 2>/dev/null ||
+        ! /usr/bin/cp -fT -- "${path}.sig" "${staged_path}.sig" 2>/dev/null; then
+        rm -f -- "$staged_path" "${staged_path}.sig"
+        continue
+      fi
+
+      qp=$(LC_ALL=C pacman --color never -Qp "$staged_path" 2>/dev/null) || { rm -f -- "$staged_path" "${staged_path}.sig"; continue; }
+      [[ $qp == "$pkg $ver" ]] || { rm -f -- "$staged_path" "${staged_path}.sig"; continue; }
+      qpi=$(COLUMNS=0 LC_ALL=C pacman --color never -Qpi "$staged_path" 2>/dev/null) || { rm -f -- "$staged_path" "${staged_path}.sig"; continue; }
+      arc_arch=$(sed -n 's/^Architecture[[:space:]]*:[[:space:]]*//p' <<<"$qpi")
+      [[ $arc_arch == "$arch" ]] || { rm -f -- "$staged_path" "${staged_path}.sig"; continue; }
+
+      u_rc=0
+      u_out=$(LC_ALL=C "${sim_cmd[@]}" pacman --disable-sandbox --color never \
+        --root "$sim_root" --dbpath "$sim_db" --cachedir "$sim_cache" \
+        -Udd "$staged_path" <"$sim_in" 2>&1) || u_rc=$?
+      clean_u=$(printf '%s\n' "$u_out" | strip_ansi) || { rm -f -- "$staged_path" "${staged_path}.sig"; continue; }
+
+      if sim_prepare_succeeded "$u_rc" "$clean_u" && grep -Fq "$pkg" <<<"$clean_u" && grep -Fq "$ver" <<<"$clean_u"; then
+        staged_archive_path="$staged_path"
+        orig_archive_path="$path"
+        return 0
+      fi
+      rm -f -- "$staged_path" "${staged_path}.sig"
+    done < <(find "$dir" -maxdepth 1 -type f -name "${pkg}-${ver}-${arch}.pkg.tar*" -print0 2>/dev/null)
+  done
+  return 1
+}
+
+conflict_matches_version() {
+  local tok="$1" dev_pkg="$2" dev_ver="$3"
+  [[ $tok == "$dev_pkg" ]] && return 0
+  if [[ $tok =~ ^([^<>=]+)(<=|>=|=|<|>)(.+)$ && ${BASH_REMATCH[1]} == "$dev_pkg" ]]; then
+    local op="${BASH_REMATCH[2]}" cver="${BASH_REMATCH[3]}" cmp
+    command -v vercmp >/dev/null 2>&1 || return 1
+    cmp=$(vercmp "$dev_ver" "$cver" 2>/dev/null) || return 1
+    case "$op" in
+      =) (( cmp == 0 )) ;;
+      "<") (( cmp < 0 )) ;;
+      "<=") (( cmp <= 0 )) ;;
+      ">") (( cmp > 0 )) ;;
+      ">=") (( cmp >= 0 )) ;;
+      *) return 1 ;;
+    esac
+    return $?
+  fi
+  return 1
+}
+
+verify_dev_replacement_conflicts() {
+  local dbpath="$1" i dev_pkg rel_pkg _n dev_ver _a _r _v si_all si s_name conflicts tok matched
+  for i in "${!replaced_dev[@]}"; do
+    dev_pkg="${replaced_dev[$i]}"
+    rel_pkg="${dev_targets[$i]}"
+    IFS=$'\t' read -r _n dev_ver _a _r _v < <(read_installed_pkg_meta "$dev_pkg" "$dbpath") || return 1
+    si_all=$(COLUMNS=0 LC_ALL=C pacman --color never --dbpath "$dbpath" -Si "$rel_pkg" 2>/dev/null) || return 1
+    si=$(first_stanza <<<"$si_all")
+    s_name=$(sed -n 's/^Name[[:space:]]*:[[:space:]]*//p' <<<"$si")
+    [[ $s_name == "$rel_pkg" ]] || return 1
+    conflicts=$(sed -n 's/^Conflicts With[[:space:]]*:[[:space:]]*//p' <<<"$si")
+    matched=0
+    for tok in $conflicts; do
+      if conflict_matches_version "$tok" "$dev_pkg" "$dev_ver"; then
+        matched=1
+        break
+      fi
+    done
+    (( matched )) || return 1
+  done
+  return 0
+}
+
+build_scratch_db() {
+  local dbpath="$1" sim_db="$2"
+  shift 2
+  local excluded=("$@")
+  local pkg name ver _a _r _v entry base
+  local -a excluded_dirs=()
+
+  rm -rf "${sim_db:?}/local" "${sim_db:?}/sync" || return 1
+  ln -s "$dbpath/sync" "$sim_db/sync" || return 1
+  mkdir -p "$sim_db/local" || return 1
+
+  for pkg in "${excluded[@]}"; do
+    IFS=$'\t' read -r name ver _a _r _v < <(read_installed_pkg_meta "$pkg" "$dbpath") || return 1
+    [[ -d $dbpath/local/${name}-${ver} ]] || return 1
+    excluded_dirs+=("${name}-${ver}")
+  done
+
+  local total=0 linked=0
+  for entry in "$dbpath/local"/*; do
+    [[ -e $entry || -L $entry ]] || continue
+    total=$((total + 1))
+    base=$(basename "$entry")
+    if in_list "$base" "${excluded_dirs[@]}"; then
+      continue
+    fi
+    ln -s "$entry" "$sim_db/local/$base" || return 1
+    linked=$((linked + 1))
+  done
+
+  (( total > 0 && linked == total - ${#excluded_dirs[@]} )) || return 1
+}
+
+# Prove in an isolated, conflict-aware libalpm prepare (never mutating /) that
+# the downgrade has zero unrelated conflicts or unexpected prompts and, if
+# channel-only dependency packages block it, that removing only validated
+# cached packages from the departing channel's [omarchy] repo resolves the full
+# downgrade cleanly.
+prepare_and_execute_downgrade() {
+  local require_candidate_recovery="$1"
+
+  local dbpath
+  dbpath=$(pacman-conf DBPath 2>/dev/null) || {
+    echo "Cannot determine pacman DBPath." >&2 || true
+    return 1
+  }
+  dbpath="${dbpath%/}"
+  [[ -d $dbpath/local && -d $dbpath/sync ]] || return 1
+
+  # Reject departing-channel provenance if pre-refresh-pacman changed DBPath.
+  if [[ -n $prev_omarchy_dbpath && $dbpath != "$prev_omarchy_dbpath" ]]; then
+    prev_omarchy_pkgs=()
+    prev_omarchy_dbpath=""
+  fi
+
+  local -a sim_cmd=()
+  if (( EUID != 0 )); then
+    if ! command -v fakeroot >/dev/null 2>&1; then
+      echo "Cannot verify downgrade transaction safely: fakeroot is required." >&2 || true
+      return 1
+    fi
+    sim_cmd=(fakeroot)
+  fi
+
+  if (( ${#replaced_dev[@]} > 0 )); then
+    if ! verify_dev_replacement_conflicts "$dbpath"; then
+      echo "Cannot verify safe replacement of ${replaced_dev[*]} with ${dev_targets[*]}." >&2 || true
+      return 1
+    fi
+  fi
+
+  local -a ignored_pkgs=() ignored_groups=()
+  local conf_out
+  conf_out=$(pacman-conf IgnorePkg 2>/dev/null) || {
+    echo "Cannot read pacman IgnorePkg configuration." >&2 || true
+    return 1
+  }
+  [[ -z $conf_out ]] || mapfile -t ignored_pkgs <<<"$conf_out"
+  conf_out=$(pacman-conf IgnoreGroup 2>/dev/null) || {
+    echo "Cannot read pacman IgnoreGroup configuration." >&2 || true
+    return 1
+  }
+  [[ -z $conf_out ]] || mapfile -t ignored_groups <<<"$conf_out"
+
+  for pkg in "${dev_targets[@]}"; do
+    if pkg_is_ignored_sync "$pkg" "$dbpath"; then
+      echo "Refusing channel swap: '$pkg' is held by pacman IgnorePkg/IgnoreGroup." >&2 || true
+      return 1
+    fi
+  done
+
+  sim_dir=$(mktemp -d) || return 1
+  local sim_root="$sim_dir/root" sim_db="$sim_dir/db" sim_cache="$sim_dir/cache"
+  local sim_in="$sim_dir/no-input"
+  rollback_dir="$sim_dir/rollback-cache"
+  mkdir -p "$sim_root" "$sim_db" "$sim_cache" "$rollback_dir" || return 1
+  printf 'n\n%.0s' {1..64} >"$sim_in" || return 1
+
+  local -a candidates=() expected_upgraded=()
+  local pass max_passes=$(( ${#prev_omarchy_pkgs[@]} + 2 ))
+  local rev_out rev_rc revs_raw revs=() sim_out sim_rc clean_sim
+  local blockers_raw blockers=() added pkg
+
+  for (( pass = 0; pass < max_passes; pass++ )); do
+    expected_upgraded=()
+    added=0
+
+    # 1. On the real DB, check every reverse-dependent of current candidates.
+    if (( ${#candidates[@]} > 0 )); then
+      rev_rc=0
+      rev_out=$(LC_ALL=C pacman --color never --dbpath "$dbpath" -Rp "${candidates[@]}" 2>&1) || rev_rc=$?
+      if (( rev_rc != 0 )); then
+        revs_raw=$(parse_dependency_blockers "$rev_out" 'removing') || return 1
+        revs=()
+        mapfile -t revs <<<"$revs_raw"
+        for pkg in "${revs[@]}"; do
+          in_list "$pkg" "${candidates[@]}" "${replaced_dev[@]}" && continue
+          if is_eligible_channel_dep "$pkg" "$dbpath"; then
+            candidates+=("$pkg")
+            added=1
+          else
+            in_list "$pkg" "${expected_upgraded[@]}" || expected_upgraded+=("$pkg")
+          fi
+        done
+        (( added )) && continue
+      fi
+    fi
+
+    # 2. Build the isolated scratch DB excluding replaced_dev and candidates.
+    build_scratch_db "$dbpath" "$sim_db" "${candidates[@]}" "${replaced_dev[@]}" || return 1
+
+    # 3. Run conflict-aware prepare WITHOUT --ask 4 so any unrelated conflict,
+    #    target-drop warning, or unexpected interactive prompt fails immediately
+    #    and clean runs stop at ":: Proceed with installation? [Y/n] n".
+    sim_rc=0
+    sim_out=$(LC_ALL=C "${sim_cmd[@]}" pacman --disable-sandbox --color never \
+      --root "$sim_root" --dbpath "$sim_db" --cachedir "$sim_cache" \
+      -Suu "${options[@]}" "${targets[@]}" <"$sim_in" 2>&1) || sim_rc=$?
+    clean_sim=$(printf '%s\n' "$sim_out" | strip_ansi) || return 1
+
+    if ! sim_prepare_succeeded "$sim_rc" "$clean_sim"; then
+      # Only expand candidates on dependency failures when departing-channel
+      # provenance is established; unrelated conflicts or prompts abort immediately.
+      blockers_raw=$(parse_dependency_blockers "$sim_out" 'installing|removing') || {
+        printf '%s\n' "$sim_out" >&2 || true
+        return 1
+      }
+      blockers=()
+      mapfile -t blockers <<<"$blockers_raw"
+      for pkg in "${blockers[@]}"; do
+        is_eligible_channel_dep "$pkg" "$dbpath" || {
+          printf '%s\n' "$sim_out" >&2 || true
+          return 1
+        }
+        if ! in_list "$pkg" "${candidates[@]}"; then
+          candidates+=("$pkg")
+          added=1
+        fi
+      done
+      (( added )) || {
+        printf '%s\n' "$sim_out" >&2 || true
+        return 1
+      }
+      continue
+    fi
+
+    if (( require_candidate_recovery && ${#candidates[@]} == 0 )); then
+      return 1
+    fi
+
+    # 4. Verify the machine-readable add plan covers every expected upgraded
+    #    reverse-dependent and requested dev target, and record exact planned
+    #    versions for commit detection and post-retry verification.
+    local plan_out plan_rc=0 plan_line p_name
+    local -a sim_plan=()
+    expected_commit_names=()
+    expected_commit_lines=""
+    plan_out=$(LC_ALL=C pacman --color never --dbpath "$sim_db" -Suup --print-format '%n %v' --noconfirm "${options[@]}" "${targets[@]}" 2>/dev/null) || plan_rc=$?
+    (( plan_rc == 0 )) || return 1
+    if [[ -n $plan_out ]]; then
+      expected_commit_lines="$plan_out"
+      while IFS= read -r plan_line; do
+        [[ $plan_line =~ ^([^[:space:]]+)\ ([^[:space:]]+)$ ]] || return 1
+        p_name="${BASH_REMATCH[1]}"
+        sim_plan+=("$p_name")
+        expected_commit_names+=("$p_name")
+      done <<<"$plan_out"
+    fi
+    if (( ${#candidates[@]} > 0 && ${#expected_commit_names[@]} == 0 )); then
+      echo "Refusing channel downgrade: planned transaction has no packages to install." >&2 || true
+      return 1
+    fi
+
+    for pkg in "${expected_upgraded[@]}" "${dev_targets[@]}"; do
+      if ! in_list "$pkg" "${sim_plan[@]}"; then
+        echo "Refusing channel downgrade: planned transaction does not include expected package '$pkg'." >&2 || true
+        return 1
+      fi
+    done
+
+    # 5. Stage and verify signed cached archives (identity, arch, and -Udd
+    #    signature load) for every candidate BEFORE touching the real database.
+    removed_versions=()
+    cached_archives=()
+    orig_cached_archives=()
+    if (( ${#candidates[@]} > 0 )); then
+      local local_sig=""
+      local_sig=$(pacman-conf LocalFileSigLevel 2>/dev/null) || {
+        echo "Cannot read pacman LocalFileSigLevel configuration." >&2 || true
+        return 1
+      }
+      if [[ -z $local_sig ]]; then
+        # When LocalFileSigLevel is omitted, libalpm inherits SigLevel.
+        local_sig=$(pacman-conf SigLevel 2>/dev/null) || {
+          echo "Cannot read pacman SigLevel configuration." >&2 || true
+          return 1
+        }
+      fi
+      if grep -Fxq 'PackageNever' <<<"$local_sig" || ! grep -Eq '^Package(Required|Optional)$' <<<"$local_sig"; then
+        echo "Refusing channel downgrade removal: pacman local signature verification is disabled." >&2 || true
+        return 1
+      fi
+
+      local -a cache_dirs=()
+      local cd_out
+      cd_out=$(pacman-conf CacheDir 2>/dev/null) || {
+        echo "Cannot determine pacman CacheDir." >&2 || true
+        return 1
+      }
+      [[ -n $cd_out ]] || return 1
+      mapfile -t cache_dirs <<<"$cd_out"
+      if [[ -d $persisted_rollback_dir ]]; then
+        cache_dirs+=("$persisted_rollback_dir")
+      fi
+
+      local name ver arch _r _v
+      for pkg in "${candidates[@]}"; do
+        IFS=$'\t' read -r name ver arch _r _v < <(read_installed_pkg_meta "$pkg" "$dbpath") || return 1
+        if ! stage_and_validate_cached_package "$name" "$ver" "$arch" "$sim_root" "$sim_db" "$sim_cache" "$sim_in" "$rollback_dir" ||
+          [[ -z $staged_archive_path || ! -f $staged_archive_path || ! -f ${staged_archive_path}.sig ]]; then
+          echo "Cannot safely remove '$pkg' ($ver): no validated signed cached archive found for rollback." >&2 || true
+          return 1
+        fi
+        removed_versions+=("$ver")
+        cached_archives+=("$staged_archive_path")
+        orig_cached_archives+=("$orig_archive_path")
+      done
+    fi
+
+    local -a exec_options=("${options[@]}")
+    if (( ${#replaced_dev[@]} > 0 )); then
+      exec_options+=(--ask 4)
+    fi
+
+    if (( ${#candidates[@]} > 0 )); then
+      pre_dk_ok=0
+      pre_dk_lines=()
+      local pre_dk_err pre_dk_rc=0
+      pre_dk_err=$(mktemp) || return 1
+      read_completed_dk_errors "$pre_dk_err" || pre_dk_rc=$?
+      rm -f -- "$pre_dk_err"
+      if (( pre_dk_rc == 0 )); then
+        pre_dk_ok=1
+      elif (( pre_dk_rc == 1 )); then
+        pre_dk_lines=("${last_dk_lines[@]}")
+      else
+        echo "Refusing channel downgrade removal: local pacman database failed integrity check (-Dk)." >&2 || true
+        return 1
+      fi
+
+      echo "Removing channel-only dependency package(s) blocking the refresh: ${candidates[*]}" >&2 || true
+      trap 'exit 129' HUP
+      trap 'exit 130' INT
+      trap 'exit 143' TERM
+
+      removed_candidates=("${candidates[@]}")
+      removal_started=1
+      omarchy-update-pacman -Rdd --noconfirm "${candidates[@]}" || return $?
+      omarchy-update-pacman -Suu --noconfirm "${exec_options[@]}" "${targets[@]}" || return $?
+      trap '' HUP INT TERM
+      if ! downgrade_committed; then
+        trap - HUP INT TERM
+        echo "Channel downgrade finished without reaching expected destination package state; rolling back." >&2 || true
+        return 1
+      fi
+      retry_succeeded=1
+      trap - HUP INT TERM
+    else
+      omarchy-update-pacman -Suu --noconfirm "${exec_options[@]}" "${targets[@]}" || return $?
+    fi
+    return 0
+  done
+
+  return 1
+}
+
+if (( ${#replaced_dev[@]} > 0 )); then
+  # Sync destination DBs first, then prove conflict-free replacement (and any
+  # channel-only dependency removal) in an isolated prepare before passing --ask 4.
+  omarchy-update-pacman -Syy --noconfirm
+  prepare_and_execute_downgrade 0 || exit $?
+  clear_prev_repo_state
+else
+  # Reset all package DBs and then update. Progress stays on stdout; stderr is
+  # checked for dependency deadlocks on channel downgrades.
+  errors=$(mktemp)
+  if LC_ALL=C omarchy-update-pacman -Syyuu --noconfirm "${options[@]}" "${targets[@]}" 2>"$errors"; then
+    cat "$errors" >&2 || true
+    clear_prev_repo_state
+  else
+    status=$?
+    cat "$errors" >&2 || true
+    clean_errors=$(strip_ansi <"$errors" || true)
+    if [[ $channel == "stable" || $channel == "rc" ]] && (( ${#prev_omarchy_pkgs[@]} > 0 )) &&
+      grep -Fq 'error: failed to prepare transaction (could not satisfy dependencies)' <<<"$clean_errors"; then
+      prepare_and_execute_downgrade 1 || exit "$status"
+      clear_prev_repo_state
+    else
+      exit "$status"
+    fi
+  fi
+fi
