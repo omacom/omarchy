@@ -617,9 +617,9 @@ pass "agent launcher starts the selected agent without an initial prompt"
 mkdir -p "$test_tmp/make-cli-state/omarchy/agents"
 printf '{"claude/main":"cli"}\n' >"$test_tmp/make-cli-state/omarchy/agents/launch-modes.json"
 : >"$launch_log"
-XDG_STATE_HOME="$test_tmp/make-cli-state" omarchy-agent-make --agent claude theme
+XDG_STATE_HOME="$test_tmp/make-cli-state" omarchy-agent-make --agent claude plugin
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == *"claude"*"Make me a new Omarchy theme."* && ${launch_args[*]} != *opencode* ]] ||
+[[ ${launch_args[*]} == *"claude"*"Make me a new Omarchy shell plugin."* && ${launch_args[*]} != *opencode* ]] ||
   fail "make starts the named agent on the task: ${launch_args[*]}"
 pass "make starts the named agent on the task"
 
@@ -817,8 +817,8 @@ printf '{"claude/main":"cli"}\n' >"$gui_state/omarchy/agents/launch-modes.json"
 : >"$launch_log"
 : >"$gui_app_log"
 PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  omarchy-agent-make theme
-[[ -s $launch_log && ! -s $gui_app_log ]] && grep -Fq "Ask me what look or inspiration" "$launch_log" ||
+  omarchy-agent-make plugin
+[[ -s $launch_log && ! -s $gui_app_log ]] && grep -Fq "Ask me what I'd like it to do" "$launch_log" ||
   fail "Make opens in CLI with the interactive TUI prompt when account prefers CLI" "$(cat "$launch_log")"
 
 # --gui rejects CLI-only flags instead of silently ignoring them.

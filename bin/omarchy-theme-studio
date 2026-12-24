@@ -1,0 +1,37 @@
+#!/bin/bash
+
+# omarchy:summary=Make a theme with an agent in Theme Studio, watching it drawn live
+# omarchy:args=[--new] [--agent <id>] [--model <id>] [theme]
+# omarchy:examples=omarchy theme studio | omarchy theme studio --new --agent claude | omarchy theme studio tea-house
+
+set -euo pipefail
+
+theme="" new=false agent="" model=""
+while (( $# > 0 )); do
+  case "$1" in
+  --new) new=true ;;
+  --agent)
+    agent=${2:?--agent needs a value}
+    shift
+    ;;
+  --model)
+    model=${2:?--model needs a value}
+    shift
+    ;;
+  -*)
+    echo "Unknown option: $1" >&2
+    exit 1
+    ;;
+  *)
+    # Only the user's own themes can be changed; stock ones are replaced by updates.
+    if [[ ! $1 =~ ^[a-z0-9][a-z0-9-]*$ || ! -f $HOME/.config/omarchy/themes/$1/colors.toml ]]; then
+      echo "No theme called $1 in ~/.config/omarchy/themes" >&2
+      exit 1
+    fi
+    theme=$1
+    ;;
+  esac
+  shift
+done
+
+exec omarchy-studio-launch theme-studio studio/theme-server.mjs "$theme" "$new" "$agent" "$model" false
