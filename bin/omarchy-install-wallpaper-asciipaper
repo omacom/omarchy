@@ -58,7 +58,10 @@ WantedBy=graphical-session.target
 UNIT
 
 systemctl --user daemon-reload
-systemctl --user enable --now asciipaper.service
+systemctl --user enable asciipaper.service
+# restart, not enable --now: an already running service would keep the old
+# preset when the installer is rerun with a new one.
+systemctl --user restart asciipaper.service
 
 echo ""
 echo "asciipaper is running. Presets: fluid flow matrix yin-yang."
