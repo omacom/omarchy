@@ -10,10 +10,14 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/home/.config/alacritty" "$tmp/home/.config/ghostty" \
   "$tmp/home/.config/foot" "$tmp/home/.config/kitty" "$tmp/home/.config/omarchy" "$tmp/dots"
 
-# Stub external commands for omarchy-font-set.
+# Decode the lookup with fontconfig and return only the installed test family.
 cat >"$tmp/bin/fc-list" <<'SH'
 #!/bin/bash
-printf '%s\n' 'B&H <Mono> "Pro" / 1'\''s'
+format='%{=fclist}\n'
+[[ ${1-} == -f ]] && format=$2 && shift 2
+(( $# == 1 )) && [[ $1 == :family=* ]] || exit 1
+[[ $(fc-pattern -f '%{family}' "$1") == "$TEST_FONT_FAMILY" ]] || exit 1
+fc-pattern -f "$format" "$1"
 SH
 for cmd in pkill omarchy-restart-shell pgrep omarchy-hook omarchy-notification-send; do
   printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/$cmd"
@@ -29,8 +33,55 @@ ln -s "$tmp/dots/ghostty.conf" "$tmp/home/.config/ghostty/config"
 ln -s "$tmp/dots/foot.ini" "$tmp/home/.config/foot/foot.ini"
 ln -s "$tmp/dots/shell.toml" "$tmp/home/.config/omarchy/shell.toml"
 
-font_name='B&H <Mono> "Pro" / 1'\''s'
-HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$font_name"
+run_font_set() {
+  HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" TEST_FONT_FAMILY="${2:-$1}" \
+    "$ROOT/bin/omarchy-font-set" "$1"
+}
+
+printf 'font_family Old\n' >"$tmp/home/.config/kitty/kitty.conf"
+for family in "Test Mono" "Test-Mono" "Test, Mono" "Test: Mono" "Test, Mono: Style"; do
+  run_font_set "$family"
+  grep -Fq "<string>$family</string>" "$tmp/home/.config/fontconfig/fonts.conf" ||
+    fail "font-set writes the literal family after its filtered lookup" "$family"
+  foot_font=$(sed -n 's/^font=//p' "$tmp/dots/foot.ini")
+  [[ $(fc-pattern -f '%{family}' "$foot_font") == "$family" && $foot_font == *:size=11 ]] ||
+    fail "font-set preserves the family and size in foot" "$foot_font"
+  pass "font-set looks up the exact family: $family"
+done
+if run_font_set "Missing Mono" "Test Mono"; then
+  fail "font-set rejects an uninstalled family"
+fi
+pass "font-set rejects an uninstalled family"
+
+for family in 'Fake/Font & <Friends>' 'CaskaydiaMono Nerd Font'; do
+  run_font_set "$family"
+  grep -Fxq "family = \"$family\"" "$tmp/dots/alacritty.toml" &&
+    grep -Fxq "font-family = \"$family\"" "$tmp/dots/ghostty.conf" &&
+    grep -Fxq "font=$family:size=11" "$tmp/dots/foot.ini" &&
+    grep -Fxq "font_family $family" "$tmp/home/.config/kitty/kitty.conf" ||
+    fail "font-set writes the literal family to all four terminals" "$family"
+  if [[ $family == "Fake/Font & <Friends>" ]]; then
+    grep -Fq '<string>Fake/Font &amp; &lt;Friends&gt;</string>' "$tmp/home/.config/fontconfig/fonts.conf" ||
+      fail "font-set escapes XML metacharacters"
+  else
+    grep -Fq "<string>$family</string>" "$tmp/home/.config/fontconfig/fonts.conf" ||
+      fail "font-set writes the family into fonts.conf"
+  fi
+  pass "font-set writes $family into terminal configs and fonts.conf"
+done
+
+for family in 'Evil"; command = "id' $'Two\nFamily' 'Foo$HOME'; do
+  if run_font_set "$family" 2>"$tmp/err"; then
+    fail "font-set rejects names containing a semicolon, newline or dollar sign" "$family"
+  fi
+  grep -Fq 'cannot be written into terminal configs' "$tmp/err" ||
+    fail "font-set explains the refusal" "$(<"$tmp/err")"
+  grep -Fxq 'family = "CaskaydiaMono Nerd Font"' "$tmp/dots/alacritty.toml" ||
+    fail "font-set leaves terminal configs unchanged after a refused name"
+done
+pass "font-set refuses semicolons, newlines and dollar signs before rewriting configs"
+
+run_font_set 'B&H <Mono> "Pro" / 1'\''s'
 
 [[ -L "$tmp/home/.config/alacritty/alacritty.toml" && -L "$tmp/home/.config/ghostty/config" && -L "$tmp/home/.config/foot/foot.ini" ]] ||
   fail "omarchy-font-set preserves symlinked terminal configs"
