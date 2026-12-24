@@ -1249,12 +1249,9 @@ Panel {
     Util.execArgv(addPrivate ? ["omarchy-launch-browser", "--private", addUrl] : ["omarchy-launch-browser", addUrl])
   }
 
-  // A few ways into making Omarchy your own, handed to the default agent. The
-  // prompts live in omarchy-agent-make.
+  // What has a studio of its own to make it in, opened by omarchy-agent-make.
   readonly property var starterPrompts: [
     { glyph: "󰏘", label: Commons.I18n.t("agents.theme"), kind: "theme" },
-    { glyph: "󰐱", label: Commons.I18n.t("agents.plugin"), kind: "plugin" },
-    { glyph: "󰣆", label: Commons.I18n.t("agents.app"), kind: "app" },
     { glyph: "󰊴", label: Commons.I18n.t("agents.game"), kind: "game" }
   ]
   // Two across, so a label in a long language still fits its tile.
@@ -3383,7 +3380,7 @@ Panel {
 
           // Making something with this line's agent, as the starter tiles do
           // with the default: one sparkles icon on the line in use, which opens
-          // into the four.
+          // into the two.
         PanelActionButton {
           outlined: true
           id: sectionSparkles

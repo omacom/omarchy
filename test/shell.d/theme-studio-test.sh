@@ -132,6 +132,12 @@ try {
   await change('wallpaper', { action: 'first', name: '3-temple.jpg' });
   assert.equal(wallpapers(), '1-temple.jpg 2-lantern.jpg 3-garden.jpg');
   assert.equal(intros(), '3-garden.mp4', 'an intro keeps the name of its wallpaper');
+  fs.writeFileSync(path.join(theme, 'backgrounds/3-garden.png'), 'twin');
+  assert.equal((await change('wallpaper', { action: 'first', name: '3-garden.png' })).status, 200, 'wallpapers can share an intro');
+  assert.equal(wallpapers(), '1-garden.png 2-temple.jpg 3-lantern.jpg 4-garden.jpg');
+  assert.equal(intros(), '1-garden.mp4');
+  await request('POST', '/api/vibe/undo', { theme: 'tea-house' });
+  fs.rmSync(path.join(theme, 'backgrounds/3-garden.png'));
   await change('wallpaper', { action: 'drop', name: '2-lantern.jpg' });
   assert.equal(wallpapers(), '1-temple.jpg 2-garden.jpg');
   assert.deepEqual((await state())[0].candidates.map(i => i.name), ['lantern.jpg'], 'a dropped wallpaper can be picked again');

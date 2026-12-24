@@ -169,9 +169,10 @@ function orderWallpapers(slug, names) {
   const stem = name => path.parse(name).name;
   const moves = names.flatMap((name, i) => {
     const next = `${i + 1}-${baseName(name)}`;
-    // An intro or loop belongs to the wallpaper it shares its name with.
+    // An intro or loop belongs to the wallpaper it shares its name with, or to the
+    // first of several.
     const videos = ['intros', 'loops'].map(sub => path.join(dir, sub)).flatMap(sub => listImages(sub)
-      .filter(video => stem(video.name) === stem(name))
+      .filter(video => stem(video.name) === stem(name) && names.findIndex(other => stem(other) === stem(name)) === i)
       .map(video => [sub, video.name, stem(next) + path.extname(video.name)]));
     return [[dir, name, next], ...videos];
   });
