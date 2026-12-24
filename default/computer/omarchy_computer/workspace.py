@@ -56,6 +56,48 @@ def command_line(argv: list, own_profile: bool) -> list:
   return list(argv)
 
 
+def desktop_command(desktop_id: str, own_profile: bool) -> list:
+  if not own_profile:
+    return ["gtk-launch", "--", desktop_id]
+  from gi.repository import Gio, GLib
+  app = Gio.DesktopAppInfo.new(desktop_id)
+  if app is None or not app.get_commandline():
+    raise ComputerError("This app has no executable desktop entry")
+  try:
+    _, argv = GLib.shell_parse_argv(app.get_commandline())
+  except GLib.Error as error:
+    raise ComputerError("Could not read the app's desktop command") from error
+  args = [arg for arg in argv[1:] if arg not in ("%f", "%F", "%u", "%U")]
+  if any("%" in arg.replace("%%", "") for arg in args):
+    raise ComputerError("This desktop entry uses unsupported field codes. Ask to use the person's screen")
+  argv = [argv[0], *(arg.replace("%%", "%") for arg in args)]
+  program = os.path.basename(argv[0])
+  if program == "omarchy-launch-webapp":
+    from .browserd import binary
+    if len(argv) == 2 and argv[1].startswith(("https://", "http://")):
+      return [binary(), f"--app={argv[1]}"]
+    raise ComputerError("This web app needs a single HTTP or HTTPS address. Ask to use the person's screen")
+  if program == "omarchy-launch-browser":
+    try:
+      chosen = subprocess.run(["omarchy-cmd-default-browser"], capture_output=True, text=True, timeout=2).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as error:
+      raise ComputerError("Could not determine the default browser") from error
+    default = Gio.DesktopAppInfo.new(chosen) if chosen else None
+    if len(argv) == 1 and default is not None and os.path.basename(default.get_executable() or "") in CHROMIUM:
+      return [default.get_executable()]
+    raise ComputerError("The default browser cannot open in a separate agent profile. Ask to use the person's screen")
+  if program in CHROMIUM:
+    if len(argv) == 1:
+      return argv
+    raise ComputerError("This browser entry has custom arguments. Ask to use the person's screen")
+  if ("WebBrowser" in (app.get_categories() or "").split(";")
+      or "x-scheme-handler/https" in (app.get_supported_types() or ())):
+    raise ComputerError("This browser cannot open in a separate agent profile. Ask to use the person's screen")
+  if app.get_boolean("Terminal"):
+    return ["omarchy-launch-tui", f"--app-id={desktop_id.removesuffix('.desktop')}", *argv]
+  return argv
+
+
 def exec_lua(argv: list, hidden: bool) -> str:
   """Hyprland's exec_cmd for the command, as a Lua long string so no quoting in it needs escaping. Hidden,
   its windows open on the agent's workspace and may not take focus when they ask for it."""

@@ -18,6 +18,7 @@ from pathlib import Path
 from . import browserd
 from .capture import image_size
 from .cli import Parser, _bounded, _stdin_or
+from .commitment import Confirmation, consequence
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, _q, begins, control
 
@@ -315,13 +316,27 @@ SECRET_FOCUS = ("The page's focus is on a password or other secret field, or ins
                 "is never typed into: ask the person to enter it")
 
 
-def _send_keys(tab: Tab, combos: list, guard: bool = False) -> None:
+def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -> None:
   events = [_key(c) for c in combos]  # every combo is checked before the first is sent
   try:
-    for event in events:
+    for combo, event in zip(combos, events):
       # Looked at before each key that writes, since a key before it (Tab) can move focus to a secret field.
       if guard and "text" in event and _secret_focused(tab):
         raise ComputerError(SECRET_FOCUS)
+      activates = event["key"] in ("Enter", " ")
+      if confirmation is not None and (activates or confirmation.requested):
+        enter = event["key"] == "Enter"
+        expression = f"window.__omarchy.keyTarget({json.dumps(enter)})"
+        target = tab.js(expression)
+        label = f"Press {combo}"
+        action = None
+        if activates and target:
+          nearby = next((name for _, name in target["buttons"] if consequence(name)), None)
+          if nearby:
+            action = f'{label} near "{nearby}"'
+          label = nearby or target["name"] or label
+        if confirmation.check(label, action=action) and tab.js(expression) != target:
+          raise ComputerError("The focused control changed during confirmation")
       tab.input("Input.dispatchKeyEvent", {**event, "type": "keyDown" if "text" in event else "rawKeyDown"})
       tab.input("Input.dispatchKeyEvent", {k: v for k, v in {**event, "type": "keyUp"}.items() if k not in ("text", "commands")})
   except Interrupted:
@@ -549,8 +564,26 @@ def _checked_aim(aim: dict) -> tuple:
   return aim, what, label
 
 
-def _click(tab: Tab, n: int) -> dict:
+def _click(tab: Tab, n: int, confirmation=None, ready=None) -> dict:
   aim, what, label = _ready(tab, n)
+  confirmation = confirmation or Confirmation()
+  if confirmation.requested:
+    expression = f"window.__omarchy.commitment({n})"
+    before = tab.js(expression)
+    if not before or before["name"] != what["name"]:
+      raise ComputerError("The page changed the action. List its controls again")
+    confirmation.check(before["name"])
+    aim, what, label = _ready(tab, n)
+  else:
+    confirmation.check(what["name"])
+  if ready is not None:
+    ready()
+    aim, what, label = _checked_aim(_aim(tab, n, scroll=False))
+    if not confirmation.requested:
+      confirmation.check(what["name"])
+  if confirmation.requested:
+    if what["name"] != before["name"] or tab.js(expression) != before:
+      raise ComputerError("The page changed the action during confirmation. List its controls again")
   return _click_ready(tab, aim, what, label)
 
 
@@ -571,14 +604,16 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
   return what
 
 
-def _download(tab: Tab, n: int, folder: str | None, timeout: int) -> dict:
+def _download(tab: Tab, n: int, folder: str | None, timeout: int, confirmation: Confirmation) -> dict:
   conn = tab.conn
-  frame = tab.frame()
-  _ready(tab, n)
-  conn.call("omarchy.downloadDirectory", {"folder": folder, "frame": frame})
-  mark = len(conn.events)
-  aim, what, label = _checked_aim(_aim(tab, n, scroll=False))
-  _click_ready(tab, aim, what, label)
+  mark = 0
+
+  def prepare_download():
+    nonlocal mark
+    conn.call("omarchy.downloadDirectory", {"folder": folder, "frame": tab.frame()})
+    mark = len(conn.events)
+
+  what = _click(tab, n, confirmation, prepare_download)
   guid = None
   deadline = time.monotonic() + timeout
   while True:
@@ -610,17 +645,31 @@ def _download(tab: Tab, n: int, folder: str | None, timeout: int) -> dict:
   raise ComputerError(f"No download started from {_q(what['name'])} within {timeout}s")
 
 
-def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
+def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
+  confirmation = confirmation or Confirmation()
   aim, what, label = _ready(tab, n)
   if aim.get("hidden"):
     raise ComputerError(f"{label} is not shown on the page, so it cannot be filled")
   if "secret" in what.get("states", []):
     raise ComputerError(f"{label} takes a password or other secret, which is never filled in: ask the person to enter it")
-  try:
-    chosen = tab.js(f"window.__omarchy.choose({n}, {json.dumps(text)})", acts=True)
-  except Interrupted:
-    return {"filled": what, "note": "The page opened a dialog when the option was chosen"}
+  choose = f"window.__omarchy.choose({n}, {json.dumps(text)}"
+  chosen = tab.js(f"{choose}, true)")
+  if isinstance(chosen, dict) and (expected := chosen.get("choice")) is not None:
+    if expected["control"] != what["name"]:
+      raise ComputerError(f"{label} changed before confirmation. List its options again")
+    confirmation.check(expected["label"], action=f'Choose {_q(expected["label"])} in {label}')
+    try:
+      chosen = tab.js(f"{choose}, false, {json.dumps(expected)})", acts=True)
+    except Interrupted:
+      return {"filled": what, "note": "The page opened a dialog when the option was chosen"}
+  elif chosen is None and confirmation.requested and not enter:
+    confirmation.check(what["name"])
+    aim, what, label = _ready(tab, n)
+    if "secret" in what.get("states", []):
+      raise ComputerError(f"{label} now takes a secret")
   if chosen is not None:
+    if isinstance(chosen, dict) and chosen.get("changed"):
+      raise ComputerError(f"{label} changed during confirmation. List its options again")
     if isinstance(chosen, dict) and "disabled" in chosen:
       raise ComputerError(f'{label} option {_q(chosen["disabled"])} is disabled',
                           candidates=[{"option": o} for o in chosen["options"]])
@@ -634,7 +683,7 @@ def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
   except Interrupted:
     return {"filled": what, "note": "The page opened a dialog when the field was focused, so nothing was typed"}
   if not took:
-    _click(tab, n)
+    _click(tab, n, confirmation if consequence(what["name"]) else None)
     if not tab.js(f"window.__omarchy.focused({n})"):
       raise ComputerError(f"{label} did not take focus, so nothing was typed")
   # Looked at again where the keys will go: a page can make a field secret, or move focus, when it is focused.
@@ -663,7 +712,7 @@ def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
     if not tab.js(f"window.__omarchy.focused({n})"):
       result["note"] = "Enter was not sent: the field lost focus after the fill"
     else:
-      _send_keys(tab, ["Return"])
+      _send_keys(tab, ["Return"], confirmation=confirmation)
       result["entered"] = True
   return result
 
@@ -683,14 +732,17 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--role", help="only controls with this role")
     p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
     p.add_argument("--enter", action="store_true", help="press Enter in the field once the fill is checked")
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
   elif verb == "download":
     p.add_argument("control", help="the download link or button's number or name")
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm pressing the download control")
     p.add_argument("--folder", help="one folder name inside Downloads")
     p.add_argument("--timeout", type=_bounded(1, 600), default=20, help="seconds to wait for completion (default 20)")
   elif verb == "type":
     p.add_argument("text", help="the text to type where the page's focus is (- reads stdin)")
   elif verb == "key":
     p.add_argument("combos", nargs="+", help="combos such as ctrl+a, shift+Tab, Return, Down")
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm a focused button or form submission")
   elif verb == "scroll":
     p.add_argument("notches", type=_bounded(1, 100, signed=True), help="positive scrolls down, negative up")
   elif verb == "read":
@@ -704,6 +756,7 @@ def _parser(verb: str) -> Parser:
   elif verb == "dialog":
     p.add_argument("answer", choices=["accept", "dismiss"])
     p.add_argument("--text", help="what to answer a prompt with")
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm accepting the dialog")
   elif verb in ("back", "forward", "reload", "tabs", "quit"):
     pass
   else:
@@ -803,6 +856,11 @@ def _run(verb: str, a, url: str | None):
     if not dialog:
       raise NotFound("No dialog is open on the page")
     params = {"accept": a.answer == "accept"}
+    if params["accept"]:
+      if Confirmation(a.confirm).check(dialog.get("message") or "Accept browser dialog"):
+        current = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
+        if current != dialog:
+          raise ComputerError("The browser dialog changed during confirmation")
     if a.text is not None:
       if a.answer == "accept" and dialog.get("type") == "prompt" and SECRET.search(dialog.get("message") or ""):
         raise ComputerError(f"The page's prompt asks for a password or other secret, which is never typed in: {_q(dialog['message'])}. "
@@ -827,7 +885,7 @@ def _run(verb: str, a, url: str | None):
     return fresh(tab, all=a.all, find=a.find, role=a.role, limit=a.limit), a.json
   if verb == "download":
     try:
-      return _download(tab, _target(tab, a.control, None), a.folder, a.timeout), a.json
+      return _download(tab, _target(tab, a.control, None), a.folder, a.timeout, Confirmation(a.confirm)), a.json
     finally:
       with contextlib.suppress(ComputerError, OSError):
         conn.call("omarchy.releaseDownloadDirectory", timeout=2)
@@ -845,7 +903,11 @@ def _run(verb: str, a, url: str | None):
         raise Usage("Nothing to type")
     watch = Watch(tab) if report else None
     if verb == "press":
-      result = {"pressed": _click(tab, n)} if text is None else fill(tab, n, text, a.enter)
+      confirmation = Confirmation(a.confirm)
+      if text is None:
+        result = {"pressed": _click(tab, n, confirmation)}
+      else:
+        result = fill(tab, n, text, a.enter, confirmation)
     elif verb == "type":
       if _secret_focused(tab):  # looked at after the report's snapshot, which a page can answer by moving focus
         raise ComputerError(SECRET_FOCUS)
@@ -855,7 +917,7 @@ def _run(verb: str, a, url: str | None):
         pass
       result = {"typed": len(text)}
     else:
-      _send_keys(tab, a.combos, guard=True)
+      _send_keys(tab, a.combos, guard=True, confirmation=Confirmation(a.confirm))
       result = {"keys": a.combos}
     if watch:
       result["changes"] = watch.report()

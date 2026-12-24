@@ -40,5 +40,5 @@ if [[ ! -d $VIBES/$GAME_NAME ]]; then
 fi
 
 rm -rf "${VIBES:?}/$GAME_NAME"
-omarchy-notification-send "$(omarchy-i18n games.vibesRemoved)" "$GAME_NAME" || true
+omarchy-notification-send -u low "$(omarchy-i18n games.vibesRemoved)" "$GAME_NAME" || true
 echo "Removed $GAME_NAME"
