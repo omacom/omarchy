@@ -17,7 +17,8 @@ ShellRoot {
     const picker = "setup.region.language"
     const row = picker + ".fil"
     const items = MenuModel.mergeMenuSources([
-      MenuModel.normalizeItem(picker, { label: "Language", provider: "languages" })
+      MenuModel.normalizeItem(picker, { label: "Language", provider: "languages" }),
+      MenuModel.normalizeItem(picker + ".help", { label: "Language help", action: "help" })
     ], [])
     menu.items = items.items
     menu.itemOrder = items.itemOrder
@@ -27,6 +28,8 @@ ShellRoot {
     menu.setFilter("language")
     if (!menu.displayRows.some(entry => entry.itemId === picker))
       failures.push("Root search hides the Language picker")
+    if (!menu.displayRows.some(entry => entry.itemId === picker + ".help"))
+      failures.push("Root search hides a static shortcut under the Language picker")
     if (menu.providersLoaded[picker])
       failures.push("Root search loads the languages provider")
 
