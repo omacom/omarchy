@@ -145,6 +145,7 @@ fi
 
 rm -rf "$work"
 source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"
+copy_boundary_file install/helpers/gpu-backend.sh
 copy_boundary_file bin/omarchy-refresh-pacman
 copy_boundary_file bin/omarchy-apply-pacman
 cat >"$SUDO_TEST_ROOT/bin/omarchy-channel-current" <<'STUB'
@@ -282,3 +283,123 @@ reset_boundary
 if refresh stable; then fail "an unknown platform is refused"; fi
 [[ -z $(events) ]] || fail "an unknown platform stops before anything" "$(events)"
 pass "a channel without a template, or a machine whose platform can't be told, changes nothing"
+
+# ── the opt-in CachyOS repository include guard ──────────────────────────────
+
+source "$ROOT/install/helpers/gpu-backend.sh"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-hw-platform" <<'STUB'
+#!/bin/bash
+echo x86
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
+real_stat=$(command -v stat)
+guard_bin="$boundary_tmp/guard-bin"
+mkdir -p "$guard_bin"
+printf '#!/bin/bash\necho x86\n' >"$guard_bin/omarchy-hw-platform"
+cat >"$guard_bin/stat" <<SH
+#!/bin/bash
+if [[ \${1:-} == "-c" && \${2:-} == "%u" && -n \${GUARD_STAT_UID:-} ]]; then
+  printf '%s\n' "\$GUARD_STAT_UID"
+  exit 0
+fi
+exec "$real_stat" "\$@"
+SH
+chmod +x "$guard_bin/omarchy-hw-platform" "$guard_bin/stat"
+
+guard_root="$boundary_tmp/guard-root"
+guard_out="$boundary_tmp/guard-out"
+mkdir -p "$guard_root/etc/omarchy" "$guard_root/etc/pacman.d" "$guard_out"
+printf 'cachyos\n' >"$guard_root/etc/omarchy/gpu-backend"
+printf '[cachyos]\nSigLevel = Required DatabaseOptional\nInclude = /etc/pacman.d/cachyos-mirrorlist\n' \
+  >"$guard_root/etc/pacman.d/omarchy-cachyos-repos.conf"
+
+render_guard() {
+  rm -rf "$guard_out"
+  mkdir -p "$guard_out"
+  PATH="$guard_bin:$ROOT/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+    GUARD_STAT_UID="${GUARD_STAT_UID:-0}" OMARCHY_PATH="$ROOT" \
+    "$ROOT/bin/omarchy-apply-pacman" --render stable "$guard_out" "$guard_root"
+}
+
+render_guard || fail "render accepts a root-owned CachyOS repo file"
+[[ $(tail -1 "$guard_out/pacman.conf") == "Include = /etc/pacman.d/omarchy-cachyos-repos.conf" ]] ||
+  fail "apply-pacman render preserves the CachyOS bottom Include when opted in" "$(tail -3 "$guard_out/pacman.conf")"
+
+printf 'arch\n' >"$guard_root/etc/omarchy/gpu-backend"
+render_guard || fail "render accepts the arch marker"
+! grep -q 'omarchy-cachyos-repos.conf' "$guard_out/pacman.conf" ||
+  fail "apply-pacman render omits the CachyOS Include when the backend is arch"
+
+printf 'cachyos\n' >"$guard_root/etc/omarchy/gpu-backend"
+GUARD_STAT_UID=1000 render_guard || fail "render accepts a non-root-owned repo file without including it"
+! grep -q 'omarchy-cachyos-repos.conf' "$guard_out/pacman.conf" ||
+  fail "apply-pacman render ignores a non-root-owned CachyOS repo file"
+
+rm -f "$guard_root/etc/pacman.d/omarchy-cachyos-repos.conf"
+render_guard || fail "render accepts a missing repo file without including it"
+! grep -q 'omarchy-cachyos-repos.conf' "$guard_out/pacman.conf" ||
+  fail "apply-pacman render requires the managed repo file"
+pass "apply-pacman preserves the managed bottom Include only on the opted-in root-owned path"
+
+refresh_etc="$boundary_tmp/refresh-etc"
+mkdir -p "$refresh_etc/omarchy" "$refresh_etc/pacman.d"
+printf 'cachyos\n' >"$refresh_etc/omarchy/gpu-backend"
+rm -f "$refresh_etc/pacman.d/omarchy-cachyos-repos.conf"
+cp "$ROOT/default/pacman/pacman-stable.conf" "$refresh_etc/pacman.conf"
+reset_boundary
+PATH="$guard_bin:$PATH" GUARD_STAT_UID=0 OMARCHY_GPU_ETC_DIR="$refresh_etc" \
+  SUDO_TEST_PLATFORM=x86 SUDO_TEST_CHANNEL=stable "$SUDO_TEST_ROOT/bin/omarchy-refresh-pacman" stable \
+  >"$boundary_tmp/refresh-marker-only.out" 2>&1 ||
+  fail "refresh proceeds with marker-only cachyos before apply" "$(cat "$boundary_tmp/refresh-marker-only.out")"
+grep -q 'step:pacman ' "$SUDO_TEST_LOG" ||
+  fail "refresh runs the package transaction when the cachyos marker exists without a managed repo file" "$(events)"
+pass "refresh allows a marker-only cachyos switch before apply with no managed repo file"
+
+printf '[cachyos]\nInclude = /etc/pacman.d/cachyos-mirrorlist\n' \
+  >"$refresh_etc/pacman.d/omarchy-cachyos-repos.conf"
+cp "$ROOT/default/pacman/pacman-stable.conf" "$refresh_etc/pacman.conf"
+reset_boundary
+status=0
+PATH="$guard_bin:$PATH" GUARD_STAT_UID=0 OMARCHY_GPU_ETC_DIR="$refresh_etc" \
+  SUDO_TEST_PLATFORM=x86 SUDO_TEST_CHANNEL=stable "$SUDO_TEST_ROOT/bin/omarchy-refresh-pacman" stable \
+  >"$boundary_tmp/refresh-guard.out" 2>&1 || status=$?
+(( status != 0 )) || fail "refresh fails closed when the CachyOS bottom Include disappears"
+grep -q "no longer includes the managed CachyOS repositories" "$boundary_tmp/refresh-guard.out" ||
+  fail "refresh explains the missing CachyOS bottom Include" "$(cat "$boundary_tmp/refresh-guard.out")"
+! grep -q 'step:pacman ' "$SUDO_TEST_LOG" ||
+  fail "refresh fails closed before the package transaction" "$(events)"
+
+{
+  cat "$ROOT/default/pacman/pacman-stable.conf"
+  printf '\n'
+  omarchy_gpu_bottom_include_block
+} >"$refresh_etc/pacman.conf"
+reset_boundary
+PATH="$guard_bin:$PATH" GUARD_STAT_UID=0 OMARCHY_GPU_ETC_DIR="$refresh_etc" \
+  SUDO_TEST_PLATFORM=x86 SUDO_TEST_CHANNEL=stable "$SUDO_TEST_ROOT/bin/omarchy-refresh-pacman" stable \
+  >"$boundary_tmp/refresh-guard-ok.out" 2>&1 ||
+  fail "refresh proceeds while the CachyOS bottom Include remains" "$(cat "$boundary_tmp/refresh-guard-ok.out")"
+grep -q 'step:pacman ' "$SUDO_TEST_LOG" || fail "refresh runs the package transaction with the Include preserved" "$(events)"
+pass "refresh fails closed when a hook removes the CachyOS bottom Include, and proceeds while it remains"
+
+# Real pacman-conf parses the generated repo block and expands the CachyOS
+# mirrorlist variables ($arch_v3/$arch_v4) into the tier paths.
+gen_root="$boundary_tmp/generated"
+mkdir -p "$gen_root/etc/pacman.d"
+{
+  sed 's|/etc/pacman.d/mirrorlist|/etc/pacman.d/stub-mirrorlist|' "$ROOT/default/pacman/pacman-stable.conf"
+  printf '\n'
+  omarchy_gpu_bottom_include_block
+} >"$gen_root/etc/pacman.conf"
+printf 'Server = https://mirror.example/%s/os/%s\n' "\$repo" "\$arch" >"$gen_root/etc/pacman.d/stub-mirrorlist"
+printf 'Server = https://cdn77.cachyos.org/repo/%s/%s\n' "\$arch" "\$repo" >"$gen_root/etc/pacman.d/cachyos-mirrorlist"
+printf 'Server = https://cdn77.cachyos.org/repo/%s/%s\n' "\$arch_v4" "\$repo" >"$gen_root/etc/pacman.d/cachyos-v4-mirrorlist"
+omarchy_gpu_render_repo_file mirrorlist cachyos-v4 cachyos >"$gen_root/etc/pacman.d/omarchy-cachyos-repos.conf"
+sed -i "s|/etc/pacman.d/|$gen_root/etc/pacman.d/|g" "$gen_root/etc/pacman.conf" "$gen_root/etc/pacman.d/omarchy-cachyos-repos.conf"
+repos=$(pacman-conf --config "$gen_root/etc/pacman.conf" --repo-list | tr '\n' ' ')
+[[ $repos == "omarchy core extra multilib cachyos-v4 cachyos " ]] ||
+  fail "pacman-conf parses the generated repo block in bottom tier-not-generic order" "$repos"
+server=$(pacman-conf --config "$gen_root/etc/pacman.conf" --repo=cachyos-v4 Server)
+[[ $server == "https://cdn77.cachyos.org/repo/x86_64_v4/cachyos-v4" ]] ||
+  fail "stock pacman expands \$arch_v4 in the tier mirrorlist" "$server"
+pass "real pacman-conf lists the CachyOS repositories at the bottom and expands tier mirrorlists"

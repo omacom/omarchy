@@ -234,3 +234,17 @@ rebuild --initramfs "linux-omarchy=$test_tmp/prebuilt.img" linux-omarchy ||
   fail "prebuilt import forwards vmlinuz.efi.signed as 5th argument" "$(cat "$test_tmp/calls")"
 rm -f "$test_tmp/modules/7.2.1/vmlinuz.efi.signed"
 pass "omarchy-boot-rebuild passes vmlinuz.efi.signed to import and handles its pacman trigger"
+# The opt-in CachyOS backend installs linux-cachyos alongside linux-omarchy;
+# the Omarchy boot pipeline must build and keep images for both.
+mkdir -p "$test_tmp/modules/7.3.9-1-cachyos"
+printf 'linux-cachyos\n' >"$test_tmp/modules/7.3.9-1-cachyos/pkgbase"
+touch "$test_tmp/modules/7.3.9-1-cachyos/.owned"
+printf 'k\n' >"$test_tmp/modules/7.3.9-1-cachyos/vmlinuz"
+rebuild || fail "a rebuild covers an installed linux-cachyos kernel" "$(cat "$test_tmp/out")"
+grep -qx "mkinitcpio 7.3.9-1-cachyos" "$test_tmp/calls" ||
+  fail "a rebuild runs mkinitcpio for linux-cachyos" "$(cat "$test_tmp/calls")"
+grep -qx "import linux-cachyos 7.3.9-1-cachyos built for 7.3.9-1-cachyos" "$test_tmp/calls" ||
+  fail "a rebuild imports the linux-cachyos boot image" "$(cat "$test_tmp/calls")"
+grep -qx "mkinitcpio 7.2.1" "$test_tmp/calls" ||
+  fail "a rebuild keeps building the linux-omarchy fallback image alongside linux-cachyos" "$(cat "$test_tmp/calls")"
+pass "omarchy-boot-rebuild builds and imports boot images for an installed linux-cachyos kernel"

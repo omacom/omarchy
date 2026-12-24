@@ -28,6 +28,7 @@ mkdir -p "$stub_bin"
 omarchy_key=40DFB630FF42BCFFB047046CF0134EE680CAC571
 omarchy_key2=0C370F6E842C95CE724A651F8421F6BC798B6132
 alarm_key=68B3537F39A313B3E574D06777193F152BDBE6A6
+cachyos_key=882DCFE48E2051D48E2562ABF3B607488DB35A47
 gnupg_dir="$test_tmp/gnupg"
 keyrings_dir="$test_tmp/keyrings"
 mkdir -p "$gnupg_dir" "$keyrings_dir"
@@ -45,8 +46,11 @@ printf '\n' >>"$KEYRING_TEST_LOG"
 omarchy_key=40DFB630FF42BCFFB047046CF0134EE680CAC571
 omarchy_key2=0C370F6E842C95CE724A651F8421F6BC798B6132
 alarm_key=68B3537F39A313B3E574D06777193F152BDBE6A6
+cachyos_key=882DCFE48E2051D48E2562ABF3B607488DB35A47
 trust_file="$KEYRING_TEST_DIR/alarm-trust"
 omarchy_trust_file="$KEYRING_TEST_DIR/omarchy-trust"
+cachyos_trust_file="$KEYRING_TEST_DIR/cachyos-trust"
+cachyos_ownertrust_file="$KEYRING_TEST_DIR/cachyos-ownertrust"
 arch_trust_file="$KEYRING_TEST_DIR/arch-trust"
 arch_ownertrust_file="$KEYRING_TEST_DIR/arch-ownertrust"
 omarchy2_trust_file="$KEYRING_TEST_DIR/omarchy2-trust"
@@ -85,6 +89,9 @@ if [[ $1 == "gpg" && " $* " == *" --export-ownertrust"* ]]; then
   printf '%s\n' 'CB2B5565F797D4ECAC1D22A6F2E4E7414F16F8EE:6:' '1111111111111111111111111111111111111111:4:'
   printf '2222222222222222222222222222222222222222:%s:\n' "$(<"$arch_ownertrust_file")"
   printf '%s:4:\n%s:%s:\n' "$omarchy_key" "$omarchy_key2" "$(<"$omarchy2_ownertrust_file")"
+  if [[ $(cat "$cachyos_ownertrust_file" 2>/dev/null) == "4" ]]; then
+    printf '%s:4:\n' "$cachyos_key"
+  fi
   exit 0
 fi
 
@@ -93,6 +100,8 @@ if [[ $1 == "gpg" && " $* " == *" --import-ownertrust"* ]]; then
     printf '4\n' >"$arch_ownertrust_file"
   elif [[ ${*: -1} == */omarchy-trusted ]]; then
     printf '4\n' >"$omarchy2_ownertrust_file"
+  elif [[ ${*: -1} == */cachyos-trusted ]]; then
+    printf '4\n' >"$cachyos_ownertrust_file"
   fi
   trustdb_arg=""
   args=("$@")
@@ -141,6 +150,14 @@ if [[ $1 == "gpg" && ${*: -1} == "$alarm_key" ]]; then
   trust=$(cat "$trust_file" 2>/dev/null)
   [[ -n $trust ]] || exit 2
   printf 'tru::1:0:0:3:1:5\npub:%s:4096:1:77193F152BDBE6A6:1390085363:::-:::scESC::::::23::0:\n' "$trust"
+  exit 0
+fi
+
+if [[ $1 == "gpg" && ${*: -1} == "$cachyos_key" ]]; then
+  trust=$(cat "$cachyos_trust_file" 2>/dev/null)
+  [[ -n $trust ]] || exit 2
+  printf 'pub:%s:3072:1:F3B607488DB35A47:1628554460:::-:::scSC::::::23::0:\n' "$trust"
+  printf 'fpr:::::::::%s:\n' "$cachyos_key"
   exit 0
 fi
 
@@ -214,6 +231,18 @@ if [[ $1 == "pacman-key" && $2 == "--populate" && $3 == "archlinuxarm" ]]; then
   exit 0
 fi
 
+if [[ $1 == "pacman-key" && $2 == "--populate" && $3 == "cachyos" ]]; then
+  pop_file="$KEYRING_TEST_DIR/cachyos-pop-count"
+  pop_count=$(( $(cat "$pop_file" 2>/dev/null || echo 0) + 1 ))
+  printf '%s\n' "$pop_count" >"$pop_file"
+  [[ ${KEYRING_TEST_CACHYOS_POPULATE_STATUS:-0} == 0 ]] || exit "$KEYRING_TEST_CACHYOS_POPULATE_STATUS"
+  if [[ ${KEYRING_TEST_CACHYOS_STALE:-0} == 1 && $pop_count == 1 ]]; then
+    exit 1
+  fi
+  echo "${KEYRING_TEST_CACHYOS_POPULATE_FIX-${KEYRING_TEST_CACHYOS_FIX:-f}}" >"$cachyos_trust_file"
+  exit 0
+fi
+
 # Adding the shipped key imports it untrusted; the file has to exist.
 if [[ $1 == "pacman-key" && $2 == "--add" && $3 == */$alarm_key.asc ]]; then
   [[ -f $3 ]] || exit 1
@@ -229,6 +258,12 @@ fi
 
 if [[ $1 == "pacman-key" && $2 == "--lsign-key" && $3 == "$omarchy_key" ]]; then
   echo "${KEYRING_TEST_OMARCHY_FIX:-f}" >"$omarchy_trust_file"
+  exit 0
+fi
+
+if [[ $1 == "pacman-key" && $2 == "--lsign-key" && $3 == "$cachyos_key" ]]; then
+  [[ ${KEYRING_TEST_CACHYOS_LSIGN_STATUS:-0} == 0 ]] || exit "$KEYRING_TEST_CACHYOS_LSIGN_STATUS"
+  echo "${KEYRING_TEST_CACHYOS_FIX:-f}" >"$cachyos_trust_file"
   exit 0
 fi
 
@@ -254,6 +289,9 @@ if [[ $1 == "pacman-key" && $2 == "--lsign-key" ]]; then
 fi
 
 if [[ $1 == "pacman" && $* == *archlinux-keyring* ]]; then
+  if [[ ${KEYRING_TEST_CACHYOS_STALE:-0} == 1 && " $* " == *" cachyos-keyring "* ]]; then
+    printf '%s:4:\n' 882DCFE48E2051D48E2562ABF3B607488DB35A47 >"$KEYRING_TEST_DIR/keyrings/cachyos-trusted"
+  fi
   # What --needed prints for a keyring that is already current, plus a
   # warning that must still reach the person running the update.
   if [[ ${KEYRING_TEST_WARN:-0} == 1 ]]; then
@@ -324,11 +362,48 @@ if [[ " $* " == *" --locate-external-keys "* ]]; then
   printf 'wkd\t%s\n' "${*: -1}" >>"$KEYRING_TEST_LOG"
   exit "${KEYRING_TEST_WKD_STATUS:-0}"
 fi
+if [[ " $* " == *" show-only "* ]]; then
+  [[ ${KEYRING_TEST_SHOW_FAIL:-0} == 0 ]] || exit 1
+  printf 'pub:-:3072:1:F3B607488DB35A47:1628554460:::-:::scSC::::::23::0:\n'
+  printf 'fpr:::::::::%s:\n' "${KEYRING_TEST_CACHYOS_KEY_FPR:-882DCFE48E2051D48E2562ABF3B607488DB35A47}"
+  exit 0
+fi
 [[ " $* " != *" --export "* ]] || echo "key"
 exit 0
 SH
 printf '#!/bin/bash\nexit "${KEYRING_TEST_GPGCONF_STATUS:-0}"\n' >"$stub_bin/gpgconf"
-chmod +x "$stub_bin/gpg" "$stub_bin/gpgconf"
+cat >"$stub_bin/curl" <<'SH'
+#!/bin/bash
+printf 'curl' >>"$KEYRING_TEST_LOG"
+for arg in "$@"; do
+  printf '\t%s' "$arg" >>"$KEYRING_TEST_LOG"
+done
+printf '\n' >>"$KEYRING_TEST_LOG"
+output=""
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case ${args[i]} in
+    --output | -o) output=${args[i + 1]} ;;
+  esac
+done
+[[ ${KEYRING_TEST_CURL_STATUS:-0} == 0 ]] || exit "$KEYRING_TEST_CURL_STATUS"
+[[ -z $output ]] || printf 'stub-cachyos-key\n' >"$output"
+exit 0
+SH
+cat >"$stub_bin/sha512sum" <<'SH'
+#!/bin/bash
+printf 'sha512sum' >>"$KEYRING_TEST_LOG"
+for arg in "$@"; do
+  printf '\t%s' "$arg" >>"$KEYRING_TEST_LOG"
+done
+printf '\n' >>"$KEYRING_TEST_LOG"
+[[ ${KEYRING_TEST_SHA_STATUS:-0} == 0 ]] || exit "$KEYRING_TEST_SHA_STATUS"
+printf '%s  %s\n' \
+  "${KEYRING_TEST_SHA512-1933bb08294113c95ce05e608b5f1c8643e8f9afffc97e8bf479626440e31d451f54a5e92bbac6a20a991fa874eec47b36b2722b6529d87afb384bd2c32a5f30}" \
+  "${1:-cachyos.gpg}"
+exit 0
+SH
+chmod +x "$stub_bin/gpg" "$stub_bin/gpgconf" "$stub_bin/curl" "$stub_bin/sha512sum"
 
 cat >"$stub_bin/systemctl" <<'SH'
 #!/bin/bash
@@ -384,6 +459,8 @@ sed \
   -e "s|/usr/share/omarchy-platform/keyrings|$platform_keyrings|" \
   -e "s|/etc/pacman.d/gnupg|$gnupg_dir|g" \
   -e "s|/usr/share/pacman/keyrings|$keyrings_dir|g" \
+  -e "s|/etc/omarchy/gpu-backend|$test_tmp/gpu-backend|g" \
+  -e "s|/etc/pacman.d/omarchy-cachyos-repos.conf|$test_tmp/cachyos-repos.conf|g" \
   "$ROOT/bin/omarchy-update-keyring" >"$test_tmp/omarchy-update-keyring"
 chmod +x "$test_tmp/omarchy-update-keyring"
 sed "s|/run/systemd/system|$test_tmp/run/systemd/system|g" \
@@ -397,6 +474,20 @@ run_keyring() {
   printf '%s\n' "${KEYRING_TEST_ARCH_OWNERTRUST-4}" >"$test_tmp/arch-ownertrust"
   printf '%s\n' "${KEYRING_TEST_OMARCHY2_TRUST-f}" >"$test_tmp/omarchy2-trust"
   printf '%s\n' "${KEYRING_TEST_OMARCHY2_OWNERTRUST-4}" >"$test_tmp/omarchy2-ownertrust"
+  printf '%s\n' "${KEYRING_TEST_CACHYOS_TRUST-f}" >"$test_tmp/cachyos-trust"
+  printf '%s\n' "${KEYRING_TEST_CACHYOS_OWNERTRUST-4}" >"$test_tmp/cachyos-ownertrust"
+  rm -f "$test_tmp/cachyos-pop-count"
+  if [[ ${KEYRING_TEST_CACHYOS_NO_TRUSTED_FILE:-0} == 1 ]]; then
+    rm -f "$keyrings_dir/cachyos-trusted"
+  else
+    printf '%s:4:\n' "$cachyos_key" >"$keyrings_dir/cachyos-trusted"
+  fi
+  if [[ ${KEYRING_TEST_CACHYOS_ACTIVE:-0} == 1 ]]; then
+    printf 'cachyos\n' >"$test_tmp/gpu-backend"
+    printf '[cachyos]\nInclude = /etc/pacman.d/cachyos-mirrorlist\n' >"$test_tmp/cachyos-repos.conf"
+  else
+    rm -f "$test_tmp/gpu-backend" "$test_tmp/cachyos-repos.conf"
+  fi
   if [[ ${KEYRING_TEST_NO_MASTER_KEY:-0} == 1 ]]; then
     rm -f "$test_tmp/master-key"
   else
@@ -415,6 +506,7 @@ run_keyring() {
 printf '%s\n' '# Arch master keys' '' '1111111111111111111111111111111111111111:4:' >"$keyrings_dir/archlinux-trusted"
 printf '%s' '2222222222222222222222222222222222222222:4:' >>"$keyrings_dir/archlinux-trusted"
 printf '%s:4:\n%s:4:\n' "$omarchy_key" "$omarchy_key2" >"$keyrings_dir/omarchy-trusted"
+printf '%s:4:\n' "$cachyos_key" >"$keyrings_dir/cachyos-trusted"
 
 # Everything healthy: the key and package are present, the reinstall works.
 : >"$log_file"
@@ -899,3 +991,154 @@ grep -Fq $'sudo\t-n\tsystemctl\tstop\tarchlinux-keyring-wkd-sync.service' "$log_
 ! grep -Fq $'sudo\t-n\tsystemctl\tstart\tarchlinux-keyring-wkd-sync.timer' "$log_file" ||
   fail "update-keyring leaves an already-paused wkd-sync timer stopped" "$(cat "$log_file")"
 pass "update-keyring stops queued wkd-sync auto-restart and leaves an inactive timer stopped"
+
+# ── opt-in CachyOS keyring guard ─────────────────────────────────────────────
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls" "$platform_keyrings"
+KEYRING_TEST_CACHYOS_ACTIVE=1 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring cachyos-keyring" \
+  KEYRING_TEST_CACHYOS_TRUST=f run_keyring >"$test_tmp/cachyos-trusted.out" 2>&1 ||
+  fail "update-keyring refreshes and verifies the CachyOS keyring when opted in" "$(cat "$test_tmp/cachyos-trusted.out")"
+grep -F "Keys are correct" "$test_tmp/cachyos-trusted.out" >/dev/null ||
+  fail "update-keyring reports success with a trusted CachyOS keyring" "$(cat "$test_tmp/cachyos-trusted.out")"
+grep -Eq $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring\tcachyos-keyring$' "$log_file" ||
+  fail "update-keyring refreshes cachyos-keyring in lockstep" "$(cat "$log_file")"
+! grep -Eq $'^(curl|sha512sum)\t' "$log_file" ||
+  fail "a trusted CachyOS keyring needs no key bootstrap" "$(cat "$log_file")"
+pass "update-keyring refreshes and verifies an installed CachyOS keyring when opted in"
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+KEYRING_TEST_CACHYOS_ACTIVE=1 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring cachyos-keyring" \
+  KEYRING_TEST_CACHYOS_TRUST=f run_keyring --local >"$test_tmp/cachyos-local.out" 2>&1 ||
+  fail "update-keyring --local verifies a trusted CachyOS keyring offline" "$(cat "$test_tmp/cachyos-local.out")"
+! grep -Eq $'^(curl|sha512sum\t|sudo\t(-n\t)?pacman\t|wkd\t)' "$log_file" ||
+  fail "update-keyring --local does not use the network for a trusted CachyOS keyring" "$(cat "$log_file")"
+pass "update-keyring --local verifies a trusted CachyOS keyring without network"
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls" "$platform_keyrings"
+KEYRING_TEST_CACHYOS_ACTIVE=1 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring cachyos-keyring" \
+  KEYRING_TEST_CACHYOS_TRUST='' KEYRING_TEST_CACHYOS_POPULATE_FIX=- KEYRING_TEST_CACHYOS_FIX=f \
+  run_keyring >"$test_tmp/cachyos-repair.out" 2>&1 ||
+  fail "update-keyring repairs an untrusted CachyOS key from the pinned HTTPS source" "$(cat "$test_tmp/cachyos-repair.out")"
+grep -F "Keys are correct" "$test_tmp/cachyos-repair.out" >/dev/null ||
+  fail "update-keyring reports success after CachyOS key repair" "$(cat "$test_tmp/cachyos-repair.out")"
+grep -Eq $'^curl\t.*https://raw\\.githubusercontent\\.com/CachyOS/CachyOS-PKGBUILDS/a4b99d76fd7de191c4fff078cec393512a6f2775/cachyos-keyring/cachyos\\.gpg' "$log_file" ||
+  fail "CachyOS key repair fetches the pinned HTTPS key" "$(cat "$log_file")"
+grep -Eq $'^sha512sum\t' "$log_file" ||
+  fail "CachyOS key repair verifies the SHA-512 before import" "$(cat "$log_file")"
+grep -Eq $'^sudo\tpacman-key\t--add\t' "$log_file" ||
+  fail "CachyOS key repair adds only the verified key" "$(cat "$log_file")"
+grep -Eq $'^sudo\tpacman-key\t--lsign-key\t'"$cachyos_key"'$' "$log_file" ||
+  fail "CachyOS key repair locally signs the pinned fingerprint" "$(cat "$log_file")"
+add_line=$(grep -nE $'^sudo\tpacman-key\t--add\t' "$log_file" | head -1 | cut -d: -f1)
+lsign_line=$(grep -nE $'^sudo\tpacman-key\t--lsign-key\t'"$cachyos_key"'$' "$log_file" | head -1 | cut -d: -f1)
+refresh_line=$(grep -nE $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring\tcachyos-keyring$' "$log_file" | head -1 | cut -d: -f1)
+if [[ -z $add_line || -z $lsign_line || -z $refresh_line ]] || (( add_line >= lsign_line || lsign_line >= refresh_line )); then
+  fail "CachyOS key repair completes before the main keyring transaction" "$(cat "$log_file")"
+fi
+pass "update-keyring repairs an untrusted CachyOS key from the pinned HTTPS key before the transaction"
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls" "$platform_keyrings"
+KEYRING_TEST_CACHYOS_ACTIVE=1 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring cachyos-keyring" \
+  KEYRING_TEST_CACHYOS_TRUST='' KEYRING_TEST_CACHYOS_OWNERTRUST='' \
+  KEYRING_TEST_CACHYOS_POPULATE_STATUS=1 KEYRING_TEST_CACHYOS_FIX=f \
+  run_keyring >"$test_tmp/cachyos-missing-ownertrust.out" 2>&1 ||
+  fail "update-keyring repairs missing CachyOS ownertrust before the keyring transaction" "$(cat "$test_tmp/cachyos-missing-ownertrust.out")"
+grep -F "Keys are correct" "$test_tmp/cachyos-missing-ownertrust.out" >/dev/null ||
+  fail "update-keyring reports success with missing CachyOS ownertrust" "$(cat "$test_tmp/cachyos-missing-ownertrust.out")"
+grep -Eq $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring\tcachyos-keyring$' "$log_file" ||
+  fail "update-keyring runs the keyring transaction despite missing ownertrust" "$(cat "$log_file")"
+import_line=$(grep -nE $'^sudo\tgpg\t.*--import-ownertrust\t.*/cachyos-trusted$' "$log_file" | head -1 | cut -d: -f1)
+refresh_line=$(grep -nE $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring\tcachyos-keyring$' "$log_file" | head -1 | cut -d: -f1)
+if [[ -z $import_line || -z $refresh_line ]] || (( import_line >= refresh_line )); then
+  fail "missing CachyOS ownertrust is refreshed before the keyring transaction" "$(cat "$log_file")"
+fi
+pass "update-keyring repairs missing CachyOS ownertrust before the keyring package transaction"
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls" "$platform_keyrings"
+KEYRING_TEST_CACHYOS_ACTIVE=1 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring cachyos-keyring" \
+  KEYRING_TEST_CACHYOS_TRUST='' KEYRING_TEST_CACHYOS_OWNERTRUST='' \
+  KEYRING_TEST_CACHYOS_NO_TRUSTED_FILE=1 KEYRING_TEST_CACHYOS_STALE=1 \
+  run_keyring >"$test_tmp/cachyos-stale-keyring.out" 2>&1 ||
+  fail "update-keyring recovers a stale CachyOS keyring after the keyring transaction" "$(cat "$test_tmp/cachyos-stale-keyring.out")"
+grep -F "Keys are correct" "$test_tmp/cachyos-stale-keyring.out" >/dev/null ||
+  fail "update-keyring reports success after repairing a stale CachyOS keyring" "$(cat "$test_tmp/cachyos-stale-keyring.out")"
+first_populate=$(grep -nE $'^sudo\tpacman-key\t--populate\tcachyos$' "$log_file" | head -1 | cut -d: -f1)
+last_populate=$(grep -nE $'^sudo\tpacman-key\t--populate\tcachyos$' "$log_file" | tail -1 | cut -d: -f1)
+refresh_line=$(grep -nE $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring\tcachyos-keyring$' "$log_file" | head -1 | cut -d: -f1)
+import_line=$(grep -nE $'^sudo\tgpg\t.*--import-ownertrust\t.*/cachyos-trusted$' "$log_file" | tail -1 | cut -d: -f1)
+if [[ -z $first_populate || -z $last_populate || -z $refresh_line || -z $import_line ]] ||
+  (( first_populate >= refresh_line || refresh_line >= last_populate || refresh_line >= import_line )); then
+  fail "update-keyring retries repopulate_keyring for a stale CachyOS keyring after the transaction" "$(cat "$log_file")"
+fi
+pass "update-keyring retries repopulate_keyring for a stale CachyOS keyring after the keyring transaction"
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+status=0
+KEYRING_TEST_CACHYOS_ACTIVE=1 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring cachyos-keyring" \
+  KEYRING_TEST_CACHYOS_TRUST='' KEYRING_TEST_CACHYOS_POPULATE_FIX=- \
+  KEYRING_TEST_SHA512=deadbeef run_keyring >"$test_tmp/cachyos-bad-sha.out" 2>&1 || status=$?
+(( status != 0 )) || fail "update-keyring rejects a CachyOS key with the wrong SHA-512"
+grep -q "SHA-512 mismatch" "$test_tmp/cachyos-bad-sha.out" ||
+  fail "update-keyring names the CachyOS key checksum mismatch" "$(cat "$test_tmp/cachyos-bad-sha.out")"
+! grep -Eq $'^sudo\tpacman-key\t--(add|lsign-key)\t' "$log_file" ||
+  fail "a wrong CachyOS key checksum is rejected before import or signing" "$(cat "$log_file")"
+! grep -Eq $'^sudo\tpacman\t-S' "$log_file" ||
+  fail "a wrong CachyOS key checksum stops before the keyring transaction" "$(cat "$log_file")"
+pass "update-keyring rejects a CachyOS key with the wrong SHA-512 before import"
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+status=0
+KEYRING_TEST_CACHYOS_ACTIVE=1 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring cachyos-keyring" \
+  KEYRING_TEST_CACHYOS_TRUST='' KEYRING_TEST_CACHYOS_POPULATE_FIX=- \
+  KEYRING_TEST_CACHYOS_KEY_FPR=1111111111111111111111111111111111111111 \
+  run_keyring >"$test_tmp/cachyos-bad-fpr.out" 2>&1 || status=$?
+(( status != 0 )) || fail "update-keyring rejects a CachyOS key with the wrong fingerprint"
+grep -q "does not carry the pinned fingerprint" "$test_tmp/cachyos-bad-fpr.out" ||
+  fail "update-keyring names the CachyOS key fingerprint mismatch" "$(cat "$test_tmp/cachyos-bad-fpr.out")"
+! grep -Eq $'^sudo\tpacman-key\t--(add|lsign-key)\t' "$log_file" ||
+  fail "a wrong CachyOS key fingerprint is rejected before import" "$(cat "$log_file")"
+! grep -Eq $'^sudo\tpacman\t-S' "$log_file" ||
+  fail "a wrong CachyOS key fingerprint stops before the keyring transaction" "$(cat "$log_file")"
+pass "update-keyring rejects a CachyOS key with the wrong fingerprint before import"
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+KEYRING_TEST_CACHYOS_ACTIVE=1 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring cachyos-keyring" \
+  KEYRING_TEST_CACHYOS_TRUST=- KEYRING_TEST_CACHYOS_POPULATE_FIX=f \
+  run_keyring --local >"$test_tmp/cachyos-local-repair.out" 2>&1 ||
+  fail "update-keyring --local repairs an untrusted CachyOS keyring offline" "$(cat "$test_tmp/cachyos-local-repair.out")"
+grep -Fq $'sudo\t-n\tpacman-key\t--populate\tcachyos' "$log_file" ||
+  fail "update-keyring --local populates an untrusted cachyos keyring" "$(cat "$log_file")"
+! grep -Eq $'^(curl|sha512sum\t)' "$log_file" ||
+  fail "update-keyring --local repairs CachyOS offline without fetching a key" "$(cat "$log_file")"
+pass "update-keyring --local repairs an untrusted CachyOS keyring offline"
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+status=0
+KEYRING_TEST_CACHYOS_ACTIVE=1 KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring cachyos-keyring" \
+  KEYRING_TEST_CACHYOS_TRUST=- KEYRING_TEST_CACHYOS_POPULATE_FIX=- \
+  run_keyring --local >"$test_tmp/cachyos-local-fail.out" 2>&1 || status=$?
+(( status != 0 )) || fail "update-keyring --local fails while the CachyOS key stays untrusted"
+grep -q "cachyos signing keys are still not trusted" "$test_tmp/cachyos-local-fail.out" ||
+  fail "update-keyring --local reports the untrusted CachyOS keyring" "$(cat "$test_tmp/cachyos-local-fail.out")"
+! grep -Eq $'^(curl|sha512sum\t)' "$log_file" ||
+  fail "update-keyring --local does not fall back to network" "$(cat "$log_file")"
+pass "update-keyring --local fails on an unrepaired CachyOS keyring without network"
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+KEYRING_TEST_INSTALLED="archlinux-keyring omarchy-keyring cachyos-keyring" run_keyring \
+  >"$test_tmp/cachyos-off.out" 2>&1 || fail "update-keyring behaves normally when the CachyOS backend is off" "$(cat "$test_tmp/cachyos-off.out")"
+grep -F "Keys are correct" "$test_tmp/cachyos-off.out" >/dev/null ||
+  fail "update-keyring succeeds when the CachyOS backend is off" "$(cat "$test_tmp/cachyos-off.out")"
+! grep -Eq $'cachyos|^(curl|sha512sum)\t' "$log_file" ||
+  fail "an off CachyOS backend does no CachyOS keyring lookups or refresh" "$(cat "$log_file")"
+pass "an off CachyOS backend leaves update-keyring behavior exactly stock"

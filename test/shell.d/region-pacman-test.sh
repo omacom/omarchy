@@ -16,7 +16,7 @@ chmod +x "$scratch/bin/omarchy-hw-platform"
 export PATH="$scratch/bin:$PATH"
 fixture_root() {
   mkdir -p "$1/install/helpers"
-  cp "$ROOT/install/helpers/pacman.sh" "$1/install/helpers/"
+  cp "$ROOT/install/helpers/pacman.sh" "$ROOT/install/helpers/gpu-backend.sh" "$1/install/helpers/"
 }
 export OMARCHY_PATH="$scratch/root"
 fixture_root "$OMARCHY_PATH"
