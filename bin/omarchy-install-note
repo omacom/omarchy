@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# omarchy:summary=Tell the user something as an install finishes, in its terminal or its notification
+# omarchy:args=<text>
+# omarchy:hidden=true
+
+echo "$1"
+
+# omarchy-install-progress has no terminal, so it shows these when it is done.
+if [[ -n ${OMARCHY_INSTALL_NOTE:-} ]]; then
+  echo "$1" >>"$OMARCHY_INSTALL_NOTE"
+fi
