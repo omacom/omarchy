@@ -29,7 +29,7 @@ else
   status=$?
 
   if (( status == 3 )); then
-    omarchy-notification-send "$(omarchy-i18n theme.noBackground)" -t 2000
+    omarchy-notification-send -u low "$(omarchy-i18n theme.noBackground)"
   fi
 
   exit "$status"

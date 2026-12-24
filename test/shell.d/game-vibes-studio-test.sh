@@ -101,7 +101,7 @@ try {
   r = await req(shellUrl.port, 'GET', bootPath, { Host: shellUrl.host });
   assert.equal(r.status, 200);
   const setCookie = String(r.headers['set-cookie'] || '');
-  assert.match(setCookie, /vibes_session=[0-9a-f]{64}/);
+  assert.match(setCookie, /game-vibes-session=[0-9a-f]{64}/);
   assert.match(setCookie, /HttpOnly/i);
   assert.match(setCookie, /SameSite=Strict/i);
   assert.equal(r.headers['access-control-allow-origin'], undefined);
@@ -159,6 +159,35 @@ try {
   assert.equal(r.status, 200);
   assert.match(r.body, /vibes:leave/);
 
+  const bridgeKeys = [];
+  const bridgeMessages = [];
+  const heading = { textContent: 'Inventory' };
+  vm.runInNewContext(r.body.match(/<script>([\s\S]*?)<\/script>/)[1], {
+    window: {
+      parent: { postMessage(message) { bridgeMessages.push(message.type); } },
+      addEventListener(type, listener) { if (type === 'keydown') bridgeKeys.push(listener); },
+    },
+    document: {
+      readyState: 'loading',
+      addEventListener() {},
+      querySelector(selector) { return selector.startsWith('.screen.show') ? heading : null; },
+    },
+    history: { pushState() {} },
+    location: { href: 'about:blank' },
+  });
+  function pressBridgeKey(key, code, modifiers = {}) {
+    const event = { key, code, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...modifiers };
+    for (const listener of bridgeKeys) listener(event);
+    return event.defaultPrevented;
+  }
+  assert.equal(pressBridgeKey('q', 'KeyQ'), false, 'custom overlays must keep their game shortcuts');
+  assert.deepEqual(bridgeMessages, []);
+  heading.textContent = 'NO 3D';
+  assert.equal(pressBridgeKey('q', 'KeyQ', { ctrlKey: true }), false, 'modified Q must stay available to the browser');
+  assert.equal(pressBridgeKey('Escape', 'Escape'), true);
+  assert.equal(pressBridgeKey('Q', 'KeyQ'), true);
+  assert.deepEqual(bridgeMessages, ['vibes:leave', 'vibes:leave']);
+
   r = await req(gamesUrl.port, 'GET', '/three.min.js', { Host: gamesUrl.host }, null, gamesUrl.hostname);
   assert.equal(r.status, 200);
 
@@ -214,7 +243,7 @@ try {
   const { ipcToken } = JSON.parse(fs.readFileSync(runtimePath, 'utf8'));
   r = await req(shellUrl.port, 'POST', '/ipc/open', {
     Host: shellUrl.host, 'X-Vibes-IPC': ipcToken, 'Content-Type': 'application/json',
-  }, JSON.stringify({ newGame: true }));
+  }, JSON.stringify({ new: true }));
   assert.equal(r.status, 409, '/ipc/open must reject when no Studio SSE client is connected');
 
   // Delayed index.html creation inside a new game folder still emits added over SSE.
@@ -274,13 +303,20 @@ try {
   }, JSON.stringify({ game: 'checkmate' }));
   assert.equal(r.status, 400, 'shipped games must never be deletable');
 
-  // Music mute preference persists server-side across restarts (different shell ports).
+  // The music mute and launcher theme preferences persist server-side across restarts (different shell ports).
   r = await req(shellUrl.port, 'POST', '/api/prefs', {
     Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
     Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
   }, JSON.stringify({ musicMuted: true }));
   assert.equal(r.status, 200);
   assert.equal(JSON.parse(r.body).prefs.musicMuted, true);
+  for (const patch of [{ launcherTheme: 'arcade' }, { launcherTheme: '</script>' }, { musicMuted: true }]) {
+    r = await req(shellUrl.port, 'POST', '/api/prefs', {
+      Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+      Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+    }, JSON.stringify(patch));
+    assert.deepEqual(JSON.parse(r.body).prefs, { musicMuted: true, launcherTheme: 'arcade' });
+  }
 
   // Premature Dodge boot guard, /ipc/open non-clobbering, and persisted prefs on a fresh server.
   const mockBin = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-mock-agent-'));
@@ -310,7 +346,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
     const u2 = new URL(r2.shellOrigin);
     const bp2 = new URL(r2.bootUrl).pathname + new URL(r2.bootUrl).search;
     const boot2 = await req(u2.port, 'GET', bp2, { Host: u2.host });
-    assert.match(boot2.body, /"prefs":\{"musicMuted":true\}/, 'musicMuted preference must survive shell port change');
+    assert.match(boot2.body, /"prefs":\{"musicMuted":true,"launcherTheme":"arcade"\}/, 'preferences must survive shell port change');
     const c2 = String(boot2.headers['set-cookie'] || '').split(';')[0];
     const t2 = boot2.body.match(/"token":"([0-9a-f]{64})"/)[1];
     const { ipcToken: ipc2 } = JSON.parse(fs.readFileSync(runtimePath, 'utf8'));
@@ -344,7 +380,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
         setTimeout(async () => {
           await req(u2.port, 'POST', '/ipc/open', {
             Host: u2.host, 'X-Vibes-IPC': ipc2, 'Content-Type': 'application/json',
-          }, JSON.stringify({ game: 'demo-test' }));
+          }, JSON.stringify({ open: 'demo-test' }));
           const stopRes = await req(u2.port, 'POST', '/api/vibe/stop', {
             Host: u2.host, Cookie: c2, 'X-Vibes-Token': t2,
             Origin: r2.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
@@ -356,6 +392,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
       sse2.end();
       setTimeout(() => reject(new Error('Timed out waiting for __new__ turn')), 5000);
     });
+    assert.ok(events.some(e => e.type === 'open' && e.game === 'demo-test'), '/ipc/open opens the game asked for');
     assert.equal(stopOtherResult?.stopped, false, '/ipc/open must not transfer __new__ turn onto an opened game');
     const addedEvents = events.filter(e => e.type === 'games' && Array.isArray(e.added) && e.added.includes('premature-test'));
     assert.equal(addedEvents.length, 1, 'premature-test should be added exactly once');
@@ -764,7 +801,7 @@ NODE
 
 pass "Game Vibes Studio enforces cross-origin isolation, auth guards, and live hot-reload"
 
-# Verify omarchy-agent-make game routes straight to Game Vibes Studio --new
+# Verify omarchy studio game routes straight to Game Vibes Studio --new
 # with the requested agent/local model pre-selected.
 make_tmp=$(mktemp -d)
 trap 'rm -rf "$make_tmp"' EXIT
@@ -779,19 +816,19 @@ printf 'agent:%s\n' "$*"
 SH
 chmod +x "$make_tmp/bin/omarchy-games-vibes-launch" "$make_tmp/bin/omarchy-agent"
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" game)
-[[ $out == "launch:--new" ]] || fail "omarchy-agent-make game: got '$out'"
-pass "omarchy-agent-make game opens New Game Studio"
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new game)
+[[ $out == "launch:--new" ]] || fail "omarchy studio game: got '$out'"
+pass "omarchy studio game opens New Game Studio"
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --agent claude game)
-[[ $out == "launch:--new --agent claude" ]] || fail "omarchy-agent-make --agent claude game: got '$out'"
-pass "omarchy-agent-make --agent claude game pre-selects claude"
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new --agent claude game)
+[[ $out == "launch:--new --agent claude" ]] || fail "omarchy studio --agent claude game: got '$out'"
+pass "omarchy studio --agent claude game pre-selects claude"
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --local-model qwen4-35b-a3b-gufo game)
-[[ $out == "launch:--new --agent local --model qwen4-35b-a3b-gufo" ]] || fail "omarchy-agent-make --local-model game: got '$out'"
-pass "omarchy-agent-make --local-model game pre-selects local model"
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new --local-model qwen4-35b-a3b-gufo game)
+[[ $out == "launch:--new --agent local --model qwen4-35b-a3b-gufo" ]] || fail "omarchy studio --local-model game: got '$out'"
+pass "omarchy studio --local-model game pre-selects local model"
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --provider fireworks game)
-[[ $out == *"agent:--provider fireworks"* ]] || fail "omarchy-agent-make --provider fireworks game: got '$out'"
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new --provider fireworks game)
+[[ $out == *"agent:--provider fireworks"* ]] || fail "omarchy studio --provider fireworks game: got '$out'"
 pass "unsupported provider still falls back to omarchy-agent"
 

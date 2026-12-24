@@ -275,11 +275,11 @@ addEventListener('click', event => { const h = hit(event); if (h) h.i === select
 let wheeled = 0;
 addEventListener('wheel', event => { const now = performance.now(); if (now - wheeled > 160) { wheeled = now; select(selected + Math.sign(event.deltaY || event.deltaX)); } }, { passive: true });
 
-const MOVE = REDUCED ? 0.12 : 1, started = performance.now();
-let last = started, t = 0;
+const MOVE = REDUCED ? 0.12 : 1;
+let last = performance.now(), t = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt * MOVE;
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; t += dt * MOVE;
   at += (selected - at) * (1 - Math.exp(-dt * (REDUCED ? 40 : 9))); kick *= Math.exp(-dt * 6);
   // A window too short for the picture above the deck gets smaller pixels until it fits.
   while (deck.W !== W) {
@@ -289,15 +289,6 @@ function frame(now) {
   const cx = W / 2, cy = Math.round((H + 27 - deck.height) * 0.445), horizon = Math.round(H - 34 - deck.height), hue = N ? hueOf(selected) : P.accent;
   c.imageSmoothingEnabled = false; c.globalAlpha = 1;
   c.fillStyle = BG; c.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Turning on: a second of loader stripes before the picture snaps in.
-  const boot = REDUCED ? 9 : (now - started) / 1000;
-  if (boot < 1.1) {
-    for (let y = 0; y < H;) { const tall = 1 + Math.floor(Math.random() * 7); c.fillStyle = Math.random() < 0.5 ? wheel(Math.random() * 56) : BG; c.fillRect(0, y, canvas.width, tall); y += tall; }
-    c.fillStyle = BG; c.fillRect(cx - 120, cy - 34, 240, 68);
-    write('GAME VIBES', 22, INK, cx, cy - 22); write('LOADING' + '.'.repeat(1 + Math.floor(boot * 6) % 4).padEnd(4, ' '), 11, SOFT, cx, cy + 8);
-    return;
-  }
 
   // Sunburst behind the game that's up.
   c.save(); c.beginPath(); c.rect(0, 0, canvas.width, horizon); c.clip();

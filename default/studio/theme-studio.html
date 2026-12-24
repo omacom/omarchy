@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theme Studio</title>
+<style>
+/*STUDIO_CSS*/
+/* The frame stays quiet and in the desktop's own theme, so the only colors that
+   ask to be looked at are the ones being made. */
+:root {
+  --rainbow: var(--border-hi), var(--border-hi);
+  --scanlines: linear-gradient(transparent, transparent);
+  --title-shadow: transparent;
+}
+#topbar::after, #splitter::before { animation: none; }
+.new-card { animation: none; border-color: var(--border-hi); }
+.new-card h2 { color: var(--ink); background: none; filter: none; letter-spacing: 0.06em; }
+.idea-chip:nth-child(n), .quick-prompt:nth-child(n) { --k: var(--accent); }
+
+#theme-select {
+  font: inherit; font-size: 13px; font-weight: 700; color: var(--ink); background: var(--surface-hi);
+  border: 0; border-radius: 2px; padding: 3px 8px; min-width: 0; outline-offset: 2px;
+}
+#stage { display: flex; flex-direction: column; background: var(--surface-deep); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent; }
+#theme-stage { display: flex; flex-direction: column; gap: 14px; padding: 16px; margin: auto; width: min(100%, calc((100vh - 440px) * 16 / 9)); min-width: min(100%, 560px); }
+#new-stage { flex: 1; display: grid; place-items: center; padding: 24px; text-align: center; }
+
+/* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
+   Folio, tiled with Hyprland's gaps and borders under a see-through bar. Sizes
+   follow its width, so it is one picture at any size; only the text is a little
+   larger than life, to be read at this scale. */
+#desk {
+  position: relative; aspect-ratio: 16 / 9; width: 100%; overflow: hidden; container-type: inline-size;
+  background: var(--t-darker_background) center / cover; border: 1px solid var(--shadow);
+}
+#desk > * { position: absolute; font: 0.8cqw/1.06cqw var(--font); color: var(--t-foreground); }
+#desk b { font-weight: 700; }
+#desk { cursor: pointer; user-select: none; }
+#desk.empty .d-win { display: none; }
+#desk:hover::after {
+  content: 'Hide windows'; position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 6px 12px;
+  font: 13px var(--font); color: var(--t-foreground); background: var(--t-background); border: 1px solid var(--t-accent);
+}
+#desk.empty:hover::after { content: 'Show windows'; top: auto; bottom: 0; }
+
+.d-bar { inset: 0 0 auto; height: 2.03cqw; padding: 0 0.8cqw; display: flex; align-items: center; justify-content: space-between; }
+#desk .d-bar { color: var(--bar-text, var(--t-foreground)); }
+.d-bar.mist { background: linear-gradient(color-mix(in srgb, var(--t-background) 70%, transparent), transparent); }
+.d-bar > span { display: flex; align-items: center; gap: 0.85cqw; flex: 1; }
+.d-bar > :nth-child(2) { justify-content: center; }
+.d-bar > :nth-child(3) { justify-content: flex-end; }
+.d-bar i { font-style: normal; font-size: 1cqw; }
+.d-bar .logo { font-family: omarchy; }
+.d-bar s { text-decoration: none; opacity: 0.5; }
+
+.d-win { width: 49.25cqw; height: 26.5cqw; overflow: hidden; white-space: pre; padding: 1.1cqw; border: 0.16cqw solid rgba(89, 89, 89, 0.67); background: var(--t-background); background-clip: padding-box; opacity: 0.96; }
+.d-win:nth-child(even) { left: 0.6cqw; }
+.d-win:nth-child(odd) { right: 0.6cqw; }
+.d-win:nth-child(-n+3) { top: 2.03cqw; }
+.d-win:nth-child(n+4) { top: 29.1cqw; }
+.d-win.active { border-color: var(--t-accent); opacity: 0.985; }
+
+.d-nvim { padding-left: 0.6cqw; }
+.d-status { position: absolute; inset: auto 1.1cqw 0.9cqw 0.6cqw; display: flex; background: var(--t-background); }
+.d-status .mode { background: var(--t-yellow); color: var(--t-darker_background); font-weight: 700; }
+.d-status .branch { background: var(--t-dark_background); color: var(--t-yellow); flex-shrink: 0; }
+
+.d-btop { display: grid; grid-template: 9fr 7fr 6.4fr / 46fr 54fr; gap: 0.55cqw 0.4cqw; }
+.d-box { position: relative; border: 1px solid var(--box); border-radius: 0.3cqw; padding: 0.5cqw 0.45cqw 0; min-width: 0; min-height: 0; }
+.d-box > .cap { position: absolute; top: -0.55cqw; background: var(--t-background); color: var(--box); }
+.d-box > .cap b { color: var(--t-foreground); }
+.d-box.cpu { grid-column: 1 / 3; }
+.d-box.proc { grid-area: 2 / 2 / 4 / 3; }
+.d-box .cores { position: absolute; right: 0.4cqw; top: 0.6cqw; background: var(--t-background); }
+.d-box .graph { position: absolute; left: 0.5cqw; }
+.d-box .split { position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid var(--t-muted); padding: 0.5cqw 0 0 0.4cqw; }
+
+#desk .d-folio { padding: 0; display: grid; grid-template: 3.6cqw 1fr / 11cqw 14.5cqw 1fr; line-height: 1.75cqw; --line: color-mix(in srgb, var(--t-foreground) 14%, var(--t-background)); --soft: color-mix(in srgb, var(--t-foreground) 68%, var(--t-background)); }
+.d-folio > * { min-height: 0; overflow: hidden; }
+.d-folio .path { grid-column: 1 / 4; padding: 0.85cqw 1.5cqw; border-bottom: 1px solid var(--line); }
+.d-folio .side { padding: 0.8cqw 0.7cqw; border-right: 1px solid var(--line); }
+.d-folio .column { padding: 0.8cqw 0.25cqw; border-right: 1px solid var(--line); }
+.d-folio .column:last-child { border: 0; }
+.d-folio div div { padding: 0 0.7cqw; }
+.d-folio .soft { color: var(--soft); }
+.d-folio .on { background: color-mix(in srgb, var(--t-accent) 18%, transparent); }
+
+.strip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; color: var(--dim); font-size: 11.5px; }
+.strip-head strong { color: var(--ink); font-size: 12px; }
+#swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px 6px; }
+.swatch { position: relative; cursor: pointer; font-size: 10px; line-height: 1.3; color: var(--dim); min-width: 0; }
+.swatch i { display: block; height: 24px; border: 1px solid var(--border-hi); margin-bottom: 3px; }
+.swatch span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.swatch input { position: absolute; left: 0; top: 0; width: 100%; height: 24px; opacity: 0; cursor: pointer; }
+.swatch:hover i, .swatch input:focus-visible + i { outline: 2px solid var(--ink); }
+.swatch.bad span { color: var(--bad); font-weight: 700; }
+.swatch.bad span::before { content: "⚠ "; }
+.locked .swatch input, .locked .wall button { pointer-events: none; }
+.locked .wall button { opacity: 0.55; }
+
+.walls { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.wall { position: relative; flex: 0 0 144px; }
+.wall img { display: block; width: 144px; height: 81px; object-fit: cover; background: var(--surface); border: 2px solid var(--border); cursor: pointer; }
+.wall.on img { border-color: var(--accent); }
+.wall button { position: absolute; bottom: 5px; padding: 1px 6px; font-size: 10.5px; background: var(--surface); color: var(--ink); border: 1px solid var(--border-hi); }
+.wall button:hover { background: var(--accent); color: var(--background); }
+.wall [data-do="first"] { left: 5px; }
+.wall [data-do="drop"], .wall [data-do="pick"] { right: 5px; }
+#problems { border: 1px solid var(--warn); padding: 9px 12px; font-size: 12px; display: flex; gap: 14px; align-items: center; justify-content: space-between; }
+#problems ul { padding-left: 16px; min-width: 0; overflow-wrap: anywhere; }
+#problems button { flex-shrink: 0; padding: 4px 10px; font-size: 11.5px; }
+#stage-toast { position: fixed; z-index: 9; }
+</style>
+</head>
+<body>
+<div id="studio-view">
+  <header id="topbar">
+    <div class="bar-group bar-left">
+      <select id="theme-select" aria-label="Theme"></select>
+      <button class="bar-btn key" id="btn-new" title="Make a new theme (N)">+<span class="lbl">New</span></button>
+    </div>
+    <div class="bar-group bar-right">
+      <button class="bar-btn key candy" id="btn-apply" title="Switch the desktop to this theme (A)">Apply theme</button>
+      <button class="bar-btn key" id="btn-fullscreen" title="Toggle fullscreen (F)">⛶</button>
+      <button class="bar-btn key quit" id="btn-quit" title="Quit Theme Studio (Q)">×</button>
+    </div>
+  </header>
+
+  <div id="studio-main">
+    <div id="stage">
+      <div id="new-stage" class="hidden">
+        <div class="new-card" id="new-card">
+          <h2>New theme</h2>
+          <p>Describe a look, a mood, a place, or a picture. The colors show up here as soon as the agent picks them, and nothing changes on your desktop until you apply the theme.</p>
+          <div class="idea-chips">
+            <button class="idea-chip key" data-idea="A foggy Nordic harbor at dawn: muted blues and grays with one rust accent">Foggy harbor</button>
+            <button class="idea-chip key" data-idea="A Kyoto tea house at night: dark wood, moss green, and warm paper lanterns">Tea house</button>
+            <button class="idea-chip key" data-idea="A light theme like an old field guide: cream paper, ink, and botanical greens">Field guide</button>
+            <button class="idea-chip key" data-idea="An amber phosphor terminal in a dim 1970s control room">Control room</button>
+            <button class="idea-chip key" data-idea="High desert after sunset: deep plum sky, terracotta, and sage">High desert</button>
+            <button class="idea-chip key" data-idea="A light theme like a Greek island at noon: white walls, sea blue, and bougainvillea">Greek noon</button>
+          </div>
+        </div>
+        <p id="new-wait" class="hidden"><span class="dot busy"></span> Picking the first colors…</p>
+      </div>
+
+      <div id="theme-stage" class="hidden">
+        <div id="desk"></div>
+        <div id="problems" class="hidden"><ul></ul><button class="key" id="btn-fix">Ask agent to fix</button></div>
+        <section>
+          <div class="strip-head"><strong>Colors</strong><span id="colors-hint">Click a color to change it</span></div>
+          <div id="swatches"></div>
+        </section>
+        <section>
+          <div class="strip-head"><strong>Wallpapers</strong><span>Click to preview; the first is shown when the theme is applied</span></div>
+          <div class="walls" id="wallpapers"></div>
+        </section>
+        <section id="candidates-section">
+          <div class="strip-head"><strong>More to pick from</strong></div>
+          <div class="walls" id="candidates"></div>
+        </section>
+      </div>
+      <div id="stage-toast"><span class="dot"></span><span id="toast-text"></span></div>
+    </div>
+
+    <div id="splitter" title="Drag to resize"></div>
+
+    <aside id="sidebar">
+      <div class="side-head">
+        <div class="agent-picker">
+          <span>◆</span>
+          <select id="agent-select" aria-label="Coding agent"></select>
+          <select id="model-select" aria-label="Model"></select>
+          <span id="no-agent-badge" class="no-agent-badge hidden">No models available</span>
+        </div>
+        <div class="side-actions">
+          <button class="chip-btn key stop hidden" id="btn-stop" title="Stop current agent turn">■ Stop</button>
+          <button class="chip-btn key undo" id="btn-undo" disabled title="Undo the last change, the agent's or yours">↶ Undo</button>
+          <button class="chip-btn key" id="btn-reset-chat" title="Start a fresh agent conversation">New chat</button>
+        </div>
+      </div>
+      <div id="chat-log"></div>
+      <div id="composer">
+        <div id="queue-list" class="hidden"></div>
+        <div class="composer-box">
+          <textarea id="prompt-input" rows="1"></textarea>
+          <button id="send-btn" class="key candy">Send ↵</button>
+        </div>
+        <div class="composer-foot"><span class="path" id="composer-path"></span></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  // Bootstrap stays strictly inside this closure (never on window, URL scrubbed immediately).
+  const BOOT = /*BOOTSTRAP*/null;
+  if (!BOOT) return;
+  try { history.replaceState(null, '', '/theme-studio'); } catch {}
+
+  let THEMES = BOOT.themes;
+  const findTheme = slug => THEMES.find(t => t.name === slug) || null;
+  const chip = text => `<button class="quick-prompt" data-quick="${text}">${text}</button>`;
+
+  const studio = {
+    kind: 'theme',
+    find: findTheme,
+    showing: () => true,
+    update,
+    palette: paintFrame,
+    needsModel: 'Theme Studio needs a local or network model, or a cloud coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to make themes.',
+    newHint: 'Describe the look you want…',
+    editHint: 'Warmer, calmer, more contrast, other wallpapers…',
+    sendLabel: 'Send ↵',
+    emptyChat: key => (key === '__new__'
+      ? `<div class="chat-empty"><strong>Make a theme</strong>Say what it should feel like, or start from one of the ideas.</div>`
+      : `<div class="chat-empty"><strong>Change ${esc(findTheme(key)?.title || key)}</strong>Say what should be different, or change the colors and wallpapers yourself.
+          <div class="quick-prompts">${chip('Make it warmer')}${chip('Make it calmer, with less saturated colors')}${chip('Find other wallpapers to pick from')}</div></div>`),
+  };
+
+/*STUDIO_JS*/
+
+  // ---- The studio's own frame, in the desktop's current theme ---------------
+  function paintFrame(palette) {
+    const root = document.documentElement;
+    for (const [key, value] of Object.entries(palette)) if (/^#[0-9a-f]{6}$/i.test(value)) root.style.setProperty(`--${key}`, value);
+    root.dataset.mode = palette.mode;
+  }
+
+  // ---- Stage ----------------------------------------------------------------
+  const ORDER = ['background', 'dark_background', 'darker_background', 'lighter_background', 'selection', 'muted',
+    'foreground', 'dark_foreground', 'light_foreground', 'bright_foreground', 'accent',
+    ...['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'magenta', 'brown'].flatMap(c => [c, `bright_${c}`])];
+  let shownWallpaper = null;    // the one previewed, by what follows its number; else the first
+  let problems = [];
+  let checkTimer = null;
+
+  // A piece of the desktop in one of the theme's colors.
+  const t = (key, text) => `<span style="color:var(--t-${key})">${text}</span>`;
+  const fade = (key, percent, text) => `<span style="color:color-mix(in srgb, var(--t-${key}) ${percent}%, var(--t-background))">${text}</span>`;
+  const b = html => `<b>${html}</b>`;
+  const em = html => `<em>${html}</em>`;
+  const icon = code => `<i>${String.fromCodePoint(code)}</i>`;
+  const lines = (count, line) => Array.from({ length: count }, (_, i) => line(i)).join('\n');
+
+  // Neovim, colored as aether.nvim colors a theme that names no scheme of its own.
+  function nvim() {
+    const fg = text => t('foreground', text);
+    const string = text => t('green', text);
+    const name = text => t('bright_yellow', text);
+    const variable = (key, value) => `${name(key)}${fg('=')}${string('"')}${name('$HOME')}${string(`/${value}"`)}`;
+    const comment = text => em(t('muted', text));
+    const code = [
+      em(t('cyan', '#!/bin/bash')),
+      '',
+      comment('# omarchy:summary=Apply an Omarchy theme'),
+      comment('# omarchy:args=&lt;theme-name&gt;'),
+      comment('# omarchy:examples=omarchy theme set "Tokyo Night"'),
+      '',
+      `${t('bright_magenta', 'if')} ${fade('foreground', 50, '[[')} ${fg('-z')} ${t('bright_blue', '$')}${name('1')} ${fade('foreground', 50, ']]')}${fg(';')} ${t('bright_magenta', 'then')}`,
+      `  ${t('cyan', 'echo')} ${string('"Usage: omarchy-theme-set &lt;theme-name&gt;"')}`,
+      `  ${t('cyan', 'exit')} ${t('orange', '1')}`,
+      t('bright_magenta', 'fi'),
+      '',
+      variable('CURRENT_THEME_PATH', '.local/state/omarchy/current/theme'),
+      variable('NEXT_THEME_PATH', '.local/state/omarchy/current/next-theme'),
+      variable('USER_THEMES_PATH', '.config/omarchy/themes'),
+      '',
+      comment('# Swap the staged theme in, and tell every app about it'),
+      `${b(t('blue', 'apply_theme'))}${fade('foreground', 50, '()')} ${fade('foreground', 50, '{')}`,
+      `  ${b(t('blue', 'mv'))} ${string('"')}${name('$NEXT_THEME_PATH')}${string('"')} ${string('"')}${name('$CURRENT_THEME_PATH')}${string('"')}`,
+      `  ${b(t('blue', 'omarchy-restart-terminal'))}`,
+      fade('foreground', 50, '}'),
+    ];
+    const numbered = code.map((line, i) => `${i ? t('muted', String(i + 1).padStart(4)) : b(t('orange', '   1'))}  ${line}`).join('\n');
+    return `${numbered}<div class="d-status"><span class="mode"> NORMAL </span><span class="branch"> ${icon(0xE725)} quattro </span>${fg('  bin/')}${b(fg('omarchy-theme-set'))}<span style="flex:1"></span>${fg('Top   1:1 ')}<span class="mode"> 21:14 </span></div>`;
+  }
+
+  // btop, colored by default/themed/btop.theme.tpl.
+  function btop() {
+    const fg = text => t('foreground', text);
+    const key = (letter, rest) => `${b(`${t('accent', letter)}${fg(rest)}`)}`;
+    const cap = (style, html) => `<span class="cap" style="${style}">┐${html}┌</span>`;
+    const box = (kind, color, html) => `<div class="d-box ${kind}" style="--box:var(--t-${color})">${html}</div>`;
+    const meter = (used, size, from, to) => lines(size, i => (i < used
+      ? `<span style="color:color-mix(in srgb, var(--t-${to}) ${Math.round((i / size) * 100)}%, var(--t-${from}))">■</span>`
+      : t('selection', '■'))).replaceAll('\n', '');
+    const heat = degrees => t(degrees > 50 ? 'red' : degrees > 40 ? 'yellow' : 'green', `${degrees}°C`);
+    const load = percent => t(percent > 60 ? 'magenta' : percent > 25 ? 'blue' : 'cyan', `${String(percent).padStart(3)}%`);
+    const usage = [14, 16, 28, 17, 71, 9, 15, 38, 23, 23, 11, 20];
+    const warmth = [37, 34, 53, 37, 44, 33, 48, 42, 33, 48, 42, 33];
+    const cores = lines(4, row => [0, 1, 2].map(column => {
+      const i = row * 3 + column;
+      return `${b(fg(`C${row + column * 4}`.padEnd(3)))}${load(usage[i])} ${heat(warmth[i])}`;
+    }).join(t('muted', ' │ ')));
+    const memory = (label, color, dots, size) => `${fg(label.padEnd(6))}${t(color, dots)}${fg(size.padStart(9))}`;
+    const programs = [
+      ['116212', 'quickshell', 'quickshell -n -p', '600M', '7.1'], ['1460', 'Hyprland', 'Hyprland --watchd', '300M', '5.4'],
+      ['113728', 'nvim', 'nvim bin/omarchy-', '61M', '3.0'], ['114737', 'folio', 'folio omarchy', '279M', '3.0'],
+      ['113719', 'foot', 'foot', '22M', '2.5'], ['2799', 'chrome', '/opt/google/chrom', '479M', '1.5'],
+      ['114363', 'btop', 'btop', '34M', '1.0'], ['1620', 'claude', 'claude', '212M', '0.5'],
+      ['1615', 'fcitx5', '/usr/bin/fcitx5', '31M', '0.5'], ['965', 'pipewire', '/usr/bin/pipewire', '18M', '0.5'],
+      ['227', 'systemd', '/usr/lib/systemd', '14M', '0.0'],
+    ];
+    const process = ([pid, program, command, size, cpu], i) => {
+      const shown = 100 - i * 6;
+      return `${fade('foreground', shown, pid.padStart(6))} ${fade('cyan', shown, program.padEnd(10))} ${fade('foreground', shown, command.padEnd(17))} ${fade('cyan', shown, size.padStart(4))} ${fade('foreground', shown, cpu.padStart(5))}`;
+    };
+    return box('cpu', 'magenta', `${cap('left:1cqw', b(`${t('accent', '¹')}${fg('cpu')}`))}${cap('left:5.4cqw', key('m', 'enu'))}${cap('left:9.6cqw', key('p', 'reset *'))}${cap('right:1cqw', b(fg('21:14:52')))
+      }<div class="graph" style="top:3.6cqw">${t('cyan', '⣀⣀⣀⣀⣀⣀⣀⣄⣀⣀⣀⣀')}${t('blue', '⣀⣀⣠⣤⣶⣄⣀⣀')}${t('magenta', '⣠⣾⣷⣄⣀')}${t('blue', '⣀⣀⣀⣀⣀')}\n${t('cyan', '⠉⠉⠉⠉⠉⠉⠉⠋⠉⠉⠉⠉')}${t('blue', '⠉⠉⠙⠛⠿⠋⠉⠉')}${t('magenta', '⠙⢿⡿⠋⠉')}${t('blue', '⠉⠉⠉⠉⠉')}\n\n${t('light_foreground', 'up 00:33:51')}</div>
+<div class="cores">${b(fg('12th Gen i5-12600K'))}${fg('               ')}${b(fg('4.6 GHz'))}\n${b(fg('CPU'))} ${meter(5, 22, 'cyan', 'magenta')} ${load(19)}  ${heat(53)}\n${cores}\n${b(fg('            Load avg:'))}${fg(' 1.57 0.90 0.94')}</div>`)
+      + box('mem', 'green', `${cap('left:1cqw', b(`${t('accent', '²')}${fg('mem')}`))}${b(fg('Total:   31.1 GiB'))}\n${memory('Used', 'green', '⣀⣀⣀', '6.17 GiB')}\n${memory('Avail', 'red', '⣿⣿⣿', '24.9 GiB')}\n${memory('Cache', 'blue', '⣀⣀⣀', '4.91 GiB')}\n${memory('Free', 'magenta', '⣶⣶⣶', '21.3 GiB')
+      }<div class="split">${b(fg('root      829 GiB'))}\n${fg('Used: 46% ')}${meter(4, 8, 'green', 'cyan')}\n${b(fg('swap     38.9 GiB'))}\n${fg('Used:  0% ')}${meter(0, 8, 'green', 'cyan')}</div><span class="cap" style="left:54%">┐${key('d', 'isks')}┌</span>`)
+      + box('proc', 'accent', `${cap('left:1cqw', b(`${t('accent', '⁴')}${fg('proc')}`))}${cap('left:5.8cqw', key('f', 'ilter'))}${cap('right:1cqw', `${t('accent', '←')} ${b(fg('cpu direct'))} ${t('accent', '→')}`)
+      }${b(fg('  Pid: Program:   Command:          MemB  Cpu%'))}\n${programs.map(process).join('\n')}`)
+      + box('net', 'red', `${cap('left:1cqw', b(`${t('accent', '³')}${fg('net')}`))}${cap('right:1cqw', `${t('accent', '←b')} ${b(fg('wlan0'))} ${t('accent', 'n→')}`)
+      }${t('red', '⣀⣀⡀⣀⣸⣀⣀⣰⣆⣀⣀⡀⣀⣀')}\n${t('green', '⠉⠉⠉⠉⠹⠉⠉⠉⠏⠉⠉⠉⠉⠉')}<div class="split" style="border:0">${fg('▼ 6.32 KiB/s')}\n${fg('▼ Total: 266 MiB')}\n${fg('▲ 1.19 KiB/s')}\n${fg('▲ Total: 17 MiB')}</div>`);
+  }
+
+  // eza -lh in foot, in the terminal's colors.
+  function listing() {
+    const dash = text => t('muted', text);
+    const mode = (kind, x) => `${kind}${b(t('yellow', 'r'))}${b(t('red', 'w'))}${x ? b(t('green', 'x')) : dash('-')}${t('yellow', 'r')}${dash('-')}${x ? t('green', 'x') : dash('-')}${t('yellow', 'r')}${dash('-')}${x ? t('green', 'x') : dash('-')}`;
+    const row = (permissions, size, name) => `${permissions} ${size} ${b(t('yellow', 'dhh'))} ${t('blue', '24 Dec 21:14')} ${name}`;
+    const folder = name => row(mode(b(t('blue', 'd')), true), dash('   -'), b(t('blue', `${icon(0xF07B)} ${name}`)));
+    const file = (size, code, name, color = 'foreground') => row(mode(t('foreground', '.')), t('green', size.padStart(4)), t(color, `${icon(code)} ${name}`));
+    const ask = (command = '') => `${b(t('cyan', '❯'))} ${command}`;
+    return [
+      `${b(t('cyan', 'omarchy'))} ${em(t('cyan', 'quattro'))} ${ask(t('foreground', 'ls'))}`,
+      ...['bin', 'config', 'default', 'install', 'manual', 'migrations', 'shell', 'test', 'themes'].map(folder),
+      file('63', 0xE702, '.gitignore'), file('17k', 0xF48A, 'AGENTS.md'), file('1.6k', 0xF1C5, 'icon.png', 'magenta'),
+      file('1.1k', 0xF15C, 'LICENSE'), file('1.6k', 0xF1C5, 'logo.svg', 'magenta'),
+      row(mode(t('foreground', '.')), t('green', '2.9k'), b(`<u>${t('yellow', `${icon(0xF48A)} README.md`)}</u>`)), file('12', 0xF15C, 'version'),
+      '',
+      `${b(t('cyan', 'omarchy'))} ${em(t('cyan', 'quattro'))} ${ask()}${t('bright_foreground', '█')}`,
+    ].join('\n');
+  }
+
+  function folio() {
+    const fg = text => t('foreground', text);
+    const soft = html => `<span class="soft">${html}</span>`;
+    const place = (code, name, on) => (on ? `<div class="on">${t('bright_foreground', `${icon(code)}  ${name}`)}</div>` : `<div>${fg(`${icon(code)}  ${name}`)}</div>`);
+    const folder = (name, on) => `<div${on ? ' class="on"' : ''}>${t('accent', icon(0xF0256))}  ${on ? t('accent', name) : fg(name)}</div>`;
+    const file = name => `<div>${soft(icon(0xF0219))}  ${fg(name)}</div>`;
+    return `<div class="path">${soft('~  /  ')}${b(t('bright_foreground', 'omarchy'))}</div><div class="side"><div class="soft">HOME</div>${
+      place(0xF0219, 'Documents')}${place(0xF01DA, 'Downloads')}${place(0xF075A, 'Music')}${place(0xF024B, 'Omarchy', true)}${place(0xF02E9, 'Pictures')}${place(0xF0567, 'Videos')}${place(0xF0256, 'Work')}<div class="soft">VIEWS</div>${place(0xF0954, 'Recents')}</div>`
+      + `<div class="column">${folder('agents', true)}${file('AGENTS.md')}${folder('applications')}${folder('bin')}${folder('config')}${folder('default')}${folder('icons')}${folder('install')}${file('LICENSE')}${folder('manual')}${folder('migrations')}${file('README.md')}</div><div class="column">${folder('skills')}</div>`;
+  }
+
+  const win = (kind, html) => `<div class="d-win ${kind}">${html}</div>`;
+  $('desk').innerHTML = `<div class="d-bar">
+      <span><i class="logo">\ue900</i>${icon(0xF14FB)}${[2, 3, 4, 5].map(n => `<s>${n}</s>`).join('')}</span>
+      <span>${t('red', icon(0xF06B0))}Sunday 21:14${icon(0xF01E7)}${icon(0xF0163)}</span>
+      <span>${[0xF0141, 0xF06A9, 0xF00AF, 0xF0928, 0xF057E, 0xF0379].map(icon).join('')}</span></div>`
+    + win('d-nvim', nvim()) + win('d-btop', btop()) + win('d-term', listing()) + win('d-folio active', folio());
+
+  // The bar has no background, so the shell picks its text to suit the wallpaper.
+  let barAsked = '';
+  async function paintBar(theme, image, picked) {
+    const asked = JSON.stringify([activeItem, image, picked, theme.drawn.foreground, theme.drawn.background]);
+    if (asked === barAsked) return;
+    barAsked = asked;
+    if (!image) return $('desk').style.removeProperty('--bar-text');
+    const { text } = await api('POST', '/api/theme/bar', { theme: activeItem, name: image.name, picked }).catch(() => ({}));
+    if (!text || asked !== barAsked) return;
+    $('desk').firstElementChild.classList.toggle('mist', text === 'mist');
+    $('desk').style.setProperty('--bar-text', text === 'mist' ? 'var(--t-foreground)' : text);
+  }
+
+  function paintDesk(theme) {
+    // A color this theme lacks is cleared, or the last theme's would stay.
+    for (const key of new Set([...ORDER, ...Object.keys(theme.drawn)])) $('desk').style.setProperty(`--t-${key}`, theme.drawn[key] ?? '');
+  }
+
+  const wallpaperUrl = (image, picked, thumb) =>
+    `/wallpaper?${new URLSearchParams({ theme: activeItem, name: image.name, v: image.v, ...(picked && { picked: 1 }), ...(thumb && { thumb: 1 }) })}`;
+  const baseName = name => name.replace(/^\d+-/, '');
+
+  function renderSwatches(theme) {
+    const keys = Object.keys(theme.colors).filter(key => /^#[0-9a-f]{6}$/i.test(theme.colors[key]));
+    keys.sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
+    const box = $('swatches');
+    // Keep the inputs while the keys are the same: one may have its picker open.
+    if (box.dataset.keys !== keys.join()) {
+      box.dataset.keys = keys.join();
+      box.innerHTML = keys.map(key => `<label class="swatch" title="${key}"><input type="color" data-color="${key}" aria-label="${key}"><i></i><span>${key.replaceAll('_', ' ')}</span></label>`).join('');
+    }
+    for (const input of box.querySelectorAll('input')) {
+      const key = input.dataset.color;
+      input.value = theme.colors[key];
+      input.nextElementSibling.style.background = theme.colors[key];
+      input.parentElement.classList.toggle('bad', problems.some(p => p.startsWith(`${key} `)));
+    }
+  }
+
+  function renderWallpapers(theme) {
+    const shown = [...theme.wallpapers, ...theme.candidates].find(i => baseName(i.name) === shownWallpaper) || theme.wallpapers[0];
+    const picked = Boolean(shown) && theme.wallpapers.some(i => i.name === shown.name);
+    const url = shown ? `url("${wallpaperUrl(shown, picked)}")` : '';
+    if ($('desk').style.backgroundImage !== url) $('desk').style.backgroundImage = url;
+    paintBar(theme, shown, picked);
+    const draw = (images, picked) => images.map((image, i) => `
+      <div class="wall${shown && baseName(image.name) === baseName(shown.name) ? ' on' : ''}" data-name="${esc(image.name)}">
+        <img src="${esc(wallpaperUrl(image, picked, true))}" alt="${esc(baseName(image.name))}" title="${esc(baseName(image.name))}">
+        ${picked ? `${i ? '<button data-do="first">Make first</button>' : ''}<button data-do="drop" title="Take out of the theme">×</button>` : '<button data-do="pick">+ Add</button>'}
+      </div>`).join('');
+    $('wallpapers').innerHTML = draw(theme.wallpapers, true) || '<span class="dim">None yet</span>';
+    $('candidates').innerHTML = draw(theme.candidates, false);
+    $('candidates-section').classList.toggle('hidden', !theme.candidates.length);
+  }
+
+  function renderProblems() {
+    const running = chatOf(activeItem).running;
+    $('problems').classList.toggle('hidden', !problems.length || running);
+    $('problems').firstElementChild.innerHTML = problems.map(p => `<li>${esc(p)}</li>`).join('');
+  }
+
+  // Checking reads every wallpaper, so it waits for a pause, and for the agent.
+  function checkSoon() {
+    clearTimeout(checkTimer);
+    const timer = checkTimer = setTimeout(async () => {
+      const slug = activeItem;
+      if (!findTheme(slug) || chatOf(slug).running) return;
+      const found = await api('POST', '/api/theme/check', { theme: slug }).catch(() => null);
+      if (!found || timer !== checkTimer) return;
+      problems = found.problems;
+      update();
+    }, 500);
+  }
+
+  function update() {
+    const theme = findTheme(activeItem);
+    const running = Boolean(activeItem && chatOf(activeItem).running);
+    $('studio-view').classList.toggle('busy', running);
+    $('theme-select').innerHTML = (theme ? '' : '<option value="__new__">New theme</option>')
+      + THEMES.map(item => `<option value="${esc(item.name)}">${esc(item.title)}</option>`).join('');
+    $('theme-select').value = theme ? activeItem : '__new__';
+    $('btn-apply').disabled = !theme || running || theme.applied;
+    $('btn-apply').textContent = theme?.applied ? '✓ Applied' : 'Apply theme';
+    $('new-stage').classList.toggle('hidden', Boolean(theme));
+    $('new-card').classList.toggle('hidden', running);
+    $('new-wait').classList.toggle('hidden', !running);
+    $('theme-stage').classList.toggle('hidden', !theme);
+    $('theme-stage').classList.toggle('locked', running);
+    $('colors-hint').textContent = running ? 'The agent is working on them' : 'Click a color to change it';
+    $('composer-path').textContent = `~/.config/omarchy/themes/${theme ? activeItem : '<new>'}`;
+    if (theme) {
+      paintDesk(theme);
+      renderSwatches(theme);
+      renderWallpapers(theme);
+      renderProblems();
+    }
+    updateDeck();
+  }
+
+  function openTheme(key) {
+    activeItem = findTheme(key) ? key : '__new__';
+    shownWallpaper = null;
+    problems = [];
+    update();
+    renderChat();
+    checkSoon();
+    $('prompt-input').focus();
+  }
+
+  function handleEvent(ev) {
+    if (ev.type === 'themes') {
+      THEMES = ev.themes;
+      const made = ev.from === '__new__' && ev.added?.[0];
+      if (made) adoptNewChat(made);
+      if (made && activeItem === '__new__') return openTheme(made);
+      if (activeItem !== '__new__' && !findTheme(activeItem)) return openTheme('__new__');
+      update();
+    } else if (ev.type === 'reload') {
+      if (ev.theme === activeItem) checkSoon();
+    } else if (ev.type === 'open') {
+      THEMES = ev.themes;
+      AGENTS = ev.agents;
+      modelsByAgent.clear();
+      populateAgentSelect();
+      applyRequestedTarget(ev.agent, ev.model);
+      if (ev.newTheme || ev.theme) openTheme(ev.newTheme ? '__new__' : ev.theme);
+    } else {
+      handleStudioEvent(ev);
+      if ((ev.type === 'agent:done' || ev.type === 'agent:error') && ev.theme === activeItem) checkSoon();
+    }
+  }
+
+  // ---- Wiring -----------------------------------------------------------------
+  const change = (action, body) => api('POST', `/api/theme/${action}`, { theme: activeItem, ...body }).catch(err => {
+    showToast(err.message);
+    update();
+  });
+
+  async function applyTheme() {
+    if ($('btn-apply').disabled) return;
+    $('btn-apply').disabled = true;
+    $('btn-apply').textContent = 'Applying…';
+    await change('apply');
+  }
+  const toggleFullscreen = () => api('POST', '/api/fullscreen', {}).catch(() => {});
+  const quit = () => api('POST', '/api/quit', {}).catch(() => window.close());
+
+  // The browser's own picker: every step shows on the desktop, the last is saved.
+  $('swatches').addEventListener('input', e => {
+    const { color } = e.target.dataset;
+    $('desk').style.setProperty(`--t-${color}`, e.target.value);
+    e.target.nextElementSibling.style.background = e.target.value;
+  });
+  $('swatches').addEventListener('change', e => change('color', { key: e.target.dataset.color, value: e.target.value }));
+  $('desk').addEventListener('click', () => $('desk').classList.toggle('empty'));
+  $('theme-stage').addEventListener('click', e => {
+    const wall = e.target.closest('.wall');
+    if (!wall) return;
+    const action = e.target.dataset.do;
+    if (!action || action === 'pick') shownWallpaper = baseName(wall.dataset.name);
+    if (action === 'first' || action === 'drop') shownWallpaper = null;
+    if (action) change('wallpaper', { action, name: wall.dataset.name });
+    else update();
+  });
+  $('btn-fix').addEventListener('click', () => sendPrompt(`Fix these problems with the theme:\n${problems.map(p => `- ${p}`).join('\n')}`));
+  $('new-card').addEventListener('click', e => { if (e.target.dataset.idea) sendPrompt(e.target.dataset.idea); });
+  $('theme-select').addEventListener('change', e => openTheme(e.target.value));
+  $('btn-new').addEventListener('click', () => openTheme('__new__'));
+  $('btn-apply').addEventListener('click', applyTheme);
+  $('btn-fullscreen').addEventListener('click', toggleFullscreen);
+  $('btn-quit').addEventListener('click', quit);
+  window.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select')) return;
+    const run = { n: () => openTheme('__new__'), a: applyTheme, f: toggleFullscreen, q: quit }[e.key.toLowerCase()];
+    if (run) { e.preventDefault(); run(); }
+  });
+
+  paintFrame(BOOT.palette);
+  populateAgentSelect();
+  openTheme(BOOT.initialNew ? '__new__' : BOOT.initialItem || (THEMES.find(item => item.applied) || THEMES[0])?.name);
+  connectEvents();
+})();
+</script>
+</body>
+</html>

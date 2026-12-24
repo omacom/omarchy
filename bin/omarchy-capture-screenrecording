@@ -86,7 +86,7 @@ if [[ $STATUS != "true" ]]; then
   [[ -f ~/.config/user-dirs.dirs ]] && source ~/.config/user-dirs.dirs
   OUTPUT_DIR="${OMARCHY_SCREENRECORD_DIR:-${XDG_VIDEOS_DIR:-$HOME/Videos}}"
   if [[ ! -d $OUTPUT_DIR ]]; then
-    omarchy-notification-send -u critical -t 3000 "$(omarchy-i18n capture.noRecordingDir "$OUTPUT_DIR")"
+    omarchy-notification-send -u critical "$(omarchy-i18n capture.noRecordingDir "$OUTPUT_DIR")"
     exit 1
   fi
 fi
@@ -98,7 +98,7 @@ start_webcam_overlay() {
   if [[ -z $WEBCAM_DEVICE ]]; then
     WEBCAM_DEVICE=$(omarchy-capture-webcam-list | sed -n '1s/[[:space:]].*//p')
     if [[ -z $WEBCAM_DEVICE ]]; then
-      omarchy-notification-send -u critical -t 3000 "$(omarchy-i18n capture.noWebcam)"
+      omarchy-notification-send -u critical "$(omarchy-i18n capture.noWebcam)"
       return 1
     fi
   fi
@@ -298,7 +298,7 @@ wf_audio_device() {
 }
 
 wf_audio_unavailable() {
-  omarchy-notification-send -u critical -t 5000 "$(omarchy-i18n capture.recordingWithoutAudio "$1")" "$(omarchy-i18n capture.audioNotAdded "$1")" >/dev/null 2>&1
+  omarchy-notification-send -u critical "$(omarchy-i18n capture.recordingWithoutAudio "$1")" "$(omarchy-i18n capture.audioNotAdded "$1")" >/dev/null 2>&1
 }
 
 wf_audio_cleanup() {
@@ -498,7 +498,7 @@ stop_screenrecording() {
 
   if omarchy-capture-screenrecording-process "${RECORDER[@]}"; then
     omarchy-capture-screenrecording-process "${RECORDER[@]}" --signal KILL
-    omarchy-notification-send -u critical -t 5000 "$(omarchy-i18n capture.recordingError)" "$(omarchy-i18n capture.recordingKilled)"
+    omarchy-notification-send -u critical "$(omarchy-i18n capture.recordingError)" "$(omarchy-i18n capture.recordingKilled)"
   elif [[ ! -f $(cat "$RECORDING_FILE" 2>/dev/null) ]]; then
     # No recording to finalize or show, as when stopping a recorder this script did not start.
     :
@@ -526,7 +526,7 @@ stop_screenrecording() {
     [[ -s $preview ]] && image_args=(--image "$preview")
 
     omarchy-notification-send "$(omarchy-i18n capture.recordingSaved)" "$(recording_details "$filename")" \
-      -t 10000 "${image_args[@]}" \
+      "${image_args[@]}" \
       --action "$(omarchy-i18n capture.recordingOpen)" omaview open \
       --action "$(omarchy-i18n capture.recordingCut)" omacut \
       --with "$filename"
