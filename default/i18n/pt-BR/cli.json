@@ -666,7 +666,6 @@
   "voice.ready": "O Omavoice está pronto",
   "voice.readyBody": "Diga algo legal em %1",
   "voice.replyInterrupted": "Não consegui terminar essa resposta.",
-  "voice.settingUp": "Preparando o Omavoice…",
   "voice.setupFailed": "Não foi possível preparar o Omavoice",
   "voice.speechUnavailable": "Não há modelo de fala para %1.",
   "voice.stopPhrases": "para|pare|chega",

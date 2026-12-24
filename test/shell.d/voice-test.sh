@@ -2982,9 +2982,12 @@ first_bin="$TMP_ROOT/first-bin"
 mkdir -p "$first_bin" "$HOME/.local/state/omarchy/agent-local"
 export FIRST_LOG="$TMP_ROOT/first-log" FIRST_RELEASE="$TMP_ROOT/first-release"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$FIRST_LOG"\n' >"$first_bin/omarchy-notification-send"
+printf '#!/bin/bash\nprintf "osd %%s\\n" "$*" >>"$FIRST_LOG"\n' | tee "$first_bin/omarchy-osd" >"$first_bin/omarchy-shell"
 cat >"$first_bin/omarchy-models" <<'SH'
 #!/bin/bash
 echo "models $*" >>"$FIRST_LOG"
+[[ -z ${FIRST_PROGRESS:-} ]] || printf '%s\n' '{"models":{"stub":{"kind":"voice","unit":"installing","install":{"phase":"downloading","done_bytes":512,"total_bytes":1024}}}}' \
+  >"$HOME/.local/state/omarchy/agent-local/status.json"
 for (( i = 0; i < 200; i++ )); do
   [[ -e $FIRST_RELEASE ]] && exit 0
   sleep 0.05
@@ -3019,7 +3022,7 @@ chmod +x "$first_bin"/omarchy-* "$first_bin"/pw-*
 printf '%s\n' '{"models":{"stub":{"kind":"voice","unit":"installing","install":{"phase":"downloading"}}}}' \
   >"$HOME/.local/state/omarchy/agent-local/status.json"
 first_start() {
-  OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PATH="$first_bin:$PATH" "$ROOT/bin/omarchy-voice" toggle >/dev/null 2>&1
+  FIRST_PROGRESS=1 OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PATH="$first_bin:$PATH" "$ROOT/bin/omarchy-voice" toggle >/dev/null 2>&1
 }
 first_log_has() {
   local i
@@ -3038,6 +3041,7 @@ first_log_has "$(jq -r '."voice.machineUnsupported"' "$ROOT/default/i18n/en/cli.
 : >"$FIRST_LOG"
 first_start && fail "Voice started before its model was installed"
 first_log_has "models use best voice --language en" || fail "the first start did not set up a voice" "$(cat "$FIRST_LOG")"
+first_log_has "osd -i $(printf '\U000f01da') -p 50 -d 8000" || fail "the download's progress was not on the OSD" "$(cat "$FIRST_LOG")"
 first_start && fail "Voice started while its model was still installing"
 # The first installer holds the lock until it's released below, so count launches here instead of waiting for a stray one
 second_launches=$(OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 - <<'PY'
@@ -3054,9 +3058,21 @@ PY
 first_status '"unit":"active","fits":true'
 touch "$FIRST_RELEASE"
 first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
-first_log_has "$first_ready --exec omarchy-voice start" || fail "the finished setup did not offer to start Voice" "$(cat "$FIRST_LOG")"
+first_start_action=$(jq -r '."voice.startAction"' "$ROOT/default/i18n/en/cli.json")
+first_log_has "$first_ready --action $first_start_action omarchy-voice start" && ! grep -Fq -- "--exec" "$FIRST_LOG" ||
+  fail "the finished setup did not offer to start talking" "$(cat "$FIRST_LOG")"
+first_log_has "osd -q osd close" || fail "the download's progress stayed on the OSD" "$(cat "$FIRST_LOG")"
 
-# Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
+# A setup that failed earlier keeps its row, and must not hold the bar at nothing
+failed_percent=$(PYTHONPATH="$ROOT/default/voice" python3 -c '
+from omarchy_voice.voice_setup import download_percent
+print(download_percent({"models": {
+  "old": {"kind": "voice", "unit": "installing", "install": {"phase": "failed"}},
+  "new": {"kind": "voice", "unit": "installing", "install": {"phase": "downloading", "done_bytes": 3, "total_bytes": 4}},
+}}), download_percent({"models": {"old": {"kind": "voice", "unit": "installing", "install": {"phase": "failed"}}}}))')
+[[ $failed_percent == "75 None" ]] || fail "a failed setup's row hid the download's progress" "$failed_percent"
+
+# Without a brain, Voice can't start yet, so it isn't called ready
 : >"$FIRST_LOG"
 mkdir "$TMP_ROOT/first-xdg"
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR='{"ready":false,"speech_ready":true,"brain_ready":false,"voice_model":null}' PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
@@ -3064,17 +3080,12 @@ XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR='{"ready":false,"speech_ready
 grep -Fq -- "$(jq -r '."voice.brainUnavailable"' "$ROOT/default/i18n/en/cli.json")" "$FIRST_LOG" ||
   fail "a missing brain was not named after setup" "$(cat "$FIRST_LOG")"
 ! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready without a brain" "$(cat "$FIRST_LOG")"
-: >"$FIRST_LOG"
-XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 -c \
-  'from omarchy_voice.voice_setup import notify_installing; notify_installing("en", repeat=True)'
-[[ ! -s $FIRST_LOG ]] || fail "a late press covered the finished setup" "$(cat "$FIRST_LOG")"
 
-# Nor when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup
+# Nor when the installed model has to wait for memory, or readiness can't be checked
 : >"$FIRST_LOG"
 first_status '"unit":"inactive","fits":false,"fit_reason":"Needs 2 GiB more memory"'
-mkdir -p "$TMP_ROOT/first-blocked/omarchy-voice-setup-notification"
-XDG_RUNTIME_DIR="$TMP_ROOT/first-blocked" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
-  fail "setup stopped without a notification record"
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+  fail "setting up a voice that waits for memory failed"
 grep -Fq "Needs 2 GiB more memory" "$FIRST_LOG" || fail "a model waiting for memory was not explained" "$(cat "$FIRST_LOG")"
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR=broken PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
   fail "setup failed when readiness could not be checked"

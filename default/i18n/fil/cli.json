@@ -657,7 +657,6 @@
   "voice.ready": "Handa na ang Omavoice",
   "voice.readyBody": "Magsabi ng astig sa %1",
   "voice.replyInterrupted": "Hindi ko natapos ang sagot na iyon.",
-  "voice.settingUp": "Inihahanda ang Omavoice…",
   "voice.setupFailed": "Hindi naihanda ang Omavoice",
   "voice.speechUnavailable": "Walang speech model para sa %1.",
   "voice.stopPhrases": "tigil|huminto|tama na",

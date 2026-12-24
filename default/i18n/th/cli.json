@@ -648,7 +648,6 @@
   "voice.ready": "Omavoice พร้อมแล้ว",
   "voice.readyBody": "ลองพูดอะไรเจ๋ง ๆ ใน %1 ดูสิ",
   "voice.replyInterrupted": "ฉันตอบคำตอบนั้นไม่เสร็จ",
-  "voice.settingUp": "กำลังเตรียม Omavoice ให้พร้อม…",
   "voice.setupFailed": "เตรียม Omavoice ไม่สำเร็จ",
   "voice.speechUnavailable": "ไม่มีโมเดลเสียงพูดสำหรับ %1",
   "voice.stopPhrases": "หยุด",

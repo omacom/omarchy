@@ -666,7 +666,6 @@
   "voice.ready": "Omavoice paruošta",
   "voice.readyBody": "Pasakyk ką nors šaunaus %1",
   "voice.replyInterrupted": "Negalėjau užbaigti šio atsakymo.",
-  "voice.settingUp": "Ruošiama Omavoice…",
   "voice.setupFailed": "Nepavyko paruošti Omavoice",
   "voice.speechUnavailable": "Nėra %1 kalbos modelio.",
   "voice.stopPhrases": "sustok",

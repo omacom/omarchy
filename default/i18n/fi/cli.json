@@ -657,7 +657,6 @@
   "voice.ready": "Omavoice on valmis",
   "voice.readyBody": "Sano jotain siistiä kielellä %1",
   "voice.replyInterrupted": "En saanut tuota vastausta valmiiksi.",
-  "voice.settingUp": "Valmistellaan Omavoicea…",
   "voice.setupFailed": "Omavoicea ei saatu valmiiksi",
   "voice.speechUnavailable": "Kielelle %1 ei ole puhemallia.",
   "voice.stopPhrases": "lopeta",

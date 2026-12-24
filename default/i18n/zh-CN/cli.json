@@ -648,7 +648,6 @@
   "voice.ready": "Omavoice 已就绪",
   "voice.readyBody": "用 %1 说点酷的吧",
   "voice.replyInterrupted": "这条回复没能说完。",
-  "voice.settingUp": "正在准备 Omavoice…",
   "voice.setupFailed": "无法准备 Omavoice",
   "voice.speechUnavailable": "暂无 %1 的语音模型。",
   "voice.stopPhrases": "停|停下|别说了",

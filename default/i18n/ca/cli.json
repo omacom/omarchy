@@ -666,7 +666,6 @@
   "voice.ready": "Omavoice està a punt",
   "voice.readyBody": "Digues alguna cosa xula en %1",
   "voice.replyInterrupted": "No he pogut acabar aquesta resposta.",
-  "voice.settingUp": "Preparant Omavoice…",
   "voice.setupFailed": "No s'ha pogut preparar Omavoice",
   "voice.speechUnavailable": "No hi ha cap model de parla per a %1.",
   "voice.stopPhrases": "atura",

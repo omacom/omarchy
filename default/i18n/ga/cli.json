@@ -684,7 +684,6 @@
   "voice.ready": "Tá Omavoice réidh",
   "voice.readyBody": "Abair rud éigin deas i %1",
   "voice.replyInterrupted": "Níorbh fhéidir liom an freagra sin a chríochnú.",
-  "voice.settingUp": "Tá Omavoice á ullmhú…",
   "voice.setupFailed": "Níorbh fhéidir Omavoice a ullmhú",
   "voice.speechUnavailable": "Níl aon mhúnla cainte ann le haghaidh %1.",
   "voice.stopPhrases": "stad",

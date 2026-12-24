@@ -657,7 +657,6 @@
   "voice.ready": "Omavoice প্রস্তুত",
   "voice.readyBody": "%1-এ দারুণ কিছু বলুন",
   "voice.replyInterrupted": "আমি সেই উত্তরটি শেষ করতে পারিনি।",
-  "voice.settingUp": "Omavoice প্রস্তুত হচ্ছে…",
   "voice.setupFailed": "Omavoice প্রস্তুত করা যায়নি",
   "voice.speechUnavailable": "%1-এর জন্য কোনো স্পিচ মডেল নেই।",
   "voice.stopPhrases": "থামুন",

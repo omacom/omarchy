@@ -657,7 +657,6 @@
   "voice.ready": "Omavoice er tilbúið",
   "voice.readyBody": "Segðu eitthvað flott á %1",
   "voice.replyInterrupted": "Ég náði ekki að ljúka svarinu.",
-  "voice.settingUp": "Undirbý Omavoice…",
   "voice.setupFailed": "Ekki tókst að undirbúa Omavoice",
   "voice.speechUnavailable": "Ekkert tallíkan er tiltækt fyrir %1.",
   "voice.stopPhrases": "stopp",

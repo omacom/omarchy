@@ -657,7 +657,6 @@
   "voice.ready": "Omavoice е готов",
   "voice.readyBody": "Кажете нещо яко на %1",
   "voice.replyInterrupted": "Не успях да довърша този отговор.",
-  "voice.settingUp": "Omavoice се подготвя…",
   "voice.setupFailed": "Omavoice не можа да се подготви",
   "voice.speechUnavailable": "Няма модел за говор за %1.",
   "voice.stopPhrases": "стоп",

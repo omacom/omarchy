@@ -648,7 +648,6 @@
   "voice.ready": "Omavoice の準備ができました",
   "voice.readyBody": "%1 で何かクールなことを言ってみてください",
   "voice.replyInterrupted": "返答を最後まで完了できませんでした。",
-  "voice.settingUp": "Omavoice を準備中…",
   "voice.setupFailed": "Omavoice の準備ができませんでした",
   "voice.speechUnavailable": "%1 の音声モデルがありません。",
   "voice.stopPhrases": "止めて|やめて|ストップ",

@@ -657,7 +657,6 @@
   "voice.ready": "Omavoice تیار ہے",
   "voice.readyBody": "%1 میں کچھ اچھا سا کہیں",
   "voice.replyInterrupted": "میں وہ جواب مکمل نہیں کر سکا۔",
-  "voice.settingUp": "Omavoice تیار کیا جا رہا ہے…",
   "voice.setupFailed": "Omavoice تیار نہیں ہو سکا",
   "voice.speechUnavailable": "%1 کے لیے کوئی اسپیچ ماڈل نہیں ہے۔",
   "voice.stopPhrases": "رکو",

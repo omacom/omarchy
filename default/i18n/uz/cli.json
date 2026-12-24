@@ -657,7 +657,6 @@
   "voice.ready": "Omavoice tayyor",
   "voice.readyBody": "%1 tilida biror zoʻr narsa ayting",
   "voice.replyInterrupted": "Bu javobni tugata olmadim.",
-  "voice.settingUp": "Omavoice tayyorlanmoqda…",
   "voice.setupFailed": "Omavoice tayyor boʻla olmadi",
   "voice.speechUnavailable": "%1 uchun nutq modeli mavjud emas.",
   "voice.stopPhrases": "toʻxta",

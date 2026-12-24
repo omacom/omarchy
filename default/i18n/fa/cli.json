@@ -657,7 +657,6 @@
   "voice.ready": "Omavoice آماده است",
   "voice.readyBody": "یک چیز جالب به %1 بگویید",
   "voice.replyInterrupted": "نتوانستم آن پاسخ را کامل کنم.",
-  "voice.settingUp": "در حال آماده‌سازی Omavoice…",
   "voice.setupFailed": "آماده‌سازی Omavoice انجام نشد",
   "voice.speechUnavailable": "برای %1 مدل گفتاری وجود ندارد.",
   "voice.stopPhrases": "توقف",

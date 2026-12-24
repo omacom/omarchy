@@ -657,7 +657,6 @@
   "voice.ready": "Omavoice hazır",
   "voice.readyBody": "%1 dilinde havalı bir şey söyle",
   "voice.replyInterrupted": "O yanıtı tamamlayamadım.",
-  "voice.settingUp": "Omavoice hazırlanıyor…",
   "voice.setupFailed": "Omavoice hazırlanamadı",
   "voice.speechUnavailable": "%1 için konuşma modeli yok.",
   "voice.stopPhrases": "dur",

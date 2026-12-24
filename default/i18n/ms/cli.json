@@ -648,7 +648,6 @@
   "voice.ready": "Omavoice sudah sedia",
   "voice.readyBody": "Cakap sesuatu yang menarik dalam %1",
   "voice.replyInterrupted": "Saya tidak dapat siapkan jawapan itu.",
-  "voice.settingUp": "Sedang menyediakan Omavoice…",
   "voice.setupFailed": "Tidak dapat menyediakan Omavoice",
   "voice.speechUnavailable": "Tiada model pertuturan untuk %1.",
   "voice.stopPhrases": "berhenti",

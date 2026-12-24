@@ -657,7 +657,6 @@
   "voice.ready": "Omavoice er klar",
   "voice.readyBody": "Si noe kult på %1",
   "voice.replyInterrupted": "Jeg klarte ikke å fullføre svaret.",
-  "voice.settingUp": "Gjør Omavoice klar…",
   "voice.setupFailed": "Kunne ikke gjøre Omavoice klar",
   "voice.speechUnavailable": "Det finnes ingen talemodell for %1.",
   "voice.stopPhrases": "stopp|slutt",

@@ -657,7 +657,6 @@
   "voice.ready": "Omavoice on valmis",
   "voice.readyBody": "Ütle midagi lahedat %1 keeles",
   "voice.replyInterrupted": "Ma ei saanud seda vastust lõpetada.",
-  "voice.settingUp": "Omavoice'i ettevalmistamine…",
   "voice.setupFailed": "Omavoice'i ettevalmistamine ebaõnnestus",
   "voice.speechUnavailable": "%1 jaoks pole kõnemudelit.",
   "voice.stopPhrases": "stopp",

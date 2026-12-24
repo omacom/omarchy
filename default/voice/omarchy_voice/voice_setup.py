@@ -1,7 +1,6 @@
 """Local AI recommendation details and desktop notifications for Voice setup."""
 
 from contextlib import suppress
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -9,7 +8,9 @@ import re
 import runpy
 import shutil
 import subprocess
+import time
 
+from .client import local_ai_state_dir
 from .language import voice_locale, voice_phrase
 
 
@@ -90,44 +91,76 @@ def send_offer(language, recommendation, token):
   ).returncode == 0
 
 
-def replace_setup_notification(summary, body="", *, repeat=False, finished=False, options=(), actions=()):
-  """Every step of a setup updates one notification, however often Super + D is pressed meanwhile.
-
-  `repeat` is such a press: it may come as the setup ends, and must not cover the result."""
-  try:
-    record = Path(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent", "omarchy-voice-setup-notification").open("a+")
-  except OSError:
-    # Setup matters more than keeping to one notification.
-    if not repeat:
-      notify(summary, body, options=options, actions=actions)
-    return
-  with record:
-    fcntl.flock(record, fcntl.LOCK_EX)
-    record.seek(0)
-    last, _, state = record.read().partition(" ")
-    if repeat and state == "finished":
-      return
-    replace = ("-r", last) if last.isascii() and last.isdecimal() else ()
-    sent = notify(summary, body, options=("-p", *options, *replace), actions=actions).stdout.strip()
-    if sent.isascii() and sent.isdecimal():
-      last = sent
-    with suppress(OSError):
-      record.truncate(0)
-      record.write(f"{last} {'finished' if finished else 'running'}")
-      record.flush()
+DOWNLOAD_GLYPH = "\U000f01da"
 
 
-def notify_installing(language, *, repeat=False):
-  try:
-    recommendation = recommended_voice(language)
-  except Exception:
-    # The size is a nicety; setup reports any real problem itself.
-    recommendation = None
-  replace_setup_notification(
-    voice_phrase(language, "voice.settingUp"),
-    describe_download(language, recommendation) if recommendation else "",
-    repeat=repeat, options=("--transient", "-t", "30000"),
+def download_percent(status=None):
+  """How far the voice model download has got, from omarchy-local-ai's status, or None before it starts.
+
+  A failed setup keeps its row, so only one still under way counts."""
+  if status is None:
+    try:
+      status = json.loads((local_ai_state_dir() / "status.json").read_text())
+    except (OSError, ValueError):
+      return None
+  models = status.get("models") if isinstance(status, dict) else None
+  percent = None
+  for entry in (models or {}).values():
+    if not isinstance(entry, dict) or entry.get("kind") != "voice" or entry.get("unit") != "installing":
+      continue
+    install = entry.get("install") or {}
+    done, total = install.get("done_bytes"), install.get("total_bytes")
+    if install.get("phase") == "downloading" and isinstance(done, int) and isinstance(total, int) and total > 0:
+      return min(100, done * 100 // total)
+    if install.get("phase") != "failed":
+      percent = 0
+  return percent
+
+
+def show_progress(percent):
+  """The download runs on the OSD, like a video download: one bar that updates in place."""
+  with suppress(OSError, subprocess.TimeoutExpired):
+    subprocess.run(
+      ["omarchy-osd", "-i", DOWNLOAD_GLYPH, "-p", str(percent), "-d", "8000"],
+      stdin=subprocess.DEVNULL, capture_output=True, timeout=3,
+    )
+
+
+def close_progress():
+  with suppress(OSError, subprocess.TimeoutExpired):
+    subprocess.run(["omarchy-shell", "-q", "osd", "close"], stdin=subprocess.DEVNULL, capture_output=True, timeout=3)
+
+
+def show_current_progress():
+  """Super + D during a setup brings its progress back."""
+  show_progress(download_percent() or 0)
+
+
+def run_with_progress(command, env):
+  """Run setup, redrawing the bar as the download moves, and every few seconds before the OSD hides it."""
+  process = subprocess.Popen(
+    command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
   )
+  status_path = local_ai_state_dir() / "status.json"
+  shown, shown_at, seen, percent = 0, time.monotonic(), None, None
+  show_progress(0)
+  try:
+    while True:
+      try:
+        stdout, stderr = process.communicate(timeout=0.25)
+        break
+      except subprocess.TimeoutExpired:
+        # omarchy-local-ai rewrites its status twice a second while downloading, so read it only when it changed.
+        with suppress(OSError):
+          stamp = status_path.stat().st_mtime_ns
+          if stamp != seen:
+            seen, percent = stamp, download_percent()
+        if (percent or 0) > shown or time.monotonic() - shown_at >= 4:
+          shown, shown_at = max(shown, percent or 0), time.monotonic()
+          show_progress(shown)
+  finally:
+    close_progress()
+  return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
 def blocked_start(language, output):
@@ -150,25 +183,23 @@ def blocked_start(language, output):
 
 def setup_with_notifications(language):
   name = voice_locale(language).get("name", language)
-  notify_installing(language)
   try:
-    result = subprocess.run(
-      ["omarchy-voice", "setup", "best", "voice", "--language", language],
-      stdin=subprocess.DEVNULL, capture_output=True, text=True,
-      env={**os.environ, "OMARCHY_GRAPHICAL_AUTH": "1"},
+    result = run_with_progress(
+      ["omarchy-voice", "setup", "best", "voice", "--language", language], {**os.environ, "OMARCHY_GRAPHICAL_AUTH": "1"},
     )
   except OSError as exc:
     result = subprocess.CompletedProcess([], 1, "", str(exc))
   output = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", "\n".join((result.stdout, result.stderr))).strip().splitlines()
   if result.returncode != 0:
     reason = next((line for line in reversed(output) if line.startswith("Error:")), output[-1] if output else "")
-    replace_setup_notification(voice_phrase(language, "voice.setupFailed"), reason, finished=True, options=("-u", "critical"))
+    notify(voice_phrase(language, "voice.setupFailed"), reason, options=("-u", "critical"))
   elif blocked := blocked_start(language, output):
-    replace_setup_notification(voice_phrase(language, "voice.modelMissing"), blocked, finished=True, options=("--sticky",))
+    notify(voice_phrase(language, "voice.modelMissing"), blocked, options=("--sticky",))
   else:
-    # Setup can succeed while the departing model is still in use.
-    replace_setup_notification(
+    # Setup can succeed while the departing model is still in use. Start talking opens the dialogue, and so does a click on the card.
+    notify(
       voice_phrase(language, "voice.ready"), result.stderr.strip() or voice_phrase(language, "voice.readyBody", name),
-      finished=True, options=("--sticky",), actions=("--exec", "omarchy-voice", "start"),
+      options=("--sticky",),
+      actions=("--action", voice_phrase(language, "voice.startAction"), "omarchy-voice", "start"),
     )
   return result.returncode

@@ -67,7 +67,7 @@ from .language import (
 )
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
-  VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
+  VoiceUnavailable, best_voice, notify, recommended_voice, show_current_progress, send_offer, setup_with_notifications,
 )
 
 SAMPLE_RATE = 16000
@@ -438,7 +438,7 @@ def set_up_first_voice() -> None:
     try:
       fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-      notify_installing(candidate, repeat=True)
+      show_current_progress()
       return
     # The installer inherits the lock, so it's held until the download is done. One started
     # elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself.
