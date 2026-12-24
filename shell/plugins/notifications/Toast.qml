@@ -12,6 +12,7 @@ import "Security.js" as Security
 import "Delivery.js" as Delivery
 import "Store.js" as Store
 import "Icons.js" as Icons
+import "Gesture.js" as Gesture
 
 Item {
   id: card
@@ -45,6 +46,92 @@ Item {
         && localHoverY >= origin.y && localHoverY <= origin.y + item.height
   }
 
+  // ------------------------------------------------------------ closing
+  //
+  // The close button is the ✕ on a square face drawn as a button, backdrop
+  // and border, which appears only while the pointer is in the corner the
+  // face sits in (Gesture.closeZone): the face and a thin band around it out
+  // to the card's edges. A click anywhere there closes the card, so the
+  // button shows exactly where a click would close.
+  readonly property real closeSize: Style.space(28)     // the square the corner is measured from
+  readonly property real closeFaceSize: Style.space(22) // the button drawn in it, a little smaller
+  readonly property real closeSlop: Style.space(6)
+  property bool closePressed: false            // held down in the close corner
+
+  // Judged where the card is going, not where it is drawn on the way: the
+  // deck routes clicks by the cards' places, and a quick second click after a
+  // dismissal is meant for the card sliding into the corner it aimed at.
+  function closeHitAt(deckX, deckY) {
+    if (!place || place.hidden || place.leaving) return false
+    var w = place.width || targetWidth
+    var left = (parent ? parent.width : w) - w
+    // From the mark's centre and the face's size, not the face itself, which
+    // shrinks while it is held down.
+    var centre = closeMark.mapToItem(card, closeMark.width / 2, closeMark.height / 2)
+    var face = { x: centre.x - closeSize / 2, y: centre.y - closeSize / 2, width: closeSize, height: closeSize }
+    var zone = Gesture.closeZone(face, w, closeSlop, LayoutMirroring.enabled)
+    return Gesture.inZone(zone, deckX - left, deckY - Number(place.y || 0))
+  }
+
+  readonly property bool closeHot: hovered && hoverX >= 0 && closeHitAt(hoverX, hoverY)
+
+  // ------------------------------------------------------------ swiping
+  //
+  // Held by the pointer or two fingers, the card goes sideways with the hand
+  // (dragX, from the deck), and only sideways, so it never leaves the deck's
+  // surface to be cut off. It fades as it goes. Let go short of throwing, it
+  // slides home; thrown (toss: the speed it was let go at), it carries on off
+  // the screen edge at that speed, fading out, while the cards below close
+  // the gap.
+  property real dragX: 0
+  property bool following: false
+  property var toss: null                      // { vx } in px/s, once thrown
+
+  // Where it is drawn, off its place: set by the hand, or by the slide home
+  // and the toss, never bound, so each takes over from wherever it is.
+  property real swipeX: 0
+  readonly property real tossOut: width + Style.space(32)
+
+  onFollowingChanged: {
+    if (following) {
+      home.stop()
+      swipeX = dragX
+    } else if (!thrown.running && !toss) {
+      home.restart()
+    }
+  }
+  onDragXChanged: if (following) swipeX = dragX
+  onTossChanged: {
+    if (!toss) {
+      // Its sender updated it on the way out, so it lives again: it comes
+      // back from wherever the throw had got to, as it would from a drag.
+      thrown.stop()
+      if (!following && swipeX !== 0) home.restart()
+      return
+    }
+    home.stop()
+    var plan = Gesture.tossPlan(swipeX, Number(toss.vx || 0), tossOut, Style.duration)
+    thrown.from = swipeX
+    thrown.to = plan.x
+    thrown.duration = plan.duration
+    thrown.restart()
+  }
+
+  NumberAnimation {
+    id: home
+    target: card; property: "swipeX"; to: 0
+    duration: Style.duration(220)
+    easing.type: Easing.Bezier
+    easing.bezierCurve: Style.easeOut
+  }
+
+  // OutQuad rather than Style.easeOut: it starts at twice its average speed,
+  // which Gesture.tossPlan times to the speed the hand let go at, so the card
+  // keeps its momentum instead of jumping ahead of the throw.
+  NumberAnimation { id: thrown; target: card; property: "swipeX"; easing.type: Easing.OutQuad }
+
+  transform: Translate { x: card.swipeX }
+
   // Nothing while it is fresh, then minutes, then the clock time, then
   // "yesterday", then the day.
   function ago() {
@@ -66,8 +153,6 @@ Item {
   readonly property int fade: Style.duration(150)
 
   signal expired()
-  signal activated()
-  signal dismissed()
   signal codeCopied(string code)
   signal actionInvoked(string identifier)
   signal execInvoked(int index)
@@ -138,6 +223,9 @@ Item {
   }
 
   function doDeed(deed) {
+    // A second click where the pointer just closed a card was meant for that
+    // one, not for the button of the card that slid in under it.
+    if (scene && scene.pointerGuarded && scene.pointerGuarded()) return
     var kind = String(deed.kind || "")
     if (kind === "action") { actionInvoked(String(deed.value)); return }
     if (kind === "exec") { execInvoked(Number(deed.value)); return }
@@ -232,7 +320,7 @@ Item {
   y: scene ? scene.at(row.key, "y") : 0
   z: place.z
   scale: scene ? scene.at(row.key, "scale") : 1
-  opacity: place.hidden ? 0 : (scene ? scene.at(row.key, "opacity") : 1)
+  opacity: place.hidden ? 0 : (scene ? scene.at(row.key, "opacity") : 1) * Gesture.fadeFor(swipeX, tossOut)
   transformOrigin: Item.Top
 
   // `visible` is deliberately unbound: anything derived from layout output
@@ -507,32 +595,53 @@ Item {
                 Behavior on opacity { NumberAnimation { duration: card.fade; easing.type: Easing.InOutQuad } }
               }
 
+              // Takes no clicks itself: the deck routes a click in the close
+              // corner here (closeHitAt), even while the card is still
+              // sliding into place. The face is drawn past the slot, over
+              // the card's padding, so the headline does not grow for it.
               Item {
                 id: shut
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 implicitWidth: closeMark.implicitWidth + Style.space(6)
                 implicitHeight: closeMark.implicitHeight
-                enabled: card.hovered
                 opacity: card.hovered ? 1 : 0
                 visible: opacity > 0.01
-                readonly property bool hot: card.pointerOver(shut)
                 Behavior on opacity { NumberAnimation { duration: card.fade; easing.type: Easing.InOutQuad } }
+
+                // Fades in when the pointer reaches the close corner, drawn
+                // as the kit's hovered button (Ui/Button): the theme's
+                // hover-cursor fill and border, the pressed fill while held,
+                // and giving a little then. Faded by opacity rather than
+                // from a transparent fill, so it never passes through a
+                // darker shade on the way.
+                BorderSurface {
+                  id: closeFace
+                  anchors.centerIn: closeMark
+                  width: card.closeFaceSize
+                  height: card.closeFaceSize
+                  radius: Style.cornerRadius > 0 ? Math.min(width / 2, Math.max(Style.space(4), Style.cornerRadius)) : 0
+                  readonly property color ink: Commons.Color.notifications.text
+                  opacity: card.closeHot || card.closePressed ? 1 : 0
+                  visible: opacity > 0.01
+                  color: card.closePressed ? Style.pressedFillFor(ink, Commons.Color.accent)
+                                           : Style.hoverFillFor(ink, Commons.Color.accent)
+                  borderSpec: Border.controlSpec("hover-cursor", ink, Commons.Color.accent)
+                  scale: card.closePressed ? 0.92 : 1
+                  Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
+                  Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
+                  Behavior on scale {
+                    NumberAnimation { duration: Style.duration(160); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+                  }
+                }
 
                 Text {
                   id: closeMark
                   anchors.centerIn: parent
                   textFormat: Text.PlainText
                   text: "✕"
-                  color: shut.hot ? Commons.Color.notifications.text : card.dimColor
+                  color: card.closeHot ? Commons.Color.notifications.text : card.dimColor
                   font.pixelSize: Math.round(Style.font.caption * 1.44)
-                }
-
-                MouseArea {
-                  anchors.fill: parent
-                  anchors.margins: -Style.space(3)
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: card.dismissed()
                 }
               }
             }
@@ -631,20 +740,8 @@ Item {
       }
     }
 
-    // Under the content (z: -1) so buttons get their clicks first; anything
-    // that does not accept a click falls through to here.
-    MouseArea {
-      anchors.fill: parent
-      z: -1
-      // Not hoverEnabled: a card taking hover would starve the deck's region.
-      hoverEnabled: false
-      acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-      cursorShape: Qt.PointingHandCursor
-
-      onClicked: function(mouse) {
-        if (mouse.button === Qt.LeftButton) card.activated()
-        else card.dismissed()
-      }
-    }
+    // A click on the card itself, off its buttons and links, falls through to
+    // the deck, which decides by geometry what it was for: a card that takes
+    // no clicks cannot be the wrong card sliding under a still pointer.
   }
 }
