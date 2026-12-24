@@ -1632,5 +1632,14 @@
   },
   "remove.media.rawmakase": {
     "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Bendlar"
+  },
+  "install.style.cursors": {
+    "label": "Bendlar"
+  },
+  "remove.cursors": {
+    "label": "Bendlar"
   }
 }

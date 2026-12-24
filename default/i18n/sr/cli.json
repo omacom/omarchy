@@ -146,6 +146,8 @@
   "crash.captureEnabled": "Снимање пада омогућено",
   "crash.diagnose": "Кликните за дијагнозу помоћу AI",
   "crash.processCrashed": "Процес се срушио: %1",
+  "cursors.removeExtraTitle": "Уклони додатни скуп курсора",
+  "cursors.repoPlaceholder": "URL git репозиторијума скупа курсора",
   "default.browserSet": "%1 је сада подразумевани прегледач",
   "default.chromeOffer": "Пребацити на Google Chrome?",
   "default.chromeOfferBody": "Бржи је и нови је подразумевани избор у Omarchy, али ћете бити одјављени са свих сајтова.",

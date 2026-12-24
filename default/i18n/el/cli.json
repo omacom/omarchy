@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Η καταγραφή κρασαρίσματος ενεργοποιήθηκε",
   "crash.diagnose": "Κάνε κλικ για διάγνωση με AI",
   "crash.processCrashed": "Η διεργασία κράσαρε: %1",
+  "cursors.removeExtraTitle": "Αφαίρεση επιπλέον σετ δρομέων",
+  "cursors.repoPlaceholder": "URL αποθετηρίου Git για σετ δρομέων",
   "default.browserSet": "Το %1 είναι πλέον ο προεπιλεγμένος περιηγητής",
   "default.chromeOffer": "Αλλαγή σε Google Chrome;",
   "default.chromeOfferBody": "Είναι πιο γρήγορο και η νέα προεπιλογή του Omarchy, αλλά θα αποσυνδεθείς από όλους τους ιστότοπους.",

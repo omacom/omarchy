@@ -1632,5 +1632,14 @@
   },
   "remove.media.rawmakase": {
     "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Vishale"
+  },
+  "install.style.cursors": {
+    "label": "Vishale"
+  },
+  "remove.cursors": {
+    "label": "Vishale"
   }
 }

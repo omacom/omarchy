@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Crashregistratie ingeschakeld",
   "crash.diagnose": "Klik om te diagnosticeren met AI",
   "crash.processCrashed": "Proces gecrasht: %1",
+  "cursors.removeExtraTitle": "Extra cursorset verwijderen",
+  "cursors.repoPlaceholder": "Gitrepository-URL van cursorset",
   "default.browserSet": "%1 is nu de standaardbrowser",
   "default.chromeOffer": "Overschakelen naar Google Chrome?",
   "default.chromeOfferBody": "Chrome is sneller en de nieuwe standaard in Omarchy, maar je wordt bij alle sites uitgelogd.",

@@ -1632,5 +1632,14 @@
   },
   "remove.media.rawmakase": {
     "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Cúrsóirí"
+  },
+  "install.style.cursors": {
+    "label": "Cúrsóirí"
+  },
+  "remove.cursors": {
+    "label": "Cúrsóirí"
   }
 }

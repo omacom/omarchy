@@ -147,6 +147,8 @@
   "crash.captureEnabled": "Отлов сбоев включён",
   "crash.diagnose": "Нажмите для диагностики с ИИ",
   "crash.processCrashed": "Процесс аварийно завершился: %1",
+  "cursors.removeExtraTitle": "Удалить дополнительный набор курсоров",
+  "cursors.repoPlaceholder": "URL Git-репозитория набора курсоров",
   "default.browserSet": "Браузер по умолчанию: %1",
   "default.chromeOffer": "Перейти на Google Chrome?",
   "default.chromeOfferBody": "Он быстрее и теперь используется в Omarchy по умолчанию, но вы выйдете из аккаунтов на всех сайтах.",

@@ -145,6 +145,8 @@
   "crash.captureEnabled": "බිඳවැටීම් ග්‍රහණය සක්‍රිය කළා",
   "crash.diagnose": "AI සමඟ රෝග විනිශ්චය කිරීමට ක්ලික් කරන්න",
   "crash.processCrashed": "ක්‍රියාවලිය බිඳවැටුණි: %1",
+  "cursors.removeExtraTitle": "අමතර කර්සර් කට්ටලය ඉවත් කරන්න",
+  "cursors.repoPlaceholder": "කර්සර් කට්ටලය git ගබඩාවේ URL",
   "default.browserSet": "%1 දැන් පෙරනිමි බ්‍රවුසරයයි",
   "default.chromeOffer": "Google Chrome වෙත මාරු වෙන්නද?",
   "default.chromeOfferBody": "එය වේගවත් වන අතර නව Omarchy පෙරනිමියයි, නමුත් ඔබ සියලුම අඩවිවලින් ඉවත් වනු ඇත.",

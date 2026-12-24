@@ -144,6 +144,8 @@
   "crash.captureEnabled": "เปิดการบันทึกการขัดข้องแล้ว",
   "crash.diagnose": "คลิกเพื่อวินิจฉัยด้วย AI",
   "crash.processCrashed": "โปรเซสขัดข้อง: %1",
+  "cursors.removeExtraTitle": "ลบชุดเคอร์เซอร์เพิ่มเติม",
+  "cursors.repoPlaceholder": "URL คลัง git ของชุดเคอร์เซอร์",
   "default.browserSet": "%1 เป็นเบราว์เซอร์เริ่มต้นแล้ว",
   "default.chromeOffer": "เปลี่ยนไปใช้ Google Chrome ไหม?",
   "default.chromeOfferBody": "เร็วกว่า และเป็นค่าเริ่มต้นใหม่ของ Omarchy แต่คุณจะออกจากระบบทุกเว็บไซต์",

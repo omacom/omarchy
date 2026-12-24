@@ -146,6 +146,8 @@
   "crash.captureEnabled": "Avāriju fiksēšana ieslēgta",
   "crash.diagnose": "Noklikšķini, lai diagnosticētu ar AI",
   "crash.processCrashed": "Process avarēja: %1",
+  "cursors.removeExtraTitle": "Noņemt papildu kursoru komplektu",
+  "cursors.repoPlaceholder": "Kursoru komplekta Git repozitorija URL",
   "default.browserSet": "%1 tagad ir noklusējuma pārlūks",
   "default.chromeOffer": "Pārslēgties uz Google Chrome?",
   "default.chromeOfferBody": "Tas ir ātrāks un ir jaunais Omarchy noklusējums, bet tiksiet atteikts no visām vietnēm.",

@@ -146,6 +146,8 @@
   "crash.captureEnabled": "Snimanje rušenja omogućeno",
   "crash.diagnose": "Kliknite za dijagnostiku s AI-jem",
   "crash.processCrashed": "Proces se srušio: %1",
+  "cursors.removeExtraTitle": "Ukloni dodatni skup kursora",
+  "cursors.repoPlaceholder": "URL git repozitorija skupa kursora",
   "default.browserSet": "%1 je sada zadani preglednik",
   "default.chromeOffer": "Prijeći na Google Chrome?",
   "default.chromeOfferBody": "Brži je i novi je zadani preglednik u Omarchyju, ali bit ćete odjavljeni sa svih web-mjesta.",

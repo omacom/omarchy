@@ -144,6 +144,8 @@
   "crash.captureEnabled": "崩溃捕获已启用",
   "crash.diagnose": "点击用 AI 诊断",
   "crash.processCrashed": "进程已崩溃：%1",
+  "cursors.removeExtraTitle": "移除额外光标集",
+  "cursors.repoPlaceholder": "光标集 git 仓库 URL",
   "default.browserSet": "%1 现在是默认浏览器",
   "default.chromeOffer": "切换到 Google Chrome？",
   "default.chromeOfferBody": "它更快，是 Omarchy 新的默认浏览器，但会退出所有网站的登录。",

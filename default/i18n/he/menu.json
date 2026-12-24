@@ -1632,5 +1632,14 @@
   },
   "remove.media.rawmakase": {
     "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "סמנים"
+  },
+  "install.style.cursors": {
+    "label": "סמנים"
+  },
+  "remove.cursors": {
+    "label": "סמנים"
   }
 }
