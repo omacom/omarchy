@@ -21,6 +21,7 @@ if (( EUID != 0 )); then
     echo "omarchy-apply-app-setup: the installed omarchy package is too old, run omarchy update" >&2
     exit 1
   fi
+  [[ ${1:-} != --check ]] || exit 0
 
   # In a terminal sudo asks, except where polkit would let this session through.
   if [[ -t 0 ]] && ! pkcheck --action-id org.omarchy.apply-app-setup --process $$ &>/dev/null; then

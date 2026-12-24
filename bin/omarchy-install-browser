@@ -48,6 +48,11 @@ setup_firefox_wayland() {
   echo "MOZ_ENABLE_WAYLAND=1" > ~/.config/environment.d/omarchy-firefox-wayland.conf
 }
 
+# Once the package is installed the menu no longer offers to set it up.
+case $1 in
+chromium | chrome | edge | brave | brave-origin | firefox | zen) omarchy-apply-app-setup --check ;;
+esac
+
 case $1 in
 chromium)
   echo "Installing Chromium..."

@@ -135,7 +135,8 @@ for installer in \
 done
 # The helper's root half, run as the user so its as_root goes to the sudo above.
 # Model a fresh install even when this machine already has Firefox or Zen policies.
-sed -e 's|^if (( EUID != 0 )); then|if false; then|' -e '/^export PATH=/d' \
+sed -e 's|^if (( EUID != 0 )); then|if [[ $1 == --check ]]; then|' -e '/^export PATH=/d' \
+  -e 's|^packaged=.*|packaged=${OMARCHY_TEST_SETUP_PATH:-$0}|' \
   -e 's|^export OMARCHY_PATH=.*|export OMARCHY_PATH=$ROOT|' \
   -e '/source .*browser-policy\.sh/a\  browser_policy_firefox_policy_file_ok() { return 1; }' \
   "$ROOT/bin/omarchy-apply-app-setup" >"$mock_bin/omarchy-apply-app-setup"
@@ -278,6 +279,11 @@ pass "Chromium browser installer restores the complete Omarchy setup"
 : >"$install_log"
 : >"$setup_log"
 rm -f "$installed_dir/firefox"
+if OMARCHY_TEST_SETUP_PATH="$test_tmp/missing" OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install firefox >/dev/null 2>&1; then
+  fail "Firefox needs the installed app setup helper"
+fi
+[[ ! -s $install_log ]] || fail "Firefox stops before installing if setup is unavailable"
+pass "Firefox stops before installing if setup is unavailable"
 OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install firefox >/dev/null
 [[ $(<"$install_log") == "pkg:firefox" ]] || fail "Firefox browser installer installs the package"
 [[ $(omarchy-default-browser) == "firefox" ]] || fail "Firefox becomes the default after its full installer succeeds"
