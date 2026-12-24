@@ -204,7 +204,7 @@ real_target, real_find = a11y.Target, hypr.find
 def fake_target(frame, title="Fake"):
   t = object.__new__(real_target)
   t.window = {"address": "0xf", "class": "fake", "title": title, "visible": False, "pid": 1}
-  t.frame, t.frame_index, t.origin, t.complete, t.factor = frame, 0, (0, 0), True, 1.0
+  t.frame, t.frame_index, t.origin, t.complete, t.factor, t.sheets = frame, 0, (0, 0), True, 1.0, {}
   return t
 
 hypr.find = lambda query, *rest: {"address": "0xf"}
@@ -626,6 +626,64 @@ code = Tree("frame", "Sign in", Tree("panel", "Verification code", Tree("entry",
 code_atspi, a11y._atspi = a11y._atspi, FakeAtspi
 assert [e["value"] for _, _, e in a11y._list(fake_target(code), 10, boxes=False)] == ["", "Oslo"]
 a11y._atspi = code_atspi
+
+# Line breaks show as such, whatever the toolkit writes for them, and a long text says that it goes on.
+code_atspi, a11y._atspi = a11y._atspi, FakeAtspi
+written = Tree("frame", "Note", Tree("text", "", text="milk\u2029bread", states=(St.EDITABLE,)), Tree("text", "Long", text="a" * 201, states=(St.EDITABLE,)),
+               Tree("combo box", "", Tree("text", "", text="", states=(St.EDITABLE,)), Tree("combo box", "Find what")))
+rows = [e for _, _, e in a11y._list(fake_target(written), 10, boxes=False)]
+assert rows[0]["value"] == "milk\nbread" and "cut" not in rows[0] and rows[1]["cut"], rows
+assert [e["name"] for e in rows if e["role"] == "text"] == ["", "Long", "Find what"], rows
+a11y._atspi = code_atspi
+
+# A sheet is read by the cells in view, not the first 500 of its first row, and emptying one never selects them all.
+class Sheet(Tree):
+  def __init__(self, filled):
+    super().__init__("table", "Sheet1")
+    self.cells = {(r, c): Tree("table cell", f"{'ABCDEF'[c]}{r + 1}", text=filled.get((r, c), ""), states=(St.EDITABLE, St.FOCUSED) if (r, c) == (0, 0) else (St.EDITABLE,))
+                  for r in range(9) for c in range(6)}
+    for (r, c), cell in self.cells.items():
+      cell.parent, cell.get_index_in_parent = self, lambda r=r, c=c: r * 1000 + c
+  def get_child_count(self): return 1000 * 1000
+  def get_child_at_index(self, i): return self.cells.get(divmod(i, 1000))
+class SheetAtspi(FakeAtspi):
+  CoordType = type("CoordType", (), {"WINDOW": 1})
+  Table = type("Table", (), {"get_n_columns": staticmethod(lambda table: 1000)})
+  Component = type("Component", (), {
+    "get_extents": staticmethod(lambda node, _: type("Box", (), {"x": 0, "y": 0, "width": 600, "height": 90})),
+    "get_accessible_at_point": staticmethod(lambda table, x, y, _: table.cells.get((y // 10, x // 100)))})
+sheet_atspi, a11y._atspi = a11y._atspi, SheetAtspi
+sheet = fake_target(Tree("frame", "Budget", Sheet({(0, 0): "Item", (0, 1): "Cost", (1, 0): "Rent", (1, 1): "900"})))
+assert [e["name"] for _, _, e in a11y._list(sheet, 100, boxes=False)] == ["A1", "B1", "C1", "A2", "B2", "C2", "A3", "B3", "C3"]
+assert sheet.complete and sheet.sheets == {(0,): 1000}, sheet.sheets
+cell, typed = sheet.frame.children[0].cells[0, 0], []
+class Quiet:
+  def __init__(self, *_): pass
+  def __enter__(self): return self
+  def __exit__(self, *_): pass
+  def until(self, *_): return True
+# Its editor has focus while a cell is typed in, and Return goes nowhere else.
+editor = Tree("paragraph", "", text="", states=(St.FOCUSED, St.EDITABLE))
+sheet.frame.children.append(editor)
+def type_in(combos, text, *_, ready=None, **__):
+  if text:
+    editor.text = text + "0"  # with an ending the app suggests
+  ready()
+  typed.append((combos, text))
+with patch.object(a11y, "Changes", Quiet), patch.object(hypr, "focus"), patch.object(hypr, "active_address", return_value=sheet.window["address"]), \
+     patch.object(keyboard, "send", side_effect=type_in):
+  shown_sheet = {**sheet.window, "visible": True, "workspace": 1}
+  sheet.window = shown_sheet
+  a11y._fill_with_keys(sheet, cell, {"name": "A1", "role": "table cell"}, "")
+  a11y._fill_with_keys(sheet, cell, {"name": "A1", "role": "table cell"}, "400")
+assert typed == [(["Delete"], None), ([], "400"), (["Delete", "Return"], None)], typed
+editor.text = "something else"
+with patch.object(a11y.time, "sleep"):
+  assert not a11y._editing(sheet, "400"), "another field with focus gets no Return"
+# A long table that is no spreadsheet keeps its rows, and a cell in it is filled as any field is.
+long = Tree("table", "Orders", *(Tree("table row", f"Order {i}") for i in range(600)))
+assert not a11y._is_sheet(long, "table") and not a11y._in_sheet(Tree("table cell", "A1", states=(St.EDITABLE,)), "table cell")
+a11y._atspi = sheet_atspi
 
 # Enter in a field asks when a Send button stands right beside it, however shallow the window's tree.
 chat = Tree("frame", "Chat", Tree("panel", "", Tree("entry", "Message", text="hi", states=(St.FOCUSED, St.EDITABLE)), Tree("push button", "Send")))

@@ -21,7 +21,7 @@ def control(e: dict, boxes: bool = False, row: bool = True) -> str:
   parts = [str(e["n"])] if "n" in e else []
   parts += [e["role"], _q(e["name"])]
   if "value" in e:
-    parts.append(f"= {_q(e['value'])}")
+    parts.append(f"= {_q(e['value'])}" + (" and more" if e.get("cut") else ""))
   label = next((part for part in str(e.get("row", "")).split("|") if any(ch.isalnum() for ch in part)), "")
   if row and label:
     parts.append(f"in {_q(label)}")

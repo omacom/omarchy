@@ -27,6 +27,8 @@ SELECTABLE = {"list item", "table cell", "tree item", "page tab"}
 PREFERRED_ACTIONS = ("click", "press", "activate", "toggle", "check", "uncheck", "jump", "open", "select", "expand", "collapse")
 MAX_NODES = 6000
 MAX_SECONDS = 6.0
+# What LibreOffice gives a number to, though it says nothing that the states do not.
+UNVALUED = {"button", "push button", "toggle button", "menu", "menu item", "check menu item", "radio menu item"}
 # Pressing these at their center sets them to whatever value sits there.
 POSITIONAL = {"slider", "scroll bar", "spin button", "dial"}
 # Rows and tabs a control sits in, named in its reference so a list that shifted cannot redirect a press.
@@ -107,11 +109,12 @@ def _now_says(pid, frame) -> list:
   for node in _settling.texts.get(pid, ()):
     role = _safe(node.get_role_name) or ""
     states = _safe(_fresh(node).get_state_set)
-    if (role not in LABEL_ROLES or not _within(node, frame)
+    if (role not in LABEL_ROLES and role != "table cell" or not _within(node, frame)
         or states is None or states.contains(editable) or not states.contains(atspi().StateType.SHOWING)):
       continue
     text = (_text(node) if "Text" in _interfaces(node) else "") or _label(node)
-    if text and text not in said:
+    # A cell that holds more than text has a placeholder for each part, and those speak for themselves.
+    if text and text not in said and not (role == "table cell" and "\ufffc" in text):
       said.append(text)
   return said[:8]
 
@@ -244,6 +247,7 @@ class Target:
     self.frame_width = origin.width if origin is not None else 0
     self.factor = self.scale if self._scaled(self.frame_width, window["width"]) else 1.0
     self.pages = {}  # page node -> its own factor
+    self.sheets = {}  # each sheet's place, and how many columns it has
     self.complete = True
 
   def _scaled(self, measured: float, logical: float) -> bool:
@@ -305,10 +309,15 @@ class Target:
       if trails and path and role in ROW_ROLES:
         trail = trail + (f"{role}:{_row_label(node)}",)
       count = _safe(node.get_child_count, 0) or 0
+      wanted = range(count)
       if count > 500:
-        self.complete, count = False, 500
+        cells = _sheet_cells(node, deadline) if _is_sheet(node, role) else None
+        if cells is None:
+          self.complete, wanted = False, range(500)
+        else:
+          wanted, self.sheets[path] = cells
       children = []
-      for i in range(count):
+      for i in wanted:
         child = _safe(lambda: node.get_child_at_index(i))
         if child is not None:
           children.append((path + (i,), child, trail))
@@ -328,8 +337,58 @@ class Target:
     return node, list(trail)
 
 
+def _is_sheet(node, role: str) -> bool:
+  """Whether this is a spreadsheet, which counts every cell it could ever hold, and not a long table of rows."""
+  return role == "table" and (_safe(node.get_child_count, 0) or 0) >= 1_000_000
+
+
+def _sheet_cells(table, deadline: float):
+  """Which children of a sheet to read, and how many columns it has: a sheet counts every cell it could ever hold, so
+  only those in view, and of the empty ones no more than a row and a column past what is filled in."""
+  at = atspi()
+  columns = _safe(lambda: at.Table.get_n_columns(table)) or 0
+  box = _safe(lambda: at.Component.get_extents(table, at.CoordType.WINDOW))
+  if columns < 1 or box is None:
+    return None
+  corners = []
+  for x, y in ((box.x + 3, box.y + 3), (box.x + box.width - 3, box.y + box.height - 3)):
+    cell = _safe(lambda: at.Component.get_accessible_at_point(table, x, y, at.CoordType.WINDOW))
+    index = _safe(cell.get_index_in_parent) if cell is not None else None
+    if index is None or index < 0:
+      return None
+    corners.append(divmod(index, columns))
+  (top, left), (bottom, right) = corners
+  if bottom < top or right < left or (bottom - top + 1) * (right - left + 1) > MAX_NODES // 2:
+    return None
+  last_row, last_column, focused = top, left, None
+  for row in range(top, bottom + 1):
+    if time.monotonic() >= deadline:
+      return None
+    for column in range(left, right + 1):
+      cell = _safe(lambda: table.get_child_at_index(row * columns + column))
+      if cell is None:
+        continue
+      if _safe(lambda: at.Text.get_character_count(cell), 0):
+        last_row, last_column = max(last_row, row), max(last_column, column)
+      states = _safe(cell.get_state_set)
+      if states is not None and states.contains(at.StateType.FOCUSED):
+        focused = row * columns + column
+  cells = [row * columns + column for row in range(top, min(last_row + 1, bottom) + 1)
+           for column in range(left, min(last_column + 1, right) + 1)]
+  return cells + ([focused] if focused is not None and focused not in cells else []), columns
+
+
 def _label(node) -> str:
-  return (_safe(node.get_name) or "").strip() or (_safe(node.get_description) or "").strip()
+  own = (_safe(node.get_name) or "").strip() or (_safe(node.get_description) or "").strip()
+  if own or _safe(node.get_role_name) not in ("text", "entry"):
+    return own
+  # The field of a box that also offers choices: GTK 3 names the list beside it instead.
+  box = _safe(node.get_parent)
+  if box is None or _safe(box.get_role_name) != "combo box":
+    return ""
+  beside = (_safe(lambda: box.get_child_at_index(i)) for i in range(min(_safe(box.get_child_count, 0) or 0, 4)))
+  return next((name for part in (box, *beside) if part is not None and part != node
+               if (name := (_safe(part.get_name) or "").strip() or (_safe(part.get_description) or "").strip())), "")
 
 
 def _row_label(node) -> str:
@@ -366,7 +425,12 @@ def _interfaces(node) -> set:
 def _text(node, limit: int = 200) -> str:
   Atspi = atspi()
   count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
-  return (_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit)), "") or "").strip()
+  return _lined(_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit)), "") or "").strip()
+
+
+def _lined(text: str) -> str:
+  """Text with its line breaks as such: Qt has separators of its own for them, which a model takes for spaces."""
+  return text.replace("\u2029", "\n").replace("\u2028", "\n")
 
 
 def _describe(target: Target, node, role: str, n: int | None = None, boxes: bool = True):
@@ -381,9 +445,13 @@ def _describe(target: Target, node, role: str, n: int | None = None, boxes: bool
     element["value"] = ""
   elif "Text" in interfaces and (role in TEXT_ROLES or has(Atspi.StateType.EDITABLE)):
     element["value"] = _text(node)
+    if (_safe(lambda: Atspi.Text.get_character_count(node), 0) or 0) > 200:
+      element["cut"] = True
+    if role in ("text", "entry") and (box := _safe(node.get_parent)) is not None and _safe(box.get_role_name) == "combo box":
+      element["boxed"] = True
   elif role == "combo box" and (chosen := _chosen(node)):
     element["value"] = chosen
-  elif "Value" in interfaces:
+  elif "Value" in interfaces and role not in UNVALUED:
     element["value"] = _safe(lambda: Atspi.Value.get_current_value(node))
   flags = [label for label, state in (
     ("focused", Atspi.StateType.FOCUSED), ("checked", Atspi.StateType.CHECKED),
@@ -660,7 +728,7 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
   """Keep the listing for the window and as the one a bare number refers to. A partial listing (filtered,
   cut short) is merged into what was saved, since it says nothing about the controls it left out."""
   entries = [{"n": e["n"], "path": list(p), "trail": list(t), "role": e["role"], "name": e["name"],
-              "value": e.get("value"), "states": e.get("states", [])} for p, t, e in found]
+              "value": e.get("value"), "states": e.get("states", []), **{k: True for k in ("cut", "boxed") if e.get(k)}} for p, t, e in found]
   if not whole:
     # Keep what this listing left out, but not an old number at a place a control shown now holds.
     shown, places = {e["n"] for e in entries}, {tuple(e["path"]) for e in entries}
@@ -1155,6 +1223,11 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     reads = _value(node)
     if reads.rstrip() != text.rstrip():  # fields may trim trailing spaces or keep a final newline
       shown = reads if len(reads) <= 200 else reads[:200] + "…"
+      if _in_sheet(node, node_role) and reads and (text.startswith("=") or reads != before.get("value") and (
+          re.search(r"\d", text) or reads.casefold() == text.casefold())):
+        # A sheet shows a formula's result, or a number or date in its own way.
+        still = "still shows" if reads == before.get("value") else "shows"
+        return {"filled": filled, "via": via, "_acted_on": target.window, "note": f'"{before["name"]}" {still} "{shown}" for what was entered'}
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
     if enter and target.window.get("workspace") == hypr.AGENT_WORKSPACE:
       # Return is addressed to the agent's window, shown or not, so it lands in the field only if the field
@@ -1270,7 +1343,7 @@ def _focused(node) -> bool:
 def _value(node) -> str:
   Atspi = atspi()
   count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
-  return _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
+  return _lined(_safe(lambda: Atspi.Text.get_text(node, 0, count), "") or "")
 
 
 def _fill_with_keys(target: Target, node, element: dict, text: str, guard=None) -> None:
@@ -1307,11 +1380,47 @@ def _fill_with_keys(target: Target, node, element: dict, text: str, guard=None) 
         or hypr.active_address() != target.window["address"]):
       raise ComputerError(f'"{name}" no longer accepts typing, so typing stopped')
 
+  if _in_sheet(node, role):
+    # ctrl+a is the whole sheet here. Typing replaces the cell, Delete drops an ending the app suggested, and only
+    # Return puts it in. Both go to the cell's own editor, which has focus while it is typed in and holds the text.
+    def still_here():
+      if guard is not None:
+        guard()
+      if not _editing(target, text) or hypr.active_address() != target.window["address"]:
+        raise ComputerError(f'"{name}" is no longer being typed in, so its text was not entered. Look at the window before going on')
+    with Changes(atspi(), node, "object:text-changed") as edits:
+      if text:
+        keyboard.send([], text, target.window, ready=ready)
+        time.sleep(0.05)
+        keyboard.send(["Delete", "Return"], None, target.window, ready=still_here)
+      else:
+        keyboard.send(["Delete"], None, target.window, ready=ready)
+      edits.until(lambda: _value(node).rstrip() == text.rstrip(), 0.4)
+    return
+
   combos = ["ctrl+a"] if text else ["ctrl+a", "BackSpace"]
   with Changes(atspi(), node, "object:text-changed") as edits:
     keyboard.send(combos, text or None, target.window, ready=ready, recheck=32)
     if "Text" in _interfaces(node):
       edits.until(lambda: _value(node).rstrip() == text.rstrip(), 0.3)
+
+
+def _in_sheet(node, role: str) -> bool:
+  if role != "table cell":
+    return False
+  table = _safe(node.get_parent)
+  return table is not None and _is_sheet(table, _safe(table.get_role_name) or "")
+
+
+def _editing(target: Target, text: str) -> bool:
+  """Whether what has focus in the window is an editor that holds this text, and maybe an ending the app suggests."""
+  start = " ".join(text.split()).casefold()
+  for _ in range(5):
+    for _, node, role in target.walk():
+      if role not in ("table", "table cell") and _focused(node) and " ".join(_value(node).split()).casefold().startswith(start):
+        return True
+    time.sleep(0.03)
+  return False
 
 
 def _after(target: Target, node, role: str, before: dict) -> dict:
@@ -1472,7 +1581,7 @@ def read(window: str | None = None, limit: int = 20000, *, own: bool = False) ->
     hypr.may_act(found_window)
   target = Target(found_window)
   Atspi = atspi()
-  lines, total, hidden = [], 0, []
+  lines, total, hidden, row = [], 0, [], None
   for path, node, role in target.walk():
     if any(path[: len(h)] == h for h in hidden):
       continue
@@ -1484,16 +1593,22 @@ def read(window: str | None = None, limit: int = 20000, *, own: bool = False) ->
       count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
     if count:
       text = (_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit - total)), "") or "").strip()
-    elif role in LABEL_ROLES:
+    elif role in LABEL_ROLES or role == "list item" and not _safe(node.get_child_count, 0):
       # Qt Quick and some GTK labels carry their text only as the accessible name.
       text = (_safe(node.get_name) or "").strip()[: limit - total]
     else:
       continue
     # A container's text repeats its children's, which appear as U+FFFC placeholders; keep the leaves.
-    text = text.replace("￼", "").strip()
+    text = _lined(text).replace("￼", "").strip()
     if not text or (lines and text == lines[-1]):
       continue
-    lines.append(text)
+    before, row = row, (path[:-1], path[-1] // target.sheets[path[:-1]]) if path and path[:-1] in target.sheets else None
+    if row is not None:
+      text = f"{_label(node)}: {text}"  # a sheet's rows a line each, or nothing says which cells go together
+    if row is not None and row == before:
+      lines[-1] += " | " + text
+    else:
+      lines.append(text)
     total += len(text) + 1
     if total >= limit:
       break
