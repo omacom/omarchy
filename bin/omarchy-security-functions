@@ -82,15 +82,3 @@ omarchy_security_assert_root_directory() {
   read -r owner actual_mode < <(/usr/bin/stat -Lc '%u %a' -- "$path") || return 1
   [[ $owner == "0" && $actual_mode == "$expected_mode" ]]
 }
-
-omarchy_security_prepare_private_root_directory() {
-  local path=$1 parent=$2
-
-  omarchy_security_assert_root_directory "$parent" 755 || return 1
-  if [[ -e $path || -L $path ]]; then
-    omarchy_security_assert_root_directory "$path" 700
-  else
-    /usr/bin/install -d -o root -g root -m 0700 -- "$path" || return 1
-    omarchy_security_assert_root_directory "$path" 700
-  fi
-}
