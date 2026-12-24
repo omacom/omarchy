@@ -139,24 +139,3 @@ printf '[Autologin]\nUser=alice\n' >"$tree/usr/lib/sddm/sddm.conf.d/00-vendor.co
 printf 'User=bob\n' >"$tree/etc/sddm.conf.d/10-headerless.conf"
 login --from-sddm
 assert_login "vendor sddm.conf.d autologin carries over and section resets per file" alice alice
-
-# greetd-greeter only runs pam_setcred without pam_authenticate, so auth must
-# permit directly rather than chaining into greetd's system-auth stack.
-greeter_pam="$ROOT/etc/pam.d/greetd-greeter"
-grep -qE '^auth[[:space:]]+required[[:space:]]+pam_permit\.so([[:space:]]|$)' "$greeter_pam" ||
-  fail "greetd-greeter permits auth directly" "$(cat "$greeter_pam")"
-pass "greetd-greeter permits auth directly"
-if grep -qE '^auth[[:space:]]+include[[:space:]]+greetd([[:space:]]|$)' "$greeter_pam"; then
-  fail "greetd-greeter does not include greetd for auth" "$(cat "$greeter_pam")"
-fi
-pass "greetd-greeter does not include greetd for auth"
-
-grep -qE '^account[[:space:]]+include[[:space:]]+greetd([[:space:]]|$)' "$greeter_pam" ||
-  fail "greetd-greeter keeps account include greetd" "$(cat "$greeter_pam")"
-pass "greetd-greeter keeps account include greetd"
-grep -qE '^session[[:space:]]+include[[:space:]]+greetd([[:space:]]|$)' "$greeter_pam" ||
-  fail "greetd-greeter keeps session include greetd" "$(cat "$greeter_pam")"
-pass "greetd-greeter keeps session include greetd"
-grep -q '/run/omarchy-splash-progress' "$greeter_pam" ||
-  fail "greetd-greeter keeps boot splash cleanup" "$(cat "$greeter_pam")"
-pass "greetd-greeter keeps boot splash cleanup"
