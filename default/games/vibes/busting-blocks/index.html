@@ -198,7 +198,7 @@
           <button id="fresh">New round</button>
           <p>Space to play · ? for keys</p>
           <p>1–8 to change theme</p>
-          <p>M music · F effects</p>
+          <p>M music · E effects</p>
         </div>
       </div>
 
@@ -206,7 +206,7 @@
         <div>
           <h1>PAUSED</h1>
           <p>Press <span class="key">Esc</span> to resume</p>
-          <p>R for a fresh round · ? for controls</p>
+          <p>N for a fresh round · ? for controls</p>
           <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
         </div>
       </div>
@@ -257,7 +257,7 @@
               <td>Pause, resume, back to all games</td>
             </tr>
             <tr>
-              <td class="key">M / F</td>
+              <td class="key">M / E</td>
               <td>Toggle music / effects</td>
             </tr>
             <tr>
@@ -388,7 +388,7 @@
         pause: ['Escape', 'p'],
         leave: ['q'],
         music: ['m'],
-        effects: ['f'],
+        effects: ['e'],
         help: ['/', '?'],
       };
       const keyBinding = (event) => {
@@ -402,7 +402,11 @@
       const isHeld = (action) => [..._held.values()].some((key) => ACTIONS[action].includes(key));
       const wasPressed = (action) => ACTIONS[action].some((key) => (_inStep ? _stepPressed : _pressed).has(key));
       addEventListener('keydown', (event) => {
-        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.target instanceof HTMLButtonElement && ACTIONS.action.includes(event.code)) {
+          _unlockSound();
+          return;
+        }
         const key = (event.repeat && _held.get(event.code)) || keyBinding(event);
         if (Object.values(ACTIONS).flat().includes(key)) event.preventDefault();
         if (!event.repeat) {
@@ -914,21 +918,16 @@
         $('prev').onclick = () => select(theme - 1);
         $('next').onclick = () => select(theme + 1);
         addEventListener('keydown', (e) => {
-          if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+          if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
           if (e.key.toLowerCase() === 'g') {
             autoCycle = !autoCycle;
             dirty = true;
           }
           if (e.key === '[' || e.key === ']' || e.key.toLowerCase() === 't') select(theme + (e.key === '[' ? -1 : 1));
           if (/^[1-8]$/.test(e.key)) select(+e.key - 1);
-          if (state === 'paused' && e.key.toLowerCase() === 'r') $('fresh').click();
+          if (state === 'paused' && e.key.toLowerCase() === 'n') $('fresh').click();
         });
-        addEventListener('blur', () => {
-          if (state === 'playing') {
-            save();
-            show('paused');
-          }
-        });
+        addEventListener('blur', pauseOnBlur);
         addEventListener('pagehide', save);
       }
       function box(x, y, w, h, color, r = 0, border = null, lw = 2) {
@@ -1166,7 +1165,16 @@
         _clock = new THREE.Clock();
       let _accumulator = 0;
 
+      function pauseOnBlur() {
+        if (state !== 'playing') return;
+        save();
+        show('paused');
+      }
+
       function frame() {
+        // Studio intercepts blur when focus moves from the game to its prompt.
+        if (window.parent !== window && !document.hasFocus()) pauseOnBlur();
+
         const dt = Math.min(_clock.getDelta(), 0.1); // a hidden window must not leap ahead
 
         if (wasPressed('music')) toggleAudio(true);
