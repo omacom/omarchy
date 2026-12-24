@@ -111,6 +111,15 @@ per local coding model added.
   OpenRouter without a management key add up the costs pi and opencode wrote
   beside each reply on this machine, and mark the amount ≈ as an estimate.
   A section with a balance shows the balance alone, without the spend.
+
+### Credit expiry
+
+Prepaid credit that lapses is shown the same way for every agent: the `󰋽` mark beside the name, with the time left on hover. A record says when in `balance.expiring`, one entry per batch of credit, and the panel drops dates that have passed. Leave `amount` out when the whole balance lapses at once. Don't write expiry dates into `limits` or `usageStatusText`.
+
+```json
+"balance": { "remaining": 54.97, "currency": "USD", "expiring": [{ "amount": 4.97, "expiresAt": "2027-03-31T00:00:00Z" }] }
+```
+
 - **Make something cool** — starter prompts (a new theme, plugin, app, or game),
   two across, that start the default agent on the task through `omarchy agent make`.
 - **Adding a subscription** — the + in the hero's corner swaps the page for
