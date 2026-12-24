@@ -120,8 +120,13 @@ Item {
   }
 
   function requestSessionLock() {
-    if (!lockRequested || sessionLock.locked || sessionLock.secure) return
-    if (sessionLockStabilizeTimer.running) return
+    if (!lockRequested || sessionLock.locked || sessionLockStabilizeTimer.running) return
+
+    // Another plugin's lock can make secure true without signalling us when it releases.
+    if (sessionLock.secure) {
+      sessionLockStabilizeTimer.start()
+      return
+    }
 
     // Lock even with no screen: the compositor secures the session without a
     // surface and one is made when an output arrives, but suspend won't wait.
