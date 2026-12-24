@@ -573,5 +573,6 @@
   "update.hardware.wifi": {"icon":"󱚾","label":"Wi-Fi","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-wifi"},
   "update.hardware.bluetooth": {"icon":"󰂯","label":"Bluetooth","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-bluetooth"},
   "update.hardware.trackpad": {"icon":"󰟸","label":"Trackpad","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-trackpad"},
+  "update.hardware.npu": {"icon":"","label":"NPU","description":"Restart the Qualcomm Hexagon NPU","when":"[[ -c /dev/fastrpc-cdsp ]] && omarchy-hw-aarch64-qualcomm","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-npu"},
   "update.hardware.ram-tuning": {"icon":"󰍛","label":"RAM Tuning","description":"Retune zram, reclaim, and GPU memory for installed RAM","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-memory"},
 }
