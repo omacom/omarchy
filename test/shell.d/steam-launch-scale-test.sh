@@ -38,6 +38,12 @@ pass "Steam on a 1.6x display launches at GDK_SCALE=2"
   fail "Steam follows the lowest connected monitor scale" "$(run_steam '[{"name":"eDP-1","scale":2,"disabled":false},{"name":"HDMI-A-1","scale":1,"disabled":false}]')"
 pass "Steam follows the lowest connected monitor scale"
 
+# On a Mac with omarchy-steam-fex the launcher is left to that package.
+if command -v omarchy-launch-steam >/dev/null; then
+  skip "omarchy-steam-fex owns the Steam launcher here"
+  exit 0
+fi
+
 HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH" omarchy-steam-desktop
 grep -qx 'Exec=omarchy-launch-steam-scaled %U' "$test_tmp/home/.local/share/applications/steam.desktop" ||
   fail "the Steam launcher uses the scaled wrapper" "$(cat "$test_tmp/home/.local/share/applications/steam.desktop")"

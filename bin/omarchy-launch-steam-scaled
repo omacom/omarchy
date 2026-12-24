@@ -12,11 +12,9 @@ set -euo pipefail
 # panel choice does.
 steam_gdk_scale() {
   local lowest=""
-  if command -v hyprctl >/dev/null && command -v jq >/dev/null; then
-    lowest=$(hyprctl monitors -j 2>/dev/null | jq -r '
-      [.[] | select(.disabled != true) | .scale] | min // empty
-    ' 2>/dev/null || true)
-  fi
+  lowest=$(hyprctl monitors -j 2>/dev/null | jq -r '
+    [.[] | select(.disabled != true) | .scale] | min // empty
+  ' 2>/dev/null || true)
   if [[ $lowest =~ ^[0-9]+([.][0-9]+)?$ ]]; then
     awk -v scale="$lowest" 'BEGIN {
       rounded = int(scale + 0.5)
