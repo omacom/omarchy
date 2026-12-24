@@ -253,4 +253,7 @@ printf 'account:%s\n' "$*" >&2
 SH2
 chmod +x "$test_tmp/bin/omarchy-agent-account-use"
 [[ $(DEFAULT_AGENT=claude make_theme --account work 2>&1) == "account:claude work"$'\n'"studio:"*" true claude  false" ]] || fail "an account on its own is one of the default agent's"
+for kind in theme game; do
+  [[ $(PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" 2>&1 "$kind" nope --agent claude --account work) == "No $kind called nope"* ]] || fail "a $kind that isn't there leaves the account alone"
+done
 pass "omarchy studio theme opens Theme Studio"

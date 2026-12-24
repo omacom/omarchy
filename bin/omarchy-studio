@@ -62,16 +62,7 @@ if [[ -n $provider || ! $runner =~ ^(agy|claude|codex|opencode|pi|local|)$ ]]; t
     --pick --dir "$launch_dir" --prompt "$prompt"
 fi
 
-if [[ -n $account ]]; then
-  omarchy-agent-account-use "$agent" "$account" >/dev/null
-fi
-
-if [[ $kind == "game" ]]; then
-  [[ $new == "false" ]] || set -- --new
-  exec omarchy-games-vibes-launch "$@" ${agent:+--agent "$agent"} ${model:+--model "$model"} ${name:+"$name"}
-fi
-
-if [[ -n $name ]]; then
+if [[ $kind == "theme" && -n $name ]]; then
   # Only the user's own themes can be changed; stock ones are replaced by updates.
   if ! (LC_ALL=C; [[ $name =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]) || [[ ! -f $launch_dir/$name/colors.toml ]]; then
     echo "No theme called $name in ~/.config/omarchy/themes" >&2
@@ -82,5 +73,18 @@ if [[ -n $name ]]; then
     echo "$name is a link to another folder; Theme Studio needs the theme itself in ~/.config/omarchy/themes" >&2
     exit 1
   fi
+elif [[ -n $name && ! -f $launch_dir/$name/index.html && ! -f $OMARCHY_PATH/default/games/vibes/$name/index.html ]]; then
+  echo "No game called $name in Game Vibes" >&2
+  exit 1
 fi
+
+if [[ -n $account ]]; then
+  omarchy-agent-account-use "$agent" "$account" >/dev/null
+fi
+
+if [[ $kind == "game" ]]; then
+  [[ $new == "false" ]] || set -- --new
+  exec omarchy-games-vibes-launch "$@" ${agent:+--agent "$agent"} ${model:+--model "$model"} ${name:+"$name"}
+fi
+
 exec omarchy-studio-launch theme-studio studio/theme-server.mjs "$name" "$new" "$agent" "$model" false
