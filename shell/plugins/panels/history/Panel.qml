@@ -115,9 +115,12 @@ Panel {
 
       property string control: ""
       property var collapsed: []
+      // ListView recreates delegates when another group folds or rows move.
+      property var expandedMessages: []
 
       function reset() {
         collapsed = []
+        expandedMessages = []
         control = ""
         history.positionViewAtBeginning()
         history.currentIndex = -1
@@ -142,8 +145,7 @@ Panel {
       function toggleGroup(name, keyboard) {
         var offset = history.contentY - history.originY
         control = ""
-        collapsed = collapsed.indexOf(name) < 0 ? collapsed.concat([name])
-          : collapsed.filter(function(app) { return app !== name })
+        collapsed = Groups.toggle(collapsed, name)
         restore(keyboard ? { name: name } : null, offset)
       }
 
@@ -260,7 +262,8 @@ Panel {
           readonly property var entry: modelData.entry
           readonly property bool heading: !entry
           readonly property bool redacted: !heading && Store.redacted(entry)
-          property bool expanded: false
+          readonly property string messageId: heading ? "" : Groups.messageId(entry)
+          readonly property bool expanded: !heading && body.expandedMessages.indexOf(messageId) >= 0
           width: history.width - Style.space(8)
           height: heading ? Style.space(36) : labels.implicitHeight + Style.space(16)
           Accessible.role: heading ? Accessible.Button : Accessible.ListItem
@@ -269,7 +272,8 @@ Panel {
 
           function activate(keyboard) {
             if (heading) body.toggleGroup(modelData.name, keyboard)
-            else if (expanded || summary.truncated || detail.truncated) expanded = !expanded
+            else if (expanded || summary.truncated || detail.truncated)
+              body.expandedMessages = Groups.toggle(body.expandedMessages, messageId)
           }
 
           Rectangle {

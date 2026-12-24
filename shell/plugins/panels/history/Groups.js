@@ -1,5 +1,15 @@
 .pragma library
 
+// A replacement may reuse the same key as a message the user expanded.
+function messageId(entry) {
+  return entry.key + ":" + entry.closed_ts
+}
+
+function toggle(values, value) {
+  return values.indexOf(value) < 0 ? values.concat([value])
+    : values.filter(function(item) { return item !== value })
+}
+
 // The archive is newest first. Keep its order both between apps and within
 // each app, regardless of which site sent a browser notification.
 function rows(entries, collapsed) {

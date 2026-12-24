@@ -1338,6 +1338,15 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(groups.rows(entries, ['Browser'])[0].icon, 'brave-origin')
   assert.equal(groups.rows(entries, ['Browser'])[1].icon, '')
   eq(groups.rows([], []), [])
+
+  // Keep the expansion across a group reset, but not a replacement with
+  // the same notification key.
+  const first = { ...entries[0], closed_ts: 12 }
+  const expanded = groups.toggle([], groups.messageId(first))
+  const rebuilt = groups.rows([{ ...first }, entries[1]], ['Chat'])
+  assert.ok(expanded.includes(groups.messageId(rebuilt[1].entry)))
+  assert.ok(!expanded.includes(groups.messageId({ ...first, closed_ts: 13 })))
+  eq(groups.toggle(expanded, groups.messageId(first)), [])
 }
 
 { // Only named apps go in the bell. The sender decides, never the text:
