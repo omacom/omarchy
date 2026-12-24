@@ -380,6 +380,24 @@ function nameSearchText(entry) {
   return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
 }
 
+// A submenu's title can say more than its row, and in a translation may be the
+// only full name it has ("Dockplacering" over Position). One that only repeats
+// a parent, like the Remove over Remove > AI, says nothing about the entry.
+function menuSearchText(items, entry) {
+  var text = nameSearchText(entry)
+  if (!entry || !entry.title) return text
+
+  var current = item(items, entry.parent)
+  var guard = 0
+  while (current && guard < 32) {
+    if (current.label === entry.title) return text
+    current = item(items, current.parent)
+    guard += 1
+  }
+
+  return text + " " + entry.title.toLowerCase()
+}
+
 function termInSearchWords(term, text) {
   var words = String(text || "").toLowerCase().split(/\s+/)
   for (var i = 0; i < words.length; i++) {
@@ -417,7 +435,7 @@ function ancestorSearchText(items, entry) {
   var guard = 0
 
   while (current && current.id !== "root" && guard < 32) {
-    names.push(nameSearchText(current))
+    names.push(menuSearchText(items, current))
     current = item(items, current.parent)
     guard += 1
   }
@@ -432,7 +450,7 @@ function matchesQuery(items, entry, query, visible, activeMenu) {
   if (!entry || entry.id === "root") return false
   if (!visible) return false
 
-  var nameText = nameSearchText(entry)
+  var nameText = menuSearchText(items, entry)
   var descriptionText = String(entry.description || "").toLowerCase()
   var terms = searchTerms(query)
   var ancestorText = null
@@ -485,7 +503,7 @@ function pathScore(items, entry, query) {
 function searchScore(items, entry, query) {
   var needle = String(query || "").toLowerCase().trim()
   var label = entry.label.toLowerCase()
-  var nameText = nameSearchText(entry)
+  var nameText = menuSearchText(items, entry)
   var descriptionText = String(entry.description || "").toLowerCase()
   var byPath = pathScore(items, entry, query)
   var score = 80
