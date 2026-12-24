@@ -6,6 +6,8 @@
 
 set -e
 
+source "$OMARCHY_PATH/install/helpers/battlenet.sh"
+
 PREFIX="$HOME/Games/battlenet"
 LAUNCHER="$PREFIX/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe"
 
@@ -41,15 +43,6 @@ fi
 # reads its DPI from the prefix registry once at startup, so match it to the
 # focused monitor's scale on every launch. Skipped while the prefix is running:
 # the running launcher ignores it, and wineserver rewrites user.reg on exit.
-prefix_running() {
-  local pid prefix
-  for pid in $(pgrep -x wineserver); do
-    prefix=$(tr '\0' '\n' </proc/"$pid"/environ 2>/dev/null | sed -n 's/^WINEPREFIX=//p')
-    [[ -n $prefix && $(realpath "$prefix" 2>/dev/null) == "$(realpath "$PREFIX")" ]] && return 0
-  done
-  return 1
-}
-
 match_dpi_to_monitor_scale() {
   local scale dpi registry
   scale=$(hyprctl monitors -j 2>/dev/null | jq -r '.[] | select(.focused == true).scale')
@@ -74,7 +67,7 @@ match_dpi_to_monitor_scale() {
   mv "$registry" "$PREFIX/user.reg"
 }
 
-if ! prefix_running; then
+if ! battlenet_prefix_running; then
   match_dpi_to_monitor_scale
 fi
 
@@ -84,12 +77,6 @@ if grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' "${OMARCHY_SUPERGFXD_C
     "$(omarchy-i18n gpu.switchToDgpuHint)" </dev/null >/dev/null 2>&1 &
 fi
 
-env_args=(
-  WINEPREFIX="$PREFIX"
-  PROTONPATH=GE-Proton
-  GAMEID=umu-battlenet
-  PROTON_VERB=run
-)
-(( with_mangohud )) && env_args+=(MANGOHUD=1)
+(( with_mangohud )) && export MANGOHUD=1
 
-env "${env_args[@]}" umu-run "$LAUNCHER"
+WINEPREFIX="$PREFIX" GAMEID=umu-battlenet PROTON_VERB=run battlenet_run "$LAUNCHER"

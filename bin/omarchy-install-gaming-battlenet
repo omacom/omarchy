@@ -35,7 +35,6 @@ fi
 mkdir -p "$PREFIX"
 
 export WINEPREFIX="$PREFIX"
-export PROTONPATH=GE-Proton
 export GAMEID=umu-battlenet
 export PROTON_VERB=run
 
@@ -60,7 +59,10 @@ app launcher.
 EOF
 
   log="/tmp/omarchy-battlenet-installer.log"
-  setsid -f sh -c "umu-run '$installer' >'$log' 2>&1" </dev/null >/dev/null 2>&1
+  setsid -f bash -ec '
+    source "$OMARCHY_PATH/install/helpers/battlenet.sh"
+    battlenet_run "$1" >"$2" 2>&1
+  ' _ "$installer" "$log" </dev/null >/dev/null 2>&1
   echo "Installer log: $log"
   launched_installer=1
 fi
