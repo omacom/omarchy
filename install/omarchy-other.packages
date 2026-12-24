@@ -4,10 +4,15 @@
 # live in omarchy-other-aarch64.packages.
 
 # GPU drivers and hardware video acceleration
+gst-plugin-va
 intel-media-driver
+intel-media-sdk
 libva-intel-driver
 libva-nvidia-driver
 libvpl
+linux-firmware-intel
+mesa
+opencl-mesa
 vpl-gpu-rt
 vulkan-intel
 vulkan-radeon

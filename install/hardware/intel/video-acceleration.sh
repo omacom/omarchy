@@ -1,21 +1,16 @@
-# This installs hardware video acceleration for Intel GPUs.
+# Intel GPU profile leaf: Mesa, Vulkan, VAAPI, media runtime, firmware and the
+# Rusticl/OpenCL path are planned together by the vendor-generic profile engine
+# in install/helpers/gpu-profiles.sh. Keeping Intel's GPU packages in one plan
+# avoids double-installing or diverging plans across hardware leaves.
 #
-# Match by PCI ID, not the marketing name: Haswell often shows up as
-# "4th Gen Core Processor Integrated Graphics Controller" with no "HD Graphics"
-# in the string, so the old regex installed nothing. Hybrid Intel+NVIDIA
-# laptops still encode on the iGPU that owns the display, so the Intel driver
-# is required even when an NVIDIA VAAPI package is also present.
-#
-# Broadwell and later Core/Arc gens use intel-media-driver. GM45 through
-# Haswell, plus CherryView/Braswell, use libva-intel-driver (i965). Pre-GM45
-# chipset graphics have no package. A machine that needs both (Haswell iGPU
-# plus a later Intel GPU) gets both packages. See omarchy-hw-intel-vaapi-driver.
+# VAAPI generation selection still comes from omarchy-hw-intel-vaapi-driver:
+# Broadwell and later Core/Arc use intel-media-driver (iHD), GM45 through
+# Haswell plus CherryView/Braswell use libva-intel-driver (i965), pre-GM45
+# chipset graphics skip VAAPI, and a machine needing both gets both. Vulkan is
+# installed only where Mesa supports it (Gen7+, excluding gma500-bound
+# Cedarview). Intel Media SDK serves the older iHD ID set; oneVPL (libvpl +
+# vpl-gpu-rt) serves newer iHD IDs. See docs/intel-gpu.md.
 
-while IFS= read -r driver; do
-  [[ -n $driver ]] || continue
-  if [[ $driver == "intel-media-driver" ]]; then
-    OMARCHY_PKG_DEFER=1 omarchy-pkg-add intel-media-driver libvpl vpl-gpu-rt
-  elif [[ $driver == "libva-intel-driver" ]]; then
-    OMARCHY_PKG_DEFER=1 omarchy-pkg-add libva-intel-driver
-  fi
-done < <(omarchy-hw-intel-vaapi-driver || true)
+# shellcheck disable=SC1091 # resolved relative to the sourced hardware leaf
+source "$(dirname -- "${BASH_SOURCE[0]}")/../../helpers/gpu-profiles.sh"
+omarchy_gpu_profile_apply intel

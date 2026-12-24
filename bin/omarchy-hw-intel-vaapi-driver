@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Print the VAAPI package for each needed Intel GPU driver, if any
+# omarchy:summary=Print the VAAPI package for each needed Intel GPU driver, or for one PCI device ID
 # omarchy:hidden=true
 
 # intel-media-driver (iHD) supports Broadwell (Gen 8) and newer, except
@@ -18,6 +18,10 @@
 # a skip, not a silent i965 default. Two Intel GPUs that need different
 # packages (Haswell iGPU + Arc) print both, one per line: gpu-screen-recorder
 # binds VAAPI to the display node, which on that machine is still i965.
+#
+# With --for-device <pci-device-id>, print only that device's package (exit 1
+# when no driver supports it), so the GPU profile engine shares this table
+# instead of duplicating the generation boundaries.
 
 pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
 
@@ -87,6 +91,13 @@ intel_vaapi_package() {
 
   return 1
 }
+
+# Map one device ID on request and exit without scanning sysfs.
+if [[ ${1:-} == "--for-device" ]]; then
+  (( $# == 2 )) || exit 2
+  intel_vaapi_package "$2"
+  exit $?
+fi
 
 need_ihd=0
 need_i965=0
