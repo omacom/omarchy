@@ -17,6 +17,8 @@ if [[ -n $channel && $channel != "stable" && $channel != "rc" && $channel != "ed
 fi
 
 source "$OMARCHY_PATH/install/helpers/pacman.sh"
+# shellcheck disable=SC1091 # resolved through the runtime OMARCHY_PATH checkout
+source "$OMARCHY_PATH/install/helpers/gpu-backend.sh"
 if ! platform=$(omarchy-hw-platform); then
   echo "Cannot tell this machine's platform. No repository configuration changed." >&2
   exit 1
@@ -58,6 +60,12 @@ rm -rf "$rendered"
 # custom repositories and IgnorePkg entries shape the downgrade-capable
 # transaction below.
 omarchy-hook pre-refresh-pacman
+
+# A pre-refresh hook must not remove the opt-in CachyOS bottom Include while
+# the backend is enabled: fail closed before a transaction that would lose
+# CachyOS packages or downgrade unexpectedly.
+gpu_etc=${OMARCHY_GPU_ETC_DIR:-/etc}
+omarchy_gpu_verify_pacman_include "$gpu_etc/pacman.conf" "$gpu_etc"
 
 # Stable and rc publish omarchy and omarchy-settings; the -dev pair is edge's.
 # A stable or rc repository can still list an old -dev build (stable's listed

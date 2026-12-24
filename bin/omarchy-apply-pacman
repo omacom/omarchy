@@ -46,6 +46,8 @@ esac
 
 # Each platform has its own channel templates (install/helpers/pacman.sh).
 source "$OMARCHY_PATH/install/helpers/pacman.sh"
+# shellcheck disable=SC1091 # resolved through the runtime OMARCHY_PATH checkout
+source "$OMARCHY_PATH/install/helpers/gpu-backend.sh"
 platform=$(omarchy-hw-platform)
 templates=$(omarchy_pacman_templates "$platform")
 if [[ ! -f $templates/pacman-$channel.conf || ! -f $templates/mirrorlist-$channel ]]; then
@@ -82,6 +84,11 @@ else
     { echo "pacman-$channel.conf has no single [omarchy] section" >&2; exit 1; }
   cat "$profile/mirrorlist-$channel.prepend" "$templates/mirrorlist-$channel" > "$staging/mirrorlist"
 fi
+
+# Preserve the opt-in CachyOS repository include at the bottom only while the
+# target root's marker selects cachyos and its managed repo file is a
+# root-owned regular file.
+omarchy_gpu_apply_pacman_include "$staging/pacman.conf" "$etc"
 
 if [[ -z $render_dir ]]; then
   mkdir -p "$etc/pacman.d"
