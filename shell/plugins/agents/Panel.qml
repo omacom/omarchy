@@ -1080,8 +1080,13 @@ Panel {
   // deploys, so closing previews that, and the play checks its plan.
   function toggleFleetMenu() {
     fleetMenuOpen = !fleetMenuOpen
-    fleetPlan = fleetRunningPlan
     fleetError = ""
+    // A deploy in flight commits to the layout the builder holds, and the
+    // meter and the member lines follow it, so the builder must not swap
+    // the plan out from under one while it runs.
+    if (fleetActing !== "")
+      return
+    fleetPlan = fleetRunningPlan
     if (fleetRunning && fleetRunning.spec)
       loadFleetSpec(fleetRunning.spec, fleetRunning.preset === "custom" ? "" : fleetRunning.preset)
     if (fleetMenuOpen) {
@@ -4844,6 +4849,8 @@ Panel {
       width: Style.space(64)
       // Level with the first row of chips, whose text sits mid-chip.
       y: Style.space(5)
+      // Mirrored, the label sits at the right, the chips flow left of it.
+      x: LayoutMirroring.enabled ? parent.width - width : 0
       textFormat: Text.PlainText
       text: choice.label
       elide: Text.ElideRight
@@ -4854,8 +4861,8 @@ Panel {
 
     Flow {
       id: choiceChips
-      x: choiceLabel.width + Style.space(8)
-      width: parent.width - x
+      x: LayoutMirroring.enabled ? 0 : choiceLabel.width + Style.space(8)
+      width: parent.width - choiceLabel.width - Style.space(8)
       spacing: Style.spacing.xs
 
       Repeater {
@@ -4888,16 +4895,19 @@ Panel {
     implicitHeight: groupColumn.implicitHeight
 
     Rectangle {
+      id: groupRule
       width: 2
       height: parent.height
       radius: 1
+      // Mirrored, the rule stands at the right, the column to its left.
+      x: LayoutMirroring.enabled ? parent.width - width : 0
       color: root.alpha(Commons.Color.accent, 0.45)
     }
 
     Column {
       id: groupColumn
-      x: Style.space(12)
-      width: parent.width - x
+      x: LayoutMirroring.enabled ? 0 : Style.space(12)
+      width: parent.width - Style.space(12)
       spacing: Style.spacing.sm
 
       Text {

@@ -936,10 +936,10 @@ assertEqual(replacing.fleetMemberOf({ localModel: { target: 'oldworker', host: '
 assertEqual(replacing.meter().value, 0.5, 'the meter tracks the new models loading, not the old fleet at rest')
 // Closing the builder with nothing running previews what it holds, so the
 // line's play deploys that layout and checks its plan, not a stale one.
-const fleetClose = running => {
+const fleetClose = (running, acting) => {
   const ctx = {
     fleetMenuOpen: true, fleetPlan: { fits: true }, fleetRunningPlan: null, fleetError: 'old',
-    fleetRunning: running || null, previews: 0, loads: [],
+    fleetRunning: running || null, fleetActing: acting || '', previews: 0, loads: [],
     previewFleet: function () { this.previews += 1 },
     refreshFleet: function () {},
     loadFleetSpec: function (spec, preset) { this.loads.push([spec, preset]) }
@@ -953,6 +953,36 @@ assertEqual(closedIdle.previews, 1, 'closing with no fleet running previews what
 const closedRunning = fleetClose({ spec: { member: [] }, preset: 'duo' })
 assertEqual(closedRunning.previews, 0, 'closing onto a running fleet reopens on it through the load, which previews it')
 assertDeepEqual(closedRunning.loads, [[{ member: [] }, 'duo']], 'the running fleet\'s spec is reloaded, dropping the edits')
+const closedDeploying = fleetClose({ spec: { member: [] }, preset: 'duo' }, 'deploy')
+assertEqual(closedDeploying.previews, 0, 'closing mid-deploy previews nothing, so the meter keeps the lead the deploy commits to')
+assertEqual(closedDeploying.loads.length, 0, 'nor does it reload the old layout over the new one the meter tracks')
+assertDeepEqual(closedDeploying.fleetPlan, { fits: true }, 'the deployed layout\'s plan stays what the member lines follow')
+
+// The builder's chips and groups mirror with the panel: their explicit x
+// arithmetic follows LayoutMirroring.enabled, as docs/i18n.md requires.
+{
+  const choice = source.match(/component FleetChoice: Item \{([\s\S]*?)\n  \}/)[1]
+  const group = source.match(/component FleetGroup: Item \{([\s\S]*?)\n  \}/)[1]
+  const bind = (block, re) => (block.match(re) || [])[1] || null
+  const evalBind = (expr, mirrored, ownWidth) => new Function('LayoutMirroring', 'choiceLabel', 'Style', 'parent', 'width', 'x',
+    'return (' + expr + ')')({ enabled: mirrored }, { width: 64 }, { space: n => n }, { width: 200 }, ownWidth, 0)
+  const labelX = bind(choice, /id: choiceLabel[\s\S]*?\n\s*x: ([^\n]+)/)
+  const chipsX = bind(choice, /id: choiceChips[\s\S]*?\n\s*x: ([^\n]+)/)
+  const chipsW = bind(choice, /id: choiceChips[\s\S]*?\n\s*width: ([^\n]+)/)
+  const ruleX = bind(group, /id: groupRule[\s\S]*?\n\s*x: ([^\n]+)/)
+  const columnX = bind(group, /id: groupColumn[\s\S]*?\n\s*x: ([^\n]+)/)
+  const columnW = bind(group, /id: groupColumn[\s\S]*?\n\s*width: ([^\n]+)/)
+  assertEqual(evalBind(labelX, true, 64), 136, 'mirrored, a choice\'s label sits at the right')
+  assertEqual(evalBind(labelX, false, 64), 0, 'and the left the way the panel reads left-to-right')
+  assertEqual(evalBind(chipsX, true), 0, 'mirrored, the chips start at the left of their span')
+  assertEqual(evalBind(chipsX, false), 72, 'and beside the label the way they read left-to-right')
+  assertEqual(evalBind(chipsW, true), 128, 'the chips\' span leaves room for the label at either end')
+  assertEqual(evalBind(ruleX, true, 2), 198, 'mirrored, a group\'s rule stands at the right')
+  assertEqual(evalBind(ruleX, false, 2), 0, 'and the left the way the panel reads left-to-right')
+  assertEqual(evalBind(columnX, true), 0, 'mirrored, a group\'s column starts at the left of the rule')
+  assertEqual(evalBind(columnX, false), 12, 'and beside it the way it reads left-to-right')
+  assertEqual(evalBind(columnW, true), 188, 'the column\'s span leaves room for the rule at either end')
+}
 const memberCtx = fleetMeterCtx('deploy', {})
 assertDeepEqual(memberCtx.fleetMemberOf({ localModel: { target: 'worker', host: '' } }), { role: 'worker', gpu: 0 }, 'a model the fleet deploys is its member')
 assertEqual(memberCtx.fleetMemberOf({ localModel: { target: 'other', host: '' } }), null, 'a model outside the fleet is not')
@@ -977,8 +1007,8 @@ assertEqual(usage({ gpus: [] }, { role: 'lead' }), catalog['localModels.fleetLea
 const settingsMem = (memoryKind) => new Function('Commons', 'settingsInfo', fn('settingsMemory') + '\nreturn settingsMemory')(
   { I18n: { t: key => Object.assign(new String(catalog[key]), { arg(v) { return this.replace('%1', v) } }), formatNumber: n => String(n) } },
   { memory_kind: memoryKind })
-assertEqual(settingsMem('vram')({ peak_gpu_gib: 8, peak_ram_gib: 2, estimated: false }), '8 GiB VRAM · 2 GiB RAM', 'a card\'s estimate says its VRAM and the RAM beside it, from the catalog')
-assertEqual(settingsMem('ram')({ peak_gpu_gib: 0, peak_ram_gib: 6, estimated: true }), 'About 6 GiB memory', 'a unified GPU\'s estimate says the RAM it shares, from the catalog')
+assertEqual(settingsMem('vram')({ peak_gpu_gib: 8, peak_ram_gib: 2, estimated: false }), catalog['localModels.settingsVram'].replace('%1', '8') + ' · ' + catalog['localModels.settingsHostRam'].replace('%1', '2'), 'a card\'s estimate says its VRAM and the RAM beside it, from the catalog')
+assertEqual(settingsMem('ram')({ peak_gpu_gib: 0, peak_ram_gib: 6, estimated: true }), catalog['localModels.settingsAbout'].replace('%1', catalog['localModels.settingsRam'].replace('%1', '6')), 'a unified GPU\'s estimate says the RAM it shares, from the catalog')
 
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
