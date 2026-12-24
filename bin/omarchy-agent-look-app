@@ -88,6 +88,8 @@ trap 'rm -f -- "$log" "$shot"' EXIT
 
 finish() {
   magick "$shot" -resize '1280x>' "$shot" || exit 1
+  # Give the finished screenshot the caller's umask instead of mktemp's 0600.
+  chmod =rw -- "$shot" || exit 1
   if [[ -n $out ]]; then
     mv -fT -- "$shot" "$out" || exit 1
   fi
