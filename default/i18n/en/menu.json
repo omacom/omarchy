@@ -38,6 +38,10 @@
   "system.lock": {
     "label": "Lock"
   },
+  "system.sleep-displays": {
+    "label": "Sleep Displays",
+    "description": "Turn every screen off without locking or suspending"
+  },
   "system.suspend": {
     "label": "Suspend"
   },
