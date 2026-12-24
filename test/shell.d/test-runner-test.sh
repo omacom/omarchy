@@ -120,7 +120,7 @@ for signature in "" dead; do
   out=$(env HYPRLAND_INSTANCE_SIGNATURE="$signature" OMARCHY_PATH="$acceptance_root" XDG_RUNTIME_DIR="$acceptance_root/run" \
     OMARCHY_ACCEPTANCE_DIR="$acceptance_root/artifacts" OMARCHY_ACCEPTANCE_BOOT_TIMEOUT=0 DISPLAY=:0 LANG=C.UTF-8 WAYLAND_DISPLAY=none \
     timeout 5 bash "$acceptance_root/test/acceptance" 2>&1) || true
-  [[ $out == *"signature live"* ]] || fail "acceptance skips a dead session (exported: ${signature:-none})" "$out"
+  [[ $out == *"ran in live"* ]] || fail "acceptance skips a dead session (exported: ${signature:-none})" "$out"
 done
 pass "acceptance skips a dead session"
 
