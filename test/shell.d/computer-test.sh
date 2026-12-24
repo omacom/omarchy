@@ -616,19 +616,19 @@ a11y._atspi, a11y.Target, hypr.find = real_atspi, real_target, real_find
 from omarchy_computer import pilot
 class FakeRunner:
   foreground = True
-  def __init__(self): self.sent, self.new, self.says = [], [], []
+  def __init__(self): self.sent, self.new, self.says, self.gone = [], [], [], []
   def opened(self): return []
   def run(self, verb, args):
     self.sent.append([verb, *args])
     return {"ok": True, "text": "", "result": {"window": {"title": "T"}, "controls": [], "pressed": {"role": "button", "name": "x"}, "changes": {
-      "window": {"address": "0xf", "class": "app", "title": "T"}, "new": self.new, "gone": [], "same": 5, "says": self.says}}}
+      "window": {"address": "0xf", "class": "app", "title": "T"}, "new": self.new, "gone": self.gone, "same": 5, "says": self.says}}}
 class Replies:
   cut, first_ms = False, 0
   def __init__(self, *replies): self.replies = list(replies)
   def stream(self, messages): yield self.replies.pop(0)
-def fly(*replies, new=(), says=()):
+def fly(*replies, new=(), says=(), gone=()):
   flight = pilot.Pilot(FakeRunner(), Replies(*replies), "goal")
-  flight.runner.new, flight.runner.says = list(new), list(says)
+  flight.runner.new, flight.runner.says, flight.runner.gone = list(new), list(says), list(gone)
   flight.window = flight.home = "0xf"
   flight.messages = [{"role": "user", "content": "goal"}]
   return flight, flight.run()
@@ -642,7 +642,7 @@ capture.controls_file("0xf").write_text(_json.dumps({"elements": [
   {"n": 7, "role": "toggle button", "name": "Mute", "trail": ["list item:Game"], "states": []}]}))
 for wrong, why in (('press 2 "Save"', '"Save" is 1'), ('press 3 "Wi-Fi"', "write check 3"), ('press 4 "Remove"', "with its row"),
                    ('press 5 "Remove" in "Alice"', "not in"), ("press 1 Save", "in quotes"), ('fill 1 "Save" = "half', "closing quote"),
-                   ("key --foreground", "such as key Tab"), ('press 9 "Save"', "no control 9")):
+                   ("key --foreground", "such as key Tab"), ('press 9 "Remove"', "no control 9"), ("press 9", "no control 9")):
   flight, result = fly(wrong, "done: ok")
   assert not flight.runner.sent and why in flight.messages[-1]["content"], (wrong, flight.messages)
 flight, result = fly('check 3 "Wi-Fi" on\ndone: on')
@@ -658,6 +658,13 @@ assert len(flight.runner.sent) == 1 and "undo" in flight.messages[-1]["content"]
 # Done waits until the model has seen what the app now says, which may not be what it meant to do.
 flight, result = fly('press 1 "Save"\ndone: 3', "done: 4", says=["Quantity 4"])
 assert result["answer"] == "4" and "Quantity 4" in flight.messages[-1]["content"], (result, flight.messages)
+# A report leaves out a control that replaced one just like it, so its old number still finds it if the name is enough.
+flight, result = fly('press 1 "Save"', "done: ok", new=[{"n": 2, "role": "button", "name": "Quit"}, {"n": 4, "role": "button", "name": "Remove"}],
+                     gone=[{"role": "button", "name": "Remove"}])
+assert flight.messages[-1]["content"] == '2 button "Quit"', flight.messages
+for old, sent in (('press 9 "Quit"', "2"), ('press 9 "Remove" in "Bob"', "5")):
+  flight, result = fly(old, "done: ok")
+  assert flight.runner.sent[0][:2] == ["press", sent], flight.messages
 # A question asked before anything was tried is turned back once, and stands when it is asked again.
 flight, result = fly("ask: look in Advanced?", 'press 1 "Save"', "done: ok")
 assert result["done"] and len(flight.runner.sent) == 1, result

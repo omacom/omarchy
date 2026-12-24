@@ -292,7 +292,13 @@ class Pilot:
       return named[0]
     entry = entries.get(step["n"])
     if entry is None:
-      raise ComputerError(f'There is no control {step["n"]} now')
+      # Its app may have put the same control up anew under another number, which a report leaves out.
+      same = [e for e in entries.values() if step["name"] is not None and _same(e["name"], step["name"])
+              and (step["row"] is None or _same(self._row(e), step["row"]))]
+      if len(same) != 1:
+        now = ": " + ", ".join(self._line(e, True) for e in same[:8]) if same else ""
+        raise ComputerError(f'There is no control {step["n"]} now{now}')
+      return same[0]
     if step["name"] is not None and not _same(entry["name"], step["name"]):
       right = [e["n"] for e in entries.values() if _same(e["name"], step["name"])]
       hint = f': {_q(step["name"])} is {right[0]}' if len(right) == 1 else ""
@@ -388,7 +394,8 @@ class Pilot:
 
   def _once(self, key: tuple, what: str) -> None:
     if self.tried.get(key):
-      raise ComputerError(f"{what} was already done here and changed nothing: try something else")
+      raise ComputerError(f"{what} was already done here. It went through, though the app shows nothing for it: if it was the last "
+                          "thing the goal asks, write done:, or else go on with something else")
 
   def _switch(self, title: str) -> str:
     # Only among the app's own: what else the person has open is not the task's to look at.
@@ -431,8 +438,18 @@ class Pilot:
     effect = bool(gone or fresh or says or moved)
     self.unread = self.unread or bool(says)
     self.tried[key] = not effect
-    lines = self._lines({c["n"] for c in fresh})[:60]
-    if gone:
+    # A model reads a report anew at every step, slowly on a small machine, so it holds only what the model cannot know:
+    # not a control that took the place of one just like it, nor what is gone when something else shows for it.
+    lost = [(g["role"], g["name"]) for g in gone]
+    news = []
+    for element in fresh:
+      if (element["role"], element["name"]) in lost:
+        lost.remove((element["role"], element["name"]))
+      else:
+        news.append(element)
+    news = news or fresh
+    lines = self._lines({c["n"] for c in news})[:60]
+    if gone and not news and not says:
       lines.append("gone: " + ", ".join(_q(g["name"]) for g in gone[:12]) + (" and more" if len(gone) > 12 else ""))
     lines += [f"now says: {_q(text)}" for text in says]
     if moved:
@@ -524,7 +541,10 @@ class Pilot:
         ran += 1
         self.steps.append({"step": line.strip(), "ok": not failed, "model_ms": thought, "first_ms": 0 if ran > 1 else self.model.first_ms,
                            "act_ms": round(1000 * (time.monotonic() - began))})
-        results.append(f"{line.strip()}\n{said}" if ran > 1 or not sure else said)
+        # What says nothing of the step itself is told with it. One that showed no effect always is, or a small model
+        # doubts that it was done at all.
+        named = said.startswith(f'{step.get("n")} ')
+        results.append(f"{line.strip()}\n{said}" if sure is None or ran > 1 and not named else said)
         if failed or sure is False or len(self.steps) >= self.max_steps:
           return reply, results, None, failed, sure
         asked = time.monotonic()
