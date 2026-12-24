@@ -282,6 +282,16 @@ OMARCHY_TEST_UNSET=set bash -u -c "$nounset_script" >/dev/null 2>&1 ||
   fail "the batch itself runs under set -u when no guard trips it"
 pass "a guard group that dies part way fails the whole batch, so the menu keeps its last answers"
 
+fingerprint_guard=$(menu_js '
+  const items = menu.parseMenuJsonc(fs.readFileSync(path.join(process.env.ROOT, "default/omarchy/omarchy-menu.jsonc"), "utf8"))
+  return items.find(item => item.id === "remove.security.fingerprint").when
+')
+for backend in fprintd python-validity; do
+  installed="$backend" bash -c 'omarchy-pkg-present() { [[ $* == "$installed" ]]; }
+  '"$fingerprint_guard" || fail "fingerprint removal is available with $backend installed"
+done
+pass "fingerprint removal is available with either backend installed"
+
 # Update > Extra Themes runs omarchy-theme-update, which pulls the themes that
 # came from a git clone and skips everything else, so the guard has to answer
 # for the same set: a row that appears over a symlinked theme or a worktree's
