@@ -110,6 +110,44 @@ hl.on("layer.closed", function(layer)
   end
 end)
 
+-- Escape for bar panels. A panel surface only hears Escape once it has
+-- mapped and taken keyboard focus, so an Escape pressed in the first
+-- moments after summoning it can land on the window underneath while the
+-- panel still opens and traps the keyboard. Trap Escape at the compositor
+-- while a KeyboardPanel layer is up and hand it to the shell as a global
+-- shortcut; with no panel up, pass a real Escape through to the focused
+-- surface (synthetic, so the app still sees a press and a release) and
+-- also tell the shell, whose pending-escape window covers the race where
+-- Escape beat the summon there.
+local keyboard_panel_layers = 0
+
+local function send_escape_once()
+  hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "code:9", state = "down" }))
+
+  hl.timer(function()
+    hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "code:9", state = "up" }))
+  end, { timeout = 50, type = "oneshot" })
+end
+
+hl.on("layer.opened", function(layer)
+  if layer.namespace == "omarchy-keyboard-panel" then
+    keyboard_panel_layers = keyboard_panel_layers + 1
+  end
+end)
+
+hl.on("layer.closed", function(layer)
+  if layer.namespace == "omarchy-keyboard-panel" and keyboard_panel_layers > 0 then
+    keyboard_panel_layers = keyboard_panel_layers - 1
+  end
+end)
+
+hl.bind("ESCAPE", function()
+  if keyboard_panel_layers == 0 then
+    send_escape_once()
+  end
+  hl.dispatch(hl.dsp.global("omarchy:panel.escape"))
+end)
+
 o.bind("SUPER + CTRL + S", "Share", { menu = "share" })
 
 o.bind("SUPER + CTRL + " .. keyboard.key("PERIOD"), "Transcode", "omarchy-transcode")
