@@ -1651,5 +1651,23 @@
   },
   "setup.plugin.disable": {
     "label": "Letiltás"
+  },
+  "setup.hardware": {
+    "label": "Hardver"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Hang"
+  },
+  "setup.hardware.display": {
+    "label": "Kijelző"
+  },
+  "setup.hardware.power": {
+    "label": "Energiaellátás"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

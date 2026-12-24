@@ -1651,5 +1651,23 @@
   },
   "remove.ai.cli.cursor": {
     "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Riistvara"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Heli"
+  },
+  "setup.hardware.display": {
+    "label": "Ekraan"
+  },
+  "setup.hardware.power": {
+    "label": "Toide"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

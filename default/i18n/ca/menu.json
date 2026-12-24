@@ -1651,5 +1651,23 @@
   },
   "remove.ai.cli.cursor": {
     "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Maquinari"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Àudio"
+  },
+  "setup.hardware.display": {
+    "label": "Pantalla"
+  },
+  "setup.hardware.power": {
+    "label": "Energia"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

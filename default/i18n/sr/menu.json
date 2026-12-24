@@ -1651,5 +1651,23 @@
   },
   "remove.ai.cli.cursor": {
     "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Хардвер"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Звук"
+  },
+  "setup.hardware.display": {
+    "label": "Екран"
+  },
+  "setup.hardware.power": {
+    "label": "Напајање"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

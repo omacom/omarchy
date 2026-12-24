@@ -1651,5 +1651,23 @@
   },
   "appearance.windows.transparency.opaque": {
     "label": "不透明"
+  },
+  "setup.hardware": {
+    "label": "硬體"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "藍牙"
+  },
+  "setup.hardware.audio": {
+    "label": "音訊"
+  },
+  "setup.hardware.display": {
+    "label": "顯示器"
+  },
+  "setup.hardware.power": {
+    "label": "電源"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

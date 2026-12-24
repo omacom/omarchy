@@ -1651,5 +1651,23 @@
   },
   "remove.ai.cli.cursor": {
     "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Υλικό"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Ήχος"
+  },
+  "setup.hardware.display": {
+    "label": "Οθόνη"
+  },
+  "setup.hardware.power": {
+    "label": "Ενέργεια"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

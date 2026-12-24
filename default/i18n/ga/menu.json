@@ -1651,5 +1651,23 @@
   },
   "appearance.windows.transparency.opaque": {
     "label": "Teimhneach"
+  },
+  "setup.hardware": {
+    "label": "Crua-earraí"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Fuaim"
+  },
+  "setup.hardware.display": {
+    "label": "Scáileán"
+  },
+  "setup.hardware.power": {
+    "label": "Cumhacht"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

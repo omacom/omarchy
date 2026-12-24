@@ -1651,5 +1651,23 @@
   },
   "remove.ai.cli.cursor": {
     "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "العتاد"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "الصوت"
+  },
+  "setup.hardware.display": {
+    "label": "الشاشة"
+  },
+  "setup.hardware.power": {
+    "label": "الطاقة"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

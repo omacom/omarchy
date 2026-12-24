@@ -1651,5 +1651,23 @@
   },
   "remove.ai.cli.cursor": {
     "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "חומרה"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "שמע"
+  },
+  "setup.hardware.display": {
+    "label": "תצוגה"
+  },
+  "setup.hardware.power": {
+    "label": "חשמל"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }
