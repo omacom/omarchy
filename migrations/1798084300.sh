@@ -6,4 +6,7 @@ for name in bar-glassy dock-glassy window-glassy; do
     cp "$OMARCHY_PATH/default/hypr/toggles/$name.lua" "$toggles_dir/$name.lua"
   fi
 done
-hyprctl reload >/dev/null 2>&1 || true
+# A live upgrade from Omarchy 3 is still swapping the configuration.
+if [[ ${OMARCHY_UPGRADE_TO_QUATTRO_LIVE:-} != "1" ]]; then
+  hyprctl reload >/dev/null 2>&1 || true
+fi
