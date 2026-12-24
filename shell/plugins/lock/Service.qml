@@ -113,10 +113,6 @@ Item {
     return count
   }
 
-  function hasRealScreen() {
-    return realScreenCount() > 0
-  }
-
   function queueSessionLock() {
     pendingSessionLock = true
     if (!sessionLockStabilizeTimer.running) logEvent("lock-pending: screen-stabilizing")
@@ -128,13 +124,8 @@ Item {
     if (!lockRequested || sessionLock.locked || sessionLock.secure) return
     if (sessionLockStabilizeTimer.running) return
 
-    if (!hasRealScreen()) {
-      if (!pendingSessionLock || lastEvent !== "lock-pending: no-real-screen") logEvent("lock-pending: no-real-screen")
-      pendingSessionLock = true
-      if (!pendingSessionLockTimer.running) pendingSessionLockTimer.start()
-      return
-    }
-
+    // Lock even with no screen: the compositor secures the session without a
+    // surface and one is made when an output arrives, but suspend won't wait.
     pendingSessionLock = false
     pendingSessionLockTimer.stop()
     sessionLock.locked = true
