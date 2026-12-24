@@ -1543,7 +1543,8 @@
     "label": "Omavoice installeren"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Schijfvergrendeling",
+    "description": "Laat de schijf alleen op deze computer openen, via de TPM-beveiligingschip"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice-brein"

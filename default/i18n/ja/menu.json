@@ -1543,7 +1543,8 @@
     "label": "Omavoice をインストール"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "ディスクロック",
+    "description": "TPMセキュリティチップを使い、このコンピューターでのみディスクを開けるようにします"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice ブレイン"

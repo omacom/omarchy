@@ -1540,7 +1540,8 @@
     "label": "Maður"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Diskalæsing",
+    "description": "Láttu diskinn aðeins opnast í þessari tölvu með TPM-öryggisflögu hennar"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice-heili"
