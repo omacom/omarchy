@@ -27,20 +27,14 @@ while (($#)); do
 done
 
 if ((has_progress)); then
-  if [[ ! $progress =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
+  if [[ ! $progress =~ ^-?0*([0-9]+)([.][0-9]+)?$ ]]; then
     echo "Invalid progress value: $progress" >&2
     exit 1
-  fi
-  if [[ $progress == -* ]]; then
+  elif [[ $progress == -* ]]; then
     progress=0
   else
-    # Truncate decimals and strip leading zeros without Bash arithmetic so
-    # values above 100 (boosted audio sinks) and >64-bit numbers stay intact.
-    progress_int="${progress%%.*}"
-    while [[ $progress_int == 0?* ]]; do
-      progress_int="${progress_int#0}"
-    done
-    progress="$progress_int"
+    # Keep the integer digits as text so large values never wrap in Bash.
+    progress="${BASH_REMATCH[1]}"
   fi
 fi
 
