@@ -16,6 +16,7 @@ elif (($# > 0)); then
   exit 1
 fi
 
+[[ $background == "false" ]] && echo "Installing Superwhisper dictation..."
 omarchy-pkg-add superwhisper-bin
 bash /usr/share/superwhisper/setup-user
 # Existing profiles may still use Right Alt, which conflicts with Omarchy.
@@ -32,6 +33,14 @@ fi
 # Omarchy's recording keys (Alt + Space and Right Alt).
 superwhisper shortcuts set toggle "Ctrl+Alt+Space" >/dev/null
 superwhisper shortcuts set hold none >/dev/null
+# On laptops, keeping ALSA capture sources awake blocks SOF audio DSP suspend
+# and Package C10 residency (~0.3 W idle penalty). Default keepMicrophoneReady
+# off unless the user explicitly chose a value.
+superwhisper_prefs="${XDG_CONFIG_HOME:-$HOME/.config}/superwhisper/preferences.json"
+if omarchy-battery-present &&
+  { [[ ! -f $superwhisper_prefs ]] || jq -e 'type == "object" and (has("keepMicrophoneReady") | not)' "$superwhisper_prefs" >/dev/null 2>&1; }; then
+  superwhisper audio set keepMicrophoneReady false >/dev/null
+fi
 omarchy-dictation-use superwhisper
 omarchy-restart-hyprctl
 if [[ $background == "false" ]]; then
