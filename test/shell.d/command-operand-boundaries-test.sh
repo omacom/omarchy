@@ -36,7 +36,7 @@ if [[ -n ${OMARCHY_TEST_PACKAGE_CALLS:-} ]]; then
 fi
 
 if [[ $1 == "-S" ]]; then
-  exit 0
+  exit "${OMARCHY_TEST_PACMAN_STATUS:-0}"
 elif [[ $1 != "-Q" ]]; then
   exit 2
 fi
@@ -124,6 +124,16 @@ dropbox_calls=$(
 [[ $dropbox_calls == $'plugin <omarchy.dropbox>\nlaunch <-- dropbox-cli start>' ]] ||
   fail "Dropbox attempts bar setup and still starts the client" "$dropbox_calls"
 pass "Dropbox starts when its optional bar plugin cannot be enabled"
+
+# sudo can deliver Ctrl-C to pacman alone, leaving the installer to see only its status.
+status=0
+dropbox_calls=$(
+  PATH="$dropbox_bin:$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACMAN_STATUS=130 \
+    "$ROOT/bin/omarchy-install-service-dropbox" 3>&1 >/dev/null
+) || status=$?
+(( status == 130 )) && [[ -z $dropbox_calls ]] ||
+  fail "Dropbox propagates a pacman interrupt without starting setup" "status=$status calls=$dropbox_calls"
+pass "Dropbox closes on cancellation inside the package transaction"
 
 cat >"$dropbox_bin/omarchy-pkg-add" <<'STUB'
 #!/bin/bash
