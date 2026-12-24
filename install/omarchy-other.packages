@@ -11,7 +11,6 @@ egl-wayland
 gst-plugin-va
 gtkmm3
 intel-media-driver
-intel-media-sdk
 lib32-mesa
 lib32-opencl-mesa
 lib32-opencl-nvidia
@@ -30,6 +29,10 @@ linux-firmware-amdgpu
 linux-firmware-broadcom
 linux-firmware-intel
 linux-firmware-nvidia
+linux-omarchy-eevdf-nvidia-580xx
+linux-omarchy-eevdf-nvidia-open
+linux-omarchy-muqss-nvidia-580xx
+linux-omarchy-muqss-nvidia-open
 linux-omarchy-nvidia-580xx
 linux-omarchy-nvidia-open
 mesa
