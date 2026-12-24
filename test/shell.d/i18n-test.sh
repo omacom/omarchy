@@ -133,6 +133,7 @@ for (const key of collectKeys(path.join(root, 'default'), ['.py'], cliKeyPattern
 const voicePhrasePattern = /\bvoice_phrase\([^,\n]+,\s*"(voice\.[a-zA-Z0-9]+)"/g
 for (const key of collectKeys(path.join(root, 'default', 'voice'), ['.py'], voicePhrasePattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'etc'), ['.jsonc'], cliKeyPattern)) cliKeys.add(key)
+for (const key of collectKeys(path.join(root, 'bin'), ['omarchy-install-progress'], /\btr\("(install\.[a-zA-Z]+)"/g)) cliKeys.add(key)
 const formKeyPattern = /omarchy_form_text ([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+)/g
 for (const key of collectKeys(path.join(root, 'install/provisioning'), ['setup-form.sh', 'oem.sh'], formKeyPattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'bin'), ['omarchy-provision-owner'], formKeyPattern)) cliKeys.add(key)

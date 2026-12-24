@@ -1508,4 +1508,13 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(s.dismissBySummary('Update needs your password'), false)
 }
 
+{ // A progress step for a card the user closed does not bring it back.
+  const step = { 'omarchy-progress': 40, 'omarchy-progress-update': true }
+  assert.equal(Store.isOrphanedProgress(step, ''), true)
+  assert.equal(Store.isOrphanedProgress(step, 'k'), false, 'a card still up takes the step')
+  assert.equal(Store.isOrphanedProgress({ 'omarchy-progress': 0 }, ''), false, 'the first step makes the card')
+  assert.equal(snap({ hints: step }).progress, 40)
+  assert.equal(snap({ hints: {} }).progress, -1, 'the result takes the bar off')
+}
+
 console.log('notification logic: passed')

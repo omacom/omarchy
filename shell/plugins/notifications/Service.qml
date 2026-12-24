@@ -629,6 +629,10 @@ Item {
   function handleNotification(notification) {
     // Replacements reuse the same slot, including before its first insertion.
     var known = keyForOriginal(notification.id)
+    if (Store.isOrphanedProgress(notification.hints, known)) {
+      notification.tracked = false
+      return
+    }
     var row = Store.snapshot(notification, known, NotificationUrgency)
     // So does an identical copy under a new id: it takes over the card it
     // repeats, and the copy it supersedes is closed at its sender.
@@ -835,8 +839,8 @@ Item {
       }
       next[key] = reason || "dismissed"
       var ref = refs[key]
-      if (ref && ref.hints && ref.hints.resident === true) {
-        // Tell the sender now, before a countdown update can revive the departing card.
+      if (ref && ref.hints && (ref.hints.resident === true || Store.progressOf(ref.hints) >= 0)) {
+        // Tell the sender now, before a countdown or progress update can revive the departing card.
         liveKeys[key].row = null
         release(key, next[key])
       }

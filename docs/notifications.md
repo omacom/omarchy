@@ -111,11 +111,14 @@ flags map onto that call:
 | `--app-name` | `app_name` | defaults to `omarchy-action` |
 | `-u` / `--urgency` | hint `urgency` (byte) | `low`/`normal`/`critical`; defaults to `normal`; quick confirmations pass `low` |
 | `-t` / `--expire-time` | `expire_timeout` | milliseconds on screen; server default otherwise |
+| `--progress <0-100>` | hint `omarchy-progress` (int32) | a bar along the bottom of the card; with `-r` it also sets `omarchy-progress-update`, and a step for a card the user has closed is dropped instead of bringing it back |
 | `--transient` | hint `transient` (boolean) | not restored after a restart or kept in history; for reminders that are sent again whenever they still apply |
 
 Unknown flags are a hard error, not a silent pass-through: `--exec` and `--action` are the only doors to a command, and there is no generic option pass-through to smuggle one through.
 
 Shell QML doesn't spawn the command for a plain notice. `Util.notify(summary, body, urgency)` in `shell/Commons/Util.qml` hands it to the service's `notify` IPC method in-process: the same normal-urgency `omarchy-action` toast by default, with no sender, no D-Bus call and no process. It falls back to the command only when the notifications service isn't running in this shell. A notice that needs a glyph, an image, a click command or buttons still goes through `omarchy-notification-send`.
+
+`omarchy-install-progress [--open <desktop-id>] [--] <name> <command> [args…]` is what the Install menu runs for anything that needs no answers. It runs the command without a terminal, follows pacman's output in one card, and ends that card as "Blender is ready", with what it takes on the drive, or "Blender didn't install" with Try again, View log and Terminal. `--open` gives the ready card the app's icon and opens it when clicked. Installs queue behind one another, and each that fails leaves its output in a file of its own in `~/.local/state/omarchy/installs/`. Over SSH the command runs in that terminal instead, with no card. A command says something at the end with `omarchy-install-note`. An installer that asks questions, or needs `sudo`, still belongs in a terminal.
 
 The defaults are the point: an unadorned `omarchy-notification-send "Done"`
 is a normal-urgency user-action toast that pops through DND and is treated as
