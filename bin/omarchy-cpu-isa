@@ -8,6 +8,8 @@
 # or test may supply them directly so the level logic runs without this host.
 if [[ -n ${OMARCHY_CPU_FLAGS:-} ]]; then
   features=$OMARCHY_CPU_FLAGS
+elif [[ -n ${OMARCHY_CPUINFO_PATH:-} && -r $OMARCHY_CPUINFO_PATH ]]; then
+  features=$(awk -F: '/^flags[[:space:]]*:/ { print $2; exit }' "$OMARCHY_CPUINFO_PATH" | tr '[:upper:]' '[:lower:]' | tr ' ' '\n' | sed '/^$/d' | sort -u | paste -sd' ')
 elif ! omarchy-hw-x86; then
   # The x86-64 microarchitecture levels are an x86 idea. Elsewhere the tools these
   # gates protect ship native binaries, so the x86-64-v3 requirement does not

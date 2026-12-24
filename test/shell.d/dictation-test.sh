@@ -26,6 +26,10 @@ cat > "$test_tmp/bin/omarchy-battery-present" <<'SH'
 #!/bin/bash
 [[ ${HAS_BATTERY:-0} == "1" ]]
 SH
+cat > "$test_tmp/bin/omarchy-cpu-isa" <<'SH'
+#!/bin/bash
+[[ ${CPU_AVX2:-1} == "1" ]]
+SH
 cat > "$test_tmp/bin/omarchy-launch-floating-terminal-with-presentation" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" > "$DICTATION_INSTALL_LOG"
@@ -253,6 +257,48 @@ omarchy-install-dictation-voxtype
 [[ $(cat "$config") == "voxtype" ]] || fail "retry finishes installed Voxtype setup"
 [[ $(cat "$XDG_CONFIG_HOME/voxtype/config.toml") == "custom model configuration" ]] || fail "retry preserves custom configuration"
 pass "Voxtype retries incomplete model and service setup without replacing configuration"
+
+avx2_bin="$test_tmp/avx2bin"
+mkdir -p "$avx2_bin"
+cat > "$avx2_bin/voxtype-avx2" <<'SH'
+#!/bin/bash
+printf 'voxtype %s\n' "$*" >> "$DICTATION_LOG"
+SH
+chmod +x "$avx2_bin/voxtype-avx2"
+ln -sf "$avx2_bin/voxtype-avx2" "$avx2_bin/voxtype"
+: > "$DICTATION_LOG"
+if PATH="$avx2_bin:$PATH" CPU_AVX2=0 omarchy-dictation-voxtype start >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "an AVX2 voxtype build must fail on a CPU without AVX2"
+fi
+grep -F "without AVX2" "$test_tmp/err" >/dev/null || fail "the AVX2 guard names the reason"
+[[ ! -s $DICTATION_LOG ]] || fail "an AVX2 build never records on a non-AVX2 CPU"
+PATH="$avx2_bin:$PATH" CPU_AVX2=1 omarchy-dictation-voxtype start
+grep -qx "voxtype record start" "$DICTATION_LOG" || fail "a baseline build records on any CPU"
+pass "the voxtype record command blocks AVX2 builds on CPUs without AVX2"
+
+vulkan_bin="$test_tmp/vulkan-bin"
+mkdir -p "$vulkan_bin" "$test_tmp/voxtype-lib"
+printf '#!/bin/bash\nexit 0\n' > "$vulkan_bin/omarchy-hw-vulkan"
+printf '#!/bin/bash\nexit 0\n' > "$test_tmp/voxtype-lib/voxtype-vulkan"
+chmod +x "$vulkan_bin/omarchy-hw-vulkan" "$test_tmp/voxtype-lib/voxtype-vulkan"
+voxtype_config="$XDG_CONFIG_HOME/voxtype/config.toml"
+voxtype_config_saved=$(cat "$voxtype_config")
+rm -f "$voxtype_config"
+: > "$DICTATION_LOG"
+DICTATION_INSTALLED=superwhisper CPU_AVX2=0 \
+  OMARCHY_VOXTYPE_LIB_PATH="$test_tmp/voxtype-lib" PATH="$vulkan_bin:$PATH" \
+  omarchy-install-dictation-voxtype >"$test_tmp/out" 2>"$test_tmp/err"
+grep -F "has no AVX2" "$test_tmp/err" >/dev/null || fail "the installer warns on a CPU without AVX2"
+grep -q 'omarchy-pkg-add-curated voxtype-bin wtype' "$DICTATION_LOG" || fail "the warning still installs voxtype"
+if grep -q 'setup gpu --enable' "$DICTATION_LOG"; then fail "a CPU without AVX2 leaves the Vulkan backend off"; fi
+rm -f "$voxtype_config"
+: > "$DICTATION_LOG"
+DICTATION_INSTALLED=superwhisper CPU_AVX2=1 \
+  OMARCHY_VOXTYPE_LIB_PATH="$test_tmp/voxtype-lib" PATH="$vulkan_bin:$PATH" \
+  omarchy-install-dictation-voxtype >"$test_tmp/out" 2>&1
+grep -q 'voxtype setup gpu --enable' "$DICTATION_LOG" || fail "an AVX2 CPU enables the Vulkan backend"
+printf '%s\n' "$voxtype_config_saved" > "$voxtype_config"
+pass "the dictation installer warns without AVX2 and gates the Vulkan backend on it"
 
 : > "$DICTATION_LOG"
 if DICTATION_EXIT=7 omarchy-dictation-use superwhisper > "$test_tmp/output" 2>&1; then fail "failed stop must prevent switching"; fi

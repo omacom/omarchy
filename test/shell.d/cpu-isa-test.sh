@@ -17,6 +17,12 @@ live=$("$helper" --json)
   fail "live detection emits a valid record" "$live"
 pass "live detection emits a valid record"
 
+cpuinfo_dir=$(mktemp -d)
+printf 'processor\t: 0\nflags\t\t: %s\n' "sse sse2 sse3 sse4_1 sse4_2 ssse3 cx16 popcnt lahf_lm pni fma avx f16c bmi1 abm xsave" > "$cpuinfo_dir/cpuinfo"
+json=$(env -u OMARCHY_CPU_FLAGS OMARCHY_CPUINFO_PATH="$cpuinfo_dir/cpuinfo" "$helper" --json)
+[[ $json == '{"level":"v2","avx2":false}' ]] || fail "OMARCHY_CPUINFO_PATH feeds the level logic" "$json"
+pass "OMARCHY_CPUINFO_PATH feeds the level logic"
+
 check_level() {
   local case_name="$1" flags="$2" expect_level="$3" expect_avx2="$4"
   local json
@@ -66,7 +72,7 @@ pass "--atleast reflects the detected level"
 # Non-x86 hosts get every check for free, but a bad level is still a usage
 # error: --atleast validates its argument before the pass path, as on x86.
 mockdir=$(mktemp -d)
-trap 'rm -rf "$mockdir"' EXIT
+trap 'rm -rf "$mockdir" "$cpuinfo_dir"' EXIT
 printf '#!/bin/bash\nexit 1\n' >"$mockdir/omarchy-hw-x86"
 chmod +x "$mockdir/omarchy-hw-x86"
 export PATH="$mockdir:$ROOT/bin:$PATH"
