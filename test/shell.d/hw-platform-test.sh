@@ -368,3 +368,36 @@ PATH="$xps_bin:$ROOT/bin:$PATH" OMARCHY_I2C_DEVICES_PATH="$test_tmp/i2c-dell" "$
 ! PATH="$non_xps_bin:$ROOT/bin:$PATH" OMARCHY_I2C_DEVICES_PATH="$test_tmp/i2c-dell" "$ROOT/bin/omarchy-hw-dell-xps-haptic-touchpad" ||
   fail "omarchy-hw-dell-xps-haptic-touchpad rejects non-XPS machines"
 pass "omarchy-hw-dell-xps-haptic-touchpad matches x86 and N1x Dell XPS haptic touchpads"
+
+# omarchy-hw-pci-name resolves cached-sysfs matching devices against hwdata
+# pci.ids in bus order, used by the ported NVIDIA profiles' Turing check.
+mkdir -p "$pci_id_root/0000:04:00.0"
+printf '0x10de\n' >"$pci_id_root/0000:04:00.0/vendor"
+printf '0x1f08\n' >"$pci_id_root/0000:04:00.0/device"
+printf '0x030000\n' >"$pci_id_root/0000:04:00.0/class"
+pci_name_ids="$test_tmp/pci-name.ids"
+cat >"$pci_name_ids" <<'IDS'
+1002  Advanced Micro Devices, Inc. [AMD/ATI]
+	744c  Navi 31 [Radeon RX 7900 XTX]
+10de  NVIDIA Corporation
+	1f08  TU106 [GeForce RTX 2060]
+8086  Intel Corporation
+	0416  4th Gen Core Processor Integrated Graphics Controller
+	56a5  DG2 [Arc A380]
+	a780  Alder Lake-P GT1 [UHD Graphics]
+C 03  Display controller
+	00  VGA compatible controller
+IDS
+name_output=$(OMARCHY_PCI_DEVICES_PATH="$pci_id_root" OMARCHY_PCI_IDS_PATH="$pci_name_ids" "$ROOT/bin/omarchy-hw-pci-name" 8086 03) ||
+  fail "omarchy-hw-pci-name prints matching device names"
+[[ $name_output == $'4th Gen Core Processor Integrated Graphics Controller\nAlder Lake-P GT1 [UHD Graphics]\nDG2 [Arc A380]' ]] ||
+  fail "omarchy-hw-pci-name prints hwdata names in bus order" "actual: ${name_output@Q}"
+nv_name=$(OMARCHY_PCI_DEVICES_PATH="$pci_id_root" OMARCHY_PCI_IDS_PATH="$pci_name_ids" "$ROOT/bin/omarchy-hw-pci-name" 10de 03) ||
+  fail "omarchy-hw-pci-name prints the NVIDIA device name"
+[[ $nv_name == "TU106 [GeForce RTX 2060]" ]] ||
+  fail "omarchy-hw-pci-name exposes the Turing name marker" "actual: ${nv_name@Q}"
+! OMARCHY_PCI_DEVICES_PATH="$pci_id_root" OMARCHY_PCI_IDS_PATH="$pci_name_ids" "$ROOT/bin/omarchy-hw-pci-name" 1002 03 >/dev/null ||
+  fail "omarchy-hw-pci-name fails when no device matches"
+! OMARCHY_PCI_DEVICES_PATH="$pci_id_root" OMARCHY_PCI_IDS_PATH="$test_tmp/missing-pci.ids" "$ROOT/bin/omarchy-hw-pci-name" 8086 03 >/dev/null ||
+  fail "omarchy-hw-pci-name fails without pci.ids"
+pass "omarchy-hw-pci-name resolves cached-sysfs device names from hwdata pci.ids"

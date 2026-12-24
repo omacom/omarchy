@@ -62,6 +62,8 @@ assert_install_queue() (
   export OMARCHY_PKG_QUEUE_FILE="$tmp_dir/queue"
   export OMARCHY_PACMAN_CONF="$pacman_conf"
   export OMARCHY_PROFILE_ROOT="$hook_root"
+  export OMARCHY_PROFILE_STATE_ROOT="$tmp_dir/profile-state"
+  export OMARCHY_PROFILE_ENGINE_ALLOW_NONROOT=1
   : >"$OMARCHY_PKG_QUEUE_FILE"
 
   PATH="$ROOT/bin:$PATH" source "$ROOT/install/hardware/intel/video-acceleration.sh"

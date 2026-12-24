@@ -146,14 +146,16 @@ os.environ["PATH"] = BASE_PATH
 os.environ["OMARCHY_PCI_IDS_PATH"] = str(DEFAULT_PCI_IDS)
 os.environ["OMARCHY_PACMAN_CONF"] = str(DEFAULT_MULTILIB_CONF)
 os.environ["OMARCHY_PROFILE_ROOT"] = str(TMP / "hook-root-default")
+os.environ["OMARCHY_PROFILE_STATE_ROOT"] = str(TMP / "state-default")
+os.environ["OMARCHY_PROFILE_ENGINE_ALLOW_NONROOT"] = "1"
 os.environ.pop("OMARCHY_ENVIRONMENT_TYPE", None)
 
 # 1. The ported Intel profile parses with chwd's schema and shows the
 # documented Omarchy adaptations.
 PORTED_PROFILE = ENGINE / "profiles" / "pci" / "graphic_drivers" / "profiles.toml"
-profiles = parse_profiles(PORTED_PROFILE)
-check("ported Intel profile file parses to one profile", len(profiles) == 1, profiles)
-intel = profiles[0]
+profiles = parse_profiles(PORTED_PROFILE, ids_dir=ENGINE / "ids")
+check("ported graphic_drivers profiles parse", len(profiles) == 11, len(profiles))
+intel = next(p for p in profiles if p.name == "intel")
 check("ported Intel profile keeps chwd name/desc/priority", intel.name == "intel" and intel.desc == "Mesa open source driver for Intel" and intel.priority == 4, intel)
 check("ported Intel profile keeps chwd class/vendor/device IDs", intel.hwd_ids[0].class_ids == ["0300", "0302", "0380"] and intel.hwd_ids[0].vendor_ids == ["8086"] and intel.hwd_ids[0].device_ids == ["*"], intel.hwd_ids)
 base_packages = intel.packages.split()
@@ -918,6 +920,8 @@ run_leaf() {
     OMARCHY_PCI_DEVICES_PATH="$pci_dir" \
     OMARCHY_PACMAN_CONF="$leaf_pacman" \
     OMARCHY_PROFILE_ROOT="$root_dir" \
+    OMARCHY_PROFILE_STATE_ROOT="$test_tmp/leaf-state" \
+    OMARCHY_PROFILE_ENGINE_ALLOW_NONROOT=1 \
     PATH="$ROOT/bin:$PATH" \
     bash -e -c 'source "$1"' bash "$leaf"
 }
