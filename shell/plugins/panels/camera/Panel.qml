@@ -32,11 +32,13 @@ Panel {
   property bool saving: false
   property bool pendingSave: false
   property bool pendingReset: false
+  property string pendingResolution: ""
   property bool pendingStatusRefresh: false
 
   property bool cursorActive: false
-  property string cursorRow: "brightness"
-  readonly property var cursorRows: ["brightness", "gamma", "contrast", "saturation", "warmth", "tint"]
+  property string cursorRow: "resolution"
+  readonly property var cursorRows: ["resolution", "brightness", "gamma", "contrast", "saturation", "warmth", "tint"]
+  readonly property var resolutionOptions: ["720p", "1080p"]
   readonly property var sliderSpecs: ({
     brightness: { valueProp: "brightnessValue", savedProp: "savedBrightness", defaultProp: "defaultBrightness", min: -0.50, max: 0.50, step: 0.05 },
     gamma:      { valueProp: "gammaValue",      savedProp: "savedGamma",      defaultProp: "defaultGamma",      min:  1.00, max: 2.40, step: 0.05 },
@@ -47,7 +49,8 @@ Panel {
   })
 
   property string cameraLabel: Commons.I18n.t("camera.title")
-  property string resolutionBadge: ""
+  property string resolutionBadge: previewMode ? "1080p" : ""
+  property string resolutionValue: previewMode ? "1080p" : ""
 
   property real brightnessValue: 0.00
   property real gammaValue: 1.50
@@ -175,7 +178,7 @@ Panel {
   onOpenedChanged: {
     if (opened) {
       cursorActive = false
-      cursorRow = "brightness"
+      cursorRow = "resolution"
       if (panelFlick) panelFlick.contentY = 0
       refreshStatus()
     }
@@ -202,10 +205,32 @@ Panel {
     root.queuePersist(key)
   }
 
+  function setResolution(preset) {
+    if (preset !== "720p" && preset !== "1080p") return
+    if (preset === root.resolutionValue) return
+    root.resolutionValue = preset
+    root.resolutionBadge = preset
+    if (root.previewMode) return
+    root.pendingResolution = preset
+    root.flushPersist()
+  }
+
   function adjustCursor(dx) {
+    if (cursorRow === "resolution") {
+      setResolution(dx < 0 ? "720p" : "1080p")
+      return
+    }
     var spec = sliderSpecs[cursorRow]
     if (!spec) return
     commitControl(cursorRow, root[spec.valueProp] + dx * spec.step)
+  }
+
+  function activateCursor() {
+    if (cursorRow === "resolution") {
+      setResolution(root.resolutionValue === "720p" ? "1080p" : "720p")
+      return
+    }
+    resetControl(cursorRow)
   }
 
   function resetControl(key) {
@@ -262,7 +287,11 @@ Panel {
 
     root.tuningInstalled = true
     if (data.label) root.cameraLabel = String(data.label)
-    root.resolutionBadge = data.height ? (String(data.height) + "p") : ""
+    if (!root.saving && root.pendingResolution === "") {
+      var res = data.height ? (String(data.height) + "p") : ""
+      root.resolutionBadge = res
+      root.resolutionValue = res
+    }
 
     if (data.defaults) {
       if (data.defaults.brightness !== undefined) root.defaultBrightness = Number(data.defaults.brightness)
@@ -354,6 +383,15 @@ Panel {
       root.saving = true
       saveProc.outputBuffer = ""
       saveProc.command = ["omarchy-camera", "--json", "reset"]
+      saveProc.running = true
+      return
+    }
+    if (root.pendingResolution !== "") {
+      var res = root.pendingResolution
+      root.pendingResolution = ""
+      root.saving = true
+      saveProc.outputBuffer = ""
+      saveProc.command = ["omarchy-camera", "--json", "resolution", res]
       saveProc.running = true
       return
     }
@@ -499,7 +537,7 @@ Panel {
       onRead: function(line) { saveProc.outputBuffer += line }
     }
     onExited: function(code) {
-      if (root.pendingSave || root.pendingReset || root.hasDirtyKeys()) {
+      if (root.pendingSave || root.pendingReset || root.pendingResolution !== "" || root.hasDirtyKeys()) {
         root.pendingSave = false
         root.flushPersist()
         return
@@ -565,8 +603,8 @@ Panel {
         if (dy !== 0) root.moveCursor(dy)
         else if (dx !== 0) root.adjustCursor(dx)
       }
-      onActivateRequested: if (root.cursorActive) root.resetControl(root.cursorRow)
-      onDeleteRequested: if (root.cursorActive) root.resetControl(root.cursorRow)
+      onActivateRequested: if (root.cursorActive) root.activateCursor()
+      onDeleteRequested: if (root.cursorActive && root.cursorRow !== "resolution") root.resetControl(root.cursorRow)
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) {
@@ -619,6 +657,56 @@ Panel {
                 enabled: root.isModified
                 onClicked: root.resetAll()
               }
+            }
+          }
+
+          PanelSeparator {
+            foreground: root.foreground
+          }
+
+          CursorSurface {
+            id: resolutionRow
+            width: parent.width
+            implicitHeight: Math.max(resolutionLabel.implicitHeight, resolutionGroup.implicitHeight) + Style.space(8)
+            foreground: root.foreground
+            accent: root.accent
+            hasCursor: root.cursorActive && root.cursorRow === "resolution"
+            onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(resolutionRow)
+
+            Text {
+              id: resolutionLabel
+              textFormat: Text.PlainText
+              anchors.left: parent.left
+              anchors.leftMargin: root.rowInset
+              anchors.verticalCenter: parent.verticalCenter
+              text: Commons.I18n.t("camera.resolution")
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.bodySmall
+              font.bold: true
+            }
+
+            ButtonGroup {
+              id: resolutionGroup
+              anchors.right: parent.right
+              anchors.rightMargin: root.rowInset
+              anchors.verticalCenter: parent.verticalCenter
+              options: root.resolutionOptions
+              value: root.resolutionValue
+              focusable: false
+              foreground: root.foreground
+              accent: root.accent
+              fontFamily: root.fontFamily
+              fontSize: Style.font.bodySmall
+              cursorIndex: (root.cursorActive && root.cursorRow === "resolution")
+                ? root.resolutionOptions.indexOf(root.resolutionValue)
+                : -1
+              onChanged: function(v) { root.setResolution(v) }
+              onHovered: function(index, isHovered) { if (isHovered) root.setCursor("resolution") }
+            }
+
+            HoverHandler {
+              onHoveredChanged: if (hovered) root.setCursor("resolution")
             }
           }
 

@@ -773,6 +773,7 @@
   "camera.gamma": "Gamma",
   "camera.liveMeta": "Live tuning",
   "camera.resetTooltip": "Restore default camera tuning",
+  "camera.resolution": "Resolution",
   "camera.saturation": "Saturation",
   "camera.tint": "Tint",
   "camera.title": "Camera",
