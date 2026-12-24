@@ -383,13 +383,33 @@ panelSshCtx.onTextKey('o')
 assertEqual(panelSshCtx.sshed.length, 2, 'pressing o launches SSH for the selected peer')
 assertEqual(panelSshCtx.closed, 2, 'pressing o closes the panel')
 const sshButtonBlock = panelQml.match(/id: sshButton[\s\S]*?\n        \}/)[0]
-assert(
-  sshButtonBlock.includes('visible: tailscale.canSsh(peerRow.peer)') &&
-  sshButtonBlock.includes('iconText: "󰞷"') &&
-  sshButtonBlock.includes('hasCursor: root.hasStop("peers", peerRow.rowIndex, "ssh")') &&
-  sshButtonBlock.includes('onClicked: root.sshPeer(peerRow.peer)'),
-  'PeerRow wires sshButton visibility, glyph, cursor stop, and click handler'
-)
+const sshVisibleExpr = sshButtonBlock.match(/visible:\s*(.+)/)[1]
+const sshHasCursorExpr = sshButtonBlock.match(/hasCursor:\s*(.+)/)[1]
+const sshHoveredExpr = sshButtonBlock.match(/onHovered:\s*(.+)/)[1]
+const sshClickedExpr = sshButtonBlock.match(/onClicked:\s*(.+)/)[1]
+const sshBtnCtx = Object.assign({}, panelSshCtx, {
+  cursorStop: null,
+  peerRow: { rowIndex: 1, peer: panelSshCtx.filteredPeers[1] },
+  hasStop: (section, index, stop) => section === 'peers' && index === 1 && stop === sshBtnCtx.cursorStop,
+  setPeerCursor: (index, stop) => { sshBtnCtx.cursorStop = index === 1 ? stop : null }
+})
+sshBtnCtx.root = sshBtnCtx
+vm.runInNewContext(`
+  function isVisible() { return (${sshVisibleExpr}) }
+  function hasCursor() { return (${sshHasCursorExpr}) }
+  function hover(on) { return (${sshHoveredExpr})(on) }
+  function click() { ${sshClickedExpr} }
+`, sshBtnCtx)
+assert(sshBtnCtx.isVisible(), 'sshButton is visible for a reachable peer')
+sshBtnCtx.peerRow.peer = {}
+assert(!sshBtnCtx.isVisible(), 'sshButton hides when the peer has no SSH address')
+sshBtnCtx.peerRow.peer = panelSshCtx.filteredPeers[1]
+assert(!sshBtnCtx.hasCursor(), 'sshButton does not hold cursor before hover')
+sshBtnCtx.hover(true)
+assert(sshBtnCtx.hasCursor(), 'hovering sshButton moves the peer cursor to the ssh stop')
+sshBtnCtx.click()
+assertEqual(panelSshCtx.sshed[panelSshCtx.sshed.length - 1], 'zed.tail32f559.ts.net', 'clicking sshButton launches SSH for that row peer')
+assertEqual(panelSshCtx.closed, 3, 'clicking sshButton closes the panel')
 
 // Verify closed background polls skip Mullvad exit-node and account list subprocesses,
 // and authorizeTailscaleOperator rejects malformed usernames.
