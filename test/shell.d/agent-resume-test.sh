@@ -251,13 +251,13 @@ pass "codex --continue passes multi-line --prompt-file and off is idempotent"
 rm -f "$tui_log"
 run_resume set --agent pi --session pi-1 --dir "$work_dir" --prompt "Check GPU" >/dev/null
 run_resume run
-[[ $(cat "$tui_log") == *"ARGS=--app-id=org.omarchy.agent pi --session pi-1 Check\\ GPU "* ]] ||
+[[ $(cat "$tui_log") == *"ARGS=--app-id=org.omarchy.agent pi --session pi-1 -- Check\\ GPU "* ]] ||
   fail "pi resume passes --session and prompt" "$(cat "$tui_log")"
 
 rm -f "$tui_log"
 run_resume set --agent opencode --continue --dir "$work_dir" --prompt "Check logs" >/dev/null
 run_resume run
-[[ $(cat "$tui_log") == *"ARGS=--app-id=org.omarchy.agent opencode --auto --continue --prompt Check\\ logs "* ]] ||
+[[ $(cat "$tui_log") == *"ARGS=--app-id=org.omarchy.agent opencode --auto --continue --prompt=Check\\ logs "* ]] ||
   fail "opencode --continue passes --continue and --prompt" "$(cat "$tui_log")"
 
 rm -f "$tui_log"

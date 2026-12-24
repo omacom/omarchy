@@ -528,20 +528,20 @@ assert_bypass() {
   assert_launched "$agent" "skips permission prompts" "$@"
 }
 
-assert_launch pi pi "Review this project"
+assert_launch pi pi -- "Review this project"
 assert_launch omp omp --auto-approve -- "Review this project"
-assert_launch opencode opencode --auto --prompt "Review this project"
+assert_launch opencode opencode --auto "--prompt=Review this project"
 assert_launch ori ori code --interactive --prompt "Review this project"
 assert_launch claude env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME= claude --permission-mode auto -- "Review this project"
 assert_launch codex env -u CODEX_HOME OMARCHY_AGENT_CODEX_HOME= codex --approve-for-me -- "Review this project"
 assert_launch muse muse --approval-mode never -- "Review this project"
-assert_launch crush crush run "Review this project"
+assert_launch crush crush run -- "Review this project"
 assert_launch grok env -u GROK_HOME OMARCHY_AGENT_GROK_HOME= grok --permission-mode bypassPermissions -- "Review this project"
 assert_launch cursor-agent cursor-agent --yolo --trust agent -- "Review this project"
 assert_launch hermes env -u HERMES_SESSION_SOURCE hermes chat --yolo --tui "--query=Review this project"
 assert_launch agy agy --dangerously-skip-permissions --prompt-interactive "Review this project"
-assert_launch copilot copilot --allow-all --interactive "Review this project"
-assert_launch kimi kimi --prompt "Review this project"
+assert_launch copilot copilot --allow-all "--interactive=Review this project"
+assert_launch kimi kimi "--prompt=Review this project"
 assert_launch qwen qwen --yolo "--prompt-interactive=Review this project"
 printf '%s\n' qwen >"$agent_file"
 omarchy-agent-prompt '-n --help; echo literal'
@@ -625,7 +625,7 @@ pass "make starts the named agent on the task"
 
 omarchy-agent-prompt --inline "Review this project"
 mapfile -d '' -t inline_args <"$inline_log"
-[[ ${inline_args[*]} == "opencode --auto --prompt Review this project" ]] ||
+[[ ${inline_args[*]} == "opencode --auto --prompt=Review this project" ]] ||
   fail "inline agent launcher runs in the current terminal"
 pass "inline agent launcher runs in the current terminal"
 
@@ -1070,7 +1070,7 @@ rm "$mock_bin/omarchy-models"
 : >"$launch_log"
 omarchy agent prompt "Review this project"
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == "--app-id=org.omarchy.agent opencode --auto --prompt Review this project" ]] ||
+[[ ${launch_args[*]} == "--app-id=org.omarchy.agent opencode --auto --prompt=Review this project" ]] ||
   fail "omarchy agent prompt routes the prompt to the launcher"
 
 : >"$launch_log"

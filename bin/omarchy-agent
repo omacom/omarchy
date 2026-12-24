@@ -556,6 +556,8 @@ fi
 
 # Agents launched from the keybinding or menu run unattended, so each one starts
 # with its own spelling of "don't stop to ask". Pi and Ori have none to skip.
+# Prompts are bound to their option or follow a --, wherever the agent would
+# otherwise read one starting with a dash, such as a Markdown list, as options.
 resume_supported=false
 case "$agent" in
 opencode)
@@ -566,7 +568,7 @@ opencode)
   elif [[ $continue_last == "true" ]]; then
     command+=(--continue)
   fi
-  [[ -n ${prompt:-} ]] && command+=(--prompt "$prompt")
+  [[ -n ${prompt:-} ]] && command+=("--prompt=$prompt")
   ;;
 agy)
   resume_supported=true
@@ -580,12 +582,12 @@ agy)
   ;;
 copilot)
   command=(copilot --allow-all)
-  [[ -n ${prompt:-} ]] && command+=(--interactive "$prompt")
+  [[ -n ${prompt:-} ]] && command+=("--interactive=$prompt")
   ;;
 crush)
   # --yolo belongs to the interactive command only; `crush run` never prompts.
   if [[ -n ${prompt:-} ]]; then
-    command=(crush run "$prompt")
+    command=(crush run -- "$prompt")
   else
     command=(crush --yolo)
   fi
@@ -663,12 +665,12 @@ pi)
   elif [[ $continue_last == "true" ]]; then
     command+=(--continue)
   fi
-  [[ -n ${prompt:-} ]] && command+=("$prompt")
+  [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 kimi)
   # --prompt is non-interactive print mode only; it cannot combine with --yolo.
   if [[ -n ${prompt:-} ]]; then
-    command=(kimi --prompt "$prompt")
+    command=(kimi "--prompt=$prompt")
   else
     command=(kimi --yolo)
   fi
@@ -764,7 +766,8 @@ if [[ $use_local == "true" ]]; then
     omarchy-notification-send -u critical "$(omarchy-i18n agents.localMissing)" "$(omarchy-i18n agents.localMissingBody)"
     exit 1
   fi
-  command+=(--extension "${overlay[0]}" --provider "${overlay[1]}" --model "${overlay[2]}")
+  # Options go before the prompt, which follows a --.
+  command=(pi --extension "${overlay[0]}" --provider "${overlay[1]}" --model "${overlay[2]}" "${command[@]:1}")
 fi
 
 # --provider starts the session on one of the provider's models, passed at
