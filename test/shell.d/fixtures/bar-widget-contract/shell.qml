@@ -172,7 +172,7 @@ ShellRoot {
 
     item.popupOpen = true
     root.assertEqual(item.scrolling, false, "omarchy.media pauses scrolling while popup is open")
-    mediaWaitTimer.waitFor(
+    waitTimer.waitFor(
       function() {
         return popup.visible && popupCard.opacity >= 0.5 && String(albumArt.url) === mockMediaPlayer.trackArtUrl && albumArt.status === Image.Ready
       },
@@ -182,7 +182,7 @@ ShellRoot {
         item.popupOpen = false
         root.assertEqual(popup.visible, true, "omarchy.media popup stays visible during close fade")
         root.assertEqual(String(albumArt.url), mockMediaPlayer.trackArtUrl, "omarchy.media keeps art during close fade")
-        mediaWaitTimer.waitFor(
+        waitTimer.waitFor(
           function() { return !popup.visible && String(albumArt.url) === "" },
           1000,
           function(closedOk) {
@@ -287,7 +287,7 @@ ShellRoot {
   }
 
   Timer {
-    id: mediaWaitTimer
+    id: waitTimer
     property var checkFn: null
     property var doneFn: null
     property double deadline: 0
@@ -426,8 +426,19 @@ ShellRoot {
           })
         }
 
-        if (mediaItem) root.verifyMediaIdleAndPopup(mediaItem, runVerticalChecks)
-        else runVerticalChecks()
+        function verifyCameraReset() {
+          var camera = root.createdObjects[root.createdIds.indexOf("omarchy.camera")]
+          camera.setResolution("720p")
+          camera.commitControl("brightness", 0.15)
+          camera.resetAll()
+          waitTimer.waitFor(function() { return !camera.saving }, 5000, function(saved) {
+            root.assertTrue(saved, "camera finishes saving the preset and reset")
+            runVerticalChecks()
+          })
+        }
+
+        if (mediaItem) root.verifyMediaIdleAndPopup(mediaItem, verifyCameraReset)
+        else verifyCameraReset()
       })
     }
   }

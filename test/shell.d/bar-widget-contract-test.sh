@@ -35,5 +35,17 @@ print(base64.b64encode(json.dumps(entries).encode()).decode())
 PY
 )
 
+qml_fixture_scratch
+cat >"$QML_FIXTURE_TMP/bin/tuning" <<'SH'
+#!/bin/bash
+# Keep the real override writer but match no hardware or user services.
+OMARCHY_PATH="$HOME" exec "$ROOT/bin/omarchy-camera-tuning" "$@"
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/tuning"
+OMARCHY_CAMERA_TUNING_BIN="$QML_FIXTURE_TMP/bin/tuning" \
 OMARCHY_QML_BAR_WIDGETS="$bar_widgets" \
   run_qml_fixture bar-widget-contract "bar widget contracts pass" Ui Commons
+
+overrides="$QML_FIXTURE_TMP/home/.config/omarchy/camera.conf"
+grep -qx 'brightness=0' "$overrides" || fail "camera panel restores default brightness"
+grep -qx 'width=1280' "$overrides" && grep -qx 'height=720' "$overrides" || fail "camera panel reset preserves the selected resolution"

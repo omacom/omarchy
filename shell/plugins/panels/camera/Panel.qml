@@ -31,7 +31,6 @@ Panel {
   property bool cameraActive: false
   property bool saving: false
   property bool pendingSave: false
-  property bool pendingReset: false
   property string pendingResolution: ""
   property bool pendingStatusRefresh: false
 
@@ -49,7 +48,6 @@ Panel {
   })
 
   property string cameraLabel: Commons.I18n.t("camera.title")
-  property string resolutionBadge: previewMode ? "1080p" : ""
   property string resolutionValue: previewMode ? "1080p" : ""
 
   property real brightnessValue: 0.00
@@ -209,7 +207,6 @@ Panel {
     if (preset !== "720p" && preset !== "1080p") return
     if (preset === root.resolutionValue) return
     root.resolutionValue = preset
-    root.resolutionBadge = preset
     if (root.previewMode) return
     root.pendingResolution = preset
     root.flushPersist()
@@ -287,11 +284,8 @@ Panel {
 
     root.tuningInstalled = true
     if (data.label) root.cameraLabel = String(data.label)
-    if (!root.saving && root.pendingResolution === "") {
-      var res = data.height ? (String(data.height) + "p") : ""
-      root.resolutionBadge = res
-      root.resolutionValue = res
-    }
+    if (!root.saving && root.pendingResolution === "")
+      root.resolutionValue = data.height ? (String(data.height) + "p") : ""
 
     if (data.defaults) {
       if (data.defaults.brightness !== undefined) root.defaultBrightness = Number(data.defaults.brightness)
@@ -302,7 +296,7 @@ Panel {
       if (data.defaults.tint !== undefined) root.defaultTint = Number(data.defaults.tint)
     }
 
-    if (data.values && !root.saving && !root.pendingSave && !root.pendingReset && !root.hasDirtyKeys() && !root.anyDragging) {
+    if (data.values && !root.saving && !root.pendingSave && !root.hasDirtyKeys() && !root.anyDragging) {
       if (data.values.brightness !== undefined) {
         root.savedBrightness = Number(data.values.brightness)
         root.brightnessValue = snapStep(root.savedBrightness, -0.50, 0.50, 0.05)
@@ -378,14 +372,6 @@ Panel {
     }
     persistDebounceTimer.stop()
     root.pendingSave = false
-    if (root.pendingReset) {
-      root.pendingReset = false
-      root.saving = true
-      saveProc.outputBuffer = ""
-      saveProc.command = ["omarchy-camera", "--json", "reset"]
-      saveProc.running = true
-      return
-    }
     if (root.pendingResolution !== "") {
       var res = root.pendingResolution
       root.pendingResolution = ""
@@ -418,25 +404,11 @@ Panel {
 
   function resetAll() {
     if (root.previewMode) return
-    persistDebounceTimer.stop()
-    root.savedBrightness = root.defaultBrightness
-    root.savedGamma = root.defaultGamma
-    root.savedContrast = root.defaultContrast
-    root.savedSaturation = root.defaultSaturation
-    root.savedWarmth = root.defaultWarmth
-    root.savedTint = root.defaultTint
-    root.brightnessValue = snapStep(root.defaultBrightness, -0.50, 0.50, 0.05)
-    root.gammaValue = snapStep(root.defaultGamma, 1.00, 2.40, 0.05)
-    root.contrastValue = snapStep(root.defaultContrast, 0.50, 2.00, 0.05)
-    root.saturationValue = snapStep(root.defaultSaturation, 0.00, 2.00, 0.05)
-    root.warmthValue = snapStep(root.defaultWarmth, -1.00, 1.00, 0.05)
-    root.tintValue = snapStep(root.defaultTint, -1.00, 1.00, 0.05)
-    root.dirtyKeys = ({})
-    if (watcherProc.running) {
-      root.lastLiveSentMs = Date.now()
-      watcherProc.write("reset\n")
+    // The CLI's full reset also removes the resolution and other relay overrides.
+    for (var key in sliderSpecs) {
+      var spec = sliderSpecs[key]
+      if (root[spec.savedProp] !== root[spec.defaultProp]) resetControl(key)
     }
-    root.pendingReset = true
     root.flushPersist()
   }
 
@@ -537,7 +509,7 @@ Panel {
       onRead: function(line) { saveProc.outputBuffer += line }
     }
     onExited: function(code) {
-      if (root.pendingSave || root.pendingReset || root.pendingResolution !== "" || root.hasDirtyKeys()) {
+      if (root.pendingSave || root.pendingResolution !== "" || root.hasDirtyKeys()) {
         root.pendingSave = false
         root.flushPersist()
         return
@@ -604,7 +576,7 @@ Panel {
         else if (dx !== 0) root.adjustCursor(dx)
       }
       onActivateRequested: if (root.cursorActive) root.activateCursor()
-      onDeleteRequested: if (root.cursorActive && root.cursorRow !== "resolution") root.resetControl(root.cursorRow)
+      onDeleteRequested: if (root.cursorActive) root.resetControl(root.cursorRow)
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) {
@@ -632,7 +604,7 @@ Panel {
             title: root.cameraLabel
             meta: {
               var status = Commons.I18n.t("camera.liveMeta")
-              return root.resolutionBadge !== "" ? (status + " · " + root.resolutionBadge) : status
+              return root.resolutionValue !== "" ? (status + " · " + root.resolutionValue) : status
             }
             foreground: root.foreground
             fontFamily: root.fontFamily
