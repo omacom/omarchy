@@ -1,0 +1,4 @@
+# Ported from CachyOS chwd ids/intel-vaapi.ids at revision 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86.
+# Copyright (C) CachyOS contributors; SPDX-License-Identifier: GPL-3.0-only.
+# See LICENSE-GPL-3.0 and NOTICE.md.
+0042 0046 0102 0106 010a 0112 0116 0122 0126 0152 0156 015a 0162 0166 016a 0402 0406 040a 040b 040e 0412 0416 041a 041b 041e 0422 0426 042a 042b 042e 0a02 0a06 0a0a 0a0b 0a0e 0a12 0a16 0a1a 0a1b 0a1e 0a22 0a26 0a2a 0a2b 0a2e 0c02 0c06 0c0a 0c0b 0c0e 0c12 0c16 0c1a 0c1b 0c1e 0c22 0c26 0c2a 0c2b 0c2e 0d02 0d06 0d0a 0d0b 0d0e 0d12 0d16 0d1a 0d1b 0d1e 0d22 0d26 0d2a 0d2b 0d2e 0f30 0f31 0f32 0f33 2a42 2e02 2e12 2e22 2e32 2e42 2e92 a001 a011

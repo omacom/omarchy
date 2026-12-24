@@ -18,3 +18,11 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---
+
+Third-party GPL-3.0-only notice
+
+The MIT License above covers Omarchy's original code. Files under
+install/helpers/chwd_profile_engine/ are a port of CachyOS chwd and are
+licensed under GPL-3.0-only; see NOTICE.md and LICENSE-GPL-3.0.
