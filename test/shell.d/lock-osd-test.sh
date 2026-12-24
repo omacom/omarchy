@@ -115,8 +115,10 @@ SH
 exit 0
 SH
   chmod +x "$no_dev_dir/bin/"*
+  rc=0
   OSD_CALL_FILE="$no_dev_dir/osd.call" PATH="$no_dev_dir/bin:$ROOT/bin:$PATH" \
-    "$ROOT/bin/omarchy-audio-output-switch" 2>/dev/null || true
+    "$ROOT/bin/omarchy-audio-output-switch" 2>/dev/null || rc=$?
+  (( rc == 1 ))
   grep -Fq -- "-i volume-muted -m No audio devices found" "$no_dev_dir/osd.call"
 ) || fail "omarchy-audio-output-switch sends -i volume-muted when no outputs exist"
 pass "omarchy-audio-output-switch sends -i volume-muted when no outputs exist"
