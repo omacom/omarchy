@@ -39,12 +39,17 @@ mkdir -p "$shared_root/sdk/10.0.100" "$installs/10.0.101/sdk/10.0.101"
 ln -s "$shared_root" "$installs/10.0.100"
 export OMARCHY_TEST_DOTNET_INSTALLS
 OMARCHY_TEST_DOTNET_INSTALLS=$(jq -nc --arg shared "$installs/10.0.100" --arg isolated "$installs/10.0.101" \
-  '[{install_path: $shared}, {install_path: $isolated}]')
+  '[{install_path: $shared, installed: false}, {install_path: $isolated, installed: true}]')
 cat >"$mock_bin/mise" <<'SH'
 #!/bin/bash
 printf '%s|%s|%s\n' "${MISE_DOTNET_ISOLATED-unset}" "${MISE_DOTNET_ROOT-unset}" "$*" >>"$OMARCHY_TEST_MISE_LOG"
 if [[ $1 == "ls" ]]; then
-  printf '%s\n' "$OMARCHY_TEST_DOTNET_INSTALLS"
+  # In isolated mode, mise reports its shared installs as missing.
+  if [[ $2 == "--installed" ]]; then
+    jq '[.[] | select(.installed)]' <<<"$OMARCHY_TEST_DOTNET_INSTALLS"
+  else
+    printf '%s\n' "$OMARCHY_TEST_DOTNET_INSTALLS"
+  fi
 elif [[ $2 == "dotnet@10.0.100" && ${OMARCHY_TEST_UNINSTALL_FAIL:-} == 1 ]]; then
   exit 1
 fi

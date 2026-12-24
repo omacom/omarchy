@@ -98,7 +98,8 @@ java)
 dotnet)
   echo -e "Removing .NET...\n"
   # Shared installs leave a version symlink that isolated-mode uninstall only unlinks.
-  dotnet_installs=$(mise ls --installed --json dotnet) || exit 1
+  # mise can mark those SDKs as missing after isolated mode is enabled.
+  dotnet_installs=$(mise ls --json dotnet) || exit 1
   while IFS= read -r install; do
     if [[ -L $install && -d $install/sdk/${install##*/} ]]; then
       MISE_DOTNET_ISOLATED=false MISE_DOTNET_ROOT="$(readlink -f "$install")" \
