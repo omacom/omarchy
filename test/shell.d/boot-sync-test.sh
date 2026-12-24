@@ -70,8 +70,8 @@ sync_boot() {
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
     OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
     OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
-    "$@" bash "$ROOT/bin/omarchy-boot-sync" sync >>"$test_tmp/sync.log" 2>&1 ||
-    fail "the sync runs" "$(cat "$test_tmp/sync.log")"
+    "$@" bash "$ROOT/bin/omarchy-boot-sync" sync >>"$test_tmp/sync.log" 2>"$test_tmp/sync.err" ||
+    fail "the sync runs" "$(cat "$test_tmp/sync.log" "$test_tmp/sync.err")"
 }
 
 builds() { [[ -f $test_tmp/ukify.log ]] && wc -l <"$test_tmp/ukify.log" || echo 0; }
@@ -292,8 +292,8 @@ pass "sync flushes both XBOOTLDR and ESP when separate"
 sync_boot env OP_LOG="$test_tmp/op.log" FAIL_SYNCFS=1
 grep -qxF "sync $test_tmp/esp" "$test_tmp/op.log" ||
   fail "sync falls back to plain sync when sync -f fails" "$(cat "$test_tmp/op.log")"
-grep -qxF "simulated writeback failure on $test_tmp/esp" "$test_tmp/sync.log" ||
-  fail "the fallback keeps the filesystem error visible" "$(cat "$test_tmp/sync.log")"
+grep -qxF "simulated writeback failure on $test_tmp/esp" "$test_tmp/sync.err" ||
+  fail "the fallback keeps the filesystem error on stderr" "$(cat "$test_tmp/sync.err")"
 pass "sync reports a failed filesystem flush and tries plain sync"
 rm -f "$test_tmp/bin/cp"
 
