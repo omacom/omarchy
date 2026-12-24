@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Тема"
   },
+  "appearance.theme.choose": {
+    "label": "Выбрать"
+  },
+  "appearance.theme.install": {
+    "label": "Установить"
+  },
   "appearance.background": {
     "label": "Фон"
   },
   "appearance.font": {
     "label": "Шрифт"
+  },
+  "appearance.font.install": {
+    "label": "Установить"
   },
   "appearance.top-bar": {
     "label": "Панель меню"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Редактор"
   },
-  "install.style": {
-    "label": "Стиль"
-  },
-  "install.style.theme": {
-    "label": "Тема"
-  },
-  "install.style.background": {
-    "label": "Фон"
-  },
-  "install.style.font": {
-    "label": "Шрифт"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Значки"
   },
-  "install.style.icons": {
-    "label": "Значки"
+  "appearance.icons.choose": {
+    "label": "Выбрать"
+  },
+  "appearance.icons.install": {
+    "label": "Установить"
   },
   "remove.icons": {
     "label": "Значки"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "Китайское"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Выбрать"
+  },
+  "appearance.background.install": {
+    "label": "Установить"
   },
   "appearance.background.loops": {
     "label": "Зацикливание",

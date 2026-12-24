@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Tema"
   },
+  "appearance.theme.choose": {
+    "label": "Elegir"
+  },
+  "appearance.theme.install": {
+    "label": "Instalar"
+  },
   "appearance.background": {
     "label": "Fondo"
   },
   "appearance.font": {
     "label": "Fuente"
+  },
+  "appearance.font.install": {
+    "label": "Instalar"
   },
   "appearance.top-bar": {
     "label": "Barra de menú"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Editor"
   },
-  "install.style": {
-    "label": "Estilo"
-  },
-  "install.style.theme": {
-    "label": "Tema"
-  },
-  "install.style.background": {
-    "label": "Fondo"
-  },
-  "install.style.font": {
-    "label": "Fuente"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Íconos"
   },
-  "install.style.icons": {
-    "label": "Íconos"
+  "appearance.icons.choose": {
+    "label": "Elegir"
+  },
+  "appearance.icons.install": {
+    "label": "Instalar"
   },
   "remove.icons": {
     "label": "Íconos"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "China"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Elegir"
+  },
+  "appearance.background.install": {
+    "label": "Instalar"
   },
   "appearance.background.loops": {
     "label": "Bucles",

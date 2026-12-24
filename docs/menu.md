@@ -43,7 +43,7 @@ submenu. The fields:
 | `searchTerms` | Extra words that find the entry in search without becoming routes, so `claude desktop` still finds the row labeled "Claude" under Desktop |
 | `description` | Subtitle shown while searching, and extra search text matched by whole word |
 | `important` | `true` ranks the entry above others that match a search equally well, so `omar` finds Update > Omarchy before Learn > Omarchy. A better match still wins |
-| `localSearch` | `true` keeps the entry out of search results unless you are searching inside its own parent submenu — for generic labels like On, Off, and Auto |
+| `localSearch` | `true` keeps the entry out of search results unless you are searching inside its own parent submenu — for generic labels like On, Off, and Auto. Naming its path (`loops off`) finds it from anywhere |
 | `when` / `checked` / `disabled` | Shell conditions (see Guards) |
 | `alt` | Id of another action entry that stands in for this row while Alt is held |
 | `ctrl` | Id of another action entry that stands in for this row while Ctrl is held |
@@ -52,6 +52,12 @@ Do not add `aliases` to new entries. They are reserved for established
 alternate names users already type (`power-menu`, `settings`), kept for
 compatibility — see `AGENTS.md`. Search does not need them: labels, the last
 id segment, and descriptions are all searchable.
+
+## Search by path
+
+A row's path is its namespace. Each search term has to be in the row's own label, last id segment, alias or description, or start a word in the name of a submenu above it, in any order, with at least one term the row's own. So `install steam` finds Install > Gaming > Steam and `loops off` finds Appearance > Background > Loops > Off, while `gaming` does not list everything under Gaming.
+
+Labels can therefore stay short: name what the parent doesn't already say. Theme > Choose and Theme > Install, not Theme > Choose Theme.
 
 ## Alt variants
 

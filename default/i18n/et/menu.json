@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Teema"
   },
+  "appearance.theme.choose": {
+    "label": "Vali"
+  },
+  "appearance.theme.install": {
+    "label": "Paigalda"
+  },
   "appearance.background": {
     "label": "Taust"
   },
   "appearance.font": {
     "label": "Kirjatüüp"
+  },
+  "appearance.font.install": {
+    "label": "Paigalda"
   },
   "appearance.top-bar": {
     "label": "Menüüriba"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Redaktor"
   },
-  "install.style": {
-    "label": "Stiil"
-  },
-  "install.style.theme": {
-    "label": "Teema"
-  },
-  "install.style.background": {
-    "label": "Taust"
-  },
-  "install.style.font": {
-    "label": "Kirjatüüp"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Ikoonid"
   },
-  "install.style.icons": {
-    "label": "Ikoonid"
+  "appearance.icons.choose": {
+    "label": "Vali"
+  },
+  "appearance.icons.install": {
+    "label": "Paigalda"
   },
   "remove.icons": {
     "label": "Ikoonid"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "Hiina"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Vali"
+  },
+  "appearance.background.install": {
+    "label": "Paigalda"
   },
   "appearance.background.loops": {
     "label": "Kordused",

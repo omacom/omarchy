@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Mavzu"
   },
+  "appearance.theme.choose": {
+    "label": "Tanlash"
+  },
+  "appearance.theme.install": {
+    "label": "Oʻrnatish"
+  },
   "appearance.background": {
     "label": "Fon"
   },
   "appearance.font": {
     "label": "Shrift"
+  },
+  "appearance.font.install": {
+    "label": "Oʻrnatish"
   },
   "appearance.top-bar": {
     "label": "Menyu paneli"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Muharrir"
   },
-  "install.style": {
-    "label": "Uslub"
-  },
-  "install.style.theme": {
-    "label": "Mavzu"
-  },
-  "install.style.background": {
-    "label": "Fon"
-  },
-  "install.style.font": {
-    "label": "Shrift"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Ikonkalar"
   },
-  "install.style.icons": {
-    "label": "Ikonkalar"
+  "appearance.icons.choose": {
+    "label": "Tanlash"
+  },
+  "appearance.icons.install": {
+    "label": "Oʻrnatish"
   },
   "remove.icons": {
     "label": "Ikonkalar"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "Xitoy"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Tanlash"
+  },
+  "appearance.background.install": {
+    "label": "Oʻrnatish"
   },
   "appearance.background.loops": {
     "label": "Takrorlar",

@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Thème"
   },
+  "appearance.theme.choose": {
+    "label": "Choisir"
+  },
+  "appearance.theme.install": {
+    "label": "Installer"
+  },
   "appearance.background": {
     "label": "Arrière-plan"
   },
   "appearance.font": {
     "label": "Police"
+  },
+  "appearance.font.install": {
+    "label": "Installer"
   },
   "appearance.top-bar": {
     "label": "Barre de menu"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Éditeur"
   },
-  "install.style": {
-    "label": "Style"
-  },
-  "install.style.theme": {
-    "label": "Thème"
-  },
-  "install.style.background": {
-    "label": "Arrière-plan"
-  },
-  "install.style.font": {
-    "label": "Police"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Icônes"
   },
-  "install.style.icons": {
-    "label": "Icônes"
+  "appearance.icons.choose": {
+    "label": "Choisir"
+  },
+  "appearance.icons.install": {
+    "label": "Installer"
   },
   "remove.icons": {
     "label": "Icônes"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "Chine"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Choisir"
+  },
+  "appearance.background.install": {
+    "label": "Installer"
   },
   "appearance.background.loops": {
     "label": "Boucles",

@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Motyw"
   },
+  "appearance.theme.choose": {
+    "label": "Wybierz"
+  },
+  "appearance.theme.install": {
+    "label": "Instaluj"
+  },
   "appearance.background": {
     "label": "Tło"
   },
   "appearance.font": {
     "label": "Czcionka"
+  },
+  "appearance.font.install": {
+    "label": "Instaluj"
   },
   "appearance.top-bar": {
     "label": "Pasek menu"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Edytor"
   },
-  "install.style": {
-    "label": "Styl"
-  },
-  "install.style.theme": {
-    "label": "Motyw"
-  },
-  "install.style.background": {
-    "label": "Tło"
-  },
-  "install.style.font": {
-    "label": "Czcionka"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Ikony"
   },
-  "install.style.icons": {
-    "label": "Ikony"
+  "appearance.icons.choose": {
+    "label": "Wybierz"
+  },
+  "appearance.icons.install": {
+    "label": "Instaluj"
   },
   "remove.icons": {
     "label": "Ikony"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "Chiny"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Wybierz"
+  },
+  "appearance.background.install": {
+    "label": "Instaluj"
   },
   "appearance.background.loops": {
     "label": "Pętle",

@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Tema"
   },
+  "appearance.theme.choose": {
+    "label": "Seç"
+  },
+  "appearance.theme.install": {
+    "label": "Kur"
+  },
   "appearance.background": {
     "label": "Arka Plan"
   },
   "appearance.font": {
     "label": "Yazı Tipi"
+  },
+  "appearance.font.install": {
+    "label": "Kur"
   },
   "appearance.top-bar": {
     "label": "Menü Çubuğu"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Editör"
   },
-  "install.style": {
-    "label": "Stil"
-  },
-  "install.style.theme": {
-    "label": "Tema"
-  },
-  "install.style.background": {
-    "label": "Arka Plan"
-  },
-  "install.style.font": {
-    "label": "Yazı Tipi"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Simgeler"
   },
-  "install.style.icons": {
-    "label": "Simgeler"
+  "appearance.icons.choose": {
+    "label": "Seç"
+  },
+  "appearance.icons.install": {
+    "label": "Kur"
   },
   "remove.icons": {
     "label": "Simgeler"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "Çin"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Seç"
+  },
+  "appearance.background.install": {
+    "label": "Kur"
   },
   "appearance.background.loops": {
     "label": "Döngüler",

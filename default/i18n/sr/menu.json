@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Тема"
   },
+  "appearance.theme.choose": {
+    "label": "Изабери"
+  },
+  "appearance.theme.install": {
+    "label": "Инсталирај"
+  },
   "appearance.background": {
     "label": "Позадина"
   },
   "appearance.font": {
     "label": "Фонт"
+  },
+  "appearance.font.install": {
+    "label": "Инсталирај"
   },
   "appearance.top-bar": {
     "label": "Трака менија"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Уређивач"
   },
-  "install.style": {
-    "label": "Стил"
-  },
-  "install.style.theme": {
-    "label": "Тема"
-  },
-  "install.style.background": {
-    "label": "Позадина"
-  },
-  "install.style.font": {
-    "label": "Фонт"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Иконе"
   },
-  "install.style.icons": {
-    "label": "Иконе"
+  "appearance.icons.choose": {
+    "label": "Изабери"
+  },
+  "appearance.icons.install": {
+    "label": "Инсталирај"
   },
   "remove.icons": {
     "label": "Иконе"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "Кина"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Изабери"
+  },
+  "appearance.background.install": {
+    "label": "Инсталирај"
   },
   "appearance.background.loops": {
     "label": "Петље",

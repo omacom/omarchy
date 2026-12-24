@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Tema"
   },
+  "appearance.theme.choose": {
+    "label": "Escolher"
+  },
+  "appearance.theme.install": {
+    "label": "Instalar"
+  },
   "appearance.background": {
     "label": "Fundo"
   },
   "appearance.font": {
     "label": "Tipo de letra"
+  },
+  "appearance.font.install": {
+    "label": "Instalar"
   },
   "appearance.top-bar": {
     "label": "Barra de menus"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Editor"
   },
-  "install.style": {
-    "label": "Estilo"
-  },
-  "install.style.theme": {
-    "label": "Tema"
-  },
-  "install.style.background": {
-    "label": "Fundo"
-  },
-  "install.style.font": {
-    "label": "Tipo de letra"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Ícones"
   },
-  "install.style.icons": {
-    "label": "Ícones"
+  "appearance.icons.choose": {
+    "label": "Escolher"
+  },
+  "appearance.icons.install": {
+    "label": "Instalar"
   },
   "remove.icons": {
     "label": "Ícones"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "China"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Escolher"
+  },
+  "appearance.background.install": {
+    "label": "Instalar"
   },
   "appearance.background.loops": {
     "label": "Ciclos",

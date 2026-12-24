@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "تم"
   },
+  "appearance.theme.choose": {
+    "label": "انتخاب"
+  },
+  "appearance.theme.install": {
+    "label": "نصب"
+  },
   "appearance.background": {
     "label": "پس‌زمینه"
   },
   "appearance.font": {
     "label": "قلم"
+  },
+  "appearance.font.install": {
+    "label": "نصب"
   },
   "appearance.top-bar": {
     "label": "نوار منو"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "ویرایشگر"
   },
-  "install.style": {
-    "label": "ظاهر"
-  },
-  "install.style.theme": {
-    "label": "تم"
-  },
-  "install.style.background": {
-    "label": "پس‌زمینه"
-  },
-  "install.style.font": {
-    "label": "قلم"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "آیکون‌ها"
   },
-  "install.style.icons": {
-    "label": "آیکون‌ها"
+  "appearance.icons.choose": {
+    "label": "انتخاب"
+  },
+  "appearance.icons.install": {
+    "label": "نصب"
   },
   "remove.icons": {
     "label": "آیکون‌ها"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "چین"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "انتخاب"
+  },
+  "appearance.background.install": {
+    "label": "نصب"
   },
   "appearance.background.loops": {
     "label": "حلقه‌ها",

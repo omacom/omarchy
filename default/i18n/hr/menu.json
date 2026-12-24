@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Tema"
   },
+  "appearance.theme.choose": {
+    "label": "Odaberi"
+  },
+  "appearance.theme.install": {
+    "label": "Instaliraj"
+  },
   "appearance.background": {
     "label": "Pozadina"
   },
   "appearance.font": {
     "label": "Font"
+  },
+  "appearance.font.install": {
+    "label": "Instaliraj"
   },
   "appearance.top-bar": {
     "label": "Traka izbornika"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Uređivač"
   },
-  "install.style": {
-    "label": "Stil"
-  },
-  "install.style.theme": {
-    "label": "Tema"
-  },
-  "install.style.background": {
-    "label": "Pozadina"
-  },
-  "install.style.font": {
-    "label": "Font"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Ikone"
   },
-  "install.style.icons": {
-    "label": "Ikone"
+  "appearance.icons.choose": {
+    "label": "Odaberi"
+  },
+  "appearance.icons.install": {
+    "label": "Instaliraj"
   },
   "remove.icons": {
     "label": "Ikone"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "Kina"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Odaberi"
+  },
+  "appearance.background.install": {
+    "label": "Instaliraj"
   },
   "appearance.background.loops": {
     "label": "Petlje",

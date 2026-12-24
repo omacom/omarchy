@@ -6,7 +6,7 @@ Every theme ships with its own set of backgrounds. Press `Super + Ctrl + W` to p
 
 Extra backgrounds are kept per theme, so one you add shows up only with the theme you added it to. To add one:
 
-1. Go to _Install > Style > Background_ in the Omarchy menu (`Super + Space`). That brings up the folder where the backgrounds for your current theme are stored.
+1. Go to _Appearance > Background > Install_ in the Omarchy menu (`Super + Space`). That brings up the folder where the backgrounds for your current theme are stored.
 2. Hit `Super + Shift + F` to start another file manager, find your background, and copy it over.
 3. Press `Super + Ctrl + W`, and it's included in the choices.
 

@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "থিম"
   },
+  "appearance.theme.choose": {
+    "label": "বেছে নিন"
+  },
+  "appearance.theme.install": {
+    "label": "ইনস্টল"
+  },
   "appearance.background": {
     "label": "পটভূমি"
   },
   "appearance.font": {
     "label": "ফন্ট"
+  },
+  "appearance.font.install": {
+    "label": "ইনস্টল"
   },
   "appearance.top-bar": {
     "label": "মেনু বার"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "এডিটর"
   },
-  "install.style": {
-    "label": "স্টাইল"
-  },
-  "install.style.theme": {
-    "label": "থিম"
-  },
-  "install.style.background": {
-    "label": "পটভূমি"
-  },
-  "install.style.font": {
-    "label": "ফন্ট"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "আইকন"
   },
-  "install.style.icons": {
-    "label": "আইকন"
+  "appearance.icons.choose": {
+    "label": "বেছে নিন"
+  },
+  "appearance.icons.install": {
+    "label": "ইনস্টল"
   },
   "remove.icons": {
     "label": "আইকন"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "চীন"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "বেছে নিন"
+  },
+  "appearance.background.install": {
+    "label": "ইনস্টল"
   },
   "appearance.background.loops": {
     "label": "লুপ",

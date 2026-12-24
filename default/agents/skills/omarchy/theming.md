@@ -60,7 +60,7 @@ omarchy font set <name>         # Change the monospace font used everywhere
 omarchy font cjk [jp|kr|sc|tc|hk|default]  # Glyph forms for Chinese, Japanese, and Korean text
 ```
 
-`omarchy font list` shows installed Nerd Fonts; a new one comes from the menu's Install > Style > Font, or `omarchy install font <display-name> <package> <family>`.
+`omarchy font list` shows installed Nerd Fonts; a new one comes from the menu's Appearance > Font > Install, or `omarchy install font <display-name> <package> <family>`.
 
 ## Mouse cursors
 

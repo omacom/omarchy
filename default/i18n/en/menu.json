@@ -85,11 +85,20 @@
   "appearance.theme": {
     "label": "Theme"
   },
+  "appearance.theme.choose": {
+    "label": "Choose"
+  },
+  "appearance.theme.install": {
+    "label": "Install"
+  },
   "appearance.background": {
     "label": "Background"
   },
   "appearance.background.choose": {
     "label": "Choose"
+  },
+  "appearance.background.install": {
+    "label": "Install"
   },
   "appearance.background.loops": {
     "label": "Loops",
@@ -117,11 +126,21 @@
   "appearance.font": {
     "label": "Font"
   },
+  "appearance.font.install": {
+    "label": "Install",
+    "title": "Install Font"
+  },
   "appearance.cursors": {
     "label": "Cursors"
   },
   "appearance.icons": {
     "label": "Icons"
+  },
+  "appearance.icons.choose": {
+    "label": "Choose"
+  },
+  "appearance.icons.install": {
+    "label": "Install"
   },
   "appearance.top-bar": {
     "label": "Menu Bar"
@@ -798,47 +817,32 @@
   "install.editor": {
     "label": "Editor"
   },
+  "appearance.font.install.cascadia": {
+    "label": "Cascadia Mono"
+  },
+  "appearance.font.install.meslo": {
+    "label": "Meslo LG Mono"
+  },
+  "appearance.font.install.fira": {
+    "label": "Fira Code"
+  },
+  "appearance.font.install.victor": {
+    "label": "Victor Code"
+  },
+  "appearance.font.install.bitstream": {
+    "label": "Bitstream Vera Mono"
+  },
+  "appearance.font.install.iosevka": {
+    "label": "Iosevka"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
   "install.media": {
     "label": "Media"
   },
-  "install.style": {
-    "label": "Style"
-  },
-  "install.style.theme": {
-    "label": "Theme"
-  },
-  "install.style.background": {
-    "label": "Background"
-  },
   "install.style.cursors": {
     "label": "Cursors"
-  },
-  "install.style.icons": {
-    "label": "Icons"
-  },
-  "install.style.font": {
-    "label": "Font"
-  },
-  "install.style.font.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "install.style.font.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "install.style.font.fira": {
-    "label": "Fira Code"
-  },
-  "install.style.font.victor": {
-    "label": "Victor Code"
-  },
-  "install.style.font.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "install.style.font.iosevka": {
-    "label": "Iosevka"
-  },
-  "install.style.font.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming": {
     "label": "Gaming"

@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Chủ đề"
   },
+  "appearance.theme.choose": {
+    "label": "Chọn"
+  },
+  "appearance.theme.install": {
+    "label": "Cài đặt"
+  },
   "appearance.background": {
     "label": "Hình nền"
   },
   "appearance.font": {
     "label": "Phông chữ"
+  },
+  "appearance.font.install": {
+    "label": "Cài đặt"
   },
   "appearance.top-bar": {
     "label": "Thanh menu"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Trình soạn thảo"
   },
-  "install.style": {
-    "label": "Phong cách"
-  },
-  "install.style.theme": {
-    "label": "Chủ đề"
-  },
-  "install.style.background": {
-    "label": "Hình nền"
-  },
-  "install.style.font": {
-    "label": "Phông chữ"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Biểu tượng"
   },
-  "install.style.icons": {
-    "label": "Biểu tượng"
+  "appearance.icons.choose": {
+    "label": "Chọn"
+  },
+  "appearance.icons.install": {
+    "label": "Cài đặt"
   },
   "remove.icons": {
     "label": "Biểu tượng"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "Trung Quốc"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Chọn"
+  },
+  "appearance.background.install": {
+    "label": "Cài đặt"
   },
   "appearance.background.loops": {
     "label": "Lặp lại",

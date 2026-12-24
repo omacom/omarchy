@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "テーマ"
   },
+  "appearance.theme.choose": {
+    "label": "選択"
+  },
+  "appearance.theme.install": {
+    "label": "インストール"
+  },
   "appearance.background": {
     "label": "壁紙"
   },
   "appearance.font": {
     "label": "フォント"
+  },
+  "appearance.font.install": {
+    "label": "インストール"
   },
   "appearance.top-bar": {
     "label": "メニューバー"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "エディタ"
   },
-  "install.style": {
-    "label": "スタイル"
-  },
-  "install.style.theme": {
-    "label": "テーマ"
-  },
-  "install.style.background": {
-    "label": "壁紙"
-  },
-  "install.style.font": {
-    "label": "フォント"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "アイコン"
   },
-  "install.style.icons": {
-    "label": "アイコン"
+  "appearance.icons.choose": {
+    "label": "選択"
+  },
+  "appearance.icons.install": {
+    "label": "インストール"
   },
   "remove.icons": {
     "label": "アイコン"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "中国"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "選択"
+  },
+  "appearance.background.install": {
+    "label": "インストール"
   },
   "appearance.background.loops": {
     "label": "ループ",

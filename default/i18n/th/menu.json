@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "ธีม"
   },
+  "appearance.theme.choose": {
+    "label": "เลือก"
+  },
+  "appearance.theme.install": {
+    "label": "ติดตั้ง"
+  },
   "appearance.background": {
     "label": "พื้นหลัง"
   },
   "appearance.font": {
     "label": "ฟอนต์"
+  },
+  "appearance.font.install": {
+    "label": "ติดตั้ง"
   },
   "appearance.top-bar": {
     "label": "แถบเมนู"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "ตัวแก้ไข"
   },
-  "install.style": {
-    "label": "สไตล์"
-  },
-  "install.style.theme": {
-    "label": "ธีม"
-  },
-  "install.style.background": {
-    "label": "พื้นหลัง"
-  },
-  "install.style.font": {
-    "label": "ฟอนต์"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "ไอคอน"
   },
-  "install.style.icons": {
-    "label": "ไอคอน"
+  "appearance.icons.choose": {
+    "label": "เลือก"
+  },
+  "appearance.icons.install": {
+    "label": "ติดตั้ง"
   },
   "remove.icons": {
     "label": "ไอคอน"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "จีน"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "เลือก"
+  },
+  "appearance.background.install": {
+    "label": "ติดตั้ง"
   },
   "appearance.background.loops": {
     "label": "ลูป",

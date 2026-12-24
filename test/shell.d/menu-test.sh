@@ -27,7 +27,7 @@ assertDeepEqual(
   'snapshot descriptions can contain the separator before the date'
 )
 assertDeepEqual(
-  menu.matchesQuery({ id: 'recovery.12', label: snapshotLabel, description: snapshotDetail, snapshotTitle }, '4.0', true),
+  menu.matchesQuery({}, { id: 'recovery.12', label: snapshotLabel, description: snapshotDetail, snapshotTitle }, '4.0', true),
   true,
   'snapshot rows in custom menus remain searchable by version substring'
 )
@@ -165,17 +165,17 @@ assert(
 )
 
 const entry = merged.items['style.theme']
-assert(menu.matchesQuery(entry, 'theme', true), 'menu matches labels and aliases')
-assert(menu.matchesQuery(entry, 'colors', true), 'menu matches aliases')
-assert(!menu.matchesQuery(entry, 'missing', true), 'menu rejects missing terms')
-assert(!menu.matchesQuery(entry, 'theme', false), 'menu hides invisible matches')
+assert(menu.matchesQuery(merged.items, entry, 'theme', true), 'menu matches labels and aliases')
+assert(menu.matchesQuery(merged.items, entry, 'colors', true), 'menu matches aliases')
+assert(!menu.matchesQuery(merged.items, entry, 'missing', true), 'menu rejects missing terms')
+assert(!menu.matchesQuery(merged.items, entry, 'theme', false), 'menu hides invisible matches')
 assert(menu.searchScore(merged.items, entry, 'theme') < menu.searchScore(merged.items, entry, 'appearance'), 'menu scores name matches above description matches')
 
 const localItem = menu.normalizeItem('appearance.background.loops.auto', { label: 'Auto', localSearch: true, action: 'omarchy-theme-bg-loops auto' })
-assert(!menu.matchesQuery(localItem, 'auto', true), 'localSearch entries do not match without an active submenu')
-assert(!menu.matchesQuery(localItem, 'auto', true, 'root'), 'localSearch entries stay out of root search')
-assert(!menu.matchesQuery(localItem, 'auto', true, 'appearance.background'), 'localSearch entries stay out of ancestor search')
-assert(menu.matchesQuery(localItem, 'auto', true, 'appearance.background.loops'), 'localSearch entries still match inside their own submenu')
+assert(!menu.matchesQuery({}, localItem, 'auto', true), 'localSearch entries do not match without an active submenu')
+assert(!menu.matchesQuery({}, localItem, 'auto', true, 'root'), 'localSearch entries stay out of root search')
+assert(!menu.matchesQuery({}, localItem, 'auto', true, 'appearance.background'), 'localSearch entries stay out of ancestor search')
+assert(menu.matchesQuery({}, localItem, 'auto', true, 'appearance.background.loops'), 'localSearch entries still match inside their own submenu')
 
 assertDeepEqual(
   menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12, 'search'),
@@ -254,6 +254,31 @@ assert(
   'menu keeps a better match above an important one'
 )
 
+// Search by path: the submenus above a row are part of its name.
+const pathResults = (query, active = 'root') => ranked.itemOrder
+  .filter(id => menu.matchesQuery(ranked.items, ranked.items[id], query, true, active))
+  .sort((a, b) => rankScore(a, query) - rankScore(b, query))
+const pathJumps = {
+  'install steam': 'install.gaming.steam',
+  'steam install': 'install.gaming.steam',
+  'install ste': 'install.gaming.steam',
+  'remove steam': 'remove.gaming.steam',
+  'install theme': 'appearance.theme.install',
+  'choose icons': 'appearance.icons.choose',
+  'background loops': 'appearance.background.loops',
+  'loops off': 'appearance.background.loops.off',
+  'default browser': 'setup.default.browser',
+  'dns cloudflare': 'setup.network.dns.cloudflare',
+  'install': 'install'
+}
+assertDeepEqual(
+  Object.fromEntries(Object.keys(pathJumps).map(query => [query, pathResults(query)[0]])),
+  pathJumps,
+  'menu search jumps to a row by any part of its path'
+)
+assert(!pathResults('gaming').includes('install.gaming.steam'), 'menu search needs a term of the row itself, not only its path')
+assert(!pathResults('install missing').length, 'menu search rejects terms found in neither the row nor its path')
+
 // Routing: htop ships `Keywords=system;...`, which app rows carry as aliases.
 // An installed app must never capture a menu route (SUPER+ESCAPE opens the
 // `system` menu), while its keywords keep working for search.
@@ -266,7 +291,7 @@ assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'power-menu'), 'sy
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'power_menu'), 'system', 'menu normalizes underscores in routes')
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, ''), 'root', 'menu routes empty input to root')
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'no-such-route'), 'no-such-route', 'menu falls through to the literal input')
-assert(menu.matchesQuery(routed.items['apps.htop'], 'system', true), 'menu still finds an app by its keywords in search')
+assert(menu.matchesQuery(routed.items, routed.items['apps.htop'], 'system', true), 'menu still finds an app by its keywords in search')
 
 // Style folded into Appearance; the old route still lands there.
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'style'), 'appearance', 'menu still routes style to Appearance')
@@ -286,9 +311,9 @@ assert(
   ['on', 'off', 'auto'].every(mode => {
     const item = defaultById[`appearance.background.loops.${mode}`]
     return item.localSearch === true
-      && !menu.matchesQuery(item, mode, true, 'root')
-      && !menu.matchesQuery(item, mode, true, 'appearance.background')
-      && menu.matchesQuery(item, mode, true, 'appearance.background.loops')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'root')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'appearance.background')
+      && menu.matchesQuery(defaultById, item, mode, true, 'appearance.background.loops')
   }),
   'Appearance > Background > Loops choices only match search inside the Loops submenu'
 )
@@ -296,9 +321,9 @@ assert(
   ['on', 'off'].every(mode => {
     const item = defaultById[`appearance.background.intros.${mode}`]
     return item.localSearch === true
-      && !menu.matchesQuery(item, mode, true, 'root')
-      && !menu.matchesQuery(item, mode, true, 'appearance.background')
-      && menu.matchesQuery(item, mode, true, 'appearance.background.intros')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'root')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'appearance.background')
+      && menu.matchesQuery(defaultById, item, mode, true, 'appearance.background.intros')
   }),
   'Appearance > Background > Intros choices only match search inside the Intros submenu'
 )

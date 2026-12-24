@@ -401,23 +401,81 @@ function descriptionTextMatches(query, text) {
   return true
 }
 
-function matchesQuery(entry, query, visible, activeMenu) {
+function searchTerms(query) {
+  return String(query || "").toLowerCase().trim().split(/\s+/).filter(function(term) { return term !== "" })
+}
+
+// What the submenus above an entry are called, so "install steam" can name
+// Install > Gaming > Steam by its path.
+function ancestorSearchText(items, entry) {
+  var names = []
+  var current = item(items, entry ? entry.parent : "")
+  var guard = 0
+
+  while (current && current.id !== "root" && guard < 32) {
+    names.push(nameSearchText(current))
+    current = item(items, current.parent)
+    guard += 1
+  }
+
+  return names.join(" ")
+}
+
+// Every term has to be in the entry's own name or description, or start a word
+// in the path above it. At least one has to be the entry's own, or naming a
+// submenu would list everything under it.
+function matchesQuery(items, entry, query, visible, activeMenu) {
   if (!entry || entry.id === "root") return false
   if (!visible) return false
-  if (entry.localSearch && entry.parent !== activeMenu) return false
 
   var nameText = nameSearchText(entry)
   var descriptionText = String(entry.description || "").toLowerCase()
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
+  var terms = searchTerms(query)
+  var ancestorText = null
+  var ownTerms = 0
+  var pathTerms = 0
 
   for (var i = 0; i < terms.length; i++) {
-    if (!terms[i]) continue
-    if (nameText.indexOf(terms[i]) >= 0) continue
-    if (termInSearchWords(terms[i], descriptionText)) continue
-    return false
+    if (nameText.indexOf(terms[i]) >= 0 || termInSearchWords(terms[i], descriptionText)) {
+      ownTerms += 1
+      continue
+    }
+    if (terms.length === 1) return false
+    if (ancestorText === null) ancestorText = ancestorSearchText(items, entry)
+    if (!termPrefixesWord(terms[i], ancestorText)) return false
+    pathTerms += 1
   }
 
-  return true
+  // A generic label like On says nothing by itself, so outside its own submenu
+  // it takes a term from the path to tell which On is meant.
+  if (entry.localSearch && entry.parent !== activeMenu && pathTerms === 0) return false
+
+  return terms.length === 0 || ownTerms > 0
+}
+
+// How well a query of several terms names an entry by its path: 5 when it
+// spells out the whole label ("install steam"), 20 when it has started to
+// ("install ste"), 50 when it only matches somewhere, -1 when it doesn't.
+function pathScore(items, entry, query) {
+  var terms = searchTerms(query)
+  if (terms.length < 2) return -1
+
+  var ancestorText = ancestorSearchText(items, entry)
+  var label = entry.label.toLowerCase()
+  var labelWords = label.split(/\s+/)
+  var pathTerms = 0
+  var inLabel = true
+
+  for (var i = 0; i < terms.length; i++) {
+    if (labelWords.indexOf(terms[i]) >= 0) continue
+    if (termPrefixesWord(terms[i], ancestorText)) pathTerms += 1
+    else if (!termPrefixesWord(terms[i], label)) inLabel = false
+  }
+
+  if (pathTerms === 0) return -1
+  if (!inLabel) return 50
+  if (labelWords.every(function(word) { return terms.indexOf(word) >= 0 })) return 5
+  return terms.some(function(term) { return termPrefixesWord(term, label) }) ? 20 : 50
 }
 
 function searchScore(items, entry, query) {
@@ -425,19 +483,23 @@ function searchScore(items, entry, query) {
   var label = entry.label.toLowerCase()
   var nameText = nameSearchText(entry)
   var descriptionText = String(entry.description || "").toLowerCase()
+  var byPath = pathScore(items, entry, query)
   var score = 80
 
-  if (label === needle) score = entry.parent === "root" ? 2 : 0
+  if (label === needle) score = 0
   // An installed app whose name contains the query as a whole word ("zen"
   // for Zen Browser) beats exact-labeled menu entries like Install > Zen.
   else if (entry.kind === "app" && label.split(/\s+/).indexOf(needle) >= 0) score = 0
+  else if (byPath === 5) score = byPath
   else if (label.indexOf(needle) === 0) score = 10
   // "chro" in "Google Chrome" is a word prefix, not a label prefix, so it
   // would otherwise score as a contains-match and lose to Setup > Chrome.
   // Just under a label prefix, so "vi" still puts Vim above Document Viewer.
   else if (entry.kind === "app" && termPrefixesWord(needle, label)) score = 12
+  else if (byPath === 20) score = byPath
   else if (label.indexOf(needle) >= 0) score = 30
   else if (nameText.indexOf(needle) >= 0) score = 40
+  else if (byPath === 50) score = byPath
   else if (descriptionTextMatches(needle, descriptionText)) score = 60
 
   // App rows sort after all menu items, so they lose the tiebreak below to an

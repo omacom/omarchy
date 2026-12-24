@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "थीम"
   },
+  "appearance.theme.choose": {
+    "label": "चुनें"
+  },
+  "appearance.theme.install": {
+    "label": "इंस्टॉल करें"
+  },
   "appearance.background": {
     "label": "पृष्ठभूमि"
   },
   "appearance.font": {
     "label": "फ़ॉन्ट"
+  },
+  "appearance.font.install": {
+    "label": "इंस्टॉल करें"
   },
   "appearance.top-bar": {
     "label": "मेनू बार"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "संपादक"
   },
-  "install.style": {
-    "label": "स्टाइल"
-  },
-  "install.style.theme": {
-    "label": "थीम"
-  },
-  "install.style.background": {
-    "label": "पृष्ठभूमि"
-  },
-  "install.style.font": {
-    "label": "फ़ॉन्ट"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "आइकन"
   },
-  "install.style.icons": {
-    "label": "आइकन"
+  "appearance.icons.choose": {
+    "label": "चुनें"
+  },
+  "appearance.icons.install": {
+    "label": "इंस्टॉल करें"
   },
   "remove.icons": {
     "label": "आइकन"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "चीन"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "चुनें"
+  },
+  "appearance.background.install": {
+    "label": "इंस्टॉल करें"
   },
   "appearance.background.loops": {
     "label": "लूप",

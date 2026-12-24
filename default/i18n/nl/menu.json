@@ -71,11 +71,20 @@
   "appearance.theme": {
     "label": "Thema"
   },
+  "appearance.theme.choose": {
+    "label": "Kiezen"
+  },
+  "appearance.theme.install": {
+    "label": "Installeren"
+  },
   "appearance.background": {
     "label": "Achtergrond"
   },
   "appearance.font": {
     "label": "Lettertype"
+  },
+  "appearance.font.install": {
+    "label": "Installeren"
   },
   "appearance.top-bar": {
     "label": "Menubalk"
@@ -512,34 +521,22 @@
   "install.editor": {
     "label": "Editor"
   },
-  "install.style": {
-    "label": "Stijl"
-  },
-  "install.style.theme": {
-    "label": "Thema"
-  },
-  "install.style.background": {
-    "label": "Achtergrond"
-  },
-  "install.style.font": {
-    "label": "Lettertype"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -1131,8 +1128,11 @@
   "appearance.icons": {
     "label": "Pictogrammen"
   },
-  "install.style.icons": {
-    "label": "Pictogrammen"
+  "appearance.icons.choose": {
+    "label": "Kiezen"
+  },
+  "appearance.icons.install": {
+    "label": "Installeren"
   },
   "remove.icons": {
     "label": "Pictogrammen"
@@ -1461,7 +1461,7 @@
   "setup.region.edition.cn": {
     "label": "China"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1554,6 +1554,9 @@
   },
   "appearance.background.choose": {
     "label": "Kiezen"
+  },
+  "appearance.background.install": {
+    "label": "Installeren"
   },
   "appearance.background.loops": {
     "label": "Lussen",
