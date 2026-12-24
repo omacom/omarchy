@@ -36,15 +36,16 @@ fi
     return subprocess.run([ROOT + "/bin/omarchy-dictation-cancel", *args], env=self.env, capture_output=True, text=True, timeout=10, cwd=self.directory)
 
   def test_recording_and_transcribing_are_cancelled_without_stop(self):
-    for state in ("recording", "transcribing"):
+    for state in ("recording", "streaming", "transcribing"):
       self.env["VOXTYPE_STATE"] = state
       result = self.run_app()
       self.assertEqual(result.returncode, 0, result.stderr)
-    self.assertEqual(self.log.read_text().splitlines(), ["record cancel", "record cancel"])
+    self.assertEqual(self.log.read_text().splitlines(), ["record cancel"] * 3)
 
-  def test_stopped_backend_is_left_alone(self):
-    self.env["VOXTYPE_STATE"] = "stopped"
-    self.assertEqual(self.run_app().returncode, 0)
+  def test_stopped_or_idle_backend_is_left_alone(self):
+    for state in ("stopped", "idle"):
+      self.env["VOXTYPE_STATE"] = state
+      self.assertEqual(self.run_app().returncode, 0)
     self.assertFalse(self.log.exists())
 
   def test_other_selected_backend_is_not_changed(self):
