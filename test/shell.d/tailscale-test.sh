@@ -348,30 +348,48 @@ assert(/\bmodal:\s*true\b/.test(copyPopupBlock), 'sharedCopyPopup is modal so ou
 // Verify peer rows expose the SSH terminal stop and launch an SSH terminal
 // (including for bridged peers) while closing the panel.
 const lineStopsFn = panelQml.match(/function lineStops\(section, index\) \{[\s\S]*?\n  \}/)[0]
+const activateCursorFn = panelQml.match(/function activateCursor\(\) \{[\s\S]*?\n  \}/)[0]
 const sshPeerFn = panelQml.match(/function sshPeer\(peer\) \{[\s\S]*?\n  \}/)[0]
+const textKeyBody = panelQml.match(/onTextKey: function\(t\) \{([\s\S]*?)\n      \}/)[1]
 const panelSshCtx = {
   filteredPeers: [
     { HostName: 'alpha', DNSName: 'alpha.tail32f559.ts.net', TaildropTarget: 1 },
     { HostName: 'zed', DNSName: 'zed.tail32f559.ts.net', TaildropTarget: 5 }
   ],
+  focusSection: 'peers',
+  keyStop: 'ssh',
   closed: 0,
   sshed: [],
   tailscale: {
     connections: [],
+    machines: [],
     canSendFiles: p => p && p.TaildropTarget === 1,
     canSsh: p => !!(p && p.DNSName),
     sshTo: p => panelSshCtx.sshed.push(p.DNSName)
   },
+  ensureCursor: () => {},
+  selectedPeer: () => panelSshCtx.filteredPeers[0],
   bridgeButtonShown: () => false,
   close: () => { panelSshCtx.closed += 1 }
 }
-vm.runInNewContext(`${lineStopsFn}\n${sshPeerFn}`, panelSshCtx)
+panelSshCtx.root = panelSshCtx
+vm.runInNewContext(`${lineStopsFn}\n${activateCursorFn}\n${sshPeerFn}\nfunction onTextKey(t) {${textKeyBody}}`, panelSshCtx)
 assertDeepEqual(panelSshCtx.lineStops('peers', 0), ['send', 'ssh', 'copy'], 'peer row stops include send, ssh, and copy when Taildrop is available')
 assertDeepEqual(panelSshCtx.lineStops('peers', 1), ['ssh', 'copy'], 'peer row stops include ssh and copy when Taildrop is unavailable')
-panelSshCtx.sshPeer(panelSshCtx.filteredPeers[0])
-assertDeepEqual(panelSshCtx.sshed, ['alpha.tail32f559.ts.net'], 'sshPeer delegates to tailscale.sshTo')
-assertEqual(panelSshCtx.closed, 1, 'sshPeer closes the panel after launching the terminal')
-assert(/id: sshButton[\s\S]*?iconText: "󰞷"/.test(panelQml), 'PeerRow renders the terminal glyph for sshButton')
+panelSshCtx.activateCursor()
+assertDeepEqual(panelSshCtx.sshed, ['alpha.tail32f559.ts.net'], 'activating the ssh stop delegates to tailscale.sshTo')
+assertEqual(panelSshCtx.closed, 1, 'activating the ssh stop closes the panel')
+panelSshCtx.onTextKey('o')
+assertEqual(panelSshCtx.sshed.length, 2, 'pressing o launches SSH for the selected peer')
+assertEqual(panelSshCtx.closed, 2, 'pressing o closes the panel')
+const sshButtonBlock = panelQml.match(/id: sshButton[\s\S]*?\n        \}/)[0]
+assert(
+  sshButtonBlock.includes('visible: tailscale.canSsh(peerRow.peer)') &&
+  sshButtonBlock.includes('iconText: "󰞷"') &&
+  sshButtonBlock.includes('hasCursor: root.hasStop("peers", peerRow.rowIndex, "ssh")') &&
+  sshButtonBlock.includes('onClicked: root.sshPeer(peerRow.peer)'),
+  'PeerRow wires sshButton visibility, glyph, cursor stop, and click handler'
+)
 
 // Verify closed background polls skip Mullvad exit-node and account list subprocesses,
 // and authorizeTailscaleOperator rejects malformed usernames.
