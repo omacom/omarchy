@@ -791,6 +791,11 @@ if command -v magick >/dev/null 2>&1; then
   [[ $got == "#101315" ]] || fail "light strip picks dark foreground" "$got"
   pass "bar-text-color picks dark foreground on light strip"
 
+  magick "$color_tmp/light.png" -set comment "$(printf '%04096d' 0)" "$color_tmp/comment.jpg"
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" left 28 '#cacccc' '#101315' --background "$color_tmp/comment.jpg" --screen 1920x1080)
+  [[ $got == "#101315" ]] || fail "a wallpaper comment must not crowd out the sampled pixels" "$got"
+  pass "bar-text-color ignores wallpaper comments on a tall strip"
+
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/split-h.png" --screen 1920x1080)
   [[ $got == "mist" ]] || fail "split light/dark horizontal strip falls back to mist" "$got"
   pass "bar-text-color falls back to mist on split horizontal strip"
