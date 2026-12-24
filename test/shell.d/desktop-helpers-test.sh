@@ -106,6 +106,9 @@ chmod 444 "$legacy/fonts.conf"
 if [[ ! -w $legacy/fonts.conf ]]; then
   if set_legacy_font 2>"$tmp/font-error"; then fail "a read-only legacy rule must fail"; fi
   [[ ! -e $legacy/conf.d/50-omarchy-monospace.conf ]] || fail "a failed migration must not install a new choice"
+  pass "a read-only legacy rule prevents a partial font change"
+else
+  skip "the read-only legacy rule check needs a user without write access to mode 444 files"
 fi
 chmod 644 "$legacy/fonts.conf"
 set_legacy_font
