@@ -48,6 +48,47 @@ if grep -F 'PATH="$root_path"' <<<"$user_omarchy_body" >/dev/null; then
 fi
 pass "Omarchy 4 upgrade separates privileged and target-user command paths"
 
+(
+  compose_fixture=$(mktemp -d)
+  trap 'rm -rf "$compose_fixture"' EXIT
+  target_home="$compose_fixture/home"
+  target_user=compose-test
+  backup_suffix=test
+  yes=1
+  package="$compose_fixture/package"
+  package_path="$package/bin:/usr/bin:/bin"
+  mkdir -p "$target_home" "$package/bin" "$package/default" "$package/install/user"
+  ln -s "$ROOT/bin/omarchy-refresh-xcompose" "$package/bin/omarchy-refresh-xcompose"
+  ln -s "$ROOT/default/xcompose" "$package/default/xcompose"
+  ln -s "$ROOT/install/user/xcompose.sh" "$package/install/user/xcompose.sh"
+
+  log() { :; }
+  run_as_user() {
+    # Recreate sudo's target HOME and command lookup with OMARCHY_PATH stripped.
+    env -i HOME="$target_home" PATH="$package_path" "$@"
+  }
+
+  eval "run_as_user_omarchy() {
+${user_omarchy_body//\/usr\/share\/omarchy/$package}
+}"
+  # Run the real user-switch invocation and Compose step without migrating
+  # unrelated user data. Redirect only the installed package path.
+  transition=$(sed -n '
+    /^apply_user_transition() {$/,/^root=\/usr\/share\/omarchy$/p
+    /^if \[\[ ! -f \$HOME\/\.XCompose \]\]; then$/,/^fi$/p
+    /^USER_SETUP$/ { p; n; p; q; }
+  ' "$upgrade_to_quattro")
+  eval "${transition//\/usr\/share\/omarchy/$package}"
+  OMARCHY_USER_NAME="Compose Person" OMARCHY_USER_EMAIL=compose@example.test apply_user_transition
+  cmp -s "$package/default/xcompose" "$target_home/.XCompose.omarchy" ||
+    fail "the upgrade copies the package table into the target home"
+  grep -Fxq 'include "%H/.XCompose.omarchy"' "$target_home/.XCompose" ||
+    fail "the upgrade uses the home-visible Compose table"
+  grep -Fxq '<Multi_key> <space> <n> : "Compose Person"' "$target_home/.XCompose" ||
+    fail "the upgrade sets the Compose identity"
+)
+pass "Omarchy 4 upgrade seeds missing Compose files with a clean sudo environment"
+
 if grep -E 'install -d -m 0?[27]?777 /etc/.*/policies|chmod a\+rw|2775' "$upgrade_to_quattro" >/dev/null; then
   fail "Omarchy 4 upgrade does not create a world-writable Chromium policy directory"
 fi
