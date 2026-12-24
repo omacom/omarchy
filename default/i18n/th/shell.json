@@ -9,7 +9,6 @@
   "agentAction.scrolling": "กำลังเลื่อน",
   "agents.addKinds": "สมัครสมาชิก, จ่ายตามใช้ หรือในเครื่อง",
   "agents.addTitle": "เพิ่มเอเจนต์",
-  "agents.app": "แอป",
   "agents.backToLimits": "กลับไปขีดจำกัด",
   "agents.balance": "ยอดคงเหลือ",
   "agents.balanceUnavailable": "ไม่ทราบยอดคงเหลือ",
@@ -79,7 +78,6 @@
   "agents.placeholderApiKey": "คีย์ API",
   "agents.placeholderCode": "รหัส",
   "agents.placeholderWork": "งาน",
-  "agents.plugin": "ปลั๊กอิน",
   "agents.promptsToday": {
     "other": "วันนี้ %1 พรอมต์"
   },

@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Pomicanje",
   "agents.addKinds": "Pretplata, po potrošnji ili lokalno",
   "agents.addTitle": "Dodajte agenta",
-  "agents.app": "Aplikacija",
   "agents.backToLimits": "Natrag na ograničenja",
   "agents.balance": "Stanje",
   "agents.balanceUnavailable": "Stanje nije dostupno",
@@ -85,7 +84,6 @@
   "agents.placeholderApiKey": "API ključ",
   "agents.placeholderCode": "Kod",
   "agents.placeholderWork": "Posao",
-  "agents.plugin": "Dodatak",
   "agents.promptsToday": {
     "few": "%1 upita danas",
     "one": "%1 upit danas",

@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Rolování",
   "agents.addKinds": "Předplatné, platba za použití nebo místní",
   "agents.addTitle": "Přidat agenta",
-  "agents.app": "Aplikace",
   "agents.backToLimits": "Zpět na limity",
   "agents.balance": "Zůstatek",
   "agents.balanceUnavailable": "Zůstatek nedostupný",
@@ -85,7 +84,6 @@
   "agents.placeholderApiKey": "API klíč",
   "agents.placeholderCode": "Kód",
   "agents.placeholderWork": "Práce",
-  "agents.plugin": "Plugin",
   "agents.promptsToday": {
     "few": "%1 prompty dnes",
     "one": "%1 prompt dnes",

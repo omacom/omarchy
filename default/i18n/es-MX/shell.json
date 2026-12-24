@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Desplazando",
   "agents.addKinds": "Suscripción, pago por uso o local",
   "agents.addTitle": "Agregar un agente",
-  "agents.app": "App",
   "agents.backToLimits": "Volver a los límites",
   "agents.balance": "Saldo",
   "agents.balanceUnavailable": "Saldo no disponible",
@@ -85,7 +84,6 @@
   "agents.placeholderApiKey": "Clave API",
   "agents.placeholderCode": "Código",
   "agents.placeholderWork": "Trabajo",
-  "agents.plugin": "Plugin",
   "agents.promptsToday": {
     "many": "%1 prompts hoy",
     "one": "%1 prompt hoy",

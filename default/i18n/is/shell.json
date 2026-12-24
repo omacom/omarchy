@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Skrunar",
   "agents.addKinds": "Áskrift, greitt eftir notkun eða staðbundið",
   "agents.addTitle": "Bæta við umboðsmanni",
-  "agents.app": "Forrit",
   "agents.backToLimits": "Til baka í takmarkanirnar",
   "agents.balance": "Staða",
   "agents.balanceUnavailable": "Staða ekki tiltæk",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API-lykill",
   "agents.placeholderCode": "Kóði",
   "agents.placeholderWork": "Vinna",
-  "agents.plugin": "Viðbót",
   "agents.promptsToday": {
     "one": "%1 fyrirmæli í dag",
     "other": "%1 fyrirmæli í dag"

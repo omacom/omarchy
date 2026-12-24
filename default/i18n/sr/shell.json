@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Скроловање",
   "agents.addKinds": "Претплата, по употреби или локално",
   "agents.addTitle": "Додај агента",
-  "agents.app": "Апликација",
   "agents.backToLimits": "Назад на ограничења",
   "agents.balance": "Стање",
   "agents.balanceUnavailable": "Стање није доступно",
@@ -85,7 +84,6 @@
   "agents.placeholderApiKey": "API кључ",
   "agents.placeholderCode": "Код",
   "agents.placeholderWork": "Посао",
-  "agents.plugin": "Додатак",
   "agents.promptsToday": {
     "few": "%1 упита данас",
     "one": "%1 упит данас",

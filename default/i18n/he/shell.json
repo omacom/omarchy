@@ -9,7 +9,6 @@
   "agentAction.scrolling": "גולל",
   "agents.addKinds": "מנוי, לפי שימוש, או מקומי",
   "agents.addTitle": "הוספת סוכן",
-  "agents.app": "אפליקציה",
   "agents.backToLimits": "חזרה למגבלות",
   "agents.balance": "יתרה",
   "agents.balanceUnavailable": "היתרה אינה זמינה",
@@ -85,7 +84,6 @@
   "agents.placeholderApiKey": "מפתח API",
   "agents.placeholderCode": "קוד",
   "agents.placeholderWork": "עבודה",
-  "agents.plugin": "תוסף",
   "agents.promptsToday": {
     "one": "הנחיה אחת היום",
     "other": "%1 הנחיות היום",

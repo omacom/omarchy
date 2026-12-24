@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Scrollen",
   "agents.addKinds": "Abo, nutzungsbasiert oder lokal",
   "agents.addTitle": "Agent hinzufügen",
-  "agents.app": "App",
   "agents.backToLimits": "Zurück zu den Limits",
   "agents.balance": "Guthaben",
   "agents.balanceUnavailable": "Guthaben nicht verfügbar",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API-Schlüssel",
   "agents.placeholderCode": "Code",
   "agents.placeholderWork": "Arbeit",
-  "agents.plugin": "Plugin",
   "agents.promptsToday": {
     "one": "%1 Prompt heute",
     "other": "%1 Prompts heute"

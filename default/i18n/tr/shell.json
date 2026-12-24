@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Kaydırıyor",
   "agents.addKinds": "Abonelik, kullandıkça öde veya yerel",
   "agents.addTitle": "Ajan ekle",
-  "agents.app": "Uygulama",
   "agents.backToLimits": "Limitlere dön",
   "agents.balance": "Bakiye",
   "agents.balanceUnavailable": "Bakiye kullanılamıyor",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API anahtarı",
   "agents.placeholderCode": "Kod",
   "agents.placeholderWork": "İş",
-  "agents.plugin": "Eklenti",
   "agents.promptsToday": {
     "one": "Bugün %1 istem",
     "other": "Bugün %1 istem"

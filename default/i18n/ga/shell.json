@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Ag scrollú",
   "agents.addKinds": "Síntiús, íocaíocht de réir úsáide, nó áitiúil",
   "agents.addTitle": "Cuir gníomhaire leis",
-  "agents.app": "Aip",
   "agents.backToLimits": "Ar ais go dtí na teorainneacha",
   "agents.balance": "Iarmhéid",
   "agents.balanceUnavailable": "Iarmhéid gan fáil",
@@ -91,7 +90,6 @@
   "agents.placeholderApiKey": "Eochair API",
   "agents.placeholderCode": "Cód",
   "agents.placeholderWork": "Obair",
-  "agents.plugin": "Forlíontán",
   "agents.promptsToday": {
     "few": "%1 leid inniu",
     "many": "%1 leid inniu",

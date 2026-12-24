@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Slenka",
   "agents.addKinds": "Prenumerata, pagal naudojimą arba vietinis",
   "agents.addTitle": "Pridėti agentą",
-  "agents.app": "Programa",
   "agents.backToLimits": "Grįžti prie limitų",
   "agents.balance": "Likutis",
   "agents.balanceUnavailable": "Likutis nepasiekiamas",
@@ -85,7 +84,6 @@
   "agents.placeholderApiKey": "API raktas",
   "agents.placeholderCode": "Kodas",
   "agents.placeholderWork": "Darbas",
-  "agents.plugin": "Įskiepis",
   "agents.promptsToday": {
     "few": "%1 užklausos šiandien",
     "one": "%1 užklausa šiandien",
