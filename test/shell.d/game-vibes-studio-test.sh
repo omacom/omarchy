@@ -101,7 +101,7 @@ try {
   r = await req(shellUrl.port, 'GET', bootPath, { Host: shellUrl.host });
   assert.equal(r.status, 200);
   const setCookie = String(r.headers['set-cookie'] || '');
-  assert.match(setCookie, /vibes_session=[0-9a-f]{64}/);
+  assert.match(setCookie, /game-vibes-session=[0-9a-f]{64}/);
   assert.match(setCookie, /HttpOnly/i);
   assert.match(setCookie, /SameSite=Strict/i);
   assert.equal(r.headers['access-control-allow-origin'], undefined);
@@ -243,7 +243,7 @@ try {
   const { ipcToken } = JSON.parse(fs.readFileSync(runtimePath, 'utf8'));
   r = await req(shellUrl.port, 'POST', '/ipc/open', {
     Host: shellUrl.host, 'X-Vibes-IPC': ipcToken, 'Content-Type': 'application/json',
-  }, JSON.stringify({ newGame: true }));
+  }, JSON.stringify({ new: true }));
   assert.equal(r.status, 409, '/ipc/open must reject when no Studio SSE client is connected');
 
   // Delayed index.html creation inside a new game folder still emits added over SSE.
@@ -373,7 +373,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
         setTimeout(async () => {
           await req(u2.port, 'POST', '/ipc/open', {
             Host: u2.host, 'X-Vibes-IPC': ipc2, 'Content-Type': 'application/json',
-          }, JSON.stringify({ game: 'demo-test' }));
+          }, JSON.stringify({ open: 'demo-test' }));
           const stopRes = await req(u2.port, 'POST', '/api/vibe/stop', {
             Host: u2.host, Cookie: c2, 'X-Vibes-Token': t2,
             Origin: r2.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
@@ -385,6 +385,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
       sse2.end();
       setTimeout(() => reject(new Error('Timed out waiting for __new__ turn')), 5000);
     });
+    assert.ok(events.some(e => e.type === 'open' && e.game === 'demo-test'), '/ipc/open opens the game asked for');
     assert.equal(stopOtherResult?.stopped, false, '/ipc/open must not transfer __new__ turn onto an opened game');
     const addedEvents = events.filter(e => e.type === 'games' && Array.isArray(e.added) && e.added.includes('premature-test'));
     assert.equal(addedEvents.length, 1, 'premature-test should be added exactly once');
