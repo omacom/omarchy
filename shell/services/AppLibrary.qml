@@ -75,11 +75,18 @@ Item {
   }
 
   function isHiddenEntry(entry) {
+    function isFiltered(id) {
+      return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
+    }
+
     var id = String((entry && entry.id) || "")
-    // Hermes registers its own launcher. Suppress that duplicate only while
-    // the packaged launcher exists, so source installs keep their only entry.
-    if (id === "hermes" && DesktopEntries.byId("hermes-desktop")) return true
-    return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
+    if (isFiltered(id)) return true
+
+    // Hermes registers its own launcher. Keep it when the packaged launcher
+    // is missing or hidden from the Apps grid.
+    if (id !== "hermes") return false
+    var packaged = DesktopEntries.byId("hermes-desktop")
+    return !!packaged && !packaged.noDisplay && !isFiltered(packaged.id)
   }
 
   function sortedEntries(query) {

@@ -53,30 +53,44 @@ const entries = [
   }
 ]
 
-// Evaluate the real visibility predicate against changing DesktopEntries, so a
-// source install stays visible and registering the packaged app hides its copy.
+// Exercise the visibility predicate with both the full desktop-entry index
+// and the application list, which excludes NoDisplay entries.
 const vm = require('vm')
 const library = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
 const visibility = library.match(/  function isHiddenEntry\(entry\) \{([\s\S]*?)\n  \}/)[1]
 const configuredHides = Object.fromEntries(fs.readFileSync(path.join(root, 'default/omarchy/launcher.hides'), 'utf8').trim().split(/\n/).map(id => [id, true]))
-let hermesEntries = [{ name: 'Hermes', id: 'hermes' }]
+const hermesEntries = [{ name: 'Hermes', id: 'hermes' }]
+const packagedHermes = { name: 'Hermes', id: 'hermes-desktop' }
+const desktopHides = {}
 const context = vm.createContext({
-  root: { configuredHiddenEntryIds: configuredHides, desktopHiddenEntryIds: {} },
+  root: { configuredHiddenEntryIds: configuredHides, desktopHiddenEntryIds: desktopHides },
   DesktopEntries: { byId: id => hermesEntries.find(entry => entry.id === id) }
 })
 vm.runInContext('function isHiddenEntry(entry) {' + visibility + '\n}', context)
-for (const query of ['', 'hermes']) {
-  const visible = search.sortedEntries(hermesEntries, query, context.isHiddenEntry)
-  assertDeepEqual(visible.map(row => row.entry.id), ['hermes'], 'standalone Hermes remains visible without the packaged app')
+
+function assertVisibleHermes(id, description) {
+  const applications = hermesEntries.filter(entry => !entry.noDisplay)
+  for (const query of ['', 'hermes']) {
+    const visible = search.sortedEntries(applications, query, context.isHiddenEntry)
+    assertDeepEqual(visible.map(row => row.entry.id), [id], description)
+  }
 }
-hermesEntries.push({ name: 'Hermes', id: 'hermes-desktop' })
-for (const query of ['', 'hermes']) {
-  const visible = search.sortedEntries(hermesEntries, query, context.isHiddenEntry)
-  assertDeepEqual(visible.map(row => row.entry.id), ['hermes-desktop'], 'only the packaged Hermes launcher is visible when present')
-}
+
+assertVisibleHermes('hermes', 'standalone Hermes remains visible without the packaged app')
+hermesEntries.push(packagedHermes)
+assertVisibleHermes('hermes-desktop', 'the packaged Hermes launcher replaces the standalone launcher when visible')
+packagedHermes.noDisplay = true
+assertVisibleHermes('hermes', 'a NoDisplay override for the packaged app leaves standalone Hermes visible')
+delete packagedHermes.noDisplay
+configuredHides['hermes-desktop'] = true
+assertVisibleHermes('hermes', 'hiding the packaged app in launcher.hides leaves standalone Hermes visible')
+delete configuredHides['hermes-desktop']
+desktopHides['hermes-desktop'] = true
+assertVisibleHermes('hermes', 'desktop visibility rules for the packaged app leave standalone Hermes visible')
+delete desktopHides['hermes-desktop']
 hermesEntries.pop()
-assert(!context.isHiddenEntry(hermesEntries[0]), 'removing the packaged app restores the standalone launcher')
-context.root.desktopHiddenEntryIds.hermes = true
+assertVisibleHermes('hermes', 'removing the packaged app restores the standalone launcher')
+desktopHides.hermes = true
 assert(context.isHiddenEntry(hermesEntries[0]), 'standalone Hermes still honors desktop visibility')
 
 const contactMatches = search.sortedEntries(entries, 'contact').map(row => search.entryName(row.entry))
