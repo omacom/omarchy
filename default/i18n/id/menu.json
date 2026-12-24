@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Jaringan"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Masukan"
   },
   "setup.region.language": {

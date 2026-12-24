@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "নেটওয়ার্ক"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "ইনপুট"
   },
   "setup.region.language": {

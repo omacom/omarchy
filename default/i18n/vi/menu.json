@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Mạng"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Đầu vào"
   },
   "setup.region.language": {

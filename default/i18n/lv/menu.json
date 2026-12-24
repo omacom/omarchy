@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Tīkls"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Ievade"
   },
   "setup.region.language": {

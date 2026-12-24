@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Mtandao"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Ingizo"
   },
   "setup.region.language": {

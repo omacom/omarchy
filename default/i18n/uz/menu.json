@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Tarmoq"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Kiritish"
   },
   "setup.region.language": {

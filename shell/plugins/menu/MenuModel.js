@@ -614,6 +614,7 @@ var GUARD_READERS = [
   "omarchy-hyprland-workspace-layout-default",
   "omarchy-region",
   "omarchy-shell notifications isDnd",
+  "omarchy-shell shell listOpenablePanels",
   "omarchy-theme-bg-loops",
   "omarchy-toggle-nightlight --status",
   "omarchy-voice voice --current",

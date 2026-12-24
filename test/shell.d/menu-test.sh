@@ -283,6 +283,13 @@ const everyday = {
   'formats units': 'setup.region.formats',
   'vis hide': 'appearance.dock.visibility.hidden',
   'lock screen': 'system.lock',
+  bluetooth: 'setup.hardware.bluetooth',
+  volume: 'setup.hardware.audio',
+  monitor: 'setup.hardware.display',
+  brightness: 'setup.hardware.display',
+  battery: 'setup.hardware.power',
+  wifi: 'setup.network.wifi',
+  'restart bluetooth': 'update.hardware.bluetooth',
   'color picker': 'trigger.capture.color',
   'do not disturb': 'trigger.toggle.notifications-off'
 }

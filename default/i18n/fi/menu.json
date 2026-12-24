@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Verkko"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Syöttö"
   },
   "setup.region.language": {
