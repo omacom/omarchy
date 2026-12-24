@@ -85,6 +85,11 @@ printf '#!/bin/bash\n[[ $2 == "Test" ]] && echo "$2"\n' >"$tmp/bin/omarchy-menu-
 chmod +x "$tmp/bin/omarchy-menu-select"
 omarchy-cursors remove
 [[ $(omarchy-cursors current) == "Adwaita" && ! -e $user/test ]] || fail "remove resets the selected set"
+mkdir "$user/pixel" "$user/pixel-"
+printf '#!/bin/bash\necho "Pixel "\n' >"$tmp/bin/omarchy-menu-select"
+omarchy-cursors remove
+[[ -d $user/pixel && ! -e $user/pixel- ]] || fail "remove deletes the set that was picked"
+rmdir "$user/pixel"
 ! omarchy-cursors remove || fail "remove has nothing to offer without extra sets"
 ln -s /etc/passwd "$repo/link"
 fixture

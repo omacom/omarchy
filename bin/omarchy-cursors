@@ -225,8 +225,9 @@ def refresh():
     raise
   publish(theme)
 
+# Only the newline goes: a set named `pixel-` is labelled "Pixel ".
 def ask(*command):
-  return subprocess.run(command, stdout=subprocess.PIPE, text=True).stdout.strip()
+  return subprocess.run(command, stdout=subprocess.PIPE, text=True).stdout.rstrip("\n")
 
 def ask_url():
   return ask("gum", "input", "--placeholder=" + ask(*"omarchy-i18n cursors.repoPlaceholder".split()), "--header=")
