@@ -1437,7 +1437,8 @@
     "label": "Lalaki"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Lock ng Disk",
+    "description": "Gawing sa computer lang na ito nabubuksan ang disk, gamit ang TPM security chip nito"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice Brain"

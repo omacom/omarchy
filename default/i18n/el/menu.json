@@ -1437,7 +1437,8 @@
     "label": "Άνδρας"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Κλείδωμα δίσκου",
+    "description": "Ο δίσκος ανοίγει μόνο σε αυτόν τον υπολογιστή, με το τσιπ ασφαλείας TPM"
   },
   "setup.default.voice-brain": {
     "label": "Εγκέφαλος Omavoice"

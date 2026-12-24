@@ -1437,7 +1437,8 @@
     "label": "Muž"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Zámok disku",
+    "description": "Umožní otvoriť disk len v tomto počítači pomocou bezpečnostného čipu TPM"
   },
   "setup.default.voice-brain": {
     "label": "Mozog Omavoice"

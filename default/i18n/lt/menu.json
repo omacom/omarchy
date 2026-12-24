@@ -1437,7 +1437,8 @@
     "label": "Vyras"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Disko užraktas",
+    "description": "Atrakinti diską tik šiame kompiuteryje naudojant TPM saugos lustą"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice smegenys"

@@ -1437,7 +1437,8 @@
     "label": "رجل"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "قفل القرص",
+    "description": "لا يُفتح القرص إلا على هذا الكمبيوتر، باستخدام شريحة أمان TPM"
   },
   "setup.default.voice-brain": {
     "label": "عقل Omavoice"

@@ -1437,7 +1437,8 @@
     "label": "Lelaki"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Kunci Cakera",
+    "description": "Jadikan cakera hanya boleh dibuka pada komputer ini melalui cip keselamatan TPM"
   },
   "setup.default.voice-brain": {
     "label": "Otak Omavoice"

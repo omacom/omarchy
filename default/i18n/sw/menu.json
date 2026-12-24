@@ -1437,7 +1437,8 @@
     "label": "Mwanaume"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Kufuli ya Diski",
+    "description": "Fanya diski ifunguke kwenye kompyuta hii pekee, ukitumia chipu yake ya usalama ya TPM"
   },
   "setup.default.voice-brain": {
     "label": "Ubongo wa Omavoice"

@@ -1437,7 +1437,8 @@
     "label": "Erkak"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Disk qulfi",
+    "description": "Disk faqat shu kompyuterda, TPM xavfsizlik chipi orqali ochilsin"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice miyasi"

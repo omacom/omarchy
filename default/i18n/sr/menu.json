@@ -1437,7 +1437,8 @@
     "label": "Мушкарац"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Закључавање диска",
+    "description": "Диск се откључава само на овом рачунару помоћу TPM безбедносног чипа"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice мозак"

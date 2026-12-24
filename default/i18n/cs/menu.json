@@ -1437,7 +1437,8 @@
     "label": "Muž"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Zámek disku",
+    "description": "Disk se odemkne jen v tomto počítači pomocí bezpečnostního čipu TPM"
   },
   "setup.default.voice-brain": {
     "label": "Mozek Omavoice"

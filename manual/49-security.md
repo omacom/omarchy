@@ -25,6 +25,12 @@ If the command reports an authorization or cleanup error, resolve it before tryi
 
 Be clear-eyed about this one: while it's on, anything running as your user can do anything as root without being asked. That's the whole point, and it's also the whole risk.
 
+## Disk lock
+
+On a computer with a TPM 2.0 security chip, _Setup > Security > Disk Lock_ ties your encrypted disk to this computer. You still type the same disk password at startup, but it only works together with the chip, so someone who takes the disk out, or copies it, can't open it with the password alone. A new install normally turns this on by itself when the computer supports it, but leaves it off on an encrypted disk you prepared yourself.
+
+Turning it on gives you a recovery key, unless the disk already has one. Save it in your password manager: it opens the disk if the chip is ever reset or replaced. Pick Disk Lock again to turn it off, which you should do before moving the disk to another computer or replacing the motherboard. In a terminal, `omarchy security tpm` does the same.
+
 ## Passwordless login
 
 Some machines have to start with nobody there to type the disk password: a remote machine, a home server, or one you've handed to an agent. _Setup > Security > Passwordless Login_ puts a key that unlocks the disk into the boot image, so the machine boots straight to your desktop. Waking from sleep stops asking for your password too. It stays on, with a red warning icon in the top bar, until you click that icon or run it again to turn it off, which removes the key from the disk.

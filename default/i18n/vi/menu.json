@@ -1437,7 +1437,8 @@
     "label": "Nam"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Khóa đĩa",
+    "description": "Chỉ cho phép mở ổ đĩa trên máy này bằng chip bảo mật TPM của máy"
   },
   "setup.default.voice-brain": {
     "label": "Bộ não Omavoice"

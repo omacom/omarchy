@@ -1437,7 +1437,8 @@
     "label": "Fear"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Glas Diosca",
+    "description": "Déan an diosca a oscailt sa ríomhaire seo amháin, ag úsáid a sceallóg slándála TPM"
   },
   "setup.default.voice-brain": {
     "label": "Inchinn Omavoice"

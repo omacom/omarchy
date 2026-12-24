@@ -1437,7 +1437,8 @@
     "label": "ஆண்"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "வட்டு பூட்டு",
+    "description": "TPM பாதுகாப்பு சிப்பைப் பயன்படுத்தி, இந்த வட்டு இந்த கணினியில் மட்டுமே திறக்கும்படி செய்யவும்"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice மூளை"

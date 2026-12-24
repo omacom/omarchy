@@ -1437,7 +1437,8 @@
     "label": "Erkek"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Disk Kilidi",
+    "description": "Diski yalnızca bu bilgisayarda, TPM güvenlik çipiyle açılacak şekilde ayarla"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice Beyni"

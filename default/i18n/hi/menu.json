@@ -1437,7 +1437,8 @@
     "label": "पुरुष"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "डिस्क लॉक",
+    "description": "TPM सुरक्षा चिप का उपयोग करके डिस्क को केवल इसी कंप्यूटर पर खुलने योग्य बनाएं"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice ब्रेन"

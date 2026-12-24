@@ -1437,7 +1437,8 @@
     "label": "Home"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Bloqueig del disc",
+    "description": "Fes que el disc només s'obri en aquest ordinador, utilitzant el xip de seguretat TPM"
   },
   "setup.default.voice-brain": {
     "label": "Cervell d'Omavoice"

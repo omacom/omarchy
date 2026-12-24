@@ -1437,7 +1437,8 @@
     "label": "Мужчина"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Блокировка диска",
+    "description": "Открывать диск только на этом компьютере с помощью чипа безопасности TPM"
   },
   "setup.default.voice-brain": {
     "label": "Голосовой мозг Omavoice"

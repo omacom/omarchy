@@ -1437,7 +1437,8 @@
     "label": "Мъж"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Дисково заключване",
+    "description": "Дискът се отключва само на този компютър чрез неговия TPM чип за сигурност"
   },
   "setup.default.voice-brain": {
     "label": "Мозък на Omavoice"

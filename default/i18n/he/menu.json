@@ -1437,7 +1437,8 @@
     "label": "גבר"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "נעילת דיסק",
+    "description": "פתיחת הדיסק רק במחשב הזה, באמצעות שבב האבטחה TPM"
   },
   "setup.default.voice-brain": {
     "label": "מוח Omavoice"

@@ -1437,7 +1437,8 @@
     "label": "পুরুষ"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "ডিস্ক লক",
+    "description": "ডিস্কটি শুধু এই কম্পিউটারেই খুলবে, এর TPM নিরাপত্তা চিপ ব্যবহার করে"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice ব্রেইন"

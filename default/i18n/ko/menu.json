@@ -1440,7 +1440,8 @@
     "label": "설치"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "디스크 잠금",
+    "description": "TPM 보안 칩을 이용해 이 컴퓨터에서만 디스크를 열 수 있도록 합니다"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice 브레인"

@@ -823,7 +823,8 @@
     "label": "Secure Boot"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Disk Lock",
+    "description": "Make the disk open only in this computer, using its TPM security chip"
   },
   "setup.git": {
     "label": "Git"

@@ -1437,7 +1437,8 @@
     "label": "Férfi"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Lemezzár",
+    "description": "A lemez csak ezen a számítógépen nyíljon, a TPM biztonsági chip segítségével"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice hangagy"

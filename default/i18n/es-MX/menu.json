@@ -1440,7 +1440,8 @@
     "label": "Instalar"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Bloqueo de disco",
+    "description": "Haz que el disco se abra solo en esta computadora, usando su chip de seguridad TPM"
   },
   "setup.default.voice-brain": {
     "label": "Cerebro de Omavoice"

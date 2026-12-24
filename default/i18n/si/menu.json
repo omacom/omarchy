@@ -1437,7 +1437,8 @@
     "label": "පිරිමියා"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "තැටි අගුළු",
+    "description": "TPM ආරක්ෂක චිපය භාවිතා කර, මෙම පරිගණකයේදී පමණක් තැටිය විවෘත කළ හැකි ලෙස සකසන්න"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice මොළය"

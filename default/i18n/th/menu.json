@@ -1437,7 +1437,8 @@
     "label": "ผู้ชาย"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "ล็อกดิสก์",
+    "description": "ให้ดิสก์เปิดได้เฉพาะในคอมพิวเตอร์เครื่องนี้ โดยใช้ชิปรักษาความปลอดภัย TPM"
   },
   "setup.default.voice-brain": {
     "label": "สมองเสียง Omavoice"

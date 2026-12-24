@@ -1440,7 +1440,8 @@
     "label": "安裝"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "磁碟鎖",
+    "description": "使用 TPM 安全晶片，讓磁碟僅能在這台電腦解鎖"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice 大腦"

@@ -1437,7 +1437,8 @@
     "label": "Bărbat"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Blocare disc",
+    "description": "Asigură deschiderea discului doar pe acest computer, folosind cipul său de securitate TPM"
   },
   "setup.default.voice-brain": {
     "label": "Creier Omavoice"
