@@ -53,7 +53,7 @@ To put a notification bell beside the battery, run `omarchy bar put omarchy.noti
 
 The history groups up to 100 notifications from the past day by app, with the most recently active app first. Each heading shows the number of messages in that group. Click the heading to collapse or expand it. With the keyboard, select a heading and press **Enter**, or use **Left** to collapse and **Right** to expand. Browser messages show the site name when available.
 
-Click a long message to expand it. Click **×** beside a timestamp to dismiss just that entry, or select a message with the arrow keys and press **Delete** or **X**. **Clear all** asks for confirmation and clears all app groups, including collapsed ones.
+Click a long message to expand it. Click **×** beside a timestamp to dismiss just that entry, or select a message with the arrow keys and press **Delete** or **X**. Click **Clear all** once to clear every app group, including collapsed ones. Live popups stay on screen.
 
 ## The panels
 

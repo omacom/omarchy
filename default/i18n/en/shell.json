@@ -584,7 +584,6 @@
   "network.wifiBandCurrent": "WI-FI BAND: %1",
   "network.wrongPassword": "Wrong password",
   "notifications.clearAll": "Clear all",
-  "notifications.confirmClear": "Clear history?",
   "notifications.copyCode": "Copy code",
   "notifications.copyThisCode": "Copy %1",
   "notifications.dismiss": "Dismiss notification",

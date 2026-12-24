@@ -19,10 +19,8 @@ Panel {
   readonly property int unread: entries.filter(Delivery.unread).length
   readonly property bool quiet: notifications?.doNotDisturb ?? false
   readonly property color ink: Commons.Color.popups.text
-  property bool confirming: false
 
   onOpenedChanged: {
-    confirming = false
     if (opened && notifications) {
       notifications.markAppHistoryRead()
       if (panel.loadedContent) panel.loadedContent.reset()
@@ -144,7 +142,6 @@ Panel {
       function toggleGroup(name, keyboard) {
         var offset = history.contentY - history.originY
         control = ""
-        root.confirming = false
         collapsed = collapsed.indexOf(name) < 0 ? collapsed.concat([name])
           : collapsed.filter(function(app) { return app !== name })
         restore(keyboard ? { name: name } : null, offset)
@@ -161,7 +158,6 @@ Panel {
           if (neighbor) target = { key: neighbor.key, closedAt: neighbor.closed_ts }
         }
         var offset = history.contentY - history.originY
-        root.confirming = false
         control = ""
         history.currentIndex = -1
         root.notifications.dismissAppHistoryEntry(entry.key, entry.closed_ts)
@@ -177,7 +173,6 @@ Panel {
           return
         }
         if (!dy) return
-        root.confirming = false
         var count = history.count
         // Walk from Clear all through the messages to Do Not Disturb.
         var index = control === "clear" ? -1 : control === "quiet" ? count : history.currentIndex
@@ -224,20 +219,12 @@ Panel {
           visible: history.count > 0
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          text: root.confirming ? Commons.I18n.t("notifications.confirmClear") : Commons.I18n.t("notifications.clearAll")
-          foreground: root.confirming ? Commons.Color.urgent : root.ink
+          text: Commons.I18n.t("notifications.clearAll")
+          foreground: root.ink
           fontSize: Style.font.bodySmall
           onClicked: {
-            if (root.confirming) {
-              body.reset()
-              root.notifications.clearAppHistory()
-            } else confirmTimeout.restart()
-            root.confirming = !root.confirming
-          }
-          Timer {
-            id: confirmTimeout
-            interval: 3000
-            onTriggered: root.confirming = false
+            body.reset()
+            root.notifications.clearAppHistory()
           }
         }
       }
