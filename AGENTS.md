@@ -38,7 +38,7 @@ Three documentation trees, split by genre and audience:
 
 # Command Naming
 
-All commands start with `omarchy-`. Prefixes indicate purpose.
+All Omarchy commands start with `omarchy-`. Prefixes indicate purpose. The `bin/amd-smi` wrapper keeps ROCm's command name so it can run the packaged tool with the system Python outside the Omarchy CLI.
 
 The authoritative list of user-facing command groups lives in `bin/omarchy` in `GROUP_DESCRIPTIONS`. Keep `GROUP_DESCRIPTIONS` updated when adding a new command prefix users are meant to browse to.
 
