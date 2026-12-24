@@ -20,13 +20,21 @@ if [[ ! -d $skills ]]; then
   exit 1
 fi
 
-dirs=(~/.agents/skills ~/.claude/skills ~/.codex/skills ~/.pi/agent/skills ~/.gemini/config/skills ~/.hermes/skills)
+dirs=(~/.agents/skills ~/.claude/skills ~/.codex/skills ~/.pi/agent/skills ~/.gemini/config/skills ~/.hermes/skills "${VIBE_HOME:-$HOME/.vibe}/skills")
 for profile in ~/.hermes/profiles/*/; do
   [[ -d $profile ]] && dirs+=("${profile%/}/skills")
 done
 
 for dir in "${dirs[@]}"; do
+  if [[ -d $dir && ! -w $dir ]]; then
+    echo "Skipping agent skills in $dir: directory is not writable" >&2
+    continue
+  fi
   mkdir -p "$dir"
+  link_dir=$dir
+  if [[ -L $dir ]]; then
+    link_dir=$(readlink -f -- "$dir")
+  fi
   for link in "$dir"/*; do
     [[ -L $link ]] || continue
     target=$(readlink "$link")
@@ -45,6 +53,6 @@ for dir in "${dirs[@]}"; do
     pending+=("$skill")
   done
   if (( ${#pending[@]} > 0 )); then
-    ln -sfn -t "$dir" -- "${pending[@]}"
+    ln -sfn -t "$link_dir" -- "${pending[@]}"
   fi
 done
