@@ -187,6 +187,11 @@ class WebPilot(Pilot):
 
   def _step(self, step: dict) -> tuple:
     verb = step["verb"]
+    if verb == "enter" and step.get("error") and "text" not in step and (step["n"] or step["name"]):
+      # Enter in a field it has just filled in, which needs no telling again what it holds.
+      held = self._find(step)
+      if held.get("value") and not held.get("cut"):
+        step = {k: v for k, v in step.items() if k != "error"} | {"text": held["value"]}
     if step.get("error"):
       raise ComputerError(step["error"])
     self.reads = self.reads + 1 if verb == "read" else 0

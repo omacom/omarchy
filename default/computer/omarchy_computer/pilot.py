@@ -152,7 +152,7 @@ def _aimed(verb: str, rest: str) -> dict:
   step = {"verb": verb, "n": int(number) if number else None, "name": _unquote(name) if name else None,
           "row": _unquote(row) if row else None}
   if verb == "check":
-    wanted = tail.lstrip("=: ").strip().lower()
+    wanted = tail.lstrip("=: ").strip().lower() or "on"
     if wanted not in ("on", "off"):
       return {**step, "error": "End check with on or off"}
     step["on"] = wanted == "on"

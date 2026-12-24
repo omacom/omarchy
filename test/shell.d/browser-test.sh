@@ -1188,7 +1188,7 @@ def step(line):
   taken = pilot._parse(line)
   assert taken and not taken.get("error"), (line, taken)
   return pilot._do(taken)
-told, more = step('check "Terms" on')
+told, more = step('check "Terms"')
 assert '"Extra"' in told and not more, told
 with answer() as approve:
   try:
@@ -1228,6 +1228,12 @@ assert run("read", "--limit", "30")["text"].startswith("Add to cart")
 html("""<title>Twins</title><div style="position:relative;width:200px;height:80px"><a href="#it" onclick="document.title='Went'" style="position:absolute;inset:0">Tea</a><a href="#it" onclick="document.title='Went'" style="position:absolute;inset:0">Tea</a></div>""")
 run("press", str(run("controls")["controls"][0]["n"]))
 assert run("read")["title"] == "Went"
+html("""<title>Find</title><form onsubmit="document.title = 'Found ' + q.value; return false"><input id=q aria-label=Search></form>""")
+pilot = webpilot.WebPilot(None, "Find tea")
+pilot.begin()
+step('fill "Search" = "tea"')
+told = pilot._do(pilot._parse('enter "Search"'))
+assert run("read")["title"] == "Found tea", told
 
 shot = run("screenshot")
 assert shot["width"] > 0 and os.path.exists(shot["path"])
