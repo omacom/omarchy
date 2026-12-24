@@ -13,10 +13,10 @@ set -euo pipefail
 
 switch=${OMARCHY_VGASWITCHEROO_SWITCH:-/sys/kernel/debug/vgaswitcheroo/switch}
 
-# udev can register the discrete GPU a few seconds after the service starts.
+# Allow three seconds for late registration. The display manager waits for us.
 for ((i = 0; i < 30; i++)); do
   grep -q ':DIS:' "$switch" 2>/dev/null && break
-  sleep 1
+  sleep 0.1
 done
 
 if ! grep -q ':DIS:' "$switch" 2>/dev/null; then

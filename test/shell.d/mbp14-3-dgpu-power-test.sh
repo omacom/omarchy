@@ -20,7 +20,7 @@ printf '%s\n' "$*" >>"$TEST_SYSTEMCTL_LOG"
 SH
 cat >"$mock_bin/sleep" <<'SH'
 #!/bin/bash
-exit 0
+echo "$1" >>"$OMARCHY_VGASWITCHEROO_SWITCH.wait"
 SH
 chmod +x "$mock_bin"/*
 
@@ -112,9 +112,12 @@ run_off "$switch_file" >/dev/null
 pass "the helper leaves the dGPU on when Intel is not the active GPU"
 
 switch_file="$test_tmp/switch-no-discrete"
-original=$'1:IGD+:Pwr:0000:00:02.0'
+original=$'1:IGD:+:Pwr:0000:00:02.0'
 printf '%s\n' "$original" >"$switch_file"
 run_off "$switch_file" >/dev/null
 [[ $(<"$switch_file") == "$original" ]] ||
   fail "the helper does nothing without a discrete GPU" "$(<"$switch_file")"
 pass "the helper does nothing when vga_switcheroo has no discrete GPU"
+awk '{ ms += 1000 * $1 } END { exit !(ms > 0 && ms <= 3000) }' "$switch_file.wait" ||
+  fail "the helper allows late registration without holding login for more than three seconds"
+pass "the helper limits the wait for a missing GPU"
