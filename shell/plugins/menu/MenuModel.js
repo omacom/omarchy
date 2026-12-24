@@ -484,6 +484,7 @@ function pathScore(items, entry, query) {
   var inLabel = true
 
   for (var i = 0; i < terms.length; i++) {
+    if (labelWords.indexOf(terms[i]) < 0 && !termInSearchWords(terms[i], ancestorText)) terms[i] = singular(terms[i])
     if (labelWords.indexOf(terms[i]) >= 0) continue
     if (termPrefixesWord(terms[i], ancestorText)) {
       pathTerms += 1

@@ -278,6 +278,7 @@ const everyday = {
   date: 'update.time',
   record: 'trigger.capture.screenrecord',
   'install app': 'install.webapp',
+  'install apps': 'install.webapp',
   'formats units': 'setup.region.formats',
   'vis hide': 'appearance.dock.visibility.hidden',
   'lock screen': 'system.lock',
