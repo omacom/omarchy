@@ -1,0 +1,91 @@
+#!/bin/bash
+
+# omarchy:summary=Install a screensaver from a git repository
+# omarchy:args=[git-repo-url]
+# omarchy:examples=omarchy screensaver install https://github.com/example/omarchy-aurora-screensaver.git
+
+# A screensaver someone shares is a git repository with its Screensaver.qml at
+# the root, as the omarchy-make-screensaver skill makes them. It's cloned into
+# ~/.config/omarchy/screensavers, named after the repository, picked and shown.
+# omarchy-screensaver-run keeps every screensaver from the network and the home
+# directory, which limits one from a stranger without making it harmless.
+
+if [[ -z $1 ]]; then
+  REPO_URL=$(gum input --placeholder="$(omarchy-i18n screensaver.repoPlaceholder)" --header="")
+else
+  REPO_URL="$1"
+fi
+
+if [[ -z $REPO_URL ]]; then
+  exit 1
+fi
+
+# Refuse a URL that names a git option or a transport helper before cloning.
+omarchy-git-url-check "$REPO_URL" || exit 1
+
+# Named as omarchy-theme-install names a theme: the repository's own name,
+# without the scp-style host, an omarchy- prefix or a -screensaver suffix. It
+# becomes a folder and a name passed around, so it is held to what a
+# screensaver's name is, and may not take the name of Terminal Effects.
+REPO_PATH="$REPO_URL"
+[[ $REPO_PATH != *"://"* && $REPO_PATH == *:* && ${REPO_PATH%%:*} != */* ]] && REPO_PATH="${REPO_PATH#*:}"
+NAME=$(basename -- "$REPO_PATH" .git | tr '[:upper:]_.' '[:lower:]--' | sed -E 's/^omarchy-//; s/-screensaver$//')
+if ! (LC_ALL=C; [[ $NAME =~ ^[a-z0-9][a-z0-9-]*$ ]]) || [[ $NAME == "terminal-effects" ]]; then
+  echo "Error: '$REPO_URL' does not give a usable screensaver name."
+  exit 1
+fi
+
+SCREENSAVERS="$HOME/.config/omarchy/screensavers"
+SCREENSAVER_PATH="$SCREENSAVERS/$NAME"
+
+# Installing again replaces the copy that came from the same repository, as it
+# was cloned. A screensaver made here, one from somewhere else, or a clone
+# changed since (files edited or added, changes stashed, commits its remote
+# never saw) is never written over. The quotes keep the URL from being read as
+# a pattern, and a clone git can't read is not vouched for.
+refuse_another_screensaver() {
+  local changes unpushed
+
+  [[ -e $SCREENSAVER_PATH || -L $SCREENSAVER_PATH ]] || return 0
+
+  if [[ -L $SCREENSAVER_PATH || $(git -C "$SCREENSAVER_PATH" config --get remote.origin.url 2>/dev/null) != "$REPO_URL" ]]; then
+    echo "Error: ~/.config/omarchy/screensavers/$NAME is already a screensaver of yours. Rename or remove it first."
+    exit 1
+  fi
+
+  if ! changes=$(git -C "$SCREENSAVER_PATH" status --porcelain) || [[ -n $changes ]] ||
+    ! unpushed=$(git -C "$SCREENSAVER_PATH" log HEAD --branches --not --remotes --oneline) || [[ -n $unpushed ]] ||
+    [[ -n $(git -C "$SCREENSAVER_PATH" stash list) ]]; then
+    echo "Error: ~/.config/omarchy/screensavers/$NAME has local changes. Remove it first, or keep them somewhere else."
+    exit 1
+  fi
+}
+
+# One install at a time, so two can't take the same name from each other.
+mkdir -p "$SCREENSAVERS"
+exec 9>"$SCREENSAVERS/.install.lock"
+flock 9
+refuse_another_screensaver
+
+# The clone is made and checked beside the screensavers before it takes its
+# place, so a failed reinstall leaves the one that was there.
+FRESH=$(mktemp -d "$SCREENSAVERS/.install.XXXXXX")
+trap 'rm -rf "$FRESH"' EXIT
+
+if ! git clone --depth 1 -- "$REPO_URL" "$FRESH/screensaver"; then
+  echo "Error: Failed to clone screensaver repo."
+  exit 1
+fi
+
+if [[ ! -f $FRESH/screensaver/Screensaver.qml ]]; then
+  echo "Error: '$REPO_URL' has no Screensaver.qml at its root, so it isn't an Omarchy screensaver."
+  exit 1
+fi
+
+# Asked again, for a screensaver made there while this one downloaded.
+refuse_another_screensaver
+rm -rf "$SCREENSAVER_PATH"
+mv "$FRESH/screensaver" "$SCREENSAVER_PATH"
+exec 9>&-
+
+omarchy-screensaver-set "$NAME"

@@ -1,0 +1,254 @@
+#!/bin/bash
+
+# omarchy:summary=Run one screensaver in its sandbox, on every display or in a window to look at
+# omarchy:args=<screensaver> [--look <dir> [seconds]]
+# omarchy:hidden=true
+
+# A screensaver is a folder with a Screensaver.qml, in ~/.config/omarchy/screensavers
+# or among the ones Omarchy ships. It runs in a sandbox with the display and the
+# GPU but no network, no home directory and no sound, limited in the CPU and
+# memory it may use, and it is stopped from outside when the user comes back.
+# docs/screensavers.md says what that does and does not hold. --look runs it in
+# a window for a few seconds and leaves early.png, late.png and cpu in the
+# directory given.
+
+set -uo pipefail
+
+# Whatever stops a screensaver looks for the host's path in a command line, so
+# this one carries it too: a stop reaches a screensaver still being prepared.
+host=/run/omarchy-screensaver/shell.qml
+if [[ ${!#} != "$host" ]]; then
+  exec "$0" "$@" "$host"
+fi
+trap 'exit 143' TERM INT HUP
+
+name=${1:-}
+look=""
+seconds=8
+if [[ ${2:-} == "--look" ]]; then
+  if [[ ${3:-$host} == "$host" ]]; then
+    echo "--look needs a directory" >&2
+    exit 1
+  fi
+
+  look=$(realpath "$3")
+  [[ ${4:-$host} == "$host" ]] || seconds=$4
+fi
+
+# One made here goes ahead of the shipped screensaver of its name.
+if [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ || ! $seconds =~ ^[0-9]+$ ]] || (( seconds < 5 )); then
+  echo "Usage: omarchy-screensaver-run <screensaver> [--look <dir> [seconds]], with at least 5 seconds" >&2
+  exit 1
+elif [[ -f $HOME/.config/omarchy/screensavers/$name/Screensaver.qml ]]; then
+  source="$HOME/.config/omarchy/screensavers/$name"
+elif [[ -f $OMARCHY_PATH/default/screensavers/$name/Screensaver.qml ]]; then
+  source="$OMARCHY_PATH/default/screensavers/$name"
+else
+  echo "No screensaver called $name" >&2
+  exit 1
+fi
+
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/screensavers"
+mkdir -p "$cache"
+
+fresh=""
+run=""
+guard=""
+unit=""
+cleanup() {
+  [[ -n $unit ]] && systemctl --user kill --signal=KILL "$unit.scope" 2>/dev/null
+  [[ -n $guard ]] && kill "$guard" 2>/dev/null
+  [[ -n $fresh ]] && rm -rf "$fresh"
+  [[ -n $run ]] && rm -rf "$run"
+}
+trap cleanup EXIT
+run=$(mktemp -d "$XDG_RUNTIME_DIR/omarchy-screensaver.XXXXXX")
+
+# A wait a signal can end at once, where a sleep in the foreground holds it off.
+pause() {
+  sleep "$1" &
+  wait $!
+}
+
+# The screensaver runs from a copy, so its shaders can be compiled beside it
+# whether or not its own folder can be written to. A copy is named for the
+# state of the folder it was made from, so one in use is never changed under
+# the screensaver showing it, and a new one appears whole or not at all.
+stamp=$(cd "$source/" && find . -name .git -prune -o -type f -printf '%p %s %T@\n' | sort | sha256sum | cut -c1-16)
+scene="$cache/$name.$stamp"
+
+stage() {
+  local shader earlier
+
+  # Staging holds the lock, so a stage folder already here was left by a run
+  # that was killed.
+  find "$cache" -mindepth 1 -maxdepth 1 -type d -name '.stage.*' -exec rm -rf {} +
+  fresh=$(mktemp -d "$cache/.stage.XXXXXX")
+  cp -r "$source/." "$fresh" || return 1
+
+  # Only what a screensaver is made of is kept. A symlink points wherever its
+  # author chose, and a qmldir or a library would be code Qt loads as its own.
+  find "$fresh" -name .git -prune -exec rm -rf {} +
+  find "$fresh" -type l -delete
+  find "$fresh" -type f ! \( -iname '*.qml' -o -iname '*.js' -o -iname '*.mjs' -o -iname '*.frag' -o -iname '*.vert' -o -iname '*.glsl' \
+    -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' -o -iname '*.gif' -o -iname '*.svg' \
+    -o -iname '*.ttf' -o -iname '*.otf' -o -iname '*.json' -o -iname '*.txt' \) -delete
+
+  # Qt draws with whichever graphics API the machine has, so a shader is
+  # written once and compiled for all of them. The compiler reads a stranger's
+  # file, so it gets a sandbox of its own and twenty seconds.
+  while IFS= read -r -d '' shader; do
+    shader=${shader#"$fresh/"}
+    if ! bwrap --unshare-all --die-with-parent --new-session --clearenv --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64 \
+      --proc /proc --dev /dev --tmpfs /tmp --bind "$fresh" /scene \
+      /usr/bin/timeout 20 /usr/lib/qt6/bin/qsb --qt6 -o "/scene/$shader.qsb" "/scene/$shader"; then
+      echo "Error: $shader does not compile." >&2
+      return 1
+    fi
+  done < <(find "$fresh" \( -name '*.frag' -o -name '*.vert' \) -print0)
+
+  # Earlier copies go once no other run is showing one or about to.
+  if ! pgrep --ignore-ancestors -f "[/]${host#/}" >/dev/null; then
+    for earlier in "$cache/$name".*; do
+      [[ -d $earlier ]] && find "$earlier" -delete
+    done
+  fi
+
+  mv -T "$fresh" "$scene" && fresh=""
+}
+
+exec 8>"$cache/.stage.lock"
+flock 8 || exit 1
+if [[ ! -d $scene ]]; then
+  stage || exit 1
+fi
+exec 8>&-
+
+palette=$(omarchy-theme-color --all | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')
+branding=$(cat ~/.config/omarchy/branding/screensaver.txt 2>/dev/null || cat "$OMARCHY_PATH/logo.txt")
+
+sandbox=(
+  bwrap --unshare-all --unshare-user --disable-userns --die-with-parent --new-session --clearenv
+  --ro-bind /usr/lib /usr/lib --ro-bind /usr/share /usr/share --ro-bind /usr/bin/quickshell /usr/bin/quickshell
+  --symlink usr/lib /lib --symlink usr/lib /lib64
+  --ro-bind /etc/fonts /etc/fonts --ro-bind-try /var/cache/fontconfig /var/cache/fontconfig --ro-bind-try /etc/localtime /etc/localtime
+  --ro-bind-try "$HOME/.local/share/fonts" /usr/local/share/fonts
+  --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri --ro-bind /sys/dev/char /sys/dev/char --ro-bind /sys/devices /sys/devices
+  --tmpfs /tmp --ro-bind-try "$HOME/.config/fontconfig" /tmp/.config/fontconfig
+  --perms 0700 --dir /run/user --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "/run/user/$WAYLAND_DISPLAY"
+  --ro-bind "$OMARCHY_PATH/default/screensavers.qml" "$host"
+  --ro-bind "$scene" /run/omarchy-screensaver/scene
+  --setenv HOME /tmp --setenv XDG_RUNTIME_DIR /run/user --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY"
+  --setenv QT_QPA_PLATFORM wayland --setenv LANG "${LANG:-C.UTF-8}"
+  --setenv OMARCHY_SCREENSAVER_SCENE /run/omarchy-screensaver/scene
+  --setenv OMARCHY_SCREENSAVER_PALETTE "$palette" --setenv OMARCHY_SCREENSAVER_BRANDING "$branding"
+)
+
+# The proprietary NVIDIA driver draws through device nodes of its own.
+for device in /dev/nvidia*; do
+  [[ -e $device ]] && sandbox+=(--dev-bind "$device" "$device")
+done
+
+# The pictures are the one thing the screensaver's side writes, into a folder
+# that holds nothing else.
+if [[ -n $look ]]; then
+  mkdir -p "$look/pictures"
+  sandbox+=(--bind "$look/pictures" /run/omarchy-screensaver/look --setenv OMARCHY_SCREENSAVER_LOOK /run/omarchy-screensaver/look --setenv OMARCHY_SCREENSAVER_SECONDS "$seconds")
+fi
+
+log="$run/log"
+
+# A megabyte of what a screensaver logs is kept, written line by line so it
+# can be read while it runs, and the rest is read and dropped.
+unit="omarchy-screensaver-$$"
+systemd-run --user --scope --quiet --collect --unit "$unit" -p MemoryMax=1G -p MemorySwapMax=0 -p TasksMax=512 -- \
+  "${sandbox[@]}" quickshell -p "$host" --no-color &> >(awk '{ size += length($0) + 1 } size <= 1048576 { print; fflush() }' >"$log") &
+runner=$!
+
+usage() {
+  awk '/^usage_usec/ { print $2 }' "/sys/fs/cgroup$(systemctl --user show -P ControlGroup "$unit.scope")/cpu.stat" 2>/dev/null
+}
+
+stop() {
+  systemctl --user kill "$unit.scope" 2>/dev/null
+  sleep 1
+  systemctl --user kill --signal=KILL "$unit.scope" 2>/dev/null
+}
+
+# Loading is the one burst of work a screensaver gets, and five seconds is as
+# long as it gets it for.
+for (( tick = 0; tick < 50; tick++ )); do
+  if grep -q "SCREENSAVER_SHOWN" "$log" 2>/dev/null || ! kill -0 "$runner" 2>/dev/null; then
+    break
+  fi
+  sleep 0.1
+done
+
+if kill -0 "$runner" 2>/dev/null && ! grep -q "SCREENSAVER_SHOWN" "$log"; then
+  echo "Error: $name did not load within five seconds." >&2
+  stuck=true
+  stop
+  wait "$runner"
+  status=$?
+elif [[ -n $look ]]; then
+  # The share of one core it used between the two pictures, which the window
+  # takes a second and $seconds after the screensaver loaded.
+  pause 3
+  before=$(usage)
+  pause $((seconds - 4))
+  after=$(usage)
+  [[ -n $before && -n $after ]] && echo $(((after - before) / (seconds - 4) / 10000)) >"$look/cpu"
+  wait "$runner"
+  status=$?
+
+  for picture in early late; do
+    [[ -f $look/pictures/$picture.png && ! -L $look/pictures/$picture.png ]] && cp "$look/pictures/$picture.png" "$look/$picture.png"
+  done
+  rm -rf "$look/pictures"
+elif kill -0 "$runner" 2>/dev/null; then
+  # From here on it is held to a fifth of one core, and the guard, which the
+  # screensaver cannot reach, stops it when the user comes back.
+  systemctl --user set-property --runtime "$unit.scope" CPUQuota=20% 2>/dev/null
+  quickshell -p "$OMARCHY_PATH/default/screensavers-guard.qml" --no-color &>"$run/guard" &
+  guard=$!
+
+  wait -n "$runner" "$guard"
+  if kill -0 "$runner" 2>/dev/null; then
+    # A guard that went without seeing anyone leaves nothing to dismiss a
+    # screensaver that will not go by itself, so it is not left up.
+    if ! grep -q "SCREENSAVER_INPUT" "$run/guard"; then
+      unguarded=true
+      cat "$run/guard" >&2
+    fi
+
+    stop
+  fi
+
+  wait "$runner"
+  status=$?
+else
+  wait "$runner"
+  status=$?
+fi
+
+# The log is whole once the screensaver's side of it has closed.
+[[ -n $guard ]] && kill "$guard" 2>/dev/null
+wait
+
+# What the screensaver logged, for whoever is writing it.
+grep -E "WARN|ERROR| qml: " "$log" | grep -vE "qt.qpa.services|SCREENSAVER_(SHOWN|FAILED)" >&2
+
+# One that could not be shown has failed: it said so, it never loaded, it ended
+# badly before it had, or it had to be taken down unguarded. One that was
+# dismissed or stopped, loaded or not, has not.
+if grep -q "SCREENSAVER_FAILED" "$log" || [[ ${unguarded:-} == "true" || ${stuck:-} == "true" ]]; then
+  exit 1
+elif grep -q "SCREENSAVER_SHOWN" "$log"; then
+  # Once shown, however it ended, it is not shown again as Terminal Effects.
+  (( status == 1 )) && status=0
+  exit $status
+elif (( status == 0 || status == 143 || status == 137 )); then
+  exit $status
+else
+  exit 1
+fi

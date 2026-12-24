@@ -49,7 +49,7 @@ hyprctl clients -j 2>/dev/null \
 section "Screensaver detector"
 if hyprctl layers -j 2>/dev/null | jq -e '[.. | objects | select(.namespace? == "org.omarchy.screensaver")] | length > 0' >/dev/null; then
   echo "running-layer"
-elif pgrep -f '[/]usr/lib/omarchy-screensaver/omarchy-screensaver' >/dev/null; then
+elif pgrep -f '[/]usr/lib/omarchy-screensaver/omarchy-screensaver|[/]run/omarchy-screensaver/shell.qml' >/dev/null; then
   echo "running-process"
 elif omarchy-toggle-enabled screensaver-off; then
   echo "disabled"

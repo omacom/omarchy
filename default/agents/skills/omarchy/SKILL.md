@@ -7,9 +7,10 @@ description: >
   backgrounds, terminal config, default apps (browser, terminal, editor), web apps, installing software,
   environment variables, keyboard layouts, language, power profiles, night light, idle, lock screen,
   screenshots, screen recording, reminders, and user-facing omarchy commands. Not for Omarchy source
-  development (`omarchy dev link`). Making a new theme, shell plugin, app, or game follows
-  omarchy-make-theme, omarchy-make-plugin, omarchy-make-app, or omarchy-make-game instead, and
-  reporting a bug or contributing upstream follows omarchy-contribute.
+  development (`omarchy dev link`). Making a new theme, shell plugin, app, game, or screensaver follows
+  omarchy-make-theme, omarchy-make-plugin, omarchy-make-app, omarchy-make-game, or
+  omarchy-make-screensaver instead, and reporting a bug or contributing upstream follows
+  omarchy-contribute.
 ---
 
 # Omarchy Skill
@@ -32,7 +33,7 @@ matching guide before starting:
 - [`hooks.md`](hooks.md) - automation hooks that run on system events
 - [`capture.md`](capture.md) - screenshots, screen recordings, OCR and QR capture, and file sharing
 
-Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`, and `omarchy-make-game`. Reporting a bug or contributing a fix upstream follows `omarchy-contribute`.
+Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`, `omarchy-make-game`, and `omarchy-make-screensaver`. Reporting a bug or contributing a fix upstream follows `omarchy-contribute`.
 
 ## Critical Safety Rules
 

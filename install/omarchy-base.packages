@@ -15,6 +15,7 @@ bluez-utils
 bolt
 brightnessctl
 btop
+bubblewrap
 cliamp
 cmake
 crun
@@ -139,6 +140,7 @@ python-poetry-core
 qt6-base
 qt6-declarative
 qt6-multimedia
+qt6-shadertools
 qt6-svg
 qt6-wayland
 qtengine

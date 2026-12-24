@@ -321,7 +321,7 @@ Item {
   }
   Process {
     id: screensaverStopProcess
-    command: ["pkill", "-f", "[/]usr/lib/omarchy-screensaver/omarchy-screensaver"]
+    command: ["pkill", "-f", "[/]usr/lib/omarchy-screensaver/omarchy-screensaver|[/]run/omarchy-screensaver/shell.qml"]
   }
   Process {
     id: lockProcess
