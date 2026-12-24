@@ -39,10 +39,11 @@ _WRAPPER_VALUE_OPTIONS = {
   },
   "pkexec": {"--user"},
   "env": {"-u", "--unset", "-C", "--chdir", "-a", "--argv0", "-S", "--split-string"},
-  # --eof, --replace and --max-lines take a value only after "=".
+  # --eof, --replace and --max-lines take a value only after "=", and "-e=" marks a short option that takes only an attached one.
   "xargs": {
     "-a", "--arg-file", "-d", "--delimiter", "-E", "-I", "-L", "-n", "--max-args",
     "-P", "--max-procs", "-s", "--max-chars", "--process-slot-var",
+    "-e=", "-i=", "-l=",
   },
   "nice": {"-n", "--adjustment"},
   "ionice": {"-c", "--class", "-n", "--classdata"},
@@ -166,7 +167,7 @@ def _wrapper_option(option: str, value_options: set[str]) -> tuple[str, str | No
     return flag, value if separator else None
   # Short options can share a dash, and the first that takes a value ends the group.
   for index, char in enumerate(option[1:], 2):
-    if f"-{char}" in value_options:
+    if value_options.intersection((f"-{char}", f"-{char}=")):
       return f"-{char}", option[index:] or None
   return option, None
 

@@ -1909,6 +1909,8 @@ for command in (
   "find . -name '*.tmp' | xargs -I {} rm -rf {}",
   "find . -print0 | xargs -0n 1 rm -f",
   "find . -name '*.tmp' | xargs -e rm -f",
+  "find . -name '*.tmp' | xargs -ed rm -f",
+  "find . -name '*.tmp' | xargs -e= rm -f",
   "find . | xargs --replace rm -f draft",
   "find . | xargs --eof rm -f",
   "find . | xargs --max-lines rm -f",
