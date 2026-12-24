@@ -69,10 +69,35 @@ Panel {
   readonly property bool networkManagerAvailable: Networking.backend === NetworkBackendType.NetworkManager
   readonly property var networkDevices: Networking.devices ? Networking.devices.values : []
   readonly property var wifiDevice: findDevice(DeviceType.Wifi)
-  // No bound Wi-Fi device is a different state from a link that is down:
-  // with the device missing the Wi-Fi list stays hidden and the DNS pills
-  // would be the panel's only content, so the hero names the adapter.
-  readonly property bool wifiAdapterMissing: kind === "disconnected" && !wifiDevice
+  property bool wifiHardwareMissing: false
+  property int wifiHardwareGeneration: 0
+  property int wifiHardwareRequest: -1
+  readonly property bool needsWifiHardwareCheck: kind === "disconnected" && !wifiDevice
+  // No bound Wi-Fi device is a different state from a link that is down,
+  // but a wired desktop with no Wi-Fi card at all is also disconnected when
+  // its cable is unplugged. Ask `omarchy-rollcall` whether a Wi-Fi card is
+  // actually present without a driver before calling the hardware gone.
+  readonly property bool wifiAdapterMissing: needsWifiHardwareCheck && wifiHardwareMissing
+
+  onNeedsWifiHardwareCheckChanged: {
+    if (needsWifiHardwareCheck) {
+      checkWifiHardware()
+    } else {
+      wifiHardwareGeneration++
+      wifiHardwareMissing = false
+    }
+  }
+
+  function checkWifiHardware() {
+    if (!needsWifiHardwareCheck || wifiHardwareProc.running) return
+    wifiHardwareRequest = wifiHardwareGeneration
+    wifiHardwareProc.running = true
+  }
+
+  function finishWifiHardwareCheck(raw) {
+    if (wifiHardwareRequest !== wifiHardwareGeneration || !needsWifiHardwareCheck) return
+    wifiHardwareMissing = Model.parseWifiRollcallMissing(raw)
+  }
   readonly property var wifiNetworkObjects: wifiDevice && wifiDevice.networks ? wifiDevice.networks.values : []
   // Bound here rather than in a row, so it also sees networks with no delegate:
   // scrolled out of view, or the panel closed.
@@ -633,6 +658,7 @@ Panel {
 
   function refresh(scanWifi) {
     checkConnectivity()
+    checkWifiHardware()
     if (scanWifi === undefined) scanWifi = false
     if (!detailsProc.running) detailsProc.running = true
     if (!dnsProc.running) {
@@ -1104,6 +1130,19 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.updateDetails(text)
+    }
+  }
+
+  // Distinguishes a Wi-Fi card whose driver failed to bind from a wired-only
+  // desktop whose cable is unplugged. Only runs when disconnected without a
+  // bound Wi-Fi device.
+  Process {
+    id: wifiHardwareProc
+    command: ["omarchy-rollcall", "--json", "wifi"]
+    onRunningChanged: if (!running && root.needsWifiHardwareCheck && root.wifiHardwareRequest !== root.wifiHardwareGeneration) root.checkWifiHardware()
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.finishWifiHardwareCheck(text)
     }
   }
 

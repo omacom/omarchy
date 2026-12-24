@@ -308,6 +308,96 @@ assertDeepEqual(
 
 assertEqual(network.headerDetail({ type: 'wifi', freq: '5745' }), '', 'network keeps wifi band state out of the hero')
 assertEqual(network.headerDetail({ type: 'ethernet', speed: '100' }), '100mbit', 'network keeps ethernet speed in the hero')
+
+assertEqual(
+  network.parseWifiRollcallMissing(JSON.stringify({
+    checks: [{ id: 'wifi', result: 'fail', detail: 'Wi-Fi card 8086:2725 (no driver) has no wireless interface' }]
+  })),
+  true,
+  'network treats a driverless Wi-Fi card in rollcall as missing adapter'
+)
+assertEqual(
+  network.parseWifiRollcallMissing(JSON.stringify({
+    checks: [{ id: 'wifi', result: 'fail', detail: 'the laptop reports no Wi-Fi adapter' }]
+  })),
+  true,
+  'network treats a laptop with no Wi-Fi adapter in rollcall as missing adapter'
+)
+assertEqual(
+  network.parseWifiRollcallMissing(JSON.stringify({
+    checks: [{ id: 'wifi', result: 'skip', detail: 'no Wi-Fi hardware found' }]
+  })),
+  false,
+  'network does not treat a desktop with no Wi-Fi hardware as a missing adapter'
+)
+assertEqual(
+  network.parseWifiRollcallMissing(JSON.stringify({
+    checks: [{ id: 'wifi', result: 'skip', detail: 'turned off' }]
+  })),
+  false,
+  'network does not treat an rfkill-disabled Wi-Fi radio as a missing adapter'
+)
+assertEqual(
+  network.parseWifiRollcallMissing(JSON.stringify({
+    checks: [{ id: 'wifi', result: 'pass', detail: 'on, not connected (iwlwifi)' }]
+  })),
+  false,
+  'network does not treat a passing Wi-Fi check as a missing adapter'
+)
+assertEqual(network.parseWifiRollcallMissing(''), false, 'network treats empty rollcall output as not missing')
+assertEqual(network.parseWifiRollcallMissing('{not json'), false, 'network tolerates malformed rollcall JSON')
+
+const checkHardwareHelper = panelSource.match(/function checkWifiHardware\(\) \{[\s\S]*?\n {2}\}/)
+const finishHardwareHelper = panelSource.match(/function finishWifiHardwareCheck\(raw\) \{[\s\S]*?\n {2}\}/)
+assert(checkHardwareHelper && finishHardwareHelper, 'network has Wi-Fi hardware check helpers')
+const hwCheckResult = new Function(
+  'network',
+  'checkHardwareHelper',
+  'finishHardwareHelper',
+  `
+  var Model = network
+  var needsWifiHardwareCheck = false
+  var wifiHardwareMissing = false
+  var wifiHardwareGeneration = 0
+  var wifiHardwareRequest = -1
+  var starts = 0
+  var wifiHardwareProc = {
+    get running() { return this._running },
+    set running(v) { this._running = v; if (v) starts++ },
+    _running: false
+  }
+  eval(checkHardwareHelper + '\\n' + finishHardwareHelper)
+
+  checkWifiHardware()
+  const skippedWhenNotNeeded = starts === 0
+
+  needsWifiHardwareCheck = true
+  checkWifiHardware()
+  const startedWhenNeeded = starts === 1 && wifiHardwareRequest === 0
+
+  // Simulate stale response arriving after link came back (generation bumped).
+  wifiHardwareGeneration++
+  needsWifiHardwareCheck = false
+  finishWifiHardwareCheck(JSON.stringify({ checks: [{ id: 'wifi', result: 'fail' }] }))
+  const ignoredStale = wifiHardwareMissing === false
+
+  needsWifiHardwareCheck = true
+  wifiHardwareProc._running = false
+  checkWifiHardware()
+  finishWifiHardwareCheck(JSON.stringify({ checks: [{ id: 'wifi', result: 'skip', detail: 'no Wi-Fi hardware found' }] }))
+  const desktopSkip = wifiHardwareMissing === false
+
+  finishWifiHardwareCheck(JSON.stringify({ checks: [{ id: 'wifi', result: 'fail', detail: 'Wi-Fi card 8086:2725 (no driver) has no wireless interface' }] }))
+  const cardFail = wifiHardwareMissing === true
+
+  return { skippedWhenNotNeeded, startedWhenNeeded, ignoredStale, desktopSkip, cardFail }
+  `
+)(network, checkHardwareHelper[0], finishHardwareHelper[0])
+assert(hwCheckResult.skippedWhenNotNeeded, 'network skips rollcall when a Wi-Fi device or wired link is present')
+assert(hwCheckResult.startedWhenNeeded, 'network launches rollcall when disconnected without a Wi-Fi device')
+assert(hwCheckResult.ignoredStale, 'network discards stale rollcall responses after state changes')
+assert(hwCheckResult.desktopSkip, 'network keeps NOT CONNECTED when rollcall skips on a wired-only desktop')
+assert(hwCheckResult.cardFail, 'network marks adapter missing when rollcall fails on a driverless Wi-Fi card')
 JS
 
 tmpdir=$(mktemp -d)

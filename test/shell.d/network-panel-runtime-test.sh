@@ -60,6 +60,14 @@ JS
   for command in omarchy-dns omarchy-network-band; do
     ln -s noop "$stage/bin/$command"
   done
+  cat >"$stage/bin/omarchy-rollcall" <<'SH'
+#!/bin/bash
+result=${NETWORK_TEST_WIFI_ROLLCALL:-skip}
+detail=${NETWORK_TEST_WIFI_ROLLCALL_DETAIL:-no Wi-Fi hardware found}
+printf '{"version":1,"checks":[{"id":"wifi","result":"%s","detail":"%s"}]}\n' "$result" "$detail"
+[[ $result != "fail" ]]
+SH
+  chmod +x "$stage/bin/omarchy-rollcall"
   # Preview uses only synthetic details, never the host's SSID or addresses.
   # Normal assertions keep the details empty to exercise missing-route handling.
   printf '#!/bin/bash\nif [[ -n ${NETWORK_TEST_PREVIEW:-} ]]; then\n  printf "type\\twifi\\niface\\ttest-wifi\\nssid\\tGuest Wi-Fi\\nip\\t192.0.2.10\\ngateway\\t192.0.2.1\\n"\nfi\n' >"$stage/bin/omarchy-network-status"
@@ -122,10 +130,20 @@ grep -q "Home" "$stage/wifi.log" &&
 pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
 
 stage_panel no-adapter
-# The mock hands the panel no devices (NETWORK_TEST_NO_ADAPTER=1 in the
-# fixture), the state after an iwlwifi probe failure: no Wi-Fi interface,
-# nothing to rescan or reconnect, and no wired link either.
+# The mock hands the panel no Wi-Fi device (NETWORK_TEST_NO_ADAPTER=1) while
+# rollcall reports a driverless card: missing-adapter hero and hint appear.
 printf '#!/bin/bash\nexit 0\n' >"$stage/bin/nmcli"
 chmod +x "$stage/bin/nmcli"
-NETWORK_TEST_NO_ADAPTER=1 run_panel "network no adapter"
-pass "network popover names a missing Wi-Fi adapter instead of NOT CONNECTED and points at omarchy rollcall wifi"
+NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIFI_ROLLCALL=fail \
+  NETWORK_TEST_WIFI_ROLLCALL_DETAIL="Wi-Fi card 8086:2725 (no driver) has no wireless interface" \
+  run_panel "network no adapter"
+# Wired desktop with no Wi-Fi hardware and unplugged cable: rollcall skips,
+# so the panel keeps NOT CONNECTED without the Wi-Fi diagnostic hint.
+NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIRED_DISCONNECTED=1 NETWORK_TEST_WIFI_ROLLCALL=skip \
+  NETWORK_TEST_EXPECT_NOT_CONNECTED=1 run_panel "network wired desktop unplugged"
+# Laptop with an unplugged Ethernet port and a failed Wi-Fi card: rollcall
+# fails, so the panel still reports NO WI-FI ADAPTER DETECTED.
+NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIRED_DISCONNECTED=1 NETWORK_TEST_WIFI_ROLLCALL=fail \
+  NETWORK_TEST_WIFI_ROLLCALL_DETAIL="Wi-Fi card 8086:2725 (no driver) has no wireless interface" \
+  run_panel "network laptop wired unplugged and missing wifi"
+pass "network popover distinguishes a missing Wi-Fi adapter from an unplugged wired desktop and points at omarchy rollcall wifi"

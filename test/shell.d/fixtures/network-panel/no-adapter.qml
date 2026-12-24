@@ -16,9 +16,10 @@ ShellRoot {
     }
   }
 
-  // Runs with NETWORK_TEST_NO_ADAPTER=1, so the mock hands the panel no
-  // devices: the iwlwifi probe-failure state from issue #22322, where the
-  // popover showed the same hero as a dead connection.
+  // Runs with NETWORK_TEST_NO_ADAPTER=1 (and optionally
+  // NETWORK_TEST_WIRED_DISCONNECTED=1). When NETWORK_TEST_EXPECT_NOT_CONNECTED=1,
+  // rollcall skips (wired desktop without Wi-Fi) so the panel must keep NOT CONNECTED.
+  property bool expectNotConnected: Quickshell.env("NETWORK_TEST_EXPECT_NOT_CONNECTED") === "1"
   Item {
     Network.Panel {
       id: panel
@@ -50,8 +51,13 @@ ShellRoot {
       test.check(panel.kind === "disconnected", "no adapter reads as disconnected")
       test.check(!panel.wifiStationAvailable, "no Wi-Fi list without a bound device")
       test.check(!panel.testNetworkList.visible, "network rows stay hidden")
-      test.check(panel.testMeta.visible && panel.testMeta.text === "NO WI-FI ADAPTER DETECTED", "hero names the missing adapter instead of NOT CONNECTED")
-      test.check(panel.testNoAdapterHint.visible && panel.testNoAdapterHint.text === "Run omarchy rollcall wifi to diagnose the card", "hint points at omarchy rollcall wifi")
+      if (test.expectNotConnected) {
+        test.check(panel.testMeta.visible && panel.testMeta.text === "NOT CONNECTED", "wired desktop without Wi-Fi keeps NOT CONNECTED when cable is unplugged")
+        test.check(!panel.testNoAdapterHint.visible, "wired desktop hides missing-Wi-Fi hint")
+      } else {
+        test.check(panel.testMeta.visible && panel.testMeta.text === "NO WI-FI ADAPTER DETECTED", "hero names the missing adapter instead of NOT CONNECTED")
+        test.check(panel.testNoAdapterHint.visible && panel.testNoAdapterHint.text === "Run omarchy rollcall wifi to diagnose the card", "hint points at omarchy rollcall wifi")
+      }
       if (failed) { Qt.quit(); return }
       console.log("RESULT pass")
       Qt.quit()

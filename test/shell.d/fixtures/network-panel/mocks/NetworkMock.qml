@@ -12,10 +12,19 @@ QtObject {
   property int checks: 0
   function checkConnectivity() { checks++ }
 
-  // NETWORK_TEST_NO_ADAPTER=1 hands the panel no devices at all, the state
-  // after an iwlwifi probe failure: the card exists but no driver bound it.
+  // NETWORK_TEST_NO_ADAPTER=1 removes the Wi-Fi device, modeling an iwlwifi
+  // probe failure or a wired-only desktop. NETWORK_TEST_WIRED_DISCONNECTED=1
+  // adds an unplugged wired interface.
   property bool noAdapter: Quickshell.env("NETWORK_TEST_NO_ADAPTER") === "1"
-  property var devices: noAdapter ? ({ values: [] }) : ({ values: [wifi] })
+  property bool wiredDisconnected: Quickshell.env("NETWORK_TEST_WIRED_DISCONNECTED") === "1"
+  property var devices: ({
+    values: (noAdapter ? [] : [wifi]).concat(wiredDisconnected ? [wired] : [])
+  })
+  property QtObject wired: QtObject {
+    property int type: DeviceType.Wired
+    property string name: "test-eth"
+    property bool connected: false
+  }
   property QtObject wifi: QtObject {
     property int type: DeviceType.Wifi
     property string name: "test-wifi"
