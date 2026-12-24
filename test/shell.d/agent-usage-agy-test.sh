@@ -218,6 +218,13 @@ check("probing never changes the account's own sign-in",
       json.loads((work / ".gemini" / "antigravity-cli" / "antigravity-oauth-token").read_text())["token"]["access_token"] == "token-work")
 check("no HTTP request of the collector's own", http.requests == [])
 
+write_json(Path(os.environ["AGY_DIR"]) / "settings.json", {"modelProvider": "gemini"})
+os.environ["GEMINI_API_KEY"] = "test-gemini-key"
+registered, _ = agy({})
+expect("Gemini API-key settings leave registered subscription accounts intact",
+       [a["limits"] for a in registered.get("accounts", [])],
+       [a["limits"] for a in record["accounts"]], registered)
+
 # API-key auth: settings.json modelProvider "gemini" plus GEMINI_API_KEY skips
 # `agy -p /usage` and reports no auth error, even beside an OAuth sign-in or
 # without one. Either half on its own does not activate API-key mode.
@@ -258,8 +265,12 @@ expect("API-key mode takes precedence over a leftover OAuth sign-in without prob
        (True, "", "Signed in with an API key, which has no plan limits.", "", None, False), record)
 
 (home() / "keyring.json").unlink()
-(Path(os.environ["AGY_DIR"]) / "history.jsonl").unlink()
 (Path(os.environ["AGY_DIR"]) / "settings.json").unlink()
+record, http = agy({})
+expect("GEMINI_API_KEY alone leaves local history waiting for auth",
+       (record["usageStatusText"], (home() / "agy-probed").exists()), ("Waiting for auth", False), record)
+
+(Path(os.environ["AGY_DIR"]) / "history.jsonl").unlink()
 record, http = agy({})
 expect("GEMINI_API_KEY alone without modelProvider gemini stays signed out",
        (record["ready"], (home() / "agy-probed").exists()), (False, False), record)
