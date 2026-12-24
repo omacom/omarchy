@@ -8,6 +8,16 @@ echo "Switch to the Kite mouse cursor"
 cursor_choice="$HOME/.local/state/omarchy/current/cursors.name"
 [[ ! -e $cursor_choice ]] || exit 0
 
+# So does one set by hand, in the Hyprland config or with a GTK tool: it becomes
+# the pick. Adwaita is what everyone had before, so it doesn't count as one.
+gtk_cursor=$(gsettings get org.gnome.desktop.interface cursor-theme 2>/dev/null | tr -d "'") || true
+for theme in "${XCURSOR_THEME:-}" "$gtk_cursor"; do
+  if [[ -n $theme && $theme != "Adwaita" ]]; then
+    omarchy-cursors set "$theme" 2>/dev/null || true
+    [[ ! -e $cursor_choice ]] || exit 0
+  fi
+done
+
 mkdir -p "${cursor_choice%/*}"
 echo kite >"$cursor_choice"
 
