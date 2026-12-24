@@ -1224,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1350,7 +1350,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1365,19 +1365,19 @@
     "title": "Fjern"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1441,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "Skjul Dock"
-  },
-  "install.gaming.tools": {
-    "label": "Spillverktøy",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Spillverktøy",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "Dokk"
@@ -1529,7 +1521,7 @@
     "description": "Stopp SSH-agenten til gcr, slik at SSH bruker en du har satt opp selv"
   },
   "appearance.voice-effect": {
-    "label": "Stemmeeffekt"
+    "label": "Omavoice-effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniske bånd"
@@ -1538,7 +1530,7 @@
     "label": "Formørkelseshalo"
   },
   "setup.default.voice": {
-    "label": "Stemme",
+    "label": "Omavoice",
     "title": "Standardstemme"
   },
   "setup.default.voice.woman": {
@@ -1548,13 +1540,13 @@
     "label": "Mann"
   },
   "setup.default.voice.install": {
-    "label": "Installer stemme"
+    "label": "Installer Omavoice"
   },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Stemmehjerne"
+    "label": "Omavoice-hjerne"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-justering",
@@ -1565,5 +1557,89 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Velg"
+  },
+  "appearance.background.loops": {
+    "label": "Løkker",
+    "title": "Bakgrunnsløkker"
+  },
+  "appearance.background.loops.on": {
+    "label": "På"
+  },
+  "appearance.background.loops.off": {
+    "label": "Av"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Introer",
+    "title": "Bakgrunnsintroer"
+  },
+  "appearance.background.intros.on": {
+    "label": "På"
+  },
+  "appearance.background.intros.off": {
+    "label": "Av"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Medier"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Medier",
+    "title": "Fjern"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Markører"
+  },
+  "install.style.cursors": {
+    "label": "Markører"
+  },
+  "remove.cursors": {
+    "label": "Markører"
   }
 }

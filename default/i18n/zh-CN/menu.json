@@ -1224,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1350,7 +1350,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1371,19 +1371,19 @@
     "title": "移除"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1441,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "隐藏 Dock"
-  },
-  "install.gaming.tools": {
-    "label": "游戏工具",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "游戏工具",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "程序坞"
@@ -1529,7 +1521,7 @@
     "description": "停止 gcr 的 SSH 代理，让 SSH 使用你自行设置的代理"
   },
   "appearance.voice-effect": {
-    "label": "语音特效"
+    "label": "Omavoice 效果"
   },
   "appearance.voice-effect.ribbons": {
     "label": "谐波丝带"
@@ -1538,7 +1530,7 @@
     "label": "日蚀光环"
   },
   "setup.default.voice": {
-    "label": "语音",
+    "label": "Omavoice",
     "title": "默认语音"
   },
   "setup.default.voice.woman": {
@@ -1548,13 +1540,13 @@
     "label": "男声"
   },
   "setup.default.voice.install": {
-    "label": "安装语音"
+    "label": "安装 Omavoice"
   },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "语音大脑"
+    "label": "Omavoice 大脑"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM 调优",
@@ -1565,5 +1557,89 @@
   },
   "remove.phone": {
     "label": "手机"
+  },
+  "appearance.background.choose": {
+    "label": "选择"
+  },
+  "appearance.background.loops": {
+    "label": "循环",
+    "title": "背景循环"
+  },
+  "appearance.background.loops.on": {
+    "label": "开"
+  },
+  "appearance.background.loops.off": {
+    "label": "关"
+  },
+  "appearance.background.loops.auto": {
+    "label": "自动"
+  },
+  "appearance.background.intros": {
+    "label": "开场",
+    "title": "背景开场"
+  },
+  "appearance.background.intros.on": {
+    "label": "开"
+  },
+  "appearance.background.intros.off": {
+    "label": "关"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "媒体"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "媒体",
+    "title": "移除"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "光标"
+  },
+  "install.style.cursors": {
+    "label": "光标"
+  },
+  "remove.cursors": {
+    "label": "光标"
   }
 }

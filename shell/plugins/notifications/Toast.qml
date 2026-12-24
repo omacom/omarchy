@@ -329,14 +329,14 @@ Item {
           return ""
         }
         readonly property var sources: {
-          var appsRevision = DesktopEntries.applications.values.length
+          var apps = DesktopEntries.applications.values || []
           var want = Icons.candidates(card.row)
           var logo = Icons.agentLogo(card.row, Util.luminance(Commons.Color.notifications.background) >= 0.5)
           var found = [sent,
             logo ? Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/shell/plugins/agents/assets/" + logo) : "",
             firstOf(want.themed, function(name) { return thumb.entryIcon(name) }),
             firstOf(want.entries, function(name) {
-              var entry = DesktopEntries.heuristicLookup(name)
+              var entry = DesktopEntries.heuristicLookup(name) || Icons.entryByName(apps, name)
               return entry ? thumb.entryIcon(entry.icon) : ""
             })]
           return found.filter(function(url, i) { return url && found.indexOf(url) === i })

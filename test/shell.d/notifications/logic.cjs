@@ -274,6 +274,22 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   same(Icons.candidates(snap({ appName: 'notify-send', appIcon: 'dialog-information', summary: 'Hi' })).themed, ['dialog-information'])
   assert.equal(Icons.slug('  Google Chrome!! '), 'google-chrome')
   assert.equal(Icons.slug('../../etc/passwd'), 'etc-passwd')
+  // Fall back to exact case-insensitive desktop entry Name= matching for apps
+  // like Claude and Codex whose Name differs from desktop ID and WM_CLASS.
+  const entries = [
+    { name: 'No Icon', icon: '' },
+    { name: 'Claude', icon: 'claude-desktop' },
+    { name: 'Codex', icon: 'omarchy-agent-codex' },
+    { name: 'Claude Code', icon: 'omarchy-agent-claude' }
+  ]
+  assert.equal(Icons.entryByName(entries, 'Claude').icon, 'claude-desktop')
+  assert.equal(Icons.entryByName(entries, 'claude').icon, 'claude-desktop')
+  assert.equal(Icons.entryByName(entries, 'Codex').icon, 'omarchy-agent-codex')
+  assert.equal(Icons.entryByName(entries, 'Claude Code').icon, 'omarchy-agent-claude')
+  assert.equal(Icons.entryByName(entries, 'No Icon'), null)
+  assert.equal(Icons.entryByName(entries, 'Missing'), null)
+  assert.equal(Icons.entryByName(entries, ''), null)
+  assert.equal(Icons.entryByName(null, 'Claude'), null)
   // One-colour icons go by their freedesktop name, as a theme name or a file.
   for (const mono of ['image://icon/audio-volume-high-symbolic', 'file:///usr/share/icons/Adwaita/symbolic/apps/x.svg',
                       'file:///icons/signal-symbolic.svg', 'image://icon/x-symbolic?fallback=y'])
@@ -844,6 +860,32 @@ const summaries = rows => Array.from(rows, row => row.summary)
   assert.equal(s.toasts.count, 1)
   assert.equal(s.toasts.get(0).summary, 'Still going')
   assert.equal(sender.expiries, 0, 'the fresh notification must not be reported expired')
+}
+
+{ // An approval updates the resident card even with quiet mode and the deck held open.
+  const s = newCapacityScope()
+  const notice = s.fakeNotification(1, 'Confirm agent action')
+  notice.appName = 'omarchy-action'
+  notice.hints = { resident: true }
+  let continued = false
+  notice.actions = [{ identifier: 'continue', text: 'Continue', invoke: () => { continued = true } }]
+  s.doNotDisturb = true
+  s.admit(notice)
+  const key = s.keyForOriginal(1)
+  s.holding = () => true
+  s.invokeAction(key, 'continue')
+  assert.ok(continued && !s.leaving[key], 'Continue must keep the card visible for the countdown')
+  notice.replace({ summary: 'Agent continues in 3s', actions: [{ identifier: 'cancel', text: 'Cancel' }] })
+  s.drainCallLater()
+  assert.equal(s.toasts.get(0).summary, 'Agent continues in 3s')
+  assert.equal(s.senderActions(notice)[0].id, 'cancel')
+  notice.replace({ summary: 'Agent continues in 2s' })
+  s.closeToast(key, 'dismissed')
+  assert.equal(notice.dismissals, 1, 'dismissal must tell the sender before the animation finishes')
+  s.drainCallLater()
+  assert.ok(s.leaving[key], 'a queued replacement must not revive the dismissed confirmation')
+  s.finishClose(key, 'dismissed')
+  assert.equal(notice.closeAttempts, 1)
 }
 
 { // A code must not outlive its toast, even in source metadata.

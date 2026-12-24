@@ -1,7 +1,6 @@
 {
   "Activity": "Tevékenység",
   "Agent": "Ügynök",
-  "Agent dialogue": "Ügynök-párbeszéd",
   "Agents": "Ügynökök",
   "Amap": "Amap",
   "Apps": "Alkalmazások",
@@ -112,6 +111,7 @@
   "Next workspace": "Következő munkaterület",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy menü",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Értesítési előzmények megnyitása",
   "Passwords": "Jelszavak",
