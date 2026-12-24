@@ -938,8 +938,7 @@
     "title": "إعادة التشغيل"
   },
   "update.hardware": {
-    "label": "العتاد",
-    "title": "إعادة التشغيل"
+    "label": "العتاد"
   },
   "update.firmware": {
     "label": "البرنامج الثابت"
@@ -1225,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1243,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1357,7 +1356,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli.hunk": {
     "label": "Hunk"
@@ -1378,19 +1377,19 @@
     "title": "إزالة"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1442,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "إخفاء الإرساء"
-  },
-  "install.gaming.tools": {
-    "label": "أدوات الألعاب",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "أدوات الألعاب",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "المرسى"
@@ -1530,7 +1521,7 @@
     "description": "إيقاف وكيل SSH في gcr، ليستخدم SSH وكيلاً تُعدّه بنفسك"
   },
   "appearance.voice-effect": {
-    "label": "المؤثر الصوتي"
+    "label": "تأثير Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "شرائط متناغمة"
@@ -1539,7 +1530,7 @@
     "label": "هالة الكسوف"
   },
   "setup.default.voice": {
-    "label": "الصوت",
+    "label": "Omavoice",
     "title": "الصوت الافتراضي"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,103 @@
   },
   "setup.default.voice.man": {
     "label": "رجل"
+  },
+  "setup.security.tpm": {
+    "label": "قفل القرص",
+    "description": "لا يُفتح القرص إلا على هذا الكمبيوتر، باستخدام شريحة أمان TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "عقل Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "تثبيت Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "ضبط RAM",
+    "description": "إعادة ضبط zram واسترداد الذاكرة وذاكرة GPU وفق RAM المثبّتة"
+  },
+  "appearance.background.choose": {
+    "label": "اختيار"
+  },
+  "appearance.background.loops": {
+    "label": "الحلقات",
+    "title": "حلقات الخلفية"
+  },
+  "appearance.background.loops.on": {
+    "label": "تشغيل"
+  },
+  "appearance.background.loops.off": {
+    "label": "إيقاف"
+  },
+  "appearance.background.loops.auto": {
+    "label": "تلقائي"
+  },
+  "appearance.background.intros": {
+    "label": "المقدمات",
+    "title": "مقدمات الخلفية"
+  },
+  "appearance.background.intros.on": {
+    "label": "تشغيل"
+  },
+  "appearance.background.intros.off": {
+    "label": "إيقاف"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "الوسائط"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "الوسائط",
+    "title": "إزالة"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "المؤشرات"
+  },
+  "install.style.cursors": {
+    "label": "المؤشرات"
+  },
+  "remove.cursors": {
+    "label": "المؤشرات"
   }
 }

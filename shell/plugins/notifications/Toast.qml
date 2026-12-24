@@ -23,6 +23,7 @@ Item {
   property bool sole: false                  // the only card on screen
   property bool paused: false
   property bool hovered: false
+  property bool showActions: place.front
   property bool selected: false              // the keyboard's card
   property double now: Date.now()
   property real baseWidth: Style.space(380)
@@ -328,12 +329,12 @@ Item {
           return ""
         }
         readonly property var sources: {
-          var appsRevision = DesktopEntries.applications.values.length
+          var apps = DesktopEntries.applications.values || []
           var want = Icons.candidates(card.row)
           var found = [sent,
             firstOf(want.themed, function(name) { return thumb.entryIcon(name) }),
             firstOf(want.entries, function(name) {
-              var entry = DesktopEntries.heuristicLookup(name)
+              var entry = DesktopEntries.heuristicLookup(name) || Icons.entryByName(apps, name)
               return entry ? thumb.entryIcon(entry.icon) : ""
             })]
           return found.filter(function(url, i) { return url && found.indexOf(url) === i })
@@ -580,7 +581,7 @@ Item {
                 leftMargin: plate.borderLeft; rightMargin: plate.borderRight
                 bottomMargin: plate.borderBottom }
 
-      readonly property bool shown: card.allDeeds.length > 0 && (card.expanded ? card.hovered : card.place.front)
+      readonly property bool shown: card.allDeeds.length > 0 && card.showActions
       readonly property int columns: Math.max(1, Math.min(3, card.allDeeds.length))
       readonly property int rows: Math.ceil(card.allDeeds.length / columns)
       readonly property real rule: 1

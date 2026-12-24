@@ -42,7 +42,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | --- | --- |
 | `Super + Space` | Omarchy menu (apps and everything else) |
 | `Super + Alt + Space` | Apps grid |
-| `Super + D` | Start or stop agent dialogue (say "stop" to end) |
+| `Super + D` | Start or stop talking with Omavoice (say "stop" to end) |
 | `Super + Escape` | System menu (suspend, restart, etc) |
 | `Super + Ctrl + L` | Lock computer |
 | `Super + K` | Show all hotkeys |
@@ -91,6 +91,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | `Super + Scroll Wheel` | Scroll through workspaces on the focused monitor |
 | `Super + S` | Toggle full scratchpad |
 | `Super + Alt + S` | Move window to full scratchpad |
+| `Super + U` | Show or hide the agent workspace, where agents work out of your way |
 | `Super + the key above Tab` (grave on US layouts) | Toggle Quake console |
 | `Super + Shift + the key above Tab` (grave on US layouts) | Move window to Quake console |
 

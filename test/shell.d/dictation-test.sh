@@ -22,6 +22,10 @@ cat > "$test_tmp/bin/omarchy-cmd-missing" <<'SH'
 #!/bin/bash
 ! omarchy-cmd-present "$1"
 SH
+cat > "$test_tmp/bin/omarchy-battery-present" <<'SH'
+#!/bin/bash
+[[ ${HAS_BATTERY:-0} == "1" ]]
+SH
 cat > "$test_tmp/bin/omarchy-launch-floating-terminal-with-presentation" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" > "$DICTATION_INSTALL_LOG"
@@ -214,7 +218,19 @@ pass "Superwhisper installer owns setup and saves selection only after success"
 omarchy-install-dictation-superwhisper --background
 grep -qx setup-user "$DICTATION_LOG" || fail "background setup still configures Superwhisper"
 if grep -E '^(superwhisper settings|omarchy-notification-send)' "$DICTATION_LOG"; then fail "background setup opens no window and sends no toast"; fi
+if grep -qx 'superwhisper audio set keepMicrophoneReady false' "$DICTATION_LOG"; then fail "desktop setup keeps default keepMicrophoneReady"; fi
 pass "first-run Superwhisper setup stays in the background"
+
+mkdir -p "$XDG_CONFIG_HOME/superwhisper"
+printf '%s\n' '{"toggleRecordingShortcut":"Alt+Space"}' > "$XDG_CONFIG_HOME/superwhisper/preferences.json"
+: > "$DICTATION_LOG"
+HAS_BATTERY=1 omarchy-install-dictation-superwhisper --background
+grep -qx 'superwhisper audio set keepMicrophoneReady false' "$DICTATION_LOG" || fail "laptop setup disables default keepMicrophoneReady"
+printf '%s\n' '{"toggleRecordingShortcut":"Alt+Space","keepMicrophoneReady":true}' > "$XDG_CONFIG_HOME/superwhisper/preferences.json"
+: > "$DICTATION_LOG"
+HAS_BATTERY=1 omarchy-install-dictation-superwhisper --background
+if grep -qx 'superwhisper audio set keepMicrophoneReady false' "$DICTATION_LOG"; then fail "laptop setup preserves explicit keepMicrophoneReady choice"; fi
+pass "Superwhisper laptop setup disables keepMicrophoneReady by default without overriding explicit choices"
 
 DICTATION_INSTALLED=superwhisper
 CONFIRM_EXIT=1 omarchy-install-dictation-voxtype

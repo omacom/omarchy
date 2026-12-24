@@ -938,8 +938,7 @@
     "title": "הפעלה מחדש"
   },
   "update.hardware": {
-    "label": "חומרה",
-    "title": "הפעלה מחדש"
+    "label": "חומרה"
   },
   "update.firmware": {
     "label": "קושחה"
@@ -1225,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1243,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1351,7 +1350,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1366,19 +1365,19 @@
     "title": "הסרה"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1442,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "הסתר Dock"
-  },
-  "install.gaming.tools": {
-    "label": "כלי משחקים",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "כלי משחקים",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "מעגן"
@@ -1530,7 +1521,7 @@
     "description": "עצירת סוכן SSH של gcr, כדי ש־SSH ישתמש בסוכן שהגדרת בעצמך"
   },
   "appearance.voice-effect": {
-    "label": "אפקט קולי"
+    "label": "אפקט Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "סרטים הרמוניים"
@@ -1539,7 +1530,7 @@
     "label": "הילת ליקוי"
   },
   "setup.default.voice": {
-    "label": "קול",
+    "label": "Omavoice",
     "title": "קול ברירת מחדל"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,103 @@
   },
   "setup.default.voice.man": {
     "label": "גבר"
+  },
+  "setup.security.tpm": {
+    "label": "נעילת דיסק",
+    "description": "פתיחת הדיסק רק במחשב הזה, באמצעות שבב האבטחה TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "מוח Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "התקן את Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "כוונון RAM",
+    "description": "כוונון מחדש של zram, שחזור זיכרון וזיכרון GPU בהתאם ל-RAM המותקן"
+  },
+  "appearance.background.choose": {
+    "label": "בחר"
+  },
+  "appearance.background.loops": {
+    "label": "לולאות",
+    "title": "לולאות רקע"
+  },
+  "appearance.background.loops.on": {
+    "label": "מופעל"
+  },
+  "appearance.background.loops.off": {
+    "label": "כבוי"
+  },
+  "appearance.background.loops.auto": {
+    "label": "אוטומטי"
+  },
+  "appearance.background.intros": {
+    "label": "פתיחים",
+    "title": "פתיחי רקע"
+  },
+  "appearance.background.intros.on": {
+    "label": "מופעל"
+  },
+  "appearance.background.intros.off": {
+    "label": "כבוי"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "מדיה"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "מדיה",
+    "title": "הסרה"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "סמנים"
+  },
+  "install.style.cursors": {
+    "label": "סמנים"
+  },
+  "remove.cursors": {
+    "label": "סמנים"
   }
 }

@@ -938,8 +938,7 @@
     "title": "மறுதொடக்கம்"
   },
   "update.hardware": {
-    "label": "வன்பொருள்",
-    "title": "மறுதொடக்கம்"
+    "label": "வன்பொருள்"
   },
   "update.firmware": {
     "label": "நிலைபொருள்"
@@ -1225,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1243,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1351,7 +1350,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1378,19 +1377,19 @@
     "title": "நீக்கு"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1442,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "டாக்கை மறை"
-  },
-  "install.gaming.tools": {
-    "label": "விளையாட்டு கருவிகள்",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "விளையாட்டு கருவிகள்",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "டாக்"
@@ -1530,7 +1521,7 @@
     "description": "gcr-இன் SSH agent-ஐ நிறுத்தவும், அப்போது SSH நீங்கள் அமைத்ததைப் பயன்படுத்தும்"
   },
   "appearance.voice-effect": {
-    "label": "குரல் விளைவு"
+    "label": "Omavoice விளைவு"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ஒத்திசை நாடாக்கள்"
@@ -1539,7 +1530,7 @@
     "label": "கிரகண ஒளிவட்டம்"
   },
   "setup.default.voice": {
-    "label": "குரல்",
+    "label": "Omavoice",
     "title": "இயல்புநிலை குரல்"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,103 @@
   },
   "setup.default.voice.man": {
     "label": "ஆண்"
+  },
+  "setup.security.tpm": {
+    "label": "வட்டு பூட்டு",
+    "description": "TPM பாதுகாப்பு சிப்பைப் பயன்படுத்தி, இந்த வட்டு இந்த கணினியில் மட்டுமே திறக்கும்படி செய்யவும்"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice மூளை"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice நிறுவு"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM ட்யூனிங்",
+    "description": "நிறுவப்பட்ட RAM-க்கு zram, reclaim மற்றும் GPU நினைவகத்தை மீண்டும் சரிசெய்க"
+  },
+  "appearance.background.choose": {
+    "label": "தேர்ந்தெடு"
+  },
+  "appearance.background.loops": {
+    "label": "சுழற்சிகள்",
+    "title": "பின்னணி சுழற்சிகள்"
+  },
+  "appearance.background.loops.on": {
+    "label": "இயக்கு"
+  },
+  "appearance.background.loops.off": {
+    "label": "முடக்கு"
+  },
+  "appearance.background.loops.auto": {
+    "label": "தானியங்கு"
+  },
+  "appearance.background.intros": {
+    "label": "அறிமுகங்கள்",
+    "title": "பின்னணி அறிமுகங்கள்"
+  },
+  "appearance.background.intros.on": {
+    "label": "இயக்கு"
+  },
+  "appearance.background.intros.off": {
+    "label": "முடக்கு"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "ஊடகம்"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "ஊடகம்",
+    "title": "நீக்கு"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "கர்சர்கள்"
+  },
+  "install.style.cursors": {
+    "label": "கர்சர்கள்"
+  },
+  "remove.cursors": {
+    "label": "கர்சர்கள்"
   }
 }

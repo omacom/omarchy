@@ -212,7 +212,7 @@ HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMA
   "$ROOT/bin/omarchy-launch-editor" -cquit
 
 setsid_argv=$(<"$setsid_calls")
-[[ $setsid_argv == $'<uwsm-app>\n<-->\n<code>\n<-->\n<-cquit>' ]] ||
+[[ $setsid_argv == $'<omarchy-launch-app>\n<-->\n<code>\n<-->\n<-cquit>' ]] ||
   fail "launch-editor separates a graphical editor path from editor options" "$setsid_argv"
 pass "launch-editor separates a graphical editor path from editor options"
 
@@ -237,7 +237,7 @@ editor_argv=$(<"$editor_calls")
 HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_SETSID_CALLS="$setsid_calls" \
   "$ROOT/bin/omarchy-launch-editor" -cquit
 setsid_argv=$(<"$setsid_calls")
-[[ $setsid_argv == $'<uwsm-app>\n<-->\n<plain>\n<-->\n<-cquit>' ]] ||
+[[ $setsid_argv == $'<omarchy-launch-app>\n<-->\n<plain>\n<-->\n<-cquit>' ]] ||
   fail "launch-editor opens Plain as an app when not inline" "$setsid_argv"
 
 cat >"$mock_bin/vi" <<'STUB'

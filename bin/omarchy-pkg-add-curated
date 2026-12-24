@@ -8,16 +8,16 @@
 # packages from Omarchy's own signed repository, picked from a menu by name, so
 # installing one asks for no password at the machine. Each has a polkit action
 # of its own in the policy below, which allows the active local session without
-# a password and names the app when it does ask, as it does over SSH:
-# "Authorize to install Claude Code". That policy is also the list: run as root
-# through pkexec, this installs only a package one of its actions names, so a
-# caller can name one, never choose one. The policy is root-owned and installed
-# by the omarchy package. Packages not in it go through omarchy-pkg-add and its
-# sudo, as anything else does.
+# a password. That policy is also the list: run as root, this installs only a
+# package one of its actions names, so a caller can name one, never choose one.
+# The policy is root-owned and installed by the omarchy package. Packages not in
+# it go through omarchy-pkg-add and its sudo, as anything else does.
 #
-# Unlike most of Omarchy, a terminal doesn't get sudo here: polkit is what tells
-# the machine's own session from an SSH one, and pkexec asks in the terminal
-# whenever the action wants a password.
+# Polkit is what tells the machine's own session from an SSH one, so it is asked
+# first, even in a terminal. Where it wants a password, as over SSH, sudo asks in
+# the terminal instead of pkexec, whose own terminal prompt fails even with the
+# right password (polkit 128, https://github.com/polkit-org/polkit/issues/686).
+# With no terminal, pkexec asks in its dialog, which names the app.
 
 policy=/usr/share/polkit-1/actions/org.omarchy.pkg-add-curated.policy
 
@@ -26,8 +26,13 @@ curated() {
     /usr/bin/grep -qF "<annotate key=\"org.freedesktop.policykit.exec.argv1\">$1</annotate>" "$policy" 2>/dev/null
 }
 
+# Whether polkit lets this session install the package without a password.
+preauthorized() {
+  pkcheck --action-id "org.omarchy.pkg-add-curated.${1//-/_}" --process $$ &>/dev/null
+}
+
 if (( EUID == 0 )); then
-  # The privileged half, reached through pkexec with one package.
+  # The privileged half, reached through pkexec or sudo with one package.
   if (( $# != 1 )) || ! curated "$1"; then
     echo "omarchy-pkg-add-curated: '${1:-}' is not one of Omarchy's curated apps" >&2
     exit 1
@@ -47,7 +52,11 @@ for package in "$@"; do
   # A checkout linked before the package that ships the policy has landed has
   # nothing to match yet, so it installs the way anything else does.
   elif curated "$package" && [[ -x /usr/bin/omarchy-pkg-add-curated ]]; then
-    pkexec /usr/bin/omarchy-pkg-add-curated "$package" || exit
+    if [[ -t 0 ]] && ! preauthorized "$package"; then
+      sudo /usr/bin/omarchy-pkg-add-curated "$package" || exit
+    else
+      pkexec /usr/bin/omarchy-pkg-add-curated "$package" || exit
+    fi
     omarchy-pkg-present "$package" || exit 1
   else
     others+=("$package")

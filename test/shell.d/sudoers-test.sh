@@ -26,7 +26,7 @@ declare -A expected=(
   [omarchy-sudo-timeout]='Defaults timestamp_timeout=10'
   [omarchy-theme-browser]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-browser-policy [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
   [omarchy-theme-splash]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-colors [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
-  [omarchy-tzupdate]='%wheel ALL=(root) NOPASSWD: /usr/bin/timedatectl ^set-timezone [A-Za-z0-9_+][A-Za-z0-9_+.-]*(/[A-Za-z0-9_+][A-Za-z0-9_+.-]*)*$'
+  [omarchy-tzupdate]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-apply-timezone ^[A-Za-z0-9_+][A-Za-z0-9_+.-]*(/[A-Za-z0-9_+][A-Za-z0-9_+.-]*)*$'
 )
 
 rules_in() {
@@ -97,18 +97,18 @@ while IFS='|' read -r name verdict command args; do
     [[ $verdict == "refuse" ]] || fail "etc/sudoers.d/$name permits '$command $args'"
   fi
 done <<'ROWS'
-omarchy-tzupdate|permit|/usr/bin/timedatectl|set-timezone UTC
-omarchy-tzupdate|permit|/usr/bin/timedatectl|set-timezone America/Argentina/Buenos_Aires
-omarchy-tzupdate|permit|/usr/bin/timedatectl|set-timezone Etc/GMT+5
-omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-timezone
-omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-timezone UTC -H host
-omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-timezone -M machine UTC
-omarchy-tzupdate|refuse|/usr/bin/timedatectl|-H host set-timezone UTC
-omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-timezone ../../etc/shadow
-omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-timezone /etc/localtime
-omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-timezone America//New_York
-omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-ntp false
+omarchy-tzupdate|refuse|/usr/bin/timedatectl|set-timezone UTC
 omarchy-tzupdate|refuse|/usr/bin/tzupdate|
+omarchy-tzupdate|permit|/usr/bin/omarchy-apply-timezone|UTC
+omarchy-tzupdate|permit|/usr/bin/omarchy-apply-timezone|America/Argentina/Buenos_Aires
+omarchy-tzupdate|permit|/usr/bin/omarchy-apply-timezone|Etc/GMT+5
+omarchy-tzupdate|refuse|/usr/bin/omarchy-apply-timezone|
+omarchy-tzupdate|refuse|/usr/bin/omarchy-apply-wifi-country|
+omarchy-tzupdate|refuse|/usr/bin/omarchy-apply-timezone|--persist-only
+omarchy-tzupdate|refuse|/usr/bin/omarchy-apply-timezone|UTC --host somewhere
+omarchy-tzupdate|refuse|/usr/bin/omarchy-apply-timezone|../../etc/shadow
+omarchy-tzupdate|refuse|/usr/bin/omarchy-apply-timezone|/etc/localtime
+omarchy-tzupdate|refuse|/usr/bin/omarchy-apply-timezone|America//New_York
 omarchy-chromium-claude|permit|/usr/bin/omarchy-install-chromium-claude|
 omarchy-chromium-claude|refuse|/usr/bin/omarchy-install-chromium-claude|--anything
 omarchy-chromium-claude|refuse|/usr/bin/omarchy-install-chromium-claude|/etc/shadow
@@ -132,7 +132,7 @@ omarchy-network-speedtest|refuse|/usr/bin/iw|dev wlan0 set power_save off
 omarchy-network-speedtest|refuse|/usr/bin/iw|reg set US
 omarchy-network-speedtest|refuse|/usr/bin/iw|
 ROWS
-pass "the timezone rule admits zone names and refuses everything else"
+pass "the timezone rule only admits zone names to the timezone setter"
 pass "the Claude extension rule admits the helper with no arguments and nothing else"
 pass "the speed test rule admits only scan abort on valid interface names"
 
@@ -148,8 +148,8 @@ pass "the speed test rule admits only scan abort on valid interface names"
 if unshare --user --map-root-user --mount true 2>/dev/null; then
   poison_dir="$test_tmp/poison"
   poison_ran="$test_tmp/poison-ran"
-  mkdir -p "$poison_dir"
-  for helper in awk dirname grep install jq localedef mktemp rm sed tee tr; do
+  mkdir -p "$poison_dir" "$test_tmp/run"
+  for helper in awk dirname flock grep install jq localedef mktemp readlink rm sed tee tr; do
     cat >"$poison_dir/$helper" <<SH
 #!/bin/bash
 printf '%s\n' "$helper" >>"$poison_ran"
@@ -172,7 +172,8 @@ SH
     shift
     rm -f "$poison_ran"
     PATH="$poison_dir:$PATH" unshare --user --map-root-user --mount \
-      /bin/bash -c '/usr/bin/mount --bind "$1" /etc && shift && exec /bin/bash "$@"' _ "$etc" "$@"
+      /bin/bash -c '/usr/bin/mount --bind "$1" /etc && /usr/bin/mount --bind "$2" /run && shift 2 && exec /bin/bash "$@"' \
+        _ "$etc" "$test_tmp/run" "$@"
   }
 
   assert_trusted_path() {
@@ -185,6 +186,13 @@ SH
   as_root "$etc" "$ROOT/bin/omarchy-dns" </dev/null >/dev/null 2>&1 ||
     fail "root omarchy-dns runs its read-only trusted-PATH probe"
   assert_trusted_path omarchy-dns
+
+  etc=$(scratch_etc timezone)
+  mkdir -p "$etc/conf.d"
+  ln -s ../usr/share/zoneinfo/Europe/Copenhagen "$etc/localtime"
+  as_root "$etc" "$ROOT/bin/omarchy-apply-wifi-country" --persist-only </dev/null >/dev/null 2>&1 ||
+    fail "root omarchy-apply-wifi-country runs its trusted-PATH probe"
+  assert_trusted_path omarchy-apply-wifi-country
 
   # omarchy-locale-generate reads only the packaged registry and the real
   # locale.gen as root: the test overrides below would otherwise enable
