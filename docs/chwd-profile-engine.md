@@ -1,47 +1,80 @@
 # CachyOS `chwd` profile engine port
 
-`install/helpers/chwd_profile_engine/` is a port of the profile-driven engine from CachyOS `chwd` to Omarchy. It ports the actual `chwd` schema, profile database/matching/selection semantics, conditional packages, and hook/transaction behavior instead of hand-coding an Intel package helper. The first ported profile is the `chwd` Intel GPU profile. NVIDIA, AMD, and the remaining `chwd` profiles are intentionally not ported yet; the engine is generic so they can be added with the same schema.
+`install/helpers/chwd_profile_engine/` is a complete port of the profile-driven engine from CachyOS `chwd` to Omarchy. It ports the actual `chwd` schema, the full profile database across all categories, matching/selection semantics, USB and PCI device discovery, installed-profile database persistence, conditional packages, hooks and transaction behavior, the raw pacman option surface, and the chwd-compatible CLI UX. The engine is generic and profile-driven; hardware leaves select and apply ported profiles instead of hand-coding package lists.
 
-This is GPL-3.0-only code and profile data, not clean-room MIT code. See [`../NOTICE.md`](../NOTICE.md) and [`../LICENSE-GPL-3.0`](../LICENSE-GPL-3.0).
+This is GPL-3.0-only code and profile data, not clean-room MIT code. See [`../NOTICE.md`](../NOTICE.md) and [`../LICENSE-GPL-3.0`](../LICENSE-GPL-3.0). The port records CachyOS `chwd` revision `5ef1c2a6f11b5055dac84dab40a71de91e8c1c86` and every Omarchy adaptation in `NOTICE.md` and in each ported file header.
 
 ## Files
 
 | Path | Purpose |
 | --- | --- |
-| `install/helpers/chwd_profile_engine/profile.py` | Portable profile schema (`class_ids`, `vendor_ids`, `device_ids`, blacklists, patterns, priority, `driver_conflict_group`, `packages`, `conditional_packages`, `pre_install`, `post_install`, `pre_remove`, `post_remove`, CPU/chassis/environment/GC filters, external ID files) and TOML parsing with parent/child inheritance. Port of `chwd` `src/profile.rs`. |
-| `install/helpers/chwd_profile_engine/device.py` | Device model and cached-sysfs PCI discovery, plus hwdata `pci.ids` name lookup replacing `libpci`. Port of `chwd` `src/device.rs` and the device fields from `src/data.rs`. |
+| `install/helpers/chwd_profile_engine/profile.py` | Portable profile schema (`class_ids`, `vendor_ids`, `device_ids`, blacklists, patterns, priority, `driver_conflict_group`, `packages`, `conditional_packages`, hooks, CPU/chassis/environment/GC filters, external ID files), TOML parsing with parent/child inheritance, and installed-profile TOML writing/removal. Port of `chwd` `src/profile.rs`. |
+| `install/helpers/chwd_profile_engine/device.py` | Device model, cached-sysfs PCI and USB discovery (without libpci/libusb), and hwdata `pci.ids`/`usb.ids` name lookup. Port of `chwd` `src/device.rs` and `src/data.rs` device fields. |
 | `install/helpers/chwd_profile_engine/hwd_misc.py` | CPU/hybrid/GC-version/DMI/environment helpers. Port of `chwd` `src/hwd_misc.rs` with Omarchy test seams. |
-| `install/helpers/chwd_profile_engine/data.py` | Profile directory loading, matching filters, priority-sorted per-device profile lists, `driver_conflict_group` resolution, and autoconfigure selection. Port of `chwd` `src/data.rs` and `src/main.rs` selection logic. |
-| `install/helpers/chwd_profile_engine/script.py` | Hook execution order, conditional package concatenation, multilib `lib32-*` filtering, `mesa`/`lib32-mesa` removal exclusion, and install/remove transaction flow. Port of `chwd` `scripts/chwd`, using Omarchy's `omarchy-pkg-add`, `omarchy-pkg-drop`, and `omarchy-pkg-present` helpers. |
-| `install/helpers/chwd_profile_engine/cli.py` | `plan`, `apply`, `remove`, and `list` entry points used by the hardware leaf and tests. |
-| `install/helpers/chwd_profile_engine/profiles/pci/graphic_drivers/profiles.toml` | Ported portable profile definitions (currently the `chwd` Intel profile). |
-| `install/helpers/chwd_profile_engine/ids/intel-vaapi.ids`, `ids/intel-media-sdk.ids` | Ported Intel ID lists used by the profile's conditional packages. |
+| `install/helpers/chwd_profile_engine/data.py` | PCI/USB profile tree loading, all matching filters, priority-sorted per-device profile lists, `driver_conflict_group` resolution, autoconfigure selection, state-root persistence helpers and environment checks. Port of `chwd` `src/data.rs` and `src/misc.rs`. |
+| `install/helpers/chwd_profile_engine/script.py` | Hook execution order, conditional package concatenation, multilib `lib32-*` filtering, `mesa`/`lib32-mesa` removal exclusion, Omarchy package-helper backend and raw `pacman` backend (`-Sy` first install, `-S`, `-Rdd`, `--cachedir`, `-r`, `--config`). Port of `chwd` `scripts/chwd`. |
+| `install/helpers/chwd_profile_engine/transactions.py` | Install/remove transaction flow, installed-profile skip, `--force` remove-then-install, idempotent Omarchy `apply` mode, and chwd status/error messages. Port of `chwd` `src/main.rs` transaction logic and `src/misc.rs` statuses. |
+| `install/helpers/chwd_profile_engine/console_writer.py`, `device_misc.py` | Listing/detail/text output and message helpers. Port of `chwd` `src/console_writer.rs`, `src/profile_misc.rs`, `src/device_misc.rs`. |
+| `install/helpers/chwd_profile_engine/cli.py` | `plan`, `apply`, `remove`, `install`, `check`, `autoconfigure`, `list`, `detail` subcommands plus the chwd-compatible flag interface (`-i/-r/-c/-a/-d/-f/--list/--list-all/--list-installed/--ai_sdk/--pmcachedir/--pmconfig/--pmroot`). |
+| `install/helpers/chwd_profile_engine/profiles/pci/graphic_drivers/profiles.toml` | Ported NVIDIA (`nvidia-open-dkms` + `.prime`, `nvidia-dkms-580xx` + `.prime`, `nouveau`), Intel, AMD, fallback, VirtualBox, VMware and QEMU profiles. |
+| `install/helpers/chwd_profile_engine/profiles/pci/{ai_sdk,framework,handhelds,network_drivers,power_management,t2-macbook}/profiles.toml` | Ported AI SDK, Framework 12, handhelds (generic, Steam Deck, ROG Ally, MSI Claw), Broadcom/Marvell Wi-Fi, Intel LPMD and T2 MacBook profiles. |
+| `install/helpers/chwd_profile_engine/profiles/usb/fprint/profiles.toml` | Ported USB fingerprint-reader profile. |
+| `install/helpers/chwd_profile_engine/ids/*.ids` | Ported `intel-vaapi`, `intel-media-sdk`, `fprint`, `nouveau`, `nvidia-390`, `nvidia-470` and `nvidia-580` ID lists. |
 
-## How the Intel leaf uses it
+## Profile categories and adaptations
 
-`install/hardware/intel/video-acceleration.sh` guards on an Intel display device with cached sysfs (`omarchy-hw-pci --class 03 8086:*`) and runs:
+All `chwd` profiles are in the profile database (`profiles/pci` and `profiles/usb`) and available through the CLI. CachyOS-only package/boot assumptions are adapted to Arch/Omarchy equivalents and documented in the profile headers, `NOTICE.md`, and `DESIGN-PORT.md`:
+
+- `cachyos-drm-awaiter` is omitted; `nouveau-fw` maps to Arch's `linux-firmware-nvidia`; `libva-intel-driver-irql` maps to libva's `libva-intel-driver`; CachyOS/SteamOS-only handheld and chatbox packages are omitted with explicit notes.
+- `linux-cachyos*` kernel module conditionals map to Omarchy/Arch kernels (`linux-omarchy` → `linux-omarchy-nvidia-open`/`linux-omarchy-nvidia-580xx`, `linux` → `nvidia-open`, `linux-lts` → `nvidia-open-lts`, other kernels → DKMS fallback).
+- `lspci` probes use cached-sysfs helpers `omarchy-hw-pci`, `omarchy-hw-pci-id`, and `omarchy-hw-pci-name`; never PCI config space.
+- `/var/lib/chwd/ids` in `>...` device ID paths is remapped to the ported IDs directory; hook ID checks use `$OMARCHY_PROFILE_IDS_DIR` and `grep -qw`.
+- Hook file writes carry `${OMARCHY_PROFILE_ROOT:-}` as a test seam, services prefer `OMARCHY_SERVICE_QUEUE_FILE` with a `systemctl` fallback, and initramfs/kernel-cmdline changes use `omarchy-boot-rebuild` / `omarchy-boot-cmdline` (with installer/image deferral and a non-Omarchy fallback) instead of raw `mkinitcpio -P`/GRUB/sdboot-manage edits.
+- NVIDIA profiles keep chwd's conflict group and priority ordering; Omarchy's NVIDIA hardware leaf filters `lib32-*` from driver installation (`--omit-lib32`) because 32-bit NVIDIA userspace is installed by the game launcher helper.
+
+## How hardware setup uses the engine
+
+- **Intel**: `install/hardware/intel/video-acceleration.sh` guards on cached-sysfs Intel display presence and runs `apply --profile intel`.
+- **NVIDIA**: `install/hardware/nvidia.sh` keeps the N1x special path, asks the engine to select NVIDIA display profiles (`plan --autoconfigure --class 03 --vendor 10de`), applies the selected profile with `--omit-lib32`, adds `nvidia-container-toolkit`, keeps Omarchy's GSP/battery/NVDA0820 `nvidia-powerd` gating, and writes Omarchy's `nvidia.conf` modprobe/mkinitcpio drop-ins. Stock Arch kernels map to their prebuilt module packages and other kernels fall back to DKMS; the boot pipeline is unchanged.
+- **AMD**: `install/hardware/amd/gpu.sh` applies the ported `amd` profile on x86 AMD display hardware; `install/hardware/vulkan.sh` leaves AMD Vulkan to it on x86 (non-x86 fallback retained); `install/hardware/amd/rocm.sh` keeps its ROCm GPU tools.
+- **VM/fallback**: `install/hardware/vm-gpu.sh` applies the ported virtualbox/vmware/qemu/fallback selection in VMs; `install/hardware/gpu-fallback.sh` applies the fallback profile for an unrecognized bare-metal display.
+- Non-GPU profile categories (AI SDK, framework sensor, handhelds, Wi-Fi drivers, power management, T2 MacBook, USB fprint) remain available through the engine/profile database/CLI. Omarchy's existing hardware leaves for those areas are intentionally kept intact rather than replaced.
+
+The engine needs `python3` with `tomllib` (Python 3.11+), which Omarchy's package set already provides. Hardware setup runs with `OMARCHY_PKG_DEFER=1` so profile packages enter the existing deferred package queue.
+
+## Installed-profile database and state root
+
+Ordered-state subcommands (`install`, `remove`, `install`-flag `-i/-r`, autoconfigure transactions) persist installed profiles under a state root:
+
+- Default: `/var/lib/omarchy/chwd-profile-engine` (`local/pci/<category>/profiles.toml`, `local/usb/<category>/profiles.toml`).
+- Override with `--state-root` or `OMARCHY_PROFILE_STATE_ROOT` (tests use temporary roots). A legacy chwd-style installed tree can be read with `--installed-root` or `OMARCHY_PROFILE_INSTALLED_ROOT`.
+- `list --installed`, `detail --installed`, autoconfigure installed-skip and `--force` read this database; `remove` reads and updates it.
+- `apply` is Omarchy's idempotent hardware mode: rerunning hardware setup re-applies the profile and updates its record without uninstalling. Strict chwd behavior (already installed fails unless `--force`, and `--force` removes then reinstalls) is used by `install` and the chwd-compatible `-i` flag.
+
+## CLI interfaces
+
+Subcommands default to Omarchy's package helpers (`omarchy-pkg-add`, `omarchy-pkg-drop`, `omarchy-pkg-present`); `--backend pacman` selects the raw chwd pacman backend. The chwd-compatible flags default to `pacman`, matching `chwd`:
 
 ```bash
-OMARCHY_PKG_DEFER=1 python3 "$OMARCHY_PATH/install/helpers/chwd_profile_engine/cli.py" apply --profile intel
+# Plan/apply through Omarchy helpers (hardware setup).
+python3 install/helpers/chwd_profile_engine/cli.py plan --profile intel --json
+python3 install/helpers/chwd_profile_engine/cli.py apply --profile intel
+
+# Autoconfigure selection, including Omarchy's class-prefix/vendor extensions.
+python3 install/helpers/chwd_profile_engine/cli.py plan --autoconfigure --class 03 --vendor 10de --json
+
+# chwd-compatible lifecycle and listings.
+python3 install/helpers/chwd_profile_engine/cli.py --list
+python3 install/helpers/chwd_profile_engine/cli.py --list-all --detail
+python3 install/helpers/chwd_profile_engine/cli.py -c intel
+python3 install/helpers/chwd_profile_engine/cli.py -i intel --pmcachedir /var/cache/pacman/pkg --pmconfig /etc/pacman.conf --pmroot /
+python3 install/helpers/chwd_profile_engine/cli.py -r intel
+python3 install/helpers/chwd_profile_engine/cli.py -a 03
+python3 install/helpers/chwd_profile_engine/cli.py --ai_sdk --list-all
 ```
 
-`apply` discovers PCI devices from cached sysfs, matches the `intel` profile against current hardware, runs the profile's `pre_install` and `conditional_packages` hooks, queues the resulting packages through `omarchy-pkg-add`, and runs `post_install`. The leaf's `omarchy-hw-pci` guard leaves non-Intel machines untouched. The engine needs `python3` with `tomllib` (Python 3.11+), which Omarchy's base package set already provides through its Python desktop packages. `install/hardware/vulkan.sh` no longer adds `vulkan-intel` on x86 because the ported Intel profile owns it; the non-x86 fallback remains because `install/hardware/intel/*` leaves are skipped outside x86.
-
-Profile hooks use `omarchy-hw-pci` and `omarchy-hw-pci-id` instead of `lspci`, so they never read PCI config space or resume a runtime-suspended GPU. The profile ID paths come from `OMARCHY_PROFILE_IDS_DIR` (exported by the engine). Tests can set `OMARCHY_PROFILE_ROOT` to prefix hook file writes and `OMARCHY_PACMAN_CONF` to choose a multilib fixture.
+Test seams: `OMARCHY_PCI_DEVICES_PATH`, `OMARCHY_PCI_IDS_PATH`, `OMARCHY_USB_DEVICES_PATH`, `OMARCHY_USB_IDS_PATH`, `OMARCHY_DMI_PATH`, `OMARCHY_PROC_CPUINFO`, `OMARCHY_CPU_ATOM_CPUS`, `OMARCHY_AMDGPU_DRIVERS_PATH`, `OMARCHY_KERNEL_MODULES_DIR`, `OMARCHY_ENVIRONMENT_TYPE`, `OMARCHY_PACMAN_CONF`, `OMARCHY_PROFILE_ROOT`, `OMARCHY_PROFILE_STATE_ROOT`, `OMARCHY_PROFILE_IDS_DIR`, and `OMARCHY_PROFILE_ENGINE_ALLOW_NONROOT`. Install/remove transactions enforce chwd's root check unless `--allow-non-root` or the test env seam is set.
 
 ## Adding a profile
 
-Drop the ported TOML into `install/helpers/chwd_profile_engine/profiles/pci/<category>/profiles.toml` (or add it to the existing category file), port any `ids/*.ids` files it references, and add its package names to `install/omarchy-other.packages` if hardware setup can install them. Profile matching, priority sorting, conflict groups, conditional packages, and hooks are all driven by the TOML data; vendor-specific code should not be added to the engine. Update `NOTICE.md` with the new `chwd` source revision and any adaptations, and add tests to `test/shell.d/chwd-profile-engine-test.sh`.
-
-## Useful commands for tests
-
-```bash
-# Show the selected profile and package plan for the current machine.
-PATH="$OMARCHY_PATH/bin:$PATH" python3 "$OMARCHY_PATH/install/helpers/chwd_profile_engine/cli.py" \
-  plan --profile intel --json
-
-# Select through chwd's priority/conflict-group autoconfigure path.
-python3 install/helpers/chwd_profile_engine/cli.py plan --autoconfigure --class 0300 --json
-```
-
-The engine never saves an installed-profile database during Omarchy hardware setup. An optional `--installed-root` loads a `chwd`-style installed tree for testing or future use.
+Drop the ported TOML into `install/helpers/chwd_profile_engine/profiles/pci/<category>/profiles.toml` or `profiles/usb/<category>/profiles.toml`, port referenced `ids/*.ids`, add hardware-installed package names to `install/omarchy-other.packages` (or the relevant platform list), update `NOTICE.md` with the source revision and adaptations, and extend the tests in `test/shell.d/chwd-profile-engine*-test.sh`.
