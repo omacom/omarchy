@@ -268,6 +268,8 @@
   "setup.keyboard.keybindings": {"icon":"","label":"Keybindings","when":"[[ -f ~/.config/hypr/bindings.lua ]]","action":"omarchy-launch-editor \"$HOME/.config/hypr/bindings.lua\""},
   "setup.keyboard.inputs": {"icon":"","label":"Keyboard Inputs","action":"omarchy-setup-keyboard"},
   "setup.keyboard.input-methods": {"icon":"","label":"Input Methods","action":"omarchy-setup-input"},
+  "setup.keyboard.hyperkey-on": {"icon":"󰘲","label":"Hyper Key On","when":"[[ ! -f ~/.local/state/omarchy/toggles/hypr/hyperkey.lua ]]","action":"omarchy-toggle-hyperkey"},
+  "setup.keyboard.hyperkey-off": {"icon":"󰘲","label":"Hyper Key Off","when":"[[ -f ~/.local/state/omarchy/toggles/hypr/hyperkey.lua ]]","action":"omarchy-toggle-hyperkey"},
   "setup.input": {"icon":"","label":"Input","when":"[[ -f ~/.config/hypr/input.lua ]]","action":"omarchy-launch-editor \"$HOME/.config/hypr/input.lua\""},
   "setup.region": {"icon":"󰇧","label":"Region"},
   "setup.region.language": {"icon":"","label":"Language","provider":"languages"},

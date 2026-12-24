@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# omarchy:summary=Turn Caps Lock into the Hyper key: Super + Ctrl + Alt + Shift when held, Escape when tapped
+# omarchy:args=[toggle|on|off]
+# omarchy:examples=omarchy toggle hyperkey | omarchy toggle hyperkey on | omarchy toggle hyperkey off
+
+case ${1:-toggle} in
+toggle)
+  if omarchy-toggle-enabled hypr/hyperkey.lua; then
+    hyperkey=off
+  else
+    hyperkey=on
+  fi
+  ;;
+on | off) hyperkey=$1 ;;
+*)
+  echo "Usage: omarchy-toggle-hyperkey [toggle|on|off]" >&2
+  exit 1
+  ;;
+esac
+
+omarchy-hyprland-toggle hyperkey "$hyperkey"
+
+if [[ $hyperkey == "on" ]]; then
+  omarchy-notification-send -g 󰘲 "$(omarchy-i18n input.hyperkeyEnabled)" "$(omarchy-i18n input.hyperkeyEnabledBody)"
+else
+  omarchy-notification-send -g 󰘲 "$(omarchy-i18n input.hyperkeyDisabled)"
+fi

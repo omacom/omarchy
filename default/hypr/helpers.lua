@@ -178,6 +178,16 @@ function o.region()
   return region
 end
 
+-- HYPER stands for all four modifiers, which Caps Lock holds at once as the
+-- Hyper key (omarchy-toggle-hyperkey): o.bind("HYPER + T", ...).
+local function expand_hyper(keys)
+  if type(keys) ~= "string" then
+    return keys
+  end
+
+  return (keys:gsub("%f[%w_]HYPER%f[^%w_]", "SUPER + CTRL + ALT + SHIFT"))
+end
+
 function o.bind(keys, description, dispatcher, options)
   local opts = options or {}
 
@@ -191,11 +201,11 @@ function o.bind(keys, description, dispatcher, options)
     dispatcher = hl.dsp.exec_cmd(dispatcher)
   end
 
-  hl.bind(keys, dispatcher, opts)
+  hl.bind(expand_hyper(keys), dispatcher, opts)
 end
 
 function o.rebind(keys, description, dispatcher, options)
-  hl.unbind(keys)
+  hl.unbind(expand_hyper(keys))
   o.bind(keys, description, dispatcher, options)
 end
 
