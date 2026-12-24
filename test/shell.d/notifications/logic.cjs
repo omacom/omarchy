@@ -486,6 +486,10 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
+// The service's own display times, so the tests hold what the shell uses.
+const durations = Object.fromEntries(['lowDuration', 'normalDuration', 'maxDuration'].map(name =>
+  [name, Number(source.match(new RegExp('property int ' + name + ': (\\d+)'))[1])]))
+
 function newCapacityScope() {
   const toasts = { rows: [],
     get count() { return this.rows.length },
@@ -509,7 +513,7 @@ function newCapacityScope() {
       return this.displayNames.indexOf(this.deckDisplayName) >= 0 ? this.deckDisplayName : this.focusedDisplayName
     },
     Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
-    lowDuration: 5000, normalDuration: 16000, maxDuration: 30000,
+    ...durations,
     Security: S, Delivery, Store, Markup: M,
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
     Qt: { callLater: f => later.push(f),
