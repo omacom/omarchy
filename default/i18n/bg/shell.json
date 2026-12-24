@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Няма съвпадащи машини.",
   "tailscale.noRegions": "Няма намерени Mullvad региони.",
   "tailscale.notInstalled": "Tailscale CLI не е инсталиран или не е в PATH.",
+  "tailscale.openSsh": "Отвори SSH терминал",
   "tailscale.operatorAuthorized": "Операторът на Tailscale е оторизиран",
   "tailscale.phrase1": "Шифроваме връзки",
   "tailscale.phrase10": "Наблюдаваме машини",

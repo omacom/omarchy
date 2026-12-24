@@ -763,6 +763,7 @@
   "tailscale.noMatchingMachines": "Немає відповідних пристроїв.",
   "tailscale.noRegions": "Регіонів Mullvad не знайдено.",
   "tailscale.notInstalled": "Tailscale CLI не встановлено або немає в PATH.",
+  "tailscale.openSsh": "Відкрити термінал SSH",
   "tailscale.operatorAuthorized": "Оператора Tailscale авторизовано",
   "tailscale.phrase1": "Шифруємо підключення",
   "tailscale.phrase10": "Стежимо за машинами",

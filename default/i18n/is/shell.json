@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Engar vélar passa.",
   "tailscale.noRegions": "Engin Mullvad-svæði fundust.",
   "tailscale.notInstalled": "Tailscale CLI er ekki uppsett eða ekki í PATH.",
+  "tailscale.openSsh": "Opna SSH-stöð",
   "tailscale.operatorAuthorized": "Tailscale-stjórnandi heimilaður",
   "tailscale.phrase1": "Dulkóðar tengingar",
   "tailscale.phrase10": "Vaktar vélarnar",

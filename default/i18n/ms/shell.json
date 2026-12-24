@@ -721,6 +721,7 @@
   "tailscale.noMatchingMachines": "Tiada mesin sepadan.",
   "tailscale.noRegions": "Tiada rantau Mullvad ditemui.",
   "tailscale.notInstalled": "Tailscale CLI tidak dipasang atau tidak berada pada PATH.",
+  "tailscale.openSsh": "Buka terminal SSH",
   "tailscale.operatorAuthorized": "Pengendali Tailscale disahkan",
   "tailscale.phrase1": "Menyulitkan sambungan",
   "tailscale.phrase10": "Memerhati mesin",

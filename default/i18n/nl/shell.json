@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Geen overeenkomende machines.",
   "tailscale.noRegions": "Geen Mullvad-regio's gevonden.",
   "tailscale.notInstalled": "Tailscale CLI is niet geïnstalleerd of staat niet in PATH.",
+  "tailscale.openSsh": "SSH-terminal openen",
   "tailscale.operatorAuthorized": "Tailscale-operator geautoriseerd",
   "tailscale.phrase1": "Verbindingen versleutelen",
   "tailscale.phrase10": "Machines bewaken",

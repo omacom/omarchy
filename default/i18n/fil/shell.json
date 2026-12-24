@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Walang tumutugmang makina.",
   "tailscale.noRegions": "Walang nakitang rehiyon ng Mullvad.",
   "tailscale.notInstalled": "Hindi naka-install ang Tailscale CLI o wala ito sa PATH.",
+  "tailscale.openSsh": "Buksan ang SSH terminal",
   "tailscale.operatorAuthorized": "Napahintulutan na ang Tailscale operator",
   "tailscale.phrase1": "Nage-encrypt ng koneksyon",
   "tailscale.phrase10": "Nagmamasid ng makina",

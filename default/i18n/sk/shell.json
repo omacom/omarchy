@@ -749,6 +749,7 @@
   "tailscale.noMatchingMachines": "Žiadne zariadenia nezodpovedajú.",
   "tailscale.noRegions": "Nenašli sa žiadne regióny Mullvad.",
   "tailscale.notInstalled": "Tailscale CLI nie je nainštalované alebo nie je v PATH.",
+  "tailscale.openSsh": "Otvoriť terminál SSH",
   "tailscale.operatorAuthorized": "Operátor Tailscale autorizovaný",
   "tailscale.phrase1": "Šifrujem pripojenia",
   "tailscale.phrase10": "Sledujem zariadenia",

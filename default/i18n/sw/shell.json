@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Hakuna mashine zinazolingana.",
   "tailscale.noRegions": "Hakuna maeneo ya Mullvad yaliyopatikana.",
   "tailscale.notInstalled": "Tailscale CLI haijasakinishwa au haiko kwenye PATH.",
+  "tailscale.openSsh": "Fungua terminali ya SSH",
   "tailscale.operatorAuthorized": "Mhudumu wa Tailscale ameidhinishwa",
   "tailscale.phrase1": "Inasimba miunganiko",
   "tailscale.phrase10": "Inatazama mashine",

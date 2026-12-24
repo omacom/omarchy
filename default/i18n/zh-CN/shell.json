@@ -721,6 +721,7 @@
   "tailscale.noMatchingMachines": "无匹配的设备。",
   "tailscale.noRegions": "未找到 Mullvad 地区。",
   "tailscale.notInstalled": "Tailscale CLI 未安装或不在 PATH 中。",
+  "tailscale.openSsh": "打开 SSH 终端",
   "tailscale.operatorAuthorized": "Tailscale 操作员已授权",
   "tailscale.phrase1": "加密小隧道",
   "tailscale.phrase10": "看护众机器",

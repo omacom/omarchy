@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "دستگاهی پیدا نشد.",
   "tailscale.noRegions": "منطقهٔ Mullvad یافت نشد.",
   "tailscale.notInstalled": "ابزار خط فرمان Tailscale نصب نیست یا در PATH نیست.",
+  "tailscale.openSsh": "بازکردن ترمینال SSH",
   "tailscale.operatorAuthorized": "اپراتور Tailscale مجاز شد",
   "tailscale.phrase1": "رمزگذاری اتصال‌ها",
   "tailscale.phrase10": "پاییدن دستگاه‌ها",

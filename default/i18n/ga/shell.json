@@ -777,6 +777,7 @@
   "tailscale.noMatchingMachines": "Níl aon mheaisín ag teacht leis seo.",
   "tailscale.noRegions": "Níor aimsíodh réigiúin Mullvad.",
   "tailscale.notInstalled": "Níl Tailscale CLI suiteáilte nó níl sé ar PATH.",
+  "tailscale.openSsh": "Oscail teirminéal SSH",
   "tailscale.operatorAuthorized": "Oibreoir Tailscale údaraithe",
   "tailscale.phrase1": "Naisc á gcriptiú",
   "tailscale.phrase10": "Meaisíní á bhfaire",

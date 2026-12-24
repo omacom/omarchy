@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Ingen maskiner matcher.",
   "tailscale.noRegions": "Ingen Mullvad-regioner fundet.",
   "tailscale.notInstalled": "Tailscale CLI er ikke installeret eller ikke i PATH.",
+  "tailscale.openSsh": "Åbn SSH-terminal",
   "tailscale.operatorAuthorized": "Tailscale-operatør godkendt",
   "tailscale.phrase1": "Krypterer forbindelser",
   "tailscale.phrase10": "Vogter maskiner",

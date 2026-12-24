@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Δεν βρέθηκαν αντίστοιχες συσκευές.",
   "tailscale.noRegions": "Δεν βρέθηκαν περιοχές Mullvad.",
   "tailscale.notInstalled": "Το Tailscale CLI δεν είναι εγκατεστημένο ή δεν βρίσκεται στο PATH.",
+  "tailscale.openSsh": "Άνοιγμα τερματικού SSH",
   "tailscale.operatorAuthorized": "Ο διαχειριστής Tailscale εξουσιοδοτήθηκε",
   "tailscale.phrase1": "Κρυπτογραφώ συνδέσεις",
   "tailscale.phrase10": "Παρακολουθώ μηχανήματα",

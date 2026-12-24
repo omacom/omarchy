@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Nincs egyező gép.",
   "tailscale.noRegions": "Nem található Mullvad-régió.",
   "tailscale.notInstalled": "A Tailscale CLI nincs telepítve, vagy nincs a PATH-ban.",
+  "tailscale.openSsh": "SSH-terminál megnyitása",
   "tailscale.operatorAuthorized": "Tailscale-operátor engedélyezve",
   "tailscale.phrase1": "Kapcsolatok titkosítása",
   "tailscale.phrase10": "Gépek figyelése",

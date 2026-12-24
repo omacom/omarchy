@@ -791,6 +791,7 @@
   "tailscale.noMatchingMachines": "لا توجد أجهزة مطابقة.",
   "tailscale.noRegions": "لم يُعثر على مناطق Mullvad.",
   "tailscale.notInstalled": "Tailscale CLI غير مثبّت أو غير موجود في PATH.",
+  "tailscale.openSsh": "فتح طرفية SSH",
   "tailscale.operatorAuthorized": "تم تفويض مشغّل Tailscale",
   "tailscale.phrase1": "نشفّر الاتصالات",
   "tailscale.phrase10": "نراقب الأجهزة",

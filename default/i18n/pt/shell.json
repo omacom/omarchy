@@ -749,6 +749,7 @@
   "tailscale.noMatchingMachines": "Nenhuma máquina corresponde.",
   "tailscale.noRegions": "Nenhuma região Mullvad encontrada.",
   "tailscale.notInstalled": "O CLI do Tailscale não está instalado ou não está no PATH.",
+  "tailscale.openSsh": "Abrir terminal SSH",
   "tailscale.operatorAuthorized": "Operador Tailscale autorizado",
   "tailscale.phrase1": "A cifrar ligações",
   "tailscale.phrase10": "A vigiar máquinas",

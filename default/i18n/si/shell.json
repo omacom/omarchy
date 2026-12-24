@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "ගැළපෙන උපාංග නැත.",
   "tailscale.noRegions": "Mullvad කලාප හමු නොවීය.",
   "tailscale.notInstalled": "Tailscale CLI ස්ථාපනය කර නැත හෝ PATH හි නැත.",
+  "tailscale.openSsh": "SSH ටර්මිනලය විවෘත කරන්න",
   "tailscale.operatorAuthorized": "Tailscale ක්‍රියාකරුට අවසර ලැබුණි",
   "tailscale.phrase1": "සම්බන්ධතා සංකේතනය කරමින්",
   "tailscale.phrase10": "යන්ත්‍ර නරඹමින්",

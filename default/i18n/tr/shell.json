@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Eşleşen makine yok.",
   "tailscale.noRegions": "Mullvad bölgesi bulunamadı.",
   "tailscale.notInstalled": "Tailscale CLI kurulu değil veya PATH üzerinde değil.",
+  "tailscale.openSsh": "SSH terminalini aç",
   "tailscale.operatorAuthorized": "Tailscale operatörü yetkilendirildi",
   "tailscale.phrase1": "Bağlantıları şifreliyor",
   "tailscale.phrase10": "Makineleri gözetliyor",

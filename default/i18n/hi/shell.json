@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "कोई मशीन मेल नहीं खाती।",
   "tailscale.noRegions": "कोई Mullvad क्षेत्र नहीं मिला।",
   "tailscale.notInstalled": "Tailscale CLI इंस्टॉल नहीं है या PATH पर नहीं है।",
+  "tailscale.openSsh": "SSH टर्मिनल खोलें",
   "tailscale.operatorAuthorized": "Tailscale ऑपरेटर अधिकृत है",
   "tailscale.phrase1": "कनेक्शन एन्क्रिप्ट करते",
   "tailscale.phrase10": "मशीनों की निगरानी",
