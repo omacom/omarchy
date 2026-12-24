@@ -23,8 +23,11 @@
 
 from __future__ import annotations
 
+import json
+import os
 import sys
 from enum import Enum
+from pathlib import Path
 
 from . import console_writer
 from .data import Data, get_installed_profile
@@ -51,6 +54,87 @@ class Status(Enum):
 class Action(Enum):
     INSTALL = "install"
     REMOVE = "remove"
+
+
+RECORD_JOURNAL_ENV = "OMARCHY_PROFILE_RECORD_JOURNAL"
+
+
+def _append_record_journal(
+    journal_path: str | Path, state_file: Path, previous: str | None
+) -> None:
+    try:
+        with Path(journal_path).open("a", encoding="utf-8") as handle:
+            handle.write(
+                json.dumps(
+                    {"path": str(state_file), "previous": previous},
+                    sort_keys=True,
+                )
+                + "\n"
+            )
+    except OSError as exc:
+        print(
+            f"Warning: could not write profile record journal: {exc}",
+            file=sys.stderr,
+        )
+
+
+def rollback_record_journal(journal_path: str | Path) -> int:
+    """Undo installed-profile records written during a deferred hardware pass.
+
+    omarchy-pkg-add returns success when OMARCHY_PKG_DEFER queues packages, so
+    a profile record can be written before the deferred flush actually
+    installs anything. When that flush fails, restoring each recorded file to
+    its state before the pass removes the premature record (and preserves any
+    previously installed profile record), so retry and autoconfigure do not
+    treat the failed profile as installed.
+    """
+
+    path = Path(journal_path)
+    if not path.exists():
+        return 0
+    try:
+        raw_lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        print(
+            f"Warning: could not read profile record journal: {exc}",
+            file=sys.stderr,
+        )
+        return 1
+    entries: list[dict[str, object]] = []
+    for line in raw_lines:
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError as exc:
+            print(
+                f"Warning: ignoring malformed profile record journal entry: {exc}",
+                file=sys.stderr,
+            )
+            continue
+        if isinstance(entry, dict) and isinstance(entry.get("path"), str):
+            entries.append(entry)
+    failures = 0
+    for entry in reversed(entries):
+        target = Path(str(entry["path"]))
+        previous = entry.get("previous")
+        try:
+            if previous is None:
+                target.unlink(missing_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(str(previous), encoding="utf-8")
+        except OSError as exc:
+            failures += 1
+            print(
+                f"Warning: could not roll back profile record {target}: {exc}",
+                file=sys.stderr,
+            )
+    try:
+        path.write_text("", encoding="utf-8")
+    except OSError:
+        pass
+    return failures
 
 
 def print_status_error(status: Status, profile_name: str) -> None:
@@ -149,8 +233,18 @@ def _install_profile(
         sync=data.sync_package_manager_database,
     ):
         return Status.ERROR_SCRIPT_FAILED
+    journal_path = os.environ.get(RECORD_JOURNAL_ENV)
+    state_file = data.state_file_for_profile(profile)
+    previous: str | None = None
+    if journal_path and state_file.exists():
+        try:
+            previous = state_file.read_text(encoding="utf-8")
+        except OSError:
+            previous = None
     if not data.install_profile_record(profile, overwrite=overwrite):
         return Status.ERROR_SET_DATABASE
+    if journal_path:
+        _append_record_journal(journal_path, state_file, previous)
     return Status.SUCCESS
 
 
