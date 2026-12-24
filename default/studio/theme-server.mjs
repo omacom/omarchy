@@ -339,7 +339,7 @@ await startStudio({
   kind: 'theme',
   name: 'Theme Studio',
   id: 'theme-studio',
-  launcher: 'omarchy-theme-studio',
+  launcher: 'omarchy studio theme',
   page: path.join(OMARCHY_PATH, 'default', 'studio', 'theme-studio.html'),
   root: THEMES_DIR,
   mainFile: 'colors.toml',

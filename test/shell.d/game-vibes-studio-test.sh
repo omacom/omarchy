@@ -794,7 +794,7 @@ NODE
 
 pass "Game Vibes Studio enforces cross-origin isolation, auth guards, and live hot-reload"
 
-# Verify omarchy-agent-make game routes straight to Game Vibes Studio --new
+# Verify omarchy studio game routes straight to Game Vibes Studio --new
 # with the requested agent/local model pre-selected.
 make_tmp=$(mktemp -d)
 trap 'rm -rf "$make_tmp"' EXIT
@@ -809,19 +809,19 @@ printf 'agent:%s\n' "$*"
 SH
 chmod +x "$make_tmp/bin/omarchy-games-vibes-launch" "$make_tmp/bin/omarchy-agent"
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" game)
-[[ $out == "launch:--new" ]] || fail "omarchy-agent-make game: got '$out'"
-pass "omarchy-agent-make game opens New Game Studio"
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new game)
+[[ $out == "launch:--new" ]] || fail "omarchy studio game: got '$out'"
+pass "omarchy studio game opens New Game Studio"
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --agent claude game)
-[[ $out == "launch:--new --agent claude" ]] || fail "omarchy-agent-make --agent claude game: got '$out'"
-pass "omarchy-agent-make --agent claude game pre-selects claude"
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new --agent claude game)
+[[ $out == "launch:--new --agent claude" ]] || fail "omarchy studio --agent claude game: got '$out'"
+pass "omarchy studio --agent claude game pre-selects claude"
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --local-model qwen4-35b-a3b-gufo game)
-[[ $out == "launch:--new --agent local --model qwen4-35b-a3b-gufo" ]] || fail "omarchy-agent-make --local-model game: got '$out'"
-pass "omarchy-agent-make --local-model game pre-selects local model"
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new --local-model qwen4-35b-a3b-gufo game)
+[[ $out == "launch:--new --agent local --model qwen4-35b-a3b-gufo" ]] || fail "omarchy studio --local-model game: got '$out'"
+pass "omarchy studio --local-model game pre-selects local model"
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --provider fireworks game)
-[[ $out == *"agent:--provider fireworks"* ]] || fail "omarchy-agent-make --provider fireworks game: got '$out'"
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new --provider fireworks game)
+[[ $out == *"agent:--provider fireworks"* ]] || fail "omarchy studio --provider fireworks game: got '$out'"
 pass "unsupported provider still falls back to omarchy-agent"
 

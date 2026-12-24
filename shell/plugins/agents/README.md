@@ -70,7 +70,7 @@ per local coding model added.
   which the default then opens instead of the model started last.
 - **Make icons** — the line in use also shows a sparkles icon beside its
   terminal button, which opens into a theme and a game icon that
-  start that line's agent on the task through `omarchy agent make`, as the
+  start that line's agent on the task through `omarchy studio`, as the
   starter tiles do with the default. They fold back when the line is left.
 - **Balance** — prepaid agents show a credit ledger instead of limits: a
   meter that fills as the funded credit is spent, and the remaining credit.
@@ -112,7 +112,7 @@ per local coding model added.
   beside each reply on this machine, and mark the amount ≈ as an estimate.
   A section with a balance shows the balance alone, without the spend.
 - **Make something cool** — a new theme or game, side by side, through
-  `omarchy agent make`.
+  `omarchy studio`.
   Themes open in Theme Studio and games in Game Vibes Studio, for the agents those run.
 - **Adding a subscription** — the + in the hero's corner swaps the page for
   three blocks: _Use a subscription_ (Claude, Codex, Grok, Gemini,

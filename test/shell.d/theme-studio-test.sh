@@ -223,11 +223,11 @@ NODE
 grep -Fq "NEVER run omarchy theme set" "$test_tmp/home/agent.log" || fail "the agent is told not to apply the theme"
 pass "Theme Studio edits, undoes, and makes the user's themes"
 
-[[ $(HOME="$test_tmp/home" "$ROOT/bin/omarchy-theme-studio" 2>&1 nope) == "No theme called nope"* ]] || fail "omarchy theme studio rejects an unknown theme"
+[[ $(HOME="$test_tmp/home" "$ROOT/bin/omarchy-studio" theme 2>&1 nope) == "No theme called nope"* ]] || fail "omarchy studio theme rejects an unknown theme"
 ln -s "$themes/tea-house" "$themes/linked"
-[[ $(HOME="$test_tmp/home" "$ROOT/bin/omarchy-theme-studio" 2>&1 linked) == "linked is a link"* ]] || fail "omarchy theme studio says why it can't open a linked theme"
+[[ $(HOME="$test_tmp/home" "$ROOT/bin/omarchy-studio" theme 2>&1 linked) == "linked is a link"* ]] || fail "omarchy studio theme says why it can't open a linked theme"
 
-cat >"$test_tmp/bin/omarchy-theme-studio" <<'SH2'
+cat >"$test_tmp/bin/omarchy-studio-launch" <<'SH2'
 #!/bin/bash
 printf 'studio:%s\n' "$*"
 SH2
@@ -235,15 +235,16 @@ cat >"$test_tmp/bin/omarchy-agent" <<'SH2'
 #!/bin/bash
 printf 'agent:%s\n' "$*"
 SH2
-chmod +x "$test_tmp/bin/omarchy-theme-studio" "$test_tmp/bin/omarchy-agent"
+chmod +x "$test_tmp/bin/omarchy-studio-launch" "$test_tmp/bin/omarchy-agent"
 cat >"$test_tmp/bin/omarchy-default-agent" <<'SH2'
 #!/bin/bash
 echo "${DEFAULT_AGENT:-}"
 SH2
 chmod +x "$test_tmp/bin/omarchy-default-agent"
-make_theme() { PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" "$@" theme; }
-[[ $(make_theme) == "studio:--new" ]] || fail "make theme opens Theme Studio"
-[[ $(make_theme --agent codex) == "studio:--new --agent codex" ]] || fail "make theme pre-selects the agent"
+make_theme() { PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" theme --new "$@"; }
+[[ $(make_theme) == "studio:theme-studio studio/theme-server.mjs  true   false" ]] || fail "make theme opens Theme Studio"
+[[ $(make_theme --agent codex) == "studio:theme-studio studio/theme-server.mjs  true codex  false" ]] || fail "make theme pre-selects the agent"
 [[ $(DEFAULT_AGENT=grok make_theme) == "agent:--pick"* ]] || fail "a default agent Theme Studio can't run makes the theme on its own"
 [[ $(make_theme --agent grok) == "agent:--agent grok"* ]] || fail "an agent Theme Studio can't run makes the theme on its own"
-pass "omarchy agent make theme opens Theme Studio"
+[[ $(PATH="$test_tmp/bin:$PATH" HOME="$test_tmp/home" "$ROOT/bin/omarchy" studio theme tea-house) == "studio:theme-studio studio/theme-server.mjs tea-house false   false" ]] || fail "omarchy studio theme opens a theme by name"
+pass "omarchy studio theme opens Theme Studio"

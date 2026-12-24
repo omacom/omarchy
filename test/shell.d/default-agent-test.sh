@@ -617,7 +617,7 @@ pass "agent launcher starts the selected agent without an initial prompt"
 mkdir -p "$test_tmp/make-cli-state/omarchy/agents"
 printf '{"claude/main":"cli"}\n' >"$test_tmp/make-cli-state/omarchy/agents/launch-modes.json"
 : >"$launch_log"
-XDG_STATE_HOME="$test_tmp/make-cli-state" omarchy-agent-make --agent grok theme
+XDG_STATE_HOME="$test_tmp/make-cli-state" omarchy-studio --new --agent grok theme
 mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == *"grok"*"Make me a new Omarchy theme."* && ${launch_args[*]} != *opencode* ]] ||
   fail "make starts the named agent on the task: ${launch_args[*]}"
