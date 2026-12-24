@@ -40,6 +40,77 @@ OMARCHY_FORM_CONSOLE_LANGUAGES='bg ca cs da de el en es-MX et fi fil fr ga hr hu
 
 OMARCHY_FORM_BACK=1
 OMARCHY_FORM_SIGNAL=130
+OMARCHY_FORM_PROMPT_MS=""
+OMARCHY_FORM_PROMPT_RAN=""
+OMARCHY_FORM_IMMEDIATE_MS=${OMARCHY_FORM_IMMEDIATE_MS:-500}
+OMARCHY_FORM_ABORT_REASON=""
+
+omarchy_form_stamp_ms() {
+  local -n _omarchy_form_stamp_out=$1
+  local s us=0
+  if [[ -n ${EPOCHREALTIME:-} ]]; then
+    IFS=. read -r s us <<<"$EPOCHREALTIME"
+  else
+    s=$SECONDS
+  fi
+  _omarchy_form_stamp_out=$((10#$s * 1000 + 10#$us / 1000))
+}
+
+omarchy_form_reset_prompt() {
+  OMARCHY_FORM_PROMPT_RAN=0
+  OMARCHY_FORM_PROMPT_MS=""
+}
+
+omarchy_form_finish_prompt() {
+  local t1
+  omarchy_form_stamp_ms t1
+  OMARCHY_FORM_PROMPT_RAN=1
+  OMARCHY_FORM_PROMPT_MS=$((t1 - $1))
+}
+
+# Returns 0 when OMARCHY_FORM_BACK should unwind normally (resetting the
+# immediate-exit counter when input took human time), or returns 1 with
+# OMARCHY_FORM_ABORT_REASON set when repeated immediate/pre-gum failures mean
+# the step should hand off to the failure screen.
+omarchy_form_should_unwind() {
+  local status=$1 limit=$2 elapsed_ms=${OMARCHY_FORM_PROMPT_MS:-0}
+  local -n _omarchy_unwind_count=$3
+  OMARCHY_FORM_ABORT_REASON=""
+
+  if ((status != OMARCHY_FORM_BACK)); then
+    OMARCHY_FORM_ABORT_REASON="exited with unexpected status $status"
+    return 1
+  fi
+  if [[ ${OMARCHY_FORM_PROMPT_RAN:-} == "0" ]]; then
+    OMARCHY_FORM_ABORT_REASON="failed before opening prompt"
+    return 1
+  fi
+  if ((elapsed_ms < OMARCHY_FORM_IMMEDIATE_MS)); then
+    if ((++_omarchy_unwind_count >= limit)); then
+      OMARCHY_FORM_ABORT_REASON="exited non-zero repeatedly (${elapsed_ms}ms)"
+      return 1
+    fi
+  else
+    _omarchy_unwind_count=0
+  fi
+  return 0
+}
+
+# Reject a TTY geometry too small to render gum pickers (e.g. a 4-column
+# kmscon grid). Missing /dev/tty returns 0 so non-TTY test harnesses proceed.
+omarchy_form_check_terminal() {
+  local tty_size tty_rows tty_cols tty_dev=${OMARCHY_FORM_TTY:-/dev/tty}
+  if { tty_size=$(stty size <"$tty_dev"); } 2>/dev/null &&
+    [[ $tty_size =~ ^([0-9]+)[[:space:]]+([0-9]+)$ ]]; then
+    tty_rows=${BASH_REMATCH[1]}
+    tty_cols=${BASH_REMATCH[2]}
+    if ((tty_rows > 0 && tty_cols > 0 && (tty_rows < 6 || tty_cols < 20))); then
+      printf '%sx%s\n' "$tty_cols" "$tty_rows"
+      return 1
+    fi
+  fi
+  return 0
+}
 
 # How every screen of the form looks. gum's key hints ("enter submit") are
 # hardcoded English and add nothing to prompts that already say what to do.
@@ -237,16 +308,21 @@ omarchy_form_use_language() {
 # Every Omarchy language, English first and the rest alphabetical by what is
 # shown, with the current one selected.
 omarchy_prompt_language() {
-  local choice status drawn languages
+  local choice status drawn languages header selected _t0
+  omarchy_form_reset_prompt
   drawn=$(jq -Rn --arg s "$OMARCHY_FORM_CONSOLE_LANGUAGES" '$s | split(" ")')
   languages=$(jq -r --argjson drawn "$drawn" '
       to_entries
       | map({code: .key, label: (if (.key | IN($drawn[])) then .value.name else .value.englishName end)})
       | sort_by(.code != "en", (.label | sub("^Í"; "I") | sub("^Č"; "C") | ascii_downcase))
       | .[] | "\(.label)\t\(.code)"
-    ' "$omarchy_form_i18n/locales.json")
-  choice=$(gum choose --height 10 --label-delimiter $'\t' --selected "$(omarchy_form_language_label "${language:-en}")" \
-    --header "$(omarchy_form_text setupForm.languageHeader)" <<<"$languages") && status=0 || status=$?
+    ' "$omarchy_form_i18n/locales.json") || return $?
+  selected=$(omarchy_form_language_label "${language:-en}")
+  header=$(omarchy_form_text setupForm.languageHeader)
+  omarchy_form_stamp_ms _t0
+  choice=$(gum choose --height 10 --label-delimiter $'\t' --selected "$selected" \
+    --header "$header" <<<"$languages") && status=0 || status=$?
+  omarchy_form_finish_prompt "$_t0"
   ((status == 0)) || return $status
   [[ -n $choice ]] || return 1
 
@@ -254,11 +330,15 @@ omarchy_prompt_language() {
 }
 
 omarchy_prompt_keyboard() {
-  local choice status layouts default=${OMARCHY_FORM_KEYBOARD_DEFAULT:-English (US)}
-  layouts=$(cut -d'|' -f1 <<<"$OMARCHY_KEYBOARD_LAYOUTS")
+  local choice status layouts header default=${OMARCHY_FORM_KEYBOARD_DEFAULT:-English (US)} _t0
+  omarchy_form_reset_prompt
+  layouts=$(cut -d'|' -f1 <<<"$OMARCHY_KEYBOARD_LAYOUTS") || return $?
+  header=$(omarchy_form_text setupForm.keyboardHeader)
   # gum splits --selected on commas, so "Chinese (Simplified, Pinyin)" needs them escaped.
+  omarchy_form_stamp_ms _t0
   choice=$(gum choose --height 10 --selected "${default//,/\\,}" \
-    --header "$(omarchy_form_text setupForm.keyboardHeader)" <<<"$layouts") && status=0 || status=$?
+    --header "$header" <<<"$layouts") && status=0 || status=$?
+  omarchy_form_finish_prompt "$_t0"
   ((status == 0)) || return $status
 
   local line selection=""
@@ -285,9 +365,14 @@ omarchy_persist_input_selection() {
 }
 
 omarchy_prompt_username() {
-  local status
+  local status placeholder prompt _t0
+  omarchy_form_reset_prompt
+  placeholder=$(omarchy_form_text setupForm.usernamePlaceholder)
+  prompt=$(omarchy_form_text setupForm.usernamePrompt)
   while true; do
-    username=$(gum input --placeholder "$(omarchy_form_text setupForm.usernamePlaceholder)" --prompt.foreground="#845DF9" --prompt "$(omarchy_form_text setupForm.usernamePrompt)") && status=0 || status=$?
+    omarchy_form_stamp_ms _t0
+    username=$(gum input --placeholder "$placeholder" --prompt.foreground="#845DF9" --prompt "$prompt") && status=0 || status=$?
+    omarchy_form_finish_prompt "$_t0"
     ((status == 0)) || return $status
 
     if [[ "$username" =~ $OMARCHY_USERNAME_PATTERN ]]; then
@@ -305,11 +390,20 @@ omarchy_prompt_username() {
 }
 
 omarchy_prompt_password() {
-  local status
+  local status pw_placeholder pw_prompt confirm_placeholder confirm_prompt _t0
+  omarchy_form_reset_prompt
+  pw_placeholder=$(omarchy_form_text setupForm.passwordPlaceholder)
+  pw_prompt=$(omarchy_form_text setupForm.passwordPrompt)
+  confirm_placeholder=$(omarchy_form_text setupForm.confirmPlaceholder)
+  confirm_prompt=$(omarchy_form_text setupForm.confirmPrompt)
   while true; do
-    password=$(gum input --placeholder "$(omarchy_form_text setupForm.passwordPlaceholder)" --prompt.foreground="#845DF9" --password --prompt "$(omarchy_form_text setupForm.passwordPrompt)") && status=0 || status=$?
+    omarchy_form_stamp_ms _t0
+    password=$(gum input --placeholder "$pw_placeholder" --prompt.foreground="#845DF9" --password --prompt "$pw_prompt") && status=0 || status=$?
+    omarchy_form_finish_prompt "$_t0"
     ((status == 0)) || return $status
-    password_confirmation=$(gum input --placeholder "$(omarchy_form_text setupForm.confirmPlaceholder)" --prompt.foreground="#845DF9" --password --prompt "$(omarchy_form_text setupForm.confirmPrompt)") && status=0 || status=$?
+    omarchy_form_stamp_ms _t0
+    password_confirmation=$(gum input --placeholder "$confirm_placeholder" --prompt.foreground="#845DF9" --password --prompt "$confirm_prompt") && status=0 || status=$?
+    omarchy_form_finish_prompt "$_t0"
     ((status == 0)) || return $status
 
     if [[ -n "$password" && "$password" == "$password_confirmation" ]]; then
@@ -326,10 +420,15 @@ omarchy_prompt_password() {
 # Both fields are skippable with Return, so an empty value is a real answer and
 # only Esc/Ctrl+C end the prompt early.
 omarchy_prompt_identity() {
-  local status
+  local status _t0
+  omarchy_form_reset_prompt
+  omarchy_form_stamp_ms _t0
   full_name=$(gum input --placeholder "Used for git authentication (hit return to skip)" --prompt.foreground="#845DF9" --prompt "Full name> ") && status=0 || status=$?
+  omarchy_form_finish_prompt "$_t0"
   ((status == 0)) || return $status
+  omarchy_form_stamp_ms _t0
   email_address=$(gum input --placeholder "Used for git authentication (hit return to skip)" --prompt.foreground="#845DF9" --prompt "Email address> ") && status=0 || status=$?
+  omarchy_form_finish_prompt "$_t0"
   return $status
 }
 
@@ -409,7 +508,8 @@ omarchy_generate_hostname() {
 # the guess in the search, so typing "london" searches "Europe/Amsterdamlondon".
 # At limit 1, --selected prints that entry even after another one was picked.
 omarchy_prompt_timezone() {
-  local guess status zones
+  local guess status zones header placeholder _t0
+  omarchy_form_reset_prompt
   # A preset install media names its timezone; otherwise ask geo.omarchy.org,
   # Omarchy's own lookup of where this network is, and failing that take the
   # caller's fallback, like the language's capital.
@@ -417,13 +517,17 @@ omarchy_prompt_timezone() {
   [[ -n $guess ]] || guess=$(curl -fsS --max-time 5 https://geo.omarchy.org/ 2>/dev/null | jq -r '.timezone // empty' 2>/dev/null) || guess=""
   [[ -n $guess ]] || guess=${OMARCHY_FORM_TIMEZONE_FALLBACK:-}
 
-  zones=$(timedatectl list-timezones)
+  zones=$(timedatectl list-timezones) || return $?
   if [[ -n $guess && $guess != *$'\n'* && $'\n'$zones$'\n' == *$'\n'"$guess"$'\n'* ]]; then
     zones=$(printf '%s\n' "$guess"; grep -vxF -- "$guess" <<<"$zones")
   fi
 
-  timezone=$(gum filter --height 10 --header "$(omarchy_form_text setupForm.timezoneHeader)" \
-    --placeholder "$(omarchy_form_text setupForm.timezonePlaceholder)" <<<"$zones") && status=0 || status=$?
+  header=$(omarchy_form_text setupForm.timezoneHeader)
+  placeholder=$(omarchy_form_text setupForm.timezonePlaceholder)
+  omarchy_form_stamp_ms _t0
+  timezone=$(gum filter --height 10 --header "$header" \
+    --placeholder "$placeholder" <<<"$zones") && status=0 || status=$?
+  omarchy_form_finish_prompt "$_t0"
   ((status == 0)) || return $status
 
   [[ -n $timezone ]] || timezone="UTC"
