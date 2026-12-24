@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Print what Tab offers after the words of an omarchy command line
+# omarchy:args=[word...]
+# omarchy:hidden=true
+
+# Takes the words typed after `omarchy`, the last one the word being completed
+# (empty for the next word), and prints the candidates Tab offers for it in the
+# terminal, one per line, from the same completion function. Tiny's launcher
+# (omarchy-tiny-launcher) completes commands with it.
+
+source "$OMARCHY_PATH/default/bash/completions"
+
+if (( $# == 0 )); then
+  COMP_WORDS=(omarchy "")
+else
+  COMP_WORDS=(omarchy "$@")
+fi
+COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
+
+_omarchy_complete
+if (( ${#COMPREPLY[@]} > 0 )); then
+  printf '%s\n' "${COMPREPLY[@]}"
+fi
