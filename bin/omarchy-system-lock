@@ -7,16 +7,34 @@
 
 lock_timeout=10
 
+# Use the same clock as sleep-lock so a clock correction cannot extend the wait.
+read_uptime_ms() {
+  local up
+  read -r up _ </proc/uptime
+  REPLY=$((10#${up/./} * 10))
+}
+
 lock_ipc() {
   local limit=$1
   shift
 
-  OMARCHY_SHELL_IPC_TIMEOUT="$limit" omarchy-shell "$@" 2>/dev/null
+  # Qt's non-UTF-8 locale warning would obscure the missing-method reply.
+  LC_ALL=C.UTF-8 OMARCHY_SHELL_IPC_TIMEOUT="$limit" timeout --kill-after=0.1s "$limit" omarchy-shell lock "$@"
 }
 
 lock_state() {
   local reply
-  if ! reply=$(lock_ipc 0.5s lock result "$request_id"); then
+  # Older plugins can only confirm a lock that is still held at the time of the read.
+  if [[ -z $request_id ]]; then
+    if reply=$(lock_ipc "$1" status 2>/dev/null) && jq -e '.secure == true' <<<"$reply" >/dev/null 2>&1; then
+      echo secured
+    else
+      echo pending
+    fi
+    return
+  fi
+
+  if ! reply=$(lock_ipc "$1" result "$request_id" 2>/dev/null); then
     printf '%s\n' unavailable
     return
   fi
@@ -49,12 +67,13 @@ report_unsecured() {
 if [[ ${OMARCHY_TINY:-} == "1" ]]; then
   omarchy-system logout
 else
-  deadline=$((SECONDS + lock_timeout))
-  lock_reply=$(OMARCHY_SHELL_IPC_TIMEOUT=1s omarchy-shell lock request 2>&1)
+  read_uptime_ms
+  deadline_ms=$((REPLY + lock_timeout * 1000))
+  lock_reply=$(lock_ipc 1s request 2>&1)
   # A lock plugin from before receipts, such as a personal copy, has no
   # request method. Lock it the way it understands.
   if [[ $lock_reply == "Function not found." ]]; then
-    legacy_reply=$(lock_ipc 1s lock lock)
+    legacy_reply=$(lock_ipc 1s lock 2>/dev/null)
   fi
 fi
 
@@ -96,42 +115,32 @@ close_screensaver() {
   fi
 }
 
-# Without receipts only the current state can be read, so an unlock before
-# the first read looks like a failure.
-wait_for_legacy_secure() {
-  case $legacy_reply in
-    ok) ;;
-    missing-pam) report_unsecured "no lock screen is configured; run omarchy-apply-lock" "$(omarchy-i18n lock.missingPam)" ;;
-    *) report_unsecured "the shell could not accept the lock request" "$(omarchy-i18n lock.requestNotAccepted)" ;;
-  esac
-
-  while (( SECONDS < deadline )); do
-    [[ $(lock_ipc 0.5s lock status | jq -r '.secure' 2>/dev/null) == "true" ]] && return 0
-    sleep 0.1
-  done
-
-  report_unsecured "the shell did not confirm a secure session within ${lock_timeout}s" "$(omarchy-i18n lock.notSecuredTimeout "$lock_timeout")"
-}
-
 wait_for_secured() {
-  if [[ -v legacy_reply ]]; then
-    wait_for_legacy_secure
-    return
+  local remaining limit request_id=""
+  if [[ $lock_reply == "Function not found." ]]; then
+    case $legacy_reply in
+      ok) ;;
+      missing-pam) report_unsecured "no lock screen is configured; run omarchy-apply-lock" "$(omarchy-i18n lock.missingPam)" ;;
+      *) report_unsecured "the shell could not accept the lock request" "$(omarchy-i18n lock.requestNotAccepted)" ;;
+    esac
+  else
+    if [[ $(jq -r '.reason // empty' <<<"$lock_reply" 2>/dev/null) == "missing-pam" ]]; then
+      report_unsecured "no lock screen is configured; run omarchy-apply-lock" "$(omarchy-i18n lock.missingPam)"
+    fi
+
+    request_id=$(jq -er '.requestId | select(type == "string" and length > 0)' <<<"$lock_reply" 2>/dev/null)
+    if [[ -z $request_id ]]; then
+      report_unsecured "the shell could not accept a tracked lock request" "$(omarchy-i18n lock.requestNotAccepted)"
+    fi
   fi
 
-  if [[ $(jq -r '.reason // empty' <<<"$lock_reply" 2>/dev/null) == "missing-pam" ]]; then
-    report_unsecured "no lock screen is configured; run omarchy-apply-lock" "$(omarchy-i18n lock.missingPam)"
-  fi
-
-  request_id=$(jq -er '.requestId | select(type == "string" and length > 0)' <<<"$lock_reply" 2>/dev/null)
-  if [[ -z $request_id ]]; then
-    report_unsecured "the shell could not accept a tracked lock request" "$(omarchy-i18n lock.requestNotAccepted)"
-  fi
-
-  # A status snapshot cannot distinguish never-secured from already-unlocked.
-  # Wait for this request's immutable outcome, without requesting a second lock.
-  while (( SECONDS < deadline )); do
-    case $(lock_state) in
+  # Never re-request a lock that authentication may already have released.
+  while true; do
+    read_uptime_ms
+    remaining=$((deadline_ms - REPLY))
+    (( remaining > 0 )) || break
+    printf -v limit '0.%03d' "$((remaining < 500 ? remaining : 500))"
+    case $(lock_state "$limit") in
       secured) return 0 ;;
       pending|unavailable) ;;
       failed) report_unsecured "the lock request ended before securing the session" "$(omarchy-i18n lock.requestEnded)" ;;

@@ -233,6 +233,7 @@ request)
 result)
   polls=$(( $(cat "$POLL_COUNT" 2>/dev/null || echo 0) + 1 ))
   printf '%s' "$polls" >"$POLL_COUNT"
+  if [[ ${LOCK_REPLY:-} == "stalled" ]]; then exec sleep 30; fi
   if [[ ${LOCK_REPLY:-} == "busy-first-read" ]] && (( polls == 1 )); then exit 1; fi
   id=current-instance:1
   state=pending
@@ -276,10 +277,11 @@ assert_one_request() {
   [[ $(grep -c '^omarchy-shell lock request$' "$call_log") == 1 ]] || fail "one invocation submits exactly one tracked request"
   if grep -q '^omarchy-shell lock lock$' "$call_log"; then fail "system lock never re-locks after a status snapshot"; fi
 }
+warning_title=$(jq -r '.["lock.notConfirmed"]' "$ROOT/default/i18n/en/cli.json")
 assert_failure() {
   local rc=$1
   ((rc == 1)) || fail "unconfirmed lock exits nonzero" "exit $rc, $(<"$tmpdir/stderr")"
-  grep -q '^omarchy-notification-send .*Screen did not lock' "$call_log" || fail "failure requests a critical notification"
+  grep '^omarchy-notification-send ' "$call_log" | grep -Fq "omarchy-notification-send -u critical -g 󰌾 $warning_title " || fail "failure requests a critical notification"
   if grep -q '^pkill ' "$call_log"; then fail "failed lock leaves the screensaver running"; fi
   grep -q '^hyprctl switchxkblayout all 0$' "$call_log" || fail "failed lock still resets the keyboard layout"
   assert_one_request
@@ -291,7 +293,7 @@ run_lock || rc=$?
 assert_one_request
 pass "system lock succeeds with its matching secure receipt"
 
-mapfile -t shutdown < <(rg '^(pkill|timeout) ' "$call_log")
+mapfile -t shutdown < <(rg '^(pkill|timeout) .*omarchy-screensaver' "$call_log")
 [[ ${shutdown[0]} == "pkill -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver" ]] ||
   fail "system lock stops the native screensaver" "calls: ${shutdown[*]}"
 [[ ${shutdown[1]} == "timeout 1s pidwait -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver" ]] ||
@@ -361,6 +363,13 @@ assert_failure "$rc"
 grep -q 'did not confirm a secure session' "$tmpdir/stderr" || fail "never-secure failure reports its deadline"
 pass "an accepted requested:true lock that never secures fails and notifies within ten seconds"
 
+started=$SECONDS
+rc=0
+LOCK_REPLY=stalled run_lock || rc=$?
+assert_failure "$rc"
+(( SECONDS - started <= 13 )) || fail "a stalled result call cannot hold up lid close past the lock budget"
+pass "a stalled lock service leaves the screensaver up and returns within the lock budget"
+
 i18n_root="$tmpdir/omarchy/default/i18n"
 mkdir -p "$i18n_root/de"
 cp -r "$ROOT/default/i18n/en" "$ROOT/default/i18n/plural.jq" "$ROOT/default/i18n/locales.json" "$i18n_root/"
@@ -369,17 +378,19 @@ printf 'de\n' >"$tmpdir/language"
 rc=0
 OMARCHY_PATH="$tmpdir/omarchy" OMARCHY_LANGUAGE_FILE="$tmpdir/language" LOCK_REPLY=missing-pam run_lock || rc=$?
 ((rc == 1)) || fail "a missing lock screen fails the lock" "exit $rc"
-grep -q '^omarchy-notification-send -u critical -g 󰌾 Bildschirm nicht gesperrt .*omarchy-apply-lock' "$call_log" ||
-  fail "a missing lock screen warns in the user's language and points to omarchy-apply-lock" "$(<"$call_log")"
+translated_title=$(jq -r '.["lock.notConfirmed"]' "$i18n_root/de/cli.json")
+missing_pam=$(jq -r '.["lock.missingPam"]' "$i18n_root/en/cli.json")
+grep -Fxq "omarchy-notification-send -u critical -g 󰌾 $translated_title $missing_pam" "$call_log" ||
+  fail "a missing lock screen uses the translated title and fallback body" "$(<"$call_log")"
 grep -q 'omarchy-apply-lock' "$tmpdir/stderr" || fail "a missing lock screen logs how to fix it" "$(<"$tmpdir/stderr")"
-pass "a missing lock screen warns in the user's language and points to omarchy-apply-lock"
+pass "a missing lock screen uses the translated title and fallback body"
 
 started=$SECONDS
 rc=0
 NOTIFY_STALL=1 LOCK_REPLY=dropped run_lock || rc=$?
 ((rc == 1)) || fail "a dropped lock fails while notifications stall" "exit $rc"
 ((SECONDS - started <= 5)) || fail "a stalled notification does not hold the lock command" "$((SECONDS - started)) seconds"
-grep -q '^hyprctl notify 3 5000 rgb(ff5555) Screen did not lock: ' "$call_log" ||
+grep -Fq "hyprctl notify 3 5000 rgb(ff5555) $warning_title: " "$call_log" ||
   fail "a stalled notification falls back to a Hyprland notification" "$(<"$call_log")"
 pass "a stalled notification falls back to Hyprland within seconds"
 
