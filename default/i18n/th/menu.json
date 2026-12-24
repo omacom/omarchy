@@ -1224,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1305,19 +1305,19 @@
     "title": "ลบออก"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1404,7 +1404,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1441,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "ซ่อน Dock"
-  },
-  "install.gaming.tools": {
-    "label": "เครื่องมือเกม",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "เครื่องมือเกม",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1529,7 +1521,7 @@
     "description": "หยุด SSH agent ของ gcr เพื่อให้ SSH ใช้ agent ที่คุณตั้งค่าเอง"
   },
   "appearance.voice-effect": {
-    "label": "เอฟเฟกต์เสียง"
+    "label": "เอฟเฟกต์ Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ริบบิ้นฮาร์มอนิก"
@@ -1538,7 +1530,7 @@
     "label": "รัศมีคราส"
   },
   "setup.default.voice": {
-    "label": "เสียง",
+    "label": "Omavoice",
     "title": "เสียงเริ่มต้น"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1543,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "สมองเสียง Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "ติดตั้งเสียง"
+    "label": "ติดตั้ง Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "ปรับจูน RAM",
@@ -1565,5 +1557,89 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "เลือก"
+  },
+  "appearance.background.loops": {
+    "label": "ลูป",
+    "title": "ลูปพื้นหลัง"
+  },
+  "appearance.background.loops.on": {
+    "label": "เปิด"
+  },
+  "appearance.background.loops.off": {
+    "label": "ปิด"
+  },
+  "appearance.background.loops.auto": {
+    "label": "อัตโนมัติ"
+  },
+  "appearance.background.intros": {
+    "label": "อินโทร",
+    "title": "อินโทรพื้นหลัง"
+  },
+  "appearance.background.intros.on": {
+    "label": "เปิด"
+  },
+  "appearance.background.intros.off": {
+    "label": "ปิด"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "สื่อ"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "สื่อ",
+    "title": "ลบ"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "เคอร์เซอร์"
+  },
+  "install.style.cursors": {
+    "label": "เคอร์เซอร์"
+  },
+  "remove.cursors": {
+    "label": "เคอร์เซอร์"
   }
 }

@@ -70,6 +70,15 @@ assert argv[:3] == ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"'] and "--r
 assert f"--user-data-dir={browserd.profile()}" in argv and "--class=omarchy-browser" in argv
 assert os.stat(browserd.home()).st_mode & 0o777 == 0o700
 
+# Chromium keeps only the last --disable-features, so ours carries the ones in the browser's flags file.
+config = os.path.join(os.environ["XDG_RUNTIME_DIR"], "config")
+os.mkdir(config)
+os.environ["XDG_CONFIG_HOME"] = config
+open(os.path.join(config, "chrome-flags.conf"), "w").write("# --disable-features=No\n--disable-features=One,Two\n--no-first-run\n")
+assert "--disable-features=One,Two,FileSystemAccessLocal" in browserd.command("google-chrome-stable", browserd.home())
+assert "--disable-features=FileSystemAccessLocal" in browserd.command("chromium", browserd.home())
+del os.environ["XDG_CONFIG_HOME"]
+
 # A fake browser speaks the pipe, so the helper's relay and lifetime are checked without one.
 fake = os.path.join(os.environ["XDG_RUNTIME_DIR"], "fake-browser.py")
 open(fake, "w").write(r'''
