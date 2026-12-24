@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Name=openzoo
+Comment=Start openzoo in a terminal
+Exec=omarchy-agent --agent openzoo --app-id=org.omarchy.openzoo
+Icon=omarchy-agent-openzoo
+X-Omarchy-Titlebar-Icon=omarchy-agent-openzoo-logo
+StartupWMClass=org.omarchy.openzoo
+Terminal=false
+Type=Application
+Categories=Development;
+X-Omarchy-Dock-Click=new

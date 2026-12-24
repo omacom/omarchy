@@ -1077,6 +1077,9 @@
   "install.ai.cli.ori": {
     "label": "Ori"
   },
+  "install.ai.cli.openzoo": {
+    "label": "openzoo"
+  },
   "install.ai.cli.qwen": {
     "label": "Qwen Code"
   },
@@ -1416,6 +1419,9 @@
   },
   "remove.ai.cli.ori": {
     "label": "Ori"
+  },
+  "remove.ai.cli.openzoo": {
+    "label": "openzoo"
   },
   "remove.ai.cli.qwen": {
     "label": "Qwen Code"

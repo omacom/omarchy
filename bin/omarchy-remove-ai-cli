@@ -14,7 +14,19 @@ agent=${1:-}
 package=$(omarchy-install-ai-cli --package "$agent") || exit 1
 
 echo "Removing $package..."
-omarchy-pkg-drop "$package"
+if [[ $agent == "openzoo" ]]; then
+  prefix="${XDG_DATA_HOME:-$HOME/.local/share}/openzoo"
+  command_path="$HOME/.local/bin/openzoo"
+  if [[ -L $command_path && $(readlink "$command_path") == "$prefix/bin/openzoo" ]]; then
+    rm -f "$command_path"
+  fi
+  rm -rf "$prefix"
+  if omarchy-pkg-present "$package"; then
+    omarchy-pkg-drop "$package"
+  fi
+else
+  omarchy-pkg-drop "$package"
+fi
 rm -f "$HOME/.local/share/applications/omarchy-agent-$agent.desktop"
 omarchy-agent-account-dispatch "$agent"
 
