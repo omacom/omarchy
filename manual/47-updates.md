@@ -15,6 +15,16 @@ Omarchy itself is installed as regular pacman packages (pacman is Arch's package
 3. Runs any pending migrations, the small scripts that bring your existing setup in line with the new release.
 4. Updates packages from the [AUR](https://aur.archlinux.org/), if you've installed any.
 
+### Checking the update landed
+
+When an update reaches its last step, Omarchy checks that the desktop and its services still answer, and lists anything that didn't pass:
+
+- Hyprland, the shell, notifications, audio and the network still answer.
+- No services have failed during the update.
+- The package database is consistent.
+
+A service that had already failed before the update, or a package database problem that was already there, is noted rather than counted against it. The check only reports, never stops the update, and you can run it again any time with `omarchy update health`; run on its own, it can't tell which failures predate the last update.
+
 ### Don't update with pacman or yay directly
 
 If you're already familiar with Arch, you might be tempted to just run `pacman -Syu` or `yay -Syu` yourself. But then you'd miss the snapshot, migrations, and configuration updates that Omarchy runs together with new packages. That's why Omarchy stops a direct system upgrade and points you to `omarchy update` instead. (If you really know what you're doing, the guard will tell you how to bypass it for a single transaction.)
