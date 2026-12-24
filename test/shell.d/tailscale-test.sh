@@ -1030,15 +1030,12 @@ HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct
 [[ -z $(git_proxy https://forge.37signals.com/app.git) ]] || fail "bridge remove stops proxying git"
 pass "tailscale bridge proxies git over https only for its own tailnet"
 
-test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"; cleanup_send_dir' EXIT
-
+test_tmp="$send_dir/remove"
 mock_path="$test_tmp/bin"
-mkdir -p "$mock_path"
-
-# Keep the bridge cleanup away from any real bridges on this machine.
-printf '#!/bin/bash\n' >"$mock_path/omarchy-tailscale-bridge"
-chmod +x "$mock_path/omarchy-tailscale-bridge"
+remove_bridge="$test_tmp/state/omarchy/tailscale-bridges/example.com"
+mkdir -p "$mock_path" "$remove_bridge" "$test_tmp/run"
+printf 'TAILNET=example.com\nPORT=1055\n' >"$remove_bridge/env"
+printf '#!/bin/bash\n' >"$mock_path/omarchy-shell"
 
 cat >"$mock_path/sudo" <<'EOF'
 #!/bin/bash
@@ -1047,16 +1044,11 @@ if [[ ${SUDO_CANCEL:-} == 1 && $* == "true" ]]; then
   kill -s INT "$PPID"
   exit 1
 fi
-if [[ ${DAEMON_DISABLE_FAIL:-} == 1 && $* == "systemctl disable --now tailscaled.service" ]]; then
-  exit 2
+if [[ $* == "systemctl disable --now tailscaled.service" ]]; then
+  [[ ${DAEMON_DISABLE_FAIL:-} != 1 ]] || exit 2
+  [[ ${UNIT_MISSING:-} != 1 ]] || exit 5
 fi
-if [[ ${UNIT_MISSING:-} == 1 && $* == "systemctl disable --now tailscaled.service" ]]; then
-  exit 5
-fi
-if [[ ${SUDO_FAIL:-} == 1 ]]; then
-  exit 1
-fi
-exit 0
+[[ ${SUDO_FAIL:-} != 1 ]]
 EOF
 
 cat >"$mock_path/tailscale" <<'EOF'
@@ -1098,13 +1090,15 @@ chmod +x "$mock_path"/*
 
 run_remove() {
   rm -f "$test_tmp/calls" "$test_tmp/out"
-  PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" \
-    bash "$ROOT/bin/omarchy-remove-service-tailscale" >"$test_tmp/out" 2>&1 || return $?
+  HOME="$test_tmp" XDG_STATE_HOME="$test_tmp/state" XDG_RUNTIME_DIR="$test_tmp/run" \
+    OMARCHY_PATH="$ROOT" PATH="$mock_path:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+    bash "$ROOT/bin/omarchy-remove-service-tailscale" >"$test_tmp/out" 2>&1
 }
 
 status=0
 SUDO_CANCEL=1 run_remove || status=$?
 (( status == 130 )) || fail "cancelled sudo exits 130 so the presentation wrapper skips Done" "status=$status"
+[[ -f $remove_bridge/env ]] || fail "cancelled sudo removes a configured bridge"
 [[ -e $test_tmp/calls ]] || fail "cancelled sudo still authenticates"
 [[ $(<"$test_tmp/calls") == "sudo true" ]] || fail "cancelled sudo does not tear Tailscale down" "$(<"$test_tmp/calls")"
 if grep -q 'Tailscale has been removed.' "$test_tmp/out"; then
@@ -1121,6 +1115,7 @@ pass "sudo policy failure remains an error, not cancellation"
 status=0
 SUDO_FAIL=0 run_remove || status=$?
 (( status == 0 )) || fail "authenticated sudo removes Tailscale" "status=$status"
+[[ ! -d $remove_bridge ]] || fail "authenticated removal leaves a configured bridge behind"
 for call in 'tailscale down' \
   'systemctl --user disable --now omarchy-tailscale-receive.service' \
   'sudo systemctl disable --now tailscaled.service' \
