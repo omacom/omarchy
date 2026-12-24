@@ -23,11 +23,25 @@ cat >"$stub_bin/hyprctl" <<'SH'
 if [[ $1 == "monitors" && $2 == "-j" && -n $OMARCHY_TEST_MONITORS_JSON ]]; then
   printf '%s' "$OMARCHY_TEST_MONITORS_JSON"
 elif [[ $1 == "monitors" && $2 == "-j" ]]; then
-  printf '[{"name":"eDP-1","focused":true,"x":0,"y":0,"scale":%s,"width":%s,"height":%s,"refreshRate":120.0,"availableModes":["2880x1800@120.00Hz","2880x1800@60.00Hz","1920x1200@60.00Hz"]}' \
-    "${OMARCHY_TEST_MONITOR_SCALE:-2}" "${OMARCHY_TEST_MONITOR_WIDTH:-2880}" "${OMARCHY_TEST_MONITOR_HEIGHT:-1800}"
+  # Report the last mode applied to a monitor, as Hyprland does after a switch,
+  # unless OMARCHY_TEST_KEEP_MODE stands in for one that didn't take.
+  applied() {
+    local mode=""
+    if [[ -z $OMARCHY_TEST_KEEP_MODE && -f $OMARCHY_TEST_HYPRCTL_EVAL_OUT ]]; then
+      mode=$(grep -o "output = \"$1\", mode = \"[0-9x@.]*" "$OMARCHY_TEST_HYPRCTL_EVAL_OUT" | tail -1)
+      mode=${mode##*\"}
+    fi
+    echo "${mode:-$2}"
+  }
+  mode=$(applied eDP-1 "${OMARCHY_TEST_MONITOR_WIDTH:-2880}x${OMARCHY_TEST_MONITOR_HEIGHT:-1800}@120.0")
+  size=${mode%@*}
+  other_mode=$(applied DP-1 3840x2160@60.0)
+  other_size=${other_mode%@*}
+  printf '[{"name":"eDP-1","focused":true,"x":0,"y":0,"scale":%s,"width":%s,"height":%s,"refreshRate":%s,"availableModes":["2880x1800@120.00Hz","2880x1800@60.00Hz","1920x1200@60.00Hz"]}' \
+    "${OMARCHY_TEST_MONITOR_SCALE:-2}" "${size%x*}" "${size#*x}" "${mode#*@}"
   if [[ -n $OMARCHY_TEST_OTHER_MONITOR_SCALE ]]; then
-    printf ',{"name":"DP-1","focused":false,"x":1440,"y":0,"scale":%s,"width":3840,"height":2160,"refreshRate":60.0,"availableModes":["3840x2160@60.00Hz","2560x1440@60.00Hz"]}' \
-      "$OMARCHY_TEST_OTHER_MONITOR_SCALE"
+    printf ',{"name":"DP-1","focused":false,"x":1440,"y":0,"scale":%s,"width":%s,"height":%s,"refreshRate":%s,"availableModes":["3840x2160@60.00Hz","2560x1440@60.00Hz"]}' \
+      "$OMARCHY_TEST_OTHER_MONITOR_SCALE" "${other_size%x*}" "${other_size#*x}" "${other_mode#*@}"
   fi
   printf ']'
 elif [[ $1 == "eval" ]]; then
@@ -188,6 +202,14 @@ pass "monitor resolution saves the mode"
 OMARCHY_TEST_MONITOR_SCALE=2 run_scaling 1.6
 [[ $(setting eDP-1) == "1920x1200@60||1.6" ]] || fail "monitor scaling keeps a saved resolution" "actual: $(setting eDP-1)"
 pass "monitor scaling keeps a saved resolution"
+
+# A switch that fails leaves the old mode on screen and nothing saved.
+fresh
+if OMARCHY_TEST_KEEP_MODE=1 OMARCHY_MONITOR_MODE_ATTEMPTS=2 run_resolution 1920x1200 2>/dev/null; then
+  fail "monitor resolution reports a mode that didn't take"
+fi
+[[ -z $(setting eDP-1) ]] || fail "monitor resolution doesn't save a mode that didn't take" "actual: $(setting eDP-1)"
+pass "monitor resolution saves only a mode Hyprland reports"
 
 fresh
 if run_resolution 1280x720 2>/dev/null; then fail "monitor resolution rejects a mode the monitor lacks"; fi
