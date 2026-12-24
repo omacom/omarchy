@@ -17,10 +17,6 @@ Item {
   readonly property string home: Quickshell.env("HOME")
   readonly property string backgroundLink: home + "/.local/state/omarchy/current/background"
   readonly property string transitionCache: home + "/.cache/omarchy/background-transitions"
-  // Same file omarchy-theme-set locks. Without a runtime dir it is under the
-  // private state directory, not a fixed name in /tmp.
-  readonly property string themeSetLockDir: Quickshell.env("XDG_RUNTIME_DIR") || (home + "/.local/state/omarchy")
-  readonly property string themeSetLock: themeSetLockDir + "/omarchy-theme-set.lock"
 
   // The change in progress, named by its cover's token.
   property string token: ""
