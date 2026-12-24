@@ -1,152 +1,146 @@
 # デスクトップアプリ
 
-これらは Omarchy に付属するグラフィカルアプリで、ターミナルではやりたくないことのためのものだ。ほとんどは Omarchy メニュー（`Super + Space` で開いて名前を入力）から起動し、毎日使うものにはそれぞれ専用のホットキーがある。ブラウザには[専用の章](18-browsers.md)があり、[ウェブアプリ](19-web-apps.md) と [ターミナルアプリ](29-tuis.md) も同様だ。
+これらは Omarchy に付属するグラフィカルアプリで、ターミナルではやりたくないことのためにある。ほとんどは Omarchy メニュー（`Super + Space`、次に名前を入力）から起動し、毎日使うものには専用のホットキーもある。ブラウザには[専用の章](18-browsers.md)があり、[ウェブアプリ](19-web-apps.md) と [ターミナルアプリ](29-tuis.md) も同様だ。
 
 ## ファイルとディスク
 
 ### Files
 
-Files (Folio) はグラフィカルなファイルマネージャーだ。`Super + Shift + F` で開き、`Super + Shift + Alt + F` でターミナルが今いるディレクトリで開くので、クリックの手間がかなり省ける。`Ctrl + L` でパスを入力でき、ファイルの上で `Space` を押すと、開かずにフルサイズでプレビューできる。
+Files (Folio) はグラフィカルファイルマネージャーだ。`Super + Shift + F` で開き、`Super + Shift + Alt + F` ではターミナルが今いるディレクトリで開くので、クリックの手間がかなり省ける。`Ctrl + L` でパスを入力でき、任意のファイルで `Space` を押すと、開かずにフルサイズでプレビューできる。
 
-![Pictures フォルダをカラム表示し、選択した画像のプレビューと詳細を表示している Files](images/guis-folio.webp)
+![列表示で Pictures フォルダを表示し、選択した画像のプレビューと詳細を示す Files](images/guis-folio.webp)
 
-USB メモリや SD カードを差し込むと自動的にマウントされ、サイドバーにそのまま表示される。ドライブのフォーマット、SMART の健全性チェック、パーティションの作成など、もっと踏み込んだ作業には、Omarchy メニュー（`Super + Space`）から _Disks_ を起動する。SMART はドライブ自身の健康診断レポートだ。
+USB メモリや SD カードを挿すと自動的にマウントされるので、サイドバーにそのまま表示される。ドライブのフォーマット、SMART の状態チェック、パーティション作成など、もっと本格的な作業には、Omarchy メニュー（`Super + Space`）から _Disks_ を起動する。SMART はドライブ自体の健康レポートだ。
 
-暗号化ドライブは、差し込むとパスワードを求める。自動的にロック解除させるには:
+暗号化ドライブは、接続するとパスワードを要求する。自動でロック解除させるには：
 
 1. `sudo cryptsetup luksAddKey /dev/sdX1 <keyfile>` でキーファイルを追加する。
 2. `lsblk -dno UUID /dev/sdX1` で暗号化パーティションの UUID を調べる。
 3. キーファイルを `~/.config/omarchy/drive-keys/<UUID>` に置き、自分だけが読めるようにする（`chmod 600`）。
 
-そのキーファイルがなかったり拒否されたりした場合は、通常どおりパスワードを求められる。
+そのキーファイルがない、または拒否されれば、通常どおりパスワードを求められる。
 
-ダブルクリックはまっとうなデフォルトに従う: 画像、動画、音楽は Omaview で、PDF は Document Viewer で、Markdown は Omawrite で、プレーンテキストはあなたのエディタで開く。_Setup > Defaults > Editor_ で別のものを選ばない限り Plain が使われる。
+ダブルクリックは賢明なデフォルトに従う：写真、動画、音楽は Omaview で開き、PDF は Document Viewer、Markdown は Omawrite、プレーンテキストはエディタで開く。エディタは _Setup > Defaults > Editor_ で別のものを選ばない限り Plain だ。
 
-#### 他のコンピュータ、ネットワーク共有、スマートフォン
+#### 他のコンピュータ、ネットワーク共有、電話
 
-[Tailscale](36-networking.md#tailscale) ネットワーク上のマシンは Files のサイドバーに自動的に表示され、SFTP 経由で開く。それが自分のコンピュータにアクセスする一番簡単な方法だ。
+[Tailscale](36-networking.md#tailscale) ネットワーク上のマシンは、Files のサイドバーに自動で表示され、SFTP 経由で開く。それが自分のコンピュータにアクセスする一番簡単な方法だ。
 
-Windows 共有や NAS は、まずターミナルでコマンドを 1 つ実行する必要がある。Omarchy にはマウントに必要なものが入っているが、Files にはそのためのボタンがない:
+Windows 共有や NAS には、まずターミナルでコマンドを1つ実行する必要がある。Omarchy にはマウントに必要なものが付属しているが、Files にはそのためのボタンがない：
 
 ```
 gio mount smb://nas.local/photos
 ```
 
-共有が要求すれば、ユーザー名とパスワードを求められる。その共有は `/run/user/$UID/gvfs/` の下にフォルダとして表示される。これを Files で開くには `Ctrl + L` を押してそのパスを入力し、`Ctrl + P` でピン留めすれば次回からはワンクリックで開ける。NFS も `nfs://server/path` で同じように使える。`gio mount -u smb://nas.local/photos` で切断する。
+共有が要求すれば、ユーザー名とパスワードを聞かれる。共有はその後 `/run/user/$UID/gvfs/` の下のフォルダとして現れる。`Ctrl + L` を押してそのパスを入力すれば Files で開くことができ、`Ctrl + P` でピン留めすれば次回からワンクリックだ。NFS も `nfs://server/path` で同じように動作する。`gio mount -u smb://nas.local/photos` で切断する。
 
-Android スマートフォンも USB ケーブル経由で同じように使える。ケーブルの用途を聞かれたらスマートフォンを _File transfer_ に設定し、`gio mount -li` を実行してそのアドレスを確認し（`mtp://` で始まる）、`gio mount` でそれをマウントすると、そのストレージが同じフォルダに表示される。
+Android 電話も USB ケーブル経由で同じように動作する。ケーブルの用途を聞かれたら電話を _File transfer_ に設定し、`gio mount -li` を実行してそのアドレスを確認する（`mtp://` で始まる）、`gio mount` でそれをマウントすると、そのストレージが同じフォルダに表示される。
 
-iPhone はケーブル経由ではサポートされていない。代わりに [LocalSend](#localsend) を使うこと。同じ Wi-Fi に接続しているスマートフォンならどれでも使え、ケーブルはまったく要らない。
+iPhone はケーブル経由ではサポートされていない。代わりに [LocalSend](#localsend) を使う。同じ Wi-Fi 上のどの電話でも動作し、ケーブルはまったく要らない。
 
 #### ファイルを別のアプリで開く
 
-1 つのファイルをデフォルト以外のもので開くには、Files でそのファイルを右クリックする（または `Alt + Enter` を押す）かして、別のアプリで開くことを選ぶ。
+1つのファイルをデフォルト以外のもので開くには、Files でそれを右クリックする（または `Alt + Enter` を押す）して、別のアプリで開くことを選ぶ。
 
 ブラウザ、ターミナル、エディタは Omarchy メニューの _Setup > Defaults_ で選び、すべてのアプリがその選択に従う。
 
-その他の種類のファイルについては、ターミナルからデフォルトを変更する。たとえば PDF を Document Viewer の代わりに Chrome で開きたいとしよう:
+他の種類のファイルについては、ターミナルからデフォルトを変更する。たとえば PDF を Document Viewer ではなく Chrome で開きたい場合：
 
-1. どんな種類のファイルか確認する: `xdg-mime query filetype ~/Documents/report.pdf` は `application/pdf` と答える。
-2. アプリの名前を探す: `ls /usr/share/applications ~/.local/share/applications` はすべてのアプリを `.desktop` ファイルとして一覧表示し、Chrome のものは `google-chrome.desktop` だ。
-3. その 2 つを組み合わせる: `xdg-mime default google-chrome.desktop application/pdf`。
+1. ファイルの種類を調べる：`xdg-mime query filetype ~/Documents/report.pdf` は `application/pdf` と答える。
+2. アプリの名前を調べる：`ls /usr/share/applications ~/.local/share/applications` はすべてのアプリを `.desktop` ファイルとして一覧表示し、Chrome のものは `google-chrome.desktop` だ。
+3. 2つを組み合わせる：`xdg-mime default google-chrome.desktop application/pdf`。
 
 `xdg-mime query default application/pdf` は現在何が設定されているかを表示する。
 
 ### Disktree
 
-ドライブが満杯になったのに何が食っているのかさっぱり分からないときは、Omarchy メニュー（`Super + Space`）から [Disktree](https://github.com/tobi/disktree) を起動する。ホームディレクトリのグラフィカルなツリーマップを表示する。ブロックが大きいほど容量を占めている。キーボードやマウスでディレクトリの中へ入っていき、消すべきものに印を付け、何かを削除する前に選択内容を確認する。ディスク全体をスキャンするには `disktree --disk` を実行する。
+ドライブがいっぱいになったのに何が食っているのか見当もつかないときは、Omarchy メニュー（`Super + Space`）から [Disktree](https://github.com/tobi/disktree) を起動する。ホームディレクトリのグラフィカルなツリーマップを表示する。大きいブロックほど容量を占めている。キーボードやマウスでディレクトリの中に入り、削除すべきものをマークし、何かを削除する前に選択内容を確認する。ディスク全体をスキャンするには `disktree --disk` を実行する。
 
 ## 執筆とオフィス
 
 ### Plain
 
-[Plain](https://github.com/omacom/plain) は Omarchy 独自の非常にシンプルなテキストエディタで、設定ファイル用であり、`Ctrl + S`、`Ctrl + Z`、`Ctrl + F` のような通常のキーが使える。新規インストール時のデフォルトエディタなので、_Setup > Defaults > Editor_ で別のものを選ばない限り、設定ファイルやテキストファイルはこれで開く。
+[Plain](https://github.com/omacom/plain) は Omarchy 独自の非常にシンプルなテキストエディタで、設定ファイル用であり、`Ctrl + S`、`Ctrl + Z`、`Ctrl + F` のような通常のキーが使える。新規インストールではデフォルトのエディタなので、_Setup > Defaults > Editor_ で別のものを選ばない限り、設定ファイルやテキストファイルはこれで開く。
 
-![サイドバーにファイル一覧を表示し、Lua 設定ファイルを編集している Plain](images/guis-plain.webp)
+![サイドバーにファイルリストを表示して Lua 設定ファイルを編集している Plain](images/guis-plain.webp)
 
 Plain は `Super + Shift + N` で起動するか、Omarchy メニュー（`Super + Space`）から _Text Editor_ として起動する。
 
 ### Omawrite
 
-[Omawrite](https://github.com/omacom-io/omawrite) は Omarchy 独自の非常にシンプルな Markdown 執筆アプリだ。ボルトもプラグインもない。ただあなたと文章があるだけだ。
+[Omawrite](https://github.com/omacom-io/omawrite) は Omarchy 独自の非常にシンプルな Markdown 執筆アプリだ。ヴォルトもプラグインもない。あなたと言葉だけだ。
 
 Omawrite は `Super + Shift + W` で起動する。
 
 ### Obsidian
 
-[Obsidian](https://obsidian.md/) は無料で拡張性の非常に高いノートアプリで、ストレージにはシンプルな Markdown ファイルを使う。
+[Obsidian](https://obsidian.md/) は無料で拡張性の高いノートアプリで、保存にはシンプルな Markdown ファイルを使う。
 
-Obsidian は、個人、商用、非営利を含むあらゆる用途で無料だ。iOS と Android のモバイルアプリとの同期のための[商用アドオン](https://obsidian.md/sync)も提供している（[料金](https://obsidian.md/pricing) を参照）。
+Obsidian は個人、商用、非営利を含むすべての用途で無料だ。iOS と Android のモバイルアプリとの同期のための[商用アドオン](https://obsidian.md/sync)も提供している（[料金](https://obsidian.md/pricing)参照）。
 
-Obsidian は `Super + Shift + O` で起動する。Omarchy テーマに合わせるには、アプリ内の _Appearance > Themes_ で Omarchy テーマを選択する。
+Obsidian は `Super + Shift + O` で起動する。Omarchy テーマに合わせるには、アプリ内の _Appearance > Themes_ から Omarchy テーマを選択する。
 
 ### LibreOffice
 
-[LibreOffice](https://www.libreoffice.org/) は完全なオフィスパッケージで、ワープロ、表計算、プレゼンテーション、描画アプリケーションなどが含まれる。Microsoft Office のファイルと互換性があるので、あの Word 文書を開けるようにするのに最適な方法だ。
+[LibreOffice](https://www.libreoffice.org/) は完全なオフィスパッケージで、ワードプロセッサ、表計算、プレゼンテーション、描画アプリなどが入っている。Microsoft Office のファイルと互換性があるので、あの Word ドキュメントを開けるようにする素晴らしい方法だ。
 
 LibreOffice は Omarchy メニュー（`Super + Space`）から起動する。
 
 ### Hype
 
-[Hype](https://github.com/omacom/hype) は Omarchy 独自のプレゼンテーションアプリだ。デッキは単一の Markdown ファイルで、その画像や動画は横に置く: 各スライドをライブプレビューの下で書き、スライドを順番にドラッグし、全画面でプレゼンするか、PDF や PowerPoint にエクスポートする。Omarchy テーマも拾ってくれる。
+[Hype](https://github.com/omacom/hype) は Omarchy 独自のプレゼンテーションアプリだ。デッキは単一の Markdown ファイルで、画像や動画はその隣に置く：ライブプレビューの下で各スライドを書き、スライドをドラッグして順序を決め、フルスクリーンでプレゼンするか、PDF や PowerPoint にエクスポートする。Omarchy テーマも反映される。
 
-![スライドを編集している Hype。左にスライドのサムネイル、プレビューの下にスライドの Markdown がある](images/guis-hype.webp)
+![左にスライドのサムネイル、プレビューの下にスライドの Markdown を表示してスライドを編集している Hype](images/guis-hype.webp)
 
-Hype は Omarchy メニュー（`Super + Space`）から起動する。内部で `?` を押すとすべてのホットキーが表示される。
+Hype は Omarchy メニュー（`Super + Space`）から起動する。中で `?` を押すとすべてのホットキーが見られる。
 
 ### Signed
 
-[Signed](https://github.com/omacom/signed) は Omarchy 独自の、PDF に署名して記入する方法だ。保存した署名、テキスト、今日の日付をページ上のどこにでも置き、署名済みコピーを元のファイルの横に保存する。方法については [PDF への記入](21-filling-out-pdfs.md) を参照のこと。
+[Signed](https://github.com/omacom/signed) は Omarchy 独自の、PDF に署名して記入する方法だ。保存した署名、テキスト、今日の日付をページ上の任意の場所に置き、元のファイルの隣に署名済みコピーを保存する。方法は [PDF への記入](21-filling-out-pdfs.md) を参照。
 
-![日付と署名を記入した賃貸契約書を表示している Signed](images/guis-signed.webp)
+![日付と署名が記入された賃貸契約書を表示している Signed](images/guis-signed.webp)
 
 Signed は Omarchy メニュー（`Super + Space`）から起動するか、ファイルマネージャーから PDF をこれで開く。
 
-## 画像、動画、音楽
+## 写真、動画、音楽
 
 ### Omaview
 
-[Omaview](https://github.com/omacom/omaview) は Omarchy 独自の画像ビューア兼メディアプレイヤーで、写真、動画、音楽を 1 つのウィンドウで扱う。写真を開くと矢印キーでそのフォルダの残りを順に進め、`N` と `P` はあらゆるものに対してそれを行い、`Ctrl + M` はフォルダ全体をグリッドとして表示する。HEIC、AVIF、JPEG XL の写真も表示し、長いものでは前回終了したところから再開する。
+[Omaview](https://github.com/omacom/omaview) は Omarchy 独自の画像ビューア兼メディアプレイヤーだ：写真、動画、音楽のための1つのウィンドウだ。写真を開くと矢印キーでそのフォルダの残りを移動でき、`N` と `P` は何でも同じことをし、`Ctrl + M` はフォルダ全体をグリッドで表示する。HEIC、AVIF、JPEG XL の写真も表示し、長いものでも前回中断した場所から再開する。
 
 ![写真のフォルダをサムネイルのグリッドとして表示している Omaview](images/guis-omaview.webp)
 
-`F` で全画面表示、`E` で写真を Omasnap で編集するか動画を Omacut でトリミングし、`Ctrl + P` で写真を印刷し、`Delete` でファイルを Trash へ移動する（`Ctrl + Z` で戻す）。内部で `?` を押すとすべてのホットキーが表示される。
+`F` でフルスクリーン、`E` で写真を Omasnap で編集するか動画を Omacut でトリミングし、`Ctrl + P` で写真を印刷し、`Delete` でファイルを Trash に移動する（`Ctrl + Z` で戻せる）。中で `?` を押すとすべてのホットキーが見られる。
 
-Omaview は Omarchy メニュー（`Super + Space`）から _Media Viewer_ として起動するか、ファイルマネージャーで写真、動画、曲をダブルクリックするだけで起動する。
+Omaview は Omarchy メニュー（`Super + Space`）から _Media Viewer_ として起動するか、ファイルマネージャーで写真、動画、曲をダブルクリックするだけでも開く。
 
 ### Omacut
 
-[Omacut](https://github.com/omacom-io/omacut) は Omarchy 独自の動画トリマーだ。クリップの最初と最後を切り落とすだけで済むなら、本格的な動画エディタを起動するよりずっとましだ。
+[Omacut](https://github.com/omacom-io/omacut) は Omarchy 独自の動画トリマーだ。クリップの最初と最後を切り取るだけでいいとき、本格的な動画エディタを起動するよりずっとましだ。
 
 Omacut は Omarchy メニュー（`Super + Space`）から起動する。
 
 ### Monologue
 
-[Monologue](https://github.com/omacom/monologue) は Omarchy 独自のウェブカムレコーダだ。カメラとマイクを一度選んだら、`Space` を押して録画し、もう一度押して同じテイクを一時停止したり再開したりする。常にカメラの最高解像度で録画し、ライブのマイクメーターがあるので、開始前にレベルを確認できる。
+[Monologue](https://github.com/omacom/monologue) は Omarchy 独自のウェブカメラレコーダーだ。カメラとマイクを一度選んだら、`Space` を押して録画し、もう一度押して同じテイクを一時停止したり再開したりする。カメラの最高解像度で常に録画し、ライブのマイクメーターがあるので、開始前にレベルを確認できる。
 
-テイクを停止すると内蔵エディタで直ちに開く。クリップをダブルクリックして分割し、ハンドルをドラッグして各部分をトリミングし、不要な部分を削除する。その後 MP4 として保存する。元の録画は破棄するまで保持されるので、いつでも戻って別の切り方をすることができる。
+テイクを止めると、内蔵エディタですぐに開く。クリップをダブルクリックして分割し、ハンドルをドラッグして各ピースをトリミングし、不要な部分を削除する。そして MP4 として保存する。元の録画は破棄するまで残されるので、いつでも戻って違った切り方ができる。
 
 Monologue は Omarchy メニュー（`Super + Space`）から起動する。
 
-### Pinta
-
-[Pinta](https://www.pinta-project.com/) は基本的な画像編集ツールで、切り抜き、リサイズ、その他の基本的な操作に最適だ。ただ Photoshop の代わりだと期待しないこと。でも Magic Wand とレイヤーはちゃんとある！
-
-Pinta は Omarchy メニュー（`Super + Space`）から起動する。
-
 ### Fantasi
 
-[Fantasi](https://github.com/omacom/fantasi) は、Omarchy の[ローカルモデル](32-ai.md#local-models)を使い、自分のマシン上で画像、動画クリップ、曲を作る。画像を説明すると目の前に現れるのを見守り、何を変更すべきかを言うことで変更する。
+[Fantasi](https://github.com/omacom/fantasi) は Omarchy の[ローカルモデル](32-ai.md#local-models)を使って、自分のマシン上で写真、動画クリップ、曲を作る。写真を説明すると目の前に現れるのを見られ、その後、何を変えるべきかを言って変更できる。
 
-![生成された画像を表示し、側面に過去の結果が並んでいる Fantasi](images/guis-fantasi.webp)
+![生成された画像と、側面に並ぶ過去の結果を表示している Fantasi](images/guis-fantasi.webp)
 
 Fantasi は Omarchy メニュー（`Super + Space`）から起動する。
 
 ### Flowtunes
 
-[Flowtunes](https://github.com/omacom/flowtunes) は、選んだジャンルの終わりのない音楽を再生し、それはローカル音楽モデルによって自分のマシン上で作られる。
+[Flowtunes](https://github.com/omacom/flowtunes) は、選んだジャンルの終わりのない音楽を再生する。自分のマシン上でローカル音楽モデルが作ったものだ。
 
-![波形と再生コントロールとともに lo-fi の曲を再生している Flowtunes](images/guis-flowtunes.webp)
+![lo-fi の曲を波形と再生コントロールとともに再生している Flowtunes](images/guis-flowtunes.webp)
 
 Flowtunes は Omarchy メニュー（`Super + Space`）から起動する。
 
@@ -154,26 +148,26 @@ Flowtunes は Omarchy メニュー（`Super + Space`）から起動する。
 
 ### LocalSend
 
-[LocalSend](https://localsend.org/) を使うと、同じネットワーク上でアプリを実行している他のデバイスにファイルを送信でき、Apple の AirDrop のようなものだ。ただしクロスプラットフォームなので、Windows、macOS、Android、iOS、そしてもちろん Linux との間でファイルを送受信できる。
+[LocalSend](https://localsend.org/) を使うと、同じネットワーク上でアプリを実行している他のデバイスにファイルを送れる。Apple の AirDrop のようなものだ。ただしクロスプラットフォームなので、Windows、macOS、Android、iOS、そしてもちろん Linux との間でファイルを送れる。
 
-Share メニューは `Super + Ctrl + S` で、または Omarchy メニューの _Trigger > Share_ で開ける。4 つの選択肢が表示される:
+共有メニューは `Super + Ctrl + S` で開くか、Omarchy メニューの _Trigger > Share_ から開く。4つの選択肢がある：
 
-- **Clipboard** はコピーしたものを何でもテキストファイルとして送信する。自分にメールを送らずにリンクやスニペットをスマートフォンに送るのに最適だ。
+- **Clipboard** はコピーしたものを何でもテキストファイルとして送る。自分にメールしなくてもリンクやスニペットを電話に送れるので素晴らしい。
 - **File** はファイルピッカーを開き、一度に複数選択できる。
-- **Folder** はディレクトリ全体を送信する。
-- **Receive** は LocalSend そのものを開き、別のデバイスから何かを送信してもらえるようにする。
+- **Folder** はディレクトリ全体を送る。
+- **Receive** は LocalSend 本体を開き、別のデバイスから何かを送ってもらえるようにする。
 
-ターミナルでも `omarchy share clipboard`、`omarchy share file [path]`、`omarchy share folder [path]` で同じことができる。パスを省略するとピッカーが表示される。
+ターミナルからも同じことが `omarchy share clipboard`、`omarchy share file [path]`、`omarchy share folder [path]` でできる。パスを省略するとピッカーが表示される。
 
-ファイルマネージャーから直接送信することもできる: Files で任意の選択範囲を右クリックし、LocalSend で共有する。
+ファイルマネージャーから直接送ることもできる：Files で選択項目を右クリックして LocalSend で共有する。
 
-Omarchy のファイアウォールはデフォルトで LocalSend のポート以外は閉じているので、これは新規インストールでもそのまま動作する。[セキュリティ](49-security.md) を参照のこと。
+Omarchy のファイアウォールは LocalSend のポートを除いてデフォルトで閉じられているので、新規インストールでもそのまま動作する。[セキュリティ](49-security.md) を参照。
 
 ### Signal
 
-[Signal](https://signal.org/) はエンドツーエンド暗号化メッセージングの先駆者であり、大手テック conglomerates のいずれかを経由したくない人にとっては素晴らしい通信の選択肢だ。
+[Signal](https://signal.org/) はエンドツーエンド暗号化メッセージングのパイオニアで、大手テックコングロマリットの一つを通したくない人にとって素晴らしいコミュニケーションの選択肢だ。
 
-Signal は `Super + Shift + G` で起動する。ベースインストールには含まれていないので、初めてそのキーを押すと、Omarchy がインストールを提案する（Omarchy メニューの _Install > Service_ の下にもある）。
+Signal は `Super + Shift + G` で起動する。ベースインストールには含まれていないので、初めてそれを押すと、Omarchy がインストールを提案する（Omarchy メニューの _Install > Service_ からも利用できる）。
 
 ## ユーティリティとゲーム
 
@@ -181,34 +175,35 @@ Signal は `Super + Shift + G` で起動する。ベースインストールに�
 
 [Omacalc](https://github.com/omacom-io/omacalc) は Omarchy 独自の電卓で、フローティングウィンドウで開く。
 
-Omacalc は `Super + Shift + Q` で起動する（キーボードに電卓キーがある場合はそれでもよい）。
+Omacalc は `Super + Shift + Q` で起動する（キーボードに電卓キーがあればそれでもいい）。
 
 ### Aether
 
-[Aether](https://github.com/bjarneo/aether) はテーマ作成アプリケーションで、背景画像から色を抽出し、完全で統一感のあるテーマに変えることができる。[自分でテーマを作る](43-making-your-own-theme.md)ための一番簡単な方法だ。
+[Aether](https://github.com/bjarneo/aether) はテーマ作成アプリで、背景画像から色を抽出して完全でまとまりのあるテーマに変えられる。[独自のテーマを作る](43-making-your-own-theme.md)一番簡単な方法だ。
 
 Aether は Omarchy メニュー（`Super + Space`）から起動する。
 
 ### Game Vibes
 
-Omarchy メニュー（`Super + Space`）にある Game Vibes は、Omarchy の小さなゲームが住む場所だ。どれもテーマに従う単一のウェブページだ:
+Game Vibes は Omarchy メニュー（`Super + Space`）にあり、Omarchy の小さなゲームたちが住む場所だ。各ゲームはテーマに追従する単一のウェブページだ：
 
-![Cards が選択され、右側に他のゲームが並んでいる Game Vibes ランチャー](images/guis-game-vibes.webp)
+![Cards が選択され、右に他のゲームが並ぶ Game Vibes ランチャー](images/guis-game-vibes.webp)
 
-- **Checkmate** は友人または内蔵の対戦相手と対戦する 3D チェスゲームだ。
+- **Checkmate** は友人や内蔵の対戦相手と対戦する 3D チェスゲームだ。
 - **Cards** は Klondike ソリティアだ。
-- **Death Wish** は、トゲと鋸でいっぱいの 10 部屋からなるピクセル単位で精密なプラットフォーマーだ。
-- **Neon Swarm** はアーケードシューティングだ。
+- **Death Wish** はトゲとノコギリでいっぱいの10部屋からなるピクセル単位で正確なプラットフォーマーだ。
+- **Neon Swarm** はアーケードシューターだ。
 
-Game Vibes は全画面で開く: `Super + F` でウィンドウになり、`Super + W` で閉じる。
+Game Vibes はフルスクリーンで開く：`Super + F` でウィンドウ化し、`Super + W` で閉じる。
 
 | キー | 機能 |
 | --- | --- |
 | 矢印キーと `Return` | ゲームを選ぶ |
-| ゲームのタイトル画面で `Esc`、または一時停止中に `Q` | 一覧に戻る |
-| 一覧で `N` | [エージェント](32-ai.md)で新しいゲームを始める |
-| ゲームの上で `V` | 横にエージェントチャットを開いてそのまま作業を続ける |
+| ゲームのタイトル画面で `Esc`、または一時停止中に `Q` | リストに戻る |
+| リストで `N` | [エージェント](32-ai.md) と新しいゲームを始める |
+| リストで `T` | ランチャーのテーマを切り替える：Cracktro、Synthwave、Arcade、Terminal |
+| ゲームで `V` | エージェントチャットを横に表示して開き、ライブで作業を続ける |
 
-エージェントで作ったゲームもここに表示される: エージェントパネルで _Make something cool > Game_ を選択して 1 つ説明するか、すでに Game Vibes にあるゲームの名前を挙げて作業を続ける。エージェントはそれを `~/Games/vibes` にコピーし、そこでは自由に変更でき、完成すると開く。そのコピーは `omarchy games vibes copy <game>` で自分で作ることもできる。
+エージェントと作ったゲームもここに表示される：エージェントパネルで _Make something cool > Game_ を選び、ゲームを説明するか、Game Vibes に既にあるゲームの名前を挙げて作業を続ける。エージェントはそれを `~/Games/vibes` にコピーし、そこでは自由に変更でき、完了したら開く。そのコピーは `omarchy games vibes copy <game>` で自分で作ることもできる。
 
-他の誰かが共有したゲームはテーマのようにインストールする: _Install > Gaming > Game Vibes_ を選択してその git アドレスを貼り付けるか、`omarchy games vibes install <git-repo-url>` を実行する。_Remove > Gaming_ で再び削除し、_Update > Game Vibes Games_ で新しいバージョンを取得する。ゲームは Omarchy に付属する three.js のコピーを使うので、接続なしでもプレイできる。
+誰かが共有したゲームはテーマのようにインストールする：_Install > Gaming > Game Vibes_ を選んでその git アドレスを貼り付けるか、`omarchy games vibes install <git-repo-url>` を実行する。_Remove > Gaming_ で再度取り除き、_Update > Game Vibes Games_ で新しいバージョンを取得する。ゲームは Omarchy に付属する three.js のコピーを使うので、接続なしでプレイできる。

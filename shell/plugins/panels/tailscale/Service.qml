@@ -36,6 +36,16 @@ Item {
   property var accounts: []
   property string selectedAccountId: ""
   property string selectedAccountLabel: ""
+  // Tailnets bridged by omarchy-tailscale-bridge: [{ tailnet, suffix, state }].
+  // Read while the panel is open, and pushed by the command when it changes one.
+  property var bridges: []
+  readonly property var connections: Model.connectionRows(accounts, bridges)
+  // The panel's machine list: this tailnet's machines, then each bridge's.
+  // Bridges stay connected while Tailscale itself is off, so their machines
+  // are listed either way.
+  readonly property var machines: (active ? peers : []).concat(Model.bridgePeers(bridges))
+  readonly property bool machinesShown: active || bridges.some(function(bridge) { return bridge.state === "Running" })
+  property string bridgePendingTailnet: ""
   property string switchingAccountId: ""
   property string renamingAccountId: ""
   property string settingExitNodeId: ""
@@ -62,7 +72,6 @@ Item {
   property bool _loginInProgress: false
   property bool _loginUrlOpened: false
   property bool _addingAccount: false
-  property bool _addAccountPrivate: false
   property string _preLoginAuthUrl: ""
   property double _lastAccountsRefreshMs: 0
   property string _switchOutput: ""
@@ -73,12 +82,16 @@ Item {
   property string _exitNodeError: ""
   property string _operatorOutput: ""
   property string _operatorError: ""
+  property string _addBridgeOutput: ""
+  property string _addBridgeError: ""
+  property bool _restartAddBridge: false
   // Change signatures for the big arrays. A 4k-machine tailnet makes every
   // status poll rebuild thousands of delegate rows if the arrays are
   // reassigned unconditionally, so only publish an array whose content
   // actually changed.
   property string _peersSig: "[]"
   property string _accountsSig: "[]"
+  property string _bridgesSig: "[]"
   property string _tailnetExitNodesSig: "[]"
   property string _exitNodesSig: "[]"
   property string _mullvadRegionsSig: "[]"
@@ -183,7 +196,9 @@ Item {
   }
 
   function canSendFiles(peer) {
-    if (!fileSharing || !running || !peer) return false
+    if (!peer) return false
+    // A bridged machine is sent to through its bridge, whatever this one does.
+    if (!peer.Bridge && (!fileSharing || !running)) return false
     return Model.isTaildropTarget(peer, selfUserId)
   }
 
@@ -241,6 +256,10 @@ Item {
       _lastAccountsRefreshMs = now
       accountsProcess.command = ["tailscale", "switch", "--list", "--json"]
       accountsProcess.running = true
+      launched = true
+    }
+    if (wantPanelDetails && !bridgesProcess.running) {
+      bridgesProcess.running = true
       launched = true
     }
     // Arm on the launch that needs watching and leave it alone after that.
@@ -399,7 +418,6 @@ Item {
     if (needsLogin) actionStatus = I18n.t("tailscale.startingLogin")
     else _desired = 1
     _addingAccount = false
-    _addAccountPrivate = false
     _loginInProgress = needsLogin
     _loginUrlOpened = false
     _preLoginAuthUrl = authUrl
@@ -424,12 +442,57 @@ Item {
     _loginError = ""
     actionStatus = I18n.t("tailscale.addingAccount")
     _addingAccount = true
-    _addAccountPrivate = accounts.length > 0 || accountsAccessDenied || running
     _loginInProgress = true
     _loginUrlOpened = false
     _preLoginAuthUrl = authUrl
     loginProcess.command = plan.command
     loginProcess.running = true
+  }
+
+  // Clicking again while a sign-in is still waiting starts it over: a sign-in
+  // that failed in the browser would otherwise hold the button for the ten
+  // minutes `tailscale up` waits.
+  function addBridge() {
+    if (!installed || bridgePendingTailnet !== "") return
+    if (addBridgeProcess.running) {
+      _restartAddBridge = true
+      addBridgeProcess.running = false
+      return
+    }
+    _addBridgeOutput = ""
+    _addBridgeError = ""
+    actionStatus = I18n.t("tailscale.addingBridge")
+    actionStatusTimer.restart()
+    addBridgeProcess.running = true
+  }
+
+  function bridgeFor(account) {
+    var tailnet = account ? String(account.tailnet || "") : ""
+    for (var i = 0; i < bridges.length; i++) {
+      if (bridges[i].tailnet === tailnet) return bridges[i]
+    }
+    return null
+  }
+
+  function parseBridges(raw) {
+    // A list cut short, by the watchdog say, keeps the bridges already shown.
+    var next
+    try { next = JSON.parse(String(raw || "").trim() || "[]") } catch (error) { return }
+    if (!Array.isArray(next)) return
+    var sig = JSON.stringify(next)
+    bridgePendingTailnet = ""
+    if (sig === _bridgesSig) return
+    _bridgesSig = sig
+    bridges = next
+  }
+
+  // The command runs on its own: adding waits on a browser sign-in, and
+  // pushes a refresh at each step, so the panel can close meanwhile.
+  function toggleBridge(account) {
+    var tailnet = account ? String(account.tailnet || "") : ""
+    if (!installed || tailnet === "" || bridgePendingTailnet !== "") return
+    bridgePendingTailnet = tailnet
+    Quickshell.execDetached(["omarchy-tailscale-bridge", bridgeFor(account) ? "remove" : "add", tailnet])
   }
 
   function switchAccount(id) {
@@ -510,7 +573,7 @@ Item {
       _loginInProgress = false
       actionStatus = ""
       loginTimeoutTimer.stop()
-      Util.execArgv(_addAccountPrivate ? ["omarchy-launch-browser", "--private", url] : ["omarchy-launch-browser", url])
+      Util.execArgv(["omarchy-launch-browser", url])
       if (_addingAccount) {
         _lastAccountsRefreshMs = 0
         delayedRefresh.restart()
@@ -572,6 +635,7 @@ Item {
       if (statusProcess.running) statusProcess.running = false
       if (mullvadExitNodesProcess.running) mullvadExitNodesProcess.running = false
       if (accountsProcess.running) accountsProcess.running = false
+      if (bridgesProcess.running) bridgesProcess.running = false
     }
   }
 
@@ -589,7 +653,7 @@ Item {
     onTriggered: {
       if (!root._loginInProgress || root._loginUrlOpened) return
       if (!root.openAuthUrlFrom(root.authUrl, true)) {
-        root._loginInProgress = false
+        if (!loginProcess.running) root._loginInProgress = false
         root.actionStatus = I18n.t("tailscale.loginLinkUnavailable")
       }
     }
@@ -654,6 +718,41 @@ Item {
   }
 
   Process {
+    id: bridgesProcess
+    running: false
+    command: ["omarchy-tailscale-bridge", "list", "--json"]
+    // Parse when the output is complete: onExited can arrive before it is.
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.parseBridges(text) }
+  }
+
+  Process {
+    id: addBridgeProcess
+    running: false
+    command: ["omarchy-tailscale-bridge", "add"]
+    stdout: StdioCollector { id: addBridgeStdout; waitForEnd: true; onStreamFinished: root._addBridgeOutput = text }
+    stderr: StdioCollector { id: addBridgeStderr; waitForEnd: true; onStreamFinished: root._addBridgeError = text }
+    onExited: function(exitCode) {
+      var stdout = String(addBridgeStdout.text || root._addBridgeOutput || "")
+      var stderr = String(addBridgeStderr.text || root._addBridgeError || "")
+      if (root._restartAddBridge) {
+        root._restartAddBridge = false
+        if (exitCode !== 0) {
+          root.addBridge()
+          return
+        }
+      }
+      if (exitCode !== 0) {
+        root.lastError = elideStatus(stderr || stdout || I18n.t("tailscale.commandFailed"))
+        root.actionStatus = root.lastError
+        actionStatusTimer.restart()
+      } else {
+        root.lastError = ""
+      }
+      delayedRefresh.restart()
+    }
+  }
+
+  Process {
     id: mullvadExitNodesProcess
     running: false
     command: []
@@ -698,8 +797,8 @@ Item {
       var wasAdding = root._addingAccount
       var combined = String(root._loginOutput || "") + "\n" + String(root._loginError || "")
       if (exitCode === 0) {
+        if (!wasAdding && root._loginInProgress && !root._loginUrlOpened) root.openAuthUrlFrom(combined, false)
         root._addingAccount = false
-        root._addAccountPrivate = false
         root._loginInProgress = false
         root._loginUrlOpened = false
         root._preLoginAuthUrl = ""
@@ -709,21 +808,20 @@ Item {
       } else if (wasAdding && exitCode === 126) {
         // A dismissed polkit dialog is a change of mind, not a failure.
         root._addingAccount = false
-        root._addAccountPrivate = false
         root._desired = -1
         root._loginInProgress = false
         root._loginUrlOpened = false
         root.actionStatus = ""
         return
       } else {
+        var wasLogin = root._loginInProgress
         var opened = root.openAuthUrlFrom(combined, !wasAdding)
         root._addingAccount = false
-        root._addAccountPrivate = false
         root._loginInProgress = false
         root._loginUrlOpened = false
         if (!opened) {
           root._desired = -1
-          root.lastError = elideStatus(combined) || (wasAdding ? I18n.t("tailscale.addAccountFailed") : I18n.t("tailscale.upFailed"))
+          root.lastError = elideStatus(combined) || (wasAdding ? I18n.t("tailscale.addAccountFailed") : (wasLogin ? I18n.t("tailscale.loginLinkUnavailable") : I18n.t("tailscale.upFailed")))
           root.actionStatus = root.lastError
           actionStatusTimer.restart()
         }

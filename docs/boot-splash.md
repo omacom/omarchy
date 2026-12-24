@@ -56,7 +56,7 @@ First-boot setup (`omarchy-provision-owner`) ends on its own last frame instead,
 
 ### Reveal
 
-After Enter, `omarchy-splashd` hides the password field and leaves the centered Omarchy wordmark on the theme's splash background. Once the shell's desktop and wallpaper (or the held opening frame of a login intro) are ready, the cover first fades out the logo (160 ms), pauses briefly on the splash background (40 ms), and then releases the held intro (`intro-play`) as the background fades out (280 ms). Bar widget registration pauses during the reveal so the fade stays smooth.
+After Enter, `omarchy-splashd` hides the password field and rolls the bars of the centered Omarchy wordmark over the theme's splash background, until the stop settles them. With autologin the stop waits for the login: `omarchy-splash-stop.service` leaves the splash up, and `etc/pam.d/omarchy-login` runs `default/splash/stop --login` once `pam_systemd` has the user's services up, just before Hyprland starts. The login screen's PAM service does the same for an autologin that failed, and `omarchy-splash-hold.service` as it ends, for a login that never came. The stop comes before the login on every other boot: without autologin, before first-boot setup, where nothing holds the picture (NVIDIA alone), or where either PAM file lacks the line. The wordmark is still from the stop on. Once the shell's desktop and wallpaper (or the held opening frame of a login intro) are ready, the cover first fades out the logo (160 ms), pauses briefly on the splash background (40 ms), and then releases the held intro (`intro-play`) as the background fades out (280 ms). Bar widget registration pauses during the reveal so the fade stays smooth.
 
 ### The picture
 

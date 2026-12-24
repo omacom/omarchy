@@ -18,6 +18,7 @@ local modules = {
   "omarchy-shell",
   "pip",
   "retroarch",
+  "scrcpy",
   "screenshot-selection",
   "steam",
   "system",

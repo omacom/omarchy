@@ -1,16 +1,22 @@
 #!/bin/bash
 
 # omarchy:summary=Save incoming Taildrop files and announce them
-# omarchy:args=[--once] [directory]
+# omarchy:args=[--once] [--bridge <tailnet>] [directory]
 # omarchy:examples=omarchy tailscale receive | omarchy tailscale receive --once ~/Desktop
 
 set -euo pipefail
 
 once=false
-if [[ ${1:-} == "--once" ]]; then
-  once=true
-  shift
-fi
+tailscale=(tailscale)
+bridge=""
+while [[ ${1:-} == --* ]]; do
+  case "$1" in
+  --once) once=true; shift ;;
+  # Files sent to a Tailscale bridge wait with its tailscaled, not the system one.
+  --bridge) bridge="$2"; tailscale+=(--socket="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tailscale-bridge-$bridge.sock"); shift 2 ;;
+  *) echo "Unknown option: $1" >&2; exit 1 ;;
+  esac
+done
 
 dir="${1:-${XDG_DOWNLOAD_DIR:-$HOME/Downloads}}"
 
@@ -18,7 +24,9 @@ dir="${1:-${XDG_DOWNLOAD_DIR:-$HOME/Downloads}}"
 # downloads directory: waiting for a delivery can take hours, and everything
 # else that shows up meanwhile is somebody else's file. Same filesystem, so
 # handing the finished file over is a rename.
-staging="$dir/.omarchy-taildrop"
+# Each bridge's receiver stages on its own, so no receiver hands over a file
+# another one is still writing.
+staging="$dir/.omarchy-taildrop${bridge:+-$bridge}"
 # Both ordinary downloads and clipboard transfers pass through here.
 mkdir -p -m 700 -- "$staging"
 chmod 700 -- "$staging"
@@ -131,7 +139,7 @@ deliver() {
 deliver
 
 while true; do
-  if ! tailscale file get --wait --conflict=rename "$staging"; then
+  if ! "${tailscale[@]}" file get --wait --conflict=rename "$staging"; then
     $once && exit 1
     sleep 10
     continue

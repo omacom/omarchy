@@ -258,3 +258,35 @@ mapfile -d '' -t args <"${notification_files[0]}"
 [[ ${args[12]} == "$(printf '%0500d' 0)…" ]] || fail "clipboard notification bounds long text"
 [[ ! -e $downloads/${sent_files[0]##*/} ]] || fail "receiver recognizes the sender's clipboard filename"
 pass "clipboard sender transfers the full text to the selected device"
+
+# When the tailscale CLI is missing from PATH, clipboard send fails cleanly
+# with the localized message instead of leaking bash's command-not-found error
+# or opening the device chooser.
+no_tailscale_bin="$WORKDIR/no-tailscale-bin"
+mkdir -p "$no_tailscale_bin"
+for cmd in bash cat mktemp rm; do
+  ln -s "$(command -v "$cmd")" "$no_tailscale_bin/$cmd"
+done
+cat >"$no_tailscale_bin/omarchy-notification-send" <<SH
+#!/bin/bash
+printf '%s\0' "\$@" >"$WORKDIR/missing-notification"
+SH
+cat >"$no_tailscale_bin/omarchy-menu-select" <<SH
+#!/bin/bash
+: >"$WORKDIR/missing-chooser.called"
+SH
+chmod +x "$no_tailscale_bin/omarchy-notification-send" "$no_tailscale_bin/omarchy-menu-select"
+
+missing_status=0
+printf 'hello' |
+  OMARCHY_PATH="$ROOT" HOME="$WORKDIR" PATH="$no_tailscale_bin:$ROOT/bin" \
+    "$ROOT/bin/omarchy-clipboard-send" text || missing_status=$?
+(( missing_status == 1 )) ||
+  fail "clipboard send exits 1 when tailscale CLI is missing" "exit=$missing_status"
+[[ ! -e $WORKDIR/missing-chooser.called ]] ||
+  fail "clipboard send skips the device chooser when tailscale CLI is missing"
+mapfile -d '' -t missing_args <"$WORKDIR/missing-notification"
+[[ ${missing_args[-2]} == "$(jq -r '."clipboard.sendFailed"' "$ROOT/default/i18n/en/cli.json")" &&
+  ${missing_args[-1]} == "$(jq -r '."tailscale.notInstalled"' "$ROOT/default/i18n/en/cli.json")" ]] ||
+  fail "clipboard send shows the clean missing-tailscale notification" "${missing_args[-1]}"
+pass "clipboard send refuses cleanly when the tailscale CLI is missing"
