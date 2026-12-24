@@ -67,27 +67,33 @@ stop_recording() {
     echo "The recorder has not stopped yet." >&2
     exit 1
   fi
+  # Take the clip before the pid is released: a new recording reuses
+  # dictate.wav while this one is still being transcribed.
+  local job=""
+  if [[ ${1:-} != "cancel" && -f $runtime/dictate.wav ]]; then
+    job=$(mktemp -d "$runtime/job.XXXXXX")
+    mv "$runtime/dictate.wav" "$job/dictate.wav"
+  fi
   rm -f "$runtime/record.pid"
   if [[ ${1:-} == "cancel" ]]; then
     rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"
     return 0
   fi
-  if [[ ! -f $runtime/dictate.wav ]]; then
+  if [[ -z $job ]]; then
     exit 0
   fi
+  trap "rm -rf -- $(printf '%q' "$job")" EXIT
   if [[ ! -f $model ]]; then
     echo "Whisper model is missing. Install it from Setup > Defaults > Dictation." >&2
     exit 1
   fi
-  whisper-cli -m "$model" -f "$runtime/dictate.wav" -nt -np -otxt >/dev/null
-  if [[ ! -s $runtime/dictate.wav.txt ]]; then
-    rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"
+  whisper-cli -m "$model" -f "$job/dictate.wav" -nt -np -otxt >/dev/null
+  if [[ ! -s $job/dictate.wav.txt ]]; then
     exit 0
   fi
   local text
-  text=$(tr '\n' ' ' < "$runtime/dictate.wav.txt")
+  text=$(tr '\n' ' ' < "$job/dictate.wav.txt")
   text=${text%" "}
-  rm -f "$runtime/dictate.wav" "$runtime/dictate.wav.txt"
   [[ -n $text ]] || exit 0
   wtype -- "$text"
 }
