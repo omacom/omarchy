@@ -23,7 +23,14 @@ sed -e "s|/sys/power/|$rtmp/sys/|g" \
 for command in omarchy-hw-aarch64-apple omarchy-hw-aarch64 omarchy-sleep-disabled omarchy-cmd-missing gum; do
   printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/$command"
 done
-printf '#!/bin/bash\necho limine\n' >"$rtmp/bin/omarchy-boot-backend"
+cat >"$rtmp/bin/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+if [[ $1 == --managed && ($FAIL_LOOKUP == always || ($FAIL_LOOKUP == after-resume && -s $DROP_IN)) ]]; then
+  exit 1
+fi
+echo limine
+if [[ $1 == --managed && $DUAL_BOOT == 1 ]]; then echo systemd-boot; fi
+SH
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
 printf '#!/bin/bash\necho "$*" >>"${SYSTEMCTL_LOG:-/dev/null}"\n' >"$rtmp/bin/systemctl"
 printf '#!/bin/bash\n[[ $1 == --show ]] && echo "$SWAP_FILE_PATH"\nexit 0\n' >"$rtmp/bin/swapon"
@@ -70,7 +77,7 @@ drop_in=$rtmp/limine-entry-tool.d/resume.conf
 
 # Fresh state; given a drop-in line, a machine hibernation was set up on before.
 machine() {
-  rm -rf "$rtmp/limine-entry-tool.d" "$rtmp/mkinitcpio.conf.d" "$rtmp/var-lib"
+  rm -rf "$rtmp/limine-entry-tool.d" "$rtmp/cmdline.d" "$rtmp/mkinitcpio.conf.d" "$rtmp/var-lib"
   : >"$rtmp/sys/image_size"
   printf 'freeze mem disk\n' >"$rtmp/sys/state"
   : >"$rtmp/swapfile"
@@ -169,6 +176,99 @@ SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "setup after the lookup r
 [[ $(tail -n1 "$rtmp/rebuilds") == "$uuid_line" ]] || fail "the retry rebuilds with the resume parameters" "$(<"$rtmp/rebuilds")"
 pass "a failed offset or device lookup warns non-fatally and leaves setup retryable"
 
+pending="$rtmp/var-lib/hibernation-resume-rebuild"
+hook="$rtmp/mkinitcpio.conf.d/omarchy_resume.conf"
+empty_offset='KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset="'
+mapper_line='KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset=4242"'
+
+machine "$empty_offset"
+if LOOKUP=fail SWAP_SOURCE="/dev/mapper/root[/@]" setup; then
+  fail "a failed offset lookup cannot complete a repair"
+fi
+[[ ! -s $rtmp/rebuilds && ! -e $pending && $(<"$drop_in") == "$empty_offset" ]] ||
+  fail "an unavailable offset leaves the original in place"
+if FAIL_LOOKUP=always SWAP_SOURCE="/dev/mapper/root[/@]" setup; then
+  fail "offset repair must stop when the write fails" "$(<"$rtmp/out")"
+fi
+[[ $(<"$drop_in") == "$empty_offset" && ! -s $rtmp/rebuilds && $(<"$rtmp/out") != *"already set up"* ]] ||
+  fail "a failed offset write leaves the group alone and does not rebuild"
+SWAP_SOURCE="/dev/mapper/root[/@]" setup || fail "retry offset repair" "$(<"$rtmp/out")"
+[[ $(<"$drop_in") == "$mapper_line" && $(<"$rtmp/rebuilds") == "$mapper_line" && ! -e $pending ]] ||
+  fail "the retry stores and builds the repaired offset once"
+pass "an offset write failure stops setup and can be retried"
+
+for option in "" --no-rebuild; do
+  machine
+  printf '[s2idle] deep\n' >"$rtmp/sys/mem_sleep"
+  if FAIL_LOOKUP=after-resume SWAP_SOURCE="/dev/mapper/root[/@]" setup --force $option; then
+    fail "RTC parameter failure must stop setup" "$(<"$rtmp/out")"
+  fi
+  [[ ! -e $hook && ! -s $rtmp/rebuilds && ! -e $rtmp/limine-entry-tool.d/rtc-alarm.conf ]] ||
+    fail "a failed RTC write leaves no resume hook or rebuild"
+  SWAP_SOURCE="/dev/mapper/root[/@]" setup --force $option || fail "retry RTC setup" "$(<"$rtmp/out")"
+  [[ -f $hook && ! -e $pending && $(<"$rtmp/limine-entry-tool.d/rtc-alarm.conf") == 'KERNEL_CMDLINE[default]+=" rtc_cmos.use_acpi_alarm=1"' ]] ||
+    fail "a retry writes the alarm and the hook"
+  if [[ -n $option ]]; then
+    [[ ! -s $rtmp/rebuilds ]] || fail "the caller owns the rebuild"
+  else
+    [[ $(<"$rtmp/rebuilds") == "$mapper_line" ]] || fail "only the successful retry rebuilds"
+  fi
+done
+rm -f "$rtmp/sys/mem_sleep"
+pass "an RTC write failure before the resume hook keeps setup retryable"
+
+machine "$empty_offset"
+mkdir -p "$rtmp/cmdline.d/resume.conf"
+if DUAL_BOOT=1 SWAP_SOURCE="/dev/mapper/root[/@]" setup --no-rebuild; then
+  fail "offset repair must fail if the second file cannot be published"
+fi
+[[ $(<"$drop_in") == "$empty_offset" && ! -s $rtmp/rebuilds ]] || fail "the first offset stays retryable"
+rmdir "$rtmp/cmdline.d/resume.conf"
+DUAL_BOOT=1 SWAP_SOURCE="/dev/mapper/root[/@]" setup --no-rebuild || fail "retry both offsets" "$(<"$rtmp/out")"
+[[ $(<"$drop_in") == "$mapper_line" && $(<"$rtmp/cmdline.d/resume.conf") == "resume=/dev/mapper/root resume_offset=4242" &&
+  ! -s $rtmp/rebuilds && ! -e $pending ]] || fail "the retry stores both repaired offsets"
+pass "a partial offset write rolls back before the next repair"
+
+machine
+printf '[s2idle] deep\n' >"$rtmp/sys/mem_sleep"
+mkdir -p "$rtmp/cmdline.d/rtc-alarm.conf"
+if DUAL_BOOT=1 SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild; then
+  fail "failure in the second loader must stop setup" "$(<"$rtmp/out")"
+fi
+[[ ! -e $rtmp/limine-entry-tool.d/rtc-alarm.conf && ! -e $hook && ! -e $pending ]] ||
+  fail "a partial alarm write cannot finish setup"
+rmdir "$rtmp/cmdline.d/rtc-alarm.conf"
+DUAL_BOOT=1 SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "retry the second loader" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/cmdline.d/rtc-alarm.conf") == "rtc_cmos.use_acpi_alarm=1" && -f $hook ]] ||
+  fail "a retry completes the second loader before installing the hook"
+machine
+mkdir -p "$rtmp/limine-entry-tool.d"
+printf '%s\n' 'KERNEL_CMDLINE[default]+=" rtc_cmos.use_acpi_alarm=0"' >"$rtmp/limine-entry-tool.d/rtc-alarm.conf"
+mkdir -p "$rtmp/cmdline.d"
+printf 'rtc_cmos.use_acpi_alarm=1\n' >"$rtmp/cmdline.d/rtc-alarm.conf"
+DUAL_BOOT=1 SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setup with custom alarm" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/limine-entry-tool.d/rtc-alarm.conf") == 'KERNEL_CMDLINE[default]+=" rtc_cmos.use_acpi_alarm=0"' ]] ||
+  fail "custom alarm parameters stay untouched"
+rm -f "$rtmp/sys/mem_sleep"
+pass "RTC retries finish both loaders and preserve custom parameters"
+
+for initial in fresh repair; do
+  if [[ $initial == fresh ]]; then
+    machine
+  else
+    machine "$empty_offset"
+  fi
+  if REBUILD_RESULT=skip SWAP_SOURCE="/dev/mapper/root[/@]" setup --force; then
+    fail "a failed build fails setup ($initial)" "$(<"$rtmp/out")"
+  fi
+  [[ -f $pending && -f $hook && $(<"$drop_in") == "$mapper_line" ]] || fail "the rebuild is still pending ($initial)"
+  : >"$rtmp/rebuilds"
+  SWAP_SOURCE="/dev/mapper/root[/@]" setup || fail "retry build ($initial)" "$(<"$rtmp/out")"
+  SWAP_SOURCE="/dev/mapper/root[/@]" setup || fail "rerun setup ($initial)" "$(<"$rtmp/out")"
+  [[ ! -e $pending && $(<"$rtmp/rebuilds") == "$mapper_line" ]] || fail "the next run rebuilds once ($initial)"
+done
+pass "a failed build stays pending even without a device rename"
+
 # A machine set up before: a rerun renames the device and rebuilds from the
 # renamed drop-in, once. An empty offset is filled in first.
 for line in 'KERNEL_CMDLINE[default]+=" resume=/dev/nvme1n1p2 resume_offset=4242"' \
@@ -178,6 +278,7 @@ for line in 'KERNEL_CMDLINE[default]+=" resume=/dev/nvme1n1p2 resume_offset=4242
   [[ $(<"$drop_in") == "$uuid_line" && $(tail -n1 "$rtmp/rebuilds") == "$uuid_line" ]] ||
     fail "a rerun renames '$line' and rebuilds the boot image from it" "$(<"$rtmp/rebuilds")"
   builds=$(wc -l <"$rtmp/rebuilds")
+  (( builds == 1 )) || fail "offset repair and device rename need only one rebuild"
   SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "a second rerun succeeds" "$(<"$rtmp/out")"
   (( $(wc -l <"$rtmp/rebuilds") == builds )) || fail "a second rerun leaves a renamed drop-in alone"
 done
