@@ -677,6 +677,15 @@ window("0xa", 21)
 hl.dispatch(m.move_to_monitor("DP-1"))
 check(on(world.windows["0xa"].workspace) == "DP-1", "the workspace moved")
 check(shows("DP-2") == 21, "the monitor it left shows one of its own, not the unplugged one'"'"'s " .. shows("DP-2"))
+
+-- With no room to renumber the next workspace, it stays a guest on DP-1.
+hl.dispatch(m.focus(1, "DP-1"))
+for id = 11, 20 do window("busy" .. id, id) end
+hl.dispatch(m.focus(1, "DP-2"))
+window("0xb", 21)
+hl.dispatch(m.move_to_monitor("DP-1"))
+check(on(21) == "DP-1", "the moved workspace stays on the full monitor")
+check(shows("DP-2") == 22, "the source takes its next free slot")
 ' || fail "a monitor left empty with another unplugged shows one of its own"
 pass "a monitor left empty with another unplugged shows one of its own"
 
