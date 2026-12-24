@@ -148,9 +148,9 @@ function discoveryRows(devices, expanded, selectedKey) {
     }
 
     var open = !!expanded[key] || members.some(function (row) { return rowKey(row) === selectedKey })
-    rows.push({ name: label, groupKey: key, groupCount: members.length, expanded: open })
+    if (open) members.sort(function (a, b) { return a.address.localeCompare(b.address) })
+    rows.push({ name: label, groupKey: key, groupCount: members.length, expanded: open, memberKeys: members.map(rowKey) })
     if (open) {
-      members.sort(function (a, b) { return a.address.localeCompare(b.address) })
       members.forEach(function (row) {
         row.showAddress = true
         rows.push(row)
@@ -160,17 +160,44 @@ function discoveryRows(devices, expanded, selectedKey) {
   return rows
 }
 
-// Rows keep their place while the pointer is on them. New ones go to the end,
-// except for the members of a group that was just opened.
-function heldOrder(shownKeys, rows) {
-  var keys = rows.map(function (row) { return rowKey(row.dev) })
-  var held = shownKeys.filter(function (key) { return keys.includes(key) })
-  rows.forEach(function (row, index) {
-    if (held.includes(keys[index])) return
-    var at = row.dev.showAddress ? held.indexOf(keys[index - 1]) + 1 : held.length
-    held.splice(at, 0, keys[index])
+// Keep display sections steady as well as keys. Actions still use the live section and index.
+function heldOrder(shown, rowsByKey) {
+  var remaining = new Map(rowsByKey)
+  var rows = []
+  function place(key, section) {
+    var row = remaining.get(key)
+    if (!row) return
+    remaining.delete(key)
+    rows.push(Object.assign({}, row, { displaySection: section }))
+  }
+
+  shown.forEach(function (previous) {
+    var dev = previous.dev
+    var key = rowKey(dev)
+    var section = previous.displaySection || previous.section
+    var row = remaining.get(key)
+    if (row) {
+      place(key, section)
+      // Opening a group reveals its members here, unlike an unsolicited scan arrival.
+      if (row.dev.expanded && !dev.expanded)
+        row.dev.memberKeys.forEach(function (member) { place(member, section) })
+    } else if (dev.groupKey) {
+      dev.memberKeys.forEach(function (member) { place(member, section) })
+    } else {
+      // A second device with the same name replaces a singleton with a group.
+      var group = remaining.get("group:" + deviceLabel(dev))
+      if (group && group.dev.memberKeys.includes(key)) place(group.dev.groupKey, section)
+    }
   })
-  return held
+  return rows.concat(Array.from(remaining.values()))
+}
+
+function cursorRow(connected, shown, key, delta) {
+  var rows = connected.map(function (dev, index) {
+    return { dev: dev, section: "connected", indexInSection: index }
+  }).concat(shown)
+  var index = rows.findIndex(function (row) { return rowKey(row.dev) === key }) + delta
+  return index < 0 ? { section: "header", indexInSection: 0 } : rows[index]
 }
 
 function rowKey(row) {
@@ -228,6 +255,7 @@ if (typeof module !== "undefined") {
     discoveryRows: discoveryRows,
     rowKey: rowKey,
     heldOrder: heldOrder,
+    cursorRow: cursorRow,
     cloneMap: cloneMap,
     pendingAction: pendingAction,
     withPendingAction: withPendingAction,
