@@ -33,9 +33,10 @@ fi
 fontconfig_file="$HOME/.config/fontconfig/fonts.conf"
 # A fresh install can save its preset before the package can activate the alias.
 # Wait for the package on any interactive choice or when replacing an override.
+# A disabled default loads nothing: the override then works on its own.
 if ! $headless || [[ -e $fontconfig_file || -L $fontconfig_file ]]; then
   settings=$(fc-conflist 2>/dev/null | sed -nE 's#^\+ (.*/50-omarchy\.conf):.*#\1#p' | head -n1)
-  if [[ -z $settings ]] || ! grep -Fq "<string>Omarchy Fixed Pitch</string>" "$settings"; then
+  if [[ -n $settings ]] && ! grep -Fq "<string>Omarchy Fixed Pitch</string>" "$settings"; then
     echo "Update omarchy-settings before setting a font: the installed fontconfig defaults predate this command." >&2
     exit 1
   fi
@@ -100,7 +101,9 @@ fi
 # and anything resolving "monospace" all read from here. This file is loaded
 # after the package-owned default, which replaces the generic with the
 # placeholder "Omarchy Fixed Pitch" followed by its own family; the alias
-# inserts the chosen family right where that placeholder sits.
+# inserts the chosen family right where that placeholder sits. The second alias
+# does the same at the generic itself, which survives when that default is
+# disabled.
 #
 # An alias rather than a prepend_first edit: /etc/fonts/conf.d/48-guessfamily.conf
 # appends the generic "monospace" to every pattern whose family name merely
@@ -116,6 +119,12 @@ cat >"$fontconfig_file" <<XML
 <fontconfig>
   <alias binding="strong">
     <family>Omarchy Fixed Pitch</family>
+    <prefer>
+      <family>$xml_font_name</family>
+    </prefer>
+  </alias>
+  <alias binding="strong">
+    <family>monospace</family>
     <prefer>
       <family>$xml_font_name</family>
     </prefer>

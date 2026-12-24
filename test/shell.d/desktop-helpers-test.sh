@@ -51,7 +51,8 @@ pass "omarchy-font-set escapes special characters and preserves symlinked config
 # Install can save its first font choice without the new settings or a session.
 mkdir -p "$tmp/headless-bin" "$tmp/headless-home/.config/ghostty" "$tmp/headless-home/.config/kitty"
 printf '#!/bin/bash\nprintf "%%s\\n" "Maple Mono NF CN" "Adwaita Mono"\n' >"$tmp/headless-bin/fc-list"
-printf '#!/bin/bash\nexit 0\n' >"$tmp/headless-bin/fc-conflist"
+sed '/<string>Omarchy Fixed Pitch<\/string>/d' "$ROOT/default/fontconfig/conf.avail/50-omarchy.conf" >"$tmp/50-omarchy.conf"
+printf '#!/bin/bash\necho "+ %s: stub"\n' "$tmp/50-omarchy.conf" >"$tmp/headless-bin/fc-conflist"
 for cmd in pkill omarchy-restart-shell omarchy-hook omarchy-notification-send; do
   printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$cmd" "$tmp/headless-session.log" >"$tmp/headless-bin/$cmd"
 done
@@ -89,6 +90,19 @@ named_family=$(FONTCONFIG_FILE="$tmp/fonts-order.conf" fc-pattern -c 'Liberation
 [[ $named_family == "Liberation Mono" ]] ||
   fail "an explicitly named family leads its monospace fallback" "$named_family"
 pass "an explicitly named family leads its monospace fallback"
+
+# With the package default disabled, fontconfig loads the override alone.
+printf '#!/bin/bash\nexit 0\n' >"$tmp/headless-bin/fc-conflist"
+HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-font-set" "Adwaita Mono" ||
+  fail "a font can be chosen while the package default is disabled"
+sed -i '/50-omarchy\.conf/d' "$tmp/fonts-order.conf"
+disabled_families=$(for pattern in monospace 'Liberation Mono,monospace'; do
+  FONTCONFIG_FILE="$tmp/fonts-order.conf" fc-pattern -c "$pattern" -f '%{family[0]}\n'
+done)
+[[ $disabled_families == $'Adwaita Mono\nLiberation Mono' ]] ||
+  fail "the chosen font holds while the package default is disabled" "$disabled_families"
+pass "the chosen font holds while the package default is disabled"
 
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
 # beside single-width ones, each once.

@@ -29,6 +29,12 @@ def upgrade(match):
     <prefer>
       <family>''' + match.group("font") + b'''</family>
     </prefer>
+  </alias>
+  <alias binding="strong">
+    <family>monospace</family>
+    <prefer>
+      <family>''' + match.group("font") + b'''</family>
+    </prefer>
   </alias>'''
 
 
@@ -37,9 +43,10 @@ updated = re.sub(rb"<!--.*?-->|" + legacy, upgrade, data, flags=re.DOTALL)
 if updated == data:
   raise SystemExit(0)
 
-# The alias only works once the installed default puts the placeholder in the
-# monospace chain. Until omarchy-settings ships it, rewriting would drop the
-# chosen family, so stay pending and leave the old rule in place.
+# The older default consumes the monospace generic without leaving a placeholder,
+# so neither alias would match and rewriting would drop the chosen family. Stay
+# pending until omarchy-settings ships the placeholder. Whether that default is
+# enabled does not matter: the monospace alias covers a disabled one.
 settings = Path("/usr/share/fontconfig/conf.avail/50-omarchy.conf")
 if not settings.is_file() or b"<string>Omarchy Fixed Pitch</string>" not in settings.read_bytes():
   print("Waiting for the omarchy-settings package that ships the Omarchy Fixed Pitch placeholder", file=sys.stderr)
