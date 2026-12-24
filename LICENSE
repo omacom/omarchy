@@ -18,3 +18,14 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---
+
+Third-party GPL-3.0-only notice
+
+The MIT License above covers Omarchy's original code. Files under
+install/helpers/chwd_profile_engine/ -- its Python modules, every ported
+profiles/**/profiles.toml file, and every ids/*.ids file -- are a port of
+CachyOS chwd (revision 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86) and are
+licensed under GPL-3.0-only. The full license text is in LICENSE-GPL-3.0;
+provenance, attribution, covered files and adaptations are in NOTICE.md.

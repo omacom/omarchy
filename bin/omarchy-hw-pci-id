@@ -1,0 +1,46 @@
+#!/bin/bash
+
+# omarchy:summary=Print the PCI device IDs of matching devices from cached sysfs.
+# omarchy:args=<vendor> <class-prefix>
+# omarchy:hidden=true
+
+# Read cached sysfs IDs rather than lspci, which reads PCI config space and
+# resumes runtime-suspended GPUs. Matching devices are printed in bus order as
+# four-digit lowercase device IDs (no 0x), one per line. Used by the ported
+# chwd Intel profile to keep chwd's lspci device-id selection semantics.
+
+(( $# == 2 )) || exit 2
+
+vendor_wanted=${1,,}
+class_prefix=${2,,}
+vendor_wanted=${vendor_wanted#0x}
+class_prefix=${class_prefix#0x}
+
+pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
+
+shopt -s nullglob
+
+found=1
+for device in "$pci_devices_path"/*; do
+  [[ -r $device/vendor && -r $device/device && -r $device/class ]] || continue
+
+  vendor=$(<"$device/vendor")
+  dev_id=$(<"$device/device")
+  class=$(<"$device/class")
+
+  vendor=${vendor,,}
+  vendor=${vendor#0x}
+  dev_id=${dev_id,,}
+  dev_id=${dev_id#0x}
+  class=${class,,}
+  class=${class#0x}
+
+  [[ $vendor == "$vendor_wanted" ]] || continue
+  [[ $class == "${class_prefix}"* ]] || continue
+  [[ $dev_id =~ ^[0-9a-f]{1,4}$ ]] || continue
+
+  printf '%04x\n' "$((16#$dev_id))"
+  found=0
+done
+
+exit $found

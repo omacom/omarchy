@@ -16,6 +16,14 @@ cat >"$tmp/bin/omarchy-hw-aarch64-qualcomm" <<'SH'
 #!/bin/bash
 exit 1
 SH
+cat >"$tmp/bin/omarchy-hw-x86" <<'SH'
+#!/bin/bash
+exit 1
+SH
+cat >"$tmp/bin/omarchy-hw-intel-vulkan-gpu" <<'SH'
+#!/bin/bash
+exit 1
+SH
 cat >"$tmp/bin/omarchy-hw-aarch64" <<'SH'
 #!/bin/bash
 [[ ${FAKE_ARCH:-aarch64} == "aarch64" ]]

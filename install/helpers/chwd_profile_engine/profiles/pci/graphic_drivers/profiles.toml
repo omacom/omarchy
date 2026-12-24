@@ -1,0 +1,519 @@
+# Ported from CachyOS chwd profiles/pci/graphic_drivers/profiles.toml at
+# revision 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86.
+#
+# Copyright (C) CachyOS contributors
+# Copyright (C) 2026 Chronara Group
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# This file is distributed under GPL-3.0-only; see LICENSE-GPL-3.0 at the
+# repository root and NOTICE.md / DESIGN-PORT.md.
+#
+# All chwd graphic_drivers profiles are ported: nvidia-open-dkms (+ .prime),
+# nvidia-dkms-580xx (+ .prime), nouveau, intel, amd, fallback, virtualbox,
+# vmware and qemu.
+#
+# Omarchy adaptations (each is also recorded in NOTICE.md and DESIGN-PORT.md):
+# - cachyos-drm-awaiter (CachyOS-only, no Arch package) is omitted everywhere.
+# - nouveau-fw (CachyOS-only) is mapped to Arch's linux-firmware-nvidia.
+# - nvidia-580xx-settings (CachyOS-only) is mapped to Arch's nvidia-settings.
+# - The linux-cachyos* kernel module conditional logic is mapped to Omarchy /
+#   Arch kernels: linux-omarchy -> linux-omarchy-nvidia-open or
+#   linux-omarchy-nvidia-580xx, linux-omarchy-eevdf and linux-omarchy-muqss ->
+#   their linux-omarchy-*-nvidia-open / linux-omarchy-*-nvidia-580xx prebuilt
+#   module packages, linux -> nvidia-open, linux-lts -> nvidia-open-lts, and
+#   nvidia-open-dkms / nvidia-580xx-dkms for any other installed kernel (DKMS
+#   stays when a kernel has no prebuilt module package, so reruns never queue a
+#   conflicting DKMS package on an Omarchy prebuilt-module kernel). Installed
+#   prebuilt module packages are also detected with omarchy-pkg-present and
+#   combined with the mapped packages for every supported kernel, so rerunning
+#   setup never queues a package that conflicts with the module package the
+#   machine already uses. DKMS is only queued when no installed or mapped
+#   prebuilt module exists, so a second unsupported kernel never replaces a
+#   signed linux-omarchy module package with unsigned DKMS. For 580xx, whose
+#   prebuilt packages exist only for the Omarchy kernels, DKMS is chosen when
+#   no module package is installed and any installed kernel (for example
+#   linux-lts) has no matching 580xx prebuilt package, matching Omarchy's
+#   earlier multi-kernel behavior. The engine evaluates target-root packages
+#   (omarchy-pkg-present) and kernels (OMARCHY_KERNEL_MODULES_DIR) when
+#   --pmroot/--pmconfig selects a target root.
+# - device_id_ranges is an Omarchy schema extension (inclusive hex ID ranges)
+#   used by nvidia-dkms-580xx (0x1340-0x1dff, matching Omarchy's
+#   omarchy-hw-nvidia-without-gsp generation) and nouveau (0x0020-0x133f) so
+#   real Maxwell/Pascal/Volta and Kepler/older cards that CachyOS's ID lists
+#   omit (for example 1ccc GTX 1050 Ti Mobile or 0fc1 GT 640) do not fall
+#   through to the Turing+ nvidia-open-dkms profile. The nouveau profile also
+#   matches display class 0380 so old non-VGA display controllers do not fall
+#   through either.
+# - Arch/Omarchy aarch64 repositories do not package nvidia-settings,
+#   nvidia-prime, xf86-video-vesa, open-vm-tools or xf86-input-vmmouse, so
+#   those packages are emitted only when omarchy-hw-x86 succeeds (the hooks
+#   see OMARCHY_PROFILE_NAME so inherited .prime profiles can add
+#   nvidia-prime without duplicating the parent conditional hook). The
+#   virtualbox profile is skipped on non-x86 by install/hardware/vm-gpu.sh.
+# - lspci device probes are replaced by Omarchy's cached-sysfs helpers
+#   omarchy-hw-pci, omarchy-hw-pci-id and omarchy-hw-pci-name.
+# - /var/lib/chwd/ids is replaced by $OMARCHY_PROFILE_IDS_DIR (and `grep -qw`
+#   keeps attribution-header text from matching a device ID); the `>...` device
+#   ID paths keep chwd's /var/lib/chwd/ids/... text and the engine remaps them.
+# - hook file paths carry the ${OMARCHY_PROFILE_ROOT:-} test seam; service
+#   enables use Omarchy's service queue when it is set.
+# - ml-kernel boot hooks write mkinitcpio drop-ins and use omarchy-boot-rebuild
+#   when running outside the installer/image queue (never raw mkinitcpio -P in
+#   normal use), preserving Omarchy's boot pipeline.
+# - chwd's NVIDIA pre_install kms removal is skipped when Omarchy's
+#   omarchy_hooks.conf exists, because that file already swaps kms for
+#   omarchy-kms while keeping iGPU early KMS; the chwd drop-in remains for
+#   non-Omarchy trees.
+# - The .prime nvidia-powerd enable is left to Omarchy's nvidia.sh gating
+#   (GSP + battery + NVDA0820) rather than enabling it unconditionally; the
+#   Turing NvBoost modprobe drop-in and switcheroo-control stay in the hook.
+# - NVIDIA profile removal cleans up Omarchy's generated early-KMS
+#   modprobe/mkinitcpio drop-ins (nvidia.conf or omarchy-nvidia.conf) only
+#   when their content is still the exact Omarchy-generated text, preserving
+#   any pre-existing user configuration; hook order matches chwd.
+# - chwd's base lib32-* filtering is extended to conditional packages as well
+#   so profiles stay installable when [multilib] is disabled.
+# - the qemu profile also matches display class 0380 because QEMU's
+#   virtio-gpu-pci (used by the ARM ISO boot launcher) exposes 0380 rather than
+#   0300; classes 0300 and 0380 are both display controllers.
+# - the Intel profile delegates VAAPI driver selection to Omarchy's existing
+#   cached-sysfs generation table (omarchy-hw-intel-vaapi-driver) instead of
+#   chwd's IDs/first-device list, and guards vulkan-intel behind
+#   omarchy-hw-intel-vulkan-gpu (Gen7+/Ivy Bridge+, including Ponte Vecchio on
+#   xe and excluding pre-Gen7 gma500/i915 hardware). This fixes CherryView/
+#   Braswell (22b0-22b3) to i965 libva-intel-driver, skips unused VAAPI
+#   packages on pre-GM45/Poulsbo/Atom E6xx/Ponte Vecchio, unions both VAAPI
+#   drivers on multi-Intel machines and keeps lib32-vulkan-intel only when
+#   multilib is configured. For iHD it deliberately installs Omarchy's
+#   current media runtime stack (libvpl + vpl-gpu-rt) rather than the
+#   unmaintained intel-media-sdk; intel-media-sdk.ids remains ported as
+#   provenance data but is not used to select packages.
+# - VirtualBox's VMSVGA display adapter presents VMware's 15ad:0405 PCI ID
+#   while systemd-detect-virt reports "oracle", so the virtualbox profile also
+#   accepts vendor 15AD (environment_types still requires oracle) and VMware
+#   guests keep matching vmware through the vmware environment type.
+
+[nvidia-open-dkms]
+desc = 'Open source NVIDIA drivers for Linux (Latest)'
+class_ids = "0300 0302 0380"
+vendor_ids = "10de"
+device_ids = "*"
+priority = 10
+driver_conflict_group = "nvidia"
+packages = 'nvidia-utils egl-wayland opencl-nvidia lib32-opencl-nvidia lib32-nvidia-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader'
+conditional_packages = """
+    if omarchy-hw-x86; then
+        echo "nvidia-settings"
+        case "$OMARCHY_PROFILE_NAME" in
+            *.prime) echo "nvidia-prime" ;;
+        esac
+    fi
+
+    modules=""
+    for pkg in linux-omarchy-nvidia-open linux-omarchy-eevdf-nvidia-open linux-omarchy-muqss-nvidia-open nvidia-open nvidia-open-lts; do
+        if omarchy-pkg-present "$pkg" 2>/dev/null; then
+            modules+=" $pkg"
+        fi
+    done
+
+    for pkgbase in "${OMARCHY_KERNEL_MODULES_DIR:-/usr/lib/modules}"/*/pkgbase; do
+        [ -f "$pkgbase" ] || continue
+        kernel="$(cat "$pkgbase")"
+        case "$kernel" in
+            linux-omarchy) module="linux-omarchy-nvidia-open" ;;
+            linux-omarchy-eevdf) module="linux-omarchy-eevdf-nvidia-open" ;;
+            linux-omarchy-muqss) module="linux-omarchy-muqss-nvidia-open" ;;
+            linux) module="nvidia-open" ;;
+            linux-lts) module="nvidia-open-lts" ;;
+            *) module="" ;;
+        esac
+        if [ -n "$module" ]; then
+            case " $modules " in
+                *" $module "*) ;;
+                *) modules+=" $module" ;;
+            esac
+        fi
+    done
+
+    # Fallback when a kernel has no prebuilt module package
+    if [ -z "$modules" ]; then
+        modules=" nvidia-open-dkms"
+    fi
+    echo "$modules"
+"""
+pre_install = """
+    mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d"
+    if [ ! -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/omarchy_hooks.conf" ]; then
+        cat <<'EOF' >"${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
+# This file is automatically generated by chwd. PLEASE DO NOT EDIT IT.
+HOOKS=(${HOOKS[@]/kms/})
+EOF
+    fi
+"""
+pre_remove = """
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
+"""
+post_remove = """
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
+    nvidia_modprobe='options nvidia_drm modeset=1'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_modprobe" ]; then
+            rm -f "$path"
+        fi
+    done
+    nvidia_initramfs='MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_initramfs" ]; then
+            rm -f "$path"
+        fi
+    done
+"""
+
+[nvidia-open-dkms.prime]
+desc = 'Open source NVIDIA drivers for Linux laptops (Latest)'
+priority = 11
+packages = 'nvidia-utils egl-wayland opencl-nvidia lib32-opencl-nvidia lib32-nvidia-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader switcheroo-control'
+chassis_types = "8 9 10 11 31"
+post_install = """
+    # nvidia-powerd is not supported by Turing GPUs; Omarchy's hardware/nvidia.sh
+    # owns nvidia-powerd gating (GSP + battery + NVDA0820), so only the Turing
+    # modprobe option and switcheroo-control remain in this hook.
+    mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d"
+    if omarchy-hw-pci-name 10de 03 | grep -q '^TU'; then
+        cat << 'EOF' >"${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/chwd-nvidia.conf"
+# This file is automatically generated by chwd. PLEASE DO NOT EDIT IT.
+options nvidia NVreg_DynamicPowerManagement=0x02
+EOF
+    fi
+    if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
+        printf '%s\n' switcheroo-control.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
+    else
+        systemctl enable switcheroo-control
+    fi
+"""
+post_remove = """
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/chwd-nvidia.conf"
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
+    nvidia_modprobe='options nvidia_drm modeset=1'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_modprobe" ]; then
+            rm -f "$path"
+        fi
+    done
+    nvidia_initramfs='MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_initramfs" ]; then
+            rm -f "$path"
+        fi
+    done
+"""
+
+[nvidia-dkms-580xx]
+desc = 'Closed source NVIDIA drivers for Linux (580xx)'
+class_ids = "0300 0302 0380"
+vendor_ids = "10de"
+priority = 12
+driver_conflict_group = "nvidia"
+packages = 'nvidia-580xx-utils opencl-nvidia-580xx lib32-opencl-nvidia-580xx lib32-nvidia-580xx-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader'
+device_ids = '>/var/lib/chwd/ids/nvidia-580.ids'
+device_id_ranges = "1340-1dff"
+conditional_packages = """
+    if omarchy-hw-x86; then
+        echo "nvidia-settings"
+        case "$OMARCHY_PROFILE_NAME" in
+            *.prime) echo "nvidia-prime" ;;
+        esac
+    fi
+
+    modules=""
+    have_dkms=0
+    installed_modules=""
+
+    for pkg in nvidia-580xx-dkms linux-omarchy-nvidia-580xx linux-omarchy-eevdf-nvidia-580xx linux-omarchy-muqss-nvidia-580xx; do
+        if omarchy-pkg-present "$pkg" 2>/dev/null; then
+            installed_modules+=" $pkg"
+            if [ "$pkg" = "nvidia-580xx-dkms" ]; then
+                have_dkms=1
+            fi
+        fi
+    done
+
+    # Preserve an installed DKMS 580xx package; it conflicts with the prebuilt
+    # module packages. Otherwise map every installed kernel: prebuilt 580xx
+    # packages exist only for the Omarchy kernel variants, so if any installed
+    # kernel (for example linux-lts) has no matching prebuilt package and no
+    # module package is installed yet, use DKMS to cover every kernel.
+    if [ "$have_dkms" = 0 ]; then
+        modules="$installed_modules"
+        kernel_count=0
+        unmapped_kernel=0
+        mapped_modules=""
+        for pkgbase in "${OMARCHY_KERNEL_MODULES_DIR:-/usr/lib/modules}"/*/pkgbase; do
+            [ -f "$pkgbase" ] || continue
+            kernel_count=$((kernel_count + 1))
+            kernel="$(cat "$pkgbase")"
+            case "$kernel" in
+                linux-omarchy) module="linux-omarchy-nvidia-580xx" ;;
+                linux-omarchy-eevdf) module="linux-omarchy-eevdf-nvidia-580xx" ;;
+                linux-omarchy-muqss) module="linux-omarchy-muqss-nvidia-580xx" ;;
+                *) module="" ;;
+            esac
+            if [ -n "$module" ]; then
+                case " $mapped_modules " in
+                    *" $module "*) ;;
+                    *) mapped_modules+=" $module" ;;
+                esac
+            else
+                unmapped_kernel=1
+            fi
+        done
+        if [ -n "$installed_modules" ]; then
+            # Keep installed signed prebuilt modules and add mapped prebuilt
+            # packages rather than replacing them with conflicting DKMS.
+            for module in $mapped_modules; do
+                case " $modules " in
+                    *" $module "*) ;;
+                    *) modules+=" $module" ;;
+                esac
+            done
+        elif [ "$kernel_count" -gt 0 ] && [ "$unmapped_kernel" = 0 ]; then
+            modules="$mapped_modules"
+        else
+            modules=" nvidia-580xx-dkms"
+        fi
+    else
+        modules="$installed_modules"
+    fi
+
+    echo "$modules"
+"""
+pre_install = """
+    mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d"
+    if [ ! -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/omarchy_hooks.conf" ]; then
+        cat <<'EOF' >"${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
+# This file is automatically generated by chwd. PLEASE DO NOT EDIT IT.
+HOOKS=(${HOOKS[@]/kms/})
+EOF
+    fi
+"""
+pre_remove = """
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
+"""
+post_remove = """
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
+    nvidia_modprobe='options nvidia_drm modeset=1'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_modprobe" ]; then
+            rm -f "$path"
+        fi
+    done
+    nvidia_initramfs='MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_initramfs" ]; then
+            rm -f "$path"
+        fi
+    done
+"""
+
+[nvidia-dkms-580xx.prime]
+desc = 'Closed source NVIDIA drivers for Linux laptops (580xx)'
+priority = 13
+packages = 'nvidia-580xx-utils opencl-nvidia-580xx lib32-opencl-nvidia-580xx lib32-nvidia-580xx-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader switcheroo-control'
+chassis_types = "8 9 10 11 31"
+post_install = """
+    if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
+        printf '%s\n' switcheroo-control.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
+    else
+        systemctl enable switcheroo-control
+    fi
+"""
+
+[nouveau]
+desc = "Open Nouveau driver for NVIDIA graphics cards (Only for old GPUs)"
+class_ids = "0300 0302 0380"
+vendor_ids = "10de"
+device_ids = '>/var/lib/chwd/ids/nouveau.ids'
+device_id_ranges = "0020-133f"
+priority = 18
+packages = 'mesa lib32-mesa linux-firmware-nvidia opencl-mesa lib32-opencl-mesa'
+conditional_packages = """
+# Install vulkan-nouveau only for Kepler GPUs (linux-firmware-nvidia is
+# already in the base package list on Arch/Omarchy; chwd's nouveau-fw maps to it)
+device_id="$(omarchy-hw-pci-id 10de 03 | head -n1)"
+if grep -qw "$device_id" "$OMARCHY_PROFILE_IDS_DIR/nvidia-470.ids" 2>/dev/null; then
+    echo "vulkan-nouveau"
+fi
+"""
+post_install = """
+# Force the use of Rusticl, otherwise it will be just a stub
+mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/profile.d" "${OMARCHY_PROFILE_ROOT:-}/etc/environment.d" "${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d"
+echo "export RUSTICL_ENABLE=nouveau" > "${OMARCHY_PROFILE_ROOT:-}/etc/profile.d/opencl.sh"
+mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/environment.d"
+echo "RUSTICL_ENABLE=nouveau" > "${OMARCHY_PROFILE_ROOT:-}/etc/environment.d/30-opencl.conf"
+
+# Performance improvement for Fermi GPUs
+device_id="$(omarchy-hw-pci-id 10de 03 | head -n1)"
+if grep -qw "$device_id" "$OMARCHY_PROFILE_IDS_DIR/nvidia-390.ids" 2>/dev/null; then
+    cat <<'EOF' >"${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/20-nouveau-nvboost.conf"
+# This file is automatically generated by chwd. PLEASE DO NOT EDIT IT.
+options nouveau config=NvBoost=2
+EOF
+fi
+"""
+post_remove = """
+rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/profile.d/opencl.sh"
+rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/environment.d/30-opencl.conf"
+
+device_id="$(omarchy-hw-pci-id 10de 03 | head -n1)"
+if grep -qw "$device_id" "$OMARCHY_PROFILE_IDS_DIR/nvidia-390.ids" 2>/dev/null; then
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/20-nouveau-nvboost.conf"
+fi
+"""
+
+[intel]
+desc = "Mesa open source driver for Intel"
+class_ids = "0300 0302 0380"
+vendor_ids = "8086"
+device_ids = "*"
+priority = 4
+packages = 'mesa lib32-mesa gst-plugin-va linux-firmware-intel'
+conditional_packages = """
+if ! omarchy-hw-pci --class 03 10de:*; then
+    echo "opencl-mesa lib32-opencl-mesa"
+fi
+
+if omarchy-hw-intel-vulkan-gpu; then
+    if grep -q '^\\[multilib\\]' "${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}" 2>/dev/null; then
+        echo "vulkan-intel lib32-vulkan-intel"
+    else
+        echo "vulkan-intel"
+    fi
+fi
+
+if drivers="$(omarchy-hw-intel-vaapi-driver 2>/dev/null)"; then
+    if printf '%s\\n' "$drivers" | grep -qx 'intel-media-driver'; then
+        echo "intel-media-driver libvpl vpl-gpu-rt"
+    fi
+    if printf '%s\\n' "$drivers" | grep -qx 'libva-intel-driver'; then
+        echo "libva-intel-driver"
+    fi
+fi
+"""
+post_install = """
+if ! omarchy-hw-pci --class 03 10de:*; then
+    # Force the use of Rusticl, otherwise it will be just a stub
+    mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/profile.d" "${OMARCHY_PROFILE_ROOT:-}/etc/environment.d"
+    echo "export RUSTICL_ENABLE=iris" > "${OMARCHY_PROFILE_ROOT:-}/etc/profile.d/opencl.sh"
+    mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/environment.d"
+    echo "RUSTICL_ENABLE=iris" > "${OMARCHY_PROFILE_ROOT:-}/etc/environment.d/30-opencl.conf"
+fi
+"""
+post_remove = """
+rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/profile.d/opencl.sh"
+rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/environment.d/30-opencl.conf"
+"""
+
+[amd]
+desc = "Mesa open source driver for AMD"
+class_ids = "0300 0302 0380"
+vendor_ids = "1002"
+device_ids = "*"
+priority = 4
+packages = 'mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon xf86-video-amdgpu gst-plugin-va linux-firmware-amdgpu'
+conditional_packages = """
+if ! omarchy-hw-pci --class 03 10de:*; then
+    echo "opencl-mesa lib32-opencl-mesa"
+fi
+"""
+
+[fallback]
+desc = 'Fallback profile'
+class_ids = "0300 0380 0302"
+vendor_ids = "*"
+device_ids = "*"
+priority = 3
+packages = 'mesa lib32-mesa vulkan-swrast lib32-vulkan-swrast'
+conditional_packages = """
+if omarchy-hw-x86; then
+    echo "xf86-video-vesa"
+fi
+"""
+
+[virtualbox]
+vendor_ids = "80EE 15AD"
+device_ids = "*"
+class_ids = "0300"
+desc = 'VirtualBox tools'
+priority = 5
+environment_types = "oracle"
+packages = 'virtualbox-guest-utils'
+post_install = """
+    if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
+        printf '%s\n' vboxservice.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
+    else
+        systemctl enable --now --no-block vboxservice.service
+    fi
+"""
+post_remove = """
+    systemctl disable --now vboxservice.service
+"""
+
+[vmware]
+vendor_ids = "15AD"
+device_ids = "*"
+class_ids = "0300"
+desc = 'X.org vmware video driver and open-vm-tools'
+priority = 5
+environment_types = "vmware"
+packages = 'vulkan-swrast lib32-vulkan-swrast'
+conditional_packages = """
+if omarchy-hw-x86; then
+    echo "open-vm-tools xf86-input-vmmouse"
+fi
+"""
+post_install = """
+    if omarchy-hw-x86; then
+        if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
+            printf '%s\n' vmtoolsd.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
+        else
+            systemctl enable --now --no-block vmtoolsd.service
+        fi
+    fi
+"""
+post_remove = """
+    systemctl disable --now vmtoolsd.service
+"""
+
+[qemu]
+vendor_ids = "1af4 1b36 1013 1234"
+device_ids = "*"
+class_ids = "0300 0380"
+desc = 'QEMU/KVM guest drivers'
+priority = 5
+environment_types = "kvm qemu"
+packages = 'spice-vdagent qemu-guest-agent vulkan-virtio lib32-vulkan-virtio gtkmm3'
+post_install = """
+    mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d"
+    cat <<EOF >"${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-qemu.conf"
+# This file is automatically generated by chwd. PLEASE DO NOT EDIT IT.
+MODULES+=(virtio virtio_blk virtio_pci virtio_net)
+EOF
+    if [ -n "${OMARCHY_IMAGE_BOOT_REBUILD:-}" ]; then
+        : >"$OMARCHY_IMAGE_BOOT_REBUILD"
+    elif [ -z "${OMARCHY_PKG_QUEUE_FILE:-}" ]; then
+        if command -v omarchy-boot-rebuild >/dev/null 2>&1; then
+            omarchy-boot-rebuild
+        elif command -v mkinitcpio >/dev/null 2>&1; then
+            mkinitcpio -P
+        fi
+    fi
+"""
+pre_remove = """
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-qemu.conf"
+"""

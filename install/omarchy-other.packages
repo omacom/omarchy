@@ -4,22 +4,67 @@
 # live in omarchy-other-aarch64.packages.
 
 # GPU drivers and hardware video acceleration
+# (covers the ported chwd graphic_drivers profiles: nvidia-open-dkms,
+# nvidia-dkms-580xx, nouveau, intel, amd, fallback, virtualbox, vmware, qemu)
+amdsmi
+egl-wayland
+gst-plugin-va
+gtkmm3
 intel-media-driver
+lib32-mesa
+lib32-opencl-mesa
+lib32-opencl-nvidia
+lib32-opencl-nvidia-580xx
+lib32-nvidia-580xx-utils
+lib32-nvidia-utils
+lib32-vulkan-icd-loader
+lib32-vulkan-intel
+lib32-vulkan-radeon
+lib32-vulkan-swrast
+lib32-vulkan-virtio
 libva-intel-driver
 libva-nvidia-driver
 libvpl
-vpl-gpu-rt
-vulkan-intel
-vulkan-radeon
-amdsmi
-rocminfo
-rocm-smi-lib
-linux-omarchy-nvidia-open
-nvidia-utils
+linux-firmware-amdgpu
+linux-firmware-broadcom
+linux-firmware-intel
+linux-firmware-nvidia
+linux-omarchy-eevdf-nvidia-580xx
+linux-omarchy-eevdf-nvidia-open
+linux-omarchy-muqss-nvidia-580xx
+linux-omarchy-muqss-nvidia-open
 linux-omarchy-nvidia-580xx
+linux-omarchy-nvidia-open
+mesa
 nvidia-580xx-dkms
 nvidia-580xx-utils
 nvidia-container-toolkit
+nvidia-open
+nvidia-open-dkms
+nvidia-open-lts
+nvidia-prime
+nvidia-settings
+nvidia-utils
+open-vm-tools
+opencl-mesa
+opencl-nvidia
+opencl-nvidia-580xx
+qemu-guest-agent
+rocminfo
+rocm-smi-lib
+spice-vdagent
+switcheroo-control
+virtualbox-guest-utils
+vpl-gpu-rt
+vulkan-icd-loader
+vulkan-intel
+vulkan-nouveau
+vulkan-radeon
+vulkan-swrast
+vulkan-virtio
+xf86-input-vmmouse
+xf86-video-amdgpu
+xf86-video-vesa
 
 # Intel power, thermal, audio DSP, and MIPI camera
 intel-lpmd
@@ -40,6 +85,14 @@ v4l2-relayd
 # Wireless
 ath12k-board-fallback
 broadcom-wl-dkms
+
+# Fingerprint readers and sensors (ported chwd profiles available via CLI)
+fprintd
+iio-sensor-proxy
+
+# Handhelds (ported chwd profiles available via CLI)
+fwupd
+inputplumber
 
 # Apple Intel Macs (T2, FaceTime HD, SPI keyboard)
 apple-bcm-firmware-fetcher
