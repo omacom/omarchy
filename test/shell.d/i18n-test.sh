@@ -170,11 +170,12 @@ const daMerged = MenuModel.mergeMenuSources(MenuModel.applyTranslations(menuItem
 for (const route of ['reboot', 'shutdown', 'logout', 'hibernate', 'lock', 'clock', 'danish', 'setup', 'settings', 'power-menu', 'language'])
   assertEqual(MenuModel.resolveRoute(daMerged.items, daMerged.itemOrder, route), MenuModel.resolveRoute(enMerged.items, enMerged.itemOrder, route), `route "${route}" resolves the same in Danish as in English`)
 assert(MenuModel.nameSearchText(daMerged.items.setup).includes('setup'), 'English labels remain searchable in Danish')
-const titled = { id: 'dock.position', kind: 'menu', parent: 'dock', label: 'Position', title: 'Dockplacering' }
+const titled = { id: 'dock.position', kind: 'menu', parent: 'dock', label: 'Position', title: 'Dockside' }
 const titledItems = { dock: { id: 'dock', kind: 'menu', parent: 'root', label: 'Dock' }, 'dock.position': titled }
 const titledTop = { id: 'dock.position.top', kind: 'action', parent: 'dock.position', label: 'Top' }
-assert(MenuModel.matchesQuery(titledItems, titled, 'dockplacering', true), 'a submenu is found by its title')
-assert(MenuModel.matchesQuery(titledItems, titledTop, 'dockplacering top', true), 'a row is found by the title of the submenu it is in')
+assert(!MenuModel.matchesQuery(titledItems, titled, 'dock', true), 'a parent name alone does not match a compound title')
+assert(MenuModel.matchesQuery(titledItems, titled, titled.title, true), 'a submenu is found by its title')
+assert(MenuModel.matchesQuery(titledItems, titledTop, titled.title + ' top', true), 'a row is found by the title of the submenu it is in')
 assert(!MenuModel.matchesQuery({ remove: { id: 'remove', parent: 'root', label: 'Remove' } }, { id: 'remove.ai', parent: 'remove', label: 'AI', title: 'Remove' }, 'remove', true), 'a title repeating a parent does not match')
 assert(!MenuModel.matchesQuery(titledItems, { ...titled, title: 'Dock Position' }, 'dock', true), 'a parent named in a title does not match its submenu')
 

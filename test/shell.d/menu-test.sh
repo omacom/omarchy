@@ -276,6 +276,7 @@ assertDeepEqual(
   pathJumps,
   'menu search jumps to a row by any part of its path'
 )
+assert(rankScore('install.ai.cli.cursor', 'install cursor') < rankScore('install.editor.cursor', 'install cursor'), 'the exact label outranks a shallower match on the id alone')
 assert(!pathResults('gaming').includes('install.gaming.steam'), 'menu search needs a term of the row itself, not only its path')
 assert(!pathResults('install missing').length, 'menu search rejects terms found in neither the row nor its path')
 

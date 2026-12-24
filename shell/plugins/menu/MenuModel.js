@@ -380,27 +380,6 @@ function nameSearchText(entry) {
   return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
 }
 
-// A submenu's title can say more than its row, and in a translation may be the
-// only full name it has ("Dockplacering" over Position). Words its parents
-// already say are theirs, not its own: "dock" is no match for Dock Position,
-// nor "remove" for the Remove over Remove > AI.
-function menuSearchText(items, entry) {
-  var text = nameSearchText(entry)
-  if (!entry || !entry.title) return text
-
-  var parentLabels = []
-  var current = item(items, entry.parent)
-  var guard = 0
-  while (current && current.id !== "root" && guard < 32) {
-    parentLabels.push(current.label)
-    current = item(items, current.parent)
-    guard += 1
-  }
-
-  var words = searchTerms(entry.title).filter(function(word) { return !termPrefixesWord(word, parentLabels.join(" ")) })
-  return text + " " + words.join(" ")
-}
-
 function termInSearchWords(term, text) {
   var words = String(text || "").toLowerCase().split(/\s+/)
   for (var i = 0; i < words.length; i++) {
@@ -438,7 +417,7 @@ function ancestorSearchText(items, entry) {
   var guard = 0
 
   while (current && current.id !== "root" && guard < 32) {
-    names.push(menuSearchText(items, current))
+    names.push(nameSearchText(current), current.title || "")
     current = item(items, current.parent)
     guard += 1
   }
@@ -453,7 +432,8 @@ function matchesQuery(items, entry, query, visible, activeMenu) {
   if (!entry || entry.id === "root") return false
   if (!visible) return false
 
-  var nameText = menuSearchText(items, entry)
+  var nameText = nameSearchText(entry)
+  var title = String(entry.title || "").toLowerCase()
   var descriptionText = String(entry.description || "").toLowerCase()
   var terms = searchTerms(query)
   var ancestorText = null
@@ -461,13 +441,17 @@ function matchesQuery(items, entry, query, visible, activeMenu) {
   var pathTerms = 0
 
   for (var i = 0; i < terms.length; i++) {
-    if (nameText.indexOf(terms[i]) >= 0 || termInSearchWords(terms[i], descriptionText)) {
+    // A title like Dockplacering names the row, but typing just Dock names
+    // its parent, even when the translation joins the two words.
+    var term = terms[i]
+    if (nameText.indexOf(term) >= 0 || termInSearchWords(term, descriptionText)
+        || (title.indexOf(term) >= 0 && !termPrefixesWord(term, pathFor(items, entry.parent)))) {
       ownTerms += 1
       continue
     }
     if (terms.length === 1) return false
     if (ancestorText === null) ancestorText = ancestorSearchText(items, entry)
-    if (!termPrefixesWord(terms[i], ancestorText)) return false
+    if (!termPrefixesWord(term, ancestorText)) return false
     pathTerms += 1
   }
 
@@ -506,7 +490,8 @@ function pathScore(items, entry, query) {
 function searchScore(items, entry, query) {
   var needle = String(query || "").toLowerCase().trim()
   var label = entry.label.toLowerCase()
-  var nameText = menuSearchText(items, entry)
+  var nameText = nameSearchText(entry)
+  var title = String(entry.title || "").toLowerCase()
   var descriptionText = String(entry.description || "").toLowerCase()
   var byPath = pathScore(items, entry, query)
   var score = 80
@@ -523,7 +508,7 @@ function searchScore(items, entry, query) {
   else if (entry.kind === "app" && termPrefixesWord(needle, label)) score = 12
   else if (byPath === 20) score = byPath
   else if (label.indexOf(needle) >= 0) score = 30
-  else if (nameText.indexOf(needle) >= 0) score = 40
+  else if (nameText.indexOf(needle) >= 0 || title.indexOf(needle) >= 0) score = 40
   else if (byPath === 50) score = byPath
   else if (descriptionTextMatches(needle, descriptionText)) score = 60
 
