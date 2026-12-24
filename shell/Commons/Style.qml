@@ -569,10 +569,12 @@ QtObject {
   property FileView omarchyFontconfigFile: FileView {
     path: Quickshell.env("HOME") + "/.config/fontconfig/conf.d/50-omarchy-monospace.conf"
     watchChanges: true
+    preload: false
     printErrors: false
-    onFileChanged: root.resolveFontFamily()
-    onLoaded: root.resolveFontFamily()
-    onLoadFailed: root.resolveFontFamily()
+    onFileChanged: {
+      reload()
+      root.resolveFontFamily()
+    }
   }
 
   // Re-poll Hyprland a beat after either input file changes. Hyprland's
