@@ -1925,6 +1925,7 @@ for command in (
   "chrt -f 50 rm -rf scratch",
   "btrfs subvolume delete /mnt/subvol",
   "btrfs subvol delete -c /mnt/subvol",
+  "btrfs --log quiet sub del /mnt/subvol",
 ):
   assert destructive.classify(command), command
 

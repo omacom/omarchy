@@ -278,19 +278,18 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
       targets = _operands(args)
     return None if help_only else Action(kind, targets, more=more)
   if name == "btrfs":
-    btrfs_args = list(args)
-    while btrfs_args and btrfs_args[0].startswith("-"):
-      opt = btrfs_args[0]
-      if opt in {"-h", "--help", "--version"}:
+    while args and args[0].startswith("-"):
+      if args[0] in {"-h", "--help", "--version"}:
         return None
-      btrfs_args = btrfs_args[2:] if opt == "--format" else btrfs_args[1:]
-    if len(btrfs_args) >= 2 and btrfs_args[0] in {"subvolume", "subvol"} and btrfs_args[1] in {"delete", "del"}:
-      sub_args = btrfs_args[2:]
-      options = sub_args[:sub_args.index("--")] if "--" in sub_args else sub_args
+      args = args[2:] if args[0] in {"--format", "--log"} else args[1:]
+    # btrfs accepts abbreviated subcommands, such as "btrfs sub del".
+    if len(args) >= 2 and "subvolume".startswith(args[0]) and "delete".startswith(args[1]):
+      args = args[2:]
+      options = args[:args.index("--")] if "--" in args else args
       if {"-h", "--help"}.intersection(options):
         return None
       more = "--recursive" in options or _short_option(options, "R")
-      targets = _operands(sub_args, "cCRv", frozenset({"--commit-after", "--commit-each", "--recursive", "--verbose"}))
+      targets = _operands(args, "cCRv", frozenset({"--commit-after", "--commit-each", "--recursive", "--verbose"}))
       return Action("delete", targets, more=more)
   if name in {"mkfs", "mkswap"} or name.startswith("mkfs."):
     return None if help_only else Action("format", _operands(args))
