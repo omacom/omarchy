@@ -49,6 +49,8 @@ function snapshot(n, key, urgencyEnum) {
     // omarchy-notification-send --sticky: news you'd come back for, like an
     // agent ready, waits like a critical one without its alarm.
     sticky: hints["omarchy-sticky"] === true || hints["omarchy-sticky"] === 1,
+    // omarchy-notification-send --progress: 0 to 100, -1 for a card without a bar.
+    progress: progressOf(hints),
     app: raw.app,
     // Else the desktop-entry hint, which names the app's .desktop file and so,
     // usually, its icon. normalise() drops it when it is a path (Chrome's).
@@ -69,8 +71,19 @@ function snapshot(n, key, urgencyEnum) {
   })
 }
 
+function progressOf(hints) {
+  var value = hints ? hints["omarchy-progress"] : undefined
+  return typeof value === "number" && value >= 0 && value <= 100 ? Math.round(value) : -1
+}
+
+// A progress step meant for a card already up. Arriving as a new notification,
+// that card was closed, and the step must not bring it back.
+function isOrphanedProgress(hints, knownKey) {
+  return !knownKey && progressOf(hints) >= 0 && hints["omarchy-progress-update"] === true
+}
+
 // The fields an in-place update (replaces_id) must write through to the row.
-var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
+var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "progress", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
              "bodyLine", "source", "groupKey", "image", "urgency",
              "expireTimeout", "duration", "ts",
              "code", "codes", "link"]
@@ -108,7 +121,7 @@ var RESTORE_GRACE = 20000
 // from the first row it sees and silently drops keys that row lacked, so every
 // row goes through normalise() and carries every field.
 var SHAPE = {
-  key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, app: "", appIcon: "", summary: "", body: "", plainBody: false,
+  key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, progress: -1, app: "", appIcon: "", summary: "", body: "", plainBody: false,
   bodyRich: "", bodyLine: "", rawBody: "", source: "", groupKey: "", image: "",
   code: "", codes: "", link: "",
   urgency: 1, expireTimeout: 0, duration: 0, ts: 0,
