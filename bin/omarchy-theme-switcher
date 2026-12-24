@@ -1,13 +1,14 @@
 #!/bin/bash
 
 # omarchy:summary=Open the Omarchy theme switcher
-# omarchy:args=[--print-rows] [--select-only] [--only <theme>]...
+# omarchy:args=[--print-rows] [--select-only] [--selected <theme>] [--only <theme>]...
 
 set -euo pipefail
 
 print_rows=false
 select_only=false
 allowed_themes=()
+requested_theme=""
 while (( $# > 0 )); do
   case "$1" in
     --print-rows)
@@ -15,6 +16,14 @@ while (( $# > 0 )); do
       ;;
     --select-only)
       select_only=true
+      ;;
+    --selected)
+      if (( $# < 2 )) || [[ -z $2 ]]; then
+        echo "--selected requires a theme name" >&2
+        exit 2
+      fi
+      requested_theme="$2"
+      shift
       ;;
     --only)
       if (( $# < 2 )) || [[ -z $2 ]]; then
@@ -33,6 +42,7 @@ while (( $# > 0 )); do
 done
 
 current_theme=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null || true)
+preferred_theme=${requested_theme:-$current_theme}
 options=()
 selected_value=""
 
@@ -53,7 +63,7 @@ while IFS= read -r theme_name; do
   option=$'\t'"$label"$'\t\tomarchy-value:'"$theme_name"
   options+=("$option")
 
-  if [[ $theme_name == "$current_theme" ]]; then
+  if [[ $theme_name == "$preferred_theme" ]]; then
     selected_value="$theme_name"
   fi
 done < <(omarchy-theme-list --folders)

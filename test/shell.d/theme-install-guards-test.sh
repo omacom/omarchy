@@ -329,6 +329,16 @@ grep -Fq 'omarchy-value:walk handmade theme' "$test_tmp/filtered-menu-calls" || 
 ! grep -Fq 'omarchy-value:tokyo-night' "$test_tmp/filtered-menu-calls" || fail "themes outside the caller rows are not offered"
 pass "the theme selector restricts legacy requests to the caller's themes"
 
+mkdir -p "$selector_home/.local/state/omarchy/current"
+printf 'tokyo-night\n' >"$selector_home/.local/state/omarchy/current/theme.name"
+HOME="$selector_home" OMARCHY_PATH="$selector_root" PATH="$selector_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_MENU_CALLS="$test_tmp/preselected-menu-calls" OMARCHY_TEST_THEME_CALLS="$test_tmp/preselected-theme-calls" \
+  bash "$ROOT/bin/omarchy-theme-switcher" --select-only --selected 'walk handmade theme' >/dev/null ||
+  fail "a legacy caller can preselect a different theme"
+grep -Fq -- '--selected walk handmade theme' "$test_tmp/preselected-menu-calls" ||
+  fail "the caller's selected theme takes precedence over the active theme"
+pass "the theme selector honors an explicit legacy selection"
+
 empty_selector_home="$test_tmp/empty-selector-home"
 empty_selector_root="$test_tmp/empty-selector-root"
 mkdir -p "$empty_selector_root/themes"

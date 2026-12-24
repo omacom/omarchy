@@ -257,20 +257,20 @@ assert(!legacyThemeContext.openedLegacyCarousel, 'legacy theme picker payloads n
 const legacyDeleteContext = {
   requests: [],
   openedImagePicker: false,
-  openLegacyThemeSelector(selectionFile, doneFile, rows) {
-    legacyDeleteContext.requests.push([selectionFile, doneFile, rows])
+  openLegacyThemeSelector(selectionFile, doneFile, rows, selected) {
+    legacyDeleteContext.requests.push([selectionFile, doneFile, rows, selected])
   },
   openSelector() { legacyDeleteContext.openedImagePicker = true }
 }
 require('vm').runInNewContext(openFn, legacyDeleteContext)
 legacyDeleteContext.open(JSON.stringify({
-  imageRows: '/c/p/fjord.jpg', themeDelete: 'true',
+  imageRows: '/c/p/fjord.jpg', selectedImage: '/c/p/fjord.jpg', themeDelete: 'true',
   selectionFile: '/tmp/theme-selection', doneFile: '/tmp/theme-done'
 }))
-assertDeepEqual(legacyDeleteContext.requests, [['/tmp/theme-selection', '/tmp/theme-done', '/c/p/fjord.jpg']], 'legacy theme-delete payloads preserve their selection handshake and image rows')
+assertDeepEqual(legacyDeleteContext.requests, [['/tmp/theme-selection', '/tmp/theme-done', '/c/p/fjord.jpg', '/c/p/fjord.jpg']], 'legacy theme-delete payloads preserve their selected image and handshake')
 assert(!legacyDeleteContext.openedImagePicker, 'legacy theme-delete payloads never open the image carousel')
 
-const openLegacyThemeSelectorFn = imagePickerQml.match(/function openLegacyThemeSelector\(nextSelectionFile, nextDoneFile, nextRows\) \{[\s\S]*?\n  \}/)[0]
+const openLegacyThemeSelectorFn = imagePickerQml.match(/function openLegacyThemeSelector\([^)]*\) \{[\s\S]*?\n  \}/)[0]
 const legacyOpenContext = {
   ImagePickerModel: picker,
   requestSerial: 4,
@@ -289,12 +289,12 @@ const legacyOpenContext = {
 }
 legacyOpenContext.root = { omarchyPath: '/omarchy' }
 require('vm').runInNewContext(openLegacyThemeSelectorFn, legacyOpenContext)
-legacyOpenContext.openLegacyThemeSelector('/tmp/theme-selection', '/tmp/theme-done', '/c/p/tokyo_night.2.png\t/cache/preview.jpg')
+legacyOpenContext.openLegacyThemeSelector('/tmp/theme-selection', '/tmp/theme-done', '/c/p/tokyo_night.2.png\t/cache/preview.jpg\n/c/p/fjord.jpg\t/cache/fjord.jpg', '/c/p/fjord.jpg')
 assertEqual(legacyOpenContext.selectionFile, '/tmp/theme-selection', 'legacy theme selector retains the caller selection file')
 assertEqual(legacyOpenContext.doneFile, '/tmp/theme-done', 'legacy theme selector retains the caller completion file')
 assert(legacyOpenContext.requestActive && legacyOpenContext.legacyThemeSelectorProc.running, 'legacy theme selector waits for a selection or cancellation')
 assertEqual(legacyOpenContext.legacyThemeSelectorProc.requestSerial, 5, 'legacy selection is tied to the active request')
-assertDeepEqual(Array.from(legacyOpenContext.legacyThemeSelectorProc.command), ['/omarchy/bin/omarchy-theme-switcher', '--select-only', '--only', 'tokyo_night.2'], 'the redirected selector offers only themes represented by the caller rows')
+assertDeepEqual(Array.from(legacyOpenContext.legacyThemeSelectorProc.command), ['/omarchy/bin/omarchy-theme-switcher', '--select-only', '--only', 'tokyo_night.2', '--only', 'fjord', '--selected', 'fjord'], 'the redirected selector offers the caller rows and preselects the selected image')
 
 const writeSelectionFn = imagePickerQml.match(/function writeSelection\(selection\) \{[\s\S]*?\n  \}/)[0]
 const finishLegacyThemeSelectionFn = imagePickerQml.match(/function finishLegacyThemeSelection\(exitCode, serial, selectedTheme\) \{[\s\S]*?\n  \}/)[0]
