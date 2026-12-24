@@ -865,10 +865,10 @@ def main():
   record = base_record(
     AGENT_ID,
     AGENT_NAME,
-    # In use here once it has local usage or limits to show; a machine that
-    # never ran Codex prints an empty record the panel skips.
-    # Requests a typed prompt can't be found for still count as use.
-    ready=number(stats.get("totalSessions")) > 0 or bool(rpc["limits"]) or bool(accounts),
+    # In use here once it has local usage, limits, or a signed-in plan to
+    # show; a machine that never ran Codex prints an empty record the panel
+    # skips. Requests a typed prompt can't be found for still count as use.
+    ready=number(stats.get("totalSessions")) > 0 or bool(rpc["limits"]) or bool(rpc["tierLabel"]) or bool(accounts),
     hasLocalStats=True,
   )
   record.update(stats)
