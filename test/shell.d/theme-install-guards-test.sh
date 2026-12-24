@@ -320,6 +320,15 @@ select_only_theme=$(HOME="$selector_home" OMARCHY_PATH="$selector_root" PATH="$s
 [[ ! -e $test_tmp/select-only-theme-calls ]] || fail "legacy selection-only mode does not apply the theme"
 pass "the theme selector can return a folder key without applying it"
 
+filtered_theme=$(HOME="$selector_home" OMARCHY_PATH="$selector_root" PATH="$selector_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_MENU_CALLS="$test_tmp/filtered-menu-calls" OMARCHY_TEST_THEME_CALLS="$test_tmp/filtered-theme-calls" \
+  bash "$ROOT/bin/omarchy-theme-switcher" --select-only --only 'walk handmade theme') ||
+  fail "a restricted theme selector returns an allowed theme"
+[[ $filtered_theme == "walk handmade theme" ]] || fail "the restricted selector preserves the exact key"
+grep -Fq 'omarchy-value:walk handmade theme' "$test_tmp/filtered-menu-calls" || fail "the allowed theme is offered"
+! grep -Fq 'omarchy-value:tokyo-night' "$test_tmp/filtered-menu-calls" || fail "themes outside the caller rows are not offered"
+pass "the theme selector restricts legacy requests to the caller's themes"
+
 empty_selector_home="$test_tmp/empty-selector-home"
 empty_selector_root="$test_tmp/empty-selector-root"
 mkdir -p "$empty_selector_root/themes"

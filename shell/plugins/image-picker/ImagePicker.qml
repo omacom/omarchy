@@ -284,7 +284,7 @@ Item {
     applyProc.running = true
   }
 
-  function openLegacyThemeSelector(nextSelectionFile, nextDoneFile) {
+  function openLegacyThemeSelector(nextSelectionFile, nextDoneFile, nextRows) {
     if (legacyThemeSelectorProc.running) {
       if (nextDoneFile !== doneFile) finishDoneFile(nextDoneFile)
       return
@@ -294,6 +294,15 @@ Item {
     selectionFile = nextSelectionFile
     doneFile = nextDoneFile
     requestActive = !!doneFile
+    legacyThemeSelectorProc.themeImages = ImagePickerModel.loadRows(nextRows)
+    if (legacyThemeSelectorProc.themeImages.length === 0) {
+      cancel()
+      return
+    }
+    var command = [root.omarchyPath + "/bin/omarchy-theme-switcher", "--select-only"]
+    for (var i = 0; i < legacyThemeSelectorProc.themeImages.length; i++)
+      command.push("--only", ImagePickerModel.nameForPath(legacyThemeSelectorProc.themeImages[i].filePath))
+    legacyThemeSelectorProc.command = command
     legacyThemeSelectorProc.requestSerial = requestSerial
     legacyThemeSelectorProc.selectedTheme = ""
     legacyThemeSelectorProc.running = true
@@ -302,9 +311,17 @@ Item {
   function finishLegacyThemeSelection(exitCode, serial, selectedTheme) {
     if (serial !== requestSerial) return
 
-    var themeName = String(selectedTheme || "").trim()
-    if (exitCode === 0 && themeName) writeSelection(themeName)
-    else cancel()
+    var themeName = String(selectedTheme || "").replace(/\r?\n$/, "")
+    if (exitCode === 0 && themeName) {
+      var images = legacyThemeSelectorProc.themeImages
+      for (var i = 0; i < images.length; i++) {
+        if (ImagePickerModel.nameForPath(images[i].filePath) === themeName) {
+          writeSelection(images[i].filePath)
+          return
+        }
+      }
+    }
+    cancel()
   }
 
   function cancel() {
@@ -784,7 +801,7 @@ Item {
     if (args.source === "themes" || args.themeDelete === true || args.themeDelete === "true") {
       var legacySelectionFile = String(args.selectionFile || "")
       var legacyDoneFile = String(args.doneFile || "")
-      if (legacyDoneFile) openLegacyThemeSelector(legacySelectionFile, legacyDoneFile)
+      if (legacyDoneFile) openLegacyThemeSelector(legacySelectionFile, legacyDoneFile, String(args.imageRows || ""))
       else Util.execArgv(["omarchy-theme-switcher"])
       return
     }
@@ -844,7 +861,7 @@ Item {
     id: legacyThemeSelectorProc
     property int requestSerial: 0
     property string selectedTheme: ""
-    command: [root.omarchyPath + "/bin/omarchy-theme-switcher", "--select-only"]
+    property var themeImages: []
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: legacyThemeSelectorProc.selectedTheme = String(text || "")

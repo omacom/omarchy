@@ -1,12 +1,13 @@
 #!/bin/bash
 
 # omarchy:summary=Open the Omarchy theme switcher
-# omarchy:args=[--print-rows] [--select-only]
+# omarchy:args=[--print-rows] [--select-only] [--only <theme>]...
 
 set -euo pipefail
 
 print_rows=false
 select_only=false
+allowed_themes=()
 while (( $# > 0 )); do
   case "$1" in
     --print-rows)
@@ -14,6 +15,14 @@ while (( $# > 0 )); do
       ;;
     --select-only)
       select_only=true
+      ;;
+    --only)
+      if (( $# < 2 )) || [[ -z $2 ]]; then
+        echo "--only requires a theme name" >&2
+        exit 2
+      fi
+      allowed_themes+=("$2")
+      shift
       ;;
     *)
       echo "Unknown option: $1" >&2
@@ -29,6 +38,16 @@ selected_value=""
 
 while IFS= read -r theme_name; do
   [[ -n $theme_name ]] || continue
+  if (( ${#allowed_themes[@]} > 0 )); then
+    allowed=false
+    for theme in "${allowed_themes[@]}"; do
+      if [[ $theme_name == "$theme" ]]; then
+        allowed=true
+        break
+      fi
+    done
+    [[ $allowed == true ]] || continue
+  fi
   label=$(sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g' <<<"$theme_name")
   # Keep the exact folder key without showing a preview or subtext.
   option=$'\t'"$label"$'\t\tomarchy-value:'"$theme_name"

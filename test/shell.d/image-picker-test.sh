@@ -257,8 +257,8 @@ assert(!legacyThemeContext.openedLegacyCarousel, 'legacy theme picker payloads n
 const legacyDeleteContext = {
   requests: [],
   openedImagePicker: false,
-  openLegacyThemeSelector(selectionFile, doneFile) {
-    legacyDeleteContext.requests.push([selectionFile, doneFile])
+  openLegacyThemeSelector(selectionFile, doneFile, rows) {
+    legacyDeleteContext.requests.push([selectionFile, doneFile, rows])
   },
   openSelector() { legacyDeleteContext.openedImagePicker = true }
 }
@@ -267,11 +267,12 @@ legacyDeleteContext.open(JSON.stringify({
   imageRows: '/c/p/fjord.jpg', themeDelete: 'true',
   selectionFile: '/tmp/theme-selection', doneFile: '/tmp/theme-done'
 }))
-assertDeepEqual(legacyDeleteContext.requests, [['/tmp/theme-selection', '/tmp/theme-done']], 'legacy theme-delete payloads preserve their selection handshake')
+assertDeepEqual(legacyDeleteContext.requests, [['/tmp/theme-selection', '/tmp/theme-done', '/c/p/fjord.jpg']], 'legacy theme-delete payloads preserve their selection handshake and image rows')
 assert(!legacyDeleteContext.openedImagePicker, 'legacy theme-delete payloads never open the image carousel')
 
-const openLegacyThemeSelectorFn = imagePickerQml.match(/function openLegacyThemeSelector\(nextSelectionFile, nextDoneFile\) \{[\s\S]*?\n  \}/)[0]
+const openLegacyThemeSelectorFn = imagePickerQml.match(/function openLegacyThemeSelector\(nextSelectionFile, nextDoneFile, nextRows\) \{[\s\S]*?\n  \}/)[0]
 const legacyOpenContext = {
+  ImagePickerModel: picker,
   requestSerial: 4,
   selectionFile: '/tmp/old-selection',
   doneFile: '/tmp/old-done',
@@ -286,18 +287,22 @@ const legacyOpenContext = {
   finishDoneFile(path) { legacyOpenContext.finished.push(path) },
   finished: []
 }
+legacyOpenContext.root = { omarchyPath: '/omarchy' }
 require('vm').runInNewContext(openLegacyThemeSelectorFn, legacyOpenContext)
-legacyOpenContext.openLegacyThemeSelector('/tmp/theme-selection', '/tmp/theme-done')
+legacyOpenContext.openLegacyThemeSelector('/tmp/theme-selection', '/tmp/theme-done', '/c/p/tokyo_night.2.png\t/cache/preview.jpg')
 assertEqual(legacyOpenContext.selectionFile, '/tmp/theme-selection', 'legacy theme selector retains the caller selection file')
 assertEqual(legacyOpenContext.doneFile, '/tmp/theme-done', 'legacy theme selector retains the caller completion file')
 assert(legacyOpenContext.requestActive && legacyOpenContext.legacyThemeSelectorProc.running, 'legacy theme selector waits for a selection or cancellation')
 assertEqual(legacyOpenContext.legacyThemeSelectorProc.requestSerial, 5, 'legacy selection is tied to the active request')
+assertDeepEqual(Array.from(legacyOpenContext.legacyThemeSelectorProc.command), ['/omarchy/bin/omarchy-theme-switcher', '--select-only', '--only', 'tokyo_night.2'], 'the redirected selector offers only themes represented by the caller rows')
 
 const writeSelectionFn = imagePickerQml.match(/function writeSelection\(selection\) \{[\s\S]*?\n  \}/)[0]
 const finishLegacyThemeSelectionFn = imagePickerQml.match(/function finishLegacyThemeSelection\(exitCode, serial, selectedTheme\) \{[\s\S]*?\n  \}/)[0]
 const cancelFn = imagePickerQml.match(/function cancel\(\) \{[\s\S]*?\n  \}/)[0]
 function legacyCompletionContext() {
   const context = {
+    ImagePickerModel: picker,
+    legacyThemeSelectorProc: { themeImages: picker.loadRows('/c/p/tokyo_night.2.png\t/cache/preview.jpg') },
     selectionFile: '/tmp/theme-selection',
     doneFile: '/tmp/theme-done',
     requestActive: true,
@@ -316,10 +321,13 @@ function legacyCompletionContext() {
   return context
 }
 let legacyCompletion = legacyCompletionContext()
-legacyCompletion.finishLegacyThemeSelection(0, 5, 'walk handmade theme')
+legacyCompletion.finishLegacyThemeSelection(0, 5, 'tokyo_night.2\n')
 assert(legacyCompletion.applyProc.running, 'a successful legacy theme selection completes through the result writer')
-assert(legacyCompletion.applyProc.command[2].includes("'walk handmade theme'"), 'legacy callers receive the exact theme folder key')
+assert(legacyCompletion.applyProc.command[2].includes("'/c/p/tokyo_night.2.png'"), 'legacy callers receive the original image path, preserving dots in the theme key')
 assert(!legacyCompletion.requestActive && legacyCompletion.selectionFile === '' && legacyCompletion.doneFile === '', 'a successful legacy selection releases request state')
+legacyCompletion = legacyCompletionContext()
+legacyCompletion.finishLegacyThemeSelection(0, 5, 'unlisted')
+assertDeepEqual(legacyCompletion.finished, ['/tmp/theme-done'], 'a theme outside the caller rows completes without a selection')
 legacyCompletion = legacyCompletionContext()
 legacyCompletion.finishLegacyThemeSelection(1, 5, '')
 assertDeepEqual(legacyCompletion.finished, ['/tmp/theme-done'], 'canceling the redirected selector completes the legacy request')
