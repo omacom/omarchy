@@ -96,9 +96,10 @@ amd="$test_tmp/amd"
 add_pci "$amd" 0000:03:00.0 0x1002 0x744c 0x030000 amdgpu
 assert_vulkan "AMD GPU installs vulkan-radeon" "$amd" "vulkan-radeon"
 
-# On x86 the ported chwd Intel profile owns vulkan-intel, so vulkan.sh must
-# not double-install Intel packages; the Intel generation fallback above is
-# only for platforms where install/hardware/intel/* is skipped.
+# On x86 the ported chwd Intel and AMD GPU profiles own vulkan-intel and
+# vulkan-radeon, so vulkan.sh must not double-install them; the generation
+# fallback above is only for platforms where hardware/{intel,amd}/* is skipped.
 TEST_IS_X86=1 assert_vulkan "x86 Intel Arc leaves vulkan-intel to the Intel profile leaf" "$hybrid" ""
 TEST_IS_X86=1 assert_vulkan "x86 pre-Gen7 Intel still leaves Intel packages to the profile leaf" "$gma_x3100" ""
-TEST_IS_X86=1 assert_vulkan "x86 AMD GPU still installs vulkan-radeon" "$amd" "vulkan-radeon"
+TEST_IS_X86=1 assert_vulkan "x86 AMD GPU leaves vulkan-radeon to the AMD profile leaf" "$amd" ""
+TEST_IS_X86=0 assert_vulkan "non-x86 AMD GPU keeps the vulkan-radeon fallback" "$amd" "vulkan-radeon"
