@@ -237,7 +237,7 @@ pass "running it toggles passwordless login on and off"
 # turns passwordless login off.
 reset_fixture
 run_cmd >/dev/null
-printf 'MODE=count\nREMAINING=3\n' >>"$FAKE_ROOT/var/lib/omarchy/passwordless-login"
+sed -i 's/^MODE=always$/MODE=count\nREMAINING=3/' "$FAKE_ROOT/var/lib/omarchy/passwordless-login"
 : >"$FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service"
 run_cmd --active || fail "a counted grant from an older version is active"
 ln -s "$ROOT/bin/omarchy-setup-security-passwordless-login" "$test_tmp/legacy-passwordless-login"
@@ -248,6 +248,17 @@ fi
 [[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "the countdown unit is removed"
 [[ ! -e $SLOTS_DIR/1 && -f $SLOTS_DIR/0 ]] || fail "the countdown unit revokes only slot 1"
 pass "a counted grant from an older version ends on the next boot"
+
+# A unit left behind without a count must not end what was since turned on.
+# omarchy-iso enables through the old name with the old "always" argument.
+reset_fixture
+: >"$FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service"
+printf 'user-passphrase' | SCRIPT="$test_tmp/legacy-passwordless-login" run_cmd __enable always >/dev/null ||
+  fail "the old name still accepts __enable always"
+run_cmd __boot-tick >/dev/null
+run_cmd --active || fail "a leftover countdown unit leaves passwordless login on"
+[[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "a leftover countdown unit removes itself"
+pass "a leftover countdown unit does not turn off a later enable"
 
 # 3. sd-encrypt sets and unsets rd.luks.key cmdline drop-in
 reset_fixture

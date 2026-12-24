@@ -39,8 +39,8 @@ case "$name" in
     ;;
   mv)
     [[ ${TEST_PUBLISH_FAIL:-0} != 1 ]] || exit 1
-    [[ ${TEST_CANCEL_ENABLE:-0} != 1 ]] || { kill -TERM "$PPID"; exit 1; }
-    exec /usr/bin/mv "$@"
+    /usr/bin/mv "$@"
+    [[ ${TEST_CANCEL_ENABLE:-0} != 1 ]] || kill -TERM "$PPID"
     ;;
   omarchy-shell) ;;
   getent) printf '%s:x:1000:1000:Test:/nonexistent:/bin/bash\n' "${TEST_ACCOUNT:-audituser}" ;;
