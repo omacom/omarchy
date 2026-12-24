@@ -5,8 +5,16 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
+real_flock=$(command -v flock)
+[[ -n $real_flock ]] || fail "required command is available: flock"
+hold_fd=""
 bg_pid=""
 cleanup() {
+  if [[ -n $hold_fd ]]; then
+    "$real_flock" -u "$hold_fd" 2>/dev/null || true
+    exec {hold_fd}>&- 2>/dev/null || true
+    hold_fd=""
+  fi
   if [[ -n $bg_pid ]] && kill -0 "$bg_pid" 2>/dev/null; then
     kill "$bg_pid" 2>/dev/null || true
     wait "$bg_pid" 2>/dev/null || true
@@ -23,15 +31,12 @@ brightness_state="$test_tmp/brightness"
 device="test::kbd_backlight"
 saved="$runtime_dir/omarchy-brightness-keyboard-$device"
 
-real_flock=$(command -v flock)
-[[ -n $real_flock ]] || fail "required command is available: flock"
-
 mkdir -p "$mock_bin" "$runtime_dir" "$leds_dir/$device"
 
 cat >"$mock_bin/flock" <<'SH'
 #!/bin/bash
-if [[ -n ${FLOCK_TRACE:-} ]]; then
-  printf '%s\n' "$*" >>"$FLOCK_TRACE"
+if [[ -n ${FLOCK_READY_FD:-} ]]; then
+  printf 'entered\n' >&"$FLOCK_READY_FD"
 fi
 exec "$REAL_FLOCK" "$@"
 SH
@@ -139,6 +144,21 @@ run_brightness restore
 [[ ! -s $call_log ]] || fail "restore after down is a no-op" "$(cat "$call_log")"
 pass "off followed by down clears saved so restore keeps the manual level"
 
+# off -> down (at 0) -> restore keeps 0 (manual down affirms off and clears saved).
+reset_state 3
+run_brightness off
+: >"$call_log"
+run_brightness down
+[[ $(<"$brightness_state") == "0" ]] || fail "down at 0 keeps brightness at 0"
+[[ ! -e $saved ]] || fail "down at 0 removes the saved brightness file"
+grep -Fx 'omarchy-osd -i keyboard -p 0' "$call_log" >/dev/null || \
+  fail "down at 0 shows the OSD after releasing saved.lock" "$(cat "$call_log")"
+: >"$call_log"
+run_brightness restore
+[[ $(<"$brightness_state") == "0" ]] || fail "restore keeps 0 after manual down at 0"
+[[ ! -s $call_log ]] || fail "restore after down at 0 is a no-op" "$(cat "$call_log")"
+pass "off followed by down at 0 clears saved so restore keeps 0"
+
 # off -> cycle -> restore keeps the manual level.
 reset_state 3
 run_brightness off
@@ -179,8 +199,9 @@ TEST_RUNTIME_DIR="$test_tmp/missing-runtime" REQUIRE_LOCK_HELD=0 run_brightness 
 pass "manual up runs best-effort without saved.lock while off fails closed"
 
 # Manual up waits for $saved.lock while held by another process.
-flock_trace="$test_tmp/flock.trace"
-rm -f "$flock_trace"
+flock_fifo="$test_tmp/flock.fifo"
+rm -f "$flock_fifo"
+mkfifo "$flock_fifo"
 reset_state 3
 run_brightness off
 : >"$call_log"
@@ -189,22 +210,20 @@ exec {hold_fd}>"$saved.lock"
 
 (
   exec {hold_fd}>&-
-  FLOCK_TRACE="$flock_trace" run_brightness --no-osd up
-) &
+  FLOCK_READY_FD=9 run_brightness --no-osd up
+) 9>"$flock_fifo" &
 bg_pid=$!
 
-for _ in {1..100}; do
-  [[ -s $flock_trace ]] && break
-  kill -0 "$bg_pid" 2>/dev/null || break
-  sleep 0.02
-done
-[[ -s $flock_trace ]] || fail "manual up invokes flock on saved.lock"
+ready=""
+read -r -t 15 ready <"$flock_fifo" || true
+[[ $ready == "entered" ]] || fail "manual up invokes flock on saved.lock"
 kill -0 "$bg_pid" 2>/dev/null || fail "manual up waits while saved.lock is held"
 [[ ! -s $call_log ]] || fail "manual up does not access brightnessctl before acquiring saved.lock" "$(cat "$call_log")"
 [[ -f $saved ]] || fail "manual up does not remove saved before acquiring saved.lock"
 
 "$real_flock" -u "$hold_fd"
 exec {hold_fd}>&-
+hold_fd=""
 wait "$bg_pid" || fail "manual up succeeds after saved.lock is released"
 bg_pid=""
 [[ $(<"$brightness_state") == "1" ]] || fail "manual up sets brightness after acquiring saved.lock"

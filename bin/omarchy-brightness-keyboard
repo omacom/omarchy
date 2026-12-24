@@ -82,7 +82,8 @@ else
   (( new_brightness < 0 )) && new_brightness=0
 fi
 
-# Set the new brightness and clear any saved pre-blank level so a later restore
+# Set the new brightness and clear any saved pre-blank level. Any successful
+# manual adjustment (including "down" at 0) takes precedence so a later restore
 # does not overwrite the user's manual choice.
 brightnessctl -d "$device" set "$new_brightness" >/dev/null || exit 1
 rm -f "$saved"
