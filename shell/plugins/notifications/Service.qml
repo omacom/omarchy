@@ -230,6 +230,7 @@ Item {
   property string openDeck: ""
   property var openAbove: []       // decks the pointer came down through, still open
   property string hoverKey: ""     // the card under the pointer, when open
+  property var actionKeys: ({})    // last card reached in each deck
   property real hoverX: -1         // where it is, in the deck's coordinates
   property real hoverY: -1
 
@@ -240,7 +241,10 @@ Item {
   // settle into their measured height at once (a late icon, a re-wrap) instead
   // of growing; while they are still dropping in, the move takes it up.
   property var fresh: ({})
-  onExpandedChanged: fresh = ({})
+  onExpandedChanged: {
+    fresh = ({})
+    if (!expanded) actionKeys = ({})
+  }
   property string arriving: ""
 
   Timer {
@@ -297,8 +301,11 @@ Item {
 
   // The deck stays open briefly after pointer exit. Keep the front buttons
   // in place through that grace period so the bottom edge cannot retreat.
-  function showActions(front, deckOpen, hovered) {
-    return deckOpen && (pointerIn || keyboardMode) ? hovered : front
+  function showActions(front, deckOpen, hovered, row) {
+    if (!deckOpen || !(pointerIn || keyboardMode)) return front
+    if (keyboardMode) return hovered
+    var key = actionKeys[Layout.groupKeyFor(row)]
+    return key ? key === row.key : front
   }
 
   // ------------------------------------------------------------- keyboard
@@ -1776,6 +1783,12 @@ Item {
                 if (x >= left && x <= deck.width && y >= pl.y && y <= pl.y + h) { found = key; break }
               }
               service.hoverKey = found
+              if (!found) return ""
+              var group = Layout.groupKeyFor(toasts.get(service.rowIndexFor(found)))
+              // Hiding the last card's buttons would lift the next deck under the pointer.
+              if (service.actionKeys[group] !== found)
+                service.actionKeys = Object.assign({}, service.actionKeys, { [group]: found })
+              return group
             }
 
             // Cards move under a still pointer after a dismissal: re-hit-test
@@ -1800,10 +1813,16 @@ Item {
                 service.pointerLeft()
               }
             }
-            onPositionChanged: function(mouse) {
-              hoverAt(mouse.x, mouse.y)
+            onPositionChanged: mouse => pointerMoved(mouse.x, mouse.y)
 
-              // Which deck you are over decides which opens.
+            function pointerMoved(x, y) {
+              var group = hoverAt(x, y)
+              if (service.openAbove.indexOf(group) >= 0) {
+                service.pointerEntered(group)
+                return
+              }
+
+              // A shut deck opens within a few pixels of its front card.
               var decks = service.layout.decks
               for (var i = 0; i < decks.length; i++) {
                 var first = decks[i].rows[0]
@@ -1812,7 +1831,7 @@ Item {
                 var top = place.y
                 var bottom = top + (service.heights[first.key] || Style.space(58))
                 var left = deck.width - (place.width || service.notificationWidth)
-                if (mouse.x >= left - Style.space(6) && mouse.y >= top - Style.space(6) && mouse.y <= bottom + Style.space(6)) {
+                if (x >= left - Style.space(6) && y >= top - Style.space(6) && y <= bottom + Style.space(6)) {
                   // Opening another deck would hide the keyboard's card.
                   if (service.keyboardMode && decks[i].key !== service.openDeck) service.stopKeyboard()
                   service.pointerEntered(decks[i].key)
@@ -1838,7 +1857,7 @@ Item {
               place: service.placements[model.key]
                      || ({ y: 0, scale: 1, opacity: 0, z: 1, front: false, hidden: true })
               hovered: service.keyboardMode ? service.keyboardKey === model.key : service.hoverKey === model.key
-              showActions: service.showActions(place.front, expanded, hovered)
+              showActions: service.showActions(place.front, expanded, hovered, model)
               selected: service.keyboardMode && service.keyboardKey === model.key
               actions: service.actionsOf(model.key, service.refsRevision)
               hoverX: service.hoverX
