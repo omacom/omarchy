@@ -35,7 +35,7 @@ write_state() {
 }
 
 report() {
-  omarchy-notification-send -g "mic" "$(omarchy-i18n meeting.title)" "$1" || true
+  omarchy-notification-send -g "󰍬" "$(omarchy-i18n meeting.title)" "$1" || true
 }
 
 failed() {
@@ -76,6 +76,13 @@ set_mic() {
   wpctl set-mute "$id" "$1" >/dev/null
 }
 
+# An unplugged microphone has nothing to restore.
+mic_gone() {
+  local nodes
+  nodes=$(pw-dump) || return 1
+  jq -e --arg name "$source_name" '[.[] | select(.info.props["node.name"]? == $name)] | length == 0' <<<"$nodes" >/dev/null
+}
+
 meeting_on() {
   if (( active )) && [[ $complete == "true" ]]; then
     report "$(omarchy-i18n meeting.alreadyOn)"
@@ -111,7 +118,7 @@ meeting_off() {
   # user's, and may have been changed during the call.
   if [[ $idle_was == "allow-idle" ]]; then omarchy-toggle-idle "$idle_was" >/dev/null || success=0; fi
   if [[ $dnd_was == "off" ]]; then omarchy-shell notifications setDnd "$dnd_was" >/dev/null || success=0; fi
-  if [[ $mic_was == "live" ]]; then set_mic 0 || success=0; fi
+  if [[ $mic_was == "live" ]] && ! mic_gone; then set_mic 0 || success=0; fi
   if (( !success )); then
     complete=false
     write_state

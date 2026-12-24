@@ -44,7 +44,7 @@ elif name == 'omarchy-shell':
       while enabled('hold-dnd'): time.sleep(.01)
     change('dnd', args[2] == 'on')
 elif name == 'pw-dump':
-  print(json.dumps([{'id':n,'type':'PipeWire:Interface:Node','info':{'props':{'node.name':'mic-'+label,'media.class':'Audio/Source'}}} for n,label in [(100,'A'),(200,'B')]]))
+  print(json.dumps([{'id':n,'type':'PipeWire:Interface:Node','info':{'props':{'node.name':'mic-'+label,'media.class':'Audio/Source'}}} for n,label in ([] if os.environ.get('GONE') else [(100,'A'),(200,'B')])]))
 elif name == 'wpctl':
   if args[0] == 'inspect':
     node = (home/'default').read_text().strip()
@@ -102,6 +102,8 @@ print('ok - failed reads and partial controls remain retryable')
 reset(dnd=True); run('on'); setflag('dnd',False); run('off')
 assert not (home/'dnd').exists(), 'off silenced notifications the user had turned back on'
 print('ok - meeting mode leaves controls it did not change alone')
+reset(); run('on'); env['GONE']='1'; assert run('off') == 'off' and not state.exists(), 'a missing mic left meeting mode stuck'; del env['GONE']
+print('ok - meeting mode turns off after the saved microphone is unplugged')
 reset(); setflag('hold-dnd',True)
 on = subprocess.Popen([command,'on'],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 off = None
