@@ -40,24 +40,56 @@ screenshot() {
   fi
 }
 
-screen_contains() {
-  local text="$1"
-  local snapshot="/tmp/omarchy-acceptance-ocr-$$.png"
+_screen_ocr_matches() {
+  local text="$1" deadline="$2" scale="$3"
+  shift 3
 
-  # Capture at 2x scale: tesseract routinely drops small caption text at
-  # native resolution (the weather panel's detail labels, for one).
-  if timeout 10 grim -s 2 "$snapshot" 2>/dev/null; then
-    :
+  local remaining=$((deadline - SECONDS))
+  if ((remaining <= 0)); then
+    return 1
+  fi
+
+  local snapshot status
+  if ! snapshot=$(mktemp "$ARTIFACTS/ocr.XXXXXX.png"); then
+    printf 'could not create OCR screenshot file\n' >&2
+    return 2
+  fi
+
+  if timeout "$((remaining < 5 ? remaining : 5))" grim -s "$scale" "$snapshot" 2>/dev/null; then
+    remaining=$((deadline - SECONDS))
+    status=1
+    if ((remaining > 0)) &&
+      timeout "$((remaining < 5 ? remaining : 5))" tesseract stdin stdout --psm 11 "$@" <"$snapshot" 2>/dev/null |
+        grep -Fi -- "$text" >/dev/null; then
+      status=0
+    fi
+    rm -f "$snapshot"
+    return "$status"
   else
-    local status=$?
+    status=$?
     rm -f "$snapshot"
     printf 'screen capture failed (grim exit %s); OCR was not run\n' "$status" >&2
     return 2
   fi
-  tesseract "$snapshot" stdout --psm 11 2>/dev/null | grep -Fi -- "$text" >/dev/null
-  local status=$?
-  rm -f "$snapshot"
-  return $status
+}
+
+screen_contains() {
+  local text="$1"
+  local deadline=${OMARCHY_ACCEPTANCE_WAIT_DEADLINE:-$((SECONDS + 10))}
+  local scale status
+
+  # Capture at 2x scale first: tesseract routinely drops small caption text at
+  # native resolution (the weather panel's detail labels, for one). Fall back
+  # to 1x (for upscaled toasts) and 2x Sauvola local thresholding (for dim
+  # placeholder text over bright wallpapers).
+  for scale in 2 1; do
+    status=0
+    _screen_ocr_matches "$text" "$deadline" "$scale" || status=$?
+    if ((status != 1)); then
+      return "$status"
+    fi
+  done
+  _screen_ocr_matches "$text" "$deadline" 2 -c thresholding_method=2
 }
 
 # Poll a command until it succeeds; screenshot and fail on timeout.
@@ -66,17 +98,20 @@ wait_until() {
   shift 2
 
   local deadline=$((SECONDS + timeout))
+  local OMARCHY_ACCEPTANCE_WAIT_DEADLINE=$deadline
   local attempt_log status output
   attempt_log=$(mktemp "$ARTIFACTS/wait.XXXXXX.log") || fail "$description" "could not create polling log"
 
   until "$@" >"$attempt_log" 2>&1; do
     status=$?
+    if ((SECONDS < deadline)); then
+      sleep 1
+    fi
     if ((SECONDS >= deadline)); then
       output=$(<"$attempt_log")
       rm -f "$attempt_log"
       fail "$description" "timed out after ${timeout}s waiting for: $* (last exit $status)${output:+$'\n'$output}"
     fi
-    sleep 1
   done
 
   rm -f "$attempt_log"
