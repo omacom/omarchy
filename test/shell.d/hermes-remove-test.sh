@@ -11,9 +11,8 @@ mock_bin="$test_tmp/bin"
 launcher_dir="$test_tmp/launcher data/applications"
 mkdir -p "$mock_bin" "$launcher_dir"
 
-# Keep the remover's process scan away from any installed Hermes Desktop.
-sed "s|/opt/hermes-desktop|$test_tmp/package|g" "$ROOT/bin/omarchy-remove-ai-hermes" >"$test_tmp/remover"
-for command in systemctl omarchy-pkg-drop omarchy-pkg-missing; do
+# The remover scans all user processes for Hermes modules, even outside HOME.
+for command in python3 systemctl omarchy-pkg-drop omarchy-pkg-missing; do
   printf '#!/bin/bash\nexit 0\n' >"$mock_bin/$command"
   chmod +x "$mock_bin/$command"
 done
@@ -22,7 +21,7 @@ remove() {
   mkdir -p "$test_home/.hermes/hermes-agent" "$test_home/.local/bin"
   touch "$test_home/.hermes/hermes-agent/.hermes-bootstrap-complete"
   printf '#!/bin/bash\nexec "%s" "$@"\n' "$test_home/.hermes/hermes-agent/venv/bin/hermes" >"$test_home/.local/bin/hermes"
-  HOME="$test_home" XDG_CONFIG_HOME= PATH="$mock_bin:$ROOT/bin:$PATH" bash "$test_tmp/remover" </dev/null
+  HOME="$test_home" XDG_CONFIG_HOME= PATH="$mock_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-remove-ai-hermes" </dev/null
   [[ ! -e $test_home/.local/bin/hermes ]] || fail "removal takes the managed command"
 }
 
