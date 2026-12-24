@@ -75,7 +75,10 @@ wtype -k Return
 wait_until "appearance submenu is visible" 15 screen_contains "Theme"
 screenshot "success-menu-03-appearance-submenu"
 
-wtype -k Down -k Down -k Down -k Down -k Return
+# Select Menu Bar by label too, so a row added above it does not move the target.
+wtype "Menu Bar"
+sleep 1
+wtype -k Return
 wait_until "menu bar submenu is visible" 15 screen_contains "Position"
 screenshot "success-menu-04-menu-bar-submenu"
 
