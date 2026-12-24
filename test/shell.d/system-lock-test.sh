@@ -96,10 +96,21 @@ done
 pass "1Password lock uses the private per-UID directory when XDG_RUNTIME_DIR is unset"
 
 # The library-path pattern does not match foot, whose argv is the app id.
-/usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["foot --app-id=org.omarchy.screensaver", "30"])' &
+fixtures=()
+trap 'kill "${fixtures[@]}" 2>/dev/null || true; wait; rm -rf "$tmpdir"' EXIT
+exits() {
+  for _ in {1..40}; do
+    kill -0 "$1" 2>/dev/null || return 0
+    sleep 0.05
+  done
+  return 1
+}
+/usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["foot --app-id=org.omarchy.screensaver", "30"])' >/dev/null 2>&1 &
 foot_pid=$!
-/usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["/usr/lib/omarchy-screensaver/omarchy-screensaver", "30"])' &
+fixtures+=("$foot_pid")
+/usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["/usr/lib/omarchy-screensaver/omarchy-screensaver", "30"])' >/dev/null 2>&1 &
 lib_pid=$!
+fixtures+=("$lib_pid")
 for _ in {1..20}; do
   kill -0 "$foot_pid" 2>/dev/null && kill -0 "$lib_pid" 2>/dev/null && break
   sleep 0.05
@@ -109,15 +120,17 @@ if pkill -f '[/]usr/lib/omarchy-screensaver/omarchy-screensaver'; then
 else
   fail "the library-path pattern missed the native screensaver"
 fi
-kill -0 "$lib_pid" 2>/dev/null && fail "the library-path pattern left the native screensaver running"
-/usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["/usr/lib/omarchy-screensaver/omarchy-screensaver", "30"])' &
+exits "$lib_pid" || fail "the library-path pattern left the native screensaver running"
+/usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["/usr/lib/omarchy-screensaver/omarchy-screensaver", "30"])' >/dev/null 2>&1 &
 lib_pid=$!
+fixtures+=("$lib_pid")
 for _ in {1..20}; do
   kill -0 "$lib_pid" 2>/dev/null && break
   sleep 0.05
 done
-bash -c "pkill -f '[o]rg.omarchy.screensaver' || true; pkill -f '[/]usr/lib/omarchy-screensaver/omarchy-screensaver' || true"
-sleep 0.2
-kill -0 "$foot_pid" 2>/dev/null && fail "the app-id pattern left foot running"
-kill -0 "$lib_pid" 2>/dev/null && fail "the stop command left the native screensaver running"
+# Run the idle service's own stop command, so this fails if it loses a pattern.
+mapfile -t stop_command < <(sed -n '/id: screensaverStopProcess/,/^  }/s/^ *command: //p' "$ROOT/shell/plugins/services/idle/Service.qml" | jq -r '.[]')
+"${stop_command[@]}"
+exits "$foot_pid" || fail "the idle stop command left foot running"
+exits "$lib_pid" || fail "the idle stop command left the native screensaver running"
 pass "stopping the screensaver matches both foot and the library binary"
