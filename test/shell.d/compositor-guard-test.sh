@@ -58,7 +58,7 @@ run_guard() {
     source "$1/base-test.sh"
     ulimit -c unlimited 2>/dev/null || true
     require_compositor "sample runtime test"
-    printf "launched with core limit %s\n" "$(ulimit -c)"
+    printf "launched with core limit %s\n" "$(prlimit --pid $$ --core --noheadings --raw --output SOFT)"
   ' bash "$SHELL_TEST_DIR" 2>&1 || printf 'guard exited %s\n' "$?"
 }
 
@@ -92,14 +92,14 @@ pass "guard retries a silent compositor before giving up"
 
 stub_flaky_hyprctl
 output=$(run_guard WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR="$runtime_dir" HYPRLAND_INSTANCE_SIGNATURE=test)
-[[ $output == "launched with core limit 0" ]] || fail "guard rides out a missed query" "$output"
+[[ $output == "launched with core limit 1" ]] || fail "guard rides out a missed query" "$output"
 pass "guard rides out a missed query"
 
 # Without a signature there is nothing to ask, and a live socket is all the
 # evidence there is: run rather than skip real coverage.
 stub_hyprctl 1
 output=$(run_guard -u HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR="$runtime_dir")
-[[ $output == "launched with core limit 0" ]] || fail "guard runs when hyprctl cannot be asked" "$output"
+[[ $output == "launched with core limit 1" ]] || fail "guard runs when hyprctl cannot be asked" "$output"
 pass "guard runs when hyprctl cannot be asked"
 
 [[ $(attempts) == 0 ]] || fail "guard leaves hyprctl alone without a signature" "asked $(attempts) times"
@@ -109,5 +109,5 @@ pass "guard leaves hyprctl alone without a signature"
 # about to launch must not be able to dump core.
 stub_hyprctl 0
 output=$(run_guard WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR="$runtime_dir" HYPRLAND_INSTANCE_SIGNATURE=test)
-[[ $output == "launched with core limit 0" ]] || fail "guard runs with core dumps disabled" "$output"
+[[ $output == "launched with core limit 1" ]] || fail "guard runs with core dumps disabled" "$output"
 pass "guard runs with core dumps disabled"

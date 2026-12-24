@@ -107,8 +107,9 @@ require_compositor() {
   if compositor_reachable; then
     # No probe outruns a compositor that dies mid-run, and Quickshell leaves
     # through qFatal() when its connection drops. Keep that abort from writing a
-    # core; the test still fails, just without the debris.
-    ulimit -c 0 2>/dev/null || true
+    # core and from announcing a crash on the desktop; the test still fails, just
+    # without the debris. A limit of 0 still runs systemd-coredump, 1 does not.
+    prlimit --pid $$ --core=1:1 2>/dev/null || true
     return 0
   fi
 
