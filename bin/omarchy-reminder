@@ -42,33 +42,16 @@ refresh_indicator() {
   omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true
 }
 
-# Reminder text used to live at a fixed name in /tmp. Another local account can
-# create that directory first, read the messages, or point the files at
-# something this user can write. Keep them in a mode-0700 directory.
-reminder_state_dir() {
-  local parent dir
-
-  if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
-    parent=$XDG_RUNTIME_DIR
-  else
-    parent=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
-    mkdir -p "$parent" || return 1
-    chmod 700 "$parent" || return 1
-  fi
-
-  dir=$parent/omarchy-reminders
-  mkdir -p "$dir" || return 1
-  chmod 700 "$dir" || return 1
-  printf '%s\n' "$dir"
-}
-
-# Serialize pruning with message creation: a newly written message must not be
-# mistaken for an orphan before systemd-run has registered its timer.
+# Keep reminder text out of shared /tmp even without a session runtime directory.
 prepare_reminder_state() {
   local message_file unit load_state
-  reminder_dir=$(reminder_state_dir) || return 1
-  (umask 077; touch "$reminder_dir/.lock") || return 1
-  exec 8>"$reminder_dir/.lock" || return 1
+  local parent=${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy}
+  reminder_dir=$parent/omarchy-reminders
+  mkdir -p -m 700 "$reminder_dir" || return 1
+  chmod 700 "$reminder_dir" || return 1
+
+  # A new message looks orphaned until systemd-run registers its timer.
+  exec 8<"$reminder_dir" || return 1
   flock 8 || return 1
 
   for message_file in "$reminder_dir"/omarchy-reminder-*.message; do
@@ -78,7 +61,9 @@ prepare_reminder_state() {
     # Only a positive not-found response permits deletion. A disconnected user
     # manager or a failed query leaves messages intact.
     load_state=$(systemctl --user show "$unit" --property=LoadState --value 2>/dev/null || true)
-    [[ $load_state != not-found ]] || rm -f -- "$message_file"
+    if [[ $load_state == "not-found" ]]; then
+      rm -f -- "$message_file"
+    fi
   done
 }
 
@@ -230,10 +215,9 @@ message_file="$reminder_dir/$unit.message"
 confirmation=$(omarchy-i18n reminder.willRemindAt "$remind_at")
 confirmation_title=$(omarchy-i18n --count "$minutes" reminder.setForMinutes "$minutes")
 
-mkdir -p "$reminder_dir"
-
 if [[ -n $custom_message ]]; then
-  (umask 077; printf '%s' "$custom_message" >"$message_file")
+  # A same-second retry must not overwrite the first timer’s message before registration fails.
+  (set -o noclobber; umask 077; printf '%s' "$custom_message" >"$message_file")
   confirmation_title=$(omarchy-i18n --count "$minutes" reminder.customInMinutes "$custom_message" "$minutes")
 fi
 
