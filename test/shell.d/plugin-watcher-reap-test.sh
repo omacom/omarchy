@@ -26,11 +26,11 @@ node -e '
 ' "$registry" >"$TMPDIR/reap.sh"
 [[ -s $TMPDIR/reap.sh ]] || fail "could not extract the watcher reap command"
 
-start_watcher() { # dir, prints pid
-  setsid -f inotifywait -m -r -q -e close_write,create,delete,move --format '%w%f' "$1" </dev/null >/dev/null 2>&1
+start_watcher() { # dir [-q], prints pid
+  setsid -f inotifywait -m -r ${2:-} -e close_write,create,delete,move --format '%w%f' "$1" </dev/null >/dev/null 2>&1
   local pid=""
   for _ in {1..30}; do
-    pid=$(pgrep -f "inotifywait -m -r -q -e close_write,create,delete,move --format %w%f $1" | head -1 || true)
+    pid=$(pgrep -f "inotifywait -m -r ${2:+$2 }-e close_write,create,delete,move --format %w%f $1" | head -1 || true)
     [[ -n $pid ]] && break
     sleep 0.1
   done
@@ -39,6 +39,10 @@ start_watcher() { # dir, prints pid
 
 orphan=$(start_watcher "$TMPDIR/plugins")
 [[ -n $orphan ]] || fail "could not start an orphaned plugin watcher"
+
+# Older shells started theirs with -q.
+older=$(start_watcher "$TMPDIR/plugins" -q)
+[[ -n $older ]] || fail "could not start an older shell's orphaned plugin watcher"
 
 # Same flags, similarly named directory: not this shell's watcher.
 backup=$(start_watcher "$TMPDIR/plugins-backup")
@@ -51,7 +55,7 @@ command -v python3 >/dev/null 2>&1 || { skip "python3 not installed; skipping wa
 setsid -f python3 -c '
 import ctypes, subprocess, sys, time
 ctypes.CDLL(None).prctl(15, b"quickshell", 0, 0, 0)
-child = subprocess.Popen(["inotifywait", "-m", "-r", "-q", "-e", "close_write,create,delete,move", "--format", "%w%f", sys.argv[1]])
+child = subprocess.Popen(["inotifywait", "-m", "-r", "-e", "close_write,create,delete,move", "--format", "%w%f", sys.argv[1]])
 open(sys.argv[2], "w").write(str(child.pid))
 deadline = time.time() + 30
 while child.poll() is None and time.time() < deadline:
@@ -66,13 +70,17 @@ pass "orphaned, similarly named, and live plugin watchers started"
 bash -c "$(cat "$TMPDIR/reap.sh")" watcher-reaper "$TMPDIR/plugins"
 
 for _ in {1..30}; do
-  kill -0 "$orphan" 2>/dev/null || break
+  kill -0 "$orphan" 2>/dev/null || kill -0 "$older" 2>/dev/null || break
   sleep 0.1
 done
 if kill -0 "$orphan" 2>/dev/null; then
   fail "watcher reaper stops an orphaned plugin watcher"
 fi
 pass "watcher reaper stops an orphaned plugin watcher"
+if kill -0 "$older" 2>/dev/null; then
+  fail "watcher reaper stops an older shell's orphaned plugin watcher"
+fi
+pass "watcher reaper stops an older shell's orphaned plugin watcher"
 
 kill -0 "$backup" 2>/dev/null || fail "watcher reaper leaves a similarly named directory's watcher alone"
 kill "$backup" 2>/dev/null || true

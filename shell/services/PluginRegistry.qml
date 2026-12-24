@@ -716,13 +716,12 @@ QtObject {
     onExited: {
       if (registry.destroying) return
       localPluginWatcher.running = true
-      registry.rescan()
     }
   }
 
   function reapOrphanedPluginWatchers() {
     watcherReaper.command = ["bash", "-c",
-      "for p in $(pgrep -f '[i]notifywait -m -r -q -e close_write,create,delete,move' || true); do "
+      "for p in $(pgrep -f '[i]notifywait -m -r (-q )?-e close_write,create,delete,move' || true); do "
         + "tr '\\0' '\\n' < \"/proc/$p/cmdline\" 2>/dev/null | grep -Fxq \"$1\" || continue; "
         + "parent=$(ps -o ppid= -p \"$p\" 2>/dev/null | tr -d ' '); "
         + "[[ $parent =~ ^[0-9]+$ ]] || continue; "
@@ -756,6 +755,10 @@ QtObject {
           localPluginWatcher.running = false
         }
       }
+    }
+    // Nothing reports a change made while the watches were going up.
+    stderr: SplitParser {
+      onRead: function(line) { if (line === "Watches established.") registry.rescan() }
     }
     onExited: {
       if (registry.destroying) return

@@ -13,4 +13,4 @@ done
 # inotifywait doesn't follow the links it finds, so name each linked plugin. They
 # go first because a folder reached twice is reported under the first path, and a
 # link may point at a hidden folder in here.
-exec inotifywait -m -r -q -e close_write,create,delete,move --format '%w%f' "${links[@]}" "$plugins_dir"
+exec inotifywait -m -r -e close_write,create,delete,move --format '%w%f' "${links[@]}" "$plugins_dir"
