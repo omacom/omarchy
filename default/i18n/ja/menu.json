@@ -938,8 +938,7 @@
     "title": "再起動"
   },
   "update.hardware": {
-    "label": "ハードウェア",
-    "title": "再起動"
+    "label": "ハードウェア"
   },
   "update.firmware": {
     "label": "ファームウェア"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "ドックを隠す"
   },
-  "install.gaming.tools": {
-    "label": "ゲーミングツール",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "ゲーミングツール",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1530,7 +1521,7 @@
     "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する"
   },
   "appearance.voice-effect": {
-    "label": "音声エフェクト"
+    "label": "Omavoice エフェクト"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ハーモニックリボン"
@@ -1539,7 +1530,7 @@
     "label": "エクリプスヘイロー"
   },
   "setup.default.voice": {
-    "label": "音声",
+    "label": "Omavoice",
     "title": "デフォルトの音声"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "男性"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice をインストール"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice ブレイン"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAMチューニング",
+    "description": "搭載RAM向けにzram、回収、GPUメモリを再調整"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "選択"
+  },
+  "appearance.background.loops": {
+    "label": "ループ",
+    "title": "背景ループ"
+  },
+  "appearance.background.loops.on": {
+    "label": "オン"
+  },
+  "appearance.background.loops.off": {
+    "label": "オフ"
+  },
+  "appearance.background.loops.auto": {
+    "label": "自動"
+  },
+  "appearance.background.intros": {
+    "label": "イントロ",
+    "title": "背景イントロ"
+  },
+  "appearance.background.intros.on": {
+    "label": "オン"
+  },
+  "appearance.background.intros.off": {
+    "label": "オフ"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "メディア"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "メディア",
+    "title": "削除"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

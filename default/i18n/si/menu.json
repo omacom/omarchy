@@ -938,8 +938,7 @@
     "title": "නැවත අරඹන්න"
   },
   "update.hardware": {
-    "label": "දෘඪාංග",
-    "title": "නැවත අරඹන්න"
+    "label": "දෘඪාංග"
   },
   "update.firmware": {
     "label": "ස්ථිරාංග"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "ඩොක් එක සඟවන්න"
   },
-  "install.gaming.tools": {
-    "label": "ක්‍රීඩා මෙවලම්",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "ක්‍රීඩා මෙවලම්",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "ඩොක්"
   },
@@ -1530,7 +1521,7 @@
     "description": "gcr හි SSH agent එක නවත්වන්න, එවිට SSH ඔබ විසින්ම සකසන එකක් භාවිතා කරයි"
   },
   "appearance.voice-effect": {
-    "label": "හඬ ආචරණය"
+    "label": "Omavoice ආචරණය"
   },
   "appearance.voice-effect.ribbons": {
     "label": "හාර්මොනික් රිබන්"
@@ -1539,7 +1530,7 @@
     "label": "ග්‍රහණ ප්‍රභාමණ්ඩලය"
   },
   "setup.default.voice": {
-    "label": "හඬ",
+    "label": "Omavoice",
     "title": "පෙරනිමි හඬ"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "පිරිමියා"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice මොළය"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice ස්ථාපනය"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM සුසර කිරීම",
+    "description": "ස්ථාපිත RAM සඳහා zram, reclaim සහ GPU මතකය නැවත සුසර කරන්න"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "තෝරන්න"
+  },
+  "appearance.background.loops": {
+    "label": "ලූප",
+    "title": "පසුබිම් ලූප"
+  },
+  "appearance.background.loops.on": {
+    "label": "සක්‍රියයි"
+  },
+  "appearance.background.loops.off": {
+    "label": "අක්‍රියයි"
+  },
+  "appearance.background.loops.auto": {
+    "label": "ස්වයංක්‍රීය"
+  },
+  "appearance.background.intros": {
+    "label": "ඇරඹුම්",
+    "title": "පසුබිම් ඇරඹුම්"
+  },
+  "appearance.background.intros.on": {
+    "label": "සක්‍රියයි"
+  },
+  "appearance.background.intros.off": {
+    "label": "අක්‍රියයි"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "මාධ්‍ය"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "මාධ්‍ය",
+    "title": "ඉවත් කරන්න"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

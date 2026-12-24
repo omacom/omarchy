@@ -938,8 +938,7 @@
     "title": "Starta om"
   },
   "update.hardware": {
-    "label": "Maskinvara",
-    "title": "Starta om"
+    "label": "Maskinvara"
   },
   "update.firmware": {
     "label": "Fast programvara"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Dölj Dock"
   },
-  "install.gaming.tools": {
-    "label": "Spelverktyg",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Spelverktyg",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1530,7 +1521,7 @@
     "description": "Stoppa gcr:s SSH-agent, så SSH använder en du ställt in själv"
   },
   "appearance.voice-effect": {
-    "label": "Rösteffekt"
+    "label": "Omavoice-effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniska band"
@@ -1539,7 +1530,7 @@
     "label": "Förmörkelsehalo"
   },
   "setup.default.voice": {
-    "label": "Röst",
+    "label": "Omavoice",
     "title": "Standardröst"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "Man"
+  },
+  "setup.default.voice.install": {
+    "label": "Installera Omavoice"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice-hjärna"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-justering",
+    "description": "Justera zram, minnesåtervinning och GPU-minne för installerat RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Välj"
+  },
+  "appearance.background.loops": {
+    "label": "Loopar",
+    "title": "Bakgrundsloopar"
+  },
+  "appearance.background.loops.on": {
+    "label": "På"
+  },
+  "appearance.background.loops.off": {
+    "label": "Av"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intron",
+    "title": "Bakgrundsintron"
+  },
+  "appearance.background.intros.on": {
+    "label": "På"
+  },
+  "appearance.background.intros.off": {
+    "label": "Av"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Ta bort"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

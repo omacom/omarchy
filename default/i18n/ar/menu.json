@@ -938,8 +938,7 @@
     "title": "إعادة التشغيل"
   },
   "update.hardware": {
-    "label": "العتاد",
-    "title": "إعادة التشغيل"
+    "label": "العتاد"
   },
   "update.firmware": {
     "label": "البرنامج الثابت"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "إخفاء الإرساء"
   },
-  "install.gaming.tools": {
-    "label": "أدوات الألعاب",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "أدوات الألعاب",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "المرسى"
   },
@@ -1530,7 +1521,7 @@
     "description": "إيقاف وكيل SSH في gcr، ليستخدم SSH وكيلاً تُعدّه بنفسك"
   },
   "appearance.voice-effect": {
-    "label": "المؤثر الصوتي"
+    "label": "تأثير Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "شرائط متناغمة"
@@ -1539,7 +1530,7 @@
     "label": "هالة الكسوف"
   },
   "setup.default.voice": {
-    "label": "الصوت",
+    "label": "Omavoice",
     "title": "الصوت الافتراضي"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "رجل"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "عقل Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "تثبيت Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "ضبط RAM",
+    "description": "إعادة ضبط zram واسترداد الذاكرة وذاكرة GPU وفق RAM المثبّتة"
+  },
+  "install.phone": {
+    "label": "الهاتف"
+  },
+  "remove.phone": {
+    "label": "الهاتف"
+  },
+  "appearance.background.choose": {
+    "label": "اختيار"
+  },
+  "appearance.background.loops": {
+    "label": "الحلقات",
+    "title": "حلقات الخلفية"
+  },
+  "appearance.background.loops.on": {
+    "label": "تشغيل"
+  },
+  "appearance.background.loops.off": {
+    "label": "إيقاف"
+  },
+  "appearance.background.loops.auto": {
+    "label": "تلقائي"
+  },
+  "appearance.background.intros": {
+    "label": "المقدمات",
+    "title": "مقدمات الخلفية"
+  },
+  "appearance.background.intros.on": {
+    "label": "تشغيل"
+  },
+  "appearance.background.intros.off": {
+    "label": "إيقاف"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "الوسائط"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "الوسائط",
+    "title": "إزالة"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

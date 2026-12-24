@@ -938,8 +938,7 @@
     "title": "Atosaigh"
   },
   "update.hardware": {
-    "label": "Crua-earraí",
-    "title": "Atosaigh"
+    "label": "Crua-earraí"
   },
   "update.firmware": {
     "label": "Dochtearraí"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Folaigh an Duga"
   },
-  "install.gaming.tools": {
-    "label": "Uirlisí Cluichí",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Uirlisí Cluichí",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Duga"
   },
@@ -1530,7 +1521,7 @@
     "description": "Stad gníomhaire SSH gcr, ionas go n-úsáidfidh SSH ceann a shocraigh tú féin"
   },
   "appearance.voice-effect": {
-    "label": "Éifeacht Gutha"
+    "label": "Éifeacht Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Ribíní Armónacha"
@@ -1539,7 +1530,7 @@
     "label": "Hala Éiclipse"
   },
   "setup.default.voice": {
-    "label": "Guth",
+    "label": "Omavoice",
     "title": "Guth Réamhshocraithe"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "Fear"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Inchinn Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Suiteáil Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Tiúnadh RAM",
+    "description": "Aththiúin zram, aisghabháil agus cuimhne GPU don RAM suiteáilte"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Roghnaigh"
+  },
+  "appearance.background.loops": {
+    "label": "Lúba",
+    "title": "Lúba Cúlra"
+  },
+  "appearance.background.loops.on": {
+    "label": "Ar"
+  },
+  "appearance.background.loops.off": {
+    "label": "As"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Uathoibríoch"
+  },
+  "appearance.background.intros": {
+    "label": "Intreonna",
+    "title": "Intreonna Cúlra"
+  },
+  "appearance.background.intros.on": {
+    "label": "Ar"
+  },
+  "appearance.background.intros.off": {
+    "label": "As"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Meáin"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Meáin",
+    "title": "Bain"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

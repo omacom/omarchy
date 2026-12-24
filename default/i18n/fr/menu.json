@@ -938,8 +938,7 @@
     "title": "Redémarrer"
   },
   "update.hardware": {
-    "label": "Matériel",
-    "title": "Redémarrer"
+    "label": "Matériel"
   },
   "update.firmware": {
     "label": "Micrologiciel"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Masquer le dock"
   },
-  "install.gaming.tools": {
-    "label": "Outils de jeu",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Outils de jeu",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1530,7 +1521,7 @@
     "description": "Arrêter l'agent SSH de gcr pour que SSH utilise celui que vous avez configuré"
   },
   "appearance.voice-effect": {
-    "label": "Effet vocal"
+    "label": "Effet Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Rubans harmoniques"
@@ -1539,7 +1530,7 @@
     "label": "Halo d'éclipse"
   },
   "setup.default.voice": {
-    "label": "Voix",
+    "label": "Omavoice",
     "title": "Voix par défaut"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "Homme"
+  },
+  "setup.default.voice.install": {
+    "label": "Installer Omavoice"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Cerveau Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Réglage RAM",
+    "description": "Réajuster zram, la récupération et la mémoire GPU selon la RAM installée"
+  },
+  "install.phone": {
+    "label": "Téléphone"
+  },
+  "remove.phone": {
+    "label": "Téléphone"
+  },
+  "appearance.background.choose": {
+    "label": "Choisir"
+  },
+  "appearance.background.loops": {
+    "label": "Boucles",
+    "title": "Boucles d'arrière-plan"
+  },
+  "appearance.background.loops.on": {
+    "label": "Activé"
+  },
+  "appearance.background.loops.off": {
+    "label": "Désactivé"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intros",
+    "title": "Intros d'arrière-plan"
+  },
+  "appearance.background.intros.on": {
+    "label": "Activé"
+  },
+  "appearance.background.intros.off": {
+    "label": "Désactivé"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Médias"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Médias",
+    "title": "Supprimer"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

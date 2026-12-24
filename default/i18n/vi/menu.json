@@ -938,8 +938,7 @@
     "title": "Khởi động lại"
   },
   "update.hardware": {
-    "label": "Phần cứng",
-    "title": "Khởi động lại"
+    "label": "Phần cứng"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Ẩn Dock"
   },
-  "install.gaming.tools": {
-    "label": "Công cụ game",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Công cụ game",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1530,7 +1521,7 @@
     "description": "Dừng agent SSH của gcr để SSH dùng agent bạn tự thiết lập"
   },
   "appearance.voice-effect": {
-    "label": "Hiệu ứng giọng nói"
+    "label": "Hiệu ứng Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Dải sóng hài"
@@ -1539,7 +1530,7 @@
     "label": "Hào quang nhật thực"
   },
   "setup.default.voice": {
-    "label": "Giọng nói",
+    "label": "Omavoice",
     "title": "Giọng mặc định"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "Nam"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Bộ não Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Cài đặt Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Tinh chỉnh RAM",
+    "description": "Tinh chỉnh lại zram, bộ nhớ thu hồi và bộ nhớ GPU theo RAM đã lắp"
+  },
+  "install.phone": {
+    "label": "Điện thoại"
+  },
+  "remove.phone": {
+    "label": "Điện thoại"
+  },
+  "appearance.background.choose": {
+    "label": "Chọn"
+  },
+  "appearance.background.loops": {
+    "label": "Lặp lại",
+    "title": "Nền lặp lại"
+  },
+  "appearance.background.loops.on": {
+    "label": "Bật"
+  },
+  "appearance.background.loops.off": {
+    "label": "Tắt"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Tự động"
+  },
+  "appearance.background.intros": {
+    "label": "Mở đầu",
+    "title": "Nền mở đầu"
+  },
+  "appearance.background.intros.on": {
+    "label": "Bật"
+  },
+  "appearance.background.intros.off": {
+    "label": "Tắt"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Đa phương tiện"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Đa phương tiện",
+    "title": "Gỡ bỏ"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

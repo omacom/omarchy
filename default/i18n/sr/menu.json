@@ -938,8 +938,7 @@
     "title": "Поново покрени"
   },
   "update.hardware": {
-    "label": "Хардвер",
-    "title": "Поново покрени"
+    "label": "Хардвер"
   },
   "update.firmware": {
     "label": "Фирмвер"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Сакриј док"
   },
-  "install.gaming.tools": {
-    "label": "Алати за игре",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Алати за игре",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Док"
   },
@@ -1530,7 +1521,7 @@
     "description": "Заустави gcr SSH агент, да SSH користи онај који сам подесиш"
   },
   "appearance.voice-effect": {
-    "label": "Гласовни ефекат"
+    "label": "Omavoice ефекат"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Хармоничне траке"
@@ -1539,7 +1530,7 @@
     "label": "Ореол помрачења"
   },
   "setup.default.voice": {
-    "label": "Глас",
+    "label": "Omavoice",
     "title": "Подразумевани глас"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "Мушкарац"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice мозак"
+  },
+  "setup.default.voice.install": {
+    "label": "Инсталирај Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Подешавање RAM-а",
+    "description": "Поново подеси zram, повраћај и GPU меморију за уграђени RAM"
+  },
+  "install.phone": {
+    "label": "Телефон"
+  },
+  "remove.phone": {
+    "label": "Телефон"
+  },
+  "appearance.background.choose": {
+    "label": "Изабери"
+  },
+  "appearance.background.loops": {
+    "label": "Петље",
+    "title": "Позадинске петље"
+  },
+  "appearance.background.loops.on": {
+    "label": "Укључено"
+  },
+  "appearance.background.loops.off": {
+    "label": "Искључено"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Аутоматски"
+  },
+  "appearance.background.intros": {
+    "label": "Уводи",
+    "title": "Позадински уводи"
+  },
+  "appearance.background.intros.on": {
+    "label": "Укључено"
+  },
+  "appearance.background.intros.off": {
+    "label": "Искључено"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Медији"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Медији",
+    "title": "Уклони"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

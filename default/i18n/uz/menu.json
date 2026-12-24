@@ -938,8 +938,7 @@
     "title": "Qayta boshlash"
   },
   "update.hardware": {
-    "label": "Qurilmalar",
-    "title": "Qayta boshlash"
+    "label": "Qurilmalar"
   },
   "update.firmware": {
     "label": "Mikrodastur"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Dockni yashir"
   },
-  "install.gaming.tools": {
-    "label": "O‘yin vositalari",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "O‘yin vositalari",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dok"
   },
@@ -1530,7 +1521,7 @@
     "description": "gcr SSH agentini to‘xtating, shunda SSH o‘zingiz sozlagan agentdan foydalanadi"
   },
   "appearance.voice-effect": {
-    "label": "Ovoz effekti"
+    "label": "Omavoice effekti"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Garmonik lentalar"
@@ -1539,7 +1530,7 @@
     "label": "Tutilish halqasi"
   },
   "setup.default.voice": {
-    "label": "Ovoz",
+    "label": "Omavoice",
     "title": "Standart ovoz"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "Erkak"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice miyasi"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice oʻrnatish"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM sozlash",
+    "description": "O'rnatilgan RAM uchun zram, reclaim va GPU xotirasini qayta sozlang"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Tanlash"
+  },
+  "appearance.background.loops": {
+    "label": "Takrorlar",
+    "title": "Fon takrorlari"
+  },
+  "appearance.background.loops.on": {
+    "label": "Yoqilgan"
+  },
+  "appearance.background.loops.off": {
+    "label": "O‘chirilgan"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Avto"
+  },
+  "appearance.background.intros": {
+    "label": "Kirishlar",
+    "title": "Fon kirishlari"
+  },
+  "appearance.background.intros.on": {
+    "label": "Yoqilgan"
+  },
+  "appearance.background.intros.off": {
+    "label": "O‘chirilgan"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Oʻchirish"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

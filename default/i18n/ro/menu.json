@@ -938,8 +938,7 @@
     "title": "Repornește"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Repornește"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Ascunde Dock"
   },
-  "install.gaming.tools": {
-    "label": "Instrumente gaming",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Instrumente gaming",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1530,7 +1521,7 @@
     "description": "Oprește agentul SSH gcr, ca SSH să folosească unul configurat de tine"
   },
   "appearance.voice-effect": {
-    "label": "Efect vocal"
+    "label": "Efect Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Panglici armonice"
@@ -1539,7 +1530,7 @@
     "label": "Halo de eclipsă"
   },
   "setup.default.voice": {
-    "label": "Voce",
+    "label": "Omavoice",
     "title": "Voce implicită"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "Bărbat"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Creier Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Instalează Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Reglare RAM",
+    "description": "Reglează din nou zram, recuperarea și memoria GPU în funcție de RAM-ul instalat"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Alege"
+  },
+  "appearance.background.loops": {
+    "label": "Bucle",
+    "title": "Bucle de fundal"
+  },
+  "appearance.background.loops.on": {
+    "label": "Pornit"
+  },
+  "appearance.background.loops.off": {
+    "label": "Oprit"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automat"
+  },
+  "appearance.background.intros": {
+    "label": "Intro-uri",
+    "title": "Intro-uri de fundal"
+  },
+  "appearance.background.intros.on": {
+    "label": "Pornit"
+  },
+  "appearance.background.intros.off": {
+    "label": "Oprit"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Elimină"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

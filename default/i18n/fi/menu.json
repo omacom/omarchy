@@ -938,8 +938,7 @@
     "title": "Käynnistä uudelleen"
   },
   "update.hardware": {
-    "label": "Laitteisto",
-    "title": "Käynnistä uudelleen"
+    "label": "Laitteisto"
   },
   "update.firmware": {
     "label": "Laiteohjelmisto"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Piilota Dock"
   },
-  "install.gaming.tools": {
-    "label": "Pelityökalut",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Pelityökalut",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Telakka"
   },
@@ -1530,7 +1521,7 @@
     "description": "Sammuta gcr SSH-agentti, jotta SSH käyttää itse määrittämääsi agenttia"
   },
   "appearance.voice-effect": {
-    "label": "Äänitehoste"
+    "label": "Omavoice-tehoste"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniset nauhat"
@@ -1539,7 +1530,7 @@
     "label": "Pimennyksen sädekehä"
   },
   "setup.default.voice": {
-    "label": "Ääni",
+    "label": "Omavoice",
     "title": "Oletusääni"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "Mies"
+  },
+  "setup.default.voice.install": {
+    "label": "Asenna Omavoice"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice-ääniaivo"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-viritys",
+    "description": "Säädä zram, muistin palautus ja GPU-muisti asennetun RAM-muistin mukaan"
+  },
+  "install.phone": {
+    "label": "Puhelin"
+  },
+  "remove.phone": {
+    "label": "Puhelin"
+  },
+  "appearance.background.choose": {
+    "label": "Valitse"
+  },
+  "appearance.background.loops": {
+    "label": "Toistot",
+    "title": "Taustan toistot"
+  },
+  "appearance.background.loops.on": {
+    "label": "Päällä"
+  },
+  "appearance.background.loops.off": {
+    "label": "Pois"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automaattinen"
+  },
+  "appearance.background.intros": {
+    "label": "Introt",
+    "title": "Taustan introt"
+  },
+  "appearance.background.intros.on": {
+    "label": "Päällä"
+  },
+  "appearance.background.intros.off": {
+    "label": "Pois"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Poista"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

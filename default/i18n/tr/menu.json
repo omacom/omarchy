@@ -938,8 +938,7 @@
     "title": "Yeniden Başlat"
   },
   "update.hardware": {
-    "label": "Donanım",
-    "title": "Yeniden Başlat"
+    "label": "Donanım"
   },
   "update.firmware": {
     "label": "Bellenim"
@@ -1443,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Dock'u Gizle"
   },
-  "install.gaming.tools": {
-    "label": "Oyun Araçları",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Oyun Araçları",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1530,7 +1521,7 @@
     "description": "gcr'nin SSH aracısını durdur, böylece SSH senin kurduğun bir aracıyı kullansın"
   },
   "appearance.voice-effect": {
-    "label": "Ses Efekti"
+    "label": "Omavoice Efekti"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonik Şeritler"
@@ -1539,7 +1530,7 @@
     "label": "Tutulma Halesi"
   },
   "setup.default.voice": {
-    "label": "Ses",
+    "label": "Omavoice",
     "title": "Varsayılan Ses"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,99 @@
   },
   "setup.default.voice.man": {
     "label": "Erkek"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice Beyni"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice'i Kur"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM Ayarı",
+    "description": "Takılı RAM için zram, bellek geri kazanımı ve GPU belleğini yeniden ayarla"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Seç"
+  },
+  "appearance.background.loops": {
+    "label": "Döngüler",
+    "title": "Arka Plan Döngüleri"
+  },
+  "appearance.background.loops.on": {
+    "label": "Açık"
+  },
+  "appearance.background.loops.off": {
+    "label": "Kapalı"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Otomatik"
+  },
+  "appearance.background.intros": {
+    "label": "Girişler",
+    "title": "Arka Plan Girişleri"
+  },
+  "appearance.background.intros.on": {
+    "label": "Açık"
+  },
+  "appearance.background.intros.off": {
+    "label": "Kapalı"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Medya"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Medya",
+    "title": "Kaldır"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }
