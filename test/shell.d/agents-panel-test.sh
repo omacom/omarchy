@@ -364,22 +364,37 @@ const builtDiscrete = build(
 )
 assertDeepEqual([builtDiscrete[0].localModel.memory_gib, builtDiscrete[0].localModel.ram_gib], [23.3, 4], 'local model lines carry both memory_gib and ram_gib')
 
-// Up and Down land on a line's last stop, so a model that isn't running
-// yet ends on Play, which Enter starts, rather than its mark.
-const lineStop = (launches, actions) => new Function('providers', 'launches', 'localLineActions', fn('lineStop') + '\nreturn lineStop')([{}], () => launches, () => actions)(0)
-assertEqual(lineStop(true, ['share', 'toggle']), 'providerLaunch', 'a running model lands on its terminal button')
-assertEqual(lineStop(false, ['update', 'toggle']), 'localToggle', 'a stopped model lands on its play button')
-assertEqual(lineStop(false, []), 'provider', 'a line with nothing to press lands on its mark')
+// Up and Down land on a line's last stop: its preferred launch button (GUI or
+// terminal), or for a model that isn't running yet, Play rather than its mark.
+const lineStop = (launches, actions, prefersGui = false) =>
+  new Function('providers', 'prefersGui', 'launches', 'localLineActions', fn('lineStop') + '\nreturn lineStop')(
+    [{}], () => prefersGui, () => launches, () => actions
+  )(0)
+assertEqual(lineStop(true, [], true), 'providerDesktop', 'a GUI-preferred agent lands on its desktop app button')
+assertEqual(lineStop(true, ['share', 'toggle'], false), 'providerLaunch', 'a running model lands on its terminal button')
+assertEqual(lineStop(false, ['update', 'toggle'], false), 'localToggle', 'a stopped model lands on its play button')
+assertEqual(lineStop(false, [], false), 'provider', 'a line with nothing to press lands on its mark')
 
-// Any launchable default agent keeps its prompt launcher icon visible at rest.
-const sectionLaunchVisibleExpr = source.match(/id: sectionLaunch[\s\S]*?visible: ([^\n]+)/)[1]
-const sectionLaunchVisible = (canLaunch, engaged, starred) =>
-  new Function('root', 'section', 'sectionStar', 'return (' + sectionLaunchVisibleExpr + ')')(
-    { launches: () => canLaunch }, { provider: {}, engaged }, { on: starred }
+// At rest each launchable line shows its preferred button (desktop app or
+// terminal) and reveals the other mode on hover/focus.
+const sectionLaunchVisibleExpr = source.match(/id: sectionLaunch\b[\s\S]*?visible: ([^\n]+)/)[1]
+const sectionLaunchVisible = (canLaunch, engaged, prefersGui) =>
+  new Function('root', 'section', 'return (' + sectionLaunchVisibleExpr + ')')(
+    { launches: () => canLaunch }, { provider: {}, engaged, prefersGui }
   )
-assertEqual(sectionLaunchVisible(true, false, true), true, 'a default agent keeps its prompt launcher visible at rest')
-assertEqual(sectionLaunchVisible(true, false, false), true, 'a non-default agent shows its prompt launcher at rest')
-assertEqual(sectionLaunchVisible(false, false, true), false, 'a non-launchable default agent hides its prompt launcher')
+const sectionDesktopVisibleExpr = source.match(/id: sectionDesktop\b[\s\S]*?visible: ([^\n]+)/)[1]
+const sectionDesktopVisible = (entry, engaged, prefersGui) =>
+  new Function('entry', 'section', 'return (' + sectionDesktopVisibleExpr + ')')(
+    entry, { provider: {}, engaged, prefersGui }
+  )
+assertEqual(sectionLaunchVisible(true, false, false), true, 'a CLI-preferred agent keeps its terminal launcher visible at rest')
+assertEqual(sectionLaunchVisible(true, false, true), false, 'a GUI-preferred agent hides its terminal launcher at rest')
+assertEqual(sectionLaunchVisible(true, true, true), true, 'a GUI-preferred agent reveals its terminal launcher when engaged')
+assertEqual(sectionLaunchVisible(false, false, false), false, 'a non-launchable agent hides its terminal launcher')
+assertEqual(sectionDesktopVisible({ name: 'Claude' }, false, true), true, 'a GUI-preferred agent keeps its desktop launcher visible at rest')
+assertEqual(sectionDesktopVisible({ name: 'Claude' }, false, false), false, 'a CLI-preferred agent hides its desktop launcher at rest')
+assertEqual(sectionDesktopVisible({ name: 'Claude' }, true, false), true, 'a CLI-preferred agent reveals its desktop launcher when engaged')
+assertEqual(sectionDesktopVisible(null, true, true), false, 'an agent without a desktop app hides its desktop launcher')
 
 // A coding model set up on this machine always gets a line on the panel,
 // even when set up from the CLI and absent from local-models.json; paired
@@ -741,6 +756,7 @@ const evalKeyNav = (opts) => {
     launches: () => false,
     localLineActions: () => ['toggle'],
     desktopFor: () => null,
+    prefersGui: () => false,
     needsSignIn: () => false,
     localLogsShown: () => false
   }, opts)
@@ -799,4 +815,138 @@ assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'prov
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
+
+// GUI vs CLI launch preference: Claude, Codex, and Antigravity default to GUI
+// on new setups (outside China), and whichever mode was last launched on a
+// given account becomes that account's default without affecting other
+// accounts or agents.
+const desktopAppsSrc = source.match(/readonly property var desktopApps: \(\{([\s\S]*?)\n  \}\)/)[1]
+const mainLaunchModeKeyFn = mainSource.match(/function launchModeKey\([^]*?\n  \}/)[0]
+const mainLaunchModeForFn = mainSource.match(/function launchModeFor\([^]*?\n  \}/)[0]
+const evalLaunch = (opts) => {
+  const execCalls = []
+  const modeCalls = []
+  let closed = 0
+  const launchModes = {}
+  const mainHelpers = new Function(
+    'launchModes',
+    mainLaunchModeKeyFn + '\n' + mainLaunchModeForFn + '\nreturn { launchModeKey, launchModeFor }'
+  )(launchModes)
+  const ctx = Object.assign({
+    usage: {
+      launchModes,
+      launchModeKey: mainHelpers.launchModeKey,
+      launchModeFor: mainHelpers.launchModeFor,
+      setLaunchMode: (p, m) => {
+        const key = mainHelpers.launchModeKey(p)
+        launchModes[key] = m
+        modeCalls.push([key, m])
+      }
+    },
+    isChinaRegion: false,
+    DesktopEntries: { applications: { values: [] }, byId: () => null },
+    ToplevelManager: { toplevels: { values: [] } },
+    Util: { execArgv: argv => execCalls.push(argv) },
+    root: { close: () => closed++ },
+    harnesses: { agy: 'agy', claude: 'claude', codex: 'codex', cursor: 'cursor-agent' },
+    keyProviders: ['fireworks'],
+    localRunning: () => false
+  }, opts)
+  const launchSrc = [
+    'const desktopApps = {' + desktopAppsSrc + '\n}',
+    fn('harnessFor'),
+    fn('opensInAgent'),
+    fn('launches'),
+    fn('desktopFor'),
+    fn('prefersGui'),
+    fn('launchDesktop'),
+    fn('runLine'),
+    'return { desktopFor, prefersGui, launchDesktop, runLine }'
+  ].join('\n')
+  const fns = new Function('with (this) { ' + launchSrc + ' }').call(ctx)
+  return Object.assign(ctx, fns, { execCalls, modeCalls, get closed() { return closed } })
+}
+
+const freshGui = evalLaunch({})
+for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['agy', 'Antigravity']]) {
+  const p = { providerId }
+  const app = freshGui.desktopFor(p)
+  assert(app && app.entry === null && app.name === name && app.installable === true,
+    providerId + ' offers on-demand desktop install on global setups')
+  assertEqual(freshGui.prefersGui(p), true, providerId + ' defaults to GUI on a fresh setup')
+}
+assertEqual(freshGui.desktopFor({ providerId: 'cursor' }), null, 'non-default desktop apps only appear once installed')
+
+const cnGui = evalLaunch({ isChinaRegion: true })
+assertEqual(cnGui.desktopFor({ providerId: 'claude' }), null, 'cn installs do not offer uninstalled global desktop apps')
+assertEqual(cnGui.prefersGui({ providerId: 'claude' }), false, 'cn installs stay on CLI when no desktop app is installed')
+
+// An only account is remembered under main, whatever its id, as the Agent
+// hotkey looks it up.
+assertEqual(freshGui.usage.launchModeKey({ providerId: 'claude', accounts: [{ id: 'work' }] }), 'claude/main',
+  'an only account is keyed as main')
+
+// Clicking GUI remembers gui for that account and delegates to omarchy-agent --gui.
+freshGui.launchDesktop({ providerId: 'codex' })
+assertDeepEqual(freshGui.modeCalls, [['codex/main', 'gui']], 'launching desktop app remembers gui preference for that account')
+assertDeepEqual(freshGui.execCalls, [['omarchy-agent', '--gui', '--agent', 'codex']],
+  'GUI launch delegates to omarchy-agent --gui')
+freshGui.launchDesktop({ providerId: 'claude', account: { id: 'work', active: false } })
+assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent', '--gui', '--agent', 'claude', '--account', 'work'],
+  'multi-account GUI launch forwards --account to omarchy-agent')
+
+// Clicking CLI switches only that specific account to cli, leaving other
+// accounts and providers on gui; make prompts and CLI-only providers change nothing.
+freshGui.execCalls.length = 0
+freshGui.modeCalls.length = 0
+const claudeMain = { providerId: 'claude', account: { id: 'main', active: true } }
+const claudeWork = { providerId: 'claude', account: { id: 'work', active: false } }
+freshGui.runLine(claudeMain, 'theme')
+assertDeepEqual(freshGui.modeCalls, [], 'make prompts do not change the CLI/GUI preference')
+freshGui.runLine({ providerId: 'fireworks' })
+assertDeepEqual(freshGui.modeCalls, [], 'launching a CLI-only provider leaves GUI preferences intact')
+freshGui.runLine(claudeMain)
+assertDeepEqual(freshGui.modeCalls, [['claude/main', 'cli']], 'launching CLI on Claude Main switches only claude/main to cli')
+assertDeepEqual(freshGui.execCalls[2], ['omarchy-agent', '--agent', 'claude', '--cli'], 'panel CLI launch passes --cli')
+assertEqual(freshGui.prefersGui(claudeMain), false, 'claude/main now defaults to CLI')
+assertEqual(freshGui.prefersGui(claudeWork), true, 'claude/work stays on GUI independently of claude/main')
+assertEqual(freshGui.prefersGui({ providerId: 'codex' }), true, 'codex/main stays on GUI independently of claude/main')
+
+// Keyboard navigation matches button order in both GUI-first and CLI-first modes.
+const claudeRow = { providerId: 'claude', providerName: 'Claude' }
+const guiNav = evalKeyNav({
+  providers: [claudeRow],
+  removable: () => false,
+  defaultIdFor: () => 'claude',
+  starred: () => true,
+  launches: () => true,
+  localLineActions: () => [],
+  desktopFor: () => ({ entry: null, name: 'Claude' }),
+  prefersGui: () => true
+})
+assertDeepEqual(guiNav.keyRows[1].map(stop => stop.kind), ['makeToggle', 'providerLaunch', 'providerDesktop'],
+  'GUI-preferred row places desktop button at the right edge with terminal immediately to its left')
+guiNav.moveKey(0, 1)
+guiNav.moveKey(0, 1)
+assertEqual(guiNav.keyTarget.kind, 'providerDesktop', 'Down lands on the desktop app button when GUI is preferred')
+guiNav.moveKey(-1, 0)
+assertEqual(guiNav.keyTarget.kind, 'providerLaunch', 'Left moves from desktop app to terminal button')
+
+const cliNav = evalKeyNav({
+  providers: [claudeRow],
+  removable: () => false,
+  defaultIdFor: () => 'claude',
+  starred: () => true,
+  launches: () => true,
+  localLineActions: () => [],
+  desktopFor: () => ({ entry: null, name: 'Claude' }),
+  prefersGui: () => false
+})
+assertDeepEqual(cliNav.keyRows[1].map(stop => stop.kind), ['makeToggle', 'providerDesktop', 'providerLaunch'],
+  'CLI-preferred row places terminal button at the right edge with desktop button immediately to its left')
+cliNav.moveKey(0, 1)
+cliNav.moveKey(0, 1)
+assertEqual(cliNav.keyTarget.kind, 'providerLaunch', 'Down lands on the terminal button when CLI is preferred')
+cliNav.moveKey(-1, 0)
+assertEqual(cliNav.keyTarget.kind, 'providerDesktop', 'Left moves from terminal to desktop app button')
 JS
