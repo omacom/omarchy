@@ -178,7 +178,7 @@ if [[ -z $samples ]]; then
     -scale "${screen_width}x${screen_height}^" \
     -gravity center -extent "${screen_width}x${screen_height}" \
     -gravity NorthWest -crop "$crop" +repage \
-    -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
+    -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null) || fallback
   [[ -n $samples ]] || fallback
 
   if [[ -n $sample_cache ]] && cache_part=$(mktemp "$sample_cache.XXXXXX" 2>/dev/null); then

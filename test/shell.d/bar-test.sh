@@ -854,6 +854,16 @@ if command -v magick >/dev/null 2>&1; then
   got="$(cached_text_color 0.450-0.550) $(wc -l <"$color_tmp/decodes")"
   [[ $got == "#101315 2" ]] || fail "a changed wallpaper is sampled again" "$got"
   pass "bar-text-color samples a wallpaper once however often the widgets move"
+
+  # A timeout can leave part of a sample on stdout. The next call must retry.
+  cp "$color_tmp/specks.png" "$color_tmp/wallpaper.png"
+  printf '#!/bin/bash\necho P3\nexit 124\n' >"$color_tmp/bin/magick"
+  got=$(cached_text_color 0.450-0.550)
+  [[ $got == "#cacccc" ]] || fail "an interrupted sample falls back to the foreground" "$got"
+  rm "$color_tmp/bin/magick"
+  got=$(cached_text_color 0.450-0.550)
+  [[ $got == "mist" ]] || fail "an interrupted sample is retried" "$got"
+  pass "bar-text-color retries after an interrupted sample"
 fi
 
 require_quickshell "fallback bar widgets"
