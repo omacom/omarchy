@@ -1,6 +1,9 @@
 # Optional and hardware-specific packages that only exist for aarch64.
 # Read by omarchy-iso on aarch64 builds so x86_64 builds never see them.
 
+# Qualcomm Snapdragon X2 shared power and sleep support
+qualcomm-glymur-power
+
 # GPU drivers
 vulkan-panfrost
 
@@ -23,6 +26,9 @@ microsoft-surface-pro-12th-edition-support
 # Samsung Galaxy Book4 Edge 14 (Snapdragon) support packages
 samsung-galaxy-book4-edge-14-support
 
+# Samsung Galaxy Book4 Edge 16 (Snapdragon) support packages
+samsung-galaxy-book4-edge-16-support
+
 # Raspberry Pi 4 support packages
 raspberry-pi-4-bluetooth-firmware
 
@@ -34,6 +40,10 @@ hp-omnibook-3-audio
 hp-omnibook-3-16-ct0-audio
 hp-omnibook-ultra-14-audio
 hp-omnibook-ultra-14-support
+
+# Lenovo laptop support packages
+lenovo-yoga-slim-7-14q8y11-audio
+lenovo-yoga-slim-7-14q8y11-support
 
 # Anduril laptop support packages
 anduril-bluechip-support

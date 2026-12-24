@@ -5,6 +5,8 @@
 
 set -e
 
+[[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy webapp remove --help
+
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 ICON_DIR="$DATA_HOME/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$DATA_HOME/applications/icons"

@@ -1,38 +1,48 @@
 # Temaer
 
-Et tema indstiller farverne og baggrunden for hele systemet på én gang. Omarchy leveres med treogtyve smukke temaer. Du kan vælge mellem dem via _Udseende > Tema_ i Omarchy-menuen (`Super + Space`) eller hoppe direkte til temavælgeren med `Super + Ctrl + T`.
+Et tema sætter farverne og baggrunden for hele systemet på én gang. Omarchy leveres med treogtyve smukke temaer. Du kan vælge mellem dem via _Udseende > Tema_ i Omarchy-menuen (`Super + Space`) eller hoppe direkte til temavælgeren med `Super + Ctrl + T`.
 
-Hvert tema styler skrivebordet, terminalen, Neovim, Activity Monitor (btop), din browser (Chrome, Chromium, Edge eller Brave) og hele Omarchy-skallen: øverste bjælke, menu, notifikationer, popups for lydstyrke og lysstyrke samt låseskærmen. Til Obsidian skal du manuelt vælge Omarchy-temaet via _Udseende > Temaer_ inde i appen.
+Hvert tema styler skrivebordet, terminalen, Neovim, Activity Monitor (btop), din browser (Chrome, Chromium, Edge eller Brave) og hele Omarchy-skallen: øverste bjælke, menu, notifikationer, popups for lydstyrke og lysstyrke og låseskærmen. Til Obsidian skal du manuelt vælge Omarchy-temaet via _Udseende > Temaer_ inde i appen.
 
-Temaer har et sæt baggrundsbilleder, som du kan vælge mellem med `Super + Ctrl + W`. Se [baggrunde](40-backgrounds.md) for at tilføje dine egne.
+Temaer har et sæt baggrundsbilleder, som du kan vælge imellem med `Super + Ctrl + W`. Se [baggrunde](40-backgrounds.md) for at tilføje dine egne.
 
 Du kan finde endnu flere temaer på [siden med ekstra temaer](https://omarchy.org/themes/) eller endda [lave dit eget tema](43-making-your-own-theme.md).
 
+### Musemarkører
+
+Åbn _Udseende > Markører_ for at forhåndsvise sættene i dine nuværende farver. **Kite** har en foldet pil og en roterende ring. **Arcade** kombinerer trindelte kanter og et timeglas i pixels med Arcade-ikonerne. Begge følger dine farver, når du skifter tema. Vælg **Adwaita** for at vende tilbage til standardmarkøren.
+
+Markørtemaer, du selv installerer, fra en pakke eller i `~/.local/share/icons`, vises i samme vælger med deres egen forhåndsvisning. De beholder deres egne farver.
+
+Du kan også køre `omarchy cursors list`, `omarchy cursors current` og `omarchy cursors set Kite`. Installér et sæt fra et Git-repositorium under _Installér > Stil > Markører_ eller med `omarchy cursors install <git-url>`. For at fjerne et skal du bruge _Fjern > Markører_ eller `omarchy cursors remove <name>`. Hvis du fjerner det aktive sæt, kommer Adwaita tilbage.
+
+Skrivebordspilen skifter med det samme. Hvis et vindue stadig viser den forrige pil, skal du afslutte og genåbne appen fra starteren. Qt-, Electron-, XWayland- og Flatpak-apps kan beholde den markør, de indlæste ved opstart. En terminal, du allerede havde åben, kan give det forrige valg videre til sine underprocesser.
+
 ### Appikoner
 
-Ikonerne i appstarteren og docken er tegnet i dit temas farver, så de skifter sammen med det. De kommer fra et ikonsæt, som du vælger adskilt fra temaet under _Udseende > Ikoner_, ud fra eksempler på hvert sæt, på samme måde som du vælger et tema:
+Ikonerne i appstarteren og docken tegnes i dit temas farver, så de skifter sammen med det. De kommer fra et ikonsæt, som du vælger adskilt fra temaet under _Udseende > Ikoner_, ud fra forhåndsvisninger af hvert sæt, på samme måde som du vælger et tema:
 
-- _Papercraft_ er standarden: alt, hvad der kommer installeret, tegnet i én stil. Apps, der kendes på deres logo, som Chrome, HEY eller YouTube, beholder sin form og får temaets farver.
-- _Arcade_ tegner de samme apps som 8-bit pixel art, som en gammel spillekonsol ville gøre det.
+- _Papercraft_ er standarden: alt, hvad der er installeret, tegnet i én stil. Apps, der kendes på deres logo, som Chrome, HEY eller YouTube, beholder deres form og får temaets farver.
+- _Arcade_ tegner de samme apps som 8-bit pixelkunst, som en gammel spillekonsol ville gøre.
 - _Original_ viser hver app med det ikon, dens skaber gav den.
 
-#### Installering og oprettelse af ikonsæt
+#### Installation og oprettelse af ikonsæt
 
-Du kan installere et ikonsæt, som en anden har lavet, med _Installér > Stil > Ikoner_ (eller `omarchy icons install <git url>`), og fjerne det igen under _Fjern > Ikoner_. _Opdater > Ekstra ikoner_ henter den nyeste version af de sæt, du har installeret.
+Du kan installere et ikonsæt, en anden har lavet, med _Installér > Stil > Ikoner_ (eller `omarchy icons install <git url>`), og fjerne det igen under _Fjern > Ikoner_. _Opdatér > Ekstra ikoner_ henter den nyeste version af de sæt, du har installeret.
 
-For at lave dit eget skal du lægge dine ikoner i `~/.config/omarchy/icons/<name>/`, én fil pr. app, opkaldt efter `Icon=`-linjen i appens `.desktop`-fil (dens starterpost):
+For at lave dit eget skal du lægge dine ikoner i `~/.config/omarchy/icons/<name>/`, én fil pr. app, navngivet efter `Icon=`-linjen i appens `.desktop`-fil (dens starterpost):
 
 - En fil, der ender på `.svg`, vises, som den er.
-- En fil, der ender på `.svg.tpl`, tegnes i temaets farver: skriv `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` eller `{{ icon_orange }}`, hvor der skal være en farve.
-- Tilføj en `preview.png` for at vise dit sæt i vælgeren. Uden en sådan tegner Omarchy et eksempel ud fra dine ikoner.
+- En fil, der ender på `.svg.tpl`, tegnes i temaets farver: skriv `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` eller `{{ icon_orange }}` dér, hvor der skal være en farve.
+- Tilføj en `preview.png` for at vise dit sæt i vælgeren. Uden en tegner Omarchy en forhåndsvisning ud fra dine ikoner.
 
-Standardsættet i `/usr/share/omarchy/icons/papercraft/` er et godt sted at starte fra. For at ændre et enkelt ikon i standardsættet skal du lægge din version i `~/.config/omarchy/icons/papercraft/`.
+Standardsættet i `/usr/share/omarchy/icons/papercraft/` er et godt sted at starte. For at ændre et enkelt ikon i standardsættet skal du lægge din version i `~/.config/omarchy/icons/papercraft/`.
 
 ### Opstart og login
 
-Skærmen, der beder om adgangskoden til dit drev, når computeren starter, og loginskærmen følger også temaet. Hver gang du skifter tema, overtager de dets baggrunds-, tekst-, accent- og røde farver, så der ikke er et separat oplåsningsdesign at vælge. På Apple Silicon Macs beholder skærmen til drevadgangskode Omarchys standardudseende, uanset temaet.
+Skærmen, der beder om din adgangskode til drevet, når computeren starter, og loginskærmen følger også temaet. Hver gang du skifter tema, får de dets baggrunds-, tekst-, accent- og røde farver, så der ikke er noget separat oplåsningsdesign at vælge. På Apple Silicon Macs beholder skærmen til adgangskode til drevet Omarchys standardudseende, uanset temaet.
 
-![Skærmen til drevadgangskode i tre temaer, hver med Omarchy-logoet og adgangskodefeltet i det pågældende temas farver](images/themes-login.webp)
+![Skærmen til adgangskode til drevet i tre temaer, hver med Omarchy-logoet og adgangskodefeltet i det pågældende temas farver](images/themes-login.webp)
 
 ### Temaerne
 
@@ -78,8 +88,8 @@ _Vantablack_
  ![ristretto](../themes/ristretto/preview.png)
 _Ristretto_
 
- ![retro-82](../themes/retro-82/preview.png)
-_Retro 82_
+ ![afterglow](../themes/afterglow/preview.png)
+_Afterglow_
 
  ![flexoki-light](../themes/flexoki-light/preview.png)
 _Flexoki Light_

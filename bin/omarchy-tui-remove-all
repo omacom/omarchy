@@ -4,6 +4,8 @@
 
 set -e
 
+[[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy tui remove all --help
+
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 APP_DIR="${1:-$DATA_HOME/applications}"
 ICON_DIR="$DATA_HOME/icons/hicolor/256x256/apps"
