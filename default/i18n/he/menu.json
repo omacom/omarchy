@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "התקנה"
   },
+  "appearance.theme.update": {
+    "label": "עדכון"
+  },
+  "appearance.theme.remove": {
+    "label": "הסרה"
+  },
   "appearance.background": {
     "label": "רקע"
   },
@@ -686,9 +692,6 @@
     "label": "פיתוח",
     "title": "הסרה"
   },
-  "remove.theme": {
-    "label": "ערכת נושא"
-  },
   "remove.gaming": {
     "label": "משחקים",
     "title": "הסרה"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "תצורה",
     "title": "איפוס לברירת מחדל"
-  },
-  "update.themes": {
-    "label": "ערכות נוספות"
   },
   "update.process": {
     "label": "תהליך",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "אייקונים"
   },
+  "appearance.cursors.choose": {
+    "label": "בחר"
+  },
+  "appearance.cursors.install": {
+    "label": "התקנה"
+  },
+  "appearance.cursors.remove": {
+    "label": "הסרה"
+  },
   "appearance.icons.choose": {
     "label": "בחר"
   },
   "appearance.icons.install": {
     "label": "התקנה"
   },
-  "remove.icons": {
-    "label": "אייקונים"
+  "appearance.icons.update": {
+    "label": "עדכון"
   },
-  "update.icons": {
-    "label": "אייקונים נוספים"
+  "appearance.icons.remove": {
+    "label": "הסרה"
   },
   "system.firmware": {
     "label": "הפעלה מחדש ל-BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "סמנים"
-  },
-  "install.style.cursors": {
-    "label": "סמנים"
-  },
-  "remove.cursors": {
     "label": "סמנים"
   }
 }

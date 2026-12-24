@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Installera"
   },
+  "appearance.theme.update": {
+    "label": "Uppdatera"
+  },
+  "appearance.theme.remove": {
+    "label": "Ta bort"
+  },
   "appearance.background": {
     "label": "Bakgrund"
   },
@@ -686,9 +692,6 @@
     "label": "Utveckling",
     "title": "Ta bort"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Spel",
     "title": "Ta bort"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfiguration",
     "title": "Återställ till standard"
-  },
-  "update.themes": {
-    "label": "Extrateman"
   },
   "update.process": {
     "label": "Process",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikoner"
   },
+  "appearance.cursors.choose": {
+    "label": "Välj"
+  },
+  "appearance.cursors.install": {
+    "label": "Installera"
+  },
+  "appearance.cursors.remove": {
+    "label": "Ta bort"
+  },
   "appearance.icons.choose": {
     "label": "Välj"
   },
   "appearance.icons.install": {
     "label": "Installera"
   },
-  "remove.icons": {
-    "label": "Ikoner"
+  "appearance.icons.update": {
+    "label": "Uppdatera"
   },
-  "update.icons": {
-    "label": "Extra ikoner"
+  "appearance.icons.remove": {
+    "label": "Ta bort"
   },
   "system.firmware": {
     "label": "Starta om till BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Muspekare"
-  },
-  "install.style.cursors": {
-    "label": "Muspekare"
-  },
-  "remove.cursors": {
     "label": "Muspekare"
   }
 }

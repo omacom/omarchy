@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Инсталирай"
   },
+  "appearance.theme.update": {
+    "label": "Обнови"
+  },
+  "appearance.theme.remove": {
+    "label": "Премахни"
+  },
   "appearance.background": {
     "label": "Фон"
   },
@@ -686,9 +692,6 @@
     "label": "Разработка",
     "title": "Премахни"
   },
-  "remove.theme": {
-    "label": "Тема"
-  },
   "remove.gaming": {
     "label": "Игри",
     "title": "Премахни"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Конфигурация",
     "title": "Нулирай по подразбиране"
-  },
-  "update.themes": {
-    "label": "Допълнителни теми"
   },
   "update.process": {
     "label": "Процес",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Икони"
   },
+  "appearance.cursors.choose": {
+    "label": "Избери"
+  },
+  "appearance.cursors.install": {
+    "label": "Инсталирай"
+  },
+  "appearance.cursors.remove": {
+    "label": "Премахни"
+  },
   "appearance.icons.choose": {
     "label": "Избери"
   },
   "appearance.icons.install": {
     "label": "Инсталирай"
   },
-  "remove.icons": {
-    "label": "Икони"
+  "appearance.icons.update": {
+    "label": "Обнови"
   },
-  "update.icons": {
-    "label": "Допълнителни икони"
+  "appearance.icons.remove": {
+    "label": "Премахни"
   },
   "system.firmware": {
     "label": "Рестартиране в BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Курсори"
-  },
-  "install.style.cursors": {
-    "label": "Курсори"
-  },
-  "remove.cursors": {
     "label": "Курсори"
   }
 }

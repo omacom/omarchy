@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "انسٹال کریں"
   },
+  "appearance.theme.update": {
+    "label": "اپ ڈیٹ کریں"
+  },
+  "appearance.theme.remove": {
+    "label": "ہٹائیں"
+  },
   "appearance.background": {
     "label": "پس منظر"
   },
@@ -686,9 +692,6 @@
     "label": "ڈیولپمنٹ",
     "title": "ہٹائیں"
   },
-  "remove.theme": {
-    "label": "تھیم"
-  },
   "remove.gaming": {
     "label": "گیمنگ",
     "title": "ہٹائیں"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "کنفگ",
     "title": "طے شدہ پر ری سیٹ"
-  },
-  "update.themes": {
-    "label": "اضافی تھیمز"
   },
   "update.process": {
     "label": "پروسیس",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "آئیکنز"
   },
+  "appearance.cursors.choose": {
+    "label": "منتخب کریں"
+  },
+  "appearance.cursors.install": {
+    "label": "انسٹال کریں"
+  },
+  "appearance.cursors.remove": {
+    "label": "ہٹائیں"
+  },
   "appearance.icons.choose": {
     "label": "منتخب کریں"
   },
   "appearance.icons.install": {
     "label": "انسٹال کریں"
   },
-  "remove.icons": {
-    "label": "آئیکنز"
+  "appearance.icons.update": {
+    "label": "اپ ڈیٹ کریں"
   },
-  "update.icons": {
-    "label": "اضافی آئیکنز"
+  "appearance.icons.remove": {
+    "label": "ہٹائیں"
   },
   "system.firmware": {
     "label": "BIOS میں ری بوٹ",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "کرسر"
-  },
-  "install.style.cursors": {
-    "label": "کرسر"
-  },
-  "remove.cursors": {
     "label": "کرسر"
   }
 }

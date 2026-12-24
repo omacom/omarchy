@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Εγκατάσταση"
   },
+  "appearance.theme.update": {
+    "label": "Ενημέρωση"
+  },
+  "appearance.theme.remove": {
+    "label": "Αφαίρεση"
+  },
   "appearance.background": {
     "label": "Φόντο"
   },
@@ -686,9 +692,6 @@
     "label": "Ανάπτυξη",
     "title": "Αφαίρεση"
   },
-  "remove.theme": {
-    "label": "Θέμα"
-  },
   "remove.gaming": {
     "label": "Παιχνίδια",
     "title": "Αφαίρεση"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Ρυθμίσεις",
     "title": "Επαναφορά προεπιλογής"
-  },
-  "update.themes": {
-    "label": "Επιπλέον θέματα"
   },
   "update.process": {
     "label": "Διεργασία",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Εικονίδια"
   },
+  "appearance.cursors.choose": {
+    "label": "Επιλογή"
+  },
+  "appearance.cursors.install": {
+    "label": "Εγκατάσταση"
+  },
+  "appearance.cursors.remove": {
+    "label": "Αφαίρεση"
+  },
   "appearance.icons.choose": {
     "label": "Επιλογή"
   },
   "appearance.icons.install": {
     "label": "Εγκατάσταση"
   },
-  "remove.icons": {
-    "label": "Εικονίδια"
+  "appearance.icons.update": {
+    "label": "Ενημέρωση"
   },
-  "update.icons": {
-    "label": "Πρόσθετα εικονίδια"
+  "appearance.icons.remove": {
+    "label": "Αφαίρεση"
   },
   "system.firmware": {
     "label": "Επανεκκίνηση στο BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Δρομείς"
-  },
-  "install.style.cursors": {
-    "label": "Δρομείς"
-  },
-  "remove.cursors": {
     "label": "Δρομείς"
   }
 }

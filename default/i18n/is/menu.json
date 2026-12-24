@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Setja upp"
   },
+  "appearance.theme.update": {
+    "label": "Uppfæra"
+  },
+  "appearance.theme.remove": {
+    "label": "Fjarlægja"
+  },
   "appearance.background": {
     "label": "Bakgrunnur"
   },
@@ -686,9 +692,6 @@
     "label": "Þróun",
     "title": "Fjarlægja"
   },
-  "remove.theme": {
-    "label": "Þema"
-  },
   "remove.gaming": {
     "label": "Leikir",
     "title": "Fjarlægja"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Stillingar",
     "title": "Endurstilla í sjálfgildi"
-  },
-  "update.themes": {
-    "label": "Viðbótarþemu"
   },
   "update.process": {
     "label": "Ferli",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Tákn"
   },
+  "appearance.cursors.choose": {
+    "label": "Velja"
+  },
+  "appearance.cursors.install": {
+    "label": "Setja upp"
+  },
+  "appearance.cursors.remove": {
+    "label": "Fjarlægja"
+  },
   "appearance.icons.choose": {
     "label": "Velja"
   },
   "appearance.icons.install": {
     "label": "Setja upp"
   },
-  "remove.icons": {
-    "label": "Tákn"
+  "appearance.icons.update": {
+    "label": "Uppfæra"
   },
-  "update.icons": {
-    "label": "Aukatákn"
+  "appearance.icons.remove": {
+    "label": "Fjarlægja"
   },
   "system.firmware": {
     "label": "Endurræsa í BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Bendlar"
-  },
-  "install.style.cursors": {
-    "label": "Bendlar"
-  },
-  "remove.cursors": {
     "label": "Bendlar"
   }
 }

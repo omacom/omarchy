@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "इंस्टॉल करें"
   },
+  "appearance.theme.update": {
+    "label": "अपडेट करें"
+  },
+  "appearance.theme.remove": {
+    "label": "हटाएं"
+  },
   "appearance.background": {
     "label": "पृष्ठभूमि"
   },
@@ -686,9 +692,6 @@
     "label": "विकास",
     "title": "हटाएं"
   },
-  "remove.theme": {
-    "label": "थीम"
-  },
   "remove.gaming": {
     "label": "गेमिंग",
     "title": "हटाएं"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "कॉन्फ़िग",
     "title": "डिफ़ॉल्ट पर रीसेट करें"
-  },
-  "update.themes": {
-    "label": "अतिरिक्त थीम"
   },
   "update.process": {
     "label": "प्रक्रिया",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "आइकन"
   },
+  "appearance.cursors.choose": {
+    "label": "चुनें"
+  },
+  "appearance.cursors.install": {
+    "label": "इंस्टॉल करें"
+  },
+  "appearance.cursors.remove": {
+    "label": "हटाएं"
+  },
   "appearance.icons.choose": {
     "label": "चुनें"
   },
   "appearance.icons.install": {
     "label": "इंस्टॉल करें"
   },
-  "remove.icons": {
-    "label": "आइकन"
+  "appearance.icons.update": {
+    "label": "अपडेट करें"
   },
-  "update.icons": {
-    "label": "अतिरिक्त आइकन"
+  "appearance.icons.remove": {
+    "label": "हटाएं"
   },
   "system.firmware": {
     "label": "BIOS में रीबूट",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "कर्सर"
-  },
-  "install.style.cursors": {
-    "label": "कर्सर"
-  },
-  "remove.cursors": {
     "label": "कर्सर"
   }
 }

@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Pasang"
   },
+  "appearance.theme.update": {
+    "label": "Perbarui"
+  },
+  "appearance.theme.remove": {
+    "label": "Hapus"
+  },
   "appearance.background": {
     "label": "Latar Belakang"
   },
@@ -686,9 +692,6 @@
     "label": "Pengembangan",
     "title": "Hapus"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Game",
     "title": "Hapus"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfigurasi",
     "title": "Atur Ulang ke Bawaan"
-  },
-  "update.themes": {
-    "label": "Tema Tambahan"
   },
   "update.process": {
     "label": "Proses",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikon"
   },
+  "appearance.cursors.choose": {
+    "label": "Pilih"
+  },
+  "appearance.cursors.install": {
+    "label": "Pasang"
+  },
+  "appearance.cursors.remove": {
+    "label": "Hapus"
+  },
   "appearance.icons.choose": {
     "label": "Pilih"
   },
   "appearance.icons.install": {
     "label": "Pasang"
   },
-  "remove.icons": {
-    "label": "Ikon"
+  "appearance.icons.update": {
+    "label": "Perbarui"
   },
-  "update.icons": {
-    "label": "Ikon Tambahan"
+  "appearance.icons.remove": {
+    "label": "Hapus"
   },
   "system.firmware": {
     "label": "Mulai ulang ke BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kursor"
-  },
-  "install.style.cursors": {
-    "label": "Kursor"
-  },
-  "remove.cursors": {
     "label": "Kursor"
   }
 }

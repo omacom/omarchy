@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "ස්ථාපනය"
   },
+  "appearance.theme.update": {
+    "label": "යාවත්කාලීන"
+  },
+  "appearance.theme.remove": {
+    "label": "ඉවත් කරන්න"
+  },
   "appearance.background": {
     "label": "පසුබිම"
   },
@@ -686,9 +692,6 @@
     "label": "සංවර්ධනය",
     "title": "ඉවත් කරන්න"
   },
-  "remove.theme": {
-    "label": "තේමාව"
-  },
   "remove.gaming": {
     "label": "ක්‍රීඩා",
     "title": "ඉවත් කරන්න"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "වින්‍යාසය",
     "title": "පෙරනිමියට යළි සකසන්න"
-  },
-  "update.themes": {
-    "label": "අමතර තේමා"
   },
   "update.process": {
     "label": "ක්‍රියාවලිය",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "අයිකන"
   },
+  "appearance.cursors.choose": {
+    "label": "තෝරන්න"
+  },
+  "appearance.cursors.install": {
+    "label": "ස්ථාපනය"
+  },
+  "appearance.cursors.remove": {
+    "label": "ඉවත් කරන්න"
+  },
   "appearance.icons.choose": {
     "label": "තෝරන්න"
   },
   "appearance.icons.install": {
     "label": "ස්ථාපනය"
   },
-  "remove.icons": {
-    "label": "අයිකන"
+  "appearance.icons.update": {
+    "label": "යාවත්කාලීන"
   },
-  "update.icons": {
-    "label": "අමතර අයිකන"
+  "appearance.icons.remove": {
+    "label": "ඉවත් කරන්න"
   },
   "system.firmware": {
     "label": "BIOS වෙත නැවත අරඹන්න",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "කර්සර්"
-  },
-  "install.style.cursors": {
-    "label": "කර්සර්"
-  },
-  "remove.cursors": {
     "label": "කර්සර්"
   }
 }

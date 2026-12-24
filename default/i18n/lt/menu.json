@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Įdiegti"
   },
+  "appearance.theme.update": {
+    "label": "Atnaujinti"
+  },
+  "appearance.theme.remove": {
+    "label": "Pašalinti"
+  },
   "appearance.background": {
     "label": "Fonas"
   },
@@ -686,9 +692,6 @@
     "label": "Kūrimas",
     "title": "Pašalinti"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Žaidimai",
     "title": "Pašalinti"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfigūracija",
     "title": "Atstatyti numatytąjį"
-  },
-  "update.themes": {
-    "label": "Papildomos temos"
   },
   "update.process": {
     "label": "Procesas",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Piktogramos"
   },
+  "appearance.cursors.choose": {
+    "label": "Pasirinkti"
+  },
+  "appearance.cursors.install": {
+    "label": "Įdiegti"
+  },
+  "appearance.cursors.remove": {
+    "label": "Pašalinti"
+  },
   "appearance.icons.choose": {
     "label": "Pasirinkti"
   },
   "appearance.icons.install": {
     "label": "Įdiegti"
   },
-  "remove.icons": {
-    "label": "Piktogramos"
+  "appearance.icons.update": {
+    "label": "Atnaujinti"
   },
-  "update.icons": {
-    "label": "Papildomos piktogramos"
+  "appearance.icons.remove": {
+    "label": "Pašalinti"
   },
   "system.firmware": {
     "label": "Perkrauti į BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Žymekliai"
-  },
-  "install.style.cursors": {
-    "label": "Žymekliai"
-  },
-  "remove.cursors": {
     "label": "Žymekliai"
   }
 }

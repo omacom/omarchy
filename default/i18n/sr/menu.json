@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Инсталирај"
   },
+  "appearance.theme.update": {
+    "label": "Ажурирај"
+  },
+  "appearance.theme.remove": {
+    "label": "Уклони"
+  },
   "appearance.background": {
     "label": "Позадина"
   },
@@ -686,9 +692,6 @@
     "label": "Развој",
     "title": "Уклони"
   },
-  "remove.theme": {
-    "label": "Тема"
-  },
   "remove.gaming": {
     "label": "Игре",
     "title": "Уклони"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Конфигурација",
     "title": "Врати на подразумевано"
-  },
-  "update.themes": {
-    "label": "Додатне теме"
   },
   "update.process": {
     "label": "Процес",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Иконе"
   },
+  "appearance.cursors.choose": {
+    "label": "Изабери"
+  },
+  "appearance.cursors.install": {
+    "label": "Инсталирај"
+  },
+  "appearance.cursors.remove": {
+    "label": "Уклони"
+  },
   "appearance.icons.choose": {
     "label": "Изабери"
   },
   "appearance.icons.install": {
     "label": "Инсталирај"
   },
-  "remove.icons": {
-    "label": "Иконе"
+  "appearance.icons.update": {
+    "label": "Ажурирај"
   },
-  "update.icons": {
-    "label": "Додатне иконе"
+  "appearance.icons.remove": {
+    "label": "Уклони"
   },
   "system.firmware": {
     "label": "Поновно покретање у BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Курзори"
-  },
-  "install.style.cursors": {
-    "label": "Курзори"
-  },
-  "remove.cursors": {
     "label": "Курзори"
   }
 }

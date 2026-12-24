@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "நிறுவு"
   },
+  "appearance.theme.update": {
+    "label": "புதுப்பி"
+  },
+  "appearance.theme.remove": {
+    "label": "நீக்கு"
+  },
   "appearance.background": {
     "label": "பின்னணி"
   },
@@ -686,9 +692,6 @@
     "label": "மேம்பாடு",
     "title": "நீக்கு"
   },
-  "remove.theme": {
-    "label": "தீம்"
-  },
   "remove.gaming": {
     "label": "விளையாட்டு",
     "title": "நீக்கு"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "உள்ளமைவு",
     "title": "இயல்புநிலைக்கு மீட்டமை"
-  },
-  "update.themes": {
-    "label": "கூடுதல் தீம்கள்"
   },
   "update.process": {
     "label": "செயல்முறை",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "ஐகான்கள்"
   },
+  "appearance.cursors.choose": {
+    "label": "தேர்ந்தெடு"
+  },
+  "appearance.cursors.install": {
+    "label": "நிறுவு"
+  },
+  "appearance.cursors.remove": {
+    "label": "நீக்கு"
+  },
   "appearance.icons.choose": {
     "label": "தேர்ந்தெடு"
   },
   "appearance.icons.install": {
     "label": "நிறுவு"
   },
-  "remove.icons": {
-    "label": "ஐகான்கள்"
+  "appearance.icons.update": {
+    "label": "புதுப்பி"
   },
-  "update.icons": {
-    "label": "கூடுதல் ஐகான்கள்"
+  "appearance.icons.remove": {
+    "label": "நீக்கு"
   },
   "system.firmware": {
     "label": "BIOS-க்கு மறுதொடக்கம்",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "கர்சர்கள்"
-  },
-  "install.style.cursors": {
-    "label": "கர்சர்கள்"
-  },
-  "remove.cursors": {
     "label": "கர்சர்கள்"
   }
 }

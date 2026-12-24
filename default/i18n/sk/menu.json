@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Inštalovať"
   },
+  "appearance.theme.update": {
+    "label": "Aktualizovať"
+  },
+  "appearance.theme.remove": {
+    "label": "Odstrániť"
+  },
   "appearance.background": {
     "label": "Pozadie"
   },
@@ -686,9 +692,6 @@
     "label": "Vývoj",
     "title": "Odstrániť"
   },
-  "remove.theme": {
-    "label": "Téma"
-  },
   "remove.gaming": {
     "label": "Hry",
     "title": "Odstrániť"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfigurácia",
     "title": "Obnoviť predvolené"
-  },
-  "update.themes": {
-    "label": "Ďalšie témy"
   },
   "update.process": {
     "label": "Proces",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikony"
   },
+  "appearance.cursors.choose": {
+    "label": "Vybrať"
+  },
+  "appearance.cursors.install": {
+    "label": "Inštalovať"
+  },
+  "appearance.cursors.remove": {
+    "label": "Odstrániť"
+  },
   "appearance.icons.choose": {
     "label": "Vybrať"
   },
   "appearance.icons.install": {
     "label": "Inštalovať"
   },
-  "remove.icons": {
-    "label": "Ikony"
+  "appearance.icons.update": {
+    "label": "Aktualizovať"
   },
-  "update.icons": {
-    "label": "Ďalšie ikony"
+  "appearance.icons.remove": {
+    "label": "Odstrániť"
   },
   "system.firmware": {
     "label": "Reštart do BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kurzory"
-  },
-  "install.style.cursors": {
-    "label": "Kurzory"
-  },
-  "remove.cursors": {
     "label": "Kurzory"
   }
 }

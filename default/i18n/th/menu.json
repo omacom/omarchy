@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "ติดตั้ง"
   },
+  "appearance.theme.update": {
+    "label": "อัปเดต"
+  },
+  "appearance.theme.remove": {
+    "label": "นำออก"
+  },
   "appearance.background": {
     "label": "พื้นหลัง"
   },
@@ -686,9 +692,6 @@
     "label": "การพัฒนา",
     "title": "นำออก"
   },
-  "remove.theme": {
-    "label": "ธีม"
-  },
   "remove.gaming": {
     "label": "เกม",
     "title": "นำออก"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "การตั้งค่า",
     "title": "รีเซ็ตเป็นค่าเริ่มต้น"
-  },
-  "update.themes": {
-    "label": "ธีมเสริม"
   },
   "update.process": {
     "label": "โปรเซส",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "ไอคอน"
   },
+  "appearance.cursors.choose": {
+    "label": "เลือก"
+  },
+  "appearance.cursors.install": {
+    "label": "ติดตั้ง"
+  },
+  "appearance.cursors.remove": {
+    "label": "นำออก"
+  },
   "appearance.icons.choose": {
     "label": "เลือก"
   },
   "appearance.icons.install": {
     "label": "ติดตั้ง"
   },
-  "remove.icons": {
-    "label": "ไอคอน"
+  "appearance.icons.update": {
+    "label": "อัปเดต"
   },
-  "update.icons": {
-    "label": "ไอคอนเพิ่มเติม"
+  "appearance.icons.remove": {
+    "label": "นำออก"
   },
   "system.firmware": {
     "label": "รีบูตเข้า BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "เคอร์เซอร์"
-  },
-  "install.style.cursors": {
-    "label": "เคอร์เซอร์"
-  },
-  "remove.cursors": {
     "label": "เคอร์เซอร์"
   }
 }

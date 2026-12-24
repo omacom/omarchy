@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Cài đặt"
   },
+  "appearance.theme.update": {
+    "label": "Cập nhật"
+  },
+  "appearance.theme.remove": {
+    "label": "Gỡ bỏ"
+  },
   "appearance.background": {
     "label": "Hình nền"
   },
@@ -686,9 +692,6 @@
     "label": "Phát triển",
     "title": "Gỡ bỏ"
   },
-  "remove.theme": {
-    "label": "Chủ đề"
-  },
   "remove.gaming": {
     "label": "Trò chơi",
     "title": "Gỡ bỏ"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Cấu hình",
     "title": "Đặt lại về mặc định"
-  },
-  "update.themes": {
-    "label": "Chủ đề bổ sung"
   },
   "update.process": {
     "label": "Tiến trình",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Biểu tượng"
   },
+  "appearance.cursors.choose": {
+    "label": "Chọn"
+  },
+  "appearance.cursors.install": {
+    "label": "Cài đặt"
+  },
+  "appearance.cursors.remove": {
+    "label": "Gỡ bỏ"
+  },
   "appearance.icons.choose": {
     "label": "Chọn"
   },
   "appearance.icons.install": {
     "label": "Cài đặt"
   },
-  "remove.icons": {
-    "label": "Biểu tượng"
+  "appearance.icons.update": {
+    "label": "Cập nhật"
   },
-  "update.icons": {
-    "label": "Biểu tượng thêm"
+  "appearance.icons.remove": {
+    "label": "Gỡ bỏ"
   },
   "system.firmware": {
     "label": "Khởi động lại vào BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Con trỏ"
-  },
-  "install.style.cursors": {
-    "label": "Con trỏ"
-  },
-  "remove.cursors": {
     "label": "Con trỏ"
   }
 }

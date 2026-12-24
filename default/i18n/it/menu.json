@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Installa"
   },
+  "appearance.theme.update": {
+    "label": "Aggiorna"
+  },
+  "appearance.theme.remove": {
+    "label": "Rimuovi"
+  },
   "appearance.background": {
     "label": "Sfondo"
   },
@@ -686,9 +692,6 @@
     "label": "Sviluppo",
     "title": "Rimuovi"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Giochi",
     "title": "Rimuovi"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Configurazione",
     "title": "Ripristina predefinito"
-  },
-  "update.themes": {
-    "label": "Temi extra"
   },
   "update.process": {
     "label": "Processo",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Icone"
   },
+  "appearance.cursors.choose": {
+    "label": "Scegli"
+  },
+  "appearance.cursors.install": {
+    "label": "Installa"
+  },
+  "appearance.cursors.remove": {
+    "label": "Rimuovi"
+  },
   "appearance.icons.choose": {
     "label": "Scegli"
   },
   "appearance.icons.install": {
     "label": "Installa"
   },
-  "remove.icons": {
-    "label": "Icone"
+  "appearance.icons.update": {
+    "label": "Aggiorna"
   },
-  "update.icons": {
-    "label": "Icone aggiuntive"
+  "appearance.icons.remove": {
+    "label": "Rimuovi"
   },
   "system.firmware": {
     "label": "Riavvia nel BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Cursori"
-  },
-  "install.style.cursors": {
-    "label": "Cursori"
-  },
-  "remove.cursors": {
     "label": "Cursori"
   }
 }

@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Oʻrnatish"
   },
+  "appearance.theme.update": {
+    "label": "Yangilash"
+  },
+  "appearance.theme.remove": {
+    "label": "Olib tashlash"
+  },
   "appearance.background": {
     "label": "Fon"
   },
@@ -686,9 +692,6 @@
     "label": "Dasturlash",
     "title": "Olib tashlash"
   },
-  "remove.theme": {
-    "label": "Mavzu"
-  },
   "remove.gaming": {
     "label": "Oʻyinlar",
     "title": "Olib tashlash"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfiguratsiya",
     "title": "Standartga tiklash"
-  },
-  "update.themes": {
-    "label": "Qoʻshimcha mavzular"
   },
   "update.process": {
     "label": "Jarayon",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikonkalar"
   },
+  "appearance.cursors.choose": {
+    "label": "Tanlash"
+  },
+  "appearance.cursors.install": {
+    "label": "Oʻrnatish"
+  },
+  "appearance.cursors.remove": {
+    "label": "Olib tashlash"
+  },
   "appearance.icons.choose": {
     "label": "Tanlash"
   },
   "appearance.icons.install": {
     "label": "Oʻrnatish"
   },
-  "remove.icons": {
-    "label": "Ikonkalar"
+  "appearance.icons.update": {
+    "label": "Yangilash"
   },
-  "update.icons": {
-    "label": "Qo‘shimcha ikonkalar"
+  "appearance.icons.remove": {
+    "label": "Olib tashlash"
   },
   "system.firmware": {
     "label": "BIOSga qayta yuklash",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kursorlar"
-  },
-  "install.style.cursors": {
-    "label": "Kursorlar"
-  },
-  "remove.cursors": {
     "label": "Kursorlar"
   }
 }

@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Kur"
   },
+  "appearance.theme.update": {
+    "label": "Güncelle"
+  },
+  "appearance.theme.remove": {
+    "label": "Kaldır"
+  },
   "appearance.background": {
     "label": "Arka Plan"
   },
@@ -686,9 +692,6 @@
     "label": "Geliştirme",
     "title": "Kaldır"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Oyun",
     "title": "Kaldır"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Yapılandırma",
     "title": "Varsayılana sıfırla"
-  },
-  "update.themes": {
-    "label": "Ek Temalar"
   },
   "update.process": {
     "label": "Süreç",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Simgeler"
   },
+  "appearance.cursors.choose": {
+    "label": "Seç"
+  },
+  "appearance.cursors.install": {
+    "label": "Kur"
+  },
+  "appearance.cursors.remove": {
+    "label": "Kaldır"
+  },
   "appearance.icons.choose": {
     "label": "Seç"
   },
   "appearance.icons.install": {
     "label": "Kur"
   },
-  "remove.icons": {
-    "label": "Simgeler"
+  "appearance.icons.update": {
+    "label": "Güncelle"
   },
-  "update.icons": {
-    "label": "Ek Simgeler"
+  "appearance.icons.remove": {
+    "label": "Kaldır"
   },
   "system.firmware": {
     "label": "BIOS'a Yeniden Başlat",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "İmleçler"
-  },
-  "install.style.cursors": {
-    "label": "İmleçler"
-  },
-  "remove.cursors": {
     "label": "İmleçler"
   }
 }

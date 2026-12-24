@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Instalează"
   },
+  "appearance.theme.update": {
+    "label": "Actualizează"
+  },
+  "appearance.theme.remove": {
+    "label": "Elimină"
+  },
   "appearance.background": {
     "label": "Fundal"
   },
@@ -686,9 +692,6 @@
     "label": "Dezvoltare",
     "title": "Elimină"
   },
-  "remove.theme": {
-    "label": "Temă"
-  },
   "remove.gaming": {
     "label": "Jocuri",
     "title": "Elimină"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Configurare",
     "title": "Resetează la implicit"
-  },
-  "update.themes": {
-    "label": "Teme suplimentare"
   },
   "update.process": {
     "label": "Proces",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Pictograme"
   },
+  "appearance.cursors.choose": {
+    "label": "Alege"
+  },
+  "appearance.cursors.install": {
+    "label": "Instalează"
+  },
+  "appearance.cursors.remove": {
+    "label": "Elimină"
+  },
   "appearance.icons.choose": {
     "label": "Alege"
   },
   "appearance.icons.install": {
     "label": "Instalează"
   },
-  "remove.icons": {
-    "label": "Pictograme"
+  "appearance.icons.update": {
+    "label": "Actualizează"
   },
-  "update.icons": {
-    "label": "Pictograme suplimentare"
+  "appearance.icons.remove": {
+    "label": "Elimină"
   },
   "system.firmware": {
     "label": "Repornire în BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Cursoare"
-  },
-  "install.style.cursors": {
-    "label": "Cursoare"
-  },
-  "remove.cursors": {
     "label": "Cursoare"
   }
 }

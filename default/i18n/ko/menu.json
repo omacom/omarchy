@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "설치"
   },
+  "appearance.theme.update": {
+    "label": "업데이트"
+  },
+  "appearance.theme.remove": {
+    "label": "제거"
+  },
   "appearance.background": {
     "label": "배경"
   },
@@ -686,9 +692,6 @@
     "label": "개발",
     "title": "제거"
   },
-  "remove.theme": {
-    "label": "테마"
-  },
   "remove.gaming": {
     "label": "게임",
     "title": "제거"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "설정",
     "title": "기본값으로 초기화"
-  },
-  "update.themes": {
-    "label": "추가 테마"
   },
   "update.process": {
     "label": "프로세스",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "아이콘"
   },
+  "appearance.cursors.choose": {
+    "label": "선택"
+  },
+  "appearance.cursors.install": {
+    "label": "설치"
+  },
+  "appearance.cursors.remove": {
+    "label": "제거"
+  },
   "appearance.icons.choose": {
     "label": "선택"
   },
   "appearance.icons.install": {
     "label": "설치"
   },
-  "remove.icons": {
-    "label": "아이콘"
+  "appearance.icons.update": {
+    "label": "업데이트"
   },
-  "update.icons": {
-    "label": "추가 아이콘"
+  "appearance.icons.remove": {
+    "label": "제거"
   },
   "system.firmware": {
     "label": "BIOS로 재시작",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "커서"
-  },
-  "install.style.cursors": {
-    "label": "커서"
-  },
-  "remove.cursors": {
     "label": "커서"
   }
 }

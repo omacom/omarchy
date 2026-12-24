@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "I-install"
   },
+  "appearance.theme.update": {
+    "label": "I-update"
+  },
+  "appearance.theme.remove": {
+    "label": "Alisin"
+  },
   "appearance.background": {
     "label": "Background"
   },
@@ -686,9 +692,6 @@
     "label": "Pag-develop",
     "title": "Alisin"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Paglalaro",
     "title": "Alisin"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfig",
     "title": "I-reset sa default"
-  },
-  "update.themes": {
-    "label": "Dagdag na Mga Tema"
   },
   "update.process": {
     "label": "Proseso",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Mga Icon"
   },
+  "appearance.cursors.choose": {
+    "label": "Pumili"
+  },
+  "appearance.cursors.install": {
+    "label": "I-install"
+  },
+  "appearance.cursors.remove": {
+    "label": "Alisin"
+  },
   "appearance.icons.choose": {
     "label": "Pumili"
   },
   "appearance.icons.install": {
     "label": "I-install"
   },
-  "remove.icons": {
-    "label": "Mga Icon"
+  "appearance.icons.update": {
+    "label": "I-update"
   },
-  "update.icons": {
-    "label": "Dagdag na Mga Icon"
+  "appearance.icons.remove": {
+    "label": "Alisin"
   },
   "system.firmware": {
     "label": "I-reboot sa BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Mga Cursor"
-  },
-  "install.style.cursors": {
-    "label": "Mga Cursor"
-  },
-  "remove.cursors": {
     "label": "Mga Cursor"
   }
 }

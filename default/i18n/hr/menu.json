@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Instaliraj"
   },
+  "appearance.theme.update": {
+    "label": "Ažuriraj"
+  },
+  "appearance.theme.remove": {
+    "label": "Ukloni"
+  },
   "appearance.background": {
     "label": "Pozadina"
   },
@@ -686,9 +692,6 @@
     "label": "Razvoj",
     "title": "Ukloni"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Igre",
     "title": "Ukloni"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfiguracija",
     "title": "Vrati na zadano"
-  },
-  "update.themes": {
-    "label": "Dodatne teme"
   },
   "update.process": {
     "label": "Proces",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikone"
   },
+  "appearance.cursors.choose": {
+    "label": "Odaberi"
+  },
+  "appearance.cursors.install": {
+    "label": "Instaliraj"
+  },
+  "appearance.cursors.remove": {
+    "label": "Ukloni"
+  },
   "appearance.icons.choose": {
     "label": "Odaberi"
   },
   "appearance.icons.install": {
     "label": "Instaliraj"
   },
-  "remove.icons": {
-    "label": "Ikone"
+  "appearance.icons.update": {
+    "label": "Ažuriraj"
   },
-  "update.icons": {
-    "label": "Dodatne ikone"
+  "appearance.icons.remove": {
+    "label": "Ukloni"
   },
   "system.firmware": {
     "label": "Ponovno pokretanje u BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kursori"
-  },
-  "install.style.cursors": {
-    "label": "Kursori"
-  },
-  "remove.cursors": {
     "label": "Kursori"
   }
 }

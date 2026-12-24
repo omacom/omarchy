@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Instalēt"
   },
+  "appearance.theme.update": {
+    "label": "Atjaunināt"
+  },
+  "appearance.theme.remove": {
+    "label": "Noņemt"
+  },
   "appearance.background": {
     "label": "Fons"
   },
@@ -686,9 +692,6 @@
     "label": "Izstrāde",
     "title": "Noņemt"
   },
-  "remove.theme": {
-    "label": "Tēma"
-  },
   "remove.gaming": {
     "label": "Spēles",
     "title": "Noņemt"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfigurācija",
     "title": "Atiestatīt uz noklusējumu"
-  },
-  "update.themes": {
-    "label": "Papildu tēmas"
   },
   "update.process": {
     "label": "Process",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikonas"
   },
+  "appearance.cursors.choose": {
+    "label": "Izvēlēties"
+  },
+  "appearance.cursors.install": {
+    "label": "Instalēt"
+  },
+  "appearance.cursors.remove": {
+    "label": "Noņemt"
+  },
   "appearance.icons.choose": {
     "label": "Izvēlēties"
   },
   "appearance.icons.install": {
     "label": "Instalēt"
   },
-  "remove.icons": {
-    "label": "Ikonas"
+  "appearance.icons.update": {
+    "label": "Atjaunināt"
   },
-  "update.icons": {
-    "label": "Papildu ikonas"
+  "appearance.icons.remove": {
+    "label": "Noņemt"
   },
   "system.firmware": {
     "label": "Restartēt uz BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kursori"
-  },
-  "install.style.cursors": {
-    "label": "Kursori"
-  },
-  "remove.cursors": {
     "label": "Kursori"
   }
 }

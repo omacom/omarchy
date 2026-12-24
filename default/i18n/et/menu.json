@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Paigalda"
   },
+  "appearance.theme.update": {
+    "label": "Uuenda"
+  },
+  "appearance.theme.remove": {
+    "label": "Eemalda"
+  },
   "appearance.background": {
     "label": "Taust"
   },
@@ -686,9 +692,6 @@
     "label": "Arendus",
     "title": "Eemalda"
   },
-  "remove.theme": {
-    "label": "Teema"
-  },
   "remove.gaming": {
     "label": "Mängud",
     "title": "Eemalda"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Seadistus",
     "title": "Lähtesta vaikimisi"
-  },
-  "update.themes": {
-    "label": "Lisateemad"
   },
   "update.process": {
     "label": "Protsess",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikoonid"
   },
+  "appearance.cursors.choose": {
+    "label": "Vali"
+  },
+  "appearance.cursors.install": {
+    "label": "Paigalda"
+  },
+  "appearance.cursors.remove": {
+    "label": "Eemalda"
+  },
   "appearance.icons.choose": {
     "label": "Vali"
   },
   "appearance.icons.install": {
     "label": "Paigalda"
   },
-  "remove.icons": {
-    "label": "Ikoonid"
+  "appearance.icons.update": {
+    "label": "Uuenda"
   },
-  "update.icons": {
-    "label": "Lisaikoonid"
+  "appearance.icons.remove": {
+    "label": "Eemalda"
   },
   "system.firmware": {
     "label": "BIOS-i taaskäivitus",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kursorid"
-  },
-  "install.style.cursors": {
-    "label": "Kursorid"
-  },
-  "remove.cursors": {
     "label": "Kursorid"
   }
 }

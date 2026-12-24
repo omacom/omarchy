@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Installer"
   },
+  "appearance.theme.update": {
+    "label": "Oppdater"
+  },
+  "appearance.theme.remove": {
+    "label": "Fjern"
+  },
   "appearance.background": {
     "label": "Bakgrunn"
   },
@@ -686,9 +692,6 @@
     "label": "Utvikling",
     "title": "Fjern"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Spill",
     "title": "Fjern"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfigurasjon",
     "title": "Nullstill til standard"
-  },
-  "update.themes": {
-    "label": "Ekstra temaer"
   },
   "update.process": {
     "label": "Prosess",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikoner"
   },
+  "appearance.cursors.choose": {
+    "label": "Velg"
+  },
+  "appearance.cursors.install": {
+    "label": "Installer"
+  },
+  "appearance.cursors.remove": {
+    "label": "Fjern"
+  },
   "appearance.icons.choose": {
     "label": "Velg"
   },
   "appearance.icons.install": {
     "label": "Installer"
   },
-  "remove.icons": {
-    "label": "Ikoner"
+  "appearance.icons.update": {
+    "label": "Oppdater"
   },
-  "update.icons": {
-    "label": "Ekstra ikoner"
+  "appearance.icons.remove": {
+    "label": "Fjern"
   },
   "system.firmware": {
     "label": "Omstart til BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Markører"
-  },
-  "install.style.cursors": {
-    "label": "Markører"
-  },
-  "remove.cursors": {
     "label": "Markører"
   }
 }

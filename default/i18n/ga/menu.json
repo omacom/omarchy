@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Suiteáil"
   },
+  "appearance.theme.update": {
+    "label": "Nuashonraigh"
+  },
+  "appearance.theme.remove": {
+    "label": "Bain"
+  },
   "appearance.background": {
     "label": "Cúlra"
   },
@@ -686,9 +692,6 @@
     "label": "Forbairt",
     "title": "Bain"
   },
-  "remove.theme": {
-    "label": "Téama"
-  },
   "remove.gaming": {
     "label": "Cluichí",
     "title": "Bain"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Cumraíocht",
     "title": "Athshocraigh go réamhshocrú"
-  },
-  "update.themes": {
-    "label": "Téamaí breise"
   },
   "update.process": {
     "label": "Próiseas",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Deilbhíní"
   },
+  "appearance.cursors.choose": {
+    "label": "Roghnaigh"
+  },
+  "appearance.cursors.install": {
+    "label": "Suiteáil"
+  },
+  "appearance.cursors.remove": {
+    "label": "Bain"
+  },
   "appearance.icons.choose": {
     "label": "Roghnaigh"
   },
   "appearance.icons.install": {
     "label": "Suiteáil"
   },
-  "remove.icons": {
-    "label": "Deilbhíní"
+  "appearance.icons.update": {
+    "label": "Nuashonraigh"
   },
-  "update.icons": {
-    "label": "Deilbhíní Breise"
+  "appearance.icons.remove": {
+    "label": "Bain"
   },
   "system.firmware": {
     "label": "Atosaigh go BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Cúrsóirí"
-  },
-  "install.style.cursors": {
-    "label": "Cúrsóirí"
-  },
-  "remove.cursors": {
     "label": "Cúrsóirí"
   }
 }

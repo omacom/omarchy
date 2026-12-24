@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "ইনস্টল"
   },
+  "appearance.theme.update": {
+    "label": "আপডেট"
+  },
+  "appearance.theme.remove": {
+    "label": "সরান"
+  },
   "appearance.background": {
     "label": "পটভূমি"
   },
@@ -686,9 +692,6 @@
     "label": "ডেভেলপমেন্ট",
     "title": "সরান"
   },
-  "remove.theme": {
-    "label": "থিম"
-  },
   "remove.gaming": {
     "label": "গেমিং",
     "title": "সরান"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "কনফিগ",
     "title": "ডিফল্টে রিসেট"
-  },
-  "update.themes": {
-    "label": "অতিরিক্ত থিম"
   },
   "update.process": {
     "label": "প্রসেস",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "আইকন"
   },
+  "appearance.cursors.choose": {
+    "label": "বেছে নিন"
+  },
+  "appearance.cursors.install": {
+    "label": "ইনস্টল"
+  },
+  "appearance.cursors.remove": {
+    "label": "সরান"
+  },
   "appearance.icons.choose": {
     "label": "বেছে নিন"
   },
   "appearance.icons.install": {
     "label": "ইনস্টল"
   },
-  "remove.icons": {
-    "label": "আইকন"
+  "appearance.icons.update": {
+    "label": "আপডেট"
   },
-  "update.icons": {
-    "label": "অতিরিক্ত আইকন"
+  "appearance.icons.remove": {
+    "label": "সরান"
   },
   "system.firmware": {
     "label": "BIOS-এ রিবুট",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "কার্সর"
-  },
-  "install.style.cursors": {
-    "label": "কার্সর"
-  },
-  "remove.cursors": {
     "label": "কার্সর"
   }
 }

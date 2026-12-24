@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "安裝"
   },
+  "appearance.theme.update": {
+    "label": "更新"
+  },
+  "appearance.theme.remove": {
+    "label": "移除"
+  },
   "appearance.background": {
     "label": "背景"
   },
@@ -686,9 +692,6 @@
     "label": "開發",
     "title": "移除"
   },
-  "remove.theme": {
-    "label": "主題"
-  },
   "remove.gaming": {
     "label": "遊戲",
     "title": "移除"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "設定",
     "title": "重設為預設"
-  },
-  "update.themes": {
-    "label": "額外主題"
   },
   "update.process": {
     "label": "處理程序",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "圖示"
   },
+  "appearance.cursors.choose": {
+    "label": "選擇"
+  },
+  "appearance.cursors.install": {
+    "label": "安裝"
+  },
+  "appearance.cursors.remove": {
+    "label": "移除"
+  },
   "appearance.icons.choose": {
     "label": "選擇"
   },
   "appearance.icons.install": {
     "label": "安裝"
   },
-  "remove.icons": {
-    "label": "圖示"
+  "appearance.icons.update": {
+    "label": "更新"
   },
-  "update.icons": {
-    "label": "額外圖示"
+  "appearance.icons.remove": {
+    "label": "移除"
   },
   "system.firmware": {
     "label": "重新啟動至 BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "游標"
-  },
-  "install.style.cursors": {
-    "label": "游標"
-  },
-  "remove.cursors": {
     "label": "游標"
   }
 }

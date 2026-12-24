@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "نصب"
   },
+  "appearance.theme.update": {
+    "label": "به‌روزرسانی"
+  },
+  "appearance.theme.remove": {
+    "label": "حذف"
+  },
   "appearance.background": {
     "label": "پس‌زمینه"
   },
@@ -686,9 +692,6 @@
     "label": "توسعه",
     "title": "حذف"
   },
-  "remove.theme": {
-    "label": "تم"
-  },
   "remove.gaming": {
     "label": "بازی",
     "title": "حذف"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "پیکربندی",
     "title": "بازنشانی به پیش‌فرض"
-  },
-  "update.themes": {
-    "label": "تم‌های اضافی"
   },
   "update.process": {
     "label": "فرایند",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "آیکون‌ها"
   },
+  "appearance.cursors.choose": {
+    "label": "انتخاب"
+  },
+  "appearance.cursors.install": {
+    "label": "نصب"
+  },
+  "appearance.cursors.remove": {
+    "label": "حذف"
+  },
   "appearance.icons.choose": {
     "label": "انتخاب"
   },
   "appearance.icons.install": {
     "label": "نصب"
   },
-  "remove.icons": {
-    "label": "آیکون‌ها"
+  "appearance.icons.update": {
+    "label": "به‌روزرسانی"
   },
-  "update.icons": {
-    "label": "آیکون‌های اضافی"
+  "appearance.icons.remove": {
+    "label": "حذف"
   },
   "system.firmware": {
     "label": "راه‌اندازی مجدد به BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "نشانگرها"
-  },
-  "install.style.cursors": {
-    "label": "نشانگرها"
-  },
-  "remove.cursors": {
     "label": "نشانگرها"
   }
 }

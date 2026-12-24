@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "インストール"
   },
+  "appearance.theme.update": {
+    "label": "更新"
+  },
+  "appearance.theme.remove": {
+    "label": "削除"
+  },
   "appearance.background": {
     "label": "壁紙"
   },
@@ -686,9 +692,6 @@
     "label": "開発環境",
     "title": "削除"
   },
-  "remove.theme": {
-    "label": "テーマ"
-  },
   "remove.gaming": {
     "label": "ゲーム",
     "title": "削除"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "構成",
     "title": "デフォルトにリセット"
-  },
-  "update.themes": {
-    "label": "追加テーマ"
   },
   "update.process": {
     "label": "プロセス",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "アイコン"
   },
+  "appearance.cursors.choose": {
+    "label": "選択"
+  },
+  "appearance.cursors.install": {
+    "label": "インストール"
+  },
+  "appearance.cursors.remove": {
+    "label": "削除"
+  },
   "appearance.icons.choose": {
     "label": "選択"
   },
   "appearance.icons.install": {
     "label": "インストール"
   },
-  "remove.icons": {
-    "label": "アイコン"
+  "appearance.icons.update": {
+    "label": "更新"
   },
-  "update.icons": {
-    "label": "追加アイコン"
+  "appearance.icons.remove": {
+    "label": "削除"
   },
   "system.firmware": {
     "label": "BIOSへ再起動",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "カーソル"
-  },
-  "install.style.cursors": {
-    "label": "カーソル"
-  },
-  "remove.cursors": {
     "label": "カーソル"
   }
 }

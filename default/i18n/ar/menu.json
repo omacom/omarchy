@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "تثبيت"
   },
+  "appearance.theme.update": {
+    "label": "تحديث"
+  },
+  "appearance.theme.remove": {
+    "label": "إزالة"
+  },
   "appearance.background": {
     "label": "الخلفية"
   },
@@ -686,9 +692,6 @@
     "label": "التطوير",
     "title": "إزالة"
   },
-  "remove.theme": {
-    "label": "السمة"
-  },
   "remove.gaming": {
     "label": "الألعاب",
     "title": "إزالة"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "التكوين",
     "title": "إعادة تعيين إلى الافتراضي"
-  },
-  "update.themes": {
-    "label": "سمات إضافية"
   },
   "update.process": {
     "label": "العملية",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "الأيقونات"
   },
+  "appearance.cursors.choose": {
+    "label": "اختيار"
+  },
+  "appearance.cursors.install": {
+    "label": "تثبيت"
+  },
+  "appearance.cursors.remove": {
+    "label": "إزالة"
+  },
   "appearance.icons.choose": {
     "label": "اختيار"
   },
   "appearance.icons.install": {
     "label": "تثبيت"
   },
-  "remove.icons": {
-    "label": "الأيقونات"
+  "appearance.icons.update": {
+    "label": "تحديث"
   },
-  "update.icons": {
-    "label": "الأيقونات الإضافية"
+  "appearance.icons.remove": {
+    "label": "إزالة"
   },
   "system.firmware": {
     "label": "إعادة التشغيل إلى BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "المؤشرات"
-  },
-  "install.style.cursors": {
-    "label": "المؤشرات"
-  },
-  "remove.cursors": {
     "label": "المؤشرات"
   }
 }

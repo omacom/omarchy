@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Namesti"
   },
+  "appearance.theme.update": {
+    "label": "Posodobi"
+  },
+  "appearance.theme.remove": {
+    "label": "Odstrani"
+  },
   "appearance.background": {
     "label": "Ozadje"
   },
@@ -686,9 +692,6 @@
     "label": "Razvoj",
     "title": "Odstrani"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Igre",
     "title": "Odstrani"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfiguracija",
     "title": "Ponastavi na privzeto"
-  },
-  "update.themes": {
-    "label": "Dodatne teme"
   },
   "update.process": {
     "label": "Proces",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikone"
   },
+  "appearance.cursors.choose": {
+    "label": "Izberi"
+  },
+  "appearance.cursors.install": {
+    "label": "Namesti"
+  },
+  "appearance.cursors.remove": {
+    "label": "Odstrani"
+  },
   "appearance.icons.choose": {
     "label": "Izberi"
   },
   "appearance.icons.install": {
     "label": "Namesti"
   },
-  "remove.icons": {
-    "label": "Ikone"
+  "appearance.icons.update": {
+    "label": "Posodobi"
   },
-  "update.icons": {
-    "label": "Dodatne ikone"
+  "appearance.icons.remove": {
+    "label": "Odstrani"
   },
   "system.firmware": {
     "label": "Ponovni zagon v BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kazalci"
-  },
-  "install.style.cursors": {
-    "label": "Kazalci"
-  },
-  "remove.cursors": {
     "label": "Kazalci"
   }
 }

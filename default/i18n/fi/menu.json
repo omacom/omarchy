@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Asenna"
   },
+  "appearance.theme.update": {
+    "label": "Päivitä"
+  },
+  "appearance.theme.remove": {
+    "label": "Poista"
+  },
   "appearance.background": {
     "label": "Tausta"
   },
@@ -686,9 +692,6 @@
     "label": "Kehitys",
     "title": "Poista"
   },
-  "remove.theme": {
-    "label": "Teema"
-  },
   "remove.gaming": {
     "label": "Pelaaminen",
     "title": "Poista"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Määritykset",
     "title": "Palauta oletukseksi"
-  },
-  "update.themes": {
-    "label": "Lisäteemat"
   },
   "update.process": {
     "label": "Prosessi",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Kuvakkeet"
   },
+  "appearance.cursors.choose": {
+    "label": "Valitse"
+  },
+  "appearance.cursors.install": {
+    "label": "Asenna"
+  },
+  "appearance.cursors.remove": {
+    "label": "Poista"
+  },
   "appearance.icons.choose": {
     "label": "Valitse"
   },
   "appearance.icons.install": {
     "label": "Asenna"
   },
-  "remove.icons": {
-    "label": "Kuvakkeet"
+  "appearance.icons.update": {
+    "label": "Päivitä"
   },
-  "update.icons": {
-    "label": "Lisäkuvakkeet"
+  "appearance.icons.remove": {
+    "label": "Poista"
   },
   "system.firmware": {
     "label": "Käynnistä BIOSiin",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kursorit"
-  },
-  "install.style.cursors": {
-    "label": "Kursorit"
-  },
-  "remove.cursors": {
     "label": "Kursorit"
   }
 }

@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Instalovat"
   },
+  "appearance.theme.update": {
+    "label": "Aktualizovat"
+  },
+  "appearance.theme.remove": {
+    "label": "Odebrat"
+  },
   "appearance.background": {
     "label": "Pozadí"
   },
@@ -686,9 +692,6 @@
     "label": "Vývoj",
     "title": "Odebrat"
   },
-  "remove.theme": {
-    "label": "Motiv"
-  },
   "remove.gaming": {
     "label": "Hry",
     "title": "Odebrat"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfigurace",
     "title": "Obnovit výchozí"
-  },
-  "update.themes": {
-    "label": "Další motivy"
   },
   "update.process": {
     "label": "Proces",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikony"
   },
+  "appearance.cursors.choose": {
+    "label": "Vybrat"
+  },
+  "appearance.cursors.install": {
+    "label": "Instalovat"
+  },
+  "appearance.cursors.remove": {
+    "label": "Odebrat"
+  },
   "appearance.icons.choose": {
     "label": "Vybrat"
   },
   "appearance.icons.install": {
     "label": "Instalovat"
   },
-  "remove.icons": {
-    "label": "Ikony"
+  "appearance.icons.update": {
+    "label": "Aktualizovat"
   },
-  "update.icons": {
-    "label": "Ikony navíc"
+  "appearance.icons.remove": {
+    "label": "Odebrat"
   },
   "system.firmware": {
     "label": "Restart do BIOSu",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kurzory"
-  },
-  "install.style.cursors": {
-    "label": "Kurzory"
-  },
-  "remove.cursors": {
     "label": "Kurzory"
   }
 }

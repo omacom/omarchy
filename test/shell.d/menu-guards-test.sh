@@ -282,7 +282,7 @@ OMARCHY_TEST_UNSET=set bash -u -c "$nounset_script" >/dev/null 2>&1 ||
   fail "the batch itself runs under set -u when no guard trips it"
 pass "a guard group that dies part way fails the whole batch, so the menu keeps its last answers"
 
-# Update > Extra Themes runs omarchy-theme-update, which pulls the themes that
+# Appearance > Theme > Update runs omarchy-theme-update, which pulls the themes that
 # came from a git clone and skips everything else, so the guard has to answer
 # for the same set: a row that appears over a symlinked theme or a worktree's
 # `.git` file opens a terminal that prints nothing and closes. Both sides ask
@@ -290,7 +290,7 @@ pass "a guard group that dies part way fails the whole batch, so the menu keeps 
 # of them stopped.
 themes_guard=$(menu_js '
   const items = menu.parseMenuJsonc(fs.readFileSync(path.join(process.env.ROOT, "default/omarchy/omarchy-menu.jsonc"), "utf8"))
-  return items.find(item => item.id === "update.themes").when
+  return items.find(item => item.id === "appearance.theme.update").when
 ')
 
 cat >"$stub_dir/git" <<'STUB'
@@ -330,10 +330,10 @@ printf 'gitdir: /elsewhere\n' >"$themes_home/worktree/.config/omarchy/themes/bra
 
 for shape in missing:1 empty:1 copied:1 cloned:0 linked:1 worktree:1; do
   assert_themes_guard_agrees \
-    "Extra Themes shows exactly when omarchy-theme-update has something to pull" \
+    "Theme > Update shows exactly when omarchy-theme-update has something to pull" \
     "$themes_home/${shape%:*}" "${shape#*:}"
 done
-pass "Extra Themes shows exactly when omarchy-theme-update has something to pull"
+pass "Theme > Update shows exactly when omarchy-theme-update has something to pull"
 
 # Which themes get pulled, not just that something did: a name with a space in
 # it is the one that goes missing the moment a path is split rather than passed

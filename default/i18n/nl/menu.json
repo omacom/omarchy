@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Installeren"
   },
+  "appearance.theme.update": {
+    "label": "Bijwerken"
+  },
+  "appearance.theme.remove": {
+    "label": "Verwijderen"
+  },
   "appearance.background": {
     "label": "Achtergrond"
   },
@@ -686,9 +692,6 @@
     "label": "Ontwikkeling",
     "title": "Verwijderen"
   },
-  "remove.theme": {
-    "label": "Thema"
-  },
   "remove.gaming": {
     "label": "Gaming",
     "title": "Verwijderen"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Configuratie",
     "title": "Standaard herstellen"
-  },
-  "update.themes": {
-    "label": "Extra thema's"
   },
   "update.process": {
     "label": "Proces",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Pictogrammen"
   },
+  "appearance.cursors.choose": {
+    "label": "Kiezen"
+  },
+  "appearance.cursors.install": {
+    "label": "Installeren"
+  },
+  "appearance.cursors.remove": {
+    "label": "Verwijderen"
+  },
   "appearance.icons.choose": {
     "label": "Kiezen"
   },
   "appearance.icons.install": {
     "label": "Installeren"
   },
-  "remove.icons": {
-    "label": "Pictogrammen"
+  "appearance.icons.update": {
+    "label": "Bijwerken"
   },
-  "update.icons": {
-    "label": "Extra pictogrammen"
+  "appearance.icons.remove": {
+    "label": "Verwijderen"
   },
   "system.firmware": {
     "label": "Herstart naar BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Cursors"
-  },
-  "install.style.cursors": {
-    "label": "Cursors"
-  },
-  "remove.cursors": {
     "label": "Cursors"
   }
 }

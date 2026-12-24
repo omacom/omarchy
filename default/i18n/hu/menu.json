@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Telepítés"
   },
+  "appearance.theme.update": {
+    "label": "Frissítés"
+  },
+  "appearance.theme.remove": {
+    "label": "Eltávolítás"
+  },
   "appearance.background": {
     "label": "Háttér"
   },
@@ -686,9 +692,6 @@
     "label": "Fejlesztés",
     "title": "Eltávolítás"
   },
-  "remove.theme": {
-    "label": "Téma"
-  },
   "remove.gaming": {
     "label": "Játék",
     "title": "Eltávolítás"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfiguráció",
     "title": "Visszaállítás alapra"
-  },
-  "update.themes": {
-    "label": "Extra témák"
   },
   "update.process": {
     "label": "Folyamat",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikonok"
   },
+  "appearance.cursors.choose": {
+    "label": "Kiválasztás"
+  },
+  "appearance.cursors.install": {
+    "label": "Telepítés"
+  },
+  "appearance.cursors.remove": {
+    "label": "Eltávolítás"
+  },
   "appearance.icons.choose": {
     "label": "Kiválasztás"
   },
   "appearance.icons.install": {
     "label": "Telepítés"
   },
-  "remove.icons": {
-    "label": "Ikonok"
+  "appearance.icons.update": {
+    "label": "Frissítés"
   },
-  "update.icons": {
-    "label": "Extra ikonok"
+  "appearance.icons.remove": {
+    "label": "Eltávolítás"
   },
   "system.firmware": {
     "label": "Újraindítás BIOS-ba",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kurzorok"
-  },
-  "install.style.cursors": {
-    "label": "Kurzorok"
-  },
-  "remove.cursors": {
     "label": "Kurzorok"
   }
 }

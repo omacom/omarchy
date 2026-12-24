@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Pasang"
   },
+  "appearance.theme.update": {
+    "label": "Kemas Kini"
+  },
+  "appearance.theme.remove": {
+    "label": "Buang"
+  },
   "appearance.background": {
     "label": "Latar Belakang"
   },
@@ -686,9 +692,6 @@
     "label": "Pembangunan",
     "title": "Buang"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Permainan",
     "title": "Buang"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfig",
     "title": "Set Semula kepada Lalai"
-  },
-  "update.themes": {
-    "label": "Tema Tambahan"
   },
   "update.process": {
     "label": "Proses",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikon"
   },
+  "appearance.cursors.choose": {
+    "label": "Pilih"
+  },
+  "appearance.cursors.install": {
+    "label": "Pasang"
+  },
+  "appearance.cursors.remove": {
+    "label": "Buang"
+  },
   "appearance.icons.choose": {
     "label": "Pilih"
   },
   "appearance.icons.install": {
     "label": "Pasang"
   },
-  "remove.icons": {
-    "label": "Ikon"
+  "appearance.icons.update": {
+    "label": "Kemas Kini"
   },
-  "update.icons": {
-    "label": "Ikon Tambahan"
+  "appearance.icons.remove": {
+    "label": "Buang"
   },
   "system.firmware": {
     "label": "Mulakan semula ke BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kursor"
-  },
-  "install.style.cursors": {
-    "label": "Kursor"
-  },
-  "remove.cursors": {
     "label": "Kursor"
   }
 }

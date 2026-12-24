@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Sakinisha"
   },
+  "appearance.theme.update": {
+    "label": "Sasisha"
+  },
+  "appearance.theme.remove": {
+    "label": "Ondoa"
+  },
   "appearance.background": {
     "label": "Mandhari ya nyuma"
   },
@@ -686,9 +692,6 @@
     "label": "Maendeleo",
     "title": "Ondoa"
   },
-  "remove.theme": {
-    "label": "Mandhari"
-  },
   "remove.gaming": {
     "label": "Michezo",
     "title": "Ondoa"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Usanidi",
     "title": "Weka upya kwa chaguomsingi"
-  },
-  "update.themes": {
-    "label": "Mandhari za ziada"
   },
   "update.process": {
     "label": "Mchakato",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Ikoni"
   },
+  "appearance.cursors.choose": {
+    "label": "Chagua"
+  },
+  "appearance.cursors.install": {
+    "label": "Sakinisha"
+  },
+  "appearance.cursors.remove": {
+    "label": "Ondoa"
+  },
   "appearance.icons.choose": {
     "label": "Chagua"
   },
   "appearance.icons.install": {
     "label": "Sakinisha"
   },
-  "remove.icons": {
-    "label": "Ikoni"
+  "appearance.icons.update": {
+    "label": "Sasisha"
   },
-  "update.icons": {
-    "label": "Ikoni za ziada"
+  "appearance.icons.remove": {
+    "label": "Ondoa"
   },
   "system.firmware": {
     "label": "Washa upya hadi BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Vishale"
-  },
-  "install.style.cursors": {
-    "label": "Vishale"
-  },
-  "remove.cursors": {
     "label": "Vishale"
   }
 }

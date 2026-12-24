@@ -91,6 +91,12 @@
   "appearance.theme.install": {
     "label": "Install"
   },
+  "appearance.theme.update": {
+    "label": "Update"
+  },
+  "appearance.theme.remove": {
+    "label": "Remove"
+  },
   "appearance.background": {
     "label": "Background"
   },
@@ -136,11 +142,26 @@
   "appearance.icons": {
     "label": "Icons"
   },
+  "appearance.cursors.choose": {
+    "label": "Choose"
+  },
+  "appearance.cursors.install": {
+    "label": "Install"
+  },
+  "appearance.cursors.remove": {
+    "label": "Remove"
+  },
   "appearance.icons.choose": {
     "label": "Choose"
   },
   "appearance.icons.install": {
     "label": "Install"
+  },
+  "appearance.icons.update": {
+    "label": "Update"
+  },
+  "appearance.icons.remove": {
+    "label": "Remove"
   },
   "appearance.top-bar": {
     "label": "Menu Bar"
@@ -849,9 +870,6 @@
   "install.media": {
     "label": "Media"
   },
-  "install.style.cursors": {
-    "label": "Cursors"
-  },
   "install.gaming": {
     "label": "Gaming"
   },
@@ -1240,15 +1258,6 @@
     "label": "Media",
     "title": "Remove"
   },
-  "remove.theme": {
-    "label": "Theme"
-  },
-  "remove.cursors": {
-    "label": "Cursors"
-  },
-  "remove.icons": {
-    "label": "Icons"
-  },
   "remove.gaming": {
     "label": "Gaming",
     "title": "Remove"
@@ -1570,12 +1579,6 @@
   "update.config": {
     "label": "Config",
     "title": "Reset to default"
-  },
-  "update.themes": {
-    "label": "Extra Themes"
-  },
-  "update.icons": {
-    "label": "Extra Icons"
   },
   "update.games": {
     "label": "Game Vibes Games"

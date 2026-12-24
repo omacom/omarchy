@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Installieren"
   },
+  "appearance.theme.update": {
+    "label": "Aktualisieren"
+  },
+  "appearance.theme.remove": {
+    "label": "Entfernen"
+  },
   "appearance.background": {
     "label": "Hintergrund"
   },
@@ -686,9 +692,6 @@
     "label": "Entwicklung",
     "title": "Entfernen"
   },
-  "remove.theme": {
-    "label": "Design"
-  },
   "remove.gaming": {
     "label": "Spiele",
     "title": "Entfernen"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Konfiguration",
     "title": "Auf Standard zurücksetzen"
-  },
-  "update.themes": {
-    "label": "Extra-Designs"
   },
   "update.process": {
     "label": "Prozess",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Icons"
   },
+  "appearance.cursors.choose": {
+    "label": "Auswählen"
+  },
+  "appearance.cursors.install": {
+    "label": "Installieren"
+  },
+  "appearance.cursors.remove": {
+    "label": "Entfernen"
+  },
   "appearance.icons.choose": {
     "label": "Auswählen"
   },
   "appearance.icons.install": {
     "label": "Installieren"
   },
-  "remove.icons": {
-    "label": "Icons"
+  "appearance.icons.update": {
+    "label": "Aktualisieren"
   },
-  "update.icons": {
-    "label": "Extra-Icons"
+  "appearance.icons.remove": {
+    "label": "Entfernen"
   },
   "system.firmware": {
     "label": "Neustart ins BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Mauszeiger"
-  },
-  "install.style.cursors": {
-    "label": "Mauszeiger"
-  },
-  "remove.cursors": {
     "label": "Mauszeiger"
   }
 }

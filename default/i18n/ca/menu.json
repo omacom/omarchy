@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Instal·la"
   },
+  "appearance.theme.update": {
+    "label": "Actualitza"
+  },
+  "appearance.theme.remove": {
+    "label": "Elimina"
+  },
   "appearance.background": {
     "label": "Fons"
   },
@@ -686,9 +692,6 @@
     "label": "Desenvolupament",
     "title": "Elimina"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Jocs",
     "title": "Elimina"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Configuració",
     "title": "Restableix el defecte"
-  },
-  "update.themes": {
-    "label": "Temes addicionals"
   },
   "update.process": {
     "label": "Procés",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Icones"
   },
+  "appearance.cursors.choose": {
+    "label": "Tria"
+  },
+  "appearance.cursors.install": {
+    "label": "Instal·la"
+  },
+  "appearance.cursors.remove": {
+    "label": "Elimina"
+  },
   "appearance.icons.choose": {
     "label": "Tria"
   },
   "appearance.icons.install": {
     "label": "Instal·la"
   },
-  "remove.icons": {
-    "label": "Icones"
+  "appearance.icons.update": {
+    "label": "Actualitza"
   },
-  "update.icons": {
-    "label": "Icones extra"
+  "appearance.icons.remove": {
+    "label": "Elimina"
   },
   "system.firmware": {
     "label": "Reiniciar a la BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Cursors"
-  },
-  "install.style.cursors": {
-    "label": "Cursors"
-  },
-  "remove.cursors": {
     "label": "Cursors"
   }
 }

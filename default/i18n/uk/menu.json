@@ -77,6 +77,12 @@
   "appearance.theme.install": {
     "label": "Встановити"
   },
+  "appearance.theme.update": {
+    "label": "Оновити"
+  },
+  "appearance.theme.remove": {
+    "label": "Видалити"
+  },
   "appearance.background": {
     "label": "Фон"
   },
@@ -686,9 +692,6 @@
     "label": "Розробка",
     "title": "Видалити"
   },
-  "remove.theme": {
-    "label": "Тема"
-  },
   "remove.gaming": {
     "label": "Ігри",
     "title": "Видалити"
@@ -857,9 +860,6 @@
   "update.config": {
     "label": "Конфігурація",
     "title": "Скинути до типових"
-  },
-  "update.themes": {
-    "label": "Додаткові теми"
   },
   "update.process": {
     "label": "Процес",
@@ -1050,17 +1050,26 @@
   "appearance.icons": {
     "label": "Іконки"
   },
+  "appearance.cursors.choose": {
+    "label": "Вибрати"
+  },
+  "appearance.cursors.install": {
+    "label": "Встановити"
+  },
+  "appearance.cursors.remove": {
+    "label": "Видалити"
+  },
   "appearance.icons.choose": {
     "label": "Вибрати"
   },
   "appearance.icons.install": {
     "label": "Встановити"
   },
-  "remove.icons": {
-    "label": "Іконки"
+  "appearance.icons.update": {
+    "label": "Оновити"
   },
-  "update.icons": {
-    "label": "Додаткові іконки"
+  "appearance.icons.remove": {
+    "label": "Видалити"
   },
   "system.firmware": {
     "label": "Перезавантажити в BIOS",
@@ -1480,12 +1489,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Курсори"
-  },
-  "install.style.cursors": {
-    "label": "Курсори"
-  },
-  "remove.cursors": {
     "label": "Курсори"
   }
 }
