@@ -50,8 +50,13 @@ per local coding model added.
   terminal button opens Pi on it (`omarchy agent --local-model`); until
   then the play button is its only one. A model on this machine has a play or pause button to start
   or stop it (greyed out, saying so, when there isn't the memory to start
-  it), the Tailscale mark to share it on the tailnet while it runs, and an
-  update button when the catalog has a newer version, and under its name
+  it), the Tailscale mark to share it on the tailnet while it runs, an
+  update button when the catalog has a newer version, and a gear for a
+  text model whose runtime takes settings: its context, KV cache, flash
+  attention and, with several cards, its GPU, each choice estimated by
+  `omarchy-models settings --dry-run` as it's made and saved, restarting
+  the model, only by Apply. On a machine with several GPUs a chip beside
+  its name says which it's loaded on. Under its name go
   the download, load, stop, update, or removal as it goes, an error that
   opens its logs, or why sharing failed. Stopped, it steps back. Delete on
   a model on this machine removes it, download and all
@@ -60,6 +65,17 @@ per local coding model added.
   default's line hands the default to the highest line that can take it,
   or stays when none can. Pairing is `omarchy models pair`'s; image, video
   and music models aren't shown.
+- **Tiny Fleet** — above this machine's models, where `omarchy-models
+  fleet` says the machine has the room: a lead model the agent talks to and
+  worker models it hands subtasks to, each on a card. Its gear opens the
+  builder (a preset layout or a custom one: the lead's model and context,
+  the workers' model, quantity, context and KV cache), previewed live
+  card by card with `fleet preview` and deployed with `fleet start`, which
+  stops the fleet it replaces. Its line has a model line's buttons acting
+  on every member, and while it runs, the terminal, makes and star of a
+  line for its lead: the agent opens on the lead, where pi's `delegate`
+  tool (`default/agents/pi/extensions/fleet.ts`) runs each subtask on the
+  next free worker.
 - **Default** — each line that can be the default carries a star, filled on
   the default agent (`omarchy default agent`) and, for an agent with several
   accounts, on the account in use. Any other line's star shows while the line

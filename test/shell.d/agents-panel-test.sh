@@ -166,14 +166,15 @@ vm.runInNewContext(fs.readFileSync(root + '/shell/plugins/panels/elsewhen/Model.
 const state = {
   dragIndex: 0, dragTarget: 0, dragOffset: 0, dragPressY: 100,
   rowPitches: [80, 140, 60], providers: [{providerId: 'codex'}, {providerId: 'kimi'}, {providerId: 'claude'}],
-  dragProviderId: 'codex', dragProviders: [], settling: false
+  dragProviderId: 'codex', dragProviders: [], settling: false, accountLineCount: 3,
+  clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 }
 let writes = []
 const dropAnimation = {stop() {}, restart() {}}
 const usage = {moveProvider: (id, to) => writes.push([id, to])}
 const Style = {duration: () => 0}
 const Qt = {callLater() {}}
-for (const name of ['dragProviderOver', 'resetProviderDrag', 'finishProviderDrag', 'settleProviderDrag']) {
+for (const name of ['dragProviderOver', 'resetProviderDrag', 'finishProviderDrag', 'settleProviderDrag', 'groupFirst', 'groupLast']) {
   const fn = source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]
   state[name] = new Function('Reorder', 'dropAnimation', 'usage', 'Style', 'Qt', 'with (this) { return (' + fn + ').apply(this, arguments[5]) }')
     .bind(state, Reorder, dropAnimation, usage, Style, Qt)
@@ -192,6 +193,10 @@ assertDeepEqual([0, 1, 2].map(i => Reorder.rowShift(i, 2, 0, -200, 60)), [60, 60
 state.settleProviderDrag(true)
 assertEqual(writes.length, 1, 'cancel saves no order')
 assertDeepEqual([0, 1, 2].map(i => Reorder.rowShift(i, state.dragIndex, state.dragTarget, state.dragOffset, 60)), [0, 0, 0], 'cancel clears every offset')
+Object.assign(state, {dragIndex: 0, dragTarget: 0, dragProviderId: 'codex', dragOffset: 0, settling: false, accountLineCount: 2})
+state.dragProviderOver(290)
+assertEqual(state.dragTarget, 1, 'a subscription dragged past the last one stays among the subscriptions')
+state.resetProviderDrag()
 JS
 
 
@@ -524,14 +529,14 @@ const propExpr = name => {
   return m[1]
 }
 const addViewVisibleExpr = source.match(/AddView \{[\s\S]*?visible: ([^\n]+)/)[1]
-const sectionsModelExpr = source.match(/id: providerSections[\s\S]*?model: ([^\n]+)/)[1]
+const sectionsModelExpr = source.match(/id: modelSections[\s\S]*?model: ([^\n]+)/)[1]
 const evalPanelState = new Function(
   'addStage', 'usage', 'anySignedIn', 'localModels', 'localModelLines', 'localModelState', 'settingUpLocal', 'providers',
   fn('localSettingUp') + '\n' +
   'const hasIndexLocalModel = ' + propExpr('hasIndexLocalModel') + '\n' +
   'const blankSlate = ' + propExpr('blankSlate') + '\n' +
   'const indexShown = ' + propExpr('indexShown') + '\n' +
-  'const root = { addStage, blankSlate, indexShown, providers }\n' +
+  'const root = { addStage, blankSlate, indexShown, providers, modelLines: providers }\n' +
   'return { blankSlate, addVisible: (' + addViewVisibleExpr + '), sections: (' + sectionsModelExpr + ') }'
 )
 const evalPanelView = ({ addStage = '', enabledProviders = [], anySignedIn = false, localModels = {}, localModelLines = [], settingUpLocal = '', added = [], providers = [] }) => {
@@ -551,7 +556,7 @@ const downloadingView = evalPanelView({
 })
 assertEqual(downloadingView.blankSlate, true, 'downloading a first local model stays on the blank-slate picker')
 assertEqual(downloadingView.addVisible, true, 'downloading a first local model keeps AddView visible')
-assertDeepEqual(downloadingView.sections, [], 'downloading a first local model does not duplicate it in providerSections')
+assertDeepEqual(downloadingView.sections, [], 'downloading a first local model does not duplicate it in the models')
 
 const firstLoadView = evalPanelView({
   localModels: { inkling: { kind: 'text', unit: 'activating' } },
@@ -560,7 +565,7 @@ const firstLoadView = evalPanelView({
   providers: [inklingLine]
 })
 assertEqual(firstLoadView.blankSlate, true, 'first-time loading started from the picker stays on the blank-slate picker')
-assertDeepEqual(firstLoadView.sections, [], 'first-time loading started from the picker does not duplicate in providerSections')
+assertDeepEqual(firstLoadView.sections, [], 'first-time loading started from the picker does not duplicate in the models')
 
 for (const [label, model] of [
   ['running', { kind: 'text', unit: 'active', sub_state: 'running' }],
@@ -587,7 +592,25 @@ const pairedView = evalPanelView({
   providers: [pairedLine]
 })
 assertEqual(pairedView.blankSlate, false, 'an added paired tailnet model leaves the blank-slate picker')
-assertDeepEqual(pairedView.sections, [pairedLine], 'an added paired tailnet model shows in providerSections')
+assertDeepEqual(pairedView.sections, [pairedLine], 'an added paired tailnet model shows in the models')
+
+// The subscriptions and the models each have a header and keep to their own
+// group: a saved order can't mix them, and a drag or Ctrl+Up/Down stays in it.
+{
+  const panelProvidersExpr = mainSource.match(/readonly property var panelProviders: ([^\n]+)/)[1]
+  const order = ['qwen', 'claude', 'inkling', 'codex']
+  const lines = new Function('accountLines', 'subscribedProviders', 'localModelLines', 'localModelAdded', 'orderedProviders', 'return ' + panelProvidersExpr)(
+    list => list, [{ providerId: 'codex' }, { providerId: 'claude' }],
+    [{ providerId: 'inkling', localModel: {} }, { providerId: 'qwen', localModel: {} }], () => true,
+    list => list.slice().sort((a, b) => order.indexOf(a.providerId) - order.indexOf(b.providerId)))
+  assertDeepEqual(lines.map(p => p.providerId), ['claude', 'codex', 'qwen', 'inkling'], 'the subscriptions come before the models, each in its own saved order')
+}
+{
+  const groups = new Function('accountLineCount', 'providers',
+    fn('groupFirst') + '\n' + fn('groupLast') + '\nreturn { groupFirst, groupLast }')(2, [{}, {}, {}, {}, {}])
+  assertDeepEqual([0, 1].map(i => [groups.groupFirst(i), groups.groupLast(i)]), [[0, 1], [0, 1]], 'a subscription moves among the subscriptions')
+  assertDeepEqual([2, 4].map(i => [groups.groupFirst(i), groups.groupLast(i)]), [[2, 4], [2, 4]], 'a model moves among the models')
+}
 
 // Rewriting a usage file with only a fresh updatedAt timestamp must not
 // reassign Agent.record or trigger a panel rebuild; a real field change still
@@ -758,7 +781,11 @@ const evalKeyNav = (opts) => {
     desktopFor: () => null,
     prefersGui: () => false,
     needsSignIn: () => false,
-    localLogsShown: () => false
+    localLogsShown: () => false,
+    settingsInfo: null,
+    settingsOpen: () => false,
+    fleetLineIndex: -1,
+    fleetKeyRows: []
   }, opts)
   const navSrc = [
     'function computeKeyRows() {' + keyRowsBody + '}',
@@ -812,9 +839,279 @@ assert(!makesNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'provi
 const lockedNav = evalKeyNav({ providers: [localStopped], removable: () => false })
 assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'providerRemove is omitted for non-removable rows')
 
+// Tiny Fleet is reachable by keys: its line's buttons in the order they're
+// drawn, below the machine's last model, then the builder's chips and links.
+const fleetKeyRowsBody = source.match(/readonly property var fleetKeyRows: \{([\s\S]*?)\n  \}/)[1]
+const fleetKeys = (opts) => {
+  const ctx = Object.assign({
+    Commons: { I18n: { t: key => Object.assign(new String(key), { arg: () => key }), formatNumber: n => String(n) } },
+    contextLabel: ctx => (ctx / 1024) + 'K',
+    fleetShown: true,
+    fleetLine: { providerId: 'local' },
+    fleetMakesOpen: false,
+    starterPrompts: [{ kind: 'web' }],
+    fleetUpdating: false,
+    fleetUpdates: [],
+    fleetCanShare: false,
+    fleetMenuOpen: false,
+    fleetChoiceKeys: ['preset', 'lead', 'leadCtx', 'leadKv', 'worker', 'workers', 'workerCtx', 'workerKv'],
+    fleetBuild: { preset: 'duo', lead: 'gemma', leadCtx: 0, leadKv: '', worker: '', workers: 1, workerCtx: 0, workerKv: '' },
+    fleetInfo: { specs: [{ id: 'duo', name: 'Duo' }], models: [
+      { id: 'gemma', name: 'Gemma', need_gib: 9, ctx: [8192, 32768, 65536], kv_cache: ['f16'], default_ctx: 32768 },
+      { id: 'qwen', name: 'Qwen', need_gib: 7, ctx: [32768], kv_cache: ['f16', 'q8_0'], default_ctx: 32768 }
+    ] },
+    chosen: []
+  }, opts)
+  ctx.chooseFleet = (key, value) => ctx.chosen.push([key, value])
+  ctx.toggleFleetMenu = () => { ctx.fleetMenuOpen = !ctx.fleetMenuOpen }
+  const src = [fn('fleetSpecs'), fn('fleetModel'), fn('fleetOptions'),
+    'function computeFleetKeyRows() {' + fleetKeyRowsBody + '}',
+    'return { fleetSpecs, fleetModel, fleetOptions, computeFleetKeyRows }'].join('\n')
+  const fns = new Function('with (this) { ' + src + ' }').call(ctx)
+  Object.assign(ctx, fns)
+  return ctx
+}
+const fleetCtx = fleetKeys({})
+const fleetNav = evalKeyNav({ providers: [localStopped], fleetLineIndex: 0 })
+Object.defineProperty(fleetNav, 'fleetKeyRows', { get() { return fleetCtx.computeFleetKeyRows() } })
+Object.assign(fleetNav, { fleetActing: '', toggleFleetMenu: fleetCtx.toggleFleetMenu, chooseFleet: fleetCtx.chooseFleet, pointAt: () => {} })
+assertEqual(fleetNav.keyRows[1][0].kind, 'providerRemove', 'the machine\'s models come first')
+assertDeepEqual(fleetNav.keyRows[2].map(stop => stop.kind), ['fleetStar', 'fleetMakes', 'fleetMenu', 'fleetToggle', 'fleetLaunch'],
+  'the fleet\'s buttons are stops, left to right as drawn, below the machine\'s models')
+fleetNav.keyRow = 1
+fleetNav.keyColumn = 0
+fleetNav.moveKey(0, 1)
+fleetNav.moveKey(0, 1)
+assertEqual(fleetNav.keyTarget.kind, 'fleetLaunch', 'Down lands on the fleet\'s terminal button')
+fleetNav.moveKey(-2, 0)
+fleetNav.activateSelection()
+assert(fleetCtx.fleetMenuOpen, 'Enter on the gear opens the builder')
+assertDeepEqual(fleetNav.keyRows.slice(3, 7).map(row => row.map(stop => stop.kind)), [
+  ['fleet:preset:duo', 'fleet:preset:'],
+  ['fleet:lead:gemma', 'fleet:lead:qwen'],
+  ['fleet:leadCtx:32768', 'fleet:leadCtx:65536'],
+  ['fleet:worker:gemma', 'fleet:worker:qwen']
+], 'the builder\'s chips are stops; a choice with one option and the workers\' rows without a worker are not')
+assertDeepEqual(fleetNav.keyRows[7].map(stop => stop.kind), ['fleetDeploy', 'fleetCancel'], 'deploy and cancel close the builder\'s stops')
+fleetNav.keyRow = 5
+fleetNav.keyColumn = 1
+fleetNav.activateSelection()
+assertDeepEqual(fleetCtx.chosen, [['leadCtx', '65536']], 'Enter on a chip chooses it')
+assert(fleetNav.lineOf({ kind: 'fleetToggle', index: 0 }) === -1, 'a fleet stop belongs to no agent line, so Ctrl+Up/Down leaves lines in place')
+
+// A fleet's models load and stop as one meter on its line, weighted by how
+// long each took last time; their own lines show their part in it instead,
+// with no play or pause of their own.
+const fleetMeterBody = source.match(/readonly property var fleetMeter: \{([\s\S]*?)\n  \}/)[1]
+const fleetMembershipBody = source.match(/readonly property var fleetMembership: \{([\s\S]*?)\n  \}/)[1]
+const fleetMeterCtx = (fleetActing, units, plan, running) => {
+  const ctx = {
+    Commons: { I18n: { t: key => key } },
+    fleetActing, fleetRunning: running || null,
+    fleetPlan: plan || { members: [{ id: 'lead', role: 'lead', gpu: 1 }, { id: 'worker', role: 'worker', gpu: 0 }] },
+    localModels: Object.fromEntries(Object.entries(units).map(([id, unit]) => [id, { unit, expected_load_seconds: id === 'lead' ? 30 : 10, expected_stop_seconds: 5 }])),
+    localMeter: model => ['activating', 'deactivating'].includes(model.unit) ? { title: model.unit, value: 0.5 } : null,
+    fleetMemberName: id => id === 'lead' ? 'Inkling' : 'Qwen'
+  }
+  const fns = new Function('with (this) { ' + fn('expectedLoadSeconds') + fn('expectedStopSeconds') + fn('fleetMemberOf') +
+    '\nfunction membership() {' + fleetMembershipBody + '}\nfunction meter() {' + fleetMeterBody + '}\n' +
+    'return { expectedLoadSeconds, expectedStopSeconds, fleetMemberOf, membership, meter } }').call(ctx)
+  Object.assign(ctx, fns)
+  ctx.fleetMembership = ctx.membership()
+  return ctx
+}
+assertDeepEqual(fleetMeterCtx('deploy', { lead: 'activating', worker: 'inactive' }).meter(), { title: 'localModels.loadingMeter · Inkling', value: 15 / 40, rate: '' },
+  'a deploying fleet shows one meter, weighted by each model\'s load time, under the one loading now')
+assertDeepEqual(fleetMeterCtx('deploy', { lead: 'active', worker: 'activating' }).meter().value, 35 / 40, 'a loaded lead counts in full')
+assertDeepEqual(fleetMeterCtx('stop', { lead: 'inactive', worker: 'deactivating' }).meter(), { title: 'localModels.stoppingMeter · Qwen', value: 7.5 / 10, rate: '' },
+  'a stopping fleet shows one meter too')
+assertEqual(fleetMeterCtx('', {}).meter(), null, 'a fleet at rest shows no meter')
+// A replacement deploy meters the layout being deployed, not the fleet still
+// described as running, and the new models' lines know their part in it.
+const replacing = fleetMeterCtx('deploy', { newlead: 'activating', newworker: 'activating' },
+  { members: [{ id: 'newlead', role: 'lead', gpu: 0 }, { id: 'newworker', role: 'worker', gpu: 1 }] },
+  { members: [{ id: 'oldlead', role: 'lead', gpu: 0 }, { id: 'oldworker', role: 'worker', gpu: 1 }] })
+assertDeepEqual(replacing.membership().newworker, { role: 'worker', gpu: 1 }, 'a replacement deploy is the layout being deployed, not the fleet still running')
+assertEqual(replacing.fleetMemberOf({ localModel: { target: 'oldworker', host: '' } }), null, 'the replaced models are not its members while the new ones load')
+assertEqual(replacing.meter().value, 0.5, 'the meter tracks the new models loading, not the old fleet at rest')
+// Closing the builder with nothing running previews what it holds, so the
+// line's play deploys that layout and checks its plan, not a stale one.
+const fleetClose = (running, acting) => {
+  const ctx = {
+    fleetMenuOpen: true, fleetPlan: { fits: true }, fleetRunningPlan: null, fleetError: 'old',
+    fleetRunning: running || null, fleetActing: acting || '', previews: 0, loads: [],
+    previewFleet: function () { this.previews += 1 },
+    refreshFleet: function () {},
+    loadFleetSpec: function (spec, preset) { this.loads.push([spec, preset]) }
+  }
+  new Function('with (this) {\n' + fn('toggleFleetMenu') + '\nreturn toggleFleetMenu }').call(ctx)()
+  return ctx
+}
+const closedIdle = fleetClose(null)
+assert(!closedIdle.fleetMenuOpen, 'the gear closes the builder')
+assertEqual(closedIdle.previews, 1, 'closing with no fleet running previews what the builder holds, so play checks that plan')
+const closedRunning = fleetClose({ spec: { member: [] }, preset: 'duo' })
+assertEqual(closedRunning.previews, 0, 'closing onto a running fleet reopens on it through the load, which previews it')
+assertDeepEqual(closedRunning.loads, [[{ member: [] }, 'duo']], 'the running fleet\'s spec is reloaded, dropping the edits')
+const closedDeploying = fleetClose({ spec: { member: [] }, preset: 'duo' }, 'deploy')
+assertEqual(closedDeploying.previews, 0, 'closing mid-deploy previews nothing, so the meter keeps the lead the deploy commits to')
+assertEqual(closedDeploying.loads.length, 0, 'nor does it reload the old layout over the new one the meter tracks')
+assertDeepEqual(closedDeploying.fleetPlan, { fits: true }, 'the deployed layout\'s plan stays what the member lines follow')
+const closedStopping = fleetClose({ spec: { member: [] }, preset: 'duo' }, 'stop')
+assertDeepEqual(closedStopping.loads, [[{ member: [] }, 'duo']], 'closing mid-stop restores the running spec, so play restarts the fleet, not a draft canceled mid-stop')
+
+// The builder's chips and groups mirror with the panel: their explicit x
+// arithmetic follows LayoutMirroring.enabled, as docs/i18n.md requires.
+{
+  const choice = source.match(/component FleetChoice: Item \{([\s\S]*?)\n  \}/)[1]
+  const group = source.match(/component FleetGroup: Item \{([\s\S]*?)\n  \}/)[1]
+  const bind = (block, re) => (block.match(re) || [])[1] || null
+  const evalBind = (expr, mirrored, ownWidth) => new Function('LayoutMirroring', 'choiceLabel', 'Style', 'parent', 'width', 'x',
+    'return (' + expr + ')')({ enabled: mirrored }, { width: 64 }, { space: n => n }, { width: 200 }, ownWidth, 0)
+  const labelX = bind(choice, /id: choiceLabel[\s\S]*?\n\s*x: ([^\n]+)/)
+  const chipsX = bind(choice, /id: choiceChips[\s\S]*?\n\s*x: ([^\n]+)/)
+  const chipsW = bind(choice, /id: choiceChips[\s\S]*?\n\s*width: ([^\n]+)/)
+  const ruleX = bind(group, /id: groupRule[\s\S]*?\n\s*x: ([^\n]+)/)
+  const columnX = bind(group, /id: groupColumn[\s\S]*?\n\s*x: ([^\n]+)/)
+  const columnW = bind(group, /id: groupColumn[\s\S]*?\n\s*width: ([^\n]+)/)
+  assertEqual(evalBind(labelX, true, 64), 136, 'mirrored, a choice\'s label sits at the right')
+  assertEqual(evalBind(labelX, false, 64), 0, 'and the left the way the panel reads left-to-right')
+  assertEqual(evalBind(chipsX, true), 0, 'mirrored, the chips start at the left of their span')
+  assertEqual(evalBind(chipsX, false), 72, 'and beside the label the way they read left-to-right')
+  assertEqual(evalBind(chipsW, true), 128, 'the chips\' span leaves room for the label at either end')
+  assertEqual(evalBind(ruleX, true, 2), 198, 'mirrored, a group\'s rule stands at the right')
+  assertEqual(evalBind(ruleX, false, 2), 0, 'and the left the way the panel reads left-to-right')
+  assertEqual(evalBind(columnX, true), 0, 'mirrored, a group\'s column starts at the left of the rule')
+  assertEqual(evalBind(columnX, false), 12, 'and beside it the way it reads left-to-right')
+  assertEqual(evalBind(columnW, true), 188, 'the column\'s span leaves room for the rule at either end')
+}
+const memberCtx = fleetMeterCtx('deploy', {})
+assertDeepEqual(memberCtx.fleetMemberOf({ localModel: { target: 'worker', host: '' } }), { role: 'worker', gpu: 0 }, 'a model the fleet deploys is its member')
+assertEqual(memberCtx.fleetMemberOf({ localModel: { target: 'other', host: '' } }), null, 'a model outside the fleet is not')
+assertEqual(memberCtx.fleetMemberOf({ localModel: { target: 'worker', host: 'spark' } }), null, 'nor a paired machine\'s of the same name')
+const lineActions = new Function('localActions', 'localModelState', 'localModelsService', 'fleetMemberOf', fn('localLineActions') + '\nreturn localLineActions')(
+  () => ['toggle', 'share', 'settings'], local => local, { canShare: true }, memberCtx.fleetMemberOf)
+assertDeepEqual(lineActions({ localModel: { target: 'worker', host: '' } }), ['share', 'settings'], 'a fleet member\'s line has no play or pause of its own')
+assertDeepEqual(lineActions({ localModel: { target: 'other', host: '' } }), ['toggle', 'share', 'settings'], 'a model outside the fleet keeps its own')
+const lineMeterBody = source.match(/readonly property var localMeter: \{([\s\S]*?)\n    \}/)[1]
+const lineMeter = (member, meter) => new Function('root', 'updating', 'localState', 'fleetMember', lineMeterBody)({ localMeter: () => meter }, false, {}, member)
+assertEqual(lineMeter({ role: 'worker' }, { title: 'activating', value: 0.5 }), null, 'a fleet member\'s line leaves loading to the fleet')
+assertDeepEqual(lineMeter({ role: 'worker' }, { failed: true }), { failed: true }, 'but still shows its failure')
+assertDeepEqual(lineMeter(null, { value: 0.5 }), { value: 0.5 }, 'a model outside the fleet shows its own loading')
+const catalog = JSON.parse(fs.readFileSync(root + '/default/i18n/en/shell.json', 'utf8'))
+const usage = new Function('Commons', fn('gpuNumbersLabel') + fn('localUsage') + '\nreturn localUsage')(
+  { I18n: { t: key => Object.assign(new String(catalog[key]), { arg(v) { return this.replace('%1', v) } }), formatNumber: n => String(n) } })
+const cards = list => catalog['localModels.gpuNumbers'].replace('%1', list)
+assertEqual(usage({ gpus: [0] }, { role: 'worker' }), catalog['localModels.fleetWorkerPart'] + ' · ' + cards('0'), 'a fleet member\'s line says its part in the fleet and its card, under its name')
+assertEqual(usage({ gpus: [0, 1] }, null), cards('0 + 1'), 'a model on its own says only its cards')
+assertEqual(usage({ gpus: [] }, { role: 'lead' }), catalog['localModels.fleetLeadPart'], 'a member not on a card yet still says its part')
+// The settings' memory labels come from the catalog, not English fallbacks.
+const settingsMem = (memoryKind) => new Function('Commons', 'settingsInfo', fn('settingsMemory') + '\nreturn settingsMemory')(
+  { I18n: { t: key => Object.assign(new String(catalog[key]), { arg(v) { return this.replace('%1', v) } }), formatNumber: n => String(n) } },
+  { memory_kind: memoryKind })
+assertEqual(settingsMem('vram')({ peak_gpu_gib: 8, peak_ram_gib: 2, estimated: false }), catalog['localModels.settingsVram'].replace('%1', '8') + ' · ' + catalog['localModels.settingsHostRam'].replace('%1', '2'), 'a card\'s estimate says its VRAM and the RAM beside it, from the catalog')
+assertEqual(settingsMem('ram')({ peak_gpu_gib: 0, peak_ram_gib: 6, estimated: true }), catalog['localModels.settingsAbout'].replace('%1', catalog['localModels.settingsRam'].replace('%1', '6')), 'a unified GPU\'s estimate says the RAM it shares, from the catalog')
+
+// The fleet's name is stored by the engine and printed by the CLI, so it
+// deploys under the English name whatever the language.
+{
+  const spec = JSON.parse(new Function('Commons', 'fleetBuild', 'fleetSpecs',
+    fn('fleetSpecJson') + '\nreturn fleetSpecJson()')({ I18n: { t: () => 'Personnalisé' } },
+    { lead: 'gemma', leadCtx: 0, leadKv: '', worker: '', workers: 0, preset: '' }, () => []))
+  assertEqual(spec.name, catalog['localModels.fleetCustom'], 'a custom fleet deploys under the English name, whatever the language')
+}
+
+// A catalog string whose .arg() fills the next %N hole, as the shell's does.
+const wrap = (s) => Object.assign(new String(s), { arg: function (v) { return wrap(String(this).replace(/%\d/, v)) } })
+
+// The row's facts show the fleet in the session's language: the stored
+// custom name translates for display, any other name stays as it is, and
+// the member count reads the language's plural forms.
+{
+  const Plural = require(root + '/shell/Commons/Plural.js')
+  const factsBody = source.match(/readonly property string fleetFacts: \{([\s\S]*?)\n  \}/)[1]
+  const fr = {
+    // t() on a plural entry answers its "other" form, as Commons.I18n does;
+    // tn() picks the count's form. "Personnalisé" stands in for the French
+    // translation of the custom name.
+    t: (key) => key === 'localModels.fleetCustom' ? wrap('Personnalisé') : wrap(typeof catalog[key] === 'object' ? catalog[key].other : catalog[key]),
+    tn: (key, count) => wrap(Plural.pick(catalog[key], 'en', count)),
+    formatNumber: (v) => String(v),
+    englishStrings: { 'localModels.fleetCustom': 'Custom' }
+  }
+  const facts = (running, plan) => new Function('Commons', 'fleetRunning', 'fleetPlan', 'fleetGpus', 'fleetBuild', 'fleetSpecs', 'gpuNumbersLabel',
+    factsBody)({ I18n: fr }, running, plan, [], { preset: '' }, () => [], () => '').split(' · ')
+  assertEqual(facts({ name: 'Custom' }, null)[0], 'Personnalisé', 'the row shows the stored custom name translated, the way the builder\'s label does')
+  assertEqual(facts({ name: 'Mon escouade' }, null)[0], 'Mon escouade', 'a name the user supplied stays as it is')
+  assertEqual(facts({ name: 'Lead + 1 worker' }, null)[0], 'Lead + 1 worker', 'a preset\'s name stays as it is')
+  assertEqual(facts(null, { members: [{ need_gib: 4 }] })[2], catalog['localModels.fleetMembers'].one.replace('%1', '1'), 'a lead-only fleet says one model, not one models')
+  assertEqual(facts(null, { members: [{ need_gib: 4 }, { need_gib: 4 }] })[2], catalog['localModels.fleetMembers'].other.replace('%1', '2'), 'two models say models')
+}
+
+// A copy's number follows the language's digits, not the raw id's.
+{
+  // The fixture language writes digits as Arabic-Indic ones.
+  const digit = (n) => String(n).replace(/\d/g, (c) => String.fromCharCode(0x0660 + Number(c)))
+  const named = (id) => new Function('Commons', 'fleetModel',
+    fn('fleetMemberName') + '\nreturn fleetMemberName')(
+    { I18n: { t: (key) => wrap(catalog[key]), formatNumber: digit } },
+    () => ({ name: 'Gemma' }))(id)
+  assertEqual(String(named('gemma-copy-2')), String(wrap(catalog['localModels.copyName']).arg('Gemma').arg(digit(2))), 'a copy\'s number is written with the language\'s digits')
+}
+
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
+
+// The Tiny Fleet builder: a preset loads into the choices, a choice of model
+// drops the last model's context and KV cache, and the spec deployed carries
+// only what was chosen.
+const fleetBuilder = new Function('Commons', 'previewFleet',
+  'var fleetBuild = {}; var fleetInfo = { specs: [{ id: "duo", name: "Lead + 1 worker", member: [' +
+  '{ recipe: "gemma", role: "lead", ctx: 65536, kv_cache: "q8_0" }, { recipe: "qwen", role: "worker", count: 1, ctx: 32768 }] }] };\n' +
+  fn('fleetSpecs') + fn('fleetBuildOf') + fn('loadFleetSpec') + fn('chooseFleetPreset') + fn('setFleet') + fn('fleetSpecJson') +
+  '\nreturn { choose: chooseFleetPreset, set: setFleet, json: () => JSON.parse(fleetSpecJson()), build: () => fleetBuild }'
+)({ I18n: { t: key => key } }, () => {})
+fleetBuilder.choose('duo')
+assertDeepEqual(fleetBuilder.json(), { name: 'Lead + 1 worker', member: [
+  { recipe: 'gemma', role: 'lead', ctx: 65536, kv_cache: 'q8_0' },
+  { recipe: 'qwen', role: 'worker', count: 1, ctx: 32768 }
+] }, 'a preset deploys as it was written, the lead\'s KV cache with it')
+fleetBuilder.set('workerKv', 'q4_0')
+assertEqual(fleetBuilder.build().preset, '', 'changing a preset\'s choice makes it custom')
+assertEqual(fleetBuilder.json().member[1].kv_cache, 'q4_0', 'the workers\' KV cache reaches the spec')
+fleetBuilder.set('lead', 'inkling')
+assertDeepEqual(fleetBuilder.json().member[0], { recipe: 'inkling', role: 'lead' }, 'another lead drops the last one\'s context and KV cache')
+fleetBuilder.set('worker', 'qwen-big')
+assertDeepEqual(fleetBuilder.json().member[1], { recipe: 'qwen-big', role: 'worker', count: 1 }, 'another worker drops the last one\'s context and KV cache')
+assertEqual(fleetBuilder.json().name, catalog['localModels.fleetCustom'], 'a changed fleet is named custom, in English whatever the language')
+
+// With the builder closed, a fleet started or replaced elsewhere is what the
+// line previews; an open builder keeps what's being chosen.
+{
+  const fleet = { fleetBuild: { preset: 'duo', lead: 'gemma', leadCtx: 0, leadKv: '', worker: 'qwen', workers: 1, workerCtx: 0, workerKv: '' },
+    fleetMenuOpen: false, fleetActing: '', previews: 0 }
+  const followFleet = new Function('previewFleet', 'with (this) {\n' + fn('fleetBuildOf') + fn('followFleet') + '\nreturn followFleet }')
+    .call(fleet, () => fleet.previews++)
+  const replaced = { running: { preset: 'custom', spec: { member: [{ recipe: 'inkling', role: 'lead', ctx: 65536 }, { recipe: 'qwen', role: 'worker', count: 1 }] } } }
+  followFleet(replaced, false)
+  assertEqual(fleet.fleetBuild.lead + ' ' + fleet.fleetBuild.leadCtx + ' ' + fleet.fleetBuild.preset + ' ' + fleet.previews, 'inkling 65536  1',
+    'a fleet replaced elsewhere becomes the line\'s, and is previewed')
+  followFleet(replaced, false)
+  assertEqual(fleet.previews, 1, 'the same fleet again previews nothing more')
+  fleet.fleetMenuOpen = true
+  followFleet({ running: { preset: 'duo', spec: { member: [{ recipe: 'gemma', role: 'lead' }] } } }, false)
+  assertEqual(fleet.fleetBuild.lead, 'inkling', 'an open builder keeps what is being chosen')
+}
+
+// Make icons that open under the pointer don't take the second click of the
+// double click that opened them.
+const makes = new Function('Qt', 'var makesOpenedAt = 0;\n' + fn('makesSettled') +
+  '\nreturn { open: at => { makesOpenedAt = at }, settled: makesSettled }')({ styleHints: { mouseDoubleClickInterval: 400 } })
+makes.open(Date.now())
+assert(!makes.settled(), 'a click straight after the makes open is the double click\'s second')
+makes.open(Date.now() - 1000)
+assert(makes.settled(), 'a click once the double-click interval has passed runs the make')
 
 // GUI vs CLI launch preference: Claude, Codex, and Antigravity default to GUI
 // on new setups (outside China), and whichever mode was last launched on a

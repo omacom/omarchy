@@ -20,7 +20,8 @@ Panel {
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
   readonly property Item hero: panel.loadedContent ? panel.loadedContent.hero : null
   readonly property Item column: panel.loadedContent ? panel.loadedContent.column : null
-  readonly property Item providerSections: panel.loadedContent ? panel.loadedContent.providerSections : null
+  readonly property Item accountSections: panel.loadedContent ? panel.loadedContent.accountSections : null
+  readonly property Item modelSections: panel.loadedContent ? panel.loadedContent.modelSections : null
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
@@ -32,6 +33,25 @@ Panel {
   // Every subscription on one page, limits first: the question this panel
   // answers is how much room is left, and where.
   readonly property var providers: dragProviders !== null ? dragProviders : usage.panelProviders
+  // Under their own headers: the subscriptions, then the models, each
+  // ordered within itself.
+  readonly property int accountLineCount: providers.filter(function(p) { return !p.localModel }).length
+  readonly property var accountLines: providers.slice(0, accountLineCount)
+  readonly property var modelLines: providers.slice(accountLineCount)
+
+  function sectionAt(i) {
+    if (i < accountLineCount) return accountSections ? accountSections.itemAt(i) : null
+    return modelSections ? modelSections.itemAt(i - accountLineCount) : null
+  }
+
+  // The lines a line can be moved among: its own group's.
+  function groupFirst(i) {
+    return i < accountLineCount ? 0 : accountLineCount
+  }
+
+  function groupLast(i) {
+    return i < accountLineCount ? accountLineCount - 1 : providers.length - 1
+  }
 
   property var deleteTarget: null
   function deleteSelected() {
@@ -182,9 +202,6 @@ Panel {
         if (defaultIdFor(providers[p]) !== "" && !starred(providers[p], providers[p].account || null))
           line.push({ kind: "providerStar", index: p })
         var stop = lineStop(p)
-        var actions = localLineActions(providers[p])
-        for (var a = 0; a < actions.length; a++)
-          if (localActionKinds[actions[a]] !== stop) line.push({ kind: localActionKinds[actions[a]], index: p })
         if (makesOpenIndex === p)
           for (var m = 0; m < starterPrompts.length; m++) line.push({ kind: "make:" + starterPrompts[m].kind, index: p })
         else if (launches(providers[p]))
@@ -194,10 +211,23 @@ Panel {
         } else if (desktopFor(providers[p])) {
           line.push({ kind: "providerDesktop", index: p })
         }
+        var actions = localLineActions(providers[p])
+        for (var a = 0; a < actions.length; a++)
+          if (localActionKinds[actions[a]] !== stop) line.push({ kind: localActionKinds[actions[a]], index: p })
         line.push({ kind: stop, index: p })
         rows.push(line)
+        if (settingsInfo && settingsOpen(providers[p].localModel)) {
+          var shown = settingsShown()
+          for (var st = 0; st < shown.length; st++)
+            rows.push(settingsOptions(shown[st].key).map(function(option) { return { kind: "setting:" + shown[st].key + ":" + option.value, index: p } }))
+          var links = [{ kind: "settingsApply", index: p }]
+          if (settingsRecipeShown) links.push({ kind: "settingsRecipe", index: p })
+          links.push({ kind: "settingsCancel", index: p })
+          rows.push(links)
+        }
         if (needsSignIn(providers[p])) rows.push([{ kind: "providerSignin", index: p }])
         if (localLogsShown(providers[p])) rows.push([{ kind: "localLogs", index: p }])
+        if (p === fleetLineIndex) rows = rows.concat(fleetKeyRows)
       }
       if (starterShown) {
         for (var j = 0; j < starterPrompts.length; j += starterColumns) {
@@ -262,7 +292,7 @@ Panel {
       // rightmost stop.
       var row = keyRows[keyRow]
       var last = row[row.length - 1].kind
-      keyColumn = ["providerLaunch", "providerDesktop", "localToggle", "provider"].indexOf(last) >= 0 ? row.length - 1 : Math.min(keyColumn, row.length - 1)
+      keyColumn = ["providerLaunch", "providerDesktop", "localToggle", "provider", "fleetLaunch", "fleetToggle"].indexOf(last) >= 0 ? row.length - 1 : Math.min(keyColumn, row.length - 1)
     } else if (dx !== 0) {
       // A row can go while the cursor is on it, like the starters when the
       // last agent stops.
@@ -280,7 +310,8 @@ Panel {
   function lineOf(target) {
     if (!target) return -1
     if (["provider", "providerSignin", "providerLaunch", "providerStar", "providerRemove", "makeToggle", "providerDesktop",
-         "localUpdate", "localShare", "localToggle", "localLogs"].indexOf(target.kind) >= 0 || target.kind.indexOf("make:") === 0) return target.index
+         "localUpdate", "localSettings", "localShare", "localToggle", "localLogs"].indexOf(target.kind) >= 0
+        || target.kind.indexOf("make:") === 0 || target.kind.indexOf("setting") === 0) return target.index
     return -1
   }
 
@@ -290,7 +321,7 @@ Panel {
     if (dragIndex >= 0) return
     var from = providerIndexOfKey()
     if (from < 0) return
-    var to = clamp(from + dy, 0, providers.length - 1)
+    var to = clamp(from + dy, groupFirst(from), groupLast(from))
     if (to === from) return
     usage.moveProvider(usage.lineId(providers[from]), to)
     Qt.callLater(function() { pointAtProvider(to) })
@@ -308,10 +339,12 @@ Panel {
   property bool renaming: false
 
   function beginProviderDrag(index, y) {
-    if (dragIndex >= 0 || !providerSections) return
+    if (dragIndex >= 0 || !column) return
     var pitches = []
-    for (var i = 0; i < providerSections.count; i++)
-      pitches.push(providerSections.itemAt(i).height + column.spacing)
+    for (var i = 0; i < providers.length; i++) {
+      var item = sectionAt(i)
+      pitches.push(item ? item.height + column.spacing : 0)
+    }
     rowPitches = pitches
     // Keep the same model object so grabbing does not rebuild the delegates.
     dragProviders = providers
@@ -325,8 +358,9 @@ Panel {
   function dragProviderOver(y) {
     if (dragIndex < 0 || settling) return
     dragOffset = y - dragPressY
-    dragTarget = Reorder.dragTargetFor(dragIndex, dragOffset, rowPitches[dragIndex],
-                                      dragTarget, providers.length, rowPitches)
+    dragTarget = clamp(Reorder.dragTargetFor(dragIndex, dragOffset, rowPitches[dragIndex],
+                                            dragTarget, providers.length, rowPitches),
+                       groupFirst(dragIndex), groupLast(dragIndex))
   }
 
   function resetProviderDrag() {
@@ -386,8 +420,10 @@ Panel {
     var margin = Style.space(12)
     if (top - margin < panelFlick.contentY)
       panelFlick.contentY = Math.max(0, top - margin)
+    // One taller than the page shows its top.
     else if (top + item.height + margin > panelFlick.contentY + panelFlick.height)
-      panelFlick.contentY = Math.min(panelFlick.contentHeight - panelFlick.height, top + item.height + margin - panelFlick.height)
+      panelFlick.contentY = Math.min(panelFlick.contentHeight - panelFlick.height, top - margin,
+                                     top + item.height + margin - panelFlick.height)
   }
 
   // The bar icon lights up when any account new sessions use is nearly out,
@@ -530,9 +566,10 @@ Panel {
     var add = function(model, host) {
       var target = host ? host + "/" + model.recipe : model.recipe
       var recipe = host ? {} : (recipes[model.recipe] || {})
+      var name = model.name || model.recipe
       out.push({
         providerId: "local",
-        providerName: model.name || model.recipe,
+        providerName: name,
         lineId: "local/" + target,
         iconId: model.vendor || "local",
         localModel: {
@@ -540,17 +577,20 @@ Panel {
           host: host || "",
           decode_tok_s: model.decode_tok_s != null ? model.decode_tok_s : recipe.decode_tok_s,
           context: model.ctx != null ? model.ctx : recipe.context,
-          memory_gib: recipe.memory_gib,
+          memory_gib: model.memory_gib != null ? model.memory_gib : recipe.memory_gib,
+          estimated: model.estimated === true,
           ram_gib: recipe.ram_gib,
           best: recipe.best === true
         }
       })
     }
+    // A copy of a model is a fleet's worker: Tiny Fleet shows it, not a line.
+    var copy = function(model) { return !!model.copy_of || /-copy-\d+$/.test(model.recipe || "") }
     for (var id in models)
-      if (models[id].kind === "text") add(models[id], "")
+      if (models[id].kind === "text" && !copy(models[id])) add(models[id], "")
     // A setup started from here, before status.json lists it.
     for (var s = 0; s < setups.length; s++)
-      if (!models[setups[s].recipe] && setups[s].kind === "text") add(setups[s], "")
+      if (!models[setups[s].recipe] && setups[s].kind === "text" && !copy(setups[s])) add(setups[s], "")
     for (var nid in network) {
       var shared = network[nid]
       if (shared.kind === "text" && shared.unit === "active" && shared.paired === true && String(shared.offline || "") === "") add(shared, shared.host)
@@ -843,23 +883,28 @@ Panel {
   // loads, stops or is updated already. Sharing shows only while it runs:
   // where Tailscale can serve it, or where it's shared already, so it can
   // always be stopped. A stopped model stays shared and is served again when
-  // it starts.
+  // it starts. A text model whose runtime takes settings offers them while
+  // it's settled: running, stopped or failed.
   function localActions(model, canShare) {
     if (!model || model.unit === "removing" || model.unit === "installing") return []
     var actions = []
-    if (model.update && model.updating !== true && ["active", "inactive", "failed"].indexOf(model.unit) >= 0) actions.push("update")
+    var settled = model.updating !== true && ["active", "inactive", "failed"].indexOf(model.unit) >= 0
+    if (model.update && settled) actions.push("update")
+    if (model.configurable === true && settled) actions.push("settings")
     if (model.unit === "active" && (canShare || model.shared === true)) actions.push("share")
     if (model.unit !== "deactivating") actions.push("toggle")
     return actions
   }
 
-  readonly property var localActionKinds: ({ update: "localUpdate", share: "localShare", toggle: "localToggle" })
+  readonly property var localActionKinds: ({ update: "localUpdate", settings: "localSettings", share: "localShare", toggle: "localToggle" })
 
   // A line's own buttons, in the order they show: none but on a model on
   // this machine.
   function localLineActions(line) {
     if (!line || !line.localModel) return []
-    return localActions(localModelState(line.localModel), !!localModelsService && localModelsService.canShare)
+    var actions = localActions(localModelState(line.localModel), !!localModelsService && localModelsService.canShare)
+    // A fleet's models start and stop with it, from its line.
+    return fleetMemberOf(line) ? actions.filter(function(action) { return action !== "toggle" }) : actions
   }
 
   // A failure with logs to read, which the line links to.
@@ -888,12 +933,551 @@ Panel {
     } else if (action === "update") {
       // Its bar starts at the press, before the engine has said a word, and
       // runs until the model is updated.
-      for (var i = 0; providerSections && i < providerSections.count; i++) {
-        var section = providerSections.itemAt(i)
+      for (var i = 0; i < providers.length; i++) {
+        var section = sectionAt(i)
         if (section && section.local && section.local.target === local.target) section.askUpdate()
       }
       Util.execArgv(["omarchy-models", "update", "--detach", model.recipe])
     }
+  }
+
+  // The settings open on one model on this machine, from its gear: what the
+  // engine says it has, offers and takes, and the choice so far, which is
+  // estimated as it's made and only saved by Apply.
+  property string settingsRecipe: ""
+  property var settingsInfo: null
+  property var settingsSaved: null
+  property var settingsChoice: ({})
+  property string settingsError: ""
+
+  function settingsOpen(local) {
+    var model = localModelState(local)
+    return !!model && model.recipe === settingsRecipe
+  }
+
+  function toggleLocalSettings(local) {
+    var model = localModelState(local)
+    var open = !!model && model.recipe !== settingsRecipe
+    closeLocalSettings()
+    if (!open) return
+    settingsRecipe = model.recipe
+    querySettings()
+  }
+
+  function closeLocalSettings() {
+    settingsQueued = false
+    settingsRecipe = ""
+    settingsInfo = null
+    settingsSaved = null
+    settingsChoice = ({})
+    settingsError = ""
+  }
+
+  function settingsArgs(choice) {
+    var args = []
+    if (choice.ctx !== undefined) args.push("--ctx", String(choice.ctx))
+    if (choice.kv_cache !== undefined) args.push("--kv-cache", String(choice.kv_cache))
+    if (choice.flash_attn !== undefined) args.push("--flash-attn", String(choice.flash_attn))
+    if (choice.gpu !== undefined) args.push("--gpu", String(choice.gpu))
+    return args
+  }
+
+  // What the engine has saved, as the choices are kept: with several cards,
+  // the one the model is pinned to, or auto.
+  function savedSettings(info) {
+    var saved = Object.assign({}, info.settings)
+    if (info.gpu && info.gpu.options && info.gpu.options.length > 1) saved.gpu = String(info.gpu.chosen)
+    return saved
+  }
+
+  // Tiny Fleet: a lead model and workers, each on a card, built here and
+  // previewed live against the cards as they are, then deployed in one go.
+  // Shown only where the engine says the machine has the room for one.
+  readonly property string fleetEngine: "omarchy-models"
+  property var fleetInfo: null
+  property var fleetPlan: null
+  property string fleetError: ""
+  property bool fleetMenuOpen: false
+  property string fleetActing: ""
+  property bool fleetPreviewQueued: false
+  // The last preview of the fleet as it runs, which closing the builder puts
+  // back at once rather than leave what was changed on the cards.
+  property var fleetRunningPlan: null
+  property var fleetBuild: ({ preset: "", lead: "", leadCtx: 0, leadKv: "", worker: "", workers: 2, workerCtx: 0, workerKv: "" })
+  readonly property var fleetRunning: fleetInfo && fleetInfo.running && fleetInfo.running.members.some(function(m) { return m.running })
+    ? fleetInfo.running : null
+  readonly property bool fleetShown: indexShown && !!fleetInfo && fleetInfo.available === true && (fleetInfo.models || []).length > 0
+  readonly property int fleetLineIndex: {
+    for (var p = providers.length - 1; p >= 0; p--)
+      if (providers[p].localModel && providers[p].localModel.host === "") return p
+    return -1
+  }
+
+  function refreshFleet() {
+    if (fleetList.running) return
+    fleetList.running = true
+  }
+
+  function fleetModel(id) {
+    var models = fleetInfo ? fleetInfo.models || [] : []
+    for (var i = 0; i < models.length; i++) if (models[i].id === id) return models[i]
+    return null
+  }
+
+  // A member's name as its line has it: a copy's with its number.
+  function fleetMemberName(id) {
+    var match = /^(.*)-copy-(\d+)$/.exec(id)
+    var model = fleetModel(match ? match[1] : id)
+    var name = model ? model.name : id
+    return match ? Commons.I18n.t("localModels.copyName").arg(name).arg(Commons.I18n.formatNumber(Number(match[2]), 0)) : name
+  }
+
+  // A preset, the running fleet or the last custom one, as the builder has
+  // it: the lead, and the first kind of worker with how many.
+  function fleetBuildOf(spec, presetId) {
+    var build = { preset: presetId, lead: "", leadCtx: 0, leadKv: "", worker: "", workers: 1, workerCtx: 0, workerKv: "" }
+    var members = spec && spec.member ? spec.member : []
+    for (var i = 0; i < members.length; i++) {
+      var member = members[i]
+      if (member.role === "lead") {
+        build.lead = member.recipe
+        build.leadCtx = member.ctx || 0
+        build.leadKv = member.kv_cache || ""
+      } else if (build.worker === "") {
+        build.worker = member.recipe
+        build.workers = member.count || 1
+        build.workerCtx = member.ctx || 0
+        build.workerKv = member.kv_cache || ""
+      }
+    }
+    return build
+  }
+
+  function loadFleetSpec(spec, presetId) {
+    fleetBuild = fleetBuildOf(spec, presetId)
+    previewFleet()
+  }
+
+  // With the builder closed, the line shows the fleet that runs, even one
+  // started or replaced elsewhere since the panel last looked.
+  function followFleet(info, first) {
+    var running = info.running && info.running.spec ? info.running : null
+    if (!first && fleetBuild.lead !== "" && (fleetMenuOpen || fleetActing !== "" || !running)) return
+    var spec = running ? running.spec : info.custom || (info.specs || [])[0]
+    if (!spec) return
+    var preset = running ? (running.preset === "custom" ? "" : running.preset) : info.custom ? "" : spec.id
+    var build = fleetBuildOf(spec, preset)
+    if (JSON.stringify(build) === JSON.stringify(fleetBuild)) return
+    fleetBuild = build
+    previewFleet()
+  }
+
+  function fleetSpecs() { return fleetInfo ? fleetInfo.specs || [] : [] }
+
+  // The builder, from the gear on the Tiny Fleet header: it opens on the
+  // fleet that runs, and closing it drops what was changed and not deployed.
+  // With none running, what the builder holds is what the line's play
+  // deploys, so closing previews that, and the play checks its plan.
+  function toggleFleetMenu() {
+    fleetMenuOpen = !fleetMenuOpen
+    fleetError = ""
+    // A deploy in flight commits to the layout the builder holds, and the
+    // meter and the member lines follow it, so the builder must not swap
+    // the plan out from under one while it runs. A stop, though, leaves the
+    // running spec to restore: play after it restarts that fleet, not a
+    // draft canceled mid-stop.
+    if (fleetActing === "deploy")
+      return
+    fleetPlan = fleetRunningPlan
+    if (fleetRunning && fleetRunning.spec)
+      loadFleetSpec(fleetRunning.spec, fleetRunning.preset === "custom" ? "" : fleetRunning.preset)
+    if (fleetMenuOpen) {
+      refreshFleet()
+      previewFleet()
+    } else if (!fleetRunning)
+      previewFleet()
+  }
+
+  function chooseFleetPreset(id) {
+    var specs = fleetSpecs()
+    for (var i = 0; i < specs.length; i++)
+      if (specs[i].id === id) return loadFleetSpec(specs[i], id)
+    if (id === "" && fleetInfo && fleetInfo.custom) loadFleetSpec(fleetInfo.custom, "")
+    else setFleet("preset", "")
+  }
+
+  function setFleet(key, value) {
+    var build = Object.assign({}, fleetBuild)
+    build[key] = value
+    if (key !== "preset") build.preset = ""
+    // A model's own context, when the one chosen was another model's.
+    if (key === "lead") { build.leadCtx = 0; build.leadKv = "" }
+    if (key === "worker") { build.workerCtx = 0; build.workerKv = "" }
+    fleetBuild = build
+    previewFleet()
+  }
+
+  function fleetSpecJson() {
+    var b = fleetBuild
+    var lead = { recipe: b.lead, role: "lead" }
+    if (b.leadCtx > 0) lead.ctx = b.leadCtx
+    if (b.leadKv !== "") lead.kv_cache = b.leadKv
+    var members = [lead]
+    if (b.worker !== "" && b.workers > 0) {
+      var worker = { recipe: b.worker, role: "worker", count: b.workers }
+      if (b.workerCtx > 0) worker.ctx = b.workerCtx
+      if (b.workerKv !== "") worker.kv_cache = b.workerKv
+      members.push(worker)
+    }
+    var specs = fleetSpecs()
+    // The engine stores the name and the CLI prints it, so it stays English;
+    // only the display translates it.
+    var name = "Custom"  // i18n: ignore
+    for (var i = 0; i < specs.length; i++) if (specs[i].id === b.preset) name = specs[i].name
+    return JSON.stringify({ name: name, member: members })
+  }
+
+  function previewFleet() {
+    if (fleetBuild.lead === "") return
+    if (fleetPreview.running) {
+      fleetPreviewQueued = true
+      return
+    }
+    fleetPreview.command = [root.fleetEngine, "fleet", "preview", "--json", "--spec", fleetSpecJson()]
+    fleetPreview.running = true
+  }
+
+  // The builder's choices in the order it shows them, each a row of chips
+  // for the mouse and the keys alike; one with nothing to choose between
+  // isn't shown.
+  readonly property var fleetChoiceKeys: ["preset", "lead", "leadCtx", "leadKv", "worker", "workers", "workerCtx", "workerKv"]
+
+  function fleetOptions(key) {
+    var b = fleetBuild
+    if (key === "preset")
+      return fleetSpecs().map(function(spec) { return { value: spec.id, label: spec.name } })
+        .concat([{ value: "", label: Commons.I18n.t("localModels.fleetCustom") }])
+    if (key === "lead" || key === "worker")
+      return (fleetInfo ? fleetInfo.models || [] : []).map(function(model) {
+        return { value: model.id, label: model.name,
+                 tooltip: Commons.I18n.t("localModels.fleetModelTip").arg(Commons.I18n.formatNumber(model.need_gib, 1)) }
+      })
+    if (key.indexOf("worker") === 0 && b.worker === "") return []
+    if (key === "workers") return [1, 2, 3, 4].map(function(n) { return { value: String(n), label: Commons.I18n.formatNumber(n, 0) } })
+    var model = fleetModel(key.indexOf("lead") === 0 ? b.lead : b.worker)
+    var options = !model ? []
+      : /Ctx$/.test(key) ? (model.ctx || []).filter(function(ctx) { return ctx >= 16384 && ctx <= 131072 })
+          .map(function(ctx) { return { value: String(ctx), label: contextLabel(ctx) } })
+      : (model.kv_cache || []).map(function(kv) { return { value: kv, label: ({ f16: "f16", q8_0: "q8", q4_0: "q4" })[kv] || kv } })
+    return options.length > 1 ? options : []
+  }
+
+  function fleetChosen(key) {
+    var b = fleetBuild
+    if (/Ctx$/.test(key)) {
+      var model = fleetModel(key === "leadCtx" ? b.lead : b.worker)
+      return String(b[key] || (model ? model.default_ctx : ""))
+    }
+    if (/Kv$/.test(key)) return b[key] || "f16"
+    return String(b[key])
+  }
+
+  function chooseFleet(key, value) {
+    if (key === "preset") chooseFleetPreset(value)
+    else setFleet(key, /Ctx$/.test(key) || key === "workers" ? Number(value) : value)
+  }
+
+  // The fleet's stops, left to right as its line draws them, then the
+  // builder's chips and its links while it's open.
+  readonly property var fleetKeyRows: {
+    if (!fleetShown) return []
+    var head = []
+    if (fleetLine) head.push({ kind: "fleetStar", index: 0 })
+    if (fleetLine && fleetMakesOpen)
+      for (var m = 0; m < starterPrompts.length; m++) head.push({ kind: "fleetMake:" + starterPrompts[m].kind, index: 0 })
+    else if (fleetLine) head.push({ kind: "fleetMakes", index: 0 })
+    if (fleetUpdating || fleetUpdates.length > 0) head.push({ kind: "fleetUpdate", index: 0 })
+    head.push({ kind: "fleetMenu", index: 0 })
+    if (fleetCanShare) head.push({ kind: "fleetShare", index: 0 })
+    head.push({ kind: "fleetToggle", index: 0 })
+    if (fleetLine) head.push({ kind: "fleetLaunch", index: 0 })
+    var rows = [head]
+    if (!fleetMenuOpen) return rows
+    for (var k = 0; k < fleetChoiceKeys.length; k++) {
+      var key = fleetChoiceKeys[k]
+      var options = fleetOptions(key)
+      if (options.length > 0) rows.push(options.map(function(option) { return { kind: "fleet:" + key + ":" + option.value, index: 0 } }))
+    }
+    rows.push([{ kind: "fleetDeploy", index: 0 }, { kind: "fleetCancel", index: 0 }])
+    return rows
+  }
+
+  readonly property bool fleetDeployable: !!fleetPlan && fleetPlan.fits === true && fleetActing === "" && !fleetPreview.running
+
+  function deployFleet() {
+    if (!fleetDeployable) return
+    fleetActing = "deploy"
+    fleetError = ""
+    fleetRun.command = [root.fleetEngine, "fleet", "start", "--yes", "--spec", fleetSpecJson()]
+    fleetRun.running = true
+  }
+
+  function stopFleet() {
+    if (fleetActing !== "") return
+    fleetActing = "stop"
+    fleetError = ""
+    fleetRun.command = [root.fleetEngine, "fleet", "stop"]
+    fleetRun.running = true
+  }
+
+  // The fleet's line has a model line's buttons, acting on every member:
+  // play deploys what the builder holds, pause stops the fleet, share
+  // shares each running member, and update updates the models it's built
+  // from (a copy follows its original).
+  readonly property var fleetRunningStates: fleetRunning
+    ? fleetRunning.members.map(function(m) { return localModels[m.id] }).filter(function(s) { return !!s })
+    : []
+  readonly property var fleetRecipes: {
+    var ids = []
+    var add = function(id) { if (id && ids.indexOf(id) < 0) ids.push(id) }
+    if (fleetRunning && fleetRunning.spec) fleetRunning.spec.member.forEach(function(m) { add(m.recipe) })
+    else {
+      add(fleetBuild.lead)
+      if (fleetBuild.workers > 0) add(fleetBuild.worker)
+    }
+    return ids
+  }
+  readonly property var fleetUpdates: fleetRecipes.filter(function(id) { return !!localModels[id] && !!localModels[id].update })
+  readonly property bool fleetUpdating: fleetRecipes.some(function(id) { return !!localModels[id] && localModels[id].updating === true })
+  readonly property bool fleetShared: fleetRunningStates.length > 0 && fleetRunningStates.every(function(s) { return s.shared === true })
+  readonly property bool fleetCanShare: !!fleetRunning && (fleetShared || (!!localModelsService && localModelsService.canShare))
+  readonly property var fleetGpus: {
+    var gpus = []
+    var members = fleetRunning ? fleetRunning.members : []
+    for (var i = 0; i < members.length; i++)
+      if (members[i].gpu !== null && members[i].gpu !== undefined && gpus.indexOf(members[i].gpu) < 0) gpus.push(members[i].gpu)
+    return gpus.sort()
+  }
+
+  // The models the fleet holds, by id, with their role and card: the plan's
+  // while one deploys — a replacement loads the new layout's models, not the
+  // fleet still running — else the running fleet's, or the plan's while one
+  // stops.
+  readonly property var fleetMembership: {
+    var members = []
+    if (fleetActing === "deploy") members = (fleetPlan && fleetPlan.members) || (fleetRunning && fleetRunning.members) || []
+    else if (fleetRunning) members = fleetRunning.members
+    else if (fleetActing !== "" && fleetPlan) members = fleetPlan.members || []
+    var byId = {}
+    for (var i = 0; i < members.length; i++) byId[members[i].id] = { role: members[i].role, gpu: members[i].gpu }
+    return byId
+  }
+
+  function gpuNumbersLabel(gpus) {
+    return Commons.I18n.t("localModels.gpuNumbers").arg(gpus.map(function(n) { return Commons.I18n.formatNumber(n, 0) }).join(" + "))
+  }
+
+  // How a model on this machine is used, as the line under its name says
+  // it, steady while the buttons a hover brings come and go: its part in the
+  // fleet, and the cards it's loaded on where there are several.
+  function localUsage(state, member) {
+    var parts = []
+    if (member) parts.push((member.role === "lead" ? Commons.I18n.t("localModels.fleetLeadPart") : Commons.I18n.t("localModels.fleetWorkerPart")))
+    var gpus = state && Array.isArray(state.gpus) ? state.gpus : []
+    if (gpus.length > 0) parts.push(gpuNumbersLabel(gpus))
+    return parts.join(" · ")
+  }
+
+  function fleetMemberOf(line) {
+    return line && line.localModel && line.localModel.host === "" ? fleetMembership[line.localModel.target] || null : null
+  }
+
+  // A deploy or stop as one meter: each model's load or stop, weighted by
+  // how long it took last time, under the name of the one at it now.
+  readonly property var fleetMeter: {
+    if (fleetActing === "") return null
+    var deploying = fleetActing === "deploy"
+    var ids = Object.keys(fleetMembership)
+    var total = 0, done = 0, current = ""
+    for (var i = 0; i < ids.length; i++) {
+      var model = localModels[ids[i]] || null
+      var unit = model ? String(model.unit || "") : ""
+      var weight = deploying ? expectedLoadSeconds(model) : expectedStopSeconds(model)
+      var meter = unit === (deploying ? "activating" : "deactivating") ? localMeter(model, false) : null
+      var value = meter ? Math.max(0, meter.value) : deploying ? (unit === "active" ? 1 : 0) : (unit === "active" || unit === "activating" ? 0 : 1)
+      total += weight
+      done += weight * value
+      if (meter && current === "") current = fleetMemberName(ids[i])
+    }
+    var title = deploying ? Commons.I18n.t("localModels.loadingMeter") : Commons.I18n.t("localModels.stoppingMeter")
+    return { title: current === "" ? title : title + " · " + current, value: total > 0 ? done / total : 0, rate: "" }
+  }
+
+  // The agent talks to the lead, so the fleet's terminal, makes and star act
+  // on it, through a line of its own named for the fleet. Null until the
+  // lead runs.
+  readonly property string fleetLead: {
+    var members = fleetRunning ? fleetRunning.members : []
+    for (var i = 0; i < members.length; i++) if (members[i].role === "lead" && members[i].running) return members[i].id
+    return ""
+  }
+  readonly property var fleetLine: fleetLead === "" ? null
+    : ({ providerId: "local", providerName: Commons.I18n.t("localModels.fleetTitle"), localModel: { target: fleetLead, host: "" } })
+  property bool fleetMakesOpen: false
+
+  function toggleFleet() {
+    if (fleetRunning) stopFleet()
+    else deployFleet()
+  }
+
+  function shareFleet() {
+    var off = fleetShared
+    fleetRunningStates.forEach(function(s) {
+      if ((s.shared === true) === off) Util.execArgv(["omarchy-models", "share", s.recipe].concat(off ? ["--off"] : []))
+    })
+  }
+
+  function updateFleet() {
+    if (fleetUpdates.length === 0 || fleetUpdating) return
+    Util.execArgv(["bash", "-c", 'for r; do omarchy-models update --detach "$r"; done', "_"].concat(fleetUpdates))
+  }
+
+  // Its facts, as a model line has its own: the layout, the cards it runs
+  // on, and the memory it takes across them.
+  readonly property string fleetFacts: {
+    var plan = fleetPlan
+    var name = fleetRunning ? fleetRunning.name : ""
+    // The engine stores the custom name in English; the row shows it
+    // translated, the way the builder's label does, and leaves any other
+    // name — a preset's or the user's own — as it is.
+    if (name && name === Commons.I18n.englishStrings["localModels.fleetCustom"])
+      name = Commons.I18n.t("localModels.fleetCustom")
+    if (!name) {
+      var specs = fleetSpecs()
+      name = Commons.I18n.t("localModels.fleetCustom")
+      for (var i = 0; i < specs.length; i++) if (specs[i].id === fleetBuild.preset) name = specs[i].name
+    }
+    var parts = [name]
+    if (fleetRunning && fleetGpus.length > 0) parts.push(gpuNumbersLabel(fleetGpus))
+    if (plan && plan.members) {
+      var gib = plan.members.reduce(function(sum, m) { return sum + (Number(m.need_gib) || 0) }, 0)
+      parts.push(Commons.I18n.t("localModels.fleetMemory").arg(Commons.I18n.formatNumber(gib, 1)))
+      parts.push(Commons.I18n.tn("localModels.fleetMembers", plan.members.length).arg(Commons.I18n.formatNumber(plan.members.length, 0)))
+    }
+    return parts.join(" · ")
+  }
+
+  property bool settingsQueued: false
+
+  function querySettings() {
+    if (settingsQuery.running) {
+      settingsQueued = true
+      return
+    }
+    var args = Object.keys(settingsChoice).length > 0 ? ["--dry-run"].concat(settingsArgs(settingsChoice)) : []
+    settingsQuery.command = ["omarchy-models", "settings", settingsRecipe, "--json"].concat(args)
+    settingsQuery.running = true
+  }
+
+  function settingValue(key) {
+    if (settingsChoice[key] !== undefined) return String(settingsChoice[key])
+    if (key === "gpu") return settingsInfo && settingsInfo.gpu ? String(settingsInfo.gpu.chosen) : ""
+    return settingsInfo && settingsInfo.settings ? String(settingsInfo.settings[key]) : ""
+  }
+
+  function chooseSetting(key, value) {
+    var choice = Object.assign({}, settingsChoice)
+    choice[key] = key === "ctx" ? Number(value) : value
+    settingsChoice = choice
+    querySettings()
+  }
+
+  // The recipe's own settings, chosen like any other, so Apply saves them.
+  function chooseRecipeSettings() {
+    if (!settingsInfo) return
+    settingsChoice = Object.assign({}, settingsInfo.default)
+    querySettings()
+  }
+
+  readonly property bool settingsChanged: {
+    if (!settingsSaved) return false
+    for (var key in settingsChoice)
+      if (String(settingsChoice[key]) !== String(settingsSaved[key])) return true
+    return false
+  }
+
+  readonly property bool settingsApplicable: settingsChanged && settingsError === "" && !settingsQuery.running
+    && !!settingsInfo && !!settingsInfo.estimate && settingsInfo.estimate.fits === true
+
+  // Saved in the background; a running model restarts with them, which its
+  // line follows.
+  function applySettings() {
+    if (!settingsApplicable) return
+    Util.execArgv(["omarchy-models", "settings", settingsRecipe].concat(settingsArgs(settingsChoice)))
+    closeLocalSettings()
+  }
+
+  function contextLabel(tokens) {
+    var n = Number(tokens) || 0
+    if (n >= 1048576) return Commons.I18n.formatNumber(n / 1048576, 0) + "M"
+    return Commons.I18n.formatNumber(Math.round(n / 1024), 0) + "K"
+  }
+
+  // The memory an estimate takes from what this machine runs models in: the
+  // cards' VRAM, or the RAM a unified GPU shares.
+  function settingsMemory(estimate) {
+    if (!estimate || !settingsInfo) return ""
+    var vram = settingsInfo.memory_kind === "vram"
+    var gib = vram ? estimate.peak_gpu_gib : estimate.peak_ram_gib
+    var text = (vram ? Commons.I18n.t("localModels.settingsVram", "%1 GiB VRAM") : Commons.I18n.t("localModels.settingsRam", "%1 GiB memory"))
+      .arg(Commons.I18n.formatNumber(gib, 1))
+    if (vram) text += " · " + Commons.I18n.t("localModels.settingsHostRam").arg(Commons.I18n.formatNumber(estimate.peak_ram_gib, 1))
+    return estimate.estimated ? Commons.I18n.t("localModels.settingsAbout").arg(text) : text
+  }
+
+  // The settings with a choice to make, in the order they show.
+  function settingsShown() {
+    return [
+      { key: "ctx", label: Commons.I18n.t("localModels.settingsContext") },
+      { key: "kv_cache", label: Commons.I18n.t("localModels.settingsKvCache") },
+      { key: "flash_attn", label: Commons.I18n.t("localModels.settingsFlashAttention") },
+      { key: "gpu", label: Commons.I18n.t("localModels.settingsGpu") }
+    ].filter(function(row) { return settingsOptions(row.key).length > 1 })
+  }
+
+  readonly property bool settingsRecipeShown: !!settingsInfo
+    && JSON.stringify(settingsInfo.settings) !== JSON.stringify(settingsInfo.default)
+
+  function settingsOptions(key) {
+    if (!settingsInfo || !settingsInfo.options) return []
+    if (key === "gpu") {
+      // Auto leaves the card to each start; a number pins the model to that card.
+      return ((settingsInfo.gpu && settingsInfo.gpu.options) || []).map(function(value) {
+        return value === "auto"
+          ? { value: "auto", label: Commons.I18n.t("localModels.settingsAuto"),
+              tooltip: Commons.I18n.t("localModels.settingsGpuAutoTip") }
+          : { value: String(value), label: Commons.I18n.t("localModels.gpuNumbers").arg(Commons.I18n.formatNumber(value, 0)) }
+      })
+    }
+    var values = (settingsInfo.options[key] || []).slice()
+    var recipeValue = settingsInfo.default ? settingsInfo.default[key] : undefined
+    if (recipeValue !== undefined && values.indexOf(recipeValue) < 0) values.unshift(recipeValue)
+    if (key === "ctx") {
+      var byCtx = settingsInfo.by_ctx || []
+      return values.map(function(ctx) {
+        var estimate = byCtx.find(function(e) { return e.ctx === ctx })
+        return { value: String(ctx), label: contextLabel(ctx), tooltip: settingsMemory(estimate) }
+      })
+    }
+    var labels = {
+      f16: Commons.I18n.t("localModels.settingsKvF16"),
+      q8_0: Commons.I18n.t("localModels.settingsKvQ8"),
+      q4_0: Commons.I18n.t("localModels.settingsKvQ4"),
+      on: Commons.I18n.t("common.on"),
+      off: Commons.I18n.t("common.off"),
+      auto: Commons.I18n.t("localModels.settingsAuto")
+    }
+    return values.map(function(value) { return { value: String(value), label: labels[value] || String(value) } })
   }
 
   // What pressing update means: how much it downloads, once the engine has
@@ -926,7 +1510,11 @@ Panel {
 
   function ownModelFacts(recipe) {
     var facts = []
-    if (recipe.memory_gib != null) facts.push(Commons.I18n.t("localModels.memoryFact").arg(Commons.I18n.formatNumber(recipe.memory_gib, 0)))
+    if (recipe.memory_gib != null) {
+      var gib = Number(recipe.memory_gib)
+      var memory = Commons.I18n.t("localModels.memoryFact").arg(Commons.I18n.formatNumber(gib, gib % 1 === 0 ? 0 : 1))
+      facts.push(recipe.estimated ? Commons.I18n.t("localModels.settingsAbout").arg(memory) : memory)
+    }
     if (recipe.decode_tok_s != null) facts.push(Commons.I18n.t("localModels.speedFact").arg(Commons.I18n.formatNumber(Math.round(recipe.decode_tok_s), 0)))
     if (recipe.context != null) facts.push(Commons.I18n.t("localModels.contextFact").arg(Commons.I18n.formatNumber(Math.round(Number(recipe.context) / 1024), 0)))
     return facts.join(" · ")
@@ -1297,9 +1885,17 @@ Panel {
   // The line whose sparkles were opened into its four make icons; folded
   // again when the line is left or the panel closes.
   property int makesOpenIndex: -1
+  // When make icons last took the sparkles' place, under the pointer: the
+  // second click of a double click on the sparkles would land on one.
+  property real makesOpenedAt: 0
+
+  function makesSettled() {
+    return Date.now() - makesOpenedAt > Qt.styleHints.mouseDoubleClickInterval
+  }
 
   function openMakes(index) {
     makesOpenIndex = index
+    makesOpenedAt = Date.now()
     Qt.callLater(function() { pointAt("make:" + starterPrompts[0].kind, index) })
   }
 
@@ -1401,9 +1997,42 @@ Panel {
     else if (target.kind === "starter") startPrompt(starterPrompts[target.index].kind)
     else if (target.kind === "providerSignin") signInAgain(providers[target.index], providers[target.index].account || null)
     else if (target.kind === "localUpdate") runLocalAction(providers[target.index].localModel, "update")
+    else if (target.kind === "localSettings") toggleLocalSettings(providers[target.index].localModel)
+    else if (target.kind.indexOf("setting:") === 0) {
+      var setting = target.kind.split(":")
+      chooseSetting(setting[1], setting.slice(2).join(":"))
+    }
+    else if (target.kind === "settingsApply" || target.kind === "settingsCancel") {
+      if (target.kind === "settingsApply") applySettings()
+      else closeLocalSettings()
+      if (settingsRecipe === "") pointAt("localSettings", target.index)
+    }
+    else if (target.kind === "settingsRecipe") chooseRecipeSettings()
     else if (target.kind === "localShare") runLocalAction(providers[target.index].localModel, "share")
     else if (target.kind === "localToggle") runLocalAction(providers[target.index].localModel, "toggle")
     else if (target.kind === "localLogs") showLocalLogs(localModelState(providers[target.index].localModel))
+    else if (target.kind === "fleetLaunch") runLine(fleetLine)
+    else if (target.kind === "fleetToggle") { if (fleetActing === "") toggleFleet() }
+    else if (target.kind === "fleetShare") shareFleet()
+    else if (target.kind === "fleetMenu" || target.kind === "fleetCancel") {
+      toggleFleetMenu()
+      pointAt("fleetMenu", 0)
+    }
+    else if (target.kind === "fleetUpdate") updateFleet()
+    else if (target.kind === "fleetMakes") {
+      makesOpenedAt = Date.now()
+      fleetMakesOpen = true
+    }
+    else if (target.kind.indexOf("fleetMake:") === 0) {
+      fleetMakesOpen = false
+      runLine(fleetLine, target.kind.slice(10))
+    }
+    else if (target.kind === "fleetStar") makeDefault(fleetLine, null)
+    else if (target.kind === "fleetDeploy") deployFleet()
+    else if (target.kind.indexOf("fleet:") === 0) {
+      var choice = target.kind.split(":")
+      chooseFleet(choice[1], choice.slice(2).join(":"))
+    }
   }
 
   // The cursor's place on a line: its terminal button, or its mark.
@@ -2041,7 +2670,10 @@ Panel {
     openRefresh.stop()
     resetProviderDrag()
     makesOpenIndex = -1
+    fleetMakesOpen = false
   } else {
+    refreshFleet()
+    previewFleet()
     deleteTarget = null
     if (addStage !== "running") {
       addStage = ""
@@ -2090,6 +2722,114 @@ Panel {
     id: selectDefault
     onExited: {
       usage.reloadDefaults()
+    }
+  }
+
+  // What the engine says of the open settings: their first read is what's
+  // saved, later ones estimate the choice. A choice it refuses (a quantized
+  // KV cache without flash attention) keeps the last estimate, with why.
+  Process {
+    id: settingsQuery
+    property string recipe: ""
+    stdout: StdioCollector { id: settingsOut; waitForEnd: true }
+    stderr: StdioCollector { id: settingsErr; waitForEnd: true }
+    onStarted: recipe = root.settingsRecipe
+    onExited: function(exitCode) {
+      if (recipe === root.settingsRecipe && root.settingsRecipe !== "" && !root.settingsQueued) {
+        if (exitCode === 0) {
+          try {
+            var info = JSON.parse(settingsOut.text)
+            root.settingsInfo = info
+            if (!root.settingsSaved) root.settingsSaved = root.savedSettings(info)
+            root.settingsError = ""
+          } catch (e) {
+            root.settingsError = String(e)
+          }
+        } else {
+          var lines = String(settingsErr.text).trim().split("\n")
+          root.settingsError = lines[lines.length - 1].replace(/^(omarchy-local-ai: |Error: )/, "")
+        }
+      }
+      if (root.settingsQueued && root.settingsRecipe !== "") {
+        root.settingsQueued = false
+        root.querySettings()
+      }
+    }
+  }
+
+  // What the engine says of fleets here: whether this machine is offered
+  // them, the presets, the models to build from, and the one running.
+  Process {
+    id: fleetList
+    command: [root.fleetEngine, "fleet", "--json"]
+    stdout: StdioCollector { id: fleetListOut; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) return
+      try {
+        var info = JSON.parse(fleetListOut.text)
+        var first = !root.fleetInfo
+        root.fleetInfo = info
+        root.followFleet(info, first)
+      } catch (e) {}
+    }
+  }
+
+  // Where the built fleet would go now: each model's card and what each
+  // card keeps, or why it can't start.
+  Process {
+    id: fleetPreview
+    stdout: StdioCollector { id: fleetPreviewOut; waitForEnd: true }
+    stderr: StdioCollector { id: fleetPreviewErr; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (root.fleetPreviewQueued) {
+        root.fleetPreviewQueued = false
+        root.previewFleet()
+        return
+      }
+      if (exitCode === 0) {
+        try {
+          root.fleetPlan = JSON.parse(fleetPreviewOut.text)
+          root.fleetError = ""
+          if (!root.fleetMenuOpen) root.fleetRunningPlan = root.fleetPlan
+        } catch (e) {
+          root.fleetError = String(e)
+        }
+      } else {
+        root.fleetPlan = null
+        var lines = String(fleetPreviewErr.text).trim().split("\n")
+        root.fleetError = lines[lines.length - 1].replace(/^(omarchy-local-ai: |Error: )/, "")
+      }
+    }
+  }
+
+  // A deploy or stop, in the background: the local model lines follow each
+  // model, and a failure says why under the fleet.
+  Process {
+    id: fleetRun
+    stdout: StdioCollector { id: fleetRunOut; waitForEnd: true }
+    stderr: StdioCollector { id: fleetRunErr; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        var lines = String(fleetRunErr.text || fleetRunOut.text).trim().split("\n")
+        root.fleetError = lines[lines.length - 1].replace(/^(omarchy-local-ai: |Error: )/, "")
+      } else if (root.fleetActing === "deploy") {
+        root.fleetMenuOpen = false
+      }
+      root.fleetActing = ""
+      root.refreshFleet()
+      root.previewFleet()
+    }
+  }
+
+  // While the builder is open or a fleet runs, the cards follow what holds
+  // them: a model started or stopped elsewhere, or a game taking a card.
+  Timer {
+    interval: 6000
+    repeat: true
+    running: root.opened && root.fleetShown && (root.fleetMenuOpen || !!root.fleetRunning) && root.fleetActing === ""
+    onTriggered: {
+      root.refreshFleet()
+      root.previewFleet()
     }
   }
 
@@ -2206,7 +2946,8 @@ Panel {
       property alias panelFlick: panelFlick
       property alias hero: hero
       property alias column: column
-      property alias providerSections: providerSections
+      property alias accountSections: accountSections
+      property alias modelSections: modelSections
       ConfirmDialog {
         id: deleteConfirm
         anchors.fill: parent
@@ -2382,9 +3123,14 @@ Panel {
             }
           }
 
+          ProviderGroup {
+            visible: root.indexShown && root.accountLines.length > 0
+            text: Commons.I18n.t("agents.subscriptionsSection")
+          }
+
           Repeater {
-            id: providerSections
-            model: root.indexShown ? root.providers : []
+            id: accountSections
+            model: root.indexShown ? root.accountLines : []
 
             ProviderSection {
               required property var modelData
@@ -2392,6 +3138,26 @@ Panel {
               width: column.width
               provider: modelData
               providerIndex: index
+              headed: index === 0
+            }
+          }
+
+          ProviderGroup {
+            visible: root.indexShown && root.modelLines.length > 0
+            text: Commons.I18n.t("localModels.modelsSection")
+          }
+
+          Repeater {
+            id: modelSections
+            model: root.indexShown ? root.modelLines : []
+
+            ProviderSection {
+              required property var modelData
+              required property int index
+              width: column.width
+              provider: modelData
+              providerIndex: root.accountLineCount + index
+              headed: index === 0
             }
           }
 
@@ -3063,10 +3829,27 @@ Panel {
   // One line: a subscription account, a pay-as-you-go provider, or a running
   // local model. Its mark, name, and plan, its buttons, then its limits; a
   // prepaid provider shows its balance instead.
+  // A group's header, with the line above it that its first line leaves out.
+  component ProviderGroup: Column {
+    property alias text: groupHeader.text
+    width: parent.width
+    spacing: Style.space(16)
+
+    PanelSeparator { foreground: root.foreground }
+
+    PanelSectionHeader {
+      id: groupHeader
+      foreground: root.foreground
+      fontFamily: root.fontFamily
+    }
+  }
+
   component ProviderSection: Column {
     id: section
     property var provider: null
     property int providerIndex: -1
+    // First under its group's header, which draws the line above it.
+    property bool headed: false
     // An account's line: its account, renamed in place by clicking its name.
     readonly property var account: provider ? (provider.account || null) : null
     // A local model's line: where it runs and what it is, and, on this
@@ -3104,8 +3887,13 @@ Panel {
       updateFill = 0
     }
     Component.onCompleted: if (updating) updateStartedMs = Date.now()
+    readonly property var fleetMember: root.fleetMemberOf(provider)
     readonly property var localMeter: {
-      if (!updating) return root.localMeter(localState, false)
+      if (!updating) {
+        // The fleet's line shows its models loading and stopping, as one.
+        var meter = root.localMeter(localState, false)
+        return fleetMember && meter && !meter.failed ? null : meter
+      }
       var progress = localState.update_progress
       return { title: Commons.I18n.t("localModels.updating"), value: updateFill,
                rate: progress && progress.phase === "downloading" ? root.downloadRate(Number(progress.rate_bytes_s) || 0) : "" }
@@ -3170,7 +3958,10 @@ Panel {
       }
     }
 
-    PanelSeparator { foreground: root.foreground }
+    PanelSeparator {
+      visible: !section.headed
+      foreground: root.foreground
+    }
 
     Item {
       id: sectionHead
@@ -3331,9 +4122,10 @@ Panel {
       }
 
       // The line's buttons, from the right: its preferred launch button (GUI
-      // or terminal), the other mode on hover/focus, its makes, its star, and
-      // remove. Hidden ones take no room, but an unlit star keeps its place so
-      // the others don't move.
+      // or terminal), the other mode on hover/focus, a local model's own (play,
+      // share, settings, update), its makes, its star, and remove. Hidden ones
+      // take no room, but an unlit star keeps its place so the others don't
+      // move.
       Row {
         id: sectionActions
         anchors.right: parent.right
@@ -3378,47 +4170,6 @@ Panel {
             hasCursor: root.hasKey("providerDesktop", section.providerIndex)
             onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerDesktop", section.providerIndex) }
             onClicked: root.launchDesktop(section.provider)
-          }
-        }
-
-          // Making something with this line's agent, as the starter tiles do
-          // with the default: one sparkles icon on the line in use, which opens
-          // into the four.
-        PanelActionButton {
-          outlined: true
-          id: sectionSparkles
-          anchors.verticalCenter: parent.verticalCenter
-          visible: root.launches(section.provider) && section.engaged && !section.makesOpen
-          iconText: "󰙴"
-          tooltipText: Commons.I18n.t("agents.makeSomethingWith").arg(root.lineName(section.provider))
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          hasCursor: root.hasKey("makeToggle", section.providerIndex)
-          onHovered: function(isHovered) { if (isHovered) root.hoverAt("makeToggle", section.providerIndex) }
-          onClicked: root.openMakes(section.providerIndex)
-        }
-
-        Row {
-          id: sectionMakes
-          anchors.verticalCenter: parent.verticalCenter
-          visible: section.makesOpen
-          spacing: Style.space(2)
-
-          Repeater {
-            model: root.starterPrompts
-
-            PanelActionButton {
-
-              outlined: true
-              required property var modelData
-              iconText: modelData.glyph
-              tooltipText: Commons.I18n.t("agents.makeWith").arg(modelData.label.toLowerCase()).arg(root.lineName(section.provider))
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              hasCursor: root.hasKey("make:" + modelData.kind, section.providerIndex)
-              onHovered: function(isHovered) { if (isHovered) root.hoverAt("make:" + modelData.kind, section.providerIndex) }
-              onClicked: root.runLine(section.provider, modelData.kind)
-            }
           }
         }
 
@@ -3470,6 +4221,24 @@ Panel {
           }
         }
 
+        // Opens and closes the model's settings under its line, lit while
+        // they're open or differ from the recipe's own.
+        PanelActionButton {
+          outlined: true
+          id: localSettings
+          anchors.verticalCenter: parent.verticalCenter
+          visible: section.localActions.indexOf("settings") >= 0
+          readonly property bool open: root.settingsOpen(section.local)
+          iconText: "󰒓"
+          tooltipText: open ? Commons.I18n.t("localModels.settingsClose")
+            : Commons.I18n.t("localModels.settingsOpen")
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("localSettings", section.providerIndex)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("localSettings", section.providerIndex) }
+          onClicked: root.toggleLocalSettings(section.local)
+        }
+
         // The catalog has a newer runtime, weights or settings for this model
         // than it was set up with. Updating restarts it, so it's offered,
         // never done on its own; while it runs the button stays, dimmed.
@@ -3489,6 +4258,47 @@ Panel {
           hasCursor: root.hasKey("localUpdate", section.providerIndex)
           onHovered: function(isHovered) { if (isHovered) root.hoverAt("localUpdate", section.providerIndex) }
           onClicked: if (!section.updating) root.runLocalAction(section.local, "update")
+        }
+
+          // Making something with this line's agent, as the starter tiles do
+          // with the default: one sparkles icon on the line in use, which opens
+          // into the four.
+        PanelActionButton {
+          outlined: true
+          id: sectionSparkles
+          anchors.verticalCenter: parent.verticalCenter
+          visible: root.launches(section.provider) && section.engaged && !section.makesOpen
+          iconText: "󰙴"
+          tooltipText: Commons.I18n.t("agents.makeSomethingWith").arg(root.lineName(section.provider))
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("makeToggle", section.providerIndex)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("makeToggle", section.providerIndex) }
+          onClicked: root.openMakes(section.providerIndex)
+        }
+
+        Row {
+          id: sectionMakes
+          anchors.verticalCenter: parent.verticalCenter
+          visible: section.makesOpen
+          spacing: Style.space(2)
+
+          Repeater {
+            model: root.starterPrompts
+
+            PanelActionButton {
+
+              outlined: true
+              required property var modelData
+              iconText: modelData.glyph
+              tooltipText: Commons.I18n.t("agents.makeWith").arg(modelData.label.toLowerCase()).arg(root.lineName(section.provider))
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              hasCursor: root.hasKey("make:" + modelData.kind, section.providerIndex)
+              onHovered: function(isHovered) { if (isHovered) root.hoverAt("make:" + modelData.kind, section.providerIndex) }
+              onClicked: if (root.makesSettled()) root.runLine(section.provider, modelData.kind)
+            }
+          }
         }
 
         // The default's star is filled: the default agent, and with several
@@ -3542,12 +4352,116 @@ Panel {
       visible: !!section.local && text !== "" && !(section.localMeter && section.localMeter.downloading === true)
       width: parent.width
       textFormat: Text.PlainText
-      text: section.local ? [section.local.host, root.ownModelFacts(section.local)].filter(function(part) { return part !== "" }).join(" · ") : ""
+      text: section.local ? [section.local.host, root.localUsage(section.localState, section.fleetMember), root.ownModelFacts(section.local)]
+        .filter(function(part) { return part !== "" }).join(" · ") : ""
       color: root.dim
       opacity: section.resting ? 0.6 : 1
       font.family: root.fontFamily
       font.pixelSize: Style.font.caption
       elide: Text.ElideRight
+    }
+
+    // A model on this machine's settings, from its gear: the context it's
+    // given, the type its KV cache is kept in, and flash attention, with the
+    // memory they take, estimated where the recipe wasn't measured so. Apply
+    // saves them, restarting a running model.
+    Column {
+      id: localSettingsView
+      visible: root.settingsOpen(section.local)
+      width: parent.width
+      spacing: Style.spacing.lg
+
+      Repeater {
+        model: localSettingsView.visible && root.settingsInfo ? root.settingsShown() : []
+
+        Column {
+          id: settingRow
+          required property var modelData
+          width: localSettingsView.width
+          spacing: Style.spacing.sm
+
+          Text {
+            textFormat: Text.PlainText
+            text: settingRow.modelData.label
+            color: root.dim
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+
+          // The chips wrap: a model trained for a million tokens offers
+          // eight contexts, more than a line holds.
+          Flow {
+            width: parent.width
+            spacing: Style.spacing.xs
+
+            Repeater {
+              model: root.settingsOptions(settingRow.modelData.key)
+
+              Button {
+                required property var modelData
+                readonly property string kind: "setting:" + settingRow.modelData.key + ":" + modelData.value
+                text: modelData.label
+                tooltipText: modelData.tooltip || ""
+                selected: modelData.value === root.settingValue(settingRow.modelData.key)
+                bordered: true
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                fontSize: Style.font.caption
+                hasCursor: root.hasKey(kind, section.providerIndex)
+                onHovered: function(isHovered) { if (isHovered) root.hoverAt(kind, section.providerIndex) }
+                onClicked: root.chooseSetting(settingRow.modelData.key, modelData.value)
+              }
+            }
+          }
+        }
+      }
+
+      Text {
+        width: parent.width
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        readonly property var estimate: root.settingsInfo ? root.settingsInfo.estimate : null
+        readonly property bool refused: root.settingsError !== "" || (!!estimate && estimate.fits === false)
+        text: !root.settingsInfo ? (root.settingsError || Commons.I18n.t("common.loading"))
+          : root.settingsError !== "" ? root.settingsError
+          : root.settingsMemory(estimate) + (estimate.fits === false ? " · " + estimate.reason : "")
+        color: refused ? root.urgent : root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+      }
+
+      Row {
+        visible: !!root.settingsInfo
+        spacing: Style.space(14)
+
+        TextLink {
+          text: Commons.I18n.t("common.apply")
+          readonly property bool running: !!section.localState && ["active", "activating"].indexOf(section.localState.unit) >= 0
+          tooltip: running ? Commons.I18n.t("localModels.settingsApplyRestarts") : ""
+          idleColor: root.settingsApplicable ? root.foreground : root.dim
+          hotColor: root.settingsApplicable ? Commons.Color.accent : root.dim
+          opacity: root.settingsApplicable ? 1 : 0.5
+          picked: root.hasKey("settingsApply", section.providerIndex)
+          onHovered: root.hoverAt("settingsApply", section.providerIndex)
+          onClicked: root.applySettings()
+        }
+
+        TextLink {
+          visible: root.settingsRecipeShown
+          text: Commons.I18n.t("localModels.settingsRecipe")
+          tooltip: Commons.I18n.t("localModels.settingsRecipeTip")
+          picked: root.hasKey("settingsRecipe", section.providerIndex)
+          onHovered: root.hoverAt("settingsRecipe", section.providerIndex)
+          onClicked: root.chooseRecipeSettings()
+        }
+
+        TextLink {
+          text: Commons.I18n.t("common.cancel")
+          picked: root.hasKey("settingsCancel", section.providerIndex)
+          onHovered: root.hoverAt("settingsCancel", section.providerIndex)
+          onClicked: root.closeLocalSettings()
+        }
+      }
     }
 
     // A model on this machine at work: its download, load, stop, update or
@@ -3775,6 +4689,13 @@ Panel {
       }
     }
 
+    // The fleet follows the machine's models it's made of.
+    Loader {
+      active: root.fleetShown && section.providerIndex === root.fleetLineIndex
+      visible: active
+      width: parent.width
+      sourceComponent: Component { TinyFleet {} }
+    }
   }
 
   // A provider's mark, falling back to the bar glyph when it ships none.
@@ -3918,6 +4839,612 @@ Panel {
       color: root.dim
       font.family: root.fontFamily
       font.pixelSize: meterRow.titled ? Style.font.bodySmall : Style.font.caption
+    }
+  }
+
+  // A row of chips to choose one value by, its label in a column of its own
+  // so a group's settings line up: presets, models, counts, contexts.
+  component FleetChoice: Item {
+    id: choice
+    property string key: ""
+    property string label: ""
+    readonly property var options: root.fleetOptions(key)
+    readonly property string chosen: root.fleetChosen(key)
+    visible: options.length > 0
+    implicitHeight: Math.max(choiceLabel.implicitHeight, choiceChips.implicitHeight)
+
+    Text {
+      id: choiceLabel
+      width: Style.space(64)
+      // Level with the first row of chips, whose text sits mid-chip.
+      y: Style.space(5)
+      // Mirrored, the label sits at the right, the chips flow left of it.
+      x: LayoutMirroring.enabled ? parent.width - width : 0
+      textFormat: Text.PlainText
+      text: choice.label
+      elide: Text.ElideRight
+      color: root.dim
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.caption
+    }
+
+    Flow {
+      id: choiceChips
+      x: LayoutMirroring.enabled ? 0 : choiceLabel.width + Style.space(8)
+      width: parent.width - choiceLabel.width - Style.space(8)
+      spacing: Style.spacing.xs
+
+      Repeater {
+        model: choice.options
+
+        Button {
+          required property var modelData
+          readonly property string kind: "fleet:" + choice.key + ":" + modelData.value
+          text: modelData.label
+          tooltipText: modelData.tooltip || ""
+          selected: String(modelData.value) === choice.chosen
+          bordered: true
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          fontSize: Style.font.caption
+          hasCursor: root.hasKey(kind, 0)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt(kind, 0) }
+          onClicked: root.chooseFleet(choice.key, String(modelData.value))
+        }
+      }
+    }
+  }
+
+  // A group of the builder's settings, the lead's or the workers', under its
+  // name, set off by a rule down its left.
+  component FleetGroup: Item {
+    id: group
+    property string title: ""
+    default property alias content: groupBody.data
+    implicitHeight: groupColumn.implicitHeight
+
+    Rectangle {
+      id: groupRule
+      width: 2
+      height: parent.height
+      radius: 1
+      // Mirrored, the rule stands at the right, the column to its left.
+      x: LayoutMirroring.enabled ? parent.width - width : 0
+      color: root.alpha(Commons.Color.accent, 0.45)
+    }
+
+    Column {
+      id: groupColumn
+      x: LayoutMirroring.enabled ? 0 : Style.space(12)
+      width: parent.width - Style.space(12)
+      spacing: Style.spacing.sm
+
+      Text {
+        textFormat: Text.PlainText
+        text: group.title
+        color: root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
+      }
+
+      Column {
+        id: groupBody
+        width: parent.width
+        spacing: Style.spacing.sm
+      }
+    }
+  }
+
+  // One card of the fleet's layout as a bar of its memory: what else holds
+  // it, the desktop's share on a display's card, each model of the fleet
+  // placed on it (the lead brighter), and what's left.
+  component FleetCardBar: Column {
+    id: cardBar
+    property var gpu: null
+    property var card: null
+    property var members: []
+    readonly property real total: gpu ? Number(gpu.memory_gib) || 1 : 1
+    readonly property real othersGib: card ? Math.max(0, total - Number(card.free_gib)) : 0
+    readonly property real reserveGib: gpu && gpu.display ? 1.5 : 0
+    spacing: Style.space(4)
+
+    // Where a tooltip over one part of the bar goes: centred on that part,
+    // but kept within the bar, as a part at its edge would spill out of the panel.
+    function tipX(part, tipWidth) {
+      var left = part.x + 1
+      return Math.max(-left, Math.min((part.width - tipWidth) / 2, width - left - tipWidth))
+    }
+
+    Item {
+      width: parent.width
+      implicitHeight: cardName.implicitHeight
+
+      Text {
+        id: cardName
+        textFormat: Text.PlainText
+        text: (gpu && gpu.display ? Commons.I18n.t("localModels.fleetGpuDisplay") : Commons.I18n.t("localModels.gpuNumbers"))
+          .arg(gpu ? Commons.I18n.formatNumber(gpu.gpu, 0) : "")
+        color: root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
+      }
+
+      Text {
+        anchors.right: parent.right
+        textFormat: Text.PlainText
+        text: card ? Commons.I18n.t("localModels.fleetLeft").arg(Commons.I18n.formatNumber(card.left_gib, 1)) : ""
+        color: card && card.busy ? root.urgent : root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+      }
+    }
+
+    Rectangle {
+      id: barTrack
+      width: parent.width
+      height: Style.space(24)
+      radius: Style.space(4)
+      color: root.alpha(root.foreground, 0.06)
+      border.color: root.alpha(root.foreground, 0.18)
+      clip: true
+
+      Row {
+        anchors.fill: parent
+        anchors.margins: 1
+
+        Rectangle {
+          width: barTrack.width * Math.min(1, cardBar.othersGib / cardBar.total)
+          height: parent.height
+          color: root.alpha(root.foreground, 0.22)
+          visible: width >= 1
+          PanelToolTip {
+            visible: othersHover.hovered
+            x: cardBar.tipX(parent, width)
+            text: Commons.I18n.t("localModels.fleetOthers").arg(Commons.I18n.formatNumber(cardBar.othersGib, 1))
+          }
+          HoverHandler { id: othersHover }
+        }
+
+        Rectangle {
+          width: barTrack.width * Math.min(1, cardBar.reserveGib / cardBar.total)
+          height: parent.height
+          color: root.alpha(root.foreground, 0.12)
+          visible: width >= 1
+          PanelToolTip {
+            visible: reserveHover.hovered
+            x: cardBar.tipX(parent, width)
+            text: Commons.I18n.t("localModels.fleetReserve")
+          }
+          HoverHandler { id: reserveHover }
+        }
+
+        Repeater {
+          model: cardBar.members
+
+          Rectangle {
+            required property var modelData
+            readonly property bool lead: modelData.role === "lead"
+            width: Math.max(2, barTrack.width * Math.min(1, Number(modelData.need_gib) / cardBar.total) - 2)
+            height: parent.height
+            color: root.alpha(Commons.Color.accent, lead ? 0.85 : 0.5)
+            border.color: root.alpha(Commons.Color.accent, 1)
+            border.width: 1
+
+            Text {
+              anchors.fill: parent
+              anchors.leftMargin: Style.space(5)
+              anchors.rightMargin: Style.space(3)
+              verticalAlignment: Text.AlignVCenter
+              textFormat: Text.PlainText
+              text: root.fleetMemberName(modelData.id)
+              elide: Text.ElideRight
+              color: Commons.Color.background
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: parent.lead
+            }
+
+            PanelToolTip {
+              visible: memberHover.hovered
+              x: cardBar.tipX(parent, width)
+              text: (parent.lead ? Commons.I18n.t("localModels.fleetLeadTip")
+                                 : Commons.I18n.t("localModels.fleetWorkerTip"))
+                .arg(root.fleetMemberName(modelData.id)).arg(Commons.I18n.formatNumber(modelData.need_gib, 1))
+                .arg(root.contextLabel(modelData.ctx))
+            }
+            HoverHandler { id: memberHover }
+          }
+        }
+      }
+    }
+  }
+
+  // Tiny Fleet, above the models on this machine: what runs, or the builder.
+  component TinyFleet: Column {
+    id: fleet
+    readonly property var plan: root.fleetPlan
+    readonly property var gpus: root.fleetInfo ? root.fleetInfo.gpus || [] : []
+    readonly property var running: root.fleetRunning
+    readonly property bool building: root.fleetMenuOpen
+    spacing: Style.space(16)
+    // Last on the page, the builder opens below it: brought into view once laid out.
+    onBuildingChanged: if (building) revealBuilder.restart()
+
+    Timer {
+      id: revealBuilder
+      interval: 50
+      onTriggered: root.revealItem(fleet)
+    }
+
+    function cardOf(gpu) {
+      var cards = plan ? plan.cards || [] : []
+      for (var i = 0; i < cards.length; i++) if (cards[i].gpu === gpu) return cards[i]
+      return null
+    }
+
+    function membersOn(gpu) {
+      return (plan ? plan.members || [] : []).filter(function(m) { return m.gpu === gpu })
+    }
+
+    readonly property var unplaced: (plan ? plan.members || [] : []).filter(function(m) { return m.gpu === null })
+    // Stopped, it steps back as a stopped model's line does.
+    readonly property bool resting: !running && root.fleetActing === ""
+
+    PanelSeparator { foreground: root.foreground }
+
+    PanelSectionHeader {
+      text: Commons.I18n.t("localModels.fleetSection")
+      foreground: root.foreground
+      fontFamily: root.fontFamily
+    }
+
+    // Its line, as a model's: the mark, the name, where it runs, and its
+    // buttons, from the right: its terminal, play or pause, share, settings,
+    // update, its makes and its star.
+    Item {
+      id: fleetHead
+      width: parent.width
+      readonly property real textEnd: fleetActions.x - Style.space(8)
+      implicitHeight: Math.max(fleetMark.height, fleetTitle.implicitHeight)
+
+      HoverHandler {
+        onHoveredChanged: if (!hovered) root.fleetMakesOpen = false
+      }
+
+      Text {
+        id: fleetMark
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        width: Style.font.heading
+        height: Style.font.heading
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        textFormat: Text.PlainText
+        text: "󰒪"
+        color: root.foreground
+        opacity: fleet.resting ? 0.45 : 1
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.heading
+      }
+
+      Text {
+        id: fleetTitle
+        anchors.left: fleetMark.right
+        anchors.leftMargin: Style.space(10)
+        anchors.verticalCenter: parent.verticalCenter
+        width: Math.max(0, Math.min(implicitWidth, fleetHead.textEnd - x))
+        elide: Text.ElideRight
+        textFormat: Text.PlainText
+        text: Commons.I18n.t("localModels.fleetTitle")
+        color: root.foreground
+        opacity: fleet.resting ? 0.45 : 1
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
+        font.bold: true
+      }
+
+      Row {
+        id: fleetActions
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        layoutDirection: Qt.RightToLeft
+        spacing: Style.space(6)
+
+        // Opens the agent on the running fleet.
+        PanelActionButton {
+          outlined: true
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !!root.fleetLine
+          iconText: "󰞷"
+          tooltipText: root.fleetLine ? Commons.I18n.t("agents.launchHarness").arg(root.lineName(root.fleetLine)) : ""
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("fleetLaunch", 0)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("fleetLaunch", 0) }
+          onClicked: root.runLine(root.fleetLine)
+        }
+
+        // Deploys what the builder holds, or stops the fleet. Greyed out,
+        // not disabled, where it won't fit, so the reason still shows.
+        PanelActionButton {
+          outlined: true
+          anchors.verticalCenter: parent.verticalCenter
+          readonly property bool stops: !!fleet.running
+          readonly property bool busy: root.fleetActing !== ""
+          readonly property bool blocked: !stops && !root.fleetDeployable
+          iconText: stops ? "󰏤" : "󰐊"
+          tooltipText: busy ? (root.fleetActing === "stop" ? Commons.I18n.t("localModels.fleetStopping")
+                                                            : Commons.I18n.t("localModels.fleetDeploying"))
+            : stops ? Commons.I18n.t("localModels.fleetStop")
+            : root.fleetError !== "" ? root.fleetError
+            : !fleet.plan ? Commons.I18n.t("common.loading")
+            : fleet.plan.fits === false ? fleet.plan.reason
+            : Commons.I18n.t("localModels.fleetDeployNamed").arg(root.fleetFacts.split(" · ")[0])
+          foreground: blocked || busy ? root.dim : root.foreground
+          opacity: blocked || busy ? 0.5 : 1
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("fleetToggle", 0)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("fleetToggle", 0) }
+          onClicked: if (!busy) root.toggleFleet()
+        }
+
+        // Shares every running member with the tailnet, or stops sharing.
+        PanelActionButton {
+          id: fleetShare
+          outlined: true
+          anchors.verticalCenter: parent.verticalCenter
+          visible: root.fleetCanShare
+          tooltipText: root.fleetShared ? Commons.I18n.t("localModels.networkStopSharing") : Commons.I18n.t("localModels.networkShare")
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("fleetShare", 0)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("fleetShare", 0) }
+          onClicked: root.shareFleet()
+
+          Tailscale.TailscaleIcon {
+            anchors.centerIn: parent
+            iconSize: Math.round(Style.font.icon * 0.7)
+            color: root.fleetShared || fleetShare._hot ? root.foreground : root.dim
+          }
+        }
+
+        // Opens and closes the builder: the layout, the lead and its workers.
+        PanelActionButton {
+          outlined: true
+          anchors.verticalCenter: parent.verticalCenter
+          iconText: "󰒓"
+          tooltipText: root.fleetMenuOpen ? Commons.I18n.t("localModels.fleetMenuClose")
+            : Commons.I18n.t("localModels.fleetMenuOpen")
+          foreground: root.fleetMenuOpen ? Commons.Color.accent : root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("fleetMenu", 0)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("fleetMenu", 0) }
+          onClicked: root.toggleFleetMenu()
+        }
+
+        // A model it's built from has a newer runtime, weights or settings.
+        PanelActionButton {
+          outlined: true
+          anchors.verticalCenter: parent.verticalCenter
+          visible: root.fleetUpdating || root.fleetUpdates.length > 0
+          iconText: ""
+          fontSize: Math.round(Style.font.icon * 0.8)
+          tooltipText: root.fleetUpdating ? Commons.I18n.t("localModels.updating")
+            : Commons.I18n.t("localModels.fleetUpdate").arg(root.fleetUpdates.map(function(id) {
+                var model = root.fleetModel(id)
+                return model ? model.name : id
+              }).join(", "))
+          foreground: root.fleetUpdating ? root.dim : root.foreground
+          opacity: root.fleetUpdating ? 0.5 : 1
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("fleetUpdate", 0)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("fleetUpdate", 0) }
+          onClicked: root.updateFleet()
+        }
+
+        // Making something with the fleet: the sparkles open into the four.
+        PanelActionButton {
+          outlined: true
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !!root.fleetLine && !root.fleetMakesOpen
+          iconText: "󰙴"
+          tooltipText: root.fleetLine ? Commons.I18n.t("agents.makeSomethingWith").arg(root.lineName(root.fleetLine)) : ""
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("fleetMakes", 0)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("fleetMakes", 0) }
+          onClicked: {
+            root.makesOpenedAt = Date.now()
+            root.fleetMakesOpen = true
+          }
+        }
+
+        Row {
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !!root.fleetLine && root.fleetMakesOpen
+          spacing: Style.space(2)
+
+          Repeater {
+            model: root.starterPrompts
+
+            PanelActionButton {
+              outlined: true
+              required property var modelData
+              iconText: modelData.glyph
+              tooltipText: root.fleetLine ? Commons.I18n.t("agents.makeWith").arg(modelData.label.toLowerCase()).arg(root.lineName(root.fleetLine)) : ""
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              hasCursor: root.hasKey("fleetMake:" + modelData.kind, 0)
+              onHovered: function(isHovered) { if (isHovered) root.hoverAt("fleetMake:" + modelData.kind, 0) }
+              onClicked: if (root.makesSettled()) root.runLine(root.fleetLine, modelData.kind)
+            }
+          }
+        }
+
+        // Filled while the default agent opens on the fleet's lead.
+        PanelActionButton {
+          outlined: true
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !!root.fleetLine
+          readonly property bool on: root.starred(root.fleetLine, null)
+          iconText: on ? "󰓎" : "󰓒"
+          tooltipText: on ? Commons.I18n.t("agents.isDefault")
+            : root.fleetLine ? Commons.I18n.t("agents.makeDefault").arg(root.lineName(root.fleetLine)) : ""
+          foreground: on ? Commons.Color.accent : root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("fleetStar", 0)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("fleetStar", 0) }
+          onClicked: root.makeDefault(root.fleetLine, null)
+        }
+      }
+    }
+
+    // Its facts, as a model's: the layout, its memory, how many models.
+    Text {
+      width: parent.width
+      textFormat: Text.PlainText
+      text: root.fleetFacts
+      elide: Text.ElideRight
+      color: root.dim
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.caption
+    }
+
+    // Its models loading or stopping, as one.
+    LocalMeterRow {
+      visible: !!root.fleetMeter
+      width: parent.width
+      meter: root.fleetMeter
+    }
+
+    // The builder, from the gear: a layout to start from, then the lead and
+    // the workers, each set apart.
+    Column {
+      visible: fleet.building
+      width: parent.width
+      spacing: Style.spacing.lg
+
+      FleetChoice {
+        width: parent.width
+        key: "preset"
+        label: Commons.I18n.t("localModels.fleetLayout")
+      }
+
+      FleetGroup {
+        width: parent.width
+        title: Commons.I18n.t("localModels.fleetLeadTitle")
+
+        FleetChoice {
+          width: parent.width
+          key: "lead"
+          label: Commons.I18n.t("localModels.fleetModel")
+        }
+
+        FleetChoice {
+          width: parent.width
+          key: "leadCtx"
+          label: Commons.I18n.t("localModels.settingsContext")
+        }
+
+        FleetChoice {
+          width: parent.width
+          key: "leadKv"
+          label: Commons.I18n.t("localModels.settingsKvCache")
+        }
+      }
+
+      FleetGroup {
+        width: parent.width
+        title: Commons.I18n.t("localModels.fleetWorkersTitle")
+
+        FleetChoice {
+          width: parent.width
+          key: "worker"
+          label: Commons.I18n.t("localModels.fleetModel")
+        }
+
+        FleetChoice {
+          width: parent.width
+          key: "workers"
+          label: Commons.I18n.t("localModels.fleetCount")
+        }
+
+        FleetChoice {
+          width: parent.width
+          key: "workerCtx"
+          label: Commons.I18n.t("localModels.settingsContext")
+        }
+
+        FleetChoice {
+          width: parent.width
+          key: "workerKv"
+          label: Commons.I18n.t("localModels.settingsKvCache")
+        }
+      }
+    }
+
+    // The layout, card by card: as it would start, while building, or as
+    // it runs.
+    Column {
+      visible: fleet.building || !!fleet.running
+      width: parent.width
+      spacing: Style.spacing.md
+
+      Repeater {
+        model: fleet.gpus
+
+        FleetCardBar {
+          required property var modelData
+          width: parent.width
+          gpu: modelData
+          card: fleet.cardOf(modelData.gpu)
+          members: fleet.membersOn(modelData.gpu)
+        }
+      }
+
+      Text {
+        width: parent.width
+        wrapMode: Text.Wrap
+        textFormat: Text.PlainText
+        readonly property bool refused: root.fleetError !== "" || (!!fleet.plan && fleet.plan.fits === false)
+        visible: fleet.building || refused || root.fleetActing !== ""
+        text: root.fleetActing === "deploy" ? Commons.I18n.t("localModels.fleetDeploying")
+          : root.fleetActing === "stop" ? Commons.I18n.t("localModels.fleetStopping")
+          : root.fleetError !== "" ? root.fleetError
+          : !fleet.plan ? Commons.I18n.t("common.loading")
+          : fleet.plan.fits === false ? fleet.plan.reason
+          : (fleet.plan.replaces || []).length > 0
+            ? Commons.I18n.t("localModels.fleetReplaces").arg(fleet.plan.replaces.map(root.fleetMemberName).join(", "))
+          : Commons.I18n.t("localModels.fleetFits")
+        color: refused && root.fleetActing === "" ? root.urgent : root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+      }
+    }
+
+    Row {
+      visible: fleet.building
+      spacing: Style.space(14)
+
+      TextLink {
+        text: fleet.running ? Commons.I18n.t("localModels.fleetRedeploy") : Commons.I18n.t("localModels.fleetDeploy")
+        idleColor: root.fleetDeployable ? root.foreground : root.dim
+        hotColor: root.fleetDeployable ? Commons.Color.accent : root.dim
+        opacity: root.fleetDeployable ? 1 : 0.5
+        font.bold: root.fleetDeployable
+        picked: root.hasKey("fleetDeploy", 0)
+        onHovered: root.hoverAt("fleetDeploy", 0)
+        onClicked: root.deployFleet()
+      }
+
+      TextLink {
+        text: Commons.I18n.t("common.cancel")
+        picked: root.hasKey("fleetCancel", 0)
+        onHovered: root.hoverAt("fleetCancel", 0)
+        onClicked: root.toggleFleetMenu()
+      }
     }
   }
 
