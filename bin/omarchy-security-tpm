@@ -297,7 +297,7 @@ prepare() {
 # staged in the default one, where the recovery key overlay wouldn't look.
 open_panel() {
   if [[ ${XDG_STATE_HOME:-$HOME/.local/state} != "$HOME/.local/state" ]] ||
-     [[ $(omarchy-shell omarchy.disklock open "{}" 2>/dev/null) != "ok" ]]; then
+     [[ $(omarchy-shell omarchy.disklock open 2>/dev/null) != "ok" ]]; then
     exec omarchy-launch-floating-terminal-with-presentation omarchy-security-tpm
   fi
 }

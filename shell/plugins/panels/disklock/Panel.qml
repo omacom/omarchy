@@ -17,16 +17,11 @@ import qs.Ui
 // It is an authentication service, like the lock screen and the polkit prompt,
 // so other plugins can't reach the password field, and a plugin reload leaves
 // it alone while the disk is changing.
-//
-// For looking at it without touching root or the disk:
-//   omarchy-shell omarchy.disklock open '{"demo": "enable"}'
-//   omarchy-shell omarchy.disklock open '{"demo": "disable"}'
 Item {
   id: root
 
   property var shell: null
 
-  property string demo: ""
   // idle | auth | ask | working | done | failed
   property string phase: "idle"
   property bool enabling: true
@@ -39,9 +34,6 @@ Item {
   // Why the change failed, or where the new recovery key is when its overlay
   // is disabled.
   property string notice: ""
-  // Opened while the last run's helper was still stopping.
-  property bool pendingStart: false
-
   // A new recovery key's overlay is fading in over this one.
   property bool handingOff: false
   // Nothing interrupts a change to the disk's keys, or the moment the lock
@@ -53,56 +45,23 @@ Item {
   readonly property color onScrimDim: Qt.rgba(1, 1, 1, 0.62)
   readonly property color onScrimUrgent: "#ff6b6b"
 
-  readonly property string policyPath: "/usr/share/polkit-1/actions/org.omarchy.security-tpm.policy"
-
-  function open(payloadJson) {
-    if (busy) return
-    var payload = {}
-    try { payload = JSON.parse(payloadJson || "{}") || {} } catch (e) {}
-    demo = payload.demo === "enable" || payload.demo === "disable" ? payload.demo : ""
-    stop()
-    if (run.running) pendingStart = true
-    else start()
-  }
-
-  function dismiss() {
-    if (!busy) stop()
-  }
-
-  function start() {
-    pendingStart = false
+  function open() {
+    if (phase !== "idle" || run.running) return
     enabling = true
     wrong = false
     notice = ""
     phase = "auth"
-    if (demo !== "") {
-      run.command = ["bash", "-c",
-        'echo "$1"; while IFS= read -r password && [[ -n $password ]]; do sleep 2; ' +
-        'if [[ $password == wrong ]]; then echo wrong; else echo done; exit; fi; done',
-        "_", demo === "enable" ? "enable 1" : "disable 1"]
-    } else {
-      // The packaged policy gives the prompt its reason. On a dev checkout
-      // without it, fall back to the command on PATH with a polkit label.
-      run.command = ["bash", "-c",
-        'if [[ -f $1 ]]; then exec pkexec /usr/bin/omarchy-security-tpm panel; fi\n' +
-        'omarchy-shell -q omarchy.polkit expect "omarchy-security-tpm panel" "$2"\n' +
-        'exec pkexec omarchy-security-tpm panel',
-        "_", policyPath, Commons.I18n.t("disklock.authorize")]
-    }
     run.running = true
   }
 
-  function stop() {
-    pendingStart = false
+  function dismiss() {
+    if (busy) return
     phase = "idle"
     handingOff = false
     passwordField.text = ""
     farewell.stop()
-    if (!run.running) return
-    // The empty line ends a helper pkexec has made root; the signal reaches
-    // pkexec itself while it still waits for authorization.
-    run.write("\n")
-    run.running = false
+    // The empty line ends a helper still waiting for a password.
+    if (run.running) run.write("\n")
   }
 
   function submit() {
@@ -122,15 +81,22 @@ Item {
 
   function handle(line) {
     var parts = line.split(" ")
-    if (phase === "auth" && (parts[0] === "enable" || parts[0] === "disable")) {
-      enabling = parts[0] === "enable"
-      slots = enabling ? parseInt(parts[1], 10) || 0 : 0
-      losesRecoveryKey = !enabling && parts[1] === "1"
+    switch (parts[0]) {
+    case "enable":
+      slots = parseInt(parts[1], 10) || 0
       phase = "ask"
-    } else if (phase === "working" && parts[0] === "wrong") {
+      break
+    case "disable":
+      enabling = false
+      slots = 0
+      losesRecoveryKey = parts[1] === "1"
+      phase = "ask"
+      break
+    case "wrong":
       wrong = true
       phase = "ask"
-    } else if (phase === "working" && parts[0] === "done") {
+      break
+    case "done":
       phase = "done"
       if (parts[1] === "recovery") handoff.restart()
       else farewell.restart()
@@ -139,21 +105,23 @@ Item {
 
   Process {
     id: run
+    // The packaged policy gives the prompt its reason. On a dev checkout
+    // without it, fall back to the command on PATH with a polkit label.
+    command: ["bash", "-c",
+      'if [[ -f $1 ]]; then exec pkexec /usr/bin/omarchy-security-tpm panel; fi\n' +
+      'omarchy-shell -q omarchy.polkit expect "omarchy-security-tpm panel" "$2"\n' +
+      'exec pkexec omarchy-security-tpm panel',
+      "_", "/usr/share/polkit-1/actions/org.omarchy.security-tpm.policy", Commons.I18n.t("disklock.authorize")]
     stdinEnabled: true
     stdout: SplitParser { onRead: function(line) { root.handle(line) } }
     stderr: StdioCollector { id: errors; waitForEnd: true }
     onExited: function(exitCode) {
-      if (root.pendingStart) {
-        root.start()
-      } else if (exitCode === 126 && root.phase === "auth") {
-        // The authorization prompt was dismissed: nothing was shown yet.
-        root.dismiss()
-      } else if (exitCode === 127 && root.phase === "auth") {
-        root.fail(Commons.I18n.t("disklock.failDenied"))
-      } else if (exitCode !== 0 && ["auth", "ask", "working"].indexOf(root.phase) !== -1) {
-        // The helper's last words say why.
-        root.fail(String(errors.text || "").trim().split("\n").pop())
-      }
+      if (exitCode === 0) return
+      // pkexec: 126 is a dismissed prompt, 127 a refused one. Otherwise the
+      // helper's last words say why.
+      if (exitCode === 126) root.dismiss()
+      else if (exitCode === 127) root.fail(Commons.I18n.t("disklock.failDenied"))
+      else root.fail(errors.text.trim().split("\n").pop())
     }
   }
 
@@ -171,7 +139,7 @@ Item {
     id: handoff
     interval: 2000
     onTriggered: {
-      root.handingOff = !!root.shell && root.shell.summon("omarchy.recoverykey", "{}")
+      root.handingOff = root.shell.summon("omarchy.recoverykey", "{}")
       if (root.handingOff) farewell.restart()
       else root.notice = Commons.I18n.t("disklock.recoveryKeyFile")
     }
@@ -180,8 +148,8 @@ Item {
   IpcHandler {
     target: "omarchy.disklock"
 
-    function open(payloadJson: string): string {
-      root.open(payloadJson)
+    function open(): string {
+      root.open()
       return "ok"
     }
   }
