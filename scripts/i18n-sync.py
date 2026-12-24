@@ -58,14 +58,17 @@ _CATEGORIES = {}
 
 
 def plural_categories(root, code):
-    """The CLDR plural categories a plural entry needs in this language,
-    from default/i18n/plural.jq so every tool shares one set of rules."""
+    """The CLDR plural categories a plural entry needs in this language, from
+    default/i18n/plural.jq so every tool shares one set of rules, each with
+    whether it stands for a single count ("one" is only 1 in English, but
+    also 0 in Bengali)."""
     if code not in _CATEGORIES:
-        program = 'include "plural"; [range(0; 1001), 1000000 | plural_category($code; .)] + ["other"] | unique'
+        program = 'include "plural"; [range(0; 1001), 1000000, 2000000 | plural_category($code; .)]'
         result = subprocess.run(["jq", "-c", "-n", "-L", str(Path(root) / "default/i18n"), "--arg", "code", code, program],
                                 capture_output=True, text=True, check=True)
-        found = set(json.loads(result.stdout))
-        _CATEGORIES[code] = [name for name in ("zero", "one", "two", "few", "many", "other") if name in found]
+        found = json.loads(result.stdout)
+        _CATEGORIES[code] = {name: found.count(name) == 1 for name in ("zero", "one", "two", "few", "many", "other")
+                             if name in found or name == "other"}
     return _CATEGORIES[code]
 
 
@@ -479,8 +482,9 @@ BRIEF = """Keep brand and product names (Omarchy, Hyprland, Neovim, Chromium, ap
 def validate_catalog_value(source, value, categories=None):
     if isinstance(source, dict):
         # A plural entry: exactly the language's categories, each a string.
-        # A form may leave out a placeholder ("two files" needs no number in
-        # some languages), but "other" keeps every one and none are invented.
+        # A form for a single count may leave out a placeholder ("two files"
+        # needs no number in some languages), but any other form keeps every
+        # one and none are invented.
         if not isinstance(value, dict) or set(value) != set(categories or ()):
             raise SyncError("plural categories do not match the language")
         expected = sorted(PLACEHOLDERS.findall(source.get("other", "")))
@@ -488,7 +492,7 @@ def validate_catalog_value(source, value, categories=None):
             if not isinstance(text, str) or not text.strip():
                 raise SyncError("empty plural form")
             found = sorted(PLACEHOLDERS.findall(text))
-            if form == "other" and found != expected or not set(found) <= set(expected):
+            if not categories[form] and found != expected or not set(found) <= set(expected):
                 raise SyncError("placeholders changed")
         return value
     if not isinstance(value, str) or not value.strip():
@@ -591,9 +595,10 @@ Reference: existing translations from the same areas, for terminology and tone (
 {json.dumps(reference, ensure_ascii=False)}
 </reference>
 """ if reference else ""
-    categories = plural_categories(root, code) if root is not None else ["one", "other"]
+    categories = plural_categories(root, code) if root is not None else {"one": True, "other": False}
+    single = [form for form, only in categories.items() if only]
     plural_block = f"""
-Some values are objects of plural forms keyed by CLDR category (one, other, ...): return an object for each of them with exactly these {name} categories: {", ".join(categories)}. Each form is the whole string for counts in that category; "other" keeps every placeholder, and a form may drop the count placeholder only where {name} says the number with a word instead.
+Some values are objects of plural forms keyed by CLDR category (one, other, ...): return an object for each of them with exactly these {name} categories: {", ".join(categories)}. Each form is the whole string for counts in that category; every form keeps every placeholder{f", except that {', '.join(single)} may drop the count placeholder where {name} says the number with a word instead" if single else ""}.
 """ if any(isinstance(value, dict) for value in batch.values()) else ""
     prompt = f"""Translate these Omarchy desktop UI strings from English into {name} ({code}).{(" " + note) if note else ""}
 Return ONLY a JSON object mapping each input key to its translated value, with exactly the same keys.
