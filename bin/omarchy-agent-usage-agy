@@ -647,7 +647,7 @@ def main():
     limits = {"limits": current["limits"], "tierLabel": current["plan"], "accountName": current["email"], "usageStatusText": current["usageStatusText"],
               "authHelpText": current["authHelpText"], "live": not current["stale"], "fetchedAtMs": current["fetchedAt"], "retryAdvised": current["retryAdvised"]}
   elif api_key:
-    limits = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": API_KEY_HELP, "live": True, "fetchedAtMs": 0, "retryAdvised": False}
+    limits = {"limits": [], "tierLabel": "API", "accountName": "", "usageStatusText": "", "authHelpText": API_KEY_HELP, "live": True, "fetchedAtMs": 0, "retryAdvised": False}
   elif ready:
     limits = collect_limits(seated, agy_bin, args.force)
   else:
