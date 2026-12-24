@@ -9,7 +9,7 @@ Almost everything about your screens is set in one place: the display panel in t
 Scale is how big everything is drawn. Omarchy lets Hyprland pick a scale for each monitor, so a lower-density display isn't forced to 2x. If the pick isn't to your taste, say on a 27" or 32" 4K, change it:
 
 - Pick a scale in the display panel (`Super + Ctrl + D`), or
-- Step through the major ones (1x, 1.25x, 1.6x, 2x, 3x, 4x) with `Super + /` to go higher and `Super + Alt + /` to go lower.
+- Step through the major ones (1x, 1.25x, 1.5x, 2x, 3x, 4x) with `Super + /` to go higher and `Super + Alt + /` to go lower.
 
 Either way, the change applies only to the monitor you're focused on, so a laptop screen and an external display can each have their own scale.
 
@@ -35,7 +35,7 @@ That takes a pixel size between 9 and 20, and moves the Omarchy shell, GTK appli
 
 ### Controlling brightness
 
-Monitor brightness is controlled by the dedicated function keys for brightness up/down. Hold `Shift` while pressing them to go to maximum or minimum brightness. The keys control the display you're focused on, so external monitors that speak DDC/CI (the standard for controlling a monitor over its cable) are adjusted the same way as the laptop screen.
+Monitor brightness is controlled by the dedicated function keys for brightness up/down. Hold `Shift` while pressing them to go to maximum or minimum brightness. The keys control the display you're focused on, so external monitors are adjusted the same way as the laptop screen, either through a kernel backlight the monitor exposes or over DDC/CI (the standard for controlling a monitor over its cable).
 
 ### Extending and mirroring laptop displays
 
@@ -81,7 +81,7 @@ You only need the rest of this if you write Hyprland [workspace rules](https://w
 
 ### Apple displays
 
-If you're using an Apple display, the regular keyboard brightness keys also work automatically when you're focused on it. This is done through the `asdcontrol` command.
+If you're using an Apple display, the regular keyboard brightness keys also work automatically when you're focused on it. This is done through the kernel backlight when the display exposes one, and through the `asdcontrol` command otherwise.
 
 On Intel machines, connect to Apple displays using a regular Thunderbolt cable. On other machines without Thunderbolt, you'll typically have to use a [DP + USB-A -> USB-C cable](https://www.amazon.com/dp/B0BNX7MS6N) to make it work. That cable is also what gets the speakers and webcam of a Studio Display working reliably.
 

@@ -16,7 +16,6 @@ Every gaming installer lives under _Install > Gaming_ in the Omarchy menu (`Supe
 | [Xbox Cloud Gaming](#xbox-cloud-gaming) | Cloud streaming from Microsoft | All |
 | [NVIDIA GeForce NOW](#nvidia-geforce-now) | Cloud streaming from NVIDIA | x86 only |
 | [Moonlight](#moonlight-game-streaming-from-a-pc) | Streaming from your own gaming PC | All |
-| [Gaming Tools](#gaming-tools) | MangoHud, Gamescope, and GameMode | All |
 | [Xbox Controllers](#xbox-controllers) | A fix for wireless controllers that won't pair | All |
 
 While a game has focus, the mouse cursor gets out of the way: it hides after a couple of seconds of sitting still, and comes back when you move the mouse. Handy when you play with a controller.
@@ -106,18 +105,6 @@ Install the [Moonlight client](https://github.com/moonlight-stream/moonlight-qt)
 If both machines are wired, the stream feels local. Set native resolution, 120Hz, and maximum bitrate, and you can play Windows-only games like Valorant or Call of Duty from your Omarchy desktop.
 
 You can also turn an Omarchy machine into the host by running `omarchy install service sunshine`, which installs Sunshine and opens the Moonlight streaming ports for your LAN and Tailscale.
-
-## Gaming Tools
-
-Install MangoHud, Gamescope, and GameMode in one go with _Install > Gaming > Gaming Tools_. You use them from a game's launch options in Steam or another launcher:
-
-| Launch option | What it does |
-| --- | --- |
-| `MANGOHUD=1 %command%` | Shows an overlay with FPS and frame times |
-| `gamemoderun %command%` | Gives the game CPU priority |
-| `gamescope -f -- %command%` | Runs the game full screen in its own small compositor, isolated from the desktop |
-
-Log out and back in after installing so GameMode can apply its priority boosts.
 
 ## Laptops with two GPUs
 

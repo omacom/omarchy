@@ -109,6 +109,7 @@ from omarchy_voice.brain import (
   discover_router_model,
   execute_desktop_tool,
   iter_sse_chunks,
+  lowest_reasoning_effort,
   resolve_brain,
   sanitize_spoken_text,
   try_local_reflex,
@@ -2727,6 +2728,21 @@ for provider in ("anthropic", "openai", "google"):
     assert payload["stream"] is True and payload["tools"]
     if provider == "anthropic":
       assert payload["max_tokens"] == 4096
+
+# A local model asks for its lightest reasoning effort, since a template like Glimmer's ignores enable_thinking.
+assert lowest_reasoning_effort("glimmer", {"recipe": {"reasoning_efforts": ["xhigh", "low", "medium", "high"]}}) == "low"
+assert lowest_reasoning_effort("mistral", {"recipe": {"reasoning_efforts": ["max", "high", "low"]}}) == "low"
+assert lowest_reasoning_effort("qwen", {"recipe": {}}) == ""
+assert lowest_reasoning_effort("missing", {}) == ""
+for efforts, expected in ((["high", "low"], "low"), (None, None)):
+  entry = {"reasoning_efforts": efforts} if efforts else {}
+  with patch("omarchy_voice.brain._load_json", return_value={"recipe": entry}):
+    model = LocalModelBrain("http://127.0.0.1:8080/v1", "local-model", "test-value")
+  with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
+    model._open_stream("http://127.0.0.1:8080/v1/chat/completions", [], use_tools=True)
+    payload = json.loads(opener.return_value.open.call_args.args[0].data)
+    assert payload["chat_template_kwargs"] == {"enable_thinking": False}
+    assert payload.get("reasoning_effort") == expected, payload
 
 # --- Regression: failed/timed-out desktop commands report failure instead of announcing success ---
 fail_run = lambda cmd: subprocess.CompletedProcess(cmd, 124, stdout="", stderr="timed out")
