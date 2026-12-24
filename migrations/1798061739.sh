@@ -100,8 +100,8 @@ if ! sudo omarchy-boot-rebuild; then
   exit 1
 fi
 
-# Verify Limine actually wrote an entry with the parameter when limine.conf
-# carries cmdline: entries; if not, leave the migration pending to retry.
+# Only this machine's live kernels are rebuilt. A UKI can embed its command
+# line while an old snapshot or another installation still prints one.
 if [[ $backends == *"limine"* ]] && ((!limine_omitted)); then
   limine_conf=${OMARCHY_LIMINE_CONF:-}
   if [[ -z $limine_conf ]]; then
@@ -111,15 +111,20 @@ if [[ $backends == *"limine"* ]] && ((!limine_omitted)); then
     fi
     limine_conf="${esp:-/boot}/limine.conf"
   fi
-  menu_cmdlines=$(sudo grep -E '^[[:space:]]*cmdline:' "$limine_conf" 2>/dev/null) || menu_cmdlines=""
-  built=0
+  menu_cmdlines=$(sudo awk -v id="$(</etc/machine-id)" -v omitted=" ${omitted[*]} " '
+    $1 ~ /^\/[^\/]/ { mine = 0 }
+    $1 == "comment:" && $2 == "machine-id=" id { mine = 1 }
+    $1 ~ /^\// { live = mine && $1 ~ /^\/\/[^\/]/ }
+    live && $1 == "comment:" && sub(/^kernel-id=/, "", $2) && index(omitted, " " $2 " ") { live = 0 }
+    live && $1 == "cmdline:" { print }
+  ' "$limine_conf")
   while IFS= read -r menu_cmdline; do
-    ! carries_param "${menu_cmdline#*cmdline:}" || built=1
+    [[ -n $menu_cmdline ]] || continue
+    if ! carries_param "${menu_cmdline#*cmdline:}"; then
+      echo "A rebuilt Limine entry is missing $param" >&2
+      exit 1
+    fi
   done <<<"$menu_cmdlines"
-  if [[ -n $menu_cmdlines ]] && ((!built)); then
-    echo "The boot menu still has no entry with $param after the rebuild" >&2
-    exit 1
-  fi
 fi
 
 sudo install -Dm644 /dev/null "$marker"
