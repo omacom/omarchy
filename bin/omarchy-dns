@@ -202,8 +202,8 @@ current_dns_provider() {
   fi
 }
 
-# Keep TLS names in resolved.conf, but give nmcli only addresses. Old switches
-# could save a list before nmcli rejected it, so recover its usable entries.
+# Keep TLS names in resolved.conf, but give nmcli bare addresses, spelled the way
+# it prints them. Old switches could save a list nmcli then rejected; keep its usable entries.
 parse_dns_servers() {
   local parsed
   local -a fields
@@ -278,21 +278,6 @@ connection_external() {
   echo no
 }
 
-ipv6_dns_matches() {
-  [[ $1 == "${2// /,}" ]] || python3 -I - "$1" "$2" <<'PYTHON'
-import sys
-from ipaddress import IPv6Address
-
-# NetworkManager prints addresses in canonical form. Custom DNS need not use it.
-try:
-    saved = [IPv6Address(address) for address in sys.argv[1].replace(",", " ").split()]
-    selected = [IPv6Address(address) for address in sys.argv[2].split()]
-except ValueError:
-    sys.exit(1)
-sys.exit(saved != selected)
-PYTHON
-}
-
 # From <info> (profile_dns_info's output), fill profile_dns_settings with the
 # nmcli settings that pin <ipv4> <ipv6>, and set profile_dns_pinned=yes when the
 # profile already uses the selected servers on every family it can carry. Returns 1
@@ -326,10 +311,7 @@ read_profile_dns_settings() {
     link-local|ignore|disabled) ;;
     *)
       profile_dns_settings+=(ipv6.ignore-auto-dns yes ipv6.dns "$ipv6_dns")
-      if [[ $profile_dns_pinned == "yes" ]] &&
-        { [[ ${fields[6]:-} != "yes" ]] || ! ipv6_dns_matches "${fields[8]:-}" "$ipv6_dns"; }; then
-        profile_dns_pinned=no
-      fi
+      [[ ${fields[6]:-} == "yes" && ${fields[8]:-} == "${ipv6_dns// /,}" ]] || profile_dns_pinned=no
       ;;
   esac
   (( ${#profile_dns_settings[@]} > 0 ))
