@@ -92,6 +92,16 @@ write_file(
     "#!/bin/bash\nexit 0\n",
     executable=True,
 )
+write_file(
+    stub / "omarchy-pkg-present",
+    """#!/bin/bash
+for pkg in "$@"; do
+  [[ ${INSTALLED_PKGS:-} == *" $pkg "* ]] || exit 1
+done
+exit 0
+""",
+    executable=True,
+)
 
 MULTILIB_CONF = TMP / "pacman.conf"
 write_file(MULTILIB_CONF, "[options]\n[multilib]\n")
@@ -116,7 +126,7 @@ def new_case(name):
     return case
 
 
-def base_env(case, extra=None):
+def base_env(case, extra=None, reset_queues=True):
     env = os.environ.copy()
     env.update(
         {
@@ -147,13 +157,14 @@ def base_env(case, extra=None):
     )
     if extra:
         env.update({key: str(value) for key, value in extra.items()})
-    write_file(case / "queue", "")
-    write_file(case / "services", "")
+    if reset_queues:
+        write_file(case / "queue", "")
+        write_file(case / "services", "")
     return env
 
 
-def run_leaf(leaf, case, extra=None):
-    env = base_env(case, extra)
+def run_leaf(leaf, case, extra=None, reset_queues=True):
+    env = base_env(case, extra, reset_queues)
     result = subprocess.run(
         ["bash", "-e", "-c", 'source "$1"', "bash", str(ROOT / leaf)],
         env=env,
@@ -266,12 +277,56 @@ expected_580 = [
 ]
 check("nvidia.sh 580xx laptop selects .prime with Omarchy prebuilt module", result.returncode == 0 and queue == expected_580 and services == ["switcheroo-control.service"] and not any(p.startswith("lib32-") for p in queue) and "nvidia-dkms-580xx.prime" in state_text(v580), (result.returncode, result.stderr, queue, services, state_text(v580)))
 
-for kernel, expected_module in (("linux", "nvidia-open"), ("linux-lts", "nvidia-open-lts"), ("linux-omarchy-eevdf", "nvidia-open-dkms")):
+for kernel, expected_module in (
+    ("linux", "nvidia-open"),
+    ("linux-lts", "nvidia-open-lts"),
+    ("linux-omarchy-eevdf", "linux-omarchy-eevdf-nvidia-open"),
+    ("linux-omarchy-muqss", "linux-omarchy-muqss-nvidia-open"),
+    ("linux-omarchy-bore", "nvidia-open-dkms"),
+):
     case = new_case(f"nvidia-kernel-{kernel}")
     add_nvidia(case, "2684", "AD102 [GeForce RTX 4090]")
     add_modules(case, kernel)
     result, queue, services = run_leaf("install/hardware/nvidia.sh", case)
     check(f"nvidia.sh maps {kernel} to {expected_module}", result.returncode == 0 and expected_module in queue and "nvidia-container-toolkit" in queue, (result.returncode, result.stderr, queue))
+
+eevdf_580 = new_case("nvidia-580-eevdf")
+add_nvidia(eevdf_580, "1b80", "GP104 [GeForce GTX 1080]")
+add_modules(eevdf_580, "linux-omarchy-eevdf")
+result, queue, services = run_leaf("install/hardware/nvidia.sh", eevdf_580, {"INSTALLED_PKGS": "linux-omarchy-eevdf-nvidia-580xx"})
+check(
+    "nvidia.sh GTX 1080 with installed EEVDF prebuilt module does not queue conflicting DKMS",
+    result.returncode == 0
+    and "linux-omarchy-eevdf-nvidia-580xx" in queue
+    and "nvidia-580xx-dkms" not in queue
+    and "linux-omarchy-nvidia-580xx" not in queue,
+    (result.returncode, result.stderr, queue),
+)
+result2, queue2, services2 = run_leaf("install/hardware/nvidia.sh", eevdf_580, {"INSTALLED_PKGS": "linux-omarchy-eevdf-nvidia-580xx"})
+check(
+    "nvidia.sh EEVDF rerun stays idempotent and keeps the prebuilt module plan",
+    result2.returncode == 0
+    and queue2 == queue
+    and "nvidia-580xx-dkms" not in queue2
+    and "nvidia-dkms-580xx" in state_text(eevdf_580),
+    (result2.returncode, result2.stderr, queue2, state_text(eevdf_580)),
+)
+
+eevdf_580_unknown_kernel = new_case("nvidia-580-eevdf-installed-unknown-kernel")
+add_nvidia(eevdf_580_unknown_kernel, "1b80", "GP104 [GeForce GTX 1080]")
+add_modules(eevdf_580_unknown_kernel, "linux-omarchy-bore")
+result, queue, services = run_leaf(
+    "install/hardware/nvidia.sh",
+    eevdf_580_unknown_kernel,
+    {"INSTALLED_PKGS": " linux-omarchy-eevdf-nvidia-580xx "},
+)
+check(
+    "nvidia.sh preserves an installed prebuilt module package even alongside an unrecognized kernel",
+    result.returncode == 0
+    and "linux-omarchy-eevdf-nvidia-580xx" in queue
+    and "nvidia-580xx-dkms" not in queue,
+    (result.returncode, result.stderr, queue),
+)
 
 stock_580 = new_case("nvidia-580-stock")
 add_nvidia(stock_580, "1b80", "GP104 [GeForce GTX 1080]")
@@ -400,6 +455,75 @@ add_pci(qemu_env / "pci", "0000:00:02.0", "0x1234", "0x1111", "0x030000")
 result, queue, services = run_leaf("install/hardware/vm-gpu.sh", qemu_env, {"IS_VM": "1", "OMARCHY_ENVIRONMENT_TYPE": "qemu"})
 check("vm-gpu.sh matches qemu environment type and 1234 display vendor", result.returncode == 0 and "vulkan-virtio" in queue and "qemu" in state_text(qemu_env), (result.returncode, result.stderr, queue, state_text(qemu_env)))
 
+qemu_0380 = new_case("vm-qemu-0380")
+add_pci(qemu_0380 / "pci", "0000:00:02.0", "0x1af4", "0x1050", "0x038000")
+result, queue, services = run_leaf("install/hardware/vm-gpu.sh", qemu_0380, {"IS_VM": "1", "OMARCHY_ENVIRONMENT_TYPE": "kvm"})
+check(
+    "vm-gpu.sh applies qemu packages and Virtio initramfs setup for a 0380 virtio-gpu-pci guest",
+    result.returncode == 0
+    and queue == ["spice-vdagent", "qemu-guest-agent", "vulkan-virtio", "lib32-vulkan-virtio", "gtkmm3"]
+    and (qemu_0380 / "root" / "etc" / "mkinitcpio.conf.d" / "10-chwd-qemu.conf").is_file()
+    and "qemu" in state_text(qemu_0380),
+    (result.returncode, result.stderr, queue, state_text(qemu_0380)),
+)
+
+vm_nvidia = new_case("vm-qemu-nvidia")
+add_pci(vm_nvidia / "pci", "0000:00:02.0", "0x1af4", "0x1050", "0x030000")
+add_nvidia(vm_nvidia, "2684", "AD102 [GeForce RTX 4090]", bdf="0000:01:00.0")
+add_modules(vm_nvidia, "linux-omarchy")
+result, queue, services = run_leaf(
+    "install/hardware/nvidia.sh", vm_nvidia, {"IS_VM": "1", "OMARCHY_ENVIRONMENT_TYPE": "kvm"}
+)
+nvidia_queue = list(queue)
+result2, queue2, services2 = run_leaf(
+    "install/hardware/vm-gpu.sh",
+    vm_nvidia,
+    {"IS_VM": "1", "OMARCHY_ENVIRONMENT_TYPE": "kvm"},
+    reset_queues=False,
+)
+qemu_only = [p for p in queue2 if p in {"spice-vdagent", "qemu-guest-agent", "vulkan-virtio", "lib32-vulkan-virtio", "gtkmm3"}]
+check(
+    "vm-gpu.sh with passed-through RTX 4090 adds only qemu and does not reapply NVIDIA with lib32",
+    result.returncode == 0
+    and result2.returncode == 0
+    and "linux-omarchy-nvidia-open" in nvidia_queue
+    and not any(p.startswith("lib32-nvidia-") or p.startswith("lib32-opencl-nvidia") for p in queue2)
+    and queue2.count("nvidia-utils") == 1
+    and queue2.count("linux-omarchy-nvidia-open") == 1
+    and qemu_only == ["spice-vdagent", "qemu-guest-agent", "vulkan-virtio", "lib32-vulkan-virtio", "gtkmm3"]
+    and (vm_nvidia / "root" / "etc" / "mkinitcpio.conf.d" / "10-chwd-qemu.conf").is_file()
+    and "nvidia-open-dkms" in state_text(vm_nvidia)
+    and "qemu" in state_text(vm_nvidia),
+    (result.returncode, result.stderr, result2.returncode, result2.stderr, nvidia_queue, queue2, state_text(vm_nvidia)),
+)
+
+vm_580_arm = new_case("vm-qemu-580-arm")
+add_pci(vm_580_arm / "pci", "0000:00:02.0", "0x1af4", "0x1050", "0x038000")
+add_nvidia(vm_580_arm, "1b80", "GP104 [GeForce GTX 1080]", bdf="0000:01:00.0")
+add_modules(vm_580_arm, "linux-omarchy")
+result, queue, services = run_leaf(
+    "install/hardware/nvidia.sh",
+    vm_580_arm,
+    {"IS_VM": "1", "OMARCHY_ENVIRONMENT_TYPE": "kvm", "FAKE_ARCH": "aarch64"},
+)
+result2, queue2, services2 = run_leaf(
+    "install/hardware/vm-gpu.sh",
+    vm_580_arm,
+    {"IS_VM": "1", "OMARCHY_ENVIRONMENT_TYPE": "kvm", "FAKE_ARCH": "aarch64"},
+    reset_queues=False,
+)
+check(
+    "vm-gpu.sh cannot bypass the x86-only 580xx check for a passed-through GTX 1080",
+    result.returncode == 0
+    and "No compatible driver" in result.stdout
+    and result2.returncode == 0
+    and "qemu" in state_text(vm_580_arm)
+    and "nvidia-dkms-580xx" not in state_text(vm_580_arm)
+    and "nvidia-dkms-580xx.prime" not in state_text(vm_580_arm)
+    and not any("580xx" in p for p in queue2),
+    (result.returncode, result.stdout, result.stderr, result2.returncode, result2.stderr, queue2, state_text(vm_580_arm)),
+)
+
 vm_fallback = new_case("vm-fallback")
 add_pci(vm_fallback / "pci", "0000:00:02.0", "0x1414", "0x5353", "0x030000")
 result, queue, services = run_leaf("install/hardware/vm-gpu.sh", vm_fallback, {"IS_VM": "1", "OMARCHY_ENVIRONMENT_TYPE": "microsoft"})
@@ -438,6 +562,137 @@ result, queue, services = run_leaf("install/hardware/gpu-fallback.sh", fallback_
 check("gpu-fallback.sh leaves VMs to vm-gpu.sh", result.returncode == 0 and queue == [] and state_text(fallback_vm) == "", (result.returncode, queue, state_text(fallback_vm)))
 
 # ---------------------------------------------------------------------------
+# Deferred package flush failure rolls back the installed-profile record
+# ---------------------------------------------------------------------------
+
+rollback_bin = TMP / "rollback-bin"
+rollback_bin.mkdir()
+write_file(
+    rollback_bin / "pacman",
+    """#!/bin/bash
+if [[ $1 == "-Q" ]]; then
+  pkg="${!#}"
+  grep -qxF "$pkg" "$FAKE_INSTALLED_FILE" 2>/dev/null
+  exit $?
+fi
+if [[ $1 == "-S" ]]; then
+  [[ ${PACMAN_FAIL:-0} == "1" ]] && exit 1
+  for arg in "$@"; do
+    [[ $arg == -* ]] && continue
+    echo "$arg" >>"$FAKE_INSTALLED_FILE"
+  done
+  exit 0
+fi
+exit 1
+""",
+    executable=True,
+)
+write_file(rollback_bin / "sudo", '#!/bin/bash\nexec "$@"\n', executable=True)
+
+rollback_case = new_case("deferred-rollback")
+add_pci(rollback_case / "pci", "0000:00:02.0", "0x8086", "0x56a5", "0x030000")
+rollback_installed = rollback_case / "installed-packages"
+write_file(rollback_installed, "")
+rollback_journal = rollback_case / "record-journal"
+write_file(rollback_journal, "")
+rollback_env = {
+    "PATH": f"{rollback_bin}:{stub}:{ROOT / 'bin'}:{os.environ['PATH']}",
+    "FAKE_INSTALLED_FILE": str(rollback_installed),
+    "OMARCHY_PROFILE_RECORD_JOURNAL": str(rollback_journal),
+    "OMARCHY_PKG_DEFER": "1",
+}
+result, queue, services = run_leaf(
+    "install/hardware/intel/video-acceleration.sh", rollback_case, rollback_env
+)
+check(
+    "deferred Intel apply queues packages and writes a profile record journal",
+    result.returncode == 0
+    and "intel-media-driver" in queue
+    and "intel" in state_text(rollback_case)
+    and rollback_journal.stat().st_size > 0,
+    (result.returncode, result.stderr, queue, state_text(rollback_case), rollback_journal.read_text()),
+)
+
+def run_flush(case, extra, reset_queues=False):
+    flush_env = base_env(case, extra, reset_queues)
+    return subprocess.run(
+        ["bash", "-eE", str(ROOT / "install" / "helpers" / "flush-packages.sh")],
+        env=flush_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+failed_flush = run_flush(rollback_case, {**rollback_env, "PACMAN_FAIL": "1"})
+check(
+    "failed deferred package flush rolls back the installed-profile record",
+    failed_flush.returncode != 0
+    and state_text(rollback_case) == ""
+    and rollback_journal.read_text() == ""
+    and queue,
+    (failed_flush.returncode, failed_flush.stdout, failed_flush.stderr, state_text(rollback_case), queue),
+)
+
+plan_after_failure = subprocess.run(
+    [
+        sys.executable,
+        str(ROOT / "install" / "helpers" / "chwd_profile_engine" / "cli.py"),
+        "plan",
+        "--autoconfigure",
+        "--class",
+        "03",
+        "--json",
+    ],
+    env=base_env(rollback_case, rollback_env, reset_queues=False),
+    capture_output=True,
+    text=True,
+    check=False,
+)
+plan_payload = json.loads(plan_after_failure.stdout) if plan_after_failure.returncode == 0 else {}
+check(
+    "after failed flush autoconfigure can select the profile again",
+    plan_after_failure.returncode == 0 and "intel" in plan_payload.get("selected", []),
+    (plan_after_failure.returncode, plan_after_failure.stderr, plan_payload),
+)
+
+result, queue, services = run_leaf(
+    "install/hardware/intel/video-acceleration.sh", rollback_case, rollback_env
+)
+retry_flush = run_flush(rollback_case, rollback_env)
+check(
+    "retrying after a failed flush records the installed profile once packages install",
+    result.returncode == 0
+    and retry_flush.returncode == 0
+    and "intel" in state_text(rollback_case)
+    and rollback_journal.read_text() == ""
+    and "mesa" in rollback_installed.read_text().splitlines(),
+    (result.returncode, result.stderr, retry_flush.returncode, retry_flush.stderr, state_text(rollback_case), rollback_installed.read_text()),
+)
+
+plan_after_retry = subprocess.run(
+    [
+        sys.executable,
+        str(ROOT / "install" / "helpers" / "chwd_profile_engine" / "cli.py"),
+        "plan",
+        "--autoconfigure",
+        "--class",
+        "03",
+        "--json",
+    ],
+    env=base_env(rollback_case, rollback_env, reset_queues=False),
+    capture_output=True,
+    text=True,
+    check=False,
+)
+retry_payload = json.loads(plan_after_retry.stdout) if plan_after_retry.returncode == 0 else {}
+check(
+    "strict autoconfigure skips the successfully recorded profile after retry",
+    plan_after_retry.returncode == 0 and "intel" not in retry_payload.get("selected", []),
+    (plan_after_retry.returncode, plan_after_retry.stderr, retry_payload),
+)
+
+# ---------------------------------------------------------------------------
 # Package-list and script wiring checks
 # ---------------------------------------------------------------------------
 
@@ -450,9 +705,11 @@ check("omarchy-other.packages has no duplicates and does not overlap base packag
 all_package_lists = set(other) | set(base) | set(package_list(ROOT / "install" / "omarchy-aarch64.packages")) | set(package_list(ROOT / "install" / "omarchy-aarch64-n1x.packages")) | set(package_list(ROOT / "install" / "omarchy-aarch64-gb10.packages"))
 conditional_packages = [
     "opencl-mesa", "lib32-opencl-mesa", "libva-intel-driver", "intel-media-driver",
-    "intel-media-sdk", "vpl-gpu-rt", "vulkan-nouveau", "fwupd", "nvidia-open",
+    "libvpl", "vpl-gpu-rt", "vulkan-nouveau", "fwupd", "nvidia-open",
     "nvidia-open-lts", "nvidia-open-dkms", "linux-omarchy-nvidia-open",
-    "linux-omarchy-nvidia-580xx", "nvidia-580xx-dkms", "linux-firmware-nvidia",
+    "linux-omarchy-nvidia-580xx", "linux-omarchy-eevdf-nvidia-open",
+    "linux-omarchy-eevdf-nvidia-580xx", "linux-omarchy-muqss-nvidia-open",
+    "linux-omarchy-muqss-nvidia-580xx", "nvidia-580xx-dkms", "linux-firmware-nvidia",
 ]
 missing_conditional = sorted(set(conditional_packages) - all_package_lists)
 check("omarchy package lists cover all ported profile conditional packages", missing_conditional == [], missing_conditional)

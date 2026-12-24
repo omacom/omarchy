@@ -37,9 +37,20 @@ EOF
 cat >"$stub/pacman" <<'EOF'
 #!/bin/bash
 printf 'pacman %s\n' "$*" >>"$PACMAN_LOG"
-if [[ $1 == "-Qi" ]]; then
-  pkg=${2:-}
-  if [[ -n ${PACMAN_INSTALLED:-} && " $PACMAN_INSTALLED " == *" $pkg "* ]]; then
+args=("$@")
+if [[ " $* " == *" -Qi "* ]]; then
+  pkg=${!#}
+  installed="${PACMAN_INSTALLED:-}"
+  root=""
+  for ((i = 0; i < ${#args[@]}; i++)); do
+    if [[ ${args[i]} == "-r" ]]; then
+      root=${args[i + 1]:-}
+    fi
+  done
+  if [[ -n $root && $root != "/" && -n ${PACMAN_TARGET_INSTALLED+x} ]]; then
+    installed=$PACMAN_TARGET_INSTALLED
+  fi
+  if [[ -n $installed && " $installed " == *" $pkg "* ]]; then
     printf 'Name            : %s\nVersion         : 1\n' "$pkg"
     exit 0
   fi
@@ -323,7 +334,14 @@ for profile in all_profiles_list:
 open_profile = profiles_by_name["nvidia-open-dkms"]
 check("nvidia-open-dkms keeps chwd priority/conflict group/classes/vendor", open_profile.priority == 10 and open_profile.driver_conflict_group == "nvidia" and open_profile.hwd_ids[0].class_ids == ["0300", "0302", "0380"] and open_profile.hwd_ids[0].vendor_ids == ["10de"] and open_profile.hwd_ids[0].device_ids == ["*"])
 check("nvidia-open-dkms packages are chwd's minus cachyos-drm-awaiter", open_profile.packages.split() == ["nvidia-utils", "egl-wayland", "nvidia-settings", "opencl-nvidia", "lib32-opencl-nvidia", "lib32-nvidia-utils", "libva-nvidia-driver", "vulkan-icd-loader", "lib32-vulkan-icd-loader"], open_profile.packages)
-for expected_kernel in ("linux-omarchy-nvidia-open", "nvidia-open", "nvidia-open-lts", "nvidia-open-dkms"):
+for expected_kernel in (
+    "linux-omarchy-nvidia-open",
+    "linux-omarchy-eevdf-nvidia-open",
+    "linux-omarchy-muqss-nvidia-open",
+    "nvidia-open",
+    "nvidia-open-lts",
+    "nvidia-open-dkms",
+):
     check(f"nvidia-open-dkms maps Omarchy/Arch kernels to {expected_kernel}", expected_kernel in open_profile.conditional_packages)
 check("nvidia-open-dkms conditional no longer uses linux-cachyos packages", "linux-cachyos" not in open_profile.conditional_packages)
 open_prime = profiles_by_name["nvidia-open-dkms.prime"]
@@ -332,6 +350,11 @@ check("nvidia-open-dkms.prime keeps prime package/chassis/priority/inheritance",
 v580 = profiles_by_name["nvidia-dkms-580xx"]
 check("nvidia-dkms-580xx keeps chwd priority/conflict group/IDs and adapted packages", v580.priority == 12 and v580.driver_conflict_group == "nvidia" and len(v580.hwd_ids[0].device_ids) == 162 and "cachyos-drm-awaiter" not in v580.packages)
 check("nvidia-dkms-580xx maps Omarchy kernels and fallback DKMS", "linux-omarchy-nvidia-580xx" in v580.conditional_packages and "nvidia-580xx-dkms" in v580.conditional_packages and "linux-cachyos" not in v580.conditional_packages)
+check(
+    "nvidia-dkms-580xx maps EEVDF and MUQSS kernels to their prebuilt module packages",
+    "linux-omarchy-eevdf-nvidia-580xx" in v580.conditional_packages
+    and "linux-omarchy-muqss-nvidia-580xx" in v580.conditional_packages,
+)
 v580_prime = profiles_by_name["nvidia-dkms-580xx.prime"]
 check("nvidia-dkms-580xx.prime keeps priority 13, prime packages and chassis filter", v580_prime.priority == 13 and "nvidia-prime" in v580_prime.packages and v580_prime.chassis_types == ["8", "9", "10", "11", "31"] and len(v580_prime.hwd_ids[0].device_ids) == 162)
 
@@ -347,7 +370,7 @@ check("fallback profile is a faithful port", fallback.priority == 3 and fallback
 for name, vendor, class_id, env_types, expected_pkg in (
     ("virtualbox", ["80EE"], ["0300"], ["oracle"], "virtualbox-guest-utils"),
     ("vmware", ["15AD"], ["0300"], ["vmware"], "open-vm-tools"),
-    ("qemu", ["1af4", "1b36", "1013", "1234"], ["0300"], ["kvm", "qemu"], "vulkan-virtio"),
+    ("qemu", ["1af4", "1b36", "1013", "1234"], ["0300", "0380"], ["kvm", "qemu"], "vulkan-virtio"),
 ):
     profile = profiles_by_name[name]
     check(f"{name} keeps vendor/class/environment/packages", profile.hwd_ids[0].vendor_ids == vendor and profile.hwd_ids[0].class_ids == class_id and profile.environment_types == env_types and expected_pkg in profile.packages and "cachyos-drm-awaiter" not in profile.packages, profile)
@@ -368,9 +391,38 @@ check("marvell-wifi keeps class/vendor/packages", profiles_by_name["marvell-wifi
 lpmd = profiles_by_name["intel-lpmd"]
 check("intel-lpmd keeps CPU/hybrid/portable chassis filters", lpmd.cpu_family == "6" and lpmd.cpu_hybrid is True and lpmd.chassis_types == ["8", "9", "10", "11", "14", "30", "31", "32"] and lpmd.packages == "intel-lpmd")
 t2 = profiles_by_name["macbook-t2"]
-check("macbook-t2 keeps class/vendor/device/packages and Omarchy boot adaptation", t2.hwd_ids[0].class_ids == ["0000"] and t2.hwd_ids[0].vendor_ids == ["106b"] and t2.hwd_ids[0].device_ids == ["1801", "1802"] and t2.packages.split() == ["apple-t2-audio-config", "t2fanrd"] and "omarchy-boot-cmdline set chwd-t2" in t2.post_install and "sudo tee" not in t2.post_install and "grub-mkconfig" not in t2.post_install)
+check(
+    "macbook-t2 keeps class/vendor/device/packages, optional T2 modules, profile-owned modules-load file and Omarchy boot adaptation",
+    t2.hwd_ids[0].class_ids == ["0000"]
+    and t2.hwd_ids[0].vendor_ids == ["106b"]
+    and t2.hwd_ids[0].device_ids == ["1801", "1802"]
+    and t2.packages.split() == ["apple-t2-audio-config", "t2fanrd"]
+    and "MODULES+=(t2bce_dma? t2bce_core? t2bce_vhci?)" in t2.post_install
+    and "modules-load.d/chwd-t2.conf" in t2.post_install
+    and "modules-load.d/t2.conf" not in t2.post_install
+    and "modules-load.d/chwd-t2.conf" in t2.post_remove
+    and "modules-load.d/t2.conf" not in t2.post_remove
+    and "omarchy-boot-cmdline set chwd-t2" in t2.post_install
+    and "sudo tee" not in t2.post_install
+    and "grub-mkconfig" not in t2.post_install,
+    t2,
+)
 fprint = profiles_by_name["fprint"]
-check("fprint keeps vendor list, class wildcard, fprintd and ported ID membership", "27c6" in fprint.hwd_ids[0].vendor_ids and fprint.hwd_ids[0].class_ids == ["*"] and fprint.packages == "fprintd" and "00bb" in fprint.hwd_ids[0].device_ids and "1010" in fprint.hwd_ids[0].device_ids and len(fprint.hwd_ids[0].device_ids) > 200, len(fprint.hwd_ids[0].device_ids))
+check(
+    "fprint keeps vendor list, class wildcard, fprintd, ported ID membership and explicit sensor pairs",
+    "27c6" in fprint.hwd_ids[0].vendor_ids
+    and fprint.hwd_ids[0].class_ids == ["*"]
+    and fprint.packages == "fprintd"
+    and "00bb" in fprint.hwd_ids[0].device_ids
+    and "1010" in fprint.hwd_ids[0].device_ids
+    and len(fprint.hwd_ids[0].device_ids) > 200
+    and fprint.vendor_device_pairs is not None
+    and ("06cb", "0129") in fprint.vendor_device_pairs
+    and ("0bda", "5813") in fprint.vendor_device_pairs
+    and ("0bda", "0129") not in fprint.vendor_device_pairs
+    and len(fprint.vendor_device_pairs) == len(fprint.hwd_ids[0].device_ids),
+    (len(fprint.hwd_ids[0].device_ids), None if fprint.vendor_device_pairs is None else len(fprint.vendor_device_pairs)),
+)
 
 
 def package_list(path):
@@ -446,6 +498,26 @@ check(
     and [p["name"] for p in payload.get("profiles", [])] == ["fprint"]
     and payload["profiles"][0]["packages"] == ["fprintd"]
     and any(d["busid"] == "1-1" for d in payload.get("devices", [])),
+    (result.returncode, result.stderr, result.stdout),
+)
+
+card_reader_case = new_case()
+add_usb(card_reader_case / "usb", "1-1", "0bda", "0129", "08")
+result, _ = run_cli(["plan", "--profile", "fprint"], card_reader_case)
+check(
+    "fprint rejects a Realtek 0bda:0129 card reader instead of cross-matching Synaptics 0129",
+    result.returncode != 0 and "matches no device" in result.stderr,
+    (result.returncode, result.stdout, result.stderr),
+)
+synaptics_case = new_case()
+add_usb(synaptics_case / "usb", "1-1", "06cb", "0129", "00")
+result, _ = run_cli(["plan", "--profile", "fprint", "--json"], synaptics_case)
+synaptics_payload = json.loads(result.stdout) if result.returncode == 0 else {}
+check(
+    "fprint matches a real Synaptics 06cb:0129 fingerprint sensor",
+    result.returncode == 0
+    and [p["name"] for p in synaptics_payload.get("profiles", [])] == ["fprint"]
+    and synaptics_payload["profiles"][0]["packages"] == ["fprintd"],
     (result.returncode, result.stderr, result.stdout),
 )
 result, _ = run_cli(["apply", "--profile", "fprint"], fprint_case)
@@ -758,14 +830,17 @@ result, _ = run_cli(
     {"PACMAN_INSTALLED": "mesa vulkan-intel lib32-mesa lib32-vulkan-intel gst-plugin-va linux-firmware-intel opencl-mesa lib32-opencl-mesa intel-media-driver vpl-gpu-rt"},
 )
 force_commands = pacman_lines(pac_case)
-qi = [line for line in force_commands if line.startswith("pacman -Qi ")]
+qi = [line for line in force_commands if " -Qi " in line]
 rdd = [line for line in force_commands if " -Rdd " in line]
 install = [line for line in force_commands if " --needed -Sy " in line]
+expected_pm_prefix = f"pacman --noconfirm --cachedir {pac_case / 'cache'} -r {pac_case / 'pmroot'} --config {pac_conf} "
 check(
-    "legacy -f uses chwd's -Qi check and -Rdd removal excluding mesa/lib32-mesa",
+    "legacy -f uses chwd's -Qi check and -Rdd removal with matching pm options and excludes mesa/lib32-mesa",
     result.returncode == 0
     and any("vulkan-intel" in line for line in qi)
+    and all(line.startswith(expected_pm_prefix) for line in qi)
     and len(rdd) == 1
+    and rdd[0].startswith(expected_pm_prefix)
     and "vulkan-intel" in rdd[0]
     and " mesa " not in f" {rdd[0]} "
     and "lib32-mesa" not in rdd[0]
@@ -782,6 +857,59 @@ check(
 )
 result, _ = run_cli(["-r", "intel", "--pmconfig", str(pac_conf)], pac_case)
 check("legacy -r fails when the profile is not installed", result.returncode != 0 and "not installed" in result.stderr, result.stderr)
+
+target_case = new_case()
+add_pci(target_case / "pci", "0000:00:02.0", "0x8086", "0x56a5", "0x030000")
+write_file(target_case / "pci.ids", "8086  Intel Corporation\n\t56a5  DG2 [Arc A380]\n")
+target_conf = target_case / "pacman.conf"
+write_file(target_conf, "[options]\n[multilib]\n")
+result, _ = run_cli(
+    [
+        "-i",
+        "intel",
+        "--pmcachedir",
+        str(target_case / "cache"),
+        "--pmroot",
+        "/mnt",
+        "--pmconfig",
+        str(target_conf),
+    ],
+    target_case,
+)
+write_file(target_case / "pacman.log", "")
+result, _ = run_cli(
+    [
+        "remove",
+        "--profile",
+        "intel",
+        "--backend",
+        "pacman",
+        "--pmcachedir",
+        str(target_case / "cache"),
+        "--pmroot",
+        "/mnt",
+        "--pmconfig",
+        str(target_conf),
+    ],
+    target_case,
+    {"PACMAN_TARGET_INSTALLED": "mesa vulkan-intel opencl-mesa intel-media-driver"},
+)
+target_commands = pacman_lines(target_case)
+target_prefix = f"pacman --noconfirm --cachedir {target_case / 'cache'} -r /mnt --config {target_conf} "
+target_qi = [line for line in target_commands if " -Qi " in line]
+target_rdd = [line for line in target_commands if " -Rdd " in line]
+check(
+    "subcommand remove --backend pacman queries and removes target pmroot packages with matching options",
+    result.returncode == 0
+    and target_qi
+    and all(line.startswith(target_prefix) for line in target_qi)
+    and len(target_rdd) == 1
+    and target_rdd[0].startswith(target_prefix)
+    and "vulkan-intel" in target_rdd[0]
+    and "intel-media-driver" in target_rdd[0]
+    and " mesa " not in f" {target_rdd[0]} ",
+    (result.returncode, result.stderr, target_commands),
+)
 
 auto_case = new_case()
 add_pci(auto_case / "pci", "0000:00:02.0", "0x8086", "0x56a5", "0x030000")
@@ -848,14 +976,18 @@ check("marvell-wifi matches its vendor/class profile", result.returncode == 0 an
 t2_case = new_case()
 add_pci(t2_case / "pci", "0000:00:1f.0", "0x106b", "0x1801", "0x000000")
 write_file(t2_case / "root" / "etc" / "mkinitcpio.conf.d" / "keep", "")
+write_file(t2_case / "root" / "etc" / "modules-load.d" / "t2.conf", "t2bce_vhci\nhci_bcm4377\n")
 result, _ = run_cli(["apply", "--profile", "macbook-t2"], t2_case)
 t2_root = t2_case / "root"
 t2_log = hook_lines(t2_case)
 check(
     "macbook-t2 writes root-prefixed hooks and uses Omarchy boot commands",
     result.returncode == 0
-    and (t2_root / "etc" / "mkinitcpio.conf.d" / "11-chwd.conf").is_file()
-    and (t2_root / "etc" / "modules-load.d" / "t2.conf").read_text() == "t2bce_vhci\n"
+    and (t2_root / "etc" / "mkinitcpio.conf.d" / "11-chwd.conf").read_text().endswith(
+        "MODULES+=(t2bce_dma? t2bce_core? t2bce_vhci?)\n"
+    )
+    and (t2_root / "etc" / "modules-load.d" / "chwd-t2.conf").read_text() == "t2bce_vhci\n"
+    and (t2_root / "etc" / "modules-load.d" / "t2.conf").read_text() == "t2bce_vhci\nhci_bcm4377\n"
     and (t2_root / "etc" / "modprobe.d" / "brcmfmac.conf").is_file()
     and (t2_root / "etc" / "udev" / "rules.d" / "99-network-t2-ncm.rules").is_file()
     and (t2_root / "etc" / "NetworkManager" / "conf.d" / "99-network-t2-ncm.conf").is_file()
@@ -868,9 +1000,11 @@ write_file(t2_case / "hook.log", "")
 result, _ = run_cli(["remove", "--profile", "macbook-t2"], t2_case)
 t2_remove_log = hook_lines(t2_case)
 check(
-    "macbook-t2 removal cleans hook files and unsets the boot cmdline",
+    "macbook-t2 removal cleans only profile-owned files, preserves machine module config and unsets the boot cmdline",
     result.returncode == 0
     and not (t2_root / "etc" / "mkinitcpio.conf.d" / "11-chwd.conf").exists()
+    and not (t2_root / "etc" / "modules-load.d" / "chwd-t2.conf").exists()
+    and (t2_root / "etc" / "modules-load.d" / "t2.conf").read_text() == "t2bce_vhci\nhci_bcm4377\n"
     and not (t2_root / "etc" / "modprobe.d" / "brcmfmac.conf").exists()
     and "boot-cmdline unset chwd-t2" in t2_remove_log,
     (result.returncode, result.stderr, t2_remove_log),
@@ -933,6 +1067,16 @@ result, _ = run_cli(["plan", "--profile", "qemu", "--json"], qemu_case, {"OMARCH
 check("qemu profile matches kvm environment and virtio vendor", result.returncode == 0 and "vulkan-virtio" in json.loads(result.stdout)["profiles"][0]["packages"])
 result, _ = run_cli(["plan", "--profile", "qemu", "--json"], qemu_case, {"OMARCHY_ENVIRONMENT_TYPE": "qemu"})
 check("qemu profile matches qemu environment type", result.returncode == 0)
+qemu_0380 = new_case()
+add_pci(qemu_0380 / "pci", "0000:00:02.0", "0x1af4", "0x1050", "0x038000")
+result, _ = run_cli(["plan", "--autoconfigure", "--class", "03", "--json"], qemu_0380, {"OMARCHY_ENVIRONMENT_TYPE": "kvm"})
+check(
+    "qemu profile matches the 0380 display class exposed by virtio-gpu-pci",
+    result.returncode == 0
+    and json.loads(result.stdout)["selected"] == ["qemu"]
+    and "vulkan-virtio" in json.loads(result.stdout)["profiles"][0]["packages"],
+    (result.returncode, result.stderr, result.stdout),
+)
 write_file(qemu_case / "root" / "etc" / "mkinitcpio.conf.d" / "keep", "")
 result, _ = run_cli(["apply", "--profile", "qemu"], qemu_case, {"OMARCHY_ENVIRONMENT_TYPE": "kvm", "OMARCHY_IMAGE_BOOT_REBUILD": str(qemu_case / "rebuild-marker")})
 qemu_conf = qemu_case / "root" / "etc" / "mkinitcpio.conf.d" / "10-chwd-qemu.conf"
@@ -1002,14 +1146,23 @@ check(
 for kernel, expected_module in (
     ("linux", "nvidia-open"),
     ("linux-lts", "nvidia-open-lts"),
-    ("linux-omarchy-eevdf", "nvidia-open-dkms"),
+    ("linux-omarchy-eevdf", "linux-omarchy-eevdf-nvidia-open"),
+    ("linux-omarchy-muqss", "linux-omarchy-muqss-nvidia-open"),
+    ("linux-omarchy-bore", "nvidia-open-dkms"),
     (None, "nvidia-open-dkms"),
 ):
     case = nvidia_case("2684", kernel=kernel, name="AD102 [GeForce RTX 4090]")
     result, _ = run_cli(["plan", "--profile", "nvidia-open-dkms", "--json"], case)
     packages = json.loads(result.stdout)["profiles"][0]["packages"] if result.returncode == 0 else []
     check(f"NVIDIA open kernel mapping for {kernel or 'no pkgbase'} -> {expected_module}", result.returncode == 0 and expected_module in packages, (kernel, result.stderr, packages))
-for kernel, expected_module in (("linux-omarchy", "linux-omarchy-nvidia-580xx"), ("linux", "nvidia-580xx-dkms"), (None, "nvidia-580xx-dkms")):
+for kernel, expected_module in (
+    ("linux-omarchy", "linux-omarchy-nvidia-580xx"),
+    ("linux-omarchy-eevdf", "linux-omarchy-eevdf-nvidia-580xx"),
+    ("linux-omarchy-muqss", "linux-omarchy-muqss-nvidia-580xx"),
+    ("linux", "nvidia-580xx-dkms"),
+    ("linux-omarchy-bore", "nvidia-580xx-dkms"),
+    (None, "nvidia-580xx-dkms"),
+):
     case = nvidia_case("1b80", kernel=kernel, name="GP104 [GeForce GTX 1080]")
     result, _ = run_cli(["plan", "--profile", "nvidia-dkms-580xx", "--json"], case)
     packages = json.loads(result.stdout)["profiles"][0]["packages"] if result.returncode == 0 else []
