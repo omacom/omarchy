@@ -32,6 +32,7 @@ class Runner:
   def run(self, verb, args) -> dict:
     """What cli.main prints, as a dict: ok with text and result, or an error with its code and details."""
     from . import text
+    late = []
     try:
       if self.known is None:
         self._remember()
@@ -39,11 +40,13 @@ class Runner:
         raise Usage(f"serve takes {', '.join(sorted(VERBS))}")
       if not isinstance(args, list) or any(not isinstance(arg, str) for arg in args):
         raise Usage("args is a list of strings")
-      if "--foreground" in args and not self.foreground:
+      # What follows a launch's command is the app's own, a --foreground included.
+      own = args if verb != "launch" else args[:next((i for i, arg in enumerate(args) if not arg.startswith("-")), len(args))]
+      if "--foreground" in own and not self.foreground:
         raise Usage("Start serve with --foreground to work on the person's screen")
       late = self.opened()
       # Before the other arguments, since a launch passes on everything after its command.
-      result, _ = cli.run(verb, ["--foreground", *args] if self.foreground and "--foreground" not in args else args)
+      result, _ = cli.run(verb, ["--foreground", *args] if self.foreground else args)
       answer = {"ok": True, "text": text.render(verb, result), "result": result}
       self._remember(json.dumps(result, default=str))
       if late:
@@ -51,11 +54,12 @@ class Runner:
       return answer
     except ComputerError as error:
       details = {key: value for key, value in error.details.items() if key != "absent"}
-      return {"ok": False, "code": error.code, "error": str(error), "details": details}
+      return {"ok": False, "code": error.code, "error": str(error), "details": details, **({"opened": late} if late else {})}
     except SystemExit:  # argparse, for --help
       return {"ok": False, "code": 2, "error": "serve has no help: see omarchy agent computer --help", "details": {}}
     except Exception as error:  # one failed command does not end the session
-      return {"ok": False, "code": 1, "error": f"{verb} failed: {type(error).__name__}: {error}", "details": {}}
+      return {"ok": False, "code": 1, "error": f"{verb} failed: {type(error).__name__}: {error}", "details": {},
+              **({"opened": late} if late else {})}
 
   def _addresses(self):
     try:

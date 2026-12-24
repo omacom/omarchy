@@ -632,6 +632,21 @@ chat = Tree("frame", "Chat", Tree("panel", "", Tree("entry", "Message", text="hi
 with patch.object(a11y, "Target", return_value=fake_target(chat)):
   assert a11y.activation_target({"pid": 1}, True)[0] == "Send"
 
+# A foreground session stays one when an app it launches takes a --foreground of its own, and a request that fails
+# still tells of the windows it noticed.
+from omarchy_computer import cli, serve
+kept = cli.STDIN, serve.desktop.KEEP, serve.Settling.QUIET
+with patch.object(cli, "run", return_value=({}, False)) as ran, patch("omarchy_computer.text.render", return_value=""), \
+     patch.object(hypr, "clients", return_value=[]) as shown_now:
+  runner = serve.Runner(foreground=True)
+  assert runner.run("launch", ["app", "--foreground"])["ok"]
+  assert ran.call_args.args == ("launch", ["--foreground", "app", "--foreground"]), ran.call_args
+  assert serve.Runner().run("launch", ["app", "--foreground"])["ok"] and not serve.Runner().run("launch", ["--foreground", "app"])["ok"]
+  shown_now.return_value = [{"address": "0xd", "class": "app", "title": "Late", "pid": 1}]
+  ran.side_effect = Usage("no")
+  assert [w["address"] for w in runner.run("click", ["x"])["opened"]] == ["0xd"]
+cli.STDIN, serve.desktop.KEEP, serve.Settling.QUIET = kept
+
 # What a small model gets wrong is caught before anything is pressed.
 from omarchy_computer import pilot
 class FakeRunner:
