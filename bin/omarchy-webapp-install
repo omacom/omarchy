@@ -231,7 +231,6 @@ else
 fi
 
 # Create application .desktop file
-DESKTOP_FILE="$DESKTOP_DIR/$APP_NAME.desktop"
 refuse_symlinked_launcher
 mkdir -p "$DESKTOP_DIR"
 
