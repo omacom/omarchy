@@ -4,47 +4,87 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-test_dir=$(mktemp -d)
-trap 'rm -rf -- "$test_dir"' EXIT
-stub_bin="$test_dir/bin"
-mkdir -p "$stub_bin" "$test_dir/home"
+require_command pacman
 
-cat >"$stub_bin/omarchy-pkg-add" <<'STUB'
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+mkdir -p "$test_tmp/bin" "$test_tmp/home" "$test_tmp/db/local"
+printf '9\n' >"$test_tmp/db/local/ALPM_DB_VERSION"
+printf '[options]\n' >"$test_tmp/pacman.conf"
+
+# Use pacman's actual dependency comparison against an isolated package database.
+# Package installation, sudo, and the service itself are never run on the host.
+ONCE_TEST_PACMAN=$(type -P pacman)
+export ONCE_TEST_PACMAN
+export ONCE_TEST_DIR="$test_tmp"
+export HOME="$test_tmp/home"
+export PATH="$test_tmp/bin:$PATH"
+
+cat >"$test_tmp/bin/pacman" <<'SH'
 #!/bin/bash
-exit "$OMARCHY_TEST_PACKAGE_STATUS"
-STUB
-cat >"$stub_bin/sudo" <<'STUB'
+printf 'check\n' >>"$ONCE_TEST_DIR/calls"
+exec "$ONCE_TEST_PACMAN" --config "$ONCE_TEST_DIR/pacman.conf" --dbpath "$ONCE_TEST_DIR/db" "$@"
+SH
+
+cat >"$test_tmp/bin/omarchy-pkg-add" <<'SH'
 #!/bin/bash
-case $1 in
-  systemctl)
-    touch "$OMARCHY_TEST_DIR/service-called"
-    exit "$OMARCHY_TEST_SERVICE_STATUS"
+(( $# == 1 )) && [[ $1 == "once-bin" ]] || exit 99
+printf 'install\n' >>"$ONCE_TEST_DIR/calls"
+exit "${ONCE_TEST_INSTALL_STATUS:-0}"
+SH
+
+cat >"$test_tmp/bin/sudo" <<'SH'
+#!/bin/bash
+case "$*" in
+  'systemctl enable --now once-background.service')
+    printf 'enable\n' >>"$ONCE_TEST_DIR/calls"
+    exit "${ONCE_TEST_SERVICE_STATUS:-0}"
     ;;
-  once) touch "$OMARCHY_TEST_DIR/once-called" ;;
+  once) printf 'launch\n' >>"$ONCE_TEST_DIR/calls" ;;
   *) exit 99 ;;
 esac
-STUB
-chmod +x "$stub_bin/omarchy-pkg-add" "$stub_bin/sudo"
+SH
 
-run_once_install() {
-  rm -f "$test_dir/service-called" "$test_dir/once-called"
-  status=0
-  HOME="$test_dir/home" PATH="$stub_bin:$PATH" OMARCHY_TEST_DIR="$test_dir" \
-    OMARCHY_TEST_PACKAGE_STATUS="$1" OMARCHY_TEST_SERVICE_STATUS="$2" \
-    bash "$ROOT/bin/omarchy-install-service-once" >"$test_dir/output" 2>&1 || status=$?
+chmod +x "$test_tmp/bin/"*
+
+installed_version() {
+  rm -rf "$test_tmp/db/local/once-bin-"*
+  if [[ -n $1 ]]; then
+    mkdir -p "$test_tmp/db/local/once-bin-$1"
+    printf '%%NAME%%\nonce-bin\n\n%%VERSION%%\n%s\n\n' "$1" >"$test_tmp/db/local/once-bin-$1/desc"
+  fi
 }
 
-run_once_install 17 0
-[[ $status == 17 && ! -e $test_dir/service-called && ! -e $test_dir/once-called ]] ||
-  fail "ONCE install reports package failure before enabling the service or launching the TUI" "$(<"$test_dir/output")"
-pass "ONCE install stops after package failure"
+run_installer() {
+  : >"$test_tmp/calls"
+  status=0
+  "$ROOT/bin/omarchy-install-service-once" >"$test_tmp/output" 2>&1 || status=$?
+}
 
-run_once_install 0 23
-[[ $status == 23 && -e $test_dir/service-called && ! -e $test_dir/once-called ]] ||
-  fail "ONCE install reports service failure before launching the TUI" "$(<"$test_dir/output")"
-pass "ONCE install stops after service failure"
+for version in '' 0.3.0-1 0.3.3-1 0.3.3-99; do
+  installed_version "$version"
+  run_installer
+  (( status != 0 )) || fail "missing or vulnerable ONCE is rejected: ${version:-missing}"
+  [[ $(<"$test_tmp/calls") == $'install\ncheck' ]] || fail "unsafe ONCE never starts" "$(<"$test_tmp/calls")"
+  grep -q 'omarchy update' "$test_tmp/output" || fail "rejected ONCE explains how to update"
+  grep -q 'then omarchy-install-service-once' "$test_tmp/output" || fail "rejected ONCE names the command to retry"
+done
+pass "missing and vulnerable packages cannot enable the service or launch ONCE"
 
-run_once_install 0 0
-[[ $status == 0 && -e $test_dir/service-called && -e $test_dir/once-called ]] ||
-  fail "ONCE install enables the service and launches the TUI on success" "$(<"$test_dir/output")"
-pass "ONCE install launches the TUI after successful setup"
+for version in 0.3.4-1 0.3.4-2 0.3.10-1 0.4.0-1; do
+  installed_version "$version"
+  run_installer
+  (( status == 0 )) || fail "patched ONCE can be installed: $version" "$(<"$test_tmp/output")"
+  [[ $(<"$test_tmp/calls") == $'install\ncheck\nenable\nlaunch' ]] || fail "patched ONCE starts after verification" "$(<"$test_tmp/calls")"
+done
+pass "patched and newer packages enable the service and launch ONCE"
+
+ONCE_TEST_INSTALL_STATUS=17 run_installer
+(( status == 17 )) || fail "package installation failure is reported"
+[[ $(<"$test_tmp/calls") == "install" ]] || fail "a failed installation cannot reach the service"
+pass "package installation failure stops the installer even with a patched package present"
+
+ONCE_TEST_SERVICE_STATUS=23 run_installer
+(( status == 23 )) || fail "service startup failure is reported"
+[[ $(<"$test_tmp/calls") == $'install\ncheck\nenable' ]] || fail "a failed service startup cannot launch ONCE"
+pass "service startup failure stops the installer before launching ONCE"
