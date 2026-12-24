@@ -892,15 +892,19 @@
     });
   }
 
-  function rebuildCracktroAssets() {
-    drawnText.clear();
+  function buildDeck() {
     DECK = [
       { hue: P.cyan, rows: [[['←'], ['→'], 'MOVE'], [['ENTER'], 'PLAY']] },
       { hue: P.green, rows: [[['V'], 'VIBE GAME'], [['N'], 'NEW GAME']] },
       { hue: P.yellow, rows: [[['G'], 'ALL GAMES'], [['F'], 'FULLSCREEN']] },
-      { hue: P.magenta, rows: [[['T'], 'THEME'], [['Q'], '/', ['ESC'], 'QUIT']] },
+      { hue: P.magenta, rows: [[['T'], `THEME: ${scene.name.toUpperCase()}`], [['Q'], '/', ['ESC'], 'QUIT']] },
     ];
     deck = { W: 0 };
+  }
+
+  function rebuildCracktroAssets() {
+    drawnText.clear();
+    buildDeck();
     balls = HUES.map(hue => {
       const ball = document.createElement('canvas'); ball.width = ball.height = 15;
       const g = ball.getContext('2d');
@@ -968,7 +972,7 @@
     const mx = event.clientX / SC, my = event.clientY / SC;
     return deckHits.find(b => mx >= b.x1 && mx <= b.x2 && my >= b.y1 && my <= b.y2);
   };
-  const hit = event => hits.find(h => Math.abs(event.clientX / SC - h.x) < h.half && Math.abs(event.clientY / SC - h.y) < h.half);
+  const hit = event => hits.findLast(h => Math.abs(event.clientX / SC - h.x) < h.half && Math.abs(event.clientY / SC - h.y) < h.half);
   canvas.addEventListener('mousemove', event => {
     const d = hitDeck(event);
     hoveredKey = d && !d.disabled ? d.key : null;
@@ -1285,7 +1289,8 @@
     id: 'terminal', name: 'Terminal',
     text: () => ({ ink: LIGHT ? shade(P.green, 0.6) : tint(P.green, 0.65), soft: LIGHT ? shade(P.green, 0.35) : P.green, shadow: null }),
     place: (off, near, { cx, cy }) => {
-      const turn = Math.max(-1.5, Math.min(1.5, off * 0.52));
+      const turn = off * 0.45;
+      if (Math.abs(turn) > 1.5) return { size: 0 };   // round the back
       return { x: cx + Math.sin(turn) * W * 0.42 + Math.sign(off) * (1 - near) * 14, y: cy - 6 - (1 - Math.cos(turn)) * 26, size: Math.round(88 * Math.cos(turn) ** 1.6 * (0.72 + 0.28 * near) + 8) };
     },
     back({ cx, cy, top }) {
@@ -1336,7 +1341,7 @@
   function nextScene() {
     scene = SCENES[(SCENES.indexOf(scene) + 1) % SCENES.length];
     api('POST', '/api/prefs', { launcherTheme: scene.id }).catch(() => {});
-    showToast(scene.name);
+    buildDeck();
   }
 
   function frame(now) {
@@ -1370,7 +1375,7 @@
     for (const i of order) {
       const off = i - at, near = Math.max(0, 1 - Math.abs(off));
       const { x, y, size } = scene.place(off, near, view), half = size / 2;
-      if (x < -60 || x > W + 60) continue;
+      if (!size || x < -60 || x > W + 60) continue;
       scene.card(i, Math.round(x - half), Math.round(y - half), size, near);
       hits.push({ i, x, y, half: half + 3 });
     }
