@@ -47,6 +47,36 @@ Item {
   property string pendingColorsRaw: ""
   property string pendingShellRaw: ""
   property real revealProgress: 1
+  // The transition style picked at random for each still-to-still switch.
+  // Kept in sync across every screen so all monitors reveal together.
+  property string revealKind: ""
+  property string lastRevealKind: ""
+  // Where the circle transitions start, as a share of the screen. Picked
+  // with the kind so each switch grows from a different place.
+  property real revealCenterX: 0.5
+  property real revealCenterY: 0.5
+  // The angle wipe and wave sweep along, in degrees. Picked with the kind
+  // so each switch travels a different way, diagonals included.
+  property real revealAngle: 0
+  // The wave's strength and wiggle count for this switch: amplitude as a
+  // share of the screen's smaller side, frequency in cycles per diagonal.
+  property real revealWaveAmp: 0.07
+  property real revealWaveFreq: 2
+
+  function pickRevealKind() {
+    var kinds = ["band", "wipe", "wave", "grow", "outer", "fade"]
+    var k
+    do {
+      k = kinds[Math.floor(Math.random() * kinds.length)]
+    } while (k === root.lastRevealKind && kinds.length > 1)
+    root.lastRevealKind = k
+    root.revealCenterX = 0.15 + Math.random() * 0.7
+    root.revealCenterY = 0.15 + Math.random() * 0.7
+    root.revealAngle = Math.floor(Math.random() * 360)
+    root.revealWaveAmp = 0.03 + Math.random() * 0.09
+    root.revealWaveFreq = 1 + Math.floor(Math.random() * 3)
+    return k
+  }
   readonly property bool ready: {
     if (isVideo(displayedBackground)) return true
     if (backgrounds.instances.length === 0) return false
@@ -200,6 +230,7 @@ Item {
     oldBackground = fromPath || displayedBackground
     incomingBackground = path
     revealProgress = 0
+    revealKind = pickRevealKind()
   }
 
   function setPendingTheme(colorsB64, shellB64) {
@@ -568,13 +599,18 @@ Item {
         visible: root.incomingBackground !== "" && incomingFrame.status === Image.Ready && (root.revealProgress >= 1 || panel.maskReady)
         // The mask stays on until the base takes over: turning the layer off
         // as the reveal ends redraws the frame unmasked mid-transition.
-        layer.enabled: root.incomingBackground !== "" && panel.maskReady
+        layer.enabled: root.incomingBackground !== "" && panel.maskReady && root.revealKind !== "fade"
         layer.smooth: true
+        // fade: plain opacity crossfade, no mask.
+        opacity: root.revealKind === "fade" ? root.revealProgress : 1
         layer.effect: MultiEffect {
           maskEnabled: true
           maskSource: revealMask
           maskThresholdMin: 0.5
           maskSpreadAtMin: 0.02
+          // outer: mask inverted, so the shrinking circle hides the new image
+          // and it arrives from the edges toward the middle.
+          maskInverted: root.revealKind === "outer"
         }
 
         Image {
@@ -608,19 +644,126 @@ Item {
         readonly property real centerBottom: width / 2 + slant * height / 2
         readonly property real reach: width / 2 + Math.abs(slant) * height / 2 + 4
         readonly property real spread: reach * root.revealProgress
+        // Wipe and wave sweep along the switch's random angle: u is the
+        // travel direction, perp the front line, sweep where the front
+        // sits. Both fronts are long enough to cover the corners, and run
+        // a full diagonal behind themselves so the entry side is all in.
+        readonly property real diag: Math.sqrt(Math.pow(width, 2) + Math.pow(height, 2))
+        readonly property real uX: Math.cos(root.revealAngle * Math.PI / 180)
+        readonly property real uY: Math.sin(root.revealAngle * Math.PI / 180)
+        readonly property real pX: -uY
+        readonly property real pY: uX
+        readonly property real sweep: diag * (root.revealProgress - 0.5)
+        readonly property real waveAmp: Math.min(width, height) * root.revealWaveAmp * Math.sin(Math.PI * root.revealProgress)
 
+        function wipePath() {
+          var cx = width / 2 + uX * sweep, cy = height / 2 + uY * sweep
+          var x1 = cx + pX * diag, y1 = cy + pY * diag
+          var x2 = cx - pX * diag, y2 = cy - pY * diag
+          var bx = uX * diag * 2, by = uY * diag * 2
+          return "M" + x1 + " " + y1 + " L" + x2 + " " + y2 + " L" + (x2 - bx) + " " + (y2 - by) + " L" + (x1 - bx) + " " + (y1 - by) + " Z"
+        }
+
+        // Forty points along the front ride a sine across the sweep, phase
+        // turning as it moves, so the edge curves smoothly end to end.
+        function wavePath() {
+          var cx = width / 2 + uX * sweep, cy = height / 2 + uY * sweep
+          var d = ""
+          var steps = 40
+          for (var k = 0; k <= steps; k++) {
+            var a = -diag + 2 * diag * k / steps
+            var off = waveAmp * Math.sin(a / diag * 6.283 * root.revealWaveFreq + root.revealProgress * 6.283)
+            var x = cx + pX * a + uX * off, y = cy + pY * a + uY * off
+            d += (k === 0 ? "M" : " L") + x.toFixed(1) + " " + y.toFixed(1)
+          }
+          var x1 = cx + pX * diag, y1 = cy + pY * diag
+          var x2 = cx - pX * diag, y2 = cy - pY * diag
+          var bx = uX * diag * 2, by = uY * diag * 2
+          d += " L" + (x1 - bx).toFixed(1) + " " + (y1 - by).toFixed(1) + " L" + (x2 - bx).toFixed(1) + " " + (y2 - by).toFixed(1) + " Z"
+          return d
+        }
+        // (wave geometry lives with the sweep helpers above.)
+        // grow / outer: a smooth circle from the switch's random point. Its
+        // full radius reaches the farthest corner, so the ends cover all.
+        readonly property real cx: width * root.revealCenterX
+        readonly property real cy: height * root.revealCenterY
+        readonly property real coverR: Math.sqrt(Math.pow(Math.max(cx, width - cx), 2) + Math.pow(Math.max(cy, height - cy), 2))
+        readonly property real growR: coverR * root.revealProgress
+        readonly property real outerR: coverR * (1 - root.revealProgress)
+
+        // band: today's slanted centre-open wipe, unchanged. The active
+        // shape paints white into the mask; the others stay transparent.
         Shape {
           anchors.fill: parent
           antialiasing: true
           preferredRendererType: Shape.CurveRenderer
           ShapePath {
-            fillColor: "white"
+            fillColor: root.revealKind === "band" ? "white" : "transparent"
             strokeColor: "transparent"
             startX: revealMask.centerTop - revealMask.spread; startY: 0
             PathLine { x: revealMask.centerTop + revealMask.spread; y: 0 }
             PathLine { x: revealMask.centerBottom + revealMask.spread; y: revealMask.height }
             PathLine { x: revealMask.centerBottom - revealMask.spread; y: revealMask.height }
             PathLine { x: revealMask.centerTop - revealMask.spread; y: 0 }
+          }
+        }
+
+        // wipe: a straight front sweeping along the random angle.
+        Shape {
+          anchors.fill: parent
+          antialiasing: true
+          preferredRendererType: Shape.CurveRenderer
+          ShapePath {
+            fillColor: root.revealKind === "wipe" ? "white" : "transparent"
+            strokeColor: "transparent"
+            PathSvg { path: root.revealKind === "wipe" ? revealMask.wipePath() : "" }
+          }
+        }
+
+        // wave: a smooth wavy front sweeping along the random angle.
+        Shape {
+          anchors.fill: parent
+          antialiasing: true
+          preferredRendererType: Shape.CurveRenderer
+          ShapePath {
+            fillColor: root.revealKind === "wave" ? "white" : "transparent"
+            strokeColor: "transparent"
+            PathSvg { path: root.revealKind === "wave" ? revealMask.wavePath() : "" }
+          }
+        }
+
+        // grow: a smooth circle expanding from the switch's random point.
+        // Four cubic quarter-arcs (kappa 0.5523) make the round edge.
+        Shape {
+          anchors.fill: parent
+          antialiasing: true
+          preferredRendererType: Shape.CurveRenderer
+          ShapePath {
+            fillColor: root.revealKind === "grow" ? "white" : "transparent"
+            strokeColor: "transparent"
+            startX: revealMask.cx + revealMask.growR; startY: revealMask.cy
+            PathCubic { x: revealMask.cx; y: revealMask.cy + revealMask.growR; control1X: revealMask.cx + revealMask.growR; control1Y: revealMask.cy + revealMask.growR * 0.5523; control2X: revealMask.cx + revealMask.growR * 0.5523; control2Y: revealMask.cy + revealMask.growR }
+            PathCubic { x: revealMask.cx - revealMask.growR; y: revealMask.cy; control1X: revealMask.cx - revealMask.growR * 0.5523; control1Y: revealMask.cy + revealMask.growR; control2X: revealMask.cx - revealMask.growR; control2Y: revealMask.cy + revealMask.growR * 0.5523 }
+            PathCubic { x: revealMask.cx; y: revealMask.cy - revealMask.growR; control1X: revealMask.cx - revealMask.growR; control1Y: revealMask.cy - revealMask.growR * 0.5523; control2X: revealMask.cx - revealMask.growR * 0.5523; control2Y: revealMask.cy - revealMask.growR }
+            PathCubic { x: revealMask.cx + revealMask.growR; y: revealMask.cy; control1X: revealMask.cx + revealMask.growR * 0.5523; control1Y: revealMask.cy - revealMask.growR; control2X: revealMask.cx + revealMask.growR; control2Y: revealMask.cy - revealMask.growR * 0.5523 }
+          }
+        }
+
+        // outer: a smooth circle shrinking away from the switch's random
+        // point, so the new image arrives from the edges toward it. Mask
+        // is inverted.
+        Shape {
+          anchors.fill: parent
+          antialiasing: true
+          preferredRendererType: Shape.CurveRenderer
+          ShapePath {
+            fillColor: root.revealKind === "outer" ? "white" : "transparent"
+            strokeColor: "transparent"
+            startX: revealMask.cx + revealMask.outerR; startY: revealMask.cy
+            PathCubic { x: revealMask.cx; y: revealMask.cy + revealMask.outerR; control1X: revealMask.cx + revealMask.outerR; control1Y: revealMask.cy + revealMask.outerR * 0.5523; control2X: revealMask.cx + revealMask.outerR * 0.5523; control2Y: revealMask.cy + revealMask.outerR }
+            PathCubic { x: revealMask.cx - revealMask.outerR; y: revealMask.cy; control1X: revealMask.cx - revealMask.outerR * 0.5523; control1Y: revealMask.cy + revealMask.outerR; control2X: revealMask.cx - revealMask.outerR; control2Y: revealMask.cy + revealMask.outerR * 0.5523 }
+            PathCubic { x: revealMask.cx; y: revealMask.cy - revealMask.outerR; control1X: revealMask.cx - revealMask.outerR; control1Y: revealMask.cy - revealMask.outerR * 0.5523; control2X: revealMask.cx - revealMask.outerR * 0.5523; control2Y: revealMask.cy - revealMask.outerR }
+            PathCubic { x: revealMask.cx + revealMask.outerR; y: revealMask.cy; control1X: revealMask.cx + revealMask.outerR * 0.5523; control1Y: revealMask.cy - revealMask.outerR; control2X: revealMask.cx + revealMask.outerR; control2Y: revealMask.cy - revealMask.outerR * 0.5523 }
           }
         }
       }
