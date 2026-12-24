@@ -51,18 +51,21 @@ stop() {
   if (( result == 0 )); then
     # Paste uses the clipboard as a transit buffer. Put back whatever the
     # user had copied so dictation does not replace the live selection.
+    # Reads are bounded because a stalled clipboard owner would otherwise hold
+    # up the paste. A password copy is not saved: put back as plain text it
+    # would lose the hint that keeps it out of clipboard history.
     saved=""
-    mime=""
-    if command -v wl-paste >/dev/null 2>&1; then
-      mime=$(wl-paste --list-types 2>/dev/null | head -n 1 || true)
-      if [[ -n $mime ]]; then
-        saved=$(mktemp 2>/dev/null) || saved=""
-        if [[ -n $saved ]]; then
-          wl-paste --type "$mime" >"$saved" 2>/dev/null || {
-            rm -f "$saved"
-            saved=""
-          }
-        fi
+    empty=0
+    types=$(timeout 1 wl-paste --list-types 2>/dev/null)
+    listed=$?
+    mime=${types%%$'\n'*}
+    if (( listed != 0 && listed != 124 )); then
+      empty=1
+    elif [[ -n $mime && $types != *x-kde-passwordManagerHint* ]]; then
+      saved=$(mktemp 2>/dev/null) || saved=""
+      if [[ -n $saved ]] && ! timeout 1 wl-paste --no-newline --type "$mime" >"$saved" 2>/dev/null; then
+        rm -f "$saved"
+        saved=""
       fi
     fi
     omarchy-clipboard-paste-text --universal "$text"
@@ -70,7 +73,7 @@ stop() {
     if [[ -n $saved ]]; then
       wl-copy --type "$mime" <"$saved" 2>/dev/null || true
       rm -f "$saved"
-    elif command -v wl-copy >/dev/null 2>&1; then
+    elif (( empty )); then
       wl-copy --clear >/dev/null 2>&1 || true
     fi
   elif (( result == no_speech || result == not_running )) || hex_idle; then

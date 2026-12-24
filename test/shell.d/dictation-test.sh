@@ -177,6 +177,31 @@ omarchy-dictation-hex start
 [[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex start\nhex dictation start' ]] || fail "starting launches a stopped Hex, then records"
 pass "Hex pastes its transcript itself, stops quietly when idle, and starts Hex to record"
 
+cp "$test_tmp/bin/wl-paste" "$test_tmp/wl-paste.stub"
+cp "$test_tmp/bin/wl-copy" "$test_tmp/wl-copy.stub"
+cat > "$test_tmp/bin/wl-paste" <<'SH'
+#!/bin/bash
+[[ $1 == "--list-types" ]] && { printf '%s\n' text/plain ${CLIP_HINT:-}; exit 0; }
+printf 'keep me'
+[[ $1 == "--no-newline" ]] || echo
+SH
+cat > "$test_tmp/bin/wl-copy" <<'SH'
+#!/bin/bash
+[[ $1 == "--clear" ]] && { echo cleared >"$CLIP_FILE"; exit; }
+cat >"$CLIP_FILE"
+SH
+export CLIP_FILE="$test_tmp/clipboard"
+for hint in "" x-kde-passwordManagerHint; do
+  omarchy-dictation-hex start
+  printf 'transcript' >"$CLIP_FILE"
+  CLIP_HINT=$hint omarchy-dictation-hex stop
+  [[ $(cat "$CLIP_FILE"; echo .) == "$([[ $hint ]] && echo transcript || echo 'keep me')." ]] ||
+    fail "Hex restores an ordinary clipboard exactly and never re-copies a password" "$(cat "$CLIP_FILE")"
+done
+cp "$test_tmp/wl-paste.stub" "$test_tmp/bin/wl-paste"
+cp "$test_tmp/wl-copy.stub" "$test_tmp/bin/wl-copy"
+pass "Hex restores the clipboard it borrowed to paste"
+
 cat > "$test_tmp/bin/omarchy-dictation-future-backend" <<'SH'
 #!/bin/bash
 [[ ! -e /proc/$$/fd/9 ]] || exit 90
