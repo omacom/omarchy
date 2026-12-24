@@ -635,8 +635,8 @@ Item {
   // A disabled row earns its place in the submenu it belongs to, where the
   // list around it is the point. Search is a list of what you can do, so it
   // leaves them out.
-  function matchesQuery(entry, query) {
-    return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry))
+  function matchesQuery(entry, query, activeMenu) {
+    return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry), activeMenu)
   }
 
   function searchScore(entry, query) {
@@ -778,7 +778,7 @@ Item {
         var entry = root.item(root.itemOrder[i])
         if (!entry || entry.id === "root") continue
         if (!root.isDescendantOf(entry.id, active)) continue
-        if (!root.matchesQuery(entry, query)) continue
+        if (!root.matchesQuery(entry, query, active)) continue
 
         var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
         var row = root.displayRow(entry, detail, root.searchScore(entry, query))

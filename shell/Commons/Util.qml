@@ -111,17 +111,6 @@ QtObject {
     Quickshell.execDetached(childEnvPrefix().concat(["bash", "-lc", command]))
   }
 
-  // Run a program directly, with no shell in between. execDetached and execArgv
-  // both go through `bash -lc`, a login shell that sources /etc/profile and every
-  // script in /etc/profile.d before the program starts. That buys the session env
-  // a GUI target needs, and it is pure overhead for a tool like hyprctl that needs
-  // nothing from the profile and is already on PATH. Arguments stay literal,
-  // including user-provided values. Commands that need the login environment
-  // use execArgv instead.
-  function execProgram(argv) {
-    Quickshell.execDetached(argv)
-  }
-
   // Run an argv vector without a shell interpreting it: the constant `exec "$@"`
   // means the args only ever land in positional parameters, which bash expands
   // without re-tokenizing — so untrusted data ($(id), a filename) stays literal.
@@ -131,6 +120,15 @@ QtObject {
   // over execDetached for anything built from input.
   function execArgv(argv) {
     Quickshell.execDetached(childEnvPrefix().concat(["bash", "-lc", 'exec "$@"', "bash"]).concat(argv))
+  }
+
+  // A notification from the shell's own code, handed to the notification
+  // service in-process: "low", "normal" (the default) or "critical". The
+  // command stands in only when that service isn't running here.
+  function notify(summary, body, urgency) {
+    var level = urgency || "normal"
+    if (IpcRegistry.call("notifications", "notify", [summary, body || "", level]).ran) return
+    execArgv(["omarchy-notification-send", "-u", level, summary].concat(body ? [body] : []))
   }
 
   function isPlainObject(value) {

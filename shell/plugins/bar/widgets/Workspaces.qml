@@ -175,21 +175,14 @@ BarWidget {
   }
 
   // The layout commands act on the focused workspace, so a click on another
-  // monitor's bar focuses that monitor first, and toggles once Hyprland reports
-  // it focused. A focus that never arrives drops the toggle.
+  // monitor's bar focuses that monitor first.
   function cycleLayout() {
     if (!root.bar) return
+    var command = "omarchy-hyprland-workspace-layout-toggle"
     if (root.monitor && !root.monitor.focused) {
-      toggleAfterFocus.restart()
-      Hyprland.dispatch("hl.dsp.focus({ monitor = \"" + root.monitorName + "\" })")
-    } else {
-      root.bar.run("omarchy-hyprland-workspace-layout-toggle")
+      command = "hyprctl dispatch " + Util.shellQuote("hl.dsp.focus({ monitor = \"" + root.monitorName + "\" })") + " >/dev/null && " + command
     }
-  }
-
-  Timer {
-    id: toggleAfterFocus
-    interval: 1000
+    root.bar.run(command)
   }
 
   Component.onCompleted: refresh()
@@ -198,11 +191,6 @@ BarWidget {
   Connections {
     target: root.monitor
     function onActiveWorkspaceChanged() { root.showActiveMode() }
-    function onFocusedChanged() {
-      if (!toggleAfterFocus.running || !root.monitor.focused) return
-      toggleAfterFocus.stop()
-      root.bar.run("omarchy-hyprland-workspace-layout-toggle")
-    }
   }
 
   Connections {

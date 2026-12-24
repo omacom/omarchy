@@ -938,8 +938,7 @@
     "title": "Uruchom ponownie"
   },
   "update.hardware": {
-    "label": "Sprzęt",
-    "title": "Uruchom ponownie"
+    "label": "Sprzęt"
   },
   "update.firmware": {
     "label": "Oprogramowanie sprzętowe"
@@ -1225,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1243,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1306,19 +1305,19 @@
     "title": "Usuń"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1405,7 +1404,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1442,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "Ukryj Dock"
-  },
-  "install.gaming.tools": {
-    "label": "Narzędzia gier",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Narzędzia gier",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "Dok"
@@ -1530,7 +1521,7 @@
     "description": "Wyłącz agenta SSH gcr, aby SSH używał agenta skonfigurowanego samodzielnie"
   },
   "appearance.voice-effect": {
-    "label": "Efekt głosowy"
+    "label": "Efekt Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniczne wstęgi"
@@ -1539,7 +1530,7 @@
     "label": "Halo zaćmienia"
   },
   "setup.default.voice": {
-    "label": "Głos",
+    "label": "Omavoice",
     "title": "Domyślny głos"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,103 @@
   },
   "setup.default.voice.man": {
     "label": "Mężczyzna"
+  },
+  "setup.default.voice.install": {
+    "label": "Zainstaluj Omavoice"
+  },
+  "setup.security.tpm": {
+    "label": "Blokada dysku",
+    "description": "Spraw, by dysk otwierał się tylko na tym komputerze, przy użyciu jego układu zabezpieczającego TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Mózg Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Strojenie RAM",
+    "description": "Dostrój zram, odzyskiwanie i pamięć GPU do zainstalowanej pamięci RAM"
+  },
+  "appearance.background.choose": {
+    "label": "Wybierz"
+  },
+  "appearance.background.loops": {
+    "label": "Pętle",
+    "title": "Pętle tła"
+  },
+  "appearance.background.loops.on": {
+    "label": "Włączone"
+  },
+  "appearance.background.loops.off": {
+    "label": "Wyłączone"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automatycznie"
+  },
+  "appearance.background.intros": {
+    "label": "Intra",
+    "title": "Intra tła"
+  },
+  "appearance.background.intros.on": {
+    "label": "Włączone"
+  },
+  "appearance.background.intros.off": {
+    "label": "Wyłączone"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Multimedia"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Multimedia",
+    "title": "Usuń"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Kursory"
+  },
+  "install.style.cursors": {
+    "label": "Kursory"
+  },
+  "remove.cursors": {
+    "label": "Kursory"
   }
 }

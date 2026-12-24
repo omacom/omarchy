@@ -938,8 +938,7 @@
     "title": "Paleisti iš naujo"
   },
   "update.hardware": {
-    "label": "Aparatinė įranga",
-    "title": "Paleisti iš naujo"
+    "label": "Aparatinė įranga"
   },
   "update.firmware": {
     "label": "Programinė įranga"
@@ -1225,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1243,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1351,7 +1350,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1366,19 +1365,19 @@
     "title": "Pašalinti"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1442,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "Slėpti doką"
-  },
-  "install.gaming.tools": {
-    "label": "Žaidimų įrankiai",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Žaidimų įrankiai",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "Dokas"
@@ -1530,7 +1521,7 @@
     "description": "Sustabdykite gcr SSH agentą, kad SSH naudotų jūsų pačių nustatytą agentą"
   },
   "appearance.voice-effect": {
-    "label": "Balso efektas"
+    "label": "Omavoice efektas"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoninės juostos"
@@ -1539,7 +1530,7 @@
     "label": "Užtemimo aureolė"
   },
   "setup.default.voice": {
-    "label": "Balsas",
+    "label": "Omavoice",
     "title": "Numatytasis balsas"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,103 @@
   },
   "setup.default.voice.man": {
     "label": "Vyras"
+  },
+  "setup.security.tpm": {
+    "label": "Disko užraktas",
+    "description": "Atrakinti diską tik šiame kompiuteryje naudojant TPM saugos lustą"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice smegenys"
+  },
+  "setup.default.voice.install": {
+    "label": "Įdiegti Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM derinimas",
+    "description": "Pertvarkyti zram, atminties atlaisvinimą ir GPU atmintį pagal įdiegtą RAM"
+  },
+  "appearance.background.choose": {
+    "label": "Pasirinkti"
+  },
+  "appearance.background.loops": {
+    "label": "Ciklai",
+    "title": "Fono ciklai"
+  },
+  "appearance.background.loops.on": {
+    "label": "Įjungta"
+  },
+  "appearance.background.loops.off": {
+    "label": "Išjungta"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automatiškai"
+  },
+  "appearance.background.intros": {
+    "label": "Įžangos",
+    "title": "Fono įžangos"
+  },
+  "appearance.background.intros.on": {
+    "label": "Įjungta"
+  },
+  "appearance.background.intros.off": {
+    "label": "Išjungta"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Multimedija"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Multimedija",
+    "title": "Pašalinti"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Žymekliai"
+  },
+  "install.style.cursors": {
+    "label": "Žymekliai"
+  },
+  "remove.cursors": {
+    "label": "Žymekliai"
   }
 }

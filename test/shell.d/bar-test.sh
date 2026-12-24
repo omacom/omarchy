@@ -26,6 +26,46 @@ assertEqual(bar.pickDrawnSlot([undrawn]), undrawn, 'bar falls back to an undrawn
 assertEqual(bar.pickDrawnSlot([]), null, 'bar reports no slot when there are none')
 assertEqual(bar.pickDrawnSlot(null), null, 'bar tolerates a missing slot list')
 
+// A described cutoutWidth, or a calibrated [bar] notch-width, splits the center
+// sections around the notch instead of moving them beside the right one.
+const mode = (width, height) => ({ width, height })
+const wide = bar.parseCutouts(JSON.stringify({ panels: [
+  { connector: 'eDP', width: 3024, height: 1964, top: 64, cutoutWidth: 370 },
+  { connector: 'eDP', width: 2560, height: 1664, top: 56, cutoutWidth: 2560 }
+] }))
+assertEqual(wide.length, 2, 'an unusable cutoutWidth keeps its panel')
+assertEqual(wide[1].cutoutWidth, undefined, 'a cutoutWidth as wide as the panel is left out')
+assertEqual(bar.notchSpan(wide, 'top', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 0), 185, 'the described width is in logical pixels')
+assertEqual(bar.notchSpan(wide, 'top', 'eDP-1', 1890, 1228, 2, mode(3024, 1964), 0), 232, 'a fractional scale rounds the width up')
+assertEqual(bar.centerBesideRight(wide, 'top', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 0), false, 'a notch of known width splits the center sections')
+assertEqual(bar.centerBesideRight(wide, 'top', 'eDP-1', 1280, 832, 2, mode(2560, 1664), 0), true, 'one of unknown width still moves them beside the right one')
+assertEqual(bar.notchSpan(wide, 'top', 'eDP-1', 1280, 832, 2, mode(2560, 1664), 190), 190, 'a calibrated notch-width stands in for a missing one')
+assertEqual(bar.centerBesideRight(wide, 'top', 'eDP-1', 1280, 832, 2, mode(2560, 1664), 190), false, 'and splits the center sections too')
+assertEqual(bar.notchSpan(wide, 'top', 'DP-1', 2560, 1440, 1, mode(2560, 1440), 190), 0, 'a calibrated notch-width never reaches an external monitor')
+assertEqual(bar.notchSpan(wide, 'top', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 2000), 185, 'an override wider than the screen falls back to the described width')
+assertEqual(bar.notchSpan(wide, 'bottom', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 0), 0, 'a bottom bar has no notch to split around')
+
+assertDeepEqual(bar.notchFit(40, 100, 40, 80, 20), { begin: true, box: true, end: true }, 'an exact fit keeps all sections')
+assertDeepEqual(bar.notchFit(39, 99, 40, 80, 20), { begin: false, box: true, end: false }, 'the clock stays when only its neighbours overflow')
+assertDeepEqual(bar.notchFit(40, 79, 40, 80, 20), { begin: true, box: false, end: false }, 'a crowded right side leaves the left side alone')
+assertEqual(bar.pickDrawnSlot([{ ...drawn, enabled: false }, drawn]), drawn, 'a crowded copy cannot steal a panel from a visible one')
+assertEqual(
+  bar.pickPanelSlot([
+    { slot: { ...drawn, id: 'crowded', enabled: false }, screenName: 'eDP-1', opened: false },
+    { slot: { ...drawn, id: 'external' }, screenName: 'DP-1', opened: false }
+  ], 'eDP-1').id,
+  'external',
+  'pickPanelSlot skips a crowded disabled copy on the focused screen in favour of a drawn copy'
+)
+assertEqual(
+  bar.pickPanelSlot([
+    { slot: { ...drawn, id: 'crowded-open', enabled: false }, screenName: 'eDP-1', opened: true },
+    { slot: { ...drawn, id: 'external' }, screenName: 'DP-1', opened: false }
+  ], 'eDP-1').id,
+  'crowded-open',
+  'pickPanelSlot still reaches an already open panel even if crowding later disabled its slot'
+)
+
 // The bar drops its input under a real fullscreen window on its workspace, so
 // the window gets the clicks along the edge; a maximized one keeps the bar.
 const output = { x: 0, y: 0, width: 1280, height: 800 }
@@ -191,7 +231,24 @@ assertDeepEqual(bar.centerDropTarget(full, box, { x: 395 }, false), { slot: boxC
 assertDeepEqual(bar.centerDropTarget(full, box, { x: 338 }, false), { slot: indicatorsSlot, after: true }, 'a drop just before the box lands at the end of centerBegin')
 assertDeepEqual(bar.centerDropTarget(full, box, { x: 402 }, false), { slot: weatherSlot, after: false }, 'a drop just after the box lands at the start of centerEnd')
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 330 }, false), { region: 'centerBegin', after: true }, 'beside the box with centerBegin empty, a drop starts centerBegin')
+assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 150 }, false, null, 150), { region: 'centerBegin', after: true }, 'across a notch, a drop at its left edge starts an empty centerBegin')
+assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 326 }, false, null, 150), { slot: boxClock, after: false }, 'a notch drop near the start of the box lands before its clock')
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 410 }, false), { region: 'centerEnd', after: false }, 'beside the box with centerEnd empty, a drop starts centerEnd')
+// Crowded center neighbours stay out of reach so drops cannot land in hidden sections.
+const trayRight = dropRow({ id: 'tray' }, 'right', 430, 40)
+const notchBegin = dropRow(indicatorsSlot, 'centerBegin', 110, 40)
+const notchEnd = dropRow(weatherSlot, 'centerEnd', 400, 25)
+assertDeepEqual(bar.centerDropTarget([menu, clock, trayRight], box, { x: 410 }, false, null, 150, true, false), { slot: trayRight.slot, after: false }, 'a drop past the box skips a crowded centerEnd and lands on the right section')
+assertDeepEqual(bar.centerDropTarget([menu, notchBegin, clock], box, { x: 410 }, false, null, 150, true, false), { slot: menuSlot, after: true }, 'a hidden centerEnd never bounces a drop across the notch into a visible centerBegin widget')
+assertDeepEqual(bar.centerDropTarget([menu, clock, notchEnd, trayRight], box, { x: 140 }, false, null, 150, false, true), { slot: menuSlot, after: true }, 'a drop left of the notch skips a crowded centerBegin and never jumps to a visible centerEnd widget')
+assertDeepEqual(bar.centerDropTarget([clock, notchEnd], box, { x: 140 }, false, null, 150, false, true), null, 'a hidden centerBegin with no left widgets does not jump across the notch to centerEnd')
+assertDeepEqual(bar.centerDropTarget([notchBegin, clock], box, { x: 410 }, false, null, 150, true, false), null, 'a hidden centerEnd with no right widgets does not jump across the notch to centerBegin')
+assertDeepEqual(bar.centerDropTarget([menu, clock, trayRight], box, { x: 320 }, false, null, 150, false, true), { slot: boxClock, after: false }, 'in the notch gap with centerBegin hidden, a drop near the box lands before its clock')
+assertEqual(bar.centerDropTarget([clock], box, { x: 410 }, false, null, 150, false, false), null, 'off the box with both neighbours hidden and no outer widgets, no drop lands')
+assertDeepEqual(bar.centerDropTarget([clock], box, { x: 350 }, false, null, 150, false, false), { slot: boxClock, after: false }, 'over the box with both neighbours hidden, a drop still lands in the box')
+assertDeepEqual(bar.centerDropTarget([menu, notchBegin, trayRight], box, { x: 360 }, false, null, 150, true, false, false), { slot: trayRight.slot, after: false }, 'when the center box is hidden, a drop over its span lands on the right section rather than in the hidden box')
+assertEqual(bar.centerDropTarget([notchBegin], box, { x: 420 }, false, null, 150, true, false, false), null, 'when the center box is hidden, a drop on the right side never crosses the notch into centerBegin')
+assertDeepEqual(bar.centerDropTarget([menu, notchBegin, trayRight], box, { x: 145 }, false, null, 150, true, false, false), { slot: indicatorsSlot, after: true }, 'when only the right side is crowded out, drops left of the notch still reach centerBegin')
 // The box grows to take in a widget dropped from outside; over the room it
 // has opened, the drop still lands in the box.
 const grown = { x: 320, y: 0, width: 100, height: 26 }
@@ -310,6 +367,15 @@ for (const region of ['centerBegin', 'center', 'centerEnd'])
   assertDeepEqual(bar.navigationRegions(region), ['centerBegin', 'center', 'centerEnd'], `panel navigation from ${region} walks all three center sections`)
 assertDeepEqual(bar.navigationRegions('left'), ['left'], 'panel navigation in the left section stays in it')
 assertDeepEqual(bar.navigationRegions('right'), ['right'], 'panel navigation in the right section stays in it')
+
+assertEqual(bar.popoutAlign('left'), 'start', 'left-section panels align to the start edge')
+assertEqual(bar.popoutAlign('right'), 'end', 'right-section panels align to the end edge')
+assertEqual(bar.popoutAlign('tray', 'right'), 'end', 'tray-section panels follow a right-side tray to the end edge')
+assertEqual(bar.popoutAlign('tray', 'left'), 'start', 'tray-section panels follow a left-side tray to the start edge')
+for (const region of ['centerBegin', 'center', 'centerEnd']) {
+  assertEqual(bar.popoutAlign('tray', region), '', `tray-section panels in a ${region} tray keep icon anchoring`)
+  assertEqual(bar.popoutAlign(region), '', `${region} panels keep icon anchoring`)
+}
 
 // The first and last of several widgets in the centered box grow away from
 // its middle, as centerBegin's and centerEnd's do; one alone grows both ways.
@@ -665,68 +731,6 @@ put_output=$(PATH="$put_tmp/bin:$ROOT/bin:$PATH" \
   fail "put places a widget through a ready shell" "$put_output"
 [[ $put_output == "omarchy.keyboard-layout is on the bar" ]] || fail "put reports the placed widget" "$put_output"
 pass "put places a widget through a ready shell"
-
-# A bar click that runs a system tool should not pay for a login shell first.
-# Util.execProgram hands the argv straight to Quickshell; run and execArgv keep
-# their `bash -lc` because the targets they launch need the session env.
-run_node_test <<'JS'
-const fs = require('fs')
-const facadeSource = fs.readFileSync(root + '/shell/Ui/PluginBarApi.qml', 'utf8')
-const barSource = fs.readFileSync(root + '/shell/plugins/bar/Bar.qml', 'utf8')
-const utilSource = fs.readFileSync(root + '/shell/Commons/Util.qml', 'utf8')
-const facade = facadeSource.match(/function runProgram\(argv\) \{([\s\S]*?)\n  \}/)
-const callback = barSource.match(/_runProgram: function\(argv\) \{([^}]+)\}/)
-const barRun = barSource.match(/function runProgram\(argv\) \{([\s\S]*?)\n  \}/)
-const utilRun = utilSource.match(/function execProgram\(argv\) \{([\s\S]*?)\n  \}/)
-assert(facade && callback && barRun && utilRun, 'cloned bars expose and bind the direct program path')
-const calls = []
-const runUtil = new Function('Quickshell', 'argv', utilRun[1])
-const Util = { execProgram: argv => runUtil({ execDetached: args => calls.push(args) }, argv) }
-const host = { runProgram: argv => new Function('Util', 'argv', barRun[1])(Util, argv) }
-const forward = argv => new Function('root', 'argv', callback[1])(host, argv)
-const invoke = new Function('_runProgram', 'argv', facade[1])
-const argv = ['hyprctl', 'switchxkblayout', 'keyboard; $(touch /tmp/never)', '1']
-invoke(forward, argv)
-assertDeepEqual(calls[0], argv, 'a cloned keyboard reaches Quickshell with literal argv and no login shell')
-assert(calls[0] !== argv, 'cloned widgets cannot mutate the host argv after forwarding')
-invoke(forward, ['hyprctl', {}])
-invoke(forward, [])
-invoke(forward, 'hyprctl reload')
-assertEqual(calls.length, 1, 'the cloned direct path ignores malformed argv')
-JS
-
-run_node_test <<'JS'
-const source = require('fs').readFileSync(root + '/shell/plugins/bar/widgets/Workspaces.qml', 'utf8')
-const body = name => source.match(new RegExp(`\\n  function ${name}\\(id\\) \\{([\\s\\S]*?)\\n  \\}`))[1]
-const calls = []
-const widget = { block: 1, slots: 10, monitorName: 'DP-2', bar: { run: command => calls.push(command) } }
-for (const name of ['blockOf', 'slotOf']) widget[name] = id => new Function('root', 'id', body(name))(widget, id)
-const hyprland = { dispatch: request => calls.push(request) }
-const dispatchBody = source.match(/\n  function dispatch\(expression\) \{([\s\S]*?)\n  \}/)[1]
-widget.dispatch = expression => new Function('Hyprland', 'expression', dispatchBody)(hyprland, expression)
-const focus = id => new Function('root', 'Hyprland', 'id', body('focusWorkspace'))(widget, hyprland, id)
-focus(13)
-focus(4)
-assertDeepEqual(calls, ['o.workspaces.focus(3, "DP-2")', 'hl.dsp.focus({ workspace = "4" })'], 'a workspace click goes over the Hyprland socket, not through the bar')
-JS
-
-run_node_test <<'JS'
-const source = require('fs').readFileSync(root + '/shell/plugins/bar/widgets/Workspaces.qml', 'utf8')
-const cycle = source.match(/function cycleLayout\(\) \{([\s\S]*?)\n  \}/)
-const focusedChanged = source.match(/function onFocusedChanged\(\) \{([\s\S]*?)\n    \}/)
-assert(cycle && focusedChanged, 'the layout click and its focus handler can be extracted')
-const calls = []
-const timer = { running: false, restart() { this.running = true }, stop() { this.running = false } }
-const widget = { monitorName: 'DP-2', monitor: { focused: false }, bar: { run: command => calls.push(command) } }
-const hyprland = { dispatch: request => calls.push(request) }
-const run = body => new Function('root', 'Hyprland', 'toggleAfterFocus', body)(widget, hyprland, timer)
-run(cycle[1])
-calls.push('focused')
-widget.monitor.focused = true
-run(focusedChanged[1])
-run(focusedChanged[1])
-assertDeepEqual(calls, ['hl.dsp.focus({ monitor = "DP-2" })', 'focused', 'omarchy-hyprland-workspace-layout-toggle'], 'another monitor\'s layout toggles once, after Hyprland reports it focused')
-JS
 
 # Bar text color samples across the full bar strip and falls back to an opaque
 # bar when neither theme color can hold readable contrast across the strip.

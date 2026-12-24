@@ -1,40 +1,40 @@
 # Mga Hotkey
 
-Ito ang reference para sa bawat hotkey na sine-set up ng Omarchy. Hindi mo ito kailangang kabisaduhin: ipinapakita ng `Super + K` ang lahat ng pangunahing hotkey sa screen (`Super + Alt + K` para sa mga pang-Tmux at `Super + Ctrl + K` para sa mga pang-Herdr). Kung nagsisimula ka pa lang, basahin muna ang [mga window at workspace](08-navigation.md).
+Ito ang sanggunian para sa bawat hotkey na sineset up ng Omarchy. Hindi mo kailangang kabisaduhin ito: ipinapakita ng `Super + K` ang lahat ng pangunahing hotkey sa screen (`Super + Alt + K` para sa mga pang-Tmux at `Super + Ctrl + K` para sa mga pang-Herdr). Kung nagsisimula ka pa lang, basahin muna ang [mga window at workspace](08-navigation.md).
 
-Ang Super ay ang Windows key sa keyboard ng PC at Command sa keyboard ng Mac.
+Ang Super ay ang Windows key sa PC keyboard at Command sa Mac keyboard.
 
 ## Paano nakaayos ang mga hotkey
 
-Nasa isang plane ang bawat hotkey, na itinatakda ng mga modifier nito, at may isang trabaho ang bawat plane. Iyan ang pumipigil sa mga hotkey na maghalo-halo, at ibig sabihin nito ay kadalasan mong mahuhulaan kung saan nakalagay ang isang bagay.
+Nasa isang plane ang bawat hotkey, na itinatakda ng mga modifier nito, at iisa ang trabaho ng bawat plane. Iyan ang pumipigil sa mga hotkey na maghalo-halo, at ibig sabihin, kadalasan ay mahuhulaan mo kung saan nakalagay ang isang bagay.
 
-| Plane | Ano ang nandito | Mga halimbawa |
+| Plane | Ano ang nandoon | Mga Halimbawa |
 | --- | --- | --- |
 | `Super + key` | Ang sistema: mga window, workspace, layout, at pangunahing menu | `Super + Space` menu ng Omarchy, `Super + W` isara ang window, `Super + F` full screen |
 | `Super + Shift + key` | Mga app | `Super + Shift + B` browser, `Super + Shift + E` email, `Super + Shift + N` editor |
-| `Super + Ctrl + key` | Mga panel at menu ng sistema | `Super + Ctrl + A` audio, `Super + Ctrl + N` network, `Super + Ctrl + C` menu ng capture |
-| `Super + Ctrl + Alt + key` | Mabilisang aksyon at abiso | `Super + Ctrl + Alt + T` ipakita ang oras, `Super + Ctrl + Alt + B` baterya, `Super + Ctrl + Alt + C` screenshot |
+| `Super + Ctrl + key` | Mga panel at menu ng sistema | `Super + Ctrl + A` audio, `Super + Ctrl + N` network, `Super + Ctrl + C` capture menu |
+| `Super + Ctrl + Alt + key` | Mga mabilisang aksyon at abiso | `Super + Ctrl + Alt + T` ipakita ang oras, `Super + Ctrl + Alt + B` baterya, `Super + Ctrl + Alt + C` screenshot |
 
 Ang pagdaragdag ng `Alt` sa isang hotkey ay nagbibigay sa iyo ng variant ng parehong bagay, hindi kailanman ng isang bagay na walang kaugnayan:
 
-- Binubuksan ng `Super + Shift + B` ang browser; binubuksan ng `Super + Shift + Alt + B` ang isang pribadong window
+- Binubuksan ng `Super + Shift + B` ang browser; binubuksan ng `Super + Shift + Alt + B` ang isang private window
 - Binubuksan ng `Super + Shift + E` ang email; nagsisimula ng bago ang `Super + Shift + Alt + E`
-- Pumupunta sa full screen ang `Super + F`; pumupunta sa full width ang `Super + Alt + F`
-- Binubuksan ng `Super + Ctrl + C` ang menu ng capture; nilalaktawan ng `Super + Ctrl + Alt + C` ang menu at kumukuha ng screenshot
+- Nagfu-full screen ang `Super + F`; nagfu-full width ang `Super + Alt + F`
+- Binubuksan ng `Super + Ctrl + C` ang capture menu; nilalaktawan ng `Super + Ctrl + Alt + C` ang menu at kumukuha ng screenshot
 
 Kapag nagdaragdag ng hotkey:
 
 1. Piliin ang plane batay sa ginagawa nito, pagkatapos ay piliin ang key.
-2. Huwag ilipat ang isang umiiral na hotkey para magkaroon ng puwang. Maghanap ng bakanteng key sa tamang plane.
+2. Huwag ilipat ang umiiral na hotkey para magkaroon ng puwang. Maghanap ng bakanteng key sa tamang plane.
 3. Gamitin lang ang `Alt` para sa variant ng hotkey na wala nito.
 
-May ilang hotkey na lumalabag sa mga patakarang ito dahil mas madali silang gamitin. Ang `Shift` kasama ang isang arrow o `Tab` ay naglilipat o bumabaligtad sa halip na magbukas ng app, at gumagana ang `Print`, ang mga media key, `Alt + Tab`, at `Ctrl + Alt + Del` gaya ng ginagawa nila sa lahat ng iba pang lugar. Mga exception sila, hindi mga pattern na dapat gayahin.
+May ilang hotkey na lumalabag sa mga patakarang ito dahil maginhawa ang mga ito. Ang `Shift` kasama ang arrow o `Tab` ay naglilipat o bumabaligtad sa halip na magbukas ng app, at gumagana ang `Print`, ang mga media key, `Alt + Tab`, at `Ctrl + Alt + Del` gaya ng paggana ng mga ito sa kahit saan pa. Mga eksepsiyon ang mga ito, hindi mga pattern na dapat gayahin.
 
-Kung hindi bagay sa iyo ang isang default (halimbawa gusto mo ng `Super + Shift + S` para sa mga screenshot gaya sa Windows), i-rebind ito sa ilalim ng _Setup > Keyboard > Keybindings_ sa menu ng Omarchy.
+Kung hindi angkop sa iyo ang isang default (halimbawa, gusto mo ng `Super + Shift + S` para sa mga screenshot gaya sa Windows), i-rebind ito sa ilalim ng _Setup > Keyboard > Keybindings_ sa menu ng Omarchy.
 
 ## Pag-navigate
 
-Tingnan ang [mga window at workspace](08-navigation.md) para sa paglilibot dito.
+Tingnan ang [mga window at workspace](08-navigation.md) para sa gabay sa mga ito.
 
 ### Mga menu at tulong
 
@@ -42,14 +42,14 @@ Tingnan ang [mga window at workspace](08-navigation.md) para sa paglilibot dito.
 | --- | --- |
 | `Super + Space` | Menu ng Omarchy (mga app at lahat ng iba pa) |
 | `Super + Alt + Space` | Grid ng mga app |
-| `Super + D` | Simulan o ihinto ang dialogue ng agent (sabihin ang "stop" para tapusin) |
+| `Super + D` | Simulan o itigil ang pakikipag-usap sa Omavoice (sabihin ang "stop" para tapusin) |
 | `Super + Escape` | Menu ng sistema (suspend, restart, atbp.) |
 | `Super + Ctrl + L` | I-lock ang computer |
 | `Super + K` | Ipakita ang lahat ng hotkey |
 | `Super + Alt + K` | Ipakita ang mga hotkey ng tmux |
 | `Super + Ctrl + K` | Ipakita ang mga hotkey ng herdr |
-| `Super + I` | Palitan ang wika ng input (kapag may higit sa isang layout o paraan ng input) |
-| `Super + Shift + I` | Bumalik sa dating wika ng input |
+| `Super + I` | Palitan ang wika ng input (kung may mahigit sa isang layout o paraan ng input) |
+| `Super + Shift + I` | Ibalik sa dating wika ng input |
 
 ### Mga window at focus
 
@@ -58,56 +58,57 @@ Tingnan ang [mga window at workspace](08-navigation.md) para sa paglilibot dito.
 | `Super + W` or `Super + Q` | Isara ang window |
 | `Ctrl + Alt + Del` | Isara ang lahat ng window |
 | `Super + M` | I-minimize ang window sa dock |
-| `Super + T` | I-toggle ang window sa pagitan ng tiling at floating |
-| `Super + J` | I-toggle ang posisyon ng window (pahalang at patayo) |
+| `Super + T` | I-toggle ang window sa pagitan ng tiling/floating |
+| `Super + J` | I-toggle ang posisyon ng window (pahalang/patayo) |
 | `Super + O` | I-toggle ang pag-pop ng window papunta sa sticky'n'floating |
 | `Super + F` | Mag-full screen |
 | `Super + Alt + F` | Mag-full width |
 | `Super + Ctrl + F` | Mag-full screen sa loob ng window |
-| `Super + Arrow` | Ilipat ang focus sa window sa direksyon ng arrow, tumatawid sa monitor sa panig na iyon sa gilid ng screen |
-| `Super + Shift + Arrow` | Makipagpalit ng window sa isa pa sa direksyon ng arrow, kasama ang isa sa monitor sa panig na iyon |
+| `Super + Arrow` | Ilipat ang focus sa window sa direksiyon ng arrow, tumatawid papunta sa monitor sa panig na iyon sa gilid ng screen |
+| `Super + Shift + Arrow` | Pagpalitin ang window sa isa pa sa direksiyon ng arrow, kasama ang nasa monitor sa panig na iyon |
 | `Super + Left Mouse` | I-drag ang window kung saan-saan |
 | `Super + Right Mouse` | Baguhin ang laki ng window |
-| `Alt + Tab` | Umikot pasulong sa mga window sa aktibong workspace |
-| `Alt + Shift + Tab` | Umikot paatras sa mga window sa aktibong workspace |
+| `Alt + Tab` | Mag-cycle pasulong sa mga window sa aktibong workspace |
+| `Alt + Shift + Tab` | Mag-cycle pabalik sa mga window sa aktibong workspace |
 
 ### Mga layout
 
 | Hotkey | Gamit |
 | --- | --- |
-| `Super + L` | Umikot sa mga layout na dwindle, floating, at scrolling |
-| `Super + Alt + L` | Umikot sa mga layout sa kabaligtaran |
+| `Super + L` | Mag-cycle sa mga layout na dwindle, floating, at scrolling |
+| `Super + Alt + L` | Mag-cycle sa mga layout nang pabalik |
 
 ### Mga workspace
 
 | Hotkey | Gamit |
 | --- | --- |
-| `Super + 1…9/0` | Tumalon sa partikular na workspace (ang 0 ay 10) sa monitor na may focus |
-| `Super + Tab` | Tumalon sa susunod na workspace sa monitor na may focus |
-| `Super + Shift + Tab` | Tumalon sa nakaraang workspace sa monitor na may focus |
-| `Super + Ctrl + Tab` | Tumalon sa dating workspace sa monitor na may focus |
-| `Super + Shift + 1…9/0` | Ilipat ang window sa workspace sa monitor na may focus |
-| `Super + Shift + Alt + 1…9/0` | Ilipat ang window sa workspace sa monitor na may focus nang hindi sumusunod |
-| `Super + Scroll Wheel` | Mag-scroll sa mga workspace sa monitor na may focus |
-| `Super + S` | I-toggle ang buong scratchpad |
-| `Super + Alt + S` | Ilipat ang window sa buong scratchpad |
+| `Super + 1…9/0` | Tumalon sa partikular na workspace (ang 0 ay 10) sa naka-focus na monitor |
+| `Super + Tab` | Tumalon sa susunod na workspace sa naka-focus na monitor |
+| `Super + Shift + Tab` | Tumalon sa nakaraang workspace sa naka-focus na monitor |
+| `Super + Ctrl + Tab` | Tumalon sa dating workspace sa naka-focus na monitor |
+| `Super + Shift + 1…9/0` | Ilipat ang window sa workspace sa naka-focus na monitor |
+| `Super + Shift + Alt + 1…9/0` | Ilipat ang window sa workspace sa naka-focus na monitor nang hindi sumusunod |
+| `Super + Scroll Wheel` | Mag-scroll sa mga workspace sa naka-focus na monitor |
+| `Super + S` | I-toggle ang full scratchpad |
+| `Super + Alt + S` | Ilipat ang window sa full scratchpad |
+| `Super + U` | Ipakita o itago ang workspace ng agent, kung saan nagtatrabaho ang mga agent nang hindi nakahaharang sa iyo |
 | `Super + the key above Tab` (grave sa mga layout ng US) | I-toggle ang Quake console |
 | `Super + Shift + the key above Tab` (grave sa mga layout ng US) | Ilipat ang window sa Quake console |
 
-Sa touchpad, ang mga swipe na may tatlo at apat na daliri ay nagpapalit ng workspace, naglilipat ng mga window, at nagbubukas ng menu at ng Quake console; tingnan ang [keyboard, mouse, at trackpad](35-keyboard-mouse-trackpad.md) para sa mga gesture.
+Sa touchpad, ang mga swipe gamit ang tatlo at apat na daliri ay nagpapalit ng workspace, naglilipat ng mga window, at nagbubukas ng menu at ng Quake console; tingnan ang [keyboard, mouse, at trackpad](35-keyboard-mouse-trackpad.md) para sa mga gesture.
 
 ### Mga monitor at zoom
 
 | Hotkey | Gamit |
 | --- | --- |
-| `Super + Shift + Ctrl + Arrows` | Ilipat ang window sa monitor sa direksyong iyon |
-| `Super + Shift + Alt + Arrows` | Ilipat ang workspace sa monitor sa direksyong iyon |
-| `Ctrl + Alt + Tab`| Umikot pasulong ang focus sa mga monitor |
-| `Ctrl + Alt + Shift + Tab`| Umikot paatras ang focus sa mga monitor |
-| `Super + /` | Humakbang pasulong sa mga opsyon sa pag-scale ng monitor |
-| `Super + Alt + /` | Humakbang paatras sa mga opsyon sa pag-scale ng monitor |
+| `Super + Shift + Ctrl + Arrows` | Ilipat ang window sa monitor sa direksiyong iyon |
+| `Super + Shift + Alt + Arrows` | Ilipat ang workspace sa monitor sa direksiyong iyon |
+| `Ctrl + Alt + Tab`| Mag-cycle ng focus pasulong sa mga monitor |
+| `Ctrl + Alt + Shift + Tab`| Mag-cycle ng focus pabalik sa mga monitor |
+| `Super + /` | Humakbang pasulong sa mga opsiyon sa scaling ng monitor |
+| `Super + Alt + /` | Humakbang pabalik sa mga opsiyon sa scaling ng monitor |
 | `Super + Ctrl + Z` | Mag-zoom in sa screen (ulitin para sa mas maraming zoom) |
-| `Super + Ctrl + Alt + Z` | Mag-zoom out nang buo mula sa screen |
+| `Super + Ctrl + Alt + Z` | Mag-zoom out nang lubusan mula sa screen |
 
 ### Pagbabago ng laki ng mga window
 
@@ -122,24 +123,24 @@ Sa touchpad, ang mga swipe na may tatlo at apat na daliri ay nagpapalit ng works
 | `Super + Alt + Home` | I-save ang lapad ng window |
 | `Super + Home` | Ibalik ang na-save na lapad ng window |
 
-Ginagamit ng pagbabago ng laki ang dalawang key sa kanan ng 0, anuman ang nakalimbag sa mga ito ng keyboard mo: `-` at `=` sa mga keyboard ng US, `+` at `´` sa Danish at Swedish, `+` at `\` sa Norwegian, `ß` at `´` sa German, `'` at `¡` sa Spanish, at `-` at `^` sa Japanese (JIS). Inililista sila ng `Super + K` gaya ng pagkalimbag sa kanila ng keyboard mo. Sa JIS, ang `Super + ^` ay `Super + Equal`, habang ang `Super + Shift + -` (na nagta-type ng `=`) ay `Super + Shift + Minus`. Ginagamit ng pag-scale ng monitor at ng tagapamahala ng password ang `/`; sa mga layout na nagta-type lang ng `/` gamit ang Shift, gaya ng karamihan sa mga European, ginagamit nila sa halip ang key sa kaliwa ng kanang Shift (`-` sa Danish at German).
+Ginagamit sa pagbabago ng laki ang dalawang key sa kanan ng 0, anuman ang nakaimprenta sa mga ito sa keyboard mo: `-` at `=` sa mga keyboard ng US, `+` at `´` sa Danish at Swedish, `+` at `\` sa Norwegian, `ß` at `´` sa German, `'` at `¡` sa Spanish, at `-` at `^` sa Japanese (JIS). Inililista ng `Super + K` ang mga ito ayon sa nakaimprenta sa keyboard mo. Sa JIS, ang `Super + ^` ay `Super + Equal`, habang ang `Super + Shift + -` (na nagta-type ng `=`) ay `Super + Shift + Minus`. Ginagamit ng scaling ng monitor at ng password manager ang `/`; sa mga layout na nagta-type lang ng `/` gamit ang Shift, gaya ng karamihan sa mga European, ginagamit ng mga ito ang key sa kaliwa ng kanang Shift sa halip (`-` sa Danish at German).
 
 ### Mga grupo ng window
 
 | Hotkey | Gamit |
 | --- | --- |
 | `Super + G` | I-toggle ang paggrupo ng window |
-| `Super + Alt + G` | Ilipat ang window palabas ng grupo |
-| `Super + Alt + Tab` | Umikot sa mga window sa grupo |
-| `Super + Alt + Shift + Tab` | Umikot paatras sa mga window sa grupo |
-| `Super + Alt + Scroll Wheel` | Umikot sa mga window sa grupo |
+| `Super + Alt + G` | Ilabas ang window mula sa paggrupo |
+| `Super + Alt + Tab` | Mag-cycle sa mga window sa grupo |
+| `Super + Alt + Shift + Tab` | Mag-cycle pabalik sa mga window sa grupo |
+| `Super + Alt + Scroll Wheel` | Mag-cycle sa mga window sa grupo |
 | `Super + Alt + 1/2/3/4/5` | Tumalon sa partikular na window sa grupo |
-| `Super + Alt + Arrow` | Ilipat ang window papunta sa grupo sa direksyon ng arrow, kasama ang isa sa monitor sa panig na iyon |
-| `Super + Ctrl + Left/Right` | Lumipat sa mga window sa loob ng isang tiling group |
+| `Super + Alt + Arrow` | Ilipat ang window papunta sa grupo sa direksiyon ng arrow, kasama ang nasa monitor sa panig na iyon |
+| `Super + Ctrl + Left/Right` | Lumipat sa pagitan ng mga window sa loob ng isang tiling group |
 
 ## Mga kontrol ng sistema
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | Panel ng audio    |
 | `Super + Ctrl + B`           | Panel ng Bluetooth    |
@@ -148,54 +149,54 @@ Ginagamit ng pagbabago ng laki ang dalawang key sa kanan ng 0, anuman ang nakali
 | `Super + Ctrl + P`           | Panel ng power    |
 | `Super + Ctrl + X`           | Panel ng mga agent    |
 | `Super + Ctrl + Alt + D`           | Panel ng kalendaryo    |
-| `Super + Ctrl + Alt + E`           | Panel ng pandaigdigang orasan    |
+| `Super + Ctrl + Alt + E`           | Panel ng world clock    |
 | `Super + Ctrl + 1-9`           | I-toggle ang panel ng bar ayon sa posisyon    |
-| `Super + Ctrl + S` | Menu ng pagbabahagi (sa pamamagitan ng LocalSend) |
-| `Super + Ctrl + C` | Menu ng capture (screenshot, recording, tagapili ng kulay) |
-| `Super + Ctrl + O` | I-toggle ang menu |
+| `Super + Ctrl + S` | Menu ng share (sa pamamagitan ng LocalSend) |
+| `Super + Ctrl + C` | Menu ng capture (screenshot, recording, color picker) |
+| `Super + Ctrl + O` | Menu ng toggle |
 | `Super + Ctrl + H` | Menu ng hardware |
 | `Super + Ctrl + E` | Tagapili ng emoji |
 | `Super + Ctrl + .` | I-transcode ang media |
-| `Super + Shift + Ctrl + A` | Simulan ang iyong default na agent |
+| `Super + Shift + Ctrl + A` | Simulan ang default mong agent |
 | `Power` key | Menu ng sistema |
 | `Super + Shift + Copilot` key | Menu ng Omarchy |
 
-## Mga pagsasaayos
+## Mga pag-aayos
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
-| `Shift + Brightness Up` | Pinakamataas na liwanag ng screen |
-| `Shift + Brightness Down` | Pinakamababang liwanag ng screen |
-| `Alt + Brightness Up/Down` | Tumpak na 1% na pagbabago ng liwanag |
-| `Alt + Volume Up/Down` | Tumpak na 1% na pagbabago ng volume |
-| `Keyboard Brightness Up/Down` | Mas maliwanag at mas madilim na backlight ng keyboard |
-| `Keyboard Backlight` | Umikot sa mga antas ng backlight ng keyboard |
-| `Ctrl + Brightness Up/Down` | Mas maliwanag at mas madilim na backlight ng keyboard, sa mga keyboard na walang sariling key para dito |
+| `Shift + Brightness Up` | Pinakamataas na brightness ng screen |
+| `Shift + Brightness Down` | Pinakamababang brightness ng screen |
+| `Alt + Brightness Up/Down` | Tumpak na 1% na pagbabago sa brightness |
+| `Alt + Volume Up/Down` | Tumpak na 1% na pagbabago sa volume |
+| `Keyboard Brightness Up/Down` | Mas maliwanag/mas madilim na backlight ng keyboard |
+| `Keyboard Backlight` | Mag-cycle sa mga antas ng backlight ng keyboard |
+| `Ctrl + Brightness Up/Down` | Mas maliwanag/mas madilim na backlight ng keyboard, sa mga keyboard na walang sariling key para rito |
 | `Mic Mute` | I-mute ang mikropono |
 | `Shift + Mute` | Palitan ang audio output |
 | `Touchpad Toggle` | I-on o i-off ang touchpad |
-| `Display` key | Umikot sa layout ng workspace |
+| `Display` key | Mag-cycle sa layout ng workspace |
 | `Alt + Play` | Susunod na track |
 | `Alt + Shift + Play` | Nakaraang track |
 
 ## Paglulunsad ng mga app
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Super + Return`           | Terminal    |
-| `Super + Alt + Return` | Tmux terminal |
+| `Super + Alt + Return` | Terminal ng Tmux |
 | `Super + Ctrl + Return` | Herdr (tagapamahala ng agent) |
 | `Super + Shift + Return` or `Super + Shift + B`  | Browser    |
-| `Super + Shift + Alt + B`           | Browser (pribado at incognito)    |
-| `Super + Shift + F`           | File manager    |
-| `Super + Shift + Alt + F`           | File manager sa cwd ng terminal    |
+| `Super + Shift + Alt + B`           | Browser (private/incognito)    |
+| `Super + Shift + F`           | Tagapamahala ng file    |
+| `Super + Shift + Alt + F`           | Tagapamahala ng file sa cwd ng terminal    |
 | `Super + Shift + M`           | Musika (Spotify)    |
 | `Super + Shift + Alt + M`           | Musika (cliamp)    |
 | `Super + Shift + /`           | Tagapamahala ng password (1password)    |
 | `Super + Shift + Q` or `Calculator` key  | Calculator (Omacalc)    |
 | `Super + Shift + D`           | Docker (lazydocker, kapag na-install na)    |
 | `Super + Shift + T`           | Aktibidad (btop)    |
-| `Super + Shift + N`           | Editor (Plain, o ang pinili mong default)  |
+| `Super + Shift + N`           | Editor (Plain, o ang napili mong default)  |
 | `Super + Shift + C`           | Kalendaryo ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | Email ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | Bagong email ([HEY](https://hey.com/))  |
@@ -212,13 +213,13 @@ Ginagamit ng pagbabago ng laki ang dalawang key sa kanan ng 0, anuman ang nakali
 | `Super + Shift + Alt + X`           | X (bagong post) |
 | `Super + Shift + Y`           | YouTube |
 
-Baguhin o magdagdag ng mga hotkey sa ilalim ng _Setup > Keyboard > Keybindings_.
+Palitan o magdagdag ng mga hotkey sa ilalim ng _Setup > Keyboard > Keybindings_.
 
-Sa edisyon para sa China, ang mga hotkey para sa mga serbisyong hindi gumagana sa mainland China ay pumupunta sa mga lokal na katumbas nila: binubuksan ng `Super + Shift + A` ang DeepSeek, ng `Super + Shift + Alt + A` ang Qwen, ng `Super + Shift + Y` ang Bilibili, ng `Super + Shift + S` ang Amap, at ng `Super + Shift + X` ang Weibo. Hindi naka-bind doon ang mga hotkey ng Spotify, Signal, HEY, WhatsApp, Google Messages, at Google Photos.
+Sa China edition, pumupunta ang mga hotkey para sa mga serbisyong hindi gumagana sa mainland China sa mga lokal na katumbas ng mga ito: binubuksan ng `Super + Shift + A` ang DeepSeek, ng `Super + Shift + Alt + A` ang Qwen, ng `Super + Shift + Y` ang Bilibili, ng `Super + Shift + S` ang Amap, at ng `Super + Shift + X` ang Weibo. Hindi naka-bind doon ang mga hotkey ng Spotify, Signal, HEY, WhatsApp, Google Messages, at Google Photos.
 
 ## Universal na clipboard
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Super + A`           | Piliin lahat sa mga app na sumusuporta sa `Ctrl + A`    |
 | `Super + C`           | Kopyahin    |
@@ -228,59 +229,59 @@ Sa edisyon para sa China, ang mga hotkey para sa mga serbisyong hindi gumagana s
 
 Gumagana ang mga ito kahit saan, kasama ang terminal. Tingnan ang [clipboard](11-unified-clipboard-history.md).
 
-## Pag-capture
+## Capture
 
-| Hotkey              | Function                       |
+| Hotkey              | Gamit                       |
 | ------------------- | ------------------------------ |
 | `Print Screen`            | Screenshot                      |
-| `Super + Ctrl + Alt + C`            | Screenshot (parehong kuha, para sa mga keyboard na walang Print Screen key) |
+| `Super + Ctrl + Alt + C`            | Screenshot (ang parehong kuha, para sa mga keyboard na walang Print Screen key) |
 | `Super + Ctrl + C` | Menu ng capture |
 | `Alt + Print Screen`            | Screenrecord                     |
-| `Super + Shift + Ctrl + Alt + C` | Screenrecord na walang audio, nilalaktawan ang menu (pindutin ulit para ihinto) |
+| `Super + Shift + Ctrl + Alt + C` | Screenrecord na walang audio, nilalaktawan ang menu (pindutin ulit para itigil) |
 | `Super + Print Screen` | Tagapili ng kulay |
-| `Super + Ctrl + Print Screen` | Pagkuha ng text papunta sa clipboard |
+| `Super + Ctrl + Print Screen` | Pag-extract ng teksto papunta sa clipboard |
 | `Super + Alt + [` | Paliitin ang overlay ng webcam habang nagre-record |
 | `Super + Alt + ]` | Palakihin ang overlay ng webcam habang nagre-record |
 | `Alt + Shift + L` | Kopyahin ang kasalukuyang URL mula sa webapp o browser |
 | `Alt + Shift + D` | I-download ang video sa kasalukuyang page papunta sa `~/Videos` |
-| `Alt + Space` | Simulan at ihinto ang dictation (kailangan ang _Setup > Defaults > Dictation_) |
-| `Right Alt` | Hawakan para mag-dictate (kailangan ang _Setup > Defaults > Dictation_) |
+| `Alt + Space` | Simulan/itil ang dictation (kailangan ng _Setup > Defaults > Dictation_) |
+| `Right Alt` | Pindutin nang matagal para mag-dictate (kailangan ng _Setup > Defaults > Dictation_) |
 
-Sa mga screenrecording, tatanungin ka muna ng hotkey kung anong audio ang gusto mo, pagkatapos ay magsisimulang mag-record. Pindutin ito ulit para ihinto. Tingnan ang [mga screenshot at recording](14-screenshots-recording.md) para sa mga detalye.
+Sa mga screenrecording, itatanong muna ng hotkey kung aling audio ang gusto mo, pagkatapos ay magsisimula ang recording. Pindutin ito ulit para itigil. Tingnan ang [mga screenshot at recording](14-screenshots-recording.md) para sa mga detalye.
 
-Maa-access din ang lahat ng opsyon sa capture sa ilalim ng _Trigger > Capture_ sa menu ng Omarchy (`Super + Space`).
+Maa-access din ang lahat ng opsiyon sa capture sa ilalim ng _Trigger > Capture_ sa menu ng Omarchy (`Super + Space`).
 
 ## Mga notification
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Gawan ng aksyon ang pinakabagong notification: buksan ito o pindutin ang nag-iisa nitong button, pumili mula sa mga pagpipilian nito, o i-dismiss ito kapag wala nito  |
+| `Super + ,` | Gawan ng aksyon ang pinakabagong notification: buksan ito o pindutin ang iisang button nito, pumili mula sa mga pagpipilian nito, o i-dismiss ito kapag wala itong anuman  |
 | `Super + Shift + ,` | I-dismiss ang lahat ng notification |
 | `Super + Ctrl + ,` | Kontrolin ang mga notification gamit ang keyboard  |
 | `Super + Alt + ,` | I-dismiss ang pinakabagong notification  |
-| `Super + Shift + Alt + ,` | Buksan ang history ng notification  |
-| `Super + Ctrl + Alt + ,` | I-toggle ang pagtatahimik ng mga notification  |
+| `Super + Shift + Alt + ,` | Buksan ang kasaysayan ng mga notification  |
+| `Super + Ctrl + Alt + ,` | I-toggle ang pagtahimik ng mga notification  |
 
 ## Estilo
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + T` | Pumili ng bagong theme (din ang `Super + Ctrl + Shift + Space`) |
-| `Super + Ctrl + W` | Pumili ng background ng theme (din ang `Super + Ctrl + Space`) |
+| `Super + Ctrl + T` | Pumili ng bagong theme (din `Super + Ctrl + Shift + Space`) |
+| `Super + Ctrl + W` | Pumili ng background ng theme (din `Super + Ctrl + Space`) |
 | `Super + Backspace` | I-toggle ang transparency sa isang window |
-| `Super + Ctrl + Backspace` | I-toggle ang parisukat na aspect ng iisang window |
+| `Super + Ctrl + Backspace` | I-toggle ang square aspect ng iisang window |
 
 Magdagdag ng sarili mong mga background image gamit ang _Install > Style > Background_ sa menu ng Omarchy.
 
-Maa-access din ang lahat ng opsyon sa estilo sa ilalim ng _Appearance_ sa menu ng Omarchy (`Super + Space`).
+Maa-access din ang lahat ng opsiyon sa estilo sa ilalim ng _Appearance_ sa menu ng Omarchy (`Super + Space`).
 
 ## Mga toggle
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + I` | I-toggle ang pag-lock kapag idle |
-| `Super + Ctrl + Delete` | I-toggle ang pag-on at pag-off ng display ng laptop |
-| `Super + Ctrl + Alt + Delete` | I-toggle ang pag-mirror ng display ng laptop |
+| `Super + Ctrl + Delete` | I-toggle ang on/off ng display ng laptop |
+| `Super + Ctrl + Alt + Delete` | I-toggle ang mirroring ng display ng laptop |
 | `Super + Shift + Space` | I-toggle ang top bar  |
 | `Shift + Play` | Lumipat sa susunod na media source |
 | `Super + Shift + Backspace` | I-toggle ang mga gap ng window |
@@ -288,15 +289,15 @@ Maa-access din ang lahat ng opsyon sa estilo sa ilalim ng _Appearance_ sa menu n
 
 ## Mga paalala
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + R` | Magtakda ng paalala  |
 | `Super + Ctrl + Alt + R` | Tingnan ang lahat ng paalala  |
-| `Super + Ctrl + Shift + R` | Burahin ang lahat ng paalala  |
+| `Super + Ctrl + Shift + R` | I-clear ang lahat ng paalala  |
 
 ## Mga abiso
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + Alt + T` | Ipakita ang oras bilang notification  |
 | `Super + Ctrl + Alt + B` | Ipakita ang baterya bilang notification  |
@@ -304,49 +305,49 @@ Maa-access din ang lahat ng opsyon sa estilo sa ilalim ng _Appearance_ sa menu n
 
 ## Tmux
 
-Nagsisimula ang karamihan sa mga hotkey ng Tmux sa prefix key: pindutin ito, bitawan, pagkatapos ay pindutin ang susunod na key. Ang prefix ay `Ctrl + Space` (gumagana din ang `Ctrl + B`). Maaari mong baguhin ang mga hotkey na ito sa `~/.config/tmux/tmux.conf`. Tingnan ang [terminal](25-terminal.md#tmux) para sa kung ano ang Tmux.
+Nagsisimula ang karamihan sa mga hotkey ng Tmux sa prefix key: pindutin ito, bitawan, pagkatapos ay pindutin ang susunod na key. Ang prefix ay `Ctrl + Space` (gumagana rin ang `Ctrl + B`). Maaari mong baguhin ang mga hotkey na ito sa `~/.config/tmux/tmux.conf`. Tingnan ang [terminal](25-terminal.md#tmux) kung ano ang Tmux.
 
 ### Mga pane
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Prefix + v` | Hatiin ang pane sa tabi (patayo) |
 | `Prefix + h` | Hatiin ang pane sa ibaba (pahalang) |
-| `Prefix + x` | Patayin ang pane |
+| `Prefix + x` | I-kill ang pane |
 | `Prefix + z` | I-toggle ang zoom ng pane (fullscreen) |
 | `Alt + Return` | Hatiin ang pane sa ibaba (walang prefix) |
 | `Alt + Shift + Return` | Hatiin ang pane sa tabi (walang prefix) |
-| `Alt + Escape` | Patayin ang pane (walang prefix) |
-| `Ctrl + Alt + Arrows` | Lumipat sa mga pane |
+| `Alt + Escape` | I-kill ang pane (walang prefix) |
+| `Ctrl + Alt + Arrows` | Lumipat sa pagitan ng mga pane |
 | `Ctrl + Alt + Shift + Arrows` | Baguhin ang laki ng mga pane |
 
 ### Mga window
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Prefix + c` | Bagong window |
-| `Prefix + k` | Patayin ang window |
+| `Prefix + k` | I-kill ang window |
 | `Prefix + r` | Palitan ang pangalan ng window |
 | `Alt + 1-9` | Pumunta sa partikular na window |
-| `Alt + Arrow Left/Right` | Lumipat sa mga window |
-| `Alt + Shift + Arrow Left/Right` | Ilipat ang window pakaliwa at pakanan |
+| `Alt + Arrow Left/Right` | Lumipat sa pagitan ng mga window |
+| `Alt + Shift + Arrow Left/Right` | Ilipat ang window pakaliwa/pakanan |
 
 ### Mga session
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Prefix + C` | Bagong session |
-| `Prefix + K` | Patayin ang session |
+| `Prefix + K` | I-kill ang session |
 | `Prefix + R` | Palitan ang pangalan ng session |
 | `Prefix + N` | Susunod na session |
 | `Prefix + P` | Nakaraang session |
-| `Alt + Arrow Up/Down` | Lumipat sa mga session |
+| `Alt + Arrow Up/Down` | Lumipat sa pagitan ng mga session |
 | `Prefix + s` | Ilista ang mga session |
 | `Prefix + d` | Mag-detach mula sa session |
 
-### Copy mode (istilong vi)
+### Copy mode (estilong vi)
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Prefix + [` | Pumasok sa copy mode |
 | `v` | Simulan ang pagpili (sa copy mode) |
@@ -354,7 +355,7 @@ Nagsisimula ang karamihan sa mga hotkey ng Tmux sa prefix key: pindutin ito, bit
 
 ### Pangkalahatan
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Prefix + q` | I-reload ang config |
 | `Prefix + ?` | Ipakita ang mga hotkey ng Tmux |
@@ -362,79 +363,79 @@ Nagsisimula ang karamihan sa mga hotkey ng Tmux sa prefix key: pindutin ito, bit
 
 ### Mga function ng layout ng Tmux
 
-Dapat patakbuhin ang mga function na ito sa loob ng isang session ng Tmux. Tingnan ang [mga function ng layout ng Tmux](25-terminal.md#tmux-layout-functions) para sa hitsura ng bawat isa.
+Dapat patakbuhin ang mga function na ito sa loob ng isang session ng Tmux. Tingnan ang [Mga function ng layout ng Tmux](25-terminal.md#tmux-layout-functions) para makita kung ano ang hitsura ng bawat isa.
 
-| Command | Function |
+| Command | Gamit |
 | ------- | -------- |
 | `tdl <ai> [<second_ai>]` | Gumawa ng dev layout na may editor, AI, at terminal |
-| `tdlm <ai> [<second_ai>]` | Gumawa ng dev layout sa bawat subdirectory |
+| `tdlm <ai> [<second_ai>]` | Gumawa ng dev layout bawat subdirectory |
 | `tds` | Gumawa ng dev square na may editor, diff watcher, terminal, at opencode |
 | `tsl <count> <command>` | Gumawa ng multi-pane swarm layout |
 
 ## Ghostty Terminal
 
-Ang Ghostty ay isa sa mga [terminal](25-terminal.md) na maaari mong i-install gamit ang _Install > Terminal_ sa menu ng Omarchy.
+Isa ang Ghostty sa mga [terminal](25-terminal.md) na maaari mong i-install gamit ang _Install > Terminal_ sa menu ng Omarchy.
 
-| Hotkey                  | Function              |
+| Hotkey                  | Gamit              |
 | ----------------------- | --------------------- |
 | `Ctrl + Shift + E` | Bagong split sa ibaba |
 | `Ctrl + Shift + O` | Bagong split sa tabi |
-| `Ctrl + Alt + Arrows` | Lumipat sa mga split |
+| `Ctrl + Alt + Arrows` | Lumipat sa pagitan ng mga split |
 | `Super + Ctrl + Shift + Arrows` | Baguhin ang laki ng split nang 10 linya |
 | `Super + Ctrl + Shift + Alt + Arrows` | Baguhin ang laki ng split nang 100 linya |
 | `Ctrl + Shift + T` | Bagong tab  |
-| `Ctrl + Shift + Arrows` | Lumipat sa mga tab |
+| `Ctrl + Shift + Arrows` | Lumipat sa pagitan ng mga tab |
 | `Alt + Numbers` | Pumunta sa partikular na tab |
-| `Shift + Pg Up/Down` | Mag-scroll sa history |
+| `Shift + Pg Up/Down` | I-scroll ang kasaysayan |
 | `Ctrl + Left mouse` | Buksan ang link sa browser |
 
-## File Manager
+## Tagapamahala ng file
 
-| Hotkey              | Function                       |
+| Hotkey              | Gamit                       |
 | ------------------- | ------------------------------ |
 | `Ctrl + L`            | Pumunta sa path                     |
-| `Space`               | I-preview ang file (ang mga arrow ang nag-navigate) |
-| `Alt + Up`       | Pumunta pataas sa parent folder        |
+| `Space`               | I-preview ang file (nagna-navigate ang mga arrow) |
+| `Alt + Up`       | Umakyat sa parent folder        |
 
 ## Neovim (w/ lazyvim)
 
 ### Pag-navigate
 
-| Hotkey                   | Function                        |
+| Hotkey                   | Gamit                        |
 | ------------------------ | ------------------------------- |
-| `Space`                    | Ipakita ang mga opsyon ng command            |
+| `Space`                    | Ipakita ang mga opsiyon ng command            |
 | `Space Space`              | Buksan ang file sa pamamagitan ng fuzzy search      |
 | `Space E`                  | I-toggle ang sidebar                  |
 | `Space G G`                | Ipakita ang mga kontrol ng git               |
 | `Space S G`                | Hanapin ang nilalaman ng file             |
 | `Ctrl + W W`               | Tumalon sa pagitan ng sidebar at editor |
 | `Ctrl + Left/right arrow`  | Baguhin ang laki ng sidebar          |
-| `Shift + H`                      | Pumunta sa kaliwang file tab             |
-| `Shift + L`                      | Pumunta sa kanang file tab            |
-| `Space B D`                | Isara ang file tab                  |
+| `Shift + H`                      | Pumunta sa kaliwang tab ng file             |
+| `Shift + L`                      | Pumunta sa kanang tab ng file            |
+| `Space B D`                | Isara ang tab ng file                  |
 
 ### Habang nasa sidebar
 
-| Hotkey                   | Function                        |
+| Hotkey                   | Gamit                        |
 | ------------------------ | ------------------------------- |
 | `A`                        | Magdagdag ng bagong file sa parent dir      |
 | `Shift + A`                | Magdagdag ng bagong subdir sa parent dir    |
-| `D`                        | Burahin ang naka-highlight na file at dir     |
-| `M`                        | Ilipat ang naka-highlight na file at dir       |
-| `R`                        | Palitan ang pangalan ng naka-highlight na file at dir     |
+| `D`                        | Burahin ang naka-highlight na file/dir     |
+| `M`                        | Ilipat ang naka-highlight na file/dir       |
+| `R`                        | Palitan ang pangalan ng naka-highlight na file/dir     |
 | `?`                        | Ipakita ang tulong para sa lahat ng command      |
 
 [Tingnan ang lahat ng hotkey ng Neovim na naka-configure ng LazyVim](https://www.lazyvim.org/keymaps).
 
-## Mabilisang Emoji
+## Mga mabilisang emoji
 
-Maaari mong gamitin ang `Super + Ctrl + E` para ipakita ang kumpletong tagapili ng emoji na nagta-type ng pinili mo diretso sa app na ginagamit mo, o maaari mong gamitin ang mga mabilisang opsyon sa pag-access na ito. Pindutin ang `Shift + CapsLock`, bitawan, pagkatapos ay i-type ang dalawang key na kasunod.
+Maaari mong gamitin ang `Super + Ctrl + E` para ipakita ang kompletong emoji picker na nagta-type ng pinili mo diretso sa app na ginagamit mo, o maaari mong gamitin ang mga opsiyong ito para sa mabilisang access. Pindutin ang `Shift + CapsLock`, bitawan, pagkatapos ay i-type ang dalawang key na kasunod.
 
-| Hotkey       | EM | Pahiwatig       |
+| Hotkey       | EM | Palatandaan       |
 | ------------ | -- | ---------- |
 | `Shift + CapsLock M S` | 😄 | ngiti      |
 | `Shift + CapsLock M C` | 😂 | iyak        |
-| `Shift + CapsLock M L` | 😍 | pagmamahal       |
+| `Shift + CapsLock M L` | 😍 | pag-ibig       |
 | `Shift + CapsLock M V` | ✌️ | tagumpay    |
 | `Shift + CapsLock M H` | ❤️ | puso      |
 | `Shift + CapsLock M Y` | 👍 | oo        |
@@ -443,10 +444,10 @@ Maaari mong gamitin ang `Super + Ctrl + E` para ipakita ang kumpletong tagapili 
 | `Shift + CapsLock M W` | 🤞 | hiling       |
 | `Shift + CapsLock M R` | 🤘 | rock       |
 | `Shift + CapsLock M K` | 😘 | halik       |
-| `Shift + CapsLock M E` | 🙄 | irap    |
+| `Shift + CapsLock M E` | 🙄 | eyeroll    |
 | `Shift + CapsLock M I` | 😉 | kindat       |
 | `Shift + CapsLock M P` | 🙏 | dasal |
-| `Shift + CapsLock M D` | 🤤 | naglalaway      |
+| `Shift + CapsLock M D` | 🤤 | drool      |
 | `Shift + CapsLock M M` | 💰 | pera      |
 | `Shift + CapsLock M X` | 🎉 | xellebrate |
 | `Shift + CapsLock M 1` | 💯 | 100%       |
@@ -456,12 +457,12 @@ Maaari mong gamitin ang `Super + Ctrl + E` para ipakita ang kumpletong tagapili 
 | `Shift + CapsLock M A` |💪 | braso |
 | `Shift + CapsLock M B` |🤯 | sumasabog |
 
-## Mabilisang Completion
+## Mga mabilisang completion
 
 | Hotkey       | Completion       |
 | ------------ |  ---------- |
 | `Shift + CapsLock Space Space` | — (mdash)   |
-| `Shift + CapsLock Space N` | Ang iyong pangalan (gaya ng inilagay sa setup)  |
-| `Shift + CapsLock Space E` | Ang iyong email (gaya ng inilagay sa setup)  |
+| `Shift + CapsLock Space N` | Ang pangalan mo (gaya ng inilagay sa setup)  |
+| `Shift + CapsLock Space E` | Ang email mo (gaya ng inilagay sa setup)  |
 
-Maaari kang magdagdag pa ng sarili mo sa pamamagitan ng pag-edit sa `~/.XCompose`, pagkatapos ay pagpapatakbo ng `omarchy restart xcompose` sa terminal para makuha ang mga pagbabago.
+Maaari kang magdagdag ng sarili mo pang iba sa pamamagitan ng pag-edit sa `~/.XCompose`, pagkatapos ay patakbuhin ang `omarchy restart xcompose` sa terminal para makuha ang mga pagbabago.

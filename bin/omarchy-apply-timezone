@@ -1,0 +1,9 @@
+#!/bin/bash
+
+# omarchy:summary=Set the system time zone and refresh the Wi-Fi country
+# omarchy:args=<timezone>
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+(( $# == 1 )) || exit 1
+/usr/bin/timedatectl set-timezone -- "$1" && /usr/bin/omarchy-apply-wifi-country

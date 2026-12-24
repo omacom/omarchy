@@ -105,6 +105,81 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$qu
 [[ ! -s $queue_file ]] || fail "queue file must be empty after flush"
 pass "pkg-add batches deferred packages into a single pacman transaction"
 
+policy="$ROOT/default/polkit/org.omarchy.pkg-add-curated.policy"
+# The command derives an action's id from the package it installs.
+while IFS=$'\t' read -r id package; do
+  [[ $id == "org.omarchy.pkg-add-curated.${package//-/_}" ]] ||
+    fail "curated action ids are the package name with underscores" "$id for $package"
+done < <(sed -n -e 's|.*<action id="\(.*\)">.*|\1|p' -e 's|.*exec.argv1">\(.*\)</annotate>.*|\1|p' "$policy" | paste - -)
+pass "curated action ids are the package name with underscores"
+
+test_curated_package_routes() (
+  if (( EUID == 0 )); then
+    skip "curated package authorization requires an unprivileged caller"
+    return
+  fi
+
+  test_tmp="$test_tmp/curated"
+  mkdir -p "$test_tmp/bin"
+
+  # Keep the copied helper away from the system policy and package manager.
+  command="$test_tmp/omarchy-pkg-add-curated"
+  sed -e 's|^policy=.*|policy=$CURATED_POLICY|' \
+    -e 's|-x /usr/bin/omarchy-pkg-add-curated|-x $CURATED_HELPER|' \
+    -e 's|/usr/bin/pacman|"$TEST_TMP/bin/pacman"|g' \
+    "$ROOT/bin/omarchy-pkg-add-curated" >"$command"
+  printf '#!/bin/bash\nexit 99\n' >"$test_tmp/bin/pacman"
+  chmod +x "$command"
+
+  for tool in sudo pkexec; do
+    printf '#!/bin/bash\necho "%s $*" >>"$TEST_TMP/log"\n[[ ! -e $TEST_TMP/refused ]] || exit 1\ntouch "$TEST_TMP/installed"\n' "$tool" >"$test_tmp/bin/$tool"
+  done
+  printf '#!/bin/bash\n[[ -e $TEST_TMP/installed ]]\n' >"$test_tmp/bin/omarchy-pkg-present"
+  # pkcheck answers 2 when the session would have to authenticate.
+  printf '#!/bin/bash\necho "$2" >"$TEST_TMP/action"\n[[ -e $TEST_TMP/local ]] || exit 2\n' >"$test_tmp/bin/pkcheck"
+  chmod +x "$test_tmp/bin"/*
+
+  export TEST_TMP="$test_tmp" PATH="$test_tmp/bin:$PATH"
+  export CURATED_POLICY="$policy" CURATED_HELPER="$command"
+
+  in_terminal() {
+    rm -f "$test_tmp"/{log,installed}
+    script -qec 'exec "$CURATED_HELPER" claude-code' /dev/null </dev/null >/dev/null
+  }
+
+  without_terminal() {
+    rm -f "$test_tmp"/{log,installed}
+    "$command" claude-code </dev/null
+  }
+
+  in_terminal || fail "a curated app installs in a terminal that has to authenticate"
+  [[ $(<"$test_tmp/log") == "sudo /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "a terminal that has to authenticate, as over SSH, gets sudo" "$(<"$test_tmp/log")"
+  [[ $(<"$test_tmp/action") == "org.omarchy.pkg-add-curated.claude_code" ]] ||
+    fail "polkit is asked about the package's own action" "$(<"$test_tmp/action")"
+  pass "a terminal that has to authenticate, as over SSH, gets sudo"
+
+  touch "$test_tmp/refused"
+  if in_terminal; then
+    fail "a refused sudo fails the install"
+  fi
+  rm "$test_tmp/refused"
+  pass "a refused sudo fails the install"
+
+  without_terminal || fail "a curated app installs without a terminal"
+  [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "without a terminal pkexec asks in its dialog" "$(<"$test_tmp/log")"
+  pass "without a terminal pkexec asks in its dialog"
+
+  touch "$test_tmp/local"
+  in_terminal || fail "a curated app installs in the machine's own terminal"
+  [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "the machine's own terminal installs through pkexec, without a password" "$(<"$test_tmp/log")"
+  pass "the machine's own terminal installs through pkexec, without a password"
+)
+
+test_curated_package_routes
+
 # Failed pacman transactions must leave the queue intact instead of truncating it.
 cat >"$add_bin/pacman" <<'EOF'
 #!/bin/bash

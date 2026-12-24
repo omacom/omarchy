@@ -1,40 +1,40 @@
 # Kısayol Tuşları
 
-Bu, Omarchy'nin ayarladığı her kısayol tuşu için başvuru kaynağıdır. Ezberlemenize gerek yok: `Super + K` tüm ana kısayol tuşlarını ekranda gösterir (`Super + Alt + K` Tmux kısayolları için ve `Super + Ctrl + K` Herdr kısayolları için). Yeni başlıyorsanız önce [pencereler ve çalışma alanları](08-navigation.md) bölümünü okuyun.
+Bu, Omarchy'nin ayarladığı her kısayol tuşu için başvuru kaynağıdır. Ezberlemeniz gerekmiyor: `Super + K` tüm ana kısayol tuşlarını ekranda gösterir (`Super + Alt + K` Tmux kısayolları için ve `Super + Ctrl + K` Herdr kısayolları için). Yeni başlıyorsanız, önce [pencereler ve çalışma alanları](08-navigation.md) bölümünü okuyun.
 
-Super, PC klavyesindeki Windows tuşu ve Mac klavyesindeki Command tuşudur.
+Super, PC klavyesindeki Windows tuşu, Mac klavyesindeki Command tuşudur.
 
 ## Kısayol tuşları nasıl düzenlenir
 
-Her kısayol tuşu, değiştiricileri tarafından belirlenen bir düzlemde yer alır ve her düzlemin tek bir işi vardır. Kısayol tuşlarının birbirine karışmasını engelleyen budur ve bu sayede genellikle bir şeyin nerede olduğunu tahmin edebilirsiniz.
+Her kısayol tuşu, değiştiricileri tarafından belirlenen bir düzlemde yer alır ve her düzlemin tek bir işi vardır. Kısayol tuşlarının birbirine karışmasını engelleyen de budur ve bu sayede genellikle bir şeyin nerede olduğunu tahmin edebilirsiniz.
 
 | Düzlem | Orada ne var | Örnekler |
 | --- | --- | --- |
 | `Super + key` | Sistem: pencereler, çalışma alanları, düzenler ve temel menüler | `Super + Space` Omarchy menüsü, `Super + W` pencereyi kapat, `Super + F` tam ekran |
 | `Super + Shift + key` | Uygulamalar | `Super + Shift + B` tarayıcı, `Super + Shift + E` e-posta, `Super + Shift + N` düzenleyici |
 | `Super + Ctrl + key` | Paneller ve sistem menüleri | `Super + Ctrl + A` ses, `Super + Ctrl + N` ağ, `Super + Ctrl + C` yakalama menüsü |
-| `Super + Ctrl + Alt + key` | Hızlı eylemler ve uyarılar | `Super + Ctrl + Alt + T` saati göster, `Super + Ctrl + Alt + B` pil, `Super + Ctrl + Alt + C` ekran görüntüsü |
+| `Super + Ctrl + Alt + key` | Hızlı eylemler ve bildirimler | `Super + Ctrl + Alt + T` saati göster, `Super + Ctrl + Alt + B` pil, `Super + Ctrl + Alt + C` ekran görüntüsü |
 
-Bir kısayol tuşuna `Alt` eklemek size aynı şeyin bir varyantını verir, asla ilgisiz bir şey vermez:
+Bir kısayol tuşuna `Alt` eklemek size aynı şeyin bir varyantını verir, asla alakasız bir şeyi vermez:
 
-- `Super + Shift + B` tarayıcıyı açar; `Super + Shift + Alt + B` gizli pencere açar
-- `Super + Shift + E` e-postayı açar; `Super + Shift + Alt + E` yeni bir tane başlatır
+- `Super + Shift + B` tarayıcıyı açar; `Super + Shift + Alt + B` gizli bir pencere açar
+- `Super + Shift + E` e-postayı açar; `Super + Shift + Alt + E` yeni bir e-posta başlatır
 - `Super + F` tam ekrana geçer; `Super + Alt + F` tam genişliğe geçer
 - `Super + Ctrl + C` yakalama menüsünü açar; `Super + Ctrl + Alt + C` menüyü atlar ve ekran görüntüsü alır
 
-Kısayol tuşu eklerken:
+Bir kısayol tuşu eklerken:
 
-1. Düzlemi yaptığı işe göre seçin, sonra tuşu seçin.
+1. Ne yaptığına göre düzlemi seçin, sonra tuşu seçin.
 2. Yer açmak için mevcut bir kısayol tuşunu taşımayın. Doğru düzlemde boş bir tuş bulun.
-3. `Alt` tuşunu yalnızca Alt olmadan aynı kısayolun bir varyantı için kullanın.
+3. `Alt` tuşunu yalnızca onsuz hâlinin bir varyantı için kullanın.
 
-Birkaç kısayol tuşu kullanışlı olduğu için bu kuralları bozar. Ok veya `Tab` ile `Shift` bir uygulama açmak yerine taşır veya yönü tersine çevirir ve `Print`, medya tuşları, `Alt + Tab` ve `Ctrl + Alt + Del` her yerde olduğu gibi çalışır. Bunlar istisnadır, kopyalanacak kalıplar değildir.
+Birkaç kısayol tuşu kullanışlı oldukları için bu kuralları çiğner. Bir ok tuşu veya `Tab` ile birlikte `Shift` bir uygulama açmak yerine taşır veya yönü tersine çevirir ve `Print`, medya tuşları, `Alt + Tab` ve `Ctrl + Alt + Del` her yerde olduğu gibi çalışır. Bunlar istisnadır, kopyalanacak kalıplar değildir.
 
 Varsayılan bir ayar size uymuyorsa (örneğin Windows'taki gibi ekran görüntüleri için `Super + Shift + S` istiyorsanız), Omarchy menüsünde _Setup > Keyboard > Keybindings_ altında yeniden atayın.
 
 ## Gezinme
 
-Bunların adım adım anlatımı için bkz. [pencereler ve çalışma alanları](08-navigation.md).
+Bunların anlatımı için bkz. [pencereler ve çalışma alanları](08-navigation.md).
 
 ### Menüler ve yardım
 
@@ -42,7 +42,7 @@ Bunların adım adım anlatımı için bkz. [pencereler ve çalışma alanları]
 | --- | --- |
 | `Super + Space` | Omarchy menüsü (uygulamalar ve diğer her şey) |
 | `Super + Alt + Space` | Uygulamalar ızgarası |
-| `Super + D` | Ajan diyaloğunu başlat veya durdur (bitirmek için "stop" deyin) |
+| `Super + D` | Omavoice ile konuşmayı başlat veya durdur (bitirmek için "stop" de) |
 | `Super + Escape` | Sistem menüsü (askıya al, yeniden başlat vb.) |
 | `Super + Ctrl + L` | Bilgisayarı kilitle |
 | `Super + K` | Tüm kısayol tuşlarını göster |
@@ -58,18 +58,18 @@ Bunların adım adım anlatımı için bkz. [pencereler ve çalışma alanları]
 | `Super + W` or `Super + Q` | Pencereyi kapat |
 | `Ctrl + Alt + Del` | Tüm pencereleri kapat |
 | `Super + M` | Pencereyi dock'a küçült |
-| `Super + T` | Pencereyi döşeme/yüzer arasında değiştir |
+| `Super + T` | Pencereyi döşeme/yüzen arasında değiştir |
 | `Super + J` | Pencere konumunu değiştir (yatay/dikey) |
-| `Super + O` | Pencereyi sticky'n'floating olarak açmayı aç/kapat |
+| `Super + O` | Pencereyi yapışkan ve yüzen hâle getirmeyi değiştir |
 | `Super + F` | Tam ekrana geç |
 | `Super + Alt + F` | Tam genişliğe geç |
 | `Super + Ctrl + F` | Pencere içinde tam ekrana geç |
 | `Super + Arrow` | Odağı ok yönündeki pencereye taşı, ekran kenarında o taraftaki monitöre geçerek |
-| `Super + Shift + Arrow` | Pencereyi ok yönündeki başka bir pencereyle değiştir, o taraftaki monitördeki pencere dahil |
+| `Super + Shift + Arrow` | Pencereyi ok yönündeki başka bir pencereyle takas et, o taraftaki monitördeki pencere dahil |
 | `Super + Left Mouse` | Pencereyi sürükle |
 | `Super + Right Mouse` | Pencereyi yeniden boyutlandır |
-| `Alt + Tab` | Etkin çalışma alanındaki pencereler arasında ileri doğru geçiş yap |
-| `Alt + Shift + Tab` | Etkin çalışma alanındaki pencereler arasında geri doğru geçiş yap |
+| `Alt + Tab` | Etkin çalışma alanındaki pencereler arasında ileriye doğru geçiş yap |
+| `Alt + Shift + Tab` | Etkin çalışma alanındaki pencereler arasında geriye doğru geçiş yap |
 
 ### Düzenler
 
@@ -85,16 +85,17 @@ Bunların adım adım anlatımı için bkz. [pencereler ve çalışma alanları]
 | `Super + 1…9/0` | Odaklanılan monitörde belirli çalışma alanına atla (0, 10'dur) |
 | `Super + Tab` | Odaklanılan monitörde sonraki çalışma alanına atla |
 | `Super + Shift + Tab` | Odaklanılan monitörde önceki çalışma alanına atla |
-| `Super + Ctrl + Tab` | Odaklanılan monitörde eski çalışma alanına atla |
+| `Super + Ctrl + Tab` | Odaklanılan monitörde daha önce kullanılan çalışma alanına atla |
 | `Super + Shift + 1…9/0` | Pencereyi odaklanılan monitördeki çalışma alanına taşı |
-| `Super + Shift + Alt + 1…9/0` | Pencereyi odaklanılan monitördeki çalışma alanına taşı, peşinden gitmeden |
+| `Super + Shift + Alt + 1…9/0` | Pencereyi odaklanılan monitördeki çalışma alanına, peşinden gitmeden taşı |
 | `Super + Scroll Wheel` | Odaklanılan monitörde çalışma alanları arasında kaydır |
 | `Super + S` | Tam scratchpad'i aç/kapat |
 | `Super + Alt + S` | Pencereyi tam scratchpad'e taşı |
+| `Super + U` | Ajan çalışma alanını göster veya gizle, ajanların yolunuza çıkmadan çalıştığı yer |
 | `Super + the key above Tab` (ABD düzenlerinde grave) | Quake konsolunu aç/kapat |
 | `Super + Shift + the key above Tab` (ABD düzenlerinde grave) | Pencereyi Quake konsoluna taşı |
 
-Dokunmatik yüzeyde, üç ve dört parmakla kaydırma hareketleri çalışma alanlarını değiştirir, pencereleri taşır ve menü ile Quake konsolunu açar; hareketler için bkz. [klavye, fare ve dokunmatik yüzey](35-keyboard-mouse-trackpad.md).
+Dokunmatik yüzeyde, üç ve dört parmakla kaydırma hareketleri çalışma alanlarını değiştirir, pencereleri taşır ve menüyü ve Quake konsolunu açar; hareketler için bkz. [klavye, fare ve dokunmatik yüzey](35-keyboard-mouse-trackpad.md).
 
 ### Monitörler ve yakınlaştırma
 
@@ -102,27 +103,27 @@ Dokunmatik yüzeyde, üç ve dört parmakla kaydırma hareketleri çalışma ala
 | --- | --- |
 | `Super + Shift + Ctrl + Arrows` | Pencereyi o yöndeki monitöre taşı |
 | `Super + Shift + Alt + Arrows` | Çalışma alanını o yöndeki monitöre taşı |
-| `Ctrl + Alt + Tab`| Monitörler arasında odağı ileri doğru değiştir |
-| `Ctrl + Alt + Shift + Tab`| Monitörler arasında odağı geri doğru değiştir |
-| `Super + /` | Monitör ölçeklendirme seçeneklerinde ileri adım at |
-| `Super + Alt + /` | Monitör ölçeklendirme seçeneklerinde geri adım at |
-| `Super + Ctrl + Z` | Ekrana yakınlaştır (daha fazla yakınlaştırmak için tekrarlayın) |
-| `Super + Ctrl + Alt + Z` | Ekrandan tamamen uzaklaştır |
+| `Ctrl + Alt + Tab`| Monitörler arasında odağı ileriye doğru dolaştır |
+| `Ctrl + Alt + Shift + Tab`| Monitörler arasında odağı geriye doğru dolaştır |
+| `Super + /` | Monitör ölçeklendirme seçeneklerinde ileriye doğru adım at |
+| `Super + Alt + /` | Monitör ölçeklendirme seçeneklerinde geriye doğru adım at |
+| `Super + Ctrl + Z` | Ekrana yakınlaş (daha fazla yakınlaşmak için tekrarla) |
+| `Super + Ctrl + Alt + Z` | Ekrandan tamamen uzaklaş |
 
 ### Pencereleri yeniden boyutlandırma
 
 | Kısayol Tuşu | İşlev |
 | --- | --- |
 | `Super + Minus` | Pencereyi sola genişlet |
-| `Super + Equal` | Pencereyi soldan küçült |
+| `Super + Equal` | Pencereyi sola küçült |
 | `Super + Shift + Minus` | Pencereyi yukarı küçült |
 | `Super + Shift + Equal` | Pencereyi aşağı genişlet |
-| `Super + Alt + Minus/Equal` | Aynı boyutlandırma daha küçük adımlarla |
-| `Super + Ctrl + Minus/Equal` | Aynı boyutlandırma daha büyük adımlarla |
+| `Super + Alt + Minus/Equal` | Aynı yeniden boyutlandırma, daha küçük adımlarla |
+| `Super + Ctrl + Minus/Equal` | Aynı yeniden boyutlandırma, daha büyük adımlarla |
 | `Super + Alt + Home` | Pencere genişliğini kaydet |
 | `Super + Home` | Kaydedilen pencere genişliğini geri yükle |
 
-Boyutlandırma, 0'ın sağındaki iki tuşu kullanır, klavyeniz üzerlerine ne yazarsa yazsın: ABD klavyelerinde `-` ve `=`, Danca ve İsveççe klavyelerde `+` ve `´`, Norveççe klavyelerde `+` ve `\`, Almanca klavyelerde `ß` ve `´`, İspanyolca klavyelerde `'` ve `¡` ve Japonca (JIS) klavyelerde `-` ve `^`. `Super + K` bunları klavyenizin yazdığı şekilde listeler. JIS'te `Super + ^`, `Super + Equal` demektir, oysa `Super + Shift + -` (`=` yazar) `Super + Shift + Minus` demektir. Monitör ölçeklendirme ve parola yöneticisi `/` kullanır; çoğu Avrupa düzeni gibi `/` karakterini yalnızca Shift ile yazan düzenlerde, bunun yerine sağ Shift'in solundaki tuş kullanılır (Danca ve Almanca'da `-`).
+Yeniden boyutlandırma, 0'ın sağındaki iki tuşu kullanır, klavyeniz üzerlerine ne basmış olursa olsun: ABD klavyelerinde `-` ve `=`, Danimarka ve İsveç klavyelerinde `+` ve `´`, Norveç klavyelerinde `+` ve `\`, Alman klavyelerinde `ß` ve `´`, İspanyol klavyelerinde `'` ve `¡` ve Japon (JIS) klavyelerinde `-` ve `^`. `Super + K` bunları klavyenizin bastığı gibi listeler. JIS'te `Super + ^`, `Super + Equal` demektir, `Super + Shift + -` (ki `=` yazar) ise `Super + Shift + Minus` demektir. Monitör ölçeklendirme ve parola yöneticisi `/` kullanır; çoğu Avrupa düzeni gibi `/` karakterini yalnızca Shift ile yazan düzenlerde, bunun yerine sağ Shift'in solundaki tuşu kullanırlar (Danimarka ve Alman klavyelerinde `-`).
 
 ### Pencere grupları
 
@@ -130,51 +131,51 @@ Boyutlandırma, 0'ın sağındaki iki tuşu kullanır, klavyeniz üzerlerine ne 
 | --- | --- |
 | `Super + G` | Pencere gruplandırmayı aç/kapat |
 | `Super + Alt + G` | Pencereyi gruplandırmanın dışına taşı |
-| `Super + Alt + Tab` | Grup içindeki pencereler arasında geçiş yap |
-| `Super + Alt + Shift + Tab` | Grup içindeki pencereler arasında geri doğru geçiş yap |
-| `Super + Alt + Scroll Wheel` | Grup içindeki pencereler arasında geçiş yap |
-| `Super + Alt + 1/2/3/4/5` | Grup içinde belirli pencereye atla |
-| `Super + Alt + Arrow` | Pencereyi ok yönünde gruplandırmaya taşı, o taraftaki monitördeki pencere dahil |
-| `Super + Ctrl + Left/Right` | Döşeme grubu içindeki pencereler arasında hareket et |
+| `Super + Alt + Tab` | Gruplandırmadaki pencereler arasında geçiş yap |
+| `Super + Alt + Shift + Tab` | Gruplandırmadaki pencereler arasında geriye doğru geçiş yap |
+| `Super + Alt + Scroll Wheel` | Gruplandırmadaki pencereler arasında geçiş yap |
+| `Super + Alt + 1/2/3/4/5` | Gruplandırmada belirli pencereye atla |
+| `Super + Alt + Arrow` | Pencereyi ok yönünde gruplandırmanın içine taşı, o taraftaki monitördeki pencere dahil |
+| `Super + Ctrl + Left/Right` | Döşeme grubu içindeki pencereler arasında geçiş yap |
 
-## Sistem kontrolleri
+## Sistem denetimleri
 
 | Kısayol Tuşu                  | İşlev              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | Ses paneli    |
 | `Super + Ctrl + B`           | Bluetooth paneli    |
-| `Super + Ctrl + N`           | Wifi/ağ paneli    |
+| `Super + Ctrl + N`           | Wi-Fi/ağ paneli    |
 | `Super + Ctrl + D`           | Ekran paneli    |
 | `Super + Ctrl + P`           | Güç paneli    |
 | `Super + Ctrl + X`           | Ajanlar paneli    |
 | `Super + Ctrl + Alt + D`           | Takvim paneli    |
 | `Super + Ctrl + Alt + E`           | Dünya saati paneli    |
 | `Super + Ctrl + 1-9`           | Çubuk panelini konuma göre aç/kapat    |
-| `Super + Ctrl + S` | Paylaş menüsü (LocalSend ile) |
+| `Super + Ctrl + S` | Paylaşım menüsü (LocalSend aracılığıyla) |
 | `Super + Ctrl + C` | Yakalama menüsü (ekran görüntüsü, kayıt, renk seçici) |
 | `Super + Ctrl + O` | Aç/kapat menüsü |
 | `Super + Ctrl + H` | Donanım menüsü |
 | `Super + Ctrl + E` | Emoji seçici |
 | `Super + Ctrl + .` | Medyayı dönüştür |
-| `Super + Shift + Ctrl + A` | Varsayılan ajanınızı başlatın |
+| `Super + Shift + Ctrl + A` | Varsayılan ajanını başlat |
 | `Power` tuşu | Sistem menüsü |
 | `Super + Shift + Copilot` tuşu | Omarchy menüsü |
 
-## İnce ayarlar
+## Ayarlamalar
 
 | Kısayol Tuşu                  | İşlev              |
 | ----------------------- | --------------------- |
 | `Shift + Brightness Up` | Maksimum ekran parlaklığı |
 | `Shift + Brightness Down` | Minimum ekran parlaklığı |
 | `Alt + Brightness Up/Down` | Hassas %1 parlaklık değişiklikleri |
-| `Alt + Volume Up/Down` | Hassas %1 ses seviyesi değişiklikleri |
-| `Keyboard Brightness Up/Down` | Klavye arka ışığı daha parlak/daha sönük |
-| `Keyboard Backlight` | Klavye arka ışığı seviyeleri arasında geçiş yap |
-| `Ctrl + Brightness Up/Down` | Kendi tuşları olmayan klavyelerde klavye arka ışığı daha parlak/daha sönük |
+| `Alt + Volume Up/Down` | Hassas %1 ses düzeyi değişiklikleri |
+| `Keyboard Brightness Up/Down` | Klavye arka ışığı daha parlak/daha loş |
+| `Keyboard Backlight` | Klavye arka ışık düzeyleri arasında geçiş yap |
+| `Ctrl + Brightness Up/Down` | Klavye arka ışığı daha parlak/daha loş, kendi tuşları olmayan klavyelerde |
 | `Mic Mute` | Mikrofonu sessize al |
 | `Shift + Mute` | Ses çıkışını değiştir |
 | `Touchpad Toggle` | Dokunmatik yüzeyi aç veya kapat |
-| `Display` tuşu | Çalışma alanı düzenleri arasında geçiş yap |
+| `Display` tuşu | Çalışma alanı düzeninde geçiş yap |
 | `Alt + Play` | Sonraki parça |
 | `Alt + Shift + Play` | Önceki parça |
 
@@ -192,10 +193,10 @@ Boyutlandırma, 0'ın sağındaki iki tuşu kullanır, klavyeniz üzerlerine ne 
 | `Super + Shift + M`           | Müzik (Spotify)    |
 | `Super + Shift + Alt + M`           | Müzik (cliamp)    |
 | `Super + Shift + /`           | Parola yöneticisi (1password)    |
-| `Super + Shift + Q` or `Calculator` tuşu  | Hesap makinesi (Omacalc)    |
+| `Super + Shift + Q` or `Calculator` tuşu  | Hesap Makinesi (Omacalc)    |
 | `Super + Shift + D`           | Docker (lazydocker, kurulduktan sonra)    |
 | `Super + Shift + T`           | Etkinlik (btop)    |
-| `Super + Shift + N`           | Düzenleyici (Plain veya seçtiğiniz varsayılan)  |
+| `Super + Shift + N`           | Düzenleyici (Plain veya seçtiğin varsayılan)  |
 | `Super + Shift + C`           | Takvim ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | E-posta ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | Yeni e-posta ([HEY](https://hey.com/))  |
@@ -207,20 +208,20 @@ Boyutlandırma, 0'ın sağındaki iki tuşu kullanır, klavyeniz üzerlerine ne 
 | `Super + Shift + Alt + G`           | Mesajlaşma (WhatsApp)  |
 | `Super + Shift + Ctrl + G`           | Mesajlaşma (Google)  |
 | `Super + Shift + O`           | Obsidian  |
-| `Super + Shift + W`           | Yazı (Omawrite)  |
+| `Super + Shift + W`           | Yazma (Omawrite)  |
 | `Super + Shift + X`           | X |
 | `Super + Shift + Alt + X`           | X (yeni gönderi) |
 | `Super + Shift + Y`           | YouTube |
 
 Kısayol tuşlarını _Setup > Keyboard > Keybindings_ altında değiştirin veya ekleyin.
 
-Çin sürümünde, Çin anakarasında çalışmayan hizmetlerin kısayol tuşları yerel karşılıklarına gider: `Super + Shift + A` DeepSeek'i açar, `Super + Shift + Alt + A` Qwen'i, `Super + Shift + Y` Bilibili'yi, `Super + Shift + S` Amap'i ve `Super + Shift + X` Weibo'yu. Spotify, Signal, HEY, WhatsApp, Google Messages ve Google Photos kısayol tuşları orada atanmamış bırakılır.
+Çin sürümünde, ana kara Çin'de çalışmayan hizmetlerin kısayol tuşları yerel karşılıklarına gider: `Super + Shift + A` DeepSeek'i açar, `Super + Shift + Alt + A` Qwen'i, `Super + Shift + Y` Bilibili'yi, `Super + Shift + S` Amap'i ve `Super + Shift + X` Weibo'yu. Spotify, Signal, HEY, WhatsApp, Google Messages ve Google Photos kısayol tuşları orada atanmamış olarak bırakılır.
 
 ## Evrensel pano
 
 | Kısayol Tuşu                  | İşlev              |
 | ----------------------- | --------------------- |
-| `Super + A`           | `Ctrl + A` destekleyen uygulamalarda tümünü seç    |
+| `Super + A`           | `Ctrl + A` kısayolunu destekleyen uygulamalarda tümünü seç    |
 | `Super + C`           | Kopyala    |
 | `Super + X`           | Kes (terminalde değil)    |
 | `Super + V`           | Yapıştır    |
@@ -233,18 +234,18 @@ Bunlar terminal dahil her yerde çalışır. Bkz. [pano](11-unified-clipboard-hi
 | Kısayol Tuşu              | İşlev                       |
 | ------------------- | ------------------------------ |
 | `Print Screen`            | Ekran görüntüsü                      |
-| `Super + Ctrl + Alt + C`            | Ekran görüntüsü (aynı çekim, Print Screen tuşu olmayan klavyeler için) |
+| `Super + Ctrl + Alt + C`            | Ekran görüntüsü (Print Screen tuşu olmayan klavyeler için aynı çekim) |
 | `Super + Ctrl + C` | Yakalama menüsü |
 | `Alt + Print Screen`            | Ekran kaydı                     |
 | `Super + Shift + Ctrl + Alt + C` | Sessiz ekran kaydı, menüyü atlayarak (durdurmak için tekrar basın) |
 | `Super + Print Screen` | Renk seçici |
-| `Super + Ctrl + Print Screen` | Panoya metin çıkarma |
+| `Super + Ctrl + Print Screen` | Metin çıkarmayı panoya |
 | `Super + Alt + [` | Kayıt sırasında web kamerası katmanını küçült |
 | `Super + Alt + ]` | Kayıt sırasında web kamerası katmanını büyüt |
 | `Alt + Shift + L` | Web uygulamasından veya tarayıcıdan geçerli URL'yi kopyala |
-| `Alt + Shift + D` | Geçerli sayfadaki videoyu `~/Videos` konumuna indir |
-| `Alt + Space` | Dikteyi başlat/durdur (_Setup > Defaults > Dictation_ gerekir) |
-| `Right Alt` | Dikte etmek için basılı tut (_Setup > Defaults > Dictation_ gerekir) |
+| `Alt + Shift + D` | Geçerli sayfadaki videoyu `~/Videos` dizinine indir |
+| `Alt + Space` | Dikteyi başlat/durdur (_Setup > Defaults > Dictation_ gerektirir) |
+| `Right Alt` | Dikte etmek için basılı tut (_Setup > Defaults > Dictation_ gerektirir) |
 
 Ekran kayıtlarında, kısayol tuşu önce hangi sesi istediğinizi sorar, sonra kaydı başlatır. Durdurmak için tekrar basın. Ayrıntılar için bkz. [ekran görüntüleri ve kayıt](14-screenshots-recording.md).
 
@@ -254,9 +255,9 @@ Tüm yakalama seçeneklerine Omarchy menüsünde (`Super + Space`) _Trigger > Ca
 
 | Kısayol Tuşu                  | İşlev              |
 | ----------------------- | --------------------- |
-| `Super + ,` | En son bildirim üzerinde işlem yap: açın veya tek düğmesine basın, seçenekleri arasından seçim yapın veya hiç seçeneği yoksa kapatın  |
+| `Super + ,` | En son bildirim üzerinde işlem yap: onu aç veya tek düğmesine bas, seçeneklerinden birini seç veya hiç seçeneği yoksa kapat  |
 | `Super + Shift + ,` | Tüm bildirimleri kapat |
-| `Super + Ctrl + ,` | Bildirimleri klavyeyle kontrol et  |
+| `Super + Ctrl + ,` | Bildirimleri klavyeyle denetle  |
 | `Super + Alt + ,` | En son bildirimi kapat  |
 | `Super + Shift + Alt + ,` | Bildirim geçmişini aç  |
 | `Super + Ctrl + Alt + ,` | Bildirimleri sessize almayı aç/kapat  |
@@ -270,17 +271,17 @@ Tüm yakalama seçeneklerine Omarchy menüsünde (`Super + Space`) _Trigger > Ca
 | `Super + Backspace` | Bir pencerede şeffaflığı aç/kapat |
 | `Super + Ctrl + Backspace` | Tek pencere kare en-boy oranını aç/kapat |
 
-Omarchy menüsünde _Install > Style > Background_ ile kendi arka plan görsellerinizi ekleyin.
+Omarchy menüsünde _Install > Style > Background_ ile kendi arka plan görüntülerinizi ekleyin.
 
 Tüm stil seçeneklerine Omarchy menüsünde (`Super + Space`) _Appearance_ altında da erişilebilir.
 
-## Geçişler
+## Aç/kapat
 
 | Kısayol Tuşu                  | İşlev              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + I` | Boşta kilitlemeyi aç/kapat |
+| `Super + Ctrl + I` | Boştayken kilitlemeyi aç/kapat |
 | `Super + Ctrl + Delete` | Dizüstü bilgisayar ekranını aç/kapat |
-| `Super + Ctrl + Alt + Delete` | Dizüstü bilgisayar ekranı yansıtmayı aç/kapat |
+| `Super + Ctrl + Alt + Delete` | Dizüstü bilgisayar ekran yansıtmayı aç/kapat |
 | `Super + Shift + Space` | Üst çubuğu aç/kapat  |
 | `Shift + Play` | Sonraki medya kaynağına geç |
 | `Super + Shift + Backspace` | Pencere boşluklarını aç/kapat |
@@ -294,30 +295,30 @@ Tüm stil seçeneklerine Omarchy menüsünde (`Super + Space`) _Appearance_ alt�
 | `Super + Ctrl + Alt + R` | Tüm hatırlatıcıları gör  |
 | `Super + Ctrl + Shift + R` | Tüm hatırlatıcıları temizle  |
 
-## Uyarılar
+## Bilgilendirmeler
 
 | Kısayol Tuşu                  | İşlev              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + Alt + T` | Saati bildirim olarak göster  |
 | `Super + Ctrl + Alt + B` | Pili bildirim olarak göster  |
-| `Super + Ctrl + Alt + W` | Hava durumunu bildirim olarak aç/kapat  |
+| `Super + Ctrl + Alt + W` | Hava durumunu bildirim olarak göstermeyi aç/kapat  |
 
 ## Tmux
 
-Çoğu Tmux kısayol tuşu önek tuşuyla başlar: basın, bırakın, sonra sonraki tuşa basın. Önek `Ctrl + Space` tuşudur (`Ctrl + B` de çalışır). Bu kısayol tuşlarını `~/.config/tmux/tmux.conf` içinde değiştirebilirsiniz. Tmux'un ne olduğu için bkz. [terminal](25-terminal.md#tmux).
+Çoğu Tmux kısayol tuşu prefix tuşuyla başlar: ona basın, bırakın, sonra sonraki tuşa basın. Prefix `Ctrl + Space` tuşudur (`Ctrl + B` de çalışır). Bu kısayol tuşlarını `~/.config/tmux/tmux.conf` içinde değiştirebilirsiniz. Tmux'un ne olduğu için bkz. [terminal](25-terminal.md#tmux).
 
 ### Bölmeler
 
 | Kısayol Tuşu                  | İşlev              |
 | ----------------------- | --------------------- |
-| `Prefix + v` | Bölmeyi yan yana böl (dikey) |
-| `Prefix + h` | Bölmeyi aşağı böl (yatay) |
+| `Prefix + v` | Bölmeyi yanına böl (dikey) |
+| `Prefix + h` | Bölmeyi altına böl (yatay) |
 | `Prefix + x` | Bölmeyi sonlandır |
 | `Prefix + z` | Bölme yakınlaştırmayı aç/kapat (tam ekran) |
-| `Alt + Return` | Bölmeyi aşağı böl (önek yok) |
-| `Alt + Shift + Return` | Bölmeyi yan yana böl (önek yok) |
-| `Alt + Escape` | Bölmeyi sonlandır (önek yok) |
-| `Ctrl + Alt + Arrows` | Bölmeler arasında hareket et |
+| `Alt + Return` | Bölmeyi altına böl (prefix yok) |
+| `Alt + Shift + Return` | Bölmeyi yanına böl (prefix yok) |
+| `Alt + Escape` | Bölmeyi sonlandır (prefix yok) |
+| `Ctrl + Alt + Arrows` | Bölmeler arasında geçiş yap |
 | `Ctrl + Alt + Shift + Arrows` | Bölmeleri yeniden boyutlandır |
 
 ### Pencereler
@@ -328,7 +329,7 @@ Tüm stil seçeneklerine Omarchy menüsünde (`Super + Space`) _Appearance_ alt�
 | `Prefix + k` | Pencereyi sonlandır |
 | `Prefix + r` | Pencereyi yeniden adlandır |
 | `Alt + 1-9` | Belirli pencereye git |
-| `Alt + Arrow Left/Right` | Pencereler arasında hareket et |
+| `Alt + Arrow Left/Right` | Pencereler arasında geçiş yap |
 | `Alt + Shift + Arrow Left/Right` | Pencereyi sola/sağa taşı |
 
 ### Oturumlar
@@ -340,7 +341,7 @@ Tüm stil seçeneklerine Omarchy menüsünde (`Super + Space`) _Appearance_ alt�
 | `Prefix + R` | Oturumu yeniden adlandır |
 | `Prefix + N` | Sonraki oturum |
 | `Prefix + P` | Önceki oturum |
-| `Alt + Arrow Up/Down` | Oturumlar arasında hareket et |
+| `Alt + Arrow Up/Down` | Oturumlar arasında geçiş yap |
 | `Prefix + s` | Oturumları listele |
 | `Prefix + d` | Oturumdan ayrıl |
 
@@ -368,22 +369,22 @@ Bu işlevler bir Tmux oturumu içinde çalıştırılmalıdır. Her birinin nas�
 | ------- | -------- |
 | `tdl <ai> [<second_ai>]` | Düzenleyici, yapay zekâ ve terminal ile geliştirme düzeni oluştur |
 | `tdlm <ai> [<second_ai>]` | Alt dizin başına geliştirme düzeni oluştur |
-| `tds` | Düzenleyici, diff izleyici, terminal ve opencode ile geliştirme karesi oluştur |
+| `tds` | Düzenleyici, diff izleyicisi, terminal ve opencode ile geliştirme karesi oluştur |
 | `tsl <count> <command>` | Çok bölmeli swarm düzeni oluştur |
 
-## Ghostty Terminali
+## Ghostty Terminal
 
 Ghostty, Omarchy menüsünde _Install > Terminal_ kullanarak kurabileceğiniz [terminallerden](25-terminal.md) biridir.
 
 | Kısayol Tuşu                  | İşlev              |
 | ----------------------- | --------------------- |
-| `Ctrl + Shift + E` | Aşağı yeni bölme |
-| `Ctrl + Shift + O` | Yan yana yeni bölme |
-| `Ctrl + Alt + Arrows` | Bölmeler arasında hareket et |
-| `Super + Ctrl + Shift + Arrows` | Bölmeyi 10 satır boyutlandır |
-| `Super + Ctrl + Shift + Alt + Arrows` | Bölmeyi 100 satır boyutlandır |
+| `Ctrl + Shift + E` | Aşağıya yeni bölme |
+| `Ctrl + Shift + O` | Yanına yeni bölme |
+| `Ctrl + Alt + Arrows` | Bölmeler arasında geçiş yap |
+| `Super + Ctrl + Shift + Arrows` | Bölmeyi 10 satır yeniden boyutlandır |
+| `Super + Ctrl + Shift + Alt + Arrows` | Bölmeyi 100 satır yeniden boyutlandır |
 | `Ctrl + Shift + T` | Yeni sekme  |
-| `Ctrl + Shift + Arrows` | Sekmeler arasında hareket et |
+| `Ctrl + Shift + Arrows` | Sekmeler arasında geçiş yap |
 | `Alt + Numbers` | Belirli sekmeye git |
 | `Shift + Pg Up/Down` | Geçmişi kaydır |
 | `Ctrl + Left mouse` | Bağlantıyı tarayıcıda aç |
@@ -403,11 +404,11 @@ Ghostty, Omarchy menüsünde _Install > Terminal_ kullanarak kurabileceğiniz [t
 | Kısayol Tuşu                   | İşlev                        |
 | ------------------------ | ------------------------------- |
 | `Space`                    | Komut seçeneklerini göster            |
-| `Space Space`              | Bulanık arama ile dosya aç      |
+| `Space Space`              | Bulanık aramayla dosya aç      |
 | `Space E`                  | Kenar çubuğunu aç/kapat                  |
-| `Space G G`                | git kontrollerini göster               |
+| `Space G G`                | git denetimlerini göster               |
 | `Space S G`                | Dosya içeriğini ara             |
-| `Ctrl + W W`               | Kenar çubuğu ile düzenleyici arasında atla |
+| `Ctrl + W W`               | Kenar çubuğu ve düzenleyici arasında atla |
 | `Ctrl + Left/right arrow`  | Kenar çubuğunun boyutunu değiştir          |
 | `Shift + H`                      | Sol dosya sekmesine git             |
 | `Shift + L`                      | Sağ dosya sekmesine git            |
@@ -417,24 +418,24 @@ Ghostty, Omarchy menüsünde _Install > Terminal_ kullanarak kurabileceğiniz [t
 
 | Kısayol Tuşu                   | İşlev                        |
 | ------------------------ | ------------------------------- |
-| `A`                        | Üst dizinde yeni dosya ekle      |
-| `Shift + A`                | Üst dizinde yeni alt dizin ekle    |
-| `D`                        | Vurgulanan dosyayı veya dizini sil     |
-| `M`                        | Vurgulanan dosyayı veya dizini taşı       |
-| `R`                        | Vurgulanan dosyayı veya dizini yeniden adlandır     |
+| `A`                        | Üst dizine yeni dosya ekle      |
+| `Shift + A`                | Üst dizine yeni alt dizin ekle    |
+| `D`                        | Vurgulanan dosya/dizini sil     |
+| `M`                        | Vurgulanan dosya/dizini taşı       |
+| `R`                        | Vurgulanan dosya/dizini yeniden adlandır     |
 | `?`                        | Tüm komutlar için yardımı göster      |
 
 [LazyVim tarafından yapılandırılan tüm Neovim kısayol tuşlarına bakın](https://www.lazyvim.org/keymaps).
 
 ## Hızlı Emojiler
 
-Seçiminizi bulunduğunuz uygulamaya doğrudan yazan eksiksiz bir emoji seçici göstermek için `Super + Ctrl + E` tuşlarını kullanabilir veya bu hızlı erişim seçeneklerini kullanabilirsiniz. `Shift + CapsLock` tuşlarına basın, bırakın, sonra ardından gelen iki tuşu yazın.
+Seçiminizi içinde olduğunuz uygulamaya doğrudan yazan eksiksiz bir emoji seçiciyi göstermek için `Super + Ctrl + E` kısayolunu kullanabilirsiniz veya bu hızlı erişim seçeneklerini kullanabilirsiniz. `Shift + CapsLock` tuşlarına basın, bırakın, sonra izleyen iki tuşu yazın.
 
 | Kısayol Tuşu       | EM | İpucu       |
 | ------------ | -- | ---------- |
-| `Shift + CapsLock M S` | 😄 | gülümse      |
+| `Shift + CapsLock M S` | 😄 | gülümseme      |
 | `Shift + CapsLock M C` | 😂 | ağla        |
-| `Shift + CapsLock M L` | 😍 | sevgi       |
+| `Shift + CapsLock M L` | 😍 | aşk       |
 | `Shift + CapsLock M V` | ✌️ | zafer    |
 | `Shift + CapsLock M H` | ❤️ | kalp      |
 | `Shift + CapsLock M Y` | 👍 | evet        |
@@ -449,19 +450,19 @@ Seçiminizi bulunduğunuz uygulamaya doğrudan yazan eksiksiz bir emoji seçici 
 | `Shift + CapsLock M D` | 🤤 | salya      |
 | `Shift + CapsLock M M` | 💰 | para      |
 | `Shift + CapsLock M X` | 🎉 | xellebrate |
-| `Shift + CapsLock M 1` | 💯 | 100%       |
+| `Shift + CapsLock M 1` | 💯 | %100       |
 | `Shift + CapsLock M T` | 🥂 | kadeh kaldırma      |
 | `Shift + CapsLock M O` |👌 | tamam |
 | `Shift + CapsLock M G` |👋 | selamlama |
 | `Shift + CapsLock M A` |💪 | kol |
-| `Shift + CapsLock M B` |🤯 | akıl patlaması |
+| `Shift + CapsLock M B` |🤯 | patlıyor |
 
 ## Hızlı Tamamlamalar
 
 | Kısayol Tuşu       | Tamamlama       |
 | ------------ |  ---------- |
-| `Shift + CapsLock Space Space` | — (mdash)   |
-| `Shift + CapsLock Space N` | Adınız (kurulumda girildiği gibi)  |
-| `Shift + CapsLock Space E` | E-postanız (kurulumda girildiği gibi)  |
+| `Shift + CapsLock Space Space` | — (uzun tire)   |
+| `Shift + CapsLock Space N` | Adın (kurulumda girdiğin gibi)  |
+| `Shift + CapsLock Space E` | E-postan (kurulumda girdiğin gibi)  |
 
-`~/.XCompose` dosyasını düzenleyerek kendinizden daha fazlasını ekleyebilir, sonra değişikliklerin algılanması için terminalde `omarchy restart xcompose` komutunu çalıştırabilirsiniz.
+`~/.XCompose` dosyasını düzenleyerek kendinizinkilerden daha fazlasını ekleyebilir, sonra değişikliklerin algılanması için terminalde `omarchy restart xcompose` komutunu çalıştırabilirsiniz.

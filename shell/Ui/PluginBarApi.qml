@@ -38,11 +38,11 @@ QtObject {
   property var _releasePopout: null
   property var _notePopoutCard: null
   property var _popoutCardFor: null
+  property var _popoutAlignOf: null
   property var _switchPanelFrom: null
   property var _targetBelongsToWindow: null
   property var _moduleWidgets: null
   property var _run: null
-  property var _runProgram: null
 
   function showTooltip(target, text) {
     if (_showTooltip) _showTooltip(target, String(text || ""))
@@ -77,6 +77,10 @@ QtObject {
     return _popoutCardFor ? _popoutCardFor(owner) : null
   }
 
+  function popoutAlignOf(owner) {
+    return _popoutAlignOf ? _popoutAlignOf(owner) : ""
+  }
+
   function switchPanelFrom(owner, direction) {
     return _switchPanelFrom ? _switchPanelFrom(owner, direction) : false
   }
@@ -91,15 +95,5 @@ QtObject {
 
   function run(command) {
     if (_run) _run(String(command || ""))
-  }
-
-  function runProgram(argv) {
-    if (!_runProgram || !Array.isArray(argv) || argv.length === 0) return
-    var args = []
-    for (var i = 0; i < argv.length; i++) {
-      if (typeof argv[i] !== "string") return
-      args.push(argv[i])
-    }
-    _runProgram(args)
   }
 }
