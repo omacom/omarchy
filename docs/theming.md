@@ -400,6 +400,43 @@ Switching themes needs no retint for the palette. The first Qt process to start 
 
 The icon theme lives in the config rather than the theme, so `omarchy-theme-set-qt` writes `Adwaita`, the icons every theme uses as GTK does, into `.theme.iconTheme` on each switch, leaving the rest of the file alone. That write also makes running apps reload their icons. Native file dialogs are delegated to the XDG desktop portal (`misc.dialogTheme`), and `config/xdg-desktop-portal/hyprland-portals.conf` sends the file chooser to Files (`folio chooser`), falling back to the GTK one where Files doesn't provide it, so Qt and GTK apps alike get Files' Open and Save dialogs.
 
+## Mouse cursors
+
+`omarchy cursors set <name>` selects a directory under `default/cursors/sets/` or `~/.config/omarchy/cursors/`. Built-in names are reserved. With no pick, Omarchy leaves cursor settings alone. Adwaita uses the installed `adwaita-cursors` directly. _Appearance > Cursors_ uses the image picker with previews rendered in the current colors. `omarchy cursors install <git-url>` takes a shallow snapshot, strips `omarchy-` and `-cursors` from the repository name, validates and renders it before publishing, and refuses to overwrite a set. Remove and reinstall to replace a snapshot.
+
+XCursor themes installed by packages or by hand (`~/.local/share/icons`, `~/.icons`, `/usr/local/share/icons`, `/usr/share/icons`, first match wins) are listed too, by directory name, and published under that name without recoloring. Only plain names (`[A-Za-z0-9][A-Za-z0-9._+-]`, up to 100 characters) are offered, because the name reaches `hyprctl eval`, the Lua session environment and child environments. A name that matches an Omarchy set, `default` and Omarchy's own renders are skipped. Their previews come from their own XCursor files, read with size and bounds limits. If the theme is uninstalled later, the next refresh falls back to Adwaita and keeps the pick.
+
+### Drawing a set
+
+Start with Kite. The original artwork for Kite and Arcade lives in their SVG templates, released under this repository's MIT license. Each set has a flat `cursors.toml`. Keys are the standard cursor names in `default/cursors/render.py`. Coordinates are zero-based on a 24 × 24 canvas. A static shape gives its hotspot. An animation adds its frame duration in milliseconds and frame count.
+
+```toml
+default = [3, 2]
+wait = [12, 12, 90, 8]
+```
+
+This example takes `default.svg.tpl` and `wait-0.svg.tpl` through `wait-7.svg.tpl`. The default shape is required. A missing shape uses the corresponding system Adwaita image or the set's default. Legacy X11 and toolkit names link to their matching shapes.
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M3 2L20 14L12 14L7 21Z" fill="{{ body }}" stroke="{{ edge }}" stroke-width="2"/>
+  <path d="M3 2L12 14L7 21Z" fill="{{ accent }}"/>
+</svg>
+```
+
+- Use ASCII and up to 32 direct paths per SVG. Spell out each absolute command (`M L H V Q C Z`) with space-separated numbers of at most two integer and two fractional digits. Each path gets up to 4096 characters of data.
+- Give every path a fill. Paint is `none`, `{{ body }}`, `{{ edge }}` or `{{ accent }}`. Strokes have round joins and caps, with width 1 through 6.5 in half steps. Optional attributes are `transform="rotate(90 12 12)"` with an integer angle and `shape-rendering="crispEdges"` for pixel art.
+- The renderer rebuilds the SVG using only those elements and values before handing it to librsvg and Cairo. It rejects declarations, entities, references, scripts, empty frames, links, subdirectories and extra files. Optional documentation files are `README.md`, `LICENSE` and `LICENSE.md`. The limits are 68 files, 16 KiB each, 64 total frames, 16 per shape and 40–1000 ms per frame.
+- The body and outline use foreground and background with a minimum contrast ratio of 7 to 1. A lower-contrast palette gets a near-black and white pair with the same polarity. The accent moves toward the body color until small marks against the outline have at least 4.5 to 1 contrast.
+
+### Publication and reload
+
+The choice in `~/.local/state/omarchy/current/cursors.name` and the rendered name in `cursors.theme` are replaced by rename under `.cursors.lock`. `omarchy-theme-set-cursors` reads the choice after taking the lock, in the deferred retint batch or during headless setup. A broken selection restores Adwaita for that run and keeps the pick for a later repair. Theme changes never select a set.
+
+The renderer writes premultiplied XCursor images at 24, 32, 48, 64 and 96 px under `$XDG_DATA_HOME/icons` (normally `~/.local/share/icons`). A digest of the renderer, resolved colors, metadata and drawings names the finished directory, so clients that cache by theme name see a new name on recolor. Publication is a single directory rename. The last 16 renders are kept.
+
+Hyprland reads the rendered name at login. Live application uses `hyprctl setcursor` and `hl.env`, GNOME interface cursor settings, D-Bus and systemd activation variables, and XWayland resources when `xrdb` is available. The launcher rereads the name for new processes, including Qt clients. When Flatpak is installed, a per-user override sets the cursor theme and size and supplies a search path through the existing read-only host icon mounts unless one is already configured. No additional filesystem permission is needed. Flatpak doesn't mount `~/.icons`, so an app without home access shows its fallback cursor for a theme that lives only there; move the theme to `~/.local/share/icons` to cover those apps. Already-running clients that cache images or inherited environment variables may need a relaunch.
+
 ## App icons
 
 The launcher and dock show an **icon set**: a directory of app icons, picked on its own with `omarchy icons set <name>` or _Appearance > Icons_, which opens the picker the theme switcher uses over one large preview per set (`omarchy-icons-switcher`). A set and a theme are separate choices. The set says what each icon looks like, the theme says which colors it is drawn in, and a theme ships no icons of its own.
