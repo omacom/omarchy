@@ -101,15 +101,22 @@ function claimingEntryId(appId, entries) {
 // entry's class, so the entry whose own window is on the same host claims it.
 // Entries are { id, startupClass }.
 function webAppEntryId(appId, entries) {
-  var id = String(appId || "")
-  var end = id.indexOf("__")
-  if (id.indexOf("chrome-") !== 0 || end <= "chrome-".length) return ""
-  var host = id.slice(0, end + 2)
+  var webApp = matchWebAppClass(appId)
+  if (!webApp) return ""
   var list = entries || []
+  var hostEntryId = ""
   for (var i = 0; i < list.length; i++) {
-    if (String(list[i].startupClass || "").indexOf(host) === 0) return list[i].id
+    var entry = matchWebAppClass(list[i].startupClass)
+    if (!entry || entry[2] !== webApp[2]) continue
+    if (entry[1] === webApp[1]) return list[i].id
+    if (!hostEntryId) hostEntryId = list[i].id
   }
-  return ""
+  return hostEntryId
+}
+
+// Capture the class without the browser prefix and its host for fallback.
+function matchWebAppClass(windowClass) {
+  return /^[a-z0-9]+-(([^_].*?)__.*)$/.exec(String(windowClass || ""))
 }
 
 // Icon names to try for a dock slot in order, matching the titlebars plugin:

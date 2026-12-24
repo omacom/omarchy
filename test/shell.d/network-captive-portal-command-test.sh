@@ -78,7 +78,7 @@ stub hyprctl 'if [[ $1 == "clients" ]]; then
     while [[ -e $TEST_CLOSE_HOLD ]]; do /usr/bin/sleep 0.02; done
   fi
   looks=$(( $(cat "$TEST_LOOKS" 2>/dev/null || echo 0) + 1 )); echo "$looks" > "$TEST_LOOKS"
-  if [[ -e $TEST_CLOSED ]] || (( looks < ${TEST_WINDOW_AFTER:-1} )); then echo "[]"; else echo "[{\"class\":\"chrome-ping.omacom.io__nm-check.txt-Default\",\"pid\":0}]"; fi
+  if [[ -e $TEST_CLOSED ]] || (( looks < ${TEST_WINDOW_AFTER:-1} )); then echo "[]"; else echo "[{\"class\":\"vivaldi-ping.omacom.io__nm-check.txt-Default\",\"pid\":0}]"; fi
 else
   printf "hyprctl %s\n" "$*" >> "$TEST_LOG"
   touch "$TEST_CLOSED"
@@ -131,7 +131,7 @@ portal_opened() {
      $line == *"--disable-features=HttpsUpgrades,"* && \
      $line != *"--incognito"* ]]
 }
-close='hyprctl dispatch hl.dsp.window.close({ window = "class:^chrome-ping[.]omacom[.]io__.*$" })'
+close='hyprctl dispatch hl.dsp.window.close({ window = "class:^[a-z0-9]+-ping[.]omacom[.]io__.*$" })'
 
 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}'
 portal_opened || fail "opens an isolated portal window" "$(cat "$stage/webapp" 2>/dev/null)"

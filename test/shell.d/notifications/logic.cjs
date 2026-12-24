@@ -452,7 +452,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 
 { // An app name of several words finds the class that ends in them, and only that.
   // The decoy was focused last, so it would win any match it wrongly made.
-  const windows = ['telegram-desktop-notes', 'org.telegram.desktop', 'brave-browser', 'desktop']
+  const windows = ['telegram-desktop-notes', 'org.telegram.desktop', 'brave-browser', 'desktop', 'vivaldi-app.slack.com__-Default']
     .map((c, i) => ({ lastIpcObject: { class: c, title: '', address: '0x' + (i + 1), pid: 0, focusHistoryID: i } }))
   const s = runIn({ Hyprland: { toplevels: { values: windows } } }, 'openWindows', 'mostRecent', 'windowsForSource', 'windowForSource')
   const at = name => (s.windowForSource(name) || {}).wmClass
@@ -460,6 +460,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   assert.equal(at('Brave Browser'), 'brave-browser')
   assert.equal(at('Desktop'), 'desktop')
   assert.equal(at('Notes Desktop'), undefined)
+  assert.equal(at('Slack'), 'vivaldi-app.slack.com__-Default')
 }
 
 { // After an action the sender's window going urgent is focused, once; another

@@ -73,7 +73,7 @@ Item {
     var out = []
     for (var i = 0; i < values.length; i++) {
       var entry = values[i]
-      if (String(entry.startupClass || "").indexOf("chrome-") === 0)
+      if (DockModel.matchWebAppClass(entry.startupClass))
         out.push({ id: entry.id, startupClass: entry.startupClass })
     }
     return out
