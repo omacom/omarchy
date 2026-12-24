@@ -100,10 +100,12 @@ pass "system lock skips the secure wait when no screensaver is up"
 
 # A shell that accepts the lock and then stalls must not stretch the wait to
 # ten status timeouts: the lid-close caller runs this script synchronously,
-# so the deadline, not a poll count, bounds it.
+# so the deadline, not a poll count, bounds it. The screensaver is up, so the
+# wait runs and the stalled status call is what the deadline must bound.
 slow_log="$tmpdir/calls-slow"
 slow_start_ms=$((10#${EPOCHREALTIME//[!0-9]/} / 1000))
-
+printf '#!/bin/bash\nexit 0\n' >"$mock_bin/pgrep"
+chmod +x "$mock_bin/pgrep"
 cat >"$mock_bin/omarchy-shell" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "$(basename "$0")" "$*" >>"$CALL_LOG"
