@@ -234,6 +234,24 @@ assert "ignore me" not in joined and "https://" not in joined and "**" not in jo
 assert "the docs" in joined and len(out) >= 2
 assert sanitize_spoken_text("# Hello **world** `foo`") == "Hello world foo"
 
+# Short openers below min_clause_chars must not block later sentence breaks from streaming.
+short_opener = SpokenProseChunker(min_clause_chars=14)
+streamed = []
+for tok in ["Sure. ", "I just opened Firefox ", "on workspace two. ", "Anything else?"]:
+  streamed.extend(short_opener.feed(tok))
+assert streamed == ["Sure. I just opened Firefox on workspace two."], streamed
+assert short_opener.flush() == ["Anything else?"]
+
+# CJK sentence breaks still flush immediately even after a short opener.
+cjk_chunker = SpokenProseChunker(min_clause_chars=14)
+assert cjk_chunker.feed("OK. はい。") == ["OK. はい。"]
+assert cjk_chunker.flush() == []
+
+# Long single-chunk prose past max_clause_chars still splits within the cap before a later period.
+long_chunker = SpokenProseChunker(min_clause_chars=14, max_clause_chars=60)
+long_out = long_chunker.feed("Sure. " + "alpha beta " * 8 + "done. Tail.")
+assert len(long_out) >= 2 and len(long_out[0]) <= 60, long_out
+
 # --- Local reflex router: safe allowlisted OS actions only ---
 calls = []
 spawned = []

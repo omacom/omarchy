@@ -216,8 +216,16 @@ class SpokenProseChunker:
       text = parts[-1]
 
     while True:
-      m = _SENTENCE_BREAK_RE.search(text)
-      if m and (m.start() >= self.min_clause_chars or text[m.start() - 1] in "。！？"):
+      m = next(
+        (
+          match
+          for match in _SENTENCE_BREAK_RE.finditer(text)
+          if match.start() >= self.min_clause_chars
+          or (match.start() > 0 and text[match.start() - 1] in "。！？")
+        ),
+        None,
+      )
+      if m and m.start() <= self.max_clause_chars:
         cleaned = sanitize_spoken_text(text[: m.start()])
         if cleaned:
           emitted.append(cleaned)
@@ -233,6 +241,12 @@ class SpokenProseChunker:
             emitted.append(cleaned)
           text = text[cut + 1 :].lstrip()
           continue
+      if m:
+        cleaned = sanitize_spoken_text(text[: m.start()])
+        if cleaned:
+          emitted.append(cleaned)
+        text = text[m.end() :]
+        continue
       break
     return emitted, text
 
