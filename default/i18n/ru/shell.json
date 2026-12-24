@@ -763,6 +763,7 @@
   "tailscale.noMatchingMachines": "Нет подходящих устройств.",
   "tailscale.noRegions": "Регионы Mullvad не найдены.",
   "tailscale.notInstalled": "Tailscale CLI не установлен или отсутствует в PATH.",
+  "tailscale.openSsh": "Открыть SSH-терминал",
   "tailscale.operatorAuthorized": "Оператор Tailscale разрешён",
   "tailscale.phrase1": "Шифруем подключения",
   "tailscale.phrase10": "Следим за машинами",

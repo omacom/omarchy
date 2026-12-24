@@ -749,6 +749,7 @@
   "tailscale.noMatchingMachines": "Nėra atitinkančių įrenginių.",
   "tailscale.noRegions": "Mullvad regionų nerasta.",
   "tailscale.notInstalled": "Tailscale CLI neįdiegta arba nėra PATH.",
+  "tailscale.openSsh": "Atidaryti SSH terminalą",
   "tailscale.operatorAuthorized": "Tailscale operatoriaus teisės suteiktos",
   "tailscale.phrase1": "Šifruojame jungtis",
   "tailscale.phrase10": "Stebime įrenginius",

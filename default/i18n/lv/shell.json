@@ -749,6 +749,7 @@
   "tailscale.noMatchingMachines": "Nav atbilstošu ierīču.",
   "tailscale.noRegions": "Nav atrasts neviens Mullvad reģions.",
   "tailscale.notInstalled": "Tailscale CLI nav instalēts vai nav PATH.",
+  "tailscale.openSsh": "Atvērt SSH termināli",
   "tailscale.operatorAuthorized": "Tailscale operators pilnvarots",
   "tailscale.phrase1": "Šifrē savienojumus",
   "tailscale.phrase10": "Uzrauga ierīces",

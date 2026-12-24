@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Mos qurilmalar topilmadi.",
   "tailscale.noRegions": "Mullvad mintaqalari topilmadi.",
   "tailscale.notInstalled": "Tailscale CLI oʻrnatilmagan yoki PATH da emas.",
+  "tailscale.openSsh": "SSH terminalini ochish",
   "tailscale.operatorAuthorized": "Tailscale operatori tasdiqlandi",
   "tailscale.phrase1": "Ulanishlar shifrlanmoqda",
   "tailscale.phrase10": "Mashinalar kuzatuvda",

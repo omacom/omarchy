@@ -749,6 +749,7 @@
   "tailscale.noMatchingMachines": "אין מכונות תואמות.",
   "tailscale.noRegions": "לא נמצאו אזורי Mullvad.",
   "tailscale.notInstalled": "Tailscale CLI אינו מותקן או אינו ב-PATH.",
+  "tailscale.openSsh": "פתיחת מסוף SSH",
   "tailscale.operatorAuthorized": "מפעיל Tailscale הורשה",
   "tailscale.phrase1": "מצפין חיבורים",
   "tailscale.phrase10": "משגיח על מכונות",

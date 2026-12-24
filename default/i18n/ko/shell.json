@@ -721,6 +721,7 @@
   "tailscale.noMatchingMachines": "일치하는 기기가 없습니다.",
   "tailscale.noRegions": "Mullvad 리전을 찾을 수 없습니다.",
   "tailscale.notInstalled": "Tailscale CLI가 설치되지 않았거나 PATH에 없습니다.",
+  "tailscale.openSsh": "SSH 터미널 열기",
   "tailscale.operatorAuthorized": "Tailscale 운영자 승인됨",
   "tailscale.phrase1": "연결 암호화 중",
   "tailscale.phrase10": "기기 지켜보는 중",

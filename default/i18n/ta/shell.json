@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "எந்தச் சாதனமும் பொருந்தவில்லை.",
   "tailscale.noRegions": "Mullvad பகுதிகள் எதுவும் இல்லை.",
   "tailscale.notInstalled": "Tailscale CLI நிறுவப்படவில்லை அல்லது PATH இல் இல்லை.",
+  "tailscale.openSsh": "SSH முனையத்தைத் திற",
   "tailscale.operatorAuthorized": "Tailscale இயக்குநர் அங்கீகரிக்கப்பட்டார்",
   "tailscale.phrase1": "இணைப்புகளை மறைகுறியாக்குதல்",
   "tailscale.phrase10": "இயந்திரங்களைக் கண்காணித்தல்",

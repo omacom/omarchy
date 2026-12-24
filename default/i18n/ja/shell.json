@@ -721,6 +721,7 @@
   "tailscale.noMatchingMachines": "一致するマシンがありません。",
   "tailscale.noRegions": "Mullvadの地域が見つかりません。",
   "tailscale.notInstalled": "Tailscale CLIがインストールされていないか、PATHにありません。",
+  "tailscale.openSsh": "SSHターミナルを開く",
   "tailscale.operatorAuthorized": "Tailscaleオペレータを承認しました",
   "tailscale.phrase1": "接続に鍵かけ中",
   "tailscale.phrase10": "マシンを見守り中",

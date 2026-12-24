@@ -749,6 +749,7 @@
   "tailscale.noMatchingMachines": "Nema odgovarajućih uređaja.",
   "tailscale.noRegions": "Nisu pronađene Mullvad regije.",
   "tailscale.notInstalled": "Tailscale CLI nije instaliran ili nije na PATH-u.",
+  "tailscale.openSsh": "Otvori SSH terminal",
   "tailscale.operatorAuthorized": "Tailscale operater je autoriziran",
   "tailscale.phrase1": "Šifriram veze",
   "tailscale.phrase10": "Nadzirem strojeve",

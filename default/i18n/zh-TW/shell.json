@@ -721,6 +721,7 @@
   "tailscale.noMatchingMachines": "沒有符合的裝置。",
   "tailscale.noRegions": "找不到 Mullvad 區域。",
   "tailscale.notInstalled": "Tailscale CLI 未安裝或不在 PATH 中。",
+  "tailscale.openSsh": "開啟 SSH 終端機",
   "tailscale.operatorAuthorized": "Tailscale 操作者已授權",
   "tailscale.phrase1": "加密連線",
   "tailscale.phrase10": "看顧機器",

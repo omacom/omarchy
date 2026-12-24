@@ -749,6 +749,7 @@
   "tailscale.noMatchingMachines": "Cap màquina coincideix.",
   "tailscale.noRegions": "No s'ha trobat cap regió de Mullvad.",
   "tailscale.notInstalled": "La CLI de Tailscale no està instal·lada o no és al PATH.",
+  "tailscale.openSsh": "Obre el terminal SSH",
   "tailscale.operatorAuthorized": "Operador de Tailscale autoritzat",
   "tailscale.phrase1": "Xifrant connexions",
   "tailscale.phrase10": "Vigilant màquines",

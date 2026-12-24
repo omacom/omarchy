@@ -721,6 +721,7 @@
   "tailscale.noMatchingMachines": "ไม่มีเครื่องที่ตรงกัน",
   "tailscale.noRegions": "ไม่พบภูมิภาค Mullvad",
   "tailscale.notInstalled": "ไม่ได้ติดตั้ง Tailscale CLI หรือไม่อยู่ใน PATH",
+  "tailscale.openSsh": "เปิดเทอร์มินัล SSH",
   "tailscale.operatorAuthorized": "อนุญาตผู้ดูแล Tailscale แล้ว",
   "tailscale.phrase1": "ล็อกอุโมงค์ ให้แน่น",
   "tailscale.phrase10": "คอยเฝ้า เครื่องอยู่",

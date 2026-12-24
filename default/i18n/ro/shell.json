@@ -749,6 +749,7 @@
   "tailscale.noMatchingMachines": "Niciun dispozitiv nu corespunde.",
   "tailscale.noRegions": "Nu s-au găsit regiuni Mullvad.",
   "tailscale.notInstalled": "Tailscale CLI nu este instalat sau nu se află în PATH.",
+  "tailscale.openSsh": "Deschide terminalul SSH",
   "tailscale.operatorAuthorized": "Operator Tailscale autorizat",
   "tailscale.phrase1": "Criptez conexiuni",
   "tailscale.phrase10": "Supraveghez dispozitive",

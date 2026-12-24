@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Ükski masin ei vasta.",
   "tailscale.noRegions": "Mullvadi piirkondi ei leitud.",
   "tailscale.notInstalled": "Tailscale CLI pole paigaldatud või pole PATH-is.",
+  "tailscale.openSsh": "Ava SSH terminal",
   "tailscale.operatorAuthorized": "Tailscale operaator on volitatud",
   "tailscale.phrase1": "Krüptin ühendusi",
   "tailscale.phrase10": "Valvan seadmeid",

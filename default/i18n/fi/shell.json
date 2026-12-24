@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Ei vastaavia koneita.",
   "tailscale.noRegions": "Mullvad-alueita ei löytynyt.",
   "tailscale.notInstalled": "Tailscale CLI ei ole asennettu tai ei ole PATH:ssa.",
+  "tailscale.openSsh": "Avaa SSH-pääte",
   "tailscale.operatorAuthorized": "Tailscale-operaattori valtuutettu",
   "tailscale.phrase1": "Salataan yhteyksiä",
   "tailscale.phrase10": "Vahditaan koneita",

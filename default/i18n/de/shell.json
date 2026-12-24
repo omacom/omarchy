@@ -735,6 +735,7 @@
   "tailscale.noMatchingMachines": "Keine passenden Geräte",
   "tailscale.noRegions": "Keine Mullvad-Regionen gefunden.",
   "tailscale.notInstalled": "Tailscale CLI ist nicht installiert oder nicht im PATH.",
+  "tailscale.openSsh": "SSH-Terminal öffnen",
   "tailscale.operatorAuthorized": "Tailscale-Operator autorisiert",
   "tailscale.phrase1": "Verbindungen verschlüsseln",
   "tailscale.phrase10": "Geräte im Blick",
