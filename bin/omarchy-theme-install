@@ -52,8 +52,9 @@ if [[ -d $THEME_PATH ]]; then
   rm -rf "$THEME_PATH"
 fi
 
-# Clone the repo directly to ~/.config/omarchy/themes
-if ! git clone -- "$REPO_URL" "$THEME_PATH"; then
+# Clone the repo directly to ~/.config/omarchy/themes, without the file contents
+# only its history holds, like replaced wallpapers.
+if ! git clone --filter=blob:none -- "$REPO_URL" "$THEME_PATH"; then
   echo "Error: Failed to clone theme repo."
   exit 1
 fi
