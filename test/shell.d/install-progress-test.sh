@@ -97,8 +97,8 @@ kill "$(<"$TEST_LOG.pid")"
 pass "an install ends with its command and shows its note"
 
 : >"$TEST_LOG"
-"$ROOT/bin/omarchy-install-progress" --foreground One bash -c 'touch "$TEST_LOG.running"; until grep -q install.waiting "$TEST_LOG"; do sleep 0.05; done; echo one >>"$TEST_LOG.order"' &
-until [[ -e $TEST_LOG.running ]]; do sleep 0.05; done
+"$ROOT/bin/omarchy-install-progress" --foreground One bash -c 'echo running >"$TEST_LOG.running"; wait-for-log install.waiting; echo one >>"$TEST_LOG.order"' &
+wait-for-log running "$TEST_LOG.running" || fail "the first install starts"
 "$ROOT/bin/omarchy-install-progress" --foreground Two bash -c 'echo two >>"$TEST_LOG.order"'
 wait
 [[ $(<"$TEST_LOG.order") == $'one\ntwo' ]] || fail "installs queue" "$(<"$TEST_LOG.order")"
