@@ -44,7 +44,6 @@ function parseStatus(raw) {
   status.peers = (Array.isArray(circle.peers) ? circle.peers.slice(0, MAX_ITEMS) : [])
     .filter(function(p) { return p && typeof p === "object" && text(p.name) !== "" })
     .map(function(p) { return { name: text(p.name), online: p.online === true, nearby: p.nearby === true } })
-    .filter(function(p) { return !sameHost(p.name, me) })
   return status
 }
 
@@ -66,20 +65,10 @@ function parseUnitState(text) {
 }
 
 // How many of the Circle machines are close by.
-function nearbyCount(peers, me) {
+function nearbyCount(peers) {
   var n = 0
-  for (var i = 0; i < peers.length; i++) {
-    if (!peers[i].nearby) continue
-    // This machine is not "another" machine, even if Circle lists it.
-    if (me && sameHost(peers[i].name, me)) continue
-    n++
-  }
+  for (var i = 0; i < peers.length; i++) if (peers[i].nearby) n++
   return n
-}
-
-function indexOf(screens, name) {
-  for (var i = 0; i < screens.length; i++) if (sameHost(screens[i], name)) return i
-  return -1
 }
 
 function findPeer(peers, name) {

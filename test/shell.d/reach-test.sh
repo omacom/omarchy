@@ -91,6 +91,45 @@ assertDeepEqual(
   'reach keeps one tile when another machine is listed twice'
 )
 
+// Circle leaves this machine out of its own peer list, and its names need not be
+// Reach's, so a peer sharing this machine's name is another machine.
+const namesake = reach.parseStatus(JSON.stringify({
+  me: 'desk',
+  screens: ['desk'],
+  circle: { up: true, peers: [{ name: 'desk', online: true, nearby: true }] },
+}))
+assertEqual(reach.nearbyCount(namesake.peers), 1, 'reach counts another machine that shares this one\'s name')
+
+assertDeepEqual(reach.nudge(['a', 'desk', 'b'], 'desk', 'desk', 1), ['a', 'b', 'desk'], 'reach nudges right')
+assertDeepEqual(reach.nudge(['a', 'desk', 'b'], 'desk', 'desk', -1), ['desk', 'a', 'b'], 'reach nudges left')
+assertDeepEqual(reach.nudge(['a', 'desk'], 'desk', 'a', -1), ['a', 'desk'], 'reach keeps a nudge at the edge in place')
+
+assertDeepEqual(reach.moveTo(['a', 'desk', 'b'], 'desk', 'b', 0), ['b', 'a', 'desk'], 'reach drops a tile at an index')
+assertDeepEqual(reach.moveTo(['a', 'desk'], 'desk', 'a', 9), ['desk', 'a'], 'reach clamps a drop index')
+
+assertDeepEqual(reach.remove(['a', 'desk', 'b'], 'desk', 'b'), ['a', 'desk'], 'reach takes a machine out')
+assertDeepEqual(reach.remove(['a', 'desk'], 'desk', 'a'), [], 'reach clears a row of one')
+assertDeepEqual(reach.remove(['a', 'desk'], 'desk', 'desk'), ['a', 'desk'], 'reach keeps this machine in its own row')
+
+assertEqual(reach.dropIndex([10, 30, 50], 0, 40), 1, 'reach drops between the tiles it passed')
+assertEqual(reach.dropIndex([10, 30, 50], 0, 60), 2, 'reach drops past the last tile')
+assertEqual(reach.dropIndex([10, 30, 50], 2, 0), 0, 'reach drops before the first tile')
+assertEqual(reach.dropIndex([10, 30, 50], 1, 31), 1, 'reach keeps a tile that barely moved')
+
+assertDeepEqual(
+  reach.tiles(['desk.local', 'laptop', 'desk'], 'desk', peers, []).map((t) => t.name),
+  ['desk', 'laptop'],
+  'reach keeps one tile when this machine is listed under its domain name'
+)
+assertDeepEqual(
+  reach.tiles(['laptop.local', 'laptop', 'desk'], 'desk', peers, ['laptop.local']).map((t) => ({ name: t.name, connected: t.connected })),
+  [
+    { name: 'laptop.local', connected: true },
+    { name: 'desk', connected: true },
+  ],
+  'reach keeps one tile when another machine is listed twice'
+)
+
 const withSelf = reach.parseStatus(JSON.stringify({
   me: 'desk',
   screens: ['desk'],
