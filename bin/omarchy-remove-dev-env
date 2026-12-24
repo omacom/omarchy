@@ -26,7 +26,7 @@ remove_blood() {
   mise tool-alias unset blood
 
   # Only the skill links Omarchy made; a skill of the user's own stays.
-  for link in ~/{.agents,.claude,.codex,.pi/agent,.gemini/config,.hermes}/skills/blood; do
+  for link in ~/{.agents,.claude,.codex,.pi/agent,.gemini/config,.hermes,.hermes/profiles/*}/skills/blood; do
     if [[ -L $link && $(readlink "$link") == "$HOME/.local/share/mise/installs/blood/"* ]]; then
       rm "$link"
     fi

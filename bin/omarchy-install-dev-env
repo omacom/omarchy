@@ -36,7 +36,7 @@ install_blood() {
 
   # The agent skill ships with each release, so linking through latest keeps it
   # matching the compiler. A skill of the user's own by the same name stays.
-  for dir in ~/.agents ~/.claude ~/.codex ~/.pi/agent ~/.gemini/config ~/.hermes; do
+  for dir in ~/.agents ~/.claude ~/.codex ~/.pi/agent ~/.gemini/config ~/.hermes ~/.hermes/profiles/*; do
     if [[ -d $dir/skills && ! -e $dir/skills/blood && ! -L $dir/skills/blood ]]; then
       ln -s ~/.local/share/mise/installs/blood/latest/share/skill "$dir/skills/blood"
     fi

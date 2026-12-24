@@ -32,10 +32,15 @@ grep -q 'uv' "$mise_log" && fail "Python removal does not remove the independent
   fail "Python removal preserves uv commands"
 pass "Python removal preserves the default uv tool"
 
-mkdir -p "$test_home/.claude/skills" "$test_home/.agents/skills"
-ln -s "$test_home/.local/share/mise/installs/blood/latest/share/skill" "$test_home/.claude/skills/blood"
+printf '#!/bin/bash\n' >"$mock_bin/omarchy-pkg-add"
+chmod +x "$mock_bin/omarchy-pkg-add"
+profile_skills="$test_home/.hermes/profiles/work/skills"
+mkdir -p "$test_home/.claude/skills" "$test_home/.agents/skills" "$profile_skills"
 ln -s /custom/skill "$test_home/.agents/skills/blood"
+bash "$ROOT/bin/omarchy-install-dev-env" blood >/dev/null
+[[ -L $test_home/.claude/skills/blood && -L $profile_skills/blood ]] ||
+  fail "Blood install links its skill into every harness, Hermes profiles included"
 bash "$ROOT/bin/omarchy-remove-dev-env" blood >/dev/null
-[[ ! -L $test_home/.claude/skills/blood ]] || fail "Blood removal removes the skill link Omarchy made"
+[[ ! -L $test_home/.claude/skills/blood && ! -L $profile_skills/blood ]] || fail "Blood removal removes the skill links Omarchy made"
 [[ $(readlink "$test_home/.agents/skills/blood") == "/custom/skill" ]] || fail "Blood removal preserves the user's own skill"
-pass "Blood removal takes its own skill link with it and preserves the user's skill"
+pass "Blood links its skill into every harness, and removal takes only those links"
