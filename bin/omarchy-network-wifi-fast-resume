@@ -297,6 +297,8 @@ def fast_resume_interface(
       sleeper(0.1)
 
   if not scan_ok:
+    if not wpas_get_scanning(ifpath, runner=runner):
+      wpas_full_scan(ifpath, runner=runner)
     return "scan-rejected"
 
   # 5. Wait for NetworkManager to associate; if the targeted scan finishes

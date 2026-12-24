@@ -182,6 +182,35 @@ class WifiFastResumeTests(unittest.TestCase):
     self.assertEqual(res.returncode, 0)
     self.assertEqual(res.stdout.strip(), "C")
 
+  def test_targeted_scan_rejected_restarts_full_scan(self):
+    clock = FakeClock()
+    calls = []
+    aborted = {"done": False}
+
+    def runner(cmd):
+      calls.append(cmd)
+      if "GetInterface" in cmd:
+        return ok('o "/fi/w1/wpa_supplicant1/Interfaces/4"\n')
+      if cmd[-1] == "State":
+        return ok('s "disconnected"\n')
+      if cmd[-1] == "Scanning":
+        return ok("b true\n") if not aborted["done"] else ok("b false\n")
+      if "AbortScan" in cmd:
+        aborted["done"] = True
+        return ok()
+      if "Scan" in cmd and "Channels" in cmd:
+        return err("Scan request rejected")
+      if "Scan" in cmd and "Channels" not in cmd:
+        return ok()
+      return err()
+
+    res = mod.fast_resume_interface("wlan0", [5805], runner=runner, monotonic=clock.monotonic, sleeper=clock.sleep)
+    self.assertEqual(res, "scan-rejected")
+    targeted = [c for c in calls if "Scan" in c and "Channels" in c]
+    self.assertEqual(len(targeted), 3)
+    full_scans = [c for c in calls if "Scan" in c and "Channels" not in c]
+    self.assertEqual(len(full_scans), 1)
+
 
 if __name__ == "__main__":
   unittest.main()
