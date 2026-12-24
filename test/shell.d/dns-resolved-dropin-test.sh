@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 if ! unshare --user --map-root-user --mount true 2>/dev/null; then
-  pass "no unprivileged user namespace; skipping the DNS provider checks"
+  skip "no unprivileged user namespace for the DNS provider checks"
   exit 0
 fi
 
