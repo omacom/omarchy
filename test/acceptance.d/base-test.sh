@@ -106,12 +106,15 @@ wait_until() {
     status=$?
     if ((SECONDS < deadline)); then
       sleep 1
+      # Only screen_contains stops before doing any work at the deadline.
+      # A final empty attempt would erase the last capture error.
+      if [[ $1 != "screen_contains" ]] || ((SECONDS < deadline)); then
+        continue
+      fi
     fi
-    if ((SECONDS >= deadline)); then
-      output=$(<"$attempt_log")
-      rm -f "$attempt_log"
-      fail "$description" "timed out after ${timeout}s waiting for: $* (last exit $status)${output:+$'\n'$output}"
-    fi
+    output=$(<"$attempt_log")
+    rm -f "$attempt_log"
+    fail "$description" "timed out after ${timeout}s waiting for: $* (last exit $status)${output:+$'\n'$output}"
   done
 
   rm -f "$attempt_log"

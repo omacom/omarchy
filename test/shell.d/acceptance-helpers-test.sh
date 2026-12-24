@@ -74,6 +74,14 @@ wait_until "transient capture failure is retried" 3 screen_contains "Visible tex
   fail "polling and OCR clean their temporary files"
 pass "polling and OCR clean their temporary files"
 
+(
+  sleep() {
+    SECONDS=$((SECONDS + 15))
+    touch "$test_tmp/ready"
+  }
+  wait_until "polling notices a file created during the final sleep" 15 test -f "$test_tmp/ready"
+)
+
 # Exercise the real callers in the conditional context used by their runners.
 source <(sed -n '/^launch_and_verify() {$/,/^}$/p' "$ROOT/test/acceptance.d/apps-test.sh")
 source <(sed -n '/^open_and_capture_panel() {$/,/^}$/p' "$ROOT/test/acceptance.d/panels-test.sh")
