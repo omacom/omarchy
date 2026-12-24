@@ -1523,6 +1523,7 @@ Panel {
     cursor: "cursor-agent",
     deepseek: "dsh",
     devin: "devin",
+    droid: "droid",
     grok: "grok",
     hermes: "hermes",
     kimi: "kimi",
