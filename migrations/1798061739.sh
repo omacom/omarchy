@@ -45,27 +45,26 @@ for file in "${files[@]}"; do
       "$param" | "KERNEL_CMDLINE[default]+=\" $param\"") ;;
       *) exit 0 ;;
     esac
-  elif [[ -f $file ]] && grep -Fq 'xe.enable_dpcd_backlight=' "$file"; then
-    exit 0
+  elif [[ -f $file ]]; then
+    active=$(sudo sed '/^[[:space:]]*#/d' "$file")
+    [[ $active != *"xe.enable_dpcd_backlight="* ]] || exit 0
   fi
 done
 
 sudo omarchy-boot-cmdline set asus-ptl-display-backlight "$param"
 
-# On Limine, a plain KERNEL_CMDLINE[default]= in /etc/default/limine (without
-# +=) or per-kernel overrides replace earlier drop-ins. Check whether Limine's
-# effective config actually carries the parameter before claiming a rebuild
-# fixed brightness.
+# A plain KERNEL_CMDLINE[default]= or a per-kernel override can replace
+# earlier drop-ins. Only a successful lookup can tell us that happened.
 limine_omitted=0
-if [[ $backends == *"limine"* ]] && omarchy-cmd-present limine-entry-tool; then
+if [[ $backends == *"limine"* ]]; then
   modules_dir=${OMARCHY_KERNEL_MODULES_DIR:-/usr/lib/modules}
   limine_functions=${OMARCHY_LIMINE_FUNCTIONS:-/usr/lib/limine/limine-common-functions}
   fallback=""
   if [[ -r $limine_functions ]]; then
     # shellcheck disable=SC2016
-    fallback=$(sudo bash -c 'source "$1" && load_config >/dev/null && printf "%s\n" "${MKINITCPIO_FALLBACK:-}"' _ "$limine_functions") || fallback=""
+    fallback=$(sudo bash -c 'source "$1" && load_config >/dev/null && printf "%s\n" "${MKINITCPIO_FALLBACK:-}"' _ "$limine_functions")
   fi
-  checked=0
+  omitted=()
   configured=0
   for kernel_dir in "$modules_dir"/*/; do
     [[ -f ${kernel_dir}modules.builtin ]] || continue
@@ -73,21 +72,25 @@ if [[ $backends == *"limine"* ]] && omarchy-cmd-present limine-entry-tool; then
     entries=("$kernel_name")
     [[ $fallback != "yes" && $fallback != "$kernel_name" ]] || entries+=("$kernel_name-fallback")
     for entry in "${entries[@]}"; do
-      checked=1
-      kernel_cmdline=$(sudo limine-entry-tool --get-cmdline "$entry" 2>/dev/null | tail -n 1) || continue
-      ! carries_param "$kernel_cmdline" || configured=1
+      kernel_cmdline=$(sudo limine-entry-tool --get-cmdline "$entry" | tail -n 1)
+      if [[ -z $kernel_cmdline ]]; then
+        echo "Limine returned no command line for $entry" >&2
+        exit 1
+      elif carries_param "$kernel_cmdline"; then
+        configured=1
+      else
+        omitted+=("$entry")
+      fi
     done
   done
-  if ((checked)) && ((!configured)); then
-    limine_omitted=1
-    echo "The Limine kernel command line leaves out $param; use += rather than = in /etc/default/limine to keep Omarchy's defaults"
+  if (( ${#omitted[@]} )); then
+    echo "Limine omits $param for ${omitted[*]}. Check the overrides in /etc/default/limine, use += to keep the defaults, then run sudo omarchy-boot-rebuild."
+    limine_omitted=$(( !configured ))
   fi
 fi
 
-# If Limine is the only managed backend and its config drops our drop-in, no
-# rebuild can apply it: warn without pretending a reboot will fix brightness,
-# and mark done so updates do not fail in a loop.
-if ((limine_omitted)) && [[ $backends != *"systemd-boot"* ]]; then
+# When only Limine is managed and every entry overrides the drop-in, no rebuild can apply it.
+if (( limine_omitted )) && [[ $backends != *"systemd-boot"* ]]; then
   sudo install -Dm644 /dev/null "$marker"
   exit 0
 fi
