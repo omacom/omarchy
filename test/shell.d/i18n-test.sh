@@ -176,6 +176,7 @@ const titledTop = { id: 'dock.position.top', kind: 'action', parent: 'dock.posit
 assert(MenuModel.matchesQuery(titledItems, titled, 'dockplacering', true), 'a submenu is found by its title')
 assert(MenuModel.matchesQuery(titledItems, titledTop, 'dockplacering top', true), 'a row is found by the title of the submenu it is in')
 assert(!MenuModel.matchesQuery({ remove: { id: 'remove', parent: 'root', label: 'Remove' } }, { id: 'remove.ai', parent: 'remove', label: 'AI', title: 'Remove' }, 'remove', true), 'a title repeating a parent does not match')
+assert(!MenuModel.matchesQuery(titledItems, { ...titled, title: 'Dock Position' }, 'dock', true), 'a parent named in a title does not match its submenu')
 
 // JS models translate through the optional tr argument and stay English
 // without one (the audio/monitor/clipboard tests assert the same English).

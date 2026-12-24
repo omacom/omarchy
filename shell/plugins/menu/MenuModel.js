@@ -381,21 +381,24 @@ function nameSearchText(entry) {
 }
 
 // A submenu's title can say more than its row, and in a translation may be the
-// only full name it has ("Dockplacering" over Position). One that only repeats
-// a parent, like the Remove over Remove > AI, says nothing about the entry.
+// only full name it has ("Dockplacering" over Position). Words its parents
+// already say are theirs, not its own: "dock" is no match for Dock Position,
+// nor "remove" for the Remove over Remove > AI.
 function menuSearchText(items, entry) {
   var text = nameSearchText(entry)
   if (!entry || !entry.title) return text
 
+  var parentLabels = []
   var current = item(items, entry.parent)
   var guard = 0
-  while (current && guard < 32) {
-    if (current.label === entry.title) return text
+  while (current && current.id !== "root" && guard < 32) {
+    parentLabels.push(current.label)
     current = item(items, current.parent)
     guard += 1
   }
 
-  return text + " " + entry.title.toLowerCase()
+  var words = searchTerms(entry.title).filter(function(word) { return !termPrefixesWord(word, parentLabels.join(" ")) })
+  return text + " " + words.join(" ")
 }
 
 function termInSearchWords(term, text) {
