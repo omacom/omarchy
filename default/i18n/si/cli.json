@@ -1,7 +1,7 @@
 {
   "about.ageUptimeUpdate": "වයස / ක්‍රියාත්මක කාලය / යාවත්කාලීනය",
   "about.days": {
-    "one": "එක් දිනයක්",
+    "one": "දින %1ක්",
     "other": "දින %1ක්"
   },
   "about.hardware": "දෘඩාංග",
