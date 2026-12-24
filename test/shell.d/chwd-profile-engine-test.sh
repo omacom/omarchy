@@ -78,6 +78,7 @@ from chwd_profile_engine.profile import (
     Profile,
     get_invalid_profiles,
     parse_profiles,
+    profile_into_toml,
 )
 from chwd_profile_engine.script import TransactionOptions, compute_packages, run_transaction
 
@@ -465,6 +466,65 @@ packages = 'pkg'
     check("empty cpu_atom cpus is not hybrid", hwd_misc.is_hybrid_cpu() is False and get_all_devices_of_profile(devices, cpu_profile) == [])
 
 # Environment type filter.
+range_profile = parse_single_profile(
+    """
+[range]
+class_ids = "0300"
+vendor_ids = "10de"
+device_ids = "9999"
+device_id_ranges = "1340-1dff 0020-0x133f"
+packages = 'pkg'
+""",
+    name="range",
+)
+range_devices = [
+    Device(class_id="0300", vendor_id="10de", device_id=device_id)
+    for device_id in (
+        "9999", "1b80", "0fc6", "0020", "133f",
+        "1340", "1dff", "1e00", "001f", "abcd",
+    )
+]
+check(
+    "device_id_ranges matches inclusive hex ranges and ORs with device_ids",
+    get_all_devices_of_profile(range_devices, range_profile)
+    == [0, 1, 2, 3, 4, 5, 6],
+    get_all_devices_of_profile(range_devices, range_profile),
+)
+check(
+    "profile_into_toml serializes device_id_ranges as normalized hex ranges",
+    profile_into_toml(range_profile).get("device_id_ranges") == "1340-1dff 0020-133f",
+    profile_into_toml(range_profile).get("device_id_ranges"),
+)
+invalid_range_path = TMP / "invalid-ranges.toml"
+write_file(
+    invalid_range_path,
+    """
+[bad-reversed]
+class_ids = "0300"
+vendor_ids = "10de"
+device_id_ranges = "1dff-1340"
+packages = 'x'
+
+[bad-token]
+class_ids = "0300"
+vendor_ids = "10de"
+device_id_ranges = "1340:1dff"
+packages = 'x'
+
+[good-range]
+class_ids = "0300"
+vendor_ids = "10de"
+device_id_ranges = "1340-1dff"
+packages = 'x'
+""",
+)
+check(
+    "invalid device_id_ranges are reported invalid and skipped",
+    get_invalid_profiles(invalid_range_path) == ["bad-reversed", "bad-token"]
+    and [p.name for p in parse_profiles(invalid_range_path)] == ["good-range"],
+    (get_invalid_profiles(invalid_range_path), [p.name for p in parse_profiles(invalid_range_path)]),
+)
+
 env_profile = parse_single_profile(
     """
 [env]
@@ -741,6 +801,23 @@ check(
     and lines[-1] == "pre_remove"
     and "post_install" not in lines,
     lines,
+)
+
+named_profile = parse_single_profile(
+    """
+[hook-name]
+class_ids = "0300"
+vendor_ids = "10de"
+packages = 'x'
+conditional_packages = 'printf "%s\\n" "$OMARCHY_PROFILE_NAME"'
+""",
+    name="hook-name",
+)
+_, cond_named, _ = compute_packages(named_profile, options_multi)
+check(
+    "profile hooks receive OMARCHY_PROFILE_NAME for inherited profile matching",
+    cond_named == ["hook-name"],
+    cond_named,
 )
 
 # 8. Ported Intel profile selection through the real CLI and ported data.

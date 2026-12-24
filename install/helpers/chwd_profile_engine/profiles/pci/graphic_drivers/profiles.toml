@@ -25,8 +25,25 @@
 #   stays when a kernel has no prebuilt module package, so reruns never queue a
 #   conflicting DKMS package on an Omarchy prebuilt-module kernel). Installed
 #   prebuilt module packages are also detected with omarchy-pkg-present and
-#   preserved, so rerunning setup never queues a package that conflicts with
-#   the module package the machine already uses.
+#   combined with the mapped packages for every supported kernel, so rerunning
+#   setup never queues a package that conflicts with the module package the
+#   machine already uses. DKMS is only queued when no installed or mapped
+#   prebuilt module exists, so a second unsupported kernel never replaces a
+#   signed linux-omarchy module package with unsigned DKMS.
+# - device_id_ranges is an Omarchy schema extension (inclusive hex ID ranges)
+#   used by nvidia-dkms-580xx (0x1340-0x1dff, matching Omarchy's
+#   omarchy-hw-nvidia-without-gsp generation) and nouveau (0x0020-0x133f) so
+#   real Maxwell/Pascal/Volta and Kepler/older cards that CachyOS's ID lists
+#   omit (for example 1ccc GTX 1050 Ti Mobile or 0fc1 GT 640) do not fall
+#   through to the Turing+ nvidia-open-dkms profile. The nouveau profile also
+#   matches display class 0380 so old non-VGA display controllers do not fall
+#   through either.
+# - Arch/Omarchy aarch64 repositories do not package nvidia-settings,
+#   nvidia-prime, xf86-video-vesa, open-vm-tools or xf86-input-vmmouse, so
+#   those packages are emitted only when omarchy-hw-x86 succeeds (the hooks
+#   see OMARCHY_PROFILE_NAME so inherited .prime profiles can add
+#   nvidia-prime without duplicating the parent conditional hook). The
+#   virtualbox profile is skipped on non-x86 by install/hardware/vm-gpu.sh.
 # - lspci device probes are replaced by Omarchy's cached-sysfs helpers
 #   omarchy-hw-pci, omarchy-hw-pci-id and omarchy-hw-pci-name.
 # - /var/lib/chwd/ids is replaced by $OMARCHY_PROFILE_IDS_DIR (and `grep -qw`
@@ -68,36 +85,43 @@ vendor_ids = "10de"
 device_ids = "*"
 priority = 10
 driver_conflict_group = "nvidia"
-packages = 'nvidia-utils egl-wayland nvidia-settings opencl-nvidia lib32-opencl-nvidia lib32-nvidia-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader'
+packages = 'nvidia-utils egl-wayland opencl-nvidia lib32-opencl-nvidia lib32-nvidia-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader'
 conditional_packages = """
-    modules=""
-    unsupported=0
+    if omarchy-hw-x86; then
+        echo "nvidia-settings"
+        case "$OMARCHY_PROFILE_NAME" in
+            *.prime) echo "nvidia-prime" ;;
+        esac
+    fi
 
+    modules=""
     for pkg in linux-omarchy-nvidia-open linux-omarchy-eevdf-nvidia-open linux-omarchy-muqss-nvidia-open nvidia-open nvidia-open-lts; do
         if omarchy-pkg-present "$pkg" 2>/dev/null; then
             modules+=" $pkg"
         fi
     done
-    if [ -n "$modules" ]; then
-        echo "$modules"
-        exit 0
-    fi
 
     for pkgbase in "${OMARCHY_KERNEL_MODULES_DIR:-/usr/lib/modules}"/*/pkgbase; do
         [ -f "$pkgbase" ] || continue
         kernel="$(cat "$pkgbase")"
         case "$kernel" in
-            linux-omarchy) modules+=" linux-omarchy-nvidia-open" ;;
-            linux-omarchy-eevdf) modules+=" linux-omarchy-eevdf-nvidia-open" ;;
-            linux-omarchy-muqss) modules+=" linux-omarchy-muqss-nvidia-open" ;;
-            linux) modules+=" nvidia-open" ;;
-            linux-lts) modules+=" nvidia-open-lts" ;;
-            *) unsupported=1 ;;
+            linux-omarchy) module="linux-omarchy-nvidia-open" ;;
+            linux-omarchy-eevdf) module="linux-omarchy-eevdf-nvidia-open" ;;
+            linux-omarchy-muqss) module="linux-omarchy-muqss-nvidia-open" ;;
+            linux) module="nvidia-open" ;;
+            linux-lts) module="nvidia-open-lts" ;;
+            *) module="" ;;
         esac
+        if [ -n "$module" ]; then
+            case " $modules " in
+                *" $module "*) ;;
+                *) modules+=" $module" ;;
+            esac
+        fi
     done
 
     # Fallback when a kernel has no prebuilt module package
-    if [ "$unsupported" = 1 ] || [ -z "$modules" ]; then
+    if [ -z "$modules" ]; then
         modules=" nvidia-open-dkms"
     fi
     echo "$modules"
@@ -118,7 +142,7 @@ pre_remove = """
 [nvidia-open-dkms.prime]
 desc = 'Open source NVIDIA drivers for Linux laptops (Latest)'
 priority = 11
-packages = 'nvidia-utils egl-wayland nvidia-settings opencl-nvidia lib32-opencl-nvidia lib32-nvidia-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader nvidia-prime switcheroo-control'
+packages = 'nvidia-utils egl-wayland opencl-nvidia lib32-opencl-nvidia lib32-nvidia-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader switcheroo-control'
 chassis_types = "8 9 10 11 31"
 post_install = """
     # nvidia-powerd is not supported by Turing GPUs; Omarchy's hardware/nvidia.sh
@@ -147,35 +171,53 @@ class_ids = "0300 0302 0380"
 vendor_ids = "10de"
 priority = 12
 driver_conflict_group = "nvidia"
-packages = 'nvidia-580xx-utils nvidia-settings opencl-nvidia-580xx lib32-opencl-nvidia-580xx lib32-nvidia-580xx-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader'
+packages = 'nvidia-580xx-utils opencl-nvidia-580xx lib32-opencl-nvidia-580xx lib32-nvidia-580xx-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader'
 device_ids = '>/var/lib/chwd/ids/nvidia-580.ids'
+device_id_ranges = "1340-1dff"
 conditional_packages = """
+    if omarchy-hw-x86; then
+        echo "nvidia-settings"
+        case "$OMARCHY_PROFILE_NAME" in
+            *.prime) echo "nvidia-prime" ;;
+        esac
+    fi
+
     modules=""
-    unsupported=0
+    have_dkms=0
 
     for pkg in nvidia-580xx-dkms linux-omarchy-nvidia-580xx linux-omarchy-eevdf-nvidia-580xx linux-omarchy-muqss-nvidia-580xx; do
         if omarchy-pkg-present "$pkg" 2>/dev/null; then
             modules+=" $pkg"
+            if [ "$pkg" = "nvidia-580xx-dkms" ]; then
+                have_dkms=1
+            fi
         fi
     done
-    if [ -n "$modules" ]; then
-        echo "$modules"
-        exit 0
+
+    # Preserve an installed DKMS 580xx package; it conflicts with the prebuilt
+    # module packages. Otherwise map every supported kernel to its prebuilt
+    # module package alongside any installed prebuilt modules.
+    if [ "$have_dkms" = 0 ]; then
+        for pkgbase in "${OMARCHY_KERNEL_MODULES_DIR:-/usr/lib/modules}"/*/pkgbase; do
+            [ -f "$pkgbase" ] || continue
+            kernel="$(cat "$pkgbase")"
+            case "$kernel" in
+                linux-omarchy) module="linux-omarchy-nvidia-580xx" ;;
+                linux-omarchy-eevdf) module="linux-omarchy-eevdf-nvidia-580xx" ;;
+                linux-omarchy-muqss) module="linux-omarchy-muqss-nvidia-580xx" ;;
+                *) module="" ;;
+            esac
+            if [ -n "$module" ]; then
+                case " $modules " in
+                    *" $module "*) ;;
+                    *) modules+=" $module" ;;
+                esac
+            fi
+        done
     fi
 
-    for pkgbase in "${OMARCHY_KERNEL_MODULES_DIR:-/usr/lib/modules}"/*/pkgbase; do
-        [ -f "$pkgbase" ] || continue
-        kernel="$(cat "$pkgbase")"
-        case "$kernel" in
-            linux-omarchy) modules+=" linux-omarchy-nvidia-580xx" ;;
-            linux-omarchy-eevdf) modules+=" linux-omarchy-eevdf-nvidia-580xx" ;;
-            linux-omarchy-muqss) modules+=" linux-omarchy-muqss-nvidia-580xx" ;;
-            *) unsupported=1 ;;
-        esac
-    done
-
     # Fallback when a kernel has no prebuilt module package
-    if [ "$unsupported" = 1 ] || [ -z "$modules" ]; then
+    if [ -z "$modules" ]; then
         modules=" nvidia-580xx-dkms"
     fi
     echo "$modules"
@@ -196,7 +238,7 @@ pre_remove = """
 [nvidia-dkms-580xx.prime]
 desc = 'Closed source NVIDIA drivers for Linux laptops (580xx)'
 priority = 13
-packages = 'nvidia-580xx-utils nvidia-settings opencl-nvidia-580xx lib32-opencl-nvidia-580xx lib32-nvidia-580xx-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader nvidia-prime switcheroo-control'
+packages = 'nvidia-580xx-utils opencl-nvidia-580xx lib32-opencl-nvidia-580xx lib32-nvidia-580xx-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader switcheroo-control'
 chassis_types = "8 9 10 11 31"
 post_install = """
     if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
@@ -208,9 +250,10 @@ post_install = """
 
 [nouveau]
 desc = "Open Nouveau driver for NVIDIA graphics cards (Only for old GPUs)"
-class_ids = "0300 0302"
+class_ids = "0300 0302 0380"
 vendor_ids = "10de"
 device_ids = '>/var/lib/chwd/ids/nouveau.ids'
+device_id_ranges = "0020-133f"
 priority = 18
 packages = 'mesa lib32-mesa linux-firmware-nvidia opencl-mesa lib32-opencl-mesa'
 conditional_packages = """
@@ -309,7 +352,12 @@ class_ids = "0300 0380 0302"
 vendor_ids = "*"
 device_ids = "*"
 priority = 3
-packages = 'mesa lib32-mesa vulkan-swrast xf86-video-vesa lib32-vulkan-swrast'
+packages = 'mesa lib32-mesa vulkan-swrast lib32-vulkan-swrast'
+conditional_packages = """
+if omarchy-hw-x86; then
+    echo "xf86-video-vesa"
+fi
+"""
 
 [virtualbox]
 vendor_ids = "80EE"
@@ -337,12 +385,19 @@ class_ids = "0300"
 desc = 'X.org vmware video driver and open-vm-tools'
 priority = 5
 environment_types = "vmware"
-packages = 'open-vm-tools xf86-input-vmmouse vulkan-swrast lib32-vulkan-swrast'
+packages = 'vulkan-swrast lib32-vulkan-swrast'
+conditional_packages = """
+if omarchy-hw-x86; then
+    echo "open-vm-tools xf86-input-vmmouse"
+fi
+"""
 post_install = """
-    if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
-        printf '%s\n' vmtoolsd.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
-    else
-        systemctl enable --now --no-block vmtoolsd.service
+    if omarchy-hw-x86; then
+        if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
+            printf '%s\n' vmtoolsd.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
+        else
+            systemctl enable --now --no-block vmtoolsd.service
+        fi
     fi
 """
 post_remove = """

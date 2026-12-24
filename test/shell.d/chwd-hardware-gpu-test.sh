@@ -105,6 +105,8 @@ exit 0
 
 MULTILIB_CONF = TMP / "pacman.conf"
 write_file(MULTILIB_CONF, "[options]\n[multilib]\n")
+NOMULTILIB_CONF = TMP / "pacman-no-multilib.conf"
+write_file(NOMULTILIB_CONF, "[options]\n")
 NO_IDS = TMP / "no-ids"
 NO_CPUINFO = TMP / "no-cpuinfo"
 NO_ATOM = TMP / "no-atom"
@@ -215,10 +217,10 @@ result, queue, services = run_leaf("install/hardware/nvidia.sh", gsp)
 expected_gsp = [
     "nvidia-utils",
     "egl-wayland",
-    "nvidia-settings",
     "opencl-nvidia",
     "libva-nvidia-driver",
     "vulkan-icd-loader",
+    "nvidia-settings",
     "linux-omarchy-nvidia-open",
     "nvidia-container-toolkit",
 ]
@@ -257,6 +259,49 @@ check(
 result2, queue2, services2 = run_leaf("install/hardware/nvidia.sh", prime, {"BATTERY_PRESENT": "1"})
 check("nvidia.sh rerun keeps the same plan and state", result2.returncode == 0 and queue2 == queue and services2 == services and "nvidia-open-dkms.prime" in state_text(prime), (result2.returncode, result2.stderr, queue2, services2))
 
+aarch64_open = new_case("nvidia-aarch64-gb10")
+add_nvidia(aarch64_open, "2684", "AD102 [GeForce RTX 4090]")
+add_modules(aarch64_open, "linux-omarchy")
+result, queue, services = run_leaf(
+    "install/hardware/nvidia.sh",
+    aarch64_open,
+    {"FAKE_ARCH": "aarch64", "OMARCHY_PACMAN_CONF": NOMULTILIB_CONF},
+)
+check(
+    "nvidia.sh aarch64 skips x86-only nvidia-settings/nvidia-prime and keeps the prebuilt module",
+    result.returncode == 0
+    and "linux-omarchy-nvidia-open" in queue
+    and "nvidia-container-toolkit" in queue
+    and "nvidia-settings" not in queue
+    and "nvidia-prime" not in queue
+    and not any(p.startswith("lib32-") for p in queue)
+    and "nvidia-open-dkms" in state_text(aarch64_open),
+    (result.returncode, result.stderr, queue, services, state_text(aarch64_open)),
+)
+
+aarch64_prime = new_case("nvidia-aarch64-prime")
+add_nvidia(aarch64_prime, "2684", "AD102 [GeForce RTX 4090]")
+add_modules(aarch64_prime, "linux-omarchy")
+write_file(aarch64_prime / "dmi" / "chassis_type", "10\n")
+write_file(aarch64_prime / "dmi" / "product_name", "Test Laptop\n")
+write_file(aarch64_prime / "dmi" / "board_name", "Board\n")
+result, queue, services = run_leaf(
+    "install/hardware/nvidia.sh",
+    aarch64_prime,
+    {"FAKE_ARCH": "aarch64", "OMARCHY_PACMAN_CONF": NOMULTILIB_CONF},
+)
+check(
+    "nvidia.sh aarch64 .prime skips nvidia-prime/nvidia-settings but keeps switcheroo-control",
+    result.returncode == 0
+    and "nvidia-open-dkms.prime" in state_text(aarch64_prime)
+    and "switcheroo-control" in queue
+    and "nvidia-prime" not in queue
+    and "nvidia-settings" not in queue
+    and "linux-omarchy-nvidia-open" in queue
+    and services == ["switcheroo-control.service"],
+    (result.returncode, result.stderr, queue, services, state_text(aarch64_prime)),
+)
+
 v580 = new_case("nvidia-580")
 add_nvidia(v580, "1b80", "GP104 [GeForce GTX 1080]")
 add_modules(v580, "linux-omarchy")
@@ -266,12 +311,12 @@ write_file(v580 / "dmi" / "board_name", "Board\n")
 result, queue, services = run_leaf("install/hardware/nvidia.sh", v580)
 expected_580 = [
     "nvidia-580xx-utils",
-    "nvidia-settings",
     "opencl-nvidia-580xx",
     "libva-nvidia-driver",
     "vulkan-icd-loader",
-    "nvidia-prime",
     "switcheroo-control",
+    "nvidia-settings",
+    "nvidia-prime",
     "linux-omarchy-nvidia-580xx",
     "nvidia-container-toolkit",
 ]
@@ -289,6 +334,60 @@ for kernel, expected_module in (
     add_modules(case, kernel)
     result, queue, services = run_leaf("install/hardware/nvidia.sh", case)
     check(f"nvidia.sh maps {kernel} to {expected_module}", result.returncode == 0 and expected_module in queue and "nvidia-container-toolkit" in queue, (result.returncode, result.stderr, queue))
+
+multi_kernel_open = new_case("nvidia-multi-kernel-open")
+add_nvidia(multi_kernel_open, "2684", "AD102 [GeForce RTX 4090]")
+add_modules(multi_kernel_open, "linux-omarchy", "linux-omarchy-bore")
+result, queue, services = run_leaf("install/hardware/nvidia.sh", multi_kernel_open)
+check(
+    "nvidia.sh keeps the signed linux-omarchy prebuilt module when an unsupported kernel is also installed",
+    result.returncode == 0
+    and "linux-omarchy-nvidia-open" in queue
+    and "nvidia-open-dkms" not in queue,
+    (result.returncode, result.stderr, queue),
+)
+
+multi_kernel_580 = new_case("nvidia-multi-kernel-580")
+add_nvidia(multi_kernel_580, "1b80", "GP104 [GeForce GTX 1080]")
+add_modules(multi_kernel_580, "linux-omarchy", "linux-omarchy-bore")
+result, queue, services = run_leaf("install/hardware/nvidia.sh", multi_kernel_580)
+check(
+    "nvidia.sh keeps the signed linux-omarchy 580xx prebuilt module when an unsupported kernel is also installed",
+    result.returncode == 0
+    and "linux-omarchy-nvidia-580xx" in queue
+    and "nvidia-580xx-dkms" not in queue,
+    (result.returncode, result.stderr, queue),
+)
+
+multi_kernel_dual = new_case("nvidia-multi-kernel-dual")
+add_nvidia(multi_kernel_dual, "2684", "AD102 [GeForce RTX 4090]")
+add_modules(multi_kernel_dual, "linux-omarchy-eevdf", "linux-omarchy-muqss")
+result, queue, services = run_leaf("install/hardware/nvidia.sh", multi_kernel_dual)
+check(
+    "nvidia.sh maps every installed supported kernel to its own prebuilt module once",
+    result.returncode == 0
+    and queue.count("linux-omarchy-eevdf-nvidia-open") == 1
+    and queue.count("linux-omarchy-muqss-nvidia-open") == 1
+    and "nvidia-open-dkms" not in queue,
+    (result.returncode, result.stderr, queue),
+)
+
+installed_plus_kernel = new_case("nvidia-installed-plus-supported-kernel")
+add_nvidia(installed_plus_kernel, "2684", "AD102 [GeForce RTX 4090]")
+add_modules(installed_plus_kernel, "linux-omarchy", "linux")
+result, queue, services = run_leaf(
+    "install/hardware/nvidia.sh",
+    installed_plus_kernel,
+    {"INSTALLED_PKGS": " linux-omarchy-nvidia-open "},
+)
+check(
+    "nvidia.sh preserves an installed prebuilt module and also maps another supported kernel",
+    result.returncode == 0
+    and queue.count("linux-omarchy-nvidia-open") == 1
+    and queue.count("nvidia-open") == 1
+    and "nvidia-open-dkms" not in queue,
+    (result.returncode, result.stderr, queue),
+)
 
 eevdf_580 = new_case("nvidia-580-eevdf")
 add_nvidia(eevdf_580, "1b80", "GP104 [GeForce GTX 1080]")
@@ -334,6 +433,20 @@ add_modules(stock_580, "linux")
 result, queue, services = run_leaf("install/hardware/nvidia.sh", stock_580)
 check("nvidia.sh 580xx on a stock Arch kernel falls back to DKMS", result.returncode == 0 and "nvidia-580xx-dkms" in queue and "linux-omarchy-nvidia-580xx" not in queue, (result.returncode, result.stderr, queue))
 
+missing_580_id = new_case("nvidia-580-missing-id")
+add_nvidia(missing_580_id, "1ccc", "GP107BM [GeForce GTX 1050 Ti Mobile]")
+add_modules(missing_580_id, "linux-omarchy")
+result, queue, services = run_leaf("install/hardware/nvidia.sh", missing_580_id)
+check(
+    "nvidia.sh selects 580xx for Maxwell/Pascal/Volta IDs missing from chwd's ID list",
+    result.returncode == 0
+    and "linux-omarchy-nvidia-580xx" in queue
+    and "nvidia-580xx-utils" in queue
+    and "nvidia-open-dkms" not in queue
+    and "nvidia-dkms-580xx" in state_text(missing_580_id),
+    (result.returncode, result.stderr, queue, state_text(missing_580_id)),
+)
+
 nonx86_580 = new_case("nvidia-580-arm")
 add_nvidia(nonx86_580, "1b80", "GP104 [GeForce GTX 1080]")
 add_modules(nonx86_580, "linux-omarchy")
@@ -355,6 +468,20 @@ check(
     and not (nouveau / "root" / "etc" / "mkinitcpio.conf.d" / "nvidia.conf").exists()
     and "nouveau" in state_text(nouveau),
     (result.returncode, result.stderr, queue, services, state_text(nouveau)),
+)
+
+missing_nouveau_id = new_case("nvidia-nouveau-missing-id")
+add_nvidia(missing_nouveau_id, "0fc1", "GK107 [GeForce GT 640]")
+add_modules(missing_nouveau_id, "linux-omarchy")
+result, queue, services = run_leaf("install/hardware/nvidia.sh", missing_nouveau_id)
+check(
+    "nvidia.sh selects nouveau for Kepler/older IDs missing from chwd's nouveau list instead of the open driver",
+    result.returncode == 0
+    and "mesa" in queue
+    and "linux-omarchy-nvidia-open" not in queue
+    and "nouveau" in state_text(missing_nouveau_id)
+    and "nvidia-container-toolkit" not in queue,
+    (result.returncode, result.stderr, queue, state_text(missing_nouveau_id)),
 )
 
 conflict = new_case("nvidia-conflict")
@@ -431,10 +558,51 @@ result, queue, services = run_leaf("install/hardware/vm-gpu.sh", vmware, {"IS_VM
 check(
     "vm-gpu.sh applies vmware profile, packages and service queue",
     result.returncode == 0
-    and queue == ["open-vm-tools", "xf86-input-vmmouse", "vulkan-swrast", "lib32-vulkan-swrast"]
+    and queue == ["vulkan-swrast", "lib32-vulkan-swrast", "open-vm-tools", "xf86-input-vmmouse"]
     and services == ["vmtoolsd.service"]
     and "vmware" in state_text(vmware),
     (result.returncode, result.stderr, queue, services, state_text(vmware)),
+)
+
+vmware_arm = new_case("vm-vmware-arm")
+add_pci(vmware_arm / "pci", "0000:00:02.0", "0x15ad", "0x0405", "0x030000")
+result, queue, services = run_leaf(
+    "install/hardware/vm-gpu.sh",
+    vmware_arm,
+    {
+        "IS_VM": "1",
+        "OMARCHY_ENVIRONMENT_TYPE": "vmware",
+        "FAKE_ARCH": "aarch64",
+        "OMARCHY_PACMAN_CONF": NOMULTILIB_CONF,
+    },
+)
+check(
+    "vm-gpu.sh aarch64 keeps vmware's vulkan-swrast fallback but skips x86-only guest tools/service",
+    result.returncode == 0
+    and queue == ["vulkan-swrast"]
+    and services == []
+    and "open-vm-tools" not in queue
+    and "xf86-input-vmmouse" not in queue
+    and "vmware" in state_text(vmware_arm),
+    (result.returncode, result.stderr, queue, services, state_text(vmware_arm)),
+)
+
+virtualbox_arm = new_case("vm-virtualbox-arm")
+add_pci(virtualbox_arm / "pci", "0000:00:02.0", "0x80ee", "0xbeef", "0x030000")
+result, queue, services = run_leaf(
+    "install/hardware/vm-gpu.sh",
+    virtualbox_arm,
+    {
+        "IS_VM": "1",
+        "OMARCHY_ENVIRONMENT_TYPE": "oracle",
+        "FAKE_ARCH": "aarch64",
+        "OMARCHY_PACMAN_CONF": NOMULTILIB_CONF,
+    },
+)
+check(
+    "vm-gpu.sh skips virtualbox guest utilities on aarch64 where the package does not exist",
+    result.returncode == 0 and queue == [] and services == [] and state_text(virtualbox_arm) == "",
+    (result.returncode, result.stderr, queue, services, state_text(virtualbox_arm)),
 )
 
 qemu = new_case("vm-qemu")
@@ -530,7 +698,7 @@ result, queue, services = run_leaf("install/hardware/vm-gpu.sh", vm_fallback, {"
 check(
     "vm-gpu.sh selects the fallback profile for an unrecognized virtual display",
     result.returncode == 0
-    and queue == ["mesa", "lib32-mesa", "vulkan-swrast", "xf86-video-vesa", "lib32-vulkan-swrast"]
+    and queue == ["mesa", "lib32-mesa", "vulkan-swrast", "lib32-vulkan-swrast", "xf86-video-vesa"]
     and "fallback" in state_text(vm_fallback),
     (result.returncode, result.stderr, queue, state_text(vm_fallback)),
 )
@@ -546,9 +714,25 @@ result, queue, services = run_leaf("install/hardware/gpu-fallback.sh", fallback)
 check(
     "gpu-fallback.sh applies fallback for an unrecognized bare-metal display",
     result.returncode == 0
-    and queue == ["mesa", "lib32-mesa", "vulkan-swrast", "xf86-video-vesa", "lib32-vulkan-swrast"]
+    and queue == ["mesa", "lib32-mesa", "vulkan-swrast", "lib32-vulkan-swrast", "xf86-video-vesa"]
     and "fallback" in state_text(fallback),
     (result.returncode, result.stderr, queue, state_text(fallback)),
+)
+
+fallback_arm = new_case("fallback-arm")
+add_pci(fallback_arm / "pci", "0000:04:00.0", "0x1106", "0x1234", "0x030000")
+result, queue, services = run_leaf(
+    "install/hardware/gpu-fallback.sh",
+    fallback_arm,
+    {"FAKE_ARCH": "aarch64", "OMARCHY_PACMAN_CONF": NOMULTILIB_CONF},
+)
+check(
+    "gpu-fallback.sh aarch64 skips x86-only xf86-video-vesa but keeps software Vulkan/Mesa",
+    result.returncode == 0
+    and queue == ["mesa", "vulkan-swrast"]
+    and "xf86-video-vesa" not in queue
+    and "fallback" in state_text(fallback_arm),
+    (result.returncode, result.stderr, queue, state_text(fallback_arm)),
 )
 
 fallback_known = new_case("fallback-known")
@@ -710,6 +894,8 @@ conditional_packages = [
     "linux-omarchy-nvidia-580xx", "linux-omarchy-eevdf-nvidia-open",
     "linux-omarchy-eevdf-nvidia-580xx", "linux-omarchy-muqss-nvidia-open",
     "linux-omarchy-muqss-nvidia-580xx", "nvidia-580xx-dkms", "linux-firmware-nvidia",
+    "nvidia-settings", "nvidia-prime", "xf86-video-vesa", "open-vm-tools",
+    "xf86-input-vmmouse",
 ]
 missing_conditional = sorted(set(conditional_packages) - all_package_lists)
 check("omarchy package lists cover all ported profile conditional packages", missing_conditional == [], missing_conditional)

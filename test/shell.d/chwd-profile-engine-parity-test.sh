@@ -78,6 +78,10 @@ cat >"$stub/mkinitcpio" <<'EOF'
 printf 'mkinitcpio %s\n' "$*" >>"$HOOK_TEST_LOG"
 exit 0
 EOF
+cat >"$stub/omarchy-hw-x86" <<'EOF'
+#!/bin/bash
+[[ ${FAKE_ARCH:-x86_64} == x86_64 ]]
+EOF
 chmod +x "$stub"/*
 
 if ! python3 - "$ROOT" "$test_tmp" "$stub" <<'PY'
@@ -333,7 +337,8 @@ for profile in all_profiles_list:
 
 open_profile = profiles_by_name["nvidia-open-dkms"]
 check("nvidia-open-dkms keeps chwd priority/conflict group/classes/vendor", open_profile.priority == 10 and open_profile.driver_conflict_group == "nvidia" and open_profile.hwd_ids[0].class_ids == ["0300", "0302", "0380"] and open_profile.hwd_ids[0].vendor_ids == ["10de"] and open_profile.hwd_ids[0].device_ids == ["*"])
-check("nvidia-open-dkms packages are chwd's minus cachyos-drm-awaiter", open_profile.packages.split() == ["nvidia-utils", "egl-wayland", "nvidia-settings", "opencl-nvidia", "lib32-opencl-nvidia", "lib32-nvidia-utils", "libva-nvidia-driver", "vulkan-icd-loader", "lib32-vulkan-icd-loader"], open_profile.packages)
+check("nvidia-open-dkms packages are chwd's minus cachyos-drm-awaiter and x86-only nvidia-settings", open_profile.packages.split() == ["nvidia-utils", "egl-wayland", "opencl-nvidia", "lib32-opencl-nvidia", "lib32-nvidia-utils", "libva-nvidia-driver", "vulkan-icd-loader", "lib32-vulkan-icd-loader"], open_profile.packages)
+check("nvidia-open-dkms emits nvidia-settings only on x86 and nvidia-prime only for inherited .prime profiles", "omarchy-hw-x86" in open_profile.conditional_packages and "nvidia-settings" in open_profile.conditional_packages and "OMARCHY_PROFILE_NAME" in open_profile.conditional_packages and "*.prime" in open_profile.conditional_packages and "nvidia-prime" in open_profile.conditional_packages)
 for expected_kernel in (
     "linux-omarchy-nvidia-open",
     "linux-omarchy-eevdf-nvidia-open",
@@ -345,10 +350,11 @@ for expected_kernel in (
     check(f"nvidia-open-dkms maps Omarchy/Arch kernels to {expected_kernel}", expected_kernel in open_profile.conditional_packages)
 check("nvidia-open-dkms conditional no longer uses linux-cachyos packages", "linux-cachyos" not in open_profile.conditional_packages)
 open_prime = profiles_by_name["nvidia-open-dkms.prime"]
-check("nvidia-open-dkms.prime keeps prime package/chassis/priority/inheritance", open_prime.priority == 11 and open_prime.chassis_types == ["8", "9", "10", "11", "31"] and "nvidia-prime" in open_prime.packages and "switcheroo-control" in open_prime.packages and open_prime.hwd_ids[0].vendor_ids == ["10de"] and "linux-omarchy-nvidia-open" in open_prime.conditional_packages, open_prime)
+check("nvidia-open-dkms.prime keeps prime chassis/priority/inheritance and x86-guarded nvidia-prime", open_prime.priority == 11 and open_prime.chassis_types == ["8", "9", "10", "11", "31"] and "nvidia-prime" not in open_prime.packages and "nvidia-settings" not in open_prime.packages and "switcheroo-control" in open_prime.packages and open_prime.hwd_ids[0].vendor_ids == ["10de"] and "nvidia-prime" in open_prime.conditional_packages and "linux-omarchy-nvidia-open" in open_prime.conditional_packages, open_prime)
 
 v580 = profiles_by_name["nvidia-dkms-580xx"]
 check("nvidia-dkms-580xx keeps chwd priority/conflict group/IDs and adapted packages", v580.priority == 12 and v580.driver_conflict_group == "nvidia" and len(v580.hwd_ids[0].device_ids) == 162 and "cachyos-drm-awaiter" not in v580.packages)
+check("nvidia-dkms-580xx adds the 0x1340-0x1dff generation range for missing Maxwell/Pascal/Volta IDs", v580.hwd_ids[0].device_id_ranges == [(0x1340, 0x1dff)] and "omarchy-hw-x86" in v580.conditional_packages and "nvidia-settings" in v580.conditional_packages, v580.hwd_ids[0].device_id_ranges)
 check("nvidia-dkms-580xx maps Omarchy kernels and fallback DKMS", "linux-omarchy-nvidia-580xx" in v580.conditional_packages and "nvidia-580xx-dkms" in v580.conditional_packages and "linux-cachyos" not in v580.conditional_packages)
 check(
     "nvidia-dkms-580xx maps EEVDF and MUQSS kernels to their prebuilt module packages",
@@ -356,24 +362,26 @@ check(
     and "linux-omarchy-muqss-nvidia-580xx" in v580.conditional_packages,
 )
 v580_prime = profiles_by_name["nvidia-dkms-580xx.prime"]
-check("nvidia-dkms-580xx.prime keeps priority 13, prime packages and chassis filter", v580_prime.priority == 13 and "nvidia-prime" in v580_prime.packages and v580_prime.chassis_types == ["8", "9", "10", "11", "31"] and len(v580_prime.hwd_ids[0].device_ids) == 162)
+check("nvidia-dkms-580xx.prime keeps priority 13, chassis filter, inherited range and x86-guarded nvidia-prime", v580_prime.priority == 13 and "nvidia-prime" not in v580_prime.packages and "nvidia-prime" in v580_prime.conditional_packages and v580_prime.hwd_ids[0].device_id_ranges == [(0x1340, 0x1dff)] and v580_prime.chassis_types == ["8", "9", "10", "11", "31"] and len(v580_prime.hwd_ids[0].device_ids) == 162)
 
 nouveau = profiles_by_name["nouveau"]
-check("nouveau keeps priority 18, 717 ID list and adapted packages", nouveau.priority == 18 and len(nouveau.hwd_ids[0].device_ids) == 717 and "linux-firmware-nvidia" in nouveau.packages and "nouveau-fw" not in nouveau.packages)
+check("nouveau keeps priority 18, 717 ID list, pre-Maxwell range, display class 0380 and adapted packages", nouveau.priority == 18 and len(nouveau.hwd_ids[0].device_ids) == 717 and nouveau.hwd_ids[0].device_id_ranges == [(0x0020, 0x133f)] and nouveau.hwd_ids[0].class_ids == ["0300", "0302", "0380"] and "linux-firmware-nvidia" in nouveau.packages and "nouveau-fw" not in nouveau.packages)
 check("nouveau conditional and hooks use ported ids and sysfs helpers", "vulkan-nouveau" in nouveau.conditional_packages and "nvidia-470.ids" in nouveau.conditional_packages and "omarchy-hw-pci-id 10de 03" in nouveau.conditional_packages and "nvidia-390.ids" in nouveau.post_install and "RUSTICL_ENABLE=nouveau" in nouveau.post_install and "20-nouveau-nvboost.conf" in nouveau.post_install)
 
 amd = profiles_by_name["amd"]
 check("amd keeps chwd priority/IDs and drops cachyos-drm-awaiter", amd.priority == 4 and amd.hwd_ids[0].vendor_ids == ["1002"] and amd.hwd_ids[0].class_ids == ["0300", "0302", "0380"] and "cachyos-drm-awaiter" not in amd.packages and "vulkan-radeon" in amd.packages and "linux-firmware-amdgpu" in amd.packages)
 check("amd conditional keeps chwd's NVIDIA guard through cached sysfs", "omarchy-hw-pci --class 03 10de:*" in amd.conditional_packages and "opencl-mesa lib32-opencl-mesa" in amd.conditional_packages)
 fallback = profiles_by_name["fallback"]
-check("fallback profile is a faithful port", fallback.priority == 3 and fallback.packages.split() == ["mesa", "lib32-mesa", "vulkan-swrast", "xf86-video-vesa", "lib32-vulkan-swrast"])
+check("fallback profile keeps priority/software packages and x86-only vesa", fallback.priority == 3 and fallback.packages.split() == ["mesa", "lib32-mesa", "vulkan-swrast", "lib32-vulkan-swrast"] and "omarchy-hw-x86" in fallback.conditional_packages and "xf86-video-vesa" in fallback.conditional_packages)
 for name, vendor, class_id, env_types, expected_pkg in (
     ("virtualbox", ["80EE"], ["0300"], ["oracle"], "virtualbox-guest-utils"),
-    ("vmware", ["15AD"], ["0300"], ["vmware"], "open-vm-tools"),
+    ("vmware", ["15AD"], ["0300"], ["vmware"], "vulkan-swrast"),
     ("qemu", ["1af4", "1b36", "1013", "1234"], ["0300", "0380"], ["kvm", "qemu"], "vulkan-virtio"),
 ):
     profile = profiles_by_name[name]
     check(f"{name} keeps vendor/class/environment/packages", profile.hwd_ids[0].vendor_ids == vendor and profile.hwd_ids[0].class_ids == class_id and profile.environment_types == env_types and expected_pkg in profile.packages and "cachyos-drm-awaiter" not in profile.packages, profile)
+vmware_profile = profiles_by_name["vmware"]
+check("vmware gates missing aarch64 guest tools and vmtoolsd enable behind omarchy-hw-x86", "open-vm-tools" in vmware_profile.conditional_packages and "xf86-input-vmmouse" in vmware_profile.conditional_packages and "omarchy-hw-x86" in vmware_profile.post_install, vmware_profile)
 check("qemu hook writes config and uses Omarchy boot rebuild adaptively", "10-chwd-qemu.conf" in profiles_by_name["qemu"].post_install and "omarchy-boot-rebuild" in profiles_by_name["qemu"].post_install)
 check("virtualbox/vmware hooks prefer Omarchy service queue and keep systemctl fallback", "OMARCHY_SERVICE_QUEUE_FILE" in profiles_by_name["virtualbox"].post_install and "vboxservice.service" in profiles_by_name["virtualbox"].post_install and "systemctl enable --now --no-block vboxservice.service" in profiles_by_name["virtualbox"].post_install and "vmtoolsd.service" in profiles_by_name["vmware"].post_install)
 
@@ -1117,6 +1125,7 @@ check(
     result.returncode == 0
     and open_plan["selected"] == ["nvidia-open-dkms"]
     and "linux-omarchy-nvidia-open" in open_plan["profiles"][0]["packages"]
+    and "nvidia-settings" in open_plan["profiles"][0]["packages"]
     and "nvidia-prime" not in open_plan["profiles"][0]["packages"],
     (result.returncode, result.stderr, open_plan.get("selected"), open_plan.get("profiles", [{}])[0].get("packages")),
 )
@@ -1128,6 +1137,7 @@ check(
     result.returncode == 0
     and prime_plan["selected"] == ["nvidia-open-dkms.prime"]
     and "nvidia-prime" in prime_plan["profiles"][0]["packages"]
+    and "nvidia-settings" in prime_plan["profiles"][0]["packages"]
     and "linux-omarchy-nvidia-open" in prime_plan["profiles"][0]["packages"],
     (result.returncode, result.stderr, prime_plan.get("selected")),
 )
@@ -1139,6 +1149,7 @@ check(
     result.returncode == 0
     and nv580_plan["selected"] == ["nvidia-dkms-580xx.prime"]
     and "nvidia-580xx-utils" in nv580_plan["profiles"][0]["packages"]
+    and "nvidia-prime" in nv580_plan["profiles"][0]["packages"]
     and "linux-omarchy-nvidia-580xx" in nv580_plan["profiles"][0]["packages"]
     and "cachyos-drm-awaiter" not in nv580_plan["profiles"][0]["packages"],
     (result.returncode, result.stderr, nv580_plan.get("selected"), nv580_plan.get("profiles", [{}])[0].get("packages")),
@@ -1167,6 +1178,30 @@ for kernel, expected_module in (
     result, _ = run_cli(["plan", "--profile", "nvidia-dkms-580xx", "--json"], case)
     packages = json.loads(result.stdout)["profiles"][0]["packages"] if result.returncode == 0 else []
     check(f"NVIDIA 580 kernel mapping for {kernel or 'no pkgbase'} -> {expected_module}", result.returncode == 0 and expected_module in packages, (kernel, result.stderr, packages))
+dual_open_case = nvidia_case("2684", kernel=None, name="AD102 [GeForce RTX 4090]")
+write_file(dual_open_case / "modules" / "6.0" / "pkgbase", "linux-omarchy\n")
+write_file(dual_open_case / "modules" / "6.1" / "pkgbase", "linux-omarchy-bore\n")
+result, _ = run_cli(["plan", "--profile", "nvidia-open-dkms", "--json"], dual_open_case)
+dual_open_packages = json.loads(result.stdout)["profiles"][0]["packages"] if result.returncode == 0 else []
+check(
+    "NVIDIA open keeps the signed linux-omarchy prebuilt module alongside an unsupported kernel",
+    result.returncode == 0
+    and "linux-omarchy-nvidia-open" in dual_open_packages
+    and "nvidia-open-dkms" not in dual_open_packages,
+    (result.returncode, result.stderr, dual_open_packages),
+)
+dual_580_case = nvidia_case("1b80", kernel=None, name="GP104 [GeForce GTX 1080]")
+write_file(dual_580_case / "modules" / "6.0" / "pkgbase", "linux-omarchy\n")
+write_file(dual_580_case / "modules" / "6.1" / "pkgbase", "linux-omarchy-bore\n")
+result, _ = run_cli(["plan", "--profile", "nvidia-dkms-580xx", "--json"], dual_580_case)
+dual_580_packages = json.loads(result.stdout)["profiles"][0]["packages"] if result.returncode == 0 else []
+check(
+    "NVIDIA 580 keeps the signed linux-omarchy prebuilt module alongside an unsupported kernel",
+    result.returncode == 0
+    and "linux-omarchy-nvidia-580xx" in dual_580_packages
+    and "nvidia-580xx-dkms" not in dual_580_packages,
+    (result.returncode, result.stderr, dual_580_packages),
+)
 
 nouveau_case = nvidia_case("0fc6", kernel="linux-omarchy", name="GK107 [GeForce GTX 650]")
 result, _ = run_cli(["plan", "--autoconfigure", "--class", "03", "--vendor", "10de", "--json"], nouveau_case)
@@ -1179,6 +1214,29 @@ check(
     and "linux-firmware-nvidia" in nouveau_plan["profiles"][0]["packages"]
     and "nouveau-fw" not in nouveau_plan["profiles"][0]["packages"],
     (result.returncode, result.stderr, nouveau_plan.get("selected"), nouveau_plan.get("profiles", [{}])[0].get("packages")),
+)
+for device_id, expected_profile, description in (
+    ("1ccc", "nvidia-dkms-580xx", "Pascal mobile ID missing from nvidia-580.ids"),
+    ("1676", "nvidia-dkms-580xx", "Maxwell mobile ID missing from nvidia-580.ids"),
+    ("0fc1", "nouveau", "Kepler ID missing from nouveau.ids"),
+    ("05f1", "nouveau", "older GeForce ID missing from nouveau.ids"),
+):
+    case = nvidia_case(device_id, name="NVIDIA GPU")
+    result, _ = run_cli(["plan", "--autoconfigure", "--class", "03", "--vendor", "10de", "--json"], case)
+    plan = json.loads(result.stdout) if result.returncode == 0 else {}
+    check(
+        f"NVIDIA generation range selects {expected_profile} for {device_id} ({description})",
+        result.returncode == 0 and plan.get("selected") == [expected_profile],
+        (result.returncode, result.stderr, plan.get("selected")),
+    )
+old_display_0380 = new_case()
+add_pci(old_display_0380 / "pci", "0000:01:00.0", "0x10de", "0x0fc1", "0x038000")
+result, _ = run_cli(["plan", "--autoconfigure", "--class", "03", "--vendor", "10de", "--json"], old_display_0380)
+old_display_plan = json.loads(result.stdout) if result.returncode == 0 else {}
+check(
+    "nouveau range also covers old class-0380 display controllers instead of the open profile",
+    result.returncode == 0 and old_display_plan.get("selected") == ["nouveau"],
+    (result.returncode, result.stderr, old_display_plan.get("selected")),
 )
 nouveau_apply = nvidia_case("0fc6", kernel="linux-omarchy", name="GK107 [GeForce GTX 650]")
 write_file(nouveau_apply / "root" / "etc" / "profile.d" / "keep", "")

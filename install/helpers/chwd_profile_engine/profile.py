@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,6 +44,7 @@ class HardwareID:
     class_ids: list[str] = field(default_factory=list)
     vendor_ids: list[str] = field(default_factory=list)
     device_ids: list[str] = field(default_factory=list)
+    device_id_ranges: list[tuple[int, int]] = field(default_factory=list)
     blacklisted_class_ids: list[str] = field(default_factory=list)
     blacklisted_vendor_ids: list[str] = field(default_factory=list)
     blacklisted_device_ids: list[str] = field(default_factory=list)
@@ -113,6 +115,41 @@ def _parse_whitespace_list(node: dict[str, Any], key: str) -> list[str] | None:
 
 def _split_ids(value: str) -> list[str]:
     return [part for part in value.split(" ") if part]
+
+
+_DEVICE_ID_RANGE_RE = re.compile(
+    r"^(?:0x)?([0-9a-fA-F]{1,4})-(?:0x)?([0-9a-fA-F]{1,4})$"
+)
+
+
+def _parse_device_id_ranges(value: str) -> list[tuple[int, int]]:
+    """Parse Omarchy's inclusive hex device-ID range extension.
+
+    chwd's NVIDIA profiles rely on fixed device-ID lists, which can lag
+    hwdata and omit real cards from a generation (for example Pascal mobile
+    IDs missing from nvidia-580.ids, or Kepler IDs missing from nouveau.ids).
+    This optional field accepts whitespace/comma-separated inclusive
+    `<low>-<high>` ranges so a profile can also match an ID range without
+    changing chwd's list semantics.
+    """
+
+    ranges: list[tuple[int, int]] = []
+    for token in value.replace(",", " ").split():
+        match = _DEVICE_ID_RANGE_RE.fullmatch(token)
+        if match is None:
+            raise ProfileError(
+                f"invalid device_id_ranges entry '{token}' "
+                "(expected <low>-<high> hex device IDs)"
+            )
+        low = int(match.group(1), 16)
+        high = int(match.group(2), 16)
+        if low > high:
+            raise ProfileError(
+                f"invalid device_id_ranges entry '{token}' "
+                "(low bound is greater than high bound)"
+            )
+        ranges.append((low, high))
+    return ranges
 
 
 def _parse_vendor_device_pairs(
@@ -248,6 +285,9 @@ def _parse_profile(
     # leaves them empty. The port parses the documented keys so portable
     # profiles can express blacklists as the schema/task requires.
     last = profile.hwd_ids[-1]
+    last.device_id_ranges = _parse_device_id_ranges(
+        _as_str(node, "device_id_ranges")
+    )
     last.blacklisted_class_ids = _as_str(node, "blacklisted_class_ids").split()
     last.blacklisted_vendor_ids = _as_str(node, "blacklisted_vendor_ids").split()
     last.blacklisted_device_ids = _as_str(node, "blacklisted_device_ids").split()
@@ -498,6 +538,11 @@ def profile_into_toml(profile: Profile) -> dict[str, Any]:
 
     last_hwd_id = profile.hwd_ids[-1] if profile.hwd_ids else HardwareID()
     table["device_ids"] = " ".join(last_hwd_id.device_ids)
+    if last_hwd_id.device_id_ranges:
+        table["device_id_ranges"] = " ".join(
+            f"{low:04x}-{high:04x}"
+            for low, high in last_hwd_id.device_id_ranges
+        )
     table["vendor_ids"] = " ".join(last_hwd_id.vendor_ids)
     table["class_ids"] = " ".join(last_hwd_id.class_ids)
     return table

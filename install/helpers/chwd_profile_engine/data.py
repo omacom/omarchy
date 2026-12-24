@@ -342,6 +342,18 @@ def _compile_pattern(pattern: str | None, field_name: str):
         ) from exc
 
 
+def _device_id_in_ranges(
+    ranges: list[tuple[int, int]], device_id: str
+) -> bool:
+    if not ranges:
+        return False
+    try:
+        value = int(device_id, 16)
+    except ValueError:
+        return False
+    return any(low <= value <= high for low, high in ranges)
+
+
 def get_all_devices_of_profile(devices: list[Device], profile: Profile) -> list[int]:
     """Port of chwd get_all_devices_of_profile (matching semantics)."""
 
@@ -422,7 +434,9 @@ def get_all_devices_of_profile(devices: list[Device], profile: Profile) -> list[
             if dev_name_re is not None:
                 if dev_name_re.search(device.device_name) is None:
                     continue
-            elif not listed(hwd_id.device_ids, device_id):
+            elif not listed(
+                hwd_id.device_ids, device_id
+            ) and not _device_id_in_ranges(hwd_id.device_id_ranges, device_id):
                 continue
             if (
                 vendor_device_pairs is not None
