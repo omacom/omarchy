@@ -405,6 +405,9 @@ class Relay:
       # A file chooser is the desktop portal's window, not the browser's, and would open on the person's
       # screen: the page's ask is held and reported instead.
       self.call(None, None, "Page.setInterceptFileChooserDialog", {"enabled": not self.looking}, session)
+      # Some seconds into a hidden workspace the browser takes its window for covered, and from then on drops every
+      # click and key while answering that they went through. A page held to have focus stays awake.
+      self.call(None, None, "Emulation.setFocusEmulationEnabled", {"enabled": True}, session)
     if waiting:
       self.call(None, None, "Runtime.runIfWaitingForDebugger", {}, session)
     for c, i in self.attaching.pop(target, []):

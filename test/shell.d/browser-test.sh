@@ -132,8 +132,9 @@ s2 = two.call("omarchy.session", {"targetId": "T1"})["sessionId"]
 assert s1 == s2 == "S1", (s1, s2)
 echo = two.call("Echo", {}, session=s2)
 assert echo["attached"] == ["T1"] and echo["session"] == "S1", echo
-# A page the browser opens is held until it holds its file choosers, then let go, and keeps that session.
-assert [m for s, m, _ in echo["log"] if s == "A2"] == ["Page.enable", "Page.setInterceptFileChooserDialog", "Runtime.runIfWaitingForDebugger"], echo["log"]
+# A page the browser opens is held until it holds its file choosers and is kept awake, then let go, and keeps that session.
+assert [m for s, m, _ in echo["log"] if s == "A2"] == ["Page.enable", "Page.setInterceptFileChooserDialog", "Emulation.setFocusEmulationEnabled",
+                                                          "Runtime.runIfWaitingForDebugger"], echo["log"]
 
 # While the person has the agent's workspace open, file choosers are theirs; once it is put away, held again.
 hyprland.settimeout(5)
