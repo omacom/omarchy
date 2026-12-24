@@ -286,6 +286,7 @@ const everyday = {
   'do not disturb': 'trigger.toggle.notifications-off'
 }
 assertDeepEqual(Object.fromEntries(Object.keys(everyday).map(query => [query, topResult(query)])), everyday, 'menu search answers everyday words with the row meant')
+assert(rankScore('install.package', 'install app') < rankScore('appearance.theme.install', 'install app'), 'a search name outranks a parent that only starts with the word')
 
 // Search by path: the submenus above a row are part of its name.
 const pathResults = (query, active = 'root') => ranked.itemOrder
