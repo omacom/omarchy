@@ -415,6 +415,19 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   assert.equal(s.showActions(false, true, true), true)
 }
 
+{ // Going from the cards to a clear button closes the deck, but what is held stays held.
+  const s = runIn({ pointerIn: false, keyboardMode: false, expanded: true, openDeck: 'a', clearAllHovered: true,
+    released: 0, commit: change => change(), releaseHeld() { this.released++ } }, 'holding')
+  s.service = s
+  const grace = source.match(/id: collapseGrace\n[^]*?onTriggered: (\{[^]*?\n    \})/)[1]
+  vm.runInContext(grace.replace('{', 'function graceOver() {'), s)
+  s.graceOver()
+  assert.deepEqual([s.expanded, s.released], [false, 0], 'nothing new appears under the pointer')
+  s.clearAllHovered = false
+  s.graceOver()
+  assert.equal(s.released, 1, 'it appears once the pointer leaves the button')
+}
+
 { // A cached themed miss must not hide an installed icon, or invent a generic one.
   const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
   const library = { iconIndex: {}, themeRevision: 0, userIconsPath: '/user/icons/' }

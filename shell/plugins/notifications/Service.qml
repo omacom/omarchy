@@ -248,7 +248,8 @@ Item {
       // The keyboard holds the deck open while the pointer passes through.
       if (service.keyboardMode) return
       service.commit(function() { service.expanded = false; service.openDeck = "" })
-      service.releaseHeld()
+      // On a clear button, what is held waits until the pointer leaves it.
+      if (!service.holding()) service.releaseHeld()
     }
   }
 
