@@ -58,30 +58,11 @@ install_admin_webapp() {
   omarchy-webapp-install "$SUNSHINE_ADMIN_APP" "$SUNSHINE_ADMIN_URL" "$SUNSHINE_ICON_SOURCE" "$SUNSHINE_ADMIN_EXEC"
 }
 
-enable_sunshine_unit() {
-  local unit=app-dev.lizardbyte.app.Sunshine.service
-
-  # systemd only resolves Alias= after enable by the real unit name. Arch
-  # ships this unit with Alias=sunshine.service, so enabling "sunshine" fails
-  # on a fresh install ("Unit sunshine.service does not exist").
-  if [[ -f /usr/lib/systemd/user/$unit ]]; then
-    systemctl --user enable --now "$unit"
-  elif systemctl --user is-enabled sunshine.service >/dev/null 2>&1; then
-    systemctl --user enable --now sunshine.service
-  else
-    systemctl --user enable --now "$unit"
-  fi
-}
-
 echo "Installing Sunshine..."
 omarchy-pkg-add sunshine
-# Stable can lag the security-fixed Sunshine build tracked in #10836; pull the
-# edge package when the just-installed version is still below that floor.
-# Soft-continue on helper failure so unit enable / firewall / webapp still run.
-if ! omarchy-pkg-upgrade-sunshine-security; then
-  echo "Sunshine security-floor upgrade did not complete; continuing with the installed package." >&2
-fi
-enable_sunshine_unit
+# The package ships sunshine.service only as an Alias=, which systemd resolves
+# after the unit has been enabled by its real name (#13877).
+systemctl --user enable --now app-dev.lizardbyte.app.Sunshine.service
 
 echo "Opening Sunshine firewall ports..."
 open_ufw_ports

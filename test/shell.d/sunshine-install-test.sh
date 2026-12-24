@@ -19,11 +19,6 @@ cat >"$mock_bin/omarchy-pkg-add" <<'SH'
 printf 'pkg-add:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
 SH
 
-cat >"$mock_bin/omarchy-pkg-upgrade-sunshine-security" <<'SH'
-#!/bin/bash
-printf 'security-upgrade\n' >>"$OMARCHY_TEST_LOG"
-SH
-
 cat >"$mock_bin/omarchy-cmd-missing" <<'SH'
 #!/bin/bash
 printf 'cmd-missing:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
@@ -157,7 +152,6 @@ grep -Fq 'webapp-install:Sunshine Admin' "$log" ||
   fail "sunshine install still installs the admin webapp after enable" "$log"
 wait_for_log 'webapp-launch:https://localhost:47990' "$log" ||
   fail "sunshine install still launches the admin webapp after enable" "$log"
-grep -Fxq 'security-upgrade' "$log" || fail "sunshine install runs the security-floor helper" "$log"
 if [[ -f $test_home/.config/hypr/autostart.lua ]] && grep -Fq 'o.launch_on_start("sunshine")' "$test_home/.config/hypr/autostart.lua"; then
   fail "sunshine install must not add a Hyprland autostart line (systemd unit only)"
 fi
@@ -167,12 +161,12 @@ pass "fresh sunshine install enables the canonical unit and continues"
 : >"$systemctl_log"
 OMARCHY_TEST_UFW=1 output=$(run_install)
 
-grep -Fq 'enable --now sunshine' "$systemctl_log" ||
-  fail "already-enabled sunshine.service is reused via its alias" "$(cat "$systemctl_log")"
+grep -Fq 'enable --now app-dev.lizardbyte.app.Sunshine.service' "$systemctl_log" ||
+  fail "reinstall enables the canonical unit again" "$(cat "$systemctl_log")"
 grep -Fq 'sudo ufw allow' "$log" || fail "sunshine install still opens firewall ports after enable" "$log"
 grep -Fq 'webapp-install:Sunshine Admin' "$log" ||
   fail "re-running sunshine install still installs the admin webapp" "$log"
 if [[ -f $test_home/.config/hypr/autostart.lua ]] && grep -Fq 'o.launch_on_start("sunshine")' "$test_home/.config/hypr/autostart.lua"; then
   fail "reinstall must not add a Hyprland autostart line"
 fi
-pass "already-enabled sunshine.service is idempotent and later steps still run"
+pass "reinstalling sunshine is idempotent and later steps still run"
