@@ -173,6 +173,9 @@ def _aimed(verb: str, rest: str) -> dict:
 OPENS, ANSWERS, ENDS = "<|start|>assistant", " to=user<|message|>", ["<|eot|>", "<|eom|>", "<|start|>"]
 
 
+FEW = 40  # controls, up to which they are told again with a window's text
+
+
 class Model:
   """A streaming chat completion from an OpenAI-compatible server, over one connection kept open between turns."""
 
@@ -478,7 +481,9 @@ class Pilot:
     if verb == "read":
       answer = self._act("read", ["--window", self.window, "--limit", "4000", *self._own()])
       self.whole = None if answer["result"].get("truncated") else self.window
-      return "text:\n" + answer["text"], False
+      # Text alone leaves out what the fields hold, and a small model that finds nothing of its work there does it over.
+      few = len(self._entries()) <= FEW
+      return "\n".join(["text:", answer["text"], *([self._look("and its controls, in window")] if few else [])]), False
     if verb == "window":
       return self._switch(step["text"]), False
     if verb == "key":
