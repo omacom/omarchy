@@ -18,6 +18,9 @@ case "${TEST_CHECKUPDATES:-updates}" in
     printf 'linux 6.1-1 -> 6.1-2\nomarchy 4.0.0-1 -> 4.0.1-1\nomarchy-settings 4.0.0-1 -> 4.0.1-1\nomarchy-dev 4.1.0-1 -> 4.1.1-1\nomarchy-settings-dev 4.1.0-1 -> 4.1.1-1\n'
     exit 0
     ;;
+  unrelated)
+    printf 'linux 6.1-1 -> 6.1-2\n'
+    ;;
   none)
     exit 2
     ;;
@@ -90,11 +93,20 @@ esac
 SH
 chmod +x "$stub_bin/git"
 
+# Test the real checker against isolated machine state and account homes.
+checker="$test_tmp/omarchy-update-available"
+sed "s#/var/lib/omarchy/first-update#$test_tmp/first-update#" "$ROOT/bin/omarchy-update-available" >"$checker"
+
+# Most cases describe an account with the old per-user marker.
+mkdir -p "$test_tmp/home/.local/state/omarchy/done"
+touch "$test_tmp/home/.local/state/omarchy/done/first-update"
+
 run_checker() {
   OMARCHY_PATH="${TEST_OMARCHY_PATH:-/usr/share/omarchy}" \
+    HOME="${TEST_HOME:-$test_tmp/home}" \
     TEST_GIT_LOG="$git_log" \
-    PATH="$stub_bin:$PATH" \
-    "$ROOT/bin/omarchy-update-available"
+    PATH="$stub_bin:$ROOT/bin:$PATH" \
+    /bin/bash "$checker"
 }
 
 capture_checker() {
@@ -211,3 +223,83 @@ grep -Fx 'omarchy-dev-checkout 1 new commit on origin/quattro' "$stdout" >/dev/n
   fail "update checker reports cached dev commits after a fetch failure" "$(cat "$stdout")"
 [[ ! -s $stderr ]] || fail "update checker keeps dev fetch failures quiet" "$(cat "$stderr")"
 pass "update checker uses cached dev state when fetching is unavailable"
+
+if capture_checker "$stdout" "$stderr" \
+  TEST_CHECKUPDATES=none \
+  TEST_INSTALLED_PACKAGE=omarchy-dev \
+  TEST_OMARCHY_PATH="$test_tmp/checkout" \
+  TEST_GIT_FETCH=fail \
+  TEST_GIT_BEHIND=0; then
+  status=0
+else
+  status=$?
+fi
+[[ $status -eq 2 ]] || fail "a failed fetch with no known updates needs a retry"
+[[ ! -s $stdout ]] || fail "a cached ref alone cannot establish that a dev checkout is up to date" "$(cat "$stdout")"
+pass "update checker distinguishes a failed dev fetch from a current checkout"
+
+if capture_checker "$stdout" "$stderr" \
+  TEST_CHECKUPDATES=updates \
+  TEST_INSTALLED_PACKAGE=omarchy \
+  TEST_HOME="$test_tmp/fresh-home"; then
+  status=0
+else
+  status=$?
+fi
+[[ $status -eq 0 ]] || fail "update checker reports package updates before the first omarchy update"
+grep -q '^linux ' "$stdout" || fail "update checker counts any package before the first omarchy update" "$(cat "$stdout")"
+pass "update checker counts any package update before the first omarchy update"
+
+touch "$test_tmp/first-update"
+for account in "$test_tmp/home" "$test_tmp/fresh-home"; do
+  if capture_checker "$stdout" "$stderr" TEST_CHECKUPDATES=unrelated TEST_HOME="$account"; then
+    status=0
+  else
+    status=$?
+  fi
+  (( status == 1 )) || fail "after a machine update, unrelated packages do not trigger either account's reminder"
+
+  capture_checker "$stdout" "$stderr" TEST_CHECKUPDATES=updates TEST_HOME="$account" ||
+    fail "both accounts still get Omarchy package updates"
+  grep -qx 'omarchy 4.0.0-1 -> 4.0.1-1' "$stdout" ||
+    fail "the shared marker preserves the Omarchy package update notice"
+done
+rm "$test_tmp/first-update"
+pass "update checker shares first-update completion across accounts"
+
+if capture_checker "$stdout" "$stderr" TEST_CHECKUPDATES=fail TEST_INSTALLED_PACKAGE=omarchy; then
+  status=0
+else
+  status=$?
+fi
+(( status == 2 )) || fail "update checker exits 2 when checkupdates fails" "got exit $status"
+[[ ! -s $stdout ]] || fail "update checker does not report up-to-date when checkupdates fails" "$(cat "$stdout")"
+[[ -s $stderr ]] || fail "update checker prints an error to stderr when checkupdates fails"
+pass "update checker distinguishes checkupdates failure from up-to-date"
+
+if capture_checker "$stdout" "$stderr" \
+  TEST_CHECKUPDATES=fail \
+  TEST_INSTALLED_PACKAGE=omarchy \
+  TEST_HOME="$test_tmp/fresh-home"; then
+  status=0
+else
+  status=$?
+fi
+(( status == 2 )) || fail "update checker exits 2 when checkupdates fails before the first update" "got exit $status"
+[[ ! -s $stdout ]] || fail "update checker does not report up-to-date on failure before the first update" "$(cat "$stdout")"
+[[ -s $stderr ]] || fail "update checker prints an error to stderr on failure before the first update"
+pass "update checker reports checkupdates failure before the first omarchy update"
+
+if capture_checker "$stdout" "$stderr" \
+  TEST_CHECKUPDATES=fail \
+  TEST_INSTALLED_PACKAGE=omarchy \
+  TEST_OMARCHY_PATH="$test_tmp/checkout" \
+  TEST_GIT_BEHIND=1; then
+  status=0
+else
+  status=$?
+fi
+(( status == 0 )) || fail "update checker still reports known dev commits when checkupdates fails" "got exit $status"
+grep -Fx 'omarchy-dev-checkout 1 new commit on origin/quattro' "$stdout" >/dev/null ||
+  fail "update checker prints dev commits even when checkupdates fails" "$(cat "$stdout")"
+pass "update checker preserves dev checkout updates when checkupdates fails"

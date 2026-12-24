@@ -49,13 +49,10 @@
   .screen table { margin: 12px auto; border-spacing: 20px 5px; font-size: 15px; text-align: left; }
   .screen td.key { font-family: ui-monospace, monospace; }
 </style>
-<!-- One pinned three.js version. Addons, if any, come from the same version. -->
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
-} }
-</script>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../three.min.js"></script>
 </head>
 <body>
 <div id="hud">
@@ -119,7 +116,6 @@
 </div></div>
 
 <script type="module">
-import * as THREE from 'three';
 
 // =============================================================================
 // SETTINGS — change these.
@@ -186,6 +182,10 @@ try {
   for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
   document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
   document.querySelector('.screen .dim').textContent = error.message;
+  addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'Escape' || event.key.toLowerCase() === 'q') history.back();
+  });
   throw error;
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -247,23 +247,28 @@ addEventListener('resize', () => {
 // frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
 const ACTIONS = {
   left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
-  action: ['Space', 'Enter', 'NumpadEnter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
-  send: ['KeyF'], draw: ['KeyD'], hint: ['KeyH'], undo: ['KeyZ'], deal: ['KeyN'],
+  action: ['Space', 'Enter', 'NumpadEnter'], pause: ['Escape', 'p'], leave: ['q'], mute: ['m'], help: ['/', '?'],
+  send: ['f'], draw: ['d'], hint: ['h'], undo: ['z'], deal: ['n'],
   series0: ['Digit1'], series1: ['Digit2'], series2: ['Digit3'], series3: ['Digit4'],
 };
-const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+const keyBinding = event => {
+  const key = event.key.toLowerCase();
+  return /^[a-z/?]$/.test(key) ? key : event.code;
+};
+const _held = new Map(), _pressed = new Set(), _stepPressed = new Set();
 let _inStep = false;
-const isHeld = action => ACTIONS[action].some(code => _held.has(code));
-const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+const isHeld = action => [..._held.values()].some(key => ACTIONS[action].includes(key));
+const wasPressed = action => ACTIONS[action].some(key => (_inStep ? _stepPressed : _pressed).has(key));
 addEventListener('keydown', event => {
-  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
-  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
-  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
-  _held.add(event.code);
+  const key = (event.repeat && _held.get(event.code)) || keyBinding(event);
+  if (Object.values(ACTIONS).flat().includes(key)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(key));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(key); _stepPressed.add(key); }
+  _held.set(event.code, key);
   _unlockSound();
 });
 addEventListener('keyup', event => _held.delete(event.code));
-addEventListener('blur', () => { _held.clear(); if (state === 'playing') show('paused'); });
+addEventListener('blur', () => _held.clear());
 
 // The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
 // like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
@@ -326,7 +331,7 @@ let _helpFrom = 'title';
 //   update(dt)         every fixed step while playing: input, movement, rules
 //   draw(dt, alpha)    optional, every frame in every state: animation and effects that change no rules
 //   resized()          optional, at load and when the window changes: fit the camera
-//   screenInput(code)  optional, keys on the title and end screens; return true to keep a key from starting
+//   screenInput(key)  optional, keys on the title and end screens; return true to keep a key from starting
 //   score              what the HUD shows; set it as the game goes
 //   random()           use instead of Math.random(), so #seed=1 plays the same round every time
 //   endRound(won, { title, detail })   call when the round is lost (false) or won (true)
@@ -1244,7 +1249,7 @@ function startRound() {
 
 function endRound(won, { title, detail } = {}) {
   if (state !== 'playing') return;
-  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : best === null || score > best;
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
   if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
   $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
   $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
@@ -1270,7 +1275,7 @@ function frame() {
   } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
     history.back();                                      // back to Game Vibes, which opened the game
   } else if (state === 'title' || state === 'over' || state === 'won') {
-    const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
+    const kept = typeof screenInput === 'function' && [..._pressed].some(key => screenInput(key));
     if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
   } else if (state === 'paused') {
     if (wasPressed('pause')) show('playing');
