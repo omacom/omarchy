@@ -3260,6 +3260,7 @@ Panel {
         PanelToolTip {
           visible: accountNameMouse.containsMouse && !!section.account && section.accountName !== ""
           text: section.accountName
+          translate: false
         }
       }
 
