@@ -528,9 +528,7 @@ QtObject {
     }
   }
 
-  // Resolve the fontconfig alias to a concrete family name. `omarchy font
-  // set <name>` rewrites ~/.config/fontconfig/fonts.conf and restarts the
-  // shell, but rerun on file change anyway so manual edits propagate too.
+  // Watch both the Omarchy drop-in and personal rules for manual edits.
   function resolveFontFamily() {
     if (fcMatchProc.running) {
       fontResolvePending = true
