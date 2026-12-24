@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Show the connected phone: model, screen, whether it is locked, and the app in front
+# omarchy:args=[--device serial] [--json]
+# omarchy:examples=omarchy phone status
+
+PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone status "$@"
