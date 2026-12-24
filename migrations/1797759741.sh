@@ -13,4 +13,4 @@ else
 fi
 
 grep -qE '^[[:space:]]*-[[:space:]]*#[0-9]+:' <<< "$fingerprint_status" || exit 0
-omarchy-apply-lock
+omarchy-apply-lock --keep-password
