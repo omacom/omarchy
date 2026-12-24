@@ -42,7 +42,7 @@ Consulta [ventanas y espacios de trabajo](08-navigation.md) para ver un recorrid
 | --- | --- |
 | `Super + Space` | Menú de Omarchy (aplicaciones y todo lo demás) |
 | `Super + Alt + Space` | Cuadrícula de aplicaciones |
-| `Super + D` | Iniciar o detener el diálogo con el agente (di "stop" para terminar) |
+| `Super + D` | Empezar o dejar de hablar con Omavoice (di "stop" para terminar) |
 | `Super + Escape` | Menú del sistema (suspender, reiniciar, etc.) |
 | `Super + Ctrl + L` | Bloquear el ordenador |
 | `Super + K` | Mostrar todos los atajos de teclado |
@@ -91,6 +91,7 @@ Consulta [ventanas y espacios de trabajo](08-navigation.md) para ver un recorrid
 | `Super + Scroll Wheel` | Desplazarse por los espacios de trabajo en el monitor con el foco |
 | `Super + S` | Activar o desactivar el scratchpad completo |
 | `Super + Alt + S` | Mover la ventana al scratchpad completo |
+| `Super + U` | Mostrar u ocultar el espacio de trabajo del agente, donde los agentes trabajan sin estorbar |
 | `Super + the key above Tab` (grave on US layouts) | Activar o desactivar la consola Quake |
 | `Super + Shift + the key above Tab` (grave on US layouts) | Mover la ventana a la consola Quake |
 

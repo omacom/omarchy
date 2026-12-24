@@ -34,7 +34,7 @@ Suspender BitLocker no es suficiente aquí. (Suspender es lo que haces antes de 
 
 3. Introduce la cantidad por la que quieres reducir el volumen. Ese será el tamaño de tu futura instalación de Omarchy, incluida su partición de arranque.
 
-![El cuadro de diálogo Reducir con 51200 MB ingresados como la cantidad a reducir](images/dual-boot-3.webp)
+![El cuadro de diálogo Reducir con 51200 MB introducidos como la cantidad a reducir](images/dual-boot-3.webp)
 
 Cuando termines, deberías ver algo así, donde la sección de 50GB es donde se instalará Omarchy en este ejemplo.
 

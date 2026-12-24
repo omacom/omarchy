@@ -14,7 +14,7 @@ Necesitarás una imagen de tu firma: un escaneo, o una foto bien iluminada de la
 
 1. Abre el menú _Firma_ (`Shift + S`) y elige _Agregar firma..._.
 2. Elige la imagen y ponle un nombre. Signed elimina el papel y conserva la tinta.
-3. A partir de ahí, pulsa `S` para poner tu firma bajo el puntero del mouse.
+3. A partir de ahí, pulsa `S` para poner tu firma bajo el puntero del ratón.
 
 ## Guardar
 

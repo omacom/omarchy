@@ -20,7 +20,7 @@ La única pieza persistente de la UI es [la barra superior](09-the-top-bar.md), 
 
 El mayor cambio de mentalidad: no arrastras ventanas ni las ajustas a mitades de la pantalla. Abres una ventana y ocupa toda la pantalla. Abres una segunda y se dividen la pantalla. Nunca tienes que sacar una ventana de debajo de otra, porque las ventanas no se solapan.
 
-Cuando de verdad necesitas una ventana flotante, `Super + T` saca la ventana activa del mosaico (y la regresa). Pero primero dale una oportunidad real al mosaico. Es el corazón de todo esto. [Ventanas y espacios de trabajo](08-navigation.md) te guía paso a paso.
+Cuando de verdad necesitas una ventana flotante, `Super + T` saca la ventana activa del mosaico (y la devuelve). Pero primero dale una oportunidad real al mosaico. Es el corazón de todo esto. [Ventanas y espacios de trabajo](08-navigation.md) te guía paso a paso.
 
 Los espacios de trabajo te resultarán familiares: son los Spaces de macOS o los escritorios virtuales de Windows, excepto que estos sí los vas a usar, porque `Super + 1/2/3/4` salta directo a uno y `Super + Shift + 1/2/3/4` envía ahí la ventana activa. Sin retraso de animación, solo saltos instantáneos. Esto significa que, si antes estabas acostumbrado a eso, quizá ni siquiera necesites varios monitores.
 
@@ -38,7 +38,7 @@ Gente de Windows: su historial del portapapeles con Win + V vive en `Super + Ctr
 | AirDrop | LocalSend, mediante `Super + Ctrl + S`. Consulta [aplicaciones de escritorio](20-guis.md#localsend) |
 | Cmd + Shift + 4 / Win + Shift + S | `Super + Ctrl + Alt + C` o `Print Screen`. Consulta [capturas de pantalla y grabación](14-screenshots-recording.md) |
 | Compartir pantalla en una llamada | Inícialo desde la llamada y luego elige una pantalla, ventana o región. Consulta [compartir tu pantalla en una llamada](14-screenshots-recording.md#sharing-your-screen-in-a-call) |
-| Impresoras y escáneres | _Print Settings_ en la cuadrícula de aplicaciones (`Super + Alt + Space`). Consulta [¿cómo agrego una impresora?](51-faq.md#how-do-i-add-a-printer) |
+| Impresoras y escáneres | _Print Settings_ en la cuadrícula de aplicaciones (`Super + Alt + Space`). Consulta [¿cómo añado una impresora?](51-faq.md#how-do-i-add-a-printer) |
 | Centro de notificaciones | Historial de notificaciones en `Super + Shift + Alt + ,` |
 | Time Machine (para el sistema) | [instantáneas del sistema](48-system-snapshots.md) automáticas en cada actualización |
 | App Store / descargar un instalador | _Install_ en el menú, o `omarchy pkg add`. Consulta [otros paquetes](17-other-packages.md) |

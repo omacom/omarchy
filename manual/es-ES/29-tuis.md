@@ -14,7 +14,7 @@ Saltas entre los diferentes paneles usando `Tab`. En el panel Files, seleccionas
 
 [Btop](https://github.com/aristocratos/btop) es un estupendo monitor de recursos que muestra el uso de memoria, CPU, disco y red. También enumera todos los procesos activos, que puedes gestionar desde ahí.
 
-Omarchy lo llama Activity Monitor (el Administrador de tareas, si vienes de Windows), y lo inicias desde el lanzador de aplicaciones o presionando `Super + Shift + T`. Se abre como una ventana flotante, que puedes poner en mosaico con `Super + T`.
+Omarchy lo llama Activity Monitor (el Administrador de tareas, si vienes de Windows), y lo inicias desde el lanzador de aplicaciones o pulsando `Super + Shift + T`. Se abre como una ventana flotante, que puedes poner en mosaico con `Super + T`.
 
 ## Herdr
 

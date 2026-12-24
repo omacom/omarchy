@@ -18,7 +18,7 @@ El menú _Instalar_ también tiene instaladores de un solo clic para las opcione
 
 ## Flatpak
 
-Omarchy no configura Flatpak de fábrica, porque casi todo ya existe como paquete de Arch o del AUR, y esos paquetes se mantienen actualizados con la misma actualización que el resto del sistema. Pero algunas apps solo están disponibles como Flatpak, y agregarlo toma un solo comando:
+Omarchy no configura Flatpak de fábrica, porque casi todo ya existe como paquete de Arch o del AUR, y esos paquetes se mantienen actualizados con la misma actualización que el resto del sistema. Pero algunas apps solo están disponibles como Flatpak, y añadirlo toma un solo comando:
 
 ```
 omarchy install flatpak

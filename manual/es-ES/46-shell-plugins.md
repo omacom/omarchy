@@ -7,7 +7,7 @@ Eso te importa porque significa que puedes desactivar partes del escritorio, int
 Hay dos tipos:
 
 - **Plugins integrados** vienen con Omarchy y viven en `$OMARCHY_PATH/shell/plugins/`. Sus id empiezan todos con `omarchy.`, como `omarchy.clock`, `omarchy.network` y `omarchy.notifications`. Ese prefijo está reservado, así que el plugin de nadie más puede reclamarlo.
-- **Plugins de terceros** son cualquier cosa que agregues tú mismo, tus propios experimentos o algo que encontraste en línea. Viven en `~/.config/omarchy/plugins/`, y obtienen una vista más limitada del shell que los integrados.
+- **Plugins de terceros** son cualquier cosa que añadas tú mismo, tus propios experimentos o algo que encontraste en línea. Viven en `~/.config/omarchy/plugins/`, y obtienen una vista más limitada del shell que los integrados.
 
 ## Ver lo que tienes
 
@@ -30,7 +30,7 @@ La barra en sí es un plugin sin estado desactivado. Siempre hay exactamente una
 
 ## Añadir un plugin que hizo otra persona
 
-Empieza en [plugins.omarchy.org](https://plugins.omarchy.org), el marketplace de plugins del shell de Omarchy. Un plugin de terceros es solo un repositorio git con un `manifest.json` en su raíz, así que agregas uno con su URL, desde _Configurar > Plugins > Añadir plugin_ o la terminal:
+Empieza en [plugins.omarchy.org](https://plugins.omarchy.org), el marketplace de plugins del shell de Omarchy. Un plugin de terceros es solo un repositorio git con un `manifest.json` en su raíz, así que añades uno con su URL, desde _Configurar > Plugins > Añadir plugin_ o la terminal:
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
@@ -49,7 +49,7 @@ omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-Sin id, actualiza cada plugin que agregaste desde git. Te muestra el diff antes de aplicarlo, se niega a actualizar si tienes cambios locales que no puede superar con un fast-forward y revierte si la nueva versión no pasa la validación.
+Sin id, actualiza cada plugin que añadiste desde git. Te muestra el diff antes de aplicarlo, se niega a actualizar si tienes cambios locales que no puede superar con un fast-forward y revierte si la nueva versión no pasa la validación.
 
 ### Eliminar
 
@@ -57,7 +57,7 @@ Sin id, actualiza cada plugin que agregaste desde git. Te muestra el diff antes 
 omarchy plugin remove acme.weather
 ```
 
-La eliminación deshabilita el plugin primero, luego lo borra si vino de git (el repositorio sigue en línea), o lo desvincula si es un symlink. Una carpeta de plugin hecha a mano y sin repositorio git se mueve a un respaldo con marca de tiempo dentro del directorio de plugins, en lugar de borrarse por completo.
+La eliminación deshabilita el plugin primero, luego lo borra si vino de git (el repositorio sigue en línea), o lo desvincula si es un symlink. Una carpeta de plugin hecha a mano y sin repositorio git se mueve a una copia de seguridad con marca de tiempo dentro del directorio de plugins, en lugar de borrarse por completo.
 
 ## Clonar un integrado para modificarlo
 
@@ -102,7 +102,7 @@ Para el desarrollo de plugins, consulta la [referencia del shell](https://github
 
 - Un plugin de terceros obtiene una interfaz limitada a su propio servicio y ciclo de vida, sin acceso directo a los servicios de autenticación. Los plugins visuales siguen compartiendo la escena QML del shell, y todo el código de plugin se ejecuta con todo lo que tu cuenta de usuario puede alcanzar.
 - Un clon de un integrado conserva solo las llamadas de configuración y de UI que su original necesitaba.
-- Una barra de reemplazo puede mostrar los widgets instalados, pero un widget de terceros que depende de su propio servicio en segundo plano puede tener una funcionalidad reducida ahí, porque a la barra no se le permite solicitar el servicio activo de otro plugin. Regresa a la `omarchy.bar` integrada si ese widget necesita su servicio complementario.
+- Una barra de reemplazo puede mostrar los widgets instalados, pero un widget de terceros que depende de su propio servicio en segundo plano puede tener una funcionalidad reducida ahí, porque a la barra no se le permite solicitar el servicio activo de otro plugin. Vuelve a la `omarchy.bar` integrada si ese widget necesita su servicio complementario.
 
 ### Cómo se guarda el estado habilitado
 

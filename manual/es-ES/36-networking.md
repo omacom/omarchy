@@ -109,9 +109,19 @@ El panel también explora tus máquinas, y ahí es donde vive Taildrop, el enví
 | `n` | Copiar su nombre |
 | `d` | Copiar su nombre DNS completo |
 
-El equivalente en la terminal es `omarchy tailscale send <machine> [file...]`. Los archivos que te envían llegan a `~/Downloads` automáticamente, y la notificación que anuncia una llegada espera hasta que haces clic para abrirla o la descartas, así que un archivo que llega mientras no estás sigue ahí cuando regresas.
+El equivalente en la terminal es `omarchy tailscale send <machine> [file...]`. Los archivos que te envían llegan a `~/Downloads` automáticamente, y la notificación que anuncia una llegada espera hasta que haces clic para abrirla o la descartas, así que un archivo que llega mientras no estás sigue ahí cuando vuelves.
 
 Al instalarla también se añade una aplicación web para la consola de administración de Tailscale.
+
+### Llegar a otra tailnet
+
+Tailscale está en una tailnet cada vez, así que llegar a las máquinas del trabajo desde tu tailnet de casa obliga a ir y venir cambiando. Un puente te ahorra eso. Elige la otra conexión en el panel de Tailscale y pulsa `b` (o su botón de puente), inicia sesión en ella en el navegador, y sus máquinas responden por ssh en `<machine>.<tailnet>.local` mientras Tailscale sigue donde está:
+
+```
+ssh server.example.com.local
+```
+
+Eso cubre todo lo que va por ssh, como git, rsync, scp y terminales remotas. Los remotos de Git como `https://server.example.com/app.git` también funcionan, en el puerto estándar. Sus sitios web se abren en Chromium, Chrome y Brave con sus propios nombres, como `https://server.example.com` o el nombre `ts.net` de la máquina, una vez que el navegador se reinicia tras crear el puente, algo que Omarchy te ofrece hacer. Mientras el puente está caído, esos sitios se conectan directamente, así que siguen abriéndose cuando Tailscale está en esa tailnet. El puente aparece en la otra tailnet como una máquina propia, con el nombre de esta y `-bridge` al final, y se inicia otra vez en cada inicio de sesión hasta que vuelvas a pulsar `b`. Eso cierra su sesión, lo que lo deja en la lista de máquinas de la otra tailnet como desconectado hasta que alguien lo elimine en la consola de administración. Sus máquinas también aparecen en Máquinas dentro del panel, con el nombre por el que ssh llega a ellas, y Taildrop funciona en ambos sentidos con tus propios dispositivos ahí: envíales archivos desde el panel, y lo que envíen al puente aterriza en `~/Downloads` como cualquier otro. El equivalente en la terminal es `omarchy tailscale bridge add|remove|list`.
 
 ## Otras VPN
 

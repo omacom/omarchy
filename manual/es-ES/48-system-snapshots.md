@@ -2,7 +2,7 @@
 
 Una instantánea es una copia guardada de tu sistema a la que puedes volver al iniciar cuando algo se rompe. Omarchy crea una automáticamente antes de cada actualización, así que una mala actualización nunca está a más de un reinicio de distancia de deshacerse. Puedes crear la tuya cuando quieras con `omarchy snapshot create`.
 
-Una instantánea cubre el sistema, no tus archivos. Recupera el sistema de archivos raíz, que es donde viven el sistema operativo y sus paquetes, pero no `/home`. Así que es la solución para una actualización del sistema que salió mal, y no una forma de recuperar archivos personales perdidos. Para eso necesitas un respaldo propio: consulta [las instantáneas no son respaldos](#snapshots-are-not-backups).
+Una instantánea cubre el sistema, no tus archivos. Recupera el sistema de archivos raíz, que es donde viven el sistema operativo y sus paquetes, pero no `/home`. Así que es la solución para una actualización del sistema que salió mal, y no una forma de recuperar archivos personales perdidos. Para eso necesitas tu propia copia de seguridad: consulta [las instantáneas no son copias de seguridad](#snapshots-are-not-backups).
 
 ## ¿Qué gestor de arranque tienes?
 
@@ -50,7 +50,7 @@ Como `/home` no se revierte, dos cosas pueden sorprenderte después de una resta
 - **Tu directorio `~/.config` se queda tal como está.** Si estás volviendo a una versión anterior de una biblioteca o aplicación que guarda sus archivos de configuración en un formato más nuevo, tendrás que resolverlo manualmente.
 - **También se conserva el registro de Omarchy de qué migraciones ya se ejecutaron.** Vive en tu directorio personal, así que las migraciones que se ejecutaron después de que se creó la instantánea permanecen marcadas como hechas, aunque los cambios que hicieron en el sistema de archivos raíz se revirtieron, y la siguiente vez que uses `omarchy update` no las volverá a ejecutar. Así que si actualizas de nuevo después de una restauración y todavía falta algo que una actualización anterior había configurado, esa es la razón probable.
 
-## Las instantáneas no son respaldos
+## Las instantáneas no son copias de seguridad
 
 Las instantáneas protegen el sistema, no tu trabajo. No incluyen tu directorio personal y viven en la misma unidad que todo lo demás, así que no pueden recuperar un archivo que eliminaste, y desaparecen si la unidad falla o si te roban el portátil. Omarchy no respalda tus archivos por ti. Tienes que elegir una forma y configurarla.
 
@@ -62,4 +62,4 @@ Todo lo que vale la pena conservar está en tu directorio personal: tus document
 
 El código está más seguro cuando lo subes a un repositorio remoto de git. Para saber qué archivos de configuración son tuyos y debes conservar, consulta [dotfiles](44-dotfiles.md).
 
-Sea cual sea la que elijas, un respaldo que va en la misma mochila que el portátil solo cubre la mitad de lo que puede salir mal.
+Sea cual sea la que elijas, una copia de seguridad que va en la misma mochila que el portátil solo cubre la mitad de lo que puede salir mal.

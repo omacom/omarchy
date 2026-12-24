@@ -55,7 +55,7 @@ Apaga, luego mantén pulsado el botón de encendido hasta que aparezcan las opci
 
 ### Lo que debes saber
 
-- En las MacBook con M1 y M2, despierta del reposo abriendo la tapa o presionando el botón de encendido.
+- En las MacBook con M1 y M2, despierta del reposo abriendo la tapa o pulsando el botón de encendido.
 - Las instalaciones nuevas empiezan en el [canal](47-updates.md#four-channels) edge. Hay un canal stable como en cualquier otra máquina con Omarchy: cámbialo en _Actualizar > Canal_ en el menú de Omarchy.
 - La hibernación y Secure Boot no están disponibles en las Mac con Apple Silicon.
 - Preguntas o problemas: pregunta en el [Discord](https://discord.gg/tXFUdasqhY).

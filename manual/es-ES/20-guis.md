@@ -32,7 +32,7 @@ Un recurso compartido de Windows o un NAS requiere primero un comando en una ter
 gio mount smb://nas.local/photos
 ```
 
-Pide un nombre de usuario y una contraseña si el recurso compartido los requiere. El recurso compartido aparece entonces como una carpeta en `/run/user/$UID/gvfs/`, que puedes abrir en Files presionando `Ctrl + L` y escribiendo esa ruta, y fijar con `Ctrl + P` para que la próxima vez esté a un clic. NFS funciona de la misma manera con `nfs://server/path`. `gio mount -u smb://nas.local/photos` lo desconecta.
+Pide un nombre de usuario y una contraseña si el recurso compartido los requiere. El recurso compartido aparece entonces como una carpeta en `/run/user/$UID/gvfs/`, que puedes abrir en Files pulsando `Ctrl + L` y escribiendo esa ruta, y fijar con `Ctrl + P` para que la próxima vez esté a un clic. NFS funciona de la misma manera con `nfs://server/path`. `gio mount -u smb://nas.local/photos` lo desconecta.
 
 Un teléfono Android funciona de la misma manera por cable USB. Pon el teléfono en _File transfer_ cuando pregunte para qué es el cable, luego ejecuta `gio mount -li` para ver su dirección (empieza con `mtp://`), móntala con `gio mount`, y su almacenamiento aparecerá en la misma carpeta.
 
@@ -128,12 +128,6 @@ Detén la toma y se abrirá de inmediato en un editor integrado. Haz doble clic 
 
 Inicias Monologue mediante el menú de Omarchy (`Super + Space`).
 
-### Pinta
-
-[Pinta](https://www.pinta-project.com/) es una herramienta básica de edición de imágenes que es excelente para recortar, cambiar el tamaño y hacer otras manipulaciones básicas. Simplemente no esperes una alternativa a Photoshop. ¡Pero igual tiene Magic Wand y capas!
-
-Inicias Pinta mediante el menú de Omarchy (`Super + Space`).
-
 ### Fantasi
 
 [Fantasi](https://github.com/omacom/fantasi) crea imágenes, clips de vídeo y canciones en tu propia máquina con los [modelos locales](32-ai.md#local-models) de Omarchy. Describe una imagen y mírala aparecer, luego cámbiala diciendo qué debería cambiar.
@@ -173,7 +167,7 @@ El firewall de Omarchy está cerrado de forma predeterminada, excepto por el pue
 
 [Signal](https://signal.org/) es el pionero de la mensajería cifrada de extremo a extremo, y una excelente opción de comunicación para cualquiera que prefiera no pasar por uno de los grandes conglomerados tecnológicos.
 
-Inicias Signal con `Super + Shift + G`. No forma parte de la instalación base, así que la primera vez que presiones eso, Omarchy te ofrecerá instalarlo (también está en _Instalar > Servicio_ en el menú de Omarchy).
+Inicias Signal con `Super + Shift + G`. No forma parte de la instalación base, así que la primera vez que pulses eso, Omarchy te ofrecerá instalarlo (también está en _Instalar > Servicio_ en el menú de Omarchy).
 
 ## Utilidades y juegos
 
@@ -207,6 +201,7 @@ Game Vibes se abre en pantalla completa: `Super + F` lo convierte en una ventana
 | Flechas y `Return` | Elegir un juego |
 | `Esc` desde la pantalla de título de un juego, o `Q` mientras está en pausa | Volver a la lista |
 | `N` en la lista | Empezar un juego nuevo con tu [agente](32-ai.md) |
+| `T` en la lista | Cambiar el tema del lanzador: Cracktro, Synthwave, Arcade o Terminal |
 | `V` en un juego | Abrirlo con el chat del agente al lado y seguir trabajando en él en vivo |
 
 Los juegos que creas con un agente también aparecen aquí: elige _Make something cool > Game_ en el panel de agentes y describe uno, o nombra un juego ya presente en Game Vibes para seguir trabajando en él. El agente lo copia en `~/Games/vibes`, donde es tuyo para cambiarlo, y lo abre cuando termina. Puedes hacer esa copia tú mismo con `omarchy games vibes copy <game>`.

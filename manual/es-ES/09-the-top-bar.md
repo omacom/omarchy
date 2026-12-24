@@ -108,7 +108,7 @@ Si el sonido sigue saliendo del portátil después de que se conectan los auricu
 
 El panel de Audio tiene tres partes:
 
-- _SALIDA_ tiene el volumen y todos los lugares por los que puede salir el sonido: los altavoces del portátil, auriculares, un monitor por HDMI, una bocina Bluetooth. Haz clic en uno para enviar todo ahí, incluido lo que ya se está reproduciendo.
+- _SALIDA_ tiene el volumen y todos los lugares por los que puede salir el sonido: los altavoces del portátil, auriculares, un monitor por HDMI, un altavoz Bluetooth. Haz clic en uno para enviar todo ahí, incluido lo que ya se está reproduciendo.
 - _ENTRADA_ hace lo mismo con los micrófonos.
 - _FUENTES_ enumera cada app que está emitiendo sonido ahora mismo con un volumen propio, para que puedas bajarle a una pestaña del navegador o a un juego sin tocar el resto. Solo aparece mientras algo se está reproduciendo.
 
@@ -196,6 +196,6 @@ Cada widget es una entrada en uno de los cinco arreglos de disposición, y su co
 
 `center` es la caja en el centro de la barra: todo lo que está en ella se centra en la pantalla como un solo grupo. `centerBegin` y `centerEnd` cuelgan de cada lado de la caja, que es como el reloj se queda justo en el centro aun cuando el tiempo y la insignia de actualización van y vienen. Pon más de un componente en `center` y se centran juntos; déjalo vacío y `centerBegin` y `centerEnd` se encuentran en el centro de la barra.
 
-Una regla que vale la pena interiorizar: **en cuanto tienes tu propio `shell.json`, ese es el que cuenta**. Hasta que personalizas algo, la shell lee el archivo por defecto de Omarchy. En el momento en que arrastras un widget, ejecutas `omarchy bar` o editas el archivo tú mismo, es tuyo. Omarchy no fusiona sus valores por defecto en tu archivo, así que los nuevos widgets por defecto en futuras versiones de Omarchy no aparecerán en tu barra automáticamente. `omarchy bar defaults` regresa la disposición de fábrica cuando quieras empezar de cero.
+Una regla que vale la pena interiorizar: **en cuanto tienes tu propio `shell.json`, ese es el que cuenta**. Hasta que personalizas algo, la shell lee el archivo por defecto de Omarchy. En el momento en que arrastras un widget, ejecutas `omarchy bar` o editas el archivo tú mismo, es tuyo. Omarchy no fusiona sus valores por defecto en tu archivo, así que los nuevos widgets por defecto en futuras versiones de Omarchy no aparecerán en tu barra automáticamente. `omarchy bar defaults` devuelve la disposición de fábrica cuando quieras empezar de cero.
 
 El mismo archivo también guarda tus tiempos de inactividad en el nivel superior, fuera de la clave `bar`. Consulta [inactividad](16-toggles-idle-screensaver.md#idle).

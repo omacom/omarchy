@@ -67,7 +67,7 @@ También puedes llamarla directamente con `omarchy capture webcam resize small`,
 
 ## Compartir tu pantalla en una llamada
 
-Cuando presionas el botón de compartir en una videollamada, ya sea en Google Meet, Zoom, Teams o Slack en el navegador o como aplicación web, Omarchy abre su propio selector y pregunta qué debería ver el otro lado. Sigue tu tema y muestra una vista previa de cada opción.
+Cuando pulsas el botón de compartir en una videollamada, ya sea en Google Meet, Zoom, Teams o Slack en el navegador o como aplicación web, Omarchy abre su propio selector y pregunta qué debería ver el otro lado. Sigue tu tema y muestra una vista previa de cada opción.
 
 1. Empieza a compartir desde la llamada, igual que lo harías en cualquier otro sistema.
 2. Elige qué compartir: una de tus pantallas (esa es la pestaña en la que se abre el selector), una sola ventana o una región que arrastras.

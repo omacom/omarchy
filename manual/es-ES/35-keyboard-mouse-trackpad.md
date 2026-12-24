@@ -139,7 +139,7 @@ Para elegir entre las opciones de caracteres japoneses, cambia a japonés, escri
 
 ### Conviene saber
 
-- Las teclas de Hangul, Zhuyin y Cangjie se mantienen en sus posiciones estándar incluso cuando escribes letras latinas con Dvorak, Colemak o AZERTY. Si las tuyas no lo hacen, porque agregaste Hangul o Chewing en una versión anterior de Omarchy, deselecciónalo y vuelve a seleccionarlo en _Configurar > Teclado > Métodos de entrada_ para mover sus teclas ahí. Omarchy deja en paz un motor con el que ya escribes.
+- Las teclas de Hangul, Zhuyin y Cangjie se mantienen en sus posiciones estándar incluso cuando escribes letras latinas con Dvorak, Colemak o AZERTY. Si las tuyas no lo hacen, porque añadiste Hangul o Chewing en una versión anterior de Omarchy, deselecciónalo y vuelve a seleccionarlo en _Configurar > Teclado > Métodos de entrada_ para mover sus teclas ahí. Omarchy deja en paz un motor con el que ya escribes.
 - `Ctrl + Space` sigue disponible para Tmux y Herdr, y `Shift + CapsLock` sigue siendo la tecla de composición.
 - `Super + I` funciona junto con cualquier tecla de cambio de Fcitx que ya uses, y tus teclas de cambio personalizadas se conservan. Puedes reemplazar el atajo en _Configurar > Teclado > Atajos de teclado_.
 - Quick, Boshiamy y Array vienen en el mismo paquete que Cangjie y aparecen en el selector de _Input Methods_.

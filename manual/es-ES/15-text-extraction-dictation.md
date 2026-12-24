@@ -4,7 +4,7 @@ Dos maneras de obtener texto sin escribirlo: extraerlo de cualquier cosa en pant
 
 ### Extracción de texto
 
-Pulsa `Super + Ctrl + Print Screen` para seleccionar una región en la pantalla para la extracción de texto. Tesseract, un motor de OCR (reconocimiento de texto) de código abierto, convertirá rápidamente esa selección en texto y lo colocará en el portapapeles. Luego solo presionas `Super + V` para pegar. También está en _Activar > Capturar_ en el menú de Omarchy, junto con el resto de las [herramientas de captura](14-screenshots-recording.md).
+Pulsa `Super + Ctrl + Print Screen` para seleccionar una región en la pantalla para la extracción de texto. Tesseract, un motor de OCR (reconocimiento de texto) de código abierto, convertirá rápidamente esa selección en texto y lo colocará en el portapapeles. Luego solo pulsas `Super + V` para pegar. También está en _Activar > Capturar_ en el menú de Omarchy, junto con el resto de las [herramientas de captura](14-screenshots-recording.md).
 
 Esto resulta muy útil para sacar direcciones de los pies de las imágenes o números de teléfono incrustados en los titulares de una web.
 
@@ -37,7 +37,7 @@ Para tus propias teclas de acceso rápido y scripts, usa `omarchy dictation star
 
 Los backends adicionales pueden integrarse sin modificar Omarchy:
 
-- Proporciona un ejecutable llamado `omarchy-dictation-<backend>` en `PATH` que acepte `start`, `stop` y `toggle` y regrese de inmediato, con un estado distinto de cero en caso de error. `stop` debe tener éxito cuando el proveedor esté inactivo o no disponible.
+- Proporciona un ejecutable llamado `omarchy-dictation-<backend>` en `PATH` que acepte `start`, `stop` y `toggle` y vuelva de inmediato, con un estado distinto de cero en caso de error. `stop` debe tener éxito cuando el proveedor esté inactivo o no disponible.
 - Proporciona `omarchy-install-dictation-<backend>` para la configuración; `omarchy default dictation <backend>` lo ejecuta. Configura el proveedor y llama a `omarchy-dictation-use <backend>` después de una configuración exitosa, lo que detiene el backend anterior y guarda la selección.
 - Los nombres de backend usan letras minúsculas, dígitos y guiones.
 - Añade una entrada al menú Defaults mediante una extensión del menú de Omarchy para llamar a ese selector.

@@ -16,10 +16,9 @@ Todos los instaladores de juegos están en _Instalar > Juegos_ en el menú de Om
 | [Xbox Cloud Gaming](#xbox-cloud-gaming) | Streaming en la nube desde Microsoft | Todos |
 | [NVIDIA GeForce NOW](#nvidia-geforce-now) | Streaming en la nube desde NVIDIA | Solo x86 |
 | [Moonlight](#moonlight-game-streaming-from-a-pc) | Streaming desde tu propia PC gamer | Todos |
-| [Gaming Tools](#gaming-tools) | MangoHud, Gamescope y GameMode | Todos |
 | [Xbox Controllers](#xbox-controllers) | Una solución para controles inalámbricos que no se emparejan | Todos |
 
-Mientras un juego tiene el foco, el cursor del mouse se quita del camino: se oculta después de un par de segundos sin moverse y vuelve cuando mueves el ratón. Muy útil cuando juegas con un control.
+Mientras un juego tiene el foco, el cursor del ratón se quita del camino: se oculta después de un par de segundos sin moverse y vuelve cuando mueves el ratón. Muy útil cuando juegas con un control.
 
 ## Steam
 
@@ -70,7 +69,7 @@ RetroArch viene totalmente preconfigurado con el hermoso shader CRT Royale para 
 Para empezar:
 
 1. Deja tus archivos BIOS en `~/Games/bios` y tus ROMs en `~/Games/roms`.
-2. Inicia RetroArch presionando `Super + Space` y escribiendo `retro`.
+2. Inicia RetroArch pulsando `Super + Space` y escribiendo `retro`.
 3. Escanea el directorio `~/Games/roms` y ya estás listo para jugar.
 
 También puedes darle a un juego favorito su propia entrada en el menú de Omarchy con _Instalar > Juegos > Lanzador de juegos RetroArch_, que te permite elegir un núcleo y un ROM, y entrar directo al juego desde `Super + Space`.
@@ -106,18 +105,6 @@ Instala el [cliente Moonlight](https://github.com/moonlight-stream/moonlight-qt)
 Si ambas máquinas están conectadas por cable, el stream se siente local. Configura la resolución nativa, 120Hz y la tasa de bits máxima, y podrás jugar juegos exclusivos de Windows como Valorant o Call of Duty desde tu escritorio Omarchy.
 
 También puedes convertir una máquina Omarchy en el host ejecutando `omarchy install service sunshine`, que instala Sunshine y abre los puertos de streaming de Moonlight para tu LAN y Tailscale.
-
-## Gaming Tools
-
-Instala MangoHud, Gamescope y GameMode de una sola vez con _Instalar > Juegos > Herramientas gaming_. Los usas desde las opciones de lanzamiento de un juego en Steam o en otro launcher:
-
-| Opción de lanzamiento | Qué hace |
-| --- | --- |
-| `MANGOHUD=1 %command%` | Muestra un overlay con FPS y tiempos de cuadro |
-| `gamemoderun %command%` | Le da prioridad de CPU al juego |
-| `gamescope -f -- %command%` | Corre el juego en pantalla completa en su propio compositor pequeño, aislado del escritorio |
-
-Cierra sesión y vuelve a entrar después de instalar para que GameMode pueda aplicar sus mejoras de prioridad.
 
 ## Portátiles con dos GPU
 

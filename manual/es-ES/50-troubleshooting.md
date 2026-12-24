@@ -40,26 +40,27 @@ Probablemente la escribiste mal diez veces y te bloquearon. El bloqueo se quita 
 
 Si tienes otra cuenta de administrador, pulsa `Ctrl + Alt + F2` para iniciar sesión con ella en una consola de texto y ejecuta `sudo faillock --reset --user <your-username>`. Si no, espera a que se quite el bloqueo antes de intentarlo de nuevo.
 
-### Mi contraseña es aceptada, pero regreso a la pantalla de inicio de sesión
+### Mi contraseña es aceptada, pero vuelvo a la pantalla de inicio de sesión
 
 Un archivo del entorno de la sesión dañado puede impedir que el escritorio arranque, incluso si tu contraseña es correcta. Vale la pena revisar esto especialmente después de editar `~/.config/uwsm/env.d/`.
 
-Pulsa `Ctrl + Alt + F2`, inicia sesión con tu nombre de usuario y contraseña normales, e inspecciona el journal de usuario del arranque actual:
+Pulsa `Ctrl + Alt + F2`, inicia sesión con tu nombre de usuario y contraseña normales, e inspecciona el journal del arranque actual:
 
 ```bash
-journalctl --user -b -t uwsm_env-preloader --no-pager
+journalctl -b -t omarchy-session --no-pager
+journalctl --user -b -u omarchy-hyprland.service --no-pager
 ```
 
-Busca un error que nombre uno de tus archivos de entorno, como `bad substitution`, justo antes de un mensaje que indica que no se encontró la marca de salida del entorno. Mueve ese archivo fuera de `env.d` antes de intentar iniciar sesión de nuevo. Por ejemplo, si el error nombra `99-custom`:
+Busca un error que nombre uno de tus archivos de entorno y mueve ese archivo fuera de `env.d` antes de intentar iniciar sesión de nuevo. Por ejemplo, si el error nombra `99-custom`:
 
 ```bash
 mkdir -p ~/.config/uwsm/disabled
 mv -i ~/.config/uwsm/env.d/99-custom ~/.config/uwsm/disabled/
 ```
 
-UWSM, el gestor de sesión que inicia el escritorio, omite un archivo con un error de sintaxis, pero un error fatal que solo aparece mientras el archivo se ejecuta, como `bad substitution`, todavía puede impedir que el escritorio inicie. Volver a una instantánea del sistema no repara estos archivos, porque `/home` no se revierte.
+Un error fatal mientras se ejecuta una anulación puede impedir que el escritorio inicie. Volver a una instantánea del sistema deja estos archivos en `/home` tal como están.
 
-En cuanto puedas iniciar sesión, arregla la copia guardada antes de devolverla a su sitio. `sh -n` detecta errores de sintaxis sin ejecutar el archivo, pero no puede detectar todos los errores que ocurren cuando se carga con source. Mantén abierta una terminal que funcione mientras pruebas los cambios.
+En cuanto puedas iniciar sesión, arregla la copia guardada antes de devolverla a su sitio. `bash -n` detecta errores de sintaxis sin ejecutar el archivo. Mantén abierta una terminal que funcione mientras pruebas los cambios.
 
 ### El escritorio no inicia, o la máquina tiene muy poca memoria para él
 
@@ -133,7 +134,7 @@ Antes de reiniciar, intenta reiniciar solo la pieza problemática. _Actualizar >
 
 ### Mis altavoces externas no suenan
 
-Probablemente porque no están configuradas como la salida principal. Haz clic en el icono de bocina en el lado derecho de la barra superior, y se abre el panel de volumen donde puedes elegir el dispositivo de salida (y también mezclar los volúmenes por aplicación).
+Probablemente porque no están configuradas como la salida principal. Haz clic en el icono del altavoz en el lado derecho de la barra superior, y se abre el panel de volumen donde puedes elegir el dispositivo de salida (y también mezclar los volúmenes por aplicación).
 
 ### Las altavoces de mi portátil suenan mal
 

@@ -46,7 +46,7 @@ Cuando un modo está activado, aparece un pequeño glifo en el centro de la barr
 
 ### Luz nocturna
 
-La luz nocturna calienta la pantalla a 4000K, y al volver a desactivarla regresa a 6500K. Actívala desde el menú de interruptores (`Super + Ctrl + O`) o con `omarchy toggle nightlight`. La controla un programa llamado hyprsunset, que el interruptor inicia por ti si aún no está en ejecución.
+La luz nocturna calienta la pantalla a 4000K, y al volver a desactivarla vuelve a 6500K. Actívala desde el menú de interruptores (`Super + Ctrl + O`) o con `omarchy toggle nightlight`. La controla un programa llamado hyprsunset, que el interruptor inicia por ti si aún no está en ejecución.
 
 Por defecto, la pantalla permanece intacta hasta que pides calidez. Si prefieres que cambie según el reloj, abre _Configuración > Config > Hyprsunset_ y reemplaza el perfil con un perfil por horario:
 

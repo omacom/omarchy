@@ -8,6 +8,16 @@ Los temas tienen un conjunto de imágenes de fondo entre las que puedes elegir c
 
 Puedes encontrar aún más temas en [la página de temas extra](https://omarchy.org/themes/) o incluso [crear tu propio tema](43-making-your-own-theme.md).
 
+### Cursores del ratón
+
+Abre _Apariencia > Cursores_ para ver los conjuntos con tus colores actuales. **Kite**, el predeterminado, tiene un puntero plegado y un anillo giratorio. **Arcade** combina bordes escalonados y un reloj de arena de píxeles con los iconos de Arcade. Ambos siguen tus colores cuando cambias de tema. Elige **Adwaita** para volver al cursor estándar.
+
+Los temas de cursor que instales tú mismo, desde un paquete o en `~/.local/share/icons`, aparecen en el mismo selector con su propia vista previa. Conservan sus propios colores.
+
+También puedes ejecutar `omarchy cursors list`, `omarchy cursors current` y `omarchy cursors set Kite`. Instala un conjunto desde un repositorio Git en _Instalar > Estilo > Cursores_ o con `omarchy cursors install <git-url>`. Para eliminar uno, usa _Quitar > Cursores_ o `omarchy cursors remove <name>`. Eliminar el conjunto activo devuelve Kite.
+
+El puntero del escritorio cambia de inmediato. Si una ventana sigue mostrando el puntero anterior, cierra la aplicación y vuelve a abrirla desde el lanzador. Las aplicaciones Qt, Electron, XWayland y Flatpak pueden conservar el cursor que cargaron al iniciarse. Una terminal que ya tuvieras abierta puede pasar la elección anterior a sus hijos.
+
 ### Iconos de aplicaciones
 
 Los iconos del lanzador de aplicaciones y el dock se dibujan con los colores de tu tema, así que cambian junto con él. Vienen de un conjunto de iconos, que eliges por separado del tema en _Apariencia > Iconos_, a partir de las vistas previas de cada conjunto, igual que eliges un tema:
@@ -78,8 +88,8 @@ _Vantablack_
  ![ristretto](../themes/ristretto/preview.png)
 _Ristretto_
 
- ![retro-82](../themes/retro-82/preview.png)
-_Retro 82_
+ ![afterglow](../themes/afterglow/preview.png)
+_Afterglow_
 
  ![flexoki-light](../themes/flexoki-light/preview.png)
 _Flexoki Light_

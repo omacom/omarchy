@@ -19,17 +19,15 @@ Una instalación cifrada tiene dos contraseñas: una desbloquea la unidad al arr
 
 ## sudo sin contraseña
 
-A veces quieres que `sudo` deje de pedirla, con mayor frecuencia cuando un agente de IA está haciendo un tramo largo de trabajo del sistema por ti. _Configurar > Seguridad > Sudo sin contraseña_ te pregunta cuánto tiempo permitir el acceso: **15 minutos**, **1 Hora**, **1 Día** o **Permanentemente**. Aparece un icono rojo de advertencia junto a los demás indicadores en la barra superior mientras el acceso está activo. Haz clic en él o ejecuta el comando otra vez para desactivar el acceso. También puedes pasar tu propio número de minutos (de 1 a 1440) con `omarchy security passwordless sudo 30`, o usar `omarchy security passwordless sudo permanent`.
+A veces quieres que `sudo` deje de pedirla, con mayor frecuencia cuando un agente de IA está haciendo un tramo largo de trabajo del sistema por ti. _Configurar > Seguridad > Sudo sin contraseña_ lo activa, y permanece activado, también entre reinicios, hasta que lo desactives. Un icono rojo de advertencia se muestra junto a los demás indicadores en la barra superior todo el tiempo. Haz clic en él, o ejecuta el comando otra vez, para desactivar sudo sin contraseña. Desde una terminal, es `omarchy security passwordless sudo`.
 
-El acceso con tiempo definido vence automáticamente, incluso inmediatamente después de reanudar de una suspensión que cruzó la fecha límite. Reiniciar el ordenador lo termina antes. El acceso permanente sobrevive a los reinicios y permanece activado hasta que lo desactives.
-
-Una actualización de Omarchy puede terminar antes el acceso con tiempo definido. Y si el comando reporta un error de autorización o de limpieza, resuélvelo antes de intentarlo otra vez: un error no significa que el acceso sin contraseña esté desactivado.
+Si el comando informa de un error de autorización o de limpieza, resuélvelo antes de intentarlo otra vez: un error no significa que sudo sin contraseña esté desactivado.
 
 Tenlo claro: mientras está activado, cualquier cosa que se ejecute como tu usuario puede hacer cualquier cosa como root sin que se le pregunte. Ese es todo el punto, y también es todo el riesgo.
 
 ## Inicio de sesión sin contraseña
 
-Algunas máquinas tienen que arrancar sin que haya nadie ahí para escribir la contraseña del disco: una máquina remota, un servidor en casa o una que le entregaste a un agente. _Configurar > Seguridad > Inicio de sesión sin contraseña_ coloca una llave que desbloquea el disco dentro de la imagen de arranque, para que la máquina arranque directo a tu escritorio, para el **Siguiente arranque**, los **Siguientes 3 arranques** o **Siempre**. Al despertar de la suspensión también deja de pedirte tu contraseña. Ejecútalo otra vez para desactivarlo, lo que elimina la clave del disco.
+Algunas máquinas tienen que arrancar sin que haya nadie ahí para escribir la contraseña del disco: una máquina remota, un servidor en casa o una que le entregaste a un agente. _Configurar > Seguridad > Inicio de sesión sin contraseña_ coloca una llave que desbloquea el disco dentro de la imagen de arranque, para que la máquina arranque directo a tu escritorio. Al despertar de la suspensión también deja de pedirte tu contraseña. Permanece activado, con un icono rojo de advertencia en la barra superior, hasta que hagas clic en ese icono o lo ejecutes otra vez para desactivarlo, lo que elimina la clave del disco.
 
 Mientras está activado, el cifrado ya no protege la máquina contra alguien que se la lleva: la clave viaja con ella. Actívalo solo por el tiempo que lo necesites. (Para instalaciones sin intervención de este tipo de máquinas, consulta [instalaciones desatendidas](06-unattended-installs.md).)
 
@@ -43,9 +41,9 @@ Un ordenador sin un TPM, como una Mac con Apple Silicon, no recibe una llave de 
 
 Para usar la clave entre tus ordenadores, inicia sesión con `gh auth login` para mostrar Publish y Revoke en el menú SSH.
 
-1. Elige _Configurar > Seguridad > SSH > Publicar clave SSH en GitHub_ en cada ordenador, o ejecuta `omarchy security ssh publish`. Crea la clave si aún no hay una, la copia y abre la página de GitHub para agregarla. Ponle como título el nombre del ordenador, para que puedas distinguirlas. Eso también es lo que te permite hacer `git push` por SSH.
+1. Elige _Configurar > Seguridad > SSH > Publicar clave SSH en GitHub_ en cada ordenador, o ejecuta `omarchy security ssh publish`. Crea la clave si aún no hay una, la copia y abre la página de GitHub para añadirla. Ponle como título el nombre del ordenador, para que puedas distinguirlas. Eso también es lo que te permite hacer `git push` por SSH.
 2. En un ordenador en la que quieras iniciar sesión, elige _Configurar > Seguridad > SSH > Permitir accesos SSH_ y elige tomar tus llaves de GitHub.
-3. Cuando agregues o retires un ordenador, elige _Configurar > Seguridad > SSH > Sincronizar claves SSH de GitHub_ (o ejecuta `omarchy security ssh sync`) en aquellas en las que inicias sesión. Añade las llaves publicadas desde entonces y elimina las que borraste de GitHub. Las llaves que agregaste a mano se quedan como están. Cada cuenta está fijada a su ID de cuenta de GitHub, así que si alguien más llega a tomar tu nombre de usuario, la sincronización se niega en lugar de dejar entrar sus llaves. Después de cambiar el nombre de tu propia cuenta, sincroniza el nuevo nombre.
+3. Cuando añadas o retires un ordenador, elige _Configurar > Seguridad > SSH > Sincronizar claves SSH de GitHub_ (o ejecuta `omarchy security ssh sync`) en aquellas en las que inicias sesión. Añade las llaves publicadas desde entonces y elimina las que borraste de GitHub. Las llaves que añadiste a mano se quedan como están. Cada cuenta está fijada a su ID de cuenta de GitHub, así que si alguien más llega a tomar tu nombre de usuario, la sincronización se niega en lugar de dejar entrar sus llaves. Después de cambiar el nombre de tu propia cuenta, sincroniza el nuevo nombre.
 
 Para retirar un ordenador, o bloquear una que perdiste, elige _Configurar > Seguridad > SSH > Revocar clave SSH en GitHub_ (o ejecuta `omarchy security ssh revoke`). Abre la página de GitHub con tus llaves y muestra la huella digital de este ordenador, para que puedas borrar la correcta, y luego sincroniza como en el paso 3. Si borras la última llave en tu cuenta de GitHub, la sincronización se niega en lugar de dejarte fuera, así que elimina su línea `github:` de `~/.ssh/authorized_keys` a mano.
 
@@ -55,7 +53,7 @@ GitHub elimina las llaves que no se han usado con él durante un año. Un ordena
 
 ## Agente SSH
 
-En un ordenador con un TPM, Omarchy ejecuta un agente SSH de fábrica: el agente TPM, que guarda la clave de este ordenador. Las demás llaves que agregas con `ssh-add` van al agente propio de OpenSSH detrás de él, así que un solo agente atiende a ambos, y escribes la frase de contraseña de una llave una vez por inicio de sesión.
+En un ordenador con un TPM, Omarchy ejecuta un agente SSH de fábrica: el agente TPM, que guarda la clave de este ordenador. Las demás llaves que añades con `ssh-add` van al agente propio de OpenSSH detrás de él, así que un solo agente atiende a ambos, y escribes la frase de contraseña de una llave una vez por inicio de sesión.
 
 Si antes configuraste el agente gcr anterior, Omarchy lo dejó como estaba. Elige _Configurar > Seguridad > SSH > Cambiar SSH a TPM_ para cambiarte, y luego cierra sesión y vuelve a iniciarla. Crea la clave de este ordenador, y si `~/.ssh/config` envía ssh a gcr, apunta esa línea al agente TPM y conserva el archivo anterior como `~/.ssh/config.bak`. Ejecuta `ssh-add path/to/private-key` después de cada inicio de sesión para desbloquear una llave que gcr solía desbloquear desde tu llavero.
 
@@ -87,7 +85,7 @@ La infraestructura de distribución de Omarchy (las ISO, los paquetes de Omarchy
 
 Si vas a entregar tu máquina a alguien más, no tienes que reinstalarla. Ejecuta _Quitar > Restablecer de fábrica_ en el menú de Omarchy, escribe `reset` para confirmar, introduce tu contraseña de cifrado de unidad si te la pide, y reinicia.
 
-Eso borra cada cuenta de usuario y todo en `/home`, desecha todos los paquetes y cambios del sistema que hiciste desde la instalación, y borra la identidad de la máquina: conexiones de red, llaves de host y todo. Lo que vuelve a arrancar es el asistente de configuración del primer arranque, listo para que su nuevo dueño ingrese su propio nombre y una contraseña, que también desbloquea la unidad si está cifrada.
+Eso borra cada cuenta de usuario y todo en `/home`, desecha todos los paquetes y cambios del sistema que hiciste desde la instalación, y borra la identidad de la máquina: conexiones de red, llaves de host y todo. Lo que vuelve a arrancar es el asistente de configuración del primer arranque, listo para que su nuevo dueño introduzca su propio nombre y una contraseña, que también desbloquea la unidad si está cifrada.
 
 Tres cosas que debes saber primero:
 
@@ -107,7 +105,7 @@ Secure Boot hace que tu ordenador compruebe que el cargador de arranque (el prog
 
 Funciona en la mayoría de las PC con Intel y AMD, y en máquinas ARM64 con UEFI con TPM 2.0, ARM SMMU y el kernel ARM64 firmado (`linux-omarchy-efi-signed`, como los portátiles Snapdragon compatibles). No está disponible en Mac, la Raspberry Pi, la Steam Deck, la HP ZBook Ultra G3a 16, ni en máquinas ARM sin TPM 2.0 o sin gestión de llaves de Secure Boot UEFI. La ZBook necesita una solución alternativa para la suspensión que entra en conflicto con Secure Boot.
 
-La forma más fácil de configurarlo es _Configurar > Seguridad > Arranque seguro_ en el menú de Omarchy (`Super + Space`), que te guía por todo lo siguiente y se reabre después de cada reinicio. Si ese elemento del menú no está ahí, Secure Boot no está disponible en esta instalación. Los pasos siguientes son lo mismo hecho a mano.
+La forma más fácil de configurarlo es _Configurar > Seguridad > Arranque seguro_ en el menú de Omarchy (`Super + Space`), que te guía por la configuración y se reabre después de cada reinicio. Si ese elemento del menú no está ahí, Secure Boot no está disponible en esta instalación. Los pasos siguientes son lo mismo hecho a mano. En placas MSI, comprueba también el ajuste predefinido del firmware en el paso 4 de [Activar Secure Boot](#turn-on-secure-boot).
 
 Varios pasos ocurren en tu configuración UEFI, la pantalla de configuración del firmware que antes se llamaba BIOS. `systemctl reboot --firmware-setup` reinicia directo ahí.
 
@@ -149,6 +147,8 @@ Luego revisa cada uno de estos puntos:
 
 4. La mayoría de los ordenadores activan Secure Boot por sí solas después de esto. Si la tuya no, actívalo en tu configuración UEFI. En tarjetas madre ASUS, también establece **OS Type** en **Windows UEFI Mode**.
 
+   En placas MSI, si tu configuración UEFI tiene una opción **Secure Boot Preset**, asegúrate de que esté en **Maximum Security**, incluso si Secure Boot se activó solo. Hazlo antes de reanudar BitLocker si lo suspendiste. El ajuste **Hardware/OS Compatibility** puede permitir componentes de arranque que no superan la comprobación de firma.
+
 5. Comprueba que funciona. Cada línea debe decir `PASS`:
 
    ```bash
@@ -163,7 +163,7 @@ Elige la opción que borra **todas** las llaves. No elijas **Restore Factory Key
 
 | Marca | Dónde encontrarlo |
 |---|---|
-| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: activa **Custom Mode**, luego **Delete All Keys**. Deja Custom Mode activado. Si después la pantalla se queda en negro al iniciar en un ordenador de escritorio con una tarjeta gráfica, conecta el monitor a la tarjeta madre en su lugar. |
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: activa **Custom Mode**, luego **Delete All Keys**. Deja Custom Mode activado. En modelos con un menú _Security_ de InsydeH2O (como el XPS 13 DX13260), establece **Secure Boot** en **Enabled**, **Select Secure Mode** en **Audit Mode**, y luego, en _Expert Key Management_, activa **Custom Mode** y pon **Delete all Keys** en **YES**; acepta cualquier código de confirmación que aparezca al reiniciar. Consulta [Solución de problemas](#troubleshooting). Si después la pantalla se queda en negro al iniciar en un ordenador de escritorio con una tarjeta gráfica, conecta el monitor a la tarjeta madre en su lugar. |
 | **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. En algunos modelos, **Reset to Setup Mode** no las borra todas. |
 | **ASUS** | _Boot > Secure Boot_: establece **Secure Boot Mode** en **Custom**, luego _Key Management > Clear Secure Boot Keys_. |
 | **MSI** | _Settings > Security > Secure Boot_: establece **Secure Boot Mode** en **Custom**, desactiva **Provision Factory Default Keys**, luego _Key Management > Delete All Secure Boot Variables_. |
@@ -209,6 +209,7 @@ manage-bde -protectors -enable C:
 | IOMMU no está disponible | Activa **Intel VT-d** o **AMD-Vi** en tu configuración UEFI. |
 | `iommu.passthrough=0 missing or overridden` | Ejecuta `sudo omarchy boot rebuild` y reinicia. |
 | Un error de llave `immutable` durante la inscripción | Tu firmware puede haber borrado solo una llave. Si estás configurando con llaves nuevas, usa la opción que borra **todas** las llaves de Secure Boot. |
+| Que la configuración siga pidiéndote borrar las llaves, o que la UEFI solo ofrezca **Audit Mode** | En el firmware Dell afectado, borra todas las llaves de Secure Boot y elige **Audit Mode** en la UEFI. En el firmware InsydeH2O del XPS 13 DX13260 (pestaña _Security_), establece **Secure Boot** en **Enabled**, **Select Secure Mode** en **Audit Mode**, y luego, en _Expert Key Management_, pon **Custom Mode** en **Enabled** y **Delete all Keys** en **YES**; acepta el código de confirmación que se muestra al reiniciar. La aplicación de Secure Boot sigue desactivada mientras el firmware está en Audit Mode. Arranca Omarchy y abre _Configurar > Seguridad > Arranque seguro_. Elige **Re-enroll Secure Boot keys** si se ofrece, confirma después **Enable Secure Boot now?** y sigue las instrucciones de reinicio del asistente. |
 | `SecureBoot=0` después de reiniciar | Activa **Secure Boot** en tu configuración UEFI. En tarjetas madre ASUS, también establece **OS Type** en **Windows UEFI Mode**. |
 | Un error `extra signature` | Otra herramienta, como `sbctl sign`, volvió a firmar los archivos de arranque de Omarchy. Ejecuta `sudo omarchy boot secure status` y usa `sudo sbctl remove-file <path>` para cada ruta listada en la línea `sbctl tracking`. Si el error nombra el kernel, reinstálalo con `sudo pacman -S linux-omarchy`. Si nombra el cargador, ejecuta `sudo pacman -S systemd-boot-omarchy-signed`. Luego ejecuta `sudo omarchy boot rebuild`. No uses `sbctl sign` en los archivos de Omarchy. |
 | El restablecimiento de fábrica o la restauración de una instantánea se niega a ejecutarse | [Desactiva Secure Boot](#turn-off-secure-boot) primero. |

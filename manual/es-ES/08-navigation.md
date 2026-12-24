@@ -16,7 +16,7 @@ Luego puedes pulsar `Super + J` para apilarlas una encima de la otra en lugar de
 
 Pulsa `Super + J` de nuevo para devolverlas a sus posiciones lado a lado. Luego prueba `Super + Shift + Arrow Right` mientras estás en el navegador para intercambiar las ventanas.
 
-Ahora prueba `Super + Shift + T` para iniciar el Activity Monitor. Aparecerá como una ventana flotante, con una barra de título para arrastrarla y botones para minimizarla, maximizarla, ponerla en mosaico y cerrarla. Toda ventana flotante tiene una, esté donde esté. Puedes ponerla en mosaico con su botón de mosaico o con `Super + T` (y presionarlo otra vez para volverla flotante, ya que una ventana en mosaico no tiene barra de título). Ahora pulsa `Super + Shift + F` para abrir el gestor de archivos. Tendrás una configuración impecable de cuatro ventanas:
+Ahora prueba `Super + Shift + T` para iniciar el Activity Monitor. Aparecerá como una ventana flotante, con una barra de título para arrastrarla y botones para minimizarla, maximizarla, ponerla en mosaico y cerrarla. Toda ventana flotante tiene una, esté donde esté. Puedes ponerla en mosaico con su botón de mosaico o con `Super + T` (y pulsarlo otra vez para volverla flotante, ya que una ventana en mosaico no tiene barra de título). Ahora pulsa `Super + Shift + F` para abrir el gestor de archivos. Tendrás una configuración impecable de cuatro ventanas:
 
 ![Cuatro ventanas en mosaico: navegador, terminal, monitor de actividad y gestor de archivos](images/navigation-fourway-tiling.webp)
 
@@ -29,7 +29,7 @@ Estos son los atajos que usarás todo el día. La lista completa está en [atajo
 | `Super + Arrow` | Mover el foco a la ventana en esa dirección. El cursor se mueve al centro de ella, y en el borde de una pantalla, el foco sigue hacia el monitor de ese lado |
 | `Super + Shift + Arrow` | Intercambiar la ventana con la que está en esa dirección |
 | `Super + 2` | Ir al segundo espacio de trabajo |
-| `Super + Shift + 2` | Mover la ventana enfocada al segundo espacio de trabajo (`Super + Shift + 1` la regresa) |
+| `Super + Shift + 2` | Mover la ventana enfocada al segundo espacio de trabajo (`Super + Shift + 1` la devuelve) |
 | `Super + Shift + Alt + 2` | Mover la ventana enfocada al segundo espacio de trabajo sin cambiar a él |
 | `Super + W` o `Super + Q` | Cerrar la ventana |
 | `Ctrl + Alt + Delete` | Cerrar todas las ventanas |
@@ -48,7 +48,7 @@ Con más de un monitor, cada monitor tiene sus propios espacios de trabajo del 1
 - `Super + Shift + Ctrl + Arrows` mueve la ventana en la que estás al monitor en esa dirección, al espacio de trabajo que está mostrando.
 - `Super + Shift + Alt + Arrows` mueve el espacio de trabajo en el que estás al monitor en esa dirección, donde ocupa el mismo número si está libre.
 
-Un monitor conserva sus espacios de trabajo cuando lo desconectas: se unen a los de otra pantalla, numerados después de los que ya tiene, y regresan a sus números anteriores cuando el monitor vuelve.
+Un monitor conserva sus espacios de trabajo cuando lo desconectas: se unen a los de otra pantalla, numerados después de los que ya tiene, y vuelven a sus números anteriores cuando el monitor vuelve.
 
 ### Diseño dwindle vs. diseño scrolling
 
@@ -60,13 +60,13 @@ Pero también puedes convertir un espacio de trabajo al diseño con desplazamien
 
 ![El diseño con desplazamiento con dos ventanas de altura completa y un aviso de que el diseño del espacio de trabajo está configurado como con desplazamiento](images/navigation-scrolling-layout.webp)
 
-Pulsar `Super + L` vuelve flotante un espacio de trabajo, presionarlo otra vez lo vuelve con desplazamiento, y una tercera vez lo regresa a dwindle. `Super + Alt + L` recorre las opciones en sentido contrario.
+Pulsar `Super + L` vuelve flotante un espacio de trabajo, pulsarlo otra vez lo vuelve con desplazamiento, y una tercera vez lo devuelve a dwindle. `Super + Alt + L` recorre las opciones en sentido contrario.
 
 La barra superior marca el espacio de trabajo en el que estás con su diseño: un cuadrado para dwindle, un triángulo para flotante y un círculo para con desplazamiento. Hacer clic en esa marca también recorre los diseños en ciclo, y lo mismo hace la tecla de pantalla en los portátiles que tienen una.
 
 La elección es por espacio de trabajo, y se mantiene. Así que puedes mantener el espacio de trabajo 1 en dwindle para navegar y el espacio de trabajo 2 en scrolling para código, y volverán así después de un reinicio.
 
-Una ventana que de por sí flota (una que sacaste con `Super + T`, o una app que siempre abre en modo flotante) sigue flotando cuando el espacio de trabajo regresa al modo en mosaico.
+Una ventana que de por sí flota (una que sacaste con `Super + T`, o una app que siempre abre en modo flotante) sigue flotando cuando el espacio de trabajo vuelve al modo en mosaico.
 
 ### El diseño predeterminado
 
@@ -82,10 +82,10 @@ Un espacio de trabajo flotante funciona como un escritorio tradicional: las vent
 
 - Haz clic en una ventana para traerla al frente.
 - Cámbiale el tamaño desde cualquier borde o esquina.
-- Haz doble clic en una barra de título para maximizar la ventana manteniendo visible la barra superior, y otra vez para regresarla a su tamaño anterior.
+- Haz doble clic en una barra de título para maximizar la ventana manteniendo visible la barra superior, y otra vez para devolverla a su tamaño anterior.
 - `Super + M` también minimiza la ventana enfocada. Una ventana minimizada espera en el dock; haz clic en su app para traerla de vuelta.
 
-Chrome y otros navegadores basados en Chromium reciben la misma barra de título, porque Omarchy los configura para usar la barra de título del sistema. Un navegador al que hayas regresado a su propio marco omite la barra de título y usa su propio encabezado en su lugar; `Super + Alt + F` lo maximiza, y `Super + M` lo minimiza.
+Chrome y otros navegadores basados en Chromium reciben la misma barra de título, porque Omarchy los configura para usar la barra de título del sistema. Un navegador al que hayas devuelto a su propio marco omite la barra de título y usa su propio encabezado en su lugar; `Super + Alt + F` lo maximiza, y `Super + M` lo minimiza.
 
 ### El dock
 
@@ -105,7 +105,7 @@ Cada espacio de trabajo tiene un dock, con tus apps fijadas, todo lo que está e
 | Clic derecho en el botón de apps | Configurar _Posición_, _Diseño_, _Visibilidad_ y _Fondo_ |
 | Clic derecho en una app de la cuadrícula, o pulsar `Delete` | Desinstalarla |
 
-Algunas apps responden distinto a un clic. Files solo trae de vuelta una ventana del espacio de trabajo en el que estás y, si no hay ninguna, abre una nueva. Terminal y Agent siempre inician otra ventana, aunque una ventana minimizada regresa primero. Las apps que mantienes en el dock se ven atenuadas mientras no están en ejecución.
+Algunas apps responden distinto a un clic. Files solo trae de vuelta una ventana del espacio de trabajo en el que estás y, si no hay ninguna, abre una nueva. Terminal y Agent siempre inician otra ventana, aunque una ventana minimizada vuelve primero. Las apps que mantienes en el dock se ven atenuadas mientras no están en ejecución.
 
 El menú del botón de apps, _Apariencia_ en el menú de Omarchy y los comandos en una terminal cambian la misma configuración:
 
@@ -142,7 +142,7 @@ Funciona bien para controles o una terminal con la que quieres interactuar rápi
 
 Por último, hay una consola Quake de media altura que se despliega sobre el espacio de trabajo en el que estás actualmente. Actívala y desactívala con `Super + the key above Tab` (acento grave en las distribuciones de EE. UU.) y coloca una ventana ahí con `Super + Shift + the key above Tab`.
 
-La primera vez que se abre, inicia tu [agente](32-ai.md) predeterminado, o te pide elegir uno si aún no has elegido ninguno. Mientras la consola tiene una sola ventana, se despliega como un panel centrado en lugar de abarcar toda la pantalla. Pon una segunda app en ella y regresa al ancho completo, para que las dos tengan espacio para estar lado a lado.
+La primera vez que se abre, inicia tu [agente](32-ai.md) predeterminado, o te pide elegir uno si aún no has elegido ninguno. Mientras la consola tiene una sola ventana, se despliega como un panel centrado en lugar de abarcar toda la pantalla. Pon una segunda app en ella y vuelve al ancho completo, para que las dos tengan espacio para estar lado a lado.
 
 Para sacar una ventana del scratchpad o de la consola, envíala directamente a otro espacio de trabajo con algo como `Super + Shift + 1`.
 

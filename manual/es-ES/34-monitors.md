@@ -1,6 +1,6 @@
 # Monitores
 
-Casi todo lo relacionado con tus pantallas se configura en un solo lugar: el panel de pantalla en la barra superior, que abres haciendo clic en el icono de pantalla o presionando `Super + Ctrl + D`. Ahí se configura la escala, el brillo, la resolución, la tasa de refresco, la rotación y la posición de cada monitor, además del tamaño del texto para todo el escritorio. Este capítulo cubre el panel, los atajos de teclado que lo acompañan y el archivo de configuración para las pocas cosas a las que el panel no llega.
+Casi todo lo relacionado con tus pantallas se configura en un solo lugar: el panel de pantalla en la barra superior, que abres haciendo clic en el icono de pantalla o pulsando `Super + Ctrl + D`. Ahí se configura la escala, el brillo, la resolución, la tasa de refresco, la rotación y la posición de cada monitor, además del tamaño del texto para todo el escritorio. Este capítulo cubre el panel, los atajos de teclado que lo acompañan y el archivo de configuración para las pocas cosas a las que el panel no llega.
 
 ![El panel de pantalla con un control deslizante de tamaño de texto, botones de escala de 1x a 4x y una disposición de dos monitores](images/monitors-display-panel.webp)
 
@@ -9,7 +9,7 @@ Casi todo lo relacionado con tus pantallas se configura en un solo lugar: el pan
 La escala es qué tan grande se dibuja todo. Omarchy deja que Hyprland elija una escala para cada monitor, así una pantalla de menor densidad no se ve forzada a 2x. Si la elección no es de tu agrado, por ejemplo en un 4K de 27" o 32", cámbiala:
 
 - Elige una escala en el panel de pantalla (`Super + Ctrl + D`), o
-- Recorre las principales (1x, 1.25x, 1.6x, 2x, 3x, 4x) con `Super + /` para subir y `Super + Alt + /` para bajar.
+- Recorre las principales (1x, 1.25x, 1.5x, 2x, 3x, 4x) con `Super + /` para subir y `Super + Alt + /` para bajar.
 
 De cualquier forma, el cambio se aplica solo al monitor en el que estás enfocado, así la pantalla del portátil y una pantalla externa pueden tener cada una su propia escala.
 
@@ -35,7 +35,7 @@ Acepta un tamaño en píxeles entre 9 y 20, y mueve juntos el shell de Omarchy, 
 
 ### Controlar el brillo
 
-El brillo del monitor se controla con las teclas de función dedicadas para subir y bajar el brillo. Mantén pulsado `Shift` mientras las presionas para ir al brillo máximo o mínimo. Las teclas controlan la pantalla en la que estás enfocado, así que los monitores externos que hablan DDC/CI (el estándar para controlar un monitor por su cable) se ajustan de la misma forma que la pantalla del portátil.
+El brillo del monitor se controla con las teclas de función dedicadas para subir y bajar el brillo. Mantén pulsado `Shift` mientras las pulsas para ir al brillo máximo o mínimo. Las teclas controlan la pantalla en la que tienes el foco, así que los monitores externos se ajustan igual que la pantalla del portátil, ya sea mediante una retroiluminación del kernel que exponga el monitor o por DDC/CI (el estándar para controlar un monitor a través de su cable).
 
 ### Extender y duplicar la pantalla del portátil
 
@@ -81,7 +81,7 @@ Solo necesitas el resto de esto si escribes [reglas de espacios de trabajo](http
 
 ### Pantallas Apple
 
-Si estás usando una pantalla Apple, las teclas normales de brillo del teclado también funcionan automáticamente cuando estás enfocado en ella. Esto se hace mediante el comando `asdcontrol`.
+Si estás usando una pantalla Apple, las teclas normales de brillo del teclado también funcionan automáticamente cuando tienes el foco en ella. Esto se hace mediante la retroiluminación del kernel cuando la pantalla expone una, y mediante el comando `asdcontrol` en caso contrario.
 
 En equipos Intel, conéctate a pantallas Apple usando un cable Thunderbolt normal. En otros equipos sin Thunderbolt, normalmente tendrás que usar un [cable DP + USB-A -> USB-C](https://www.amazon.com/dp/B0BNX7MS6N) para que funcione. Ese cable también es lo que hace que los altavoces y la cámara web de una Studio Display funcionen de forma confiable.
 

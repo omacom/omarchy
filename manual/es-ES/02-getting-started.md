@@ -39,7 +39,7 @@ El instalador ofrece dos tipos de instalación:
 
 ### ¡Usa un teclado con cable o de 2,4 GHz!
 
-El cifrado de todo el disco no te permitirá ingresar la contraseña desde un teclado Bluetooth al arrancar, igual que no puedes usar un teclado Bluetooth para entrar al BIOS en una PC. Necesitarás un teclado que use un dongle de 2.4ghz o un cable (¡que además es mucho mejor para la latencia!). ¡Personalmente me encanta el [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+El cifrado de todo el disco no te permitirá introducir la contraseña desde un teclado Bluetooth al arrancar, igual que no puedes usar un teclado Bluetooth para entrar al BIOS en una PC. Necesitarás un teclado que use un dongle de 2.4ghz o un cable (¡que además es mucho mejor para la latencia!). ¡Personalmente me encanta el [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Instalar para otro propietario
 

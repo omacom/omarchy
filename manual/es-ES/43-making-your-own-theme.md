@@ -2,8 +2,9 @@
 
 Un tema es una carpeta en `~/.config/omarchy/themes`. Su corazón es un archivo de colores, `colors.toml`, que Omarchy convierte en configuraciones a juego para cada app a la que le aplica un tema. Mientras tu tema esté dentro de esa carpeta, se incluye en el menú de selección de temas.
 
-Hay dos formas de crear uno:
+Hay tres formas de crear uno:
 
+- **Con un agente.** Elige _Make something cool > Theme_ en el panel de agentes, abre Theme Studio desde el lanzador de aplicaciones o ejecuta `omarchy studio theme`, y describe un aspecto, un ambiente o un lugar. Theme Studio dibuja el tema como un escritorio mientras tu agente trabaja en él. Haz clic en el escritorio para ver el fondo sin ventanas, cambia tú mismo cualquier color o fondo y pulsa _Aplicar tema_ cuando te guste.
 - **A mano.** Copia uno de los temas existentes como base (busca en `/usr/share/omarchy/themes`) y luego ajústalo a tu gusto.
 - **Con Aether.** La aplicación Aether incluida te permite crear un tema nuevo usando una GUI muy linda para jugar con los colores y buscar fondos. Iníciala desde la cuadrícula de apps con `Super + Alt + Space`.
 
@@ -46,7 +47,7 @@ Nombra el repo `omarchy-[themename]-theme`, y el tema se mostrará correctamente
 
 Así que `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` y `omarchy-c++-theme` se instalan sin problema.
 
-Puedes hacer que tu tema se agregue a [la página de temas extra](https://omarchy.org/themes/) enviando un pull request a [el repo omarchy-site](https://github.com/omacom-io/omarchy-site).
+Puedes hacer que tu tema se añada a [la página de temas extra](https://omarchy.org/themes/) enviando un pull request a [el repo omarchy-site](https://github.com/omacom-io/omarchy-site).
 
 ### Qué puede contener un tema instalado
 
