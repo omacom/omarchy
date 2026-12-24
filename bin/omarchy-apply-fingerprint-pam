@@ -28,27 +28,28 @@ as_root() {
 # $OMARCHY_PATH trees but leaves /usr/bin untouched.
 fprintd_gate="auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed"
 
-# Configure sudo
-if ! grep -q pam_fprintd.so /etc/pam.d/sudo; then
-  echo "Configuring sudo for fingerprint authentication..."
-  as_root sed -i '1i auth      sufficient pam_fprintd.so' /etc/pam.d/sudo
-fi
-if ! grep -q 'omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
-  echo "Adding clamshell gate to sudo..."
-  # Insert immediately before pam_fprintd so success=1 skips exactly it.
-  as_root sed -i "/pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/sudo
-fi
+# Match the auth module field, never a comment or another module's arguments.
+auth_module='^[[:blank:]]*-?auth[[:blank:]]+(\[[^]#]+\]|[^[:blank:]#]+)[[:blank:]]+(/([^/[:blank:]#]+/)*)?'
+fingerprint_rule="${auth_module}"'pam_fprintd(_polkit_switch)?\.so([[:blank:]#]|$)'
+gate_rule="${auth_module}"'pam_exec\.so[[:blank:]]+quiet[[:blank:]]+/usr/bin/omarchy-hw-laptop-closed[[:blank:]]*(#.*)?$'
 
+configure_stack() {
+  local pam=$1
+  if ! grep -Eq "$fingerprint_rule" "$pam"; then
+    echo "Configuring ${pam##*/} for fingerprint authentication..."
+    as_root sed -i '1i auth      sufficient pam_fprintd.so' "$pam"
+  fi
+  if ! grep -Eq "$gate_rule" "$pam"; then
+    echo "Adding clamshell gate to ${pam##*/}..."
+    # success=1 must skip the existing module, with its control and options intact.
+    as_root sed -Ei "\\@${fingerprint_rule}@i $fprintd_gate" "$pam"
+  fi
+}
+
+configure_stack /etc/pam.d/sudo
 # Configure polkit
 if [[ -f /etc/pam.d/polkit-1 ]]; then
-  if ! grep -q 'pam_fprintd.so' /etc/pam.d/polkit-1; then
-    echo "Configuring polkit for fingerprint authentication..."
-    as_root sed -i '1i auth      sufficient pam_fprintd.so' /etc/pam.d/polkit-1
-  fi
-  if ! grep -q 'omarchy-hw-laptop-closed' /etc/pam.d/polkit-1; then
-    echo "Adding clamshell gate to polkit..."
-    as_root sed -i "/pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/polkit-1
-  fi
+  configure_stack /etc/pam.d/polkit-1
 else
   echo "Creating polkit configuration with fingerprint authentication..."
   # omarchy:heredoc-expands paths=none -- $fprintd_gate is the literal PAM
