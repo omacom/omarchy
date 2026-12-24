@@ -1146,6 +1146,33 @@ check(
   json.dumps([row._asdict() for row in rows]),
 )
 
+# A user message stores the diff of each file its turn changed. The scan holds
+# every matching message at once, so it must not hold those with them.
+import tracemalloc  # noqa: E402
+
+diffs_db = work / "diffs.db"
+conn = sqlite3.connect(diffs_db)
+conn.execute("CREATE TABLE message (id text PRIMARY KEY, session_id text NOT NULL, data text NOT NULL)")
+diff = {"file": "big.txt", "patch": "+" * 1_000_000, "additions": 1, "deletions": 0}
+for turn in range(30):
+  conn.executemany("INSERT INTO message VALUES (?, 'ses_diffs', ?)", [
+    (f"u{turn}", json.dumps({"role": "user", "time": {"created": now_ms}, "model": {"providerID": "demo", "modelID": "m"}, "summary": {"diffs": [diff]}})),
+    (f"a{turn}", json.dumps({"role": "assistant", "parentID": f"u{turn}", "providerID": "demo", "modelID": "m", "time": {"created": now_ms}, "tokens": {"input": 1}})),
+  ])
+conn.commit()
+conn.close()
+os.environ["OPENCODE_DB"] = str(diffs_db)
+tracemalloc.start()
+rows, complete = collectors.scan_opencode(["demo"], accept_demo)
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+os.environ.pop("OPENCODE_DB")
+check(
+  "scanning opencode does not hold every message's file diffs in memory",
+  complete and sum(row.prompts for row in rows) == 30 and peak < 15_000_000,
+  f"{sum(row.prompts for row in rows)} prompts, {peak} bytes",
+)
+
 # ------------------------------------------------------------- endpoints
 
 # A base URL's host says who bills what it serves: a provider's own host or
