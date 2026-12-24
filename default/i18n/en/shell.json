@@ -205,7 +205,10 @@
   "localModels.fleetSection": "FLEET",
   "localModels.modelsSection": "MODELS",
   "localModels.fleetMemory": "About %1 GiB memory",
-  "localModels.fleetMembers": "%1 models",
+  "localModels.fleetMembers": {
+    "one": "%1 model",
+    "other": "%1 models"
+  },
   "localModels.settingsHostRam": "%1 GiB RAM",
   "localModels.settingsRam": "%1 GiB memory",
   "localModels.settingsVram": "%1 GiB VRAM",

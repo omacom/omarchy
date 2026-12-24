@@ -1021,6 +1021,43 @@ assertEqual(settingsMem('ram')({ peak_gpu_gib: 0, peak_ram_gib: 6, estimated: tr
   assertEqual(spec.name, catalog['localModels.fleetCustom'], 'a custom fleet deploys under the English name, whatever the language')
 }
 
+// A catalog string whose .arg() fills the next %N hole, as the shell's does.
+const wrap = (s) => Object.assign(new String(s), { arg: function (v) { return wrap(String(this).replace(/%\d/, v)) } })
+
+// The row's facts show the fleet in the session's language: the stored
+// custom name translates for display, any other name stays as it is, and
+// the member count reads the language's plural forms.
+{
+  const Plural = require(root + '/shell/Commons/Plural.js')
+  const factsBody = source.match(/readonly property string fleetFacts: \{([\s\S]*?)\n  \}/)[1]
+  const fr = {
+    // t() on a plural entry answers its "other" form, as Commons.I18n does;
+    // tn() picks the count's form. "Personnalisé" stands in for the French
+    // translation of the custom name.
+    t: (key) => key === 'localModels.fleetCustom' ? wrap('Personnalisé') : wrap(typeof catalog[key] === 'object' ? catalog[key].other : catalog[key]),
+    tn: (key, count) => wrap(Plural.pick(catalog[key], 'en', count)),
+    formatNumber: (v) => String(v),
+    englishStrings: { 'localModels.fleetCustom': 'Custom' }
+  }
+  const facts = (running, plan) => new Function('Commons', 'fleetRunning', 'fleetPlan', 'fleetGpus', 'fleetBuild', 'fleetSpecs', 'gpuNumbersLabel',
+    factsBody)({ I18n: fr }, running, plan, [], { preset: '' }, () => [], () => '').split(' · ')
+  assertEqual(facts({ name: 'Custom' }, null)[0], 'Personnalisé', 'the row shows the stored custom name translated, the way the builder\'s label does')
+  assertEqual(facts({ name: 'Mon escouade' }, null)[0], 'Mon escouade', 'a name the user supplied stays as it is')
+  assertEqual(facts({ name: 'Lead + 1 worker' }, null)[0], 'Lead + 1 worker', 'a preset\'s name stays as it is')
+  assertEqual(facts(null, { members: [{ need_gib: 4 }] })[2], '1 model', 'a lead-only fleet says one model, not one models')
+  assertEqual(facts(null, { members: [{ need_gib: 4 }, { need_gib: 4 }] })[2], '2 models', 'two models say models')
+}
+
+// A copy's number follows the language's digits, not the raw id's.
+{
+  const named = (id) => new Function('Commons', 'fleetModel',
+    fn('fleetMemberName') + '\nreturn fleetMemberName')(
+    { I18n: { t: (key) => wrap(catalog[key]),
+      formatNumber: (v) => String(v).replace(/\d/g, (c) => String.fromCharCode(0x0660 + Number(c))) } },
+    () => ({ name: 'Gemma' }))(id)
+  assertEqual(String(named('gemma-copy-2')), 'Gemma #\u0662', 'a copy\'s number is written with the language\'s digits')
+}
+
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')

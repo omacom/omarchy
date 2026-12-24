@@ -1029,7 +1029,7 @@ Panel {
     var match = /^(.*)-copy-(\d+)$/.exec(id)
     var model = fleetModel(match ? match[1] : id)
     var name = model ? model.name : id
-    return match ? Commons.I18n.t("localModels.copyName").arg(name).arg(match[2]) : name
+    return match ? Commons.I18n.t("localModels.copyName").arg(name).arg(Commons.I18n.formatNumber(Number(match[2]), 0)) : name
   }
 
   // A preset, the running fleet or the last custom one, as the builder has
@@ -1347,6 +1347,11 @@ Panel {
   readonly property string fleetFacts: {
     var plan = fleetPlan
     var name = fleetRunning ? fleetRunning.name : ""
+    // The engine stores the custom name in English; the row shows it
+    // translated, the way the builder's label does, and leaves any other
+    // name — a preset's or the user's own — as it is.
+    if (name && name === Commons.I18n.englishStrings["localModels.fleetCustom"])
+      name = Commons.I18n.t("localModels.fleetCustom")
     if (!name) {
       var specs = fleetSpecs()
       name = Commons.I18n.t("localModels.fleetCustom")
@@ -1357,7 +1362,7 @@ Panel {
     if (plan && plan.members) {
       var gib = plan.members.reduce(function(sum, m) { return sum + (Number(m.need_gib) || 0) }, 0)
       parts.push(Commons.I18n.t("localModels.fleetMemory").arg(Commons.I18n.formatNumber(gib, 1)))
-      parts.push(Commons.I18n.t("localModels.fleetMembers").arg(Commons.I18n.formatNumber(plan.members.length, 0)))
+      parts.push(Commons.I18n.tn("localModels.fleetMembers", plan.members.length).arg(Commons.I18n.formatNumber(plan.members.length, 0)))
     }
     return parts.join(" · ")
   }
