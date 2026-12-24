@@ -79,7 +79,6 @@ function batteryIcon(device, onBattery, states, rateFresh, limitState) {
 
   // Unplugging flips onBattery before UPower refreshes a full battery's state.
   if (onBattery || threshold) return defaultIcons[index]
-  if (d.state === states.FullyCharged) return "󰂅"
   return chargingIcons[index]
 }
 
