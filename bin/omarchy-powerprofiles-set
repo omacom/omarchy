@@ -59,8 +59,14 @@ fi
 powerprofilesctl set "$profile" || {
   status=$?
   [[ -z $requested_profile ]] || exit "$status"
-  # On resume, polkit can deny changes before the session is active again.
-  sleep 1 || exit
+
+  # On resume, the charger change can reach us before polkit sees an active session.
+  read -ra process </proc/$$/stat
+  for attempt in {1..25}; do
+    pkcheck --action-id org.freedesktop.UPower.PowerProfiles.switch-profile --process "$$,${process[21]},$UID" &>/dev/null && break
+    (( $? == 1 )) || break
+    sleep 0.2 || exit
+  done
   powerprofilesctl set "$profile" || exit
 }
 
