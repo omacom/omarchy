@@ -55,9 +55,11 @@ assert_install_queue() (
 
   export OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices"
   export OMARCHY_PKG_QUEUE_FILE="$tmp_dir/queue"
+  export OMARCHY_GPU_PROFILE_ETC_DIR="$tmp_dir/etc"
   : >"$OMARCHY_PKG_QUEUE_FILE"
 
   # A missing defer flag must fail the test before the helper can invoke pacman.
+  # shellcheck disable=SC2329 # invoked by the sourced leaf in this shell
   omarchy-pkg-add() {
     [[ ${OMARCHY_PKG_DEFER:-} == "1" ]] || return 1
     "$ROOT/bin/omarchy-pkg-add" "$@"
@@ -82,7 +84,8 @@ assert_driver "Haswell uses libva-intel-driver" libva-intel-driver
 # Same Haswell iGPU next to the 970M: still the Intel package, not NVIDIA.
 write_pci_devices 0x8086:0x0416:0x030000 0x10de:0x13d8:0x030200
 assert_driver "a hybrid Haswell+NVIDIA laptop uses libva-intel-driver" libva-intel-driver
-assert_install_queue "hybrid Haswell+NVIDIA queues i965 during setup" libva-intel-driver
+assert_install_queue "hybrid Haswell+NVIDIA queues the Intel profile with i965 during setup" \
+  $'mesa\nvulkan-intel\ngst-plugin-va\nlinux-firmware-intel\nlibva-intel-driver'
 
 # Ivy Bridge HD Graphics 4000.
 write_pci_devices 0x8086:0x0166:0x030000
@@ -98,7 +101,33 @@ assert_driver "Skylake uses intel-media-driver" intel-media-driver
 
 # Alder Lake-P [8086:4626] on a hybrid laptop (issue #19732).
 write_pci_devices 0x8086:0x4626:0x030000 0x10de:0x1f99:0x030200
-assert_install_queue "hybrid Alder Lake-P queues iHD and both VPL packages during setup"   $'intel-media-driver\nlibvpl\nvpl-gpu-rt'
+assert_install_queue "hybrid Alder Lake-P queues the Intel profile with iHD and VPL during setup" \
+  $'mesa\nvulkan-intel\ngst-plugin-va\nlinux-firmware-intel\nintel-media-driver\nlibvpl\nvpl-gpu-rt'
+
+# Single-device lookup for the GPU profile engine shares the same table.
+assert_for_device() {
+  local description="$1" id="$2" expected="$3" actual="" status=0
+
+  actual=$("$ROOT/bin/omarchy-hw-intel-vaapi-driver" --for-device "$id") || status=$?
+  if [[ $expected == "none" ]]; then
+    (( status == 1 )) && [[ -z $actual ]] ||
+      fail "$description" "expected no VAAPI package, got status=$status output=${actual@Q}"
+    pass "$description"
+    return
+  fi
+  (( status == 0 )) && [[ $actual == "$expected" ]] ||
+    fail "$description" "expected $expected, got status=$status output=${actual@Q}"
+  pass "$description"
+}
+
+assert_for_device "--for-device maps Arc A380 to iHD" 0x56a5 intel-media-driver
+assert_for_device "--for-device maps Haswell to i965" 0x0416 libva-intel-driver
+assert_for_device "--for-device skips pre-GM45" 0x27a2 none
+assert_for_device "--for-device skips a non-hex ID" not-a-pci-id none
+if "$ROOT/bin/omarchy-hw-intel-vaapi-driver" --for-device >/dev/null 2>&1; then
+  fail "--for-device requires an ID argument"
+fi
+pass "--for-device requires an ID argument"
 
 # Alder Lake-P [Iris Xe].
 write_pci_devices 0x8086:0x46a6:0x030000
