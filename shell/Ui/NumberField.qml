@@ -48,7 +48,7 @@ Column {
 
     readonly property bool _focused: spin.activeFocus
     readonly property bool _hot: root._hovered || root.hasCursor
-    readonly property var _borderSpec: Border.controlSpec(_focused ? "focus" : (_hot ? "hover-cursor" : "normal"), root.foreground, root.accent)
+    readonly property var _borderSpec: Border.controlSpecOr("field", _focused ? "focus" : (_hot ? "hover-cursor" : "normal"), root.foreground, root.accent)
 
     leftPadding: Border.left(_borderSpec) + Style.spacing.controlPaddingX
     rightPadding: Border.right(_borderSpec) + Style.spacing.controlPaddingX
@@ -58,7 +58,7 @@ Column {
     onValueModified: root.modified(value)
 
     background: BorderSurface {
-      color: Style.controlFill(spin._focused, spin._hot, root.foreground, root.accent)
+      color: Style.fieldFill(Style.controlFill(spin._focused, spin._hot, root.foreground, root.accent))
       borderSpec: spin._borderSpec
       radius: Style.cornerRadius
 

@@ -532,6 +532,7 @@ PanelWindow {
     clip: root.morph < 1 || root.drawnHeight < root.contentHeight - 0.5
     color: Commons.Color.popups.background
     borderSpec: root.borderSpec
+    texture: Border.texture("popups")
     padding: root.padding
     radius: Style.cornerRadius
 

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Game Vibes</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M6 2h20v2h-20zM5 3h1v21h-1zM26 3h1v21h-1zM4 4h1v19h-1zM6 4h2v4h-2zM24 4h2v4h-2zM27 4h1v19h-1zM8 5h16v2h-16zM6 8h1v17h-1zM25 8h1v17h-1zM13 10h1v7h-1zM18 10h1v7h-1zM14 11h1v4h-1zM17 11h1v4h-1zM12 12h1v3h-1zM15 12h2v3h-2zM19 12h1v3h-1zM11 13h1v3h-1zM20 13h1v3h-1zM14 16h1v1h-1zM17 16h1v1h-1zM7 19h1v10h-1zM24 19h1v10h-1zM8 20h16v1h-16zM8 21h6v4h-6zM18 21h6v4h-6zM14 22h4v3h-4zM8 25h2v1h-2zM11 25h1v5h-1zM13 25h1v5h-1zM15 25h2v5h-2zM18 25h1v5h-1zM20 25h1v5h-1zM22 25h2v1h-2zM8 26h1v4h-1zM23 26h1v4h-1zM9 28h2v2h-2zM14 28h1v2h-1zM17 28h1v2h-1zM21 28h2v2h-2zM12 29h1v1h-1zM19 29h1v1h-1z"/>
+  <path fill="#010101" stroke="#010101" stroke-width=".06" d="M8 4h16v1h-16zM14 21h4v1h-4z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M28 5h1v19h-1zM27 23h1v2h-1zM26 24h1v2h-1zM25 25h1v5h-1zM24 29h1v2h-1zM9 30h15v1h-15z"/>
+  <path fill="#00ffff" stroke="#00ffff" stroke-width=".06" d="M8 7h16v3h-16zM7 8h1v11h-1zM24 8h1v11h-1zM8 10h5v2h-5zM14 10h4v1h-4zM19 10h5v2h-5zM15 11h2v1h-2zM8 12h4v1h-4zM20 12h4v1h-4zM8 13h3v7h-3zM21 13h3v7h-3zM12 15h1v5h-1zM14 15h4v1h-4zM19 15h1v5h-1zM11 16h1v4h-1zM15 16h2v4h-2zM20 16h1v4h-1zM13 17h2v3h-2zM17 17h2v3h-2z"/>
+  <path fill="#ffff00" stroke="#ffff00" stroke-width=".06" d="M10 25h1v3h-1zM12 25h1v4h-1zM14 25h1v3h-1zM17 25h1v3h-1zM19 25h1v4h-1zM21 25h1v3h-1zM9 26h1v2h-1zM22 26h1v2h-1z"/>
+</svg>

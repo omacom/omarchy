@@ -647,6 +647,13 @@ if [[ $THEME_HEADLESS != "1" ]]; then
   fi
   run_parallel "${visible_theme_commands[@]}"
 
+  # An overhaul is its theme and all that goes with it, so another theme leaves
+  # it: the bar, icons and the rest from before it come back around this one.
+  overhaul=$(cat "$HOME/.local/state/omarchy/current/overhaul" 2>/dev/null)
+  if [[ -n $overhaul && $(jq -r .theme "$OMARCHY_PATH/overhauls/$overhaul/overhaul.json" 2>/dev/null) != "$THEME_NAME" ]]; then
+    omarchy-overhaul off --keep-theme
+  fi
+
   # A switch from the theme picker, the menu or a script returns once what is
   # on screen has changed and leaves the rest running behind it, with its
   # output in the log. One typed in a terminal waits for everything, so the

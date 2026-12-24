@@ -73,6 +73,35 @@ function canonicalColor(value, alpha) {
   return s
 }
 
+// "bevel(a b)" and "bevel(a b c d)": the colors of a raised edge, from the light
+// outside of its top left to the dark outside of its bottom right. Two colors
+// make one ring, four an outer and an inner one. Reversed, the edge is sunken.
+function bevelColors(value) {
+  var m = String(value || "").match(/^\s*bevel\(([^()]*)\)\s*$/)
+  if (!m) return []
+  var colors = m[1].replace(/^\s+|\s+$/g, "").split(/\s+/)
+  return colors.length === 2 || colors.length === 4 ? colors : []
+}
+
+// The rings of a bevel, outermost first, each as { light, dark }.
+function bevelRings(colors) {
+  if (!colors || colors.length < 2) return []
+  if (colors.length < 4) return [{ light: colors[0], dark: colors[1] }]
+  return [{ light: colors[0], dark: colors[3] }, { light: colors[1], dark: colors[2] }]
+}
+
+// "stripes(a b [px])" and "gradient(a b ...)": what a surface is filled with
+// over its color. Colors are hex; stripes are px high each, one unless given.
+function parseTexture(value) {
+  var m = String(value || "").match(/^\s*(stripes|gradient)\(([^()]*)\)\s*$/)
+  if (!m) return null
+  var parts = m[2].replace(/^\s+|\s+$/g, "").split(/\s+/)
+  var colors = parts.filter(function(part) { return /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/.test(part) })
+  if (colors.length < 2) return null
+  var size = m[1] === "stripes" ? Number(parts[2]) : 0
+  return { kind: m[1], colors: colors.map(function(color) { return canonicalColor(color, 1) }), size: isFinite(size) && size >= 1 ? Math.round(size) : 1 }
+}
+
 function parseWidthSpec(value, fallback) {
   var fb = Number(fallback)
   if (!isFinite(fb) || fb < 0) fb = 0
@@ -145,7 +174,7 @@ function maxWidth(widths) {
 function needsOverlay(spec) {
   if (!spec) return false
   if (maxWidth(spec.widths) <= 0) return false
-  return !!(spec.gradient && spec.gradient.enabled) || !isUniform(spec.widths)
+  return !!(spec.bevel && spec.bevel.length > 0) || !!(spec.gradient && spec.gradient.enabled) || !isUniform(spec.widths)
 }
 
 function canUseNative(spec) {

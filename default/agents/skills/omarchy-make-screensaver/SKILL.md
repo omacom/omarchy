@@ -34,7 +34,7 @@ If the user hasn't said what they want, ask. Then decide what moves, and which o
 
 ## 2. Start from the closest one Omarchy ships
 
-Six ship in `$OMARCHY_PATH/default/screensavers/`. Three show one technique each. Read those three once, they are short, then copy the closest and change the copy:
+Ten ship in `$OMARCHY_PATH/default/screensavers/`. Three show one technique each. Read those three once, they are short, then copy the closest and change the copy:
 
 ```bash
 mkdir -p ~/.config/omarchy/screensavers
@@ -149,12 +149,75 @@ omarchy screensaver set <name>
 
 This makes it the screensaver and shows it on every display at once, as picking it under Appearance > Screensaver does. Do this once, at the end. Tell the user it's showing and that any key dismisses it, that it's under Appearance > Screensaver with the others, where Terminal Effects brings back the default, and where the folder is. System > Screensaver shows it again.
 
+## A WebAssembly one instead
+
+QML and a shader are the first choice: the GPU draws them for next to nothing. The other format is a `screensaver.wasm` in place of the `Screensaver.qml`, and it's for two things a shader can't do. One is a picture that grows out of the one before it: fire, falling sand, a maze that draws itself, Life, a classic pipes or bouncing-ball saver in chunky pixels. The other is being shared with strangers, since a module can reach nothing but its own memory.
+
+A module imports nothing, not even WASI, and exports its `memory` and these functions, all taking and returning `i32`:
+
+| Export | |
+|---|---|
+| `init(width, height, seed)` | Called once, after the ones below, with the size to draw at |
+| `frame(milliseconds)` | Returns the address of `width * height` pixels, each a little-endian `0x00RRGGBB`, row by row from the top |
+| `size()` | Optional. Pixels along the display's shorter side, 60 to 720. 360 without it |
+| `fps()` | Optional. Pictures a second, 1 to 60. 30 without it |
+| `colors()` | Optional. The address of room for twelve pixels, which Omarchy fills with the theme's `background`, `foreground`, `accent`, `muted`, `red`, `yellow`, `green`, `cyan`, `blue`, `magenta`, `orange` and `brown` |
+| `branding(length)` | Optional. The address of room for that many bytes, which Omarchy fills with the branding text in UTF-8, or 0 for no room |
+
+Omarchy keeps the pixels square and enlarges them to fill the display, so draw small: a `size()` of 200 to 360 looks right for anything in pixels. The module is drawn on the CPU, on every display, so its work is what costs. Anything that compiles to WebAssembly will do. This is a whole one in Rust:
+
+```rust
+#![no_std]
+
+const ROOM: usize = 1280 * 720;
+
+static mut COLORS: [u32; 12] = [0; 12];
+static mut PIXELS: [u32; ROOM] = [0; ROOM];
+static mut SIZE: (usize, usize) = (0, 0);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn colors() -> *mut u32 {
+    (&raw mut COLORS).cast()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn init(width: i32, height: i32, _seed: i32) {
+    unsafe { SIZE = (width as usize, height as usize) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn frame(milliseconds: i32) -> *const u32 {
+    let (width, height) = unsafe { SIZE };
+    let (colors, pixels) = unsafe { (&*(&raw const COLORS), &mut *(&raw mut PIXELS)) };
+    let slide = milliseconds as usize / 30;
+    for (at, pixel) in pixels[..width * height].iter_mut().enumerate() {
+        let (x, y) = (at % width, at / width);
+        *pixel = colors[if (x + y + slide) / 16 % 2 == 0 { 0 } else { 2 }];
+    }
+    pixels.as_ptr()
+}
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    core::arch::wasm32::unreachable()
+}
+```
+
+```bash
+rustup target add wasm32-unknown-unknown
+rustc --edition 2024 --target wasm32-unknown-unknown --crate-type cdylib -O -C panic=abort -C lto=fat -C strip=symbols screensaver.rs -o screensaver.wasm
+```
+
+`modules/embers.rs` in https://github.com/omacom/omarchy-screensaver is a full one, the branding text on fire. A `static` that starts as anything but zero is written into the file in full, so start big ones at zero and fill them in `init`.
+
+Check it, pick it and share it as the sections around this one say. The check reads the same: under 5% is where it should be, and over 10% it fails, with fewer pixels, fewer frames or less work for each as the ways down. A module that takes more than a second over a picture, three to load, more than 64 MB of memory, or that crashes, gives way to Terminal Effects. Keep the source beside the `.wasm` in the folder, and in the repository when it's shared.
+
 ## Sharing a screensaver
 
-A screensaver is shared as a git repository with its `Screensaver.qml` at the root, named `omarchy-<name>-screensaver` so it installs as `<name>`. Compiled `.qsb` files stay out of it; each machine compiles its own. When the user asks to share one, run `git init` in `~/.config/omarchy/screensavers/<name>`, commit its files, and push to the remote they give. Anyone on Omarchy then installs it from the menu (Appearance > Screensaver > Install) or with:
+A screensaver is shared as a git repository with its `Screensaver.qml` or `screensaver.wasm` at the root, named `omarchy-<name>-screensaver` so it installs as `<name>`. Compiled `.qsb` files stay out of it; each machine compiles its own. When the user asks to share one, run `git init` in `~/.config/omarchy/screensavers/<name>`, commit its files, and push to the remote they give. Anyone on Omarchy then installs it from the menu (Appearance > Screensaver > Install) or with:
 
 ```bash
 omarchy screensaver install <git-repo-url>
 ```
 
-One someone else made runs in the same sandbox, cut off from the network and the user's files. That limits it; it does not make a stranger's code safe, so install only from an author the user trusts, as with a plugin.
+A QML one someone else made runs in the same sandbox, cut off from the network and the user's files. That limits it; it does not make a stranger's code safe, so install only from an author the user trusts, as with a plugin. A WebAssembly one is given no way to reach anything, so it asks for far less trust.

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.screen-title",
+  "name": "Screen title",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "The version of Omarchy and the memory that is free",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "ScreenTitle.qml"
+  },
+  "barWidget": {
+    "displayName": "Screen title",
+    "description": "The version of Omarchy and the memory that is free",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

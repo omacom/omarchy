@@ -55,6 +55,8 @@ for theme in Path(os.environ["ROOT"]).glob("themes/*/colors.toml"):
   a, b = sorted((luminance(colors["accent"]), luminance(colors["edge"])))
   assert (b+.05)/(a+.05) >= 4.5, theme
   for folder in STOCK.iterdir():
+    # A set drawn in colors of its own has to stand out in those.
+    fixed = not any("{{" in art.read_text() for art in folder.glob("*.svg.tpl"))
     cursors = ICONS / render(folder, colors) / "cursors"
     for shape in ALIASES:
       data = (cursors/shape).read_bytes()
@@ -67,12 +69,16 @@ for theme in Path(os.environ["ROOT"]).glob("themes/*/colors.toml"):
         sizes.add(size)
         if size == 24:
           pixels = data[offset+36:offset+36+4*w*h]
-          for role in ("body", "edge"):
+          if fixed:
+            solid = [luminance(f"#{r:02x}{g:02x}{b:02x}") for b, g, r, a in struct.iter_unpack("4B", pixels) if a == 255]
+            assert (max(solid)+.05)/(min(solid)+.05) >= 3, (folder, shape)
+          for role in () if fixed else ("body", "edge"):
             color = bytes.fromhex(colors[role][1:])[::-1] + b"\xff"
             assert color in pixels, (theme, folder, shape, role)
       assert {24,32,48,64,96} <= sizes
       if shape in ("wait", "progress"):
-        assert count > len(sizes) and delay > 0
+        # A computer that showed a still hourglass is drawn with one.
+        assert fixed or (count > len(sizes) and delay > 0), (folder, shape)
 PY
 pass "every shipped shape stays outlined at 24 px across shipped palettes and includes HiDPI sizes"
 

@@ -59,6 +59,8 @@
   "learn.community": {"icon":"󰙯","label":"Community","when":"omarchy-region-global","action":"omarchy-launch-discord-community"},
 
   // Appearance
+  "appearance.overhaul": {"icon":"󰍹","label":"Overhaul","searchTerms":["windows 95","amiga","mac","retro","skin"],"provider":"overhauls"},
+  "appearance.overhaul.off": {"icon":"󰕌","label":"Back to Omarchy","when":"[[ -n $(omarchy-overhaul current) ]]","belowList":true,"action":"omarchy-overhaul off"},
   "appearance.theme": {"icon":"󰸌","label":"Theme"},
   "appearance.theme.choose": {"icon":"󰸌","label":"Choose","aliases":["theme","themes"],"searchTerms":["change","dark","light","mode"],"action":"omarchy-shell shell summon omarchy.image-picker '{\"source\":\"themes\"}'"},
   "appearance.theme.install": {"icon":"󰉉","label":"Install","action":"omarchy-launch-floating-terminal-with-presentation omarchy-theme-install"},

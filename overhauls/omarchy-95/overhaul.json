@@ -1,0 +1,100 @@
+{
+  "name": "Omarchy 95",
+  "description": "Gray slabs, a Start button, and no reboot required",
+  "greeting": {
+    "title": "It looks like you're running Linux",
+    "body": "Would you like help making it look like 1995? Too late."
+  },
+  "theme": "omarchy-95",
+  "icons": "omarchy-95",
+  "cursors": "omarchy-95",
+  "screensaver": "pipes",
+  "workspaces": "floating",
+  "bar": {
+    "position": "bottom",
+    "background": "opaque",
+    "layout": {
+      "left": [
+        {
+          "id": "omarchy.start-button"
+        },
+        {
+          "id": "omarchy.window-list"
+        }
+      ],
+      "centerBegin": [],
+      "center": [],
+      "centerEnd": [],
+      "right": [
+        {
+          "id": "omarchy.indicators"
+        },
+        {
+          "id": "omarchy.tray"
+        },
+        {
+          "id": "omarchy.camera"
+        },
+        {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
+          "id": "omarchy.system-update"
+        },
+        {
+          "id": "omarchy.agents"
+        },
+        {
+          "id": "omarchy.bluetooth"
+        },
+        {
+          "id": "omarchy.audio"
+        },
+        {
+          "id": "omarchy.network"
+        },
+        {
+          "id": "omarchy.power"
+        },
+        {
+          "id": "omarchy.clock",
+          "format": "h:mm AP",
+          "formatAlt": "d MMMM yyyy",
+          "verticalFormat": "HH\n—\nmm"
+        }
+      ]
+    }
+  },
+  "dock": {
+    "visibility": "off"
+  },
+  "desktop": {
+    "side": "left",
+    "icons": [
+      {
+        "id": "computer",
+        "label": "My Omarchy"
+      },
+      {
+        "id": "documents",
+        "label": "Homework"
+      },
+      {
+        "id": "network",
+        "label": "The Neighbors"
+      },
+      {
+        "id": "browser",
+        "label": "Cyberspace"
+      },
+      {
+        "id": "terminal",
+        "label": "MS-DON'T"
+      },
+      {
+        "id": "trash",
+        "label": "Regret Bin"
+      }
+    ]
+  }
+}

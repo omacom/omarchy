@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Effects
+import Quickshell
+import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -28,6 +30,21 @@ Item {
   property string passwordText: ""
   property bool syncingPasswordText: false
   property bool viewReady: false
+
+  // The overhaul in use draws the lock as it does the login screen. The field
+  // here stays, unseen, and takes the keys. One that won't load leaves the
+  // lock as it always was.
+  readonly property string overhaul: /^[a-z0-9][a-z0-9-]*$/.test(overhaulFile.text().trim()) ? overhaulFile.text().trim() : ""
+  readonly property bool skinned: skin.status === Loader.Ready
+
+  FileView {
+    id: overhaulFile
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/current/overhaul"
+    blockLoading: true
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+  }
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -170,6 +187,7 @@ Item {
       width: root.fieldWidth
       height: root.fieldHeight
       anchors.centerIn: parent
+      opacity: root.skinned ? 0 : 1
       color: Commons.Color.lock.background
       borderSpec: root.inputBorderSpec
       radius: Style.cornerRadius
@@ -339,13 +357,47 @@ Item {
       anchors.top: inputField.bottom
       anchors.topMargin: 18
       anchors.horizontalCenter: inputField.horizontalCenter
-      visible: root.fingerprintConfigured && root.fingerprintUnavailable
+      visible: root.fingerprintConfigured && root.fingerprintUnavailable && !root.skinned
       text: Commons.I18n.t("lock.fingerprintUnavailable")
       color: Commons.Color.lock.textError
       font.family: Style.font.family
       font.pixelSize: Style.font.heading
       font.italic: true
       horizontalAlignment: Text.AlignHCenter
+    }
+
+    Loader {
+      id: skin
+      anchors.fill: parent
+      active: root.overhaul !== ""
+      source: active ? Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/overhauls/" + root.overhaul + "/Login.qml") : ""
+
+      Binding { target: skin.item; when: root.skinned; property: "user"; value: Quickshell.env("USER") || "" }
+      Binding { target: skin.item; when: root.skinned; property: "length"; value: root.passwordText.length }
+      Binding { target: skin.item; when: root.skinned; property: "failed"; value: root.errorState }
+      Binding { target: skin.item; when: root.skinned; property: "checking"; value: root.checking }
+      Binding {
+        target: skin.item
+        when: root.skinned
+        property: "message"
+        value: root.errorState ? root.failureMessage
+          : root.fingerprintConfigured && root.fingerprintUnavailable ? Commons.I18n.t("lock.fingerprintUnavailable") : ""
+      }
+      Binding {
+        target: skin.item
+        when: root.skinned
+        property: "labels"
+        value: ({
+          title: Commons.I18n.t("overhaulLogin.title"), prompt: Commons.I18n.t("lock.enterPassword"),
+          user: Commons.I18n.t("overhaulLogin.user"), password: Commons.I18n.t("overhaulLogin.password"),
+          ok: Commons.I18n.t("overhaulLogin.ok"), request: Commons.I18n.t("overhaulLogin.request"),
+          checking: Commons.I18n.t("lock.checking")
+        })
+      }
+      Connections {
+        target: skin.item
+        function onSubmit() { passwordInput.accepted() }
+      }
     }
   }
 }

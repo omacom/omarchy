@@ -273,6 +273,7 @@
   "oom.stoppedProcess": "Stopped a process in %1 to free memory",
   "oom.stoppedProcessGeneric": "Stopped a process to free memory",
   "oom.title": "Out of memory",
+  "overhaul.off": "It is now safe to turn off your nostalgia.",
   "openclaw.deleteData": "Also delete ~/.openclaw (%1: chats, memories, credentials, downloaded plugins, and OpenClaw itself)?",
   "ownerSetup.continuing": "Continuing setup for user: %1",
   "ownerSetup.eulaAccept": "Accept",

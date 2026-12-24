@@ -82,6 +82,12 @@
   "learn.community": {
     "label": "Community"
   },
+  "appearance.overhaul": {
+    "label": "Overhaul"
+  },
+  "appearance.overhaul.off": {
+    "label": "Back to Omarchy"
+  },
   "appearance.theme": {
     "label": "Theme"
   },

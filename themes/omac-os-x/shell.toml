@@ -1,0 +1,157 @@
+# Aqua: pinstripes under everything, and buttons like wet glass.
+
+[bar]
+background       = "#f4f4f4"
+background-alpha = 1.0
+background-texture = "stripes(#fafafa #eeeeee 2)"
+border             = "#8a8a8a"
+border-width       = "0 0 1 0"
+text             = "#000000"
+active           = "#c0261c"
+scale-with-font  = true
+size-horizontal  = 24
+size-vertical    = 28
+
+[hyprland]
+active-border            = "#b4b4b4"
+active-border-foreground = "#b4b4b4"
+
+[controls]
+normal-color        = "#000000"
+normal-fill-alpha   = 0
+normal-border       = "#8a8a8a"
+normal-border-width = 1
+normal-border-alpha = 1.0
+normal-texture      = "gradient(#ffffff #e4e4e4 #d2d2d2 #f8f8f8)"
+
+hover-cursor-color        = "#000000"
+hover-cursor-fill-alpha   = 0
+hover-cursor-border       = "#8a8a8a"
+hover-cursor-border-width = 1
+hover-cursor-border-alpha = 1.0
+hover-cursor-texture      = "gradient(#ffffff #dbe8fa #b9d3f5 #e8f3ff)"
+
+focus-color        = "#000000"
+focus-fill-alpha   = 0
+focus-border       = "#8a8a8a"
+focus-border-width = 1
+focus-border-alpha = 1.0
+focus-texture      = "gradient(#ffffff #dbe8fa #b9d3f5 #e8f3ff)"
+
+selected-color        = "#3b78d8"
+selected-fill-alpha   = 0.0
+selected-border       = "#2a5aa8"
+selected-border-width = 1
+selected-border-alpha = 1.0
+selected-texture      = "gradient(#d6e8ff #7fb2f0 #4d8fe4 #a9dcff)"
+pressed-border       = "#2a5aa8"
+pressed-fill-alpha   = 0
+pressed-texture      = "gradient(#d6e8ff #7fb2f0 #4d8fe4 #a9dcff)"
+field-border         = "bevel(#8a8a8a #c4c4c4)"
+field-background     = "#ffffff"
+selection-color      = "#3b78d8"
+selection-fill-alpha = 0.35
+
+[spacing]
+scale           = 1.0
+scale-with-font = true
+
+[font]
+family    = "Adwaita Sans"
+base-size = 12
+
+[popups]
+background       = "#f2f2f2"
+background-alpha = 0.96
+background-texture = "stripes(#f7f7f7 #ececec 2)"
+text             = "#000000"
+border           = "#b4b4b4"
+border-width     = 1
+border-alpha     = 1.0
+
+[tooltip]
+background       = "#ffffcc"
+background-alpha = 1.0
+text             = "#000000"
+border           = "#8a8a8a"
+border-width     = 1
+border-alpha     = 1.0
+
+[notifications]
+background       = "#f2f2f2"
+background-alpha = 0.96
+background-texture = "stripes(#f7f7f7 #ececec 2)"
+text             = "#000000"
+border           = "#b4b4b4"
+border-width     = 1
+border-alpha     = 1.0
+countdown        = "#3b78d8"
+
+[launcher]
+background       = "#f2f2f2"
+background-alpha = 0.96
+background-texture = "stripes(#f7f7f7 #ececec 2)"
+text             = "#000000"
+border           = "#b4b4b4"
+border-width     = 1
+border-alpha     = 1.0
+scrim                     = "#000000"
+scrim-alpha               = 0
+selected-background       = "#3b78d8"
+selected-background-alpha = 1.0
+selected-text             = "#ffffff"
+selected-border           = "#3b78d8"
+selected-border-width     = 0
+selected-border-alpha     = 1.0
+
+[menu]
+background       = "#f2f2f2"
+background-alpha = 0.96
+background-texture = "stripes(#f7f7f7 #ececec 2)"
+text             = "#000000"
+border           = "#b4b4b4"
+border-width     = 1
+border-alpha     = 1.0
+scrim                     = "#000000"
+scrim-alpha               = 0
+selected-background       = "#3b78d8"
+selected-background-alpha = 1.0
+selected-text             = "#ffffff"
+selected-border           = "#3b78d8"
+selected-border-width     = 0
+selected-border-alpha     = 1.0
+
+[polkit]
+background       = "#f2f2f2"
+background-alpha = 0.96
+background-texture = "stripes(#f7f7f7 #ececec 2)"
+text             = "#000000"
+border           = "#b4b4b4"
+border-error     = "#c0261c"
+border-width     = 1
+border-alpha     = 1.0
+text-error       = "#c0261c"
+scrim            = "#000000"
+scrim-alpha      = 0.2
+accent           = "#3b78d8"
+
+[lock]
+background       = "#ffffff"
+background-alpha = 1.0
+text             = "#000000"
+placeholder      = "#606060"
+text-error       = "#c0261c"
+border           = "bevel(#8a8a8a #c4c4c4)"
+border-active    = "bevel(#8a8a8a #c4c4c4)"
+border-error     = "bevel(#8a8a8a #c4c4c4)"
+border-width     = 1
+border-alpha     = 1.0
+selection        = "#3b78d8"
+selection-alpha  = 0.45
+
+[image-picker]
+text                    = "#000000"
+selected-border         = "#3b78d8"
+selected-border-alpha   = 1.0
+unselected-border       = "#000000"
+unselected-border-alpha = 0.28

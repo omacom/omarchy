@@ -43,6 +43,17 @@ ShellRoot {
 
   readonly property var colors: theme.colors
 
+  // Which overhaul's Login.qml draws the screen, as omarchy-overhaul-set-login
+  // writes it. Only a name is read, and only the package's own are loaded.
+  readonly property string skin: /^[a-z0-9][a-z0-9-]*$/.test(skinFile.text().trim()) ? skinFile.text().trim() : ""
+
+  FileView {
+    id: skinFile
+    path: "/var/lib/omarchy/login/overhaul"
+    blockLoading: true
+    printErrors: false
+  }
+
   // There is no console to fall back to here, as there is at boot.
   function dismiss() {
     password.clear()

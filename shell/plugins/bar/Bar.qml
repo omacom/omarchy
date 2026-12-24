@@ -2237,9 +2237,15 @@ Item {
       width: root.vertical ? barWindow.thickness : parent.width
       height: root.vertical ? parent.height : barWindow.thickness
 
-      Rectangle {
+      // A theme's edge and texture belong to a solid bar: over a clear one they
+      // would be lines across the wallpaper.
+      BorderSurface {
+        readonly property bool solid: !root.transparent && !root.glassy
+
         anchors.fill: parent
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
+        borderSpec: solid ? Border.surfaceSpec("bar", "border", root.background, 0) : Border.none()
+        texture: solid ? Border.texture("bar") : ""
       }
 
       // Fills a clear or glassy bar with the theme background while the Quake

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Perplexity</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M5 2h1v1h-1zM8 2h2v1h-2zM12 2h1v1h-1zM4 3h1v3h-1zM6 3h2v1h-2zM10 3h2v1h-2zM13 3h1v3h-1zM7 4h1v1h-1zM10 4h1v1h-1zM3 6h1v1h-1zM14 6h1v1h-1zM2 7h1v4h-1zM15 7h1v4h-1zM3 11h1v1h-1zM14 11h1v1h-1zM4 12h1v2h-1zM7 12h1v3h-1zM10 12h1v3h-1zM13 12h1v2h-1zM6 13h1v1h-1zM11 13h1v1h-1zM5 14h1v1h-1zM12 14h1v1h-1zM8 15h2v1h-2z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M5 3h1v3h-1zM8 3h2v3h-2zM12 3h1v3h-1zM6 4h1v9h-1zM11 4h1v4h-1zM7 5h1v3h-1zM10 5h1v7h-1zM4 6h1v2h-1zM13 6h1v2h-1zM3 7h1v4h-1zM5 7h1v1h-1zM8 7h2v4h-2zM12 7h1v4h-1zM14 7h1v4h-1zM4 10h2v1h-2zM7 10h1v2h-1zM11 10h1v3h-1zM13 10h1v2h-1zM4 11h1v1h-1zM5 12h1v2h-1zM8 12h2v3h-2zM12 12h1v2h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M5 6h1v1h-1zM8 6h2v1h-2zM12 6h1v1h-1zM4 8h2v2h-2zM7 8h1v2h-1zM11 8h1v2h-1zM13 8h1v2h-1zM5 11h1v1h-1zM8 11h2v1h-2zM12 11h1v1h-1z"/>
+</svg>

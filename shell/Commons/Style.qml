@@ -179,6 +179,12 @@ QtObject {
     return normalFillFor(foreground, accent)
   }
 
+  // Where text is typed: [controls] field-background, for a theme whose fields
+  // are a color of their own, or the control's fill.
+  function fieldFill(fallback) {
+    return colorFromHex(styleString("field-background", ""), fallback)
+  }
+
   function controlBorder(focused, hot, foreground, accent) {
     if (focused) return focusBorderFor(foreground, accent)
     if (hot) return hoverBorderFor(foreground, accent)
@@ -278,8 +284,8 @@ QtObject {
   //
   // `fontFamily` defaults to "monospace" so the bar and every qs.Ui
   // component follows the fontconfig alias `omarchy-font-set` writes.
-  // Themes can override per-token via [font] in shell.toml, but the
-  // family stays system-wide.
+  // Themes can override per-token via [font] in shell.toml. `family` there
+  // sets the shell's own lettering, and leaves the terminal's font alone.
   property string fontFamily: "monospace"
 
   // The concrete family `monospace` resolves to right now, e.g.
@@ -336,6 +342,8 @@ QtObject {
     readonly property string family: root.fontFamily
     readonly property string resolvedFamily: root.resolvedFontFamily
     readonly property string menuFamily: root.menuFontFamily
+    // Notifications read as prose, in a theme with no lettering of its own.
+    readonly property string proseFamily: root.fontFamily === "monospace" ? "Liberation Sans" : root.fontFamily
     readonly property int baseSize: root.fontBaseSize
 
     readonly property int caption:      root.fontToken("caption",       root.fontPx(0.833))   // 10
@@ -461,6 +469,7 @@ QtObject {
     var styleOut = {}
     var spacingOut = {}
     var nextBase = 12
+    var nextFamily = "monospace"
     var nextSpacingScale = 1.0
     var nextSpacingScaleWithFont = true
     var nextBarScaleWithFont = true
@@ -471,7 +480,9 @@ QtObject {
       var section = fullKey.substr(0, dot)
       var key = fullKey.substr(dot + 1)
       var raw = v[fullKey]
-      if (section === "font") {
+      if (section === "font" && key === "family") {
+        nextFamily = String(raw)
+      } else if (section === "font") {
         var ival = parseInt(raw, 10)
         if (!isFinite(ival)) continue
         if (key === "base-size") nextBase = ival
@@ -508,6 +519,7 @@ QtObject {
     spacingScale = nextSpacingScale
     spacingScaleWithFont = nextSpacingScaleWithFont
     fontBaseSize = nextBase
+    fontFamily = nextFamily
     fontOverrides = fontOut
     barOverrides = barOut
     barScaleWithFont = nextBarScaleWithFont

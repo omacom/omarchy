@@ -14,6 +14,7 @@ Item {
 
   readonly property var _widths: borderSpec && borderSpec.widths ? borderSpec.widths : Geometry.parseWidthSpec(0, 0)
   readonly property bool hasBorder: Geometry.maxWidth(_widths) > 0
+  readonly property var _bevel: Geometry.bevelRings(borderSpec ? borderSpec.bevel : [])
   readonly property var _gradient: borderSpec && borderSpec.gradient ? borderSpec.gradient : ({ colors: [], angle: 0, enabled: false })
   readonly property var _colors: _gradient.enabled ? _gradient.colors : [Border.color(borderSpec), Border.color(borderSpec)]
   readonly property var _endpoints: Geometry.gradientEndpoints(width, height, _gradient.angle || 0)
@@ -23,7 +24,31 @@ Item {
   anchors.fill: parent
   z: 100000
 
+  // A bevel is square and made of whole strips: the light ones first, and the
+  // dark ones over their ends, which is how the corners of one meet.
+  Repeater {
+    model: root._bevel
+
+    Item {
+      id: ring
+
+      required property int index
+      required property var modelData
+      // Each ring takes its share of the border's width.
+      readonly property real line: Math.max(1, Math.round(Geometry.maxWidth(root._widths) / root._bevel.length))
+
+      anchors.fill: parent
+      anchors.margins: index * line
+
+      Rectangle { width: parent.width; height: ring.line; color: ring.modelData.light }
+      Rectangle { width: ring.line; height: parent.height; color: ring.modelData.light }
+      Rectangle { y: parent.height - ring.line; width: parent.width; height: ring.line; color: ring.modelData.dark }
+      Rectangle { x: parent.width - ring.line; width: ring.line; height: parent.height; color: ring.modelData.dark }
+    }
+  }
+
   Shape {
+    visible: root._bevel.length === 0
     anchors.fill: parent
     preferredRendererType: Shape.CurveRenderer
 

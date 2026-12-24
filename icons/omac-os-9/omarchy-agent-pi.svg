@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Pi</title>
+  <path fill="#4a4a51" stroke="#4a4a51" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v4h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 8h4v20h-4zM20 8h8v8h-8zM12 12h4v4h-4zM16 16h4v12h-4zM24 16h4v12h-4zM12 20h4v8h-4zM8 24h4v4h-4zM20 24h4v4h-4z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#bbbbcc" stroke="#bbbbcc" stroke-width=".06" d="M8 8h12v4h-12zM8 12h4v12h-4zM16 12h4v4h-4zM12 16h4v4h-4zM20 16h4v8h-4z"/>
+</svg>

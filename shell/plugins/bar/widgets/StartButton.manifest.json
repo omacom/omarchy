@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.start-button",
+  "name": "Start button",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "A labelled button that opens the Omarchy menu",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "StartButton.qml"
+  },
+  "barWidget": {
+    "displayName": "Start button",
+    "description": "A labelled button that opens the Omarchy menu",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

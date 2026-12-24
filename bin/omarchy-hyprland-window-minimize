@@ -14,8 +14,13 @@ fi
 
 [[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
 
-# Without a dock there is nowhere to bring a window back from.
-[[ $(omarchy-dock visibility) != "off" ]] || exit 0
+# Without a dock, or a list of windows on the bar, there is nowhere to bring a
+# window back from.
+lists_windows() {
+  jq -e '[.bar.layout // {} | .. | .id? // empty] | any(. == "omarchy.window-list" or . == "omarchy.menu-bar")' \
+    "$HOME/.config/omarchy/shell.json" >/dev/null 2>&1
+}
+[[ $(omarchy-dock visibility) != "off" ]] || lists_windows || exit 0
 
 remember_minimized_from() {
   local address=$1 workspace=$2 clients tag

@@ -8,6 +8,23 @@ Themes have a set of background images that you can pick between using `Super + 
 
 You can find even more themes on [the extra themes page](https://omarchy.org/themes/) or even [make your own theme](43-making-your-own-theme.md).
 
+### Overhauls
+
+An overhaul goes further than a theme and turns your whole desktop into another computer: the windows, bar, icons, cursors, desktop, screensaver, lock screen and login screen. Pick one under _Appearance > Overhaul_:
+
+- _Omarchy 95_ has a taskbar, a Start button and gray slabs on teal. No reboot required.
+- _Omiga Workbench_ has four colors, and you'll like them.
+- _Omac OS 9_ has platinum windows under a menu bar, and is only mildly explosive.
+- _Omac OS X_ has pinstripes, a dock, and buttons you may want to lick.
+
+They're homages rather than copies, so everything is drawn from scratch and a few things aren't quite as you remember them. Try typing your password wrong.
+
+Windows float while an overhaul is on, and have a titlebar you can drag. Your hotkeys keep working.
+
+_Appearance > Overhaul > Off_ brings back everything as you had it. So does picking another theme, which then stays. Changes you make to the bar or dock during an overhaul aren't kept.
+
+You can also run `omarchy overhaul list`, `omarchy overhaul set "Omarchy 95"` and `omarchy overhaul off`.
+
 ### Mouse cursors
 
 Open _Appearance > Cursors > Choose_ to preview the sets in your current colors. **Kite**, the default, has a folded pointer and a spinning ring. **Arcade** pairs stepped edges and a pixel hourglass with the Arcade icons. Both follow your colors when you change themes. Pick **Adwaita** to return to the standard cursor.

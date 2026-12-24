@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Activity Monitor</title>
+  <defs></defs>
+  <g transform="translate(8 6) scale(0.2188) translate(-0 -0)"><defs><linearGradient id="main" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7093db"/><stop offset="1" stop-color="#3366cc"/></linearGradient></defs><path d="M82 262H144L204 118L274 394L328 262H344" fill="none" stroke="url(#main)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/><circle cx="426" cy="262" r="32" fill="#eebb22"/></g>
+</svg>

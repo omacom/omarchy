@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Cursor CLI</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M1 1h16v1h-16zM0 2h1v14h-1zM17 2h1v14h-1zM2 3h14v1h-14zM2 4h6v1h-6zM10 4h6v1h-6zM2 5h4v1h-4zM12 5h4v1h-4zM2 6h3v9h-3zM13 6h3v9h-3zM7 7h5v1h-5zM8 8h4v1h-4zM9 9h2v2h-2zM9 11h1v2h-1zM5 12h1v3h-1zM12 12h1v3h-1zM6 13h2v2h-2zM10 13h2v2h-2zM8 14h2v1h-2zM1 16h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 2h16v1h-16zM1 3h1v13h-1zM16 3h1v13h-1zM2 15h14v1h-14z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M8 4h2v3h-2zM6 5h2v2h-2zM10 5h2v2h-2zM5 6h1v6h-1zM12 6h1v6h-1zM6 7h1v6h-1zM7 8h1v5h-1zM8 9h1v5h-1zM11 9h1v4h-1zM10 11h1v2h-1zM9 13h1v1h-1z"/>
+</svg>

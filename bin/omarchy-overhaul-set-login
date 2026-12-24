@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# omarchy:summary=Pick the overhaul the login screen is drawn as, or none
+# omarchy:args=<overhaul|none>
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# Root's half of `omarchy overhaul`. It writes one name, and only of an overhaul
+# the package ships: the login screen runs before anyone has signed in, so it
+# never loads QML a user could have written.
+SKIN=/var/lib/omarchy/login/overhaul
+
+if (( EUID != 0 )); then
+  echo "omarchy-overhaul-set-login has to run as root" >&2
+  exit 1
+elif [[ ${1:-} == "none" ]]; then
+  rm -f "$SKIN"
+elif [[ ${1:-} =~ ^[a-z0-9][a-z0-9-]*$ && -f /usr/share/omarchy/overhauls/$1/Login.qml ]]; then
+  next=$(mktemp "$SKIN.XXXXXX") || exit 1
+  printf '%s\n' "$1" >"$next"
+  chmod 0644 "$next"
+  mv -f "$next" "$SKIN"
+else
+  echo "Usage: omarchy-overhaul-set-login <overhaul|none>" >&2
+  exit 1
+fi

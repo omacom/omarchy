@@ -1,0 +1,99 @@
+{
+  "name": "Omac OS 9",
+  "description": "Platinum, and only mildly explosive",
+  "greeting": {
+    "title": "No extension conflicts found",
+    "body": "Enjoy it while it lasts."
+  },
+  "theme": "omac-os-9",
+  "icons": "omac-os-9",
+  "cursors": "omac-os-9",
+  "screensaver": "folder-flock",
+  "workspaces": "floating",
+  "bar": {
+    "position": "top",
+    "background": "opaque",
+    "layout": {
+      "left": [
+        {
+          "id": "omarchy.menu-bar",
+          "app": "end"
+        }
+      ],
+      "centerBegin": [],
+      "center": [],
+      "centerEnd": [],
+      "right": [
+        {
+          "id": "omarchy.indicators"
+        },
+        {
+          "id": "omarchy.tray"
+        },
+        {
+          "id": "omarchy.camera"
+        },
+        {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
+          "id": "omarchy.system-update"
+        },
+        {
+          "id": "omarchy.agents"
+        },
+        {
+          "id": "omarchy.bluetooth"
+        },
+        {
+          "id": "omarchy.audio"
+        },
+        {
+          "id": "omarchy.network"
+        },
+        {
+          "id": "omarchy.power"
+        },
+        {
+          "id": "omarchy.clock",
+          "format": "h:mm AP",
+          "formatAlt": "d MMMM yyyy",
+          "verticalFormat": "HH\n—\nmm"
+        },
+        {
+          "id": "omarchy.active-window",
+          "maxWidth": 220
+        }
+      ]
+    }
+  },
+  "dock": {
+    "visibility": "off"
+  },
+  "desktop": {
+    "side": "right",
+    "icons": [
+      {
+        "id": "disk",
+        "label": "Omacintosh HD"
+      },
+      "home",
+      {
+        "id": "documents",
+        "label": "Unsaved Work"
+      },
+      {
+        "id": "browser",
+        "label": "56k"
+      },
+      {
+        "id": "terminal",
+        "label": "What's This?"
+      },
+      {
+        "id": "trash",
+        "label": "Eject?"
+      }
+    ]
+  }
+}

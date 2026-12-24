@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.window-list",
+  "name": "Window list",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "A button for each open window on the workspace, minimized ones included",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "WindowList.qml"
+  },
+  "barWidget": {
+    "displayName": "Window list",
+    "description": "A button for each open window on the workspace, minimized ones included",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

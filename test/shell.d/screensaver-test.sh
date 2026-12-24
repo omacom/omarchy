@@ -23,7 +23,7 @@ printf '%s\n' "$*" >>"$OMARCHY_TEST_GIT_CALLS"
 if [[ $1 == "clone" ]]; then
   mkdir -p "${*: -1}/.git"
   printf '%s' "${*: -2:1}" >"${*: -1}/.git/origin"
-  [[ -n ${OMARCHY_TEST_GIT_EMPTY:-} ]] || printf 'cloned\n' >"${*: -1}/Screensaver.qml"
+  [[ -n ${OMARCHY_TEST_GIT_EMPTY:-} ]] || printf 'cloned\n' >"${*: -1}/${OMARCHY_TEST_GIT_SCENE:-Screensaver.qml}"
 fi
 exit 0
 SH
@@ -66,10 +66,10 @@ done
 pass "a URL that names a git option, a transport helper or an unusable name never reaches git"
 
 if OMARCHY_TEST_GIT_EMPTY=1 install_screensaver "https://example.com/omarchy-empty-screensaver.git"; then
-  fail "omarchy-screensaver-install refuses a repository with no Screensaver.qml"
+  fail "omarchy-screensaver-install refuses a repository with no screensaver in it"
 fi
-[[ ! -e $screensavers/empty ]] || fail "a repository with no Screensaver.qml is not installed"
-pass "a repository with no Screensaver.qml is not installed"
+[[ ! -e $screensavers/empty ]] || fail "a repository with no screensaver in it is not installed"
+pass "a repository with no screensaver in it is not installed"
 
 install_screensaver "https://example.com/Omarchy-Night_Drive-screensaver.git" ||
   fail "omarchy-screensaver-install installs a screensaver" "$(cat "$test_tmp/out")"
@@ -111,3 +111,44 @@ run omarchy-screensaver-remove night-drive >/dev/null || fail "omarchy-screensav
 [[ $(run omarchy-screensaver-current) == "terminal-effects" ]] ||
   fail "Terminal Effects is shown again once the picked screensaver is removed" "$(run omarchy-screensaver-current)"
 pass "removing the picked screensaver brings back Terminal Effects"
+
+OMARCHY_TEST_GIT_SCENE=screensaver.wasm install_screensaver "https://example.com/omarchy-embers-screensaver.git" ||
+  fail "omarchy-screensaver-install installs a WebAssembly screensaver" "$(cat "$test_tmp/out")"
+[[ $(run omarchy-screensaver-current) == "embers" ]] ||
+  fail "an installed WebAssembly screensaver becomes the one shown" "$(run omarchy-screensaver-current)"
+
+# The commands name the native screensaver by its path, so a copy of each names
+# the stub instead.
+native="$test_tmp/native"
+cat >"$native" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_NATIVE_CALLS"
+[[ $1 != "--module" ]] || exit "${OMARCHY_TEST_NATIVE_STATUS:-0}"
+SH
+printf '#!/bin/bash\nprintf "accent\\t#010203\\n"\n' >"$mock_bin/omarchy-theme-color"
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/omarchy-toggle-enabled"
+printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-hw-software-rendering"
+for command in omarchy-launch-screensaver omarchy-screensaver-run; do
+  sed "s|/usr/lib/omarchy-screensaver/omarchy-screensaver|$native|" "$ROOT/bin/$command" >"$mock_bin/$command"
+done
+chmod +x "$native" "$mock_bin"/*
+
+launch() {
+  : >"$test_tmp/native-calls"
+  OMARCHY_TEST_NATIVE_CALLS="$test_tmp/native-calls" run omarchy-launch-screensaver force >"$test_tmp/out" || true
+  cat "$test_tmp/native-calls"
+}
+
+shown=$'--module '"$screensavers/embers/screensaver.wasm"$' --colors accent\t#010203 force'
+[[ $(launch) == "$shown" ]] || fail "a WebAssembly screensaver is shown by the native one, GPU or not" "$(launch)"
+for status in 1 2; do
+  [[ $(OMARCHY_TEST_NATIVE_STATUS=$status launch) == "$shown"$'\nforce' ]] ||
+    fail "a WebAssembly screensaver that fails gives way to Terminal Effects" "$(OMARCHY_TEST_NATIVE_STATUS=$status launch)"
+done
+[[ $(OMARCHY_TEST_NATIVE_STATUS=143 launch) == "$shown" ]] ||
+  fail "a WebAssembly screensaver that was stopped does not come back as Terminal Effects"
+pass "a WebAssembly screensaver installs, is shown by the native one, and gives way to Terminal Effects when it fails"
+
+run omarchy-screensaver-remove embers >/dev/null || fail "omarchy-screensaver-remove removes a WebAssembly screensaver"
+[[ $(run omarchy-screensaver-current) == "terminal-effects" ]] || fail "a removed WebAssembly screensaver is no longer picked"
+pass "a WebAssembly screensaver is removed as any other is"
