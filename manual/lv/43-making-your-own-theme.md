@@ -1,41 +1,69 @@
-# Sava motīva izveide
+# Savas tēmas izveide
 
-Savus motīvus vari pievienot `~/.config/omarchy/themes`. Vienkārši nokopē kādu no esošajiem par pamatu (skaties `/usr/share/omarchy/themes`), pēc tam pielāgo pēc sirds patikas. Kamēr tavs motīvs atrodas tajā mapē, tas tiks iekļauts motīvu izvēles izvēlnē.
+Tēma ir mape direktorijā `~/.config/omarchy/themes`. Tās kodols ir viens krāsu fails `colors.toml`, ko Omarchy pārvērš atbilstošās konfigurācijās katrai lietotnei, kuru tas tēmo. Kamēr jūsu tēma atrodas šajā mapē, tā ir iekļauta tēmu izvēles izvēlnē.
 
-Galvenais fails, kas tev jāpielāgo, ir `colors.toml`. Tas nosaka krāsu kopu, ko pēc tam izmanto, lai ģenerētu konfigurācijas terminālim (Foot/Alacritty/Ghostty/Kitty), btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian un visam Omarchy apvalkam (augšjoslai, izvēlnei, paziņojumiem, OSD un bloķēšanas ekrānam).
+Ir trīs veidi, kā tādu izveidot:
 
-Vari arī izmantot iekļauto Aether lietotni, lai izveidotu jaunu motīvu, izmantojot jauku GUI saskarni, kurā spēlēties ar krāsām un meklēt fonus. Vienkārši palaid to no lietotņu režģa ar `Super + Alt + Space`.
+- **Ar aģentu.** Aģentu panelī izvēlieties _Make something cool > Theme_, no lietotņu palaidēja atveriet Theme Studio vai palaidiet `omarchy studio theme` un aprakstiet izskatu, noskaņu vai vietu. Theme Studio zīmē tēmu kā darbvirsmu, kamēr jūsu aģents pie tās strādā. Noklikšķiniet uz darbvirsmas, lai redzētu fona attēlu bez logiem, pats mainiet jebkuru krāsu vai fona attēlu un nospiediet _Apply theme_, kad jums patīk rezultāts.
+- **Ar rokām.** Nokopējiet kādu no esošajām tēmām kā pamatu (meklējiet `/usr/share/omarchy/themes`), pēc tam pielāgojiet pēc sirds patikas.
+- **Ar Aether.** Komplektā iekļautā lietotne Aether ļauj izveidot jaunu tēmu, izmantojot patīkamu GUI, lai spēlētos ar krāsām un meklētu fonus. Palaidiet to no lietotņu režģa ar `Super + Alt + Space`.
 
-### Ko instalēts motīvs drīkst saturēt
+### Ko tēmo colors.toml
 
-Motīvs, ko tu pats raksti `~/.config/omarchy/themes`, var saturēt, ko vien vēlies — tā ir tava mašīna un tavs fails, un Omarchy piemēro to visu.
+Galvenais fails, kas jums jāpielāgo, ir `colors.toml`. Tas nosaka krāsu kopu, ko izmanto konfigurāciju ģenerēšanai tālāk norādītajam:
 
-Motīvs, ko instalē no kāda cita repozitorija ar `omarchy theme install`, saglabā visu, kas ir krāsa, un zaudē to nedaudzo failu, kas tavā mašīnā palaistu kodu: jebkuru `.lua` failu, termināļa konfigurācijas (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) un `vscode.json`. Motīva `hyprland.lua` ir Lua, ko tavs kompozitors palaiž pie pieteikšanās, termināļa konfigurācija nosauc programmu, ko tavs terminālis startē, un `vscode.json` nosauc instalējamo VSCode paplašinājumu. Kādas personas motīva instalēšanai vajadzētu mainīt to, kā tava darbvirsma izskatās, nekad ne to, ko tā palaiž.
-
-Viss pārējais joprojām darbojas tieši tā, kā motīva autors to uzrakstījis — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, foni un priekšskatījumi visi tiek saglabāti. Tikai tas, kas tika atmests, tavā mašīnā tiek ģenerēts no jauna no `colors.toml`.
-
-Omarchy tos abus atšķir pēc tā, vai motīva iekšpusē ir tā paša git repozitorijs, ko `omarchy theme install` atstāj aiz sevis, kad tas klonē. Tātad motīvs, ko tu uzrakstīji, paliek tavs, bet tas, ko tu novilki no interneta, paliek krāsas.
+- visam Omarchy apvalkam (augšējai joslai, izvēlnei, paziņojumiem, OSD un bloķēšanas ekrānam) un Hyprland
+- terminālim (Foot/Alacritty/Ghostty/Kitty) un btop
+- Chrome un citām Chromium pārlūkprogrammām
+- Neovim, Helix, VSCode un Obsidian
+- Qt lietotnēm, lietotņu ikonām, ievades metodei un ekrāna kopīgošanas izvēlei
+- tastatūras fona apgaismojumam
+- vairākiem AI rīkiem (Claude, Pi, Hermes, T3 Code, Herdr)
 
 ### Gaišais režīms
 
-Ja tu veido gaišā režīma motīvu, iestati `mode = "light"` sava `colors.toml` augšpusē. Tad tas automātiski tiks saistīts ar gaišo režīmu visām lietotnēm. (Vecais veids — ievietot tukšu failu ar nosaukumu `light.mode` tava motīva saknē — joprojām arī darbojas.)
+Ja veidojat gaišā režīma tēmu, `colors.toml` augšpusē iestatiet `mode = "light"`. Tad tas automātiski tiks savienots ar gaišo režīmu visās lietotnēs. (Darbojas arī tukša faila ar nosaukumu `light.mode` iemešana tēmas saknē.)
 
-### Atbloķēšanas attēls
+### Sāknēšanas un pieteikšanās ekrāni
 
-Motīvi, kas piegādāti ar `unlock.png` un `preview-unlock.png` attēliem, tiks uzskaitīti sadaļā _Appearance > Unlock_. Tavai `unlock.png` vēlams būt caurspīdīgam png. Un priekšskatījuma attēlu vari izveidot, izmantojot `omarchy plymouth preview`.
+Ekrāns, kas sāknēšanas laikā prasa diska paroli, un pieteikšanās ekrāns zīmē Omarchy logotipu jūsu tēmas `accent` krāsā uz tās `background`, ar paroles lauku tās `foreground` krāsā un `red` nepareizai parolei. Tiem nav jāpievieno nekas papildu, un tēmas `unlock.png` vai `preview-unlock.png` netiek izmantots. Apple Silicon Mac datoros diska paroles ekrāns saglabā Omarchy noklusējuma izskatu neatkarīgi no tēmas.
 
-### Motīvu piemērošana lietotnēm, ko Omarchy neaptver
+### Lietotņu tēmošana, uz kurām Omarchy neattiecas
 
-Ja tu izmanto lietotni, kuras nav tajā sarakstā, tu vari pats iemācīt Omarchy piemērot tai motīvu ar veidni. Ieliec failu `~/.config/omarchy/themed/`, nosaucot to pēc konfigurācijas, ko tas ģenerē, plus `.tpl` paplašinājumu, un raksti konfigurāciju ar `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` līdz `{{ color15 }}` un pārējo paleti kā vietturiem. Katru reizi, kad pārslēdz motīvus, fails tiek ģenerēts no jauna ar tā motīva krāsām.
+Ja izmantojat lietotni, kuras nav iepriekšējā sarakstā, varat iemācīt Omarchy to tēmot pats ar veidni. Iemetiet failu direktorijā `~/.config/omarchy/themed/` ar nosaukumu pēc konfigurācijas, ko tas ģenerē, plus paplašinājumu `.tpl`, un rakstiet konfigurāciju ar `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` līdz `{{ color15 }}` un pārējo paleti kā vietturiem. Katru reizi, kad pārslēdzat tēmas, fails tiek ģenerēts no jauna ar attiecīgās tēmas krāsām.
 
-Tajā mapē ir pilnībā komentēts `alacritty.toml.tpl.sample`, no kura kopēt — tas uzskaita katru mainīgo, ko vari izmantot, plus `_strip` un `_rgb` modifikatorus lietotnēm, kuras vēlas savas krāsas bez `#` vai kā decimālu RGB. Tavām veidnēm ir priekšroka pār Omarchy paša veidnēm, tāpēc vari to izmantot arī, lai pārlabotu, kā iebūvētai lietotnei tiek piemērots motīvs.
+Šajā mapē ir pilnībā komentēts `alacritty.toml.tpl.sample`, no kura kopēt. Tajā ir uzskaitīts katrs mainīgais, ko varat izmantot, kā arī modifikatori `_strip` un `_rgb` lietotnēm, kurām krāsas vajag bez `#` vai kā decimālus RGB. Jūsu veidnēm ir prioritāte pār Omarchy paša veidnēm, tāpēc varat šo izmantot arī, lai ignorētu, kā tiek tēmota iebūvēta lietotne.
 
-### Tava motīva izplatīšana
+### Tēmas izplatīšana
 
-Ja vēlies izplatīt savu motīvu, lai citi to varētu izmantot, tev tas jānovieto publiskā git serverī, piemēram, GitHub. Tad cilvēki varēs to instalēt, Omarchy izvēlnē izmantojot _Install > Style > Theme_ ar šo URL. Ieteicams ievērot nosaukumu konvenciju `omarchy-[themename]-theme`, jo pēc instalēšanas motīvs motīvu izvēles izvēlnē pareizi parādīsies tikai kā `[themename]`.
+Lai koplietotu savu tēmu, ievietojiet to publiskā git serverī, piemēram, GitHub. Tad cilvēki to var instalēt, izmantojot _Install > Style > Theme_ Omarchy izvēlnē (`Super + Space`) ar šo URL.
 
-Tā palikusī `[themename]` daļa kļūst par motīva direktorijas nosaukumu, tāpēc tam jābūt tādam, ko Omarchy var droši nodot apkārt: tam jāsākas ar burtu, ciparu vai pasvītrojumu, un pārējā daļa drīkst saturēt burtus, ciparus, `.`, `_`, `+` un `-`. Lielie burti tavā vietā tiek pārvērsti par mazajiem burtiem, bet jebkas cits — atstarpe, pēdiņa, rakstzīme, kas nav angļu valodā — instalēšanas laikā tiek noraidīts, nevis pārvērsts direktorijas nosaukumā. Tāpēc `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` un `omarchy-c++-theme` visi instalējas bez problēmām.
+Nosauciet repozitoriju `omarchy-[themename]-theme`, un pēc instalēšanas tēma tēmu izvēles izvēlnē pareizi parādīsies tikai kā `[themename]`. Šis `[themename]` kļūst par tēmas direktorija nosaukumu, tāpēc tam ir noteikumi:
 
-Atceries, ka tiklīdz tas ir instalēts no repozitorija, jebkurš `.lua`, termināļa konfigurācija vai `vscode.json`, ko tas piegādā, tiek atmests, tāpēc nebūvē motīvu ap tiem.
+- Tam jāsākas ar burtu, ciparu vai pasvītrojumu.
+- Pārējā daļā var būt burti, cipari, `.`, `_`, `+` un `-`.
+- Lielie burti jums tiek pārvērsti mazajos.
+- Viss pārējais, piemēram, atstarpe, pēdiņa vai rakstzīme, kas nav angļu valodā, instalēšanas laikā tiek noraidīts.
 
-Tu vari panākt, ka tavs motīvs tiek pievienots [papildu motīvu lapai](https://omarchy.org/themes/), nosūtot pull request uz [omarchy-site repozitoriju](https://github.com/omacom-io/omarchy-site).
+Tātad `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` un `omarchy-c++-theme` visi instalējas bez problēmām.
+
+Savai tēmai varat panākt pievienošanu [papildu tēmu lapai](https://omarchy.org/themes/), nosūtot pull request uz [omarchy-site repozitoriju](https://github.com/omacom-io/omarchy-site).
+
+### Ko drīkst saturēt instalēta tēma
+
+Cita cilvēka tēmas instalēšanai vajadzētu mainīt to, kā jūsu darbvirsma izskatās, nevis to, ko tā palaiž. Tāpēc Omarchy pret abiem tēmu veidiem izturas atšķirīgi:
+
+- **Paša rakstīta tēma** direktorijā `~/.config/omarchy/themes` var saturēt visu, ko vēlaties. Tā ir jūsu mašīna un jūsu fails, un Omarchy to visu piemēro.
+- **Tēma, kas instalēta no cita cilvēka repozitorija** ar `omarchy theme install`, saglabā visu, kas ir krāsa, un zaudē saujiņu failu, kas jūsu mašīnā palaistu kodu.
+
+Kas no instalētas tēmas tiek atmests un kāpēc:
+
+| Fails | Kāpēc tas tiek atmests |
+| --- | --- |
+| Jebkurš `.lua` fails | Tēmas `hyprland.lua` ir Lua, ko jūsu kompozitors palaiž pieteikšanās laikā |
+| Termināļa konfigurācijas (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Termināļa konfigurācija norāda programmu, ko jūsu terminālis startē |
+| `vscode.json` | Tas norāda instalējamo VSCode paplašinājumu |
+
+Viss pārējais joprojām darbojas tieši tā, kā tēmas autors to uzrakstīja: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, foni un priekšskatījumi tiek saglabāti visi. Tikai tas, kas tika atmests, jūsu mašīnā tiek ģenerēts no jauna no `colors.toml`. Tāpēc, ja izplatāt tēmu, nebūvējiet to ap šiem failiem.
+
+Omarchy abus veidus atšķir pēc tā, vai tēmai iekšpusē ir savs git repozitorijs, ko `omarchy theme install` atstāj aiz sevis klonēšanas laikā.
