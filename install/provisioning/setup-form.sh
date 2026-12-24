@@ -152,7 +152,7 @@ omarchy_keymap_xkb_settings() {
 }
 
 OMARCHY_USERNAME_PATTERN='^[a-z_][a-z0-9_-]*[$]?$'
-OMARCHY_RESERVED_USERNAMES='^(root|bin|daemon|mail|ftp|http|nobody|dbus|systemd-coredump|systemd-network|systemd-oom|systemd-journal-remote|systemd-resolve|systemd-timesync|tss|uuidd|alpm|git|avahi|cups|cups-browsed|lp|_talkd|polkitd|rtkit|qemu|brltty|gluster|rpc|libvirt-qemu|pcscd|nvidia-persistenced|sddm|greeter|docker|locate)$'
+OMARCHY_RESERVED_USERNAMES='^(root|bin|daemon|mail|ftp|http|nobody|dbus|systemd-coredump|systemd-network|systemd-oom|systemd-journal-remote|systemd-resolve|systemd-timesync|tss|uuidd|alpm|git|avahi|cups|cups-browsed|lp|_talkd|polkitd|rtkit|qemu|brltty|gluster|rpc|libvirt-qemu|pcscd|nvidia-persistenced|sddm|greeter|docker|locate|i2c|seat)$'
 OMARCHY_HOSTNAME_PATTERN='^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$'
 OMARCHY_HOSTNAME_DEFAULT='omarchy'
 
@@ -161,7 +161,7 @@ OMARCHY_HOSTNAME_DEFAULT='omarchy'
 # a real getent passwd check because that machine already has users.
 omarchy_username_taken() { return 1; }
 
-# The ISO prompt sees the live group database. Reserve docker and locate above
+# The ISO prompt sees the live group database. Reserve docker, locate, i2c and seat
 # because those groups can exist in the target image alone.
 omarchy_username_conflicts_group() { getent group "$1" >/dev/null 2>&1; }
 

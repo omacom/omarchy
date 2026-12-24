@@ -211,11 +211,13 @@ pass "keyboard prompt propagates Esc and Ctrl+C without dying under set -e"
 
 # Username
 
-TAKEN_USERS=dhh CONFLICT_GROUPS=audio run_prompt omarchy_prompt_username "0:Not A Username" "0:root" "0:cups-browsed" "0:docker" "0:locate" "0:dhh" "0:audio" "0:david"
+TAKEN_USERS=dhh CONFLICT_GROUPS=audio run_prompt omarchy_prompt_username "0:Not A Username" "0:root" "0:cups-browsed" "0:docker" "0:locate" "0:i2c" "0:seat" "0:dhh" "0:audio" "0:david"
 assert_status 0 "username prompt accepts a valid name"
 [[ $(field username) == "david" ]] || fail "username prompt keeps re-asking until the name is valid"
 reserved_notice=$(omarchy_form_text setupForm.usernameReserved)
 assert_notices "username prompt explains each rejection" "$(omarchy_form_text setupForm.usernameInvalid)
+$reserved_notice
+$reserved_notice
 $reserved_notice
 $reserved_notice
 $reserved_notice
