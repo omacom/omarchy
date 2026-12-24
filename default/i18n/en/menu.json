@@ -525,6 +525,24 @@
   "setup.input": {
     "label": "Input"
   },
+  "setup.pointer-speed": {
+    "label": "Pointer Speed"
+  },
+  "setup.pointer-speed.slowest": {
+    "label": "Slowest"
+  },
+  "setup.pointer-speed.slow": {
+    "label": "Slow"
+  },
+  "setup.pointer-speed.normal": {
+    "label": "Normal"
+  },
+  "setup.pointer-speed.fast": {
+    "label": "Fast"
+  },
+  "setup.pointer-speed.fastest": {
+    "label": "Fastest"
+  },
   "setup.region": {
     "label": "Region"
   },

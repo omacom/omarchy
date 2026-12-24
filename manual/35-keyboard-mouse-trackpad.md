@@ -1,6 +1,6 @@
 # Keyboard, Mouse, Trackpad
 
-Keyboard layouts and input languages are picked from the Omarchy menu (`Super + Space`), under _Setup > Keyboard_. Everything finer, like key repeat speed, pointer sensitivity, natural scrolling, and trackpad gestures, is set under _Setup > Input_, which opens your input settings in your editor. Anything you set there replaces Omarchy's defaults.
+Keyboard layouts and input languages are picked from the Omarchy menu (`Super + Space`), under _Setup > Keyboard_, and the pointer speed under _Setup > Pointer Speed_. Everything finer, like key repeat speed, natural scrolling, and trackpad gestures, is set under _Setup > Input_, which opens your input settings in your editor. Anything you set there replaces Omarchy's defaults.
 
 ## Keyboard layouts
 
@@ -40,6 +40,8 @@ hl.config({
 -- Scroll faster in the terminal
 o.window("(Alacritty|kitty|foot)", { scroll_touchpad = 1.5 })
 ```
+
+_Setup > Pointer Speed_ sets the sensitivity of every pointer in five steps: slowest, slow, normal, fast, and fastest. A `sensitivity` you set in `input.lua` applies until a step is picked there; a per-device one (`hl.device`) still wins for its device.
 
 You can [see all the input options](https://wiki.hypr.land/Configuring/Basics/Variables/#input) on the Hyprland wiki.
 
