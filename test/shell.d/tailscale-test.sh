@@ -391,7 +391,10 @@ const sshBtnCtx = Object.assign({}, panelSshCtx, {
   cursorStop: null,
   peerRow: { rowIndex: 1, peer: panelSshCtx.filteredPeers[1] },
   hasStop: (section, index, stop) => section === 'peers' && index === 1 && stop === sshBtnCtx.cursorStop,
-  setPeerCursor: (index, stop) => { sshBtnCtx.cursorStop = index === 1 ? stop : null }
+  setPeerCursor: (index, stop) => {
+    sshBtnCtx.cursorStop = index === 1 ? stop : null
+    panelSshCtx.keyStop = stop
+  }
 })
 sshBtnCtx.root = sshBtnCtx
 vm.runInNewContext(`
@@ -405,11 +408,15 @@ sshBtnCtx.peerRow.peer = {}
 assert(!sshBtnCtx.isVisible(), 'sshButton hides when the peer has no SSH address')
 sshBtnCtx.peerRow.peer = panelSshCtx.filteredPeers[1]
 assert(!sshBtnCtx.hasCursor(), 'sshButton does not hold cursor before hover')
+panelSshCtx.keyStop = 'copy'
 sshBtnCtx.hover(true)
-assert(sshBtnCtx.hasCursor(), 'hovering sshButton moves the peer cursor to the ssh stop')
+assertEqual(sshBtnCtx.cursorStop, 'ssh', 'hovering sshButton selects the ssh stop')
+assert(sshBtnCtx.hasCursor(), 'hovering sshButton highlights the ssh button')
+panelSshCtx.activateCursor()
+assertEqual(panelSshCtx.sshed[panelSshCtx.sshed.length - 1], 'alpha.tail32f559.ts.net', 'activating after hovering sshButton launches SSH instead of copy')
 sshBtnCtx.click()
 assertEqual(panelSshCtx.sshed[panelSshCtx.sshed.length - 1], 'zed.tail32f559.ts.net', 'clicking sshButton launches SSH for that row peer')
-assertEqual(panelSshCtx.closed, 3, 'clicking sshButton closes the panel')
+assertEqual(panelSshCtx.closed, 4, 'clicking sshButton closes the panel')
 
 // Verify closed background polls skip Mullvad exit-node and account list subprocesses,
 // and authorizeTailscaleOperator rejects malformed usernames.
