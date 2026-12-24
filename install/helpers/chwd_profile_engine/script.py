@@ -268,10 +268,14 @@ def run_hook(
     hook = getattr(profile, hook_name, "")
     if not hook:
         return ""
+    hook_env = dict(env)
+    # Omarchy extension: lets inherited child-profile hooks know which
+    # profile is running without duplicating the parent hook body.
+    hook_env["OMARCHY_PROFILE_NAME"] = profile.name
     try:
         result = subprocess.run(
             [hook_shell(), "-c", hook],
-            env=env,
+            env=hook_env,
             stdout=subprocess.PIPE,
             text=True,
             check=False,
