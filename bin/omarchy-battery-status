@@ -55,48 +55,21 @@ while read -r candidate; do
 done < <(upower -e 2>/dev/null | grep '/battery_')
 [[ -z $battery ]] && exit 0
 
-# Keep the first match for each field, with one pass over the UPower report.
-mapfile -t battery_fields < <(awk '
-  !percentage_seen && /percentage/ { percentage = int($2); percentage_seen = 1 }
-  !capacity_seen && /energy-full:/ { capacity = sprintf("%d", $2); energy_full = $2; capacity_seen = 1 }
-  !energy_seen && /^ *energy:/ { energy = $2; energy_seen = 1 }
-  !remaining_seen && /time to (empty|full)/ { hours = ($5 ~ /^minute/ ? $4 / 60 : $4); remaining_seen = 1 }
-  !rate_seen && /energy-rate/ { rate = $2; rate_seen = 1 }
-  !native_seen && /native-path/ { native = $2; native_seen = 1 }
-  !state_seen && /state/ { state = $2; state_seen = 1 }
-  !start_seen && /charge-start-threshold:/ { start = $2; gsub(/%/, "", start); start = int(start); start_seen = 1 }
-  !end_seen && /charge-end-threshold:/ { end = $2; gsub(/%/, "", end); end = int(end); end_seen = 1 }
-  !design_seen && /energy-full-design:/ { design = $2; design_seen = 1 }
-  !health_seen && /^ *capacity:/ { health = $2; gsub(/%/, "", health); health_seen = 1 }
-  !enabled_seen && /charge-threshold-enabled:/ { enabled = tolower($2); enabled_seen = 1 }
-  !supported_seen && /charge-threshold-supported:/ { supported = tolower($2); supported_seen = 1 }
-  END {
-    print percentage
-    print capacity
-    print energy
-    print energy_full
-    print hours
-    print rate
-    print native
-    print state
-    print start_seen ? start : ""
-    print end_seen ? end : ""
-    print design
-    print health
-    print enabled
-    print supported
-  }
-' <<<"$battery_info")
+# The report is "name: value unit" lines. A name's first line wins.
+declare -A report=()
+while read -r name value _; do
+  [[ $name == *: ]] && report[${name%:}]=${report[${name%:}]:-$value}
+done <<<"$battery_info"
 
-percentage=${battery_fields[0]}
-capacity=${battery_fields[1]}
-energy=${battery_fields[2]}
-energy_full=${battery_fields[3]}
-energy_full_design=${battery_fields[10]}
-upower_capacity=${battery_fields[11]}
-upower_hours=${battery_fields[4]}
-power_rate_raw=${battery_fields[5]}
-native_path=${battery_fields[6]}
+percentage=${report[percentage]%%[.%]*}
+capacity=${report[energy-full]%%[.,]*}
+energy=${report[energy]}
+energy_full=${report[energy-full]}
+energy_full_design=${report[energy-full-design]}
+upower_capacity=${report[capacity]%\%}
+upower_hours=$(awk '/time to (empty|full)/ { print ($5 ~ /^minute/ ? $4 / 60 : $4); exit }' <<<"$battery_info")
+power_rate_raw=${report[energy-rate]}
+native_path=${report[native-path]}
 battery_path="$power_supply_path/$native_path"
 
 # A sysfs reading as a number, or nothing. Firmware that doesn't know the
@@ -126,11 +99,11 @@ power_rate=$(awk -v rate="${power_rate_raw:-0}" 'BEGIN {
   sub(/\.0$/, "", rounded)
   print rounded
 }')
-state=${battery_fields[7]}
-upower_threshold_start=${battery_fields[8]}
-upower_threshold_end=${battery_fields[9]}
-upower_threshold_enabled=${battery_fields[12]}
-upower_threshold_supported=${battery_fields[13]}
+state=${report[state]}
+upower_threshold_start=${report[charge-start-threshold]%%[.%]*}
+upower_threshold_end=${report[charge-end-threshold]%%[.%]*}
+upower_threshold_enabled=${report[charge-threshold-enabled],,}
+upower_threshold_supported=${report[charge-threshold-supported],,}
 
 sysfs_threshold_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
 sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)

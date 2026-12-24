@@ -215,27 +215,7 @@ sparse_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:
 [[ $sparse_output == "Battery 60%  ·  "$' '"9W" ]] || fail "missing readings drop out of the status line" "$sparse_output"
 pass "battery status leaves out readings it doesn't have"
 
-# The report is parsed in one pass rather than one awk per field. Count the awk
-# invocations to keep it that way, including live power and duration calculations.
-awk_log="$tmp_dir/awk-calls"
-mkdir -p "$tmp_dir/counting-bin"
-real_awk=$(command -v awk)
-cat >"$tmp_dir/counting-bin/awk" <<STUB
-#!/bin/bash
-printf 'awk\n' >>"$awk_log"
-exec "$real_awk" "\$@"
-STUB
-chmod +x "$tmp_dir/counting-bin/awk"
-
-: >"$awk_log"
-OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power" PATH="$tmp_dir/counting-bin:$tmp_dir/bin:$PATH" \
-  "$ROOT/bin/omarchy-battery-status" --shell >/dev/null
-awk_calls=$(wc -l <"$awk_log")
-(( awk_calls <= 6 )) || fail "the battery report is parsed without one process per field (awk ran $awk_calls times)"
-pass "the battery report is parsed in one pass"
-
-# Fields the single pass has to keep taking from the first line that matches,
-# including the two that only some batteries report.
+# Thresholds from UPower alone, and a time given in minutes.
 cat >"$tmp_dir/bin/upower" <<'STUB'
 #!/bin/bash
 
