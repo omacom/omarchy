@@ -1,38 +1,48 @@
 # Mandhari
 
-Mandhari huweka rangi na mandharinyuma ya mfumo mzima kwa wakati mmoja. Omarchy huja na mandhari ishirini na tatu nzuri. Unaweza kuchagua kati yake kupitia _Appearance > Theme_ katika menyu ya Omarchy (`Super + Space`) au kuruka moja kwa moja hadi kwenye kiteuzi cha mandhari kwa kutumia `Super + Ctrl + T`.
+Mandhari huweka rangi na mandharinyuma ya mfumo mzima kwa wakati mmoja. Omarchy huja na mandhari ishirini na tatu nzuri. Unaweza kuchagua kati yao kupitia _Mwonekano > Mandhari_ katika menyu ya Omarchy (`Super + Space`) au ruka moja kwa moja hadi kwenye kichaguzi cha mandhari kwa kutumia `Super + Ctrl + T`.
 
-Kila mandhari hupamba eneo-kazi, terminal, Neovim, Activity Monitor (btop), kivinjari chako (Chrome, Chromium, Edge au Brave), na ganda zima la Omarchy: upau wa juu, menyu, arifa, madirisha ibukizi ya sauti na mwangaza, na skrini ya kufunga. Kwa Obsidian, lazima uchague mwenyewe mandhari ya Omarchy kupitia _Appearance > Themes_ ndani ya programu.
+Kila mandhari hupamba eneo-kazi, terminali, Neovim, Activity Monitor (btop), kivinjari chako (Chrome, Chromium, Edge au Brave), na ganda zima la Omarchy: upau wa juu, menyu, arifa, madirisha ibukizi ya sauti na mwangaza, na skrini ya kufunga. Kwa Obsidian, lazima uchague mwenyewe mandhari ya Omarchy kupitia _Mwonekano > Mandhari_ ndani ya programu.
 
-Mandhari zina seti ya picha za mandharinyuma ambazo unaweza kuchagua kati yake kwa kutumia `Super + Ctrl + W`. Tazama [mandharinyuma](40-backgrounds.md) kwa kuongeza zako mwenyewe.
+Mandhari zina seti ya picha za mandharinyuma ambazo unaweza kuchagua kati yao kwa kutumia `Super + Ctrl + W`. Tazama [mandharinyuma](40-backgrounds.md) kwa kuongeza zako mwenyewe.
 
 Unaweza kupata mandhari zaidi zaidi kwenye [ukurasa wa mandhari za ziada](https://omarchy.org/themes/) au hata [kutengeneza mandhari yako mwenyewe](43-making-your-own-theme.md).
 
+### Vishale vya kipanya
+
+Fungua _Mwonekano > Vishale_ ili kuhakiki seti katika rangi zako za sasa. **Kite** ina kielekezi kilichokunjwa na pete inayozunguka. **Arcade** huoanisha kingo zenye ngazi na saa ya mchanga ya pikseli na ikoni za Arcade. Vyote viwili hufuata rangi zako unapobadilisha mandhari. Chagua **Adwaita** ili kurudi kwenye kishale cha kawaida.
+
+Mandhari za vishale unazojisakinishia mwenyewe, kutoka kwenye kifurushi au ndani ya `~/.local/share/icons`, huonekana katika kichaguzi hicho hicho zikiwa na hakiki yake yenyewe. Zinabaki na rangi zake zenyewe.
+
+Unaweza pia kuendesha `omarchy cursors list`, `omarchy cursors current` na `omarchy cursors set Kite`. Sakinisha seti kutoka kwenye hazina ya Git chini ya _Sakinisha > Mtindo > Vishale_ au kwa `omarchy cursors install <git-url>`. Ili kuondoa moja, tumia _Ondoa > Vishale_ au `omarchy cursors remove <name>`. Kuondoa seti inayotumika hurudisha Adwaita.
+
+Kielekezi cha eneo-kazi hubadilika mara moja. Ikiwa dirisha bado linaonyesha kielekezi cha awali, funga na ufungue tena programu kutoka kwenye kizindua. Programu za Qt, Electron, XWayland na Flatpak zinaweza kubaki na kishale walichopakia wakati wa kuanza. Terminali ambayo tayari ulikuwa umeifungua inaweza kupitisha chaguo la awali kwa michakato yake ya chini.
+
 ### Ikoni za programu
 
-Ikoni zilizo kwenye kizindua programu na doksi huchorwa kwa rangi za mandhari yako, kwa hivyo hubadilika pamoja nayo. Hutoka kwenye seti ya ikoni, ambayo unaichagua kando na mandhari chini ya _Appearance > Icons_, kutoka kwenye maonyesho ya awali ya kila seti, kwa njia ileile unavyochagua mandhari:
+Ikoni katika kizindua programu na mwambaa wa programu huchorwa katika rangi za mandhari yako, kwa hivyo hubadilika pamoja nayo. Zinatokana na seti ya ikoni, ambayo unaichagua kando na mandhari chini ya _Mwonekano > Ikoni_, kutoka kwenye hakiki za kila seti, kwa njia ile ile unavyochagua mandhari:
 
-- _Papercraft_ ndiyo ya chaguo-msingi: kila kitu kinachokuja kikiwa kimesakinishwa, kimechorwa kwa mtindo mmoja. Programu zinazojulikana kwa nembo yake, kama Chrome, HEY, au YouTube, hubaki na umbo lake na kuvalia rangi za mandhari.
-- _Arcade_ huchora programu hizo hizo kama sanaa ya pikseli ya 8-bit, kama kiweko cha zamani cha michezo kingefanya.
+- _Papercraft_ ndiyo chaguo-msingi: kila kitu kilichosakinishwa, kimechorwa kwa mtindo mmoja. Programu zinazotambulika kwa nembo zake, kama Chrome, HEY, au YouTube, hubaki na umbo lake na kuchukua rangi za mandhari.
+- _Arcade_ huchora programu hizo hizo kama sanaa ya pikseli ya 8-bit, kama koni ya zamani ya michezo ingefanya.
 - _Original_ huonyesha kila programu ikiwa na ikoni ambayo mtengenezaji wake aliipa.
 
 #### Kusakinisha na kutengeneza seti za ikoni
 
-Unaweza kusakinisha seti ya ikoni ambayo mtu mwingine ametengeneza kwa kutumia _Install > Style > Icons_ (au `omarchy icons install <git url>`), na kuiondoa tena chini ya _Remove > Icons_. _Update > Extra Icons_ huleta toleo jipya zaidi la seti ulizosakinisha.
+Unaweza kusakinisha seti ya ikoni ambayo mtu mwingine ametengeneza kwa _Sakinisha > Mtindo > Ikoni_ (au `omarchy icons install <git url>`), na kuiondoa tena chini ya _Ondoa > Ikoni_. _Sasisha > Ikoni za Ziada_ huleta toleo jipya zaidi la seti ulizosakinisha.
 
-Ili kutengeneza yako mwenyewe, weka ikoni zako katika `~/.config/omarchy/icons/<name>/`, faili moja kwa kila programu, iliyopewa jina kufuatia mstari wa `Icon=` wa faili ya `.desktop` ya programu (kiingilio chake cha kizindua):
+Ili kutengeneza yako mwenyewe, weka ikoni zako katika `~/.config/omarchy/icons/<name>/`, faili moja kwa kila programu, iliyopewa jina kulingana na mstari wa `Icon=` wa faili ya `.desktop` ya programu (kiingilio chake cha kizindua):
 
 - Faili inayoishia na `.svg` huonyeshwa kama ilivyo.
-- Faili inayoishia na `.svg.tpl` huchorwa kwa rangi za mandhari: andika `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` au `{{ icon_orange }}` mahali rangi inapowekwa.
-- Ongeza `preview.png` ili kuonyesha seti yako kwenye kiteuzi. Bila hiyo, Omarchy huchora onyesho la awali kutoka kwenye ikoni zako.
+- Faili inayoishia na `.svg.tpl` huchorwa katika rangi za mandhari: andika `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` au `{{ icon_orange }}` mahali ambapo rangi huenda.
+- Ongeza `preview.png` ili kuonyesha seti yako katika kichaguzi. Bila moja, Omarchy huchora hakiki kutoka kwenye ikoni zako.
 
-Seti ya chaguo-msingi katika `/usr/share/omarchy/icons/papercraft/` ni mahali pazuri pa kuanzia. Ili kubadilisha ikoni moja tu ya seti ya chaguo-msingi, weka toleo lako katika `~/.config/omarchy/icons/papercraft/`.
+Seti chaguo-msingi katika `/usr/share/omarchy/icons/papercraft/` ni mahali pazuri pa kuanzia. Ili kubadilisha ikoni moja ya seti chaguo-msingi, weka toleo lako katika `~/.config/omarchy/icons/papercraft/`.
 
 ### Kuwasha na kuingia
 
-Skrini inayokuomba nenosiri la diski yako kompyuta inapoanza, na skrini ya kuingia, pia hufuata mandhari. Kila unapobadilisha mandhari, zinachukua mandharinyuma, maandishi, rangi ya msisitizo, na rangi nyekundu za mandhari hiyo, kwa hivyo hakuna muundo tofauti wa kufungua wa kuchagua. Kwenye Mac za Apple Silicon, skrini ya nenosiri la diski hubaki na mwonekano wa chaguo-msingi wa Omarchy iwe mandhari yoyote.
+Skrini inayokuomba nenosiri la diski yako wakati kompyuta inaanza, na skrini ya kuingia, hufuata mandhari pia. Kila unapobadilisha mandhari, zinachukua mandharinyuma yake, maandishi, lafudhi, na rangi nyekundu, kwa hivyo hakuna muundo tofauti wa kufungua wa kuchagua. Kwenye Mac za Apple Silicon, skrini ya nenosiri la diski hubaki na mwonekano chaguo-msingi wa Omarchy vyovyote mandhari ilivyo.
 
-![Skrini ya nenosiri la diski katika mandhari tatu, kila moja ikiwa na nembo ya Omarchy na sehemu ya nenosiri kwa rangi za mandhari hiyo](images/themes-login.webp)
+![Skrini ya nenosiri la diski katika mandhari tatu, kila moja ikiwa na nembo ya Omarchy na sehemu ya nenosiri katika rangi za mandhari hiyo](images/themes-login.webp)
 
 ### Mandhari
 
@@ -78,8 +88,8 @@ _Vantablack_
  ![ristretto](../themes/ristretto/preview.png)
 _Ristretto_
 
- ![retro-82](../themes/retro-82/preview.png)
-_Retro 82_
+ ![afterglow](../themes/afterglow/preview.png)
+_Afterglow_
 
  ![flexoki-light](../themes/flexoki-light/preview.png)
 _Flexoki Light_

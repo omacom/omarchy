@@ -1,7 +1,6 @@
 {
   "Activity": "Gníomhaíocht",
   "Agent": "Gníomhaire",
-  "Agent dialogue": "Comhrá gníomhaire",
   "Agents": "Gníomhairí",
   "Amap": "Amap",
   "Apps": "Aipeanna",
@@ -112,6 +111,7 @@
   "Next workspace": "An chéad spás oibre eile",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Roghchlár Omarchy",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Oscail stair fógraí",
   "Passwords": "Pasfhocail",
