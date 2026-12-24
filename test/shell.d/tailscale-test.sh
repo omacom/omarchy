@@ -357,6 +357,7 @@ const panelSshCtx = {
     { HostName: 'zed', DNSName: 'zed.tail32f559.ts.net', TaildropTarget: 5 }
   ],
   focusSection: 'peers',
+  peerIndex: 0,
   keyStop: 'ssh',
   closed: 0,
   sshed: [],
@@ -368,7 +369,7 @@ const panelSshCtx = {
     sshTo: p => panelSshCtx.sshed.push(p.DNSName)
   },
   ensureCursor: () => {},
-  selectedPeer: () => panelSshCtx.filteredPeers[0],
+  selectedPeer: () => panelSshCtx.filteredPeers[panelSshCtx.peerIndex],
   bridgeButtonShown: () => false,
   close: () => { panelSshCtx.closed += 1 }
 }
@@ -393,6 +394,7 @@ const sshBtnCtx = Object.assign({}, panelSshCtx, {
   hasStop: (section, index, stop) => section === 'peers' && index === 1 && stop === sshBtnCtx.cursorStop,
   setPeerCursor: (index, stop) => {
     sshBtnCtx.cursorStop = index === 1 ? stop : null
+    panelSshCtx.peerIndex = index
     panelSshCtx.keyStop = stop
   }
 })
@@ -413,7 +415,7 @@ sshBtnCtx.hover(true)
 assertEqual(sshBtnCtx.cursorStop, 'ssh', 'hovering sshButton selects the ssh stop')
 assert(sshBtnCtx.hasCursor(), 'hovering sshButton highlights the ssh button')
 panelSshCtx.activateCursor()
-assertEqual(panelSshCtx.sshed[panelSshCtx.sshed.length - 1], 'alpha.tail32f559.ts.net', 'activating after hovering sshButton launches SSH instead of copy')
+assertEqual(panelSshCtx.sshed[panelSshCtx.sshed.length - 1], 'zed.tail32f559.ts.net', 'activating after hovering sshButton launches SSH for the hovered peer')
 sshBtnCtx.click()
 assertEqual(panelSshCtx.sshed[panelSshCtx.sshed.length - 1], 'zed.tail32f559.ts.net', 'clicking sshButton launches SSH for that row peer')
 assertEqual(panelSshCtx.closed, 4, 'clicking sshButton closes the panel')
