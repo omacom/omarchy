@@ -890,9 +890,11 @@ if [[ -t 0 || ! -t 1 ]]; then
 fi
 printf ':: Retrieving packages...\r\n'
 printf ' openai-codex-0.172.0-1-x86_64.pkg.tar.zst.sig   119.0 B   1.2 KiB/s 00:00 [######] 100%%\r\n'
-printf ' openai-codex-0.172.0-1-x86_64   45.0 MiB  18.0 MiB/s 00:05 [---C      ]  25%%\r'
+printf ' Total ( 1/12)   45.0 MiB  18.0 MiB/s 00:05 [---C      ]  25%%\r'
 sleep 0.1
-printf ' openai-codex-0.172.0-1-x86_64  180.0 MiB  20.0 MiB/s 00:00 [##########] 100%%\r\n'
+printf ' openai-codex-0.172.0-1-x86_64   45.0 MiB  20.0 MiB/s 00:00 [##########] 100%%\r\n'
+printf ' Total ( 2/12)   90.0 MiB  18.0 MiB/s 00:04 [-----C    ]  50%%\r'
+printf ' Total (12/12)  180.0 MiB  20.0 MiB/s 00:00 [##########] 100%%\r\n'
 printf '( 0/12) checking keys in keyring    [----------]   0%%\r'
 printf '(12/12) checking keys in keyring    [##########] 100%%\r\n'
 printf '( 0/12) checking package integrity  [----------]   0%%\r'
@@ -924,11 +926,18 @@ inst = [e for e in events if e[3] == "installing"]
 assert len(dl) >= 2, f"expected download updates: {events}"
 assert dl[0][0] < dl[0][1] and dl[0][2] > 15_000_000, f"expected partial download with rate (ignoring .sig): {dl}"
 assert dl[-1][0] == dl[-1][1] and dl[-1][0] > dl[0][0], f"expected download completion: {dl}"
+assert [e[0] for e in dl] == [25, 50, 100], f"expected only overall download progress: {dl}"
 assert ver and ver[-1][0] > ver[0][0] and ver[-1][2] == 0, f"expected verifying progress: {ver}"
 assert inst and inst[-1][0] > inst[0][0] and inst[-1][0] >= 95, f"expected extraction + hooks progress: {inst}"
 assert events.index(ver[-1]) < events.index(inst[0]) and inst == sorted(inst), f"expected installing only after the checks: {events}"
 PY
 pass "a CLI install streams real download, verification, and install progress"
+
+status=0
+timeout 5 "$ROOT/bin/omarchy-pkg-progress" --events 0 100 1 -- bash -c 'sleep 20 & echo $! >"$1"; exit 7' _ "$test_tmp/holder.pid" >/dev/null || status=$?
+kill "$(<"$test_tmp/holder.pid")"
+(( status == 7 )) || fail "an install returns its status even when a child keeps the terminal open" "$status"
+pass "an install ends when its command exits"
 
 # Installed, by Omarchy or some other way: it signs in directly.
 : >"$test_tmp/lazy-log"

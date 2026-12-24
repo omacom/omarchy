@@ -21,7 +21,7 @@ SPLIT = re.compile(r"\r+|\n+|\x1b\[\d*[EFGH]")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 BAR_END = re.compile(r"\[[^\]]*\]\s+\d+%$")
 DL_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*([KMG]?i?B)/s\s+(?:\d+(?::\d+)+|--:--)\s+\[[^\]]*\]\s+(\d+)%")
-TOTAL_RE = re.compile(r"^\s*\S+\s+\(\d+/\d+\)\s+")
+TOTAL_RE = re.compile(r"^\S+\s+\(\s*\d+/\d+\)\s+")
 STEP_RE = re.compile(r"^(?:\(\s*(\d+)/(\d+)\)\s+)?(.*?)\s*\[[^\]]*\]\s+(\d+)%")
 
 
@@ -164,15 +164,16 @@ def main() -> None:
       else:
         emit_event(98 if final_stage else dl_hi, 0, "installing" if final_stage else "downloading")
 
+  # An app the installer starts can keep the PTY open after the installer exits.
+  pidfd = os.pidfd_open(proc.pid)
   buf = ""
   while True:
-    if mode == "osd":
-      ready, _, _ = select.select([master_fd], [], [], 1.0)
-      if not ready:
-        if proc.poll() is not None:
-          break
-        show_osd(min(5, 1 + int((time.monotonic() - started) / 2)) if stage == 0 else last_pct)
-        continue
+    ready, _, _ = select.select([master_fd, pidfd], [], [], 1.0 if mode == "osd" else None)
+    if not ready:
+      show_osd(min(5, 1 + int((time.monotonic() - started) / 2)) if stage == 0 else last_pct)
+      continue
+    if master_fd not in ready:
+      break
     try:
       chunk = os.read(master_fd, 4096)
     except OSError as exc:
@@ -192,6 +193,7 @@ def main() -> None:
 
   if buf:
     handle(buf)
+  os.close(pidfd)
   os.close(master_fd)
   rc = proc.wait()
   if mode == "osd":
