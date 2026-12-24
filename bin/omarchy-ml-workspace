@@ -159,6 +159,8 @@ def open_row(row, print_only):
     matches = [client for client in available if (client.get("class") or client.get("initialClass")) == app
       and re.fullmatch(r"0x[0-9a-fA-F]+", str(client.get("address") or "")) and client["address"] not in used]
     if matches:
+      # A window already there beats one that would have to be moved in.
+      matches.sort(key=lambda client: str((client.get("workspace") or {}).get("id")) != workspace)
       client = matches[0]
       used.add(client["address"])
       run([["hyprctl", "dispatch", "movetoworkspacesilent", workspace + ",address:" + client["address"]]], print_only)
