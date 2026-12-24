@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Work web pages in the agent's own browser, a Chromium on the agent's workspace driven over its DevTools pipe, out of the person's way; --json on any verb prints JSON for programs
+# omarchy:summary=Work web pages in the agent's own browser, the person's default one with a separate profile, on the agent's workspace, driven over its DevTools pipe, out of the person's way; --json on any verb prints JSON for programs
 # omarchy:subcommand=open <url> [--new-tab] — Open a page, starting the browser if it is not running, and list its controls in view
 # omarchy:subcommand=controls [--all] [--find text] [--role role] [--limit n] — List the page's links, buttons and fields in view by number, or with --all, --find or --role the whole page's
 # omarchy:subcommand=press <number|name> [--role role] [--text text|-] [--enter] [--confirm] [--no-changes] — Press a control by its number or name, or fill a field or choose an option with --text

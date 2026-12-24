@@ -3,7 +3,7 @@ name: omarchy-browser
 description: >
   Do a task on the web in the agent's own browser with `omarchy agent browser`: open a page, list its links,
   buttons and fields, press or fill them by name or number, read the page's text, and take a screenshot,
-  in a Chromium of the agent's own on its hidden workspace, out of the person's way. Use when asked to
+  in a browser of the agent's own on its hidden workspace, out of the person's way. Use when asked to
   look something up, read, search or fill in a form on a website, or do any task in a web page. Triggers:
   open this site, go to, search the web for, book, order, fill in the form on, check the price on,
   browser use. Working in the person's own browser window, or another app, follows the
@@ -12,7 +12,7 @@ description: >
 
 # Working the Web
 
-`omarchy agent browser` drives a Chromium of your own, on your hidden workspace, through its DevTools protocol: it works on the page itself, without the person's screen, keyboard or pointer, and while they keep working. Every verb prints a few short lines (JSON with `--json`, for programs), a reason on stderr when it fails, and exits 0 done, 1 failed, 2 bad arguments, or 3 nothing matched (or several things did, listed as candidates).
+`omarchy agent browser` drives a browser of your own (the person's default, with a profile of yours), on your hidden workspace, through its DevTools protocol: it works on the page itself, without the person's screen, keyboard or pointer, and while they keep working. Every verb prints a few short lines (JSON with `--json`, for programs), a reason on stderr when it fails, and exits 0 done, 1 failed, 2 bad arguments, or 3 nothing matched (or several things did, listed as candidates).
 
 ```bash
 omarchy agent browser open example.com                    # starts the browser if needed, lists what is in view

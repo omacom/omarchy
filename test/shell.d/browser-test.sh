@@ -70,6 +70,15 @@ assert argv[:3] == ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"'] and "--r
 assert f"--user-data-dir={browserd.profile()}" in argv and "--class=omarchy-browser" in argv
 assert os.stat(browserd.home()).st_mode & 0o777 == 0o700
 
+# It is the person's default browser, each with a profile of its own, or one that can be driven where theirs cannot.
+from unittest.mock import patch as patched
+for default, installed, chosen in (("chromium.desktop", {"google-chrome-stable", "chromium"}, "chromium"), ("firefox.desktop", {"chromium", "firefox", "brave"}, "chromium"),
+                                   ("brave-browser.desktop", {"google-chrome-stable", "brave"}, "brave"), ("chromium.desktop", {"google-chrome-stable"}, "google-chrome-stable")):
+  with patched.object(browserd.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, default + "\n")), \
+       patched.object(browserd.shutil, "which", side_effect=lambda name: name in installed):
+    assert browserd.binary() == chosen, (default, installed, browserd.binary())
+assert browserd.profile("brave") != browserd.profile("chromium")
+
 # A fake browser speaks the pipe, so the helper's relay and lifetime are checked without one.
 fake = os.path.join(os.environ["XDG_RUNTIME_DIR"], "fake-browser.py")
 open(fake, "w").write(r'''
@@ -313,7 +322,7 @@ pass "omarchy agent browser parses, relays and keeps its helper to this user"
 
 # With a Chromium installed, the whole path runs against a headless one: the page script lists, presses,
 # fills and refuses as it does on the agent's workspace.
-chromium=$(command -v chromium || command -v google-chrome-stable || true)
+chromium=${CHROMIUM:-$(command -v google-chrome-stable || command -v chromium || true)}
 if [[ -z $chromium ]]; then
   echo "ok - no Chromium installed; skipping the live browser test # SKIP"
   exit 0
