@@ -403,7 +403,9 @@
       const wasPressed = (action) => ACTIONS[action].some((key) => (_inStep ? _stepPressed : _pressed).has(key));
       addEventListener('keydown', (event) => {
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (state === 'title' && event.target instanceof HTMLButtonElement && ACTIONS.action.includes(event.code)) {
+        // Keep Space for hard drops during play. Otherwise let focused buttons handle activation.
+        const hardDrop = state === 'playing' && event.code === 'Space';
+        if (event.target instanceof HTMLButtonElement && ACTIONS.action.includes(event.code) && !hardDrop) {
           _unlockSound();
           return;
         }
