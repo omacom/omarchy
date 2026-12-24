@@ -199,14 +199,10 @@ local function snapped_to(window)
   end
 end
 
--- Super + Arrow, by direction: where Hyprland moves focus, and what the bind
--- is called while it also snaps.
-local ARROWS = {
-  left = { focus = "l", description = "Focus on left window, or snap left when floating" },
-  right = { focus = "r", description = "Focus on right window, or snap right when floating" },
-  up = { focus = "u", description = "Focus on above window, or snap up when floating" },
-  down = { focus = "d", description = "Focus on below window, or snap down when floating" },
-}
+-- Super + Arrow, by direction: where Hyprland moves focus. The binds that also
+-- snap are written out in bindings/tiling.lua (o.snap_binds), where their
+-- descriptions reach the keybindings catalog and its translations.
+local FOCUS = { left = "l", right = "r", up = "u", down = "d" }
 
 -- Whether a window is on a floating workspace. Omarchy tags it there
 -- (workspace-modes.lua, loaded after this module), and leaves the tag on a
@@ -228,7 +224,7 @@ local function press(direction)
     tile = G.press(snapped_to(window), direction)
   end
   if not tile then
-    hl.dispatch(hl.dsp.focus({ direction = ARROWS[direction].focus }))
+    hl.dispatch(hl.dsp.focus({ direction = FOCUS[direction] }))
   elseif fits(window, tile, window.monitor) then
     if window.fullscreen == 1 then
       -- Hyprland gives a window its own size back as it leaves maximized, so
@@ -243,7 +239,7 @@ end
 -- keybindings menu replays a bind as `hyprctl dispatch 'o.snap.key("left")'`,
 -- which needs the function back.
 function M.key(direction)
-  assert(ARROWS[direction], "o.snap.key: left, right, up or down")
+  assert(FOCUS[direction], "o.snap.key: left, right, up or down")
   local action = function() press(direction) end
   o.bind_expressions[action] = string.format("o.snap.key(%q)", direction)
   return action
@@ -381,7 +377,7 @@ function M.enable()
   for direction, bind in pairs(o.focus_binds or {}) do
     if bind.enabled then
       bind:remove()
-      o.bind("SUPER + " .. direction:upper(), ARROWS[direction].description, M.key(direction))
+      o.snap_binds[direction](M.key(direction))
     end
   end
 end
