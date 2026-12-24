@@ -104,7 +104,7 @@ run_lock() {
   env "$@" XDG_RUNTIME_DIR="$fifo_runtime" PATH="$mock_bin:$PATH" CALL_LOG="$call_log" "$ROOT/bin/omarchy-system-lock"
 }
 
-for reply in LOCK_REPLY=missing-pam LOCK_REPLY= 'LOCK_STATUS={"locked":true,"secure":false}'; do
+for reply in LOCK_REPLY=missing-pam LOCK_REPLY= LOCK_STATUS= 'LOCK_STATUS={"locked":true,"secure":false}'; do
   if run_lock "$reply"; then
     fail "system lock fails when the session is not secure ($reply)"
   fi

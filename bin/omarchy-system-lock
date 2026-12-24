@@ -48,7 +48,7 @@ wait_for_lock() {
     case $lock_reply in
     ok)
       # Not locked at this point means it was unlocked again already.
-      jq -e '.secure or .locked == false' <<<"$(omarchy-shell lock status 2>/dev/null)" >/dev/null 2>&1 && return
+      [[ $(omarchy-shell lock status 2>/dev/null | jq '.secure or .locked == false' 2>/dev/null) == "true" ]] && return
       ;;
     missing-pam) return 1 ;;
     *) lock_reply=$(omarchy-shell lock lock 2>/dev/null) ;;
