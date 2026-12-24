@@ -605,6 +605,19 @@ run_sec >/dev/null || fail "disable before testing a custom state directory"
 out=$(WAYLAND_DISPLAY="wayland-1" XDG_STATE_HOME="$test_tmp/custom-state" run_sec)
 [[ $out == *"Recovery key: $(<"$rk_staged")"* && ! -s $LOG_DIR/shell.log ]] ||
   fail "desktop enable prints the staged key when the overlay would read another state directory" "$out"
+
+# The panel's side of it: a wrong password asks again, and only a new recovery
+# key is announced as one to save. An empty line cancels with nothing changed.
+run_sec >/dev/null || fail "disable before testing the panel"
+rm -f "$rk_staged"
+out=$(run_sec panel <<<"") || fail "cancelling the panel is not a failure"
+[[ $out == "enable 1" ]] && ! run_cmd --active || fail "a cancelled panel changes nothing" "$out"
+out=$(printf 'not-it\nmy-disk-passphrase\n' | run_sec panel) || fail "the panel enables after a wrong password"
+[[ $out == $'enable 1\nwrong\ndone recovery' ]] || fail "the panel reports each step of enabling" "$out"
+run_cmd --active || fail "the panel turns the TPM2 lock on"
+out=$(run_sec panel <<<"my-disk-passphrase") || fail "the panel disables"
+[[ $out == $'disable 1\ndone' ]] && ! run_cmd --active || fail "the panel turns the TPM2 lock off" "$out"
+
 pass "omarchy-security-tpm handles status, interactive enable/disable, recovery key presentation, and guards"
 
 # 2h. Concurrent __rotate never wipes an active TPM2 slot without a bare passphrase slot,
