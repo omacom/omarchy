@@ -38,6 +38,7 @@ as_root() {
 }
 
 if [[ ! -f $conf ]]; then
+  [[ ${1:-} == "--check" ]] && exit 1
   echo "No $conf to configure; skipping the Bluetooth scan duty."
   exit 0
 fi

@@ -58,6 +58,11 @@ run_with $'[LE]\nScanIntervalDiscovery=0x0060\n' --check
 status=0
 run_with $'[General]\nScanWindowDiscovery=0x0012\n[LE]\n#ScanIntervalDiscovery=\n' --check || status=$?
 (( status == 1 )) && [[ -z $(le_scan) && ! -f $restarts ]] || fail "--check reports an unset scan duty without applying it"
+
+rm -f "$conf"
+status=0
+"$helper" --check >/dev/null || status=$?
+(( status == 1 )) && [[ ! -e $conf ]] || fail "--check reports a missing configuration without creating it"
 pass "--check detects when a scan setting is already in place"
 
 # The keys in another section are not the [LE] setting.
