@@ -345,6 +345,34 @@ assertEqual(peerCtx.opened, 1, 'clicking a peer row opens the copy menu')
 const copyPopupBlock = panelQml.match(/id: sharedCopyPopup[\s\S]*?closePolicy:/)[0]
 assert(/\bmodal:\s*true\b/.test(copyPopupBlock), 'sharedCopyPopup is modal so outside clicks do not pass through to peer rows')
 
+// Verify peer rows expose the SSH terminal stop and launch an SSH terminal
+// (including for bridged peers) while closing the panel.
+const lineStopsFn = panelQml.match(/function lineStops\(section, index\) \{[\s\S]*?\n  \}/)[0]
+const sshPeerFn = panelQml.match(/function sshPeer\(peer\) \{[\s\S]*?\n  \}/)[0]
+const panelSshCtx = {
+  filteredPeers: [
+    { HostName: 'alpha', DNSName: 'alpha.tail32f559.ts.net', TaildropTarget: 1 },
+    { HostName: 'zed', DNSName: 'zed.tail32f559.ts.net', TaildropTarget: 5 }
+  ],
+  closed: 0,
+  sshed: [],
+  tailscale: {
+    connections: [],
+    canSendFiles: p => p && p.TaildropTarget === 1,
+    canSsh: p => !!(p && p.DNSName),
+    sshTo: p => panelSshCtx.sshed.push(p.DNSName)
+  },
+  bridgeButtonShown: () => false,
+  close: () => { panelSshCtx.closed += 1 }
+}
+vm.runInNewContext(`${lineStopsFn}\n${sshPeerFn}`, panelSshCtx)
+assertDeepEqual(panelSshCtx.lineStops('peers', 0), ['send', 'ssh', 'copy'], 'peer row stops include send, ssh, and copy when Taildrop is available')
+assertDeepEqual(panelSshCtx.lineStops('peers', 1), ['ssh', 'copy'], 'peer row stops include ssh and copy when Taildrop is unavailable')
+panelSshCtx.sshPeer(panelSshCtx.filteredPeers[0])
+assertDeepEqual(panelSshCtx.sshed, ['alpha.tail32f559.ts.net'], 'sshPeer delegates to tailscale.sshTo')
+assertEqual(panelSshCtx.closed, 1, 'sshPeer closes the panel after launching the terminal')
+assert(/id: sshButton[\s\S]*?iconText: "󰞷"/.test(panelQml), 'PeerRow renders the terminal glyph for sshButton')
+
 // Verify closed background polls skip Mullvad exit-node and account list subprocesses,
 // and authorizeTailscaleOperator rejects malformed usernames.
 const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Service.qml'), 'utf8')
@@ -394,6 +422,40 @@ assert(!badUserCtx.operatorProcess.running, 'tailscale operator auth rejects mal
 const goodUserCtx = makeServiceCtx({ userName: 'alice_1' })
 goodUserCtx.authorizeTailscaleOperator()
 assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'set', '--operator=alice_1'], 'tailscale operator auth accepts valid username')
+
+const peerAddressFn = serviceQml.match(/function peerAddress\(peer\) \{[\s\S]*?\n  \}/)[0]
+const canSshFn = serviceQml.match(/function canSsh\(peer\) \{[\s\S]*?\n  \}/)[0]
+const sshToFn = serviceQml.match(/function sshTo\(peer\) \{[\s\S]*?\n  \}/)[0]
+function makeSshCtx(overrides) {
+  const launched = []
+  const ctx = Object.assign({
+    running: true,
+    launched,
+    cleanDnsName: tailscale.cleanDnsName,
+    filterIPv4: tailscale.filterIPv4,
+    Util: { execArgv: argv => launched.push(argv) }
+  }, overrides)
+  vm.runInNewContext(`${peerAddressFn}\n${canSshFn}\n${sshToFn}`, ctx)
+  return ctx
+}
+
+const sshCtx = makeSshCtx({ running: true })
+assert(sshCtx.canSsh({ DNSName: 'alpha.tail32f559.ts.net' }), 'canSsh accepts an online tailnet peer with a DNS name')
+assert(!sshCtx.canSsh({}), 'canSsh rejects a peer without any address')
+sshCtx.sshTo({ DNSName: 'alpha.tail32f559.ts.net.' })
+sshCtx.sshTo({ DNSName: 'ops.example.com.local', Bridge: 'example.com' })
+assertDeepEqual(
+  sshCtx.launched,
+  [
+    ['omarchy-launch-terminal', '--', 'ssh', '--', 'alpha.tail32f559.ts.net'],
+    ['omarchy-launch-terminal', '--', 'ssh', '--', 'ops.example.com.local']
+  ],
+  'sshTo launches the default terminal with ssh -- <target> for tailnet and bridged peers'
+)
+
+const stoppedSshCtx = makeSshCtx({ running: false })
+assert(!stoppedSshCtx.canSsh({ DNSName: 'alpha.tail32f559.ts.net' }), 'canSsh refuses primary tailnet peers while Tailscale is stopped')
+assert(stoppedSshCtx.canSsh({ DNSName: 'ops.example.com.local', Bridge: 'example.com' }), 'canSsh still allows bridged peers while primary Tailscale is stopped')
 
 // Verify addAccount launches pkexec login, handles dismissed polkit prompts
 // silently, avoids reopening URLs on exit 0, and never falls back to stale URLs.
