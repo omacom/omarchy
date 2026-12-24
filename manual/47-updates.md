@@ -4,6 +4,8 @@ One menu entry keeps everything current: _Update > Omarchy_ in the Omarchy menu 
 
 When a new release is out, a circle arrow icon appears to the right of your clock. Click it and the update process will start.
 
+The update runs in its own window. It shows every app about to update with its icon, checks each one off as it goes, and asks for your password, face, fingerprint, or security key in a proper dialog rather than a wall of terminal text. You can close the window while it works; it comes back when the update is done or needs you. _Show details_ reveals everything the terminal would have printed, and `omarchy update` in a terminal still works exactly as before. One-click installs from _Install_ in the Omarchy menu use the same window. If you've added plugins from git and one has a new version, the window lists it and offers to update it along with everything else, and remembers your answer for next time.
+
 ![The update icon next to the clock in the top bar](images/update-available.webp)
 
 ### What an update does
