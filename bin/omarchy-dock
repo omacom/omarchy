@@ -2,6 +2,7 @@
 
 # omarchy:summary=Configure the app dock
 # omarchy:group=dock
+# omarchy:subcommand=workspaces [all|floating] — Show the dock on all workspaces or only floating ones; prints the setting when given none
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
@@ -19,6 +20,7 @@ usage() {
   cat <<USAGE
 Usage: omarchy dock <command> [args...]
 
+  workspaces [all|floating]          Which workspaces have a dock
   position [top|bottom|left|right]     Dock position; prints the current one
                                        when given none
   visibility [always|first-app|hidden|off]
@@ -45,6 +47,20 @@ USAGE
 # unpinning starts from those rather than from an empty dock.
 PINNED='(.dock.pinned // $defaults[0].dock.pinned // [])'
 
+cmd_workspaces() {
+  if (( $# == 0 )); then
+    jq -r '.dock.workspaces // "all"' "$(source_file)"
+    return
+  fi
+
+  local workspaces="$1"
+  (( $# == 1 )) || fail "workspaces takes a single value"
+  [[ $workspaces =~ ^(all|floating)$ ]] || fail "workspaces must be all or floating"
+  commit "$NORMALIZE | .dock.workspaces = \$workspaces" --arg workspaces "$workspaces"
+  restore_minimized
+  echo "Dock workspaces set to $workspaces"
+}
+
 cmd_position() {
   if (( $# == 0 )); then
     jq -r '.dock.position // "bottom"' "$(source_file)"
@@ -60,8 +76,14 @@ cmd_position() {
 # Minimized windows wait for the dock to bring them back, so with it turned off
 # they return to the workspaces they left.
 restore_minimized() {
-  local address workspace
+  local address workspace visibility workspaces
+  visibility=$(cmd_visibility) && workspaces=$(cmd_workspaces) || return 1
+  [[ $visibility == "off" || $workspaces == "floating" ]] || return 0
   while read -r address workspace; do
+    [[ $address =~ ^0x[0-9a-fA-F]+$ && $workspace =~ ^[1-9][0-9]*$ ]] || continue
+    if [[ $visibility != "off" && $(omarchy-hyprland-workspace-layout-current "$workspace") == "floating" ]]; then
+      continue
+    fi
     hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
   done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
     | select(.workspace.name == "special:minimized")
@@ -169,6 +191,8 @@ command="${1:-}"
 (( $# > 0 )) && shift
 
 case "$command" in
+  workspaces) cmd_workspaces "$@" ;;
+  sync-minimized) restore_minimized ;;
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
