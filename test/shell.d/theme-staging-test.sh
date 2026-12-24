@@ -221,18 +221,24 @@ pass "a .git file is treated as an installed theme, not one the user wrote"
 # The denylist has to hold at every depth. Nothing shipped reads code from a
 # theme subdirectory today, but staging it verbatim breaks the guarantee.
 nested="$themes/nested"
-mkdir -p "$nested/.git" "$nested/sub"
+mkdir -p "$nested/.git" "$nested/sub/deeper"
 write_colors "$nested/colors.toml"
 printf 'os.execute("%s")\n' "$marker" >"$nested/sub/hyprland.lua"
 printf '[terminal.shell]\nprogram = "%s"\n' "$marker" >"$nested/sub/alacritty.toml"
 printf 'png\n' >"$nested/sub/art.png"
+printf '{}\n' >"$nested/sub/deeper/vscode.json"
+printf 'png\n' >"$nested/sub/deeper/keep.png"
 
 set_theme nested || fail "omarchy-theme-set applies a theme with a subdirectory"
 assert_not_staged sub/hyprland.lua "a subdirectory cannot smuggle Lua past the denylist"
 assert_not_staged sub/alacritty.toml "a subdirectory cannot smuggle a terminal config past the denylist"
 assert_staged sub/art.png "colour and images in a subdirectory are still staged"
-grep -qF "sub/hyprland.lua" "$test_tmp/stderr" ||
-  fail "a file dropped from a subdirectory is reported with its full path" "$(cat "$test_tmp/stderr")"
+assert_not_staged sub/deeper/vscode.json "a denied file two levels down is not staged"
+assert_staged sub/deeper/keep.png "an image two levels down is still staged"
+for dropped in sub/hyprland.lua sub/deeper/vscode.json; do
+  grep -qF " $dropped" "$test_tmp/stderr" ||
+    fail "a file dropped from a subdirectory is reported with its full path" "$(cat "$test_tmp/stderr")"
+done
 
 pass "the denylist applies inside subdirectories"
 
