@@ -1,14 +1,14 @@
-# Billentyűzet, egér, trackpad
+# Billentyűzet, egér, érintőpad
 
-A billentyűzetkiosztásokat és a beviteli nyelveket az Omarchy menüből (`Super + Space`) választhatod ki, a _Beállítás > Billentyűzet_ alatt. Minden finomabb beállítás, például a billentyűismétlés sebessége, a mutató érzékenysége, a természetes görgetés és a trackpad gesztusai, a _Beállítás > Bevitel_ alatt található, amely megnyitja a bemeneti beállításaidat a szerkesztődben. Amit ott beállítasz, az felülírja az Omarchy alapértelmezéseit.
+A billentyűzetkiosztásokat és a beviteli nyelveket az Omarchy menüből (`Super + Space`) választhatod ki, a _Setup > Keyboard_ alatt. Minden finomabb dolgot, például a billentyűismétlés sebességét, a mutató érzékenységét, a természetes görgetést és az érintőpad-gesztusokat a _Setup > Input_ alatt állíthatsz be, amely megnyitja a beviteli beállításaidat a szerkesztődben. Amit ott beállítasz, az felváltja az Omarchy alapértelmezéseit.
 
 ## Billentyűzetkiosztások
 
-Válaszd ki a kiosztásokat, amelyekkel gépelsz, például az angolt és a franciát, a _Beállítás > Billentyűzet > Billentyűzeti bevitelek_ alatt. A lehetőségek ugyanazok, amelyeket a telepítő is felajánlott. Ha egynél több van, a `Super + I` billentyűkombinációval léphetsz végig rajtuk, a `Super + Shift + I` kombinációval pedig visszafelé, vagy használd a billentyűzetjelzőt, amely a felső sáv jobb oldalán jelenik meg.
+A _Setup > Keyboard > Layouts_ alatt válaszd ki azokat a kiosztásokat, amelyekkel gépelsz, például az angolt és a franciát. A választék ugyanaz, amelyet a telepítő is felkínált. Ha egynél több van, a `Super + I` billentyűkombinációval léphetsz előre közöttük, a `Super + Shift + I` kombinációval pedig vissza, vagy használhatod a billentyűzetjelzőt, amely a felső sáv jobb oldalán jelenik meg.
 
-## A billentyűzet, az egér és a trackpad finomhangolása
+## A billentyűzet, az egér és az érintőpad finomhangolása
 
-A Hyprland lehetővé teszi, hogy minden bemeneti eszközödet részletesen konfiguráld. Szuperszonikusan gyorsra állíthatod a billentyűismétlést, vagy természetes görgetést használhatsz a trackpaden. Íme egy példa arra, hogy mit írj a _Beállítás > Bevitel_ alá:
+A Hyprland részletesen konfigurálhatóvá teszi az összes beviteli eszközödet. Szuperszonikusan gyorssá teheted a billentyűismétlést, vagy természetes görgetést állíthatsz be az érintőpadhoz. Íme egy példa arra, mit érdemes a _Setup > Input_ alá tenned:
 
 ```lua
 hl.config({
@@ -41,11 +41,11 @@ hl.config({
 o.window("(Alacritty|kitty|foot)", { scroll_touchpad = 1.5 })
 ```
 
-A Hyprland wikin [megnézheted az összes bemeneti beállítást](https://wiki.hypr.land/Configuring/Basics/Variables/#input).
+A Hyprland wikiben [megnézheted az összes beviteli beállítást](https://wiki.hypr.land/Configuring/Basics/Variables/#input).
 
 ### A compose billentyű
 
-A CapsLock normál Caps Lockként működik, a `Shift + CapsLock` pedig a compose billentyű, az a billentyű, amely elindítja a [gyors emojikat](10-hotkeys.md#quick-emojis) és az [egyéb kiegészítéseket](10-hotkeys.md#quick-completions). Ha inkább máshol szeretnéd a compose billentyűt, cseréld le az `omarchy:shift_caps_compose` értéket a `kb_options` beállításban. Ez például a Jobb Alt billentyűre teszi át a compose billentyűt:
+A CapsLock normál Caps Lockként működik, a `Shift + CapsLock` pedig a compose billentyű, az a billentyű, amely elindítja a [gyors emojikat](10-hotkeys.md#quick-emojis) és a [többi kiegészítést](10-hotkeys.md#quick-completions). Ha inkább máshová tennéd a compose billentyűt, cseréld le a `kb_options` értékében az `omarchy:shift_caps_compose` részt. Ez a példa például a Right Alt billentyűre helyezi át a compose billentyűt:
 
 ```lua
 hl.config({
@@ -57,7 +57,7 @@ hl.config({
 
 ### Az Alt használata Superként
 
-Egyes billentyűzeteken nem kényelmes a Windows vagy a Cmd billentyűt Superként használni. Ezzel a változtatással felcserélheted az Alt billentyűvel:
+Egyes billentyűzeteken nem kényelmes a Windows vagy a Cmd billentyűt Superként használni. Ezzel a módosítással felcserélheted az Alt billentyűvel:
 
 ```lua
 hl.config({
@@ -69,53 +69,53 @@ hl.config({
 
 ### Funkcióbillentyűk
 
-A laptop billentyűzetének felső sora alapértelmezetten a médiabillentyűket küldi (hangerő, fényerő és így tovább), az `Fn` lenyomva tartásával pedig az F1-F12 billentyűket érheted el. Az `Fn + Esc` az ellenkező irányba rögzíti ezt, amíg újra meg nem nyomod.
+A laptopbillentyűzet felső sora alapértelmezetten a médiabillentyűket küldi (hangerő, fényerő és így tovább), az `Fn` lenyomva tartásával pedig az F1-F12 érhető el. Az `Fn + Esc` az ellenkező irányba rögzíti ezt, amíg újra meg nem nyomod.
 
-A legtöbb billentyűzet maga megjegyzi ezt a zárolást. Az ASUS laptopok és az Apple-stílusú billentyűzetek a Linuxra hagyják, amely minden rendszerindításkor a médiabillentyűkkel indítja őket. Ha azt szeretnéd, hogy helyette az F1-F12 billentyűkkel induljanak, futtasd az `omarchy device keyboard toprow fnkeys` parancsot (a visszaállításhoz pedig az `omarchy device keyboard toprow mediakeys` parancsot). Egyes laptopokon csak újraindítás után lép érvénybe. Az Apple Silicon Mac gépek a saját beállításukat használják.
+A legtöbb billentyűzet maga megjegyzi ezt a rögzítést. Az ASUS laptopok és az Apple-stílusú billentyűzetek a Linuxra bízzák, amely minden rendszerindításkor a médiabillentyűkkel indítja őket. Ha azt szeretnéd, hogy helyettük az F1-F12 billentyűkkel induljanak, futtasd az `omarchy device keyboard toprow fnkeys` parancsot (a visszaállításhoz pedig az `omarchy device keyboard toprow mediakeys` parancsot). Egyes laptopokon újraindítás után lép érvénybe. Az Apple Silicon Mac számítógépek megtartják a saját beállításukat.
 
-## Trackpad gesztusok
+## Érintőpad-gesztusok
 
-Húzd az ujjad a trackpaden, hogy mozogj az asztalon:
+Húzd az ujjad az érintőpadon az asztalon való mozgáshoz:
 
 | Gesztus | Művelet |
 | --- | --- |
-| Három ujj balra / jobbra | Előző / következő munkaterület, beleértve az üreseket is |
+| Három ujj balra / jobbra | Előző / következő munkaterület, az üreseket is beleértve |
 | Három ujj felfelé | Az AI-konzol ki-/bekapcsolása |
 | Három ujj lefelé | Az Omarchy menü megnyitása |
 | Négy ujj balra / jobbra | Az aktív ablak áthelyezése az előző / következő munkaterületre |
 | Négy ujj lefelé | A teljes képernyős mód ki-/bekapcsolása |
 
-Ha egyet meg szeretnél változtatni, először szüntesd meg a _Beállítás > Bevitel_ alatt, mielőtt hozzáadod a saját [trackpad gesztusodat](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), mivel a Hyprland nem fogad el két gesztust ugyanazokra az ujjakra és irányra:
+Egy gesztus megváltoztatásához először vedd ki azt a _Setup > Input_ alatt, mielőtt hozzáadnád a saját [érintőpad-gesztusodat](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), mivel a Hyprland nem fogad el két gesztust ugyanazokra az ujjakra és irányra:
 
 ```lua
 hl.gesture({ fingers = 3, direction = "up", action = "unset" })
 hl.gesture({ fingers = 3, direction = "up", action = "fullscreen" })
 ```
 
-Az Omarchy összes gesztusának kikapcsolásához állítsd be az `omarchy_default_gestures = false` értéket a `~/.config/hypr/hyprland.lua` fájl teteje közelébe, még az Omarchy alapértelmezéseinek betöltődése elé.
+Az Omarchy összes gesztusának kikapcsolásához állítsd az `omarchy_default_gestures = false` értéket a `~/.config/hypr/hyprland.lua` fájl tetejének közelébe, még az Omarchy alapértelmezéseinek betöltése előtt.
 
-A haptikus touchpaddel rendelkező Dell XPS laptopokon a kattintás erősségét is beállíthatod alacsonyra, közepesre vagy magasra a _Trigger > Hardver > Touchpad haptika_ alatt.
+A haptikus érintőpaddal rendelkező Dell XPS laptopokon a kattintás erősségét is beállíthatod alacsony, közepes vagy magas értékre a _Trigger > Hardware > Touchpad Haptics_ alatt.
 
 ## Gépelés kínaiul, japánul és koreaiul
 
-Ezeket a nyelveket beviteli módszeren keresztül gépelik: hangokat vagy vonásokat írsz be egy közönséges billentyűzeten, és a beviteli módszer karakterekké alakítja őket. Az Omarchy beállít neked egyet, és minden nyelvhez ugyanazokat a váltóbillentyűket adja.
+Ezeket a nyelveket beviteli módszeren keresztül gépelik: hangokat vagy vonásokat írsz be egy hagyományos billentyűzeten, a beviteli módszer pedig karakterekké alakítja őket. Az Omarchy beállít neked egyet, és minden nyelvhez ugyanazokat a váltóbillentyűket adja.
 
 ### Beállítás
 
-A telepítéskor válaszd a japánt, a koreait, a kínait (egyszerűsített, Pinyin), a tajvanit (Zhuyin) vagy a hongkongit (Cangjie), amikor a telepítő a billentyűzetedről kérdez. Az Omarchy automatikusan konfigurálja a billentyűzetet és a hozzá illő beviteli módszert, beleértve az offline első rendszerindítási beállítást is.
+Telepítéskor válaszd a japán, a koreai, a kínai (egyszerűsített, Pinyin), a tajvani (Zhuyin) vagy a hongkongi (Cangjie) lehetőséget, amikor a telepítő a billentyűzetedről kérdez. Az Omarchy automatikusan konfigurálja a billentyűzetet és a hozzá illő beviteli módszert, az offline első indításos beállítás során is.
 
-| Telepítői választás | Beviteli módszer |
+| Telepítőbeli választás | Beviteli módszer |
 | --- | --- |
 | Japán | Mozc |
 | Japán (US billentyűzet) | Mozc US billentyűzetkiosztással |
-| Koreai | Szabványos, kétkészletes Hangul |
+| Koreai | Szabványos kétkészletű Hangul |
 | Kínai (egyszerűsített, Pinyin) | Pinyin |
 | Tajvan (Zhuyin) | Chewing, a szabványos Zhuyin elrendezésében |
 | Hongkong (Cangjie) | Cangjie, hongkongi karakterformákkal |
 
-A telepítés után a _Beállítás > Billentyűzet > Beviteli módszerek_ alatt adhatsz hozzá vagy távolíthatsz el beviteli módszereket. A _Billentyűzeti bevitelekhez_ hasonlóan a választó az Omarchy menün belül nyílik meg, a jelenlegi kiválasztásaid bejelölve. Kattints vagy nyomd meg az `Enter` billentyűt egy választás ki-/bekapcsolásához, és minden változás azonnal érvénybe lép. Egy beviteli módszer kiválasztásának törlése eltávolítja azt a körforgásból anélkül, hogy eltávolítaná, és a billentyűzetkiosztás továbbra is elérhető marad.
+Telepítés után a _Setup > Keyboard > Input Methods_ alatt adhatsz hozzá vagy távolíthatsz el beviteli módszereket. A _Layouts_ lehetőséghez hasonlóan a választó az Omarchy menün belül nyílik meg, a jelenlegi választásaid bejelölésével. Kattints vagy nyomd meg az `Enter` billentyűt egy választás ki-/bekapcsolásához, és minden módosítás azonnal érvénybe lép. Egy beviteli módszer kijelölésének megszüntetése eltávolítja azt a ciklusból anélkül, hogy eltávolítaná, a billentyűzetkiosztás pedig továbbra is elérhető marad.
 
-Egy beviteli nyelv kiválasztása nem változtatja meg az asztal nyelvét. Fordítva, ha a _Beállítás > Régió > Nyelv_ alatt japánt, koreait vagy kínait választasz, az hozzáadja annak beviteli módszerét, ha még nincs ilyened.
+Egy beviteli nyelv kiválasztása nem változtatja meg az asztal nyelvét. Fordítva, a japán, a koreai vagy a kínai kiválasztása a _Setup > Region > Language_ alatt hozzáadja annak beviteli módszerét, ha még nincs ilyened.
 
 ### Váltás gépelés közben
 
@@ -123,28 +123,28 @@ A gépelés latin módban indul.
 
 | Billentyű | Mit csinál |
 | --- | --- |
-| `Super + I` | Átlép a következő beviteli módszerre vagy billentyűzetkiosztásra |
+| `Super + I` | A következő beviteli módszerre vagy billentyűzetkiosztásra lép |
 | `Super + Shift + I` | Visszafelé lép, így három beállított esetén két szomszéd között mozoghatsz |
-| A `Shift` megnyomása önmagában | Kilép egy beviteli módszerből, például a Pinyinből, latin betűkre, majd a következő megnyomásra vissza, ahogyan a Sogou, a Microsoft Pinyin és a macOS működik. A `Shift` és egy betű együtt továbbra is nagybetűt ír. |
-| 全角/半角 (japán billentyűzetek) | A japán bevitel ki-/bekapcsolása |
-| 変換 / 無変換 (japán billentyűzetek) | A japán bevitel be-/kikapcsolása |
+| A `Shift` önmagában megérintve | Kilép egy beviteli módszerből, például a Pinyinból, latin betűkre, a következő megérintésre pedig vissza, ahogyan a Sogou, a Microsoft Pinyin és a macOS működik. A `Shift` és egy betű együtt továbbra is nagybetűt ír. |
+| 全角/半角 (japán billentyűzeteken) | A japán bevitel ki-/bekapcsolása |
+| 変換 / 無変換 (japán billentyűzeteken) | A japán bevitel be-/kikapcsolása |
 | 한/영 (koreai) | A Hangul be- és kikapcsolása |
-| 한자 (koreai) | Átalakítás Hanja formára |
+| 한자 (koreai) | Hanja karakterekké alakít |
 
-Koreai esetén a 한/영 és a 한자 akkor is működik, ha a billentyűzetednek külön billentyűi vannak hozzájuk, vagy a Jobb Alt és a Jobb Ctrl billentyűt küldi értük, ahogyan sok laptop teszi. Ott tehát a Jobb Alt és a Jobb Ctrl nem egyszerű módosítóbillentyűk, és a diktálás helyette az `Alt + Space` kombinációval kapcsolható.
+Koreai esetén a 한/영 és a 한자 akkor is működik, ha a billentyűzetednek dedikált billentyűi vannak hozzájuk, vagy a Right Alt és a Right Ctrl billentyűt küldi értük, ahogyan sok laptop teszi. Ezért ott a Right Alt és a Right Ctrl nem egyszerű módosítóbillentyűk, és a diktálás helyettük az `Alt + Space` billentyűkombinációval kapcsolható.
 
-A billentyűzetjelző a felső sáv jobb oldalán jelenik meg, amint egynél több billentyűzetkiosztásod vagy beviteli módszered van. Kattints rá a beviteli nyelvek váltásához; a japán a hiragana jelölésére az あ karaktert jeleníti meg. Ha több billentyűzetkiosztásod is van, kattints jobb gombbal a jelzőre azok végigléptetéséhez.
+A billentyűzetjelző akkor jelenik meg a felső sáv jobb oldalán, ha egynél több billentyűzetkiosztásod vagy beviteli módszered van. Kattints rá a beviteli nyelvek közötti váltáshoz; a japán a hiragana esetében az あ jelet jeleníti meg. Ha több billentyűzetkiosztásod is van, kattints a jobb gombbal a jelzőre azok közötti léptetéshez.
 
-A japán karakterválaszték közötti választáshoz válts japánra, gépelj be egy szót, például `nihongo`, majd nyomd meg kétszer a `Space` billentyűt. A választás elfogadásához nyomd meg az `Enter` billentyűt.
+A japán karakterválaszték közötti választáshoz válts japánra, gépelj be egy szót, például a `nihongo` szót, majd nyomd meg kétszer a `Space` billentyűt. A választásod elfogadásához nyomd meg az `Enter` billentyűt.
 
 ### Jó tudni
 
-- A Hangul, Zhuyin és Cangjie billentyűk a szabványos helyükön maradnak akkor is, ha latin betűket Dvorak, Colemak vagy AZERTY kiosztással gépelsz. Ha a tieid nem így vannak, mert a Hangult vagy a Chewingot az Omarchy egy régebbi verzióján adtad hozzá, töröld a kiválasztását, majd válaszd ki újra a _Beállítás > Billentyűzet > Beviteli módszerek_ alatt, hogy a billentyűi oda kerüljenek. Az Omarchy békén hagy egy olyan beviteli motort, amellyel már gépelsz.
-- A `Ctrl + Space` továbbra is elérhető marad a Tmux és a Herdr számára, a `Shift + CapsLock` pedig továbbra is a compose billentyű.
-- A `Super + I` az általad már használt Fcitx váltóbillentyűk mellett is működik, és az egyéni váltóbillentyűid megmaradnak. A gyorsbillentyűt a _Beállítás > Billentyűzet > Billentyűparancsok_ alatt írhatod felül.
-- A Quick, a Boshiamy és az Array ugyanabban a csomagban érkezik, mint a Cangjie, és megjelenik a _Beviteli módszerek_ választóban.
-- A beviteli módszerek és a compose billentyű is a minden munkamenetben már futó [Fcitx5](https://fcitx-im.org/) szolgáltatáson fut. Alternatív motorelrendezésekhez vagy billentyűkhöz telepítsd a beállítóeszközét az `omarchy pkg add fcitx5-configtool` paranccsal, és indítsd el egy terminálból.
+- A Hangul, a Zhuyin és a Cangjie billentyűi a szabványos helyükön maradnak akkor is, ha Dvorak, Colemak vagy AZERTY kiosztással írsz latin betűket. Ha a tieid nem maradnak ott, mert a Hangul vagy a Chewing beviteli módszert az Omarchy egy régebbi verzióján adtad hozzá, szüntesd meg a kijelölését, majd jelöld ki újra a _Setup > Keyboard > Input Methods_ alatt, hogy a billentyűi oda kerüljenek. Az Omarchy békén hagy egy olyan motort, amellyel már gépelsz.
+- A `Ctrl + Space` továbbra is elérhető a Tmux és a Herdr számára, a `Shift + CapsLock` pedig továbbra is a compose billentyű marad.
+- A `Super + I` a már használt Fcitx váltóbillentyűid mellett is működik, az egyéni váltóbillentyűid pedig megmaradnak. A gyorsbillentyűt felülírhatod a _Setup > Keyboard > Keybindings_ alatt.
+- A Quick, a Boshiamy és az Array ugyanabban a csomagban érkezik, mint a Cangjie, és megjelenik az _Input Methods_ választóban.
+- A beviteli módszerek és a compose billentyű is a minden munkamenetben már futó [Fcitx5](https://fcitx-im.org/) szolgáltatáson fut. Alternatív motorkiosztásokhoz vagy billentyűkhöz telepítsd a beállítóeszközét az `omarchy pkg add fcitx5-configtool` paranccsal, és indítsd el egy terminálból.
 
-### A terminálból
+### Terminálból
 
-Az `omarchy setup keyboard` és az `omarchy setup input` ugyanazokat a választókat nyitja meg, mint a menü. Egy nyelv közvetlen hozzáadásához használd az `omarchy setup input mozc`, `hangul`, `pinyin`, `chewing` vagy `cangjie5` parancsot.
+Az `omarchy setup keyboard` és az `omarchy setup input` ugyanazokat a választókat nyitja meg, mint a menü. Egy nyelv közvetlen hozzáadásához használd az `omarchy setup input mozc`, a `hangul`, a `pinyin`, a `chewing` vagy a `cangjie5` parancsot.

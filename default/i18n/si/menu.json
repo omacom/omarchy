@@ -90,19 +90,23 @@
     "label": "ෆොන්ටය"
   },
   "appearance.font.install": {
-    "label": "ස්ථාපනය"
+    "label": "ස්ථාපනය",
+    "title": "අකුරු ස්ථාපනය"
   },
   "appearance.top-bar": {
     "label": "මෙනු තීරුව"
   },
   "appearance.top-bar.position": {
-    "title": "තීරු පිහිටුම"
+    "title": "තීරු පිහිටුම",
+    "label": "පිහිටුම"
   },
   "appearance.top-bar.background": {
-    "title": "තීරු පසුබිම"
+    "title": "තීරු පසුබිම",
+    "label": "පසුබිම"
   },
   "appearance.top-bar.indicators": {
-    "title": "තීරු දර්ශක"
+    "title": "තීරු දර්ශක",
+    "label": "දර්ශක"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "ඔරලෝසුව"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "කවුළු කොන්"
+    "title": "කවුළු කොන්",
+    "label": "කොන්"
   },
   "appearance.windows.corners.theme": {
     "label": "තේමාව"
   },
   "appearance.windows.transparency": {
-    "title": "කවුළු අපාරදෘශ්‍යතාව"
+    "title": "කවුළු අපාරදෘශ්‍යතාව",
+    "label": "අපාරදෘශ්‍යතාව"
   },
   "appearance.branding.screensaver": {
     "label": "තිර ආරක්ෂකය"
@@ -186,7 +192,8 @@
     "label": "ඩොක්"
   },
   "appearance.dock.position": {
-    "title": "Dock පිහිටුම"
+    "title": "Dock පිහිටුම",
+    "label": "පිහිටුම"
   },
   "appearance.workspace-layout": {
     "label": "වැඩබිම් සැකැස්ම",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock දෘශ්‍යතාව"
+    "title": "Dock දෘශ්‍යතාව",
+    "label": "දෘශ්‍යතාව"
   },
   "update.config.dock": {
     "label": "ඩොක්"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock පසුබිම"
+    "title": "Dock පසුබිම",
+    "label": "පසුබිම"
   },
   "system.tiny": {
     "label": "Tiny වෙත නැවත අරඹන්න",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "මෙම පරිගණකයේ SSH යතුර සාදා GitHub වෙත එක් කරන්න"
+    "description": "මෙම පරිගණකයේ SSH යතුර සාදා GitHub වෙත එක් කරන්න",
+    "label": "GitHub වෙත යතුර එක් කරන්න"
   },
   "setup.security.ssh.revoke": {
-    "description": "මෙම හෝ නැතිවූ පරිගණකයක SSH යතුර GitHub වෙතින් මකන්න"
+    "description": "මෙම හෝ නැතිවූ පරිගණකයක SSH යතුර GitHub වෙතින් මකන්න",
+    "label": "GitHub වෙතින් යතුර මකන්න"
   },
   "setup.security.ssh.sync": {
-    "description": "GitHub හි SSH යතුරුවලට මෙහි පිවිසීමට ඉඩ දෙන්න, එහි ඉවත් කළ ඒවා අත්හරින්න"
+    "description": "GitHub හි SSH යතුරුවලට මෙහි පිවිසීමට ඉඩ දෙන්න, එහි ඉවත් කළ ඒවා අත්හරින්න",
+    "label": "GitHub වෙතින් යතුරු සමමුහුර්ත කරන්න"
   },
   "setup.security.ssh.sshd": {
-    "description": "බලයලත් යතුරකින් SSH හරහා වෙනත් පරිගණකවලට මෙයට පිවිසීමට ඉඩ දෙන්න"
+    "description": "බලයලත් යතුරකින් SSH හරහා වෙනත් පරිගණකවලට මෙයට පිවිසීමට ඉඩ දෙන්න",
+    "label": "පිවිසීමට ඉඩ දෙන්න"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "SSH සේවාදායකය අක්‍රිය කර එහි port එක වසන්න"
+    "description": "SSH සේවාදායකය අක්‍රිය කර එහි port එක වසන්න",
+    "label": "පිවිසුම් නවත්වන්න"
   },
   "setup.security.ssh.switch": {
-    "description": "gcr හි SSH agent එක මෙම පරිගණකයේ යතුර රඳවා ඇති TPM agent එකෙන් ප්‍රතිස්ථාපනය කරන්න"
+    "description": "gcr හි SSH agent එක මෙම පරිගණකයේ යතුර රඳවා ඇති TPM agent එකෙන් ප්‍රතිස්ථාපනය කරන්න",
+    "label": "TPM වෙත මාරු වන්න"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "gcr හි SSH agent එක නවත්වන්න, එවිට SSH ඔබ විසින්ම සකසන එකක් භාවිතා කරයි"
+    "description": "gcr හි SSH agent එක නවත්වන්න, එවිට SSH ඔබ විසින්ම සකසන එකක් භාවිතා කරයි",
+    "label": "gcr agent අක්‍රිය කරන්න"
   },
   "appearance.voice-effect": {
     "label": "Omavoice ආචරණය"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "කර්සර්"
+  },
+  "appearance.top-bar.hide": {
+    "label": "සඟවන්න"
+  },
+  "appearance.top-bar.show": {
+    "label": "පෙන්වන්න"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "අපාරදෘශ්‍ය"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "වීදුරුමය"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "පාරදෘශ්‍ය"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "ඉහළ"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "පහළ"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "වම"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "දකුණ"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "හිඩැස් සක්‍රිය"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "හිඩැස් අක්‍රිය"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "තියුණු"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "වටකුරු"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "අපාරදෘශ්‍ය"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "පාරදෘශ්‍ය"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "වීදුරුමය"
+  },
+  "appearance.dock.background.auto": {
+    "label": "ස්වයංක්‍රීය"
+  },
+  "appearance.dock.background.clear": {
+    "label": "පැහැදිලි"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "වීදුරුමය"
+  },
+  "appearance.dock.position.top": {
+    "label": "ඉහළ"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "පහළ"
+  },
+  "appearance.dock.position.left": {
+    "label": "වම"
+  },
+  "appearance.dock.position.right": {
+    "label": "දකුණ"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "පෙන්වන්න"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "යෙදුමේදී සඟවන්න"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "සඟවන්න"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "අක්‍රිය කරන්න"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "තැටිය"
+  },
+  "setup.keyboard.inputs": {
+    "label": "පිරිසැලසුම්"
+  },
+  "setup.plugin.enable": {
+    "label": "සක්‍රිය කරන්න"
+  },
+  "setup.plugin.disable": {
+    "label": "අක්‍රිය කරන්න"
+  },
+  "setup.plugin.add": {
+    "label": "එක් කරන්න"
+  },
+  "setup.plugin.clone": {
+    "label": "ක්ලෝන් කරන්න"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

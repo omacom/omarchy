@@ -90,19 +90,23 @@
     "label": "Písmo"
   },
   "appearance.font.install": {
-    "label": "Instalovat"
+    "label": "Instalovat",
+    "title": "Instalovat písmo"
   },
   "appearance.top-bar": {
     "label": "Panel"
   },
   "appearance.top-bar.position": {
-    "title": "Poloha panelu"
+    "title": "Poloha panelu",
+    "label": "Poloha"
   },
   "appearance.top-bar.background": {
-    "title": "Pozadí panelu"
+    "title": "Pozadí panelu",
+    "label": "Pozadí"
   },
   "appearance.top-bar.indicators": {
-    "title": "Ukazatele panelu"
+    "title": "Ukazatele panelu",
+    "label": "Ukazatele"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Hodiny"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Rohy oken"
+    "title": "Rohy oken",
+    "label": "Rohy"
   },
   "appearance.windows.corners.theme": {
     "label": "Motiv"
   },
   "appearance.windows.transparency": {
-    "title": "Průhlednost oken"
+    "title": "Průhlednost oken",
+    "label": "Průhlednost"
   },
   "appearance.branding.screensaver": {
     "label": "Spořič obrazovky"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Poloha Docku"
+    "title": "Poloha Docku",
+    "label": "Poloha"
   },
   "appearance.workspace-layout": {
     "label": "Rozložení plochy",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Viditelnost doku"
+    "title": "Viditelnost doku",
+    "label": "Viditelnost"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Pozadí doku"
+    "title": "Pozadí doku",
+    "label": "Pozadí"
   },
   "system.tiny": {
     "label": "Restart do Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Vytvořit SSH klíč tohoto počítače a přidat ho na GitHub"
+    "description": "Vytvořit SSH klíč tohoto počítače a přidat ho na GitHub",
+    "label": "Zveřejnit klíč na GitHubu"
   },
   "setup.security.ssh.revoke": {
-    "description": "Smazat z GitHubu SSH klíč tohoto nebo ztraceného počítače"
+    "description": "Smazat z GitHubu SSH klíč tohoto nebo ztraceného počítače",
+    "label": "Smazat klíč z GitHubu"
   },
   "setup.security.ssh.sync": {
-    "description": "Umožnit zde přihlášení klíčům SSH z GitHubu a odebrat ty tam odstraněné"
+    "description": "Umožnit zde přihlášení klíčům SSH z GitHubu a odebrat ty tam odstraněné",
+    "label": "Synchronizovat klíče z GitHubu"
   },
   "setup.security.ssh.sshd": {
-    "description": "Umožnit ostatním počítačům přihlášení k tomuto počítači přes SSH autorizovaným klíčem"
+    "description": "Umožnit ostatním počítačům přihlášení k tomuto počítači přes SSH autorizovaným klíčem",
+    "label": "Povolit přihlášení"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Vypnout server SSH a zavřít jeho port"
+    "description": "Vypnout server SSH a zavřít jeho port",
+    "label": "Zakázat přihlášení"
   },
   "setup.security.ssh.switch": {
-    "description": "Nahradit agenta SSH gcr agentem TPM, který uchovává klíč tohoto počítače"
+    "description": "Nahradit agenta SSH gcr agentem TPM, který uchovává klíč tohoto počítače",
+    "label": "Přepnout na TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Zastavit agenta SSH gcr, aby SSH používalo vámi nastaveného agenta"
+    "description": "Zastavit agenta SSH gcr, aby SSH používalo vámi nastaveného agenta",
+    "label": "Vypnout agenta gcr"
   },
   "appearance.voice-effect": {
     "label": "Efekt Omavoice"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Kurzory"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Průhledné"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Skleněné"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Auto"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Čiré"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Skleněné"
+  },
+  "appearance.dock.position.top": {
+    "label": "Nahoře"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Dole"
+  },
+  "appearance.dock.position.left": {
+    "label": "Vlevo"
+  },
+  "appearance.dock.position.right": {
+    "label": "Vpravo"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Zobrazit"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Skrýt při aplikaci"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Skrýt"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Vypnout"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Rozložení"
+  },
+  "setup.plugin.enable": {
+    "label": "Povolit"
+  },
+  "setup.plugin.disable": {
+    "label": "Zakázat"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Skrýt"
+  },
+  "appearance.top-bar.show": {
+    "label": "Zobrazit"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Neprůhledné"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Skleněné"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Průhledné"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Nahoře"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Dole"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Vlevo"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Vpravo"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Mezery zapnuté"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Mezery vypnuté"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Ostré"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Zaoblené"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Neprůhledné"
+  },
+  "setup.plugin.add": {
+    "label": "Přidat"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonovat"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

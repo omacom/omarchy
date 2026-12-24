@@ -90,19 +90,23 @@
     "label": "Фонт"
   },
   "appearance.font.install": {
-    "label": "Инсталирај"
+    "label": "Инсталирај",
+    "title": "Инсталирај фонт"
   },
   "appearance.top-bar": {
     "label": "Трака менија"
   },
   "appearance.top-bar.position": {
-    "title": "Положај траке"
+    "title": "Положај траке",
+    "label": "Положај"
   },
   "appearance.top-bar.background": {
-    "title": "Позадина траке"
+    "title": "Позадина траке",
+    "label": "Позадина"
   },
   "appearance.top-bar.indicators": {
-    "title": "Индикатори траке"
+    "title": "Индикатори траке",
+    "label": "Индикатори"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Сат"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Углови прозора"
+    "title": "Углови прозора",
+    "label": "Углови"
   },
   "appearance.windows.corners.theme": {
     "label": "Тема"
   },
   "appearance.windows.transparency": {
-    "title": "Непрозирност прозора"
+    "title": "Непрозирност прозора",
+    "label": "Непрозирност"
   },
   "appearance.branding.screensaver": {
     "label": "Чувар екрана"
@@ -186,7 +192,8 @@
     "label": "Док"
   },
   "appearance.dock.position": {
-    "title": "Положај Dock-а"
+    "title": "Положај Dock-а",
+    "label": "Положај"
   },
   "appearance.workspace-layout": {
     "label": "Распоред радног простора",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Видљивост дока"
+    "title": "Видљивост дока",
+    "label": "Видљивост"
   },
   "update.config.dock": {
     "label": "Док"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Позадина дока"
+    "title": "Позадина дока",
+    "label": "Позадина"
   },
   "system.tiny": {
     "label": "Поново покрени у Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Направи SSH кључ овог рачунара и додај га на GitHub"
+    "description": "Направи SSH кључ овог рачунара и додај га на GitHub",
+    "label": "Објави кључ на GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Избриши са GitHub SSH кључ овог или изгубљеног рачунара"
+    "description": "Избриши са GitHub SSH кључ овог или изгубљеног рачунара",
+    "label": "Опозиви кључ на GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Дозволи пријаву овде SSH кључевима са GitHub и уклони оне обрисане тамо"
+    "description": "Дозволи пријаву овде SSH кључевима са GitHub и уклони оне обрисане тамо",
+    "label": "Синхронизуј кључеве са GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Дозволи другим рачунарима пријаву на овај преко SSH уз овлашћени кључ"
+    "description": "Дозволи другим рачунарима пријаву на овај преко SSH уз овлашћени кључ",
+    "label": "Дозволи пријаве"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Искључи SSH сервер и затвори његов порт"
+    "description": "Искључи SSH сервер и затвори његов порт",
+    "label": "Заустави пријаве"
   },
   "setup.security.ssh.switch": {
-    "description": "Замени gcr SSH агент TPM агентом који чува кључ овог рачунара"
+    "description": "Замени gcr SSH агент TPM агентом који чува кључ овог рачунара",
+    "label": "Пребаци на TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Заустави gcr SSH агент, да SSH користи онај који сам подесиш"
+    "description": "Заустави gcr SSH агент, да SSH користи онај који сам подесиш",
+    "label": "Искључи gcr агент"
   },
   "appearance.voice-effect": {
     "label": "Omavoice ефекат"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Курзори"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Сакриј"
+  },
+  "appearance.top-bar.show": {
+    "label": "Прикажи"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Непрозирна"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Стаклена"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Провидна"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Горе"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Доле"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Лево"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Десно"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Размаци укључени"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Размаци искључени"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Оштри"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Заобљени"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Непрозирно"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Провидно"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Стакласто"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Аутоматски"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Прозирно"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Стакласто"
+  },
+  "appearance.dock.position.top": {
+    "label": "Горе"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Доле"
+  },
+  "appearance.dock.position.left": {
+    "label": "Лево"
+  },
+  "appearance.dock.position.right": {
+    "label": "Десно"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Прикажи"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Сакриј уз апликацију"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Сакриј"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Онемогући"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Диск"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Распореди"
+  },
+  "setup.plugin.enable": {
+    "label": "Омогући"
+  },
+  "setup.plugin.disable": {
+    "label": "Онемогући"
+  },
+  "setup.plugin.add": {
+    "label": "Додај"
+  },
+  "setup.plugin.clone": {
+    "label": "Клонирај"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

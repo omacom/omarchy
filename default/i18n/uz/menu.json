@@ -90,19 +90,23 @@
     "label": "Shrift"
   },
   "appearance.font.install": {
-    "label": "Oʻrnatish"
+    "label": "Oʻrnatish",
+    "title": "Font oʻrnatish"
   },
   "appearance.top-bar": {
     "label": "Menyu paneli"
   },
   "appearance.top-bar.position": {
-    "title": "Panel joyi"
+    "title": "Panel joyi",
+    "label": "Joylashuv"
   },
   "appearance.top-bar.background": {
-    "title": "Panel foni"
+    "title": "Panel foni",
+    "label": "Fon"
   },
   "appearance.top-bar.indicators": {
-    "title": "Panel koʻrsatkichlari"
+    "title": "Panel koʻrsatkichlari",
+    "label": "Koʻrsatkichlar"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Soat"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Oyna burchaklari"
+    "title": "Oyna burchaklari",
+    "label": "Burchaklar"
   },
   "appearance.windows.corners.theme": {
     "label": "Mavzu"
   },
   "appearance.windows.transparency": {
-    "title": "Oyna shaffofligi"
+    "title": "Oyna shaffofligi",
+    "label": "Shaffoflik"
   },
   "appearance.branding.screensaver": {
     "label": "Ekran saqlagich"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Dock joyi"
+    "title": "Dock joyi",
+    "label": "Joylashuv"
   },
   "appearance.workspace-layout": {
     "label": "Ish maydoni tartibi",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock koʻrinishi"
+    "title": "Dock koʻrinishi",
+    "label": "Koʻrinish"
   },
   "update.config.dock": {
     "label": "Dok"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock foni"
+    "title": "Dock foni",
+    "label": "Fon"
   },
   "system.tiny": {
     "label": "Tiny rejimiga qayta yuklash",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Ushbu kompyuterning SSH kalitini yarating va uni GitHub-ga qo‘shing"
+    "description": "Ushbu kompyuterning SSH kalitini yarating va uni GitHub-ga qo‘shing",
+    "label": "GitHub-ga kalit qo‘shish"
   },
   "setup.security.ssh.revoke": {
-    "description": "Ushbu yoki yo‘qolgan kompyuterning SSH kalitini GitHub-dan o‘chiring"
+    "description": "Ushbu yoki yo‘qolgan kompyuterning SSH kalitini GitHub-dan o‘chiring",
+    "label": "GitHub-dagi kalitni o‘chirish"
   },
   "setup.security.ssh.sync": {
-    "description": "GitHub-dagi SSH kalitlariga bu kompyuterga kirishga ruxsat bering va u yerda o‘chirilganlarini olib tashlang"
+    "description": "GitHub-dagi SSH kalitlariga bu kompyuterga kirishga ruxsat bering va u yerda o‘chirilganlarini olib tashlang",
+    "label": "GitHub-dan kalitlarni sinxronlash"
   },
   "setup.security.ssh.sshd": {
-    "description": "Boshqa kompyuterlar ruxsat etilgan kalit bilan SSH orqali bu kompyuterga kira olsin"
+    "description": "Boshqa kompyuterlar ruxsat etilgan kalit bilan SSH orqali bu kompyuterga kira olsin",
+    "label": "Kirishga ruxsat berish"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "SSH serverini o‘chiring va uning portini yoping"
+    "description": "SSH serverini o‘chiring va uning portini yoping",
+    "label": "Kirishlarni to‘xtatish"
   },
   "setup.security.ssh.switch": {
-    "description": "gcr SSH agentini ushbu kompyuterning kalitini saqlovchi TPM agenti bilan almashtiring"
+    "description": "gcr SSH agentini ushbu kompyuterning kalitini saqlovchi TPM agenti bilan almashtiring",
+    "label": "TPM-ga o‘tish"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "gcr SSH agentini to‘xtating, shunda SSH o‘zingiz sozlagan agentdan foydalanadi"
+    "description": "gcr SSH agentini to‘xtating, shunda SSH o‘zingiz sozlagan agentdan foydalanadi",
+    "label": "gcr agentini o‘chirish"
   },
   "appearance.voice-effect": {
     "label": "Omavoice effekti"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Kursorlar"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Shaffof"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Shishasimon"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Avto"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Tiniq"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Shishasimon"
+  },
+  "appearance.dock.position.top": {
+    "label": "Yuqori"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Pastki"
+  },
+  "appearance.dock.position.left": {
+    "label": "Chap"
+  },
+  "appearance.dock.position.right": {
+    "label": "Oʻng"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Koʻrsat"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ilovada yashir"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Yashir"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Oʻchir"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Tartiblar"
+  },
+  "setup.plugin.enable": {
+    "label": "Yoqish"
+  },
+  "setup.plugin.disable": {
+    "label": "Oʻchirish"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Yashirish"
+  },
+  "appearance.top-bar.show": {
+    "label": "Koʻrsatish"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Noshaffof"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Shishasimon"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Shaffof"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Yuqori"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Pastki"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Chap"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Oʻng"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Oraliqlar yoqilgan"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Oraliqlar oʻchirilgan"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Oʻtkir"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Yumaloq"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Noshaffof"
+  },
+  "setup.plugin.add": {
+    "label": "Qo‘shish"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonlash"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

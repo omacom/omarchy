@@ -90,19 +90,23 @@
     "label": "Šriftas"
   },
   "appearance.font.install": {
-    "label": "Įdiegti"
+    "label": "Įdiegti",
+    "title": "Įdiegti šriftą"
   },
   "appearance.top-bar": {
     "label": "Meniu juosta"
   },
   "appearance.top-bar.position": {
-    "title": "Juostos padėtis"
+    "title": "Juostos padėtis",
+    "label": "Padėtis"
   },
   "appearance.top-bar.background": {
-    "title": "Juostos fonas"
+    "title": "Juostos fonas",
+    "label": "Fonas"
   },
   "appearance.top-bar.indicators": {
-    "title": "Juostos indikatoriai"
+    "title": "Juostos indikatoriai",
+    "label": "Indikatoriai"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Laikrodis"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Langų kampai"
+    "title": "Langų kampai",
+    "label": "Kampai"
   },
   "appearance.windows.corners.theme": {
     "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "title": "Langų nepermatomumas"
+    "title": "Langų nepermatomumas",
+    "label": "Nepermatomumas"
   },
   "appearance.branding.screensaver": {
     "label": "Ekrano užsklanda"
@@ -186,7 +192,8 @@
     "label": "Dokas"
   },
   "appearance.dock.position": {
-    "title": "Dock padėtis"
+    "title": "Dock padėtis",
+    "label": "Padėtis"
   },
   "appearance.workspace-layout": {
     "label": "Darbo srities išdėstymas",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock matomumas"
+    "title": "Dock matomumas",
+    "label": "Matomumas"
   },
   "update.config.dock": {
     "label": "Dokas"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock fonas"
+    "title": "Dock fonas",
+    "label": "Fonas"
   },
   "system.tiny": {
     "label": "Perkrauti į Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Sukurkite šio kompiuterio SSH raktą ir pridėkite jį į GitHub"
+    "description": "Sukurkite šio kompiuterio SSH raktą ir pridėkite jį į GitHub",
+    "label": "Paskelbti raktą į GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Ištrinkite šio arba prarasto kompiuterio SSH raktą iš GitHub"
+    "description": "Ištrinkite šio arba prarasto kompiuterio SSH raktą iš GitHub",
+    "label": "Atšaukti raktą GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Leiskite GitHub esantiems SSH raktams prisijungti čia ir pašalinkite ten pašalintus"
+    "description": "Leiskite GitHub esantiems SSH raktams prisijungti čia ir pašalinkite ten pašalintus",
+    "label": "Sinchronizuoti raktus iš GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Leiskite kitiems kompiuteriams prisijungti prie šio per SSH su įgaliotu raktu"
+    "description": "Leiskite kitiems kompiuteriams prisijungti prie šio per SSH su įgaliotu raktu",
+    "label": "Leisti prisijungimus"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Išjunkite SSH serverį ir uždarykite jo prievadą"
+    "description": "Išjunkite SSH serverį ir uždarykite jo prievadą",
+    "label": "Sustabdyti prisijungimus"
   },
   "setup.security.ssh.switch": {
-    "description": "Pakeiskite gcr SSH agentą TPM agentu, kuriame yra šio kompiuterio raktas"
+    "description": "Pakeiskite gcr SSH agentą TPM agentu, kuriame yra šio kompiuterio raktas",
+    "label": "Perjungti į TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Sustabdykite gcr SSH agentą, kad SSH naudotų jūsų pačių nustatytą agentą"
+    "description": "Sustabdykite gcr SSH agentą, kad SSH naudotų jūsų pačių nustatytą agentą",
+    "label": "Išjungti gcr agentą"
   },
   "appearance.voice-effect": {
     "label": "Omavoice efektas"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Žymekliai"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Permatomas"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Stiklinis"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatinis"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Skaidrus"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Stiklinis"
+  },
+  "appearance.dock.position.top": {
+    "label": "Viršus"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Apačia"
+  },
+  "appearance.dock.position.left": {
+    "label": "Kairė"
+  },
+  "appearance.dock.position.right": {
+    "label": "Dešinė"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Rodyti"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Slėpti programoje"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Slėpti"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Išjungti"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Diskas"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Išdėstymai"
+  },
+  "setup.plugin.enable": {
+    "label": "Įjungti"
+  },
+  "setup.plugin.disable": {
+    "label": "Išjungti"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Slėpti"
+  },
+  "appearance.top-bar.show": {
+    "label": "Rodyti"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Nepermatomas"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Stiklinis"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Permatomas"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Viršuje"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Apačioje"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Kairėje"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Dešinėje"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Tarpai įjungti"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Tarpai išjungti"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Aštrūs"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Užapvalinti"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Nepermatomas"
+  },
+  "setup.plugin.add": {
+    "label": "Pridėti"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonuoti"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

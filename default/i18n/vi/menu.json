@@ -90,19 +90,23 @@
     "label": "Phông chữ"
   },
   "appearance.font.install": {
-    "label": "Cài đặt"
+    "label": "Cài đặt",
+    "title": "Cài phông chữ"
   },
   "appearance.top-bar": {
     "label": "Thanh menu"
   },
   "appearance.top-bar.position": {
-    "title": "Vị trí thanh"
+    "title": "Vị trí thanh",
+    "label": "Vị trí"
   },
   "appearance.top-bar.background": {
-    "title": "Nền thanh"
+    "title": "Nền thanh",
+    "label": "Nền"
   },
   "appearance.top-bar.indicators": {
-    "title": "Chỉ báo thanh"
+    "title": "Chỉ báo thanh",
+    "label": "Chỉ báo"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Đồng hồ"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Góc cửa sổ"
+    "title": "Góc cửa sổ",
+    "label": "Góc"
   },
   "appearance.windows.corners.theme": {
     "label": "Chủ đề"
   },
   "appearance.windows.transparency": {
-    "title": "Độ mờ cửa sổ"
+    "title": "Độ mờ cửa sổ",
+    "label": "Độ mờ"
   },
   "appearance.branding.screensaver": {
     "label": "Bảo vệ màn hình"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Vị trí Dock"
+    "title": "Vị trí Dock",
+    "label": "Vị trí"
   },
   "appearance.workspace-layout": {
     "label": "Bố cục không gian làm việc",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Hiển thị Dock"
+    "title": "Hiển thị Dock",
+    "label": "Hiển thị"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Nền Dock"
+    "title": "Nền Dock",
+    "label": "Nền"
   },
   "system.tiny": {
     "label": "Khởi động lại vào Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Tạo khóa SSH của máy này và thêm vào GitHub"
+    "description": "Tạo khóa SSH của máy này và thêm vào GitHub",
+    "label": "Đăng khóa lên GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Xóa khóa SSH của máy này hoặc của máy đã mất khỏi GitHub"
+    "description": "Xóa khóa SSH của máy này hoặc của máy đã mất khỏi GitHub",
+    "label": "Thu hồi khóa trên GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Cho phép các khóa SSH trên GitHub đăng nhập vào máy này và loại bỏ những khóa đã bị xóa ở đó"
+    "description": "Cho phép các khóa SSH trên GitHub đăng nhập vào máy này và loại bỏ những khóa đã bị xóa ở đó",
+    "label": "Đồng bộ khóa từ GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Cho phép máy khác đăng nhập vào máy này qua SSH bằng khóa đã được ủy quyền"
+    "description": "Cho phép máy khác đăng nhập vào máy này qua SSH bằng khóa đã được ủy quyền",
+    "label": "Cho phép đăng nhập"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Tắt máy chủ SSH và đóng cổng của nó"
+    "description": "Tắt máy chủ SSH và đóng cổng của nó",
+    "label": "Dừng đăng nhập"
   },
   "setup.security.ssh.switch": {
-    "description": "Thay agent SSH của gcr bằng agent TPM giữ khóa của máy này"
+    "description": "Thay agent SSH của gcr bằng agent TPM giữ khóa của máy này",
+    "label": "Chuyển sang TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Dừng agent SSH của gcr để SSH dùng agent bạn tự thiết lập"
+    "description": "Dừng agent SSH của gcr để SSH dùng agent bạn tự thiết lập",
+    "label": "Tắt agent gcr"
   },
   "appearance.voice-effect": {
     "label": "Hiệu ứng Omavoice"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Con trỏ"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Ẩn"
+  },
+  "appearance.top-bar.show": {
+    "label": "Hiện"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Đục"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Kính mờ"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Trong suốt"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Trên"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Dưới"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Trái"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Phải"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Bật khoảng hở"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Tắt khoảng hở"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Vuông"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Bo tròn"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Đục"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Trong suốt"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Kính mờ"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Tự động"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Trong suốt"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Kính mờ"
+  },
+  "appearance.dock.position.top": {
+    "label": "Trên"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Dưới"
+  },
+  "appearance.dock.position.left": {
+    "label": "Trái"
+  },
+  "appearance.dock.position.right": {
+    "label": "Phải"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Hiện"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ẩn khi có ứng dụng"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ẩn"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Tắt"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Ổ đĩa"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Bố cục"
+  },
+  "setup.plugin.enable": {
+    "label": "Bật"
+  },
+  "setup.plugin.disable": {
+    "label": "Tắt"
+  },
+  "setup.plugin.add": {
+    "label": "Thêm"
+  },
+  "setup.plugin.clone": {
+    "label": "Nhân bản"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

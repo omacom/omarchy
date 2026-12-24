@@ -1,14 +1,14 @@
-# Klávesnice, myš, trackpad
+# Klávesnice, myš a trackpad
 
-Rozložení klávesnice a vstupní jazyky si vyberete z nabídky Omarchy (`Super + Space`) v části _Setup > Keyboard_. Vše jemnější, jako je rychlost opakování kláves, citlivost ukazatele, přirozené posouvání a gesta trackpadu, se nastavuje v části _Setup > Input_, která otevře vaše nastavení vstupu ve vašem editoru. Cokoli tam nastavíte, nahradí výchozí nastavení Omarchy.
+Rozvržení klávesnice a vstupní jazyky vybíráte v menu Omarchy (`Super + Space`) pod _Setup > Keyboard_. Vše jemnější, jako je rychlost opakování kláves, citlivost ukazatele, přirozené posouvání a gesta trackpadu, se nastavuje pod _Setup > Input_, kde se vaše nastavení vstupu otevře v editoru. Cokoli tam nastavíte, nahradí výchozí nastavení Omarchy.
 
-## Rozložení klávesnice
+## Rozvržení klávesnice
 
-Rozložení, se kterými píšete, například anglické a francouzské, si vyberete v části _Setup > Keyboard > Keyboard Inputs_. Nabídka je stejná jako ta, kterou nabídl instalátor. Pokud jich máte víc než jedno, stisknutím `Super + I` mezi nimi přepínáte vpřed a `Super + Shift + I` zpět, nebo použijte indikátor klávesnice, který se zobrazí vpravo na horní liště.
+Rozvržení, se kterými píšete, například English a French, si vyberte pod _Setup > Keyboard > Layouts_. Nabídka je stejná jako ta, kterou nabízel instalátor. Pokud jich máte víc než jedno, stisknutím `Super + I` mezi nimi přepínáte vpřed a `Super + Shift + I` zpět, nebo použijte indikátor klávesnice, který se zobrazí vpravo na horní liště.
 
 ## Ladění klávesnice, myši a trackpadu
 
-Hyprland vám umožňuje nakonfigurovat všechny vaše vstupy do velkých podrobností. Opakování kláves můžete nastavit nadzvukově rychlé nebo na trackpadu používat přirozené posouvání. Tady je příklad toho, co vložit do _Setup > Input_:
+Hyprland vám umožní nakonfigurovat všechny vstupy do velkých podrobností. Opakování kláves můžete zrychlit na nadzvukovou rychlost nebo trackpadu nastavit přirozené posouvání. Tady je příklad toho, co vložit do _Setup > Input_:
 
 ```lua
 hl.config({
@@ -41,11 +41,11 @@ hl.config({
 o.window("(Alacritty|kitty|foot)", { scroll_touchpad = 1.5 })
 ```
 
-Můžete [zobrazit všechny možnosti vstupu](https://wiki.hypr.land/Configuring/Basics/Variables/#input) na wiki Hyprlandu.
+Všechny možnosti vstupu si můžete [zobrazit](https://wiki.hypr.land/Configuring/Basics/Variables/#input) na wiki Hyprland.
 
 ### Klávesa compose
 
-CapsLock funguje jako běžný Caps Lock a `Shift + CapsLock` je klávesa compose, klávesa, která spouští [rychlé emoji](10-hotkeys.md#quick-emojis) a [další doplňování](10-hotkeys.md#quick-completions). Pokud chcete mít klávesu compose raději jinde, nahraďte `omarchy:shift_caps_compose` v `kb_options`. Tímto se například klávesa compose přesune na Right Alt:
+CapsLock funguje jako běžný Caps Lock a `Shift + CapsLock` je klávesa compose, tedy klávesa, která spouští [rychlé emoji](10-hotkeys.md#quick-emojis) a [další doplňování](10-hotkeys.md#quick-completions). Pokud chcete mít klávesu compose jinde, nahraďte v `kb_options` hodnotu `omarchy:shift_caps_compose`. Tímto se například klávesa compose přesune na Right Alt:
 
 ```lua
 hl.config({
@@ -57,7 +57,7 @@ hl.config({
 
 ### Použití Alt jako Super
 
-Na některých klávesnicích není pohodlné používat klávesu Windows nebo Cmd jako Super. Můžete ji prohodit s Alt pomocí této změny:
+Na některých klávesnicích není pohodlné používat klávesu Windows nebo Cmd jako Super. Pomocí této změny si ji můžete prohodit s Alt:
 
 ```lua
 hl.config({
@@ -69,9 +69,9 @@ hl.config({
 
 ### Funkční klávesy
 
-Horní řada klávesnice notebooku ve výchozím nastavení odesílá multimediální klávesy (hlasitost, jas a tak dále) a podržením `Fn` získáte F1-F12. `Fn + Esc` to uzamkne opačně, dokud to znovu nestisknete.
+Horní řada klávesnice notebooku ve výchozím nastavení odesílá multimediální klávesy (hlasitost, jas a tak dále) a podržením `Fn` získáte F1-F12. `Fn + Esc` to uzamkne opačným způsobem, dokud to znovu nestisknete.
 
-Většina klávesnic si toto uzamčení pamatuje sama. Notebooky ASUS a klávesnice ve stylu Apple to nechávají na Linuxu, který je při každém spuštění nastaví na multimediální klávesy. Pokud chcete, aby místo toho startovaly na F1-F12, spusťte `omarchy device keyboard toprow fnkeys` (a `omarchy device keyboard toprow mediakeys` pro návrat zpět). Na některých noteboocích se to projeví až po restartu. Počítače Apple Silicon Mac si zachovávají vlastní nastavení.
+Většina klávesnic si toto uzamknutí pamatuje sama. Notebooky ASUS a klávesnice ve stylu Apple to nechávají na Linuxu, který je při každém spuštění nastaví na multimediální klávesy. Pokud mají místo toho začínat na F1-F12, spusťte `omarchy device keyboard toprow fnkeys` (a `omarchy device keyboard toprow mediakeys` pro návrat zpět). Na některých noteboocích se to projeví až po restartu. Macy s Apple Silicon si ponechávají vlastní nastavení.
 
 ## Gesta trackpadu
 
@@ -81,20 +81,20 @@ Přejetím po trackpadu se pohybujete po ploše:
 | --- | --- |
 | Tři prsty doleva / doprava | Předchozí / další pracovní plocha, včetně prázdných |
 | Tři prsty nahoru | Přepnout konzoli AI |
-| Tři prsty dolů | Otevřít nabídku Omarchy |
+| Tři prsty dolů | Otevřít menu Omarchy |
 | Čtyři prsty doleva / doprava | Přesunout aktivní okno na předchozí / další pracovní plochu |
 | Čtyři prsty dolů | Přepnout režim celé obrazovky |
 
-Chcete-li některé gesto změnit, nejprve ho zrušte v části _Setup > Input_, než přidáte vlastní [gesto touchpadu](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), protože Hyprland nepřijme dvě gesta pro stejné prsty a stejný směr:
+Pokud chcete některé gesto změnit, nejprve ho zrušte pod _Setup > Input_ a teprve potom přidejte vlastní [gesto trackpadu](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), protože Hyprland nepřijme dvě gesta pro stejné prsty a stejný směr:
 
 ```lua
 hl.gesture({ fingers = 3, direction = "up", action = "unset" })
 hl.gesture({ fingers = 3, direction = "up", action = "fullscreen" })
 ```
 
-Chcete-li vypnout všechna gesta Omarchy, nastavte `omarchy_default_gestures = false` poblíž začátku souboru `~/.config/hypr/hyprland.lua`, ještě před načtením výchozího nastavení Omarchy.
+Pokud chcete všechna gesta Omarchy vypnout, nastavte `omarchy_default_gestures = false` poblíž začátku souboru `~/.config/hypr/hyprland.lua`, ještě předtím, než se načte výchozí nastavení Omarchy.
 
-Na noteboocích Dell XPS s haptickým touchpadem můžete také nastavit sílu kliknutí na nízkou, střední nebo vysokou v části _Trigger > Hardware > Touchpad Haptics_.
+Na noteboocích Dell XPS s haptickým touchpadem můžete také nastavit sílu kliknutí na nízkou, střední nebo vysokou pod _Trigger > Hardware > Touchpad Haptics_.
 
 ## Psaní v čínštině, japonštině a korejštině
 
@@ -102,49 +102,49 @@ Tyto jazyky se píšou přes vstupní metodu: na běžné klávesnici píšete z
 
 ### Nastavení
 
-Při instalaci vyberte japonštinu, korejštinu, čínštinu (zjednodušenou, Pinyin), Tchaj-wan (Zhuyin) nebo Hongkong (Cangjie), když se instalátor zeptá na vaši klávesnici. Omarchy automaticky nakonfiguruje klávesnici a odpovídající vstupní metodu, a to i během offline nastavení při prvním spuštění.
+Při instalaci vyberte Japanese, Korean, Chinese (Simplified, Pinyin), Taiwan (Zhuyin) nebo Hong Kong (Cangjie), když se instalátor zeptá na vaši klávesnici. Omarchy klávesnici a odpovídající vstupní metodu nakonfiguruje automaticky, včetně offline nastavení při prvním spuštění.
 
 | Volba v instalátoru | Vstupní metoda |
 | --- | --- |
-| Japonština | Mozc |
-| Japonština (americká klávesnice) | Mozc s rozložením americké klávesnice |
-| Korejština | Standardní Hangul se dvěma sadami |
-| Čínština (zjednodušená, Pinyin) | Pinyin |
-| Tchaj-wan (Zhuyin) | Chewing ve svém standardním uspořádání Zhuyin |
-| Hongkong (Cangjie) | Cangjie s hongkongskými formami znaků |
+| Japanese | Mozc |
+| Japanese (US keyboard) | Mozc s rozvržením klávesnice US |
+| Korean | Standardní dvousadový Hangul |
+| Chinese (Simplified, Pinyin) | Pinyin |
+| Taiwan (Zhuyin) | Chewing ve standardním uspořádání Zhuyin |
+| Hong Kong (Cangjie) | Cangjie s hongkongskými tvary znaků |
 
-Po instalaci můžete vstupní metody přidávat nebo odebírat v části _Setup > Keyboard > Input Methods_. Stejně jako _Keyboard Inputs_ se výběr otevře uvnitř nabídky Omarchy s vašimi aktuálními volbami zaškrtnutými. Kliknutím nebo stisknutím `Enter` volbu přepnete a každá změna se projeví okamžitě. Zrušením výběru vstupní metody ji odeberete z cyklu, aniž byste ji odinstalovali, a rozložení klávesnice zůstane k dispozici.
+Po instalaci přidáte nebo odeberete vstupní metody pod _Setup > Keyboard > Input Methods_. Stejně jako u _Layouts_ se výběr otevře uvnitř menu Omarchy a vaše aktuální volby budou zaškrtnuté. Kliknutím nebo stisknutím `Enter` volbu přepnete a každá změna se projeví okamžitě. Zrušením výběru vstupní metody ji odeberete z cyklu, aniž byste ji odinstalovali, a rozvržení klávesnice zůstane k dispozici.
 
-Výběr vstupního jazyka nezmění jazyk plochy. Naopak výběr japonštiny, korejštiny nebo čínštiny v části _Setup > Region > Language_ přidá její vstupní metodu, pokud ještě žádnou nemáte.
+Výběr vstupního jazyka nemění jazyk plochy. Naopak volba japonštiny, korejštiny nebo čínštiny pod _Setup > Region > Language_ přidá příslušnou vstupní metodu, pokud ještě žádnou nemáte.
 
 ### Přepínání během psaní
 
-Psaní začíná v latinském režimu.
+Psaní začíná v latinkovém režimu.
 
 | Klávesa | Co dělá |
 | --- | --- |
-| `Super + I` | Přepne na další vstupní metodu nebo rozložení klávesnice |
-| `Super + Shift + I` | Přepne zpět, takže se třemi nakonfigurovanými se můžete pohybovat mezi dvěma sousedními |
-| Samotné klepnutí na `Shift` | Vystoupí ze vstupní metody, jako je Pinyin, do latinských písmen a dalším klepnutím zase zpět, tak jak fungují Sogou, Microsoft Pinyin a macOS. `Shift` plus písmeno stále napíše velké písmeno. |
+| `Super + I` | Přepne na další vstupní metodu nebo rozvržení klávesnice |
+| `Super + Shift + I` | Přepne zpět, takže se třemi nakonfigurovanými můžete přecházet mezi dvěma sousedními |
+| Samotné ťuknutí na `Shift` | Vyskočí ze vstupní metody, jako je Pinyin, do latinky a dalším ťuknutím zase zpět, stejně jako fungují Sogou, Microsoft Pinyin a macOS. `Shift` plus písmeno stále píše velké písmeno. |
 | 全角/半角 (japonské klávesnice) | Přepíná japonský vstup |
 | 変換 / 無変換 (japonské klávesnice) | Zapíná / vypíná japonský vstup |
-| 한/영 (korejština) | Zapíná a vypíná Hangul |
-| 한자 (korejština) | Převádí na Hanja |
+| 한/영 (Korean) | Zapíná a vypíná Hangul |
+| 한자 (Korean) | Převádí na Hanja |
 
 U korejštiny fungují 한/영 a 한자 bez ohledu na to, zda má vaše klávesnice vyhrazené klávesy, nebo pro ně odesílá Right Alt a Right Ctrl, jak to dělá mnoho notebooků. Right Alt a Right Ctrl tam tedy nejsou obyčejné modifikátory a diktování se místo toho přepíná pomocí `Alt + Space`.
 
-Indikátor klávesnice se zobrazí vpravo na horní liště, jakmile máte více než jedno rozložení klávesnice nebo vstupní metodu. Kliknutím na něj přepnete vstupní jazyky; japonština zobrazuje あ pro hiraganu. Pokud máte také více rozložení klávesnice, kliknutím pravým tlačítkem na indikátor mezi nimi přepnete.
+Indikátor klávesnice se zobrazí vpravo na horní liště, jakmile máte víc než jedno rozvržení klávesnice nebo vstupní metodu. Kliknutím na něj přepnete vstupní jazyky; japonština zobrazuje あ pro hiraganu. Pokud máte také více rozvržení klávesnice, kliknutím pravým tlačítkem na indikátor mezi nimi přepínáte.
 
-Chcete-li si vybrat mezi japonskými variantami znaků, přepněte na japonštinu, napište slovo, například `nihongo`, a pak dvakrát stiskněte `Space`. Stisknutím `Enter` svou volbu potvrdíte.
+Pokud chcete vybrat mezi variantami japonských znaků, přepněte na japonštinu, napište slovo, například `nihongo`, a poté dvakrát stiskněte `Space`. Stisknutím `Enter` volbu potvrdíte.
 
 ### Dobré vědět
 
-- Klávesy Hangul, Zhuyin a Cangjie zůstávají na svých standardních pozicích, i když píšete latinská písmena s rozložením Dvorak, Colemak nebo AZERTY. Pokud vaše nezůstávají, protože jste Hangul nebo Chewing přidali na starší verzi Omarchy, zrušte jeho výběr a znovu ho vyberte v části _Setup > Keyboard > Input Methods_, aby se jeho klávesy přesunuly tam. Engine, se kterým už píšete, nechává Omarchy na pokoji.
+- Klávesy pro Hangul, Zhuyin a Cangjie zůstávají na svých standardních pozicích, i když píšete latinkou pomocí Dvorak, Colemak nebo AZERTY. Pokud vaše nezůstávají, protože jste Hangul nebo Chewing přidali ve starší verzi Omarchy, zrušte jeho výběr a znovu ho vyberte pod _Setup > Keyboard > Input Methods_, aby se jeho klávesy přesunuly tam. Omarchy nechá engine, se kterým už píšete, na pokoji.
 - `Ctrl + Space` zůstává k dispozici pro Tmux a Herdr a `Shift + CapsLock` zůstává klávesou compose.
-- `Super + I` funguje vedle jakýchkoli přepínacích kláves Fcitx, které už používáte, a vaše vlastní přepínací klávesy zůstanou zachovány. Klávesovou zkratku můžete přepsat v části _Setup > Keyboard > Keybindings_.
+- `Super + I` funguje vedle všech přepínacích kláves Fcitx, které už používáte, a vaše vlastní přepínací klávesy zůstanou zachovány. Klávesovou zkratku můžete přepsat pod _Setup > Keyboard > Keybindings_.
 - Quick, Boshiamy a Array jsou ve stejném balíčku jako Cangjie a zobrazují se ve výběru _Input Methods_.
-- Vstupní metody i klávesa compose běží na službě [Fcitx5](https://fcitx-im.org/), která už běží v každé relaci. Pro alternativní rozložení nebo klávesy enginů nainstalujte její nástroj pro nastavení pomocí `omarchy pkg add fcitx5-configtool` a spusťte ho z terminálu.
+- Vstupní metody i klávesa compose běží na službě [Fcitx5](https://fcitx-im.org/), která už běží v každé relaci. Pro alternativní rozvržení nebo klávesy enginu nainstalujte jeho nástroj pro nastavení pomocí `omarchy pkg add fcitx5-configtool` a spusťte ho z terminálu.
 
 ### Z terminálu
 
-`omarchy setup keyboard` a `omarchy setup input` otevřou stejné výběry jako nabídka. Chcete-li přidat jeden jazyk přímo, použijte `omarchy setup input mozc`, `hangul`, `pinyin`, `chewing` nebo `cangjie5`.
+`omarchy setup keyboard` a `omarchy setup input` otevřou stejné výběry jako menu. Pokud chcete přidat jeden jazyk přímo, použijte `omarchy setup input mozc`, `hangul`, `pinyin`, `chewing` nebo `cangjie5`.

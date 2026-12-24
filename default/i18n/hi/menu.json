@@ -90,19 +90,23 @@
     "label": "फ़ॉन्ट"
   },
   "appearance.font.install": {
-    "label": "इंस्टॉल करें"
+    "label": "इंस्टॉल करें",
+    "title": "फ़ॉन्ट इंस्टॉल करें"
   },
   "appearance.top-bar": {
     "label": "मेनू बार"
   },
   "appearance.top-bar.position": {
-    "title": "बार स्थिति"
+    "title": "बार स्थिति",
+    "label": "स्थिति"
   },
   "appearance.top-bar.background": {
-    "title": "बार पृष्ठभूमि"
+    "title": "बार पृष्ठभूमि",
+    "label": "पृष्ठभूमि"
   },
   "appearance.top-bar.indicators": {
-    "title": "बार संकेतक"
+    "title": "बार संकेतक",
+    "label": "संकेतक"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "घड़ी"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "विंडो कोने"
+    "title": "विंडो कोने",
+    "label": "कोने"
   },
   "appearance.windows.corners.theme": {
     "label": "थीम"
   },
   "appearance.windows.transparency": {
-    "title": "विंडो अपारदर्शिता"
+    "title": "विंडो अपारदर्शिता",
+    "label": "अपारदर्शिता"
   },
   "appearance.branding.screensaver": {
     "label": "स्क्रीनसेवर"
@@ -186,7 +192,8 @@
     "label": "डॉक"
   },
   "appearance.dock.position": {
-    "title": "डॉक स्थिति"
+    "title": "डॉक स्थिति",
+    "label": "स्थिति"
   },
   "appearance.workspace-layout": {
     "label": "वर्कस्पेस लेआउट",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock दृश्यता"
+    "title": "Dock दृश्यता",
+    "label": "दृश्यता"
   },
   "update.config.dock": {
     "label": "डॉक"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock पृष्ठभूमि"
+    "title": "Dock पृष्ठभूमि",
+    "label": "पृष्ठभूमि"
   },
   "system.tiny": {
     "label": "Tiny में रीबूट करें",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "इस कंप्यूटर की SSH कुंजी बनाएँ और GitHub में जोड़ें"
+    "description": "इस कंप्यूटर की SSH कुंजी बनाएँ और GitHub में जोड़ें",
+    "label": "GitHub पर कुंजी प्रकाशित करें"
   },
   "setup.security.ssh.revoke": {
-    "description": "इस या खोए हुए कंप्यूटर की SSH कुंजी GitHub से हटाएँ"
+    "description": "इस या खोए हुए कंप्यूटर की SSH कुंजी GitHub से हटाएँ",
+    "label": "GitHub पर कुंजी रद्द करें"
   },
   "setup.security.ssh.sync": {
-    "description": "GitHub की SSH कुंजियों को यहाँ लॉग इन करने दें, और वहाँ हटाई गई कुंजियाँ हटा दें"
+    "description": "GitHub की SSH कुंजियों को यहाँ लॉग इन करने दें, और वहाँ हटाई गई कुंजियाँ हटा दें",
+    "label": "GitHub से कुंजियाँ सिंक करें"
   },
   "setup.security.ssh.sshd": {
-    "description": "अन्य कंप्यूटरों को अधिकृत कुंजी से SSH द्वारा यहाँ लॉग इन करने दें"
+    "description": "अन्य कंप्यूटरों को अधिकृत कुंजी से SSH द्वारा यहाँ लॉग इन करने दें",
+    "label": "लॉगिन की अनुमति दें"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "SSH सर्वर बंद करें और उसका पोर्ट बंद करें"
+    "description": "SSH सर्वर बंद करें और उसका पोर्ट बंद करें",
+    "label": "लॉगिन बंद करें"
   },
   "setup.security.ssh.switch": {
-    "description": "gcr के SSH एजेंट को इस कंप्यूटर की कुंजी रखने वाले TPM एजेंट से बदलें"
+    "description": "gcr के SSH एजेंट को इस कंप्यूटर की कुंजी रखने वाले TPM एजेंट से बदलें",
+    "label": "TPM पर स्विच करें"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "gcr का SSH एजेंट बंद करें, ताकि SSH आपके अपने एजेंट का उपयोग करे"
+    "description": "gcr का SSH एजेंट बंद करें, ताकि SSH आपके अपने एजेंट का उपयोग करे",
+    "label": "gcr एजेंट बंद करें"
   },
   "appearance.voice-effect": {
     "label": "Omavoice प्रभाव"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "कर्सर"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "पारदर्शी"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "काँच जैसा"
+  },
+  "appearance.dock.background.auto": {
+    "label": "स्वतः"
+  },
+  "appearance.dock.background.clear": {
+    "label": "साफ़"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "काँच जैसा"
+  },
+  "appearance.dock.position.top": {
+    "label": "ऊपर"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "नीचे"
+  },
+  "appearance.dock.position.left": {
+    "label": "बाएँ"
+  },
+  "appearance.dock.position.right": {
+    "label": "दाएँ"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "दिखाएँ"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "ऐप पर छिपाएँ"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "छिपाएँ"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "अक्षम करें"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "डिस्क"
+  },
+  "setup.keyboard.inputs": {
+    "label": "लेआउट"
+  },
+  "setup.plugin.enable": {
+    "label": "सक्षम करें"
+  },
+  "setup.plugin.disable": {
+    "label": "अक्षम करें"
+  },
+  "appearance.top-bar.hide": {
+    "label": "छिपाएं"
+  },
+  "appearance.top-bar.show": {
+    "label": "दिखाएं"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "अपारदर्शी"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "काँच जैसा"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "पारदर्शी"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "ऊपर"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "नीचे"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "बाएँ"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "दाएँ"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "अंतर चालू"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "अंतर बंद"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "नुकीले"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "गोल"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "अपारदर्शी"
+  },
+  "setup.plugin.add": {
+    "label": "जोड़ें"
+  },
+  "setup.plugin.clone": {
+    "label": "क्लोन करें"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }
