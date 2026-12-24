@@ -183,11 +183,11 @@ dropin_dir="$scenario_dir/logind.conf.d"
 dropin="$dropin_dir/40-omarchy-lid-on-ac.conf"
 sed -e "s|^dropin_dir=.*|dropin_dir=$dropin_dir|" \
   -e "s|>/run/omarchy-lid-on-ac.lock|>$scenario_dir/lid-on-ac.lock|" \
-  -e "s|exec sudo -- /usr/bin/omarchy-system-lid-on-ac|exec sudo -- $policy|" \
+  -e "s|elevated=(/usr/bin/omarchy-system-lid-on-ac |elevated=($policy |" \
   -e 's/(( EUID == 0 ))/[[ ${TEST_LID_AS_ROOT:-0} == "1" ]]/' \
   -e 's|^  export PATH=/usr/bin$|  :|' \
   "$ROOT/bin/omarchy-system-lid-on-ac" >"$policy"
-if grep -Eq '/etc/systemd/logind\.conf\.d|/run/omarchy-lid-on-ac\.lock|PATH=|sudo -- /usr/bin/|/usr/bin/systemctl' "$policy"; then
+if grep -Eq '/etc/systemd/logind\.conf\.d|/run/omarchy-lid-on-ac\.lock|PATH=|/usr/bin/' "$policy"; then
   fail "the lid policy test redirects all system paths before executing"
 fi
 cat >"$mock_bin/sudo" <<'SH'
@@ -195,6 +195,17 @@ cat >"$mock_bin/sudo" <<'SH'
 [[ $1 == "--" && $2 == "$POLICY_COMMAND" && $# == 3 ]] || exit 2
 printf 'sudo %s\n' "$3" >>"$CALL_LOG"
 TEST_LID_AS_ROOT=1 exec "$2" "$3"
+SH
+cat >"$mock_bin/pkexec" <<'SH'
+#!/bin/bash
+[[ $1 == "$POLICY_COMMAND" && $# == 2 ]] || exit 2
+printf 'pkexec %s\n' "$2" >>"$CALL_LOG"
+(( ${PKEXEC_EXIT:-0} == 0 )) || exit "$PKEXEC_EXIT"
+TEST_LID_AS_ROOT=1 exec "$1" "$2"
+SH
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+exit 1
 SH
 cat >"$mock_bin/systemctl" <<'SH'
 #!/bin/bash
@@ -209,10 +220,10 @@ case ${@: -1} in
   *) exit 2 ;;
 esac
 SH
-chmod +x "$policy" "$mock_bin"/{sudo,systemctl,busctl}
+chmod +x "$policy" "$mock_bin"/{sudo,pkexec,omarchy-shell,systemctl,busctl}
 
 run_policy() {
-  CALL_LOG="$call_log" POLICY_COMMAND="$policy" TEST_LID_AS_ROOT=0 PATH="$mock_bin:$PATH" "$policy" "$@"
+  CALL_LOG="$call_log" POLICY_COMMAND="$policy" TEST_LID_AS_ROOT=0 PATH="$mock_bin:$PATH" "$policy" "$@" </dev/null
 }
 
 [[ $(run_policy status) == "ignore" && ! -s $call_log ]] || fail "status reads logind without sudo"
@@ -232,10 +243,29 @@ for action in suspend default; do
   fi
   cmp -s "$dropin" "$scenario_dir/original" || fail "the $action action preserves the existing drop-in"
 done
-[[ $(<"$call_log") == $'sudo suspend\nsudo default' ]] || fail "a foreign drop-in does not trigger a reload"
+[[ $(<"$call_log") == $'pkexec suspend\npkexec default' ]] || fail "a foreign drop-in does not trigger a reload"
 pass "a foreign drop-in is preserved and logind is left alone"
 
 rm -f "$dropin"
+: >"$call_log"
+status=0
+PKEXEC_EXIT=126 run_policy suspend >"$scenario_dir/output" 2>&1 || status=$?
+[[ $status == 126 && ! -e $dropin && $(<"$call_log") == "pkexec suspend" ]] ||
+  fail "a dismissed password dialog changes nothing and reports 126" "status: $status"
+pass "a dismissed password dialog changes nothing and reports 126"
+
+: >"$call_log"
+LOGIND_ACTION=suspend CALL_LOG="$call_log" POLICY_COMMAND="$policy" PATH="$mock_bin:$PATH" \
+  script -qec "$policy suspend" /dev/null </dev/null >"$scenario_dir/output"
+[[ -f $dropin && $(<"$call_log") == $'sudo suspend\nreload systemd-logind' ]] ||
+  fail "a terminal asks through sudo" "calls: $(<"$call_log")"
+pass "a terminal asks through sudo"
+
+: >"$call_log"
+run_policy default >"$scenario_dir/output"
+[[ ! -e $dropin && $(<"$call_log") == $'pkexec default\nreload systemd-logind' ]] ||
+  fail "default removes the override and reloads logind" "calls: $(<"$call_log")"
+pass "default removes the override and reloads logind"
 if LOGIND_ACTION=hibernate run_policy suspend >"$scenario_dir/output" 2>&1; then
   fail "a later logind drop-in must not produce a false success"
 fi

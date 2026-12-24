@@ -31,7 +31,14 @@ active_action() {
 if (( EUID == 0 )); then
   export PATH=/usr/bin
 elif [[ $action != "status" ]]; then
-  exec sudo -- /usr/bin/omarchy-system-lid-on-ac "$action"
+  elevated=(/usr/bin/omarchy-system-lid-on-ac "$action")
+  if [[ -t 0 ]]; then
+    exec sudo -- "${elevated[@]}"
+  else
+    # The power panel has no terminal to ask for a password in.
+    omarchy-shell -q omarchy.polkit expect "${elevated[*]}" "$(omarchy-i18n lid.onAcReason)" >/dev/null 2>&1 || true
+    exec pkexec "${elevated[@]}"
+  fi
 fi
 
 if [[ $action == "status" ]]; then
