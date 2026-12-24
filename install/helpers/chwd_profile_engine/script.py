@@ -90,9 +90,11 @@ def multilib_enabled(pacman_conf: str | Path) -> bool:
 def filter_base_lib32(packages: list[str], multilib: bool) -> list[str]:
     """Port of chwd's `packages:gsub("%s?(lib32-[A-Za-z0-9-]+)", "")`.
 
-    chwd applies this to the profile's base `packages` field before running
-    conditional_packages, so conditional lib32-* packages are not filtered;
-    the port keeps that ordering for fidelity.
+    chwd only applied this to the base `packages` field, which left conditional
+    `lib32-*` packages (for example AMD's `lib32-opencl-mesa`) in the plan on
+    systems without `[multilib]` and made package installation fail. Omarchy
+    applies the same filter to conditional packages as well so every profile
+    stays installable without multilib.
     """
 
     if multilib:
@@ -102,6 +104,57 @@ def filter_base_lib32(packages: list[str], multilib: bool) -> list[str]:
         for package in packages
         if not re.match(r"^lib32-[A-Za-z0-9-]+$", package)
     ]
+
+
+def normalize_pmroot(pmroot: str | None) -> str:
+    """Return a stable target-root string (`/` for the host root)."""
+
+    if not pmroot:
+        return "/"
+    normalized = pmroot.rstrip("/")
+    return normalized or "/"
+
+
+def _pacman_env() -> dict[str, str]:
+    """Force English pacman output for field parsing regardless of LANG."""
+
+    env = os.environ.copy()
+    env["LC_ALL"] = "C"
+    return env
+
+
+def parse_required_by(output: str) -> set[str]:
+    """Parse pacman -Qi's `Required By` field (English output)."""
+
+    for line in output.splitlines():
+        match = re.match(r"^Required By\s*:\s*(.*)$", line)
+        if match:
+            value = match.group(1).strip()
+            if not value or value == "None":
+                return set()
+            return set(value.split())
+    return set()
+
+
+def filter_required_packages(package_infos: dict[str, str]) -> list[str]:
+    """Drop packages still required by anything outside the removal set.
+
+    Raw chwd removal uses `pacman -Rdd`, which ignores dependencies and would
+    strip base firmware such as `linux-firmware-amdgpu` (required by
+    `linux-firmware`). Only packages whose whole reverse-dependency chain is
+    removable are kept in the -Rdd transaction.
+    """
+
+    removable = set(package_infos)
+    changed = True
+    while changed:
+        changed = False
+        for package in list(removable):
+            required_by = parse_required_by(package_infos[package])
+            if not required_by.issubset(removable):
+                removable.remove(package)
+                changed = True
+    return [package for package in package_infos if package in removable]
 
 
 def filter_lib32(packages: list[str]) -> list[str]:
@@ -147,12 +200,32 @@ class PackageBackend:
         return result.returncode == 0
 
     def remove(self, packages: list[str]) -> bool:
-        selected: list[str] = []
+        installed: list[str] = []
         for package in packages:
             if package in REMOVE_EXCLUSIONS:
                 continue
             if self.is_installed(package):
-                selected.append(package)
+                installed.append(package)
+        if not installed:
+            print("Nothing to remove...")
+            return True
+        package_infos: dict[str, str] = {}
+        for package in installed:
+            try:
+                result = subprocess.run(
+                    ["pacman", "-Qi", package],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    env=_pacman_env(),
+                )
+            except OSError:
+                package_infos[package] = ""
+                continue
+            package_infos[package] = (
+                result.stdout if result.returncode == 0 else ""
+            )
+        selected = filter_required_packages(package_infos)
         if not selected:
             print("Nothing to remove...")
             return True
@@ -199,44 +272,64 @@ class PacmanBackend:
             "-Sy" if sync else "-S",
             *packages,
         ]
-        result = subprocess.run(command, check=False)
+        result = subprocess.run(command, check=False, env=_pacman_env())
         return result.returncode == 0
 
-    def is_installed(self, package: str) -> bool:
+    def _query_info(self, package: str) -> str | None:
         result = subprocess.run(
             [*self._base_command(), "-Qi", package],
             check=False,
             capture_output=True,
             text=True,
+            env=_pacman_env(),
         )
         if result.returncode != 0:
-            return False
-        for line in result.stdout.splitlines():
-            match = re.match(r"^Name\s*:\s*(\S+)\s*$", line)
+            return None
+        return result.stdout
+
+    def _query_installed_info(self, package: str) -> str | None:
+        output = self._query_info(package)
+        if output is None:
+            return None
+        for line in output.splitlines():
+            match = re.match(r"^(?:Name|Nom)\s*:\s*(\S+)\s*$", line)
             if match:
-                return match.group(1) == package
-        return False
+                return output if match.group(1) == package else None
+        return None
+
+    def is_installed(self, package: str) -> bool:
+        return self._query_installed_info(package) is not None
 
     def remove(self, packages: list[str]) -> bool:
-        selected: list[str] = []
+        package_infos: dict[str, str] = {}
         for package in packages:
             if package in REMOVE_EXCLUSIONS:
                 continue
-            if self.is_installed(package):
-                selected.append(package)
+            output = self._query_installed_info(package)
+            if output is not None:
+                package_infos[package] = output
+        selected = filter_required_packages(package_infos)
         if not selected:
             print("Nothing to remove...")
             return True
         command = [*self._base_command(), "-Rdd", *selected]
-        result = subprocess.run(command, check=False)
+        result = subprocess.run(command, check=False, env=_pacman_env())
         return result.returncode == 0
 
 
 def build_hook_env(options: TransactionOptions) -> dict[str, str]:
     env = os.environ.copy()
+    target_root = normalize_pmroot(options.pmroot)
     env["OMARCHY_PROFILE_IDS_DIR"] = str(options.ids_dir)
     env["OMARCHY_PROFILE_ROOT"] = options.hook_root
     env["OMARCHY_PACMAN_CONF"] = str(options.pacman_conf)
+    env["OMARCHY_PROFILE_PACMAN_ROOT"] = target_root
+    env["OMARCHY_PROFILE_PACMAN_CONF"] = str(options.pacman_conf)
+    env["OMARCHY_PROFILE_PMCACHEDIR"] = options.pmcachedir
+    if target_root != "/":
+        target_modules = f"{target_root}/usr/lib/modules"
+        if os.path.isdir(target_modules) or "OMARCHY_KERNEL_MODULES_DIR" not in env:
+            env["OMARCHY_KERNEL_MODULES_DIR"] = target_modules
     return env
 
 
@@ -298,13 +391,13 @@ def compute_packages(
 ) -> tuple[list[str], list[str], list[str]]:
     """Run conditional_packages and return (base, conditional, combined)."""
 
-    base = filter_base_lib32(
-        split_packages(profile.packages),
-        multilib_enabled(options.pacman_conf),
-    )
+    multilib = multilib_enabled(options.pacman_conf)
+    base = filter_base_lib32(split_packages(profile.packages), multilib)
     env = build_hook_env(options)
     conditional_output = run_hook(profile, "conditional_packages", env)
-    conditional = split_packages(conditional_output)
+    conditional = filter_base_lib32(
+        split_packages(conditional_output), multilib
+    )
     if options.omit_lib32:
         base = filter_lib32(base)
         conditional = filter_lib32(conditional)
@@ -344,17 +437,17 @@ def run_transaction(
             else PackageBackend(options)
         )
     env = build_hook_env(options)
-    base = filter_base_lib32(
-        split_packages(profile.packages),
-        multilib_enabled(options.pacman_conf),
-    )
+    multilib = multilib_enabled(options.pacman_conf)
+    base = filter_base_lib32(split_packages(profile.packages), multilib)
     if options.omit_lib32:
         base = filter_lib32(base)
 
     if action == "install":
         run_hook(profile, "pre_install", env)
         conditional_output = run_hook(profile, "conditional_packages", env)
-        conditional = split_packages(conditional_output)
+        conditional = filter_base_lib32(
+            split_packages(conditional_output), multilib
+        )
         if options.omit_lib32:
             conditional = filter_lib32(conditional)
         packages = base + conditional
@@ -369,7 +462,9 @@ def run_transaction(
 
     run_hook(profile, "pre_remove", env)
     conditional_output = run_hook(profile, "conditional_packages", env)
-    conditional = split_packages(conditional_output)
+    conditional = filter_base_lib32(
+        split_packages(conditional_output), multilib
+    )
     if options.omit_lib32:
         conditional = filter_lib32(conditional)
     packages = base + conditional

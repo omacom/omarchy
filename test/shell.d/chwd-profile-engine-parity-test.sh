@@ -38,20 +38,40 @@ cat >"$stub/pacman" <<'EOF'
 #!/bin/bash
 printf 'pacman %s\n' "$*" >>"$PACMAN_LOG"
 args=("$@")
-if [[ " $* " == *" -Qi "* ]]; then
-  pkg=${!#}
-  installed="${PACMAN_INSTALLED:-}"
-  root=""
-  for ((i = 0; i < ${#args[@]}; i++)); do
-    if [[ ${args[i]} == "-r" ]]; then
-      root=${args[i + 1]:-}
-    fi
-  done
-  if [[ -n $root && $root != "/" && -n ${PACMAN_TARGET_INSTALLED+x} ]]; then
+root=""
+for ((i = 0; i < ${#args[@]}; i++)); do
+  if [[ ${args[i]} == "-r" ]]; then
+    root=${args[i + 1]:-}
+  fi
+done
+installed="${PACMAN_INSTALLED:-}"
+required_by_file="${PACMAN_REQUIRED_BY_FILE:-}"
+if [[ -n $root && $root != "/" ]]; then
+  if [[ -n ${PACMAN_TARGET_INSTALLED+x} ]]; then
     installed=$PACMAN_TARGET_INSTALLED
   fi
+  if [[ -n ${PACMAN_TARGET_REQUIRED_BY_FILE+x} ]]; then
+    required_by_file=$PACMAN_TARGET_REQUIRED_BY_FILE
+  fi
+fi
+if [[ " $* " == *" -Qi "* || " $* " == *" -Q "* ]]; then
+  pkg=${!#}
   if [[ -n $installed && " $installed " == *" $pkg "* ]]; then
-    printf 'Name            : %s\nVersion         : 1\n' "$pkg"
+    if [[ " $* " != *" -Qi "* ]]; then
+      exit 0
+    fi
+    name_label="Name"
+    if [[ ${LANG:-} == fr_* && ${LC_ALL:-} != "C" ]]; then
+      name_label="Nom"
+    fi
+    printf '%s            : %s\nVersion         : 1\n' "$name_label" "$pkg"
+    if [[ -n $required_by_file && -f $required_by_file ]]; then
+      while IFS='=' read -r field_pkg field_required; do
+        if [[ $field_pkg == "$pkg" ]]; then
+          printf 'Required By      : %s\n' "${field_required:-None}"
+        fi
+      done <"$required_by_file"
+    fi
     exit 0
   fi
   exit 1
@@ -374,7 +394,7 @@ check("amd conditional keeps chwd's NVIDIA guard through cached sysfs", "omarchy
 fallback = profiles_by_name["fallback"]
 check("fallback profile keeps priority/software packages and x86-only vesa", fallback.priority == 3 and fallback.packages.split() == ["mesa", "lib32-mesa", "vulkan-swrast", "lib32-vulkan-swrast"] and "omarchy-hw-x86" in fallback.conditional_packages and "xf86-video-vesa" in fallback.conditional_packages)
 for name, vendor, class_id, env_types, expected_pkg in (
-    ("virtualbox", ["80EE"], ["0300"], ["oracle"], "virtualbox-guest-utils"),
+    ("virtualbox", ["80EE", "15AD"], ["0300"], ["oracle"], "virtualbox-guest-utils"),
     ("vmware", ["15AD"], ["0300"], ["vmware"], "vulkan-swrast"),
     ("qemu", ["1af4", "1b36", "1013", "1234"], ["0300", "0380"], ["kvm", "qemu"], "vulkan-virtio"),
 ):
@@ -829,7 +849,10 @@ result, _ = run_cli(
 commands = pacman_lines(pac_case)
 expected_install_prefix = f"pacman --noconfirm --cachedir {pac_case / 'cache'} -r {pac_case / 'pmroot'} --config {pac_conf} --needed -Sy "
 check("legacy -i uses chwd's raw pacman command and pm options", result.returncode == 0 and len(commands) == 1 and commands[0].startswith(expected_install_prefix) and "mesa" in commands[0] and "vulkan-intel" in commands[0] and "lib32-mesa" in commands[0], (result.returncode, result.stderr, commands))
-result, _ = run_cli(["-i", "intel", "--pmconfig", str(pac_conf)], pac_case)
+result, _ = run_cli(
+    ["-i", "intel", "--pmcachedir", str(pac_case / "cache"), "--pmroot", str(pac_case / "pmroot"), "--pmconfig", str(pac_conf)],
+    pac_case,
+)
 check("legacy -i refuses an already installed profile", result.returncode != 0 and "already installed" in result.stderr, result.stderr)
 write_file(pac_case / "hook.log", "")
 result, _ = run_cli(
@@ -855,7 +878,11 @@ check(
     and len(install) == 1,
     (result.returncode, result.stderr, force_commands),
 )
-result, _ = run_cli(["-r", "intel", "--pmconfig", str(pac_conf)], pac_case, {"PACMAN_INSTALLED": "mesa vulkan-intel opencl-mesa intel-media-driver"})
+result, _ = run_cli(
+    ["-r", "intel", "--pmcachedir", str(pac_case / "cache"), "--pmroot", str(pac_case / "pmroot"), "--pmconfig", str(pac_conf)],
+    pac_case,
+    {"PACMAN_TARGET_INSTALLED": "mesa vulkan-intel opencl-mesa intel-media-driver"},
+)
 remove_commands = pacman_lines(pac_case)
 remove_rdd = [line for line in remove_commands if " -Rdd " in line]
 check(
@@ -863,7 +890,10 @@ check(
     result.returncode == 0 and len(remove_rdd) == 1 and "vulkan-intel" in remove_rdd[0] and "intel-media-driver" in remove_rdd[0] and "lib32-vulkan-intel" not in remove_rdd[0] and " mesa " not in f" {remove_rdd[0]} ",
     (result.returncode, result.stderr, remove_commands),
 )
-result, _ = run_cli(["-r", "intel", "--pmconfig", str(pac_conf)], pac_case)
+result, _ = run_cli(
+    ["-r", "intel", "--pmcachedir", str(pac_case / "cache"), "--pmroot", str(pac_case / "pmroot"), "--pmconfig", str(pac_conf)],
+    pac_case,
+)
 check("legacy -r fails when the profile is not installed", result.returncode != 0 and "not installed" in result.stderr, result.stderr)
 
 target_case = new_case()
@@ -871,6 +901,8 @@ add_pci(target_case / "pci", "0000:00:02.0", "0x8086", "0x56a5", "0x030000")
 write_file(target_case / "pci.ids", "8086  Intel Corporation\n\t56a5  DG2 [Arc A380]\n")
 target_conf = target_case / "pacman.conf"
 write_file(target_conf, "[options]\n[multilib]\n")
+target_root = target_case / "mnt"
+write_file(target_root / "etc" / "profile.d" / "keep", "")
 result, _ = run_cli(
     [
         "-i",
@@ -878,7 +910,7 @@ result, _ = run_cli(
         "--pmcachedir",
         str(target_case / "cache"),
         "--pmroot",
-        "/mnt",
+        str(target_root),
         "--pmconfig",
         str(target_conf),
     ],
@@ -895,7 +927,7 @@ result, _ = run_cli(
         "--pmcachedir",
         str(target_case / "cache"),
         "--pmroot",
-        "/mnt",
+        str(target_root),
         "--pmconfig",
         str(target_conf),
     ],
@@ -903,7 +935,7 @@ result, _ = run_cli(
     {"PACMAN_TARGET_INSTALLED": "mesa vulkan-intel opencl-mesa intel-media-driver"},
 )
 target_commands = pacman_lines(target_case)
-target_prefix = f"pacman --noconfirm --cachedir {target_case / 'cache'} -r /mnt --config {target_conf} "
+target_prefix = f"pacman --noconfirm --cachedir {target_case / 'cache'} -r {target_root} --config {target_conf} "
 target_qi = [line for line in target_commands if " -Qi " in line]
 target_rdd = [line for line in target_commands if " -Rdd " in line]
 check(
@@ -935,6 +967,227 @@ check(
 )
 state_names = sorted(p.name for p in parse_profiles(auto_case / "state" / "local" / "pci" / "graphic_drivers" / "profiles.toml", ids_dir=IDS_DIR))
 check("legacy -a records every installed profile in the state database", state_names == ["amd", "intel"], state_names)
+
+# Locale-independent raw pacman queries.
+locale_case = new_case()
+add_usb(locale_case / "usb", "1-1", "27c6", "5840", "00")
+write_file(locale_case / "root" / "etc" / "pam.d" / "sudo", "auth required pam_unix.so\n")
+locale_conf = locale_case / "pacman.conf"
+write_file(locale_conf, "[options]\n[multilib]\n")
+result, _ = run_cli(
+    ["-i", "fprint", "--pmconfig", str(locale_conf)],
+    locale_case,
+)
+write_file(locale_case / "pacman.log", "")
+result, _ = run_cli(
+    ["-r", "fprint", "--pmconfig", str(locale_conf)],
+    locale_case,
+    {"LANG": "fr_FR.UTF-8", "PACMAN_INSTALLED": "fprintd"},
+)
+locale_removes = [line for line in pacman_lines(locale_case) if " -Rdd " in line]
+check(
+    "raw pacman remove parses package presence under localized LANG",
+    result.returncode == 0
+    and len(locale_removes) == 1
+    and "fprintd" in locale_removes[0]
+    and all(
+        not path.read_text().strip()
+        for path in (locale_case / "state").rglob("profiles.toml")
+    ),
+    (result.returncode, result.stderr, pacman_lines(locale_case)),
+)
+
+# Profile removal keeps base-required firmware.
+amd_remove_case = new_case()
+add_pci(amd_remove_case / "pci", "0000:03:00.0", "0x1002", "0x744c", "0x030000")
+write_file(amd_remove_case / "pci.ids", "1002  AMD\n\t744c  Navi 31 [Radeon RX 7900 XTX]\n")
+amd_remove_conf = amd_remove_case / "pacman.conf"
+write_file(amd_remove_conf, "[options]\n[multilib]\n")
+result, _ = run_cli(["-i", "amd", "--pmconfig", str(amd_remove_conf)], amd_remove_case)
+write_file(amd_remove_case / "pacman.log", "")
+amd_required_by = amd_remove_case / "required-by.txt"
+write_file(amd_required_by, "linux-firmware-amdgpu=linux-firmware\n")
+result, _ = run_cli(
+    ["-r", "amd", "--pmconfig", str(amd_remove_conf)],
+    amd_remove_case,
+    {
+        "PACMAN_INSTALLED": "mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon xf86-video-amdgpu gst-plugin-va linux-firmware-amdgpu opencl-mesa lib32-opencl-mesa",
+        "PACMAN_REQUIRED_BY_FILE": str(amd_required_by),
+    },
+)
+amd_rdd = [line for line in pacman_lines(amd_remove_case) if " -Rdd " in line]
+check(
+    "AMD removal preserves linux-firmware-amdgpu required by base linux-firmware while removing profile packages",
+    result.returncode == 0
+    and len(amd_rdd) == 1
+    and "vulkan-radeon" in amd_rdd[0]
+    and "xf86-video-amdgpu" in amd_rdd[0]
+    and "linux-firmware-amdgpu" not in amd_rdd[0]
+    and all(
+        not path.read_text().strip()
+        for path in (amd_remove_case / "state").rglob("profiles.toml")
+    ),
+    (result.returncode, result.stderr, pacman_lines(amd_remove_case)),
+)
+
+# Target-root package and kernel evaluation for NVIDIA profiles.
+real_present_bin = TMP / "real-pkg-present"
+real_present_bin.mkdir()
+(real_present_bin / "omarchy-pkg-present").symlink_to(ROOT / "bin" / "omarchy-pkg-present")
+target_path = f"{real_present_bin}:{BASE_PATH}"
+
+target_open_case = new_case()
+add_pci(target_open_case / "pci", "0000:01:00.0", "0x10de", "0x2684", "0x030000")
+write_file(target_open_case / "pci.ids", "10de  NVIDIA Corporation\n\t2684  AD102 [GeForce RTX 4090]\n")
+host_modules = target_open_case / "host-modules" / "6.1"
+write_file(host_modules / "pkgbase", "linux-omarchy\n")
+target_mnt = target_open_case / "mnt"
+write_file(target_mnt / "usr" / "lib" / "modules" / "6.1" / "pkgbase", "linux-lts\n")
+target_pac_conf = target_open_case / "pacman.conf"
+write_file(target_pac_conf, "[options]\n[multilib]\n")
+write_file(target_open_case / "pacman.log", "")
+result, _ = run_cli(
+    [
+        "plan",
+        "--profile",
+        "nvidia-open-dkms",
+        "--pmroot",
+        str(target_mnt),
+        "--pmconfig",
+        str(target_pac_conf),
+        "--json",
+    ],
+    target_open_case,
+    {
+        "PATH": target_path,
+        "OMARCHY_KERNEL_MODULES_DIR": str(host_modules.parent),
+        "PACMAN_INSTALLED": "linux-omarchy-nvidia-open",
+        "PACMAN_TARGET_INSTALLED": "",
+    },
+)
+target_open_packages = (
+    json.loads(result.stdout)["profiles"][0]["packages"]
+    if result.returncode == 0
+    else []
+)
+target_q_lines = [line for line in pacman_lines(target_open_case) if " -Q " in line]
+check(
+    "target pmroot NVIDIA open plan uses target linux-lts and target package presence",
+    result.returncode == 0
+    and "nvidia-open-lts" in target_open_packages
+    and "linux-omarchy-nvidia-open" not in target_open_packages
+    and target_q_lines
+    and all(str(target_mnt) in line for line in target_q_lines),
+    (
+        result.returncode,
+        result.stderr,
+        target_open_packages,
+        target_q_lines,
+    ),
+)
+
+target_580_case = new_case()
+add_pci(target_580_case / "pci", "0000:01:00.0", "0x10de", "0x1b80", "0x030000")
+write_file(target_580_case / "pci.ids", "10de  NVIDIA Corporation\n\t1b80  GP104 [GeForce GTX 1080]\n")
+target_580_mnt = target_580_case / "mnt"
+write_file(target_580_mnt / "usr" / "lib" / "modules" / "6.1" / "pkgbase", "linux-lts\n")
+write_file(target_580_case / "host-modules" / "6.1" / "pkgbase", "linux-omarchy\n")
+target_580_conf = target_580_case / "pacman.conf"
+write_file(target_580_conf, "[options]\n[multilib]\n")
+write_file(target_580_case / "pacman.log", "")
+result, _ = run_cli(
+    [
+        "plan",
+        "--profile",
+        "nvidia-dkms-580xx",
+        "--pmroot",
+        str(target_580_mnt),
+        "--pmconfig",
+        str(target_580_conf),
+        "--json",
+    ],
+    target_580_case,
+    {
+        "PATH": target_path,
+        "OMARCHY_KERNEL_MODULES_DIR": str(target_580_case / "host-modules"),
+        "PACMAN_INSTALLED": "linux-omarchy-nvidia-580xx",
+        "PACMAN_TARGET_INSTALLED": "",
+    },
+)
+target_580_packages = (
+    json.loads(result.stdout)["profiles"][0]["packages"]
+    if result.returncode == 0
+    else []
+)
+check(
+    "target pmroot NVIDIA 580xx plan evaluates target kernels and chooses DKMS for linux-lts",
+    result.returncode == 0
+    and "nvidia-580xx-dkms" in target_580_packages
+    and "linux-omarchy-nvidia-580xx" not in target_580_packages,
+    (result.returncode, result.stderr, target_580_packages),
+)
+
+# Target-root fprint install keeps host config and state untouched.
+target_fprint_case = new_case()
+add_usb(target_fprint_case / "usb", "1-1", "27c6", "5840", "00")
+host_sudo = target_fprint_case / "root" / "etc" / "pam.d" / "sudo"
+host_sudo_text = "auth required pam_unix.so\n"
+write_file(host_sudo, host_sudo_text)
+target_fprint_mnt = target_fprint_case / "mnt"
+target_sudo = target_fprint_mnt / "etc" / "pam.d" / "sudo"
+write_file(target_sudo, host_sudo_text)
+target_fprint_conf = target_fprint_case / "pacman.conf"
+write_file(target_fprint_conf, "[options]\n[multilib]\n")
+result, _ = run_cli(
+    [
+        "-i",
+        "fprint",
+        "--pmroot",
+        str(target_fprint_mnt),
+        "--pmconfig",
+        str(target_fprint_conf),
+    ],
+    target_fprint_case,
+)
+target_state_file = (
+    target_fprint_mnt
+    / "var"
+    / "lib"
+    / "omarchy"
+    / "chwd-profile-engine"
+    / "local"
+    / "usb"
+    / "fprint"
+    / "profiles.toml"
+)
+check(
+    "target pmroot fprint install edits target PAM and target state only",
+    result.returncode == 0
+    and "chwd-fprintd" in target_sudo.read_text()
+    and host_sudo.read_text() == host_sudo_text
+    and not list((target_fprint_case / "state").rglob("profiles.toml"))
+    and target_state_file.is_file(),
+    (
+        result.returncode,
+        result.stderr,
+        target_sudo.read_text(),
+        host_sudo.read_text(),
+        list((target_fprint_case / "state").rglob("profiles.toml")),
+        target_state_file.exists(),
+    ),
+)
+host_install = run_cli(
+    ["install", "--profile", "fprint", "--backend", "pacman"],
+    target_fprint_case,
+    {"PACMAN_INSTALLED": ""},
+)[0]
+check(
+    "a later host install does not see the target installed-profile record",
+    host_install.returncode == 0
+    and "chwd-fprintd" in host_sudo.read_text()
+    and (target_fprint_case / "state" / "local" / "usb" / "fprint" / "profiles.toml").is_file(),
+    (host_install.returncode, host_install.stderr, host_sudo.read_text()),
+)
 
 # ---------------------------------------------------------------------------
 # 5. Category matching and hooks: framework, lpmd, network, t2, handheld, VM
@@ -996,7 +1249,8 @@ check(
     )
     and (t2_root / "etc" / "modules-load.d" / "chwd-t2.conf").read_text() == "t2bce_vhci\n"
     and (t2_root / "etc" / "modules-load.d" / "t2.conf").read_text() == "t2bce_vhci\nhci_bcm4377\n"
-    and (t2_root / "etc" / "modprobe.d" / "brcmfmac.conf").is_file()
+    and (t2_root / "etc" / "modprobe.d" / "chwd-t2-brcmfmac.conf").is_file()
+    and not (t2_root / "etc" / "modprobe.d" / "brcmfmac.conf").exists()
     and (t2_root / "etc" / "udev" / "rules.d" / "99-network-t2-ncm.rules").is_file()
     and (t2_root / "etc" / "NetworkManager" / "conf.d" / "99-network-t2-ncm.conf").is_file()
     and "boot-cmdline set chwd-t2 intel_iommu=on iommu=pt pcie_ports=compat" in t2_log
@@ -1013,9 +1267,34 @@ check(
     and not (t2_root / "etc" / "mkinitcpio.conf.d" / "11-chwd.conf").exists()
     and not (t2_root / "etc" / "modules-load.d" / "chwd-t2.conf").exists()
     and (t2_root / "etc" / "modules-load.d" / "t2.conf").read_text() == "t2bce_vhci\nhci_bcm4377\n"
-    and not (t2_root / "etc" / "modprobe.d" / "brcmfmac.conf").exists()
+    and not (t2_root / "etc" / "modprobe.d" / "chwd-t2-brcmfmac.conf").exists()
     and "boot-cmdline unset chwd-t2" in t2_remove_log,
     (result.returncode, result.stderr, t2_remove_log),
+)
+
+t2_existing_brcmfmac = new_case()
+add_pci(t2_existing_brcmfmac / "pci", "0000:00:1f.0", "0x106b", "0x1801", "0x000000")
+existing_brcmfmac = t2_existing_brcmfmac / "root" / "etc" / "modprobe.d" / "brcmfmac.conf"
+existing_brcmfmac_text = (
+    "# Broadcom's firmware supplicant and authenticator fail the WPA four-way\n"
+    "# handshake on Apple hardware, which surfaces as a rejected password. Disable\n"
+    "# both so wpa_supplicant performs the handshake instead.\n"
+    "options brcmfmac feature_disable=0x82000\n"
+)
+write_file(existing_brcmfmac, existing_brcmfmac_text)
+result, _ = run_cli(["apply", "--profile", "macbook-t2"], t2_existing_brcmfmac)
+check(
+    "macbook-t2 preserves an existing fix-brcmfmac-supplicant brcmfmac.conf on apply",
+    result.returncode == 0
+    and existing_brcmfmac.read_text() == existing_brcmfmac_text
+    and not (t2_existing_brcmfmac / "root" / "etc" / "modprobe.d" / "chwd-t2-brcmfmac.conf").exists(),
+    (result.returncode, result.stderr, existing_brcmfmac.read_text()),
+)
+result, _ = run_cli(["remove", "--profile", "macbook-t2"], t2_existing_brcmfmac)
+check(
+    "macbook-t2 removal never deletes machine-owned brcmfmac.conf",
+    result.returncode == 0 and existing_brcmfmac.read_text() == existing_brcmfmac_text,
+    (result.returncode, result.stderr, existing_brcmfmac.read_text()),
 )
 
 handheld_case = new_case()
@@ -1068,6 +1347,33 @@ vmware_case = new_case()
 add_pci(vmware_case / "pci", "0000:00:02.0", "0x15ad", "0x0405", "0x030000")
 result, _ = run_cli(["plan", "--profile", "vmware", "--json"], vmware_case, {"OMARCHY_ENVIRONMENT_TYPE": "vmware"})
 check("vmware profile matches vmware environment/vendor", result.returncode == 0 and "open-vm-tools" in json.loads(result.stdout)["profiles"][0]["packages"])
+
+vmsvga_case = new_case()
+add_pci(vmsvga_case / "pci", "0000:00:02.0", "0x15ad", "0x0405", "0x030000")
+result, _ = run_cli(
+    ["plan", "--autoconfigure", "--class", "03", "--json"],
+    vmsvga_case,
+    {"OMARCHY_ENVIRONMENT_TYPE": "oracle"},
+)
+vmsvga_plan = json.loads(result.stdout) if result.returncode == 0 else {}
+check(
+    "VirtualBox VMSVGA (15ad:0405) with oracle environment selects virtualbox",
+    result.returncode == 0
+    and vmsvga_plan.get("selected") == ["virtualbox"]
+    and "virtualbox-guest-utils" in vmsvga_plan["profiles"][0]["packages"],
+    (result.returncode, result.stderr, vmsvga_plan.get("selected")),
+)
+result, _ = run_cli(
+    ["plan", "--autoconfigure", "--class", "03", "--json"],
+    vmsvga_case,
+    {"OMARCHY_ENVIRONMENT_TYPE": "vmware"},
+)
+vmware_plan = json.loads(result.stdout) if result.returncode == 0 else {}
+check(
+    "VMware's 15ad:0405 with vmware environment still selects vmware",
+    result.returncode == 0 and vmware_plan.get("selected") == ["vmware"],
+    (result.returncode, result.stderr, vmware_plan.get("selected")),
+)
 
 qemu_case = new_case()
 add_pci(qemu_case / "pci", "0000:00:02.0", "0x1af4", "0x1050", "0x030000")
@@ -1196,11 +1502,38 @@ write_file(dual_580_case / "modules" / "6.1" / "pkgbase", "linux-omarchy-bore\n"
 result, _ = run_cli(["plan", "--profile", "nvidia-dkms-580xx", "--json"], dual_580_case)
 dual_580_packages = json.loads(result.stdout)["profiles"][0]["packages"] if result.returncode == 0 else []
 check(
-    "NVIDIA 580 keeps the signed linux-omarchy prebuilt module alongside an unsupported kernel",
+    "NVIDIA 580 uses DKMS when an installed kernel has no matching 580xx prebuilt module",
     result.returncode == 0
-    and "linux-omarchy-nvidia-580xx" in dual_580_packages
-    and "nvidia-580xx-dkms" not in dual_580_packages,
+    and "nvidia-580xx-dkms" in dual_580_packages
+    and "linux-omarchy-nvidia-580xx" not in dual_580_packages,
     (result.returncode, result.stderr, dual_580_packages),
+)
+
+lts_580_case = nvidia_case("1b80", kernel=None, name="GP104 [GeForce GTX 1080]")
+write_file(lts_580_case / "modules" / "6.0" / "pkgbase", "linux-omarchy\n")
+write_file(lts_580_case / "modules" / "6.1" / "pkgbase", "linux-lts\n")
+result, _ = run_cli(["plan", "--profile", "nvidia-dkms-580xx", "--json"], lts_580_case)
+lts_580_packages = json.loads(result.stdout)["profiles"][0]["packages"] if result.returncode == 0 else []
+check(
+    "NVIDIA 580 chooses DKMS for linux-omarchy + linux-lts so both kernels are covered",
+    result.returncode == 0
+    and "nvidia-580xx-dkms" in lts_580_packages
+    and "linux-omarchy-nvidia-580xx" not in lts_580_packages,
+    (result.returncode, result.stderr, lts_580_packages),
+)
+
+lts_open_case = nvidia_case("2684", kernel=None, name="AD102 [GeForce RTX 4090]")
+write_file(lts_open_case / "modules" / "6.0" / "pkgbase", "linux-omarchy\n")
+write_file(lts_open_case / "modules" / "6.1" / "pkgbase", "linux-lts\n")
+result, _ = run_cli(["plan", "--profile", "nvidia-open-dkms", "--json"], lts_open_case)
+lts_open_packages = json.loads(result.stdout)["profiles"][0]["packages"] if result.returncode == 0 else []
+check(
+    "NVIDIA open linux-omarchy + linux-lts maps both prebuilt kernel modules",
+    result.returncode == 0
+    and "linux-omarchy-nvidia-open" in lts_open_packages
+    and "nvidia-open-lts" in lts_open_packages
+    and "nvidia-open-dkms" not in lts_open_packages,
+    (result.returncode, result.stderr, lts_open_packages),
 )
 
 nouveau_case = nvidia_case("0fc6", kernel="linux-omarchy", name="GK107 [GeForce GTX 650]")
@@ -1286,7 +1619,13 @@ base_no_multi, cond_no_multi, all_no_multi = script_mod.compute_packages(
     profiles_by_name["intel"],
     TransactionOptions(ids_dir=IDS_DIR, pacman_conf=NOMULTILIB_CONF, hook_root=str(TMP / "root-b")),
 )
-check("non-multilib strips base lib32 packages but keeps chwd conditional order", "lib32-mesa" not in base_no_multi and "lib32-opencl-mesa" in cond_no_multi, (base_no_multi, cond_no_multi))
+check(
+    "non-multilib strips lib32 packages from base and conditional plans",
+    "lib32-mesa" not in base_no_multi
+    and "lib32-opencl-mesa" not in cond_no_multi
+    and "opencl-mesa" in cond_no_multi,
+    (base_no_multi, cond_no_multi),
+)
 omit_options = TransactionOptions(ids_dir=IDS_DIR, pacman_conf=MULTILIB_CONF, hook_root=str(TMP / "root-c"), omit_lib32=True)
 omit_plan = plan_profile(profiles_by_name["nvidia-open-dkms"], omit_options)
 check("omit_lib32 drops all lib32 packages from a plan without changing profile data", not any(p.startswith("lib32-") for p in omit_plan["packages"]) and any(p.startswith("lib32-") for p in profiles_by_name["nvidia-open-dkms"].packages.split()), omit_plan["packages"])

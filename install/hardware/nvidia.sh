@@ -74,16 +74,23 @@ for profile in data.get("profiles", []):
 
     # Per-session Hyprland NVIDIA env vars are handled by default/hypr/nvidia.lua.
 
-    # Configure modprobe for early KMS
-    mkdir -p "$profile_root/etc/modprobe.d"
-    cat >"$profile_root/etc/modprobe.d/nvidia.conf" <<'EOF'
-options nvidia_drm modeset=1
-EOF
+    # Configure modprobe for early KMS and mkinitcpio for early loading. Keep
+    # any pre-existing machine-owned nvidia.conf untouched by writing Omarchy's
+    # copy to omarchy-nvidia.conf; profile removal cleans up only files whose
+    # content is still the exact Omarchy-generated text.
+    mkdir -p "$profile_root/etc/modprobe.d" "$profile_root/etc/mkinitcpio.conf.d"
+    modprobe_content='options nvidia_drm modeset=1'
+    modprobe_target="$profile_root/etc/modprobe.d/nvidia.conf"
+    if [[ -f $modprobe_target && $(<"$modprobe_target") != "$modprobe_content" ]]; then
+      modprobe_target="$profile_root/etc/modprobe.d/omarchy-nvidia.conf"
+    fi
+    printf '%s\n' "$modprobe_content" >"$modprobe_target"
 
-    # Configure mkinitcpio for early loading
-    mkdir -p "$profile_root/etc/mkinitcpio.conf.d"
-    cat >"$profile_root/etc/mkinitcpio.conf.d/nvidia.conf" <<'EOF'
-MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)
-EOF
+    mkinitcpio_content='MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)'
+    mkinitcpio_target="$profile_root/etc/mkinitcpio.conf.d/nvidia.conf"
+    if [[ -f $mkinitcpio_target && $(<"$mkinitcpio_target") != "$mkinitcpio_content" ]]; then
+      mkinitcpio_target="$profile_root/etc/mkinitcpio.conf.d/omarchy-nvidia.conf"
+    fi
+    printf '%s\n' "$mkinitcpio_content" >"$mkinitcpio_target"
   fi
 fi

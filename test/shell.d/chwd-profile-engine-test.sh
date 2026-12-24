@@ -729,8 +729,8 @@ base_multi, cond_multi, all_multi = compute_packages(pkg_profile, options_multi)
 check("multilib enabled keeps base lib32 packages", base_multi == ["alpha", "lib32-beta", "gamma"], base_multi)
 base_nomulti, cond_nomulti, all_nomulti = compute_packages(pkg_profile, options_nomulti)
 check(
-    "multilib disabled strips base lib32 packages but keeps conditional ones like chwd's Lua order",
-    base_nomulti == ["alpha", "gamma"] and cond_nomulti == ["cond", "lib32-cond2"] and "lib32-cond2" in all_nomulti,
+    "multilib disabled strips lib32 packages from both base and conditional plans",
+    base_nomulti == ["alpha", "gamma"] and cond_nomulti == ["cond"] and all_nomulti == ["alpha", "gamma", "cond"],
     (base_nomulti, cond_nomulti),
 )
 
@@ -958,9 +958,9 @@ check("Intel class 0380 display controller matches the Intel profile", result.re
 
 result, packages = plan_packages(arc, extra_env={"OMARCHY_PACMAN_CONF": str(no_multi_conf)})
 check(
-    "non-multilib pacman.conf strips base lib32 packages (chwd multilib semantics)",
+    "non-multilib pacman.conf strips base and conditional lib32 packages",
     result.returncode == 0
-    and packages == ["mesa", "gst-plugin-va", "linux-firmware-intel", "opencl-mesa", "lib32-opencl-mesa", "vulkan-intel", "intel-media-driver", "libvpl", "vpl-gpu-rt"],
+    and packages == ["mesa", "gst-plugin-va", "linux-firmware-intel", "opencl-mesa", "vulkan-intel", "intel-media-driver", "libvpl", "vpl-gpu-rt"],
     (result.stderr, packages),
 )
 
