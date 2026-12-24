@@ -150,6 +150,7 @@ _URL_RE = re.compile(r"https?://\S+")
 _MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
 _SPACE_RE = re.compile(r"\s+")
+_SPOKEN_MARKUP_RE = re.compile(r"\[[^\]]*(?:\]?\Z|\]\([^)]*\)?)|`[^`]*`?")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 
@@ -215,39 +216,28 @@ class SpokenProseChunker:
         emitted.extend(self._extract_ready(part, force=True))
       text = parts[-1]
 
-    while True:
-      m = next(
-        (
-          match
-          for match in _SENTENCE_BREAK_RE.finditer(text)
-          if match.start() >= self.min_clause_chars
-          or (match.start() > 0 and text[match.start() - 1] in "。！？")
-        ),
+    # Keep split offsets in the original text while links and inline code are still arriving.
+    scan = _SPOKEN_MARKUP_RE.sub(lambda m: "x" * len(m[0]), text)
+    while text:
+      cut = next(
+        (m.start() for m in _SENTENCE_BREAK_RE.finditer(scan)
+         if m.start() >= self.min_clause_chars or scan[m.start() - 1] in "。！？"),
         None,
       )
-      if m and m.start() <= self.max_clause_chars:
-        cleaned = sanitize_spoken_text(text[: m.start()])
-        if cleaned:
-          emitted.append(cleaned)
-        text = text[m.end() :]
-        continue
-      if len(text) >= self.max_clause_chars:
-        cut = text.rfind(", ", self.min_clause_chars, self.max_clause_chars)
-        if cut < 0:
-          cut = text.rfind(" ", self.min_clause_chars, self.max_clause_chars)
-        if cut > 0:
-          cleaned = sanitize_spoken_text(text[:cut])
-          if cleaned:
-            emitted.append(cleaned)
-          text = text[cut + 1 :].lstrip()
-          continue
-      if m:
-        cleaned = sanitize_spoken_text(text[: m.start()])
-        if cleaned:
-          emitted.append(cleaned)
-        text = text[m.end() :]
-        continue
-      break
+      resume = cut
+      if len(text) >= self.max_clause_chars and (cut is None or cut > self.max_clause_chars):
+        space = scan.rfind(", ", self.min_clause_chars, self.max_clause_chars)
+        if space < 0:
+          space = scan.rfind(" ", self.min_clause_chars, self.max_clause_chars)
+        if space > 0:
+          cut, resume = space, space + 1
+      if cut is None:
+        break
+      cleaned = sanitize_spoken_text(text[:cut])
+      if cleaned:
+        emitted.append(cleaned)
+      text = text[resume:].lstrip()
+      scan = scan[resume:].lstrip()
     return emitted, text
 
   def _extract_ready(self, text: str, force: bool = False) -> list[str]:
