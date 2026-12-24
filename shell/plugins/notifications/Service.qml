@@ -228,6 +228,7 @@ Item {
   property bool pointerIn: false
   property bool expanded: false
   property string openDeck: ""
+  property var openAbove: []       // decks the pointer came down through, still open
   property string hoverKey: ""     // the card under the pointer, when open
   property real hoverX: -1         // where it is, in the deck's coordinates
   property real hoverY: -1
@@ -279,14 +280,19 @@ Item {
     onTriggered: service.releaseHeld()
   }
 
-  function pointerEntered(deckKey) {
+  // `alone` shuts every other deck: the keyboard has no pointer to keep still
+  // for, and its cards must fit the screen.
+  function pointerEntered(deckKey, alone) {
     collapseGrace.stop()
-    if (expanded && (deckKey === undefined || openDeck === deckKey)) return
+    if (expanded && (deckKey === undefined || openDeck === deckKey) && !(alone && openAbove.length)) return
     commit(function() {
+      service.openAbove = alone || !service.expanded ? []
+                        : Layout.keptOpen(service.layout.decks, service.openDeck, service.openAbove, deckKey)
       service.expanded = true
       if (deckKey !== undefined) service.openDeck = deckKey
     })
   }
+  function deckOpen(key) { return expanded && (openDeck === key || openAbove.indexOf(key) >= 0) }
   function pointerLeft() { collapseGrace.restart() }
 
   // The deck stays open briefly after pointer exit. Keep the front buttons
@@ -324,7 +330,7 @@ Item {
     if (at < 0) return false
     keyboardKey = key
     hoverKey = key
-    pointerEntered(Layout.groupKeyFor(toasts.get(at)))
+    pointerEntered(Layout.groupKeyFor(toasts.get(at)), true)
     return true
   }
 
@@ -554,11 +560,11 @@ Item {
   // A move started after the jump settles on its own finish instead.
   function landed() { if (t >= 1) settled() }
 
-  readonly property var layout: { const _ = layoutRevision; return layoutWith(expanded, openDeck) }
+  readonly property var layout: { const _ = layoutRevision; return layoutWith(expanded, openDeck, openAbove) }
 
   // The deck as it would stand with this deck open; the keyboard asks before
   // it moves.
-  function layoutWith(isExpanded, deckKey) {
+  function layoutWith(isExpanded, deckKey, above) {
     var rows = []
     for (var i = 0; i < toasts.count; i++) {
       var row = toasts.get(i)
@@ -567,6 +573,7 @@ Item {
     return Layout.compute(rows, {
       expanded: isExpanded,
       openDeck: deckKey,
+      openAbove: above,
       gap: gap,
       deckGap: Style.space(11),
       heightOf: function(key) { return service.heights[key] || Style.space(58) },
@@ -1843,8 +1850,7 @@ Item {
               onCodeCopied: function(code) { service.stopKeyboard(); service.copyCode(code, model.key) }
               onLinkOpened: service.stopKeyboard()
               now: service.nowTick
-              expanded: service.expanded
-                        && service.openDeck === Layout.groupKeyFor(model)
+              expanded: service.deckOpen(Layout.groupKeyFor(model))
               // Hover opens the body only when there is nothing else to open.
               sole: toasts.count === 1
               paused: service.expanded

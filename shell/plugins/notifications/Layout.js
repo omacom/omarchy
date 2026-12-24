@@ -12,6 +12,16 @@ function groupKeyFor(row) {
   return String(row.groupKey || row.source || row.app || "?")
 }
 
+// The decks to leave open when `next` opens. A deck above it that shut would
+// pull `next`, and everything after it, up from under the pointer. One below
+// moves nothing the pointer has reached, so it shuts.
+function keptOpen(decks, openDeck, openAbove, next) {
+  var kept = []
+  for (var i = 0; i < decks.length && decks[i].key !== next; i++)
+    if (decks[i].key === openDeck || openAbove.indexOf(decks[i].key) >= 0) kept.push(decks[i].key)
+  return i < decks.length ? kept : []
+}
+
 // Rows are newest-first. Returns:
 //   decks:      [{ key, rows: [row...] }] in display order, newest deck first
 //   placements: { rowKey: { y, height, width, scale, opacity, z, front, hidden } }
@@ -38,7 +48,8 @@ function compute(rows, opts) {
 
   for (var k = 0; k < decks.length; k++) {
     var items = decks[k].rows
-    var open = expanded && (opts.openDeck === undefined || opts.openDeck === decks[k].key)
+    var open = expanded && (opts.openDeck === undefined || opts.openDeck === decks[k].key
+                            || (opts.openAbove || []).indexOf(decks[k].key) >= 0)
     var deckTop = y
     // Shut, every card takes the front card's size, so a taller or wider one
     // behind does not hang out past the stack.
