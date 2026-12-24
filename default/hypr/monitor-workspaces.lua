@@ -290,7 +290,7 @@ local function owner(id, monitors, by_connector)
   return nil
 end
 
--- A named workspace has no number, so its id is nil.
+-- A named workspace or one that vanished during a move can have a nil id.
 local function regular(workspace)
   return workspace and not workspace.special and type(workspace.id) == "number" and workspace.id > 0
 end

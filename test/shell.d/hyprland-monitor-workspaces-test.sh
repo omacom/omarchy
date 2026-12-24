@@ -383,6 +383,8 @@ monitor_named("DP-1").active = 12
 world.focused = "eDP-1"
 world.active_window = "0xa"
 
+-- A workspace can vanish while the list still holds it. The next one must still join the panel.
+table.insert(world.workspaces, 1, {})
 unplug("DP-1")
 world.handlers["monitor.removed"]({ name = "DP-1" })
 check(world.windows["0xb"].workspace == 2 and on(2) == "eDP-1", "an unplugged monitor'"'"'s workspace joins another'"'"'s after its own, not " .. world.windows["0xb"].workspace)
