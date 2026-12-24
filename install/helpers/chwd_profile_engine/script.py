@@ -33,6 +33,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -236,6 +237,21 @@ def build_hook_env(options: TransactionOptions) -> dict[str, str]:
     return env
 
 
+def hook_shell() -> str:
+    """Shell used for profile hooks.
+
+    chwd's Lua helper runs hooks through `/bin/sh`, which is bash on Arch and
+    CachyOS. The ported profile hooks keep chwd's bash syntax (arrays, `[[ ]]`,
+    `=~`, `+=`); preferring bash when available keeps them working on systems
+    whose `/bin/sh` is dash, while matching Omarchy's native behavior.
+    """
+
+    override = os.environ.get("OMARCHY_PROFILE_SHELL")
+    if override:
+        return override
+    return shutil.which("bash") or "/bin/sh"
+
+
 def run_hook(
     profile: Profile,
     hook_name: str,
@@ -251,7 +267,7 @@ def run_hook(
         return ""
     try:
         result = subprocess.run(
-            ["/bin/sh", "-c", hook],
+            [hook_shell(), "-c", hook],
             env=env,
             stdout=subprocess.PIPE,
             text=True,
