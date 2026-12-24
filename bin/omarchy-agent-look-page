@@ -72,12 +72,10 @@ dir=${TMPDIR:-/tmp}
 if [[ -n $out ]]; then
   dir=$(dirname -- "$out")
 fi
+log=""
 shot=$(mktemp --suffix=.png -p "$dir" look-XXXXXX) || exit 1
-log=$(mktemp) || {
-  rm -f -- "$shot"
-  exit 1
-}
 trap 'rm -f -- "$log" "$shot"' EXIT
+log=$(mktemp) || exit 1
 
 # Prints "error: <text>" for each console error, uncaught exception and
 # failed load, then "saved" once the screenshot is written. Node speaks
