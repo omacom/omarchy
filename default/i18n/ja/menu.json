@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "指紋認証"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH エージェント"
+    "label": "セキュリティキー",
+    "description": "sudoと管理者プロンプトでYubiKeyなどのFIDO2キーを使用"
   },
   "setup.security.sudoless-docker": {
     "label": "sudoなしDocker"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -794,10 +789,7 @@
     "label": "指紋認証"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "セキュリティキー"
   },
   "remove.security.sudoless-docker": {
     "label": "sudoなしDocker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -949,8 +938,7 @@
     "title": "再起動"
   },
   "update.hardware": {
-    "label": "ハードウェア",
-    "title": "再起動"
+    "label": "ハードウェア"
   },
   "update.firmware": {
     "label": "ファームウェア"
@@ -1236,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1254,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1362,7 +1350,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1377,19 +1365,19 @@
     "title": "削除"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1454,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "ドックを隠す"
   },
-  "install.gaming.tools": {
-    "label": "ゲーミングツール",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "ゲーミングツール",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1484,23 +1464,173 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock バックドロップ"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "バックドロップ オフ"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "バックドロップ オン"
-  },
-  "update.bootloader": {
-    "label": "セキュアブートローダー",
-    "description": "Secure Boot のために systemd-boot へ移行"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock の背景"
+  },
+  "appearance.dock.background.clear": {
+    "label": "クリア Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "ガラス風 Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "自動 Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny で再起動",
+    "description": "Hyprland のみ。省メモリ用、または復帰用に。スリープ時はロックしません。omarchy system tiny off を実行するまで有効"
+  },
+  "setup.security.secure-boot": {
+    "label": "セキュアブート"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSHキーをGitHubに登録",
+    "description": "このコンピューターのSSHキーを作成し、GitHubに追加"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHubのSSHキーを削除",
+    "description": "このコンピューターまたは紛失したコンピューターのSSHキーをGitHubから削除"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHubからSSHキーを同期",
+    "description": "GitHub上のSSHキーでここにログインできるようにし、削除されたキーを取り除く"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSHログインを許可",
+    "description": "認証済みキーで他のコンピューターからこのコンピューターへSSHログインできるようにする"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSHログインを停止",
+    "description": "SSHサーバーを停止してポートを閉じる"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSHをTPMに切り替え",
+    "description": "gcrのSSHエージェントを、このコンピューターのキーを保持するTPMエージェントに置き換える"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSHエージェントをオフ",
+    "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice エフェクト"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "ハーモニックリボン"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "エクリプスヘイロー"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "デフォルトの音声"
+  },
+  "setup.default.voice.woman": {
+    "label": "女性"
+  },
+  "setup.default.voice.man": {
+    "label": "男性"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice をインストール"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice ブレイン"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAMチューニング",
+    "description": "搭載RAM向けにzram、回収、GPUメモリを再調整"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "選択"
+  },
+  "appearance.background.loops": {
+    "label": "ループ",
+    "title": "背景ループ"
+  },
+  "appearance.background.loops.on": {
+    "label": "オン"
+  },
+  "appearance.background.loops.off": {
+    "label": "オフ"
+  },
+  "appearance.background.loops.auto": {
+    "label": "自動"
+  },
+  "appearance.background.intros": {
+    "label": "イントロ",
+    "title": "背景イントロ"
+  },
+  "appearance.background.intros.on": {
+    "label": "オン"
+  },
+  "appearance.background.intros.off": {
+    "label": "オフ"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "メディア"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "メディア",
+    "title": "削除"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

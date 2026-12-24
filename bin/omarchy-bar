@@ -173,7 +173,6 @@ cmd_use() {
   else
     commit "$NORMALIZE | .bar.id = \$plugin" --arg plugin "$plugin"
   fi
-  echo "Using $plugin as the active bar"
 }
 
 cmd_defaults() {
@@ -211,7 +210,6 @@ cmd_defaults() {
     --slurpfile defaults "$DEFAULTS_FILE" \
     --argjson widgets "$optional_widgets"
   sync_glass || fail "could not change the blur behind the bar"
-  echo "Restored the default Omarchy bar"
 }
 
 cmd_position() {
@@ -224,7 +222,6 @@ cmd_position() {
   (( $# == 1 )) || fail "position takes a single value"
   [[ $position =~ ^(top|bottom|left|right)$ ]] || fail "position must be top, bottom, left, or right"
   commit "$NORMALIZE | .bar.position = \$position" --arg position "$position"
-  echo "Bar position set to $position"
 }
 
 # The bar background is opaque, glassy, or none. A shell.json from before it
@@ -260,7 +257,6 @@ cmd_background() {
     commit "$NORMALIZE | .bar.background = \$background | del(.bar.transparent)" --arg background "$previous"
     fail "could not change the blur behind the bar"
   fi
-  echo "Bar background set to $background"
 }
 
 # The older on/off form of the background, kept for scripts and dotfiles:
@@ -428,7 +424,6 @@ cmd_move() {
   local result
   result=$(omarchy-shell shell moveBarWidget "$id" "$(placement_json)")
   [[ $result == "ok" ]] || fail "$result"
-  echo "Moved $id"
 }
 
 cmd_set() {
@@ -460,7 +455,6 @@ cmd_set() {
   local result
   result=$(omarchy-shell shell setBarWidget "$id" "$key" "$value_json" "$(placement_json)")
   [[ $result == "ok" ]] || fail "$result"
-  echo "Set $key on $id"
 }
 
 # Prints the option from the first instance of the widget on the bar, raw for a

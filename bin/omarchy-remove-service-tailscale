@@ -18,6 +18,9 @@ trap - INT
 daemon_load=$(systemctl show --property=LoadState --value tailscaled.service)
 
 tailscale down 2>/dev/null || true
+omarchy-tailscale-bridge list | cut -f1 | while read -r tailnet; do
+  omarchy-tailscale-bridge remove "$tailnet"
+done
 systemctl --user disable --now omarchy-tailscale-receive.service 2>/dev/null || true
 if [[ $daemon_load == "not-found" ]]; then
   # The unit file can be gone while its enablement link or running daemon remains.

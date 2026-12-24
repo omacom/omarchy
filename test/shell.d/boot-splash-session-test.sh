@@ -14,14 +14,14 @@ trap 'rm -rf "$test_tmp"' EXIT
 drm=$test_tmp/sys/class/drm
 dri=$test_tmp/dev/dri
 drivers=$test_tmp/sys/bus/platform/drivers
-sed -n '/^find_cards() {/,/^}/p; /^has_connectors() {/,/^}/p' "$ROOT/default/splash/session" |
+sed -n '/^find_cards() {/,/^}/p; /^has_connectors() {/,/^}/p; /^has_connected_output() {/,/^}/p' "$ROOT/default/splash/session" |
   sed -e "s|/sys/class/drm|$drm|g" -e "s|/dev/dri|$dri|g" >"$test_tmp/find-cards.sh"
 if ! grep -qF "$drm/card" "$test_tmp/find-cards.sh" || ! grep -qF "$dri/" "$test_tmp/find-cards.sh"; then
   fail "find_cards reads its DRM cards from the fixture"
 fi
 
 # A card with a display connector and a device node, bound to driver $2, or to
-# none while its driver is being unbound.
+# none while its driver is being unbound. Optional $3 sets connector status.
 card() {
   mkdir -p "$drm/$1/device" "$drm/$1-eDP-1" "$dri"
   touch "$dri/$1"
@@ -29,29 +29,45 @@ card() {
     mkdir -p "$drivers/$2"
     ln -s "$drivers/$2" "$drm/$1/device/driver"
   fi
+  if [[ -n ${3:-} ]]; then
+    printf '%s\n' "$3" >"$drm/$1-eDP-1/status"
+  fi
 }
 
-# The displays find_cards finds, as native|firmware.
+# The displays find_cards finds, as native|native_connected|firmware.
 cards() {
-  sh -c '. "$1"; find_cards; printf "%s|%s\n" "$native" "$firmware"' sh "$test_tmp/find-cards.sh"
+  sh -c '. "$1"; find_cards; printf "%s|%s|%s\n" "$native" "$native_connected" "$firmware"' sh "$test_tmp/find-cards.sh"
 }
 
 # The native driver binding takes the firmware framebuffer away: for a moment
 # its card keeps a connector and a device node, but no driver.
 card card0 none
 found=$(cards)
-[[ $found == "|" ]] || fail "a card whose driver is being unbound is not a display to draw on" "found: $found"
+[[ $found == "||" ]] || fail "a card whose driver is being unbound is not a display to draw on" "found: $found"
 pass "a card whose driver is being unbound is not a display to draw on"
 
 # simpledrm, efidrm and vesadrm.
 for firmware in simple-framebuffer efi-framebuffer vesa-framebuffer; do
   rm -rf "$drm" "$dri"
   card card0 "$firmware"
-  card card1 msm_dpu
+  card card1 msm_dpu connected
+  card card2 i915 disconnected
   found=$(cards)
-  [[ $found == "$dri/card1|$dri/card0" ]] || fail "the firmware framebuffer and the GPU's own driver are told apart" "$firmware found: $found"
+  [[ $found == "$dri/card1:$dri/card2|1|$dri/card0" ]] || fail "the firmware framebuffer and the GPU's own driver are told apart" "$firmware found: $found"
 done
 pass "the firmware framebuffer and the GPU's own driver are told apart"
+
+# Only connected native outputs mark native_connected; disconnected or unknown
+# connectors keep waiting for a real display.
+rm -rf "$drm" "$dri"
+card card0 simple-framebuffer connected
+card card1 i915 disconnected
+found=$(cards)
+[[ $found == "$dri/card1||$dri/card0" ]] || fail "disconnected native output is not marked connected" "found: $found"
+printf '%s\n' unknown >"$drm/card1-eDP-1/status"
+found=$(cards)
+[[ $found == "$dri/card1||$dri/card0" ]] || fail "unknown native connector status is not marked connected" "found: $found"
+pass "disconnected and unknown native connectors do not end the native wait"
 
 # The late hook takes the splash down for a volume in the real root's crypttab
 # that asks for its passphrase on the console, and only for one.
@@ -74,12 +90,15 @@ pass "a volume without a key file asks for its passphrase"
 proc=$test_tmp/proc
 sed -n '/^signal_splash() {/,/^}/p' "$ROOT/default/splash/stop" | sed "s|/proc/|$proc/|g" >"$test_tmp/signal-splash.sh"
 grep -qF "$proc/" "$test_tmp/signal-splash.sh" || fail "signal_splash reads processes from the fixture"
-mkdir -p "$proc/1" "$proc/2" "$proc/3"
+mkdir -p "$proc/1" "$proc/2" "$proc/3" "$proc/4" "$proc/5"
 echo "0::/" >"$proc/1/cgroup"
 echo "0::/init.scope" >"$proc/2/cgroup"
 echo "0::/system.slice/seatd.service" >"$proc/3/cgroup"
-signalled=$(sh -c '. "$1"; pidof() { echo 1 2 3; }; kill() { echo "$2"; }; signal_splash TERM seatd' sh "$test_tmp/signal-splash.sh" | tr '\n' ' ')
-[[ $signalled == "1 2 " ]] ||
+# A cgroup v1 hierarchy a service mounted, a VPN's net_cls say, adds a line.
+printf '1:net_cls:/\n0::/init.scope\n' >"$proc/4/cgroup"
+printf '1:net_cls:/\n0::/system.slice/seatd.service\n' >"$proc/5/cgroup"
+signalled=$(sh -c '. "$1"; pidof() { echo 1 2 3 4 5; }; kill() { echo "$2"; }; signal_splash TERM seatd' sh "$test_tmp/signal-splash.sh" | tr '\n' ' ')
+[[ $signalled == "1 2 4 " ]] ||
   fail "stop signals the splash's processes in the initramfs and the real root, and no unit's" "signalled: $signalled"
 pass "stop signals the splash's processes in the initramfs and the real root, and no unit's"
 
@@ -163,26 +182,135 @@ picked=$(sh -c '
   printf "%s|%s\n" "$devices" "$sleeps"
 ' sh "$test_tmp" "$test_tmp/wait-nokms.sh")
 [[ $picked == "$dri/card0|0" ]] || fail "no-kms marker selects simpledrm without sleeping" "got: $picked"
+card card1 i915 disconnected
+picked=$(sh -c '
+  run="$1"; sleeps=0
+  sleep() { sleeps=$((sleeps + 1)); }
+  . "$2"
+  printf "%s|%s\n" "$devices" "$sleeps"
+' sh "$test_tmp" "$test_tmp/wait-nokms.sh")
+[[ $picked == "$dri/card0|0" ]] || fail "no-kms keeps simpledrm immediately when native outputs are disconnected" "got: $picked"
 pass "no-kms marker draws on the firmware framebuffer immediately without sleeping"
 
-# simpledrm has no EDID, so write_output_conf picks scale 2 for HiDPI laptop
+# When native outputs stay disconnected and firmware framebuffer exists, the
+# wait falls back to firmware; when firmware is already unbound mid-probe on a
+# hybrid laptop, wait_native keeps waiting until a connected native card appears.
+rm -f "$nokms_marker"
+rm -rf "$drm" "$dri"
+card card0 simple-framebuffer connected
+card card1 nvidia disconnected
+picked=$(sh -c '
+  run="$1"; sleeps=0
+  sleep() { sleeps=$((sleeps + 1)); }
+  . "$2"
+  printf "%s|%s\n" "$devices" "$sleeps"
+' sh "$test_tmp" "$test_tmp/wait-nokms.sh")
+[[ $picked == "$dri/card0|80" ]] || fail "disconnected native card falls back to firmware after wait" "got: $picked"
+
+rm -rf "$drm" "$dri"
+card card1 nvidia disconnected
+picked=$(sh -c '
+  run="$1"; drm="$3"; dri="$4"; drivers="$5"; sleeps=0
+  sleep() {
+    sleeps=$((sleeps + 1))
+    if [ "$sleeps" -eq 2 ]; then
+      mkdir -p "$drm/card2/device" "$drm/card2-eDP-1" "$drivers/i915"
+      touch "$dri/card2"
+      ln -s "$drivers/i915" "$drm/card2/device/driver"
+      printf "1\n" >"$drm/card2/device/boot_vga"
+      printf "connected\n" >"$drm/card2-eDP-1/status"
+    fi
+  }
+  . "$2"
+  printf "%s|%s\n" "$devices" "$sleeps"
+' sh "$test_tmp" "$test_tmp/wait-nokms.sh" "$drm" "$dri" "$drivers")
+[[ $picked == "$dri/card2:$dri/card1|2" ]] || fail "wait_native waits past disconnected card when simpledrm is unbound mid-probe" "got: $picked"
+
+rm -rf "$drm" "$dri"
+card card1 i915 disconnected
+picked=$(sh -c '
+  run="$1"; sleeps=0
+  sleep() { sleeps=$((sleeps + 1)); }
+  . "$2"
+  printf "%s|%s\n" "$devices" "$sleeps"
+' sh "$test_tmp" "$test_tmp/wait-nokms.sh")
+[[ $picked == "$dri/card1|80" ]] || fail "disconnected native card stays available for hotplug when no firmware remains" "got: $picked"
+pass "wait_native waits for a connected native output and preserves firmware and hotplug fallbacks"
+
+# The `plymouth` stand-in stops asking for a volume that another unlock agent
+# (a remote SSH unlock, a key file helper) opened meanwhile, on the console
+# and on the splash, since cryptsetup fails on it for good.
+standin_run=$test_tmp/standin/run
+mapper=$test_tmp/standin/mapper
+mkdir -p "$standin_run" "$mapper" "$test_tmp/standin/bin"
+sed -e "s|/run/omarchy-splash|$standin_run|g" \
+    -e "s|/usr/lib/omarchy-splash/stop|true|g" \
+    -e "s|/dev/mapper|$mapper|g" "$ROOT/default/splash/plymouth" >"$test_tmp/standin/plymouth"
+cat >"$test_tmp/standin/bin/cryptsetup" <<SH
+#!/bin/sh
+echo "\$*" >>"$test_tmp/standin/attempts"
+echo "Device already exists." >&2
+exit 5
+SH
+chmod +x "$test_tmp/standin/bin/cryptsetup"
+command="cryptsetup open --type luks --key-file=- /dev/sda2 root"
+standin() {
+  PATH="$test_tmp/standin/bin:$PATH" timeout 10 bash "$test_tmp/standin/plymouth" ask-for-password "$@"
+}
+
+# The console, with no splash up.
+touch "$mapper/other"
+status=0
+standin --number-of-tries=1 --command="$command" 2>/dev/null || status=$?
+[[ $status == 5 && $(wc -l <"$test_tmp/standin/attempts") == 1 ]] ||
+  fail "the console still asks for a volume no one opened" "status: $status"
+touch "$mapper/root"
+rm -f "$test_tmp/standin/attempts"
+status=0
+standin --command="$command" 2>/dev/null || status=$?
+[[ $status == 0 && ! -e $test_tmp/standin/attempts ]] ||
+  fail "the console stops asking for a volume another agent opened" "status: $status"
+pass "the console stops asking for a volume another agent opened"
+
+# The splash, waiting for a password.
+rm -f "$mapper/root"
+sleep 30 &
+session=$!
+echo "$session" >"$standin_run/session.pid"
+touch "$standin_run/ready"
+standin --command="$command" &
+asking=$!
+for _ in $(seq 50); do
+  [[ -e $standin_run/request ]] && break
+  sleep 0.1
+done
+touch "$mapper/root"
+status=0
+wait "$asking" || status=$?
+kill "$session" 2>/dev/null || true
+wait "$session" 2>/dev/null || true
+[[ $status == 0 && ! -e $standin_run/request && $(<"$standin_run/unlocked") == $(<"$standin_run/last-request") ]] ||
+  fail "the splash stops asking for a volume another agent opened" "status: $status"
+pass "the splash stops asking for a volume another agent opened"
+
+# simpledrm has no EDID, so write_scale_hint picks scale 2 for HiDPI laptop
 # panels (shorter side >1440 px, from DMI or device-tree) and 5K/6K displays
-# (shorter side >=2560 px) on firmware, records "W H SCALE" for the cover, and
-# clears both on native KMS.
+# (shorter side >=2560 px) on firmware, exports OMARCHY_SPLASH_SCALE, records
+# "W H SCALE" for the cover, and clears both on native KMS.
 scale_root=$test_tmp/scale
 mkdir -p "$scale_root/sys/class/drm/card0-Unknown-1" "$scale_root/sys/class/graphics/fb0" \
          "$scale_root/sys/class/dmi/id" "$scale_root/sys/firmware/devicetree/base" "$scale_root/run"
-sed -n '/^write_output_conf() {/,/^}/p' "$ROOT/default/splash/session" |
+sed -n '/^write_scale_hint() {/,/^}/p' "$ROOT/default/splash/session" |
   sed -e "s|/sys/class/drm|$scale_root/sys/class/drm|g" \
       -e "s|/sys/class/graphics/fb0/virtual_size|$scale_root/sys/class/graphics/fb0/virtual_size|g" \
       -e "s|/sys/class/dmi/id/chassis_type|$scale_root/sys/class/dmi/id/chassis_type|g" \
       -e "s|/sys/firmware/devicetree/base/chassis-type|$scale_root/sys/firmware/devicetree/base/chassis-type|g" \
-      -e "s|/run/omarchy-splash-scale|$scale_root/omarchy-splash-scale|g" >"$test_tmp/output-conf.sh"
-grep -qF "$scale_root/sys/class/drm" "$test_tmp/output-conf.sh" ||
-  fail "write_output_conf reads sysfs from the fixture"
+      -e "s|/run/omarchy-splash-scale|$scale_root/omarchy-splash-scale|g" >"$test_tmp/scale-hint.sh"
+grep -qF "$scale_root/sys/class/drm" "$test_tmp/scale-hint.sh" ||
+  fail "write_scale_hint reads sysfs from the fixture"
 
-run_output_conf() {
-  local dev=$1 mode=$2 chassis=$3 dt=${4:-} stderr
+run_scale_hint() {
+  local dev=$1 mode=$2 chassis=$3 dt=${4:-} out errfile=$test_tmp/scale-hint.err
   printf '%s\n' "$mode" >"$scale_root/sys/class/drm/card0-Unknown-1/modes"
   if [[ -n $chassis ]]; then
     printf '%s\n' "$chassis" >"$scale_root/sys/class/dmi/id/chassis_type"
@@ -194,59 +322,39 @@ run_output_conf() {
   else
     rm -f "$scale_root/sys/firmware/devicetree/base/chassis-type"
   fi
-  stderr=$(sh -c 'run="$1"; devices="$2"; firmware=/dev/dri/card0; . "$3"; write_output_conf' \
-    sh "$scale_root/run" "$dev" "$test_tmp/output-conf.sh" 2>&1 >/dev/null)
-  [[ -z $stderr ]] || fail "write_output_conf writes no stderr on missing sysfs files" "$stderr"
-  printf '%s|%s\n' "$(cat "$scale_root/run/output.conf")" "$(cat "$scale_root/omarchy-splash-scale" 2>/dev/null || true)"
+  out=$(sh -c 'run="$1"; devices="$2"; firmware=/dev/dri/card0; . "$3"; write_scale_hint; printf "%s\n" "${OMARCHY_SPLASH_SCALE:-}"' \
+    sh "$scale_root/run" "$dev" "$test_tmp/scale-hint.sh" 2>"$errfile")
+  [[ ! -s $errfile ]] || fail "write_scale_hint writes no stderr on missing sysfs files" "$(cat "$errfile")"
+  printf '%s|%s\n' "$out" "$(cat "$scale_root/omarchy-splash-scale" 2>/dev/null || true)"
 }
 
 for m in 2880x1920 2880x1800 2256x1504 2560x1600 1600x2560; do
-  [[ $(run_output_conf /dev/dri/card0 "$m" 10) == "output * scale 2|${m/x/ } 2" ]] ||
+  [[ $(run_scale_hint /dev/dri/card0 "$m" 10) == "2|${m/x/ } 2" ]] ||
     fail "laptop HiDPI mode $m scales to 2 and records W H 2"
 done
 for m in 1920x1080 1920x1200 2560x1440 1200x1920; do
-  [[ $(run_output_conf /dev/dri/card0 "$m" 10) == "|${m/x/ } 1" ]] ||
+  [[ $(run_scale_hint /dev/dri/card0 "$m" 10) == "1|${m/x/ } 1" ]] ||
     fail "laptop mode $m stays at scale 1 and records W H 1"
 done
 for m in 2560x1440 3840x2160 5120x1440 5120x2160 1440x2560; do
-  [[ $(run_output_conf /dev/dri/card0 "$m" 3) == "|${m/x/ } 1" ]] ||
+  [[ $(run_scale_hint /dev/dri/card0 "$m" 3) == "1|${m/x/ } 1" ]] ||
     fail "desktop mode $m stays at scale 1 and records W H 1"
 done
 for m in 5120x2880 6016x3384; do
-  [[ $(run_output_conf /dev/dri/card0 "$m" 3) == "output * scale 2|${m/x/ } 2" ]] ||
+  [[ $(run_scale_hint /dev/dri/card0 "$m" 3) == "2|${m/x/ } 2" ]] ||
     fail "desktop 5K/6K mode $m scales to 2 and records W H 2"
 done
 # Falls back to device-tree chassis-type when DMI is absent (ARM/Asahi/DTB).
-[[ $(run_output_conf /dev/dri/card0 2880x1864 "" laptop) == "output * scale 2|2880 1864 2" ]] ||
-  fail "write_output_conf falls back to device-tree chassis-type"
+[[ $(run_scale_hint /dev/dri/card0 2880x1864 "" laptop) == "2|2880 1864 2" ]] ||
+  fail "write_scale_hint falls back to device-tree chassis-type"
 # Falls back to fb0/virtual_size when DRM connector modes is empty.
 printf '2880,1920\n' >"$scale_root/sys/class/graphics/fb0/virtual_size"
-[[ $(run_output_conf /dev/dri/card0 "" 10) == "output * scale 2|2880 1920 2" ]] ||
-  fail "write_output_conf falls back to fb0 virtual_size"
-# Clears output.conf and removes omarchy-splash-scale on native KMS.
-[[ $(run_output_conf /dev/dri/card1 2880x1920 10) == "|" && ! -e "$scale_root/omarchy-splash-scale" ]] ||
-  fail "write_output_conf clears output.conf and scale file on native KMS"
-pass "write_output_conf scales HiDPI displays on simpledrm, records W H SCALE, and clears on native KMS"
-
-# If stop writes $run/stopping while session is waiting for seatd to exit
-# after simpledrm is unbound, session exits immediately instead of stalling
-# omarchy-splash-stop.service for 3 seconds.
-sed -n '/^  # seatd-launch returns before/,/^  devices=\$native/p' "$ROOT/default/splash/session" |
-  sed '$d' >"$test_tmp/seatd-wait.sh"
-grep -qF 'pidof seatd' "$test_tmp/seatd-wait.sh" || fail "extracted seatd wait loop from session"
-seatd_run=$test_tmp/seatd-run
-mkdir -p "$seatd_run"
-result=$(sh -c '
-  run="$1"; status=0; sleeps=0; killed=0
-  pidof() { return 0; }
-  killall() { killed=1; }
-  sleep() { sleeps=$((sleeps + 1)); [ "$sleeps" -eq 1 ] && touch "$run/stopping"; }
-  exited() { printf "%s|%s\n" "$sleeps" "$killed"; }
-  trap exited EXIT
-  . "$2"
-' sh "$seatd_run" "$test_tmp/seatd-wait.sh")
-[[ $result == "1|0" ]] || fail "seatd wait loop exits as soon as stopping is set" "got: $result"
-pass "seatd wait loop exits immediately when stop sets stopping"
+[[ $(run_scale_hint /dev/dri/card0 "" 10) == "2|2880 1920 2" ]] ||
+  fail "write_scale_hint falls back to fb0 virtual_size"
+# Clears OMARCHY_SPLASH_SCALE and removes omarchy-splash-scale on native KMS.
+[[ $(run_scale_hint /dev/dri/card1 2880x1920 10) == "|" && ! -e "$scale_root/omarchy-splash-scale" ]] ||
+  fail "write_scale_hint clears OMARCHY_SPLASH_SCALE and scale file on native KMS"
+pass "write_scale_hint scales HiDPI displays on simpledrm, records W H SCALE, and clears on native KMS"
 
 # After switch_root the session's root is the emptied initramfs, where $run is
 # gone and stopping can't be seen. It ends instead of waiting for a GPU, which

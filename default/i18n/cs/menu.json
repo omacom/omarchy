@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Otisk prstu"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Bezpečnostní klíč",
+    "description": "Použít YubiKey nebo jiný klíč FIDO2 pro sudo a výzvy správce"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -794,10 +789,7 @@
     "label": "Otisk prstu"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Bezpečnostní klíč"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -949,8 +938,7 @@
     "title": "Restartovat"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Restartovat"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1236,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1254,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1317,19 +1305,19 @@
     "title": "Odebrat"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1416,7 +1404,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1454,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Skrýt dok"
   },
-  "install.gaming.tools": {
-    "label": "Herní nástroje",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Herní nástroje",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1484,23 +1464,173 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Pozadí doku"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Pozadí vypnuto"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Pozadí zapnuto"
-  },
-  "update.bootloader": {
-    "label": "Bezpečný zavaděč",
-    "description": "Přejít na systemd-boot pro Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Pozadí doku"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Průhledný dok"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Skleněný dok"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatický dok"
+  },
+  "system.tiny": {
+    "label": "Restart do Tiny",
+    "description": "Samotný Hyprland, při nedostatku paměti nebo jako cesta zpět. Při uspání se nic nezamyká. Až do omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Zveřejnit klíč SSH na GitHubu",
+    "description": "Vytvořit SSH klíč tohoto počítače a přidat ho na GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Zrušit klíč SSH na GitHubu",
+    "description": "Smazat z GitHubu SSH klíč tohoto nebo ztraceného počítače"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synchronizovat klíče SSH z GitHubu",
+    "description": "Umožnit zde přihlášení klíčům SSH z GitHubu a odebrat ty tam odstraněné"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Povolit přihlášení SSH",
+    "description": "Umožnit ostatním počítačům přihlášení k tomuto počítači přes SSH autorizovaným klíčem"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Zastavit přihlášení SSH",
+    "description": "Vypnout server SSH a zavřít jeho port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Přepnout SSH na TPM",
+    "description": "Nahradit agenta SSH gcr agentem TPM, který uchovává klíč tohoto počítače"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Vypnout agenta SSH gcr",
+    "description": "Zastavit agenta SSH gcr, aby SSH používalo vámi nastaveného agenta"
+  },
+  "appearance.voice-effect": {
+    "label": "Efekt Omavoice"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonické stuhy"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo zatmění"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Výchozí hlas"
+  },
+  "setup.default.voice.woman": {
+    "label": "Žena"
+  },
+  "setup.default.voice.man": {
+    "label": "Muž"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Mozek Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Nainstalovat Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Ladění RAM",
+    "description": "Znovu nastavit zram, reclaim a paměť GPU podle nainstalované RAM"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Vybrat"
+  },
+  "appearance.background.loops": {
+    "label": "Smyčky",
+    "title": "Smyčky pozadí"
+  },
+  "appearance.background.loops.on": {
+    "label": "Zapnuto"
+  },
+  "appearance.background.loops.off": {
+    "label": "Vypnuto"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automaticky"
+  },
+  "appearance.background.intros": {
+    "label": "Intra",
+    "title": "Intra pozadí"
+  },
+  "appearance.background.intros.on": {
+    "label": "Zapnuto"
+  },
+  "appearance.background.intros.off": {
+    "label": "Vypnuto"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Média"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Média",
+    "title": "Odstranit"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

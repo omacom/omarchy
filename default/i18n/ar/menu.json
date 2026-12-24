@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "بصمة الإصبع"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "وكيل SSH"
+    "label": "مفتاح الأمان",
+    "description": "استخدم YubiKey أو أي مفتاح FIDO2 آخر لأوامر sudo ومطالبات المسؤول"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker بدون sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -794,10 +789,7 @@
     "label": "بصمة الإصبع"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "مفتاح الأمان"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker بدون sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "وكيل SSH"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -949,8 +938,7 @@
     "title": "إعادة التشغيل"
   },
   "update.hardware": {
-    "label": "العتاد",
-    "title": "إعادة التشغيل"
+    "label": "العتاد"
   },
   "update.firmware": {
     "label": "البرنامج الثابت"
@@ -1236,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1254,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1368,7 +1356,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli.hunk": {
     "label": "Hunk"
@@ -1389,19 +1377,19 @@
     "title": "إزالة"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1454,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "إخفاء الإرساء"
   },
-  "install.gaming.tools": {
-    "label": "أدوات الألعاب",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "أدوات الألعاب",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "المرسى"
   },
@@ -1484,23 +1464,173 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "خلفية Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "إيقاف الخلفية"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "تشغيل الخلفية"
-  },
-  "update.bootloader": {
-    "label": "مُحمّل الإقلاع الآمن",
-    "description": "الانتقال إلى systemd-boot للإقلاع الآمن"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "خلفية Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock شفاف"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock زجاجي"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock تلقائي"
+  },
+  "system.tiny": {
+    "label": "إعادة التشغيل إلى Tiny",
+    "description": "Hyprland وحده، لذاكرة قليلة أو كطريقة للعودة. لا قفل عند السكون. حتى omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "الإقلاع الآمن"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "نشر مفتاح SSH على GitHub",
+    "description": "إنشاء مفتاح SSH لهذا الكمبيوتر وإضافته إلى GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "إلغاء مفتاح SSH على GitHub",
+    "description": "حذف مفتاح SSH لهذا الكمبيوتر أو لكمبيوتر مفقود من GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "مزامنة مفاتيح SSH من GitHub",
+    "description": "اجعل مفاتيح SSH على GitHub تسجّل الدخول هنا، وأزل المحذوفة من هناك"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "السماح بدخول SSH",
+    "description": "السماح لأجهزة أخرى بتسجيل الدخول إلى هذا الجهاز عبر SSH بمفتاح مصرّح به"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "إيقاف دخول SSH",
+    "description": "إيقاف خادم SSH وإغلاق منفذه"
+  },
+  "setup.security.ssh.switch": {
+    "label": "تبديل SSH إلى TPM",
+    "description": "استبدال وكيل SSH في gcr بوكيل TPM الذي يحتفظ بمفتاح هذا الكمبيوتر"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "إيقاف وكيل SSH في gcr",
+    "description": "إيقاف وكيل SSH في gcr، ليستخدم SSH وكيلاً تُعدّه بنفسك"
+  },
+  "appearance.voice-effect": {
+    "label": "تأثير Omavoice"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "شرائط متناغمة"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "هالة الكسوف"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "الصوت الافتراضي"
+  },
+  "setup.default.voice.woman": {
+    "label": "امرأة"
+  },
+  "setup.default.voice.man": {
+    "label": "رجل"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "عقل Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "تثبيت Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "ضبط RAM",
+    "description": "إعادة ضبط zram واسترداد الذاكرة وذاكرة GPU وفق RAM المثبّتة"
+  },
+  "install.phone": {
+    "label": "الهاتف"
+  },
+  "remove.phone": {
+    "label": "الهاتف"
+  },
+  "appearance.background.choose": {
+    "label": "اختيار"
+  },
+  "appearance.background.loops": {
+    "label": "الحلقات",
+    "title": "حلقات الخلفية"
+  },
+  "appearance.background.loops.on": {
+    "label": "تشغيل"
+  },
+  "appearance.background.loops.off": {
+    "label": "إيقاف"
+  },
+  "appearance.background.loops.auto": {
+    "label": "تلقائي"
+  },
+  "appearance.background.intros": {
+    "label": "المقدمات",
+    "title": "مقدمات الخلفية"
+  },
+  "appearance.background.intros.on": {
+    "label": "تشغيل"
+  },
+  "appearance.background.intros.off": {
+    "label": "إيقاف"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "الوسائط"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "الوسائط",
+    "title": "إزالة"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

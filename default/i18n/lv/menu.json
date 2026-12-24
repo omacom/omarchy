@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Pirksta nospiedums"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Drošības atslēga",
+    "description": "Izmanto YubiKey vai citu FIDO2 atslēgu sudo un administratora pieprasījumiem"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -794,10 +789,7 @@
     "label": "Pirksta nospiedums"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Drošības atslēga"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -949,8 +938,7 @@
     "title": "Restartēt"
   },
   "update.hardware": {
-    "label": "Aparatūra",
-    "title": "Restartēt"
+    "label": "Aparatūra"
   },
   "update.firmware": {
     "label": "Programmaparatūra"
@@ -1194,25 +1182,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1296,7 +1284,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1317,19 +1305,19 @@
     "title": "Noņemt"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1416,7 +1404,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1454,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Slēpt doku"
   },
-  "install.gaming.tools": {
-    "label": "Spēļu rīki",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Spēļu rīki",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Doks"
   },
@@ -1484,23 +1464,173 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Doka fons"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Fons izslēgts"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Fons ieslēgts"
-  },
-  "update.bootloader": {
-    "label": "Drošs sāknētājs",
-    "description": "Pārejiet uz systemd-boot, lai izmantotu Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Doka fons"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Caurspīdīgs doks"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Stikla doks"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automātiskais doks"
+  },
+  "system.tiny": {
+    "label": "Pārstartēt Tiny",
+    "description": "Tikai Hyprland — mazai atmiņai vai kā ceļš atpakaļ. Miega režīmā nekas netiek bloķēts. Līdz omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Drošā sāknēšana"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publicēt SSH atslēgu GitHub",
+    "description": "Izveido šī datora SSH atslēgu un pievieno to GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Atsaukt SSH atslēgu GitHub",
+    "description": "Dzēst šī vai pazaudēta datora SSH atslēgu no GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sinhronizēt SSH atslēgas no GitHub",
+    "description": "Ļaut GitHub SSH atslēgām pieteikties šeit un noņemt tur dzēstās"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Atļaut SSH pieteikšanos",
+    "description": "Ļaut citiem datoriem pieteikties šajā, izmantojot SSH ar autorizētu atslēgu"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Apturēt SSH pieteikšanos",
+    "description": "Izslēgt SSH serveri un aizvērt tā portu"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Pārslēgt SSH uz TPM",
+    "description": "Aizstāt gcr SSH aģentu ar TPM aģentu, kurā glabājas šī datora atslēga"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Izslēgt gcr SSH aģentu",
+    "description": "Apturēt gcr SSH aģentu, lai SSH izmantotu paša iestatītu aģentu"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice efekts"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniskās lentes"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Aptumsuma oreols"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Noklusējuma balss"
+  },
+  "setup.default.voice.woman": {
+    "label": "Sieviete"
+  },
+  "setup.default.voice.man": {
+    "label": "Vīrietis"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice smadzenes"
+  },
+  "setup.default.voice.install": {
+    "label": "Instalēt Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM pielāgošana",
+    "description": "Pielāgo zram, atmiņas atgūšanu un GPU atmiņu instalētās RAM apjomam"
+  },
+  "install.phone": {
+    "label": "Tālrunis"
+  },
+  "remove.phone": {
+    "label": "Tālrunis"
+  },
+  "appearance.background.choose": {
+    "label": "Izvēlēties"
+  },
+  "appearance.background.loops": {
+    "label": "Cikli",
+    "title": "Fona cikli"
+  },
+  "appearance.background.loops.on": {
+    "label": "Ieslēgts"
+  },
+  "appearance.background.loops.off": {
+    "label": "Izslēgts"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automātiski"
+  },
+  "appearance.background.intros": {
+    "label": "Ievadi",
+    "title": "Fona ievadi"
+  },
+  "appearance.background.intros.on": {
+    "label": "Ieslēgts"
+  },
+  "appearance.background.intros.off": {
+    "label": "Izslēgts"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Multivide"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Multivide",
+    "title": "Noņemt"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

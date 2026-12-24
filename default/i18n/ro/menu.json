@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Amprentă"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Cheie de securitate",
+    "description": "Folosește o YubiKey sau altă cheie FIDO2 pentru sudo și solicitări de administrator"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker fără sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -794,10 +789,7 @@
     "label": "Amprentă"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Cheie de securitate"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker fără sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -949,8 +938,7 @@
     "title": "Repornește"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Repornește"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1236,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1254,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1317,19 +1305,19 @@
     "title": "Elimină"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1416,7 +1404,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1454,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Ascunde Dock"
   },
-  "install.gaming.tools": {
-    "label": "Instrumente gaming",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Instrumente gaming",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1484,23 +1464,173 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Fundal Dock"
-  },
-  "appearance.dock.backdrop.off": {
-    "label": "Fundal dezactivat"
-  },
-  "appearance.dock.backdrop.on": {
-    "label": "Fundal activat"
-  },
-  "update.bootloader": {
-    "label": "Bootloader securizat",
-    "description": "Treci la systemd-boot pentru Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
   "remove.gaming.epic": {
     "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Fundal Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock transparent"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock sticlos"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automat"
+  },
+  "system.tiny": {
+    "label": "Repornește în Tiny",
+    "description": "Doar Hyprland, pentru memorie redusă sau ca modalitate de revenire. Fără blocare la repaus. Până la omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publică cheia SSH pe GitHub",
+    "description": "Creează cheia SSH a acestui computer și adaug-o pe GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revocă cheia SSH pe GitHub",
+    "description": "Șterge de pe GitHub cheia SSH a acestui computer sau a unuia pierdut"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sincronizează cheile SSH de pe GitHub",
+    "description": "Permite cheilor SSH de pe GitHub să se autentifice aici și elimină-le pe cele șterse acolo"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Permite autentificări SSH",
+    "description": "Permite altor computere să se autentifice pe acesta prin SSH cu o cheie autorizată"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Oprește autentificările SSH",
+    "description": "Oprește serverul SSH și închide portul acestuia"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Comută SSH la TPM",
+    "description": "Înlocuiește agentul SSH gcr cu agentul TPM care deține cheia acestui computer"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Oprește agentul SSH gcr",
+    "description": "Oprește agentul SSH gcr, ca SSH să folosească unul configurat de tine"
+  },
+  "appearance.voice-effect": {
+    "label": "Efect Omavoice"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Panglici armonice"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo de eclipsă"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Voce implicită"
+  },
+  "setup.default.voice.woman": {
+    "label": "Femeie"
+  },
+  "setup.default.voice.man": {
+    "label": "Bărbat"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Creier Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Instalează Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Reglare RAM",
+    "description": "Reglează din nou zram, recuperarea și memoria GPU în funcție de RAM-ul instalat"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Alege"
+  },
+  "appearance.background.loops": {
+    "label": "Bucle",
+    "title": "Bucle de fundal"
+  },
+  "appearance.background.loops.on": {
+    "label": "Pornit"
+  },
+  "appearance.background.loops.off": {
+    "label": "Oprit"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automat"
+  },
+  "appearance.background.intros": {
+    "label": "Intro-uri",
+    "title": "Intro-uri de fundal"
+  },
+  "appearance.background.intros.on": {
+    "label": "Pornit"
+  },
+  "appearance.background.intros.off": {
+    "label": "Oprit"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Elimină"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }
