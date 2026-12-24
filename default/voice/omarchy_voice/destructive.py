@@ -142,11 +142,7 @@ def _git_action(args: list[str]) -> Action | None:
     option = args[0]
     if option == "-C" and len(args) > 1 and args[1]:
       directory = os.path.join(directory, args[1])
-    elif option.startswith("-C") and len(option) > 2:
-      directory = os.path.join(directory, option[2:])
-    if option.split("=", 1)[0] in {"-c", "--git-dir", "--work-tree", "--config-env"} or (
-      option.startswith("-c") and len(option) > 2
-    ):
+    if option.split("=", 1)[0] in {"-c", "--git-dir", "--work-tree", "--config-env"}:
       worktree_override = True
     args = args[2:] if args[0] in {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"} else args[1:]
   if not args:
@@ -596,10 +592,7 @@ def _describe(action: Action, directory: str, text: Callable[..., str]) -> str:
         return text("omarchy-i18n voice.confirmDeleteFolder", "delete the folder %1", _spoken_path(path, folder, text))
       return text("omarchy-i18n voice.confirmDeletePath", "delete %1", _spoken_path(path, folder, text))
     if kind == "delete" and len(paths) > 1:
-      try:
-        parent = Path(os.path.commonpath([path.parent for path in paths]))
-      except ValueError:
-        return text(*_ACTION_TEXT["unknown"])
+      parent = Path(os.path.commonpath([path.parent for path in paths]))
       if len(paths) <= 32 and all(path.is_file() for path in paths):
         return text("omarchy-i18n voice.confirmDeleteFiles", "delete %1 files in %2", str(len(paths)), _spoken_path(parent, folder, text))
       return text("omarchy-i18n voice.confirmDeleteMany", "delete %1 paths in %2", str(len(paths)), _spoken_path(parent, folder, text))

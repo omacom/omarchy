@@ -2057,14 +2057,11 @@ with patch.object(Path, "home", return_value=home):
     "bash <<< 'code'": "run this command",
     "rm draft; systemctl poweroff": "run this command",
     "find . | xargs -n 1 rm draft": "run this command",
-    "git -cfoo=bar reset --hard": "run this command",
-    "git -Csub clean -f": "delete untracked files with Git clean in Downloads/sub",
     "btrfs subvolume delete /mnt/subvol": "delete /mnt/subvol",
     "btrfs subvolume delete -- --help": "delete Downloads/--help",
     "sudo -ED /tmp rm -rf build": "run this command",
   }.items():
     assert destructive.question(command, str(downloads)) == f"Are you sure you want to {action}? Say yes to proceed.", command
-  assert destructive.question("rm draft /tmp/other", ".") == "Are you sure you want to run this command? Say yes to proceed."
 for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm it。"):
   assert destructive.accepts_answer(transcript), transcript
 for transcript in ("", "no", "cancel", "stop", "did you say yes", "yes, but wait", "yes yes", "confirm it later"):
