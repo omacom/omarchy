@@ -156,6 +156,8 @@ commit invalid
 if run_update >"$fixture/invalid.log" 2>&1; then
   fail "plugin update refuses an invalid upstream manifest"
 fi
+grep -qF "manifest.json is not valid JSON" "$fixture/invalid.log" ||
+  fail "the update reaches validation of the invalid manifest" "$(cat "$fixture/invalid.log")"
 [[ $(git -C "$installed" rev-parse HEAD) == "$base" ]] ||
   fail "an invalid plugin update leaves the installed revision unchanged"
 [[ $(git -C "$installed" show :notes) == staged && $(<"$installed/notes") == unstaged ]] ||
