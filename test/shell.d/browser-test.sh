@@ -1221,6 +1221,14 @@ for ticks in (True, False):
   dismissed.assert_called_once()
 assert "checked" not in run("controls")["controls"][0].get("states", [])
 
+html("<title>Long</title><header><input aria-label=Search>" + "".join(f"<a href=#{i}>Menu {i}</a> " for i in range(200)) + "</header><main><button>Add to cart</button></main>")
+held = run("controls", "--all", "--limit", "20")
+assert held["truncated"] and [c["name"] for c in held["controls"]] == ["Search", "Menu 0", "Menu 1", "Menu 2", "Add to cart"], held
+assert run("read", "--limit", "30")["text"].startswith("Add to cart")
+html("""<title>Twins</title><div style="position:relative;width:200px;height:80px"><a href="#it" onclick="document.title='Went'" style="position:absolute;inset:0">Tea</a><a href="#it" onclick="document.title='Went'" style="position:absolute;inset:0">Tea</a></div>""")
+run("press", str(run("controls")["controls"][0]["n"]))
+assert run("read")["title"] == "Went"
+
 shot = run("screenshot")
 assert shot["width"] > 0 and os.path.exists(shot["path"])
 # A page can neither use the person's clipboard nor ask for a file but through a file field.

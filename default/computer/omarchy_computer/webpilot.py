@@ -13,6 +13,7 @@ from .pilot import _q, _same, _unquote, _unremarked
 
 ROLES = {"checkbox": "check box", "radio": "radio button", "combobox": "combo box", "searchbox": "search box"}
 MOST_CONTROLS = 160
+MENU = 12  # links on a page that were on the one before, from which on they are its site's menu and not listed again
 PERSON_WAIT = 600  # seconds for the person to answer a site's check
 WEB_STEP = re.compile(r"^[`]?(open|find|password|buy|back)\b\s*:?\s*(.*?)[`]?$", re.I)
 
@@ -111,12 +112,18 @@ class WebPilot(Pilot):
     if not answer["ok"]:
       return answer["error"]
     page = answer["result"]
+    before = {(e["role"], e["name"]) for e in self.entries.values()} if page["url"].split("#")[0] != self.url else set()
     self.entries, self.title = {}, page["title"]
     if page["url"].split("#")[0] != self.url:
       self.url, self.said = page["url"].split("#")[0], []
     self.partial = bool(page.get("truncated"))
     self._take(page["controls"])
-    lines = [f'{title or "page"} {_q(page["title"])} {page["url"][:120]}', *self._lines()]
+    menu = {n for n, e in self.entries.items() if (e["role"], e["name"]) in before
+            and (e["role"] == "link" or e["role"] == "button" and "collapsed" in e.get("states", []))}
+    menu = menu if len(menu) >= MENU else set()
+    lines = [f'{title or "page"} {_q(page["title"])} {page["url"][:120]}', *self._lines(set(self.entries) - menu)]
+    if menu:
+      lines.append(f'and {len(menu)} links of the page before, which are still here: write find "text" for one')
     if page.get("truncated"):
       lines.append('The page has more controls: write find "text" for one not shown')
     if words := self._news():

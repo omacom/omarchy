@@ -270,7 +270,8 @@
     // shown: false for a listing kept to compare against, which the agent is not shown.
     // check: true marks controls whose label changed since they were last shown to the agent.
     list: ({ all = false, find = "", role: only = "", limit = 150, shown = true, check = false } = {}) => {
-      const out = [], wanted = find.toLowerCase(), whole = all || !!find || !!only
+      const wanted = find.toLowerCase(), whole = all || !!find || !!only
+      let out = []
       let above = 0, below = 0, truncated = false
       const seen = new Set()
       for (const el of controls(document)) {
@@ -290,12 +291,23 @@
         }
         if (only && e.role !== only) continue
         if (wanted && !(e.name.toLowerCase().includes(wanted) || String(value(el) ?? "").toLowerCase().includes(wanted))) continue
-        if (out.length >= limit) { truncated = true; break }
+        out.push([el, inView])
+      }
+      // Of a page too long to list, what it is about, and only the start of the menus around it: a shop's closed
+      // ones hold hundreds of links, which would leave no room for what it sells.
+      if (truncated = out.length > limit) {
+        const around = ([el]) => /^(link|button)$/.test(role(el)) && !!el.closest("header, nav, footer, [role=banner], [role=navigation], [role=contentinfo]")
+        const about = out.filter(e => !around(e)), menus = out.filter(around)
+        const first = [...menus.filter(([el]) => role(el) === "button"), ...menus.filter(([el]) => role(el) === "link")]
+        const kept = new Set([...about, ...first.slice(0, about.length ? Math.ceil(limit / 8) : limit)].slice(0, limit))
+        out = out.filter(e => kept.has(e))
+      }
+      out = out.map(([el, inView]) => {
         const d = describe(el, shown)
         if (check && !shown && el.__omarchySaid && el.__omarchySaid !== `${d.role}\n${d.name}`) d.stale = true
         if (!inView) d.offscreen = true
-        out.push(d)
-      }
+        return d
+      })
       return { ...window.__omarchy.page(), controls: out, above, below, truncated }
     },
 
@@ -334,6 +346,8 @@
         // Something around it takes the press, as when it ignores the pointer or is clipped: never pressed.
         if (within(el, hit)) return { unpressable: true, control: describe(el) }
         const over = hit.closest(CONTROLS)
+        // A picture and its caption that are one link twice, the one laid over the other.
+        if (over?.matches("a[href]") && over.href === el.href && name(over) === name(el)) return { x, y, control: describe(el) }
         return { covered: over ? describe(over) : { role: role(hit), name: cut(clean(hit.innerText)) || tag(hit) }, control: describe(el) }
       }
       return { x, y, control: describe(el) }
@@ -409,13 +423,21 @@
 
     text: limit => {
       const squash = s => s.replace(/\n{3,}/g, "\n\n").trim()
-      let text = squash(document.body?.innerText || "")
       // innerText leaves out shadow roots, so only the document's own editable text needs masking.
-      for (const el of document.querySelectorAll("[contenteditable]:not([contenteditable=false])")) {
-        const said = squash(el.innerText || "")
-        if (said && secret(el)) text = text.split(said).join("••••")
+      const said = el => {
+        let text = squash(el?.innerText || "")
+        for (const field of document.querySelectorAll("[contenteditable]:not([contenteditable=false])")) {
+          const held = squash(field.innerText || "")
+          if (held && secret(field)) text = text.split(held).join("••••")
+        }
+        return text
       }
-      return { ...window.__omarchy.page(), text: text.slice(0, limit), total: text.length }
+      let text = said(document.body)
+      const total = text.length
+      // Of a page too long to tell, what it is about comes first, not the menus above it.
+      const about = total > limit ? said(document.querySelector("main, [role=main]")) : ""
+      if (about) text = `${about}\n\n${text}`
+      return { ...window.__omarchy.page(), text: text.slice(0, limit), total }
     },
 
     // Resolve once the page has gone a while without changing, or at the longest wait.
