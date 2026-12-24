@@ -35,6 +35,26 @@ env -i PATH="$stub_bin:/usr/bin" DISPLAY=:0 TEST_GIO_LOG="$gio_log" \
   fail "graphical X11 xdg-open delegates URLs to gio open" "$(cat "$gio_log")"
 pass "graphical xdg-open delegates files and URLs to gio open"
 
+# Existing relative files (including scheme-like names like "Re: plan.txt") are
+# prefixed with ./ so gio open does not parse them as URIs.
+: >"$gio_log"
+relative_dir="$test_tmp/rel"
+mkdir -p "$relative_dir"
+: >"$relative_dir/Re: plan.txt"
+: >"$relative_dir/notes.txt"
+(
+  cd "$relative_dir"
+  env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \
+    "$wrapper" "Re: plan.txt"
+  env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \
+    "$wrapper" "./notes.txt"
+)
+[[ $(sed -n '1p' "$gio_log") == "open ./Re: plan.txt" ]] ||
+  fail "scheme-like relative file is prefixed with ./" "$(cat "$gio_log")"
+[[ $(sed -n '2p' "$gio_log") == "open ./notes.txt" ]] ||
+  fail "already ./-prefixed relative file is passed through" "$(cat "$gio_log")"
+pass "existing relative files are prefixed with ./ for gio open"
+
 # Flags fall through to /usr/bin/xdg-open instead of gio open.
 : >"$gio_log"
 version_out=$(env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \

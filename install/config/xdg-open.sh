@@ -18,6 +18,9 @@ if (( $# == 1 )) && [[ -n $1 && $1 != -* ]] &&
   [[ -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ]] &&
   [[ ! -f ${XDG_RUNTIME_DIR:-}/flatpak-info ]] &&
   command -v gio >/dev/null 2>&1; then
+  if [[ -e $1 && $1 != /* && $1 != ./* ]]; then
+    exec gio open "./$1"
+  fi
   exec gio open "$1"
 else
   exec /usr/bin/xdg-open "$@"
