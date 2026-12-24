@@ -14,12 +14,12 @@ The daily and weekly quota comes from the user-status cache the Devin CLI
 writes at $XDG_CACHE_HOME/devin/cli/user_status.*.bin every time it starts:
 the GetUserStatus answer it fetched, base64 protobuf. The collector reads that
 cache, the same data the CLI's /usage command renders, and makes no network
-call of its own; on an explicit or panel-open refresh (`--force`, or
-`--limits-only` while `OMARCHY_AGENT_PANEL_OPEN` is not `0`), when signed in
-and the cache is missing or stale (and DEVIN_CACHE_DIR is not set), it runs a
-one-shot `devin --process-model=in-process ls` to refresh the cache before
-re-reading it, rate-limited by a 15-minute cooldown unless forced. The agents
-panel only ever reads the JSON this prints.
+call of its own; when signed in (and DEVIN_CACHE_DIR is not set), `--force`
+always runs a one-shot `devin --process-model=in-process ls` to refresh the
+cache (bypassing freshness and cooldown), while panel-open `--limits-only`
+(when `OMARCHY_AGENT_PANEL_OPEN` is not `0`) refreshes only when the cache is
+missing or stale, rate-limited by a 15-minute cooldown. The agents panel only
+ever reads the JSON this prints.
 """
 
 import argparse
@@ -525,7 +525,7 @@ def refresh_user_status_cache(force=False):
 def build_record(stats, unreadable, force=False, limits_only=False):
   quota = read_quota()
   signed_in = credentials_path().is_file()
-  if signed_in and (quota is None or quota["limitsStale"]) and should_refresh_quota(force, limits_only):
+  if signed_in and (force or quota is None or quota["limitsStale"]) and should_refresh_quota(force, limits_only):
     if refresh_user_status_cache(force=force):
       refreshed = read_quota()
       if refreshed is not None:

@@ -42,25 +42,33 @@ def proto_bytes(field, data):
   return encode_varint((field << 3) | 2) + encode_varint(len(data)) + data
 
 
-def user_status_payload(tier="Devin Pro", daily_remaining=80, weekly_remaining=60):
+def user_status_payload(tier="Devin Pro", daily_remaining=80, weekly_remaining=60, daily_reset=None, weekly_reset=None):
   now = int(time.time())
+  daily_reset = int(now + 3600) if daily_reset is None else int(daily_reset)
+  weekly_reset = int(now + 5 * 86400) if weekly_reset is None else int(weekly_reset)
   plan = proto_bytes(2, tier) + proto_varint(35, 2)
   plan_status = (
     proto_bytes(1, plan)
     + proto_varint(14, daily_remaining)
     + proto_varint(15, weekly_remaining)
-    + proto_varint(17, now + 3600)
-    + proto_varint(18, now + 5 * 86400)
+    + proto_varint(17, daily_reset)
+    + proto_varint(18, weekly_reset)
   )
   return base64.b64encode(proto_bytes(13, plan_status)).decode("ascii")
 
 
-def write_status_cache(cache_dir, fetched_at_secs, daily_remaining=80, weekly_remaining=60, tier="Devin Pro"):
+def write_status_cache(cache_dir, fetched_at_secs, daily_remaining=80, weekly_remaining=60, tier="Devin Pro", daily_reset=None, weekly_reset=None):
   return write_json(
     Path(cache_dir) / "user_status.account.bin",
     {
       "fetched_at_secs": fetched_at_secs,
-      "payload": user_status_payload(tier=tier, daily_remaining=daily_remaining, weekly_remaining=weekly_remaining),
+      "payload": user_status_payload(
+        tier=tier,
+        daily_remaining=daily_remaining,
+        weekly_remaining=weekly_remaining,
+        daily_reset=daily_reset,
+        weekly_reset=weekly_reset,
+      ),
     },
   )
 
@@ -127,15 +135,124 @@ def limit_summary(record):
   return [(entry["label"], round(entry["percent"], 2)) for entry in record["limits"]]
 
 
-# A fresh cache is used directly without spawning the Devin CLI.
-machine(signed_in=True, cache_age=60, daily_remaining=80, weekly_remaining=60, panel_open=True)
-log = plant_devin(mode="write", exit_code=0, daily_remaining=10, weekly_remaining=10)
-record = collect("devin", "--force")
+# ---------------------------------------------------------------- contract
+
+def add_devin_session():
+  add_devin_session.count = getattr(add_devin_session, "count", 0) + 1
+  n = add_devin_session.count
+  db_path = data_home() / "devin" / "cli" / "sessions.db"
+  db_path.parent.mkdir(parents=True, exist_ok=True)
+  conn = sqlite3.connect(db_path)
+  conn.execute("CREATE TABLE IF NOT EXISTS message_nodes (session_id TEXT, created_at TEXT, chat_message TEXT)")
+  conn.execute("CREATE TABLE IF NOT EXISTS prompt_history (session_id TEXT, timestamp TEXT)")
+  stamp = fixture_now().isoformat()
+  msg = json.dumps({
+    "metadata": {
+      "generation_model": "devin-model",
+      "metrics": {"input_tokens": 100, "output_tokens": 10, "cache_read_tokens": 0, "cache_creation_tokens": 0},
+    }
+  })
+  conn.execute("INSERT INTO message_nodes VALUES (?, ?, ?)", (f"s-{n}", stamp, msg))
+  conn.execute("INSERT INTO prompt_history VALUES (?, ?)", (f"s-{n}", stamp))
+  conn.commit()
+  conn.close()
+
+
+@contextlib.contextmanager
+def serve_devin(mode):
+  if mode == "up":
+    plant_devin(mode="write", exit_code=0, daily_remaining=80, weekly_remaining=60)
+  else:
+    plant_devin(mode="fail", exit_code=1)
+  yield
+
+
+# Devin reads its CLI's local user_status.*.bin cache rather than making HTTP
+# requests or storing a collectors.LimitsCache file, so HTTP failure/retry/auth
+# and LimitsCache-rewrite checks do not apply and are covered directly below.
+adapter = Adapter(
+  "devin",
+  plant=lambda: machine(signed_in=True, cache_age=None, panel_open=True),
+  serve=serve_devin,
+  count=lambda: len(read_calls(home() / "devin-calls.jsonl")),
+  skip=("stale", "cut", "retry", "elapsed", "refused"),
+  grow=add_devin_session,
+  pi_root=lambda: home() / ".pi" / "agent" / "sessions",
+)
+fresh = check_limits_contract(adapter)
 expect(
-  "fresh cache does not invoke devin and reports non-stale quota",
-  (read_calls(log), record["limitsStale"], record["tierLabel"], limit_summary(record)),
-  ([], False, "Devin Pro", [("Daily", 0.2), ("Weekly", 0.4)]),
-  record,
+  "Devin's plan and daily/weekly quota come from its user_status cache",
+  (fresh["tierLabel"], limit_summary(fresh)),
+  ("Devin Pro", [("Daily", 0.2), ("Weekly", 0.4)]),
+  fresh,
+)
+check_scan_cache(adapter)
+
+# ------------------------------------------------------- cache & refresh
+
+# A fresh cache is reused without spawning devin on normal and --limits-only
+# runs, while --force refreshes it and preserves the existing cache on failure.
+machine(signed_in=True, cache_age=60, daily_remaining=80, weekly_remaining=60, panel_open=True)
+log = plant_devin(mode="write", exit_code=0, daily_remaining=45, weekly_remaining=25)
+normal_fresh = collect("devin")
+limits_fresh = collect("devin", "--limits-only")
+expect(
+  "fresh cache does not invoke devin on normal or --limits-only runs",
+  (read_calls(log), normal_fresh["limitsStale"], limit_summary(normal_fresh), limits_fresh["limitsStale"], limit_summary(limits_fresh)),
+  ([], False, [("Daily", 0.2), ("Weekly", 0.4)], False, [("Daily", 0.2), ("Weekly", 0.4)]),
+  limits_fresh,
+)
+
+forced_fresh = collect("devin", "--force")
+expect(
+  "--force refreshes even a fresh cache",
+  (len(read_calls(log)), forced_fresh["limitsStale"], limit_summary(forced_fresh)),
+  (1, False, [("Daily", 0.55), ("Weekly", 0.75)]),
+  forced_fresh,
+)
+
+plant_devin(mode="fail", exit_code=1)
+forced_failed = collect("devin", "--force")
+expect(
+  "a failing --force refresh preserves the existing fresh cache intact",
+  (len(read_calls(log)), forced_failed["limitsStale"], limit_summary(forced_failed)),
+  (2, False, [("Daily", 0.55), ("Weekly", 0.75)]),
+  forced_failed,
+)
+
+# Elapsed reset windows in user_status.*.bin come back at 0% with no reset time.
+machine(signed_in=True, cache_age=None, panel_open=True)
+past_reset = int(time.time()) - 3600
+write_status_cache(
+  Path(os.environ["XDG_CACHE_HOME"]) / "devin" / "cli",
+  time.time() - 1800,
+  daily_remaining=10,
+  weekly_remaining=20,
+  daily_reset=past_reset,
+  weekly_reset=past_reset,
+)
+elapsed = collect("devin")
+expect(
+  "elapsed reset windows in user_status.*.bin read as 0% with empty resetsAt",
+  (elapsed["limitsStale"], [(entry["label"], entry["percent"], entry["resetsAt"]) for entry in elapsed["limits"]]),
+  (True, [("Daily", 0.0, ""), ("Weekly", 0.0, "")]),
+  elapsed,
+)
+
+# A sign-in switch (newer credentials.toml mtime) drops a cache served under
+# the previous sign-in even inside the 30-second sign-in allowance via
+# devin-sign-in.json.
+machine(signed_in=True, cache_age=5, daily_remaining=80, weekly_remaining=60, panel_open=True)
+before_switch = collect("devin")
+creds = data_home() / "devin" / "credentials.toml"
+now = time.time()
+os.utime(creds, (now, now))
+after_switch = collect("devin")
+expect(
+  "sign-in switch drops cache served under the previous sign-in via devin-sign-in.json",
+  (limit_summary(before_switch), after_switch["limits"], after_switch["usageStatusText"]),
+  ([("Daily", 0.2), ("Weekly", 0.4)], [], "Devin limits unavailable"),
+  after_switch,
 )
 
 # Bare background normal ticks (no flags) never invoke devin, whether the cache
