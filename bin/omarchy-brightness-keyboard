@@ -38,8 +38,18 @@ if [[ $direction == "off" || $direction == "restore" ]]; then
   saved="$state_dir/omarchy-brightness-keyboard-$device"
 
   # The lock runs blank and wake as separate processes that can overlap.
-  exec {lock_fd}>"$saved.lock" || exit 1
+  exec {lock_fd}<>"$saved.lock" || exit 1
   flock "$lock_fd" || exit 1
+
+  # The fallback outlives /tmp. Remember the boot in the lock so a missed
+  # restore cannot replace the next boot's level.
+  if [[ -z ${XDG_RUNTIME_DIR:-} ]]; then
+    read -r boot_id </proc/sys/kernel/random/boot_id || exit 1
+    if [[ $(<"$saved.lock") != "$boot_id" ]]; then
+      rm -f "$saved" || exit 1
+      echo "$boot_id" >"$saved.lock" || exit 1
+    fi
+  fi
 fi
 
 if [[ $direction == "off" ]]; then

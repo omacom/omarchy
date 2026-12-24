@@ -25,7 +25,9 @@ SH
 chmod +x "$mock_bin/brightnessctl"
 
 keyboard="$test_tmp/omarchy-brightness-keyboard"
-sed "s|/sys/class/leds|$leds|g" "$ROOT/bin/omarchy-brightness-keyboard" >"$keyboard"
+echo first >"$test_tmp/boot-id"
+sed -e "s|/sys/class/leds|$leds|g" -e "s|/proc/sys/kernel/random/boot_id|$test_tmp/boot-id|g" \
+  "$ROOT/bin/omarchy-brightness-keyboard" >"$keyboard"
 chmod +x "$keyboard"
 
 run_keyboard() {
@@ -43,6 +45,15 @@ saved="$fallback_state/omarchy/omarchy-brightness-keyboard-asus::kbd_backlight"
 run_keyboard "$fallback_state" restore
 [[ $(<"$level_file") == "3" ]] || fail "restore uses the fallback record"
 pass "keyboard brightness saves and restores the level without a session runtime dir"
+
+run_keyboard "$fallback_state" off
+echo second >"$test_tmp/boot-id"
+echo 1 >"$level_file"
+run_keyboard "$fallback_state" off
+run_keyboard "$fallback_state" off
+run_keyboard "$fallback_state" restore
+[[ $(<"$level_file") == "1" ]] || fail "a previous boot's blank must not override this boot's first level"
+pass "repeated blanks restore the first level from the current boot"
 
 echo 1 >"$level_file"
 : >"$test_tmp/unavailable-state"
