@@ -1552,12 +1552,6 @@
     "label": "RAM ட்யூனிங்",
     "description": "நிறுவப்பட்ட RAM-க்கு zram, reclaim மற்றும் GPU நினைவகத்தை மீண்டும் சரிசெய்க"
   },
-  "install.phone": {
-    "label": "தொலைபேசி"
-  },
-  "remove.phone": {
-    "label": "தொலைபேசி"
-  },
   "appearance.background.choose": {
     "label": "தேர்ந்தெடு"
   },

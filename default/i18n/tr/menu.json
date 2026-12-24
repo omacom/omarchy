@@ -1552,12 +1552,6 @@
     "label": "RAM Ayarı",
     "description": "Takılı RAM için zram, bellek geri kazanımı ve GPU belleğini yeniden ayarla"
   },
-  "install.phone": {
-    "label": "Telefon"
-  },
-  "remove.phone": {
-    "label": "Telefon"
-  },
   "appearance.background.choose": {
     "label": "Seç"
   },

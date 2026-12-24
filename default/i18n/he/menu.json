@@ -1552,12 +1552,6 @@
     "label": "כוונון RAM",
     "description": "כוונון מחדש של zram, שחזור זיכרון וזיכרון GPU בהתאם ל-RAM המותקן"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "בחר"
   },

@@ -1552,12 +1552,6 @@
     "label": "ضبط RAM",
     "description": "إعادة ضبط zram واسترداد الذاكرة وذاكرة GPU وفق RAM المثبّتة"
   },
-  "install.phone": {
-    "label": "الهاتف"
-  },
-  "remove.phone": {
-    "label": "الهاتف"
-  },
   "appearance.background.choose": {
     "label": "اختيار"
   },

@@ -1552,12 +1552,6 @@
     "label": "ปรับจูน RAM",
     "description": "ปรับจูน zram, การคืนหน่วยความจำ และหน่วยความจำ GPU ใหม่ตาม RAM ที่ติดตั้ง"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "เลือก"
   },

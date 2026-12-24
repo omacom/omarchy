@@ -1552,12 +1552,6 @@
     "label": "RAM-fínstilling",
     "description": "Fínstillir zram, endurheimt og GPU-minni fyrir uppsett RAM"
   },
-  "install.phone": {
-    "label": "Sími"
-  },
-  "remove.phone": {
-    "label": "Sími"
-  },
   "appearance.background.choose": {
     "label": "Velja"
   },

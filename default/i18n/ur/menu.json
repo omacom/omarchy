@@ -1552,12 +1552,6 @@
     "label": "RAM ٹیوننگ",
     "description": "انسٹال شدہ RAM کے لیے zram، reclaim اور GPU میموری دوبارہ ٹیون کریں"
   },
-  "install.phone": {
-    "label": "فون"
-  },
-  "remove.phone": {
-    "label": "فون"
-  },
   "appearance.background.choose": {
     "label": "منتخب کریں"
   },

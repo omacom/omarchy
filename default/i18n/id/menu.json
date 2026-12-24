@@ -1552,12 +1552,6 @@
     "label": "Penyetelan RAM",
     "description": "Setel ulang zram, reclaim, dan memori GPU sesuai RAM terpasang"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "Pilih"
   },

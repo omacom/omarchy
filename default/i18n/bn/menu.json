@@ -1552,12 +1552,6 @@
     "label": "RAM টিউনিং",
     "description": "ইনস্টল করা RAM অনুযায়ী zram, reclaim ও GPU মেমরি পুনরায় টিউন করুন"
   },
-  "install.phone": {
-    "label": "ফোন"
-  },
-  "remove.phone": {
-    "label": "ফোন"
-  },
   "appearance.background.choose": {
     "label": "বেছে নিন"
   },

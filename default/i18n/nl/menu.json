@@ -1552,12 +1552,6 @@
     "label": "RAM-afstemming",
     "description": "Stem zram, terugwinning en GPU-geheugen opnieuw af op geïnstalleerd RAM"
   },
-  "install.phone": {
-    "label": "Telefoon"
-  },
-  "remove.phone": {
-    "label": "Telefoon"
-  },
   "appearance.background.choose": {
     "label": "Kiezen"
   },

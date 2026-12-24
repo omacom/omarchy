@@ -1552,12 +1552,6 @@
     "label": "RAM ट्यूनिंग",
     "description": "इंस्टॉल RAM के लिए zram, रीक्लेम और GPU मेमोरी फिर से ट्यून करें"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "चुनें"
   },

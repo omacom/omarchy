@@ -1552,12 +1552,6 @@
     "label": "Tinh chỉnh RAM",
     "description": "Tinh chỉnh lại zram, bộ nhớ thu hồi và bộ nhớ GPU theo RAM đã lắp"
   },
-  "install.phone": {
-    "label": "Điện thoại"
-  },
-  "remove.phone": {
-    "label": "Điện thoại"
-  },
   "appearance.background.choose": {
     "label": "Chọn"
   },

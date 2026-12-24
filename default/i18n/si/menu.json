@@ -1552,12 +1552,6 @@
     "label": "RAM සුසර කිරීම",
     "description": "ස්ථාපිත RAM සඳහා zram, reclaim සහ GPU මතකය නැවත සුසර කරන්න"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "තෝරන්න"
   },

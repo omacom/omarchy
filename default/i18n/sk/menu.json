@@ -1552,12 +1552,6 @@
     "label": "Ladenie RAM",
     "description": "Znova nalaď zram, uvoľňovanie pamäte a pamäť GPU pre nainštalovanú RAM"
   },
-  "install.phone": {
-    "label": "Telefón"
-  },
-  "remove.phone": {
-    "label": "Telefón"
-  },
   "appearance.background.choose": {
     "label": "Vybrať"
   },

@@ -1552,12 +1552,6 @@
     "label": "Ρύθμιση RAM",
     "description": "Επαναρύθμιση zram, reclaim και μνήμης GPU για την εγκατεστημένη RAM"
   },
-  "install.phone": {
-    "label": "Τηλέφωνο"
-  },
-  "remove.phone": {
-    "label": "Τηλέφωνο"
-  },
   "appearance.background.choose": {
     "label": "Επιλογή"
   },
