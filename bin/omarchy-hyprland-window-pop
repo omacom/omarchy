@@ -3,8 +3,8 @@
 # omarchy:summary=Toggle to pop-out a tile to stay fixed on a display basis.
 # omarchy:args=[width height x y]
 
-width=${1:-1300}
-height=${2:-900}
+width=${1:-}
+height=${2:-}
 x=${3:-}
 y=${4:-}
 
@@ -133,6 +133,20 @@ if [[ $pinned == "true" ]]; then
     exit 1
   fi
 else
+  if [[ (-z $width && -z $height) || $floating == "true" ]]; then
+    read -r mon_x mon_y mon_w mon_h res_l res_t res_r res_b < <(monitor_rect "$monitor_id")
+  fi
+
+  # By default, stay within 80% of the usable area so the window fits small or scaled displays.
+  if [[ -z $width && -z $height && -n $mon_w ]]; then
+    width=$(((mon_w - res_l - res_r) * 8 / 10))
+    height=$(((mon_h - res_t - res_b) * 8 / 10))
+    (( width > 1300 )) && width=1300
+    (( height > 900 )) && height=900
+  fi
+  width=${width:-1300}
+  height=${height:-900}
+
   if [[ $floating == "true" ]]; then
     saved_width=$(jq -r '.size[0] // empty' <<<"$active")
     saved_height=$(jq -r '.size[1] // empty' <<<"$active")
@@ -140,13 +154,8 @@ else
     saved_y=$(jq -r '.at[1] // empty' <<<"$active")
 
     if [[ -n $geometry_file && $saved_width =~ ^[0-9]+$ && $saved_height =~ ^[0-9]+$ && $saved_x =~ ^-?[0-9]+$ && $saved_y =~ ^-?[0-9]+$ ]]; then
-      mon_x=0
-      mon_y=0
-      if origin_rect=$(monitor_rect "$monitor_id") && [[ -n $origin_rect ]]; then
-        read -r mon_x mon_y _ <<<"$origin_rect"
-      fi
-      offset_x=$((saved_x - mon_x))
-      offset_y=$((saved_y - mon_y))
+      offset_x=$((saved_x - ${mon_x:-0}))
+      offset_y=$((saved_y - ${mon_y:-0}))
 
       mkdir -p "${geometry_file%/*}" &&
         printf '%s %s %s %s\n' "$saved_width" "$saved_height" "$offset_x" "$offset_y" >"$geometry_file"
