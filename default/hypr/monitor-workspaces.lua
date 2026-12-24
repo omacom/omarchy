@@ -342,12 +342,15 @@ end
 
 -- Moving a monitor's visible workspace away leaves Hyprland to fill the gap
 -- with any workspace it finds, or a fresh one with the lowest free number, so
--- put the monitor back on one of its own.
+-- put the monitor back on one of its own. That fresh number can be in the block
+-- of an unplugged monitor, such as the panel of a closed laptop. Only one with
+-- windows is a workspace that monitor left here.
 local function settle(monitor, monitors, by_connector)
   local block = by_connector[monitor.name]
   local active = monitor.active_workspace
 
-  if block and regular(active) and block_of_id(active.id) ~= block and owner(active.id, monitors, by_connector) then
+  if block and regular(active) and block_of_id(active.id) ~= block
+    and (owner(active.id, monitors, by_connector) or (active.windows or 0) == 0) then
     show(monitor, home(monitor, block))
   end
 end
