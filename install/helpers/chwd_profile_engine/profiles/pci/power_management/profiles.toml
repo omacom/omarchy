@@ -1,0 +1,32 @@
+# Ported from CachyOS chwd profiles/pci/power_management/profiles.toml at
+# revision 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86.
+#
+# Copyright (C) CachyOS contributors
+# Copyright (C) 2026 Chronara Group
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Distributed under GPL-3.0-only; see LICENSE-GPL-3.0, NOTICE.md,
+# DESIGN-PORT.md.
+#
+# Faithful port (including the portable-chassis filter from chwd commit
+# "profiles: Limit intel-lpmd to portable chassis"). Omarchy's existing
+# intel/lpmd.sh leaf stays in place; the profile is available through the
+# engine CLI and its service hook matches chwd.
+
+[intel-lpmd]
+desc = 'Intel Low Power Mode Daemon for supported hybrid Intel CPUs'
+class_ids = "0600"
+vendor_ids = "8086"
+device_ids = "*"
+cpu_family = "6"
+cpu_models = "151 154 183 186 191 170 172 181 189 197 204 213"
+cpu_hybrid = true
+chassis_types = "8 9 10 11 14 30 31 32"
+priority = 5
+packages = 'intel-lpmd'
+post_install = """
+    systemctl enable --now intel_lpmd.service
+"""
+post_remove = """
+    systemctl disable intel_lpmd.service
+"""

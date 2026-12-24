@@ -1,0 +1,68 @@
+# Ported from CachyOS chwd profiles/pci/network_drivers/profiles.toml at
+# revision 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86.
+#
+# Copyright (C) CachyOS contributors
+# Copyright (C) 2026 Chronara Group
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Distributed under GPL-3.0-only; see LICENSE-GPL-3.0, NOTICE.md,
+# DESIGN-PORT.md.
+#
+# Omarchy adaptations:
+# - hook file writes carry the ${OMARCHY_PROFILE_ROOT:-} test seam;
+# - kernel initramfs rebuilds go through omarchy-boot-rebuild when available
+#   (and request the deferred image rebuild during image setup), falling back
+#   to mkinitcpio -P on non-Omarchy trees.
+# - broadcom-wl-dkms and linux-firmware-broadcom/marvell are valid Arch
+#   packages; marvell profile is a faithful copy.
+
+[broadcom-wl]
+desc = 'Broadcom 802.11 Linux STA wireless driver'
+class_ids = "0200 0280 0282"
+vendor_ids = "14E4 14A4"
+device_ids = "4311 4312 4315 4727 4328 4329 432A 432B 432C 432D 0576 4353 4357 4358 4359 4365 4331 43B1 43A0 4360"
+priority = 1
+packages = 'broadcom-wl-dkms linux-firmware-broadcom'
+post_install = """
+    mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d"
+    cat <<EOF >"${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/01-chwd-net-blacklist.conf"
+# Do not load modules on boot.
+blacklist b43
+blacklist b43legacy
+blacklist ssb
+blacklist bcm43xx
+blacklist brcm80211
+blacklist brcmfmac
+blacklist brcmsmac
+blacklist bcma
+EOF
+    if [ -n "${OMARCHY_IMAGE_BOOT_REBUILD:-}" ]; then
+        : >"$OMARCHY_IMAGE_BOOT_REBUILD"
+    elif [ -z "${OMARCHY_PKG_QUEUE_FILE:-}" ]; then
+        if command -v omarchy-boot-rebuild >/dev/null 2>&1; then
+            omarchy-boot-rebuild
+        elif command -v mkinitcpio >/dev/null 2>&1; then
+            mkinitcpio -P
+        fi
+    fi
+"""
+post_remove = """
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/01-chwd-net-blacklist.conf"
+    if [ -n "${OMARCHY_IMAGE_BOOT_REBUILD:-}" ]; then
+        : >"$OMARCHY_IMAGE_BOOT_REBUILD"
+    elif [ -z "${OMARCHY_PKG_QUEUE_FILE:-}" ]; then
+        if command -v omarchy-boot-rebuild >/dev/null 2>&1; then
+            omarchy-boot-rebuild
+        elif command -v mkinitcpio >/dev/null 2>&1; then
+            mkinitcpio -P
+        fi
+    fi
+"""
+
+[marvell-wifi]
+desc = 'Marvell AVASTAR 802.11ac Wireless (88W8897) firmware'
+class_ids = "0200 0280"
+vendor_ids = "11AB"
+device_ids = "*"
+priority = 1
+packages = 'linux-firmware-marvell'

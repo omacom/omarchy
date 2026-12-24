@@ -1,0 +1,62 @@
+# Ported from CachyOS chwd profiles/pci/ai_sdk/profiles.toml at revision
+# 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86.
+#
+# Copyright (C) CachyOS contributors
+# Copyright (C) 2026 Chronara Group
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Distributed under GPL-3.0-only; see LICENSE-GPL-3.0, NOTICE.md,
+# DESIGN-PORT.md.
+#
+# Omarchy adaptations:
+# - chatbox (CachyOS-only, no Arch/Omarchy package) is omitted from
+#   nvidia-ai-sdk.
+# - systemctl enable hooks use Omarchy's service queue when it is present.
+# - AI SDK profiles are opt-in through the engine CLI (`--ai_sdk`) and are not
+#   installed by Omarchy hardware setup.
+
+# VENDOR AMD=1002 INTEL=8086 NVIDIA=10de
+# CLASSID 03=Display controller
+# 00=VGA compatible controller 02=3D controller 80=Display controller
+
+[nvidia-ai-sdk]
+desc = 'NVIDIA AI SDK and related tools'
+ai_sdk = true
+#class_ids = "*"
+class_ids = "0300 0302"
+vendor_ids = "10de"
+priority = 9
+packages = 'cuda cudnn nccl python-pytorch-opt-cuda ollama-cuda tensorflow-opt-cuda python-tensorflow-opt-cuda'
+device_name_pattern = '(GB|AD|GV|TU|GA|GH|GM|GP)\w+'
+#device_ids = '*'
+post_install = """
+  if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
+      printf '%s\n' ollama.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
+  else
+      systemctl enable ollama.service
+  fi
+"""
+post_remove = """
+  systemctl disable ollama.service
+"""
+
+[rocm-ai-sdk]
+desc = 'AMD AI SDK and related tools'
+ai_sdk = true
+class_ids = "*"
+vendor_ids = "1002"
+device_ids = '*'
+priority = 9
+packages = 'rocm-hip-sdk python-pytorch-opt-rocm ollama-rocm tensorflow-opt python-tensorflow-opt'
+# https://docs.kernel.org/gpu/amdgpu/driver-misc.html
+gc_versions = '12.0.1 12.0.0 11.0.3 11.0.1 11.0.0 10.3.0 9.5.0 9.4.3 9.4.2 9.4.1'
+post_install = """
+  if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
+      printf '%s\n' ollama.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
+  else
+      systemctl enable ollama.service
+  fi
+"""
+post_remove = """
+  systemctl disable ollama.service
+"""
