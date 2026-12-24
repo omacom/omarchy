@@ -1,0 +1,4 @@
+# On the Galaxy Book4 Edge, input_id also tags the keyboard as a tablet pad.
+# Clear both tablet tags on the input parent and event node so libinput
+# delivers keystrokes. The wireless radio control shares the ID but has its own name.
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="input*|event*", ATTRS{name}=="hid-over-i2c 0CF2:9050 Keyboard", ENV{ID_INPUT_TABLET}="", ENV{ID_INPUT_TABLET_PAD}=""
