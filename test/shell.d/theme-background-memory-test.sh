@@ -139,7 +139,10 @@ pass "staged same-theme selection still cycles backgrounds"
 
 THEME_KEEP_BACKGROUND=1 choose_staged_theme_background
 [[ $CHOSEN_THEME_BACKGROUND == "$CURRENT_THEME_PATH/backgrounds/first.png" ]] || fail "THEME_KEEP_BACKGROUND=1 keeps the current background"
-pass "THEME_KEEP_BACKGROUND=1 keeps the current background"
+ln -nsf "$external_background" "$CURRENT_BACKGROUND_LINK"
+THEME_KEEP_BACKGROUND=1 choose_staged_theme_background
+[[ $CHOSEN_THEME_BACKGROUND == "$external_background" ]] || fail "THEME_KEEP_BACKGROUND=1 keeps an external background"
+pass "THEME_KEEP_BACKGROUND=1 keeps the current or external background"
 
 set_theme "$theme_b"
 gen_b=$(<"$current_state/theme.generation")
