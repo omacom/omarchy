@@ -112,11 +112,14 @@ def is_nvme_ssd(device: str) -> bool:
     return is_nvme_ssd_json(out)
 
 
-def persist_luks2_flags(device: str, wanted: int = WANTED_FLAGS) -> bool:
+def persist_luks2_flags(device: str, wanted: int = WANTED_FLAGS) -> str:
     """Persist activation flags in a LUKS2 header without a passphrase.
 
-    Returns True when the header was updated, False when skipped (non-LUKS2,
-    detached header, authenticated dm-integrity volume, or wanted flags already persisted).
+    Returns:
+      - "updated": header flags were updated now
+      - "already_persisted": wanted flags were already persisted in the header
+      - "skipped": non-LUKS2, detached header, dm-integrity, or unsupported state
+                   (such as paused online reencryption)
     """
     lib = _load_libcryptsetup()
     cd = ctypes.c_void_p()
@@ -124,14 +127,14 @@ def persist_luks2_flags(device: str, wanted: int = WANTED_FLAGS) -> bool:
     try:
         rc = lib.crypt_load(cd, CRYPT_LUKS2, None)
         if rc == -errno.EINVAL:
-            return False
+            return "skipped"
         _check_rc(rc, device)
 
         ip = _CryptParamsIntegrity()
         if lib.crypt_get_integrity_info(cd, ctypes.byref(ip)) == 0 and (
             ip.integrity or ip.tag_size
         ):
-            return False
+            return "skipped"
 
         flags = ctypes.c_uint32()
         _check_rc(
@@ -141,15 +144,15 @@ def persist_luks2_flags(device: str, wanted: int = WANTED_FLAGS) -> bool:
             device,
         )
         if (flags.value & wanted) == wanted:
-            return False
+            return "already_persisted"
 
-        _check_rc(
-            lib.crypt_persistent_flags_set(
-                cd, CRYPT_FLAGS_ACTIVATION, flags.value | wanted
-            ),
-            device,
+        rc = lib.crypt_persistent_flags_set(
+            cd, CRYPT_FLAGS_ACTIVATION, flags.value | wanted
         )
-        return True
+        if rc == -errno.EINVAL:
+            return "skipped"
+        _check_rc(rc, device)
+        return "updated"
     finally:
         lib.crypt_free(cd)
 
@@ -165,7 +168,7 @@ def backing_device_from_status(status_text: str) -> str | None:
 
     if fields.get("type") != "LUKS2":
         return None
-    if "integrity" in fields:
+    if "integrity" in fields or "reencryption" in fields:
         return None
     if ACTIVE_FLAGS.issubset(set(fields.get("flags", "").split())):
         return None
@@ -225,9 +228,11 @@ def main(argv: list[str]) -> int:
             print(mapper)
         return 0
 
+    from_live_root = not argv
     targets = argv if argv else root_crypt_devices()
     for device in targets:
-        if persist_luks2_flags(device):
+        state = persist_luks2_flags(device)
+        if state == "updated" or (from_live_root and state == "already_persisted"):
             print(f"{device} will bypass dm-crypt workqueues after a restart")
     return 0
 

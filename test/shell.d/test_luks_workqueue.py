@@ -25,15 +25,19 @@ def run_cryptsetup(args, input_bytes=None):
     )
 
 
-def luks_dump_flags(image: Path) -> set[str]:
+def luks_dump_field(image: Path, prefix: str) -> str:
     out = run_cryptsetup(["luksDump", str(image)]).stdout.decode()
     for line in out.splitlines():
-        if line.strip().startswith("Flags:"):
-            raw = line.split(":", 1)[1].strip()
-            if raw == "(no flags)":
-                return set()
-            return set(raw.split())
-    return set()
+        if line.strip().startswith(prefix):
+            return line.split(":", 1)[1].strip()
+    return ""
+
+
+def luks_dump_flags(image: Path) -> set[str]:
+    raw = luks_dump_field(image, "Flags:")
+    if not raw or raw == "(no flags)":
+        return set()
+    return set(raw.split())
 
 
 def add_luks2_integrity_metadata(path: Path) -> None:
@@ -86,30 +90,67 @@ class LuksWorkqueueTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             img = self._make_luks2_image(td)
             # Pre-seed allow-discards + no-read-workqueue (exact 4.5-4.6.2 state)
-            self.assertTrue(
+            self.assertEqual(
                 luks_workqueue.persist_luks2_flags(
                     str(img), wanted=(1 << 3) | (1 << 24)
-                )
+                ),
+                "updated",
             )
             self.assertEqual(
                 luks_dump_flags(img), {"allow-discards", "no-read-workqueue"}
             )
 
             # Migration adds no-write-workqueue while preserving existing flags
-            self.assertTrue(luks_workqueue.persist_luks2_flags(str(img)))
+            self.assertEqual(
+                luks_workqueue.persist_luks2_flags(str(img)), "updated"
+            )
             self.assertEqual(
                 luks_dump_flags(img),
                 {"allow-discards", "no-read-workqueue", "no-write-workqueue"},
             )
+            epoch_after = luks_dump_field(img, "Epoch:")
 
-            # Second run is a clean idempotent no-op
-            self.assertFalse(luks_workqueue.persist_luks2_flags(str(img)))
+            # Second run does not rewrite the header (epoch unchanged)
+            self.assertEqual(
+                luks_workqueue.persist_luks2_flags(str(img)),
+                "already_persisted",
+            )
+            self.assertEqual(luks_dump_field(img, "Epoch:"), epoch_after)
 
             # Passphrase still unlocks the updated LUKS2 header
             run_cryptsetup(
                 ["open", "--test-passphrase", "--key-file", "-", str(img)],
                 b"test-passphrase-1234",
             )
+
+    def test_same_boot_retry_still_signals_reboot_without_rewriting_header(self):
+        with tempfile.TemporaryDirectory() as td:
+            img = self._make_luks2_image(td)
+            self.assertEqual(
+                luks_workqueue.persist_luks2_flags(str(img)), "updated"
+            )
+            epoch_after = luks_dump_field(img, "Epoch:")
+
+            # Live root still lacks active flags -> main([]) reports reboot needed
+            buf = io.StringIO()
+            with mock.patch.object(
+                luks_workqueue, "root_crypt_devices", return_value=[str(img)]
+            ):
+                with redirect_stdout(buf):
+                    rc = luks_workqueue.main([])
+            self.assertEqual(rc, 0)
+            self.assertIn("after a restart", buf.getvalue())
+            self.assertEqual(luks_dump_field(img, "Epoch:"), epoch_after)
+
+            # Post-reboot live root has both flags active -> root_crypt_devices() empty
+            buf2 = io.StringIO()
+            with mock.patch.object(
+                luks_workqueue, "root_crypt_devices", return_value=[]
+            ):
+                with redirect_stdout(buf2):
+                    rc2 = luks_workqueue.main([])
+            self.assertEqual(rc2, 0)
+            self.assertEqual(buf2.getvalue(), "")
 
     def test_skips_luks1_and_detached_header_raw_device(self):
         with tempfile.TemporaryDirectory() as td:
@@ -129,12 +170,16 @@ class LuksWorkqueueTests(unittest.TestCase):
                 ],
                 input_bytes=b"test-passphrase-1234",
             )
-            self.assertFalse(luks_workqueue.persist_luks2_flags(str(luks1)))
+            self.assertEqual(
+                luks_workqueue.persist_luks2_flags(str(luks1)), "skipped"
+            )
 
             # Raw non-LUKS file simulates a detached-header ciphertext partition
             raw_data = Path(td) / "detached-data.img"
             subprocess.run(["truncate", "-s", "16M", str(raw_data)], check=True)
-            self.assertFalse(luks_workqueue.persist_luks2_flags(str(raw_data)))
+            self.assertEqual(
+                luks_workqueue.persist_luks2_flags(str(raw_data)), "skipped"
+            )
 
     def test_skips_dm_integrity_luks2(self):
         with tempfile.TemporaryDirectory() as td:
@@ -143,7 +188,9 @@ class LuksWorkqueueTests(unittest.TestCase):
             dump = run_cryptsetup(["luksDump", str(img)]).stdout.decode()
             self.assertIn("integrity: aead", dump)
 
-            self.assertFalse(luks_workqueue.persist_luks2_flags(str(img)))
+            self.assertEqual(
+                luks_workqueue.persist_luks2_flags(str(img)), "skipped"
+            )
             self.assertEqual(luks_dump_flags(img), set())
 
     def test_backing_device_from_status(self):
@@ -176,6 +223,17 @@ class LuksWorkqueueTests(unittest.TestCase):
 """
         self.assertIsNone(
             luks_workqueue.backing_device_from_status(with_integrity)
+        )
+
+        with_reencrypt = """
+/dev/mapper/root is active and is in use.
+  type:    LUKS2
+  reencryption: in-progress
+  device:  /dev/nvme0n1p2
+  flags:   discards no_read_workqueue
+"""
+        self.assertIsNone(
+            luks_workqueue.backing_device_from_status(with_reencrypt)
         )
 
         luks1 = """
