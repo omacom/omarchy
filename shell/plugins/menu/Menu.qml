@@ -390,12 +390,16 @@ Item {
       volatile: true,
       actionFor: function(value) { return "omarchy-launch-floating-terminal-with-presentation omarchy-snapshot boot " + Util.shellQuote(value) }
     },
-    // Videos under ~/Movies: a loose file is a movie, and a file inside a
-    // folder belongs to that folder, so each series becomes its own submenu
-    // (the fifth field). xdg-open hands them to Omaview, which resumes where
-    // the last playback stopped.
+    // Videos under ~/Movies, or the XDG Videos folder when there is none: a
+    // loose file is a movie, and a file inside a folder belongs to that folder,
+    // so each series becomes its own submenu (the fifth field) and its rows
+    // are labeled by their path inside it ("Season 1/E01"), minus the series
+    // name when the file repeats it, since rows are cut off after about 17
+    // characters. Symlinks are followed and hidden files and folders skipped.
+    // xdg-open hands them to Omaview, which resumes where the last playback
+    // stopped.
     "movies": {
-      script: "dir=$HOME/Movies; [[ -d $dir ]] || exit 0; { find \"$dir\" -mindepth 2 -type f -print0 | sort -zV; find \"$dir\" -maxdepth 1 -type f -print0 | sort -zV; } | while IFS= read -r -d '' f; do case ${f,,} in *.mkv|*.mp4|*.m4v|*.avi|*.mov|*.webm|*.wmv|*.ts|*.mpg|*.mpeg) ;; *) continue ;; esac; rel=${f#\"$dir\"/}; name=${rel##*/}; group=; [[ $rel == */* ]] && group=${rel%%/*}; printf '%s\\t%s\\t\\t\\t%s\\n' \"${name%.*}\" \"$f\" \"$group\"; done",
+      script: "dir=$HOME/Movies; [[ -d $dir ]] || dir=$(xdg-user-dir VIDEOS 2>/dev/null); [[ -d $dir ]] || exit 0; cd \"$dir\" || exit 0; { find -L . -mindepth 2 -type f -not -path '*/.*' -print0 | sort -zV; find -L . -mindepth 1 -maxdepth 1 -type f -not -path '*/.*' -print0 | sort -zV; } | while IFS= read -r -d '' f; do case ${f,,} in *.mkv|*.mp4|*.m4v|*.avi|*.mov|*.webm|*.wmv|*.ts|*.mpg|*.mpeg) ;; *) continue ;; esac; rel=${f#./}; group=; dirs=; base=${rel##*/}; base=${base%.*}; if [[ $rel == */* ]]; then group=${rel%%/*}; inner=${rel#*/}; [[ $inner == */* ]] && dirs=${inner%/*}/; n=${base//[._]/ }; g=${group//[._]/ }; if [[ ${n,,} == \"${g,,}\"* ]]; then r=${n:${#g}}; while [[ $r == [[:space:]-]* ]]; do r=${r#?}; done; [[ -n $r ]] && base=$r; fi; fi; printf '%s\\t%s\\t\\t\\t%s\\n' \"$dirs$base\" \"$PWD/$rel\" \"$group\"; done",
       icon: "\udb80\udf81",
       groupIcon: "\udb80\ude4b",
       volatile: true,
