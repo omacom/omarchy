@@ -10,6 +10,14 @@ for entry in "$plugins_dir"/*; do
   [[ -L $entry && -d $entry && -r $entry ]] && links+=("$entry")
 done
 
+# Compare both names and target inodes so replacing a link in place counts too.
+targets=""
+if (( ${#links[@]} )); then
+  targets=$(stat -L --printf='%d:%i ' "${links[@]}")
+fi
+printf 'links %s%s\n' "$targets" "${links[*]@Q}" >&2
+[[ $2 == "--list" ]] && exit 0
+
 # inotifywait doesn't follow the links it finds, so name each linked plugin. They
 # go first because a folder reached twice is reported under the first path, and a
 # link may point at a hidden folder in here.

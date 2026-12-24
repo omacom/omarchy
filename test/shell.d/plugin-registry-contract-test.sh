@@ -42,9 +42,8 @@ changes() {
   grep -c "local plugin changed: $1\$" "$QML_FIXTURE_LOG" || true
 }
 
-for target in "$QML_FIXTURE_TMP/checkout" "$plugins_dir/.sources/inside"; do
-  id="acme.${target##*/}"
-  ln -s "$target" "$plugins_dir/$id"
+check_edits() {
+  local target=$1 id="acme.${1##*/}" before
   for _ in {1..50}; do
     pgrep -f "inotifywait.* $plugins_dir/$id " >/dev/null && break
     sleep 0.1
@@ -59,6 +58,11 @@ for target in "$QML_FIXTURE_TMP/checkout" "$plugins_dir/.sources/inside"; do
   done
   (( $(changes "$id") > before )) || fail "editing linked plugin $id is reported" "$(<"$QML_FIXTURE_LOG")"
   pass "editing linked plugin $id is reported"
+}
+
+for target in "$QML_FIXTURE_TMP/checkout" "$plugins_dir/.sources/inside"; do
+  ln -s "$target" "$plugins_dir/acme.${target##*/}"
+  check_edits "$target"
 done
 
 # Linking a plugin replaces the watcher. Hold the new one back until the scan for
@@ -88,3 +92,17 @@ done
 scanned_since_link "acme.plain=After" ||
   fail "a manifest changed while the watcher restarts is picked up" "$(<"$QML_FIXTURE_LOG")"
 pass "a manifest changed while the watcher restarts is picked up"
+
+# A second link can arrive after the watcher chose its paths but before it started.
+rm "$hold.waiting"
+touch "$hold"
+mv "$plugins_dir/acme.held" "$QML_FIXTURE_TMP/removed"
+for _ in {1..100}; do
+  [[ -e $hold.waiting ]] && break
+  sleep 0.1
+done
+[[ -e $hold.waiting ]] || fail "removing a plugin replaces the watcher"
+mkdir "$QML_FIXTURE_TMP/late"
+ln -s "$QML_FIXTURE_TMP/late" "$plugins_dir/acme.late"
+rm "$hold"
+check_edits "$QML_FIXTURE_TMP/late"

@@ -741,7 +741,24 @@ QtObject {
 
   property bool localPluginWatcherStale: false
 
+  function restartLocalPluginWatcher() {
+    localPluginWatcherStale = true
+    localPluginWatcher.running = false
+  }
+
+  // A rescan discovers a link added during startup, but only a new watch covers later edits.
+  property Process checkPluginLinks: Process {
+    command: localPluginWatcher.command.concat(["--list"])
+    stderr: SplitParser {
+      onRead: function(line) {
+        if (line.startsWith("links ") && localPluginWatcher.running && line !== localPluginWatcher.links)
+          registry.restartLocalPluginWatcher()
+      }
+    }
+  }
+
   property Process localPluginWatcher: Process {
+    property string links: ""
     command: [registry.omarchyPath + "/shell/services/watch-plugins", registry.pluginsDir]
     stdout: SplitParser {
       onRead: function(path) {
@@ -750,15 +767,19 @@ QtObject {
         registry.localPluginChanged(pluginId)
 
         // A plugin came or went. A linked one needs a watch of its own.
-        if (path === registry.pluginsDir + "/" + pluginId) {
-          registry.localPluginWatcherStale = true
-          localPluginWatcher.running = false
-        }
+        if (path === registry.pluginsDir + "/" + pluginId)
+          registry.restartLocalPluginWatcher()
       }
     }
-    // Nothing reports a change made while the watches were going up.
+    // Pick up manifest edits made while the watches were going up.
     stderr: SplitParser {
-      onRead: function(line) { if (line === "Watches established.") registry.rescan() }
+      onRead: function(line) {
+        if (line.startsWith("links ")) localPluginWatcher.links = line
+        if (line === "Watches established.") {
+          registry.rescan()
+          checkPluginLinks.running = true
+        }
+      }
     }
     onExited: {
       if (registry.destroying) return
