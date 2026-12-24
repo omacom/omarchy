@@ -5,3 +5,14 @@
 ! option = symbols
   omarchy:shift_caps_compose = +omarchy(shift_caps_compose)
   omarchy:caps_hyper = +omarchy(caps_hyper)
+
+// The option above only reaches the first layout. A later layout that sets
+// Caps Lock itself, like jp or de(neo), needs it applied to its own position.
+! layout[2] option = symbols
+  * omarchy:caps_hyper = +omarchy(caps_hyper):2
+
+! layout[3] option = symbols
+  * omarchy:caps_hyper = +omarchy(caps_hyper):3
+
+! layout[4] option = symbols
+  * omarchy:caps_hyper = +omarchy(caps_hyper):4
