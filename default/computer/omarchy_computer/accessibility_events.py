@@ -73,7 +73,7 @@ class Settling:
     self.glib = GLib
     self.began, self.first, self.windows = time.monotonic(), self.FIRST, frozenset()
     self.pids = {}  # when each app last reported an effect
-    self.texts = []  # what changed its text or name, to say what the app now says
+    self.texts = {}  # for each app what changed its text or name, to say what the app now says
     self.focus = False
     self.silent = set()
     self.listener = atspi.EventListener.new(self._event)
@@ -89,9 +89,12 @@ class Settling:
     if event.type.startswith(FOCUS) and not self.focus:
       return  # a press focuses what it presses, which says nothing of what it did
     try:
-      self.pids[event.source.get_process_id()] = time.monotonic()
-      if event.type.startswith(("object:text-changed", "object:property-change:accessible-name")) and len(self.texts) < 40:
-        self.texts.append(event.source)
+      pid = event.source.get_process_id()
+      self.pids[pid] = time.monotonic()
+      if event.type.startswith(("object:text-changed", "object:property-change:accessible-name")):
+        texts = self.texts.setdefault(pid, {})
+        if len(texts) < 40:
+          texts[event.source] = True
     except (AttributeError, self.glib.Error):
       pass  # what sent it is gone already
 

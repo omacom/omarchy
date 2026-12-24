@@ -99,11 +99,10 @@ def _now_says(pid, frame) -> list:
   if _settling is None:
     return []
   said, editable = [], atspi().StateType.EDITABLE
-  for node in dict.fromkeys(_settling.texts):
+  for node in _settling.texts.get(pid, ()):
     role = _safe(node.get_role_name) or ""
     states = _safe(_fresh(node).get_state_set)
-    if (role not in LABEL_ROLES or _safe(node.get_process_id) != pid or _secret(node, role)
-        or not _within(node, frame)
+    if (role not in LABEL_ROLES or not _within(node, frame)
         or states is None or states.contains(editable) or not states.contains(atspi().StateType.SHOWING)):
       continue
     text = (_text(node) if "Text" in _interfaces(node) else "") or _label(node)
@@ -661,6 +660,7 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
     # Keep what this listing left out, but not an old number at a place a control shown now holds.
     shown, places = {e["n"] for e in entries}, {tuple(e["path"]) for e in entries}
     entries += [e for e in saved.get("elements") or [] if e["n"] not in shown and tuple(e["path"]) not in places]
+    entries.sort(key=lambda e: e["path"])  # the order they stand in, which a later report compares with
   data = json.dumps({
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
     "stable_id": target.window.get("stable_id"),
