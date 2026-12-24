@@ -62,7 +62,7 @@ threshold_enabled() {
   if [[ -n $native && -r $end_file ]]; then
     sysfs_end=$(<"$end_file")
     if [[ -r $types_file ]]; then
-      charge_types=$(<"$types_file")
+      charge_types=$(cat "$types_file" 2>/dev/null) || charge_types=""
     fi
     # A battery with a Custom charge type (Dell) follows its thresholds only
     # while that type is selected, and keeps them in sysfs when it isn't.
