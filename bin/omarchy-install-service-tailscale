@@ -11,7 +11,7 @@ omarchy-pkg-add tailscale
 
 echo -e "\nStarting Tailscale..."
 sudo systemctl enable --now tailscaled.service
-sudo tailscale up --accept-routes --operator="$USER"
+sudo tailscale set --accept-routes --operator="$USER"
 
 echo -e "\nReceiving Taildrop files in $HOME/Downloads..."
 systemctl --user enable --now omarchy-tailscale-receive.service
@@ -20,3 +20,12 @@ echo -e "\nAdding Tailscale to the bar..."
 omarchy-plugin-enable omarchy.tailscale || true
 
 omarchy-webapp-install "Tailscale" "https://login.tailscale.com/admin/machines" https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/tailscale-light.png
+
+# Connect last so a login that needs additional flags leaves local setup complete.
+# A bare up preserves a signed-in profile, but NeedsLogin requires our saved flags.
+state=$(tailscale status --json | jq -er .BackendState)
+if [[ $state == "NeedsLogin" ]]; then
+  sudo tailscale up --accept-routes --operator="$USER"
+else
+  sudo tailscale up
+fi

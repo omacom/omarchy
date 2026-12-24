@@ -1034,12 +1034,19 @@ test_tmp="$send_dir/install"
 mkdir -p "$test_tmp/bin"
 cat >"$test_tmp/bin/sudo" <<'SH'
 #!/bin/bash
+if [[ $1 == "tailscale" ]]; then
+  printf '%s\n' "$*" >>"${OMARCHY_TEST_TAILSCALE_LOG:-/dev/null}"
+fi
 if [[ -n $OMARCHY_TEST_TAILSCALE_OPERATOR && $1 == "tailscale" && $2 == "up" ]]; then
   for arg in "${@:3}"; do
     [[ $arg == "--operator=$OMARCHY_TEST_TAILSCALE_OPERATOR" ]] && exit 0
   done
   exit 1
 fi
+SH
+cat >"$test_tmp/bin/tailscale" <<'SH'
+#!/bin/bash
+printf '{"BackendState":"%s"}\n' "${OMARCHY_TEST_TAILSCALE_STATE:-NeedsLogin}"
 SH
 cat >"$test_tmp/bin/systemctl" <<'SH'
 #!/bin/bash
@@ -1071,3 +1078,11 @@ grep -Fxq -- '--user enable --now omarchy-tailscale-receive.service' "$test_tmp/
   fail "Tailscale retry enables the Taildrop receiver"
 grep -Fxq 'Tailscale' "$test_tmp/retry-webapp" || fail "Tailscale retry installs its admin web app"
 pass "Tailscale retry with an existing operator enables Taildrop and installs its admin web app"
+
+PATH="$test_tmp/bin:$ROOT/bin:$PATH" USER=omarchy-test OMARCHY_TEST_TAILSCALE_STATE=Stopped \
+  OMARCHY_TEST_TAILSCALE_LOG="$test_tmp/commands" OMARCHY_TEST_WEBAPP_LOG="$test_tmp/reconnect-webapp" \
+  "$ROOT/bin/omarchy-install-service-tailscale" >"$test_tmp/output" 2>&1 ||
+  fail "Tailscale can reconnect a configured profile" "$(<"$test_tmp/output")"
+[[ $(<"$test_tmp/commands") == $'tailscale set --accept-routes --operator=omarchy-test\ntailscale up' ]] ||
+  fail "Tailscale reconnects without replacing unrelated settings" "$(<"$test_tmp/commands")"
+pass "Tailscale preserves other settings on a configured profile"
