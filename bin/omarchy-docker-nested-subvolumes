@@ -53,6 +53,8 @@ nest_dir() {
     return 0
   fi
   [[ -d $path ]] || return 0
+  # A link points the data somewhere the user chose; leave it as it is.
+  [[ ! -L $path ]] || return 0
 
   if is_subvol "$path"; then
     as_root rm -rf --one-file-system "$old"

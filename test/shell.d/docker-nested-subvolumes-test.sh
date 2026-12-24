@@ -32,7 +32,14 @@ SH
 chmod +x "$test_tmp/bin/sudo"
 
 printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/findmnt"
-printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"${SYSTEMCTL_LOG:?}"\n' >"$test_tmp/bin/systemctl"
+cat >"$test_tmp/bin/systemctl" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"${SYSTEMCTL_LOG:?}"
+# An idle install: only the socket is up.
+if [[ $1 == "is-active" && $3 != "docker.socket" ]]; then
+  exit 3
+fi
+SH
 cat >"$test_tmp/bin/cp" <<SH
 #!/bin/bash
 if [[ -f $test_tmp/fail-copy ]]; then
@@ -57,8 +64,8 @@ for attempt in 1 2; do
   [[ -f $test_tmp/root/var/lib/docker/layer ]] ||
     fail "a failed copy leaves the Docker data in place"
 done
-grep -q '^start ' "$SYSTEMCTL_LOG" ||
-  fail "a failed run starts Docker again"
+grep -qx 'start docker.socket' "$SYSTEMCTL_LOG" ||
+  fail "a failed run starts only what was running" "$(cat "$SYSTEMCTL_LOG")"
 pass "a failed copy keeps the data across reruns and restarts Docker"
 rm "$test_tmp/fail-copy"
 
