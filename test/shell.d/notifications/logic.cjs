@@ -4,7 +4,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), vm = requ
 const { URL } = require('node:url')
 const load = require('./loader.cjs')
 const S = load('Security'), M = load('Markup'), D = load('Detect'), Store = load('Store')
-const Layout = load('Layout'), Delivery = load('Delivery'), Icons = load('Icons')
+const Layout = load('Layout'), Delivery = load('Delivery'), Icons = load('Icons'), Gesture = load('Gesture')
 const snap = (n, key = 'k') => Store.snapshot(n, key, { Normal: 1 })
 
 // ---------------------------------------------------------------- URL policy
@@ -484,6 +484,7 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
+  'actionCloses',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
 function newCapacityScope() {
@@ -867,6 +868,7 @@ const summaries = rows => Array.from(rows, row => row.summary)
   s.holding = () => true
   s.invokeAction(key, 'continue')
   assert.ok(continued && !s.leaving[key], 'Continue must keep the card visible for the countdown')
+  assert.equal(s.actionCloses(key), false, 'a resident card\'s button must not guard the spot for its own next click')
   notice.replace({ summary: 'Agent continues in 3s', actions: [{ identifier: 'cancel', text: 'Cancel' }] })
   s.drainCallLater()
   assert.equal(s.toasts.get(0).summary, 'Agent continues in 3s')
@@ -878,6 +880,28 @@ const summaries = rows => Array.from(rows, row => row.summary)
   assert.ok(s.leaving[key], 'a queued replacement must not revive the dismissed confirmation')
   s.finishClose(key, 'dismissed')
   assert.equal(notice.closeAttempts, 1)
+}
+
+{ // A sender's button guards the spot for the next click only when it closes its card.
+  for (const resident of [false, true]) {
+    const s = newCapacityScope()
+    runIn(s, 'notePointerClose', 'guardedAt', 'pointerGuarded', 'actionClicked')
+    Object.assign(s, { Gesture, clickGuard: 450, clickGuardRadius: 24, layout: { placements: {}, width: 380 },
+      lastPointerClose: null, hoverX: 300, hoverY: 40, stopKeyboard: () => {} })
+    const notice = s.fakeNotification(2, resident ? 'Confirm agent action' : 'Build finished')
+    if (resident) notice.hints = { resident: true }
+    notice.actions = [{ identifier: 'go', text: 'Go', invoke: () => {} }]
+    s.admit(notice)
+    const key = s.keyForOriginal(2)
+    s.actionClicked(key, 'go')
+    if (resident) {
+      assert.equal(s.lastPointerClose, null, 'a resident card stays up, so its button leaves the next click there unguarded')
+      assert.ok(!s.leaving[key], 'and the card stays')
+    } else {
+      assert.ok(s.pointerGuarded(), 'a button that closes its card guards the spot')
+      assert.ok(s.leaving[key], 'and the card leaves')
+    }
+  }
 }
 
 { // A code must not outlive its toast, even in source metadata.
@@ -1490,6 +1514,181 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq([s.toasts.count, s.liveCount(), s.held.length], [1, 1, 0])
   assert.equal(s.toasts.get(0).summary, 'Keep me')
   assert.equal(s.dismissBySummary('Update needs your password'), false)
+}
+
+// ------------------------------------------------------------------ pointer
+{ // A point lands on the card going there, the front one where a stack
+  // overlaps, and never on one leaving or hidden behind the front.
+  const places = {
+    front: { y: 0, height: 60, width: 380, z: 1000 },
+    behind: { y: 10, height: 60, width: 380, z: 999 },
+    hidden: { y: 20, height: 60, width: 380, z: 998, hidden: true },
+    narrow: { y: 100, height: 40, width: 200, z: 1000 },
+    gone: { y: 160, height: 60, width: 380, z: 1000, leaving: true },
+  }
+  const at = (x, y) => Gesture.keyAt(places, x, y, 380, 58, 380)
+  assert.equal(at(300, 30), 'front')
+  assert.equal(at(300, 65), 'behind', 'the peek under a stack is the card behind')
+  assert.equal(at(300, 75), '', 'a hidden card takes nothing')
+  assert.equal(at(300, 120), 'narrow')
+  assert.equal(at(100, 120), '', 'a narrow card hangs from the right edge')
+  assert.equal(at(300, 180), '', 'a leaving card takes nothing')
+  assert.equal(at(300, 85), '', 'the gap between cards is nobody\'s')
+}
+
+{ // The close corner runs from just before the face to the card's top and
+  // trailing edges, and mirrors with the card.
+  const face = { x: 340, y: 6, width: 26, height: 26 }
+  const zone = Gesture.closeZone(face, 380, 8, false)
+  assert.deepEqual({ ...zone }, { left: 332, top: 0, right: 380, bottom: 40 })
+  assert.ok(Gesture.inZone(zone, 379, 0), 'the very corner closes')
+  assert.ok(Gesture.inZone(zone, 333, 39))
+  assert.ok(!Gesture.inZone(zone, 331, 10), 'the headline beside it does not')
+  assert.ok(!Gesture.inZone(zone, 360, 41), 'nor the card under it')
+  const mirrored = Gesture.closeZone({ x: 14, y: 6, width: 26, height: 26 }, 380, 8, true)
+  assert.deepEqual({ ...mirrored }, { left: 0, top: 0, right: 48, bottom: 40 })
+  assert.equal(Gesture.closeZone(null, 380, 8, false), null)
+  assert.ok(!Gesture.inZone(null, 0, 0))
+}
+
+{ // Within a moment of the pointer closing a card, a click at the same spot
+  // is guarded; elsewhere or later it is not.
+  const last = { x: 100, y: 20, at: 1000 }
+  assert.ok(Gesture.guarded(last, 110, 25, 1300, 450, 24))
+  assert.ok(!Gesture.guarded(last, 110, 25, 1500, 450, 24), 'later')
+  assert.ok(!Gesture.guarded(last, 100, 60, 1100, 450, 24), 'elsewhere')
+  assert.ok(!Gesture.guarded(null, 100, 20, 1000, 450, 24))
+}
+
+// A deck of three open cards, stacked as Layout places them, with their
+// close corners where the cards say they are.
+function pointerScope(count = 3) {
+  const s = newCapacityScope()
+  runIn(s, 'cardAt', 'pointerPress', 'notePointerClose', 'guardedAt', 'pointerGuarded', 'pointerClick')
+  Object.assign(s, { Gesture, clickGuard: 450, clickGuardRadius: 24, lastPointerClose: null, hoverX: -1, hoverY: -1,
+    pointerPressed: null, closePressKey: '',
+    pointerIn: true, keyboardMode: false, stopKeyboard: () => {} })
+  Object.assign(s.Qt, { LeftButton: 1, RightButton: 2, MiddleButton: 4 })
+  s.admit(...Array.from({ length: count }, (_, i) => s.fakeNotification(i + 1, 'Card ' + (i + 1))))
+  // Rows are newest first; lay them out open, 60 tall with a 6 gap, 380 wide
+  // unless cardWidths says otherwise, right-aligned in a deck as wide as the
+  // widest of them.
+  s.cardWidths = {}
+  s.relayout = () => {
+    const placements = {}
+    let y = 0, width = 0
+    for (const row of s.toasts.rows) {
+      if (s.leaving[row.key]) continue
+      const w = s.cardWidths[row.key] || 380
+      placements[row.key] = { y, height: 60, width: w, z: 1000, hidden: false }
+      width = Math.max(width, w)
+      y += 66
+    }
+    for (const key in s.leaving) if (s.departures[key]) placements[key] = s.departures[key]
+    s.placements = placements
+    s.layout = { placements, width: width || 380 }
+  }
+  s.relayout()
+  s.retarget = () => s.relayout()
+  // A click as the deck routes it, pressed at `from` and let go at (x, y):
+  // the corner is the top-right 48x40 of a card.
+  const target = (x, y) => {
+    const key = s.cardAt(x, y)
+    const place = s.placements[key]
+    return [key, !!place && x >= s.layout.width - 48 && y - place.y <= 40]
+  }
+  s.click = (x, y, button = 1, from = [x, y]) => {
+    s.pointerPress(...target(...from), button)
+    return s.pointerClick(...target(x, y), x, y, button)
+  }
+  s.activated = []
+  s.activate = key => { s.activated.push(key); s.closeToast(key, 'activated') }
+  return s
+}
+
+{ // Clicking the close corner over and over closes card after card, even as
+  // the next slides into place under the pointer; none of them is opened.
+  const s = pointerScope(3)
+  const [first, second, third] = s.toasts.rows.map(row => row.key)
+  assert.equal(s.click(370, 12), 'dismissed')
+  assert.equal(s.leaving[first], 'dismissed')
+  assert.equal(s.cardAt(370, 12), second, 'the corner is already the next card\'s')
+  assert.equal(s.click(370, 12), 'dismissed')
+  assert.equal(s.click(370, 12), 'dismissed')
+  eq([s.leaving[second], s.leaving[third], s.activated], ['dismissed', 'dismissed', []])
+  assert.equal(s.click(370, 12), 'none', 'nothing is left there')
+}
+
+{ // A quick second click at the spot a card was just closed from, but off the
+  // next card's corner, opens nothing; once the moment has passed it does.
+  const s = pointerScope(3)
+  const [, second] = s.toasts.rows.map(row => row.key)
+  assert.equal(s.click(370, 38), 'dismissed')
+  assert.equal(s.click(355, 50), 'guarded', 'off the corner, a moment later')
+  assert.deepEqual(s.activated, [])
+  s.lastPointerClose.at -= 1000
+  assert.equal(s.click(200, 50), 'activated')
+  assert.deepEqual(s.activated, [second])
+  // A double click on a card's body opens it, and not the one under it next.
+  assert.equal(s.click(200, 50), 'guarded')
+  assert.equal(s.activated.length, 1)
+}
+
+{ // The guard goes by where the pointer is, not by the deck's left edge: that
+  // moves in when the widest card closes, under a pointer that stays put.
+  const s = pointerScope(2)
+  const [first, second] = s.toasts.rows.map(row => row.key)
+  s.cardWidths[first] = 500
+  s.relayout()
+  assert.equal(s.click(300, 30, 2), 'dismissed', 'a right click on the wide card')
+  assert.equal(s.layout.width, 380, 'the deck narrows to the card left')
+  // The same spot on screen is now 120px further left in the deck, on the
+  // body of the card that slid up under it.
+  assert.equal(s.cardAt(180, 30), second)
+  assert.equal(s.click(180, 30), 'guarded')
+  assert.deepEqual(s.activated, [])
+}
+
+{ // Clicks the guard ignored do not restart it: tried again and again, the
+  // next card opens once the moment after the close has passed.
+  const s = pointerScope(3)
+  const [, second] = s.toasts.rows.map(row => row.key)
+  assert.equal(s.click(370, 38), 'dismissed')
+  s.lastPointerClose.at -= 300
+  assert.equal(s.click(355, 50), 'guarded', '300ms after the close')
+  s.lastPointerClose.at -= 200
+  assert.equal(s.click(355, 50), 'activated', '500ms after the close, though only 200ms after the ignored try')
+  assert.deepEqual(s.activated, [second])
+}
+
+{ // A click ends where it began: pressed in a card's close corner and let go
+  // just below it, or the other way round, or on another card, it does nothing.
+  const s = pointerScope(2)
+  const [first, second] = s.toasts.rows.map(row => row.key)
+  assert.equal(s.click(370, 50, 1, [370, 12]), 'cancelled', 'pressed on the corner, let go on the body')
+  assert.equal(s.click(370, 12, 1, [370, 50]), 'cancelled', 'pressed on the body, let go on the corner')
+  assert.equal(s.click(200, 80, 1, [200, 30]), 'cancelled', 'let go on another card')
+  assert.ok(!s.leaving[first] && !s.leaving[second] && !s.activated.length, 'nothing closed or opened')
+  assert.equal(s.lastPointerClose, null, 'and nothing arms the guard')
+  // Moving within the corner still closes, and only a left press gives the face.
+  s.pointerPress(first, true, 2)
+  assert.equal(s.closePressKey, '')
+  assert.equal(s.click(370, 30, 1, [360, 12]), 'dismissed')
+  assert.equal(s.closePressKey, first)
+}
+
+{ // Right and middle clicks close whatever is under them; a card's own buttons
+  // are guarded the same way.
+  const s = pointerScope(2)
+  const [first, second] = s.toasts.rows.map(row => row.key)
+  assert.equal(s.click(100, 30, 2), 'dismissed')
+  assert.equal(s.leaving[first], 'dismissed')
+  s.hoverX = 100; s.hoverY = 30
+  assert.equal(s.pointerGuarded(), true)
+  s.hoverX = 100; s.hoverY = 200
+  assert.equal(s.pointerGuarded(), false)
+  assert.equal(s.click(100, 30, 4), 'dismissed')
+  assert.equal(s.leaving[second], 'dismissed')
 }
 
 console.log('notification logic: passed')
