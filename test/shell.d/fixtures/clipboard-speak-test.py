@@ -22,12 +22,12 @@ class SpeakTest(unittest.TestCase):
     Path(str(self.model) + ".json").write_text("{}")
     self.calls = []
 
-  def run_app(self, extra=(), text="Read these words", failure=False, fallback=False):
+  def run_app(self, extra=(), text="Read these words", failure=False, missing=False):
     def run(argv, **kwargs):
       self.calls.append((argv, kwargs))
       if argv[0] == "omarchy-cmd-present":
-        return subprocess.CompletedProcess(argv, int(fallback and argv[1] == "piper-tts"))
-      if argv[0] in ("piper-tts", "piper"):
+        return subprocess.CompletedProcess(argv, int(missing))
+      if argv[0] == "piper-tts":
         if failure:
           raise subprocess.CalledProcessError(1, argv)
         Path(argv[argv.index("-f") + 1]).write_bytes(b"audio")
@@ -48,9 +48,14 @@ class SpeakTest(unittest.TestCase):
     self.assertEqual(argv[-1], "2")
     self.assertFalse(Path(self.calls[-1][0][1]).exists())
 
-  def test_legacy_piper_command_supported(self):
-    self.run_app(fallback=True)
-    self.assertIn("piper", [call[0][0] for call in self.calls])
+  def test_missing_piper_tts_does_not_fall_back_to_piper(self):
+    with self.assertRaisesRegex(ValueError, "Install Piper first"):
+      self.run_app(missing=True)
+    self.assertEqual([call[0][0] for call in self.calls], ["omarchy-cmd-present"])
+
+  def test_speaker_is_passed_only_when_chosen(self):
+    self.run_app()
+    self.assertNotIn("-s", self.calls[1][0])
 
   def test_failed_synthesis_does_not_play(self):
     with self.assertRaises(subprocess.CalledProcessError):

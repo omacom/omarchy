@@ -433,3 +433,6 @@ OMASNAP_OUT="$TMPDIR/omasnap" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
 
 [[ $(<"$TMPDIR/omasnap") == "--notify $TMPDIR/image.png" ]] || fail "clipboard open helper opens image entries in Omasnap"
 pass "clipboard open helper opens image entries in Omasnap"
+
+python3 "$ROOT/test/shell.d/fixtures/clipboard-speak-test.py" "$ROOT"
+pass "Clipboard speech uses a local voice, waits for synthesis, and cleans temporary audio"
