@@ -15,6 +15,7 @@ output="$test_tmp/output"
 (( $(grep -Fxc '  sudo rm -rf -- "/var/lib/fprint/$fingerprint_user"' "$remove") == 1 )) ||
   fail "fingerprint removal has one fixed deletion path"
 sed -e "s|/etc/pam.d/|$test_tmp/etc/pam.d/|g" \
+  -e "s|/etc/systemd/system/python3-validity.service.d/|$test_tmp/|g" \
   -e "s|/var/lib/fprint/|$test_tmp/fprint/|g" \
   -e "s|/usr/bin/id|$test_tmp/trusted-id|g" "$remove" >"$copy"
 
@@ -46,6 +47,10 @@ printf 'sudo %s\n' "$*" >>"$TEST_LOG"
 if [[ $* == "systemctl disable --now open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service" ]]; then
   exit 0
 fi
+if [[ $* == "rm -f -- ${TEST_FPRINT%/*}/10-omarchy-no-debug.conf" ]]; then
+  exec /usr/bin/rm -f -- "$4"
+fi
+[[ $* == "systemctl daemon-reload" ]] && exit 0
 if [[ $* == "fprintd-delete $TEST_EXPECTED_USER" ]]; then
   (( ${TEST_PRINTS_FAIL:-0} == 0 )) || echo "${TEST_PRINTS_OUTPUT:-delete failed}"
   exit "${TEST_PRINTS_FAIL:-0}"
@@ -135,9 +140,11 @@ pass "direct user ignores spoofed USER and leaves other accounts alone"
 grep -Fxq 'sudo systemctl disable --now open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service' "$log" ||
   fail "removal disables the Validity services after deleting prints"
 ! grep -q 'may' "$output" || fail "a delete that worked warns about nothing" "$(cat "$output")"
+touch "$test_tmp/10-omarchy-no-debug.conf"
 prints_fail=1
 mkdir -p "$test_tmp/fprint/alice"
 run_remove || fail "a failed fprintd delete does not stop removal" "$(cat "$output")"
+[[ ! -e $test_tmp/10-omarchy-no-debug.conf ]] || fail "removal cleans up the Validity override"
 grep -q "may not have been deleted: delete failed" "$output" && [[ ! -e $test_tmp/fprint/alice ]] ||
   fail "a failed delete is reported, and the local files still go" "$(cat "$output")"
 prints_output="No devices available"

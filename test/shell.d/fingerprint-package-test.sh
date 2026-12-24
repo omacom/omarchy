@@ -14,6 +14,7 @@ export CALL_LOG="$scratch/calls"
 export PATH="$scratch/bin:$ROOT/bin:$PATH"
 export OMARCHY_USB_DEVICES_PATH="$scratch/usb"
 export VALIDITY_INSTALLED="$scratch/validity-installed"
+export VALIDITY_OVERRIDE="$scratch/10-omarchy-no-debug.conf"
 export READER_REGISTERED="$scratch/reader-registered"
 mkdir -p "$OMARCHY_USB_DEVICES_PATH"
 
@@ -26,12 +27,25 @@ cat > "$scratch/bin/sudo" <<'STUB'
 case "$1" in
   -n) exit "${SUDO_CACHED:-1}" ;;
   -v) echo "sudo authenticated" >> "$CALL_LOG"; exit "${SUDO_V_STATUS:-0}" ;;
-  pacman | fprintd-enroll) exec "$@" ;;
-  systemctl) printf 'systemctl %s\n' "${*:2}" >> "$CALL_LOG" ;;
+  pacman | fprintd-enroll | systemctl) exec "$@" ;;
+  rm) [[ $4 == "$VALIDITY_OVERRIDE" ]] && rm -f "$4" ;;
   omarchy-lifecycle-dispatch) echo "dispatch ${*:2}" >> "$CALL_LOG"; exit "${ENABLE_STATUS:-0}" ;;
   sed) printf 'pam %s\n' "$*" >> "$CALL_LOG" ;;
   tee) printf 'pam %s\n' "$*" >> "$CALL_LOG"; cat >/dev/null ;;
   *) echo "Unexpected privileged call: $*" >> "$CALL_LOG"; exit 99 ;;
+esac
+STUB
+cat > "$scratch/bin/systemctl" <<'STUB'
+#!/bin/bash
+case "$1" in
+  show)
+    if [[ -f $VALIDITY_INSTALLED ]]; then
+      echo 'argv[]=/usr/lib/python-validity/dbus-service ;'
+    fi
+    ;;
+  edit) [[ ${EDIT_STATUS:-0} == 0 ]] && cat > "$VALIDITY_OVERRIDE" ;;
+  daemon-reload) exit 0 ;;
+  *) printf 'systemctl %s\n' "$*" >> "$CALL_LOG" ;;
 esac
 STUB
 # INSTALLED lists the installed package names, one per line.
@@ -66,6 +80,7 @@ esac
 STUB
 cat > "$scratch/bin/yay" <<'STUB'
 #!/bin/bash
+[[ -f $VALIDITY_OVERRIDE ]] && echo "override before install" >> "$CALL_LOG"
 printf 'yay %s\n' "$*" >> "$CALL_LOG"
 [[ ${AUR_INSTALL_STATUS:-0} == 0 ]] || exit "$AUR_INSTALL_STATUS"
 touch "$VALIDITY_INSTALLED"
@@ -148,7 +163,9 @@ chmod +x "$scratch/bin/omarchy-apply-fingerprint-pam"
 
 export TEST_LOCK_PAM="$scratch/omarchy-lock-fingerprint"
 setup_script="$scratch/omarchy-security-fingerprint"
-sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" "$ROOT/bin/omarchy-security-fingerprint" > "$setup_script"
+sed -e "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" \
+  -e "s|/etc/systemd/system/python3-validity.service.d/|$scratch/|g" \
+  "$ROOT/bin/omarchy-security-fingerprint" > "$setup_script"
 chmod +x "$setup_script"
 
 run_setup() {
@@ -438,9 +455,16 @@ mkdir -p "$OMARCHY_USB_DEVICES_PATH/reader"
 printf '06cb\n' > "$OMARCHY_USB_DEVICES_PATH/reader/idVendor"
 printf '009a\n' > "$OMARCHY_USB_DEVICES_PATH/reader/idProduct"
 
+INSTALLED=usbutils EDIT_STATUS=1 run_setup
+! grep -Eq '^(yay |systemctl |enroll$)' "$CALL_LOG" ||
+  fail "a failed override stops setup before the package can start the driver" "$(cat "$CALL_LOG")"
+
 INSTALLED=usbutils SCAN_TYPE=press READER_REGISTRATION=delayed ENROLL_STATUS=0 run_setup
 grep -Fxq verify "$CALL_LOG" ||
   fail "initial Validity setup waits for reader registration before enrolling" "$(cat "$scratch/output")"
+grep -Fxq 'override before install' "$CALL_LOG" &&
+  [[ $(<"$VALIDITY_OVERRIDE") == $'[Service]\nExecStart=\nExecStart=/usr/lib/python-validity/dbus-service' ]] ||
+  fail "the package starts the driver during installation, so tracing must already be off"
 pass "initial Validity setup waits for the reader before enrolling"
 
 rm -f "$VALIDITY_INSTALLED"
@@ -460,6 +484,7 @@ pass "an installed Validity backend goes straight to enrollment"
 rm -f "$VALIDITY_INSTALLED"
 INSTALLED=$'fprintd\nusbutils' AUR_INSTALL_STATUS=1 run_setup
 grep -Fxq 'yay -S --needed --useask=false -- python-validity' "$CALL_LOG" &&
+  [[ ! -e $VALIDITY_OVERRIDE ]] &&
   ! grep -Eq '^(systemctl |enroll$)' "$CALL_LOG" ||
   fail "declining the fprintd replacement stops before starting services or enrolling" "$(cat "$CALL_LOG")"
 pass "declining the fprintd replacement stops before enrollment"

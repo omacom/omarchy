@@ -207,6 +207,7 @@ enroll() {
       fail platform
     fi
     packages=(usbutils)
+    omarchy-apply-fingerprint-validity >&2 || fail packages
     # Enable recovery for future boots/wakes, but don't start the hotfix now:
     # starting it restarts both daemons and would drop the enroll below with
     # Remote peer disconnected. Terminal setup does the same split.

@@ -122,6 +122,7 @@ setup_fingerprint() {
   # driver plus open-fprintd from the AUR.
   if omarchy-hw-fingerprint-validity; then
     validity=1
+    omarchy-apply-fingerprint-validity
     if omarchy-pkg-missing python-validity; then
       echo "Installing the python-validity driver from the AUR..."
       local install_validity=(omarchy-pkg-aur-add python-validity)
@@ -130,6 +131,9 @@ setup_fingerprint() {
         install_validity=(yay -S --needed --useask=false -- python-validity)
       fi
       if ! "${install_validity[@]}" || omarchy-pkg-missing python-validity; then
+        if omarchy-pkg-missing python-validity; then
+          remove_validity_override
+        fi
         echo -e "\e[31mFailed to install python-validity. Resolve the package error, then run setup again.\e[0m" >&2
         exit 1
       fi
@@ -293,6 +297,14 @@ remove_lock_fingerprint_pam() {
   fi
 }
 
+remove_validity_override() {
+  local drop_in=/etc/systemd/system/python3-validity.service.d/10-omarchy-no-debug.conf
+  if [[ -f $drop_in ]]; then
+    sudo rm -f -- "$drop_in"
+    sudo systemctl daemon-reload
+  fi
+}
+
 remove_resume_hook() {
   if [[ -f /usr/lib/systemd/system-sleep/fprintd-resume ]]; then
     echo "Removing fingerprint resume hook..."
@@ -368,6 +380,7 @@ remove_fingerprint() {
 
   echo "Removing fingerprint packages..."
   omarchy-pkg-drop fprintd libfprint libfprint-git fprintd-clients fprintd-clients-git open-fprintd python-validity
+  remove_validity_override
 
   echo -e "\e[32mFingerprint authentication and $fingerprint_user's local saved fingerprints have been removed.\e[0m"
 }
