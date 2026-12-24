@@ -10,6 +10,8 @@ trap 'rm -rf "$SYNC_TEST"' EXIT
 fallback_home="$SYNC_TEST/fallback-home"
 fallback_bin="$SYNC_TEST/fallback-bin"
 mkdir -p "$fallback_home" "$fallback_bin" "$fallback_home/.config/herdr-app"
+mkdir -p "$fallback_home/.local/state/omarchy/toggles"
+touch "$fallback_home/.local/state/omarchy/toggles/herdr-theme-sync"
 printf '#!/bin/bash\nexit 0\n' >"$fallback_bin/herdr"
 printf '#!/bin/bash\nexit 1\n' >"$fallback_bin/omarchy-toggle-enabled"
 chmod +x "$fallback_bin/herdr" "$fallback_bin/omarchy-toggle-enabled"
