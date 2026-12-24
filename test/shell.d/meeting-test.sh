@@ -33,7 +33,7 @@ if name == 'omarchy-toggle-idle':
     if enabled('fail-idle'): sys.exit(1)
     change('idle', args[0] == 'stay-awake')
 elif name == 'omarchy-shell':
-  if args[:2] == ['notifications','dndState']:
+  if args[:2] == ['notifications','isDnd']:
     if enabled('fail-read-dnd'): sys.exit(1)
     print('on' if enabled('dnd') else 'off')
   elif args[:2] == ['notifications','setDnd']:
@@ -99,6 +99,9 @@ reset(); run('on'); setflag('fail-mic',True); run('off',False)
 assert state.exists() and run('status') == 'partial'
 setflag('fail-mic',False); run('off'); assert not state.exists() and not (home/'mic-100').exists()
 print('ok - failed reads and partial controls remain retryable')
+reset(dnd=True); run('on'); setflag('dnd',False); run('off')
+assert not (home/'dnd').exists(), 'off silenced notifications the user had turned back on'
+print('ok - meeting mode leaves controls it did not change alone')
 reset(); setflag('hold-dnd',True)
 on = subprocess.Popen([command,'on'],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 off = None

@@ -49,7 +49,7 @@ failed() {
 source_id() {
   local nodes id
   nodes=$(pw-dump) || return 1
-  id=$(jq -er --arg name "$source_name" '[.[] | select(.type == "PipeWire:Interface:Node" and .info.props["node.name"] == $name and .info.props["media.class"] == "Audio/Source") | .id] | select(length == 1) | .[0]' <<<"$nodes") || return 1
+  id=$(jq -er --arg name "$source_name" '[.[] | select(.type == "PipeWire:Interface:Node" and .info.props["node.name"] == $name and (.info.props["media.class"] == "Audio/Source" or .info.props["media.class"] == "Audio/Source/Virtual")) | .id] | select(length == 1) | .[0]' <<<"$nodes") || return 1
   [[ $id =~ ^[0-9]+$ ]] || return 1
   printf '%s\n' "$id"
 }
@@ -58,7 +58,7 @@ capture_state() {
   local idle dnd source volume id
   idle=$(omarchy-toggle-idle status) || return 1
   idle_was=$(jq -er 'select(.enabled | type == "boolean") | if .enabled then "stay-awake" else "allow-idle" end' <<<"$idle") || return 1
-  dnd=$(omarchy-shell notifications dndState) || return 1
+  dnd=$(omarchy-shell notifications isDnd) || return 1
   [[ $dnd == "on" || $dnd == "off" ]] || return 1
   dnd_was=$dnd
   source=$(wpctl inspect @DEFAULT_AUDIO_SOURCE@) || return 1
@@ -107,10 +107,11 @@ meeting_off() {
     return 0
   fi
   local success=1
-  omarchy-toggle-idle "$idle_was" >/dev/null || success=0
-  omarchy-shell notifications setDnd "$dnd_was" >/dev/null || success=0
-  if [[ $mic_was == "muted" ]]; then set_mic 1 || success=0;
-  else set_mic 0 || success=0; fi
+  # Only undo what meeting mode changed: a control that was already set is the
+  # user's, and may have been changed during the call.
+  if [[ $idle_was == "allow-idle" ]]; then omarchy-toggle-idle "$idle_was" >/dev/null || success=0; fi
+  if [[ $dnd_was == "off" ]]; then omarchy-shell notifications setDnd "$dnd_was" >/dev/null || success=0; fi
+  if [[ $mic_was == "live" ]]; then set_mic 0 || success=0; fi
   if (( !success )); then
     complete=false
     write_state
