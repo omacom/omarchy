@@ -37,7 +37,7 @@ run --inline --staged
 python3 - <<'PY'
 import os
 args=open(os.environ['CAPTURE'],'rb').read().split(b'\0')
-assert args[0] == b'--cwd' and args[1].decode() == os.path.realpath('..')
+assert args[0] == b'--dir' and args[1].decode() == os.path.realpath('..')
 args = args[2:]
 assert args[:2] == [b'--inline',b'--prompt']
 assert b'+staged-change' in args[2]
@@ -52,7 +52,7 @@ run
 python3 - <<'PY'
 import os
 args=open(os.environ['CAPTURE'],'rb').read().split(b'\0')
-assert args[0] == b'--cwd' and args[1].decode() == os.path.realpath('..')
+assert args[0] == b'--dir' and args[1].decode() == os.path.realpath('..')
 args = args[2:]
 assert b'+unstaged-change' in args[1]
 assert b'+staged-change' not in args[1]
