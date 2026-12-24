@@ -51,6 +51,11 @@ printf '%s\n' "$*" >>"$OMARCHY_TEST_IPC_LOG"
 
 case "$*" in
   *'shell ping')
+    if [[ -n ${OMARCHY_TEST_LOCK_PROBE:-} ]]; then
+      status=0
+      flock -n -E 75 "$XDG_RUNTIME_DIR/omarchy-shell-restart.lock" true || status=$?
+      echo "$status" >"$OMARCHY_TEST_LOCK_PROBE"
+    fi
     [[ $* == *"-p $OMARCHY_TEST_SESSION_PATH/shell"* ]] &&
       grep -Fx '303' "$OMARCHY_TEST_QS_STATE" >/dev/null &&
       printf 'ok\n'
@@ -228,6 +233,7 @@ OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
 OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
 OMARCHY_TEST_IPC_LOG="$ipc_log" \
 OMARCHY_TEST_SESSION_PATH="$restart_root" \
+OMARCHY_TEST_LOCK_PROBE="$test_tmp/lock-probe" \
 OMARCHY_TEST_TRANSIENT_ENV=leaked \
 OMARCHY_TEST_NOTIFICATION_CHECKS="$test_tmp/notification-checks" \
   timeout 5 "$ROOT/bin/omarchy-restart-shell"
@@ -249,6 +255,9 @@ grep -F "kill -p $restart_root/shell --any-display" "$restart_log" >/dev/null ||
 grep -F 'hl.dsp.exec_cmd("omarchy-launch-shell")' "$dispatch_log" >/dev/null || fail "restart launches the fresh shell through Hyprland"
 grep -F "ipc -n -p $restart_root/shell call -- shell ping" "$ipc_log" >/dev/null || fail "restart checks readiness in the session checkout"
 pass "restart replaces duplicate shell instances from the session checkout"
+grep -Fxq 75 "$test_tmp/lock-probe" || fail "restart holds the lock while the replacement answers its first ping"
+flock -n "$runtime_dir/omarchy-shell-restart.lock" true || fail "restart releases the lock on exit"
+pass "restart holds the lock through startup and releases it on exit"
 [[ $(<"$test_tmp/notification-checks") == 4 ]] || fail "restart waits for the existing notification service after core IPC is ready"
 pass "restart waits for notification readiness before one-time update hooks"
 
