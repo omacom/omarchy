@@ -593,30 +593,29 @@ assertDeepEqual(pairedView.sections, [pairedLine], 'an added paired tailnet mode
 // while usage collection runs, queues a fresh --check without wiping addChecks,
 // and triggers a targeted provider refresh in Main.qml.
 const anySignedInBody = source.match(/readonly property bool anySignedIn: \{([\s\S]*?)\n  \}/)[1]
-const evalAnySignedIn = (hasSignedIn, addChecks) =>
-  new Function('hasSignedIn', 'addChecks', anySignedInBody)(hasSignedIn, addChecks)
-const refreshChecksMatch = source.match(/function refreshChecks\([^]*?\n  \}/)
-assert(refreshChecksMatch, 'agents panel defines refreshChecks')
+const evalAnySignedIn = new Function('pendingSignIns', 'addChecks', anySignedInBody)
+
 const refreshedProviders = []
-const shownProviders = []
 const stageTransitions = []
 let limitsRefreshes = 0
 let doneStage = 'running'
 const doneState = {
   get addStage() { return doneStage },
-  set addStage(v) { doneStage = v; stageTransitions.push({ stage: v, hasSignedIn: this.hasSignedIn }) },
+  set addStage(v) { doneStage = v; stageTransitions.push({ stage: v, pendingSignIns: this.pendingSignIns }) },
   addProvider: 'fireworks',
   addReauth: false,
   addResult: '',
   addFetched: false,
   addDownloading: false,
   addCheckingCode: false,
-  hasSignedIn: false,
+  pendingSignIns: [],
   addChecks: { fireworks: 'first' },
   pendingAddChecks: { stale: 'first' },
   recheckQueued: false,
   addFetchTimer: { stop() {}, restart() {} },
-  setProviderShown(id, shown) { shownProviders.push([id, shown]) },
+  moduleName: 'omarchy.agents',
+  settings: { providers: { fireworks: { enabled: false } } },
+  bar: { shell: { updateEntryInline(name, settings) { doneState.settings = settings } } },
   usage: {
     enabledProviders: [],
     refreshProvider(id) { refreshedProviders.push(id) },
@@ -625,26 +624,30 @@ const doneState = {
   checkProcess: { running: true },
   root: { focusKeys() {} }
 }
-doneState.refreshChecks = new Function('with (this) { ' + refreshChecksMatch[0] + '\nreturn refreshChecks }').call(doneState)
-const doneHandleAddLine = new Function('with (this) { ' + fn('handleAddLine') + '\nreturn handleAddLine }').call(doneState)
-doneHandleAddLine('@@omarchy done Signed in')
-assertDeepEqual(stageTransitions, [{ stage: '', hasSignedIn: true }], '@@omarchy done sets hasSignedIn before clearing addStage')
-assertDeepEqual(shownProviders, [['fireworks', true]], '@@omarchy done shows the signed-in provider')
+for (const name of ['refreshChecks', 'setProviderShown', 'handleAddLine'])
+  doneState[name] = new Function('with (this) { ' + fn(name) + '\nreturn ' + name + ' }').call(doneState)
+doneState.handleAddLine('@@omarchy done Signed in')
+assertDeepEqual(stageTransitions, [{ stage: '', pendingSignIns: ['fireworks'] }], '@@omarchy done records the sign-in before clearing addStage')
+assertEqual(doneState.settings.providers.fireworks.enabled, true, '@@omarchy done shows the signed-in provider')
 assertDeepEqual(refreshedProviders, ['fireworks'], '@@omarchy done triggers a targeted provider refresh')
 assertEqual(limitsRefreshes, 0, '@@omarchy done uses refreshProvider instead of refreshLimits')
 assertDeepEqual(doneState.addChecks, { fireworks: 'first' }, '@@omarchy done preserves addChecks while refreshing')
 assertEqual(doneState.recheckQueued, true, '@@omarchy done queues a re-check when checkProcess is already running')
-const signedInNow = evalAnySignedIn(doneState.hasSignedIn, doneState.addChecks)
+const signedInNow = evalAnySignedIn(doneState.pendingSignIns, doneState.addChecks)
 assertEqual(signedInNow, true, 'anySignedIn stays true for a single-account provider whose --check reports first')
 const postSignInView = evalPanelView({ addStage: doneState.addStage, enabledProviders: [], anySignedIn: signedInNow })
 assertEqual(postSignInView.blankSlate, false, 'panel does not snap back to blank slate after first sign-in')
 assertEqual(postSignInView.addVisible, false, 'AddView stays hidden after first sign-in')
 
-doneState.hasSignedIn = false
+doneState.setProviderShown('zai', false)
+assertEqual(evalAnySignedIn(doneState.pendingSignIns, doneState.addChecks), true, 'removing another provider leaves the new sign-in in place')
+doneState.setProviderShown('fireworks', false)
+assertEqual(evalAnySignedIn(doneState.pendingSignIns, doneState.addChecks), false, 'removing the last sign-in before usage arrives restores the picker')
+
 doneState.addProvider = 'claude'
 doneState.usage.enabledProviders = [{}]
-doneHandleAddLine('@@omarchy done Signed in')
-assertEqual(doneState.hasSignedIn, false, '@@omarchy done does not set hasSignedIn when providers are already present')
+doneState.handleAddLine('@@omarchy done Signed in')
+assertDeepEqual(doneState.pendingSignIns, [], '@@omarchy done does not retain a sign-in when providers are already present')
 
 doneState.checkProcess.running = false
 doneState.refreshChecks()
@@ -733,6 +736,7 @@ const calls = []
 const deferred = []
 const updateState = {
   pendingUpdateKind: '',
+  pendingUpdateIds: null,
   rescanAgents() { calls.push('rescan') },
   reloadRecords() { calls.push('reload') },
   scheduleLimitsRetry() { calls.push('retry') },
@@ -753,6 +757,18 @@ finishUpdate()
 deferred.shift()()
 assertDeepEqual(calls, ['rescan', 'reload', 'run:force', 'retry', 'sync'], 'finishUpdate dispatches queued pendingUpdateKind')
 assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdateKind')
+
+// Completing sign-in during the panel's opening refresh must still target one provider.
+const runUpdateSrc = mainSource.match(/function runUpdate\([^]*?\n  \}/)[0]
+updateState.root = updateState
+updateState.updateProcess = { running: true }
+updateState.updateCommand = updateCommand
+updateState.runUpdate = new Function('with (this) { ' + runUpdateSrc + '\nreturn runUpdate }').call(updateState)
+updateState.runUpdate('force', ['fireworks'])
+updateState.updateProcess.running = false
+finishUpdate()
+assertDeepEqual(updateState.updateProcess.command, updateCommand('force', ['fireworks']), 'queued sign-in refresh still targets the new provider')
+assertDeepEqual(updateCommand('limits', ['fireworks']).slice(2, 4), ['--except', 'fireworks'], 'automatic retries still exclude a provider hidden after scheduling')
 
 // China installs filter the add picker to mainland-accessible providers while
 // keeping global installs unchanged and preserving sign-in metadata for all.

@@ -130,6 +130,7 @@ Panel {
   // change is made here, one at a time, on the settings as they are now.
   function setProviderShown(id, shown) {
     if (!bar || !bar.shell || id === "") return
+    if (!shown) pendingSignIns = pendingSignIns.filter(provider => provider !== id)
     var current = settings && settings.providers && settings.providers[id]
     if (shown && (!current || current.enabled !== false)) return
     var next = JSON.parse(JSON.stringify(settings || {}))
@@ -1221,7 +1222,8 @@ Panel {
         if (tagged[1] === "done") {
           var doneProvider = addProvider
           var wasEmpty = usage.enabledProviders.length === 0
-          if (wasEmpty) hasSignedIn = true
+          if (wasEmpty && pendingSignIns.indexOf(doneProvider) === -1)
+            pendingSignIns = pendingSignIns.concat(doneProvider)
           setProviderShown(doneProvider, true)
           addProvider = ""
           addReauth = false
@@ -1978,9 +1980,9 @@ Panel {
 
   // Always in the bar: on a machine with no agent yet, the panel is where you
   // set one up.
-  property bool hasSignedIn: false
+  property var pendingSignIns: []
   readonly property bool anySignedIn: {
-    if (hasSignedIn) return true
+    if (pendingSignIns.length > 0) return true
     for (var id in addChecks)
       if (addChecks[id] !== "first") return true
     return false
@@ -2118,7 +2120,7 @@ Panel {
   Connections {
     target: usage
     function onEnabledProvidersChanged() {
-      if (usage.enabledProviders.length > 0) root.hasSignedIn = false
+      if (usage.enabledProviders.length > 0) root.pendingSignIns = []
     }
   }
 
@@ -2135,7 +2137,7 @@ Panel {
     }
     onExited: {
       if (Object.keys(root.pendingAddChecks).length > 0)
-        root.addChecks = Object.assign({}, root.pendingAddChecks)
+        root.addChecks = root.pendingAddChecks
       root.pendingAddChecks = ({})
       if (root.recheckQueued) {
         root.recheckQueued = false
