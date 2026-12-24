@@ -11,4 +11,7 @@
 
 set -euo pipefail
 
-omarchy-audio-tuning on
+# The internal speaker sink is unavailable while Omarchy keeps the DSP off.
+if [[ ! -e /etc/modprobe.d/qualcomm-adsp-nofw.conf ]]; then
+  omarchy-audio-tuning on
+fi

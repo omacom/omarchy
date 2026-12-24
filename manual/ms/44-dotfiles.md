@@ -1,31 +1,31 @@
 # Fail Konfigurasi (Dotfiles)
 
-Hampir semua tentang Omarchy ditetapkan dalam fail teks biasa, dan mengubah tetapan anda bermakna menyunting salah satu daripadanya. Di Linux fail ini dipanggil dotfiles, kerana ia berada dalam folder tersembunyi yang namanya bermula dengan titik. Ada dua tempat yang perlu anda tahu:
+Hampir semua tentang Omarchy ditetapkan dalam fail teks biasa, dan mengubah persediaan anda bermakna menyunting salah satu daripadanya. Pada Linux fail ini dipanggil dotfiles, kerana ia berada dalam folder tersembunyi yang namanya bermula dengan titik. Ada dua tempat yang perlu anda tahu:
 
-- `~/.config` menyimpan fail anda, untuk perubahan anda. Kemas kini tidak akan menyentuhnya, kecuali pada keadaan yang jarang berlaku apabila kemas kini terpaksa memulihkan konfigurasi kepada asal, dan versi anda ketika itu disimpan di sebelahnya sebagai fail `.bak.<timestamp>`.
-- `/usr/share/omarchy` menyimpan tetapan lalai Omarchy sendiri. Jangan sunting fail ini: ia milik pakej Omarchy, jadi perubahan anda akan ditimpa begitu sahaja pada kemas kini seterusnya. Untuk menukar tetapan lalai, gantikan nilainya dalam `~/.config` sebaliknya.
+- `~/.config` menyimpan fail anda, untuk perubahan anda. Kemas kini tidak mengganggunya, kecuali pada keadaan yang jarang berlaku apabila kemas kini terpaksa memulihkan konfigurasi kepada yang asal, dan versi anda ketika itu disimpan di sebelahnya sebagai fail `.bak.<timestamp>`.
+- `/usr/share/omarchy` menyimpan tetapan lalai Omarchy sendiri. Jangan sunting fail ini: ia milik pakej Omarchy, jadi perubahan anda hanya akan ditimpa pada kemas kini seterusnya. Untuk menukar tetapan lalai, timpa nilainya dalam `~/.config` sebagai gantinya.
 
-Cara masuk paling mudah ialah melalui menu Omarchy (`Super + Space`): _Setup > Keyboard > Keybindings_, _Setup > Input_, dan _Setup > Config > [file]_ membuka konfigurasi utama dalam editor anda (Plain pada pemasangan baharu, Neovim pada mesin yang dipasang sebelum 4.6; tukar di bawah _Setup > Defaults > Editor_). Apabila anda menyunting fail dengan cara ini, apa-apa yang perlu dimulakan semula akan dimulakan semula untuk anda apabila anda menutup editor.
+Cara paling mudah untuk masuk ialah menu Omarchy (`Super + Space`): _Setup > Keyboard > Keybindings_, _Setup > Input_, dan _Setup > Config > [file]_ membuka konfigurasi utama dalam editor anda (Plain pada pemasangan baharu, Neovim pada mesin yang dipasang sebelum 4.6; tukarkannya di bawah _Setup > Defaults > Editor_). Apabila anda menyunting fail dengan cara ini, apa-apa yang perlu dimulakan semula akan dimulakan semula untuk anda apabila anda menutup editor.
 
 ### Fail-fail utama
 
 | Fail                  | Tujuan              |
 | ----------------------- | --------------------- |
-| `~/.config/hypr/hyprland.lua` | Konfigurasi Hyprland utama. Memuatkan tetapan lalai Omarchy serta fail gantian anda di bawah. [Ketahui lebih lanjut tentang konfigurasi Hyprland](https://wiki.hypr.land/Configuring/).  |
-| `~/.config/hypr/bindings.lua` | Kekunci pintas anda sendiri dan gantian kepada tetapan lalai. |
-| `~/.config/hypr/monitors.lua` | Tetapan monitor yang panel monitor tidak meliputi, seperti putaran, mod tambahan, atau memastikan monitor dimatikan. |
+| `~/.config/hypr/hyprland.lua` | Konfigurasi utama Hyprland. Memuatkan tetapan lalai Omarchy serta fail timpaan anda di bawah. [Ketahui lebih lanjut tentang konfigurasi Hyprland](https://wiki.hypr.land/Configuring/).  |
+| `~/.config/hypr/bindings.lua` | Kekunci pintas anda sendiri dan timpaan kepada tetapan lalai. |
+| `~/.config/hypr/monitors.lua` | Tetapan monitor yang tidak diliputi oleh panel monitor, seperti putaran, mod tambahan, atau memastikan monitor kekal dimatikan. |
 | `~/.config/hypr/input.lua` | Mengawal susun atur papan kekunci, tetikus, dan tetapan pad jejak anda. |
 | `~/.config/hypr/looknfeel.lua` | Mengawal jurang, sempadan, animasi, dan selebihnya tentang rupa. |
 | `~/.config/hypr/autostart.lua` | Mengawal proses tambahan yang dimulakan bersama sesi. |
-| `~/.config/omarchy/shell.json` | Mengawal shell Omarchy: kedudukan bar, susun atur, dan widget, serta penyelamat skrin, kunci, dan masa lengah. |
-| `~/.config/foot/foot.ini` | Mengawal terminal anda (foot ialah lalai). |
-| `~/.XCompose` | Menentukan emoji capaian pantas dan pelengkapan automatik nama/e-mel anda. Pastikan anda menjalankan `omarchy restart xcompose` selepas membuat perubahan. |
+| `~/.config/omarchy/shell.json` | Mengawal shell Omarchy: kedudukan bar, susun atur, dan widget, serta pemasaan penyelamat skrin, kunci, dan melahu. |
+| `~/.config/foot/foot.ini` | Mengawal terminal anda (foot ialah yang lalai). |
+| `~/.XCompose` | Mentakrifkan emoji capaian pantas anda dan autolengkap nama/e-mel. Pastikan anda menjalankan `omarchy restart xcompose` selepas membuat perubahan. |
 
-Jika anda akhirnya membuat banyak perubahan untuk memperhalusi tetapan anda sendiri, adalah idea yang baik untuk menyandarkan semua dotfiles ini. [Stow ialah cara yang hebat untuk melakukannya](https://www.youtube.com/watch?v=NoFiYOqnC4o).
+Jika akhirnya anda membuat banyak perubahan untuk mengubah suai persediaan anda sendiri, eloklah anda membuat sandaran untuk semua dotfiles ini. [Stow ialah cara yang hebat untuk melakukannya](https://www.youtube.com/watch?v=NoFiYOqnC4o).
 
 ### Menetapkan semula kepada tetapan lalai
 
-Jika anda mengelirukan konfigurasi anda, ada tiga tahap buat asal, daripada ringan kepada drastik:
+Jika anda mengucar-ngacirkan konfigurasi anda, ada tiga tahap buat asal, daripada ringan kepada drastik:
 
 | Apa | Cara | Apa yang dilakukannya |
 | --- | --- | --- |
@@ -35,67 +35,67 @@ Jika anda mengelirukan konfigurasi anda, ada tiga tahap buat asal, daripada ring
 
 Ketiga-tiganya menimpa perubahan anda sendiri pada konfigurasi yang ditetapkan semula, jadi salin dahulu apa-apa yang anda mahu simpan.
 
-Jika masalah itu berpunca daripada kemas kini dan bukan suntingan anda sendiri, [kembali kepada snapshot](48-system-snapshots.md) sebaliknya.
+Jika masalah itu datang daripada kemas kini dan bukan daripada suntingan anda sendiri, [kembali kepada snapshot](48-system-snapshots.md) sebagai gantinya.
 
 ### Menukar kekunci pintas
 
-Anda boleh menukar hampir setiap tetapan lalai daripada `~/.config`, seperti kekunci pintas lalai. Sunting `~/.config/hypr/bindings.lua` untuk, contohnya, menggantikan [Obsidian](https://obsidian.md/) dengan [Joplin](https://joplinapp.org/) (pasang dengan `omarchy pkg add joplin-bin`):
+Anda boleh menukar hampir setiap tetapan lalai daripada `~/.config`, seperti kekunci pintas lalai. Sunting `~/.config/hypr/bindings.lua` untuk, katakan, menggantikan [Obsidian](https://obsidian.md/) dengan [Joplin](https://joplinapp.org/) (pasang dengan `omarchy pkg add joplin-bin`):
 
 ```lua
 o.rebind("SUPER + SHIFT + O", "Joplin", "joplin-desktop")
 ```
 
-`o.rebind` mengalih keluar ikatan sedia ada sebelum menambah penggantinya. Ia mengambil argumen yang sama seperti `o.bind`, termasuk pembantu pelancaran dan pilihan ikatan. Gunakan `o.bind` untuk menambah ikatan, atau `hl.unbind` untuk mengalih keluar satu ikatan tanpa menggantikannya.
+`o.rebind` membuang ikatan sedia ada sebelum menambah penggantinya. Ia mengambil argumen yang sama seperti `o.bind`, termasuk pembantu pelancaran dan pilihan ikatan. Gunakan `o.bind` untuk menambah ikatan, atau `hl.unbind` untuk membuang satu ikatan tanpa menggantikannya.
 
 ### Memulakan aplikasi anda sendiri bersama sesi
 
-Jika anda mahu sesuatu berjalan setiap kali anda log masuk, seperti daemon segerak, aplikasi sembang, atau skrip anda sendiri, letakkannya dalam `~/.config/hypr/autostart.lua`:
+Jika anda mahu sesuatu berjalan setiap kali anda log masuk, seperti daemon penyegerakan, aplikasi sembang, atau skrip anda sendiri, letakkannya dalam `~/.config/hypr/autostart.lua`:
 
 ```lua
 o.launch_on_start("my-service")
 ```
 
-Itu memulakan perintah sebagai sebahagian daripada sesi, jadi ia dibersihkan dengan betul apabila anda log keluar semula.
+Itu memulakan perintah tersebut sebagai sebahagian daripada sesi, jadi ia dibersihkan dengan betul apabila anda log keluar semula.
 
-### Menambah eksport, fungsi, dan alias shell anda sendiri
+### Menambah eksport shell, fungsi, dan alias anda sendiri
 
 Omarchy disertakan dengan sekumpulan alias ergonomik dan fungsi yang berguna, tetapi sangat biasa untuk anda mahu menambah milik anda sendiri. Tambah alias, fungsi, dan eksport dalam `~/.bashrc`. Fail ini tidak akan ditimpa semasa kemas kini. Jika anda mahu menukar mana-mana tetapan lalai Omarchy, anda juga boleh melakukannya dengan selamat di sini.
 
 ### Menetapkan pemboleh ubah persekitaran untuk desktop
 
-Pemboleh ubah yang patut dilihat oleh seluruh desktop, bukan hanya terminal anda, sepatutnya diletakkan dalam fail di bawah `~/.config/uwsm/env.d/` (UWSM ialah pengurus sesi yang memulakan desktop). Fail ini berjalan sebelum desktop anda bermula, jadi ralat shell dalam salah satunya boleh menghantar anda kembali ke skrin log masuk. Biarkan terminal yang berfungsi terbuka semasa menyuntingnya. Untuk melumpuhkan gantian, alihkannya keluar dari `env.d`. Lihat [pemulihan log masuk](50-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen) jika perubahan menghalang log masuk.
+Pemboleh ubah yang patut dilihat oleh seluruh desktop, termasuk aplikasi grafik, sepatutnya berada dalam fail di bawah `~/.config/uwsm/env.d/`. Pembantu sesi Omarchy membaca fail Bash ini sebelum memulakan Hyprland. Biarkan terminal yang berfungsi kekal terbuka semasa menyuntingnya. Untuk melumpuhkan timpaan, alihkannya keluar daripada `env.d`. Lihat [pemulihan log masuk](50-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen) jika perubahan menghalang anda daripada log masuk.
 
 ### Menambah entri menu anda sendiri
 
-Menu Omarchy (`Super + Space`) boleh dilanjutkan dengan baris anda sendiri dengan menyunting `~/.config/omarchy/extensions/omarchy-menu.jsonc`. Entri dikunci dengan id bertitik, dan id itulah yang meletakkannya dalam pokok, jadi `personal` muncul pada menu root dan `personal.notes` muncul di dalamnya:
+Menu Omarchy (`Super + Space`) boleh diperluaskan dengan baris anda sendiri dengan menyunting `~/.config/omarchy/extensions/omarchy-menu.jsonc`. Entri dikunci dengan id bertitik, dan id itulah yang meletakkannya dalam pokok menu, jadi `personal` muncul pada menu akar dan `personal.notes` muncul di dalamnya:
 
 ```jsonc
 "personal": {"icon":"","label":"Personal"},
 "personal.notes": {"icon":"󰎞","label":"Notes","action":"omarchy-launch-editor ~/notes"},
 ```
 
-Guna semula id sedia ada dan anda akan menggantikan baris itu dan bukannya menambah baris baharu. Fail ini disertakan dengan semua medan yang tersedia didokumenkan sebagai komen.
+Gunakan semula id sedia ada dan anda akan menimpa baris itu dan bukannya menambah baris baharu. Fail ini disertakan dengan semua medan yang tersedia didokumenkan sebagai komen.
 
 ### Menjalankan skrip pada peristiwa sistem
 
-Omarchy mencetuskan hook pada beberapa ketika, dan anda boleh menggantung skrip anda sendiri padanya. Ia berada dalam `~/.config/omarchy/hooks/<event>.d/`, satu direktori untuk setiap peristiwa, dan setiap fail di dalamnya yang tidak berakhir dengan `.sample` berjalan dengan bash, sebagai pengguna anda, apabila peristiwa itu berlaku:
+Omarchy mencetuskan hook pada beberapa ketika, dan anda boleh menggantungkan skrip anda sendiri padanya. Ia berada dalam `~/.config/omarchy/hooks/<event>.d/`, satu direktori untuk setiap peristiwa, dan setiap fail di dalamnya yang tidak berakhir dengan `.sample` berjalan dengan bash, sebagai pengguna anda, apabila peristiwa itu berlaku:
 
-| Peristiwa | Bila ia dijalankan |
+| Peristiwa | Bila ia berjalan |
 | ----- | ------------ |
-| `post-boot` | Sejurus selepas desktop bermula |
-| `post-update` | Hampir di penghujung `omarchy update`, selepas pakej, migrasi, dan permulaan semula perkhidmatan, sebelum alat mise dikemas kini |
-| `pre-refresh-pacman` | Selepas `omarchy refresh pacman` menyegerakkan semula konfigurasi pakej, sebelum ia mengemas kini pakej; penukaran saluran menjalankannya semasa langkah refresh yang sama itu |
-| `theme-set` | Selepas penukaran tema (nama tema dalam `$1`) |
-| `font-set` | Selepas penukaran fon (nama fon dalam `$1`) |
-| `battery-low` | Apabila bateri semakin rendah (peratusan dalam `$1`) |
+| `post-boot` | Sejurus selepas desktop dimulakan |
+| `post-update` | Menjelang akhir `omarchy update`, selepas pakej, migrasi, dan permulaan semula perkhidmatan, sebelum alat mise dikemas kini |
+| `pre-refresh-pacman` | Selepas `omarchy refresh pacman` menyegerakkan semula konfigurasi pakej, sebelum ia mengemas kini pakej; pertukaran saluran menjalankannya semasa langkah penyegaran yang sama itu |
+| `theme-set` | Selepas perubahan tema (nama tema dalam `$1`) |
+| `font-set` | Selepas perubahan fon (nama fon dalam `$1`) |
+| `battery-low` | Apabila bateri menjadi rendah (peratusan dalam `$1`) |
 
-Setiap direktori itu sudah menyimpan fail `.sample` yang menunjukkan bentuk hook. Buang `.sample` daripada nama untuk mengaktifkannya. Untuk memasang skrip yang telah anda tulis di tempat lain, gunakan `omarchy hook install post-boot ~/my-hook`, yang menyalinnya masuk dan menjadikannya boleh dilaksanakan.
+Setiap direktori tersebut sudah mempunyai fail `.sample` yang menunjukkan bentuk hook. Buang `.sample` daripada nama untuk mengaktifkannya. Untuk memasang skrip yang anda tulis di tempat lain, gunakan `omarchy hook install post-boot ~/my-hook`, yang menyalinnya masuk dan menjadikannya boleh dilaksanakan.
 
 Dua nota untuk hook pakej:
 
-- `pre-refresh-pacman` ialah tempat repositori tersuai atau baris `IgnorePkg` sepatutnya diletakkan, kerana ia berjalan sebelum transaksi pakej.
-- Hook yang menggunakan `sudo` tidak akan meminta kata laluan anda lagi: `post-update` berjalan semasa kebenaran sudo `omarchy update` masih baharu, dan `pre-refresh-pacman` berjalan sejurus selepas `omarchy refresh pacman` sendiri menggunakan sudo.
+- `pre-refresh-pacman` ialah tempat repositori tersuai atau baris `IgnorePkg` sepatutnya berada, kerana ia berjalan sebelum transaksi pakej.
+- Hook yang menggunakan `sudo` tidak akan meminta kata laluan anda lagi: `post-update` berjalan semasa kebenaran sudo `omarchy update` masih segar, dan `pre-refresh-pacman` berjalan sejurus selepas `omarchy refresh pacman` sendiri menggunakan sudo.
 
 ### Menggodam Omarchy itu sendiri
 
-Dengar, ini komputer anda. Anda boleh buat apa sahaja yang anda mahu dengannya. Tetapi jika anda berkeras mahu menukar fail dalaman Omarchy, jangan sunting `/usr/share/omarchy`. Beralihlah ke saluran dev melalui _Update > Channel > Dev_ sebaliknya. Itu memautkan Omarchy ke checkout git kod sumber dalam `~/omarchy`, yang boleh anda tukar sepuas hati. Memang tiada sesiapa di sini yang nak menghalang anda!
+Dengar, ini komputer anda. Anda boleh buat apa sahaja yang anda mahu dengannya. Tetapi jika anda berkeras mahu menukar fail dalaman Omarchy, jangan sunting `/usr/share/omarchy`. Beralihlah kepada saluran dev melalui _Update > Channel > Dev_ sebagai gantinya. Itu memautkan Omarchy kepada checkout git kod sumber dalam `~/omarchy`, yang bebas untuk anda ubah sepuas hati anda. Tiada sesiapa di sini yang boleh memberitahu anda apa yang perlu dibuat!
