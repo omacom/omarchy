@@ -416,8 +416,9 @@ assertEqual(sshBtnCtx.cursorStop, 'ssh', 'hovering sshButton selects the ssh sto
 assert(sshBtnCtx.hasCursor(), 'hovering sshButton highlights the ssh button')
 panelSshCtx.activateCursor()
 assertEqual(panelSshCtx.sshed[panelSshCtx.sshed.length - 1], 'zed.tail32f559.ts.net', 'activating after hovering sshButton launches SSH for the hovered peer')
+panelSshCtx.peerIndex = 0
 sshBtnCtx.click()
-assertEqual(panelSshCtx.sshed[panelSshCtx.sshed.length - 1], 'zed.tail32f559.ts.net', 'clicking sshButton launches SSH for that row peer')
+assertEqual(panelSshCtx.sshed[panelSshCtx.sshed.length - 1], 'zed.tail32f559.ts.net', 'clicking sshButton launches SSH for that row peer even when another row is selected')
 assertEqual(panelSshCtx.closed, 4, 'clicking sshButton closes the panel')
 
 // Verify closed background polls skip Mullvad exit-node and account list subprocesses,
