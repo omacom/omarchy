@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "ซ่อน Dock"
   },
-  "install.gaming.tools": {
-    "label": "เครื่องมือเกม",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "เครื่องมือเกม",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1565,5 +1557,80 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "เลือก"
+  },
+  "appearance.background.loops": {
+    "label": "ลูป",
+    "title": "ลูปพื้นหลัง"
+  },
+  "appearance.background.loops.on": {
+    "label": "เปิด"
+  },
+  "appearance.background.loops.off": {
+    "label": "ปิด"
+  },
+  "appearance.background.loops.auto": {
+    "label": "อัตโนมัติ"
+  },
+  "appearance.background.intros": {
+    "label": "อินโทร",
+    "title": "อินโทรพื้นหลัง"
+  },
+  "appearance.background.intros.on": {
+    "label": "เปิด"
+  },
+  "appearance.background.intros.off": {
+    "label": "ปิด"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "สื่อ"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "สื่อ",
+    "title": "ลบ"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

@@ -468,6 +468,7 @@
   "t3code.stable": "Kararlı",
   "tailscale.bridgeGitConfigFailed": "Tailscale köprüleri için Git proxy etkinleştirilemedi",
   "tailscale.bridgeGitConfigHint": "Git'in global yapılandırmasını düzeltin ve %1 ile yeniden deneyin",
+  "tailscale.bridgeInstallHint": "Bir köprü eklemek için Tailscale gereklidir. %1 ile kurun.",
   "tailscale.bridgeRestartBrowser": "%1 için tarayıcıyı yeniden başlatın",
   "tailscale.bridgeRestartBrowserAction": "Tarayıcıyı yeniden başlat",
   "tailscale.bridgeRestartBrowserForWebAction": "Köprülenmiş web için tarayıcıyı yeniden başlat",

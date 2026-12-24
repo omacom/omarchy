@@ -88,6 +88,32 @@
   "appearance.background": {
     "label": "Background"
   },
+  "appearance.background.choose": {
+    "label": "Choose"
+  },
+  "appearance.background.loops": {
+    "label": "Loops",
+    "title": "Background Loops"
+  },
+  "appearance.background.loops.on": {
+    "label": "On"
+  },
+  "appearance.background.loops.off": {
+    "label": "Off"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intros",
+    "title": "Background Intros"
+  },
+  "appearance.background.intros.on": {
+    "label": "On"
+  },
+  "appearance.background.intros.off": {
+    "label": "Off"
+  },
   "appearance.font": {
     "label": "Font"
   },
@@ -769,6 +795,9 @@
   "install.editor": {
     "label": "Editor"
   },
+  "install.media": {
+    "label": "Media"
+  },
   "install.style": {
     "label": "Style"
   },
@@ -913,6 +942,24 @@
   "install.editor.emacs": {
     "label": "Emacs"
   },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
   "install.terminal.alacritty": {
     "label": "Alacritty"
   },
@@ -948,6 +995,9 @@
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
   },
   "install.ai.cli.ollama": {
     "label": "Ollama"
@@ -1075,10 +1125,6 @@
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
   },
-  "install.gaming.tools": {
-    "label": "Gaming Tools",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "install.development.rails": {
     "label": "Ruby on Rails"
   },
@@ -1173,6 +1219,10 @@
   },
   "remove.development": {
     "label": "Development",
+    "title": "Remove"
+  },
+  "remove.media": {
+    "label": "Media",
     "title": "Remove"
   },
   "remove.theme": {
@@ -1282,6 +1332,9 @@
   },
   "remove.ai.desktop.lm-studio": {
     "label": "LM Studio"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
   },
   "remove.ai.cli.ollama": {
     "label": "Ollama"
@@ -1406,9 +1459,23 @@
   "remove.gaming.vibes": {
     "label": "Game Vibes Game"
   },
-  "remove.gaming.tools": {
-    "label": "Gaming Tools",
-    "description": "MangoHud, Gamescope, GameMode"
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"

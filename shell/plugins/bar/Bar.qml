@@ -545,8 +545,10 @@ Item {
     centerBoxes = centerBoxes.filter(function(item) { return item !== box })
   }
 
-  // The center box drawn on a bar surface. Each surface declares one in the
-  // middle of the bar and one beside the right section, and draws one of them.
+  // The center box on a bar surface. Each surface declares one in the middle
+  // of the bar and one beside the right section, and activates one of them.
+  // Kept even while crowding hides it so drop targeting still knows the notch
+  // boundary between the two sides.
   function centerBoxFor(window) {
     for (var i = 0; i < centerBoxes.length; i++) {
       var box = centerBoxes[i]
@@ -570,6 +572,18 @@ Item {
     }
   }
 
+  // Where centerBegin's inner end is along the bar, in scene coordinates,
+  // where it isn't at the box (around a display notch), or undefined.
+  function centerBeginEdge(box) {
+    if (!box || !(box.beginGap > 0)) return undefined
+    try {
+      var point = box.mapToItem(null, 0, 0)
+      return (root.vertical ? point.y : point.x) - box.beginGap
+    } catch (e) {
+      return undefined
+    }
+  }
+
   function debugBarGeometry() {
     var out = []
     for (var i = 0; i < moduleSlots.length; i++) {
@@ -587,7 +601,7 @@ Item {
         y: Math.round(point.y),
         width: Math.round(slot.width),
         height: Math.round(slot.height),
-        visible: slot.visible === true && slot.width > 0 && slot.height > 0,
+        visible: BarModel.isDrawnSlot(slot),
         itemVisible: slot.activeItem.visible === true,
         itemWidth: Math.round(slot.activeItem.implicitWidth || 0),
         itemHeight: Math.round(slot.activeItem.implicitHeight || 0)
@@ -912,7 +926,7 @@ Item {
           if (!slot || slot.region !== regions[r] || slot.moduleName !== id) continue
           if (window && !sameWindow(slotWindow(slot), window)) continue
           var item = slot.activeItem
-          if (!item || item.visible !== true || slot.visible !== true || slot.width <= 0 || slot.height <= 0) continue
+          if (!item || item.visible !== true || !BarModel.isDrawnSlot(slot)) continue
           if (typeof item.open !== "function" || typeof item.close !== "function" || item.opened === undefined) continue
           slots.push(slot)
           break
@@ -928,11 +942,21 @@ Item {
   // Nth panel icon the user can see rather than the Nth layout entry.
   // One-based, because it exists for hotkeys; anything else lands on no slot.
   //
-  // Counting any bar surface is enough: every monitor lays its bar out from the
-  // one layout, and summoning the id routes through pickPanelSlot, which opens
-  // the focused monitor's copy whichever surface was counted.
+  // Count the focused monitor's bar when it has one, since notch crowding can
+  // hide center sections on that screen alone; fall back to any bar surface
+  // when the focused monitor has no bar of its own.
+  function focusedBarWindow() {
+    var focused = focusedScreenName()
+    if (!focused) return null
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (slotScreenName(slot) === focused) return slotWindow(slot)
+    }
+    return null
+  }
+
   function panelWidgetIdAt(region, index) {
-    var slots = panelNavigationSlots(String(region || ""), null)
+    var slots = panelNavigationSlots(String(region || ""), focusedBarWindow())
     var slot = slots[Math.round(Number(index)) - 1]
     return slot ? String(slot.moduleName || "") : ""
   }
@@ -1101,7 +1125,7 @@ Item {
     var candidates = []
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (!slot || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
       if (sourceWindow && !root.sameWindow(root.slotWindow(slot), sourceWindow)) continue
       if (slot.region === "tray" && !intoTraySection) continue
       if (intoTraySection && slot.hostsTraySection) traySlot = slot
@@ -1129,7 +1153,17 @@ Item {
     if (drawer) return drawer
     var onBar = candidates.filter(function(row) { return row.region !== "tray" })
     var box = sourceWindow ? root.centerBoxFor(sourceWindow) : null
-    return BarModel.centerDropTarget(onBar, root.centerBoxDropRect(box), scenePoint, root.vertical, sourceSlot)
+    return BarModel.centerDropTarget(
+      onBar,
+      root.centerBoxDropRect(box),
+      scenePoint,
+      root.vertical,
+      sourceSlot,
+      root.centerBeginEdge(box),
+      box ? box.allowBegin : true,
+      box ? box.allowEnd : true,
+      box ? box.enabled : true
+    )
   }
 
   // Where a drop lands in the tray's drawer section on a bar surface, in
@@ -1227,7 +1261,7 @@ Item {
     var drawn = {}
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0 && sameWindow(slotWindow(slot), window)) drawn[slot.widgetKey] = true
+      if (slot && slot.enabled && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0 && sameWindow(slotWindow(slot), window)) drawn[slot.widgetKey] = true
     }
     return drawn
   }
@@ -1594,7 +1628,7 @@ Item {
     var screen = null
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (!slot || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
       // Widgets in the tray's drawer are covered by the tray's own slot
       // while it is open, and clipped away while it is shut.
       if (slot.region === "tray") continue
@@ -1875,7 +1909,7 @@ Item {
   function drawn() {
     return panels.instances.every(panel => panel.presented) &&
       (layoutWidgets.keys.length === 0 ||
-        moduleSlots.some(slot => slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
+        moduleSlots.some(slot => slot && slot.enabled && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
   }
 
   Variants {
@@ -2012,7 +2046,10 @@ Item {
 
     readonly property var panelMode: root.panelModeFor(screen)
 
-    readonly property bool centerBesideRight: BarModel.centerBesideRight(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
+    readonly property bool centerBesideRight: BarModel.centerBesideRight(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode, Style.bar.notchWidth)
+    // The width of a display notch of known width in the middle of the bar, or
+    // 0. The center sections split around it.
+    readonly property real notchSpan: BarModel.notchSpan(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode, Style.bar.notchWidth)
 
     readonly property bool cutoutPending: BarModel.cutoutPending(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
     property bool cutoutWaitOver: false
@@ -2304,9 +2341,13 @@ Item {
           window: barWindow
           pool: horizontalPool
           drawn: !barWindow.centerBesideRight
+          notchSpan: barWindow.notchSpan
+          leftEnd: leftModules.x + leftModules.width + Style.space(4)
+          rightStart: rightModules.x - Style.space(4)
         }
 
         LeftModules {
+          id: leftModules
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
@@ -2323,8 +2364,8 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
         }
 
-        // Where a display notch covers the middle of the bar, the center
-        // sections run on just left of the right one. They keep their regions,
+        // Where a display notch of unknown width covers the middle of the
+        // bar, the center sections run on just left of the right one. They keep their regions,
         // so settings pushes, drag and drop, and panel routing still address
         // them. The gap lets a drop at the seam land in the section the pointer
         // is nearer to.
@@ -2647,6 +2688,11 @@ Item {
     // False where a display notch has moved the center sections beside the
     // right one.
     property bool drawn: true
+    // A display notch's width in the middle of the bar, which the center
+    // sections split around.
+    property real notchSpan: 0
+    property real leftEnd: 0
+    property real rightStart: width
 
     CenterGestureArea { anchors.fill: parent }
 
@@ -2655,13 +2701,19 @@ Item {
       window: centerRoot.window
       pool: centerRoot.pool
       active: centerRoot.drawn
+      notchSpan: centerRoot.notchSpan
+      leftEnd: centerRoot.leftEnd
+      rightStart: centerRoot.rightStart
     }
   }
 
   // The center box and the two sections hanging off its edges. In the middle
   // of the bar the box is centered, and centerBegin and centerEnd grow away
-  // from it. Beside the right section the three run on as one, growing toward
-  // the start of the bar. Placed by hand rather than by a Row or Column, which
+  // from it. Around a display notch, centerBegin ends at its left edge and the
+  // box and centerEnd start at its right one, growing away from it, so moving
+  // a widget between the sections moves it across the notch. Beside the right
+  // section the three run on as one, growing toward the start of the bar.
+  // Placed by hand rather than by a Row or Column, which
   // cannot center one child and hang the others off it.
   component CenterSections: Item {
     id: sections
@@ -2672,23 +2724,69 @@ Item {
     // shows nothing.
     property bool active: true
     property bool besideRight: false
+    property real notchSpan: 0
+    property real leftEnd: 0
+    property real rightStart: width
+    // Around a notch, the room each side keeps clear of its edge.
+    readonly property bool aroundNotch: !root.vertical && !besideRight && notchSpan > 0
+    readonly property real notchStart: Math.round((width - notchSpan) / 2) - Style.space(4)
+    readonly property real notchEnd: Math.round((width + notchSpan) / 2) + Style.space(4)
+    readonly property bool dragHere: active && !!root.barDragSource && root.sameWindow(root.barDragWindow, window)
+
+    // Keep measuring crowded sections. Making a list invisible releases its
+    // widgets, shrinking it to zero and making it fit again on the next frame.
+    // Hold the fit steady while a drag is opening spacers on this bar so a
+    // spacer cannot hide its own section and yank the drop target out from
+    // under the pointer.
+    readonly property var liveFit: aroundNotch ? BarModel.notchFit(notchStart - leftEnd, rightStart - notchEnd, beginList.width, centerBox.width, endList.width) : null
+    property var fit: null
+
+    function sameFit(a, b) {
+      if (a === b) return true
+      if (!a || !b) return false
+      return a.begin === b.begin && a.box === b.box && a.end === b.end
+    }
+
+    function syncFit(force) {
+      if (!force && aroundNotch && dragHere && fit !== null) return
+      var next = liveFit
+      if (!sameFit(fit, next)) {
+        fit = next
+        if (dragHere) root.clearBarDrag()
+      }
+    }
+
+    Component.onCompleted: syncFit(true)
+    onAroundNotchChanged: syncFit(true)
+    onWidthChanged: syncFit(true)
+    onNotchSpanChanged: {
+      syncFit(true)
+      root.noteWidgetsMoved()
+    }
+    onDragHereChanged: syncFit(false)
+    onLiveFitChanged: syncFit(false)
+    onFitChanged: root.noteWidgetsMoved()
 
     implicitWidth: root.vertical ? root.barSize : beginList.width + centerBox.width + endList.width
     implicitHeight: root.vertical ? beginList.height + centerBox.height + endList.height : root.barSize
 
     ModuleList {
       id: beginList
+      enabled: !sections.fit || sections.fit.begin
+      opacity: enabled ? 1 : 0
       keys: sections.active ? root.layoutWidgets.sections.centerBegin : []
       window: sections.active ? sections.window : null
       pool: sections.pool
       region: "centerBegin"
       fixedEdge: "end"
-      x: root.vertical ? Math.round((sections.width - width) / 2) : centerBox.x - width
+      x: root.vertical ? Math.round((sections.width - width) / 2) : (sections.aroundNotch ? sections.notchStart - width : centerBox.x - width)
       y: root.vertical ? centerBox.y - height : Math.round((sections.height - height) / 2)
     }
 
     ModuleList {
       id: endList
+      enabled: !sections.fit || sections.fit.end
+      opacity: enabled ? 1 : 0
       keys: sections.active ? root.layoutWidgets.sections.centerEnd : []
       window: sections.active ? sections.window : null
       pool: sections.pool
@@ -2700,12 +2798,17 @@ Item {
 
     CenterBox {
       id: centerBox
+      enabled: !sections.fit || sections.fit.box
+      opacity: enabled ? 1 : 0
       window: sections.window
       pool: sections.pool
       active: sections.active
-      fixedEdge: sections.besideRight ? "end" : "center"
+      fixedEdge: sections.besideRight ? "end" : (sections.aroundNotch ? "start" : "center")
+      beginGap: sections.aroundNotch ? sections.notchEnd - sections.notchStart : 0
+      allowBegin: beginList.enabled
+      allowEnd: endList.enabled
       crossSize: root.vertical ? sections.width : sections.height
-      x: root.vertical ? 0 : (sections.besideRight ? beginList.width : Math.round((sections.width - width) / 2))
+      x: root.vertical ? 0 : (sections.besideRight ? beginList.width : (sections.aroundNotch ? sections.notchEnd : Math.round((sections.width - width) / 2)))
       y: root.vertical ? Math.round((sections.height - height) / 2) : 0
     }
   }
@@ -2723,6 +2826,12 @@ Item {
     property var pool: null
     property bool active: true
     property string fixedEdge: "center"
+    // How far before the box centerBegin's inner end is, across a display
+    // notch, or 0 where centerBegin meets the box.
+    property real beginGap: 0
+    // False when crowding hides the neighbouring section, keeping drops out of it.
+    property bool allowBegin: true
+    property bool allowEnd: true
     // The bar's thickness: the least length along the bar a drop into the
     // box reaches.
     property real crossSize: 0
@@ -2750,7 +2859,7 @@ Item {
     }
 
     DropOutline {
-      visible: box.dragHere
+      visible: box.dragHere && box.enabled
       length: box.extent
       dropInto: box.dropInto
       x: root.vertical ? Math.round((box.width - across) / 2) : 0

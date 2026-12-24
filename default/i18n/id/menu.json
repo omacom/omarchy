@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Sembunyikan Dock"
   },
-  "install.gaming.tools": {
-    "label": "Alat Gaming",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Alat Gaming",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1565,5 +1557,80 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Pilih"
+  },
+  "appearance.background.loops": {
+    "label": "Loop",
+    "title": "Loop Latar"
+  },
+  "appearance.background.loops.on": {
+    "label": "Aktif"
+  },
+  "appearance.background.loops.off": {
+    "label": "Nonaktif"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Otomatis"
+  },
+  "appearance.background.intros": {
+    "label": "Intro",
+    "title": "Intro Latar"
+  },
+  "appearance.background.intros.on": {
+    "label": "Aktif"
+  },
+  "appearance.background.intros.off": {
+    "label": "Nonaktif"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Hapus"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

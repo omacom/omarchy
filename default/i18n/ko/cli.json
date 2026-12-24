@@ -462,6 +462,7 @@
   "t3code.stable": "안정",
   "tailscale.bridgeGitConfigFailed": "Tailscale 브리지용 Git 프록시를 활성화할 수 없습니다",
   "tailscale.bridgeGitConfigHint": "Git 전역 설정을 수정하고 %1로 다시 시도하세요",
+  "tailscale.bridgeInstallHint": "브리지를 추가하려면 Tailscale이 필요합니다. %1로 설치하세요",
   "tailscale.bridgeRestartBrowser": "%1을 위해 브라우저 다시 시작",
   "tailscale.bridgeRestartBrowserAction": "브라우저 다시 시작",
   "tailscale.bridgeRestartBrowserForWebAction": "브리지된 웹을 위해 브라우저 다시 시작",

@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "ඩොක් එක සඟවන්න"
   },
-  "install.gaming.tools": {
-    "label": "ක්‍රීඩා මෙවලම්",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "ක්‍රීඩා මෙවලම්",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "ඩොක්"
   },
@@ -1565,5 +1557,80 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "තෝරන්න"
+  },
+  "appearance.background.loops": {
+    "label": "ලූප",
+    "title": "පසුබිම් ලූප"
+  },
+  "appearance.background.loops.on": {
+    "label": "සක්‍රියයි"
+  },
+  "appearance.background.loops.off": {
+    "label": "අක්‍රියයි"
+  },
+  "appearance.background.loops.auto": {
+    "label": "ස්වයංක්‍රීය"
+  },
+  "appearance.background.intros": {
+    "label": "ඇරඹුම්",
+    "title": "පසුබිම් ඇරඹුම්"
+  },
+  "appearance.background.intros.on": {
+    "label": "සක්‍රියයි"
+  },
+  "appearance.background.intros.off": {
+    "label": "අක්‍රියයි"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "මාධ්‍ය"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "මාධ්‍ය",
+    "title": "ඉවත් කරන්න"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

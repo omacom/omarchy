@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Amaga el Dock"
   },
-  "install.gaming.tools": {
-    "label": "Eines de joc",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Eines de joc",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1565,5 +1557,80 @@
   },
   "remove.phone": {
     "label": "Telèfon"
+  },
+  "appearance.background.choose": {
+    "label": "Tria"
+  },
+  "appearance.background.loops": {
+    "label": "Bucles",
+    "title": "Bucles de fons"
+  },
+  "appearance.background.loops.on": {
+    "label": "Activat"
+  },
+  "appearance.background.loops.off": {
+    "label": "Desactivat"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automàtic"
+  },
+  "appearance.background.intros": {
+    "label": "Introduccions",
+    "title": "Introduccions de fons"
+  },
+  "appearance.background.intros.on": {
+    "label": "Activat"
+  },
+  "appearance.background.intros.off": {
+    "label": "Desactivat"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Multimèdia"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Multimèdia",
+    "title": "Elimina"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

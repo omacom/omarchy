@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "டாக்கை மறை"
   },
-  "install.gaming.tools": {
-    "label": "விளையாட்டு கருவிகள்",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "விளையாட்டு கருவிகள்",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "டாக்"
   },
@@ -1565,5 +1557,80 @@
   },
   "remove.phone": {
     "label": "தொலைபேசி"
+  },
+  "appearance.background.choose": {
+    "label": "தேர்ந்தெடு"
+  },
+  "appearance.background.loops": {
+    "label": "சுழற்சிகள்",
+    "title": "பின்னணி சுழற்சிகள்"
+  },
+  "appearance.background.loops.on": {
+    "label": "இயக்கு"
+  },
+  "appearance.background.loops.off": {
+    "label": "முடக்கு"
+  },
+  "appearance.background.loops.auto": {
+    "label": "தானியங்கு"
+  },
+  "appearance.background.intros": {
+    "label": "அறிமுகங்கள்",
+    "title": "பின்னணி அறிமுகங்கள்"
+  },
+  "appearance.background.intros.on": {
+    "label": "இயக்கு"
+  },
+  "appearance.background.intros.off": {
+    "label": "முடக்கு"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "ஊடகம்"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "ஊடகம்",
+    "title": "நீக்கு"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

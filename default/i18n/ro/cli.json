@@ -474,6 +474,7 @@
   "t3code.stable": "Stabil",
   "tailscale.bridgeGitConfigFailed": "Nu s-a putut activa proxy-ul Git pentru Bridge-urile Tailscale",
   "tailscale.bridgeGitConfigHint": "Repară configurația globală Git și reîncearcă cu %1",
+  "tailscale.bridgeInstallHint": "Tailscale este necesar pentru a adăuga un Bridge. Instalează-l cu %1.",
   "tailscale.bridgeRestartBrowser": "Repornește browserul pentru %1",
   "tailscale.bridgeRestartBrowserAction": "Repornește browserul",
   "tailscale.bridgeRestartBrowserForWebAction": "Repornește browserul pentru web prin Bridge",

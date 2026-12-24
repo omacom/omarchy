@@ -468,6 +468,7 @@
   "t3code.stable": "Vakaa",
   "tailscale.bridgeGitConfigFailed": "Git-välityspalvelimen käyttöönotto Tailscale-silloille ei onnistunut",
   "tailscale.bridgeGitConfigHint": "Korjaa Gitin yleinen määritys ja yritä uudelleen komennolla %1",
+  "tailscale.bridgeInstallHint": "Sillan lisääminen vaatii Tailscalen. Asenna se komennolla %1.",
   "tailscale.bridgeRestartBrowser": "Käynnistä selain uudelleen kohteelle %1",
   "tailscale.bridgeRestartBrowserAction": "Käynnistä selain uudelleen",
   "tailscale.bridgeRestartBrowserForWebAction": "Käynnistä selain uudelleen sillattuja verkkosivustoja varten",

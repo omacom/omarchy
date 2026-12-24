@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Ẩn Dock"
   },
-  "install.gaming.tools": {
-    "label": "Công cụ game",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Công cụ game",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1565,5 +1557,80 @@
   },
   "remove.phone": {
     "label": "Điện thoại"
+  },
+  "appearance.background.choose": {
+    "label": "Chọn"
+  },
+  "appearance.background.loops": {
+    "label": "Lặp lại",
+    "title": "Nền lặp lại"
+  },
+  "appearance.background.loops.on": {
+    "label": "Bật"
+  },
+  "appearance.background.loops.off": {
+    "label": "Tắt"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Tự động"
+  },
+  "appearance.background.intros": {
+    "label": "Mở đầu",
+    "title": "Nền mở đầu"
+  },
+  "appearance.background.intros.on": {
+    "label": "Bật"
+  },
+  "appearance.background.intros.off": {
+    "label": "Tắt"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Đa phương tiện"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Đa phương tiện",
+    "title": "Gỡ bỏ"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

@@ -333,10 +333,14 @@ add_new() {
   _stage=$(mktemp -d "$STATE_ROOT/.staging-XXXXXX")
   echo "$$" >"$_stage/owner"
 
-  tailscaled --tun=userspace-networking --statedir="$_stage" --socket="$_stage/tailscaled.sock" --port=0 --no-logs-no-support {stage_lock}>&- >/dev/null 2>&1 &
+  tailscaled --tun=userspace-networking --statedir="$_stage" --socket="$_stage/tailscaled.sock" --port=0 --no-logs-no-support {stage_lock}>&- >"$_stage/tailscaled.log" 2>&1 &
   _stage_pid=$!
   exec {stage_lock}>&-
-  wait_for_socket "$_stage/tailscaled.sock" "$_stage_pid" || { echo "Could not start staging Tailscale bridge daemon." >&2; exit 1; }
+  if ! wait_for_socket "$_stage/tailscaled.sock" "$_stage_pid"; then
+    echo "Could not start staging Tailscale bridge daemon." >&2
+    if [[ -s $_stage/tailscaled.log ]]; then cat "$_stage/tailscaled.log" >&2; fi
+    exit 1
+  fi
 
   tailscale --socket="$_stage/tailscaled.sock" up --hostname="$(uname -n)-bridge" --accept-dns=false --timeout=10m >/dev/null 2>&1 &
   _stage_up=$!
@@ -584,13 +588,21 @@ route() {
 
 case "${1:-}" in
   add)
-    if (($# == 1)); then
-      add_new
-    elif (($# == 2)); then
-      add "$2"
-    else
+    if (($# > 2)); then
       usage >&2
       exit 1
+    fi
+    if ! omarchy-cmd-present tailscale tailscaled; then
+      install_command="omarchy install-service-tailscale"
+      echo "Tailscale is not installed. Install it with Install > Service > Tailscale." >&2
+      echo "Or run: $install_command" >&2
+      notify -u critical "Tailscale" "$(omarchy-i18n tailscale.bridgeInstallHint "$install_command")"
+      exit 1
+    fi
+    if (($# == 1)); then
+      add_new
+    else
+      add "$2"
     fi
     ;;
   remove) (($# == 2)) || { usage >&2; exit 1; }; remove "$2" ;;

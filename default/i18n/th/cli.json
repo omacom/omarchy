@@ -462,6 +462,7 @@
   "t3code.stable": "เสถียร",
   "tailscale.bridgeGitConfigFailed": "เปิดใช้ Git proxy สำหรับบริดจ์ Tailscale ไม่ได้",
   "tailscale.bridgeGitConfigHint": "แก้การตั้งค่าส่วนกลางของ Git แล้วลองอีกครั้งด้วย %1",
+  "tailscale.bridgeInstallHint": "ต้องใช้ Tailscale เพื่อเพิ่มบริดจ์ ติดตั้งด้วย %1",
   "tailscale.bridgeRestartBrowser": "รีสตาร์ทเบราว์เซอร์สำหรับ %1",
   "tailscale.bridgeRestartBrowserAction": "รีสตาร์ทเบราว์เซอร์",
   "tailscale.bridgeRestartBrowserForWebAction": "รีสตาร์ทเบราว์เซอร์สำหรับเว็บที่บริดจ์",

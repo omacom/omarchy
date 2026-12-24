@@ -1442,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Fela Dock"
   },
-  "install.gaming.tools": {
-    "label": "Leikjatól",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Leikjatól",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1565,5 +1557,80 @@
   },
   "remove.phone": {
     "label": "Sími"
+  },
+  "appearance.background.choose": {
+    "label": "Velja"
+  },
+  "appearance.background.loops": {
+    "label": "Lykkjur",
+    "title": "Bakgrunnslykkjur"
+  },
+  "appearance.background.loops.on": {
+    "label": "Kveikt"
+  },
+  "appearance.background.loops.off": {
+    "label": "Slökkt"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Sjálfvirkt"
+  },
+  "appearance.background.intros": {
+    "label": "Inngangar",
+    "title": "Bakgrunnsinngangar"
+  },
+  "appearance.background.intros.on": {
+    "label": "Kveikt"
+  },
+  "appearance.background.intros.off": {
+    "label": "Slökkt"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Miðlar"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Miðlar",
+    "title": "Fjarlægja"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   }
 }

@@ -474,6 +474,7 @@
   "t3code.stable": "Stabile",
   "tailscale.bridgeGitConfigFailed": "Impossibile abilitare il proxy Git per i bridge Tailscale",
   "tailscale.bridgeGitConfigHint": "Correggi la configurazione globale di Git e riprova con %1",
+  "tailscale.bridgeInstallHint": "Per aggiungere un bridge è necessario Tailscale. Installalo con %1.",
   "tailscale.bridgeRestartBrowser": "Riavvia il browser per %1",
   "tailscale.bridgeRestartBrowserAction": "Riavvia browser",
   "tailscale.bridgeRestartBrowserForWebAction": "Riavvia browser per il web tramite bridge",

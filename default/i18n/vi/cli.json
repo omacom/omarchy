@@ -462,6 +462,7 @@
   "t3code.stable": "Bản ổn định",
   "tailscale.bridgeGitConfigFailed": "Không thể bật proxy Git cho các cầu nối Tailscale",
   "tailscale.bridgeGitConfigHint": "Sửa cấu hình toàn cục của Git và thử lại với %1",
+  "tailscale.bridgeInstallHint": "Cần Tailscale để thêm cầu nối. Cài đặt bằng %1.",
   "tailscale.bridgeRestartBrowser": "Khởi động lại trình duyệt cho %1",
   "tailscale.bridgeRestartBrowserAction": "Khởi động lại trình duyệt",
   "tailscale.bridgeRestartBrowserForWebAction": "Khởi động lại trình duyệt cho web đã cầu nối",

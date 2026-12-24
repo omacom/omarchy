@@ -462,6 +462,7 @@
   "t3code.stable": "Stabil",
   "tailscale.bridgeGitConfigFailed": "Tidak dapat mendayakan proksi Git untuk jambatan Tailscale",
   "tailscale.bridgeGitConfigHint": "Betulkan konfigurasi global Git dan cuba semula dengan %1",
+  "tailscale.bridgeInstallHint": "Tailscale diperlukan untuk menambah jambatan. Pasangnya dengan %1.",
   "tailscale.bridgeRestartBrowser": "Mulakan semula pelayar untuk %1",
   "tailscale.bridgeRestartBrowserAction": "Mulakan semula pelayar",
   "tailscale.bridgeRestartBrowserForWebAction": "Mulakan semula pelayar untuk web yang dijambatkan",
