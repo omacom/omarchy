@@ -38,3 +38,10 @@ pass "Nextcloud starts with a platform theme that reports a dark colour scheme"
 [[ $(grep -c 'QT_QPA_PLATFORMTHEME=gtk3' "$dest") -eq 1 ]] ||
   fail "rewriting the Nextcloud launcher does not stack the platform theme"
 pass "rewriting the Nextcloud launcher keeps a single GTK platform theme"
+
+printf '[Desktop Entry]\nExec=nextcloud --background\nHidden=true\n' >"$dest"
+"$helper"
+grep -Fx 'Exec=env QT_QPA_PLATFORMTHEME=gtk3 nextcloud --background' "$dest" >/dev/null &&
+  grep -Fx 'Hidden=true' "$dest" >/dev/null ||
+  fail "a customized launcher keeps its arguments and settings" "$(cat "$dest")"
+pass "a customized launcher keeps its arguments and settings"

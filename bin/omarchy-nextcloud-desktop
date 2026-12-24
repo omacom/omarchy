@@ -24,6 +24,11 @@ done
 [[ -n $src ]] || exit 0
 
 dest="$apps/$(basename "$src")"
+# A launcher the user already has keeps its arguments and settings; only the
+# platform theme is added to it.
+[[ -f $dest ]] && src="$dest"
+rewritten=$(mktemp)
+trap 'rm -f "$rewritten"' EXIT
 awk '
   BEGIN { seen = 0 }
   /^Exec=/ {
@@ -36,4 +41,5 @@ awk '
   END {
     if (!seen) print "Exec=env QT_QPA_PLATFORMTHEME=gtk3 nextcloud"
   }
-' "$src" >"$dest"
+' "$src" >"$rewritten"
+cat "$rewritten" >"$dest"
