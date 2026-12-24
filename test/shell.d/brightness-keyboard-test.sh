@@ -23,10 +23,27 @@ brightness_state="$test_tmp/brightness"
 device="test::kbd_backlight"
 saved="$runtime_dir/omarchy-brightness-keyboard-$device"
 
+real_flock=$(command -v flock)
+[[ -n $real_flock ]] || fail "required command is available: flock"
+
 mkdir -p "$mock_bin" "$runtime_dir" "$leds_dir/$device"
+
+cat >"$mock_bin/flock" <<'SH'
+#!/bin/bash
+if [[ -n ${FLOCK_TRACE:-} ]]; then
+  printf '%s\n' "$*" >>"$FLOCK_TRACE"
+fi
+exec "$REAL_FLOCK" "$@"
+SH
 
 cat >"$mock_bin/brightnessctl" <<'SH'
 #!/bin/bash
+if [[ ${REQUIRE_LOCK_HELD:-0} == "1" ]]; then
+  if [[ ! -e $LOCK_FILE ]] || "$REAL_FLOCK" -n "$LOCK_FILE" true; then
+    printf 'saved.lock not held during brightnessctl %s\n' "$*" >&2
+    exit 1
+  fi
+fi
 printf 'brightnessctl %s\n' "$*" >>"$CALL_LOG"
 case ${3:-} in
   max)
@@ -47,7 +64,7 @@ SH
 
 cat >"$mock_bin/omarchy-osd" <<'SH'
 #!/bin/bash
-if [[ -n ${LOCK_FILE:-} && -e $LOCK_FILE ]] && ! flock -n "$LOCK_FILE" true; then
+if [[ -n ${LOCK_FILE:-} && -e $LOCK_FILE ]] && ! "$REAL_FLOCK" -n "$LOCK_FILE" true; then
   printf 'saved.lock still held during omarchy-osd\n' >&2
   exit 1
 fi
@@ -63,11 +80,14 @@ grep -qF "$leds_dir/*kbd_backlight*" "$brightness_keyboard" || \
   fail "omarchy-brightness-keyboard reads LEDs from the fixture"
 
 run_brightness() {
+  local rt_dir="${TEST_RUNTIME_DIR:-$runtime_dir}"
   CALL_LOG="$call_log" \
   BRIGHTNESS_STATE="$brightness_state" \
   BRIGHTNESS_MAX=3 \
-  LOCK_FILE="$saved.lock" \
-  XDG_RUNTIME_DIR="${TEST_RUNTIME_DIR:-$runtime_dir}" \
+  LOCK_FILE="$rt_dir/omarchy-brightness-keyboard-$device.lock" \
+  REAL_FLOCK="$real_flock" \
+  REQUIRE_LOCK_HELD="${REQUIRE_LOCK_HELD:-1}" \
+  XDG_RUNTIME_DIR="$rt_dir" \
   PATH="$mock_bin:$ROOT/bin:$PATH" \
     "$brightness_keyboard" "$@"
 }
@@ -151,32 +171,39 @@ pass "failed brightnessctl set preserves saved, skips OSD, and exits non-zero"
 
 # Manual up works best-effort even if $saved.lock cannot be opened, while off fails closed.
 reset_state 0
-if TEST_RUNTIME_DIR="$test_tmp/missing-runtime" run_brightness off >/dev/null 2>&1; then
+if TEST_RUNTIME_DIR="$test_tmp/missing-runtime" REQUIRE_LOCK_HELD=0 run_brightness off >/dev/null 2>&1; then
   fail "off fails closed when saved.lock cannot be opened"
 fi
-TEST_RUNTIME_DIR="$test_tmp/missing-runtime" run_brightness up
+TEST_RUNTIME_DIR="$test_tmp/missing-runtime" REQUIRE_LOCK_HELD=0 run_brightness up
 [[ $(<"$brightness_state") == "1" ]] || fail "manual up still works when saved.lock cannot be opened"
 pass "manual up runs best-effort without saved.lock while off fails closed"
 
 # Manual up waits for $saved.lock while held by another process.
+flock_trace="$test_tmp/flock.trace"
+rm -f "$flock_trace"
 reset_state 3
 run_brightness off
 : >"$call_log"
 exec {hold_fd}>"$saved.lock"
-flock "$hold_fd"
+"$real_flock" "$hold_fd"
 
 (
   exec {hold_fd}>&-
-  run_brightness --no-osd up
+  FLOCK_TRACE="$flock_trace" run_brightness --no-osd up
 ) &
 bg_pid=$!
 
-sleep 0.2
+for _ in {1..100}; do
+  [[ -s $flock_trace ]] && break
+  kill -0 "$bg_pid" 2>/dev/null || break
+  sleep 0.02
+done
+[[ -s $flock_trace ]] || fail "manual up invokes flock on saved.lock"
 kill -0 "$bg_pid" 2>/dev/null || fail "manual up waits while saved.lock is held"
 [[ ! -s $call_log ]] || fail "manual up does not access brightnessctl before acquiring saved.lock" "$(cat "$call_log")"
 [[ -f $saved ]] || fail "manual up does not remove saved before acquiring saved.lock"
 
-flock -u "$hold_fd"
+"$real_flock" -u "$hold_fd"
 exec {hold_fd}>&-
 wait "$bg_pid" || fail "manual up succeeds after saved.lock is released"
 bg_pid=""
