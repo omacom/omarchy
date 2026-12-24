@@ -289,6 +289,9 @@ const makeVramTight = (vramFreeGib, settingUpLocal = '') => {
   }
   return new Function('scope', 'with (scope) { return ' + panelQml.match(/function vramTight\([^]*?\n  \}/)[0] + ' }')(scope)
 }
+assertEqual(parseNvidiaVram('1024, 16384\n20480, 24576\n').freeGib, 20, 'takes the card with the most free VRAM')
+assertEqual(makeVramTight(15.0)('qwen4', 14.5, { unit: 'active' }), null, 'no warning for a model already loaded')
+assert(panelQml.includes('root.vramTightText(ownModel.modelData.vramWarning)'), 'the offer line shows the VRAM warning')
 assertEqual(makeVramTight(-1)('qwen4', 14.5, null), null, 'no warning when VRAM is unknown')
 assertEqual(makeVramTight(15.0)('qwen4', 14.5, null).needs, 14.5, 'warns when free VRAM minus desktop reserve is below peak GPU usage')
 assertEqual(makeVramTight(15.0)('qwen4', 14.5, null).reserve, reserve, 'warning records desktop reserve')

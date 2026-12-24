@@ -427,17 +427,20 @@ Item {
     if (!nvidiaVramProcess.running) nvidiaVramProcess.running = true
   }
 
+  // With several cards, the one with the most free, so a warning means no card
+  // has room.
   function parseNvidiaVram(content) {
+    var best = { freeGib: -1, totalGib: -1 }
     var lines = String(content || "").trim().split("\n")
     for (var i = 0; i < lines.length; i++) {
       var parts = lines[i].split(",")
       if (parts.length < 2) continue
       var freeMib = Number(parts[0].trim())
       var totalMib = Number(parts[1].trim())
-      if (isFinite(freeMib) && isFinite(totalMib) && freeMib >= 0 && totalMib > 0)
-        return { freeGib: freeMib / 1024, totalGib: totalMib / 1024 }
+      if (isFinite(freeMib) && isFinite(totalMib) && freeMib >= 0 && totalMib > 0 && freeMib / 1024 > best.freeGib)
+        best = { freeGib: freeMib / 1024, totalGib: totalMib / 1024 }
     }
-    return { freeGib: -1, totalGib: -1 }
+    return best
   }
 
   Process {

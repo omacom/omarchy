@@ -589,7 +589,7 @@ Panel {
                         host: line.localModel.host, facts: line.localModel,
                         best: line.localModel.host === "" && line.localModel.best === true,
                         shortfall: memoryShort(line.localModel.target, line.localModel.ram_gib != null ? line.localModel.ram_gib : line.localModel.memory_gib, model),
-                        vramWarning: vramTight(line.localModel.target, line.localModel.peak_gpu_gib != null ? line.localModel.peak_gpu_gib : line.localModel.memory_gib, model) })
+                        vramWarning: line.localModel.host !== "" ? null : vramTight(line.localModel.target, line.localModel.peak_gpu_gib != null ? line.localModel.peak_gpu_gib : line.localModel.memory_gib, model) })
     }
     lines.filter(function(line) { return line.localModel.host !== "" }).forEach(function(line) { offerLine(offers, line) })
     var network = localModelsService ? localModelsService.networkModels || {} : {}
@@ -652,6 +652,8 @@ Panel {
   // exhaust VRAM and take down the compositor/shell renderer (#22501).
   function vramTight(target, peakGib, model) {
     if (target === settingUpLocal || localSettingUp(model)) return null
+    // A loaded model has already taken its share of what's free.
+    if (model && model.unit !== "inactive" && model.unit !== "failed") return null
     var free = localModelsService ? localModelsService.vramFreeGib : -1
     var needs = peakGib != null ? Number(peakGib) : -1
     if (free < 0 || !isFinite(needs) || needs <= 0) return null
@@ -2733,14 +2735,16 @@ Panel {
               text: ownModel.pairingState ? ownModel.pairingState.text
                 : ownModel.shortfall ? root.memoryShortText(ownModel.shortfall)
                 : ownModel.modelData.link ? Commons.I18n.t("localModels.linkSetUp")
+                : ownModel.modelData.vramWarning ? root.vramTightText(ownModel.modelData.vramWarning)
                 : [ownModel.modelData.host, root.ownModelFacts(ownModel.modelData.facts)].filter(function(part) { return part !== "" }).join(" · ")
               textFormat: Text.PlainText
               color: ownModel.pairingState ? (ownModel.pairingState.failed ? root.urgent : root.foreground)
-                : ownModel.shortfall ? root.urgent : root.dim
+                : ownModel.shortfall || ownModel.modelData.vramWarning ? root.urgent : root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
-              wrapMode: ownModel.pairingState && ownModel.pairingState.failed ? Text.Wrap : Text.NoWrap
-              elide: ownModel.pairingState && ownModel.pairingState.failed ? Text.ElideNone : Text.ElideRight
+              readonly property bool wraps: ownModel.pairingState ? ownModel.pairingState.failed : !ownModel.shortfall && !!ownModel.modelData.vramWarning
+              wrapMode: wraps ? Text.Wrap : Text.NoWrap
+              elide: wraps ? Text.ElideNone : Text.ElideRight
             }
 
             // The setup or start begun here: installing, downloading, then
