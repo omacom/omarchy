@@ -71,6 +71,11 @@ function nearbyCount(peers) {
   return n
 }
 
+function indexOf(screens, name) {
+  for (var i = 0; i < screens.length; i++) if (sameHost(screens[i], name)) return i
+  return -1
+}
+
 function findPeer(peers, name) {
   for (var i = 0; i < peers.length; i++) if (sameHost(peers[i].name, name)) return peers[i]
   return null
