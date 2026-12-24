@@ -7,6 +7,9 @@ omarchy-pkg-add python-cairo
 cursor_choice="$HOME/.local/state/omarchy/current/cursors.name"
 [[ ! -e $cursor_choice ]] || exit 0
 
-# The pick is saved once Kite is drawn. An app that couldn't be told right now
-# hears about it at the next login.
-omarchy-cursors set kite || [[ -s $cursor_choice ]]
+mkdir -p "${cursor_choice%/*}"
+echo kite >"$cursor_choice"
+
+# Every theme switch and login draws the pick again, so a theme that can't be
+# drawn right now doesn't hold up the update.
+omarchy-theme-set-cursors || true

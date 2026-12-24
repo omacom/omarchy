@@ -30,14 +30,14 @@ pass "a cursor choice survives recoloring and returning to a cached theme"
 
 # The account setup seeds the default for a new account only.
 seed_theme() {
-  HOME="$1" XDG_DATA_HOME="$1/.local/share" XDG_CONFIG_HOME="$1/.config" OMARCHY_SETUP_CONTEXT=provision-owner bash "$ROOT/install/user/theme.sh" >"$tmp/seed.log" 2>&1
+  HOME="$1" XDG_DATA_HOME="$1/.local/share" XDG_CONFIG_HOME="$1/.config" OMARCHY_SETUP_CONTEXT=provision-owner bash -eE "$ROOT/install/user/theme.sh" >"$tmp/seed.log" 2>&1
 }
-seed_theme "$tmp/new"
+seed_theme "$tmp/new" || fail "the account setup finishes for a new account" "$(<"$tmp/seed.log")"
 new="$tmp/new/.local/state/omarchy/current"
 [[ $(<"$new/cursors.name") == "kite" && -s $tmp/new/.local/share/icons/$(<"$new/cursors.theme")/cursors/default ]] || fail "a new account starts on Kite" "$(<"$tmp/seed.log")"
-mkdir -p "$tmp/old/.local/state/omarchy/current"
-echo tokyo-night >"$tmp/old/.local/state/omarchy/current/theme.name"
-seed_theme "$tmp/old"
+cp -a "$tmp/new" "$tmp/old"
+rm "$tmp/old/.local/state/omarchy/current/"cursors.{name,theme}
+seed_theme "$tmp/old" || fail "the account setup finishes for an existing account" "$(<"$tmp/seed.log")"
 [[ ! -e $tmp/old/.local/state/omarchy/current/cursors.name ]] || fail "the account setup leaves an existing account to the migration"
 pass "Kite is drawn for a new account only"
 
