@@ -25,6 +25,10 @@ assertEqual(dock.normalizeVisibility('off'), 'off', 'dock can be turned off')
 assertEqual(dock.normalizeVisibility('sometimes'), 'first-app', 'dock falls back from an unknown visibility')
 assertEqual(dock.normalizeVisibility(undefined, true), 'hidden', 'a config that auto-hid the dock keeps it hidden')
 assertEqual(dock.normalizeVisibility('always', true), 'always', 'a visibility wins over the old auto-hide')
+assertEqual(dock.hideDelayMs(500), 500, 'the dock honors a longer hide delay')
+assertEqual(dock.hideDelayMs(0), 0, 'zero removes the hide delay')
+for (const delay of [undefined, null, -1, 1.5, '500', 2147483648])
+  assertEqual(dock.hideDelayMs(delay), 150, 'missing or invalid hide delays keep the default')
 assertEqual(dock.nearestEdge(100, 500, 1600, 1000, 'top'), 'left', 'a dock dragged near the left edge moves there')
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, 'top'), 'left', "a dock dragged to the bar's edge goes to the next closest one")
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, ''), 'top', 'without a bar every edge is open to the dock')
@@ -322,6 +326,16 @@ if omarchy_dock position diagonal 2>/dev/null; then
   fail "dock position rejects anything but top, bottom, left, and right"
 fi
 pass "dock position is set and read through omarchy-dock"
+
+[[ $(omarchy_dock hide-delay) == "150" ]] || fail "dock hide delay defaults to 150 ms"
+omarchy_dock hide-delay 500 >/dev/null
+jq -e '.dock.hideDelayMs == 500 and .dock.position == "left"' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock hide delay is stored as milliseconds without moving the dock"
+if omarchy_dock hide-delay -1 2>/dev/null; then fail "dock rejects a negative delay"; fi
+[[ $(omarchy_dock hide-delay) == "500" ]] || fail "a rejected delay leaves the previous setting intact"
+omarchy_dock hide-delay 0 >/dev/null
+[[ $(omarchy_dock hide-delay) == "0" ]] || fail "dock accepts no delay"
+pass "dock hide delay can be set and read back"
 
 [[ $(omarchy_dock visibility) == "first-app" ]] || fail "dock visibility defaults to first-app"
 omarchy_dock visibility always >/dev/null

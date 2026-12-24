@@ -118,6 +118,8 @@ The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a term
 
 Unless you set a background, the icons stand bare on an empty workspace, and on a glassy shelf that blurs whatever is behind them once the workspace has a window.
 
+The dock waits 150 milliseconds after the pointer leaves before it hides. Run `omarchy dock hide-delay 500` to give yourself half a second, or `omarchy dock hide-delay 0` to hide it immediately. Run `omarchy dock hide-delay` to see the current delay in milliseconds.
+
 To turn the dock off, use _Appearance > Dock > Dock Visibility > Disable Dock_ or `omarchy dock visibility off`.
 
 ### Grouping windows
