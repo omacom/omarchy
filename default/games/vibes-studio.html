@@ -329,6 +329,7 @@
 
   /* ---- Vibe deck -------------------------------------------------------- */
   #sidebar {
+    position: relative;
     width: var(--sidebar-w); min-width: 320px; max-width: 60%; flex-shrink: 0;
     background: var(--background); display: flex; flex-direction: column;
     min-height: 0; user-select: text;
@@ -361,6 +362,24 @@
   .chip-btn.stop { --k: var(--red); color: var(--bad); }
   .chip-btn.danger:not(:disabled) { color: var(--bad); }
   .chip-btn.danger.confirm { background: color-mix(in srgb, var(--red) 24%, var(--surface)); color: var(--ink); }
+  #history-menu {
+    position: absolute; z-index: 20; right: 12px; top: 44px;
+    width: min(340px, calc(100% - 24px)); max-height: 420px; overflow-y: auto;
+    background: var(--surface); border: 2px solid var(--accent); box-shadow: 4px 4px 0 var(--shadow);
+    display: flex; flex-direction: column; padding: 4px;
+    scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
+  }
+  .history-item {
+    display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; text-align: left;
+    background: transparent; border: 0; border-left: 3px solid transparent; color: var(--foreground);
+    font-family: inherit; cursor: pointer;
+  }
+  .history-item:hover, .history-item:focus-visible { background: var(--surface-hi); border-left-color: var(--accent); outline: none; }
+  .history-item.current { border-left-color: var(--phosphor); cursor: default; }
+  .history-title { color: var(--ink); font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-meta { color: var(--dim); font-size: 10.5px; }
+  .history-meta .now { color: var(--phosphor); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+  .history-empty { padding: 10px; color: var(--dim); font-size: 11.5px; }
 
   /* ---- Quick Game Grid / Picker Modal ----------------------------------- */
   #picker-modal {
@@ -764,9 +783,11 @@
           <button class="chip-btn key undo" id="btn-undo" disabled title="Restore game before last vibe">↶ Undo</button>
           <button class="chip-btn key" id="btn-fork" title="Duplicate this game into a new copy">⧉ Fork</button>
           <button class="chip-btn key danger hidden" id="btn-delete" title="Remove this custom game">✕ Delete</button>
+          <button class="chip-btn key" id="btn-history" title="Go back to an earlier chat" aria-haspopup="menu" aria-expanded="false">History</button>
           <button class="chip-btn key" id="btn-reset-chat" title="Start a fresh agent conversation">New chat</button>
         </div>
       </div>
+      <div id="history-menu" class="hidden" role="menu" aria-label="Earlier chats"></div>
       <div id="chat-log"></div>
       <div id="composer">
         <div id="queue-list" class="hidden"></div>
@@ -847,6 +868,9 @@
   function renderModelSelect(agent, entry, loading = false) {
     const sel = $('model-select');
     if (loading) {
+      // The last agent's model means nothing to this one; until the list
+      // arrives, a prompt goes out with the agent's own default.
+      selectedModel = '';
       sel.innerHTML = `<option value="">Loading…</option>`;
       sel.disabled = true;
       return;
@@ -998,10 +1022,15 @@
   let lastError = null;
   let toastTimer = null;
 
-  // Per-game chat state: key -> { messages: [], queue: [], running: false, currentTurn: null }
+  // Per-game chat state: key -> { id, agent, model, loaded, messages: [], queue: [], running: false, currentTurn: null }.
+  // `id` is the server's saved chat the messages belong to, held with `agent`
+  // and `model`; `loaded` is set once the saved chat has been fetched, or a
+  // turn has started here.
+  const emptyChat = () => ({ id: '', loaded: true, messages: [], queue: [], running: false, currentTurn: null });
   const chats = new Map();
+  let historyOpen = false;
   const chatOf = key => {
-    if (!chats.has(key)) chats.set(key, { messages: [], queue: [], running: false, currentTurn: null });
+    if (!chats.has(key)) chats.set(key, { ...emptyChat(), loaded: key === '__new__' });
     return chats.get(key);
   };
 
@@ -1180,6 +1209,9 @@
       delBtn.title = game?.overridesShipped ? 'Revert to shipped version' : 'Remove this custom game';
     }
     $('btn-reset-chat').disabled = !hasAgent || Boolean(chat?.running);
+    $('btn-history').classList.toggle('hidden', isNew);
+    $('btn-history').disabled = !hasAgent || Boolean(chat?.running);
+    if (isNew || chat?.running) closeHistory();
     $('composer-path').textContent = isNew
       ? '~/Games/vibes/<new-game>'
       : (game?.shipped ? `Shipped (${game.name}) · auto-copies to ~/Games/vibes` : `~/Games/vibes/${activeGame}`);
@@ -1210,6 +1242,8 @@
     updateStudioChrome();
     renderChat();
     loadGameFrame(slug);
+    if (chatOf(slug).loaded) selectChatAgent(chatOf(slug));
+    else loadSavedChat(slug);
     if (openVibe) setTimeout(() => $('prompt-input').focus(), 40);
   }
 
@@ -1569,6 +1603,112 @@
     await api('POST', '/api/vibe/stop', { game: activeGame, newGame: activeGame === '__new__' }).catch(() => {});
   }
 
+  // ---- Saved chats ---------------------------------------------------------
+  const savedMessage = m => m.role === 'user'
+    ? { role: 'user', text: m.text }
+    : {
+      role: 'assistant', text: m.text || (m.stopped ? '(Stopped)' : ''), error: m.error || '',
+      status: '', running: false, reloaded: '', traceOpen: null, durationMs: m.durationMs || 0,
+      trace: (m.steps || []).map(st => ({ kind: 'step', label: st.label, detail: st.detail, state: st.state })),
+    };
+
+  // Switch to the agent and model a chat was held with, since only that agent
+  // can continue it. Runs each time its game opens, as another game may have
+  // switched them since.
+  function selectChatAgent(chat) {
+    if (!chat.id || !AGENTS.some(a => a.id === chat.agent)) return;
+    if (chat.agent !== selectedAgent) applyRequestedTarget(chat.agent, chat.model);
+    else if (chat.model && chat.model !== selectedModel) applyRequestedTarget('', chat.model);
+  }
+
+  function showSavedChat(slug, active) {
+    const chat = chatOf(slug);
+    chat.loaded = true;
+    chat.id = active?.id || '';
+    chat.agent = active?.agent || '';
+    chat.model = active?.model || '';
+    chat.messages = (active?.messages || []).map(savedMessage);
+    if (slug !== activeGame) return;
+    selectChatAgent(chat);
+    updateStudioChrome();
+    renderChat();
+  }
+
+  async function loadSavedChat(slug) {
+    const chat = chatOf(slug);
+    chat.loaded = true;
+    try {
+      const data = await api('GET', `/api/chats?game=${encodeURIComponent(slug)}`);
+      // A turn that started meanwhile has already filled the chat in.
+      if (chat.running || chat.messages.length) return;
+      showSavedChat(slug, data.active);
+    } catch {
+      chat.loaded = false;
+    }
+  }
+
+  function formatAgo(ms) {
+    const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    if (s < 60) return 'just now';
+    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+    if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`;
+    return new Date(ms).toLocaleDateString();
+  }
+
+  function closeHistory() {
+    if (!historyOpen) return;
+    historyOpen = false;
+    $('history-menu').classList.add('hidden');
+    $('btn-history').setAttribute('aria-expanded', 'false');
+  }
+
+  async function openHistory() {
+    if (!activeGame || activeGame === '__new__') return;
+    const slug = activeGame;
+    let data;
+    try {
+      data = await api('GET', `/api/chats?game=${encodeURIComponent(slug)}`);
+    } catch (err) {
+      showToast(err.message);
+      return;
+    }
+    if (slug !== activeGame || chatOf(slug).running) return;
+    const current = chatOf(slug).id;
+    const menu = $('history-menu');
+    const agentLabel = id => AGENTS.find(a => a.id === id)?.label || id;
+    menu.innerHTML = data.chats.length
+      ? data.chats.map(c => {
+        const prompts = `${c.prompts} ${c.prompts === 1 ? 'prompt' : 'prompts'}`;
+        const now = c.id === current ? '<span class="now">Current</span> · ' : '';
+        return `<button class="history-item${c.id === current ? ' current' : ''}" role="menuitem" data-chat="${esc(c.id)}">
+          <span class="history-title">${esc(c.title || 'Untitled chat')}</span>
+          <span class="history-meta">${now}${esc(agentLabel(c.agent))} · ${prompts} · ${esc(formatAgo(c.updatedAt))}</span>
+        </button>`;
+      }).join('')
+      : '<div class="history-empty">No saved chats for this game yet.</div>';
+    // Keep the menu inside the sidebar, which is short when it sits under the game.
+    const top = document.querySelector('.side-head').offsetHeight + 4;
+    menu.style.top = `${top}px`;
+    menu.style.maxHeight = `${Math.max(120, $('sidebar').clientHeight - top - 8)}px`;
+    menu.classList.remove('hidden');
+    $('btn-history').setAttribute('aria-expanded', 'true');
+    historyOpen = true;
+    menu.querySelector('.history-item:not(.current)')?.focus();
+  }
+
+  async function resumeChat(slug, id) {
+    closeHistory();
+    if (chatOf(slug).id === id) return;
+    try {
+      const data = await api('POST', '/api/vibe/resume', { game: slug, chat: id });
+      showSavedChat(slug, data.active);
+      showToast('Back to an earlier chat');
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
   function adoptNewChat(created) {
     if (!created || !chats.has('__new__')) return;
     if (!chats.has(created)) chats.set(created, chats.get('__new__'));
@@ -1639,6 +1779,13 @@
     }
     if (ev.type === 'agent:start') {
       const chat = chatOf(ev.game);
+      // The server started a new chat (no chat was active, or the agent
+      // changed), so the earlier messages belong to the one before it.
+      if (ev.chatId && chat.id && ev.chatId !== chat.id) chat.messages = [];
+      chat.id = ev.chatId || chat.id;
+      chat.agent = ev.agent || '';
+      chat.model = ev.model || '';
+      chat.loaded = true;
       chat.running = true;
       chat.startedAt = Date.now();
       chat.status = 'Thinking…';
@@ -1954,10 +2101,29 @@
   });
   $('btn-reset-chat').addEventListener('click', async () => {
     if (!activeGame) return;
-    await api('POST', '/api/vibe/reset', { game: activeGame, newGame: activeGame === '__new__' }).catch(() => {});
-    chats.set(activeGame, { messages: [], queue: [], running: false, currentTurn: null });
+    const slug = activeGame;
+    try {
+      await api('POST', '/api/vibe/reset', { game: slug, newGame: slug === '__new__' });
+    } catch (err) {
+      showToast(err.message);
+      return;
+    }
+    closeHistory();
+    chats.set(slug, emptyChat());
+    if (slug !== activeGame) return;
+    updateStudioChrome();
     renderChat();
-    renderQueue();
+  });
+  $('btn-history').addEventListener('click', () => {
+    if (historyOpen) closeHistory();
+    else openHistory();
+  });
+  $('history-menu').addEventListener('click', e => {
+    const item = e.target.closest('[data-chat]');
+    if (item && activeGame) resumeChat(activeGame, item.dataset.chat);
+  });
+  document.addEventListener('pointerdown', e => {
+    if (historyOpen && !e.target.closest('#history-menu, #btn-history')) closeHistory();
   });
   $('queue-list').addEventListener('click', e => {
     if (!activeGame) return;
@@ -2061,6 +2227,12 @@
   // Global keyboard shortcuts when shell itself has focus
   window.addEventListener('keydown', e => {
     if (e.defaultPrevented) return;
+    if (historyOpen && e.key === 'Escape') {
+      e.preventDefault();
+      closeHistory();
+      $('btn-history').focus();
+      return;
+    }
     if (pickerOpen) {
       if (e.key === 'Escape') { e.preventDefault(); closePicker(); }
       return;

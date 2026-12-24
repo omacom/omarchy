@@ -484,6 +484,65 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     assert.match(piLines[1], /--session pi-sess-1/, 'follow-up turn must resume adopted session');
     assert.ok(piLines[2].startsWith(`pi:${pongDir}:`), `fresh session after reset must run in game dir (${pongDir}), got: ${piLines[2]}`);
     assert.ok(!piLines[2].includes('--session'), 'fresh session after reset must not pass --session');
+
+    // Chats outlive the Studio: after a restart the game's chat comes back with
+    // its messages and resumes its session, and the chat from before New chat
+    // can be picked up again.
+    await new Promise(resolve => { srv3.once('exit', resolve); srv3.kill('SIGTERM'); });
+    const srv4 = spawn(
+      process.execPath,
+      [path.join(localRoot, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
+      {
+        env: { ...process.env, OMARCHY_PATH: localRoot, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: `${localBin}:${process.env.PATH}` },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }
+    );
+    try {
+      let r4Line = '';
+      await new Promise((resolve, reject) => {
+        srv4.stdout.on('data', d => { r4Line += d; if (r4Line.includes('\n')) resolve(); });
+        srv4.on('exit', c => reject(new Error(`srv4 exited: ${c}`)));
+      });
+      const r4 = JSON.parse(r4Line.trim());
+      const u4 = new URL(r4.shellOrigin);
+      const boot4 = await req(u4.port, 'GET', new URL(r4.bootUrl).pathname + new URL(r4.bootUrl).search, { Host: u4.host });
+      const c4 = String(boot4.headers['set-cookie'] || '').split(';')[0];
+      const t4 = boot4.body.match(/"token":"([0-9a-f]{64})"/)[1];
+      const h4 = { Host: u4.host, Cookie: c4, 'X-Vibes-Token': t4, Origin: r4.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' };
+      const runTurn4 = body => new Promise((resolve, reject) => {
+        const sse4 = http.request({ hostname: '127.0.0.1', port: u4.port, method: 'GET', path: '/api/events', headers: h4 }, res => {
+          let b = '';
+          res.on('data', chunk => {
+            b += chunk.toString();
+            if (b.includes('"type":"agent:done"') || b.includes('"type":"agent:error"')) { sse4.destroy(); resolve(b); }
+          });
+          setTimeout(() => req(u4.port, 'POST', '/api/vibe', h4, JSON.stringify(body)), 100);
+        });
+        sse4.on('error', () => {});
+        sse4.end();
+        setTimeout(() => reject(new Error('Timed out waiting for pi turn after restart')), 5000);
+      });
+
+      const saved = JSON.parse((await req(u4.port, 'GET', '/api/chats?game=pong-local', h4)).body);
+      assert.equal(saved.chats.length, 2, 'the chat from before New chat must stay saved');
+      assert.deepEqual(saved.active.messages.map(m => m.text), ['make paddles wider', 'Built with local model.'], 'the current chat must come back with its messages');
+      const earlier = saved.chats.find(c => c.id !== saved.active.id);
+      assert.equal(earlier.title, 'pong');
+      assert.equal(earlier.prompts, 2);
+
+      await runTurn4({ game: 'pong-local', prompt: 'add a score', agent: 'local', model: 'stopped-demo' });
+      const resumed = await req(u4.port, 'POST', '/api/vibe/resume', h4, JSON.stringify({ game: 'pong-local', chat: earlier.id }));
+      assert.equal(resumed.status, 200);
+      assert.equal(JSON.parse(resumed.body).active.messages.length, 4);
+      await runTurn4({ game: 'pong-local', prompt: 'add sound', agent: 'local', model: 'stopped-demo' });
+
+      const after = fs.readFileSync(warmupLog, 'utf8').trim().split('\n').filter(l => l.startsWith('pi:'));
+      assert.equal(after.length, 5);
+      assert.ok(after[3].startsWith(`pi:${pongDir}:`) && after[3].includes('--session pi-sess-1'), `turn after restart must resume the saved session, got: ${after[3]}`);
+      assert.ok(after[4].startsWith(`pi:${vibesDir}:`) && after[4].includes('--session pi-sess-1'), `earlier chat must resume its own session in its own cwd, got: ${after[4]}`);
+    } finally {
+      srv4.kill('SIGTERM');
+    }
   } finally {
     srv3.kill('SIGTERM');
     fs.rmSync(localRoot, { recursive: true, force: true });
