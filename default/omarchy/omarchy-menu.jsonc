@@ -287,7 +287,7 @@
   "setup.network.qr": {"icon":"󰐲","label":"QR Code","aliases":["wifi-qr"],"when":"omarchy-network-wifi-connected","action":"omarchy-shell shell summon omarchy.wifiqr"},
 
   // Install
-  "install.package": {"icon":"󰣇","label":"Package","action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-install"},
+  "install.package": {"icon":"󰣇","label":"Package","action":"omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-install"},
   "install.ai": {"icon":"󱚤","label":"AI"},
   "install.cli": {"icon":"","label":"CLI"},
   "install.ai.desktop": {"icon":"󰍹","label":"Desktop"},
@@ -316,7 +316,7 @@
   "install.tui": {"icon":"","label":"TUI","action":"omarchy-launch-floating-terminal-with-presentation omarchy-tui-install"},
   "install.windows": {"icon":"󰍲","label":"Windows","when":"omarchy-hw-x86 || omarchy-hw-aarch64","disabled":"[[ -f $HOME/.local/share/applications/windows-vm.desktop ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-windows-vm install'"},
   "install.phone": {"icon":"󰄜","label":"Phone","disabled":"[[ -f $HOME/.local/share/applications/scrcpy-phone-apps.desktop ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-phone"},
-  "install.aur": {"icon":"󰣇","label":"AUR","action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-aur-install"},
+  "install.aur": {"icon":"󰣇","label":"AUR","action":"omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-aur-install"},
   "install.preinstalls": {"icon":"󰏓","label":"Preinstalls","disabled":"[[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-preinstalls"},
   "install.browser.chromium": {"icon":"","label":"Chromium","disabled":"omarchy-pkg-present chromium","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser chromium'"},
   "install.browser.chrome": {"icon":"","label":"Chrome","disabled":"omarchy-pkg-present google-chrome","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser chrome'"},
@@ -430,7 +430,7 @@
   "install.development.elixir.phoenix": {"icon":"","label":"Phoenix","disabled":"compgen -G \"$HOME/.mix/archives/phx_new*\"","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env phoenix'"},
 
   // Remove
-  "remove.package": {"icon":"󰣇","label":"Package","action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-remove"},
+  "remove.package": {"icon":"󰣇","label":"Package","action":"omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-remove"},
   "remove.ai": {"icon":"󱚤","label":"AI","title":"Remove"},
   "remove.cli": {"icon":"","label":"CLI","title":"Remove"},
   "remove.ai.desktop": {"icon":"󰍹","label":"Desktop","title":"Remove"},
