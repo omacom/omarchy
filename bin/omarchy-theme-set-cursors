@@ -5,4 +5,4 @@
 
 [[ -f $HOME/.local/state/omarchy/current/cursors.name ]] || exit 0
 
-exec /usr/bin/python -EsB "$OMARCHY_PATH/default/cursors/manage.py" refresh "$@"
+omarchy-cursors refresh

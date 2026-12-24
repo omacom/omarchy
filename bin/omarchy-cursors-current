@@ -1,5 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=Show the current cursor set
-
-exec /usr/bin/python -EsB "$OMARCHY_PATH/default/cursors/manage.py" current "$@"

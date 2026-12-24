@@ -13,15 +13,15 @@ mkdir -p "$state/theme" "$tmp/bin"
 cp "$ROOT/themes/tokyo-night/colors.toml" "$state/theme"
 
 omarchy-theme-set-cursors
-[[ $(omarchy-cursors-current) == "Adwaita" && ! -e $state/cursors.theme ]] || fail "no pick leaves the desktop alone"
-omarchy-cursors-set Kite
+[[ $(omarchy-cursors current) == "Adwaita" && ! -e $state/cursors.theme ]] || fail "no pick leaves the desktop alone"
+omarchy-cursors set Kite
 first=$(<"$state/cursors.theme")
 icons="$HOME/.local/share/icons"
 ln "$icons/$first/cursors/default" "$tmp/first"
 cp "$ROOT/themes/rose-pine/colors.toml" "$state/theme"
 omarchy-theme-set-cursors
 second=$(<"$state/cursors.theme")
-[[ $first != "$second" && $(omarchy-cursors-current --id) == "kite" ]] || fail "recolor changes the app-facing name only"
+[[ $first != "$second" && $(omarchy-cursors current --id) == "kite" ]] || fail "recolor changes the app-facing name only"
 ! cmp -s "$tmp/first" "$icons/$second/cursors/left_ptr" || fail "palette changes the pixels"
 cp "$ROOT/themes/tokyo-night/colors.toml" "$state/theme"
 omarchy-theme-set-cursors
@@ -73,19 +73,22 @@ fixture() {
   git -C "$repo" -c user.name=Fixture -c user.email=fixture@example.org commit -qm fixture
 }
 fixture
-omarchy-cursors-install "$repo"
-[[ $(omarchy-cursors-current) == "Test" && -s $icons/$(<"$state/cursors.theme")/cursors/xterm ]] || fail "incomplete set has visible legacy aliases"
-! omarchy-cursors-install "$repo" || fail "install preserves existing sets"
-! omarchy-cursors-remove "../cursors" || fail "remove refuses paths"
-! omarchy-cursors-set "../test" || fail "set refuses paths"
+omarchy-cursors install "$repo"
+[[ $(omarchy-cursors current) == "Test" && -s $icons/$(<"$state/cursors.theme")/cursors/xterm ]] || fail "incomplete set has visible legacy aliases"
+! omarchy-cursors install "$repo" || fail "install preserves existing sets"
+! omarchy-cursors remove "../cursors" || fail "remove refuses paths"
+! omarchy-cursors set "../test" || fail "set refuses paths"
 echo '<svg' >"$user/test/default.svg.tpl"
 ! omarchy-theme-set-cursors || fail "malformed selected SVG is rejected"
 [[ $(<"$state/cursors.theme") == "Adwaita" ]] || fail "invalid data restores Adwaita"
-omarchy-cursors-remove Test
-[[ $(omarchy-cursors-current) == "Adwaita" && ! -e $user/test ]] || fail "remove resets the selected set"
+printf '#!/bin/bash\n[[ $2 == "Test" ]] && echo "$2"\n' >"$tmp/bin/omarchy-menu-select"
+chmod +x "$tmp/bin/omarchy-menu-select"
+omarchy-cursors remove
+[[ $(omarchy-cursors current) == "Adwaita" && ! -e $user/test ]] || fail "remove resets the selected set"
+! omarchy-cursors remove || fail "remove has nothing to offer without extra sets"
 ln -s /etc/passwd "$repo/link"
 fixture
-! omarchy-cursors-install "$repo" || fail "reject repository symlinks"
+! omarchy-cursors install "$repo" || fail "reject repository symlinks"
 [[ ! -e $user/test ]] || fail "failed install leaves no set"
 pass "git installation, fallback and removal never follow untrusted paths"
 
@@ -93,13 +96,13 @@ mkdir "$user/bad"
 cp "$repo/cursors.toml" "$user/bad"
 for payload in '<script/>' '<image href="file:///tmp/test"/>' '<path fill="url(http://example.org)" d="M1 1H20V20Z"/>' '<path fill="none" d="M0 0"/>'; do
   printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">%s</svg>\n' "$payload" >"$user/bad/default.svg.tpl"
-  ! omarchy-cursors-set bad || fail "unsafe or invisible cursor accepted"
+  ! omarchy-cursors set bad || fail "unsafe or invisible cursor accepted"
 done
 sed 's/0 0 24 24/0 0 99999 99999/' "$repo/default.svg.tpl" >"$user/bad/default.svg.tpl"
-! omarchy-cursors-set bad || fail "oversized canvas"
+! omarchy-cursors set bad || fail "oversized canvas"
 cp "$repo/default.svg.tpl" "$user/bad/"
 echo 'default = [24, 1]' >"$user/bad/cursors.toml"
-! omarchy-cursors-set bad || fail "hotspot outside the canvas"
+! omarchy-cursors set bad || fail "hotspot outside the canvas"
 pass "unsafe SVG, empty frames and bad hotspots are refused"
 
 # Installed themes are offered as they are, and only under plain names.
@@ -110,14 +113,14 @@ done
 echo Xcur >"$icons/Broken/cursors/default"
 printf '#!/bin/bash\n' >"$tmp/bin/omarchy-menu-images"
 chmod +x "$tmp/bin/omarchy-menu-images"
-listed=$(omarchy-cursors-list)
+listed=$(omarchy-cursors list)
 [[ $listed == *"Plain Theme"* && $listed != *Odd* ]] || fail "only plain installed theme names are listed"
-! omarchy-cursors-set "Odd'Name" || fail "unsafe installed theme name refused"
-omarchy-cursors-set "Plain Theme"
+! omarchy-cursors set "Odd'Name" || fail "unsafe installed theme name refused"
+omarchy-cursors set "Plain Theme"
 cp "$ROOT/themes/rose-pine/colors.toml" "$state/theme"
 omarchy-theme-set-cursors
-[[ $(<"$state/cursors.theme") == "Plain-Theme" && $(omarchy-cursors-current) == "Plain Theme" ]] || fail "installed theme is used by name across theme switches"
-omarchy-cursors-switcher 2>"$tmp/switcher.err"
+[[ $(<"$state/cursors.theme") == "Plain-Theme" && $(omarchy-cursors current) == "Plain Theme" ]] || fail "installed theme is used by name across theme switches"
+omarchy-cursors switcher 2>"$tmp/switcher.err"
 [[ -s $HOME/.cache/omarchy/cursors-selector/Plain-Theme.png && ! -e $HOME/.cache/omarchy/cursors-selector/Broken.png ]] || fail "installed themes get previews and a corrupt one is skipped"
 rm -r "$icons/Plain-Theme" "$icons/Broken"
 ! omarchy-theme-set-cursors || fail "an uninstalled theme is reported"
@@ -129,11 +132,15 @@ for cmd in hyprctl gsettings dbus-update-activation-environment flatpak xrdb sys
   printf '#!/bin/bash\necho "${0##*/} $* $XCURSOR_THEME" >>"$HOME/calls"\nif [[ $0 == */xrdb ]]; then cat >>"$HOME/calls"; fi\n' >"$tmp/bin/$cmd"
 done
 chmod +x "$tmp/bin/"*
-OMARCHY_THEME_HEADLESS=0 HYPRLAND_INSTANCE_SIGNATURE=stub DBUS_SESSION_BUS_ADDRESS=stub DISPLAY=:stub XCURSOR_SIZE=32 omarchy-cursors-set Arcade
+OMARCHY_THEME_HEADLESS=0 HYPRLAND_INSTANCE_SIGNATURE=stub DBUS_SESSION_BUS_ADDRESS=stub DISPLAY=:stub XCURSOR_SIZE=32 omarchy-cursors set Arcade
 theme=$(<"$state/cursors.theme")
 XCURSOR_THEME=old omarchy-launch-app -- true
 for route in "hyprctl setcursor $theme 32" "gsettings set org.gnome.desktop.interface cursor-theme $theme" "Xcursor.theme: $theme" "flatpak override --user --env=XCURSOR_THEME=$theme" "dbus-update-activation-environment --systemd"; do
   grep -Fq "$route" "$HOME/calls" || fail "$route"
 done
 grep -q "^systemd-run .* $theme$" "$HOME/calls" || fail "launcher refreshes inherited theme"
+printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/hyprctl"
+: >"$HOME/calls"
+! OMARCHY_THEME_HEADLESS=0 HYPRLAND_INSTANCE_SIGNATURE=stub DBUS_SESSION_BUS_ADDRESS=stub omarchy-cursors set Kite || fail "a failed live update is reported"
+grep -q "cursor-theme $(<"$state/cursors.theme")" "$HOME/calls" || fail "one failing client doesn't stop the rest"
 pass "live settings and newly launched apps get the rendered cursor"

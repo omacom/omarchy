@@ -1,6 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=Open the cursor set picker
-# omarchy:hidden=true
-
-exec /usr/bin/python -EsB "$OMARCHY_PATH/default/cursors/manage.py" switcher "$@"
