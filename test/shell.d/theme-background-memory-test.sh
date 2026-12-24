@@ -98,6 +98,16 @@ set_theme "$theme_a"
 [[ $(current_background_name) == "$theme_a_selected" ]] || fail "reapplying the active theme still cycles backgrounds"
 pass "reapplying the active theme still cycles backgrounds"
 
+# Brackets in a file name are a pattern when compared unquoted, and never match themselves.
+bracketed_dir="$test_home/.config/omarchy/backgrounds/$theme_a"
+cp "$packaged/$theme_a/backgrounds/$theme_a_first" "$bracketed_dir/lake [4k].webp"
+cp "$packaged/$theme_a/backgrounds/$theme_a_first" "$bracketed_dir/meadow.webp"
+ln -nsf "$bracketed_dir/lake [4k].webp" "$current_state/background"
+set_theme "$theme_a"
+[[ $(current_background_name) == "meadow.webp" ]] || fail "reapplying the active theme moves on from a background with brackets in its name"
+pass "reapplying the active theme moves on from a background with brackets in its name"
+rm -rf "$bracketed_dir"
+
 printf '%s\n' "../escaped" >"$current_state/theme.name"
 set_theme "$theme_b"
 [[ ! -e $test_home/.local/state/omarchy/escaped ]] || fail "invalid theme names cannot escape the background state directory"
