@@ -111,16 +111,17 @@ acceptance_root="$test_dir/acceptance"
 mkdir -p "$acceptance_root"/{test/acceptance.d,bin,run/hypr/live}
 cp "$ROOT/test/acceptance" "$acceptance_root/test/"
 printf 'echo "ran in $HYPRLAND_INSTANCE_SIGNATURE"\n' >"$acceptance_root/test/acceptance.d/session-test.sh"
-printf '#!/bin/bash\n[[ $2 == "live" ]]\n' >"$acceptance_root/bin/hyprctl"
+# hyprctl accepts 0 as an instance index with -i, but never as a signature.
+printf '#!/bin/bash\n[[ $HYPRLAND_INSTANCE_SIGNATURE == "live" || $2 == "live" || $2 == "0" ]]\n' >"$acceptance_root/bin/hyprctl"
 chmod +x "$acceptance_root/bin/hyprctl"
 touch -d '1 hour ago' "$acceptance_root/run/hypr/live"
 mkdir "$acceptance_root/run/hypr/dead"
 
-for signature in "" dead; do
+for signature in "" dead 0; do
   out=$(env HYPRLAND_INSTANCE_SIGNATURE="$signature" OMARCHY_PATH="$acceptance_root" XDG_RUNTIME_DIR="$acceptance_root/run" \
     OMARCHY_ACCEPTANCE_DIR="$acceptance_root/artifacts" OMARCHY_ACCEPTANCE_BOOT_TIMEOUT=0 DISPLAY=:0 LANG=C.UTF-8 WAYLAND_DISPLAY=none \
-    timeout 5 bash "$acceptance_root/test/acceptance" 2>&1) || true
-  [[ $out == *"ran in live"* ]] || fail "acceptance skips a dead session (exported: ${signature:-none})" "$out"
+    timeout 5 bash "$acceptance_root/test/acceptance" 2>&1) && [[ $out == *"ran in live"* ]] ||
+    fail "acceptance skips a dead session (exported: ${signature:-none})" "$out"
 done
 pass "acceptance skips a dead session"
 
