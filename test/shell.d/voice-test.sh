@@ -2064,6 +2064,7 @@ with patch.object(Path, "home", return_value=home):
     "btrfs subvolume delete /mnt/subvol": "delete /mnt/subvol",
     "btrfs subvolume delete -- --help": "delete Downloads/--help",
     "sudo -ED /tmp rm -rf build": "run this command",
+    "pkexec rm -rf build": "run this command",
   }.items():
     assert destructive.classify(command), command
     assert destructive.question(command, str(downloads)) == f"Are you sure you want to {action}? Say yes to proceed.", command

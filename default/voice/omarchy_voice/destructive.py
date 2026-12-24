@@ -182,8 +182,8 @@ def _command_parts(words: list[str]) -> tuple[str, list[str], bool]:
       words = args
     elif name in _WRAPPERS:
       value_options = _WRAPPER_VALUE_OPTIONS.get(name, set())
-      if name == "xargs":
-        # xargs appends stdin items, so static args are not the full target list.
+      if name in {"pkexec", "xargs"}:
+        # pkexec starts in the user's home, and xargs appends stdin items to the static targets.
         wrapped_directory = True
       while args and (args[0].startswith("-") or _ASSIGNMENT.match(args[0])):
         option, *args = args
