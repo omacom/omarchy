@@ -11,10 +11,9 @@ if (( EUID == 0 )); then
 fi
 
 echo "Installing asciipaper..."
-# WebKit draws custom HTML wallpapers; the native engine draws the built-in
-# presets at a fraction of the cost, so the build tools are part of the install.
-omarchy-pkg-add webkitgtk-6.0 python-gobject gtk4-layer-shell libadwaita ffmpeg \
-  gcc make pkgconf wayland wayland-protocols libglvnd pango
+# asciipaper-engine draws the built-in presets on a Wayland layer surface, so
+# the build tools are part of the install.
+omarchy-pkg-add gcc make pkgconf wayland wayland-protocols libglvnd pango
 
 # asciipaper is not packaged yet, so track its repository directly. The
 # checkout doubles as the data directory: the engine reads its wallpapers from
@@ -23,22 +22,36 @@ source_dir="$HOME/.local/share/asciipaper"
 if [[ -d $source_dir/.git ]]; then
   git -C "$source_dir" pull --ff-only
 else
-  git clone --depth 1 https://github.com/cYoren/asciipaper "$source_dir"
+  git clone --depth 1 https://github.com/cYoren/asciipaper-engine "$source_dir"
 fi
 
-install -Dm755 "$source_dir/asciipaper" "$HOME/.local/bin/asciipaper"
-
-if make -C "$source_dir/native" >/dev/null 2>&1; then
-  install -Dm755 "$source_dir/native/asciipaper-engine" "$HOME/.local/bin/asciipaper-engine"
-else
-  echo "note: the native engine did not build; the presets will render through WebKit instead."
+if ! make -C "$source_dir/native" >/dev/null 2>&1; then
+  echo "note: asciipaper-engine did not build. Run make -C $source_dir/native to see why." >&2
+  exit 1
 fi
 
-install -Dm644 "$source_dir/asciipaper.service" "$HOME/.config/systemd/user/asciipaper.service"
+install -Dm755 "$source_dir/native/asciipaper-engine" "$HOME/.local/bin/asciipaper-engine"
+
+unit="$HOME/.config/systemd/user/asciipaper.service"
+mkdir -p "$(dirname "$unit")"
+cat >"$unit" <<'UNIT'
+[Unit]
+Description=asciipaper live ASCII wallpaper (Wayland background layer)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/asciipaper-engine fluid
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
+UNIT
 
 systemctl --user daemon-reload
 systemctl --user enable --now asciipaper.service
 
 echo ""
-echo "asciipaper is running. Change the wallpaper with: asciipaper set fluid"
-echo "See the presets with: asciipaper list"
+echo "asciipaper is running. Presets: fluid flow matrix yin-yang."
+echo "To pick another one, edit ExecStart in: $unit"
