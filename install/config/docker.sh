@@ -11,6 +11,5 @@
 #
 #   omarchy-security-sudoless-docker   (Setup > Security > Sudoless Docker)
 #
-# Nothing to do here now that the group is no longer granted, but the file stays
-# as the recorded home of this decision and a hook for future daemon config.
-:
+# Keep Docker data out of root update snapshots from the first boot.
+"$OMARCHY_PATH/bin/omarchy-docker-nested-subvolumes"

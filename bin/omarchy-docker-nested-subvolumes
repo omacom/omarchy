@@ -41,6 +41,17 @@ nest_dir() {
     as_root mv "$old" "$path"
   fi
 
+  # Only what sits on the root filesystem itself is captured by its snapshots.
+  [[ -d $parent ]] || return 0
+  [[ $(stat -c %d "$parent") == $(stat -c %d "$root_fs") ]] || return 0
+
+  # Docker has not run yet, so give it a subvolume to start in.
+  if [[ ! -e $path ]]; then
+    if command -v docker >/dev/null 2>&1; then
+      as_root btrfs subvolume create "$path" >/dev/null
+    fi
+    return 0
+  fi
   [[ -d $path ]] || return 0
 
   if is_subvol "$path"; then
@@ -79,17 +90,22 @@ if ! as_root btrfs filesystem show "$root_fs" >/dev/null 2>&1; then
   exit 0
 fi
 
-stopped=0
-start_docker() {
-  if (( stopped )); then
-    as_root systemctl start containerd.service docker.socket docker.service >/dev/null 2>&1 || true
+# Start again only what was running: an idle install has just the socket up.
+active_units=()
+restart_units() {
+  if (( ${#active_units[@]} )); then
+    as_root systemctl start "${active_units[@]}" >/dev/null 2>&1 || true
   fi
 }
-trap start_docker EXIT
+trap restart_units EXIT
 
 if command -v systemctl >/dev/null 2>&1; then
-  if systemctl is-active --quiet docker.service docker.socket containerd.service 2>/dev/null; then
-    stopped=1
+  for unit in containerd.service docker.socket docker.service; do
+    if systemctl is-active --quiet "$unit" 2>/dev/null; then
+      active_units+=("$unit")
+    fi
+  done
+  if (( ${#active_units[@]} )); then
     as_root systemctl stop docker.socket docker.service containerd.service >/dev/null
   fi
 fi
