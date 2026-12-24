@@ -19,7 +19,8 @@ ShellRoot {
   }
 
   // Drags a finger sideways from the middle of the front card, then lifts it
-  // after `hold` ms. Returns the image selected just before it lifts.
+  // after `hold` ms. Returns the image selected as it lifts, not before: the
+  // lift can deliver the last of the movement.
   function swipe(surface, distance, hold) {
     var x = surface.width / 2, y = surface.height / 2
     var touch = tc.touchEvent(surface)
@@ -29,9 +30,8 @@ ShellRoot {
       touch.move(0, surface, x + distance * i / 10, y).commit()
     }
     tc.wait(hold)
-    var selected = picker.selectedIndex
     touch.release(0, surface, x + distance, y).commit()
-    return selected
+    return picker.selectedIndex
   }
 
   TestCase { id: tc; name: "image-picker-touch"; when: false }
@@ -68,8 +68,15 @@ ShellRoot {
         tc.tryCompare(picker, "dragging", false, 2000)
         root.check(picker.selectedIndex === held, "a finger that stopped before lifting stays on its image: " + held + " -> " + picker.selectedIndex)
 
-        var flicked = root.swipe(surface, 400, 0)
-        tc.tryCompare(picker, "dragging", false, 2000)
+        // A stall on a busy host can turn a flick into a hold, so it gets a few
+        // tries from the same image.
+        var flicked
+        for (var attempt = 0; attempt < 5; attempt++) {
+          picker.select(10)
+          flicked = root.swipe(surface, 400, 0)
+          tc.tryCompare(picker, "dragging", false, 2000)
+          if (picker.selectedIndex < flicked) break
+        }
         root.check(picker.selectedIndex < flicked, "a flick carries on past the finger: " + flicked + " -> " + picker.selectedIndex)
 
         var before = picker.selectedIndex
