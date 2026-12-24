@@ -221,9 +221,9 @@ check("no HTTP request of the collector's own", http.requests == [])
 write_json(Path(os.environ["AGY_DIR"]) / "settings.json", {"modelProvider": "gemini"})
 os.environ["GEMINI_API_KEY"] = "test-gemini-key"
 registered, _ = agy({})
-expect("Gemini API-key settings leave registered subscription accounts intact",
-       [a["limits"] for a in registered.get("accounts", [])],
-       [a["limits"] for a in record["accounts"]], registered)
+expect("Gemini API-key settings keep registered subscriptions refreshed",
+       [(a["limits"], a["stale"], a["usageStatusText"]) for a in registered.get("accounts", [])],
+       [(a["limits"], False, "") for a in record["accounts"]], registered)
 
 # API-key auth: settings.json modelProvider "gemini" plus GEMINI_API_KEY skips
 # `agy -p /usage` and reports no auth error, even beside an OAuth sign-in or
