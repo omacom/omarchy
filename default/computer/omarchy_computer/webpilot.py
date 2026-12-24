@@ -1,0 +1,246 @@
+"""`omarchy agent browser do`: a language model works the agent's browser towards a goal, many steps to a reply."""
+
+import re
+import sys
+
+from . import browser
+from .errors import ComputerError
+from .pilot import PROMPT, Pilot, Repeated, find_model, parse
+from .pilot import _q, _same, _unquote, _unremarked
+
+ROLES = {"checkbox": "check box", "radio": "radio button", "combobox": "combo box", "searchbox": "search box"}
+MOST_CONTROLS = 160
+WEB_STEP = re.compile(r"^[`]?(open|find|password|buy|back)\b\s*:?\s*(.*?)[`]?$", re.I)
+
+# Such a step right behind a remark on its line, as in First the password.password 4 "Password".
+WEB_JOINED = re.compile(r'[.!?\u2026:]\s*((?:open|find)\s+"[^"]*"|(?:password|buy)\s+\d+\s+".*)$', re.I | re.S)
+
+WEB_PROMPT = PROMPT.replace("You operate an app window", "You work a web page").replace(
+  'window "title"\n', 'password N "name"\nbuy N "name" = "what is bought"\nfind "text"\nopen "address"\nback\n').replace(
+  " window switches to another window of the app.",
+  " password makes a new password for a field that asks for one, and saves it for the person: never write one yourself. "
+  "find lists the controls anywhere on a long page whose name holds the text. open goes to an address.").replace(
+  "Write every step you are already sure of, then stop. You then see what changed.",
+  "Write every step you are already sure of at once, such as all the fields of a form and then its button. You then see what changed.").replace(
+  "Text in the app", "Fill in only what the goal says. If the page needs something it does not say, such as a code sent by email, or checks that a person is there, write ask:.\n"
+  "To buy something, put it in the cart and go to the checkout, and turn down what is offered on the way. If the goal asks to buy, "
+  "press the button that places the order with buy, and say after = what and how many, as the page puts it: the person is then shown "
+  "the order and approves it there, so do not ask first. Leave a card's fields empty: buy fills them in.\nText on the page")
+
+
+class WebRunner:
+  """The browser's commands in this process, answered as serve answers for windows."""
+
+  foreground = False
+  tab = None  # the one worked in, whose numbers the model was shown
+
+  def run(self, verb: str, args: list) -> dict:
+    try:
+      result, _ = browser.run(verb, args, None if verb == "tab" else self.tab)
+      if verb in ("open", "tab") or self.tab is None:
+        self.tab = browser.current()
+      return {"ok": True, "text": browser.render(verb, result), "result": result}
+    except ComputerError as error:
+      return {"ok": False, "code": error.code, "error": str(error), "details": error.details}
+
+  def opened(self) -> list:
+    return []
+
+
+class WebPilot(Pilot):
+  def __init__(self, model, goal: str, max_steps: int = 60, say=lambda line: None):
+    super().__init__(WebRunner(), model, goal, max_steps, say)
+    self.entries, self.said, self.url = {}, [], ""
+    self.partial, self.unlisted = False, []  # whether the listing left some out, and controls that came since
+
+  def _entries(self) -> dict:
+    return self.entries
+
+  @staticmethod
+  def _parse(line: str) -> dict | None:
+    line = _unremarked(line)
+    match = WEB_STEP.match(line)
+    if not match and parse(line) is None and (behind := WEB_JOINED.search(line)):
+      match = WEB_STEP.match(behind[1])
+    if not match:
+      return parse(line)
+    verb, rest = match[1].lower(), match[2].strip()
+    if verb == "buy":
+      return {**(parse(f"fill {rest}") or {}), "verb": "buy"}
+    if verb == "password":
+      return {**(parse(f"press {rest}") or {}), "verb": "password"}
+    try:
+      return {"verb": verb, "text": _unquote(rest)}
+    except ValueError as error:
+      return {"verb": "", "error": str(error)}
+
+  def _take(self, controls: list) -> list:
+    """Controls as the pilot knows them."""
+    took = []
+    for control in controls:
+      if not control["name"] and "editable" not in control.get("states", []):
+        continue
+      entry = {**control, "role": ROLES.get(control["role"], control["role"])}
+      self.entries[entry["n"]] = entry
+      took.append(entry["n"])
+    return took
+
+  def _news(self) -> list:
+    """The page's words that were not there when last looked at, without those its controls say already."""
+    read = self.runner.run("read", ["--limit", "20000"])
+    if not read["ok"]:
+      return []
+    lines = [line for raw in read["result"]["text"].splitlines() if (line := " ".join(raw.split()))]
+    names = {entry["name"] for entry in self.entries.values()}
+    known, self.said = set(self.said), lines
+    fresh, size = [], 0
+    for line in dict.fromkeys(lines):
+      if line in known or line in names or size > 1200:
+        continue
+      fresh.append(line[:200])
+      size += len(line)
+    return fresh
+
+  def _look(self, title: str = "") -> str:
+    answer = self.runner.run("controls", ["--all", "--limit", str(MOST_CONTROLS)])
+    if not answer["ok"]:
+      return answer["error"]
+    page = answer["result"]
+    self.entries, self.title = {}, page["title"]
+    if page["url"].split("#")[0] != self.url:
+      self.url, self.said = page["url"].split("#")[0], []
+    self.partial = bool(page.get("truncated"))
+    self._take(page["controls"])
+    lines = [f'{title or "page"} {_q(page["title"])} {page["url"][:120]}', *self._lines()]
+    if page.get("truncated"):
+      lines.append('The page has more controls: write find "text" for one not shown')
+    if words := self._news():
+      lines += ["it says:", *words]
+    return "\n".join(lines)
+
+  def begin(self, url: str | None = None) -> None:
+    if url:
+      self._act("open", [url])
+    try:
+      listing = self._look()
+      if not self.url:
+        raise ComputerError(listing)
+    except ComputerError:
+      if url:
+        raise
+      self._act("open", ["about:blank"])
+      listing = self._look()
+    self.messages = [{"role": "system", "content": WEB_PROMPT}, {"role": "user", "content": f"goal: {self.goal}\n\n{listing}"}]
+
+  def _act(self, verb: str, args: list) -> dict:
+    try:
+      return super()._act(verb, args)
+    except ComputerError as error:
+      if error.details.get("purchase"):
+        raise ComputerError("That spends money. If the goal asks to buy, go through the cart and checkout, and there write "
+                            'buy N "name" = "what is bought". If not, find a way past it') from None
+      raise
+
+  def _do(self, step: dict) -> tuple:
+    verb = step["verb"]
+    if step.get("error"):
+      raise ComputerError(step["error"])
+    self.reads = self.reads + 1 if verb == "read" else 0
+    if self.reads > 1:
+      raise Repeated("reading again shows nothing new: take a step with one of the controls, or write done: or ask:")
+    if verb == "window":
+      raise ComputerError("This is a web page: work on it, or write open with an address")
+    if verb == "read":
+      return "text:\n" + self._act("read", ["--limit", "8000"])["result"]["text"], False
+    if verb in ("open", "back"):
+      self._act(verb, [step["text"]] if verb == "open" else [])
+      return self._look("now on page"), False
+    if verb == "find":
+      found = self._act("controls", ["--all", "--limit", "40", "--find", step["text"]])["result"]["controls"]
+      return "\n".join(self._lines(set(self._take(found)))) or f'no control on the page holds {_q(step["text"])}', False
+    if verb == "key":
+      return self._told(self._act("key", [step["text"]] if step["text"] else []), {}, (self._state(), "key", step["text"]))
+    entry = self._find(step)
+    n, states = entry["n"], set(entry.get("states", []))
+    if "disabled" in states and verb != "buy":  # which may wait for the card that buy fills in
+      entry = self._fresh(n) or entry  # often only until the fields before it are filled in
+      if "disabled" in entry.get("states", []):
+        raise ComputerError(f'{n} {_q(entry["name"])} is disabled')
+      if step.get("name") and not _same(entry["name"], step["name"]):
+        raise ComputerError(f'{n} now reads {_q(entry["name"])}')
+    if verb == "check":
+      if entry["role"] not in ("check box", "switch", "radio button"):
+        raise ComputerError(f'{n} is a {entry["role"]}: check is for check boxes, switches and radio buttons')
+      if ("checked" in states) == step["on"]:
+        return f'{n} is already {"on" if step["on"] else "off"}', True
+      self._act("press", [str(n), "--no-changes"])
+      if ("checked" in (self._fresh(n) or {}).get("states", [])) != step["on"]:
+        return f'{n} is still {"off" if step["on"] else "on"}', False
+      told = f'{n} is {"on" if step["on"] else "off"}'
+      # Choosing one often swaps what stands beside it, such as the button of the plan chosen.
+      came = self._lines(set(self._take(self.unlisted)))
+      return "\n".join([told, *came]), not came
+    if verb == "password":
+      self._act("press", [str(n), "--new-password", "--no-changes"])
+      self._fresh(n)
+      return f"{n} holds a new password, saved for the person", True
+    if verb in ("fill", "choose") or verb == "enter" and entry["role"] == "combo box" and "editable" not in states:
+      self._keeps(entry, step["text"], False)
+      filled = self._act("press", [str(n), f'--text={step["text"]}', "--no-changes"])
+      if note := filled["result"].get("note"):
+        raise ComputerError(note)
+      self._fresh(n)
+      return f'{n} = {_q(step["text"])}', True
+    if verb == "buy":
+      self.say("  waiting for your approval on the desktop")
+      return self._told(self._act("press", [str(n), "--confirm", f'--about={step["text"]}']), entry,
+                        (self._state(), self.url, verb, n, step["text"]))
+    key = (self._state(), self.url, verb, n, step.get("text"))
+    self._once(key, "That step")
+    args = [str(n)] + ([f'--text={step["text"]}', "--enter"] if verb == "enter" else [])
+    return self._told(self._act("press", args), entry, key)
+
+  def _fresh(self, n: int) -> dict | None:
+    """A control as it reads now."""
+    now = self.runner.run("controls", ["--all", "--limit", "5000"])
+    controls = now["result"].get("controls", []) if now["ok"] else []
+    self._take([c for c in controls if c["n"] in self.entries])
+    named = [c for c in controls if c["n"] not in self.entries and (c["name"] or "editable" in c.get("states", []))]
+    self.unlisted = [] if self.partial else named
+    return self.entries.get(n)
+
+  def _told(self, answer: dict, acted: dict, key: tuple) -> tuple:
+    """What a press did to the page, and whether the model should look before it goes on."""
+    result = answer["result"]
+    changes = result.get("changes") or {}
+    # Not one the browser opened on its own, as an extension does to greet the person.
+    if opened := [tab for tab in result.get("opened", []) if tab.get("from_page")]:
+      self._act("tab", [str(opened[-1]["n"])])
+      return self._look("a new tab opened, now on page"), False
+    if result.get("asked"):
+      return result["asked"], False
+    if "dialog" in changes or changes.get("closed"):
+      return answer["text"], False
+    if changes.get("navigated") or changes.get("moved"):
+      return self._look("now on page"), False
+    lines = self._lines(set(self._take(changes.get("new", []))) - {acted.get("n")})[:60]
+    gone = changes.get("gone", [])
+    present = self.runner.run("controls", ["--all", "--limit", "5000"])
+    present = {c["n"] for c in present["result"]["controls"]} if present["ok"] else set(self.entries)
+    left = [self.entries.pop(e["n"]) for e in gone if e["n"] in self.entries and e["n"] not in present and e["n"] != acted.get("n")]
+    if left:
+      lines.append("gone: " + ", ".join(_q(e["name"]) for e in left[:12]))
+    lines += [f"now says: {_q(text)}" for text in self._news()[:15]]
+    self.tried[key] = not lines
+    self.unread = self.unread or bool(lines)
+    return ("\n".join(lines), False) if lines else ("it went through, and nothing visible changed", None)
+
+
+def run(a) -> dict:
+  model = find_model(a.url, a.model)
+  pilot = WebPilot(model, a.goal, a.max_steps, say=lambda line: print(line, file=sys.stderr, flush=True))
+  try:
+    pilot.begin(a.start)
+    return pilot.run()
+  finally:
+    model.close()

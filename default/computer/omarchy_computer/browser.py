@@ -9,10 +9,12 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 from . import browserd
@@ -160,7 +162,7 @@ def _opened(conn: Connection, before: set, waited: bool = False) -> list:
   if (not opened and not waited) or any(t["url"] in ("", "about:blank") for t in opened):
     conn.pump(0.1)  # Chromium can expose the tab before it commits its first URL.
     opened = [t for t in pages(conn) if t["targetId"] not in before]
-  return [{k: t[k] for k in ("n", "title", "url")} for t in opened]
+  return [{**{k: t[k] for k in ("n", "title", "url")}, **({"from_page": True} if t.get("openerId") else {})} for t in opened]
 
 
 class Tab:
@@ -360,7 +362,26 @@ class Watch:
   def __init__(self, tab: Tab):
     self.tab = tab
     self.before = tab.js("window.__omarchy.list({shown: false})")
+    tab.call("Network.enable")
     self.mark = len(tab.conn.events)
+
+  def restart(self) -> None:
+    self.tab.conn.pump(0)
+    self.mark = len(self.tab.conn.events)
+
+  def _asking(self) -> bool:
+    """Whether the page is still fetching something of its own site's that it asked for since the action."""
+    site = lambda url: ".".join((urllib.parse.urlsplit(url).hostname or "").split(".")[-2:])
+    here, waiting = site(self.before["url"]), set()
+    for event in self.tab.conn.events[self.mark:]:
+      if event.get("sessionId") != self.tab.session:
+        continue
+      method, params = event.get("method"), event.get("params", {})
+      if method == "Network.requestWillBeSent" and params.get("type") in ("Fetch", "XHR") and site(params["request"]["url"]) == here:
+        waiting.add(params["requestId"])
+      elif method in ("Network.loadingFinished", "Network.loadingFailed"):
+        waiting.discard(params["requestId"])
+    return bool(waiting)
 
   def _mine(self, method: str) -> list:
     return [e for e in self.tab.conn.events[self.mark:]
@@ -373,6 +394,12 @@ class Watch:
       if not _gone(self.tab):
         raise
       return {"closed": True}  # the action closed its own tab, as a sign-in popup does
+    finally:
+      self.close()
+
+  def close(self) -> None:
+    with contextlib.suppress(ComputerError, OSError):
+      self.tab.call("Network.disable", timeout=2)
 
   def _report(self) -> dict:
     conn, tab = self.tab.conn, self.tab
@@ -381,6 +408,10 @@ class Watch:
     dialog = tab.dialog()
     if dialog:
       return {"dialog": dialog}
+    # Many a page fetches what comes next and only then shows it.
+    longest = time.monotonic() + 4
+    while self._asking() and time.monotonic() < longest and not tab.dialog():
+      conn.pump(0.05)
     if self._mine("Page.frameRequestedNavigation") or self._mine("Page.frameStartedLoading"):
       note = wait_loaded(tab, self.mark)
       return _after_load(tab, note, navigated=True)
@@ -575,15 +606,45 @@ def _asked(target: dict | None, label: str | None = None) -> str:
   return target["question"] if answers(target["name"] if label is None else label, target["dialog"], target["question"]) else ""
 
 
-def _click(tab: Tab, n: int, confirmation=None, ready=None) -> dict:
+# A shop's countdown, as in Order within 2 hrs 13 mins, which moves on while the person decides.
+COUNTDOWN = re.compile(r"\b(?:within|left|remaining|ends? in|expires? in|in the next|held for)\b", re.I)
+CLOCK = re.compile(r"\b\d+\s*(?:h|hrs?|hours?|m|mins?|minutes?|s|secs?|seconds?)\b|\b\d{1,2}(?::\d\d){1,2}\b", re.I)
+
+
+def _committing(tab: Tab, n: int) -> tuple:
+  """What a control commits to and what the page says of the order, to compare from before the person's approval to after."""
+  return tab.js(f"window.__omarchy.commitment({n})"), tab.js("window.__omarchy.order()"), _standing(tab)
+
+
+def _standing(tab: Tab) -> set:
+  """The page's lines, without the time a countdown has left."""
+  return {CLOCK.sub("", line) if COUNTDOWN.search(line) else line for line in tab.js("window.__omarchy.lines()")}
+
+
+def _same_order(before: tuple, now: tuple) -> bool:
+  """Whether an order still stands as the person approved it. A line that is new since, such as a chat's greeting, is no
+  change to it, but one that is gone may be the product or the address."""
+  told = lambda target: target and {k: v for k, v in target.items() if k not in ("text", "question")}
+  return told(before[0]) == told(now[0]) and before[1] == now[1] and before[2] <= now[2]
+
+
+# A site's check that nobody but a person is there. Saying so for them would be untrue.
+HUMAN = re.compile(r"\b(?:i ?a?m|you(?: a)?re|verify you are) (?:a )?human\b|\bnot a robot\b|\bcaptcha\b", re.I)
+
+
+def _click(tab: Tab, n: int, confirmation=None, ready=None, about: str | None = None) -> dict:
+  if about:
+    return _buy(tab, n, confirmation, ready, about)
   aim, what, label = _ready(tab, n)
+  if HUMAN.search(what["name"].replace("'", "").replace("\u2019", "")):
+    raise ComputerError(f"{label} is the site's check that a person is there, which only the person can answer: ask them to", person=True)
   confirmation = confirmation or Confirmation()
   if confirmation.requested:
     expression = f"window.__omarchy.commitment({n})"
     before = tab.js(expression)
     if not before or before["name"] != what["name"]:
       raise ComputerError("The page changed the action. List its controls again")
-    confirmation.check(before["name"], question=_asked(before))
+    confirmation.check(before["name"], question=_asked(before), order={})
     aim, what, label = _ready(tab, n)
   else:
     confirmation.check(what["name"], question=lambda: _question(tab, n))
@@ -595,6 +656,37 @@ def _click(tab: Tab, n: int, confirmation=None, ready=None) -> dict:
   if confirmation.requested:
     if what["name"] != before["name"] or tab.js(expression) != before:
       raise ComputerError("The page changed the action during confirmation. List its controls again")
+  return _click_ready(tab, aim, what, label)
+
+
+def _buy(tab: Tab, n: int, confirmation, ready, about: str) -> dict:
+  """Press the button that spends money, once the person approved the order as the page shows it. Where the page asks for
+  a card, theirs is filled in first, on that same approval."""
+  from .card import Payment
+  payment = Payment(tab)
+  if not payment.pays:
+    _ready(tab, n)
+  approved = _committing(tab, n)
+  before, order, _ = approved
+  if not before:
+    raise ComputerError("The page changed the action. List its controls again")
+  confirmation.check(before["name"], question=_asked(before), order={**order, **payment.shown()}, about=about, wallet=payment.wallet)
+  try:
+    if not _same_order(approved, _committing(tab, n)):
+      raise ComputerError("The page changed the action or its total during confirmation, so nothing was pressed. List its controls again")
+    payment.fill()
+    # A shop often turns its button on only once the card is complete.
+    deadline = time.monotonic() + (3 if payment.pays else 0)
+    while "disabled" in (_aim(tab, n).get("control") or {}).get("states", []) and time.monotonic() < deadline:
+      tab.conn.pump(0.1)
+    if ready is not None:
+      ready()
+    aim, what, label = _ready(tab, n)
+    if what["name"] != before["name"] or tab.js("window.__omarchy.order()") != order:
+      raise ComputerError("The page changed the action or its total, so nothing was pressed. List its controls again")
+  except BaseException:
+    payment.undo()
+    raise
   return _click_ready(tab, aim, what, label)
 
 
@@ -654,6 +746,54 @@ def _download(tab: Tab, n: int, folder: str | None, timeout: int, confirmation: 
   if guid:
     raise ComputerError(f"The download started and was still running after {timeout}s")
   raise ComputerError(f"No download started from {_q(what['name'])} within {timeout}s")
+
+
+def _new_password(host: str) -> str:
+  """The password made for this site before, or a new one, which is in the person's keyring before it is used."""
+  import secrets
+  import string
+  names = ["application", "omarchy-agent-browser", "host", host]
+  try:
+    kept = subprocess.run(["secret-tool", "lookup", *names], capture_output=True, text=True, timeout=20)
+    if kept.stdout.strip():
+      return kept.stdout.strip()
+    if kept.stderr.strip():  # not merely missing: a new one could replace the password of an account that exists
+      raise ComputerError("The person's keyring could not be read, so no password was made")
+    kinds = (string.ascii_lowercase, string.ascii_uppercase, string.digits)
+    letters = [secrets.choice(kind) for kind in kinds] + [secrets.choice("".join(kinds)) for _ in range(16)] + ["-"]
+    secrets.SystemRandom().shuffle(letters)
+    made = "".join(letters)
+    subprocess.run(["secret-tool", "store", f"--label=Password for {host}, made by your agent", *names], input=made,
+                   capture_output=True, text=True, timeout=20, check=True)
+    if subprocess.run(["secret-tool", "lookup", *names], capture_output=True, text=True, timeout=20).stdout.strip() != made:
+      raise ComputerError("The new password could not be saved in the person's keyring, so it was not used")
+  except (OSError, subprocess.SubprocessError) as error:
+    raise ComputerError("The new password could not be saved in the person's keyring, so it was not used: "
+                        f"{type(error).__name__}") from None
+  return made
+
+
+def fill_new_password(tab: Tab, n: int) -> dict:
+  """Fill a sign-up's password field with a password nobody is shown."""
+  from urllib.parse import urlsplit
+  aim, what, label = _ready(tab, n)
+  where = urlsplit(tab.page()["url"])
+  if where.scheme != "https" and where.hostname not in ("localhost", "127.0.0.1", "::1"):
+    raise ComputerError("A new password is only made for a page over https")
+  if aim.get("hidden") or not tab.js(f"window.__omarchy.takesNewPassword({n})"):
+    raise ComputerError(f"{label} does not ask for a new password: the person has to fill it in")
+  made = _new_password(where.netloc.rpartition("@")[2])
+  if not tab.js(f"window.__omarchy.focus({n})", acts=True):
+    raise ComputerError(f"{label} did not take focus, so nothing was typed")
+  _send_keys(tab, ["ctrl+a"])
+  if (urlsplit(tab.page()["url"]).hostname != where.hostname or not tab.js(f"window.__omarchy.focused({n})")
+      or not tab.js(f"window.__omarchy.takesNewPassword({n})")):
+    raise ComputerError(f"The page moved focus away from {label}, so nothing was typed")
+  tab.js(f"window.__omarchy.keepSecret({n})")
+  tab.input("Input.insertText", {"text": made})
+  if not tab.js(f"window.__omarchy.holds({n}, {json.dumps(made)})"):
+    raise ComputerError(f"{label} did not take the password as it is saved: ask the person to choose one")
+  return {"filled": _shown(tab, n), "note": f"A new password, saved in the person's keyring for {where.hostname}"}
 
 
 def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
@@ -747,7 +887,18 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--role", help="only controls with this role")
     p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
     p.add_argument("--enter", action="store_true", help="press Enter in the field once the fill is checked")
+    p.add_argument("--new-password", action="store_true", help="fill a sign-up's password field with a new password, saved in the person's keyring")
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
+    p.add_argument("--about", help="with --confirm, what is being bought, shown to the person beside the page's total")
+  elif verb == "card":
+    p.add_argument("--use", choices=["link", "shop", "saved"], help="pay with a one-time card from Link or Shop, connected here, or with the saved card")
+    p.add_argument("--forget", action="store_true", help="take the card out of the keyring")
+  elif verb == "do":
+    p.add_argument("goal", help="what to get done, in a sentence")
+    p.add_argument("--start", help="the address to start at (default: the current tab)")
+    p.add_argument("--url", help="an OpenAI-compatible address ending in /v1 (default: the running local model)")
+    p.add_argument("--model", help="the model to ask for there")
+    p.add_argument("--max-steps", type=_bounded(1, 200), default=60, help="stop after this many actions (default 60)")
   elif verb == "download":
     p.add_argument("control", help="the download link or button's number or name")
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm pressing the download control")
@@ -782,16 +933,33 @@ def _parser(verb: str) -> Parser:
   return p
 
 
-def run(verb: str, argv: list):
+def current() -> str | None:
+  """The tab commands work in."""
+  return _state(browserd.home()).get("current")
+
+
+def run(verb: str, argv: list, tab: str | None = None):
+  """One command. With tab, only if that is still the current one: another agent may have changed it."""
   a = _parser(verb).parse_args(argv)
   if verb == "key":
     for combo in a.combos:
       _key(combo)  # a bad combo is a usage error before the browser is started
   if verb == "open":
     url = _url(a.url)
+  if verb == "do":  # each of its steps takes its own turn
+    from . import webpilot
+    a.start = a.start and _url(a.start)
+    return webpilot.run(a), a.json
+  if verb == "card":
+    from . import card, wallet
+    if a.use:
+      return wallet.use(a.use), a.json
+    return card.forget() if a.forget else card.ask(), a.json
   if verb in ("press", "type") and a.text is not None:
     a.text = _stdin_or(a.text)  # before taking turns, so a slow pipe holds up no other command
   with _one_command():
+    if tab and current() != tab:
+      raise ComputerError("Another command changed the browser's current tab, so nothing was done")
     return _run(verb, a, url if verb == "open" else None)
 
 
@@ -913,29 +1081,41 @@ def _run(verb: str, a, url: str | None):
     if verb == "press":
       if a.enter and a.text is None:
         raise Usage("--enter goes with --text")
+      if a.about and (not a.confirm or a.text is not None or a.new_password):
+        raise Usage("--about goes with --confirm, on a button that buys")
+      if a.new_password and (a.text is not None or a.enter):
+        raise Usage("--new-password makes the text itself: leave out --text and --enter")
       n, text = _target(tab, a.control, a.role), a.text
     elif verb == "type":
       text = a.text
       if not text:
         raise Usage("Nothing to type")
     watch = Watch(tab) if report else None
-    if verb == "press":
-      confirmation = Confirmation(a.confirm)
-      if text is None:
-        result = {"pressed": _click(tab, n, confirmation)}
+    try:
+      if verb == "press":
+        confirmation = Confirmation(a.confirm)
+        if a.new_password:
+          result = fill_new_password(tab, n)
+        elif text is None:
+          # What the page did while the person decided is not what the press did.
+          result = {"pressed": _click(tab, n, confirmation, watch.restart if watch and a.confirm else None, a.about)}
+        else:
+          result = fill(tab, n, text, a.enter, confirmation)
+      elif verb == "type":
+        if _secret_focused(tab):  # looked at after the report's snapshot, which a page can answer by moving focus
+          raise ComputerError(SECRET_FOCUS)
+        try:
+          tab.input("Input.insertText", {"text": text})
+        except Interrupted:
+          pass
+        result = {"typed": len(text)}
       else:
-        result = fill(tab, n, text, a.enter, confirmation)
-    elif verb == "type":
-      if _secret_focused(tab):  # looked at after the report's snapshot, which a page can answer by moving focus
-        raise ComputerError(SECRET_FOCUS)
-      try:
-        tab.input("Input.insertText", {"text": text})
-      except Interrupted:
-        pass
-      result = {"typed": len(text)}
-    else:
-      _send_keys(tab, a.combos, guard=True, confirmation=Confirmation(a.confirm))
-      result = {"keys": a.combos}
+        _send_keys(tab, a.combos, guard=True, confirmation=Confirmation(a.confirm))
+        result = {"keys": a.combos}
+    except BaseException:
+      if watch:
+        watch.close()
+      raise
     if watch:
       result["changes"] = watch.report()
     return _noted(tab, result, before, report), a.json
@@ -964,6 +1144,8 @@ def _run(verb: str, a, url: str | None):
     note = wait_loaded(tab, mark)
     return _after_load(tab, note), a.json
   if verb == "screenshot":
+    from . import card
+    card.mask(tab)
     params = {"format": "jpeg" if a.jpeg else "png"}
     if a.jpeg:
       params["quality"] = 80
@@ -1030,6 +1212,13 @@ def render(verb: str, r: dict) -> str:
     return "\n".join(f"{t['n']} {_q(t['title'])} {t['url']}" + (" [current]" if t["current"] else "") for t in r["tabs"]) or "no tabs"
   if verb == "close":
     return f"closed {_q(r['closed']['title'])} {r['closed']['url']}"
+  if verb == "do":
+    return r["answer"]
+  if verb == "card" and "use" in r:
+    return {"saved": "pays with the saved card", "link": "pays with a one-time card from Link, for each order you approve there",
+            "shop": "pays with a one-time card from Shop, for each order you approve there"}[r["use"]]
+  if verb == "card":
+    return f'saved the card ending {r["card"]}: it is typed in only where you approve a purchase' if r["card"] else "no card is saved"
   if verb == "quit":
     return "browser closed" if r["quit"] == "closed" else "browser was not running"
   if verb == "dialog":
@@ -1090,7 +1279,7 @@ def main(argv: list) -> int:
   except Exception as e:  # still a reason on stderr and status 1, never a traceback
     print(f"omarchy agent browser {verb} failed: {type(e).__name__}: {e}", file=sys.stderr)
     return 1
-  return 0
+  return 1 if verb == "do" and not result["done"] else 0
 
 
 if __name__ == "__main__":

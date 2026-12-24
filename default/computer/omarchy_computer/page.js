@@ -43,7 +43,7 @@
   // Every word the page uses for a field, not only the one shown as its name, and ids split at their capitals.
   const secret = el => {
     if (!typed(el) && tag(el) !== "select") return false
-    if (el.type === "password" || SECRET_FILL.test(el.getAttribute("autocomplete") || "")) return true
+    if (el.__omarchySecret || el.type === "password" || SECRET_FILL.test(el.getAttribute("autocomplete") || "")) return true
     const said = [el.getAttribute("aria-label"), labelledBy(el), el.labels && [...el.labels].map(labelText).join(" "),
                   el.getAttribute("name"), el.id, el.getAttribute("placeholder"), el.getAttribute("title")]
       .join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
@@ -113,6 +113,14 @@
     const style = getComputedStyle(el)
     if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) return null
     return r
+  }
+
+  // What stands on the page for a control: itself, or the label drawn in place of a check box or radio button that is
+  // kept invisible, as most styled ones are. Pressing the label presses it.
+  const stand = el => {
+    const r = box(el)
+    if (!el.matches("input[type=checkbox], input[type=radio]") || r && r.width > 3 && r.height > 3) return el
+    return [...el.labels].find(box) || el
   }
 
   function* controls(root) {
@@ -196,7 +204,38 @@
              text: cut(clean(container?.innerText), 2000), url: location.href, title: document.title }
   }
 
+  const MONEY = /(?:US\$|[$\u20ac\u00a3\u00a5\u20b9]|\b(?:USD|EUR|GBP|DKK|SEK|NOK|CHF|CAD|AUD|JPY|INR|PLN|kr\.?))\s?\d(?:[\d.,\u00a0' ]*\d)?|\d(?:[\d.,\u00a0' ]*\d)?\s?(?:\u20ac|\u00a3|\u5186|\u5143|z\u0142|(?:kr|USD|EUR|GBP|DKK|SEK|NOK|CHF|PLN)\b)/gi
+  const PART = /sub-?\s?total|before tax|savings?|saved|items? total|points|zwischensumme|sous-total|subtotale/i
+  const WHOLE = /\b(?:order|grand) total\b|\btotal (?:to pay|due|amount due|for this order)\b|\bamount due\b|\bto pay (?:now|today)\b/i
+  const SUM = /\btotal(?:e|t|sum)?\b|\bgesamt(?:summe|betrag|preis)?\b|\btotaal\b|\bi alt\b|\b(?:at|att|\u00e5) betal[ae]\b|\byhteens\u00e4\b|\brazem\b|\u5408\u8a08|\u603b\u8ba1|\u7e3d\u8a08/i
+
+  // What the page says an order comes to: every total it shows, as a deposit due today beside the full price. Empty when
+  // it shows none, or more than a person would make sense of.
+  const orderTotal = () => {
+    const found = new Map()
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let at = walk.nextNode(); at; at = walk.nextNode()) {
+      if (at.data.length > 200 || !(WHOLE.test(at.data) || SUM.test(at.data)) || PART.test(at.data)) continue
+      let el = at.parentElement
+      if (!el || !box(el)) continue
+      for (let up = 0; el && up < 5; up++, el = el.parentElement) {
+        const line = clean(el.innerText)
+        if (line.length > 120 || PART.test(line)) break
+        const sums = line.match(MONEY) || []
+        if (!sums.length) continue
+        if (sums.length === 1) found.set(clean(sums[0]), found.get(clean(sums[0])) || line)
+        break
+      }
+    }
+    return found.size <= 3 ? [...found.values()].join(" \u00b7 ") : ""
+  }
+
   window.__omarchy = {
+    order: () => ({ site: location.host, shop: cut(clean(document.querySelector("meta[property='og:site_name']")?.content) || location.host), total: orderTotal() }),
+    lines: () => (document.body?.innerText || "").split("\n").map(clean).filter(Boolean),
+    // Holds a password made for the person, whatever the page turns its field into.
+    keepSecret: n => { const el = element(n); if (el) el.__omarchySecret = true },
+    holds: (n, text) => element(n)?.value === text,
     commitment(n) {
       const el = element(n)
       if (!el) return null
@@ -235,7 +274,7 @@
       let above = 0, below = 0, truncated = false
       const seen = new Set()
       for (const el of controls(document)) {
-        const r = box(el)
+        const r = box(stand(el))
         if (!r) continue
         const e = { role: role(el), name: name(el) }
         if (!e.name && e.role === "control") continue
@@ -275,11 +314,12 @@
         const [role, name] = el.__omarchySaid.split("\n")
         return { changed: { was: { role, name }, now } }
       }
-      if (scroll) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" })
-      const whole = box(el)
+      const spot = stand(el)
+      if (scroll) spot.scrollIntoView({ block: "center", inline: "center", behavior: "instant" })
+      const whole = box(spot)
       if (!whole) return { hidden: true, control: describe(el) }
       // A link wrapped over two lines has a box whose middle is between them: aim at its first line.
-      const lines = [...el.getClientRects()].filter(q => q.width >= 1 && q.height >= 1)
+      const lines = [...spot.getClientRects()].filter(q => q.width >= 1 && q.height >= 1)
       const r = lines.length > 1 ? lines[0] : whole
       const x = r.left + r.width / 2, y = r.top + r.height / 2
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return { offscreen: true, control: describe(el) }
@@ -289,7 +329,8 @@
       // A control of its own inside it, unless it is the one listed in its place: a button inside a link of its name.
       if (within(hit, el) && inner && inner !== el && within(inner, el) && name(inner) !== name(el))
         return { covered: describe(inner), control: describe(el) }
-      if (!within(hit, el)) {
+      const drawn = el.matches("input[type=checkbox], input[type=radio]") && [...el.labels].some(label => within(hit, label)) && (!inner || inner === el)
+      if (!within(hit, el) && !drawn) {
         // Something around it takes the press, as when it ignores the pointer or is clipped: never pressed.
         if (within(el, hit)) return { unpressable: true, control: describe(el) }
         const over = hit.closest(CONTROLS)
@@ -323,7 +364,7 @@
     choose: (n, text, inspect = false, expected = null) => {
       const el = element(n)
       if (!el || tag(el) !== "select") return expected ? { changed: true } : null
-      if (expected && (!box(el) || el.matches(":disabled, [aria-disabled=true]") || secret(el))) return { changed: true }
+      if (expected && (!box(stand(el)) || el.matches(":disabled, [aria-disabled=true]") || secret(el))) return { changed: true }
       const all = [...el.options], options = all.filter(o => !o.matches(":disabled"))  // a disabled group's too
       const wanted = text.toLowerCase(), said = o => clean(o.label).toLowerCase()
       const listed = options.map(o => clean(o.label)).slice(0, 30)
@@ -354,6 +395,13 @@
       return !!el && (secret(el) || ["iframe", "frame", "embed", "object"].includes(tag(el)))
     },
 
+    // Whether a new password belongs here: not the one an account has already, a code or a card number.
+    takesNewPassword: n => {
+      const el = element(n)
+      return !!el && tag(el) === "input" && el.type === "password"
+        && !/current-password|one-time-code|cc-/.test(el.getAttribute("autocomplete") || "")
+    },
+
     focused: n => {
       const el = element(n)
       return !!el && el === active()
@@ -373,11 +421,14 @@
     // Resolve once the page has gone a while without changing, or at the longest wait.
     settle: (quiet = 150, longest = 2000) => new Promise(done => {
       let timer
+      // A page that says it is busy is still fetching or drawing what comes next, however quiet it is meanwhile.
+      const busy = () => !!document.querySelector("html[aria-busy=true], body[aria-busy=true], form[aria-busy=true]")
       const finish = () => { observer.disconnect(); clearTimeout(timer); clearTimeout(cap); done(true) }
-      const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(finish, quiet) })
+      const quieted = () => { if (!busy()) finish() }
+      const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(quieted, quiet) })
       observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
-      timer = setTimeout(finish, quiet)
-      const cap = setTimeout(finish, longest)
+      timer = setTimeout(quieted, quiet)
+      let cap = setTimeout(() => busy() ? cap = setTimeout(finish, longest) : finish(), longest)
     }),
   }
 })()

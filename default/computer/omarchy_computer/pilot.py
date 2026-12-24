@@ -290,6 +290,8 @@ class Pilot:
     self.toggled = set()  # toggle buttons pressed without saying on or off
     self.messages = []
 
+  _parse = staticmethod(parse)
+
   # What the window holds, as last listed.
 
   def _entries(self) -> dict:
@@ -675,7 +677,7 @@ class Pilot:
         if not line.strip() or line.strip().startswith("```"):
           continue
         line = _unremarked(line)
-        step = parse(line)
+        step = self._parse(line)
         if step is None:
           if ran:
             break

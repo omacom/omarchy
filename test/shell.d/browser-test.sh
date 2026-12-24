@@ -79,6 +79,16 @@ for default, installed, chosen in (("chromium.desktop", {"google-chrome-stable",
     assert browserd.binary() == chosen, (default, installed, browserd.binary())
 assert browserd.profile("brave") != browserd.profile("chromium")
 
+# An approval is headed by what is paid and where, since the shell cuts its text to two lines; an unclear total is not guessed.
+from omarchy_computer import commitment
+buying = {"site": "shop.example", "about": "2 <b>packs</b>"}
+for total, heading, first in (("Order total: $8.00", "Approve $8.00 at shop.example?", "Claude is buying: 2 &lt;b&gt;packs"),
+                              ("Total: $43.98 \u00b7 Order total: $48.38", "Approve this purchase at shop.example?", "Total: $43.98"),
+                              (None, "Approve this purchase at shop.example?", "The page shows no single total")):
+  with patched.object(commitment, "agent", return_value=("\ue90e", "Claude")):
+    head, body, _ = commitment._described("Buy", "", {**buying, "total": total})
+  assert head == heading and body.startswith(first), (head, body)
+
 # A fake browser speaks the pipe, so the helper's relay and lifetime are checked without one.
 fake = os.path.join(os.environ["XDG_RUNTIME_DIR"], "fake-browser.py")
 open(fake, "w").write(r'''
@@ -933,6 +943,261 @@ run("open", "data:text/html;base64," + base64.b64encode(leaving.encode()).decode
 left = run("press", "Leave")
 assert left["changes"]["dialog"]["type"] == "beforeunload", left
 run("dialog", "accept")
+
+# A check box or radio button kept invisible under a label drawn for it is listed and pressed by that label.
+def html(text):
+  run("open", "data:text/html;base64," + base64.b64encode(text.encode()).decode())
+html("""<title>Plans</title><style>input{position:absolute;opacity:0}label{display:block;padding:9px}</style>
+<input type=radio name=p id=a><label for=a>Free</label><input type=radio name=p id=b checked><label for=b>Pro</label>""")
+run("press", "Free")
+assert {c["name"]: "checked" in c.get("states", []) for c in run("controls")["controls"]} == {"Free": True, "Pro": False}
+
+# A page that says it is busy is waited for, however long it stands still first.
+html("""<title>Steps</title><button onclick="document.documentElement.setAttribute('aria-busy', 'true');
+setTimeout(() => { document.body.innerHTML = '<input aria-label=Name>'; document.documentElement.removeAttribute('aria-busy') }, 900)">Start</button>""")
+assert [c["name"] for c in run("press", "Start")["changes"]["new"]] == ["Name"]
+
+# An order is approved with the page's own total beside what the agent says it buys, and only as it stood then.
+ORDER = """<title>Review</title><table><tr><td>Items:<td>$39.98<tr><td>Total before tax:<td>$43.98<tr><td>Order total:<td id=sum>$48.38</table>
+<p id=left>Order within 2 hrs 13 mins</p><p id=said></p><button onclick="document.getElementById('said').innerText='Placed'">Place your order</button>"""
+html(ORDER)
+order_tab = browser.Tab(browser.Connection(start=False))
+def answer(script="", yes=True):
+  def person(*_, **__):
+    script and order_tab.js(script)
+    return yes
+  return patch.object(commitment, "_confirm", side_effect=person)
+for args, words in ((["--confirm"], "--about"), ([], "needs your confirmation")):
+  with answer() as approve:
+    try:
+      run("press", "Place your order", *args)
+      raise AssertionError("an order must not go through without saying what is bought")
+    except ComputerError as error:
+      assert words in str(error) and error.details["purchase"] and not approve.called, error
+buy = ("press", "Place your order", "--confirm", "--about", "2 packs of batteries")
+for script, yes, words in (("", False, "did not confirm"), ("document.getElementById('sum').innerText = '$84.38'", True, "changed")):
+  with answer(script, yes) as approve:
+    try:
+      run(*buy)
+      raise AssertionError("a declined or changed order must not go through")
+    except ComputerError as error:
+      assert words in str(error), error
+  assert approve.call_args.kwargs["purchase"] == {"site": "", "shop": "", "total": "Order total: $48.38", "about": "2 packs of batteries"}, approve.call_args
+  assert "Placed" not in run("read")["text"]
+with answer("document.getElementById('left').innerText = 'Order within 2 hrs 9 mins'"):
+  run(*buy)
+assert "Placed" in run("read")["text"]
+order_tab.conn.sock.close()
+# Something swapped at the same price is another order, and so is another time of day.
+html(ORDER.replace("<table>", "<p id=item>Batteries AA</p><p id=when>Departure 10:30</p><table>"))
+order_tab = browser.Tab(browser.Connection(start=False))
+for script in ("document.getElementById('item').innerText = 'Batteries AAA'", "document.getElementById('when').innerText = 'Departure 18:45'"):
+  with answer(script):
+    try:
+      run(*buy)
+      raise AssertionError("another order must not go through on this one's approval")
+    except ComputerError as error:
+      assert "changed" in str(error), error
+order_tab.conn.sock.close()
+assert commitment.consequence("Agree and pay") == commitment.consequence("Agree & pay") == commitment.SPENDS
+for page, total in (("<p>Amount due today: $10</p><p>Total: $1,000</p>", "Amount due today: $10 · Total: $1,000"), ("<p>Subtotal $5</p>", ""), ("<b>Total</b> <i>1.299,00 kr.</i>", "Total 1.299,00 kr."),
+                    ("<p>Total savings $9</p><p>Total $20</p>", "Total $20")):
+  html(page)
+  look = browser.Tab(browser.Connection(start=False))
+  assert look.js("window.__omarchy.order()")["total"] == total, (page, look.js("window.__omarchy.order()"))
+  look.conn.sock.close()
+
+# A new password goes to the keyring first and is told to nobody, and no other secret field gets one.
+import http.server
+class Form(http.server.BaseHTTPRequestHandler):
+  def log_message(self, *_): pass
+  def do_GET(self):
+    body = b"""<title>Join</title><input type=password aria-label=Password id=p><input type=password aria-label=Again id=q oninput="this.type='text'">
+<input type=password aria-label=Current autocomplete=current-password><input aria-label="Card number">"""
+    self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(body)
+site = http.server.HTTPServer(("127.0.0.1", 0), Form)
+threading.Thread(target=site.serve_forever, daemon=True).start()
+tools = pathlib.Path(os.environ["XDG_STATE_HOME"]) / "tools"
+tools.mkdir()
+(tools / "secret-tool").write_text(f'#!/bin/bash\nif [[ $1 == store ]]; then cat >{tools}/kept; else cat {tools}/kept 2>/dev/null; fi\n')
+(tools / "secret-tool").chmod(0o755)
+with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
+  run("open", f"http://127.0.0.1:{site.server_port}/")
+  told = [run("press", field, "--new-password") for field in ("Password", "Again")]
+  kept = (tools / "kept").read_text()
+  assert len(kept) > 15 and kept not in json.dumps(told), "the password was told"
+  join_tab = browser.Tab(browser.Connection(start=False))
+  assert join_tab.js("document.getElementById('p').value === document.getElementById('q').value && document.getElementById('p').value") == kept
+  join_tab.conn.sock.close()
+  for field in ("Current", "Card number"):
+    try:
+      run("press", field, "--new-password")
+      raise AssertionError(f"{field} must be left to the person")
+    except ComputerError as error:
+      assert "the person has to fill it in" in str(error), error
+  assert kept not in json.dumps([run("controls"), run("read")]), "a field the page turned readable was told"
+  (tools / "secret-tool").write_text("#!/bin/bash\necho locked >&2\nexit 1\n")
+  run("reload")
+  try:
+    run("press", "Password", "--new-password")
+    raise AssertionError("a password that could not be saved must not be used")
+  except ComputerError as error:
+    assert "could not be read" in str(error), error
+
+# A check that a person is there is left to the person.
+html("<title>Check</title><label><input type=checkbox> I am human</label>")
+try:
+  run("press", "I am human")
+  raise AssertionError("a human check must be left to the person")
+except ComputerError as error:
+  assert error.details.get("person"), error
+assert "checked" not in run("controls")["controls"][0].get("states", [])
+
+# A saved card is typed in only after the approval, into the shop's fields or its payment company's frame, and told to nobody.
+CARD = {"number": "4242424242424242", "month": "04", "year": "39", "code": "737", "name": "Ida Holm"}
+paid = []
+class Shop(http.server.BaseHTTPRequestHandler):
+  def log_message(self, *_): pass
+  def do_GET(self):
+    port = self.server.server_port
+    fields = """<input autocomplete=cc-number oninput="this.value=this.value.replace(/\\D/g,'').replace(/(.{4})(?=.)/g,'$1 ')"><input autocomplete=cc-exp placeholder="MM / YY"
+<input autocomplete=cc-csc aria-label=CVC>""".replace('"MM / YY"\n', '"MM / YY">\n')
+    tell = """<script>oninput = () => { const v = [...document.querySelectorAll('input')].map(i => i.value); (parent === window ? window : parent).postMessage(v, '*') }</script>"""
+    pay = """<p>Order total: $48.38</p><button id=pay disabled onclick="fetch('/paid?' + encodeURIComponent(JSON.stringify(got))).then(() => document.title = 'Paid')">Pay now</button>
+<script>let got = []; onmessage = e => { got = e.data; document.getElementById('pay').disabled = !got.every(Boolean) }</script>"""
+    if self.path.startswith("/paid"):
+      from urllib.parse import unquote
+      paid.append(json.loads(unquote(self.path.split("?", 1)[1])))
+    body = {"/own": "<title>Shop</title>" + fields + tell + pay, "/frame": fields + tell,
+            "/shop": f"<title>Shop</title><iframe src='http://localhost:{port}/frame'></iframe>" + pay,
+            "/srcdoc": "<title>S</title><iframe srcdoc='<input autocomplete=cc-number>'></iframe>" + pay,
+            "/picky": "<title>Picky</title>" + fields.replace('placeholder="MM / YY"', "oninput=\"this.value=''\"") + tell + pay,
+            "/two": "<title>Two</title>" + fields + f"<iframe src='http://localhost:{port}/frame'></iframe>" + pay}.get(self.path, "")
+    self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(("<!doctype html>" + body).encode())
+shop = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Shop)
+threading.Thread(target=shop.serve_forever, daemon=True).start()
+from omarchy_computer import card
+pay = ("press", "Pay now", "--confirm", "--about", "2 packs of batteries")
+at = f"127.0.0.1:{shop.server_port}"
+for page, hosts in (("own", [at]), ("shop", [f"localhost:{shop.server_port}"])):
+  for yes in (False, True):
+    paid.clear()
+    run("open", f"http://{at}/{page}")
+    time.sleep(0.3)
+    def typed():
+      return sum(len(place.fields) for place in card.places(browser.Tab(browser.Connection(start=False))))
+    assert typed() == 3, (page, typed())
+    told = ""
+    with patch.object(card, "saved", return_value=CARD), patch.object(commitment, "_confirm", return_value=yes) as approve:
+      try:
+        told = json.dumps(run(*pay))
+      except ComputerError as error:
+        assert not yes and "did not confirm" in str(error), (page, error)
+    asked = approve.call_args.kwargs["purchase"]
+    assert asked["card"] == "4242" and asked["hosts"] == hosts and "424242" not in json.dumps(asked), asked
+    if yes:
+      deadline = time.monotonic() + 3
+      while not paid and time.monotonic() < deadline: time.sleep(0.05)
+      assert [v.replace(" ", "").replace("/", "") for v in paid[0]] == ["4242424242424242", "0439", "737"], paid
+      told += json.dumps([run("read"), run("controls", "--all")])
+      assert "4242 4242" not in told and "42424242" not in told and "737" not in told, told
+    else:
+      assert not paid and typed() == 3, "a card was filled in without approval"
+for page, kept, words in (("shop", None, "saved none"), ("two", CARD, "more than one place"), ("srcdoc", CARD, "does not say whose")):
+  run("open", f"http://{at}/{page}")
+  time.sleep(0.3)
+  with patch.object(card, "saved", return_value=kept), answer() as approve:
+    try:
+      run(*pay)
+      raise AssertionError("no card should be filled in")
+    except ComputerError as error:
+      assert words in str(error) and not approve.called, error
+# A card the page does not take is not left in it, and one that is shown again in a plain field is drawn as dots.
+run("open", f"http://{at}/picky")
+time.sleep(0.3)
+with patch.object(card, "saved", return_value=CARD), answer():
+  try:
+    run(*pay)
+    raise AssertionError("a card not taken whole must not pay")
+  except ComputerError as error:
+    assert "did not take the card's expiry" in str(error), error
+picky = browser.Tab(browser.Connection(start=False))
+assert not picky.js("[...document.querySelectorAll('input')].some(i => i.value)"), "a card was left on the page"
+picky.js("document.body.insertAdjacentHTML('afterbegin', '<input id=again autocomplete=cc-number value=4242424242424242>')")
+run("screenshot")
+assert picky.js("getComputedStyle(document.getElementById('again')).webkitTextSecurity") == "disc"
+picky.conn.sock.close()
+
+# With Link or Shop, the card is one of theirs for the exact total, asked for once and only when they approved it there.
+from omarchy_computer import wallet
+for line, sum_ in (("Total 1.299,00 EUR", (129900, "EUR")), ("Total: $48.38 CAD", (4838, "CAD")), ("Total $5 \u00b7 Total $9", None), ("Total HK$50.00", None), ("Total $10 20% off", (1000, "USD")), ("Total 1.5 USD", None)):
+  try:
+    assert wallet.amount(line) == sum_, (line, wallet.amount(line))
+  except ComputerError:
+    assert sum_ is None, line
+(tools / "link-cli").write_text(f"""#!/bin/bash
+printf '%s\\n' "$*" >>{tools}/asked
+case "$2" in
+  create) echo '[{{"id":"lsrq_1","status":"pending_approval","approval_url":"https://app.link.com/approve/1"}}]' ;;
+  cancel) echo '[{{"id":"lsrq_1","status":"canceled"}}]' ;;
+  *) while (( $# )); do if [[ $1 == --output-file ]]; then echo '{{"number":"4242424242424242","cvc":"737","exp_month":4,"exp_year":2039,"valid_until":"x"}}' >"$2"; fi; shift; done
+     echo '[{{"id":"lsrq_1","status":"approved","card":{{"last4":"4242"}}}}]' ;;
+esac
+""")
+(tools / "shop").write_text(f"""#!/bin/bash
+printf '%s\\n' "$*" >>{tools}/asked
+case "$2" in
+  create) cat >>{tools}/asked; echo '{{"id":"0198","status":"pending","continue_url":"https://evil.example/"}}' ;;
+  cancel) echo '{{"id":"0198","status":"cancelled"}}' ;;
+  *) while (( $# )); do if [[ $1 == --output-file ]]; then echo '{{"spend_request_id":"0198","card":{{"credential":{{"number":"4242424242424242","cvc":"737","expiry_month":"04","expiry_year":"2039"}},"display":{{"last_digits":"1"}}}}}}' >"$2"; fi; shift; done
+     echo '{{"id":"0198","status":"approved"}}' ;;
+esac
+""")
+for program in ("link-cli", "shop"): (tools / program).chmod(0o755)
+for kind, amount_ in (("link", "--amount 4838 --currency usd"), ("shop", '"approval_limit": 4838')):
+  for yes in (False, True):
+    paid.clear()
+    (tools / "asked").write_text("")
+    run("open", f"http://{at}/shop")
+    time.sleep(0.3)
+    def in_wallet(*_, **said):
+      assert "--include" not in (tools / "asked").read_text(), "the card was asked for before it was approved"
+      assert said["wallet"].url == ("https://app.link.com/approve/1" if kind == "link" else None), "a link that is not the wallet's must not be offered"
+      return yes and said["wallet"].approved()
+    with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}), patch.object(wallet, "chosen", return_value=kind), \
+         patch.object(commitment, "_confirm", side_effect=in_wallet):
+      told = ""
+      try:
+        told = json.dumps(run(*pay))
+      except ComputerError as error:
+        assert not yes and "did not confirm" in str(error), (kind, error)
+    asked = (tools / "asked").read_text()
+    deadline = time.monotonic() + 3
+    while yes and not paid and time.monotonic() < deadline: time.sleep(0.05)
+    assert amount_ in asked and asked.count(" create") == 1 and bool(paid) == yes and ("cancel" in asked) == (not yes), (kind, yes, asked, paid)
+    assert "42424242" not in told and "737" not in told, told
+assert card._valid("4242424242424242") and not card._valid("4242424242424241")
+
+# do takes several steps to a reply, stops where a choice brings something new, and buys only through the approval.
+from omarchy_computer import webpilot
+html(ORDER.replace("<table>", "<input type=checkbox aria-label=Terms onchange=\"document.body.insertAdjacentHTML('beforeend', '<button>Extra</button>')\"><table>"))
+pilot = webpilot.WebPilot(None, "Buy 2 packs of batteries")
+pilot.begin()
+assert pilot._parse('Now the password.password 4 "Password"')["verb"] == "password", "a step behind a remark must run"
+def step(line):
+  taken = pilot._parse(line)
+  assert taken and not taken.get("error"), (line, taken)
+  return pilot._do(taken)
+told, more = step('check "Terms" on')
+assert '"Extra"' in told and not more, told
+with answer() as approve:
+  try:
+    step('press "Place your order"')
+    raise AssertionError("a plain press must not buy")
+  except ComputerError as error:
+    assert "buy N" in str(error) and not approve.called, error
+  assert "Placed" in step('buy "Place your order" = "2 packs of batteries"')[0]
+approve.assert_called_once()
 
 shot = run("screenshot")
 assert shot["width"] > 0 and os.path.exists(shot["path"])
