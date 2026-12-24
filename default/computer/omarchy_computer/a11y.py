@@ -73,10 +73,24 @@ def _acting(first: float = Settling.FIRST, focus: bool = False) -> None:
 
 
 def _within(node, frame) -> bool:
+  """Whether a node is in this window and in no part of it that holds a secret."""
   for _ in range(64):
     if node is None or node == frame:
       return node is not None
+    if _secret(node, _safe(node.get_role_name) or ""):
+      return False
     node = _safe(node.get_parent)
+  return False
+
+
+def _in_secret(node) -> bool:
+  """Whether a field is one of a secret's parts, such as a box for one digit of a code."""
+  for _ in range(4):
+    node = _safe(node.get_parent)
+    if node is None or (role := _safe(node.get_role_name) or "") not in ("panel", "filler", "grouping", "section", "form"):
+      return False
+    if _secret(node, role):
+      return True
   return False
 
 
@@ -538,6 +552,8 @@ def _list(target: Target, limit: int, find: str | None = None, role: str | None 
     element = _describe(target, node, node_role, boxes=False)
     if not element["name"] and "value" not in element:
       continue
+    if isinstance(element.get("value"), str) and element["value"] and _in_secret(node):
+      element["value"] = ""
     # The nearest enclosing label that says something the name does not: a cell repeating its button's
     # name is skipped for the row around it.
     labels = ((t.split(":", 1)[0], t.split(":", 1)[1].replace("\ufffc", "").strip()) for t in reversed(trail))

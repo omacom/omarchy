@@ -174,6 +174,9 @@ assert a11y._secret(Node("Anything"), "password text")
 class Tree:
   def __init__(self, role, name="", *children, text=None, states=()):
     self.role, self.name, self.children, self.text, self.states = role, name, list(children), text, states
+    self.parent = None
+    for child in children: child.parent = self
+  def get_parent(self): return self.parent
   def get_role_name(self): return self.role
   def get_name(self): return self.name
   def get_description(self): return ""
@@ -616,6 +619,13 @@ assert a11y._from_ref(4, only="0xf")[1] is form.children[0]
 hypr.windows = real_windows
 own.unlink()
 a11y._atspi, a11y.Target, hypr.find = real_atspi, real_target, real_find
+
+# A box for one digit of a code shows none of it, though only the group around it says what it is.
+code = Tree("frame", "Sign in", Tree("panel", "Verification code", Tree("entry", "Digit 1", text="7", states=(St.EDITABLE,))),
+            Tree("panel", "Address", Tree("entry", "City", text="Oslo", states=(St.EDITABLE,))))
+code_atspi, a11y._atspi = a11y._atspi, FakeAtspi
+assert [e["value"] for _, _, e in a11y._list(fake_target(code), 10, boxes=False)] == ["", "Oslo"]
+a11y._atspi = code_atspi
 
 # Enter in a field asks when a Send button stands right beside it, however shallow the window's tree.
 chat = Tree("frame", "Chat", Tree("panel", "", Tree("entry", "Message", text="hi", states=(St.FOCUSED, St.EDITABLE)), Tree("push button", "Send")))
