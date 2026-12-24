@@ -21,6 +21,8 @@ QtObject {
   property bool barHidden: false
   property bool sessionLocked: false
   property int barSize: 0
+  property var barMargins: ({ top: 0, right: 0, bottom: 0, left: 0 })
+  property bool pillsOn: false
   property bool transparent: false
   property bool foregroundAnimationEnabled: true
   property bool traySectionDragActive: false
