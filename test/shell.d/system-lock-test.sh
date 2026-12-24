@@ -121,7 +121,10 @@ chmod +x "$mock_bin/omarchy-shell"
 PATH="$mock_bin:$PATH" CALL_LOG="$slow_log" "$ROOT/bin/omarchy-system-lock"
 slow_elapsed_ms=$((10#${EPOCHREALTIME//[!0-9]/} / 1000 - slow_start_ms))
 mapfile -t slow_polls < <(rg '^omarchy-shell lock status$' "$slow_log")
-mapfile -t slow_shutdown < <(rg '^(pkill|timeout) ' "$slow_log")
+# Scope to the screensaver teardown: the 1Password lock runs in a backgrounded
+# subshell whose `timeout … 1password --lock` line can race the assertion and
+# otherwise matches the broad `^(pkill|timeout)` regex.
+mapfile -t slow_shutdown < <(rg '^(pkill|timeout) .*omarchy-screensaver' "$slow_log")
 
 [[ ${#slow_polls[@]} -le 2 ]] ||
   fail "system lock stops polling a stalled shell" "polls: ${#slow_polls[@]}"
