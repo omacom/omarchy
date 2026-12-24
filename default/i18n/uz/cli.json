@@ -23,6 +23,7 @@
   "agents.homeFailed": "Yangi hisob uchun bosh katalogni sozlab boʻlmadi.",
   "agents.installCliFailed": "%1 CLI oʻrnatish yakunlanmadi.",
   "agents.installingCli": "%1 CLI oʻrnatilmoqda…",
+  "agents.installingDesktop": "Ish stoli ilovasi oʻrnatilmoqda…",
   "agents.instructionsBackedUp": "Eski agent koʻrsatmalaringiz zaxira nusxalari sifatida saqlandi",
   "agents.keyRefused": "%1 bu kalitni qabul qilmadi.",
   "agents.keyUnchecked": "Kalitni tekshirish uchun %1 ga ulanib boʻlmadi. Birozdan soʻng qayta urinib koʻring.",

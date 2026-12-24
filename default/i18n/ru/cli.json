@@ -25,6 +25,7 @@
   "agents.homeFailed": "Не удалось подготовить домашний каталог для нового аккаунта.",
   "agents.installCliFailed": "Установка %1 CLI не завершилась.",
   "agents.installingCli": "Установка %1 CLI…",
+  "agents.installingDesktop": "Установка настольного приложения…",
   "agents.instructionsBackedUp": "Ваши старые инструкции агента сохранены как резервные копии",
   "agents.keyRefused": "%1 не принял этот ключ.",
   "agents.keyUnchecked": "Не удалось связаться с %1 для проверки ключа. Попробуйте снова через мгновение.",

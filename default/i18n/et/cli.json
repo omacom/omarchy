@@ -23,6 +23,7 @@
   "agents.homeFailed": "Uuele kontole ei õnnestunud kodu seadistada.",
   "agents.installCliFailed": "%1 CLI paigaldamine ei jõudnud lõpule.",
   "agents.installingCli": "%1 CLI paigaldamine…",
+  "agents.installingDesktop": "Töölauarakenduse paigaldamine…",
   "agents.instructionsBackedUp": "Vanad agendijuhised säilitati varukoopiatena",
   "agents.keyRefused": "%1 ei võtnud seda võtit vastu.",
   "agents.keyUnchecked": "%1-ga ei õnnestunud võtme kontrollimiseks ühendust luua. Proovi hetke pärast uuesti.",
