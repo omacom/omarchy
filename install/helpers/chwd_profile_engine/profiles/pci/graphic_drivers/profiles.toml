@@ -18,9 +18,15 @@
 # - nvidia-580xx-settings (CachyOS-only) is mapped to Arch's nvidia-settings.
 # - The linux-cachyos* kernel module conditional logic is mapped to Omarchy /
 #   Arch kernels: linux-omarchy -> linux-omarchy-nvidia-open or
-#   linux-omarchy-nvidia-580xx, linux -> nvidia-open, linux-lts ->
-#   nvidia-open-lts, and nvidia-open-dkms / nvidia-580xx-dkms for any other
-#   installed kernel (DKMS stays when a kernel has no prebuilt module package).
+#   linux-omarchy-nvidia-580xx, linux-omarchy-eevdf and linux-omarchy-muqss ->
+#   their linux-omarchy-*-nvidia-open / linux-omarchy-*-nvidia-580xx prebuilt
+#   module packages, linux -> nvidia-open, linux-lts -> nvidia-open-lts, and
+#   nvidia-open-dkms / nvidia-580xx-dkms for any other installed kernel (DKMS
+#   stays when a kernel has no prebuilt module package, so reruns never queue a
+#   conflicting DKMS package on an Omarchy prebuilt-module kernel). Installed
+#   prebuilt module packages are also detected with omarchy-pkg-present and
+#   preserved, so rerunning setup never queues a package that conflicts with
+#   the module package the machine already uses.
 # - lspci device probes are replaced by Omarchy's cached-sysfs helpers
 #   omarchy-hw-pci, omarchy-hw-pci-id and omarchy-hw-pci-name.
 # - /var/lib/chwd/ids is replaced by $OMARCHY_PROFILE_IDS_DIR (and `grep -qw`
@@ -39,6 +45,21 @@
 #   (GSP + battery + NVDA0820) rather than enabling it unconditionally; the
 #   Turing NvBoost modprobe drop-in and switcheroo-control stay in the hook.
 # - chwd's lib32-* multilib selection and hook order are preserved.
+# - the qemu profile also matches display class 0380 because QEMU's
+#   virtio-gpu-pci (used by the ARM ISO boot launcher) exposes 0380 rather than
+#   0300; classes 0300 and 0380 are both display controllers.
+# - the Intel profile delegates VAAPI driver selection to Omarchy's existing
+#   cached-sysfs generation table (omarchy-hw-intel-vaapi-driver) instead of
+#   chwd's IDs/first-device list, and guards vulkan-intel behind
+#   omarchy-hw-intel-vulkan-gpu (Gen7+/Ivy Bridge+, including Ponte Vecchio on
+#   xe and excluding pre-Gen7 gma500/i915 hardware). This fixes CherryView/
+#   Braswell (22b0-22b3) to i965 libva-intel-driver, skips unused VAAPI
+#   packages on pre-GM45/Poulsbo/Atom E6xx/Ponte Vecchio, unions both VAAPI
+#   drivers on multi-Intel machines and keeps lib32-vulkan-intel only when
+#   multilib is configured. For iHD it deliberately installs Omarchy's
+#   current media runtime stack (libvpl + vpl-gpu-rt) rather than the
+#   unmaintained intel-media-sdk; intel-media-sdk.ids remains ported as
+#   provenance data but is not used to select packages.
 
 [nvidia-open-dkms]
 desc = 'Open source NVIDIA drivers for Linux (Latest)'
@@ -52,11 +73,23 @@ conditional_packages = """
     modules=""
     unsupported=0
 
+    for pkg in linux-omarchy-nvidia-open linux-omarchy-eevdf-nvidia-open linux-omarchy-muqss-nvidia-open nvidia-open nvidia-open-lts; do
+        if omarchy-pkg-present "$pkg" 2>/dev/null; then
+            modules+=" $pkg"
+        fi
+    done
+    if [ -n "$modules" ]; then
+        echo "$modules"
+        exit 0
+    fi
+
     for pkgbase in "${OMARCHY_KERNEL_MODULES_DIR:-/usr/lib/modules}"/*/pkgbase; do
         [ -f "$pkgbase" ] || continue
         kernel="$(cat "$pkgbase")"
         case "$kernel" in
             linux-omarchy) modules+=" linux-omarchy-nvidia-open" ;;
+            linux-omarchy-eevdf) modules+=" linux-omarchy-eevdf-nvidia-open" ;;
+            linux-omarchy-muqss) modules+=" linux-omarchy-muqss-nvidia-open" ;;
             linux) modules+=" nvidia-open" ;;
             linux-lts) modules+=" nvidia-open-lts" ;;
             *) unsupported=1 ;;
@@ -120,11 +153,23 @@ conditional_packages = """
     modules=""
     unsupported=0
 
+    for pkg in nvidia-580xx-dkms linux-omarchy-nvidia-580xx linux-omarchy-eevdf-nvidia-580xx linux-omarchy-muqss-nvidia-580xx; do
+        if omarchy-pkg-present "$pkg" 2>/dev/null; then
+            modules+=" $pkg"
+        fi
+    done
+    if [ -n "$modules" ]; then
+        echo "$modules"
+        exit 0
+    fi
+
     for pkgbase in "${OMARCHY_KERNEL_MODULES_DIR:-/usr/lib/modules}"/*/pkgbase; do
         [ -f "$pkgbase" ] || continue
         kernel="$(cat "$pkgbase")"
         case "$kernel" in
             linux-omarchy) modules+=" linux-omarchy-nvidia-580xx" ;;
+            linux-omarchy-eevdf) modules+=" linux-omarchy-eevdf-nvidia-580xx" ;;
+            linux-omarchy-muqss) modules+=" linux-omarchy-muqss-nvidia-580xx" ;;
             *) unsupported=1 ;;
         esac
     done
@@ -208,23 +253,27 @@ class_ids = "0300 0302 0380"
 vendor_ids = "8086"
 device_ids = "*"
 priority = 4
-packages = 'mesa lib32-mesa vulkan-intel lib32-vulkan-intel gst-plugin-va linux-firmware-intel'
+packages = 'mesa lib32-mesa gst-plugin-va linux-firmware-intel'
 conditional_packages = """
 if ! omarchy-hw-pci --class 03 10de:*; then
     echo "opencl-mesa lib32-opencl-mesa"
 fi
 
-device_id="$(omarchy-hw-pci-id 8086 03 | head -n1)"
-if [ -n "$device_id" ] && grep -qw "$device_id" "$OMARCHY_PROFILE_IDS_DIR/intel-vaapi.ids" 2>/dev/null; then
-    echo "libva-intel-driver"
-else
-    echo "intel-media-driver"
+if omarchy-hw-intel-vulkan-gpu; then
+    if grep -q '^\\[multilib\\]' "${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}" 2>/dev/null; then
+        echo "vulkan-intel lib32-vulkan-intel"
+    else
+        echo "vulkan-intel"
+    fi
 fi
 
-if [ -n "$device_id" ] && grep -qw "$device_id" "$OMARCHY_PROFILE_IDS_DIR/intel-media-sdk.ids" 2>/dev/null; then
-    echo "intel-media-sdk"
-elif [ -n "$device_id" ] && ! grep -qw "$device_id" "$OMARCHY_PROFILE_IDS_DIR/intel-vaapi.ids" 2>/dev/null; then
-    echo "vpl-gpu-rt"
+if drivers="$(omarchy-hw-intel-vaapi-driver 2>/dev/null)"; then
+    if printf '%s\\n' "$drivers" | grep -qx 'intel-media-driver'; then
+        echo "intel-media-driver libvpl vpl-gpu-rt"
+    fi
+    if printf '%s\\n' "$drivers" | grep -qx 'libva-intel-driver'; then
+        echo "libva-intel-driver"
+    fi
 fi
 """
 post_install = """
@@ -303,7 +352,7 @@ post_remove = """
 [qemu]
 vendor_ids = "1af4 1b36 1013 1234"
 device_ids = "*"
-class_ids = "0300"
+class_ids = "0300 0380"
 desc = 'QEMU/KVM guest drivers'
 priority = 5
 environment_types = "kvm qemu"
