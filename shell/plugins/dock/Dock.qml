@@ -22,6 +22,8 @@ Item {
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
+  // "off", "name" or "title": what hovering an app shows. Off by default.
+  readonly property string tooltips: DockModel.normalizeTooltips(dockConfig.tooltips)
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
@@ -207,6 +209,20 @@ Item {
       if (themed.length > 0) return themed
     }
     return Quickshell.iconPath("application-x-executable", true)
+  }
+
+  function tooltipFor(item) {
+    var entry = entryFor(item)
+    var name = entry ? String(entry.name || "") : ""
+    var title = ""
+    var appId = ""
+    if (item && item.windows && item.windows.length > 0 && item.windows[0].toplevel) {
+      title = String(item.windows[0].toplevel.title || "")
+      appId = String(item.windows[0].toplevel.appId || "")
+    }
+    // A window with no desktop entry still gets a name: its app id, then its title.
+    if (!name) name = appId || title
+    return DockModel.tooltipText(root.tooltips, name, title)
   }
 
   function launch(item) {
