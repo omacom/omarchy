@@ -3218,9 +3218,10 @@ Item {
       root.registerWidgetHost(host)
     }
     Component.onDestruction: {
-      destroying = true
       unplaced.stop()
+      // Before the flag: it deactivates the loaders, which drops activeItem.
       detachReparentedItems(activeItem)
+      destroying = true
       if (pool) pool.removeHost(host)
       root.unregisterWidgetHost(host)
     }
