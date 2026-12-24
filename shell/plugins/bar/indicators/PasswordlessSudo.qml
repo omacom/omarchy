@@ -31,8 +31,8 @@ BarIndicator {
   Component.onCompleted: refresh()
 
   // No polling: each probe is a hardened script plus sudo calls that can log.
-  // omarchy-sudo-passwordless refreshes omarchy.indicators on enable, disable
-  // and expiry instead.
+  // omarchy-sudo-passwordless refreshes omarchy.indicators on enable and
+  // disable instead.
   Connections {
     target: root.indicatorHost
     ignoreUnknownSignals: true
