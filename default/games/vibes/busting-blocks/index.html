@@ -403,6 +403,11 @@
       const wasPressed = (action) => ACTIONS[action].some((key) => (_inStep ? _stepPressed : _pressed).has(key));
       addEventListener('keydown', (event) => {
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (state === 'help') {
+          event.preventDefault();
+          if (!event.repeat) show(_helpFrom);
+          return;
+        }
         // Keep Space for hard drops during play. Otherwise let focused buttons handle activation.
         const hardDrop = state === 'playing' && event.code === 'Space';
         if (event.target instanceof HTMLButtonElement && ACTIONS.action.includes(event.code) && !hardDrop) {
@@ -1181,12 +1186,7 @@
 
         if (wasPressed('music')) toggleAudio(true);
         if (wasPressed('effects')) toggleAudio(false);
-        if (state === 'help') {
-          if (_pressed.size) {
-            show(_helpFrom);
-            _stepPressed.clear();
-          }
-        } else if (wasPressed('help')) {
+        if (wasPressed('help')) {
           _helpFrom = state;
           show('help');
         } else if (
@@ -1204,7 +1204,7 @@
           } else if (wasPressed('leave') && history.length > 1) history.back(); // back to Game Vibes, mid-round
         } else if (wasPressed('pause')) {
           show('paused');
-        } else {
+        } else if (state === 'playing') {
           _accumulator += dt;
           for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
             _inStep = true;
