@@ -117,7 +117,6 @@ Item {
     pendingSessionLock = true
     if (!sessionLockStabilizeTimer.running) logEvent("lock-pending: screen-stabilizing")
     sessionLockStabilizeTimer.restart()
-    if (!pendingSessionLockTimer.running) pendingSessionLockTimer.start()
   }
 
   function requestSessionLock() {
@@ -127,7 +126,6 @@ Item {
     // Lock even with no screen: the compositor secures the session without a
     // surface and one is made when an output arrives, but suspend won't wait.
     pendingSessionLock = false
-    pendingSessionLockTimer.stop()
     sessionLock.locked = true
   }
 
@@ -263,7 +261,6 @@ Item {
     lockRequested = false
     pendingSessionLock = false
     sessionLockStabilizeTimer.stop()
-    pendingSessionLockTimer.stop()
     resetAuthenticationState()
     idleBlankTimer.stop()
     sessionLock.locked = false
@@ -584,7 +581,6 @@ Item {
       if (secure) {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
-        pendingSessionLockTimer.stop()
         root.startFingerprint()
       }
     }
@@ -595,14 +591,12 @@ Item {
       if (locked) {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
-        pendingSessionLockTimer.stop()
       }
 
       if (!locked && root.lockRequested) {
         root.lockRequested = false
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
-        pendingSessionLockTimer.stop()
         root.resetAuthenticationState()
         root.runWake()
       }
@@ -1060,13 +1054,6 @@ Item {
     id: sessionLockStabilizeTimer
     interval: 500
     repeat: false
-    onTriggered: root.requestSessionLock()
-  }
-
-  Timer {
-    id: pendingSessionLockTimer
-    interval: 100
-    repeat: true
     onTriggered: root.requestSessionLock()
   }
 
