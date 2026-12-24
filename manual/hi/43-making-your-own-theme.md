@@ -1,45 +1,69 @@
-# Making your own theme
+# अपनी खुद की थीम बनाना
 
-आप `~/.config/omarchy/themes` में अपनी खुद की थीम जोड़ सकते हैं। बस मौजूदा थीमों में से किसी एक को आधार के रूप में कॉपी करें (`/usr/share/omarchy/themes` में देखें), फिर अपनी खुशी के अनुसार बदलाव करें। जब तक आपकी थीम उस फ़ोल्डर के अंदर है, यह थीम चयन मेनू में शामिल होगी।
+थीम `~/.config/omarchy/themes` में रखा एक फ़ोल्डर होती है। इसका दिल रंगों वाली एक फ़ाइल, `colors.toml`, होती है, जिसे Omarchy हर उस app के लिए matching configs में बदल देता है जिसे वह थीम करता है। जब तक आपकी थीम उस फ़ोल्डर के अंदर है, वह थीम चुनने वाले menu में शामिल रहती है।
 
-मुख्य फ़ाइल जिसे आपको बदलना है वह `colors.toml` है। यह उस रंग सेट को परिभाषित करती है जिसका इस्तेमाल फिर टर्मिनल (Foot/Alacritty/Ghostty/Kitty), btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian और पूरे Omarchy शेल (टॉप बार, मेनू, सूचनाएँ, OSD और लॉक स्क्रीन) के लिए कॉन्फ़िगरेशन बनाने के लिए किया जाता है।
+इसे बनाने के तीन तरीके हैं:
 
-आप रंगों के साथ खेलने और बैकग्राउंड खोजने के लिए एक सुंदर GUI इंटरफ़ेस का इस्तेमाल करके नई थीम बनाने के लिए शामिल Aether एप्लिकेशन का भी इस्तेमाल कर सकते हैं। बस इसे `Super + Alt + Space` पर ऐप ग्रिड से शुरू करें।
+- **किसी agent के साथ।** agents panel में _Make something cool > Theme_ चुनें, app launcher से Theme Studio खोलें, या `omarchy studio theme` चलाएँ, और कोई look, कोई mood, या कोई जगह बताएँ। जब आपका agent उस पर काम करता है, Theme Studio थीम को एक desktop की तरह बनाकर दिखाता है। windows के बिना wallpaper देखने के लिए desktop पर click करें, कोई भी रंग या wallpaper खुद बदलें, और जब वह आपको पसंद आ जाए तो _Apply theme_ दबाएँ।
+- **हाथ से।** किसी मौजूदा थीम को base बनाकर copy करें ( `/usr/share/omarchy/themes` में देखें), फिर अपनी खुशी के हिसाब से उसे बदलते रहें।
+- **Aether के साथ।** शामिल Aether application आपको रंगों के साथ खेलने और backgrounds खोजने के लिए एक खूबसूरत GUI का इस्तेमाल करके नई थीम बनाने देता है। इसे `Super + Alt + Space` पर apps grid से शुरू करें।
 
-### एक इंस्टॉल की गई थीम में क्या हो सकता है
+### `colors.toml` किस-किसको थीम करती है
 
-`~/.config/omarchy/themes` में आप खुद जो थीम लिखते हैं उसमें जो चाहें हो सकता है — यह आपकी मशीन और आपकी फ़ाइल है, और Omarchy यह सब लागू करता है।
+जिस मुख्य फ़ाइल को आपको बदलना है वह `colors.toml` है। यह उस रंग set को define करती है जिसका इस्तेमाल इनके लिए configurations बनाने में होता है:
 
-किसी और के रेपो से `omarchy theme install` से आप जो थीम इंस्टॉल करते हैं वह वह सब कुछ रखती है जो रंग है, और उन मुट्ठी भर फ़ाइलों को खो देती है जो आपकी मशीन पर कोड चलाएँगी: कोई भी `.lua` फ़ाइल, टर्मिनल कॉन्फ़िग (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`), और `vscode.json`। थीम की `hyprland.lua` वह Lua है जो आपका कंपोज़िटर लॉगिन पर चलाता है, एक टर्मिनल कॉन्फ़िग उस प्रोग्राम का नाम देता है जो आपका टर्मिनल शुरू करता है, और `vscode.json` इंस्टॉल करने के लिए एक VSCode एक्सटेंशन का नाम देता है। किसी की थीम इंस्टॉल करने से यह बदलना चाहिए कि आपका डेस्कटॉप कैसा दिखता है, कभी यह नहीं कि वह क्या चलाता है।
+- पूरा Omarchy shell (top bar, menu, notifications, OSD, और lock screen) और Hyprland
+- terminal (Foot/Alacritty/Ghostty/Kitty) और btop
+- Chrome और दूसरे Chromium browsers
+- Neovim, Helix, VSCode, और Obsidian
+- Qt apps, app icons, input method, और screen-share picker
+- keyboard backlight
+- कई AI tools (Claude, Pi, Hermes, T3 Code, Herdr)
 
-बाकी सब कुछ ठीक वैसे ही काम करता है जैसे थीम लेखक ने लिखा था — `btop.theme`, `chromium.theme`, `helix.toml`, `icons.theme`, `shell.toml`, बैकग्राउंड और प्रीव्यू सभी रखे जाते हैं। केवल जो हटाया गया था वह आपकी मशीन पर `colors.toml` से फिर से बनाया जाता है।
+### Light mode
 
-Omarchy दोनों को इस बात से अलग बताता है कि क्या थीम के अंदर उसका अपना git रेपो है, जो वह है जो `omarchy theme install` क्लोन करने पर पीछे छोड़ता है। इसलिए आपने जो थीम लिखी वह आपकी रहती है, और जो आपने इंटरनेट से खींची वह रंग रहती है।
+अगर आप light mode थीम बना रहे हैं, तो अपनी `colors.toml` के सबसे ऊपर `mode = "light"` set करें। फिर वह सभी apps के लिए अपने आप light mode के साथ pair हो जाएगी। (अपनी थीम की root में `light.mode` नाम की एक खाली फ़ाइल डालना भी काम करता है।)
 
-### लाइट मोड
+### Boot और login screens
 
-अगर आप लाइट मोड थीम बना रहे हैं, तो अपने `colors.toml` के शीर्ष पर `mode = "light"` सेट करें। फिर यह सभी ऐप्स के लिए स्वचालित रूप से लाइट मोड के साथ जोड़ी जाएगी। (आपकी थीम के रूट में `light.mode` नामक एक खाली फ़ाइल डालने का पुराना तरीका भी अभी भी काम करता है।)
+boot पर drive का password माँगने वाली screen, और login screen, आपकी थीम के `background` पर उसके `accent` रंग में Omarchy logo बनाती हैं, जिसमें password field उसके `foreground` में होता है और गलत password के लिए `red` होता है। उनके लिए आपको कुछ extra ship करने की ज़रूरत नहीं है, और थीम की `unlock.png` या `preview-unlock.png` इस्तेमाल नहीं होती। Apple Silicon Macs पर, drive password screen थीम चाहे जो भी हो, Omarchy का default look ही बनाए रखती है।
 
-### आइकन रंग
+### उन apps को थीम करना जिन्हें Omarchy cover नहीं करता
 
-अगर आप फ़ाइल मैनेजर आइकनों को अपनी थीम से रंग-मिलान करना चाहते हैं, तो `icons.theme` नामक एक फ़ाइल जोड़ें जिसमें उस आइकन सेट का नाम हो जिसे आप इस्तेमाल करना चाहते हैं। डिफ़ॉल्ट रूप से, विकल्प हैं: `Yaru Yaru-blue Yaru-dark Yaru-magenta Yaru-olive Yaru-prussiangreen Yaru-purple Yaru-red Yaru-sage Yaru-wartybrown Yaru-yellow`।
+अगर आप कोई ऐसा app इस्तेमाल करते हैं जो ऊपर वाली list में नहीं है, तो आप एक template के साथ Omarchy को खुद उसे थीम करना सिखा सकते हैं। `~/.config/omarchy/themed/` में उस config के नाम पर एक फ़ाइल डालें जो वह बनाती है, साथ में `.tpl` extension लगाएँ, और config को `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` से लेकर `{{ color15 }}` तक, और palette के बाकी हिस्सों को placeholders के रूप में लिखें। हर बार जब आप थीम बदलते हैं, फ़ाइल उस थीम के रंगों के साथ फिर से बन जाती है।
 
-### अनलॉक इमेज
+उस फ़ोल्डर में पूरी तरह commented `alacritty.toml.tpl.sample` है जिसे copy करके शुरुआत कर सकते हैं। इसमें हर वह variable listed है जिसका आप इस्तेमाल कर सकते हैं, साथ में उन apps के लिए `_strip` और `_rgb` modifiers भी हैं जो अपने रंगों को `#` के बिना या decimal RGB के रूप में चाहते हैं। आपके templates को Omarchy के अपने templates से ज़्यादा priority मिलती है, इसलिए आप इसका इस्तेमाल किसी built-in app के थीम होने के तरीके को override करने के लिए भी कर सकते हैं।
 
-`unlock.png` और `preview-unlock.png` छवियों के साथ आपूर्ति की गई थीम _Style > Unlock_ के तहत सूचीबद्ध होंगी। आपका `unlock.png` अधिमानतः एक पारदर्शी png होना चाहिए। और आप `omarchy plymouth preview` का इस्तेमाल करके प्रीव्यू इमेज बना सकते हैं।
+### अपनी थीम distribute करना
 
-### उन ऐप्स को थीम करना जिन्हें Omarchy कवर नहीं करता
+अपनी थीम share करने के लिए, उसे GitHub जैसे किसी public git server पर डालें। फिर लोग उस URL के साथ Omarchy menu (`Super + Space`) में _Install > Style > Theme_ का इस्तेमाल करके उसे install कर सकते हैं।
 
-अगर आप किसी ऐसे ऐप का इस्तेमाल करते हैं जो उस सूची में नहीं है, तो आप एक टेम्पलेट के साथ Omarchy को खुद उसे थीम करना सिखा सकते हैं। `~/.config/omarchy/themed/` में एक फ़ाइल डालें जिसका नाम उस कॉन्फ़िग के नाम पर हो जो यह बनाती है और साथ में `.tpl` एक्सटेंशन हो, और कॉन्फ़िग को `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` से `{{ color15 }}` तक, और पैलेट के बाकी हिस्सों को प्लेसहोल्डर के रूप में लिखें। हर बार जब आप थीम बदलते हैं, फ़ाइल उस थीम के रंगों के साथ फिर से बनाई जाती है।
+repo का नाम `omarchy-[themename]-theme` रखें, और installation के बाद थीम theme selection menu में सही तरीके से सिर्फ़ `[themename]` के रूप में दिखाई देगी। वह `[themename]` थीम का directory नाम बन जाता है, इसलिए इसके लिए नियम हैं:
 
-उस फ़ोल्डर में कॉपी करने के लिए एक पूरी तरह कमेंट की गई `alacritty.toml.tpl.sample` है — यह हर उस वेरिएबल को सूचीबद्ध करती है जिसे आप इस्तेमाल कर सकते हैं, साथ ही उन ऐप्स के लिए `_strip` और `_rgb` मॉडिफ़ायर जो अपने रंगों को `#` के बिना या दशमलव RGB के रूप में चाहते हैं। आपके टेम्पलेट Omarchy के अपने टेम्पलेटों पर प्राथमिकता लेते हैं, इसलिए आप इसका इस्तेमाल यह ओवरराइड करने के लिए भी कर सकते हैं कि कोई बिल्ट-इन ऐप कैसे थीम किया जाता है।
+- इसकी शुरुआत एक letter, एक digit, या एक underscore से होनी चाहिए।
+- बाकी हिस्से में letters, digits, `.`, `_`, `+`, और `-` हो सकते हैं।
+- Capitals आपके लिए lowercase कर दिए जाते हैं।
+- इसके अलावा कुछ भी, जैसे space, quote, या non-English character, install के समय refuse कर दिया जाता है।
 
-### अपनी थीम वितरित करना
+इसलिए `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, और `omarchy-c++-theme` सभी ठीक से install हो जाते हैं।
 
-अगर आप अपनी थीम वितरित करना चाहते हैं ताकि अन्य लोग इसका इस्तेमाल कर सकें, तो आपको इसे GitHub जैसे किसी सार्वजनिक git सर्वर पर रखना होगा। फिर लोग उस URL का इस्तेमाल करके Omarchy मेनू में _Install > Style > Theme_ का इस्तेमाल करके इसे इंस्टॉल कर सकते हैं। यह अनुशंसा की जाती है कि आप `omarchy-[themename]-theme` नामकरण परंपरा का पालन करें, क्योंकि इंस्टॉलेशन के बाद थीम थीम चयन मेनू में सही ढंग से सिर्फ़ `[themename]` के रूप में दिखाई देगी।
+आप [the omarchy-site repo](https://github.com/omacom-io/omarchy-site) को एक pull request भेजकर अपनी थीम को [अतिरिक्त themes वाले page](https://omarchy.org/themes/) पर जुड़वा सकते हैं।
 
-वह बचा हुआ `[themename]` थीम का डायरेक्टरी नाम बन जाता है, इसलिए यह ऐसा होना चाहिए जिसे Omarchy सुरक्षित रूप से इधर-उधर दे सके: यह एक अक्षर, एक अंक या एक अंडरस्कोर से शुरू होना चाहिए, और बाकी में अक्षर, अंक, `.`, `_`, `+` और `-` हो सकते हैं। बड़े अक्षर आपके लिए छोटे अक्षरों में बदल दिए जाते हैं, लेकिन बाकी कुछ भी — एक स्पेस, एक कोट, एक गैर-अंग्रेज़ी कैरेक्टर — डायरेक्टरी नाम में बदलने के बजाय इंस्टॉल समय पर अस्वीकार कर दिया जाता है। इसलिए `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, और `omarchy-c++-theme` सभी ठीक से इंस्टॉल होते हैं।
+### एक installed थीम में क्या-क्या हो सकता है
 
-याद रखें कि एक बार जब यह किसी रेपो से इंस्टॉल हो जाती है, तो इसमें शामिल कोई भी `.lua`, टर्मिनल कॉन्फ़िग या `vscode.json` हटा दिया जाता है, इसलिए थीम को उनके इर्द-गिर्द न बनाएँ।
+किसी की थीम install करने से आपका desktop कैसा दिखता है यह बदलना चाहिए, कभी यह नहीं कि वह क्या चलाता है। इसलिए Omarchy दोनों तरह की थीमों के साथ अलग-अलग व्यवहार करता है:
 
-आप [omarchy-site रेपो](https://github.com/omacom-io/omarchy-site) को पुल रिक्वेस्ट भेजकर अपनी थीम को [अतिरिक्त थीम पृष्ठ](https://omarchy.org/themes/) में शामिल करवा सकते हैं।
+- `~/.config/omarchy/themes` में **खुद आपके द्वारा लिखी गई थीम** में जो चाहें वह हो सकता है। यह आपकी machine है और आपकी फ़ाइल है, और Omarchy उसका सब कुछ apply करता है।
+- `omarchy theme install` के साथ **किसी और के repo से install की गई थीम** वह सब कुछ बनाए रखती है जो रंग है, और उन मुट्ठी भर फ़ाइलों को खो देती है जो आपकी machine पर code चलातीं।
+
+installed थीम से क्या हटाया जाता है, और क्यों:
+
+| फ़ाइल | इसे क्यों हटाया जाता है |
+| --- | --- |
+| कोई भी `.lua` फ़ाइल | थीम की `hyprland.lua` वह Lua है जिसे आपका compositor login पर चलाता है |
+| terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | terminal config उस program का नाम बताता है जिसे आपका terminal शुरू करता है |
+| `vscode.json` | यह install करने के लिए एक VSCode extension का नाम बताता है |
+
+बाकी सब कुछ ठीक वैसे ही काम करता रहता है जैसा थीम author ने लिखा था: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, backgrounds और previews सभी बने रहते हैं। सिर्फ़ जो हटाया गया था वही आपकी machine पर `colors.toml` से फिर से बनाया जाता है। इसलिए अगर आप कोई थीम distribute कर रहे हैं, तो उसे उन फ़ाइलों के इर्द-गिर्द न बनाएँ।
+
+Omarchy दोनों तरह की थीमों में फ़र्क इस बात से करता है कि थीम के अंदर उसका अपना git repo है या नहीं, जो `omarchy theme install` clone करने पर पीछे छोड़ देता है।

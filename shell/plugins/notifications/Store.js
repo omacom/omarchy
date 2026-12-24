@@ -31,32 +31,37 @@ function snapshot(n, key, urgencyEnum) {
   // The real source, and the body with the browser's origin anchor lifted off.
   // Detection scans the lifted body so Chrome does not offer to open the site
   // it announced itself with.
-  var id = Markup.identify(raw)
-  var found = Detect.scan(id.summary, id.body)
+  var plainBody = hints["omarchy-plain-body"] === true || hints["omarchy-plain-body"] === 1
+  var id = plainBody ? { source: raw.app, body: raw.body, summary: raw.summary } : Markup.identify(raw)
+  var found = plainBody ? {} : Detect.scan(id.summary, id.body)
   // The hint may arrive as a list, which normalise() would read as no string.
   var argv = Security.parseExecArgv(hints["omarchy-exec-argv"])
+  var actions = Security.parseExecActions(hints["omarchy-actions"])
   return normalise({
     key: key,
     originalId: n.id || 0,
     // A terminal relaying a notification owns a window; its pid says which.
     senderPid: Number(hints["sender-pid"] || 0) || 0,
     execArgv: argv ? JSON.stringify(argv) : "",
+    execActions: actions ? JSON.stringify(actions) : "",
     glyph: hints["omarchy-glyph"],
     transient: hints["transient"] === true || hints["transient"] === 1,
+    // omarchy-notification-send --sticky: news you'd come back for, like an
+    // agent ready, waits like a critical one without its alarm.
+    sticky: hints["omarchy-sticky"] === true || hints["omarchy-sticky"] === 1,
     app: raw.app,
     // Else the desktop-entry hint, which names the app's .desktop file and so,
     // usually, its icon. normalise() drops it when it is a path (Chrome's).
     appIcon: Security.bounded(n.appIcon || named || n.desktopEntry, 256),
     summary: id.summary,
     body: id.body,
+    plainBody: plainBody,
     // What the sender sent, so a replay keeps the source anchor.
     rawBody: raw.body,
     source: id.source,
     code: found.code,
     codes: found.codes,
     link: found.link,
-    meeting: found.meeting,
-    phone: found.phone,
     image: img,
     urgency: typeof n.urgency === "number" ? n.urgency : urgencyEnum.Normal,
     expireTimeout: expire,
@@ -65,10 +70,10 @@ function snapshot(n, key, urgencyEnum) {
 }
 
 // The fields an in-place update (replaces_id) must write through to the row.
-var ROLES = ["originalId", "senderPid", "execArgv", "glyph", "transient", "app", "appIcon", "summary", "body", "rawBody", "bodyRich",
+var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
              "bodyLine", "source", "groupKey", "image", "urgency",
              "expireTimeout", "duration", "ts",
-             "code", "codes", "link", "meeting", "phone"]
+             "code", "codes", "link"]
 
 function applyTo(model, index, row) {
   var current = model.get(index)
@@ -76,6 +81,23 @@ function applyTo(model, index, row) {
     var role = ROLES[i]
     if (current[role] !== row[role]) model.setProperty(index, role, row[role])
   }
+}
+
+// The same message from the same sender under a new id. A web app open in
+// several tabs (HEY, Gmail, Calendar) fires one notification per tab for a
+// single reminder, all in the same moment: that is one card, not a stack of
+// identical ones. The click target counts, as every screenshot toast shares
+// its text but opens a different file. The image does not: Chromium hands each
+// copy its own temporary file. Past the window, the same words are a second
+// message ("ok", an hour later), not a copy.
+var DUPLICATE_ROLES = ["app", "source", "summary", "body", "plainBody", "execArgv", "execActions"]
+var DUPLICATE_WINDOW = 2
+
+function isDuplicate(row, shown) {
+  if (!row || !shown || Math.abs(row.ts - shown.ts) > DUPLICATE_WINDOW) return false
+  for (var i = 0; i < DUPLICATE_ROLES.length; i++)
+    if (row[DUPLICATE_ROLES[i]] !== shown[DUPLICATE_ROLES[i]]) return false
+  return true
 }
 
 // A restored row has no live sender, and its original timeout has long run
@@ -86,9 +108,9 @@ var RESTORE_GRACE = 20000
 // from the first row it sees and silently drops keys that row lacked, so every
 // row goes through normalise() and carries every field.
 var SHAPE = {
-  key: "", originalId: 0, senderPid: 0, execArgv: "", glyph: "", transient: false, app: "", appIcon: "", summary: "", body: "",
+  key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, app: "", appIcon: "", summary: "", body: "", plainBody: false,
   bodyRich: "", bodyLine: "", rawBody: "", source: "", groupKey: "", image: "",
-  code: "", codes: "", link: "", meeting: false, phone: "",
+  code: "", codes: "", link: "",
   urgency: 1, expireTimeout: 0, duration: 0, ts: 0,
   restored: false
 }
@@ -106,18 +128,24 @@ function normalise(row) {
   out.source = out.source.slice(0, Security.MAX_SOURCE)
   out.appIcon = /^[a-zA-Z0-9_.-]{1,256}$/.test(out.appIcon) ? out.appIcon : ""
   out.link = Security.safeHttpUrl(out.link)
-  out.phone = out.phone.slice(0, Security.MAX_PHONE)
   out.glyph = Security.safeGlyph(out.glyph)
   var argv = Security.parseExecArgv(out.execArgv)
   out.execArgv = argv ? JSON.stringify(argv) : ""
+  var actions = Security.parseExecActions(out.execActions)
+  out.execActions = actions ? JSON.stringify(actions) : ""
   out.codes = out.codes.split(" ").slice(0, Security.MAX_CODES).join(" ")
   // qsimage is in-process pixels; anything else must be a local path the
   // policy accepts, kept in its one canonical spelling.
   out.image = QSIMAGE.test(out.image) ? out.image : Security.localImagePath(out.image)
   // Derived fields are recomputed, never trusted: a stored row from an older
   // build picks up today's rendering and grouping rules.
-  out.bodyRich = Markup.render(out.body)
-  out.bodyLine = Markup.oneLine(out.body)
+  if (out.plainBody) {
+    out.bodyRich = Markup.escapeAll(out.body).replace(/\r?\n/g, "<br/>")
+    out.bodyLine = out.body.replace(/\s+/g, " ").trim()
+  } else {
+    out.bodyRich = Markup.render(out.body)
+    out.bodyLine = Markup.oneLine(out.body)
+  }
   out.groupKey = Markup.regroup(out)
   return out
 }
@@ -125,15 +153,13 @@ function normalise(row) {
 function restored(entry) {
   if (!entry || !entry.key) return null
   var row = normalise(entry)
-  // persistable() drops link/meeting/phone so a stored entry cannot
+  // persistable() drops the link so a stored entry cannot
   // assert capabilities. Recompute them from the text and re-validate. Codes
   // are not recomputed: a redacted entry has nothing left to find.
-  var found = Detect.scan(row.summary, row.body)
-  row.link = found.link
-  row.meeting = found.meeting
-  row.phone = found.phone
+  row.link = row.plainBody ? "" : Detect.scan(row.summary, row.body).link
   row = normalise(row)
-  row.duration = row.urgency === 2 ? 0 : RESTORE_GRACE
+  // A critical card, or a sticky one, still waits for whoever comes back.
+  row.duration = row.urgency === 2 || row.sticky ? 0 : RESTORE_GRACE
   row.restored = true
   return row
 }
@@ -149,24 +175,23 @@ function restored(entry) {
 var KEY = /^[A-Za-z0-9_-]{1,120}$/
 var LIVE_LIMIT = 100
 var HISTORY_LIMIT = 100
-var RETENTION_HOURS = [0, 1, 24, 168]
-// A live row is what a restored card draws; a history row is a one-line
-// preview in the panel, so its text is cut much shorter.
+var RETENTION_HOURS = 24
+// A live row is what a restored card draws; a history row only needs to
+// come back as a short card, so its text is cut much shorter.
 var LIVE_ROW_CHARS = 16384
 var HISTORY_ROW_CHARS = 4096
 // The closing reasons that mean "this never reached the screen".
-var HELD_REASONS = ["snoozed", "silenced"]
 
 // What a stored row keeps. Derived text is recomputed on restore; codes,
-// links, phones and images never persist, so a stored row cannot assert a
+// links and images never persist, so a stored row cannot assert a
 // capability.
-var STORED = ["key", "originalId", "senderPid", "execArgv", "glyph", "app", "appIcon", "summary", "body",
-              "rawBody", "source", "groupKey", "urgency", "expireTimeout", "duration", "ts"]
+var STORED = ["key", "originalId", "senderPid", "execArgv", "execActions", "glyph", "sticky", "app", "appIcon", "summary", "body",
+              "rawBody", "plainBody", "source", "groupKey", "urgency", "expireTimeout", "duration", "ts"]
 
 function storedSize(row) { return JSON.stringify(row).length }
 
 // Long text is cut until the row fits: the body first, then the click
-// command, then the summary.
+// command and buttons, then the summary.
 function persistable(row, limit) {
   var clean = sanitiseForPersistence(row), out = {}
   for (var i = 0; i < STORED.length; i++) out[STORED[i]] = clean[STORED[i]]
@@ -176,7 +201,7 @@ function persistable(row, limit) {
     out.body = out.body.slice(0, Math.floor(out.body.length * 3 / 4))
     out.rawBody = out.rawBody.slice(0, Math.floor(out.rawBody.length * 3 / 4))
   }
-  if (storedSize(out) > limit) out.execArgv = ""
+  if (storedSize(out) > limit) { out.execArgv = ""; out.execActions = "" }
   while (storedSize(out) > limit && out.summary)
     out.summary = out.summary.slice(0, Math.floor(out.summary.length * 3 / 4))
   return out
@@ -190,28 +215,33 @@ function closedEntry(row, reason, now) {
   return out
 }
 
-function retentionHours(hours) {
-  return RETENTION_HOURS.indexOf(hours) >= 0 ? hours : 24
-}
-
 // Every entry is somebody's message, so history keeps only the recent past:
 // whichever of the count and the retention hours bites first.
-function retain(entries, hours, now) {
-  var keep = retentionHours(hours), cutoff = now - keep * 3600, out = []
-  for (var i = 0; keep && i < entries.length && out.length < HISTORY_LIMIT; i++)
+function retain(entries, now) {
+  var cutoff = now - RETENTION_HOURS * 3600, out = []
+  for (var i = 0; i < entries.length && out.length < HISTORY_LIMIT; i++)
     if (entries[i].closed_ts > cutoff) out.push(entries[i])
   return out
 }
 
-function addHistory(entries, entry, hours, now) {
-  return retain([entry].concat(entries), hours, now)
-}
-
-function held(entries, limit) {
-  var out = []
-  for (var i = 0; i < entries.length && out.length < limit; i++)
-    if (HELD_REASONS.indexOf(entries[i].closed_reason) >= 0) out.push(entries[i])
-  return out
+// A newer row for the same key replaces any earlier history entry rather than
+// stacking duplicates and evicting older messages, without letting a closing
+// visible card overwrite a newer silenced update recorded under the same key.
+function addHistory(entries, entry, now) {
+  if (!entry || !entry.key) return retain([entry].concat(entries), now)
+  var winner = entry
+  var winnerTs = Number(entry.ts) || 0
+  var rest = []
+  for (var i = 0; i < entries.length; i++) {
+    var item = entries[i]
+    if (item.key === entry.key) {
+      var itemTs = Number(item.ts) || 0
+      if (itemTs > winnerTs) { winner = item; winnerTs = itemTs }
+    } else {
+      rest.push(item)
+    }
+  }
+  return retain([winner].concat(rest), now)
 }
 
 // A newer row for the same key replaces the old one in place; the oldest go
@@ -273,51 +303,19 @@ function parseHistory(text) { return parseStored(text, HISTORY_LIMIT, HISTORY_RO
 
 function serialise(entries) { return JSON.stringify(entries) + "\n" }
 
-// Rows for the panel and for replay: every field a ListModel row has.
-function displayRows(entries) {
-  return entries.map(normalise)
-}
-
-// quiet.json: snoozed sources, Do Not Disturb, when silencing began, and
-// whether codes get through. null when there is nothing usable in it.
+// quiet.json: whether Do Not Disturb is on. null when there is nothing usable
+// in it.
 function parseQuiet(text) {
   var raw = String(text || "")
   if (!raw.trim() || raw.length > 262144) return null
   var read
   try { read = JSON.parse(raw) } catch (e) { return null }
   if (!read || typeof read !== "object" || Array.isArray(read)) return null
-  var snoozes = {}, given = read.snoozes
-  if (given && typeof given === "object" && !Array.isArray(given)) {
-    for (var k in given) {
-      if (k === "__proto__") continue
-      var entry = given[k], until = entry ? Number(entry.until) : NaN
-      if (!entry || typeof entry !== "object" || !isFinite(until)) continue
-      var since = Number(entry.since || 0)
-      snoozes[k] = { until: until, label: Security.bounded(String(entry.label || k), 256),
-                     since: isFinite(since) ? since : 0 }
-    }
-  }
-  var silencedSince = Number(read.silencedSince || 0)
-  return { snoozes: snoozes, dnd: read.dnd === true, silencedSince: isFinite(silencedSince) ? silencedSince : 0,
-           codesBypassQuiet: typeof read.codesBypassQuiet === "boolean" ? read.codesBypassQuiet : null }
+  return { dnd: read.dnd === true }
 }
 
 function serialiseQuiet(state) {
-  return JSON.stringify({ snoozes: state.snoozes, dnd: !!state.dnd, silencedSince: Number(state.silencedSince || 0),
-                          codesBypassQuiet: !!state.codesBypassQuiet }) + "\n"
-}
-
-// The previous engine kept Do Not Disturb in ~/.local/state/omarchy/notifications.json;
-// it holds until quiet.json is first written.
-function legacyDnd(text) {
-  var raw = String(text || "")
-  if (raw.length > 1048576) return false
-  try {
-    var read = JSON.parse(raw)
-    return !!read && typeof read === "object" && read.dnd === true
-  } catch (e) {
-    return false
-  }
+  return JSON.stringify({ dnd: !!state.dnd }) + "\n"
 }
 
 // What a redacted row says, stored in English like any stored value and
