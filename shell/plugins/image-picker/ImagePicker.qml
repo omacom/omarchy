@@ -35,9 +35,8 @@ Item {
   property string doneFile: ""
   property string filterText: ""
   property var doneFilesToRelease: []
-  // Themes and backgrounds open from rows the shell already holds, so the
-  // picker shows without waiting on a directory scan; each open refreshes them
-  // behind it.
+  // Backgrounds open from rows the shell already holds, so the picker shows
+  // without waiting on a directory scan; each open refreshes them behind it.
   property string themeRows: ""
   property bool themeMode: false
   // A caller's generic picker over theme previews, opened with --theme-delete.
@@ -260,7 +259,16 @@ Item {
       return
     }
 
-    if (!path || !selectionFile) {
+    if (!path) {
+      cancel()
+      return
+    }
+
+    writeSelection(path)
+  }
+
+  function writeSelection(selection) {
+    if (!selection || !selectionFile) {
       cancel()
       return
     }
@@ -272,8 +280,51 @@ Item {
     selectionFile = ""
     doneFile = ""
 
-    applyProc.command = ["bash", "-c", "printf '%s\\n' " + Util.shellQuote(path) + " > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
+    applyProc.command = ["bash", "-c", "printf '%s\\n' " + Util.shellQuote(selection) + " > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
     applyProc.running = true
+  }
+
+  function openLegacyThemeSelector(nextSelectionFile, nextDoneFile, nextRows, nextSelectedImage) {
+    if (legacyThemeSelectorProc.running) {
+      if (nextDoneFile !== doneFile) finishDoneFile(nextDoneFile)
+      return
+    }
+
+    closeSelector("")
+    selectionFile = nextSelectionFile
+    doneFile = nextDoneFile
+    requestActive = !!doneFile
+    legacyThemeSelectorProc.themeImages = ImagePickerModel.loadRows(nextRows)
+    if (legacyThemeSelectorProc.themeImages.length === 0) {
+      cancel()
+      return
+    }
+    var command = [root.omarchyPath + "/bin/omarchy-theme-switcher", "--select-only"]
+    for (var i = 0; i < legacyThemeSelectorProc.themeImages.length; i++) {
+      command.push("--only", ImagePickerModel.nameForPath(legacyThemeSelectorProc.themeImages[i].filePath))
+      if (nextSelectedImage && legacyThemeSelectorProc.themeImages[i].filePath === nextSelectedImage)
+        command.push("--selected", ImagePickerModel.nameForPath(nextSelectedImage))
+    }
+    legacyThemeSelectorProc.command = command
+    legacyThemeSelectorProc.requestSerial = requestSerial
+    legacyThemeSelectorProc.selectedTheme = ""
+    legacyThemeSelectorProc.running = true
+  }
+
+  function finishLegacyThemeSelection(exitCode, serial, selectedTheme) {
+    if (serial !== requestSerial) return
+
+    var themeName = String(selectedTheme || "").replace(/\r?\n$/, "")
+    if (exitCode === 0 && themeName) {
+      var images = legacyThemeSelectorProc.themeImages
+      for (var i = 0; i < images.length; i++) {
+        if (ImagePickerModel.nameForPath(images[i].filePath) === themeName) {
+          writeSelection(images[i].filePath)
+          return
+        }
+      }
+    }
+    cancel()
   }
 
   function cancel() {
@@ -750,8 +801,11 @@ Item {
     if (payload) {
       try { args = JSON.parse(payload) || {} } catch (e) { args = {} }
     }
-    if (args.source === "themes") {
-      openThemes()
+    if (args.source === "themes" || args.themeDelete === true || args.themeDelete === "true") {
+      var legacySelectionFile = String(args.selectionFile || "")
+      var legacyDoneFile = String(args.doneFile || "")
+      if (legacyDoneFile) openLegacyThemeSelector(legacySelectionFile, legacyDoneFile, String(args.imageRows || ""), String(args.selectedImage || ""))
+      else Util.execArgv(["omarchy-theme-switcher"])
       return
     }
     if (args.source === "backgrounds") {
@@ -766,11 +820,6 @@ Item {
     var labels = args.showLabels === true || args.showLabels === "true"
     var filter = args.filterable === true || args.filterable === "true"
     openSelector(dirs, rows, sel, selFile, doneF, labels, filter)
-    if (args.themeDelete === true || args.themeDelete === "true") {
-      themeDeleteMode = true
-      refreshExtraThemes()
-      refreshStockThemes()
-    }
   }
 
   function close() {
@@ -808,6 +857,20 @@ Item {
     onExited: {
       if (root.applySerial === root.requestSerial)
         root.opened = false
+    }
+  }
+
+  Process {
+    id: legacyThemeSelectorProc
+    property int requestSerial: 0
+    property string selectedTheme: ""
+    property var themeImages: []
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: legacyThemeSelectorProc.selectedTheme = String(text || "")
+    }
+    onExited: function(exitCode) {
+      root.finishLegacyThemeSelection(exitCode, requestSerial, selectedTheme)
     }
   }
 

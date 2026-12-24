@@ -699,11 +699,32 @@ function summonAction(action) {
 }
 
 
+// A four-field option can carry a stable return value that is never displayed.
+function dmenuOption(option) {
+  var parts = String(option || "").split("\t")
+  if (parts.length === 1) {
+    return { glyph: "", label: parts[0] || "", detail: "", value: parts[0] || "" }
+  }
+
+  var glyph = parts.shift()
+  var label = parts.shift() || ""
+  var detail = ""
+  var value
+  var hiddenValuePrefix = "omarchy-value:"
+  var hiddenValue = parts[parts.length - 1] || ""
+  if (parts.length > 1 && hiddenValue.indexOf(hiddenValuePrefix) === 0) {
+    detail = parts.slice(0, -1).join("\t")
+    value = hiddenValue.slice(hiddenValuePrefix.length)
+  } else {
+    detail = parts.join("\t")
+    value = [label].concat(parts).join("\t")
+  }
+  return { glyph: glyph, label: label, detail: detail, value: value }
+}
+
 // Multi-select requests return stable values, without icons, in option order.
 function dmenuValue(option) {
-  var parts = String(option || "").split("\t")
-  if (parts.length > 1) parts.shift()
-  return parts.join("\t")
+  return dmenuOption(option).value
 }
 
 function dmenuSelections(options, selected, preserveOrder) {
@@ -815,6 +836,7 @@ if (typeof module !== "undefined") {
     descriptionTextMatches: descriptionTextMatches,
     matchesQuery: matchesQuery,
     searchScore: searchScore,
+    dmenuOption: dmenuOption,
     dmenuValue: dmenuValue,
     dmenuSelections: dmenuSelections,
     toggleDmenuSelection: toggleDmenuSelection,

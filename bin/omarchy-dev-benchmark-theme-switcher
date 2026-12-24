@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# omarchy:summary=Measure theme switcher cache and selector prep times
-# omarchy:args=[--repeat=<count>] [--keep-cache]
+# omarchy:summary=Measure theme switcher row generation time
+# omarchy:args=[--repeat=<count>]
 # omarchy:examples=omarchy dev benchmark theme switcher | omarchy dev benchmark theme-switcher --repeat=10
 # omarchy:aliases=omarchy dev benchmark theme-switcher
 
@@ -10,21 +10,16 @@ set -euo pipefail
 OMARCHY_BIN_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 OMARCHY_ROOT=$(cd -- "$OMARCHY_BIN_DIR/.." && pwd)
 REPEAT=5
-KEEP_CACHE=false
 
 show_help() {
   cat <<'EOF'
 Usage:
-  omarchy dev benchmark theme switcher [--repeat=<count>] [--keep-cache]
+  omarchy dev benchmark theme switcher [--repeat=<count>]
 
-Measure the non-interactive parts of the theme switcher:
-- theme preview index build (omarchy-theme-switcher before UI handoff)
-- lazy selector row prep used by the interactive theme switcher
-- full thumbnail cache warmup cost (omarchy-menu-images --cache-only)
+Measure name-only theme row generation without opening the menu or reading previews.
 
 Options:
-  --repeat=<count>  Number of warm runs to measure for each case (default: 5)
-  --keep-cache      Keep the temporary benchmark cache and print its path
+  --repeat=<count>  Number of warm runs to measure (default: 5)
 EOF
 }
 
@@ -75,9 +70,6 @@ while (( $# > 0 )); do
   --repeat=*)
     REPEAT="${1#*=}"
     ;;
-  --keep-cache)
-    KEEP_CACHE=true
-    ;;
   --help | -h)
     show_help
     exit 0
@@ -97,26 +89,7 @@ if [[ ! $REPEAT =~ ^[0-9]+$ ]] || (( REPEAT < 1 )); then
 fi
 
 benchmark_cache=$(mktemp -d)
-thumbnail_cache=$(mktemp -d)
-stub_bin=$(mktemp -d)
-
-cleanup() {
-  rm -rf "$stub_bin"
-
-  if [[ $KEEP_CACHE == "true" ]]; then
-    printf 'Benchmark cache: %s\n' "$benchmark_cache"
-    printf 'Thumbnail cache: %s\n' "$thumbnail_cache"
-  else
-    rm -rf "$benchmark_cache" "$thumbnail_cache"
-  fi
-}
-trap cleanup EXIT
-
-cat >"$stub_bin/omarchy-menu-images" <<'EOF'
-#!/bin/bash
-exit 0
-EOF
-chmod +x "$stub_bin/omarchy-menu-images"
+trap 'rm -rf "$benchmark_cache"' EXIT
 
 omarchy_path_env=()
 if [[ -d $OMARCHY_ROOT/themes ]]; then
@@ -127,38 +100,14 @@ benchmark_env=(
   env
   "${omarchy_path_env[@]}"
   "XDG_CACHE_HOME=$benchmark_cache"
-  "PATH=$stub_bin:$OMARCHY_BIN_DIR:$PATH"
+  "PATH=$OMARCHY_BIN_DIR:$PATH"
 )
 
-thumbnail_env=(
-  env
-  "${omarchy_path_env[@]}"
-  "XDG_CACHE_HOME=$thumbnail_cache"
-  "PATH=$stub_bin:$OMARCHY_BIN_DIR:$PATH"
-)
-
-preview_dir="$benchmark_cache/omarchy/theme-selector/previews"
-thumbnail_preview_dir="$thumbnail_cache/omarchy/theme-selector/previews"
-
-build_theme_index() {
-  "${benchmark_env[@]}" "$OMARCHY_BIN_DIR/omarchy-theme-switcher"
+build_theme_rows() {
+  "${benchmark_env[@]}" "$OMARCHY_BIN_DIR/omarchy-theme-switcher" --print-rows
 }
 
-prepare_selector_lazy() {
-  "${benchmark_env[@]}" "$OMARCHY_BIN_DIR/omarchy-menu-images" --prepare-only --lazy-thumbnails --show-labels --filterable "$preview_dir"
-}
-
-prepare_image_cache() {
-  "${thumbnail_env[@]}" "$OMARCHY_BIN_DIR/omarchy-menu-images" --cache-only "$thumbnail_preview_dir"
-}
-
-printf 'Theme switcher benchmark (%d warm runs each)\n\n' "$REPEAT"
-printf '%-34s %s ms\n' "theme index cold" "$(format_ms "$(measure_once build_theme_index)")"
-run_case "theme index warm" build_theme_index
-printf '%-34s %s ms\n' "selector prep cold (lazy)" "$(format_ms "$(measure_once prepare_selector_lazy)")"
-run_case "selector prep warm (lazy)" prepare_selector_lazy
-"${thumbnail_env[@]}" "$OMARCHY_BIN_DIR/omarchy-theme-switcher" >/dev/null
-printf '%-34s %s ms\n' "thumbnail cache cold" "$(format_ms "$(measure_once prepare_image_cache)")"
-run_case "thumbnail cache warm" prepare_image_cache
-
-printf '\nTheme previews: %d\n' "$(find -L "$preview_dir" -maxdepth 1 -type f 2>/dev/null | wc -l)"
+printf 'Theme row generation benchmark (%d warm runs)\n\n' "$REPEAT"
+printf '%-34s %s ms\n' "theme rows cold" "$(format_ms "$(measure_once build_theme_rows)")"
+run_case "theme rows warm" build_theme_rows
+printf '\nTheme rows: %d\n' "$("${benchmark_env[@]}" "$OMARCHY_BIN_DIR/omarchy-theme-switcher" --print-rows | wc -l)"
