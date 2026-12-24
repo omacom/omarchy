@@ -31,6 +31,12 @@ exit 0
 SH
 done
 
+cat >"$mock_bin/omarchy-setup-cursor-clipboard" <<'SH'
+#!/bin/bash
+printf 'cursor-setup:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
+exit "${OMARCHY_TEST_CURSOR_SETUP_STATUS:-0}"
+SH
+
 cat >"$mock_bin/setsid" <<'SH'
 #!/bin/bash
 printf 'launch:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
@@ -103,6 +109,19 @@ grep -Fxq 'pkg:alpha beta' "$OMARCHY_TEST_LOG" ||
 wait_for_launch 'launch:omarchy-launch-app -- gtk-launch Disk Usage' ||
   fail "generic installer preserves a desktop ID containing spaces"
 pass "generic installer preserves a desktop ID containing spaces"
+
+bash "$ROOT/bin/omarchy-install-and-launch" "Grok Build" "cursor-bin" "cursor"
+presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")
+for setup_status in 0 1; do
+  : >"$OMARCHY_TEST_LOG"
+  OMARCHY_TEST_CURSOR_SETUP_STATUS=$setup_status bash -c "$presentation_command"
+  wait_for_launch 'launch:omarchy-launch-app -- gtk-launch cursor' ||
+    fail "Cursor opens even if clipboard setup fails"
+  expected=$(printf 'pkg:cursor-bin\ncursor-setup:\nlaunch:omarchy-launch-app -- gtk-launch cursor')
+  [[ $(<"$OMARCHY_TEST_LOG") == "$expected" ]] ||
+    fail "Cursor clipboard setup runs after package installation and before launch"
+done
+pass "Cursor install attempts clipboard setup before launch"
 
 : >"$OMARCHY_TEST_LOG"
 if OMARCHY_TEST_PKG_STATUS=1 bash -c "$presentation_command"; then

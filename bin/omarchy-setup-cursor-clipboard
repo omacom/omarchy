@@ -1,0 +1,127 @@
+#!/bin/bash
+
+# omarchy:summary=Configure or disable Omarchy's Cursor clipboard shortcuts
+# omarchy:args=[--disable]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+if (( $# > 1 )) || [[ -n ${1-} && $1 != "--disable" ]]; then
+  echo 'Usage: omarchy-setup-cursor-clipboard [--disable]' >&2
+  exit 2
+fi
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+enabled="$state_dir/cursor-clipboard"
+mkdir -p "$state_dir"
+exec 9>"$state_dir/cursor-clipboard.lock"
+flock 9
+
+if [[ ${1-} == "--disable" ]]; then
+  rm -f -- "$enabled"
+  exit 0
+fi
+
+cursor_user_dir="${XDG_CONFIG_HOME:-$HOME/.config}/Cursor/User"
+if [[ -d $cursor_user_dir/profiles ]]; then
+  echo "Cursor clipboard setup skipped because a custom Profile directory exists"
+  exit 0
+fi
+
+if [[ -f $enabled ]]; then
+  exit 0
+fi
+
+python3 - "$cursor_user_dir/keybindings.json" "$OMARCHY_PATH/default/cursor/clipboard-keybindings.json" "$enabled" <<'PY'
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+
+# Tokenize strings before comments so URLs and escaped quotes remain intact.
+TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|//[^\r\n]*|/\*[\s\S]*?\*/|[\[\]{},:]|[^\s"/*\[\]{},:]+|\S')
+
+
+def parse_jsonc(source):
+    tokens = [token for token in TOKEN.finditer(source) if not token[0].startswith(("//", "/*"))]
+    trailing_commas = {
+        index
+        for index in range(1, len(tokens) - 1)
+        if tokens[index][0] == ","
+        and tokens[index + 1][0] in ("]", "}")
+        and tokens[index - 1][0] not in ("[", "{", ",", ":")
+    }
+    bindings = json.loads(" ".join(token[0] for index, token in enumerate(tokens) if index not in trailing_commas))
+    if not isinstance(bindings, list) or any(not isinstance(binding, dict) for binding in bindings):
+        raise ValueError("expected a JSONC array of keybinding objects")
+    return bindings, tokens[-1].start(), len(tokens) - 2 in trailing_commas
+
+
+def add_bindings(path, rules):
+    # Follow dotfile symlinks while keeping the link in place.
+    path = path.resolve()
+    exists = path.exists()
+    original = path.read_bytes().decode("utf-8") if exists else "[\n]\n"
+    bindings, close, trailing_comma = parse_jsonc(original)
+    desired = {rule["key"]: rule for rule in rules}
+    present = set()
+    for binding in bindings:
+        key = binding.get("key")
+        if not isinstance(key, str):
+            continue
+        chords = re.split(r"\s+", re.sub(r"\s*\+\s*", "+", key.strip().lower()))
+        # A multi-key shortcut that starts with either key can also intercept it.
+        chord = chords[0]
+        if chord not in desired:
+            continue
+        expected = desired[chord]
+        if len(chords) != 1 or binding != expected:
+            print(f"Cursor clipboard setup skipped because {chord} is already assigned", file=sys.stderr)
+            return False
+        present.add(chord)
+
+    missing = [rule for rule in rules if rule["key"] not in present]
+    if not missing:
+        return True
+
+    newline = "\r\n" if "\r\n" in original else "\n"
+    separator = "," if bindings and not trailing_comma else ""
+    entries = ("," + newline + "  ").join(json.dumps(rule) for rule in missing)
+    updated = original[:close] + separator + newline + "  " + entries + newline + original[close:]
+    parse_jsonc(updated)
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(prefix=".keybindings.", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "wb") as temporary:
+            temporary.write(updated.encode("utf-8"))
+
+        if exists:
+            os.chmod(temporary_name, path.stat().st_mode & 0o777)
+            backup = path.with_name(path.name + ".omarchy-backup")
+            suffix = 1
+            while os.path.lexists(backup):
+                backup = path.with_name(f"{path.name}.omarchy-backup.{suffix}")
+                suffix += 1
+            shutil.copy2(path, backup)
+
+        os.replace(temporary_name, path)
+    finally:
+        Path(temporary_name).unlink(missing_ok=True)
+
+    print("Configured Cursor integrated terminal clipboard shortcuts")
+    return True
+
+
+keybindings, rules_path, enabled = map(Path, sys.argv[1:])
+rules = json.loads(rules_path.read_text())
+try:
+    if add_bindings(keybindings, rules):
+        enabled.touch()
+except (OSError, RuntimeError, ValueError) as error:
+    print(f"Cursor clipboard setup skipped: {error}", file=sys.stderr)
+PY

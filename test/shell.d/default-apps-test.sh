@@ -200,6 +200,13 @@ terminal_cases=(
   'kitty kitty.desktop'
 )
 
+cat >"$mock_bin/omarchy-setup-cursor-clipboard" <<'SH'
+#!/bin/bash
+printf 'cursor-clipboard\n' >>"$OMARCHY_TEST_INSTALL_LOG"
+exit "${OMARCHY_TEST_CURSOR_SETUP_STATUS:-0}"
+SH
+chmod +x "$mock_bin/omarchy-setup-cursor-clipboard"
+
 editor_cases=(
   'plain plain pkg:plain'
   'code code editor:vscode'
@@ -341,10 +348,31 @@ for entry in "${editor_cases[@]}"; do
   rm -f "$installed_dir/$command"
   : >"$install_log"
   omarchy-default-editor --install "$selection"
-  [[ $(<"$install_log") == "$installer" ]] || fail "$selection uses its editor installer"
+  if [[ $selection == "cursor" ]]; then
+    installer+=$'\ncursor-clipboard'
+  fi
+  [[ $(<"$install_log") == "$installer" ]] || fail "$selection uses its editor installer and setup"
   [[ $(omarchy-default-editor) == "$command" ]] || fail "$selection becomes the default editor after installation"
 done
 pass "editor defaults install every missing editor before selection"
+
+rm -f "$installed_dir/cursor"
+: >"$install_log"
+if OMARCHY_TEST_INSTALL_FAIL=true omarchy-default-editor --install cursor; then
+  fail "failed Cursor install must return an error"
+fi
+[[ $(<"$install_log") == "pkg:cursor-bin" ]] || fail "failed Cursor install skips clipboard setup"
+[[ $(omarchy-default-editor) == "nvim" ]] || fail "failed Cursor install preserves the default editor"
+
+: >"$install_log"
+OMARCHY_TEST_CURSOR_SETUP_STATUS=1 omarchy-default-editor --install cursor
+[[ $(<"$install_log") == $'pkg:cursor-bin\ncursor-clipboard' ]] || fail "Cursor setup follows installation"
+[[ $(omarchy-default-editor) == "cursor" ]] || fail "clipboard setup failure does not prevent selecting Cursor"
+
+: >"$install_log"
+omarchy-default-editor cursor
+[[ ! -s $install_log ]] || fail "selecting an installed Cursor does not rerun clipboard setup"
+pass "Cursor defaults set up clipboard shortcuts only after a successful installation"
 
 previous_editor=$(omarchy-default-editor)
 rm -f "$installed_dir/helix"
