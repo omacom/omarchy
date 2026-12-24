@@ -405,6 +405,11 @@ function descriptionTextMatches(query, text) {
   return true
 }
 
+// "fonts" finds Font. The other way round needs nothing: "icon" starts Icons.
+function singular(term) {
+  return term.length > 3 && /[^s]s$/.test(term) ? term.slice(0, -1) : term
+}
+
 function searchTerms(query) {
   return String(query || "").toLowerCase().trim().split(/\s+/).filter(function(term) { return term !== "" })
 }
@@ -444,6 +449,7 @@ function matchesQuery(items, entry, query, visible, activeMenu) {
     // A title like Dockplacering names the row, but typing just Dock names
     // its parent, even when the translation joins the two words.
     var term = terms[i]
+    if (nameText.indexOf(term) < 0) term = singular(term)
     if (nameText.indexOf(term) >= 0 || termInSearchWords(term, descriptionText)
         || (title.indexOf(term) >= 0 && !termPrefixesWord(term, pathFor(items, entry.parent)))) {
       ownTerms += 1
@@ -473,18 +479,27 @@ function pathScore(items, entry, query) {
   var label = entry.label.toLowerCase()
   var labelWords = label.split(/\s+/)
   var pathTerms = 0
+  var wholePath = true
   var inLabel = true
 
   for (var i = 0; i < terms.length; i++) {
     if (labelWords.indexOf(terms[i]) >= 0) continue
-    if (termPrefixesWord(terms[i], ancestorText)) pathTerms += 1
-    else if (!termPrefixesWord(terms[i], label)) inLabel = false
+    if (termPrefixesWord(terms[i], ancestorText)) {
+      pathTerms += 1
+      // "app" only starts Appearance, so "install app" is not Theme > Install.
+      if (!termInSearchWords(terms[i], ancestorText)) wholePath = false
+    } else if (!termPrefixesWord(terms[i], label)) inLabel = false
   }
 
   if (pathTerms === 0) return -1
   if (!inLabel) return 50
-  if (labelWords.every(function(word) { return terms.indexOf(word) >= 0 })) return 5
-  return terms.some(function(term) { return termPrefixesWord(term, label) }) ? 20 : 50
+  if (wholePath && labelWords.every(function(word) { return terms.indexOf(word) >= 0 })) return 5
+  if (!wholePath) return 50
+  return terms.some(function(term) { return termPrefixesWord(term, label) || hasSearchName(entry, term) }) ? 20 : 50
+}
+
+function hasSearchName(entry, name) {
+  return (entry.aliases || []).concat(entry.searchTerms || []).some(function(alias) { return searchableToken(alias).toLowerCase() === name })
 }
 
 function searchScore(items, entry, query) {
@@ -496,25 +511,39 @@ function searchScore(items, entry, query) {
   var byPath = pathScore(items, entry, query)
   var score = 80
 
-  if (label === needle) score = 0
+  // The submenus a person thinks of as places: Appearance, and Appearance > Theme.
+  var isPlace = entry.kind === "menu" && depthFor(items, entry.id) <= 1
+
+  if (label === needle || needle === label + "s" || ((isPlace || entry.kind === "app") && label === needle + "s")) score = 0
+  // "settings" is Setup, by a name as good as its label, not Print Settings.
+  else if (isPlace && entry.parent === "root" && hasSearchName(entry, needle)) score = 0
   // An installed app whose name contains the query as a whole word ("zen"
-  // for Zen Browser) beats exact-labeled menu entries like Install > Zen.
-  else if (entry.kind === "app" && label.split(/\s+/).indexOf(needle) >= 0) score = 0
+  // for Zen Browser) beats exact-labeled menu entries like Install > Zen, but
+  // not an app called just that, nor a submenu near the top (below): "theme" is
+  // Appearance > Theme before Theme Studio.
+  else if (entry.kind === "app" && label.split(/\s+/).indexOf(needle) >= 0) score = 3
   else if (byPath === 5) score = byPath
-  else if (label.indexOf(needle) === 0) score = 10
+  // Half-typed, an app with more words to its name gives way the same.
+  else if (label.indexOf(needle) === 0) score = entry.kind === "app" && label.indexOf(" ") >= 0 ? 13 : 10
   // "chro" in "Google Chrome" is a word prefix, not a label prefix, so it
   // would otherwise score as a contains-match and lose to Setup > Chrome.
   // Just under a label prefix, so "vi" still puts Vim above Document Viewer.
   else if (entry.kind === "app" && termPrefixesWord(needle, label)) score = 12
   else if (byPath === 20) score = byPath
-  else if (label.indexOf(needle) >= 0) score = 30
-  else if (nameText.indexOf(needle) >= 0 || title.indexOf(needle) >= 0) score = 40
+  else if (label.indexOf(needle) >= 0 && (needle.indexOf(" ") >= 0 || termPrefixesWord(needle, label))) score = 30
+  // An alias typed in full is a name for the entry, not a passing mention.
+  else if (entry.kind !== "app" && hasSearchName(entry, needle)) score = 30
+  // An app's keywords are a weaker hint than the words the menu gives its rows.
+  else if (termPrefixesWord(needle, nameText) || termPrefixesWord(needle, title)) score = entry.kind === "app" ? 46 : 40
   else if (byPath === 50) score = byPath
+  // Inside a word: the "date" in Update.
+  else if (nameText.indexOf(needle) >= 0 || title.indexOf(needle) >= 0) score = 55
   else if (descriptionTextMatches(needle, descriptionText)) score = 60
 
   // App rows sort after all menu items, so they lose the tiebreak below to an
   // equal match. Outrank those, but stay inside the tier so better ones win.
   if (entry.kind === "app") score -= 5
+  else if (isPlace && score <= 10) score -= 3
 
   // An important entry wins ties with equal matches, never a better match.
   if (entry.important) score -= 1

@@ -212,7 +212,10 @@ const ranked = menu.mergeAppRows(rankBase.items, rankBase.itemOrder, [
   { id: 'apps.zen', parent: 'apps', kind: 'app', label: 'Zen Browser', description: '', aliases: [] },
   { id: 'apps.chrome', parent: 'apps', kind: 'app', label: 'Google Chrome', description: '', aliases: [] },
   { id: 'apps.evince', parent: 'apps', kind: 'app', label: 'Document Viewer', description: '', aliases: [] },
-  { id: 'apps.vim', parent: 'apps', kind: 'app', label: 'Vim', description: '', aliases: [] }
+  { id: 'apps.vim', parent: 'apps', kind: 'app', label: 'Vim', description: '', aliases: [] },
+  { id: 'apps.studio', parent: 'apps', kind: 'app', label: 'Theme Studio', description: '', aliases: [] },
+  { id: 'apps.palettes', parent: 'apps', kind: 'app', label: 'Palettes', description: '', aliases: ['theme'] },
+  { id: 'apps.browser', parent: 'apps', kind: 'app', label: 'Browser', description: '', aliases: [] }
 ])
 const rankScore = (id, query) => menu.searchScore(ranked.items, ranked.items[id], query)
 assert(
@@ -253,6 +256,33 @@ assert(
   rankScore('apps.vim', 'vi') < menu.searchScore(ranked.items, { ...ranked.items['apps.evince'], important: true }, 'vi'),
   'menu keeps a better match above an important one'
 )
+
+assertDeepEqual(
+  ['apps.palettes', 'appearance.theme.choose', 'apps.studio', 'appearance.theme'].sort((a, b) => rankScore(a, 'theme') - rankScore(b, 'theme')),
+  ['appearance.theme', 'apps.studio', 'appearance.theme.choose', 'apps.palettes'],
+  'menu ranks a top submenu above an app that only contains its name, and a full alias above an app keyword'
+)
+assert(
+  rankScore('apps.browser', 'browser') < rankScore('install.browser', 'browser'),
+  'menu ranks an app of exactly that name above a submenu'
+)
+for (const query of ['th', 'them'])
+  assert(rankScore('appearance.theme', query) < rankScore('apps.studio', query), `menu keeps the submenu first while "${query}" is being typed`)
+const topResult = query => ranked.itemOrder
+  .filter(id => menu.matchesQuery(ranked.items, ranked.items[id], query, true, 'root'))
+  .sort((a, b) => rankScore(a, query) - rankScore(b, query))[0]
+const everyday = {
+  fonts: 'appearance.font',
+  cursor: 'appearance.cursors',
+  settings: 'setup',
+  date: 'update.time',
+  record: 'trigger.capture.screenrecord',
+  'install app': 'install.webapp',
+  'lock screen': 'system.lock',
+  'color picker': 'trigger.capture.color',
+  'do not disturb': 'trigger.toggle.notifications-off'
+}
+assertDeepEqual(Object.fromEntries(Object.keys(everyday).map(query => [query, topResult(query)])), everyday, 'menu search answers everyday words with the row meant')
 
 // Search by path: the submenus above a row are part of its name.
 const pathResults = (query, active = 'root') => ranked.itemOrder
