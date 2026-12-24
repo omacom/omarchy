@@ -445,12 +445,30 @@ restart_with_test_display() {
     timeout "$deadline" "$ROOT/bin/omarchy-restart-shell"
 }
 
+cover_log="$test_tmp/restart-cover.log"
+restart_lock="$runtime_dir/omarchy-shell-restart.lock"
+: >"$restart_log"
+: >"$restart_state"
+(
+  flock 8
+  status=0
+  restart_with_test_display "$runtime_dir" 1 || status=$?
+  (( status == 124 )) || fail "a second restart waits for the first to finish"
+  [[ ! -s $restart_log ]] || fail "a waiting restart leaves the loading shell alone"
+) 8>"$restart_lock"
+rm "$restart_lock"
+mkdir "$restart_lock"
+status=0
+restart_with_test_display "$runtime_dir" 5 2>/dev/null || status=$?
+(( status == 1 )) && [[ ! -s $restart_log ]] || fail "restart stops before shutdown if the lock cannot be opened"
+rmdir "$restart_lock"
+pass "restart waits for the lock and stops if it cannot open it"
+
 # SSH callers inherit neither a display nor a Hyprland signature.
 sleep 30 &
 restart_pid_one=$!
 printf '%s\n' "$restart_pid_one" >"$restart_state"
 rm -f "$restart_state.locked"
-cover_log="$test_tmp/restart-cover.log"
 : >"$cover_log"
 : >"$restart_log"
 
