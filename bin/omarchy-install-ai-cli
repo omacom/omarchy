@@ -68,6 +68,13 @@ installed() {
 }
 
 if location=$(installed); then
+  if [[ $location == "/usr/bin/$agent" || $location == "/bin/$agent" ]]; then
+    if [[ $mode == "check" ]]; then
+      omarchy-agent-cpu-supported "$agent" 2>/dev/null || exit 1
+    else
+      omarchy-agent-cpu-supported "$agent" || exit 1
+    fi
+  fi
   # The menu offers the package whenever it's missing, so a copy of the user's
   # own explains why nothing happens.
   if [[ $mode == "install" ]] && ! omarchy-pkg-present "$package"; then
@@ -78,6 +85,8 @@ if location=$(installed); then
 elif [[ $mode == "check" ]]; then
   exit 1
 fi
+
+omarchy-agent-cpu-supported "$agent" || exit 1
 
 # Every agent is one of Omarchy's curated apps, so installing it asks for no
 # password at the machine. pkexec's 126, a prompt dismissed where one is shown,

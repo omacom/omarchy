@@ -159,7 +159,7 @@ ShellRoot {
 
       Rectangle {
         anchors.fill: parent
-        color: "#000000"
+        color: Commons.Color.splashBackground
         opacity: root.coverOpacity
 
         // The console's size, which is this monitor's mode wherever setup

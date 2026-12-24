@@ -476,13 +476,8 @@
     "label": "फ़िंगरप्रिंट"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "सुरक्षा कुंजी",
+    "description": "sudo और प्रशासनिक संकेतों के लिए YubiKey या कोई अन्य FIDO2 कुंजी उपयोग करें"
   },
   "setup.security.sudoless-docker": {
     "label": "बिना sudo Docker"
@@ -794,10 +789,7 @@
     "label": "फ़िंगरप्रिंट"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "सुरक्षा कुंजी"
   },
   "remove.security.sudoless-docker": {
     "label": "बिना sudo Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -949,8 +938,7 @@
     "title": "पुनः आरंभ करें"
   },
   "update.hardware": {
-    "label": "हार्डवेयर",
-    "title": "पुनः आरंभ करें"
+    "label": "हार्डवेयर"
   },
   "update.firmware": {
     "label": "फ़र्मवेयर"
@@ -1236,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1254,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1317,19 +1305,19 @@
     "title": "हटाएँ"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1416,7 +1404,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1453,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "डॉक छिपाएँ"
-  },
-  "install.gaming.tools": {
-    "label": "गेमिंग टूल्स",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "गेमिंग टूल्स",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "डॉक"
@@ -1508,5 +1488,158 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "GitHub पर SSH कुंजी प्रकाशित करें",
+    "description": "इस कंप्यूटर की SSH कुंजी बनाएँ और GitHub में जोड़ें"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub पर SSH कुंजी रद्द करें",
+    "description": "इस या खोए हुए कंप्यूटर की SSH कुंजी GitHub से हटाएँ"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub से SSH कुंजियाँ सिंक करें",
+    "description": "GitHub की SSH कुंजियों को यहाँ लॉग इन करने दें, और वहाँ हटाई गई कुंजियाँ हटा दें"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH लॉगिन की अनुमति दें",
+    "description": "अन्य कंप्यूटरों को अधिकृत कुंजी से SSH द्वारा यहाँ लॉग इन करने दें"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH लॉगिन बंद करें",
+    "description": "SSH सर्वर बंद करें और उसका पोर्ट बंद करें"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH को TPM में बदलें",
+    "description": "gcr के SSH एजेंट को इस कंप्यूटर की कुंजी रखने वाले TPM एजेंट से बदलें"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH एजेंट बंद करें",
+    "description": "gcr का SSH एजेंट बंद करें, ताकि SSH आपके अपने एजेंट का उपयोग करे"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice प्रभाव"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "हार्मोनिक रिबन"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "ग्रहण प्रभामंडल"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "डिफ़ॉल्ट आवाज़"
+  },
+  "setup.default.voice.woman": {
+    "label": "महिला"
+  },
+  "setup.default.voice.man": {
+    "label": "पुरुष"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice ब्रेन"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice इंस्टॉल करें"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM ट्यूनिंग",
+    "description": "इंस्टॉल RAM के लिए zram, रीक्लेम और GPU मेमोरी फिर से ट्यून करें"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "चुनें"
+  },
+  "appearance.background.loops": {
+    "label": "लूप",
+    "title": "बैकग्राउंड लूप"
+  },
+  "appearance.background.loops.on": {
+    "label": "चालू"
+  },
+  "appearance.background.loops.off": {
+    "label": "बंद"
+  },
+  "appearance.background.loops.auto": {
+    "label": "ऑटो"
+  },
+  "appearance.background.intros": {
+    "label": "इंट्रो",
+    "title": "बैकग्राउंड इंट्रो"
+  },
+  "appearance.background.intros.on": {
+    "label": "चालू"
+  },
+  "appearance.background.intros.off": {
+    "label": "बंद"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "मीडिया"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "मीडिया",
+    "title": "हटाएँ"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "कर्सर"
+  },
+  "install.style.cursors": {
+    "label": "कर्सर"
+  },
+  "remove.cursors": {
+    "label": "कर्सर"
   }
 }

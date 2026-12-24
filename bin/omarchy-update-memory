@@ -1,0 +1,283 @@
+#!/bin/bash
+
+# omarchy:summary=Retune zram, reclaim, memory floors, browser policy, and GPU memory for installed RAM
+# omarchy:requires-sudo=true
+# omarchy:args=[--no-reboot]
+
+set -euo pipefail
+
+no_reboot=0
+while (( $# > 0 )); do
+  case "$1" in
+    --no-reboot)
+      no_reboot=1
+      shift
+      ;;
+    -h | --help)
+      echo "Usage: $(basename "$0") [--no-reboot]"
+      exit 0
+      ;;
+    *)
+      echo "Usage: $(basename "$0") [--no-reboot]" >&2
+      exit 2
+      ;;
+  esac
+done
+
+meminfo=${OMARCHY_MEMINFO:-/proc/meminfo}
+zram_dir=${OMARCHY_ZRAM_DIR:-/etc/systemd/zram-generator.conf.d}
+vendor_zram_dropin=${OMARCHY_VENDOR_ZRAM_DROPIN:-/usr/lib/systemd/zram-generator.conf.d/90-omarchy.conf}
+swaps_path=${OMARCHY_SWAPS_PATH:-/proc/swaps}
+swap_file=${OMARCHY_HIBERNATION_SWAP_FILE:-/swap/swapfile}
+zram_disksize=${OMARCHY_ZRAM_DISKSIZE:-/sys/block/zram0/disksize}
+zram_algo_path=${OMARCHY_ZRAM_ALGO:-/sys/block/zram0/comp_algorithm}
+systemd_sysctl_bin=${OMARCHY_SYSTEMD_SYSCTL:-/usr/lib/systemd/systemd-sysctl}
+gpu_rebuild_marker=${OMARCHY_GPU_REBUILD_MARKER:-/var/lib/omarchy/gpu-memory-rebuild-pending}
+
+low_memory_kib=9437184
+zram_profile_kib=17825792
+watermark_mid_kib=35651584
+watermark_high_kib=71303168
+high_memory_kib=58720256
+
+run_as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+overrides_active_zram() {
+  local LC_ALL=C base=$1 cutoff=$2 strict=$3
+  if (( strict == 1 )); then
+    [[ $base > "$cutoff" ]]
+  else
+    [[ ! $base < "$cutoff" ]]
+  fi
+}
+
+effective_sysctl() {
+  local key=$1
+  "$systemd_sysctl_bin" --cat-config --no-pager 2>/dev/null |
+    awk -v key="$key" '
+      /^[[:space:]]*(#|;|$)/ { next }
+      {
+        pos = index($0, "=")
+        if (pos == 0) next
+        k = substr($0, 1, pos - 1)
+        v = substr($0, pos + 1)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+        sub(/^-/, "", k)
+        gsub(/\//, ".", k)
+        if (k == key) val = v
+      }
+      END { print val }
+    '
+}
+
+total_kib=$(awk '$1 == "MemTotal:" { print $2; exit }' "$meminfo" 2>/dev/null || true)
+if [[ ! $total_kib =~ ^[0-9]+$ ]] || (( total_kib == 0 )); then
+  echo "Could not determine installed RAM from $meminfo" >&2
+  exit 1
+fi
+
+ram_gib=$(awk -v k="$total_kib" 'BEGIN { printf "%.1f", k / 1048576 }')
+echo -e "\e[32mRAM Tuning\e[0m"
+echo "Detected ${ram_gib} GiB RAM"
+echo
+
+needs_reboot=0
+
+# 1. Apply RAM-tiered zram, sysctl, and session.slice MemoryMin overrides.
+run_as_root bash -e "$OMARCHY_PATH/install/hardware/low-memory.sh"
+
+# 2. Apply or clear the >=56 GiB app-graphical.slice memory and swap cap.
+run_as_root "$OMARCHY_PATH/bin/omarchy-apply-high-memory"
+
+# Reload system and user managers so MemoryMin and app-graphical.slice caps apply now.
+run_as_root systemctl daemon-reload
+if systemctl --user show-environment >/dev/null 2>&1; then
+  systemctl --user daemon-reload
+fi
+
+# Apply swappiness and watermark_scale_factor through the full sysctl.d chain.
+# Skip raising swappiness live on >16 GiB while a non-zram disk swapfile is active.
+disk_swap_active=0
+if awk 'NR > 1 && $1 !~ /^\/dev\/zram/ { found = 1; exit } END { exit !found }' "$swaps_path" 2>/dev/null; then
+  disk_swap_active=1
+fi
+
+sysctl_prefixes=(--prefix=vm.watermark_scale_factor)
+if (( total_kib <= zram_profile_kib || disk_swap_active == 0 )); then
+  sysctl_prefixes=(--prefix=vm.swappiness "${sysctl_prefixes[@]}")
+else
+  eff_swappiness=$(effective_sysctl vm.swappiness)
+  cur_swappiness=$(sysctl -n vm.swappiness 2>/dev/null || true)
+  if [[ -n $eff_swappiness && $cur_swappiness != "$eff_swappiness" ]]; then
+    needs_reboot=1
+  fi
+fi
+run_as_root "$systemd_sysctl_bin" "${sysctl_prefixes[@]}"
+
+# Determine the installed vendor zram cap (older omarchy-settings may still ship 8 GiB).
+vendor_zram_cap_gib=16
+if [[ -r $vendor_zram_dropin ]] && grep -Fqx 'zram-size = min(ram / 2, 8192)' "$vendor_zram_dropin"; then
+  vendor_zram_cap_gib=8
+fi
+vendor_zram_cap_bytes=$(( vendor_zram_cap_gib * 1024 * 1024 * 1024 ))
+
+# Check whether live zram0 still needs a reboot to match the configured profile
+# (unless a local admin drop-in sorting after the active Omarchy drop-in overrides [zram0]).
+if (( total_kib <= zram_profile_kib )); then
+  zram_cutoff="95-omarchy-low-memory.conf"
+  zram_cutoff_strict=1
+else
+  zram_cutoff="90-omarchy.conf"
+  zram_cutoff_strict=0
+fi
+
+local_zram_override=0
+override_dropins=()
+shopt -s nullglob
+for dropin in "$zram_dir"/*.conf; do
+  if overrides_active_zram "${dropin##*/}" "$zram_cutoff" "$zram_cutoff_strict"; then
+    override_dropins+=("$dropin")
+  fi
+done
+shopt -u nullglob
+if (( ${#override_dropins[@]} > 0 )) &&
+  awk '
+    /^[[:space:]]*\[/ { in_zram0 = ($0 ~ /^[[:space:]]*\[zram0\][[:space:]]*$/) }
+    in_zram0 && /^[[:space:]]*(zram-size|compression-algorithm|host-memory-limit|mount-point)[[:space:]]*=/ { found = 1; exit }
+    END { exit !found }
+  ' "${override_dropins[@]}" 2>/dev/null; then
+  local_zram_override=1
+fi
+
+if (( local_zram_override == 0 )) && [[ -r $zram_disksize ]]; then
+  live_zram_size=$(<"$zram_disksize")
+  live_zram_algo=$(cat "$zram_algo_path" 2>/dev/null || true)
+  if (( total_kib <= zram_profile_kib )); then
+    target_zram_bytes=$(( total_kib * 1024 ))
+    target_zram_algo="[zstd]"
+  else
+    half_ram_bytes=$(( total_kib * 512 ))
+    target_zram_bytes=$(( half_ram_bytes < vendor_zram_cap_bytes ? half_ram_bytes : vendor_zram_cap_bytes ))
+    target_zram_algo="[lzo-rle]"
+  fi
+  if { [[ $live_zram_size =~ ^[0-9]+$ ]] &&
+    (( live_zram_size + 16777216 < target_zram_bytes || live_zram_size > target_zram_bytes + 16777216 )); } ||
+    [[ -n $live_zram_algo && $live_zram_algo != *"$target_zram_algo"* ]]; then
+    needs_reboot=1
+  fi
+fi
+
+# 3. Refresh Chromium-family low-memory Memory Saver policy across the 9 GiB boundary.
+if [[ -z ${OMARCHY_BROWSER_POLICY_DIRS+x} ]]; then
+  source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
+  low_memory_policy="$OMARCHY_PATH/default/chromium/policies/omarchy-low-memory.json"
+  for dir in "${BROWSER_POLICY_MANAGED_DIRS[@]}"; do
+    browser_policy_dir_hardened "$dir" && browser_policy_parents_hardened "$dir" || continue
+    if browser_policy_low_memory; then
+      as_root install -m 644 -o root -g root -T "$low_memory_policy" "$dir/omarchy-low-memory.json"
+    else
+      as_root rm -f "$dir/omarchy-low-memory.json"
+    fi
+  done
+fi
+
+# 4. Refresh unified GPU memory cap (ttm.pages_limit) on AMD APUs / Intel Xe.
+# Create the rebuild marker before mutating boot parameters so an interruption
+# between writing the setting and rebuilding the boot image is retried next run.
+if [[ $(omarchy-boot-backend 2>/dev/null || echo none) != "none" ]]; then
+  had_pending_gpu_rebuild=0
+  [[ -e $gpu_rebuild_marker ]] && had_pending_gpu_rebuild=1
+  before_gpu=$("$OMARCHY_PATH/bin/omarchy-boot-cmdline" get amd-gpu-memory 2>/dev/null || true)
+  run_as_root install -Dm644 /dev/null "$gpu_rebuild_marker"
+  if (( total_kib <= 16777216 )); then
+    if [[ -n $before_gpu ]]; then
+      run_as_root "$OMARCHY_PATH/bin/omarchy-boot-cmdline" unset amd-gpu-memory
+    fi
+  else
+    run_as_root "$OMARCHY_PATH/bin/omarchy-apply-gpu-memory"
+  fi
+  after_gpu=$("$OMARCHY_PATH/bin/omarchy-boot-cmdline" get amd-gpu-memory 2>/dev/null || true)
+  if [[ $before_gpu != "$after_gpu" ]] || (( had_pending_gpu_rebuild == 1 )); then
+    echo "Rebuilding boot image for updated GPU memory cap..."
+    run_as_root "$OMARCHY_PATH/bin/omarchy-boot-rebuild"
+    run_as_root rm -f "$gpu_rebuild_marker"
+    needs_reboot=1
+  else
+    run_as_root rm -f "$gpu_rebuild_marker"
+  fi
+fi
+
+# Print summary of the active profile for this RAM tier.
+if (( total_kib <= low_memory_kib )); then
+  floor_desc="12.5% of RAM"
+  browser_desc="Memory Saver enabled"
+else
+  floor_desc="1 GiB"
+  browser_desc="user-controlled"
+fi
+
+if (( total_kib <= zram_profile_kib )); then
+  zram_desc="100% RAM (zstd)"
+  swappiness_desc="100"
+  watermark_desc="125"
+else
+  if (( total_kib <= watermark_mid_kib )); then
+    watermark_desc="50"
+  elif (( total_kib <= watermark_high_kib )); then
+    watermark_desc="25"
+  else
+    watermark_desc="10"
+  fi
+  zram_desc="min(RAM/2, ${vendor_zram_cap_gib} GiB) (lzo-rle)"
+  swappiness_desc="60"
+fi
+
+eff_swappiness=$(effective_sysctl vm.swappiness)
+if [[ -n $eff_swappiness && $eff_swappiness != "$swappiness_desc" ]]; then
+  swappiness_desc="$eff_swappiness (override)"
+fi
+eff_watermark=$(effective_sysctl vm.watermark_scale_factor)
+if [[ -n $eff_watermark && $eff_watermark != "$watermark_desc" ]]; then
+  watermark_desc="$eff_watermark (override)"
+fi
+
+echo "Applied RAM tuning:"
+echo "  zram:          $zram_desc"
+echo "  swappiness:    $swappiness_desc"
+echo "  watermark:     $watermark_desc"
+echo "  session floor: $floor_desc"
+echo "  browser saver: $browser_desc"
+if (( total_kib >= high_memory_kib )); then
+  echo "  graphical cap: RAM - 11 GiB (swap cap 8 GiB)"
+else
+  echo "  graphical cap: uncapped"
+fi
+
+# 5. Warn if an existing hibernation swapfile is now smaller than RAM.
+if [[ -f $swap_file ]]; then
+  swapfile_bytes=$(stat -c '%s' "$swap_file" 2>/dev/null || echo 0)
+  if [[ $swapfile_bytes =~ ^[0-9]+$ ]] && (( swapfile_bytes > 0 && swapfile_bytes + 67108864 < total_kib * 1024 )); then
+    swapfile_gib=$(awk -v b="$swapfile_bytes" 'BEGIN { printf "%.1f", b / 1073741824 }')
+    echo
+    echo "Note: hibernation swapfile (${swapfile_gib} GiB) is smaller than RAM (${ram_gib} GiB)."
+    echo "Remove and re-run hibernation setup to resize it for your current RAM."
+  fi
+fi
+
+if (( needs_reboot == 1 )); then
+  omarchy-state set reboot-required 2>/dev/null || true
+  echo
+  echo "Reboot required for updated zram or boot memory settings to take effect."
+  if (( no_reboot == 0 )) && [[ -t 0 && -t 1 ]]; then
+    if gum confirm "Reboot now to apply the updated memory settings?"; then
+      omarchy-system reboot
+    fi
+  fi
+fi

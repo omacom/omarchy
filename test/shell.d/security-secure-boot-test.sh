@@ -5,6 +5,8 @@ set -euo pipefail
 # shellcheck source=test/shell.d/base-test.sh
 source "$(dirname "$0")/base-test.sh"
 
+unset OMARCHY_PRESENTATION
+
 SCRIPT="${ROOT:?}/bin/omarchy-security-secure-boot"
 
 test_dir=$(mktemp -d)
@@ -153,6 +155,11 @@ cat >"$stub_bin/omarchy-provision-next-boot" <<'STUB'
 printf 'omarchy-provision-next-boot %s\n' "$*" >>"${CALL_LOG:?}"
 STUB
 
+cat >"$stub_bin/omarchy-show-logo" <<'STUB'
+#!/bin/bash
+printf 'omarchy-show-logo\n' >>"${CALL_LOG:?}"
+STUB
+
 # omarchy-boot-confirm: still running for as many checks as FAKE_CONFIRM_BUSY
 # holds, after which it has finished the switch. A restart finishes it too
 # when FAKE_RESTART_FINISHES is set.
@@ -283,6 +290,7 @@ if [[ ${1:-} == "-v" ]]; then
   exit 0
 fi
 if [[ ${1:-} == "-n" && ${2:-} == "true" ]]; then
+  [[ ${FAKE_SUDO_CACHED:-0} == "1" ]] && exit 0
   exit 1
 fi
 if [[ ${1:-} == "od" || ( ${1:-} == "test" && ${2:-} == "-s" ) ]]; then
@@ -349,6 +357,13 @@ write_efivar() {
   else
     printf '\x06\x00\x00\x00\x01' >"$dir/$name-8be4df61-93ca-11d2-aa0d-00e098032b8c"
   fi
+}
+
+write_pk() {
+  local root=$1
+  local dir="$root/sys/firmware/efi/efivars"
+  mkdir -p "$dir"
+  printf 'PK' >"$dir/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 }
 
 run_case() {
@@ -469,9 +484,9 @@ grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-res
 root="$test_dir/trial-failed/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 printf 'phase=trial-failed\nnotice_key=trialFailed\n' >"$root/var/lib/omarchy/boot/state"
-out=$(run_case trial-failed FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no)
-grep -q "trial didn't come up" <<<"$out" && grep -q "Step 1 of 3" <<<"$out" ||
-  fail "a failed trial is reported before the switch is offered again" "$out"
+out=$(OMARCHY_PRESENTATION=1 run_case trial-failed FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no)
+grep -q "omarchy-boot-switch revert to clean up" <<<"$out" && grep -q "Step 1 of 3" <<<"$out" ||
+  fail "declining a trial retry keeps its cleanup instructions visible" "$out"
 pass "The setup waits for the finish, reports a failed one and retries it without a reboot"
 
 # 3. Preflight failure surfaces omarchy-boot-secure --check output and exits 1
@@ -516,7 +531,7 @@ pass "User Mode shows vendor UEFI guidance and handles short efivars safely"
 root="$test_dir/win-block/root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
-out=$(run_case win-block FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no)
+out=$(OMARCHY_PRESENTATION=1 run_case win-block FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no)
 grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
   fail "Windows efibootmgr output triggers BitLocker warning without SIGPIPE loss"
 ! grep -q "omarchy-system firmware" "$test_dir/win-block.calls" ||
@@ -547,17 +562,90 @@ grep -qx "omarchy-system reboot" "$test_dir/enable-setup.calls" ||
   fail "post-enroll confirm reboots"
 pass "Setup Mode enables Secure Boot and handles ASUS post-enroll note"
 
+# 6b. Audit Mode (SetupMode absent, no Platform Key) enrolls without sending the user to UEFI Setup Mode
+root="$test_dir/enable-audit/root"
+mkdir -p "$root/sys/firmware/efi/efivars"
+write_efivar "$root" SecureBoot 0
+out=$(run_case enable-audit FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -q "Audit Mode" <<<"$out" ||
+  fail "Audit Mode is recognised without a SetupMode variable"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-audit.calls" ||
+  fail "Audit Mode enrolls keys without entering UEFI Setup Mode"
+grep -qx "omarchy-system reboot" "$test_dir/enable-audit.calls" ||
+  fail "Audit Mode enrollment uses a normal reboot to activate Secure Boot"
+pass "Audit Mode enrolls keys without a SetupMode variable"
+
+# 6c. Audit enrollment requires Secure Boot to be off and no Platform Key
+root="$test_dir/no-audit-with-pk/root"
+write_efivar "$root" SecureBoot 0
+write_pk "$root"
+mkdir -p "$root/var/lib/sbctl/keys/PK" "$root/var/lib/sbctl/keys/KEK"
+: >"$root/var/lib/sbctl/keys/PK/PK.key"
+: >"$root/var/lib/sbctl/keys/KEK/KEK.key"
+out=$(run_case no-audit-with-pk FAKE_CONFIRM_ANSWERS=yes)
+grep -q "Enter UEFI Setup Mode" <<<"$out" ||
+  fail "a PK with local sbctl keys and no SetupMode still requires clearing firmware keys"
+! grep -qx "omarchy-boot-secure enable --yes" "$test_dir/no-audit-with-pk.calls" ||
+  fail "local sbctl keys cannot enable the User Mode path without SetupMode"
+
+root="$test_dir/no-audit-enforcing/root"
+write_efivar "$root" SecureBoot 1
+out=$(run_case no-audit-enforcing FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes)
+grep -q "Enter UEFI Setup Mode" <<<"$out" ||
+  fail "Secure Boot on with no PK or SetupMode cannot enroll even with the CA present"
+! grep -qx "omarchy-boot-secure enable --yes" "$test_dir/no-audit-enforcing.calls" ||
+  fail "Audit enrollment must not run while Secure Boot is on"
+pass "Audit fallback requires Secure Boot off and no Platform Key"
+
+# 6d. Clearing the firmware keys preserves the choice to re-enroll or turn Secure Boot off
+root="$test_dir/reenroll-audit/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'secure_boot=enabled\n' >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+out=$(run_case reenroll-audit FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "Audit Mode" <<<"$out" ||
+  fail "re-enrollment with no PK must report Audit Mode when the CA is already present"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/reenroll-audit.calls" ||
+  fail "choosing re-enrollment with no PK must run enrollment"
+
+run_case reenroll-audit FAKE_CHOOSE="Turn off Secure Boot" FAKE_CHECK_FAIL=1 FAKE_CONFIRM_ANSWERS=yes >/dev/null
+grep -qE "^gum choose .*Re-enroll Secure Boot keys.*Turn off Secure Boot" "$test_dir/reenroll-audit.calls" ||
+  fail "the missing-key menu must offer both recovery options"
+grep -qx "omarchy-boot-secure disable --yes" "$test_dir/reenroll-audit.calls" ||
+  fail "turning off Secure Boot must work with cleared keys and failed enable prerequisites"
+pass "Enabled state with cleared firmware keys offers enrollment and disable"
+
 # 7. Already-enrolled CA (without local sbctl keys) and existing sbctl keys skip UEFI Setup Mode
 root="$test_dir/enable-ca-enrolled/root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
-out=$(run_case enable-ca-enrolled FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,no)
+out=$(run_case enable-ca-enrolled FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,yes)
 grep -q "already enrolled in firmware" <<<"$out" ||
   fail "already-enrolled CA notes firmware trust without asking to clear keys"
 ! grep -q "Enter UEFI Setup Mode" <<<"$out" ||
   fail "already-enrolled CA must not send user through UEFI key reset"
 grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-ca-enrolled.calls" ||
   fail "already-enrolled CA proceeds directly to enable"
+grep -q "Reboot into UEFI settings and set Secure Boot to Enabled" <<<"$out" ||
+  fail "User Mode re-enable with SecureBoot=0 instructs rebooting into UEFI settings"
+grep -qx "omarchy-system firmware" "$test_dir/enable-ca-enrolled.calls" ||
+  fail "User Mode re-enable with SecureBoot=0 reboots into UEFI firmware"
+
+root="$test_dir/enable-ca-enrolled-sbon/root"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+out=$(run_case enable-ca-enrolled-sbon FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -qx "omarchy-system reboot" "$test_dir/enable-ca-enrolled-sbon.calls" ||
+  fail "User Mode enable with SecureBoot=1 already on uses a normal reboot"
+
+root="$test_dir/enable-ca-without-setup-mode/root"
+write_efivar "$root" SecureBoot 0
+write_pk "$root"
+out=$(run_case enable-ca-without-setup-mode FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "already enrolled in firmware" <<<"$out" ||
+  fail "a present PK and enrolled CA can re-enable with SetupMode missing"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-ca-without-setup-mode.calls" ||
+  fail "missing SetupMode does not block re-enabling with keys already enrolled"
 
 for layout in "var/lib/sbctl/keys" "usr/share/secureboot/keys"; do
   slug=${layout//\//-}
@@ -579,6 +667,7 @@ pass "Already-enrolled CA and existing sbctl keys proceed directly to enable"
 root="$test_dir/active/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 1
 write_efivar "$root" SetupMode 0
 out=$(run_case active FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done)
@@ -590,6 +679,7 @@ pass "Active Secure Boot status renders cleanly"
 root="$test_dir/enrolled-off/root"
 mkdir -p "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 echo "ASUSTeK COMPUTER INC." >"$root/sys/class/dmi/id/board_vendor"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
@@ -603,6 +693,7 @@ grep -qx "omarchy-system firmware" "$test_dir/enrolled-off.calls" ||
 root="$test_dir/enrolled-off-win/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
 out=$(run_case enrolled-off-win FAKE_STATUS_MODE=sb-off FAKE_WINDOWS_EFIBOOT=1 FAKE_CHOOSE="Reboot into UEFI settings" FAKE_CONFIRM_ANSWERS=no)
@@ -614,6 +705,7 @@ grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
 root="$test_dir/enrolled-off-unsigned/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
 out=$(run_case enrolled-off-unsigned FAKE_STATUS_MODE=sb-off-unsigned FAKE_CHOOSE=Done)
@@ -627,19 +719,20 @@ mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 1
-out=$(run_case wiped-keys FAKE_STATUS_MODE=wiped FAKE_CHOOSE=Done)
-grep -q "Secure Boot needs attention" <<<"$out" ||
-  fail "wiped keys must show needs attention instead of Keys are enrolled"
-! grep -q "Keys are enrolled" <<<"$out" ||
-  fail "wiped keys must not claim keys are enrolled"
-grep -q "1 of 3 checks passed" <<<"$out" ||
-  fail "wiped keys prints pass count"
-pass "Configured-but-off verifies boot files, guards BitLocker, and rejects wiped/unsigned states"
+out=$(run_case wiped-keys FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_CONFIRM_ANSWERS=yes,no)
+grep -qE "^gum choose .*Re-enroll Secure Boot keys" "$test_dir/wiped-keys.calls" ||
+  fail "configured Setup Mode must offer re-enrollment after clearing keys"
+grep -q "UEFI Setup Mode is active" <<<"$out" ||
+  fail "wiped keys must re-enter Setup Mode enrollment"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/wiped-keys.calls" ||
+  fail "wiped keys must run enrollment again"
+pass "Configured-but-off verifies boot files, guards BitLocker, and re-enrolls wiped keys"
 
 # 10. Attention branch (SecureBoot=1 with failing check) and fatal status error propagation
 root="$test_dir/attention/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 1
 write_efivar "$root" SetupMode 0
 out=$(run_case attention FAKE_STATUS_MODE=attention FAKE_CHOOSE=Done)
@@ -650,6 +743,7 @@ grep -q "2 of 3 checks passed" <<<"$out" || fail "attention state prints pass co
 root="$test_dir/status-err/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 rc=0
 out=$(run_case status-err FAKE_STATUS_MODE=error 2>&1) || rc=$?
 (( rc == 2 )) || fail "status command failure must propagate exit code (got $rc)"
@@ -658,6 +752,7 @@ grep -q "failed to read store" <<<"$out" || fail "status error output is preserv
 root="$test_dir/sudo-err/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 if run_case sudo-err FAKE_SUDO_FAIL=1 >/dev/null 2>&1; then
   fail "sudo -v failure must exit non-zero"
 fi
@@ -667,6 +762,7 @@ pass "Attention diagnostics and fatal status/sudo errors propagate cleanly"
 root="$test_dir/pending-reboot/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 echo "boot-id-1" >"$root/var/lib/omarchy/boot/.secure-boot-pending-reboot"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
@@ -715,6 +811,7 @@ pass "Same-boot pending reboot guides user to reboot"
 root="$test_dir/disable-sbon/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 1
 write_efivar "$root" SetupMode 0
 out=$(run_case disable-sbon FAKE_STATUS_MODE=pass FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes)
@@ -728,6 +825,7 @@ grep -qx "omarchy-system firmware" "$test_dir/disable-sbon.calls" ||
 root="$test_dir/disable-sboff/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
 out=$(run_case disable-sboff FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes FAKE_WINDOWS_EFIBOOT=1)
@@ -741,6 +839,7 @@ pass "Disable respects firmware SecureBoot state"
 root="$test_dir/cancel/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 1
 write_efivar "$root" SetupMode 0
 rc=0
@@ -750,6 +849,7 @@ run_case cancel FAKE_STATUS_MODE=pass FAKE_CHOOSE=__CANCEL__ >/dev/null || rc=$?
 root="$test_dir/choose-err/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 1
 write_efivar "$root" SetupMode 0
 rc=0
@@ -924,6 +1024,7 @@ EOF
 
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
 echo "boot-id-1" >"$root/var/lib/omarchy/boot/.secure-boot-pending-reboot"
+write_pk "$root"
 write_efivar "$root" SetupMode 0
 out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Reboot into UEFI settings")
 grep -q "turn Secure Boot on in UEFI settings" <<<"$out" ||
@@ -932,7 +1033,7 @@ grep -qx "omarchy-system firmware" "$test_dir/arm-matching-installed.calls" ||
   fail "HP OmniBook still goes straight to UEFI when setup is reopened before reboot"
 
 # HP OmniBook returning in SetupMode=1 after its first post-clear wipe offers direct re-enrollment into UEFI
-rm -f "$root/var/lib/omarchy/boot/.secure-boot-pending-reboot"
+rm -f "$root/var/lib/omarchy/boot/.secure-boot-pending-reboot" "$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 write_efivar "$root" SetupMode 1
 out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_STATUS_MODE=wiped FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_CONFIRM_ANSWERS=yes,yes)
 grep -q "Re-enroll keys to finish setup" <<<"$out" ||
@@ -1075,3 +1176,125 @@ grep -q "Secure Boot is active" <<<"$out" || fail "aarch64 active state shows ac
 grep -q "Bootloader and kernel signatures are verified." <<<"$out" || fail "aarch64 active state shows neutral subtitle"
 ! grep -q "Ready for Easy Anti-Cheat and Fortnite." <<<"$out" || fail "aarch64 active state must not claim EAC/Fortnite ready"
 pass "ARM64 pre-switch guards, opt-in signed kernel install, and active subtitle work cleanly"
+
+# 16. Presentation windows close on cancellation and pause for firmware instructions.
+rc=0
+OMARCHY_PRESENTATION=1 run_case active FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done >/dev/null || rc=$?
+(( rc == 130 )) || fail "presentation Done selection exits 130 so window closes without Done! pause" "rc=$rc"
+
+rc=0
+OMARCHY_PRESENTATION=1 run_case limine-declined FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no >/dev/null || rc=$?
+(( rc == 130 )) || fail "presentation declined confirmation exits 130" "rc=$rc"
+
+rc=0
+OMARCHY_PRESENTATION=1 run_case limine FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=yes,no >/dev/null || rc=$?
+(( rc == 0 )) && grep -qx "omarchy-boot-switch --yes" "$test_dir/limine.calls" ||
+  fail "deferring the trial reboot after switching keeps the remaining instructions visible" "rc=$rc"
+
+rc=0
+OMARCHY_PRESENTATION=1 run_case promoted FAKE_CONFIRM_ANSWERS=no >/dev/null || rc=$?
+(( rc == 0 )) || fail "deferring the reboot after the trial keeps the completion instructions visible" "rc=$rc"
+
+rc=0
+out=$(OMARCHY_PRESENTATION=1 run_case disable-sbon FAKE_STATUS_MODE=pass FAKE_CHOOSE="Turn off Secure Boot" FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no) || rc=$?
+(( rc == 0 )) && grep -q "Suspend BitLocker in Windows" <<<"$out" ||
+  fail "declining a firmware reboot while disabling keeps the BitLocker instructions visible" "rc=$rc"
+
+rc=0
+out=$(OMARCHY_PRESENTATION=1 run_case disable-sboff FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Turn off Secure Boot" FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no) || rc=$?
+(( rc == 0 )) && grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
+  fail "declining to disable while Windows is present keeps the BitLocker instructions visible" "rc=$rc"
+
+rc=0
+out=$(OMARCHY_PRESENTATION=1 run_case vendor-asus FAKE_CONFIRM_ANSWERS=no) || rc=$?
+(( rc == 0 )) && grep -q "Clear Secure Boot Keys" <<<"$out" ||
+  fail "declining a firmware reboot during setup keeps the vendor instructions visible" "rc=$rc"
+
+# Confirming an actual action (e.g. completing disable) still exits 0 so the user sees the result
+root="$test_dir/pres-disable-ok/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+rc=0
+OMARCHY_PRESENTATION=1 run_case pres-disable-ok FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes >/dev/null || rc=$?
+(( rc == 0 )) || fail "completing disable in presentation window still exits 0" "rc=$rc"
+grep -qE "^gum choose .*Reboot into UEFI settings.*Turn off Secure Boot" "$test_dir/pres-disable-ok.calls" ||
+  fail "presentation disable must start from the enrolled keys menu"
+
+root="$test_dir/pres-post-enroll-no/root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+rc=0
+OMARCHY_PRESENTATION=1 run_case pres-post-enroll-no FAKE_CONFIRM_ANSWERS=yes,no >/dev/null || rc=$?
+(( rc == 0 )) || fail "declining post-enroll reboot keeps exit 0 so firmware guidance stays visible" "rc=$rc"
+pass "Presentation mode dismisses cancellations and preserves follow-up instructions"
+
+# 17. Presentation windows redraw the logo after interactive sudo and before UEFI disable guidance
+root="$test_dir/redraw-auth/root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+rc=0; OMARCHY_PRESENTATION=1 run_case redraw-auth FAKE_SUDO_CACHED=0 FAKE_CONFIRM_ANSWERS=no >/dev/null || rc=$?; (( rc == 0 || rc == 130 ))
+grep -qx "omarchy-show-logo" "$test_dir/redraw-auth.calls" ||
+  fail "presentation mode redraws logo after interactive sudo prompt" "$(cat "$test_dir/redraw-auth.calls")"
+
+root="$test_dir/redraw-cli/root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+OMARCHY_PRESENTATION="" run_case redraw-cli FAKE_SUDO_CACHED=0 FAKE_CONFIRM_ANSWERS=no >/dev/null
+! grep -qx "omarchy-show-logo" "$test_dir/redraw-cli.calls" ||
+  fail "CLI run must not call omarchy-show-logo and wipe scrollback" "$(cat "$test_dir/redraw-cli.calls")"
+
+root="$test_dir/redraw-disable/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+rc=0; OMARCHY_PRESENTATION=1 run_case redraw-disable FAKE_SUDO_CACHED=1 FAKE_STATUS_MODE=pass FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=no >/dev/null || rc=$?; (( rc == 0 || rc == 130 ))
+grep -qx "omarchy-show-logo" "$test_dir/redraw-disable.calls" ||
+  fail "presentation mode redraws logo before Turn off Secure Boot in UEFI first" "$(cat "$test_dir/redraw-disable.calls")"
+pass "Presentation mode redraws header after sudo and before disable instructions"
+
+# 18. Configured install with hidden EFI variables (e.g. Insyde #21798: PK,
+# SecureBoot and SetupMode all absent) falls through to status diagnostics
+# instead of claiming keys are missing or bypassing the SecureBoot disable guard.
+root="$test_dir/hidden-efivars-configured/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+out=$(run_case hidden-efivars-configured FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Done")
+! grep -q "Secure Boot keys are missing" <<<"$out" ||
+  fail "hidden EFI variables must not be reported as missing keys" "$out"
+grep -q "Secure Boot needs attention" <<<"$out" ||
+  fail "hidden EFI variables fall through to status diagnostics" "$out"
+pass "Configured install with hidden EFI variables falls through to status"
+
+# 19. Explicit AuditMode=1 with SetupMode=0, SecureBoot=0 and no PK is writable.
+root="$test_dir/audit-explicit/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+write_efivar "$root" SetupMode 0
+write_efivar "$root" AuditMode 1
+write_efivar "$root" SecureBoot 0
+out=$(run_case audit-explicit FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "Ready to enable Secure Boot" <<<"$out" ||
+  fail "explicit AuditMode=1 without PK reaches enrollment" "$out"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/audit-explicit.calls" ||
+  fail "explicit AuditMode=1 runs omarchy-boot-secure enable --yes" "$(cat "$test_dir/audit-explicit.calls")"
+printf '\x06\x00\x00\x00' >"$root/sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+out=$(run_case audit-explicit FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "Enter UEFI Setup Mode" <<<"$out" ||
+  fail "a truncated SetupMode variable cannot qualify for Audit enrollment" "$out"
+! grep -qx "omarchy-boot-secure enable --yes" "$test_dir/audit-explicit.calls" ||
+  fail "a truncated SetupMode variable must not invoke enrollment"
+pass "Explicit AuditMode=1 requires a valid SetupMode=0 before enrollment"
+
+# 20. PK-only clear (db/loader/kernel still PASS in status, SecureBoot=0, no PK)
+# must offer key re-enrollment instead of claiming keys are already enrolled.
+root="$test_dir/pk-only-cleared/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+out=$(run_case pk-only-cleared FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Done")
+grep -q "Secure Boot keys are missing" <<<"$out" ||
+  fail "PK-only clear must not claim keys are enrolled" "$out"
+pass "PK-only clear with ready boot chain offers key re-enrollment"

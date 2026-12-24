@@ -476,13 +476,8 @@
     "label": "Sõrmejälg"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Turvavõti",
+    "description": "Kasuta sudo ja administraatori kinnitusteks YubiKeyt või muud FIDO2-võtit"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudota Docker"
@@ -794,10 +789,7 @@
     "label": "Sõrmejälg"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Turvavõti"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudota Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -949,8 +938,7 @@
     "title": "Taaskäivita"
   },
   "update.hardware": {
-    "label": "Riistvara",
-    "title": "Taaskäivita"
+    "label": "Riistvara"
   },
   "update.firmware": {
     "label": "Püsivara"
@@ -1236,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1254,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1362,7 +1350,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1377,19 +1365,19 @@
     "title": "Eemalda"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1454,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Peida dokk"
   },
-  "install.gaming.tools": {
-    "label": "Mängutööriistad",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Mängutööriistad",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dokk"
   },
@@ -1508,5 +1488,158 @@
   },
   "setup.security.secure-boot": {
     "label": "Turvaline käivitus"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Avalda SSH-võti GitHubis",
+    "description": "Loo selle arvuti SSH-võti ja lisa see GitHubi"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Tühista SSH-võti GitHubis",
+    "description": "Kustuta selle või kadunud arvuti SSH-võti GitHubist"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sünkrooni SSH-võtmed GitHubist",
+    "description": "Luba GitHubi SSH-võtmetel siia sisse logida ja eemalda sealt kustutatud võtmed"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Luba SSH-sisselogimine",
+    "description": "Luba teistel arvutitel volitatud võtmega SSH kaudu sisse logida"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Peata SSH-sisselogimine",
+    "description": "Lülita SSH-server välja ja sulge selle port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Vaheta SSH TPM-ile",
+    "description": "Asenda gcr SSH-agent TPM-agendiga, mis hoiab selle arvuti võtit"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Lülita gcr SSH-agent välja",
+    "description": "Peata gcr SSH-agent, et SSH kasutaks sinu enda seadistatud agenti"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice'i efekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoonilised paelad"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Varjutuse halo"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Vaikehääl"
+  },
+  "setup.default.voice.woman": {
+    "label": "Naine"
+  },
+  "setup.default.voice.man": {
+    "label": "Mees"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice'i aju"
+  },
+  "setup.default.voice.install": {
+    "label": "Paigalda Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-i häälestus",
+    "description": "Häälesta zram, mälu tagasivõtt ja GPU mälu paigaldatud RAM-ile vastavaks"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
+  },
+  "appearance.background.choose": {
+    "label": "Vali"
+  },
+  "appearance.background.loops": {
+    "label": "Kordused",
+    "title": "Taustakordused"
+  },
+  "appearance.background.loops.on": {
+    "label": "Sees"
+  },
+  "appearance.background.loops.off": {
+    "label": "Väljas"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automaatne"
+  },
+  "appearance.background.intros": {
+    "label": "Introd",
+    "title": "Taustaintrod"
+  },
+  "appearance.background.intros.on": {
+    "label": "Sees"
+  },
+  "appearance.background.intros.off": {
+    "label": "Väljas"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Meedia"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Meedia",
+    "title": "Eemalda"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Kursorid"
+  },
+  "install.style.cursors": {
+    "label": "Kursorid"
+  },
+  "remove.cursors": {
+    "label": "Kursorid"
   }
 }

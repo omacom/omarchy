@@ -476,13 +476,8 @@
     "label": "Fingrafar"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Öryggislykill",
+    "description": "Nota YubiKey eða annan FIDO2-lykil fyrir sudo og stjórnandabeiðnir"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker án sudo"
@@ -794,10 +789,7 @@
     "label": "Fingrafar"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Öryggislykill"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker án sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -949,8 +938,7 @@
     "title": "Endurræsa"
   },
   "update.hardware": {
-    "label": "Vélbúnaður",
-    "title": "Endurræsa"
+    "label": "Vélbúnaður"
   },
   "update.firmware": {
     "label": "Fastbúnaður"
@@ -1236,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1254,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1317,19 +1305,19 @@
     "title": "Fjarlægja"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1416,7 +1404,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1453,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "Fela Dock"
-  },
-  "install.gaming.tools": {
-    "label": "Leikjatól",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Leikjatól",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1508,5 +1488,158 @@
   },
   "setup.security.secure-boot": {
     "label": "Örugg ræsing"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Birta SSH-lykil á GitHub",
+    "description": "Búa til SSH-lykil þessarar tölvu og bæta honum við GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Afturkalla SSH-lykil á GitHub",
+    "description": "Eyða SSH-lykli þessarar eða týndrar tölvu af GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Samstilla SSH-lykla frá GitHub",
+    "description": "Leyfa SSH-lyklum á GitHub að skrá sig inn hér og fjarlægja þá sem var eytt þar"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Leyfa SSH-innskráningar",
+    "description": "Leyfa öðrum tölvum að skrá sig inn á þessa yfir SSH með viðurkenndum lykli"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stöðva SSH-innskráningar",
+    "description": "Slökkva á SSH-þjóninum og loka gátt hans"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Skipta SSH yfir í TPM",
+    "description": "Skipta SSH-umboði gcr út fyrir TPM-umboðið sem geymir lykil þessarar tölvu"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Slökkva á SSH-umboði gcr",
+    "description": "Stöðva SSH-umboð gcr svo SSH noti umboð sem þú setur upp sjálfur"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice-áhrif"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmónískir borðar"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Myrkvabaugur"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Sjálfgefin rödd"
+  },
+  "setup.default.voice.woman": {
+    "label": "Kona"
+  },
+  "setup.default.voice.man": {
+    "label": "Maður"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice-heili"
+  },
+  "setup.default.voice.install": {
+    "label": "Setja upp Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-fínstilling",
+    "description": "Fínstillir zram, endurheimt og GPU-minni fyrir uppsett RAM"
+  },
+  "install.phone": {
+    "label": "Sími"
+  },
+  "remove.phone": {
+    "label": "Sími"
+  },
+  "appearance.background.choose": {
+    "label": "Velja"
+  },
+  "appearance.background.loops": {
+    "label": "Lykkjur",
+    "title": "Bakgrunnslykkjur"
+  },
+  "appearance.background.loops.on": {
+    "label": "Kveikt"
+  },
+  "appearance.background.loops.off": {
+    "label": "Slökkt"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Sjálfvirkt"
+  },
+  "appearance.background.intros": {
+    "label": "Inngangar",
+    "title": "Bakgrunnsinngangar"
+  },
+  "appearance.background.intros.on": {
+    "label": "Kveikt"
+  },
+  "appearance.background.intros.off": {
+    "label": "Slökkt"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Miðlar"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Miðlar",
+    "title": "Fjarlægja"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Bendlar"
+  },
+  "install.style.cursors": {
+    "label": "Bendlar"
+  },
+  "remove.cursors": {
+    "label": "Bendlar"
   }
 }
