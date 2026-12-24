@@ -24,17 +24,23 @@ Item {
     disk: { label: Commons.I18n.t("desktopIcons.disk"), run: "xdg-open /" },
     home: { label: Commons.I18n.t("desktopIcons.home"), run: "xdg-open \"$HOME\"" },
     documents: { label: Commons.I18n.t("desktopIcons.documents"), run: "xdg-open \"$(xdg-user-dir DOCUMENTS)\"" },
-    network: { label: Commons.I18n.t("desktopIcons.network"), run: "omarchy-shell shell toggle omarchy.network" },
+    network: { label: Commons.I18n.t("desktopIcons.network"), panel: "omarchy.network" },
     terminal: { label: Commons.I18n.t("desktopIcons.terminal"), run: "omarchy-launch-terminal" },
     browser: { label: Commons.I18n.t("desktopIcons.browser"), run: "omarchy-launch-browser" },
-    settings: { label: Commons.I18n.t("desktopIcons.settings"), run: "omarchy-shell shell summon omarchy.menu '{\"menu\":\"setup\"}'" },
+    settings: { label: Commons.I18n.t("desktopIcons.settings"), panel: "omarchy.menu", payload: { menu: "setup" } },
     trash: { label: Commons.I18n.t("desktopIcons.trash"), run: "mkdir -p \"$HOME/.local/share/Trash/files\" && xdg-open \"$HOME/.local/share/Trash/files\"" }
   })
   // Each is a name from the list above, or { id, label } to call it something else.
   readonly property var icons: (Array.isArray(config.icons) ? config.icons : [])
     .map(function(icon) { return Util.isPlainObject(icon) ? icon : { id: icon } })
     .filter(function(icon) { return root.known[icon.id] !== undefined })
-    .map(function(icon) { return { id: icon.id, label: String(icon.label || root.known[icon.id].label), run: root.known[icon.id].run } })
+    .map(function(icon) { return { id: icon.id, label: String(icon.label || root.known[icon.id].label) } })
+
+  function open(id) {
+    var target = known[id]
+    if (target.panel) shell.toggle(target.panel, JSON.stringify(target.payload || {}))
+    else Util.execDetached(target.run)
+  }
 
   // The icon set drawn last, so a new one's pictures are read again.
   property int revision: 0
@@ -131,7 +137,7 @@ Item {
               onPressed: panel.selected = icon.modelData.id
               onDoubleClicked: {
                 panel.selected = ""
-                Util.execDetached(icon.modelData.run)
+                root.open(icon.modelData.id)
               }
             }
           }
