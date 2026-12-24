@@ -40,3 +40,21 @@ printf '[Desktop Entry]\nType=Application\nExec=/usr/local/bin/my-hermes desktop
 XDG_DATA_HOME= remove
 [[ -e $default_launcher ]] || fail "a launcher for a different command survives removal"
 pass "removal keeps a custom launcher even when an action uses the managed command"
+
+if (( EUID == 0 )); then
+  skip "root can remove files from a mode-0555 applications directory"
+else
+  printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-pkg-missing"
+  chmod +x "$mock_bin/omarchy-pkg-missing"
+  printf '[Desktop Entry]\nType=Application\nExec="%s" desktop\n' "$test_home/.local/bin/hermes" >"$launcher_dir/hermes.desktop"
+  chmod a-w "$launcher_dir"
+
+  migration_status=0
+  HOME="$test_home" XDG_DATA_HOME="$test_tmp/launcher data" PATH="$mock_bin:$PATH" \
+    bash -euo pipefail "$ROOT/migrations/1794953758.sh" || migration_status=$?
+
+  chmod u+w "$launcher_dir"
+  (( migration_status == 0 )) || fail "an unwritable applications directory does not fail the Hermes cleanup migration"
+  [[ -f $launcher_dir/hermes.desktop ]] || fail "the stale launcher stays in the unwritable directory"
+  pass "the Hermes cleanup migration succeeds even if the stale launcher cannot be removed"
+fi
