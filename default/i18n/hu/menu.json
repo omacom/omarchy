@@ -90,19 +90,23 @@
     "label": "Betűtípus"
   },
   "appearance.font.install": {
-    "label": "Telepítés"
+    "label": "Telepítés",
+    "title": "Betűtípus telepítése"
   },
   "appearance.top-bar": {
     "label": "Menüsor"
   },
   "appearance.top-bar.position": {
-    "title": "Sáv helye"
+    "title": "Sáv helye",
+    "label": "Hely"
   },
   "appearance.top-bar.background": {
-    "title": "Sáv háttere"
+    "title": "Sáv háttere",
+    "label": "Háttér"
   },
   "appearance.top-bar.indicators": {
-    "title": "Sávjelzők"
+    "title": "Sávjelzők",
+    "label": "Jelzők"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Óra"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Ablaksarkok"
+    "title": "Ablaksarkok",
+    "label": "Sarkok"
   },
   "appearance.windows.corners.theme": {
     "label": "Téma"
   },
   "appearance.windows.transparency": {
-    "title": "Ablak átlátszósága"
+    "title": "Ablak átlátszósága",
+    "label": "Átlátszóság"
   },
   "appearance.branding.screensaver": {
     "label": "Képernyővédő"
@@ -186,7 +192,8 @@
     "label": "Dokk"
   },
   "appearance.dock.position": {
-    "title": "Dokk helye"
+    "title": "Dokk helye",
+    "label": "Hely"
   },
   "appearance.workspace-layout": {
     "label": "Munkaterület-kiosztás",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock láthatósága"
+    "title": "Dock láthatósága",
+    "label": "Láthatóság"
   },
   "update.config.dock": {
     "label": "Dokkoló"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock háttere"
+    "title": "Dock háttere",
+    "label": "Háttér"
   },
   "system.tiny": {
     "label": "Újraindítás Tiny módba",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "A számítógép SSH-kulcsának létrehozása és hozzáadása a GitHubhoz"
+    "description": "A számítógép SSH-kulcsának létrehozása és hozzáadása a GitHubhoz",
+    "label": "Kulcs közzététele GitHubon"
   },
   "setup.security.ssh.revoke": {
-    "description": "Ennek vagy egy elveszett számítógépnek az SSH-kulcsa törlése a GitHubról"
+    "description": "Ennek vagy egy elveszett számítógépnek az SSH-kulcsa törlése a GitHubról",
+    "label": "Kulcs visszavonása GitHubon"
   },
   "setup.security.ssh.sync": {
-    "description": "A GitHubon lévő SSH-kulcsok bejelentkezhetnek ide, az onnan töröltek eltávolítása"
+    "description": "A GitHubon lévő SSH-kulcsok bejelentkezhetnek ide, az onnan töröltek eltávolítása",
+    "label": "Kulcsok szinkronizálása GitHubról"
   },
   "setup.security.ssh.sshd": {
-    "description": "Más számítógépek bejelentkezhetnek ide SSH-n keresztül, engedélyezett kulccsal"
+    "description": "Más számítógépek bejelentkezhetnek ide SSH-n keresztül, engedélyezett kulccsal",
+    "label": "Bejelentkezések engedélyezése"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Az SSH-kiszolgáló kikapcsolása és portjának bezárása"
+    "description": "Az SSH-kiszolgáló kikapcsolása és portjának bezárása",
+    "label": "Bejelentkezések leállítása"
   },
   "setup.security.ssh.switch": {
-    "description": "A gcr SSH-ügynökének lecserélése a számítógép kulcsát tároló TPM-ügynökre"
+    "description": "A gcr SSH-ügynökének lecserélése a számítógép kulcsát tároló TPM-ügynökre",
+    "label": "Váltás TPM-re"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "A gcr SSH-ügynökének leállítása, hogy az SSH egy saját beállításút használjon"
+    "description": "A gcr SSH-ügynökének leállítása, hogy az SSH egy saját beállításút használjon",
+    "label": "gcr-ügynök kikapcsolása"
   },
   "appearance.voice-effect": {
     "label": "Omavoice-effektus"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Kurzorok"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Elrejtés"
+  },
+  "appearance.top-bar.show": {
+    "label": "Megjelenítés"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Átlátszatlan"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Üveges"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Átlátszó"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Fent"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Lent"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Bal"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Jobb"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Hézagok be"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Hézagok ki"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Éles"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Lekerekített"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Átlátszatlan"
+  },
+  "setup.plugin.add": {
+    "label": "Hozzáadás"
+  },
+  "setup.plugin.clone": {
+    "label": "Klónozás"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Átlátszó"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Üveges"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatikus"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Átlátszó"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Üveges"
+  },
+  "appearance.dock.position.top": {
+    "label": "Fent"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Lent"
+  },
+  "appearance.dock.position.left": {
+    "label": "Bal"
+  },
+  "appearance.dock.position.right": {
+    "label": "Jobb"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Megjelenítés"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Elrejtés alkalmazásnál"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Elrejtés"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Letiltás"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Lemez"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Kiosztások"
+  },
+  "setup.plugin.enable": {
+    "label": "Engedélyezés"
+  },
+  "setup.plugin.disable": {
+    "label": "Letiltás"
   }
 }

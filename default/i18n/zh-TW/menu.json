@@ -90,19 +90,23 @@
     "label": "字型"
   },
   "appearance.font.install": {
-    "label": "安裝"
+    "label": "安裝",
+    "title": "安裝字型"
   },
   "appearance.top-bar": {
     "label": "選單列"
   },
   "appearance.top-bar.position": {
-    "title": "列位置"
+    "title": "列位置",
+    "label": "位置"
   },
   "appearance.top-bar.background": {
-    "title": "列背景"
+    "title": "列背景",
+    "label": "背景"
   },
   "appearance.top-bar.indicators": {
-    "title": "列指示"
+    "title": "列指示",
+    "label": "指示"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "時鐘"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "視窗圓角"
+    "title": "視窗圓角",
+    "label": "圓角"
   },
   "appearance.windows.corners.theme": {
     "label": "主題"
   },
   "appearance.windows.transparency": {
-    "title": "視窗不透明度"
+    "title": "視窗不透明度",
+    "label": "不透明度"
   },
   "appearance.branding.screensaver": {
     "label": "螢幕保護程式"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Dock 位置"
+    "title": "Dock 位置",
+    "label": "位置"
   },
   "appearance.workspace-layout": {
     "label": "工作區配置",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock 顯示方式"
+    "title": "Dock 顯示方式",
+    "label": "顯示方式"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock 背景"
+    "title": "Dock 背景",
+    "label": "背景"
   },
   "system.tiny": {
     "label": "重新開機進入 Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "建立這台電腦的 SSH 金鑰並加入 GitHub"
+    "description": "建立這台電腦的 SSH 金鑰並加入 GitHub",
+    "label": "發佈金鑰至 GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "從 GitHub 刪除這台或遺失電腦的 SSH 金鑰"
+    "description": "從 GitHub 刪除這台或遺失電腦的 SSH 金鑰",
+    "label": "撤銷 GitHub 金鑰"
   },
   "setup.security.ssh.sync": {
-    "description": "允許 GitHub 上的 SSH 金鑰登入此電腦，並移除已在 GitHub 刪除的金鑰"
+    "description": "允許 GitHub 上的 SSH 金鑰登入此電腦，並移除已在 GitHub 刪除的金鑰",
+    "label": "從 GitHub 同步金鑰"
   },
   "setup.security.ssh.sshd": {
-    "description": "讓其他電腦以授權金鑰透過 SSH 登入這台電腦"
+    "description": "讓其他電腦以授權金鑰透過 SSH 登入這台電腦",
+    "label": "允許登入"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "關閉 SSH 伺服器並關閉其連接埠"
+    "description": "關閉 SSH 伺服器並關閉其連接埠",
+    "label": "停止登入"
   },
   "setup.security.ssh.switch": {
-    "description": "以保存這台電腦金鑰的 TPM agent 取代 gcr 的 SSH agent"
+    "description": "以保存這台電腦金鑰的 TPM agent 取代 gcr 的 SSH agent",
+    "label": "切換至 TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "停止 gcr 的 SSH agent，讓 SSH 改用你自行設定的 agent"
+    "description": "停止 gcr 的 SSH agent，讓 SSH 改用你自行設定的 agent",
+    "label": "關閉 gcr agent"
   },
   "appearance.voice-effect": {
     "label": "Omavoice 效果"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "游標"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "透明"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "毛玻璃"
+  },
+  "appearance.dock.background.auto": {
+    "label": "自動"
+  },
+  "appearance.dock.background.clear": {
+    "label": "透明"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "毛玻璃"
+  },
+  "appearance.dock.position.top": {
+    "label": "上方"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "下方"
+  },
+  "appearance.dock.position.left": {
+    "label": "左側"
+  },
+  "appearance.dock.position.right": {
+    "label": "右側"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "顯示"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "App 開啟時隱藏"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "隱藏"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "停用"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "磁碟"
+  },
+  "setup.keyboard.inputs": {
+    "label": "鍵盤配置"
+  },
+  "setup.plugin.enable": {
+    "label": "啟用"
+  },
+  "setup.plugin.disable": {
+    "label": "停用"
+  },
+  "setup.plugin.add": {
+    "label": "新增"
+  },
+  "setup.plugin.clone": {
+    "label": "複製"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "appearance.top-bar.hide": {
+    "label": "隱藏"
+  },
+  "appearance.top-bar.show": {
+    "label": "顯示"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "不透明"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "玻璃感"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "透明"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "上方"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "下方"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "左側"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "右側"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "開啟間距"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "關閉間距"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "直角"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "圓角"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "不透明"
   }
 }

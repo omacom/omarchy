@@ -90,19 +90,23 @@
     "label": "글꼴"
   },
   "appearance.font.install": {
-    "label": "설치"
+    "label": "설치",
+    "title": "글꼴 설치"
   },
   "appearance.top-bar": {
     "label": "메뉴 막대"
   },
   "appearance.top-bar.position": {
-    "title": "막대 위치"
+    "title": "막대 위치",
+    "label": "위치"
   },
   "appearance.top-bar.background": {
-    "title": "막대 배경"
+    "title": "막대 배경",
+    "label": "배경"
   },
   "appearance.top-bar.indicators": {
-    "title": "막대 표시기"
+    "title": "막대 표시기",
+    "label": "표시기"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "시계"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "창 모서리"
+    "title": "창 모서리",
+    "label": "모서리"
   },
   "appearance.windows.corners.theme": {
     "label": "테마"
   },
   "appearance.windows.transparency": {
-    "title": "창 불투명도"
+    "title": "창 불투명도",
+    "label": "불투명도"
   },
   "appearance.branding.screensaver": {
     "label": "화면 보호기"
@@ -186,7 +192,8 @@
     "label": "독"
   },
   "appearance.dock.position": {
-    "title": "독 위치"
+    "title": "독 위치",
+    "label": "위치"
   },
   "appearance.workspace-layout": {
     "label": "워크스페이스 레이아웃",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock 표시"
+    "title": "Dock 표시",
+    "label": "표시"
   },
   "update.config.dock": {
     "label": "독"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock 배경"
+    "title": "Dock 배경",
+    "label": "배경"
   },
   "system.tiny": {
     "label": "Tiny로 재부팅",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "이 컴퓨터의 SSH 키를 만들어 GitHub에 추가"
+    "description": "이 컴퓨터의 SSH 키를 만들어 GitHub에 추가",
+    "label": "GitHub에 키 추가"
   },
   "setup.security.ssh.revoke": {
-    "description": "이 컴퓨터나 분실한 컴퓨터의 SSH 키를 GitHub에서 삭제"
+    "description": "이 컴퓨터나 분실한 컴퓨터의 SSH 키를 GitHub에서 삭제",
+    "label": "GitHub에서 키 삭제"
   },
   "setup.security.ssh.sync": {
-    "description": "GitHub의 SSH 키로 여기에 로그인하도록 허용하고, GitHub에서 제거된 키는 삭제"
+    "description": "GitHub의 SSH 키로 여기에 로그인하도록 허용하고, GitHub에서 제거된 키는 삭제",
+    "label": "GitHub에서 키 동기화"
   },
   "setup.security.ssh.sshd": {
-    "description": "승인된 키로 다른 컴퓨터가 SSH를 통해 이 컴퓨터에 로그인하도록 허용"
+    "description": "승인된 키로 다른 컴퓨터가 SSH를 통해 이 컴퓨터에 로그인하도록 허용",
+    "label": "로그인 허용"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "SSH 서버를 끄고 포트 닫기"
+    "description": "SSH 서버를 끄고 포트 닫기",
+    "label": "로그인 중지"
   },
   "setup.security.ssh.switch": {
-    "description": "gcr의 SSH 에이전트를 이 컴퓨터의 키를 보유한 TPM 에이전트로 교체"
+    "description": "gcr의 SSH 에이전트를 이 컴퓨터의 키를 보유한 TPM 에이전트로 교체",
+    "label": "TPM으로 전환"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "gcr SSH 에이전트를 중지하여 SSH가 직접 설정한 에이전트를 사용하도록 하기"
+    "description": "gcr SSH 에이전트를 중지하여 SSH가 직접 설정한 에이전트를 사용하도록 하기",
+    "label": "gcr 에이전트 끄기"
   },
   "appearance.voice-effect": {
     "label": "Omavoice 효과"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "커서"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "투명"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "유리 질감"
+  },
+  "appearance.dock.background.auto": {
+    "label": "자동"
+  },
+  "appearance.dock.background.clear": {
+    "label": "투명"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "유리 질감"
+  },
+  "appearance.dock.position.top": {
+    "label": "상단"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "하단"
+  },
+  "appearance.dock.position.left": {
+    "label": "왼쪽"
+  },
+  "appearance.dock.position.right": {
+    "label": "오른쪽"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "표시"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "앱에서 숨기기"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "숨기기"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "비활성화"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "디스크"
+  },
+  "setup.keyboard.inputs": {
+    "label": "레이아웃"
+  },
+  "setup.plugin.enable": {
+    "label": "활성화"
+  },
+  "setup.plugin.disable": {
+    "label": "비활성화"
+  },
+  "appearance.top-bar.hide": {
+    "label": "숨기기"
+  },
+  "appearance.top-bar.show": {
+    "label": "표시"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "불투명"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "유리"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "투명"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "상단"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "하단"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "왼쪽"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "오른쪽"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "간격 켜기"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "간격 끄기"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "각진"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "둥근"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "불투명"
+  },
+  "setup.plugin.add": {
+    "label": "추가"
+  },
+  "setup.plugin.clone": {
+    "label": "복제"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

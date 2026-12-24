@@ -90,19 +90,23 @@
     "label": "Fonts"
   },
   "appearance.font.install": {
-    "label": "Instalēt"
+    "label": "Instalēt",
+    "title": "Instalēt fontu"
   },
   "appearance.top-bar": {
     "label": "Izvēlņu josla"
   },
   "appearance.top-bar.position": {
-    "title": "Joslas vieta"
+    "title": "Joslas vieta",
+    "label": "Vieta"
   },
   "appearance.top-bar.background": {
-    "title": "Joslas fons"
+    "title": "Joslas fons",
+    "label": "Fons"
   },
   "appearance.top-bar.indicators": {
-    "title": "Joslas rādītāji"
+    "title": "Joslas rādītāji",
+    "label": "Rādītāji"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Pulkstenis"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Logu stūri"
+    "title": "Logu stūri",
+    "label": "Stūri"
   },
   "appearance.windows.corners.theme": {
     "label": "Tēma"
   },
   "appearance.windows.transparency": {
-    "title": "Logu necaurspīdīgums"
+    "title": "Logu necaurspīdīgums",
+    "label": "Necaurspīdīgums"
   },
   "appearance.branding.screensaver": {
     "label": "Ekrānsaudzētājs"
@@ -186,7 +192,8 @@
     "label": "Doks"
   },
   "appearance.dock.position": {
-    "title": "Doka vieta"
+    "title": "Doka vieta",
+    "label": "Vieta"
   },
   "appearance.workspace-layout": {
     "label": "Darbvietas izkārtojums",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Doka redzamība"
+    "title": "Doka redzamība",
+    "label": "Redzamība"
   },
   "update.config.dock": {
     "label": "Doks"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Doka fons"
+    "title": "Doka fons",
+    "label": "Fons"
   },
   "system.tiny": {
     "label": "Pārstartēt Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Izveido šī datora SSH atslēgu un pievieno to GitHub"
+    "description": "Izveido šī datora SSH atslēgu un pievieno to GitHub",
+    "label": "Publicēt atslēgu GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Dzēst šī vai pazaudēta datora SSH atslēgu no GitHub"
+    "description": "Dzēst šī vai pazaudēta datora SSH atslēgu no GitHub",
+    "label": "Atsaukt atslēgu GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Ļaut GitHub SSH atslēgām pieteikties šeit un noņemt tur dzēstās"
+    "description": "Ļaut GitHub SSH atslēgām pieteikties šeit un noņemt tur dzēstās",
+    "label": "Sinhronizēt no GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Ļaut citiem datoriem pieteikties šajā, izmantojot SSH ar autorizētu atslēgu"
+    "description": "Ļaut citiem datoriem pieteikties šajā, izmantojot SSH ar autorizētu atslēgu",
+    "label": "Atļaut pieteikšanos"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Izslēgt SSH serveri un aizvērt tā portu"
+    "description": "Izslēgt SSH serveri un aizvērt tā portu",
+    "label": "Apturēt pieteikšanos"
   },
   "setup.security.ssh.switch": {
-    "description": "Aizstāt gcr SSH aģentu ar TPM aģentu, kurā glabājas šī datora atslēga"
+    "description": "Aizstāt gcr SSH aģentu ar TPM aģentu, kurā glabājas šī datora atslēga",
+    "label": "Pārslēgt uz TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Apturēt gcr SSH aģentu, lai SSH izmantotu paša iestatītu aģentu"
+    "description": "Apturēt gcr SSH aģentu, lai SSH izmantotu paša iestatītu aģentu",
+    "label": "Izslēgt gcr aģentu"
   },
   "appearance.voice-effect": {
     "label": "Omavoice efekts"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Kursori"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Slēpt"
+  },
+  "appearance.top-bar.show": {
+    "label": "Rādīt"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Necaurspīdīgs"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Stiklains"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Caurspīdīgs"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Augšā"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Apakšā"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Pa kreisi"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Pa labi"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Atstarpes ieslēgtas"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Atstarpes izslēgtas"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Asi"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Noapaļoti"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Necaurspīdīgs"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Caurspīdīgs"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Stiklains"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automātiski"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Caurspīdīgs"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Stiklains"
+  },
+  "appearance.dock.position.top": {
+    "label": "Augša"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Apakša"
+  },
+  "appearance.dock.position.left": {
+    "label": "Pa kreisi"
+  },
+  "appearance.dock.position.right": {
+    "label": "Pa labi"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Rādīt"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Slēpt lietotnē"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Slēpt"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Atspējot"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disks"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Izkārtojumi"
+  },
+  "setup.plugin.enable": {
+    "label": "Iespējot"
+  },
+  "setup.plugin.disable": {
+    "label": "Atspējot"
+  },
+  "setup.plugin.add": {
+    "label": "Pievienot"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonēt"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

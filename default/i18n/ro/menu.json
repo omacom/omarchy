@@ -90,19 +90,23 @@
     "label": "Font"
   },
   "appearance.font.install": {
-    "label": "Instalează"
+    "label": "Instalează",
+    "title": "Instalează font"
   },
   "appearance.top-bar": {
     "label": "Bară de meniu"
   },
   "appearance.top-bar.position": {
-    "title": "Poziție bară"
+    "title": "Poziție bară",
+    "label": "Poziție"
   },
   "appearance.top-bar.background": {
-    "title": "Fundal bară"
+    "title": "Fundal bară",
+    "label": "Fundal"
   },
   "appearance.top-bar.indicators": {
-    "title": "Indicatori bară"
+    "title": "Indicatori bară",
+    "label": "Indicatori"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Ceas"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Colțuri fereastră"
+    "title": "Colțuri fereastră",
+    "label": "Colțuri"
   },
   "appearance.windows.corners.theme": {
     "label": "Temă"
   },
   "appearance.windows.transparency": {
-    "title": "Opacitate fereastră"
+    "title": "Opacitate fereastră",
+    "label": "Opacitate"
   },
   "appearance.branding.screensaver": {
     "label": "Economizor ecran"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Poziție dock"
+    "title": "Poziție dock",
+    "label": "Poziție"
   },
   "appearance.workspace-layout": {
     "label": "Aranjare spații",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Vizibilitate Dock"
+    "title": "Vizibilitate Dock",
+    "label": "Vizibilitate"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Fundal Dock"
+    "title": "Fundal Dock",
+    "label": "Fundal"
   },
   "system.tiny": {
     "label": "Repornește în Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Creează cheia SSH a acestui computer și adaug-o pe GitHub"
+    "description": "Creează cheia SSH a acestui computer și adaug-o pe GitHub",
+    "label": "Publică cheia pe GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Șterge de pe GitHub cheia SSH a acestui computer sau a unuia pierdut"
+    "description": "Șterge de pe GitHub cheia SSH a acestui computer sau a unuia pierdut",
+    "label": "Revocă cheia pe GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Permite cheilor SSH de pe GitHub să se autentifice aici și elimină-le pe cele șterse acolo"
+    "description": "Permite cheilor SSH de pe GitHub să se autentifice aici și elimină-le pe cele șterse acolo",
+    "label": "Sincronizează cheile de pe GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Permite altor computere să se autentifice pe acesta prin SSH cu o cheie autorizată"
+    "description": "Permite altor computere să se autentifice pe acesta prin SSH cu o cheie autorizată",
+    "label": "Permite autentificările"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Oprește serverul SSH și închide portul acestuia"
+    "description": "Oprește serverul SSH și închide portul acestuia",
+    "label": "Oprește autentificările"
   },
   "setup.security.ssh.switch": {
-    "description": "Înlocuiește agentul SSH gcr cu agentul TPM care deține cheia acestui computer"
+    "description": "Înlocuiește agentul SSH gcr cu agentul TPM care deține cheia acestui computer",
+    "label": "Comută la TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Oprește agentul SSH gcr, ca SSH să folosească unul configurat de tine"
+    "description": "Oprește agentul SSH gcr, ca SSH să folosească unul configurat de tine",
+    "label": "Oprește agentul gcr"
   },
   "appearance.voice-effect": {
     "label": "Efect Omavoice"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Cursoare"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Transparent"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Sticlos"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automat"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Transparent"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Sticlos"
+  },
+  "appearance.dock.position.top": {
+    "label": "Sus"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Jos"
+  },
+  "appearance.dock.position.left": {
+    "label": "Stânga"
+  },
+  "appearance.dock.position.right": {
+    "label": "Dreapta"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Afișează"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ascunde la aplicație"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ascunde"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dezactivează"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disc"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Dispuneri"
+  },
+  "setup.plugin.enable": {
+    "label": "Activează"
+  },
+  "setup.plugin.disable": {
+    "label": "Dezactivează"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Ascunde"
+  },
+  "appearance.top-bar.show": {
+    "label": "Arată"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Opac"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Sticlos"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Transparent"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Sus"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Jos"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Stânga"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Dreapta"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Cu spații"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Fără spații"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Ascuțite"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Rotunjite"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Opac"
+  },
+  "setup.plugin.add": {
+    "label": "Adaugă"
+  },
+  "setup.plugin.clone": {
+    "label": "Clonează"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

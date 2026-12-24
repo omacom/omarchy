@@ -90,19 +90,23 @@
     "label": "Clú"
   },
   "appearance.font.install": {
-    "label": "Suiteáil"
+    "label": "Suiteáil",
+    "title": "Suiteáil cló"
   },
   "appearance.top-bar": {
     "label": "Barra roghchláir"
   },
   "appearance.top-bar.position": {
-    "title": "Suigh barra"
+    "title": "Suigh barra",
+    "label": "Suíomh"
   },
   "appearance.top-bar.background": {
-    "title": "Cúlra barra"
+    "title": "Cúlra barra",
+    "label": "Cúlra"
   },
   "appearance.top-bar.indicators": {
-    "title": "Táscairí barra"
+    "title": "Táscairí barra",
+    "label": "Táscairí"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Clog"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Cúinní fuinneog"
+    "title": "Cúinní fuinneog",
+    "label": "Cúinní"
   },
   "appearance.windows.corners.theme": {
     "label": "Téama"
   },
   "appearance.windows.transparency": {
-    "title": "Teimhneacht fuinneog"
+    "title": "Teimhneacht fuinneog",
+    "label": "Teimhneacht"
   },
   "appearance.branding.screensaver": {
     "label": "Coigilteoir scáileáin"
@@ -186,7 +192,8 @@
     "label": "Duga"
   },
   "appearance.dock.position": {
-    "title": "Suíomh duga"
+    "title": "Suíomh duga",
+    "label": "Suíomh"
   },
   "appearance.workspace-layout": {
     "label": "Leagan amach oibre",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Infheictheacht an Duga"
+    "title": "Infheictheacht an Duga",
+    "label": "Infheictheacht"
   },
   "update.config.dock": {
     "label": "Duga"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Cúlra an Duga"
+    "title": "Cúlra an Duga",
+    "label": "Cúlra"
   },
   "system.tiny": {
     "label": "Atosaigh i Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Cruthaigh eochair SSH an ríomhaire seo agus cuir í le GitHub"
+    "description": "Cruthaigh eochair SSH an ríomhaire seo agus cuir í le GitHub",
+    "label": "Foilsigh Eochair ar GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Scrios eochair SSH an ríomhaire seo nó ríomhaire caillte ó GitHub"
+    "description": "Scrios eochair SSH an ríomhaire seo nó ríomhaire caillte ó GitHub",
+    "label": "Cúlghair Eochair ar GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Lig do na heochracha SSH ar GitHub logáil isteach anseo, agus bain na cinn a scriosadh ann"
+    "description": "Lig do na heochracha SSH ar GitHub logáil isteach anseo, agus bain na cinn a scriosadh ann",
+    "label": "Sioncronaigh Eochracha ó GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Lig do ríomhairí eile logáil isteach sa ríomhaire seo thar SSH le heochair údaraithe"
+    "description": "Lig do ríomhairí eile logáil isteach sa ríomhaire seo thar SSH le heochair údaraithe",
+    "label": "Ceadaigh Logáil Isteach"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Múch an freastalaí SSH agus dún a phort"
+    "description": "Múch an freastalaí SSH agus dún a phort",
+    "label": "Stad Logáil Isteach"
   },
   "setup.security.ssh.switch": {
-    "description": "Cuir an gníomhaire TPM a choinníonn eochair an ríomhaire seo in ionad ghníomhaire SSH gcr"
+    "description": "Cuir an gníomhaire TPM a choinníonn eochair an ríomhaire seo in ionad ghníomhaire SSH gcr",
+    "label": "Athraigh go TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Stad gníomhaire SSH gcr, ionas go n-úsáidfidh SSH ceann a shocraigh tú féin"
+    "description": "Stad gníomhaire SSH gcr, ionas go n-úsáidfidh SSH ceann a shocraigh tú féin",
+    "label": "Múch Gníomhaire gcr"
   },
   "appearance.voice-effect": {
     "label": "Éifeacht Omavoice"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Cúrsóirí"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Trédhearcach"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Gloineach"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Uathoibríoch"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Glan"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Gloineach"
+  },
+  "appearance.dock.position.top": {
+    "label": "Barr"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Bun"
+  },
+  "appearance.dock.position.left": {
+    "label": "Clé"
+  },
+  "appearance.dock.position.right": {
+    "label": "Deas"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Taispeáin"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Folaigh ar Aip"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Folaigh"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Díchumasaigh"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Diosca"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Leaganacha"
+  },
+  "setup.plugin.enable": {
+    "label": "Cumasaigh"
+  },
+  "setup.plugin.disable": {
+    "label": "Díchumasaigh"
+  },
+  "setup.plugin.add": {
+    "label": "Cuir Leis"
+  },
+  "setup.plugin.clone": {
+    "label": "Clónáil"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Folaigh"
+  },
+  "appearance.top-bar.show": {
+    "label": "Taispeáin"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Teimhneach"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Gloineach"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Trédhearcach"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Barr"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Bun"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Clé"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Deas"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Bearnaí ar"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Bearnaí as"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Géar"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Cruinn"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Teimhneach"
   }
 }

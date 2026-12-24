@@ -90,19 +90,23 @@
     "label": "Fonti"
   },
   "appearance.font.install": {
-    "label": "Sakinisha"
+    "label": "Sakinisha",
+    "title": "Sakinisha fonti"
   },
   "appearance.top-bar": {
     "label": "Upau wa menyu"
   },
   "appearance.top-bar.position": {
-    "title": "Nafasi ya upau"
+    "title": "Nafasi ya upau",
+    "label": "Nafasi"
   },
   "appearance.top-bar.background": {
-    "title": "Mandhari ya upau"
+    "title": "Mandhari ya upau",
+    "label": "Mandhari"
   },
   "appearance.top-bar.indicators": {
-    "title": "Viashiria vya upau"
+    "title": "Viashiria vya upau",
+    "label": "Viashiria"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Saa"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Pembeni za madirisha"
+    "title": "Pembeni za madirisha",
+    "label": "Pembeni"
   },
   "appearance.windows.corners.theme": {
     "label": "Mandhari"
   },
   "appearance.windows.transparency": {
-    "title": "Uangavu wa madirisha"
+    "title": "Uangavu wa madirisha",
+    "label": "Uangavu"
   },
   "appearance.branding.screensaver": {
     "label": "Kiokozi cha skrini"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Nafasi ya Dock"
+    "title": "Nafasi ya Dock",
+    "label": "Nafasi"
   },
   "appearance.workspace-layout": {
     "label": "Mpangilio wa nafasi ya kazi",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Mwonekano wa Dock"
+    "title": "Mwonekano wa Dock",
+    "label": "Mwonekano"
   },
   "update.config.dock": {
     "label": "Doki"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Usuli wa Dock"
+    "title": "Usuli wa Dock",
+    "label": "Usuli"
   },
   "system.tiny": {
     "label": "Anzisha upya Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Tengeneza ufunguo wa SSH wa kompyuta hii na uuongeze kwenye GitHub"
+    "description": "Tengeneza ufunguo wa SSH wa kompyuta hii na uuongeze kwenye GitHub",
+    "label": "Chapisha Ufunguo kwenye GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Futa ufunguo wa SSH wa kompyuta hii au iliyopotea kutoka GitHub"
+    "description": "Futa ufunguo wa SSH wa kompyuta hii au iliyopotea kutoka GitHub",
+    "label": "Futa Ufunguo kwenye GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Ruhusu funguo za SSH zilizo kwenye GitHub kuingia hapa, na uondoe zilizofutwa huko"
+    "description": "Ruhusu funguo za SSH zilizo kwenye GitHub kuingia hapa, na uondoe zilizofutwa huko",
+    "label": "Sawazisha Funguo kutoka GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Ruhusu kompyuta nyingine kuingia kwenye hii kupitia SSH kwa ufunguo ulioidhinishwa"
+    "description": "Ruhusu kompyuta nyingine kuingia kwenye hii kupitia SSH kwa ufunguo ulioidhinishwa",
+    "label": "Ruhusu Kuingia"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Zima seva ya SSH na ufunge mlango wake"
+    "description": "Zima seva ya SSH na ufunge mlango wake",
+    "label": "Zima Kuingia"
   },
   "setup.security.ssh.switch": {
-    "description": "Badilisha wakala wa SSH wa gcr na wakala wa TPM unaoshikilia ufunguo wa kompyuta hii"
+    "description": "Badilisha wakala wa SSH wa gcr na wakala wa TPM unaoshikilia ufunguo wa kompyuta hii",
+    "label": "Badilisha kwenda TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Simamisha wakala wa SSH wa gcr, ili SSH itumie uliyoiweka mwenyewe"
+    "description": "Simamisha wakala wa SSH wa gcr, ili SSH itumie uliyoiweka mwenyewe",
+    "label": "Zima Wakala wa gcr"
   },
   "appearance.voice-effect": {
     "label": "Athari ya Omavoice"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Vishale"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Ficha"
+  },
+  "appearance.top-bar.show": {
+    "label": "Onyesha"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Isiyoangavu"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Kama kioo"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Wazi"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Juu"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Chini"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Kushoto"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Kulia"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Mapengo yamewashwa"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Mapengo yamezimwa"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Kali"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Duara"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Isiyoangavu"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Ya uwazi"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Ya kioo"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Otomatiki"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Uwazi kabisa"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Ya kioo"
+  },
+  "appearance.dock.position.top": {
+    "label": "Juu"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Chini"
+  },
+  "appearance.dock.position.left": {
+    "label": "Kushoto"
+  },
+  "appearance.dock.position.right": {
+    "label": "Kulia"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Onyesha"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ficha kwenye programu"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ficha"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Zima"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Diski"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Mipangilio"
+  },
+  "setup.plugin.enable": {
+    "label": "Washa"
+  },
+  "setup.plugin.disable": {
+    "label": "Zima"
+  },
+  "setup.plugin.add": {
+    "label": "Ongeza"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonisha"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

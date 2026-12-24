@@ -90,19 +90,23 @@
     "label": "قلم"
   },
   "appearance.font.install": {
-    "label": "نصب"
+    "label": "نصب",
+    "title": "نصب فونت"
   },
   "appearance.top-bar": {
     "label": "نوار منو"
   },
   "appearance.top-bar.position": {
-    "title": "موقعیت نوار"
+    "title": "موقعیت نوار",
+    "label": "موقعیت"
   },
   "appearance.top-bar.background": {
-    "title": "پس‌زمینه نوار"
+    "title": "پس‌زمینه نوار",
+    "label": "پس‌زمینه"
   },
   "appearance.top-bar.indicators": {
-    "title": "نشانگرهای نوار"
+    "title": "نشانگرهای نوار",
+    "label": "نشانگرها"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "ساعت"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "گوشه‌های پنجره"
+    "title": "گوشه‌های پنجره",
+    "label": "گوشه‌ها"
   },
   "appearance.windows.corners.theme": {
     "label": "تم"
   },
   "appearance.windows.transparency": {
-    "title": "کدری پنجره"
+    "title": "کدری پنجره",
+    "label": "کدری"
   },
   "appearance.branding.screensaver": {
     "label": "محافظ صفحه"
@@ -186,7 +192,8 @@
     "label": "داک"
   },
   "appearance.dock.position": {
-    "title": "موقعیت داک"
+    "title": "موقعیت داک",
+    "label": "موقعیت"
   },
   "appearance.workspace-layout": {
     "label": "چیدمان فضای کاری",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "نمایش Dock"
+    "title": "نمایش Dock",
+    "label": "نمایش"
   },
   "update.config.dock": {
     "label": "داک"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "پس‌زمینه Dock"
+    "title": "پس‌زمینه Dock",
+    "label": "پس‌زمینه"
   },
   "system.tiny": {
     "label": "راه‌اندازی مجدد در Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "ساخت کلید SSH این رایانه و افزودن آن به GitHub"
+    "description": "ساخت کلید SSH این رایانه و افزودن آن به GitHub",
+    "label": "انتشار کلید در GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "حذف کلید SSH این رایانه یا یک رایانهٔ گم‌شده از GitHub"
+    "description": "حذف کلید SSH این رایانه یا یک رایانهٔ گم‌شده از GitHub",
+    "label": "ابطال کلید در GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "اجازهٔ ورود به کلیدهای SSH موجود در GitHub و حذف کلیدهای حذف‌شده از آنجا"
+    "description": "اجازهٔ ورود به کلیدهای SSH موجود در GitHub و حذف کلیدهای حذف‌شده از آنجا",
+    "label": "همگام‌سازی کلیدها از GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "اجازهٔ ورود رایانه‌های دیگر به این رایانه از طریق SSH با یک کلید مجاز"
+    "description": "اجازهٔ ورود رایانه‌های دیگر به این رایانه از طریق SSH با یک کلید مجاز",
+    "label": "اجازهٔ ورود"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "خاموش کردن سرور SSH و بستن درگاه آن"
+    "description": "خاموش کردن سرور SSH و بستن درگاه آن",
+    "label": "توقف ورود"
   },
   "setup.security.ssh.switch": {
-    "description": "جایگزینی عامل SSH ‏gcr با عامل TPM که کلید این رایانه را نگه می‌دارد"
+    "description": "جایگزینی عامل SSH ‏gcr با عامل TPM که کلید این رایانه را نگه می‌دارد",
+    "label": "تغییر به TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "توقف عامل SSH ‏gcr تا SSH از عاملی که خودتان راه‌اندازی کرده‌اید استفاده کند"
+    "description": "توقف عامل SSH ‏gcr تا SSH از عاملی که خودتان راه‌اندازی کرده‌اید استفاده کند",
+    "label": "خاموش کردن عامل gcr"
   },
   "appearance.voice-effect": {
     "label": "جلوهٔ Omavoice"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "نشانگرها"
+  },
+  "appearance.top-bar.hide": {
+    "label": "پنهان"
+  },
+  "appearance.top-bar.show": {
+    "label": "نمایش"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "مات"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "شیشه‌ای"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "شفاف"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "بالا"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "پایین"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "چپ"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "راست"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "فاصله روشن"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "فاصله خاموش"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "تیز"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "گرد"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "مات"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "شفاف"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "شیشه‌ای"
+  },
+  "appearance.dock.background.auto": {
+    "label": "خودکار"
+  },
+  "appearance.dock.background.clear": {
+    "label": "شفاف"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "شیشه‌ای"
+  },
+  "appearance.dock.position.top": {
+    "label": "بالا"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "پایین"
+  },
+  "appearance.dock.position.left": {
+    "label": "چپ"
+  },
+  "appearance.dock.position.right": {
+    "label": "راست"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "نمایش"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "پنهان با برنامه"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "پنهان"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "غیرفعال"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "دیسک"
+  },
+  "setup.keyboard.inputs": {
+    "label": "چیدمان‌ها"
+  },
+  "setup.plugin.enable": {
+    "label": "فعال کردن"
+  },
+  "setup.plugin.disable": {
+    "label": "غیرفعال کردن"
+  },
+  "setup.plugin.add": {
+    "label": "افزودن"
+  },
+  "setup.plugin.clone": {
+    "label": "کلون کردن"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

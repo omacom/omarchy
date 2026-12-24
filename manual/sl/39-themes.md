@@ -1,48 +1,48 @@
 # Teme
 
-Tema nastavi barve in ozadje celotnega sistema naenkrat. Omarchy ima triindvajset čudovitih tem. Med njimi lahko izbirate prek _Videz > Tema_ v meniju Omarchy (`Super + Space`) ali pa skočite neposredno na izbirnik tem z `Super + Ctrl + T`.
+Tema naenkrat nastavi barve in ozadje celotnega sistema. Omarchy prinaša triindvajset čudovitih tem. Med njimi lahko izbirate prek _Videz > Tema > Izberi_ v meniju Omarchy (`Super + Space`) ali pa skočite naravnost na izbirnik tem z `Super + Ctrl + T`.
 
-Vsaka tema oblikuje namizje, terminal, Neovim, Activity Monitor (btop), vaš brskalnik (Chrome, Chromium, Edge ali Brave) ter celotno lupino Omarchy: zgornjo vrstico, meni, obvestila, pojavna okna za glasnost in svetlost ter zaklenjeni zaslon. Za Obsidian morate temo Omarchy izbrati ročno prek _Videz > Teme_ v aplikaciji.
+Vsaka tema oblikuje namizje, terminal, Neovim, Activity Monitor (btop), vaš brskalnik (Chrome, Chromium, Edge ali Brave) in celotno lupino Omarchy: zgornjo vrstico, meni, obvestila, pojavna okna za glasnost in svetlost ter zaklenjeni zaslon. Za Obsidian morate temo Omarchy izbrati ročno prek _Videz > Teme_ v sami aplikaciji.
 
-Teme imajo nabor slik za ozadje, med katerimi lahko izbirate z `Super + Ctrl + W`. Za dodajanje svojih glejte [ozadja](40-backgrounds.md).
+Teme imajo nabor slik za ozadje, med katerimi lahko izbirate z `Super + Ctrl + W`. Za dodajanje lastnih glejte [ozadja](40-backgrounds.md).
 
-Še več tem najdete na [strani z dodatnimi temami](https://omarchy.org/themes/) ali pa [ustvarite svojo temo](43-making-your-own-theme.md).
+Še več tem najdete na [strani z dodatnimi temami](https://omarchy.org/themes/) ali pa celo [izdelate svojo temo](43-making-your-own-theme.md).
 
-### Miškini kazalci
+### Kazalci miške
 
-Odprite _Videz > Kazalci_, da si predogledate nabore v svojih trenutnih barvah. **Kite**, privzeti, ima zložen kazalec in vrteči se obroč. **Arcade** združuje stopničaste robove in pikselno peščeno uro z ikonami Arcade. Oba sledita vašim barvam, ko zamenjate temo. Izberite **Adwaita**, da se vrnete na standardni kazalec.
+Odprite _Videz > Kazalci > Izberi_, da si ogledate predogled naborov v svojih trenutnih barvah. **Kite**, privzeti, ima zložen kazalec in vrteči se obroč. **Arcade** združuje stopničaste robove in peščeno uro v pikslih z ikonami Arcade. Oba sledita vašim barvam, ko zamenjate temo. Izberite **Adwaita**, da se vrnete na standardni kazalec.
 
 Teme kazalcev, ki jih namestite sami, iz paketa ali v `~/.local/share/icons`, se prikažejo v istem izbirniku z lastnim predogledom. Obdržijo svoje barve.
 
-Prav tako lahko zaženete `omarchy cursors list`, `omarchy cursors current` in `omarchy cursors set Kite`. Nabor namestite iz repozitorija Git pod _Namesti > Slog > Kazalci_ ali z `omarchy cursors install <git-url>`. Če ga želite odstraniti, uporabite _Odstrani > Kazalci_ ali `omarchy cursors remove <name>`. Odstranitev aktivnega nabora vrne Kite.
+Zaženete lahko tudi `omarchy cursors list`, `omarchy cursors current` in `omarchy cursors set Kite`. Nabor iz repozitorija Git namestite pod _Videz > Kazalci > Namesti_ ali z `omarchy cursors install <git-url>`. Če ga želite odstraniti, uporabite _Videz > Kazalci > Odstrani_ ali `omarchy cursors remove <name>`. Odstranitev aktivnega nabora vrne Kite.
 
 Kazalec na namizju se spremeni takoj. Če okno še vedno prikazuje prejšnji kazalec, zaprite aplikacijo in jo znova odprite iz zaganjalnika. Aplikacije Qt, Electron, XWayland in Flatpak lahko obdržijo kazalec, ki so ga naložile ob zagonu. Terminal, ki ste ga že imeli odprtega, lahko prejšnjo izbiro prenese na svoje podrejene procese.
 
 ### Ikone aplikacij
 
-Ikone v zaganjalniku aplikacij in doku so narisane v barvah vaše teme, zato se spreminjajo skupaj z njo. Izhajajo iz nabora ikon, ki ga izberete ločeno od teme pod _Videz > Ikone_, iz predogledov vsakega nabora, na enak način, kot izberete temo:
+Ikone v zaganjalniku aplikacij in v doku so narisane v barvah vaše teme, zato se spreminjajo skupaj z njo. Izhajajo iz nabora ikon, ki ga izberete ločeno od teme pod _Videz > Ikone > Izberi_, iz predogledov vsakega nabora, na enak način, kot izberete temo:
 
-- _Papercraft_ je privzeti: vse, kar je nameščeno, narisano v enem slogu. Aplikacije, znane po svojem logotipu, kot so Chrome, HEY ali YouTube, obdržijo njegovo obliko in prevzamejo barve teme.
-- _Arcade_ iste aplikacije nariše kot 8-bitno pikselno grafiko, kot bi to storila stara igralna konzola.
+- _Papercraft_ je privzeti: vse, kar je nameščeno, narisano v enem slogu. Aplikacije, znane po svojem logotipu, kot so Chrome, HEY ali YouTube, obdržijo svojo obliko in prevzamejo barve teme.
+- _Arcade_ iste aplikacije nariše kot 8-bitno pikselsko grafiko, kot bi to storila stara igralna konzola.
 - _Original_ vsako aplikacijo prikaže z ikono, ki ji jo je dal njen izdelovalec.
 
 #### Nameščanje in izdelava naborov ikon
 
-Nabor ikon, ki ga je izdelal nekdo drug, lahko namestite z _Namesti > Slog > Ikone_ (ali `omarchy icons install <git url>`), in ga znova odstranite pod _Odstrani > Ikone_. _Posodobi > Dodatne ikone_ prenese najnovejšo različico naborov, ki ste jih namestili.
+Nabor ikon, ki ga je izdelal nekdo drug, lahko namestite z _Videz > Ikone > Namesti_ (ali `omarchy icons install <git url>`), in ga znova odstranite pod _Videz > Ikone > Odstrani_. _Videz > Ikone > Posodobi_ pridobi najnovejšo različico naborov, ki jih imate nameščenih.
 
-Če želite izdelati svojega, svoje ikone shranite v `~/.config/omarchy/icons/<name>/`, eno datoteko na aplikacijo, poimenovano po vrstici `Icon=` v datoteki `.desktop` aplikacije (njenem vnosu v zaganjalniku):
+Če želite izdelati svojega, svoje ikone postavite v `~/.config/omarchy/icons/<name>/`, eno datoteko na aplikacijo, poimenovano po vrstici `Icon=` v datoteki `.desktop` aplikacije (njenem vnosu v zaganjalniku):
 
 - Datoteka, ki se konča z `.svg`, je prikazana takšna, kot je.
-- Datoteka, ki se konča z `.svg.tpl`, je narisana v barvah teme: zapišite `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` ali `{{ icon_orange }}`, kamor sodi barva.
-- Dodajte `preview.png`, da svoj nabor prikažete v izbirniku. Brez njega Omarchy nariše predogled iz vaših ikon.
+- Datoteka, ki se konča z `.svg.tpl`, je narisana v barvah teme: napišite `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` ali `{{ icon_orange }}`, kjer gre barva.
+- Dodajte `preview.png`, da svoj nabor prikažete v izbirniku. Brez nje Omarchy nariše predogled iz vaših ikon.
 
-Privzeti nabor v `/usr/share/omarchy/icons/papercraft/` je dobro izhodišče. Če želite spremeniti eno samo ikono privzetega nabora, svojo različico shranite v `~/.config/omarchy/icons/papercraft/`.
+Privzeti nabor v `/usr/share/omarchy/icons/papercraft/` je dobro izhodišče. Če želite spremeniti eno samo ikono privzetega nabora, svojo različico postavite v `~/.config/omarchy/icons/papercraft/`.
 
 ### Zagon in prijava
 
-Zaslon, ki ob zagonu računalnika zahteva geslo za vaš disk, in prijavni zaslon prav tako sledita temi. Vsakič, ko zamenjate temo, prevzameta njeno ozadje, besedilo, poudarjeno in rdečo barvo, zato ni ločenega videza za odklepanje, ki bi ga morali izbrati. Na računalnikih Mac z Apple Silicon zaslon za geslo diska ohrani privzeti videz Omarchy ne glede na temo.
+Zaslon, ki ob zagonu računalnika zahteva geslo za vaš pogon, in prijavni zaslon prav tako sledita temi. Vsakič, ko zamenjate temo, prevzameta njeno ozadje, besedilo, poudarno in rdečo barvo, zato ni ločene zasnove za odklepanje, ki bi jo bilo treba izbrati. Na računalnikih Apple Silicon Mac zaslon za geslo pogona ohrani privzeti videz Omarchy ne glede na temo.
 
-![Zaslon za geslo diska v treh temah, vsak z logotipom Omarchy in poljem za geslo v barvah te teme](images/themes-login.webp)
+![Zaslon za geslo pogona v treh temah, vsaka z logotipom Omarchy in poljem za geslo v barvah te teme](images/themes-login.webp)
 
 ### Teme
 

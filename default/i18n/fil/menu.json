@@ -90,19 +90,23 @@
     "label": "Font"
   },
   "appearance.font.install": {
-    "label": "I-install"
+    "label": "I-install",
+    "title": "I-install ang Font"
   },
   "appearance.top-bar": {
     "label": "Menu Bar"
   },
   "appearance.top-bar.position": {
-    "title": "Iposisyon ang Bar"
+    "title": "Iposisyon ang Bar",
+    "label": "Posisyon"
   },
   "appearance.top-bar.background": {
-    "title": "Background ng Bar"
+    "title": "Background ng Bar",
+    "label": "Background"
   },
   "appearance.top-bar.indicators": {
-    "title": "Mga Indikator ng Bar"
+    "title": "Mga Indikator ng Bar",
+    "label": "Mga Indikator"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Orasan"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Sulok ng Bintana"
+    "title": "Sulok ng Bintana",
+    "label": "Mga Sulok"
   },
   "appearance.windows.corners.theme": {
     "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "title": "Opacity ng Bintana"
+    "title": "Opacity ng Bintana",
+    "label": "Opacity"
   },
   "appearance.branding.screensaver": {
     "label": "Screensaver"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Posisyon ng Dock"
+    "title": "Posisyon ng Dock",
+    "label": "Posisyon"
   },
   "appearance.workspace-layout": {
     "label": "Layout ng Workspace",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Pagiging Nakikita ng Dock"
+    "title": "Pagiging Nakikita ng Dock",
+    "label": "Pagiging Nakikita"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Background ng Dock"
+    "title": "Background ng Dock",
+    "label": "Background"
   },
   "system.tiny": {
     "label": "Reboot sa Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Likhain ang SSH key ng computer na ito at idagdag ito sa GitHub"
+    "description": "Likhain ang SSH key ng computer na ito at idagdag ito sa GitHub",
+    "label": "I-publish ang Key sa GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Tanggalin mula sa GitHub ang SSH key ng computer na ito o ng nawawalang computer"
+    "description": "Tanggalin mula sa GitHub ang SSH key ng computer na ito o ng nawawalang computer",
+    "label": "Bawiin ang Key sa GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Hayaang makapag-log in dito ang mga SSH key sa GitHub, at alisin ang mga tinanggal doon"
+    "description": "Hayaang makapag-log in dito ang mga SSH key sa GitHub, at alisin ang mga tinanggal doon",
+    "label": "I-sync ang mga Key mula sa GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Payagan ang ibang computer na mag-log in dito gamit ang SSH at awtorisadong key"
+    "description": "Payagan ang ibang computer na mag-log in dito gamit ang SSH at awtorisadong key",
+    "label": "Payagan ang mga Pag-login"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "I-off ang SSH server at isara ang port nito"
+    "description": "I-off ang SSH server at isara ang port nito",
+    "label": "Itigil ang mga Pag-login"
   },
   "setup.security.ssh.switch": {
-    "description": "Palitan ang SSH agent ng gcr ng TPM agent na may hawak ng key ng computer na ito"
+    "description": "Palitan ang SSH agent ng gcr ng TPM agent na may hawak ng key ng computer na ito",
+    "label": "Lumipat sa TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Itigil ang SSH agent ng gcr para sarili mong na-set up na SSH ang magamit"
+    "description": "Itigil ang SSH agent ng gcr para sarili mong na-set up na SSH ang magamit",
+    "label": "I-off ang gcr Agent"
   },
   "appearance.voice-effect": {
     "label": "Epekto ng Omavoice"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Mga Cursor"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Naaninag"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Mala-salamin"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Awtomatiko"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Malinaw"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Mala-salamin"
+  },
+  "appearance.dock.position.top": {
+    "label": "Itaas"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Ibaba"
+  },
+  "appearance.dock.position.left": {
+    "label": "Kaliwa"
+  },
+  "appearance.dock.position.right": {
+    "label": "Kanan"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Ipakita"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Itago sa App"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Itago"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Huwag Paganahin"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Mga Layout"
+  },
+  "setup.plugin.enable": {
+    "label": "Paganahin"
+  },
+  "setup.plugin.disable": {
+    "label": "Huwag Paganahin"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Itago"
+  },
+  "appearance.top-bar.show": {
+    "label": "Ipakita"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Opaque"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Mala-salamin"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Malinaw"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Itaas"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Ibaba"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Kaliwa"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Kanan"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "May Gap"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Walang Gap"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Matulis"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Bilugan"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Opaque"
+  },
+  "setup.plugin.add": {
+    "label": "Idagdag"
+  },
+  "setup.plugin.clone": {
+    "label": "I-clone"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

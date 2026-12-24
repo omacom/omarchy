@@ -90,19 +90,23 @@
     "label": "Kirjatüüp"
   },
   "appearance.font.install": {
-    "label": "Paigalda"
+    "label": "Paigalda",
+    "title": "Paigalda font"
   },
   "appearance.top-bar": {
     "label": "Menüüriba"
   },
   "appearance.top-bar.position": {
-    "title": "Riba asukoht"
+    "title": "Riba asukoht",
+    "label": "Asukoht"
   },
   "appearance.top-bar.background": {
-    "title": "Riba taust"
+    "title": "Riba taust",
+    "label": "Taust"
   },
   "appearance.top-bar.indicators": {
-    "title": "Riba näidikud"
+    "title": "Riba näidikud",
+    "label": "Näidikud"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Kell"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Aknanurgad"
+    "title": "Aknanurgad",
+    "label": "Nurgad"
   },
   "appearance.windows.corners.theme": {
     "label": "Teema"
   },
   "appearance.windows.transparency": {
-    "title": "Akna katvus"
+    "title": "Akna katvus",
+    "label": "Katvus"
   },
   "appearance.branding.screensaver": {
     "label": "Ekraanisäästja"
@@ -186,7 +192,8 @@
     "label": "Dokk"
   },
   "appearance.dock.position": {
-    "title": "Doki asukoht"
+    "title": "Doki asukoht",
+    "label": "Asukoht"
   },
   "appearance.workspace-layout": {
     "label": "Tööala paigutus",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Doki nähtavus"
+    "title": "Doki nähtavus",
+    "label": "Nähtavus"
   },
   "update.config.dock": {
     "label": "Dokk"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Doki taust"
+    "title": "Doki taust",
+    "label": "Taust"
   },
   "system.tiny": {
     "label": "Tiny taaskäivitus",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Loo selle arvuti SSH-võti ja lisa see GitHubi"
+    "description": "Loo selle arvuti SSH-võti ja lisa see GitHubi",
+    "label": "Avalda võti GitHubi"
   },
   "setup.security.ssh.revoke": {
-    "description": "Kustuta selle või kadunud arvuti SSH-võti GitHubist"
+    "description": "Kustuta selle või kadunud arvuti SSH-võti GitHubist",
+    "label": "Tühista võti GitHubis"
   },
   "setup.security.ssh.sync": {
-    "description": "Luba GitHubi SSH-võtmetel siia sisse logida ja eemalda sealt kustutatud võtmed"
+    "description": "Luba GitHubi SSH-võtmetel siia sisse logida ja eemalda sealt kustutatud võtmed",
+    "label": "Sünkrooni võtmed GitHubist"
   },
   "setup.security.ssh.sshd": {
-    "description": "Luba teistel arvutitel volitatud võtmega SSH kaudu sisse logida"
+    "description": "Luba teistel arvutitel volitatud võtmega SSH kaudu sisse logida",
+    "label": "Luba sisselogimine"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Lülita SSH-server välja ja sulge selle port"
+    "description": "Lülita SSH-server välja ja sulge selle port",
+    "label": "Peata sisselogimine"
   },
   "setup.security.ssh.switch": {
-    "description": "Asenda gcr SSH-agent TPM-agendiga, mis hoiab selle arvuti võtit"
+    "description": "Asenda gcr SSH-agent TPM-agendiga, mis hoiab selle arvuti võtit",
+    "label": "Lülitu TPM-ile"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Peata gcr SSH-agent, et SSH kasutaks sinu enda seadistatud agenti"
+    "description": "Peata gcr SSH-agent, et SSH kasutaks sinu enda seadistatud agenti",
+    "label": "Lülita gcr-agent välja"
   },
   "appearance.voice-effect": {
     "label": "Omavoice'i efekt"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Kursorid"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Läbipaistev"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Klaasjas"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automaatne"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Läbipaistev"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Klaasjas"
+  },
+  "appearance.dock.position.top": {
+    "label": "Üleval"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "All"
+  },
+  "appearance.dock.position.left": {
+    "label": "Vasakul"
+  },
+  "appearance.dock.position.right": {
+    "label": "Paremal"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Näita"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Peida rakenduse korral"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Peida"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Keela"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Ketas"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Paigutused"
+  },
+  "setup.plugin.enable": {
+    "label": "Luba"
+  },
+  "setup.plugin.disable": {
+    "label": "Keela"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Peida"
+  },
+  "appearance.top-bar.show": {
+    "label": "Näita"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Läbipaistmatu"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Klaasjas"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Läbipaistev"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Üleval"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "All"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Vasakul"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Paremal"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Vahed sees"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Vahed väljas"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Teravad"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Ümarad"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Läbipaistmatu"
+  },
+  "setup.plugin.add": {
+    "label": "Lisa"
+  },
+  "setup.plugin.clone": {
+    "label": "Klooni"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

@@ -90,19 +90,23 @@
     "label": "Skrifttype"
   },
   "appearance.font.install": {
-    "label": "Installer"
+    "label": "Installer",
+    "title": "Installer skrifttype"
   },
   "appearance.top-bar": {
     "label": "Menulinje"
   },
   "appearance.top-bar.position": {
-    "title": "Placer linje"
+    "title": "Placer linje",
+    "label": "Placering"
   },
   "appearance.top-bar.background": {
-    "title": "Linjebaggrund"
+    "title": "Linjebaggrund",
+    "label": "Baggrund"
   },
   "appearance.top-bar.indicators": {
-    "title": "Linjeindikatorer"
+    "title": "Linjeindikatorer",
+    "label": "Indikatorer"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Ur"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Vindueshjørner"
+    "title": "Vindueshjørner",
+    "label": "Hjørner"
   },
   "appearance.windows.corners.theme": {
     "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "title": "Vinduesdækning"
+    "title": "Vinduesdækning",
+    "label": "Dækning"
   },
   "appearance.branding.screensaver": {
     "label": "Pauseskærm"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Dockplacering"
+    "title": "Dockplacering",
+    "label": "Placering"
   },
   "appearance.workspace-layout": {
     "label": "Arbejdsområdelayout",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock-synlighed"
+    "title": "Dock-synlighed",
+    "label": "Synlighed"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock-baggrund"
+    "title": "Dock-baggrund",
+    "label": "Baggrund"
   },
   "system.tiny": {
     "label": "Genstart i Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Opret denne computers SSH-nøgle og tilføj den til GitHub"
+    "description": "Opret denne computers SSH-nøgle og tilføj den til GitHub",
+    "label": "Udgiv nøgle på GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Slet denne eller en mistet computers SSH-nøgle fra GitHub"
+    "description": "Slet denne eller en mistet computers SSH-nøgle fra GitHub",
+    "label": "Tilbagekald nøgle på GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Tillad login her med SSH-nøglerne på GitHub, og fjern dem, der er slettet der"
+    "description": "Tillad login her med SSH-nøglerne på GitHub, og fjern dem, der er slettet der",
+    "label": "Synkroniser nøgler fra GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Lad andre computere logge ind på denne via SSH med en autoriseret nøgle"
+    "description": "Lad andre computere logge ind på denne via SSH med en autoriseret nøgle",
+    "label": "Tillad login"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Sluk SSH-serveren og luk dens port"
+    "description": "Sluk SSH-serveren og luk dens port",
+    "label": "Stop login"
   },
   "setup.security.ssh.switch": {
-    "description": "Erstat gcr's SSH-agent med TPM-agenten, der holder denne computers nøgle"
+    "description": "Erstat gcr's SSH-agent med TPM-agenten, der holder denne computers nøgle",
+    "label": "Skift til TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Stop gcr's SSH-agent, så SSH bruger en, du selv har sat op"
+    "description": "Stop gcr's SSH-agent, så SSH bruger en, du selv har sat op",
+    "label": "Sluk gcr-agent"
   },
   "appearance.voice-effect": {
     "label": "Omavoice-effekt"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Markører"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Gennemsigtig"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Glasagtig"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Auto"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Klar"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glasagtig"
+  },
+  "appearance.dock.position.top": {
+    "label": "Øverst"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Nederst"
+  },
+  "appearance.dock.position.left": {
+    "label": "Venstre"
+  },
+  "appearance.dock.position.right": {
+    "label": "Højre"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Vis"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Skjul ved app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Skjul"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Deaktiver"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Tastaturlayout"
+  },
+  "setup.plugin.enable": {
+    "label": "Aktiver"
+  },
+  "setup.plugin.disable": {
+    "label": "Deaktiver"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Skjul"
+  },
+  "appearance.top-bar.show": {
+    "label": "Vis"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Uigennemsigtig"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Glasagtig"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Gennemsigtig"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Øverst"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Nederst"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Venstre"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Højre"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Mellemrum til"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Mellemrum fra"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Skarpe"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Afrundede"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Uigennemsigtig"
+  },
+  "setup.plugin.add": {
+    "label": "Tilføj"
+  },
+  "setup.plugin.clone": {
+    "label": "Klon"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }

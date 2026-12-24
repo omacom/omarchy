@@ -90,19 +90,23 @@
     "label": "Pisava"
   },
   "appearance.font.install": {
-    "label": "Namesti"
+    "label": "Namesti",
+    "title": "Namesti pisavo"
   },
   "appearance.top-bar": {
     "label": "Menijska vrstica"
   },
   "appearance.top-bar.position": {
-    "title": "Položaj vrstice"
+    "title": "Položaj vrstice",
+    "label": "Položaj"
   },
   "appearance.top-bar.background": {
-    "title": "Ozadje vrstice"
+    "title": "Ozadje vrstice",
+    "label": "Ozadje"
   },
   "appearance.top-bar.indicators": {
-    "title": "Kazalniki vrstice"
+    "title": "Kazalniki vrstice",
+    "label": "Kazalniki"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Ura"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Vogali oken"
+    "title": "Vogali oken",
+    "label": "Vogali"
   },
   "appearance.windows.corners.theme": {
     "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "title": "Motnost oken"
+    "title": "Motnost oken",
+    "label": "Motnost"
   },
   "appearance.branding.screensaver": {
     "label": "Ohranjevalnik"
@@ -186,7 +192,8 @@
     "label": "Dok"
   },
   "appearance.dock.position": {
-    "title": "Položaj doka"
+    "title": "Položaj doka",
+    "label": "Položaj"
   },
   "appearance.workspace-layout": {
     "label": "Postavitev delovnega prostora",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Vidnost Docka"
+    "title": "Vidnost Docka",
+    "label": "Vidnost"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Ozadje Docka"
+    "title": "Ozadje Docka",
+    "label": "Ozadje"
   },
   "system.tiny": {
     "label": "Znova zaženi v Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Ustvari ključ SSH tega računalnika in ga dodaj na GitHub"
+    "description": "Ustvari ključ SSH tega računalnika in ga dodaj na GitHub",
+    "label": "Objavi ključ na GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Izbriši ključ SSH tega ali izgubljenega računalnika z GitHuba"
+    "description": "Izbriši ključ SSH tega ali izgubljenega računalnika z GitHuba",
+    "label": "Prekliči ključ na GitHubu"
   },
   "setup.security.ssh.sync": {
-    "description": "Omogoči prijavo s ključi SSH z GitHuba in odstrani ključe, ki so bili tam odstranjeni"
+    "description": "Omogoči prijavo s ključi SSH z GitHuba in odstrani ključe, ki so bili tam odstranjeni",
+    "label": "Sinhroniziraj ključe z GitHuba"
   },
   "setup.security.ssh.sshd": {
-    "description": "Omogoči drugim računalnikom prijavo v ta računalnik prek SSH s pooblaščenim ključem"
+    "description": "Omogoči drugim računalnikom prijavo v ta računalnik prek SSH s pooblaščenim ključem",
+    "label": "Dovoli prijave"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Izklopi strežnik SSH in zapri njegova vrata"
+    "description": "Izklopi strežnik SSH in zapri njegova vrata",
+    "label": "Ustavi prijave"
   },
   "setup.security.ssh.switch": {
-    "description": "Agenta SSH od gcr zamenjaj z agentom TPM, ki hrani ključ tega računalnika"
+    "description": "Agenta SSH od gcr zamenjaj z agentom TPM, ki hrani ključ tega računalnika",
+    "label": "Preklopi na TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Ustavi agenta SSH od gcr, da SSH uporabi agenta, ki ga nastaviš sam"
+    "description": "Ustavi agenta SSH od gcr, da SSH uporabi agenta, ki ga nastaviš sam",
+    "label": "Izklopi agenta gcr"
   },
   "appearance.voice-effect": {
     "label": "Učinek Omavoice"
@@ -1530,5 +1546,110 @@
   },
   "appearance.cursors": {
     "label": "Kazalci"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Skrij"
+  },
+  "appearance.top-bar.show": {
+    "label": "Pokaži"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Neprozorno"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Stekleno"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Prozorno"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Zgoraj"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Spodaj"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Levo"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Desno"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Razmiki vklopljeni"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Razmiki izklopljeni"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Ostri"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Zaobljeni"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Neprozorno"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Prosojno"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Stekleno"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Samodejno"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Prozorno"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Stekleno"
+  },
+  "appearance.dock.position.top": {
+    "label": "Zgoraj"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Spodaj"
+  },
+  "appearance.dock.position.left": {
+    "label": "Levo"
+  },
+  "appearance.dock.position.right": {
+    "label": "Desno"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Pokaži"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Skrij ob aplikaciji"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Skrij"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Onemogoči"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Razporeditve"
+  },
+  "setup.plugin.enable": {
+    "label": "Omogoči"
+  },
+  "setup.plugin.disable": {
+    "label": "Onemogoči"
+  },
+  "setup.plugin.add": {
+    "label": "Dodaj"
+  },
+  "setup.plugin.clone": {
+    "label": "Kloniraj"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
   }
 }
