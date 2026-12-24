@@ -42,8 +42,12 @@ elif omarchy-pkg-present nvidia-utils; then
   PACKAGES+=(lib32-nvidia-utils nvidia-prime)
 fi
 
-if (( $# + ${#PACKAGES[@]} > 0 )); then
-  omarchy-pkg-add-curated "$@" "${PACKAGES[@]}"
+# Targeting an installed driver can upgrade it even with pacman's --needed.
+for driver in "${PACKAGES[@]}"; do
+  omarchy-pkg-present "$driver" || set -- "$@" "$driver"
+done
+if (( $# > 0 )); then
+  omarchy-pkg-add-curated "$@"
 fi
 
 if grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' "${OMARCHY_SUPERGFXD_CONF:-/etc/supergfxd.conf}" 2>/dev/null && omarchy-hw-hybrid-gpu; then

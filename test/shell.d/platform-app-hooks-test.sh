@@ -215,6 +215,14 @@ NVIDIA_WITHOUT_GSP=0 PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gamin
   fail "an active non-GSP NVIDIA GPU gets lib32-nvidia-580xx-utils and nvidia-prime" "$(cat "$tmp/calls")"
 pass "32-bit drivers: active NVIDIA GPUs add their matching lib32 driver and nvidia-prime"
 
+rm -f "$tmp/calls"
+NVIDIA_GSP=0 INSTALLED_PKGS="lib32-nvidia-utils nvidia-prime" \
+  PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" steam >/dev/null 2>&1 ||
+  fail "Steam installs with existing NVIDIA drivers"
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated steam" ]] ||
+  fail "installing Steam leaves installed drivers alone" "$(cat "$tmp/calls")"
+pass "32-bit drivers: installing Steam leaves installed drivers alone"
+
 # In supergfxd Integrated mode the NVIDIA PCI device is detached, so hardware
 # probes return false. Fall back to the installed userspace driver package,
 # checking nvidia-580xx-utils before nvidia-utils (which 580xx provides).
