@@ -58,6 +58,21 @@ assertEqual(
   'audio output switch becomes icon-only on lock so device names do not leak'
 )
 
+const noAudioDevices = osd.stateForShow('volume-muted', 'No audio devices found', '', '100', '', '1200')
+assertDeepEqual(
+  osd.lockState(noAudioDevices),
+  {
+    iconKey: 'volume-muted',
+    maxValue: 100,
+    hasProgress: false,
+    value: 0,
+    message: '',
+    icon: osd.iconFor('volume-muted', -1),
+    duration: 1200
+  },
+  'no-audio-devices output switch shows muted icon on lock'
+)
+
 const media = osd.stateForShow('media-pause', 'Private Podcast Episode', '', '100', '', '1200')
 assertEqual(
   osd.lockState(media).message,
@@ -74,6 +89,37 @@ assertEqual(osd.lockState(arbitrary), null, 'unknown icon keys are suppressed on
 const sticky = osd.stateForShow('volume-high', '', '50', '100', '', '0')
 assertEqual(osd.lockState(sticky), null, 'sticky (duration 0) OSDs are suppressed on lock')
 JS
+
+# omarchy-audio-output-switch passes an explicit volume-muted icon when no
+# audio outputs exist so the lock screen filter shows icon-only feedback.
+(
+  no_dev_dir=$(mktemp -d)
+  trap 'rm -rf "$no_dev_dir"' EXIT
+  mkdir -p "$no_dev_dir/bin"
+  cat >"$no_dev_dir/bin/pactl" <<'SH'
+#!/bin/bash
+if [[ $* == *"-f json list sinks"* ]]; then
+  echo '[]'
+fi
+SH
+  cat >"$no_dev_dir/bin/omarchy-osd" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >"$OSD_CALL_FILE"
+SH
+  cat >"$no_dev_dir/bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+echo "No audio devices found"
+SH
+  cat >"$no_dev_dir/bin/omarchy-audio-tuning" <<'SH'
+#!/bin/bash
+exit 0
+SH
+  chmod +x "$no_dev_dir/bin/"*
+  OSD_CALL_FILE="$no_dev_dir/osd.call" PATH="$no_dev_dir/bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-audio-output-switch" 2>/dev/null || true
+  grep -Fq -- "-i volume-muted -m No audio devices found" "$no_dev_dir/osd.call"
+) || fail "omarchy-audio-output-switch sends -i volume-muted when no outputs exist"
+pass "omarchy-audio-output-switch sends -i volume-muted when no outputs exist"
 
 require_quickshell "lock OSD test"
 
