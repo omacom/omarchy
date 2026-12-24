@@ -268,6 +268,7 @@ def _described(label: str, loss: str, purchase: dict | None, wallet=None) -> tup
               + (f', given to {", ".join(others)}' if (others := [h for h in purchase["hosts"] if h != purchase["site"]]) else "")]
              if purchase.get("hosts") is not None else []),
            f'{agent()[1]} is buying: {purchase["about"]}',
+           *([purchase["summary"]] if purchase.get("summary") else []),
            *([purchase["total"]] if not what.startswith("this") else []),
            f'With the button "{label}"']
   body = "\n".join(map(html.escape, lines))

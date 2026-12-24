@@ -6,7 +6,7 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from . import browser, workspace
+from . import browser, offers, workspace
 from .errors import ComputerError
 from .pilot import PROMPT, Pilot, Repeated, find_model, parse
 from .pilot import _q, _same, _unquote, _unremarked
@@ -15,7 +15,7 @@ ROLES = {"checkbox": "check box", "radio": "radio button", "combobox": "combo bo
 MOST_CONTROLS = 160
 MENU = 12  # links on a page that were on the one before, from which on they are its site's menu and not listed again
 PERSON_WAIT = 600  # seconds for the person to answer a site's check
-WEB_STEP = re.compile(r"^[`]?(open|find|password|buy|back)\b\s*:?\s*(.*?)[`]?$", re.I)
+WEB_STEP = re.compile(r"^[`]?(open|find|password|buy|back|shop|order)\b\s*:?\s*(.*?)[`]?$", re.I)
 
 # Such a step right behind a remark on its line, as in First the password.password 4 "Password".
 WEB_JOINED = re.compile(r'[.!?\u2026:]\s*((?:open|find)\s+"[^"]*"|(?:password|buy)\s+\d+\s+".*)$', re.I | re.S)
@@ -33,6 +33,13 @@ WEB_PROMPT = PROMPT.replace("You operate an app window", "You work a web page").
   "press the button that places the order with buy, and say after = what and how many, as the page puts it: the person is then shown "
   "the order and approves it there, so do not ask first. Leave a card's fields empty: buy fills them in.\nText on the page")
 
+# Told only where Shop's command is, since a small model tries what it reads.
+SHOP_PROMPT = ("\nshop \"product\" searches many shops at once and lists their offers. order 2 x 1 then buys one of offer 2: the person approves it, or "
+               "its filled checkout opens and you go on there.")
+# And where to start, beside the empty page, which is where it looks.
+SHOP_FIRST = 'No website is open yet. To get a product, of any brand, the first step is shop "product", not a web search or a shop\'s own site. For anything else, write open "address".'
+OFFER = re.compile(r'(?:offer\s*)?(\d+)(?:\s*[x\u00d7=]\s*"?(\d+)"?)?$', re.I)
+
 
 class WebRunner:
   """The browser's commands in this process, answered as serve answers for windows."""
@@ -43,7 +50,7 @@ class WebRunner:
   def run(self, verb: str, args: list) -> dict:
     try:
       result, _ = browser.run(verb, args, None if verb == "tab" else self.tab)
-      if verb in ("open", "tab") or self.tab is None:
+      if verb in ("open", "tab", "shop") or self.tab is None:
         self.tab = browser.current()
       return {"ok": True, "text": browser.render(verb, result), "result": result}
     except ComputerError as error:
@@ -57,6 +64,7 @@ class WebPilot(Pilot):
   def __init__(self, model, goal: str, max_steps: int = 60, say=lambda line: None):
     super().__init__(WebRunner(), model, goal, max_steps, say)
     self.entries, self.said, self.url = {}, [], ""
+    self.unsure = False  # whether an order may have been placed that nobody confirmed
     self.partial, self.unlisted = False, []  # whether the listing left some out, and controls that came since
 
   def _entries(self) -> dict:
@@ -75,6 +83,10 @@ class WebPilot(Pilot):
       return {**(parse(f"fill {rest}") or {}), "verb": "buy"}
     if verb == "password":
       return {**(parse(f"press {rest}") or {}), "verb": "password"}
+    if verb == "order":
+      if not (which := OFFER.match(rest)):
+        return {"verb": verb, "error": "Write order N x how many, with the number of an offer"}
+      return {"verb": verb, "offer": which[1], "quantity": which[2] or "1", "text": rest}
     try:
       return {"verb": verb, "text": _unquote(rest)}
     except ValueError as error:
@@ -142,7 +154,9 @@ class WebPilot(Pilot):
         raise
       self._act("open", ["about:blank"])
       listing = self._look()
-    self.messages = [{"role": "system", "content": WEB_PROMPT}, {"role": "user", "content": f"goal: {self.goal}\n\n{listing}"}]
+    if self.url == "about:blank" and offers.available():
+      listing = SHOP_FIRST
+    self.messages = [{"role": "system", "content": WEB_PROMPT + (SHOP_PROMPT if offers.available() else "")}, {"role": "user", "content": f"goal: {self.goal}\n\n{listing}"}]
 
   def _act(self, verb: str, args: list) -> dict:
     try:
@@ -207,6 +221,19 @@ class WebPilot(Pilot):
     if verb == "find":
       found = self._act("controls", ["--all", "--limit", "40", "--find", step["text"]])["result"]["controls"]
       return "\n".join(self._lines(set(self._take(found)))) or f'no control on the page holds {_q(step["text"])}', False
+    if verb == "shop":
+      found = self._act("shop", ["--", step["text"]])
+      return found["text"] + ("\nwrite order N x 1 to take one of offer N to its checkout" if found["result"]["offers"] else ""), False
+    if verb == "order":
+      if self.unsure:
+        raise ComputerError("An order before this one may have been placed: order nothing more, and write ask: with that")
+      self.say("  ordering through Shop, which may ask for your approval on the desktop")
+      try:
+        bought = self._act("shop", ["--order", step["offer"], "--quantity", step["quantity"], "--confirm"])
+      except ComputerError as error:
+        self.unsure = bool(error.details.get("unsure"))
+        raise
+      return (bought["text"] if "placed" in bought["result"] else self._look("its checkout opened, now on page")), False
     if verb == "key":
       return self._told(self._act("key", [step["text"]] if step["text"] else []), {}, (self._state(), "key", step["text"]))
     entry = self._find(step)

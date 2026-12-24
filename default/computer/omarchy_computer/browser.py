@@ -918,6 +918,11 @@ def _parser(verb: str) -> Parser:
   elif verb == "card":
     p.add_argument("--use", choices=["link", "shop", "saved"], help="pay with a one-time card from Link or Shop, connected here, or with the saved card")
     p.add_argument("--forget", action="store_true", help="take the card out of the keyring")
+  elif verb == "shop":
+    p.add_argument("query", nargs="?", help="what to look for, in every shop at once")
+    p.add_argument("--order", type=_bounded(1, 50), help="the number of an offer from the last search to buy")
+    p.add_argument("--quantity", type=_bounded(1, 99), default=1, help="how many of it (default 1)")
+    p.add_argument("--confirm", action="store_true", help="ask the person to approve the order on their desktop")
   elif verb == "do":
     p.add_argument("goal", help="what to get done, in a sentence")
     p.add_argument("--start", help="the address to start at (default: the current tab)")
@@ -980,6 +985,14 @@ def run(verb: str, argv: list, tab: str | None = None):
     if a.use:
       return wallet.use(a.use), a.json
     return card.forget() if a.forget else card.ask(), a.json
+  if verb == "shop":
+    from . import offers
+    if (a.query is None) == (a.order is None):
+      raise Usage("Say what to look for, or give --order the number of an offer")
+    result = offers.search(a.query) if a.query else offers.order(a.order, a.quantity, a.confirm)
+    if "open" not in result:
+      return result, a.json
+    verb, url, a.new_tab = "open", _url(result["open"]), False
   if verb in ("press", "type") and a.text is not None:
     a.text = _stdin_or(a.text)  # before taking turns, so a slow pipe holds up no other command
   with _one_command():
@@ -1223,6 +1236,13 @@ def _changes(c: dict) -> list:
 
 
 def render(verb: str, r: dict) -> str:
+  if verb == "shop":
+    from . import offers
+    if "offers" in r:
+      return offers.listing(r["offers"])
+    if "placed" in r:
+      return f'order placed: {r["placed"]["what"]} for {r["placed"]["total"]} at {r["placed"]["shop"]}, order {r["placed"]["order"]}'
+    verb = "open"
   if "dialog" in r and verb in ("open", "tab", "scroll", "back", "forward", "reload"):
     return "\n".join(_changes({"dialog": r["dialog"]}))
   if verb in ("open", "controls", "tab", "scroll", "back", "forward", "reload"):

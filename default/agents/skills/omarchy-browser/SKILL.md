@@ -42,6 +42,8 @@ Fill in what the person told you and nothing made up. Where a page asks for a **
 
 When the person asked you to buy something, their approval on the desktop is the only question they need. Do not ask in the conversation as well.
 
+Where they named no website and the `shop` command is installed, start with `omarchy agent browser shop "AA batteries 8 pack"`. It searches every Shopify store at once and lists offers with price and shop; the prices can be in different currencies, and leave out delivery where none is given. `shop --order 2 --quantity 1 --confirm` takes offer 2. If they are signed in to Shop with an address and a way to pay, they approve the finished order and it is placed: give the command ten minutes. If it says the order may have been placed, never order again; ask them to look in Shop. Otherwise the offer's filled checkout opens, and you go on from step 1.
+
 1. Put it in the cart and go through the checkout, not "Buy now", so that the whole order is on one page. Turn down what is offered on the way: trials, memberships, warranties, extras.
 2. On the last page, `read` it and check the items, the number, the address and the total against what they asked. If something differs, such as a much higher price or another product, stop and tell them.
 3. `press "Place your order" --confirm --about "2 × Duracell AA batteries, 24 pack, to Elm Street"`. They are shown that text, the total as the tool reads it from the page, and the site, and approve or cancel. It waits nine minutes for them, so give the command ten. If the page or its total changed meanwhile, nothing is pressed.
