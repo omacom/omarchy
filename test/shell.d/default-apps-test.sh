@@ -134,8 +134,10 @@ for installer in \
   ln -s omarchy-test-installer "$mock_bin/$installer"
 done
 # The helper's root half, run as the user so its as_root goes to the sudo above.
+# Model a fresh install even when this machine already has Firefox or Zen policies.
 sed -e 's|^if (( EUID != 0 )); then|if false; then|' -e '/^export PATH=/d' \
   -e 's|^export OMARCHY_PATH=.*|export OMARCHY_PATH=$ROOT|' \
+  -e '/source .*browser-policy\.sh/a\  browser_policy_firefox_policy_file_ok() { return 1; }' \
   "$ROOT/bin/omarchy-apply-app-setup" >"$mock_bin/omarchy-apply-app-setup"
 chmod +x "$mock_bin/omarchy-apply-app-setup"
 # omarchy-install-video-decode and omarchy-install-camera add flags on
