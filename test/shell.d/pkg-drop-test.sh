@@ -125,6 +125,7 @@ test_curated_package_routes() (
   # Keep the copied helper away from the system policy and package manager.
   command="$test_tmp/omarchy-pkg-add-curated"
   sed -e 's|^policy=.*|policy=$CURATED_POLICY|' \
+    -e 's|^companions=.*|companions=$CURATED_COMPANIONS|' \
     -e 's|-x /usr/bin/omarchy-pkg-add-curated|-x $CURATED_HELPER|' \
     -e 's|/usr/bin/pacman|"$TEST_TMP/bin/pacman"|g' \
     "$ROOT/bin/omarchy-pkg-add-curated" >"$command"
@@ -141,6 +142,7 @@ test_curated_package_routes() (
 
   export TEST_TMP="$test_tmp" PATH="$test_tmp/bin:$PATH"
   export CURATED_POLICY="$policy" CURATED_HELPER="$command"
+  export CURATED_COMPANIONS="$ROOT/default/omarchy/curated-companions.packages"
 
   in_terminal() {
     rm -f "$test_tmp"/{log,installed}
@@ -176,6 +178,28 @@ test_curated_package_routes() (
   [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
     fail "the machine's own terminal installs through pkexec, without a password" "$(<"$test_tmp/log")"
   pass "the machine's own terminal installs through pkexec, without a password"
+
+  rm -f "$test_tmp"/{log,installed}
+  "$command" steam-devices steam lib32-vulkan-radeon </dev/null
+  [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated steam steam-devices lib32-vulkan-radeon" ]] ||
+    fail "an app and its companions install together, app first" "$(<"$test_tmp/log")"
+  rm -f "$test_tmp"/{log,installed}
+  "$command" steam-devices </dev/null
+  [[ $(<"$test_tmp/log") == "pkexec "*"/pacman -S --noconfirm --needed -- steam-devices" ]] ||
+    fail "a companion without its app needs a password" "$(<"$test_tmp/log")"
+  pass "companions install without a password only beside an app"
+
+  # What the privileged half accepts, with the root check answered for it.
+  sed -e 's/EUID == 0/1/' "$command" >"$command-root"
+  printf '#!/bin/bash\necho "pacman $*"\n' >"$test_tmp/bin/pacman"
+  as_root() { bash "$command-root" "$@" 2>/dev/null; }
+  [[ $(as_root steam steam-devices) == "pacman -S --noconfirm --needed -- steam steam-devices" ]] ||
+    fail "the privileged half installs an app with its companions"
+  for refused in "steam-devices" "steam claude-code" "steam nmap" "nmap" "steam --root=/tmp" "steam -y"; do
+    # shellcheck disable=SC2086
+    ! as_root $refused >/dev/null || fail "the privileged half refuses what no action names" "$refused"
+  done
+  pass "the privileged half refuses anything but an app and its companions"
 )
 
 test_curated_package_routes

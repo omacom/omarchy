@@ -10,7 +10,7 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
   omarchy-refresh-applications || exit 1
 
   # Mirrors the list in omarchy-remove-preinstalls; both track omarchy-base.packages
-  if ! omarchy-pkg-add \
+  if ! omarchy-pkg-add-curated \
     aether \
     cliamp \
     libreoffice-fresh \

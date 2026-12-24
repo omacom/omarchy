@@ -8,7 +8,7 @@ set -e
 applications="$HOME/.local/share/applications"
 
 echo "Installing scrcpy..."
-omarchy-pkg-add scrcpy omarchy-android-control
+omarchy-pkg-add-curated scrcpy omarchy-android-control
 
 # Entries named like scrcpy's own replace them in the app launcher: one opens
 # the phone without a terminal, and its console variant is hidden.

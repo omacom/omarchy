@@ -73,7 +73,7 @@ if [[ $installer == omarchy-install-editor-* && ${OMARCHY_TEST_REAL_EDITOR_INSTA
 fi
 
 case $installer in
-omarchy-pkg-add|omarchy-pkg-aur-add)
+omarchy-pkg-add|omarchy-pkg-add-curated|omarchy-pkg-aur-add)
   package=$1
   printf 'pkg:%s\n' "$package" >>"$OMARCHY_TEST_INSTALL_LOG"
   case $package in
@@ -123,6 +123,7 @@ SH
 
 for installer in \
   omarchy-pkg-add \
+  omarchy-pkg-add-curated \
   omarchy-pkg-aur-add \
   omarchy-install-browser \
   omarchy-install-terminal \

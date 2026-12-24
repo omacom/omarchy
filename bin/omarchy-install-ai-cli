@@ -78,7 +78,7 @@ if location=$(installed); then
   # The menu offers the package whenever it's missing, so a copy of the user's
   # own explains why nothing happens.
   if [[ $mode == "install" ]] && ! omarchy-pkg-present "$package"; then
-    echo "$agent is already installed at $location, so the $package package isn't needed"
+    omarchy-install-note "$agent is already installed at $location, so the $package package isn't needed"
   fi
   [[ $mode == "install" ]] && omarchy-agent-account-dispatch "$agent"
   exit 0

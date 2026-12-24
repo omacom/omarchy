@@ -11,7 +11,6 @@ set -e
 # x86_64. aarch64 runs Valve's native arm64 Steam client and needs none.
 omarchy-hw-x86 || exit 0
 
-echo "Installing lib32 graphics drivers..."
 
 PACKAGES=()
 
@@ -38,11 +37,19 @@ elif omarchy-pkg-present nvidia-utils; then
   PACKAGES+=(lib32-nvidia-utils nvidia-prime)
 fi
 
+# A game launcher installs these along with itself, in one transaction, so pacman
+# never picks a provider for another vendor's GPU.
+if [[ ${1:-} == "--packages" ]]; then
+  (( ${#PACKAGES[@]} == 0 )) || printf '%s\n' "${PACKAGES[@]}"
+  exit 0
+fi
+
 if (( ${#PACKAGES[@]} > 0 )); then
+  echo "Installing lib32 graphics drivers..."
   omarchy-pkg-add "${PACKAGES[@]}"
 fi
 
 if grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' "${OMARCHY_SUPERGFXD_CONF:-/etc/supergfxd.conf}" 2>/dev/null && omarchy-hw-hybrid-gpu; then
   echo ""
-  echo "$(omarchy-i18n gpu.integratedActive). $(omarchy-i18n gpu.switchToDgpuHint)"
+  omarchy-install-note "$(omarchy-i18n gpu.integratedActive). $(omarchy-i18n gpu.switchToDgpuHint)"
 fi

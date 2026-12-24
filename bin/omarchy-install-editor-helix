@@ -5,7 +5,7 @@
 set -e
 
 echo "Installing Helix..."
-omarchy-pkg-add helix
+omarchy-pkg-add-curated helix
 
 mkdir -p ~/.config/helix/themes
 

@@ -41,12 +41,14 @@ mkdir -p "$stub_bin" "$omarchy_path/install/helpers" "$omarchy_path/config"
 printf 'browser_policy_setup_dir() { :; }\nbrowser_policy_setup_firefox_distribution() { :; }\nas_root() { "$@"; }\n' \
   >"$omarchy_path/install/helpers/browser-policy.sh"
 cp "$ROOT/config/chromium-flags.conf" "$omarchy_path/config/"
-for command in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-drop omarchy-install-gaming-gpu-lib32; do
+for command in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated omarchy-pkg-drop omarchy-install-gaming-gpu-lib32; do
   printf '#!/bin/bash\nprintf "%%s %%s\\n" "%s" "$*" >>"%s"\n' "$command" "$tmp/calls" >"$stub_bin/$command"
 done
 for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser setsid; do
   printf '#!/bin/bash\nexit 0\n' >"$stub_bin/$command"
 done
+# The drivers go in with the game, so they are asked for by name.
+printf '#!/bin/bash\n[[ $1 != "--packages" ]] || echo lib32-vulkan-radeon\n' >"$stub_bin/omarchy-install-gaming-gpu-lib32"
 printf '#!/bin/bash\n[[ -n ${STEAM_RUNNING:-} ]]\n' >"$stub_bin/pgrep"
 cat >"$stub_bin/pkill" <<SH
 #!/bin/bash
@@ -117,8 +119,8 @@ pass "x86: browser installs run no hook, even with Mac entrypoints on disk"
 # ── Steam ────────────────────────────────────────────────────────────────────
 
 run apple "$ROOT/bin/omarchy-install-gaming-steam" || fail "apple: Steam installs" "$(cat "$tmp/output")"
-[[ $(cat "$tmp/calls") == $'omarchy-install-gaming-gpu-lib32 \nomarchy-pkg-add steam\npost-install steam' ]] ||
-  fail "apple: Steam's hook runs after the 32-bit drivers and the package" "$(cat "$tmp/calls")"
+[[ $(cat "$tmp/calls") == $'omarchy-pkg-add-curated steam lib32-vulkan-radeon\npost-install steam' ]] ||
+  fail "apple: Steam's hook runs after the package and its 32-bit drivers" "$(cat "$tmp/calls")"
 run apple "$ROOT/bin/omarchy-remove-gaming-steam" || fail "apple: Steam is removed" "$(cat "$tmp/output")"
 [[ $(head -n 2 "$tmp/calls") == $'pre-remove steam\nomarchy-pkg-drop steam' ]] ||
   fail "apple: Steam's pre-remove hook runs before the package goes" "$(cat "$tmp/calls")"
@@ -133,7 +135,7 @@ fi
 pass "apple: Steam's install and removal run their hooks in order, and fail with them"
 
 run x86 "$ROOT/bin/omarchy-install-gaming-steam" || fail "x86: Steam installs" "$(cat "$tmp/output")"
-[[ $(cat "$tmp/calls") == $'omarchy-install-gaming-gpu-lib32 \nomarchy-pkg-add steam' ]] ||
+[[ $(cat "$tmp/calls") == 'omarchy-pkg-add-curated steam lib32-vulkan-radeon' ]] ||
   fail "x86: Steam installs as before" "$(cat "$tmp/calls")"
 run x86 "$ROOT/bin/omarchy-remove-gaming-steam" || fail "x86: Steam is removed" "$(cat "$tmp/output")"
 [[ $(cat "$tmp/calls") == "omarchy-pkg-drop steam" ]] || fail "x86: Steam is removed as before" "$(cat "$tmp/calls")"

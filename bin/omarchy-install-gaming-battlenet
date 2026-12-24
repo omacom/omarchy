@@ -13,8 +13,10 @@ echo "Installing Battle.net..."
 
 # Satisfy umu-launcher's lib32-vulkan-driver dependency before --noconfirm
 # can select an NVIDIA provider on an AMD or Intel system.
+mapfile -t drivers < <(omarchy-install-gaming-gpu-lib32 --packages)
+omarchy-pkg-add-curated umu-launcher steam-devices "${drivers[@]}"
+# Everything is installed by now; this has only its GPU note left to give.
 omarchy-install-gaming-gpu-lib32
-omarchy-pkg-add umu-launcher steam-devices
 
 # Detect a half-finished prefix from a closed/crashed previous run and offer
 # to wipe it before trying again. Battle.net's installer isn't idempotent.

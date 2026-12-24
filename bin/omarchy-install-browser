@@ -135,7 +135,7 @@ zen)
   ;;
 ladybird)
   echo "Installing Ladybird..."
-  omarchy-pkg-add ladybird-bin || exit 1
+  omarchy-pkg-add-curated ladybird-bin || exit 1
 
   omarchy-lifecycle-dispatch post-install ladybird
   announce_browser_installed "Ladybird"

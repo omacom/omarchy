@@ -32,7 +32,7 @@ if [[ $APPIMAGE =~ $exec_unsafe ]]; then
 fi
 
 # The AppImage mounts itself through a setuid fusermount at every launch.
-omarchy-pkg-add fuse3
+omarchy-pkg-add-curated fuse3
 
 if omarchy-hw-aarch64; then
   arch_suffix="-arm64"

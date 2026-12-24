@@ -6,7 +6,9 @@
 set -e
 
 echo "Installing Epic Games Launcher..."
-omarchy-pkg-add epic-games-launcher-bin steam-devices
+mapfile -t drivers < <(omarchy-install-gaming-gpu-lib32 --packages)
+omarchy-pkg-add-curated epic-games-launcher-bin steam-devices "${drivers[@]}"
+# Everything is installed by now; this has only its GPU note left to give.
 omarchy-install-gaming-gpu-lib32
 
 # Closing the Epic Games Launcher window minimizes it to the system tray by
@@ -34,7 +36,7 @@ if [[ -r $sb_var && $(od -An -t u1 -j 4 -N 1 "$sb_var" 2>/dev/null | tr -d '[:sp
   omarchy-pkg-present omarchy-boot-secure &&
   { [[ $(omarchy-boot-backend 2>/dev/null) == "systemd-boot" ]] || omarchy-boot-switch --available >/dev/null 2>&1; }; then
   echo ""
-  echo "Fortnite requires Secure Boot on Linux. Enable it in Setup > Security > Secure Boot."
+  omarchy-install-note "Fortnite requires Secure Boot on Linux. Enable it in Setup > Security > Secure Boot."
 fi
 
 setsid omarchy-launch-app -- gtk-launch epic-games-launcher >/dev/null 2>&1 &

@@ -4,14 +4,15 @@
 # omarchy:args=<packages...>
 # omarchy:hidden=true
 
-# The coding agents, the Install > CLI tools, gh, and the AI desktop apps are
-# packages from Omarchy's own signed repository, picked from a menu by name, so
-# installing one asks for no password at the machine. Each has a polkit action
-# of its own in the policy below, which allows the active local session without
-# a password. That policy is also the list: run as root, this installs only a
-# package one of its actions names, so a caller can name one, never choose one.
-# The policy is root-owned and installed by the omarchy package. Packages not in
-# it go through omarchy-pkg-add and its sudo, as anything else does.
+# What the Install menu offers by name comes from signed repositories, so
+# installing one asks for no password at the machine. Each app has a polkit
+# action of its own in the policy below, which allows the active local session
+# without a password. The packages that come along with an app (RetroArch's
+# cores, a game launcher's drivers) are in the companions list instead. Together
+# they are the whole list: run as root, this installs only what they name, so a
+# caller can name one, never choose one. Both are root-owned and installed by the
+# omarchy package. Packages in neither go through omarchy-pkg-add and its sudo,
+# as anything else does.
 #
 # Polkit is what tells the machine's own session from an SSH one, so it is asked
 # first, even in a terminal. Where it wants a password, as over SSH, sudo asks in
@@ -20,10 +21,15 @@
 # With no terminal, pkexec asks in its dialog, which names the app.
 
 policy=/usr/share/polkit-1/actions/org.omarchy.pkg-add-curated.policy
+companions=/usr/share/omarchy/default/omarchy/curated-companions.packages
 
 curated() {
   [[ $1 =~ ^[a-z0-9][a-z0-9+._-]*$ ]] &&
     /usr/bin/grep -qF "<annotate key=\"org.freedesktop.policykit.exec.argv1\">$1</annotate>" "$policy" 2>/dev/null
+}
+
+companion() {
+  [[ $1 =~ ^[a-z0-9][a-z0-9+._-]*$ ]] && /usr/bin/grep -qxF -- "$1" "$companions" 2>/dev/null
 }
 
 # Whether polkit lets this session install the package without a password.
@@ -32,12 +38,19 @@ preauthorized() {
 }
 
 if (( EUID == 0 )); then
-  # The privileged half, reached through pkexec or sudo with one package.
-  if (( $# != 1 )) || ! curated "$1"; then
+  # The privileged half, reached through pkexec or sudo with an app and its
+  # companions. Polkit answered for the app alone, so a second app is refused.
+  if (( $# == 0 )) || ! curated "$1"; then
     echo "omarchy-pkg-add-curated: '${1:-}' is not one of Omarchy's curated apps" >&2
     exit 1
   fi
-  exec /usr/bin/pacman -S --noconfirm --needed -- "$1"
+  for package in "${@:2}"; do
+    if ! companion "$package"; then
+      echo "omarchy-pkg-add-curated: '$package' does not install along with an app" >&2
+      exit 1
+    fi
+  done
+  exec /usr/bin/pacman -S --noconfirm --needed -- "$@"
 fi
 
 if (( $# == 0 )); then
@@ -45,22 +58,41 @@ if (( $# == 0 )); then
   exit 1
 fi
 
+# An app takes the companions named with it into one transaction, even when only
+# they are missing.
+apps=()
+extras=()
 others=()
 for package in "$@"; do
-  if omarchy-pkg-present "$package"; then
-    continue
   # A checkout linked before the package that ships the policy has landed has
   # nothing to match yet, so it installs the way anything else does.
-  elif curated "$package" && [[ -x /usr/bin/omarchy-pkg-add-curated ]]; then
-    if [[ -t 0 ]] && ! preauthorized "$package"; then
-      sudo /usr/bin/omarchy-pkg-add-curated "$package" || exit
-    else
-      pkexec /usr/bin/omarchy-pkg-add-curated "$package" || exit
-    fi
-    omarchy-pkg-present "$package" || exit 1
+  if [[ -x /usr/bin/omarchy-pkg-add-curated ]] && curated "$package"; then
+    apps+=("$package")
+  elif omarchy-pkg-present "$package"; then
+    continue
+  elif [[ -x /usr/bin/omarchy-pkg-add-curated ]] && companion "$package"; then
+    extras+=("$package")
   else
     others+=("$package")
   fi
+done
+
+if (( ${#apps[@]} == 0 )); then
+  others+=("${extras[@]}")
+  extras=()
+fi
+
+for app in "${apps[@]}"; do
+  if (( ${#extras[@]} == 0 )) && omarchy-pkg-present "$app"; then
+    continue
+  fi
+  if [[ -t 0 ]] && ! preauthorized "$app"; then
+    sudo /usr/bin/omarchy-pkg-add-curated "$app" "${extras[@]}" || exit
+  else
+    pkexec /usr/bin/omarchy-pkg-add-curated "$app" "${extras[@]}" || exit
+  fi
+  omarchy-pkg-present "$app" "${extras[@]}" || exit 1
+  extras=()
 done
 
 if (( ${#others[@]} )); then
