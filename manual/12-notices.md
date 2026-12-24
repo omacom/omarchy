@@ -23,13 +23,13 @@ Cards offer what they carry: _Copy code_ for verification codes (kept out of [cl
 
 ### Silencing notifications
 
-`Super + Ctrl + Alt + ,` silences notifications (do not disturb). Nothing pops up while it's on, and the crossed-out bell indicator sits in the top bar to remind you why the desktop has gone quiet. It's also under _Trigger > Toggle_ in the Omarchy menu, with the other [toggles](16-toggles-idle-screensaver.md).
+`Super + Ctrl + Alt + ,` silences notifications (do not disturb), and so does right-clicking the bell in the top bar. Nothing pops up while it's on, and the bell sits crossed out in the top bar to remind you why the desktop has gone quiet. It's also under _Trigger > Toggle_ in the Omarchy menu, with the other [toggles](16-toggles-idle-screensaver.md).
 
 Three kinds of message still get through: Omarchy's own confirmations for something you just did ("Theme changed", "Screenshot saved"), critical alerts sent from the command line, and verification codes. Chat apps that mark everything critical to force their way in front of you don't qualify.
 
 Notifications are held back the same way while a window is fullscreen on that display, so a game or a video isn't interrupted.
 
-Nothing is lost, though. Put the last few back on screen, held back or not, with `Super + Shift + Alt + ,`. History is kept for a day.
+Nothing is lost, though. Put the last few back on screen, held back or not, with `Super + Shift + Alt + ,`, or by clicking the bell; click it again to put them away. That's also how to catch one that faded before you could read it. History is kept for a day.
 
 ## Hotkey notices
 

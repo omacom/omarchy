@@ -554,6 +554,10 @@ ShellRoot {
         var target = service()
         if (target && typeof target.setDoNotDisturb === "function") target.setDoNotDisturb(value)
       },
+      _toggleRecent: function() {
+        var target = service()
+        return target && typeof target.toggleRecent === "function" ? target.toggleRecent() : ""
+      },
       _runAction: function(action, showFeedback, targetKey) {
         var target = service()
         if (target && typeof target.runAction === "function") target.runAction(action, showFeedback, targetKey)
