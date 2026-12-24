@@ -855,15 +855,19 @@ if command -v magick >/dev/null 2>&1; then
   [[ $got == "#101315 2" ]] || fail "a changed wallpaper is sampled again" "$got"
   pass "bar-text-color samples a wallpaper once however often the widgets move"
 
-  # A timeout can leave part of a sample on stdout. The next call must retry.
-  cp "$color_tmp/specks.png" "$color_tmp/wallpaper.png"
-  printf '#!/bin/bash\necho P3\nexit 124\n' >"$color_tmp/bin/magick"
-  got=$(cached_text_color 0.450-0.550)
-  [[ $got == "#cacccc" ]] || fail "an interrupted sample falls back to the foreground" "$got"
-  rm "$color_tmp/bin/magick"
-  got=$(cached_text_color 0.450-0.550)
-  [[ $got == "mist" ]] || fail "an interrupted sample is retried" "$got"
-  pass "bar-text-color retries after an interrupted sample"
+  # ImageMagick can time out halfway through a sample or return the wrong size
+  # with a successful exit. Neither should keep the next refresh from retrying.
+  for failure in 'echo P3; exit 124' 'echo P3 1 1 255 0 0 0'; do
+    cp "$color_tmp/specks.png" "$color_tmp/wallpaper.png"
+    printf '#!/bin/bash\n%s\n' "$failure" >"$color_tmp/bin/magick"
+    chmod +x "$color_tmp/bin/magick"
+    got=$(cached_text_color 0.450-0.550)
+    [[ $got == "#cacccc" ]] || fail "a bad sample falls back to the foreground" "$got"
+    rm "$color_tmp/bin/magick"
+    got=$(cached_text_color 0.450-0.550)
+    [[ $got == "mist" ]] || fail "a bad sample is retried" "$got"
+  done
+  pass "bar-text-color retries after an interrupted or wrong-size sample"
 fi
 
 require_quickshell "fallback bar widgets"
