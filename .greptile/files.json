@@ -209,6 +209,23 @@
       ]
     },
     {
+      "path": "docs/chwd-profile-engine.md",
+      "description": "Ported CachyOS chwd profile engine: profile data, matching, CLI, hardware leaf integration, GPL provenance and Omarchy adaptations",
+      "scope": [
+        "install/helpers/chwd_profile_engine/**",
+        "install/hardware/nvidia.sh",
+        "install/hardware/amd/**",
+        "install/hardware/vm-gpu.sh",
+        "install/hardware/gpu-fallback.sh",
+        "install/hardware/vulkan.sh",
+        "install/hardware/intel/**",
+        "install/helpers/flush-packages.sh",
+        "bin/omarchy-apply-hardware",
+        "bin/omarchy-hw-intel-*",
+        "bin/omarchy-hw-pci*"
+      ]
+    },
+    {
       "path": "docs/boot.md",
       "description": "systemd-boot boot layout, ESP/XBOOTLDR partitions, omarchy-boot-* helpers, and Limine transition",
       "scope": [
