@@ -130,6 +130,7 @@ zen)
 
   browser_policy_setup_firefox_distribution /opt/zen-browser/distribution
   setup_firefox_wayland
+  omarchy-apply-1password-browsers
   omarchy-lifecycle-dispatch post-install zen
   announce_browser_installed "Zen"
   ;;
