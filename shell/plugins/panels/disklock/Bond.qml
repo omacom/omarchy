@@ -10,7 +10,7 @@ import qs.Commons as Commons
 Item {
   id: bond
 
-  // Whether the disk is locked to the chip, and whether that is changing now.
+  // The disk is locked to the chip, or that is changing right now.
   property bool locked: false
   property bool working: false
   // The chip refused: a wrong password, or the change failed.
@@ -61,7 +61,7 @@ Item {
         required property int index
         // How much of the ring is lit, and how far its gap stands open, 0 to 1.
         property real lit: bond.working ? 0.2 : bond.locked ? 1 : 0
-        property real gap: bond.locked && !bond.working ? 0 : 1
+        property real gap: bond.locked ? 0 : 1
 
         Behavior on lit { enabled: bond.animated; Step { order: 2 - ring.index } }
         Behavior on gap { enabled: bond.animated; Step { order: 2 - ring.index } }
@@ -98,7 +98,7 @@ Item {
     Shape {
       id: chip
       // Hollow while the disk is free, solid with a keyhole once it is locked.
-      property real sealed: bond.locked && !bond.working ? 1 : 0
+      property real sealed: bond.locked ? 1 : 0
 
       Behavior on sealed { enabled: bond.animated; Step { order: 3 } }
 

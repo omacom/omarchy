@@ -293,11 +293,9 @@ prepare() {
 
 # Do it in the full-screen disk lock panel, which runs `omarchy-security-tpm
 # panel` as root behind one authorization prompt. Without a shell to show it,
-# this opens a terminal. So does a custom state directory: the recovery key is
-# staged in the default one, where the recovery key overlay wouldn't look.
+# this opens a terminal.
 open_panel() {
-  if [[ ${XDG_STATE_HOME:-$HOME/.local/state} != "$HOME/.local/state" ]] ||
-     [[ $(omarchy-shell omarchy.disklock open 2>/dev/null) != "ok" ]]; then
+  if [[ $(omarchy-shell omarchy.disklock open 2>/dev/null) != "ok" ]]; then
     exec omarchy-launch-floating-terminal-with-presentation omarchy-security-tpm
   fi
 }

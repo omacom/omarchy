@@ -25,8 +25,8 @@ Item {
   // idle | auth | ask | working | done | failed
   property string phase: "idle"
   property bool enabling: true
-  // Whether the disk is locked to the chip right now, for the drawing.
-  readonly property bool locked: !resuming && enabling === (phase === "done")
+  // Whether the drawing shows the disk locked to the chip.
+  readonly property bool locked: phase !== "working" && !resuming && enabling === (phase === "done")
   // Turning the lock off was interrupted, so the disk may be half unlocked.
   property bool resuming: false
   // How many passwords and key files locking the disk replaces.
@@ -144,13 +144,17 @@ Item {
     id: handoff
     interval: 2000
     onTriggered: {
-      root.handingOff = root.shell.summon("omarchy.recoverykey", "{}")
+      // The key is staged in the default state directory; the overlay reads
+      // the session's.
+      var home = Quickshell.env("HOME")
+      var stateDir = Quickshell.env("XDG_STATE_HOME") || home + "/.local/state"
+      root.handingOff = stateDir === home + "/.local/state" && root.shell.summon("omarchy.recoverykey", "{}")
       if (root.handingOff) farewell.restart()
       else root.notice = Commons.I18n.t("disklock.recoveryKeyFile")
     }
   }
 
-  IpcHandler {
+  ShellIpc {
     target: "omarchy.disklock"
 
     function open(): string {
