@@ -44,6 +44,40 @@ OFFER = re.compile(r'(?:offer\s*)?(\d+)(?:\s*[x\u00d7=]\s*"?(\d+)"?)?$', re.I)
 UNWELCOME = re.compile(r"\b(?:unauthori[sz]ed|no|automated) (?:AI )?(?:agents?|bots?)\b|\b(?:AI|automated) (?:agents?|bots?|access)\b[^.]{0,60}\b(?:not (?:allowed|permitted|authori[sz]ed)|prohibited|forbidden|violates?)\b", re.I)
 
 
+ALIKE = 4  # controls in a row that differ in a number at most, from which on only the first two are told
+
+
+def _folded(controls: list, url: str) -> dict:
+  """The controls that say nothing the one before them did not, by number, with the line that stands for each run: a
+  shop's More info beside each product's own link to the same page, and the many pictures of a gallery."""
+  folded, last = {}, None
+  for e in controls:
+    if e.get("to", url).split("#")[0] == url:
+      continue  # a button in all but name
+    if last and last["to"] == e["to"]:
+      # The one that says more is the one to press.
+      less, last = (last, e) if len(e["name"]) > len(last["name"]) else (e, last)
+      folded[less["n"]] = None
+    else:
+      last = e
+  kind = lambda e: (e["role"], re.sub(r"\d+", "#", e["name"]))
+  runs, compared = [], []
+  for e in (e for e in controls if e["n"] not in folded):
+    if e["role"] == "checkbox" and re.match(r"(?:add to )?compare$", e["name"], re.I):
+      compared.append(e)  # beside every product
+      continue
+    # Bare numbers are the days of a month or the seats of a row, each its own, and links go to different places.
+    if runs and e["role"] != "link" and kind(runs[-1][-1]) == kind(e) and len(re.sub(r"[\W\d]", "", e["name"])) > 3:
+      runs[-1].append(e)
+    else:
+      runs.append([e])
+  for run in [*runs, compared]:
+    if len(run) > ALIKE and not any(set(e.get("states", [])) & {"checked", "selected", "focused"} for e in run[2:]):
+      folded.update({e["n"]: None for e in run[2:-1]})
+      folded[run[-1]["n"]] = f'and {len(run) - 2} more like it, up to {run[-1]["n"]} {_q(run[-1]["name"])}'
+  return folded
+
+
 class WebRunner:
   """The browser's commands in this process, answered as serve answers for windows."""
 
@@ -149,7 +183,10 @@ class WebPilot(Pilot):
     menu = {n for n, e in self.entries.items() if (e["role"], e["name"]) in before
             and (e["role"] == "link" or e["role"] == "button" and "collapsed" in e.get("states", []))}
     menu = menu if len(menu) >= MENU else set()
-    lines = [f'{title or "page"} {_q(page["title"])} {page["url"][:120]}', *self._lines(set(self.entries) - menu)]
+    folded = _folded(page["controls"], self.url)
+    told = [n for n in self.entries if n not in menu and folded.get(n, "") is not None]
+    lines = [f'{title or "page"} {_q(page["title"])} {page["url"][:120]}',
+             *(folded.get(n) or line for n, line in zip(told, self._lines(set(told))))]
     if menu:
       lines.append(f'and {len(menu)} links of the page before, which are still here: write find "text" for one')
     if page.get("truncated"):

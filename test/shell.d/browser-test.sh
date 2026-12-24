@@ -1336,6 +1336,16 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
         except ComputerError as error:
           assert "order nothing more" in str(error)
 
+# What a shop repeats beside every product is told once, but never the only way to a thing, nor a day of a calendar.
+html("".join(f"<a href='https://s.example/{n}'>Battery {name}</a> <a href='https://s.example/{n}'>More info</a><button>Add to cart</button><input type=checkbox aria-label=Compare><br>"
+             for n, name in enumerate(("red", "blue", "green", "black", "white", "gold")))
+     + "".join(f"<button>Load image {n} in view</button>" for n in range(1, 9)) + "".join(f"<button>{n}</button>" for n in range(1, 29)))
+pilot = webpilot.WebPilot(None, "Buy batteries")
+pilot.begin()
+seen = pilot.messages[1]["content"].split("it says:")[0]
+assert seen.count("Battery ") == 6 and "More info" not in seen and seen.count('"Add to cart"') == 6, seen
+assert seen.count("Compare") == 3 and seen.count("Load image") == 3 and '"Load image 8 in view"' in seen and 'button "17"' in seen, seen
+
 # A hidden page draws while a command waits on it, or what slides in never gets there.
 html("""<button onclick="const f = () => { at -= 100; d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
 <script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="document.title='Paid'">Checkout</button></div>""")

@@ -306,6 +306,8 @@
         const d = describe(el, shown)
         if (check && !shown && el.__omarchySaid && el.__omarchySaid !== `${d.role}\n${d.name}`) d.stale = true
         if (!inView) d.offscreen = true
+        const to = all && d.role === "link" && el.closest("a[href]")
+        if (to) d.to = to.href
         return d
       })
       return { ...window.__omarchy.page(), controls: out, above, below, truncated }
