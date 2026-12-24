@@ -399,7 +399,7 @@ if HOME="$linked_home" OMARCHY_PATH="$ROOT" PATH="$failing_jq_bin:$PATH" omarchy
   fail "bar update reported success after jq failed"
 fi
 cmp -s "$linked_home/dotfiles/shell.json" "$TMPDIR/linked-before" || fail "failed bar update keeps the config"
-[[ -z $(find "$linked_home/dotfiles" -name '.shell-config.*' -print -quit) ]] || fail "failed bar update removes its staging file"
+[[ -z $(find "$linked_home/dotfiles" -name 'shell.json.*' -print -quit) ]] || fail "failed bar update removes its staging file"
 pass "a failed shell config update keeps the linked config and cleans up"
 
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar transparent true
