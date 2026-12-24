@@ -135,7 +135,7 @@ Item {
 
     // omarchy-system-wake lights the panel but does not re-arm the lock blank
     // timer. The lock service does both when the session is already locked.
-    if (root.idledThisCycle) runProcess(wakeProcess, "wake", "reply=$(omarchy-shell lock wake 2>/dev/null || true); [[ $reply == ok ]] || omarchy-system-wake")
+    if (root.idledThisCycle) runProcess(wakeProcess, "wake", "reply=$(omarchy-shell lock wake 2>/dev/null || true); [[ $reply == \"ok\" ]] || omarchy-system-wake")
 
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false

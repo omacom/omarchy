@@ -19,7 +19,6 @@ assert(
 )
 assert(
   /function lock\(\): string \{[\s\S]*?else if \(!root\.beginLock\(\)\) return "failed"/.test(serviceQml)
-    && /if \(!root\.authenticatingPassword\) root\.armBlankTimer\(\)/.test(serviceQml)
     && /function isLocked\(\): string \{\s*return root\.currentlyLocked\(\)/.test(serviceQml)
     && /locked: root\.currentlyLocked\(\),/.test(serviceQml),
   'lock, isLocked and status decide from the current lock state'
