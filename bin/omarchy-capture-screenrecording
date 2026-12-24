@@ -453,7 +453,11 @@ start_screenrecording() {
     target="monitor:$(omarchy-hyprland-monitor-focused)"
     capture_args=(-w "${target#monitor:}" -s "${RESOLUTION:-$(default_resolution "${target#monitor:}")}")
   else
-    target=$(select_capture_target) || return 1
+    if ! target=$(select_capture_target); then
+      # Dismissing the picker (Esc) leaves no selection: a cancel, not a failure.
+      touch "$CANCEL_FILE"
+      return 1
+    fi
     start_cancelled && return 1
 
     case $target in

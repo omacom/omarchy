@@ -762,13 +762,31 @@ XDG_RUNTIME_DIR="$none_runtime" OMARCHY_SCREENRECORD_DIR="$none_recordings" \
   fail "a recorder that cannot start records no state, and clears a stale pid" "$(ls -a "$none_runtime")"
 pass "a recorder that cannot start records no state, and clears a stale pid"
 
+# A picker dismissed without a selection is a cancel, not a failure.
+dismiss_run="$tmp_dir/dismiss"
+mkdir -p "$dismiss_run/runtime" "$dismiss_run/recordings"
+cat >"$stub_bin/omarchy-capture-region" <<'SH'
+#!/bin/bash
+exit 1
+SH
+chmod +x "$stub_bin/omarchy-capture-region"
+dismiss_status=0
+XDG_RUNTIME_DIR="$dismiss_run/runtime" OMARCHY_SCREENRECORD_DIR="$dismiss_run/recordings" \
+  "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1 || dismiss_status=$?
+(( dismiss_status == 0 )) || fail "a dismissed picker exits 0" "exit status $dismiss_status"
+[[ -z $(ls -A "$dismiss_run/recordings") ]] || fail "a dismissed picker writes no recording"
+[[ ! -e $dismiss_run/runtime/omarchy-screenrecord-pid && ! -e $dismiss_run/runtime/omarchy-screenrecord-starting &&
+  ! -e $dismiss_run/runtime/omarchy-screenrecord-cancel ]] ||
+  fail "a dismissed picker leaves no recording state" "$(ls -a "$dismiss_run/runtime")"
+pass "a dismissed picker exits 0 and writes no recording"
+
 # A toggle that arrives while the picker still runs cancels the start; that
 # cancel is not a failure, unlike a start with no usable backend.
 cancel_run="$tmp_dir/cancel"
 mkdir -p "$cancel_run/runtime" "$cancel_run/recordings"
 cat >"$stub_bin/omarchy-capture-region" <<'SH'
 #!/bin/bash
-for _ in {1..200}; do
+for _ in {1..1200}; do
   [[ -e $OMARCHY_TEST_PICKER_GATE ]] && break
   sleep 0.05
 done
@@ -780,10 +798,15 @@ env XDG_RUNTIME_DIR="$cancel_run/runtime" OMARCHY_TEST_PICKER_GATE="$gate" \
   OMARCHY_SCREENRECORD_DIR="$cancel_run/recordings" \
   "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1 &
 cancel_pid=$!
-for _ in {1..100}; do
-  [[ -e $cancel_run/runtime/omarchy-screenrecord-starting ]] && break
+started=false
+for _ in {1..500}; do
+  if [[ -e $cancel_run/runtime/omarchy-screenrecord-starting ]]; then
+    started=true
+    break
+  fi
   sleep 0.02
 done
+[[ $started == true ]] || fail "the start marks itself starting while the picker runs"
 env XDG_RUNTIME_DIR="$cancel_run/runtime" OMARCHY_SCREENRECORD_DIR="$cancel_run/recordings" \
   "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1
 touch "$gate"
