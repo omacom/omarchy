@@ -39,10 +39,10 @@ _WRAPPER_VALUE_OPTIONS = {
   },
   "pkexec": {"--user"},
   "env": {"-u", "--unset", "-C", "--chdir", "-a", "--argv0"},
+  # --eof, --replace and --max-lines take a value only after "=".
   "xargs": {
-    "-a", "--arg-file", "-d", "--delimiter", "-E", "--eof", "-I", "--replace",
-    "-L", "--max-lines", "-n", "--max-args", "-P", "--max-procs", "-s", "--max-chars",
-    "--process-slot-var",
+    "-a", "--arg-file", "-d", "--delimiter", "-E", "-I", "-L", "-n", "--max-args",
+    "-P", "--max-procs", "-s", "--max-chars", "--process-slot-var",
   },
   "nice": {"-n", "--adjustment"},
   "ionice": {"-c", "--class", "-n", "--classdata", "-p", "--pid", "-P", "--pgid", "-u", "--uid"},
