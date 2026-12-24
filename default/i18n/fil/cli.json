@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Naka-enable ang pagsagap ng crash",
   "crash.diagnose": "I-click para ma-diagnose gamit ang AI",
   "crash.processCrashed": "Nag-crash ang proseso: %1",
+  "cursors.removeExtraTitle": "Alisin ang dagdag na set ng cursor",
+  "cursors.repoPlaceholder": "URL ng git repository ng set ng cursor",
   "default.browserSet": "Si %1 na ngayon ang default na browser",
   "default.chromeOffer": "Lumipat sa Google Chrome?",
   "default.chromeOfferBody": "Mas mabilis ito at ito ang bagong default ng Omarchy, pero masi-sign out ka sa lahat ng site.",

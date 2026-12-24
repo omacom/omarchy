@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Krasjregistrering aktivert",
   "crash.diagnose": "Klikk for å diagnostisere med AI",
   "crash.processCrashed": "Prosessen krasjet: %1",
+  "cursors.removeExtraTitle": "Fjern ekstra markørsett",
+  "cursors.repoPlaceholder": "Git-repo-URL for markørsett",
   "default.browserSet": "%1 er nå standardnettleseren",
   "default.chromeOffer": "Bytt til Google Chrome?",
   "default.chromeOfferBody": "Den er raskere og den nye Omarchy-standarden, men du blir logget ut av alle nettsteder.",

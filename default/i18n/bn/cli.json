@@ -145,6 +145,8 @@
   "crash.captureEnabled": "ক্র্যাশ ক্যাপচার চালু",
   "crash.diagnose": "AI দিয়ে ডায়াগনোস করতে ক্লিক করুন",
   "crash.processCrashed": "প্রসেস ক্র্যাশ করেছে: %1",
+  "cursors.removeExtraTitle": "অতিরিক্ত কার্সর সেট সরান",
+  "cursors.repoPlaceholder": "কার্সর সেট git রিপোজিটরি URL",
   "default.browserSet": "%1 এখন ডিফল্ট ব্রাউজার",
   "default.chromeOffer": "Google Chrome-এ স্যুইচ করবেন?",
   "default.chromeOfferBody": "এটি আরও দ্রুত এবং নতুন Omarchy ডিফল্ট, তবে সব সাইট থেকে লগ আউট হয়ে যাবেন।",

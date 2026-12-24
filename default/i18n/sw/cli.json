@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Kunasa mkwamo kumewashwa",
   "crash.diagnose": "Bofya kutambua tatizo kwa AI",
   "crash.processCrashed": "Mchakato umekwama: %1",
+  "cursors.removeExtraTitle": "Ondoa seti ya ziada ya vishale",
+  "cursors.repoPlaceholder": "URL ya hazina ya git ya seti ya vishale",
   "default.browserSet": "%1 sasa ni kivinjari chaguomsingi",
   "default.chromeOffer": "Badilisha kuwa Google Chrome?",
   "default.chromeOfferBody": "Ni ya haraka zaidi na ndiyo chaguomsingi mpya ya Omarchy, lakini utatolewa kwenye tovuti zote.",

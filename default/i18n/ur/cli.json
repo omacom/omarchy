@@ -145,6 +145,8 @@
   "crash.captureEnabled": "کریش کیپچر آن",
   "crash.diagnose": "AI سے تشخیص کے لیے کلک کریں",
   "crash.processCrashed": "پروسیس کریش ہو گیا: %1",
+  "cursors.removeExtraTitle": "اضافی کرسر سیٹ ہٹائیں",
+  "cursors.repoPlaceholder": "کرسر سیٹ git ریپازٹری URL",
   "default.browserSet": "%1 اب طے شدہ براؤزر ہے",
   "default.chromeOffer": "Google Chrome پر منتقل ہوں؟",
   "default.chromeOfferBody": "یہ تیز تر ہے اور Omarchy کا نیا طے شدہ براؤزر ہے، لیکن آپ تمام سائٹس سے لاگ آؤٹ ہو جائیں گے۔",

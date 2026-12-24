@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Çökme yakalama etkin",
   "crash.diagnose": "Yapay zekâ ile tanılamak için tıklayın",
   "crash.processCrashed": "İşlem çöktü: %1",
+  "cursors.removeExtraTitle": "Ek imleç setini kaldır",
+  "cursors.repoPlaceholder": "İmleç seti git deposu URL'si",
   "default.browserSet": "%1 artık varsayılan tarayıcı",
   "default.chromeOffer": "Google Chrome'a geçilsin mi?",
   "default.chromeOfferBody": "Daha hızlı ve Omarchy'nin yeni varsayılanı, ancak tüm sitelerden çıkış yapılacak.",

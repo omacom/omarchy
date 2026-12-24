@@ -146,6 +146,8 @@
   "crash.captureEnabled": "Cattura crash attivata",
   "crash.diagnose": "Fai clic per diagnosticare con l'AI",
   "crash.processCrashed": "Processo andato in crash: %1",
+  "cursors.removeExtraTitle": "Rimuovi set di cursori extra",
+  "cursors.repoPlaceholder": "URL repository Git del set di cursori",
   "default.browserSet": "%1 è ora il browser predefinito",
   "default.chromeOffer": "Passare a Google Chrome?",
   "default.chromeOfferBody": "È più veloce ed è il nuovo browser predefinito di Omarchy, ma verrai disconnesso da tutti i siti.",

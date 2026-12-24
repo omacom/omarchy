@@ -147,6 +147,8 @@
   "crash.captureEnabled": "Перехоплення збоїв увімкнено",
   "crash.diagnose": "Натисніть, щоб діагностувати зі ШІ",
   "crash.processCrashed": "Процес зазнав збою: %1",
+  "cursors.removeExtraTitle": "Видалити зайвий набір курсорів",
+  "cursors.repoPlaceholder": "URL git-репозиторію набору курсорів",
   "default.browserSet": "%1 тепер типовий браузер",
   "default.chromeOffer": "Перейти на Google Chrome?",
   "default.chromeOfferBody": "Він швидший і тепер є новим типовим браузером Omarchy, але ви вийдете з усіх сайтів.",

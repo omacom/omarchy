@@ -144,6 +144,8 @@
   "crash.captureEnabled": "Tangkap crash diaktifkan",
   "crash.diagnose": "Klik untuk mendiagnosis dengan AI",
   "crash.processCrashed": "Proses crash: %1",
+  "cursors.removeExtraTitle": "Hapus set kursor tambahan",
+  "cursors.repoPlaceholder": "URL repositori git set kursor",
   "default.browserSet": "%1 kini menjadi peramban bawaan",
   "default.chromeOffer": "Beralih ke Google Chrome?",
   "default.chromeOfferBody": "Lebih cepat dan kini menjadi bawaan baru Omarchy, tapi Anda akan keluar dari semua situs.",

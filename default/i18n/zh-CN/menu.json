@@ -1632,5 +1632,14 @@
   },
   "remove.media.rawmakase": {
     "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "光标"
+  },
+  "install.style.cursors": {
+    "label": "光标"
+  },
+  "remove.cursors": {
+    "label": "光标"
   }
 }

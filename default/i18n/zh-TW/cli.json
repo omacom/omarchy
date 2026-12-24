@@ -144,6 +144,8 @@
   "crash.captureEnabled": "當機擷取已啟用",
   "crash.diagnose": "點選用 AI 診斷",
   "crash.processCrashed": "處理程序當機：%1",
+  "cursors.removeExtraTitle": "移除額外游標組",
+  "cursors.repoPlaceholder": "游標組 git 儲存庫 URL",
   "default.browserSet": "%1 已設為預設瀏覽器",
   "default.chromeOffer": "切換至 Google Chrome？",
   "default.chromeOfferBody": "速度更快，也是 Omarchy 新的預設，但你將登出所有網站。",

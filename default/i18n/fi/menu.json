@@ -1632,5 +1632,14 @@
   },
   "remove.media.rawmakase": {
     "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Kursorit"
+  },
+  "install.style.cursors": {
+    "label": "Kursorit"
+  },
+  "remove.cursors": {
+    "label": "Kursorit"
   }
 }

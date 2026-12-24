@@ -144,6 +144,8 @@
   "crash.captureEnabled": "クラッシュ記録を有効にしました",
   "crash.diagnose": "クリックしてAIで診断",
   "crash.processCrashed": "プロセスがクラッシュしました：%1",
+  "cursors.removeExtraTitle": "追加カーソルセットを削除",
+  "cursors.repoPlaceholder": "カーソルセットの Git リポジトリ URL",
   "default.browserSet": "%1 が既定のブラウザになりました",
   "default.chromeOffer": "Google Chrome に切り替えますか？",
   "default.chromeOfferBody": "より高速で、新しい Omarchy の既定ですが、すべてのサイトからログアウトされます。",

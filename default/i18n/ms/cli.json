@@ -144,6 +144,8 @@
   "crash.captureEnabled": "Tangkapan ranap didayakan",
   "crash.diagnose": "Klik untuk mendiagnosis dengan AI",
   "crash.processCrashed": "Proses ranap: %1",
+  "cursors.removeExtraTitle": "Buang set kursor tambahan",
+  "cursors.repoPlaceholder": "URL repositori git set kursor",
   "default.browserSet": "%1 kini ialah pelayar lalai",
   "default.chromeOffer": "Tukar ke Google Chrome?",
   "default.chromeOfferBody": "Ia lebih pantas dan merupakan lalai baharu Omarchy, tetapi anda akan dilog keluar daripada semua laman.",

@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Записът на сривове е включен",
   "crash.diagnose": "Кликни за диагностика с AI",
   "crash.processCrashed": "Процесът се срина: %1",
+  "cursors.removeExtraTitle": "Премахни допълнителен набор от курсори",
+  "cursors.repoPlaceholder": "URL на git хранилище за набор от курсори",
   "default.browserSet": "%1 е браузърът по подразбиране",
   "default.chromeOffer": "Преминаване към Google Chrome?",
   "default.chromeOfferBody": "По-бърз е и е новият браузър по подразбиране за Omarchy, но ще излезете от всички сайтове.",

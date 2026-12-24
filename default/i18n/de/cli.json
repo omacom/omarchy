@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Absturzerfassung aktiviert",
   "crash.diagnose": "Klicke, um mit KI zu diagnostizieren",
   "crash.processCrashed": "Prozess abgestürzt: %1",
+  "cursors.removeExtraTitle": "Zusätzliches Mauszeiger-Set entfernen",
+  "cursors.repoPlaceholder": "Git-Repository-URL des Mauszeiger-Sets",
   "default.browserSet": "%1 ist jetzt der Standard-Browser",
   "default.chromeOffer": "Zu Google Chrome wechseln?",
   "default.chromeOfferBody": "Schneller und der neue Omarchy-Standard, aber du wirst auf allen Websites abgemeldet.",
