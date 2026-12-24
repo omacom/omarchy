@@ -30,9 +30,36 @@ keyrings_dir=/usr/share/pacman/keyrings
 keyring_gpg=(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch)
 omarchy_key=40DFB630FF42BCFFB047046CF0134EE680CAC571
 alarm_key=68B3537F39A313B3E574D06777193F152BDBE6A6
+cachyos_key=882DCFE48E2051D48E2562ABF3B607488DB35A47
+cachyos_key_url=https://raw.githubusercontent.com/CachyOS/CachyOS-PKGBUILDS/a4b99d76fd7de191c4fff078cec393512a6f2775/cachyos-keyring/cachyos.gpg
+cachyos_key_sha512=1933bb08294113c95ce05e608b5f1c8643e8f9afffc97e8bf479626440e31d451f54a5e92bbac6a20a991fa874eec47b36b2722b6529d87afb384bd2c32a5f30
+cachyos_marker=/etc/omarchy/gpu-backend
+cachyos_repo_file=/etc/pacman.d/omarchy-cachyos-repos.conf
+cachyos_active=0
 
 key_trusted() {
   [[ $("${keyring_gpg[@]}" --with-colons --list-keys "$1" 2>/dev/null) =~ (^|$'\n')pub:[fu]: ]]
+}
+
+cachyos_backend_active() {
+  local marker=$cachyos_marker repo=$cachyos_repo_file
+  local line value=""
+
+  [[ -f $repo && ! -L $repo ]] || return 1
+  [[ -f $marker && ! -L $marker ]] || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line#"${line%%[![:space:]]*}"}
+    line=${line%"${line##*[![:space:]]}"}
+    [[ -n $line && $line != \#* ]] || continue
+    value=$line
+    break
+  done <"$marker"
+  [[ $value == cachyos ]] || return 1
+  omarchy-pkg-present cachyos-keyring
+}
+
+cachyos_keyring_ok() {
+  keyring_trusted cachyos && key_trusted "$cachyos_key"
 }
 
 ensure_local_master_key() {
@@ -138,6 +165,29 @@ repair_stray_keybox() (
   sudo rm -f "$populate_marker"
 )
 
+# CachyOS's signing key comes from a pinned HTTPS copy of the published public
+# key, never a public keyserver. Both the file's SHA-512 and its exact primary
+# fingerprint are checked before anything is added to the pacman keyring.
+add_cachyos_key() (
+  GNUPGHOME=$(mktemp -d)
+  export GNUPGHOME
+  trap 'gpgconf --kill all 2>/dev/null || true; rm -rf "$GNUPGHOME"' EXIT
+  curl -fsSL --proto '=https' --tlsv1.2 --max-time "${OMARCHY_KEYRING_NET_TIMEOUT:-30}" \
+    --output "$GNUPGHOME/cachyos.gpg" "$cachyos_key_url"
+  actual=$(sha512sum "$GNUPGHOME/cachyos.gpg" | awk 'NR == 1 { print $1 }')
+  if [[ $actual != "$cachyos_key_sha512" ]]; then
+    echo "CachyOS signing key SHA-512 mismatch (expected $cachyos_key_sha512, got ${actual:-none}); refusing to import" >&2
+    exit 1
+  fi
+  listing=$(gpg --batch --with-colons --import-options show-only --import "$GNUPGHOME/cachyos.gpg" 2>/dev/null || true)
+  if [[ $listing != *$'fpr:::::::::'"$cachyos_key"$':'* ]]; then
+    echo "CachyOS signing key does not carry the pinned fingerprint $cachyos_key; refusing to import" >&2
+    exit 1
+  fi
+  sudo pacman-key --add "$GNUPGHOME/cachyos.gpg"
+)
+
+# shellcheck disable=SC1091 # resolved beside this script at runtime
 source "$(dirname -- "${BASH_SOURCE[0]}")/omarchy-update-keyring-wkd-sync"
 trap 'trap - EXIT HUP INT TERM; resume_keyring_wkd_sync' EXIT
 trap 'exit 129' HUP
@@ -148,8 +198,16 @@ pause_keyring_wkd_sync
 repair_stray_keybox
 ensure_local_master_key
 
+if cachyos_backend_active; then
+  cachyos_active=1
+fi
+
 if [[ $mode == "local" ]]; then
-  for keyring in archlinux omarchy; do
+  local_keyrings=(archlinux omarchy)
+  if ((cachyos_active)); then
+    local_keyrings+=(cachyos)
+  fi
+  for keyring in "${local_keyrings[@]}"; do
     if omarchy-pkg-present "$keyring-keyring" && ! keyring_trusted "$keyring"; then
       if ! repopulate_keyring "$keyring" || ! keyring_trusted "$keyring"; then
         echo "$keyring signing keys are still not trusted" >&2
@@ -157,6 +215,12 @@ if [[ $mode == "local" ]]; then
       fi
     fi
   done
+  if ((cachyos_active)) && ! cachyos_keyring_ok; then
+    if ! repopulate_keyring cachyos || ! cachyos_keyring_ok; then
+      echo "CachyOS signing keys are still not trusted" >&2
+      exit 1
+    fi
+  fi
   if omarchy-hw-aarch64 && omarchy-pkg-present archlinuxarm-keyring && ! key_trusted "$alarm_key"; then
     sudo pacman-key --populate archlinuxarm
     if ! key_trusted "$alarm_key"; then
@@ -173,6 +237,27 @@ for keyring in archlinux omarchy; do
     repopulate_keyring "$keyring" || true
   fi
 done
+
+if ((cachyos_active)); then
+  if ! cachyos_keyring_ok; then
+    repopulate_keyring cachyos || true
+  fi
+  if ! cachyos_keyring_ok; then
+    add_cachyos_key
+    sudo pacman-key --lsign-key "$cachyos_key"
+    # A stale cachyos-keyring may still lack ownertrust after local signing.
+    # Refresh ownertrust when its trusted list is installed, but only require
+    # signature validity to bootstrap the keyring transaction below; the
+    # post-transaction check retries repopulate_keyring for a stale package.
+    if sudo test -r "$keyrings_dir/cachyos-trusted"; then
+      "${keyring_gpg[@]}" --import-ownertrust "$keyrings_dir/cachyos-trusted" >/dev/null 2>&1 || true
+    fi
+    if ! key_trusted "$cachyos_key"; then
+      echo "CachyOS signing key $cachyos_key is still not trusted" >&2
+      exit 1
+    fi
+  fi
+fi
 
 # Omarchy's packaging key comes from Omarchy's own Web Key Directory for
 # pkgs@omarchy.org, never a public keyserver, so it is always the current key
@@ -229,6 +314,9 @@ fi
 # An aarch64 machine's Arch Linux ARM repositories are signed with keys of
 # their own, so its keyring is kept current the same way.
 keyrings=(archlinux-keyring omarchy-keyring)
+if ((cachyos_active)); then
+  keyrings+=(cachyos-keyring)
+fi
 if omarchy-hw-aarch64 && { omarchy-pkg-present archlinuxarm-keyring || (( alarm_keyring_missing )); }; then
   keyrings+=(archlinuxarm-keyring)
 fi
@@ -275,6 +363,13 @@ for keyring in archlinux omarchy; do
     exit 1
   fi
 done
+
+if ((cachyos_active)); then
+  if ! cachyos_keyring_ok && { ! repopulate_keyring cachyos || ! cachyos_keyring_ok; }; then
+    echo "CachyOS signing keys are still not trusted" >&2
+    exit 1
+  fi
+fi
 
 if omarchy-hw-aarch64 && ! key_trusted "$alarm_key"; then
   echo "Arch Linux ARM's signing key $alarm_key is still not trusted" >&2
