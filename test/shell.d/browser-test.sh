@@ -1221,6 +1221,36 @@ for ticks in (True, False):
   dismissed.assert_called_once()
 assert "checked" not in run("controls")["controls"][0].get("states", [])
 
+# A page is worked as soon as it stands, however long a picture on it takes, but one still empty is waited for; and the
+# menu it shares with the page before is told once.
+import contextlib
+class Slow(http.server.BaseHTTPRequestHandler):
+  def log_message(self, *_): pass
+  def do_GET(self):
+    if self.path == "/picture":
+      time.sleep(4)
+    menu = "".join(f"<a href=/m{i}>Menu {i}</a> " for i in range(14))
+    late = "<script>setTimeout(() => document.body.innerHTML = '<button>Late</button>', 1500)</script>"
+    body = ("<title>Empty</title>" + late if self.path == "/empty" else f"<title>{self.path}</title>{menu}<a href=/two>Next {self.path}</a>") + "<img src=/picture>"
+    self.send_response(200)
+    self.send_header("Content-Type", "text/html")
+    self.end_headers()
+    with contextlib.suppress(OSError):
+      if self.path == "/slowly":
+        self.wfile.write(b"<!doctype html><head>" + b" " * 2000)
+        self.wfile.flush()
+        time.sleep(1)
+      self.wfile.write(body.encode())
+slow = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+threading.Thread(target=slow.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{slow.server_port}"
+pilot = webpilot.WebPilot(None, "Go on")
+began = time.monotonic()
+pilot.begin(base + "/one")
+first, (then, _) = pilot.messages[1]["content"], step('press "Next /one"')
+assert time.monotonic() - began < 6, f"a slow picture held two pages up for {time.monotonic() - began:.1f}s"
+assert '"Menu 3"' in first and '"Menu 3"' not in then and '"Next /two"' in then and "14 links" in then, then
+assert '"Menu 3"' in step('find "Menu 3"')[0]
 html("<title>Long</title><header><input aria-label=Search>" + "".join(f"<a href=#{i}>Menu {i}</a> " for i in range(200)) + "</header><main><button>Add to cart</button></main>")
 held = run("controls", "--all", "--limit", "20")
 assert held["truncated"] and [c["name"] for c in held["controls"]] == ["Search", "Menu 0", "Menu 1", "Menu 2", "Add to cart"], held
@@ -1234,6 +1264,15 @@ pilot.begin()
 step('fill "Search" = "tea"')
 told = pilot._do(pilot._parse('enter "Search"'))
 assert run("read")["title"] == "Found tea", told
+assert [c["name"] for c in run("open", base + "/empty")["controls"]] == ["Late"]
+# One that is written out slowly is not taken for the one before it, which stops loading as this one starts.
+run("open", base + "/one")
+assert len(run("open", base + "/slowly")["controls"]) == 15
+# Nor is a frame a press adds, as a shop's trackers do, the page moving on.
+html(f"""<title>Shop</title><button onclick="document.body.append(Object.assign(document.createElement('iframe'), {{src: '{base}/one'}})); document.title = 'Added'">Add</button>""")
+began = time.monotonic()
+assert not run("press", "Add")["changes"].get("navigated") and time.monotonic() - began < 5
+slow.shutdown()
 
 shot = run("screenshot")
 assert shot["width"] > 0 and os.path.exists(shot["path"])

@@ -204,6 +204,15 @@ class Tab:
   def _dialog(self, event: dict) -> bool:
     return event.get("sessionId") == self.session and event.get("method") == "Page.javascriptDialogOpening"
 
+  def last(self, mark: int, *methods) -> int | None:
+    """Where the page itself, not a frame in it, last did one of these since."""
+    return next((i for i in range(len(self.conn.events) - 1, mark - 1, -1)
+                 if (e := self.conn.events[i]).get("method") in methods and e.get("sessionId") == self.session
+                 and (e["params"].get("frameId") or e["params"].get("frame", {}).get("id")) == self.target["targetId"]), None)
+
+  def moved(self, mark: int, *methods) -> bool:
+    return self.last(mark, *methods) is not None
+
   def dialog(self) -> dict | None:
     self.conn.pump(0)
     return self.conn.call("omarchy.dialog", {"sessionId": self.session})["dialog"]
@@ -383,10 +392,6 @@ class Watch:
         waiting.discard(params["requestId"])
     return bool(waiting)
 
-  def _mine(self, method: str) -> list:
-    return [e for e in self.tab.conn.events[self.mark:]
-            if e.get("method") == method and e.get("sessionId") == self.tab.session]
-
   def report(self) -> dict:
     try:
       return {"closed": True} if _gone(self.tab) else self._report()
@@ -410,9 +415,11 @@ class Watch:
       return {"dialog": dialog}
     # Many a page fetches what comes next and only then shows it.
     longest = time.monotonic() + 4
-    while self._asking() and time.monotonic() < longest and not tab.dialog():
+    # A page on its way out never hears back.
+    leaving = lambda: tab.moved(self.mark, "Page.frameRequestedNavigation", "Page.frameStartedLoading", "Page.frameNavigated")
+    while self._asking() and time.monotonic() < longest and not tab.dialog() and not leaving():
       conn.pump(0.05)
-    if self._mine("Page.frameRequestedNavigation") or self._mine("Page.frameStartedLoading"):
+    if leaving():
       note = wait_loaded(tab, self.mark)
       return _after_load(tab, note, navigated=True)
     try:
@@ -422,7 +429,7 @@ class Watch:
     dialog = tab.dialog()
     if dialog:
       return {"dialog": dialog}
-    if self._mine("Page.frameStartedLoading"):
+    if leaving():
       note = wait_loaded(tab, self.mark)
       return _after_load(tab, note, navigated=True)
     # Compare against both pre-action controls and the last labels actually shown, and only mark controls
@@ -481,15 +488,26 @@ def _secret_focused(tab: Tab) -> bool:
 
 
 def wait_loaded(tab: Tab, mark: int, started: bool = True, timeout: float = 20.0) -> str | None:
-  """Wait for the tab's page to finish loading; stops immediately if a dialog opens."""
-  conn, deadline = tab.conn, time.monotonic() + timeout
+  """Wait for the tab's page to be there to work with; stops immediately if a dialog opens. That is once it is written
+  out and shows controls, not once its last picture, advertisement and tracker is in, which on a shop takes seconds more."""
+  conn, asked, deadline = tab.conn, time.monotonic(), time.monotonic() + timeout
   tab.context = None
   while time.monotonic() < deadline:
     if tab.dialog():
       return None
-    done = [e for e in conn.events[mark:] if e.get("sessionId") == tab.session
-            and e.get("method") in ("Page.loadEventFired", "Page.frameStoppedLoading")]
-    if done:
+    if tab.moved(mark, "Page.frameNavigated"):
+      # One that draws itself later has next to nothing yet, and is waited for to the end.
+      try:
+        if tab.js("window.__omarchy.written().then(there => there && window.__omarchy.settle(100, 400))"
+                  ".then(there => there ? window.__omarchy.list({shown: false}).controls.length : 0)", timeout=10, acts=True) >= 5:
+          return None
+      except Interrupted:
+        return None
+      except ComputerError:
+        pass
+    # The page before it stops too, just before this one starts, and so does each frame inside either.
+    begun = tab.last(mark, "Page.frameStartedLoading")
+    if tab.moved(begun or mark, "Page.frameStoppedLoading") and (begun or time.monotonic() > asked + 1):
       break
     if not started:
       try:
@@ -570,6 +588,9 @@ def _aim(tab: Tab, n: int, scroll: bool = True) -> dict:
 
 
 def _ready(tab: Tab, n: int) -> tuple:
+  # A page is listed once it is written out, which is before its scripts have made its buttons work.
+  with contextlib.suppress(ComputerError):
+    tab.js("window.__omarchy.written(true)", timeout=5)
   aim = _aim(tab, n, scroll=False)
   if aim.get("offscreen") or aim.get("covered") or aim.get("unpressable"):
     _aim(tab, n)

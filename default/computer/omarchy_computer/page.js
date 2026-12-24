@@ -440,6 +440,14 @@
       return { ...window.__omarchy.page(), text: text.slice(0, limit), total }
     },
 
+    // Once the page is written out, and with scripts, once those it came with have run and what it shows answers.
+    written: (scripts = false) => new Promise(done => {
+      const there = () => scripts ? document.readyState !== "loading" && (performance.getEntriesByType("navigation")[0]?.domContentLoadedEventEnd ?? 1) > 0
+                                  : document.readyState !== "loading"
+      const look = () => there() ? done(true) : setTimeout(look, 20)
+      setTimeout(() => done(false), 4000)
+      look()
+    }),
     // Resolve once the page has gone a while without changing, or at the longest wait.
     settle: (quiet = 150, longest = 2000) => new Promise(done => {
       let timer
