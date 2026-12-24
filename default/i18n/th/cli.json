@@ -22,6 +22,7 @@
   "agents.homeFailed": "ตั้งค่าโฮมสำหรับบัญชีใหม่ไม่สำเร็จ",
   "agents.installCliFailed": "ติดตั้ง CLI ของ %1 ไม่เสร็จสิ้น",
   "agents.installingCli": "กำลังติดตั้ง %1 CLI…",
+  "agents.installingDesktop": "กำลังติดตั้งแอปเดสก์ท็อป…",
   "agents.instructionsBackedUp": "สำรองคำแนะนำเอเจนต์เดิมของคุณไว้แล้ว",
   "agents.keyRefused": "%1 ไม่ยอมรับคีย์นั้น",
   "agents.keyUnchecked": "ติดต่อ %1 เพื่อตรวจสอบคีย์นั้นไม่ได้ ลองอีกครั้งในอีกสักครู่",

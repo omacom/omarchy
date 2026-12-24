@@ -22,6 +22,7 @@
   "agents.homeFailed": "Tidak dapat menyiapkan home untuk akun baru.",
   "agents.installCliFailed": "Pemasangan CLI %1 tidak selesai.",
   "agents.installingCli": "Memasang CLI %1…",
+  "agents.installingDesktop": "Memasang aplikasi desktop…",
   "agents.instructionsBackedUp": "Instruksi agen lama Anda disimpan sebagai cadangan",
   "agents.keyRefused": "%1 tidak menerima kunci itu.",
   "agents.keyUnchecked": "Tidak dapat menjangkau %1 untuk memeriksa kunci itu. Coba lagi sebentar lagi.",

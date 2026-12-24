@@ -23,6 +23,7 @@
   "agents.homeFailed": "අලුත් ගිණුමට home නාමාවලිය සැකසිය නොහැකි විය.",
   "agents.installCliFailed": "%1 CLI ස්ථාපනය අවසන් වූයේ නැත.",
   "agents.installingCli": "%1 CLI ස්ථාපනය කරමින්…",
+  "agents.installingDesktop": "ඩෙස්ක්ටොප් යෙදුම ස්ථාපනය කරමින්…",
   "agents.instructionsBackedUp": "ඔබේ පැරණි ඒජන්ට් උපදෙස් උපස්ථ ලෙස තබා ගත්තා",
   "agents.keyRefused": "%1 එම key එක පිළිගත්තේ නැත.",
   "agents.keyUnchecked": "%1 වෙත ළඟා වී එම key එක පරීක්ෂා කළ නොහැකි විය. මොහොතකින් නැවත උත්සාහ කරන්න.",

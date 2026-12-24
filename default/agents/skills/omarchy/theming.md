@@ -62,6 +62,21 @@ omarchy font cjk [jp|kr|sc|tc|hk|default]  # Glyph forms for Chinese, Japanese, 
 
 `omarchy font list` shows installed Nerd Fonts; a new one comes from the menu's Install > Style > Font, or `omarchy install font <display-name> <package> <family>`.
 
+## Mouse cursors
+
+Open Appearance > Cursors to preview the sets. Adwaita is the default. Kite and Arcade follow the current colors and stay selected across theme switches. Cursor themes installed from packages or into `~/.local/share/icons` are listed too and keep their own colors.
+
+```bash
+omarchy cursors list
+omarchy cursors current
+omarchy cursors set Kite
+omarchy cursors install <git-repo-url>
+omarchy cursors remove <name>
+omarchy cursors set Adwaita
+```
+
+For a personal set, copy a directory from `$OMARCHY_PATH/default/cursors/sets/` into `~/.config/omarchy/cursors/` under a new lowercase name. Edit the SVG templates and hotspots in `cursors.toml`, then select it again. Leave generated XCursor files alone. Relaunch a client that still shows the old pointer from the app launcher.
+
 ## App Icons
 
 Icon sets are chosen apart from themes:

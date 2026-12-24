@@ -25,6 +25,7 @@
   "agents.homeFailed": "Не вдалося створити домашній каталог для нового облікового запису.",
   "agents.installCliFailed": "Встановлення CLI %1 не завершилося.",
   "agents.installingCli": "Встановлення CLI %1…",
+  "agents.installingDesktop": "Встановлення десктопного застосунку…",
   "agents.instructionsBackedUp": "Ваші старі інструкції агента збережено як резервні копії",
   "agents.keyRefused": "%1 не прийняв цей ключ.",
   "agents.keyUnchecked": "Не вдалося зв’язатися з %1, щоб перевірити цей ключ. Спробуйте ще раз за мить.",

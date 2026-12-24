@@ -23,6 +23,7 @@
   "agents.homeFailed": "خانهٔ حساب جدید راه‌اندازی نشد.",
   "agents.installCliFailed": "نصب CLI %1 تمام نشد.",
   "agents.installingCli": "در حال نصب CLI %1…",
+  "agents.installingDesktop": "در حال نصب برنامهٔ دسکتاپ…",
   "agents.instructionsBackedUp": "دستورالعمل‌های قدیمی عاملتان به‌عنوان پشتیبان نگه داشته شد",
   "agents.keyRefused": "%1 آن کلید را نپذیرفت.",
   "agents.keyUnchecked": "برای بررسی آن کلید به %1 دسترسی نشد. لحظه‌ای دیگر دوباره تلاش کنید.",

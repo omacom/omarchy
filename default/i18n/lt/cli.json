@@ -24,6 +24,7 @@
   "agents.homeFailed": "Nepavyko parengti namų katalogo naujai paskyrai.",
   "agents.installCliFailed": "Nepavyko baigti diegti %1 CLI.",
   "agents.installingCli": "Diegiama %1 CLI…",
+  "agents.installingDesktop": "Diegiama darbalaukio programa…",
   "agents.instructionsBackedUp": "Jūsų senos agento instrukcijos išsaugotos kaip atsarginės kopijos",
   "agents.keyRefused": "%1 nepriėmė to rakto.",
   "agents.keyUnchecked": "Nepavyko pasiekti %1 ir patikrinti to rakto. Po akimirkos bandykite dar kartą.",
