@@ -117,12 +117,14 @@ class Connection:
         if interrupt and interrupt(reply):
           raise Interrupted()
 
-  def pump(self, seconds: float) -> None:
-    """Take in the events that arrive within seconds."""
+  def pump(self, seconds: float, until=None) -> None:
+    """Take in the events that arrive within seconds, or up to the first that until is waiting for."""
     deadline = time.monotonic() + seconds
     while (event := self._message(deadline)) is not None:
       if "id" not in event:
         self.events.append(event)
+        if until and until(event):
+          return
 
 
 def _state(home: Path) -> dict:
@@ -189,6 +191,7 @@ class Tab:
     self.session = conn.call("omarchy.session", {"targetId": target["targetId"]})["sessionId"]
     self.context = None
     self.script_context = None
+    self.arrived = None  # the look at a page taken as it arrived, not told yet
     if choose:
       self.choose()
 
@@ -206,9 +209,11 @@ class Tab:
 
   def last(self, mark: int, *methods) -> int | None:
     """Where the page itself, not a frame in it, last did one of these since."""
-    return next((i for i in range(len(self.conn.events) - 1, mark - 1, -1)
-                 if (e := self.conn.events[i]).get("method") in methods and e.get("sessionId") == self.session
-                 and (e["params"].get("frameId") or e["params"].get("frame", {}).get("id")) == self.target["targetId"]), None)
+    return next((i for i in range(len(self.conn.events) - 1, mark - 1, -1) if self.its(self.conn.events[i], *methods)), None)
+
+  def its(self, event: dict, *methods) -> bool:
+    return (event.get("method") in methods and event.get("sessionId") == self.session
+            and (event["params"].get("frameId") or event["params"].get("frame", {}).get("id")) == self.target["targetId"])
 
   def moved(self, mark: int, *methods) -> bool:
     return self.last(mark, *methods) is not None
@@ -221,6 +226,18 @@ class Tab:
     """Send input or a navigation, stopping at a dialog it opens, such as a page asking whether to leave:
     the page answers only once the dialog is closed."""
     return self.conn.call(method, params, self.session, timeout, interrupt=self._dialog)
+
+  @contextlib.contextmanager
+  def drawing(self):
+    """Have the page draw meanwhile. On a hidden workspace it is given no frames, so what slides or fades in, such as a
+    shop's cart, would never get there. A film of it, however small, makes it draw them."""
+    with contextlib.suppress(ComputerError):
+      self.call("Page.startScreencast", {"format": "jpeg", "quality": 1, "maxWidth": 32, "maxHeight": 32}, timeout=2)
+    try:
+      yield
+    finally:
+      with contextlib.suppress(ComputerError, OSError):
+        self.call("Page.stopScreencast", timeout=2)
 
   def frame(self, interrupt=None) -> str:
     return self.call("Page.getFrameTree", interrupt=interrupt)["frameTree"]["frame"]["id"]
@@ -365,6 +382,11 @@ def _url(text: str) -> str:
   return ("http://" if text.startswith(("localhost", "127.0.0.1")) else "https://") + text
 
 
+# How many of a page's controls a caller wants with its words as it arrives, in one look: each one waits for whatever the
+# page's own scripts are busy with, which on a shop is most of the time. None for a command, which lists what is in view.
+whole: int | None = None
+
+
 class Watch:
   """What an action did to the tab: a new page, a dialog, or changed controls."""
 
@@ -378,21 +400,47 @@ class Watch:
     self.tab.conn.pump(0)
     self.mark = len(self.tab.conn.events)
 
-  def _asking(self) -> bool:
-    """Whether the page is still fetching something of its own site's that it asked for since the action."""
+  def _asking(self) -> tuple:
+    """Whether the page is still fetching something of its own site's that it asked for since the action, and whether
+    it was answered any of it."""
     site = lambda url: ".".join((urllib.parse.urlsplit(url).hostname or "").split(".")[-2:])
-    here, waiting = site(self.before["url"]), set()
+    here, waiting, answered = site(self.before["url"]), set(), False
     for event in self.tab.conn.events[self.mark:]:
       if event.get("sessionId") != self.tab.session:
         continue
       method, params = event.get("method"), event.get("params", {})
       if method == "Network.requestWillBeSent" and params.get("type") in ("Fetch", "XHR") and site(params["request"]["url"]) == here:
         waiting.add(params["requestId"])
-      elif method in ("Network.loadingFinished", "Network.loadingFailed"):
+      elif method in ("Network.loadingFinished", "Network.loadingFailed") and params["requestId"] in waiting:
         waiting.discard(params["requestId"])
-    return bool(waiting)
+        answered = True
+    return bool(waiting), answered
+
+  def _wait_asking(self, leaving) -> None:
+    """Many a page fetches what comes next and only then shows it. Once it was answered and shows it, what it goes on to
+    fetch, such as recommendations, is not waited for."""
+    conn, longest, last = self.tab.conn, time.monotonic() + 4, None
+    was = {e["n"]: e for e in self.before["controls"]}
+    held = lambda e: "disabled" in e.get("states", []) and "disabled" not in was.get(e["n"], {}).get("states", [])
+    while time.monotonic() < longest and not self.tab.dialog() and not leaving():
+      waiting, answered = self._asking()
+      if not waiting:
+        return
+      if answered:
+        try:
+          now = self.tab.js("window.__omarchy.list({shown: false})", timeout=2, acts=True)["controls"]
+        except (ComputerError, Interrupted):
+          now = None
+        if now is not None and now == last and now != self.before["controls"] and not any(map(held, now)):
+          return
+        last = now
+      conn.pump(0.1 if answered else 0.05)
 
   def report(self) -> dict:
+    with self.tab.drawing():
+      return self._reported()
+
+  def _reported(self) -> dict:
     try:
       return {"closed": True} if _gone(self.tab) else self._report()
     except ComputerError:
@@ -408,22 +456,21 @@ class Watch:
 
   def _report(self) -> dict:
     conn, tab = self.tab.conn, self.tab
-    conn.pump(0.1)
+    # A page on its way out never hears back.
+    away = ("Page.frameRequestedNavigation", "Page.frameStartedLoading", "Page.frameNavigated")
+    leaving = lambda: tab.moved(self.mark, *away)
+    if not leaving():
+      conn.pump(0.1, until=lambda event: tab.its(event, *away) or tab._dialog(event))
     # A dialog first: while it is open the page answers nothing, whatever else the action started.
     dialog = tab.dialog()
     if dialog:
       return {"dialog": dialog}
-    # Many a page fetches what comes next and only then shows it.
-    longest = time.monotonic() + 4
-    # A page on its way out never hears back.
-    leaving = lambda: tab.moved(self.mark, "Page.frameRequestedNavigation", "Page.frameStartedLoading", "Page.frameNavigated")
-    while self._asking() and time.monotonic() < longest and not tab.dialog() and not leaving():
-      conn.pump(0.05)
+    self._wait_asking(leaving)
     if leaving():
       note = wait_loaded(tab, self.mark)
       return _after_load(tab, note, navigated=True)
     try:
-      tab.js("window.__omarchy.settle(150, 2000)", timeout=5, acts=True)
+      tab.js("window.__omarchy.settle(150, 1200)", timeout=5, acts=True)
     except (ComputerError, Interrupted):
       pass
     dialog = tab.dialog()
@@ -456,11 +503,11 @@ def _gone(tab: Tab) -> bool:
   return not any(t["targetId"] == tab.target["targetId"] for t in pages(tab.conn))
 
 
-def _noted(tab: Tab, result: dict, before: set, reported: bool) -> dict:
+def _noted(tab: Tab, result: dict, before: set, reported: bool, filled: bool = False) -> dict:
   """What else the action did: tabs it opened, a file its page asked for, which the browser holds rather than
   shows (the helper keeps the ask until a command looks, so a late one is told by the next), and without a change
   report, a dialog it left open."""
-  if opened := _opened(tab.conn, before, waited=reported and not result["changes"].get("closed")):
+  if opened := _opened(tab.conn, before, waited=filled or reported and not result["changes"].get("closed")):
     result["opened"] = opened
   if tab.conn.call("omarchy.asked", {"sessionId": tab.session})["asked"]:
     result["asked"] = "The page asked for a file to upload, which is the person's to choose: ask them"
@@ -498,8 +545,11 @@ def wait_loaded(tab: Tab, mark: int, started: bool = True, timeout: float = 20.0
     if tab.moved(mark, "Page.frameNavigated"):
       # One that draws itself later has next to nothing yet, and is waited for to the end.
       try:
-        if tab.js("window.__omarchy.written().then(there => there && window.__omarchy.settle(100, 400))"
-                  ".then(there => there ? window.__omarchy.list({shown: false}).controls.length : 0)", timeout=10, acts=True) >= 5:
+        look = f"window.__omarchy.look({whole})" if whole else "{ controls: window.__omarchy.list({shown: false}).controls }"
+        there = tab.js("window.__omarchy.written().then(there => there && window.__omarchy.settle(80, 250))"
+                       f".then(there => there ? ({look}) : null)", timeout=10, acts=True)
+        if there and len(there["controls"]) >= 5:
+          tab.arrived = there if whole else None
           return None
       except Interrupted:
         return None
@@ -517,7 +567,7 @@ def wait_loaded(tab: Tab, mark: int, started: bool = True, timeout: float = 20.0
         return None
       except ComputerError:
         pass
-    conn.pump(0.1)
+    conn.pump(0.1, until=lambda event: tab.its(event, "Page.frameNavigated", "Page.frameStoppedLoading") or tab._dialog(event))
   else:
     return f"The page was still loading after {timeout:g}s: what is listed may change"
   if tab.dialog():
@@ -534,7 +584,9 @@ def _after_load(tab: Tab, note: str | None = None, **extra) -> dict:
   dialog = tab.dialog()
   if dialog:
     return {"dialog": dialog}
-  return {**fresh(tab), **extra, **({"note": note} if note else {})}
+  there, tab.arrived = tab.arrived, None
+  there = there or (tab.js(f"window.__omarchy.look({whole})") if whole else fresh(tab))
+  return {**there, **extra, **({"note": note} if note else {})}
 
 
 def fresh(tab: Tab, **opts) -> dict:
@@ -716,6 +768,11 @@ def _buy(tab: Tab, n: int, confirmation, ready, about: str) -> dict:
 
 
 def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
+  if (aim.get("hidden") or aim.get("offscreen")) and (address := tab.js(f"window.__omarchy.leads({what['n']})")):
+    # A link of a closed menu goes where it says all the same.
+    with contextlib.suppress(Interrupted):
+      tab.input("Page.navigate", {"url": address}, timeout=30)
+    return what
   if aim.get("hidden") or aim.get("offscreen"):
     raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
   if aim.get("unpressable"):
@@ -1156,7 +1213,7 @@ def _run(verb: str, a, url: str | None):
       raise
     if watch:
       result["changes"] = watch.report()
-    return _noted(tab, result, before, report), a.json
+    return _noted(tab, result, before, report, text is not None and not a.enter if verb == "press" else False), a.json
   if verb == "scroll":
     view = tab.call("Page.getLayoutMetrics")["cssLayoutViewport"]
     tab.call("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": view["clientWidth"] / 2, "y": view["clientHeight"] / 2,

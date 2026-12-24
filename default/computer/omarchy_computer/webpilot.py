@@ -49,7 +49,11 @@ class WebRunner:
 
   def run(self, verb: str, args: list) -> dict:
     try:
-      result, _ = browser.run(verb, args, None if verb == "tab" else self.tab)
+      browser.whole = MOST_CONTROLS
+      try:
+        result, _ = browser.run(verb, args, None if verb == "tab" else self.tab)
+      finally:
+        browser.whole = None
       if verb in ("open", "tab", "shop") or self.tab is None:
         self.tab = browser.current()
       return {"ok": True, "text": browser.render(verb, result), "result": result}
@@ -103,12 +107,15 @@ class WebPilot(Pilot):
       took.append(entry["n"])
     return took
 
-  def _news(self) -> list:
-    """The page's words that were not there when last looked at, without those its controls say already."""
+  def _text(self) -> str:
     read = self.runner.run("read", ["--limit", "20000"])
-    if not read["ok"]:
+    return read["result"]["text"] if read["ok"] else ""
+
+  def _news(self, text: str | None = None) -> list:
+    """The page's words that were not there when last looked at, without those its controls say already."""
+    if not (text := self._text() if text is None else text):
       return []
-    lines = [line for raw in read["result"]["text"].splitlines() if (line := " ".join(raw.split()))]
+    lines = [line for raw in text.splitlines() if (line := " ".join(raw.split()))]
     names = {entry["name"] for entry in self.entries.values()}
     known, self.said = set(self.said), lines
     fresh, size = [], 0
@@ -119,11 +126,13 @@ class WebPilot(Pilot):
       size += len(line)
     return fresh
 
-  def _look(self, title: str = "") -> str:
-    answer = self.runner.run("controls", ["--all", "--limit", str(MOST_CONTROLS)])
-    if not answer["ok"]:
-      return answer["error"]
-    page = answer["result"]
+  def _look(self, title: str = "", page: dict | None = None) -> str:
+    """The page as told to the model: as it was when it arrived, where the step that brought it says, or as it is now."""
+    if not page or "text" not in page or "controls" not in page:
+      answer = self.runner.run("controls", ["--all", "--limit", str(MOST_CONTROLS)])
+      if not answer["ok"]:
+        return answer["error"]
+      page = answer["result"]
     before = {(e["role"], e["name"]) for e in self.entries.values()} if page["url"].split("#")[0] != self.url else set()
     self.entries, self.title = {}, page["title"]
     if page["url"].split("#")[0] != self.url:
@@ -138,22 +147,21 @@ class WebPilot(Pilot):
       lines.append(f'and {len(menu)} links of the page before, which are still here: write find "text" for one')
     if page.get("truncated"):
       lines.append('The page has more controls: write find "text" for one not shown')
-    if words := self._news():
+    text = page["text"] if "text" in page else self._text()
+    if words := self._news(text):
       lines += ["it says:", *words]
     return "\n".join(lines)
 
   def begin(self, url: str | None = None) -> None:
-    if url:
-      self._act("open", [url])
+    page = self._act("open", [url])["result"] if url else None
     try:
-      listing = self._look()
+      listing = self._look(page=page)
       if not self.url:
         raise ComputerError(listing)
     except ComputerError:
       if url:
         raise
-      self._act("open", ["about:blank"])
-      listing = self._look()
+      listing = self._look(page=self._act("open", ["about:blank"])["result"])
     if self.url == "about:blank" and offers.available():
       listing = SHOP_FIRST
     self.messages = [{"role": "system", "content": WEB_PROMPT + (SHOP_PROMPT if offers.available() else "")}, {"role": "user", "content": f"goal: {self.goal}\n\n{listing}"}]
@@ -216,8 +224,7 @@ class WebPilot(Pilot):
     if verb == "read":
       return "text:\n" + self._act("read", ["--limit", "8000"])["result"]["text"], False
     if verb in ("open", "back"):
-      self._act(verb, [step["text"]] if verb == "open" else [])
-      return self._look("now on page"), False
+      return self._look("now on page", self._act(verb, [step["text"]] if verb == "open" else [])["result"]), False
     if verb == "find":
       found = self._act("controls", ["--all", "--limit", "40", "--find", step["text"]])["result"]["controls"]
       return "\n".join(self._lines(set(self._take(found)))) or f'no control on the page holds {_q(step["text"])}', False
@@ -233,7 +240,7 @@ class WebPilot(Pilot):
       except ComputerError as error:
         self.unsure = bool(error.details.get("unsure"))
         raise
-      return (bought["text"] if "placed" in bought["result"] else self._look("its checkout opened, now on page")), False
+      return (bought["text"] if "placed" in bought["result"] else self._look("its checkout opened, now on page", bought["result"])), False
     if verb == "key":
       return self._told(self._act("key", [step["text"]] if step["text"] else []), {}, (self._state(), "key", step["text"]))
     entry = self._find(step)
@@ -298,7 +305,7 @@ class WebPilot(Pilot):
     if "dialog" in changes or changes.get("closed"):
       return answer["text"], False
     if changes.get("navigated") or changes.get("moved"):
-      return self._look("now on page"), False
+      return self._look("now on page", changes), False
     lines = self._lines(set(self._take(changes.get("new", []))) - {acted.get("n")})[:60]
     gone = changes.get("gone", [])
     present = self.runner.run("controls", ["--all", "--limit", "5000"])

@@ -1335,6 +1335,24 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
         except ComputerError as error:
           assert "order nothing more" in str(error)
 
+# A hidden page draws while a command waits on it, or what slides in never gets there.
+html("""<button onclick="const f = () => { at -= 100; d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
+<script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="document.title='Paid'">Checkout</button></div>""")
+run("press", "Cart")
+run("press", "Checkout")
+assert run("read")["title"] == "Paid"
+
+# A link of a closed menu goes where it says. One to another site does not, since it cannot be seen to.
+run("open", f"http://{at}/shop")
+for address, goes in ((f"http://{at}/shop?menu", True), ("http://elsewhere.example/", False)):
+  tab = browser.Tab(browser.Connection(start=False))
+  tab.js(f"document.body.insertAdjacentHTML('beforeend', '<a style=\"position:fixed;left:-900px\" href=\"{address}\">Closed {goes}</a>')")
+  try:
+    run("press", f"Closed {goes}")
+    assert goes and run("read")["url"].endswith("?menu")
+  except ComputerError as error:
+    assert not goes and "not shown" in str(error), error
+
 shot = run("screenshot")
 assert shot["width"] > 0 and os.path.exists(shot["path"])
 # A page can neither use the person's clipboard nor ask for a file but through a file field.

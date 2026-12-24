@@ -311,6 +311,9 @@
       return { ...window.__omarchy.page(), controls: out, above, below, truncated }
     },
 
+    // All of a page at once, as it is told to a model.
+    look: limit => ({ ...window.__omarchy.list({ all: true, limit }), text: window.__omarchy.text(20000).text }),
+
     describe: n => {
       const el = element(n)
       return el ? { ...describe(el), seen: !!el.__omarchySaid } : null
@@ -351,6 +354,14 @@
         return { covered: over ? describe(over) : { role: role(hit), name: cut(clean(hit.innerText)) || tag(hit) }, control: describe(el) }
       }
       return { x, y, control: describe(el) }
+    },
+
+    // Where a link goes, on this site and in this tab.
+    leads: n => {
+      const el = element(n)?.closest("a[href]")
+      const site = host => host.split(".").slice(-2).join(".")
+      return el && /^https?:$/.test(el.protocol) && site(el.hostname) === site(location.hostname) && !el.hasAttribute("download")
+        && !el.hasAttribute("onclick") && el.href.split("#")[0] !== location.href.split("#")[0] ? el.href : null
     },
 
     // Pressed by name: what the agent meant, so a change before the press is caught as for a listed one.
@@ -455,8 +466,12 @@
       const busy = () => !!document.querySelector("html[aria-busy=true], body[aria-busy=true], form[aria-busy=true]")
       const finish = () => { observer.disconnect(); clearTimeout(timer); clearTimeout(cap); done(true) }
       const quieted = () => { if (!busy()) finish() }
-      const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(quieted, quiet) })
-      observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+      // What keeps changing in the same place is a clock or a banner that turns, and never ends.
+      const turns = new Map()
+      const news = change => change.type === "childList" || turns.set(change.target, (turns.get(change.target) || 0) + 1).get(change.target) <= 6
+      const observer = new MutationObserver(changes => { if (changes.filter(news).length) { clearTimeout(timer); timer = setTimeout(quieted, quiet) } })
+      observer.observe(document, { subtree: true, childList: true, characterData: true,
+        attributeFilter: ["class", "style", "hidden", "disabled", "open", "inert", "href", "aria-hidden", "aria-disabled", "aria-expanded", "aria-busy"] })
       timer = setTimeout(quieted, quiet)
       let cap = setTimeout(() => busy() ? cap = setTimeout(finish, longest) : finish(), longest)
     }),
