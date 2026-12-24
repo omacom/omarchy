@@ -11,18 +11,20 @@ mock_bin="$test_tmp/bin"
 test_home="$test_tmp/home"
 mkdir -p "$mock_bin" "$test_home"
 
-cat >"$mock_bin/omarchy-pkg-add" <<'SH'
+for command in omarchy-pkg-add omarchy-pkg-aur-add; do
+  cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
 printf 'pkg:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
 exit "${OMARCHY_TEST_PKG_STATUS:-0}"
 SH
+done
 
 cat >"$mock_bin/omarchy-font-set" <<'SH'
 #!/bin/bash
 printf 'font:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
 SH
 
-for command in omarchy-pkg-aur-add omarchy-install-emacs omazed omarchy-theme-set-vscode omarchy-install-gaming-gpu-lib32 omarchy-lifecycle-dispatch; do
+for command in omarchy-install-emacs omazed omarchy-theme-set-vscode omarchy-theme-refresh omarchy-install-gaming-gpu-lib32 omarchy-lifecycle-dispatch; do
   cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
 exit 0
@@ -66,8 +68,8 @@ assert_detached_installer_launch() {
   : >"$OMARCHY_TEST_LOG"
   bash "$ROOT/bin/$script"
 
-  wait_for_launch "launch:uwsm-app -- gtk-launch $desktop_id" ||
-    fail "$script launches its desktop entry through setsid and gtk-launch in a UWSM scope"
+  wait_for_launch "launch:omarchy-launch-app -- gtk-launch $desktop_id" ||
+    fail "$script launches its desktop entry through setsid and gtk-launch in a managed scope"
   pass "$script detaches its scoped desktop-entry launch"
 }
 
@@ -78,12 +80,19 @@ assert_detached_installer_launch omarchy-install-gaming-epic epic-games-launcher
 assert_detached_installer_launch omarchy-install-gaming-heroic heroic
 assert_detached_installer_launch omarchy-install-gaming-steam steam
 
+for script in omarchy-install-editor-emacs omarchy-install-editor-helix omarchy-install-editor-vscode omarchy-install-editor-zed; do
+  if OMARCHY_TEST_PKG_STATUS=1 bash "$ROOT/bin/$script" >/dev/null 2>&1; then
+    fail "$script exits non-zero when its package install fails"
+  fi
+done
+pass "editor installers exit non-zero when their package install fails"
+
 bash "$ROOT/bin/omarchy-install-and-launch" "Example App" "alpha beta" "Disk Usage"
 presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")
 
 [[ $presentation_command == *'echo Installing\ Example\ App...;'* ]] ||
   fail "generic installer shell-quotes the display name" "$presentation_command"
-[[ $presentation_command == *'omarchy-pkg-add-curated alpha beta && (setsid uwsm-app -- gtk-launch Disk\ Usage >/dev/null 2>&1 &)'* ]] ||
+[[ $presentation_command == *'omarchy-pkg-add-curated alpha beta && (setsid omarchy-launch-app -- gtk-launch Disk\ Usage >/dev/null 2>&1 &)'* ]] ||
   fail "generic installer waits for packages and detaches only the scoped launch" "$presentation_command"
 pass "generic installer waits for packages and detaches only the scoped launch"
 
@@ -91,7 +100,7 @@ pass "generic installer waits for packages and detaches only the scoped launch"
 bash -c "$presentation_command"
 grep -Fxq 'pkg:alpha beta' "$OMARCHY_TEST_LOG" ||
   fail "generic installer passes every package to the package helper"
-wait_for_launch 'launch:uwsm-app -- gtk-launch Disk Usage' ||
+wait_for_launch 'launch:omarchy-launch-app -- gtk-launch Disk Usage' ||
   fail "generic installer preserves a desktop ID containing spaces"
 pass "generic installer preserves a desktop ID containing spaces"
 
@@ -237,7 +246,7 @@ grep -Fxq 'pkg:alpha; echo PWNED' "$OMARCHY_TEST_LOG" ||
   fail "install-and-launch hands a hostile package list to the package helper as arguments" "$(<"$OMARCHY_TEST_LOG")"
 # The launch is detached; wait for it, or it can still be writing the log
 # while the EXIT trap removes the directory.
-wait_for_launch 'launch:uwsm-app -- gtk-launch Disk Usage' ||
+wait_for_launch 'launch:omarchy-launch-app -- gtk-launch Disk Usage' ||
   fail "install-and-launch launches after installing a hostile package list" "$(<"$OMARCHY_TEST_LOG")"
 pass "install-and-launch does not run extra commands from a package list"
 
@@ -257,7 +266,7 @@ ln -s "$test_tmp/epic-linked/dotfiles/epic-settings.json" "$test_tmp/epic-linked
 for home in "$test_tmp/epic-theirs" "$test_tmp/epic-linked"; do
   : >"$OMARCHY_TEST_LOG"
   HOME="$home" bash "$ROOT/bin/omarchy-install-gaming-epic"
-  wait_for_launch "launch:uwsm-app -- gtk-launch epic-games-launcher" ||
+  wait_for_launch "launch:omarchy-launch-app -- gtk-launch epic-games-launcher" ||
     fail "omarchy-install-gaming-epic launches after updating settings in $home"
 done
 
@@ -294,7 +303,7 @@ SH
     : >"$OMARCHY_TEST_LOG"
     PATH="$test_tmp/epic-sb-bin:$PATH" HOME="$test_tmp/epic-sb-home" OMARCHY_SYS_ROOT="$test_tmp/$sys_root" \
       env "$@" bash "$ROOT/bin/omarchy-install-gaming-epic" || return 1
-    wait_for_launch "launch:uwsm-app -- gtk-launch epic-games-launcher"
+    wait_for_launch "launch:omarchy-launch-app -- gtk-launch epic-games-launcher"
   }
 
   epic_off_out=$(epic_secure_boot_output sys-off) || fail "omarchy-install-gaming-epic launches when Secure Boot is off"

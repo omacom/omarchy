@@ -56,7 +56,7 @@ Icons are resolved in the shell, the way the dock resolves its own, by each card
 
 1. The sender's image: an in-memory `image-data` picture (`image://qsimage/…`), or a local file named by the `image-path` hint.
 2. The icon theme (`Quickshell.iconPath`): for a browser notification the site's own names first (`app.slack.com`, then `slack`), then the app's icon hint (or its `desktop-entry` hint), source and name. An icon of your own under one of those names in `~/.local/share/icons/hicolor/` is found here, unless the active theme has its own by that name.
-3. The icon of a desktop entry matching the hint, source or app (`DesktopEntries.heuristicLookup`); for a site, only the browser's, since a fuzzy match on a domain label would put Google Contacts on `mail.google.com`.
+3. The icon of a desktop entry matching the hint, source or app (`DesktopEntries.heuristicLookup`, falling back to an exact case-insensitive `Name=` match via `Icons.entryByName`); for a site, only the browser's, since a fuzzy match on a domain label would put Google Contacts on `mail.google.com`.
 4. The glyph an Omarchy sender asked for, else the first letter of the source.
 
 When Qt's themed lookup misses a name, the card also checks the app library's file index, which refreshes when desktop entries change. This picks up newly installed app icons without restarting the shell, including names whose earlier lookup failed. The index contains app and device icons across installed themes and `/usr/share/pixmaps`; it is checked only when the active theme misses. Copying an icon file alone does not trigger a rescan. A missing name still falls through to the glyph or letter.
@@ -106,6 +106,8 @@ flags map onto that call:
 | `--transient` | hint `transient` (boolean) | not restored after a restart or kept in history; for reminders that are sent again whenever they still apply |
 
 Unknown flags are a hard error, not a silent pass-through: `--exec` and `--action` are the only doors to a command, and there is no generic option pass-through to smuggle one through.
+
+Shell QML doesn't spawn the command for a plain notice. `Util.notify(summary, body, urgency)` in `shell/Commons/Util.qml` hands it to the service's `notify` IPC method in-process: the same low-urgency `omarchy-action` toast by default, with no sender, no D-Bus call and no process. It falls back to the command only when the notifications service isn't running in this shell. A notice that needs a glyph, an image, a click command or buttons still goes through `omarchy-notification-send`.
 
 The defaults are the point: an unadorned `omarchy-notification-send "Done"`
 is a low-urgency user-action toast that pops through DND and is treated as

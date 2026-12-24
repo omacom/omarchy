@@ -4,6 +4,8 @@
 
 set -e
 
+[[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy tui remove all --help
+
 APP_DIR="${1:-$HOME/.local/share/applications}"
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
