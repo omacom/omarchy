@@ -106,8 +106,12 @@ if [[ $backends == *"limine"* ]] && ((!limine_omitted)); then
   limine_conf=${OMARCHY_LIMINE_CONF:-}
   if [[ -z $limine_conf ]]; then
     esp=""
-    if [[ -r /etc/default/limine ]]; then
-      esp=$(sed -n 's/^ESP_PATH=["'\'']\?\([^"'\'']*\).*/\1/p' /etc/default/limine | tail -n 1)
+    if [[ -f /etc/default/limine ]]; then
+      esp=$(sudo sed -n \
+        -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
+        -e "s/^ESP_PATH='\([^']*\)'.*/\1/p" \
+        -e 's/^ESP_PATH=\([^"'\''#[:space:]]*\).*/\1/p' \
+        /etc/default/limine | tail -n 1)
     fi
     limine_conf="${esp:-/boot}/limine.conf"
   fi
