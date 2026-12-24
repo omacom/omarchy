@@ -151,7 +151,7 @@ else
         hypr_dispatch "$cmd" fullscreenstate 0 0 set
       done
       unfullscreen=()
-      active=$(hyprctl activewindow -j)
+      active=$(hyprctl clients -j | jq -c --arg addr "$addr" '.[] | select(.address == $addr)')
     fi
 
     saved_width=$(jq -r '.size[0] // empty' <<<"$active")

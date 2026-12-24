@@ -74,6 +74,11 @@ if [[ $1 == "activewindow" && $2 == "-j" ]]; then
   exit 0
 fi
 
+if [[ $1 == "clients" && $2 == "-j" ]]; then
+  jq -s . "$FAKE_ACTIVE_WINDOW" "$FAKE_ACTIVE_WINDOW.windowed"
+  exit 0
+fi
+
 if [[ $1 == "monitors" && $2 == "-j" ]]; then
   cat "$FAKE_MONITORS"
   exit 0
@@ -89,7 +94,8 @@ fi
 if [[ $1 == "dispatch" ]]; then
   printf '%s\n' "$2" >>"$FAKE_DISPATCH_LOG"
   if [[ $2 == *fullscreen* && -n ${FAKE_WINDOWED:-} ]]; then
-    printf '%s\n' "$FAKE_WINDOWED" >"$FAKE_ACTIVE_WINDOW"
+    printf '%s\n' "$FAKE_WINDOWED" >"$FAKE_ACTIVE_WINDOW.windowed"
+    echo '{"address":"0x222","size":[1200,800],"at":[20,40]}' >"$FAKE_ACTIVE_WINDOW"
   fi
   exit 0
 fi
@@ -137,12 +143,12 @@ if grep -Fq 'action = "off"' "$test_tmp/dispatch.log"; then
 fi
 pass "floating window pop/unpop round trip restores size, position, and floating state"
 
-# A fullscreen floating window reports the screen's geometry until it leaves fullscreen.
+# Focus moves to another window as the floating window leaves fullscreen.
 FAKE_WINDOWED='{"address":"0x111","pinned":false,"floating":true,"fullscreen":0,"monitor":0,"size":[720,540],"at":[140,180]}' \
   run_pop '{"address":"0x111","pinned":false,"floating":true,"fullscreen":2,"monitor":0,"size":[2560,1440],"at":[0,0]}'
 [[ $(<"$geom_file") == "720 540 140 180" ]] ||
-  fail "popping a fullscreen floating window saves its own geometry, not the screen's" "$(<"$geom_file")"
-pass "popping a fullscreen floating window saves its own geometry"
+  fail "popping a fullscreen floating window saves its own geometry after focus moves" "$(<"$geom_file")"
+pass "popping a fullscreen floating window saves its own geometry after focus moves"
 
 # 2. Popping on monitor 0, moving to monitor 1, and unpopping keeps the window on monitor 1.
 run_pop '{"address":"0x111","pinned":false,"floating":true,"monitor":0,"size":[720,540],"at":[140,180]}'
