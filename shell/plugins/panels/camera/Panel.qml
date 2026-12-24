@@ -273,7 +273,7 @@ Panel {
       if (data.defaults.tint !== undefined) root.defaultTint = Number(data.defaults.tint)
     }
 
-    if (data.values && !root.saving && !root.pendingSave && !root.anyDragging) {
+    if (data.values && !root.saving && !root.pendingSave && !root.pendingReset && !root.hasDirtyKeys() && !root.anyDragging) {
       if (data.values.brightness !== undefined) {
         root.savedBrightness = Number(data.values.brightness)
         root.brightnessValue = snapStep(root.savedBrightness, -0.50, 0.50, 0.05)
