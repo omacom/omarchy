@@ -36,6 +36,12 @@ cat >"$mock_bin/setsid" <<'SH'
 printf 'launch:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
 SH
 
+cat >"$mock_bin/sudo" <<'SH'
+#!/bin/bash
+printf 'sudo:%s\n' "$1" >>"$OMARCHY_TEST_LOG"
+[[ $1 != "${OMARCHY_TEST_SUDO_FAILS:-}" ]]
+SH
+
 cat >"$mock_bin/omarchy-launch-floating-terminal-with-presentation" <<'SH'
 #!/bin/bash
 printf '%s\n' "$1" >"$OMARCHY_TEST_PRESENTATION"
@@ -79,6 +85,20 @@ assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
 assert_detached_installer_launch omarchy-install-gaming-epic epic-games-launcher
 assert_detached_installer_launch omarchy-install-gaming-heroic heroic
 assert_detached_installer_launch omarchy-install-gaming-steam steam
+
+steam_steps=$(grep -E '^(pkg:steam$|sudo:|launch:)' "$OMARCHY_TEST_LOG")
+[[ $steam_steps == $'pkg:steam\nsudo:modprobe\nsudo:udevadm\nlaunch:'* ]] ||
+  fail "Steam installer applies the uinput rule after installing and before launching Steam" "$(<"$OMARCHY_TEST_LOG")"
+pass "Steam installer applies the uinput rule before launching Steam"
+
+for failing in modprobe udevadm; do
+  : >"$OMARCHY_TEST_LOG"
+  OMARCHY_TEST_SUDO_FAILS=$failing bash "$ROOT/bin/omarchy-install-gaming-steam" >/dev/null ||
+    fail "Steam installer finishes when $failing fails" "$(<"$OMARCHY_TEST_LOG")"
+  wait_for_launch "launch:omarchy-launch-app -- gtk-launch steam" ||
+    fail "Steam installer still launches Steam when $failing fails" "$(<"$OMARCHY_TEST_LOG")"
+done
+pass "Steam installer still launches Steam when uinput setup fails"
 
 for script in omarchy-install-editor-emacs omarchy-install-editor-helix omarchy-install-editor-vscode omarchy-install-editor-zed; do
   if OMARCHY_TEST_PKG_STATUS=1 bash "$ROOT/bin/$script" >/dev/null 2>&1; then
