@@ -33,6 +33,7 @@ while (( $# )); do
   esac
   shift
 done
+[[ -z ${TEST_SETUP_FAILS:-} ]] || exit 1
 case "$stage" in
   "")
     echo setup >>"$HOME/runs"
@@ -77,6 +78,14 @@ if setup --now >/dev/null 2>&1; then fail "an older package is refused"; fi
 pass "an older package is refused before anything is touched"
 
 cp "$TEST_SEED/scripts/install.sh" "$package/install.sh"
+if TEST_SETUP_FAILS=1 setup --now >/dev/null 2>&1; then fail "a failed setup is reported"; fi
+[[ $("$command") == "mine" ]] || fail "a failed setup leaves the user's own command in place"
+mkdir "$HOME/.local/bin/hermes-acp"
+if setup --now >/dev/null 2>&1; then fail "a directory in a command's place is refused"; fi
+[[ $("$command") == "mine" ]] || fail "a refusal leaves the user's own command in place"
+rmdir "$HOME/.local/bin/hermes-acp"
+pass "a setup that stops leaves the user's own command in place"
+
 output=$(setup --now 2>&1) || fail "setup succeeds" "$output"
 setup --check || fail "a finished setup is ready"
 [[ -x $runtime/apps/desktop/release/linux-unpacked/Hermes ]] || fail "setup seeds the packaged app"
@@ -87,5 +96,5 @@ pass "setup installs the packaged release, seeds the app and saves the command i
 chmod -x "$command"
 output=$(setup --now 2>&1) || fail "a broken command is repaired" "$output"
 setup --check || fail "a repaired command is ready"
-[[ $(cat "$HOME/runs") == $'setup\nproducts' ]] || fail "repair does not set Hermes up again"
+[[ $(cat "$HOME/runs") == $'setup\nproducts\nproducts' ]] || fail "repair does not set Hermes up again"
 pass "a broken command is repaired without another setup"

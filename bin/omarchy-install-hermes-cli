@@ -343,33 +343,6 @@ fi
 # it set up, or the app it seeded. Putting a command back is neither.
 set_up=false
 
-# The command is the runtime's own and runs; anything else at the path gets
-# replaced below. The retired wrapper is never run to find out.
-command_ready=false
-if ! legacy_stub && ours && hermes_runs; then
-  command_ready=true
-fi
-
-# Upstream's installer leaves a command it did not write alone, so whatever holds
-# these names moves aside first, bytes and links intact.
-if [[ $runtime_present == "false" || $command_ready == "false" ]]; then
-  command_backup=""
-  for command in hermes hermes-agent hermes-acp; do
-    existing="$HOME/.local/bin/$command"
-    if [[ -e $existing || -L $existing ]]; then
-      if [[ ! -f $existing && ! -L $existing ]]; then
-        echo "Cannot replace $existing: move it aside before installing Hermes." >&2
-        exit 1
-      fi
-      if [[ -z $command_backup ]]; then
-        command_backup=$(mktemp -d "$HOME/.local/bin/.hermes-before-desktop.XXXXXX")
-        echo "Saving existing Hermes commands in $command_backup"
-      fi
-      mv -- "$existing" "$command_backup/"
-    fi
-  done
-fi
-
 if [[ $runtime_present == "false" ]]; then
   echo "Setting up the Hermes runtime..."
   # npx stops to ask before fetching Playwright for the browser tools, and in
@@ -382,12 +355,29 @@ if [[ $runtime_present == "false" ]]; then
     exit 1
   fi
   set_up=true
-elif [[ $command_ready == "false" ]]; then
-  # The runtime is in place but the command is not its own, or does not run:
-  # gone, the retired wrapper, one the user put there, or the runtime's own
-  # with its mode bits stripped. The checkout's own installer writes them, as
-  # the package's may be for another release.
-  echo "Restoring the Hermes commands..."
+fi
+
+# The command has to be the runtime's own and run; the retired wrapper is never
+# run to find out. Upstream leaves a command it did not write alone, so whatever
+# holds these names moves aside, bytes and links intact, and only once there is
+# a working runtime to replace it. The checkout's own installer writes them, as
+# the package's may be for another release.
+if legacy_stub || ! ours || ! hermes_runs; then
+  existing=()
+  for command in hermes hermes-agent hermes-acp; do
+    path="$HOME/.local/bin/$command"
+    if [[ -f $path || -L $path ]]; then
+      existing+=("$path")
+    elif [[ -e $path ]]; then
+      echo "Cannot replace $path: move it aside before installing Hermes." >&2
+      exit 1
+    fi
+  done
+  if (( ${#existing[@]} > 0 )); then
+    command_backup=$(mktemp -d "$HOME/.local/bin/.hermes-before-desktop.XXXXXX")
+    echo "Saving existing Hermes commands in $command_backup"
+    mv -- "${existing[@]}" "$command_backup/"
+  fi
   bash "$runtime/scripts/install.sh" --stage products --dir "$runtime" --hermes-home "$HERMES_HOME"
 fi
 
