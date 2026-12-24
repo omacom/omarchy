@@ -1132,12 +1132,12 @@ efivar_string() {
   return 0
 }
 
-# Flush the FAT32 boot filesystems so newly written UKIs, loader entries, and
-# loader.conf are committed to disk before writeback can be interrupted.
+# FAT can still have the old directory entry after the file and directory
+# syncs. Keep any flush error visible even if syncing the mount point works.
 sync_boot_filesystems() {
-  sync -f "$BOOT" 2>/dev/null || sync "$BOOT" 2>/dev/null || true
+  sync -f "$BOOT" || sync "$BOOT" || true
   if [[ $ESP != "$BOOT" ]]; then
-    sync -f "$ESP" 2>/dev/null || sync "$ESP" 2>/dev/null || true
+    sync -f "$ESP" || sync "$ESP" || true
   fi
 }
 
