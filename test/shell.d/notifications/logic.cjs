@@ -1349,6 +1349,30 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq(groups.toggle(expanded, groups.messageId(first)), [])
 }
 
+{ // Waking early changes no rows, so there is no history change signal to
+  // schedule the next check. A replacement can also reorder close times.
+  let now = Store.RETENTION_HOURS * 3600000, next = null
+  const timer = { stop() { next = null }, start() { next = this.interval } }
+  const s = runIn({ Store, Date: { now: () => now }, historyExpiry: timer, saveSoon() {},
+    historyEntries: [{ closed_ts: 1 }, { closed_ts: 3 }] },
+    'scheduleHistoryExpiry', 'expireHistory', 'currentHistory')
+  s.scheduleHistoryExpiry()
+  assert.equal(next, 1000)
+  now += 950
+  timer.stop()
+  s.expireHistory()
+  assert.equal(next, 50)
+  now += next
+  s.expireHistory()
+  eq(s.historyEntries, [{ closed_ts: 3 }])
+  s.scheduleHistoryExpiry()
+  assert.equal(next, 2000)
+  now += next
+  s.expireHistory()
+  s.scheduleHistoryExpiry()
+  assert.equal(next, null)
+}
+
 { // Only named apps go in the bell. The sender decides, never the text:
   // a browser message about a screenshot still counts.
   const s = newCapacityScope()

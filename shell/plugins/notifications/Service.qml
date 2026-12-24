@@ -1331,6 +1331,30 @@ Item {
   property var unsaved: ({})
   property var storeReloads: ({})
 
+  onHistoryEntriesChanged: scheduleHistoryExpiry()
+
+  // One deadline for the archive, shared by every display. A replacement
+  // can move an older close time to the front of the list.
+  Timer {
+    id: historyExpiry
+    onTriggered: service.expireHistory()
+  }
+
+  function scheduleHistoryExpiry() {
+    historyExpiry.stop()
+    if (!historyEntries.length) return
+    var oldest = Math.min(...historyEntries.map(function(row) { return row.closed_ts }))
+    var remaining = (oldest + Store.RETENTION_HOURS * 3600) * 1000 - Date.now()
+    historyExpiry.interval = Math.min(2147483647, Math.max(1, Math.ceil(remaining)))
+    historyExpiry.start()
+  }
+
+  function expireHistory() {
+    // An early wake leaves the list unchanged, so rearm it ourselves.
+    var before = historyEntries.length
+    if (currentHistory().length === before) scheduleHistoryExpiry()
+  }
+
   function storePut(row) {
     // The transient hint asks to by-pass persistence: such a card is not
     // restored after a restart or kept in history, and its sender sends it

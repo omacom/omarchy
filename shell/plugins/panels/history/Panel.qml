@@ -27,21 +27,6 @@ Panel {
     }
   }
 
-  // Reap the oldest row at its deadline even when no new alerts arrive.
-  onEntriesChanged: {
-    expiry.stop()
-    if (entries.length) {
-      var oldest = entries[entries.length - 1].closed_ts
-      var remaining = (oldest + Store.RETENTION_HOURS * 3600) * 1000 - Date.now()
-      expiry.interval = Math.min(2147483647, Math.max(1, Math.ceil(remaining)))
-      expiry.start()
-    }
-  }
-  Timer {
-    id: expiry
-    onTriggered: if (root.notifications) root.notifications.currentHistory()
-  }
-
   WidgetButton {
     id: bell
     anchors.fill: parent
