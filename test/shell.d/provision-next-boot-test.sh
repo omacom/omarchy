@@ -30,3 +30,18 @@ touch "$tmp/app-closed"
 next_boot
 [[ $(cat "$tmp/ran") == "ran" && ! -e $queue/omarchy-test-retry ]] || fail "the next login runs only what is still queued"
 pass "commands queued for the next login run once, and a failure waits for the login after"
+
+source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
+prepare_turkish_test_locale "$tmp/locales"
+
+command=omarchy-setup-security-secure-boot-resume
+printf '#!/bin/bash\necho sb-ran >>"%s/sb-ran"\n' "$tmp" >"$tmp/bin/$command"
+chmod +x "$tmp/bin/$command"
+
+LC_ALL=tr_TR.UTF-8 next_boot add "$command" ||
+  fail "commands containing i can be queued under Turkish locale"
+[[ -e $queue/$command ]] || fail "the command containing i is in the queue"
+LC_ALL=tr_TR.UTF-8 next_boot
+[[ -f $tmp/sb-ran && $(cat "$tmp/sb-ran") == "sb-ran" && ! -e $queue/$command ]] ||
+  fail "the queued command containing i runs once and leaves the queue"
+pass "commands containing i queue and run under Turkish locale"
