@@ -13,6 +13,44 @@ trap 'rm -rf "$TMPDIR"' EXIT
 
 ROOT="$ROOT" run_node_test <<'JS'
 const dock = requireFromRoot('shell/plugins/dock/DockModel.js')
+const actions = requireFromRoot('shell/plugins/dock/Interactions.js')
+
+assertEqual(dock.normalizeVisibility('smart'), 'smart', 'smart visibility survives a config reload')
+const rect = { x: 100, y: 700, width: 400, height: 60 }
+const floating = { workspace: { id: 1 }, at: [300, 300], size: [300, 410] }
+assert(actions.overlaps(floating, 1, '', rect), 'a window covering the dock hides it')
+assert(!actions.overlaps(floating, 2, '', rect), 'windows on other workspaces do not hide the dock')
+assert(!actions.overlaps({ ...floating, at: [500, 300] }, 1, '', rect), 'touching the edge is not overlap')
+assert(actions.overlaps({ ...floating, pinned: true }, 2, '', rect), 'a pinned window follows the workspace')
+
+const layout = actions.previewLayout(21, 1200, 440, 8, 26, 1)
+assert(layout.rows > layout.visibleRows && layout.height <= 440, 'the last preview rows scroll without clipping')
+assert(actions.previewLayout(4, 340, 300, 8, 26, 1).width <= 340, 'a narrow preview uses fewer columns')
+assert(actions.agentKey('omarchy-agent') && !actions.agentKey('omarchy-terminal'), 'Agent is separate from Terminal')
+assertEqual(actions.addressOf({ address: '1234 other' }), '', 'reject a malformed window address')
+assertEqual(actions.cycleIndex([{ toplevel: { activated: true } }, { toplevel: {} }], -1), 1, 'scrolling backwards wraps')
+assertEqual(actions.preferences({ zoom: 999 }).zoom, 160, 'bad settings cannot push zoom beyond the edge')
+assert(!actions.preferences({}).estimates, 'title and file estimates require consent')
+assertEqual(actions.localFiles(['file:///tmp/a', 'https://example.org/']).length, 0, 'reject a mixed local and remote drop')
+assertEqual(actions.localFiles(['file:///tmp/test.desktop']).length, 0, 'desktop entries are not drop targets')
+
+function browsers(ids, pins = ['omarchy-browser']) {
+  return dock.buildItems(pins, ids.map(desktopId => ({
+    desktopId, key: dock.standInKey(desktopId, ['WebBrowser'], pins), hasEntry: true, workspaceId: 1
+  })))
+}
+const browserPin = 'omarchy-browser'
+const brave = browsers(['brave-origin', 'brave-origin'])
+assert(actions.partialFor(browserPin, brave, ['chromium']), 'two windows of one browser show the estimate on Browser')
+assert(!actions.partialFor(browserPin, brave, ['firefox']), 'ignore transfers from an absent browser family')
+const grouped = browsers(['brave-origin', 'chromium', 'firefox'])
+assert(!actions.partialFor(browserPin, grouped, ['chromium']), 'do not guess between browsers sharing a pin')
+assert(actions.partialFor(browserPin, grouped, ['chromium', 'firefox']), 'an ambiguous family does not block a unique one')
+const separate = browsers(['brave-origin', 'chromium'], [browserPin, 'chromium'])
+assert(separate.every(item => !actions.partialFor(item.key, separate, ['chromium'])), 'check ambiguity across separate pins')
+const firefoxPin = browsers(['firefox'], [browserPin, 'firefox'])
+assert(actions.partialFor('firefox', firefoxPin, ['firefox']) && !actions.partialFor(browserPin, firefoxPin, ['firefox']),
+  'show an estimate only on the pin with the matching windows')
 
 assertEqual(dock.normalizePosition('left'), 'left', 'dock accepts a valid position')
 assertEqual(dock.normalizePosition(' Top '), 'top', 'dock reads a position loosely')
@@ -161,6 +199,7 @@ const bringForwardFn = dockQml.match(/function bringForward\(window\) \{[\s\S]*?
 const dispatches = []
 const unsets = []
 const dockCtx = {
+  Actions: actions,
   Hyprland: {
     focusedMonitor: { activeWorkspace: { id: 2 } },
     dispatch(expr) { dispatches.push(expr) }
@@ -203,6 +242,29 @@ dispatches.length = 0
 dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate() {} } })
 assertEqual(dispatches.length, 4, 'dock bringForward restores minimized windows and brings them forward in-process')
 assertDeepEqual(unsets, ['0xabcd'], 'dock bringForward schedules no_anim unset after restoring a minimized window')
+
+const clickActions = []
+const clickCtx = {
+  Actions: actions, DockModel: dock, Hyprland: dockCtx.Hyprland,
+  prefs: { minimize: true }, lastMinimized: {},
+  appLibrary: { dockClickMode: () => 'new' },
+  Quickshell: { execDetached: cmd => clickActions.push(cmd[1]) },
+  bringForward: w => clickActions.push(w.address),
+  launch: () => clickActions.push('launch')
+}
+clickCtx.root = clickCtx
+vm.runInNewContext(dockQml.match(/function activate\(item\) \{[\s\S]*?\n  \}/)[0], clickCtx)
+const a = { address: 'a', minimized: true, toplevel: {} }
+const b = { address: 'b', workspaceId: 2, toplevel: { activated: false } }
+clickCtx.activate({ key: 'omarchy-agent', windows: [b] })
+clickCtx.activate({ key: 'omarchy-terminal', windows: [b] })
+assertDeepEqual(clickActions.splice(0), ['b', 'launch'], 'recall an existing Agent session while preserving Terminal click policy')
+b.toplevel.activated = true
+clickCtx.activate({ key: 'omarchy-agent', windows: [a, b] })
+b.minimized = true
+b.toplevel.activated = false
+clickCtx.activate({ key: 'omarchy-agent', windows: [a, b] })
+assertDeepEqual(clickActions.splice(0), ['0xb', 'b'], 'restore the last minimized window even when another was already minimized')
 
 const appLibraryQml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
 const iconSourceFn = appLibraryQml.match(/function iconSource\(icon\) \{[\s\S]*?\n  \}/)[0]
@@ -324,12 +386,14 @@ fi
 pass "dock position is set and read through omarchy-dock"
 
 [[ $(omarchy_dock visibility) == "first-app" ]] || fail "dock visibility defaults to first-app"
+omarchy_dock visibility smart >/dev/null
+[[ $(omarchy_dock visibility) == "smart" ]] || fail "smart visibility reads back"
 omarchy_dock visibility always >/dev/null
 jq -e '.dock.visibility == "always"' "$home/.config/omarchy/shell.json" >/dev/null ||
   fail "dock visibility is saved" "$(cat "$home/.config/omarchy/shell.json")"
 [[ $(omarchy_dock visibility) == "always" ]] || fail "dock visibility reads back"
 if omarchy_dock visibility sometimes 2>/dev/null; then
-  fail "dock visibility rejects anything but always, first-app, hidden, and off"
+  fail "dock visibility rejects anything but always, first-app, smart, hidden, and off"
 fi
 omarchy_dock visibility first-app >/dev/null
 
@@ -512,3 +576,4 @@ qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
 run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
 run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons
+run_qml_fixture dock-preferences "a short dock panel scrolls to the last option and keeps the close button visible" Ui Commons

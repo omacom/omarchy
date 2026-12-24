@@ -1,4 +1,6 @@
 import QtQuick
+import Quickshell.Services.Mpris
+import "Interactions.js" as Actions
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -19,7 +21,6 @@ PanelWindow {
   // Right-to-left languages read this window mirrored.
   Binding { target: window.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
   Binding { target: window.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
-
 
   property var dock: null
 
@@ -71,25 +72,123 @@ PanelWindow {
   // something, and hides once the workspace has a window. It can also be set to
   // stay out always or to hide always. A maximized window hides it either way,
   // so it can still be called up.
-  readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied))
+  // Test the position the shelf occupies when fully revealed. Hyprland
+  // reports window and monitor coordinates in the same logical units.
+  readonly property bool obstructed: {
+    if (!dock || !dock.smartMode || !monitor || !screen) return false
+    var at = origin()
+    var rect = {
+      x: monitor.x + at.x + (vertical ? (position === "right" ? width - slotSize : 0) : (width - body.width) / 2),
+      y: monitor.y + at.y + (vertical ? (height - body.height) / 2 : (position === "bottom" ? height - slotSize : 0)),
+      width: vertical ? slotSize : body.width, height: vertical ? body.height : slotSize
+    }
+    var special = monitor.lastIpcObject?.specialWorkspace?.name || ""
+    return Hyprland.toplevels.values.some(function(t) {
+      return Actions.overlaps(t.lastIpcObject, workspaceId, special, rect)
+    })
+  }
+  readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 ||
+    (dock.smartMode && obstructed) || (dock.visibility === "first-app" && occupied))
   property bool revealed: false
   readonly property bool menuOpen: menuItem !== null || settingsMenu
-  readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
+  readonly property bool tucked: autohide && !(revealed || files.containsDrag || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(36 * Style.fontScale)
+  readonly property var prefs: dock ? dock.prefs : Actions.defaults
+  // Fit the compositor's usable span, including the grid button. Keep
+  // click targets large enough by paging only when compact slots won't fit.
+  readonly property int span: Math.max(1, (vertical ? height : width) - Style.space(32))
+  readonly property int compact: Style.space(22)
+  readonly property bool paged: (appRepeater.count + 1) * compact > span
+  readonly property int capacity: paged ? Math.max(1, Math.floor(span / compact) - 3) : appRepeater.count
+  readonly property int lastStart: Math.max(0, appRepeater.count - capacity)
+  property int firstApp: 0
+  readonly property int leading: paged ? 2 : 1
+  onLastStartChanged: firstApp = Math.min(firstApp, lastStart)
+  onFirstAppChanged: {
+    dismissPreview()
+    closeMenu()
+  }
+
+  function page(direction) {
+    if (!paged || dragging || movingDock) return
+    firstApp = Math.max(0, Math.min(lastStart, firstApp + direction * capacity))
+  }
+
+  readonly property int slotSize: Math.min(Math.round(prefs.size * Style.fontScale) + 2 * Style.spacing.md,
+    Math.max(compact, Math.floor(span / (capacity + (paged ? 3 : 1)))))
+  readonly property int iconInset: Math.max(0, Math.min(Style.spacing.md, Math.floor((slotSize - Style.space(16)) / 2)))
+  readonly property int iconSize: slotSize - 2 * iconInset
+  readonly property real cursorAxis: vertical ? bodyHover.point.position.y : bodyHover.point.position.x
+  readonly property bool zooming: bodyHover.hovered && contentShown && !Style.reduceMotion
+    && !dragging && !movingDock && !menuOpen && !hoverStale && insertIndex < 0
+
+  property Item previewSlot: null
+  property bool customizing: false
+  function dismissPreview() {
+    leaveDelay.stop()
+    previewSlot = null
+  }
+
+  onMenuOpenChanged: if (menuOpen) dismissPreview()
+  onPreviewSlotChanged: if (!previewSlot && autohide) hideTimer.restart()
+  onDraggingChanged: if (dragging) dismissPreview()
+  onMovingDockChanged: if (movingDock) dismissPreview()
+  onContentShownChanged: if (!contentShown) dismissPreview()
+  onInsertIndexChanged: if (insertIndex >= 0) dismissPreview()
+
+  Timer {
+    id: leaveDelay
+    interval: 220
+    onTriggered: {
+      if (peek.hovered || (window.previewSlot && window.previewSlot.hovered)) return
+      window.dismissPreview()
+      if (window.autohide) hideTimer.restart()
+    }
+  }
+
+  // Use the actual layer height. The work area can be shorter than the
+  // logical screen when a bar reserves part of it.
+  readonly property int popupHeight: Math.max(0, height - (vertical ? 0 : slotSize + gap) - gap * 2)
+
+  DockPreview {
+    id: peek
+    availableWidth: (window.vertical ? window.width - window.slotSize - window.gap : window.width) - window.gap * 2
+    availableHeight: window.popupHeight
+    slot: window.previewSlot
+    dock: window.dock
+    visible: !!slot && !!app && window.contentShown && !window.menuOpen
+    z: 5
+    x: window.popupX(slot, peek)
+    y: window.popupY(slot, peek)
+    onHoveredChanged: {
+      if (hovered) leaveDelay.stop()
+      else leaveDelay.restart()
+    }
+    onDismiss: {
+      window.dismissPreview()
+      if (window.autohide) hideTimer.restart()
+    }
+  }
+
+  DockPreferences {
+    id: customPanel
+    availableHeight: window.popupHeight
+    dock: window.dock
+    visible: window.contentShown && window.settingsMenu && window.customizing
+    x: window.popupX(window.menuSlot, customPanel)
+    y: window.popupY(window.menuSlot, customPanel)
+    z: 6
+    onDone: window.closeMenu()
+  }
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
-  readonly property int iconInset: Style.spacing.md
-  readonly property int slotSize: iconSize + iconInset * 2
   readonly property int leftInset: position === "left" ? gap : 0
   readonly property int topInset: position === "top" ? gap : 0
   // An app that is starting pulses down to this.
   readonly property real pulseOpacity: 0.7
-  // Room inward of the dock for its menus: the tallest, the apps button's,
-  // has five rows.
-  readonly property int popupRoom: Style.spacing.popupRowHeight * 5 + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap * 2
+  readonly property int popupRoom: (vertical ? customPanel.width : customPanel.fullHeight) + gap * 2
   // A submenu opens beside the menu, which a vertical dock needs the width for.
   // It is as wide as the widest choice any of the submenus holds, so none is
   // clipped by the window, and the window does not resize as one opens.
@@ -178,9 +277,11 @@ PanelWindow {
   // fullscreen surface is given in: against its edge, clear of the space
   // other surfaces such as the bar reserve. Hyprland lists that space as
   // left, top, right, bottom.
+  readonly property var reservedInsets: monitor?.lastIpcObject?.reserved || [0, 0, 0, 0]
+  readonly property int workHeight: Math.max(1, screen.height - reservedInsets[1] - reservedInsets[3])
+
   function origin() {
-    var reserved = monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
-    var left = reserved[0] || 0, top = reserved[1] || 0, right = reserved[2] || 0, bottom = reserved[3] || 0
+    var left = reservedInsets[0], top = reservedInsets[1], right = reservedInsets[2], bottom = reservedInsets[3]
     var x = window.position === "right" ? screen.width - right - window.width : left
     var y = window.position === "bottom" ? screen.height - bottom - window.height : top
     return Qt.point(x, y)
@@ -217,11 +318,12 @@ PanelWindow {
   // which comes after the apps button.
   function slotIndexAt(point) {
     var along = window.vertical ? point.y : point.x
-    var first = window.slotSize
-    var count = window.dock ? window.dock.itemModel.count : 0
-    return Math.max(0, Math.min(count, Math.round((along - first) / window.slotSize)))
+    var relative = Math.round(along / window.slotSize - window.leading)
+    return window.firstApp + Math.max(0, Math.min(window.capacity, relative))
   }
-  property var menuItem: null
+  property string menuKey: ""
+  readonly property var menuItem: menuKey && dock ? dock.itemFor(menuKey) : null
+  onMenuItemChanged: if (menuKey && !menuItem) closeMenu()
   property Item menuSlot: null
   // The apps button's menu: where the dock sits, the layout, and when the dock
   // is out. Each opens its choices in a submenu beside it, on hover as a menu
@@ -232,7 +334,10 @@ PanelWindow {
   // marks to point that way.
   readonly property bool submenuBefore: submenu.x < menu.x
 
-  onWorkspaceIdChanged: if (dock) dock.readMode(workspaceId)
+  onWorkspaceIdChanged: {
+    dismissPreview()
+    if (dock) dock.readMode(workspaceId)
+  }
   onShownChanged: {
     if (shown) return
     closeMenu()
@@ -242,13 +347,16 @@ PanelWindow {
   Component.onCompleted: if (dock) dock.readMode(workspaceId)
 
   function openMenu(item, slot) {
+    window.customizing = false
     window.settingsMenu = false
-    window.menuItem = item
+    if (!item) return
+    window.menuKey = item.key
     window.menuSlot = slot
   }
 
   function openSettingsMenu(slot) {
-    window.menuItem = null
+    window.customizing = false
+    window.menuKey = ""
     window.openSubmenu = ""
     window.settingsMenu = true
     window.menuSlot = slot
@@ -283,7 +391,8 @@ PanelWindow {
   }
 
   function closeMenu() {
-    window.menuItem = null
+    window.customizing = false
+    window.menuKey = ""
     window.settingsMenu = false
     window.openSubmenu = ""
     window.menuSlot = null
@@ -344,25 +453,33 @@ PanelWindow {
     right: window.position !== "left"
   }
 
-  implicitWidth: window.vertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
-  implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + window.popupRoom
+  // Changing an anchored layer's depth can briefly show the previous
+  // buffer at the new origin. Keep the surface fixed across hover, clicks
+  // and menus. The mask below limits input to the visible controls.
+  readonly property int previewDepth: Math.min(Style.space(vertical ? 910 : 542),
+      Math.floor((vertical ? screen.width : screen.height) * 0.72))
+  readonly property int depthNeeded: Math.max(previewDepth, popupRoom + (vertical ? submenuRoom : 0))
+  implicitWidth: window.vertical ? window.gap + window.slotSize + depthNeeded : 0
+  implicitHeight: window.vertical ? 0 : Math.min(workHeight, window.gap + window.slotSize + depthNeeded)
 
   mask: Region {
     item: window.contentShown ? body : null
 
     Region { item: window.shown && window.autohide ? edgeTrigger : null }
+    Region { item: peek.visible ? peek : null }
+    Region { item: customPanel.visible ? customPanel : null }
     Region { item: menu.visible ? menu : null }
     Region { item: submenu.visible ? submenu : null }
   }
 
-  onAutohideChanged: window.revealed = false
+  onAutohideChanged: window.revealed = autohide && (bodyHover.hovered || edgeHover.hovered || peek.hovered)
 
   Timer {
     id: hideTimer
     // Long enough to cross a gap between the edge and the icons, no longer.
     interval: 150
     onTriggered: {
-      if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
+      if (!bodyHover.hovered && !edgeHover.hovered && !peek.visible && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
     }
   }
 
@@ -392,6 +509,57 @@ PanelWindow {
     }
   }
 
+  // A drag enters at the reveal edge even when the dock is tucked. The
+  // target remains stationary while the icons slide up under the pointer.
+  DropArea {
+    id: files
+    enabled: window.shown && window.prefs.fileDrop && !window.dragging && !window.menuOpen
+    keys: ["text/uri-list"]
+    z: 4
+    width: body.width
+    height: body.height
+    x: window.vertical ? (window.position === "right" ? window.width - width : 0) : body.x
+    y: window.vertical ? body.y : (window.position === "bottom" ? window.height - height : 0)
+    property string key: ""
+    function target(x, y) {
+      var relative = Math.floor((window.vertical ? y : x) / window.slotSize) - window.leading
+      if (relative < 0 || relative >= window.capacity) return ""
+      var item = appRepeater.itemAt(window.firstApp + relative)
+      var entry = item && window.dock ? window.dock.entryFor(item.modelData) : null
+      return entry && /%[fFuU]/.test(entry.execString || "") ? item.key : ""
+    }
+    property int direction: 0
+    Timer {
+      interval: 600
+      repeat: true
+      running: files.containsDrag && files.direction !== 0
+      onTriggered: window.page(files.direction)
+    }
+    function track(event) {
+      var slot = Math.floor((window.vertical ? event.y : event.x) / window.slotSize)
+      direction = !window.paged ? 0 : slot === 1 ? -1 : slot === window.capacity + 2 ? 1 : 0
+      key = target(event.x, event.y)
+      if (event.supportedActions & Qt.CopyAction) event.accept(Qt.CopyAction)
+      else event.accepted = false
+    }
+    onEntered: function(event) {
+      window.dismissPreview()
+      if (event.supportedActions & Qt.CopyAction) window.revealed = true
+      track(event)
+    }
+    onPositionChanged: function(event) { track(event) }
+    onContainsDragChanged: if (!containsDrag) hideTimer.restart()
+    onDropped: function(event) {
+      var id = target(event.x, event.y)
+      if (id && (event.supportedActions & Qt.CopyAction) && window.dock.openFiles(id, event.urls))
+        event.accept(Qt.CopyAction)
+      else event.accepted = false
+      key = ""
+      hideTimer.restart()
+    }
+    onExited: { key = ""; hideTimer.restart() }
+  }
+
   HyprlandFocusGrab {
     active: window.menuOpen
     windows: [window]
@@ -411,7 +579,7 @@ PanelWindow {
   // Along a side it is as wide as the slots: icons are as wide as they get
   // more often than as tall, and a slim shelf pinches them.
   Rectangle {
-    readonly property int inset: window.iconInset - Style.spacing.sm
+    readonly property int inset: Math.max(0, window.iconInset - Style.spacing.sm)
     readonly property int past: Style.spacing.xxs
 
     id: shelf
@@ -438,7 +606,7 @@ PanelWindow {
 
     visible: on && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
-    color: Util.alpha(Commons.Color.background, 0.35)
+    color: Util.alpha(Commons.Color.background, window.prefs.opacity / 100)
     radius: Math.round(window.slotSize * 0.2)
     x: window.vertical ? body.x + window.leftInset : body.x - past
     y: window.vertical ? body.y - past : body.y + window.topInset + inset
@@ -542,9 +710,10 @@ PanelWindow {
     Grid {
       id: slots
       anchors.centerIn: parent
-      columns: window.vertical ? 1 : appRepeater.count + 1
+      columns: window.vertical ? 1 : appRepeater.count + 3
 
       AppsSlot {}
+      PageSlot { direction: -1 }
 
       Repeater {
         id: appRepeater
@@ -552,6 +721,7 @@ PanelWindow {
 
         delegate: AppSlot {}
       }
+      PageSlot { direction: 1 }
     }
   }
 
@@ -562,6 +732,14 @@ PanelWindow {
     // pop as it passes over them.
     property bool hovered: mouse.containsMouse && !window.hoverStale && !window.dragging
     property bool pressed: mouse.pressed
+    // The pointer always targets the original slots. Only the artwork shifts.
+    readonly property real distance: window.zooming
+      ? ((window.vertical ? y : x) + window.slotSize / 2 - window.cursorAxis) / window.slotSize : 3
+    readonly property real magnify: Actions.magnification(Math.abs(distance), window.prefs.zoom)
+    readonly property real spread: window.zooming ? Math.max(-1, Math.min(1, distance)) *
+      Math.max(0, (window.prefs.zoom / 100 - 1) * window.iconSize * 0.77 - window.iconInset * 1.7) : 0
+    property real offset: spread
+    Behavior on offset { NumberAnimation { duration: Style.duration(110); easing.type: Easing.OutCubic } }
     property alias mouse: mouse
 
     width: window.slotSize + (window.vertical ? window.gap : 0)
@@ -573,6 +751,22 @@ PanelWindow {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+    }
+  }
+
+  component PageSlot: Slot {
+    id: arrow
+    required property int direction
+    visible: window.paged
+    enabled: direction < 0 ? window.firstApp > 0 : window.firstApp < window.lastStart
+    mouse.onClicked: window.page(direction)
+    Text {
+      anchors.centerIn: parent
+      textFormat: Text.PlainText
+      text: window.vertical ? (arrow.direction < 0 ? "↑" : "↓") : (arrow.direction < 0 ? "←" : "→")
+      color: Commons.Color.foreground
+      font.pixelSize: window.iconSize
+      opacity: arrow.enabled ? 1 : 0.35
     }
   }
 
@@ -660,7 +854,11 @@ PanelWindow {
       y: window.topInset + window.iconInset
       width: window.iconSize
       height: window.iconSize
-      scale: appsSlot.hovered ? 1.15 : 1
+      scale: appsSlot.magnify
+      transform: Translate {
+        x: window.vertical ? 0 : appsSlot.offset
+        y: window.vertical ? appsSlot.offset : 0
+      }
       transformOrigin: window.popOrigin
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
@@ -696,12 +894,89 @@ PanelWindow {
 
     required property int index
     required property string key
+    visible: index >= window.firstApp && index < window.firstApp + window.capacity
     readonly property var modelData: window.dock ? window.dock.itemFor(key) : null
     readonly property bool launching: !!window.dock && window.dock.isLaunching(key)
     readonly property bool lifted: window.dragIndex === index
     property point pressPoint
     property bool dragged: false
     property real pulse: 1
+    readonly property var info: window.dock ? window.dock.status.apps[key.toLowerCase()] || {} : ({})
+    readonly property int unread: !window.prefs.badges ? 0 :
+      (info.badge !== undefined ? info.badge : window.prefs.estimates ? Actions.titleCount(modelData) : 0)
+    readonly property bool partial: window.prefs.estimates && window.prefs.progress && !!window.dock &&
+      Actions.partialFor(key, window.dock.items, window.dock.status.partial)
+    readonly property bool motion: window.prefs.motion && !Style.reduceMotion
+    readonly property bool hasDivider: Actions.separatorAt(window.prefs, modelData,
+      window.dock && index > 0 ? window.dock.items[index - 1] : null)
+    readonly property bool dropTarget: files.containsDrag && files.key === key
+    readonly property int minimizedCount: modelData ? modelData.windows.filter(function(c) { return c.minimized }).length : 0
+    property int previousMinimized: -1
+    property real lift: 0
+    property real compress: 1
+    Component.onCompleted: previousMinimized = minimizedCount
+    onMinimizedCountChanged: {
+      if (previousMinimized >= 0 && minimizedCount > previousMinimized && motion && window.contentShown) shrink.restart()
+      previousMinimized = minimizedCount
+    }
+    onLaunchingChanged: if (launching && motion && window.contentShown) hop.restart()
+    onMotionChanged: if (!motion) { hop.stop(); shrink.stop(); lift = 0; compress = 1 }
+
+    SequentialAnimation {
+      id: hop
+      NumberAnimation { target: appSlot; property: "lift"; from: 0; to: window.iconSize * 0.22; duration: Style.duration(118); easing.type: Easing.OutCubic }
+      NumberAnimation { target: appSlot; property: "lift"; to: 0; duration: Style.duration(150); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+    }
+    SequentialAnimation {
+      id: shrink
+      NumberAnimation { target: appSlot; property: "compress"; from: 1; to: 0.84; duration: Style.duration(100); easing.type: Easing.OutCubic }
+      NumberAnimation { target: appSlot; property: "compress"; to: 1; duration: Style.duration(155); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+    }
+    Rectangle {
+      visible: appSlot.dropTarget
+      anchors.fill: parent
+      anchors.margins: Style.space(3)
+      color: Util.alpha(Commons.Color.accent, 0.2)
+      border.width: Style.space(2)
+      border.color: Commons.Color.accent
+      radius: Style.cornerRadius
+    }
+    Rectangle {
+      visible: !window.dragging && window.insertIndex < 0 &&
+          appSlot.hasDivider
+      width: window.vertical ? Math.round(window.iconSize * 0.78) : Math.max(1, Style.space(1))
+      height: window.vertical ? Math.max(1, Style.space(1)) : Math.round(window.iconSize * 0.78)
+      x: window.vertical ? Math.round((parent.width - width) / 2) : 0
+      y: window.vertical ? 0 : Math.round((parent.height - height) / 2)
+      color: Util.alpha(Commons.Color.foreground, window.zooming ? 0.15 : 0.38)
+      radius: 1
+    }
+
+    readonly property var player: window.prefs.media ? Actions.playerFor(key, Mpris.players.values) : null
+    readonly property int count: modelData ? modelData.windows.length : 0
+    onHoveredChanged: {
+      if (!hovered && window.previewSlot === appSlot) leaveDelay.restart()
+    }
+    Timer {
+      interval: 350
+      running: appSlot.hovered && !files.containsDrag && window.contentShown && !window.menuOpen && !appSlot.pressed
+        && !window.movingDock && window.insertIndex < 0 && window.previewSlot !== appSlot
+      onTriggered: {
+        leaveDelay.stop()
+        window.previewSlot = appSlot
+      }
+    }
+    Timer { id: wheelDelay; interval: 140 }
+    mouse.onWheel: function(event) {
+      if (!window.prefs.wheel || window.menuOpen || window.dragging || count < 2 || !event.angleDelta.y) {
+        event.accepted = false
+        return
+      }
+      if (wheelDelay.running) return
+      window.dismissPreview()
+      window.dock.cycle(appSlot.modelData, event.angleDelta.y < 0 ? 1 : -1)
+      wheelDelay.start()
+    }
 
     // Slots between where the dragged app was and where it would land step
     // aside to make room; the dragged one follows the pointer.
@@ -730,6 +1005,7 @@ PanelWindow {
     }
 
     mouse.onPressed: function(event) {
+      window.dismissPreview()
       appSlot.dragged = false
       if (event.button === Qt.LeftButton) appSlot.pressPoint = appSlot.bodyPoint(event)
     }
@@ -751,7 +1027,7 @@ PanelWindow {
       }
       if (!appSlot.lifted) return
       window.dragOffset = delta
-      window.dropIndex = DockModel.dropIndex(appSlot.index, delta, window.slotSize, appRepeater.count)
+      window.dropIndex = window.firstApp + DockModel.dropIndex(appSlot.index - window.firstApp, delta, window.slotSize, window.capacity)
     }
 
     mouse.onReleased: function(event) {
@@ -781,8 +1057,9 @@ PanelWindow {
       else window.dock.activate(appSlot.modelData)
     }
 
-    // Apps are drawn in full, running or not, and one that is starting pulses.
+    // Animate the artwork without moving the pointer target.
     AppIcon {
+      id: artwork
       x: window.leftInset + window.iconInset
       y: window.topInset + window.iconInset
       width: window.iconSize
@@ -790,24 +1067,132 @@ PanelWindow {
       source: window.dock && appSlot.modelData ? window.dock.iconFor(appSlot.modelData) : ""
       opacity: appSlot.launching ? appSlot.pulse : 1
       transform: Translate {
-        x: window.vertical ? 0 : appSlot.displayedShift
-        y: window.vertical ? appSlot.displayedShift : 0
+        x: window.vertical ? (window.position === "left" ? appSlot.lift : -appSlot.lift) : appSlot.displayedShift + appSlot.offset
+        y: window.vertical ? appSlot.displayedShift + appSlot.offset : (window.position === "top" ? appSlot.lift : -appSlot.lift)
       }
-      scale: appSlot.lifted || appSlot.hovered ? 1.15 : 1
+      scale: appSlot.lifted ? 1.1 : appSlot.magnify * appSlot.compress
       transformOrigin: window.popOrigin
 
-      Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+      Behavior on scale {
+        enabled: !shrink.running
+        NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+      }
+    }
+
+    // App-published counts and transfers are independent of the window count.
+    Rectangle {
+      id: unreadBadge
+      visible: appSlot.unread > 0
+      height: Math.max(Style.space(17), unreadLabel.implicitHeight + Style.space(4))
+      width: Math.max(height, unreadLabel.implicitWidth + Style.space(9))
+      x: artwork.x - width * 0.22 + (window.vertical ? 0 : appSlot.displayedShift + appSlot.offset)
+      y: counter.y
+      radius: height / 2
+      color: Commons.Color.urgent
+      border.color: Commons.Color.background
+      border.width: 1
+      Text {
+        id: unreadLabel
+        anchors.centerIn: parent
+        textFormat: Text.PlainText
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+        font.bold: true
+        color: Commons.Color.background
+        text: appSlot.unread > 99 ? Commons.I18n.formatNumber(99) + "+" : Commons.I18n.formatNumber(appSlot.unread)
+      }
+    }
+    Rectangle {
+      id: transfer
+      readonly property bool known: typeof appSlot.info.progress === "number"
+      visible: window.prefs.progress && (known || appSlot.partial)
+      x: artwork.x + (window.vertical ? 0 : appSlot.displayedShift + appSlot.offset)
+      y: artwork.y + artwork.height - height + (window.vertical ? appSlot.displayedShift + appSlot.offset : 0)
+      width: artwork.width
+      height: Style.space(6)
+      radius: height / 2
+      color: Commons.Color.background
+      border.color: Util.alpha(Commons.Color.foreground, 0.5)
+      Rectangle {
+        id: fill
+        readonly property real travel: Math.max(0, parent.width - width - 2)
+        property real phase: 0
+        width: (parent.width - 2) * (transfer.known ? appSlot.info.progress : 0.36)
+        height: parent.height - 2
+        radius: height / 2
+        x: 1 + (transfer.known ? 0 : travel * (appSlot.motion ? phase : 0.5))
+        y: 1
+        color: Commons.Color.accent
+        SequentialAnimation on phase {
+          running: transfer.visible && !transfer.known && appSlot.motion && window.contentShown
+          loops: Animation.Infinite
+          NumberAnimation { from: 0; to: 1; duration: Style.duration(280); easing.type: Easing.InOutSine }
+          NumberAnimation { from: 1; to: 0; duration: Style.duration(280); easing.type: Easing.InOutSine }
+        }
+      }
+    }
+
+    // A count belongs to the app, not to the focused window.
+    Rectangle {
+      id: counter
+      readonly property bool urgent: window.prefs.counts && !!appSlot.modelData && appSlot.modelData.windows.some(function(c) {
+        return c.handle && c.handle.urgent
+      })
+      visible: (window.prefs.counts && appSlot.count > 1) || playing || urgent
+      readonly property bool playing: !!appSlot.player && appSlot.player.isPlaying
+      height: Math.max(Style.space(16), badge.implicitHeight + Style.space(3))
+      width: Math.max(height, badge.implicitWidth + Style.space(8))
+      x: artwork.x + artwork.width - width * 0.76 + (window.vertical ? 0 : appSlot.displayedShift + appSlot.offset)
+      y: artwork.y - height * 0.2 + (window.vertical ? appSlot.displayedShift + appSlot.offset : 0)
+      radius: height / 2
+      color: urgent ? Commons.Color.foreground : Commons.Color.accent
+      border.width: 1
+      border.color: Commons.Color.background
+      Text {
+        id: badge
+        anchors.centerIn: parent
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+        font.bold: true
+        textFormat: Text.PlainText
+        color: Commons.Color.background
+        text: (counter.urgent ? "!" : counter.playing ? "♫" : "") + (window.prefs.counts && appSlot.count > 1 ? Commons.I18n.formatNumber(appSlot.count) : "")
+      }
+    }
+
+    // Follow the same group of windows as activation, including minimized ones.
+    Rectangle {
+      readonly property var clients: appSlot.modelData ? appSlot.modelData.windows : []
+      readonly property bool focused: clients.some(function(client) {
+        return client.toplevel && client.toplevel.activated
+      })
+      readonly property int dot: Math.max(5, Style.space(5))
+      readonly property int length: focused ? dot * 3 : dot
+      readonly property int center: Math.round((window.slotSize - length) / 2)
+      readonly property int edgeOffset: Math.max(0, Math.round((window.iconInset - dot) / 2))
+      readonly property int edge: window.position === "left" || window.position === "top"
+        ? edgeOffset : window.slotSize - dot - edgeOffset
+
+      visible: clients.length > 0
+      width: window.vertical ? dot : length
+      height: window.vertical ? length : dot
+      x: window.leftInset + (window.vertical ? edge : center + appSlot.displayedShift)
+      y: window.topInset + (window.vertical ? center + appSlot.displayedShift : edge)
+      radius: dot / 2
+      color: focused ? Commons.Color.accent : Commons.Color.foreground
+      border.width: 1
+      border.color: Util.alpha(Commons.Color.background, 0.75)
     }
 
     // With animations off it holds still rather than spinning through
     // zero-length steps.
     SequentialAnimation {
-      running: appSlot.launching && !Style.reduceMotion
+      running: appSlot.launching && appSlot.motion && window.contentShown
       loops: Animation.Infinite
       onRunningChanged: if (!running) appSlot.pulse = 1
 
-      NumberAnimation { target: appSlot; property: "pulse"; from: 1; to: window.pulseOpacity; duration: Style.duration(500); easing.type: Easing.InOutSine }
-      NumberAnimation { target: appSlot; property: "pulse"; to: 1; duration: Style.duration(500); easing.type: Easing.InOutSine }
+      NumberAnimation { target: appSlot; property: "pulse"; from: 1; to: window.pulseOpacity; duration: Style.duration(280); easing.type: Easing.InOutSine }
+      NumberAnimation { target: appSlot; property: "pulse"; to: 1; duration: Style.duration(280); easing.type: Easing.InOutSine }
     }
   }
 
@@ -872,9 +1257,23 @@ PanelWindow {
     readonly property var item: window.menuItem
     readonly property bool hasEntry: !!item && !!window.dock && !!window.dock.entryFor(item)
     readonly property bool running: !!item && item.windows.length > 0
+    readonly property var quickActions: {
+      var entry = hasEntry ? window.dock.entryFor(item) : null
+      if (!entry || !entry.actions) return []
+      return Array.from(entry.actions).filter(function(action) {
+        return action && action.name && (!running || !/^new[-_]?window$/i.test(action.id))
+      }).slice(0, 4)
+    }
 
-    visible: window.contentShown && (!!item || window.settingsMenu)
-    width: Math.max(Style.space(140), menuColumn.implicitWidth) + padding * 2
+    visible: window.contentShown && !window.customizing && (!!item || window.settingsMenu)
+    width: {
+      var widest = Style.space(140)
+      for (var i = 0; i < menuColumn.children.length; ++i) {
+        var row = menuColumn.children[i]
+        if (row.visible && row.contentWidth) widest = Math.max(widest, row.contentWidth)
+      }
+      return Math.ceil(widest) + contentLeftInset + contentRightInset
+    }
     height: menuColumn.implicitHeight + padding * 2
     x: window.popupX(window.menuSlot, menu)
     y: window.popupY(window.menuSlot, menu)
@@ -934,6 +1333,16 @@ PanelWindow {
       }
 
       PopupMenuRow {
+        visible: window.settingsMenu
+        text: Commons.I18n.t("dock.customize")
+        onHoveredChanged: if (hovered) window.openSubmenu = ""
+        onTriggered: {
+          window.openSubmenu = ""
+          window.customizing = true
+        }
+      }
+
+      PopupMenuRow {
         visible: menu.hasEntry && menu.running
         text: Commons.I18n.t("dock.newWindow")
         onTriggered: {
@@ -942,11 +1351,33 @@ PanelWindow {
         }
       }
 
+      Repeater {
+        model: menu.quickActions
+        delegate: PopupMenuRow {
+          required property var modelData
+          text: modelData.name
+          onTriggered: {
+            modelData.execute()
+            window.closeMenu()
+          }
+        }
+      }
+
       PopupMenuRow {
         visible: menu.hasEntry
         text: menu.item && menu.item.pinned ? Commons.I18n.t("dock.removeFromDock") : Commons.I18n.t("dock.keepInDock")
         onTriggered: {
           window.dock.setPinned(menu.item.key, !menu.item.pinned)
+          window.closeMenu()
+        }
+      }
+
+      PopupMenuRow {
+        visible: !!menu.item && window.prefs.separators
+        text: Commons.I18n.t("dock.divider")
+        checked: !!menu.item && !!window.menuSlot && !!window.menuSlot.hasDivider
+        onTriggered: {
+          window.dock.toggleDivider(menu.item.key)
           window.closeMenu()
         }
       }
@@ -1035,7 +1466,8 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["always", Commons.I18n.t("dock.visibilityAlways")], ["first-app", Commons.I18n.t("dock.visibilityFirstApp")], ["hidden", Commons.I18n.t("dock.visibilityHidden")]]
+        model: [["always", Commons.I18n.t("dock.visibilityAlways")], ["smart", Commons.I18n.t("dock.smart")],
+                ["first-app", Commons.I18n.t("dock.visibilityFirstApp")], ["hidden", Commons.I18n.t("dock.visibilityHidden")]]
 
         delegate: PopupMenuRow {
           required property var modelData

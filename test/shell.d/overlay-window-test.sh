@@ -132,7 +132,9 @@ const runGeomChanged = new Function('window', `with (window) { ${geomChangedBody
 const runStrictChanged = new Function('window', `with (window) { ${strictChangedBody} }`)
 let timerStarts = 0
 let timerStops = 0
+const confirmations = []
 const fallbackState = {
+  Qt: { callLater(fn) { confirmations.push(fn) } },
   surfaceReady: false,
   geometryReady: false,
   strictReady: false,
@@ -166,6 +168,13 @@ assertEqual(timerStarts, 2, 'losing fullscreen geometry starts a fresh reveal fa
 fallbackState.geometryReady = true
 fallbackState.strictReady = true
 runStrictChanged(fallbackState)
+assert(!fallbackState.focusConfirmed, 'do not mutate the scale binding while evaluating readiness')
+fallbackState.strictReady = false
+confirmations.shift()()
+assert(!fallbackState.focusConfirmed, 'a stale callback cannot confirm a hidden overlay')
+fallbackState.strictReady = true
+runStrictChanged(fallbackState)
+confirmations.shift()()
 assert(fallbackState.focusConfirmed, 'reaching strictReady latches focusConfirmed for this mapping')
 assert(timerStops > stopsBeforeGeometryLoss, 'matching geometry and scale stops the reveal fallback timer')
 assertEqual(timerStarts, 2, 'matching geometry and scale does not start the reveal fallback timer')
