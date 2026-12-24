@@ -190,7 +190,7 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">freebuff</annotate>
   </action>
-  <action id="org.omarchy.pkg-add-curated.mistral-vibe-bin">
+  <action id="org.omarchy.pkg-add-curated.mistral_vibe_bin">
     <description>Install Mistral Vibe</description>
     <message>Authorize to install Mistral Vibe</message>
     <defaults>
