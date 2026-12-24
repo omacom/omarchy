@@ -1651,5 +1651,23 @@
   },
   "remove.ai.cli.cursor": {
     "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "하드웨어"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "오디오"
+  },
+  "setup.hardware.display": {
+    "label": "디스플레이"
+  },
+  "setup.hardware.power": {
+    "label": "전원"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

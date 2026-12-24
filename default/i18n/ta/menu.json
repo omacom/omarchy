@@ -1651,5 +1651,23 @@
   },
   "remove.ai.cli.cursor": {
     "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "வன்பொருள்"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "ஒலி"
+  },
+  "setup.hardware.display": {
+    "label": "திரை"
+  },
+  "setup.hardware.power": {
+    "label": "மின்சக்தி"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

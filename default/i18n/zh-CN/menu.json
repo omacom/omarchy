@@ -1651,5 +1651,23 @@
   },
   "remove.ai.cli.cursor": {
     "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "硬件"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "蓝牙"
+  },
+  "setup.hardware.audio": {
+    "label": "音频"
+  },
+  "setup.hardware.display": {
+    "label": "显示"
+  },
+  "setup.hardware.power": {
+    "label": "电源"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

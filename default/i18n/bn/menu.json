@@ -1651,5 +1651,23 @@
   },
   "setup.plugin.disable": {
     "label": "বন্ধ করুন"
+  },
+  "setup.hardware": {
+    "label": "হার্ডওয়্যার"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "অডিও"
+  },
+  "setup.hardware.display": {
+    "label": "ডিসপ্লে"
+  },
+  "setup.hardware.power": {
+    "label": "পাওয়ার"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

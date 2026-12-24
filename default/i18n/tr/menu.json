@@ -1651,5 +1651,23 @@
   },
   "remove.ai.cli.cursor": {
     "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Donanım"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Ses"
+  },
+  "setup.hardware.display": {
+    "label": "Ekran"
+  },
+  "setup.hardware.power": {
+    "label": "Güç"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

@@ -1651,5 +1651,23 @@
   },
   "remove.ai.cli.cursor": {
     "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Vifaa"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Sauti"
+  },
+  "setup.hardware.display": {
+    "label": "Skrini"
+  },
+  "setup.hardware.power": {
+    "label": "Umeme"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }
