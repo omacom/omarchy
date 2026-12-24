@@ -36,17 +36,26 @@ Item {
   // a minute. Taken by the prompt it fits, which keeps it as currentLabel.
   property var expected: null
   property string currentLabel: ""
+  // A prompt that asked to be announced first (omarchy.polkit expectNotify):
+  // its card stays hidden until Authorize is pressed on the notification.
+  // Decline cancels the polkit request, and an ignored one expires below.
+  property bool awaitingNotice: false
+  property string noticeToken: ""
+  property string noticeId: ""
+  property var pendingNotice: null
+  property int noticeSerial: 0
   // The coding agent a prompt comes from ({ mark, name, light }), whose icon
   // in the agents plugin takes the padlock's place. Looked up per prompt, and
   // the padlock waits for the answer so it doesn't flash before the mark.
   property var currentAgent: null
   property bool requesterPending: false
   property int requestSerial: 0
-  readonly property url agentMarkSource: {
+  function agentMarkFile() {
     if (!currentAgent) return ""
     var suffix = currentAgent.light && Util.luminance(background) >= 0.5 ? "-light.svg" : ".svg"
-    return Qt.resolvedUrl("../agents/assets/" + currentAgent.mark + suffix)
+    return Quickshell.env("OMARCHY_PATH") + "/shell/plugins/agents/assets/" + currentAgent.mark + suffix
   }
+  readonly property url agentMarkSource: agentMarkFile() !== "" ? Util.fileUrl(agentMarkFile()) : ""
   property string currentPrompt: ""
   property string currentSupplementary: ""
   property bool responseRequired: false
@@ -66,7 +75,7 @@ Item {
   // Drives waiting their turn, as { device, label }: one card at a time.
   property var driveQueue: []
 
-  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
+  readonly property bool dialogVisible: ((polkitAgent.isActive && !dismissed && !awaitingNotice) || driveDevice !== "")
 
   onSubmittedChanged: if (submitted) hideCancel()
 
@@ -107,6 +116,18 @@ Item {
       root.expected = { program: program, label: label, until: Date.now() + 60000 }
       return "ok"
     }
+    // Same as expect, but announces the prompt in a notification first: its
+    // Authorize button reveals the password card, Decline cancels the request.
+    function expectNotify(program: string, label: string): string {
+      root.expected = { program: program, label: label, notify: true, until: Date.now() + 60000 }
+      return "ok"
+    }
+    function authorizeNotice(token: string): string {
+      return root.noticeApproved(token)
+    }
+    function declineNotice(token: string): string {
+      return root.noticeDeclined(token)
+    }
     function unlockDrive(device: string, label: string): string {
       root.queueDrive(device, label)
       return "ok"
@@ -130,10 +151,108 @@ Item {
     requestSerial++
   }
 
+  function clearNotice() {
+    noticeTimeout.stop()
+    awaitingNotice = false
+    noticeToken = ""
+    noticeId = ""
+    pendingNotice = null
+  }
+
+  function closeNoticeById(id) {
+    if (/^[0-9]+$/.test(String(id || "")))
+      Util.execArgv(["omarchy-shell", "-q", "notifications", "dismissId", String(id)])
+  }
+
+  // Drop a waiting notification before its request goes away, unless the
+  // notification closed itself (its button press clears noticeId first).
+  function dismissNotice() {
+    var id = awaitingNotice ? noticeId : ""
+    clearNotice()
+    if (id !== "") closeNoticeById(id)
+  }
+
+  function noticeApproved(token) {
+    if (token === "" || token !== noticeToken) return "stale"
+    clearNotice()
+    Qt.callLater(refocus)
+    return "ok"
+  }
+
+  function noticeDeclined(token) {
+    if (token === "" || token !== noticeToken) return "stale"
+    // The notification closes itself on the button press; don't close its id.
+    noticeId = ""
+    cancelRequest()
+    return "ok"
+  }
+
+  // The send reports its notification id once delivered. A failed send, or a
+  // shell with no notification server, must still show the password card.
+  function noticeSent(token, exitCode, output) {
+    var id = String(output || "").trim()
+    var delivered = exitCode === 0 && /^[0-9]+$/.test(id)
+    if (token === "" || token !== noticeToken) {
+      if (delivered) closeNoticeById(id)
+    } else if (delivered) {
+      noticeId = id
+    } else {
+      clearNotice()
+      Qt.callLater(refocus)
+    }
+    startPendingNotice()
+  }
+
+  // The next notice waits for the sender already running, so its token and
+  // command are never overwritten mid-send.
+  function startPendingNotice() {
+    var send = pendingNotice
+    if (!send) return
+    pendingNotice = null
+    if (!awaitingNotice || noticeToken === "" || send.token !== noticeToken) return
+    noticeProc.forToken = send.token
+    noticeProc.command = send.argv
+    noticeProc.running = true
+  }
+
+  // The mark is looked up only when a notification is due, so a command's
+  // prompt still shows its card at once when nothing was asked to wait.
+  function presentNoticeIfWaiting() {
+    if (!awaitingNotice || noticeToken !== "" || requesterPending || !polkitAgent.isActive || dismissed) return
+    sendNotice()
+  }
+
+  function sendNotice() {
+    noticeSerial++
+    noticeToken = Date.now().toString(36) + "-" + noticeSerial
+    var summary = authorizationLabel(currentMessage)
+    // A label is sender-provided text, and omarchy-notification-send reads a
+    // dash-leading headline as one of its options.
+    if (summary.charAt(0) === "-") summary = " " + summary
+    var argv = ["omarchy-notification-send", "-p", "--sticky", "-g", "\uf023"]
+    var mark = agentMarkFile()
+    if (mark !== "") argv = argv.concat(["--image", mark])
+    if (labelProgram !== "") argv = argv.concat(["--body-text", labelProgram])
+    argv = argv.concat([
+      summary,
+      "--action", I18n.t("polkit.authorizeAction"), "omarchy-shell", "-q", "omarchy.polkit", "authorizeNotice", noticeToken,
+      "--action", I18n.t("polkit.declineAction"), "omarchy-shell", "-q", "omarchy.polkit", "declineNotice", noticeToken
+    ])
+    noticeTimeout.restart()
+    if (noticeProc.running) {
+      pendingNotice = { token: noticeToken, argv: argv }
+      return
+    }
+    noticeProc.forToken = noticeToken
+    noticeProc.command = argv
+    noticeProc.running = true
+  }
+
   function resetSnapshot() {
     currentMessage = ""
     currentLabel = ""
     clearRequester()
+    clearNotice()
     currentPrompt = ""
     currentSupplementary = ""
     responseRequired = false
@@ -201,6 +320,8 @@ Item {
       driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
       driveDevice = ""
     }
+    if (awaitingNotice) dismissNotice()
+    else clearNotice()
     // A new request starts fresh even if the previous flow is still tearing down.
     dismissed = false
     submitted = false
@@ -212,9 +333,13 @@ Item {
     // arriving while the last dialog closes doesn't keep the last label. It is
     // taken here and not in syncFromFlow, which runs first: Quickshell sets the
     // flow, and with it isActive, before it says the request started.
-    currentLabel = PolkitModel.expectedLabel(currentMessage, expected, Date.now())
-    if (currentLabel !== "") expected = null
+    var now = Date.now()
+    var label = PolkitModel.expectedLabel(currentMessage, expected, now)
+    currentLabel = label
+    awaitingNotice = label !== "" && PolkitModel.expectedNotice(currentMessage, expected, now)
+    if (label !== "") expected = null
     findRequester()
+    presentNoticeIfWaiting()
     Qt.callLater(refocus)
   }
 
@@ -239,6 +364,7 @@ Item {
 
   function dismissPolkit() {
     dismissed = true
+    if (awaitingNotice) dismissNotice()
     // A queued drive may already have taken the card if cancelRequest() ran first.
     if (driveDevice === "") {
       resetSnapshot()
@@ -280,6 +406,7 @@ Item {
   function cancelRequest() {
     var flow = polkitAgent.flow
     var hadDrive = driveDevice !== ""
+    if (awaitingNotice) dismissNotice()
     driveDevice = ""
     if (!hadDrive && polkitAgent.isActive) dismissed = true
     resetSnapshot()
@@ -325,8 +452,10 @@ Item {
     onExited: {
       if (forSerial === root.requestSerial) {
         requesterTimeout.stop()
-        if (root.dialogVisible) root.currentAgent = PolkitModel.parseRequester(requesterOut.text)
+        if (root.dialogVisible || root.awaitingNotice)
+          root.currentAgent = PolkitModel.parseRequester(requesterOut.text)
         root.requesterPending = false
+        root.presentNoticeIfWaiting()
       } else if (root.requesterPending) {
         Qt.callLater(root.lookUpRequester)
       }
@@ -340,7 +469,24 @@ Item {
     onTriggered: {
       root.requestSerial++
       root.requesterPending = false
+      root.presentNoticeIfWaiting()
     }
+  }
+
+  Process {
+    id: noticeProc
+    property string forToken: ""
+    stdout: StdioCollector { id: noticeOut; waitForEnd: true }
+    onExited: function(exitCode) { root.noticeSent(forToken, exitCode, String(noticeOut.text || "")) }
+  }
+
+  // A notification left without an answer cancels the waiting request rather
+  // than holding pkexec open with no way to reach it.
+  Timer {
+    id: noticeTimeout
+    interval: 600000
+    repeat: false
+    onTriggered: root.cancelRequest()
   }
 
   Process {
@@ -374,6 +520,7 @@ Item {
       else {
         root.dismissed = false
         if (root.driveDevice === "") {
+          if (root.awaitingNotice) root.dismissNotice()
           root.resetSnapshot()
           root.nextDrive()
         }
