@@ -217,17 +217,17 @@ vm.runInContext([
 
 scope.adjustTextSize(1)
 assertEqual(scope.textSizePreviewIndex, 2, 'first step previews 14px stop')
-assertDeepEqual(commands, [['omarchy-display-text-size', '14']], 'first step launches CLI')
+assertDeepEqual(commands, [['omarchy-display-text-size', '--no-gtk', '14']], 'first step launches CLI')
 // Second step while first CLI run is still in flight must be queued, not dropped.
 scope.adjustTextSize(1)
 assertEqual(scope.textSizePreviewIndex, 3, 'second rapid step advances preview to 16px stop')
-assertDeepEqual(commands, [['omarchy-display-text-size', '14']], 'second rapid step waits for active process')
+assertDeepEqual(commands, [['omarchy-display-text-size', '--no-gtk', '14']], 'second rapid step waits for active process')
 proc.running = false
 scope.onProcExited(0)
 scope.onProcRunningChanged(false)
 assertDeepEqual(commands, [
-  ['omarchy-display-text-size', '14'],
-  ['omarchy-display-text-size', '16'],
+  ['omarchy-display-text-size', '--no-gtk', '14'],
+  ['omarchy-display-text-size', '--no-gtk', '16'],
 ], 'queued text size runs once the first command finishes')
 scope.Style.font.baseSize = 16
 proc.running = false
