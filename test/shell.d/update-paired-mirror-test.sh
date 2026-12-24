@@ -182,7 +182,8 @@ pass "repair names the rc channel, not the platform default"
 
 # balousen's report (#22898 review): a mirrorlist that delegates its servers
 # through Include= resolves to the paired mirror under pacman, so stable and rc
-# machines must not be refused for it. Needs pacman-conf, the resolver.
+# machines must not be refused for it. Needs pacman-conf, the resolver; the
+# skip is stated, never silent.
 if command -v pacman-conf >/dev/null; then
   write_pacman_conf 'https://pkgs.omarchy.org/stable/$arch'
   printf 'Include = %s\n' "$target_etc/pacman.d/mirrors.list" >"$target_etc/pacman.d/mirrorlist"
@@ -196,6 +197,8 @@ if command -v pacman-conf >/dev/null; then
   (( status == 0 )) || fail "an Include-delegated mirrorlist resolving to the paired mirror must pass"
   pass "Include-delegated mirrorlist resolves like pacman and passes"
   write_mirrorlist 'https://stable-mirror.omarchy.org/$repo/os/$arch'
+else
+  skip "pacman-conf missing; skipping the Include-resolver regression"
 fi
 write_pacman_conf 'https://pkgs.omarchy.org/stable/$arch'
 
