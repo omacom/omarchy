@@ -403,7 +403,7 @@
       const wasPressed = (action) => ACTIONS[action].some((key) => (_inStep ? _stepPressed : _pressed).has(key));
       addEventListener('keydown', (event) => {
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (event.target instanceof HTMLButtonElement && ACTIONS.action.includes(event.code)) {
+        if (state === 'title' && event.target instanceof HTMLButtonElement && ACTIONS.action.includes(event.code)) {
           _unlockSound();
           return;
         }
