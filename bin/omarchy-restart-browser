@@ -12,7 +12,7 @@ if omarchy-runs-browser; then
   --force) reopen=1 ;;
   --quiet) exit 0 ;;
   *)
-    omarchy-notification-send -u normal -g 󰖟 "$(omarchy-i18n browser.restartCloseWindows)"
+    omarchy-notification-send -g 󰖟 "$(omarchy-i18n browser.restartCloseWindows)"
     exit 0
     ;;
   esac

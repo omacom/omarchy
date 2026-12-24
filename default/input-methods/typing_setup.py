@@ -280,7 +280,7 @@ def main():
       configure_keyboard()
   except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
     title = subprocess.run(failed.split(), text=True, capture_output=True, check=True).stdout.strip()
-    subprocess.run(["omarchy-notification-send", "-u", "normal", title, str(error)], check=True)
+    subprocess.run(["omarchy-notification-send", title, str(error)], check=True)
     raise SystemExit(1)
 
 

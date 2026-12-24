@@ -44,6 +44,6 @@ fi
 omarchy-dictation-use superwhisper
 omarchy-restart-hyprctl
 if [[ $background == "false" ]]; then
-  omarchy-notification-send -u normal -g  "$(omarchy-i18n dictation.superwhisperReady)" "$(omarchy-i18n dictation.hint)"
+  omarchy-notification-send -g  "$(omarchy-i18n dictation.superwhisperReady)" "$(omarchy-i18n dictation.hint)"
   superwhisper settings
 fi

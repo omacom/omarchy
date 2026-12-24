@@ -2515,7 +2515,7 @@ def execute_desktop_tool(
       launch([
         "systemd-run", "--user", "--quiet", "--collect",
         f"--on-active={mins}m", f"--unit={unit}",
-        "omarchy-notification-send", "-u", "normal", "Omarchy Timer", msg,
+        "omarchy-notification-send", "Omarchy Timer", msg,
       ])
       unit_word = "minute" if mins == 1 else "minutes"
       return f"Timer set for {mins} {unit_word} for {label}." if label else f"Timer set for {mins} {unit_word}."

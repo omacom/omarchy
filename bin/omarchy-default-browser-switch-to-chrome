@@ -27,7 +27,7 @@ if [[ ! -t 0 ]]; then
   # A terminal opened during an update would cover the reboot prompt it ends
   # on. Put the offer back instead: it is sticky, so it is still there after.
   if update_running; then
-    omarchy-notification-send -u normal --transient -g 󰊯 "$(omarchy-i18n update.alreadyRunning)"
+    omarchy-notification-send --transient -g 󰊯 "$(omarchy-i18n update.alreadyRunning)"
     exec "$0" --offer
   else
     exec omarchy-launch-floating-terminal-with-presentation omarchy-default-browser-switch-to-chrome

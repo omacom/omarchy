@@ -1614,7 +1614,7 @@ def tr(lookup: str, english: str, *args: Any) -> str:
 
 # Carries the agent's own logo, as the sign-in notifications do.
 def notify(provider: str, title: str, body: str, action: list[str] | None = None) -> None:
-  command = ["omarchy-notification-send", "-u", "normal", "--app-name", "Omarchy Agents", "-g", "󰚩"]
+  command = ["omarchy-notification-send", "--app-name", "Omarchy Agents", "-g", "󰚩"]
   try:
     logo = subprocess.run(["omarchy-agent-logo", provider], capture_output=True, text=True, check=True).stdout.strip()
   except (OSError, subprocess.CalledProcessError):

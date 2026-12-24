@@ -56,5 +56,5 @@ if [[ $CURRENT_THEME_NAME == "$THEME_NAME" ]]; then
   fi
 fi
 
-omarchy-notification-send "$(omarchy-i18n theme.removed)" "$THEME_NAME" || true
+omarchy-notification-send -u low "$(omarchy-i18n theme.removed)" "$THEME_NAME" || true
 echo "Removed $THEME_NAME"

@@ -109,9 +109,9 @@ set_language() {
   seed_typing "$code"
   apply_session_locale "$locale"
 
-  omarchy-notification-send -u normal -g  "$(omarchy-i18n language.changed "$name")" "$(omarchy-i18n language.newApps)"
+  omarchy-notification-send -g  "$(omarchy-i18n language.changed "$name")" "$(omarchy-i18n language.newApps)"
   if [[ $previous != "$code" ]] && ! omarchy-voice language --desktop-change "$previous"; then
-    omarchy-notification-send -u normal "$(omarchy-i18n voice.modelMissing)" "$(omarchy-i18n voice.cleanupDeferred)"
+    omarchy-notification-send "$(omarchy-i18n voice.modelMissing)" "$(omarchy-i18n voice.cleanupDeferred)"
   fi
 }
 

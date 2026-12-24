@@ -61,7 +61,7 @@ OMARCHY_LOGO = "\ue900"
 
 
 def notify(summary, body="", *, options=(), actions=()):
-  command = ["omarchy-notification-send", "-u", "normal", "-g", OMARCHY_LOGO, "--body-text", body, *options, summary, *actions]
+  command = ["omarchy-notification-send", "-g", OMARCHY_LOGO, "--body-text", body, *options, summary, *actions]
   try:
     return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=3)
   except (OSError, subprocess.TimeoutExpired):

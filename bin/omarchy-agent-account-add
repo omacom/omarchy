@@ -272,7 +272,7 @@ install_desktop_package() {
     exit 130
   elif (( desktop_status != 0 )); then
     if [[ $events == "true" ]]; then
-      omarchy-notification-send -u normal -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
+      omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "Could not install $name desktop app" "Continuing with CLI sign-in. Try again from Install > AI > Desktop."
     else
       echo "Warning: could not install $desktop_package; continuing with CLI sign-in." >&2

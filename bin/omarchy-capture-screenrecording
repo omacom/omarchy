@@ -525,7 +525,7 @@ stop_screenrecording() {
     local image_args=()
     [[ -s $preview ]] && image_args=(--image "$preview")
 
-    omarchy-notification-send -u normal "$(omarchy-i18n capture.recordingSaved)" "$(recording_details "$filename")" \
+    omarchy-notification-send "$(omarchy-i18n capture.recordingSaved)" "$(recording_details "$filename")" \
       "${image_args[@]}" \
       --action "$(omarchy-i18n capture.recordingOpen)" omaview open \
       --action "$(omarchy-i18n capture.recordingCut)" omacut \

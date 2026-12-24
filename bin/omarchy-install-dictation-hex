@@ -14,4 +14,4 @@ systemctl --user enable hex.service
 hex start
 omarchy-dictation-use hex
 omarchy-restart-hyprctl
-omarchy-notification-send -u normal -g  "$(omarchy-i18n dictation.hexReady)" "$(omarchy-i18n dictation.hint)"
+omarchy-notification-send -g  "$(omarchy-i18n dictation.hexReady)" "$(omarchy-i18n dictation.hint)"

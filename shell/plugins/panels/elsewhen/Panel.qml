@@ -839,14 +839,14 @@ Panel {
       pending = null
       if (!next) return
       if (exitCode !== 0) {
-        root.notify(Commons.I18n.t("elsewhen.timezoneFailed").arg(next.zoneChange), "normal")
+        root.notify(Commons.I18n.t("elsewhen.timezoneFailed").arg(next.zoneChange))
         return
       }
       root.localZone = next.zoneChange
       root.applyHere(next)
       root.tick()
       root.refresh()
-      root.notify(Commons.I18n.t("elsewhen.timezoneChanged").arg(root.homeCity).arg(next.zoneChange))
+      root.notify(Commons.I18n.t("elsewhen.timezoneChanged").arg(root.homeCity).arg(next.zoneChange), "low")
     }
   }
 
