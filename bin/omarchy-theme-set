@@ -177,7 +177,7 @@ choose_theme_background() {
     done
 
     if (( index != -1 )); then
-      if [[ ${OMARCHY_THEME_KEEP_BACKGROUND:-} == "1" ]]; then
+      if [[ ${THEME_KEEP_BACKGROUND:-} == "1" ]]; then
         CHOSEN_THEME_BACKGROUND="${backgrounds[$index]}"
       else
         next_index=$(((index + 1) % ${#backgrounds[@]}))
@@ -392,6 +392,15 @@ THEME_HEADLESS=0
 if [[ ${OMARCHY_THEME_HEADLESS:-} == "1" || ${OMARCHY_THEME_OFFLINE:-} == "1" ]]; then
   THEME_HEADLESS=1
 fi
+THEME_KEEP_BACKGROUND=0
+if [[ ${OMARCHY_THEME_KEEP_BACKGROUND:-} == "1" ]]; then
+  THEME_KEEP_BACKGROUND=1
+fi
+THEME_ONLY_IF_CURRENT=0
+if [[ ${OMARCHY_THEME_ONLY_IF_CURRENT:-} == "1" ]]; then
+  THEME_ONLY_IF_CURRENT=1
+fi
+unset OMARCHY_THEME_KEEP_BACKGROUND OMARCHY_THEME_ONLY_IF_CURRENT
 
 if [[ -z $THEME_NAME || $THEME_NAME == .* || $THEME_NAME == */* ]]; then
   echo "Invalid theme name: $1"
@@ -416,7 +425,7 @@ if [[ $THEME_HEADLESS != "1" && $OMARCHY_THEME_SKIP_BACKGROUND != "1" ]]; then
 fi
 
 PREVIOUS_THEME_NAME=$(cat "$CURRENT_THEME_NAME_PATH" 2>/dev/null || true)
-if [[ ${OMARCHY_THEME_ONLY_IF_CURRENT:-} == "1" && $PREVIOUS_THEME_NAME != "$THEME_NAME" ]]; then
+if [[ $THEME_ONLY_IF_CURRENT == "1" && $PREVIOUS_THEME_NAME != "$THEME_NAME" ]]; then
   exit 0
 fi
 remember_current_theme_background

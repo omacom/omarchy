@@ -152,3 +152,35 @@ HOME="$test_home" XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_PATH="$ROOT" PATH="$ROO
 [[ $(<"$current_state/theme.name") == "beta" ]] || fail "OMARCHY_THEME_ONLY_IF_CURRENT=1 should not switch away from beta"
 [[ $(<"$current_state/theme.generation") == "$gen_beta" ]] || fail "OMARCHY_THEME_ONLY_IF_CURRENT=1 should not bump theme generation"
 pass "OMARCHY_THEME_ONLY_IF_CURRENT=1 skips reapply when another theme is now active"
+
+# 7. Non-headless reapply does not leak OMARCHY_THEME_ONLY_IF_CURRENT or OMARCHY_THEME_KEEP_BACKGROUND into theme-set hooks
+run_set "alpha"
+stub_bin="$test_tmp/stub-bin"
+mkdir -p "$stub_bin" "$test_home/.config/omarchy/hooks"
+cat >"$stub_bin/noop" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+chmod +x "$stub_bin/noop"
+for command in "$ROOT"/bin/omarchy-restart-* "$ROOT"/bin/omarchy-theme-set-* omarchy-theme-bg-cache omarchy-shell omarchy-notification-send hyprctl owe; do
+  ln -sf noop "$stub_bin/${command##*/}"
+done
+
+cat >"$test_home/.config/omarchy/hooks/theme-set" <<HOOK
+#!/bin/bash
+if [[ -n \${OMARCHY_THEME_ONLY_IF_CURRENT:-} || -n \${OMARCHY_THEME_KEEP_BACKGROUND:-} ]]; then
+  echo "leaked" >"$test_tmp/leaked"
+fi
+if [[ \$1 == "alpha" ]]; then
+  OMARCHY_THEME_WAIT=1 "$ROOT/bin/omarchy-theme-set" beta </dev/null >/dev/null 2>&1
+fi
+HOOK
+chmod +x "$test_home/.config/omarchy/hooks/theme-set"
+
+HOME="$test_home" XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" \
+  OMARCHY_THEME_WAIT=1 OMARCHY_THEME_KEEP_BACKGROUND=1 OMARCHY_THEME_ONLY_IF_CURRENT=1 \
+  "$ROOT/bin/omarchy-theme-set" "alpha" </dev/null >/dev/null
+
+[[ ! -f "$test_tmp/leaked" ]] || fail "update flags should not leak into theme-set hooks"
+[[ $(<"$current_state/theme.name") == "beta" ]] || fail "theme-set hook should be able to switch themes during update reapply"
+pass "non-headless update reapply unsets update flags before running theme-set hooks"
