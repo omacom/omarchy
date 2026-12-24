@@ -1543,7 +1543,8 @@
     "label": "Installer Omavoice"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Verrouillage disque",
+    "description": "Permet d'ouvrir le disque uniquement sur cet ordinateur, grâce à sa puce de sécurité TPM"
   },
   "setup.default.voice-brain": {
     "label": "Cerveau Omavoice"

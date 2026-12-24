@@ -1540,7 +1540,8 @@
     "label": "Moški"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Zaklep diska",
+    "description": "Omogoči odklepanje diska samo v tem računalniku prek varnostnega čipa TPM"
   },
   "setup.default.voice-brain": {
     "label": "Možgani Omavoice"

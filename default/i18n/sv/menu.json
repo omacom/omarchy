@@ -1543,7 +1543,8 @@
     "label": "Installera Omavoice"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Disklås",
+    "description": "Se till att disken bara öppnas i den här datorn via dess TPM-säkerhetschip"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice-hjärna"

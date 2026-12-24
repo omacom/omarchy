@@ -1540,7 +1540,8 @@
     "label": "Mees"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Kettalukk",
+    "description": "Seo ketta avamine ainult selle arvutiga TPM-turvakiibi abil"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice'i aju"

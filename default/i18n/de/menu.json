@@ -1543,7 +1543,8 @@
     "label": "Omavoice installieren"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Festplattensperre",
+    "description": "Festplatte nur auf diesem Computer über dessen TPM-Sicherheitschip entsperren"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice-Sprachgehirn"

@@ -1543,7 +1543,8 @@
     "label": "Asenna Omavoice"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Levylukitus",
+    "description": "Avaa levy vain tässä tietokoneessa TPM-turvasirun avulla"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice-ääniaivo"
