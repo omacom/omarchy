@@ -168,8 +168,9 @@ function convert(source: string, baseUrl: string | undefined): string {
       out = out.slice(0, out.length - trailing.length) + marker + trailing;
     }
   };
+  const escapeCell = (text: string) => inCell ? text.replace(/\|/g, "\\|") : text;
   const appendText = (text: string) => {
-    if (inCell) text = text.replace(/\|/g, "\\|");
+    text = escapeCell(text);
     if (preDepth > 0) {
       out += text;
       return;
@@ -291,13 +292,13 @@ function convert(source: string, baseUrl: string | undefined): string {
           // A link within the page or to script leads nowhere the model can fetch.
           const href = (tag.attrs.href ?? "").trim();
           const followable = href !== "" && !href.startsWith("#") && !/^javascript:/i.test(href);
-          links.push({ href: followable ? resolveUrl(href, baseUrl) : "", start: out.length });
+          links.push({ href: followable ? escapeCell(resolveUrl(href, baseUrl)) : "", start: out.length });
         }
         continue;
       case "img": {
         const alt = (tag.attrs.alt ?? "").trim();
         if (alt && tag.attrs.src && !tag.attrs.src.startsWith("data:")) {
-          out += `![${alt}](${resolveUrl(tag.attrs.src, baseUrl)})`;
+          out += escapeCell(`![${alt}](${resolveUrl(tag.attrs.src, baseUrl)})`);
         }
         continue;
       }
@@ -306,7 +307,7 @@ function convert(source: string, baseUrl: string | undefined): string {
         if (tag.closing) lists.pop();
         else {
           const rawStart = (tag.attrs.start ?? "").trim();
-          const start = /^-?\d+$/.test(rawStart) ? Number(rawStart) : 1;
+          const start = /^[+-]?\d+$/.test(rawStart) ? Number(rawStart) : 1;
           lists.push({ ordered: name === "ol", index: Number.isSafeInteger(start) ? start - 1 : 0 });
         }
         ensureBreak(lists.length > 0 ? 1 : 2);

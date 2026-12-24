@@ -29,12 +29,17 @@ assert.equal(htmlToMarkdown("<ol start=\"\"><li>A</li><li>B</li></ol>"), "1. A\n
 assert.equal(htmlToMarkdown("<ol start=\"abc\"><li>A</li><li>B</li></ol>"), "1. A\n2. B");
 assert.equal(htmlToMarkdown("<ol start=\"99999999999999999999999\"><li>A</li></ol>"), "1. A");
 assert.equal(htmlToMarkdown("<ol start=\"3\"><li>A</li><li>B</li></ol>"), "3. A\n4. B");
+assert.equal(htmlToMarkdown('<ol start="+3"><li>A</li><li>B</li></ol>'), "3. A\n4. B");
 console.log("ok - htmlToMarkdown handles malformed and valid ordered list start attributes");
 
 // 3. Literal pipes inside table cells are escaped so column counts stay aligned.
 assert.equal(
   htmlToMarkdown("<table><tr><td>a | b</td><td>c</td></tr><tr><td>1</td><td>2</td></tr></table>"),
   "| a \\| b | c |\n| --- | --- |\n| 1 | 2 |",
+);
+assert.equal(
+  htmlToMarkdown('<table><tr><th><a href="a|b">A</a></th><td><img alt="x|y" src="c|d"></td></tr></table>'),
+  "| [A](a\\|b) | ![x\\|y](c\\|d) |\n| --- | --- |",
 );
 console.log("ok - htmlToMarkdown escapes literal pipes inside table cells");
 
