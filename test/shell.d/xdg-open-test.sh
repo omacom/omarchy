@@ -14,7 +14,8 @@ mkdir -p "$stub_bin"
 
 cat >"$stub_bin/gio" <<'SH'
 #!/bin/bash
-printf '%s\n' "$*" >>"$TEST_GIO_LOG"
+(( $# == 2 )) || exit 1
+printf '%s %s\n' "$1" "$2" >>"$TEST_GIO_LOG"
 SH
 chmod +x "$stub_bin/gio"
 
@@ -22,6 +23,11 @@ chmod +x "$stub_bin/gio"
 OMARCHY_XDG_OPEN_WRAPPER="$wrapper" bash -euo pipefail -c "source '$ROOT/install/config/xdg-open.sh'"
 [[ -x $wrapper ]] || fail "install/config/xdg-open.sh installs an executable wrapper"
 pass "install/config/xdg-open.sh installs an executable wrapper"
+
+touch -d @1 "$wrapper"
+OMARCHY_XDG_OPEN_WRAPPER="$wrapper" bash -euo pipefail -c "source '$ROOT/install/config/xdg-open.sh'"
+[[ $(stat -c %Y "$wrapper") == "1" ]] || fail "an unchanged wrapper was reinstalled"
+pass "an unchanged wrapper is left in place"
 
 # Graphical single-target calls delegate to gio open, preserving spaces and URLs.
 : >"$gio_log"
@@ -91,8 +97,10 @@ pass "flatpak xdg-open falls through to /usr/bin/xdg-open"
 # Wrappers owned by Omarchy are refreshed on re-run.
 printf '#!/bin/bash\n# Omarchy: delegate graphical xdg-open calls to gio open\necho old\n' >"$wrapper"
 OMARCHY_XDG_OPEN_WRAPPER="$wrapper" bash -euo pipefail -c "source '$ROOT/install/config/xdg-open.sh'"
-grep -Eq '^[[:space:]]*exec gio open (-- )?"\$1"$' "$wrapper" || fail "Omarchy-managed wrapper is refreshed"
-! grep -qxF 'echo old' "$wrapper" || fail "Omarchy-managed wrapper replaces old body"
+: >"$gio_log"
+env -i PATH="$stub_bin:/usr/bin" WAYLAND_DISPLAY=wayland-1 TEST_GIO_LOG="$gio_log" \
+  "$wrapper" "/tmp/refreshed.md"
+[[ $(<"$gio_log") == "open /tmp/refreshed.md" ]] || fail "refreshed wrapper delegates to gio"
 pass "Omarchy-managed wrappers are refreshed"
 
 # Existing custom wrappers are preserved untouched.
