@@ -7,7 +7,7 @@
 # omarchy-launch-or-focus drops the command's arguments once a window exists, so
 # links and files go straight to Obsidian, which routes them to its own window.
 if (($# == 0)); then
-  omarchy-launch-or-focus md.obsidian.Obsidian -- obsidian
+  omarchy-launch-or-focus '^obsidian$' -- obsidian
 else
   exec setsid obsidian "$@"
 fi
