@@ -113,7 +113,7 @@ function monitor_object(monitor)
   return setmetatable({
     set_workspace = function(_, spec)
       world.calls = world.calls + 1
-      local workspace = workspace_numbered(tonumber(spec.workspace))
+      local workspace = workspace_numbered(tonumber(spec.id or spec.workspace))
       if workspace and workspace.monitor == monitor.name then
         monitor.active = workspace.id
         world.focused = monitor.name
@@ -163,7 +163,8 @@ hl = {
   end,
   get_window = function(selector)
     local address = selector:match("^address:(.+)$")
-    return world.windows[address] and { address = address } or nil
+    local window = world.windows[address]
+    return window and { address = address, workspace = workspace_object(workspace_numbered(window.workspace)) } or nil
   end,
   dsp = {
     focus = function(spec)
@@ -703,5 +704,6 @@ world.focused = nil
 world.handlers["config.reloaded"]()
 check(world.focused == nil or monitor_named(world.focused), "reconcile focused a monitor that is gone")
 check(world.windows["0xa"], "the laptop window disappeared during reconcile")
+check(shows("DP-1") == world.windows["0xa"].workspace, "the laptop window was left on a hidden workspace")
 ' || fail "lid close does not refocus a window while no monitor is active"
 pass "lid close does not refocus a window while no monitor is active"
