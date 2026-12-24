@@ -52,20 +52,14 @@ fi
 contents=${inspect#present}
 contents=${contents#$'\n'}
 
-# With the content in hand, "no lines matched" is unambiguous.
-#
-# A leading '#' does not mean a comment in sudoers: #include and #includedir are
-# directives, and sudo 1.9.1 added the @include and @includedir spellings for
-# exactly that confusion. Dropping them as comments would let a file that pulls
-# in an administrator's other rules look like it held nothing but dev-link's
-# line, and the rewrite below would discard the include with it.
+# A leading # can introduce a numeric user ID or an include directive.
+# Both must count as policy so the rewrite leaves the whole file alone.
 active=$(printf '%s\n' "$contents" | awk '
   { trimmed = $0; sub(/^[[:space:]]+/, "", trimmed) }
   trimmed == "" { next }
-  trimmed ~ /^[#@]include(dir)?([[:space:]]|$)/ { print; next }
-  trimmed ~ /^#/ { next }
+  trimmed ~ /^#/ && trimmed !~ /^#([0-9]|include(dir)?([[:space:]]|$))/ { next }
   { print }
-') || true
+')
 
 # Exactly the line dev-link wrote: a single space after Defaults, and the
 # system search path it appends. [[:space:]]+ would also claim a rule an
@@ -75,14 +69,9 @@ active=$(printf '%s\n' "$contents" | awk '
 # matched here rather than falling through as "not ours".
 generated='^Defaults secure_path="(([^"\\]|\\.)*)/bin:/usr/local/sbin:/usr/local/bin:/usr/bin"$'
 
-active_count=$(printf '%s\n' "$active" | grep -c .) || true
+if [[ $active == *$'\n'* ]]; then
+  grep -qE "$generated" <<<"$active" || exit 0
 
-if ! printf '%s\n' "$active" | grep -qE "$generated"; then
-  # Already scoped, or something else entirely. Either way, not ours to rewrite.
-  exit 0
-fi
-
-if (( active_count != 1 )); then
   # dev-link's line is in there, but it is not alone. Rewriting the file would
   # take the rest with it - an include directive pulling in other rules, or a
   # setting an administrator added beside it.
