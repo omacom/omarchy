@@ -87,8 +87,32 @@ if omarchy_image_manifest_present; then
 else
   OMARCHY_PKG_QUEUE_FILE=$(mktemp)
   OMARCHY_SERVICE_QUEUE_FILE=$(mktemp)
-  export OMARCHY_PKG_QUEUE_FILE OMARCHY_SERVICE_QUEUE_FILE
-  trap 'rm -f "$OMARCHY_PKG_QUEUE_FILE" "$OMARCHY_SERVICE_QUEUE_FILE"' EXIT
+  OMARCHY_PROFILE_RECORD_JOURNAL=$(mktemp)
+  export OMARCHY_PKG_QUEUE_FILE OMARCHY_SERVICE_QUEUE_FILE OMARCHY_PROFILE_RECORD_JOURNAL
+  rollback_profile_records() {
+    local journal="${OMARCHY_PROFILE_RECORD_JOURNAL:-}"
+    [[ -n $journal && -s $journal ]] || return 0
+    python3 - "$OMARCHY_PATH/install/helpers" "$journal" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from chwd_profile_engine.transactions import rollback_record_journal
+
+raise SystemExit(0 if rollback_record_journal(sys.argv[2]) == 0 else 1)
+PY
+  }
+  cleanup_setup_temp() {
+    local status=$?
+    if (( status != 0 )); then
+      rollback_profile_records >/dev/null 2>&1 || true
+    fi
+    rm -f "$OMARCHY_PKG_QUEUE_FILE" "$OMARCHY_SERVICE_QUEUE_FILE" "$OMARCHY_PROFILE_RECORD_JOURNAL"
+    if (( status != 0 )); then
+      trap - EXIT
+      exit "$status"
+    fi
+  }
+  trap cleanup_setup_temp EXIT
 
   source "$OMARCHY_INSTALL/hardware/all.sh"
 
