@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Aylantirilmoqda",
   "agents.addKinds": "Obuna, har foydalanish uchun toʻlov yoki mahalliy",
   "agents.addTitle": "Agent qoʻshish",
-  "agents.app": "Ilova",
   "agents.backToLimits": "Limitlarga qaytish",
   "agents.balance": "Balans",
   "agents.balanceUnavailable": "Balans maʼlumoti yoʻq",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API kaliti",
   "agents.placeholderCode": "Kod",
   "agents.placeholderWork": "Ish",
-  "agents.plugin": "Plagin",
   "agents.promptsToday": {
     "one": "Bugun %1 ta soʻrov",
     "other": "Bugun %1 ta soʻrov"

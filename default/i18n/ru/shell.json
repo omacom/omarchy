@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Прокрутка",
   "agents.addKinds": "По подписке, по использованию или локально",
   "agents.addTitle": "Добавить агента",
-  "agents.app": "Приложение",
   "agents.backToLimits": "Назад к лимитам",
   "agents.balance": "Баланс",
   "agents.balanceUnavailable": "Баланс недоступен",
@@ -88,7 +87,6 @@
   "agents.placeholderApiKey": "Ключ API",
   "agents.placeholderCode": "Код",
   "agents.placeholderWork": "Работа",
-  "agents.plugin": "Плагин",
   "agents.promptsToday": {
     "few": "%1 запроса сегодня",
     "many": "%1 запросов сегодня",

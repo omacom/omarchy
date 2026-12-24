@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Ritina",
   "agents.addKinds": "Abonements, maksa pēc patēriņa vai lokāls",
   "agents.addTitle": "Pievienot aģentu",
-  "agents.app": "Lietotne",
   "agents.backToLimits": "Atpakaļ uz limitiem",
   "agents.balance": "Bilance",
   "agents.balanceUnavailable": "Bilance nav pieejama",
@@ -85,7 +84,6 @@
   "agents.placeholderApiKey": "API atslēga",
   "agents.placeholderCode": "Kods",
   "agents.placeholderWork": "Darbs",
-  "agents.plugin": "Spraudnis",
   "agents.promptsToday": {
     "one": "%1 uzvedne šodien",
     "other": "%1 uzvednes šodien",

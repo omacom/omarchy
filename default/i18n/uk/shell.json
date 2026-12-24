@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Прокручую",
   "agents.addKinds": "Підписка, оплата за використання або локально",
   "agents.addTitle": "Додати агента",
-  "agents.app": "Застосунок",
   "agents.backToLimits": "Назад до лімітів",
   "agents.balance": "Баланс",
   "agents.balanceUnavailable": "Баланс недоступний",
@@ -88,7 +87,6 @@
   "agents.placeholderApiKey": "Ключ API",
   "agents.placeholderCode": "Код",
   "agents.placeholderWork": "Робота",
-  "agents.plugin": "Плагін",
   "agents.promptsToday": {
     "few": "%1 запити сьогодні",
     "many": "%1 запитів сьогодні",

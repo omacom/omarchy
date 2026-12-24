@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Nag-i-scroll",
   "agents.addKinds": "Subscription, kada gamit, o lokal",
   "agents.addTitle": "Magdagdag ng agent",
-  "agents.app": "App",
   "agents.backToLimits": "Bumalik sa mga limitasyon",
   "agents.balance": "Balanse",
   "agents.balanceUnavailable": "Hindi available ang balanse",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API key",
   "agents.placeholderCode": "Code",
   "agents.placeholderWork": "Trabaho",
-  "agents.plugin": "Plugin",
   "agents.promptsToday": {
     "one": "%1 prompt ngayong araw",
     "other": "%1 prompt ngayong araw"

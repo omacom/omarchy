@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Menatal",
   "agents.addKinds": "Langganan, bayar ikut guna, atau tempatan",
   "agents.addTitle": "Tambah ejen",
-  "agents.app": "Apl",
   "agents.backToLimits": "Kembali ke had",
   "agents.balance": "Baki",
   "agents.balanceUnavailable": "Baki tidak tersedia",
@@ -79,7 +78,6 @@
   "agents.placeholderApiKey": "Kunci API",
   "agents.placeholderCode": "Kod",
   "agents.placeholderWork": "Kerja",
-  "agents.plugin": "Pemalam",
   "agents.promptsToday": {
     "other": "%1 gesaan hari ini"
   },

@@ -9,7 +9,6 @@
   "agentAction.scrolling": "අනුචලනය කරමින්",
   "agents.addKinds": "දායකත්වය, භාවිතය අනුව ගෙවීම, හෝ දේශීය",
   "agents.addTitle": "ඒජන්තයෙක් එක් කරන්න",
-  "agents.app": "යෙදුම",
   "agents.backToLimits": "සීමාවන් වෙත ආපසු",
   "agents.balance": "ශේෂය",
   "agents.balanceUnavailable": "ශේෂය ලබාගත නොහැක",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API key",
   "agents.placeholderCode": "කේතය",
   "agents.placeholderWork": "වැඩ",
-  "agents.plugin": "ප්ලගිනය",
   "agents.promptsToday": {
     "one": "අද ප්‍රොම්ප්ට් %1ක්",
     "other": "අද ප්‍රොම්ප්ට් %1ක්"

@@ -5,7 +5,7 @@
 
 mapfile -t devices < <(omarchy-capture-webcam-list)
 if (( ${#devices[@]} == 0 )); then
-  omarchy-notification-send "$(omarchy-i18n capture.noWebcam)" -u critical -t 3000
+  omarchy-notification-send "$(omarchy-i18n capture.noWebcam)" -u critical
   exit 1
 fi
 

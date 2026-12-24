@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Превъртане",
   "agents.addKinds": "Абонамент, плащане според ползването или локален",
   "agents.addTitle": "Добави агент",
-  "agents.app": "Приложение",
   "agents.backToLimits": "Обратно към лимитите",
   "agents.balance": "Баланс",
   "agents.balanceUnavailable": "Балансът не е наличен",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API ключ",
   "agents.placeholderCode": "Код",
   "agents.placeholderWork": "Работа",
-  "agents.plugin": "Добавка",
   "agents.promptsToday": {
     "one": "%1 промпт днес",
     "other": "%1 промпта днес"

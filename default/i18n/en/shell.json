@@ -15,7 +15,6 @@
   "agents.blockProviders": "USE PAY AS YOU GO",
   "agents.blockSubscriptions": "USE A SUBSCRIPTION",
   "agents.firstBecomesDefault": "The first one is your default",
-  "agents.app": "App",
   "agents.backToLimits": "Back to the limits",
   "agents.balance": "Balance",
   "agents.balanceUnavailable": "Balance unavailable",
@@ -65,7 +64,6 @@
   "agents.placeholderApiKey": "API key",
   "agents.placeholderCode": "Code",
   "agents.placeholderWork": "Work",
-  "agents.plugin": "Plugin",
   "agents.promptsToday": {
     "one": "%1 prompt today",
     "other": "%1 prompts today"

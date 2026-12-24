@@ -60,5 +60,5 @@ if [[ $redraw == "true" ]]; then
   omarchy-theme-set-icons
 fi
 
-omarchy-notification-send "$(omarchy-i18n icons.removed)" "$SET_NAME" || true
+omarchy-notification-send -u low "$(omarchy-i18n icons.removed)" "$SET_NAME" || true
 echo "Removed $SET_NAME"

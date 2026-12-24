@@ -9,7 +9,6 @@
   "agentAction.scrolling": "正在滚动",
   "agents.addKinds": "订阅、按量付费或本地",
   "agents.addTitle": "添加智能体",
-  "agents.app": "应用",
   "agents.backToLimits": "返回额度",
   "agents.balance": "余额",
   "agents.balanceUnavailable": "余额不可用",
@@ -79,7 +78,6 @@
   "agents.placeholderApiKey": "API 密钥",
   "agents.placeholderCode": "代码",
   "agents.placeholderWork": "工作",
-  "agents.plugin": "插件",
   "agents.promptsToday": {
     "other": "今天 %1 条提示"
   },

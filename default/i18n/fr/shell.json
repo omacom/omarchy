@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Défilement",
   "agents.addKinds": "Abonnement, à l'usage ou local",
   "agents.addTitle": "Ajouter un agent",
-  "agents.app": "Appli",
   "agents.backToLimits": "Retour aux limites",
   "agents.balance": "Solde",
   "agents.balanceUnavailable": "Solde indisponible",
@@ -85,7 +84,6 @@
   "agents.placeholderApiKey": "Clé API",
   "agents.placeholderCode": "Code",
   "agents.placeholderWork": "Travail",
-  "agents.plugin": "Plugin",
   "agents.promptsToday": {
     "many": "%1 de prompts aujourd’hui",
     "one": "%1 prompt aujourd’hui",

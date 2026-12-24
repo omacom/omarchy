@@ -9,7 +9,6 @@
   "agentAction.scrolling": "스크롤 중",
   "agents.addKinds": "구독, 종량제 또는 로컬",
   "agents.addTitle": "에이전트 추가",
-  "agents.app": "앱",
   "agents.backToLimits": "한도로 돌아가기",
   "agents.balance": "잔액",
   "agents.balanceUnavailable": "잔액 확인 불가",
@@ -79,7 +78,6 @@
   "agents.placeholderApiKey": "API 키",
   "agents.placeholderCode": "코드",
   "agents.placeholderWork": "업무",
-  "agents.plugin": "플러그인",
   "agents.promptsToday": {
     "other": "오늘 프롬프트 %1개"
   },
