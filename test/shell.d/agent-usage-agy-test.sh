@@ -238,9 +238,15 @@ expect("modelProvider gemini without GEMINI_API_KEY waits for auth when local hi
 os.environ["GEMINI_API_KEY"] = "test-gemini-key"
 (Path(os.environ["AGY_DIR"]) / "history.jsonl").unlink()
 record, http = agy({})
-expect("modelProvider gemini with GEMINI_API_KEY reports ready API tier even without local history or probing agy",
+expect("modelProvider gemini with GEMINI_API_KEY and no local history stays unready without probing agy",
+       (record["ready"], record["tierLabel"], record["usageStatusText"], record["limits"], (home() / "agy-probed").exists()),
+       (False, "", "", [], False), record)
+
+(Path(os.environ["AGY_DIR"]) / "history.jsonl").write_text(json.dumps({"timestamp": iso_in(-60), "conversationId": "c1"}) + "\n")
+record, http = agy({})
+expect("modelProvider gemini with GEMINI_API_KEY and local history reports API-key login with empty tier without probing agy",
        (record["ready"], record["tierLabel"], record["usageStatusText"], record["authHelpText"], record["limits"], record["limitsStale"], (home() / "agy-probed").exists()),
-       (True, "API", "", "Signed in with an API key, which has no plan limits.", [], False, False), record)
+       (True, "", "", "Signed in with an API key, which has no plan limits.", [], False, False), record)
 
 write_json(home() / "keyring.json", {
   "auth_method": "enterprise", "id_token": ME, "tier_display_name": "Google AI Ultra",
@@ -249,9 +255,10 @@ write_json(home() / "keyring.json", {
 record, http = agy({})
 expect("API-key mode takes precedence over a leftover OAuth sign-in without probing agy",
        (record["ready"], record["usageStatusText"], record["authHelpText"], record["tierLabel"], record.get("accountName"), (home() / "agy-probed").exists()),
-       (True, "", "Signed in with an API key, which has no plan limits.", "API", None, False), record)
+       (True, "", "Signed in with an API key, which has no plan limits.", "", None, False), record)
 
 (home() / "keyring.json").unlink()
+(Path(os.environ["AGY_DIR"]) / "history.jsonl").unlink()
 (Path(os.environ["AGY_DIR"]) / "settings.json").unlink()
 record, http = agy({})
 expect("GEMINI_API_KEY alone without modelProvider gemini stays signed out",

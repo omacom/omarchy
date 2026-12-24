@@ -640,14 +640,17 @@ def main():
 
   # The top-level fields describe the account agy runs as, so the bar icon
   # and anything else reading one set of limits stays right. Nobody signed in
-  # and no local history: no limits and no plan, and the panel skips it.
-  ready = bool(seated) or api_key or bool(stats.get("hasLocalStats"))
+  # and no local history: no limits and no plan, and the panel skips it. An
+  # API-key login has no plan limits or service-reported plan name, so like
+  # Codex it becomes ready once local usage exists and leaves tierLabel empty.
+  has_local_stats = bool(stats.get("hasLocalStats"))
   current = next((a for a in accounts if a["active"]), None)
+  ready = bool(current) or (bool(seated) and not api_key) or has_local_stats
   if current:
     limits = {"limits": current["limits"], "tierLabel": current["plan"], "accountName": current["email"], "usageStatusText": current["usageStatusText"],
               "authHelpText": current["authHelpText"], "live": not current["stale"], "fetchedAtMs": current["fetchedAt"], "retryAdvised": current["retryAdvised"]}
-  elif api_key:
-    limits = {"limits": [], "tierLabel": "API", "accountName": "", "usageStatusText": "", "authHelpText": API_KEY_HELP, "live": True, "fetchedAtMs": 0, "retryAdvised": False}
+  elif api_key and ready:
+    limits = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": API_KEY_HELP, "live": True, "fetchedAtMs": 0, "retryAdvised": False}
   elif ready:
     limits = collect_limits(seated, agy_bin, args.force)
   else:
