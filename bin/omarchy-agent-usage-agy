@@ -62,6 +62,7 @@ AGENT_ID = "agy"
 # the harness that codes on it.
 AGENT_NAME = "Gemini"
 AUTH_HELP = "Run `agy` to sign in."
+API_KEY_HELP = "Signed in with an API key, which has no plan limits."
 REFUSED_HELP = "Google refused this Antigravity sign-in. Sign it in again from the panel, or run `agy login`."
 # Where agy keeps its sign-in beneath a HOME, and the keyring entries it keeps
 # it in when there is one: older releases use the first, newer the second.
@@ -72,6 +73,18 @@ KEYRING_USERS = ("antigravity", "antigravity-unified")
 
 def app_root():
   return Path(os.environ.get("AGY_DIR") or (Path.home() / ".gemini" / "antigravity-cli"))
+
+
+# `agy` switches to API-key auth only when settings.json selects the "gemini"
+# modelProvider and GEMINI_API_KEY is present; the key alone leaves OAuth active.
+# API-key logins bill by the token and have no subscription quota to probe.
+def api_key_login(root):
+  if not os.environ.get("GEMINI_API_KEY", "").strip():
+    return False
+  settings = read_json(root / "settings.json")
+  if not isinstance(settings, dict):
+    return False
+  return str(settings.get("modelProvider") or "").strip().lower() == "gemini"
 
 
 # Times on disk are untrusted: a boolean, an epoch at or below zero, one too
@@ -606,7 +619,9 @@ def main():
   parser.add_argument("--limits-only", action="store_true")
   args = parser.parse_args()
 
-  stats = cached_local_stats(app_root(), scan_max_age(args.force, args.limits_only))
+  root = app_root()
+  stats = cached_local_stats(root, scan_max_age(args.force, args.limits_only))
+  api_key = api_key_login(root)
 
   agy_bin = find_command("agy")
   # Each account agy has been signed in as here, read under the switching lock
@@ -626,20 +641,23 @@ def main():
   # The top-level fields describe the account agy runs as, so the bar icon
   # and anything else reading one set of limits stays right. Nobody signed in
   # and no local history: no limits and no plan, and the panel skips it.
-  ready = bool(seated) or bool(stats.get("hasLocalStats"))
+  ready = bool(seated) or api_key or bool(stats.get("hasLocalStats"))
   current = next((a for a in accounts if a["active"]), None)
   if current:
     limits = {"limits": current["limits"], "tierLabel": current["plan"], "accountName": current["email"], "usageStatusText": current["usageStatusText"],
               "authHelpText": current["authHelpText"], "live": not current["stale"], "fetchedAtMs": current["fetchedAt"], "retryAdvised": current["retryAdvised"]}
+  elif api_key:
+    limits = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": API_KEY_HELP, "live": True, "fetchedAtMs": 0, "retryAdvised": False}
   elif ready:
     limits = collect_limits(seated, agy_bin, args.force)
   else:
     limits = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
   tier = limits["tierLabel"]
-  if not tier and seated and seated["authMethod"] == "enterprise":
-    tier = "Enterprise"
-  elif not tier and seated and seated["authMethod"] in ("cloud", "vertex"):
-    tier = "Cloud"
+  if not api_key or current:
+    if not tier and seated and seated["authMethod"] == "enterprise":
+      tier = "Enterprise"
+    elif not tier and seated and seated["authMethod"] in ("cloud", "vertex"):
+      tier = "Cloud"
 
   record = base_record(
     AGENT_ID, AGENT_NAME,
