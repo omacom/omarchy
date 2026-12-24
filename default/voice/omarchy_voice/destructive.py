@@ -38,17 +38,16 @@ _WRAPPER_VALUE_OPTIONS = {
     "-T", "--command-timeout", "-U", "--other-user",
   },
   "pkexec": {"--user"},
-  "env": {"-u", "--unset", "-C", "--chdir", "-a", "--argv0"},
+  "env": {"-u", "--unset", "-C", "--chdir", "-a", "--argv0", "-S", "--split-string"},
   # --eof, --replace and --max-lines take a value only after "=".
   "xargs": {
     "-a", "--arg-file", "-d", "--delimiter", "-E", "-I", "-L", "-n", "--max-args",
     "-P", "--max-procs", "-s", "--max-chars", "--process-slot-var",
   },
   "nice": {"-n", "--adjustment"},
-  "ionice": {"-c", "--class", "-n", "--classdata", "-p", "--pid", "-P", "--pgid", "-u", "--uid"},
+  "ionice": {"-c", "--class", "-n", "--classdata"},
   "timeout": {"-k", "--kill-after", "-s", "--signal"},
   "stdbuf": {"-i", "--input", "-o", "--output", "-e", "--error"},
-  "chrt": {"-p", "--pid"},
   "time": {"-f", "--format", "-o", "--output"},
 }
 _SHELLS = {"bash", "sh", "zsh", "fish", "dash", "ksh"}
@@ -161,88 +160,48 @@ def _git_action(args: list[str]) -> Action | None:
   return None
 
 
-def _has_short_flag(option: str, flag: str, value_opts: set[str]) -> bool:
-  if option.startswith("--") or not option.startswith("-") or len(option) < 2:
-    return False
-  short_value_chars = {opt[1] for opt in value_opts if len(opt) == 2 and opt.startswith("-")}
-  for char in option[1:]:
-    if char == flag:
-      return True
-    if char in short_value_chars:
-      return False
-  return False
-
-
-def _takes_next_arg(option: str, value_opts: set[str]) -> bool:
-  if option in value_opts:
-    return True
-  if option.startswith("--") or not option.startswith("-") or len(option) <= 2:
-    return False
-  short_value_chars = {opt[1] for opt in value_opts if len(opt) == 2 and opt.startswith("-")}
-  for index, char in enumerate(option[1:], 1):
-    if char in short_value_chars:
-      return index == len(option) - 1
-  return False
-
-
-def _env_split_string(option: str, args: list[str], value_opts: set[str]) -> tuple[str, list[str]] | None:
-  if option == "--split-string":
-    return (args[1], args[2:]) if len(args) > 1 else ("", [])
-  if option.startswith("--split-string="):
-    return option.split("=", 1)[1], args[1:]
-  if option.startswith("--") or not option.startswith("-"):
-    return None
-  short_value_chars = {opt[1] for opt in value_opts if len(opt) == 2 and opt.startswith("-")}
-  for index, char in enumerate(option[1:], 1):
-    if char == "S":
-      if index == len(option) - 1:
-        return (args[1], args[2:]) if len(args) > 1 else ("", [])
-      return option[index + 1:], args[1:]
-    if char in short_value_chars:
-      return None
-  return None
+def _wrapper_option(option: str, value_options: set[str]) -> tuple[str, str | None]:
+  if option.startswith("--"):
+    flag, separator, value = option.partition("=")
+    return flag, value if separator else None
+  # Short options can share a dash, and the first that takes a value ends the group.
+  for index, char in enumerate(option[1:], 2):
+    if f"-{char}" in value_options:
+      return f"-{char}", option[index:] or None
+  return option, None
 
 
 def _command_parts(words: list[str]) -> tuple[str, list[str], bool]:
   wrapped_directory = False
-  env_splits = 0
   while words:
     executable, *args = words
     name = os.path.basename(executable)
     if name in _PREFIXES or _ASSIGNMENT.match(executable):
       words = args
     elif name in _WRAPPERS:
-      value_opts = _WRAPPER_VALUE_OPTIONS.get(name, set())
+      value_options = _WRAPPER_VALUE_OPTIONS.get(name, set())
       if name == "xargs":
         # xargs appends stdin items, so static args are not the full target list.
         wrapped_directory = True
-      chrt_pid = False
       while args and (args[0].startswith("-") or _ASSIGNMENT.match(args[0])):
-        if args[0] == "--":
-          args = args[1:]
+        option, *args = args
+        if option == "--":
           break
-        if name == "command" and (_short_option(args[:1], "v") or _short_option(args[:1], "V")):
+        if name == "command" and (_short_option([option], "v") or _short_option([option], "V")):
           return "", [], False
-        option = args[0]
-        if name == "env" and env_splits < 4 and (split := _env_split_string(option, args, value_opts)) is not None:
-          env_splits += 1
+        if not option.startswith("-"):
+          continue
+        flag, value = _wrapper_option(option, value_options)
+        if value is None and flag in value_options:
+          value, args = "".join(args[:1]), args[1:]
+        if flag == "--chdir" or (name, flag) in {("env", "-C"), ("sudo", "-D")}:
+          wrapped_directory = True
+        if name == "env" and flag in {"-S", "--split-string"}:
           try:
-            args = shlex.split(split[0]) + split[1]
+            args = shlex.split(value) + args
           except ValueError:
             return "", [], False
-          continue
-        if option.split("=", 1)[0] == "--chdir" or (
-          name == "env" and _has_short_flag(option, "C", value_opts)
-        ) or (
-          name == "sudo" and _has_short_flag(option, "D", value_opts)
-        ):
-          wrapped_directory = True
-        if name == "chrt" and (option in {"-p", "--pid"} or _short_option([option], "p")):
-          chrt_pid = True
-        args = args[2:] if _takes_next_arg(option, value_opts) else args[1:]
-      if name == "timeout" and args:
-        args = args[1:]
-      elif name == "chrt" and not chrt_pid and args and args[0].isdigit():
+      if name == "timeout" or (name == "chrt" and args and args[0].isdigit()):
         args = args[1:]
       words = args
     else:
@@ -444,14 +403,14 @@ def _scan_heredocs(command: str, position: int, heredocs: list[tuple[str, bool, 
       line = command[position:end]
       position = end + 1
       if (line.lstrip("\t") if strip_tabs else line) == delimiter:
-        if runs_shell and classify(command[start:line_start]):
-          return position, True
         break
       if not quoted and ("$(" in line or "`" in line):
         return position, True
     else:
-      if runs_shell and classify(command[start:]):
-        return position, True
+      # Bash runs a heredoc that never closes up to the end of the input.
+      line_start = len(command)
+    if runs_shell and classify(command[start:line_start]):
+      return position, True
   return position, False
 
 
