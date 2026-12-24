@@ -21,7 +21,7 @@ if (($# == 0)); then
   brave-origin.desktop) echo "brave-origin" ;;
   microsoft-edge.desktop) echo "edge" ;;
   firefox.desktop | userapp-Firefox-*.desktop) echo "firefox" ;;
-  zen.desktop | userapp-Zen*.desktop) echo "zen" ;;
+  zen.desktop | userapp-Zen-*.desktop | "userapp-Zen "*.desktop) echo "zen" ;;
   org.ladybird.Ladybird.desktop) echo "ladybird" ;;
   *) echo "$current_browser" ;;
   esac

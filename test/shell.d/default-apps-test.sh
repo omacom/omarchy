@@ -488,16 +488,12 @@ fi
 [[ $(omarchy-default-editor) == "$previous_editor" ]] || fail "failed installation preserves the default"
 pass "failed installation preserves the current default"
 
-# Firefox and Zen register a generated entry when made default from their own
-# settings.
-mkdir -p "$test_tmp/getter-bin"
-for entry in userapp-Firefox-4KXZ51.desktop:firefox userapp-Zen-81ROQ3.desktop:zen; do
-  printf '#!/bin/bash\necho %s\n' "${entry%%:*}" >"$test_tmp/getter-bin/omarchy-cmd-default-browser"
-  chmod +x "$test_tmp/getter-bin/omarchy-cmd-default-browser"
-  [[ $(PATH="$test_tmp/getter-bin:$PATH" omarchy-default-browser) == "${entry##*:}" ]] ||
-    fail "${entry%%:*} reads as ${entry##*:}"
+# Browsers can register generated desktop entries from their own settings.
+for entry in Firefox:firefox Zen:zen "Zen Browser:zen" Zenith:userapp-Zenith-81ROQ3.desktop; do
+  xdg-settings set default-web-browser "userapp-${entry%%:*}-81ROQ3.desktop"
+  [[ $(omarchy-default-browser) == "${entry##*:}" ]] || fail "${entry%%:*} reads as ${entry##*:}"
 done
-pass "a browser's own generated entry reads as that browser"
+pass "generated entries identify Firefox and Zen without matching unrelated names"
 
 # Fast-path default terminal query answers directly from xdg-terminals.list
 # without invoking xdg-terminal-exec, and falls back when a desktop-specific
