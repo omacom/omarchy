@@ -58,6 +58,10 @@
     "label": "Reboot into Tiny",
     "description": "Hyprland alone, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system tiny off"
   },
+  "system.reboot-macos": {
+    "label": "Reboot to macOS",
+    "description": "Restart into macOS for one boot"
+  },
   "system.shutdown": {
     "label": "Shutdown"
   },
