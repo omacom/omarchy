@@ -227,6 +227,7 @@ const SUPPORTED_AGENTS = [
   { id: 'agy', label: 'Antigravity', bin: 'agy' },
   { id: 'claude', label: 'Claude Code', bin: 'claude' },
   { id: 'codex', label: 'Codex', bin: 'codex' },
+  { id: 'hermes', label: 'Hermes', bin: 'hermes' },
   { id: 'opencode', label: 'OpenCode', bin: 'opencode' },
   { id: 'pi', label: 'Pi', bin: 'pi' },
 ];
@@ -260,6 +261,65 @@ function commandExists(bin) {
 
 function getPiAgentDir() {
   return process.env.PI_CODING_AGENT_DIR || path.join(HOME, '.pi', 'agent');
+}
+
+function getHermesHome() {
+  const raw = (process.env.HERMES_HOME || '').trim();
+  if (!raw) return path.join(HOME, '.hermes');
+  if (raw === '~') return HOME;
+  if (raw.startsWith('~/')) return path.join(HOME, raw.slice(2));
+  return raw;
+}
+
+function getHermesConfigPath() {
+  const hermesHome = getHermesHome();
+  try {
+    const profile = fs.readFileSync(path.join(hermesHome, 'active_profile'), 'utf8').trim().toLowerCase();
+    if (profile && profile !== 'default' && !/[/\\]/.test(profile) && profile !== '.' && profile !== '..') {
+      const profileDir = path.join(hermesHome, 'profiles', profile);
+      if (fs.existsSync(profileDir) && fs.statSync(profileDir).isDirectory()) {
+        return path.join(profileDir, 'config.yaml');
+      }
+    }
+  } catch {}
+  return path.join(hermesHome, 'config.yaml');
+}
+
+function readHermesDefaultModel() {
+  try {
+    const yaml = fs.readFileSync(getHermesConfigPath(), 'utf8');
+    const unquote = v => v.replace(/\s+#.*$/, '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+    let inModel = false;
+    let modelIndent = -1;
+    let fallback = '';
+    for (const raw of yaml.split('\n')) {
+      if (/^\s*(#|$)/.test(raw)) continue;
+      const indent = raw.match(/^\s*/)[0].length;
+      if (inModel) {
+        if (indent <= modelIndent) {
+          inModel = false;
+        } else {
+          const m = raw.match(/^\s*(default|model|name)\s*:\s*(.+)$/);
+          if (m) {
+            const val = unquote(m[2]);
+            if (m[1] === 'default' && MODEL_RE.test(val)) return val;
+            if (!fallback && MODEL_RE.test(val)) fallback = val;
+          }
+          continue;
+        }
+      }
+      const top = raw.match(/^model\s*:\s*(.*)$/);
+      if (top) {
+        const val = unquote(top[1]);
+        if (val && !val.startsWith('{') && MODEL_RE.test(val)) return val;
+        inModel = true;
+        modelIndent = indent;
+      }
+    }
+    return fallback;
+  } catch {
+    return '';
+  }
 }
 
 function hasPiConfigured() {
@@ -409,6 +469,11 @@ function fetchModelsForAgent(agent) {
       } catch {
         return [];
       }
+    }
+
+    if (agent === 'hermes') {
+      const model = readHermesDefaultModel();
+      return model ? [{ id: model, label: model }] : [];
     }
 
     if (agent === 'opencode') {
@@ -880,6 +945,14 @@ function buildAgentCommand(agent, prompt, sessionId, model) {
     args.push('--', prompt);
     return { cmd: 'codex', args, env, format: 'codex' };
   }
+  if (agent === 'hermes') {
+    delete env.HERMES_SESSION_SOURCE;
+    const args = ['chat', '--yolo', '--format', 'stream-json'];
+    if (safeModel) args.push('--model', safeModel);
+    if (sessionId) args.push('--resume', sessionId);
+    args.push(`--query=${prompt}`);
+    return { cmd: 'hermes', args, env, format: 'hermes' };
+  }
   if (agent === 'opencode') {
     const args = ['run', '--format', 'json'];
     if (safeModel) args.push('--model', safeModel);
@@ -1127,6 +1200,25 @@ function parseAgentLine(format, line, ctx) {
     return;
   }
 
+  if (format === 'hermes') {
+    if (obj.session_id) ctx.setSession(obj.session_id);
+    if (obj.type === 'text') {
+      if (typeof obj.text === 'string' && obj.text) ctx.emitDelta(obj.text);
+    } else if (obj.type === 'tool_use') {
+      ctx.activity(obj.tool_call_id || obj.name, formatToolStatus(obj.name, obj.input || {}));
+    } else if (obj.type === 'tool_result') {
+      ctx.activity(obj.tool_call_id || obj.name, '', {
+        state: obj.is_error ? 'error' : 'done',
+        durationMs: obj.duration_ms || 0,
+      });
+      ctx.startText();
+    } else if (obj.type === 'result') {
+      ctx.finishActivities();
+      if (obj.text && !ctx.sawDelta) ctx.emitDelta(String(obj.text));
+    }
+    return;
+  }
+
   if (format === 'opencode') {
     if (obj.sessionID || obj.session_id || obj.session) ctx.setSession(obj.sessionID || obj.session_id || obj.session);
     const part = obj.part;
@@ -1213,7 +1305,7 @@ function startVibeTurn(targetKey, promptText, isNewGame, requestedAgent, request
           : 'Failed to configure local model. Check that a local or network model is available in the Agents panel.',
       };
     }
-    return { error: `Agent "${agent}" does not support streaming mode yet. Pick Antigravity, Claude Code, Codex, OpenCode, or Pi.` };
+    return { error: `Agent "${agent}" does not support streaming mode yet. Pick Antigravity, Claude Code, Codex, Hermes, OpenCode, or Pi.` };
   }
 
   const startedAt = Date.now();
