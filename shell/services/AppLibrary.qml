@@ -75,18 +75,8 @@ Item {
   }
 
   function isHiddenEntry(entry) {
-    function isFiltered(id) {
-      return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
-    }
-
     var id = String((entry && entry.id) || "")
-    if (isFiltered(id)) return true
-
-    // Hermes registers its own launcher. Keep it when the packaged launcher
-    // is missing or hidden from the Apps grid.
-    if (id !== "hermes") return false
-    var packaged = DesktopEntries.byId("hermes-desktop")
-    return !!packaged && !packaged.noDisplay && !isFiltered(packaged.id)
+    return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
   }
 
   function sortedEntries(query) {
