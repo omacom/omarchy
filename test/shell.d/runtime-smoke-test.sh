@@ -759,9 +759,17 @@ jq -e 'all(.[]; .id != "omarchy.audio")' <<<"$geometry" >/dev/null || {
 pass "bar remove reloads shell config and updates bar layout"
 
 # The menu's hardware rows show for the panels this names.
-openable() { [[ " $(scratch_ipc shell listOpenablePanels) " == *" $1 "* ]]; }
+openable() {
+  local panels
+  panels=$(scratch_ipc shell listOpenablePanels) && [[ " $panels " == *" $1 "* ]]
+}
+# A call that fails says nothing about the panel, so it does not count as gone.
+not_openable() {
+  local panels
+  panels=$(scratch_ipc shell listOpenablePanels) && [[ -n $panels && " $panels " != *" $1 "* ]]
+}
 openable omarchy.monitor || fail_with_log "shell lists a panel on the bar as openable"
-! openable omarchy.audio || fail_with_log "shell does not list a panel taken off the bar as openable"
+not_openable omarchy.audio || fail_with_log "shell does not list a panel taken off the bar as openable"
 pass "shell lists the panels on the bar as openable"
 
 # 'bar put' is what migrations use to place a newly shipped widget, so it has
@@ -852,10 +860,11 @@ cp "$config" "$SCRATCH_DIR/objects.json"
 jq '.bar.layout.right = ["omarchy.audio", {"id": "omarchy.monitor"}]' "$config" >"$SCRATCH_DIR/plain.json"
 cp "$SCRATCH_DIR/plain.json" "$config"
 for _ in {1..80}; do
-  openable omarchy.audio && openable omarchy.monitor && ! openable omarchy.network && break
+  openable omarchy.audio && openable omarchy.monitor && not_openable omarchy.network && break
   sleep 0.1
 done
-openable omarchy.audio && openable omarchy.monitor || fail_with_log "shell lists panels whose widgets are plain ids as openable"
+openable omarchy.audio && openable omarchy.monitor && not_openable omarchy.network ||
+  fail_with_log "shell lists panels whose widgets are plain ids as openable"
 pass "shell lists panels whose widgets are plain ids as openable"
 cp "$SCRATCH_DIR/objects.json" "$config"
 for _ in {1..80}; do
