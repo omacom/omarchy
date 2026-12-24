@@ -1044,18 +1044,19 @@ const wrap = (s) => Object.assign(new String(s), { arg: function (v) { return wr
   assertEqual(facts({ name: 'Custom' }, null)[0], 'Personnalisé', 'the row shows the stored custom name translated, the way the builder\'s label does')
   assertEqual(facts({ name: 'Mon escouade' }, null)[0], 'Mon escouade', 'a name the user supplied stays as it is')
   assertEqual(facts({ name: 'Lead + 1 worker' }, null)[0], 'Lead + 1 worker', 'a preset\'s name stays as it is')
-  assertEqual(facts(null, { members: [{ need_gib: 4 }] })[2], '1 model', 'a lead-only fleet says one model, not one models')
-  assertEqual(facts(null, { members: [{ need_gib: 4 }, { need_gib: 4 }] })[2], '2 models', 'two models say models')
+  assertEqual(facts(null, { members: [{ need_gib: 4 }] })[2], catalog['localModels.fleetMembers'].one.replace('%1', '1'), 'a lead-only fleet says one model, not one models')
+  assertEqual(facts(null, { members: [{ need_gib: 4 }, { need_gib: 4 }] })[2], catalog['localModels.fleetMembers'].other.replace('%1', '2'), 'two models say models')
 }
 
 // A copy's number follows the language's digits, not the raw id's.
 {
+  // The fixture language writes digits as Arabic-Indic ones.
+  const digit = (n) => String(n).replace(/\d/g, (c) => String.fromCharCode(0x0660 + Number(c)))
   const named = (id) => new Function('Commons', 'fleetModel',
     fn('fleetMemberName') + '\nreturn fleetMemberName')(
-    { I18n: { t: (key) => wrap(catalog[key]),
-      formatNumber: (v) => String(v).replace(/\d/g, (c) => String.fromCharCode(0x0660 + Number(c))) } },
+    { I18n: { t: (key) => wrap(catalog[key]), formatNumber: digit } },
     () => ({ name: 'Gemma' }))(id)
-  assertEqual(String(named('gemma-copy-2')), 'Gemma #\u0662', 'a copy\'s number is written with the language\'s digits')
+  assertEqual(String(named('gemma-copy-2')), String(wrap(catalog['localModels.copyName']).arg('Gemma').arg(digit(2))), 'a copy\'s number is written with the language\'s digits')
 }
 
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
