@@ -85,7 +85,8 @@ The one exception is installing an app Omarchy curates (what the _Install_ menu
 offers by name and needs only packages for): use `omarchy-pkg-add-curated`,
 from a terminal or not. Its polkit action is what lets the machine's own
 session install without a password while SSH still asks, which `sudo` can't
-tell apart.
+tell apart. _Install > Package_ and _Install > AUR_ install anything, so they
+ask for the password, in the dialog, through `omarchy-sudo-prompt`.
 
 When you run `pkexec` yourself, give the password dialog a reason. Without one, the dialog shows who is asking (when it can tell) and the command, shortened once the command gets long. That tells the person what will run, but not why. Set the reason directly before `pkexec`, in the same shell command, using one array for both:
 

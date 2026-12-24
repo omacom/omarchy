@@ -27,12 +27,12 @@ cat >"$tmp/bin/fake-pacman" <<'SH'
 printf '\e[0;1mSamlet hentningsstørrelse:\e[0m  340,00 MiB\r\n'
 printf 'Samlet installeret størrelse:  900,00 MiB\r\n'
 printf ' blender-5.1-1   170.0 MiB  9.10 MiB/s 00:09 [####----] 100%%\r'
-printf '\e[1F Total (1/2)     170.0 MiB  9.10 MiB/s 00:09 [####\e[1;33mC\e[m---]  50%%\r'
+printf '\e[1F Total ( 1/12)    170.0 MiB  9.10 MiB/s 00:09 [####\e[1;33mC\e[m---]  50%%\r'
 sleep 0.6
 for pass in nøgler integritet indlæser konflikter plads; do
-  printf '(0/2) %s  [----]   0%%\r(2/2) %s  [####] 100%%\r\n' "$pass" "$pass"
+  printf '( 0/12) %s  [----]   0%%\r(12/12) %s  [####] 100%%\r\n' "$pass" "$pass"
 done
-printf '(1/2) installerer blender [----]   0%%\r(1/2) installerer blender [####] 100%%\r\n'
+printf '( 6/12) installerer blender [----]   0%%\r( 6/12) installerer blender [####] 100%%\r\n'
 sleep 0.6
 # Blender, and a dependency with an app of its own.
 for package in blender:943718400:blender:Blender lib-tool:104857600:tool:Tool; do
@@ -83,8 +83,8 @@ kill "$(<"$TEST_LOG.pid")"
 pass "an install ends with its command and shows its note"
 
 : >"$TEST_LOG"
-"$ROOT/bin/omarchy-install-progress" --foreground One bash -c 'sleep 1; echo one >>"$TEST_LOG.order"' &
-sleep 0.4
+"$ROOT/bin/omarchy-install-progress" --foreground One bash -c 'touch "$TEST_LOG.running"; until grep -q install.waiting "$TEST_LOG"; do sleep 0.05; done; echo one >>"$TEST_LOG.order"' &
+until [[ -e $TEST_LOG.running ]]; do sleep 0.05; done
 "$ROOT/bin/omarchy-install-progress" --foreground Two bash -c 'echo two >>"$TEST_LOG.order"'
 wait
 [[ $(<"$TEST_LOG.order") == $'one\ntwo' ]] || fail "installs queue" "$(<"$TEST_LOG.order")"

@@ -331,7 +331,7 @@ if grep -nE 'chmod a\+rwx\b|chmod a\+rw\b|chmod a\+w\b|chmod o\+w|chmod ugo\+w|c
 fi
 pass "browser policy setup is not world-writable"
 
-grep -F '/opt/zen-browser/distribution' "$ROOT/install/helpers/browser-policy.sh" >/dev/null ||
+grep -F '/opt/zen-browser-bin/distribution' "$ROOT/install/helpers/browser-policy.sh" >/dev/null ||
   fail "the shared helper names the Zen distribution directory"
 pass "the shared helper names the Zen distribution directory"
 

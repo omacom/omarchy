@@ -52,9 +52,17 @@ link_widevine_cdm() {
   fi
 }
 
-# Policies already there may be an administrator's, so they are kept.
+# The browser's package and an administrator may have policies there already.
+# Omarchy's go in beside them, and theirs win.
 setup_firefox_policies() {
-  browser_policy_firefox_policy_file_ok "$1/policies.json" || browser_policy_setup_firefox_distribution "$1"
+  local file=$1/policies.json
+  local merged
+
+  if ! browser_policy_firefox_policy_file_ok "$file"; then
+    browser_policy_setup_firefox_distribution "$1"
+  elif merged=$(jq -s '.[0] * .[1]' "$OMARCHY_PATH/default/firefox/policies.json" "$file"); then
+    as_root install -m 644 -o root -g root -T /dev/stdin "$file" <<<"$merged"
+  fi
 }
 
 # Chrome and Chromium each read external extensions from their own directory.
@@ -124,7 +132,7 @@ brave | brave-origin)
   link_widevine_cdm "$1-bin"
   ;;
 firefox) setup_firefox_policies /usr/lib/firefox/distribution ;;
-zen) setup_firefox_policies /opt/zen-browser/distribution ;;
+zen) setup_firefox_policies /opt/zen-browser-bin/distribution ;;
 1password) add_1password_extension ;;
 nordvpn)
   systemctl enable --now nordvpnd

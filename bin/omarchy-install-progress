@@ -46,9 +46,9 @@ SIZE = r"([\d.,]+)\s+([KMGT]?i?B)"
 #   Total (2/5)         251.6 KiB  2.67 MiB/s 00:00 [-------] 100%
 #   (1/2) installing jq                             [-------] 100%
 DOWNLOAD_RE = re.compile(rf"\s{SIZE}\s+[\d.,]+\s+[KMGT]?i?B/s\s.*?(\d+)%\s*$")
-STEP_RE = re.compile(r"^\((\d+)/(\d+)\)\s.*\]\s+(\d+)%\s*$")
+STEP_RE = re.compile(r"^\(\s*(\d+)/(\d+)\)\s.*\]\s+(\d+)%\s*$")
 TOTAL_RE = re.compile(rf":\s+{SIZE}\s*$")
-OVERALL_RE = re.compile(r"\(\d+/\d+\)")
+OVERALL_RE = re.compile(r"\(\s*\d+/\d+\)")
 REDRAW_RE = re.compile(r"\]\s+(\d+)%\s*$")
 UNITS = {"B": 1, "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3, "TiB": 1024**4}
 

@@ -6,7 +6,7 @@
 if omarchy-pkg-missing "$@"; then
   # With no terminal to ask in, polkit asks instead.
   elevate=()
-  [[ -t 0 ]] || elevate=(--sudo pkexec)
+  [[ -t 0 ]] || elevate=(--sudo pkexec --sudoflags "")
 
   yay "${elevate[@]}" -S --noconfirm --needed -- "$@" || exit 1
 

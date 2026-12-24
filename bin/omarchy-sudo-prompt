@@ -4,9 +4,9 @@
 # omarchy:args=<command> [args...]
 # omarchy:hidden=true
 
-# Over SSH there is no dialog, and pkexec's own terminal prompt fails even with
+# Over SSH and in Omarchy Tiny there is no dialog, and pkexec's own terminal prompt fails even with
 # the right password (https://github.com/polkit-org/polkit/issues/686).
-if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+if [[ -n ${WAYLAND_DISPLAY:-} && ! -e ${XDG_RUNTIME_DIR:-}/omarchy-tiny ]]; then
   exec pkexec "$@"
 else
   exec sudo "$@"

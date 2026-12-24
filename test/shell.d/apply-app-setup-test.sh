@@ -28,3 +28,16 @@ while read -r name; do
 done < <(grep -hoP '^\s*omarchy-apply-app-setup \K[a-z0-9-]+' "$ROOT"/bin/omarchy-install-*
   sed -n 's/^options=(\(.*\))/\1/p' "$ROOT/bin/omarchy-install-docker-dbs" | tr -d '"' | tr ' A-Z' '\na-z')
 pass "every installer names a known setup"
+
+# An administrator's Firefox policies survive a setup nobody typed a password for.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+printf '{"policies":{"BlockAboutConfig":true,"DontCheckDefaultBrowser":false}}\n' >"$tmp/policies.json"
+unshare -r bash -c '
+  source "$1/install/helpers/browser-policy.sh"
+  source <(sed -n "/^setup_firefox_policies()/,/^}/p" "$1/bin/omarchy-apply-app-setup")
+  OMARCHY_PATH=$1 setup_firefox_policies "$2"
+' _ "$ROOT" "$tmp"
+[[ $(jq -c '.policies | [.BlockAboutConfig, .DontCheckDefaultBrowser, .DisableAppUpdate]' "$tmp/policies.json") == "[true,false,true]" ]] ||
+  fail "Omarchy's Firefox policies go in beside an administrator's" "$(cat "$tmp/policies.json")"
+pass "Omarchy's Firefox policies go in beside an administrator's"
