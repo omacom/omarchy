@@ -294,15 +294,15 @@ Item {
     idleBlankTimer.restart()
   }
 
-  function runWake(delayMs) {
-    resumeWakeTimer.stop()
+  function runWake(delayMs, afterSleep) {
     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
       fingerprintSleptWhilePaused = true
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
-    if (!wakeProcess.running) wakeProcess.running = true
+    var wake = afterSleep ? resumeWakeProcess : wakeProcess
+    if (!wake.running) wake.running = true
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
     nudgeFingerprint()
@@ -856,22 +856,12 @@ Item {
       if (slept && root.lockRequested && root.fingerprintPaused) {
         stop()
         root.fingerprintSleptWhilePaused = true
-        // Defer the wake slightly so VT switch and DRM session activation finish
-        // after user space thaws; firing too early can be rejected as Session inactive
-        // and leave Hyprland reporting dpmsStatus=true while the panel stays dark.
-        resumeWakeTimer.restart()
+        // A panel blanked before the sleep stays dark through the resume, and
+        // opening the lid is no input that would light it.
+        root.runWake(idleBlankTimer.resumeMs, true)
       } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
         stop()
       }
-    }
-  }
-
-  Timer {
-    id: resumeWakeTimer
-    interval: 1500
-    repeat: false
-    onTriggered: {
-      if (root.lockRequested) root.runWake(idleBlankTimer.resumeMs)
     }
   }
 
@@ -955,6 +945,12 @@ Item {
   Process {
     id: wakeProcess
     command: ["bash", "-c", "omarchy-system-wake"]
+  }
+
+  // Separate from wakeProcess so a plain wake still running cannot swallow it.
+  Process {
+    id: resumeWakeProcess
+    command: ["bash", "-c", "omarchy-system-wake --force"]
   }
 
   Process {
