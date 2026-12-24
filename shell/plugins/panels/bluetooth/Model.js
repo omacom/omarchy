@@ -160,10 +160,17 @@ function discoveryRows(devices, expanded, selectedKey) {
   return rows
 }
 
-// Rows keep their place while the pointer is on them; new ones go to the end.
-function heldOrder(shownKeys, keys) {
-  return shownKeys.filter(function (key) { return keys.includes(key) })
-    .concat(keys.filter(function (key) { return !shownKeys.includes(key) }))
+// Rows keep their place while the pointer is on them. New ones go to the end,
+// except for the members of a group that was just opened.
+function heldOrder(shownKeys, rows) {
+  var keys = rows.map(function (row) { return rowKey(row.dev) })
+  var held = shownKeys.filter(function (key) { return keys.includes(key) })
+  rows.forEach(function (row, index) {
+    if (held.includes(keys[index])) return
+    var at = row.dev.showAddress ? held.indexOf(keys[index - 1]) + 1 : held.length
+    held.splice(at, 0, keys[index])
+  })
+  return held
 }
 
 function rowKey(row) {

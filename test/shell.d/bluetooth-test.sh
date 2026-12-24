@@ -73,9 +73,14 @@ assertDeepEqual(arrayLikeLists.connected.map(bluetooth.deviceLabel), ['Earbuds']
 assertDeepEqual(arrayLikeLists.known.map(bluetooth.deviceLabel), ['Trackpad'], 'bluetooth groups known devices from array-like values')
 assertDeepEqual(arrayLikeLists.discovered.map(bluetooth.deviceLabel), ['Gamepad'], 'bluetooth groups discovered devices from array-like values')
 
-assertDeepEqual(bluetooth.heldOrder(['m', 'p', 's'], ['a', 'm', 'p', 's']), ['m', 'p', 's', 'a'], 'bluetooth adds a device found under the pointer at the end')
-assertDeepEqual(bluetooth.heldOrder(['m', 'p', 's'], ['p', 'm', 's']), ['m', 'p', 's'], 'bluetooth keeps rows in place when a label changes their sorting')
-assertDeepEqual(bluetooth.heldOrder(['m', 'p', 's'], ['m', 's']), ['m', 's'], 'bluetooth drops a device that is gone')
+const held = (shown, devices, expanded = {}) =>
+  bluetooth.heldOrder(shown, bluetooth.discoveryRows(devices, expanded, '').map(dev => ({ dev })))
+const nearby = [{ name: 'Gamepad', address: 'g1' }, { name: 'Gamepad', address: 'g2' }, { name: 'Keyboard', address: 'k' }]
+const shown = ['group:Gamepad', 'k']
+assertDeepEqual(held(shown, [{ name: 'Anker', address: 'a' }].concat(nearby)), ['group:Gamepad', 'k', 'a'], 'bluetooth adds a device found under the pointer at the end')
+assertDeepEqual(held(['k', 'group:Gamepad'], nearby), ['k', 'group:Gamepad'], 'bluetooth keeps rows in place when their sorting changes')
+assertDeepEqual(held(shown, nearby.slice(0, 2)), ['group:Gamepad'], 'bluetooth drops a device that is gone')
+assertDeepEqual(held(shown, nearby, { 'group:Gamepad': true }), ['group:Gamepad', 'g1', 'g2', 'k'], 'bluetooth opens a group in place')
 
 assertDeepEqual(
   bluetooth.deviceRow({ name: 'Deadbeef', address: '1', connected: false }),

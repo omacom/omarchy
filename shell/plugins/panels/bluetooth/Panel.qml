@@ -817,7 +817,7 @@ Panel {
           function refreshRows() {
             var rowsByKey = root.scrollRowsByKey
             var keys = Array.from(rowsByKey.keys())
-            if (listHover.hovered) keys = Model.heldOrder(root.shownKeys, keys)
+            if (listHover.hovered) keys = Model.heldOrder(root.shownKeys, root.scrollRows)
             for (var i = scrollModel.count - 1; i >= 0; i--) {
               if (!rowsByKey.has(scrollModel.get(i).deviceKey)) scrollModel.remove(i)
             }
