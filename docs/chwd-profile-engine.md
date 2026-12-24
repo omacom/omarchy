@@ -25,7 +25,7 @@ This is GPL-3.0-only code and profile data, not clean-room MIT code. See [`../NO
 
 All `chwd` profiles are in the profile database (`profiles/pci` and `profiles/usb`) and available through the CLI. CachyOS-only package/boot assumptions are adapted to Arch/Omarchy equivalents and documented in the profile headers, `NOTICE.md`, and `DESIGN-PORT.md`:
 
-- `cachyos-drm-awaiter` is omitted; `nouveau-fw` maps to Arch's `linux-firmware-nvidia`; `libva-intel-driver-irql` maps to libva's `libva-intel-driver`; CachyOS/SteamOS-only handheld and chatbox packages are omitted with explicit notes.
+- `cachyos-drm-awaiter` is omitted; `nouveau-fw` maps to Arch's `linux-firmware-nvidia`; `nvidia-580xx-settings` maps to Arch's `nvidia-settings`; `libva-intel-driver-irql` maps to libva's `libva-intel-driver`; CachyOS/SteamOS-only handheld and chatbox packages are omitted with explicit notes.
 - `linux-cachyos*` kernel module conditionals map to Omarchy/Arch kernels (`linux-omarchy` → `linux-omarchy-nvidia-open`/`linux-omarchy-nvidia-580xx`, `linux` → `nvidia-open`, `linux-lts` → `nvidia-open-lts`, other kernels → DKMS fallback).
 - `lspci` probes use cached-sysfs helpers `omarchy-hw-pci`, `omarchy-hw-pci-id`, and `omarchy-hw-pci-name`; never PCI config space.
 - `/var/lib/chwd/ids` in `>...` device ID paths is remapped to the ported IDs directory; hook ID checks use `$OMARCHY_PROFILE_IDS_DIR` and `grep -qw`.

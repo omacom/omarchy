@@ -34,7 +34,6 @@ linux-omarchy-nvidia-580xx
 linux-omarchy-nvidia-open
 mesa
 nvidia-580xx-dkms
-nvidia-580xx-settings
 nvidia-580xx-utils
 nvidia-container-toolkit
 nvidia-open

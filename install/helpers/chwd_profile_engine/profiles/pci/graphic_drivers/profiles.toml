@@ -15,6 +15,7 @@
 # Omarchy adaptations (each is also recorded in NOTICE.md and DESIGN-PORT.md):
 # - cachyos-drm-awaiter (CachyOS-only, no Arch package) is omitted everywhere.
 # - nouveau-fw (CachyOS-only) is mapped to Arch's linux-firmware-nvidia.
+# - nvidia-580xx-settings (CachyOS-only) is mapped to Arch's nvidia-settings.
 # - The linux-cachyos* kernel module conditional logic is mapped to Omarchy /
 #   Arch kernels: linux-omarchy -> linux-omarchy-nvidia-open or
 #   linux-omarchy-nvidia-580xx, linux -> nvidia-open, linux-lts ->
@@ -113,7 +114,7 @@ class_ids = "0300 0302 0380"
 vendor_ids = "10de"
 priority = 12
 driver_conflict_group = "nvidia"
-packages = 'nvidia-580xx-utils nvidia-580xx-settings opencl-nvidia-580xx lib32-opencl-nvidia-580xx lib32-nvidia-580xx-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader'
+packages = 'nvidia-580xx-utils nvidia-settings opencl-nvidia-580xx lib32-opencl-nvidia-580xx lib32-nvidia-580xx-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader'
 device_ids = '>/var/lib/chwd/ids/nvidia-580.ids'
 conditional_packages = """
     modules=""
@@ -150,7 +151,7 @@ pre_remove = """
 [nvidia-dkms-580xx.prime]
 desc = 'Closed source NVIDIA drivers for Linux laptops (580xx)'
 priority = 13
-packages = 'nvidia-580xx-utils nvidia-580xx-settings opencl-nvidia-580xx lib32-opencl-nvidia-580xx lib32-nvidia-580xx-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader nvidia-prime switcheroo-control'
+packages = 'nvidia-580xx-utils nvidia-settings opencl-nvidia-580xx lib32-opencl-nvidia-580xx lib32-nvidia-580xx-utils libva-nvidia-driver vulkan-icd-loader lib32-vulkan-icd-loader nvidia-prime switcheroo-control'
 chassis_types = "8 9 10 11 31"
 post_install = """
     if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then

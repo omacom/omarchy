@@ -52,6 +52,7 @@ Every deviation from `chwd` source is explicit here and in the profile headers (
 | --- | --- | --- |
 | `cachyos-drm-awaiter` in every graphic_drivers profile | omitted | CachyOS-only package with no Arch/Omarchy repository equivalent (all affected profiles: nvidia-open-dkms, 580xx, nouveau, intel, amd, qemu). |
 | `libva-intel-driver-irql` conditional | `libva-intel-driver` | Arch's `libva-intel-driver` is the equivalent; the CachyOS `-irql` variant is not in Arch/Omarchy repositories. |
+| `nvidia-580xx-settings` in 580xx profiles | `nvidia-settings` | Arch/Omarchy provide only the generic settings utility; the CachyOS version-matched package does not exist in Arch or the Omarchy repository. |
 | `nouveau-fw` in `nouveau` packages | `linux-firmware-nvidia` | Arch's NVIDIA/Nouveau firmware package; the nouveau conditional emits only `vulkan-nouveau` because `linux-firmware-nvidia` is already in the base package list. |
 | `chatbox` in `nvidia-ai-sdk` | omitted | CachyOS-only AI client with no Arch/Omarchy package equivalent. |
 | `steamos-manager`, `steamos-powerbuttond`, `jupiter-fan-control`, `steamdeck-dsp`, `galileo-mura`, `cachyos-handheld` in handhelds | omitted | CachyOS/SteamOS-only packages with no Arch/Omarchy equivalents. `handheld` keeps `inputplumber`; `handheld.steam-deck` inherits `inputplumber`; `fwupd` stays as the Lenovo conditional. Hooks remain but guard service units and `/usr/share/cachyos-handheld` resource symlinks on their presence. |
