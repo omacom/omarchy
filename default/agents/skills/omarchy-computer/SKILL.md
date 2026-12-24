@@ -90,9 +90,11 @@ On your desktop, `type` and `key` go to its focused window, and `--window` focus
 
 Use `omarchy agent computer sequence '[["press","Search"],["type","Juniper"],["key","Return"]]' --window <query>` when you already know several actions in one window. It stops on the first error and reports how many steps finished. It reports changed controls after the last step. If the next action depends on what a dialog says, wait for that dialog before giving its command.
 
-## Many commands
+## Many commands, or a whole task
 
 A program that sends many commands keeps one process open with `omarchy agent computer serve` (add `--foreground` if the person asked you to work on their screen). It prints a `ready` line, then answers each line such as `{"id":1,"verb":"press","args":["12","--window","0x5581"]}` with one line of JSON: `ok` and the usual `text` and `result`, or `ok: false` with `error`, `code` and `details`. `opened` lists windows that appeared since the last answer. Close its input to end it. An agent that runs shell commands one at a time has no use for it.
+
+`omarchy agent computer do "Set the port to 8080" --window Settings` hands a small task in one window to the local model that is running, or to the one at `--url` and `--model`. The window's text goes to that model, so give an address off this machine only when the person is fine with that. It exits 0 when the model says it is done, and otherwise prints why it stopped. Check the result yourself, as after any action. Work a task yourself unless the person asked for this.
 
 ## Rules
 

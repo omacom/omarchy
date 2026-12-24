@@ -71,7 +71,7 @@ def _key_combos(combos: list) -> list:
 
 # Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
 IN_FOREGROUND = ("windows", "watch", "screenshot", "controls", "press", "read", "click", "click-at", "move", "scroll",
-                 "drag", "type", "key", "sequence", "launch", "serve")
+                 "drag", "type", "key", "sequence", "launch", "serve", "do")
 
 
 def _sequence(text: str):
@@ -112,6 +112,12 @@ def _parser(verb: str, step: bool = False) -> Parser:
     pass
   elif verb == "serve":
     pass
+  elif verb == "do":
+    p.add_argument("goal", help="what to get done, in a sentence")
+    p.add_argument("--window", help=window_help)
+    p.add_argument("--url", help="an OpenAI-compatible address ending in /v1 (default: the running local model)")
+    p.add_argument("--model", help="the model to ask for there")
+    p.add_argument("--max-steps", type=_bounded(1, 200), default=40, help="stop after this many actions (default 40)")
   elif verb == "watch":
     p.add_argument("--window", help="follow this window until it leaves the watched desktop or closes")
   elif verb == "screenshot":
@@ -203,6 +209,9 @@ def run(verb: str, argv: list):
     from . import serve
     serve.run(a.foreground)
     return {}, a.json
+  if verb == "do":
+    from . import pilot
+    return pilot.run(a), a.json
   from . import desktop
   a.host_bus = desktop.HOST_BUS or os.environ.get("DBUS_SESSION_BUS_ADDRESS")
   if getattr(a, "own", False) and a.foreground:
@@ -497,7 +506,9 @@ def main(argv: list) -> int:
     result, as_json = run(verb, rest)
     if verb in ("watch", "serve"):
       return 0
-    if as_json:
+    if verb == "do" and not as_json:
+      print(result["answer"])
+    elif as_json:
       result.pop("boxes", None)
       indent = 2 if sys.stdout.isatty() else None
       print(json.dumps(result, ensure_ascii=False, indent=indent, separators=None if indent else (",", ":")))
@@ -523,4 +534,4 @@ def main(argv: list) -> int:
   except Exception as e:  # still a reason on stderr and status 1, never a traceback
     print(f"omarchy agent computer {verb} failed: {type(e).__name__}: {e}", file=sys.stderr)
     return 1
-  return 0
+  return 1 if verb == "do" and not result["done"] else 0

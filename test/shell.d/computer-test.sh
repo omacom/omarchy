@@ -612,6 +612,78 @@ hypr.windows = real_windows
 own.unlink()
 a11y._atspi, a11y.Target, hypr.find = real_atspi, real_target, real_find
 
+# What a small model gets wrong is caught before anything is pressed.
+from omarchy_computer import pilot
+class FakeRunner:
+  foreground = True
+  def __init__(self): self.sent, self.new, self.says = [], [], []
+  def opened(self): return []
+  def run(self, verb, args):
+    self.sent.append([verb, *args])
+    return {"ok": True, "text": "", "result": {"window": {"title": "T"}, "controls": [], "pressed": {"role": "button", "name": "x"}, "changes": {
+      "window": {"address": "0xf", "class": "app", "title": "T"}, "new": self.new, "gone": [], "same": 5, "says": self.says}}}
+class Replies:
+  cut, first_ms = False, 0
+  def __init__(self, *replies): self.replies = list(replies)
+  def stream(self, messages): yield self.replies.pop(0)
+def fly(*replies, new=(), says=()):
+  flight = pilot.Pilot(FakeRunner(), Replies(*replies), "goal")
+  flight.runner.new, flight.runner.says = list(new), list(says)
+  flight.window = flight.home = "0xf"
+  flight.messages = [{"role": "user", "content": "goal"}]
+  return flight, flight.run()
+capture.controls_file("0xf").write_text(_json.dumps({"elements": [
+  {"n": 1, "role": "button", "name": "Save", "trail": [], "states": []},
+  {"n": 2, "role": "button", "name": "Quit", "trail": [], "states": []},
+  {"n": 3, "role": "check box", "name": "Wi-Fi", "trail": [], "states": ["checked"]},
+  {"n": 4, "role": "button", "name": "Remove", "trail": ["list item:Alice"], "states": []},
+  {"n": 5, "role": "button", "name": "Remove", "trail": ["list item:Bob"], "states": []},
+  {"n": 6, "role": "toggle button", "name": "Mute", "trail": ["list item:Music"], "states": []},
+  {"n": 7, "role": "toggle button", "name": "Mute", "trail": ["list item:Game"], "states": []}]}))
+for wrong, why in (('press 2 "Save"', '"Save" is 1'), ('press 3 "Wi-Fi"', "write check 3"), ('press 4 "Remove"', "with its row"),
+                   ('press 5 "Remove" in "Alice"', "not in"), ("press 1 Save", "in quotes"), ('fill 1 "Save" = "half', "closing quote"),
+                   ("key --foreground", "such as key Tab"), ('press 9 "Save"', "no control 9")):
+  flight, result = fly(wrong, "done: ok")
+  assert not flight.runner.sent and why in flight.messages[-1]["content"], (wrong, flight.messages)
+flight, result = fly('check 3 "Wi-Fi" on\ndone: on')
+assert not flight.runner.sent and result["done"], "a check box that is on already is left alone"
+flight, result = fly('press 5 "Remove" in "Bob"\npress 5 "Remove" in "Bob"', "done: ok")
+assert len(flight.runner.sent) == 1 and "already done" in flight.messages[-1]["content"], flight.messages
+# The row may come last, and a toggle is not pressed back by a model that has lost track.
+flight, result = fly('check 7 "Mute" on in "Game"', "done: ok")
+assert [sent[:2] for sent in flight.runner.sent] == [["press", "7"]], flight.messages
+flight, result = fly('press 6 "Mute" in "Music"', 'press 6 "Mute" in "Music"', "done: ok",
+                     new=[{"n": 6, "role": "toggle button", "name": "Mute", "states": ["pressed"]}])
+assert len(flight.runner.sent) == 1 and "undo" in flight.messages[-1]["content"], flight.messages
+# Done waits until the model has seen what the app now says, which may not be what it meant to do.
+flight, result = fly('press 1 "Save"\ndone: 3', "done: 4", says=["Quantity 4"])
+assert result["answer"] == "4" and "Quantity 4" in flight.messages[-1]["content"], (result, flight.messages)
+# A question asked before anything was tried is turned back once, and stands when it is asked again.
+flight, result = fly("ask: look in Advanced?", 'press 1 "Save"', "done: ok")
+assert result["done"] and len(flight.runner.sent) == 1, result
+flight, result = fly("ask: which one?", "ask: which one?")
+assert not result["done"] and result["answer"] == "which one?", result
+# Reading over and over is cut short.
+flight, result = fly(*["read"] * 6, "done: ok")
+assert not result["done"] and len(flight.steps) == 6, result
+# A shortcut could do anything, so the person is asked, while a key that moves about is just sent.
+flight, result = fly("key Tab\nkey ctrl+s", "done: ok")
+assert ["--confirm" in sent for sent in flight.runner.sent] == [False, True], flight.runner.sent
+# A no to an approval ends the task: the model is not asked for another way.
+with patch.object(FakeRunner, "run", side_effect=[
+  {"ok": False, "error": "needs your confirmation", "details": {"confirmation_required": True}},
+  {"ok": False, "error": "The person did not confirm the action or cancelled it", "details": {}}]):
+  flight, result = fly('press 1 "Save"', "done: ok")
+  assert not result["done"] and len(flight.model.replies) == 1, result
+# What a window shows leaves this machine only over https.
+for url in ("http://example.com/v1", "ftp://127.0.0.1/v1"):
+  try:
+    pilot.Model(url, "m")
+    raise AssertionError(f"{url} should be refused")
+  except Usage:
+    pass
+capture.controls_file("0xf").unlink()
+
 # A second layout adds only what the first lacks, on its own group.
 ru_us = xkb.compile_names({"layout": "ru,us"})
 ru_sym, ru_char = xkb.table(ru_us)
