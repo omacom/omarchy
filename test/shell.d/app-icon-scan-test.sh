@@ -35,6 +35,8 @@ const files = [
   ...['Active', 'Parent', 'Adwaita', 'hicolor'].map(theme => [system, `icons/${theme}/apps/themed.svg`]),
   ...['Parent', 'Adwaita', 'hicolor'].map(theme => [system, `icons/${theme}/apps/inherited.svg`]),
   [local, 'icons/theme/apps/themed.svg'],
+  [system, 'icons/Adwaita/apps/pixmap.png'],
+  [pixmaps, 'pixmap.png'],
   [system, 'icons/Parent/devices/linked.svg'],
   [home, '.local/share/icons/hicolor/scalable/apps/own.svg'],
   [system, 'icons/Active/apps/own.svg'],
@@ -47,7 +49,7 @@ for (const [base, relative] of files) {
 }
 
 fs.symlinkSync('../Parent/devices', path.join(system, 'icons/Active/devices'))
-fs.writeFileSync(path.join(system, 'icons/Active/index.theme'), '[Icon Theme]\nInherits=Parent,hicolor\n')
+fs.writeFileSync(path.join(system, 'icons/Active/index.theme'), '[Icon Theme]\nInherits=Parent,Adwaita,\n')
 
 // Redirect the fixed pixmaps path into the fixture; traverse real icon trees.
 const stubDir = path.join(scratch, 'bin')
@@ -79,7 +81,7 @@ const result = spawnSync('bash', ['-c', command], {
 })
 assertEqual(result.status, 0, 'icon scan completes')
 const lines = result.stdout.trim().split('\n')
-const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'pngonly', 'name with spaces', 'themed', 'inherited', 'own', 'linked', 'application-x-executable', 'fallback']
+const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'pngonly', 'name with spaces', 'themed', 'inherited', 'own', 'linked', 'pixmap', 'application-x-executable', 'fallback']
 assertEqual(lines.length, expectedUnique.length, 'scan emits one winning entry per app/device icon and application-x-executable while excluding action and other mimetype icons')
 const firstPng = lines.findIndex(value => value.endsWith('.png'))
 assert(lines.slice(0, firstPng).every(value => value.endsWith('.svg')), 'SVG icons are emitted before PNG icons')
@@ -95,6 +97,7 @@ assertDeepEqual(lines.filter(value => path.basename(value) === 'steam_icon_1.png
 assert(lines.includes(path.join(system, 'icons/Active/apps/themed.svg')), 'scan prefers the active icon theme')
 assert(lines.includes(path.join(home, '.local/share/icons/hicolor/scalable/apps/own.svg')), 'scan keeps the user\'s own icons first')
 assert(lines.includes(path.join(system, 'icons/Active/devices/linked.svg')), 'scan follows the links inside a theme')
+assert(lines.includes(path.join(system, 'icons/Adwaita/apps/pixmap.png')), 'scan ranks pixmaps below the themes')
 assert(lines.includes(path.join(system, 'icons/Parent/apps/inherited.svg')), 'scan falls back to the theme the active one inherits')
 assert(lines.includes(path.join(system, 'icons/theme/apps/name with spaces.png')), 'scan preserves spaces in filenames')
 assert(lines.includes(path.join(pixmaps, 'fallback.png')), 'scan includes pixmaps fallback')
