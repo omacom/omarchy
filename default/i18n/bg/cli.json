@@ -23,6 +23,7 @@
   "agents.homeFailed": "Не можа да се подготви домашна директория за новия профил.",
   "agents.installCliFailed": "Инсталирането на %1 CLI не завърши.",
   "agents.installingCli": "Инсталиране на %1 CLI…",
+  "agents.installingDesktop": "Инсталиране на настолното приложение…",
   "agents.instructionsBackedUp": "Старите ви инструкции за агенти са запазени като резервни копия",
   "agents.keyRefused": "%1 не прие този ключ.",
   "agents.keyUnchecked": "Не можа да се достигне %1 за проверка на ключа. Опитайте отново след малко.",

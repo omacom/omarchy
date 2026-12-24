@@ -23,6 +23,7 @@
   "agents.homeFailed": "Kon geen thuismap instellen voor het nieuwe account.",
   "agents.installCliFailed": "De installatie van de %1 CLI is niet voltooid.",
   "agents.installingCli": "%1 CLI installeren…",
+  "agents.installingDesktop": "Desktop-app installeren…",
   "agents.instructionsBackedUp": "Je oude agentinstructies bewaard als back-ups",
   "agents.keyRefused": "%1 accepteerde die sleutel niet.",
   "agents.keyUnchecked": "Kon %1 niet bereiken om die sleutel te controleren. Probeer het zo opnieuw.",

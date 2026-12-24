@@ -24,6 +24,7 @@
   "agents.homeFailed": "Nije moguće postaviti početni direktorij za novi račun.",
   "agents.installCliFailed": "Instaliranje %1 CLI nije završilo.",
   "agents.installingCli": "Instaliranje %1 CLI…",
+  "agents.installingDesktop": "Instaliranje aplikacije za radnu površinu…",
   "agents.instructionsBackedUp": "Stare upute za agenta spremljene su kao sigurnosne kopije",
   "agents.keyRefused": "%1 nije prihvatio taj ključ.",
   "agents.keyUnchecked": "Nije moguće doseći %1 za provjeru tog ključa. Pokušaj ponovno za koji trenutak.",

@@ -22,6 +22,7 @@
   "agents.homeFailed": "새 계정의 홈을 설정할 수 없습니다.",
   "agents.installCliFailed": "%1 CLI 설치가 완료되지 않았습니다.",
   "agents.installingCli": "%1 CLI 설치 중…",
+  "agents.installingDesktop": "데스크톱 앱 설치 중…",
   "agents.instructionsBackedUp": "기존 에이전트 지침을 백업으로 보관했습니다",
   "agents.keyRefused": "%1이(가) 해당 키를 거부했습니다.",
   "agents.keyUnchecked": "%1에 연결하여 키를 확인할 수 없습니다. 잠시 후 다시 시도하세요.",

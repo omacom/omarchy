@@ -22,6 +22,7 @@
   "agents.homeFailed": "无法为新账户设置主目录。",
   "agents.installCliFailed": "%1 CLI 安装未完成。",
   "agents.installingCli": "正在安装 %1 CLI…",
+  "agents.installingDesktop": "正在安装桌面应用…",
   "agents.instructionsBackedUp": "已将旧智能体指令保存为备份",
   "agents.keyRefused": "%1 未接受该密钥。",
   "agents.keyUnchecked": "无法连接 %1 以验证该密钥。请稍后重试。",

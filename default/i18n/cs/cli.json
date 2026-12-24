@@ -24,6 +24,7 @@
   "agents.homeFailed": "Nepodařilo se připravit domovský adresář pro nový účet.",
   "agents.installCliFailed": "Instalace %1 CLI se nedokončila.",
   "agents.installingCli": "Instalace %1 CLI…",
+  "agents.installingDesktop": "Instalace desktopové aplikace…",
   "agents.instructionsBackedUp": "Staré pokyny pro agenta jsme ponechali jako zálohy",
   "agents.keyRefused": "%1 tento klíč nepřijal.",
   "agents.keyUnchecked": "Nepodařilo se spojit s %1 a klíč ověřit. Zkuste to za chvíli znovu.",

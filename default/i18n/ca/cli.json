@@ -24,6 +24,7 @@
   "agents.homeFailed": "No s'ha pogut preparar la carpeta personal per al compte nou.",
   "agents.installCliFailed": "La instal·lació de la CLI de %1 no ha acabat.",
   "agents.installingCli": "S'està instal·lant la CLI de %1…",
+  "agents.installingDesktop": "S'està instal·lant l'aplicació d'escriptori…",
   "agents.instructionsBackedUp": "S'han desat les teves instruccions antigues de l'agent com a còpies de seguretat",
   "agents.keyRefused": "%1 no ha acceptat aquesta clau.",
   "agents.keyUnchecked": "No s'ha pogut contactar amb %1 per comprovar aquesta clau. Torna-ho a provar d'aquí a una estona.",
