@@ -223,7 +223,9 @@ run_qml_fixture() {
     quickshell -p "$config_dir" --no-color >"$QML_FIXTURE_LOG" 2>&1 &
   QML_FIXTURE_PID=$!
 
-  for _ in {1..150}; do
+  # A fixture may wait on its own files in ten-second steps, so the budget here
+  # has to outlast the worst of them plus the shell's start-up.
+  for _ in {1..300}; do
     [[ -s $result ]] && break
     if ! kill -0 "$QML_FIXTURE_PID" 2>/dev/null; then
       sed -n '1,220p' "$QML_FIXTURE_LOG" >&2
