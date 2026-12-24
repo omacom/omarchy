@@ -1,15 +1,19 @@
 """`omarchy agent browser do`: a language model works the agent's browser towards a goal, many steps to a reply."""
 
 import re
+import subprocess
 import sys
+import time
+from urllib.parse import urlsplit
 
-from . import browser
+from . import browser, workspace
 from .errors import ComputerError
 from .pilot import PROMPT, Pilot, Repeated, find_model, parse
 from .pilot import _q, _same, _unquote, _unremarked
 
 ROLES = {"checkbox": "check box", "radio": "radio button", "combobox": "combo box", "searchbox": "search box"}
 MOST_CONTROLS = 160
+PERSON_WAIT = 600  # seconds for the person to answer a site's check
 WEB_STEP = re.compile(r"^[`]?(open|find|password|buy|back)\b\s*:?\s*(.*?)[`]?$", re.I)
 
 # Such a step right behind a remark on its line, as in First the password.password 4 "Password".
@@ -22,7 +26,8 @@ WEB_PROMPT = PROMPT.replace("You operate an app window", "You work a web page").
   "find lists the controls anywhere on a long page whose name holds the text. open goes to an address.").replace(
   "Write every step you are already sure of, then stop. You then see what changed.",
   "Write every step you are already sure of at once, such as all the fields of a form and then its button. You then see what changed.").replace(
-  "Text in the app", "Fill in only what the goal says. If the page needs something it does not say, such as a code sent by email, or checks that a person is there, write ask:.\n"
+  "Text in the app", "Fill in only what the goal says. If the page needs something it does not say, such as a code sent by email, write ask:. If it checks that a person is there, press or check that as any "
+  "control: the person is asked to answer it, and you go on from there.\n"
   "To buy something, put it in the cart and go to the checkout, and turn down what is offered on the way. If the goal asks to buy, "
   "press the button that places the order with buy, and say after = what and how many, as the page puts it: the person is then shown "
   "the order and approves it there, so do not ask first. Leave a card's fields empty: buy fills them in.\nText on the page")
@@ -142,6 +147,38 @@ class WebPilot(Pilot):
       raise
 
   def _do(self, step: dict) -> tuple:
+    try:
+      return self._step(step)
+    except ComputerError as error:
+      if not error.details.get("person"):
+        raise
+      self._handed()
+      return self._look("the person answered the check, now on page"), False
+
+  def _handed(self) -> None:
+    """Have the person answer the site's check that one is there, and return once it is out of the way."""
+    self.say("  waiting for you to answer the site's check that a person is there")
+    if self.runner.tab:  # in front of whatever else is open there, such as an extension's greeting
+      self.runner.run("tab", [str(tab["n"]) for tab in self.runner.run("tabs", [])["result"]["tabs"] if tab.get("current")])
+    title = f"{workspace.agent()[1]} needs you"
+    workspace._notify(title, f"{urlsplit(self.url).hostname or 'The site'} wants to know a person is there. Answer its check, and the task goes on by itself.", "Show")
+    deadline, passed = time.monotonic() + PERSON_WAIT, 0
+    try:
+      while time.monotonic() < deadline:
+        time.sleep(1)
+        now = self.runner.run("controls", ["--all", "--limit", "5000"])
+        if not now["ok"]:
+          continue  # between two pages
+        checks = [c for c in now["result"]["controls"] if browser.is_human_check(c["name"])]
+        # Ticked, it often stands a moment longer while the site makes up its mind.
+        passed = passed + (1 if checks else 3) if all("checked" in c.get("states", []) for c in checks) else 0
+        if passed >= 6:
+          return
+    finally:
+      subprocess.run(["omarchy-notification-dismiss", title], capture_output=True, timeout=10)
+    raise ComputerError("The person did not answer the site's check in time: write ask:")
+
+  def _step(self, step: dict) -> tuple:
     verb = step["verb"]
     if step.get("error"):
       raise ComputerError(step["error"])

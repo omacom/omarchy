@@ -632,11 +632,15 @@ def _same_order(before: tuple, now: tuple) -> bool:
 HUMAN = re.compile(r"\b(?:i ?a?m|you(?: a)?re|verify you are) (?:a )?human\b|\bnot a robot\b|\bcaptcha\b", re.I)
 
 
+def is_human_check(name: str) -> bool:
+  return bool(HUMAN.search(name.replace("'", "").replace("\u2019", "")))
+
+
 def _click(tab: Tab, n: int, confirmation=None, ready=None, about: str | None = None) -> dict:
   if about:
     return _buy(tab, n, confirmation, ready, about)
   aim, what, label = _ready(tab, n)
-  if HUMAN.search(what["name"].replace("'", "").replace("\u2019", "")):
+  if is_human_check(what["name"]):
     raise ComputerError(f"{label} is the site's check that a person is there, which only the person can answer: ask them to", person=True)
   confirmation = confirmation or Confirmation()
   if confirmation.requested:

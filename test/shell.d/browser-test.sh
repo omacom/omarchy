@@ -1199,6 +1199,28 @@ with answer() as approve:
   assert "Placed" in step('buy "Place your order" = "2 packs of batteries"')[0]
 approve.assert_called_once()
 
+# A site's check that a person is there is put to them, and do goes on once they answered it. It never answers for them.
+CHECK = """<title>Check</title><label><input type=checkbox onchange="setTimeout(() => { document.title = 'Shop'; document.body.innerHTML = '<button>Batteries</button>' }, 300)"> I am human</label>"""
+def person_ticks(*_):
+  ticking = browser.Tab(browser.Connection(start=False))
+  assert not ticking.js("document.querySelector('input').checked"), "the check was answered for the person"
+  ticking.js("document.querySelector('input').click()")
+  ticking.conn.sock.close()
+for ticks in (True, False):
+  html(CHECK)
+  pilot = webpilot.WebPilot(None, "Find batteries")
+  pilot.begin()
+  with patch.object(webpilot.workspace, "_notify", side_effect=person_ticks if ticks else None) as told_person, \
+       patch.object(webpilot, "PERSON_WAIT", 20 if ticks else 1), patch.object(webpilot.subprocess, "run") as dismissed:
+    try:
+      said, more = step('check "I am human" on')
+      assert ticks and '"Batteries"' in said and not more, said
+    except ComputerError as error:
+      assert not ticks and "did not answer" in str(error), error
+  told_person.assert_called_once()
+  dismissed.assert_called_once()
+assert "checked" not in run("controls")["controls"][0].get("states", [])
+
 shot = run("screenshot")
 assert shot["width"] > 0 and os.path.exists(shot["path"])
 # A page can neither use the person's clipboard nor ask for a file but through a file field.
