@@ -201,15 +201,16 @@ function ensureEditableCopy(slug) {
 function readPrefs() {
   try {
     const data = JSON.parse(fs.readFileSync(PREFS_FILE, 'utf8'));
-    return { musicMuted: Boolean(data?.musicMuted) };
+    return { musicMuted: Boolean(data?.musicMuted), launcherTheme: String(data?.launcherTheme ?? '') };
   } catch {
-    return { musicMuted: false };
+    return { musicMuted: false, launcherTheme: '' };
   }
 }
 
 function writePrefs(patch) {
   const next = { ...readPrefs() };
   if (typeof patch?.musicMuted === 'boolean') next.musicMuted = patch.musicMuted;
+  if (/^[a-z]{1,32}$/.test(patch?.launcherTheme ?? '')) next.launcherTheme = patch.launcherTheme;
   try {
     fs.mkdirSync(path.dirname(PREFS_FILE), { recursive: true });
     fs.writeFileSync(PREFS_FILE, JSON.stringify(next) + '\n', { mode: 0o600 });
