@@ -402,6 +402,19 @@ cmp -s "$linked_home/dotfiles/shell.json" "$TMPDIR/linked-before" || fail "faile
 [[ -z $(find "$linked_home/dotfiles" -name 'shell.json.*' -print -quit) ]] || fail "failed bar update removes its staging file"
 pass "a failed shell config update keeps the linked config and cleans up"
 
+if (( EUID != 0 )); then
+  chmod 500 "$linked_home/dotfiles"
+  status=0
+  HOME="$linked_home" OMARCHY_PATH="$ROOT" omarchy-bar position top || status=$?
+  chmod 700 "$linked_home/dotfiles"
+  (( status == 0 )) || fail "bar update falls back to a local copy"
+  local_config="$linked_home/.config/omarchy/shell.json"
+  [[ ! -L $local_config && $(stat -c %a "$local_config") == "600" ]] || fail "a new local shell config stays private"
+  jq -e '.bar.position == "top"' "$local_config" >/dev/null || fail "the local copy contains the bar edit"
+  cmp -s "$linked_config" "$TMPDIR/linked-before" || fail "the managed config stays unchanged"
+  pass "a bar edit beside a read-only dotfiles directory creates a private local config"
+fi
+
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar transparent true
 jq -e '
   .bar.background == "none" and
