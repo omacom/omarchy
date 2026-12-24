@@ -1,31 +1,30 @@
 # Žaidimai
 
-Omarchy skirta ne tik _pRoDUkTyVuMui_, bet ir pramogoms, o kas gali būti smagiau už žaidimus? Dėka neįtikėtino Valve darbo kuriant [Proton suderinamumo sluoksnį](https://en.wikipedia.org/wiki/Proton_(software)), leidžiantį Windows žaidimams veikti Linux sistemoje, dabar čia galima žaisti dešimtis tūkstančių šiuolaikinių žaidimų. O, ir ar žinojote, kad [Steam Deck](https://store.steampowered.com/steamdeck/) iš tikrųjų veikia su Arch!
+Omarchy nėra skirta tik _pRoDUcTiVItY_, ji skirta ir pramogoms, o kas gali būti smagiau už žaidimus? Dėl neįtikėtino Valve darbo kuriant [Proton suderinamumo sluoksnį](https://en.wikipedia.org/wiki/Proton_(software)), kuris leidžia Windows žaidimams veikti Linux sistemoje, dabar čia galima žaisti dešimtis tūkstančių šiuolaikinių žaidimų. O, ir ar žinojote, kad [Steam Deck](https://store.steampowered.com/steamdeck/) iš tikrųjų veikia su Arch!
 
-Visos žaidimų diegimo programos yra Omarchy meniu skiltyje _Install > Gaming_ (`Super + Space`), o _Remove > Gaming_ bet kurią iš jų pašalina. Įdiegę kiekvieną paleisite ten įvesdami jos pavadinimą, kaip ir bet kurią kitą programą.
+Kiekviena žaidimų diegimo programa yra Omarchy meniu skiltyje _Install > Gaming_ (`Super + Space`), o skiltis _Remove > Gaming_ bet kurią iš jų pašalina. Įdiegę kiekvieną paleisite įvedę jos pavadinimą ten pat, kaip ir bet kurią kitą programą.
 
-| Diegimo programa | Kam skirta | Įrenginiai |
+| Diegimo programa | Kam ji skirta | Įrenginiai |
 | --- | --- | --- |
-| [Steam](#steam) | Jūsų Steam biblioteka, Windows žaidimai veikia per Proton | Visi |
-| [Epic Games](#epic-games) | Epic Games Launcher, įskaitant Fortnite | Tik x86 |
-| [Battle.net](#battlenet) | Diablo, Starcraft, World of Warcraft | Tik x86 |
-| [Lutris](#lutris-windows-games) | Windows žaidimai iš tokių parduotuvių kaip EA ir Ubisoft Connect | Tik x86 |
-| [Heroic Launcher](#heroic-launcher) | GOG, Amazon Prime Gaming ir jūsų Epic biblioteka | Tik x86 |
+| [Steam](#steam) | Jūsų Steam biblioteka, o Windows žaidimai veikia per Proton | Visi |
+| [Epic Games](#epic-games) | Epic Games Launcher, įskaitant Fortnite | tik x86 |
+| [Battle.net](#battlenet) | Diablo, Starcraft, World of Warcraft | tik x86 |
+| [Lutris](#lutris-windows-games) | Windows žaidimai iš tokių parduotuvių kaip EA ir Ubisoft Connect | tik x86 |
+| [Heroic Launcher](#heroic-launcher) | GOG, Amazon Prime Gaming ir jūsų Epic biblioteka | tik x86 |
 | [RetroArch](#retroarch) | Klasikinių sistemų emuliacija | Visi |
-| [Minecraft](#minecraft) | Minecraft | Tik x86 |
-| [Xbox Cloud Gaming](#xbox-cloud-gaming) | Debesies transliacija iš Microsoft | Visi |
-| [NVIDIA GeForce NOW](#nvidia-geforce-now) | Debesies transliacija iš NVIDIA | Tik x86 |
-| [Moonlight](#moonlight-game-streaming-from-a-pc) | Transliacija iš jūsų pačių žaidimų kompiuterio | Visi |
-| [Gaming Tools](#gaming-tools) | MangoHud, Gamescope ir GameMode | Visi |
-| [Xbox Controllers](#xbox-controllers) | Pataisymas belaidžiams valdikliams, kurie nenori susiporuoti | Visi |
+| [Minecraft](#minecraft) | Minecraft | tik x86 |
+| [Xbox Cloud Gaming](#xbox-cloud-gaming) | Debesijos srautinė transliacija iš Microsoft | Visi |
+| [NVIDIA GeForce NOW](#nvidia-geforce-now) | Debesijos srautinė transliacija iš NVIDIA | tik x86 |
+| [Moonlight](#moonlight-game-streaming-from-a-pc) | Transliacija iš jūsų pačių žaidimų PC | Visi |
+| [Xbox valdikliai](#xbox-controllers) | Belaidžių valdiklių, kurie nesiporuoja, pataisa | Visi |
 
-Kol žaidimas yra aktyvus, pelės žymeklis pasitraukia iš kelio: po poros sekundžių nejudėjimo jis pasislepia ir vėl atsiranda pajudinus pelę. Patogu, kai žaidžiate su valdikliu.
+Kol žaidimas yra aktyvus, pelės žymeklis pasitraukia iš kelio: po poros sekundžių nejudėjimo jis pasislepia ir vėl atsiranda, kai pajudinate pelę. Praverčia, kai žaidžiate su valdikliu.
 
 ## Steam
 
 Įdiekite [Steam](https://store.steampowered.com/) per _Install > Gaming > Steam_.
 
-Atminkite, kad Steam paleidimas gali užtrukti 10-20 sekundžių ir ji nerodys jokio vaizdinio ženklio, kad kraunasi.
+Atminkite, kad Steam paleidimas gali užtrukti 10-20 sekundžių ir ji neduos jokio vaizdinio signalo, kad kraunasi.
 
 ![Steam parduotuvė, veikianti Omarchy](images/gaming-steam.webp)
 
@@ -35,17 +34,17 @@ Atminkite, kad Steam paleidimas gali užtrukti 10-20 sekundžių ir ji nerodys j
 
 ### Fortnite
 
-Fortnite veikia Omarchy sistemoje Epic Linux beta versijoje, Intel ir AMD kompiuteriuose su sukonfigūruotu Secure Boot:
+Fortnite veikia Omarchy sistemoje per Epic Linux beta versiją, Intel ir AMD kompiuteriuose, kuriuose sukonfigūruotas Secure Boot:
 
 1. Sukonfigūruokite [Secure Boot](49-security.md#secure-boot).
 2. Įdiekite Epic Games Launcher, prisijunkite ir įdiekite Fortnite.
 3. Paleiskite Fortnite ir vykdykite visus Easy Anti-Cheat nurodymus.
 
-Turnyrai Linux beta versijoje dar nepasiekiami. Žr. [Epic Linux beta DUK](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta).
+Linux beta versijoje turnyrai kol kas neprieinami. Žr. [Epic Linux beta versijos DUK](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta).
 
 ## Battle.net
 
-Įdiekite [Battle.net](https://eu.shop.battle.net/en-us) per _Install > Gaming > Battle.net_. Taip gausite tokius žaidimus kaip Diablo, Starcraft ir World of Warcraft kaip atskirą diegimą, veikiantį su GE-Proton (bendruomenės sukurta Proton versija), todėl Steam, Lutris ar Heroic nereikia.
+Įdiekite [Battle.net](https://eu.shop.battle.net/en-us) per _Install > Gaming > Battle.net_. Taip gausite tokius žaidimus kaip Diablo, Starcraft ir World of Warcraft kaip atskirą diegimą, veikiantį per GE-Proton (bendruomenės kurtą Proton versiją), todėl nereikia nei Steam, nei Lutris, nei Heroic.
 
 ![StarCraft, veikiantis per Battle.net](images/gaming-starcraft.webp)
 
@@ -53,27 +52,27 @@ Turnyrai Linux beta versijoje dar nepasiekiami. Žr. [Epic Linux beta DUK](https
 
 Įdiekite [Lutris](https://lutris.net/) per _Install > Gaming > Lutris_. Lutris – tai būdas žaisti Windows žaidimus iš tokių parduotuvių kaip EA ir Ubisoft Connect, kurios čia neturi savo diegimo programos.
 
-Diegimas šiek tiek gremėzdiškas ir kartais atrodo, kad nieko nevyksta. Tiesiog būkite kantrūs, viskas veikia fone.
+Diegimas kiek gremėzdiškas ir kartais atrodo, kad nieko nevyksta. Tiesiog būkite kantrūs – programa veikia fone.
 
 ## Heroic Launcher
 
-Įdiekite [Heroic Launcher](https://heroicgameslauncher.com/) per _Install > Gaming > Heroic Launcher_. Heroic – tai atvirojo kodo paleidimo programa žaidimams iš GOG ir Amazon Prime Gaming, ji taip pat gali paleisti jūsų Epic Games biblioteką.
+Įdiekite [Heroic Launcher](https://heroicgameslauncher.com/) per _Install > Gaming > Heroic Launcher_. Heroic – tai atvirojo kodo paleidimo programa, skirta žaidimams iš GOG ir Amazon Prime Gaming, ir ji taip pat gali paleisti jūsų Epic Games biblioteką.
 
 Kaip ir Lutris, diegiant žaidimus ji gali atrodyti lėta ir gremėzdiška. Duokite jai laiko.
 
 ## RetroArch
 
-Įdiekite [RetroArch](https://www.retroarch.com/) per _Install > Gaming > RetroArch_. Ji pateikiama su visu libretro branduolių rinkiniu (pačiais emuliatoriais), todėl aprėpiamos visos klasikinės sistemos.
+Įdiekite [RetroArch](https://www.retroarch.com/) per _Install > Gaming > RetroArch_. Ji tiekiama su visu libretro branduolių rinkiniu (pačiais emulatoriais), todėl aprėpiamos visos klasikinės sistemos.
 
-RetroArch iš anksto visiškai sukonfigūruota su gražiu CRT Royale šeideriu, kad retro vaizdas būtų tobulas. Jos meniu – tai pikselių meno saulėlydis virš neoninio tinklelio, nupieštas jūsų dabartinės temos spalvomis, o šalia kiekvieno žaidimo, nuskenavus ROM failus, rodoma dėžutės iliustracija. Pakeiskite temą ir kitą kartą paleidus RetroArch meniu prisitaikys.
+RetroArch yra visiškai iš anksto sukonfigūruota su gražiu CRT Royale šešėliu, kad retro vaizdas būtų tobulas. Jos meniu – pikselių meno saulėlydis virš neoninio tinklelio, nupieštas jūsų dabartinės temos spalvomis, o nuskenavę savo ROM šalia kiekvieno žaidimo matysite jo viršelio iliustraciją. Pakeiskite temą ir kitą kartą paleidus RetroArch meniu pasikeis kartu.
 
-Norėdami pradėti:
+Kaip pradėti:
 
-1. Įkelkite BIOS failus į `~/Games/bios`, o ROM failus – į `~/Games/roms`.
-2. Paleiskite RetroArch paspaudę `Super + Space` ir įvedę `retro`.
-3. Nuskenuokite `~/Games/roms` katalogą ir būsite pasiruošę žaisti.
+1. Įkelkite savo BIOS failus į `~/Games/bios`, o ROM – į `~/Games/roms`.
+2. Paleiskite RetroArch paspausdami `Super + Space` ir įvesdami `retro`.
+3. Nuskenuokite `~/Games/roms` katalogą ir galite žaisti.
 
-Mėgstamam žaidimui taip pat galite suteikti atskirą įrašą Omarchy meniu per _Install > Gaming > RetroArch Game Launcher_ – tai leidžia pasirinkti branduolį ir ROM failą bei pereiti tiesiai į žaidimą iš `Super + Space`.
+Mėgstamiausiam žaidimui Omarchy meniu galite suteikti ir atskirą įrašą per _Install > Gaming > RetroArch Game Launcher_ – taip pasirinksite branduolį bei ROM ir į žaidimą galėsite šokti tiesiai iš `Super + Space`.
 
 ![Arkadinis žaidimas, veikiantis RetroArch su CRT filtru](images/gaming-retroarch.webp)
 
@@ -81,59 +80,47 @@ Mėgstamam žaidimui taip pat galite suteikti atskirą įrašą Omarchy meniu pe
 
 Įdiekite Minecraft per _Install > Gaming > Minecraft_.
 
-Kaip ir Steam atveju, prisijungus ar paleidus gali tekti kurį laiką palaukti, kol pasirodys kitas ekranas, ir laukdami negausite jokio atgalinio ryšio.
+Kaip ir Steam, prisijungus ar paleidus gali praeiti šiek tiek laiko, kol pasirodys kitas ekranas, ir laukdami negausite jokio signalo.
 
 ![Minecraft paleidimo programa](images/gaming-minecraft.webp)
 
 ## Xbox Cloud Gaming
 
-Įdiekite Xbox Cloud Gaming žiniatinklio programą per _Install > Gaming > Xbox Cloud Gaming_. Tai „tik“ paslaugos žiniatinklio programa, bet ji greitai paleidžiama ir puikiai veikia 1080p raiška.
+Įdiekite Xbox Cloud Gaming žiniatinklio programėlę per _Install > Gaming > Xbox Cloud Gaming_. Tai „tik“ paslaugos žiniatinklio programėlė, bet ji greitai paleidžiama ir puikiai veikia 1080p raiška.
 
-Ten, kur paslauga pasiekiama, Fortnite su Microsoft paskyra transliuojamas nemokamai, o Game Pass planai su žaidimu debesyje atveria likusį katalogą.
+Ten, kur paslauga prieinama, Fortnite su Microsoft paskyra transliuojamas nemokamai, o Game Pass planai su žaidimu debesyje atveria likusį katalogą.
 
 ![Xbox Cloud Gaming biblioteka](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce NOW
 
-Įdiekite debesies žaidimų paslaugą [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) per _Install > Gaming > NVIDIA GeForce NOW_. Tai dar vienas puikus būdas žaisti žaidimus, kurie nėra natyviai pasiekiami Linux sistemoje.
+Įdiekite debesijos žaidimų paslaugą [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) per _Install > Gaming > NVIDIA GeForce NOW_. Dar vienas puikus būdas žaisti žaidimus, kurie nėra natyviai prieinami Linux sistemoje.
 
 ![NVIDIA GeForce NOW žaidimų biblioteka](images/gaming-geforce-now.webp)
 
-## Moonlight (žaidimų transliacija iš kompiuterio)
+## Moonlight (žaidimų transliacija iš PC)
 
-Įdiekite [Moonlight klientą](https://github.com/moonlight-stream/moonlight-qt) per _Install > Gaming > Moonlight_ ir galėsite transliuoti žaidimus iš Windows kompiuterio, kuriame veikia [Sunshine](https://app.lizardbyte.dev/Sunshine/).
+Įdiekite [Moonlight klientą](https://github.com/moonlight-stream/moonlight-qt) per _Install > Gaming > Moonlight_ ir galėsite transliuoti žaidimus iš Windows PC, kuriame veikia [Sunshine](https://app.lizardbyte.dev/Sunshine/).
 
-Jei abu įrenginiai prijungti laidu, transliacija jaučiasi kaip vietinė. Nustatykite natyviąją raišką, 120Hz ir maksimalų bitų srautą ir galėsite iš savo Omarchy darbalaukio žaisti tik Windows skirtus žaidimus, tokius kaip Valorant ar Call of Duty.
+Jei abu įrenginiai prijungti laidu, transliacija jaučiasi kaip vietinė. Nustatykite natyvią raišką, 120Hz ir maksimalų bitų srautą, ir iš savo Omarchy darbalaukio galėsite žaisti tik Windows skirtus žaidimus, tokius kaip Valorant ar Call of Duty.
 
-Omarchy įrenginį taip pat galite paversti pagrindiniu kompiuteriu paleidę `omarchy install service sunshine` – tai įdiegs Sunshine ir atvers Moonlight transliacijos prievadus jūsų LAN ir Tailscale tinklams.
-
-## Gaming Tools
-
-Įdiekite MangoHud, Gamescope ir GameMode vienu kartu per _Install > Gaming > Gaming Tools_. Juos naudosite žaidimo paleidimo parinktyse Steam ar kitoje paleidimo programoje:
-
-| Paleidimo parinktis | Ką ji daro |
-| --- | --- |
-| `MANGOHUD=1 %command%` | Rodo perdangą su FPS ir kadrų trukmėmis |
-| `gamemoderun %command%` | Suteikia žaidimui CPU prioritetą |
-| `gamescope -f -- %command%` | Paleidžia žaidimą visame ekrane atskirame mažame komponuotojuje, izoliuotame nuo darbalaukio |
-
-Įdiegę atsijunkite ir vėl prisijunkite, kad GameMode galėtų pritaikyti prioriteto padidinimus.
+Omarchy įrenginį taip pat galite paversti pagrindiniu transliacijos įrenginiu paleisdami `omarchy install service sunshine` – tai įdiegs Sunshine ir atvers Moonlight transliacijos prievadus jūsų LAN ir Tailscale tinklams.
 
 ## Nešiojamieji kompiuteriai su dviem GPU
 
-Kai kurie žaidimų nešiojamieji kompiuteriai, pavyzdžiui, ASUS ROG Zephyrus G14, turi ir energiją taupantį integruotą GPU, ir atskirą, skirtą žaidimams. Tokiuose kompiuteriuose Omarchy meniu yra jungiklis skiltyje _Trigger > Hardware_ (`Super + Ctrl + H`):
+Kai kurie žaidimų nešiojamieji kompiuteriai, tokie kaip ASUS ROG Zephyrus G14, turi ir taupų integruotą GPU, ir atskirą GPU žaidimams. Tokiuose įrenginiuose Omarchy meniu yra jungiklis skiltyje _Trigger > Hardware_ (`Super + Ctrl + H`):
 
-- _Switch to iGPU_ naudoja tik integruotą GPU, o atskirą laiko išjungtą. Tai variantas akumuliatoriaus veikimo trukmei.
-- _Switch to dGPU_ grąžina į hibridinį režimą, kuriame atskiras GPU pasiekiamas žaidimams.
+- _Switch to iGPU_ naudoja tik integruotą GPU, o atskirą GPU laiko išjungtą. Tai variantas baterijos veikimo trukmei.
+- _Switch to dGPU_ grįžta į hibridinį režimą, kai atskiras GPU prieinamas žaidimams.
 
-Rodomas tik tas, kuriame šiuo metu nesate. Jį pasirinkus jūsų paprašoma patvirtinti, tada kompiuteris paleidžiamas iš naujo, nes pakeitimas įsigalioja tik paleidus iš naujo. Pirmą kartą taip pat įdiegiamas `supergfxctl` įrankis, kuris atlieka perjungimą.
+Rodomas tik tas variantas, kuriame šiuo metu nesate. Jį pasirinkus jūsų paprašys patvirtinti ir įrenginys persikraus, nes pakeitimas įsigalioja tik paleidus iš naujo. Pirmą kartą taip pat įdiegiamas perjungimą atliekantis `supergfxctl` įrankis.
 
-Iš terminalo tą patį daro `omarchy device gpu hybrid`. Įrenginyje su vienu GPU šio įrašo meniu apskritai nėra.
+Terminale tą patį padaro `omarchy device gpu hybrid`. Įrenginyje su vienu GPU šio įrašo meniu apskritai nėra.
 
-## Xbox Controllers
+## Xbox valdikliai
 
-Xbox valdikliai tiesiog veikia. Prijunkite vieną USB laidu arba susiporuokite per Bluetooth (`Super + Ctrl + B`).
+Xbox valdikliai tiesiog veikia. Prijunkite vieną USB kabeliu arba suporuokite per Bluetooth (`Super + Ctrl + B`).
 
-Jei belaidis valdiklis po suporavimo vis mirksi, paleiskite _Install > Gaming > Xbox Controllers_, jei jis ten yra, tada pamirškite valdiklį ir suporuokite jį iš naujo. Kitus Bluetooth įrenginius taip pat gali tekti suporuoti iš naujo.
+Jei belaidis valdiklis po suporavimo vis mirksi, jei yra, paleiskite _Install > Gaming > Xbox Controllers_, tada pamirškite valdiklį ir suporuokite jį iš naujo. Kitus Bluetooth įrenginius taip pat gali tekti suporuoti iš naujo.
 
-Jei įdiegėte kitą branduolį arba sulaikėte Omarchy branduolio atnaujinimus, _Install > Gaming > Xbox Controllers_ prideda Bluetooth palaikymą, kuris veikia tik išjungus [Secure Boot](49-security.md#secure-boot). Norėdami pereiti prie pasirašytos tvarkyklės, grįžkite tik prie Omarchy branduolio, leiskite jam atsinaujinti ir paleiskite `omarchy install gaming xbox-controllers`.
+Jei įdiegėte kitą branduolį arba sulaikėte Omarchy branduolį nuo atnaujinimų, _Install > Gaming > Xbox Controllers_ prideda Bluetooth palaikymą, kuris veikia tik išjungus [Secure Boot](49-security.md#secure-boot). Norėdami pereiti prie pasirašytos tvarkyklės, grįžkite prie vien tik Omarchy branduolio, leiskite jam atsinaujinti ir paleiskite `omarchy install gaming xbox-controllers`.
