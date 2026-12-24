@@ -7,9 +7,9 @@
 # QT_QPA_PLATFORMTHEME=qtengine that hint stays Unknown, so a dark bar gets
 # the light-panel cloud. GTK3 reports Dark on the same theme.
 
-data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
-apps="$data_home/applications"
-mkdir -p "$apps"
+set -euo pipefail
+
+apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 
 src=""
 for name in com.nextcloud.desktopclient.nextcloud.desktop Nextcloud.desktop nextcloud.desktop; do
@@ -23,14 +23,20 @@ done
 
 [[ -n $src ]] || exit 0
 
-dest="$apps/$(basename "$src")"
+mkdir -p "$apps"
+[[ -w $apps ]] || exit 0
+
+dest="$apps/${src##*/}"
 # A launcher the user already has keeps its arguments and settings; only the
 # platform theme is added to it.
-[[ -f $dest ]] && src="$dest"
-rewritten=$(mktemp)
+if [[ -e $dest || -L $dest ]]; then
+  [[ -f $dest && ! -L $dest && -r $dest && -w $dest ]] || exit 0
+  src="$dest"
+fi
+
+rewritten=$(mktemp "$apps/.nextcloud.XXXXXX")
 trap 'rm -f "$rewritten"' EXIT
 awk '
-  BEGIN { seen = 0 }
   /^Exec=/ {
     if ($0 !~ /QT_QPA_PLATFORMTHEME=/) {
       sub(/^Exec=/, "Exec=env QT_QPA_PLATFORMTHEME=gtk3 ")
@@ -42,4 +48,5 @@ awk '
     if (!seen) print "Exec=env QT_QPA_PLATFORMTHEME=gtk3 nextcloud"
   }
 ' "$src" >"$rewritten"
-cat "$rewritten" >"$dest"
+chmod --reference="$src" "$rewritten"
+mv -T "$rewritten" "$dest"

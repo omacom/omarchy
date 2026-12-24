@@ -45,3 +45,11 @@ grep -Fx 'Exec=env QT_QPA_PLATFORMTHEME=gtk3 nextcloud --background' "$dest" >/d
   grep -Fx 'Hidden=true' "$dest" >/dev/null ||
   fail "a customized launcher keeps its arguments and settings" "$(cat "$dest")"
 pass "a customized launcher keeps its arguments and settings"
+
+cp "$dest" "$test_tmp/original"
+mkdir "$test_tmp/bin"
+printf '#!/bin/bash\necho partial\nexit 1\n' >"$test_tmp/bin/awk"
+chmod +x "$test_tmp/bin/awk"
+PATH="$test_tmp/bin:$PATH" "$helper" && fail "a failed rewrite must be reported"
+cmp "$test_tmp/original" "$dest" || fail "a failed rewrite damaged the launcher"
+pass "a failed rewrite leaves the customized launcher intact"
