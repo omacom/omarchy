@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Remove a supported browser and clean up Omarchy browser defaults
-# omarchy:args=<chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>
-# omarchy:examples=omarchy remove browser firefox | omarchy remove browser brave
+# omarchy:args=<chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird|helium>
+# omarchy:examples=omarchy remove browser firefox | omarchy remove browser brave | omarchy remove browser helium
 # omarchy:requires-sudo=true
 
 set_fallback_default_browser() {
@@ -21,6 +21,15 @@ set_fallback_default_browser() {
   fi
 }
 
+# Chromium and Helium read the same policies. Keep them for the other browser.
+remove_unused_chromium_policies() {
+  local other_package=$1
+  if omarchy-pkg-missing "$other_package"; then
+    sudo rm -f /etc/chromium/policies/managed/{color,omarchy,omarchy-low-memory}.json \
+      /etc/chromium/policies/recommended/omarchy.json
+  fi
+}
+
 case $1 in
 chrome)
   echo "Removing Chrome..."
@@ -32,9 +41,9 @@ chrome)
 chromium)
   echo "Removing Chromium..."
   set_fallback_default_browser chromium.desktop
-  omarchy-pkg-drop chromium
-  rm -f ~/.config/chromium-flags.conf
-  sudo rm -f /etc/chromium/policies/managed/color.json /etc/chromium/policies/managed/omarchy.json /etc/chromium/policies/recommended/omarchy.json
+  omarchy-pkg-drop chromium || exit 1
+  rm -f ~/.config/chromium-flags.conf || exit 1
+  remove_unused_chromium_policies helium-browser-bin
   ;;
 edge)
   echo "Removing Edge..."
@@ -78,8 +87,15 @@ ladybird)
   set_fallback_default_browser org.ladybird.Ladybird.desktop
   omarchy-pkg-drop ladybird-bin
   ;;
+helium)
+  echo "Removing Helium..."
+  set_fallback_default_browser helium.desktop
+  omarchy-pkg-drop helium-browser-bin || exit 1
+  rm -f ~/.config/helium-browser-flags.conf || exit 1
+  remove_unused_chromium_policies chromium
+  ;;
 *)
-  echo "Usage: omarchy-remove-browser <chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>"
+  echo "Usage: omarchy-remove-browser <chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird|helium>"
   exit 1
   ;;
 esac

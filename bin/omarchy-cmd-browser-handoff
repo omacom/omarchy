@@ -18,6 +18,11 @@ case $(type -P "$1") in
 /usr/bin/brave) profile=BraveSoftware/Brave-Browser flags=brave-flags.conf ;;
 /usr/bin/brave-origin) profile=BraveSoftware/Brave-Origin flags=brave-origin-flags.conf ;;
 /usr/bin/microsoft-edge-stable) profile=microsoft-edge flags=microsoft-edge-stable-flags.conf ;;
+/usr/bin/helium-browser)
+  # The wrapper adds these flags on every launch.
+  [[ -z ${HELIUM_USER_FLAGS:-} ]] || exit 1
+  profile=net.imput.helium flags=helium-browser-flags.conf
+  ;;
 *) exit 1 ;;
 esac
 shift

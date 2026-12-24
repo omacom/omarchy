@@ -80,6 +80,7 @@ omarchy-pkg-add|omarchy-pkg-aur-add)
   chromium) command=chromium ;;
   firefox) command=firefox ;;
   zen-browser-bin) command=zen-browser ;;
+  helium-browser-bin) command=helium-browser ;;
   cursor-bin) command=cursor ;;
   sublime-text-4) command=subl ;;
   vim) command=vim ;;
@@ -99,6 +100,7 @@ omarchy-install-browser)
   firefox) command=firefox ;;
   zen) command=zen-browser ;;
   ladybird) command=ladybird ;;
+  helium) command=helium-browser ;;
   esac
   ;;
 omarchy-install-terminal)
@@ -191,6 +193,7 @@ browser_cases=(
   'firefox firefox browser:firefox'
   'zen zen-browser browser:zen'
   'ladybird ladybird browser:ladybird'
+  'helium helium-browser browser:helium'
 )
 
 terminal_cases=(
@@ -297,8 +300,36 @@ grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/policies
 [[ -e $installed_dir/zen-browser ]] || fail "Zen browser installer marks zen-browser installed"
 pass "Zen browser installer restores the complete Omarchy setup"
 
+: >"$install_log"
+: >"$setup_log"
+rm -f "$installed_dir/helium-browser"
+OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install helium >/dev/null
+[[ $(<"$install_log") == "pkg:helium-browser-bin" ]] || fail "Helium browser installer installs the package"
+[[ $(omarchy-default-browser) == "helium" ]] || fail "Helium becomes the default after its full installer succeeds"
+cmp -s "$ROOT/config/chromium-flags.conf" "$test_home/.config/helium-browser-flags.conf" ||
+  fail "Helium browser installer copies the default flags to the file its wrapper reads"
+grep -Fxq 'sudo:install -d -m 0755 -o root -g root /etc/chromium/policies/managed' "$setup_log" ||
+  fail "Helium sets up policies even when Chromium is absent"
+grep -Fxq 'omarchy-theme-set-browser:' "$setup_log" || fail "Helium applies the current theme"
+jq -e '.browser.custom_chrome_frame == false' "$XDG_CONFIG_HOME/net.imput.helium/Default/Preferences" >/dev/null ||
+  fail "a fresh Helium profile uses the system title bar"
+pass "Helium browser installer restores the complete Omarchy setup"
+
 omarchy-default-browser zen
+ln -s omarchy-test-setup-call "$mock_bin/omarchy-pkg-drop"
+ln -s omarchy-cmd-missing "$mock_bin/omarchy-pkg-missing"
+touch "$installed_dir/helium-browser-bin"
+: >"$setup_log"
+omarchy-remove-browser chromium >/dev/null
+if grep -Fq '/etc/chromium/policies/' "$setup_log"; then
+  fail "removing Chromium keeps Helium's policies"
+fi
 rm -f "$installed_dir/chromium"
+omarchy-remove-browser helium >/dev/null
+grep -Fq '/etc/chromium/policies/managed/omarchy.json' "$setup_log" ||
+  fail "removing the last browser cleans up its policies"
+pass "Chromium and Helium share policies until both are removed"
+
 if OMARCHY_TEST_REAL_BROWSER_INSTALL=true OMARCHY_TEST_INSTALL_FAIL=true \
   omarchy-default-browser --install chromium >"$test_tmp/browser-package-failure" 2>&1; then
   fail "failed Chromium package installation returns an error"
