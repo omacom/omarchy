@@ -9,7 +9,6 @@
   "agentAction.scrolling": "स्क्रॉल कर रहा है",
   "agents.addKinds": "सदस्यता, प्रति-उपयोग, या स्थानीय",
   "agents.addTitle": "एजेंट जोड़ें",
-  "agents.app": "ऐप",
   "agents.backToLimits": "सीमाओं पर वापस",
   "agents.balance": "शेष",
   "agents.balanceUnavailable": "शेष अनुपलब्ध है",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API कुंजी",
   "agents.placeholderCode": "कोड",
   "agents.placeholderWork": "कार्य",
-  "agents.plugin": "प्लगइन",
   "agents.promptsToday": {
     "one": "आज %1 प्रॉम्प्ट",
     "other": "आज %1 प्रॉम्प्ट"

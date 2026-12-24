@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Vierittää",
   "agents.addKinds": "Tilaus, käytön mukaan tai paikallinen",
   "agents.addTitle": "Lisää agentti",
-  "agents.app": "Sovellus",
   "agents.backToLimits": "Takaisin käyttörajoihin",
   "agents.balance": "Saldo",
   "agents.balanceUnavailable": "Saldo ei saatavilla",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API-avain",
   "agents.placeholderCode": "Koodi",
   "agents.placeholderWork": "Työ",
-  "agents.plugin": "Lisäosa",
   "agents.promptsToday": {
     "one": "%1 kehote tänään",
     "other": "%1 kehotetta tänään"

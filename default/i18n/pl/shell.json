@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Przewijanie",
   "agents.addKinds": "Subskrypcja, płatność za użycie lub model lokalny",
   "agents.addTitle": "Dodaj agenta",
-  "agents.app": "Aplikacja",
   "agents.backToLimits": "Wróć do limitów",
   "agents.balance": "Saldo",
   "agents.balanceUnavailable": "Saldo niedostępne",
@@ -88,7 +87,6 @@
   "agents.placeholderApiKey": "Klucz API",
   "agents.placeholderCode": "Kod",
   "agents.placeholderWork": "Praca",
-  "agents.plugin": "Wtyczka",
   "agents.promptsToday": {
     "few": "%1 prompty dzisiaj",
     "many": "%1 promptów dzisiaj",

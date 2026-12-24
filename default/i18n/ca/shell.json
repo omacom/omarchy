@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Desplaçant",
   "agents.addKinds": "Subscripció, per ús o local",
   "agents.addTitle": "Afegeix un agent",
-  "agents.app": "Aplicació",
   "agents.backToLimits": "Torna als límits",
   "agents.balance": "Saldo",
   "agents.balanceUnavailable": "Saldo no disponible",
@@ -85,7 +84,6 @@
   "agents.placeholderApiKey": "Clau d'API",
   "agents.placeholderCode": "Codi",
   "agents.placeholderWork": "Feina",
-  "agents.plugin": "Complement",
   "agents.promptsToday": {
     "many": "%1 indicacions avui",
     "one": "%1 indicació avui",

@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Kerimine",
   "agents.addKinds": "Tellimus, kasutuspõhine või kohalik",
   "agents.addTitle": "Lisa agent",
-  "agents.app": "Rakendus",
   "agents.backToLimits": "Tagasi limiitide juurde",
   "agents.balance": "Saldo",
   "agents.balanceUnavailable": "Saldo pole saadaval",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API võti",
   "agents.placeholderCode": "Kood",
   "agents.placeholderWork": "Töö",
-  "agents.plugin": "Plugin",
   "agents.promptsToday": {
     "one": "%1 käsklus täna",
     "other": "%1 käsklust täna"
