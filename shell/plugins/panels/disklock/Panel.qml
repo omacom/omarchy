@@ -8,22 +8,23 @@ import qs.Ui
 
 // Full-screen setup for locking the encrypted disk to this computer's TPM, or
 // undoing that: what it means, a field for the disk password, and one button.
-// omarchy-security-tpm --interactive summons it. The panel runs
+// omarchy-security-tpm --interactive opens it. The panel runs
 // `omarchy-security-tpm panel` as root after one authorization prompt, asked
 // before the panel shows so the two never share the screen. That helper says
 // which way the disk can change, then waits for the password on stdin. A new
-// recovery key goes on to the recovery key overlay; keepLoaded in the manifest
-// makes sure that happens even if something closes the panel while the disk is
-// changing.
+// recovery key goes on to the recovery key overlay.
+//
+// It is an authentication service, like the lock screen and the polkit prompt,
+// so other plugins can't reach the password field, and a plugin reload leaves
+// it alone while the disk is changing.
 //
 // For looking at it without touching root or the disk:
-//   omarchy-shell shell summon omarchy.disklock '{"demo": "enable"}'
-//   omarchy-shell shell summon omarchy.disklock '{"demo": "disable"}'
+//   omarchy-shell omarchy.disklock open '{"demo": "enable"}'
+//   omarchy-shell omarchy.disklock open '{"demo": "disable"}'
 Item {
   id: root
 
   property var shell: null
-  property var manifest: null
 
   property string demo: ""
   // idle | auth | ask | working | done | failed
@@ -35,7 +36,9 @@ Item {
   property int slots: 0
   property bool losesRecoveryKey: false
   property bool wrong: false
-  property string failure: ""
+  // Why the change failed, or where the new recovery key is when its overlay
+  // is disabled.
+  property string notice: ""
   // Opened while the last run's helper was still stopping.
   property bool pendingStart: false
 
@@ -62,22 +65,15 @@ Item {
     else start()
   }
 
-  function close() {
-    if (!busy) stop()
-  }
-
   function dismiss() {
-    if (busy) return
-    if (shell && typeof shell.hide === "function")
-      shell.hide((manifest && manifest.id) || "omarchy.disklock")
-    else close()
+    if (!busy) stop()
   }
 
   function start() {
     pendingStart = false
     enabling = true
     wrong = false
-    failure = ""
+    notice = ""
     phase = "auth"
     if (demo !== "") {
       run.command = ["bash", "-c",
@@ -110,15 +106,17 @@ Item {
   }
 
   function submit() {
-    if (phase !== "ask" || passwordField.text === "") return
+    // The helper reads a line, and a pasted password can bring its own breaks.
+    var password = passwordField.text.replace(/[\r\n]/g, "")
+    if (phase !== "ask" || password === "") return
     wrong = false
     phase = "working"
-    run.write(passwordField.text + "\n")
+    run.write(password + "\n")
     passwordField.text = ""
   }
 
   function fail(message) {
-    failure = message
+    notice = message
     phase = "failed"
   }
 
@@ -174,7 +172,17 @@ Item {
     interval: 2000
     onTriggered: {
       root.handingOff = !!root.shell && root.shell.summon("omarchy.recoverykey", "{}")
-      farewell.restart()
+      if (root.handingOff) farewell.restart()
+      else root.notice = Commons.I18n.t("disklock.recoveryKeyFile")
+    }
+  }
+
+  IpcHandler {
+    target: "omarchy.disklock"
+
+    function open(payloadJson: string): string {
+      root.open(payloadJson)
+      return "ok"
     }
   }
 
@@ -254,14 +262,14 @@ Item {
           }
 
           // Keeps its place when it has nothing to show, so the drawing and the
-          // heading never move. Why a change failed takes its place.
+          // heading never move. A notice takes its place.
           Item {
             width: parent.width
             height: body.implicitHeight
 
             Line {
-              visible: root.phase === "failed"
-              text: root.failure
+              visible: root.notice !== ""
+              text: root.notice
             }
 
             Column {

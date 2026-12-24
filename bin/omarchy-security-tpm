@@ -297,7 +297,7 @@ prepare() {
 # staged in the default one, where the recovery key overlay wouldn't look.
 open_panel() {
   if [[ ${XDG_STATE_HOME:-$HOME/.local/state} != "$HOME/.local/state" ]] ||
-     [[ $(omarchy-shell shell summon omarchy.disklock 2>/dev/null) != "ok" ]]; then
+     [[ $(omarchy-shell omarchy.disklock open "{}" 2>/dev/null) != "ok" ]]; then
     exec omarchy-launch-floating-terminal-with-presentation omarchy-security-tpm
   fi
 }
@@ -320,7 +320,7 @@ run_panel() {
   fi
 
   prepare
-  local user password status
+  local user password status reason
   local -a change slots
   user=$(target_user)
   if [[ $mode == "enable" ]]; then
@@ -337,7 +337,7 @@ run_panel() {
       sync_boot_images </dev/null >&2
     fi
     status=0
-    printf '%s\0' "$password" | run_tpm2_helper "${change[@]}" >&2 || status=$?
+    reason=$(printf '%s\0' "$password" | run_tpm2_helper "${change[@]}" 2>&1 >/dev/null) || status=$?
     password=""
     if (( status == 0 )); then
       if [[ $mode == "enable" && -n $(staged_recovery_key) ]]; then
@@ -349,7 +349,7 @@ run_panel() {
     elif (( status == 2 )); then
       echo "wrong"
     else
-      echo "The change stopped before it finished. Try again." >&2
+      echo "${reason:-The change stopped before it finished. Try again.}" >&2
       return 1
     fi
   done

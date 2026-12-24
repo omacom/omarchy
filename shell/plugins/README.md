@@ -103,7 +103,7 @@ Full-screen fingerprint setup, summoned by `omarchy-security-fingerprint`: a fin
 
 ## Disk lock
 
-Full-screen setup for locking the encrypted disk to this computer's TPM, summoned by `omarchy-security-tpm --interactive`: what it means, a field for the disk password, and one button. It runs `omarchy-security-tpm panel` through `pkexec`, which says whether the lock can be turned on or off, reads passwords on stdin and prints one event per line. A new recovery key goes on to the recovery key overlay. Summon it with `{"demo": "enable"}` or `{"demo": "disable"}` to look at it without touching root or the disk; there, the password `wrong` is refused.
+Full-screen setup for locking the encrypted disk to this computer's TPM, opened by `omarchy-security-tpm --interactive`: what it means, a field for the disk password, and one button. It runs `omarchy-security-tpm panel` through `pkexec`, which says whether the lock can be turned on or off, reads passwords on stdin and prints one event per line. A new recovery key goes on to the recovery key overlay. It is an authentication service, which keeps the password field out of reach of other plugins. Run `omarchy-shell omarchy.disklock open '{"demo": "enable"}'` (or `"disable"`) to look at it without touching root or the disk; there, the password `wrong` is refused.
 
 ## Polkit agent
 
