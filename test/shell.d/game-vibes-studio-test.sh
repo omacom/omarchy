@@ -303,13 +303,20 @@ try {
   }, JSON.stringify({ game: 'checkmate' }));
   assert.equal(r.status, 400, 'shipped games must never be deletable');
 
-  // Music mute preference persists server-side across restarts (different shell ports).
+  // The music mute and launcher theme preferences persist server-side across restarts (different shell ports).
   r = await req(shellUrl.port, 'POST', '/api/prefs', {
     Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
     Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
   }, JSON.stringify({ musicMuted: true }));
   assert.equal(r.status, 200);
   assert.equal(JSON.parse(r.body).prefs.musicMuted, true);
+  for (const patch of [{ launcherTheme: 'arcade' }, { launcherTheme: '</script>' }, { musicMuted: true }]) {
+    r = await req(shellUrl.port, 'POST', '/api/prefs', {
+      Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+      Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
+    }, JSON.stringify(patch));
+    assert.deepEqual(JSON.parse(r.body).prefs, { musicMuted: true, launcherTheme: 'arcade' });
+  }
 
   // Premature Dodge boot guard, /ipc/open non-clobbering, and persisted prefs on a fresh server.
   const mockBin = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-mock-agent-'));
@@ -339,7 +346,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
     const u2 = new URL(r2.shellOrigin);
     const bp2 = new URL(r2.bootUrl).pathname + new URL(r2.bootUrl).search;
     const boot2 = await req(u2.port, 'GET', bp2, { Host: u2.host });
-    assert.match(boot2.body, /"prefs":\{"musicMuted":true\}/, 'musicMuted preference must survive shell port change');
+    assert.match(boot2.body, /"prefs":\{"musicMuted":true,"launcherTheme":"arcade"\}/, 'preferences must survive shell port change');
     const c2 = String(boot2.headers['set-cookie'] || '').split(';')[0];
     const t2 = boot2.body.match(/"token":"([0-9a-f]{64})"/)[1];
     const { ipcToken: ipc2 } = JSON.parse(fs.readFileSync(runtimePath, 'utf8'));
