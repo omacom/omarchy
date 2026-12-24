@@ -67,6 +67,10 @@
   "system.snapshots.restore": {
     "label": "Restore This Snapshot"
   },
+  "system.cleanup": {
+    "label": "Cleanup",
+    "description": "Free disk space from package caches, upgrade backups, dev caches, and old snapshots"
+  },
   "learn.keybindings": {
     "label": "Keybindings"
   },
