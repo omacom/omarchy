@@ -435,6 +435,8 @@ Item {
       else if (name === "fullscreen") {
         Hyprland.refreshWorkspaces()
         Hyprland.refreshToplevels()
+      } else if (name === "activespecial" && root.visibility === "empty-workspace") {
+        Hyprland.refreshMonitors()
       }
     }
   }
