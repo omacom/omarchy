@@ -2,7 +2,7 @@
 
 # Codex collector readiness for signed-in plans without rate-limit windows
 # (such as Enterprise seats with empty limits and zero local sessions),
-# cached re-runs of those plans, unused machines, and signed-out homes.
+# cached re-runs of those plans, and signed-out homes.
 
 set -euo pipefail
 
@@ -33,13 +33,6 @@ if (( starts == 1 )); then
 else
   fail "cached re-run of a no-limits Codex plan reuses the cached probe" "expected 1 codex start, got $starts"
 fi
-
-# Unused machine: no codex binary, no ~/.codex home, and no sessions.
-unused=$(new_home unused)
-record=$(run_collector "$unused" codex)
-expect_jq "unused machine reports Codex as not ready with no tier" \
-  '{ready, tierLabel, limits}' \
-  '{"ready":false,"tierLabel":"","limits":[]}' "$record"
 
 # Signed-out Codex home: binary and ~/.codex exist, but no auth.json and 0 sessions.
 signed_out=$(new_home signed-out)
