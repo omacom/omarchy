@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "فنگر پرنٹ"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "سیکیورٹی کلید",
+    "description": "sudo اور منتظم اشاروں کے لیے YubiKey یا دوسری FIDO2 کلید استعمال کریں"
   },
   "setup.security.sudoless-docker": {
     "label": "بغیر Sudo Docker"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch گیم لانچر"
@@ -794,10 +789,7 @@
     "label": "فنگر پرنٹ"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "سیکیورٹی کلید"
   },
   "remove.security.sudoless-docker": {
     "label": "بغیر Sudo Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -949,8 +938,7 @@
     "title": "دوبارہ شروع کریں"
   },
   "update.hardware": {
-    "label": "ہارڈویئر",
-    "title": "دوبارہ شروع کریں"
+    "label": "ہارڈویئر"
   },
   "update.firmware": {
     "label": "فرم ویئر"
@@ -1236,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1254,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1368,7 +1356,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli.hunk": {
     "label": "Hunk"
@@ -1389,19 +1377,19 @@
     "title": "ہٹائیں"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1454,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "ڈاک چھپائیں"
   },
-  "install.gaming.tools": {
-    "label": "گیمنگ ٹولز",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "گیمنگ ٹولز",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "ڈاک"
   },
@@ -1483,5 +1463,183 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "ڈاک کا پس منظر"
+  },
+  "appearance.dock.background.clear": {
+    "label": "شفاف ڈاک"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "شیشہ نما ڈاک"
+  },
+  "appearance.dock.background.auto": {
+    "label": "خودکار Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny میں ری بوٹ کریں",
+    "description": "صرف Hyprland، کم میموری کے لیے یا واپسی کے راستے کے طور پر۔ سلیپ پر کچھ بھی لاک نہیں ہوتا۔ جب تک omarchy system tiny off نہ چلائیں"
+  },
+  "setup.security.secure-boot": {
+    "label": "محفوظ بوٹ"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "GitHub پر SSH کلید شائع کریں",
+    "description": "اس کمپیوٹر کی SSH کلید بنائیں اور GitHub میں شامل کریں"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub پر SSH کلید منسوخ کریں",
+    "description": "اس یا گمشدہ کمپیوٹر کی SSH کلید GitHub سے حذف کریں"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub سے SSH کلیدیں ہم آہنگ کریں",
+    "description": "GitHub پر موجود SSH کلیدوں کو یہاں لاگ ان کرنے دیں، اور وہاں سے ہٹائی گئی کلیدیں ختم کریں"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH لاگ ان کی اجازت دیں",
+    "description": "دوسرے کمپیوٹرز کو مجاز کلید کے ساتھ SSH کے ذریعے اس کمپیوٹر میں لاگ ان کرنے دیں"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH لاگ ان بند کریں",
+    "description": "SSH سرور بند کریں اور اس کا پورٹ بند کریں"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH کو TPM پر منتقل کریں",
+    "description": "gcr کے SSH ایجنٹ کو اس کمپیوٹر کی کلید رکھنے والے TPM ایجنٹ سے بدلیں"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH ایجنٹ بند کریں",
+    "description": "gcr کا SSH ایجنٹ بند کریں، تاکہ SSH آپ کا خود ترتیب دیا ہوا ایجنٹ استعمال کرے"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice ایفیکٹ"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "ہم آہنگ ربن"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "گرہن ہالہ"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "طے شدہ آواز"
+  },
+  "setup.default.voice.woman": {
+    "label": "عورت"
+  },
+  "setup.default.voice.man": {
+    "label": "مرد"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice برین"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice انسٹال کریں"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM ٹیوننگ",
+    "description": "انسٹال شدہ RAM کے لیے zram، reclaim اور GPU میموری دوبارہ ٹیون کریں"
+  },
+  "install.phone": {
+    "label": "فون"
+  },
+  "remove.phone": {
+    "label": "فون"
+  },
+  "appearance.background.choose": {
+    "label": "منتخب کریں"
+  },
+  "appearance.background.loops": {
+    "label": "لوپس",
+    "title": "پس منظر لوپس"
+  },
+  "appearance.background.loops.on": {
+    "label": "آن"
+  },
+  "appearance.background.loops.off": {
+    "label": "آف"
+  },
+  "appearance.background.loops.auto": {
+    "label": "خودکار"
+  },
+  "appearance.background.intros": {
+    "label": "انٹروز",
+    "title": "پس منظر انٹروز"
+  },
+  "appearance.background.intros.on": {
+    "label": "آن"
+  },
+  "appearance.background.intros.off": {
+    "label": "آف"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "میڈیا"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "میڈیا",
+    "title": "ہٹائیں"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "کرسر"
+  },
+  "install.style.cursors": {
+    "label": "کرسر"
+  },
+  "remove.cursors": {
+    "label": "کرسر"
   }
 }

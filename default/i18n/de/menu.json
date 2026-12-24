@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Fingerabdruck"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Sicherheitsschlüssel",
+    "description": "YubiKey oder anderen FIDO2-Schlüssel für sudo und Admin-Abfragen verwenden"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker ohne sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch-Spielstarter"
@@ -794,10 +789,7 @@
     "label": "Fingerabdruck"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Sicherheitsschlüssel"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker ohne sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH-Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -949,8 +938,7 @@
     "title": "Neustart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Neustart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1194,25 +1182,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1296,7 +1284,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1362,7 +1350,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1389,19 +1377,19 @@
     "title": "Entfernen"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1454,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Dock ausblenden"
   },
-  "install.gaming.tools": {
-    "label": "Gaming-Tools",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Gaming-Tools",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1483,5 +1463,183 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock-Hintergrund"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Transparentes Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glasiges Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatisches Dock"
+  },
+  "system.tiny": {
+    "label": "Neustart in Tiny",
+    "description": "Hyprland allein, bei wenig Speicher oder als Rückweg. Keine Sperre im Ruhezustand. Bis omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSH-Schlüssel auf GitHub veröffentlichen",
+    "description": "SSH-Schlüssel dieses Computers erstellen und zu GitHub hinzufügen"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "SSH-Schlüssel auf GitHub widerrufen",
+    "description": "SSH-Schlüssel dieses oder eines verlorenen Computers von GitHub löschen"
+  },
+  "setup.security.ssh.sync": {
+    "label": "SSH-Schlüssel von GitHub synchronisieren",
+    "description": "Anmeldung mit SSH-Schlüsseln auf GitHub erlauben und dort entfernte entfernen"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH-Anmeldungen erlauben",
+    "description": "Anderen Computern die Anmeldung per SSH mit autorisiertem Schlüssel erlauben"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH-Anmeldungen stoppen",
+    "description": "SSH-Server ausschalten und seinen Port schließen"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH auf TPM umstellen",
+    "description": "SSH-Agent von gcr durch TPM-Agenten mit Schlüssel dieses Computers ersetzen"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH-Agent ausschalten",
+    "description": "SSH-Agent von gcr stoppen, damit SSH einen selbst eingerichteten nutzt"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice-Effekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonische Bänder"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Finsternis-Halo"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Standardstimme"
+  },
+  "setup.default.voice.woman": {
+    "label": "Frau"
+  },
+  "setup.default.voice.man": {
+    "label": "Mann"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice installieren"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice-Sprachgehirn"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-Tuning",
+    "description": "zram, Reclaim und GPU-Speicher für verbauten RAM neu abstimmen"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Auswählen"
+  },
+  "appearance.background.loops": {
+    "label": "Loops",
+    "title": "Hintergrund-Loops"
+  },
+  "appearance.background.loops.on": {
+    "label": "Ein"
+  },
+  "appearance.background.loops.off": {
+    "label": "Aus"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automatisch"
+  },
+  "appearance.background.intros": {
+    "label": "Intros",
+    "title": "Hintergrund-Intros"
+  },
+  "appearance.background.intros.on": {
+    "label": "Ein"
+  },
+  "appearance.background.intros.off": {
+    "label": "Aus"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Medien"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Medien",
+    "title": "Entfernen"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Mauszeiger"
+  },
+  "install.style.cursors": {
+    "label": "Mauszeiger"
+  },
+  "remove.cursors": {
+    "label": "Mauszeiger"
   }
 }

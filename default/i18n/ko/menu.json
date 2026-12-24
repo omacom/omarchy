@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "지문"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH 에이전트"
+    "label": "보안 키",
+    "description": "sudo 및 관리자 프롬프트에 YubiKey 또는 기타 FIDO2 키 사용"
   },
   "setup.security.sudoless-docker": {
     "label": "sudo 없는 Docker"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch 게임 런처"
@@ -794,10 +789,7 @@
     "label": "지문"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "보안 키"
   },
   "remove.security.sudoless-docker": {
     "label": "sudo 없는 Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -949,8 +938,7 @@
     "title": "재시작"
   },
   "update.hardware": {
-    "label": "하드웨어",
-    "title": "재시작"
+    "label": "하드웨어"
   },
   "update.firmware": {
     "label": "펌웨어"
@@ -1236,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1254,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1362,7 +1350,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1377,19 +1365,19 @@
     "title": "제거"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1454,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "독 숨기기"
   },
-  "install.gaming.tools": {
-    "label": "게임 도구",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "게임 도구",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "독"
   },
@@ -1483,5 +1463,183 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock 배경"
+  },
+  "appearance.dock.background.clear": {
+    "label": "투명 Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "유리 질감 Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "자동 Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny로 재부팅",
+    "description": "Hyprland만 실행합니다. 메모리 부족 시나 복구용입니다. 절전 시 잠기지 않습니다. omarchy system tiny off 전까지 유지됩니다."
+  },
+  "setup.security.secure-boot": {
+    "label": "보안 부팅"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "GitHub에 SSH 키 게시",
+    "description": "이 컴퓨터의 SSH 키를 만들어 GitHub에 추가"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub SSH 키 취소",
+    "description": "이 컴퓨터나 분실한 컴퓨터의 SSH 키를 GitHub에서 삭제"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub SSH 키 동기화",
+    "description": "GitHub의 SSH 키로 여기에 로그인하도록 허용하고, GitHub에서 제거된 키는 삭제"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH 로그인 허용",
+    "description": "승인된 키로 다른 컴퓨터가 SSH를 통해 이 컴퓨터에 로그인하도록 허용"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH 로그인 중지",
+    "description": "SSH 서버를 끄고 포트 닫기"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH를 TPM으로 전환",
+    "description": "gcr의 SSH 에이전트를 이 컴퓨터의 키를 보유한 TPM 에이전트로 교체"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH 에이전트 끄기",
+    "description": "gcr SSH 에이전트를 중지하여 SSH가 직접 설정한 에이전트를 사용하도록 하기"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice 효과"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "하모닉 리본"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "이클립스 헤일로"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "기본 음성"
+  },
+  "setup.default.voice.woman": {
+    "label": "여성"
+  },
+  "setup.default.voice.man": {
+    "label": "남성"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice 설치"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice 브레인"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM 튜닝",
+    "description": "설치된 RAM에 맞게 zram, 메모리 회수 및 GPU 메모리 재조정"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "선택"
+  },
+  "appearance.background.loops": {
+    "label": "루프",
+    "title": "배경 루프"
+  },
+  "appearance.background.loops.on": {
+    "label": "켬"
+  },
+  "appearance.background.loops.off": {
+    "label": "끔"
+  },
+  "appearance.background.loops.auto": {
+    "label": "자동"
+  },
+  "appearance.background.intros": {
+    "label": "인트로",
+    "title": "배경 인트로"
+  },
+  "appearance.background.intros.on": {
+    "label": "켬"
+  },
+  "appearance.background.intros.off": {
+    "label": "끔"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "미디어"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "미디어",
+    "title": "제거"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "커서"
+  },
+  "install.style.cursors": {
+    "label": "커서"
+  },
+  "remove.cursors": {
+    "label": "커서"
   }
 }
