@@ -41,3 +41,35 @@ unshare -r bash -c '
 [[ $(jq -c '.policies | [.BlockAboutConfig, .DontCheckDefaultBrowser, .DisableAppUpdate]' "$tmp/policies.json") == "[true,false,true]" ]] ||
   fail "Omarchy's Firefox policies go in beside an administrator's" "$(cat "$tmp/policies.json")"
 pass "Omarchy's Firefox policies go in beside an administrator's"
+
+# What the two riskiest setups do to the system, recorded rather than performed.
+mkdir "$tmp/bin"
+for command in usermod modprobe install pacman omarchy-apply-bluetooth-privacy; do
+  printf '#!/bin/bash\necho "%s $*" >>"%s/calls"\n[[ $* != *"/dev/stdin"* ]] || cat >>"%s/calls"\n' "$command" "$tmp" "$tmp" >"$tmp/bin/$command"
+done
+printf '#!/bin/bash\n[[ $1 == -nu ]] && echo sam || cat "%s/groups"\n' "$tmp" >"$tmp/bin/id"
+chmod +x "$tmp/bin"/*
+
+run_function() {
+  : >"$tmp/calls"
+  env -u SUDO_UID PKEXEC_UID=1000 OMARCHY_PATH="$tmp" PATH="$tmp/bin:$PATH" bash -euo pipefail -c '
+    source <(sed -n "/^$2()/,/^}/p" "$1/bin/omarchy-apply-app-setup")
+    "${@:2}"
+  ' _ "$ROOT" "$@" 2>&1
+}
+
+run_function setup_xbox_controllers >/dev/null
+grep -A1 'xpadneo.conf' "$tmp/calls" | grep -Fxq hid_xpadneo && grep -Fxq 'modprobe hid_xpadneo' "$tmp/calls" ||
+  fail "Xbox setup loads its module, now and at boot" "$(<"$tmp/calls")"
+# Membership of `input` would let the account read every keyboard.
+grep -q usermod "$tmp/calls" && fail "Xbox setup adds nobody to a group" "$(<"$tmp/calls")"
+pass "Xbox setup loads its module and adds nobody to a group"
+
+echo "sam wheel" >"$tmp/groups"
+run_function add_caller_to_group nordvpn
+[[ $(<"$tmp/calls") == "usermod -aG nordvpn sam" ]] || fail "an administrator joins the VPN's group" "$(<"$tmp/calls")"
+echo "sam users" >"$tmp/groups"
+if run_function add_caller_to_group nordvpn >/dev/null || [[ -s $tmp/calls ]]; then
+  fail "another account can't join the VPN's group by itself" "$(<"$tmp/calls")"
+fi
+pass "only an administrator joins the VPN's group without a password"

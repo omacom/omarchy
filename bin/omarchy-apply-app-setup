@@ -16,33 +16,33 @@ set -euo pipefail
 packaged=/usr/bin/omarchy-apply-app-setup
 
 if (( EUID != 0 )); then
-  # A checkout ahead of the installed package has no action to match yet, so its
-  # own copy asks for the password.
-  target=$packaged
-  [[ -x $target ]] || target=$(realpath "$0")
+  # Only the root-owned copy runs as root, never a checkout its user can write to.
+  if [[ ! -x $packaged ]]; then
+    echo "omarchy-apply-app-setup: the installed omarchy package is too old, run omarchy update" >&2
+    exit 1
+  fi
 
   # In a terminal sudo asks, except where polkit would let this session through.
   if [[ -t 0 ]] && ! pkcheck --action-id org.omarchy.apply-app-setup --process $$ &>/dev/null; then
-    exec sudo "$target" "$@"
+    exec sudo "$packaged" "$@"
   else
-    exec pkexec "$target" "$@"
+    exec pkexec "$packaged" "$@"
   fi
 fi
 
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
-if [[ $0 == "$packaged" ]]; then
-  export OMARCHY_PATH=/usr/share/omarchy
-else
-  OMARCHY_PATH=$(dirname "$(dirname "$(realpath "$0")")")
-  export OMARCHY_PATH
-fi
+# pkexec clears the environment, and root trusts only the packaged tree.
+export OMARCHY_PATH=/usr/share/omarchy
 
 if (( $# != 1 )); then
   echo "Usage: omarchy-apply-app-setup <app>" >&2
   exit 1
 fi
 
-source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
+with_browser_policies() {
+  source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
+  "$@"
+}
 
 # The widevine package registers its CDM for Chromium and Firefox only; Brave
 # looks for one in its own install directory.
@@ -78,12 +78,17 @@ add_1password_extension() {
 }
 
 # The account that asked, from whoever elevated it and never from an argument.
+# The group outlasts the session, so without a password it is for administrators.
 add_caller_to_group() {
   local uid=${PKEXEC_UID:-${SUDO_UID:-}}
   local user
 
   [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )) || return 0
   user=$(id -nu "$uid")
+  if [[ -z ${SUDO_UID:-} && " $(id -nG "$user") " != *" wheel "* ]]; then
+    echo "error: an administrator has to run: sudo usermod -aG $1 $user" >&2
+    return 1
+  fi
   usermod -aG "$1" "$user"
 }
 
@@ -110,7 +115,7 @@ setup_xbox_controllers() {
   fi
 
   # Load xpadneo for Bluetooth controllers while keeping xpad available for USB controllers
-  echo hid_xpadneo >/etc/modules-load.d/xpadneo.conf
+  install -m 644 -T /dev/stdin /etc/modules-load.d/xpadneo.conf <<<hid_xpadneo
 
   # BLE controllers discard a pairing that doesn't include the host's identity key
   "$OMARCHY_PATH/bin/omarchy-apply-bluetooth-privacy"
@@ -124,15 +129,15 @@ run_database() {
 }
 
 case $1 in
-chromium) browser_policy_setup_dir /etc/chromium/policies/managed ;;
-chrome) browser_policy_setup_dir /etc/opt/chrome/policies/managed ;;
-edge) browser_policy_setup_dir /etc/opt/edge/policies/managed ;;
+chromium) with_browser_policies browser_policy_setup_dir /etc/chromium/policies/managed ;;
+chrome) with_browser_policies browser_policy_setup_dir /etc/opt/chrome/policies/managed ;;
+edge) with_browser_policies browser_policy_setup_dir /etc/opt/edge/policies/managed ;;
 brave | brave-origin)
-  browser_policy_setup_dir /etc/brave/policies/managed
+  with_browser_policies browser_policy_setup_dir /etc/brave/policies/managed
   link_widevine_cdm "$1-bin"
   ;;
-firefox) setup_firefox_policies /usr/lib/firefox/distribution ;;
-zen) setup_firefox_policies /opt/zen-browser-bin/distribution ;;
+firefox) with_browser_policies setup_firefox_policies /usr/lib/firefox/distribution ;;
+zen) with_browser_policies setup_firefox_policies /opt/zen-browser-bin/distribution ;;
 1password) add_1password_extension ;;
 nordvpn)
   systemctl enable --now nordvpnd

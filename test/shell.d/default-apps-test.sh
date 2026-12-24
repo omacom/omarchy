@@ -135,8 +135,7 @@ for installer in \
 done
 # The helper's root half, run as the user so its as_root goes to the sudo above.
 sed -e 's|^if (( EUID != 0 )); then|if false; then|' -e '/^export PATH=/d' \
-  -e 's|^if \[\[ $0 == "$packaged" \]\]; then|if false; then|' \
-  -e 's|^  OMARCHY_PATH=.*|  OMARCHY_PATH=$ROOT|' \
+  -e 's|^export OMARCHY_PATH=.*|export OMARCHY_PATH=$ROOT|' \
   "$ROOT/bin/omarchy-apply-app-setup" >"$mock_bin/omarchy-apply-app-setup"
 chmod +x "$mock_bin/omarchy-apply-app-setup"
 # omarchy-install-video-decode and omarchy-install-camera add flags on

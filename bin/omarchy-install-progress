@@ -206,11 +206,22 @@ def tr(key: str, *args: str) -> str:
     return result.stdout.strip() or key
 
 
+def notification_server() -> str:
+    call = ["busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus"]
+    result = subprocess.run([*call, "GetNameOwner", "s", "org.freedesktop.Notifications"], capture_output=True, text=True)
+    return result.stdout.strip()
+
+
 class Toast:
     def __init__(self) -> None:
         self.id = ""
+        self.server = ""
 
     def show(self, *args: str) -> None:
+        # A restarted shell, as after a font change, counts its ids from 1 again,
+        # so the old one may be another card's by now.
+        if self.id and notification_server() != self.server:
+            self.id = ""
         replace = ["-r", self.id] if self.id else []
         result = subprocess.run(
             ["omarchy-notification-send", "-p", *replace, *args], capture_output=True, text=True
@@ -220,6 +231,7 @@ class Toast:
         # The first id stays, so the result is a new card and steps stay dropped.
         if not self.id and shown.isdigit():
             self.id = shown
+            self.server = notification_server()
 
 
 def state_dir() -> str:
@@ -328,6 +340,11 @@ def main() -> int:
         return 2
     name, command = args[0], args[1:]
 
+    # Over SSH the notification would show at the machine, and polkit would take
+    # the scope below for its desktop session. So it runs where it was started.
+    if not foreground and os.environ.get("SSH_CONNECTION"):
+        os.execvp(command[0], command)
+
     # In a scope of its own, so it outlives the shell that started it.
     if not foreground:
         self_path = os.path.abspath(sys.argv[0])
@@ -335,7 +352,8 @@ def main() -> int:
         os.execvp(launch[0], launch)
 
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "install"
-    log_path = os.path.join(state_dir(), f"{slug}.log")
+    # One for each run, so a failure's card keeps the log it links to.
+    log_path = os.path.join(state_dir(), f"{slug}-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}.log")
     title = tr("install.title", name)
     toast = Toast()
 
@@ -356,6 +374,7 @@ def main() -> int:
         note = note_file.read().strip()
 
     if status == 0:
+        os.remove(log_path)
         size = packages.size()
         body = note or (tr("install.diskSize", *shown_size(size)) if size else "")
         icon = packages.desktop_icon(desktop_id) if desktop_id else ""

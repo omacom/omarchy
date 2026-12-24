@@ -17,6 +17,7 @@ printf '%s|' "$@" >>"$TEST_LOG"
 echo >>"$TEST_LOG"
 echo 7
 SH
+printf '#!/bin/bash\ncat "$TEST_LOG.server" 2>/dev/null\n' >"$tmp/bin/busctl"
 printf '#!/bin/bash\nshift 0\necho "$*"\n' >"$tmp/bin/omarchy-i18n"
 
 # What pacman draws on a PTY, in another language, with the pauses that let
@@ -63,9 +64,12 @@ status=0
 result=$(tail -n 1 "$TEST_LOG")
 [[ $result == *"--sticky|"*"install.failed Foo's App|--body-text|error: no space left|"* ]] ||
   fail "a failed install says why and stays" "$result"
-[[ $result == *"install.log|omarchy-launch-tui|"*"$tmp/state/omarchy/installs/foo-s-app.log|"* ]] ||
+[[ $result == *"install.log|omarchy-launch-tui|"*"$tmp/state/omarchy/installs/foo-s-app-"*".log|"* ]] ||
   fail "a failed install links its log" "$result"
-grep -Fxq 'error: no space left' "$tmp/state/omarchy/installs/foo-s-app.log" || fail "the log has the output"
+log=$(ls "$tmp"/state/omarchy/installs/foo-s-app-*.log)
+grep -Fxq 'error: no space left' "$log" || fail "the log has the output"
+"$ROOT/bin/omarchy-install-progress" --foreground "Foo's App" bash -c 'echo again; exit 3' || true
+grep -Fxq 'error: no space left' "$log" || fail "a retry leaves the failed run's log alone"
 pass "a failed install says why, and links its log and a terminal"
 
 : >"$TEST_LOG"
@@ -90,3 +94,15 @@ wait
 [[ $(<"$TEST_LOG.order") == $'one\ntwo' ]] || fail "installs queue" "$(<"$TEST_LOG.order")"
 grep -Fq 'install.title Two|--body-text|install.waiting|' "$TEST_LOG" || fail "a queued install says it is waiting"
 pass "installs queue behind one another"
+
+: >"$TEST_LOG"
+echo one >"$TEST_LOG.server"
+"$ROOT/bin/omarchy-install-progress" --foreground Font bash -c 'sleep 0.5; echo two >"$TEST_LOG.server"'
+[[ $(tail -n 1 "$TEST_LOG") == '-p|-g|'*'install.ready Font|'* ]] ||
+  fail "a shell restarted by the install gets a card of its own" "$(<"$TEST_LOG")"
+pass "a shell restarted by the install gets a card of its own"
+
+: >"$TEST_LOG"
+output=$(SSH_CONNECTION=1 "$ROOT/bin/omarchy-install-progress" App echo installed)
+[[ $output == installed && ! -s $TEST_LOG ]] || fail "over SSH an install runs in the session that asked" "$output"
+pass "over SSH an install runs in the session that asked"
