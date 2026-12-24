@@ -416,6 +416,9 @@ if [[ $THEME_HEADLESS != "1" && $OMARCHY_THEME_SKIP_BACKGROUND != "1" ]]; then
 fi
 
 PREVIOUS_THEME_NAME=$(cat "$CURRENT_THEME_NAME_PATH" 2>/dev/null || true)
+if [[ ${OMARCHY_THEME_ONLY_IF_CURRENT:-} == "1" && $PREVIOUS_THEME_NAME != "$THEME_NAME" ]]; then
+  exit 0
+fi
 remember_current_theme_background
 
 # Setup clean next theme directory (for atomic theme config swapping)

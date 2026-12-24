@@ -30,9 +30,9 @@ for theme in "${themes[@]}"; do
   fi
 done
 
-if [[ $reapply_current == "true" ]]; then
+if [[ $reapply_current == "true" && -f $CURRENT_THEME_NAME_PATH && $(<"$CURRENT_THEME_NAME_PATH") == "$current_theme" ]]; then
   echo "Reapplying active theme: $current_theme"
-  OMARCHY_THEME_KEEP_BACKGROUND=1 omarchy-theme-set "$current_theme" || status=1
+  OMARCHY_THEME_KEEP_BACKGROUND=1 OMARCHY_THEME_ONLY_IF_CURRENT=1 omarchy-theme-set "$current_theme" || status=1
 fi
 
 exit "$status"

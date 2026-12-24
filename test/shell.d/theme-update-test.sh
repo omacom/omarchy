@@ -142,3 +142,13 @@ output=$(run_update 2>&1) || rc=$?
 (( rc != 0 )) || fail "unreachable remote pull should exit non-zero"
 [[ $output != *"Reapplying active theme"* ]] || fail "failed pull should not reapply active theme"
 pass "omarchy-theme-update exits non-zero when a theme pull fails"
+
+# 6. OMARCHY_THEME_ONLY_IF_CURRENT=1 does not undo a concurrent theme switch
+run_set "beta"
+gen_beta=$(<"$current_state/theme.generation")
+HOME="$test_home" XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+  OMARCHY_THEME_HEADLESS=1 OMARCHY_THEME_KEEP_BACKGROUND=1 OMARCHY_THEME_ONLY_IF_CURRENT=1 \
+  "$ROOT/bin/omarchy-theme-set" "alpha" >/dev/null
+[[ $(<"$current_state/theme.name") == "beta" ]] || fail "OMARCHY_THEME_ONLY_IF_CURRENT=1 should not switch away from beta"
+[[ $(<"$current_state/theme.generation") == "$gen_beta" ]] || fail "OMARCHY_THEME_ONLY_IF_CURRENT=1 should not bump theme generation"
+pass "OMARCHY_THEME_ONLY_IF_CURRENT=1 skips reapply when another theme is now active"
