@@ -266,7 +266,7 @@
   "setup.config.xcompose": {"icon":"󰞅","label":"XCompose","action":"omarchy-launch-editor ~/.XCompose && omarchy-restart-xcompose"},
   "setup.keyboard": {"icon":"","label":"Keyboard"},
   "setup.keyboard.keybindings": {"icon":"","label":"Keybindings","when":"[[ -f ~/.config/hypr/bindings.lua ]]","action":"omarchy-launch-editor \"$HOME/.config/hypr/bindings.lua\""},
-  "setup.keyboard.inputs": {"icon":"","label":"Keyboard Inputs","action":"omarchy-setup-keyboard"},
+  "setup.keyboard.inputs": {"icon":"","label":"Keyboard Layouts","action":"omarchy-setup-keyboard"},
   "setup.keyboard.input-methods": {"icon":"","label":"Input Methods","action":"omarchy-setup-input"},
   "setup.input": {"icon":"","label":"Input","when":"[[ -f ~/.config/hypr/input.lua ]]","action":"omarchy-launch-editor \"$HOME/.config/hypr/input.lua\""},
   "setup.region": {"icon":"󰇧","label":"Region"},

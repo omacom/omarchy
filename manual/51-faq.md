@@ -44,7 +44,7 @@ See [dual boot with Windows](04-dual-boot-install.md). To run Windows inside Oma
 
 ### How do I switch between keyboard layouts?
 
-Pick the layouts you want under _Setup > Keyboard > Keyboard Inputs_ in the Omarchy menu, then press `Super + I` to cycle through them, and `Super + Shift + I` to go back. The top bar shows your current layout once you have more than one, and you can click it to switch too. See [Keyboard, Mouse, Trackpad](35-keyboard-mouse-trackpad.md).
+Pick the layouts you want under _Setup > Keyboard > Keyboard Layouts_ in the Omarchy menu, then press `Super + I` to cycle through them, and `Super + Shift + I` to go back. The top bar shows your current layout once you have more than one, and you can click it to switch too. See [Keyboard, Mouse, Trackpad](35-keyboard-mouse-trackpad.md).
 
 ### How do I change the clock format to 12-hour?
 

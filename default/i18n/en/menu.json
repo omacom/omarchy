@@ -517,7 +517,7 @@
     "label": "Keybindings"
   },
   "setup.keyboard.inputs": {
-    "label": "Keyboard Inputs"
+    "label": "Keyboard Layouts"
   },
   "setup.keyboard.input-methods": {
     "label": "Input Methods"
