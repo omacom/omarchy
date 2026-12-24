@@ -167,11 +167,11 @@ def watch():
       previous = states.get(mount, "")
       current = level(free, total, previous)
       if current != previous:
-        if current and (not previous or current == "critical"):
+        if current:
           if not emit({"level": current, "mount": mount, "freeBytes": free}):
             return
         elif previous:
-          # Silent dismissal on recovery or downgrade from critical.
+          # Silent dismissal on recovery.
           if not emit({"level": "", "mount": mount}):
             return
       states[mount] = current

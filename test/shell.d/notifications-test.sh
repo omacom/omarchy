@@ -83,7 +83,7 @@ level = mod["level"]
 def stat_entry(total_mib, free_mib, flags=0):
   return SimpleNamespace(f_blocks=total_mib, f_bavail=free_mib, f_frsize=1024**2, f_flag=flags)
 
-# Standard >=50 GiB disk: warns <5 GiB, escalates <1 GiB, dismisses on downgrade/recovery, rearms after 1 GiB recovery.
+# Standard >=50 GiB disk: warns <5 GiB, escalates <1 GiB, downgrades on partial recovery, dismisses on full recovery, rearms after 1 GiB recovery.
 total_100g = 100 * 1024
 readings = [
   stat_entry(total_100g, n)
@@ -98,7 +98,7 @@ with patch.dict(watch.__globals__, {"monitored_mounts": lambda: ["/"], "wait_int
     pass
   events = [json.loads(call.args[0]) for call in output.call_args_list]
   assert [(e["mount"], e["level"]) for e in events] == [
-    ("/", "low"), ("/", "critical"), ("/", ""), ("/", "critical"), ("/", ""), ("/", "low")
+    ("/", "low"), ("/", "critical"), ("/", "low"), ("/", "critical"), ("/", ""), ("/", "low")
   ], events
 
 # Small partition (<50 GiB): 10% low (2 GiB), 2% critical (409.6 MiB), 2% hysteresis (409.6 MiB).
