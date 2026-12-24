@@ -1373,6 +1373,32 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(next, null)
 }
 
+{ // Only the active bell clone can use the history view. Even a retained
+  // handle loses access when another widget takes its place.
+  const shellSource = fs.readFileSync(load.dir + '/../../shell.qml', 'utf8')
+  const service = runIn({ Store, Delivery, Markup: M, historyEntries: [
+    { app: 'Chat', body: '<b>Hi</b>', execArgv: 'private', closed_reason: 'expired' },
+    { app: 'Mail', body: '<b>literal</b>', plainBody: true },
+    { app: 'omasnap', body: 'hidden' }
+  ], saveSoon() {} }, 'appHistory', 'unreadAppCount', 'clearAppHistory')
+  let active = 'tester.notification-history'
+  const shell = { barEntryConfigured: () => true, pluginOwnsTarget: id => id === active,
+    firstPartyServiceFor: () => service }
+  const lookup = vm.runInNewContext('(' + fn('historyForClone', shellSource) + ')', { shell })
+  assert.equal(lookup('other.widget'), null)
+  const bell = lookup(active)
+  const rows = bell.appHistory()
+  eq(rows.map(row => row.body), ['Hi', '<b>literal</b>'])
+  assert.equal(bell.unreadAppCount(), 1)
+  assert.equal(rows[0].execArgv, undefined)
+  rows[0].body = 'changed'
+  assert.equal(bell.appHistory()[0].body, 'Hi')
+  active = 'omarchy.notification-history'
+  bell.clearAppHistory()
+  eq(bell.appHistory(), [])
+  assert.equal(service.historyEntries.length, 3)
+}
+
 { // Only named apps go in the bell. The sender decides, never the text:
   // a browser message about a screenshot still counts.
   const s = newCapacityScope()

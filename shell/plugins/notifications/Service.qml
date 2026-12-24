@@ -1401,6 +1401,23 @@ Item {
 
   // Only touch the rows shown in the bell. Live cards and hidden system
   // feedback still belong to the notification service.
+  function unreadAppCount() {
+    return historyEntries.filter(Delivery.unread).length
+  }
+
+  // Give the panel and its editable clone detached display data. Leave
+  // sender actions, raw markup and the archive itself inside the service.
+  function appHistory() {
+    return historyEntries.filter(Delivery.isAppNotification).map(function(row) {
+      return {
+        key: row.key, closed_ts: row.closed_ts, ts: row.ts,
+        app: row.app, appIcon: row.appIcon, source: row.source,
+        redacted: Store.redacted(row), summary: row.summary,
+        body: row.plainBody ? row.body : Markup.oneLine(row.body)
+      }
+    })
+  }
+
   function markAppHistoryRead() {
     var rows = currentHistory()
     if (!rows.some(Delivery.unread)) return

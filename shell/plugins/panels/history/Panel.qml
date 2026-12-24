@@ -3,9 +3,6 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Groups.js" as Groups
-import "../../notifications/Store.js" as Store
-import "../../notifications/Delivery.js" as Delivery
-import "../../notifications/Markup.js" as Markup
 
 Panel {
   id: root
@@ -14,9 +11,11 @@ Panel {
   implicitWidth: bell.implicitWidth
   implicitHeight: bell.implicitHeight
 
-  readonly property var notifications: bar?.shell?.firstPartyServiceFor("omarchy.notifications") ?? null
-  readonly property var entries: (notifications?.historyEntries ?? []).filter(Delivery.isAppNotification)
-  readonly property int unread: entries.filter(Delivery.unread).length
+  readonly property var notifications: {
+    var service = bar?.shell?.firstPartyServiceFor("omarchy.notifications")
+    return typeof service?.appHistory === "function" ? service : null
+  }
+  readonly property int unread: notifications?.unreadAppCount() ?? 0
   readonly property bool quiet: notifications?.doNotDisturb ?? false
   readonly property color ink: Commons.Color.popups.text
 
@@ -99,6 +98,7 @@ Panel {
         + (history.count ? Math.min(history.contentHeight, Style.space(420)) : Style.space(88))
 
       property string control: ""
+      readonly property var entries: root.notifications?.appHistory() ?? []
       property var collapsed: []
       // ListView recreates delegates when another group folds or rows move.
       property var expandedMessages: []
@@ -237,7 +237,7 @@ Panel {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         currentIndex: -1
-        model: Groups.rows(root.entries, body.collapsed)
+        model: Groups.rows(body.entries, body.collapsed)
         highlightMoveDuration: 0
         WheelScroll { flickable: history }
 
@@ -246,7 +246,7 @@ Panel {
           required property var modelData
           readonly property var entry: modelData.entry
           readonly property bool heading: !entry
-          readonly property bool redacted: !heading && Store.redacted(entry)
+          readonly property bool redacted: entry?.redacted ?? false
           readonly property string messageId: heading ? "" : Groups.messageId(entry)
           readonly property bool expanded: !heading && body.expandedMessages.indexOf(messageId) >= 0
           width: history.width - Style.space(8)
@@ -375,7 +375,7 @@ Panel {
               visible: text.length > 0
               textFormat: Text.PlainText
               text: row.heading ? "" : row.redacted ? Commons.I18n.t("notifications.redactedBody")
-                : (row.entry.plainBody ? row.entry.body : Markup.oneLine(row.entry.body))
+                : row.entry.body
               font.family: Style.font.family
               font.pixelSize: Style.font.body
               color: root.ink
