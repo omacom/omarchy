@@ -78,6 +78,11 @@ for label, question, risky in (("OK", "Delete this file? This cannot be undone."
                                ("OK", "Send message?", True), ("Ja", "M\u00f6chten Sie die Datei l\u00f6schen?", True), ("No", "Delete it?", False), ("OK", None, False)):
   assert bool(consequence(label, question)) is risky, (label, question)
 
+# Whom a message goes to does not make it information, and Replace answers a question asked outside a dialog's role.
+from omarchy_computer.commitment import answers
+assert consequence("Send message to Help Desk") and consequence("Send options") is None
+assert answers("Replace", False, "File already exists. Replace it?") and not answers("Remove", False, "Shopping list. Milk")
+
 # Key combos: modifiers by their XKB names; a letter under a modifier stays lowercase.
 assert keyboard.parse_combo("ctrl+shift+T") == (["Control", "Shift"], "t")
 assert keyboard.parse_combo("super+space") == (["Mod4"], "space")
@@ -611,6 +616,11 @@ assert a11y._from_ref(4, only="0xf")[1] is form.children[0]
 hypr.windows = real_windows
 own.unlink()
 a11y._atspi, a11y.Target, hypr.find = real_atspi, real_target, real_find
+
+# Enter in a field asks when a Send button stands right beside it, however shallow the window's tree.
+chat = Tree("frame", "Chat", Tree("panel", "", Tree("entry", "Message", text="hi", states=(St.FOCUSED, St.EDITABLE)), Tree("push button", "Send")))
+with patch.object(a11y, "Target", return_value=fake_target(chat)):
+  assert a11y.activation_target({"pid": 1}, True)[0] == "Send"
 
 # What a small model gets wrong is caught before anything is pressed.
 from omarchy_computer import pilot

@@ -572,7 +572,7 @@ def _question(tab: Tab, n: int) -> str:
 def _asked(target: dict | None, label: str | None = None) -> str:
   if not target:
     return ""
-  return target["question"] if answers(target["name"] if label is None else label, target["dialog"]) else ""
+  return target["question"] if answers(target["name"] if label is None else label, target["dialog"], target["question"]) else ""
 
 
 def _click(tab: Tab, n: int, confirmation=None, ready=None) -> dict:
@@ -668,8 +668,11 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
   if isinstance(chosen, dict) and (expected := chosen.get("choice")) is not None:
     if expected["control"] != what["name"]:
       raise ComputerError(f"{label} changed before confirmation. List its options again")
-    confirmation.check(expected["label"], action=f'Choose {_q(expected["label"])} in {label}',
-                       question=lambda: f'{what["name"]}\n{(tab.js(f"window.__omarchy.commitment({n})") or {}).get("question", "")}')
+    around = tab.js(f"window.__omarchy.commitment({n})")
+    if (confirmation.check(expected["label"], action=f'Choose {_q(expected["label"])} in {label}',
+                           question=f'{what["name"]}\n{(around or {}).get("question", "")}')
+        and tab.js(f"window.__omarchy.commitment({n})") != around):
+      raise ComputerError(f"The page around {label} changed during confirmation. List its options again")
     try:
       chosen = tab.js(f"{choose}, false, {json.dumps(expected)})", acts=True)
     except Interrupted:

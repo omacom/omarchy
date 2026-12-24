@@ -456,7 +456,9 @@ def _choose(target: Target, node, element: dict, text: str, confirmation: Confir
   row_of = holder and all(entry[0] == parent and not _safe(entry[2].get_child_count, 0) for entry in options)
   if _safe(lambda: at.Selection.is_child_selected(node, index)) if row_of else states.contains(at.StateType.SELECTED) and not holder:
     return result
-  if (confirmation or Confirmation()).check(name, question=lambda: f'{element["name"]}\n{_context(target, node)[0]}'):
+  confirmation = confirmation or Confirmation()
+  around = (_context(target, node), _approval_fields(target, node)) if confirmation.requested else None
+  if confirmation.check(name, question=lambda: f'{element["name"]}\n{around[0][0] if around else _context(target, node)[0]}'):
     current = next((w for w in hypr.windows() if w["address"] == target.window["address"] and
                     w["pid"] == target.window["pid"]), None)
     if current is None:
@@ -466,6 +468,8 @@ def _choose(target: Target, node, element: dict, text: str, confirmation: Confir
     if (available is None or not (available.contains(at.StateType.ENABLED) or available.contains(at.StateType.SENSITIVE))
         or _label(option) != name or _safe(lambda: parent.get_child_at_index(index)) != option):
       raise ComputerError("The option changed during confirmation. List its options again")
+    if (_context(target, node), _approval_fields(target, node)) != around:
+      raise ComputerError("The window around it changed during confirmation. List the controls again")
   actions = []
   if row_of:
     actions.append(lambda: at.Selection.select_child(node, index))
@@ -768,7 +772,7 @@ DIALOGS = ("dialog", "alert", "alert dialog", "file chooser")
 def _question(target, control) -> str:
   """The question a control answers, if its label only says yes."""
   text, dialog = _context(target, control)
-  return text if answers(_label(control), dialog) else ""
+  return text if answers(_label(control), dialog, text) else ""
 
 
 def _context(target, control) -> tuple:
@@ -869,10 +873,11 @@ def activation_target(window: dict, enter: bool, check_fields: bool = False):
             if consequence(label, lambda: _question(target, action)):
               path, node, role, name = action_path, action, action_role, label
               break
-      elif len(path) > 2:
+      else:
         # No form around it, as in many a chat window: a Send button right beside the field says what Enter does.
+        beside = focused[:-2] if len(focused) > 2 else focused[:-1]
         for action_path, action, action_role in target.walk():
-          if action_path[:len(focused) - 2] == focused[:-2] and action_role in ("button", "push button"):
+          if action_path[:len(beside)] == beside and action_role in ("button", "push button"):
             if consequence(_label(action)) == SENDS:
               path, node, role, name = action_path, action, action_role, _label(action)
               break
@@ -1084,7 +1089,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   fields = _approval_fields(target, node) if check_approval and confirmation.requested else None
   asked = check_approval and (bare(before["name"]) or confirmation.requested)
   context = _context(target, node) if asked else ("", False)
-  question = context[0] if answers(before["name"], context[1]) else ""
+  question = context[0] if answers(before["name"], context[1], context[0]) else ""
   if check_approval and confirmation.check(before["name"], question=question):
     current, fresh, fresh_role = _press_target(control, window, role, listed)
     hypr.may_act(current.window)

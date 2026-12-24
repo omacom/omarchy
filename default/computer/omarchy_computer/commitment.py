@@ -140,9 +140,16 @@ ORDINARY = {_words(word) for word in ("submit|finish|done|allow|replace|replace 
                                       "close|quit|leave|apply|weiter").split("|")}
 
 
-def answers(label: str, dialog: bool) -> bool:
-  """Whether a label answers the text around it, which is a dialog's or only what stands nearby."""
-  return bare(label) and (dialog or _words(label) not in ORDINARY)
+def answers(label: str, dialog: bool, text: str = "") -> bool:
+  """Whether a label answers the text around it, which is a dialog's or only what stands nearby. An ordinary word
+  such as Replace answers what stands nearby only if that asks a question about it."""
+  return bare(label) and (dialog or _words(label) not in ORDINARY or _put_to(label, text))
+
+
+def _put_to(label: str, text: str) -> bool:
+  first = _words(label).split()[0]
+  return any(first in (words := _words(asked)).split() or _loss(YES_FIRST.sub("", ASKED.sub("", words))) is not None
+             for asked in re.findall(r"[^.?!\n\u3002\uff1f\uff01\u061f]+[?\uff1f\u061f]", text))
 
 
 def bare(label: str) -> bool:
@@ -162,8 +169,9 @@ def consequence(label: str, question=None) -> str | None:
 
 
 def _loss(words: str) -> str | None:
+  what = re.split(r" (?:to|for) ", words)[0]  # Send message to Help Desk is no page of help
   for pattern, loss in ENGLISH:
-    if pattern.match(words) and not (loss != ERASES and INFORMATION.search(words)):
+    if pattern.match(words) and not (loss != ERASES and INFORMATION.search(what)):
       return loss
   for pattern, loss in JOINED:
     if pattern.search(words) and not DONE.search(words) and not (loss != ERASES and UNSPACED_INFORMATION.search(words)):
