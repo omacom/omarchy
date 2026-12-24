@@ -12,6 +12,7 @@ omarchy theme set <name>        # Apply theme ("Tokyo Night" and "tokyo-night" b
 omarchy theme bg next           # Cycle background
 omarchy theme bg set <path>     # Use any image or video as the background
 omarchy theme bg intro <enable|disable>  # Background intros
+omarchy theme bg loops [on|off|auto]     # Background loops
 omarchy theme install <url>     # Install from git repo
 ```
 

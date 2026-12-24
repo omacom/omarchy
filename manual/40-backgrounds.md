@@ -1,6 +1,6 @@
 # Backgrounds
 
-Every theme ships with its own set of backgrounds. Press `Super + Ctrl + W` to pick between the ones for your current theme. A theme with no backgrounds of its own gets one drawn from its colors: the Omarchy logo in the theme's accent color on its background color.
+Every theme ships with its own set of backgrounds. Press `Super + Ctrl + W` to pick between the ones for your current theme, or open _Appearance > Background > Choose_ in the Omarchy menu (`Super + Space`). A theme with no backgrounds of its own gets one drawn from its colors: the Omarchy logo in the theme's accent color on its background color.
 
 ## Adding your own
 
@@ -29,7 +29,11 @@ A theme can give a still background two kinds of companion video. Neither shows 
 | | Intro | Loop |
 | --- | --- | --- |
 | What it is | A short video that plays once, then returns to the still | A quiet version of the same picture that keeps moving, shown in the still's place |
-| File for `backgrounds/road.webp` | `backgrounds/intros/road.mp4` | `backgrounds/loops/road.mp4` |
-| When it plays | At boot, when switching to a theme with that background selected, and when choosing that background. Not when refreshing a theme. | All the time, after the intro if there is one. On battery, the still shows instead, and the loop comes back once you plug in. |
+| File for Ethereal's `backgrounds/1-cosmic.webp` | `backgrounds/intros/1-cosmic.mp4` | `backgrounds/loops/1-cosmic.mp4` |
+| When it plays | At boot, when switching to a theme with that background selected, and when choosing that background. Not when refreshing a theme. | After the intro if there is one, while loops are allowed to play. |
 
-Choosing _Appearance > Animations Off_ turns off both intros and loops, and Omarchy does this by default in a virtual machine. To turn off just the intros, run `omarchy theme bg intro toggle`.
+Loops default to _Auto_: the loop plays on AC power, and the still shows on battery because decoding a loop costs a laptop several watts. Plug back in and the loop comes back. _On_ keeps the loop playing on battery too. _Off_ always shows the still.
+
+Set this under _Appearance > Background > Loops_, or with `omarchy theme bg loops on`, `omarchy theme bg loops off`, or `omarchy theme bg loops auto`. Intros default to on. Turn them off under _Appearance > Background > Intros_, or with `omarchy theme bg intro disable`.
+
+Choosing _Appearance > Animations Off_ turns off both intros and loops, and Omarchy does this by default in a virtual machine.
