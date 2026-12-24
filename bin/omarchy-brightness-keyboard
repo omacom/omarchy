@@ -11,14 +11,18 @@ fi
 
 direction="${1:-up}"
 
-# Find keyboard backlight device (look for *kbd_backlight* pattern in leds class).
-device=""
-for candidate in /sys/class/leds/*kbd_backlight*; do
-  if [[ -e $candidate ]]; then
-    device="$(basename "$candidate")"
-    break
-  fi
-done
+if [[ $direction == "relight" ]]; then
+  device="tpacpi::kbd_backlight"
+  [[ -e /sys/class/leds/$device/brightness ]] || exit 0
+else
+  device=""
+  for candidate in /sys/class/leds/*kbd_backlight*; do
+    if [[ -e $candidate ]]; then
+      device="${candidate##*/}"
+      break
+    fi
+  done
+fi
 
 if [[ -z $device ]]; then
   echo "No keyboard backlight device found" >&2
@@ -40,8 +44,10 @@ fi
 if [[ $direction == "relight" ]]; then
   level="$(brightnessctl -d "$device" get)" || exit 1
   if (( level > 0 )); then
-    brightnessctl -d "$device" set 0 >/dev/null
-    brightnessctl -d "$device" set "$level" >/dev/null
+    brightnessctl -d "$device" set 0 >/dev/null || exit 1
+    # Retry a transient failure before leaving the keyboard at zero.
+    brightnessctl -d "$device" set "$level" >/dev/null ||
+      brightnessctl -d "$device" set "$level" >/dev/null
   fi
   exit
 fi

@@ -39,11 +39,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("omarchy-camera-privacy sync")
   end
 
-  -- ThinkPad firmware can leave the keyboard dark after a boot while reporting
-  -- its light as on.
-  if regular_file_exists("/sys/class/leds/tpacpi::kbd_backlight/brightness") then
-    hl.exec_cmd("omarchy-brightness-keyboard relight")
-  end
+  hl.exec_cmd("omarchy-brightness-keyboard relight")
 
   -- Queued next-boot repairs (such as browser settings migrations) must land
   -- before the user opens affected apps; with nothing queued this returns

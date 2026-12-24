@@ -4,6 +4,21 @@ source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
 require_command lua
 
+lua - <<'LUA' || fail "startup delegates keyboard lighting without reading the controller"
+local relight = false
+hl = {
+  on = function(event, run) if event == "hyprland.start" then run() end end,
+  exec_cmd = function(cmd) if cmd == "omarchy-brightness-keyboard relight" then relight = true end end,
+}
+o = { launch = function(cmd) return cmd end }
+io.open = function(path)
+  assert(path ~= "/sys/class/leds/tpacpi::kbd_backlight/brightness", "synchronous keyboard probe")
+end
+dofile(os.getenv("ROOT") .. "/default/hypr/autostart.lua")
+assert(relight)
+LUA
+pass "startup delegates keyboard lighting without reading the controller"
+
 for newer_options in false true; do
   OMARCHY_NEWER_OPTIONS="$newer_options" lua - <<'LUA' || fail "look and feel loads before and after a Hyprland upgrade"
 local supported = os.getenv("OMARCHY_NEWER_OPTIONS") == "true"
