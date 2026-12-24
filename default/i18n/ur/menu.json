@@ -90,19 +90,23 @@
     "label": "فونٹ"
   },
   "appearance.font.install": {
-    "label": "انسٹال کریں"
+    "label": "انسٹال کریں",
+    "title": "فونٹ انسٹال کریں"
   },
   "appearance.top-bar": {
     "label": "مینیُو بار"
   },
   "appearance.top-bar.position": {
-    "title": "بار کی جگہ"
+    "title": "بار کی جگہ",
+    "label": "جگہ"
   },
   "appearance.top-bar.background": {
-    "title": "بار کا پس منظر"
+    "title": "بار کا پس منظر",
+    "label": "پس منظر"
   },
   "appearance.top-bar.indicators": {
-    "title": "بار اشارے"
+    "title": "بار اشارے",
+    "label": "اشارے"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "گھڑی"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "ونڈو کونے"
+    "title": "ونڈو کونے",
+    "label": "کونے"
   },
   "appearance.windows.corners.theme": {
     "label": "تھیم"
   },
   "appearance.windows.transparency": {
-    "title": "ونڈو دھندلاہٹ"
+    "title": "ونڈو دھندلاہٹ",
+    "label": "دھندلاہٹ"
   },
   "appearance.branding.screensaver": {
     "label": "اسکرین سیور"
@@ -186,7 +192,8 @@
     "label": "ڈاک"
   },
   "appearance.dock.position": {
-    "title": "Dock کی جگہ"
+    "title": "Dock کی جگہ",
+    "label": "جگہ"
   },
   "appearance.workspace-layout": {
     "label": "ورک اسپیس لے آؤٹ",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "ڈاک کی نمائش"
+    "title": "ڈاک کی نمائش",
+    "label": "نمائش"
   },
   "update.config.dock": {
     "label": "ڈاک"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "ڈاک کا پس منظر"
+    "title": "ڈاک کا پس منظر",
+    "label": "پس منظر"
   },
   "system.tiny": {
     "label": "Tiny میں ری بوٹ کریں",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "اس کمپیوٹر کی SSH کلید بنائیں اور GitHub میں شامل کریں"
+    "description": "اس کمپیوٹر کی SSH کلید بنائیں اور GitHub میں شامل کریں",
+    "label": "GitHub پر کلید شائع کریں"
   },
   "setup.security.ssh.revoke": {
-    "description": "اس یا گمشدہ کمپیوٹر کی SSH کلید GitHub سے حذف کریں"
+    "description": "اس یا گمشدہ کمپیوٹر کی SSH کلید GitHub سے حذف کریں",
+    "label": "GitHub پر کلید منسوخ کریں"
   },
   "setup.security.ssh.sync": {
-    "description": "GitHub پر موجود SSH کلیدوں کو یہاں لاگ ان کرنے دیں، اور وہاں سے ہٹائی گئی کلیدیں ختم کریں"
+    "description": "GitHub پر موجود SSH کلیدوں کو یہاں لاگ ان کرنے دیں، اور وہاں سے ہٹائی گئی کلیدیں ختم کریں",
+    "label": "GitHub سے کلیدیں ہم آہنگ کریں"
   },
   "setup.security.ssh.sshd": {
-    "description": "دوسرے کمپیوٹرز کو مجاز کلید کے ساتھ SSH کے ذریعے اس کمپیوٹر میں لاگ ان کرنے دیں"
+    "description": "دوسرے کمپیوٹرز کو مجاز کلید کے ساتھ SSH کے ذریعے اس کمپیوٹر میں لاگ ان کرنے دیں",
+    "label": "لاگ ان کی اجازت دیں"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "SSH سرور بند کریں اور اس کا پورٹ بند کریں"
+    "description": "SSH سرور بند کریں اور اس کا پورٹ بند کریں",
+    "label": "لاگ ان بند کریں"
   },
   "setup.security.ssh.switch": {
-    "description": "gcr کے SSH ایجنٹ کو اس کمپیوٹر کی کلید رکھنے والے TPM ایجنٹ سے بدلیں"
+    "description": "gcr کے SSH ایجنٹ کو اس کمپیوٹر کی کلید رکھنے والے TPM ایجنٹ سے بدلیں",
+    "label": "TPM پر منتقل کریں"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "gcr کا SSH ایجنٹ بند کریں، تاکہ SSH آپ کا خود ترتیب دیا ہوا ایجنٹ استعمال کرے"
+    "description": "gcr کا SSH ایجنٹ بند کریں، تاکہ SSH آپ کا خود ترتیب دیا ہوا ایجنٹ استعمال کرے",
+    "label": "gcr ایجنٹ بند کریں"
   },
   "appearance.voice-effect": {
     "label": "Omavoice ایفیکٹ"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "کرسر"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "شفاف"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "شیشے جیسا"
+  },
+  "appearance.dock.background.auto": {
+    "label": "خودکار"
+  },
+  "appearance.dock.background.clear": {
+    "label": "صاف"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "شیشے جیسا"
+  },
+  "appearance.dock.position.top": {
+    "label": "اوپر"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "نیچے"
+  },
+  "appearance.dock.position.left": {
+    "label": "بائیں"
+  },
+  "appearance.dock.position.right": {
+    "label": "دائیں"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "دکھائیں"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "ایپ پر چھپائیں"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "چھپائیں"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "غیر فعال کریں"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "ڈسک"
+  },
+  "setup.keyboard.inputs": {
+    "label": "لے آؤٹ"
+  },
+  "setup.plugin.enable": {
+    "label": "فعال کریں"
+  },
+  "setup.plugin.disable": {
+    "label": "غیر فعال کریں"
+  },
+  "appearance.top-bar.hide": {
+    "label": "چھپائیں"
+  },
+  "appearance.top-bar.show": {
+    "label": "دکھائیں"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "غیر شفاف"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "شیشے جیسا"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "شفاف"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "اوپر"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "نیچے"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "بائیں"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "دائیں"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "خلا آن"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "خلا آف"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "تیز"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "گول"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "غیر شفاف"
+  },
+  "setup.plugin.add": {
+    "label": "شامل کریں"
+  },
+  "setup.plugin.clone": {
+    "label": "کلون کریں"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "ہارڈویئر"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "بلوٹوتھ"
+  },
+  "setup.hardware.audio": {
+    "label": "آڈیو"
+  },
+  "setup.hardware.display": {
+    "label": "ڈسپلے"
+  },
+  "setup.hardware.power": {
+    "label": "پاور"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

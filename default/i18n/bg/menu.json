@@ -90,19 +90,23 @@
     "label": "Шрифт"
   },
   "appearance.font.install": {
-    "label": "Инсталирай"
+    "label": "Инсталирай",
+    "title": "Инсталиране на шрифт"
   },
   "appearance.top-bar": {
     "label": "Лента"
   },
   "appearance.top-bar.position": {
-    "title": "Позиция на лентата"
+    "title": "Позиция на лентата",
+    "label": "Позиция"
   },
   "appearance.top-bar.background": {
-    "title": "Фон на лентата"
+    "title": "Фон на лентата",
+    "label": "Фон"
   },
   "appearance.top-bar.indicators": {
-    "title": "Индикатори"
+    "title": "Индикатори",
+    "label": "Индикатори"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Часовник"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Ъгли прозорци"
+    "title": "Ъгли прозорци",
+    "label": "Ъгли"
   },
   "appearance.windows.corners.theme": {
     "label": "Тема"
   },
   "appearance.windows.transparency": {
-    "title": "Непрозрачност прозорци"
+    "title": "Непрозрачност прозорци",
+    "label": "Непрозрачност"
   },
   "appearance.branding.screensaver": {
     "label": "Скрийнсейвър"
@@ -186,7 +192,8 @@
     "label": "Док"
   },
   "appearance.dock.position": {
-    "title": "Позиция на дока"
+    "title": "Позиция на дока",
+    "label": "Позиция"
   },
   "appearance.workspace-layout": {
     "label": "Оформление",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Видимост на дока"
+    "title": "Видимост на дока",
+    "label": "Видимост"
   },
   "update.config.dock": {
     "label": "Док"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Фон на дока"
+    "title": "Фон на дока",
+    "label": "Фон"
   },
   "system.tiny": {
     "label": "Рестартиране в Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Създай SSH ключа на този компютър и го добави в GitHub"
+    "description": "Създай SSH ключа на този компютър и го добави в GitHub",
+    "label": "Публикувай ключ в GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Изтрий от GitHub SSH ключа на този или на изгубен компютър"
+    "description": "Изтрий от GitHub SSH ключа на този или на изгубен компютър",
+    "label": "Оттегли ключ от GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Позволи на SSH ключовете от GitHub да влизат тук и премахни изтритите там"
+    "description": "Позволи на SSH ключовете от GitHub да влизат тук и премахни изтритите там",
+    "label": "Синхронизирай ключове от GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Позволи на други компютри да влизат в този чрез SSH с оторизиран ключ"
+    "description": "Позволи на други компютри да влизат в този чрез SSH с оторизиран ключ",
+    "label": "Разреши влизания"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Изключи SSH сървъра и затвори порта му"
+    "description": "Изключи SSH сървъра и затвори порта му",
+    "label": "Спри влизания"
   },
   "setup.security.ssh.switch": {
-    "description": "Замени SSH агента на gcr с TPM агента, който съхранява ключа на този компютър"
+    "description": "Замени SSH агента на gcr с TPM агента, който съхранява ключа на този компютър",
+    "label": "Превключи към TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Спри SSH агента на gcr, за да използва SSH агент, настроен от теб"
+    "description": "Спри SSH агента на gcr, за да използва SSH агент, настроен от теб",
+    "label": "Изключи gcr агента"
   },
   "appearance.voice-effect": {
     "label": "Ефект на Omavoice"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Курсори"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Прозрачен"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Стъклен"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Автоматичен"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Прозрачен"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Стъклен"
+  },
+  "appearance.dock.position.top": {
+    "label": "Горе"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Долу"
+  },
+  "appearance.dock.position.left": {
+    "label": "Ляво"
+  },
+  "appearance.dock.position.right": {
+    "label": "Дясно"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Покажи"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Скрий при приложение"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Скрий"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Изключи"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Диск"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Подредби"
+  },
+  "setup.plugin.enable": {
+    "label": "Включи"
+  },
+  "setup.plugin.disable": {
+    "label": "Изключи"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Скрий"
+  },
+  "appearance.top-bar.show": {
+    "label": "Покажи"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Непрозрачен"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Стъклен"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Прозрачен"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Горе"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Долу"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Ляво"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Дясно"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "С разстояния"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Без разстояния"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Остри"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Заоблени"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Непрозрачни"
+  },
+  "setup.plugin.add": {
+    "label": "Добави"
+  },
+  "setup.plugin.clone": {
+    "label": "Клонирай"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Хардуер"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Звук"
+  },
+  "setup.hardware.display": {
+    "label": "Дисплей"
+  },
+  "setup.hardware.power": {
+    "label": "Захранване"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

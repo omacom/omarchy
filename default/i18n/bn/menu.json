@@ -90,19 +90,23 @@
     "label": "ফন্ট"
   },
   "appearance.font.install": {
-    "label": "ইনস্টল"
+    "label": "ইনস্টল",
+    "title": "ফন্ট ইনস্টল"
   },
   "appearance.top-bar": {
     "label": "মেনু বার"
   },
   "appearance.top-bar.position": {
-    "title": "বারের অবস্থান"
+    "title": "বারের অবস্থান",
+    "label": "অবস্থান"
   },
   "appearance.top-bar.background": {
-    "title": "বারের পটভূমি"
+    "title": "বারের পটভূমি",
+    "label": "পটভূমি"
   },
   "appearance.top-bar.indicators": {
-    "title": "বারের সূচক"
+    "title": "বারের সূচক",
+    "label": "সূচক"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "ঘড়ি"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "উইন্ডোর কোণ"
+    "title": "উইন্ডোর কোণ",
+    "label": "কোণ"
   },
   "appearance.windows.corners.theme": {
     "label": "থিম"
   },
   "appearance.windows.transparency": {
-    "title": "উইন্ডোর অস্বচ্ছতা"
+    "title": "উইন্ডোর অস্বচ্ছতা",
+    "label": "অস্বচ্ছতা"
   },
   "appearance.branding.screensaver": {
     "label": "স্ক্রিনসেভার"
@@ -186,7 +192,8 @@
     "label": "ডক"
   },
   "appearance.dock.position": {
-    "title": "ডকের অবস্থান"
+    "title": "ডকের অবস্থান",
+    "label": "অবস্থান"
   },
   "appearance.workspace-layout": {
     "label": "ওয়ার্কস্পেস লেআউট",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock দৃশ্যমানতা"
+    "title": "Dock দৃশ্যমানতা",
+    "label": "দৃশ্যমানতা"
   },
   "update.config.dock": {
     "label": "ডক"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock পটভূমি"
+    "title": "Dock পটভূমি",
+    "label": "পটভূমি"
   },
   "system.tiny": {
     "label": "Tiny-এ রিবুট",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "এই কম্পিউটারের SSH কী তৈরি করে GitHub-এ যোগ করুন"
+    "description": "এই কম্পিউটারের SSH কী তৈরি করে GitHub-এ যোগ করুন",
+    "label": "GitHub-এ কী প্রকাশ করুন"
   },
   "setup.security.ssh.revoke": {
-    "description": "GitHub থেকে এই বা হারানো কম্পিউটারের SSH কী মুছে ফেলুন"
+    "description": "GitHub থেকে এই বা হারানো কম্পিউটারের SSH কী মুছে ফেলুন",
+    "label": "GitHub-এ কী প্রত্যাহার করুন"
   },
   "setup.security.ssh.sync": {
-    "description": "GitHub-এর SSH কী দিয়ে এখানে লগইন করতে দিন, আর সেখানে সরানোগুলো বাদ দিন"
+    "description": "GitHub-এর SSH কী দিয়ে এখানে লগইন করতে দিন, আর সেখানে সরানোগুলো বাদ দিন",
+    "label": "GitHub থেকে কী সিঙ্ক করুন"
   },
   "setup.security.ssh.sshd": {
-    "description": "অনুমোদিত কী দিয়ে অন্য কম্পিউটারকে SSH-এ এখানে লগইন করতে দিন"
+    "description": "অনুমোদিত কী দিয়ে অন্য কম্পিউটারকে SSH-এ এখানে লগইন করতে দিন",
+    "label": "লগইনের অনুমতি দিন"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "SSH সার্ভার বন্ধ করে এর পোর্ট বন্ধ করুন"
+    "description": "SSH সার্ভার বন্ধ করে এর পোর্ট বন্ধ করুন",
+    "label": "লগইন বন্ধ করুন"
   },
   "setup.security.ssh.switch": {
-    "description": "gcr-এর SSH এজেন্ট বদলে এই কম্পিউটারের কী ধারণকারী TPM এজেন্ট ব্যবহার করুন"
+    "description": "gcr-এর SSH এজেন্ট বদলে এই কম্পিউটারের কী ধারণকারী TPM এজেন্ট ব্যবহার করুন",
+    "label": "TPM-এ স্যুইচ করুন"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "gcr-এর SSH এজেন্ট বন্ধ করুন, যাতে SSH আপনার সেটআপ করা এজেন্ট ব্যবহার করে"
+    "description": "gcr-এর SSH এজেন্ট বন্ধ করুন, যাতে SSH আপনার সেটআপ করা এজেন্ট ব্যবহার করে",
+    "label": "gcr এজেন্ট বন্ধ করুন"
   },
   "appearance.voice-effect": {
     "label": "Omavoice এফেক্ট"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "কার্সর"
+  },
+  "appearance.top-bar.hide": {
+    "label": "লুকান"
+  },
+  "appearance.top-bar.show": {
+    "label": "দেখান"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "অস্বচ্ছ"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "কাচের মতো"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "স্বচ্ছ"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "উপরে"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "নিচে"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "বামে"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "ডানে"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "ফাঁক চালু"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "ফাঁক বন্ধ"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "তীক্ষ্ণ"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "গোলাকার"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "অস্বচ্ছ"
+  },
+  "setup.plugin.add": {
+    "label": "যোগ করুন"
+  },
+  "setup.plugin.clone": {
+    "label": "ক্লোন করুন"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "স্বচ্ছ"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "কাচের মতো"
+  },
+  "appearance.dock.background.auto": {
+    "label": "স্বয়ংক্রিয়"
+  },
+  "appearance.dock.background.clear": {
+    "label": "স্বচ্ছ"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "কাচের মতো"
+  },
+  "appearance.dock.position.top": {
+    "label": "উপরে"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "নিচে"
+  },
+  "appearance.dock.position.left": {
+    "label": "বামে"
+  },
+  "appearance.dock.position.right": {
+    "label": "ডানে"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "দেখান"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "অ্যাপে লুকান"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "লুকান"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "বন্ধ করুন"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "ডিস্ক"
+  },
+  "setup.keyboard.inputs": {
+    "label": "লেআউট"
+  },
+  "setup.plugin.enable": {
+    "label": "চালু করুন"
+  },
+  "setup.plugin.disable": {
+    "label": "বন্ধ করুন"
+  },
+  "setup.hardware": {
+    "label": "হার্ডওয়্যার"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "অডিও"
+  },
+  "setup.hardware.display": {
+    "label": "ডিসপ্লে"
+  },
+  "setup.hardware.power": {
+    "label": "পাওয়ার"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

@@ -90,19 +90,23 @@
     "label": "Skrifttype"
   },
   "appearance.font.install": {
-    "label": "Installer"
+    "label": "Installer",
+    "title": "Installer skrift"
   },
   "appearance.top-bar": {
     "label": "Menylinje"
   },
   "appearance.top-bar.position": {
-    "title": "Plasser linje"
+    "title": "Plasser linje",
+    "label": "Posisjon"
   },
   "appearance.top-bar.background": {
-    "title": "Linjebakgrunn"
+    "title": "Linjebakgrunn",
+    "label": "Bakgrunn"
   },
   "appearance.top-bar.indicators": {
-    "title": "Linjeindikatorer"
+    "title": "Linjeindikatorer",
+    "label": "Indikatorer"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Klokke"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Vindushjørner"
+    "title": "Vindushjørner",
+    "label": "Hjørner"
   },
   "appearance.windows.corners.theme": {
     "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "title": "Vindusdekning"
+    "title": "Vindusdekning",
+    "label": "Dekning"
   },
   "appearance.branding.screensaver": {
     "label": "Skjermsparer"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Dockplassering"
+    "title": "Dockplassering",
+    "label": "Plassering"
   },
   "appearance.workspace-layout": {
     "label": "Arbeidsområdeoppsett",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock-synlighet"
+    "title": "Dock-synlighet",
+    "label": "Synlighet"
   },
   "update.config.dock": {
     "label": "Dokk"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock-bakgrunn"
+    "title": "Dock-bakgrunn",
+    "label": "Bakgrunn"
   },
   "system.tiny": {
     "label": "Omstart til Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Opprett SSH-nøkkelen til denne datamaskinen og legg den til på GitHub"
+    "description": "Opprett SSH-nøkkelen til denne datamaskinen og legg den til på GitHub",
+    "label": "Publiser nøkkel på GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Slett SSH-nøkkelen til denne eller en mistet datamaskin fra GitHub"
+    "description": "Slett SSH-nøkkelen til denne eller en mistet datamaskin fra GitHub",
+    "label": "Tilbakekall nøkkel på GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "La SSH-nøklene på GitHub logge inn her, og fjern dem som er slettet der"
+    "description": "La SSH-nøklene på GitHub logge inn her, og fjern dem som er slettet der",
+    "label": "Synkroniser nøkler fra GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "La andre datamaskiner logge inn på denne via SSH med en godkjent nøkkel"
+    "description": "La andre datamaskiner logge inn på denne via SSH med en godkjent nøkkel",
+    "label": "Tillat innlogging"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Slå av SSH-serveren og lukk porten dens"
+    "description": "Slå av SSH-serveren og lukk porten dens",
+    "label": "Stopp innlogging"
   },
   "setup.security.ssh.switch": {
-    "description": "Erstatt SSH-agenten til gcr med TPM-agenten som oppbevarer nøkkelen til denne datamaskinen"
+    "description": "Erstatt SSH-agenten til gcr med TPM-agenten som oppbevarer nøkkelen til denne datamaskinen",
+    "label": "Bytt til TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Stopp SSH-agenten til gcr, slik at SSH bruker en du har satt opp selv"
+    "description": "Stopp SSH-agenten til gcr, slik at SSH bruker en du har satt opp selv",
+    "label": "Slå av gcr-agent"
   },
   "appearance.voice-effect": {
     "label": "Omavoice-effekt"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Markører"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Skjul"
+  },
+  "appearance.top-bar.show": {
+    "label": "Vis"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Ugjennomsiktig"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Glassaktig"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Gjennomsiktig"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Topp"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Bunn"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Venstre"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Høyre"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Mellomrom på"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Mellomrom av"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Skarpe"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Avrundede"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Ugjennomsiktig"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Gjennomsiktig"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Glassaktig"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Auto"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Gjennomsiktig"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glassaktig"
+  },
+  "appearance.dock.position.top": {
+    "label": "Topp"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Bunn"
+  },
+  "appearance.dock.position.left": {
+    "label": "Venstre"
+  },
+  "appearance.dock.position.right": {
+    "label": "Høyre"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Vis"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Skjul ved app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Skjul"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Deaktiver"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Tastaturoppsett"
+  },
+  "setup.plugin.enable": {
+    "label": "Aktiver"
+  },
+  "setup.plugin.disable": {
+    "label": "Deaktiver"
+  },
+  "setup.plugin.add": {
+    "label": "Legg til"
+  },
+  "setup.plugin.clone": {
+    "label": "Klon"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Maskinvare"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Lyd"
+  },
+  "setup.hardware.display": {
+    "label": "Skjerm"
+  },
+  "setup.hardware.power": {
+    "label": "Strøm"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

@@ -90,19 +90,23 @@
     "label": "Yazı Tipi"
   },
   "appearance.font.install": {
-    "label": "Kur"
+    "label": "Kur",
+    "title": "Yazı Tipi Kur"
   },
   "appearance.top-bar": {
     "label": "Menü Çubuğu"
   },
   "appearance.top-bar.position": {
-    "title": "Çubuk Konumu"
+    "title": "Çubuk Konumu",
+    "label": "Konum"
   },
   "appearance.top-bar.background": {
-    "title": "Çubuk Arka Planı"
+    "title": "Çubuk Arka Planı",
+    "label": "Arka Plan"
   },
   "appearance.top-bar.indicators": {
-    "title": "Çubuk Göstergeleri"
+    "title": "Çubuk Göstergeleri",
+    "label": "Göstergeler"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Saat"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Pencere Köşeleri"
+    "title": "Pencere Köşeleri",
+    "label": "Köşeler"
   },
   "appearance.windows.corners.theme": {
     "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "title": "Pencere Opaklığı"
+    "title": "Pencere Opaklığı",
+    "label": "Opaklık"
   },
   "appearance.branding.screensaver": {
     "label": "Ekran Koruyucu"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Dock Konumu"
+    "title": "Dock Konumu",
+    "label": "Konum"
   },
   "appearance.workspace-layout": {
     "label": "Çalışma Alanı Düzeni",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock Görünürlüğü"
+    "title": "Dock Görünürlüğü",
+    "label": "Görünürlük"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock Arka Planı"
+    "title": "Dock Arka Planı",
+    "label": "Arka Plan"
   },
   "system.tiny": {
     "label": "Tiny ile Yeniden Başlat",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Bu bilgisayarın SSH anahtarını oluştur ve GitHub'a ekle"
+    "description": "Bu bilgisayarın SSH anahtarını oluştur ve GitHub'a ekle",
+    "label": "Anahtarı GitHub'a Ekle"
   },
   "setup.security.ssh.revoke": {
-    "description": "Bu veya kayıp bir bilgisayarın SSH anahtarını GitHub'dan sil"
+    "description": "Bu veya kayıp bir bilgisayarın SSH anahtarını GitHub'dan sil",
+    "label": "Anahtarı GitHub'dan Sil"
   },
   "setup.security.ssh.sync": {
-    "description": "GitHub'daki SSH anahtarlarının burada oturum açmasına izin ver ve orada kaldırılanları kaldır"
+    "description": "GitHub'daki SSH anahtarlarının burada oturum açmasına izin ver ve orada kaldırılanları kaldır",
+    "label": "Anahtarları GitHub'dan Eşitle"
   },
   "setup.security.ssh.sshd": {
-    "description": "Diğer bilgisayarların yetkili bir anahtarla SSH üzerinden bu bilgisayarda oturum açmasına izin ver"
+    "description": "Diğer bilgisayarların yetkili bir anahtarla SSH üzerinden bu bilgisayarda oturum açmasına izin ver",
+    "label": "Oturum Açmaya İzin Ver"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "SSH sunucusunu kapat ve portunu kapat"
+    "description": "SSH sunucusunu kapat ve portunu kapat",
+    "label": "Oturum Açmayı Durdur"
   },
   "setup.security.ssh.switch": {
-    "description": "gcr'nin SSH aracısını bu bilgisayarın anahtarını tutan TPM aracısıyla değiştir"
+    "description": "gcr'nin SSH aracısını bu bilgisayarın anahtarını tutan TPM aracısıyla değiştir",
+    "label": "TPM'ye Geç"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "gcr'nin SSH aracısını durdur, böylece SSH senin kurduğun bir aracıyı kullansın"
+    "description": "gcr'nin SSH aracısını durdur, böylece SSH senin kurduğun bir aracıyı kullansın",
+    "label": "gcr Aracısını Kapat"
   },
   "appearance.voice-effect": {
     "label": "Omavoice Efekti"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "İmleçler"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Gizle"
+  },
+  "appearance.top-bar.show": {
+    "label": "Göster"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Opak"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Camsı"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Şeffaf"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Üst"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Alt"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Sol"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Sağ"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Boşluklar Açık"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Boşluklar Kapalı"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Keskin"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Yuvarlatılmış"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Opak"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Şeffaf"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Cam Gibi"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Otomatik"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Saydam"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Cam Gibi"
+  },
+  "appearance.dock.position.top": {
+    "label": "Üst"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Alt"
+  },
+  "appearance.dock.position.left": {
+    "label": "Sol"
+  },
+  "appearance.dock.position.right": {
+    "label": "Sağ"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Göster"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Uygulamada Gizle"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Gizle"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Devre Dışı"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Düzenler"
+  },
+  "setup.plugin.enable": {
+    "label": "Etkinleştir"
+  },
+  "setup.plugin.disable": {
+    "label": "Devre Dışı Bırak"
+  },
+  "setup.plugin.add": {
+    "label": "Ekle"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonla"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Donanım"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Ses"
+  },
+  "setup.hardware.display": {
+    "label": "Ekran"
+  },
+  "setup.hardware.power": {
+    "label": "Güç"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

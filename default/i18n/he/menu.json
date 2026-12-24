@@ -90,19 +90,23 @@
     "label": "גופן"
   },
   "appearance.font.install": {
-    "label": "התקנה"
+    "label": "התקנה",
+    "title": "התקנת גופן"
   },
   "appearance.top-bar": {
     "label": "שורת תפריט"
   },
   "appearance.top-bar.position": {
-    "title": "מיקום שורה"
+    "title": "מיקום שורה",
+    "label": "מיקום"
   },
   "appearance.top-bar.background": {
-    "title": "רקע שורה"
+    "title": "רקע שורה",
+    "label": "רקע"
   },
   "appearance.top-bar.indicators": {
-    "title": "מחווני שורה"
+    "title": "מחווני שורה",
+    "label": "מחוונים"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "שעון"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "פינות חלון"
+    "title": "פינות חלון",
+    "label": "פינות"
   },
   "appearance.windows.corners.theme": {
     "label": "ערכת נושא"
   },
   "appearance.windows.transparency": {
-    "title": "אטימות חלון"
+    "title": "אטימות חלון",
+    "label": "אטימות"
   },
   "appearance.branding.screensaver": {
     "label": "שומר מסך"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "מיקום Dock"
+    "title": "מיקום Dock",
+    "label": "מיקום"
   },
   "appearance.workspace-layout": {
     "label": "פריסת סביבת עבודה",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "נראות Dock"
+    "title": "נראות Dock",
+    "label": "נראות"
   },
   "update.config.dock": {
     "label": "מעגן"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "רקע ה-Dock"
+    "title": "רקע ה-Dock",
+    "label": "רקע"
   },
   "system.tiny": {
     "label": "הפעלה מחדש ל-Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "יצירת מפתח SSH של מחשב זה והוספתו ל־GitHub"
+    "description": "יצירת מפתח SSH של מחשב זה והוספתו ל־GitHub",
+    "label": "פרסום מפתח ל־GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "מחיקת מפתח SSH של מחשב זה או של מחשב אבוד מ־GitHub"
+    "description": "מחיקת מפתח SSH של מחשב זה או של מחשב אבוד מ־GitHub",
+    "label": "ביטול מפתח ב־GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "אפשר למפתחות SSH שב־GitHub להתחבר לכאן, והסר את אלה שהוסרו משם"
+    "description": "אפשר למפתחות SSH שב־GitHub להתחבר לכאן, והסר את אלה שהוסרו משם",
+    "label": "סנכרון מפתחות מ־GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "אפשר למחשבים אחרים להתחבר למחשב זה דרך SSH עם מפתח מורשה"
+    "description": "אפשר למחשבים אחרים להתחבר למחשב זה דרך SSH עם מפתח מורשה",
+    "label": "אישור התחברות"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "כיבוי שרת SSH וסגירת הפורט שלו"
+    "description": "כיבוי שרת SSH וסגירת הפורט שלו",
+    "label": "עצירת התחברות"
   },
   "setup.security.ssh.switch": {
-    "description": "החלפת סוכן SSH של gcr בסוכן TPM המחזיק את מפתח מחשב זה"
+    "description": "החלפת סוכן SSH של gcr בסוכן TPM המחזיק את מפתח מחשב זה",
+    "label": "מעבר ל־TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "עצירת סוכן SSH של gcr, כדי ש־SSH ישתמש בסוכן שהגדרת בעצמך"
+    "description": "עצירת סוכן SSH של gcr, כדי ש־SSH ישתמש בסוכן שהגדרת בעצמך",
+    "label": "כיבוי סוכן gcr"
   },
   "appearance.voice-effect": {
     "label": "אפקט Omavoice"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "סמנים"
+  },
+  "appearance.top-bar.hide": {
+    "label": "הסתר"
+  },
+  "appearance.top-bar.show": {
+    "label": "הצג"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "אטום"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "זכוכיתי"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "שקוף"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "למעלה"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "למטה"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "שמאלה"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "ימינה"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "מרווחים מופעלים"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "מרווחים כבויים"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "חדות"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "מעוגלות"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "אטום"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "שקוף"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "זכוכיתי"
+  },
+  "appearance.dock.background.auto": {
+    "label": "אוטומטי"
+  },
+  "appearance.dock.background.clear": {
+    "label": "שקוף"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "זכוכיתי"
+  },
+  "appearance.dock.position.top": {
+    "label": "למעלה"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "למטה"
+  },
+  "appearance.dock.position.left": {
+    "label": "שמאל"
+  },
+  "appearance.dock.position.right": {
+    "label": "ימין"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "הצג"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "הסתר באפליקציה"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "הסתר"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "השבת"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "דיסק"
+  },
+  "setup.keyboard.inputs": {
+    "label": "פריסות"
+  },
+  "setup.plugin.enable": {
+    "label": "הפעל"
+  },
+  "setup.plugin.disable": {
+    "label": "השבת"
+  },
+  "setup.plugin.add": {
+    "label": "הוספה"
+  },
+  "setup.plugin.clone": {
+    "label": "שכפול"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "חומרה"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "שמע"
+  },
+  "setup.hardware.display": {
+    "label": "תצוגה"
+  },
+  "setup.hardware.power": {
+    "label": "חשמל"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

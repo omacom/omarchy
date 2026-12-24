@@ -90,19 +90,23 @@
     "label": "Leturgerð"
   },
   "appearance.font.install": {
-    "label": "Setja upp"
+    "label": "Setja upp",
+    "title": "Setja upp letur"
   },
   "appearance.top-bar": {
     "label": "Valmyndastika"
   },
   "appearance.top-bar.position": {
-    "title": "Staðsetja stiku"
+    "title": "Staðsetja stiku",
+    "label": "Staðsetning"
   },
   "appearance.top-bar.background": {
-    "title": "Bakgrunnur stiku"
+    "title": "Bakgrunnur stiku",
+    "label": "Bakgrunnur"
   },
   "appearance.top-bar.indicators": {
-    "title": "Vísar stiku"
+    "title": "Vísar stiku",
+    "label": "Vísar"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Klukka"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Gluggahorn"
+    "title": "Gluggahorn",
+    "label": "Horn"
   },
   "appearance.windows.corners.theme": {
     "label": "Þema"
   },
   "appearance.windows.transparency": {
-    "title": "Ógegnsæi glugga"
+    "title": "Ógegnsæi glugga",
+    "label": "Ógegnsæi"
   },
   "appearance.branding.screensaver": {
     "label": "Skjáverji"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Staðsetning docks"
+    "title": "Staðsetning docks",
+    "label": "Staðsetning"
   },
   "appearance.workspace-layout": {
     "label": "Vinnusvæðaskipun",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Sýnileiki Dock"
+    "title": "Sýnileiki Dock",
+    "label": "Sýnileiki"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Bakgrunnur Dock"
+    "title": "Bakgrunnur Dock",
+    "label": "Bakgrunnur"
   },
   "system.tiny": {
     "label": "Endurræsa í Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Búa til SSH-lykil þessarar tölvu og bæta honum við GitHub"
+    "description": "Búa til SSH-lykil þessarar tölvu og bæta honum við GitHub",
+    "label": "Birta lykil á GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Eyða SSH-lykli þessarar eða týndrar tölvu af GitHub"
+    "description": "Eyða SSH-lykli þessarar eða týndrar tölvu af GitHub",
+    "label": "Afturkalla lykil á GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Leyfa SSH-lyklum á GitHub að skrá sig inn hér og fjarlægja þá sem var eytt þar"
+    "description": "Leyfa SSH-lyklum á GitHub að skrá sig inn hér og fjarlægja þá sem var eytt þar",
+    "label": "Samstilla lykla frá GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Leyfa öðrum tölvum að skrá sig inn á þessa yfir SSH með viðurkenndum lykli"
+    "description": "Leyfa öðrum tölvum að skrá sig inn á þessa yfir SSH með viðurkenndum lykli",
+    "label": "Leyfa innskráningar"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Slökkva á SSH-þjóninum og loka gátt hans"
+    "description": "Slökkva á SSH-þjóninum og loka gátt hans",
+    "label": "Stöðva innskráningar"
   },
   "setup.security.ssh.switch": {
-    "description": "Skipta SSH-umboði gcr út fyrir TPM-umboðið sem geymir lykil þessarar tölvu"
+    "description": "Skipta SSH-umboði gcr út fyrir TPM-umboðið sem geymir lykil þessarar tölvu",
+    "label": "Skipta yfir í TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Stöðva SSH-umboð gcr svo SSH noti umboð sem þú setur upp sjálfur"
+    "description": "Stöðva SSH-umboð gcr svo SSH noti umboð sem þú setur upp sjálfur",
+    "label": "Slökkva á gcr-umboði"
   },
   "appearance.voice-effect": {
     "label": "Omavoice-áhrif"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Bendlar"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Gegnsætt"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Glerkennt"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Sjálfvirkt"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Gegnsætt"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glerkennt"
+  },
+  "appearance.dock.position.top": {
+    "label": "Efst"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Neðst"
+  },
+  "appearance.dock.position.left": {
+    "label": "Vinstri"
+  },
+  "appearance.dock.position.right": {
+    "label": "Hægri"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Sýna"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Fela í forriti"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Fela"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Óvirkja"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Diskur"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Uppsetningar"
+  },
+  "setup.plugin.enable": {
+    "label": "Virkja"
+  },
+  "setup.plugin.disable": {
+    "label": "Óvirkja"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Fela"
+  },
+  "appearance.top-bar.show": {
+    "label": "Sýna"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Ógegnsætt"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Glerkennt"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Gegnsætt"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Efst"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Neðst"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Vinstri"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Hægri"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Bil á"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Bil af"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Skörp"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Rúnuð"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Ógegnsætt"
+  },
+  "setup.plugin.add": {
+    "label": "Bæta við"
+  },
+  "setup.plugin.clone": {
+    "label": "Klóna"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Vélbúnaður"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Hljóð"
+  },
+  "setup.hardware.display": {
+    "label": "Skjár"
+  },
+  "setup.hardware.power": {
+    "label": "Orka"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

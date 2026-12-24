@@ -90,19 +90,23 @@
     "label": "Font"
   },
   "appearance.font.install": {
-    "label": "Pasang"
+    "label": "Pasang",
+    "title": "Pasang Font"
   },
   "appearance.top-bar": {
     "label": "Bilah Menu"
   },
   "appearance.top-bar.position": {
-    "title": "Posisi Bilah"
+    "title": "Posisi Bilah",
+    "label": "Posisi"
   },
   "appearance.top-bar.background": {
-    "title": "Latar Bilah"
+    "title": "Latar Bilah",
+    "label": "Latar"
   },
   "appearance.top-bar.indicators": {
-    "title": "Indikator Bilah"
+    "title": "Indikator Bilah",
+    "label": "Indikator"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Jam"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Sudut Jendela"
+    "title": "Sudut Jendela",
+    "label": "Sudut"
   },
   "appearance.windows.corners.theme": {
     "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "title": "Opasitas Jendela"
+    "title": "Opasitas Jendela",
+    "label": "Opasitas"
   },
   "appearance.branding.screensaver": {
     "label": "Penghemat Layar"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Posisi Dock"
+    "title": "Posisi Dock",
+    "label": "Posisi"
   },
   "appearance.workspace-layout": {
     "label": "Tata Letak Ruang Kerja",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Visibilitas Dock"
+    "title": "Visibilitas Dock",
+    "label": "Visibilitas"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Latar Belakang Dock"
+    "title": "Latar Belakang Dock",
+    "label": "Latar Belakang"
   },
   "system.tiny": {
     "label": "Mulai Ulang ke Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Buat kunci SSH komputer ini dan tambahkan ke GitHub"
+    "description": "Buat kunci SSH komputer ini dan tambahkan ke GitHub",
+    "label": "Terbitkan Kunci ke GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Hapus kunci SSH komputer ini atau komputer yang hilang dari GitHub"
+    "description": "Hapus kunci SSH komputer ini atau komputer yang hilang dari GitHub",
+    "label": "Cabut Kunci di GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Izinkan kunci SSH di GitHub untuk masuk di sini, dan hapus yang sudah dihapus di sana"
+    "description": "Izinkan kunci SSH di GitHub untuk masuk di sini, dan hapus yang sudah dihapus di sana",
+    "label": "Sinkronkan Kunci dari GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Izinkan komputer lain masuk ke komputer ini melalui SSH dengan kunci yang diizinkan"
+    "description": "Izinkan komputer lain masuk ke komputer ini melalui SSH dengan kunci yang diizinkan",
+    "label": "Izinkan Masuk"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Matikan server SSH dan tutup port-nya"
+    "description": "Matikan server SSH dan tutup port-nya",
+    "label": "Hentikan Masuk"
   },
   "setup.security.ssh.switch": {
-    "description": "Ganti agen SSH gcr dengan agen TPM yang menyimpan kunci komputer ini"
+    "description": "Ganti agen SSH gcr dengan agen TPM yang menyimpan kunci komputer ini",
+    "label": "Beralih ke TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Hentikan agen SSH gcr agar SSH menggunakan agen yang Anda atur sendiri"
+    "description": "Hentikan agen SSH gcr agar SSH menggunakan agen yang Anda atur sendiri",
+    "label": "Matikan Agen gcr"
   },
   "appearance.voice-effect": {
     "label": "Efek Omavoice"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Kursor"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Transparan"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Berkaca"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Otomatis"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Bening"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Berkaca"
+  },
+  "appearance.dock.position.top": {
+    "label": "Atas"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Bawah"
+  },
+  "appearance.dock.position.left": {
+    "label": "Kiri"
+  },
+  "appearance.dock.position.right": {
+    "label": "Kanan"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Tampilkan"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Sembunyikan di Aplikasi"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Sembunyikan"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Nonaktifkan"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Tata Letak"
+  },
+  "setup.plugin.enable": {
+    "label": "Aktifkan"
+  },
+  "setup.plugin.disable": {
+    "label": "Nonaktifkan"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Sembunyikan"
+  },
+  "appearance.top-bar.show": {
+    "label": "Tampilkan"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Pekat"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Kaca"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Bening"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Atas"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Bawah"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Kiri"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Kanan"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Celah Aktif"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Celah Nonaktif"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Tajam"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Membulat"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Pekat"
+  },
+  "setup.plugin.add": {
+    "label": "Tambah"
+  },
+  "setup.plugin.clone": {
+    "label": "Klon"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Perangkat Keras"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Audio"
+  },
+  "setup.hardware.display": {
+    "label": "Tampilan"
+  },
+  "setup.hardware.power": {
+    "label": "Daya"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

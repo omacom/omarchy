@@ -90,19 +90,23 @@
     "label": "Шрифт"
   },
   "appearance.font.install": {
-    "label": "Установить"
+    "label": "Установить",
+    "title": "Установить шрифт"
   },
   "appearance.top-bar": {
     "label": "Панель меню"
   },
   "appearance.top-bar.position": {
-    "title": "Положение панели"
+    "title": "Положение панели",
+    "label": "Положение"
   },
   "appearance.top-bar.background": {
-    "title": "Фон панели"
+    "title": "Фон панели",
+    "label": "Фон"
   },
   "appearance.top-bar.indicators": {
-    "title": "Индикаторы панели"
+    "title": "Индикаторы панели",
+    "label": "Индикаторы"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Часы"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Углы окон"
+    "title": "Углы окон",
+    "label": "Углы"
   },
   "appearance.windows.corners.theme": {
     "label": "Тема"
   },
   "appearance.windows.transparency": {
-    "title": "Прозрачность окон"
+    "title": "Прозрачность окон",
+    "label": "Прозрачность"
   },
   "appearance.branding.screensaver": {
     "label": "Заставка"
@@ -186,7 +192,8 @@
     "label": "Док"
   },
   "appearance.dock.position": {
-    "title": "Положение дока"
+    "title": "Положение дока",
+    "label": "Положение"
   },
   "appearance.workspace-layout": {
     "label": "Раскладка рабочих пространств",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Видимость Dock"
+    "title": "Видимость Dock",
+    "label": "Видимость"
   },
   "update.config.dock": {
     "label": "Док"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Фон Dock"
+    "title": "Фон Dock",
+    "label": "Фон"
   },
   "system.tiny": {
     "label": "Перезагрузка в Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Создать ключ SSH этого компьютера и добавить его на GitHub"
+    "description": "Создать ключ SSH этого компьютера и добавить его на GitHub",
+    "label": "Опубликовать ключ на GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Удалить с GitHub ключ SSH этого или утерянного компьютера"
+    "description": "Удалить с GitHub ключ SSH этого или утерянного компьютера",
+    "label": "Отозвать ключ на GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Разрешить вход по ключам SSH с GitHub и удалять ключи, удалённые оттуда"
+    "description": "Разрешить вход по ключам SSH с GitHub и удалять ключи, удалённые оттуда",
+    "label": "Синхронизировать ключи с GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Разрешить другим компьютерам вход на этот по SSH с авторизованным ключом"
+    "description": "Разрешить другим компьютерам вход на этот по SSH с авторизованным ключом",
+    "label": "Разрешить вход"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Отключить сервер SSH и закрыть его порт"
+    "description": "Отключить сервер SSH и закрыть его порт",
+    "label": "Отключить вход"
   },
   "setup.security.ssh.switch": {
-    "description": "Заменить SSH-агент gcr на агент TPM, хранящий ключ этого компьютера"
+    "description": "Заменить SSH-агент gcr на агент TPM, хранящий ключ этого компьютера",
+    "label": "Переключить на TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Отключить SSH-агент gcr, чтобы SSH использовал настроенный вами агент"
+    "description": "Отключить SSH-агент gcr, чтобы SSH использовал настроенный вами агент",
+    "label": "Отключить агент gcr"
   },
   "appearance.voice-effect": {
     "label": "Эффект Omavoice"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Курсоры"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Скрыть"
+  },
+  "appearance.top-bar.show": {
+    "label": "Показать"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Непрозрачный"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Стеклянный"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Прозрачный"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Сверху"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Снизу"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Слева"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Справа"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Отступы вкл."
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Отступы выкл."
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Острые"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Скруглённые"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Непрозрачные"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Прозрачный"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Стеклянный"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Авто"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Прозрачный"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Стеклянный"
+  },
+  "appearance.dock.position.top": {
+    "label": "Сверху"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Снизу"
+  },
+  "appearance.dock.position.left": {
+    "label": "Слева"
+  },
+  "appearance.dock.position.right": {
+    "label": "Справа"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Показывать"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Скрывать при приложении"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Скрывать"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Отключить"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Диск"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Раскладки"
+  },
+  "setup.plugin.enable": {
+    "label": "Включить"
+  },
+  "setup.plugin.disable": {
+    "label": "Отключить"
+  },
+  "setup.plugin.add": {
+    "label": "Добавить"
+  },
+  "setup.plugin.clone": {
+    "label": "Клонировать"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Оборудование"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Звук"
+  },
+  "setup.hardware.display": {
+    "label": "Дисплей"
+  },
+  "setup.hardware.power": {
+    "label": "Питание"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

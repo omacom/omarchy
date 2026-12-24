@@ -90,19 +90,23 @@
     "label": "フォント"
   },
   "appearance.font.install": {
-    "label": "インストール"
+    "label": "インストール",
+    "title": "フォントのインストール"
   },
   "appearance.top-bar": {
     "label": "メニューバー"
   },
   "appearance.top-bar.position": {
-    "title": "バーの位置"
+    "title": "バーの位置",
+    "label": "位置"
   },
   "appearance.top-bar.background": {
-    "title": "バーの背景"
+    "title": "バーの背景",
+    "label": "背景"
   },
   "appearance.top-bar.indicators": {
-    "title": "バー表示"
+    "title": "バー表示",
+    "label": "表示"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "時計"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "ウィンドウの角"
+    "title": "ウィンドウの角",
+    "label": "角"
   },
   "appearance.windows.corners.theme": {
     "label": "テーマ"
   },
   "appearance.windows.transparency": {
-    "title": "ウィンドウ不透明度"
+    "title": "ウィンドウ不透明度",
+    "label": "不透明度"
   },
   "appearance.branding.screensaver": {
     "label": "スクリーンセーバー"
@@ -186,7 +192,8 @@
     "label": "ドック"
   },
   "appearance.dock.position": {
-    "title": "ドックの位置"
+    "title": "ドックの位置",
+    "label": "位置"
   },
   "appearance.workspace-layout": {
     "label": "ワークスペース配置",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock の表示"
+    "title": "Dock の表示",
+    "label": "表示"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock の背景"
+    "title": "Dock の背景",
+    "label": "背景"
   },
   "system.tiny": {
     "label": "Tiny で再起動",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "このコンピューターのSSHキーを作成し、GitHubに追加"
+    "description": "このコンピューターのSSHキーを作成し、GitHubに追加",
+    "label": "GitHubにキーを公開"
   },
   "setup.security.ssh.revoke": {
-    "description": "このコンピューターまたは紛失したコンピューターのSSHキーをGitHubから削除"
+    "description": "このコンピューターまたは紛失したコンピューターのSSHキーをGitHubから削除",
+    "label": "GitHubのキーを失効"
   },
   "setup.security.ssh.sync": {
-    "description": "GitHub上のSSHキーでここにログインできるようにし、削除されたキーを取り除く"
+    "description": "GitHub上のSSHキーでここにログインできるようにし、削除されたキーを取り除く",
+    "label": "GitHubからキーを同期"
   },
   "setup.security.ssh.sshd": {
-    "description": "認証済みキーで他のコンピューターからこのコンピューターへSSHログインできるようにする"
+    "description": "認証済みキーで他のコンピューターからこのコンピューターへSSHログインできるようにする",
+    "label": "ログインを許可"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "SSHサーバーを停止してポートを閉じる"
+    "description": "SSHサーバーを停止してポートを閉じる",
+    "label": "ログインを停止"
   },
   "setup.security.ssh.switch": {
-    "description": "gcrのSSHエージェントを、このコンピューターのキーを保持するTPMエージェントに置き換える"
+    "description": "gcrのSSHエージェントを、このコンピューターのキーを保持するTPMエージェントに置き換える",
+    "label": "TPMに切り替え"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する"
+    "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する",
+    "label": "gcrエージェントを停止"
   },
   "appearance.voice-effect": {
     "label": "Omavoice エフェクト"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "カーソル"
+  },
+  "appearance.top-bar.hide": {
+    "label": "非表示"
+  },
+  "appearance.top-bar.show": {
+    "label": "表示"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "不透明"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "ガラス風"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "透明"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "上"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "下"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "左"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "右"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "間隔あり"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "間隔なし"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "シャープ"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "角丸"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "不透明"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "透明"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "ガラス風"
+  },
+  "appearance.dock.background.auto": {
+    "label": "自動"
+  },
+  "appearance.dock.background.clear": {
+    "label": "クリア"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "ガラス風"
+  },
+  "appearance.dock.position.top": {
+    "label": "上"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "下"
+  },
+  "appearance.dock.position.left": {
+    "label": "左"
+  },
+  "appearance.dock.position.right": {
+    "label": "右"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "表示"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "アプリで非表示"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "非表示"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "無効化"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "ディスク"
+  },
+  "setup.keyboard.inputs": {
+    "label": "レイアウト"
+  },
+  "setup.plugin.enable": {
+    "label": "有効化"
+  },
+  "setup.plugin.disable": {
+    "label": "無効化"
+  },
+  "setup.plugin.add": {
+    "label": "追加"
+  },
+  "setup.plugin.clone": {
+    "label": "クローン"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "ハードウェア"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "オーディオ"
+  },
+  "setup.hardware.display": {
+    "label": "ディスプレイ"
+  },
+  "setup.hardware.power": {
+    "label": "電源"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

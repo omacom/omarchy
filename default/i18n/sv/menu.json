@@ -90,19 +90,23 @@
     "label": "Typsnitt"
   },
   "appearance.font.install": {
-    "label": "Installera"
+    "label": "Installera",
+    "title": "Installera typsnitt"
   },
   "appearance.top-bar": {
     "label": "Menyfält"
   },
   "appearance.top-bar.position": {
-    "title": "Placera fält"
+    "title": "Placera fält",
+    "label": "Placering"
   },
   "appearance.top-bar.background": {
-    "title": "Fältbakgrund"
+    "title": "Fältbakgrund",
+    "label": "Bakgrund"
   },
   "appearance.top-bar.indicators": {
-    "title": "Fältindikatorer"
+    "title": "Fältindikatorer",
+    "label": "Indikatorer"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Klocka"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Fönsterhörn"
+    "title": "Fönsterhörn",
+    "label": "Hörn"
   },
   "appearance.windows.corners.theme": {
     "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "title": "Fönsteropacitet"
+    "title": "Fönsteropacitet",
+    "label": "Opacitet"
   },
   "appearance.branding.screensaver": {
     "label": "Skärmsläckare"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Dockplacering"
+    "title": "Dockplacering",
+    "label": "Placering"
   },
   "appearance.workspace-layout": {
     "label": "Arbetsytelayout",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dockens synlighet"
+    "title": "Dockens synlighet",
+    "label": "Synlighet"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock-bakgrund"
+    "title": "Dock-bakgrund",
+    "label": "Bakgrund"
   },
   "system.tiny": {
     "label": "Starta om till Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Skapa den här datorns SSH-nyckel och lägg till den på GitHub"
+    "description": "Skapa den här datorns SSH-nyckel och lägg till den på GitHub",
+    "label": "Publicera nyckel på GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Ta bort den här eller en borttappad dators SSH-nyckel från GitHub"
+    "description": "Ta bort den här eller en borttappad dators SSH-nyckel från GitHub",
+    "label": "Återkalla nyckel på GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Låt SSH-nycklarna på GitHub logga in här och ta bort dem som tagits bort där"
+    "description": "Låt SSH-nycklarna på GitHub logga in här och ta bort dem som tagits bort där",
+    "label": "Synka nycklar från GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Låt andra datorer logga in på den här via SSH med en auktoriserad nyckel"
+    "description": "Låt andra datorer logga in på den här via SSH med en auktoriserad nyckel",
+    "label": "Tillåt inloggningar"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Stäng av SSH-servern och stäng dess port"
+    "description": "Stäng av SSH-servern och stäng dess port",
+    "label": "Stoppa inloggningar"
   },
   "setup.security.ssh.switch": {
-    "description": "Ersätt gcr:s SSH-agent med TPM-agenten som har den här datorns nyckel"
+    "description": "Ersätt gcr:s SSH-agent med TPM-agenten som har den här datorns nyckel",
+    "label": "Byt till TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Stoppa gcr:s SSH-agent, så SSH använder en du ställt in själv"
+    "description": "Stoppa gcr:s SSH-agent, så SSH använder en du ställt in själv",
+    "label": "Stäng av gcr-agenten"
   },
   "appearance.voice-effect": {
     "label": "Omavoice-effekt"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Muspekare"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Dölj"
+  },
+  "appearance.top-bar.show": {
+    "label": "Visa"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Opak"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Glasartad"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Genomskinlig"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Överst"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Nederst"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Vänster"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Höger"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Mellanrum på"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Mellanrum av"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Skarpa"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Rundade"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Opak"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Genomskinlig"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Glasig"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Auto"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Genomskinlig"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glasig"
+  },
+  "appearance.dock.position.top": {
+    "label": "Överst"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Nederst"
+  },
+  "appearance.dock.position.left": {
+    "label": "Vänster"
+  },
+  "appearance.dock.position.right": {
+    "label": "Höger"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Visa"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Dölj vid app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Dölj"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Inaktivera"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Layouter"
+  },
+  "setup.plugin.enable": {
+    "label": "Aktivera"
+  },
+  "setup.plugin.disable": {
+    "label": "Inaktivera"
+  },
+  "setup.plugin.add": {
+    "label": "Lägg till"
+  },
+  "setup.plugin.clone": {
+    "label": "Klona"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Maskinvara"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Ljud"
+  },
+  "setup.hardware.display": {
+    "label": "Bildskärm"
+  },
+  "setup.hardware.power": {
+    "label": "Energi"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

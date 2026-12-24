@@ -90,19 +90,23 @@
     "label": "Fonte"
   },
   "appearance.font.install": {
-    "label": "Instalar"
+    "label": "Instalar",
+    "title": "Instalar fonte"
   },
   "appearance.top-bar": {
     "label": "Barra de menu"
   },
   "appearance.top-bar.position": {
-    "title": "Posicionar barra"
+    "title": "Posicionar barra",
+    "label": "Posição"
   },
   "appearance.top-bar.background": {
-    "title": "Fundo da barra"
+    "title": "Fundo da barra",
+    "label": "Fundo"
   },
   "appearance.top-bar.indicators": {
-    "title": "Indicadores da barra"
+    "title": "Indicadores da barra",
+    "label": "Indicadores"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Relógio"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Cantos da janela"
+    "title": "Cantos da janela",
+    "label": "Cantos"
   },
   "appearance.windows.corners.theme": {
     "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "title": "Opacidade da janela"
+    "title": "Opacidade da janela",
+    "label": "Opacidade"
   },
   "appearance.branding.screensaver": {
     "label": "Proteção de tela"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Posição do dock"
+    "title": "Posição do dock",
+    "label": "Posição"
   },
   "appearance.workspace-layout": {
     "label": "Layout da área de trabalho",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Visibilidade do Dock"
+    "title": "Visibilidade do Dock",
+    "label": "Visibilidade"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Fundo do Dock"
+    "title": "Fundo do Dock",
+    "label": "Fundo"
   },
   "system.tiny": {
     "label": "Reiniciar no Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Criar a chave SSH deste computador e adicioná-la ao GitHub"
+    "description": "Criar a chave SSH deste computador e adicioná-la ao GitHub",
+    "label": "Publicar chave no GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Excluir do GitHub a chave SSH deste computador ou de um computador perdido"
+    "description": "Excluir do GitHub a chave SSH deste computador ou de um computador perdido",
+    "label": "Revogar chave no GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Permitir login com as chaves SSH do GitHub e remover as excluídas lá"
+    "description": "Permitir login com as chaves SSH do GitHub e remover as excluídas lá",
+    "label": "Sincronizar chaves do GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Permitir que outros computadores acessem este via SSH com uma chave autorizada"
+    "description": "Permitir que outros computadores acessem este via SSH com uma chave autorizada",
+    "label": "Permitir logins"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Desativar o servidor SSH e fechar sua porta"
+    "description": "Desativar o servidor SSH e fechar sua porta",
+    "label": "Interromper logins"
   },
   "setup.security.ssh.switch": {
-    "description": "Substituir o agente SSH do gcr pelo agente TPM que guarda a chave deste computador"
+    "description": "Substituir o agente SSH do gcr pelo agente TPM que guarda a chave deste computador",
+    "label": "Migrar para TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Parar o agente SSH do gcr, para o SSH usar um configurado por você"
+    "description": "Parar o agente SSH do gcr, para o SSH usar um configurado por você",
+    "label": "Desativar agente gcr"
   },
   "appearance.voice-effect": {
     "label": "Efeito Omavoice"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Cursores"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Transparente"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Vítreo"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automático"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Transparente"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Vítreo"
+  },
+  "appearance.dock.position.top": {
+    "label": "Superior"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Inferior"
+  },
+  "appearance.dock.position.left": {
+    "label": "Esquerda"
+  },
+  "appearance.dock.position.right": {
+    "label": "Direita"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Mostrar"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ocultar no app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ocultar"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Desativar"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disco"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Disposições"
+  },
+  "setup.plugin.enable": {
+    "label": "Ativar"
+  },
+  "setup.plugin.disable": {
+    "label": "Desativar"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Ocultar"
+  },
+  "appearance.top-bar.show": {
+    "label": "Mostrar"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Opaco"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Vítreo"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Transparente"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Superior"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Inferior"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Esquerda"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Direita"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Ativar espaços"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Desativar espaços"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Retos"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Arredondados"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Opaco"
+  },
+  "setup.plugin.add": {
+    "label": "Adicionar"
+  },
+  "setup.plugin.clone": {
+    "label": "Clonar"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Hardware"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Áudio"
+  },
+  "setup.hardware.display": {
+    "label": "Tela"
+  },
+  "setup.hardware.power": {
+    "label": "Energia"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

@@ -90,19 +90,23 @@
     "label": "الخط"
   },
   "appearance.font.install": {
-    "label": "تثبيت"
+    "label": "تثبيت",
+    "title": "تثبيت خط"
   },
   "appearance.top-bar": {
     "label": "شريط القائمة"
   },
   "appearance.top-bar.position": {
-    "title": "موضع الشريط"
+    "title": "موضع الشريط",
+    "label": "الموضع"
   },
   "appearance.top-bar.background": {
-    "title": "خلفية الشريط"
+    "title": "خلفية الشريط",
+    "label": "الخلفية"
   },
   "appearance.top-bar.indicators": {
-    "title": "مؤشرات الشريط"
+    "title": "مؤشرات الشريط",
+    "label": "المؤشرات"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "الساعة"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "زوايا النوافذ"
+    "title": "زوايا النوافذ",
+    "label": "الزوايا"
   },
   "appearance.windows.corners.theme": {
     "label": "السمة"
   },
   "appearance.windows.transparency": {
-    "title": "عتامة النوافذ"
+    "title": "عتامة النوافذ",
+    "label": "العتامة"
   },
   "appearance.branding.screensaver": {
     "label": "شاشة التوقف"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "موضع Dock"
+    "title": "موضع Dock",
+    "label": "موضع"
   },
   "appearance.workspace-layout": {
     "label": "تخطيط مساحة العمل",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "ظهور Dock"
+    "title": "ظهور Dock",
+    "label": "ظهور"
   },
   "update.config.dock": {
     "label": "المرسى"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "خلفية Dock"
+    "title": "خلفية Dock",
+    "label": "خلفية"
   },
   "system.tiny": {
     "label": "إعادة التشغيل إلى Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "إنشاء مفتاح SSH لهذا الكمبيوتر وإضافته إلى GitHub"
+    "description": "إنشاء مفتاح SSH لهذا الكمبيوتر وإضافته إلى GitHub",
+    "label": "نشر المفتاح على GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "حذف مفتاح SSH لهذا الكمبيوتر أو لكمبيوتر مفقود من GitHub"
+    "description": "حذف مفتاح SSH لهذا الكمبيوتر أو لكمبيوتر مفقود من GitHub",
+    "label": "إلغاء المفتاح على GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "اجعل مفاتيح SSH على GitHub تسجّل الدخول هنا، وأزل المحذوفة من هناك"
+    "description": "اجعل مفاتيح SSH على GitHub تسجّل الدخول هنا، وأزل المحذوفة من هناك",
+    "label": "مزامنة المفاتيح من GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "السماح لأجهزة أخرى بتسجيل الدخول إلى هذا الجهاز عبر SSH بمفتاح مصرّح به"
+    "description": "السماح لأجهزة أخرى بتسجيل الدخول إلى هذا الجهاز عبر SSH بمفتاح مصرّح به",
+    "label": "السماح بتسجيل الدخول"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "إيقاف خادم SSH وإغلاق منفذه"
+    "description": "إيقاف خادم SSH وإغلاق منفذه",
+    "label": "إيقاف تسجيل الدخول"
   },
   "setup.security.ssh.switch": {
-    "description": "استبدال وكيل SSH في gcr بوكيل TPM الذي يحتفظ بمفتاح هذا الكمبيوتر"
+    "description": "استبدال وكيل SSH في gcr بوكيل TPM الذي يحتفظ بمفتاح هذا الكمبيوتر",
+    "label": "التبديل إلى TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "إيقاف وكيل SSH في gcr، ليستخدم SSH وكيلاً تُعدّه بنفسك"
+    "description": "إيقاف وكيل SSH في gcr، ليستخدم SSH وكيلاً تُعدّه بنفسك",
+    "label": "إيقاف وكيل gcr"
   },
   "appearance.voice-effect": {
     "label": "تأثير Omavoice"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "المؤشرات"
+  },
+  "appearance.top-bar.hide": {
+    "label": "إخفاء"
+  },
+  "appearance.top-bar.show": {
+    "label": "إظهار"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "معتم"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "زجاجي"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "شفاف"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "أعلى"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "أسفل"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "يسار"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "يمين"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "تشغيل الفجوات"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "إيقاف الفجوات"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "حادة"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "مستديرة"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "معتم"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "شفاف"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "زجاجي"
+  },
+  "appearance.dock.background.auto": {
+    "label": "تلقائي"
+  },
+  "appearance.dock.background.clear": {
+    "label": "شفاف"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "زجاجي"
+  },
+  "appearance.dock.position.top": {
+    "label": "أعلى"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "أسفل"
+  },
+  "appearance.dock.position.left": {
+    "label": "يسار"
+  },
+  "appearance.dock.position.right": {
+    "label": "يمين"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "إظهار"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "إخفاء عند التطبيق"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "إخفاء"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "تعطيل"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "القرص"
+  },
+  "setup.keyboard.inputs": {
+    "label": "التخطيطات"
+  },
+  "setup.plugin.enable": {
+    "label": "تفعيل"
+  },
+  "setup.plugin.disable": {
+    "label": "تعطيل"
+  },
+  "setup.plugin.add": {
+    "label": "إضافة"
+  },
+  "setup.plugin.clone": {
+    "label": "استنساخ"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "العتاد"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "الصوت"
+  },
+  "setup.hardware.display": {
+    "label": "الشاشة"
+  },
+  "setup.hardware.power": {
+    "label": "الطاقة"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

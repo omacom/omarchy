@@ -90,19 +90,23 @@
     "label": "Tipus de lletra"
   },
   "appearance.font.install": {
-    "label": "Instal·la"
+    "label": "Instal·la",
+    "title": "Instal·la un tipus de lletra"
   },
   "appearance.top-bar": {
     "label": "Barra de menú"
   },
   "appearance.top-bar.position": {
-    "title": "Situa la barra"
+    "title": "Situa la barra",
+    "label": "Posició"
   },
   "appearance.top-bar.background": {
-    "title": "Fons de la barra"
+    "title": "Fons de la barra",
+    "label": "Fons"
   },
   "appearance.top-bar.indicators": {
-    "title": "Indicadors de barra"
+    "title": "Indicadors de barra",
+    "label": "Indicadors"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Rellotge"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Cantons de finestra"
+    "title": "Cantons de finestra",
+    "label": "Cantons"
   },
   "appearance.windows.corners.theme": {
     "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "title": "Opacitat de finestres"
+    "title": "Opacitat de finestres",
+    "label": "Opacitat"
   },
   "appearance.branding.screensaver": {
     "label": "Salvapantalles"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Posició del Dock"
+    "title": "Posició del Dock",
+    "label": "Posició"
   },
   "appearance.workspace-layout": {
     "label": "Disposició dels espais",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Visibilitat del Dock"
+    "title": "Visibilitat del Dock",
+    "label": "Visibilitat"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Fons del Dock"
+    "title": "Fons del Dock",
+    "label": "Fons"
   },
   "system.tiny": {
     "label": "Reinicia en Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Crea la clau SSH d'aquest ordinador i afegeix-la a GitHub"
+    "description": "Crea la clau SSH d'aquest ordinador i afegeix-la a GitHub",
+    "label": "Publica la clau a GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Elimina de GitHub la clau SSH d'aquest ordinador o d'un de perdut"
+    "description": "Elimina de GitHub la clau SSH d'aquest ordinador o d'un de perdut",
+    "label": "Revoca la clau a GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Permet l'inici de sessió aquí amb les claus SSH de GitHub i elimina les que s'hi hagin suprimit"
+    "description": "Permet l'inici de sessió aquí amb les claus SSH de GitHub i elimina les que s'hi hagin suprimit",
+    "label": "Sincronitza les claus de GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Permet que altres ordinadors iniciïn sessió en aquest per SSH amb una clau autoritzada"
+    "description": "Permet que altres ordinadors iniciïn sessió en aquest per SSH amb una clau autoritzada",
+    "label": "Permet els inicis de sessió"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Desactiva el servidor SSH i tanca'n el port"
+    "description": "Desactiva el servidor SSH i tanca'n el port",
+    "label": "Atura els inicis de sessió"
   },
   "setup.security.ssh.switch": {
-    "description": "Substitueix l'agent SSH de gcr per l'agent TPM que guarda la clau d'aquest ordinador"
+    "description": "Substitueix l'agent SSH de gcr per l'agent TPM que guarda la clau d'aquest ordinador",
+    "label": "Canvia a TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Atura l'agent SSH de gcr perquè SSH en faci servir un configurat per tu"
+    "description": "Atura l'agent SSH de gcr perquè SSH en faci servir un configurat per tu",
+    "label": "Desactiva l'agent gcr"
   },
   "appearance.voice-effect": {
     "label": "Efecte Omavoice"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Cursors"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Transparent"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Vitri"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automàtic"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Sense fons"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Vitri"
+  },
+  "appearance.dock.position.top": {
+    "label": "Superior"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Inferior"
+  },
+  "appearance.dock.position.left": {
+    "label": "Esquerra"
+  },
+  "appearance.dock.position.right": {
+    "label": "Dreta"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Mostra"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Amaga amb l'app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Amaga"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Desactiva"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disc"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Distribucions"
+  },
+  "setup.plugin.enable": {
+    "label": "Activa"
+  },
+  "setup.plugin.disable": {
+    "label": "Desactiva"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Amaga"
+  },
+  "appearance.top-bar.show": {
+    "label": "Mostra"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Opac"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Translúcid"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Transparent"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Dalt"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Baix"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Esquerra"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Dreta"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Amb espais"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Sense espais"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Angulosos"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Arrodonits"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Opaca"
+  },
+  "setup.plugin.add": {
+    "label": "Afegeix"
+  },
+  "setup.plugin.clone": {
+    "label": "Clona"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Maquinari"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Àudio"
+  },
+  "setup.hardware.display": {
+    "label": "Pantalla"
+  },
+  "setup.hardware.power": {
+    "label": "Energia"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

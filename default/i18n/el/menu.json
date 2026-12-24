@@ -90,19 +90,23 @@
     "label": "Γραμματοσειρά"
   },
   "appearance.font.install": {
-    "label": "Εγκατάσταση"
+    "label": "Εγκατάσταση",
+    "title": "Εγκατάσταση γραμματοσειράς"
   },
   "appearance.top-bar": {
     "label": "Γραμμή μενού"
   },
   "appearance.top-bar.position": {
-    "title": "Θέση γραμμής"
+    "title": "Θέση γραμμής",
+    "label": "Θέση"
   },
   "appearance.top-bar.background": {
-    "title": "Φόντο γραμμής"
+    "title": "Φόντο γραμμής",
+    "label": "Φόντο"
   },
   "appearance.top-bar.indicators": {
-    "title": "Ενδείξεις γραμμής"
+    "title": "Ενδείξεις γραμμής",
+    "label": "Ενδείξεις"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Ρολόι"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Γωνίες παραθύρων"
+    "title": "Γωνίες παραθύρων",
+    "label": "Γωνίες"
   },
   "appearance.windows.corners.theme": {
     "label": "Θέμα"
   },
   "appearance.windows.transparency": {
-    "title": "Αδιαφάνεια παραθύρων"
+    "title": "Αδιαφάνεια παραθύρων",
+    "label": "Αδιαφάνεια"
   },
   "appearance.branding.screensaver": {
     "label": "Προφύλαξη οθόνης"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Θέση dock"
+    "title": "Θέση dock",
+    "label": "Θέση"
   },
   "appearance.workspace-layout": {
     "label": "Διάταξη χώρου",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Ορατότητα Dock"
+    "title": "Ορατότητα Dock",
+    "label": "Ορατότητα"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Φόντο Dock"
+    "title": "Φόντο Dock",
+    "label": "Φόντο"
   },
   "system.tiny": {
     "label": "Επανεκκίνηση σε Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Δημιουργήστε το κλειδί SSH αυτού του υπολογιστή και προσθέστε το στο GitHub"
+    "description": "Δημιουργήστε το κλειδί SSH αυτού του υπολογιστή και προσθέστε το στο GitHub",
+    "label": "Δημοσίευση κλειδιού στο GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Διαγράψτε από το GitHub το κλειδί SSH αυτού ή ενός χαμένου υπολογιστή"
+    "description": "Διαγράψτε από το GitHub το κλειδί SSH αυτού ή ενός χαμένου υπολογιστή",
+    "label": "Ανάκληση κλειδιού στο GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Επιτρέψτε στα κλειδιά SSH στο GitHub να συνδέονται εδώ και αφαιρέστε όσα διαγράφηκαν εκεί"
+    "description": "Επιτρέψτε στα κλειδιά SSH στο GitHub να συνδέονται εδώ και αφαιρέστε όσα διαγράφηκαν εκεί",
+    "label": "Συγχρονισμός κλειδιών από το GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Επιτρέψτε σε άλλους υπολογιστές να συνδέονται σε αυτόν μέσω SSH με εξουσιοδοτημένο κλειδί"
+    "description": "Επιτρέψτε σε άλλους υπολογιστές να συνδέονται σε αυτόν μέσω SSH με εξουσιοδοτημένο κλειδί",
+    "label": "Επιτρέψτε τις συνδέσεις"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Απενεργοποιήστε τον διακομιστή SSH και κλείστε τη θύρα του"
+    "description": "Απενεργοποιήστε τον διακομιστή SSH και κλείστε τη θύρα του",
+    "label": "Σταματήστε τις συνδέσεις"
   },
   "setup.security.ssh.switch": {
-    "description": "Αντικαταστήστε τον agent SSH του gcr με τον agent TPM που διατηρεί το κλειδί αυτού του υπολογιστή"
+    "description": "Αντικαταστήστε τον agent SSH του gcr με τον agent TPM που διατηρεί το κλειδί αυτού του υπολογιστή",
+    "label": "Μετάβαση σε TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Σταματήστε τον agent SSH του gcr, ώστε το SSH να χρησιμοποιεί έναν που ρυθμίσατε εσείς"
+    "description": "Σταματήστε τον agent SSH του gcr, ώστε το SSH να χρησιμοποιεί έναν που ρυθμίσατε εσείς",
+    "label": "Απενεργοποίηση agent gcr"
   },
   "appearance.voice-effect": {
     "label": "Εφέ Omavoice"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Δρομείς"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Διαφανές"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Γυάλινο"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Αυτόματο"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Διαφανές"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Γυάλινο"
+  },
+  "appearance.dock.position.top": {
+    "label": "Επάνω"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Κάτω"
+  },
+  "appearance.dock.position.left": {
+    "label": "Αριστερά"
+  },
+  "appearance.dock.position.right": {
+    "label": "Δεξιά"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Εμφάνιση"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Απόκρυψη σε εφαρμογή"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Απόκρυψη"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Απενεργοποίηση"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Δίσκος"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Διατάξεις"
+  },
+  "setup.plugin.enable": {
+    "label": "Ενεργοποίηση"
+  },
+  "setup.plugin.disable": {
+    "label": "Απενεργοποίηση"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Απόκρυψη"
+  },
+  "appearance.top-bar.show": {
+    "label": "Εμφάνιση"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Αδιαφανές"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Γυάλινο"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Διαφανές"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Επάνω"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Κάτω"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Αριστερά"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Δεξιά"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Κενά ενεργά"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Κενά ανενεργά"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Αιχμηρές"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Στρογγυλεμένες"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Αδιαφανές"
+  },
+  "setup.plugin.add": {
+    "label": "Προσθήκη"
+  },
+  "setup.plugin.clone": {
+    "label": "Κλωνοποίηση"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Υλικό"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Ήχος"
+  },
+  "setup.hardware.display": {
+    "label": "Οθόνη"
+  },
+  "setup.hardware.power": {
+    "label": "Ενέργεια"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

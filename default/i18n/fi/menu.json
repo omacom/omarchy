@@ -90,19 +90,23 @@
     "label": "Fontti"
   },
   "appearance.font.install": {
-    "label": "Asenna"
+    "label": "Asenna",
+    "title": "Asenna fontti"
   },
   "appearance.top-bar": {
     "label": "Valikkopalkki"
   },
   "appearance.top-bar.position": {
-    "title": "Palkin sijainti"
+    "title": "Palkin sijainti",
+    "label": "Sijainti"
   },
   "appearance.top-bar.background": {
-    "title": "Palkin tausta"
+    "title": "Palkin tausta",
+    "label": "Tausta"
   },
   "appearance.top-bar.indicators": {
-    "title": "Palkin ilmaisimet"
+    "title": "Palkin ilmaisimet",
+    "label": "Ilmaisimet"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Kello"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Ikkunan kulmat"
+    "title": "Ikkunan kulmat",
+    "label": "Kulmat"
   },
   "appearance.windows.corners.theme": {
     "label": "Teema"
   },
   "appearance.windows.transparency": {
-    "title": "Ikkunan peittävyys"
+    "title": "Ikkunan peittävyys",
+    "label": "Peittävyys"
   },
   "appearance.branding.screensaver": {
     "label": "Näytönsäästäjä"
@@ -186,7 +192,8 @@
     "label": "Telakka"
   },
   "appearance.dock.position": {
-    "title": "Dockin sijainti"
+    "title": "Dockin sijainti",
+    "label": "Sijainti"
   },
   "appearance.workspace-layout": {
     "label": "Työtilan asettelu",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dockin näkyvyys"
+    "title": "Dockin näkyvyys",
+    "label": "Näkyvyys"
   },
   "update.config.dock": {
     "label": "Telakka"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dockin tausta"
+    "title": "Dockin tausta",
+    "label": "Tausta"
   },
   "system.tiny": {
     "label": "Käynnistä Tinyyn",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Luo tämän tietokoneen SSH-avain ja lisää se GitHubiin"
+    "description": "Luo tämän tietokoneen SSH-avain ja lisää se GitHubiin",
+    "label": "Julkaise GitHubiin"
   },
   "setup.security.ssh.revoke": {
-    "description": "Poista tämän tai kadonneen tietokoneen SSH-avain GitHubista"
+    "description": "Poista tämän tai kadonneen tietokoneen SSH-avain GitHubista",
+    "label": "Poista GitHubista"
   },
   "setup.security.ssh.sync": {
-    "description": "Anna GitHubin SSH-avainten kirjautua tänne ja poista sieltä poistetut avaimet"
+    "description": "Anna GitHubin SSH-avainten kirjautua tänne ja poista sieltä poistetut avaimet",
+    "label": "Synkronoi GitHubista"
   },
   "setup.security.ssh.sshd": {
-    "description": "Salli muiden tietokoneiden SSH-kirjautuminen valtuutetulla avaimella"
+    "description": "Salli muiden tietokoneiden SSH-kirjautuminen valtuutetulla avaimella",
+    "label": "Salli kirjautumiset"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Poista SSH-palvelin käytöstä ja sulje sen portti"
+    "description": "Poista SSH-palvelin käytöstä ja sulje sen portti",
+    "label": "Estä kirjautumiset"
   },
   "setup.security.ssh.switch": {
-    "description": "Korvaa gcr SSH-agentti TPM-agentilla, jossa on tämän tietokoneen avain"
+    "description": "Korvaa gcr SSH-agentti TPM-agentilla, jossa on tämän tietokoneen avain",
+    "label": "Vaihda TPM:ään"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Sammuta gcr SSH-agentti, jotta SSH käyttää itse määrittämääsi agenttia"
+    "description": "Sammuta gcr SSH-agentti, jotta SSH käyttää itse määrittämääsi agenttia",
+    "label": "Sammuta gcr-agentti"
   },
   "appearance.voice-effect": {
     "label": "Omavoice-tehoste"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Kursorit"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Läpinäkyvä"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Lasimainen"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automaattinen"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Läpinäkyvä"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Lasimainen"
+  },
+  "appearance.dock.position.top": {
+    "label": "Yläreuna"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Alareuna"
+  },
+  "appearance.dock.position.left": {
+    "label": "Vasen"
+  },
+  "appearance.dock.position.right": {
+    "label": "Oikea"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Näytä"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Piilota sovelluksessa"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Piilota"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Poista käytöstä"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Levy"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Asettelut"
+  },
+  "setup.plugin.enable": {
+    "label": "Ota käyttöön"
+  },
+  "setup.plugin.disable": {
+    "label": "Poista käytöstä"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Piilota"
+  },
+  "appearance.top-bar.show": {
+    "label": "Näytä"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Peittävä"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Lasinen"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Läpinäkyvä"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Ylhäällä"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Alhaalla"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Vasemmalla"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Oikealla"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Välit päällä"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Välit pois"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Terävät"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Pyöristetyt"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Peittävä"
+  },
+  "setup.plugin.add": {
+    "label": "Lisää"
+  },
+  "setup.plugin.clone": {
+    "label": "Kloonaa"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Laitteisto"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Ääni"
+  },
+  "setup.hardware.display": {
+    "label": "Näyttö"
+  },
+  "setup.hardware.power": {
+    "label": "Virta"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

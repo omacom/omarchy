@@ -90,19 +90,23 @@
     "label": "Czcionka"
   },
   "appearance.font.install": {
-    "label": "Instaluj"
+    "label": "Instaluj",
+    "title": "Instaluj czcionkę"
   },
   "appearance.top-bar": {
     "label": "Pasek menu"
   },
   "appearance.top-bar.position": {
-    "title": "Położenie paska"
+    "title": "Położenie paska",
+    "label": "Położenie"
   },
   "appearance.top-bar.background": {
-    "title": "Tło paska"
+    "title": "Tło paska",
+    "label": "Tło"
   },
   "appearance.top-bar.indicators": {
-    "title": "Wskaźniki paska"
+    "title": "Wskaźniki paska",
+    "label": "Wskaźniki"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Zegar"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Narożniki okien"
+    "title": "Narożniki okien",
+    "label": "Narożniki"
   },
   "appearance.windows.corners.theme": {
     "label": "Motyw"
   },
   "appearance.windows.transparency": {
-    "title": "Krycie okien"
+    "title": "Krycie okien",
+    "label": "Krycie"
   },
   "appearance.branding.screensaver": {
     "label": "Wygaszacz"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Położenie docka"
+    "title": "Położenie docka",
+    "label": "Położenie"
   },
   "appearance.workspace-layout": {
     "label": "Układ obszarów",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Widoczność Docka"
+    "title": "Widoczność Docka",
+    "label": "Widoczność"
   },
   "update.config.dock": {
     "label": "Dok"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Tło Docka"
+    "title": "Tło Docka",
+    "label": "Tło"
   },
   "system.tiny": {
     "label": "Restart do Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Utwórz klucz SSH tego komputera i dodaj go do GitHub"
+    "description": "Utwórz klucz SSH tego komputera i dodaj go do GitHub",
+    "label": "Opublikuj klucz w GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Usuń z GitHub klucz SSH tego lub zgubionego komputera"
+    "description": "Usuń z GitHub klucz SSH tego lub zgubionego komputera",
+    "label": "Usuń klucz z GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Zezwól kluczom SSH z GitHub na logowanie tutaj i usuń te usunięte stamtąd"
+    "description": "Zezwól kluczom SSH z GitHub na logowanie tutaj i usuń te usunięte stamtąd",
+    "label": "Synchronizuj klucze z GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Pozwól innym komputerom logować się tutaj przez SSH przy użyciu autoryzowanego klucza"
+    "description": "Pozwól innym komputerom logować się tutaj przez SSH przy użyciu autoryzowanego klucza",
+    "label": "Zezwól na logowania"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Wyłącz serwer SSH i zamknij jego port"
+    "description": "Wyłącz serwer SSH i zamknij jego port",
+    "label": "Zatrzymaj logowania"
   },
   "setup.security.ssh.switch": {
-    "description": "Zastąp agenta SSH gcr agentem TPM przechowującym klucz tego komputera"
+    "description": "Zastąp agenta SSH gcr agentem TPM przechowującym klucz tego komputera",
+    "label": "Przełącz na TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Wyłącz agenta SSH gcr, aby SSH używał agenta skonfigurowanego samodzielnie"
+    "description": "Wyłącz agenta SSH gcr, aby SSH używał agenta skonfigurowanego samodzielnie",
+    "label": "Wyłącz agenta gcr"
   },
   "appearance.voice-effect": {
     "label": "Efekt Omavoice"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Kursory"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Ukryj"
+  },
+  "appearance.top-bar.show": {
+    "label": "Pokaż"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Nieprzezroczyste"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Szkliste"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Przezroczyste"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Góra"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Dół"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Lewo"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Prawo"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Odstępy włączone"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Odstępy wyłączone"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Ostre"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Zaokrąglone"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Nieprzezroczyste"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Przezroczyste"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Szkliste"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatyczne"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Przezroczyste"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Szkliste"
+  },
+  "appearance.dock.position.top": {
+    "label": "Góra"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Dół"
+  },
+  "appearance.dock.position.left": {
+    "label": "Lewa"
+  },
+  "appearance.dock.position.right": {
+    "label": "Prawa"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Pokaż"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ukryj przy aplikacji"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ukryj"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Wyłącz"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Dysk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Układy"
+  },
+  "setup.plugin.enable": {
+    "label": "Włącz"
+  },
+  "setup.plugin.disable": {
+    "label": "Wyłącz"
+  },
+  "setup.plugin.add": {
+    "label": "Dodaj"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonuj"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Sprzęt"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Dźwięk"
+  },
+  "setup.hardware.display": {
+    "label": "Ekran"
+  },
+  "setup.hardware.power": {
+    "label": "Zasilanie"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

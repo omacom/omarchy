@@ -90,19 +90,23 @@
     "label": "எழுத்துரு"
   },
   "appearance.font.install": {
-    "label": "நிறுவு"
+    "label": "நிறுவு",
+    "title": "எழுத்துரு நிறுவு"
   },
   "appearance.top-bar": {
     "label": "மெனு பட்டை"
   },
   "appearance.top-bar.position": {
-    "title": "பட்டை நிலை"
+    "title": "பட்டை நிலை",
+    "label": "நிலை"
   },
   "appearance.top-bar.background": {
-    "title": "பட்டை பின்னணி"
+    "title": "பட்டை பின்னணி",
+    "label": "பின்னணி"
   },
   "appearance.top-bar.indicators": {
-    "title": "பட்டை குறிகாட்டிகள்"
+    "title": "பட்டை குறிகாட்டிகள்",
+    "label": "குறிகாட்டிகள்"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "கடிகாரம்"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "சாளர மூலைகள்"
+    "title": "சாளர மூலைகள்",
+    "label": "மூலைகள்"
   },
   "appearance.windows.corners.theme": {
     "label": "தீம்"
   },
   "appearance.windows.transparency": {
-    "title": "சாளர ஒளிபுகாமை"
+    "title": "சாளர ஒளிபுகாமை",
+    "label": "ஒளிபுகாமை"
   },
   "appearance.branding.screensaver": {
     "label": "திரைசேமிப்பு"
@@ -186,7 +192,8 @@
     "label": "டாக்"
   },
   "appearance.dock.position": {
-    "title": "Dock நிலை"
+    "title": "Dock நிலை",
+    "label": "நிலை"
   },
   "appearance.workspace-layout": {
     "label": "பணியிட அமைப்பு",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock தெரிவுநிலை"
+    "title": "Dock தெரிவுநிலை",
+    "label": "தெரிவுநிலை"
   },
   "update.config.dock": {
     "label": "டாக்"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock பின்னணி"
+    "title": "Dock பின்னணி",
+    "label": "பின்னணி"
   },
   "system.tiny": {
     "label": "Tiny மறுதொடக்கம்",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "இந்தக் கணினியின் SSH சாவியை உருவாக்கி GitHub-இல் சேர்க்கவும்"
+    "description": "இந்தக் கணினியின் SSH சாவியை உருவாக்கி GitHub-இல் சேர்க்கவும்",
+    "label": "சாவியை GitHub-இல் வெளியிடு"
   },
   "setup.security.ssh.revoke": {
-    "description": "இந்தக் கணினி அல்லது தொலைந்த கணினியின் SSH சாவியை GitHub-இலிருந்து நீக்கவும்"
+    "description": "இந்தக் கணினி அல்லது தொலைந்த கணினியின் SSH சாவியை GitHub-இலிருந்து நீக்கவும்",
+    "label": "GitHub-இல் சாவியை ரத்துசெய்"
   },
   "setup.security.ssh.sync": {
-    "description": "GitHub-இல் உள்ள SSH சாவிகள் இங்கே உள்நுழைய அனுமதிக்கவும், அங்கு நீக்கப்பட்டவற்றை இங்கும் நீக்கவும்"
+    "description": "GitHub-இல் உள்ள SSH சாவிகள் இங்கே உள்நுழைய அனுமதிக்கவும், அங்கு நீக்கப்பட்டவற்றை இங்கும் நீக்கவும்",
+    "label": "GitHub-இலிருந்து சாவிகளை ஒத்திசை"
   },
   "setup.security.ssh.sshd": {
-    "description": "அங்கீகரிக்கப்பட்ட சாவியுடன் பிற கணினிகள் SSH வழியாக இதில் உள்நுழைய அனுமதிக்கவும்"
+    "description": "அங்கீகரிக்கப்பட்ட சாவியுடன் பிற கணினிகள் SSH வழியாக இதில் உள்நுழைய அனுமதிக்கவும்",
+    "label": "உள்நுழைவுகளை அனுமதி"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "SSH சேவையகத்தை அணைத்து அதன் போர்ட்டை மூடவும்"
+    "description": "SSH சேவையகத்தை அணைத்து அதன் போர்ட்டை மூடவும்",
+    "label": "உள்நுழைவுகளை நிறுத்து"
   },
   "setup.security.ssh.switch": {
-    "description": "இந்தக் கணினியின் சாவியை வைத்திருக்கும் TPM agent கொண்டு gcr-இன் SSH agent-ஐ மாற்றவும்"
+    "description": "இந்தக் கணினியின் சாவியை வைத்திருக்கும் TPM agent கொண்டு gcr-இன் SSH agent-ஐ மாற்றவும்",
+    "label": "TPM-க்கு மாறு"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "gcr-இன் SSH agent-ஐ நிறுத்தவும், அப்போது SSH நீங்கள் அமைத்ததைப் பயன்படுத்தும்"
+    "description": "gcr-இன் SSH agent-ஐ நிறுத்தவும், அப்போது SSH நீங்கள் அமைத்ததைப் பயன்படுத்தும்",
+    "label": "gcr agent-ஐ அணை"
   },
   "appearance.voice-effect": {
     "label": "Omavoice விளைவு"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "கர்சர்கள்"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "ஒளிப்புகு"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "கண்ணாடி"
+  },
+  "appearance.dock.background.auto": {
+    "label": "தானியங்கு"
+  },
+  "appearance.dock.background.clear": {
+    "label": "தெளிவான"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "கண்ணாடி"
+  },
+  "appearance.dock.position.top": {
+    "label": "மேல்"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "கீழ்"
+  },
+  "appearance.dock.position.left": {
+    "label": "இடது"
+  },
+  "appearance.dock.position.right": {
+    "label": "வலது"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "காட்டு"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "பயன்பாட்டில் மறை"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "மறை"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "முடக்கு"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "வட்டு"
+  },
+  "setup.keyboard.inputs": {
+    "label": "தளவமைப்புகள்"
+  },
+  "setup.plugin.enable": {
+    "label": "இயக்கு"
+  },
+  "setup.plugin.disable": {
+    "label": "முடக்கு"
+  },
+  "appearance.top-bar.hide": {
+    "label": "மறை"
+  },
+  "appearance.top-bar.show": {
+    "label": "காட்டு"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "ஒளிபுகா"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "கண்ணாடி"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "ஒளிபுகும்"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "மேல்"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "கீழ்"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "இடது"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "வலது"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "இடைவெளியுடன்"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "இடைவெளியின்றி"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "கூர்மையான"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "வட்டமான"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "ஒளிபுகா"
+  },
+  "setup.plugin.add": {
+    "label": "சேர்"
+  },
+  "setup.plugin.clone": {
+    "label": "நகலெடு"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "வன்பொருள்"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "ஒலி"
+  },
+  "setup.hardware.display": {
+    "label": "திரை"
+  },
+  "setup.hardware.power": {
+    "label": "மின்சக்தி"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }

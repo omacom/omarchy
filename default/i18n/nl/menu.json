@@ -90,19 +90,23 @@
     "label": "Lettertype"
   },
   "appearance.font.install": {
-    "label": "Installeren"
+    "label": "Installeren",
+    "title": "Lettertype installeren"
   },
   "appearance.top-bar": {
     "label": "Menubalk"
   },
   "appearance.top-bar.position": {
-    "title": "Balkpositie"
+    "title": "Balkpositie",
+    "label": "Positie"
   },
   "appearance.top-bar.background": {
-    "title": "Balkachtergrond"
+    "title": "Balkachtergrond",
+    "label": "Achtergrond"
   },
   "appearance.top-bar.indicators": {
-    "title": "Balkindicatoren"
+    "title": "Balkindicatoren",
+    "label": "Indicatoren"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Klok"
@@ -150,13 +154,15 @@
     "label": "14 30"
   },
   "appearance.windows.corners": {
-    "title": "Vensterhoeken"
+    "title": "Vensterhoeken",
+    "label": "Hoeken"
   },
   "appearance.windows.corners.theme": {
     "label": "Thema"
   },
   "appearance.windows.transparency": {
-    "title": "Vensterdekking"
+    "title": "Vensterdekking",
+    "label": "Dekking"
   },
   "appearance.branding.screensaver": {
     "label": "Schermbeveiliging"
@@ -186,7 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "title": "Dockpositie"
+    "title": "Dockpositie",
+    "label": "Positie"
   },
   "appearance.workspace-layout": {
     "label": "Werkbladindeling",
@@ -1356,7 +1363,8 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "title": "Dock-zichtbaarheid"
+    "title": "Dock-zichtbaarheid",
+    "label": "Zichtbaarheid"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1384,7 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "title": "Dock-achtergrond"
+    "title": "Dock-achtergrond",
+    "label": "Achtergrond"
   },
   "system.tiny": {
     "label": "Herstart in Tiny",
@@ -1397,25 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "description": "Maak de SSH-sleutel van deze computer aan en voeg deze toe aan GitHub"
+    "description": "Maak de SSH-sleutel van deze computer aan en voeg deze toe aan GitHub",
+    "label": "Sleutel publiceren op GitHub"
   },
   "setup.security.ssh.revoke": {
-    "description": "Verwijder de SSH-sleutel van deze of een verloren computer van GitHub"
+    "description": "Verwijder de SSH-sleutel van deze of een verloren computer van GitHub",
+    "label": "Sleutel intrekken op GitHub"
   },
   "setup.security.ssh.sync": {
-    "description": "Sta inloggen hier toe met de SSH-sleutels op GitHub en verwijder de daar verwijderde sleutels"
+    "description": "Sta inloggen hier toe met de SSH-sleutels op GitHub en verwijder de daar verwijderde sleutels",
+    "label": "Sleutels synchroniseren vanaf GitHub"
   },
   "setup.security.ssh.sshd": {
-    "description": "Laat andere computers met een geautoriseerde sleutel via SSH op deze computer inloggen"
+    "description": "Laat andere computers met een geautoriseerde sleutel via SSH op deze computer inloggen",
+    "label": "Inloggen toestaan"
   },
   "setup.security.ssh.stop-logins": {
-    "description": "Schakel de SSH-server uit en sluit de poort"
+    "description": "Schakel de SSH-server uit en sluit de poort",
+    "label": "Inloggen stoppen"
   },
   "setup.security.ssh.switch": {
-    "description": "Vervang de SSH-agent van gcr door de TPM-agent met de sleutel van deze computer"
+    "description": "Vervang de SSH-agent van gcr door de TPM-agent met de sleutel van deze computer",
+    "label": "Overschakelen naar TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "description": "Stop de SSH-agent van gcr, zodat SSH een zelf ingestelde agent gebruikt"
+    "description": "Stop de SSH-agent van gcr, zodat SSH een zelf ingestelde agent gebruikt",
+    "label": "gcr-agent uitschakelen"
   },
   "appearance.voice-effect": {
     "label": "Omavoice-effect"
@@ -1530,5 +1546,128 @@
   },
   "appearance.cursors": {
     "label": "Cursors"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Verbergen"
+  },
+  "appearance.top-bar.show": {
+    "label": "Tonen"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Ondoorzichtig"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Glazig"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Doorzichtig"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Boven"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Onder"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Links"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Rechts"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Tussenruimte aan"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Tussenruimte uit"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Scherp"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Afgerond"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Ondoorzichtig"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Transparant"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Glazig"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatisch"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Doorzichtig"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glazig"
+  },
+  "appearance.dock.position.top": {
+    "label": "Boven"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Onder"
+  },
+  "appearance.dock.position.left": {
+    "label": "Links"
+  },
+  "appearance.dock.position.right": {
+    "label": "Rechts"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Tonen"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Verbergen bij app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Verbergen"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Uitschakelen"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Schijf"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Indelingen"
+  },
+  "setup.plugin.enable": {
+    "label": "Inschakelen"
+  },
+  "setup.plugin.disable": {
+    "label": "Uitschakelen"
+  },
+  "setup.plugin.add": {
+    "label": "Toevoegen"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonen"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Hardware"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Audio"
+  },
+  "setup.hardware.display": {
+    "label": "Beeldscherm"
+  },
+  "setup.hardware.power": {
+    "label": "Energie"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }
