@@ -1083,8 +1083,10 @@ Panel {
     fleetError = ""
     // A deploy in flight commits to the layout the builder holds, and the
     // meter and the member lines follow it, so the builder must not swap
-    // the plan out from under one while it runs.
-    if (fleetActing !== "")
+    // the plan out from under one while it runs. A stop, though, leaves the
+    // running spec to restore: play after it restarts that fleet, not a
+    // draft canceled mid-stop.
+    if (fleetActing === "deploy")
       return
     fleetPlan = fleetRunningPlan
     if (fleetRunning && fleetRunning.spec)
@@ -1128,7 +1130,9 @@ Panel {
       members.push(worker)
     }
     var specs = fleetSpecs()
-    var name = Commons.I18n.t("localModels.fleetCustom")
+    // The engine stores the name and the CLI prints it, so it stays English;
+    // only the display translates it.
+    var name = "Custom"  // i18n: ignore
     for (var i = 0; i < specs.length; i++) if (specs[i].id === b.preset) name = specs[i].name
     return JSON.stringify({ name: name, member: members })
   }
@@ -1420,7 +1424,7 @@ Panel {
     if (!estimate || !settingsInfo) return ""
     var vram = settingsInfo.memory_kind === "vram"
     var gib = vram ? estimate.peak_gpu_gib : estimate.peak_ram_gib
-    var text = Commons.I18n.t(vram ? "localModels.settingsVram" : "localModels.settingsRam", vram ? "%1 GiB VRAM" : "%1 GiB memory")
+    var text = (vram ? Commons.I18n.t("localModels.settingsVram", "%1 GiB VRAM") : Commons.I18n.t("localModels.settingsRam", "%1 GiB memory"))
       .arg(Commons.I18n.formatNumber(gib, 1))
     if (vram) text += " · " + Commons.I18n.t("localModels.settingsHostRam").arg(Commons.I18n.formatNumber(estimate.peak_ram_gib, 1))
     return estimate.estimated ? Commons.I18n.t("localModels.settingsAbout").arg(text) : text

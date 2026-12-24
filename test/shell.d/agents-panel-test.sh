@@ -957,6 +957,8 @@ const closedDeploying = fleetClose({ spec: { member: [] }, preset: 'duo' }, 'dep
 assertEqual(closedDeploying.previews, 0, 'closing mid-deploy previews nothing, so the meter keeps the lead the deploy commits to')
 assertEqual(closedDeploying.loads.length, 0, 'nor does it reload the old layout over the new one the meter tracks')
 assertDeepEqual(closedDeploying.fleetPlan, { fits: true }, 'the deployed layout\'s plan stays what the member lines follow')
+const closedStopping = fleetClose({ spec: { member: [] }, preset: 'duo' }, 'stop')
+assertDeepEqual(closedStopping.loads, [[{ member: [] }, 'duo']], 'closing mid-stop restores the running spec, so play restarts the fleet, not a draft canceled mid-stop')
 
 // The builder's chips and groups mirror with the panel: their explicit x
 // arithmetic follows LayoutMirroring.enabled, as docs/i18n.md requires.
@@ -1010,6 +1012,15 @@ const settingsMem = (memoryKind) => new Function('Commons', 'settingsInfo', fn('
 assertEqual(settingsMem('vram')({ peak_gpu_gib: 8, peak_ram_gib: 2, estimated: false }), catalog['localModels.settingsVram'].replace('%1', '8') + ' · ' + catalog['localModels.settingsHostRam'].replace('%1', '2'), 'a card\'s estimate says its VRAM and the RAM beside it, from the catalog')
 assertEqual(settingsMem('ram')({ peak_gpu_gib: 0, peak_ram_gib: 6, estimated: true }), catalog['localModels.settingsAbout'].replace('%1', catalog['localModels.settingsRam'].replace('%1', '6')), 'a unified GPU\'s estimate says the RAM it shares, from the catalog')
 
+// The fleet's name is stored by the engine and printed by the CLI, so it
+// deploys under the English name whatever the language.
+{
+  const spec = JSON.parse(new Function('Commons', 'fleetBuild', 'fleetSpecs',
+    fn('fleetSpecJson') + '\nreturn fleetSpecJson()')({ I18n: { t: () => 'Personnalisé' } },
+    { lead: 'gemma', leadCtx: 0, leadKv: '', worker: '', workers: 0, preset: '' }, () => []))
+  assertEqual(spec.name, catalog['localModels.fleetCustom'], 'a custom fleet deploys under the English name, whatever the language')
+}
+
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
@@ -1035,7 +1046,7 @@ fleetBuilder.set('lead', 'inkling')
 assertDeepEqual(fleetBuilder.json().member[0], { recipe: 'inkling', role: 'lead' }, 'another lead drops the last one\'s context and KV cache')
 fleetBuilder.set('worker', 'qwen-big')
 assertDeepEqual(fleetBuilder.json().member[1], { recipe: 'qwen-big', role: 'worker', count: 1 }, 'another worker drops the last one\'s context and KV cache')
-assertEqual(fleetBuilder.json().name, 'localModels.fleetCustom', 'a changed fleet is named custom')
+assertEqual(fleetBuilder.json().name, catalog['localModels.fleetCustom'], 'a changed fleet is named custom, in English whatever the language')
 
 // With the builder closed, a fleet started or replaced elsewhere is what the
 // line previews; an open builder keeps what's being chosen.
