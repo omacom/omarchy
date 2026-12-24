@@ -44,6 +44,14 @@ ShellRoot {
     throw new Error("Missing wake process")
   }
 
+  function resumeWakeProcess(service) {
+    var objects = service.data || []
+    for (var i = 0; i < objects.length; i++) {
+      if (String(objects[i].command || "").indexOf("omarchy-system-wake --force") !== -1) return objects[i]
+    }
+    throw new Error("Missing resume wake process")
+  }
+
   function run() {
     var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/lock/Service.qml", Component.PreferSynchronous)
     if (component.status !== Component.Ready) throw new Error(component.errorString())
@@ -241,6 +249,10 @@ ShellRoot {
       }
       check(!resumeTimer.running && service.fingerprintPaused && !retry.running, "a repeated lock with no sleep, as the idle service makes, leaves the reader paused")
 
+      // Likewise the wake, stood in for by a command that touches nothing.
+      wakeProcess(service).command = ["true"]
+      var wake = resumeWakeProcess(service)
+      wake.command = ["true"]
       service.noteSleepRequested()
       resumeTimer.lastTickMs = Date.now() - 60000
       resumeTimer.triggered()
@@ -272,6 +284,9 @@ ShellRoot {
       resumeTimer.lastTickMs = Date.now() - 60000
       resumeTimer.triggered()
       check(!resumeTimer.running && !blankTimer.running, "a resume with the panel still lit only ends the watch")
+
+      // Input and lid wakes use the plain wake.
+      wake = wakeProcess(service)
 
       // Lid open while locked and blanked with no suspend (e.g. external power):
       // lights the panel, resumes fingerprint auth, and re-arms the blank timer.
