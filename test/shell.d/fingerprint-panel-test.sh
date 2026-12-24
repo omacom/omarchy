@@ -70,7 +70,7 @@ cat > "$scratch/bin/pacman" <<'STUB'
 #!/bin/bash
 printf 'pacman %s\n' "$*" >> "$ENROLL_TEST_CALLS"
 case "$*" in
-  '-Qq python-validity') [[ $ENROLL_TEST_DRIVER == "installed" ]] ;;
+  '-Q -- python-validity') [[ $ENROLL_TEST_DRIVER == "installed" ]] ;;
   '-Q -- usbutils') exit 0 ;;
   *) exit 1 ;;
 esac
@@ -103,14 +103,14 @@ run_enroll() {
 
 run_enroll missing ok && fail "the panel hands missing Validity packages to the terminal"
 [[ $(<"$scratch/events") == $'step packages\nfail platform' &&
-   $(<"$ENROLL_TEST_CALLS") == 'pacman -Qq python-validity' ]] ||
+   $(<"$ENROLL_TEST_CALLS") == 'pacman -Q -- python-validity' ]] ||
   fail "the panel hands off before installing any packages"
 pass "the panel hands a missing Validity driver to the terminal"
 
 run_enroll installed ok && fail "the fixture has no sensor behind the Validity daemons"
 [[ $(<"$scratch/events") == $'step packages\nstep sensor\nfail no-reader' &&
    -f $ENROLL_TEST_CALLS.override &&
-   $(<"$ENROLL_TEST_CALLS") == $'pacman -Qq python-validity\nsystemctl try-restart python3-validity.service\nsystemctl enable open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service\nsystemctl start open-fprintd.service python3-validity.service\npacman -Q -- usbutils' ]] ||
+   $(<"$ENROLL_TEST_CALLS") == $'pacman -Q -- python-validity\nsystemctl try-restart python3-validity.service\nsystemctl enable open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service\nsystemctl start open-fprintd.service python3-validity.service\npacman -Q -- usbutils' ]] ||
   fail "the panel enables recovery, starts the two enrollment daemons and keeps the installed backend"
 pass "the panel starts Validity enrollment without starting the suspend hotfix"
 

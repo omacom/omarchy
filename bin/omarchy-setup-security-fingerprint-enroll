@@ -202,7 +202,7 @@ enroll() {
   # missing driver stops and points there instead of pulling stock fprintd,
   # which conflicts with fprintd-clients-git the validity stack needs.
   if omarchy-hw-fingerprint-validity >&2; then
-    if ! pacman -Qq python-validity >/dev/null 2>&1; then
+    if omarchy-pkg-missing python-validity; then
       echo "python-validity driver missing; run omarchy-security-fingerprint --terminal first" >&2
       fail platform
     fi
