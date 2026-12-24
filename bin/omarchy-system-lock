@@ -43,9 +43,12 @@ fi
 
 # The session lock lands half a second after the request, so wait for it to
 # cover the teardown: killing the screensaver first flashes the desktop.
+# Only a screensaver that is up has that gap, so a lock from the keybinding,
+# the menu or a lid close (no screensaver) skips the wait and pays nothing.
 # A status call blocks until its own timeout, so hold a deadline rather than
 # count polls: a shell that stops answering must not hold the lid-close
 # caller hostage for the full timeout ten times over.
+screensaver='[/]usr/lib/omarchy-screensaver/omarchy-screensaver'
 lock_wait_budget_ms=1000
 lock_wait_deadline_ms=$((10#${EPOCHREALTIME//[!0-9]/} / 1000 + lock_wait_budget_ms))
 
@@ -53,7 +56,7 @@ lock_wait_remaining_ms() {
   echo $((lock_wait_deadline_ms - 10#${EPOCHREALTIME//[!0-9]/} / 1000))
 }
 
-if [[ $lock_reply == "ok" ]]; then
+if [[ $lock_reply == "ok" ]] && pgrep -f "$screensaver" >/dev/null 2>&1; then
   while (( $(lock_wait_remaining_ms) > 0 )); do
     remaining=$(lock_wait_remaining_ms)
     (( remaining > 0 )) || break
@@ -64,7 +67,6 @@ if [[ $lock_reply == "ok" ]]; then
 fi
 
 # Avoid running screensaver when locked
-screensaver='[/]usr/lib/omarchy-screensaver/omarchy-screensaver'
 if pkill -f "$screensaver" 2>/dev/null; then
   timeout 1s pidwait -f "$screensaver" 2>/dev/null || pkill -KILL -f "$screensaver" 2>/dev/null || true
   # It hid the cursor, and a killed or failed exit leaves it hidden.

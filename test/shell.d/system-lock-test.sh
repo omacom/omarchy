@@ -49,9 +49,9 @@ mapfile -t unaccepted_polls < <(rg '^omarchy-shell lock status' "$call_log")
 [[ ${#unaccepted_polls[@]} == 0 ]] ||
   fail "system lock skips the secure wait when the shell did not accept the lock" "${unaccepted_polls[*]}"
 
-# An accepted lock must be secure before the screensaver dies: the session
-# lock lands half a second after the request, and killing the screensaver
-# first flashes the desktop in the gap.
+# An accepted lock with the screensaver up must be secure before it dies: the
+# session lock lands half a second after the request, and killing the
+# screensaver first flashes the desktop in the gap.
 secure_log="$tmpdir/calls-secure"
 poll_file="$tmpdir/polls"
 
@@ -68,6 +68,10 @@ fi
 SH
 chmod +x "$mock_bin/omarchy-shell"
 
+# The screensaver is up: pgrep finds it, so the wait runs.
+printf '#!/bin/bash\nexit 0\n' >"$mock_bin/pgrep"
+chmod +x "$mock_bin/pgrep"
+
 PATH="$mock_bin:$PATH" CALL_LOG="$secure_log" POLL_FILE="$poll_file" "$ROOT/bin/omarchy-system-lock"
 
 mapfile -t secure_polls < <(rg '^omarchy-shell lock status$' "$secure_log")
@@ -79,6 +83,20 @@ last_poll_line=$(rg -n '^omarchy-shell lock status$' "$secure_log" | tail -1 | c
 (( last_poll_line < first_pkill_line )) ||
   fail "system lock tears the screensaver down only after the lock is secure" "last poll: $last_poll_line, first pkill: $first_pkill_line"
 pass "system lock waits for a secure lock before tearing the screensaver down"
+
+# The screensaver is down: the flash it would cover does not exist, so an
+# accepted lock must not pay the wait either.
+skip_log="$tmpdir/calls-skip"
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/pgrep"
+chmod +x "$mock_bin/pgrep"
+
+PATH="$mock_bin:$PATH" CALL_LOG="$skip_log" "$ROOT/bin/omarchy-system-lock"
+mapfile -t skip_polls < <(rg '^omarchy-shell lock status$' "$skip_log")
+[[ ${#skip_polls[@]} == 0 ]] ||
+  fail "system lock skips the secure wait when no screensaver is up" "${skip_polls[*]}"
+rg -q '^pkill -f ' "$skip_log" ||
+  fail "system lock still tears the screensaver down with no screensaver up" "$(<"$skip_log")"
+pass "system lock skips the secure wait when no screensaver is up"
 
 # A shell that accepts the lock and then stalls must not stretch the wait to
 # ten status timeouts: the lid-close caller runs this script synchronously,
