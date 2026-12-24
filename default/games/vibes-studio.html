@@ -18,12 +18,6 @@
   }
   #crt::before { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,.07) 0%, transparent 28%); }
   #crt::after { content: ""; position: absolute; left: 0; right: 0; height: 22vh; top: -22vh; background: linear-gradient(to bottom, transparent, rgba(255,255,255,.04), transparent); animation: hum 7s linear infinite; }
-  /* The handheld is an LCD: four shades, a grid of dots and no glow */
-  [data-theme="handheld"] canvas { filter: url(#handheld); }
-  [data-theme="handheld"] #crt { background:
-    repeating-linear-gradient(to bottom, transparent 0 calc(var(--px) - 1px), rgba(255,255,255,.16) calc(var(--px) - 1px) var(--px)),
-    repeating-linear-gradient(to right, transparent 0 calc(var(--px) - 1px), rgba(255,255,255,.16) calc(var(--px) - 1px) var(--px)); }
-  [data-theme="handheld"] #crt::after { display: none; }
   @keyframes hum { to { transform: translateY(125vh); } }
   @media (prefers-reduced-motion: reduce) { #crt::after { animation: none; } }
 
@@ -160,10 +154,6 @@
 <!-- Launcher (Cracktro) -->
 <div id="launcher-view">
   <canvas id="screen" tabindex="-1"></canvas>
-  <svg width="0" height="0" style="position: absolute"><filter id="handheld" color-interpolation-filters="sRGB">
-    <feColorMatrix values=".3 .59 .11 0 0 .3 .59 .11 0 0 .3 .59 .11 0 0 0 0 0 1 0"/>
-    <feComponentTransfer id="handheld-shades"><feFuncR type="discrete"/><feFuncG type="discrete"/><feFuncB type="discrete"/></feComponentTransfer>
-  </filter></svg>
   <div id="crt"></div>
 </div>
 
@@ -378,8 +368,6 @@
     const stops = [P.red, P.orange, P.yellow, P.green, P.cyan, P.blue, P.magenta];
     stops.forEach((from, k) => { for (let s = 0; s < 8; s++) WHEEL.push(mix(from, stops[(k + 1) % stops.length], s / 8)); });
     rebuildCracktroAssets();
-    // The handheld's shades, dark to light.
-    [0, 1, 2].forEach(k => $('handheld-shades').children[k].setAttribute('tableValues', [shade(P.accent, 0.78), shade(P.accent, 0.45), tint(P.accent, 0.12), tint(P.accent, 0.68)].map(hex => (rgb(hex)[k] / 255).toFixed(3)).join(' ')));
 
     // Live-push palette to running game iframe.
     try {
@@ -1113,9 +1101,9 @@
   const box = (color, x, y, w, h) => { c.fillStyle = color; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
   const picture = (i, left, top, size) => { if (icons[i]) c.drawImage(icons[i], left, top, size, size); };
   // A sprite is rows of characters: anything but a space or a dot is a pixel.
-  function sprite(rows, x, y, color, px = 1) {
+  function sprite(rows, x, y, color) {
     c.fillStyle = color;
-    rows.forEach((row, r) => { for (let b = 0; b < row.length; b++) if (row[b] === '#') c.fillRect(Math.round(x) + b * px, Math.round(y) + r * px, px, px); });
+    rows.forEach((row, r) => { for (let b = 0; b < row.length; b++) if (row[b] === '#') c.fillRect(Math.round(x) + b, Math.round(y) + r, 1, 1); });
   }
 
   const cracktro = {
@@ -1289,59 +1277,6 @@
     },
   };
 
-  // Four shades on a small screen. It is drawn in greys here, and the page's
-  // #handheld filter turns those into the shades.
-  const GREY = ['#101010', '#606060', '#a0a0a0', '#f0f0f0'];
-  const RUNNER = [
-    ['..####..', '.######.', '.##.#.#.', '.######.', '..####..', '.######.', '#.####.#', '..#..#..', '.##..##.'],
-    ['..####..', '.######.', '.##.#.#.', '.######.', '..####..', '.######.', '.######.', '...##...', '...###..'],
-  ];
-  const CLOUD = ['.....####.......', '...########.##..', '..##############', '################', '.##############.'];
-  const handheld = {
-    id: 'handheld', name: 'Handheld',
-    text: () => ({ ink: GREY[0], soft: GREY[1], shadow: GREY[2] }),
-    place: (off, near, { cx, cy }) => ({
-      x: cx + Math.sign(off) * (Math.abs(off) * 64 + Math.min(1, Math.abs(off)) * 32),
-      y: cy + 18 * (1 - near) - Math.round(Math.abs(Math.sin(t * 3)) * 4 * near) - 2, size: Math.round(44 + 38 * near),
-    }),
-    back({ cx, top }) {
-      const walk = t * 34 + at * 40, ground = top - 24;
-      box(GREY[3], 0, 0, canvas.width, canvas.height);
-      for (let k = 0; k < 7; k++) sprite(CLOUD, ((k * 97 - walk * 0.15) % (W + 60) + W + 60) % (W + 60) - 40, 76 + (k * 37) % 62, GREY[2], 1 + k % 2);
-      for (let x = 0; x < W; x++) {
-        const u = x + walk * 0.35, h = Math.round((26 + Math.sin(u * 0.021) * 15 + Math.sin(u * 0.047) * 7) * Math.min(1, Math.max(0.12, (Math.abs(x - cx) - 130) / 90)));   // low behind the title
-        box(GREY[2], x, ground - h, 1, h);
-        if ((Math.floor(u) + h) % 9 === 0) box(GREY[3], x, ground - h + 5, 1, 2);
-      }
-      box(GREY[0], 0, ground, canvas.width, top - ground); box(GREY[1], 0, ground + 1, canvas.width, top - ground);
-      for (let row = 0; row < 3; row++) for (let x = -(Math.floor(walk + row * 8) % 16); x < W; x += 16) {
-        box(row ? GREY[2] : GREY[3], x + 1, ground + 2 + row * 8, 14, 1); box(GREY[0], x, ground + 1 + row * 8, 1, 8); box(GREY[0], x, ground + 8 + row * 8, 16, 1);
-      }
-      // Someone running along, and what there is to jump over.
-      const every = 150, man = Math.round(W * 0.16), gap = ((man - walk) % every + every) % every;
-      for (let x = ((-walk) % every + every) % every - every; x < W; x += every) { box(GREY[0], x, ground - 10, 12, 10); box(GREY[2], x + 1, ground - 9, 10, 8); write('?', 9, GREY[0], x + 6, ground - 11, null, 800); }
-      const near = Math.min(gap, every - gap), lead = every - gap < 34 ? every - gap : gap < 34 ? -gap : 99;
-      const jump = near < 34 ? Math.round(24 * Math.cos((lead / 34) * Math.PI / 2)) : 0;
-      sprite(RUNNER[jump ? 1 : Math.floor(t * 9) % 2], man - 2, ground - 18 - jump, GREY[0], 2);
-
-      const size = logoSize(), word = 'GAME VIBES', pitch = Math.round(size * 0.6);
-      [...word].forEach((ch, k) => {
-        if (ch === ' ') return;
-        const x = cx + (k - (word.length - 1) / 2) * pitch, y = 12 - Math.max(0, Math.round(Math.sin(t * 2.4 - k * 0.45) * 9 - 5));
-        write(ch, size, GREY[2], x + 3, y + 3); write(ch, size, GREY[1], x + 1, y + 1); write(ch, size, GREY[0], x, y);
-      });
-    },
-    card(i, left, top, size, near) {
-      const rim = Math.round(size * 0.1), x = left - rim, w = size + rim * 2, y = top - rim, h = size + rim * 2, shell = i === selected ? GREY[2] : GREY[1];
-      box(GREY[0], x + 1, y, w - 2, h); box(GREY[0], x, y + 1, w, h - 2);
-      box(shell, x + 1, y + 1, w - 2, h - 2);
-      for (let g = 0; g < 3; g++) { box(GREY[0], x + 2, y + 2 + g * 2, rim, 1); box(GREY[0], x + w - 2 - rim, y + 2 + g * 2, rim, 1); }     // grip
-      box(GREY[0], left - 1, top - 1, size + 2, size + 2); box(GREY[3], left, top, size, size);
-      picture(i, left, top, size);
-      box(GREY[0], x + w / 2 - 3, y + h - 3, 7, 1); box(GREY[0], x + w / 2 - 1, y + h - 2, 3, 1);
-    },
-  };
-
   // Code rain, and the games on a ring you turn from a prompt.
   const RAIN = '0123456789ABCDEF<>=+*/|:';
   const drops = Array.from({ length: 120 }, () => ({ y: Math.random() * 60, speed: 5 + Math.random() * 12, tail: 7 + Math.floor(Math.random() * 14), seed: Math.floor(Math.random() * 999) }));
@@ -1396,15 +1331,10 @@
     },
   };
 
-  const SCENES = [cracktro, synthwave, arcade, handheld, terminal];
-  let scene;
-  function setScene(next) {
-    scene = next;
-    $('launcher-view').dataset.theme = scene.id;
-  }
-  setScene(SCENES.find(({ id }) => id === BOOT.prefs?.launcherTheme) || cracktro);
+  const SCENES = [cracktro, synthwave, arcade, terminal];
+  let scene = SCENES.find(({ id }) => id === BOOT.prefs?.launcherTheme) || cracktro;
   function nextScene() {
-    setScene(SCENES[(SCENES.indexOf(scene) + 1) % SCENES.length]);
+    scene = SCENES[(SCENES.indexOf(scene) + 1) % SCENES.length];
     api('POST', '/api/prefs', { launcherTheme: scene.id }).catch(() => {});
     showToast(scene.name);
   }
