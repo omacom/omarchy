@@ -66,9 +66,10 @@ run_leaf MacBookPro14,3 "$efivars" "$systemd_dir" "$log"
 [[ -f $systemd_dir/omarchy-dgpu-off.service ]] || fail "the dgpu-off service is installed"
 grep -qxF "enable omarchy-dgpu-off.service" "$log" ||
   fail "the dgpu-off service is enabled" "$(cat "$log")"
+helper=omarchy-mbp14-3-dgpu-off
 exec_target=$(sed -n 's/^ExecStart=//p' "$systemd_dir/omarchy-dgpu-off.service")
-[[ -x $ROOT/bin/${exec_target##*/} ]] ||
-  fail "the unit starts a command shipped in bin/" "$exec_target"
+[[ $exec_target == "/usr/bin/$helper" && -x $ROOT/bin/$helper ]] ||
+  fail "the unit starts the packaged dGPU helper" "$exec_target"
 pass "the leaf sets the integrated preference and enables the boot service"
 
 # An already-integrated preference is not rewritten.
@@ -92,9 +93,8 @@ run_leaf MacBookPro14,3 "$efivars" "$missing_systemd" "$test_tmp/missing-systemc
 pass "a missing EFI variable is tolerated"
 
 # The boot helper switches off only when Intel drives the panel.
-helper="$ROOT/bin/omarchy-mbp14-3-dgpu-off"
 run_off() {
-  PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_VGASWITCHEROO_SWITCH="$1" "$helper"
+  PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_VGASWITCHEROO_SWITCH="$1" "$ROOT/bin/$helper"
 }
 
 switch_file="$test_tmp/switch-igd"
