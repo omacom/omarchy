@@ -294,3 +294,35 @@ HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
 [[ ! -e $tmp/notify ]] || fail "Battle.net sends no Integrated-mode hint in Hybrid mode" "$(cat "$tmp/notify")"
 [[ -s $tmp/umu ]] || fail "Battle.net launches in Hybrid mode"
 pass "Battle.net launch sends a transient Switch to dGPU hint only in Integrated mode"
+
+# From the app launcher, a runtime download is announced until the client starts,
+# and umu-run's exit status still comes through.
+printf '#!/bin/bash\necho "send $*" >>"%s"\n' "$tmp/bnet-events" >"$hint_bin/omarchy-notification-send"
+printf '#!/bin/bash\necho "dismiss $*" >>"%s"\n' "$tmp/bnet-events" >"$hint_bin/omarchy-notification-dismiss"
+cat >"$hint_bin/umu-run" <<'SH'
+#!/bin/bash
+(( ${UMU_DOWNLOADS:-0} )) && printf 'INFO: Downloading %s...\n' GE-Proton.sha512sum GE-Proton.tar.gz >&2
+echo "INFO: Running 'GE-Proton' using runtime 'steamrt4'" >&2
+echo "INFO: Downloading a game" >&2
+exit 7
+SH
+chmod +x "$hint_bin"/*
+download_title=$(jq -er '."battlenet.downloadingRuntime"' "$ROOT/default/i18n/en/cli.json")
+
+for downloads in 1 0; do
+  rm -f "$tmp/bnet-events"
+  status=0
+  # The pipe closes only once the log relay is done, so nothing is left to wait for.
+  HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" UMU_DOWNLOADS=$downloads \
+    OMARCHY_SUPERGFXD_CONF="$tmp/supergfxd-hybrid.conf" PATH="$hint_bin:$ROOT/bin:$PATH" \
+    bash "$ROOT/bin/omarchy-launch-battlenet" 2>&1 | cat >"$tmp/bnet.out" || status=$?
+  (( status == 7 )) || fail "Battle.net launch keeps umu-run's exit status" "$status"
+  grep -Fq "INFO: Downloading a game" "$tmp/bnet.out" || fail "Battle.net launch passes umu-run's log through" "$(cat "$tmp/bnet.out")"
+  if (( downloads )); then
+    [[ $(cut -d' ' -f1 "$tmp/bnet-events" | xargs) == "send dismiss" ]] && grep -Fxq "dismiss $download_title" "$tmp/bnet-events" ||
+      fail "Battle.net launch announces a runtime download once and dismisses it" "$(cat "$tmp/bnet-events")"
+  else
+    [[ ! -e $tmp/bnet-events ]] || fail "Battle.net launch stays quiet without a download" "$(cat "$tmp/bnet-events")"
+  fi
+done
+pass "Battle.net launch announces a runtime download until the client starts"

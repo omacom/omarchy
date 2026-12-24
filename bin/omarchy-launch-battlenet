@@ -92,4 +92,29 @@ env_args=(
 )
 (( with_mangohud )) && env_args+=(MANGOHUD=1)
 
-env "${env_args[@]}" umu-run "$LAUNCHER"
+# umu-run downloads new GE-Proton and Steam runtime releases before it opens
+# anything, which can take minutes. Follow its log to say so, until it starts
+# the client; the rest of the log passes straight through.
+relay_umu_log() {
+  local line title=""
+  while IFS= read -r line; do
+    printf '%s\n' "$line"
+    if [[ $line == "INFO: Downloading "* && -z $title ]]; then
+      title=$(omarchy-i18n battlenet.downloadingRuntime)
+      omarchy-notification-send --transient --sticky -g "󰇚" \
+        "$title" "$(omarchy-i18n battlenet.downloadingRuntimeBody)" </dev/null >/dev/null 2>&1 || true
+    elif [[ $line == "INFO: Running "* ]]; then
+      break
+    fi
+  done
+  if [[ -n $title ]]; then
+    omarchy-notification-dismiss "$title" </dev/null >/dev/null 2>&1 || true
+  fi
+  exec cat
+}
+
+if [[ -t 2 ]]; then
+  env "${env_args[@]}" umu-run "$LAUNCHER"
+else
+  env "${env_args[@]}" umu-run "$LAUNCHER" 2> >(relay_umu_log >&2)
+fi
