@@ -65,6 +65,16 @@ assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>')
   assert.equal(M.oneLine('&#128512; &#x1F600;'), '\u{1F600} \u{1F600}')
 }
 
+{ // Markdown can style an agent reply without installing a second click target.
+  const body = "**It's a small difference.** See `a_b_c` & [details](https://example.com) <img>"
+  const row = snap({ appName: 'Omarchy Agents', body, hints: { 'omarchy-plain-body': true } })
+  assert.equal(Store.isDuplicate(row, { ...row, originalId: 2 }), false, 'different panes can send identical previews')
+  assert.equal(row.bodyRich, "<b>It's a small difference.</b> See <code>a_b_c</code> &amp; details &lt;img&gt;")
+  assert.equal(row.bodyLine, "It's a small difference. See a_b_c & details <img>")
+  assert.equal(row.link, '')
+  assert.equal(snap({ appName: 'Taildrop', body: '**literal**', hints: { 'omarchy-plain-body': true } }).bodyRich, '**literal**')
+}
+
 { // Clipboard previews preserve literal entities and never turn text into links.
   const body = '<b>Text</b> &amp;\n<a href="https://example.com/">label</a>'
   const row = snap({ appName: 'Taildrop', body, hints: { 'omarchy-plain-body': true } })
@@ -197,6 +207,14 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   const secret = Store.sanitiseForPersistence(snap({ appName: 'x', summary: 'Sign in', body: 'Your verification code is 482913',
     hints: { 'omarchy-exec-argv': shot, 'omarchy-glyph': '\u{f0306}' } }))
   assert.deepEqual([secret.execArgv, secret.glyph], ['', ''])
+}
+
+{ // A waiting sender handles live clicks, then history can open its terminal.
+  const terminal = JSON.stringify(['omarchy-hyprland-focus-app', '^org[.]omarchy[.]herdr$'])
+  const row = snap({ appName: 'Omarchy Agents', summary: 'Codex needs you',
+    hints: { 'omarchy-history-exec-argv': terminal } }, 'herdr-request')
+  assert.equal(row.execArgv, '')
+  assert.equal(Store.restored(Store.persistable(row)).execArgv, terminal)
 }
 
 { // --action buttons: up to three, each a label and an argv held to the click's rules.

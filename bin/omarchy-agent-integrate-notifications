@@ -1,0 +1,112 @@
+#!/usr/bin/python3
+# omarchy:summary=Install desktop notification hooks for coding agents
+# omarchy:args=[agent...]
+# omarchy:hidden=true
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+home = Path.home()
+config = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config")
+# Account homes share these files with the primary home.
+files = {
+  "claude": home / ".claude/settings.json",
+  "codex": home / ".codex/hooks.json",
+  "grok": home / ".grok/hooks/omarchy.json",
+  "copilot": home / ".copilot/hooks/omarchy.json",
+  "cursor-agent": home / ".cursor/hooks.json",
+  "devin": config / "devin/config.json",
+  "agy": home / ".gemini/config/hooks.json",
+  "qwen": home / ".qwen/settings.json",
+  "crush": config / "crush/crush.json",
+  "kimi": home / ".kimi-code/config.toml",
+  "opencode": config / "opencode/plugins/omarchy-notify.js",
+  "kilo": config / "kilo/plugin/omarchy-notify.js",
+  "omp": home / ".omp/agent/extensions/omarchy-notify.ts",
+}
+home_overrides = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME"}
+
+
+def json_hooks(agent, text):
+  settings = json.loads(text or "{}")
+  hooks = settings.setdefault("omarchy" if agent == "agy" else "hooks", {})
+  events = [("Stop", "done"), ("PermissionRequest", "input")]
+  if agent == "cursor-agent":
+    settings.setdefault("version", 1)
+    events = [("stop", "done")]
+  elif agent == "agy":
+    events = [("Stop", "done")]
+  elif agent == "copilot":
+    settings.setdefault("version", 1)
+    events = [("agentStop", "done"), ("notification", "notification")]
+  elif agent == "grok":
+    events = [("Stop", "done"), ("Notification", "notification")]
+  elif agent == "crush":
+    events = [("TurnEnd", "done"), ("PermissionRequest", "input")]
+  elif agent == "claude":
+    events.append(("PreToolUse", "input"))
+
+  changed = False
+  for event, kind in events:
+    command = f"omarchy-agent-notify {agent} {kind}"
+    if agent == "copilot":
+      entry = {"type": "command", "bash": command, "timeoutSec": 5}
+    elif agent in ("cursor-agent", "crush"):
+      entry = {"command": command}
+    else:
+      entry = {"type": "command", "command": command, "timeout": 5000 if agent == "qwen" else 5}
+      if agent != "agy":
+        entry = {"hooks": [entry]}
+        if event == "PreToolUse":
+          entry["matcher"] = "^AskUserQuestion$"
+    entries = hooks.setdefault(event, [])
+    if not isinstance(entries, list):
+      raise ValueError(f"{event} hooks must be an array")
+    if entry not in entries:
+      entries.append(entry)
+      changed = True
+  return json.dumps(settings, indent=2, ensure_ascii=False) + "\n" if changed else text
+
+
+def install(agent, file):
+  file.parent.mkdir(parents=True, exist_ok=True)
+  if file.suffix in (".js", ".ts"):
+    if not file.exists() and not file.is_symlink():
+      source = Path(os.environ["OMARCHY_PATH"]) / "default/agents/notifications" / (agent + file.suffix)
+      file.symlink_to(source)
+    return
+
+  file = file.resolve()
+  text = file.read_text() if file.exists() else ""
+  if agent == "kimi":
+    updated = text
+    hooks = tomllib.loads(text).get("hooks", [])
+    for event, kind in (("Stop", "done"), ("PermissionRequest", "input")):
+      command = f"omarchy-agent-notify kimi {kind}"
+      if not any(h.get("command") == command for h in hooks):
+        updated += f'\n[[hooks]]\nevent = "{event}"\ncommand = "{command}"\ntimeout = 5\n'
+    tomllib.loads(updated)
+  else:
+    updated = json_hooks(agent, text)
+  if updated != text:
+    with tempfile.NamedTemporaryFile("w", dir=file.parent, delete=False) as tmp:
+      tmp.write(updated)
+    os.replace(tmp.name, file)
+
+
+for agent, file in files.items():
+  if agent in sys.argv[1:] or (len(sys.argv) == 1 and subprocess.call(["omarchy-cmd-present", agent]) == 0):
+    paths = [file]
+    override = os.getenv(home_overrides.get(agent, ""))
+    if override:
+      paths.append(Path(override) / file.relative_to(home / f".{agent}"))
+    for path in paths:
+      try:
+        install(agent, path)
+      except (OSError, ValueError, TypeError, AttributeError) as error:
+        print(f"Could not install notifications for {agent}: {error}", file=sys.stderr)
