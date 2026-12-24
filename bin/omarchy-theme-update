@@ -1,10 +1,204 @@
 #!/bin/bash
 
 # omarchy:summary=Update user-installed git themes
+# omarchy:args=[name|--marketplace]
+# omarchy:examples=omarchy theme update | omarchy theme update dune | omarchy theme update --marketplace
+
+# A theme installed from the marketplace sits on the commit its validator
+# checked, deliberately not on a branch, so pulling one would both fail and undo
+# the pin. Those move to the newest validated commit instead; a theme the user
+# cloned themselves still follows its branch.
+#
+# With a name, only the marketplace theme listed under it is updated, and the
+# exit status says whether that worked: the theme browser's Update button runs
+# this for the theme it is showing. With --marketplace every marketplace theme
+# is, and the user's own clones are not pulled: its Update all runs that.
+
+THEME_MOVED=0
+
+update_pinned() {
+  local theme="$1"
+  local name
+  local installed
+  local entry
+  local latest
+  local from_cache
+
+  name=$(jq -r '.name // empty' "$theme/.git/omarchy-marketplace")
+  installed=$(jq -r '.commit // empty' "$theme/.git/omarchy-marketplace")
+
+  # The registry's own answer first. The cached catalog stands in when it does
+  # not answer, but that cache can be older than the install, so what it says
+  # may move a theme forward and never back (below). A catalog that cannot be
+  # read at all is not a theme that was delisted.
+  from_cache=0
+  if ! entry=$(omarchy-theme-catalog --entry "$name" --fresh 2>/dev/null); then
+    from_cache=1
+    if ! entry=$(omarchy-theme-catalog --entry "$name"); then
+      echo "  could not read the marketplace; left at ${installed:0:12}"
+      return 1
+    fi
+  fi
+
+  latest=$(jq -r '.commit // empty' <<<"$entry")
+
+  if [[ -z $latest ]]; then
+    echo "  no longer listed on the marketplace; left at ${installed:0:12}"
+    return 0
+  fi
+
+  # As at install: only a full commit id pins, and nothing else reaches git.
+  if [[ ! $latest =~ ^[0-9a-f]{40}$ ]]; then
+    echo "  the marketplace lists something that is not a commit; left at ${installed:0:12}"
+    return 1
+  fi
+
+  if [[ $latest == "$installed" ]]; then
+    reapply_files "$theme" || return 1
+    echo "  already at the validated commit ${installed:0:12}"
+    return 0
+  fi
+
+  if ! git -C "$theme" cat-file -e "$latest^{commit}" 2>/dev/null &&
+    ! git -C "$theme" fetch --quiet origin "$latest" 2>/dev/null; then
+    echo "  could not fetch ${latest:0:12}; left at ${installed:0:12}"
+    return 1
+  fi
+
+  # Only the registry may move a theme back, as when it withdraws a commit. An
+  # answer from the cache moves it to a descendant of what is installed or not
+  # at all, history rewritten since included.
+  if (( from_cache )) && ! git -C "$theme" merge-base --is-ancestor "$installed" "$latest" 2>/dev/null; then
+    echo "  the registry did not answer, and the cached catalog lists no newer commit; left at ${installed:0:12}"
+    return 0
+  fi
+
+  if ! resparse "$theme"; then
+    echo "  could not apply Omarchy's file list; left at ${installed:0:12}"
+    return 1
+  fi
+  git -C "$theme" checkout --quiet --detach "$latest" || return 1
+
+  if ! jq --arg commit "$latest" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '.commit = $commit | .installed_at = $at' "$theme/.git/omarchy-marketplace" >"$theme/.git/omarchy-marketplace.new" ||
+    ! mv -f "$theme/.git/omarchy-marketplace.new" "$theme/.git/omarchy-marketplace"; then
+    rm -f "$theme/.git/omarchy-marketplace.new"
+    echo "  could not update marketplace marker"
+    return 1
+  fi
+
+  echo "  ${installed:0:12} -> ${latest:0:12}"
+  THEME_MOVED=1
+}
+
+update_checkout() {
+  local theme="$1"
+  local before
+
+  before=$(git -C "$theme" rev-parse HEAD 2>/dev/null)
+  git -C "$theme" pull
+
+  if [[ $(git -C "$theme" rev-parse HEAD 2>/dev/null) != "$before" ]]; then
+    THEME_MOVED=1
+  fi
+}
+
+# The commit a marketplace theme moves to can carry files the one it was on did not,
+# and git applies the clone's own sparse-checkout patterns as it goes, so what
+# was refused at install stays refused. Applying the list again here is for the
+# other direction: an Omarchy upgrade that tightens it should reach themes
+# installed under the looser one.
+#
+# Only the clones omarchy-theme-install made for a marketplace theme are touched.
+# A theme cloned from a URL, or one the user put in the themes directory
+# themselves, is whole and stays whole.
+resparse() {
+  local theme="$1"
+
+  [[ $(git -C "$theme" config core.sparseCheckout) == "true" ]] || return 0
+  omarchy-theme-files | git -C "$theme" sparse-checkout set --no-cone --stdin
+}
+
+# A theme already on its validated commit still takes the current list, or an
+# Omarchy upgrade that changes it would never reach a theme whose artist has not
+# pushed since. When that changes what is on disk -- intros arriving, retired
+# files leaving -- the theme counts as moved, so the desktop restages it.
+reapply_files() {
+  local theme="$1"
+  local before
+
+  before=$(theme_files "$theme")
+
+  if ! resparse "$theme"; then
+    echo "  could not apply Omarchy's file list"
+    return 1
+  fi
+
+  if [[ $(theme_files "$theme") != "$before" ]]; then
+    echo "  checked out the files this Omarchy reads"
+    THEME_MOVED=1
+  fi
+}
+
+theme_files() {
+  find "$1" -path "$1/.git" -prune -o -type f -print | sort
+}
+
+only=""
+marketplace=0
+case "${1:-}" in
+--marketplace) marketplace=1 ;;
+*) only="${1:-}" ;;
+esac
+found=0
+failed=0
 
 mapfile -t themes < <(omarchy-theme-extras)
 
+THEME_NAME_PATH="$HOME/.local/state/omarchy/current/theme.name"
+moved=()
+
 for theme in "${themes[@]}"; do
-  echo "Updating: $(basename "$theme")"
-  git -C "$theme" pull
+  name=$(basename "$theme")
+
+  if [[ -n $only ]]; then
+    [[ -f $theme/.git/omarchy-marketplace && $(jq -r '.name // empty' "$theme/.git/omarchy-marketplace") == "$only" ]] || continue
+    found=1
+  fi
+
+  (( ! marketplace )) || [[ -f $theme/.git/omarchy-marketplace ]] || continue
+
+  echo "Updating: $name"
+
+  THEME_MOVED=0
+  if [[ -f $theme/.git/omarchy-marketplace ]]; then
+    update_pinned "$theme" || failed=1
+  else
+    update_checkout "$theme"
+  fi
+
+  (( THEME_MOVED )) && moved+=("$name")
 done
+
+# A theme that changed under the running desktop is still the old one until it
+# is staged again. Which theme is current is read now, not before the fetches:
+# one the user switched to meanwhile is theirs, and restaging must not put the
+# old choice back. omarchy-theme-refresh restages whatever is current when it
+# runs and keeps its wallpaper, where omarchy-theme-set would move to the next.
+current=$(cat "$THEME_NAME_PATH" 2>/dev/null)
+for name in "${moved[@]}"; do
+  if [[ $name == "$current" ]]; then
+    echo "Re-applying $current"
+    omarchy-theme-refresh
+    break
+  fi
+done
+
+if [[ -n $only ]] && (( ! found )); then
+  echo "Error: '$only' is not a theme installed from the marketplace."
+  exit 1
+fi
+
+if [[ -n $only ]] || (( marketplace )); then
+  exit $failed
+fi

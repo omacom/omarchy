@@ -804,6 +804,9 @@
   "install.style.theme": {
     "label": "Theme"
   },
+  "install.style.theme-url": {
+    "label": "Theme From Repo"
+  },
   "install.style.background": {
     "label": "Background"
   },

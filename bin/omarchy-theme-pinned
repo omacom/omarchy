@@ -1,0 +1,37 @@
+#!/bin/bash
+
+# omarchy:summary=List the themes installed from the marketplace at a validated commit
+# omarchy:group=theme
+# omarchy:args=[--names|--commits]
+# omarchy:hidden=true
+
+# Prints one theme directory per line, or with --names the name the marketplace
+# lists it under, which is what the catalog can be asked about again. --commits
+# prints "<name><TAB><commit>" instead, which is how the theme browser tells a
+# theme the registry has validated a newer commit of. Exits
+# nonzero when there are none, so a caller can ask whether any exist without
+# reading the list -- the same contract as omarchy-theme-extras.
+
+set -uo pipefail
+
+mode="dirs"
+case "${1:-}" in
+--names) mode="names" ;;
+--commits) mode="commits" ;;
+esac
+
+status=1
+
+for theme in ~/.config/omarchy/themes/*; do
+  [[ ! -L $theme && -f $theme/.git/omarchy-marketplace ]] || continue
+
+  case "$mode" in
+  names) jq -r '.name // empty' "$theme/.git/omarchy-marketplace" ;;
+  commits) jq -r 'select(.name) | "\(.name)\t\(.commit // "")"' "$theme/.git/omarchy-marketplace" ;;
+  *) echo "$theme" ;;
+  esac
+
+  status=0
+done
+
+exit $status
