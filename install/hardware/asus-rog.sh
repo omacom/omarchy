@@ -1,3 +1,3 @@
 if omarchy-hw-asus-rog; then
-  omarchy-pkg-add asusctl
+  OMARCHY_PKG_DEFER=1 omarchy-pkg-add asusctl
 fi
