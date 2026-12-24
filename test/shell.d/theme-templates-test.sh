@@ -333,6 +333,118 @@ done
 icons icons-set Papercraft
 pass "removing an icon set never wipes one picked at the same moment"
 
+# An app the set leaves out is drawn from its own icon in the theme's colors,
+# only while icons-auto is on, never over the set's own drawing, and not under
+# the Original set.
+appdata="$test_tmp/appdata"
+logo_dir="$home/.local/share/icons/hicolor/64x64/apps"
+mkdir -p "$appdata/applications" "$logo_dir"
+magick -size 64x64 xc:none -fill '#3060f0' -draw 'circle 32,32 32,4' -fill white -draw 'circle 32,32 32,20' "$logo_dir/omarchy-test-logo.png"
+printf '[Desktop Entry]\nName=Logo\nIcon=omarchy-test-logo\n' >"$appdata/applications/logo.desktop"
+printf '[Desktop Entry]\nName=Write\nIcon=omawrite\n' >"$appdata/applications/write.desktop"
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect x="8" y="8" width="48" height="48" fill="#e03030"/></svg>\n' >"$apps/omarchy-test-own.svg"
+own=$(<"$apps/omarchy-test-own.svg")
+printf '[Desktop Entry]\nName=Own\nIcon=omarchy-test-own\n' >"$appdata/applications/own.desktop"
+auto() { XDG_DATA_DIRS="$appdata" icons "$@"; }
+logo="$state/icons/omarchy-test-logo.svg"
+auto icons-auto
+[[ ! -e $logo ]] || fail "apps keep their own icons until icons-auto is on"
+auto toggle icons-auto on
+auto icons-auto
+[[ -f $logo && $(<"$logo") != *"{{"* && $(readlink "$apps/omarchy-test-logo.svg") == "$logo" ]] || fail "an app the set leaves out is drawn in the theme's colors and linked"
+# The logo's ring covers more than its middle, so it is its body, in the main
+# gradient, and the middle, a lone detail inside it, takes the detail color.
+main=$(icon_role "$state/theme/colors.toml" icon_main)
+main_end=$(icon_role "$state/theme/colors.toml" icon_main_end)
+detail=$(icon_role "$state/theme/colors.toml" icon_detail)
+rsvg-convert -w 512 -h 512 "$logo" -o "$test_tmp/logo.png"
+pixel() { magick "$test_tmp/logo.png" -format "#%[hex:p{$1,$2}]" info: | cut -c1-7 | tr 'A-F' 'a-f'; }
+# within a few levels of the gradient between two colors
+on_ramp() {
+  awk -v c="$1" -v a="$2" -v b="$3" 'function h(s, i) { return index("0123456789abcdef", tolower(substr(s, i, 1))) - 1 }
+    function ch(s, i) { return 16 * h(s, i) + h(s, i + 1) }
+    BEGIN { for (i = 2; i <= 6; i += 2) { lo = ch(a, i) < ch(b, i) ? ch(a, i) : ch(b, i); hi = ch(a, i) + ch(b, i) - lo
+      if (ch(c, i) < lo - 6 || ch(c, i) > hi + 6) exit 1 } }'
+}
+on_ramp "$(pixel 256 94)" "$main" "$main_end" && [[ $(pixel 256 256) == "${detail,,}" ]] ||
+  fail "a logo's largest tone takes the main gradient and a lone detail inside it the detail color"
+[[ ! -e $home/.local/state/omarchy/icons-auto/omawrite.svg.tpl ]] || fail "an app the set draws keeps the set's drawing"
+
+# An app that names its icon by its file is drawn under a name made from the
+# path, the one the shell looks for.
+cp "$logo" "$test_tmp/own-icon.svg"
+printf '[Desktop Entry]\nName=File Icon\nIcon=%s\n' "$test_tmp/own-icon.svg" >"$appdata/applications/file-icon.desktop"
+auto icons-auto
+path_name() { printf 'omarchy-path%s-%s\n' "$(sed -E 's/[^A-Za-z0-9]+/-/g; s/-$//' <<<"$1")" "$(printf '%s' "$1" | md5sum | cut -c1-8)"; }
+path_icon=$(path_name "$test_tmp/own-icon.svg")
+[[ $(<"$state/icons/$path_icon.svg") == *"Drawn by omarchy-theme-icon-auto"* && -L $apps/$path_icon.svg ]] || fail "an app whose icon is a file is drawn in the theme's colors under a name from its path"
+# Two paths that differ only in punctuation are two drawings.
+cp "$logo" "$test_tmp/own_icon.svg"
+printf '[Desktop Entry]\nName=File Icon Too\nIcon=%s\n' "$test_tmp/own_icon.svg" >"$appdata/applications/file-icon-too.desktop"
+auto icons-auto
+other_icon=$(path_name "$test_tmp/own_icon.svg")
+[[ $other_icon != "$path_icon" && -f $state/icons/$other_icon.svg && -f $state/icons/$path_icon.svg ]] || fail "icon files whose paths differ only in punctuation get a drawing each"
+rm "$appdata/applications/file-icon.desktop" "$appdata/applications/file-icon-too.desktop"
+auto icons-auto
+[[ ! -e $state/icons/$path_icon.svg ]] || fail "the drawing of an app's icon file goes with the app"
+
+# A web app whose SVG icon omarchy-webapp-install kept in a sized dir.
+web_dir="$home/.local/share/icons/hicolor/256x256/apps"
+mkdir -p "$web_dir"
+cp "$logo" "$web_dir/omarchy-test-web.svg"
+printf '[Desktop Entry]\nName=Web\nIcon=omarchy-test-web\n' >"$appdata/applications/web.desktop"
+auto icons-auto
+[[ $(<"$state/icons/omarchy-test-web.svg") == *"Drawn by omarchy-theme-icon-auto"* ]] || fail "an SVG icon in a sized dir is drawn too"
+rm "$appdata/applications/web.desktop" "$web_dir/omarchy-test-web.svg"
+auto icons-auto
+
+# An option given without its value is a usage error, not a hang.
+for option in --source --drop --max-colors; do
+  status=0
+  timeout 5 "$ROOT/bin/omarchy-theme-icon-auto" "$option" >/dev/null 2>&1 || status=$?
+  (( status == 1 )) || fail "omarchy-theme-icon-auto $option without a value exits with a usage error"
+done
+
+# A desktop entry installed as a link to the app's own, as LibreOffice's are.
+printf '[Desktop Entry]\nName=Linked\nIcon=%s\n' "$test_tmp/own-icon.svg" >"$test_tmp/linked.desktop"
+ln -s "$test_tmp/linked.desktop" "$appdata/applications/linked.desktop"
+auto icons-auto
+[[ -e $state/icons/$path_icon.svg ]] || fail "an app whose desktop entry is a link is drawn too"
+rm "$appdata/applications/linked.desktop"
+auto icons-auto
+[[ $(readlink "$apps/omarchy-test-own.svg") == "$state/icons/omarchy-test-own.svg" ]] || fail "an app that installed its only icon in the user's dir is drawn too"
+# A theme whose colors can't be read draws nothing; the app whose only icon
+# was moved aside shows that icon meanwhile, and its drawing once it can.
+mv "$state/theme/colors.toml" "$test_tmp/colors.toml.keep"
+: >"$state/theme/colors.toml"
+set_icons
+[[ $(<"$apps/omarchy-test-own.svg") == "$own" ]] || fail "an app's moved-aside icon shows while its drawing can't be drawn"
+mv -f "$test_tmp/colors.toml.keep" "$state/theme/colors.toml"
+set_icons
+[[ $(readlink "$apps/omarchy-test-own.svg") == "$state/icons/omarchy-test-own.svg" ]] || fail "an app's drawing comes back once the theme can be read"
+auto icons-set Original
+[[ ! -e $logo && ! -L $apps/omarchy-test-logo.svg ]] || fail "the Original set shows the app's own icon"
+auto icons-set Papercraft
+[[ -f $logo ]] || fail "switching back to a set draws the app again"
+printf '[Desktop Entry]\nName=Plain\nIcon=plain\n' >"$appdata/applications/plain.desktop"
+auto toggle icons-auto-all on
+auto icons-auto
+[[ -f $home/.local/state/omarchy/icons-auto/omawrite.svg.tpl && $(<"$state/icons/omawrite.svg") == *"Drawn by omarchy-theme-icon-auto"* ]] || fail "with icons-auto-all on, the set's own drawing of an installed app is drawn the same way"
+[[ ! -e $home/.local/state/omarchy/icons-auto/plain.svg.tpl && $(<"$state/icons/plain.svg") != *"Drawn by omarchy-theme-icon-auto"* ]] || fail "with icons-auto-all on, a drawing of the user's own stays"
+# An app the set draws that ships a logo of its own is drawn from that logo.
+cp "$logo_dir/omarchy-test-logo.png" "$logo_dir/omawrite.png"
+auto icons-auto
+[[ $(<"$home/.local/state/omarchy/icons-auto/omawrite.from") != *"/icons/papercraft/"* ]] || fail "with icons-auto-all on, an app's own logo is drawn before the set's drawing of it"
+rm "$logo_dir/omawrite.png"
+auto toggle icons-auto-all off
+auto icons-auto
+[[ ! -e $home/.local/state/omarchy/icons-auto/omawrite.svg.tpl && $(<"$state/icons/omawrite.svg") != *"Drawn by omarchy-theme-icon-auto"* ]] || fail "turning icons-auto-all off brings the set's drawing back"
+auto toggle icons-auto off
+set_icons
+[[ ! -e $logo && ! -L $apps/omarchy-test-logo.svg ]] || fail "turning icons-auto off brings the app's own icon back"
+[[ ! -L $apps/omarchy-test-own.svg && $(<"$apps/omarchy-test-own.svg") == "$own" ]] || fail "turning icons-auto off puts back the icon an app installed in the user's dir"
+pass "icons-auto draws the apps the icon set leaves out in the theme's colors"
+
 printf 'accent = "nope"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$state/theme/colors.toml"
 set_icons
 [[ ! -e $state/icons/omawrite.svg && ! -L $apps/omawrite.svg ]] || fail "a theme that can't draw app icons brings the packaged ones back"

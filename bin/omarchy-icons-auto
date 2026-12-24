@@ -1,0 +1,288 @@
+#!/bin/bash
+
+# omarchy:summary=Draw every installed app the icon set leaves out in the theme's colors
+# omarchy:args=[--no-draw]
+# omarchy:examples=omarchy icons auto
+
+# With `omarchy toggle icons-auto` on, an app the icon set in use has no
+# drawing for gets one made from its own icon (omarchy-theme-icon-auto), kept
+# in ~/.local/state/omarchy/icons-auto and drawn by omarchy-theme-set-icons
+# below the set, so the set's own drawings and the user's always win. Under the
+# Original set nothing is made: it means every app shows its own icon.
+#
+# This brings those templates in step with the apps installed now: one for each
+# new app or app whose icon changed, none for an app that is gone. It is cheap
+# when nothing changed, so the shell runs it whenever the list of apps changes,
+# and that covers packages, web apps, TUIs and apps made by hand alike. The set
+# is drawn again only when a template changed, unless --no-draw, which is how
+# omarchy-theme-set-icons calls it before it draws.
+#
+# The drawing is linked where an app's scalable icon goes in the user's icon
+# theme, and omarchy-theme-set-icons never links over a file the user put
+# there. Such a file is one of two things. When an icon of that name is also
+# packaged, it is the user's own drawing over it and is left alone. When it
+# isn't, it is the app's own icon, installed per user as some apps do: it is
+# moved aside to icons-auto/originals so the drawing can take its place, and
+# put back as it was once the app isn't drawn any more.
+
+AUTO="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto"
+ORIGINALS="$AUTO/originals"
+# Raised when omarchy-theme-icon-auto draws differently, so every template is
+# made again.
+DRAWING=16
+LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+DRAW=true
+[[ ${1:-} == "--no-draw" ]] && DRAW=false
+
+shopt -s nullglob
+
+# An app's own icon back where it was: over the drawing's link or into an
+# empty spot. Should the app have put a new icon there since, that one stays.
+restore() {
+  local name=$1 spot="$LINKS/$1.svg"
+  if [[ -L $spot || ! -e $spot ]]; then
+    rm -f "$spot"
+    mkdir -p "$LINKS"
+    mv -f "$ORIGINALS/$name.svg" "$spot"
+  else
+    rm -f "$ORIGINALS/$name.svg"
+  fi
+}
+
+# What the templates were last made for, the set or off, so a theme switch
+# that changes neither can skip this (omarchy-theme-set-icons).
+made_for() {
+  local tmp
+  tmp=$(mktemp "$AUTO/.made-for.XXXXXX") || return
+  printf '%s\n' "$1" >"$tmp"
+  mv -f "$tmp" "$AUTO/made-for"
+}
+
+# Whether an icon of this name comes with a package, outside the user's dir.
+packaged() {
+  local file
+  for file in /usr/share/icons/hicolor/*/apps/"$1".svg /usr/share/icons/hicolor/*/apps/"$1".png /usr/share/pixmaps/"$1".svg /usr/share/pixmaps/"$1".png; do
+    [[ -f $file ]] && return 0
+  done
+  return 1
+}
+
+SET=$(omarchy-icons-current --id)
+if ! omarchy-toggle-enabled icons-auto || [[ $SET == "original" ]]; then
+  # Off, the apps' own icons moved aside go back.
+  if [[ -d $AUTO ]]; then
+    exec 8>"$AUTO/.lock"
+    flock 8
+    for original in "$ORIGINALS"/*.svg; do
+      name=${original##*/}
+      restore "${name%.svg}"
+    done
+    made_for off
+  fi
+  exit 0
+fi
+
+mkdir -p "$AUTO"
+exec 8>"$AUTO/.lock"
+flock 8
+
+# Whether the set draws its hard shadow goes in every stamp, so a set switch
+# that adds or removes it draws the templates again.
+if omarchy-theme-icon-auto --shadow; then
+  STYLE=shadow
+else
+  STYLE=flat
+fi
+
+# The Icon= of every desktop entry a launcher lists, as a name, or as a path
+# to an SVG or PNG for an app that names its icon by its file.
+icon_entries() {
+  local dir dirs=()
+  local IFS=:
+  for dir in ${XDG_DATA_HOME:-$HOME/.local/share} ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+    [[ -d $dir/applications ]] && dirs+=("$dir/applications")
+  done
+  unset IFS
+  (( ${#dirs[@]} > 0 )) || return
+  find "${dirs[@]}" -name '*.desktop' -xtype f -print0 2>/dev/null |
+    xargs -0 -r awk '
+      FNR == 1 { if (icon != "" && !hidden) print icon; icon = ""; hidden = 0; section = "" }
+      /^\[/ { section = $0; next }
+      section != "[Desktop Entry]" { next }
+      /^Icon=/ { icon = substr($0, 6) }
+      /^(NoDisplay|Hidden)=true/ { hidden = 1 }
+      END { if (icon != "" && !hidden) print icon }
+    ' | LC_ALL=C grep -E '^([A-Za-z0-9_][A-Za-z0-9._+-]*|/[^[:cntrl:]]*\.(svg|png))$' | sort -u
+}
+
+# The name an icon given as a path is drawn under, which the shell works out
+# the same way to find it (AppLibrary.pathIconName): omarchy-path and the path,
+# every run of other characters a dash, then the first 8 hex digits of the
+# path's MD5, so /opt/foo-bar and /opt/foo_bar don't share a drawing.
+path_name() {
+  local name hash
+  name=$(LC_ALL=C sed -E 's/[^A-Za-z0-9]+/-/g; s/-$//' <<<"$1")
+  hash=$(printf '%s' "$1" | md5sum)
+  printf 'omarchy-path%s-%s\n' "$name" "${hash:0:8}"
+}
+
+# What the set draws itself, built-in or the user's, the user's drawing over
+# the built-in one as omarchy-theme-set-icons lays them.
+USER_SET="$HOME/.config/omarchy/icons/$SET"
+declare -A in_set=()
+for dir in "$OMARCHY_PATH/icons/$SET" "$USER_SET"; do
+  for icon in "$dir"/*.svg "$dir"/*.svg.tpl; do
+    name=${icon##*/}
+    name=${name%.tpl}
+    in_set[${name%.svg}]=$icon
+  done
+done
+
+# With `omarchy toggle icons-auto-all` on as well, the apps the set draws are
+# drawn the same way too, from the app's own logo, or from the set's drawing
+# when the app ships none, so every icon keeps to the same colors; a
+# drawing of the user's own stays as they made it. A set drawing is
+# read once in Tokyo Night's colors, the ones the sets are previewed in, with
+# its hard shadow in a color nothing else uses, which the reading leaves out.
+ALL=false
+omarchy-toggle-enabled icons-auto-all && ALL=true
+SHADOW="#ff00ff"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+reference="$scratch/reference"
+mkdir -p "$reference"
+# The main color is read flat, so its gradient isn't taken for two colors.
+{
+  cat "$OMARCHY_PATH/themes/tokyo-night/colors.toml"
+  printf 'icon_shadow = "%s"\nicon_main_end = "#7aa2f7"\n' "$SHADOW"
+} >"$reference/colors.toml"
+
+# The set's drawing of an app as a file to read: a template drawn in the
+# reference colors, a finished drawing as it is.
+set_drawing() {
+  local name=$1 icon=$2
+  if [[ $icon == *.svg.tpl ]]; then
+    rm -rf "$scratch/set" "$scratch/out"
+    mkdir -p "$scratch/set" "$scratch/out"
+    cp "$icon" "$scratch/set/$name.svg.tpl"
+    omarchy-theme-set-templates --icons "$reference" "$scratch/out" "$scratch/set" >/dev/null 2>&1
+    [[ -f $scratch/out/$name.svg ]] || return 1
+    printf '%s\n' "$scratch/out/$name.svg"
+  else
+    printf '%s\n' "$icon"
+  fi
+}
+
+changed=false
+declare -A wanted=()
+while read -r name; do
+  # An icon given as a path is the app's own file, drawn under a name of its
+  # own that nothing else uses, so there is nothing to move aside.
+  if [[ $name == /* ]]; then
+    path=$name
+    name=$(path_name "$path")
+    [[ -f $path && $path != "$HOME/.local/state/omarchy/"* ]] || continue
+    stamp="$DRAWING $STYLE $path $(stat -Lc '%s %Y' -- "$path" 2>/dev/null)"
+    if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
+      wanted[$name]=1
+      continue
+    fi
+    if omarchy-theme-icon-auto --source "$path" "$name" "$AUTO/$name.svg.tpl"; then
+      printf '%s\n' "$stamp" >"$AUTO/$name.source"
+      wanted[$name]=1
+      changed=true
+    fi
+    continue
+  fi
+
+  if [[ -n ${in_set[$name]:-} ]]; then
+    icon=${in_set[$name]}
+    [[ $ALL == "true" && $icon != "$USER_SET"/* ]] || continue
+    # The app's own logo, recolored, when three colors keep it whole, as the
+    # set may draw an app as something else entirely; for a logo of more, the
+    # set's drawing of it, which keeps its shape in few colors; and the app's
+    # own logo again when there is no drawing to read.
+    own=$(omarchy-theme-icon-auto --find "$name") || own=""
+    stamp="$DRAWING $STYLE $own $icon $(stat -Lc '%s %Y' -- $own "$icon" 2>/dev/null | tr '\n' ' ')"
+    if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
+      wanted[$name]=1
+      continue
+    fi
+    made=false
+    if [[ -n $own ]] && omarchy-theme-icon-auto --max-colors 3 "$name" "$AUTO/$name.svg.tpl"; then
+      made=true
+      printf '%s\n' "$own" >"$AUTO/$name.from"
+    elif drawing=$(set_drawing "$name" "$icon") &&
+      omarchy-theme-icon-auto --source "$drawing" --drop "$SHADOW" "$name" "$AUTO/$name.svg.tpl"; then
+      made=true
+      printf '%s\n' "$icon" >"$AUTO/$name.from"
+    elif [[ -n $own ]] && omarchy-theme-icon-auto "$name" "$AUTO/$name.svg.tpl"; then
+      made=true
+      printf '%s\n' "$own" >"$AUTO/$name.from"
+    fi
+    if [[ $made == "true" ]]; then
+      printf '%s\n' "$stamp" >"$AUTO/$name.source"
+      wanted[$name]=1
+      changed=true
+    fi
+    continue
+  fi
+
+  spot="$LINKS/$name.svg"
+  moved=false
+  if [[ -e $spot && ! -L $spot ]]; then
+    # The user's own drawing over a packaged icon stays theirs.
+    packaged "$name" && continue
+    mkdir -p "$ORIGINALS"
+    mv -f "$spot" "$ORIGINALS/$name.svg" || continue
+    moved=true
+  fi
+
+  if ! src=$(omarchy-theme-icon-auto --find "$name"); then
+    [[ $moved == "true" ]] && restore "$name"
+    continue
+  fi
+
+  # Made again only when the app's icon is another file or has changed.
+  stamp="$DRAWING $STYLE $src $(stat -Lc '%s %Y' -- "$src" 2>/dev/null)"
+  if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
+    wanted[$name]=1
+    [[ $moved == "true" ]] && changed=true
+    continue
+  fi
+
+  if omarchy-theme-icon-auto "$name" "$AUTO/$name.svg.tpl"; then
+    printf '%s\n' "$stamp" >"$AUTO/$name.source"
+    wanted[$name]=1
+    changed=true
+  elif [[ $moved == "true" ]]; then
+    restore "$name"
+  fi
+done < <(icon_entries)
+
+# An app that's gone, or that the set now draws itself, with its own icon put
+# back if it was moved aside.
+for tpl in "$AUTO"/*.svg.tpl; do
+  name=${tpl##*/}
+  name=${name%.svg.tpl}
+  if [[ -z ${wanted[$name]:-} ]]; then
+    rm -f "$tpl" "$AUTO/$name.source" "$AUTO/$name.from"
+    changed=true
+  fi
+done
+for original in "$ORIGINALS"/*.svg; do
+  name=${original##*/}
+  name=${name%.svg}
+  [[ -n ${wanted[$name]:-} ]] || restore "$name"
+done
+
+if [[ $ALL == "true" ]]; then
+  made_for "$SET all"
+else
+  made_for "$SET"
+fi
+exec 8>&-
+
+if [[ $DRAW == "true" && $changed == "true" ]]; then
+  omarchy-theme-set-icons
+fi

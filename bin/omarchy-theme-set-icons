@@ -35,7 +35,29 @@ ICONS="$CURRENT/icons"
 MODEL_FALLBACKS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-local/icons"
 LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 
+AUTO="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto"
+# An app's only icon, moved aside by omarchy-icons-auto for its drawing.
+ORIGINALS="$AUTO/originals"
+
 shopt -s nullglob
+
+# With `omarchy toggle icons-auto` on, the apps the set leaves out have a
+# template made from their own icon (omarchy-icons-auto). A theme switch only
+# recolors them, so they are made again here only when the toggle or the set
+# changed since they were last made, outside the lock as that reads logos. New
+# apps are the shell's to notice.
+auto_for=off
+if omarchy-toggle-enabled icons-auto; then
+  auto_for=$(omarchy-icons-current --id)
+  if [[ $auto_for == "original" ]]; then
+    auto_for=off
+  elif omarchy-toggle-enabled icons-auto-all; then
+    auto_for+=" all"
+  fi
+fi
+if [[ $(cat "$AUTO/made-for" 2>/dev/null || echo off) != "$auto_for" ]]; then
+  omarchy-icons-auto --no-draw
+fi
 
 # Quick switches can start runs that overlap. One at a time, and the set and
 # theme are read once the lock is held, so the last one to run draws what is
@@ -81,6 +103,21 @@ for dir in "$BUILT_IN_SET" "$USER_SET"; do
   done
 done
 
+# Below both, an app's own icon in the theme's colors, for an app the set
+# leaves out; with icons-auto-all on, over the set's own drawings too, though
+# never over one of the user's. Off, or under the Original set, none is drawn.
+if omarchy-toggle-enabled icons-auto && [[ $SET != "original" ]]; then
+  all=false
+  omarchy-toggle-enabled icons-auto-all && all=true
+  for icon in "$AUTO"/*.svg.tpl; do
+    name=${icon##*/}
+    name=${name%.tpl}
+    if [[ -z ${selected[$name]:-} ]] || [[ $all == "true" && ${selected[$name]} != "$USER_SET"/* ]]; then
+      selected[$name]=$icon
+    fi
+  done
+fi
+
 run_batched cp -t "$scratch/set" -- "${selected[@]}" || exit 1
 
 static_svgs=("$scratch/set"/*.svg)
@@ -95,10 +132,11 @@ run_batched mv -f -t "$ICONS" -- "${rendered_svgs[@]}" || exit 1
 for icon in "${rendered_svgs[@]}"; do
   name=${icon##*/}
   drawn[$name]=1
-  # A working icon of the user's own stays; a dangling link or Omarchy's own
-  # local-model fallback link is replaced by the active icon set.
+  # A working icon of the user's own stays; a dangling link, Omarchy's own
+  # local-model fallback link, or a link to an app's moved-aside icon is
+  # replaced by the active icon set.
   if [[ ! -e $LINKS/$name ]] ||
-    [[ -L $LINKS/$name && $(readlink "$LINKS/$name") == "$MODEL_FALLBACKS/$name" ]]; then
+    [[ -L $LINKS/$name && $(readlink "$LINKS/$name") == @("$MODEL_FALLBACKS/$name"|"$ORIGINALS/$name") ]]; then
     missing_links+=("$ICONS/$name")
   fi
 done
@@ -117,6 +155,10 @@ for icon in "$ICONS"/*.svg; do
   if [[ -L $link && $(readlink "$link") == "$icon" ]]; then
     if [[ -f $MODEL_FALLBACKS/$name ]]; then
       ln -sfn "$MODEL_FALLBACKS/$name" "$link"
+    elif [[ -f $ORIGINALS/$name ]]; then
+      # An app whose own icon was moved aside for a drawing that couldn't be
+      # drawn this time shows that icon until it can.
+      ln -sfn "$ORIGINALS/$name" "$link"
     else
       rm "$link"
     fi

@@ -1,0 +1,467 @@
+#!/bin/bash
+
+# omarchy:summary=Draw an app's own icon as an icon set template in the theme's colors
+# omarchy:args=[--source <file> [--drop <color>]] [--max-colors <n>] <icon-name> <out.svg.tpl> | --find <icon-name> | --shadow
+# omarchy:hidden=true
+
+# An app the icon set has no drawing for still gets one in the theme's colors,
+# made from its own icon the way the set draws a brand's logo: flat, in the
+# set's colors, with the set's hard shadow where the set draws one. The logo's
+# tones are read from its lightness (up to three, a gradient counting as one,
+# the eyes of a face kept); the roles come from omarchy-theme-icon-palette:
+#
+#   the tone covering most of the logo   the main gradient, icon_main to
+#                                        icon_main_end, whatever its own color
+#   a part on the logo's outline         halfway between the main color and
+#                                        the paper (Slack's pieces)
+#   two details inside it                the lighter icon_paper, the darker
+#                                        icon_contrast (a page and its lines)
+#   a lone detail inside it              icon_detail: the paper where it reads
+#                                        on the main color, else the contrast
+#
+# A plain square backdrop behind the logo (a favicon's, an iOS icon's) is taken
+# away, as the set draws logos without one; one that isn't plain stays as a
+# tile with rounded corners. A drawing that is all texture, like an engraving,
+# keeps its shading from icon_contrast through the main color to icon_paper.
+#
+# What is written is a template of masks only, so a theme switch redraws it
+# through omarchy-theme-set-templates like any other icon of the set, without
+# reading the logo again. omarchy-icons-auto decides which apps get one.
+#
+# The icon is the one the app ships in hicolor or pixmaps, never the icon set's
+# own drawing linked in over it. With --find, only its path is printed. With
+# --source, the drawing is read from that file instead, as omarchy-icons-auto
+# does for an icon of the set itself, and --drop takes one color out of it
+# (the set's own hard shadow, drawn in a color nothing else uses). With
+# --shadow, it only says whether the current set draws its hard shadow, so
+# omarchy-icons-auto can draw again when a set switch adds or removes it.
+
+set -o pipefail
+
+SIZE=512
+DRAWN="$HOME/.local/state/omarchy/current/icons"
+
+# Reads 128x128 gray bytes then 128x128 alpha bytes, one number a line, and prints
+# where the logo's tones divide (as -level ranges), which tone is the body,
+# darkest first, and how much of the logo is flat (not edge or texture):
+# "<cut> ... | body|detail ... | <share>". A cut goes only at a real gap in the
+# lightness of the opaque pixels: a valley under a sixth of the lower peak
+# beside it, with 0.6% of the logo on each side (a pair of eyes), so a gradient
+# stays one tone
+# (its dips measure a third and more; the gaps between real tones a tenth).
+tone_awk() {
+  cat <<'AWK'
+{ v[NR] = $1 }
+END {
+  n = 128 * 128
+  for (i = 1; i <= n; i++) if (v[n + i] >= 128) { h[v[i]]++; N++ }
+  if (N == 0) { print "| body|0"; exit }
+  # The peaks are found among flat pixels only: an anti-aliased edge between
+  # two tones passes through every lightness between them and would fill the
+  # gap that tells them apart (dark lines on a light page bridging to a tile).
+  for (i = 1; i <= n; i++) {
+    if (v[n + i] < 128) continue
+    x = (i - 1) % 128; y = int((i - 1) / 128); flat = 1
+    if (x > 0 && (v[n + i - 1] < 128 || (v[i] - v[i - 1]) ^ 2 > 100)) flat = 0
+    if (x < 127 && (v[n + i + 1] < 128 || (v[i] - v[i + 1]) ^ 2 > 100)) flat = 0
+    if (y > 0 && (v[n + i - 128] < 128 || (v[i] - v[i - 128]) ^ 2 > 100)) flat = 0
+    if (y < 127 && (v[n + i + 128] < 128 || (v[i] - v[i + 128]) ^ 2 > 100)) flat = 0
+    if (flat) { hf[v[i]]++; Nf++ }
+  }
+  if (Nf < 0.05 * N) for (x = 0; x < 256; x++) hf[x] = h[x]
+  for (x = 0; x < 256; x++) { t = 0; for (d = -4; d <= 4; d++) if (x + d >= 0 && x + d < 256) t += hf[x + d]; sm[x] = t / 9 }
+  for (x = 0; x < 256; x++) cum[x] = (x ? cum[x - 1] : 0) + h[x]
+  # The tones are the peaks of the lightness. Two peaks with only a shallow
+  # dip between them (deeper than a sixth of the lower one) are one tone, as a
+  # gradient's are; a tone with under 0.6% of the logo (stray edge pixels) joins
+  # its neighbors; and the three biggest tones are kept. They divide at the
+  # lowest point between them.
+  np = 0
+  for (x = 0; x < 256; x++) if (sm[x] > 0 && (x == 0 || sm[x] >= sm[x - 1]) && (x == 255 || sm[x] > sm[x + 1])) pk[++np] = x
+  while (np > 1) {
+    worst = 0; wr = -1
+    for (i = 1; i < np; i++) {
+      lo = 1e9; for (x = pk[i]; x <= pk[i + 1]; x++) if (sm[x] < lo) lo = sm[x]
+      r = lo / (sm[pk[i]] < sm[pk[i + 1]] ? sm[pk[i]] : sm[pk[i + 1]])
+      if (r > wr) { wr = r; worst = i }
+    }
+    if (wr <= 1 / 6) break
+    drop = sm[pk[worst]] >= sm[pk[worst + 1]] ? worst + 1 : worst
+    for (i = drop; i < np; i++) pk[i] = pk[i + 1]
+    np--
+  }
+  while (1) {
+    ncut = np - 1
+    for (i = 1; i <= ncut; i++) { lo = 1e9; for (x = pk[i]; x <= pk[i + 1]; x++) if (sm[x] < lo) { lo = sm[x]; cuts[i] = x } }
+    small = 0; least = N
+    prev = 0
+    for (i = 1; i <= np; i++) {
+      hi = i <= ncut ? cuts[i] : 255
+      mass[i] = cum[hi] - (prev ? cum[prev - 1] : 0); prev = hi + 1
+      if (mass[i] < least) { least = mass[i]; small = i }
+    }
+    if (np <= 1 || (np <= 3 && least >= 0.006 * N)) break
+    for (i = small; i < np; i++) pk[i] = pk[i + 1]
+    np--
+  }
+  prev = 0
+  for (i = 1; i <= ncut + 1; i++) {
+    hi = i <= ncut ? cuts[i] : 255
+    mass[i] = cum[hi] - (prev ? cum[prev - 1] : 0)
+    prev = hi + 1
+  }
+  body = 1; for (i = 2; i <= ncut + 1; i++) if (mass[i] > mass[body]) body = i
+  # each tone's center
+  prev = 0
+  for (i = 1; i <= ncut + 1; i++) {
+    hi = i <= ncut ? cuts[i] : 255; sw = 0; sv = 0
+    for (x = prev; x <= hi; x++) { sw += h[x]; sv += h[x] * x }
+    ctr[i] = sw ? sv / sw : 0; prev = hi + 1
+  }
+  # each step between two tones runs across the middle of the gap between
+  # their centers, wide enough to keep the logo's own anti-aliased edges
+  # smooth, narrow enough that shading within a tone doesn't show
+  out = ""
+  for (i = 1; i <= ncut; i++) { d = ctr[i + 1] - ctr[i]; a = ctr[i] + 0.3 * d; b = ctr[i + 1] - 0.3 * d
+    if (b - a < 4) { a = cuts[i] - 2; b = cuts[i] + 2 }
+    out = out sprintf("%.1f%%,%.1f%% ", a / 2.55, b / 2.55) }
+  out = out "|"
+  for (i = 1; i <= ncut + 1; i++) out = out " " (i == body ? "body" : "detail")
+  printf "%s|%.3f\n", out, Nf / N
+}
+AWK
+}
+
+
+# The app's own icon: its scalable drawing, else its largest raster.
+find_icon() {
+  local name="$1" dir file best="" best_size=0 size
+
+  [[ -n $name && $name != */* && $name != .* ]] || return 1
+
+  # An app's own icon that omarchy-icons-auto moved aside to make room.
+  file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto/originals/$name.svg"
+  if [[ -f $file ]]; then
+    printf '%s\n' "$file"
+    return 0
+  fi
+
+  for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" /usr/share/icons/hicolor; do
+    file="$dir/scalable/apps/$name.svg"
+    if [[ -f $file ]] && ! [[ -L $file && $(readlink -f -- "$file") == "$DRAWN"/* ]]; then
+      printf '%s\n' "$file"
+      return 0
+    fi
+  done
+
+  # A drawing kept in a sized dir, as omarchy-webapp-install keeps a web
+  # app's SVG icon, is still a drawing.
+  for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" /usr/share/icons/hicolor; do
+    for file in "$dir"/*/apps/"$name".svg; do
+      [[ $file == */scalable/apps/* ]] && continue
+      if [[ -f $file ]] && ! [[ -L $file && $(readlink -f -- "$file") == "$DRAWN"/* ]]; then
+        printf '%s\n' "$file"
+        return 0
+      fi
+    done
+  done
+
+  for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" /usr/share/icons/hicolor; do
+    for file in "$dir"/*/apps/"$name".png; do
+      [[ -f $file ]] || continue
+      size=${file%/apps/*}
+      size=${size##*/}
+      size=${size%%x*}
+      [[ $size =~ ^[0-9]+$ ]] || continue
+      if (( size > best_size )); then
+        best=$file
+        best_size=$size
+      fi
+    done
+  done
+  if [[ -n $best ]]; then
+    printf '%s\n' "$best"
+    return 0
+  fi
+
+  for file in /usr/share/pixmaps/"$name".svg /usr/share/pixmaps/"$name".png; do
+    if [[ -f $file ]]; then
+      printf '%s\n' "$file"
+      return 0
+    fi
+  done
+
+  # A generic icon from an icon theme, such as preferences-system: its
+  # scalable drawing, else its largest raster, from any theme but the high
+  # contrast one and never a symbolic outline.
+  best=""
+  best_size=0
+  for file in /usr/share/icons/*/scalable/*/"$name".svg /usr/share/icons/*/*/*/"$name".png; do
+    [[ -f $file && $file != */HighContrast/* && $file != *-symbolic* ]] || continue
+    if [[ $file == *.svg ]]; then
+      printf '%s\n' "$file"
+      return 0
+    fi
+    size=${file%/*/*}
+    size=${size##*/}
+    size=${size%%x*}
+    size=${size%%@*}
+    [[ $size =~ ^[0-9]+$ ]] || continue
+    if (( size > best_size )); then
+      best=$file
+      best_size=$size
+    fi
+  done
+  if [[ -n $best ]]; then
+    printf '%s\n' "$best"
+    return 0
+  fi
+
+  return 1
+}
+
+# Whether the current set draws a hard shadow under its logos: its own stand-in
+# icon uses icon_shadow (Papercraft does, Arcade doesn't).
+set_shadow() {
+  local set
+  set=$(omarchy-icons-current --id 2>/dev/null)
+  grep -qs 'icon_shadow' "$HOME/.config/omarchy/icons/$set/application-x-executable.svg.tpl" \
+    "$OMARCHY_PATH/icons/$set/application-x-executable.svg.tpl"
+}
+
+if [[ ${1:-} == "--find" ]]; then
+  find_icon "${2:-}"
+  exit
+fi
+
+if [[ ${1:-} == "--shadow" ]]; then
+  set_shadow
+  exit
+fi
+
+SOURCE=""
+DROP=""
+MAX_COLORS=""
+usage() {
+  echo "Usage: omarchy-theme-icon-auto [--source <file> [--drop <color>]] [--max-colors <n>] <icon-name> <out.svg.tpl>" >&2
+  exit 1
+}
+
+while [[ ${1:-} == --* ]]; do
+  case $1 in
+    --max-colors | --source | --drop)
+      # Each takes a value; one given without it is a usage error.
+      (( $# >= 2 )) || usage
+      case $1 in
+        --max-colors) MAX_COLORS=$2 ;;
+        --source) SOURCE=$2 ;;
+        --drop) DROP=$2 ;;
+      esac
+      shift 2
+      ;;
+    *) usage ;;
+  esac
+done
+
+NAME="${1:-}"
+OUT="${2:-}"
+
+[[ -n $NAME && -n $OUT ]] || usage
+[[ -z $MAX_COLORS || $MAX_COLORS =~ ^[0-9]+$ ]] || usage
+
+omarchy-cmd-present rsvg-convert || exit 1
+
+if [[ -n $SOURCE ]]; then
+  [[ -f $SOURCE ]] || exit 1
+  src=$SOURCE
+else
+  src=$(find_icon "$NAME") || exit 1
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# The logo, square and on transparency.
+if [[ $src == *.svg ]]; then
+  rsvg-convert -w "$SIZE" -h "$SIZE" --keep-aspect-ratio "$src" -o "$work/raw.png" 2>/dev/null || exit 1
+else
+  cp "$src" "$work/raw.png" || exit 1
+fi
+drop=()
+[[ -n $DROP ]] && drop=(-fuzz 3% -transparent "$DROP")
+magick "$work/raw.png" -strip "${drop[@]}" -background none -resize "${SIZE}x${SIZE}" -gravity center \
+  -extent "${SIZE}x${SIZE}" -alpha set "PNG32:$work/source.png" 2>/dev/null || exit 1
+
+# With --max-colors, a logo of more colors than that is left alone (exit 3),
+# for a drawing that keeps its shape: its colors that cover a part worth
+# drawing, with the colors close to it, such as its other shades, counted once.
+if [[ -n $MAX_COLORS ]]; then
+  real=$(
+    magick "$work/source.png" -resize 256x256 +dither -colors 9 -format %c histogram:info:- |
+      awk '
+        function h(x) { return index("0123456789abcdef", tolower(x)) - 1 }
+        function ch(c, i) { return (h(substr(c, i, 1)) * 16 + h(substr(c, i + 1, 1))) / 255 }
+        function d(a, b,    i, s, x) { s = 0; for (i = 2; i <= 6; i += 2) { x = ch(a, i) - ch(b, i); s += x * x }; return s }
+        function hs(c,    r, g, b, mx, mn, dd) {
+          r = ch(c, 2); g = ch(c, 4); b = ch(c, 6)
+          mx = r > g ? (r > b ? r : b) : (g > b ? g : b); mn = r < g ? (r < b ? r : b) : (g < b ? g : b)
+          dd = mx - mn; C = dd; L = (mx + mn) / 2
+          if (dd == 0) H = 0; else if (mx == r) H = 60 * (((g - b) / dd) % 6); else if (mx == g) H = 60 * ((b - r) / dd + 2); else H = 60 * ((r - g) / dd + 4)
+          if (H < 0) H += 360
+        }
+        function shade(a, b,    ha, ca, la, gap) {
+          hs(a); ha = H; ca = C; la = L
+          hs(b); gap = ha - H; if (gap < 0) gap = -gap; if (gap > 180) gap = 360 - gap
+          if (ca >= 0.1 && C >= 0.1) return gap < 25 && la - L < 0.3 && L - la < 0.3
+          if (ca < 0.1 && C < 0.1) return (la - L < 0.3 && L - la < 0.3)
+          return 0
+        }
+        function blend(c,    p, q, i, t, num, den, x, s) {
+          for (p = 1; p <= m; p++) for (q = p + 1; q <= m; q++) {
+            num = 0; den = 0
+            for (i = 2; i <= 6; i += 2) { num += (ch(c, i) - ch(kept[p], i)) * (ch(kept[q], i) - ch(kept[p], i)); den += (ch(kept[q], i) - ch(kept[p], i)) ^ 2 }
+            if (den == 0) continue
+            t = num / den
+            if (t <= 0 || t >= 1) continue
+            s = 0
+            for (i = 2; i <= 6; i += 2) { x = ch(kept[p], i) + t * (ch(kept[q], i) - ch(kept[p], i)) - ch(c, i); s += x * x }
+            if (s < 0.01) return 1
+          }
+          return 0
+        }
+        {
+          if (!match($0, /#[0-9A-Fa-f]{8}/)) next
+          c = substr($0, RSTART, 9)
+          if (index("01234567", toupper(substr(c, 8, 1)))) next
+          n++; hex[n] = substr(c, 1, 7); count[n] = $1 + 0; total += count[n]
+        }
+        END {
+          for (i = 1; i <= n; i++) order[i] = i
+          for (i = 1; i <= n; i++) for (j = i + 1; j <= n; j++) if (count[order[j]] > count[order[i]]) { x = order[i]; order[i] = order[j]; order[j] = x }
+          for (k = 1; k <= n; k++) {
+            i = order[k]
+            if (count[i] < total * 0.01) continue
+            for (j = 1; j <= m; j++) if (d(hex[i], kept[j]) < 0.06 || shade(hex[i], kept[j])) break
+            if (j <= m) continue
+            if (count[i] < total * 0.06 && blend(hex[i])) continue
+            kept[++m] = hex[i]
+          }
+          print m + 0
+        }'
+  )
+  (( real <= MAX_COLORS )) || exit 3
+fi
+
+# A square that runs to the corners is the platform's backdrop (a favicon's, an
+# iOS icon's), not the logo. A plain one goes: the corner's color is taken away
+# wherever it shows, holes in the logo included, and if that clears the edge
+# and leaves a logo, it was plain. One that isn't, a gradient or a photo, stays
+# as a tile with its corners rounded like the set's.
+read -r -a corner < <(magick "$work/source.png" -format \
+  '%[fx:min(min(p{2,2}.a,p{509,2}.a),min(p{2,509}.a,p{509,509}.a))] %[fx:int(255*p{2,2}.r+0.5)] %[fx:int(255*p{2,2}.g+0.5)] %[fx:int(255*p{2,2}.b+0.5)]' info:)
+if awk -v a="${corner[0]:-0}" 'BEGIN { exit !(a >= 0.9) }'; then
+  magick "$work/source.png" \
+    \( -clone 0 -alpha off \( +clone -fill "rgb(${corner[1]},${corner[2]},${corner[3]})" -colorize 100 \) \
+      -compose difference -composite -separate -evaluate-sequence max -level 4%,16% \) \
+    \( -clone 0 -alpha extract \) \( -clone 1,2 -compose multiply -composite \) -delete 1,2 \
+    -alpha off -compose copy-opacity -composite "PNG32:$work/plain.png"
+  read -r ring cover < <(magick "$work/plain.png" -alpha extract -threshold 10% \
+    \( +clone -shave 4x4 \) -format '%[fx:mean] ' info: |
+    awk '{ printf "%.4f %.4f\n", ($1 * 512 * 512 - $2 * 504 * 504) / (512 * 512 - 504 * 504), $1 }')
+  if awk -v r="${ring:-1}" -v c="${cover:-0}" 'BEGIN { exit !(r < 0.01 && c >= 0.02 && c <= 0.85) }'; then
+    mv "$work/plain.png" "$work/source.png"
+  else
+    magick "$work/source.png" \( +clone -alpha extract -fill black -colorize 100 -fill white \
+      -draw 'roundrectangle 0,0 511,511 41,41' \) -alpha off -compose copy-opacity -composite \
+      "PNG32:$work/source.png"
+  fi
+fi
+
+# Its opaque part fitted to the square the set draws its logos in (403 of 512),
+# centered.
+magick "$work/source.png" -background none -resize 512x512 -trim +repage -resize 403x403 \
+  -gravity center -extent 512x512 "PNG32:$work/icon.png" 2>/dev/null || exit 1
+magick "$work/icon.png" -strip -alpha off -colorspace gray "$work/gray.png" || exit 1
+# The set's drawings are opaque: a half-clear part of the logo counts as solid,
+# while its edges keep their anti-aliasing.
+magick "$work/icon.png" -strip -alpha extract \( +clone -morphology Erode Disk:2 -level 0,50% \) \
+  -compose lighten -composite "$work/alpha.png" || exit 1
+
+tones=$(magick "$work/icon.png" -resize 128x128 \( -clone 0 -alpha off -colorspace gray \) \
+  \( -clone 0 -alpha extract \) -delete 0 -append -depth 8 gray:- 2>/dev/null |
+  od -An -v -tu1 -w1 | awk -f <(tone_awk)) || exit 1
+IFS='|' read -r c k flat <<<"$tones"
+read -r -a cuts <<<"$c"
+read -r -a kinds <<<"$k"
+
+# A mask as a data URI, for the template.
+mask() { printf 'data:image/png;base64,%s' "$(magick "$1" -colorspace Gray -depth 8 PNG8:- | base64 -w0)"; }
+layers=""
+defs=""
+n=0
+layer() { # layer <mask png> <fill> [extra attributes]
+  n=$((n + 1))
+  defs+="    <mask id=\"m$n\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"$SIZE\" height=\"$SIZE\"><image width=\"$SIZE\" height=\"$SIZE\" href=\"$(mask "$1")\"/></mask>"$'\n'
+  layers+="    <rect width=\"$SIZE\" height=\"$SIZE\" fill=\"$2\" mask=\"url(#m$n)\"${3:+ $3}/>"$'\n'
+}
+
+# The set's hard shadow, where the set draws one (its own stand-in says): the
+# logo's silhouette, a little lower.
+if set_shadow; then
+  layer "$work/alpha.png" "{{ icon_shadow }}" 'transform="translate(0 10)"'
+fi
+
+if awk -v f="${flat:-1}" 'BEGIN { exit !(f < 0.4) }'; then
+  # All texture: its shading kept, from the contrast color through the main
+  # color to the paper.
+  layer "$work/alpha.png" "{{ icon_contrast }}"
+  magick "$work/gray.png" -level 0,60% "$work/alpha.png" -compose multiply -composite "$work/mid.png"
+  layer "$work/mid.png" "{{ icon_main }}"
+  magick "$work/gray.png" -level 60%,100% "$work/alpha.png" -compose multiply -composite "$work/light.png"
+  layer "$work/light.png" "{{ icon_paper }}"
+else
+  layer "$work/alpha.png" "url(#main)"
+  # The logo's outline, to tell a part on it from one inside it (at half size,
+  # which is plenty and much quicker).
+  magick "$work/alpha.png" -resize 50% -threshold 50% \( +clone -morphology Erode Disk:2 \) \
+    -compose difference -composite "$work/band.png"
+  details=()
+  for i in "${!kinds[@]}"; do [[ ${kinds[$i]} == body ]] || details+=("$i"); done
+  for i in "${details[@]}"; do
+    # This tone's pixels: above the step below it and below the step above it.
+    lo=() hi=()
+    (( i > 0 )) && lo=(\( "$work/gray.png" -level "${cuts[i-1]}" \))
+    (( i < ${#kinds[@]} - 1 )) && hi=(\( "$work/gray.png" -level "${cuts[i]}" -negate \))
+    magick "$work/alpha.png" "${lo[@]}" "${hi[@]}" -compose multiply -flatten "$work/mask$i.png"
+    magick "$work/mask$i.png" -resize 50% -threshold 50% \( +clone -morphology Erode Disk:2 \) \
+      -compose difference -composite "$work/edge.png"
+    if magick \( "$work/edge.png" "$work/band.png" -compose multiply -composite \) "$work/edge.png" \
+      -format '%[fx:mean] ' info: | awk '{ exit !($2 > 0 && $1 / $2 >= 0.15) }'; then
+      layer "$work/mask$i.png" "{{ icon_paper }}" 'fill-opacity="0.5"'
+    elif (( ${#details[@]} == 2 )); then
+      # tones run darkest first
+      [[ $i == "${details[0]}" ]] && layer "$work/mask$i.png" "{{ icon_contrast }}" || layer "$work/mask$i.png" "{{ icon_paper }}"
+    else
+      layer "$work/mask$i.png" "{{ icon_detail }}"
+    fi
+  done
+fi
+
+# The title is the icon's name, kept to what is safe inside XML.
+title=$(LC_ALL=C tr -cd 'A-Za-z0-9._ -' <<<"$NAME")
+
+mkdir -p "$(dirname -- "$OUT")"
+tmp=$(mktemp "$OUT.XXXXXX") || exit 1
+cat >"$tmp" <<EOF
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>$title</title>
+  <desc>Drawn by omarchy-theme-icon-auto from the app's own icon, the way the set draws a logo: flat, in its main gradient, paper and contrast, over its hard shadow where the set has one.</desc>
+  <defs>
+    <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="{{ icon_main }}"/>
+      <stop offset="1" stop-color="{{ icon_main_end }}"/>
+    </linearGradient>
+$defs  </defs>
+$layers</svg>
+EOF
+mv -f "$tmp" "$OUT"
