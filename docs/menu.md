@@ -44,6 +44,7 @@ submenu. The fields:
 | `description` | Subtitle shown while searching, and extra search text matched by whole word |
 | `important` | `true` ranks the entry above others that match a search equally well, so `omar` finds Update > Omarchy before Learn > Omarchy. A better match still wins |
 | `localSearch` | `true` keeps the entry out of search results unless you are searching inside its own parent submenu — for generic labels like On, Off, and Auto. Naming its path (`loops off`) finds it from anywhere |
+| `belowList` | `true` puts the entry after the rows its submenu's provider lists, so Font opens on your fonts with Install below them. Without it the entry comes first, as Restore This Snapshot does |
 | `when` / `checked` / `disabled` | Shell conditions (see Guards) |
 | `alt` | Id of another action entry that stands in for this row while Alt is held |
 | `ctrl` | Id of another action entry that stands in for this row while Ctrl is held |
@@ -152,8 +153,8 @@ on search keystrokes, which would restart the same enumeration per key.
 
 `swapProviderRows` in `MenuModel.js` merges the results: rows carry the id of
 the submenu that produced them, so a provider that runs again drops its
-previous batch without disturbing static children declared in JSONC, which are
-listed after the provider's rows (Font > Install sits below the fonts). Both it
+previous batch without disturbing static children declared in JSONC. Those come
+before the provider's rows, or after them with `belowList`. Both it
 and the app merge return fresh item maps for the caller to assign in one go —
 writing into a map held by a QML `var` property occasionally loses the write,
 which used to duplicate launcher rows. Never mutate `root.items` in place.

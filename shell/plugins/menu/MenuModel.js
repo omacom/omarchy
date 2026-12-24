@@ -43,7 +43,8 @@ function normalizeItem(id, raw) {
     alt: value.alt || "",
     ctrl: value.ctrl || "",
     important: value.important === true,
-    localSearch: value.localSearch === true
+    localSearch: value.localSearch === true,
+    belowList: value.belowList === true
   }
 }
 
@@ -114,7 +115,7 @@ function mergeMenuSources(defaultItems, userItems, rootLabel) {
   }
 
   if (!nextItems.root) {
-    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "", ctrl: "", important: false, localSearch: false }
+    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "", ctrl: "", important: false, localSearch: false, belowList: false }
     nextOrder.unshift("root")
   }
   for (var k3 = 0; k3 < nextOrder.length; k3++) nextItems[nextOrder[k3]].order = k3
@@ -180,9 +181,9 @@ function swapProviderRows(items, itemOrder, menuId, rows) {
     var existing = source[id]
     if (!existing || existing.providerMenu === menuId) continue
     nextItems[id] = existing
-    // Rows the menu file puts in this submenu, such as Font > Install, follow
-    // the list they act on, so the submenu opens on the list.
-    if (existing.parent === menuId) trailing.push(id)
+    // Font > Install follows the fonts, so the submenu opens on them. A row
+    // such as Snapshots > Restore This Snapshot stays above its list.
+    if (existing.belowList && existing.parent === menuId) trailing.push(id)
     else nextOrder.push(id)
   }
 

@@ -14,6 +14,7 @@
   //   iconFont       font family used for the icon glyph, when it differs from the menu font
   //   important      true ranks this entry above others matching a search equally well
   //   localSearch    true omits this entry from search unless its parent submenu is open
+  //   belowList      true puts this entry after the rows its submenu's provider lists
   //   title          header text shown when the submenu is open; defaults to label
   //   when           shell condition; hide row when it fails
   //   checked        shell condition; append ✓ when it succeeds
@@ -74,7 +75,7 @@
   "appearance.background.intros.on": {"icon":"󰐊","label":"On","localSearch":true,"checked":"omarchy-theme-bg-intro status","action":"omarchy-theme-bg-intro enable"},
   "appearance.background.intros.off": {"icon":"󰏤","label":"Off","localSearch":true,"checked":"! omarchy-theme-bg-intro status","action":"omarchy-theme-bg-intro disable"},
   "appearance.font": {"icon":"","label":"Font","searchTerms":["change"],"provider":"fonts"},
-  "appearance.font.install": {"icon":"󰉉","label":"Install","title":"Install Font"},
+  "appearance.font.install": {"icon":"󰉉","label":"Install","title":"Install Font","belowList":true},
   "appearance.font.install.cascadia": {"icon":"","label":"Cascadia Mono","action":"omarchy-install-font 'Cascadia Mono' ttf-cascadia-mono-nerd 'CaskaydiaMono Nerd Font'"},
   "appearance.font.install.meslo": {"icon":"","label":"Meslo LG Mono","action":"omarchy-install-font 'Meslo LG Mono' ttf-meslo-nerd 'MesloLGL Nerd Font'"},
   "appearance.font.install.fira": {"icon":"","label":"Fira Code","action":"omarchy-install-font 'Fira Code' ttf-firacode-nerd 'FiraCode Nerd Font'"},
