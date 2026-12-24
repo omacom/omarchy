@@ -33,13 +33,18 @@ grep -q 'uv' "$mise_log" && fail "Python removal does not remove the independent
 pass "Python removal preserves the default uv tool"
 
 # Old shared SDKs and new isolated SDKs need different mise uninstall modes.
-shared_root="$test_tmp/shared-dotnet"
-installs="$test_home/.local/share/mise/installs/dotnet"
-mkdir -p "$shared_root/sdk/10.0.100" "$installs/10.0.101/sdk/10.0.101"
+export MISE_DATA_DIR="$test_tmp/mise-data"
+shared_root="$MISE_DATA_DIR/dotnet-root"
+linked_root="$test_home/.dotnet"
+installs="$MISE_DATA_DIR/installs/dotnet"
+mkdir -p "$shared_root/sdk/10.0.100" "$installs/10.0.101/sdk/10.0.101" "$linked_root/sdk/10.0.102"
+touch "$shared_root/dotnet" "$linked_root/dotnet"
 ln -s "$shared_root" "$installs/10.0.100"
+ln -s "$linked_root" "$installs/10.0.102"
 export OMARCHY_TEST_DOTNET_INSTALLS
 OMARCHY_TEST_DOTNET_INSTALLS=$(jq -nc --arg shared "$installs/10.0.100" --arg isolated "$installs/10.0.101" \
-  '[{install_path: $shared, installed: false}, {install_path: $isolated, installed: true}]')
+  --arg linked "$installs/10.0.102" \
+  '[{install_path: $shared, installed: false}, {install_path: $isolated, installed: true}, {install_path: $linked, installed: true}]')
 cat >"$mock_bin/mise" <<'SH'
 #!/bin/bash
 printf '%s|%s|%s\n' "${MISE_DOTNET_ISOLATED-unset}" "${MISE_DOTNET_ROOT-unset}" "$*" >>"$OMARCHY_TEST_MISE_LOG"
@@ -50,23 +55,27 @@ if [[ $1 == "ls" ]]; then
   else
     printf '%s\n' "$OMARCHY_TEST_DOTNET_INSTALLS"
   fi
-elif [[ $2 == "dotnet@10.0.100" && ${OMARCHY_TEST_UNINSTALL_FAIL:-} == 1 ]]; then
-  exit 1
+elif [[ $1 == "uninstall" && ${MISE_DOTNET_ISOLATED-} == "false" ]]; then
+  [[ ${OMARCHY_TEST_UNINSTALL_FAIL:-} == 1 ]] && exit 1
+  rmdir "$MISE_DOTNET_ROOT/sdk/${2#dotnet@}"
 fi
 SH
 : >"$mise_log"
 bash "$ROOT/bin/omarchy-remove-dev-env" dotnet >/dev/null
+[[ -d $linked_root/sdk/10.0.102 ]] || fail ".NET removal preserves the SDK registered with mise link"
+[[ ! -d $shared_root/sdk/10.0.100 ]] || fail ".NET removal cleans up the legacy shared SDK"
 grep -Fx "false|$shared_root|uninstall dotnet@10.0.100" "$mise_log" >/dev/null ||
   fail ".NET removal uninstalls legacy SDKs in shared mode using their actual root"
-grep -Fx 'unset|unset|uninstall dotnet --all' "$mise_log" >/dev/null ||
-  fail ".NET removal leaves isolated SDKs to the normal uninstall"
+grep -Fx 'true|unset|uninstall dotnet --all' "$mise_log" >/dev/null ||
+  fail ".NET removal uses isolated mode for the remaining SDKs"
 grep -Fx 'unset|unset|rm -g dotnet' "$mise_log" >/dev/null ||
   fail ".NET removal removes the global tool declaration"
 if grep -F 'uninstall dotnet@10.0.101' "$mise_log" >/dev/null; then
   fail ".NET removal does not treat a real isolated directory as shared"
 fi
-pass ".NET removal handles mixed shared and isolated SDKs"
+pass ".NET removal handles shared, isolated, and independently installed SDKs"
 
+mkdir "$shared_root/sdk/10.0.100"
 : >"$mise_log"
 if OMARCHY_TEST_UNINSTALL_FAIL=1 bash "$ROOT/bin/omarchy-remove-dev-env" dotnet >/dev/null 2>&1; then
   fail ".NET removal reports a failed legacy uninstall"
