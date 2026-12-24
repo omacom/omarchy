@@ -427,10 +427,9 @@ Item {
     if (!provider || !provider.providerId) return ""
     var id = String(provider.providerId)
     if (["claude", "codex", "agy", "grok"].indexOf(id) >= 0) {
-      var acctId = (provider.account && provider.account.id)
-        || (provider.accounts && provider.accounts.length === 1 && provider.accounts[0] && provider.accounts[0].id)
-        || "main"
-      return id + "/" + String(acctId)
+      // A line carries its account only when there are several; an only
+      // account is always "main", as omarchy-agent-account-state keys it.
+      return id + "/" + String((provider.account && provider.account.id) || "main")
     }
     return id
   }

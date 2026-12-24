@@ -120,7 +120,13 @@ state.rename("claude", "main", "Holding")
 state.rename("claude", "work", "Personal")
 state.rename("claude", "holding", "Work")
 state.use("claude", "personal")
+swapped = {a["id"]: a["accountId"] for a in state.load("claude")["accounts"]}
+transfer.write_json(state.launch_modes_path(), {"claude/personal": "cli", "claude/work": "gui", "codex/main": "cli"})
 transfer.import_provider("claude", payload["providers"]["claude"], False)
+now = {a["accountId"]: a["id"] for a in state.load("claude")["accounts"]}
+assert state.read_json(state.launch_modes_path()) == {
+  "claude/" + now[swapped["personal"]]: "cli", "claude/" + now[swapped["work"]]: "gui", "codex/main": "cli"
+}, "launch modes follow their accounts when a copy swaps their ids"
 registry = state.load("claude")
 assert [(a["id"], a["label"]) for a in registry["accounts"]] == [("main", "Personal"), ("work", "Work"), ("third", "Third")]
 assert registry["active"] == "work", "renaming preserves the selected identity"
@@ -254,6 +260,18 @@ for account in state.load("claude")["accounts"]:
     home = state.account_home("claude", account)
     assert (home / "projects").is_symlink()
     assert state.read_json(home / ".claude.json")["mcpServers"] == {"local": "interrupted-settings"}
+
+# A copied account taking a local one's name doesn't take its launch mode.
+machine("launch-mode-name-clash")
+claude(state.primary_home("claude"), "local-main", "local-main-token")
+clash = state.begin("claude", "Work")
+claude(clash, "local-work", "local-work-token")
+state.register("claude", "Work", clash)
+transfer.write_json(state.launch_modes_path(), {"claude/work": "cli"})
+transfer.import_provider("claude", payload["providers"]["claude"], False)
+ids = {a["accountId"]: a["id"] for a in state.load("claude")["accounts"]}
+assert ids["work"] == "work" and ids["local-work"] != "work"
+assert state.read_json(state.launch_modes_path()) == {"claude/" + ids["local-work"]: "cli"}, "a local account keeps its launch mode when a copy takes its id"
 
 # A killed replacement leaves private backups; the next import removes them.
 machine("destination")

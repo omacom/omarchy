@@ -286,7 +286,10 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
   with accounts.Locked(provider, save_on_exit=False) as registry:
     try:
       settle(provider, registry)
-      was_single = len(registry["accounts"]) == 1
+      # What each account's launch mode is remembered under now, to follow it
+      # through the ids changing below.
+      launch_mode_key = getattr(accounts, "launch_mode_key", None)
+      mode_keys = [(a, launch_mode_key(provider, registry, a)) for a in registry["accounts"]] if launch_mode_key else []
       for a in registry["accounts"]:
         for name in FILES[provider]:
           cleanup_transfers(file_path(provider, login_home(provider, registry, a), name).parent)
@@ -371,8 +374,8 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
       for folder in backup_dirs:
         shutil.rmtree(folder)
       raise
-    if was_single and len(registry["accounts"]) > 1 and (expand_launch_mode_key := getattr(accounts, "expand_launch_mode_key", None)):
-      expand_launch_mode_key(provider, registry["accounts"][0])
+    if mode_keys:
+      accounts.move_launch_modes({key: launch_mode_key(provider, registry, a) for a, key in mode_keys})
   for home in created:
     (home / accounts.LOGIN_RECEIPT).unlink(missing_ok=True)
   for folder in backup_dirs:

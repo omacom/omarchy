@@ -133,14 +133,23 @@ def launch_modes_path() -> Path:
   return state_root() / "launch-modes.json"
 
 
-def update_launch_mode_key(old_key: str, new_key: str | None) -> None:
+# Whether an account opens in its GUI or CLI is remembered under its id, or
+# under "main" when it's the only one, whatever its id.
+def launch_mode_key(provider: str, registry: dict[str, Any], account: dict[str, Any]) -> str:
+  return f"{provider}/{account['id'] if len(registry['accounts']) > 1 else 'main'}"
+
+
+# Moves every key at once, so accounts swapping ids swap modes too. A key moved
+# to None is forgotten.
+def move_launch_modes(moves: dict[str, str | None]) -> None:
   path = launch_modes_path()
   data = read_json(path)
-  if not isinstance(data, dict) or old_key not in data:
+  if not isinstance(data, dict):
     return
-  value = data.pop(old_key)
-  if new_key:
-    data[new_key] = value
+  taken = {old: data.pop(old) for old, new in moves.items() if old != new and old in data}
+  if not taken:
+    return
+  data.update({moves[old]: value for old, value in taken.items() if moves[old]})
   try:
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
   except OSError:
@@ -153,6 +162,10 @@ def update_launch_mode_key(old_key: str, new_key: str | None) -> None:
     os.replace(tmp, path)
   except Exception:
     Path(tmp).unlink(missing_ok=True)
+
+
+def update_launch_mode_key(old_key: str, new_key: str | None) -> None:
+  move_launch_modes({old_key: new_key})
 
 
 def expand_launch_mode_key(provider: str, first: dict[str, Any]) -> None:
@@ -245,7 +258,7 @@ def desktop_info(provider: str, target: str = "") -> dict[str, Any]:
     "primary": bool(account.get("primary")),
     "home": "" if account.get("primary") else str(account_home(provider, account)),
     "desktopDir": str(profile) if profile else "",
-    "launchKey": f"{provider}/{account['id']}" if len(registry["accounts"]) > 1 else f"{provider}/main",
+    "launchKey": launch_mode_key(provider, registry, account),
   }
 
 
