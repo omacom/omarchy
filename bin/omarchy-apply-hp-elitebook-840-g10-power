@@ -44,15 +44,17 @@ fi
 
 write_if_writable() {
   local path=$1 value=$2
+  if [[ $mode == "battery" ]]; then
+    value=$3
+  fi
   if [[ -w $path ]]; then
     printf '%s\n' "$value" >"$path" 2>/dev/null || true
   fi
 }
 
 is_on_ac() {
-  local ps type scope online
+  local ps type scope
 
-  shopt -s nullglob
   for ps in "$sysfs/class/power_supply"/*; do
     [[ -r $ps/type ]] || continue
     type=$(<"$ps/type")
@@ -62,15 +64,14 @@ is_on_ac() {
 
     if [[ $type == "Mains" || $type == USB* ]]; then
       if [[ -r $ps/online && $(<"$ps/online") == "1" ]]; then
-        shopt -u nullglob
         return 0
       fi
     fi
   done
-  shopt -u nullglob
   return 1
 }
 
+shopt -s nullglob
 if [[ $mode == "auto" ]]; then
   if is_on_ac; then
     mode="ac"
@@ -79,40 +80,19 @@ if [[ $mode == "auto" ]]; then
   fi
 fi
 
-if [[ $mode == "battery" ]]; then
-  write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" 15000000
-  write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_1_power_limit_uw" 28000000
-  write_if_writable "$sysfs/class/powercap/intel-rapl-mmio:0/constraint_0_power_limit_uw" 15000000
-  write_if_writable "$sysfs/class/powercap/intel-rapl-mmio:0/constraint_1_power_limit_uw" 28000000
+# Each setting lists the AC value first, then the battery value.
+write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" 30000000 15000000
+write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_1_power_limit_uw" 64000000 28000000
+write_if_writable "$sysfs/class/powercap/intel-rapl-mmio:0/constraint_0_power_limit_uw" 25000000 15000000
+write_if_writable "$sysfs/class/powercap/intel-rapl-mmio:0/constraint_1_power_limit_uw" 60000000 28000000
 
-  write_if_writable "$sysfs/devices/system/cpu/intel_pstate/hwp_dynamic_boost" 0
+write_if_writable "$sysfs/devices/system/cpu/intel_pstate/hwp_dynamic_boost" 1 0
 
-  shopt -s nullglob
-  for nvme in "$sysfs/class/nvme"/nvme*/power/pm_qos_latency_tolerance_us; do
-    write_if_writable "$nvme" 100000
-  done
-  shopt -u nullglob
+for nvme in "$sysfs/class/nvme"/nvme*/power/pm_qos_latency_tolerance_us; do
+  write_if_writable "$nvme" 15000 100000
+done
 
-  write_if_writable "$sysfs/module/pcie_aspm/parameters/policy" powersupersave
-  write_if_writable "$sysfs/bus/pci/devices/0000:00:1f.3/power/autosuspend_delay_ms" 1000
-  write_if_writable "$sysfs/module/snd_hda_intel/parameters/power_save" 1
-  write_if_writable "$procfs/sys/vm/dirty_writeback_centisecs" 3000
-else
-  write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" 30000000
-  write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_1_power_limit_uw" 64000000
-  write_if_writable "$sysfs/class/powercap/intel-rapl-mmio:0/constraint_0_power_limit_uw" 25000000
-  write_if_writable "$sysfs/class/powercap/intel-rapl-mmio:0/constraint_1_power_limit_uw" 60000000
-
-  write_if_writable "$sysfs/devices/system/cpu/intel_pstate/hwp_dynamic_boost" 1
-
-  shopt -s nullglob
-  for nvme in "$sysfs/class/nvme"/nvme*/power/pm_qos_latency_tolerance_us; do
-    write_if_writable "$nvme" 15000
-  done
-  shopt -u nullglob
-
-  write_if_writable "$sysfs/module/pcie_aspm/parameters/policy" default
-  write_if_writable "$sysfs/bus/pci/devices/0000:00:1f.3/power/autosuspend_delay_ms" 2000
-  write_if_writable "$sysfs/module/snd_hda_intel/parameters/power_save" 10
-  write_if_writable "$procfs/sys/vm/dirty_writeback_centisecs" 1500
-fi
+write_if_writable "$sysfs/module/pcie_aspm/parameters/policy" default powersupersave
+write_if_writable "$sysfs/bus/pci/devices/0000:00:1f.3/power/autosuspend_delay_ms" 2000 1000
+write_if_writable "$sysfs/module/snd_hda_intel/parameters/power_save" 10 1
+write_if_writable "$procfs/sys/vm/dirty_writeback_centisecs" 1500 3000
