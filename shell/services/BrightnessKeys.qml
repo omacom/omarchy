@@ -1,7 +1,6 @@
 import QtQuick
 import Quickshell.Hyprland
 import Quickshell.Io
-import qs.Commons
 import "BrightnessModel.js" as BrightnessModel
 
 // The display brightness keys, arriving as global shortcuts. On the internal
@@ -87,7 +86,6 @@ Item {
       icon: "brightness",
       message: "",
       value: String(percent),
-      progressText: I18n.formatNumber(percent) + "%",
       max: "100",
       duration: ""
     }))
