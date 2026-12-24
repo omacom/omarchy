@@ -143,6 +143,15 @@ def _parser(verb: str, step: bool = False) -> Parser:
     p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
     p.add_argument("--enter", action="store_true", help="press Enter in the field once the fill is checked")
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
+  elif verb == "point":
+    p.add_argument("control", nargs="?", help="a control's number from `controls`, or its name")
+    p.add_argument("note", nargs="?", help="a few words to show beside it")
+    p.add_argument("--window", help="a window address, or part of its class or title (default: the person's focused window)")
+    p.add_argument("--listed", action="store_true", help="use only the numbered control from this window's last listing")
+    p.add_argument("--role", help="only controls with this role, such as button")
+    p.add_argument("--clear", action="store_true", help="take the note away")
+    p.add_argument("--follow", help=argparse.SUPPRESS)  # how the shell keeps the note on its control
+    p.add_argument("--foreground", action="store_true", help="the same without: a note is always on the person's screen")
   elif verb == "read":
     p.add_argument("--window", help=window_help)
     p.add_argument("--limit", type=_bounded(1, 1000000), default=20000)
@@ -212,6 +221,8 @@ def run(verb: str, argv: list):
   if verb == "do":
     from . import pilot
     return pilot.run(a), a.json
+  if verb == "point":
+    return _point(a), a.json
   from . import desktop
   a.host_bus = desktop.HOST_BUS or os.environ.get("DBUS_SESSION_BUS_ADDRESS")
   if getattr(a, "own", False) and a.foreground:
@@ -231,6 +242,22 @@ def run(verb: str, argv: list):
     return _run(verb, a)
   finally:
     hypr.FOREGROUND, hypr.DESKTOP, hypr.SHOW_ACTIONS = saved
+
+
+def _point(a) -> dict:
+  from . import hypr, note
+  if a.follow:
+    note.follow(a.follow)
+    return {}
+  if a.clear != (a.control is None) or not a.clear and a.note is None:
+    raise Usage("Give a control and a note, or --clear alone")
+  if a.clear:
+    return note.clear()
+  saved, hypr.FOREGROUND = hypr.FOREGROUND, True
+  try:
+    return note.point(a.control, a.note, a.window, a.role, a.listed)
+  finally:
+    hypr.FOREGROUND = saved
 
 
 def _run(verb: str, a):

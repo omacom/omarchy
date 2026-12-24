@@ -238,7 +238,13 @@ class Target:
     self.frame_index, self.frame = _frame_for(app, window, siblings)
     if self.frame is None:
       raise NotFound(f"{window['class']} has no window on the accessibility bus. {_hint(window)}")
-    Atspi = atspi()
+    self.measure()
+    self.sheets = {}  # each sheet's place, and how many columns it has
+    self.complete = True
+
+  def measure(self) -> None:
+    """How the app's coordinates relate to the window's, which a new size or monitor changes."""
+    Atspi, window = atspi(), self.window
     origin = _safe(lambda: self.frame.get_extents(Atspi.CoordType.WINDOW))
     self.origin = (origin.x, origin.y) if origin is not None else (0, 0)
     # On a scaled monitor some toolkits report device pixels: a whole frame measuring the window times
@@ -247,8 +253,6 @@ class Target:
     self.frame_width = origin.width if origin is not None else 0
     self.factor = self.scale if self._scaled(self.frame_width, window["width"]) else 1.0
     self.pages = {}  # page node -> its own factor
-    self.sheets = {}  # each sheet's place, and how many columns it has
-    self.complete = True
 
   def _scaled(self, measured: float, logical: float) -> bool:
     return self.scale > 1.05 and logical > 0 and abs(measured / logical - self.scale) <= 0.03 * self.scale

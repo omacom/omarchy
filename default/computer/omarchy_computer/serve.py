@@ -36,8 +36,9 @@ class Runner:
     try:
       if self.known is None:
         self._remember()
-      if verb not in VERBS:
-        raise Usage(f"serve takes {', '.join(sorted(VERBS))}")
+      verbs = VERBS | {"point"} if self.foreground else VERBS  # a note is on the person's screen
+      if verb not in verbs:
+        raise Usage(f"serve takes {', '.join(sorted(verbs))}")
       if not isinstance(args, list) or any(not isinstance(arg, str) for arg in args):
         raise Usage("args is a list of strings")
       # What follows a launch's command is the app's own, a --foreground included.

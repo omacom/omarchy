@@ -5,6 +5,7 @@
 # omarchy:subcommand=watch [--window query] [--foreground] [--json] — Stream window, focus, dialog and accessibility changes until stopped
 # omarchy:subcommand=controls [--window query] [--foreground] [--find text] [--scroll] [--role role] [--limit n] [--boxes] — List a window's controls by number, and with --scroll bring a unique match into view
 # omarchy:subcommand=press <number|name> [--window query] [--foreground] [--listed] [--role role] [--text text|-] [--enter] [--confirm] [--no-changes] — Press a control by number or name, fill a field or choose a combo box option with --text
+# omarchy:subcommand=point <number|name> <note> [--window query] [--role role] | --clear — Outline a control on the person's screen with a short note beside it, which stays until cleared
 # omarchy:subcommand=read [--window query] [--foreground] [--limit chars] — Read a window's text from its accessibility tree
 # omarchy:subcommand=type <text|-> [--window query] [--foreground] [--no-changes] — Type text into your window, or with --foreground the focused one
 # omarchy:subcommand=key <combo>... [--window query] [--foreground] [--confirm] [--no-changes] — Press key combos in your window, or with --foreground the focused one

@@ -102,6 +102,10 @@ def render(verb: str, result: dict) -> str:
     entered = " and pressed Enter" if result.get("entered") else ""
     return "\n".join([f"{done} {control(result[done])} via {result['via']}{entered}"] + _notes(result)
                      + (changes(result["changes"]) if result.get("changes") else []))
+  if verb == "point":
+    if "cleared" in result:
+      return "the note is gone" if result["cleared"] else "there was no note"
+    return "\n".join([f"pointing at {control(result['pointed'])}: {result['note_text']}"] + _notes(result))
   if verb == "screenshot":
     image = result["image"]
     line = (f"{result['path']} {image['width']}x{image['height']} showing {result['width']}x{result['height']}"

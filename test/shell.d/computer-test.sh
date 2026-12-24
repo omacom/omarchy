@@ -685,6 +685,47 @@ long = Tree("table", "Orders", *(Tree("table row", f"Order {i}") for i in range(
 assert not a11y._is_sheet(long, "table") and not a11y._in_sheet(Tree("table cell", "A1", states=(St.EDITABLE,)), "table cell")
 a11y._atspi = sheet_atspi
 
+# A note shows only what can be seen of its control, and never on another that took its place.
+from omarchy_computer import note
+class Placed(Tree):
+  def __init__(self, role, name, box, *children):
+    super().__init__(role, name, *children)
+    self.box = box
+  def get_index_in_parent(self): return self.parent.children.index(self)
+remove, label = Placed("button", "Remove", (10, 40, 80, 20)), Placed("label", "Alice", (0, 40, 10, 20))
+row = Placed("list item", "", (0, 40, 100, 20), label, remove)
+pane = Placed("scroll pane", "", (0, 30, 200, 100), row)
+noted = fake_target(Placed("frame", "People", (0, 0, 200, 200), pane))
+noted.window |= {"x": 0, "y": 0, "width": 200, "height": 200, "scale": 1, "visible": True, "floating": False, "fullscreen": False,
+                 "pinned": False, "workspace": "1", "stable_id": "s"}
+noted.box = lambda node: dict(zip(("x", "y", "width", "height"), node.box)) | {
+  "center": {"x": node.box[0] + node.box[2] // 2, "y": node.box[1] + node.box[3] // 2}}
+over = {**noted.window, "address": "0xe", "floating": True}
+screen = {"name": "one", "x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1}
+code_atspi, a11y._atspi = a11y._atspi, FakeAtspi
+with patch.object(hypr, "monitors", return_value=[screen]), patch.object(hypr, "windows", return_value=[noted.window]) as there:
+  pointed = note.Followed(noted, remove, "button")
+  assert pointed.reference()["path"] == [0, 0, 1] and pointed.reference()["rows"] == ["Alice|Remove"], pointed.reference()
+  assert pointed.place() == {"monitor": "one", "x": 10, "y": 40, "width": 80, "height": 20}
+  remove.box, row.box = (10, 24, 80, 20), (0, 24, 100, 20)
+  assert pointed.place() == {"monitor": "one", "x": 10, "y": 30, "width": 80, "height": 14}, "cut off where its pane is"
+  remove.box, row.box = (10, 5, 80, 20), (0, 5, 100, 20)
+  assert pointed.place() is None, "scrolled out of its pane"
+  remove.box, row.box, label.name = (10, 40, 80, 20), (0, 40, 100, 20), "Bob"
+  assert pointed.place() is None, "its row shows someone else now"
+  label.name = "Alice"
+  there.return_value = [noted.window, over]
+  assert pointed.place() is None, "covered"
+  there.return_value = [{**noted.window, "visible": False}]
+  assert pointed.place() is None, "on another workspace"
+  there.return_value = []
+  try:
+    pointed.place()
+    raise AssertionError("a note outlived its window")
+  except ComputerError:
+    pass
+a11y._atspi = code_atspi
+
 # Enter in a field asks when a Send button stands right beside it, however shallow the window's tree.
 chat = Tree("frame", "Chat", Tree("panel", "", Tree("entry", "Message", text="hi", states=(St.FOCUSED, St.EDITABLE)), Tree("push button", "Send")))
 with patch.object(a11y, "Target", return_value=fake_target(chat)):
