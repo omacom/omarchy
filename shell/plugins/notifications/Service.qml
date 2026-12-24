@@ -694,6 +694,8 @@ Item {
       return
     }
 
+    // A live duplicate can take over a replayed card.
+    delete liveKeys[key].historyEntry
     storePut(row)
 
     // Only a new card waits while the deck is held; an update changes a card in place.
@@ -906,7 +908,8 @@ Item {
   function finishClose(key, reason) {
     unmarkLeaving(key)
     var at = rowIndexFor(key)
-    if (!liveKeys[key]) return
+    var reservation = liveKeys[key]
+    if (!reservation) return
     releaseLive(key)
     release(key, reason)
     if (at >= 0) toasts.remove(at)
@@ -914,7 +917,7 @@ Item {
     delete widths[key]
     delete fresh[key]
     // A placeholder (the empty-history notice) was never recorded.
-    if (key.indexOf("placeholder") !== 0) storeClose(key, reason)
+    if (key.indexOf("placeholder") !== 0) storeClose(key, reason, reservation.historyEntry)
     layoutRevision += 1
   }
 
@@ -1344,8 +1347,18 @@ Item {
     saveSoon("live")
   }
 
-  // A row that closes moves from live to history.
-  function storeClose(key, reason) {
+  // Acknowledging a replay drops only the archived row it showed. A newer
+  // history row under the same key may have arrived while the replay was open.
+  function storeClose(key, reason, historyEntry) {
+    if (historyEntry && (reason === "dismissed" || reason === "activated")) {
+      var kept = historyEntries.filter(function(entry) { return entry !== historyEntry })
+      if (kept.length !== historyEntries.length) {
+        historyEntries = kept
+        saveSoon("history")
+      }
+      storeDrop(key)
+      return
+    }
     var entry = Store.liveEntry(liveEntries, key)
     if (!entry) return
     storeDrop(key)
@@ -1531,6 +1544,7 @@ Item {
         row.groupKey = Markup.regroup(row)
       }
       if (!reserveLive(row.key)) break
+      if (replay) liveKeys[row.key].historyEntry = rows[i]
       showRow(row)
     }
   }
