@@ -340,9 +340,10 @@ def main() -> int:
         return 2
     name, command = args[0], args[1:]
 
-    # Over SSH the notification would show at the machine, and polkit would take
-    # the scope below for its desktop session. So it runs where it was started.
-    if not foreground and os.environ.get("SSH_CONNECTION"):
+    # Tiny has no notification server. Over SSH the card and polkit scope
+    # would belong to the local desktop, so keep both installs in the terminal.
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    if not foreground and (os.environ.get("SSH_CONNECTION") or os.path.isfile(os.path.join(runtime, "omarchy-tiny"))):
         os.execvp(command[0], command)
 
     # In a scope of its own, so it outlives the shell that started it.

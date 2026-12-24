@@ -106,3 +106,9 @@ pass "a shell restarted by the install gets a card of its own"
 output=$(SSH_CONNECTION=1 "$ROOT/bin/omarchy-install-progress" App echo installed)
 [[ $output == installed && ! -s $TEST_LOG ]] || fail "over SSH an install runs in the session that asked" "$output"
 pass "over SSH an install runs in the session that asked"
+
+touch "$tmp/omarchy-tiny"
+status=0
+output=$(SSH_CONNECTION= XDG_RUNTIME_DIR="$tmp" "$ROOT/bin/omarchy-install-progress" Font bash -c 'echo failed >&2; exit 3' 2>&1) || status=$?
+[[ $status == 3 && $output == failed && ! -s $TEST_LOG ]] || fail "Tiny keeps install errors and status in the terminal" "$output"
+pass "Tiny keeps install errors and status in the terminal"
