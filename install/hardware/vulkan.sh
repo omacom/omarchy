@@ -1,5 +1,9 @@
 # Install Vulkan drivers matching detected GPU hardware
-# (NVIDIA Vulkan is handled by nvidia.sh via nvidia-utils)
+# (NVIDIA Vulkan is handled by nvidia.sh via nvidia-utils; Intel Vulkan on
+# x86 is owned by the ported chwd Intel GPU profile applied by
+# install/hardware/intel/video-acceleration.sh, which includes vulkan-intel in
+# its package plan. hardware/intel/* leaves are skipped on non-x86 platforms,
+# so the Intel generation check below remains the non-x86 fallback.)
 
 # Mesa vulkan-intel (hasvk/anv) starts at Gen7 (Ivy Bridge). The pre-Gen7 Intel
 # GPU IDs below (Gen1-Gen6, Gen2-Gen4.5 companion 0380 display functions, and
@@ -39,7 +43,7 @@ _omarchy_has_intel_vulkan_gpu() (
 
 PACKAGES=()
 
-if _omarchy_has_intel_vulkan_gpu; then
+if ! omarchy-hw-x86 && _omarchy_has_intel_vulkan_gpu; then
   PACKAGES+=(vulkan-intel)
 fi
 unset -f _omarchy_has_intel_vulkan_gpu
