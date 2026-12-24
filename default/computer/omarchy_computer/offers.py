@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -45,6 +46,37 @@ def _shop(*args, given: dict | None = None, timeout: int = 40) -> dict:
   return told["data"]
 
 
+class _Early:
+  """The person's account, asked for while the search is still on, since buying needs it next."""
+
+  def __init__(self):
+    self.told = self.failed = None
+    self.thread = threading.Thread(target=self._ask, daemon=True)
+    self.thread.start()
+
+  def _ask(self) -> None:
+    try:
+      self.told = _shop("account")
+    except ComputerError as error:
+      self.failed = error
+
+  def answer(self) -> dict:
+    self.thread.join()
+    if self.failed:
+      raise self.failed
+    return self.told
+
+
+_early: _Early | None = None
+
+
+def _account() -> dict:
+  """Once for each order, so that one changed since is seen."""
+  global _early
+  early, _early = _early, None
+  return early.answer() if early else _shop("account")
+
+
 def _line(text, most: int = 120) -> str:
   """A shop's words, on one line."""
   text = " ".join(str(text or "").split())
@@ -76,7 +108,9 @@ def _address(url) -> str | None:
   return url if parts.scheme == "https" and parts.hostname and "." in parts.hostname else None
 
 
-def search(query: str) -> dict:
+def search(query: str, buying: bool = False) -> dict:
+  global _early
+  _early = _Early() if buying else None
   country = _country()
   found = _shop("search", "--arguments", "-", given={"catalog": {
     "query": query, "context": {"address_country": country}, "filters": {"ships_to": {"country": country}}, "pagination": {"limit": MOST}}})
@@ -135,7 +169,7 @@ def order(number: int, quantity: int, confirm: bool) -> dict:
   if quantity > 1 and page == offer["checkout"]:
     raise ComputerError(f"Shop's checkout for offer {number} takes one only")
   try:
-    account = _shop("account")
+    account = _account()
   except Refused as error:
     if error.details.get("shop") != "auth_required":
       raise

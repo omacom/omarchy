@@ -1046,7 +1046,7 @@ def run(verb: str, argv: list, tab: str | None = None):
     from . import offers
     if (a.query is None) == (a.order is None):
       raise Usage("Say what to look for, or give --order the number of an offer")
-    result = offers.search(a.query) if a.query else offers.order(a.order, a.quantity, a.confirm)
+    result = offers.search(a.query, buying=bool(whole)) if a.query else offers.order(a.order, a.quantity, a.confirm)
     if "open" not in result:
       return result, a.json
     verb, url, a.new_tab = "open", _url(result["open"]), False
