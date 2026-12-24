@@ -44,12 +44,38 @@ exec "$@"
 SH
 chmod +x "$test_tmp/bin/sudo"
 
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/findmnt"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"${SYSTEMCTL_LOG:?}"\n' >"$test_tmp/bin/systemctl"
+cat >"$test_tmp/bin/cp" <<SH
+#!/bin/bash
+if [[ -f $test_tmp/fail-copy ]]; then
+  exit 1
+fi
+exec $(command -v cp) "\$@"
+SH
+chmod +x "$test_tmp/bin/findmnt" "$test_tmp/bin/systemctl" "$test_tmp/bin/cp"
+
+export SYSTEMCTL_LOG="$test_tmp/systemctl.log"
 export PATH="$test_tmp/bin:$PATH"
 export BTRFS_LOG="$test_tmp/btrfs.log"
 export OMARCHY_DOCKER_ROOT="$test_tmp/root"
 export OMARCHY_DOCKER_DATA="$test_tmp/root/var/lib/docker"
 export OMARCHY_CONTAINERD_DATA="$test_tmp/root/var/lib/containerd"
 
+touch "$test_tmp/fail-copy"
+for attempt in 1 2; do
+  if "$helper" 2>/dev/null; then
+    fail "a failed copy makes the helper fail"
+  fi
+  [[ -f $test_tmp/root/var/lib/docker/layer ]] ||
+    fail "a failed copy leaves the Docker data in place"
+done
+grep -q '^start ' "$SYSTEMCTL_LOG" ||
+  fail "a failed run starts Docker again"
+pass "a failed copy keeps the data across reruns and restarts Docker"
+rm "$test_tmp/fail-copy"
+
+mv "$test_tmp/root/var/lib/docker" "$test_tmp/root/var/lib/.omarchy-old-docker"
 "$helper"
 grep -F "subvolume create $test_tmp/root/var/lib/.omarchy-nest-docker" "$BTRFS_LOG" >/dev/null ||
   fail "the helper creates a nested Docker subvolume"
