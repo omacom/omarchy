@@ -31,6 +31,10 @@ fi
 
 RUNTIME_DIR="${OMARCHY_WINDOWS_DIR:-/var/lib/omarchy/windows}"
 COMPOSE_FILE="$RUNTIME_DIR/docker-compose.yml"
+# Root-owned list of extra USB devices. write_compose reads it so a reinstall
+# keeps the same passthrough without a pacman hook. Garmin 091e is not listed
+# here; it always has the built-in hotplug rule.
+WINDOWS_USB_CONF="${OMARCHY_WINDOWS_USB_CONF:-/etc/omarchy/windows-usb.conf}"
 LEGACY_COMPOSE_FILE="$HOME/.config/windows/docker-compose.yml"
 # The guest password lives in the root-owned compose (readable by root and the
 # docker group), but RDP needs it as the user. Keep a private copy here, 0600 in
@@ -96,7 +100,8 @@ priv_target() {
 priv() {
   local action="$1"
   shift
-  if [[ $action != write_compose && $action != remove ]] && ! docker_needs_sudo; then
+  # usb rewrites root-owned config, the same class of change as write_compose.
+  if [[ $action != write_compose && $action != remove && $action != usb ]] && ! docker_needs_sudo; then
     # Bring-up normally runs directly for a docker-group user, but recreating
     # the protected bind anchors after reboot (or migrating an old compose)
     # still needs one privileged invocation.
@@ -156,7 +161,7 @@ valid_password() { [[ $1 =~ ^[[:print:]]{1,64}$ ]]; }
 # ../tmp/evil from running an arbitrary file as root.
 valid_priv_action() {
   case "$1" in
-  write_compose | up | up_wait | down | status | remove) return 0 ;;
+  write_compose | up | up_wait | down | status | remove | usb) return 0 ;;
   *) return 1 ;;
   esac
 }
@@ -680,6 +685,590 @@ rollback_new_caller_mounts() {
   return "$failed"
 }
 
+# USB ids that QEMU or this script already owns. A configured device must not reuse one.
+windows_usb_reserved_ident() {
+  case "$1" in
+    ehci | uhci1 | uhci2 | uhci3 | garmin_boot) return 0 ;;
+    garmin_*) return 0 ;;
+  esac
+  return 1
+}
+
+windows_usb_valid_ident() {
+  [[ $1 =~ ^[A-Za-z][A-Za-z0-9_-]{0,30}$ ]] || return 1
+  windows_usb_reserved_ident "$1" && return 1
+  return 0
+}
+
+windows_usb_valid_desc() {
+  local desc="$1"
+  # [[:print:]] is the ASCII printable range. A space-tilde bracket range follows
+  # the locale's collation and rejects ordinary words.
+  [[ $desc =~ ^[[:print:]]{1,80}$ ]] || return 1
+  [[ $desc != *'|'* ]]
+}
+
+# A conf record may become a QEMU -device token only when every field is in
+# this grammar. Description is never copied into the compose file.
+windows_usb_valid_record() {
+  local vid="$1" pid="$2" mode="$3" ident="$4"
+  [[ $vid =~ ^[0-9a-f]{4}$ && $pid =~ ^[0-9a-f]{4}$ ]] || return 1
+  [[ $mode == ehci || $mode == xhci ]] || return 1
+  windows_usb_valid_ident "$ident"
+}
+
+windows_usb_is_garmin() {
+  local spec="$1" field
+  local -a fields=()
+  [[ $spec == usb-host,* ]] || return 1
+  IFS=',' read -ra fields <<<"$spec"
+  for field in "${fields[@]}"; do
+    [[ $field == vendorid=0x091e ]] && return 0
+  done
+  return 1
+}
+
+windows_usb_is_ehci_controller() {
+  case "$1" in
+    usb-ehci,id=ehci | usb-ehci,id=ehci,*) return 0 ;;
+    ich9-usb-ehci1,id=ehci*) return 0 ;;
+    ich9-usb-uhci*) return 0 ;;
+  esac
+  return 1
+}
+
+# Managed devices only. Garmin stays a separate token so its boot id is stable.
+# ICH9 companions exist on the x86 q35 guest. They do not create a uhci bus;
+# full-speed devices attach to ehci.0 and QEMU hands them to UHCI. aarch64
+# guests have no ICH9 chipset, so an ehci-mode device there uses the default
+# controller instead of a bus the machine does not have.
+windows_usb_managed_devices() {
+  local line id mode ident desc vid pid out="" need_ehci=0
+  local stack=" -device ich9-usb-ehci1,id=ehci,addr=1d.7 -device ich9-usb-uhci1,id=uhci1,masterbus=ehci.0,firstport=0,multifunction=on,addr=1d.0 -device ich9-usb-uhci2,id=uhci2,masterbus=ehci.0,firstport=2,addr=1d.1 -device ich9-usb-uhci3,id=uhci3,masterbus=ehci.0,firstport=4,addr=1d.2"
+  [[ -f $WINDOWS_USB_CONF ]] || return 0
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*# ]] && continue
+    [[ -z ${line//[[:space:]]/} ]] && continue
+    IFS='|' read -r id mode ident desc <<<"$line"
+    vid=${id%%:*}
+    pid=${id##*:}
+    vid=${vid,,}
+    pid=${pid,,}
+    mode=${mode,,}
+    [[ $vid == 091e ]] && continue
+    windows_usb_valid_record "$vid" "$pid" "$mode" "$ident" || continue
+    if [[ $mode == ehci ]] && omarchy-hw-x86; then
+      need_ehci=1
+      out+=" -device usb-host,bus=ehci.0,vendorid=0x${vid},productid=0x${pid},id=${ident}"
+    else
+      out+=" -device usb-host,vendorid=0x${vid},productid=0x${pid},id=${ident}"
+    fi
+  done <"$WINDOWS_USB_CONF"
+  if ((need_ehci)); then
+    out="${stack}${out}"
+  fi
+  printf '%s' "${out# }"
+}
+
+windows_usb_qemu_devices() {
+  local managed
+  printf ' -device usb-host,vendorid=0x091e,id=garmin_boot'
+  managed=$(windows_usb_managed_devices)
+  if [[ -n $managed ]]; then
+    printf ' %s' "$managed"
+  fi
+}
+
+# Drop controllers and non-Garmin usb-host tokens, then append the current conf.
+# Any other -device (the guest's own USB tablet, for example, is not in
+# ARGUMENTS today) is left where it was.
+windows_usb_rebuild_arguments() {
+  local current="$1"
+  local -a tokens=() kept=()
+  local i=0 token spec saw_garmin=0 managed
+  read -ra tokens <<<"$current"
+  while ((i < ${#tokens[@]})); do
+    token=${tokens[$i]}
+    if [[ $token == -device ]] && ((i + 1 < ${#tokens[@]})); then
+      spec=${tokens[$((i + 1))]}
+      i=$((i + 2))
+      if windows_usb_is_ehci_controller "$spec"; then
+        continue
+      fi
+      if [[ $spec == usb-host,* ]]; then
+        if windows_usb_is_garmin "$spec"; then
+          saw_garmin=1
+          kept+=(-device "$spec")
+        fi
+        continue
+      fi
+      kept+=(-device "$spec")
+      continue
+    fi
+    kept+=("$token")
+    i=$((i + 1))
+  done
+  if ((saw_garmin == 0)); then
+    kept+=(-device "usb-host,vendorid=0x091e,id=garmin_boot")
+  fi
+  managed=$(windows_usb_managed_devices)
+  if [[ -n $managed ]]; then
+    local -a extra=()
+    read -ra extra <<<"$managed"
+    kept+=("${extra[@]}")
+  fi
+  printf '%s\n' "${kept[*]}"
+}
+
+windows_usb_line_indent() {
+  local trimmed=${1#"${1%%[![:space:]]*}"}
+  printf '%s' "$((${#1} - ${#trimmed}))"
+}
+
+windows_usb_trim() {
+  local value="$1"
+  value=${value#"${value%%[![:space:]]*}"}
+  value=${value%"${value##*[![:space:]]}"}
+  printf '%s' "$value"
+}
+
+windows_usb_block_end() {
+  local -n _lines=$1
+  local start=$2
+  local i key_indent trimmed
+  key_indent=$(windows_usb_line_indent "${_lines[$start]}")
+  for ((i = start + 1; i < ${#_lines[@]}; i++)); do
+    trimmed=$(windows_usb_trim "${_lines[$i]}")
+    [[ -z $trimmed ]] && continue
+    if (( $(windows_usb_line_indent "${_lines[$i]}") <= key_indent )); then
+      printf '%s\n' "$i"
+      return 0
+    fi
+  done
+  printf '%s\n' "${#_lines[@]}"
+}
+
+windows_usb_ensure_item() {
+  local -n _rows=$1
+  local key="$2" item="$3" needle="$4"
+  local i start=-1 end indent=-1 trimmed position
+  for ((i = 0; i < ${#_rows[@]}; i++)); do
+    [[ $(windows_usb_trim "${_rows[$i]}") == "$key" ]] || continue
+    start=$i
+    break
+  done
+  ((start >= 0)) || return 1
+  end=$(windows_usb_block_end "$1" "$start")
+  for ((i = start; i < end; i++)); do
+    [[ ${_rows[$i]} == *"$needle"* ]] && return 0
+  done
+  for ((i = start + 1; i < end; i++)); do
+    trimmed=$(windows_usb_trim "${_rows[$i]}")
+    [[ $trimmed == -* ]] || continue
+    indent=$(windows_usb_line_indent "${_rows[$i]}")
+    break
+  done
+  if ((indent < 0)); then
+    indent=$(($(windows_usb_line_indent "${_rows[$start]}") + 2))
+  fi
+  position=$end
+  while ((position > start + 1)) && [[ -z $(windows_usb_trim "${_rows[$((position - 1))]}") ]]; do
+    position=$((position - 1))
+  done
+  _rows=("${_rows[@]:0:position}" "$(printf '%*s%s' "$indent" "" "$item")" "${_rows[@]:position}")
+}
+
+windows_usb_ensure_cgroup() {
+  local -n _rows=$1
+  local i start end key_indent position line
+  for line in "${_rows[@]}"; do
+    [[ $line == *'189:*'* ]] && return 0
+  done
+  if windows_usb_ensure_item "$1" "device_cgroup_rules:" '- "c 189:* rwm"' "189:*"; then
+    return 0
+  fi
+  start=-1
+  for ((i = 0; i < ${#_rows[@]}; i++)); do
+    [[ $(windows_usb_trim "${_rows[$i]}") == "devices:" ]] || continue
+    start=$i
+    break
+  done
+  ((start >= 0)) || return 1
+  end=$(windows_usb_block_end "$1" "$start")
+  key_indent=$(windows_usb_line_indent "${_rows[$start]}")
+  position=$end
+  while ((position > start + 1)) && [[ -z $(windows_usb_trim "${_rows[$((position - 1))]}") ]]; do
+    position=$((position - 1))
+  done
+  _rows=(
+    "${_rows[@]:0:position}"
+    "$(printf '%*s%s' "$key_indent" "" "device_cgroup_rules:")"
+    "$(printf '%*s%s' "$((key_indent + 2))" "" '- "c 189:* rwm"')"
+    "${_rows[@]:position}"
+  )
+}
+
+windows_usb_ensure_access() {
+  local file="$1"
+  local -a lines=()
+  local line
+  while IFS= read -r line || [[ -n $line ]]; do
+    lines+=("$line")
+  done <"$file"
+  windows_usb_ensure_cgroup lines
+  windows_usb_ensure_item lines "volumes:" "- /dev/bus/usb:/dev/bus/usb" "/dev/bus/usb:/dev/bus/usb"
+  windows_usb_ensure_item lines "volumes:" "- /run/udev:/run/udev:ro" "/run/udev:/run/udev:ro"
+  printf '%s\n' "${lines[@]}" >"$file"
+}
+
+windows_usb_refresh_compose() {
+  local args new tmp line found=0
+  [[ -f $COMPOSE_FILE ]] || return 0
+  args=$(read_compose_value ARGUMENTS "$COMPOSE_FILE")
+  [[ -n $args ]] || {
+    echo "omarchy-windows-vm: compose file has no ARGUMENTS line" >&2
+    return 1
+  }
+  new=$(windows_usb_rebuild_arguments "$args")
+  tmp=$(mktemp "${RUNTIME_DIR}/.compose.XXXXXX") || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ ^([[:space:]]*ARGUMENTS:[[:space:]]*)[\"\'].*[\"\'][[:space:]]*$ ]]; then
+      if ((found)); then
+        rm -f -- "$tmp"
+        echo "omarchy-windows-vm: compose file has more than one ARGUMENTS line" >&2
+        return 1
+      fi
+      found=1
+      printf '%s"%s"\n' "${BASH_REMATCH[1]}" "$new" >>"$tmp"
+    else
+      printf '%s\n' "$line" >>"$tmp"
+    fi
+  done <"$COMPOSE_FILE"
+  if ((found == 0)); then
+    rm -f -- "$tmp"
+    echo "omarchy-windows-vm: compose file has no ARGUMENTS line" >&2
+    return 1
+  fi
+  windows_usb_ensure_access "$tmp" || {
+    rm -f -- "$tmp"
+    return 1
+  }
+  chmod --reference="$COMPOSE_FILE" "$tmp" 2>/dev/null || chmod 0640 "$tmp"
+  if ((EUID == 0)); then
+    chown --reference="$COMPOSE_FILE" "$tmp" 2>/dev/null || true
+  fi
+  mv -fT -- "$tmp" "$COMPOSE_FILE"
+}
+
+windows_usb_backup_compose() {
+  local backup_dir stamp dest
+  local -a old=()
+  [[ -f $COMPOSE_FILE ]] || return 0
+  backup_dir="$RUNTIME_DIR/backups"
+  install -d -m 0755 -- "$backup_dir"
+  if [[ ! -f $backup_dir/docker-compose.yml.original ]]; then
+    cp -a -- "$COMPOSE_FILE" "$backup_dir/docker-compose.yml.original"
+  fi
+  stamp=$(date +%Y%m%d_%H%M%S)
+  dest="$backup_dir/docker-compose.yml.bak.$stamp"
+  cp -a -- "$COMPOSE_FILE" "$dest"
+  mapfile -t old < <(ls -1t "$backup_dir"/docker-compose.yml.bak.* 2>/dev/null || true)
+  if ((${#old[@]} > 5)); then
+    rm -f -- "${old[@]:5}"
+  fi
+}
+
+windows_usb_read_conf() {
+  local -n _out=$1
+  local line
+  _out=()
+  [[ -f $WINDOWS_USB_CONF ]] || return 0
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*# ]] && continue
+    [[ -z ${line//[[:space:]]/} ]] && continue
+    _out+=("$line")
+  done <"$WINDOWS_USB_CONF"
+}
+
+windows_usb_write_conf() {
+  local -a records=("$@")
+  local tmp parent record
+  parent=$(dirname -- "$WINDOWS_USB_CONF")
+  if ((EUID == 0)); then
+    install -d -o root -g root -m 0755 -- "$parent"
+  else
+    install -d -m 0755 -- "$parent"
+  fi
+  tmp=$(mktemp "$parent/.windows-usb.XXXXXX") || return 1
+  {
+    printf '%s\n' "# VID:PID|BUS_MODE|ID_PREFIX|DESCRIPTION"
+    printf '%s\n' "# Managed by omarchy windows usb. Garmin 091e keeps its built-in rule."
+    for record in "${records[@]}"; do
+      printf '%s\n' "$record"
+    done
+  } >"$tmp"
+  chmod 0644 "$tmp"
+  if ((EUID == 0)); then
+    chown root:root "$tmp" || true
+  fi
+  mv -fT -- "$tmp" "$WINDOWS_USB_CONF"
+}
+
+windows_usb_write_rules() {
+  local dest="$1"
+  local -a records=()
+  local line id mode ident desc vid pid tmp
+  windows_usb_read_conf records
+  tmp=$(mktemp) || return 1
+  cat >"$tmp" <<'EOF'
+# Automatically hotplug Garmin USB devices (vendor 091e) into the Omarchy Windows VM
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="91e/*", RUN+="/usr/bin/systemctl start --no-block omarchy-windows-usb@add-$env{BUSNUM}-$env{DEVNUM}.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="91e/*", RUN+="/usr/bin/systemctl start --no-block omarchy-windows-usb@remove-$env{BUSNUM}-$env{DEVNUM}.service"
+EOF
+  for line in "${records[@]}"; do
+    IFS='|' read -r id mode ident desc <<<"$line"
+    vid=${id%%:*}
+    pid=${id##*:}
+    vid=${vid,,}
+    pid=${pid,,}
+    [[ $vid == 091e ]] && continue
+    windows_usb_valid_record "$vid" "$pid" "${mode,,}" "$ident" || continue
+    printf '\n# %s:%s\n' "$vid" "$pid" >>"$tmp"
+    printf 'ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="%s", ATTR{idProduct}=="%s", SYMLINK+="omarchy-windows-usb-%s-%s", RUN+="/usr/bin/systemctl start --no-block omarchy-windows-usb@add-%s-%s-$env{BUSNUM}-$env{DEVNUM}.service"\n' \
+      "$vid" "$pid" "$vid" "$pid" "$vid" "$pid" >>"$tmp"
+    printf 'ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="%s", ATTR{idProduct}=="%s", RUN+="/usr/bin/systemctl start --no-block omarchy-windows-usb@remove-%s-%s-$env{BUSNUM}-$env{DEVNUM}.service"\n' \
+      "$vid" "$pid" "$vid" "$pid" >>"$tmp"
+  done
+  install -m 0644 -- "$tmp" "$dest"
+  rm -f -- "$tmp"
+}
+
+windows_usb_write_units() {
+  local unit_dir="$1"
+  install -d -m 0755 -- "$unit_dir"
+  cat >"$unit_dir/omarchy-windows-usb@.service" <<'EOF'
+[Unit]
+Description=Hotplug a USB device into the Omarchy Windows VM (%i)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-windows-usb-hotplug %i
+EOF
+  cat >"$unit_dir/omarchy-windows-usb-prepare.service" <<'EOF'
+[Unit]
+Description=Release usblp when the Omarchy Windows VM starts
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/omarchy-windows-usb-hotplug watch
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  chmod 0644 "$unit_dir/omarchy-windows-usb@.service" "$unit_dir/omarchy-windows-usb-prepare.service"
+}
+
+# Host udev and systemd units follow a real VM install. Compose tests point
+# RUNTIME_DIR elsewhere. The mount-boundary test keeps the production path but
+# hides /var on a tmpfs; those units must not land on the host from that shell.
+windows_usb_persistent_runtime() {
+  local fstype
+  [[ $RUNTIME_DIR == /var/lib/omarchy/windows && -d $RUNTIME_DIR ]] || return 1
+  ((EUID == 0)) || return 1
+  fstype=$(stat -fc %T -- "$RUNTIME_DIR" 2>/dev/null || true)
+  [[ -n $fstype && $fstype != tmpfs ]]
+}
+
+windows_usb_install_system() {
+  local rules="/etc/udev/rules.d/99-omarchy-windows-usb.rules"
+  local unit_dir="/etc/systemd/system"
+  windows_usb_persistent_runtime || return 0
+  windows_usb_write_rules "$rules"
+  windows_usb_write_units "$unit_dir"
+  if [[ -d /run/udev ]]; then
+    udevadm control --reload-rules || true
+  fi
+  systemctl daemon-reload || true
+  systemctl enable --now omarchy-windows-usb-prepare.service || true
+}
+
+windows_usb_hotplug_bin() {
+  local beside
+  beside=$(dirname -- "$(readlink -f -- "$0")")/omarchy-windows-usb-hotplug
+  if [[ -x $beside ]]; then
+    printf '%s\n' "$beside"
+  else
+    printf '%s\n' /usr/bin/omarchy-windows-usb-hotplug
+  fi
+}
+
+windows_usb_hotplug_present() {
+  local hotplug line id mode ident desc vid pid node bus dev
+  hotplug=$(windows_usb_hotplug_bin)
+  [[ -x $hotplug && -f $WINDOWS_USB_CONF ]] || return 0
+  docker inspect --format '{{.State.Status}}' "$CONTAINER" 2>/dev/null | grep -qx running || return 0
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*# ]] && continue
+    [[ -z ${line//[[:space:]]/} ]] && continue
+    IFS='|' read -r id mode ident desc <<<"$line"
+    vid=${id%%:*}
+    pid=${id##*:}
+    vid=${vid,,}
+    pid=${pid,,}
+    [[ $vid == 091e ]] && continue
+    for node in /sys/bus/usb/devices/*; do
+      [[ -f $node/idVendor && -f $node/busnum && -f $node/devnum ]] || continue
+      [[ $(<"$node/idVendor") == "$vid" && $(<"$node/idProduct") == "$pid" ]] || continue
+      printf -v bus '%03d' "$(<"$node/busnum")"
+      printf -v dev '%03d' "$(<"$node/devnum")"
+      "$hotplug" "add-${vid}-${pid}-${bus}-${dev}" || true
+    done
+  done <"$WINDOWS_USB_CONF"
+}
+
+windows_usb_upsert() {
+  local vid="$1" pid="$2" mode="$3" ident="$4" desc="$5"
+  local -a records=() kept=()
+  local line id rest existing_vid existing_pid existing_ident
+  windows_usb_valid_record "$vid" "$pid" "$mode" "$ident" || {
+    echo "omarchy-windows-vm: invalid USB device ${vid}:${pid} ${mode} ${ident}" >&2
+    return 1
+  }
+  windows_usb_valid_desc "$desc" || {
+    echo "omarchy-windows-vm: USB description must be printable text without |" >&2
+    return 1
+  }
+  windows_usb_read_conf records
+  for line in "${records[@]}"; do
+    id=${line%%|*}
+    existing_vid=${id%%:*}
+    existing_pid=${id##*:}
+    rest=${line#*|}
+    rest=${rest#*|}
+    existing_ident=${rest%%|*}
+    if [[ ${existing_vid,,} == "$vid" && ${existing_pid,,} == "$pid" ]]; then
+      continue
+    fi
+    if [[ $existing_ident == "$ident" ]]; then
+      echo "omarchy-windows-vm: id ${ident} is already used by another device" >&2
+      return 1
+    fi
+    kept+=("$line")
+  done
+  kept+=("${vid}:${pid}|${mode}|${ident}|${desc}")
+  windows_usb_write_conf "${kept[@]}"
+}
+
+windows_usb_remove_record() {
+  local vid="$1" pid="$2"
+  local -a records=() kept=()
+  local line id found=0
+  [[ $vid =~ ^[0-9a-f]{4}$ && $pid =~ ^[0-9a-f]{4}$ ]] || return 1
+  windows_usb_read_conf records
+  for line in "${records[@]}"; do
+    id=${line%%|*}
+    if [[ ${id,,} == "${vid}:${pid}" ]]; then
+      found=1
+      continue
+    fi
+    kept+=("$line")
+  done
+  ((found)) || {
+    echo "omarchy-windows-vm: ${vid}:${pid} is not configured" >&2
+    return 1
+  }
+  if ((${#kept[@]})); then
+    windows_usb_write_conf "${kept[@]}"
+  else
+    windows_usb_write_conf
+  fi
+}
+
+__priv_usb() {
+  local command="${1:-}" restart="no"
+  local vid="" pid="" mode="" ident="" description=""
+  local hotplug had_ehci=0 has_ehci=0 args
+  shift || true
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --restart)
+        [[ ${2:-} == yes || ${2:-} == no ]] || {
+          echo "omarchy-windows-vm: --restart needs yes or no" >&2
+          return 2
+        }
+        restart="$2"
+        shift 2
+        ;;
+      *)
+        if [[ $command == add && -z $vid ]]; then
+          vid=${1,,}
+        elif [[ $command == add && -z $pid ]]; then
+          pid=${1,,}
+        elif [[ $command == add && -z $mode ]]; then
+          mode=${1,,}
+        elif [[ $command == add && -z $ident ]]; then
+          ident=$1
+        elif [[ $command == add && -z $description ]]; then
+          description=$1
+        elif [[ $command == remove && -z $vid ]]; then
+          vid=${1,,}
+        elif [[ $command == remove && -z $pid ]]; then
+          pid=${1,,}
+        else
+          echo "omarchy-windows-vm: unexpected argument: $1" >&2
+          return 2
+        fi
+        shift
+        ;;
+    esac
+  done
+  case "$command" in
+    add)
+      [[ -n $vid && -n $pid && -n $mode && -n $ident && -n $description ]] || {
+        echo "omarchy-windows-vm: usb add needs VID PID MODE ID DESCRIPTION" >&2
+        return 2
+      }
+      windows_usb_upsert "$vid" "$pid" "$mode" "$ident" "$description"
+      ;;
+    remove)
+      [[ -n $vid && -n $pid ]] || {
+        echo "omarchy-windows-vm: usb remove needs VID PID" >&2
+        return 2
+      }
+      windows_usb_remove_record "$vid" "$pid"
+      ;;
+    sync) ;;
+    *)
+      echo "omarchy-windows-vm: usb needs add, remove, or sync" >&2
+      return 2
+      ;;
+  esac
+  if [[ -f $COMPOSE_FILE ]]; then
+    args=$(read_compose_value ARGUMENTS "$COMPOSE_FILE")
+    [[ $args == *ich9-usb-ehci1* || $args == *usb-ehci,id=ehci* ]] && had_ehci=1
+    windows_usb_backup_compose
+    windows_usb_refresh_compose
+    args=$(read_compose_value ARGUMENTS "$COMPOSE_FILE")
+    [[ $args == *ich9-usb-ehci1* ]] && has_ehci=1
+  fi
+  windows_usb_install_system
+  if [[ $restart == yes ]] && docker inspect "$CONTAINER" >/dev/null 2>&1; then
+    echo "Recreating $CONTAINER so the USB controller changes load."
+    hotplug=$(windows_usb_hotplug_bin)
+    [[ -x $hotplug ]] && "$hotplug" prepare || true
+    dc up -d
+  elif [[ -f $COMPOSE_FILE ]] && docker inspect --format '{{.State.Status}}' "$CONTAINER" 2>/dev/null | grep -qx running; then
+    if ((had_ehci == 0 && has_ehci == 1)); then
+      echo "The EHCI controller was added to the VM boot arguments. Full-speed devices attach after the Windows VM is restarted."
+    fi
+    windows_usb_hotplug_present
+  fi
+}
+
 write_compose_atomically() (
   local ram="$1" cores="$2" disk="$3" username="$4" password="$5" tz="$6"
   local tmp="" rc esc_password rtc_args="base=localtime,clock=host"
@@ -726,10 +1315,12 @@ services:
       PASSWORD: "$esc_password"
       PROTECT: "Y"
       TZ: "$tz"
-      ARGUMENTS: "-rtc $rtc_args"
+      ARGUMENTS: "-rtc $rtc_args$(windows_usb_qemu_devices)"
     devices:
       - /dev/kvm
       - /dev/net/tun
+    device_cgroup_rules:
+      - "c 189:* rwm"
     cap_add:
       - NET_ADMIN
     ports:
@@ -739,6 +1330,8 @@ services:
     volumes:
       - $EXPECTED_STORAGE:/storage
       - $EXPECTED_SHARED:/shared
+      - /dev/bus/usb:/dev/bus/usb
+      - /run/udev:/run/udev:ro
     restart: "no"
     stop_grace_period: 2m
 EOF
@@ -780,6 +1373,7 @@ __priv_write_compose() {
   # Readable by root and the docker group only. Any failure after mounting rolls
   # back just the binds this writer created and leaves an old compose untouched.
   write_compose_atomically "$ram" "$cores" "$disk" "$username" "$password" "$tz" || exit 2
+  windows_usb_install_system
 }
 
 # Read the host source of a bind mount out of the compose (e.g. /storage).
@@ -1591,6 +2185,7 @@ show_usage() {
   echo "                         --keep-alive, -k   Keep VM running after RDP closes"
   echo "  stop                 Stop the running Windows VM"
   echo "  status               Show current VM status"
+  echo "  usb                  Pass USB devices into Windows (see omarchy windows usb)"
   echo "  help                 Show this help message"
   echo ""
   echo "Examples:"
@@ -1614,6 +2209,10 @@ __priv)
     exit 1
   }
   with_vm_lock "__priv_${action}" "$@"
+  ;;
+usb)
+  shift
+  priv usb "$@"
   ;;
 install)
   install_windows

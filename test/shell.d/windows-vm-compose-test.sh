@@ -4,6 +4,11 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+# This machine may already have a USB device list. Compose assertions have to
+# see an empty one, including after the mount-namespace re-exec below.
+export OMARCHY_WINDOWS_USB_CONF="/tmp/omarchy-windows-usb-absent-$$.conf"
+rm -f -- "$OMARCHY_WINDOWS_USB_CONF"
+
 if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
   (
     architecture_tmp=$(mktemp -d)
@@ -27,15 +32,249 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
     EXPECTED_SHARED="$architecture_tmp/shared"
 
     write_compose_atomically 4G 2 64G alice test UTC
-    [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host" ]] ||
-      fail "Windows VM on aarch64 omits the x86 RTC option"
+    [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host -device usb-host,vendorid=0x091e,id=garmin_boot" ]] ||
+      fail "Windows VM on aarch64 keeps Garmin and omits the x86 RTC option" \
+        "$(read_compose_value ARGUMENTS "$COMPOSE_FILE")"
+    if grep -q ich9 "$COMPOSE_FILE"; then
+      fail "Windows VM on aarch64 added an ICH9 USB controller"
+    fi
 
     export TEST_MACHINE=x86_64
     write_compose_atomically 4G 2 64G alice test UTC
-    [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host,driftfix=slew" ]] ||
-      fail "Windows VM on x86_64 keeps RTC drift correction"
+    [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host,driftfix=slew -device usb-host,vendorid=0x091e,id=garmin_boot" ]] ||
+      fail "Windows VM on x86_64 keeps RTC drift correction and Garmin" \
+        "$(read_compose_value ARGUMENTS "$COMPOSE_FILE")"
+    if grep -q ich9 "$COMPOSE_FILE"; then
+      fail "an empty USB config added an ICH9 USB controller"
+    fi
   )
   pass "Windows VM writes architecture-specific RTC arguments for native guests"
+
+  (
+    usb_tmp=$(mktemp -d)
+    trap 'rm -rf "$usb_tmp"' EXIT
+    mkdir -p "$usb_tmp/win" "$usb_tmp/bin" "$usb_tmp/home"
+    printf '#!/bin/bash\nprintf "%%s\\n" "$TEST_MACHINE"\n' >"$usb_tmp/bin/uname"
+    chmod +x "$usb_tmp/bin/uname"
+    export PATH="$usb_tmp/bin:$ROOT/bin:$PATH"
+    export TEST_MACHINE=x86_64
+    export OMARCHY_WINDOWS_DIR="$usb_tmp/win"
+    export OMARCHY_WINDOWS_USB_CONF="$usb_tmp/windows-usb.conf"
+    export HOME="$usb_tmp/home"
+    set -- help
+    source "$ROOT/bin/omarchy-windows-vm" >/dev/null
+    EXPECTED_STORAGE="$usb_tmp/storage"
+    EXPECTED_SHARED="$usb_tmp/shared"
+
+    args_of() { read_compose_value ARGUMENTS "$COMPOSE_FILE"; }
+    count_of() {
+      local n
+      n=$(grep -o -F "$1" <<<"$2" | wc -l)
+      printf '%s\n' "$n"
+    }
+
+    cat >"$COMPOSE_FILE" <<'EOF'
+services:
+  windows:
+    image: dockurr/windows
+    container_name: omarchy-windows
+    environment:
+      VERSION: "11"
+      RAM_SIZE: "8G"
+      CPU_CORES: "2"
+      DISK_SIZE: "64G"
+      USERNAME: "user"
+      PASSWORD: "not-the-real-secret"
+      PROTECT: "Y"
+      TZ: "America/Chicago"
+      ARGUMENTS: "-rtc base=localtime,clock=host,driftfix=slew -device usb-tablet,id=tablet -device usb-host,vendorid=0x091e,id=garmin_boot"
+    devices:
+      - /dev/kvm
+      - /dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    ports:
+      - 127.0.0.1:8006:8006
+      - 127.0.0.1:3389:3389/tcp
+      - 127.0.0.1:3389:3389/udp
+    volumes:
+      - /var/lib/omarchy/windows/mounts/users/1000/storage:/storage
+      - /var/lib/omarchy/windows/mounts/users/1000/shared:/shared
+    restart: "no"
+    stop_grace_period: 2m
+EOF
+    chmod 0640 "$COMPOSE_FILE"
+    windows_usb_write_conf \
+      "04f9:2201|ehci|brother_pte310bt|Brother PT-E310BT" \
+      "04c5:128d|xhci|fujitsu_scanner|Fujitsu scanner"
+    windows_usb_refresh_compose
+    args=$(args_of)
+    [[ $args == *"-rtc base=localtime,clock=host,driftfix=slew"* ]] || fail "USB refresh kept the RTC arguments" "$args"
+    [[ $args == *"-device usb-tablet,id=tablet"* ]] || fail "USB refresh kept a non-passthrough USB device" "$args"
+    [[ $args == *"-device usb-host,vendorid=0x091e,id=garmin_boot"* ]] || fail "USB refresh kept Garmin" "$args"
+    (( $(count_of "ich9-usb-ehci1,id=ehci" "$args") == 1 )) || fail "USB refresh added one EHCI controller" "$args"
+    [[ $args == *"ich9-usb-uhci1,id=uhci1,masterbus=ehci.0,firstport=0,multifunction=on,addr=1d.0"* ]] ||
+      fail "USB refresh added the UHCI companions" "$args"
+    [[ $args == *"-device usb-host,bus=ehci.0,vendorid=0x04f9,productid=0x2201,id=brother_pte310bt"* ]] ||
+      fail "full-speed devices attach on ehci.0" "$args"
+    [[ $args == *"-device usb-host,vendorid=0x04c5,productid=0x128d,id=fujitsu_scanner"* ]] ||
+      fail "xhci devices keep the default controller" "$args"
+    [[ $args != *"bus=ehci.0,vendorid=0x04c5"* && $args != *"bus=uhci1.0"* ]] ||
+      fail "USB refresh put a device on a bus that does not exist" "$args"
+    ehci_prefix=${args%%ich9-usb-ehci1,id=ehci*}
+    bus_prefix=${args%%bus=ehci.0*}
+    (( ${#ehci_prefix} < ${#bus_prefix} )) || fail "the EHCI controller is created before its devices" "$args"
+    grep -qxF '      PASSWORD: "not-the-real-secret"' "$COMPOSE_FILE" || fail "USB refresh rewrote the VM password"
+    grep -q 'Brother PT-E310BT' "$COMPOSE_FILE" && fail "USB refresh copied a device description into the compose file"
+    (( $(count_of "/dev/bus/usb:/dev/bus/usb" "$(cat "$COMPOSE_FILE")") == 1 )) || fail "USB bus mount was not added once"
+    (( $(count_of "189:*" "$(cat "$COMPOSE_FILE")") == 1 )) || fail "USB device cgroup rule was not added once"
+    grep -q -- '- /run/udev:/run/udev:ro' "$COMPOSE_FILE" || fail "USB refresh did not mount udev for hotplug"
+    cp "$COMPOSE_FILE" "$usb_tmp/once.yml"
+    windows_usb_refresh_compose
+    cmp -s "$COMPOSE_FILE" "$usb_tmp/once.yml" || fail "a second USB refresh changed the compose file"
+
+    windows_usb_write_conf "04f9:2201|xhci|brother_pte310bt|Brother PT-E310BT"
+    windows_usb_refresh_compose
+    args=$(args_of)
+    [[ $args != *ich9-usb-ehci1* && $args != *bus=ehci.0* && $args != *usb-ehci,id=ehci* ]] ||
+      fail "dropping the last EHCI device left the controller behind" "$args"
+    (( $(count_of "vendorid=0x04f9" "$args") == 1 )) || fail "mode change left both USB tokens" "$args"
+    [[ $args == *"-device usb-host,vendorid=0x04f9,productid=0x2201,id=brother_pte310bt"* ]] ||
+      fail "xhci mode omitted the bus" "$args"
+    [[ $args == *"vendorid=0x091e,id=garmin_boot"* && $args == *"-rtc base=localtime,clock=host,driftfix=slew"* ]] ||
+      fail "mode change dropped Garmin or the RTC arguments" "$args"
+
+    windows_usb_write_conf
+    windows_usb_refresh_compose
+    args=$(args_of)
+    [[ $args != *ich9-usb-ehci1* && $args != *0x04f9* && $args == *"vendorid=0x091e,id=garmin_boot"* ]] ||
+      fail "an empty USB config did not return to Garmin only" "$args"
+
+    printf '%s\n' \
+      '# VID:PID|BUS_MODE|ID_PREFIX|DESCRIPTION' \
+      'not-a-device' \
+      '091e:4a1a|ehci|garmin_watch|Garmin watch' \
+      '04f9:2201|ehci|brother_pte310bt|Brother PT-E310BT' \
+      >"$WINDOWS_USB_CONF"
+    windows_usb_refresh_compose
+    args=$(args_of)
+    (( $(count_of "vendorid=0x091e" "$args") == 1 )) || fail "a Garmin config line added a second QEMU token" "$args"
+    [[ $args != *garmin_watch* && $args != *not-a-device* && $args == *brother_pte310bt* ]] ||
+      fail "USB refresh emitted an invalid or Garmin config line" "$args"
+
+    rules="$usb_tmp/99-omarchy-windows-usb.rules"
+    units="$usb_tmp/units"
+    windows_usb_write_rules "$rules"
+    windows_usb_write_units "$units"
+    head -n 3 "$rules" >"$usb_tmp/rules-head"
+    cat >"$usb_tmp/rules-expected" <<'EOF'
+# Automatically hotplug Garmin USB devices (vendor 091e) into the Omarchy Windows VM
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="91e/*", RUN+="/usr/bin/systemctl start --no-block omarchy-windows-usb@add-$env{BUSNUM}-$env{DEVNUM}.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="91e/*", RUN+="/usr/bin/systemctl start --no-block omarchy-windows-usb@remove-$env{BUSNUM}-$env{DEVNUM}.service"
+EOF
+    cmp -s "$usb_tmp/rules-head" "$usb_tmp/rules-expected" || fail "Garmin udev rules changed" "$(cat "$usb_tmp/rules-head")"
+    grep -F 'ATTR{idVendor}=="091e"' "$rules" && fail "Garmin gained a second udev rule"
+    grep -F 'ATTR{idVendor}=="04f9"' "$rules" >/dev/null || fail "configured devices did not get a udev rule"
+    grep -F 'omarchy-windows-usb@add-04f9-2201-$env{BUSNUM}-$env{DEVNUM}' "$rules" >/dev/null ||
+      fail "udev rule did not keep the bus and device literal"
+    grep -F 'SYMLINK+="omarchy-windows-usb-04f9-2201"' "$rules" >/dev/null || fail "udev rule did not name the device symlink"
+    grep -q 'Brother' "$rules" && fail "udev rules copied the device description"
+    grep -F 'ExecStart=/usr/bin/omarchy-windows-usb-hotplug %i' "$units/omarchy-windows-usb@.service" >/dev/null ||
+      fail "USB hotplug unit does not start the packaged helper"
+    grep -F 'ExecStart=/usr/bin/omarchy-windows-usb-hotplug watch' "$units/omarchy-windows-usb-prepare.service" >/dev/null ||
+      fail "USB prepare unit does not watch for VM start"
+    [[ $(stat -c '%a' "$rules" "$units/omarchy-windows-usb@.service" | sort -u) == 644 ]] ||
+      fail "USB rules or units are not mode 0644"
+
+    windows_usb_write_conf \
+      "04c5:128d|xhci|fujitsu_scanner|Fujitsu scanner" \
+      "04f9:2201|ehci|brother_pte310bt|Brother PT-E310BT"
+    windows_usb_upsert 04f9 220 ehci brother "Brother" && fail "short USB pid accepted"
+    windows_usb_upsert 04f9 2201 ohci brother "Brother" && fail "unknown USB mode accepted"
+    windows_usb_upsert 04f9 2201 ehci ehci "Brother" && fail "reserved USB id ehci accepted"
+    windows_usb_upsert 04f9 2201 ehci uhci1 "Brother" && fail "reserved USB id uhci1 accepted"
+    windows_usb_upsert 04f9 2201 ehci garmin_boot "Brother" && fail "reserved USB id garmin_boot accepted"
+    windows_usb_upsert 04f9 2201 ehci garmin_watch "Brother" && fail "reserved USB id garmin_* accepted"
+    windows_usb_upsert 04f9 2201 ehci brother 'has|pipe' && fail "USB description with a pipe accepted"
+    cp "$WINDOWS_USB_CONF" "$usb_tmp/conf.bak"
+    windows_usb_upsert 04c5 128d xhci brother_pte310bt "Fujitsu scanner" && fail "duplicate USB id accepted"
+    cmp -s "$WINDOWS_USB_CONF" "$usb_tmp/conf.bak" || fail "rejected USB id changed the config"
+    windows_usb_upsert 04f9 2201 xhci label_printer "P-touch"
+    windows_usb_read_conf loaded
+    (( ${#loaded[@]} == 2 )) || fail "replacing a USB device duplicated it" "${loaded[*]}"
+    [[ ${loaded[0]} == "04c5:128d|xhci|fujitsu_scanner|Fujitsu scanner" ]] || fail "USB replace reordered another device" "${loaded[0]}"
+    [[ ${loaded[1]} == "04f9:2201|xhci|label_printer|P-touch" ]] || fail "USB replace did not update the same device" "${loaded[1]}"
+    windows_usb_remove_record 04f9 2201
+    windows_usb_read_conf loaded
+    (( ${#loaded[@]} == 1 )) || fail "USB remove left the device configured"
+    windows_usb_remove_record 04c5 128d
+    windows_usb_read_conf loaded
+    (( ${#loaded[@]} == 0 )) || fail "removing the last USB device left a record"
+    grep -q 'VID:PID|BUS_MODE|ID_PREFIX|DESCRIPTION' "$WINDOWS_USB_CONF" || fail "empty USB config lost its header"
+
+    export TEST_MACHINE=aarch64
+    windows_usb_write_conf "04f9:2201|ehci|brother_pte310bt|Brother PT-E310BT"
+    write_compose_atomically 4G 2 64G alice test UTC
+    args=$(args_of)
+    [[ $args == "-rtc base=localtime,clock=host -device usb-host,vendorid=0x091e,id=garmin_boot -device usb-host,vendorid=0x04f9,productid=0x2201,id=brother_pte310bt" ]] ||
+      fail "aarch64 EHCI mode uses the default controller" "$args"
+    [[ $args != *ich9* && $args != *bus=* ]] || fail "aarch64 compose named an x86 USB bus" "$args"
+
+    export TEST_MACHINE=x86_64
+    write_compose_atomically 4G 2 64G alice test UTC
+    args=$(args_of)
+    [[ $args == "-rtc base=localtime,clock=host,driftfix=slew -device usb-host,vendorid=0x091e,id=garmin_boot -device ich9-usb-ehci1,id=ehci,addr=1d.7 -device ich9-usb-uhci1,id=uhci1,masterbus=ehci.0,firstport=0,multifunction=on,addr=1d.0 -device ich9-usb-uhci2,id=uhci2,masterbus=ehci.0,firstport=2,addr=1d.1 -device ich9-usb-uhci3,id=uhci3,masterbus=ehci.0,firstport=4,addr=1d.2 -device usb-host,bus=ehci.0,vendorid=0x04f9,productid=0x2201,id=brother_pte310bt" ]] ||
+      fail "a fresh VM install keeps the saved USB devices" "$args"
+
+    missing=$("$ROOT/bin/omarchy-windows-usb-hotplug" add-ffff-0001-009-009 2>&1) ||
+      fail "hotplug ignores a device that is not configured"
+    [[ $missing == *"is not in"* ]] || fail "hotplug did not say the device is unconfigured" "$missing"
+    help_out=$("$ROOT/bin/omarchy-windows-usb" --help)
+    [[ $help_out == *"open the menu"* ]] || fail "USB command help does not mention the menu" "$help_out"
+
+    docker() { return 1; }
+    dc() { printf 'dc %s\n' "$*" >>"$usb_tmp/events"; }
+    windows_usb_hotplug_bin() { printf '%s\n' "$usb_tmp/bin/hotplug-stub"; }
+    printf '#!/bin/bash\nprintf "%%s\n" "$1" >>"%s"\n' "$usb_tmp/events" >"$usb_tmp/bin/hotplug-stub"
+    chmod +x "$usb_tmp/bin/hotplug-stub"
+    : >"$usb_tmp/events"
+    __priv_usb add 04f9 && fail "incomplete usb add accepted"
+    __priv_usb sync --restart yes
+    [[ ! -s $usb_tmp/events ]] || fail "usb sync recreated a VM that is not installed" "$(cat "$usb_tmp/events")"
+
+    docker() {
+      if [[ $1 == inspect && ${2:-} == --format ]]; then
+        printf 'running\n'
+        return 0
+      fi
+      [[ $1 == inspect ]] && return 0
+      printf 'docker %s\n' "$*" >>"$usb_tmp/events"
+      return 1
+    }
+    windows_usb_hotplug_present() { printf 'present\n' >>"$usb_tmp/events"; }
+    : >"$usb_tmp/events"
+    cat >"$COMPOSE_FILE" <<'EOF'
+services:
+  windows:
+    environment:
+      PASSWORD: "not-the-real-secret"
+      ARGUMENTS: "-rtc base=localtime,clock=host,driftfix=slew -device usb-host,vendorid=0x091e,id=garmin_boot"
+    devices:
+      - /dev/kvm
+    volumes:
+      - /storage:/storage
+EOF
+    windows_usb_write_conf "04f9:2201|ehci|brother_pte310bt|Brother PT-E310BT"
+    notice=$(__priv_usb sync --restart no 2>&1)
+    [[ $notice == *"Full-speed devices attach after the Windows VM is restarted."* ]] ||
+      fail "adding EHCI to a running VM did not say a restart is required" "$notice"
+    grep -qx present "$usb_tmp/events" || fail "a running VM did not hotplug the device already plugged in"
+    if grep -q '^dc ' "$usb_tmp/events"; then
+      fail "usb sync restarted the VM without being asked"
+    fi
+    grep -qxF '      PASSWORD: "not-the-real-secret"' "$COMPOSE_FILE" || fail "usb sync rewrote the VM password"
+  )
+  pass "Windows VM USB config preserves Garmin, secrets, and full-speed devices"
 fi
 
 # Bind mounts need CAP_SYS_ADMIN in a private mount namespace. Keep the
@@ -127,7 +366,7 @@ grep -q 'PASSWORD: ".*\$\$.*"' "$COMPOSE" || fail "dollar not escaped"
 [[ $(unescape "$(read_compose_value PASSWORD "$COMPOSE")") == "$tricky" ]] || fail "password did not round-trip"
 pass "password with quote, backslash, and dollar round-trips"
 
-for action in write_compose up up_wait down status remove; do
+for action in write_compose up up_wait down status remove usb; do
   valid_priv_action "$action" || fail "known action rejected: $action"
 done
 for action in '/../evil/x' bogus 'up;rm' '' '__priv_up'; do

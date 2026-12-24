@@ -1,0 +1,335 @@
+#!/bin/bash
+
+# omarchy:group=windows
+# omarchy:name=usb-hotplug
+# omarchy:summary=Attach or detach one USB device on the Windows VM
+# omarchy:hidden=true
+
+# Hotplug USB devices into the Omarchy Windows VM (dockurr/windows).
+# Garmin 091e keeps the original add-BBB-DDD / remove-BBB-DDD path.
+# Configured devices use add-VVVV-PPPP-BBB-DDD from udev and
+# /etc/omarchy/windows-usb.conf for the QEMU id and EHCI vs xHCI bus.
+set -euo pipefail
+
+export PATH="/usr/bin:/usr/sbin:/bin:/sbin"
+
+CONTAINER="omarchy-windows"
+MONITOR_SOCK="/run/shm/monitor.sock"
+CONF="${OMARCHY_WINDOWS_USB_CONF:-/etc/omarchy/windows-usb.conf}"
+STATE_DIR="/run/omarchy-windows-usb"
+
+qmon() {
+  local cmd="$1"
+  docker exec -i "$CONTAINER" sh -c '
+    sock="$1"
+    cmd="$2"
+    [ -S "$sock" ] || exit 1
+    if command -v socat >/dev/null 2>&1; then
+      printf "%s\n" "$cmd" | socat -t 2 -T 3 - "UNIX-CONNECT:$sock"
+    elif command -v nc >/dev/null 2>&1; then
+      printf "%s\n" "$cmd" | nc -U -w 1 "$sock"
+    elif command -v python3 >/dev/null 2>&1; then
+      python3 -c "
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(1.5)
+s.connect(sys.argv[1])
+try: s.recv(4096)
+except Exception: pass
+s.sendall((sys.argv[2] + \"\n\").encode())
+time.sleep(0.8)
+try: sys.stdout.write(s.recv(4096).decode(errors=\"replace\"))
+except Exception: pass
+s.close()
+" "$sock" "$cmd"
+    else
+      echo "No socat, nc, or python3 inside $CONTAINER" >&2
+      exit 1
+    fi
+  ' _ "$MONITOR_SOCK" "$cmd"
+}
+
+container_running() {
+  [[ "$(docker inspect --format='{{.State.Status}}' "$CONTAINER" 2>/dev/null || true)" == "running" ]]
+}
+
+sysfs_for() {
+  local busnum=$((10#$1)) devnum=$((10#$2)) node
+  for node in /sys/bus/usb/devices/*; do
+    [[ -f "$node/busnum" && -f "$node/devnum" ]] || continue
+    if [[ $(<"$node/busnum") -eq $busnum && $(<"$node/devnum") -eq $devnum ]]; then
+      printf '%s\n' "$node"
+      return 0
+    fi
+  done
+  return 1
+}
+
+lookup_conf() {
+  local vid="${1,,}" pid="${2,,}" line id mode ident desc
+  [[ -f $CONF ]] || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*# ]] && continue
+    [[ -z ${line//[[:space:]]/} ]] && continue
+    IFS='|' read -r id mode ident desc <<<"$line"
+    [[ ${id,,} == "$vid:$pid" ]] || continue
+    printf '%s\n' "$mode" "$ident"
+    return 0
+  done <"$CONF"
+  return 1
+}
+
+unbind_usblp() {
+  local sysfs="$1" iface name driver
+  [[ -n ${UNBOUND_USB_IFS+x} ]] || UNBOUND_USB_IFS=()
+  for iface in "$sysfs":*; do
+    [[ -L $iface/driver ]] || continue
+    driver=$(basename "$(readlink -f "$iface/driver")")
+    [[ $driver == usblp ]] || continue
+    name=$(basename "$iface")
+    echo "Unbinding usblp from $name so the Windows VM can claim it"
+    if echo "$name" >"/sys/bus/usb/drivers/usblp/unbind"; then
+      UNBOUND_USB_IFS+=("$name")
+    fi
+  done
+}
+
+rebind_usblp() {
+  local name
+  for name in "${UNBOUND_USB_IFS[@]+"${UNBOUND_USB_IFS[@]}"}"; do
+    echo "$name" >"/sys/bus/usb/drivers/usblp/bind" || true
+  done
+}
+
+# usblp probes printer interfaces again as soon as they are unbound.
+# The caller backgrounds this and kills it after device_add returns.
+hold_usblp_off() {
+  local sysfs="$1" iface name
+  for _ in $(seq 1 100); do
+    for iface in "$sysfs":*; do
+      [[ -L $iface/driver ]] || continue
+      [[ $(basename "$(readlink -f "$iface/driver")") == usblp ]] || continue
+      name=$(basename "$iface")
+      echo "$name" >"/sys/bus/usb/drivers/usblp/unbind" 2>/dev/null || true
+    done
+    sleep 0.1
+  done
+}
+
+record_state() {
+  local vid="$1" pid="$2" ident="$3"
+  install -d -m 0755 "$STATE_DIR"
+  printf '%s\n' "$ident" >"$STATE_DIR/${vid}-${pid}"
+}
+
+# Drop usblp from every configured device that is plugged in. Safe to run
+# before the VM starts: QEMU's boot-time usb-host open then finds a free interface.
+prepare_usblp() {
+  local line id mode ident desc vid pid node
+  [[ -f $CONF ]] || return 0
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*# ]] && continue
+    [[ -z ${line//[[:space:]]/} ]] && continue
+    IFS='|' read -r id mode ident desc <<<"$line"
+    vid=${id%%:*}
+    pid=${id##*:}
+    vid=${vid,,}
+    pid=${pid,,}
+    [[ $vid == 091e ]] && continue
+    for node in /sys/bus/usb/devices/*; do
+      [[ -f $node/idVendor && -f $node/idProduct ]] || continue
+      if [[ $(<"$node/idVendor") == "$vid" && $(<"$node/idProduct") == "$pid" ]]; then
+        unbind_usblp "$node"
+      fi
+    done
+  done <"$CONF"
+}
+
+watch_vm() {
+  prepare_usblp
+  docker events --filter type=container --filter container="$CONTAINER" --filter event=start --format '{{.Time}}' |
+    while IFS= read -r _; do
+      # entry.sh still has work to do before exec qemu, so this releases
+      # usblp before the boot-time usb-host device opens the interface.
+      prepare_usblp
+    done
+}
+
+qemu_has_id() {
+  local ident="$1" info
+  info=$(qmon "info usb" 2>/dev/null || true)
+  if grep -qE "ID: ${ident}\\b" <<<"$info"; then
+    return 0
+  fi
+  info=$(qmon "info qtree" 2>/dev/null || true)
+  grep -qE "id \"${ident}\"" <<<"$info"
+}
+
+managed_add() {
+  local vid="$1" pid="$2" busnum="$3" devnum="$4"
+  local devpath="/dev/bus/usb/${busnum}/${devnum}"
+  local mode ident lookup sysfs usb_info add_cmd output bus_prefix holder_pid
+
+  if ! lookup=$(lookup_conf "$vid" "$pid"); then
+    echo "USB ${vid}:${pid} is not in $CONF" >&2
+    exit 0
+  fi
+  mode=$(sed -n '1p' <<<"$lookup")
+  ident=$(sed -n '2p' <<<"$lookup")
+  [[ $mode == ehci || $mode == xhci ]] || exit 0
+  [[ $ident =~ ^[A-Za-z][A-Za-z0-9_-]+$ ]] || exit 0
+
+  # Release usblp even when the VM is stopped, so a later cold boot can open
+  # the interface. The kernel may bind usblp again after a device_del, so this
+  # runs again just before device_add.
+  UNBOUND_USB_IFS=()
+  if sysfs=$(sysfs_for "$busnum" "$devnum"); then
+    unbind_usblp "$sysfs"
+  fi
+
+  container_running || exit 0
+  sleep 0.5
+  [[ -c $devpath ]] || exit 0
+  record_state "$vid" "$pid" "$ident"
+
+  if qemu_has_id "$ident"; then
+    echo "Replacing QEMU device ${ident} with $devpath"
+    qmon "device_del ${ident}" >/dev/null 2>&1 || true
+    sleep 0.5
+  fi
+  if sysfs=$(sysfs_for "$busnum" "$devnum"); then
+    unbind_usblp "$sysfs"
+  fi
+
+  # ICH9 UHCI companions do not create their own bus. Every EHCI-mode device,
+  # including full-speed printers, is attached to ehci.0.
+  bus_prefix=""
+  if [[ $mode == ehci ]]; then
+    bus_prefix="bus=ehci.0,"
+  fi
+  add_cmd="device_add usb-host,${bus_prefix}hostdevice=${devpath},id=${ident}"
+  echo "Attaching $devpath ($ident, $mode) to $CONTAINER..."
+  # usblp reclaims a printer within a few hundred milliseconds of an unbind.
+  # Hold it off while QEMU opens the node.
+  holder_pid=""
+  if [[ -n ${sysfs:-} ]]; then
+    hold_usblp_off "$sysfs" &
+    holder_pid=$!
+  fi
+  output=$(qmon "$add_cmd" 2>&1) || true
+  if grep -qi "Duplicate ID" <<<"$output"; then
+    qmon "device_del ${ident}" >/dev/null 2>&1 || true
+    sleep 0.5
+    if sysfs=$(sysfs_for "$busnum" "$devnum"); then
+      unbind_usblp "$sysfs"
+    fi
+    output=$(qmon "$add_cmd" 2>&1) || true
+  fi
+  if [[ -n $holder_pid ]]; then
+    kill "$holder_pid" >/dev/null 2>&1 || true
+    wait "$holder_pid" 2>/dev/null || true
+  fi
+  printf '%s\n' "$output"
+  if grep -qiE "not found|could not add|Duplicate ID|Failed to" <<<"$output"; then
+    rebind_usblp
+    if [[ $mode == ehci ]]; then
+      echo "EHCI hotplug failed. Full-speed devices need the ICH9 EHCI companion controller. Restart the Windows VM if it is not loaded." >&2
+    fi
+    exit 1
+  fi
+}
+
+managed_remove() {
+  local vid="${1,,}" pid="${2,,}" ident="" lookup
+  if lookup=$(lookup_conf "$vid" "$pid"); then
+    ident=$(sed -n '2p' <<<"$lookup")
+  elif [[ -f $STATE_DIR/${vid}-${pid} ]]; then
+    ident=$(head -n 1 "$STATE_DIR/${vid}-${pid}")
+  fi
+  [[ $ident =~ ^[A-Za-z][A-Za-z0-9_-]+$ ]] || exit 0
+  container_running || exit 0
+  echo "Detaching ${ident} from $CONTAINER..."
+  qmon "device_del ${ident}" >/dev/null 2>&1 || true
+  rm -f "$STATE_DIR/${vid}-${pid}"
+}
+
+arg="${1:-}"
+
+if [[ $arg =~ ^add-([0-9a-fA-F]{4})-([0-9a-fA-F]{4})-([0-9]{3})-([0-9]{3})$ ]]; then
+  managed_add "${BASH_REMATCH[1],,}" "${BASH_REMATCH[2],,}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}"
+  exit 0
+fi
+
+if [[ $arg =~ ^remove-([0-9a-fA-F]{4})-([0-9a-fA-F]{4})-([0-9]{3})-([0-9]{3})$ ]]; then
+  managed_remove "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  exit 0
+fi
+
+# Garmin 091e. udev calls this shape only for vendor 091e. Leave the sequence
+# identical to the previous hotplug script.
+if [[ $arg =~ ^(add|remove)-([0-9]{3})-([0-9]{3})$ ]]; then
+  action="${BASH_REMATCH[1]}"
+  busnum="${BASH_REMATCH[2]}"
+  devnum="${BASH_REMATCH[3]}"
+  devpath="/dev/bus/usb/${busnum}/${devnum}"
+  devid="garmin_${busnum}_${devnum}"
+
+  container_running || exit 0
+
+  if [[ $action == add ]]; then
+    sleep 0.5
+    [[ -c $devpath ]] || exit 0
+
+    usb_info=$(qmon "info usb" 2>/dev/null || true)
+    if grep -qiE "Device [0-9]+\.[1-9][0-9]*,.*ID: (${devid}|garmin_boot)\b" <<<"$usb_info"; then
+      echo "Garmin USB device already attached to $CONTAINER"
+      exit 0
+    fi
+
+    qmon "device_del garmin_boot" >/dev/null 2>&1 || true
+    qmon "device_del ${devid}" >/dev/null 2>&1 || true
+    echo "Attaching $devpath ($devid) to $CONTAINER..."
+    qmon "device_add usb-host,hostdevice=${devpath},id=${devid}" || true
+  else
+    echo "Detaching $devid from $CONTAINER..."
+    qmon "device_del ${devid}" >/dev/null 2>&1 || true
+    qmon "device_del garmin_boot" >/dev/null 2>&1 || true
+  fi
+  exit 0
+fi
+
+case "$arg" in
+  prepare)
+    prepare_usblp
+    ;;
+  watch)
+    watch_vm
+    ;;
+  list)
+    container_running || { echo "Windows VM ($CONTAINER) is not running." >&2; exit 1; }
+    qmon "info usb"
+    ;;
+  attach)
+    devpath="${2:-}"
+    [[ $devpath =~ ^/dev/bus/usb/([0-9]{3})/([0-9]{3})$ ]] || {
+      echo "Usage: $0 attach /dev/bus/usb/BBB/DDD" >&2
+      exit 2
+    }
+    container_running || { echo "Windows VM ($CONTAINER) is not running." >&2; exit 1; }
+    devid="usb_${BASH_REMATCH[1]}_${BASH_REMATCH[2]}"
+    qmon "device_add usb-host,hostdevice=${devpath},id=${devid}"
+    ;;
+  detach)
+    devid="${2:-}"
+    [[ $devid =~ ^[A-Za-z0-9_-]+$ ]] || {
+      echo "Usage: $0 detach <qemu-usb-id>" >&2
+      exit 2
+    }
+    container_running || { echo "Windows VM ($CONTAINER) is not running." >&2; exit 1; }
+    qmon "device_del ${devid}"
+    ;;
+  *)
+    echo "Usage: $0 {list | attach /dev/bus/usb/BBB/DDD | detach <id>}" >&2
+    exit 2
+    ;;
+esac
