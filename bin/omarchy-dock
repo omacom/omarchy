@@ -69,7 +69,7 @@ restore_minimized() {
     | select(.workspace.name == "special:minimized")
     | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")) // "")"')
   if jq -e 'any(.[]; (.specialWorkspace.name // "") == "special:minimized")' <<<"$(hyprctl monitors -j 2>/dev/null || echo '[]')" >/dev/null 2>&1; then
-    hyprctl dispatch "hl.dsp.workspace.toggle_special({ name = \"minimized\" })" >/dev/null
+    hyprctl dispatch "hl.dsp.workspace.toggle_special(\"minimized\")" >/dev/null
   fi
 }
 

@@ -21,7 +21,7 @@ if [[ -n $ADDRESS && $WORKSPACE_NAME == "special:minimized" ]]; then
     hyprctl dispatch "hl.dsp.focus({ workspace = \"$ORIGIN\" })" >/dev/null
   fi
   if jq -e 'any(.[]; (.specialWorkspace.name // "") == "special:minimized")' <<<"$(hyprctl monitors -j 2>/dev/null || echo '[]')" >/dev/null 2>&1; then
-    hyprctl dispatch "hl.dsp.workspace.toggle_special({ name = \"minimized\" })" >/dev/null
+    hyprctl dispatch "hl.dsp.workspace.toggle_special(\"minimized\")" >/dev/null
   fi
   exit 0
 fi
@@ -35,7 +35,7 @@ close_minimized_special() {
   local monitors
   monitors=$(hyprctl monitors -j 2>/dev/null) || return 0
   if jq -e 'any(.[]; (.specialWorkspace.name // "") == "special:minimized")' <<<"$monitors" >/dev/null 2>&1; then
-    hyprctl dispatch "hl.dsp.workspace.toggle_special({ name = \"minimized\" })" >/dev/null
+    hyprctl dispatch "hl.dsp.workspace.toggle_special(\"minimized\")" >/dev/null
   fi
 }
 
