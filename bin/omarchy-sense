@@ -395,6 +395,9 @@ guardian_guard() {
     mkdir -p "$SENSE_DIR"
     # setDnd acknowledges before the shell's debounced write. Wait only for
     # this transition, rather than mistake that write for a manual change.
+    # Record the previous setting before this wait: a disable can stop the
+    # watcher inside it, and its restore needs the marker.
+    printf '%s\t%s\t\n' "$(now_epoch)" "$current_dnd" >"$GUARDIAN_FILE"
     saved_quiet=""
     for (( attempt=0; attempt<100; attempt++ )); do
       saved_quiet=$(quiet_mtime)
