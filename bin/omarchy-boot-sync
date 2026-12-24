@@ -979,6 +979,7 @@ cmd_sync() {
 
   if [[ $(effective_secure_boot) == "enabled" ]]; then
     render_secure_boot_entries "$ns" "$preferred" "$restoring"
+    sync_boot_filesystems
     return 0
   fi
 

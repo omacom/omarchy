@@ -270,10 +270,10 @@ grep -qx 'CMDLINE=root=UUID=1 rootflags=subvol=@ rw' "$test_tmp/store/current/li
 sync_boot env OP_LOG="$test_tmp/op.log"
 grep -q '^cp --reflink=auto .*/initramfs\.img$' "$test_tmp/op.log" ||
   fail "import copies initramfs with --reflink=auto" "$(cat "$test_tmp/op.log")"
-! grep -q '^sync -f ' "$test_tmp/op.log" ||
+! grep '^sync -f ' "$test_tmp/op.log" | grep -qvxF "sync -f $test_tmp/esp" ||
   fail "neither import nor sync calls whole-filesystem sync -f" "$(cat "$test_tmp/op.log")"
 rm -f "$test_tmp/bin/cp" "$test_tmp/bin/sync"
-pass "import uses --reflink=auto and boot-sync avoids whole-filesystem sync -f"
+pass "import uses --reflink=auto and boot-sync only flushes the boot partition"
 
 # --- Secure Boot Type 1 publishing ---
 cat >"$test_tmp/bin/sbverify" <<'SH'
