@@ -1208,11 +1208,32 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     return {"pressed": _after(target, node, node_role, before), "via": "focus",
             "_acted_on": target.window}
 
+  if node_role == "page tab" and _select_tab(node, lambda: mark("Pressing"), ready):
+    _settle(target)
+    return {"pressed": _after(target, node, node_role, before), "via": "selection", "_acted_on": target.window}
+
   _acting()
   _pointer_click(target, before, "is selected by a click" if item else "has no press action", ready)
   _settle(target)
   return {"pressed": _after(target, node, node_role, before), "via": "pointer",
           "_acted_on": target.window}
+
+
+def _select_tab(node, mark, ready=None) -> bool:
+  """Turn to a tab through its tab list, which does what a click on it does without needing the pointer to land."""
+  at = atspi()
+  tabs = _safe(node.get_parent)
+  index = _safe(node.get_index_in_parent, -1)
+  if tabs is None or index is None or index < 0 or "Selection" not in _interfaces(tabs):
+    return False
+  mark()
+  if ready is not None:
+    ready()
+  _acting()
+  if not _safe(lambda: at.Selection.select_child(tabs, index), False):
+    return False
+  states = _safe(_fresh(node).get_state_set)
+  return states is not None and states.contains(at.StateType.SELECTED)
 
 
 def _focused(node) -> bool:
