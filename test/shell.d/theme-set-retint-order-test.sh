@@ -223,6 +223,12 @@ wait_for_detached_work
 grep -qx 'browser-for beta' "$log" || fail "a switch made from a theme-set hook runs its retints" "$(cat "$log")"
 pass "a theme-set hook can switch the theme without deadlocking the retints"
 
+# Update-only flags must not leak into theme-set hooks and block a hook switch.
+OMARCHY_THEME_SKIP_BACKGROUND=1 OMARCHY_THEME_WAIT=1 set_theme alpha
+TEST_HOOK_SWITCH=beta OMARCHY_THEME_SKIP_BACKGROUND=1 OMARCHY_THEME_WAIT=1 OMARCHY_THEME_KEEP_BACKGROUND=1 OMARCHY_THEME_ONLY_IF_CURRENT=1 set_theme alpha
+[[ $(<"$state/theme.name") == "beta" ]] || fail "update-only flags do not block a theme-set hook from switching themes"
+pass "update-only flags do not leak into theme-set hooks"
+
 # Alpha's hook is still running when beta's batch starts the log over; its
 # late output must not write over what beta's batch reported.
 rm -f "$test_tmp/held" "$test_tmp/slow-hook-started" "$test_tmp/later-batch-done"

@@ -357,6 +357,51 @@ pulled=$(<"$git_calls")
   fail "omarchy-theme-update pulls each clone by its whole path" "got: $pulled"
 pass "omarchy-theme-update pulls each clone by its whole path"
 
+# When the active extra theme receives new commits, omarchy-theme-update
+# reapplies it while keeping its background and skipping failed/conflicting pulls.
+update_home="$test_tmp/update-home"
+update_remote="$test_tmp/update-remote.git"
+update_work="$test_tmp/update-work"
+update_theme="$update_home/.config/omarchy/themes/alpha"
+update_bin="$test_tmp/update-bin"
+update_log="$test_tmp/update-set-log"
+mkdir -p "$update_home/.config/omarchy/themes" "$update_home/.local/state/omarchy/current" "$update_bin"
+printf 'alpha\n' >"$update_home/.local/state/omarchy/current/theme.name"
+
+cat >"$update_bin/omarchy-theme-set" <<'STUB'
+#!/bin/bash
+printf '%s keep=%s only=%s\n' "$1" "${OMARCHY_THEME_KEEP_BACKGROUND:-}" "${OMARCHY_THEME_ONLY_IF_CURRENT:-}" >>"$UPDATE_LOG"
+STUB
+chmod +x "$update_bin/omarchy-theme-set"
+
+git init --bare -q "$update_remote"
+git clone -q "$update_remote" "$update_work" 2>/dev/null
+git -C "$update_work" config user.name "Test"
+git -C "$update_work" config user.email "test@example.com"
+printf 'v1\n' >"$update_work/colors.toml"
+git -C "$update_work" add colors.toml && git -C "$update_work" commit -q -m "v1" && git -C "$update_work" push -q origin HEAD:main
+git -C "$update_remote" symbolic-ref HEAD refs/heads/main
+git clone -q "$update_remote" "$update_theme"
+
+: >"$update_log"
+HOME="$update_home" UPDATE_LOG="$update_log" PATH="$update_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-update" >/dev/null 2>&1
+[[ ! -s $update_log ]] || fail "no-op omarchy-theme-update should not reapply"
+
+printf 'v2\n' >"$update_work/colors.toml"
+git -C "$update_work" add colors.toml && git -C "$update_work" commit -q -m "v2" && git -C "$update_work" push -q origin HEAD:main
+HOME="$update_home" UPDATE_LOG="$update_log" PATH="$update_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-update" >/dev/null 2>&1
+[[ $(<"$update_log") == "alpha keep=1 only=1" ]] || fail "active theme update should reapply with keep/only flags" "got: $(<"$update_log")"
+
+: >"$update_log"
+git -C "$update_theme" config user.name "Test" && git -C "$update_theme" config user.email "test@example.com" && git -C "$update_theme" config pull.rebase true
+printf 'local\n' >"$update_theme/colors.toml" && git -C "$update_theme" add colors.toml && git -C "$update_theme" commit -q -m "local"
+printf 'upstream\n' >"$update_work/colors.toml" && git -C "$update_work" add colors.toml && git -C "$update_work" commit -q -m "upstream" && git -C "$update_work" push -q origin HEAD:main
+conflict_rc=0
+HOME="$update_home" UPDATE_LOG="$update_log" PATH="$update_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-update" >/dev/null 2>&1 || conflict_rc=$?
+((conflict_rc != 0)) || fail "conflicting pull should exit non-zero"
+[[ ! -s $update_log ]] || fail "conflicting pull should not reapply active theme"
+pass "omarchy-theme-update reapplies updated active theme and skips failed/conflicting pulls"
+
 # The package set is cached across batches, keyed on the local database
 # directory. Each case gets its own runtime dir and database, and a pacman
 # that logs every query, so what is checked is when the set gets rebuilt and
