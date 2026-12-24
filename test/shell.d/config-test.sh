@@ -299,6 +299,21 @@ HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar transparent toggle
 jq -e '.bar.background == "opaque"' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
 pass "shell config toggles bar transparency"
 
+# Unlocking drops the key, so an unlocked shell.json reads as before.
+bar_lock() { HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar lock "$@"; }
+[[ $(bar_lock) == "off" ]] || fail "a bar starts unlocked"
+bar_lock toggle
+jq -e '.bar.locked == true and .bar.position == "bottom"' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null ||
+  fail "toggling an unlocked bar locks it"
+[[ $(bar_lock) == "on" ]] || fail "a locked bar is reported"
+bar_lock off
+jq -e '.bar | has("locked") | not' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null ||
+  fail "unlocking the bar drops the key"
+if bar_lock sometimes 2>/dev/null; then
+  fail "an unknown lock value is refused"
+fi
+pass "shell config locks and unlocks the bar"
+
 # The bar background is opaque, glassy or none. A glassy bar needs Hyprland's
 # blur, so the bar-glassy toggle follows it.
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s/hyprctl.log"\n' "$TMPDIR" >"$ipc_mock_bin/hyprctl"
