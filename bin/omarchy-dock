@@ -5,6 +5,8 @@
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
+# omarchy:subcommand=instances [on|off|toggle] — Show one workspace-labeled icon per window, or print the setting
+# omarchy:subcommand=reset — Restore dock defaults, preserving pins
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
@@ -32,6 +34,8 @@ Usage: omarchy dock <command> [args...]
                                        clear, and auto is clear until the
                                        workspace has a window; prints the
                                        setting when given none
+  instances [on|off|toggle]            Show one workspace-labeled icon per window
+  reset                                Restore dock defaults, preserving pins
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
@@ -60,12 +64,21 @@ cmd_position() {
 # Minimized windows wait for the dock to bring them back, so with it turned off
 # they return to the workspaces they left.
 restore_minimized() {
-  local address workspace
-  while read -r address workspace; do
+  local address workspace restore_tag target_tag
+  while IFS=$'\t' read -r address workspace restore_tag target_tag; do
+    [[ -z $target_tag ]] || hyprctl dispatch "hl.dsp.window.tag({ window = \"address:$address\", tag = \"-$target_tag\" })" >/dev/null
+    [[ -z $restore_tag ]] || hyprctl dispatch "hl.dsp.window.tag({ window = \"address:$address\", tag = \"-$restore_tag\" })" >/dev/null
     hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
   done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
-    | select(.workspace.name == "special:minimized")
-    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")))"')
+    | select(.workspace.name == "special:minimized" or (.workspace.name | test("^special:minimized-output-[0-9]+$")))
+    | ((.tags // []) | map(sub("\\*$"; ""))) as $tags
+    | (first($tags[] | select(test("^omarchy-dock-restore-to-[0-9]+$"))) // "") as $target_tag
+    | (first($tags[] | select(. == "omarchy-dock-restore")) // "") as $restore_tag
+    | (if $target_tag != "" then ($target_tag | sub("^omarchy-dock-restore-to-"; ""))
+       else (first($tags[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; ""))
+             // (if (.workspace.name | test("^special:minimized-output-[0-9]+$")) then "1" else "" end)) end) as $workspace
+    | select($workspace != "")
+    | "\(.address)\t\($workspace)\t\($restore_tag)\t\($target_tag)"')
 }
 
 # A shell.json from before this setting said autohide, which hid the dock
@@ -84,6 +97,28 @@ cmd_visibility() {
   sync_glass
 }
 
+cmd_flag() {
+  local key="$1"
+  shift
+  local value
+  if (( $# == 0 )); then
+    jq -r --arg key "$key" 'if .dock[$key] == true then "on" else "off" end' "$(source_file)"
+    return
+  fi
+  (( $# == 1 )) || fail "$key takes a single value"
+  value="$1"
+  if [[ $value == "toggle" ]]; then
+    if [[ $(cmd_flag "$key") == "on" ]]; then value=off; else value=on; fi
+  fi
+  [[ $value == "on" || $value == "off" ]] || fail "$key must be on, off, or toggle"
+  commit "$NORMALIZE | .dock[\$key] = (\$value == \"on\")" --arg key "$key" --arg value "$value"
+}
+
+cmd_reset() {
+  (( $# == 0 )) || fail "reset takes no arguments"
+  commit "$NORMALIZE | .dock |= del(.position, .autohide, .visibility, .tiling, .background, .backdrop, .instances)"
+  sync_glass
+}
 cmd_pinned() {
   if (( $# == 0 )); then
     jq -r --slurpfile defaults "$DEFAULTS_FILE" "$PINNED | .[]" "$(source_file)"
@@ -173,6 +208,8 @@ case "$command" in
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
   sync-glass) sync_glass || fail "could not change the blur behind the dock" ;;
+  instances) cmd_flag instances "$@" ;;
+  reset) cmd_reset "$@" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;
