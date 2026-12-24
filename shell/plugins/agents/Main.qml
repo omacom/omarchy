@@ -12,6 +12,7 @@ Item {
   visible: false
 
   property var settings: ({})
+  property bool panelOpened: false
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string usageDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/usage"
@@ -156,6 +157,7 @@ Item {
   Process {
     id: updateProcess
     running: false
+    environment: ({ OMARCHY_AGENT_PANEL_OPEN: root.panelOpened ? "1" : "0" })
     onExited: root.finishUpdate()
 
     stderr: StdioCollector {

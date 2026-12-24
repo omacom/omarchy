@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # The Devin collector reads quota from the CLI's user_status cache and falls
-# back to a one-shot `devin --process-model=in-process ls` refresh when signed
-# in and the cache is missing or stale.
+# back to a one-shot `devin --process-model=in-process ls` refresh on explicit
+# or panel-open refreshes when signed in and the cache is missing or stale.
 
 set -euo pipefail
 
@@ -65,8 +65,12 @@ def write_status_cache(cache_dir, fetched_at_secs, daily_remaining=80, weekly_re
   )
 
 
-def machine(signed_in=True, cache_age=None, daily_remaining=80, weekly_remaining=60, use_cache_dir_env=False):
+def machine(signed_in=True, cache_age=None, daily_remaining=80, weekly_remaining=60, use_cache_dir_env=False, panel_open=None):
   sandbox()
+  if panel_open is None:
+    os.environ.pop("OMARCHY_AGENT_PANEL_OPEN", None)
+  else:
+    os.environ["OMARCHY_AGENT_PANEL_OPEN"] = "1" if panel_open else "0"
   bin_dir = home() / "bin"
   bin_dir.mkdir(parents=True, exist_ok=True)
   os.environ["PATH"] = f"{bin_dir}:{TOOLS_DIR}"
@@ -124,7 +128,7 @@ def limit_summary(record):
 
 
 # A fresh cache is used directly without spawning the Devin CLI.
-machine(signed_in=True, cache_age=60, daily_remaining=80, weekly_remaining=60)
+machine(signed_in=True, cache_age=60, daily_remaining=80, weekly_remaining=60, panel_open=True)
 log = plant_devin(mode="write", exit_code=0, daily_remaining=10, weekly_remaining=10)
 record = collect("devin", "--force")
 expect(
@@ -134,47 +138,108 @@ expect(
   record,
 )
 
-# A stale cache with credentials.toml triggers a single CLI refresh and re-reads
-# the newly written cache.
-machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60)
-log = plant_devin(mode="write", exit_code=0, daily_remaining=55, weekly_remaining=35)
-record = collect("devin", "--force")
+# Bare background normal ticks (no flags) never invoke devin, whether the cache
+# is stale or missing.
+machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60, panel_open=True)
+log = plant_devin(mode="write", exit_code=0, daily_remaining=10, weekly_remaining=10)
+record = collect("devin")
 expect(
-  "stale cache invokes devin once and reports refreshed non-stale quota",
+  "bare background run with stale cache does not invoke devin",
+  (read_calls(log), record["limitsStale"], limit_summary(record)),
+  ([], True, [("Daily", 0.2), ("Weekly", 0.4)]),
+  record,
+)
+
+machine(signed_in=True, cache_age=None, panel_open=True)
+log = plant_devin(mode="write", exit_code=0, daily_remaining=10, weekly_remaining=10)
+record = collect("devin")
+expect(
+  "bare background run with missing cache does not invoke devin",
+  (read_calls(log), record["usageStatusText"], record["limits"]),
+  ([], "Devin limits unavailable", []),
+  record,
+)
+
+# Background --limits-only runs while the panel is closed
+# (OMARCHY_AGENT_PANEL_OPEN=0) never invoke devin.
+machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60, panel_open=False)
+log = plant_devin(mode="write", exit_code=0, daily_remaining=10, weekly_remaining=10)
+record = collect("devin", "--limits-only")
+expect(
+  "panel-closed --limits-only with stale cache does not invoke devin",
+  (read_calls(log), record["limitsStale"], limit_summary(record)),
+  ([], True, [("Daily", 0.2), ("Weekly", 0.4)]),
+  record,
+)
+
+machine(signed_in=True, cache_age=None, panel_open=False)
+log = plant_devin(mode="write", exit_code=0, daily_remaining=10, weekly_remaining=10)
+record = collect("devin", "--limits-only")
+expect(
+  "panel-closed --limits-only with missing cache does not invoke devin",
+  (read_calls(log), record["usageStatusText"], record["limits"]),
+  ([], "Devin limits unavailable", []),
+  record,
+)
+
+# Opening the panel (--limits-only with OMARCHY_AGENT_PANEL_OPEN=1) triggers a
+# single CLI refresh and re-reads the newly written cache.
+machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60, panel_open=True)
+log = plant_devin(mode="write", exit_code=0, daily_remaining=55, weekly_remaining=35)
+record = collect("devin", "--limits-only")
+expect(
+  "panel-open --limits-only with stale cache invokes devin once and refreshes quota",
   (read_calls(log), record["limitsStale"], limit_summary(record)),
   ([{"argv": ["--process-model=in-process", "ls"], "stdin_eof": True}], False, [("Daily", 0.45), ("Weekly", 0.65)]),
   record,
 )
 
-# A missing cache with credentials.toml triggers a single CLI refresh and
-# populates fresh quota.
-machine(signed_in=True, cache_age=None)
+# Direct --limits-only (OMARCHY_AGENT_PANEL_OPEN unset) with a missing cache
+# triggers a single CLI refresh and populates fresh quota.
+machine(signed_in=True, cache_age=None, panel_open=None)
 log = plant_devin(mode="write", exit_code=0, daily_remaining=70, weekly_remaining=50)
-record = collect("devin", "--force")
+record = collect("devin", "--limits-only")
 expect(
-  "missing cache with credentials.toml invokes devin once and outputs fresh quota",
+  "missing cache with --limits-only and unset panel env invokes devin once and outputs fresh quota",
   (read_calls(log), record["ready"], record["limitsStale"], record["usageStatusText"], limit_summary(record)),
   ([{"argv": ["--process-model=in-process", "ls"], "stdin_eof": True}], True, False, "", [("Daily", 0.3), ("Weekly", 0.5)]),
   record,
 )
 
-# When devin exits non-zero without updating the cache, the old stale cache is
-# preserved without crashing.
-machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60)
+# A failed --limits-only refresh records a cooldown so subsequent --limits-only
+# runs do not retry immediately, while --force bypasses the cooldown.
+machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60, panel_open=True)
 log = plant_devin(mode="fail", exit_code=1)
-record = collect("devin", "--force")
+first = collect("devin", "--limits-only")
 expect(
-  "failing devin keeps the old stale cache without crashing",
-  (len(read_calls(log)), record["limitsStale"], limit_summary(record)),
+  "failed --limits-only refresh keeps the old stale cache without crashing",
+  (len(read_calls(log)), first["limitsStale"], limit_summary(first)),
   (1, True, [("Daily", 0.2), ("Weekly", 0.4)]),
-  record,
+  first,
+)
+
+second = collect("devin", "--limits-only")
+expect(
+  "cooldown suppresses immediate --limits-only retry after a failed refresh",
+  (len(read_calls(log)), second["limitsStale"], limit_summary(second)),
+  (1, True, [("Daily", 0.2), ("Weekly", 0.4)]),
+  second,
+)
+
+plant_devin(mode="write", exit_code=0, daily_remaining=40, weekly_remaining=20)
+forced = collect("devin", "--force")
+expect(
+  "--force bypasses refresh cooldown and picks up fresh quota",
+  (len(read_calls(log)), forced["limitsStale"], limit_summary(forced)),
+  (2, False, [("Daily", 0.6), ("Weekly", 0.8)]),
+  forced,
 )
 
 # When devin ls refreshes user_status on startup and then exits non-zero (e.g.
 # "No session selected." with closed stdin), the updated cache is still picked up.
-machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60)
+machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60, panel_open=True)
 log = plant_devin(mode="write_and_fail", exit_code=1, daily_remaining=25, weekly_remaining=10)
-record = collect("devin", "--force")
+record = collect("devin", "--limits-only")
 expect(
   "devin exiting non-zero after writing a fresh cache still updates quota",
   (len(read_calls(log)), record["limitsStale"], limit_summary(record)),
@@ -183,7 +248,7 @@ expect(
 )
 
 # A timed-out devin refresh is non-fatal and keeps the old stale cache.
-machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60)
+machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60, panel_open=True)
 plant_devin(mode="fail", exit_code=0)
 real_run = subprocess.run
 
@@ -203,8 +268,8 @@ expect(
   record,
 )
 
-# An explicit DEVIN_CACHE_DIR skips invoking devin even when the cache is stale.
-machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60, use_cache_dir_env=True)
+# An explicit DEVIN_CACHE_DIR skips invoking devin even when forced.
+machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60, use_cache_dir_env=True, panel_open=True)
 log = plant_devin(mode="write", exit_code=0, daily_remaining=10, weekly_remaining=10)
 record = collect("devin", "--force")
 expect(
@@ -215,7 +280,7 @@ expect(
 )
 
 # Without credentials.toml, devin is never invoked (stale cache or missing cache).
-machine(signed_in=False, cache_age=1800, daily_remaining=80, weekly_remaining=60)
+machine(signed_in=False, cache_age=1800, daily_remaining=80, weekly_remaining=60, panel_open=True)
 log = plant_devin(mode="write", exit_code=0, daily_remaining=10, weekly_remaining=10)
 record = collect("devin", "--force")
 expect(
@@ -225,7 +290,7 @@ expect(
   record,
 )
 
-machine(signed_in=False, cache_age=None)
+machine(signed_in=False, cache_age=None, panel_open=True)
 log = plant_devin(mode="write", exit_code=0, daily_remaining=10, weekly_remaining=10)
 record = collect("devin", "--force")
 expect(
@@ -236,7 +301,7 @@ expect(
 )
 
 # Missing devin binary on PATH is non-fatal and keeps the old stale cache.
-machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60)
+machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60, panel_open=True)
 record = collect("devin", "--force")
 expect(
   "missing devin binary keeps the old stale cache cleanly",
