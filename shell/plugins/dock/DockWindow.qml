@@ -161,7 +161,7 @@ PanelWindow {
     if (!window.dock) return
     window.dock.moveScreen = window.screen
     window.dock.moveLength = window.vertical ? body.height : body.width
-    window.dock.moveThickness = window.slotSize
+    window.dock.moveThickness = window.vertical ? body.width : body.height
     window.dock.moveEdge = DockModel.nearestEdge(point.x, point.y, window.screen.width, window.screen.height, window.barEdge)
   }
 
@@ -216,7 +216,8 @@ PanelWindow {
   // The slot a point along the dock falls before, counting from the first app,
   // which comes after the apps button.
   function slotIndexAt(point) {
-    var along = window.vertical ? point.y : point.x
+    var at = body.mapToItem(slots, point.x, point.y)
+    var along = window.vertical ? at.y : at.x
     var first = window.slotSize
     var count = window.dock ? window.dock.itemModel.count : 0
     return Math.max(0, Math.min(count, Math.round((along - first) / window.slotSize)))
@@ -344,8 +345,8 @@ PanelWindow {
     right: window.position !== "left"
   }
 
-  implicitWidth: window.vertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
-  implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + window.popupRoom
+  implicitWidth: window.vertical ? window.gap + window.slotSize + Style.space(24) + window.popupRoom + window.submenuRoom : 0
+  implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + Style.space(24) + window.popupRoom
 
   mask: Region {
     item: window.contentShown ? body : null
@@ -458,14 +459,20 @@ PanelWindow {
     LayoutMirroring.enabled: false
     LayoutMirroring.childrenInherit: true
 
-    width: slots.implicitWidth
-    height: slots.implicitHeight
+    readonly property real targetPadding: window.dock && window.dock.shelf ? Style.space(12) : 0
+    property real panelPadding: targetPadding
+    Behavior on panelPadding {
+      enabled: window.shown
+      NumberAnimation { duration: Style.duration(240); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+    }
+    width: slots.implicitWidth + panelPadding * 2
+    height: slots.implicitHeight + panelPadding * 2
     // How far the dock is tucked past its edge. Auto-hide slides it, but only
     // on the workspace it was already out on: a dock that was not shown, or
     // one arriving with a switch of workspace, is where it belongs at once.
     // Switching happens all day, and a dock sliding off as the windows come
     // in says nothing about where either went.
-    readonly property real tuckTarget: window.tucked ? window.slotSize + window.gap : 0
+    readonly property real tuckTarget: window.tucked ? window.slotSize + targetPadding * 2 + window.gap : 0
     property real tuck: 0
     // The workspace the dock has been placed on. It follows a switch only
     // once everything the switch changes has settled, so whatever comes of
@@ -527,6 +534,24 @@ PanelWindow {
     y: window.position === "top" ? -tuck
       : window.position === "bottom" ? window.height - height + tuck
       : Math.round((window.height - height) / 2)
+
+    Rectangle {
+      x: window.leftInset
+      y: window.topInset
+      width: parent.width - (window.vertical ? window.gap : 0)
+      height: parent.height - (window.vertical ? 0 : window.gap)
+      opacity: (window.dock && window.dock.shelf) ? 1 : 0
+      visible: opacity > 0
+      Behavior on opacity {
+        enabled: window.shown
+        NumberAnimation { duration: Style.duration(240); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+      }
+      radius: Style.cornerRadius
+      // Theme shelf, fixed at 15% transparency (85% opacity).
+      color: Qt.rgba(Commons.Color.background.r, Commons.Color.background.g, Commons.Color.background.b, 0.85)
+      border.width: Math.max(1, Style.space(1))
+      border.color: Qt.rgba(Commons.Color.foreground.r, Commons.Color.foreground.g, Commons.Color.foreground.b, 0.18)
+    }
 
     HoverHandler {
       id: bodyHover

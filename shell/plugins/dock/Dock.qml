@@ -38,6 +38,8 @@ Item {
   property real moveLength: 0
   property real moveThickness: 0
 
+  readonly property bool shelf: dockConfig.shelf === true
+
   // The dock's order for the session, as desktop ids, set when the user moves
   // an app: a drag moves it, and keeping it in the dock puts it at the end. An
   // app the order does not know yet goes at the end. Pins are saved in this

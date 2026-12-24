@@ -5,6 +5,8 @@
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
+# omarchy:subcommand=shelf [on|off|toggle] — Show a theme-colored background behind dock icons, or print the setting
+# omarchy:subcommand=reset — Restore dock defaults, preserving pins
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
@@ -32,6 +34,8 @@ Usage: omarchy dock <command> [args...]
                                        clear, and auto is clear until the
                                        workspace has a window; prints the
                                        setting when given none
+  shelf [on|off|toggle]                Theme-colored background behind icons
+  reset                                Restore dock defaults, preserving pins
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
@@ -84,6 +88,28 @@ cmd_visibility() {
   sync_glass
 }
 
+cmd_flag() {
+  local key="$1"
+  shift
+  local value
+  if (( $# == 0 )); then
+    jq -r --arg key "$key" 'if .dock[$key] == true then "on" else "off" end' "$(source_file)"
+    return
+  fi
+  (( $# == 1 )) || fail "$key takes a single value"
+  value="$1"
+  if [[ $value == "toggle" ]]; then
+    if [[ $(cmd_flag "$key") == "on" ]]; then value=off; else value=on; fi
+  fi
+  [[ $value == "on" || $value == "off" ]] || fail "$key must be on, off, or toggle"
+  commit "$NORMALIZE | .dock[\$key] = (\$value == \"on\")" --arg key "$key" --arg value "$value"
+}
+
+cmd_reset() {
+  (( $# == 0 )) || fail "reset takes no arguments"
+  commit "$NORMALIZE | .dock |= del(.position, .autohide, .visibility, .tiling, .background, .backdrop, .shelf)"
+  sync_glass
+}
 cmd_pinned() {
   if (( $# == 0 )); then
     jq -r --slurpfile defaults "$DEFAULTS_FILE" "$PINNED | .[]" "$(source_file)"
@@ -173,6 +199,8 @@ case "$command" in
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
   sync-glass) sync_glass || fail "could not change the blur behind the dock" ;;
+  shelf) cmd_flag shelf "$@" ;;
+  reset) cmd_reset "$@" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;
