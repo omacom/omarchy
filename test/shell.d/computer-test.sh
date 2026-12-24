@@ -752,6 +752,37 @@ flight, result = fly('check 3 "Wi-Fi" on\ndone: on')
 assert not flight.runner.sent and result["done"], "a check box that is on already is left alone"
 flight, result = fly('press 5 "Remove" in "Bob"\npress 5 "Remove" in "Bob"', "done: ok")
 assert len(flight.runner.sent) == 1 and "already done" in flight.messages[-1]["content"], flight.messages
+# Steps as small models write them: the whole line where the name goes, a field without a name by its role, and
+# shortcuts with a space.
+for written, meant in (('fill 2 "2 text "" = "# Hi"', (2, "", "# Hi")), ('fill 4 "combo box "Find what"" = "x"', (4, "Find what", "x")),
+                       ('fill 3 "a " = "x"', (3, "a ", "x"))):
+  step = pilot.parse(written)
+  assert (step["n"], step["name"], step["text"]) == meant, (written, step)
+assert [pilot._combos(said) for said in ("Ctrl S", "Ctrl + s", "shift+Tab Return")] == [["Ctrl+S"], ["Ctrl+s"], ["shift+Tab", "Return"]]
+# Named by its role before the quotes, and a key after press.
+step = pilot.parse('fill 5 table cell "A5" = "Water"')
+assert (step["n"], step["name"], step["text"]) == (5, "A5", "Water"), step
+assert pilot.parse("press key ctrl+s") == {"verb": "key", "text": "ctrl+s"} and pilot.parse('press 4 "key"')["name"] == "key"
+# A remark may come before the first step, on its own line or joined to it, and by itself is told to be no step.
+for written, meant in (("I'll save it.press 1 \"Save\"", ("press", 1)), ('Changing "a" to "b"! fill 2 "Name" = "b. press 3 \\"c\\""', ("fill", 2))):
+  step = pilot.parse(written)
+  assert (step["verb"], step["n"]) == meant, (written, step)
+assert pilot.parse("The name is empty, so I'll look.read")["verb"] == "read" and pilot.parse("It is saved. done: Saved it")["text"] == "Saved it"
+for remark in ("I read the page. It says to press Save", 'The page says "Hi. press 3 "Delete"', "I'll press 3", "It was read. Reading on"):
+  assert pilot.parse(remark) is None, remark
+flight, result = fly('Saving it now.press 1 "Save"', "done: saved")
+assert flight.steps[0]["step"] == 'press 1 "Save"' and "Saving it now" in flight.messages[1]["content"], flight.steps
+flight, result = fly('Saving it now.\npress 1 "Save"', "done: saved")
+assert result["done"] and len(flight.runner.sent) == 1, flight.messages
+flight, result = fly("Saving it now.", 'press 1 "Save"', "done: saved")
+assert "Nothing was done" in flight.messages[2]["content"] and result["done"], flight.messages
+# A shortcut may follow press too, and asks as ever; a word in no quotes is still no key.
+for written, keys in (("press ctrl+s", "ctrl+s"), ("press Ctrl S", "Ctrl S"), ("press Enter", "Enter"), ("press F5", "F5")):
+  assert pilot.parse(written) == {"verb": "key", "text": keys}, written
+for written in ("press Save", "press 1 Save", "press s", 'press ctrl+s "Save"', "press 3"):
+  assert pilot.parse(written)["verb"] == "press", written
+flight, result = fly("press ctrl+s", "done: saved")
+assert "--confirm" in flight.runner.sent[0] and result["done"], flight.runner.sent
 # The row may come last, and a toggle is not pressed back by a model that has lost track.
 flight, result = fly('check 7 "Mute" on in "Game"', "done: ok")
 assert [sent[:2] for sent in flight.runner.sent] == [["press", "7"]], flight.messages
