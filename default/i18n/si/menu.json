@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "ජාලය"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "ආදානය"
   },
   "setup.region.language": {

@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Võrk"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Sisend"
   },
   "setup.region.language": {

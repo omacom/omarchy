@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Δίκτυο"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Είσοδος"
   },
   "setup.region.language": {

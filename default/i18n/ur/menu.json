@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "نیٹ ورک"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "ان پٹ"
   },
   "setup.region.language": {

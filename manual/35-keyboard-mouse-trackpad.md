@@ -1,6 +1,6 @@
 # Keyboard, Mouse, Trackpad
 
-Keyboard layouts and input languages are picked from the Omarchy menu (`Super + Space`), under _Setup > Keyboard_. Everything finer, like key repeat speed, pointer sensitivity, natural scrolling, and trackpad gestures, is set under _Setup > Input_, which opens your input settings in your editor. Anything you set there replaces Omarchy's defaults.
+Keyboard layouts and input languages are picked from the Omarchy menu (`Super + Space`), under _Setup > Keyboard_. Everything finer, like key repeat speed, pointer sensitivity, natural scrolling, and trackpad gestures, is set under _Setup > Hardware > Input_, which opens your input settings in your editor. Anything you set there replaces Omarchy's defaults.
 
 ## Keyboard layouts
 
@@ -8,7 +8,7 @@ Pick the layouts you type with, such as English and French, under _Setup > Keybo
 
 ## Tuning keyboard, mouse, and trackpad
 
-Hyprland lets you configure all your inputs in great detail. You can change the keyboard repeat to be supersonically fast or make the trackpad use natural scrolling. Here's an example of what to put under _Setup > Input_:
+Hyprland lets you configure all your inputs in great detail. You can change the keyboard repeat to be supersonically fast or make the trackpad use natural scrolling. Here's an example of what to put under _Setup > Hardware > Input_:
 
 ```lua
 hl.config({
@@ -85,7 +85,7 @@ Swipe on the trackpad to move around the desktop:
 | Four fingers left / right | Move the active window to the previous / next workspace |
 | Four fingers down | Toggle fullscreen |
 
-To change one, unset it under _Setup > Input_ before adding your own [touchpad gesture](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), since Hyprland won't take two gestures on the same fingers and direction:
+To change one, unset it under _Setup > Hardware > Input_ before adding your own [touchpad gesture](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), since Hyprland won't take two gestures on the same fingers and direction:
 
 ```lua
 hl.gesture({ fingers = 3, direction = "up", action = "unset" })

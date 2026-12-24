@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Tinklas"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Įvestis"
   },
   "setup.region.language": {

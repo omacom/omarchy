@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "רשת"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "קלט"
   },
   "setup.region.language": {

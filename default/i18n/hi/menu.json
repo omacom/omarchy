@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "नेटवर्क"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "इनपुट"
   },
   "setup.region.language": {

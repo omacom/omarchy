@@ -570,7 +570,22 @@
   "setup.keyboard.input-methods": {
     "label": "Input Methods"
   },
-  "setup.input": {
+  "setup.hardware": {
+    "label": "Hardware"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Audio"
+  },
+  "setup.hardware.display": {
+    "label": "Display"
+  },
+  "setup.hardware.power": {
+    "label": "Power"
+  },
+  "setup.hardware.input": {
     "label": "Input"
   },
   "setup.region": {
@@ -598,6 +613,9 @@
   },
   "setup.network": {
     "label": "Network"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   },
   "setup.network.dns": {
     "label": "DNS"

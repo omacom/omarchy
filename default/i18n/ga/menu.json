@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Líonra"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Ionchur"
   },
   "setup.region.language": {

@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Hálózat"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Bevitel"
   },
   "setup.region.language": {

@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Ağ"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Girdi"
   },
   "setup.region.language": {

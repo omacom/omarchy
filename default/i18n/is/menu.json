@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Net"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Inntak"
   },
   "setup.region.language": {

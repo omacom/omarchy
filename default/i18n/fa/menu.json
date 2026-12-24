@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "شبکه"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "ورودی"
   },
   "setup.region.language": {

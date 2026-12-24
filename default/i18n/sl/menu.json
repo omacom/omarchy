@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Omrežje"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Vnos"
   },
   "setup.region.language": {

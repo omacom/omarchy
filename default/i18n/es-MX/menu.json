@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Red"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Entrada"
   },
   "setup.region.language": {

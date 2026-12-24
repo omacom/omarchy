@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Rete"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Input"
   },
   "setup.region.language": {

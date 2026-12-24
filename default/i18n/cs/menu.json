@@ -294,7 +294,7 @@
   "trigger.tests.network-speedtest": {
     "label": "Síť"
   },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Vstup"
   },
   "setup.region.language": {
