@@ -324,6 +324,10 @@ open)
     echo "Invalid web app profile name: $profile (use lowercase letters, digits, and dashes)" >&2
     exit 1
   fi
+  if webapp_profile_is_reserved "$profile"; then
+    echo "Invalid web app profile name: '$profile' is reserved" >&2
+    exit 1
+  fi
 
   browser_exec=$(resolve_browser_exec) || {
     echo "omarchy-webapp-profile: web apps need a Chromium-based browser; install Chromium with 'omarchy install browser chromium'" >&2
@@ -371,6 +375,10 @@ default)
 
   if ! webapp_profile_valid_slug "$profile"; then
     echo "Invalid web app profile name: $profile (use lowercase letters, digits, and dashes)" >&2
+    exit 1
+  fi
+  if webapp_profile_is_reserved "$profile"; then
+    echo "Invalid web app profile name: '$profile' is reserved" >&2
     exit 1
   fi
 
@@ -448,7 +456,7 @@ remove)
   fi
 
   if [[ $force != "true" ]]; then
-    if [[ ${current_default:-} == "$profile" && ( -z $browser_override || $browser_key == "$default_browser_key" ) ]]; then
+    if [[ ${current_default:-} == "$profile" ]]; then
       notify_remove_error "Profile '$profile' is currently set as the default web app profile."
     fi
     if webapp_profile_in_use "$profile" "$data_dir"; then

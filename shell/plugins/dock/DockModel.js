@@ -107,24 +107,43 @@ function webAppEntryId(appId, entries) {
   var host = id.slice(0, end + 2)
   var list = entries || []
   var fallback = ""
-  var bestId = ""
-  var bestLen = -1
+  var exactId = ""
+  var exactLen = -1
+  var partialId = ""
+  var partialLen = -1
+  var partialSkipped = Infinity
   for (var i = 0; i < list.length; i++) {
     var sc = String(list[i].startupClass || "")
     if (sc.indexOf(host) !== 0) continue
     if (!fallback) fallback = list[i].id
     var rest = sc.slice(host.length)
-    var dash = rest.indexOf("-")
-    while (dash !== -1) {
-      var suffix = rest.slice(dash)
-      if (suffix.length > bestLen && id.endsWith(suffix)) {
-        bestId = list[i].id
-        bestLen = suffix.length
+    var lastUnderscore = rest.lastIndexOf("_")
+    var tail = lastUnderscore >= 0 ? rest.slice(lastUnderscore + 1) : rest
+    var firstDash = tail.indexOf("-")
+    if (firstDash < 0) continue
+
+    var exactSuffix = tail.slice(firstDash)
+    if (id.endsWith(exactSuffix) && exactSuffix.length > exactLen) {
+      exactId = list[i].id
+      exactLen = exactSuffix.length
+    }
+
+    if (firstDash > 0) {
+      var skipped = 1
+      var dash = tail.indexOf("-", firstDash + 1)
+      while (dash !== -1) {
+        var suffix = tail.slice(dash)
+        if (id.endsWith(suffix) && (suffix.length > partialLen || (suffix.length === partialLen && skipped < partialSkipped))) {
+          partialId = list[i].id
+          partialLen = suffix.length
+          partialSkipped = skipped
+        }
+        skipped++
+        dash = tail.indexOf("-", dash + 1)
       }
-      dash = rest.indexOf("-", dash + 1)
     }
   }
-  return bestId || fallback
+  return exactId || partialId || fallback
 }
 
 // Icon names to try for a dock slot in order, matching the titlebars plugin:

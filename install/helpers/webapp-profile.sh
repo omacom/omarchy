@@ -272,8 +272,16 @@ webapp_profile_matches_owner() {
 webapp_profile_launchers() {
   local wanted=$1 exclude=${2:-} extra_dir=${3:-} target_browser=${4:-}
   local app_dir file exec_line is_webapp launcher_profile launcher_browser effective_browser default_browser_key=""
+  local default_profile_file="" default_profile="" configured_default="" has_custom_dir_or_profile=false
   if [[ -n $target_browser ]]; then
     default_browser_key=$(omarchy-cmd-webapp-browser --key 2>/dev/null || true)
+  fi
+  default_profile_file=$(webapp_profile_default_file)
+  if [[ -r $default_profile_file ]]; then
+    read -r configured_default <"$default_profile_file" || true
+    if webapp_profile_valid_slug "${configured_default:-}"; then
+      default_profile=$configured_default
+    fi
   fi
   while IFS= read -r app_dir; do
     [[ -d $app_dir ]] || continue
@@ -295,6 +303,7 @@ webapp_profile_launchers() {
 
       launcher_profile=""
       launcher_browser=""
+      has_custom_dir_or_profile=false
       local i arg
       for ((i = 0; i < ${#WEBAPP_EXEC_ARGS[@]}; i++)); do
         arg=${WEBAPP_EXEC_ARGS[$i]}
@@ -310,8 +319,13 @@ webapp_profile_launchers() {
         elif [[ $arg == "--browser" ]] && ((i + 1 < ${#WEBAPP_EXEC_ARGS[@]})); then
           launcher_browser=${WEBAPP_EXEC_ARGS[$((i + 1))]}
           ((i++))
+        elif [[ $arg == --user-data-dir || $arg == --user-data-dir=* || $arg == --profile-directory || $arg == --profile-directory=* ]]; then
+          has_custom_dir_or_profile=true
         fi
       done
+      if [[ -z $launcher_profile && $has_custom_dir_or_profile == "false" && -n $default_profile ]]; then
+        launcher_profile=$default_profile
+      fi
       [[ $launcher_profile == "$wanted" ]] || continue
 
       if [[ -n $target_browser ]]; then

@@ -285,7 +285,7 @@ run_profile_cmd() {
   HOME="$profile_home" \
     XDG_CONFIG_HOME="$xdg_config" \
     XDG_DATA_HOME="$xdg_data" \
-    XDG_DATA_DIRS="$xdg_data" \
+    XDG_DATA_DIRS="${TEST_XDG_DATA_DIRS:-$xdg_data}" \
     OMARCHY_PATH="$ROOT" \
     PATH="$profile_stubs:$ROOT/bin:$PATH" \
     "$ROOT/bin/$cmd" "$@"
@@ -959,15 +959,44 @@ Type=Application
 EOF
 printf '#!/bin/bash\nexit 0\n' >"$profile_stubs/google-chrome-stable"
 chmod +x "$profile_stubs/google-chrome-stable"
+[[ $(TEST_XDG_DATA_DIRS="$tmpdir/sys-apps" run_profile_cmd omarchy-cmd-webapp-browser chrome) == "google-chrome-stable" ]] ||
+  fail "lower-priority system browser entry is discovered before Hidden=true is added"
 cat >"$xdg_data/applications/google-chrome.desktop" <<'EOF'
 [Desktop Entry]
 Hidden=true
 EOF
-if XDG_DATA_DIRS="$tmpdir/sys-apps" run_profile_cmd omarchy-cmd-webapp-browser chrome >/dev/null 2>&1; then
+if TEST_XDG_DATA_DIRS="$tmpdir/sys-apps" run_profile_cmd omarchy-cmd-webapp-browser chrome >/dev/null 2>&1; then
   fail "Hidden=true in user desktop entry masks system browser entry"
 fi
 rm -f "$xdg_data/applications/google-chrome.desktop" "$profile_stubs/google-chrome-stable"
 rm -rf "$tmpdir/sys-apps"
+
+# Implicit-default launcher targeting another browser protects that browser's
+# copy of the global default profile from accidental removal without --force.
+run_profile_cmd omarchy-default-webapp-browser brave-origin
+run_profile_cmd omarchy-webapp-profile default work >/dev/null
+mkdir -p "$xdg_data/omarchy/webapps/chromium/work"
+: >"$xdg_data/omarchy/webapps/chromium/work/.omarchy-profile"
+cat >"$profile_home/.local/share/applications/Chromium Implicit.desktop" <<'EOF'
+[Desktop Entry]
+Name=Chromium Implicit
+Exec=omarchy-launch-webapp "https://implicit.example.com/" --browser=chromium
+Type=Application
+EOF
+[[ $(HOME="$profile_home" XDG_CONFIG_HOME="$xdg_config" XDG_DATA_HOME="$xdg_data" PATH="$profile_stubs:$ROOT/bin:$PATH" webapp_profile_launchers "work" "" "" "chromium") == *"Chromium Implicit"* ]] ||
+  fail "webapp_profile_launchers includes implicit-default launcher for target browser"
+if OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-profile --browser=chromium remove work >/dev/null 2>&1; then
+  fail "cross-browser remove refuses to delete global default profile without --force"
+fi
+[[ -d $xdg_data/omarchy/webapps/chromium/work ]] ||
+  fail "refused cross-browser remove keeps chromium/work directory"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-profile --browser=chromium remove --force work
+[[ ! -d $xdg_data/omarchy/webapps/chromium/work ]] ||
+  fail "cross-browser remove --force deletes chromium/work"
+[[ $(run_profile_cmd omarchy-webapp-profile default) == "work" ]] ||
+  fail "cross-browser remove --force does not clear global default profile"
+rm -f "$profile_home/.local/share/applications/Chromium Implicit.desktop"
+run_profile_cmd omarchy-webapp-profile default none >/dev/null
 
 # sync-wmclasses updates a fresh -Default launcher when a default profile is active.
 run_profile_cmd omarchy-webapp-profile default work >/dev/null
