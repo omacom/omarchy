@@ -264,17 +264,6 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   // An anonymous sender names no app, so its glyph is not covered by the logo.
   same(Icons.candidates(snap({ appName: 'omarchy-action', summary: 'Reminder', hints: { 'omarchy-glyph': '\u{f088c}' } })), { themed: [], entries: [] })
   same(Icons.candidates(snap({ appName: 'notify-send', appIcon: 'dialog-information', summary: 'Hi' })).themed, ['dialog-information'])
-  const herdr = Store.identifyAnonymousSender(snap({ appName: 'notify-send', summary: 'agent finished' }), 'herdr\n')
-  assert.equal(herdr.app, 'Herdr')
-  assert.equal(herdr.appIcon, 'herdr')
-  assert.equal(Delivery.isEphemeral(herdr), false)
-  same(Icons.candidates(herdr).themed.includes('herdr'), true)
-  const desktop = Store.identifyAnonymousSender(snap({ appName: 'notify-send', summary: 'needs input' }), 'herdr-core')
-  assert.equal(desktop.app, 'Herdr')
-  assert.equal(desktop.appIcon, 'herdr')
-  const other = Store.identifyAnonymousSender(snap({ appName: 'notify-send', summary: 'Hi' }), 'bash')
-  assert.equal(other.app, 'notify-send')
-  assert.equal(Delivery.isEphemeral(other), true)
   assert.equal(Icons.slug('  Google Chrome!! '), 'google-chrome')
   assert.equal(Icons.slug('../../etc/passwd'), 'etc-passwd')
   // One-colour icons go by their freedesktop name, as a theme name or a file.
@@ -476,7 +465,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'senderComm', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']

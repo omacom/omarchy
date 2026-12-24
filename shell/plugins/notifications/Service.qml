@@ -602,18 +602,6 @@ Item {
     return -1
   }
 
-  function senderComm(pid) {
-    if (!(pid > 0)) return ""
-    try {
-      var xhr = new XMLHttpRequest()
-      xhr.open("GET", "file:///proc/" + pid + "/comm", false)
-      xhr.send()
-      return String(xhr.responseText || "").replace(/\s+$/, "")
-    } catch (e) {
-      return ""
-    }
-  }
-
   // id 0 means "a new notification", not "replace the one with id 0".
   function keyForOriginal(id) {
     if (!id) return ""
@@ -641,7 +629,6 @@ Item {
     // Replacements reuse the same slot, including before its first insertion.
     var known = keyForOriginal(notification.id)
     var row = Store.snapshot(notification, known, NotificationUrgency)
-    row = Store.identifyAnonymousSender(row, senderComm(row.senderPid))
     // So does an identical copy under a new id: it takes over the card it
     // repeats, and the copy it supersedes is closed at its sender.
     var key = known || keyForDuplicate(row, notification) || nextKey()
