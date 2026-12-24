@@ -23,6 +23,7 @@
   "agents.homeFailed": "Kotihakemiston määritys uudelle tilille ei onnistunut.",
   "agents.installCliFailed": "%1 CLI:n asennus ei valmistunut.",
   "agents.installingCli": "Asennetaan %1 CLI:tä…",
+  "agents.installingDesktop": "Asennetaan työpöytäsovellusta…",
   "agents.instructionsBackedUp": "Vanhat agenttiohjeesi säilytetty varmuuskopioina",
   "agents.keyRefused": "%1 ei hyväksynyt tuota avainta.",
   "agents.keyUnchecked": "Palveluun %1 ei saatu yhteyttä avaimen tarkistamiseksi. Yritä hetken kuluttua uudelleen.",

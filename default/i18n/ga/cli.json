@@ -26,6 +26,7 @@
   "agents.homeFailed": "Níorbh fhéidir baile a shocrú don chuntas nua.",
   "agents.installCliFailed": "Níor chríochnaigh suiteáil CLI %1.",
   "agents.installingCli": "Ag suiteáil CLI %1…",
+  "agents.installingDesktop": "Ag suiteáil an aip deisce…",
   "agents.instructionsBackedUp": "Coinníodh do shean-treoracha gníomhaire mar chúltacaí",
   "agents.keyRefused": "Níor ghlac %1 leis an eochair sin.",
   "agents.keyUnchecked": "Níorbh fhéidir %1 a bhaint amach chun an eochair sin a sheiceáil. Bain triail eile as i gceann nóiméid.",

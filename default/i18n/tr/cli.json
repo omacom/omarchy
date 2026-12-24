@@ -23,6 +23,7 @@
   "agents.homeFailed": "Yeni hesap için bir ev dizini kurulamadı.",
   "agents.installCliFailed": "%1 CLI kurulumu tamamlanamadı.",
   "agents.installingCli": "%1 CLI kuruluyor…",
+  "agents.installingDesktop": "Masaüstü uygulaması kuruluyor…",
   "agents.instructionsBackedUp": "Eski agent talimatlarınız yedek olarak saklandı",
   "agents.keyRefused": "%1 bu anahtarı kabul etmedi.",
   "agents.keyUnchecked": "Anahtarı kontrol etmek için %1'a ulaşılamadı. Birazdan tekrar deneyin.",

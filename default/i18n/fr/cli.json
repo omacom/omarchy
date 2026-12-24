@@ -24,6 +24,7 @@
   "agents.homeFailed": "Impossible de préparer le dossier personnel du nouveau compte.",
   "agents.installCliFailed": "L'installation de la CLI %1 ne s'est pas terminée.",
   "agents.installingCli": "Installation de la CLI %1…",
+  "agents.installingDesktop": "Installation de l'application de bureau…",
   "agents.instructionsBackedUp": "Vos anciennes instructions d'agent ont été sauvegardées",
   "agents.keyRefused": "%1 n'a pas accepté cette clé.",
   "agents.keyUnchecked": "Impossible de joindre %1 pour vérifier cette clé. Réessayez dans un instant.",

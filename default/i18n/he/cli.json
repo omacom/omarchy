@@ -24,6 +24,7 @@
   "agents.homeFailed": "לא ניתן להגדיר תיקיית בית לחשבון החדש.",
   "agents.installCliFailed": "התקנת ה-CLI של %1 לא הסתיימה.",
   "agents.installingCli": "מתקין את ה-CLI של %1…",
+  "agents.installingDesktop": "מתקין את אפליקציית שולחן העבודה…",
   "agents.instructionsBackedUp": "הנחיות הסוכן הישנות שלכם נשמרו כגיבויים",
   "agents.keyRefused": "%1 לא קיבל את המפתח הזה.",
   "agents.keyUnchecked": "לא ניתן להגיע ל-%1 כדי לבדוק את המפתח הזה. נסו שוב בעוד רגע.",

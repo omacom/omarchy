@@ -1,38 +1,38 @@
 # テーマ
 
-テーマはシステム全体の色と背景を一括で設定します。Omarchy には美しいテーマが23種類付属しています。Omarchy メニューの _外観 > テーマ_ から切り替えたり、`Super + Ctrl + T` でテーマセレクターへ直接移動したりできます。
+テーマは、システム全体の色と背景を一度に設定する。Omarchy には二十三の美しいテーマが付属している。Omarchy メニュー（`Super + Space`）の _Appearance > Theme_ から切り替えられるほか、`Super + Ctrl + T` でテーマセレクターに直接移動することもできる。
 
-各テーマは、デスクトップ、ターミナル、Neovim、Activity Monitor（btop）、ブラウザ（Chrome、Chromium、Edge、Brave）、そして Omarchy シェル全体、すなわちトップバー、メニュー、通知、音量と明るさのポップアップ、ロック画面のスタイルを設定します。Obsidian の場合は、アプリ内の _外観 > テーマ_ から Omarchy テーマを手動で選択する必要があります。
+各テーマは、デスクトップ、ターミナル、Neovim、Activity Monitor（btop）、ブラウザ（Chrome、Chromium、Edge、Brave）、そしてトップバー、メニュー、通知、音量と明るさのポップアップ、ロック画面を含む Omarchy シェル全体のスタイルを決める。Obsidian については、アプリ内の _Appearance > Themes_ から Omarchy テーマを手動で選択しなければならない。
 
-テーマには背景画像のセットがあり、`Super + Ctrl + W` を使って切り替えられます。自分で追加する方法については [背景](40-backgrounds.md) を参照してください。
+テーマには背景画像のセットが用意されており、`Super + Ctrl + W` でその中から選べる。独自のものを追加する方法については[背景](40-backgrounds.md)を参照のこと。
 
-さらに多くのテーマは [追加テーマのページ](https://omarchy.org/themes/) で見つけられますし、[自分でテーマを作る](43-making-your-own-theme.md) こともできます。
+[追加テーマのページ](https://omarchy.org/themes/)でさらに多くのテーマを見つけたり、[独自のテーマを作成](43-making-your-own-theme.md)したりすることもできる。
 
 ### アプリアイコン
 
-アプリランチャーとドックのアイコンはテーマの色で描かれるため、テーマと一緒に変わります。これらはアイコンセットから取得され、テーマとは別に _外観 > アイコン_ から、各セットのプレビューを見ながら、テーマを選ぶのと同じ方法で選べます。
+アプリランチャーとドックのアイコンはテーマの色で描画されるため、テーマと一緒に変わる。これらはアイコンセットから来ており、テーマとは別に _Appearance > Icons_ から、各セットのプレビューを見ながら、テーマを選ぶのと同じ方法で選ぶ：
 
-- _Papercraft_ がデフォルトです。インストールされているすべてのものが、1つのスタイルで描かれます。Chrome、HEY、YouTube のようにロゴで知られているアプリは、その形を保ったままテーマの色を取り入れます。
-- _Arcade_ は同じアプリを、昔のゲーム機のような8ビットのピクセルアートで描きます。
-- _Original_ はすべてのアプリを、作り手が付けたアイコンそのもので表示します。
+- _Papercraft_ がデフォルトだ：インストールされているすべてのものが、1つのスタイルで描かれる。Chrome、HEY、YouTube のようにロゴで知られるアプリは、その形を保ち、テーマの色を取り入れる。
+- _Arcade_ は同じアプリを、昔のゲーム機のような8ビットのピクセルアートで描く。
+- _Original_ はすべてのアプリを、その製作者が用意したアイコンで表示する。
 
 #### アイコンセットのインストールと作成
 
-他の人が作ったアイコンセットは _インストール > スタイル > アイコン_（または `omarchy icons install <git url>`）でインストールでき、_削除 > アイコン_ から再び削除できます。_更新 > 追加アイコン_ は、インストール済みのセットの最新版を取得します。
+誰かが作ったアイコンセットは _Install > Style > Icons_（または `omarchy icons install <git url>`）でインストールでき、_Remove > Icons_ から再び削除できる。_Update > Extra Icons_ は、インストールしたセットの最新バージョンを取得する。
 
-自分で作るには、アイコンを `~/.config/omarchy/icons/<name>/` に置きます。アプリごとに1ファイルとし、アプリの `.desktop` ファイル（そのランチャー項目）の `Icon=` 行に合わせて名前を付けます。
+独自のものを作るには、アイコンを `~/.config/omarchy/icons/<name>/` に入れ、アプリごとに1ファイルとし、アプリの `.desktop` ファイル（そのランチャーエントリー）の `Icon=` 行にちなんで名前を付ける：
 
-- `.svg` で終わるファイルは、そのまま表示されます。
-- `.svg.tpl` で終わるファイルは、テーマの色で描かれます。色を入れる場所に `{{ icon_main }}`、`{{ icon_mark }}`、`{{ icon_paper }}`、`{{ icon_body }}`、`{{ icon_edge }}`、`{{ icon_ink }}`、`{{ icon_shadow }}`、`{{ icon_red }}`、`{{ icon_orange }}` のいずれかを書きます。
-- セットをピッカーに表示するには `preview.png` を追加します。ない場合、Omarchy はあなたのアイコンからプレビューを描きます。
+- `.svg` で終わるファイルは、そのまま表示される。
+- `.svg.tpl` で終わるファイルは、テーマの色で描画される：色が入る場所に `{{ icon_main }}`、`{{ icon_mark }}`、`{{ icon_paper }}`、`{{ icon_body }}`、`{{ icon_edge }}`、`{{ icon_ink }}`、`{{ icon_shadow }}`、`{{ icon_red }}` または `{{ icon_orange }}` と書く。
+- セットをピッカーに表示するには `preview.png` を追加する。それがない場合、Omarchy はアイコンからプレビューを描画する。
 
-`/usr/share/omarchy/icons/papercraft/` にあるデフォルトのセットは、始めるのに良い場所です。デフォルトセットのアイコンを1つだけ変更するには、自分のバージョンを `~/.config/omarchy/icons/papercraft/` に置きます。
+デフォルトのセットである `/usr/share/omarchy/icons/papercraft/` は、始めるのに良い場所だ。デフォルトセットの1つのアイコンを変更するには、自分のバージョンを `~/.config/omarchy/icons/papercraft/` に置く。
 
 ### 起動とログイン
 
-コンピューターの起動時にドライブのパスワードを求める画面と、ログイン画面もテーマに従います。テーマを切り替えるたびに、その背景、テキスト、アクセント、赤の色を取り込むので、ロック解除用のデザインを別に選ぶ必要はありません。Apple Silicon 搭載 Mac では、ドライブのパスワード画面はテーマにかかわらず Omarchy のデフォルトの見た目を保ちます。
+コンピュータの起動時にドライブのパスワードを求める画面とログイン画面も、テーマに従う。テーマを切り替えるたびに、それらはテーマの背景、テキスト、アクセント、赤の色を取り入れるため、別途選ぶべきロック解除のデザインはない。Apple Silicon Mac では、ドライブパスワード画面はテーマにかかわらず Omarchy のデフォルトの見た目を保つ。
 
-![3つのテーマにおけるドライブのパスワード画面。それぞれ、そのテーマの色で Omarchy のロゴとパスワード欄が表示されている](images/themes-login.webp)
+![3つのテーマにおけるドライブパスワード画面。それぞれのテーマの色で Omarchy ロゴとパスワードフィールドが表示されている](images/themes-login.webp)
 
 ### テーマ
 
@@ -78,8 +78,8 @@ _Vantablack_
  ![ristretto](../themes/ristretto/preview.png)
 _Ristretto_
 
- ![retro-82](../themes/retro-82/preview.png)
-_Retro 82_
+ ![afterglow](../themes/afterglow/preview.png)
+_Afterglow_
 
  ![flexoki-light](../themes/flexoki-light/preview.png)
 _Flexoki Light_

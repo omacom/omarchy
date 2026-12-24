@@ -25,6 +25,7 @@
   "agents.homeFailed": "Domačega imenika za novi račun ni bilo mogoče nastaviti.",
   "agents.installCliFailed": "Namestitev %1 CLI se ni končala.",
   "agents.installingCli": "Nameščanje %1 CLI…",
+  "agents.installingDesktop": "Nameščanje namizne aplikacije…",
   "agents.instructionsBackedUp": "Stara navodila agenta so ohranjena kot varnostne kopije",
   "agents.keyRefused": "%1 ni sprejel tega ključa.",
   "agents.keyUnchecked": "%1 ni bilo mogoče doseči za preverbo tega ključa. Poskusite znova čez trenutek.",

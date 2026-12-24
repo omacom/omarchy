@@ -22,6 +22,7 @@
   "agents.homeFailed": "無法為新帳號建立主目錄。",
   "agents.installCliFailed": "%1 CLI 安裝未完成。",
   "agents.installingCli": "安裝 %1 CLI 中…",
+  "agents.installingDesktop": "安裝桌面應用程式中…",
   "agents.instructionsBackedUp": "已將舊的代理程式指令保留為備份",
   "agents.keyRefused": "%1 未接受該金鑰。",
   "agents.keyUnchecked": "無法連線至 %1 驗證該金鑰。請稍後再試。",

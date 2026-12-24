@@ -24,6 +24,7 @@
   "agents.homeFailed": "Não foi possível preparar a home da nova conta.",
   "agents.installCliFailed": "A instalação da CLI %1 não foi concluída.",
   "agents.installingCli": "Instalando a CLI %1…",
+  "agents.installingDesktop": "Instalando o app desktop…",
   "agents.instructionsBackedUp": "Suas instruções antigas do agente foram preservadas como backup",
   "agents.keyRefused": "%1 não aceitou essa chave.",
   "agents.keyUnchecked": "Não foi possível acessar %1 para verificar essa chave. Tente de novo em instantes.",

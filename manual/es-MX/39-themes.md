@@ -1,36 +1,36 @@
 # Temas
 
-Un tema establece los colores y el fondo de todo el sistema de una sola vez. Omarchy viene con veintitrés temas hermosos. Puedes elegir entre ellos desde _Apariencia > Tema_ en el menú de Omarchy (`Super + Space`) o ir directo al selector de temas con `Super + Ctrl + T`.
+Un tema define los colores y el fondo de todo el sistema de una sola vez. Omarchy incluye veintitrés temas hermosos. Puedes elegir entre ellos desde _Appearance > Theme_ en el menú de Omarchy (`Super + Space`) o ir directo al selector de temas con `Super + Ctrl + T`.
 
-Cada tema le da estilo al escritorio, la terminal, Neovim, Activity Monitor (btop), tu navegador (Chrome, Chromium, Edge o Brave) y a todo el shell de Omarchy: la barra superior, el menú, las notificaciones, las ventanas emergentes de volumen y brillo y la pantalla de bloqueo. En Obsidian, debes seleccionar manualmente el tema de Omarchy desde _Apariencia > Temas_ dentro de la aplicación.
+Cada tema le da estilo al escritorio, la terminal, Neovim, el Monitor de actividad (btop), tu navegador (Chrome, Chromium, Edge o Brave) y todo el shell de Omarchy: la barra superior, el menú, las notificaciones, las ventanas emergentes de volumen y brillo y la pantalla de bloqueo. En Obsidian, debes seleccionar manualmente el tema de Omarchy desde _Appearance > Themes_ dentro de la app.
 
-Los temas tienen un conjunto de imágenes de fondo entre las que puedes elegir con `Super + Ctrl + W`. Consulta [fondos](40-backgrounds.md) para agregar las tuyas.
+Los temas incluyen un conjunto de imágenes de fondo entre las que puedes elegir con `Super + Ctrl + W`. Consulta [fondos](40-backgrounds.md) para agregar las tuyas.
 
 Puedes encontrar aún más temas en [la página de temas extra](https://omarchy.org/themes/) o incluso [crear tu propio tema](43-making-your-own-theme.md).
 
-### Iconos de aplicaciones
+### Íconos de las apps
 
-Los iconos del lanzador de aplicaciones y el dock se dibujan con los colores de tu tema, así que cambian junto con él. Vienen de un conjunto de iconos, que eliges por separado del tema en _Apariencia > Iconos_, a partir de las vistas previas de cada conjunto, igual que eliges un tema:
+Los íconos del lanzador de apps y del dock se dibujan con los colores de tu tema, así que cambian junto con él. Vienen de un conjunto de íconos, que eliges por separado del tema en _Appearance > Icons_, desde las vistas previas de cada conjunto, igual que eliges un tema:
 
-- _Papercraft_ es el predeterminado: todo lo que viene instalado, dibujado con un mismo estilo. Las aplicaciones conocidas por su logotipo, como Chrome, HEY o YouTube, conservan su forma y adoptan los colores del tema.
-- _Arcade_ dibuja las mismas aplicaciones como arte de píxeles de 8 bits, como lo haría una consola de videojuegos antigua.
-- _Original_ muestra cada aplicación con el icono que le dio su creador.
+- _Papercraft_ es el predeterminado: todo lo que viene instalado, dibujado en un solo estilo. Las apps conocidas por su logotipo, como Chrome, HEY o YouTube, conservan su forma y adoptan los colores del tema.
+- _Arcade_ dibuja las mismas apps como pixel art de 8 bits, como lo haría una consola de videojuegos vieja.
+- _Original_ muestra cada app con el ícono que le dio su creador.
 
-#### Instalar y crear conjuntos de iconos
+#### Instalar y crear conjuntos de íconos
 
-Puedes instalar un conjunto de iconos creado por alguien más desde _Instalar > Estilo > Iconos_ (o con `omarchy icons install <git url>`), y eliminarlo de nuevo en _Eliminar > Iconos_. _Actualizar > Iconos extra_ descarga la versión más reciente de los conjuntos que tienes instalados.
+Puedes instalar un conjunto de íconos que alguien más haya creado con _Install > Style > Icons_ (o `omarchy icons install <git url>`), y eliminarlo de nuevo en _Remove > Icons_. _Update > Extra Icons_ descarga la versión más reciente de los conjuntos que tengas instalados.
 
-Para crear el tuyo, coloca tus iconos en `~/.config/omarchy/icons/<name>/`, un archivo por aplicación, con el nombre indicado en la línea `Icon=` del archivo `.desktop` de la aplicación (su entrada en el lanzador):
+Para crear el tuyo, coloca tus íconos en `~/.config/omarchy/icons/<name>/`, un archivo por app, con el nombre que aparece en la línea `Icon=` del archivo `.desktop` de la app (su entrada en el lanzador):
 
 - Un archivo que termina en `.svg` se muestra tal cual.
-- Un archivo que termina en `.svg.tpl` se dibuja con los colores del tema: escribe `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` o `{{ icon_orange }}` donde va un color.
-- Agrega un `preview.png` para mostrar tu conjunto en el selector. Sin uno, Omarchy dibuja una vista previa a partir de tus iconos.
+- Un archivo que termina en `.svg.tpl` se dibuja con los colores del tema: escribe `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` o `{{ icon_orange }}` donde vaya un color.
+- Agrega un `preview.png` para mostrar tu conjunto en el selector. Si no tienes uno, Omarchy dibuja una vista previa a partir de tus íconos.
 
-El conjunto predeterminado en `/usr/share/omarchy/icons/papercraft/` es un buen punto de partida. Para cambiar un solo icono del conjunto predeterminado, coloca tu versión en `~/.config/omarchy/icons/papercraft/`.
+El conjunto predeterminado en `/usr/share/omarchy/icons/papercraft/` es un buen punto de partida. Para cambiar un solo ícono del conjunto predeterminado, coloca tu versión en `~/.config/omarchy/icons/papercraft/`.
 
 ### Arranque e inicio de sesión
 
-La pantalla que te pide la contraseña de tu unidad cuando arranca la computadora y la pantalla de inicio de sesión también siguen el tema. Cada vez que cambias de tema, adoptan su fondo y sus colores de texto, acento y rojo, así que no hay un diseño de desbloqueo aparte que elegir. En las Mac con Apple Silicon, la pantalla de contraseña de la unidad conserva el aspecto predeterminado de Omarchy sea cual sea el tema.
+La pantalla que te pide la contraseña de tu unidad cuando la computadora arranca, y la pantalla de inicio de sesión, también siguen el tema. Cada vez que cambias de tema, adoptan su fondo y sus colores de texto, acento y rojo, así que no hay un diseño de desbloqueo aparte que elegir. En las Mac con Apple Silicon, la pantalla de contraseña de la unidad conserva el aspecto predeterminado de Omarchy sin importar el tema.
 
 ![La pantalla de contraseña de la unidad en tres temas, cada uno con el logotipo de Omarchy y el campo de contraseña en los colores de ese tema](images/themes-login.webp)
 
@@ -78,8 +78,8 @@ _Vantablack_
  ![ristretto](../themes/ristretto/preview.png)
 _Ristretto_
 
- ![retro-82](../themes/retro-82/preview.png)
-_Retro 82_
+ ![afterglow](../themes/afterglow/preview.png)
+_Afterglow_
 
  ![flexoki-light](../themes/flexoki-light/preview.png)
 _Flexoki Light_

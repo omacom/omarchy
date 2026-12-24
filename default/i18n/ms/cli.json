@@ -22,6 +22,7 @@
   "agents.homeFailed": "Tidak dapat menyediakan direktori home untuk akaun baharu.",
   "agents.installCliFailed": "Pemasangan CLI %1 tidak selesai.",
   "agents.installingCli": "Memasang CLI %1…",
+  "agents.installingDesktop": "Memasang aplikasi desktop…",
   "agents.instructionsBackedUp": "Arahan ejen lama anda disimpan sebagai sandaran",
   "agents.keyRefused": "%1 tidak menerima kunci itu.",
   "agents.keyUnchecked": "Tidak dapat menghubungi %1 untuk menyemak kunci itu. Cuba lagi sebentar lagi.",
