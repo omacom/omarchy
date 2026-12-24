@@ -30,7 +30,9 @@ export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (match, name: string) => {
     if (name[0] === "#") {
       const code = name[1] === "x" || name[1] === "X" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+        ? String.fromCodePoint(code)
+        : match;
     }
     return ENTITIES[name.toLowerCase()] ?? match;
   });
@@ -167,6 +169,7 @@ function convert(source: string, baseUrl: string | undefined): string {
     }
   };
   const appendText = (text: string) => {
+    if (inCell) text = text.replace(/\|/g, "\\|");
     if (preDepth > 0) {
       out += text;
       return;
@@ -301,7 +304,11 @@ function convert(source: string, baseUrl: string | undefined): string {
       case "ul":
       case "ol":
         if (tag.closing) lists.pop();
-        else lists.push({ ordered: name === "ol", index: Number(tag.attrs.start ?? 1) - 1 });
+        else {
+          const rawStart = (tag.attrs.start ?? "").trim();
+          const start = /^-?\d+$/.test(rawStart) ? Number(rawStart) : 1;
+          lists.push({ ordered: name === "ol", index: Number.isSafeInteger(start) ? start - 1 : 0 });
+        }
         ensureBreak(lists.length > 0 ? 1 : 2);
         continue;
       case "li":
