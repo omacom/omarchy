@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Remove a supported browser and clean up Omarchy browser defaults
-# omarchy:args=<chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>
+# omarchy:args=<chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird|vivaldi>
 # omarchy:examples=omarchy remove browser firefox | omarchy remove browser brave
 # omarchy:requires-sudo=true
 
@@ -78,8 +78,23 @@ ladybird)
   set_fallback_default_browser org.ladybird.Ladybird.desktop
   omarchy-pkg-drop ladybird-bin
   ;;
+vivaldi)
+  echo "Removing Vivaldi..."
+  set_fallback_default_browser vivaldi-stable.desktop
+  omarchy-pkg-drop vivaldi || exit $?
+  rm -f ~/.config/vivaldi-stable.conf
+  rm -f ~/.config/omarchy/hooks/post-update.d/vivaldi-post-update
+
+  if [[ -f /etc/1password/custom_allowed_browsers ]]; then
+    sudo sed -i '/^vivaldi-bin$/d' /etc/1password/custom_allowed_browsers || true
+    if [[ ! -s /etc/1password/custom_allowed_browsers ]]; then
+      sudo rm -f /etc/1password/custom_allowed_browsers
+      sudo rmdir /etc/1password || true
+    fi
+  fi
+  ;;
 *)
-  echo "Usage: omarchy-remove-browser <chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>"
+  echo "Usage: omarchy-remove-browser <chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird|vivaldi>"
   exit 1
   ;;
 esac
