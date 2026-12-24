@@ -24,8 +24,13 @@ while (( $# > 0 )); do
     ;;
   *)
     # Only the user's own themes can be changed; stock ones are replaced by updates.
-    if [[ ! $1 =~ ^[a-z0-9][a-z0-9-]*$ || ! -f $HOME/.config/omarchy/themes/$1/colors.toml ]]; then
+    if ! (LC_ALL=C; [[ $1 =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]) || [[ ! -f $HOME/.config/omarchy/themes/$1/colors.toml ]]; then
       echo "No theme called $1 in ~/.config/omarchy/themes" >&2
+      exit 1
+    fi
+    # Changes to files behind a link can't be watched.
+    if [[ -L $HOME/.config/omarchy/themes/$1 ]]; then
+      echo "$1 is a link to another folder; Theme Studio needs the theme itself in ~/.config/omarchy/themes" >&2
       exit 1
     fi
     theme=$1

@@ -359,7 +359,7 @@
   // The bar has no background, so the shell picks its text to suit the wallpaper.
   let barAsked = '';
   async function paintBar(theme, image, picked) {
-    const asked = JSON.stringify([activeItem, image, picked, theme.colors.foreground, theme.colors.background]);
+    const asked = JSON.stringify([activeItem, image, picked, theme.drawn.foreground, theme.drawn.background]);
     if (asked === barAsked) return;
     barAsked = asked;
     if (!image) return $('desk').style.removeProperty('--bar-text');
@@ -371,7 +371,7 @@
 
   function paintDesk(theme) {
     // A color this theme lacks is cleared, or the last theme's would stay.
-    for (const key of new Set([...ORDER, ...Object.keys(theme.colors)])) $('desk').style.setProperty(`--t-${key}`, theme.colors[key] ?? '');
+    for (const key of new Set([...ORDER, ...Object.keys(theme.drawn)])) $('desk').style.setProperty(`--t-${key}`, theme.drawn[key] ?? '');
   }
 
   const wallpaperUrl = (image, picked, thumb) =>

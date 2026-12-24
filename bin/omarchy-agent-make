@@ -31,12 +31,15 @@ theme) studio=omarchy-theme-studio ;;
 game) studio=omarchy-games-vibes-launch ;;
 *) studio="" ;;
 esac
+studio_agents='^(agy|claude|codex|opencode|pi|local)$'
 if [[ -n $studio ]]; then
   if (( ${#target[@]} == 0 )); then
-    exec "$studio" --new
+    # A default agent Theme Studio can't run makes the theme on its own.
+    default=$(omarchy-default-agent)
+    [[ $1 == "theme" && -n $default && ! $default =~ $studio_agents ]] || exec "$studio" --new
   elif [[ ${target[0]} == "--local-model" ]]; then
     exec "$studio" --new --agent local --model "${target[1]}"
-  elif [[ ${target[0]} == "--agent" && ${target[1]} =~ ^(agy|claude|codex|opencode|pi|local)$ ]]; then
+  elif [[ ${target[0]} == "--agent" && ${target[1]} =~ $studio_agents ]]; then
     if (( ${#account[@]} > 0 )); then
       omarchy-agent-account-use "${target[1]}" "${account[1]}" >/dev/null || exit 1
     fi

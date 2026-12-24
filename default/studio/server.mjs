@@ -20,6 +20,7 @@ const THEME_CURRENT_DIR = path.join(HOME, '.local', 'state', 'omarchy', 'current
 const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || path.join(STATE_DIR, 'omarchy', 'run');
 fs.mkdirSync(RUNTIME_DIR, { recursive: true, mode: 0o700 });
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
+let slugRe = SLUG_RE;
 
 // The studio being run. `kind` ('game', 'theme') names what it makes in every
 // message: { type, [kind]: slug }, new[Kind] for one not made yet, and [kind]s
@@ -44,7 +45,6 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (process.argv[i] === '--ready-file' && process.argv[i + 1]) readyFile = process.argv[++i];
   else if (process.argv[i] === '--no-idle-exit') noIdleExit = true;
 }
-if (initialItem && !SLUG_RE.test(initialItem)) initialItem = '';
 if (initialModel && !MODEL_RE.test(initialModel)) initialModel = '';
 
 // Cryptographic per-launch secrets (never exposed to what a studio makes).
@@ -170,7 +170,7 @@ function scanItems() {
   const ready = new Set();
   try {
     for (const entry of fs.readdirSync(studio.root, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.isSymbolicLink() || !SLUG_RE.test(entry.name)) continue;
+      if (!entry.isDirectory() || entry.isSymbolicLink() || !slugRe.test(entry.name)) continue;
       if (readFilePrefix(path.join(studio.root, entry.name, studio.mainFile), 1) !== null) {
         ready.add(entry.name);
       }
@@ -225,7 +225,7 @@ function watchRoot() {
       const slug = parts[0];
       const file = parts.slice(1).join('/');
 
-      if (slug && SLUG_RE.test(slug) && file && !parts.some(p => p.startsWith('.')) && file !== 'scratch.html') {
+      if (slug && slugRe.test(slug) && file && !parts.some(p => p.startsWith('.')) && file !== 'scratch.html') {
         if (knownItems.has(slug)) {
           clearTimeout(reloadTimers.get(slug));
           reloadTimers.set(slug, setTimeout(() => {
@@ -258,6 +258,7 @@ function watchTheme() {
         clearTimeout(debounce);
         debounce = setTimeout(() => {
           broadcast({ type: 'palette', palette: readPalette() });
+          broadcastList();
           arm();
         }, 200);
       });
@@ -704,7 +705,7 @@ export function parseRequestUrl(req, origin) {
 
 const slugIn = body => {
   const slug = body[studio.kind];
-  return typeof slug === 'string' && SLUG_RE.test(slug) ? slug : '';
+  return typeof slug === 'string' && slugRe.test(slug) ? slug : '';
 };
 const keyIn = body => (body[newField] ? '__new__' : slugIn(body));
 
@@ -738,7 +739,7 @@ const shellServer = http.createServer(async (req, res) => {
     }
     try {
       const body = await readJsonBody(req);
-      const item = typeof body.open === 'string' && SLUG_RE.test(body.open) ? body.open : '';
+      const item = typeof body.open === 'string' && slugRe.test(body.open) ? body.open : '';
       const agent = typeof body.agent === 'string' && VALID_AGENT_IDS.has(body.agent) ? body.agent : '';
       const model = typeof body.model === 'string' && MODEL_RE.test(body.model) ? body.model : '';
       const keepMode = Boolean(body.keepMode);
@@ -918,6 +919,7 @@ const shellServer = http.createServer(async (req, res) => {
 //                                   runtime file are named
 //   page, root, mainFile            its HTML, the folder of what it makes, and
 //                                   the file that makes a folder there one
+//   slugRe                          what its folders are named, if not SLUG_RE
 //   deferNew                        open a new item only once its turn is over
 //   list()                          every item, with its undoDepth, for the page
 //   prepareTurn(slug)               { dir, copied } to run the agent in, or { error }
@@ -926,6 +928,8 @@ const shellServer = http.createServer(async (req, res) => {
 //   env, bootstrap(), route(req, res, url), frameOrigin, close()   optional extras
 export async function startStudio(given) {
   studio = given;
+  slugRe = studio.slugRe || SLUG_RE;
+  if (!slugRe.test(initialItem)) initialItem = '';
   newField = `new${studio.kind[0].toUpperCase()}${studio.kind.slice(1)}`;
   runtimeFile = path.join(RUNTIME_DIR, `omarchy-${studio.id}.json`);
   windowClass = `chrome-127.0.0.1__${studio.id}-Default`;

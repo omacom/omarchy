@@ -5,6 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command node
+require_command magick
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -18,6 +19,8 @@ printf 'lantern' >"$themes/tea-house/backgrounds/1-lantern.jpg"
 printf 'garden' >"$themes/tea-house/backgrounds/2-garden.jpg"
 printf 'temple' >"$candidates/temple.jpg"
 printf 'kept' >"$themes/tea-house/.git/HEAD"
+mkdir "$themes/tea-house/backgrounds/intros"
+printf 'opening' >"$themes/tea-house/backgrounds/intros/2-garden.mp4"
 
 # A stand-in agent: makes a theme and works on until it is stopped, or changes
 # the one it runs in and finishes once told to.
@@ -65,7 +68,7 @@ HOME="$test_tmp/home" XDG_CONFIG_HOME="" XDG_CACHE_HOME="" XDG_STATE_HOME="$test
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 
 const [, , root, themes, candidates] = process.argv;
 const theme = path.join(themes, 'tea-house');
@@ -87,7 +90,8 @@ async function request(method, url, body) {
 const change = (action, body) => request('POST', `/api/theme/${action}`, { theme: 'tea-house', ...body });
 const state = async () => (await request('GET', '/api/state')).json().themes;
 const colors = () => fs.readFileSync(path.join(theme, 'colors.toml'), 'utf8');
-const wallpapers = () => fs.readdirSync(path.join(theme, 'backgrounds')).join(' ');
+const wallpapers = () => fs.readdirSync(path.join(theme, 'backgrounds')).filter(name => name !== 'intros').join(' ');
+const intros = () => fs.readdirSync(path.join(theme, 'backgrounds/intros')).join(' ');
 async function until(check) {
   for (let i = 0; i < 100; i++) {
     if (await check()) return;
@@ -127,6 +131,7 @@ try {
   assert.equal(wallpapers(), '1-lantern.jpg 2-garden.jpg 3-temple.jpg');
   await change('wallpaper', { action: 'first', name: '3-temple.jpg' });
   assert.equal(wallpapers(), '1-temple.jpg 2-lantern.jpg 3-garden.jpg');
+  assert.equal(intros(), '3-garden.mp4', 'an intro keeps the name of its wallpaper');
   await change('wallpaper', { action: 'drop', name: '2-lantern.jpg' });
   assert.equal(wallpapers(), '1-temple.jpg 2-garden.jpg');
   assert.deepEqual((await state())[0].candidates.map(i => i.name), ['lantern.jpg'], 'a dropped wallpaper can be picked again');
@@ -145,6 +150,7 @@ try {
   fs.renameSync(`${undoCache}-gone`, undoCache);
   for (let i = 0; i < 5; i++) assert.equal((await undone()).status, 200);
   assert.equal(wallpapers(), '1-lantern.jpg 2-garden.jpg', 'undo takes back added wallpapers too');
+  assert.equal(intros(), '2-garden.mp4');
   assert.equal(colors(), before);
   assert.equal(fs.readFileSync(path.join(theme, '.git/HEAD'), 'utf8'), 'kept');
 
@@ -172,6 +178,26 @@ try {
   await change('color', { key: 'accent', value: '#abcdef' });
   assert.equal((await state())[0].applied, false, 'a change after applying can be applied again');
 
+  assert.equal((await change('apply')).status, 200);
+  assert.equal((await state())[0].applied, true);
+
+  // Themes are named as installed ones can be, and drawn in the colors the desktop
+  // gives them; videos and animations show as their first frame.
+  const legacy = path.join(themes, 'my_theme.v2');
+  fs.mkdirSync(path.join(legacy, 'backgrounds'), { recursive: true });
+  execFileSync('magick', ['-size', '1920x1080', 'xc:#223344', 'xc:#445566', path.join(legacy, 'backgrounds/1-waves.webp')]);
+  fs.writeFileSync(path.join(legacy, 'backgrounds/2-sea.mp4'), 'broken');
+  fs.writeFileSync(path.join(legacy, 'colors.toml'), 'bg = "#101010"\nfg = "#eeeeee"\ncolor1 = "#cc3333"\n');
+  await until(async () => (await state()).some(t => t.name === 'my_theme.v2'));
+  const drawn = (await state()).find(t => t.name === 'my_theme.v2');
+  assert.deepEqual([drawn.drawn.background, drawn.drawn.foreground, drawn.drawn.red], ['#101010', '#eeeeee', '#cc3333']);
+  assert.deepEqual(drawn.wallpapers.map(i => i.name), ['1-waves.webp', '2-sea.mp4']);
+  assert.equal((await request('GET', '/wallpaper?theme=my_theme.v2&name=1-waves.webp&picked=1&thumb=1')).status, 200);
+  assert.equal((await request('GET', '/wallpaper?theme=my_theme.v2&name=2-sea.mp4&picked=1&thumb=1')).status, 404);
+  const { problems } = (await request('POST', '/api/theme/check', { theme: 'my_theme.v2' })).json();
+  assert.ok(!problems.some(p => p.includes('1-waves.webp is bright')), 'only the first frame of an animation is measured');
+  fs.rmSync(legacy, { recursive: true });
+
   await request('POST', '/api/vibe', { theme: 'tea-house', prompt: 'calmer', agent: 'claude' });
   assert.equal((await change('color', { key: 'accent', value: '#abcdef' })).status, 400, 'the agent has the theme to itself');
   fs.writeFileSync(path.join(process.env.HOME, 'finish'), '');
@@ -192,6 +218,8 @@ grep -Fq "NEVER run omarchy theme set" "$test_tmp/home/agent.log" || fail "the a
 pass "Theme Studio edits, undoes, and makes the user's themes"
 
 [[ $(HOME="$test_tmp/home" "$ROOT/bin/omarchy-theme-studio" 2>&1 nope) == "No theme called nope"* ]] || fail "omarchy theme studio rejects an unknown theme"
+ln -s "$themes/tea-house" "$themes/linked"
+[[ $(HOME="$test_tmp/home" "$ROOT/bin/omarchy-theme-studio" 2>&1 linked) == "linked is a link"* ]] || fail "omarchy theme studio says why it can't open a linked theme"
 
 cat >"$test_tmp/bin/omarchy-theme-studio" <<'SH2'
 #!/bin/bash
@@ -202,8 +230,14 @@ cat >"$test_tmp/bin/omarchy-agent" <<'SH2'
 printf 'agent:%s\n' "$*"
 SH2
 chmod +x "$test_tmp/bin/omarchy-theme-studio" "$test_tmp/bin/omarchy-agent"
+cat >"$test_tmp/bin/omarchy-default-agent" <<'SH2'
+#!/bin/bash
+echo "${DEFAULT_AGENT:-}"
+SH2
+chmod +x "$test_tmp/bin/omarchy-default-agent"
 make_theme() { PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" "$@" theme; }
 [[ $(make_theme) == "studio:--new" ]] || fail "make theme opens Theme Studio"
 [[ $(make_theme --agent codex) == "studio:--new --agent codex" ]] || fail "make theme pre-selects the agent"
+[[ $(DEFAULT_AGENT=grok make_theme) == "agent:--pick"* ]] || fail "a default agent Theme Studio can't run makes the theme on its own"
 [[ $(make_theme --agent grok) == "agent:--agent grok"* ]] || fail "an agent Theme Studio can't run makes the theme on its own"
 pass "omarchy agent make theme opens Theme Studio"

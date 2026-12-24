@@ -7,10 +7,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn, execFile } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
 import { OMARCHY_PATH, OMARCHY_BIN, HOME } from './agents.mjs';
 import {
-  startStudio, activeTurns, broadcastList, isKnownItem, SLUG_RE,
+  startStudio, activeTurns, broadcastList, isKnownItem,
   isContainedDir, readFilePrefix, readJsonBody, sendJson, verifyShellSecurity,
 } from './server.mjs';
 
@@ -22,7 +22,10 @@ const CANDIDATES_DIR = path.join(CACHE_DIR, 'candidates');
 const THUMBS_DIR = path.join(CACHE_DIR, 'thumbs');
 const UNDO_DIR = path.join(CACHE_DIR, `undo-${process.pid}`);
 const MAX_UNDO_STEPS = 10;
-const IMAGE_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
+// As omarchy-theme-install names them.
+const THEME_RE = /^[a-z0-9_][a-z0-9._+-]*$/;
+const IMAGE_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp' };
+const VIDEO_RE = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 for (const dir of [CANDIDATES_DIR, THUMBS_DIR]) fs.mkdirSync(dir, { recursive: true });
@@ -33,10 +36,25 @@ const colorsFile = slug => path.join(THEMES_DIR, slug, 'colors.toml');
 // As omarchy-theme-color reads it: what is between the quotes.
 function readColors(slug) {
   const colors = {};
-  for (const [, key, value] of (readFilePrefix(colorsFile(slug), 65536) || '').matchAll(/^\s*([a-z_]+)\s*=\s*["']([^"'\n]*)["']/gm)) {
+  for (const [, key, value] of (readFilePrefix(colorsFile(slug), 65536) || '').matchAll(/^\s*([a-z0-9_]+)\s*=\s*["']([^"'\n]*)["']/gm)) {
     colors[key] = value;
   }
   return colors;
+}
+
+// Every color as the desktop gets it, those the file leaves out included.
+const resolved = new Map();       // slug -> { text, colors }
+function resolveColors(slug) {
+  const text = readFilePrefix(colorsFile(slug), 65536);
+  if (resolved.get(slug)?.text !== text) {
+    const colors = {};
+    try {
+      const out = execFileSync(path.join(OMARCHY_BIN, 'omarchy-theme-color'), ['--file', colorsFile(slug), '--all'], { encoding: 'utf8', timeout: 5000 });
+      for (const line of out.trim().split('\n')) colors[line.split('\t')[0]] = line.split('\t')[1];
+    } catch {}
+    resolved.set(slug, { text, colors });
+  }
+  return resolved.get(slug).colors;
 }
 
 const wallpaperDir = (slug, picked) => (picked ? path.join(THEMES_DIR, slug, 'backgrounds') : path.join(CANDIDATES_DIR, slug));
@@ -48,7 +66,7 @@ function listImages(dir) {
   let names = [];
   try { names = fs.readdirSync(dir).sort(); } catch { return []; }
   return names.flatMap(name => {
-    if (name.startsWith('.') || name.startsWith('omarchy.') || !IMAGE_TYPES[path.extname(name).toLowerCase()]) return [];
+    if (name.startsWith('.') || name.startsWith('omarchy.') || !(IMAGE_TYPES[path.extname(name).toLowerCase()] || VIDEO_RE.test(name))) return [];
     try {
       const st = fs.lstatSync(path.join(dir, name));
       return st.isFile() && st.size ? [{ name, v: Math.round(st.mtimeMs), size: st.size }] : [];
@@ -85,8 +103,9 @@ function listThemes() {
       const picked = new Set(wallpapers.map(i => baseName(i.name)));
       return {
         name: slug,
-        title: slug.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
+        title: slug.split(/[-_]/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
         colors: readColors(slug),
+        drawn: resolveColors(slug),
         wallpapers,
         candidates: listImages(wallpaperDir(slug, false)).filter(i => !picked.has(baseName(i.name))),
         applied: isApplied(slug, wallpapers),
@@ -147,9 +166,17 @@ function setColor(slug, key, value) {
 // one goes through a name of its own first, since the new names can be taken.
 function orderWallpapers(slug, names) {
   const dir = wallpaperDir(slug, true);
-  const moves = names.map((name, i) => [name, `.moving-${i}`, `${i + 1}-${baseName(name)}`]);
-  for (const [name, temp] of moves) fs.renameSync(path.join(dir, name), path.join(dir, temp));
-  for (const [, temp, next] of moves) fs.renameSync(path.join(dir, temp), path.join(dir, next));
+  const stem = name => path.parse(name).name;
+  const moves = names.flatMap((name, i) => {
+    const next = `${i + 1}-${baseName(name)}`;
+    // An intro or loop belongs to the wallpaper it shares its name with.
+    const videos = ['intros', 'loops'].map(sub => path.join(dir, sub)).flatMap(sub => listImages(sub)
+      .filter(video => stem(video.name) === stem(name))
+      .map(video => [sub, video.name, stem(next) + path.extname(video.name)]));
+    return [[dir, name, next], ...videos];
+  });
+  moves.forEach(([folder, name], i) => fs.renameSync(path.join(folder, name), path.join(folder, `.moving-${i}`)));
+  moves.forEach(([folder, , next], i) => fs.renameSync(path.join(folder, `.moving-${i}`), path.join(folder, next)));
 }
 
 // Pick a candidate, put a wallpaper back among them, or show one first.
@@ -194,7 +221,7 @@ function checkTheme(slug) {
 // the theme's text on a faint background.
 function barText(slug, name, picked) {
   if (!listImages(wallpaperDir(slug, picked)).some(i => i.name === name)) throw new Error(`No wallpaper ${name}`);
-  const { foreground, background } = readColors(slug);
+  const { foreground, background } = resolveColors(slug);
   return new Promise(resolve => {
     execFile(path.join(OMARCHY_BIN, 'omarchy-bar-text-color'), ['top', '26', foreground, background,
       '--background', path.join(wallpaperDir(slug, picked), name), '--screen', '1280x720', '--spans', '0-0.12,0.42-0.58,0.88-1'],
@@ -222,12 +249,13 @@ async function applyTheme(slug) {
 }
 
 // ---- Routes ----------------------------------------------------------------
-function thumbnail(file, v) {
-  const thumb = path.join(THUMBS_DIR, `${crypto.createHash('sha256').update(`${file}\0${v}`).digest('hex').slice(0, 32)}.jpg`);
+// A still of the first frame, which is all a video or an animation shows here.
+function still(file, v, size) {
+  const thumb = path.join(THUMBS_DIR, `${crypto.createHash('sha256').update(`${file}\0${v}\0${size}`).digest('hex').slice(0, 32)}.jpg`);
   return new Promise(resolve => {
     if (fs.existsSync(thumb)) return resolve(thumb);
     const temp = `${thumb}.${crypto.randomBytes(4).toString('hex')}.jpg`;
-    execFile('magick', [file, '-thumbnail', '320x180^', '-gravity', 'center', '-extent', '320x180', '-quality', '82', temp], { timeout: 20000 }, err => {
+    execFile('magick', [`${file}[0]`, '-thumbnail', `${size}^`, '-gravity', 'center', '-extent', size, '-quality', '82', temp], { timeout: 20000 }, err => {
       if (err) return resolve(null);
       fs.renameSync(temp, thumb);
       resolve(thumb);
@@ -240,9 +268,10 @@ async function sendWallpaper(req, res, url) {
   if (err) return sendJson(res, 403, { error: err });
   const slug = url.searchParams.get('theme') || '';
   const dir = wallpaperDir(slug, url.searchParams.has('picked'));
-  const image = SLUG_RE.test(slug) && listImages(dir).find(i => i.name === url.searchParams.get('name'));
+  const image = THEME_RE.test(slug) && listImages(dir).find(i => i.name === url.searchParams.get('name'));
   const file = image && path.join(dir, image.name);
-  const shown = file && url.searchParams.has('thumb') ? await thumbnail(file, image.v) : file;
+  const size = url.searchParams.has('thumb') ? '320x180' : VIDEO_RE.test(file) && '1920x1080';
+  const shown = file && size ? await still(file, image.v, size) : file;
   if (!shown) return sendJson(res, 404, { error: 'No such wallpaper' });
   res.writeHead(200, {
     'Content-Type': IMAGE_TYPES[path.extname(shown).toLowerCase()],
@@ -267,7 +296,7 @@ async function themeRoute(req, res, url) {
     if (action === 'apply') {
       await applyTheme(slug);
     } else if (action === 'color') {
-      if (!/^[a-z_]+$/.test(body.key) || !COLOR_RE.test(body.value)) throw new Error('Invalid color');
+      if (!/^[a-z0-9_]+$/.test(body.key) || !COLOR_RE.test(body.value)) throw new Error('Invalid color');
       setColor(slug, body.key, body.value);
     } else {
       if (!['pick', 'drop', 'first'].includes(body.action)) throw new Error('Invalid action');
@@ -313,6 +342,7 @@ await startStudio({
   page: path.join(OMARCHY_PATH, 'default', 'studio', 'theme-studio.html'),
   root: THEMES_DIR,
   mainFile: 'colors.toml',
+  slugRe: THEME_RE,
   list: listThemes,
   prepareTurn(slug) {
     const dir = isContainedDir(THEMES_DIR, slug);
