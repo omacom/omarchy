@@ -31,3 +31,15 @@ For each window, we divided the change in Linux process CPU ticks (`/proc/<pid>/
 | Stream payload acknowledged by the tablet | 9.9–13.5 kb/s | 2.1–4.0 kb/s |
 
 Restoring animation restored the higher load. In an offscreen input test the first tap after inactivity both resumed animation and changed the console theme. All 11 simulated lighting controls passed; no physical light was operated. Physical first-tap response, host watt-hours, tablet battery runtime and multi-stream scaling were not measured. A useful next comparison is static idle with one viewer versus no viewers, measuring host and client energy separately and timing the first usable frame on reconnect.
+
+## 2026-12-24 | PERC, memory and event logging
+
+Backed up all 512 entries in the full BMC event log as raw records and text. Verified both checksums before clearing it. The BMC logged the reset. The archive can't tell us what happened while the log was full.
+
+MegaCLI read both PERC 6/i virtual disks as optimal. VD0 uses write-back; VD1 uses write-through by configuration. The battery reported optimal at 86% and 29 °C, with no replacement requested. The 2024 battery alerts don't establish a failure today. All six physical disks returned SMART health OK.
+
+Both memory controllers showed zero corrected and zero uncorrected errors. rasdaemon was recording memory and machine-check events; its new database had zero records. That's a baseline, not a lifetime error count.
+
+The Xeons were running microcode 0x1f. Linux still reported MDS vulnerable and residual L1TF exposure with Hyper-Threading enabled. No CPU, BIOS or RAID settings changed, and no firmware was flashed.
+
+For watts, read the IPMI sensor named `System Level`: it reported 182 W at the time of the check. This BMC rejected the DCMI power-reading command. An unsupported reading isn't zero watts.
