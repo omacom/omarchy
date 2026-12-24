@@ -68,6 +68,24 @@ HOME="$test_tmp/relink" "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" || fail "o
   fail "every skill in the checkout is linked, including ones the package lacks"
 pass "omarchy-agent-skills-link moves Omarchy's skill links to the tree in use and keeps the user's"
 
+if (( EUID != 0 )); then
+  mkdir -p "$test_tmp/readonly-home/.vibe" "$test_tmp/readonly-skills"
+  ln -s "$test_tmp/readonly-skills" "$test_tmp/readonly-home/.vibe/skills"
+  chmod 555 "$test_tmp/readonly-skills"
+  HOME="$test_tmp/readonly-home" VIBE_HOME= \
+    "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" 2>"$test_tmp/readonly-warning" ||
+    fail "an unwritable Vibe skills directory does not stop other harnesses"
+  grep -Fq "Skipping agent skills in $test_tmp/readonly-home/.vibe/skills" "$test_tmp/readonly-warning" ||
+    fail "an unwritable skills directory is reported"
+  [[ -L $test_tmp/readonly-home/.agents/skills/omarchy && ! -e $test_tmp/readonly-skills/omarchy ]] ||
+    fail "unwritable skills remain untouched while other harnesses are linked"
+  chmod 755 "$test_tmp/readonly-skills"
+  HOME="$test_tmp/readonly-home" VIBE_HOME= "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" ||
+    fail "a directory made writable can be linked later"
+  [[ -L $test_tmp/readonly-skills/omarchy ]] || fail "writable Vibe skills are linked on retry"
+  pass "unwritable user-managed skills are reported and skipped"
+fi
+
 # Pi's extension package follows the same rules as the skills.
 [[ $(readlink "$test_tmp/home/.pi/agent/extensions/omarchy") == "$ROOT/default/agents/pi" ]] ||
   fail "omarchy-provision-user links Omarchy's Pi package"
