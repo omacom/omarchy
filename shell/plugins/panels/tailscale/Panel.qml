@@ -343,7 +343,12 @@ Panel {
       stops.push("rename")
       return stops
     }
-    if (section === "peers") return tailscale.canSendFiles(filteredPeers[index]) ? ["send", "copy"] : ["copy"]
+    if (section === "peers") {
+      var peer = filteredPeers[index]
+      var actions = tailscale.canSendFiles(peer) ? ["send", "copy"] : ["copy"]
+      if (tailscale.tailRemoteUrl(peer)) actions.unshift("remote")
+      return actions
+    }
     return ["row"]
   }
 
@@ -433,7 +438,8 @@ Panel {
     } else if (focusSection === "search") {
       toggleSearch()
     } else if (focusSection === "peers") {
-      if (keyStop === "send") sendPeerFile(selectedPeer())
+      if (keyStop === "remote") openTailRemote(selectedPeer())
+      else if (keyStop === "send") sendPeerFile(selectedPeer())
       else openSelectedPeerCopyMenu()
     } else if (focusSection === "exitNodes") {
       chooseExitNode(selectedExitNode())
@@ -479,6 +485,12 @@ Panel {
     peerIndex = index
     keyStopName = stop || landingStop("peers")
     scrollCursorIntoView()
+  }
+
+  function openTailRemote(peer) {
+    if (!tailscale.tailRemoteUrl(peer)) return
+    tailscale.openTailRemote(peer)
+    close()
   }
 
   // The file picker takes over from here, so get the panel out of the way.
@@ -1608,6 +1620,18 @@ Panel {
           font.pixelSize: Style.font.caption
           elide: Text.ElideRight
         }
+      }
+
+      PanelActionButton {
+        visible: tailscale.tailRemoteUrl(peerRow.peer) !== ""
+        iconText: "󰍹"
+        tooltipText: "TailRemote"  // i18n: ignore
+        foreground: root.foreground
+        fontFamily: root.fontFamily
+        hasCursor: root.hasStop("peers", peerRow.rowIndex, "remote")
+        onHovered: function(on) { if (on) root.setPeerCursor(peerRow.rowIndex, "remote") }
+        Layout.alignment: Qt.AlignVCenter
+        onClicked: root.openTailRemote(peerRow.peer)
       }
 
       PanelActionButton {

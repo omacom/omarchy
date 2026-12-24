@@ -195,6 +195,16 @@ Item {
     return ips.length > 0 ? ips[0] : ""
   }
 
+  function tailRemoteUrl(peer) {
+    return Model.tailRemoteUrl(peer, settings.tailRemoteHosts)
+  }
+
+  function openTailRemote(peer) {
+    var url = tailRemoteUrl(peer)
+    if (!url) return
+    Quickshell.execDetached(["omarchy-launch-webapp", url])
+  }
+
   function canSendFiles(peer) {
     if (!peer) return false
     // A bridged machine is sent to through its bridge, whatever this one does.

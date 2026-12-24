@@ -13,6 +13,16 @@ Native Omarchy bar widget for Tailscale.
 - Send files to a machine with Taildrop, when the tailnet allows file sharing
 - Bridge another tailnet directly from the panel (or from an inactive connection), to reach its machines over ssh as `<machine>.<tailnet>.local` without disconnecting the current tailnet
 
+## TailRemote
+
+Set `tailRemoteHosts` to the full MagicDNS names of machines running TailRemote, separated by commas:
+
+```bash
+omarchy bar set omarchy.tailscale tailRemoteHosts "desktop.example.ts.net,laptop.example.ts.net"
+```
+
+Click the monitor beside an online machine or select the monitor with the arrow keys and press Enter. The viewer opens in a web app over HTTPS on port 7443. The widget does not check whether the host service is running. Leave the setting empty to hide the action.
+
 ## Keyboard shortcuts
 
 Inside the panel:
