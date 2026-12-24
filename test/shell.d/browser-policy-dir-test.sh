@@ -213,13 +213,26 @@ as_root() { unprivileged_as_root "$@"; }
 if browser_policy_firefox_hardened "$fx_link_root/opt/zen"; then
   fail "a planted Firefox distribution symlink is not treated as hardened"
 fi
-browser_policy_setup_firefox_distribution "$fx_link_root/opt/zen" ||
-  fail "Firefox setup replaces a planted distribution symlink"
+(
+  stat() {
+    if [[ $2 == "%U" && $3 == "$fx_link_root/opt"* ]]; then
+      printf 'root\n'
+    else
+      command stat "$@"
+    fi
+  }
+  browser_policy_setup_firefox_distribution "$fx_link_root/opt/zen" || exit 1
+  as_root() { return 1; }
+  browser_policy_install_firefox_preferences "$fx_link_root/opt" ||
+    fail "a second user does not need sudo after Firefox preferences are installed"
+) || fail "Firefox setup replaces a planted distribution symlink"
 [[ ! -L $fx_link_root/opt/zen ]] || fail "Firefox setup unlinks a planted distribution symlink"
 [[ -d $fx_link_root/opt/zen && ! -L $fx_link_root/opt/zen ]] ||
   fail "Firefox setup recreates the distribution directory"
 [[ -f $fx_link_root/opt/zen/policies.json && ! -L $fx_link_root/opt/zen/policies.json ]] ||
   fail "Firefox setup writes policies.json into the recreated directory"
+[[ -f $fx_link_root/opt/browser/defaults/preferences/omarchy.js && ! -L $fx_link_root/opt/browser/defaults/preferences/omarchy.js ]] ||
+  fail "Firefox setup writes omarchy.js into the sibling preferences directory"
 grep -Fxq 'planted' "$fx_link_root/attacker/policies.json" ||
   fail "replacing a Firefox distribution symlink does not delete the symlink target"
 pass "Firefox setup does not follow a planted distribution symlink"
@@ -365,6 +378,22 @@ browser_policy_firefox_disable_app_update "$fx_merge"
 [[ $(jq -c . "$fx_merge/policies.json") == '{"policies":{"DisableAppUpdate":true}}' ]] ||
   fail "Firefox's updater is turned off in a file with no policies yet" "$(cat "$fx_merge/policies.json")"
 pass "Firefox's updater is turned off in existing policies"
+
+printf '%s\n' '{"policies":{"DisableAppUpdate":true,"ExtensionSettings":{},"Preferences":{"apz.overscroll.enabled":{"Value":true,"Status":"default"},"media.hardware-video-decoding.force-enabled":{"Value":false,"Status":"default"},"widget.disable-swipe-tracker":{"Value":false,"Status":"default"}}}}' >"$fx_merge/policies.json"
+browser_policy_firefox_strip_policy_preferences "$fx_merge"
+browser_policy_firefox_strip_policy_preferences "$fx_merge"
+[[ $(jq -c '.policies' "$fx_merge/policies.json") == '{"DisableAppUpdate":true,"ExtensionSettings":{},"Preferences":{"media.hardware-video-decoding.force-enabled":{"Value":false,"Status":"default"}}}' ]] ||
+  fail "only Omarchy's shipped preference defaults are stripped from existing policies" "$(cat "$fx_merge/policies.json")"
+custom_preferences='{ "policies": { "Preferences": { "apz.overscroll.enabled": {"Value":true,"Status":"default","Comment":"local"} } } }'
+printf '%s\n' "$custom_preferences" >"$fx_merge/policies.json"
+browser_policy_firefox_strip_policy_preferences "$fx_merge"
+[[ $(<"$fx_merge/policies.json") == "$custom_preferences" ]] ||
+  fail "a customized Firefox preference entry leaves the entire policy file unchanged"
+printf 'not json\n' >"$fx_merge/policies.json"
+browser_policy_firefox_strip_policy_preferences "$fx_merge"
+[[ $(<"$fx_merge/policies.json") == "not json" ]] ||
+  fail "an unreadable Firefox policies.json is left alone by the preference strip"
+pass "Firefox policies keep custom entries when shipped preferences are stripped"
 
 low_mem_dir=$test_tmp/low-mem-policy
 low_mem_info=$test_tmp/meminfo

@@ -244,10 +244,60 @@ browser_policy_firefox_disable_app_update() {
   browser_policy_firefox_enable "$1" DisableAppUpdate
 }
 
+# Remove exact legacy Omarchy preference entries from the distribution policy.
+# Leave administrator settings and unrelated policies in place.
+browser_policy_firefox_strip_policy_preferences() {
+  local file=$1/policies.json
+  local defaults='{"apz.overscroll.enabled":true,"media.ffmpeg.vaapi.enabled":true,"media.hardware-video-decoding.force-enabled":true,"widget.disable-swipe-tracker":false,"widget.wayland.fractional-scale.enabled":true}'
+  local tmp
+  local status=0
+
+  browser_policy_firefox_policy_file_ok "$file" || return 0
+
+  tmp=$(mktemp) || return 1
+  if jq -es --argjson defaults "$defaults" '
+    select(length == 1) | .[0] as $original | $original
+    | select((.policies.Preferences | type) == "object" and .policies.Preferences != {})
+    | .policies.Preferences |= with_entries(
+        select(.key as $key | ($defaults | has($key) | not)
+          or .value != {Value: $defaults[$key], Status: "default"})
+      )
+    | if .policies.Preferences == {} then del(.policies.Preferences) else . end
+    | select(. != $original)
+  ' "$file" >"$tmp" 2>/dev/null; then
+    as_root install -m 644 -o root -g root -T "$tmp" "$file" || status=1
+  fi
+  rm -f "$tmp"
+  return $status
+}
+
+browser_policy_install_firefox_preferences() {
+  local dir=$1
+  local component
+  local preferences=$OMARCHY_PATH/default/firefox/omarchy.js
+
+  # Zen may omit the defaults directories. Create them under the trusted package tree.
+  browser_policy_parent_hardened "$dir" || return 1
+  for component in browser defaults preferences; do
+    dir+=/$component
+    if [[ -e $dir || -L $dir ]]; then
+      browser_policy_parent_hardened "$dir" || return 1
+    else
+      as_root install -d -m 0755 -o root -g root "$dir" || return 1
+    fi
+  done
+
+  if browser_policy_firefox_policy_file_ok "$dir/omarchy.js" && cmp -s "$preferences" "$dir/omarchy.js"; then
+    return 0
+  fi
+  as_root install -m 644 -o root -g root -T "$preferences" "$dir/omarchy.js"
+}
+
 browser_policy_setup_firefox_distribution() {
   local distribution_dir=$1
   local policies=${2:-$OMARCHY_PATH/default/firefox/policies.json}
 
+  browser_policy_install_firefox_preferences "${distribution_dir%/*}" || return 1
   browser_policy_setup_parent "$distribution_dir"
   browser_policy_purge_dir "$distribution_dir"
   browser_policy_install_firefox_policies "$distribution_dir" "$policies"
