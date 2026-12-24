@@ -102,6 +102,22 @@ exit 0
 """,
     executable=True,
 )
+write_file(
+    stub / "pacman",
+    """#!/bin/bash
+printf 'pacman %s\\n' "$*" >>"${PACMAN_LOG:-/dev/null}"
+if [[ " $* " == *" -Qi "* ]]; then
+  pkg=${!#}
+  if [[ " ${FAKE_INSTALLED:-} " == *" $pkg "* ]]; then
+    printf 'Name            : %s\\nVersion         : 1\\n' "$pkg"
+    exit 0
+  fi
+  exit 1
+fi
+exit 0
+""",
+    executable=True,
+)
 
 MULTILIB_CONF = TMP / "pacman.conf"
 write_file(MULTILIB_CONF, "[options]\n[multilib]\n")
@@ -352,10 +368,36 @@ add_nvidia(multi_kernel_580, "1b80", "GP104 [GeForce GTX 1080]")
 add_modules(multi_kernel_580, "linux-omarchy", "linux-omarchy-bore")
 result, queue, services = run_leaf("install/hardware/nvidia.sh", multi_kernel_580)
 check(
-    "nvidia.sh keeps the signed linux-omarchy 580xx prebuilt module when an unsupported kernel is also installed",
+    "nvidia.sh uses 580xx DKMS when an installed kernel has no matching 580xx prebuilt module",
     result.returncode == 0
-    and "linux-omarchy-nvidia-580xx" in queue
-    and "nvidia-580xx-dkms" not in queue,
+    and "nvidia-580xx-dkms" in queue
+    and "linux-omarchy-nvidia-580xx" not in queue,
+    (result.returncode, result.stderr, queue),
+)
+
+lts_580 = new_case("nvidia-580-lts")
+add_nvidia(lts_580, "1b80", "GP104 [GeForce GTX 1080]")
+add_modules(lts_580, "linux-omarchy", "linux-lts")
+result, queue, services = run_leaf("install/hardware/nvidia.sh", lts_580)
+check(
+    "nvidia.sh 580xx GTX 1080 with linux-omarchy + linux-lts selects nvidia-580xx-dkms",
+    result.returncode == 0
+    and "nvidia-580xx-dkms" in queue
+    and "linux-omarchy-nvidia-580xx" not in queue
+    and "nvidia-580xx-utils" in queue,
+    (result.returncode, result.stderr, queue),
+)
+
+lts_open = new_case("nvidia-open-lts")
+add_nvidia(lts_open, "2684", "AD102 [GeForce RTX 4090]")
+add_modules(lts_open, "linux-omarchy", "linux-lts")
+result, queue, services = run_leaf("install/hardware/nvidia.sh", lts_open)
+check(
+    "nvidia.sh open RTX 4090 with linux-omarchy + linux-lts covers both kernels with prebuilt modules",
+    result.returncode == 0
+    and "linux-omarchy-nvidia-open" in queue
+    and "nvidia-open-lts" in queue
+    and "nvidia-open-dkms" not in queue,
     (result.returncode, result.stderr, queue),
 )
 
@@ -498,6 +540,109 @@ check(
     (result.returncode, result.stderr, queue, state_text(conflict)),
 )
 
+def run_engine_remove(case, profile, extra=None):
+    env = base_env(case, extra, reset_queues=False)
+    return subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "install" / "helpers" / "chwd_profile_engine" / "cli.py"),
+            "remove",
+            "--profile",
+            profile,
+            "--backend",
+            "pacman",
+            "--pmconfig",
+            str(MULTILIB_CONF),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+rtx_remove = new_case("nvidia-remove-rtx4090")
+add_nvidia(rtx_remove, "2684", "AD102 [GeForce RTX 4090]")
+add_modules(rtx_remove, "linux-omarchy")
+result, queue, services = run_leaf("install/hardware/nvidia.sh", rtx_remove)
+rtx_modprobe = rtx_remove / "root" / "etc" / "modprobe.d" / "nvidia.conf"
+rtx_initramfs = rtx_remove / "root" / "etc" / "mkinitcpio.conf.d" / "nvidia.conf"
+rtx_dropins_written = rtx_modprobe.is_file() and rtx_initramfs.is_file()
+remove_result = run_engine_remove(
+    rtx_remove,
+    "nvidia-open-dkms",
+    {
+        "FAKE_INSTALLED": "nvidia-utils egl-wayland opencl-nvidia libva-nvidia-driver vulkan-icd-loader nvidia-settings linux-omarchy-nvidia-open",
+        "PACMAN_LOG": str(rtx_remove / "pacman.log"),
+    },
+)
+check(
+    "removing nvidia-open-dkms on RTX 4090 removes Omarchy NVIDIA mkinitcpio/modprobe drop-ins",
+    result.returncode == 0
+    and rtx_dropins_written
+    and remove_result.returncode == 0
+    and not rtx_modprobe.exists()
+    and not rtx_initramfs.exists()
+    and state_text(rtx_remove) == "",
+    (
+        result.returncode,
+        result.stderr,
+        remove_result.returncode,
+        remove_result.stderr,
+        rtx_modprobe.exists(),
+        rtx_initramfs.exists(),
+        state_text(rtx_remove),
+    ),
+)
+
+preserve_nvidia = new_case("nvidia-preserve-user-dropins")
+add_nvidia(preserve_nvidia, "2684", "AD102 [GeForce RTX 4090]")
+add_modules(preserve_nvidia, "linux-omarchy")
+user_modprobe = preserve_nvidia / "root" / "etc" / "modprobe.d" / "nvidia.conf"
+user_initramfs = preserve_nvidia / "root" / "etc" / "mkinitcpio.conf.d" / "nvidia.conf"
+user_modprobe_text = "# machine configuration\noptions nvidia_drm modeset=1 modeset_state=user\n"
+user_initramfs_text = "MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\nHOOKS+=(custom)\n"
+write_file(user_modprobe, user_modprobe_text)
+write_file(user_initramfs, user_initramfs_text)
+result, queue, services = run_leaf("install/hardware/nvidia.sh", preserve_nvidia)
+check(
+    "nvidia.sh preserves pre-existing machine nvidia.conf drop-ins by using omarchy-nvidia.conf",
+    result.returncode == 0
+    and user_modprobe.read_text() == user_modprobe_text
+    and user_initramfs.read_text() == user_initramfs_text
+    and (preserve_nvidia / "root" / "etc" / "modprobe.d" / "omarchy-nvidia.conf").read_text()
+    == "options nvidia_drm modeset=1\n"
+    and (preserve_nvidia / "root" / "etc" / "mkinitcpio.conf.d" / "omarchy-nvidia.conf").read_text()
+    == "MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n",
+    (
+        result.returncode,
+        result.stderr,
+        user_modprobe.read_text(),
+        user_initramfs.read_text(),
+    ),
+)
+remove_result = run_engine_remove(
+    preserve_nvidia,
+    "nvidia-open-dkms",
+    {
+        "FAKE_INSTALLED": "nvidia-utils egl-wayland opencl-nvidia libva-nvidia-driver vulkan-icd-loader nvidia-settings linux-omarchy-nvidia-open",
+        "PACMAN_LOG": str(preserve_nvidia / "pacman.log"),
+    },
+)
+check(
+    "removing the profile keeps pre-existing machine drop-ins and deletes only Omarchy alternate files",
+    remove_result.returncode == 0
+    and user_modprobe.read_text() == user_modprobe_text
+    and user_initramfs.read_text() == user_initramfs_text
+    and not (preserve_nvidia / "root" / "etc" / "modprobe.d" / "omarchy-nvidia.conf").exists()
+    and not (preserve_nvidia / "root" / "etc" / "mkinitcpio.conf.d" / "omarchy-nvidia.conf").exists(),
+    (
+        remove_result.returncode,
+        remove_result.stderr,
+        user_modprobe.read_text(),
+        user_initramfs.read_text(),
+    ),
+)
+
 # ---------------------------------------------------------------------------
 # AMD hardware leaf
 # ---------------------------------------------------------------------------
@@ -536,6 +681,30 @@ add_pci(amd_arm / "pci", "0000:03:00.0", "0x1002", "0x744c", "0x030000")
 result, queue, services = run_leaf("install/hardware/amd/gpu.sh", amd_arm, {"FAKE_ARCH": "aarch64"})
 check("amd/gpu.sh stays x86-only like the existing AMD hardware leaf policy", result.returncode == 0 and queue == [] and state_text(amd_arm) == "", (result.returncode, queue, result.stderr))
 
+amd_nomulti = new_case("amd-no-multilib")
+add_pci(amd_nomulti / "pci", "0000:03:00.0", "0x1002", "0x744c", "0x030000")
+write_file(amd_nomulti / "pci.ids", "1002  AMD\n\t744c  Navi 31 [Radeon RX 7900 XTX]\n")
+result, queue, services = run_leaf(
+    "install/hardware/amd/gpu.sh",
+    amd_nomulti,
+    {"OMARCHY_PACMAN_CONF": NOMULTILIB_CONF},
+)
+check(
+    "amd/gpu.sh without multilib installs base packages including vulkan-radeon and no lib32 packages",
+    result.returncode == 0
+    and queue
+    == [
+        "mesa",
+        "vulkan-radeon",
+        "xf86-video-amdgpu",
+        "gst-plugin-va",
+        "linux-firmware-amdgpu",
+        "opencl-mesa",
+    ]
+    and not any(p.startswith("lib32-") for p in queue),
+    (result.returncode, result.stderr, queue),
+)
+
 # ---------------------------------------------------------------------------
 # VM and fallback leaves
 # ---------------------------------------------------------------------------
@@ -550,6 +719,23 @@ check(
     and services == ["vboxservice.service"]
     and "virtualbox" in state_text(virtualbox),
     (result.returncode, result.stderr, queue, services, state_text(virtualbox)),
+)
+
+vmsvga = new_case("vm-virtualbox-vmsvga")
+add_pci(vmsvga / "pci", "0000:00:02.0", "0x15ad", "0x0405", "0x030000")
+result, queue, services = run_leaf(
+    "install/hardware/vm-gpu.sh",
+    vmsvga,
+    {"IS_VM": "1", "OMARCHY_ENVIRONMENT_TYPE": "oracle"},
+)
+check(
+    "vm-gpu.sh selects virtualbox guest tools/service for VMSVGA 15ad:0405 in an oracle VM",
+    result.returncode == 0
+    and queue == ["virtualbox-guest-utils"]
+    and services == ["vboxservice.service"]
+    and "virtualbox" in state_text(vmsvga)
+    and "vmware" not in state_text(vmsvga),
+    (result.returncode, result.stderr, queue, services, state_text(vmsvga)),
 )
 
 vmware = new_case("vm-vmware")

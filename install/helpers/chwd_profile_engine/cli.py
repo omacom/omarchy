@@ -117,7 +117,8 @@ def _add_common_options(parser: argparse.ArgumentParser) -> None:
         help=(
             "Installed-profile state root containing local/pci and local/usb "
             "(default: $OMARCHY_PROFILE_STATE_ROOT or "
-            "/var/lib/omarchy/chwd-profile-engine)"
+            "/var/lib/omarchy/chwd-profile-engine; under --pmroot when a "
+            "target root is given)"
         ),
     )
     parser.add_argument(
@@ -153,11 +154,17 @@ def _add_common_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--pmroot",
         default="/",
-        help="pacman -r root argument (raw pacman backend)",
+        help=(
+            "pacman -r target root; a non-/ target also roots profile hooks, "
+            "installed-profile state and target kernel/package checks"
+        ),
     )
     parser.add_argument(
         "--root",
-        help="Prefix for profile hook file writes (test seam; default: $OMARCHY_PROFILE_ROOT or empty)",
+        help=(
+            "Prefix for profile hook file writes (test seam; default: "
+            "$OMARCHY_PROFILE_ROOT, or the --pmroot target root)"
+        ),
     )
     parser.add_argument(
         "--backend",
@@ -317,6 +324,10 @@ def _normalize_root(root: str | None) -> str:
     return root.rstrip("/")
 
 
+def _normalize_pmroot(pmroot: str | None) -> str:
+    return script_module.normalize_pmroot(pmroot or "/")
+
+
 def _resolve_options(
     args: argparse.Namespace, default_backend: str = "omarchy"
 ) -> TransactionOptions:
@@ -334,13 +345,24 @@ def _resolve_options(
     )
     if backend not in ("omarchy", "pacman"):
         raise EngineError(f"unknown package backend '{backend}'")
+    pmroot = _normalize_pmroot(getattr(args, "pmroot", "/"))
+    explicit_root = getattr(args, "root", None)
+    if pmroot != "/":
+        # A target root owns hooks and config writes as well as package
+        # transactions; host-side OMARCHY_PROFILE_ROOT test prefixes must not
+        # redirect a --pmroot install back onto the host filesystem.
+        hook_root = pmroot
+    elif explicit_root:
+        hook_root = _normalize_root(explicit_root)
+    else:
+        hook_root = _normalize_root(None)
     return TransactionOptions(
         ids_dir=ids_dir,
         pacman_conf=Path(pacman_conf),
-        hook_root=_normalize_root(getattr(args, "root", None)),
+        hook_root=hook_root,
         backend=backend,
         pmcachedir=getattr(args, "pmcachedir", "/var/cache/pacman/pkg"),
-        pmroot=getattr(args, "pmroot", "/"),
+        pmroot=pmroot,
         omit_lib32=bool(getattr(args, "omit_lib32", False)),
     )
 
@@ -349,11 +371,18 @@ def _make_data(args: argparse.Namespace) -> Data:
     profiles_root = getattr(args, "profiles_root", None) or DEFAULT_PROFILES_ROOT
     ids_dir_arg = getattr(args, "ids_dir", None) or os.environ.get("OMARCHY_PROFILE_IDS_DIR")
     ids_dir = Path(ids_dir_arg) if ids_dir_arg else DEFAULT_IDS_DIR
+    pmroot = _normalize_pmroot(getattr(args, "pmroot", "/"))
     explicit_state = getattr(args, "state_root", None)
     explicit_installed = getattr(args, "installed_root", None)
     state_root = None
     installed_root = None
-    if explicit_state:
+    if pmroot != "/":
+        # Keep target install state inside the target root so a host-side
+        # install never observes a false "already installed" record.
+        state_root = str(
+            Path(pmroot) / "var/lib/omarchy/chwd-profile-engine"
+        )
+    elif explicit_state:
         state_root = explicit_state
     elif explicit_installed:
         installed_root = explicit_installed

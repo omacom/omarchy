@@ -29,7 +29,13 @@
 #   setup never queues a package that conflicts with the module package the
 #   machine already uses. DKMS is only queued when no installed or mapped
 #   prebuilt module exists, so a second unsupported kernel never replaces a
-#   signed linux-omarchy module package with unsigned DKMS.
+#   signed linux-omarchy module package with unsigned DKMS. For 580xx, whose
+#   prebuilt packages exist only for the Omarchy kernels, DKMS is chosen when
+#   no module package is installed and any installed kernel (for example
+#   linux-lts) has no matching 580xx prebuilt package, matching Omarchy's
+#   earlier multi-kernel behavior. The engine evaluates target-root packages
+#   (omarchy-pkg-present) and kernels (OMARCHY_KERNEL_MODULES_DIR) when
+#   --pmroot/--pmconfig selects a target root.
 # - device_id_ranges is an Omarchy schema extension (inclusive hex ID ranges)
 #   used by nvidia-dkms-580xx (0x1340-0x1dff, matching Omarchy's
 #   omarchy-hw-nvidia-without-gsp generation) and nouveau (0x0020-0x133f) so
@@ -61,7 +67,12 @@
 # - The .prime nvidia-powerd enable is left to Omarchy's nvidia.sh gating
 #   (GSP + battery + NVDA0820) rather than enabling it unconditionally; the
 #   Turing NvBoost modprobe drop-in and switcheroo-control stay in the hook.
-# - chwd's lib32-* multilib selection and hook order are preserved.
+# - NVIDIA profile removal cleans up Omarchy's generated early-KMS
+#   modprobe/mkinitcpio drop-ins (nvidia.conf or omarchy-nvidia.conf) only
+#   when their content is still the exact Omarchy-generated text, preserving
+#   any pre-existing user configuration; hook order matches chwd.
+# - chwd's base lib32-* filtering is extended to conditional packages as well
+#   so profiles stay installable when [multilib] is disabled.
 # - the qemu profile also matches display class 0380 because QEMU's
 #   virtio-gpu-pci (used by the ARM ISO boot launcher) exposes 0380 rather than
 #   0300; classes 0300 and 0380 are both display controllers.
@@ -77,6 +88,10 @@
 #   current media runtime stack (libvpl + vpl-gpu-rt) rather than the
 #   unmaintained intel-media-sdk; intel-media-sdk.ids remains ported as
 #   provenance data but is not used to select packages.
+# - VirtualBox's VMSVGA display adapter presents VMware's 15ad:0405 PCI ID
+#   while systemd-detect-virt reports "oracle", so the virtualbox profile also
+#   accepts vendor 15AD (environment_types still requires oracle) and VMware
+#   guests keep matching vmware through the vmware environment type.
 
 [nvidia-open-dkms]
 desc = 'Open source NVIDIA drivers for Linux (Latest)'
@@ -138,6 +153,23 @@ EOF
 pre_remove = """
     rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
 """
+post_remove = """
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
+    nvidia_modprobe='options nvidia_drm modeset=1'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_modprobe" ]; then
+            rm -f "$path"
+        fi
+    done
+    nvidia_initramfs='MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_initramfs" ]; then
+            rm -f "$path"
+        fi
+    done
+"""
 
 [nvidia-open-dkms.prime]
 desc = 'Open source NVIDIA drivers for Linux laptops (Latest)'
@@ -163,6 +195,21 @@ EOF
 """
 post_remove = """
     rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/chwd-nvidia.conf"
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
+    nvidia_modprobe='options nvidia_drm modeset=1'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_modprobe" ]; then
+            rm -f "$path"
+        fi
+    done
+    nvidia_initramfs='MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_initramfs" ]; then
+            rm -f "$path"
+        fi
+    done
 """
 
 [nvidia-dkms-580xx]
@@ -184,10 +231,11 @@ conditional_packages = """
 
     modules=""
     have_dkms=0
+    installed_modules=""
 
     for pkg in nvidia-580xx-dkms linux-omarchy-nvidia-580xx linux-omarchy-eevdf-nvidia-580xx linux-omarchy-muqss-nvidia-580xx; do
         if omarchy-pkg-present "$pkg" 2>/dev/null; then
-            modules+=" $pkg"
+            installed_modules+=" $pkg"
             if [ "$pkg" = "nvidia-580xx-dkms" ]; then
                 have_dkms=1
             fi
@@ -195,11 +243,18 @@ conditional_packages = """
     done
 
     # Preserve an installed DKMS 580xx package; it conflicts with the prebuilt
-    # module packages. Otherwise map every supported kernel to its prebuilt
-    # module package alongside any installed prebuilt modules.
+    # module packages. Otherwise map every installed kernel: prebuilt 580xx
+    # packages exist only for the Omarchy kernel variants, so if any installed
+    # kernel (for example linux-lts) has no matching prebuilt package and no
+    # module package is installed yet, use DKMS to cover every kernel.
     if [ "$have_dkms" = 0 ]; then
+        modules="$installed_modules"
+        kernel_count=0
+        unmapped_kernel=0
+        mapped_modules=""
         for pkgbase in "${OMARCHY_KERNEL_MODULES_DIR:-/usr/lib/modules}"/*/pkgbase; do
             [ -f "$pkgbase" ] || continue
+            kernel_count=$((kernel_count + 1))
             kernel="$(cat "$pkgbase")"
             case "$kernel" in
                 linux-omarchy) module="linux-omarchy-nvidia-580xx" ;;
@@ -208,18 +263,32 @@ conditional_packages = """
                 *) module="" ;;
             esac
             if [ -n "$module" ]; then
+                case " $mapped_modules " in
+                    *" $module "*) ;;
+                    *) mapped_modules+=" $module" ;;
+                esac
+            else
+                unmapped_kernel=1
+            fi
+        done
+        if [ -n "$installed_modules" ]; then
+            # Keep installed signed prebuilt modules and add mapped prebuilt
+            # packages rather than replacing them with conflicting DKMS.
+            for module in $mapped_modules; do
                 case " $modules " in
                     *" $module "*) ;;
                     *) modules+=" $module" ;;
                 esac
-            fi
-        done
+            done
+        elif [ "$kernel_count" -gt 0 ] && [ "$unmapped_kernel" = 0 ]; then
+            modules="$mapped_modules"
+        else
+            modules=" nvidia-580xx-dkms"
+        fi
+    else
+        modules="$installed_modules"
     fi
 
-    # Fallback when a kernel has no prebuilt module package
-    if [ -z "$modules" ]; then
-        modules=" nvidia-580xx-dkms"
-    fi
     echo "$modules"
 """
 pre_install = """
@@ -233,6 +302,23 @@ EOF
 """
 pre_remove = """
     rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
+"""
+post_remove = """
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/10-chwd-kms.conf"
+    nvidia_modprobe='options nvidia_drm modeset=1'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_modprobe" ]; then
+            rm -f "$path"
+        fi
+    done
+    nvidia_initramfs='MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)'
+    for name in nvidia.conf omarchy-nvidia.conf; do
+        path="${OMARCHY_PROFILE_ROOT:-}/etc/mkinitcpio.conf.d/$name"
+        if [ -f "$path" ] && [ "$(cat "$path")" = "$nvidia_initramfs" ]; then
+            rm -f "$path"
+        fi
+    done
 """
 
 [nvidia-dkms-580xx.prime]
@@ -360,7 +446,7 @@ fi
 """
 
 [virtualbox]
-vendor_ids = "80EE"
+vendor_ids = "80EE 15AD"
 device_ids = "*"
 class_ids = "0300"
 desc = 'VirtualBox tools'
