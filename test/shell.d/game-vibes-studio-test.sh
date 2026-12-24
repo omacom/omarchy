@@ -709,8 +709,13 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
   writeMockJsonl('opencode', [
     { type: 'reasoning', sessionID: 'oc-1', part: { type: 'reasoning', text: 'Checking audio synth' } },
     { type: 'tool_use', sessionID: 'oc-1', part: { type: 'tool', callID: 'oc-t1', tool: 'edit', state: { status: 'completed', input: { file_path: 'index.html' } } } },
-    { type: 'text', sessionID: 'oc-1', part: { type: 'text', text: 'Sound polished.' } },
   ]);
+  // Its answer comes in two pieces, split inside the é.
+  const answer = Buffer.from(JSON.stringify({ type: 'text', sessionID: 'oc-1', part: { type: 'text', text: 'Café polished.' } }) + '\n');
+  const split = answer.indexOf('é') + 1;
+  fs.writeFileSync(path.join(streamBin, 'answer-1'), answer.subarray(0, split));
+  fs.writeFileSync(path.join(streamBin, 'answer-2'), answer.subarray(split));
+  fs.appendFileSync(path.join(streamBin, 'opencode'), `cat "${streamBin}/answer-1"; sleep 0.2; cat "${streamBin}/answer-2"\n`);
   const srv5 = spawn(
     process.execPath,
     [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
@@ -785,7 +790,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
 
     const ocEvs = await collectTurn('opencode');
     assert.equal(joinText(ocEvs, 'agent:thinking'), 'Checking audio synth');
-    assert.equal(joinText(ocEvs, 'agent:delta'), 'Sound polished.');
+    assert.equal(joinText(ocEvs, 'agent:delta'), 'Café polished.', 'a character split between two reads stays whole');
     assert.ok(ocEvs.some(e => e.type === 'agent:activity' && e.label === 'Editing index.html' && e.state === 'done'));
   } finally {
     srv5.kill('SIGTERM');
