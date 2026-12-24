@@ -1552,12 +1552,6 @@
     "label": "RAM pielāgošana",
     "description": "Pielāgo zram, atmiņas atgūšanu un GPU atmiņu instalētās RAM apjomam"
   },
-  "install.phone": {
-    "label": "Tālrunis"
-  },
-  "remove.phone": {
-    "label": "Tālrunis"
-  },
   "appearance.background.choose": {
     "label": "Izvēlēties"
   },

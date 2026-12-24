@@ -1552,12 +1552,6 @@
     "label": "RAMチューニング",
     "description": "搭載RAM向けにzram、回収、GPUメモリを再調整"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "選択"
   },

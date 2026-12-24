@@ -1552,12 +1552,6 @@
     "label": "Ajust de RAM",
     "description": "Reajusta zram, la recuperació i la memòria GPU segons la RAM instal·lada"
   },
-  "install.phone": {
-    "label": "Telèfon"
-  },
-  "remove.phone": {
-    "label": "Telèfon"
-  },
   "appearance.background.choose": {
     "label": "Tria"
   },

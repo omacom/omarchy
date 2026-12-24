@@ -1552,12 +1552,6 @@
     "label": "RAM-hangolás",
     "description": "A zram, a memóriavisszanyerés és a GPU-memória újrahangolása a telepített RAM-hoz"
   },
-  "install.phone": {
-    "label": "Telefon"
-  },
-  "remove.phone": {
-    "label": "Telefon"
-  },
   "appearance.background.choose": {
     "label": "Kiválasztás"
   },

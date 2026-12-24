@@ -1552,12 +1552,6 @@
     "label": "Penalaan RAM",
     "description": "Tala semula zram, tebus guna, dan memori GPU untuk RAM terpasang"
   },
-  "install.phone": {
-    "label": "Telefon"
-  },
-  "remove.phone": {
-    "label": "Telefon"
-  },
   "appearance.background.choose": {
     "label": "Pilih"
   },

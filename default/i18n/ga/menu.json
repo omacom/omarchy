@@ -1552,12 +1552,6 @@
     "label": "Tiúnadh RAM",
     "description": "Aththiúin zram, aisghabháil agus cuimhne GPU don RAM suiteáilte"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "Roghnaigh"
   },

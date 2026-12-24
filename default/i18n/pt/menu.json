@@ -1552,12 +1552,6 @@
     "label": "Ajuste de RAM",
     "description": "Reajusta o zram, a recuperação e a memória da GPU para a RAM instalada"
   },
-  "install.phone": {
-    "label": "Telemóvel"
-  },
-  "remove.phone": {
-    "label": "Telemóvel"
-  },
   "appearance.background.choose": {
     "label": "Escolher"
   },

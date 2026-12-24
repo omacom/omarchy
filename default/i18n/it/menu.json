@@ -1552,12 +1552,6 @@
     "label": "Ottimizzazione RAM",
     "description": "Riadatta zram, reclaim e memoria GPU alla RAM installata"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "Scegli"
   },

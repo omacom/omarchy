@@ -1552,12 +1552,6 @@
     "label": "Ajuste de RAM",
     "description": "Reajustar zram, reclaim e memória da GPU para a RAM instalada"
   },
-  "install.phone": {
-    "label": "Celular"
-  },
-  "remove.phone": {
-    "label": "Celular"
-  },
   "appearance.background.choose": {
     "label": "Escolher"
   },

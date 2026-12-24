@@ -1552,12 +1552,6 @@
     "label": "RAM-i häälestus",
     "description": "Häälesta zram, mälu tagasivõtt ja GPU mälu paigaldatud RAM-ile vastavaks"
   },
-  "install.phone": {
-    "label": "Telefon"
-  },
-  "remove.phone": {
-    "label": "Telefon"
-  },
   "appearance.background.choose": {
     "label": "Vali"
   },
