@@ -7,7 +7,13 @@ acpi_lid="${OMARCHY_ACPI_LID_PATH:-/proc/acpi/button/lid}"
 input_class="${OMARCHY_INPUT_CLASS_PATH:-/sys/class/input}"
 
 shopt -s nullglob
-input_switches=("$input_class"/*/capabilities/sw)
+acpi_states=("$acpi_lid"/*/state)
+# Keep ACPI-only fixtures independent of the host's lid switch.
+if (( ${#acpi_states[@]} )) && [[ $acpi_lid != "/proc/acpi/button/lid" && -z ${OMARCHY_INPUT_CLASS_PATH:-} ]]; then
+  input_switches=()
+else
+  input_switches=("$input_class"/*/capabilities/sw)
+fi
 shopt -u nullglob
 
 # An input device that reports a lid switch: SW_LID, bit 0 of the last word
@@ -27,78 +33,22 @@ has_lid_switch() {
   return 1
 }
 
-read_acpi_lid() {
-  local state
-  local -a acpi_states
-
-  shopt -s nullglob
-  acpi_states=("$acpi_lid"/*/state)
-  shopt -u nullglob
-
-  (( ${#acpi_states[@]} )) || return 2
-
-  for state in "${acpi_states[@]}"; do
-    [[ -r $state ]] || continue
-    [[ $(<"$state") == *"closed"* ]] && return 0
-  done
-  return 1
-}
-
-query_logind_lid() {
-  local lid_state
-
-  # This runs in sudo's and polkit's PAM stack where fingerprint login is set
-  # up, so a stalled logind must not hold up every sudo.
-  lid_state=$(busctl --timeout=2 get-property org.freedesktop.login1 \
-    /org/freedesktop/login1 org.freedesktop.login1.Manager LidClosed 2>/dev/null) || return 2
-
-  if [[ $lid_state == "b true" ]]; then
-    return 0
-  elif [[ $lid_state == "b false" ]]; then
-    return 1
-  else
-    return 2
-  fi
-}
-
-# Prefer logind whenever a SW_LID input switch exists so we avoid reading
-# /proc/acpi/button/lid/*/state (which evaluates ACPI _LID and wakes a
-# runtime-suspended dGPU on hybrid laptops). Ask logind only when a lid switch
-# exists: it reports "open" when it tracks no lid. If a caller overrides only
-# OMARCHY_ACPI_LID_PATH (without OMARCHY_INPUT_CLASS_PATH), read that ACPI path
-# first so fixture-only overrides do not leak into host logind state.
-if [[ $acpi_lid == "/proc/acpi/button/lid" || -n ${OMARCHY_INPUT_CLASS_PATH:-} ]]; then
-  rc=2
-  if has_lid_switch; then
-    rc=0
-    query_logind_lid || rc=$?
-  fi
-
-  if (( rc < 2 )); then
-    exit "$rc"
-  else
-    rc=0
-    read_acpi_lid || rc=$?
-    if (( rc == 0 )); then
-      exit 0
-    else
-      exit 1
-    fi
-  fi
-else
-  rc=0
-  read_acpi_lid || rc=$?
-  if (( rc < 2 )); then
-    exit "$rc"
-  elif has_lid_switch; then
-    rc=0
-    query_logind_lid || rc=$?
-    if (( rc == 0 )); then
-      exit 0
-    else
-      exit 1
-    fi
-  else
-    exit 1
+# Reading ACPI _LID can wake a suspended dGPU. Ask logind first, but only
+# with a lid switch, since it also reports "open" when it tracks no lid.
+if has_lid_switch; then
+  # Bound the wait because this also runs in sudo's and polkit's PAM stack.
+  if lid_state=$(busctl --timeout=2 get-property org.freedesktop.login1 \
+    /org/freedesktop/login1 org.freedesktop.login1.Manager LidClosed 2>/dev/null); then
+    case $lid_state in
+    "b true") exit 0 ;;
+    "b false") exit 1 ;;
+    esac
   fi
 fi
+
+for state in "${acpi_states[@]}"; do
+  [[ -r $state ]] || continue
+  [[ $(<"$state") == *"closed"* ]] && exit 0
+done
+
+exit 1
