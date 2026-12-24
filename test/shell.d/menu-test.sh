@@ -27,6 +27,11 @@ assertDeepEqual(
   'snapshot descriptions can contain the separator before the date'
 )
 assertDeepEqual(
+  menu.snapshotTitleParts('Snapshot 12 (manual - update · extra - Dec 2 00:07)'),
+  ['Snapshot 12', 'Dec 2 00:07 · manual - update · extra'],
+  'snapshot rows read the ASCII boot separator and retain the full description'
+)
+assertDeepEqual(
   menu.matchesQuery({ id: 'recovery.12', label: snapshotLabel, description: snapshotDetail, snapshotTitle }, '4.0', true),
   true,
   'snapshot rows in custom menus remain searchable by version substring'
