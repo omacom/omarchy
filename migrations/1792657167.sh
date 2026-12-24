@@ -1,14 +1,16 @@
 echo "Install omarchy-mac on Apple Silicon Macs set up before it became a default"
 
-# Updates add no new defaults, so a Mac installed before omarchy-mac joined the
-# Apple Silicon list misses its greeter display wait, audio watchdog and Wi-Fi
-# resume fix. Both setups are idempotent, so each user gets the user setup.
 if omarchy-hw-aarch64-apple; then
-  omarchy-pkg-add omarchy-mac
-  system_marker=/var/lib/omarchy/migrations/1792657167
-  if [[ ! -f $system_marker ]]; then
+  # Record setup before installing so a failed setup retries without asking
+  # for sudo on Macs that already shipped with omarchy-mac.
+  pending=/var/lib/omarchy/migrations/1792657167-pending
+  if omarchy-pkg-missing omarchy-mac || [[ -f $pending ]]; then
+    # omarchy-mac needs mesa-aurora before the swap in 1796291500 runs.
+    omarchy-update-apple-graphics
+    sudo install -Dm644 /dev/null "$pending"
+    omarchy-pkg-add omarchy-mac
     sudo omarchy-lifecycle-dispatch setup-system
-    sudo install -Dm644 /dev/null "$system_marker"
+    sudo rm -f "$pending"
   fi
   omarchy-lifecycle-dispatch setup-user
 fi
