@@ -16,31 +16,59 @@ set -uo pipefail
 
 mountinfo=${OMARCHY_FUSE_MOUNTINFO:-/proc/self/mountinfo}
 connections=${OMARCHY_FUSE_CONNECTIONS:-/sys/fs/fuse/connections}
-interval=${OMARCHY_FUSE_INTERVAL:-0.2}
+proc=${OMARCHY_FUSE_PROC:-/proc}
 
-declare -A hung=()
+# Looks are half a second apart: a program hangs after five seconds, and after eight seconds without one the rest is busy.
+hung_looks=10
+last_look=16
 
+declare -A connection=() mountpoint=() switches=() since=()
+
+# GVfs has one mount for each user, which only that user can read.
 # id parent major:minor root mountpoint options [optional fields] - type source options
-while read -r _ _ device _ mountpoint _ rest; do
-  [[ " $rest" == *" - fuse.gvfsd-fuse "* ]] || continue
-  connection=$connections/${device#*:}
-  [[ -w $connection/abort ]] && hung[$connection]=$mountpoint
+while read -r _ _ device _ path _ rest; do
+  [[ " $rest" == *" - fuse.gvfsd-fuse "* && $rest =~ user_id=([0-9]+) ]] || continue
+  uid=${BASH_REMATCH[1]}
+  connection[$uid]=$connections/${device#*:}
+  mountpoint[$uid]=$path
 done <"$mountinfo"
 
-# A drive that is only slow finishes its requests in between. Requests that are still there at every look for two
-# seconds are taken as hung. Without any, this ends at the first look.
-for (( look = 0; look <= 10; look++ )); do
-  for connection in "${!hung[@]}"; do
+for (( look = 0; look <= last_look; look++ )); do
+  for uid in "${!connection[@]}"; do
     waiting=0
-    read -r waiting 2>/dev/null <"$connection/waiting"
-    (( waiting > 0 )) || unset "hung[$connection]"
+    read -r waiting 2>/dev/null <"${connection[$uid]}/waiting"
+    (( waiting > 0 )) || unset "connection[$uid]"
   done
 
-  (( ${#hung[@]} > 0 )) || exit 0
-  (( look == 10 )) || sleep "$interval"
-done
+  (( ${#connection[@]} > 0 )) || exit 0
 
-for connection in "${!hung[@]}"; do
-  echo "Requests hang on ${hung[$connection]}: aborting them so that the machine can sleep"
-  echo 1 >"$connection/abort"
+  # Requests also wait all the time while a drive is busy, so look at the programs: one that gets answers goes to sleep
+  # again for each of them, one that hangs never wakes up.
+  for task in "$proc"/[0-9]*/task/[0-9]*; do
+    stack=""
+    read -r -d "" stack 2>/dev/null <"$task/stack"
+    # fuse_dev_ is the other side: a FUSE server waiting for work.
+    [[ $stack == *fuse* && $stack != *fuse_dev_* ]] || continue
+
+    uid="" count=""
+    while read -r key value _; do
+      case $key in
+      Uid:) uid=$value ;;
+      voluntary_ctxt_switches:) count=$value ;;
+      esac
+    done 2>/dev/null <"$task/status"
+    [[ -n $uid && -n $count && -n ${connection[$uid]:-} ]] || continue
+
+    if [[ ${switches[$task]:-} != "$count" ]]; then
+      switches[$task]=$count
+      since[$task]=$look
+    elif (( look - since[$task] >= hung_looks )); then
+      echo "A program hangs on ${mountpoint[$uid]}: aborting its requests so that the machine can sleep"
+      echo 1 >"${connection[$uid]}/abort"
+      unset "connection[$uid]"
+    fi
+  done
+
+  (( ${#connection[@]} > 0 && look < last_look )) || exit 0
+  sleep 0.5
 done
