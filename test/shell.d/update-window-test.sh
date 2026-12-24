@@ -212,14 +212,14 @@ pass 'an install the shell may have taken is not started again'
 
 # The window can answer gum confirm and input, not draw a picker, an editor or
 # a full-screen wizard, so an install it runs must not open one, nor any helper
-# the install calls. Nor can it show a sign-in URL: tailscale up prints one and
-# waits, and once ends in a TUI, so those two installs stay in the terminal.
+# the install calls. Nor can it show a sign-in URL: tailscale up and hey setup
+# print one and wait, and once ends in a TUI, so those three stay in the terminal.
 declare -A scanned
 interactive() {
   local command=$1 depth=$2 script="$ROOT/bin/$1" next
   [[ -f $script && -z ${scanned[$command]:-} ]] || return 1
   scanned[$command]=1
-  grep -v '^\s*#' "$script" | grep -qE 'gum (choose|filter|file|write)|\bfzf\b|[^-]onboard\b|tailscale up\b|^\s*sudo once\s*$' && { echo "$command"; return 0; }
+  grep -v '^\s*#' "$script" | grep -qE 'gum (choose|filter|file|write)|\bfzf\b|[^-]onboard\b|tailscale up\b|\bhey setup\b|^\s*sudo once\s*$' && { echo "$command"; return 0; }
   (( depth < 4 )) || return 1
   # omarchy-install-gaming-epic asks omarchy-boot-switch --available, which neither
   # switches nor asks; the units the switch enables and the resume step it
