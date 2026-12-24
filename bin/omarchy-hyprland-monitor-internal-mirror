@@ -14,12 +14,12 @@ mapfile -t EXTERNALS < <(hyprctl monitors -j | jq -r '.[] | select(.name | test(
 
 on() {
   if (( ${#EXTERNALS[@]} == 0 )); then
-    omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.noExternalForMirror)"
+    omarchy-notification-send -u normal -g 󰍹 "$(omarchy-i18n monitor.noExternalForMirror)"
     exit 1
   fi
 
   if [[ -z $INTERNAL ]]; then
-    omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.noLaptopToMirror)"
+    omarchy-notification-send -u normal -g 󰍹 "$(omarchy-i18n monitor.noLaptopToMirror)"
     exit 1
   fi
 
@@ -27,7 +27,7 @@ on() {
   # names may pass; a user-created headless output can carry any name.
   for output in "$INTERNAL" "${EXTERNALS[@]}"; do
     if [[ ! $output =~ ^[A-Za-z0-9._-]+$ ]]; then
-      omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.unsafeName)"
+      omarchy-notification-send -u normal -g 󰍹 "$(omarchy-i18n monitor.unsafeName)"
       exit 1
     fi
   done

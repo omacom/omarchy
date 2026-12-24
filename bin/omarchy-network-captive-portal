@@ -67,7 +67,7 @@ pause_tailscale() {
 
   if exit_node_active && set_exit_node_enabled false; then
     paused_exit_node=1
-    omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodePaused)" "$(omarchy-i18n tailscale.exitNodePausedForSignIn)" 7>&- 8>&- 9>&-
+    omarchy-notification-send -u normal -g "" "$(omarchy-i18n tailscale.exitNodePaused)" "$(omarchy-i18n tailscale.exitNodePausedForSignIn)" 7>&- 8>&- 9>&-
   fi
 
   if tailscale_running && corp_dns_active; then
@@ -98,7 +98,7 @@ cleanup() {
   if (( paused_exit_node )); then
     paused_exit_node=0
     if set_exit_node_enabled true; then
-      omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodeRestored)" 7>&- 8>&- 9>&-
+      omarchy-notification-send -u normal -g "" "$(omarchy-i18n tailscale.exitNodeRestored)" 7>&- 8>&- 9>&-
     else
       omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.exitNodeRestoreFailed)" "$(omarchy-i18n tailscale.exitNodeRestoreHint)" 7>&- 8>&- 9>&-
     fi

@@ -75,7 +75,7 @@ Item {
       }
 
       if (!nextMinutes) {
-        Util.notify(I18n.t("reminders.invalidTitle"), I18n.t("reminders.invalidBody"))
+        Util.notify(I18n.t("reminders.invalidTitle"), I18n.t("reminders.invalidBody"), "normal")
         return
       }
 

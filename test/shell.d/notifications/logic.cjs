@@ -509,7 +509,7 @@ function newCapacityScope() {
       return this.displayNames.indexOf(this.deckDisplayName) >= 0 ? this.deckDisplayName : this.focusedDisplayName
     },
     Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
-    lowDuration: 5000, normalDuration: 8000, maxDuration: 30000,
+    lowDuration: 5000, normalDuration: 16000, maxDuration: 30000,
     Security: S, Delivery, Store, Markup: M,
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
     Qt: { callLater: f => later.push(f),
@@ -959,12 +959,12 @@ for (const held of [true, false]) { // Capacity: at most 100 live senders, held 
   const key = s.keyForOriginal(1), index = s.rowIndexFor(key)
   s.pointerHolding = true
   updated.replace({ summary: 'Updated', actions: [{ identifier: 'open', text: 'Updated' }] })
-  updated.replace({ summary: 'Same object latest', body: 'Latest body', expireTimeout: 12345 })
+  updated.replace({ summary: 'Same object latest', body: 'Latest body', expireTimeout: 23456 })
   s.drainCallLater()
   assert.equal(s.rowIndexFor(key), index)
   assert.equal(s.toasts.get(index).summary, 'Same object latest')
   assert.equal(s.toasts.get(index).body, 'Latest body')
-  assert.equal(s.toasts.get(index).duration, 12345)
+  assert.equal(s.toasts.get(index).duration, 23456)
   assert.equal(s.actionsOf(key)[0].text, 'Updated')
   assert.equal(s.held.length, 0)
   assert.equal(s.toasts.count, 100)
@@ -1088,6 +1088,18 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   assert.equal(s.toasts.get(0).summary, 'Visible original')
   assert.equal(s.liveCount(), 1)
   assert.equal(s.actionsOf(s.keyForOriginal(1)).length, 0)
+}
+
+{ // Low is brief only from Omarchy itself; any sender may ask for up to 30s.
+  const s = newCapacityScope()
+  const lasts = (app, urgency, expireTimeout = 0, sticky = false) => s.durationFor({ app, urgency, expireTimeout, sticky })
+  assert.equal(lasts('omarchy-action', 0), 5000)
+  assert.equal(lasts('omarchy-action', 1), 16000)
+  assert.equal(lasts('Claude', 0), 16000)
+  assert.equal(lasts('Claude', 0, 20000), 20000)
+  assert.equal(lasts('Claude', 1, 60000), 30000)
+  assert.equal(lasts('Claude', 2), 0)
+  assert.equal(lasts('omarchy-action', 0, 0, true), 0)
 }
 
 { // Non-text updates refresh the snapshot too: urgency, and the sender-pid hint.

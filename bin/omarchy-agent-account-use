@@ -45,7 +45,7 @@ elif [[ $1 == "agy" ]]; then
   # which may be one switched away from earlier, so none is named.
   if [[ $(jq -r '.staying // false' <<<"$result") == "true" ]]; then
     echo "New $name sessions now use $active. $(omarchy-i18n agents.runningKeepTheirs)"
-    omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningKeepTheirs)"
+    omarchy-notification-send -u normal -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningKeepTheirs)"
   else
     echo "$name now uses $active."
     omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")"
@@ -66,7 +66,7 @@ else
     echo "Sessions started as $label still hold its login (pid $holders). Once they quit, running sessions move to it too."
   fi
   # The headline leaves out the plan, so it stays on one line.
-  omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningStayOn "$running")"
+  omarchy-notification-send -u normal -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningStayOn "$running")"
   # The usage record's own limits describe the active account.
   omarchy-agent-usage-update --limits-only "$1" >/dev/null 2>&1 &
 fi

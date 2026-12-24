@@ -61,7 +61,7 @@ OMARCHY_LOGO = "\ue900"
 
 
 def notify(summary, body="", *, options=(), actions=()):
-  command = ["omarchy-notification-send", "-g", OMARCHY_LOGO, "--body-text", body, *options, summary, *actions]
+  command = ["omarchy-notification-send", "-u", "normal", "-g", OMARCHY_LOGO, "--body-text", body, *options, summary, *actions]
   try:
     return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=3)
   except (OSError, subprocess.TimeoutExpired):
@@ -81,7 +81,7 @@ def describe_download(language, recommendation):
 def send_offer(language, recommendation, token):
   name = voice_locale(language).get("name", language)
   return notify(
-    voice_phrase(language, "voice.installOffer", name), describe_download(language, recommendation), options=("--transient", "-t", "20000"),
+    voice_phrase(language, "voice.installOffer", name), describe_download(language, recommendation), options=("--transient",),
     actions=(
       "--action", voice_phrase(language, "voice.installAction"), "omarchy-voice", "language", "--install",
       "--action", voice_phrase(language, "voice.notNowAction"), "omarchy-voice", "language", "--decline",
@@ -126,7 +126,7 @@ def notify_installing(language, *, repeat=False):
   replace_setup_notification(
     voice_phrase(language, "voice.settingUp"),
     describe_download(language, recommendation) if recommendation else "",
-    repeat=repeat, options=("--transient", "-t", "30000"),
+    repeat=repeat, options=("--transient",),
   )
 
 

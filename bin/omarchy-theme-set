@@ -219,7 +219,7 @@ set_theme_background() {
 
   if [[ -z $CHOSEN_THEME_BACKGROUND || ! -f $CHOSEN_THEME_BACKGROUND ]]; then
     if ! choose_theme_background; then
-      omarchy-notification-send "$(omarchy-i18n theme.noBackground)" -t 2000
+      omarchy-notification-send "$(omarchy-i18n theme.noBackground)"
       shell_ipc shell applyTheme "$colors_payload" "$shell_payload" || true
       return
     fi

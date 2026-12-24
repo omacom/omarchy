@@ -235,7 +235,7 @@ refresh_shell() {
 }
 
 notify() {
-  omarchy-notification-send -g "󰌘" "$@" || true
+  omarchy-notification-send -u normal -g "󰌘" "$@" || true
 }
 
 wait_for_socket() {

@@ -129,7 +129,7 @@ else
 fi
 
 if ((${#backups[@]})); then
-  omarchy-notification-send "$(omarchy-i18n agents.instructionsBackedUp)" "$(printf '%s\n' "${backups[@]/#$HOME/\~}")" || true
+  omarchy-notification-send -u normal "$(omarchy-i18n agents.instructionsBackedUp)" "$(printf '%s\n' "${backups[@]/#$HOME/\~}")" || true
 fi
 
 if [[ $edit == "true" ]]; then

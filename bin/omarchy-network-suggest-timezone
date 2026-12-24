@@ -51,7 +51,7 @@ else
   [[ ! -f $stamp || $(<"$stamp") != "$current $zone" ]] || exit 0
 
   city=${zone##*/}
-  omarchy-notification-send -g '󰴞' -t 30000 --transient \
+  omarchy-notification-send -u normal -g '󰴞' --transient \
     "$(omarchy-i18n timezone.suggest "${city//_/ }")" "$(omarchy-i18n timezone.preview "$here" "$there")" \
     --action "$(omarchy-i18n timezone.switch)" omarchy-network-suggest-timezone switch \
     --action "$(omarchy-i18n timezone.keep)" true --with "$network" "$current" "$zone"

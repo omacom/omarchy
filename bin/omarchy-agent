@@ -180,7 +180,7 @@ if [[ -z $agent ]]; then
     # to paste into it.
     if [[ -n ${prompt:-} ]]; then
       printf '%s' "$prompt" | wl-copy
-      omarchy-notification-send -g 󰅇 "$(omarchy-i18n agents.chooseForPrompt)" "$(omarchy-i18n agents.promptOnClipboardBody)"
+      omarchy-notification-send -u normal -g 󰅇 "$(omarchy-i18n agents.chooseForPrompt)" "$(omarchy-i18n agents.promptOnClipboardBody)"
     fi
     exec omarchy-shell omarchy.agents open
   fi
@@ -478,7 +478,7 @@ launch_desktop_app() {
           done
         fi
         if [[ $exited != "true" ]]; then
-          omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo agy)" \
+          omarchy-notification-send -u normal -g 󰚩 --image "$(omarchy-agent-logo agy)" \
             "Antigravity is still running" "Quit Antigravity and reopen to use ${account_label:-$account_id}."
           exit 0
         fi
@@ -823,7 +823,7 @@ fi
 # agents panel or a crash report is not lost.
 if [[ -n ${prompt:-} && -n ${prompt_via_clipboard:-} ]]; then
   printf '%s' "$prompt" | wl-copy
-  omarchy-notification-send -g 󰅇 "$(omarchy-i18n agents.promptOnClipboard "$prompt_via_clipboard")" \
+  omarchy-notification-send -u normal -g 󰅇 "$(omarchy-i18n agents.promptOnClipboard "$prompt_via_clipboard")" \
     "$(omarchy-i18n agents.promptOnClipboardBody)"
 fi
 

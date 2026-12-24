@@ -89,7 +89,7 @@ run_scrcpy() {
   # mid-session (a warning, not an error) needs no notice.
   rm -f "$log"
   if ((status != 0 && (status <= 128 || status > 192))) && [[ -n $error ]]; then
-    omarchy-notification-send -g 󰄜 "$(omarchy-i18n phone.openFailed)" "$error"
+    omarchy-notification-send -u normal -g 󰄜 "$(omarchy-i18n phone.openFailed)" "$error"
   fi
   return "$status"
 }
@@ -148,7 +148,7 @@ fi
 
 if [[ -z $(ready_devices) ]]; then
   if adb devices | grep -q unauthorized; then
-    omarchy-notification-send -g 󰄜 "$(omarchy-i18n phone.allowDebugging)" "$(omarchy-i18n phone.allowDebuggingBody)"
+    omarchy-notification-send -u normal -g 󰄜 "$(omarchy-i18n phone.allowDebugging)" "$(omarchy-i18n phone.allowDebuggingBody)"
     exit 1
   else
     in_terminal omarchy-setup-phone -- omarchy-launch-phone "$@"
@@ -178,7 +178,7 @@ if [[ $mode == "app" && -z $package ]]; then
   fi
 elif [[ $mode == "app" ]] && ! adb -s "$serial" shell pm path "$package" 2>/dev/null | grep -q "^package:"; then
   # scrcpy would open an empty window for a package the phone does not have.
-  omarchy-notification-send -g 󰄜 "$(omarchy-i18n phone.noApp "$package")" "$(omarchy-i18n phone.noAppBody)"
+  omarchy-notification-send -u normal -g 󰄜 "$(omarchy-i18n phone.noApp "$package")" "$(omarchy-i18n phone.noAppBody)"
   exit 1
 fi
 

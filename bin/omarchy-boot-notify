@@ -55,7 +55,7 @@ if [[ -n $notice_id && $(cat "$seen_file" 2>/dev/null) != "$notice_id" ]]; then
   restored) title=$(omarchy-i18n boot.notice.restored.title "$arg") body=$(omarchy-i18n boot.notice.restored.body) ;;
   restoreFailed) title=$(omarchy-i18n boot.notice.restoreFailed.title) body=$(omarchy-i18n boot.notice.restoreFailed.body "$arg") ;;
   esac
-  omarchy-notification-send -g "󰋊" "$title" "$body"
+  omarchy-notification-send -u normal -g "󰋊" "$title" "$body"
   mkdir -p "$(dirname "$seen_file")"
   echo "$notice_id" >"$seen_file"
 fi

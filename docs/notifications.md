@@ -30,7 +30,15 @@ The surface is one fixed-width `WlrLayer.Overlay` window per output (namespace `
 
 ## Toast lifecycle
 
-A card stays at least 5s (low), 8s (normal), or until dismissed (critical), stretched up to 30s by a longer `expire_timeout`. Its time pauses while the deck is open; a content update restarts it. Left-click activates; right-click, middle-click, or the close mark on hover dismisses.
+Urgency decides how long a card stays:
+
+| Urgency | Meaning | Stays |
+| --- | --- | --- |
+| `low` | Confirms something the user just did | 5s |
+| `normal` | News they didn't just trigger, or something to read or act on | 16s |
+| `critical` | Something failed or is blocked and needs them | until dismissed |
+
+Pick by meaning rather than passing a timeout. The 5s applies only to Omarchy's own toasts (`app_name` `omarchy-action`): other apps send news as low too, so theirs stay 16s. A longer `expire_timeout` stretches a card up to 30s. Its time pauses while the deck is open; a content update restarts it. Left-click activates; right-click, middle-click, or the close mark on hover dismisses.
 
 A click tries, in order: the card's `omarchy-exec-argv` command; the sender's `default` action; the sender's window by pid; a window showing the source (exact class, then for a site a browser window whose title names it); the site itself; the first link in the text; `omarchy-hyprland-focus-app` by app name. A sender answers its action by raising a window, which Hyprland only marks urgent, since the click landed on the shell and the sender has no input of its own to show for it; a window of the sender's (by pid, source or app name) that goes urgent within three seconds of an action is focused.
 
