@@ -12,6 +12,22 @@ function groupKeyFor(row) {
   return String(row.groupKey || row.source || row.app || "?")
 }
 
+// The cards that can be read as things stand: the front of each closed deck and
+// every card of the open one, as far as they fit whole in `room`. The first
+// card counts even when it alone is taller than that.
+function readable(layout, openDeck, room) {
+  var out = []
+  for (var i = 0; i < layout.decks.length; i++) {
+    var deck = layout.decks[i]
+    var count = deck.key === openDeck ? deck.rows.length : 1
+    for (var r = 0; r < count; r++) {
+      var place = layout.placements[deck.rows[r].key]
+      if (out.length === 0 || place.y + place.height <= room) out.push(deck.rows[r].key)
+    }
+  }
+  return out
+}
+
 // Rows are newest-first. Returns:
 //   decks:      [{ key, rows: [row...] }] in display order, newest deck first
 //   placements: { rowKey: { y, height, width, scale, opacity, z, front, hidden } }

@@ -7,6 +7,7 @@ The shell is the notification daemon: `shell/plugins/notifications/Service.qml` 
 | File | Role |
 |---|---|
 | `Service.qml` | The daemon: admission, quiet rules, the scene clock, click routing, IPC, one layer surface per output |
+| `ClearButton.qml` | The buttons above the deck that clear a batch of cards |
 | `Toast.qml`, `DeedButton.qml` | One card and its buttons; a card is positioned by the service and animates nothing itself |
 | `Store.js` | Notification snapshots, normalisation, what a stored row keeps, the stored file formats, restore |
 | `Markup.js` | Safe body markup, source lifting (`web:app.slack.com`), one-line previews |
@@ -23,6 +24,8 @@ The JS modules also load in Node: `test/shell.d/notifications-test.sh` covers th
 Each notification gets its own key (`n…`); the sender's id names a slot that `replaces_id` reuses, not an event. A notification that repeats a live card word for word within two seconds takes over that card's slot the same way, and the copy it supersedes is closed at its sender: a web app open in several tabs sends one reminder once per tab. Same means the same app, source, headline, text and click command (`Store.isDuplicate`), offering the same buttons, the sender's own included; the picture is not compared, since Chromium hands each copy its own temporary file, and a card on its way out is left to go. Cards group by source: per site for browser notifications (the leading `<a href>` Chromium adds is lifted off and becomes the source, but only from a browser and only for an http(s) href that passes the URL policy), per app name otherwise.
 
 A collapsed deck draws its cards at the front card's height; hovering opens it. While the pointer is on an open deck, new cards are held back for at most 30 seconds. All positions, scales, opacities and heights come from one clock (`Service.at()`): a change snapshots the current state, recomputes the layout, and starts one move for every card. A leaving card keeps its model row until that move finishes.
+
+From the third card, clear buttons sit above the deck, which moves down by `clearAllRoom`. The one in the corner clears `visibleKeys` (`Layout.readable`: fronts of closed decks and cards of the open one that fit whole on the screen), so clicking it repeatedly never clears a card unseen; it reads "Clear all" when that is every card. The second, for all `shownKeys`, is there only while some are out of sight. Neither touches held cards, and new ones wait while the pointer is on a button. `dismissAll` still clears everything, held cards included.
 
 Live `Notification` objects are kept in a plain JS map (`refs`), never a ListModel role, which would dangle once the server destroys the object. At most 100 are live.
 
