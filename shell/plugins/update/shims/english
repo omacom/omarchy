@@ -1,7 +1,9 @@
 #!/bin/bash
 
-# sudo, pacman and yay link here. The update window reads what they and the
-# PAM modules behind sudo print, so they run in English whatever the session
-# language, the way omarchy-update-system-pkgs pins pacman. Pinning only these
-# leaves apps an installer opens afterwards in the language the user chose.
+# sudo, pacman, yay and omarchy-pkg-add-curated link here. The update window
+# reads what they and the PAM modules behind sudo print, so they run in English
+# whatever the session language, the way omarchy-update-system-pkgs pins pacman
+# (pkexec keeps LC_ALL for the pacman the curated installer runs as root).
+# Pinning only these leaves apps an installer opens afterwards in the language
+# the user chose.
 LC_ALL=C.UTF-8 exec "/usr/bin/${0##*/}" "$@"

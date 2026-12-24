@@ -145,14 +145,14 @@ output=$(printf 'y\n' | script -qec "$ROOT/shell/plugins/update/shims/gum confir
 [[ $output == *$'\e]5150;confirm;no;Install it?\a'* && $output == *yes ]] || fail 'gum confirm becomes a window question' "$output"
 pass 'gum confirm becomes a window question'
 
-# sudo, pacman and yay speak English for the window to read, by their own name.
+# sudo, pacman, yay and omarchy-pkg-add-curated speak English for the window to read, by their own name.
 probe=$(mktemp -d)
 ln -s "$ROOT/shell/plugins/update/shims/english" "$probe/env"
 output=$(LC_ALL=C "$probe/env" | grep '^LC_ALL=')
 rm -rf "$probe"
 [[ $output == "LC_ALL=C.UTF-8" ]] || fail 'the tools the window reads run in English' "$output"
-[[ $(readlink "$ROOT/shell/plugins/update/shims/sudo") == "english" && $(readlink "$ROOT/shell/plugins/update/shims/pacman") == "english" && $(readlink "$ROOT/shell/plugins/update/shims/yay") == "english" ]] ||
-  fail 'the tools the window reads run in English' 'sudo, pacman and yay should link to shims/english'
+[[ $(readlink "$ROOT/shell/plugins/update/shims/sudo") == "english" && $(readlink "$ROOT/shell/plugins/update/shims/pacman") == "english" && $(readlink "$ROOT/shell/plugins/update/shims/yay") == "english" && $(readlink "$ROOT/shell/plugins/update/shims/omarchy-pkg-add-curated") == "english" ]] ||
+  fail 'the tools the window reads run in English' 'sudo, pacman, yay and omarchy-pkg-add-curated should link to shims/english'
 pass 'the tools the window reads run in English'
 
 # An app the installer launches gets the caller's environment back, so its
