@@ -148,9 +148,13 @@ QtObject {
   function reregister() {
     if (!root.path) return
     root._clearConfirm()
-    root._lastRaw = ""
-    if (root.shortcuts.length > 0) root.shortcuts = []
-    Qt.callLater(root._syncPath)
+    var current = root.shortcuts
+    if (current.length > 0) root.shortcuts = []
+    // Republish the last good list even if the file can't be read right now.
+    Qt.callLater(function() {
+      root.shortcuts = current
+      root._syncPath()
+    })
   }
 
   onPathChanged: {
