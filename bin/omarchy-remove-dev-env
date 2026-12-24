@@ -97,11 +97,11 @@ java)
   ;;
 dotnet)
   echo -e "Removing .NET...\n"
-  # In isolated mode, mise reports managed shared SDKs as missing and user links as installed.
-  # Older links can look identical, so only use shared mode for mise's default or marked root.
+  # The same shared SDK can appear installed or missing across mise versions.
+  # Only uninstall from mise's default or marked root so user-linked SDKs survive.
   mise_dotnet_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/dotnet-root"
   dotnet_installs=$(MISE_DOTNET_ISOLATED=true mise ls --json dotnet) || exit 1
-  shared_candidates=$(jq -r '.[] | select(.installed == false) | .install_path' <<<"$dotnet_installs") || exit 1
+  shared_candidates=$(jq -r '.[].install_path // empty' <<<"$dotnet_installs") || exit 1
   while IFS= read -r install; do
     [[ -L $install ]] || continue
     shared_root=$(readlink -f -- "$install") || continue
