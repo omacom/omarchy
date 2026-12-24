@@ -13,6 +13,9 @@ fi
 
 setup() { unshare -r bash "$ROOT/bin/omarchy-apply-app-setup" "$@" 2>&1; }
 
+setup --check || fail "a browser install as root passes the setup check"
+pass "a browser install as root passes the setup check"
+
 for args in "" "nope" "../chromium" "/etc/passwd" "chromium /etc" "mysql --privileged" "nordvpn docker"; do
   read -ra list <<<"$args"
   if output=$(setup "${list[@]}"); then

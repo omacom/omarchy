@@ -15,14 +15,17 @@ set -euo pipefail
 
 packaged=/usr/bin/omarchy-apply-app-setup
 
-if (( EUID != 0 )); then
-  # Only the root-owned copy runs as root, never a checkout its user can write to.
-  if [[ ! -x $packaged ]]; then
-    echo "omarchy-apply-app-setup: the installed omarchy package is too old, run omarchy update" >&2
-    exit 1
-  fi
-  [[ ${1:-} != --check ]] || exit 0
+# Only the root-owned copy runs as root, never a checkout its user can write to.
+if (( EUID != 0 )) && [[ ! -x $packaged ]]; then
+  echo "omarchy-apply-app-setup: the installed omarchy package is too old, run omarchy update" >&2
+  exit 1
+fi
 
+if [[ $# == 1 && $1 == --check ]]; then
+  exit 0
+fi
+
+if (( EUID != 0 )); then
   # In a terminal sudo asks, except where polkit would let this session through.
   if [[ -t 0 ]] && ! pkcheck --action-id org.omarchy.apply-app-setup --process $$ &>/dev/null; then
     exec sudo "$packaged" "$@"

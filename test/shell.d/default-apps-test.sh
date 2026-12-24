@@ -135,7 +135,7 @@ for installer in \
 done
 # The helper's root half, run as the user so its as_root goes to the sudo above.
 # Model a fresh install even when this machine already has Firefox or Zen policies.
-sed -e 's|^if (( EUID != 0 )); then|if [[ $1 == --check ]]; then|' -e '/^export PATH=/d' \
+sed -e 's|^if (( EUID != 0 )); then|if false; then|' -e '/^export PATH=/d' \
   -e 's|^packaged=.*|packaged=${OMARCHY_TEST_SETUP_PATH:-$0}|' \
   -e 's|^export OMARCHY_PATH=.*|export OMARCHY_PATH=$ROOT|' \
   -e '/source .*browser-policy\.sh/a\  browser_policy_firefox_policy_file_ok() { return 1; }' \
