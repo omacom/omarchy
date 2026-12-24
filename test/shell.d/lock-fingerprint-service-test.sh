@@ -32,6 +32,7 @@ const blankTimer = qml.slice(qml.indexOf('id: idleBlankTimer'))
 const blank = bodyAfter(blankTimer, 'onTriggered:')
 const state = {
   Date, Math, FingerprintModel: requireFromRoot('shell/plugins/lock/FingerprintModel.js'),
+  screensaverMode: false, showingScreensaver: false,
   lockRequested: true, authenticatingPassword: false, fingerprintConfigured: true,
   fingerprintAuthenticating: false, fingerprintPaused: false, fingerprintSleptWhilePaused: false,
   fingerprintScanning: false, fingerprintRejected: false, fingerprintHoldsDisplay: false,
