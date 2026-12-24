@@ -10,23 +10,29 @@ fi
 
 mapfile -t themes < <(omarchy-theme-extras)
 reapply_current=false
+status=0
 
 for theme in "${themes[@]}"; do
   theme_name=$(basename "$theme")
   echo "Updating: $theme_name"
   if [[ -n $current_theme && $theme_name == "$current_theme" ]]; then
     before=$(git -C "$theme" rev-parse HEAD 2>/dev/null || true)
-    git -C "$theme" pull
-    after=$(git -C "$theme" rev-parse HEAD 2>/dev/null || true)
-    if [[ -n $after && $before != "$after" ]]; then
-      reapply_current=true
+    if git -C "$theme" pull; then
+      after=$(git -C "$theme" rev-parse HEAD 2>/dev/null || true)
+      if [[ -n $after && $before != "$after" ]]; then
+        reapply_current=true
+      fi
+    else
+      status=1
     fi
   else
-    git -C "$theme" pull
+    git -C "$theme" pull || status=1
   fi
 done
 
 if [[ $reapply_current == "true" ]]; then
   echo "Reapplying active theme: $current_theme"
-  OMARCHY_THEME_KEEP_BACKGROUND=1 omarchy-theme-set "$current_theme"
+  OMARCHY_THEME_KEEP_BACKGROUND=1 omarchy-theme-set "$current_theme" || status=1
 fi
+
+exit "$status"

@@ -108,3 +108,37 @@ output=$(run_update)
 [[ $(basename "$(readlink "$current_state/background")") == "1-second.webp" ]] || fail "active theme update should keep the selected background"
 [[ $(<"$current_state/theme/backgrounds/1-second.webp") == "alpha-v2-second" ]] || fail "staged background should contain updated artwork"
 pass "omarchy-theme-update reapplies active theme with updated backgrounds while keeping current background"
+
+# 4. A conflicting rebase pull on the active theme exits non-zero and leaves the live theme untouched
+gen_before=$(<"$current_state/theme.generation")
+git -C "$themes_dir/alpha" config user.name "Test"
+git -C "$themes_dir/alpha" config user.email "test@example.com"
+git -C "$themes_dir/alpha" config pull.rebase true
+sed -i 's/background = "#0d100d"/background = "#111111"/' "$themes_dir/alpha/colors.toml"
+git -C "$themes_dir/alpha" add colors.toml
+git -C "$themes_dir/alpha" commit -q -m "local color tweak"
+
+sed -i 's/background = "#0d100d"/background = "#222222"/' "$test_tmp/work-alpha/colors.toml"
+git -C "$test_tmp/work-alpha" add colors.toml
+git -C "$test_tmp/work-alpha" commit -q -m "upstream color change"
+git -C "$test_tmp/work-alpha" push -q origin HEAD:main
+
+rc=0
+output=$(run_update 2>&1) || rc=$?
+(( rc != 0 )) || fail "conflicting pull on active theme should exit non-zero"
+[[ $output != *"Reapplying active theme"* ]] || fail "conflicting pull should not reapply active theme"
+[[ $(<"$current_state/theme.generation") == "$gen_before" ]] || fail "conflicting pull should not bump theme generation"
+! grep -q '<<<<<<<' "$current_state/theme/colors.toml" || fail "live colors.toml should not contain conflict markers"
+grep -q 'background = "#0d100d"' "$current_state/theme/colors.toml" || fail "live colors.toml should preserve working color"
+pass "omarchy-theme-update exits non-zero and preserves live theme on conflicting rebase pull"
+
+# Abort the in-progress rebase so alpha is clean again, then test an unreachable remote failure
+git -C "$themes_dir/alpha" rebase --abort
+git -C "$themes_dir/alpha" remote set-url origin "$test_tmp/nonexistent-remote.git"
+
+# 5. A failed pull (e.g., unreachable remote) on the active theme exits non-zero
+rc=0
+output=$(run_update 2>&1) || rc=$?
+(( rc != 0 )) || fail "unreachable remote pull should exit non-zero"
+[[ $output != *"Reapplying active theme"* ]] || fail "failed pull should not reapply active theme"
+pass "omarchy-theme-update exits non-zero when a theme pull fails"
