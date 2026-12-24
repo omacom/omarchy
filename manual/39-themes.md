@@ -10,11 +10,11 @@ You can find even more themes on [the extra themes page](https://omarchy.org/the
 
 ### Mouse cursors
 
-Open _Appearance > Cursors_ to preview the sets in your current colors. **Kite** has a folded pointer and a spinning ring. **Arcade** pairs stepped edges and a pixel hourglass with the Arcade icons. Both follow your colors when you change themes. Pick **Adwaita** to return to the standard cursor.
+Open _Appearance > Cursors_ to preview the sets in your current colors. **Kite**, the default, has a folded pointer and a spinning ring. **Arcade** pairs stepped edges and a pixel hourglass with the Arcade icons. Both follow your colors when you change themes. Pick **Adwaita** to return to the standard cursor.
 
 Cursor themes you install yourself, from a package or into `~/.local/share/icons`, show up in the same picker with their own preview. They keep their own colors.
 
-You can also run `omarchy cursors list`, `omarchy cursors current` and `omarchy cursors set Kite`. Install a set from a Git repository under _Install > Style > Cursors_ or with `omarchy cursors install <git-url>`. To remove one, use _Remove > Cursors_ or `omarchy cursors remove <name>`. Removing the active set brings back Adwaita.
+You can also run `omarchy cursors list`, `omarchy cursors current` and `omarchy cursors set Kite`. Install a set from a Git repository under _Install > Style > Cursors_ or with `omarchy cursors install <git-url>`. To remove one, use _Remove > Cursors_ or `omarchy cursors remove <name>`. Removing the active set brings back Kite.
 
 The desktop pointer changes immediately. If a window still shows the previous pointer, quit and reopen the app from the launcher. Qt, Electron, XWayland and Flatpak apps can keep the cursor they loaded at startup. A terminal you already had open can pass the previous choice on to its children.
 

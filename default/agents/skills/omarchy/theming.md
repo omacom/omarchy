@@ -64,7 +64,7 @@ omarchy font cjk [jp|kr|sc|tc|hk|default]  # Glyph forms for Chinese, Japanese, 
 
 ## Mouse cursors
 
-Open Appearance > Cursors to preview the sets. Adwaita is the default. Kite and Arcade follow the current colors and stay selected across theme switches. Cursor themes installed from packages or into `~/.local/share/icons` are listed too and keep their own colors.
+Open Appearance > Cursors to preview the sets. Kite is the default. Kite and Arcade follow the current colors and stay selected across theme switches. Cursor themes installed from packages or into `~/.local/share/icons` are listed too and keep their own colors.
 
 ```bash
 omarchy cursors list

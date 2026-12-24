@@ -265,7 +265,7 @@ def main(action, arg=""):
         name = find(arg, sets(USER))
         shutil.rmtree(USER/name)
         if current() == name:
-          pick("adwaita")
+          pick("kite")
 
 try:
   require(2 <= len(sys.argv) <= 3, "Usage: omarchy cursors list|current|set|install|remove [name]")
