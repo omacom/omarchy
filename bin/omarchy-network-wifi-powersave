@@ -96,9 +96,9 @@ profile_allows_auto() {
 }
 
 # Allowlist of verified low-latency, link-stable Wi-Fi radios.
-# Intel Wi-Fi 7 (BE200/BE201, plus BE211 when EHT is active), Qualcomm Wi-Fi 7
-# (QCC2072/WCN7850), and unverified Realtek/MediaTek/Broadcom adapters stay off
-# to avoid link drops, silent TX stalls, and 20-300 ms idle-link latency spikes.
+# Intel Wi-Fi 7 (BE200/BE201/BE211), Qualcomm Wi-Fi 7 (QCC2072/WCN7850), and
+# unverified Realtek/MediaTek/Broadcom adapters stay off to avoid hard freezes,
+# link drops, silent TX stalls, and 20-300 ms idle-link latency spikes.
 radio_is_verified() {
   local iface=$1 dev_dir vendor dev_id driver phy phy_info
   dev_dir="$net_path/$iface/device"
@@ -126,20 +126,6 @@ radio_is_verified() {
     iwlwifi:0x8086:0x7a70 | \
     iwlwifi:0x8086:0x7af0 | \
     iwlwifi:0x8086:0x7e40)
-      return 0
-      ;;
-
-    # Intel Panther Lake CNVi BE211 (0xe440) verified for ~0.36-0.52 W savings
-    # and <=14 ms deep-idle RTT in Wi-Fi 6 mode (iwlmld fw 107.x, disable_11be=Y).
-    # Gate on disable_11be=Y and absent phy EHT so Wi-Fi 7 (EHT/MLO) operation
-    # stays protected at off until measured.
-    iwlwifi:0x8086:0xe440)
-      [[ -r $sys_module_path/iwlwifi/parameters/disable_11be &&
-        $(<"$sys_module_path/iwlwifi/parameters/disable_11be") == "Y" ]] || return 1
-      [[ -r $net_path/$iface/phy80211/name ]] || return 1
-      phy=$(<"$net_path/$iface/phy80211/name")
-      phy_info=$(iw phy "$phy" info 2>/dev/null) || return 1
-      [[ $phy_info != *EHT* ]] || return 1
       return 0
       ;;
 
