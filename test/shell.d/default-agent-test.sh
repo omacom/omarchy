@@ -566,6 +566,17 @@ mapfile -d '' -t notification_args <"$notification_history"
 [[ ${notification_args[*]} == *"Freebuff takes no starting prompt"* ]] || fail "Freebuff launcher says where the prompt went"
 pass "agent launcher adapts initial prompts for every supported agent"
 
+list_prompt=$'- check the bar\n- check the menu'
+omarchy-agent --agent opencode --prompt "$list_prompt"
+assert_launched opencode "binds a list prompt" opencode --auto "--prompt=$list_prompt"
+omarchy-agent --agent copilot --prompt "$list_prompt"
+assert_launched copilot "binds a list prompt" copilot --allow-all "--interactive=$list_prompt"
+omarchy-agent --agent crush --prompt "$list_prompt"
+assert_launched crush "separates a list prompt from options" crush run -- "$list_prompt"
+omarchy-agent --agent kimi --prompt "$list_prompt"
+assert_launched kimi "binds a list prompt" kimi "--prompt=$list_prompt"
+pass "agent launchers keep a Markdown list together as one prompt"
+
 literal_muse_prompt=$'--disable-sandbox !Crash {$(touch must-not-run)}\ntrailing\\ '
 printf '%s\n' "muse" >"$agent_file"
 omarchy-agent-prompt "$literal_muse_prompt"
@@ -1004,6 +1015,10 @@ OMARCHY_TEST_LOCAL_STATUS='{"last":"big","models":{"big":{"unit":"active","sub_s
 mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == *"pi --extension /overlays/pi-last.config --provider omarchy-local --model last" ]] ||
   fail "a default of local opens the last local model in pi: ${launch_args[*]}"
+
+omarchy-agent-prompt "$list_prompt"
+assert_launched pi "keeps local model options ahead of a list prompt" \
+  pi --extension /overlays/pi-last.config --provider omarchy-local --model last -- "$list_prompt"
 
 # A pinned model is the one it opens, while this machine still has it.
 running='{"last":"small","models":{"big":{"unit":"active","sub_state":"running"},"small":{"unit":"active","sub_state":"running"}}}'
