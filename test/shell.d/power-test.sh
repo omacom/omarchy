@@ -52,6 +52,11 @@ assertEqual(
   power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, true, states),
   'power shows battery icon when unplugged before battery state refreshes'
 )
+assertEqual(
+  power.batteryIcon({ isPresent: true, percentage: 1, state: states.FullyCharged }, true, states),
+  power.batteryIcon({ isPresent: true, percentage: 1, state: states.Discharging }, true, states),
+  'power shows battery icon when unplugged at full before battery state refreshes'
+)
 
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, true, 'off'), 'power does not flag stalled charging as threshold when limit is off')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0, timeToFull: 0 }, false, states, true, 'once'), 'power does not flag stalled charging as threshold during a one-time top-up')
