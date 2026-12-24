@@ -22,8 +22,7 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
 BAR_END = re.compile(r"\[[^\]]*\]\s+\d+%$")
 DL_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*([KMG]?i?B)/s\s+(?:\d+(?::\d+)+|--:--)\s+\[[^\]]*\]\s+(\d+)%")
 TOTAL_RE = re.compile(r"^\s*\S+\s+\(\d+/\d+\)\s+")
-INST_RE = re.compile(r"^\s*\((\d+)/(\d+)\)\s+.*\[[^\]]*\]\s+(\d+)%")
-BAR_RE = re.compile(r"\[[^\]]*\]\s+(\d+)%")
+STEP_RE = re.compile(r"^(?:\((\d+)/(\d+)\)\s+)?(.*?)\s*\[[^\]]*\]\s+(\d+)%")
 
 
 def parse_args(argv: list[str]) -> tuple[str, int, int, bool, list[str]]:
@@ -111,11 +110,12 @@ def main() -> None:
 
   seen_total = False
   stage = 0
-  verify_step = 0
+  verify_step = -1
+  verify_label = None
   started = time.monotonic()
 
   def handle(raw: str) -> None:
-    nonlocal seen_total, stage, verify_step
+    nonlocal seen_total, stage, verify_step, verify_label
     line = ANSI.sub("", raw).strip()
     if not line:
       return
@@ -133,27 +133,32 @@ def main() -> None:
       else:
         rate = int(float(m.group(1).replace(",", ".")) * UNITS.get(m.group(2).upper(), 1))
         emit_event(min(dl_hi, dl_lo + int(min(100, pct) * (dl_hi - dl_lo) / 100)), rate, "downloading")
-    elif m := INST_RE.match(line):
-      stage = 3
-      i, n, p = int(m.group(1)), max(1, int(m.group(2))), int(m.group(3))
+    # pacman counts its checks as "(1/2)" just like the packages it installs,
+    # in the system's language. A "::" line always separates the two.
+    elif stage < 3 and (m := STEP_RE.match(line)):
+      stage = 2
+      if m.group(3) != verify_label:
+        verify_label = m.group(3)
+        verify_step = min(4, verify_step + 1)
+      pct = verify_step * 20 + int(m.group(4)) // 5
+      if mode == "osd":
+        show_osd(75 + pct * 7 // 100)
+      elif final_stage:
+        emit_event(pct, 0, "verifying")
+      else:
+        emit_event(dl_hi, 0, "downloading")
+    elif m := STEP_RE.match(line):
+      stage = 4
+      i, n, p = int(m.group(1) or 1), max(1, int(m.group(2) or 1)), int(m.group(4))
       if mode == "osd":
         show_osd(82 + ((i - 1) * 100 + p) * 16 // (n * 100))
       elif final_stage:
         emit_event(min(95, int(((i - 1) * 100 + p) * 95 / (n * 100))), 0, "installing")
       else:
         emit_event(dl_hi, 0, "downloading")
-    elif stage <= 2 and (m := BAR_RE.search(line)):
-      stage = 2
-      p = int(m.group(1))
-      if mode == "osd":
-        show_osd(75 + (verify_step * 25 + p // 4) * 7 // 100)
-      elif final_stage:
-        emit_event(min(100, verify_step * 25 + p // 4), 0, "verifying")
-      else:
-        emit_event(dl_hi, 0, "downloading")
-      if p >= 100:
-        verify_step = min(3, verify_step + 1)
-    elif stage >= 3 and line.startswith("::"):
+    elif stage == 2 and line.startswith("::"):
+      stage = 3
+    elif stage == 4 and line.startswith("::"):
       if mode == "osd":
         show_osd(98)
       else:

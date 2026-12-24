@@ -893,10 +893,11 @@ printf ' openai-codex-0.172.0-1-x86_64.pkg.tar.zst.sig   119.0 B   1.2 KiB/s 00:
 printf ' openai-codex-0.172.0-1-x86_64   45.0 MiB  18.0 MiB/s 00:05 [---C      ]  25%%\r'
 sleep 0.1
 printf ' openai-codex-0.172.0-1-x86_64  180.0 MiB  20.0 MiB/s 00:00 [##########] 100%%\r\n'
-printf 'checking keys in keyring          [##########] 100%%\r\n'
-printf 'checking package integrity        [#####-----]  50%%\r'
+printf '(0/1) checking keys in keyring    [----------]   0%%\r'
+printf '(1/1) checking keys in keyring    [##########] 100%%\r\n'
+printf '(0/1) checking package integrity  [----------]   0%%\r'
 sleep 0.1
-printf 'checking package integrity        [##########] 100%%\r\n'
+printf '(1/1) checking package integrity  [##########] 100%%\r\n'
 printf ':: Processing package changes...\r\n'
 printf '(1/1) installing openai-codex     [#####-----]  50%%\r'
 sleep 0.1
@@ -924,6 +925,7 @@ assert dl[0][0] < dl[0][1] and dl[0][2] > 15_000_000, f"expected partial downloa
 assert dl[-1][0] == dl[-1][1] and dl[-1][0] > dl[0][0], f"expected download completion: {dl}"
 assert ver and ver[-1][0] > ver[0][0] and ver[-1][2] == 0, f"expected verifying progress: {ver}"
 assert inst and inst[-1][0] > inst[0][0] and inst[-1][0] >= 95, f"expected extraction + hooks progress: {inst}"
+assert events.index(ver[-1]) < events.index(inst[0]) and inst == sorted(inst), f"expected installing only after the checks: {events}"
 PY
 pass "a CLI install streams real download, verification, and install progress"
 
