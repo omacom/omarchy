@@ -178,6 +178,6 @@ else
   if [[ $override_warning == "true" ]]; then
     omarchy-notification-send -g  "$label" "$(omarchy-i18n keyboardSwitch.override)"
   else
-    omarchy-notification-send -g  "$label"
+    omarchy-notification-send -u low -g  "$label"
   fi
 fi
