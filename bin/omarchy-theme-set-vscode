@@ -170,23 +170,9 @@ set_theme() {
 
   if [[ -n "$theme_name" ]]; then
     mkdir -p "$(dirname "$settings_path")"
-    [[ -f $settings_path ]] || printf '{\n}\n' >"$settings_path"
-
-    # settings.json is JSONC: comments and trailing commas are legal there and
-    # common in practice, so it's edited in place rather than round-tripped
-    # through a strict JSON parser that would reject it and reformat the rest.
-    local escaped=${theme_name//&/\\&}
-    escaped=${escaped//|/\\|}
-
-    if ! grep -q '"workbench.colorTheme"' "$settings_path"; then
-      sed -i --follow-symlinks -E '0,/\{/{s/\{/{\ "workbench.colorTheme": "",/}' "$settings_path"
-    fi
-
-    sed -i --follow-symlinks -E \
-      "s|(\"workbench.colorTheme\"[[:space:]]*:[[:space:]]*\")[^\"]*(\")|\1$escaped\2|" \
-      "$settings_path"
+    omarchy-cmd-jsonc set "$settings_path" workbench.colorTheme "$theme_name"
   elif [[ -f $settings_path ]]; then
-    sed -i --follow-symlinks -E 's/\"workbench\.colorTheme\"[[:space:]]*:[^,}]*,?//' "$settings_path"
+    omarchy-cmd-jsonc remove "$settings_path" workbench.colorTheme
   fi
 }
 

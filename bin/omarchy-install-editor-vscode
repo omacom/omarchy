@@ -9,7 +9,7 @@ omarchy-pkg-add visual-studio-code-bin
 
 mkdir -p ~/.vscode ~/.config/Code/User
 
-cat > ~/.vscode/argv.json << 'EOF'
+[[ -s ~/.vscode/argv.json ]] || cat > ~/.vscode/argv.json << 'EOF'
 // This configuration file allows you to pass permanent command line arguments to VS Code.
 // Only a subset of arguments is currently supported to reduce the likelihood of breaking
 // the installation.
@@ -21,9 +21,10 @@ cat > ~/.vscode/argv.json << 'EOF'
   "password-store":"gnome-libsecret"
 }
 EOF
+omarchy-cmd-jsonc default ~/.vscode/argv.json password-store gnome-libsecret
 
-# Ensure VSC's own auto-update feature is turned off
-printf '{\n  "update.mode": "none"\n}\n' > ~/.config/Code/User/settings.json
+# VSC's own auto-update is off unless the settings already choose a mode
+omarchy-cmd-jsonc default ~/.config/Code/User/settings.json update.mode none
 
 # Apply Omarchy theme to VSCode
 omarchy-theme-set-vscode
