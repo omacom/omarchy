@@ -9,7 +9,7 @@ import time
 
 from . import activity, capture, hypr, keyboard, pointer
 from .accessibility_events import Changes
-from .commitment import Confirmation, consequence
+from .commitment import SENDS, Confirmation, answers, bare, consequence
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, begins
 
@@ -386,7 +386,7 @@ def _choose(target: Target, node, element: dict, text: str, confirmation: Confir
   result = {"filled": {**element, "value": name}, "via": "selection", "_acted_on": target.window}
   if states.contains(at.StateType.SELECTED):
     return result
-  if (confirmation or Confirmation()).check(name):
+  if (confirmation or Confirmation()).check(name, question=lambda: f'{element["name"]}\n{_context(target, node)[0]}'):
     current = next((w for w in hypr.windows() if w["address"] == target.window["address"] and
                     w["pid"] == target.window["pid"]), None)
     if current is None:
@@ -686,6 +686,46 @@ def focused_secret(window: dict) -> str | None:
 
 
 APPROVAL_SCOPES = ("form", "dialog", "alert")
+DIALOGS = ("dialog", "alert", "alert dialog", "file chooser")
+
+
+def _question(target, control) -> str:
+  """The question a control answers, if its label only says yes."""
+  text, dialog = _context(target, control)
+  return text if answers(_label(control), dialog) else ""
+
+
+def _context(target, control) -> tuple:
+  """What the dialog around a control says, or a small window's own text, which is a dialog in all but name. Text the
+  person or the agent can edit is not the app's question. Also whether it is a real dialog."""
+  nodes = list(target.walk())
+  anchor = next((path for path, node, _ in nodes if node == control), None)
+  if anchor is None:
+    return "", False
+  scope, dialog = (), False
+  for path, _, role in nodes:
+    if role in DIALOGS and anchor[:len(path)] == path:
+      scope, dialog = path, True
+  title = target.window.get("title", "") if not dialog and target.window.get("floating") else ""
+  said = [((), title)]
+  editable = atspi().StateType.EDITABLE
+  for path, node, role in nodes:
+    if path[:len(scope)] != scope or _secret(node, role) or not path and not dialog:
+      continue
+    if path != scope and _is_control(node, role):
+      continue
+    states = _safe(node.get_state_set)
+    if states is not None and states.contains(editable):
+      continue
+    said.append((path, _label(node)))
+    if "Text" in _interfaces(node):
+      said.append((path, _text(node, 1000).replace("\ufffc", " ")))
+  # Without a dialog, the widest part of the window around the control that says little enough to be a question.
+  for depth in range(len(scope), len(anchor)):
+    text = "\n".join(dict.fromkeys(line for path, line in said if line and path[:depth] == anchor[:depth]))
+    if dialog or len(text) <= 500:
+      return text, dialog
+  return title, False
 
 
 def _approval_fields(target, control):
@@ -750,10 +790,18 @@ def activation_target(window: dict, enter: bool, check_fields: bool = False):
         for action_path, action, action_role in target.walk():
           if action_path[:len(ancestor)] == ancestor and action_role in ("button", "push button"):
             label = _label(action)
-            if consequence(label):
+            if consequence(label, lambda: _question(target, action)):
               path, node, role, name = action_path, action, action_role, label
               break
-    return name, focused, path, role, _approval_fields(target, node) if check_fields else None
+      elif len(path) > 2:
+        # No form around it, as in many a chat window: a Send button right beside the field says what Enter does.
+        for action_path, action, action_role in target.walk():
+          if action_path[:len(focused) - 2] == focused[:-2] and action_role in ("button", "push button"):
+            if consequence(_label(action)) == SENDS:
+              path, node, role, name = action_path, action, action_role, _label(action)
+              break
+    question = _question(target, node) if bare(name) else ""
+    return name, focused, path, role, _approval_fields(target, node) if check_fields else None, question
   return None
 
 
@@ -761,7 +809,7 @@ def confirm_activation(window: dict | None, enter: bool, confirmation: Confirmat
   target = activation_target(window, enter, confirmation.requested) if window is not None else None
   label = f"Press {shortcut}" if shortcut else target[0] if target else ("Press Enter" if enter else "Press Space")
   action = f'Press Enter near "{label}"' if enter and target and target[1] != target[2] else None
-  if not confirmation.check(label, action=action):
+  if not confirmation.check(label, action=action, question=target[-1] if target and bare(label) else None):
     return None
 
   def recheck():
@@ -958,12 +1006,16 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   choosing = node_role == "combo box" and "EditableText" not in interfaces and "editable" not in before.get("states", [])
   check_approval = text is None or confirmation.requested and not enter and not choosing
   fields = _approval_fields(target, node) if check_approval and confirmation.requested else None
-  if check_approval and confirmation.check(before["name"]):
+  asked = check_approval and (bare(before["name"]) or confirmation.requested)
+  context = _context(target, node) if asked else ("", False)
+  question = context[0] if answers(before["name"], context[1]) else ""
+  if check_approval and confirmation.check(before["name"], question=question):
     current, fresh, fresh_role = _press_target(control, window, role, listed)
     hypr.may_act(current.window)
     if (fresh != node or fresh_role != node_role or current.window["address"] != target.window["address"]
         or current.window.get("stable_id") != target.window.get("stable_id")
-        or _label(fresh) != before["name"] or _approval_fields(current, fresh) != fields):
+        or _label(fresh) != before["name"] or _approval_fields(current, fresh) != fields
+        or asked and _context(current, fresh) != context):
       raise ComputerError("The target changed during confirmation. List the controls again")
     target, node = current, _fresh(fresh)
     before = _describe(target, node, node_role)

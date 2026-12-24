@@ -18,7 +18,7 @@ from pathlib import Path
 from . import browserd
 from .capture import image_size
 from .cli import Parser, _bounded, _stdin_or
-from .commitment import Confirmation, consequence
+from .commitment import Confirmation, answers, bare, consequence
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, _q, begins, control
 
@@ -331,11 +331,11 @@ def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -
         label = f"Press {combo}"
         action = None
         if activates and target:
-          nearby = next((name for _, name in target["buttons"] if consequence(name)), None)
+          nearby = next((name for _, name in target["buttons"] if consequence(name, _asked(target, name))), None)
           if nearby:
             action = f'{label} near "{nearby}"'
           label = nearby or target["name"] or label
-        if confirmation.check(label, action=action) and tab.js(expression) != target:
+        if confirmation.check(label, action=action, question=_asked(target, label)) and tab.js(expression) != target:
           raise ComputerError("The focused control changed during confirmation")
       tab.input("Input.dispatchKeyEvent", {**event, "type": "keyDown" if "text" in event else "rawKeyDown"})
       tab.input("Input.dispatchKeyEvent", {k: v for k, v in {**event, "type": "keyUp"}.items() if k not in ("text", "commands")})
@@ -564,6 +564,17 @@ def _checked_aim(aim: dict) -> tuple:
   return aim, what, label
 
 
+def _question(tab: Tab, n: int) -> str:
+  """What a control answers, for a button such as OK that does not say what it does."""
+  return _asked(tab.js(f"window.__omarchy.commitment({n})"))
+
+
+def _asked(target: dict | None, label: str | None = None) -> str:
+  if not target:
+    return ""
+  return target["question"] if answers(target["name"] if label is None else label, target["dialog"]) else ""
+
+
 def _click(tab: Tab, n: int, confirmation=None, ready=None) -> dict:
   aim, what, label = _ready(tab, n)
   confirmation = confirmation or Confirmation()
@@ -572,15 +583,15 @@ def _click(tab: Tab, n: int, confirmation=None, ready=None) -> dict:
     before = tab.js(expression)
     if not before or before["name"] != what["name"]:
       raise ComputerError("The page changed the action. List its controls again")
-    confirmation.check(before["name"])
+    confirmation.check(before["name"], question=_asked(before))
     aim, what, label = _ready(tab, n)
   else:
-    confirmation.check(what["name"])
+    confirmation.check(what["name"], question=lambda: _question(tab, n))
   if ready is not None:
     ready()
     aim, what, label = _checked_aim(_aim(tab, n, scroll=False))
     if not confirmation.requested:
-      confirmation.check(what["name"])
+      confirmation.check(what["name"], question=lambda: _question(tab, n))
   if confirmation.requested:
     if what["name"] != before["name"] or tab.js(expression) != before:
       raise ComputerError("The page changed the action during confirmation. List its controls again")
@@ -657,7 +668,8 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
   if isinstance(chosen, dict) and (expected := chosen.get("choice")) is not None:
     if expected["control"] != what["name"]:
       raise ComputerError(f"{label} changed before confirmation. List its options again")
-    confirmation.check(expected["label"], action=f'Choose {_q(expected["label"])} in {label}')
+    confirmation.check(expected["label"], action=f'Choose {_q(expected["label"])} in {label}',
+                       question=lambda: f'{what["name"]}\n{(tab.js(f"window.__omarchy.commitment({n})") or {}).get("question", "")}')
     try:
       chosen = tab.js(f"{choose}, false, {json.dumps(expected)})", acts=True)
     except Interrupted:
@@ -683,7 +695,7 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
   except Interrupted:
     return {"filled": what, "note": "The page opened a dialog when the field was focused, so nothing was typed"}
   if not took:
-    _click(tab, n, confirmation if consequence(what["name"]) else None)
+    _click(tab, n, confirmation if bare(what["name"]) or consequence(what["name"]) else None)
     if not tab.js(f"window.__omarchy.focused({n})"):
       raise ComputerError(f"{label} did not take focus, so nothing was typed")
   # Looked at again where the keys will go: a page can make a field secret, or move focus, when it is focused.
@@ -857,7 +869,9 @@ def _run(verb: str, a, url: str | None):
       raise NotFound("No dialog is open on the page")
     params = {"accept": a.answer == "accept"}
     if params["accept"]:
-      if Confirmation(a.confirm).check(dialog.get("message") or "Accept browser dialog"):
+      message = dialog.get("message") or "Accept browser dialog"
+      # The dialog's own button is a bare OK: the message is the question it answers.
+      if Confirmation(a.confirm).check("OK", action=message, question=message):
         current = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
         if current != dialog:
           raise ComputerError("The browser dialog changed during confirmation")

@@ -57,6 +57,20 @@ for label in ("Delete", "Delete this item permanently", "Send this message", "Pu
 for label in ("Purchase history", "Send a receipt", "Search", "Learn how to permanently delete your account"):
   assert consequence(label) is None, label
 
+# The same labels in other languages, behind mnemonic marks or invisible characters, and after a yes.
+for label in ("_Delete", "D\u200belete", "Yes, delete", "Discard changes", "Don\u2019t save", "Konto l\u00f6schen", "Supprimer le compte",
+              "\u0423\u0434\u0430\u043b\u0438\u0442\u044c", "\u30a2\u30ab\u30a6\u30f3\u30c8\u3092\u524a\u9664", "Jetzt kaufen", "Slet fil", "Nachricht senden",
+              "Send (Ctrl+Enter)", "\u5c65\u6b74\u3092\u524a\u9664", "Nicht speichern"):
+  assert consequence(label), label
+for label in ("Save", "Cancel", "Delete key", "Post office", "Abbrechen", "\u8cfc\u5165\u5c65\u6b74", "Payment settings", "Silver",
+              "Nicht senden", "Ne pas envoyer", "\u5df2\u5220\u9664"):
+  assert consequence(label) is None, label
+# A label that only says yes is judged by what its dialog asks, and a no never is.
+for label, question, risky in (("OK", "Delete this file? This cannot be undone.", True), ("OK", "Settings saved", False),
+                               ("Continue", "Your card will be charged $5", True), ("OK", "Payment received", False),
+                               ("OK", "Send message?", True), ("Ja", "M\u00f6chten Sie die Datei l\u00f6schen?", True), ("No", "Delete it?", False), ("OK", None, False)):
+  assert bool(consequence(label, question)) is risky, (label, question)
+
 # Key combos: modifiers by their XKB names; a letter under a modifier stays lowercase.
 assert keyboard.parse_combo("ctrl+shift+T") == (["Control", "Shift"], "t")
 assert keyboard.parse_combo("super+space") == (["Mod4"], "space")
@@ -1055,7 +1069,7 @@ with patch.object(hypr, "find", return_value=agent_window), \
     raise AssertionError("approval must not allow a sequence to use a replacement window")
   except ComputerError as error:
     assert "sequence window was replaced" in str(error), error
-  approve.assert_called_once_with("Press ctrl+s", action=None)
+  approve.assert_called_once_with("Press ctrl+s", action=None, question=None)
   send_to.assert_not_called()
 
 on_agent = {"address": "0xthem", "pid": 77, "workspace": {"name": hypr.AGENT_WORKSPACE}}

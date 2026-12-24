@@ -162,6 +162,20 @@
   }
 
   const DIALOG = "dialog, [role=dialog], [role=alertdialog]"
+  // What the dialog around a control says or, as many a dialog has no role, the most of the page around it that is
+  // short enough to be a question.
+  const question = el => {
+    const dialog = el.closest(DIALOG)
+    if (dialog) return cut(clean(dialog.innerText), 2000)
+    let text = ""
+    for (let at = el.parentElement; at; at = at.parentElement) {
+      const wider = clean(at.innerText)
+      if (wider.length > 500) break
+      text = wider
+    }
+    return text
+  }
+
   const commitment = el => {
     const form = el.form || el.closest("form")
     const container = el.closest(`${DIALOG}, form, tr, [role=row]`)
@@ -178,7 +192,7 @@
       }
     }
     const action = (el.hasAttribute("formaction") ? el.formAction : form?.action) || el.closest("a[href]")?.href || ""
-    return { name: name(el), role: role(el), scope: container ? number(container) : null, action, values,
+    return { name: name(el), role: role(el), question: question(el), dialog: !!el.closest(DIALOG), scope: container ? number(container) : null, action, values,
              text: cut(clean(container?.innerText), 2000), url: location.href, title: document.title }
   }
 
@@ -190,7 +204,7 @@
     },
     keyTarget(enter) {
       const focused = active()
-      if (!focused) return { name: "", buttons: [], url: location.href, title: document.title }
+      if (!focused) return { name: "", question: "", dialog: false, buttons: [], url: location.href, title: document.title }
       let target = focused.closest(CONTROLS) || focused
       const form = focused.form || focused.closest("form")
       const dialog = focused.closest(DIALOG)
