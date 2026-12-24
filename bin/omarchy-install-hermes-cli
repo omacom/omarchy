@@ -8,8 +8,9 @@
 # There is one Hermes on a machine, and it is the desktop app's. hermes-desktop
 # ships upstream's installer and the release it was built from, and that
 # installer makes the only Hermes that can update itself: a checkout under
-# ~/.hermes with its own venv, which `hermes update` fast-forwards. The mise
-# build this replaced had no checkout, so nothing an update could move.
+# ~/.hermes with its own Python environment, which `hermes update` moves
+# forward. The mise build this replaced had no checkout, so nothing an update
+# could move.
 # Choosing Hermes as the default agent therefore installs the app, the way
 # Install > AI does, short of opening its window; see omarchy-install-ai-hermes.
 # Hermes is only ever installed through the app: --check asks whether the
@@ -38,6 +39,7 @@ fi
 export HERMES_HOME
 
 runtime="$HERMES_HOME/hermes-agent"
+package_installer=/usr/share/hermes-desktop/install.sh
 command_path="$HOME/.local/bin/hermes"
 
 # The packaged app is seeded under the directory electron-builder gives the
@@ -191,13 +193,24 @@ shadowing_hermes() {
   type -P hermes || true
 }
 
+# Installers up to 2026.9.7 keep a venv in the checkout, need --force-commit to
+# pin a release behind main, and write the commands in a stage called path.
+# Later ones refuse that flag, keep their environments in ~/.hermes/installs
+# and write the commands in the products stage. A machine can hold one of each,
+# the package's and the checkout's own, so the installer is what gets asked.
+legacy_installer() {
+  grep -q -- '--force-commit' "$1"
+}
+
 # The installer writes the marker last, so it is the one thing that says a
-# runtime finished installing rather than merely started; the venv appears
-# several stages earlier. And a marker left behind by an install whose venv has
-# since gone answers for nothing, so the command has to run.
+# runtime finished installing rather than merely started; its command appears
+# several stages earlier. And a marker left behind by an install whose
+# environment has since gone answers for nothing, so the command has to run.
 runtime_ready() {
-  [[ -f $runtime/.hermes-bootstrap-complete && -f $runtime/venv/bin/hermes && -x $runtime/venv/bin/hermes && -f $runtime/venv/bin/python && -x $runtime/venv/bin/python ]] &&
-    timeout 15 "$runtime/venv/bin/hermes" --version >/dev/null 2>&1
+  local cli="$runtime/.hermes/bin/hermes"
+  [[ -x $cli ]] || cli="$runtime/venv/bin/hermes"
+  [[ -f $runtime/.hermes-bootstrap-complete && -f $cli && -x $cli ]] &&
+    timeout "${1:-15}" "$cli" --version >/dev/null 2>&1
 }
 
 native_app_complete() {
@@ -369,7 +382,7 @@ if ! omarchy-pkg-present hermes-desktop; then
   omarchy-pkg-add hermes-desktop
 fi
 
-if [[ ! -r /usr/share/hermes-desktop/install.sh || ! -r /usr/share/hermes-desktop/runtime.patch ]] ||
+if [[ ! -r $package_installer || ! -r /usr/share/hermes-desktop/runtime.patch ]] ||
   ! release_commit=$(jq -er 'select(.branch == "main") | .commit | select(test("^[0-9a-f]{40}$"))' /opt/hermes-desktop/resources/install-stamp.json 2>/dev/null); then
   echo "The installed Hermes package cannot prepare in-app updates. Run 'omarchy update', then try again." >&2
   exit 1
@@ -408,7 +421,7 @@ refuse_unless_seedable() {
     echo "The Hermes runtime has moved beyond the packaged desktop release. Run 'hermes desktop --build-only', then try again." >&2
     return 1
   fi
-  if ! changes=$(git -C "$runtime" status --porcelain --untracked-files=all -- apps/desktop package.json package-lock.json 2>/dev/null); then
+  if ! changes=$(git -C "$runtime" status --porcelain --untracked-files=all -- apps/desktop package.json package-lock.json pnpm-lock.yaml 2>/dev/null); then
     echo "Could not read the Hermes runtime's git state at $runtime. Repair that installation before trying again; existing files have been kept." >&2
     return 1
   fi
@@ -448,11 +461,22 @@ if ! legacy_stub && ours && hermes_runs; then
   command_ready=true
 fi
 
-# Upstream replaces these commands, including foreign files and symlinks,
-# whether it sets the runtime up or only writes the commands again. Keep their
-# original bytes/links before handing the names to the runtime.
+# The runtime takes these names whether it is set up or only writes its commands
+# again. Older installers replace whatever is there and newer ones leave a
+# foreign command alone, so move the originals aside, bytes and links intact. A
+# setup that fails gives back every name it did not get to fill.
+command_backup=""
+restore_commands() {
+  local command
+  for command in hermes hermes-agent hermes-acp; do
+    if [[ -e $command_backup/$command || -L $command_backup/$command ]]; then
+      mv --no-clobber -- "$command_backup/$command" "$HOME/.local/bin/$command"
+    fi
+  done
+  rmdir "$command_backup" 2>/dev/null || true
+}
+
 if [[ $runtime_present == "false" || $command_ready == "false" ]]; then
-  command_backup=""
   for command in hermes hermes-agent hermes-acp; do
     existing="$HOME/.local/bin/$command"
     if [[ -e $existing || -L $existing ]]; then
@@ -462,9 +486,10 @@ if [[ $runtime_present == "false" || $command_ready == "false" ]]; then
       fi
       if [[ -z $command_backup ]]; then
         command_backup=$(mktemp -d "$HOME/.local/bin/.hermes-before-desktop.XXXXXX")
+        trap restore_commands EXIT
         echo "Saving existing Hermes commands in $command_backup"
       fi
-      cp -a -- "$existing" "$command_backup/"
+      mv -- "$existing" "$command_backup/"
     fi
   done
 fi
@@ -473,8 +498,14 @@ if [[ $runtime_present == "false" ]]; then
   echo "Setting up the Hermes runtime..."
   # npx stops to ask before fetching Playwright for the browser tools, and in
   # the terminal the menu opens for this nobody is there to say yes.
-  npm_config_yes=true bash /usr/share/hermes-desktop/install.sh --skip-setup --branch main --commit "$release_commit" --force-commit --dir "$runtime" --hermes-home "$HERMES_HOME"
-  if ! runtime_ready; then
+  install_args=(--skip-setup --branch main --commit "$release_commit" --dir "$runtime" --hermes-home "$HERMES_HOME")
+  if legacy_installer "$package_installer"; then
+    install_args+=(--force-commit)
+  fi
+  npm_config_yes=true bash "$package_installer" "${install_args[@]}"
+  # The first --version asks GitHub for updates and caches the answer, which can
+  # outlast the usual budget and would fail a setup that worked.
+  if ! runtime_ready 120; then
     echo "Hermes runtime setup did not complete. Re-run this command after resolving the installer error." >&2
     exit 1
   fi
@@ -482,14 +513,21 @@ if [[ $runtime_present == "false" ]]; then
 elif [[ $command_ready == "false" ]]; then
   # The runtime is in place but the command is not its own, or does not run:
   # gone, the retired wrapper, one the user put there, or the runtime's own
-  # with its mode bits stripped. Upstream's path stage writes its commands
-  # without touching the checkout.
+  # with its mode bits stripped. The checkout's own installer writes them, as
+  # the package's may be for another release.
   echo "Restoring the Hermes commands..."
-  bash /usr/share/hermes-desktop/install.sh --stage path --dir "$runtime" --hermes-home "$HERMES_HOME"
+  command_stage=products
+  if legacy_installer "$runtime/scripts/install.sh"; then
+    command_stage=path
+  fi
+  bash "$runtime/scripts/install.sh" --stage "$command_stage" --dir "$runtime" --hermes-home "$HERMES_HOME"
 fi
+trap - EXIT
 
 runtime_commit=$(git -C "$runtime" rev-parse HEAD)
-if [[ $runtime_commit == "$release_commit" ]]; then
+# Newer runtimes stay detached at their release, where `hermes update` expects
+# them, with their history already fetched and the patch already in.
+if [[ $runtime_commit == "$release_commit" ]] && legacy_installer "$runtime/scripts/install.sh"; then
   # Start main at the packaged release, with enough history for its first
   # fast-forward.
   keep_main
@@ -522,7 +560,9 @@ if [[ ! -e $native_app && ! -L $native_app ]]; then
 
   # Record this matching prebuilt app using the CLI's own content hash, so
   # subsequent menu launches do not rebuild an app that is already current.
-  env -u PYTHONPATH -u PYTHONHOME "$runtime/venv/bin/python" - "$runtime" <<'PY'
+  # Newer releases keep that record inside the app itself.
+  if legacy_installer "$runtime/scripts/install.sh"; then
+    env -u PYTHONPATH -u PYTHONHOME "$runtime/venv/bin/python" - "$runtime" <<'PY'
 import sys
 from pathlib import Path
 
@@ -534,11 +574,12 @@ else:
 
 _write_desktop_build_stamp(Path(sys.argv[1]), source_mode=False)
 PY
+  fi
   set_up=true
 fi
 
-# What omarchy-agent runs is the command, not the venv, so the command is what
-# has to answer for the seeded sessions.
+# What omarchy-agent runs is the command, not the runtime's own, so the command
+# is what has to answer for the seeded sessions.
 if ! hermes_prompt_ready; then
   echo "Hermes is installed at $runtime, but $command_path does not run the interactive seeded sessions Omarchy needs." >&2
   echo "Update Hermes with 'hermes update', then run omarchy-install-hermes-cli --now again." >&2
