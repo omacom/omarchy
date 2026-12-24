@@ -335,6 +335,7 @@ FAKE_KB_LAYOUT="us,ru" FAKE_KB_OPTIONS="omarchy:shift_caps_compose,grp:alt_shift
 [[ $(<"$switch_config/omarchy/keyboard-switch") == "alt-shift" ]] || fail "omarchy-keyboard-switch writes state under XDG_CONFIG_HOME"
 grep -qx 'reload' "$test_tmp/hyprctl.log" || fail "omarchy-keyboard-switch reloads Hyprland"
 grep -q 'Alt + Shift' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch sends confirmation notification"
+grep -q -- '-u low' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch uses low urgency for confirmation notification"
 ! grep -q 'input\.lua' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch does not warn when kb_options matches"
 pass "omarchy-keyboard-switch saves state, reloads Hyprland, and notifies"
 
@@ -368,6 +369,7 @@ pass "omarchy-keyboard-switch detects AltGr layouts in Fcitx5 profile"
 : >"$test_tmp/notify.log"
 FAKE_KB_LAYOUT="us,ru" FAKE_KB_OPTIONS="omarchy:shift_caps_compose,grp:alts_toggle" run_switch ctrl-shift
 grep -q 'input\.lua' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch warns when personal kb_options overrides the choice"
+! grep -q -- '-u low' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch keeps normal urgency for override warning"
 pass "omarchy-keyboard-switch warns when personal kb_options overrides the choice"
 
 run_switch default
