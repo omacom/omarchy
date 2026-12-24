@@ -305,9 +305,12 @@ open_panel() {
 # What the disk lock panel runs, as root through pkexec. Prints one event per
 # line and reads one password per line; an empty line or the end of stdin
 # cancels. Whatever goes wrong is explained on stderr.
-#   enable <slots> | disable <has recovery key>   what a password will do
-#   wrong                                         that password opens nothing
-#   done | done recovery                          finished, with a new key to save
+#   enable <slots>                         a password will lock the disk
+#   disable <has recovery key> <resuming>  a password will undo that, or finish
+#                                          undoing it after an interruption
+#   wrong                                  that password opens nothing
+#   done | done recovery | done unread     finished, with a new key to save, or
+#                                          one that couldn't be read back
 run_panel() {
   if (( EUID == 0 )); then
     # pkexec clears the environment, and root runs only the packaged Omarchy.
@@ -320,7 +323,7 @@ run_panel() {
   fi
 
   prepare
-  local user password status reason
+  local user password status reason recovery_key
   local -a change slots
   user=$(target_user)
   if [[ $mode == "enable" ]]; then
@@ -329,7 +332,7 @@ run_panel() {
     echo "enable ${#slots[@]}"
   else
     change=(disable --clear-staged-for "$user")
-    echo "disable $omarchy_recovery"
+    echo "disable $omarchy_recovery $disabling"
   fi
 
   while IFS= read -r password && [[ -n $password ]]; do
@@ -340,10 +343,12 @@ run_panel() {
     reason=$(printf '%s\0' "$password" | run_tpm2_helper "${change[@]}" 2>&1 >/dev/null) || status=$?
     password=""
     if (( status == 0 )); then
-      if [[ $mode == "enable" && -n $(staged_recovery_key) ]]; then
-        echo "done recovery"
-      else
+      if [[ $mode == "disable" ]]; then
         echo "done"
+      elif ! recovery_key=$(staged_recovery_key); then
+        echo "done unread"
+      else
+        echo "done${recovery_key:+ recovery}"
       fi
       return 0
     elif (( status == 2 )); then

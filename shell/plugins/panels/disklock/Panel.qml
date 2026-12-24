@@ -26,13 +26,15 @@ Item {
   property string phase: "idle"
   property bool enabling: true
   // Whether the disk is locked to the chip right now, for the drawing.
-  readonly property bool locked: enabling === (phase === "done")
+  readonly property bool locked: !resuming && enabling === (phase === "done")
+  // Turning the lock off was interrupted, so the disk may be half unlocked.
+  property bool resuming: false
   // How many passwords and key files locking the disk replaces.
   property int slots: 0
   property bool losesRecoveryKey: false
   property bool wrong: false
   // Why the change failed, or where the new recovery key is when its overlay
-  // is disabled.
+  // can't show it.
   property string notice: ""
   // A new recovery key's overlay is fading in over this one.
   property bool handingOff: false
@@ -48,6 +50,7 @@ Item {
   function open() {
     if (phase !== "idle" || run.running) return
     enabling = true
+    resuming = false
     wrong = false
     notice = ""
     phase = "auth"
@@ -90,6 +93,7 @@ Item {
       enabling = false
       slots = 0
       losesRecoveryKey = parts[1] === "1"
+      resuming = parts[2] === "1"
       phase = "ask"
       break
     case "wrong":
@@ -99,6 +103,7 @@ Item {
     case "done":
       phase = "done"
       if (parts[1] === "recovery") handoff.restart()
+      else if (parts[1] === "unread") notice = Commons.I18n.t("disklock.recoveryKeyFile")
       else farewell.restart()
     }
   }
@@ -223,6 +228,7 @@ Item {
             text: {
               if (root.phase === "failed") return Commons.I18n.t("disklock.failStopped")
               if (root.phase === "done") return root.enabling ? Commons.I18n.t("disklock.enabled") : Commons.I18n.t("disklock.disabled")
+              if (root.resuming) return Commons.I18n.t("disklock.resumeTitle")
               return root.enabling ? Commons.I18n.t("disklock.enableTitle") : Commons.I18n.t("disklock.disableTitle")
             }
             font.pixelSize: Style.font.heading
@@ -246,7 +252,7 @@ Item {
               width: parent.width
               spacing: content.spacing
 
-              Line { text: root.enabling ? Commons.I18n.t("disklock.enableBody") : Commons.I18n.t("disklock.disableBody") }
+              Line { text: root.resuming ? Commons.I18n.t("disklock.resumeBody") : root.enabling ? Commons.I18n.t("disklock.enableBody") : Commons.I18n.t("disklock.disableBody") }
 
               Line {
                 text: root.enabling ? Commons.I18n.t("disklock.enableNote")

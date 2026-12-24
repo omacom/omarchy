@@ -616,7 +616,20 @@ out=$(printf 'not-it\nmy-disk-passphrase\n' | run_sec panel) || fail "the panel 
 [[ $out == $'enable 1\nwrong\ndone recovery' ]] || fail "the panel reports each step of enabling" "$out"
 run_cmd --active || fail "the panel turns the TPM2 lock on"
 out=$(run_sec panel <<<"my-disk-passphrase") || fail "the panel disables"
-[[ $out == $'disable 1\ndone' ]] && ! run_cmd --active || fail "the panel turns the TPM2 lock off" "$out"
+[[ $out == $'disable 1 0\ndone' ]] && ! run_cmd --active || fail "the panel turns the TPM2 lock off" "$out"
+
+# A recovery key that can't be read back is reported, and so is a disable that
+# was interrupted.
+printf '#!/bin/bash\nexit 1\n' >"$STUBS/tr"
+chmod +x "$STUBS/tr"
+out=$(run_sec panel <<<"my-disk-passphrase") || fail "the panel enables with an unreadable recovery key"
+rm "$STUBS/tr"
+[[ $out == $'enable 1\ndone unread' ]] || fail "the panel reports an unreadable recovery key" "$out"
+if TEST_WIPE_FAIL_SLOT=1 run_sec panel <<<"my-disk-passphrase" >/dev/null 2>&1; then
+  fail "the panel reports a disable that stops halfway"
+fi
+out=$(run_sec panel <<<"my-disk-passphrase") || fail "the panel finishes an interrupted disable"
+[[ $out == $'disable 1 1\ndone' ]] && ! run_cmd --active || fail "the panel resumes an interrupted disable" "$out"
 
 pass "omarchy-security-tpm handles status, interactive enable/disable, recovery key presentation, and guards"
 
