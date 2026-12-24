@@ -29,6 +29,7 @@ All `chwd` profiles are in the profile database (`profiles/pci` and `profiles/us
 - `linux-cachyos*` kernel module conditionals map to Omarchy/Arch kernels (`linux-omarchy` → `linux-omarchy-nvidia-open`/`linux-omarchy-nvidia-580xx`, `linux` → `nvidia-open`, `linux-lts` → `nvidia-open-lts`, other kernels → DKMS fallback).
 - `lspci` probes use cached-sysfs helpers `omarchy-hw-pci`, `omarchy-hw-pci-id`, and `omarchy-hw-pci-name`; never PCI config space.
 - `/var/lib/chwd/ids` in `>...` device ID paths is remapped to the ported IDs directory; hook ID checks use `$OMARCHY_PROFILE_IDS_DIR` and `grep -qw`.
+- Profile hooks keep chwd's bash syntax and run under `bash` when available (override with `OMARCHY_PROFILE_SHELL`), matching Arch's `/bin/sh -> bash` while staying portable.
 - Hook file writes carry `${OMARCHY_PROFILE_ROOT:-}` as a test seam, services prefer `OMARCHY_SERVICE_QUEUE_FILE` with a `systemctl` fallback, and initramfs/kernel-cmdline changes use `omarchy-boot-rebuild` / `omarchy-boot-cmdline` (with installer/image deferral and a non-Omarchy fallback) instead of raw `mkinitcpio -P`/GRUB/sdboot-manage edits.
 - NVIDIA profiles keep chwd's conflict group and priority ordering; Omarchy's NVIDIA hardware leaf filters `lib32-*` from driver installation (`--omit-lib32`) because 32-bit NVIDIA userspace is installed by the game launcher helper.
 
