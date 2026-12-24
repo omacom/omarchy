@@ -20,6 +20,10 @@ if [[ -n $batch ]]; then
   hyprctl --batch "$batch" >/dev/null
 fi
 
+# Let applications begin saving before waiting on the shell. Shutdown gives
+# this command two seconds for both window closure and application exit.
+OMARCHY_SHELL_IPC_TIMEOUT=1s omarchy-shell -q shell hideAll
+
 # Move to the focused monitor's first workspace
 hyprctl dispatch 'o.workspaces.focus(1)' >/dev/null 2>&1 || hyprctl dispatch workspace 1
 
