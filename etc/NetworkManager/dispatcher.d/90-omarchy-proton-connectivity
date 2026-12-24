@@ -1,0 +1,50 @@
+#!/bin/bash
+
+# Proton VPN turns NetworkManager's connectivity check off when it connects and
+# never turns it back on. NetworkManager saves that across reboots, so from then
+# on every network counts as online and captive portals go unnoticed. Turn the
+# check back on once Proton's interfaces are gone.
+#
+# Proton needs the check off while connected: NetworkManager adds 20000 to the
+# metric of links that fail it, which would rank the kill switch below Wi-Fi.
+
+iface=${1:-}
+action=${2:-}
+net=${OMARCHY_SYS_CLASS_NET:-/sys/class/net}
+
+is_proton() {
+  [[ $1 =~ ^(proton|pvpnksintrf|pvpnrouteintrf|ipv6leakintrf)[0-9]+$ ]]
+}
+
+# The interface going down can still be listed, so it doesn't count.
+proton_active() {
+  local path name
+  for path in "$net"/*; do
+    name=${path##*/}
+    [[ $action == "down" && $name == "$iface" ]] && continue
+    is_proton "$name" && return 0
+  done
+  return 1
+}
+
+set_check() {
+  busctl set-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager \
+    org.freedesktop.NetworkManager ConnectivityCheckEnabled b "$1"
+}
+
+case $action in
+up)
+  if is_proton "$iface"; then
+    set_check false
+  # Covers a shutdown while connected, and a check left off by an earlier Proton
+  # session. Without Proton installed, a disabled check is the user's choice.
+  elif [[ -e $net/$iface/device ]] && { command -v protonvpn || command -v protonvpn-app; } >/dev/null && ! proton_active; then
+    set_check true
+  fi
+  ;;
+down)
+  if is_proton "$iface" && ! proton_active; then
+    set_check true
+  fi
+  ;;
+esac
