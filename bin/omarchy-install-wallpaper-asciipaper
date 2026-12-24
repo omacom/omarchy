@@ -33,15 +33,23 @@ fi
 install -Dm755 "$source_dir/native/asciipaper-engine" "$HOME/.local/bin/asciipaper-engine"
 
 unit="$HOME/.config/systemd/user/asciipaper.service"
+# Rerunning the installer updates the engine and the unit, so keep the preset
+# the user chose before rather than resetting it to fluid.
+preset="${1:-}"
+if [[ -z $preset && -f $unit ]]; then
+  preset="$(sed -n 's|^ExecStart=.*asciipaper-engine[[:space:]]*||p' "$unit" | head -n 1)"
+fi
+preset="${preset:-fluid}"
+
 mkdir -p "$(dirname "$unit")"
-cat >"$unit" <<'UNIT'
+cat >"$unit" <<UNIT
 [Unit]
 Description=asciipaper live ASCII wallpaper (Wayland background layer)
 After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
-ExecStart=%h/.local/bin/asciipaper-engine fluid
+ExecStart=%h/.local/bin/asciipaper-engine $preset
 Restart=on-failure
 RestartSec=2
 
@@ -54,4 +62,5 @@ systemctl --user enable --now asciipaper.service
 
 echo ""
 echo "asciipaper is running. Presets: fluid flow matrix yin-yang."
-echo "To pick another one, edit ExecStart in: $unit"
+echo "To pick another one, rerun this installer with its name, for example:"
+echo "  omarchy install wallpaper asciipaper matrix"
