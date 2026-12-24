@@ -159,15 +159,16 @@ Item {
 
   // ------------------------------------------------------------- lifetime
   readonly property int lowDuration: 5000
-  readonly property int normalDuration: 8000
+  readonly property int normalDuration: 16000
   readonly property int maxDuration: 30000
 
-  // Critical waits for you. Everything else gets at least its urgency's
-  // minimum, stretched up to 30s when the sender asks for longer.
-  function durationFor(urgency, requested) {
-    if (urgency === NotificationUrgency.Critical) return 0
-    var base = urgency === NotificationUrgency.Low ? lowDuration : normalDuration
-    return Math.min(maxDuration, Math.max(base, requested > 0 ? requested : 0))
+  // Critical and sticky wait for you. Low is brief only for Omarchy's own
+  // confirmations: other apps send news as low too, so theirs stay as long as
+  // normal. A sender can ask for longer, up to 30s.
+  function durationFor(row) {
+    if (row.sticky || row.urgency === NotificationUrgency.Critical) return 0
+    var brief = row.urgency === NotificationUrgency.Low && row.app === "omarchy-action"
+    return Math.min(maxDuration, Math.max(brief ? lowDuration : normalDuration, row.expireTimeout))
   }
 
   // ------------------------------------------------------------- state
@@ -644,7 +645,7 @@ Item {
     // Otherwise the object is destroyed when this handler returns.
     notification.tracked = true
 
-    row.duration = row.sticky ? 0 : durationFor(notification.urgency, row.expireTimeout)
+    row.duration = durationFor(row)
 
     var previous = refs[key]
     refs[key] = notification
@@ -667,7 +668,7 @@ Item {
     if (!reserveLive(key)) return
     row.key = key
     row.groupKey = Markup.regroup(row)
-    row.duration = durationFor(urgency, 0)
+    row.duration = durationFor(row)
     deliver(key, row)
   }
 
