@@ -737,6 +737,7 @@ remove_conflicting_legacy_packages() {
     omarchy-chromium
     omarchy-lazyvim
     openai-codex-bin
+    pinta
     ttf-jetbrains-mono
     ttf-jetbrains-mono-nerd
     wayfreeze
@@ -879,6 +880,8 @@ remove_retired_default_packages() {
     chaotic-keyring
     chaotic-mirrorlist
     claude-code
+    dotnet-runtime
+    dotnet-runtime-10.0
     dust
     elephant
     elephant-all
@@ -912,6 +915,7 @@ remove_retired_default_packages() {
     openai-codex-bin
     opencode
     pavucontrol
+    pinta
     playerctl
     polkit-gnome
     qt5-remoteobjects
