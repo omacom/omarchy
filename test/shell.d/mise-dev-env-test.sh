@@ -31,3 +31,11 @@ grep -q 'uv' "$mise_log" && fail "Python removal does not remove the independent
 [[ -e $test_home/.local/bin/uv && -e $test_home/.local/bin/uvx && -e $test_home/.cargo/bin/uv ]] ||
   fail "Python removal preserves uv commands"
 pass "Python removal preserves the default uv tool"
+
+mkdir -p "$test_home/.claude/skills" "$test_home/.agents/skills"
+ln -s "$test_home/.local/share/mise/installs/blood/latest/share/skill" "$test_home/.claude/skills/blood"
+ln -s /custom/skill "$test_home/.agents/skills/blood"
+bash "$ROOT/bin/omarchy-remove-dev-env" blood >/dev/null
+[[ ! -L $test_home/.claude/skills/blood ]] || fail "Blood removal removes the skill link Omarchy made"
+[[ $(readlink "$test_home/.agents/skills/blood") == "/custom/skill" ]] || fail "Blood removal preserves the user's own skill"
+pass "Blood removal takes its own skill link with it and preserves the user's skill"

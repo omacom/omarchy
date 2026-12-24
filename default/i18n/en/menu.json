@@ -1173,6 +1173,9 @@
   "install.development.scala": {
     "label": "Scala"
   },
+  "install.development.blood": {
+    "label": "Blood"
+  },
   "install.development.javascript.node": {
     "label": "Node.js"
   },
@@ -1527,6 +1530,9 @@
   },
   "remove.development.scala": {
     "label": "Scala"
+  },
+  "remove.development.blood": {
+    "label": "Blood"
   },
   "remove.development.javascript.node": {
     "label": "Node.js"
