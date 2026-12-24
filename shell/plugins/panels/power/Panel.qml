@@ -32,7 +32,7 @@ Panel {
     var device = UPower.displayDevice
     return !!(device && device.isPresent)
   }
-  readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
+  readonly property bool chargeLimitSupported: root.batteryPresent && root.batteryInfo.limit_supported === "1"
   readonly property bool chargeLimitEnabled: root.activeChargeLimit === "on" || root.activeChargeLimit === "once"
   readonly property real chargeLimitFraction: Model.chargeLimitFraction(root.batteryInfo)
   readonly property string chargeLimitLabel: Model.chargeLimitLabel(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
@@ -349,6 +349,13 @@ Panel {
       target: PowerProfiles
       function onProfileChanged() { root.syncActiveProfile(root.profileName(PowerProfiles.profile)) }
     }
+  }
+
+  // The service may already hold the profile when this widget gets it, and the
+  // connections below only hear later changes.
+  onBatteryServiceChanged: {
+    if (batteryService && batteryService.activePowerProfile)
+      syncActiveProfile(batteryService.activePowerProfile)
   }
 
   Connections {
