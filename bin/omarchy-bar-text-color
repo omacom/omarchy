@@ -182,7 +182,7 @@ else
     -scale "${screen_width}x${screen_height}^" \
     -gravity center -extent "${screen_width}x${screen_height}" \
     -gravity NorthWest -crop "$crop" +repage \
-    -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null | head -c 32768) || fallback
+    -alpha off -colorspace sRGB -sample "$sample_geometry" +set comment -depth 8 -compress none ppm:- 2>/dev/null | head -c 32768) || fallback
 fi
 
 [[ $widget_spans =~ ^[0-9.,-]*$ ]] || widget_spans=""
