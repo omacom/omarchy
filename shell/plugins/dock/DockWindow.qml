@@ -447,8 +447,12 @@ PanelWindow {
     HoverHandler {
       id: edgeHover
       onHoveredChanged: {
-        if (hovered) window.revealed = true
-        else hideTimer.restart()
+        if (hovered) {
+          if (window.dock && window.dock.visibility === "dodge") Hyprland.refreshToplevels()
+          window.revealed = true
+        } else {
+          hideTimer.restart()
+        }
       }
     }
   }
@@ -530,7 +534,10 @@ PanelWindow {
       anchors.fill: parent
       hoverEnabled: true
       acceptedButtons: Qt.LeftButton | Qt.RightButton
-      onContainsMouseChanged: if (!containsMouse && window.autohide) hideTimer.restart()
+      onContainsMouseChanged: {
+        if (containsMouse && window.dock && window.dock.visibility === "dodge") Hyprland.refreshToplevels()
+        if (!containsMouse && window.autohide) hideTimer.restart()
+      }
       onClicked: function(event) {
         if (event.button === Qt.RightButton) {
           window.menuPoint = extendHitArea.mapToItem(window.contentItem, event.x, event.y)
@@ -637,7 +644,10 @@ PanelWindow {
 
     HoverHandler {
       id: bodyHover
-      onHoveredChanged: if (!hovered && window.autohide) hideTimer.restart()
+      onHoveredChanged: {
+        if (hovered && window.dock && window.dock.visibility === "dodge") Hyprland.refreshToplevels()
+        if (!hovered && window.autohide) hideTimer.restart()
+      }
       // Only a real move clears it: the release itself reports the pointer too.
       onPointChanged: {
         if (!window.hoverStale || window.dragging) return

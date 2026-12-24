@@ -448,10 +448,13 @@ Item {
         Hyprland.refreshWorkspaces()
         Hyprland.refreshToplevels()
       }
-      // Keep dodge visibility responsive when windows move, resize, change
-      // focus, float/tile, switch workspaces, or toggle special workspaces.
+      // Keep dodge visibility responsive on events Hyprland actually emits.
+      // Hyprland does not emit events for moving or resizing a window within
+      // its own workspace (movewindow/movewindowv2 only cover cross-workspace
+      // moves), so DockWindow also refreshes toplevels when the pointer nears
+      // the dock edge.
       else if (root.visibility === "dodge"
-        && (name === "movewindow" || name === "movewindowv2" || name === "resizewindow"
+        && (name === "movewindow" || name === "movewindowv2"
           || name === "changefloatingmode" || name === "openwindow" || name === "closewindow"
           || name === "activewindow" || name === "activewindowv2"
           || name === "workspace" || name === "workspacev2"
