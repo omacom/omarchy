@@ -231,7 +231,8 @@ ShellRoot {
       check(!resumeTimer.running && service.fingerprintPaused && !retry.running, "a repeated lock with no sleep, as the idle service makes, leaves the reader paused")
 
       // Likewise the wake, stood in for by a command that touches nothing.
-      wakeProcess(service).command = ["true"]
+      var plainWake = wakeProcess(service)
+      plainWake.command = ["true"]
       var wake = resumeWakeProcess(service)
       wake.command = ["true"]
       service.noteSleepRequested()
@@ -245,7 +246,7 @@ ShellRoot {
       check(service.fingerprintUnreachedStreak === 0, "a sleep while blank opens the resume grace")
 
       // Input and lid wakes use the plain wake.
-      wake = wakeProcess(service)
+      wake = plainWake
 
       // Lid open while locked and blanked with no suspend (e.g. external power):
       // lights the panel, resumes fingerprint auth, and re-arms the blank timer.
