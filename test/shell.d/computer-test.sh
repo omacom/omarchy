@@ -795,6 +795,14 @@ flight, result = fly('check 3 "Wi-Fi" on\ndone: on')
 assert not flight.runner.sent and result["done"], "a check box that is on already is left alone"
 flight, result = fly('press 5 "Remove" in "Bob"\npress 5 "Remove" in "Bob"', "done: ok")
 assert len(flight.runner.sent) == 1 and "already done" in flight.messages[-1]["content"], flight.messages
+# On a keypad every button goes by name: a small model takes another button's number for a digit.
+saved = capture.controls_file("0xf").read_text()
+capture.controls_file("0xf").write_text(_json.dumps({"elements": [
+  {"n": n, "role": "button", "name": name, "trail": [], "states": []} for n, name in enumerate(("Clear", "5", "2", "Row", "Row"), 1)]}))
+flight, result = fly('press 2 "5"\npress "2"\npress 5', "done: ok")
+assert [sent[1] for sent in flight.runner.sent if sent[0] == "press"] == ["2", "3"] and 'press "5"' in flight.messages[2]["content"], flight.messages
+assert flight._lines()[:3] == ['button "Clear"', 'button "5"', 'button "2"'] and flight._lines()[3].startswith('4 button "Row"')
+capture.controls_file("0xf").write_text(saved)
 # Steps as small models write them: the whole line where the name goes, a field without a name by its role, and
 # shortcuts with a space.
 for written, meant in (('fill 2 "2 text "" = "# Hi"', (2, "", "# Hi")), ('fill 4 "combo box "Find what"" = "x"', (4, "Find what", "x")),

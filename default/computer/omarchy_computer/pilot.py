@@ -308,11 +308,20 @@ class Pilot:
         return label
     return ""
 
-  def _line(self, element: dict, twins: bool) -> str:
+  @staticmethod
+  def _by_name(entries) -> set:
+    """The names that go without a number in a window with a keypad. There a small model takes the number of one button
+    for the digit on another."""
+    names = [e["name"] for e in entries]
+    keypad = any(e["name"].isdigit() and "button" in e["role"] for e in entries)
+    return {name for name in names if name and names.count(name) == 1} if keypad else set()
+
+  def _line(self, element: dict, twins: bool, by_name: bool = False) -> str:
     """A control as the model sees it. A check box says off as well as on: a small model does not infer it."""
-    self.shown.add(element["n"])
+    if not by_name:
+      self.shown.add(element["n"])
     states = [s for s in element.get("states", []) if s not in ("editable", "focused", "checked", "pressed")]
-    line = f'{element["n"]} {element["role"]} {_q(element["name"])}'
+    line = ("" if by_name else f'{element["n"]} ') + f'{element["role"]} {_q(element["name"])}'
     if element["role"] in SWITCHES:
       line += " on" if {"checked", "pressed"} & set(element.get("states", [])) else " off"
     elif element.get("value") not in (None, ""):
@@ -329,7 +338,8 @@ class Pilot:
     for entry in entries.values():
       key = (entry["role"], entry["name"])
       count[key] = count.get(key, 0) + 1
-    return [self._line(entry, count[entry["role"], entry["name"]] > 1) for n, entry in entries.items()
+    by_name = self._by_name(entries.values())
+    return [self._line(entry, count[entry["role"], entry["name"]] > 1, entry["name"] in by_name) for n, entry in entries.items()
             if wanted is None or n in wanted]
 
   def _look(self, title: str = "") -> str:
@@ -341,6 +351,8 @@ class Pilot:
     self.title = window["title"]
     lines = self._lines({c["n"] for c in answer["result"]["controls"]})
     notes = [answer["result"][k] for k in ("truncated", "hint") if answer["result"].get(k)]
+    if key := next((e["name"] for e in self._entries().values() if e["name"].isdigit() and e["name"] in self._by_name(self._entries().values())), None):
+      notes.append(f"controls without a number go by name alone: press {_q(key)}")
     return "\n".join([f'{title or "window"} {_q(window["title"])}', *lines, *notes, *self._unsaid()])
 
   def _unsaid(self) -> list:
@@ -369,6 +381,8 @@ class Pilot:
         if len(named) != 1:
           raise ComputerError(f'{len(named)} controls are named {_q(step["name"])} in {_q(step["row"])}: give the number too')
       return named[0]
+    if step["name"] is None and str(step["n"]) in self._by_name(entries.values()):
+      raise ComputerError(f'Write {step["verb"]} "{step["n"]}" for the button with that name')
     entry = entries.get(step["n"])
     same = [e for e in entries.values() if step["name"] and _same(e["name"], step["name"])]
     if len(same) == 1 and step["n"] not in self.shown:
