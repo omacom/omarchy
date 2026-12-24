@@ -76,6 +76,7 @@ function harness(enabled) {
     },
     _services: {},
     _waitingForServiceUnlock: new Set(),
+    _pendingServices: {},
     Qt: { callLater(fn) { ctx.later = fn } },
     AuthServiceStore: store,
     isAuthenticationService() { return true },
